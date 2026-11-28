@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: AHLedgerProbe
+## Notes: One-off probes for the AH Ledger addon. Logs to SavedVariables.
+## SavedVariables: AHLEDGER_PROBE
+## OptionalDeps: Auctionator
+
+AHLedgerProbe.lua

@@ -1,0 +1,88 @@
+# AH Ledger design (draft, 2026-11-28)
+
+Auctionator plugin for WoW: Forever (Interface 16001). Tracks what you actually earn on the AH, then uses that history to find deals and suggest what to sell. Background in `research.md`.
+
+## Rules
+- Auctionator is a required dependency and the only price source. No AH scanning of our own.
+- Call Auctionator only through `Auctionator.API.v1` (wrapped in `pcall`), plus `Auctionator.Tabs.Register` for the tab. Isolate any internal use (tab registration, row templates, EventBus) in `Source/Integration/Auctionator.lua` so an Auctionator update breaks one file.
+- Never copy Auctionator code (All Rights Reserved). Journalator, Collectionator, PointBlankSniper and LibAHTab are MIT and fine to learn from.
+- UI looks like Classic WoW and Auctionator: Blizzard frame templates, Auctionator-style result lists.
+- Store the AH cut and deposit from game data, never hardcoded percentages.
+
+## Features
+
+### 1. Ledger (records)
+| Record | Source |
+|---|---|
+| Posting: item, qty, unit price, duration, deposit, house, character, time | `hooksecurefunc` on `C_AuctionHouse.PostItem/PostCommodity`, deposit from `Calculate*Deposit`, confirmed by `AUCTION_HOUSE_AUCTION_CREATED` |
+| Sale: item, qty, gross, cut, deposit refunded | Seller invoice via `GetInboxInvoiceInfo` |
+| Purchase: item, qty, price | Buyer invoice mail, cross-checked with purchase events |
+| Expired / cancelled: item, qty | Mail subject, matched to the open posting to get the lost deposit |
+| Cancel fee | Money delta on `CancelAuction` (pending AHL-2 probe) |
+
+Matching: postings stay "open" until sold, expired or cancelled. Mail is matched to the oldest open posting of the same item, character and quantity; partial commodity sales split the posting. Unmatched mail is still recorded, with unknown deposit.
+
+### 2. Profit and loss
+- Net per sale = gross − AH cut − deposit for that sale's posting share.
+- Losses = deposits on expired and cancelled postings + cancel fees.
+- Cost basis per item: weighted average of your own recorded purchases (account-wide); manual override per item; "unknown" if neither. Profit shown only when cost basis is known.
+- Views: per item (sold, sale rate = sold ÷ posted, avg sell price, avg cost, net profit, losses), per day/week/month, per character, totals.
+
+### 3. Deals
+- Deal check on Auctionator searches: listings below X% of Auctionator market price, or below your own average sell price minus cut, are highlighted.
+- "Flip list": items you've sold at a profit with good sale rate; one click creates an Auctionator shopping list (`CreateShoppingList`) with max prices = your target buy price.
+- Buying is always a manual click (hardware event).
+
+### 4. Money-making helpers
+- What sells: ranking by net profit per day and sale rate.
+- Post price hint: your historical sell price and sale rate at that price next to Auctionator's market price.
+- Restock list: items below a chosen stock level and still profitable → Auctionator shopping list.
+
+## UI
+Two entry points, same views:
+- **Auctionator tab** "Ledger" in the AH window (`Auctionator.Tabs.Register`).
+- **Standalone window** from the minimap button and the addon compartment; works anywhere.
+
+Tabs inside: Summary · Sales · Purchases · Failed (expired/cancelled) · Items (P/L) · Deals · Settings. Lists use Auctionator-style sortable rows; filters for time range, character, house. CSV export from each list.
+
+## Data
+SavedVariables `AHLEDGER_DB`, account-wide:
+```
+AHLEDGER_DB = {
+  version = 1,
+  postings  = { [id] = {item, qty, unit, duration, deposit, house, char, t, state, remaining} },
+  sales     = { {item, qty, gross, cut, depositBack, postingId, house, char, t} },
+  purchases = { {item, qty, price, house, char, t} },
+  failures  = { {item, qty, kind = "expired"|"cancelled", depositLost, fee, postingId, house, char, t} },
+  costOverrides = { [itemKey] = copper },
+  settings  = { ... },
+}
+```
+`house` = realm + faction/neutral. Items keyed by itemID plus link for display. Prune or archive records older than a configurable age.
+
+## Code layout
+```
+AHLedger/
+  AHLedger.toc            ## Interface: 16001, RequiredDeps: Auctionator
+  Source/Core/            DB, migrations, config, slash commands
+  Source/Recorder/        Posting hooks, mail parser, purchase events
+  Source/Ledger/          Matching, P/L, aggregates
+  Source/Deals/           Deal checks, flip and restock lists
+  Source/Integration/     Auctionator.lua (only place that touches Auctionator)
+  Source/UI/              Tab, standalone window, minimap button, lists
+  Locales/                enUS first; mail subjects via Blizzard globals
+```
+
+## Phases
+0. **Probes (AHL-2):** `AHLedgerProbe` settles API shape, invoice returns, cancel fee.
+1. **Recorder + DB:** postings, sales, purchases, failures recorded; `/ahl dump`.
+2. **Ledger UI:** Auctionator tab + minimap window with Sales, Purchases, Failed, Summary.
+3. **P/L:** cost basis, Items view, losses.
+4. **Deals + helpers:** deal highlight, flip/restock shopping lists, post price hint.
+
+Later: Journalator history import, Mastercraft read-only cost data (only with the author's agreement), more locales.
+
+## Open questions
+- Does cancelling forfeit the deposit or charge a fee on Forever?
+- Exact `GetInboxInvoiceInfo` returns and commodity partial-sale invoices on Forever.
+- Can deal highlighting hook Auctionator's result rows through public API, or does it need its own list in our tab?
