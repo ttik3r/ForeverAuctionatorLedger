@@ -398,6 +398,56 @@ if irow then
     A.DB.Get().costOverrides[key] = nil
     ip:Refresh()
   end
+  if PG.menu then PG.menu:Hide() end
+  -- right-click menu: tag the item, filter by the tag, per-tag totals on Stats
+  do
+    local db = A.DB.Get()
+    check(A.Tags.Create(db, "Smoke tag"), "could not create a tag")
+    PG.clickFrame(irow, 2)
+    check(PG.menu and PG.menu:IsShown(), "right-click on an items row did not open the menu")
+    local entries = {}
+    if PG.menu then for _, r in ipairs(PG.menu._rows) do if r:IsShown() then entries[#entries + 1] = r end end end
+    check(menuEntry(entries, "Set cost per unit...") and menuEntry(entries, "New tag..."), "items menu entries missing")
+    local tagEntry = menuEntry(entries, "Smoke tag")
+    check(tagEntry, "items menu has no entry for the tag")
+    if tagEntry then
+      PG.clickFrame(tagEntry)
+      check(A.Tags.Has(db, "Smoke tag", { itemID = d.itemID, itemName = d.itemName }), "menu click did not tag the item")
+    end
+    if PG.menu then PG.menu:Hide() end
+    local all = #ip.list.rows
+    local fe = openMenu(view.filters, "Filters (tag)")
+    click(menuEntry(fe, "Smoke tag"), "filter by tag")
+    tickSeconds(0.3); checkNoErrors("tag filter")
+    check(A.UI.state.tag == "Smoke tag" and #ip.list.rows == 1 and ip.list.rows[1].itemName == d.itemName,
+      "tag filter should leave only the tagged item on the Items page (" .. #ip.list.rows .. " of " .. all .. ")")
+    check(view.filters:GetText() == "Filters (1)", "Filters button should count the tag")
+    goTo("Stats", "stats")
+    click(view.pages.stats.rows.tags, "stats Tags section")
+    tickSeconds(0.3); checkNoErrors("stats tags")
+    check(visibleTexts():find("Smoke tag", 1, true), "Stats tags section does not list the tag")
+    goTo("Items", "items")
+    fe = openMenu(view.filters, "Filters (tag clear)")
+    click(menuEntry(fe, "All items"), "clear tag filter")
+    check(A.UI.state.tag == nil and #ip.list.rows == all, "clearing the tag filter should restore the rows")
+    -- popups: new tag with an item, rename, delete
+    local function box(text) return { editBox = { GetText = function() return text end } } end
+    local item = { itemID = d.itemID, itemName = d.itemName }
+    StaticPopupDialogs["AHLEDGER_NEW_TAG"].OnAccept(box("Popup tag"), item)
+    check(A.Tags.Find(db, "Popup tag") and A.Tags.Has(db, "Popup tag", item), "new tag popup did not create and tag")
+    A.UI.state.tag = "Popup tag"
+    StaticPopupDialogs["AHLEDGER_RENAME_TAG"].OnAccept(box("Renamed tag"), "Popup tag")
+    check(A.Tags.Find(db, "Renamed tag") and not A.Tags.Find(db, "Popup tag") and A.UI.state.tag == "Renamed tag", "rename popup did not rename")
+    click(view.gear, "cog (tags)"); tickSeconds(0.2)
+    click(view.pages.settings.rows.tags, "settings Tags"); tickSeconds(0.3); checkNoErrors("settings tags")
+    check(visibleTexts():find("Renamed tag", 1, true), "settings Tags section does not list the tag")
+    click(view.gear, "cog back"); goTo("Items", "items")
+    StaticPopupDialogs["AHLEDGER_DELETE_TAG"].OnAccept(nil, "Renamed tag")
+    check(not A.Tags.Find(db, "Renamed tag"), "delete popup did not delete")
+    tickSeconds(0.3); checkNoErrors("tag popups")
+    check(A.UI.state.tag == nil or A.UI.TagMatcher() == nil, "filter on a deleted tag should clear itself")
+    A.Tags.Delete(db, "Smoke tag"); A.Data.Changed(); tickSeconds(0.2)
+  end
   click(irow, "items row"); check(view.page == "market", "items row click did not open Market")
 end
 

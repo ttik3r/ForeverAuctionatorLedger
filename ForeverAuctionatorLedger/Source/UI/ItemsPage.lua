@@ -58,7 +58,7 @@ function UI.CreateItemsPage(parent, ctx)
   local list = UI.CreateList(f, cols, { sortKey = "net", sortAsc = false, onSort = function() page:Refresh() end,
     onItemOpen = openMarket,
     onClick = function(d, button)
-      if button == "RightButton" then return page:PromptCost(d) end
+      if button == "RightButton" then return page:OpenMenu(d) end
       ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName))
     end,
     onTooltip = function(d, tip)
@@ -69,7 +69,9 @@ function UI.CreateItemsPage(parent, ctx)
       local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())
       local text = A.Tooltip.HintText(h)
       if text then tip:AddLine(" "); tip:AddLine(text, 1, 1, 1, true) end
-      tip:AddLine("Right-click: set cost per unit", 0.6, 0.6, 0.6)
+      local tags = A.Tags.TagsOf(A.DB.Get(), { itemID = d.itemID, itemName = d.itemName, link = d.link })
+      if #tags > 0 then tip:AddLine("Tags: " .. table.concat(tags, ", "), 0.7, 0.85, 1) end
+      tip:AddLine("Right-click: cost and tags", 0.6, 0.6, 0.6)
     end,
     emptyText = "No items traded in this range" })
   list.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
@@ -90,7 +92,28 @@ function UI.CreateItemsPage(parent, ctx)
     return v
   end
 
-  -- Right-click: ask for a manual cost per unit (empty clears it).
+  -- Right-click menu: manual cost and the item's tags.
+  function page:OpenMenu(d)
+    UI.OpenMenu(UIParent, function(_, root)
+      root:CreateTitle(d.itemName)
+      root:CreateButton("Set cost per unit...", function() page:PromptCost(d) end)
+      root:CreateDivider()
+      root:CreateTitle("Tags")
+      local db = A.DB.Get()
+      local item = { itemID = d.itemID, itemName = d.itemName, link = d.link }
+      for _, tag in ipairs(A.Tags.List(db)) do
+        root:CreateCheckbox(tag, function() return A.Tags.Has(db, tag, item) end, function()
+          A.Tags.Set(db, tag, item, not A.Tags.Has(db, tag, item))
+          A.Data.Changed()
+        end)
+      end
+      root:CreateButton("New tag...", function()
+        if StaticPopup_Show then StaticPopup_Show("AHLEDGER_NEW_TAG", nil, nil, item) end
+      end)
+    end)
+  end
+
+  -- Ask for a manual cost per unit (empty clears it).
   function page:PromptCost(d)
     if not StaticPopup_Show then return end
     StaticPopup_Show("AHLEDGER_SET_COST", d.itemName, nil, { itemID = d.itemID, name = d.itemName })

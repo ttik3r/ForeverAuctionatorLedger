@@ -31,6 +31,8 @@ SE.SECTIONS = {
     desc = "Price history kept after each Auctionator scan." },
   { key = "characters", label = "Characters", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
     desc = "Characters left out of totals, lists and tooltips." },
+  { key = "tags", label = "Tags", icon = "Interface\\Icons\\INV_Misc_Note_05",
+    desc = "Names for sets of items. Filter the pages by tag and see totals per tag on Stats." },
   { key = "data", label = "Data", icon = "Interface\\Icons\\INV_Misc_Bag_08",
     desc = "Import, export and erase your records." },
 }
@@ -159,6 +161,50 @@ if StaticPopupDialogs then
       local value = A.Cost.ParseMoney(text)
       if text:match("%S") and not value then A.Print("not an amount: " .. text); return end
       A.Cost.SetOverride(A.DB.Get(), data, value)
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- New tag; data = { itemID, name } of an item to put in it (optional).
+  StaticPopupDialogs["AHLEDGER_NEW_TAG"] = {
+    text = "Name of the new tag (for example Herbs or Flips):",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = true,
+    OnAccept = function(self, data)
+      local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
+      local name, why = A.Tags.Create(A.DB.Get(), box and box:GetText() or "")
+      if not name then A.Print(why); return end
+      if type(data) == "table" then A.Tags.Set(A.DB.Get(), name, data, true) end
+      A.Data.Changed()
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- Rename a tag; data = the old name.
+  StaticPopupDialogs["AHLEDGER_RENAME_TAG"] = {
+    text = "New name for the tag %s:",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = true,
+    OnAccept = function(self, data)
+      local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
+      local new, why = A.Tags.Rename(A.DB.Get(), data, box and box:GetText() or "")
+      if not new then A.Print(why); return end
+      if A.UI and A.UI.state.tag == data then A.UI.state.tag = new end
+      A.Data.Changed()
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- Delete a tag (the items stay); data = the tag name.
+  StaticPopupDialogs["AHLEDGER_DELETE_TAG"] = {
+    text = "Delete the tag %s? The items and their records stay.",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    OnAccept = function(_, data)
+      A.Tags.Delete(A.DB.Get(), data)
+      A.Data.Changed()
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }

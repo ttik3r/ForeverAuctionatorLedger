@@ -177,7 +177,7 @@ local function buildSections(add)
     for _, t in ipairs(UI.PAGES) do pages[#pages + 1] = { value = t.key, text = t.label } end
     b:dropdown("Opens on", pages, function() return st().defaultTab or "desk" end, function(v) st().defaultTab = v end)
     local ranges = {}
-    for _, r in ipairs(M.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.label } end
+    for _, r in ipairs(M.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.full or r.label } end
     b:dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
     local margins = {}
     for _, m in ipairs(A.Deals.MARGINS) do margins[#margins + 1] = { value = m, text = string.format("%.0f%%", m * 100) } end
@@ -293,6 +293,55 @@ local function buildSections(add)
       sec.setHeight(-top + shown * 24 + 22)
     end)
     b.y = top - 24 - 22
+  end)
+
+  -- Tags ------------------------------------------------------------------------
+  add("tags", function(b, sec)
+    b:note("Tag items from the Items page (right-click a row). Tags filter every page through Filters and get their own totals on Stats. They never post or cancel anything.")
+    b:button("New tag...", function() StaticPopup_Show("AHLEDGER_NEW_TAG") end)
+    local MAX, ROW_H = 12, 28
+    local top = b.y
+    local rows = {}
+    for i = 1, MAX do
+      local r = CreateFrame("Frame", nil, b.f)
+      r:SetSize(CONTENT_W, ROW_H)
+      r:SetPoint("TOPLEFT", b.f, "TOPLEFT", 0, top - (i - 1) * ROW_H)
+      r.name = S.Text(r, S.FONT, "LEFT")
+      r.name:SetPoint("LEFT", r, "LEFT", 2, 0)
+      r.name:SetWidth(210)
+      r.count = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
+      r.count:SetPoint("LEFT", r, "LEFT", 220, 0)
+      r.count:SetWidth(80)
+      r.del = S.Button(r, "Delete", 70, 22, function() StaticPopup_Show("AHLEDGER_DELETE_TAG", r.tag, nil, r.tag) end)
+      r.del:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+      r.ren = S.Button(r, "Rename", 70, 22, function() StaticPopup_Show("AHLEDGER_RENAME_TAG", r.tag, nil, r.tag) end)
+      r.ren:SetPoint("RIGHT", r.del, "LEFT", -4, 0)
+      r:Hide()
+      rows[i] = r
+    end
+    local more = S.Text(b.f, S.FONT_SMALL, "LEFT", C.muted)
+    more:SetWidth(CONTENT_W - 4)
+    b.reg(function()
+      local db = A.DB.Get()
+      local tags = A.Tags.List(db)
+      local shown = math.min(#tags, MAX)
+      for i, r in ipairs(rows) do
+        local tag = tags[i]
+        r:SetShown(tag ~= nil)
+        r.tag = tag
+        if tag then
+          r.name:SetText(tag)
+          local n = A.Tags.Count(db, tag)
+          r.count:SetText(n .. (n == 1 and " item" or " items"))
+        end
+      end
+      more:ClearAllPoints()
+      more:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, top - shown * ROW_H - 2)
+      more:SetText(#tags > MAX and string.format("%d more tags not listed.", #tags - MAX)
+        or (#tags == 0 and "No tags yet." or ""))
+      sec.setHeight(-top + shown * ROW_H + 22)
+    end)
+    b.y = top - ROW_H - 22
   end)
 
   -- Data ------------------------------------------------------------------------

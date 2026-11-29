@@ -209,6 +209,7 @@ function ST.Compute(db, range, char, now, extra)
   end
   table.sort(perChar, byValueDesc("gross"))
   R.chars = perChar
+  R.tags = A.Tags and A.Tags.Totals(db, range, char, now, extra) or {}
 
   R.empty = #events == 0 and T.soldCount + T.expiredCount + T.cancelledCount == 0
   return R
@@ -225,6 +226,7 @@ ST.SECTIONS = {
   { key = "weekday", label = "Weekday", icon = "Interface\\Icons\\INV_Misc_Note_01" },
   { key = "hour", label = "Hour", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
   { key = "chars", label = "Characters", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
+  { key = "tags", label = "Tags", icon = "Interface\\Icons\\INV_Misc_Note_05" },
 }
 ST.DEFAULT_SECTION = "money"
 
@@ -271,6 +273,8 @@ function ST.Headline(key, st)
     return i and string.format("%02d:00", tonumber(st.hour[i].label)) or "-", i and "gold" or "dim"
   elseif key == "chars" then
     return tostring(#st.chars), #st.chars > 0 and "text" or "dim"
+  elseif key == "tags" then
+    return tostring(#st.tags), #st.tags > 0 and "text" or "dim"
   end
   return "-", "dim"
 end
@@ -327,6 +331,12 @@ function ST.CSV(st)
     add("By character", c.name .. " gross", c.gross, c.soldCount)
     add("By character", c.name .. " net", c.net)
     add("By character", c.name .. " sale rate %", pct(c.saleRate))
+  end
+  for _, t in ipairs(st.tags or {}) do
+    add("By tag", t.name .. " gross", t.gross, t.soldQty)
+    add("By tag", t.name .. " net", t.net)
+    add("By tag", t.name .. " profit", t.profitItems > 0 and t.profit or "", t.profitItems)
+    add("By tag", t.name .. " sale rate %", pct(t.saleRate))
   end
   local headers = { "Section", "Label", "Value", "Count" }
   return Q.CSV(headers, lines)
