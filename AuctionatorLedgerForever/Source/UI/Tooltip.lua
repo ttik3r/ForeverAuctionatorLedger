@@ -29,7 +29,7 @@ local C_UP, C_DOWN, C_LOW, C_END = "|cff20ff20", "|cffff3030", "|cffff9919", "|r
 function T.Defaults()
   local lines = {}
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
-  return { enabled = true, period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lines = lines }
+  return { enabled = true, show = "shift", period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lines = lines }
 end
 
 local function validMode(m)
@@ -45,6 +45,7 @@ function T.Config(settings)
   if type(c) ~= "table" then c = {}; settings.tooltip = c end
   if type(c.enabled) ~= "boolean" then c.enabled = d.enabled end
   if type(c.hint) ~= "boolean" then c.hint = d.hint end
+  if c.show ~= "always" and c.show ~= "shift" then c.show = d.show end
   local okPeriod = false
   for _, p in ipairs(IS.PERIODS) do if p.key == c.period then okPeriod = true end end
   if not okPeriod then c.period = d.period end
@@ -260,6 +261,7 @@ local function process(tooltip, data)
   if not cfg.enabled then return end
   if tooltip.IsForbidden and tooltip:IsForbidden() then return end
   if done[tooltip] then return end
+  if cfg.show == "shift" and not (IsShiftKeyDown and IsShiftKeyDown()) then return end
   local id, link = data and data.id, data and data.hyperlink
   if not link and tooltip.GetItem then
     local _, l = tooltip:GetItem()

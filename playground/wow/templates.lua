@@ -62,7 +62,7 @@ local function buttonLook(b)
   t:SetAllPoints(); t._btnbg = true
   PG.border(b, 1, { 0.08, 0.04, 0.03, 1 }, "BORDER")
   b._nfont = "GameFontNormal"
-  b.Text = b:GetFontString()
+  b.Text = b:_ensureFS()
   b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
   b:GetHighlightTexture():SetVertexColor(1, 0.9, 0.5, 0.18)
   b:SetSize(40, 22)
@@ -89,7 +89,7 @@ T("PanelTabButtonTemplate", function(b)
   local t = b:CreateTexture(nil, "BACKGROUND"); t:SetAllPoints(); t._tabbg = true
   PG.border(b, 1, { 0.45, 0.36, 0.17, 1 }, "BORDER")
   b._nfont = "GameFontNormalSmall"
-  b.Text = b:GetFontString()
+  b.Text = b:_ensureFS()
   b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD"); b:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.12)
   b:SetSize(80, 26)
 end)

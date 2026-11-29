@@ -63,7 +63,12 @@ function UI.GetWindow()
   if not window and not failed then
     local ok, res = pcall(create)
     if ok then window = res
-    else failed = true; UI.LogOnce("window", "could not build the window: " .. tostring(res)) end
+    else
+      failed = true
+      local half = _G[FRAME_NAME] -- created before the error: don't leave an empty frame on screen
+      if half then half:Hide() end
+      UI.LogOnce("window", "could not build the window: " .. tostring(res))
+    end
   end
   return window
 end
@@ -76,5 +81,5 @@ end
 
 -- ## AddonCompartmentFunc in the .toc
 function AHLedger_OnAddonCompartmentClick()
-  UI.Toggle()
+  if IsShiftKeyDown() and A.Options and A.Options.Open then A.Options.Open() else UI.Toggle() end
 end
