@@ -234,6 +234,11 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     local total = it.soldQty + it.expiredQty + it.cancelledQty
     it.saleRate = total > 0 and it.soldQty / total or nil
     it.avgBuy = it.boughtQty > 0 and math.floor(it.spent / it.boughtQty) or nil
+    -- Cost basis (all time, see Ledger/Cost.lua) and the profit of the units sold in the range.
+    if A.Cost then
+      it.avgCost, it.costSource = A.Cost.Basis(db, { itemID = it.itemID, name = it.itemName })
+      it.profit, it.profitPct = A.Cost.Profit(it.soldQty, it.gross, it.cut, it.depositLost, it.avgCost)
+    end
   end
   return Q.Sort(rows, sortKey or "net", asc)
 end

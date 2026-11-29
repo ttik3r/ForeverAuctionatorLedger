@@ -17,6 +17,7 @@ T.LINES = {
   { key = "failed", label = "Expired, cancelled, deposits lost", def = "shift" },
   { key = "bought", label = "Purchases: units, avg, last", def = "shift" },
   { key = "net", label = "Net per unit", def = "shift" },
+  { key = "paid", label = "Paid and profit per unit", def = "shift" },
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
@@ -188,6 +189,22 @@ function builders.net(S)
     (n < 0 and "-" or "+") .. money(math.abs(n)), C_END)
 end
 
+function builders.paid(S)
+  if not S.cost then return nil end
+  local label = A.Cost.SOURCE_LABEL[S.costSource]
+  local v = string.format("%sPaid%s %s", C_GREY, C_END, money(S.cost))
+  if label and S.costSource ~= "purchases" then v = v .. " " .. C_GREY .. "(" .. label .. ")" .. C_END end
+  if S.profitPerUnit then
+    local n = U.Round(S.profitPerUnit)
+    v = string.format("%s   %sProfit%s %s%s%s", v, C_GREY, C_END, n >= 0 and C_UP or C_DOWN,
+      (n < 0 and "-" or "+") .. money(math.abs(n)), C_END)
+    if S.profitPct then
+      v = v .. string.format(" %s(%+.0f%%)%s", n >= 0 and C_UP or C_DOWN, S.profitPct, C_END)
+    end
+  end
+  return v
+end
+
 -- Is a line with this mode shown while shift is (not) held?
 function T.Visible(mode, shift)
   return mode == "always" or (mode == "shift" and shift == true)
@@ -228,7 +245,8 @@ function T.Sample(now)
   local S = { soldQty = 12, gross = 1440000, cut = 72000, expired = 3, cancelled = 1, lostQty = 4, depositLost = 1800,
     boughtQty = 5, spent = 400000, avgSell = 120000, minSell = 100000, maxSell = 140000, avgBuy = 80000,
     rate = 0.75, lastSoldT = now - 7200, lastSoldUnit = 125000, lastBoughtT = now - 3 * 86400,
-    lastBoughtUnit = 78000, netPerUnit = 34000, hasTrades = true }
+    lastBoughtUnit = 78000, netPerUnit = 34000, cost = 80000, costSource = "purchases",
+    profitPerUnit = 34000, profitPct = 42.5, hasTrades = true }
   local Mk = { enough = true, n = 7, pct = 12.3, dir = "up", prices = { 100, 104, 103, 109, 111, 108, 115 },
     volumes = { 12, 10, 9, 7, 6, 4, 3 }, listedNow = 3, avgListed = 7.3, lowSupply = false }
   return S, Mk

@@ -25,7 +25,7 @@ Matching: postings stay "open" until sold, expired or cancelled. Mail is matched
 ### 2. Profit and loss
 - Net per sale = gross − AH cut − deposit for that sale's posting share.
 - Losses = deposits on expired and cancelled postings + cancel fees.
-- Cost basis per item: weighted average of your own recorded purchases (account-wide); manual override per item; "unknown" if neither. Profit shown only when cost basis is known.
+- Cost basis per item (`Source/Ledger/Cost.lua`), first match wins: manual override (right-click an Items row or `/ahl cost <item> <gold|clear>`), weighted average of your own recorded purchases (all time, account-wide), Mastercraft's paid cost (`MastercraftDB.costs[Realm-Faction][itemID]`, read-only, layout unverified in game); "unknown" if none. Profit = gross - cut - deposits lost - cost x units sold. Profit shown only when cost basis is known.
 - Views: per item (sold, sale rate = sold ÷ posted, avg sell price, avg cost, net profit, losses), per day/week/month, per character, totals.
 
 ### 3. Deals
