@@ -75,7 +75,15 @@ local function handler(msg)
   elseif cmd == "config" then
     if A.Options and A.Options.Open then A.Options.Open() else A.Print("options not available") end
   elseif cmd == "import" then
-    if arg == "journalator" then A.JImport.Run() else A.Print("/ahl import journalator") end
+    if arg == "journalator" then A.JImport.Run()
+    elseif arg == "tsm" then A.UI.ShowTSMImport()
+    elseif arg == "undo" then
+      local c = A.ImportLog.Undo(A.DB.Get())
+      if c then
+        A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings removed",
+          A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings))
+      else A.Print("no import to undo") end
+    else A.Print("/ahl import journalator | tsm | undo") end
   elseif cmd == "cost" then
     local item, value = A.Cost.ParseCommand(arg)
     if not item then return A.Print("/ahl cost <item link or name> <gold, e.g. 12g 5s | clear>") end
@@ -97,7 +105,7 @@ local function handler(msg)
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
     else A.Print("this erases all records. Type /ahl reset confirm") end
-  else A.Print("/ahl (window) | dump [n] | stats | prices | options | config | import journalator | archive <months|restore> | cost <item> <gold|clear> | minimap | reset confirm") end
+  else A.Print("/ahl (window) | dump [n] | stats | prices | options | config | import journalator|tsm|undo | archive <months|restore> | cost <item> <gold|clear> | minimap | reset confirm") end
 end
 
 A.SlashHandler = handler

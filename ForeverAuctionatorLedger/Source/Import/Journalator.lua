@@ -52,11 +52,11 @@ end
 -- Our own records (no src) by item name, so an imported record can be skipped
 -- when the recorder already logged the same mail or posting. Each native record
 -- absorbs at most one imported record.
-local function nativeIndex(db)
+local function nativeIndex(db, includeImported)
   db = A.Archive.View(db, nil)
   local idx = { sale = {}, buy = {}, fail = {}, post = {} }
   local function add(kind, r)
-    if r.src or not r.itemName then return end
+    if (r.src and not includeImported) or not r.itemName then return end
     local l = idx[kind][r.itemName]
     if not l then l = {}; idx[kind][r.itemName] = l end
     l[#l + 1] = { r = r }
@@ -81,6 +81,10 @@ local function claimNative(idx, kind, name, t, window, pred)
   if best then best.used = true; return true end
   return false
 end
+
+-- Shared with the TSM import: index of existing records (includeImported = also earlier imports)
+-- and the claim step.
+J.NativeIndex, J.ClaimNative = nativeIndex, claimNative
 
 ---------------------------------------------------------------- mapping
 
@@ -262,27 +266,30 @@ end
 
 ---------------------------------------------------------------- applying
 
-local function insert(db, list, rec)
+local function insert(db, list, rec, importId)
   if rec._post then rec.postingId = rec._post.id; rec._post = nil end
+  rec.imp = importId
   A.DB.Stamp(rec, rec.t)
   db.importedKeys[rec.key] = true
   if list == "postings" then db.postings[rec.id] = rec else table.insert(db[list], rec) end
 end
 
--- Inserts a plan in batches of BATCH records, one batch per frame.
-function J.Apply(plan, done)
+-- Inserts a plan in batches of BATCH records, one batch per frame. source names the import in the
+-- undo log ("journalator" | "tsm"); every inserted record carries imp = the log id.
+function J.Apply(plan, done, source)
   local db = A.DB.Get()
   db.importedKeys = db.importedKeys or {}
   local queue = {}
   for _, name in ipairs({ "postings", "sales", "purchases", "failures" }) do
-    for _, rec in ipairs(plan[name]) do queue[#queue + 1] = { name, rec } end
+    for _, rec in ipairs(plan[name] or {}) do queue[#queue + 1] = { name, rec } end
   end
   local i, total = 1, #queue
+  local importId = total > 0 and A.ImportLog.Begin(db, source or "journalator", total, time()) or nil
   local nextReport = 0.25
   local function step()
     local last = math.min(i + BATCH - 1, total)
     local ok, err = pcall(function()
-      for n = i, last do insert(db, queue[n][1], queue[n][2]) end
+      for n = i, last do insert(db, queue[n][1], queue[n][2], importId) end
     end)
     if not ok then
       say("Journalator import stopped: " .. tostring(err) .. " (records added so far are kept; run it again to continue)")

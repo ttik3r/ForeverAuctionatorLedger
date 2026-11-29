@@ -433,6 +433,28 @@ check(A.DB.Get().settings.dealsMode == "flips" and #dp.rows == flipsN, "flips mo
 local drow = rowWhere(function(d) return d.target ~= nil end)
 if drow then click(drow, "deals row"); check(view.page == "market", "deals row click did not open Market") end
 
+-- TSM import dialog: preview, import, undo
+do
+  local before = #A.DB.Get().sales
+  A.SlashHandler("import tsm")
+  local d = AHLedgerImportFrame
+  check(d and d:IsShown(), "TSM import dialog did not open")
+  if d then
+    d.edit:SetText("item,quantity,price,time\nTin Ore,2,50,1799990000\nTin Ore,3,60,1799990100\n")
+    d:Preview()
+    check(d.status:GetText():find("Would add 2 sales", 1, true), "TSM preview did not count the sales: " .. tostring(d.status:GetText()))
+    tickSeconds(0.3)
+    click(d.import, "TSM Import button")
+    tickSeconds(0.5); checkNoErrors("tsm import")
+    check(#A.DB.Get().sales == before + 2, "TSM import did not add the sales")
+    check(d.undo:IsEnabled(), "Undo should be enabled after an import")
+    click(d.undo, "TSM Undo button")
+    tickSeconds(0.3); checkNoErrors("tsm undo")
+    check(#A.DB.Get().sales == before, "undo did not remove the imported sales")
+    d:Hide()
+  end
+end
+
 -- Filters menu
 goTo("Desk", "desk")
 local entries = openMenu(view.filters, "filters menu")
