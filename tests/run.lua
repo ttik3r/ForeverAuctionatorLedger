@@ -20,7 +20,7 @@ function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpac
 
 for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
-  dofile("AuctionatorLedgerForever/Source/" .. f .. ".lua")
+  dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 
 local A = AHLedger
@@ -32,7 +32,7 @@ end
 
 -- ADDON_LOADED only fires with the folder name; it must match or the DB never initialises.
 do
-  local tocs = io.popen("ls AuctionatorLedgerForever/*.toc"):read("*l")
+  local tocs = io.popen("ls ForeverAuctionatorLedger/*.toc"):read("*l")
   eq(A.name .. ".toc", tocs:match("([^/]+)$"), "addon name matches folder/toc")
 end
 local function fresh() AHLEDGER_DB = nil; A.DB.Init(); inbox = {} end
@@ -976,20 +976,20 @@ do -- settings logic: scale, text size, sections, reset, key strings
 end
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
-  local x = io.open("AuctionatorLedgerForever/Bindings.xml"):read("*a")
+  local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
   eq(x:find('<Binding name="AHLEDGER_TOGGLE" header="AHLEDGER" category="ADDONS">AHLedger_ToggleWindow()</Binding>', 1, true) ~= nil, true, "bindings.xml declares the toggle")
-  local win = io.open("AuctionatorLedgerForever/Source/UI/Window.lua"):read("*a")
+  local win = io.open("ForeverAuctionatorLedger/Source/UI/Window.lua"):read("*a")
   eq(win:find("\nfunction AHLedger_ToggleWindow()", 1, true) ~= nil, true, "toggle global is defined")
-  local toc = io.open("AuctionatorLedgerForever/AuctionatorLedgerForever.toc"):read("*a")
+  local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):read("*a")
   eq(toc:find("Bindings.xml", 1, true), nil, "bindings.xml is not listed in the toc")
 end
 
 do -- .toc order: a file that captures A.X at load must load after the file defining A.X
   local defined, ok = {}, true
-  for line in io.lines("AuctionatorLedgerForever/AuctionatorLedgerForever.toc") do
+  for line in io.lines("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc") do
     local path = line:match("^(Source/.-%.lua)%s*$")
     if path then
-      local src = io.open("AuctionatorLedgerForever/" .. path):read("*a")
+      local src = io.open("ForeverAuctionatorLedger/" .. path):read("*a")
       for mod in src:gmatch("\nlocal %w+ = A%.(%u%w*)%s*\n") do
         if not defined[mod] and mod ~= "UI" then ok = false; print("  load order: " .. path .. " uses A." .. mod .. " before it is defined") end
       end
@@ -1005,7 +1005,7 @@ do -- never assign Blizzard globals (taint): only our own names may be written
     AHLedgerTabFrameMixin = true, AHLedger_OnAddonCompartmentClick = true, AHLedger_ToggleWindow = true,
     BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true }
   local bad = {}
-  local files = io.popen("find AuctionatorLedgerForever/Source -name '*.lua'")
+  local files = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua'")
   for path in files:lines() do
     local out = io.popen("luac5.1 -l -p '" .. path .. "'")
     for line in out:lines() do

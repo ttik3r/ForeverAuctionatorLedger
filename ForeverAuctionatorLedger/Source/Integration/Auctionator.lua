@@ -30,10 +30,10 @@ function I.Register()
   local ok, err = pcall(function()
     assert(Auctionator and Auctionator.Tabs and Auctionator.Tabs.Register, "Auctionator.Tabs.Register missing")
     Auctionator.Tabs.Register({
-      name = "Auctionator Ledger Forever",
+      name = "Forever Auctionator Ledger",
       textLabel = "Ledger",
       tabTemplate = "AHLedgerTabFrameTemplate",
-      tabHeader = "Auctionator Ledger Forever",
+      tabHeader = "Forever Auctionator Ledger",
       tabFrameName = TAB_KEY,
       tabOrder = TAB_ORDER,
     })

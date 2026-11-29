@@ -55,7 +55,7 @@ local win = A.UI.GetWindow()
 check(win and win:IsShown(), "standalone window did not open")
 tickSeconds(1)
 local text = visibleTexts()
-check(text:find("Auctionator Ledger Forever", 1, true), "window title not drawn")
+check(text:find("Forever Auctionator Ledger", 1, true), "window title not drawn")
 check(#PG.drawList() > 100, "draw list suspiciously small: " .. #PG.drawList())
 
 -- helpers for the nav / menus
@@ -539,13 +539,13 @@ PG.key("Escape"); check(not win:IsShown(), "Escape did not close the window")
 -- Blizzard Options page: a small launcher with the key binding
 do
   local cat = PG.settingsCategories[1]
-  check(cat and cat.panel and cat.name == "Auctionator Ledger Forever", "options page not registered with the Settings API")
+  check(cat and cat.panel and cat.name == "Forever Auctionator Ledger", "options page not registered with the Settings API")
   if cat then
     local p = cat.panel
     p:SetSize(600, 400); p:SetPoint("CENTER"); p:SetFrameStrata("FULLSCREEN_DIALOG"); p:Show()
     tickSeconds(0.3); checkNoErrors("options page")
     local ot = visibleTexts()
-    for _, label in ipairs({ "Auctionator Ledger Forever", "Version 0.1.0", "or type /ahl", "Minimap button", "Key binding" }) do
+    for _, label in ipairs({ "Forever Auctionator Ledger", "Version 0.1.0", "or type /ahl", "Minimap button", "Key binding" }) do
       check(ot:find(label, 1, true), "options page is missing " .. label)
     end
     local open, keyb, clear = visibleButton("Open the window"), visibleButton("Not Bound"), visibleButton("Clear")

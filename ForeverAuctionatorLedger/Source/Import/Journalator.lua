@@ -326,7 +326,7 @@ function J.Available()
     return false, "Journalator is not loaded. Enable Journalator for this character and /reload; " ..
       "the saved data of a disabled addon is not available."
   end
-  if not A.DB.ready then return false, "Auctionator Ledger Forever is not ready yet." end
+  if not A.DB.ready then return false, "Forever Auctionator Ledger is not ready yet." end
   return true
 end
 

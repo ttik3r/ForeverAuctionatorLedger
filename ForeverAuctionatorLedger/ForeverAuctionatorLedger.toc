@@ -1,11 +1,11 @@
 ## Interface: 16001
-## Title: Auctionator Ledger Forever
+## Title: Forever Auctionator Ledger
 ## Notes: Tracks auction house postings, sales, purchases, expiries and cancels, with the real AH cut and deposits.
 ## Version: 0.1.0
 ## Dependencies: Auctionator
 ## OptionalDeps: Journalator
 ## SavedVariables: AHLEDGER_DB
-## IconTexture: Interface\AddOns\AuctionatorLedgerForever\Media\Logo
+## IconTexture: Interface\AddOns\ForeverAuctionatorLedger\Media\Logo
 ## AddonCompartmentFunc: AHLedger_OnAddonCompartmentClick
 
 Source/Core/Init.lua

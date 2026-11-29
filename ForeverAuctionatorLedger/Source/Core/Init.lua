@@ -3,7 +3,7 @@ AHLedger = AHLedger or {}
 local A = AHLedger
 
 -- The folder name, passed by the client as the first file vararg.
-A.name = (...) or "AuctionatorLedgerForever"
+A.name = (...) or "ForeverAuctionatorLedger"
 A.Events = {}
 
 local handlers = {}

@@ -6,7 +6,7 @@ local SE = A.Settings
 local O = {}
 A.Options = O
 
-local NAME = "Auctionator Ledger Forever"
+local NAME = "Forever Auctionator Ledger"
 
 -- Strings the key binding screen reads (Bindings.xml).
 BINDING_HEADER_AHLEDGER = NAME

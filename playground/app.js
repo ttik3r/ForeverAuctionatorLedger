@@ -1,6 +1,6 @@
 // Playground host: runs the WoW UI mock + addon in wasmoon (Lua 5.4) and paints the draw list on a canvas.
 const WASM = 'https://cdn.jsdelivr.net/npm/wasmoon@1.16.0/dist/glue.wasm';
-const ADDON = 'AuctionatorLedgerForever';
+const ADDON = 'ForeverAuctionatorLedger';
 const W = 1280, H = 800, SCALE = 2;
 const FONT = '"Friz Quadrata TT", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif';
 

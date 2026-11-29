@@ -55,7 +55,7 @@ local function create()
   local top = portrait and 62 or 30 -- room for the portrait medallion
   f:SetSize(960, 530 + top)
   f:SetScale(A.Settings.Scale(UI.Settings()))
-  setTitle(f, "Auctionator Ledger Forever")
+  setTitle(f, "Forever Auctionator Ledger")
   restorePosition(f)
   local close = f.CloseButton or (f.TitleContainer and f.TitleContainer.CloseButton)
   if close then close:SetScript("OnClick", function() f:Hide() end) end
