@@ -78,6 +78,45 @@ C_Item = {
   GetItemLink = function() end, GetItemID = function() end,
 }
 
+-- ## mock Auction House search/buy API (Sniper): listings per item, some far below the item's base price
+do
+  local AH = C_AuctionHouse
+  local FRACS = { 0.42, 0.58, 0.66, 0.95, 1.05, 1.2 }
+  local function listings(id)
+    local it = byId[id]
+    local out = {}
+    if not it then return out end
+    for i, fr in ipairs(FRACS) do
+      local unit = math.max(1, math.floor(it.base * fr * (1 + ((id * i) % 7 - 3) / 100)))
+      local qty = it.gear and 1 or (3 + (id * i) % 18)
+      out[i] = { auctionID = id * 100 + i, quantity = qty, unitPrice = unit, buyoutAmount = unit * qty, itemLink = linkOf(it) }
+    end
+    return out
+  end
+  local function later(sec, event, ...) local a = { ... }; C_Timer.After(sec, function() PG.fireEvent(event, unpack(a)) end) end
+  AH.MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end
+  AH.IsThrottledMessageSystemReady = function() return true end
+  AH.SendSearchQuery = function(key)
+    local it = byId[key.itemID]
+    if it and it.gear then later(0.5, "ITEM_SEARCH_RESULTS_UPDATED", key) else later(0.5, "COMMODITY_SEARCH_RESULTS_UPDATED", key.itemID) end
+  end
+  AH.GetNumCommoditySearchResults = function(id) return #listings(id) end
+  AH.GetCommoditySearchResultInfo = function(id, i) return listings(id)[i] end
+  AH.GetNumItemSearchResults = function(key) return #listings(key.itemID) end
+  AH.GetItemSearchResultInfo = function(key, i) return listings(key.itemID)[i] end
+  AH.StartCommoditiesPurchase = function(id, qty)
+    local l, left, total = listings(id), qty, 0
+    for _, r in ipairs(l) do
+      local n = math.min(left, r.quantity); total = total + n * r.unitPrice; left = left - n
+      if left <= 0 then break end
+    end
+    later(0.4, "COMMODITY_PRICE_UPDATED", math.floor(total / qty), total)
+  end
+  AH.ConfirmCommoditiesPurchase = function() later(0.4, "COMMODITY_PURCHASE_SUCCEEDED") end
+  AH.CancelCommoditiesPurchase = function() end
+  AH.PlaceBid = function(auctionID) later(0.3, "BID_PLACED", auctionID) end
+end
+
 -- ## mock Auctionator
 local DAY = 86400
 function D.day0() return PG.BASE - PG.BASE % DAY - 200 * DAY end

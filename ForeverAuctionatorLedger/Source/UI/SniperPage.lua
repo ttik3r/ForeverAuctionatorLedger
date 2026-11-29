@@ -126,7 +126,10 @@ function UI.CreateSniperPage(parent, ctx)
     local ok, _, link = pcall(C_Item.GetItemInfo, id)
     return ok and type(link) == "string" and link or nil
   end
-  local function say(fs, text, color) fs:SetText(text and S.Color(text, color or "muted") or "") end
+  local function say(fs, text, color)
+    fs._t, fs._c = text, color
+    fs:SetText(text and S.Color(text, color or "muted") or "")
+  end
 
   -- Add row: item box (name, id or shift-clicked link), Add, and the two seeds.
   local addBar = CreateFrame("Frame", nil, sn)
@@ -473,6 +476,8 @@ function UI.CreateSniperPage(parent, ctx)
     elist:SetRows(rows)
     self:RefreshScan()
   end
+
+  S.OnSkin(function() say(scanMsg, scanMsg._t, scanMsg._c); say(addMsg, addMsg._t, addMsg._c) end) -- colour codes live in the text
 
   -- Engine events (search results, purchases, AH open/close).
   local hadPending
