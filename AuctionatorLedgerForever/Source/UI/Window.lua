@@ -34,7 +34,7 @@ local function create()
   end
   if not f then error("no usable frame template") end
 
-  f:SetSize(900, 480)
+  f:SetSize(900, 500)
   f:SetFrameStrata("HIGH")
   f:SetMovable(true)
   f:EnableMouse(true)

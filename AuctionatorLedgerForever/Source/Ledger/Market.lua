@@ -1,0 +1,406 @@
+-- Pure helpers for the Market view: item keys, per-day series (Auctionator
+-- history merged with our trades), change %, chart scaling, cumulative net
+-- curve, default watchlist, search. Only the name cache at the bottom touches
+-- the game (C_Item); everything else runs offline in tests.
+local A = AHLedger
+local Q = A.Query
+local U = A.Util
+local M = {}
+A.Market = M
+
+M.GOLD_KEY = "__gold"
+M.FALLBACK_DAY0 = 1577836800 -- 2020-01-01 UTC; the adapter supplies Auctionator's real value
+M.RANGES = { { key = "7d", label = "7d", days = 7 }, { key = "30d", label = "30d", days = 30 },
+  { key = "90d", label = "90d", days = 90 }, { key = "all", label = "All" } }
+
+function M.Day0()
+  return (A.History and A.History.Day0 and A.History.Day0()) or M.FALLBACK_DAY0
+end
+
+function M.DayOf(t, day0) return math.floor((t - (day0 or M.Day0())) / 86400) end
+function M.DayStart(day, day0) return day * 86400 + (day0 or M.Day0()) end
+
+-- Start time of a range key ("7d" | "30d" | "90d" | "all"), nil = no lower bound.
+function M.StartT(range, now)
+  for _, r in ipairs(M.RANGES) do
+    if r.key == range and r.days then return now - r.days * 86400 end
+  end
+  return nil
+end
+
+-- ## Item keys ----------------------------------------------------------------
+
+-- "123" | "gr:123:7" | "g:123:200" | "p:55" | "n:Some Name" -> descriptor.
+function M.ParseKey(key)
+  key = tostring(key)
+  local id = key:match("^(%d+)$")
+  if id then return { key = key, kind = "item", itemID = tonumber(id) } end
+  local pre, gid, variant = key:match("^(g[r]?):(%d+):(.+)$")
+  if pre then return { key = key, kind = "gear", itemID = tonumber(gid), variant = variant, variantKind = pre } end
+  local pid = key:match("^p:(%d+)$")
+  if pid then return { key = key, kind = "pet", petID = tonumber(pid) } end
+  local name = key:match("^n:(.+)$")
+  if name then return { key = key, kind = "name", name = name } end
+  return { key = key, kind = "name", name = key }
+end
+
+local function recItemID(r) return r.itemID or U.ItemIDFromLink(r.link) end
+
+-- Items we have records for: map key -> { key, itemID, name, link, sold30, lastT }, plus list.
+-- Records with only a name join the item id seen elsewhere under the same name.
+function M.OurItems(db, now)
+  local lists = { db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }
+  local nameToID = {}
+  for _, list in ipairs(lists) do
+    for _, r in ipairs(list) do
+      local id = recItemID(r)
+      if id and r.itemName then nameToID[r.itemName] = id end
+    end
+  end
+  local map, order = {}, {}
+  local cut30 = now - 30 * 86400
+  for li, list in ipairs(lists) do
+    for _, r in ipairs(list) do
+      local id = recItemID(r) or (r.itemName and nameToID[r.itemName])
+      local key = id and tostring(id) or (r.itemName and ("n:" .. r.itemName))
+      if key then
+        local it = map[key]
+        if not it then
+          it = { key = key, itemID = id, name = r.itemName, link = r.link, sold30 = 0, lastT = 0 }
+          map[key] = it; order[#order + 1] = it
+        end
+        it.name = it.name or r.itemName
+        it.link = it.link or r.link
+        if (r.t or 0) > it.lastT then it.lastT = r.t end
+        if li == 1 and (r.t or 0) >= cut30 then it.sold30 = it.sold30 + (r.qty or 0) end
+      end
+    end
+  end
+  return map, order
+end
+
+-- Top n item keys by units sold in the last 30 days (only items that sold).
+function M.DefaultWatchlist(db, now, n)
+  local _, order = M.OurItems(db, now)
+  local list = {}
+  for _, it in ipairs(order) do if it.sold30 > 0 then list[#list + 1] = it end end
+  table.sort(list, function(a, b)
+    if a.sold30 ~= b.sold30 then return a.sold30 > b.sold30 end
+    if a.lastT ~= b.lastT then return a.lastT > b.lastT end
+    return a.key < b.key
+  end)
+  local out = {}
+  for i = 1, math.min(n or 10, #list) do out[i] = list[i].key end
+  return out
+end
+
+-- Saved watchlist, or the default when nothing is pinned.
+function M.Watchlist(settings, db, now)
+  local w = settings.watchlist
+  if type(w) == "table" and #w > 0 then return w, false end
+  return M.DefaultWatchlist(db, now, 10), true
+end
+
+-- Pin or unpin key. An empty saved list starts from the default list. Returns true if now pinned.
+function M.TogglePin(settings, key, db, now)
+  local w = settings.watchlist
+  if type(w) ~= "table" or #w == 0 then w = M.DefaultWatchlist(db, now, 10) end
+  for i, k in ipairs(w) do
+    if k == key then
+      table.remove(w, i)
+      settings.watchlist = w
+      return false
+    end
+  end
+  w[#w + 1] = key
+  settings.watchlist = w
+  return true
+end
+
+function M.IsPinned(list, key)
+  for _, k in ipairs(list) do if k == key then return true end end
+  return false
+end
+
+-- Does one of our records belong to the item? Ids decide when both sides have one, else names.
+function M.RecMatches(r, item, baseName)
+  local id = recItemID(r)
+  if id and item.itemID then return id == item.itemID end
+  local name = baseName or item.name
+  return name ~= nil and r.itemName == name
+end
+
+-- Our records for an item at or after startT: { sales, purchases, failures }.
+function M.ItemRecords(db, item, startT, baseName)
+  local function pick(list)
+    local out = {}
+    for _, r in ipairs(list or {}) do
+      if (not startT or (r.t or 0) >= startT) and M.RecMatches(r, item, baseName) then out[#out + 1] = r end
+    end
+    return out
+  end
+  return { sales = pick(db.sales), purchases = pick(db.purchases), failures = pick(db.failures) }
+end
+
+-- Footer numbers for an item (records already filtered by item and range).
+function M.ItemStats(recs)
+  local S = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, boughtQty = 0, spent = 0, lostQty = 0 }
+  local last
+  for _, r in ipairs(recs.sales) do
+    S.soldQty = S.soldQty + (r.qty or 0); S.gross = S.gross + (r.gross or 0); S.cut = S.cut + (r.cut or 0)
+    if not last or (r.t or 0) > (last.t or 0) then last = r end
+  end
+  for _, r in ipairs(recs.purchases) do
+    S.boughtQty = S.boughtQty + (r.qty or 0); S.spent = S.spent + (r.price or 0)
+  end
+  for _, r in ipairs(recs.failures) do
+    S.lostQty = S.lostQty + (r.qty or 0); S.depositLost = S.depositLost + (r.depositLost or 0)
+  end
+  S.avgSell = S.soldQty > 0 and math.floor(S.gross / S.soldQty) or nil
+  S.avgBuy = S.boughtQty > 0 and math.floor(S.spent / S.boughtQty) or nil
+  local total = S.soldQty + S.lostQty
+  S.saleRate = total > 0 and S.soldQty / total or nil
+  S.net = S.gross - S.cut - S.depositLost
+  S.hasTrades = S.soldQty > 0 or S.boughtQty > 0 or S.lostQty > 0
+  if last then
+    local q = last.qty or 0
+    S.lastT = last.t
+    S.lastUnit = q > 0 and math.floor((last.gross or 0) / q) or (last.gross or 0)
+  end
+  return S
+end
+
+-- ## Series -------------------------------------------------------------------
+
+-- history: oldest-first { day, t, low, high, available }. recs: ItemRecords result.
+-- Returns points sorted by day: { day, t, low, high, available, sells, buys, soldQty, lostQty,
+-- boughtQty }. low/high/available are nil on days we only traded.
+function M.Series(history, recs, startT, day0)
+  day0 = day0 or M.Day0()
+  local byDay, days = {}, {}
+  local function point(day)
+    local p = byDay[day]
+    if not p then
+      p = { day = day, t = M.DayStart(day, day0), sells = {}, buys = {}, soldQty = 0, lostQty = 0, boughtQty = 0 }
+      byDay[day] = p; days[#days + 1] = day
+    end
+    return p
+  end
+  for _, h in ipairs(history or {}) do
+    if not startT or h.t >= startT then
+      local p = point(h.day)
+      p.low, p.high, p.available = h.low, h.high, h.available
+    end
+  end
+  recs = recs or {}
+  for _, r in ipairs(recs.sales or {}) do
+    if r.t and (not startT or r.t >= startT) then
+      local p, q = point(M.DayOf(r.t, day0)), r.qty or 0
+      p.soldQty = p.soldQty + q
+      p.sells[#p.sells + 1] = { qty = q, unit = q > 0 and math.floor((r.gross or 0) / q) or (r.gross or 0), t = r.t }
+    end
+  end
+  for _, r in ipairs(recs.purchases or {}) do
+    if r.t and (not startT or r.t >= startT) then
+      local p, q = point(M.DayOf(r.t, day0)), r.qty or 0
+      p.boughtQty = p.boughtQty + q
+      p.buys[#p.buys + 1] = { qty = q, unit = q > 0 and math.floor((r.price or 0) / q) or (r.price or 0), t = r.t }
+    end
+  end
+  for _, r in ipairs(recs.failures or {}) do
+    if r.t and (not startT or r.t >= startT) then
+      local p = point(M.DayOf(r.t, day0))
+      p.lostQty = p.lostQty + (r.qty or 0)
+    end
+  end
+  table.sort(days)
+  local out, priced = {}, 0
+  for i, d in ipairs(days) do
+    out[i] = byDay[d]
+    if byDay[d].low then priced = priced + 1 end
+  end
+  return out, priced
+end
+
+-- First vs last priced point (field "low" by default): { first, last, diff, pct } or nil.
+function M.Change(points, field)
+  field = field or "low"
+  local first, last
+  for _, p in ipairs(points or {}) do
+    local v = p[field]
+    if v then
+      if not first then first = v end
+      last = v
+    end
+  end
+  if not first then return nil end
+  local diff = last - first
+  return { first = first, last = last, diff = diff, pct = first > 0 and diff / first * 100 or nil }
+end
+
+-- Same from a history array limited to startT (used for watchlist rows).
+function M.HistoryChange(history, startT)
+  local pts = {}
+  for _, h in ipairs(history or {}) do
+    if not startT or h.t >= startT then pts[#pts + 1] = h end
+  end
+  return M.Change(pts, "low"), pts
+end
+
+function M.PctText(pct)
+  if not pct then return "" end
+  return string.format("%s%.1f%%", pct > 0 and "+" or "", pct)
+end
+
+-- ## Scaling ------------------------------------------------------------------
+
+local function niceStep(raw)
+  if raw <= 0 then return 1 end
+  local e = 10 ^ math.floor(math.log10(raw))
+  local f = raw / e
+  local nf = f <= 1 and 1 or f <= 2 and 2 or f <= 5 and 5 or 10
+  return nf * e
+end
+M.NiceStep = niceStep
+
+-- Min/max with 5% padding, widened to a nice grid of n evenly spaced ticks (default 4).
+-- Returns lo, hi, ticks (ascending). Data that is never negative stays at or above 0.
+function M.Scale(vmin, vmax, n)
+  if not vmin or not vmax then return nil end
+  n = n or 4
+  local steps = n - 1
+  local span = vmax - vmin
+  local pad = span > 0 and span * 0.05 or math.max(1, math.abs(vmax) * 0.05)
+  local lo, hi = vmin - pad, vmax + pad
+  if vmin >= 0 and lo < 0 then lo = 0 end
+  local step = math.max(1, niceStep((hi - lo) / steps))
+  for _ = 1, 30 do
+    local start = math.floor(lo / step) * step
+    if start + steps * step >= hi then
+      local ticks = {}
+      for i = 0, steps do ticks[#ticks + 1] = start + i * step end
+      return start, start + steps * step, ticks
+    end
+    step = niceStep(step * 1.5)
+  end
+  return lo, hi, { lo, hi }
+end
+
+-- ## Your AH gold -------------------------------------------------------------
+
+-- Daily net AH cash (In - Out, as Query.Totals defines them) and its running sum from
+-- startT (nil = first record) up to today. Returns points { day, t, inn, out, net, cum }.
+function M.NetSeries(db, startT, now, day0)
+  day0 = day0 or M.Day0()
+  local b = {}
+  local first
+  local function add(r, inn, out)
+    if not r.t or (startT and r.t < startT) then return end
+    local d = M.DayOf(r.t, day0)
+    local e = b[d]
+    if not e then e = { inn = 0, out = 0 }; b[d] = e end
+    e.inn = e.inn + inn; e.out = e.out + out
+    if not first or d < first then first = d end
+  end
+  for _, r in ipairs(db.sales or {}) do add(r, (r.gross or 0) + (r.depositBack or 0), r.cut or 0) end
+  for _, r in ipairs(Q.PostingList(db)) do add(r, 0, r.deposit or 0) end
+  for _, r in ipairs(db.purchases or {}) do add(r, 0, r.price or 0) end
+  if not first then return {} end
+  local today = math.max(M.DayOf(now, day0), first)
+  first = math.max(first, today - 730)
+  local out, cum = {}, 0
+  for d = first, today do
+    local e = b[d] or { inn = 0, out = 0 }
+    local net = e.inn - e.out
+    cum = cum + net
+    out[#out + 1] = { day = d, t = M.DayStart(d, day0), inn = e.inn, out = e.out, net = net, cum = cum }
+  end
+  return out
+end
+
+-- ## Search -------------------------------------------------------------------
+
+-- Display name of a descriptor: base name, plus a variant suffix for gear keys.
+-- nameOf(itemID) -> name|nil. Returns nil while the base name is unknown.
+function M.DisplayName(item, nameOf)
+  local base = item.name
+  if not base and item.itemID and nameOf then base = nameOf(item.itemID) end
+  if not base and item.kind == "pet" then base = "Pet #" .. item.petID end
+  if not base then return nil end
+  if item.kind == "gear" then
+    if item.variantKind == "g" then return base .. " (ilvl " .. item.variant .. ")" end
+    return base .. " (variant " .. item.variant .. ")"
+  end
+  return base
+end
+
+-- ours: array of items (OurItems order). keysIter: iterator of db keys (or nil).
+-- nameFn(item) -> display name | nil; onMissing(item) is called for unnamed items.
+-- Matches names containing the query (min 2 chars) or item ids starting with it.
+-- Rank: name starts with query, then our items, then name. Returns up to limit items,
+-- each a descriptor with .name set to the display name.
+function M.Search(query, ours, keysIter, nameFn, limit, onMissing)
+  local q = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if #q < 2 then return {} end
+  local idQuery = q:match("^%d+$")
+  local seen, found = {}, {}
+  local function consider(item, mine)
+    if seen[item.key] then return end
+    seen[item.key] = true
+    local name = nameFn(item)
+    local rank
+    if name then
+      local pos = name:lower():find(q, 1, true)
+      if pos then rank = (pos == 1 and 0 or 2) + (mine and 0 or 1) end
+    elseif onMissing then
+      onMissing(item)
+    end
+    if not rank and idQuery and item.key:find(q, 1, true) == 1 then rank = 4 end
+    if rank then found[#found + 1] = { item = item, name = name or item.key, rank = rank } end
+  end
+  for _, it in ipairs(ours or {}) do consider(it, true) end
+  if keysIter then
+    for key in keysIter do
+      if not seen[key] then consider(M.ParseKey(key), false) end
+    end
+  end
+  table.sort(found, function(a, b)
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.item.key < b.item.key
+  end)
+  local out = {}
+  for i = 1, math.min(limit or 50, #found) do
+    local it = found[i].item
+    local copy = {}
+    for k, v in pairs(it) do copy[k] = v end
+    copy.displayName = found[i].name
+    out[i] = copy
+  end
+  return out
+end
+
+-- ## Item names (game side) ------------------------------------------------------
+
+local names, requested = {}, {}
+M.waiting = false  -- set when a name was requested; cleared by the view on refresh
+
+-- Session-cached C_Item.GetItemNameByID.
+function M.NameOf(itemID)
+  local n = names[itemID]
+  if n then return n end
+  if C_Item and C_Item.GetItemNameByID then
+    local ok, v = pcall(C_Item.GetItemNameByID, itemID)
+    if ok and type(v) == "string" and v ~= "" then names[itemID] = v; return v end
+  end
+  return nil
+end
+
+-- Ask the client to load an item once per session; the view refreshes on the load event.
+function M.RequestName(itemID)
+  if not itemID or requested[itemID] then return end
+  requested[itemID] = true
+  if C_Item and C_Item.RequestLoadItemDataByID then
+    if pcall(C_Item.RequestLoadItemDataByID, itemID) then M.waiting = true end
+  end
+end

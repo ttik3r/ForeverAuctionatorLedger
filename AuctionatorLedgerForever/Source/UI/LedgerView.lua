@@ -101,6 +101,7 @@ local COLUMNS = {
 }
 
 local TABS = {
+  { key = "market", label = "Market" },
   { key = "summary", label = "Summary" },
   { key = "sales", label = "Sales" },
   { key = "purchases", label = "Purchases" },
@@ -136,7 +137,7 @@ end
 function UI.CreateLedgerView(parent, opts)
   opts = opts or {}
   local embedded = not opts.hostFrame
-  local view = { dirty = true, tab = "summary", subtab = "type" }
+  local view = { dirty = true, tab = "market", subtab = "type" }
   local f = CreateFrame("Frame", nil, parent)
   view.frame = f
 
@@ -203,8 +204,10 @@ function UI.CreateLedgerView(parent, opts)
 
   -- Footer: summary line left, Export button right
   local footer = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  footer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 14, base + 8)
+  footer:SetPoint("LEFT", f, "BOTTOMLEFT", 14, base + 15)
   footer:SetJustifyH("LEFT")
+  footer:SetWordWrap(false)
+  footer:SetMaxLines(1)
   view.footer = footer
 
   local okExport, export = pcall(CreateFrame, "Button", nil, f, "UIPanelDynamicResizeButtonTemplate")
@@ -232,14 +235,14 @@ function UI.CreateLedgerView(parent, opts)
   end)
   imp:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   view.importButton = imp
-  footer:SetPoint("RIGHT", imp, "LEFT", -10, 0)
+  footer:SetPoint("RIGHT", imp, "LEFT", -8, 0)
 
   -- Lists
   view.lists = {}
   local function anchorList(list)
     list.frame:ClearAllPoints()
     list.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -34)
-    list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, base + (view.tab == "summary" and 56 or 30))
+    list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, base + (view.tab == "summary" and 62 or 30))
   end
   for kind, cols in pairs(COLUMNS) do
     local list = UI.CreateList(f, cols, {
@@ -265,9 +268,20 @@ function UI.CreateLedgerView(parent, opts)
     end, function(key) view:SetTab(key) end)
   end
 
+  -- Market tab: its own view replaces every ledger widget.
+  local market = UI.CreateMarketView(f, {})
+  market.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6)
+  market.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, base + 6)
+  view.market = market
+  local ledgerWidgets = { search, rangeDD.frame, charDD.frame, charReset, houseDD.frame, houseReset,
+    footer, export, imp }
+
   function view:SetTab(key)
     self.tab = key
     self.tabs.Select(key)
+    local isMarket = key == "market"
+    market.frame:SetShown(isMarket)
+    for _, w in ipairs(ledgerWidgets) do w:SetShown(not isMarket) end
     for k, l in pairs(self.lists) do l.frame:SetShown(k == key) end
     for _, l in pairs(self.lists) do anchorList(l) end
     self.subTabs.SetShown(key == "summary")
@@ -319,6 +333,7 @@ function UI.CreateLedgerView(parent, opts)
     if not f:IsShown() then self.dirty = true; return end
     self.dirty = false
     if not A.DB.ready then return end
+    if self.tab == "market" then market:Refresh(); return end
     local db, now = A.DB.Get(), time()
     if search:GetText() ~= (UI.state.search or "") then search:SetText(UI.state.search or "") end
     rangeDD.Update(); charDD.Update(); houseDD.Update()
@@ -332,6 +347,6 @@ function UI.CreateLedgerView(parent, opts)
 
   f:SetScript("OnShow", function() view:Refresh() end)
   A.Data.Subscribe(function() view:Refresh() end)
-  view:SetTab("summary")
+  view:SetTab("market")
   return view
 end

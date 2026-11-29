@@ -14,6 +14,7 @@ Source/Core/Data.lua
 Source/Core/DB.lua
 Source/Ledger/Match.lua
 Source/Ledger/Query.lua
+Source/Ledger/Market.lua
 Source/Import/Journalator.lua
 Source/Recorder/Posting.lua
 Source/Recorder/System.lua
@@ -22,9 +23,12 @@ Source/Recorder/Mail.lua
 Source/UI/Templates.xml
 Source/UI/Common.lua
 Source/UI/Lists.lua
+Source/UI/Chart.lua
+Source/UI/MarketView.lua
 Source/UI/LedgerView.lua
 Source/UI/Window.lua
 Source/UI/Minimap.lua
+Source/Integration/AuctionatorHistory.lua
 Source/Integration/Auctionator.lua
 Source/Integration/Auctionator.xml
 Source/Core/Slash.lua
