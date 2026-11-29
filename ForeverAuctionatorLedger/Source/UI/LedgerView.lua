@@ -26,8 +26,7 @@ local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsP
 -- child of `parent`. opts.scaleView: this view follows settings.scale (the AH tab).
 function UI.CreateLedgerView(parent, opts)
   opts = opts or {}
-  local th = S.Activate()
-  local BH = th.btnH
+  S.Activate()
   local view = { dirty = true, pages = {}, tabs = {} }
   local f = CreateFrame("Frame", nil, parent)
   view.frame = f
@@ -44,40 +43,31 @@ function UI.CreateLedgerView(parent, opts)
 
   -- ## Nav bar --------------------------------------------------------------
   S.Backdrop(f)
-  local barNav = th.nav == "raised"
-  local nav = barNav and S.Panel(f, { bg = C.navBg, tex = true }) or CreateFrame("Frame", nil, f)
+  S.SkinRoot(f)
+  -- "raised" nav: buttons in an inset bar; "underline": flat tabs over a gold rule. The bar's panel,
+  -- rule and tab anchors are switched by layoutNav (build time and every skin change).
+  local nav = S.Panel(f, { bg = C.navBg, tex = true })
   nav:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   nav:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   nav:SetHeight(NAV_H)
-  if not barNav then
-    if (C.navBg[4] or 1) > 0 then
-      local nb = nav:CreateTexture(nil, "BACKGROUND")
-      nb:SetAllPoints()
-      S.SetColor(nb, C.navBg)
-    end
-    local rule = S.Divider(nav, C.gold, 0.28)
-    rule:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", 0, 0)
-    rule:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 0)
-  end
+  local rule = S.Divider(nav, C.gold, 0.28)
+  rule:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", 0, 0)
+  rule:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 0)
 
-  local prev
+  local tabOrder = {}
   for _, p in ipairs(PAGES) do
     local tab = S.NavTab(nav, p.label, function() view:SetPage(p.key) end)
-    if prev then tab:SetPoint("LEFT", prev, "RIGHT", barNav and 3 or 2, 0)
-    else tab:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", barNav and 6 or 0, barNav and 4 or 1) end
     view.tabs[p.key] = tab
-    prev = tab
+    tabOrder[#tabOrder + 1] = tab
   end
 
   -- Cog: opens the Settings page; click again (or any nav tab) to leave it.
-  local gear = S.Button(nav, "", 28, BH, function() UI.ToggleSettings(view) end)
+  local gear = S.Button(nav, "", 28, nil, function() UI.ToggleSettings(view) end)
   view.gear = gear
-  gear:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5)
   gear.icon = gear:CreateTexture(nil, "ARTWORK")
   gear.icon:SetSize(16, 16)
   gear.icon:SetPoint("CENTER", gear, "CENTER", 0, 0)
   gear.icon:SetTexture(UI.COG) -- white cog with alpha, tinted to the theme
-  gear.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
   gear:SetScript("OnEnter", function(self)
     gear.icon:SetVertexColor(C.text[1], C.text[2], C.text[3])
     if not GameTooltip then return end
@@ -91,7 +81,7 @@ function UI.CreateLedgerView(parent, opts)
     if GameTooltip then GameTooltip:Hide() end end)
 
   -- CSV export of the current page.
-  local csv = S.Button(nav, "CSV", 46, BH, function() view:Export() end)
+  local csv = S.Button(nav, "CSV", 46, nil, function() view:Export() end)
   csv:SetPoint("RIGHT", gear, "LEFT", -6, 0)
   csv:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
@@ -103,7 +93,7 @@ function UI.CreateLedgerView(parent, opts)
   view.csv = csv
 
   -- Filters: character and realm in one menu.
-  local filters = S.Button(nav, "Filters", 70, BH, function(self)
+  local filters = S.Button(nav, "Filters", 70, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       local db = A.DB.Get()
       root:CreateTitle("Character")
@@ -143,7 +133,7 @@ function UI.CreateLedgerView(parent, opts)
   -- Global range: one setting for every page.
   view.rangeButtons = {}
   local anchor = filters
-  local more = S.Button(nav, "More", 54, BH, function(self)
+  local more = S.Button(nav, "More", 54, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       root:CreateTitle("Time range")
       for _, r in ipairs(A.Market.RANGES) do
@@ -160,12 +150,31 @@ function UI.CreateLedgerView(parent, opts)
   for i = #A.Market.RANGES, 1, -1 do
     local r = A.Market.RANGES[i]
     if not r.more then
-      local b = S.Button(nav, r.label, 38, BH, function() UI.SetRange(r.key); A.Data.Changed() end)
+      local b = S.Button(nav, r.label, 38, nil, function() UI.SetRange(r.key); A.Data.Changed() end)
       b:SetPoint("RIGHT", anchor, "LEFT", -3, 0)
       view.rangeButtons[r.key] = b
       anchor = b
     end
   end
+
+  -- Re-anchor and recolour what depends on the theme's nav style. Runs once now and after each skin change.
+  local function layoutNav(th)
+    local barNav = th.nav == "raised"
+    nav.edge.SetShown(barNav)
+    if nav.tile and not barNav then nav.tile:Hide() end
+    rule:SetShown(not barNav)
+    local last
+    for _, tab in ipairs(tabOrder) do
+      tab:ClearAllPoints()
+      if last then tab:SetPoint("LEFT", last, "RIGHT", barNav and 3 or 2, 0)
+      else tab:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", barNav and 6 or 0, barNav and 4 or 1) end
+      last = tab
+    end
+    gear:ClearAllPoints()
+    gear:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5)
+    gear.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
+  end
+  layoutNav(S.theme)
 
   -- ## Pages ----------------------------------------------------------------
   local body = CreateFrame("Frame", nil, f)
@@ -235,6 +244,10 @@ function UI.CreateLedgerView(parent, opts)
     end
   end
 
+  S.OnSkin(function(th)
+    layoutNav(th)
+    view:Refresh() -- pages recolour their rows and text; a hidden view does it when shown
+  end)
   f:SetScript("OnShow", function() view:Refresh() end)
   A.Data.Subscribe(function() view:Refresh() end)
   local want = UI.Settings().defaultTab
