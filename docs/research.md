@@ -26,10 +26,22 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - Search: `MultiSearch`, `MultiSearchExact`, `MultiSearchAdvanced`.
   - Shopping lists: `CreateShoppingList`, `GetShoppingListItems`, `AlterShoppingListItem`, `DeleteShoppingListItem`, `ConvertToSearchString`, `ConvertFromSearchString`, `ShoppingListAPITests`.
 
+### Probe results (AHLedgerProbe log)
+- `PostCommodity(itemLocation, duration, quantity, unitPrice)`; duration codes 1, 2 seen.
+- `CalculateCommodityDeposit(itemID, duration, quantity)` matched the gold actually charged on all 7 posts (4c to 82c). Deposit is charged at post time and does not scale with listing price (Tin and Copper Ore at the same price: 12c vs 8c).
+- `AUCTION_HOUSE_AUCTION_CREATED(auctionID)` fires right after each post.
+- Sale: chat system message "A buyer has been found for your auction of X." arrives instantly, before the mail.
+- `AUCTION_CANCELED` also fires when an auction **sells**: not a cancel signal.
+- Cancel: no gold change at cancel time, deposit not refunded, items come back by mail "Auction canceled: X (n)" with no invoice.
+- Expired: mail "Auction expired: X (n)", items attached, no invoice, deposit lost.
+- `GetInboxInvoiceInfo` on Forever returns `type, itemName, buyerName (sometimes nil), bid, ?, deposit, consignment, moneyDelay, etaHour, etaMin, count, commerceAuction`. The 5th value (wiki: buyout) equals the item count on every sale; use `bid` as the sale price.
+- Mail money = bid − consignment + deposit (checked on 20+ sales). Deposit is refunded on a sale. Consignment = 5% at the Alliance AH.
+- Seen once: an expired "Refreshing Spring Water" mail whose first attachment link read Small Venom Sac. Parse item from the subject, cross-check the attachment.
+
 ## Unverified on Forever (check in game)
-- Cancel forfeits deposit?
 - Which items are commodities.
-- `GetInboxInvoiceInfo` return values.
+- Buyer invoice (purchase mail) and purchase events.
+- Neutral AH cut.
 - AH durations (12/24/48h?). Minimum deposit cut to 1 copper on 2026-11-17.
 
 ## Competitors on Forever
