@@ -125,3 +125,11 @@ Drawing: Blizzard only. Lines with `frame:CreateLine()` (`SetStartPoint/SetEndPo
 
 ## Kept for later: Journalator-style layout
 The ledger UI as of tag `ui-journalator-style` (Summary/Sales/Purchases/Posting/Failed/Items lists, filter row, footer, Export) may come back as a selectable layout. The market view adds to it; the ledger tabs stay.
+
+## Own price recorder (real candles, longer history)
+Auctionator keeps only a daily low and high per item, for 21 days by default. To get true open/high/low/close candles and longer history, record our own samples, still without scanning:
+- Hook `Auctionator.API.v1.RegisterForDBUpdate(callerID, fn)` (public API): it fires after every Auctionator full scan and incremental scan.
+- On each update, read `GetAuctionPriceByItemID` for the tracked items, in batches across frames: items we traded, watchlist items, and optionally every item in Auctionator's database (setting, off by default).
+- Fold each sample into a per-item, per-day candle in `AHLEDGER_DB.candles[itemKey][day] = {o, h, l, c, n, a}`: o = first sample, c = last, h/l = max/min, n = samples, a = available quantity from Auctionator's history when present. Keep 365 days (setting).
+- Charts use our candle when it has n ≥ 2, else fall back to Auctionator's low/high range bar. Candle quality depends on how often Auctionator scans in a day: show the sample count in the hover tooltip.
+- Our own sales are real trade prices: overlay them as markers, and offer a "your trades" line.
