@@ -36,7 +36,7 @@ function UI.CreateDeskPage(parent, ctx)
   recent:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   recent:SetHeight(RECENT_H)
   local more = CreateFrame("Button", nil, recent)
-  more.fs = S.ButtonText(more, GameFontNormalSmall, "View all")
+  more.fs = S.ButtonText(more, S.Fonts.label, "View all")
   more:SetSize(more.fs:GetStringWidth() + 8, 16)
   more:SetPoint("TOPRIGHT", recent, "TOPRIGHT", -6, -6)
   more:SetScript("OnClick", function() ctx.Go("activity") end)
@@ -80,7 +80,7 @@ function UI.CreateDeskPage(parent, ctx)
     r:SetScript("OnClick", function() ctx.Go("activity") end)
     rrows[i] = r
   end
-  local recentEmpty = S.Text(recent, "GameFontDisable", "CENTER")
+  local recentEmpty = S.Text(recent, S.FONT_DISABLE, "CENTER")
   recentEmpty:SetPoint("CENTER", recent, "CENTER", 0, -8)
   recentEmpty:SetText("No activity recorded yet")
 
@@ -129,7 +129,7 @@ function UI.CreateDeskPage(parent, ctx)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     mrows[i] = r
   end
-  local moversEmpty = S.Text(movers, "GameFontDisable", "CENTER")
+  local moversEmpty = S.Text(movers, S.FONT_DISABLE, "CENTER")
   moversEmpty:SetPoint("CENTER", movers, "CENTER", 0, -8)
   moversEmpty:SetWidth(200)
   moversEmpty:SetText("Not enough price history for your watchlist")

@@ -162,6 +162,16 @@ function drawStyled(p) {
   switch (p.s) {
     case 'star': ctx.fillStyle = '#ffd24a'; drawStar(x, y, w, h); break;
     case 'arrow': { ctx.beginPath(); const up = !p.flip; if (up) { ctx.moveTo(x, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w / 2, y); } else { ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w / 2, y + h); } ctx.closePath(); ctx.fill(); break; }
+    case 'plus': case 'minus': {
+      const m = Math.min(w, h), cx = x + w / 2, cy = y + h / 2, r = m * 0.42;
+      ctx.fillStyle = '#7a1410'; ctx.strokeStyle = '#d8b04a'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.rect(cx - r, cy - r, r * 2, r * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 2; ctx.beginPath();
+      ctx.moveTo(cx - r * 0.55, cy); ctx.lineTo(cx + r * 0.55, cy);
+      if (p.s === 'plus') { ctx.moveTo(cx, cy - r * 0.55); ctx.lineTo(cx, cy + r * 0.55); }
+      ctx.stroke(); break;
+    }
+    case 'check': ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(x + w * 0.15, y + h * 0.55); ctx.lineTo(x + w * 0.4, y + h * 0.82); ctx.lineTo(x + w * 0.88, y + h * 0.2); ctx.stroke(); break;
     case 'ring': ctx.strokeStyle = '#c9a548'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 1, 0, 7); ctx.stroke(); break;
     case 'coin': ctx.fillStyle = '#d9a82c'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.fillStyle = '#8a6514'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 4, 0, 7); ctx.fill(); break;
     case 'icon': drawItemIcon(p); break;

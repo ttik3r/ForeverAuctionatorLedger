@@ -74,12 +74,13 @@ function Region:GetObjectType() return self._ctype end
 function Region:IsObjectType(t) return self._ctype == t or self._cname == t end
 function Region:SetID(i) self._id = i end
 function Region:GetID() return self._id or 0 end
-function Region:GetScale() return 1 end
+function Region:GetScale() return self._scale or 1 end
+function Region:SetScale(v) self._scale = v; PG.touchLayout() end
 function Region:GetEffectiveScale() return 1 end
 for _, n in ipairs({ "SetClampedToScreen", "SetShadowOffset", "SetShadowColor", "SetSpacing", "SetNonSpaceWrap",
   "SetIndentedWordWrap", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetToplevel", "SetFlattensRenderLayers",
   "SetIgnoreParentAlpha", "SetIgnoreParentScale", "SetDontSavePosition", "SetUserPlaced", "SetResizable",
-  "SetHitRectInsets", "SetClampRectInsets", "SetPropagateKeyboardInput", "EnableKeyboard", "SetScale",
+  "SetHitRectInsets", "SetClampRectInsets", "SetPropagateKeyboardInput", "EnableKeyboard",
   "SetDesaturated", "SetHorizTile", "SetVertTile", "SetBlockingLoadsAllowed", "SetResizeBounds", "SetMinResize",
   "SetMaxResize", "SetFixedFrameStrata", "SetFixedFrameLevel", "SetClampRectInsets", "SetWindow", "SetMouseMotionEnabled",
   "SetMouseClickEnabled", "RegisterForClicksNoop", "SetHighlightFontObject_", "SetTextInsets" }) do

@@ -141,6 +141,9 @@ local function texStyle(t)
   if fl:find("ui%-background%-rock") or fl:find("dialogbox%-background") then return "slate" end
   if fl:find("inv_misc_coin", 1, true) then return "coin" end
   if fl:find("sortarrow", 1, true) then return "arrow" end
+  if fl:find("plusbutton", 1, true) then return "plus" end
+  if fl:find("minusbutton", 1, true) then return "minus" end
+  if fl:find("checkbox%-check") then return "check" end
   if fl:find("trackingborder", 1, true) then return "ring" end
   if fl:find("searchbox%-icon") then return "magnifier" end
   if fl:find("zoombutton%-highlight") then return "glow" end
@@ -233,6 +236,7 @@ function PG.drawList()
     end
     if t._state == "pushed" and not (btn and PG.pressed == btn) then return end
     if t._state == "disabled" and not (btn and btn._enabled == false) then return end
+    if t._state == "checked" and not (btn and btn._checked) then return end
     local prim = { k = "r", x = l, y = SH - (b + h), w = w, h = h, clip = scr(clip) }
     local ta = a * (t._alpha or 1)
     if t._grad then

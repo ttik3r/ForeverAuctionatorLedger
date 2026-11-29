@@ -43,7 +43,7 @@ local function create()
   icon:SetPoint("TOPLEFT", 7, -5)
   b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
   b:SetScript("OnClick", function()
-    if IsShiftKeyDown() and A.Options and A.Options.Open then A.Options.Open() else UI.Toggle() end
+    if IsShiftKeyDown() then UI.ToggleSettings() else UI.Toggle() end
   end)
   b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", onDragUpdate) end)
   b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)

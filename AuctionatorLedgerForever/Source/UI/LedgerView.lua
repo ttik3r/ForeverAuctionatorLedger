@@ -22,6 +22,8 @@ local PAGES = {
 UI.PAGES = PAGES
 
 -- opts.onTitle(text): called with the title for the current page.
+-- opts.dock: frame the settings panel attaches beside (the window or the AH frame); the panel is a
+-- child of `parent`. opts.scaleView: this view follows settings.scale (the AH tab).
 function UI.CreateLedgerView(parent, opts)
   opts = opts or {}
   local th = S.Activate()
@@ -29,6 +31,12 @@ function UI.CreateLedgerView(parent, opts)
   local view = { dirty = true, pages = {}, tabs = {} }
   local f = CreateFrame("Frame", nil, parent)
   view.frame = f
+  if opts.dock then
+    view.dock, view.host, view.scaleView = opts.dock, parent, opts.scaleView
+    UI.views = UI.views or {}
+    UI.views[#UI.views + 1] = view
+    if opts.scaleView then f:SetScale(A.Settings.Scale(UI.Settings())) end
+  end
 
   local ctx = {}
   function ctx.Extra() return { house = UI.state.house } end
@@ -65,7 +73,7 @@ function UI.CreateLedgerView(parent, opts)
   local gear = S.Button(nav, "", 28, BH, function(self)
     UI.OpenMenu(self, function(_, root)
       local ok, why = A.JImport.Available()
-      root:CreateButton("Settings", function() if A.Options and A.Options.Open then A.Options.Open() end end)
+      root:CreateButton("Settings", function() UI.ToggleSettings(view) end)
       root:CreateButton(ok and "Import Journalator history" or "Import Journalator history (not available)",
         function() A.JImport.Run() end)
       root:CreateDivider()
@@ -180,7 +188,10 @@ function UI.CreateLedgerView(parent, opts)
     end
   end
 
-  f:SetScript("OnShow", function() view:Refresh() end)
+  f:SetScript("OnShow", function()
+    view:Refresh()
+    if view.dock and UI.SyncSettings then UI.SyncSettings(view) end
+  end)
   A.Data.Subscribe(function() view:Refresh() end)
   local want = UI.Settings().defaultTab
   view:SetPage(view.pages[want] and want or "desk")

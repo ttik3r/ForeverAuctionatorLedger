@@ -173,7 +173,7 @@ function UI.CreateList(parent, columns, opts)
   for i, col in ipairs(columns) do
     local b = CreateFrame("Button", nil, content)
     b.col = col
-    b.fs = UI.Skin.ButtonText(b, GameFontNormalSmall, (col.title or ""):upper())
+    b.fs = UI.Skin.ButtonText(b, UI.Skin.Fonts.label, (col.title or ""):upper())
     b.fs:SetJustifyH(col.align or "LEFT")
     b.fs:ClearAllPoints()
     b.fs:SetPoint("LEFT", b, "LEFT", PAD / 2, 0)
@@ -217,7 +217,7 @@ function UI.CreateList(parent, columns, opts)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
   list.scrollBox = scrollBox
 
-  local empty = S.Text(f, "GameFontDisable", "CENTER")
+  local empty = S.Text(f, S.FONT_DISABLE, "CENTER")
   empty:SetPoint("CENTER", scrollBox, "CENTER")
   empty:SetText(opts.emptyText or "No records for this filter")
   empty:Hide()
