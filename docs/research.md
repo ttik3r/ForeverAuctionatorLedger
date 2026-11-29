@@ -17,11 +17,17 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - Expired and cancelled: localised mail subjects; no deposit in the mail, so match back to the stored posting.
 - Data arrives only when mail is opened. Mass-open addons can bypass `CLOSE_INBOX_ITEM`.
 
+## Confirmed in game (2026-11-28, build 1.60.1.71139)
+- `WOW_PROJECT_ID` 18, toc 16001.
+- Present: `C_AuctionHouse.PostItem`, `PostCommodity`, `CancelAuction`, `CalculateItemDeposit`, `CalculateCommodityDeposit`, `ReplicateItems`, `GetNumReplicateItems`; `GetInboxInvoiceInfo`.
+- Absent: legacy `QueryAuctionItems`, `GetAuctionItemInfo`.
+- `Auctionator.API.v1` has `MultiSearchExact`, `RegisterForDBUpdate`, `ShoppingListAPITests` among others.
+
 ## Unverified on Forever (check in game)
 - Cancel forfeits deposit?
-- Which items are commodities; `ReplicateItems` present?
+- Which items are commodities.
 - `GetInboxInvoiceInfo` return values.
-- `Auctionator.API.v1` behaviour.
+- Full `Auctionator.API.v1` list (in the probe's SavedVariables).
 - AH durations (12/24/48h?). Minimum deposit cut to 1 copper on 2026-11-17.
 
 ## Competitors on Forever
