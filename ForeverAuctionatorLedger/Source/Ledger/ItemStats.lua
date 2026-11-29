@@ -185,4 +185,20 @@ function IS.Owned(db, itemID, now)
   return v.owned or nil, v.chars
 end
 
+-- Destroy value: Auctionator's disenchant price (adapter) and the milling / prospecting table
+-- priced with Auctionator. Returns { de, yield } or nil when neither applies.
+function IS.Destroy(item, now)
+  local key = "d|" .. IS.ItemKey(item)
+  local v = IS.Cached(key, now, function()
+    local H = A.History
+    local de = H and H.DisenchantPrice and H.DisenchantPrice(item.link, item.itemID) or nil
+    local yield = item.itemID and A.Destroy.Value(item.itemID, function(id)
+      return H and (H.Current(id) or H.PriceByKey(tostring(id))) or nil
+    end) or nil
+    if not de and not yield then return false end
+    return { de = de, yield = yield }
+  end)
+  return v or nil
+end
+
 A.Data.Subscribe(IS.Invalidate)

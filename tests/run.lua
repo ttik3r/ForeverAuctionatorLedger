@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Indicators", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -947,6 +947,35 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     GetMoney = nil; fresh()
   end
 
+  -- destroy value
+  do
+    local Dx = A.Destroy
+    for id, e in pairs(Dx.YIELDS) do
+      eq(type(id) == "number" and e.verify == true and (e.kind == "mill" or e.kind == "prospect") and #e.out > 0, true, "yield entry " .. id .. " is data to verify")
+      for _, o in ipairs(e.out) do eq(type(o[1]) == "number" and o[2] > 0 and o[2] < 1, true, "yield output of " .. id) end
+    end
+    eq(Dx.Lookup(999999), nil, "no yield for unknown items"); eq(Dx.Lookup(nil), nil, "no yield for nil")
+    local v = Dx.Value(2770, function(id) return id == 774 and 1000 or (id == 818 and 2000 or nil) end)
+    eq(v.perUnit, math.floor(1000 * 0.12 + 2000 * 0.12), "prospect value per ore"); eq(v.unpriced, 1, "unpriced outputs counted"); eq(v.kind, "prospect", "kind")
+    eq(Dx.Value(2770, function() return nil end), nil, "no value without output prices")
+    eq(Dx.Value(1, function() return 5 end), nil, "no value for unlisted items")
+    local txt = A.Tooltip.DestroyText({ de = 40000, yield = v })
+    eq(txt:find("Disenchant", 1, true) ~= nil and txt:find("Prospect", 1, true) ~= nil and txt:find("unverified", 1, true) ~= nil, true, "destroy text")
+    eq(A.Tooltip.DestroyText({}), nil, "destroy text empty"); eq(A.Tooltip.DestroyText(nil), nil, "destroy text nil")
+    -- disenchant through Auctionator's API, guarded
+    local H = A.History
+    eq(H.DisenchantPrice("|Hitem:5|h[x]|h", 5), nil, "disenchant without Auctionator")
+    Auctionator = { API = { v1 = { GetDisenchantPriceByItemLink = function(_, l) if l:find("item:5") then return 777 end end,
+      GetDisenchantPriceByItemID = function(_, id) if id == 6 then return 888 end error("boom") end } } }
+    eq(H.DisenchantPrice("|Hitem:5|h[x]|h", 5), 777, "disenchant by link"); eq(H.DisenchantPrice(nil, 6), 888, "disenchant by id")
+    eq(H.DisenchantPrice(nil, 7), nil, "disenchant api error swallowed"); eq(H.DisenchantPrice("|Hitem:9|h[y]|h", nil), nil, "disenchant not disenchantable")
+    local IS2 = A.ItemStats; IS2.Invalidate()
+    local dd = IS2.Destroy({ itemID = 6, name = "x" }, NOW)
+    eq(dd.de, 888, "item stats destroy disenchant"); eq(dd.yield, nil, "item stats destroy no yield")
+    eq(IS2.Destroy({ itemID = 1234, name = "plain" }, NOW), nil, "item stats destroy nothing")
+    Auctionator = nil; IS2.Invalidate()
+  end
+
   -- inventory and net worth
   do
     local I, W, R = A.Inventory, A.Wallet, A.InventoryRecorder
@@ -1080,16 +1109,16 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,hint", "compact lines and hint")
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint,owned", "shift shows every line")
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint,owned,destroy", "shift shows every line")
   c.hint = false
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate", "hint setting off")
   c.hint = true; c.lines.rate = "off"; c.lines.net = "always"
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,net,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint,owned", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint,owned,destroy", "all always, no hint")
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
-  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 10, true, "shift block within 11 lines with header")
+  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 11, true, "shift block within 12 lines with header")
   eq(#T.BuildLines(none, nil, T.Defaults(), true, NOW), 0, "no data no lines")
   local line = T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), false, NOW)[1].text
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
