@@ -19,3 +19,7 @@ Phase 1 (recorder + saved data, no windows yet).
 - `/ahl stats` prints record counts, gross sales, AH cut, deposits lost and purchases spent.
 - `/ahl reset confirm` erases all records.
 - Offline tests: `lua5.1 tests/run.lua` from the repo root.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE). Auctionator is a separate addon by its own authors and is not included.
