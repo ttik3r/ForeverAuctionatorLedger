@@ -944,6 +944,42 @@ do
   check(S.C.side[1] == S.C.panel[1] and S.C.accent[1] == S.C.blue[1], "stone: optional tokens should fall back")
 end
 
+-- profession window helper against a stubbed ProfessionsFrame
+do
+  local PH = A.UI.ProfHelper
+  check(PH, "ProfHelper missing")
+  PH.Reset()
+  check(PH.Install() == false, "helper installs nothing without a ProfessionsFrame")
+  local pf = CreateFrame("Frame", "ProfessionsFrame", UIParent)
+  pf:SetSize(600, 500)
+  pf.CloseButton = CreateFrame("Button", nil, pf)
+  pf.CraftingPage = CreateFrame("Frame", nil, pf)
+  local form = CreateFrame("Frame", nil, pf.CraftingPage)
+  form:SetSize(400, 300)
+  form.Init = function() end
+  pf.CraftingPage.SchematicForm = form
+  C_TradeSkillUI = { GetRecipeSchematic = function(id)
+    if id == 7 then return { outputItemID = 2453, quantityMin = 1, quantityMax = 1,
+      reagentSlotSchematics = { { reagents = { { itemID = 2447 } }, quantityRequired = 2, reagentType = 1 } } } end
+    error("no such recipe")
+  end }
+  check(PH.Install() == true, "helper did not install against the stub")
+  form:Init({ recipeID = 7 })
+  tickSeconds(1)
+  checkNoErrors("profession helper select")
+  check(visibleTexts():find("Ledger", 1, true), "profession helper section/button not drawn")
+  form:Init({ recipeID = 999 }) -- unknown recipe: hides, no error
+  form:Init("garbage"); form.Init(form)
+  PH.Refresh()
+  checkNoErrors("profession helper garbage")
+  A.UI.Settings().profHelper = false
+  PH.Refresh()
+  checkNoErrors("profession helper disabled")
+  A.UI.Settings().profHelper = nil
+  PH.Reset(); C_TradeSkillUI = nil
+  pf:Hide(); ProfessionsFrame = nil
+end
+
 -- report
 say("")
 say(string.format("draw list: %d primitives, %d frames", #PG.drawList(), #PG.frames))
