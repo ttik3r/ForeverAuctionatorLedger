@@ -183,6 +183,10 @@ local function buildSections(add)
     for _, m in ipairs(A.Deals.MARGINS) do margins[#margins + 1] = { value = m, text = string.format("%.0f%%", m * 100) } end
     b:dropdown("Flip margin", margins, function() return A.Deals.Margin(st()) end,
       function(v) st().flipMargin = v; A.Data.Changed() end)
+    local levels = {}
+    for _, n in ipairs(A.Deals.RESTOCK_CHOICES) do levels[#levels + 1] = { value = n, text = tostring(n) } end
+    b:dropdown("Restock level (units)", levels, function() return A.Deals.RestockLevel(st()) end,
+      function(v) st().restockLevel = v; A.Data.Changed() end)
     b:check("Minimap button",
       function() return not (st().minimap and st().minimap.hide) end,
       function(v) st().minimap = st().minimap or {}; st().minimap.hide = not v; UI.UpdateMinimap() end)

@@ -127,7 +127,7 @@ function D.buildAuctionator(seed)
       -- Search string for one item (the real format differs; the mock keeps the fields readable).
       ConvertToSearchString = function(caller, term)
         assert(type(term) == "table" and term.searchString, "ConvertToSearchString: searchString required")
-        return string.format('"%s";;0;0;0;0;0;0;0;%d;0', term.searchString, term.maxPrice or 0)
+        return string.format('"%s";;0;0;0;0;0;0;0;%d;%d', term.searchString, term.maxPrice or 0, term.quantity or 0)
       end,
       -- Creates or replaces a shopping list.
       CreateShoppingList = function(caller, name, strings)
