@@ -26,7 +26,15 @@ end
 local function short(v)
   if type(v) == "table" then
     local p = {}
-    for k, x in pairs(v) do p[#p + 1] = tostring(k) .. "=" .. tostring(x) end
+    for k, x in pairs(v) do
+      if type(x) == "table" then
+        local q = {}
+        for k2, x2 in pairs(x) do q[#q + 1] = tostring(k2) .. ":" .. tostring(x2) end
+        table.sort(q)
+        x = "{" .. table.concat(q, ",") .. "}"
+      end
+      p[#p + 1] = tostring(k) .. "=" .. tostring(x)
+    end
     table.sort(p)
     return table.concat(p, " ")
   end
@@ -146,8 +154,7 @@ local events = {
   AUCTION_CANCELED = true,
   COMMODITY_PURCHASE_SUCCEEDED = true,
   ITEM_PURCHASED = true,
-  AUCTION_HOUSE_THROTTLED_MESSAGE_SENT = true,
-  AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED = true,
+  CHAT_MSG_SYSTEM = true,
   PLAYER_MONEY = true, MAIL_INBOX_UPDATE = true, MAIL_SHOW = true, MAIL_CLOSED = true,
   PLAYER_LOGIN = true,
 }
@@ -170,6 +177,11 @@ f:SetScript("OnEvent", function(_, e, ...)
     mailAuto()
   elseif e == "MAIL_CLOSED" then
     mailDone = false
+  elseif e == "CHAT_MSG_SYSTEM" then
+    local msg = ...
+    if type(msg) == "string" and (msg:find("[Aa]uction") or msg:find("buyer")) then
+      log("system_msg", { msg = msg })
+    end
   else
     local d = { args = pack(...) }
     if e == "OWNED_AUCTIONS_UPDATED" then
