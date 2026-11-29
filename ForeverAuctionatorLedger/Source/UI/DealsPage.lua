@@ -51,6 +51,7 @@ function UI.CreateDealsPage(parent, ctx)
   }
   local list = UI.CreateList(f, cols, { sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
     onClick = function(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end,
+    onItemOpen = function(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end,
     onTooltip = function(d, tip)
       tip:AddLine(string.format("After the AH cut you get %s per unit; target buy leaves a %.0f%% margin.",
         U.Coins(d.afterCut, true), d.margin * 100), 0.8, 0.8, 0.8, true)
