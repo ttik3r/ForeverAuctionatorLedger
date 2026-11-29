@@ -121,6 +121,7 @@ function PG.boot(opts)
   PG.data.generate(opts.seed or 1)
   PG.loadAddon(PG.addonName)
   PG.fireEvent("ADDON_LOADED", PG.addonName)
+  if opts.skin and AHLEDGER_DB then AHLEDGER_DB.settings.skin = opts.skin end
   PG.fireEvent("PLAYER_LOGIN")
   PG.fireEvent("PLAYER_ENTERING_WORLD", true, false)
   PG.tick(0)
@@ -138,5 +139,5 @@ function pg_key(k) PG.key(k) end
 function pg_slash(s) PG.slash(s) end
 function pg_mode(m) PG.setMode(m) end
 function pg_scan() PG.data.fireScan() end
-function pg_boot(seed, mode) PG.boot({ seed = seed, mode = mode }) end
+function pg_boot(seed, mode, skin) PG.boot({ seed = seed, mode = mode, skin = skin }) end
 function pg_cursor() return PG.hover and (PG.hover._cname == "EditBox" and "text" or (PG.hover._cname == "Button" or PG.hover._cname == "DropdownButton") and "pointer" or "default") or "default" end

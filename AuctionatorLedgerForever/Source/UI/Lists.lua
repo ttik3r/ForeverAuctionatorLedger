@@ -94,10 +94,10 @@ local function initRow(list, row, data)
     row.line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
     row.line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
     row.line:SetHeight(1)
-    row.line:SetColorTexture(1, 1, 1, 0.05)
+    row.line:SetColorTexture(C.rowline[1], C.rowline[2], C.rowline[3], C.rowline[4])
     row:SetHighlightTexture(WHITE, "ADD")
     local hl = row:GetHighlightTexture()
-    if hl then hl:SetVertexColor(1, 0.9, 0.6, 0.07) end
+    if hl then hl:SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4]) end
     for i, col in ipairs(list.columns) do row.cells[i] = makeCell(list, row, col) end
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnEnter", function(self) showTooltip(list, self) end)

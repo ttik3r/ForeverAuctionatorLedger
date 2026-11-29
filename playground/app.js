@@ -104,7 +104,7 @@ async function start() {
     const g = (n) => lua.global.get(n);
     state.fns = { frame: g('pg_frame'), move: g('pg_mouse_move'), down: g('pg_mouse_down'), up: g('pg_mouse_up'), wheel: g('pg_wheel'),
       char: g('pg_char'), key: g('pg_key'), slash: g('pg_slash'), mode: g('pg_mode'), scan: g('pg_scan'), boot: g('pg_boot'), cursor: g('pg_cursor') };
-    state.fns.boot(state.seed, state.mode);
+    state.fns.boot(state.seed, state.mode, new URLSearchParams(location.search).get("skin") || undefined);
     $('status').textContent = `Running (Lua 5.4, seed ${state.seed}).`;
   } catch (e) {
     addError('Failed to start: ' + (e && e.message || e), e && e.stack);
@@ -136,6 +136,26 @@ function drawItemIcon(p) {
   ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
   ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(x, y, w, Math.max(1, h * 0.28));
 }
+// Stand-in for Blizzard's tiled rock backgrounds: 128px grey-brown noise multiplied by the vertex colour.
+const slateTiles = {};
+function drawSlate(p) {
+  const key = p.c;
+  let pat = slateTiles[key];
+  if (!pat) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), img = g.createImageData(128, 128);
+    const r = parseInt(key.slice(0, 2), 16) / 255, gg = parseInt(key.slice(2, 4), 16) / 255, b = parseInt(key.slice(4, 6), 16) / 255;
+    let seed = 12345;
+    for (let i = 0; i < 128 * 128; i++) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const n = 70 + (seed >>> 24) / 255 * 90; // 70..160
+      img.data[i * 4] = n * 1.05 * r; img.data[i * 4 + 1] = n * 0.97 * gg; img.data[i * 4 + 2] = n * 0.88 * b; img.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    pat = slateTiles[key] = ctx.createPattern(c, 'repeat');
+  }
+  ctx.fillStyle = pat; ctx.fillRect(p.x, p.y, p.w, p.h);
+}
 function drawStyled(p) {
   const { x, y, w, h } = p, col = '#' + p.c;
   ctx.fillStyle = col; ctx.strokeStyle = col;
@@ -145,6 +165,7 @@ function drawStyled(p) {
     case 'ring': ctx.strokeStyle = '#c9a548'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 1, 0, 7); ctx.stroke(); break;
     case 'coin': ctx.fillStyle = '#d9a82c'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.fillStyle = '#8a6514'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 4, 0, 7); ctx.fill(); break;
     case 'icon': drawItemIcon(p); break;
+    case 'slate': drawSlate(p); break;
     case 'circle': ctx.fillStyle = 'rgba(30,40,30,.9)'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.strokeStyle = '#6b5a2a'; ctx.lineWidth = 3; ctx.stroke(); break;
     case 'magnifier': ctx.lineWidth = 1.5; ctx.strokeStyle = '#9a9a9a'; ctx.beginPath(); ctx.arc(x + w * 0.4, y + h * 0.4, w * 0.3, 0, 7); ctx.moveTo(x + w * 0.62, y + h * 0.62); ctx.lineTo(x + w * 0.95, y + h * 0.95); ctx.stroke(); break;
     case 'glow': { const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, w / 2); g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); break; }
@@ -187,6 +208,12 @@ function render(list) {
         if (p.rot) { ctx.translate(p.x + p.w / 2, p.y + p.h / 2); ctx.rotate(p.rot); ctx.translate(-p.x - p.w / 2, -p.y - p.h / 2); }
         drawStyled(p); break;
       case 'i': drawIcon(p); break;
+      case 'g': {
+        const g = ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
+        const rgba = (c, a) => `rgba(${parseInt(c.slice(0, 2), 16)},${parseInt(c.slice(2, 4), 16)},${parseInt(c.slice(4, 6), 16)},${a})`;
+        g.addColorStop(0, rgba(p.c, p.a)); g.addColorStop(1, rgba(p.c2, p.a2));
+        ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(p.x, p.y, p.w, p.h); break;
+      }
       case 't':
         ctx.font = `${p.sz}px ${FONT}`;
         ctx.fillStyle = 'rgba(0,0,0,.85)'; ctx.fillText(p.s, p.x + 1, p.y + 1);

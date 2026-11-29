@@ -49,7 +49,18 @@ local function framePanel(f, insetTL, insetBR)
   inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", insetBR[1], insetBR[2])
   f.Inset = inset
 end
-T("ButtonFrameTemplate", function(f) framePanel(f, { 4, -60 }, { -6, 26 }) end)
+-- Portrait medallion (hidden until ButtonFrameTemplate_ShowPortrait): ring plus icon, like PortraitFrameTemplate.
+local function portrait(f)
+  local pc = CreateFrame("Frame", nil, f)
+  pc:SetSize(60, 60); pc:SetPoint("TOPLEFT", f, "TOPLEFT", -6, 8); pc:SetFrameLevel(f:GetFrameLevel() + 6)
+  local ring = pc:CreateTexture(nil, "BACKGROUND"); ring:SetAllPoints(); ring:SetAtlas("PG_CIRCLE")
+  local ic = pc:CreateTexture(nil, "ARTWORK"); ic:SetSize(44, 44); ic:SetPoint("CENTER")
+  pc.portrait = ic
+  pc:Hide()
+  f.PortraitContainer = pc
+  function f:SetPortraitToAsset(a) ic:SetTexture(a) end
+end
+T("ButtonFrameTemplate", function(f) framePanel(f, { 4, -60 }, { -6, 26 }); portrait(f) end)
 T("BasicFrameTemplateWithInset", function(f) framePanel(f, { 4, -26 }, { -4, 4 }) end)
 T("BasicFrameTemplate", function(f) framePanel(f, { 4, -26 }, { -4, 4 }); f.Inset:Hide() end)
 T("PGMenuTemplate", function(f)

@@ -28,8 +28,15 @@ local RANGE_OK = { ["7d"] = true, ["30d"] = true, ["90d"] = true, all = true }
 local PAGE_MAP = { summary = "desk", sales = "activity", purchases = "activity", postings = "activity",
   failures = "activity" }
 
+-- Skins (UI/Themes.lua): settings.skin names one; missing or unknown becomes the default.
+DB.SKIN_KEYS = { "stone", "midnight", "blizzard" }
+DB.DEFAULT_SKIN = "stone"
+
 -- Idempotent: safe to run on every login.
 function DB.MigrateSettings(s)
+  local skin = DB.DEFAULT_SKIN
+  for _, k in ipairs(DB.SKIN_KEYS) do if k == s.skin then skin = k end end
+  s.skin = skin
   local r = s.range
   if r == "today" then r = "7d" end
   if not RANGE_OK[r] then r = RANGE_OK[s.marketRange] and s.marketRange or nil end

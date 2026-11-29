@@ -20,6 +20,7 @@ A.Chart = C
 local LM, RM, TM, XL_H, GAP = 66, 10, 8, 18, 10
 local SK = UI.Skin.C
 local GOLD, GREEN, RED = SK.gold, SK.green, SK.red
+local LINE, AREA, GRID = SK.line, SK.area, SK.grid
 local MUTED = SK.muted
 
 local function newPool(create)
@@ -179,7 +180,7 @@ function C.Create(parent, opts)
       end
       for _, tv in ipairs(price.ticks or {}) do
         local y = yOf(tv)
-        rect(grid, LM, y, plotW, 1, { 1, 1, 1 }, 0.08)
+        rect(grid, LM, y, plotW, 1, GRID, GRID[4])
         label((price.format or tostring)(tv), LM - 6, y, "RIGHT", LM - 8)
       end
       if price.mode == "candles" then
@@ -204,8 +205,18 @@ function C.Create(parent, opts)
         for _, p in ipairs(price.pts) do
           if p.lo then
             local x, y = xOf(p.day), yOf(p.val or p.lo)
-            if px then segment(px, py, x, y, GOLD, 1.6) end
-            if dots then rect(bars, x - 1.5, y - 1.5, 3, 3, GOLD, 1) end
+            if px then
+              segment(px, py, x, y, LINE, 1.6)
+              if AREA[4] and AREA[4] > 0 then -- faint fill under the line, in 3 px columns
+                local steps = math.max(1, math.floor((x - px) / 3))
+                for k = 0, steps - 1 do
+                  local cx = px + (x - px) * k / steps
+                  local cy = py + (y - py) * (k + 0.5) / steps
+                  rect(grid, cx, cy, (x - px) / steps + 0.5, TM + priceH - cy, AREA, AREA[4])
+                end
+              end
+            end
+            if dots then rect(bars, x - 1.5, y - 1.5, 3, 3, LINE, 1) end
             px, py = x, y
           end
         end
@@ -215,8 +226,8 @@ function C.Create(parent, opts)
         diamond(xOf(m.day) + dx, yOf(m.y), 7, m.kind == "buy" and GREEN or RED)
       end
     else
-      rect(grid, LM, TM, plotW, 1, { 1, 1, 1 }, 0.08)
-      rect(grid, LM, TM + priceH, plotW, 1, { 1, 1, 1 }, 0.08)
+      rect(grid, LM, TM, plotW, 1, GRID, GRID[4])
+      rect(grid, LM, TM + priceH, plotW, 1, GRID, GRID[4])
       if spec.message then
         msg:ClearAllPoints()
         msg:SetPoint("CENTER", canvas, "TOPLEFT", LM + plotW / 2, -(TM + priceH / 2))
@@ -233,8 +244,8 @@ function C.Create(parent, opts)
       if range <= 0 then range = 1 end
       local function yOf(v) return barsTop + (b.ymax - v) / range * barsH end
       local zero = yOf(math.max(b.ymin, math.min(b.ymax, 0)))
-      rect(grid, LM, barsTop, plotW, 1, { 1, 1, 1 }, 0.08)
-      rect(grid, LM, barsTop + barsH, plotW, 1, { 1, 1, 1 }, 0.08)
+      rect(grid, LM, barsTop, plotW, 1, GRID, GRID[4])
+      rect(grid, LM, barsTop + barsH, plotW, 1, GRID, GRID[4])
       if b.labels then
         label(b.labels[1], LM - 6, barsTop + 4, "RIGHT", LM - 8)
         label(b.labels[2], LM - 6, barsTop + barsH - 4, "RIGHT", LM - 8)
@@ -267,7 +278,7 @@ function C.Create(parent, opts)
         end
       end
       if b.mode == "signed" and b.ymin < 0 and b.ymax > 0 then
-        rect(grid, LM, zero, plotW, 1, { 1, 1, 1 }, 0.2)
+        rect(grid, LM, zero, plotW, 1, GRID, math.min(1, GRID[4] * 2.5))
       end
     end
 

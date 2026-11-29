@@ -54,7 +54,7 @@ function UI.CreateStatsPage(parent, ctx)
   track:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, 0)
   track:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 0)
   track:SetWidth(4)
-  track:SetColorTexture(1, 1, 1, 0.06)
+  track:SetColorTexture(C.text[1], C.text[2], C.text[3], 0.06)
   local thumb = f:CreateTexture(nil, "OVERLAY")
   thumb:SetWidth(4)
   thumb:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.55)
@@ -151,7 +151,7 @@ function UI.CreateStatsPage(parent, ctx)
     mrows[d[1]] = kv(money, my, d[2], d[3])
     my = my + ROW
   end
-  mrows.net.label:SetTextColor(1, 1, 1)
+  mrows.net.label:SetTextColor(C.text[1], C.text[2], C.text[3])
 
   -- ## Listings -----------------------------------------------------------------
   local lst = panel("Listings", "R", TOP_A, MONEY_H)
