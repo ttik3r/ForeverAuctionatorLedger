@@ -4,13 +4,25 @@
 ## Version: 0.1.0
 ## Dependencies: Auctionator
 ## SavedVariables: AHLEDGER_DB
+## IconTexture: Interface\Icons\INV_Misc_Coin_01
+## AddonCompartmentFunc: AHLedger_OnAddonCompartmentClick
 
 Source/Core/Init.lua
 Source/Core/Util.lua
+Source/Core/Data.lua
 Source/Core/DB.lua
 Source/Ledger/Match.lua
+Source/Ledger/Query.lua
 Source/Recorder/Posting.lua
 Source/Recorder/System.lua
 Source/Recorder/Purchase.lua
 Source/Recorder/Mail.lua
+Source/UI/Templates.xml
+Source/UI/Common.lua
+Source/UI/Lists.lua
+Source/UI/LedgerView.lua
+Source/UI/Window.lua
+Source/UI/Minimap.lua
+Source/Integration/Auctionator.lua
+Source/Integration/Auctionator.xml
 Source/Core/Slash.lua

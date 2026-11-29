@@ -55,4 +55,5 @@ end
 function DB.Reset()
   AHLEDGER_DB = defaults()
   DB.ready = true
+  if A.Data then A.Data.Changed() end
 end

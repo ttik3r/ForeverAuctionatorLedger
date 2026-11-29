@@ -16,6 +16,7 @@ function P.Record(info)
   }
   A.DB.Stamp(rec)
   table.insert(db.purchases, rec)
+  A.Data.Changed()
   return rec
 end
 

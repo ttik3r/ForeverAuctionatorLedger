@@ -52,12 +52,16 @@ end
 local function handler(msg)
   local cmd, arg = (msg or ""):match("^(%S*)%s*(.-)%s*$")
   if not A.DB.ready then return A.Print("not loaded yet") end
-  if cmd == "dump" then dump(tonumber(arg) or 10)
+  if cmd == "" then
+    if A.UI and A.UI.Toggle then A.UI.Toggle() else A.Print("window not available") end
+  elseif cmd == "minimap" then
+    if A.UI and A.UI.ToggleMinimap then A.UI.ToggleMinimap() end
+  elseif cmd == "dump" then dump(tonumber(arg) or 10)
   elseif cmd == "stats" then stats()
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
     else A.Print("this erases all records. Type /ahl reset confirm") end
-  else A.Print("/ahl dump [n] | stats | reset confirm") end
+  else A.Print("/ahl (window) | dump [n] | stats | minimap | reset confirm") end
 end
 
 A.SlashHandler = handler
