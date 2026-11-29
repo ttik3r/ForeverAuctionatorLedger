@@ -1,0 +1,113 @@
+-- Records sales and failures and ties them to open postings.
+local A = AHLedger
+local M = {}
+A.Match = M
+
+local NOTICE_WINDOW = 2 * 3600
+
+local function postingName(p)
+  if p.itemName then return p.itemName end
+  if p.link then return A.Util.NameFromLink(p.link) end
+  if p.itemID and C_Item and C_Item.GetItemNameByID then
+    local ok, n = pcall(C_Item.GetItemNameByID, p.itemID)
+    if ok then return n end
+  end
+end
+
+-- Oldest open posting of the same item and character with enough remaining.
+function M.FindOpen(itemName, char, qty)
+  local best
+  for _, p in pairs(A.DB.Get().postings) do
+    if p.state == "open" and p.char == char and (p.remaining or 0) >= qty
+       and postingName(p) == itemName then
+      if not best or p.id < best.id then best = p end
+    end
+  end
+  return best
+end
+
+local function consume(p, qty, doneState)
+  p.remaining = p.remaining - qty
+  if p.remaining <= 0 then
+    p.remaining = 0
+    p.state = doneState
+  end
+end
+
+-- Takes qty from open postings of this item, oldest first. A commodity sale can
+-- span several postings. Returns the first posting used and the deposit share
+-- of the quantity taken (nil if no posting matched).
+local function take(itemName, char, qty, doneState)
+  local p = M.FindOpen(itemName, char, qty)
+  local list = {}
+  if p then
+    list[1] = p
+  else
+    for _, q in pairs(A.DB.Get().postings) do
+      if q.state == "open" and q.char == char and postingName(q) == itemName then
+        list[#list + 1] = q
+      end
+    end
+    table.sort(list, function(a, b) return a.id < b.id end)
+  end
+  local first, share, left = list[1], nil, qty
+  for _, q in ipairs(list) do
+    if left <= 0 then break end
+    local n = math.min(left, q.remaining or 0)
+    if n > 0 then
+      if q.deposit and q.qty and q.qty > 0 then
+        share = (share or 0) + q.deposit * n / q.qty
+      end
+      consume(q, n, doneState)
+      left = left - n
+    end
+  end
+  return first, share and A.Util.Round(share)
+end
+
+-- Closest unused "buyer found" chat notice within the window; removes it.
+local function takeNotice(itemName, char, t)
+  local list = A.DB.Get().soldNotices
+  local bi, bd
+  for i, n in ipairs(list) do
+    if n.itemName == itemName and n.char == char then
+      local d = math.abs(n.t - t)
+      if d <= NOTICE_WINDOW and (not bd or d < bd) then bi, bd = i, d end
+    end
+  end
+  if bi then return table.remove(list, bi).t end
+end
+
+-- info: itemName, itemID?, link?, qty, gross, cut, depositBack, buyer?, t (mail-derived)
+function M.RecordSale(info)
+  local db = A.DB.Get()
+  local char = info.char or A.Util.Char()
+  local p = take(info.itemName, char, info.qty, "sold")
+  local t = takeNotice(info.itemName, char, info.t) or info.t
+  local rec = {
+    itemName = info.itemName, itemID = info.itemID or (p and p.itemID),
+    link = info.link or (p and p.link),
+    qty = info.qty, gross = info.gross, cut = info.cut,
+    depositBack = info.depositBack, buyer = info.buyer,
+    postingId = p and p.id, char = char, house = p and p.house, t = t,
+    moneyMismatch = info.moneyMismatch,
+  }
+  A.DB.Stamp(rec)
+  table.insert(db.sales, rec)
+  return rec
+end
+
+-- kind: "expired" | "cancelled". info: itemName, qty, t
+function M.RecordFailure(kind, info)
+  local db = A.DB.Get()
+  local char = info.char or A.Util.Char()
+  local p, lost = take(info.itemName, char, info.qty, kind)
+  local rec = {
+    itemName = info.itemName, itemID = p and p.itemID, link = p and p.link,
+    qty = info.qty, kind = kind, depositLost = lost, fee = nil,
+    postingId = p and p.id, char = char, house = p and p.house, t = info.t,
+  }
+  A.DB.Stamp(rec)
+  table.insert(db.failures, rec)
+  return rec
+end

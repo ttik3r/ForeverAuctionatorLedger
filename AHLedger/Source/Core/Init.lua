@@ -1,0 +1,50 @@
+-- Namespace and a tiny event dispatcher shared by all modules.
+AHLedger = AHLedger or {}
+local A = AHLedger
+
+A.name = "AHLedger"
+A.Events = {}
+
+local handlers = {}
+local frame
+
+local function dispatch(_, event, ...)
+  local list = handlers[event]
+  if not list then return end
+  for _, fn in ipairs(list) do
+    local ok, err = pcall(fn, event, ...)
+    if not ok and A.debug then print("|cffff5555AHLedger error (" .. event .. "):|r " .. tostring(err)) end
+  end
+end
+
+-- Register fn(event, ...) for a game event. Unknown events are ignored (pcall).
+function A.Events.Register(event, fn)
+  handlers[event] = handlers[event] or {}
+  table.insert(handlers[event], fn)
+  if frame then pcall(frame.RegisterEvent, frame, event) end
+end
+
+if CreateFrame then
+  frame = CreateFrame("Frame")
+  frame:SetScript("OnEvent", dispatch)
+end
+
+-- Test hook: feed an event without a frame.
+A.Events.Dispatch = function(event, ...) dispatch(nil, event, ...) end
+
+function A.Print(...)
+  print("|cff66ccffAHLedger:|r", ...)
+end
+
+-- Modules add Install functions here; run once the DB is ready.
+A.installers = {}
+function A.OnReady(fn) table.insert(A.installers, fn) end
+
+A.Events.Register("ADDON_LOADED", function(_, addon)
+  if addon ~= A.name then return end
+  A.DB.Init()
+  for _, fn in ipairs(A.installers) do
+    local ok, err = pcall(fn)
+    if not ok then print("|cffff5555AHLedger install error:|r " .. tostring(err)) end
+  end
+end)
