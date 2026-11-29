@@ -170,6 +170,8 @@ Pages:
 
 Skin: dark panels (near-black, ~85% opacity) with 1 px muted-gold borders; small grey uppercase labels over large white numbers; green/red accents for money in/out; item icons in rows; sparklines drawn with `CreateLine`. Nav tabs are flat text with a gold underline for the selected page.
 
+Skins are live: `Skin.SetTheme(name)` swaps the colour tokens in place and re-runs every apply fn that primitives registered with `Skin.Track` (panels, edges, buttons, nav tabs, bound text, title plaque), then the `Skin.OnSkin` callbacks (window layout, nav anchors, page refresh). Regions are created once and recoloured, so a switch creates no frames. Each theme has a `plaque` style (gradient fill, bevel or line edge, trim, text colour) in `UI/Themes.lua`. Changing the skin in Settings needs no /reload.
+
 Iterate in the browser playground (`playground/`) before deploying.
 
 ## Item tooltips (AHL-5)
