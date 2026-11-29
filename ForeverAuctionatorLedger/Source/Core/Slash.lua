@@ -71,10 +71,16 @@ local function handler(msg)
     if A.Options and A.Options.Open then A.Options.Open() else A.Print("options not available") end
   elseif cmd == "import" then
     if arg == "journalator" then A.JImport.Run() else A.Print("/ahl import journalator") end
+  elseif cmd == "cost" then
+    local item, value = A.Cost.ParseCommand(arg)
+    if not item then return A.Print("/ahl cost <item link or name> <gold, e.g. 12g 5s | clear>") end
+    A.Cost.SetOverride(A.DB.Get(), item, value or nil)
+    A.Print(value and ("cost of " .. (item.name or item.itemID) .. " set to " .. A.Util.Money(value))
+      or ("cost override of " .. (item.name or item.itemID) .. " cleared"))
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
     else A.Print("this erases all records. Type /ahl reset confirm") end
-  else A.Print("/ahl (window) | dump [n] | stats | prices | options | config | import journalator | minimap | reset confirm") end
+  else A.Print("/ahl (window) | dump [n] | stats | prices | options | config | import journalator | cost <item> <gold|clear> | minimap | reset confirm") end
 end
 
 A.SlashHandler = handler

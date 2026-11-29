@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -614,6 +614,57 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(none.hasTrades, false, "is no trades"); eq(none.rate, nil, "is no rate"); eq(none.netPerUnit, nil, "is no net")
   db.purchases = {}
   eq(IS.Compute(db, item, nil).netPerUnit, nil, "is net only with buys")
+  -- Cost basis: no source -> unknown; purchases -> mastercraft fallback order; override wins
+  local Co = A.Cost
+  eq(Co.Basis(db, item), nil, "cost unknown without source")
+  eq(IS.Compute(db, item, nil).cost, nil, "is cost nil"); eq(IS.Compute(db, item, nil).profitPerUnit, nil, "is profit nil without cost")
+  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = 55 } } }
+  local mc, src = Co.Basis(db, item)
+  eq(mc, 55, "cost from mastercraft"); eq(src, "mastercraft", "cost source mastercraft")
+  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = { cost = 66 } } } }
+  eq(Co.Basis(db, item), 66, "cost from mastercraft table")
+  MastercraftDB = { costs = "garbage" }
+  eq(Co.Basis(db, item), nil, "cost survives bad mastercraft data")
+  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = 55 } } }
+  db.purchases[1] = { id = 1, t = NOW - 30, qty = 4, price = 240, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.purchases[2] = { id = 2, t = NOW - 40 * 86400, qty = 6, price = 480, itemID = 100, itemName = "Foo", char = "A-R" }
+  local pc, psrc = Co.Basis(db, item)
+  eq(pc, 72, "cost purchases weighted all time"); eq(psrc, "purchases", "cost source purchases")
+  Co.SetOverride(db, item, 50)
+  local oc, osrc = Co.Basis(db, item)
+  eq(oc, 50, "cost override wins"); eq(osrc, "override", "cost source override")
+  local SC = IS.Compute(db, item, IS.StartT("7d", NOW))
+  eq(math.abs(SC.profitPerUnit - (130 - 32 / 5 - 50)) < 1e-9, true, "is profit per unit")
+  eq(math.abs(SC.profitPct - SC.profitPerUnit / 50 * 100) < 1e-9, true, "is profit pct")
+  local pl = A.Tooltip.BuildLines(SC, nil, (function() local c = A.Tooltip.Defaults(); c.lines.paid = "always"; return c end)(), false, NOW)
+  local paidLine
+  for _, l in ipairs(pl) do if l.key == "paid" then paidLine = l end end
+  eq(paidLine ~= nil, true, "paid line shown"); eq(paidLine and paidLine.text:find("manual", 1, true) ~= nil, true, "paid line names source")
+  Co.SetOverride(db, item, nil)
+  eq(Co.Basis(db, item), 72, "override cleared")
+  eq(db.costOverrides["100"], nil, "override removed from db")
+  -- Q.Items: avg cost, profit and profit % of the range
+  local rows = Q.Items(db, "7d", nil, NOW, nil, "itemName", true)
+  local foo
+  for _, r in ipairs(rows) do if r.itemName == "Foo" then foo = r end end
+  eq(foo.avgCost, 72, "items avg cost"); eq(foo.costSource, "purchases", "items cost source")
+  eq(foo.profit, 650 - 32 - 8 - 72 * 5, "items profit"); eq(math.abs(foo.profitPct - foo.profit / 360 * 100) < 1e-9, true, "items profit pct")
+  local bar
+  for _, r in ipairs(rows) do if r.itemName == "Bar" then bar = r end end
+  eq(bar.avgCost, nil, "items no cost"); eq(bar.profit, nil, "items no profit without cost")
+  eq(Co.ParseMoney("12g 5s 3c"), 120503, "parse g s c"); eq(Co.ParseMoney("12.5"), 125000, "parse plain gold")
+  eq(Co.ParseMoney("5s"), 500, "parse silver"); eq(Co.ParseMoney("abc"), nil, "parse junk")
+  local pi, pv = Co.ParseCommand("|cffffffff|Hitem:100::::::::|h[Foo Bar]|h|r 3g 50s")
+  eq(pi.itemID, 100, "cmd id"); eq(pv, 35000, "cmd value")
+  pi, pv = Co.ParseCommand("Silk Cloth 2")
+  eq(pi.name, "Silk Cloth", "cmd name"); eq(pv, 20000, "cmd name value")
+  pi, pv = Co.ParseCommand("Silk Cloth clear")
+  eq(pv, false, "cmd clear"); eq(Co.ParseCommand("Silk Cloth"), nil, "cmd needs amount")
+  A.SlashHandler("cost Silk Cloth 1g")
+  eq(AHLEDGER_DB.costOverrides["n:Silk Cloth"], 10000, "slash sets override")
+  A.SlashHandler("cost Silk Cloth clear")
+  eq(AHLEDGER_DB.costOverrides["n:Silk Cloth"], nil, "slash clears override")
+  MastercraftDB = nil
   db.sales[#db.sales + 1] = { id = 99, t = NOW, qty = 1, gross = 50, cut = 0, itemName = "Baz", char = "A-R" }
   eq(IS.Compute(db, { name = "Baz" }, nil).soldQty, 1, "is name-only match")
   eq(IS.Compute(db, { itemID = 5, name = "Baz" }, nil).soldQty, 1, "is id item matches name-only record")
@@ -666,16 +717,16 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,hint", "compact lines and hint")
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,sparks,sold,failed,bought,net", "shift shows every line")
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid", "shift shows every line")
   c.hint = false
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate", "hint setting off")
   c.hint = true; c.lines.rate = "off"; c.lines.net = "always"
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,net,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,sparks,sold,failed,bought,net", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid", "all always, no hint")
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
-  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 7, true, "shift block within 8 lines with header")
+  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 8, true, "shift block within 9 lines with header")
   eq(#T.BuildLines(none, nil, T.Defaults(), true, NOW), 0, "no data no lines")
   local line = T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), false, NOW)[1].text
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")

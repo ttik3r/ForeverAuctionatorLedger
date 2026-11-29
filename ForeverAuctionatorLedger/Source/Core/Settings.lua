@@ -146,6 +146,23 @@ if StaticPopupDialogs then
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
 
+  -- Manual cost basis of one item; data = { itemID, name }. Empty text clears the override.
+  StaticPopupDialogs["AHLEDGER_SET_COST"] = {
+    text = "Cost per unit of %s (for example 12g 5s, or 12.5 for gold). Leave empty to use your purchases.",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = true,
+    OnAccept = function(self, data)
+      if type(data) ~= "table" then return end
+      local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
+      local text = box and box:GetText() or ""
+      local value = A.Cost.ParseMoney(text)
+      if text:match("%S") and not value then A.Print("not an amount: " .. text); return end
+      A.Cost.SetOverride(A.DB.Get(), data, value)
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
   StaticPopupDialogs["AHLEDGER_RESET_DEFAULTS"] = {
     text = "Reset all Forever Auctionator Ledger settings to their defaults? Records and price history are kept. Watchlist pins and ignored characters are reset too.",
     button1 = ACCEPT or "Accept",

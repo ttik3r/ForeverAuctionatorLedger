@@ -28,20 +28,42 @@ function UI.CreateItemsPage(parent, ctx)
   count:SetPoint("RIGHT", bar, "RIGHT", -2, 0)
 
   local function price(r) return r and r > 0 and U.CoinsShort(r) or S.Color("-", "dim") end
+  local function cost(r)
+    if not r.avgCost then return S.Color("-", "dim") end
+    local t = U.CoinsShort(r.avgCost)
+    return r.costSource == "purchases" and t or S.Color(t .. "*", "gold")
+  end
+  local function profit(r) return r.profit and S.Signed(r.profit) or S.Color("-", "dim") end
+  local function profitPct(r)
+    if not r.profitPct then return S.Color("-", "dim") end
+    return S.Color(string.format("%+.0f%%", r.profitPct), r.profit >= 0 and "green" or "red")
+  end
   local cols = {
     { key = "itemName", title = "Item", weight = 30, firstAsc = true, kind = "item" },
-    { key = "spark", title = "30d price", width = 112, nosort = true, kind = "spark",
+    { key = "spark", title = "30d price", width = 92, nosort = true, kind = "spark",
       values = function(r) return page:SparkValues(r) end },
-    { key = "soldQty", title = "Sold", width = 56, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
-    { key = "avgPrice", title = "Avg sell", width = 100, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
-    { key = "avgBuy", title = "Avg buy", width = 100, align = "RIGHT", text = function(r) return price(r.avgBuy) end },
-    { key = "saleRate", title = "Sale rate", width = 124, kind = "bar", value = function(r) return r.saleRate end },
-    { key = "depositLost", title = "Deposits lost", width = 100, align = "RIGHT",
+    { key = "soldQty", title = "Sold", width = 48, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
+    { key = "avgPrice", title = "Avg sell", width = 86, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
+    { key = "avgCost", title = "Avg cost", width = 86, align = "RIGHT", text = cost },
+    { key = "saleRate", title = "Sale rate", width = 96, kind = "bar", value = function(r) return r.saleRate end },
+    { key = "depositLost", title = "Deposits lost", width = 84, align = "RIGHT",
       text = function(r) return r.depositLost > 0 and S.Color(U.CoinsShort(r.depositLost), "red") or S.Color("0", "dim") end },
-    { key = "net", title = "Net", width = 112, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
+    { key = "net", title = "Net", width = 96, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
+    { key = "profit", title = "Profit", width = 96, align = "RIGHT", text = profit },
+    { key = "profitPct", title = "Profit %", width = 66, align = "RIGHT", text = profitPct },
   }
   local list = UI.CreateList(f, cols, { sortKey = "net", sortAsc = false, onSort = function() page:Refresh() end,
-    onClick = function(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end,
+    onClick = function(d, button)
+      if button == "RightButton" then return page:PromptCost(d) end
+      ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName))
+    end,
+    onTooltip = function(d, tip)
+      if d.avgCost then
+        tip:AddLine(" ")
+        tip:AddLine("Cost basis " .. U.CoinsShort(d.avgCost) .. " (" .. A.Cost.SOURCE_LABEL[d.costSource] .. ")", 1, 1, 1)
+      end
+      tip:AddLine("Right-click: set cost per unit", 0.6, 0.6, 0.6)
+    end,
     emptyText = "No items traded in this range" })
   list.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
   list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
@@ -59,6 +81,12 @@ function UI.CreateItemsPage(parent, ctx)
       self.sparks[key] = v
     end
     return v
+  end
+
+  -- Right-click: ask for a manual cost per unit (empty clears it).
+  function page:PromptCost(d)
+    if not StaticPopup_Show then return end
+    StaticPopup_Show("AHLEDGER_SET_COST", d.itemName, nil, { itemID = d.itemID, name = d.itemName })
   end
 
   function page:Rows()
@@ -86,10 +114,11 @@ function UI.CreateItemsPage(parent, ctx)
     if not A.DB.ready then return end
     local lines = {}
     for _, r in ipairs(self:Rows()) do
-      lines[#lines + 1] = { r.itemName, r.soldQty, r.avgPrice, r.avgBuy,
-        r.saleRate and string.format("%.1f", r.saleRate * 100) or "", r.depositLost, r.net }
+      lines[#lines + 1] = { r.itemName, r.soldQty, r.avgPrice, r.avgBuy, r.avgCost,
+        r.saleRate and string.format("%.1f", r.saleRate * 100) or "", r.depositLost, r.net, r.profit,
+        r.profitPct and string.format("%.1f", r.profitPct) or "" }
     end
-    return Q.CSV({ "Item", "Sold", "Avg sell", "Avg buy", "Sale rate %", "Deposits lost", "Net" }, lines)
+    return Q.CSV({ "Item", "Sold", "Avg sell", "Avg buy", "Avg cost", "Sale rate %", "Deposits lost", "Net", "Profit", "Profit %" }, lines)
   end
 
   return page

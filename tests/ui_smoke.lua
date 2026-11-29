@@ -292,7 +292,26 @@ check(ip.list.sortAsc == true, "second header click did not flip the sort")
 tickSeconds(0.3); checkNoErrors("items sort")
 local irow = rowWhere(function(d) return d.itemName ~= nil end)
 check(irow, "no items row")
-if irow then click(irow, "items row"); check(view.page == "market", "items row click did not open Market") end
+if irow then
+  -- right-click asks for a manual cost; accepting the popup stores the override and the table shows it
+  PG.clickFrame(irow, 2)
+  check(view.page == "items", "right-click on an items row must not leave the page")
+  local d = irow.data
+  local dlg = StaticPopupDialogs["AHLEDGER_SET_COST"]
+  check(dlg and dlg.hasEditBox and dlg.OnAccept, "cost popup missing")
+  if dlg then
+    dlg.OnAccept({ editBox = { GetText = function() return "7g 50s" end } }, { itemID = d.itemID, name = d.itemName })
+    local key = d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)
+    check(A.DB.Get().costOverrides[key] == 75000, "cost override not stored")
+    ip:Refresh()
+    local found
+    for _, r in ipairs(ip.list.rows) do if r.itemName == d.itemName then found = r end end
+    check(found and found.avgCost == 75000 and found.costSource == "override", "items row does not show the override")
+    A.DB.Get().costOverrides[key] = nil
+    ip:Refresh()
+  end
+  click(irow, "items row"); check(view.page == "market", "items row click did not open Market")
+end
 
 -- Deals: candidates and the shopping list button
 goTo("Deals", "deals")
