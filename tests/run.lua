@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Ledger/Market", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Ledger/Market", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Tooltip", "Core/Slash" }) do
   dofile("AuctionatorLedgerForever/Source/" .. f .. ".lua")
 end
@@ -183,17 +183,21 @@ T = Q.Totals(AHLEDGER_DB, "today", "Other-Realm", NOW)
 eq(T.saleRate, nil, "q empty saleRate"); eq(T.netCash, 0, "q empty netCash")
 local chars = Q.Chars(AHLEDGER_DB)
 eq(#chars, 2, "q chars"); eq(chars[1], "Jandro-Realm", "q chars sorted")
-local rows = Q.Rows("sales", AHLEDGER_DB, "30d", nil, "t", false, NOW)
-eq(#rows, 2, "q rows filtered"); eq(rows[1].itemName, "Swiftthistle", "q rows newest first")
-eq(rows[1].unit, 830, "q unit"); eq(rows[1].net, 2366, "q row net")
-rows = Q.Rows("sales", AHLEDGER_DB, "all", nil, "gross", true, NOW)
-eq(rows[1].gross, 500, "q sort asc"); eq(rows[3].gross, 2490, "q sort asc last")
-rows = Q.Rows("sales", AHLEDGER_DB, "all", nil, "itemName", true, NOW)
-eq(rows[1].itemName, "Old", "q sort name")
-rows = Q.Rows("failures", AHLEDGER_DB, "all", nil, "depositLost", false, NOW)
-eq(rows[1].depositLost, 6, "q fail sort"); eq(rows[2].depositLost, nil, "q nil last")
-rows = Q.Rows("purchases", AHLEDGER_DB, "all", "Jandro-Realm", "t", false, NOW)
-eq(#rows, 1, "q purchases"); eq(rows[1].total, 500, "q purchase total"); eq(rows[1].seller, "Bob", "q seller")
+local ev = Q.Activity(AHLEDGER_DB, "30d", nil, NOW)
+eq(#ev, 5, "q events filtered"); eq(ev[1].itemName, "Swiftthistle", "q events newest first"); eq(ev[1].kind, "sold", "q kind")
+eq(ev[1].unit, 830, "q unit"); eq(ev[1].amount, 2368, "q sold amount = in - cut"); eq(ev[1].inn, 2492, "q sold in")
+local all = Q.Activity(AHLEDGER_DB, "all", nil, NOW)
+eq(#all, 6, "q events all")
+Q.Sort(all, "amount", true)
+eq(all[1].kind, "bought", "q sort amount asc"); eq(all[1].amount, -500, "q purchase signed out"); eq(all[6].amount, nil, "q nil amount last")
+Q.Sort(all, "itemName", true)
+eq(all[1].itemName, "Light Leather", "q sort name")
+local fail = Q.FilterKinds(Q.Activity(AHLEDGER_DB, "all", nil, NOW), { expired = true })
+eq(#fail, 1, "q kind filter"); eq(fail[1].depositLost, 6, "q fail deposit lost"); eq(fail[1].amount, nil, "q fail no amount")
+eq(#Q.FilterKinds(all, nil), 6, "q kind filter nil keeps all")
+eq(#Q.Activity(AHLEDGER_DB, "all", "Jandro-Realm", NOW), 5, "q events char")
+local buy = Q.FilterKinds(Q.Activity(AHLEDGER_DB, "all", "Jandro-Realm", NOW), { bought = true })
+eq(#buy, 1, "q purchases"); eq(buy[1].out, 500, "q purchase out"); eq(buy[1].seller, "Bob", "q seller")
 eq(A.Util.SignedMoney(-150), "-" .. A.Util.Money(150), "signed money")
 -- Cash flow: In = gross + deposits refunded; Out = cut + deposits paid + purchases.
 -- Deposits lost (expired/cancelled) are informational and never added to Out.
@@ -213,38 +217,43 @@ eq(T.net, T.inflow - T.outflow, "flow net")
 eq(T.net, (3990 - 199) + 3 - 19 - 500, "flow net = real cash")
 eq(T.depositLostExpired, 6, "lost expired"); eq(T.depositLostCancelled, 0, "lost cancelled")
 eq(T.outflow, T.cut + T.depositPaid + T.spent, "lost deposits not double counted")
-local srows = Q.SummaryByType(AHLEDGER_DB, "all", nil, NOW)
-local sin, sout = 0, 0
-for _, r in ipairs(srows) do
-  if not r.muted then sin = sin + (r.inn or 0); sout = sout + (r.out or 0) end
+do -- events add up to the totals; every grouping does too
+  local sum = 0
+  local events = Q.Activity(AHLEDGER_DB, "all", nil, NOW)
+  for _, e in ipairs(events) do sum = sum + (e.amount or 0) end
+  eq(sum, T.net, "event amounts add up to net")
+  for _, mode in ipairs({ "type", "char", "day", "month" }) do
+    local bi, bo, bn = 0, 0, 0
+    for _, r in ipairs(Q.GroupEvents(events, mode)) do bi = bi + r.inn; bo = bo + r.out; bn = bn + r.net end
+    eq(bi, T.inflow, "group in " .. mode); eq(bo, T.outflow, "group out " .. mode); eq(bn, T.net, "group net " .. mode)
+  end
+  local bt = Q.GroupEvents(events, "type")
+  local order = {}
+  for _, r in ipairs(bt) do order[#order + 1] = r.key .. "=" .. r.count end
+  eq(table.concat(order, ","), "sold=3,bought=1,posted=4,expired=1,cancelled=1", "group by type order and counts")
+  local bc = Q.GroupEvents(events, "char")
+  eq(#bc, 2, "by char rows"); eq(bc[1].name, "Jandro-Realm", "by char sorted")
+  local bd = Q.GroupEvents(events, "day")
+  eq(bd[1].name, date("%Y-%m-%d", NOW - 100), "by day newest first"); eq(bd[1].name > bd[#bd].name, true, "by day order")
+  eq(Q.GroupEvents(events, "month")[1].name, date("%Y-%m", NOW - 100), "by month key")
+  local csv = Q.ActivityCSV({ events[1] })
+  eq(csv:find("^Time,Type,Item,Quantity,Unit price,Amount,Character\n"), 1, "activity csv header")
+  eq(csv:find(",Sold,Swiftthistle,3,830,2368,Jandro%-Realm$") ~= nil, true, "activity csv row")
+  eq(Q.GroupCSV(bt):find("^Group,Events,In,Out,Net\nSold,3,"), 1, "group csv")
 end
-eq(sin, T.inflow, "summary rows In"); eq(sout, T.outflow, "summary rows Out (muted skipped)")
-eq(#srows, 7, "summary rows count")
--- breakdowns add up to the same totals
-for _, mode in ipairs({ "char", "day", "month" }) do
-  local bi, bo = 0, 0
-  for _, r in ipairs(Q.Breakdown(AHLEDGER_DB, "all", nil, NOW, nil, mode)) do bi = bi + r.inn; bo = bo + r.out end
-  eq(bi, T.inflow, "breakdown in " .. mode); eq(bo, T.outflow, "breakdown out " .. mode)
-end
-local bc = Q.Breakdown(AHLEDGER_DB, "all", nil, NOW, nil, "char")
-eq(#bc, 2, "by char rows"); eq(bc[1].name, "Jandro-Realm", "by char sorted")
-local bd = Q.Breakdown(AHLEDGER_DB, "all", nil, NOW, nil, "day")
-eq(bd[1].name, date("%Y-%m-%d", NOW - 100), "by day newest first"); eq(bd[1].name > bd[#bd].name, true, "by day order")
-local bm = Q.Breakdown(AHLEDGER_DB, "all", nil, NOW, nil, "month")
-eq(bm[1].name, date("%Y-%m", NOW - 100), "by month key")
 -- search, house, postings
-eq(#Q.Rows("sales", AHLEDGER_DB, "all", nil, "t", false, NOW, { search = "silk" }), 1, "search sales")
-eq(#Q.Rows("sales", AHLEDGER_DB, "all", nil, "t", false, NOW, { search = "zzz" }), 0, "search none")
+eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { search = "silk" }), 3, "search events")
+eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { search = "zzz" }), 0, "search none")
 T = Q.Totals(AHLEDGER_DB, "all", nil, NOW, { search = "swift" })
 eq(T.gross, 2490, "search totals gross"); eq(T.depositPaid, 2, "search totals deposit")
 eq(#Q.Houses(AHLEDGER_DB), 2, "houses"); eq(Q.Houses(AHLEDGER_DB)[1], "Realm-Alliance", "houses sorted")
 T = Q.Totals(AHLEDGER_DB, "all", nil, NOW, { house = "Realm-Horde" })
 eq(T.depositPaid, 4, "house filter"); eq(T.gross, 0, "house filter gross")
-local prow = Q.Rows("postings", AHLEDGER_DB, "all", nil, "t", false, NOW)
-eq(#prow, 4, "posting rows"); eq(prow[1].itemName, "Swiftthistle", "posting newest first")
-eq(prow[1].state, "sold", "posting state"); eq(prow[1].deposit, 2, "posting deposit")
-eq(#Q.Rows("postings", AHLEDGER_DB, "7d", "Other-Realm", "t", false, NOW), 1, "posting char/range")
-eq(Q.Rows("sales", AHLEDGER_DB, "all", nil, "t", false, NOW)[1].buyer, nil, "buyer nil")
+local posted = Q.FilterKinds(Q.Activity(AHLEDGER_DB, "all", nil, NOW), { posted = true })
+eq(#posted, 4, "posting events (pending left out)"); eq(posted[1].itemName, "Swiftthistle", "posting newest first")
+eq(posted[1].out, 2, "posting deposit"); eq(posted[1].amount, -2, "posting amount")
+eq(#Q.Activity(AHLEDGER_DB, "7d", "Other-Realm", NOW), 2, "events char/range")
+eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { house = "Realm-Horde" }), 1, "events house")
 eq(Q.Chars(AHLEDGER_DB)[1], "Jandro-Realm", "chars still sorted")
 eq(#Q.RANGES, 5, "ranges"); eq(Q.RangeStart("90d", NOW), NOW - 90 * D, "90d")
 -- items
@@ -702,6 +711,89 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local before = A.Prices.state.passes
   A.Prices.Run()
   eq(A.Prices.state.running, false, "recorder off does not start a pass"); eq(A.Prices.state.passes, before, "recorder off no pass")
+end
+
+do -- UI v2 helpers: ago text, previous period, open listings, scoped db
+  local U = A.Util
+  eq(U.Ago(10), "now", "ago now"); eq(U.Ago(300), "5m ago", "ago min"); eq(U.Ago(3 * 3600 + 5), "3h ago", "ago hours")
+  eq(U.Ago(2 * 86400), "2d ago", "ago days"); eq(U.Ago(15 * 86400), "2w ago", "ago weeks")
+  fresh()
+  local function sale(gross, cut, back, t, char) rec("sales", { itemName = "X", qty = 1, gross = gross, cut = cut, depositBack = back, char = char or "A-R", t = t }) end
+  sale(1000, 50, 0, NOW - 2 * D); sale(400, 20, 0, NOW - 9 * D); sale(200, 10, 0, NOW - 20 * D)
+  local R = Q.PrevRange("7d", NOW)
+  eq(R.start, NOW - 14 * D, "prev range start"); eq(R.stop, NOW - 7 * D, "prev range stop"); eq(Q.PrevRange("all", NOW), nil, "no prev for all")
+  eq(#Q.Filter(AHLEDGER_DB.sales, R, nil, NOW), 1, "filter by window")
+  local ch = Q.NetChange(AHLEDGER_DB, "7d", nil, NOW)
+  eq(ch.net, 950, "net now"); eq(ch.prev, 380, "net prev"); eq(ch.diff, 570, "net diff"); eq(math.floor(ch.pct), 150, "net pct")
+  eq(Q.NetChange(AHLEDGER_DB, "all", nil, NOW).prev, nil, "net all has no prev")
+  eq(Q.NetChange(AHLEDGER_DB, "90d", nil, NOW).pct, nil, "empty prev gives no pct")
+  eq(Q.NetChange(AHLEDGER_DB, "7d", "B-R", NOW).net, 0, "net other char")
+  eq(#Q.Scoped(AHLEDGER_DB, "B-R", NOW).sales, 0, "scoped char"); eq(#Q.Scoped(AHLEDGER_DB, nil, NOW).sales, 3, "scoped all")
+  -- open listings: duration 1/2/3 = 12/24/48 h on Forever
+  local function open(id, dur, ageH, unit, qty, remaining, state)
+    AHLEDGER_DB.postings[id] = { id = id, itemName = "P" .. id, qty = qty, remaining = remaining, unit = unit, duration = dur,
+      deposit = 0, state = state or "open", t = NOW - ageH * 3600, char = "A-R", house = "Realm-Alliance" }
+  end
+  open(201, 2, 23.5, 100, 5, 3)       -- 30 min left: counts, expires soon
+  open(202, 1, 13, 999, 1, 1)         -- 12 h post, 13 h old: waiting for the expiry mail
+  open(203, 3, 1, 50, 2, 2)           -- 47 h left
+  open(204, 2, 1, 7, 1, 1, "sold")    -- not open
+  open(205, 3, 47, 10, 1, 1)         -- 1 h left: soon
+  local L = Q.OpenListings(AHLEDGER_DB, NOW)
+  eq(L.count, 3, "open count"); eq(L.gold, 300 + 100 + 10, "open gold uses remaining"); eq(L.qty, 6, "open qty")
+  eq(L.soon, 2, "expire within 2h"); eq(L.overdue, 1, "overdue not listed")
+  eq(Q.OpenListings(AHLEDGER_DB, NOW, "B-R").count, 0, "open listings char filter")
+  eq(Q.DURATION_HOURS[1], 12, "12h"); eq(Q.DURATION_HOURS[2], 24, "24h"); eq(Q.DURATION_HOURS[3], 48, "48h")
+end
+
+do -- movers, deals, settings migration
+  local M, Dl = A.Market, A.Deals
+  local function hist(...) local h = {} for i, v in ipairs({ ... }) do h[i] = { t = NOW - (10 - i) * D, low = v } end return h end
+  local mv = M.Movers({ { key = "1", history = hist(100, 110, 120) }, { key = "2", history = hist(100, 50) },
+    { key = "3", history = hist(100) }, { key = "4", history = hist(100, 101) } }, nil, 2)
+  eq(#mv, 2, "movers limited"); eq(mv[1].entry.key, "2", "biggest absolute move first"); eq(mv[1].change.pct, -50, "mover pct")
+  eq(mv[2].entry.key, "1", "second mover"); eq(#mv[2].values, 3, "mover values for the sparkline")
+  eq(#M.Movers({ { key = "3", history = hist(100) } }, nil, 5), 0, "one point is no move")
+  eq(#M.Movers({ { key = "1", history = hist(100, 110, 120) } }, NOW - 7 * D - 1, 5), 0, "range cuts history")
+
+  local rows = {
+    { itemName = "Good", itemID = 1, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.8, soldQty = 4 },
+    { itemName = "Cheap", itemID = 2, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.8, soldQty = 4 },
+    { itemName = "Slow", itemID = 3, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.4, soldQty = 4 },
+    { itemName = "Rare", itemID = 4, avgPrice = 1000, gross = 2000, cut = 100, saleRate = 1, soldQty = 2 },
+    { itemName = "Unpriced", itemID = 5, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.9, soldQty = 5 },
+    { itemName = "Better", itemID = 6, avgPrice = 2000, gross = 8000, cut = 400, saleRate = 0.9, soldQty = 4 },
+  }
+  local price = { [1] = 700, [2] = 960, [3] = 100, [4] = 100, [6] = 1000 }
+  local c = Dl.Candidates(rows, function(r) return price[r.itemID] end, { margin = 0.10 })
+  eq(#c, 2, "candidates: rate, sold count, price known and below after-cut"); eq(c[1].itemName, "Better", "best profit first")
+  eq(c[1].afterCut, 1900, "after the recorded 5% cut"); eq(c[1].profit, 900, "profit per unit at current price")
+  eq(c[1].target, 1710, "target = after cut less margin"); eq(c[2].itemName, "Good", "second candidate")
+  eq(c[2].target, 855, "target Good"); eq(#Dl.Candidates(rows, function() return 2000 end, {}), 0, "nothing below price")
+  local spec = Dl.SearchSpec(c[2])
+  eq(spec.searchString, "Good", "search spec name"); eq(spec.isExact, true, "search spec exact"); eq(spec.maxPrice, 855, "search spec max price")
+  local nocut = Dl.Candidates({ { itemName = "N", avgPrice = 1000, gross = 0, cut = 0, saleRate = 1, soldQty = 3 } }, function() return 500 end, {})
+  eq(nocut[1].afterCut, 950, "fallback cut 5%")
+  eq(Dl.Margin({}), 0.10, "default margin"); eq(Dl.Margin({ flipMargin = 0.2 }), 0.2, "margin setting"); eq(Dl.Margin({ flipMargin = 5 }), 0.10, "bad margin")
+
+  local S2 = { range = "today", marketRange = "90d", defaultTab = "sales" }
+  A.DB.MigrateSettings(S2)
+  eq(S2.range, "7d", "today becomes 7d"); eq(S2.marketRange, nil, "marketRange removed"); eq(S2.defaultTab, "activity", "sales tab maps to activity")
+  S2 = { marketRange = "90d", defaultTab = "summary" }
+  A.DB.MigrateSettings(S2)
+  eq(S2.range, "90d", "market range adopted when no ledger range"); eq(S2.defaultTab, "desk", "summary maps to desk")
+  S2 = { range = "all", marketRange = "7d", defaultTab = "market" }
+  A.DB.MigrateSettings(S2)
+  eq(S2.range, "all", "ledger range wins"); eq(S2.defaultTab, "market", "market stays")
+  for _, old in ipairs({ "purchases", "postings", "failures" }) do
+    S2 = { defaultTab = old }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, "activity", old .. " maps to activity")
+  end
+  S2 = { defaultTab = "items", range = "30d" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, "items", "items stays"); eq(S2.range, "30d", "30d stays")
+  S2 = { defaultTab = "bogus", range = "bogus" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, nil, "unknown page dropped"); eq(S2.range, nil, "unknown range dropped")
+  A.DB.MigrateSettings(S2); eq(S2.range, nil, "migration is idempotent")
+  fresh()
+  AHLEDGER_DB.settings = { defaultTab = "failures" }; A.DB.Init()
+  eq(AHLEDGER_DB.settings.defaultTab, "activity", "Init migrates settings")
 end
 
 do -- .toc order: a file that captures A.X at load must load after the file defining A.X

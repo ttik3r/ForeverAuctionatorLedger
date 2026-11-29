@@ -56,6 +56,16 @@ C_Item = {
     local i = byId[id]; if not i then return nil end
     return i.name, linkOf(i), i.quality
   end,
+  -- Real client: file data id of the item's icon (accepts id, link or name); nil for unknown items.
+  GetItemIconByID = function(x)
+    if type(x) == "string" then
+      local id = tonumber(x:match("item:(%d+)"))
+      if not id then for _, it in pairs(byId) do if it.name == x then id = it.id end end end
+      x = id
+    end
+    local i = type(x) == "number" and byId[x]
+    return i and (130000 + (i.id * 37) % 9000) or nil
+  end,
   GetItemCount = function(id) return (id * 7) % 41 end,
   GetItemIDForItemInfo = function(x)
     if type(x) == "number" then return x end
@@ -72,6 +82,8 @@ C_Item = {
 local DAY = 86400
 function D.day0() return PG.BASE - PG.BASE % DAY - 200 * DAY end
 function D.today() return math.floor((PG.BASE - D.day0()) / DAY) end
+
+D.shoppingLists = {}
 
 function D.buildAuctionator(seed)
   local rnd = newRng(seed * 31 + 7)
@@ -112,6 +124,17 @@ function D.buildAuctionator(seed)
       GetAuctionAgeByItemID = function() return 0 end,
       GetVendorPriceByItemID = function() return nil end,
       ShowAuctionatorSellingTab = PG.noop,
+      -- Search string for one item (the real format differs; the mock keeps the fields readable).
+      ConvertToSearchString = function(caller, term)
+        assert(type(term) == "table" and term.searchString, "ConvertToSearchString: searchString required")
+        return string.format('"%s";;0;0;0;0;0;0;0;%d;0', term.searchString, term.maxPrice or 0)
+      end,
+      -- Creates or replaces a shopping list.
+      CreateShoppingList = function(caller, name, strings)
+        assert(type(name) == "string" and type(strings) == "table", "CreateShoppingList: bad arguments")
+        D.shoppingLists[name] = strings
+        PG.addChat("|cff999999[playground] Auctionator shopping list '" .. name .. "' now has " .. #strings .. " items|r")
+      end,
     } },
     Database = Database,
     Constants = { SCAN_DAY_0 = D.day0() },
@@ -173,6 +196,7 @@ function D.buildLedger(seed)
     local base = NOW - ago * DAY
     -- postings
     local n = math.floor(rnd() * 3.2)
+    if ago == 0 then n = math.max(n, 3) end
     for _ = 1, n do
       local it = sold[math.floor(rnd() ^ 1.6 * #sold) + 1]
       local stack = it.base > 5000 and pick({ 1, 2, 3 }) or pick({ 5, 10, 20, 20 })
@@ -186,6 +210,7 @@ function D.buildLedger(seed)
       db.postings[p.id] = p
       local roll = rnd()
       local resolveT = t + (1 + rnd() * 19) * 3600
+      if ago == 0 then resolveT = math.max(resolveT, NOW + 1800) end -- today's postings are still on the AH
       if resolveT > NOW then
         p.state = "open"
       elseif roll < 0.64 then

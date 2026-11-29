@@ -1,65 +1,128 @@
--- Journalator-style results list: dark inset, header row with thin separators and
--- sort arrows, striped 24px rows with hover highlight (ScrollBox + DataProvider).
--- Layout idea after Journalator (MIT, TSM-style results listing).
+-- Skinned data table: dark panel, flat uppercase headers with sort arrows, rows with an
+-- optional item icon, type badge, sparkline or bar per cell (ScrollBox + DataProvider).
 local A = AHLedger
 local UI = A.UI
+local S = UI.Skin
+local C = S.C
 
-local ROW_H = 24
-local HEADER_H = 22
+local HEADER_H = 24
 local PAD = 8
+local WHITE = "Interface\\Buttons\\WHITE8X8"
 
+-- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar".
+-- col: key, title, weight | width, align, kind, firstAsc, nosort, text(row) -> string,
+-- badge(row) -> kind key, values(row) -> numbers, value(row) -> 0..1 (bar).
 local function relayout(list, row)
   if not row.cells then return end
-  for i, fs in ipairs(row.cells) do
-    fs:ClearAllPoints()
-    fs:SetPoint("LEFT", row, "LEFT", list.x[i] or 0, 0)
-    fs:SetWidth(math.max(0, (list.w[i] or 0) - PAD))
+  for i, col in ipairs(list.columns) do
+    local x, w = list.x[i] or 0, math.max(0, (list.w[i] or 0) - PAD)
+    local cell = row.cells[i]
+    cell.frame:ClearAllPoints()
+    cell.frame:SetPoint("LEFT", row, "LEFT", x + (col.align == "RIGHT" and 0 or PAD / 2), 0)
+    cell.frame:SetSize(math.max(0, w - (col.align == "RIGHT" and 0 or PAD / 2)), list.rowH)
+  end
+end
+
+local function makeCell(list, row, col)
+  local cell = { frame = CreateFrame("Frame", nil, row) }
+  local f = cell.frame
+  local kind = col.kind or "text"
+  if kind == "item" then
+    local size = list.rowH - 8
+    cell.icon = S.Icon(f, size)
+    cell.icon:SetPoint("LEFT", f, "LEFT", 0, 0)
+    cell.fs = S.Text(f, S.FONT)
+    cell.fs:SetPoint("LEFT", cell.icon, "RIGHT", 7, 0)
+    cell.fs:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+  elseif kind == "badge" then
+    cell.badge = S.Badge(f, col.badgeWidth or 64)
+    cell.badge:SetPoint("LEFT", f, "LEFT", 0, 0)
+  elseif kind == "spark" then
+    cell.spark = S.Sparkline(f, math.max(30, (col.width or 90) - 22), list.rowH - 10)
+    cell.spark:SetPoint("LEFT", f, "LEFT", 0, 0)
+  elseif kind == "bar" then
+    cell.bar = S.Bar(f, 56, 6)
+    cell.bar:SetPoint("LEFT", f, "LEFT", 0, 0)
+    cell.fs = S.Text(f, S.FONT_SMALL, "RIGHT")
+    cell.fs:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+    cell.fs:SetWidth(34)
+  else
+    cell.fs = S.Text(f, S.FONT, col.align or "LEFT")
+    cell.fs:SetPoint("LEFT", f, "LEFT", 0, 0)
+    cell.fs:SetPoint("RIGHT", f, "RIGHT", col.align == "RIGHT" and -2 or 0, 0)
+  end
+  return cell
+end
+
+local function fillCell(cell, col, data)
+  local kind = col.kind or "text"
+  if kind == "item" then
+    cell.icon:Set(data.itemID or data.link or data.itemName)
+    cell.fs:SetText(col.text and col.text(data) or S.ItemName(data.itemName, data.itemID, data.link))
+  elseif kind == "badge" then
+    cell.badge:SetKind(col.badge(data))
+  elseif kind == "spark" then
+    cell.spark:SetData(col.values(data))
+  elseif kind == "bar" then
+    local v = col.value(data)
+    cell.bar:SetShown(v ~= nil)
+    if v then cell.bar:SetValue(v) end
+    cell.fs:SetText(v and string.format("%.0f%%", v * 100) or S.Color("-", "dim"))
+  else
+    cell.fs:SetText(col.text(data) or "")
   end
 end
 
 local function showTooltip(list, row)
   local d = row.data
-  if not d or not d.itemName or not GameTooltip then return end
+  if not d or not GameTooltip then return end
+  local custom = list.opts.onTooltip
+  if not d.itemName and not custom then return end
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-  local shown = d.link and pcall(GameTooltip.SetHyperlink, GameTooltip, d.link)
-  if not shown then GameTooltip:SetText(d.itemName) end
-  if list.opts and list.opts.onTooltip then list.opts.onTooltip(d, GameTooltip) end
+  if d.itemName then
+    local shown = d.link and pcall(GameTooltip.SetHyperlink, GameTooltip, d.link)
+    if not shown then GameTooltip:SetText(d.itemName) end
+  end
+  if custom then custom(d, GameTooltip) end
   GameTooltip:Show()
 end
 
 local function initRow(list, row, data)
   if not row.cells then
     row.cells = {}
-    row.stripe = row:CreateTexture(nil, "BACKGROUND")
-    row.stripe:SetAllPoints()
-    row.stripe:SetColorTexture(1, 1, 1, 0.05)
-    row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+    row.line = row:CreateTexture(nil, "BACKGROUND")
+    row.line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+    row.line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
+    row.line:SetHeight(1)
+    row.line:SetColorTexture(1, 1, 1, 0.05)
+    row:SetHighlightTexture(WHITE, "ADD")
     local hl = row:GetHighlightTexture()
-    if hl then hl:SetVertexColor(1, 1, 1, 0.12) end
-    for i, col in ipairs(list.columns) do
-      local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-      fs:SetJustifyH(col.align or "LEFT")
-      fs:SetWordWrap(false)
-      row.cells[i] = fs
-    end
+    if hl then hl:SetVertexColor(1, 0.9, 0.6, 0.07) end
+    for i, col in ipairs(list.columns) do row.cells[i] = makeCell(list, row, col) end
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnEnter", function(self) showTooltip(list, self) end)
     row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    row:SetScript("OnClick", function(self)
-      if self.data and self.data.link and IsModifiedClick and IsModifiedClick("CHATLINK") then
-        pcall(ChatEdit_InsertLink, self.data.link)
+    row:SetScript("OnClick", function(self, button)
+      local d = self.data
+      if not d then return end
+      if d.link and IsModifiedClick and IsModifiedClick("CHATLINK") then
+        pcall(ChatEdit_InsertLink, d.link)
+      elseif list.opts.onClick then
+        list.opts.onClick(d, button)
       end
     end)
   end
   row.data = data
-  row.stripe:SetShown((data._i or 0) % 2 == 1)
   relayout(list, row)
-  for i, col in ipairs(list.columns) do row.cells[i]:SetText(col.text(data) or "") end
+  for i, col in ipairs(list.columns) do fillCell(row.cells[i], col, data) end
 end
 
 local function updateArrows(list)
   for _, b in ipairs(list.headers) do
-    local sorted = b.col.key == list.sortKey
+    local sorted = b.col.key == list.sortKey and not b.col.nosort
     b.arrow:SetShown(sorted)
+    local c = sorted and C.gold or C.muted
+    b.fs:SetTextColor(c[1], c[2], c[3])
     if sorted then
       b.arrow:SetTexCoord(0, 0.5625, list.sortAsc and 0 or 1, list.sortAsc and 1 or 0)
     end
@@ -69,11 +132,14 @@ end
 local function layoutColumns(list)
   local width = list.content:GetWidth()
   if not width or width <= 0 then return end
-  local total = 0
-  for _, c in ipairs(list.columns) do total = total + c.weight end
+  local fixed, weights = 0, 0
+  for _, c in ipairs(list.columns) do
+    if c.width then fixed = fixed + c.width else weights = weights + (c.weight or 1) end
+  end
+  local free = math.max(0, width - fixed)
   local x = 0
   for i, c in ipairs(list.columns) do
-    local w = math.floor(width * c.weight / total)
+    local w = c.width or math.floor(free * (c.weight or 1) / math.max(1, weights))
     list.x[i], list.w[i] = x, w
     local b = list.headers[i]
     b:ClearAllPoints()
@@ -84,65 +150,47 @@ local function layoutColumns(list)
   list.scrollBox:ForEachFrame(function(row) relayout(list, row) end)
 end
 
--- columns: { {key=, title=, weight=, align=, nosort=, firstAsc=, text=function(row)} ... }
--- opts: onSort(key, asc) after a header click; onTooltip(row, tooltip); sortKey, sortAsc;
--- emptyText.
+-- opts: onSort(key, asc) after a header click; onClick(row, button); onTooltip(row, tooltip);
+-- sortKey, sortAsc; emptyText; rowH (default 28).
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
-  local list = { columns = columns, opts = opts, x = {}, w = {}, headers = {},
+  local list = { columns = columns, opts = opts, x = {}, w = {}, headers = {}, rowH = opts.rowH or 28,
     sortKey = opts.sortKey or "t", sortAsc = opts.sortAsc == true }
-  local f = CreateFrame("Frame", nil, parent)
+  local f = S.Panel(parent)
   list.frame = f
 
-  -- Dark inset behind header and rows
-  local okInset, inset = pcall(CreateFrame, "Frame", nil, f, "InsetFrameTemplate")
-  if okInset and inset then
-    inset:SetAllPoints(f)
-  else
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(); bg:SetColorTexture(0, 0, 0, 0.45)
-  end
-
-  -- Content area inside the inset (leaves room for the scroll bar)
   local content = CreateFrame("Frame", nil, f)
-  content:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -4)
-  content:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -22, 4)
+  content:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -3)
+  content:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 3)
   list.content = content
 
-  local headerBg = content:CreateTexture(nil, "BACKGROUND")
-  headerBg:SetPoint("TOPLEFT"); headerBg:SetPoint("TOPRIGHT"); headerBg:SetHeight(HEADER_H)
-  headerBg:SetColorTexture(1, 1, 1, 0.08)
   local line = content:CreateTexture(nil, "ARTWORK")
   line:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -HEADER_H)
   line:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -HEADER_H)
-  line:SetHeight(1); line:SetColorTexture(1, 1, 1, 0.2)
+  line:SetHeight(1)
+  line:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.28)
 
   for i, col in ipairs(columns) do
     local b = CreateFrame("Button", nil, content)
     b.col = col
-    b:SetNormalFontObject(GameFontNormal)
-    b:SetText(col.title)
-    local fs = b:GetFontString()
-    fs:SetJustifyH(col.align or "LEFT")
-    fs:ClearAllPoints()
-    fs:SetPoint("LEFT", b, "LEFT", PAD, 0)
-    fs:SetPoint("RIGHT", b, "RIGHT", -PAD - 10, 0)
+    b:SetNormalFontObject(GameFontNormalSmall)
+    b:SetText((col.title or ""):upper())
+    b.fs = b:GetFontString()
+    b.fs:SetJustifyH(col.align or "LEFT")
+    b.fs:ClearAllPoints()
+    b.fs:SetPoint("LEFT", b, "LEFT", PAD / 2, 0)
+    b.fs:SetPoint("RIGHT", b, "RIGHT", -(PAD / 2) - (col.align == "RIGHT" and 12 or 0), 0)
+    b.fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
     if not col.nosort then
-      b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+      b:SetHighlightTexture(WHITE, "ADD")
       local hl = b:GetHighlightTexture()
-      if hl then hl:SetVertexColor(1, 1, 1, 0.12) end
-    end
-    if i > 1 then
-      local sep = b:CreateTexture(nil, "OVERLAY")
-      sep:SetColorTexture(1, 1, 1, 0.2)
-      sep:SetWidth(1)
-      sep:SetPoint("TOPLEFT", b, "TOPLEFT", 0, -3)
-      sep:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 3)
+      if hl then hl:SetVertexColor(1, 1, 1, 0.06) end
     end
     local arrow = b:CreateTexture(nil, "OVERLAY")
     arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
-    arrow:SetSize(9, 8)
-    arrow:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+    arrow:SetSize(8, 7)
+    arrow:SetPoint("RIGHT", b, "RIGHT", -3, 0)
+    arrow:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
     arrow:Hide()
     b.arrow = arrow
     b:SetScript("OnClick", function()
@@ -163,15 +211,15 @@ function UI.CreateList(parent, columns, opts)
   local scrollBar = CreateFrame("EventFrame", nil, f, "MinimalScrollBar")
   scrollBox:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -HEADER_H - 1)
   scrollBox:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", 0, 0)
-  scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6, -2)
-  scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6, 2)
+  scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 4, -2)
+  scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 4, 2)
   local view = CreateScrollBoxListLinearView()
-  view:SetElementExtent(ROW_H)
+  view:SetElementExtent(list.rowH)
   view:SetElementInitializer("AHLedgerRowTemplate", function(row, data) initRow(list, row, data) end)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
   list.scrollBox = scrollBox
 
-  local empty = f:CreateFontString(nil, "OVERLAY", "GameFontDisableLarge")
+  local empty = S.Text(f, "GameFontDisable", "CENTER")
   empty:SetPoint("CENTER", scrollBox, "CENTER")
   empty:SetText(opts.emptyText or "No records for this filter")
   empty:Hide()
@@ -180,6 +228,8 @@ function UI.CreateList(parent, columns, opts)
   content:SetScript("OnSizeChanged", function() layoutColumns(list) end)
   updateArrows(list)
 
+  function list:SetSort(key, asc) self.sortKey, self.sortAsc = key, asc == true; updateArrows(self) end
+  function list:SetEmptyText(t) self.empty:SetText(t) end
   function list:SetRows(rows)
     for i, r in ipairs(rows) do r._i = i end
     self.rows = rows

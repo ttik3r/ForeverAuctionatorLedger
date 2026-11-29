@@ -18,17 +18,9 @@ local C = {}
 A.Chart = C
 
 local LM, RM, TM, XL_H, GAP = 66, 10, 8, 18, 10
-local GOLD = { 1, 0.82, 0 }                 -- NORMAL_FONT_COLOR
-local GREEN = { 0.1, 1, 0.1 }               -- GREEN_FONT_COLOR
-local RED = { 1, 0.1, 0.1 }                 -- RED_FONT_COLOR
-local MUTED = { 0.55, 0.55, 0.55 }
-
-local function color(c, fallback)
-  return c and c.r and { c.r, c.g, c.b } or fallback
-end
-GOLD = color(NORMAL_FONT_COLOR, GOLD)
-GREEN = color(GREEN_FONT_COLOR, GREEN)
-RED = color(RED_FONT_COLOR, RED)
+local SK = UI.Skin.C
+local GOLD, GREEN, RED = SK.gold, SK.green, SK.red
+local MUTED = SK.muted
 
 local function newPool(create)
   local pool = { items = {}, n = 0 }
@@ -46,21 +38,22 @@ local function newPool(create)
   return pool
 end
 
-function C.Create(parent)
+function C.Create(parent, opts)
   local chart = { spec = {} }
   local f = CreateFrame("Frame", nil, parent)
   chart.frame = f
 
-  -- Dark inset like the lists; the canvas sits above it so drawn regions stay visible.
-  local okInset, inset = pcall(CreateFrame, "Frame", nil, f, "InsetFrameTemplate")
-  if okInset and inset then inset:SetAllPoints(f)
-  else
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(); bg:SetColorTexture(0, 0, 0, 0.45)
+  -- Skin panel; the canvas sits above it so drawn regions stay visible.
+  -- opts.flat: draw straight onto the host panel (no panel of its own).
+  local panel
+  if not (opts and opts.flat) then
+    panel = UI.Skin.Panel(f)
+    panel:SetAllPoints(f)
   end
   local canvas = CreateFrame("Frame", nil, f)
   canvas:SetAllPoints(f)
-  canvas:SetFrameLevel((inset and inset:GetFrameLevel() or f:GetFrameLevel()) + 1)
+  canvas:SetFrameLevel((panel or f):GetFrameLevel() + 1)
+  chart.panel = panel
 
   local function tex(layer, sub)
     return function() return canvas:CreateTexture(nil, layer, nil, sub) end
@@ -71,7 +64,7 @@ function C.Create(parent)
   local lines = newPool(function() return canvas:CreateLine(nil, "ARTWORK", nil, 2) end)
   local labels = newPool(function()
     local fs = canvas:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    fs:SetTextColor(0.8, 0.8, 0.8)
+    fs:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
     return fs
   end)
 
@@ -303,4 +296,38 @@ function C.Create(parent)
 
   f:SetScript("OnSizeChanged", function() chart:Redraw() end)
   return chart
+end
+
+-- Spec for the profit curve: cumulative net AH cash as the line, daily net as signed bars.
+-- Returns spec, series (Market.NetSeries points).
+function C.GoldSpec(db, startT, now)
+  local M, U = A.Market, A.Util
+  local series = M.NetSeries(db, startT, now, M.Day0())
+  local spec = { points = series, formatX = function(day) return date("%m/%d", M.DayStart(day)) end,
+    tooltip = function(p, tip)
+      tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
+      tip:AddLine("In: " .. U.Coins(p.inn, true), 0.3, 1, 0.3)
+      tip:AddLine("Out: " .. U.Coins(p.out, true), 1, 0.3, 0.3)
+      tip:AddLine("Day net: " .. U.SignedMoney(p.net), 1, 1, 1)
+      tip:AddLine("Total: " .. U.SignedMoney(p.cum), 1, 0.82, 0)
+    end }
+  if #series == 0 then
+    spec.message = "No ledger records in this range"
+    return spec, series
+  end
+  spec.xmin, spec.xmax = series[1].day, series[#series].day
+  local lo, hi, nlo, nhi
+  local pp, bp = {}, {}
+  for i, p in ipairs(series) do
+    lo = math.min(lo or p.cum, p.cum); hi = math.max(hi or p.cum, p.cum)
+    nlo = math.min(nlo or p.net, p.net); nhi = math.max(nhi or p.net, p.net)
+    pp[i] = { day = p.day, lo = p.cum }
+    bp[i] = { day = p.day, a = p.net }
+  end
+  if #series < 2 then spec.message = "Only one day of records so far" end
+  local ymin, ymax, ticks = M.Scale(math.min(lo, 0), math.max(hi, 0), 4)
+  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsShort, pts = pp }
+  spec.bars = { mode = "signed", ymin = math.min(nlo, 0), ymax = math.max(nhi, 0), pts = bp,
+    labels = { U.CoinsShort(math.max(nhi, 0)), U.CoinsShort(math.min(nlo, 0)) } }
+  return spec, series
 end

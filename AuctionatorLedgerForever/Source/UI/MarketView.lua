@@ -1,30 +1,23 @@
--- Market tab: watchlist with search on the left; header, price chart, volume (or
--- daily net) bars and footer stats on the right. See docs/design.md, "Market view".
+-- Market page: the trading terminal. Watchlist with search on the left; header, price chart
+-- (or the profit curve) and a stats strip on the right. Uses the global range of the shell.
+-- See docs/design.md, "Market view".
 local A = AHLedger
 local UI = A.UI
+local S = UI.Skin
+local C = S.C
 local M = A.Market
 local Q = A.Query
 local U = A.Util
 -- Looked up per call: AuctionatorHistory.lua may load after this file.
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
-local LEFT_W = 250
-local ROW_H = 22
+local LEFT_W = 270
+local ROW_H = 26
 local SEARCH_LIMIT = 50
 local NAME_REQUEST_BUDGET = 150
 local HINT = "Not enough history \226\128\148 raise Auctionator's price history days"
 
-local function qualityColor(item)
-  local id = item.itemID
-  if id and C_Item and C_Item.GetItemQualityByID then
-    local ok, q = pcall(C_Item.GetItemQualityByID, id)
-    local c = ok and q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
-    local hex = c and c.hex
-    if hex then return hex:sub(1, 2) == "|c" and hex or ("|c" .. hex) end
-  end
-  local fromLink = item.link and item.link:match("^(|c%x%x%x%x%x%x%x%x)")
-  return fromLink or "|cffffffff"
-end
+local function qualityColor(item) return S.QualityColor(item.itemID, item.link) end
 
 local function coloredName(item, name)
   return qualityColor(item) .. (name or item.key) .. "|r"
@@ -36,17 +29,15 @@ local function signedColor(v)
 end
 
 local function changeText(change)
-  if not change then return "|cff8c8c8c-|r" end
+  if not change then return S.Color("-", "dim") end
   local col = signedColor(change.diff)
-  local pct = M.PctText(change.pct)
-  if not col then return "|cff8c8c8c0%|r" end
-  local c = U.COLORS[col]
-  return "|c" .. c .. pct .. "|r"
+  if not col then return S.Color("0%", "muted") end
+  return S.Color(M.PctText(change.pct), col)
 end
 
 local function star(parent)
   local t = parent:CreateTexture(nil, "OVERLAY")
-  t:SetSize(12, 12)
+  t:SetSize(11, 11)
   local ok
   if C_Texture and C_Texture.GetAtlasInfo then
     for _, atlas in ipairs({ "auctionhouse-icon-favorite", "PetJournal-FavoritesIcon" }) do
@@ -57,71 +48,65 @@ local function star(parent)
   return t
 end
 
-function UI.CreateMarketView(parent, opts)
-  opts = opts or {}
+function UI.CreateMarketView(parent, ctx)
   local mv = { dirty = true, query = "" }
   local f = CreateFrame("Frame", nil, parent)
   mv.frame = f
 
   local function settings() return UI.Settings() end
-  local function range() return settings().marketRange or "30d" end
+  local function range() return UI.Range() end
   local function mode() return settings().marketMode == "candles" and "candles" or "line" end
+  local function scoped(db, now) return Q.Scoped(db, UI.state.char, now, ctx and ctx.Extra and ctx.Extra() or nil) end
 
   -- ## Left: search + watchlist ----------------------------------------------
-  local left = CreateFrame("Frame", nil, f)
+  local left = S.Panel(f)
   left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
   left:SetWidth(LEFT_W)
-  local okInset, inset = pcall(CreateFrame, "Frame", nil, left, "InsetFrameTemplate")
-  if okInset and inset then inset:SetAllPoints(left)
-  else local bg = left:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0, 0, 0, 0.45) end
 
-  local okS, search = pcall(CreateFrame, "EditBox", nil, left, "SearchBoxTemplate")
-  if not okS then search = CreateFrame("EditBox", nil, left, "InputBoxTemplate") end
-  search:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -6)
-  search:SetPoint("TOPRIGHT", left, "TOPRIGHT", -6, -6)
-  search:SetHeight(22)
-  search:SetAutoFocus(false)
-  search:SetMaxLetters(48)
-  if search.Instructions then search.Instructions:SetText("Search items") end
-  search:HookScript("OnTextChanged", function(self)
-    local t = self:GetText() or ""
+  local searchBox = S.SearchBox(left, "Search items", function(t)
     if t ~= mv.query then mv.query = t; mv:RefreshList() end
   end)
+  searchBox:SetPoint("TOPLEFT", left, "TOPLEFT", 8, -8)
+  searchBox:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -8)
+  mv.searchBox = searchBox
 
   local content = CreateFrame("Frame", nil, left)
-  content:SetPoint("TOPLEFT", left, "TOPLEFT", 4, -32)
-  content:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -22, 4)
+  content:SetPoint("TOPLEFT", left, "TOPLEFT", 4, -36)
+  content:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -16, 4)
   local scrollBox = CreateFrame("Frame", nil, content, "WowScrollBoxList")
   local scrollBar = CreateFrame("EventFrame", nil, left, "MinimalScrollBar")
   scrollBox:SetAllPoints(content)
-  scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 6, -2)
-  scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 6, 2)
+  scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 4, -2)
+  scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 4, 2)
   local view = CreateScrollBoxListLinearView()
   view:SetElementExtent(ROW_H)
 
   local function initRow(row, data)
     if not row.name then
       row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-      row.stripe = row:CreateTexture(nil, "BACKGROUND")
-      row.stripe:SetAllPoints(); row.stripe:SetColorTexture(1, 1, 1, 0.05)
       row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
-      row.sel:SetAllPoints(); row.sel:SetColorTexture(1, 0.82, 0, 0.18)
+      row.sel:SetAllPoints(); row.sel:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.14)
+      row.selBar = row:CreateTexture(nil, "ARTWORK")
+      row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0); row.selBar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+      row.selBar:SetWidth(2); row.selBar:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
       row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
       local hl = row:GetHighlightTexture()
-      if hl then hl:SetVertexColor(1, 1, 1, 0.12) end
+      if hl then hl:SetVertexColor(1, 0.9, 0.6, 0.07) end
+      row.icon = S.Icon(row, 18)
+      row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
       row.star = star(row)
-      row.star:SetPoint("LEFT", row, "LEFT", 4, 0)
-      row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      row.name:SetPoint("LEFT", row, "LEFT", 20, 0)
-      row.name:SetJustifyH("LEFT"); row.name:SetWordWrap(false)
-      row.pct = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      row.pct:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-      row.pct:SetWidth(46); row.pct:SetJustifyH("RIGHT")
-      row.price = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      row.price:SetPoint("RIGHT", row.pct, "LEFT", -4, 0)
-      row.price:SetWidth(70); row.price:SetJustifyH("RIGHT"); row.price:SetWordWrap(false)
+      row.star:SetPoint("CENTER", row.icon, "TOPLEFT", 1, -1)
+      row.pct = S.Text(row, S.FONT_SMALL, "RIGHT")
+      row.pct:SetPoint("RIGHT", row, "RIGHT", -6, 0); row.pct:SetWidth(46)
+      row.price = S.Text(row, S.FONT_SMALL, "RIGHT")
+      row.price:SetPoint("RIGHT", row.pct, "LEFT", -4, 0); row.price:SetWidth(66)
+      row.name = S.Text(row, S.FONT_SMALL)
+      row.name:SetPoint("LEFT", row.icon, "RIGHT", 7, 0)
       row.name:SetPoint("RIGHT", row.price, "LEFT", -4, 0)
+      row.head = S.Label(row, "")
+      row.head:SetPoint("LEFT", row, "LEFT", 8, -4)
+      row.head:SetPoint("RIGHT", row, "RIGHT", -6, 0)
       row:SetScript("OnClick", function(self, button)
         local d = self.data
         if not d or d.kind == "header" then return end
@@ -143,117 +128,92 @@ function UI.CreateMarketView(parent, opts)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
     row.data = data
-    row.stripe:SetShown((data._i or 0) % 2 == 1 and data.kind ~= "header")
-    row.sel:SetShown(data.kind ~= "header" and data.key == mv.sel)
+    local isHeader = data.kind == "header"
+    local selected = not isHeader and data.key == mv.sel
+    row.sel:SetShown(selected)
+    row.selBar:SetShown(selected)
+    row.head:SetShown(isHeader)
+    row.icon:SetShown(not isHeader)
+    row.name:SetShown(not isHeader)
+    row.price:SetShown(not isHeader)
+    row.pct:SetShown(not isHeader)
     row.star:SetShown(data.kind == "item" and data.pinned == true)
-    if data.kind == "header" then
-      row.name:SetText("|cffffd100" .. data.text .. "|r")
-      row.price:SetText(""); row.pct:SetText("")
+    if isHeader then
+      row.head:SetText(data.text:upper())
     elseif data.kind == "gold" then
-      row.name:SetText("|cffffd100Your AH gold|r")
+      row.icon.tex:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
+      row.name:SetText(S.Color("Your AH gold", "gold"))
       local v = data.price
-      row.price:SetText(v and ("|c" .. U.COLORS[v < 0 and "red" or "green"] .. U.CoinsShort(v) .. "|r") or "")
+      row.price:SetText(v and S.Signed(v) or "")
       row.pct:SetText("")
     else
+      row.icon:Set(data.itemID or data.link)
       row.name:SetText(coloredName(data, data.displayName))
-      row.price:SetText(data.price and U.CoinsShort(data.price) or "|cff8c8c8c-|r")
+      row.price:SetText(data.price and U.CoinsShort(data.price) or S.Color("-", "dim"))
       row.pct:SetText(changeText(data.change))
     end
   end
   view:SetElementInitializer("AHLedgerRowTemplate", initRow)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
 
-  -- ## Right: header, chart, footer ------------------------------------------
+  -- ## Right: header, chart, stats -------------------------------------------
   local right = CreateFrame("Frame", nil, f)
-  right:SetPoint("TOPLEFT", left, "TOPRIGHT", 8, 0)
+  right:SetPoint("TOPLEFT", left, "TOPRIGHT", 6, 0)
   right:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
 
-  local nameFS = right:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  nameFS:SetPoint("TOPLEFT", right, "TOPLEFT", 4, -2)
-  nameFS:SetJustifyH("LEFT"); nameFS:SetWordWrap(false)
-  local priceFS = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-  priceFS:SetPoint("TOPLEFT", nameFS, "BOTTOMLEFT", 0, -4)
-  priceFS:SetJustifyH("LEFT")
-  local changeFS = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  local head = S.Panel(right)
+  head:SetPoint("TOPLEFT", right, "TOPLEFT", 0, 0)
+  head:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, 0)
+  head:SetHeight(54)
+  local hicon = S.Icon(head, 34)
+  hicon:SetPoint("LEFT", head, "LEFT", 10, 0)
+  local nameFS = S.Text(head, S.FONT_TITLE)
+  nameFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -9)
+  local priceFS = S.Text(head, S.FONT_BIG)
+  priceFS:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 54, 7)
+  local changeFS = S.Text(head, S.FONT)
   changeFS:SetPoint("LEFT", priceFS, "RIGHT", 14, 0)
-  changeFS:SetJustifyH("LEFT")
 
-  local function button(text, w)
-    local b = CreateFrame("Button", nil, right, "UIPanelButtonTemplate")
-    b:SetSize(w, 22); b:SetText(text)
-    return b
-  end
-  -- Range buttons, right-aligned: 7d 30d 90d All
-  mv.rangeButtons = {}
-  local prev
-  for i = #M.RANGES, 1, -1 do
-    local r = M.RANGES[i]
-    local b = button(r.label, 42)
-    if prev then b:SetPoint("RIGHT", prev, "LEFT", -2, 0) else b:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, -2) end
-    b:SetScript("OnClick", function() settings().marketRange = r.key; mv:Refresh() end)
-    mv.rangeButtons[r.key] = b
-    prev = b
-  end
-  local modeButton = button("Line", 66)
-  modeButton:SetPoint("RIGHT", prev, "LEFT", -10, 0)
+  local modeButton = S.Button(head, "Line", 76, 22)
+  modeButton:SetPoint("TOPRIGHT", head, "TOPRIGHT", -10, -8)
   modeButton:SetScript("OnClick", function()
     settings().marketMode = mode() == "line" and "candles" or "line"
     mv:Refresh()
   end)
-  local pinButton = button("Pin", 50)
+  local pinButton = S.Button(head, "Pin", 56, 22)
   pinButton:SetPoint("RIGHT", modeButton, "LEFT", -4, 0)
   pinButton:SetScript("OnClick", function() if mv.sel and mv.sel ~= M.GOLD_KEY then mv:TogglePin(mv.sel) end end)
   nameFS:SetPoint("RIGHT", pinButton, "LEFT", -8, 0)
 
-  local footer = CreateFrame("Frame", nil, right)
+  -- Stats strip: six label / value pairs
+  local footer = S.Panel(right)
   footer:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 0, 0)
   footer:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", 0, 0)
-  footer:SetHeight(36)
+  footer:SetHeight(46)
   local cells = {}
   for i = 1, 6 do
-    local fs = footer:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetJustifyH("LEFT"); fs:SetWordWrap(false)
-    cells[i] = fs
+    cells[i] = { label = S.Label(footer, ""), value = S.Text(footer, S.FONT) }
   end
   local function layoutFooter()
     local w = footer:GetWidth() or 0
     if w <= 0 then return end
-    local cw = math.floor((w - 8) / 3)
-    for i, fs in ipairs(cells) do
-      local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
-      fs:ClearAllPoints()
-      fs:SetPoint("TOPLEFT", footer, "TOPLEFT", 6 + col * cw, -2 - row * 16)
-      fs:SetWidth(cw - 6)
+    local cw = math.floor((w - 12) / 6)
+    for i, c in ipairs(cells) do
+      local x = 12 + (i - 1) * cw
+      c.label:ClearAllPoints(); c.label:SetPoint("TOPLEFT", footer, "TOPLEFT", x, -9); c.label:SetWidth(cw - 6)
+      c.value:ClearAllPoints(); c.value:SetPoint("TOPLEFT", footer, "TOPLEFT", x, -23); c.value:SetWidth(cw - 6)
     end
   end
   footer:SetScript("OnSizeChanged", layoutFooter)
 
   local chart = A.Chart.Create(right)
-  chart.frame:SetPoint("TOPLEFT", right, "TOPLEFT", 0, -56)
-  chart.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 0, 2)
+  chart.frame:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
+  chart.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 0, 6)
   mv.chart = chart
 
   -- ## Data -------------------------------------------------------------------
   local function nameOf(id) return M.NameOf(id) end
-
-  local function resolve(key, ours)
-    local item = ours[key]
-    if item then
-      local copy = {}
-      for k, v in pairs(item) do copy[k] = v end
-      item = copy
-    else
-      item = M.ParseKey(key)
-    end
-    if item.kind ~= "item" and item.kind ~= "name" and ours[key] == nil then
-      -- gear or pet key: borrow our record's name for the base item when we have one
-      local base = item.itemID and ours[tostring(item.itemID)]
-      if base then item.link = base.link end
-    end
-    item.displayName = M.DisplayName(item, nameOf)
-    if not item.displayName and item.itemID then M.RequestName(item.itemID) end
-    return item
-  end
+  local resolve = M.Resolve
 
   local function price(item)
     return (item.itemID and item.kind == "item" and H.Current(item.itemID)) or H.PriceByKey(item.key)
@@ -278,7 +238,7 @@ function UI.CreateMarketView(parent, opts)
     local pinnedSet = {}
     for _, k in ipairs(list) do pinnedSet[k] = true end
     local gold = { kind = "gold", key = M.GOLD_KEY }
-    local net = M.NetSeries(db, startT, now, M.Day0())
+    local net = M.NetSeries(scoped(db, now), startT, now, M.Day0())
     gold.price = net[#net] and net[#net].cum or nil
     local rows = { gold, { kind = "header", text = "Watchlist" } }
     for _, key in ipairs(list) do rows[#rows + 1] = rowFor(resolve(key, ours), startT, pinnedSet) end
@@ -395,63 +355,31 @@ function UI.CreateMarketView(parent, opts)
     return spec, points, recs
   end
 
-  -- Chart spec for "Your AH gold".
-  function mv:GoldSpec(db, now, startT)
-    local series = M.NetSeries(db, startT, now, M.Day0())
-    local spec = { points = series, formatX = dayText, tooltip = function(p, tip)
-      tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
-      tip:AddLine("In: " .. U.Coins(p.inn, true), 0.3, 1, 0.3)
-      tip:AddLine("Out: " .. U.Coins(p.out, true), 1, 0.3, 0.3)
-      tip:AddLine("Day net: " .. U.SignedMoney(p.net), 1, 1, 1)
-      tip:AddLine("Total: " .. U.SignedMoney(p.cum), 1, 0.82, 0)
-    end }
-    if #series == 0 then
-      spec.message = "No ledger records in this range"
-      return spec, series
-    end
-    spec.xmin, spec.xmax = series[1].day, series[#series].day
-    local lo, hi, nlo, nhi
-    local pp, bp = {}, {}
-    for i, p in ipairs(series) do
-      lo = math.min(lo or p.cum, p.cum); hi = math.max(hi or p.cum, p.cum)
-      nlo = math.min(nlo or p.net, p.net); nhi = math.max(nhi or p.net, p.net)
-      pp[i] = { day = p.day, lo = p.cum }
-      bp[i] = { day = p.day, a = p.net }
-    end
-    if #series < 2 then spec.message = "Only one day of records so far" end
-    local ymin, ymax, ticks = M.Scale(math.min(lo, 0), math.max(hi, 0), 4)
-    spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsShort, pts = pp }
-    spec.bars = { mode = "signed", ymin = math.min(nlo, 0), ymax = math.max(nhi, 0), pts = bp,
-      labels = { U.CoinsShort(math.max(nhi, 0)), U.CoinsShort(math.min(nlo, 0)) } }
-    return spec, series
-  end
-
   local function cell(i, label, value)
-    cells[i]:SetText("|cffffd100" .. label .. ":|r " .. (value or "|cff8c8c8c-|r"))
+    cells[i].label:SetText(label:upper())
+    cells[i].value:SetText(value or S.Color("-", "dim"))
   end
 
   function mv:RefreshChart()
     if not A.DB.ready then return end
     local db, now = A.DB.Get(), time()
     local startT = M.StartT(range(), now)
-    for key, b in pairs(self.rangeButtons) do
-      if key == range() then b:LockHighlight() else b:UnlockHighlight() end
-    end
     local sel = self.sel
     if sel == M.GOLD_KEY then
-      local spec, series = self:GoldSpec(db, now, startT)
+      local spec, series = A.Chart.GoldSpec(scoped(db, now), startT, now)
       chart:SetData(spec)
-      nameFS:SetText("Your AH gold")
+      nameFS:SetText(S.Color("Your AH gold", "gold"))
+      hicon.tex:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
       local cum = series[#series] and series[#series].cum or 0
-      priceFS:SetText(U.SignedMoney(cum))
-      local T = Q.Totals(db, range(), nil, now, nil)
-      changeFS:SetText(string.format("In %s   Out %s", U.Colored(T.inflow, "green", true), U.Colored(T.outflow, "red", true)))
+      priceFS:SetText(S.Signed(cum))
+      local T = Q.Totals(db, range(), UI.state.char, now, ctx and ctx.Extra and ctx.Extra() or nil)
+      changeFS:SetText(string.format("In %s   Out %s", S.Color(U.CoinsShort(T.inflow), "green"), S.Color(U.CoinsShort(T.outflow), "red")))
       cell(1, "Sold", tostring(T.soldQty))
       cell(2, "Sale rate", T.saleRate and string.format("%.0f%%", T.saleRate * 100))
       cell(3, "Posts", tostring(T.postCount))
-      cell(4, "AH cut", U.Colored(T.cut, "red", true))
-      cell(5, "Purchases", U.Colored(T.spent, "red", true))
-      cell(6, "Net", U.Colored(math.abs(T.net), T.net < 0 and "red" or "green", true))
+      cell(4, "AH cut", S.Color(U.CoinsShort(T.cut), "red"))
+      cell(5, "Purchases", S.Color(U.CoinsShort(T.spent), "red"))
+      cell(6, "Net", S.Signed(T.net))
       modeButton:Hide(); pinButton:Hide()
       return
     end
@@ -461,30 +389,30 @@ function UI.CreateMarketView(parent, opts)
     local spec, points, recs = self:ItemSpec(db, now, item, startT)
     chart:SetData(spec)
     nameFS:SetText(coloredName(item, item.displayName))
+    hicon:Set(item.itemID or item.link)
     pinButton:SetText(M.IsPinned((M.Watchlist(settings(), db, now)), sel) and "Unpin" or "Pin")
     local cur = price(item)
     local change = M.Change(points)
-    priceFS:SetText(cur and U.Coins(cur, true) or (change and U.Coins(change.last, true)) or "|cff8c8c8cno price|r")
+    priceFS:SetText(cur and U.CoinsShort(cur) or (change and U.CoinsShort(change.last)) or S.Color("no price", "dim"))
     if change then
       local col = signedColor(change.diff)
-      local diff = col and U.Colored(math.abs(change.diff), col, true) or ""
-      local txt = changeText(change)
-      changeFS:SetText((change.diff < 0 and "-" or change.diff > 0 and "+" or "") .. diff .. "  " .. txt)
+      local diff = col and S.Color((change.diff < 0 and "-" or "+") .. U.CoinsShort(math.abs(change.diff)), col) or ""
+      changeFS:SetText(diff .. "  " .. changeText(change))
     else
       changeFS:SetText("")
     end
-    local S = M.ItemStats(recs)
+    local St = M.ItemStats(recs)
     local held
     if item.itemID and C_Item and C_Item.GetItemCount then
       local ok, n = pcall(C_Item.GetItemCount, item.itemID, true)
       if ok and n then held = tostring(n) end
     end
     cell(1, "Held", held)
-    cell(2, "Avg buy", S.avgBuy and U.Colored(S.avgBuy, "red", true))
-    cell(3, "Avg sell", S.avgSell and U.Colored(S.avgSell, "green", true))
-    cell(4, "Sale rate", S.saleRate and string.format("%.0f%%", S.saleRate * 100))
-    cell(5, "Net profit", S.hasTrades and U.Colored(math.abs(S.net), S.net < 0 and "red" or "green", true))
-    cell(6, "Last sold", S.lastT and (U.Elapsed(now - S.lastT) .. " ago @ " .. U.Coins(S.lastUnit, true)))
+    cell(2, "Avg buy", St.avgBuy and U.CoinsShort(St.avgBuy))
+    cell(3, "Avg sell", St.avgSell and U.CoinsShort(St.avgSell))
+    cell(4, "Sale rate", St.saleRate and string.format("%.0f%%", St.saleRate * 100))
+    cell(5, "Net profit", St.hasTrades and S.Signed(St.net))
+    cell(6, "Last sold", St.lastT and U.Ago(now - St.lastT))
   end
 
   -- ## Actions ----------------------------------------------------------------
@@ -533,7 +461,25 @@ function UI.CreateMarketView(parent, opts)
   A.Events.Register("ITEM_DATA_LOAD_RESULT", onItemInfo)
   A.Events.Register("GET_ITEM_INFO_RECEIVED", onItemInfo)
 
-  f:SetScript("OnShow", function() mv:Refresh() end)
-  A.Data.Subscribe(function() mv:Refresh() end)
+  -- Daily series of what is charted, as CSV.
+  function mv:Export()
+    if not A.DB.ready or not self.sel then return end
+    local db, now = A.DB.Get(), time()
+    local startT = M.StartT(range(), now)
+    local lines = {}
+    if self.sel == M.GOLD_KEY then
+      for _, p in ipairs(M.NetSeries(scoped(db, now), startT, now, M.Day0())) do
+        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.inn, p.out, p.net, p.cum }
+      end
+      return Q.CSV({ "Date", "In", "Out", "Net", "Cumulative" }, lines)
+    end
+    local item = resolve(self.sel, self.ours or {})
+    local _, points = self:ItemSpec(db, now, item, startT)
+    for _, p in ipairs(points) do
+      lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.low, p.high, p.available, p.soldQty, p.boughtQty, p.lostQty }
+    end
+    return Q.CSV({ "Date", "Low", "High", "Available", "Sold", "Bought", "Expired/cancelled" }, lines)
+  end
+
   return mv
 end

@@ -103,3 +103,25 @@ function H.HistoryDays()
   if ok and type(v) == "number" then return v end
   return nil
 end
+
+-- Shopping list through the public API. specs: array of { searchString, isExact, maxPrice }.
+-- Returns count of items in the list, or nil and a reason.
+function H.CreateShoppingList(listName, specs)
+  local strings = {}
+  for _, spec in ipairs(specs) do
+    local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
+    if ok and type(str) == "string" then strings[#strings + 1] = str end
+  end
+  if #strings == 0 then return nil, "Auctionator could not build any search strings" end
+  local ok, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, strings) end)
+  if not ok then return nil, tostring(err) end
+  return #strings
+end
+
+function H.CanCreateShoppingList()
+  local ok, v = pcall(function()
+    return type(Auctionator.API.v1.CreateShoppingList) == "function"
+      and type(Auctionator.API.v1.ConvertToSearchString) == "function"
+  end)
+  return ok and v == true
+end

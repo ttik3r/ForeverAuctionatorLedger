@@ -70,6 +70,16 @@ function U.Elapsed(sec)
   return d .. (d == 1 and " Day" or " Days")
 end
 
+-- Short age for feeds: "now", "5m ago", "3h ago", "2d ago", "6w ago".
+function U.Ago(sec)
+  sec = math.max(0, math.floor(sec or 0))
+  if sec < 60 then return "now" end
+  if sec < 3600 then return math.floor(sec / 60) .. "m ago" end
+  if sec < 86400 then return math.floor(sec / 3600) .. "h ago" end
+  if sec < 7 * 86400 then return math.floor(sec / 86400) .. "d ago" end
+  return math.floor(sec / (7 * 86400)) .. "w ago"
+end
+
 -- Money as numbers with coin icons, only for non-zero denominations
 -- ("10 [silver] 37 [copper]"). Zero gives "" unless showZero (then "0 [copper]").
 local ICON = "|TInterface\\MoneyFrame\\UI-%sIcon:0:0:2:0|t"

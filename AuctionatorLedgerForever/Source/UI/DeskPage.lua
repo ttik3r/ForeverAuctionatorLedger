@@ -1,0 +1,220 @@
+-- Desk page: four KPI tiles, profit curve with daily net bars, top movers from the
+-- watchlist and the last events. See docs/design.md, "UI v2: Trading desk".
+local A = AHLedger
+local UI = A.UI
+local S = UI.Skin
+local C = S.C
+local Q, M, U = A.Query, A.Market, A.Util
+-- Looked up per call: AuctionatorHistory.lua loads before this file but may be replaced in tests.
+local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
+
+local KPI_H = 74
+local RECENT_ROWS, RECENT_ROW_H = 8, 17
+local RECENT_H = 30 + RECENT_ROWS * RECENT_ROW_H + 4
+local MOVER_ROWS, MOVER_ROW_H = 8, 26
+
+local RANGE_NAME = { ["7d"] = "7 days", ["30d"] = "30 days", ["90d"] = "90 days", all = "all time" }
+UI.RANGE_NAME = RANGE_NAME
+
+function UI.CreateDeskPage(parent, ctx)
+  local page = {}
+  local f = CreateFrame("Frame", nil, parent)
+  page.frame = f
+
+  -- KPI row
+  local kpiRow = CreateFrame("Frame", nil, f)
+  kpiRow:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  kpiRow:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+  kpiRow:SetHeight(KPI_H)
+  local tiles = {}
+  for i = 1, 4 do tiles[i] = S.Kpi(kpiRow) end
+  S.SplitH(kpiRow, tiles, { 1, 1, 1, 1 }, 6)
+
+  -- Recent activity (bottom)
+  local recent = S.Panel(f, { title = "Recent activity" })
+  recent:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+  recent:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+  recent:SetHeight(RECENT_H)
+  local more = S.Text(recent, S.FONT_LABEL, "RIGHT", C.gold)
+  more:SetPoint("TOPRIGHT", recent, "TOPRIGHT", -10, -9)
+  more:SetText("View all")
+
+  local rrows = {}
+  for i = 1, RECENT_ROWS do
+    local r = CreateFrame("Button", nil, recent)
+    r:SetHeight(RECENT_ROW_H)
+    r:SetPoint("TOPLEFT", recent, "TOPLEFT", 4, -26 - (i - 1) * RECENT_ROW_H)
+    r:SetPoint("TOPRIGHT", recent, "TOPRIGHT", -4, -26 - (i - 1) * RECENT_ROW_H)
+    r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+    r:GetHighlightTexture():SetVertexColor(1, 0.9, 0.6, 0.07)
+    r.ago = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
+    r.ago:SetPoint("LEFT", r, "LEFT", 6, 0); r.ago:SetWidth(54)
+    r.badge = S.Badge(r, 62)
+    r.badge:SetPoint("LEFT", r, "LEFT", 62, 0)
+    r.icon = S.Icon(r, 14)
+    r.icon:SetPoint("LEFT", r, "LEFT", 134, 0)
+    r.amount = S.Text(r, S.FONT_SMALL, "RIGHT")
+    r.amount:SetPoint("RIGHT", r, "RIGHT", -6, 0); r.amount:SetWidth(120)
+    r.qty = S.Text(r, S.FONT_SMALL, "RIGHT", C.muted)
+    r.qty:SetPoint("RIGHT", r.amount, "LEFT", -8, 0); r.qty:SetWidth(40)
+    r.name = S.Text(r, S.FONT_SMALL)
+    r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+    r.name:SetPoint("RIGHT", r.qty, "LEFT", -8, 0)
+    r:SetScript("OnClick", function() ctx.Go("activity") end)
+    rrows[i] = r
+  end
+  local recentEmpty = S.Text(recent, "GameFontDisable", "CENTER")
+  recentEmpty:SetPoint("CENTER", recent, "CENTER", 0, -8)
+  recentEmpty:SetText("No activity recorded yet")
+
+  -- Middle: profit curve | top movers
+  local mid = CreateFrame("Frame", nil, f)
+  mid:SetPoint("TOPLEFT", kpiRow, "BOTTOMLEFT", 0, -6)
+  mid:SetPoint("BOTTOMRIGHT", recent, "TOPRIGHT", 0, 6)
+  local chartPanel = S.Panel(mid, { title = "Profit curve" })
+  local movers = S.Panel(mid, { title = "Top movers" })
+  S.SplitH(mid, { chartPanel, movers }, { 62, 38 }, 6)
+
+  chartPanel.total = S.Text(chartPanel, S.FONT, "RIGHT")
+  chartPanel.total:SetPoint("TOPRIGHT", chartPanel, "TOPRIGHT", -10, -7)
+  local chart = A.Chart.Create(chartPanel, { flat = true })
+  chart.frame:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 2, -26)
+  chart.frame:SetPoint("BOTTOMRIGHT", chartPanel, "BOTTOMRIGHT", -2, 2)
+  page.chart = chart
+
+  movers.sub = S.Text(movers, S.FONT_LABEL, "RIGHT", C.muted)
+  movers.sub:SetPoint("TOPRIGHT", movers, "TOPRIGHT", -10, -9)
+  local mrows = {}
+  for i = 1, MOVER_ROWS do
+    local r = CreateFrame("Button", nil, movers)
+    r:SetHeight(MOVER_ROW_H)
+    r:SetPoint("TOPLEFT", movers, "TOPLEFT", 4, -28 - (i - 1) * MOVER_ROW_H)
+    r:SetPoint("TOPRIGHT", movers, "TOPRIGHT", -4, -28 - (i - 1) * MOVER_ROW_H)
+    r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+    r:GetHighlightTexture():SetVertexColor(1, 0.9, 0.6, 0.07)
+    r.icon = S.Icon(r, 18)
+    r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
+    r.pct = S.Text(r, S.FONT, "RIGHT")
+    r.pct:SetPoint("RIGHT", r, "RIGHT", -8, 0); r.pct:SetWidth(58)
+    r.spark = S.Sparkline(r, 58, 16)
+    r.spark:SetPoint("RIGHT", r.pct, "LEFT", -8, 0)
+    r.name = S.Text(r, S.FONT)
+    r.name:SetPoint("LEFT", r.icon, "RIGHT", 7, 0)
+    r.name:SetPoint("RIGHT", r.spark, "LEFT", -8, 0)
+    r:SetScript("OnClick", function(self) if self.key then ctx.Go("market", self.key) end end)
+    r:SetScript("OnEnter", function(self)
+      if not (self.itemID and GameTooltip) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      if not pcall(GameTooltip.SetItemByID, GameTooltip, self.itemID) then GameTooltip:SetText(self.label or "") end
+      GameTooltip:AddLine("Click to open in Market", 0.7, 0.7, 0.7)
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    mrows[i] = r
+  end
+  local moversEmpty = S.Text(movers, "GameFontDisable", "CENTER")
+  moversEmpty:SetPoint("CENTER", movers, "CENTER", 0, -8)
+  moversEmpty:SetWidth(200)
+  moversEmpty:SetText("Not enough price history for your watchlist")
+
+  local moverData = {}
+  local function layoutMovers()
+    local h = movers:GetHeight() or 0
+    local fit = h > 0 and math.floor((h - 32) / MOVER_ROW_H) or MOVER_ROWS
+    for i, r in ipairs(mrows) do
+      local d = moverData[i]
+      r:SetShown(d ~= nil and i <= fit)
+    end
+  end
+  movers:SetScript("OnSizeChanged", layoutMovers)
+
+  function page:Refresh()
+    local db, now = A.DB.Get(), time()
+    local range, char, extra = UI.Range(), UI.state.char, ctx.Extra()
+    local rname = RANGE_NAME[range]
+    local T = Q.Totals(db, range, char, now, extra)
+    local ch = Q.NetChange(db, range, char, now, extra)
+    local L = Q.OpenListings(db, now, char, extra)
+
+    -- KPI tiles
+    local sub
+    if ch.prev == nil then sub = S.Color("all recorded time", "muted")
+    elseif ch.diff == 0 then sub = S.Color("same as the previous period", "muted")
+    else
+      -- gold difference, not %: a small previous period makes percentages explode
+      sub = S.Signed(ch.diff) .. S.Color(" vs previous " .. (range == "7d" and "7 days" or rname), "muted")
+    end
+    tiles[1]:Set("Net (" .. range .. ")", S.Signed(T.net), sub, T.net >= 0 and "green" or "red")
+    tiles[2]:Set("Sold", U.CoinsShort(T.gross),
+      string.format("%d units in %d sales", T.soldQty, T.soldCount), "green")
+    local unsold = T.expiredQty + T.cancelledQty
+    local rate = T.saleRate
+    tiles[3]:Set("Sale rate", rate and string.format("%.0f%%", rate * 100) or S.Color("-", "dim"),
+      rate and S.Color(string.format("%d sold, %d unsold", T.soldQty, unsold), rate >= 0.5 and "green" or "orange")
+        or "no postings yet", rate and (rate >= 0.5 and "green" or rate >= 0.25 and "orange" or "red") or "gold")
+    local soon = L.soon > 0 and S.Color(string.format("%d expire within 2h", L.soon), "orange")
+      or S.Color("none expire within 2h", "muted")
+    tiles[4]:Set("On the AH", U.CoinsShort(L.gold),
+      string.format("%d %s, %s", L.count, L.count == 1 and "posting" or "postings", soon), "gold")
+
+    -- Profit curve
+    local scoped = Q.Scoped(db, char, now, extra)
+    local spec, series = A.Chart.GoldSpec(scoped, M.StartT(range, now), now)
+    chart:SetData(spec)
+    chartPanel.title:SetText(("PROFIT CURVE  -  " .. rname):upper())
+    local cum = series[#series] and series[#series].cum or 0
+    chartPanel.total:SetText(#series > 0 and S.Signed(cum) or "")
+
+    -- Top movers (watchlist, % change over the range)
+    local ours = M.OurItems(db, now)
+    local entries = {}
+    for _, key in ipairs((M.Watchlist(UI.Settings(), db, now))) do
+      entries[#entries + 1] = { key = key, item = M.Resolve(key, ours), history = H.History(key) }
+    end
+    moverData = M.Movers(entries, M.StartT(range, now), MOVER_ROWS)
+    movers.sub:SetText("watchlist, " .. (range == "all" and "all time" or range))
+    moversEmpty:SetShown(#moverData == 0)
+    for i, r in ipairs(mrows) do
+      local d = moverData[i]
+      if d then
+        local item = d.entry.item
+        r.key, r.itemID, r.label = d.entry.key, item.itemID, item.displayName
+        r.icon:Set(item.itemID or item.link)
+        r.name:SetText(S.ItemName(item.displayName or d.entry.key, item.itemID, item.link))
+        r.pct:SetText(S.Color(S.Pct(d.change.pct), d.change.pct >= 0 and "green" or "red"))
+        r.spark:SetData(d.values)
+      end
+    end
+    layoutMovers()
+
+    -- Recent activity
+    local events = Q.Activity(db, "all", char, now, extra)
+    recentEmpty:SetShown(#events == 0)
+    more:SetShown(#events > 0)
+    for i, r in ipairs(rrows) do
+      local e = events[i]
+      r:SetShown(e ~= nil)
+      if e then
+        r.ago:SetText(U.Ago(now - (e.t or now)))
+        r.badge:SetKind(e.kind)
+        r.icon:Set(e.itemID or e.link)
+        r.name:SetText(S.ItemName(e.itemName, e.itemID, e.link))
+        r.qty:SetText("x" .. e.qty)
+        r.amount:SetText(e.amount and S.Signed(e.amount) or S.Color("-", "dim"))
+      end
+    end
+  end
+
+  function page:Export()
+    if not A.DB.ready then return end
+    local db, now = A.DB.Get(), time()
+    local scoped = Q.Scoped(db, UI.state.char, now, ctx.Extra())
+    local lines = {}
+    for _, p in ipairs(M.NetSeries(scoped, M.StartT(UI.Range(), now), now, M.Day0())) do
+      lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.inn, p.out, p.net, p.cum }
+    end
+    return Q.CSV({ "Date", "In", "Out", "Net", "Cumulative" }, lines)
+  end
+
+  return page
+end

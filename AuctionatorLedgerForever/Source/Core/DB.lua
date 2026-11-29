@@ -22,8 +22,27 @@ local function defaults()
   }
 end
 
+-- UI v2: one global range for every page, five pages. Old keys map to the closest new one.
+DB.PAGE_KEYS = { "desk", "market", "activity", "items", "deals" }
+local RANGE_OK = { ["7d"] = true, ["30d"] = true, ["90d"] = true, all = true }
+local PAGE_MAP = { summary = "desk", sales = "activity", purchases = "activity", postings = "activity",
+  failures = "activity" }
+
+-- Idempotent: safe to run on every login.
+function DB.MigrateSettings(s)
+  local r = s.range
+  if r == "today" then r = "7d" end
+  if not RANGE_OK[r] then r = RANGE_OK[s.marketRange] and s.marketRange or nil end
+  s.range, s.marketRange = r, nil
+  local tab = PAGE_MAP[s.defaultTab] or s.defaultTab
+  local valid = false
+  for _, k in ipairs(DB.PAGE_KEYS) do if k == tab then valid = true end end
+  s.defaultTab = valid and tab or nil
+end
+
 local function migrate(db)
   -- Future schema changes: if db.version < 2 then ... end
+  DB.MigrateSettings(db.settings)
   db.version = VERSION
 end
 

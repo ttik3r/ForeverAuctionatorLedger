@@ -141,7 +141,7 @@ local function texStyle(t)
   if fl:find("trackingborder", 1, true) then return "ring" end
   if fl:find("searchbox%-icon") then return "magnifier" end
   if fl:find("zoombutton%-highlight") then return "glow" end
-  if fl:find("interface\\icons", 1, true) then return "coin" end
+  if fl:find("fileid:", 1, true) or fl:find("interface\\icons", 1, true) then return "icon" end
   return "ph"
 end
 
@@ -241,6 +241,7 @@ function PG.drawList()
       local vc = t._vc or { 1, 1, 1, 1 }
       prim.c, prim.a = hex(vc), ta * vc[4]
       if style ~= "solid" then prim.k, prim.s = "x", style end
+      if style == "icon" then prim.id = t._file end
       if t._flipY then prim.flip = true end
     end
     if t._add or layer == "HIGHLIGHT" and t._add ~= false then prim.add = true end

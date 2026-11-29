@@ -131,13 +131,17 @@ local function build(panel)
     function() return not (S().minimap and S().minimap.hide) end,
     function(v) S().minimap = S().minimap or {}; S().minimap.hide = not v; UI.UpdateMinimap() end)
   local pages = {}
-  for _, t in ipairs(UI.TABS or {}) do pages[#pages + 1] = { value = t.key, text = t.label } end
+  for _, t in ipairs(UI.PAGES) do pages[#pages + 1] = { value = t.key, text = t.label } end
   dropdown("Page the window opens on", pages,
-    function() return S().defaultTab or "market" end,
+    function() return S().defaultTab or "desk" end,
     function(v) S().defaultTab = v end)
   local ranges = {}
-  for _, r in ipairs(Q.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.label } end
-  dropdown("Default time range", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
+  for _, r in ipairs(M.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.label } end
+  dropdown("Time range (all pages)", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
+  local margins = {}
+  for _, m in ipairs(A.Deals.MARGINS) do margins[#margins + 1] = { value = m, text = string.format("%.0f%%", m * 100) } end
+  dropdown("Flip margin on the Deals page", margins, function() return A.Deals.Margin(S()) end,
+    function(v) S().flipMargin = v; A.Data.Changed() end)
   check("Show the Ledger tab in the Auction House (applies after /reload)",
     function() return S().showTab ~= false end, function(v) S().showTab = v end)
 
