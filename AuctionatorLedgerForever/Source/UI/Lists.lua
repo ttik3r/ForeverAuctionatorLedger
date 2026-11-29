@@ -57,7 +57,7 @@ end
 local function fillCell(cell, col, data)
   local kind = col.kind or "text"
   if kind == "item" then
-    cell.icon:Set(data.itemID or data.link or data.itemName)
+    cell.icon:Set(data.itemID or data.link, data.itemName)
     cell.fs:SetText(col.text and col.text(data) or S.ItemName(data.itemName, data.itemID, data.link))
   elseif kind == "badge" then
     cell.badge:SetKind(col.badge(data))

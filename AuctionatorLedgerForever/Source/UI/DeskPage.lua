@@ -35,9 +35,26 @@ function UI.CreateDeskPage(parent, ctx)
   recent:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
   recent:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   recent:SetHeight(RECENT_H)
-  local more = S.Text(recent, S.FONT_LABEL, "RIGHT", C.gold)
-  more:SetPoint("TOPRIGHT", recent, "TOPRIGHT", -10, -9)
-  more:SetText("View all")
+  local more = CreateFrame("Button", nil, recent)
+  more.fs = S.ButtonText(more, GameFontNormalSmall, "View all")
+  more:SetSize(more.fs:GetStringWidth() + 8, 16)
+  more:SetPoint("TOPRIGHT", recent, "TOPRIGHT", -6, -6)
+  more:SetScript("OnClick", function() ctx.Go("activity") end)
+  more:SetScript("OnEnter", function(self) self.fs:SetTextColor(1, 1, 1) end)
+  more:SetScript("OnLeave", function(self) self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) end)
+  more.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+  local pos = S.Text(recent, S.FONT_SMALL, "RIGHT", C.dim)
+  pos:SetPoint("RIGHT", more, "LEFT", -8, 0)
+
+  -- Mouse wheel scrolls through the events (3 rows per notch).
+  local events, offset = {}, 0
+  local renderRecent
+  recent:EnableMouseWheel(true)
+  recent:SetScript("OnMouseWheel", function(_, delta)
+    local maxOff = math.max(0, #events - RECENT_ROWS)
+    local o = math.max(0, math.min(maxOff, offset - delta * 3))
+    if o ~= offset then offset = o; renderRecent() end
+  end)
 
   local rrows = {}
   for i = 1, RECENT_ROWS do
@@ -179,7 +196,7 @@ function UI.CreateDeskPage(parent, ctx)
       if d then
         local item = d.entry.item
         r.key, r.itemID, r.label = d.entry.key, item.itemID, item.displayName
-        r.icon:Set(item.itemID or item.link)
+        r.icon:Set(item.itemID or item.link, item.name or item.displayName)
         r.name:SetText(S.ItemName(item.displayName or d.entry.key, item.itemID, item.link))
         r.pct:SetText(S.Color(S.Pct(d.change.pct), d.change.pct >= 0 and "green" or "red"))
         r.spark:SetData(d.values)
@@ -187,21 +204,32 @@ function UI.CreateDeskPage(parent, ctx)
     end
     layoutMovers()
 
-    -- Recent activity
-    local events = Q.Activity(db, "all", char, now, extra)
+    -- Recent activity (newest first, scrollable)
+    events = Q.Activity(db, "all", char, now, extra)
+    offset = math.max(0, math.min(offset, #events - RECENT_ROWS))
     recentEmpty:SetShown(#events == 0)
     more:SetShown(#events > 0)
+    renderRecent(now)
+  end
+
+  function renderRecent(now)
+    now = now or time()
     for i, r in ipairs(rrows) do
-      local e = events[i]
+      local e = events[offset + i]
       r:SetShown(e ~= nil)
       if e then
         r.ago:SetText(U.Ago(now - (e.t or now)))
         r.badge:SetKind(e.kind)
-        r.icon:Set(e.itemID or e.link)
+        r.icon:Set(e.itemID or e.link, e.itemName)
         r.name:SetText(S.ItemName(e.itemName, e.itemID, e.link))
         r.qty:SetText("x" .. e.qty)
         r.amount:SetText(e.amount and S.Signed(e.amount) or S.Color("-", "dim"))
       end
+    end
+    if #events > RECENT_ROWS then
+      pos:SetText(string.format("%d-%d of %d", offset + 1, math.min(offset + RECENT_ROWS, #events), #events))
+    else
+      pos:SetText("")
     end
   end
 
