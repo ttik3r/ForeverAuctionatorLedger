@@ -22,7 +22,7 @@ SE.DEFAULT_TEXT_SIZE = "normal"
 -- Sections of the Settings page, in list order: icon file and the one-line description under the title.
 SE.SECTIONS = {
   { key = "display", label = "Display", icon = "Interface\\Icons\\INV_Misc_Eye_01",
-    desc = "Skin, window scale and text size. The skin applies after /reload." },
+    desc = "Skin, window scale and text size." },
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
     desc = "What opens first, the default range, the minimap button and the Auction House tab." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
@@ -130,16 +130,6 @@ end
 -- ## Popups
 
 if StaticPopupDialogs then
-  StaticPopupDialogs["AHLEDGER_RELOAD_SKIN"] = {
-    text = "Reload the UI now to apply the new skin?",
-    button1 = "Reload",
-    button2 = "Later",
-    OnAccept = function()
-      if C_UI and C_UI.Reload then C_UI.Reload() elseif ReloadUI then ReloadUI() end
-    end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-  }
-
   StaticPopupDialogs["AHLEDGER_ERASE_ALL"] = {
     text = "Erase ALL Forever Auctionator Ledger records (postings, sales, purchases, failures)? Settings and price history are kept. This cannot be undone.",
     button1 = ACCEPT or "Accept",

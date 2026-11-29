@@ -978,6 +978,57 @@ do
   S.Apply("stone")
 end
 
+-- skin hot-reload: switch the built window and AH tab through every skin, several times
+do
+  local S = A.UI.Skin
+  local st = A.DB.Get().settings
+  local ahView = ah.AHLedgerTabFrame and A.UI.views and A.UI.views[2]
+  local function counts()
+    local regions = 0
+    for _, f in ipairs(PG.frames) do regions = regions + #f._regions end
+    return #PG.frames, regions
+  end
+  local function walk(view, name)
+    for _, p in ipairs(A.UI.PAGES) do
+      view:SetPage(p.key); tickSeconds(0.2)
+      checkNoErrors("reskin " .. name .. " " .. p.key)
+    end
+    view:SetPage("settings"); tickSeconds(0.2)
+    checkNoErrors("reskin " .. name .. " settings")
+    view:SetPage("desk")
+  end
+  local function cycle()
+    for _, name in ipairs(A.DB.SKIN_KEYS) do
+      st.skin = name
+      S.SetTheme(name)
+      tickSeconds(0.3)
+      check(S.theme.name == name, "SetTheme(" .. name .. ") did not switch the theme")
+      local th = A.UI.Themes[name]
+      check(S.C.gold[1] == th.c.gold[1], name .. ": tokens not swapped in place")
+      check(win.plaque and win.plaque:IsShown() == (th.chrome.plaque and true or false), name .. ": plaque visibility on the live window")
+      if win.plaque and th.chrome.plaque then
+        local r, g, b = win.plaque.text:GetTextColor()
+        check(math.abs(r - th.plaque.text[1]) < 0.01 and math.abs(g - th.plaque.text[2]) < 0.01 and math.abs(b - th.plaque.text[3]) < 0.01,
+          name .. ": plaque text colour not applied")
+      end
+      local nav = win.view.tabs.desk
+      check(nav.bg:IsShown() == (th.nav == "raised"), name .. ": nav tab look not switched")
+      local btn = win.view.csv
+      check(btn.mode == (th.btn == "native" and "native" or th.btn), name .. ": button mode " .. tostring(btn.mode))
+      walk(win.view, name)
+      if ahView then walk(ahView, name .. " AH") end
+    end
+  end
+  cycle() -- first pass builds whatever is lazy
+  local f0, r0 = counts()
+  for _ = 1, 4 do cycle() end
+  local f1, r1 = counts()
+  check(f1 == f0, string.format("re-skinning created frames: %d -> %d", f0, f1))
+  check(r1 == r0, string.format("re-skinning created textures/font strings: %d -> %d", r0, r1))
+  st.skin = "stone"; S.SetTheme("stone")
+  checkNoErrors("reskin end")
+end
+
 -- tritone: roles, tokens and a Stats pass in standalone and AH mode
 do
   local S = A.UI.Skin
