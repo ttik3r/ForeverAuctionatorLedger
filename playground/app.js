@@ -238,7 +238,7 @@ function render(list) {
         drawStyled(p); break;
       case 'i': drawIcon(p); break;
       case 'g': {
-        const g = ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
+        const g = p.v ? ctx.createLinearGradient(0, p.y + p.h, 0, p.y) : ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
         const rgba = (c, a) => `rgba(${parseInt(c.slice(0, 2), 16)},${parseInt(c.slice(2, 4), 16)},${parseInt(c.slice(4, 6), 16)},${a})`;
         g.addColorStop(0, rgba(p.c, p.a)); g.addColorStop(1, rgba(p.c2, p.a2));
         ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(p.x, p.y, p.w, p.h); break;

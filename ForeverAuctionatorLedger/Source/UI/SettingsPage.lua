@@ -153,7 +153,7 @@ local function buildSections(add)
     for _, k in ipairs(A.DB.SKIN_KEYS) do skins[#skins + 1] = { value = k, text = UI.Themes[k].label } end
     b:dropdown("Skin", skins, function() return st().skin or A.DB.DEFAULT_SKIN end, function(v)
       st().skin = v
-      if S.locked and S.theme.name ~= v then StaticPopup_Show("AHLEDGER_RELOAD_SKIN") end
+      if S.theme.name ~= v then S.SetTheme(v) end
     end)
     local scales = {}
     for _, c in ipairs(SE.SCALES) do scales[#scales + 1] = { value = c, text = string.format("%d%%", math.floor(c * 100 + 0.5)) } end
@@ -560,7 +560,7 @@ function UI.CreateSettingsPage(parent, ctx)
 
   function page:Refresh()
     if not A.DB.ready then return end
-    if not self.section then self:Select(st().settingsSection) else self.refresh() end
+    if not self.section then self:Select(st().settingsSection) else self:Select(self.section, true) end
   end
 
   -- After a text size change: row heights depend on the font.
@@ -613,7 +613,8 @@ function UI.ApplyAll()
   UI.ApplyScale()
   UI.UpdateMinimap()
   UI.ResetPosition()
-  if S.locked and S.theme.name ~= (s.skin or A.DB.DEFAULT_SKIN) then StaticPopup_Show("AHLEDGER_RELOAD_SKIN") end
+  local skin = UI.Themes.Get(s.skin or A.DB.DEFAULT_SKIN).name
+  if S.theme.name ~= skin then S.SetTheme(skin) end
   UI.RebuildSettings()
   for _, v in ipairs(UI.views or {}) do v:Refresh() end
 end
