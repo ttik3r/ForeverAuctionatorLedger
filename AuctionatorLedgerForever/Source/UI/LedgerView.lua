@@ -1,7 +1,6 @@
 -- The ledger shell shared by the standalone window and the Auctionator tab: a top nav bar
 -- (Desk, Market, Activity, Items, Deals, Stats), the global range buttons, a Filters menu and a gear
--- menu, with the current page below. The old six bottom tabs live on at git tag
--- ui-journalator-style.
+-- menu, with the current page below.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin

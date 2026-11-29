@@ -79,7 +79,7 @@ Goal: replace Journalator for auction house tracking. First reach parity on its 
 ### Done
 0. Probes: API shape, invoice returns, deposits, cancel behaviour.
 1. Recorder + DB: postings, sales, purchases, cancels, expiries, mail dedupe, posting matching.
-2. Window + Auctionator tab, Journalator-style layout (in progress).
+2. Window + Auctionator tab.
 
 ### Parity with Journalator (AH only)
 - Views: Summary (by type, character, day, month), Sales (invoices), Purchases, Posting, Failures, Sale rates per item.
@@ -123,9 +123,6 @@ Data:
 
 Drawing: Blizzard only. Lines with `frame:CreateLine()` (`SetStartPoint/SetEndPoint/SetThickness`), bars and candles with textures, triangles with an atlas or rotated texture; pools of regions reused across redraws. No libraries.
 
-## Kept for later: Journalator-style layout
-The ledger UI as of tag `ui-journalator-style` (Summary/Sales/Purchases/Posting/Failed/Items lists, filter row, footer, Export) may come back as a selectable layout. The market view adds to it; the ledger tabs stay.
-
 ## Own price recorder (real candles, longer history)
 Auctionator keeps only a daily low and high per item, for 21 days by default. To get true open/high/low/close candles and longer history, record our own samples, still without scanning:
 - Hook `Auctionator.API.v1.RegisterForDBUpdate(callerID, fn)` (public API): it fires after every Auctionator full scan and incremental scan.
@@ -136,7 +133,7 @@ Auctionator keeps only a daily low and high per item, for 21 days by default. To
 - Our own sales are real trade prices: overlay them as markers, and offer a "your trades" line.
 
 ## UI v2: Trading desk (chosen 2026-11-29)
-Replaces the Journalator-style six bottom tabs, which read as a copy. Blizzard window frame and buttons outside (native feel); our own skin inside.
+Blizzard window frame and buttons outside (native feel); our own skin inside.
 
 Navigation: a top nav bar inside the frame: **Desk · Market · Activity · Items · Deals**. Range buttons 7d / 30d / 90d / All top-right, global to every page. Character and realm filters in one compact "Filters" dropdown; Import and Export in a gear menu. Same pages in the standalone window and the Auctionator tab.
 
