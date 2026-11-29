@@ -28,6 +28,12 @@ local function eq(got, want, label)
   count = count + 1
   if got ~= want then fails = fails + 1; print("FAIL " .. label .. ": got " .. tostring(got) .. " want " .. tostring(want)) end
 end
+
+-- ADDON_LOADED only fires with the folder name; it must match or the DB never initialises.
+do
+  local tocs = io.popen("ls AuctionatorLedgerForever/*.toc"):read("*l")
+  eq(A.name .. ".toc", tocs:match("([^/]+)$"), "addon name matches folder/toc")
+end
 local function fresh() AHLEDGER_DB = nil; A.DB.Init(); inbox = {} end
 
 -- Pattern building
