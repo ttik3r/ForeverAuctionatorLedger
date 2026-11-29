@@ -165,9 +165,11 @@ function UI.CreateDealsPage(parent, ctx)
 
   function page:CraftInfo()
     local n = A.Crafting.Count(A.DB.Get())
-    local mc = A.Mastercraft.Loaded() and "Mastercraft" or "(no Mastercraft)"
-    return string.format("%d recipes cached; open each profession window to add more. Prices: %s > Auctionator > yours. The list asks for %d crafts of the top profitable recipes.",
-      n, mc, A.Crafting.Batch(UI.Settings()))
+    local loaded = A.Mastercraft.Loaded()
+    local where = loaded and "known recipes from Mastercraft plus any profession window you open"
+      or "open each profession window to add more"
+    return string.format("%d recipes (%s). Prices: %s > Auctionator > yours. The list asks for %d crafts of the top profitable recipes.",
+      n, where, loaded and "Mastercraft" or "(no Mastercraft)", A.Crafting.Batch(UI.Settings()))
   end
 
   function page:Refresh()

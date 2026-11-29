@@ -898,6 +898,23 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(Co.Basis(db, item), 66, "cost from mastercraft table")
   MastercraftDB = { costs = "garbage" }
   eq(Co.Basis(db, item), nil, "cost survives bad mastercraft data")
+  MastercraftDB = { costs = { ["us-pvp-Alliance"] = { [100] = { { q = 5, c = 190, t = 1 }, { q = 10, c = 350, t = 2 }, { q = 0, c = 9 } } } } }
+  eq(Co.Basis(db, item), 36, "cost from mastercraft 2.x lots (region-type-faction key)")
+  MastercraftDB = { costs = { ["us-pvp-Horde"] = { [100] = { { q = 1, c = 99 } } } } }
+  eq(Co.Basis(db, item), nil, "mastercraft other faction ignored")
+  MastercraftDB = { recipes = { ["Player-1"] = { Cooking = { list = {
+    { id = 501, output = 600, outputQty = 2, name = "Stew", learned = true, reagents = { { itemID = 700, qty = 3 } } },
+    { id = 502, output = 601, name = "Unlearned", learned = false, reagents = { { itemID = 700, qty = 1 } } },
+    { id = 503, output = 602, name = "No mats", reagents = {} },
+  } } } } }
+  local mcr = A.Mastercraft.Recipes()
+  eq(mcr[501] and mcr[501].o, 600, "mastercraft recipe output"); eq(mcr[501] and mcr[501].q, 2, "mastercraft recipe qty")
+  eq(mcr[501] and mcr[501].r[1][2], 3, "mastercraft recipe reagent count")
+  eq(mcr[502], nil, "mastercraft unlearned skipped"); eq(mcr[503], nil, "mastercraft recipe without mats skipped")
+  local adb = { recipes = { [501] = { n = "Mine", o = 600, q = 1, r = { { 700, 1 } } } } }
+  eq(A.Crafting.AllRecipes(adb)[501].n, "Mine", "own cached recipe wins over mastercraft")
+  eq(A.Crafting.Count({}), 1, "crafting count includes mastercraft recipes")
+  MastercraftDB = { recipes = "garbage" }; eq(next(A.Mastercraft.Recipes()), nil, "mastercraft recipes survive garbage")
   MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = 55 } } }
   db.purchases[1] = { id = 1, t = NOW - 30, qty = 4, price = 240, itemID = 100, itemName = "Foo", char = "A-R" }
   db.purchases[2] = { id = 2, t = NOW - 40 * 86400, qty = 6, price = 480, itemID = 100, itemName = "Foo", char = "A-R" }
