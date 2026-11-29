@@ -19,6 +19,7 @@ local function defaults()
     pendingPurchase = {}, -- {t, event, char}
     candles = {},      -- [itemKey][day] = {o, h, l, c, n, a}, see Recorder/Prices
     importedKeys = {}, -- [key] = true, records imported from Journalator
+    recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p }, see Ledger/Crafting
     tags = {},         -- [tagName] = { [itemKey] = true }, see Ledger/Tags
     inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
     worth = {},        -- [char][unixDay] = copper value of holdings
@@ -94,6 +95,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.gold = old.gold or AHLEDGER_DB.gold
   AHLEDGER_DB.inv = old.inv or AHLEDGER_DB.inv
   AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags
+  AHLEDGER_DB.recipes = old.recipes or AHLEDGER_DB.recipes
   AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
   AHLEDGER_DB.sessionStart = old.sessionStart
   DB.ready = true

@@ -1,0 +1,88 @@
+-- Adapter for Mastercraft (Forever profession companion), an optional dependency. Everything is
+-- read from its saved variables, read-only, behind pcall. Its data layout is UNVERIFIED (the known
+-- part, MastercraftDB.costs, is read by Ledger/Cost.lua); every lookup below probes a few likely
+-- shapes and returns nil when it finds none. `/ahl craft probe` prints what the addon really holds
+-- so this file can be corrected after one in-game check. Nothing is copied from Mastercraft.
+local A = AHLedger
+local MC = {}
+A.Mastercraft = MC
+
+MC.NAME = "Mastercraft"
+-- Tables under MastercraftDB that might hold prices per item (guesses, to verify).
+MC.PRICE_TABLES = { "prices", "price", "market", "marketPrices", "values", "auction" }
+local PRICE_FIELDS = { "price", "value", "minBuyout", "marketValue", "buyout", 1 }
+
+function MC.Loaded()
+  if C_AddOns and C_AddOns.IsAddOnLoaded then
+    local ok, v = pcall(C_AddOns.IsAddOnLoaded, MC.NAME)
+    if ok and v then return true end
+  end
+  if IsAddOnLoaded then
+    local ok, v = pcall(IsAddOnLoaded, MC.NAME)
+    if ok and v then return true end
+  end
+  return type(MastercraftDB) == "table"
+end
+
+local function copperOf(v)
+  if type(v) == "number" then return v > 0 and v or nil end
+  if type(v) == "table" then
+    for _, k in ipairs(PRICE_FIELDS) do
+      if type(v[k]) == "number" and v[k] > 0 then return v[k] end
+    end
+  end
+end
+
+local function byItem(t, itemID)
+  if type(t) ~= "table" then return nil end
+  return copperOf(t[itemID]) or copperOf(t[tostring(itemID)])
+end
+
+-- Mastercraft's own price for an item (copper), or nil. Looks directly under each candidate table
+-- and one level down (per realm-faction key).
+function MC.Price(itemID)
+  if type(itemID) ~= "number" or not MC.Loaded() then return nil end
+  local ok, v = pcall(function()
+    local db = MastercraftDB
+    if type(db) ~= "table" then return nil end
+    for _, name in ipairs(MC.PRICE_TABLES) do
+      local t = db[name]
+      if type(t) == "table" then
+        local c = byItem(t, itemID)
+        if c then return c end
+        for _, sub in pairs(t) do
+          if type(sub) == "table" then
+            c = byItem(sub, itemID)
+            if c then return c end
+          end
+        end
+      end
+    end
+  end)
+  if ok and type(v) == "number" then return math.floor(v) end
+  return nil
+end
+
+-- Lines describing MastercraftDB for /ahl craft probe: each top-level key with its type and size.
+function MC.Probe()
+  local lines = {}
+  if not MC.Loaded() then return { "Mastercraft is not loaded" } end
+  local ok, err = pcall(function()
+    if type(MastercraftDB) ~= "table" then lines[1] = "MastercraftDB is " .. type(MastercraftDB); return end
+    local keys = {}
+    for k in pairs(MastercraftDB) do keys[#keys + 1] = tostring(k) end
+    table.sort(keys)
+    for _, k in ipairs(keys) do
+      local v = MastercraftDB[k]
+      if type(v) == "table" then
+        local n, sample = 0, nil
+        for sk in pairs(v) do n = n + 1; sample = sample or tostring(sk) end
+        lines[#lines + 1] = string.format("%s: table, %d entries, first key %s", k, n, tostring(sample))
+      else
+        lines[#lines + 1] = string.format("%s: %s", k, type(v))
+      end
+    end
+  end)
+  if not ok then lines[#lines + 1] = "probe failed: " .. tostring(err) end
+  return lines
+end

@@ -483,6 +483,31 @@ check(A.DB.Get().settings.dealsMode == "flips" and #dp.rows == flipsN, "flips mo
 local drow = rowWhere(function(d) return d.target ~= nil end)
 if drow then click(drow, "deals row"); check(view.page == "market", "deals row click did not open Market") end
 
+-- Crafts mode: cached recipes by profit, missing materials into a shopping list
+do
+  goTo("Deals", "deals")
+  click(visibleButton("Crafts"), "Crafts mode")
+  tickSeconds(0.4); checkNoErrors("crafts mode")
+  check(A.DB.Get().settings.dealsMode == "crafts", "crafts mode not saved")
+  check(dp.clist.frame:IsShown() and not dp.list.frame:IsShown(), "crafts list should replace the flips list")
+  check(#dp.rows > 0, "crafts mode has no rows from the dummy recipes")
+  check(visibleTexts():find("MATERIALS", 1, true) and visibleTexts():find("MAKE", 1, true), "crafts headers not drawn")
+  local crow = rowWhere(function(d) return d.recipe ~= nil end)
+  if crow then
+    click(crow, "crafts row"); check(view.page == "market", "crafts row click did not open Market")
+    goTo("Deals", "deals")
+  end
+  local createBtn = visibleButton("Create shopping list")
+  if createBtn and createBtn:IsEnabled() then
+    click(createBtn, "Create crafts list")
+    tickSeconds(0.3); checkNoErrors("crafts list")
+    check(PG.data.shoppingLists["Ledger Crafts"] and #PG.data.shoppingLists["Ledger Crafts"] > 0, "crafts shopping list not created")
+  end
+  check(dp:Export() and dp:Export():find("Materials", 1, true), "crafts export empty")
+  click(visibleButton("Flips"), "Flips mode (after crafts)")
+  check(dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "flips list should come back")
+end
+
 -- TSM import dialog: preview, import, undo
 do
   local before = #A.DB.Get().sales

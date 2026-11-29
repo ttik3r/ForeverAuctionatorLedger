@@ -187,6 +187,10 @@ local function buildSections(add)
     for _, n in ipairs(A.Deals.RESTOCK_CHOICES) do levels[#levels + 1] = { value = n, text = tostring(n) } end
     b:dropdown("Restock level (units)", levels, function() return A.Deals.RestockLevel(st()) end,
       function(v) st().restockLevel = v; A.Data.Changed() end)
+    local batches = {}
+    for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
+    b:dropdown("Crafts per shopping list", batches, function() return A.Crafting.Batch(st()) end,
+      function(v) st().craftBatch = v; A.Data.Changed() end)
     b:check("Minimap button",
       function() return not (st().minimap and st().minimap.hide) end,
       function(v) st().minimap = st().minimap or {}; st().minimap.hide = not v; UI.UpdateMinimap() end)
