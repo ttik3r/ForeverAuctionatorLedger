@@ -9,15 +9,19 @@
 --   message         text shown instead of the price panel
 --   formatX(day)    -> label; tooltip(point, tip) fills GameTooltip
 --   price = { mode = "line"|"candles", ymin, ymax, ticks = {...}, format(v),
---             pts = { {day, lo, hi, up, open, close, val} }  -- open/close: real candle; val: line price, markers = { {day, y, kind = "buy"|"sell"} } }
---   bars  = { mode = "stack"|"signed", ymin, ymax, labels = {top, bottom},
---             pts = { {day, a, b, line} } }   -- stack: a solid, b muted, line 0..1
+--             pts = { {day, lo, hi, up, open, close, val} }  -- open/close: real candle; val: line price, markers = { {day, y, kind = "buy"|"sell"} },
+--             band = { {day, lo, hi} }              -- shaded band (Bollinger)
+--             lines = { { key = "blue"|"orange"|..., pts = { {day, v} } } }  -- indicator lines (colour token of the skin)
+--             refs = { { label, v, key = colour token } } }  -- dashed horizontal lines with a tag on the right axis
+--   bars  = { title = text inside the panel, mode = "stack"|"signed"|"supply", ymin, ymax, labels = {top, bottom},
+--             pts = { {day, a, b, line, up} } }   -- stack: a solid, b muted, line 0..1; supply: a bar, coloured by up (green) / down (red)
 local A = AHLedger
 local UI = A.UI
 local C = {}
 A.Chart = C
 
 local LM, RM, TM, XL_H, GAP = 66, 10, 8, 18, 10
+local REF_RM = 64 -- right margin when reference tags are drawn
 local SK = UI.Skin.C
 local GOLD, GREEN, RED = SK.gold, SK.green, SK.red
 local LINE, AREA, GRID = SK.line, SK.area, SK.grid
@@ -126,8 +130,9 @@ function C.Create(parent, opts)
     l:SetStartPoint("TOPLEFT", canvas, x1, -y1)
     l:SetEndPoint("TOPLEFT", canvas, x2, -y2)
   end
-  local function label(text, x, y, justify, width)
+  local function label(text, x, y, justify, width, color)
     local fs = labels.Get()
+    fs:SetTextColor((color or MUTED)[1], (color or MUTED)[2], (color or MUTED)[3])
     fs:ClearAllPoints()
     fs:SetWidth(width or 80)
     fs:SetJustifyH(justify)
@@ -158,7 +163,8 @@ function C.Create(parent, opts)
   end
 
   function chart:Draw(spec, W, H)
-    local plotW = W - LM - RM
+    local rm = (spec.price and spec.price.refs and #spec.price.refs > 0) and REF_RM or RM
+    local plotW = W - LM - rm
     local total = H - TM - XL_H
     local barsH = spec.bars and math.floor(total * 0.28) or 0
     local priceH = total - barsH - (spec.bars and GAP or 0)
@@ -182,6 +188,30 @@ function C.Create(parent, opts)
         local y = yOf(tv)
         rect(grid, LM, y, plotW, 1, GRID, GRID[4])
         label((price.format or tostring)(tv), LM - 6, y, "RIGHT", LM - 8)
+      end
+      local function token(key) return SK[key] or GOLD end
+      -- Shaded band (Bollinger): 3 px columns between consecutive points, plus thin edge lines.
+      local band = price.band or {}
+      for i = 2, #band do
+        local a, b = band[i - 1], band[i]
+        local x1, x2 = xOf(a.day), xOf(b.day)
+        local steps = math.max(1, math.floor((x2 - x1) / 3))
+        for k = 0, steps - 1 do
+          local t = (k + 0.5) / steps
+          local top = yOf(a.hi + (b.hi - a.hi) * t)
+          local bot = yOf(a.lo + (b.lo - a.lo) * t)
+          rect(grid, x1 + (x2 - x1) * k / steps, top, (x2 - x1) / steps + 0.5, math.max(1, bot - top), token("blue"), 0.13)
+        end
+        segment(x1, yOf(a.hi), x2, yOf(b.hi), token("blue"), 1, 0.55)
+        segment(x1, yOf(a.lo), x2, yOf(b.lo), token("blue"), 1, 0.55)
+      end
+      for _, ln in ipairs(price.lines or {}) do
+        local prev
+        for _, p in ipairs(ln.pts) do
+          local x, y = xOf(p.day), yOf(p.v)
+          if prev then segment(prev[1], prev[2], x, y, token(ln.key), 1.4, 0.9) end
+          prev = { x, y }
+        end
       end
       if price.mode == "candles" then
         local cw = math.max(1, math.min(12, slot * 0.6))
@@ -221,6 +251,16 @@ function C.Create(parent, opts)
           end
         end
       end
+      -- Reference lines: dashes across the plot and a coloured tag on the right axis.
+      for _, r in ipairs(price.refs or {}) do
+        local y, col = yOf(r.v), token(r.key)
+        local x = LM
+        while x < LM + plotW do
+          rect(grid, x, y, math.min(6, LM + plotW - x), 1, col, 0.8)
+          x = x + 10
+        end
+        label(r.label .. " " .. (price.format or tostring)(r.v), LM + plotW + 4, y, "LEFT", rm - 6, col)
+      end
       for _, m in ipairs(price.markers or {}) do
         local dx = m.kind == "buy" and -3 or 3
         diamond(xOf(m.day) + dx, yOf(m.y), 7, m.kind == "buy" and GREEN or RED)
@@ -250,6 +290,7 @@ function C.Create(parent, opts)
         label(b.labels[1], LM - 6, barsTop + 4, "RIGHT", LM - 8)
         label(b.labels[2], LM - 6, barsTop + barsH - 4, "RIGHT", LM - 8)
       end
+      if b.title then label(b.title, LM + 6, barsTop + 9, "LEFT", 140) end
       local bw = math.max(1, slot * 0.7)
       local px, py
       for _, p in ipairs(b.pts) do
@@ -259,6 +300,12 @@ function C.Create(parent, opts)
           if v ~= 0 then
             local y = yOf(v)
             rect(bars, x - bw / 2, math.min(y, zero), bw, math.abs(y - zero), v > 0 and GREEN or RED, 0.85)
+          end
+        elseif b.mode == "supply" then
+          local a = p.a or 0
+          if a > 0 then
+            local y = yOf(a)
+            rect(bars, x - bw / 2, y, bw, zero - y, p.up == false and RED or (p.up and GREEN or MUTED), 0.8)
           end
         else
           local a, extra = p.a or 0, p.b or 0

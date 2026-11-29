@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Indicators", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -417,6 +417,28 @@ JOURNALATOR_ARCHIVE = { stores = { SometimesLocked = { ["Logs-1"] = { data = "ab
 J.Run()
 eq(#AHLEDGER_DB.sales, 0, "j no libs"); eq(J.running, false, "j no libs not running")
 JOURNALATOR_ARCHIVE = nil
+
+-- ## Indicators
+do
+  local I = A.Indicators
+  local v = { 1, 2, 3, 4, 5, 6 }
+  local sma = I.SMA(v, 3)
+  eq(sma[1], nil, "sma warmup"); eq(sma[2], nil, "sma warmup 2"); eq(sma[3], 2, "sma first"); eq(sma[6], 5, "sma last")
+  eq(#I.SMA({ 1, 2 }, 5), 0, "sma short input")
+  local ema = I.EMA({ 10, 10, 10 }, 5)
+  eq(ema[1], 10, "ema seed"); eq(ema[3], 10, "ema flat")
+  local e2 = I.EMA({ 0, 3 }, 2) -- k = 2/3
+  eq(math.abs(e2[2] - 2) < 1e-9, true, "ema step")
+  local bb = I.Bollinger({ 2, 4, 4, 4, 5, 5, 7, 9 }, 8, 2) -- mean 5, population sd 2
+  eq(bb.mid[8], 5, "bb mid"); eq(bb.upper[8], 9, "bb upper"); eq(bb.lower[8], 1, "bb lower"); eq(bb.upper[7], nil, "bb warmup")
+  local flat = I.Bollinger({ 5, 5, 5 }, 3, 2)
+  eq(flat.upper[3], 5, "bb flat has no width"); eq(flat.lower[3], 5, "bb flat lower")
+  local st = {}
+  local c = I.Config(st)
+  eq(c.ref, true, "ind ref on by default"); eq(c.bb, false, "ind bb off by default"); eq(st.marketInd, c, "ind config stored")
+  st.marketInd.bb = "junk"
+  eq(I.Config(st).bb, false, "ind bad value reset")
+end
 
 -- ## Market helpers
 do

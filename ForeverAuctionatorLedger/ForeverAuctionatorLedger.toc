@@ -18,6 +18,7 @@ Source/Ledger/Query.lua
 Source/Ledger/Stats.lua
 Source/Ledger/Market.lua
 Source/Ledger/Cost.lua
+Source/Ledger/Indicators.lua
 Source/Ledger/Deals.lua
 Source/Integration/AuctionatorHistory.lua
 Source/Ledger/ItemStats.lua
