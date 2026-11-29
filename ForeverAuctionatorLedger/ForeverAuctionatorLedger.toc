@@ -30,6 +30,7 @@ Source/Integration/AuctionatorHistory.lua
 Source/Integration/Mastercraft.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/API.lua
+Source/Ledger/StatsMore.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
