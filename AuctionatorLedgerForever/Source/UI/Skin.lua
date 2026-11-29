@@ -645,6 +645,13 @@ function S.DecorateWindow(f)
   if ch.plaque then
     f.plaque = S.Plaque(f, 220)
     f.plaque:SetPoint("TOP", f, "TOP", 0, 10)
+    -- above the frame's own chrome (NineSlice border, title bar), which sits on child frames
+    local lvl = f:GetFrameLevel()
+    for _, k in ipairs({ "NineSlice", "TitleContainer", "PortraitContainer", "CloseButton", "Bg", "TopTileStreaks" }) do
+      local c = f[k]
+      if c and c.GetFrameLevel then lvl = math.max(lvl, c:GetFrameLevel()) end
+    end
+    f.plaque:SetFrameLevel(lvl + 5)
     local title = f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
     if title then title:SetAlpha(0) end
   end
