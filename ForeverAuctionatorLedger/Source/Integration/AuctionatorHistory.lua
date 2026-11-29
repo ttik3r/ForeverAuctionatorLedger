@@ -54,6 +54,22 @@ function H.Current(itemID)
   return nil
 end
 
+-- Auctionator's disenchant value (copper) for an item link or id, or nil (not disenchantable,
+-- no price, or the API is missing).
+function H.DisenchantPrice(link, itemID)
+  local v
+  if type(link) == "string" then
+    local ok, r = pcall(function() return Auctionator.API.v1.GetDisenchantPriceByItemLink(CALLER, link) end)
+    if ok then v = r end
+  end
+  if v == nil and type(itemID) == "number" then
+    local ok, r = pcall(function() return Auctionator.API.v1.GetDisenchantPriceByItemID(CALLER, itemID) end)
+    if ok then v = r end
+  end
+  if type(v) == "number" and v > 0 then return v end
+  return nil
+end
+
 -- Last seen minimum price for any db key (gear keys have no item id API).
 function H.PriceByKey(dbKey)
   local d = database()

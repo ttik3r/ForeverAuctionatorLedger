@@ -23,6 +23,7 @@ Source/Ledger/Wallet.lua
 Source/Ledger/Inventory.lua
 Source/Ledger/Indicators.lua
 Source/Ledger/Deals.lua
+Source/Ledger/Destroy.lua
 Source/Integration/AuctionatorHistory.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/API.lua

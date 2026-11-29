@@ -87,6 +87,9 @@ Global range: 7d, 30d, 90d, All as buttons; Session, Today and Reset (since the 
 ## Alts and net worth
 `Recorder/Inventory.lua` snapshots the current character's holdings as counts by itemID into `AHLEDGER_DB.inv[char]`: bags on `BAG_UPDATE_DELAYED` (debounced), bank only while the bank window is open (`BANKFRAME_OPENED` or the interaction manager), mail only while the mailbox is open. Owned auctions come from the open postings (nothing extra stored). `Ledger/Inventory.lua` answers "who owns item X" (tooltip line "Owned", Always / Shift / Off, default Shift) and values the holdings at Auctionator's price into `AHLEDGER_DB.worth[char][day]` (at most every 10 minutes and at logout). Market's "Net worth" row charts gold plus holdings value, account-wide or for the character picked in Filters. Ignored characters are left out of the tooltip and both curves. Container, bank and mail API names on Forever are unverified; every call is guarded.
 
+## Destroy value (tooltip line, Shift by default)
+Disenchant: Auctionator's own `GetDisenchantPriceByItemLink/ItemID` through the adapter (`H.DisenchantPrice`, pcall). Mill and prospect: `Ledger/Destroy.lua`, a small static table of herbs and ores with expected output per unit, priced with Auctionator. Every entry is marked `verify = true`: the yields are estimates from memory and Forever may not offer Inscription or Jewelcrafting, so the line says "unverified". Replace with checked numbers after an in-game check.
+
 ## Roadmap
 Goal: replace Journalator for auction house tracking. First reach parity on its AH features, then go past it.
 

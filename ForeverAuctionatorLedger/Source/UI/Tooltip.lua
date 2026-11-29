@@ -20,6 +20,7 @@ T.LINES = {
   { key = "paid", label = "Paid and profit per unit", def = "shift" },
   { key = "postHint", label = "Post price hint (90 days)", def = "shift" },
   { key = "owned", label = "Owned by your characters", def = "shift" },
+  { key = "destroy", label = "Destroy value: disenchant, mill, prospect", def = "shift" },
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
@@ -242,6 +243,22 @@ end
 
 function builders.owned(S) return T.OwnedText(S.owned, S.ownedChars) end
 
+-- "Destroy: Disenchant 4g   Prospect ~7g per ore (5: 35g, unverified)". d = { de = copper|nil, yield = Destroy.Value|nil }.
+function T.DestroyText(d)
+  if not d then return nil end
+  local parts = {}
+  if d.de then parts[#parts + 1] = string.format("%sDisenchant%s %s", C_GREY, C_END, money(d.de)) end
+  local y = d.yield
+  if y then
+    parts[#parts + 1] = string.format("%s%s%s ~%s per unit %s(%d: %s%s)%s", C_GREY, A.Destroy.KIND_LABEL[y.kind], C_END,
+      money(y.perUnit), C_GREY, y.batch, money(y.perUnit * y.batch), y.verify and ", unverified" or "", C_END)
+  end
+  if #parts == 0 then return nil end
+  return C_GREY .. "Destroy" .. C_END .. "  " .. table.concat(parts, "   ")
+end
+
+function builders.destroy(S) return T.DestroyText(S.destroy) end
+
 -- Is a line with this mode shown while shift is (not) held?
 function T.Visible(mode, shift)
   return mode == "always" or (mode == "shift" and shift == true)
@@ -279,6 +296,7 @@ function T.Gather(item, dbKey, cfg, now)
   if cfg.lines.owned ~= "off" and item.itemID then
     extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now)
   end
+  if cfg.lines.destroy ~= "off" then extra.destroy = IS.Destroy(item, now) end
   if next(extra) then S = setmetatable(extra, { __index = S }) end
   return S, Mk
 end
@@ -290,6 +308,7 @@ function T.Sample(now)
     rate = 0.75, perDay = 1.7, lastSoldT = now - 7200, lastSoldUnit = 125000, lastBoughtT = now - 3 * 86400,
     lastBoughtUnit = 78000, netPerUnit = 34000, cost = 80000, costSource = "purchases",
     profitPerUnit = 34000, profitPct = 42.5, hasTrades = true,
+    destroy = { de = 40000, yield = { kind = "prospect", perUnit = 70000, batch = 5, verify = true } },
     owned = { total = 14, chars = { { char = "Aldric-Realm", total = 6 }, { char = "Brynna-Realm", total = 8 } } },
     hint = { price = 125000, low = 100000, high = 140000, n = 12, hours = 6, atOrBelow = { rate = 0.9, units = 20 }, above = { rate = 0.4, units = 10 } } }
   local Mk = { enough = true, n = 7, pct = 12.3, dir = "up", prices = { 100, 104, 103, 109, 111, 108, 115 },
@@ -339,7 +358,7 @@ local function process(tooltip, data)
   local dbKey = A.History and A.History.DBKeyForItem(link or id)
   local shift = IsShiftKeyDown and IsShiftKeyDown() or false
   local now = time()
-  local S, Mk = T.Gather({ itemID = id, name = name }, dbKey, cfg, now)
+  local S, Mk = T.Gather({ itemID = id, name = name, link = link }, dbKey, cfg, now)
   if T.AddBlock(tooltip, S, Mk, cfg, shift, now) then
     done[tooltip] = true
     if tooltip.Show then tooltip:Show() end
