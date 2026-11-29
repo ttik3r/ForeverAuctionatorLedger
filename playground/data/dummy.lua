@@ -178,7 +178,7 @@ function D.buildLedger(seed)
     if i.base < 3000 and it[2] ~= "Ruined Leather Scraps" then bought[#bought + 1] = i end
   end
   local db = { version = 1, nextId = 1, postings = {}, sales = {}, purchases = {}, failures = {}, costOverrides = {},
-    settings = {}, soldNotices = {}, seenMail = {}, pendingPurchase = {}, candles = {}, importedKeys = {}, gold = {}, inv = {}, worth = {} }
+    settings = {}, soldNotices = {}, seenMail = {}, pendingPurchase = {}, candles = {}, importedKeys = {}, gold = {}, inv = {}, worth = {}, recipes = {}, tags = {} }
   local id = 0
   local NOW = PG.BASE
   local day0, today = D.day0(), D.today()
@@ -257,6 +257,12 @@ function D.buildLedger(seed)
       byDay[today - ago] = { o = math.floor(o), h = e.maxSeen, l = e.minSeen, c = math.floor(c), n = 3 + math.floor(rnd() * 4), a = e.available }
     end
     db.candles[key] = byDay
+  end
+  -- a few cached recipes: one traded item made of two cheap ones
+  for k = 1, math.min(8, #sold) do
+    local a, b = bought[(k - 1) % #bought + 1], bought[k % #bought + 1]
+    db.recipes[1000 + k] = { n = sold[k].name, o = sold[k].id, q = 1, p = "Alchemy",
+      r = { { a.id, 2 + k % 3 }, { b.id, 1 + k % 2 } } }
   end
   -- gold held per character, one snapshot per day for 90 days (random walk with a drift)
   local unixToday = math.floor(NOW / DAY)

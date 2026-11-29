@@ -1,0 +1,203 @@
+-- Crafting profit from cached recipes: what the materials cost, what the product sells for after
+-- the AH cut, how often it sells for you, and what to buy for a batch. Pure Lua (offline tests).
+-- Prices come from a chain of sources, first hit wins: Mastercraft (when loaded), Auctionator's public
+-- API, then our own numbers (cost basis, recorded candle). Auctionator already shows reagent cost in
+-- the profession window; this table adds your own sale rate and history across professions and
+-- builds the shopping list.
+--   AHLEDGER_DB.recipes[recipeID] = { n = name, o = output itemID, q = units per craft,
+--                                      r = { { itemID, count }, ... }, p = profession name }
+-- Filled by Recorder/Recipes.lua when a profession window opens.
+local A = AHLedger
+local C = {}
+A.Crafting = C
+
+C.LIST_NAME = "Ledger Crafts"
+C.BATCHES = { 1, 5, 10, 20 }
+C.DEFAULT_BATCH = 5
+C.MAX_LIST = 15            -- recipes that go into one shopping list
+C.SOURCE_LABEL = { mastercraft = "Mastercraft", auctionator = "Auctionator", cost = "your cost", candle = "your history" }
+
+function C.Batch(settings)
+  local v = settings and settings.craftBatch
+  for _, b in ipairs(C.BATCHES) do if b == v then return v end end
+  return C.DEFAULT_BATCH
+end
+
+function C.Count(db)
+  local n = 0
+  for _ in pairs(db.recipes or {}) do n = n + 1 end
+  return n
+end
+
+-- Store one recipe. rec needs an output item and at least one reagent. Returns true when stored.
+function C.Add(db, recipeID, rec)
+  if type(recipeID) ~= "number" or type(rec) ~= "table" then return false end
+  if type(rec.o) ~= "number" or type(rec.r) ~= "table" or #rec.r == 0 then return false end
+  local clean = {}
+  for _, e in ipairs(rec.r) do
+    if type(e[1]) == "number" and type(e[2]) == "number" and e[2] > 0 then clean[#clean + 1] = { e[1], e[2] } end
+  end
+  if #clean == 0 then return false end
+  db.recipes = db.recipes or {}
+  db.recipes[recipeID] = { n = rec.n, o = rec.o, q = (type(rec.q) == "number" and rec.q > 0) and rec.q or 1,
+    r = clean, p = rec.p }
+  return true
+end
+
+-- Reads one recipe from a schematic table in the shape of C_TradeSkillUI.GetRecipeSchematic:
+-- { outputItemID, quantityMin, quantityMax, reagentSlotSchematics = { { reagents = { { itemID } },
+-- quantityRequired, reagentType } } }. basicType = the value of Enum.CraftingReagentType.Basic.
+-- Returns rec for C.Add or nil.
+function C.FromSchematic(schematic, name, profession, basicType)
+  if type(schematic) ~= "table" or type(schematic.outputItemID) ~= "number" then return nil end
+  local reagents = {}
+  for _, slot in ipairs(schematic.reagentSlotSchematics or {}) do
+    local first = type(slot.reagents) == "table" and slot.reagents[1]
+    local need = slot.quantityRequired
+    local basic = slot.reagentType == nil or slot.reagentType == basicType
+    if basic and type(first) == "table" and type(first.itemID) == "number" and type(need) == "number" and need > 0 then
+      reagents[#reagents + 1] = { first.itemID, need }
+    end
+  end
+  if #reagents == 0 then return nil end
+  local lo, hi = tonumber(schematic.quantityMin), tonumber(schematic.quantityMax)
+  local q = (lo and hi) and (lo + hi) / 2 or lo or hi or 1
+  return { o = schematic.outputItemID, q = q, r = reagents, n = name, p = profession }
+end
+
+-- ## Prices ---------------------------------------------------------------------
+
+-- Price lookup following the source order. sources = { mastercraft = fn(id), auctionator = fn(id),
+-- cost = fn(id), candle = fn(id) } (any may be missing). Returns function(itemID) -> copper, source.
+function C.PriceChain(sources)
+  local order = { "mastercraft", "auctionator", "cost", "candle" }
+  return function(itemID)
+    for _, key in ipairs(order) do
+      local fn = sources[key]
+      if fn then
+        local ok, p = pcall(fn, itemID)
+        if ok and type(p) == "number" and p > 0 then return p, key end
+      end
+    end
+  end
+end
+
+-- The real sources (game side): adapters and our own data.
+function C.DefaultSources(db)
+  local H = A.History
+  return {
+    mastercraft = A.Mastercraft and A.Mastercraft.Price,
+    auctionator = H and function(id) return H.Current(id) or H.PriceByKey(tostring(id)) end,
+    cost = function(id) return (A.Cost.Basis(db, { itemID = id })) end,
+    candle = function(id)
+      local byDay = db.candles and db.candles[tostring(id)]
+      local bestDay, price
+      for day, c in pairs(byDay or {}) do
+        if c.c and (not bestDay or day > bestDay) then bestDay, price = day, c.c end
+      end
+      return price
+    end,
+  }
+end
+
+-- ## Profit ---------------------------------------------------------------------
+
+-- recipe: stored recipe. priceOf: C.PriceChain result. cutRatio: AH cut as a fraction (default 5%).
+-- Returns { cost, unpriced, sell, sellSource, profit, margin, sources } where cost is the material
+-- cost of one craft (nil when any reagent has no price), sell the value of its output after the cut
+-- (nil when the output has no price), profit = sell - cost, margin = profit / cost.
+function C.Profit(recipe, priceOf, cutRatio)
+  cutRatio = cutRatio or A.Deals.FALLBACK_CUT
+  local R = { unpriced = 0, sources = {} }
+  local cost = 0
+  for _, e in ipairs(recipe.r) do
+    local p, src = priceOf(e[1])
+    if p then cost = cost + p * e[2]; R.sources[src] = true else R.unpriced = R.unpriced + 1 end
+  end
+  if R.unpriced == 0 then R.cost = cost end
+  local out, src = priceOf(recipe.o)
+  if out then
+    R.sell = math.floor(out * recipe.q * (1 - cutRatio))
+    R.sellSource = src
+    R.sources[src] = true
+  end
+  if R.cost and R.sell then
+    R.profit = R.sell - R.cost
+    R.margin = R.cost > 0 and R.profit / R.cost or nil
+  end
+  return R
+end
+
+-- Rows for the Deals page, most profitable first. items: Query.Items rows (own sale rate and
+-- per-day by item id or name); heldOf(itemID) -> units on hand; nameOf(itemID) -> name or nil.
+-- Row: { recipeID, itemName, itemID, recipe, cost, sell, profit, margin, saleRate, perDay, soldQty,
+-- canCraft (crafts the materials on hand allow), sources }.
+function C.Rows(db, priceOf, items, heldOf, nameOf)
+  local byID, byName = {}, {}
+  for _, it in ipairs(items or {}) do
+    if it.itemID then byID[it.itemID] = it end
+    byName[it.itemName] = byName[it.itemName] or it
+  end
+  local rows = {}
+  for id, rec in pairs(db.recipes or {}) do
+    local name = (nameOf and nameOf(rec.o)) or rec.n
+    local own = byID[rec.o] or (name and byName[name]) or nil
+    local cutRatio
+    if own and (own.gross or 0) > 0 then cutRatio = math.max(0, math.min(0.5, (own.cut or 0) / own.gross)) end
+    local R = C.Profit(rec, priceOf, cutRatio)
+    if R.cost and R.sell then
+      local can
+      for _, e in ipairs(rec.r) do
+        local n = math.floor((heldOf(e[1]) or 0) / e[2])
+        can = can and math.min(can, n) or n
+      end
+      local sources = {}
+      for s in pairs(R.sources) do sources[#sources + 1] = s end
+      table.sort(sources)
+      rows[#rows + 1] = { recipeID = id, recipe = rec, itemName = name or ("Item " .. rec.o), itemID = rec.o,
+        cost = R.cost, sell = R.sell, profit = R.profit, margin = R.margin,
+        saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil, soldQty = own and own.soldQty or 0,
+        canCraft = can or 0, sources = sources, id = id }
+    end
+  end
+  table.sort(rows, function(a, b)
+    if a.profit ~= b.profit then return a.profit > b.profit end
+    return a.itemName < b.itemName
+  end)
+  return rows
+end
+
+-- Materials to buy for `batch` crafts of each recipe in rows (profitable ones, best first, at most
+-- MAX_LIST), minus what is on hand, merged across recipes: array of { itemID, need } by id.
+function C.Missing(rows, batch, heldOf)
+  local want, order = {}, {}
+  local used = 0
+  for _, row in ipairs(rows) do
+    if row.profit and row.profit > 0 and used < C.MAX_LIST then
+      used = used + 1
+      for _, e in ipairs(row.recipe.r) do
+        if not want[e[1]] then want[e[1]] = 0; order[#order + 1] = e[1] end
+        want[e[1]] = want[e[1]] + e[2] * batch
+      end
+    end
+  end
+  local out = {}
+  for _, id in ipairs(order) do
+    local need = want[id] - (heldOf(id) or 0)
+    if need > 0 then out[#out + 1] = { itemID = id, need = need } end
+  end
+  table.sort(out, function(a, b) return a.itemID < b.itemID end)
+  return out, used
+end
+
+-- Shopping list specs for the adapter (exact name, quantity). Items whose name is unknown are
+-- skipped; returns specs and how many were skipped.
+function C.ShoppingSpecs(missing, nameOf)
+  local specs, skipped = {}, 0
+  for _, m in ipairs(missing) do
+    local name = nameOf(m.itemID)
+    if name then specs[#specs + 1] = { searchString = name, isExact = true, quantity = m.need }
+    else skipped = skipped + 1 end
+  end
+  return specs, skipped
+end

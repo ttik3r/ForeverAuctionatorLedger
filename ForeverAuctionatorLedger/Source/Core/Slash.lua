@@ -84,6 +84,16 @@ local function handler(msg)
           A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings))
       else A.Print("no import to undo") end
     else A.Print("/ahl import journalator | tsm | undo") end
+  elseif cmd == "craft" then
+    if arg == "probe" then
+      for _, line in ipairs(A.Mastercraft.Probe()) do A.Print(line) end
+    elseif arg == "scan" then
+      local ok, why = A.Recipes.Scan()
+      A.Print(ok and "scanning the open profession window..." or ("cannot scan: " .. tostring(why)))
+    else
+      A.Print(string.format("%d recipes cached%s. /ahl craft scan (profession window open) | probe (Mastercraft data)",
+        A.Crafting.Count(A.DB.Get()), A.Mastercraft.Loaded() and ", Mastercraft loaded" or ", Mastercraft not loaded"))
+    end
   elseif cmd == "cost" then
     local item, value = A.Cost.ParseCommand(arg)
     if not item then return A.Print("/ahl cost <item link or name> <gold, e.g. 12g 5s | clear>") end
@@ -105,7 +115,7 @@ local function handler(msg)
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
     else A.Print("this erases all records. Type /ahl reset confirm") end
-  else A.Print("/ahl (window) | dump [n] | stats | prices | options | config | import journalator|tsm|undo | archive <months|restore> | cost <item> <gold|clear> | minimap | reset confirm") end
+  else A.Print("/ahl (window) | dump [n] | stats | prices | options | config | import journalator|tsm|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | minimap | reset confirm") end
 end
 
 A.SlashHandler = handler

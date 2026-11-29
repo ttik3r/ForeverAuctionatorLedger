@@ -3,7 +3,7 @@
 ## Notes: Tracks auction house postings, sales, purchases, expiries and cancels, with the real AH cut and deposits.
 ## Version: 0.1.0
 ## Dependencies: Auctionator
-## OptionalDeps: Journalator
+## OptionalDeps: Journalator, Mastercraft
 ## SavedVariables: AHLEDGER_DB
 ## IconTexture: Interface\AddOns\ForeverAuctionatorLedger\Media\Logo
 ## AddonCompartmentFunc: AHLedger_OnAddonCompartmentClick
@@ -22,15 +22,18 @@ Source/Ledger/Cost.lua
 Source/Ledger/Wallet.lua
 Source/Ledger/Inventory.lua
 Source/Ledger/Tags.lua
+Source/Ledger/Crafting.lua
 Source/Ledger/Indicators.lua
 Source/Ledger/Deals.lua
 Source/Ledger/Destroy.lua
 Source/Integration/AuctionatorHistory.lua
+Source/Integration/Mastercraft.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/API.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
+Source/Recorder/Recipes.lua
 Source/Import/Log.lua
 Source/Import/Journalator.lua
 Source/Import/TSM.lua

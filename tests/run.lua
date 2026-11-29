@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1029,6 +1029,113 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     AHLEDGER_DB.sessionStart = NOW - 99; A.Gold.OnLogin("PLAYER_LOGIN", false, true)
     eq(AHLEDGER_DB.sessionStart, NOW - 99, "reload keeps the session")
     GetMoney = nil; fresh()
+  end
+
+  -- crafting
+  do
+    local Cr, MC = A.Crafting, A.Mastercraft
+    fresh()
+    local d7 = AHLEDGER_DB
+    eq(Cr.Add(d7, 1, { o = 100, q = 2, r = { { 10, 3 }, { 11, 1 } }, n = "Potion", p = "Alchemy" }), true, "recipe added")
+    eq(Cr.Add(d7, 2, { o = 100, r = {} }), false, "recipe without reagents"); eq(Cr.Add(d7, "x", {}), false, "recipe bad id")
+    eq(Cr.Add(d7, 3, { o = 101, r = { { 10, 0 }, { "bad", 1 } } }), false, "recipe with unusable reagents")
+    eq(Cr.Count(d7), 1, "recipe count"); eq(d7.recipes[1].q, 2, "recipe quantity")
+    eq(Cr.Add(d7, 4, { o = 101, q = -1, r = { { 10, 1 } } }), true, "recipe default quantity"); eq(d7.recipes[4].q, 1, "quantity defaults to 1")
+    d7.recipes[4] = nil
+    -- schematic reading
+    local basic = 1
+    local rec = Cr.FromSchematic({ outputItemID = 100, quantityMin = 1, quantityMax = 3, reagentSlotSchematics = {
+      { reagents = { { itemID = 10 }, { itemID = 12 } }, quantityRequired = 3, reagentType = 1 },
+      { reagents = { { itemID = 11 } }, quantityRequired = 1 },
+      { reagents = { { itemID = 99 } }, quantityRequired = 1, reagentType = 2 },
+      { reagents = {}, quantityRequired = 2, reagentType = 1 } } }, "Potion", "Alchemy", basic)
+    eq(#rec.r, 2, "schematic keeps basic reagents with an item"); eq(rec.r[1][1], 10, "schematic first reagent of a slot"); eq(rec.q, 2, "schematic average output")
+    eq(Cr.FromSchematic({ outputItemID = 100, reagentSlotSchematics = {} }, "x", nil, basic), nil, "schematic without reagents")
+    eq(Cr.FromSchematic("garbage", "x", nil, basic), nil, "schematic garbage"); eq(Cr.FromSchematic({}, "x", nil, basic), nil, "schematic empty")
+    -- price chain order and failures
+    local calls = {}
+    local chain = Cr.PriceChain({
+      mastercraft = function(id) calls[#calls + 1] = "m"; return id == 1 and 111 or nil end,
+      auctionator = function(id) calls[#calls + 1] = "a"; if id == 3 then error("boom") end return (id == 1 or id == 2) and 222 or nil end,
+      cost = function(id) calls[#calls + 1] = "c"; return id == 4 and 444 or nil end,
+      candle = function(id) calls[#calls + 1] = "k"; return id == 5 and 555 or nil end })
+    local p1, s1 = chain(1); eq(p1, 111, "chain prefers Mastercraft"); eq(s1, "mastercraft", "chain source")
+    local p2, s2 = chain(2); eq(p2, 222, "chain falls to Auctionator"); eq(s2, "auctionator", "chain second source")
+    eq(select(2, chain(4)), "cost", "chain own cost"); eq(select(2, chain(5)), "candle", "chain own candle"); eq(chain(3), nil, "chain survives a failing source and finds nothing")
+    eq(Cr.PriceChain({})(1), nil, "chain without sources")
+    -- profit
+    local prices = { [10] = 100, [11] = 50, [100] = 1000 }
+    local po = function(id) return prices[id], prices[id] and "auctionator" or nil end
+    local pr = Cr.Profit(d7.recipes[1], po, 0.05)
+    eq(pr.cost, 350, "recipe cost"); eq(pr.sell, 1900, "recipe sell after cut (2 units)"); eq(pr.profit, 1550, "recipe profit"); eq(math.abs(pr.margin - 1550 / 350) < 1e-9, true, "recipe margin")
+    prices[11] = nil
+    pr = Cr.Profit(d7.recipes[1], po, 0.05); eq(pr.cost, nil, "recipe cost unknown with an unpriced reagent"); eq(pr.unpriced, 1, "unpriced count"); eq(pr.profit, nil, "no profit without cost")
+    prices[11] = 50; prices[100] = nil
+    eq(Cr.Profit(d7.recipes[1], po).sell, nil, "no sell price")
+    prices[100] = 1000
+    -- rows with own stats, held, sorting
+    Cr.Add(d7, 2, { o = 200, q = 1, r = { { 10, 10 } }, n = "Other" })
+    prices[200] = 900
+    local items = { { itemName = "Potion", itemID = 100, saleRate = 0.8, perDay = 1.5, soldQty = 12, gross = 1200, cut = 120 } }
+    local rows = Cr.Rows(d7, po, items, function(id) return id == 10 and 7 or 0 end, function(id) return id == 100 and "Potion" or nil end)
+    eq(#rows, 2, "rows"); eq(rows[1].itemName, "Potion", "best profit first"); eq(rows[1].saleRate, 0.8, "own sale rate"); eq(rows[1].perDay, 1.5, "own per day")
+    eq(rows[1].sell, 1800, "own cut ratio used (10%)"); eq(rows[1].canCraft, 0, "can make needs every reagent"); eq(rows[2].canCraft, 0, "other can make")
+    eq(rows[2].itemName, "Other", "name falls back to the recipe name"); eq(rows[2].profit, 855 - 1000, "row profit uses the default cut")
+    local rows2 = Cr.Rows(d7, po, items, function(id) return 100 end, nil)
+    eq(rows2[1].canCraft >= 1, true, "can make with enough held")
+    -- missing materials for a batch
+    local miss, used = Cr.Missing(rows, 5, function(id) return id == 10 and 20 or 0 end)
+    eq(used, 1, "only profitable recipes counted (other loses money)")
+    eq(#miss, 1, "missing mats: enough of the first on hand"); eq(miss[1].itemID, 11, "missing second reagent only"); eq(miss[1].need, 5, "missing quantity")
+    local miss2 = Cr.Missing(rows, 5, function() return 0 end)
+    local needs = {}; for _, m in ipairs(miss2) do needs[m.itemID] = m.need end
+    eq(needs[10], 15, "missing need for the batch"); eq(needs[11], 5, "missing second reagent")
+    local specs, skipped = Cr.ShoppingSpecs(miss2, function(id) return id == 10 and "Mat A" or nil end)
+    eq(#specs, 1, "specs skip unnamed"); eq(skipped, 1, "skipped count"); eq(specs[1].quantity, 15, "spec quantity"); eq(specs[1].isExact, true, "spec exact")
+    eq(Cr.Batch({ craftBatch = 10 }), 10, "batch setting"); eq(Cr.Batch({ craftBatch = 7 }), 5, "batch fallback")
+    -- standalone default sources without Auctionator or Mastercraft: own cost, then candle
+    MastercraftDB = nil; Auctionator = nil
+    local savedHistory = A.History; A.History = nil
+    eq(MC.Loaded(), false, "Mastercraft not loaded"); eq(MC.Price(100), nil, "no Mastercraft price when absent")
+    d7.purchases[1] = { id = 1, t = NOW, qty = 2, price = 60, itemID = 10, itemName = "Mat A", char = "A-R" }
+    d7.candles["100"] = { [5] = { c = 777, n = 3 }, [9] = { c = 888, n = 3 } }
+    local own = Cr.PriceChain(Cr.DefaultSources(d7))
+    local oc, osrc = own(10); eq(oc, 30, "standalone own cost"); eq(osrc, "cost", "standalone cost source")
+    local ok2, ksrc = own(100); eq(ok2, 888, "standalone latest candle"); eq(ksrc, "candle", "standalone candle source")
+    -- Mastercraft adapter: guessed layouts, garbage, probe
+    MastercraftDB = { prices = { [100] = 321 } }
+    eq(MC.Loaded(), true, "Mastercraft loaded by its saved variables"); eq(MC.Price(100), 321, "Mastercraft flat price table")
+    MastercraftDB = { market = { ["Realm-Alliance"] = { ["100"] = { marketValue = 654 } } } }
+    eq(MC.Price(100), 654, "Mastercraft per realm table with a value field")
+    MastercraftDB = { prices = "garbage", costs = 5 }; eq(MC.Price(100), nil, "Mastercraft garbage layout")
+    MastercraftDB = { prices = { [100] = { price = -1 } } }; eq(MC.Price(100), nil, "Mastercraft negative price")
+    A.History = savedHistory
+    local first = Cr.PriceChain({ mastercraft = Cr.DefaultSources(d7).mastercraft, cost = Cr.DefaultSources(d7).cost })
+    MastercraftDB = { prices = { [10] = 5 } }
+    local fp, fs = first(10); eq(fp, 5, "Mastercraft wins when loaded"); eq(fs, "mastercraft", "Mastercraft source")
+    local probe = MC.Probe(); eq(probe[1]:find("prices: table", 1, true) ~= nil, true, "probe lists keys")
+    MastercraftDB = nil; eq(MC.Probe()[1], "Mastercraft is not loaded", "probe without Mastercraft")
+    eq(MC.Price("x"), nil, "Mastercraft price needs an id")
+    -- recipe recorder with fake C_TradeSkillUI
+    fresh()
+    local RC = A.Recipes
+    RC.after = function(_, fn) fn() end
+    C_TradeSkillUI = nil
+    eq((RC.Scan()), false, "scan without the profession API")
+    local schem = { [1] = { outputItemID = 100, reagentSlotSchematics = { { reagents = { { itemID = 10 } }, quantityRequired = 2, reagentType = 1 } } },
+      [2] = { outputItemID = 101, reagentSlotSchematics = { { reagents = { { itemID = 11 } }, quantityRequired = 1, reagentType = 1 } } },
+      [3] = { outputItemID = 102, reagentSlotSchematics = {} } }
+    C_TradeSkillUI = { GetAllRecipeIDs = function() return { 1, 2, 3, 4 } end,
+      GetRecipeSchematic = function(id) if id == 4 then error("no data") end return schem[id] end,
+      GetRecipeInfo = function(id) return { name = "R" .. id, learned = id ~= 2 } end,
+      GetBaseProfessionInfo = function() return { professionName = "Alchemy" } end }
+    eq(RC.Scan(), true, "scan runs")
+    eq(Cr.Count(AHLEDGER_DB), 1, "scan keeps learned recipes with reagents only"); eq(AHLEDGER_DB.recipes[1].n, "R1", "scan stores the name")
+    eq(AHLEDGER_DB.recipes[1].p, "Alchemy", "scan stores the profession"); eq(RC.state.lastSeen, 4, "scan counts recipes seen"); eq(RC.state.running, false, "scan finished")
+    C_TradeSkillUI.GetAllRecipeIDs = function() error("not open") end
+    eq((RC.Scan()), false, "scan survives a failing recipe list")
+    C_TradeSkillUI = nil; RC.after = function(sec, fn) if C_Timer then C_Timer.After(sec, fn) else fn() end end
+    fresh()
   end
 
   -- tags
