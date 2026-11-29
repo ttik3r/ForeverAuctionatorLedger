@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/API", "Ledger/StatsMore", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1692,6 +1692,8 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.KeyString("ALT", false, false, true), nil, "bare alt waits")
   eq(SE.ACTION, "AHLEDGER_TOGGLE", "binding action name")
 end
+
+dofile("tests/stats_more.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
