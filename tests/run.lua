@@ -901,6 +901,28 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(sp:find("WHITE8X8:12:3:0:0:", 1, true) ~= nil, true, "tallest bar offset 0")
   eq(T.Sparkline({}), "", "empty sparkline")
 
+  -- units per day and listed stock
+  do
+    local Q2 = A.Query
+    eq(Q2.PerDay(14, NOW - 7 * 86400, nil, NOW), 2, "per day by range")
+    eq(Q2.PerDay(3, nil, NOW - 86400 / 2, NOW), 3, "per day at least one day")
+    eq(Q2.PerDay(0, NOW - 86400, nil, NOW), nil, "per day without units"); eq(Q2.PerDay(4, nil, nil, NOW), nil, "per day without start")
+    fresh()
+    local d3 = AHLEDGER_DB
+    d3.sales[1] = { id = 1, t = NOW - 5 * 86400, qty = 10, gross = 1000, cut = 50, itemID = 100, itemName = "Foo", char = "A-R" }
+    local rows = Q2.Items(d3, "30d", nil, NOW, nil, "net", false)
+    eq(math.abs(rows[1].perDay - 10 / 30) < 1e-9, true, "items per day 30d")
+    rows = Q2.Items(d3, "all", nil, NOW, nil, "net", false)
+    eq(math.abs(rows[1].perDay - 2) < 1e-9, true, "items per day all uses first sale")
+    eq(math.abs(IS.Compute(d3, { itemID = 100, name = "Foo" }, nil).perDay - 2) < 1e-9, true, "itemstats per day")
+    d3.postings[1] = { id = 1, itemID = 100, itemName = "Foo", t = NOW - 3600, duration = 3, qty = 5, remaining = 4, state = "open", char = "A-R" }
+    d3.postings[2] = { id = 2, itemID = 100, itemName = "Foo", t = NOW - 100 * 3600, duration = 3, qty = 9, remaining = 9, state = "open", char = "A-R" }
+    d3.postings[3] = { id = 3, itemID = 100, itemName = "Foo", t = NOW - 3600, duration = 3, qty = 9, remaining = 0, state = "sold", char = "A-R" }
+    local L = Q2.ListedQty(d3, NOW, nil, nil)
+    eq(L.byID[100], 4, "listed qty counts open, unexpired postings"); eq(L.byName.Foo, 4, "listed by name")
+    A.ItemStats.Invalidate(); fresh()
+  end
+
   -- post price hint
   do
     local D = A.Deals

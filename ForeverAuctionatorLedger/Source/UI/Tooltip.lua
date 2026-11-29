@@ -161,6 +161,9 @@ function builders.sold(S)
   if S.minSell and S.maxSell and S.minSell ~= S.maxSell then
     v = v .. string.format("   %s-%s", money(S.minSell), money(S.maxSell))
   end
+  if S.perDay then
+    v = v .. string.format("   %s%s/day%s", C_GREY, S.perDay < 10 and string.format("%.1f", S.perDay) or num(S.perDay), C_END)
+  end
   return v
 end
 
@@ -261,7 +264,7 @@ end
 function T.Sample(now)
   local S = { soldQty = 12, gross = 1440000, cut = 72000, expired = 3, cancelled = 1, lostQty = 4, depositLost = 1800,
     boughtQty = 5, spent = 400000, avgSell = 120000, minSell = 100000, maxSell = 140000, avgBuy = 80000,
-    rate = 0.75, lastSoldT = now - 7200, lastSoldUnit = 125000, lastBoughtT = now - 3 * 86400,
+    rate = 0.75, perDay = 1.7, lastSoldT = now - 7200, lastSoldUnit = 125000, lastBoughtT = now - 3 * 86400,
     lastBoughtUnit = 78000, netPerUnit = 34000, cost = 80000, costSource = "purchases",
     profitPerUnit = 34000, profitPct = 42.5, hasTrades = true,
     hint = { price = 125000, low = 100000, high = 140000, n = 12, hours = 6, atOrBelow = { rate = 0.9, units = 20 }, above = { rate = 0.4, units = 10 } } }

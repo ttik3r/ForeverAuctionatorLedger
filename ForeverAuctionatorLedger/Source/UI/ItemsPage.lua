@@ -43,13 +43,15 @@ function UI.CreateItemsPage(parent, ctx)
     { key = "spark", title = "30d price", width = 92, nosort = true, kind = "spark",
       values = function(r) return page:SparkValues(r) end },
     { key = "soldQty", title = "Sold", width = 48, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
-    { key = "avgPrice", title = "Avg sell", width = 86, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
-    { key = "avgCost", title = "Avg cost", width = 86, align = "RIGHT", text = cost },
+    { key = "perDay", title = "/day", width = 50, align = "RIGHT",
+      text = function(r) return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or S.Color("-", "dim") end },
+    { key = "avgPrice", title = "Avg sell", width = 76, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
+    { key = "avgCost", title = "Avg cost", width = 76, align = "RIGHT", text = cost },
     { key = "saleRate", title = "Sale rate", width = 96, kind = "bar", value = function(r) return r.saleRate end },
     { key = "depositLost", title = "Deposits lost", width = 84, align = "RIGHT",
       text = function(r) return r.depositLost > 0 and S.Color(U.CoinsShort(r.depositLost), "red") or S.Color("0", "dim") end },
-    { key = "net", title = "Net", width = 96, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
-    { key = "profit", title = "Profit", width = 96, align = "RIGHT", text = profit },
+    { key = "net", title = "Net", width = 80, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
+    { key = "profit", title = "Profit", width = 80, align = "RIGHT", text = profit },
     { key = "profitPct", title = "Profit %", width = 66, align = "RIGHT", text = profitPct },
   }
   local function openMarket(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
@@ -119,11 +121,11 @@ function UI.CreateItemsPage(parent, ctx)
     if not A.DB.ready then return end
     local lines = {}
     for _, r in ipairs(self:Rows()) do
-      lines[#lines + 1] = { r.itemName, r.soldQty, r.avgPrice, r.avgBuy, r.avgCost,
+      lines[#lines + 1] = { r.itemName, r.soldQty, r.perDay and string.format("%.2f", r.perDay) or "", r.avgPrice, r.avgBuy, r.avgCost,
         r.saleRate and string.format("%.1f", r.saleRate * 100) or "", r.depositLost, r.net, r.profit,
         r.profitPct and string.format("%.1f", r.profitPct) or "" }
     end
-    return Q.CSV({ "Item", "Sold", "Avg sell", "Avg buy", "Avg cost", "Sale rate %", "Deposits lost", "Net", "Profit", "Profit %" }, lines)
+    return Q.CSV({ "Item", "Sold", "Per day", "Avg sell", "Avg buy", "Avg cost", "Sale rate %", "Deposits lost", "Net", "Profit", "Profit %" }, lines)
   end
 
   return page

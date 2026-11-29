@@ -40,6 +40,7 @@ function IS.Compute(db, item, startT)
     local q = r.qty or 0
     S.soldQty = S.soldQty + q; S.gross = S.gross + (r.gross or 0); S.cut = S.cut + (r.cut or 0)
     local u = unit(r.gross, q)
+    if r.t and (not S.firstSoldT or r.t < S.firstSoldT) then S.firstSoldT = r.t end
     if not S.minSell or u < S.minSell then S.minSell = u end
     if not S.maxSell or u > S.maxSell then S.maxSell = u end
     if newer(r, lastSale) then lastSale = r end
@@ -54,6 +55,7 @@ function IS.Compute(db, item, startT)
     if newer(r, lastBuy) then lastBuy = r end
   end
   S.lostQty = S.expired + S.cancelled
+  S.perDay = A.Query.PerDay(S.soldQty, startT, S.firstSoldT, time())
   S.avgSell = S.soldQty > 0 and math.floor(S.gross / S.soldQty) or nil
   S.avgBuy = S.boughtQty > 0 and math.floor(S.spent / S.boughtQty) or nil
   local posted = S.soldQty + S.lostQty

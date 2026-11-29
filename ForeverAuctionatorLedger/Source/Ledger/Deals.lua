@@ -38,7 +38,7 @@ function D.Candidates(rows, priceOf, cfg)
       if current and current > 0 and afterCut > current then
         out[#out + 1] = { itemName = r.itemName, link = r.link, itemID = r.itemID, current = current,
           avgSell = r.avgPrice, afterCut = afterCut, target = math.floor(afterCut * (1 - margin)),
-          profit = afterCut - current, margin = margin, saleRate = r.saleRate, soldQty = r.soldQty }
+          profit = afterCut - current, margin = margin, saleRate = r.saleRate, soldQty = r.soldQty, perDay = r.perDay }
       end
     end
   end
