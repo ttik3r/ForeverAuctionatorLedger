@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Indicators", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Indicators", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -467,6 +467,115 @@ JOURNALATOR_ARCHIVE = { stores = { SometimesLocked = { ["Logs-1"] = { data = "ab
 J.Run()
 eq(#AHLEDGER_DB.sales, 0, "j no libs"); eq(J.running, false, "j no libs not running")
 JOURNALATOR_ARCHIVE = nil
+
+-- ## Archive
+do
+  local AR = A.Archive
+  fresh()
+  local db = AHLEDGER_DB
+  local DAY = 86400
+  local function post(age, state, name)
+    local id = A.DB.NextId()
+    db.postings[id] = { id = id, t = NOW - age * DAY, itemID = 100, itemName = name or "Foo", qty = 2, unit = 50, deposit = 4,
+      state = state, remaining = state == "open" and 2 or 0, char = "A-R", house = "R-A" }
+    return id
+  end
+  local oldPost, newPost, openOld = post(100, "sold"), post(2, "sold"), post(120, "open")
+  local function sale(age, gross, pid) db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = NOW - age * DAY, itemID = 100, itemName = "Foo",
+    qty = 2, gross = gross, cut = 10, depositBack = 4, postingId = pid, char = "A-R" } end
+  sale(100, 200, oldPost); sale(95, 300, oldPost); sale(2, 400, newPost)
+  db.purchases[1] = { id = A.DB.NextId(), t = NOW - 110 * DAY, itemID = 100, itemName = "Foo", qty = 10, price = 500, char = "A-R" }
+  db.purchases[2] = { id = A.DB.NextId(), t = NOW - 1 * DAY, itemID = 100, itemName = "Foo", qty = 10, price = 700, char = "A-R" }
+  db.failures[1] = { id = A.DB.NextId(), t = NOW - 150 * DAY, itemID = 100, itemName = "Foo", qty = 2, kind = "expired", depositLost = 4, char = "A-R" }
+  local before = {
+    all = A.Query.Totals(db, "all", nil, NOW), d30 = A.Query.Totals(db, "30d", nil, NOW),
+    acts = #A.Query.Activity(db, "all", nil, NOW), items = A.Query.Items(db, "all", nil, NOW)[1],
+  }
+  local view0 = AR.View(db, nil)
+  eq(view0, db, "archive view is the db itself while nothing is archived")
+  eq(AR.Run(db, 0, NOW).sales, 0, "archive off by 0 months")
+  local moved = AR.Run(db, 3, NOW) -- cutoff 90 days
+  eq(moved.sales, 2, "archived old sales"); eq(moved.purchases, 1, "archived old purchase"); eq(moved.failures, 1, "archived old failure")
+  eq(moved.postings, 1, "archived the old closed posting, not the open one")
+  eq(#db.sales, 1, "live sales left"); eq(#db.purchases, 1, "live purchases left"); eq(db.postings[openOld] ~= nil, true, "open posting stays live")
+  eq(db.postings[oldPost], nil, "old posting left the live map"); eq(AR.PostingByID(db, oldPost).id, oldPost, "archived posting found by id")
+  local months = AR.Months(db)
+  eq(#months >= 1, true, "archive has months"); eq(AR.Counts(db).sales, 2, "archive counts")
+  -- still queryable: all-time totals, activity and items are unchanged
+  local after = A.Query.Totals(db, "all", nil, NOW)
+  for _, k in ipairs({ "gross", "cut", "depositBack", "depositLost", "depositPaid", "spent", "soldQty", "postCount", "net" }) do
+    eq(after[k], before.all[k], "archive keeps all-time " .. k)
+  end
+  eq(A.Query.Totals(db, "30d", nil, NOW).net, before.d30.net, "archive keeps 30d net")
+  eq(#A.Query.Activity(db, "all", nil, NOW), before.acts, "archive keeps activity")
+  local it = A.Query.Items(db, "all", nil, NOW)[1]
+  eq(it.soldQty, before.items.soldQty, "archive keeps item sold"); eq(it.avgBuy, before.items.avgBuy, "archive keeps avg buy")
+  eq(A.Cost.Basis(db, { itemID = 100, name = "Foo" }), 60, "cost basis uses archived purchases")
+  eq(#A.Market.ItemRecords(db, { itemID = 100, name = "Foo" }, nil, "Foo").sales, 3, "item records reach the archive")
+  eq(#A.Market.ItemRecords(db, { itemID = 100, name = "Foo" }, NOW - 30 * DAY, "Foo").sales, 1, "short range stays live")
+  eq(#A.Market.NetSeries(db, nil, NOW, A.Market.Day0()) > 0, true, "net series reaches the archive")
+  local ST = A.Stats.Compute(db, "all", nil, NOW)
+  eq(ST.totals.net, before.all.net, "stats compute over merged data")
+  eq(AR.View(db, NOW - 7 * DAY), db, "view skips the merge for ranges after the archive")
+  -- new records still land in the live list; running again moves nothing
+  eq(AR.Run(db, 3, NOW).sales, 0, "second run moves nothing")
+  sale(1, 100, newPost)
+  eq(#db.sales, 2, "new sale lives"); eq(A.Query.Totals(db, "all", nil, NOW).soldQty, before.all.soldQty + 2, "totals include new and archived")
+  -- restore
+  local back = AR.Restore(db)
+  eq(back.sales, 2, "restored sales"); eq(#db.sales, 4, "live sales after restore"); eq(db.postings[oldPost] ~= nil, true, "posting restored")
+  eq(next(db.archive), nil, "archive empty after restore")
+  eq(A.Query.Totals(db, "all", nil, NOW).gross, before.all.gross + 100, "totals after restore")
+  eq(AR.Setting({ archiveMonths = 6 }), 6, "setting valid"); eq(AR.Setting({ archiveMonths = 5 }), 0, "setting invalid"); eq(AR.Setting({}), 0, "setting default")
+  -- erase clears the archive too
+  AR.Run(db, 3, NOW)
+  A.DB.EraseRecords()
+  eq(next(AHLEDGER_DB.archive), nil, "erase clears the archive")
+end
+
+-- ## Public API v1
+do
+  local V1 = AHLedger.API.v1
+  A.DB.ready = false
+  eq(V1.GetItemStats(100), nil, "api not ready returns nil")
+  fresh()
+  local db = AHLEDGER_DB
+  db.sales[1] = { id = 1, t = NOW - 100, qty = 4, gross = 800, cut = 40, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.sales[2] = { id = 2, t = NOW - 40 * 86400, qty = 1, gross = 300, cut = 15, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.failures[1] = { id = 3, t = NOW - 90, qty = 1, kind = "expired", depositLost = 3, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.purchases[1] = { id = 4, t = NOW - 200, qty = 5, price = 500, itemID = 100, itemName = "Foo", char = "A-R" }
+  eq(V1.GetVersion(), 1, "api version")
+  local st = V1.GetItemStats(100, "7d")
+  eq(st.soldQty, 4, "api sold 7d"); eq(st.avgSell, 200, "api avg sell"); eq(st.avgBuy, 100, "api avg buy"); eq(st.cost, 100, "api cost")
+  eq(st.costSource, "purchases", "api cost source"); eq(st.profitPerUnit, 200 - 10 - 100, "api profit per unit")
+  eq(V1.GetItemStats(100).soldQty, 5, "api default period is all")
+  eq(V1.GetItemStats("|cffffffff|Hitem:100::::::::|h[Foo]|h|r", "7d").soldQty, 4, "api accepts a link")
+  eq(V1.GetItemStats("Foo", "7d").soldQty, 4, "api accepts a name")
+  eq(V1.GetItemStats(100, "bogus").soldQty, 5, "api bad period falls back to all")
+  st.soldQty = 99
+  eq(V1.GetItemStats(100, "7d").soldQty, 4, "api returns copies")
+  eq(math.abs(V1.GetSaleRate(100, "7d") - 4 / 5) < 1e-9, true, "api sale rate")
+  local lu, lt = V1.GetLastSold(100)
+  eq(lu, 200, "api last sold unit"); eq(lt, NOW - 100, "api last sold time")
+  local bu, bt = V1.GetLastBought(100)
+  eq(bu, 100, "api last bought unit"); eq(bt, NOW - 200, "api last bought time")
+  local c, src = V1.GetCostBasis(100)
+  eq(c, 100, "api cost basis"); eq(src, "purchases", "api cost basis source")
+  local pu, pp = V1.GetProfitPerUnit(100, "7d")
+  eq(pu, 90, "api profit per unit call"); eq(math.abs(pp - 90) < 1e-9, true, "api profit pct")
+  eq(V1.GetItemStats(999), nil, "api unknown item"); eq(V1.GetSaleRate(999), nil, "api unknown sale rate")
+  eq(V1.GetItemStats(nil), nil, "api nil item"); eq(V1.GetItemStats({}), nil, "api bad item type"); eq(V1.GetItemStats(""), nil, "api empty name")
+  local tot = V1.GetTotals("7d")
+  eq(tot.gross, 800, "api totals gross"); eq(tot.soldQty, 4, "api totals qty"); eq(V1.GetTotals().gross, 1100, "api totals all")
+  -- an error inside never reaches the caller
+  local realCompute = A.ItemStats.Compute
+  A.ItemStats.Compute = function() error("boom") end
+  eq(V1.GetItemStats(100), nil, "api swallows errors")
+  A.ItemStats.Compute = realCompute
+  -- archived records still count
+  A.Archive.Run(db, 1, NOW)
+  eq(V1.GetItemStats(100).soldQty, 5, "api sees archived records")
+end
 
 -- ## Indicators
 do

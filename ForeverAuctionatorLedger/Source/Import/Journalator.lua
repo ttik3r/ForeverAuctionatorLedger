@@ -53,6 +53,7 @@ end
 -- when the recorder already logged the same mail or posting. Each native record
 -- absorbs at most one imported record.
 local function nativeIndex(db)
+  db = A.Archive.View(db, nil)
   local idx = { sale = {}, buy = {}, fail = {}, post = {} }
   local function add(kind, r)
     if r.src or not r.itemName then return end
@@ -63,7 +64,7 @@ local function nativeIndex(db)
   for _, r in ipairs(db.sales or {}) do add("sale", r) end
   for _, r in ipairs(db.purchases or {}) do add("buy", r) end
   for _, r in ipairs(db.failures or {}) do add("fail", r) end
-  for _, r in pairs(db.postings or {}) do
+  for _, r in pairs(A.Archive.Postings(db) or {}) do
     if r.state ~= "pending" then add("post", r) end
   end
   return idx

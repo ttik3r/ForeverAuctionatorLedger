@@ -1,0 +1,100 @@
+-- Public API for other addons: AHLedger.API.v1. Documented in docs/api.md.
+-- Every call is safe to make at any time (before the database is ready it returns nil), never
+-- raises, and returns plain values or fresh tables the caller may keep. Money is copper.
+local A = AHLedger
+local U = A.Util
+local IS, Q = A.ItemStats, A.Query
+
+local V1 = {}
+A.API = { v1 = V1 }
+
+local PERIODS = { ["7d"] = true, ["30d"] = true, ["90d"] = true, all = true }
+
+-- item: itemID (number), item link, or item name -> { itemID?, name? }; nil when unusable.
+local function resolve(item)
+  if type(item) == "number" then return { itemID = item } end
+  if type(item) ~= "string" or item == "" then return nil end
+  local id = U.ItemIDFromLink(item)
+  if id then return { itemID = id, name = U.NameFromLink(item) } end
+  return { name = item }
+end
+
+local function period(p) return PERIODS[p] and p or "all" end
+
+-- Runs fn(db, item, period) under pcall; nil on any failure or when not ready.
+local function call(item, p, fn)
+  if not A.DB.ready then return nil end
+  local it = resolve(item)
+  if not it then return nil end
+  local ok, a, b = pcall(fn, A.DB.Get(), it, period(p))
+  if ok then return a, b end
+end
+
+local function stats(db, it, p)
+  local startT = p ~= "all" and Q.RangeStart(p, time()) or nil
+  return IS.Compute(db, it, startT)
+end
+
+function V1.GetVersion() return 1 end
+
+-- Per-item numbers over a period ("7d" | "30d" | "90d" | "all", default "all"), or nil.
+-- Fields (nil when unknown): soldQty, gross, cut, avgSell, minSell, maxSell, expired, cancelled,
+-- depositLost, saleRate (0..1), boughtQty, spent, avgBuy, lastSoldT, lastSoldUnit, lastBoughtT,
+-- lastBoughtUnit, cost, costSource ("override"|"purchases"|"mastercraft"), profitPerUnit, profitPct.
+function V1.GetItemStats(item, p)
+  return call(item, p, function(db, it, per)
+    local S = stats(db, it, per)
+    if not S.hasTrades and not S.cost then return nil end
+    return { soldQty = S.soldQty, gross = S.gross, cut = S.cut, avgSell = S.avgSell, minSell = S.minSell,
+      maxSell = S.maxSell, expired = S.expired, cancelled = S.cancelled, depositLost = S.depositLost,
+      saleRate = S.rate, boughtQty = S.boughtQty, spent = S.spent, avgBuy = S.avgBuy,
+      lastSoldT = S.lastSoldT, lastSoldUnit = S.lastSoldUnit, lastBoughtT = S.lastBoughtT,
+      lastBoughtUnit = S.lastBoughtUnit, cost = S.cost, costSource = S.costSource,
+      profitPerUnit = S.profitPerUnit, profitPct = S.profitPct }
+  end)
+end
+
+-- Units sold / (sold + expired + cancelled) as 0..1, or nil without any postings outcome.
+function V1.GetSaleRate(item, p)
+  return call(item, p, function(db, it, per) return stats(db, it, per).rate end)
+end
+
+-- Unit price and time of the last sale, or nil.
+function V1.GetLastSold(item)
+  return call(item, "all", function(db, it, per)
+    local S = stats(db, it, per)
+    return S.lastSoldUnit, S.lastSoldT
+  end)
+end
+
+-- Unit price and time of the last purchase, or nil.
+function V1.GetLastBought(item)
+  return call(item, "all", function(db, it, per)
+    local S = stats(db, it, per)
+    return S.lastBoughtUnit, S.lastBoughtT
+  end)
+end
+
+-- Cost per unit and where it comes from ("override" | "purchases" | "mastercraft"), or nil.
+function V1.GetCostBasis(item)
+  return call(item, "all", function(db, it) return A.Cost.Basis(db, it) end)
+end
+
+-- Profit per unit sold in the period (average sell - AH cut - cost basis) and as percent of the
+-- cost, or nil when the cost or the sales are unknown.
+function V1.GetProfitPerUnit(item, p)
+  return call(item, p, function(db, it, per)
+    local S = stats(db, it, per)
+    return S.profitPerUnit, S.profitPct
+  end)
+end
+
+-- Account-wide totals of a period: gross, cut, depositPaid, depositLost, spent, net (real AH cash
+-- flow), soldQty, saleRate. Respects the characters the user ignores.
+function V1.GetTotals(p)
+  if not A.DB.ready then return nil end
+  local ok, T = pcall(Q.Totals, A.DB.Get(), period(p), nil, time())
+  if not ok then return nil end
+  return { gross = T.gross, cut = T.cut, depositPaid = T.depositPaid, depositLost = T.depositLost,
+    spent = T.spent, net = T.net, soldQty = T.soldQty, saleRate = T.saleRate }
+end

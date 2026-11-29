@@ -75,6 +75,8 @@ AHLedger/
   Locales/                enUS first; mail subjects via Blizzard globals
 ```
 
+Public API and the month archive: see `api.md`.
+
 ## Roadmap
 Goal: replace Journalator for auction house tracking. First reach parity on its AH features, then go past it.
 

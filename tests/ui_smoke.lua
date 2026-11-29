@@ -553,6 +553,20 @@ do
   local ncandles2 = 0
   for _ in pairs(A.DB.Get().candles) do ncandles2 = ncandles2 + 1 end
   check(ncandles2 == ncandles and ncandles > 0, "Reset to defaults erased price candles")
+  -- Data section: archive counts and the restore button
+  click(sp.rows.data, "settings Data")
+  tickSeconds(0.3); checkNoErrors("settings data")
+  check(visibleTexts():find("Archive records older than", 1, true), "Data section lacks the archive setting")
+  local arDb, arSales = A.DB.Get(), #A.DB.Get().sales
+  A.Archive.Run(arDb, 1, time() + 3650 * 86400) -- everything is "old"
+  sp:Refresh()
+  tickSeconds(0.3)
+  check(#arDb.sales == 0 and A.Archive.Counts(arDb).sales == arSales, "archive run did not move the sales")
+  check(visibleTexts():find("Archived:", 1, true), "Data section does not show archived counts")
+  check(#A.Query.Activity(arDb, "all", nil, time()) > 0, "archived records vanished from the activity feed")
+  click(visibleButton("Restore archived records"), "Restore archived records")
+  tickSeconds(0.3); checkNoErrors("archive restore")
+  check(#arDb.sales == arSales and next(arDb.archive) == nil, "restore button did not bring the records back")
   -- the CSV button is off on Settings
   local csvb = visibleButton("CSV")
   check(csvb and not csvb:IsEnabled(), "CSV button should be disabled on the Settings page")

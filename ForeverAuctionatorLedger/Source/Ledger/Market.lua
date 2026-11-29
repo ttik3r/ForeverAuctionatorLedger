@@ -49,6 +49,7 @@ local function recItemID(r) return r.itemID or U.ItemIDFromLink(r.link) end
 -- Items we have records for: map key -> { key, itemID, name, link, sold30, lastT }, plus list.
 -- Records with only a name join the item id seen elsewhere under the same name.
 function M.OurItems(db, now)
+  db = A.Archive.View(db, nil)
   local lists = { db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }
   local nameToID = {}
   for _, list in ipairs(lists) do
@@ -132,6 +133,7 @@ end
 
 -- Our records for an item at or after startT: { sales, purchases, failures }.
 function M.ItemRecords(db, item, startT, baseName)
+  db = A.Archive.View(db, startT)
   local function pick(list)
     local out = {}
     for _, r in ipairs(list or {}) do
@@ -303,6 +305,7 @@ end
 -- startT (nil = first record) up to today. Returns points { day, t, inn, out, net, cum }.
 function M.NetSeries(db, startT, now, day0)
   day0 = day0 or M.Day0()
+  db = A.Archive.View(db, startT)
   local b = {}
   local first
   local function add(r, inn, out)
@@ -314,7 +317,7 @@ function M.NetSeries(db, startT, now, day0)
     if not first or d < first then first = d end
   end
   for _, r in ipairs(db.sales or {}) do add(r, (r.gross or 0) + (r.depositBack or 0), r.cut or 0) end
-  for _, r in ipairs(Q.PostingList(db)) do add(r, 0, r.deposit or 0) end
+  for _, r in ipairs(Q.PostingList(db, startT)) do add(r, 0, r.deposit or 0) end
   for _, r in ipairs(db.purchases or {}) do add(r, 0, r.price or 0) end
   if not first then return {} end
   local today = math.max(M.DayOf(now, day0), first)

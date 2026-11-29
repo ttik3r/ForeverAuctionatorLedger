@@ -24,6 +24,12 @@ function Q.RangeStart(range, now)
   return nil
 end
 
+-- Lower time bound of a range (key or { start, stop }); nil = unbounded.
+function Q.StartOf(range, now)
+  if type(range) == "table" then return range.start end
+  return Q.RangeStart(range, now)
+end
+
 -- Characters hidden from totals and lists (settings.ignoredChars = { [char] = true }).
 function Q.IsIgnored(char)
   local db = A.DB and A.DB.ready and A.DB.Get()
@@ -65,16 +71,19 @@ end
 -- A copy of db holding only the records that pass char / extra (all time), for code that reads
 -- db tables directly (Market.NetSeries).
 function Q.Scoped(db, char, now, extra)
+  db = A.Archive.View(db, nil)
   return { sales = Q.Filter(db.sales, "all", char, now, extra), purchases = Q.Filter(db.purchases, "all", char, now, extra),
     failures = Q.Filter(db.failures, "all", char, now, extra),
     postings = Q.Filter(Q.PostingList(db), "all", char, now, extra), candles = db.candles }
 end
 
 -- Postings as a list (db.postings is keyed by id). Unconfirmed "pending" ones
--- are left out: they were never created on the AH.
-function Q.PostingList(db)
+-- are left out: they were never created on the AH. Archived postings are included when a query
+-- starting at startT (nil = all time) can reach them.
+function Q.PostingList(db, startT)
   local out = {}
-  for _, p in pairs(db.postings or {}) do
+  local src = A.Archive.Reaches(db, startT) and A.Archive.Postings(db) or db.postings
+  for _, p in pairs(src or {}) do
     if p.state ~= "pending" then out[#out + 1] = p end
   end
   table.sort(out, function(a, b) return (a.id or 0) < (b.id or 0) end)
@@ -83,6 +92,7 @@ end
 
 -- Sorted list of auction houses (realm-faction) seen in any record.
 function Q.Houses(db)
+  db = A.Archive.View(db, nil)
   local seen, out = {}, {}
   for _, list in ipairs({ db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }) do
     for _, r in ipairs(list) do
@@ -95,6 +105,7 @@ end
 
 -- Sorted list of characters seen in any record.
 function Q.Chars(db)
+  db = A.Archive.View(db, nil)
   local seen, out = {}, {}
   for _, list in ipairs({ db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }) do
     for _, r in ipairs(list) do
@@ -113,6 +124,8 @@ end
 -- informational numbers only (depositLostExpired / depositLostCancelled) and
 -- must never be added to Out.
 function Q.Totals(db, range, char, now, extra)
+  local start = Q.StartOf(range, now)
+  db = A.Archive.View(db, start)
   local T = { gross = 0, cut = 0, depositBack = 0, depositLost = 0, depositPaid = 0, spent = 0,
     depositLostExpired = 0, depositLostCancelled = 0,
     soldQty = 0, expiredQty = 0, cancelledQty = 0, soldCount = 0, expiredCount = 0,
@@ -124,7 +137,7 @@ function Q.Totals(db, range, char, now, extra)
     T.soldQty = T.soldQty + (r.qty or 0)
     T.soldCount = T.soldCount + 1
   end
-  for _, r in ipairs(Q.Filter(Q.PostingList(db), range, char, now, extra)) do
+  for _, r in ipairs(Q.Filter(Q.PostingList(db, start), range, char, now, extra)) do
     T.depositPaid = T.depositPaid + (r.deposit or 0)
     T.postCount = T.postCount + 1
   end
@@ -182,7 +195,7 @@ Q.SOON_SECONDS = 2 * 3600
 function Q.OpenListings(db, now, char, extra)
   local L = { gold = 0, count = 0, qty = 0, soon = 0, overdue = 0 }
   local open = {}
-  for _, p in ipairs(Q.PostingList(db)) do if p.state == "open" then open[#open + 1] = p end end
+  for _, p in ipairs(Q.PostingList(db, math.huge)) do if p.state == "open" then open[#open + 1] = p end end
   for _, p in ipairs(Q.Filter(open, "all", char, now, extra)) do
     local hours = Q.DURATION_HOURS[p.duration]
     local expires = hours and (p.t or 0) + hours * 3600 or nil
@@ -201,6 +214,7 @@ end
 
 -- Per-item aggregate rows (one per item name).
 function Q.Items(db, range, char, now, extra, sortKey, asc)
+  db = A.Archive.View(db, Q.StartOf(range, now))
   local by, rows = {}, {}
   local function get(r)
     local name = r.itemName or "?"
@@ -290,6 +304,8 @@ Q.KINDS = { "sold", "bought", "posted", "expired", "cancelled" }
 -- amount = inn - out (nil for expired / cancelled). Row fields: id, kind, t, itemName, link,
 -- itemID, qty, unit, inn, out, amount, char, depositLost (failures).
 function Q.Activity(db, range, char, now, extra)
+  local start = Q.StartOf(range, now)
+  db = A.Archive.View(db, start)
   local out = {}
   local function add(kind, r, e)
     e.kind, e.id, e.t, e.itemName, e.link = kind, r.id, r.t, r.itemName or "?", r.link
@@ -307,7 +323,7 @@ function Q.Activity(db, range, char, now, extra)
   for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do
     add("bought", r, { unit = r.unit or 0, out = r.price or 0, seller = r.seller })
   end
-  for _, r in ipairs(Q.Filter(Q.PostingList(db), range, char, now, extra)) do
+  for _, r in ipairs(Q.Filter(Q.PostingList(db, start), range, char, now, extra)) do
     add("posted", r, { unit = r.unit or 0, out = r.deposit or 0 })
   end
   for _, r in ipairs(Q.Filter(db.failures, range, char, now, extra)) do
