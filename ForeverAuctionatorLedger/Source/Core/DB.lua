@@ -19,13 +19,14 @@ local function defaults()
     pendingPurchase = {}, -- {t, event, char}
     candles = {},      -- [itemKey][day] = {o, h, l, c, n, a}, see Recorder/Prices
     importedKeys = {}, -- [key] = true, records imported from Journalator
+    gold = {},         -- [char][unixDay] = copper held at the end of that day, see Recorder/Gold
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
   }
 end
 
 -- UI v2: one global range for every page, five pages. Old keys map to the closest new one.
 DB.PAGE_KEYS = { "desk", "market", "activity", "items", "deals" }
-local RANGE_OK = { ["7d"] = true, ["30d"] = true, ["90d"] = true, all = true }
+local RANGE_OK = { session = true, today = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, reset = true, all = true }
 local PAGE_MAP = { summary = "desk", sales = "activity", purchases = "activity", postings = "activity",
   failures = "activity" }
 
@@ -40,7 +41,6 @@ function DB.MigrateSettings(s)
   s.skin = skin
   s.settingsOpen, s.settingsSections = nil, nil -- the docked panel is gone; Settings is a page
   local r = s.range
-  if r == "today" then r = "7d" end
   if not RANGE_OK[r] then r = RANGE_OK[s.marketRange] and s.marketRange or nil end
   s.range, s.marketRange = r, nil
   local tab = PAGE_MAP[s.defaultTab] or s.defaultTab
@@ -88,6 +88,8 @@ function DB.EraseRecords()
   AHLEDGER_DB = defaults()
   AHLEDGER_DB.settings = old.settings or AHLEDGER_DB.settings
   AHLEDGER_DB.candles = old.candles or AHLEDGER_DB.candles
+  AHLEDGER_DB.gold = old.gold or AHLEDGER_DB.gold
+  AHLEDGER_DB.sessionStart = old.sessionStart
   DB.ready = true
   if A.Data then A.Data.Changed() end
 end

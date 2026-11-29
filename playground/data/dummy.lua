@@ -178,7 +178,7 @@ function D.buildLedger(seed)
     if i.base < 3000 and it[2] ~= "Ruined Leather Scraps" then bought[#bought + 1] = i end
   end
   local db = { version = 1, nextId = 1, postings = {}, sales = {}, purchases = {}, failures = {}, costOverrides = {},
-    settings = {}, soldNotices = {}, seenMail = {}, pendingPurchase = {}, candles = {}, importedKeys = {} }
+    settings = {}, soldNotices = {}, seenMail = {}, pendingPurchase = {}, candles = {}, importedKeys = {}, gold = {} }
   local id = 0
   local NOW = PG.BASE
   local day0, today = D.day0(), D.today()
@@ -257,6 +257,16 @@ function D.buildLedger(seed)
       byDay[today - ago] = { o = math.floor(o), h = e.maxSeen, l = e.minSeen, c = math.floor(c), n = 3 + math.floor(rnd() * 4), a = e.available }
     end
     db.candles[key] = byDay
+  end
+  -- gold held per character, one snapshot per day for 90 days (random walk with a drift)
+  local unixToday = math.floor(NOW / DAY)
+  for ci, c in ipairs(CHARS) do
+    local g, days = (ci == 1 and 52000 or 18000) * 100, {}
+    for ago = 89, 0, -1 do
+      g = math.max(10000, g + math.floor((rnd() - 0.42) * 3000 * 100))
+      days[unixToday - ago] = g
+    end
+    db.gold[c] = days
   end
   return db
 end

@@ -145,10 +145,10 @@ function UI.CreateMarketView(parent, ctx)
     if isHeader then
       row.head:SetText(data.text:upper())
     elseif data.kind == "gold" then
-      row.icon.tex:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
-      row.name:SetText(S.Color("Your AH gold", "gold"))
+      row.icon.tex:SetTexture(data.key == M.WALLET_KEY and "Interface\\Icons\\INV_Misc_Bag_08" or "Interface\\Icons\\INV_Misc_Coin_01")
+      row.name:SetText(S.Color(data.key == M.WALLET_KEY and "Your gold" or "Your AH gold", "gold"))
       local v = data.price
-      row.price:SetText(v and S.Signed(v) or "")
+      row.price:SetText(v and (data.key == M.WALLET_KEY and U.CoinsShort(v) or S.Signed(v)) or "")
       row.pct:SetText("")
       row.pct24:SetText("")
     else
@@ -193,7 +193,7 @@ function UI.CreateMarketView(parent, ctx)
   end)
   local pinButton = S.Button(head, "Pin", 56, 22)
   pinButton:SetPoint("RIGHT", modeButton, "LEFT", -4, 0)
-  pinButton:SetScript("OnClick", function() if mv.sel and mv.sel ~= M.GOLD_KEY then mv:TogglePin(mv.sel) end end)
+  pinButton:SetScript("OnClick", function() if mv.sel and not M.IsSpecialKey(mv.sel) then mv:TogglePin(mv.sel) end end)
   nameFS:SetPoint("RIGHT", pinButton, "LEFT", -8, 0)
 
   -- Stats strip: six label / value pairs
@@ -271,7 +271,10 @@ function UI.CreateMarketView(parent, ctx)
     local gold = { kind = "gold", key = M.GOLD_KEY }
     local net = M.NetSeries(scoped(db, now), startT, now, M.Day0())
     gold.price = net[#net] and net[#net].cum or nil
-    local rows = { gold, { kind = "header", text = "Watchlist" } }
+    local wallet = { kind = "gold", key = M.WALLET_KEY }
+    local ws = A.Wallet.Series(db, UI.state.char, nil, now)
+    wallet.price = ws[#ws] and ws[#ws].value or nil
+    local rows = { gold, wallet, { kind = "header", text = "Watchlist" } }
     for _, key in ipairs(list) do rows[#rows + 1] = rowFor(resolve(key, ours), startT, pinnedSet) end
     if #list == 0 then rows[#rows + 1] = { kind = "header", text = "Nothing pinned yet" } end
     local q = self.query or ""
@@ -441,6 +444,29 @@ function UI.CreateMarketView(parent, ctx)
     local db, now = A.DB.Get(), time()
     local startT = M.StartT(range(), now)
     local sel = self.sel
+    if sel == M.WALLET_KEY then
+      local spec, series = A.Chart.WalletSpec(db, UI.state.char, startT, now)
+      chart:SetData(spec)
+      nameFS:SetText(S.Color("Your gold", "gold"))
+      hicon.tex:SetTexture("Interface\\Icons\\INV_Misc_Bag_08")
+      local R = A.Wallet.Summary(series)
+      priceFS:SetText(R and U.CoinsShort(R.last) or S.Color("no data", "dim"))
+      if R and R.diff ~= 0 then
+        changeFS:SetText(S.Signed(R.diff) .. (R.pct and ("  " .. S.Color(M.PctText(R.pct), R.diff > 0 and "green" or "red")) or ""))
+      else
+        changeFS:SetText("")
+      end
+      local chars = A.Wallet.Chars(db, UI.state.char)
+      cell(1, "Now", R and U.CoinsShort(R.last))
+      cell(2, "Change", R and S.Signed(R.diff))
+      cell(3, "High", R and U.CoinsShort(R.high))
+      cell(4, "Low", R and U.CoinsShort(R.low))
+      cell(5, "Characters", tostring(#chars))
+      cell(6, "Since", series[1] and date("%m/%d", series[1].t))
+      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText("")
+      chart.frame:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
+      return
+    end
     if sel == M.GOLD_KEY then
       local spec, series = A.Chart.GoldSpec(scoped(db, now), startT, now)
       chart:SetData(spec)
@@ -553,6 +579,12 @@ function UI.CreateMarketView(parent, ctx)
     local db, now = A.DB.Get(), time()
     local startT = M.StartT(range(), now)
     local lines = {}
+    if self.sel == M.WALLET_KEY then
+      for _, p in ipairs(A.Wallet.Series(db, UI.state.char, startT, now)) do
+        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.value, p.change }
+      end
+      return Q.CSV({ "Date", "Gold", "Change" }, lines)
+    end
     if self.sel == M.GOLD_KEY then
       for _, p in ipairs(M.NetSeries(scoped(db, now), startT, now, M.Day0())) do
         lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.inn, p.out, p.net, p.cum }

@@ -79,6 +79,11 @@ Public API and the month archive: see `api.md`.
 
 Deals page modes (`Source/Ledger/Deals.lua`): Flips (profitable at the current price) and Restock (the same candidates with fewer than `settings.restockLevel` units in bags and bank; the shopping list "Ledger Restock" asks for the missing quantity at the target buy price). The page also shows the value of stock on hand at current Auctionator prices. Not built: deal flags on Auctionator's own search results (needs Auctionator internals, see Open questions).
 
+## Time filters and wallet curve
+Global range: 7d, 30d, 90d, All as buttons; Session, Today and Reset (since the weekly reset) under "More" (`Market.RANGES`, `Query.RangeStart`). Session starts at login and survives `/reload` (`AHLEDGER_DB.sessionStart`). The weekly reset comes from `C_DateAndTime.GetSecondsUntilWeeklyReset()` when present, else the US schedule (Tuesday 15:00 UTC, to verify in game).
+
+`Recorder/Gold.lua` writes the current character's money to `AHLEDGER_DB.gold[char][unixDay]` (PLAYER_MONEY, login, logout; last value of the day wins; 800 days kept). Market's "Your gold" row charts it (`Ledger/Wallet.lua`): the account total (ignored characters left out) or the character picked in Filters, with daily change bars. A character first seen later counts with its first value before that day, so a new alt is not a jump.
+
 ## Roadmap
 Goal: replace Journalator for auction house tracking. First reach parity on its AH features, then go past it.
 

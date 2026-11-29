@@ -260,6 +260,34 @@ local gold = rowWhere(function(d) return d.kind == "gold" end)
 click(gold, "Your AH gold row")
 check(mv.sel == A.Market.GOLD_KEY, "gold row did not select __gold")
 tickSeconds(0.5); checkNoErrors("gold")
+-- Wallet row: gold held over time (account, then one character)
+local wrow = rowWhere(function(d) return d.kind == "gold" and d.key == A.Market.WALLET_KEY end)
+click(wrow, "Your gold row")
+check(mv.sel == A.Market.WALLET_KEY, "wallet row did not select __wallet")
+tickSeconds(0.5); checkNoErrors("wallet")
+check(visibleTexts():find("Your gold", 1, true) and visibleTexts():find("CHARACTERS", 1, true), "wallet view not drawn")
+do
+  local fe = openMenu(view.filters, "Filters (wallet)")
+  click(menuEntry(fe, "Aldric-Stormrage"), "filter one character")
+  tickSeconds(0.3); checkNoErrors("wallet one character")
+  check(#A.Wallet.Chars(A.DB.Get(), A.UI.state.char) == 1, "wallet per character should cover one character")
+  fe = openMenu(view.filters, "Filters (wallet again)")
+  click(menuEntry(fe, "All characters"), "filter all characters")
+  tickSeconds(0.3)
+end
+-- time filters: Session, Today, Since reset through the More menu, every page
+for _, r in ipairs({ { "This session", "session" }, { "Today", "today" }, { "Since weekly reset", "reset" } }) do
+  local entries = openMenu(view.moreRange, "More range menu")
+  click(menuEntry(entries, r[1]), "range " .. r[1])
+  check(A.UI.Range() == r[2], "range " .. r[2] .. " not set")
+  check(view.moreRange:GetText() ~= "More", "More button should show the active range")
+  for _, p in ipairs({ { "Desk", "desk" }, { "Market", "market" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Stats", "stats" } }) do
+    goTo(p[1], p[2]); checkNoErrors("range " .. r[2] .. " " .. p[2])
+  end
+  goTo("Market", "market")
+end
+click(visibleButton("30d"), "range 30d again")
+check(view.moreRange:GetText() == "More", "More button should reset when a button range is chosen")
 click(itemRow, "market item row (again)")
 local search = visibleSearch()
 check(search, "market search box not found")

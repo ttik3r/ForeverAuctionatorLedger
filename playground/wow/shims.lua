@@ -152,6 +152,7 @@ GetLocale = function() return "enUS" end
 GetRealmName = function() return "Stormrage" end
 UnitName = function() return "Aldric" end
 UnitFactionGroup = function() return "Alliance" end
+GetMoney = function() return 5200000 end
 GetCursorPosition = function() return PG.mx or 0, PG.my or 0 end
 PlaySound = noop
 SOUNDKIT = setmetatable({}, { __index = function() return 0 end })
