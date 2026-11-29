@@ -5,7 +5,8 @@ local UI = A.UI
 local M = A.Market
 local Q = A.Query
 local U = A.Util
-local H = A.History
+-- Looked up per call: AuctionatorHistory.lua may load after this file.
+local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
 local LEFT_W = 250
 local ROW_H = 22

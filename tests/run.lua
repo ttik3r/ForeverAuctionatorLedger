@@ -525,5 +525,21 @@ do
   eq(U.CoinsShort(-500):sub(1, 1), "-", "coins short negative")
 end
 
+do -- .toc order: a file that captures A.X at load must load after the file defining A.X
+  local defined, ok = {}, true
+  for line in io.lines("AuctionatorLedgerForever/AuctionatorLedgerForever.toc") do
+    local path = line:match("^(Source/.-%.lua)%s*$")
+    if path then
+      local src = io.open("AuctionatorLedgerForever/" .. path):read("*a")
+      for mod in src:gmatch("\nlocal %w+ = A%.(%u%w*)%s*\n") do
+        if not defined[mod] and mod ~= "UI" then ok = false; print("  load order: " .. path .. " uses A." .. mod .. " before it is defined") end
+      end
+      for mod in src:gmatch("\nA%.(%u%w*) = ") do defined[mod] = true end
+      for mod in src:gmatch("\nlocal %w+ = {}\nA%.(%u%w*) = ") do defined[mod] = true end
+    end
+  end
+  eq(true, ok, "toc load order satisfies module captures")
+end
+
 print(string.format("%d checks, %d failed", count, fails))
 os.exit(fails == 0 and 0 or 1)
