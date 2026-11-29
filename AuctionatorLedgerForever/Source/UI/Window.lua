@@ -36,6 +36,10 @@ local function create()
   if not f then error("no usable frame template") end
 
   f:SetFrameStrata("HIGH")
+  -- Toplevel: comes to the front when shown or clicked, so other addon windows in the
+  -- same strata don't interleave with ours (their text showing through our panels).
+  f:SetToplevel(true)
+  f:HookScript("OnShow", function(self) self:Raise() end)
   f:SetMovable(true)
   f:EnableMouse(true)
   f:SetClampedToScreen(true)
