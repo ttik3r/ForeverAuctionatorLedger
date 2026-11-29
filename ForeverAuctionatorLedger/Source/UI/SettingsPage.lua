@@ -313,6 +313,14 @@ local function buildSections(add)
     b.y = b.y - 34
     local imp = b:button("Import Journalator history", function() A.JImport.Run() end)
     b.reg(function() imp:SetEnabled((A.JImport.Available()) and not A.JImport.running) end)
+    b:button("Import TSM Accounting CSV...", function() A.UI.ShowTSMImport() end)
+    local undo = b:button("Undo last import", function()
+      local c = A.ImportLog.Undo(A.DB.Get())
+      if c then A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings removed",
+        A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings)) end
+    end)
+    b.reg(function() undo:SetEnabled(A.ImportLog.Last(A.DB.Get()) ~= nil) end)
+    b:note("Undo removes the records the last import added (Journalator or TSM). Records imported by older versions cannot be undone.")
     local choices = {}
     for _, m in ipairs(A.Archive.CHOICES) do
       choices[#choices + 1] = { value = m, text = m == 0 and "Never" or (m .. " months") }

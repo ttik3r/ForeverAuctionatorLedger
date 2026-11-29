@@ -30,7 +30,9 @@ Source/Ledger/API.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
+Source/Import/Log.lua
 Source/Import/Journalator.lua
+Source/Import/TSM.lua
 Source/Recorder/Posting.lua
 Source/Recorder/System.lua
 Source/Recorder/Purchase.lua

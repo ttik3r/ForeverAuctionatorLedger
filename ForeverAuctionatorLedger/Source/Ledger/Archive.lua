@@ -122,6 +122,9 @@ end
 
 local cache = setmetatable({}, { __mode = "k" })
 
+-- Call after records were removed from or added to archive buckets directly (import undo).
+function AR.Invalidate() version = version + 1 end
+
 -- db, or a merged view of db when a query starting at startT (nil = all time) can reach archived
 -- records. A view has sales, purchases and failures merged; everything else reads through to db.
 -- Archived postings are reached with Postings / PostingByID.

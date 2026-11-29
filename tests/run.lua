@@ -19,7 +19,7 @@ function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subj
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
 for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Posting",
-  "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
+  "Import/Log", "Import/Journalator", "Import/TSM", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 
@@ -448,6 +448,90 @@ fresh()
 local bad = { { id = "x", logs = { Invoices = { { invoiceType = "weird", itemName = "A", time = NOW, source = src() }, {} },
   Failures = { { failedType = "expired", itemName = "A", count = 1, time = NOW } } } } }
 eq(J.Map(bad).stats.invalid, 3, "j invalid entries")
+-- Undo of the last import (Journalator)
+fresh()
+A.Match.RecordSale({ itemName = "Native", qty = 1, gross = 5, cut = 0, depositBack = 0, t = NOW - 100 })
+J.Import(fixture())
+eq(#AHLEDGER_DB.sales, 2, "undo setup sales"); eq(#AHLEDGER_DB.imports, 1, "import logged"); eq(AHLEDGER_DB.imports[1].n, 9, "import log count")
+eq(A.ImportLog.Describe(A.ImportLog.Last(AHLEDGER_DB)):find("Journalator, 9 records", 1, true) ~= nil, true, "import log text")
+do
+  local keys = 0; for _ in pairs(AHLEDGER_DB.importedKeys) do keys = keys + 1 end
+  eq(keys, 9, "import keys stored")
+  local c = A.ImportLog.Undo(AHLEDGER_DB)
+  eq(c.sales, 1, "undo removed sales"); eq(c.purchases, 1, "undo removed purchases"); eq(c.failures, 3, "undo removed failures"); eq(c.postings, 4, "undo removed postings")
+  eq(#AHLEDGER_DB.sales, 1, "undo keeps native records"); eq(AHLEDGER_DB.sales[1].itemName, "Native", "undo kept the native sale")
+  keys = 0; for _ in pairs(AHLEDGER_DB.importedKeys) do keys = keys + 1 end
+  eq(keys, 0, "undo forgets keys"); eq(#AHLEDGER_DB.imports, 0, "undo pops the log"); eq(A.ImportLog.Undo(AHLEDGER_DB), nil, "undo with nothing")
+  J.Import(fixture()); eq(#AHLEDGER_DB.sales, 2, "re-import after undo")
+  -- archived imported records are undone too
+  A.Archive.Run(AHLEDGER_DB, 1, NOW + 400 * 86400)
+  eq(#AHLEDGER_DB.sales, 0, "archived for the test")
+  A.ImportLog.Undo(AHLEDGER_DB)
+  local left = 0
+  for _, m in pairs(AHLEDGER_DB.archive) do left = left + #m.sales + #m.purchases + #m.failures end
+  eq(left, 1, "undo reaches the archive (only the native sale stays)")
+end
+
+-- TSM Accounting CSV import (synthetic file)
+do
+  local T = A.TSMImport
+  local csv = table.concat({
+    "itemString,stackSize,quantity,price,otherPlayer,player,time,source",
+    "i:2771,20,20,500,Buyer,Jandro,1799990000,Auction",
+    'i:2772::0,1,3,"1,200",Buyer2,Alt-Realm,1799990100,Auction',
+    "i:2447,5,5,40,,Jandro,1799990200,Vendor",
+    "i:765,1,2,60,Other,Jandro,2027-01-15 10:30:00,Auction",
+    "garbage",
+    "i:9999,1,0,10,X,Jandro,1799990300,Auction",
+  }, "\n")
+  fresh()
+  local plan, why = T.Map(csv, "sale")
+  eq(plan.stats.sales, 2, "tsm sales"); eq(plan.stats.skipped, 1, "tsm vendor row skipped"); eq(plan.stats.invalid, 3, "tsm invalid rows")
+  eq(plan.sales[1].itemID, 2771, "tsm item id"); eq(plan.sales[1].gross, 10000, "tsm gross is price x quantity"); eq(plan.sales[1].cut, 0, "tsm cut unknown")
+  eq(plan.sales[1].char, "Jandro-Realm", "tsm char gets the realm"); eq(plan.sales[1].src, "tsm", "tsm src"); eq(plan.sales[1].buyer, "Buyer", "tsm buyer")
+  eq(plan.sales[2].t, 1799990000 + 0 > 0 and T.ParseDate("2027-01-15 10:30:00") or 0, "tsm date column")
+  eq(plan.sales[2].qty, 2, "tsm qty"); eq(plan.sales[2].itemName, "Item 765", "tsm placeholder name")
+  eq(T.Map("", "sale"), nil, "tsm empty text"); eq(select(2, T.Map("a,b\n1,2", "sale")) ~= nil, true, "tsm needs columns")
+  -- no kind: rows are invalid without a type column or a hint
+  eq(T.Map(csv, nil).stats.sales, 0, "tsm needs a kind")
+  -- type column decides per row; quoted number with a comma is not a price
+  local mixed = table.concat({ "Item,Quantity,Price,Player,Time,Type",
+    "Tin Ore,10,100,Jandro,1799990000,Sale", "Tin Ore,10,90,Jandro,1799990500,Buy", "Tin Ore,5,0,Jandro,1799990600,Expired",
+    "Tin Ore,5,0,Jandro,1799990700,Cancelled" }, "\n")
+  local pm = T.Map(mixed, nil)
+  eq(pm.stats.sales, 1, "tsm typed sale"); eq(pm.stats.purchases, 1, "tsm typed buy"); eq(pm.stats.failures, 2, "tsm typed failures")
+  eq(pm.purchases[1].price, 900, "tsm buy total"); eq(pm.purchases[1].unit, 90, "tsm buy unit"); eq(pm.failures[1].kind, "expired", "tsm failure kind")
+  eq(pm.sales[1].itemName, "Tin Ore", "tsm name column")
+  -- semicolon and tab delimiters, link items
+  eq(T.Map("item;quantity;price;time\nTin Ore;2;50;1799990000", "sale").stats.sales, 1, "tsm semicolons")
+  eq(T.Map("item\tquantity\tprice\ttime\nTin Ore\t2\t50\t1799990000", "buy").stats.purchases, 1, "tsm tabs")
+  eq(T.Map("item,quantity,price,time\n|cffffffff|Hitem:2771::::|h[Tin Ore]|h|r,2,50,1799990000", "sale").sales[1].itemID, 2771, "tsm link item")
+  eq(T.ParseTime("1799990000000"), 1799990000, "tsm ms time"); eq(T.ParseDate("1970-01-02"), 86400, "tsm date math")
+  eq(T.ParseDate("2000-03-01 00:00:00"), 951868800, "tsm date math leap year")
+  -- import, dedupe, undo
+  local st = T.Run(csv, "sale")
+  eq(#AHLEDGER_DB.sales, 2, "tsm import writes"); eq(AHLEDGER_DB.sales[1].imp, 1, "tsm records carry the import id")
+  eq(AHLEDGER_DB.imports[1].source, "tsm", "tsm logged")
+  T.Run(csv, "sale"); eq(#AHLEDGER_DB.sales, 2, "tsm re-import adds nothing"); eq(#AHLEDGER_DB.imports, 1, "empty import not logged")
+  eq(T.Map(csv, "sale").stats.dup, 2, "tsm re-import counted as dup")
+  A.ImportLog.Undo(AHLEDGER_DB); eq(#AHLEDGER_DB.sales, 0, "tsm undo"); T.Run(csv, "sale"); eq(#AHLEDGER_DB.sales, 2, "tsm import after undo")
+  -- identical rows in one file stay distinct
+  fresh()
+  local twin = "item,quantity,price,time\nTin Ore,2,50,1799990000\nTin Ore,2,50,1799990000"
+  eq(T.Map(twin, "sale").stats.sales, 2, "tsm identical rows kept")
+  -- skip what our recorder already logged (amount may be gross or net of the cut)
+  fresh()
+  A.Match.RecordSale({ itemName = "Tin Ore", qty = 2, gross = 100, cut = 5, depositBack = 0, t = 1799990000 + 600 })
+  A.Match.RecordSale({ itemName = "Tin Ore", qty = 4, gross = 400, cut = 20, depositBack = 0, t = 1799990000 + 700 })
+  local nat = T.Map("item,quantity,price,time\nTin Ore,2,50,1799990000\nTin Ore,4,95,1799990000", "sale")
+  eq(nat.stats.native, 2, "tsm skips native records (gross and net amounts)"); eq(nat.stats.sales, 0, "tsm native none left")
+  -- pretend failure rows through a journalator-imported record: all earlier imports count too
+  fresh()
+  J.Import(fixture())
+  local over = T.Map("item,quantity,price,time\nTin Ore,10,100,1799990000\nTin Ore,10,100," .. (NOW - 5000), "sale")
+  eq(over.stats.native, 1, "tsm dedupes against journalator imports")
+end
+
 -- Availability messages without Journalator
 fresh()
 JOURNALATOR_ARCHIVE, JOURNALATOR_LOGS = nil, nil

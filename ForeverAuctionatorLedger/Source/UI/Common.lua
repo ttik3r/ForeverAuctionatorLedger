@@ -108,3 +108,99 @@ function UI.ShowExport(text)
   exportFrame.edit:SetFocus()
   exportFrame.edit:HighlightText()
 end
+
+-- Paste box for a TSM Accounting CSV: kind for rows without a Type column, Preview and Import.
+local importFrame
+function UI.ShowTSMImport()
+  if not importFrame then
+    local ok, d = pcall(CreateFrame, "Frame", "AHLedgerImportFrame", UIParent, "BasicFrameTemplateWithInset")
+    if not ok then d = CreateFrame("Frame", "AHLedgerImportFrame", UIParent) end
+    d:SetSize(560, 400)
+    d:SetPoint("CENTER")
+    d:SetFrameStrata("FULLSCREEN_DIALOG")
+    d:EnableMouse(true)
+    local title = d.TitleText or (d.TitleContainer and d.TitleContainer.TitleText)
+    local caption = "Import TSM Accounting CSV"
+    if d.SetTitle then d:SetTitle(caption) elseif title then title:SetText(caption) end
+    local function button(text, w)
+      local okb, b = pcall(CreateFrame, "Button", nil, d, "UIPanelButtonTemplate")
+      if not okb then b = CreateFrame("Button", nil, d) end
+      b:SetSize(w, 22)
+      if b.SetText then b:SetText(text) end
+      return b
+    end
+    local help = d:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    help:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -32)
+    help:SetPoint("TOPRIGHT", d, "TOPRIGHT", -16, -32)
+    help:SetJustifyH("LEFT")
+    help:SetText("Paste the CSV text below (Ctrl+V). Rows without a Type column are imported as:")
+    d.kind = "sale"
+    local sales, buys = button("Sales", 90), button("Purchases", 90)
+    sales:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -52)
+    buys:SetPoint("LEFT", sales, "RIGHT", 6, 0)
+    local current = d:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    current:SetPoint("LEFT", buys, "RIGHT", 10, 0)
+    local function setKind(k)
+      d.kind = k
+      current:SetText(k == "sale" and "Now: sales" or "Now: purchases")
+      if sales.SetEnabled then sales:SetEnabled(k ~= "sale"); buys:SetEnabled(k ~= "buy") end
+      d:Preview()
+    end
+    sales:SetScript("OnClick", function() setKind("sale") end)
+    buys:SetScript("OnClick", function() setKind("buy") end)
+    local sf = CreateFrame("ScrollFrame", nil, d, "UIPanelScrollFrameTemplate")
+    sf:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -82)
+    sf:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -36, 76)
+    local eb = CreateFrame("EditBox", nil, sf)
+    eb:SetMultiLine(true)
+    eb:SetFontObject(ChatFontNormal or GameFontHighlight)
+    eb:SetWidth(500)
+    eb:SetAutoFocus(false)
+    eb:SetScript("OnEscapePressed", function() d:Hide() end)
+    eb:SetScript("OnTextChanged", function() if d.Preview then d:Preview() end end)
+    sf:SetScrollChild(eb)
+    d.edit = eb
+    local status = d:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    status:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 16, 44)
+    status:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 44)
+    status:SetJustifyH("LEFT")
+    d.status = status
+    local import = button("Import", 100)
+    import:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 14)
+    local undo = button("Undo last import", 130)
+    undo:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 16, 14)
+    d.import, d.undo = import, undo
+    function d:Preview()
+      local text = self.edit:GetText() or ""
+      if not text:find("%S") then self.status:SetText(""); self.import:SetEnabled(false); return end
+      local plan, why = A.TSMImport.Map(text, self.kind)
+      if not plan then self.status:SetText(why or "") ; self.import:SetEnabled(false); return end
+      local st = plan.stats
+      self.status:SetText("Would add " .. A.TSMImport.Summary(st))
+      self.import:SetEnabled(st.sales + st.purchases + st.failures > 0)
+    end
+    function d:RefreshUndo()
+      local last = A.ImportLog.Last(A.DB.Get())
+      self.undo:SetEnabled(last ~= nil)
+    end
+    import:SetScript("OnClick", function()
+      local stats, why = A.TSMImport.Run(d.edit:GetText() or "", d.kind, function() d:Preview(); d:RefreshUndo() end)
+      if not stats then d.status:SetText(why or "") end
+    end)
+    undo:SetScript("OnClick", function()
+      local c = A.ImportLog.Undo(A.DB.Get())
+      if c then
+        A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings removed",
+          A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings))
+      end
+      d:Preview(); d:RefreshUndo()
+    end)
+    table.insert(UISpecialFrames, "AHLedgerImportFrame")
+    importFrame = d
+    setKind("sale")
+  end
+  importFrame:Show()
+  importFrame:RefreshUndo()
+  importFrame:Preview()
+  importFrame.edit:SetFocus()
+end
