@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1031,6 +1031,59 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     GetMoney = nil; fresh()
   end
 
+  -- tags
+  do
+    local Tg = A.Tags
+    fresh()
+    local d6 = AHLEDGER_DB
+    eq(Tg.Create(d6, "  Herbs  "), "Herbs", "tag create trims"); eq(Tg.Create(d6, "herbs"), nil, "tag names are unique ignoring case")
+    eq(select(2, Tg.Create(d6, "   ")), "A tag needs a name.", "tag needs a name")
+    eq(Tg.Clean(string.rep("x", 40)), string.rep("x", 24), "tag name capped"); eq(Tg.Clean("a|cffff0000b"), "acffff0000b", "tag name strips pipes")
+    Tg.Create(d6, "Flips")
+    eq(table.concat(Tg.List(d6), ","), "Flips,Herbs", "tags sorted")
+    local ore, plain = { itemID = 2771, itemName = "Tin Ore" }, { itemName = "Mystery" }
+    eq(Tg.Set(d6, "Herbs", ore, true), true, "tag an item"); eq(Tg.Has(d6, "Herbs", ore), true, "item has the tag")
+    eq(Tg.Has(d6, "Herbs", { itemID = 2771 }), true, "tag matches by id alone"); eq(Tg.Has(d6, "Flips", ore), false, "other tag empty")
+    eq(Tg.Set(d6, "herbs", plain, true), true, "tag lookup ignores case"); eq(Tg.Has(d6, "Herbs", { itemName = "Mystery" }), true, "name-only tag")
+    eq(Tg.Has(d6, "Herbs", { itemID = 5, itemName = "Mystery" }), true, "name key still matches when an id appears")
+    Tg.Set(d6, "Herbs", { itemID = 9, itemName = "Mystery" }, true)
+    eq(d6.tags.Herbs["n:Mystery"], nil, "name key replaced by the id key"); eq(d6.tags.Herbs["9"], true, "id key stored")
+    eq(Tg.Count(d6, "Herbs"), 2, "tag count"); eq(Tg.Set(d6, "nope", ore, true), false, "tag unknown")
+    Tg.Set(d6, "Herbs", ore, false); eq(Tg.Has(d6, "Herbs", ore), false, "untag")
+    Tg.Set(d6, "Flips", ore, true); eq(table.concat(Tg.TagsOf(d6, ore), ","), "Flips", "tags of an item")
+    eq(Tg.Rename(d6, "Flips", "Quick flips"), "Quick flips", "tag rename"); eq(Tg.Has(d6, "Quick flips", ore), true, "rename keeps items")
+    eq(select(2, Tg.Rename(d6, "Quick flips", "HERBS")), "There is already a tag called Herbs.", "rename clash")
+    eq(Tg.Rename(d6, "Quick flips", "QUICK FLIPS"), "QUICK FLIPS", "rename to another case of itself")
+    -- filter through Query
+    fresh()
+    d6 = AHLEDGER_DB
+    d6.sales[1] = { id = 1, t = NOW - 100, qty = 10, gross = 1000, cut = 50, itemID = 2771, itemName = "Tin Ore", char = "A-R" }
+    d6.sales[2] = { id = 2, t = NOW - 90, qty = 5, gross = 300, cut = 15, itemName = "Linen Cloth", char = "A-R" }
+    d6.sales[3] = { id = 3, t = NOW - 80, qty = 1, gross = 77, cut = 3, itemID = 999, itemName = "Other", char = "A-R" }
+    d6.failures[1] = { id = 1, t = NOW - 70, qty = 5, kind = "expired", itemName = "Linen Cloth", char = "A-R" }
+    Tg.Create(d6, "Mats"); Tg.Set(d6, "Mats", { itemID = 2771, itemName = "Tin Ore" }, true); Tg.Set(d6, "Mats", { itemName = "Linen Cloth" }, true)
+    local ex = { tagMatch = Tg.Matcher(d6, "Mats") }
+    eq(A.Query.Totals(d6, "all", nil, NOW, ex).gross, 1300, "tag filter totals")
+    eq(#A.Query.Items(d6, "all", nil, NOW, ex, "net", false), 2, "tag filter items")
+    eq(#A.Query.Activity(d6, "all", nil, NOW, ex), 3, "tag filter activity")
+    eq(A.Query.Totals(d6, "all", nil, NOW, nil).gross, 1377, "no tag no filter"); eq(Tg.Matcher(d6, nil), nil, "no matcher without tag"); eq(Tg.Matcher(d6, "gone"), nil, "no matcher for unknown tag")
+    -- per-tag totals
+    Tg.Create(d6, "Empty")
+    local tt = Tg.Totals(d6, "all", nil, NOW, nil)
+    eq(#tt, 2, "totals per tag"); eq(tt[1].name, "Mats", "totals sorted by gross"); eq(tt[1].gross, 1300, "tag gross"); eq(tt[1].items, 2, "tag items")
+    eq(math.abs(tt[1].saleRate - 15 / 20) < 1e-9, true, "tag sale rate"); eq(tt[1].profitItems, 0, "tag profit needs costs")
+    A.Cost.SetOverride(d6, { itemID = 2771, name = "Tin Ore" }, 40)
+    tt = Tg.Totals(d6, "all", nil, NOW, nil)
+    eq(tt[1].profitItems, 1, "tag profit with a known cost"); eq(tt[1].profit, 1000 - 50 - 40 * 10, "tag profit value")
+    eq(tt[2].gross, 0, "empty tag totals")
+    local stv = A.Stats.Compute(d6, "all", nil, NOW, nil)
+    eq(#stv.tags, 2, "stats carry tags"); eq(select(1, A.Stats.Headline("tags", stv)), "2", "stats tags headline")
+    eq(A.Stats.CSV(stv):find("By tag", 1, true) ~= nil, true, "stats csv has tags")
+    -- tags survive erasing records
+    A.DB.EraseRecords(); eq(AHLEDGER_DB.tags.Mats ~= nil, true, "tags survive erase records")
+    fresh()
+  end
+
   -- destroy value
   do
     local Dx = A.Destroy
@@ -1440,7 +1493,7 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(st.empty, false, "stats not empty")
 
   -- section list, headlines, waterfall
-  eq(#A.Stats.SECTIONS, 7, "stats sections"); eq(A.Stats.SectionKey("hour"), "hour", "stats section key kept")
+  eq(#A.Stats.SECTIONS, 8, "stats sections"); eq(A.Stats.SectionKey("hour"), "hour", "stats section key kept")
   eq(A.Stats.SectionKey("nope"), "money", "unknown stats section becomes money"); eq(A.Stats.SectionKey(nil), "money", "no stats section is money")
   local function head(k, x) local t, c = A.Stats.Headline(k, x or st); return t, c end
   local t1, c1 = head("money"); eq(t1:sub(1, 1), "+", "money headline is the signed net"); eq(c1, "green", "money headline colour")
@@ -1486,7 +1539,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(#SE.SECTIONS, 6, "settings sections"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  eq(#SE.SECTIONS, 7, "settings sections"); eq(SE.SectionKey(nil), "display", "no settings section is display")
   eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "display", "unknown settings section is display")
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
   local old = { settingsOpen = true, settingsSections = { a = true } }; A.DB.MigrateSettings(old)

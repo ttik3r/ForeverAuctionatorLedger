@@ -40,7 +40,7 @@ function UI.CreateLedgerView(parent, opts)
   end
 
   local ctx = {}
-  function ctx.Extra() return { house = UI.state.house } end
+  function ctx.Extra() return { house = UI.state.house, tagMatch = UI.TagMatcher() } end
   function ctx.Go(key, arg) view:SetPage(key, arg) end
 
   -- ## Nav bar --------------------------------------------------------------
@@ -113,6 +113,17 @@ function UI.CreateLedgerView(parent, opts)
       for _, c in ipairs(Q.Chars(db)) do
         root:CreateRadio(c, function() return UI.state.char == c end,
           function() UI.state.char = c; A.Data.Changed() end)
+      end
+      local tags = A.Tags.List(db)
+      if #tags > 0 then
+        root:CreateDivider()
+        root:CreateTitle("Tag")
+        root:CreateRadio("All items", function() return not UI.state.tag end,
+          function() UI.state.tag = nil; A.Data.Changed() end)
+        for _, t in ipairs(tags) do
+          root:CreateRadio(t, function() return UI.state.tag == t end,
+            function() UI.state.tag = t; A.Data.Changed() end)
+        end
       end
       local houses = Q.Houses(db)
       if #houses > 1 then
@@ -212,7 +223,8 @@ function UI.CreateLedgerView(parent, opts)
     self.moreRange:SetText(extra and extra.label or "More")
     self.moreRange:SetSelected(extra ~= nil)
     if #Q.Houses(db) <= 1 then UI.state.house = nil end
-    local n = (UI.state.char and 1 or 0) + (UI.state.house and 1 or 0)
+    if UI.state.tag and not A.Tags.Find(db, UI.state.tag) then UI.state.tag = nil end
+    local n = (UI.state.char and 1 or 0) + (UI.state.house and 1 or 0) + (UI.state.tag and 1 or 0)
     filters:SetText(n > 0 and ("Filters (" .. n .. ")") or "Filters")
     filters:SetSelected(n > 0)
     local pg = self.pages[self.page]

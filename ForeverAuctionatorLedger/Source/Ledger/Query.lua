@@ -76,10 +76,11 @@ function Q.SetIgnored(settings, char, on)
   settings.ignoredChars[char] = on and true or nil
 end
 
--- extra (optional): { search = "text", house = "Realm-Faction" }.
+-- extra (optional): { search = "text", house = "Realm-Faction", tagMatch = fn(record) } (Tags.Matcher).
 local function matches(r, extra)
   if not extra then return true end
   if extra.house and r.house ~= extra.house then return false end
+  if extra.tagMatch and not extra.tagMatch(r) then return false end
   if extra.search and extra.search ~= "" then
     if not (r.itemName or ""):lower():find(extra.search:lower(), 1, true) then return false end
   end

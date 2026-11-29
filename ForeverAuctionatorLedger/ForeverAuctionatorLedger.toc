@@ -21,6 +21,7 @@ Source/Ledger/Market.lua
 Source/Ledger/Cost.lua
 Source/Ledger/Wallet.lua
 Source/Ledger/Inventory.lua
+Source/Ledger/Tags.lua
 Source/Ledger/Indicators.lua
 Source/Ledger/Deals.lua
 Source/Ledger/Destroy.lua

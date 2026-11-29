@@ -596,6 +596,67 @@ function UI.CreateStatsPage(parent, ctx)
     charMore:SetText(extra > 0 and ("+" .. extra .. " more") or "")
   end
 
+  -- ## Tags: totals per tag ---------------------------------------------------------------
+  local tgs = section("tags")
+  local TROW = 26
+  local function tcol(text, right, w, justify)
+    local l = S.Label(tgs, text, C.muted)
+    l:SetJustifyH(justify or "RIGHT")
+    l:SetPoint("TOPRIGHT", tgs, "TOPRIGHT", -right, -2)
+    l:SetWidth(w)
+  end
+  S.Label(tgs, "Tag", C.muted):SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -2)
+  tcol("Sale rate", 0, 60)
+  tcol("Profit", 64, 96)
+  tcol("Net", 164, 96)
+  tcol("Gross sales", 264, 96)
+  tcol("Items", 364, 44)
+  local trow = {}
+  for i = 1, MAX_CHAR_ROWS do
+    local r = CreateFrame("Frame", nil, tgs)
+    r:SetHeight(TROW)
+    r:SetPoint("TOPLEFT", tgs, "TOPLEFT", 0, -(20 + (i - 1) * TROW))
+    r:SetPoint("TOPRIGHT", tgs, "TOPRIGHT", 0, -(20 + (i - 1) * TROW))
+    separator(r)
+    r.rate = S.Text(r, S.FONT_SMALL, "RIGHT"); r.rate:SetPoint("RIGHT", r, "RIGHT", -2, 0); r.rate:SetWidth(56)
+    r.profit = S.Text(r, S.FONT_SMALL, "RIGHT"); r.profit:SetPoint("RIGHT", r, "RIGHT", -64, 0); r.profit:SetWidth(96)
+    r.net = S.Text(r, S.FONT_SMALL, "RIGHT"); r.net:SetPoint("RIGHT", r, "RIGHT", -164, 0); r.net:SetWidth(96)
+    r.gross = S.Text(r, S.FONT_SMALL, "RIGHT"); r.gross:SetPoint("RIGHT", r, "RIGHT", -264, 0); r.gross:SetWidth(96)
+    r.items = S.Text(r, S.FONT_SMALL, "RIGHT", C.muted); r.items:SetPoint("RIGHT", r, "RIGHT", -364, 0); r.items:SetWidth(44)
+    r.name = S.Text(r, S.FONT_SMALL)
+    r.name:SetPoint("LEFT", r, "LEFT", 2, 0)
+    r.name:SetPoint("RIGHT", r.items, "LEFT", -8, 0)
+    trow[i] = r
+  end
+  local tagNone = S.Text(tgs, S.FONT_DISABLE, "LEFT")
+  tagNone:SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -26)
+  tagNone:SetWidth(460)
+  tagNone:SetWordWrap(true)
+  tagNone:SetText("No tags yet. Right-click an item on the Items page to tag it, or create tags in Settings.")
+  local tagNote = S.Text(tgs, S.FONT_DISABLE_SMALL, "LEFT")
+  tagNote:SetWidth(460)
+  tagNote:SetWordWrap(true)
+
+  function tgs.Refresh(st)
+    local n = math.min(#st.tags, MAX_CHAR_ROWS)
+    tagNone:SetShown(#st.tags == 0)
+    for i, row in ipairs(trow) do
+      local d = st.tags[i]
+      row:SetShown(i <= n)
+      if d then
+        row.name:SetText(d.name)
+        row.items:SetText(tostring(d.items))
+        row.gross:SetText(inn(d.gross))
+        row.net:SetText(S.Signed(d.net))
+        row.profit:SetText(d.profitItems > 0 and S.Signed(d.profit) or dash())
+        row.rate:SetText(d.saleRate and string.format("%.0f%%", d.saleRate * 100) or dash())
+      end
+    end
+    tagNote:ClearAllPoints()
+    tagNote:SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -(20 + n * TROW + 8))
+    tagNote:SetText(#st.tags > 0 and "Profit counts the items of the tag whose cost is known." or "")
+  end
+
   -- ## Selection and refresh -----------------------------------------------------------
   local function detailText(key, st)
     local m, L, R = st.money, st.listings, st.records
@@ -604,7 +665,8 @@ function UI.CreateStatsPage(parent, ctx)
     elseif key == "losses" then return plural(L.expiredCount + L.cancelledCount, "failed listing", "failed listings")
     elseif key == "records" then return plural(R.distinctItems, "item", "items") .. " traded"
     elseif key == "weekday" or key == "hour" then return plural(L.soldCount, "sale", "sales")
-    elseif key == "chars" then return plural(#st.chars, "character", "characters") end
+    elseif key == "chars" then return plural(#st.chars, "character", "characters")
+    elseif key == "tags" then return plural(#st.tags, "tag", "tags") end
     return ""
   end
 
