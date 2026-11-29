@@ -6,7 +6,8 @@
 -- builds the shopping list.
 --   AHLEDGER_DB.recipes[recipeID] = { n = name, o = output itemID, q = units per craft,
 --                                      r = { { itemID, count }, ... }, p = profession name }
--- Filled by Recorder/Recipes.lua when a profession window opens.
+-- Filled by Recorder/Recipes.lua when a profession window opens. With Mastercraft loaded, its known
+-- recipes (all characters) fill the gaps, so no profession window needs opening first.
 local A = AHLedger
 local C = {}
 A.Crafting = C
@@ -25,7 +26,7 @@ end
 
 function C.Count(db)
   local n = 0
-  for _ in pairs(db.recipes or {}) do n = n + 1 end
+  for _ in pairs(C.AllRecipes(db)) do n = n + 1 end
   return n
 end
 
@@ -130,6 +131,17 @@ end
 
 -- Rows for the Deals page, most profitable first. items: Query.Items rows (own sale rate and
 -- per-day by item id or name); heldOf(itemID) -> units on hand; nameOf(itemID) -> name or nil.
+-- Our cached recipes, plus Mastercraft's for any recipe we have not cached ourselves.
+function C.AllRecipes(db)
+  local all = {}
+  local MC = A.Mastercraft
+  if MC and MC.Recipes then
+    for id, rec in pairs(MC.Recipes()) do all[id] = rec end
+  end
+  for id, rec in pairs(db.recipes or {}) do all[id] = rec end
+  return all
+end
+
 -- Row: { recipeID, itemName, itemID, recipe, cost, sell, profit, margin, saleRate, perDay, soldQty,
 -- canCraft (crafts the materials on hand allow), sources }.
 function C.Rows(db, priceOf, items, heldOf, nameOf)
@@ -139,7 +151,7 @@ function C.Rows(db, priceOf, items, heldOf, nameOf)
     byName[it.itemName] = byName[it.itemName] or it
   end
   local rows = {}
-  for id, rec in pairs(db.recipes or {}) do
+  for id, rec in pairs(C.AllRecipes(db)) do
     local name = (nameOf and nameOf(rec.o)) or rec.n
     local own = byID[rec.o] or (name and byName[name]) or nil
     local cutRatio

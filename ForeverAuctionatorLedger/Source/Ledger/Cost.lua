@@ -40,25 +40,45 @@ function Cost.FromPurchases(db, item)
   if qty > 0 then return math.floor(spent / qty) end
 end
 
--- MastercraftDB.costs[server-faction][itemID]; a plain copper number, or a table holding one.
--- The layout is Mastercraft's own and may change, so every read is guarded.
+-- MastercraftDB.costs[house][itemID]. Mastercraft 2.x keys houses as "<region>-<realm type>-<faction>"
+-- (e.g. "us-pvp-Alliance") and stores a list of purchase lots { q = units, c = total copper, t = time }.
+-- Older or other layouts (realm-faction keys, a plain copper number, a table with cost/price) are still
+-- accepted. The layout is Mastercraft's own and may change, so every read is guarded.
 local function copperOf(v)
   if type(v) == "number" then return v >= 0 and v or nil end
-  if type(v) == "table" then
-    for _, k in ipairs({ "cost", "price", "paid", "each", 1 }) do
-      if type(v[k]) == "number" and v[k] >= 0 then return v[k] end
+  if type(v) ~= "table" then return nil end
+  for _, k in ipairs({ "cost", "price", "paid", "each" }) do
+    if type(v[k]) == "number" and v[k] >= 0 then return v[k] end
+  end
+  if type(v[1]) == "number" then return v[1] >= 0 and v[1] or nil end
+  local spent, qty = 0, 0 -- list of lots: weighted average per unit
+  for _, lot in ipairs(v) do
+    if type(lot) == "table" and type(lot.q) == "number" and type(lot.c) == "number" and lot.q > 0 and lot.c >= 0 then
+      spent, qty = spent + lot.c, qty + lot.q
     end
   end
+  if qty > 0 then return spent / qty end
+end
+
+local function lookup(byItem, itemID)
+  if type(byItem) ~= "table" then return nil end
+  return copperOf(byItem[itemID]) or copperOf(byItem[tostring(itemID)])
 end
 
 function Cost.FromMastercraft(item)
   if not item.itemID or type(MastercraftDB) ~= "table" or type(MastercraftDB.costs) ~= "table" then return nil end
+  local costs = MastercraftDB.costs
   local realm = GetRealmName and GetRealmName() or ""
   local faction = UnitFactionGroup and UnitFactionGroup("player") or ""
   for _, key in ipairs({ realm .. "-" .. faction, (realm:gsub("%s", "")) .. "-" .. faction, U.House() }) do
-    local byItem = MastercraftDB.costs[key]
-    if type(byItem) == "table" then
-      local c = copperOf(byItem[item.itemID]) or copperOf(byItem[tostring(item.itemID)])
+    local c = lookup(costs[key], item.itemID)
+    if c then return math.floor(c) end
+  end
+  if faction == "" then return nil end
+  local suffix = "-" .. faction -- any other house of our faction, e.g. "us-pvp-Alliance"
+  for key, byItem in pairs(costs) do
+    if type(key) == "string" and key:sub(-#suffix) == suffix then
+      local c = lookup(byItem, item.itemID)
       if c then return math.floor(c) end
     end
   end

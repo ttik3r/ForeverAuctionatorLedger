@@ -63,6 +63,44 @@ function MC.Price(itemID)
   return nil
 end
 
+-- Learned recipes Mastercraft has seen on any character, in our recipe format (Ledger/Crafting.lua):
+-- { [recipeID] = { n, o, q, r = { { itemID, count } }, p } }. Mastercraft 2.x keeps
+-- MastercraftDB.recipes[charGUID][profession].list = { { id, output, outputQty, name, learned,
+-- reagents = { { itemID, qty } } } }. Recipes marked learned = false are skipped. Empty table on any
+-- other layout.
+function MC.Recipes()
+  local out = {}
+  if not MC.Loaded() then return out end
+  pcall(function()
+    local all = MastercraftDB and MastercraftDB.recipes
+    if type(all) ~= "table" then return end
+    for _, profs in pairs(all) do
+      if type(profs) == "table" then
+        for prof, book in pairs(profs) do
+          if type(book) == "table" and type(book.list) == "table" then
+            for _, e in ipairs(book.list) do
+              if type(e) == "table" and type(e.id) == "number" and type(e.output) == "number"
+                and e.learned ~= false and type(e.reagents) == "table" and not out[e.id] then
+                local r = {}
+                for _, g in ipairs(e.reagents) do
+                  if type(g) == "table" and type(g.itemID) == "number" and type(g.qty) == "number" and g.qty > 0 then
+                    r[#r + 1] = { g.itemID, g.qty }
+                  end
+                end
+                if #r > 0 then
+                  local q = (type(e.outputQty) == "number" and e.outputQty > 0) and e.outputQty or 1
+                  out[e.id] = { n = e.name, o = e.output, q = q, r = r, p = tostring(prof) }
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end)
+  return out
+end
+
 -- Lines describing MastercraftDB for /ahl craft probe: each top-level key with its type and size.
 function MC.Probe()
   local lines = {}
