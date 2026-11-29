@@ -212,6 +212,33 @@ function Q.OpenListings(db, now, char, extra)
   return L
 end
 
+-- Units per day: sold units over the days since startT (nil = since the first record, firstT),
+-- at least one day. nil without units or a starting point.
+function Q.PerDay(sold, startT, firstT, now)
+  local from = startT or firstT
+  if not from or (sold or 0) <= 0 then return nil end
+  return sold / math.max(1, (now - from) / 86400)
+end
+
+-- Units still listed on the AH (open postings that have not run out), per item:
+-- { byID = { [itemID] = qty }, byName = { [name] = qty } }.
+function Q.ListedQty(db, now, char, extra)
+  local L = { byID = {}, byName = {} }
+  local open = {}
+  for _, p in ipairs(Q.PostingList(db, math.huge)) do if p.state == "open" then open[#open + 1] = p end end
+  for _, p in ipairs(Q.Filter(open, "all", char, now, extra)) do
+    local hours = Q.DURATION_HOURS[p.duration]
+    if not (hours and (p.t or 0) + hours * 3600 <= now) then
+      local q = p.remaining or p.qty or 0
+      local id = p.itemID or U.ItemIDFromLink(p.link)
+      local name = p.itemName or U.NameFromLink(p.link)
+      if id then L.byID[id] = (L.byID[id] or 0) + q end
+      if name then L.byName[name] = (L.byName[name] or 0) + q end
+    end
+  end
+  return L
+end
+
 -- Per-item aggregate rows (one per item name).
 function Q.Items(db, range, char, now, extra, sortKey, asc)
   db = A.Archive.View(db, Q.StartOf(range, now))
@@ -231,6 +258,7 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
   for _, r in ipairs(Q.Filter(db.sales, range, char, now, extra)) do
     local it = get(r)
     it.soldQty = it.soldQty + (r.qty or 0); it.gross = it.gross + (r.gross or 0); it.cut = it.cut + (r.cut or 0)
+    if r.t and (not it.firstSoldT or r.t < it.firstSoldT) then it.firstSoldT = r.t end
   end
   for _, r in ipairs(Q.Filter(db.failures, range, char, now, extra)) do
     local it = get(r)
@@ -244,6 +272,7 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
   end
   for _, it in ipairs(rows) do
     it.avgPrice = it.soldQty > 0 and math.floor(it.gross / it.soldQty) or nil
+    it.perDay = Q.PerDay(it.soldQty, Q.StartOf(range, now), it.firstSoldT, now)
     it.net = it.gross - it.cut - it.depositLost
     local total = it.soldQty + it.expiredQty + it.cancelledQty
     it.saleRate = total > 0 and it.soldQty / total or nil

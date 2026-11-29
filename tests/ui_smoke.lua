@@ -386,7 +386,7 @@ click(visibleButton("Restock"), "Restock mode")
 tickSeconds(0.3); checkNoErrors("restock mode")
 check(A.DB.Get().settings.dealsMode == "restock", "restock mode not saved")
 check(#dp.rows <= flipsN and #dp.rows > 0, "restock rows: expected some, at most the flips (" .. #dp.rows .. " of " .. flipsN .. ")")
-for _, r in ipairs(dp.rows) do check(r.need and r.need == 20 - r.held and r.held < 20, "restock row without a missing quantity") end
+for _, r in ipairs(dp.rows) do check(r.need and r.need == 20 - r.held - (r.listed or 0) and r.held + (r.listed or 0) < 20, "restock row without a missing quantity") end
 check(visibleTexts():find("Stock on hand", 1, true), "deals page does not state the stock value")
 if #dp.rows > 0 then
   click(visibleButton("Create shopping list"), "Create restock list")
