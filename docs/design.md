@@ -20,6 +20,8 @@ Auctionator plugin for WoW: Forever (Interface 16001). Tracks what you actually 
 | Expired / cancelled: item, qty | Mail subject, matched to the open posting to get the lost deposit |
 | Cancel fee | Money delta on `CancelAuction` (pending AHL-2 probe) |
 
+Mass openers (Postal, TSM): `Recorder/Mail.lua` hooks `TakeInboxMoney`, `TakeInboxItem`, `AutoLootMailItem` and `DeleteInboxItem` (global and `C_Mail`, wherever they exist) and scans the whole inbox before the take goes through, once per burst; mail dedupe makes repeated scans harmless.
+
 Matching: postings stay "open" until sold, expired or cancelled. Mail is matched to the oldest open posting of the same item, character and quantity; partial commodity sales split the posting. Unmatched mail is still recorded, with unknown deposit.
 
 ### 2. Profit and loss
