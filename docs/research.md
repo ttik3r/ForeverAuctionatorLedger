@@ -21,13 +21,15 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - `WOW_PROJECT_ID` 18, toc 16001.
 - Present: `C_AuctionHouse.PostItem`, `PostCommodity`, `CancelAuction`, `CalculateItemDeposit`, `CalculateCommodityDeposit`, `ReplicateItems`, `GetNumReplicateItems`; `GetInboxInvoiceInfo`.
 - Absent: legacy `QueryAuctionItems`, `GetAuctionItemInfo`.
-- `Auctionator.API.v1` has `MultiSearchExact`, `RegisterForDBUpdate`, `ShoppingListAPITests` among others.
+- `Auctionator.API.v1` (full list):
+  - Prices: `GetAuctionPriceByItemID/ItemLink`, `GetAuctionAgeByItemID/ItemLink`, `IsAuctionDataExactByItemID/ItemLink`, `GetVendorPriceByItemID/ItemLink`, `GetDisenchantPriceByItemID/ItemLink`, `RegisterForDBUpdate`.
+  - Search: `MultiSearch`, `MultiSearchExact`, `MultiSearchAdvanced`.
+  - Shopping lists: `CreateShoppingList`, `GetShoppingListItems`, `AlterShoppingListItem`, `DeleteShoppingListItem`, `ConvertToSearchString`, `ConvertFromSearchString`, `ShoppingListAPITests`.
 
 ## Unverified on Forever (check in game)
 - Cancel forfeits deposit?
 - Which items are commodities.
 - `GetInboxInvoiceInfo` return values.
-- Full `Auctionator.API.v1` list (in the probe's SavedVariables).
 - AH durations (12/24/48h?). Minimum deposit cut to 1 copper on 2026-11-17.
 
 ## Competitors on Forever
