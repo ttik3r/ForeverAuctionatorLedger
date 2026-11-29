@@ -104,3 +104,21 @@ Goal: replace Journalator for auction house tracking. First reach parity on its 
 - Does cancelling forfeit the deposit or charge a fee on Forever?
 - Exact `GetInboxInvoiceInfo` returns and commodity partial-sale invoices on Forever.
 - Can deal highlighting hook Auctionator's result rows through public API, or does it need its own list in our tab?
+
+## Market view (trading terminal)
+Chosen 2026-11-29: a stock-market style screen, the addon's main identity. New outer tab **Market**, first in the tab row and the default tab.
+
+Layout:
+- Left: **Watchlist** with a search box on top. Search any item: our records plus every item in Auctionator's price database (names resolved with `C_Item.GetItemNameByID`, cached; uncached names requested and filled in as `GET_ITEM_INFO_RECEIVED` arrives). Rows: item (quality colour), current price, change % over the chosen range (green up, red down). Pin/unpin items to the watchlist (saved); default watchlist = items you traded most in the last 30 days.
+- Right top: **Header** for the selected item: name, current price, change and %, range buttons 7d / 30d / 90d / All.
+- Right middle: **Price chart**. Two modes, toggle button: line (daily market price) and range candles (daily low to high bar). Overlays: your buys (green up-triangle) and sells (red down-triangle) at their unit price and day. Y axis with 3 to 4 money labels, X axis with dates. Hover a day: tooltip with low, high, available, your trades that day.
+- Right bottom: **Volume bars**: per day, your sold qty (solid) and expired/cancelled qty (muted), with the AH's listed quantity (`a`) as a faint line.
+- Footer stats for the item: held (bags count via `C_Item.GetItemCount` incl. bank), avg buy, avg sell, sale rate, net profit, last sold.
+- Second chart mode in the same panel, reached by selecting "Your AH gold" at the top of the watchlist: **profit curve** (cumulative net AH cash over time) with daily net bars underneath.
+
+Data:
+- Market history: Auctionator saved variables `AUCTIONATOR_PRICE_DATABASE[realmKey][dbKey] = { m = current, l = { [day] = lowest low }, h = { [day] = highest low }, a = { [day] = available } }`, `day` = days since Auctionator's `SCAN_DAY_0` (strings). There is no open/close, so candles are low-high range bars, and the line uses `l` (fallback `h`). History length is Auctionator's "price history days" setting (default 21): show a hint to raise it when history is short. Read through one adapter, `Source/Integration/AuctionatorHistory.lua`, read-only, pcall-guarded; find `SCAN_DAY_0` and the realm key from Auctionator's own globals at runtime if exposed, else derive from the saved data.
+- Current price: `Auctionator.API.v1.GetAuctionPriceByItemID`.
+- Own trades and volume: our records (`Query`).
+
+Drawing: Blizzard only. Lines with `frame:CreateLine()` (`SetStartPoint/SetEndPoint/SetThickness`), bars and candles with textures, triangles with an atlas or rotated texture; pools of regions reused across redraws. No libraries.
