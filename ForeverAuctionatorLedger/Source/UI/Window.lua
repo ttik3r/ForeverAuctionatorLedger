@@ -21,10 +21,25 @@ local function restorePosition(f)
 end
 
 local function setTitle(f, text)
+  f.titleText = text
   if f.plaque then f.plaque:SetText(text) end
   if f.SetTitle then f:SetTitle(text)
   elseif f.TitleText then f.TitleText:SetText(text)
   elseif f.TitleContainer and f.TitleContainer.TitleText then f.TitleContainer.TitleText:SetText(text) end
+end
+
+-- Portrait/plaque per the theme, window height and the view's top edge to match. Runs at build and
+-- again whenever the skin changes.
+local function layout(f)
+  local portrait = UI.Skin.DecorateWindow(f)
+  local top = portrait and 62 or 30 -- room for the portrait medallion
+  f:SetSize(960, 530 + top)
+  setTitle(f, f.titleText or "Forever Auctionator Ledger")
+  if f.view then
+    f.view.frame:ClearAllPoints()
+    f.view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -top)
+    f.view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
+  end
 end
 
 local function create()
@@ -51,20 +66,17 @@ local function create()
   pcall(ButtonFrameTemplate_HidePortrait, f)
   pcall(ButtonFrameTemplate_HideButtonBar, f)
   UI.Skin.Activate()
-  local portrait = UI.Skin.DecorateWindow(f)
-  local top = portrait and 62 or 30 -- room for the portrait medallion
-  f:SetSize(960, 530 + top)
+  layout(f)
   f:SetScale(A.Settings.Scale(UI.Settings()))
-  setTitle(f, "Forever Auctionator Ledger")
   restorePosition(f)
   local close = f.CloseButton or (f.TitleContainer and f.TitleContainer.CloseButton)
   if close then close:SetScript("OnClick", function() f:Hide() end) end
   if f.Inset then f.Inset:Hide() end -- the pages draw their own dark panels
 
   local view = UI.CreateLedgerView(f, { onTitle = function(t) setTitle(f, t) end, dock = f })
-  view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -top)
-  view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
   f.view = view
+  layout(f)
+  UI.Skin.OnSkin(function() layout(f) end)
   f:Hide()
   table.insert(UISpecialFrames, FRAME_NAME)
   return f
