@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1691,6 +1691,245 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.KeyString("", false, false, false), nil, "empty key"); eq(SE.KeyString(nil, false, false, false), nil, "nil key")
   eq(SE.KeyString("ALT", false, false, true), nil, "bare alt waits")
   eq(SE.ACTION, "AHLEDGER_TOGGLE", "binding action name")
+end
+
+do -- Sniper engine
+  local SN = A.Sniper
+  local calls, throttledNow = {}, false
+  local rows = {}      -- [itemID] = array of result rows
+  C_AuctionHouse = {
+    MakeItemKey = function(id) return { itemID = id } end,
+    SendSearchQuery = function(key) calls[#calls + 1] = "search:" .. key.itemID end,
+    IsThrottledMessageSystemReady = function() return not throttledNow end,
+    GetNumCommoditySearchResults = function(id) return #(rows[id] or {}) end,
+    GetCommoditySearchResultInfo = function(id, i) return rows[id][i] end,
+    GetNumItemSearchResults = function(key) return #(rows[key.itemID] or {}) end,
+    GetItemSearchResultInfo = function(key, i) return rows[key.itemID][i] end,
+    PlaceBid = function(id, price) calls[#calls + 1] = "bid:" .. id .. ":" .. price end,
+    StartCommoditiesPurchase = function(id, q) calls[#calls + 1] = "startc:" .. id .. ":" .. q end,
+    ConfirmCommoditiesPurchase = function(id, q) calls[#calls + 1] = "confirmc:" .. id .. ":" .. q end,
+    CancelCommoditiesPurchase = function() calls[#calls + 1] = "cancelc" end,
+  }
+  Enum = { AuctionHouseSortOrder = { Price = 4 } }
+  local values = { [100] = 1000, [200] = 5000, [300] = 200 }
+  local function open() A.Events.Dispatch("AUCTION_HOUSE_SHOW") end
+  local function close() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
+  local function reset()
+    close(); fresh(); calls = {}; throttledNow = false; rows = {}
+    SN.SetValueProvider(function(id) return values[id] end)
+  end
+
+  -- guard while the AH is closed
+  reset()
+  eq(SN.Ready(), false, "sniper not ready closed")
+  local ok, why = SN.Start({ 100 }); eq(ok, false, "start guarded"); eq(why, "Auction House is closed", "closed reason")
+  ok = SN.Step(); eq(ok, false, "step guarded")
+  ok = SN.Buy({ itemID = 1 }, 1); eq(ok, false, "buy guarded")
+  ok = SN.Confirm(); eq(ok, false, "confirm guarded")
+  open(); eq(SN.Ready(), true, "ready after show")
+
+  -- list: pct / max, validation, defaults
+  eq(SN.Add(100), true, "add default")
+  eq(SN.List()[1].pct, 0.7, "default pct 0.7")
+  eq(SN.Threshold(100), 700, "pct threshold")
+  AHLEDGER_DB.settings.sniperDefaultPct = 0.5
+  eq(SN.Add(200), true, "add 2"); eq(SN.Threshold(200), 2500, "setting default pct")
+  eq(SN.Add(300, { mode = "max", max = 150 }), true, "add max")
+  eq(SN.Threshold(300), 150, "max threshold")
+  eq(SN.Threshold(999), nil, "unknown item threshold nil")
+  eq(SN.Set(100, { pct = 0.9 }), true, "set pct"); eq(SN.Threshold(100), 900, "new pct")
+  eq((SN.Set(100, { pct = 5 })), false, "reject pct 5"); eq(SN.Threshold(100), 900, "unchanged after reject")
+  eq((SN.Add(100, { mode = "max" })), false, "max without price")
+  eq(SN.List()[1].mode, "pct", "mode unchanged after reject")
+  eq((SN.Add(-4)), false, "bad id"); eq((SN.Add("x")), false, "string id"); eq((SN.Add(nil)), false, "nil id")
+  eq((SN.Add(7, { max = "lots" })), false, "garbage max"); eq((SN.Set(8, {})), false, "set missing")
+  eq((SN.Add(100, nil)), true, "re-add existing keeps")
+  eq(#SN.List(), 3, "three entries")
+  SN.List()[1].pct = 0.01; eq(SN.List()[1].pct, 0.9, "List returns copies")
+  values[200] = nil; eq(SN.Threshold(200), nil, "missing value no threshold")
+  eq(SN.Remove(200), true, "remove"); eq((SN.Remove(200)), false, "remove again")
+  values[200] = 5000
+
+  -- scan: one search per Step, unpriced item skipped, results -> sorted hits
+  reset(); open()
+  SN.Add(100); SN.Add(200); SN.Add(300, { mode = "max", max = 150 }); SN.Add(400)
+  eq(SN.Start(SN.List()), true, "start")
+  ok, why = SN.Step(); eq(ok, true, "step 1"); eq(#calls, 1, "one search"); eq(calls[1], "search:100", "first item")
+  ok, why = SN.Step(); eq(ok, false, "second click waits"); eq(why, "waiting for results", "reason waiting"); eq(#calls, 1, "still one search")
+  rows[100] = { { unitPrice = 900, quantity = 5, auctionID = 11 }, { unitPrice = 650, quantity = 2, auctionID = 15 },
+    { unitPrice = 600, quantity = 2, auctionID = 12 }, { unitPrice = 701, quantity = 1, auctionID = 13 },
+    { unitPrice = 500, quantity = 1, auctionID = 14, containsOwnerItem = true } }
+  local seen = {}
+  local off = SN.OnUpdate(function(kind) seen[#seen + 1] = kind end)
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 999) -- not the awaited item
+  eq(#SN.Hits(), 0, "other item ignored")
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100)
+  local hits = SN.Hits()
+  eq(#hits, 2, "two commodity hits (own listing and dearer ones skipped)")
+  eq(hits[1].auctionID, 12, "cheapest first"); eq(hits[1].pctOfValue, 0.6, "pct of value")
+  eq(hits[1].estProfitUnit, 350, "profit per unit after 5% cut"); eq(hits[1].estProfit, 700, "total profit")
+  eq(hits[1].commodity, true, "commodity flag"); eq(hits[1].threshold, 700, "threshold on the hit")
+  eq(seen[#seen], "hits", "update callback fired")
+  ok = SN.Step(); eq(ok, true, "step 2"); eq(calls[2], "search:200", "second item")
+  rows[200] = { { buyoutAmount = 4000, quantity = 1, auctionID = 21 }, { buyoutAmount = 2000, quantity = 1, auctionID = 22 },
+    { buyoutAmount = 0, quantity = 1, auctionID = 23 }, { buyoutAmount = 3000, quantity = 1, auctionID = 24 } }
+  A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 200 })
+  hits = SN.Hits()
+  eq(#hits, 4, "two item hits added (3500 cap, no-buyout skipped)")
+  for i = 2, #hits do eq(hits[i - 1].pctOfValue <= hits[i].pctOfValue, true, "sorted ascending " .. i) end
+  eq(hits[1].auctionID, 22, "item at 40% first"); eq(hits[1].commodity, false, "item flag"); eq(hits[1].buyout, 2000, "buyout kept")
+  ok = SN.Step(); eq(ok, true, "step 3 (max mode)"); eq(calls[3], "search:300", "third")
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 300) -- no rows: no hits, no error
+  eq(#SN.Hits(), 4, "no new hits")
+  ok, why = SN.Step(); eq(ok, false, "queue done (400 has no value)"); eq(why, "done", "done reason"); eq(#calls, 3, "no search for unpriced")
+  eq(seen[#seen], "done", "done callback")
+  off()
+  local st = SN.Status()
+  eq(st.done, true, "status done"); eq(st.scanned, 3, "three scanned"); eq(st.skipped, 1, "one skipped"); eq(st.hits, 4, "hit count")
+
+  -- unpriced items are skipped without a search
+  reset(); open()
+  eq(SN.Start({ 555, 100 }), true, "start 555,100")
+  ok = SN.Step(); eq(ok, true, "step skips 555"); eq(calls[1], "search:100", "search went to 100"); eq(SN.Status().skipped, 1, "one skipped")
+  eq(SN.Start({ 555 }), true, "start only unpriced")
+  ok, why = SN.Step(); eq(ok, false, "nothing to search"); eq(why, "done", "finished without search"); eq(#calls, 1, "no extra search")
+
+  -- default provider order: Market.MarketValue, then Auctionator price, then nil
+  SN.SetValueProvider(nil)
+  local oldH, oldMV = A.History, A.Market.MarketValue
+  A.History = { Current = function(id) return id == 100 and 1234 or nil end }
+  A.Market.MarketValue = nil
+  SN.Add(100, { pct = 1 }); eq(SN.Threshold(100), 1234, "falls back to Auctionator price")
+  A.Market.MarketValue = function() return 2000 end
+  eq(SN.Threshold(100), 2000, "Market.MarketValue wins when present")
+  A.Market.MarketValue = function() error("boom") end
+  eq(SN.Threshold(100), nil, "provider error means skip")
+  A.Market.MarketValue = nil; A.History = { Current = function() return nil end }
+  eq(SN.Threshold(100), nil, "no value anywhere")
+  A.History, A.Market.MarketValue = oldH, oldMV
+
+  -- throttle
+  reset(); open()
+  SN.Start({ 100, 200 })
+  throttledNow = true
+  ok, why = SN.Step(); eq(ok, false, "throttled step"); eq(why, "throttled", "throttle reason"); eq(#calls, 0, "no search while throttled")
+  throttledNow = false
+  ok, why = SN.Step(); eq(ok, false, "flag holds until the ready event"); eq(why, "throttled", "flag reason")
+  A.Events.Dispatch("AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
+  ok = SN.Step(); eq(ok, true, "step after ready"); eq(#calls, 1, "search sent")
+
+  -- a search that never answers: the next click after the timeout moves on
+  NOW = NOW + 20
+  ok = SN.Step(); eq(ok, true, "timeout moves to next item"); eq(calls[2], "search:200", "next item searched"); eq(SN.Status().failed, 1, "timeout counted")
+  -- browse failure frees the slot
+  A.Events.Dispatch("AUCTION_HOUSE_BROWSE_FAILURE")
+  eq(SN.Status().awaiting, false, "browse failure clears the wait"); eq(SN.Status().failed, 2, "failure counted")
+
+  -- a missing or failing search API fails soft
+  reset(); open()
+  local sq = C_AuctionHouse.SendSearchQuery
+  C_AuctionHouse.SendSearchQuery = nil
+  SN.Start({ 100 })
+  ok, why = SN.Step(); eq(ok, false, "no search api"); eq(why, "search API unavailable", "reason api")
+  C_AuctionHouse.SendSearchQuery = function() error("hw event needed") end
+  ok = SN.Step(); eq(ok, false, "search error caught"); eq(SN.Status().failed, 1, "error counted")
+  C_AuctionHouse.SendSearchQuery = sq
+
+  -- AH closed resets everything
+  reset(); open(); SN.Start({ 100 }); SN.Step()
+  close()
+  eq(SN.Status().running, false, "closed: not running"); eq(#SN.Hits(), 0, "closed: hits cleared")
+  eq(SN.Pending(), nil, "closed: no pending")
+  ok = SN.Step(); eq(ok, false, "closed: step refused")
+
+  -- buy: item path
+  reset(); open()
+  local hit = { itemID = 200, unitPrice = 2000, qty = 1, auctionID = 22, buyout = 2000, threshold = 2500, commodity = false }
+  ok = SN.Buy(hit, 1); eq(ok, true, "item buy"); eq(calls[#calls], "bid:22:2000", "PlaceBid at the buyout")
+  hit.unitPrice = 2600; hit.buyout = 2600
+  ok, why = SN.Buy(hit, 1); eq(ok, false, "above threshold refused"); eq(why, "price is above the threshold", "reason threshold")
+  eq((SN.Buy("junk", 1)), false, "garbage hit"); eq((SN.Buy(nil)), false, "nil hit"); eq((SN.Buy({ itemID = 1 })), false, "hit without threshold")
+  eq((SN.Buy({ itemID = 200, unitPrice = 100, threshold = 500, auctionID = 3 })), false, "item hit without buyout")
+  SN.Start({ 200 }); SN.Step()
+  rows[200] = { { buyoutAmount = 2000, quantity = 1, auctionID = 22 } }
+  A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 200 })
+  eq(#SN.Hits(), 1, "hit present"); A.Events.Dispatch("BID_PLACED", 22); eq(#SN.Hits(), 0, "bought hit removed")
+
+  -- buy: commodity two-step
+  reset(); open()
+  local chit = { itemID = 100, unitPrice = 600, qty = 5, auctionID = 12, threshold = 700, commodity = true }
+  ok = SN.Confirm(); eq(ok, false, "nothing to confirm")
+  ok = SN.Buy(chit, 3); eq(ok, true, "commodity start"); eq(calls[#calls], "startc:100:3", "StartCommoditiesPurchase")
+  eq(SN.Pending().status, "waiting", "waiting for price")
+  ok = SN.Confirm(); eq(ok, false, "confirm before price"); eq(#calls, 1, "no confirm sent")
+  ok = SN.Buy(chit, 1); eq(ok, false, "second purchase refused while pending")
+  A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 650, 1950)
+  eq(SN.Pending().status, "confirm", "price ok: confirm"); eq(SN.Pending().totalPrice, 1950, "total quoted")
+  ok = SN.Confirm(); eq(ok, true, "confirm"); eq(calls[#calls], "confirmc:100:3", "ConfirmCommoditiesPurchase")
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED"); eq(SN.Pending(), nil, "cleared after success")
+  -- price rose above the threshold: refused, never confirmed
+  calls = {}
+  SN.Buy(chit, 3)
+  A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 720, 2160)
+  eq(SN.Pending().status, "refused", "increase refused")
+  ok, why = SN.Confirm(); eq(ok, false, "confirm refused"); eq(why, "price too high", "reason price")
+  eq(calls[#calls], "cancelc", "purchase cancelled")
+  for _, c in ipairs(calls) do eq(c:find("confirmc") == nil, true, "never confirmed") end
+  eq(SN.CancelPurchase(), true, "cancel clears"); eq(SN.Pending(), nil, "nothing pending")
+  -- unit price fine but the average over the quantity is not
+  SN.Buy(chit, 3); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 690, 2400)
+  eq(SN.Pending().status, "refused", "total over threshold refused")
+  SN.CancelPurchase()
+  -- unavailable and failed
+  SN.Buy(chit, 2); A.Events.Dispatch("COMMODITY_PRICE_UNAVAILABLE"); eq(SN.Pending(), nil, "unavailable clears")
+  SN.Buy(chit, 2); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 600, 1200); SN.Confirm()
+  A.Events.Dispatch("COMMODITY_PURCHASE_FAILED"); eq(SN.Pending(), nil, "failed clears")
+  -- qty is clamped to the listing
+  SN.Buy(chit, 99); eq(calls[#calls], "startc:100:5", "qty clamped"); SN.CancelPurchase()
+  -- a missing purchase API
+  local sp = C_AuctionHouse.StartCommoditiesPurchase
+  C_AuctionHouse.StartCommoditiesPurchase = nil
+  ok = SN.Buy(chit, 1); eq(ok, false, "missing API handled"); eq(SN.Pending(), nil, "nothing pending")
+  C_AuctionHouse.StartCommoditiesPurchase = sp
+  -- the ledger is not written by the sniper
+  eq(#AHLEDGER_DB.purchases, 0, "no purchase recorded by the sniper")
+
+  -- seeds
+  reset(); open()
+  AHLEDGER_DB.settings.watchlist = { "100", "gr:200:5", "n:Some Name", "p:9", "100", 300 }
+  local wl = SN.FromWatchlist()
+  eq(#wl, 3, "watchlist: items and gear kept, dupes/names/pets dropped"); eq(wl[1], 100, "wl 1"); eq(wl[2], 200, "wl 2"); eq(wl[3], 300, "wl 3")
+  AHLEDGER_DB.settings.watchlist = nil; eq(#SN.FromWatchlist(), 0, "no watchlist")
+  AHLEDGER_DB.settings.watchlist = "junk"; eq(#SN.FromWatchlist(), 0, "garbage watchlist")
+
+  -- restock candidates: sells often, holds none
+  reset()
+  local function sale(id, name, qty, t)
+    table.insert(AHLEDGER_DB.sales, { itemID = id, itemName = name, qty = qty, gross = qty * 1000, cut = qty * 50,
+      t = t, id = #AHLEDGER_DB.sales + 1, char = "Jandro-Realm" })
+  end
+  for i = 1, 4 do sale(1001, "Alpha", 2, NOW - i * 3600) end   -- sells often, none held
+  for i = 1, 4 do sale(1002, "Beta", 2, NOW - i * 3600) end    -- sells often, held in bags
+  sale(1003, "Gamma", 1, NOW - 3600)                           -- too few sales
+  AHLEDGER_DB.inv["Jandro-Realm"] = { bags = { [1002] = 3 }, t = {} }
+  local cands = SN.RestockCandidates()
+  eq(#cands, 1, "one restock candidate"); eq(cands[1] and cands[1].itemID, 1001, "Alpha restock")
+  eq(cands[1] and cands[1].mode, "pct", "restock entries are pct"); eq(cands[1] and cands[1].pct, 0.7, "restock default pct")
+
+  -- garbage into Start and the events
+  reset(); open()
+  eq((SN.Start(nil)), false, "start without list"); eq((SN.Start("junk")), false, "start junk")
+  eq((SN.Start({ "a", {}, { itemID = "x" }, false, -3 })), false, "start garbage entries")
+  eq((SN.Start({ { itemID = 100, mode = "max", max = "no", pct = 9 } })), true, "bad entry fields normalised")
+  eq(SN.Status().total, 1, "one queued")
+  ok = SN.Step(); eq(ok, true, "searches with the default pct")
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", nil)
+  A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", nil)
+  A.Events.Dispatch("COMMODITY_PRICE_UPDATED", nil, nil)
+  eq(SN.Stop(), true, "stop"); eq(SN.Status().running, false, "stopped")
+  C_AuctionHouse, Enum = nil, nil
+  reset(); open(); SN.Start({ 100 }); ok, why = SN.Step(); eq(ok, false, "no C_AuctionHouse at all"); eq(why, "search API unavailable", "reason without api")
+  close()
 end
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
