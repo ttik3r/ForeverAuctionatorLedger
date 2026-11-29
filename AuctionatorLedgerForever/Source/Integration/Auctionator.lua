@@ -16,14 +16,10 @@ AHLedgerTabFrameMixin = {}
 
 function AHLedgerTabFrameMixin:OnLoad()
   local ok, err = pcall(function()
-    local okInset, inset = pcall(CreateFrame, "Frame", nil, self, "InsetFrameTemplate")
-    if okInset and inset then
-      inset:SetAllPoints(self)
-      self.Inset = inset
-    end
-    local view = A.UI.CreateLedgerView(self)
-    view.frame:SetPoint("TOPLEFT", self, "TOPLEFT", 12, -10)
-    view.frame:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -12, 10)
+    -- Outer tabs sit inside this frame (the AH frame's own tabs hang below it).
+    local view = A.UI.CreateLedgerView(self, {})
+    view.frame:SetPoint("TOPLEFT", self, "TOPLEFT", 6, -6)
+    view.frame:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -6, 4)
     self.view = view
   end)
   if not ok then A.UI.LogOnce("tabview", "Ledger tab view failed: " .. tostring(err)) end
@@ -33,10 +29,10 @@ function I.Register()
   local ok, err = pcall(function()
     assert(Auctionator and Auctionator.Tabs and Auctionator.Tabs.Register, "Auctionator.Tabs.Register missing")
     Auctionator.Tabs.Register({
-      name = "AH Ledger",
+      name = "Auctionator Ledger Forever",
       textLabel = "Ledger",
       tabTemplate = "AHLedgerTabFrameTemplate",
-      tabHeader = "AH Ledger",
+      tabHeader = "Auctionator Ledger Forever",
       tabFrameName = TAB_KEY,
       tabOrder = TAB_ORDER,
     })

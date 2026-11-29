@@ -1,7 +1,0 @@
-<Ui xmlns="http://www.blizzard.com/wow/ui/">
-  <!-- One row of a ledger list. Cells are created in Lua (UI/Lists.lua). -->
-  <Button name="AHLedgerRowTemplate" virtual="true">
-    <Size x="100" y="20"/>
-    <HighlightTexture file="Interface\QuestFrame\UI-QuestTitleHighlight" alphaMode="ADD"/>
-  </Button>
-</Ui>

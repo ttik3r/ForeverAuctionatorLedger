@@ -19,7 +19,7 @@ function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpac
 
 for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Recorder/Posting",
   "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Core/Slash" }) do
-  dofile("AHLedger/Source/" .. f .. ".lua")
+  dofile("AuctionatorLedgerForever/Source/" .. f .. ".lua")
 end
 
 local A = AHLedger
@@ -188,6 +188,77 @@ eq(rows[1].depositLost, 6, "q fail sort"); eq(rows[2].depositLost, nil, "q nil l
 rows = Q.Rows("purchases", AHLEDGER_DB, "all", "Jandro-Realm", "t", false, NOW)
 eq(#rows, 1, "q purchases"); eq(rows[1].total, 500, "q purchase total"); eq(rows[1].seller, "Bob", "q seller")
 eq(A.Util.SignedMoney(-150), "-" .. A.Util.Money(150), "signed money")
+-- Cash flow: In = gross + deposits refunded; Out = cut + deposits paid + purchases.
+-- Deposits lost (expired/cancelled) are informational and never added to Out.
+local function post(id, name, dep, state, t, char, house)
+  AHLEDGER_DB.postings[id] = { id = id, itemName = name, qty = 1, unit = 10, deposit = dep, state = state,
+    t = t, char = char or "Jandro-Realm", house = house or "Realm-Alliance" }
+end
+post(101, "Swiftthistle", 2, "sold", NOW - 200)
+post(102, "Rosecap", 10, "expired", NOW - 300)
+post(103, "Old", 3, "sold", NOW - 41 * D)
+post(104, "Never", 99, "pending", NOW - 10)
+post(105, "Silk Cloth", 4, "open", NOW - 2 * D, "Other-Realm", "Realm-Horde")
+T = Q.Totals(AHLEDGER_DB, "all", nil, NOW)
+eq(T.depositPaid, 19, "flow depositPaid (pending excluded)")
+eq(T.inflow, 3990 + 3, "flow in"); eq(T.outflow, 199 + 19 + 500, "flow out")
+eq(T.net, T.inflow - T.outflow, "flow net")
+eq(T.net, (3990 - 199) + 3 - 19 - 500, "flow net = real cash")
+eq(T.depositLostExpired, 6, "lost expired"); eq(T.depositLostCancelled, 0, "lost cancelled")
+eq(T.outflow, T.cut + T.depositPaid + T.spent, "lost deposits not double counted")
+local srows = Q.SummaryByType(AHLEDGER_DB, "all", nil, NOW)
+local sin, sout = 0, 0
+for _, r in ipairs(srows) do
+  if not r.muted then sin = sin + (r.inn or 0); sout = sout + (r.out or 0) end
+end
+eq(sin, T.inflow, "summary rows In"); eq(sout, T.outflow, "summary rows Out (muted skipped)")
+eq(#srows, 7, "summary rows count")
+-- breakdowns add up to the same totals
+for _, mode in ipairs({ "char", "day", "month" }) do
+  local bi, bo = 0, 0
+  for _, r in ipairs(Q.Breakdown(AHLEDGER_DB, "all", nil, NOW, nil, mode)) do bi = bi + r.inn; bo = bo + r.out end
+  eq(bi, T.inflow, "breakdown in " .. mode); eq(bo, T.outflow, "breakdown out " .. mode)
+end
+local bc = Q.Breakdown(AHLEDGER_DB, "all", nil, NOW, nil, "char")
+eq(#bc, 2, "by char rows"); eq(bc[1].name, "Jandro-Realm", "by char sorted")
+local bd = Q.Breakdown(AHLEDGER_DB, "all", nil, NOW, nil, "day")
+eq(bd[1].name, date("%Y-%m-%d", NOW - 100), "by day newest first"); eq(bd[1].name > bd[#bd].name, true, "by day order")
+local bm = Q.Breakdown(AHLEDGER_DB, "all", nil, NOW, nil, "month")
+eq(bm[1].name, date("%Y-%m", NOW - 100), "by month key")
+-- search, house, postings
+eq(#Q.Rows("sales", AHLEDGER_DB, "all", nil, "t", false, NOW, { search = "silk" }), 1, "search sales")
+eq(#Q.Rows("sales", AHLEDGER_DB, "all", nil, "t", false, NOW, { search = "zzz" }), 0, "search none")
+T = Q.Totals(AHLEDGER_DB, "all", nil, NOW, { search = "swift" })
+eq(T.gross, 2490, "search totals gross"); eq(T.depositPaid, 2, "search totals deposit")
+eq(#Q.Houses(AHLEDGER_DB), 2, "houses"); eq(Q.Houses(AHLEDGER_DB)[1], "Realm-Alliance", "houses sorted")
+T = Q.Totals(AHLEDGER_DB, "all", nil, NOW, { house = "Realm-Horde" })
+eq(T.depositPaid, 4, "house filter"); eq(T.gross, 0, "house filter gross")
+local prow = Q.Rows("postings", AHLEDGER_DB, "all", nil, "t", false, NOW)
+eq(#prow, 4, "posting rows"); eq(prow[1].itemName, "Swiftthistle", "posting newest first")
+eq(prow[1].state, "sold", "posting state"); eq(prow[1].deposit, 2, "posting deposit")
+eq(#Q.Rows("postings", AHLEDGER_DB, "7d", "Other-Realm", "t", false, NOW), 1, "posting char/range")
+eq(Q.Rows("sales", AHLEDGER_DB, "all", nil, "t", false, NOW)[1].buyer, nil, "buyer nil")
+eq(Q.Chars(AHLEDGER_DB)[1], "Jandro-Realm", "chars still sorted")
+eq(#Q.RANGES, 5, "ranges"); eq(Q.RangeStart("90d", NOW), NOW - 90 * D, "90d")
+-- items
+local items = Q.Items(AHLEDGER_DB, "all", nil, NOW, nil, "itemName", true)
+local byName = {}
+for _, it in ipairs(items) do byName[it.itemName] = it end
+eq(byName["Swiftthistle"].avgPrice, 830, "item avg"); eq(byName["Swiftthistle"].net, 2366, "item net")
+eq(byName["Swiftthistle"].saleRate, 1, "item rate 100%")
+eq(byName["Rosecap"].saleRate, 0, "item rate 0"); eq(byName["Rosecap"].depositLost, 6, "item dep lost")
+eq(byName["Rosecap"].net, -6, "item net loss"); eq(byName["Rosecap"].avgPrice, nil, "item no sales")
+eq(byName["Silk Cloth"].soldQty, 17, "item sold"); eq(byName["Silk Cloth"].boughtQty, 5, "item bought")
+eq(byName["Silk Cloth"].avgBuy, 100, "item avg buy"); eq(items[1].itemName, "Light Leather", "item sort name asc")
+eq(Q.Items(AHLEDGER_DB, "all", nil, NOW, nil, "net", false)[1].itemName, "Swiftthistle", "item sort net")
+-- csv + formatting helpers
+eq(Q.CSV({ "a", "b" }, { { 1, 'x,"y"' }, { nil, "z" } }), 'a,b\n1,"x,""y"""\n,z', "csv")
+eq(A.Util.Elapsed(5), "5 Sec", "elapsed sec"); eq(A.Util.Elapsed(22 * 60 + 26), "22 Min 26 Sec", "elapsed min")
+eq(A.Util.Elapsed(3 * 3600 + 5 * 60 + 9), "3 Hr 5 Min", "elapsed hr"); eq(A.Util.Elapsed(2 * D + 3), "2 Days", "elapsed days")
+eq(A.Util.Elapsed(D), "1 Day", "elapsed day")
+eq(A.Util.Coins(0), "", "coins zero hidden"); eq(A.Util.Coins(1037):find("^10|T.-Silver"), 1, "coins silver first")
+eq(A.Util.Coins(1037):find("Gold"), nil, "coins no gold"); eq(A.Util.Coins(0, true):find("^0|T"), 1, "coins showZero")
+eq(A.Util.Colored(100, "green"):find("^|cff20ff20"), 1, "colored"); eq(A.Util.Colored(0, "red"), "", "colored zero")
 -- Data hub fires on recorded sales
 local fired = 0
 A.Data.Subscribe(function() fired = fired + 1 end)
