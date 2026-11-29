@@ -13,7 +13,8 @@ local RECENT_ROWS, RECENT_ROW_H = 8, 17
 local RECENT_H = 30 + RECENT_ROWS * RECENT_ROW_H + 4
 local MOVER_ROWS, MOVER_ROW_H = 8, 26
 
-local RANGE_NAME = { ["7d"] = "7 days", ["30d"] = "30 days", ["90d"] = "90 days", all = "all time" }
+local RANGE_NAME = { session = "this session", today = "today", ["7d"] = "7 days", ["30d"] = "30 days",
+  ["90d"] = "90 days", reset = "since weekly reset", all = "all time" }
 UI.RANGE_NAME = RANGE_NAME
 
 function UI.CreateDeskPage(parent, ctx)
@@ -159,7 +160,7 @@ function UI.CreateDeskPage(parent, ctx)
     elseif ch.diff == 0 then sub = S.Color("same as the previous period", "muted")
     else
       -- gold difference, not %: a small previous period makes percentages explode
-      sub = S.Signed(ch.diff) .. S.Color(" vs previous " .. (range == "7d" and "7 days" or rname), "muted")
+      sub = S.Signed(ch.diff) .. S.Color(" vs " .. ((range == "session" or range == "today" or range == "reset") and "the period before" or ("previous " .. (range == "7d" and "7 days" or rname))), "muted")
     end
     tiles[1]:Set("Net (" .. range .. ")", S.Signed(T.net), sub, T.net >= 0 and "green" or "red")
     tiles[2]:Set("Sold", U.CoinsShort(T.gross),

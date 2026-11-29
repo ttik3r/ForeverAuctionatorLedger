@@ -392,3 +392,46 @@ function C.GoldSpec(db, startT, now)
     labels = { U.CoinsShort(math.max(nhi, 0)), U.CoinsShort(math.min(nlo, 0)) } }
   return spec, series
 end
+
+-- Spec for the wallet curve: gold held per day (line), daily change as signed bars. char nil =
+-- account total. Returns spec, series (Wallet.Series points).
+function C.WalletSpec(db, char, startT, now)
+  local M, U, W = A.Market, A.Util, A.Wallet
+  local series = W.Series(db, char, startT, now)
+  local day0 = M.Day0()
+  for _, p in ipairs(series) do p.day = M.DayOf(p.t, day0) end
+  local spec = { points = series, formatX = function(day) return date("%m/%d", M.DayStart(day, day0)) end,
+    tooltip = function(p, tip)
+      tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
+      tip:AddLine("Gold: " .. U.Coins(p.value, true), 1, 0.82, 0)
+      if p.change then
+        tip:AddLine("Day change: " .. U.SignedMoney(p.change), p.change >= 0 and 0.3 or 1, p.change >= 0 and 1 or 0.3, 0.3)
+      end
+      if p.chars and not char then
+        local names = {}
+        for c in pairs(p.chars) do names[#names + 1] = c end
+        table.sort(names)
+        for _, c in ipairs(names) do tip:AddLine(c .. ": " .. U.Coins(p.chars[c], true), 0.8, 0.8, 0.8) end
+      end
+    end }
+  if #series == 0 then
+    spec.message = "No gold recorded yet: log in on a character to start the curve"
+    return spec, series
+  end
+  spec.xmin, spec.xmax = series[1].day, series[#series].day
+  local lo, hi, clo, chi
+  local pp, bp = {}, {}
+  for i, p in ipairs(series) do
+    lo = math.min(lo or p.value, p.value); hi = math.max(hi or p.value, p.value)
+    local ch = p.change or 0
+    clo = math.min(clo or ch, ch); chi = math.max(chi or ch, ch)
+    pp[i] = { day = p.day, lo = p.value }
+    bp[i] = { day = p.day, a = ch }
+  end
+  if #series < 2 then spec.message = "Only one day of gold recorded so far" end
+  local ymin, ymax, ticks = M.Scale(lo, hi, 4)
+  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsShort, pts = pp }
+  spec.bars = { mode = "signed", ymin = math.min(clo, 0), ymax = math.max(chi, 0), pts = bp,
+    labels = { U.CoinsShort(math.max(chi, 0)), U.CoinsShort(math.min(clo, 0)) } }
+  return spec, series
+end

@@ -6,12 +6,43 @@ local Q = {}
 A.Query = Q
 
 Q.RANGES = {
+  { key = "session", label = "This session" },
   { key = "today", label = "Today" },
   { key = "7d", label = "Last week" },
   { key = "30d", label = "Last month" },
   { key = "90d", label = "Last 3 months" },
+  { key = "reset", label = "Since weekly reset" },
   { key = "all", label = "All time" },
 }
+
+-- ## Session and weekly reset
+-- The session starts at login (AHLEDGER_DB.sessionStart, kept across /reload; set by
+-- Recorder/Gold.lua); before that is known it is the time this file loaded.
+Q.loadedAt = time and time() or 0
+function Q.SessionStart()
+  local db = A.DB and A.DB.ready and A.DB.Get()
+  return (db and db.sessionStart) or Q.loadedAt
+end
+
+-- Weekly reset in unix seconds: the most recent one at or before now. secsUntil is
+-- C_DateAndTime.GetSecondsUntilWeeklyReset() when the client has it (exact, any region); else
+-- the US schedule, Tuesday 15:00 UTC (TO VERIFY in game; EU resets on Wednesday).
+Q.RESET_FALLBACK_ANCHOR = 5 * 86400 + 15 * 3600 -- 1970-01-06 15:00 UTC, a Tuesday
+function Q.LastWeeklyReset(now, secsUntil)
+  if type(secsUntil) == "number" and secsUntil > 0 and secsUntil <= 7 * 86400 then
+    return now + secsUntil - 7 * 86400
+  end
+  return now - ((now - Q.RESET_FALLBACK_ANCHOR) % (7 * 86400))
+end
+
+local function weeklyResetNow(now)
+  local secs
+  if C_DateAndTime and C_DateAndTime.GetSecondsUntilWeeklyReset then
+    local ok, v = pcall(C_DateAndTime.GetSecondsUntilWeeklyReset)
+    if ok then secs = v end
+  end
+  return Q.LastWeeklyReset(now, secs)
+end
 
 -- Start timestamp (inclusive) for a range key, or nil for no lower bound.
 function Q.RangeStart(range, now)
@@ -20,7 +51,9 @@ function Q.RangeStart(range, now)
     return now - (d.hour * 3600 + d.min * 60 + d.sec)
   elseif range == "7d" then return now - 7 * 86400
   elseif range == "30d" then return now - 30 * 86400
-  elseif range == "90d" then return now - 90 * 86400 end
+  elseif range == "90d" then return now - 90 * 86400
+  elseif range == "session" then return math.min(now, Q.SessionStart())
+  elseif range == "reset" then return weeklyResetNow(now) end
   return nil
 end
 

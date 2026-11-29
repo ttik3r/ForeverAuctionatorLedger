@@ -8,10 +8,16 @@ local U = A.Util
 local M = {}
 A.Market = M
 
-M.GOLD_KEY = "__gold"
+M.GOLD_KEY = "__gold"       -- profit curve of the AH ("Your AH gold")
+M.WALLET_KEY = "__wallet"   -- gold held over time, per character or account ("Your gold")
+function M.IsSpecialKey(key) return key == M.GOLD_KEY or key == M.WALLET_KEY end
 M.FALLBACK_DAY0 = 1577836800 -- 2020-01-01 UTC; the adapter supplies Auctionator's real value
-M.RANGES = { { key = "7d", label = "7d", days = 7 }, { key = "30d", label = "30d", days = 30 },
-  { key = "90d", label = "90d", days = 90 }, { key = "all", label = "All" } }
+-- more = true: listed in the "More" menu of the range bar instead of getting a button (full = menu text).
+M.RANGES = { { key = "session", label = "Session", full = "This session", more = true },
+  { key = "today", label = "Today", full = "Today", more = true },
+  { key = "7d", label = "7d", days = 7 }, { key = "30d", label = "30d", days = 30 },
+  { key = "90d", label = "90d", days = 90 },
+  { key = "reset", label = "Reset", full = "Since weekly reset", more = true }, { key = "all", label = "All" } }
 
 function M.Day0()
   return (A.History and A.History.Day0 and A.History.Day0()) or M.FALLBACK_DAY0
@@ -20,10 +26,10 @@ end
 function M.DayOf(t, day0) return math.floor((t - (day0 or M.Day0())) / 86400) end
 function M.DayStart(day, day0) return day * 86400 + (day0 or M.Day0()) end
 
--- Start time of a range key ("7d" | "30d" | "90d" | "all"), nil = no lower bound.
+-- Start time of a range key (M.RANGES: session, today, 7d, 30d, 90d, reset, all), nil = no lower bound.
 function M.StartT(range, now)
   for _, r in ipairs(M.RANGES) do
-    if r.key == range and r.days then return now - r.days * 86400 end
+    if r.key == range then return Q.RangeStart(range, now) end
   end
   return nil
 end

@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Indicators", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Indicators", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -305,7 +305,7 @@ eq(posted[1].out, 2, "posting deposit"); eq(posted[1].amount, -2, "posting amoun
 eq(#Q.Activity(AHLEDGER_DB, "7d", "Other-Realm", NOW), 2, "events char/range")
 eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { house = "Realm-Horde" }), 1, "events house")
 eq(Q.Chars(AHLEDGER_DB)[1], "Hero-Realm", "chars still sorted")
-eq(#Q.RANGES, 5, "ranges"); eq(Q.RangeStart("90d", NOW), NOW - 90 * D, "90d")
+eq(#Q.RANGES, 7, "ranges"); eq(Q.RangeStart("90d", NOW), NOW - 90 * D, "90d")
 -- items
 local items = Q.Items(AHLEDGER_DB, "all", nil, NOW, nil, "itemName", true)
 local byName = {}
@@ -901,6 +901,52 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(sp:find("WHITE8X8:12:3:0:0:", 1, true) ~= nil, true, "tallest bar offset 0")
   eq(T.Sparkline({}), "", "empty sparkline")
 
+  -- session, weekly reset, wallet
+  do
+    local Q3, W = A.Query, A.Wallet
+    local T0 = 1700000000
+    local reset = Q3.LastWeeklyReset(T0, nil)
+    eq(reset <= T0 and T0 - reset < 7 * 86400, true, "reset within a week")
+    eq(date("!%w %H:%M", reset), "2 15:00", "fallback reset is Tuesday 15:00 UTC")
+    eq(Q3.LastWeeklyReset(T0, 3600), T0 + 3600 - 7 * 86400, "reset from the client's seconds until reset")
+    eq(Q3.LastWeeklyReset(T0, 99 * 86400), reset, "bad seconds until reset falls back")
+    fresh(); AHLEDGER_DB.sessionStart = NOW - 600
+    eq(Q3.RangeStart("session", NOW), NOW - 600, "session start from the db")
+    eq(Q3.RangeStart("reset", NOW) <= NOW, true, "reset range start")
+    AHLEDGER_DB.sales[1] = { id = 1, t = NOW - 300, qty = 1, gross = 100, cut = 5, itemName = "S", char = "A-R" }
+    AHLEDGER_DB.sales[2] = { id = 2, t = NOW - 3000, qty = 1, gross = 100, cut = 5, itemName = "S", char = "A-R" }
+    eq(Q3.Totals(AHLEDGER_DB, "session", nil, NOW).soldCount, 1, "session range filters records")
+    eq(A.Market.StartT("session", NOW), NOW - 600, "market start for session")
+    eq(A.Market.StartT("bogus", NOW), nil, "market start unknown")
+    -- wallet
+    fresh()
+    local g = AHLEDGER_DB
+    local d0 = math.floor(NOW / 86400)
+    W.Record(g, "A-R", 1000, (d0 - 4) * 86400 + 100); W.Record(g, "A-R", 1500, (d0 - 4) * 86400 + 5000)
+    W.Record(g, "A-R", 2000, (d0 - 2) * 86400); W.Record(g, "B-R", 300, (d0 - 1) * 86400)
+    local ser = W.Series(g, nil, nil, NOW)
+    eq(#ser, 5, "wallet days"); eq(ser[1].value, 1500 + 300, "wallet backfills a new alt flat")
+    eq(ser[3].value, 2000 + 300, "wallet carries forward"); eq(ser[5].value, 2300, "wallet today"); eq(ser[2].change, 0, "wallet change")
+    eq(ser[3].change, 500, "wallet change up")
+    eq(#W.Series(g, "B-R", nil, NOW), 2, "wallet per character")
+    eq(#W.Series(g, nil, NOW - 2 * 86400, NOW), 3, "wallet range")
+    A.Query.SetIgnored(g.settings, "B-R", true)
+    eq(W.Series(g, nil, nil, NOW)[5].value, 2000, "wallet skips ignored characters")
+    A.Query.SetIgnored(g.settings, "B-R", false)
+    local sm = W.Summary(W.Series(g, nil, nil, NOW))
+    eq(sm.high, 2300, "wallet high"); eq(sm.low, 1800, "wallet low"); eq(sm.diff, 500, "wallet diff")
+    eq(#W.Series({ gold = {} }, nil, nil, NOW), 0, "wallet empty")
+    W.Prune(g, NOW + 900 * 86400); eq(next(g.gold["A-R"]), nil, "wallet prune")
+    -- recorder
+    fresh(); GetMoney = function() return 4242 end
+    A.Gold.OnLogin("PLAYER_LOGIN", false, false)
+    eq(AHLEDGER_DB.gold["Hero-Realm"][math.floor(NOW / 86400)], 4242, "gold snapshot on login")
+    eq(AHLEDGER_DB.sessionStart, NOW, "login starts a session")
+    AHLEDGER_DB.sessionStart = NOW - 99; A.Gold.OnLogin("PLAYER_LOGIN", false, true)
+    eq(AHLEDGER_DB.sessionStart, NOW - 99, "reload keeps the session")
+    GetMoney = nil; fresh()
+  end
+
   -- units per day and listed stock
   do
     local Q2 = A.Query
@@ -1084,9 +1130,9 @@ do -- movers, deals, settings migration
     function(it) return ({ 3, 0, 2, 5 })[it.id] end, function(it) return ({ 100, 50, nil, 10 })[it.id] end)
   eq(sv.value, 350, "stock value"); eq(sv.items, 3, "stock items"); eq(sv.unpriced, 1, "stock unpriced")
 
-  local S2 = { range = "today", marketRange = "90d", defaultTab = "sales" }
+  local S2 = { range = "weird", marketRange = "90d", defaultTab = "sales" }
   A.DB.MigrateSettings(S2)
-  eq(S2.range, "7d", "today becomes 7d"); eq(S2.marketRange, nil, "marketRange removed"); eq(S2.defaultTab, "activity", "sales tab maps to activity")
+  eq(S2.range, "90d", "unknown range falls back to the old marketRange"); local S3 = { range = "today" }; A.DB.MigrateSettings(S3); eq(S3.range, "today", "today is a valid range"); eq(S2.marketRange, nil, "marketRange removed"); eq(S2.defaultTab, "activity", "sales tab maps to activity")
   S2 = { marketRange = "90d", defaultTab = "summary" }
   A.DB.MigrateSettings(S2)
   eq(S2.range, "90d", "market range adopted when no ledger range"); eq(S2.defaultTab, "desk", "summary maps to desk")

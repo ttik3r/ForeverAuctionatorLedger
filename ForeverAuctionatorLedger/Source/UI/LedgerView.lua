@@ -104,7 +104,7 @@ function UI.CreateLedgerView(parent, opts)
   view.csv = csv
 
   -- Filters: character and realm in one menu.
-  local filters = S.Button(nav, "Filters", 78, BH, function(self)
+  local filters = S.Button(nav, "Filters", 70, BH, function(self)
     UI.OpenMenu(self, function(_, root)
       local db = A.DB.Get()
       root:CreateTitle("Character")
@@ -133,12 +133,28 @@ function UI.CreateLedgerView(parent, opts)
   -- Global range: one setting for every page.
   view.rangeButtons = {}
   local anchor = filters
+  local more = S.Button(nav, "More", 54, BH, function(self)
+    UI.OpenMenu(self, function(_, root)
+      root:CreateTitle("Time range")
+      for _, r in ipairs(A.Market.RANGES) do
+        if r.more then
+          root:CreateRadio(r.full or r.label, function() return UI.Range() == r.key end,
+            function() UI.SetRange(r.key); A.Data.Changed() end)
+        end
+      end
+    end)
+  end)
+  more:SetPoint("RIGHT", anchor, "LEFT", -14, 0)
+  view.moreRange = more
+  anchor = more
   for i = #A.Market.RANGES, 1, -1 do
     local r = A.Market.RANGES[i]
-    local b = S.Button(nav, r.label, 40, BH, function() UI.SetRange(r.key); A.Data.Changed() end)
-    b:SetPoint("RIGHT", anchor, "LEFT", anchor == filters and -14 or -3, 0)
-    view.rangeButtons[r.key] = b
-    anchor = b
+    if not r.more then
+      local b = S.Button(nav, r.label, 38, BH, function() UI.SetRange(r.key); A.Data.Changed() end)
+      b:SetPoint("RIGHT", anchor, "LEFT", -3, 0)
+      view.rangeButtons[r.key] = b
+      anchor = b
+    end
   end
 
   -- ## Pages ----------------------------------------------------------------
@@ -191,6 +207,10 @@ function UI.CreateLedgerView(parent, opts)
     if not A.DB.ready then return end
     local db = A.DB.Get()
     for key, b in pairs(self.rangeButtons) do b:SetSelected(key == UI.Range()) end
+    local extra
+    for _, r in ipairs(A.Market.RANGES) do if r.more and r.key == UI.Range() then extra = r end end
+    self.moreRange:SetText(extra and extra.label or "More")
+    self.moreRange:SetSelected(extra ~= nil)
     if #Q.Houses(db) <= 1 then UI.state.house = nil end
     local n = (UI.state.char and 1 or 0) + (UI.state.house and 1 or 0)
     filters:SetText(n > 0 and ("Filters (" .. n .. ")") or "Filters")
