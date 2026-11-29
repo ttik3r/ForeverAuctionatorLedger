@@ -59,3 +59,8 @@ Gap: realised per-item P/L with cut, deposit and failure losses folded in, fed b
 
 ## Reference source
 Journalator, Collectionator, PointBlankSniper, LibAHTab (all MIT, github.com/TheMouseNest), AuctionatorAlmanac, ProfitSort.
+
+## Mastercraft (installed copy, v2.1.3)
+- Forever only (Interface 16001), SavedVariables `MastercraftDB`, author Shadowblade. No license file seen.
+- Tracks what you paid per item: `Cost.lua` keeps `MastercraftDB.costs[server-faction][itemID]` and exposes `ns.YourCost(itemID)`, `ns.BreakEven(each)`, `ns.PaidCraftCost(recipe)` on its private addon namespace (not global).
+- Integration path for phase 3 cost basis: read `MastercraftDB.costs` read-only (layout may change between versions), or ask the author to expose a global API.
