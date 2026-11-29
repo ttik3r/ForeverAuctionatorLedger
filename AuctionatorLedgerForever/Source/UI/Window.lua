@@ -21,6 +21,7 @@ local function restorePosition(f)
 end
 
 local function setTitle(f, text)
+  if f.plaque then f.plaque:SetText(text) end
   if f.SetTitle then f:SetTitle(text)
   elseif f.TitleText then f.TitleText:SetText(text)
   elseif f.TitleContainer and f.TitleContainer.TitleText then f.TitleContainer.TitleText:SetText(text) end
@@ -34,7 +35,6 @@ local function create()
   end
   if not f then error("no usable frame template") end
 
-  f:SetSize(960, 560)
   f:SetFrameStrata("HIGH")
   f:SetMovable(true)
   f:EnableMouse(true)
@@ -44,6 +44,10 @@ local function create()
   f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self) end)
   pcall(ButtonFrameTemplate_HidePortrait, f)
   pcall(ButtonFrameTemplate_HideButtonBar, f)
+  UI.Skin.Activate()
+  local portrait = UI.Skin.DecorateWindow(f)
+  local top = portrait and 62 or 30 -- room for the portrait medallion
+  f:SetSize(960, 530 + top)
   setTitle(f, "Auctionator Ledger Forever")
   restorePosition(f)
   local close = f.CloseButton or (f.TitleContainer and f.TitleContainer.CloseButton)
@@ -51,7 +55,7 @@ local function create()
   if f.Inset then f.Inset:Hide() end -- the pages draw their own dark panels
 
   local view = UI.CreateLedgerView(f, { onTitle = function(t) setTitle(f, t) end })
-  view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -30)
+  view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -top)
   view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
   f.view = view
   f:Hide()

@@ -97,7 +97,7 @@ end
 -- Desk (default page)
 check(view.page == "desk", "default page should be desk, got " .. tostring(view.page))
 local t = visibleTexts()
-for _, label in ipairs({ "NET (30D)", "SOLD", "SALE RATE", "ON THE AH", "PROFIT CURVE", "TOP MOVERS", "RECENT ACTIVITY" }) do
+for _, label in ipairs({ "NET (30D)", "SOLD", "SALE RATE", "ON THE AH", "PROFIT CURVE", "TOP MOVERS", "RECENT ACTIVITY", "View all" }) do
   check(t:find(label, 1, true), "desk is missing the label " .. label)
 end
 local lines = 0
@@ -385,6 +385,33 @@ check(ah.AHLedgerTabFrame:IsShown(), "Ledger tab did not reopen")
 PG.setMode("standalone")
 check(win:IsShown() and not ah:IsShown(), "switching back to standalone failed")
 checkNoErrors("end")
+
+-- skins: switch the theme and render a full ledger view plus window chrome for each
+do
+  local S = A.UI.Skin
+  local before = #PG.drawList()
+  for _, name in ipairs(A.DB.SKIN_KEYS) do
+    S.Apply(name)
+    check(S.theme.name == name, "Apply(" .. name .. ") did not switch the theme")
+    check(S.C.gold[1] == A.UI.Themes[name].c.gold[1], name .. ": colour tokens not copied")
+    local host = CreateFrame("Frame", nil, UIParent)
+    host:SetSize(900, 520); host:SetPoint("CENTER")
+    local v = A.UI.CreateLedgerView(host, {})
+    v.frame:SetAllPoints(host)
+    local w = CreateFrame("Frame", "AHLSkinTest" .. name, UIParent, "ButtonFrameTemplate")
+    S.DecorateWindow(w)
+    if w.plaque then w.plaque:SetText("Skin test") end
+    tickSeconds(1)
+    for _, p in ipairs({ "desk", "market", "activity", "items", "deals", "stats" }) do
+      v:SetPage(p); tickSeconds(0.3)
+      check(#PG.drawList() > 100, name .. ": " .. p .. " drew too little")
+      checkNoErrors("skin " .. name .. " " .. p)
+    end
+    check((name == "midnight") == (w.plaque == nil), name .. ": title plaque presence is wrong")
+    host:Hide(); w:Hide()
+  end
+  S.Apply("stone")
+end
 
 -- report
 say("")

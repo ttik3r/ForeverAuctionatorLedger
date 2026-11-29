@@ -137,6 +137,9 @@ local function texStyle(t)
   end
   if fl == "" then return "ph" end
   if fl:find("white8x8", 1, true) then return "solid" end
+  -- tiled Blizzard backgrounds: drawn as dark slate noise
+  if fl:find("ui%-background%-rock") or fl:find("dialogbox%-background") then return "slate" end
+  if fl:find("inv_misc_coin", 1, true) then return "coin" end
   if fl:find("sortarrow", 1, true) then return "arrow" end
   if fl:find("trackingborder", 1, true) then return "ring" end
   if fl:find("searchbox%-icon") then return "magnifier" end
@@ -232,7 +235,11 @@ function PG.drawList()
     if t._state == "disabled" and not (btn and btn._enabled == false) then return end
     local prim = { k = "r", x = l, y = SH - (b + h), w = w, h = h, clip = scr(clip) }
     local ta = a * (t._alpha or 1)
-    if t._btnbg then local c = btnColor(f, "btn"); prim.c, prim.a = hex(c), ta
+    if t._grad then
+      local lo, hi = t._grad[1], t._grad[2]
+      prim.k, prim.c, prim.c2 = "g", hex({ lo.r, lo.g, lo.b }), hex({ hi.r, hi.g, hi.b })
+      prim.a, prim.a2 = ta * (lo.a or 1), ta * (hi.a or 1)
+    elseif t._btnbg then local c = btnColor(f, "btn"); prim.c, prim.a = hex(c), ta
     elseif t._tabbg then local c = btnColor(f, "tab"); prim.c, prim.a = hex(c), ta
     elseif t._closebg then local c = btnColor(f, "close"); prim.c, prim.a = hex(c), ta
     elseif t._color then prim.c, prim.a = hex(t._color), ta * t._color[4]
@@ -244,6 +251,7 @@ function PG.drawList()
       if style == "icon" then prim.id = t._file end
       if t._flipY then prim.flip = true end
     end
+    if prim.k == "g" then prim.add = t._add or nil end
     if t._add or layer == "HIGHLIGHT" and t._add ~= false then prim.add = true end
     if t._rot and t._rot ~= 0 then prim.rot = -t._rot end
     add(sk, lv, PG.LAYER[layer], t._sub or 0, prim)

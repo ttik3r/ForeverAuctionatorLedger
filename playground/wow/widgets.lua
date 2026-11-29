@@ -74,7 +74,10 @@ function Texture:SetTexCoord(a, b, c, d, ...)
   PG.touch()
 end
 function Texture:SetBlendMode(m) self._add = (m == "ADD"); PG.touch() end
-function Texture:SetGradient() end
+function Texture:SetGradient(_, lo, hi)
+  self._grad = lo and hi and { lo, hi } or nil
+  PG.touch()
+end
 function Texture:SetStartPoint(point, rel, x, y)
   if type(rel) == "number" then x, y, rel = rel, x, nil end
   self._sp = { point = point, rel = rel, x = x or 0, y = y or 0 }; PG.touch()
@@ -574,8 +577,8 @@ function PanelTemplates_TabResize(tab, padding, absoluteSize, minWidth, maxWidth
   tab:SetWidth(w)
 end
 function PanelTemplates_UpdateTabs() end
-function ButtonFrameTemplate_HidePortrait() end
-function ButtonFrameTemplate_ShowPortrait() end
+function ButtonFrameTemplate_HidePortrait(f) if f and f.PortraitContainer then f.PortraitContainer:Hide() end end
+function ButtonFrameTemplate_ShowPortrait(f) if f and f.PortraitContainer then f.PortraitContainer:Show() end end
 function ButtonFrameTemplate_HideButtonBar() end
 function ButtonFrameTemplate_ShowButtonBar() end
 

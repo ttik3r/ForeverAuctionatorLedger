@@ -10,21 +10,35 @@ UI.Skin = S
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+local ICON = "Interface\\Icons\\INV_Misc_Coin_01"
 
-S.C = {
-  bg = { 0.035, 0.045, 0.065, 0.86 },
-  border = { 0.50, 0.42, 0.22, 0.85 },
-  gold = { 0.93, 0.76, 0.33 },
-  text = { 1, 1, 1 },
-  muted = { 0.56, 0.59, 0.65 },
-  dim = { 0.38, 0.40, 0.45 },
-  green = { 0.31, 0.84, 0.47 },
-  red = { 0.96, 0.40, 0.40 },
-  blue = { 0.40, 0.66, 1.00 },
-  orange = { 1.00, 0.63, 0.26 },
-  grey = { 0.62, 0.64, 0.68 },
-}
+-- Colour tokens (S.C.gold, ...) come from the active theme (UI/Themes.lua). Applying a theme
+-- copies the values into these same tables, so pages may capture S.C and its entries once.
+S.THEMES = UI.Themes
+S.C = {}
 local C = S.C
+
+function S.Apply(name)
+  local th = UI.Themes.Get(name)
+  S.theme = th
+  for k, v in pairs(th.c) do
+    local t = C[k]
+    if not t then t = {}; C[k] = t end
+    for i = 1, 4 do t[i] = v[i] end
+  end
+  return th
+end
+
+-- Theme for this session: settings.skin, read once when the first view is built. Later changes
+-- apply after /reload (frames already built keep their look).
+function S.Activate()
+  if S.locked then return S.theme end
+  S.locked = true
+  local name = A.DB.ready and UI.Settings().skin or nil
+  return S.Apply(name)
+end
+
+S.Apply("stone")
 
 -- Activity types: label and colour (Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange).
 S.KINDS = {
@@ -43,6 +57,7 @@ S.FONT_BIG = fontName("GameFontHighlightHuge", "GameFontHighlightLarge")
 S.FONT_TITLE = "GameFontNormalLarge"
 
 local function setColor(tex, c, a) tex:SetColorTexture(c[1], c[2], c[3], a or c[4] or 1) end
+S.SetColor = setColor
 
 function S.Hex(c)
   local function h(v) return math.floor(v * 255 + 0.5) end
@@ -124,6 +139,28 @@ end
 
 -- ## Frames ---------------------------------------------------------------------
 
+-- Tiled Blizzard texture (theme.tex[key]) laid over a flat fill. The first path that loads wins;
+-- SetTexture returns false for a missing file. Returns false (texture hidden) when there is none,
+-- so the flat colour underneath is the fallback.
+function S.Tile(tex, key)
+  local spec = S.theme.tex and S.theme.tex[key]
+  if spec then
+    for _, path in ipairs(spec.paths) do
+      local ok, res = pcall(tex.SetTexture, tex, path, "REPEAT", "REPEAT")
+      if ok and res ~= false then
+        tex:SetHorizTile(true)
+        tex:SetVertTile(true)
+        local t = spec.tint
+        tex:SetVertexColor(t[1], t[2], t[3], t[4])
+        tex:Show()
+        return true
+      end
+    end
+  end
+  tex:Hide()
+  return false
+end
+
 -- 1 px border from four textures. Returns { SetColor(c) }.
 function S.Border(f, color, layer)
   local edges = {}
@@ -145,14 +182,65 @@ function S.Border(f, color, layer)
   return b
 end
 
--- Dark panel. opts: bg, border (colour tables), title (uppercase label top-left).
+-- Two-tone bevel, w px wide: `tl` on the top and left edges, `br` on the bottom and right.
+-- Returns { SetColors(tl, br), SetColor(c) }.
+function S.Bevel(f, tl, br, w, layer)
+  w = w or 2
+  local top, left, bottom, right
+  local function edge(p1, x1, y1, p2, x2, y2, width, height)
+    local t = f:CreateTexture(nil, layer or "BORDER", nil, 2)
+    t:SetPoint(p1, f, p1, x1, y1)
+    t:SetPoint(p2, f, p2, x2, y2)
+    if width then t:SetWidth(width) end
+    if height then t:SetHeight(height) end
+    return t
+  end
+  top = edge("TOPLEFT", 0, 0, "TOPRIGHT", 0, 0, nil, w)
+  bottom = edge("BOTTOMLEFT", 0, 0, "BOTTOMRIGHT", 0, 0, nil, w)
+  left = edge("TOPLEFT", 0, -w, "BOTTOMLEFT", 0, w, w)
+  right = edge("TOPRIGHT", 0, -w, "BOTTOMRIGHT", 0, w, w)
+  local b = {}
+  function b.SetColors(a, z)
+    setColor(top, a); setColor(left, a)
+    setColor(bottom, z); setColor(right, z)
+  end
+  function b.SetColor(c) b.SetColors(c, c) end
+  b.SetColors(tl, br)
+  return b
+end
+
+-- Panel border in the theme's style (bevel or flat line).
+local function panelEdge(f, border)
+  local pn = S.theme.panel
+  if pn.kind == "inset" then return S.Bevel(f, pn.dark, pn.light, pn.w) end
+  return S.Border(f, border or C.border)
+end
+
+-- Page backdrop (behind the panels), from the theme's `bg` and `view` tile. Skipped when the theme
+-- has no background colour.
+function S.Backdrop(f)
+  if (C.bg[4] or 1) <= 0 then return end
+  f.skinBg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+  f.skinBg:SetAllPoints()
+  setColor(f.skinBg, C.bg)
+  f.skinTile = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+  f.skinTile:SetAllPoints()
+  S.Tile(f.skinTile, "view")
+end
+
+-- Dark panel. opts: bg (colour; flat, no tile unless opts.tex), border (colour), title (label top-left).
 function S.Panel(parent, opts)
   opts = opts or {}
   local f = CreateFrame("Frame", nil, parent)
-  f.bg = f:CreateTexture(nil, "BACKGROUND")
+  f.bg = f:CreateTexture(nil, "BACKGROUND", nil, 0)
   f.bg:SetAllPoints()
-  setColor(f.bg, opts.bg or C.bg)
-  f.edge = S.Border(f, opts.border or C.border)
+  setColor(f.bg, opts.bg or C.panel)
+  if not opts.bg or opts.tex then
+    f.tile = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+    f.tile:SetAllPoints()
+    S.Tile(f.tile, "panel")
+  end
+  f.edge = panelEdge(f, opts.border)
   if opts.title then
     f.title = S.Label(f, opts.title)
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -9)
@@ -160,13 +248,21 @@ function S.Panel(parent, opts)
   return f
 end
 
--- Small grey uppercase label.
+local function shadow(fs)
+  if S.theme.shadow then
+    fs:SetShadowOffset(1, -1)
+    fs:SetShadowColor(0, 0, 0, 1)
+  end
+end
+
+-- Small uppercase heading (theme label colour, shadowed when the theme says so).
 function S.Label(parent, text, color)
   local fs = parent:CreateFontString(nil, "OVERLAY", S.FONT_LABEL)
   fs:SetJustifyH("LEFT")
   fs:SetWordWrap(false)
-  local c = color or C.muted
+  local c = color or C.label
   fs:SetTextColor(c[1], c[2], c[3])
+  shadow(fs)
   fs:SetText((text or ""):upper())
   return fs
 end
@@ -175,7 +271,8 @@ function S.Text(parent, font, justify, color)
   local fs = parent:CreateFontString(nil, "OVERLAY", font or S.FONT_SMALL)
   fs:SetJustifyH(justify or "LEFT")
   fs:SetWordWrap(false)
-  if color then fs:SetTextColor(color[1], color[2], color[3]) end
+  if color then fs:SetTextColor(color[1], color[2], color[3])
+  elseif not font or font:find("Highlight") then fs:SetTextColor(C.text[1], C.text[2], C.text[3]) end
   return fs
 end
 
@@ -184,6 +281,17 @@ function S.Divider(parent, color, a)
   t:SetHeight(1)
   setColor(t, color or C.gold, a or 0.25)
   return t
+end
+
+-- Fill for the selected row: gold gradient fading to the right, else a flat tint.
+function S.SelectFill(tex)
+  local c = C.gold
+  if S.theme.rowSel == "gradient" and tex.SetGradient and CreateColor then
+    tex:SetColorTexture(1, 1, 1, 1)
+    local ok = pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(c[1], c[2], c[3], 0.34), CreateColor(c[1], c[2], c[3], 0.02))
+    if ok then return end
+  end
+  setColor(tex, c, 0.14)
 end
 
 -- Lay frames out left to right inside parent (full height) by weight, re-run on resize.
@@ -220,10 +328,12 @@ function S.Kpi(parent)
   t.accent:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 1, 1)
   t.accent:SetWidth(2)
   setColor(t.accent, C.gold, 0.8)
+  t.accent:SetShown(S.theme.kpiAccent and true or false)
   t.label = S.Label(t, "")
   t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -8)
   t.label:SetPoint("RIGHT", t, "RIGHT", -8, 0)
-  t.value = S.Text(t, S.FONT_BIG)
+  t.value = S.Text(t, S.FONT_BIG, "LEFT", C.num)
+  shadow(t.value)
   t.value:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -22)
   t.value:SetPoint("RIGHT", t, "RIGHT", -8, 0)
   t.sub = S.Text(t, S.FONT_LABEL)
@@ -242,17 +352,25 @@ end
 -- ## Badge ----------------------------------------------------------------------
 
 -- Type pill. badge:SetKind("sold" | "bought" | "posted" | "expired" | "cancelled")
+-- Themes draw it outlined (dark fill, coloured 1 px border) or as a tinted fill.
 function S.Badge(parent, w)
   local b = CreateFrame("Frame", nil, parent)
   b:SetSize(w or 62, 16)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
+  b.edge = S.Border(b, C.grey)
   b.text = S.Text(b, S.FONT_LABEL, "CENTER")
   b.text:SetAllPoints()
   function b:SetKind(kind)
     local k = S.KINDS[kind]
     local c = k and C[k.color] or C.grey
-    setColor(self.bg, c, 0.20)
+    if S.theme.badge == "outline" then
+      setColor(self.bg, C.badgeBg)
+      self.edge.SetColor(c)
+    else
+      setColor(self.bg, c, 0.20)
+      self.edge.SetColor({ 0, 0, 0, 0 })
+    end
     self.text:SetTextColor(c[1], c[2], c[3])
     self.text:SetText(k and k.label or tostring(kind or ""))
   end
@@ -261,7 +379,6 @@ end
 
 -- ## Nav tab, buttons, chips ----------------------------------------------------
 
--- Flat text tab with a gold underline when selected.
 -- A plain Button only gets a font string once it is given non-empty text, so create
 -- one explicitly (buttons with empty labels, like the gear, would otherwise have none).
 function S.ButtonText(b, font, text)
@@ -269,6 +386,7 @@ function S.ButtonText(b, font, text)
   if not fs then
     fs = b:CreateFontString(nil, "OVERLAY")
     fs:SetFontObject(font)
+    fs:SetPoint("CENTER") -- callers may re-anchor; never leave it without a position
     b:SetFontString(fs)
   end
   b:SetNormalFontObject(font)
@@ -276,58 +394,116 @@ function S.ButtonText(b, font, text)
   return fs
 end
 
-function S.NavTab(parent, text, onClick)
-  local b = CreateFrame("Button", nil, parent)
-  b.fs = S.ButtonText(b, GameFontNormal, text)
-  b.fs:ClearAllPoints()
-  b.fs:SetPoint("CENTER", b, "CENTER", 0, 1)
-  b:SetSize(math.max(54, b.fs:GetStringWidth() + 28), 30)
-  b.under = b:CreateTexture(nil, "ARTWORK")
-  b.under:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6, 0)
-  b.under:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -6, 0)
-  b.under:SetHeight(2)
-  setColor(b.under, C.gold)
+local function lit(b)
   b:SetHighlightTexture(WHITE, "ADD")
   local hl = b:GetHighlightTexture()
   if hl then hl:SetVertexColor(1, 1, 1, 0.06) end
-  function b:SetSelected(sel)
-    self.selected = sel
-    self.under:SetShown(sel)
-    local c = sel and C.text or C.muted
-    self.fs:SetTextColor(c[1], c[2], c[3])
+end
+
+-- Top-level nav tab: raised bronze button (pressed and gold when selected) or flat text with an underline.
+function S.NavTab(parent, text, onClick)
+  local th = S.theme
+  local b = CreateFrame("Button", nil, parent)
+  if th.nav == "raised" then
+    b.fs = S.ButtonText(b, GameFontNormal, text)
+    b.fs:ClearAllPoints()
+    b.fs:SetPoint("CENTER", b, "CENTER", 0, 0)
+    shadow(b.fs)
+    b:SetSize(math.max(54, b.fs:GetStringWidth() + 28), th.btnH)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    b.edge = S.Bevel(b, C.btnLight, C.btnDark, 2)
+    lit(b)
+    function b:SetSelected(sel)
+      self.selected = sel
+      setColor(self.bg, sel and C.btnSelBg or C.btnBg)
+      if sel then self.edge.SetColors(C.btnDark, C.btnLight) else self.edge.SetColors(C.btnLight, C.btnDark) end
+      local c = sel and C.btnSelFg or C.btnFg
+      self.fs:SetTextColor(c[1], c[2], c[3])
+    end
+  else
+    b.fs = S.ButtonText(b, GameFontNormal, text)
+    b.fs:ClearAllPoints()
+    b.fs:SetPoint("CENTER", b, "CENTER", 0, 1)
+    b:SetSize(math.max(54, b.fs:GetStringWidth() + 28), 30)
+    b.under = b:CreateTexture(nil, "ARTWORK")
+    b.under:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6, 0)
+    b.under:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -6, 0)
+    b.under:SetHeight(2)
+    setColor(b.under, C.gold)
+    lit(b)
+    function b:SetSelected(sel)
+      self.selected = sel
+      self.under:SetShown(sel)
+      local c = sel and C.text or C.muted
+      self.fs:SetTextColor(c[1], c[2], c[3])
+    end
   end
   b:SetSelected(false)
   b:SetScript("OnClick", function(self) if onClick then onClick(self) end end)
   return b
 end
 
--- Small flat button; doubles as a chip (SetSelected). opts: accent colour name.
-function S.Button(parent, text, w, h, onClick)
-  local b = CreateFrame("Button", nil, parent)
+-- Stock red Blizzard button (UIPanelButtonTemplate) with the chip API (SetSelected, SetLabel, ...)
+-- on top. Returns nil when the template is not available.
+local function nativeButton(parent, text, w, h, onClick)
+  local ok, b = pcall(CreateFrame, "Button", nil, parent, "UIPanelButtonTemplate")
+  if not ok or not b then return nil end
   b:SetSize(w or 60, h or 22)
+  b:SetText(text or "")
+  b.fs = b:GetFontString()
+  function b:SetSelected(sel)
+    self.selected = sel and true or false
+    if sel then self:LockHighlight() else self:UnlockHighlight() end
+  end
+  function b:SetAccent() end
+  function b:SetLabel(t) self:SetText(t) end
+  b:SetScript("OnClick", function(self, ...) if onClick then onClick(self, ...) end end)
+  return b
+end
+
+-- Small button; doubles as a chip (SetSelected). Style comes from the theme: raised bronze, flat, or stock.
+function S.Button(parent, text, w, h, onClick)
+  local th = S.theme
+  if th.btn == "native" then
+    local nb = nativeButton(parent, text, w, h, onClick)
+    if nb then return nb end
+  end
+  local raised = th.btn ~= "flat"
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(w or 60, h or th.btnH)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
-  b.edge = S.Border(b, C.border)
+  if raised then b.edge = S.Bevel(b, C.btnLight, C.btnDark, 2) else b.edge = S.Border(b, C.border) end
   b.fs = S.ButtonText(b, GameFontHighlight, text)
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
   b.fs:SetPoint("RIGHT", b, "RIGHT", -6, 0)
   b.fs:SetJustifyH("CENTER")
-  b:SetHighlightTexture(WHITE, "ADD")
-  local hl = b:GetHighlightTexture()
-  if hl then hl:SetVertexColor(1, 1, 1, 0.08) end
+  lit(b)
   b.accent = "gold"
   function b:Restyle()
     local c = C[self.accent] or C.gold
-    if not self:IsEnabled() then
+    if raised then
+      local on = self.selected or self.down
+      if not self:IsEnabled() then
+        setColor(self.bg, C.btnBg, 0.6); self.edge.SetColors(C.btnDark, C.btnDark)
+        self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
+      else
+        setColor(self.bg, on and C.btnSelBg or C.btnBg)
+        if on then self.edge.SetColors(C.btnDark, C.btnLight) else self.edge.SetColors(C.btnLight, C.btnDark) end
+        local f = self.selected and C.btnSelFg or C.btnFg
+        self.fs:SetTextColor(f[1], f[2], f[3])
+      end
+    elseif not self:IsEnabled() then
       setColor(self.bg, C.text, 0.02); self.edge.SetColor({ 1, 1, 1, 0.08 })
       self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
     elseif self.selected then
       setColor(self.bg, c, 0.20); self.edge.SetColor(c)
       self.fs:SetTextColor(1, 1, 1)
     else
-      setColor(self.bg, C.text, 0.04); self.edge.SetColor({ 1, 1, 1, 0.14 })
-      self.fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+      setColor(self.bg, C.btnBg); self.edge.SetColor(C.btnLight)
+      self.fs:SetTextColor(C.btnFg[1], C.btnFg[2], C.btnFg[3])
     end
   end
   function b:SetSelected(sel) self.selected = sel and true or false; self:Restyle() end
@@ -335,19 +511,34 @@ function S.Button(parent, text, w, h, onClick)
   function b:SetLabel(t) self:SetText(t) end
   local setEnabled = b.SetEnabled
   function b:SetEnabled(on) setEnabled(self, on); self:Restyle() end
+  if raised then
+    b:SetScript("OnMouseDown", function(self) self.down = true; self:Restyle() end)
+    b:SetScript("OnMouseUp", function(self) self.down = false; self:Restyle() end)
+  end
   b:SetScript("OnClick", function(self, ...) if onClick then onClick(self, ...) end end)
   b:Restyle()
+  return b
+end
+
+-- Primary action: the stock red button where the theme asks for it, else a selected chip.
+function S.ActionButton(parent, text, w, h, onClick)
+  if S.theme.chrome.redActions then
+    local nb = nativeButton(parent, text, w, h, onClick)
+    if nb then return nb end
+  end
+  local b = S.Button(parent, text, w, h, onClick)
+  b:SetSelected(true)
   return b
 end
 
 -- Search box: dark field with a placeholder. box:SetText/GetText; box.edit is the EditBox.
 function S.SearchBox(parent, placeholder, onChange)
   local f = CreateFrame("Frame", nil, parent)
-  f:SetHeight(22)
+  f:SetHeight(S.theme.btnH)
   f.bg = f:CreateTexture(nil, "BACKGROUND")
   f.bg:SetAllPoints()
-  setColor(f.bg, C.text, 0.05)
-  f.edge = S.Border(f, { 1, 1, 1, 0.14 })
+  setColor(f.bg, C.field)
+  f.edge = S.Border(f, C.fieldEdge)
   local e = CreateFrame("EditBox", nil, f)
   e:SetPoint("TOPLEFT", f, "TOPLEFT", 8, 0)
   e:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 0)
@@ -361,7 +552,7 @@ function S.SearchBox(parent, placeholder, onChange)
   local function sync()
     local has = (e:GetText() or "") ~= ""
     ph:SetShown(not has)
-    f.edge.SetColor(e:HasFocus() and C.gold or { 1, 1, 1, 0.14 })
+    f.edge.SetColor(e:HasFocus() and C.gold or C.fieldEdge)
   end
   e:HookScript("OnTextChanged", function(self)
     sync()
@@ -374,6 +565,46 @@ function S.SearchBox(parent, placeholder, onChange)
   function f:SetText(t) e:SetText(t or ""); sync() end
   function f:GetText() return e:GetText() or "" end
   return f
+end
+
+-- ## Standalone window chrome ---------------------------------------------------
+
+-- Portrait medallion with the addon icon and a gold title plaque on the top edge, per the theme's
+-- `chrome`. Returns true when the portrait is shown (the caller leaves room below it).
+function S.DecorateWindow(f)
+  local ch = S.theme.chrome
+  if ch.portrait then
+    pcall(ButtonFrameTemplate_ShowPortrait, f)
+    local ok = f.SetPortraitToAsset and pcall(f.SetPortraitToAsset, f, ICON)
+    if not ok then
+      local pc = f.PortraitContainer
+      if pc and pc.portrait then pc.portrait:SetTexture(ICON) end
+    end
+  else
+    pcall(ButtonFrameTemplate_HidePortrait, f)
+  end
+  if ch.plaque then
+    local p = CreateFrame("Frame", nil, f)
+    p:SetFrameLevel(f:GetFrameLevel() + 10)
+    p:SetHeight(26)
+    p:SetPoint("TOP", f, "TOP", 0, 10)
+    p.bg = p:CreateTexture(nil, "BACKGROUND")
+    p.bg:SetAllPoints()
+    setColor(p.bg, { 0.08, 0.09, 0.10, 1 })
+    p.edge = S.Bevel(p, C.btnLight, C.btnDark, 2)
+    p.text = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    p.text:SetPoint("CENTER", p, "CENTER", 0, 0)
+    p.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+    shadow(p.text)
+    function p:SetText(t)
+      self.text:SetText(t or "")
+      self:SetWidth(math.max(220, (self.text:GetStringWidth() or 0) + 56))
+    end
+    f.plaque = p
+    local title = f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
+    if title then title:SetAlpha(0) end
+  end
+  return ch.portrait and true or false
 end
 
 -- ## Sparkline and progress bar -------------------------------------------------

@@ -17,9 +17,7 @@ function UI.CreateDealsPage(parent, ctx)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   bar:SetHeight(30)
-  local create = S.Button(bar, "Create shopping list", 150, 24, function() page:CreateList() end)
-  create:SetAccent("gold")
-  create:SetSelected(true) -- primary action
+  local create = S.ActionButton(bar, "Create shopping list", 150, 24, function() page:CreateList() end) -- primary action
   create:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
   local info = S.Text(bar, S.FONT_SMALL, "LEFT", C.muted)
   info:SetWordWrap(true)

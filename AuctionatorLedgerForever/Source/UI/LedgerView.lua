@@ -24,6 +24,8 @@ UI.PAGES = PAGES
 -- opts.onTitle(text): called with the title for the current page.
 function UI.CreateLedgerView(parent, opts)
   opts = opts or {}
+  local th = S.Activate()
+  local BH = th.btnH
   local view = { dirty = true, pages = {}, tabs = {} }
   local f = CreateFrame("Frame", nil, parent)
   view.frame = f
@@ -33,24 +35,34 @@ function UI.CreateLedgerView(parent, opts)
   function ctx.Go(key, arg) view:SetPage(key, arg) end
 
   -- ## Nav bar --------------------------------------------------------------
-  local nav = CreateFrame("Frame", nil, f)
+  S.Backdrop(f)
+  local barNav = th.nav == "raised"
+  local nav = barNav and S.Panel(f, { bg = C.navBg, tex = true }) or CreateFrame("Frame", nil, f)
   nav:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   nav:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   nav:SetHeight(NAV_H)
-  local rule = S.Divider(nav, C.gold, 0.28)
-  rule:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", 0, 0)
-  rule:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 0)
+  if not barNav then
+    if (C.navBg[4] or 1) > 0 then
+      local nb = nav:CreateTexture(nil, "BACKGROUND")
+      nb:SetAllPoints()
+      S.SetColor(nb, C.navBg)
+    end
+    local rule = S.Divider(nav, C.gold, 0.28)
+    rule:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", 0, 0)
+    rule:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 0)
+  end
 
   local prev
   for _, p in ipairs(PAGES) do
     local tab = S.NavTab(nav, p.label, function() view:SetPage(p.key) end)
-    if prev then tab:SetPoint("LEFT", prev, "RIGHT", 2, 0) else tab:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", 0, 1) end
+    if prev then tab:SetPoint("LEFT", prev, "RIGHT", barNav and 3 or 2, 0)
+    else tab:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", barNav and 6 or 0, barNav and 4 or 1) end
     view.tabs[p.key] = tab
     prev = tab
   end
 
   -- Gear menu: Settings, Import Journalator, Export CSV of the current page.
-  local gear = S.Button(nav, "", 28, 22, function(self)
+  local gear = S.Button(nav, "", 28, BH, function(self)
     UI.OpenMenu(self, function(_, root)
       local ok, why = A.JImport.Available()
       root:CreateButton("Settings", function() if A.Options and A.Options.Open then A.Options.Open() end end)
@@ -63,7 +75,7 @@ function UI.CreateLedgerView(parent, opts)
     end)
   end)
   view.gear = gear
-  gear:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 5)
+  gear:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5)
   gear.icon = gear:CreateTexture(nil, "ARTWORK")
   gear.icon:SetSize(15, 15)
   gear.icon:SetPoint("CENTER", gear, "CENTER", 0, 0)
@@ -79,7 +91,7 @@ function UI.CreateLedgerView(parent, opts)
   gear:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
   -- Filters: character and realm in one menu.
-  local filters = S.Button(nav, "Filters", 78, 22, function(self)
+  local filters = S.Button(nav, "Filters", 78, BH, function(self)
     UI.OpenMenu(self, function(_, root)
       local db = A.DB.Get()
       root:CreateTitle("Character")
@@ -110,7 +122,7 @@ function UI.CreateLedgerView(parent, opts)
   local anchor = filters
   for i = #A.Market.RANGES, 1, -1 do
     local r = A.Market.RANGES[i]
-    local b = S.Button(nav, r.label, 40, 22, function() UI.SetRange(r.key); A.Data.Changed() end)
+    local b = S.Button(nav, r.label, 40, BH, function() UI.SetRange(r.key); A.Data.Changed() end)
     b:SetPoint("RIGHT", anchor, "LEFT", anchor == filters and -14 or -3, 0)
     view.rangeButtons[r.key] = b
     anchor = b

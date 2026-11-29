@@ -19,7 +19,7 @@ function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subj
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
 for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
-  "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Tooltip", "Core/Slash" }) do
+  "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("AuctionatorLedgerForever/Source/" .. f .. ".lua")
 end
 
@@ -794,6 +794,29 @@ do -- movers, deals, settings migration
   fresh()
   AHLEDGER_DB.settings = { defaultTab = "failures" }; A.DB.Init()
   eq(AHLEDGER_DB.settings.defaultTab, "activity", "Init migrates settings")
+end
+
+do -- skins: theme lookup and the settings.skin migration
+  local T = A.UI.Themes
+  for _, k in ipairs(A.DB.SKIN_KEYS) do
+    local th = T.Get(k)
+    eq(th.name, k, "theme " .. k .. " found")
+    eq(T[k].label ~= nil, true, "theme " .. k .. " has a label")
+    for _, tok in ipairs({ "bg", "panel", "border", "gold", "text", "muted", "dim", "green", "red", "label", "num", "line", "area", "grid", "hi",
+      "rowline", "btnBg", "btnSelBg", "btnFg", "btnSelFg", "btnLight", "btnDark", "navBg", "badgeBg", "field", "fieldEdge" }) do
+      eq(type(th.c[tok]), "table", "theme " .. k .. " colour " .. tok)
+    end
+    eq(th.btn ~= nil and th.nav ~= nil and th.panel ~= nil and th.chrome ~= nil, true, "theme " .. k .. " style fields")
+  end
+  eq(T.Get(nil).name, "stone", "no name gives stone"); eq(T.Get("bogus").name, "stone", "unknown name gives stone")
+  eq(T.Get("order").name, "stone", "non-theme key gives stone"); eq(T.Get("midnight").name, "midnight", "midnight lookup")
+  eq(#T.order, #A.DB.SKIN_KEYS, "theme order matches the skin keys")
+  local S3 = {}; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "missing skin becomes stone")
+  S3 = { skin = "midnight" }; A.DB.MigrateSettings(S3); eq(S3.skin, "midnight", "valid skin kept")
+  S3 = { skin = "blizzard" }; A.DB.MigrateSettings(S3); eq(S3.skin, "blizzard", "blizzard kept")
+  S3 = { skin = "neon" }; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "unknown skin becomes stone")
+  A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "skin migration is idempotent")
+  fresh(); eq(AHLEDGER_DB.settings.skin, "stone", "fresh DB defaults to stone")
 end
 
 do -- Stats: money, listings, losses, records and patterns on synthetic records

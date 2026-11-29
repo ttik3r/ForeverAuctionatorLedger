@@ -86,13 +86,13 @@ function UI.CreateMarketView(parent, ctx)
     if not row.name then
       row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
       row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
-      row.sel:SetAllPoints(); row.sel:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.14)
+      row.sel:SetAllPoints(); S.SelectFill(row.sel)
       row.selBar = row:CreateTexture(nil, "ARTWORK")
       row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0); row.selBar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
       row.selBar:SetWidth(2); row.selBar:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
       row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
       local hl = row:GetHighlightTexture()
-      if hl then hl:SetVertexColor(1, 0.9, 0.6, 0.07) end
+      if hl then hl:SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4]) end
       row.icon = S.Icon(row, 18)
       row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
       row.star = star(row)

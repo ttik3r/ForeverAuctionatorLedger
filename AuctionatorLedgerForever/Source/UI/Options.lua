@@ -18,6 +18,16 @@ end
 
 local function S() return A.DB.Get().settings end
 
+StaticPopupDialogs["AHLEDGER_RELOAD_SKIN"] = {
+  text = "Reload the UI now to apply the new skin?",
+  button1 = "Reload",
+  button2 = "Later",
+  OnAccept = function()
+    if C_UI and C_UI.Reload then C_UI.Reload() elseif ReloadUI then ReloadUI() end
+  end,
+  timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+}
+
 StaticPopupDialogs["AHLEDGER_ERASE_ALL"] = {
   text = "Erase ALL Auctionator Ledger Forever records (postings, sales, purchases, failures)? Settings and price history are kept. This cannot be undone.",
   button1 = ACCEPT or "Accept",
@@ -57,7 +67,8 @@ local function build(panel)
     y = y - 16
     text(str, "GameFontNormalLarge", 8, y)
     local line = c:CreateTexture(nil, "ARTWORK")
-    line:SetColorTexture(1, 0.82, 0, 0.4)
+    local g = UI.Skin.C.gold
+    line:SetColorTexture(g[1], g[2], g[3], 0.4)
     line:SetHeight(1)
     line:SetPoint("TOPLEFT", 8, y - 24)
     line:SetPoint("TOPRIGHT", -8, y - 24)
@@ -127,6 +138,12 @@ local function build(panel)
 
   -- ## General ---------------------------------------------------------------
   header("General")
+  local skins = {}
+  for _, k in ipairs(A.DB.SKIN_KEYS) do skins[#skins + 1] = { value = k, text = UI.Themes[k].label } end
+  dropdown("Skin", skins, function() return S().skin or A.DB.DEFAULT_SKIN end, function(v)
+    S().skin = v
+    if UI.Skin.locked and UI.Skin.theme.name ~= v then StaticPopup_Show("AHLEDGER_RELOAD_SKIN") end
+  end)
   check("Show the minimap button",
     function() return not (S().minimap and S().minimap.hide) end,
     function(v) S().minimap = S().minimap or {}; S().minimap.hide = not v; UI.UpdateMinimap() end)
