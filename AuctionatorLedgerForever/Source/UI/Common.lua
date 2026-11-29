@@ -1,9 +1,9 @@
--- Shared UI helpers: shared filter state, dropdown factory, error logging.
+-- Shared UI helpers: filter state, the global range, dropdown factory (settings page), export box.
 local A = AHLedger
 local UI = {}
 A.UI = UI
 
-UI.state = { char = nil, house = nil, search = "" }   -- shared by every view; range lives in settings
+UI.state = { char = nil, house = nil }   -- filters shared by every page; range lives in settings
 
 local logged = {}
 function UI.LogOnce(key, msg)
@@ -18,11 +18,20 @@ function UI.Settings()
   return db.settings
 end
 
+-- The one range every page uses: "7d" | "30d" | "90d" | "all" (Market.RANGES).
 function UI.Range()
-  return UI.Settings().range or "30d"
+  local r = UI.Settings().range
+  for _, v in ipairs(A.Market.RANGES) do if v.key == r then return r end end
+  return "30d"
 end
 
 function UI.SetRange(key) UI.Settings().range = key end
+
+-- Context menu at owner (modern MenuUtil). gen(owner, root) adds entries with root:CreateRadio,
+-- CreateButton, CreateTitle, CreateDivider.
+function UI.OpenMenu(owner, gen)
+  if MenuUtil and MenuUtil.CreateContextMenu then MenuUtil.CreateContextMenu(owner, gen) end
+end
 
 -- Dropdown with Update(). opts: width, items() -> { {value=, text=}, ... },
 -- get() -> current value, set(value).
@@ -67,42 +76,7 @@ function UI.CreateDropdown(parent, opts)
   return dd
 end
 
--- Row of bottom tabs in Blizzard PanelTab style (as Journalator does).
--- defs: { {key=, label=}, ... }. anchor(firstTab) positions the first tab.
--- Returns { buttons = {key -> button}, Select(key) }.
-function UI.CreateTabs(parent, defs, anchor, onSelect)
-  local owner = CreateFrame("Frame", nil, parent)
-  local tabs = { buttons = {}, list = {} }
-  owner.Tabs = tabs.list
-  local prev
-  for i, d in ipairs(defs) do
-    local ok, b = pcall(CreateFrame, "Button", nil, parent, "PanelTabButtonTemplate")
-    if not ok then b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate"); b:SetSize(100, 24) end
-    b:SetID(i)
-    b:SetText(d.label)
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", -15, 0) else anchor(b) end
-    b:SetScript("OnClick", function()
-      if PlaySound and SOUNDKIT then pcall(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_TAB) end
-      onSelect(d.key)
-    end)
-    tabs.buttons[d.key] = b
-    tabs.list[i] = b
-    prev = b
-  end
-  pcall(PanelTemplates_SetNumTabs, owner, #defs)
-  for _, b in ipairs(tabs.list) do pcall(PanelTemplates_TabResize, b, 20, nil, 60) end
-  function tabs.Select(key)
-    for i, d in ipairs(defs) do
-      if d.key == key then pcall(PanelTemplates_SetTab, owner, i) end
-    end
-  end
-  function tabs.SetShown(shown)
-    for _, b in ipairs(tabs.list) do b:SetShown(shown) end
-  end
-  return tabs
-end
-
--- Scrollable, selectable text box with the CSV (as Journalator's export does).
+-- Scrollable, selectable text box with the CSV .
 local exportFrame
 function UI.ShowExport(text)
   if not exportFrame then

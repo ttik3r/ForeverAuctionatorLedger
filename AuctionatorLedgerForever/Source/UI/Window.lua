@@ -34,7 +34,7 @@ local function create()
   end
   if not f then error("no usable frame template") end
 
-  f:SetSize(900, 500)
+  f:SetSize(960, 560)
   f:SetFrameStrata("HIGH")
   f:SetMovable(true)
   f:EnableMouse(true)
@@ -48,11 +48,11 @@ local function create()
   restorePosition(f)
   local close = f.CloseButton or (f.TitleContainer and f.TitleContainer.CloseButton)
   if close then close:SetScript("OnClick", function() f:Hide() end) end
-  if f.Inset then f.Inset:Hide() end -- the lists draw their own dark inset
+  if f.Inset then f.Inset:Hide() end -- the pages draw their own dark panels
 
-  local view = UI.CreateLedgerView(f, { hostFrame = f, onTitle = function(t) setTitle(f, t) end })
-  view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -28)
-  view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 8)
+  local view = UI.CreateLedgerView(f, { onTitle = function(t) setTitle(f, t) end })
+  view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -30)
+  view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
   f.view = view
   f:Hide()
   table.insert(UISpecialFrames, FRAME_NAME)

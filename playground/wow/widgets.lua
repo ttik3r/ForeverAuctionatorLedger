@@ -19,6 +19,7 @@ end
 for _, d in ipairs({
   { "GameFontNormal", 12, 1, .82, 0 }, { "GameFontNormalSmall", 10, 1, .82, 0 }, { "GameFontNormalLarge", 16, 1, .82, 0 },
   { "GameFontHighlight", 12, 1, 1, 1 }, { "GameFontHighlightSmall", 10, 1, 1, 1 }, { "GameFontHighlightLarge", 16, 1, 1, 1 },
+  { "GameFontNormalHuge", 20, 1, .82, 0 }, { "GameFontHighlightHuge", 20, 1, 1, 1 },
   { "GameFontDisable", 12, .5, .5, .5 }, { "GameFontDisableSmall", 10, .5, .5, .5 }, { "GameFontDisableLarge", 16, .5, .5, .5 },
   { "ChatFontNormal", 14, 1, 1, 1 }, { "GameTooltipText", 12, 1, 1, 1 }, { "GameTooltipHeaderText", 14, 1, 1, 1 },
   { "SystemFont_Shadow_Med1", 12, 1, 1, 1 }, { "GameFontWhite", 12, 1, 1, 1 } }) do defFont(unpack(d)) end
@@ -55,10 +56,11 @@ function FontString:AutoWidth() return PG.textLayout(self, nil).w end
 function FontString:AutoHeight(w) return PG.textLayout(self, w).h end
 
 -- ## Texture / Line
-function Texture:SetTexture(a, b, c, d)
-  if type(a) == "number" then self._color = { a, b, c, d or 1 }; self._file = nil
-  else self._file = a; self._color = nil end
-  self._atlas = nil
+-- A number is a file data id (as in the real client); item icons come from C_Item.GetItemIconByID.
+function Texture:SetTexture(a)
+  if type(a) == "number" then self._file = "fileid:" .. a
+  else self._file = a end
+  self._color, self._atlas = nil, nil
   PG.touch()
 end
 function Texture:GetTexture() return self._file end
@@ -197,8 +199,10 @@ function EditBox:ClearFocus()
   self:_changed(nil)
 end
 function EditBox:_changed(user)
-  if self.Instructions then self.Instructions:SetShown(self._text == "" and PG.focus ~= self) end
-  if self.ClearButton then self.ClearButton:SetShown(self._text ~= "") end
+  -- rawget: plain EditBoxes have neither field (the proxy would hand back a no-op method)
+  local ins, clear = rawget(self, "Instructions"), rawget(self, "ClearButton")
+  if ins then ins:SetShown(self._text == "" and PG.focus ~= self) end
+  if clear then clear:SetShown(self._text ~= "") end
   if user ~= nil then PG.fire(self, "OnTextChanged", user) end
   PG.touch()
 end
@@ -376,7 +380,7 @@ function Dropdown:_build()
   function root:CreateCheckbox(text, isSel, setSel, data) return add("check", text, isSel, setSel, data) end
   function root:CreateButton(text, fn) return add("button", text, nil, fn) end
   function root:CreateTitle(text) return add("title", text) end
-  function root:CreateDivider() end
+  function root:CreateDivider() add("divider") end
   function root:SetScrollMode() end
   if self._gen then PG.safecall(self._gen, self, root) end
   return entries
@@ -393,7 +397,12 @@ function Dropdown:CloseMenu() PG.closeMenu() end
 function PG.closeMenu() if PG.menu then PG.menu:Hide(); PG.menuOwner = nil end end
 function Dropdown:_toggle()
   if PG.menu and PG.menu:IsShown() and PG.menuOwner == self then PG.closeMenu(); return end
-  local entries = self:_build()
+  PG.openMenu(self, self:_build(), function() self:GenerateMenu() end)
+end
+
+-- Shared by dropdown buttons and MenuUtil.CreateContextMenu: list entries under owner.
+function PG.openMenu(owner, entries, afterPick)
+  local self = owner
   local m = PG.menu
   if not m then
     m = CreateFrame("Frame", "PGDropdownMenu", UIParent, "PGMenuTemplate")
@@ -416,14 +425,14 @@ function Dropdown:_toggle()
     end
     r:Show(); r:ClearAllPoints()
     r:SetPoint("TOPLEFT", m, "TOPLEFT", 3, -3 - (i - 1) * rowH); r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -3, -3 - (i - 1) * rowH)
-    r.txt:SetText(e.text or "")
+    r.txt:SetText(e.kind == "divider" and "------------" or (e.text or ""))
     local sel = e.isSel and e.isSel(e.data)
     r.mark:SetText(sel and (e.kind == "radio" and "\226\151\143" or "x") or "")
     r.txt:SetFontObject(e.kind == "title" and "GameFontNormal" or "GameFontHighlight")
     r:SetScript("OnClick", function()
-      if e.set then PG.safecall(e.set, e.data) end
-      owner:GenerateMenu()
       PG.closeMenu()
+      if e.set then PG.safecall(e.set, e.data) end
+      if afterPick then afterPick() end
     end)
     maxW = math.max(maxW, r.txt:GetStringWidth() + 34)
   end
@@ -567,3 +576,11 @@ function ButtonFrameTemplate_ShowButtonBar() end
 C_Texture = { GetAtlasInfo = function(name)
   if name == "auctionhouse-icon-favorite" or name == "PetJournal-FavoritesIcon" then return { width = 12, height = 12 } end
 end }
+
+-- MenuUtil.CreateContextMenu(owner, generator): same entry builder as DropdownButton:SetupMenu.
+MenuUtil = MenuUtil or {}
+function MenuUtil.CreateContextMenu(owner, gen)
+  local host = { _gen = gen }
+  local entries = Dropdown._build(host)
+  PG.openMenu(owner, entries)
+end

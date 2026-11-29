@@ -121,6 +121,21 @@ function drawStar(x, y, w, h) {
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r : R; ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad); }
   ctx.closePath(); ctx.fill();
 }
+function hashStr(str) { let h = 7; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0; return h; }
+// Stand-in for an item icon: a rounded gradient tile whose hue comes from the file id.
+function drawItemIcon(p) {
+  const { x, y, w, h } = p, id = String(p.id || '');
+  if (id.toLowerCase().includes('questionmark')) {
+    ctx.fillStyle = '#2a2d36'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#c9a548'; ctx.font = `bold ${Math.round(h * 0.7)}px sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText('?', x + w / 2, y + h / 2 + 1); ctx.textAlign = 'start'; return;
+  }
+  const hue = hashStr(id) % 360;
+  const g = ctx.createLinearGradient(x, y, x + w, y + h);
+  g.addColorStop(0, `hsl(${hue},55%,52%)`); g.addColorStop(1, `hsl(${(hue + 40) % 360},60%,28%)`);
+  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(x, y, w, Math.max(1, h * 0.28));
+}
 function drawStyled(p) {
   const { x, y, w, h } = p, col = '#' + p.c;
   ctx.fillStyle = col; ctx.strokeStyle = col;
@@ -129,6 +144,7 @@ function drawStyled(p) {
     case 'arrow': { ctx.beginPath(); const up = !p.flip; if (up) { ctx.moveTo(x, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w / 2, y); } else { ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w / 2, y + h); } ctx.closePath(); ctx.fill(); break; }
     case 'ring': ctx.strokeStyle = '#c9a548'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 1, 0, 7); ctx.stroke(); break;
     case 'coin': ctx.fillStyle = '#d9a82c'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.fillStyle = '#8a6514'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 4, 0, 7); ctx.fill(); break;
+    case 'icon': drawItemIcon(p); break;
     case 'circle': ctx.fillStyle = 'rgba(30,40,30,.9)'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.strokeStyle = '#6b5a2a'; ctx.lineWidth = 3; ctx.stroke(); break;
     case 'magnifier': ctx.lineWidth = 1.5; ctx.strokeStyle = '#9a9a9a'; ctx.beginPath(); ctx.arc(x + w * 0.4, y + h * 0.4, w * 0.3, 0, 7); ctx.moveTo(x + w * 0.62, y + h * 0.62); ctx.lineTo(x + w * 0.95, y + h * 0.95); ctx.stroke(); break;
     case 'glow': { const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, w / 2); g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); break; }

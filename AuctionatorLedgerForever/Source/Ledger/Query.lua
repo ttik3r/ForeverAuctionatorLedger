@@ -1,6 +1,7 @@
 -- Pure query functions over AHLEDGER_DB tables: filters, totals, sorted rows.
 -- No frames, no globals except date() so they can be tested offline.
 local A = AHLedger
+local U = A.Util
 local Q = {}
 A.Query = Q
 
@@ -47,15 +48,26 @@ local function matches(r, extra)
 end
 
 -- Records of list within the range, for char (nil = all characters).
+-- range: a key ("7d") or { start = t, stop = t } (stop exclusive).
 function Q.Filter(list, range, char, now, extra)
-  local start, out = Q.RangeStart(range, now), {}
+  local start, stop, out
+  if type(range) == "table" then start, stop = range.start, range.stop else start = Q.RangeStart(range, now) end
+  out = {}
   for _, r in ipairs(list or {}) do
-    if (not start or (r.t or 0) >= start) and (not char or r.char == char) and (char or not Q.IsIgnored(r.char))
+    if (not start or (r.t or 0) >= start) and (not stop or (r.t or 0) < stop) and (not char or r.char == char) and (char or not Q.IsIgnored(r.char))
       and matches(r, extra) then
       out[#out + 1] = r
     end
   end
   return out
+end
+
+-- A copy of db holding only the records that pass char / extra (all time), for code that reads
+-- db tables directly (Market.NetSeries).
+function Q.Scoped(db, char, now, extra)
+  return { sales = Q.Filter(db.sales, "all", char, now, extra), purchases = Q.Filter(db.purchases, "all", char, now, extra),
+    failures = Q.Filter(db.failures, "all", char, now, extra),
+    postings = Q.Filter(Q.PostingList(db), "all", char, now, extra), candles = db.candles }
 end
 
 -- Postings as a list (db.postings is keyed by id). Unconfirmed "pending" ones
@@ -141,45 +153,50 @@ function Q.Totals(db, range, char, now, extra)
   return T
 end
 
--- Summary rows for the "By Type" tab. Rows with muted = true are informational
--- (already inside "Deposits paid on posts") and excluded from In/Out sums.
-function Q.SummaryByType(db, range, char, now, extra)
-  local T = Q.Totals(db, range, char, now, extra)
-  return {
-    { name = "Sales", inn = T.gross },
-    { name = "AH cut", out = T.cut },
-    { name = "Deposits refunded", inn = T.depositBack },
-    { name = "Deposits paid on posts", out = T.depositPaid },
-    { name = "Deposits lost on expiry (included above)", out = T.depositLostExpired, muted = true },
-    { name = "Deposits lost on cancel (included above)", out = T.depositLostCancelled, muted = true },
-    { name = "Purchases", out = T.spent },
-  }, T
+-- The period of equal length right before a range key ("7d" | "30d" | "90d"), or nil for "all".
+function Q.PrevRange(range, now)
+  local start = Q.RangeStart(range, now)
+  if not start then return nil end
+  return { start = start - (now - start), stop = start }
 end
 
--- mode: "char" | "day" | "month". One row per bucket with inn/out (same
--- definitions as Totals). Chars sorted by name, days and months newest first.
-function Q.Breakdown(db, range, char, now, extra, mode)
-  local function keyOf(r)
-    if mode == "char" then return r.char or "?" end
-    return date(mode == "day" and "%Y-%m-%d" or "%Y-%m", r.t or 0)
+-- Net for the range and for the previous period of equal length:
+-- { net, prev (nil for "all"), diff, pct (nil when prev is 0) }.
+function Q.NetChange(db, range, char, now, extra)
+  local R = { net = Q.Totals(db, range, char, now, extra).net }
+  local prevRange = Q.PrevRange(range, now)
+  if prevRange then
+    R.prev = Q.Totals(db, prevRange, char, now, extra).net
+    R.diff = R.net - R.prev
+    if R.prev ~= 0 then R.pct = R.diff / math.abs(R.prev) * 100 end
   end
-  local buckets, order = {}, {}
-  local function add(r, inn, out)
-    local k = keyOf(r)
-    local b = buckets[k]
-    if not b then b = { name = k, inn = 0, out = 0 }; buckets[k] = b; order[#order + 1] = b end
-    b.inn = b.inn + inn; b.out = b.out + out
+  return R
+end
+
+-- Auction durations on Forever: duration code 1 / 2 / 3 = 12 / 24 / 48 hours.
+Q.DURATION_HOURS = { [1] = 12, [2] = 24, [3] = 48 }
+Q.SOON_SECONDS = 2 * 3600
+
+-- Open postings still on the AH: { gold (unit x remaining), count, qty, soon (expire within
+-- 2 h), overdue (past their time, waiting for the expiry mail; not counted as listed) }.
+function Q.OpenListings(db, now, char, extra)
+  local L = { gold = 0, count = 0, qty = 0, soon = 0, overdue = 0 }
+  local open = {}
+  for _, p in ipairs(Q.PostingList(db)) do if p.state == "open" then open[#open + 1] = p end end
+  for _, p in ipairs(Q.Filter(open, "all", char, now, extra)) do
+    local hours = Q.DURATION_HOURS[p.duration]
+    local expires = hours and (p.t or 0) + hours * 3600 or nil
+    if expires and expires <= now then
+      L.overdue = L.overdue + 1
+    else
+      local q = p.remaining or p.qty or 0
+      L.gold = L.gold + (p.unit or 0) * q
+      L.qty = L.qty + q
+      L.count = L.count + 1
+      if expires and expires - now <= Q.SOON_SECONDS then L.soon = L.soon + 1 end
+    end
   end
-  for _, r in ipairs(Q.Filter(db.sales, range, char, now, extra)) do
-    add(r, (r.gross or 0) + (r.depositBack or 0), r.cut or 0)
-  end
-  for _, r in ipairs(Q.Filter(Q.PostingList(db), range, char, now, extra)) do add(r, 0, r.deposit or 0) end
-  for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do add(r, 0, r.price or 0) end
-  table.sort(order, function(a, b)
-    if mode == "char" then return a.name:lower() < b.name:lower() end
-    return a.name > b.name
-  end)
-  return order
+  return L
 end
 
 -- Per-item aggregate rows (one per item name).
@@ -189,11 +206,12 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     local name = r.itemName or "?"
     local it = by[name]
     if not it then
-      it = { itemName = name, link = r.link, soldQty = 0, gross = 0, cut = 0, depositLost = 0,
+      it = { itemName = name, link = r.link, itemID = r.itemID, soldQty = 0, gross = 0, cut = 0, depositLost = 0,
         expiredQty = 0, cancelledQty = 0, boughtQty = 0, spent = 0 }
       by[name] = it; rows[#rows + 1] = it
     end
     it.link = it.link or r.link
+    it.itemID = it.itemID or r.itemID or U.ItemIDFromLink(r.link)
     return it
   end
   for _, r in ipairs(Q.Filter(db.sales, range, char, now, extra)) do
@@ -236,27 +254,6 @@ function Q.CSV(headers, lines)
   return table.concat(out, "\n")
 end
 
-local function saleRow(r)
-  local gross, qty = r.gross or 0, r.qty or 0
-  return { id = r.id, t = r.t, itemName = r.itemName or "?", link = r.link, qty = qty,
-    unit = qty > 0 and math.floor(gross / qty) or gross, gross = gross, cut = r.cut or 0,
-    net = gross - (r.cut or 0), buyer = r.buyer, char = r.char or "" }
-end
-local function buyRow(r)
-  return { id = r.id, t = r.t, itemName = r.itemName or "?", link = r.link, qty = r.qty or 0,
-    unit = r.unit or 0, total = r.price or 0, seller = r.seller or "", char = r.char or "" }
-end
-local function postRow(r)
-  return { id = r.id, t = r.t, itemName = r.itemName or "?", link = r.link, qty = r.qty or 0,
-    unit = r.unit or 0, deposit = r.deposit or 0, state = r.state or "", char = r.char or "" }
-end
-local function failRow(r)
-  return { id = r.id, t = r.t, itemName = r.itemName or "?", link = r.link, qty = r.qty or 0,
-    kind = r.kind or "", depositLost = r.depositLost, char = r.char or "" }
-end
-
-local KINDS = { sales = { "sales", saleRow }, purchases = { "purchases", buyRow },
-  failures = { "failures", failRow }, postings = { "postings", postRow } }
 
 local function sortValue(v)
   if type(v) == "string" then return v:lower() end
@@ -277,11 +274,94 @@ function Q.Sort(rows, key, asc)
   return rows
 end
 
--- kind: "sales" | "purchases" | "failures" | "postings". Returns display rows, sorted.
-function Q.Rows(kind, db, range, char, sortKey, asc, now, extra)
-  local k = KINDS[kind]
-  local rows = {}
-  local source = kind == "postings" and Q.PostingList(db) or db[k[1]]
-  for _, r in ipairs(Q.Filter(source, range, char, now, extra)) do rows[#rows + 1] = k[2](r) end
-  return Q.Sort(rows, sortKey or "t", asc)
+-- ## Activity feed ------------------------------------------------------------
+
+Q.KINDS = { "sold", "bought", "posted", "expired", "cancelled" }
+
+-- One feed of every event in the range, newest first. inn/out follow the cash flow
+-- definitions of Totals, so the amounts of all events add up to Totals.net:
+--   sold   inn = gross + deposit refunded, out = AH cut
+--   bought out = price;  posted out = deposit;  expired / cancelled 0 (the deposit is in "posted")
+-- amount = inn - out (nil for expired / cancelled). Row fields: id, kind, t, itemName, link,
+-- itemID, qty, unit, inn, out, amount, char, depositLost (failures).
+function Q.Activity(db, range, char, now, extra)
+  local out = {}
+  local function add(kind, r, e)
+    e.kind, e.id, e.t, e.itemName, e.link = kind, r.id, r.t, r.itemName or "?", r.link
+    e.itemID = r.itemID or U.ItemIDFromLink(r.link)
+    e.qty, e.char, e.house = r.qty or 0, r.char or "", r.house
+    e.inn, e.out = e.inn or 0, e.out or 0
+    if kind ~= "expired" and kind ~= "cancelled" then e.amount = e.inn - e.out end
+    out[#out + 1] = e
+  end
+  for _, r in ipairs(Q.Filter(db.sales, range, char, now, extra)) do
+    local g, q = r.gross or 0, r.qty or 0
+    add("sold", r, { unit = q > 0 and math.floor(g / q) or g, inn = g + (r.depositBack or 0), out = r.cut or 0,
+      buyer = r.buyer })
+  end
+  for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do
+    add("bought", r, { unit = r.unit or 0, out = r.price or 0, seller = r.seller })
+  end
+  for _, r in ipairs(Q.Filter(Q.PostingList(db), range, char, now, extra)) do
+    add("posted", r, { unit = r.unit or 0, out = r.deposit or 0 })
+  end
+  for _, r in ipairs(Q.Filter(db.failures, range, char, now, extra)) do
+    add(r.kind == "cancelled" and "cancelled" or "expired", r, { depositLost = r.depositLost })
+  end
+  return Q.Sort(out, "t", false)
+end
+
+-- Keep only events whose kind is true in kinds ({ sold = true, ... }); nil keeps all.
+function Q.FilterKinds(events, kinds)
+  if not kinds then return events end
+  local out = {}
+  for _, e in ipairs(events) do if kinds[e.kind] then out[#out + 1] = e end end
+  return out
+end
+
+-- mode: "type" | "char" | "day" | "month". Rows { key, name, kind (type mode), count, inn, out, net }:
+-- types in feed order, characters by name, days and months newest first.
+function Q.GroupEvents(events, mode)
+  local buckets, order = {}, {}
+  for _, e in ipairs(events) do
+    local k
+    if mode == "type" then k = e.kind
+    elseif mode == "char" then k = e.char ~= "" and e.char or "?"
+    else k = date(mode == "day" and "%Y-%m-%d" or "%Y-%m", e.t or 0) end
+    local b = buckets[k]
+    if not b then
+      b = { key = k, name = k, kind = mode == "type" and k or nil, count = 0, inn = 0, out = 0 }
+      buckets[k] = b; order[#order + 1] = b
+    end
+    b.count = b.count + 1; b.inn = b.inn + e.inn; b.out = b.out + e.out
+  end
+  for _, b in ipairs(order) do b.net = b.inn - b.out end
+  local rank = {}
+  for i, k in ipairs(Q.KINDS) do rank[k] = i end
+  table.sort(order, function(a, b)
+    if mode == "type" then return rank[a.key] < rank[b.key] end
+    if mode == "char" then return a.name:lower() < b.name:lower() end
+    return a.name > b.name
+  end)
+  return order
+end
+
+local KIND_LABEL = { sold = "Sold", bought = "Bought", posted = "Posted", expired = "Expired", cancelled = "Cancelled" }
+
+-- CSV text for a feed (events) or grouped rows (mode given).
+function Q.ActivityCSV(events)
+  local lines = {}
+  for _, e in ipairs(events) do
+    lines[#lines + 1] = { date("%Y-%m-%d %H:%M:%S", e.t or 0), KIND_LABEL[e.kind], e.itemName, e.qty, e.unit,
+      e.amount, e.char }
+  end
+  return Q.CSV({ "Time", "Type", "Item", "Quantity", "Unit price", "Amount", "Character" }, lines)
+end
+
+function Q.GroupCSV(groups)
+  local lines = {}
+  for _, g in ipairs(groups) do
+    lines[#lines + 1] = { g.kind and KIND_LABEL[g.kind] or g.name, g.count, g.inn, g.out, g.net }
+  end
+  return Q.CSV({ "Group", "Events", "In", "Out", "Net" }, lines)
 end

@@ -16,7 +16,7 @@ AHLedgerTabFrameMixin = {}
 
 function AHLedgerTabFrameMixin:OnLoad()
   local ok, err = pcall(function()
-    -- Outer tabs sit inside this frame (the AH frame's own tabs hang below it).
+    -- The nav bar and pages live inside this frame (the AH frame's own tabs hang below it).
     local view = A.UI.CreateLedgerView(self, {})
     view.frame:SetPoint("TOPLEFT", self, "TOPLEFT", 6, -6)
     view.frame:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -6, 4)

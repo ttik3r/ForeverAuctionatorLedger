@@ -415,3 +415,46 @@ function M.RequestName(itemID)
     if pcall(C_Item.RequestLoadItemDataByID, itemID) then M.waiting = true end
   end
 end
+
+-- Descriptor for an item key: our record when we have one (ours = OurItems map), else the parsed
+-- key. Adds displayName (nil while the name loads; a load is requested).
+function M.Resolve(key, ours)
+  local item = ours and ours[key]
+  if item then
+    local copy = {}
+    for k, v in pairs(item) do copy[k] = v end
+    item = copy
+  else
+    item = M.ParseKey(key)
+  end
+  if item.kind ~= "item" and item.kind ~= "name" and not (ours and ours[key]) then
+    -- gear or pet key: borrow our record's link for the base item when we have one
+    local base = item.itemID and ours and ours[tostring(item.itemID)]
+    if base then item.link = base.link end
+  end
+  item.displayName = M.DisplayName(item, M.NameOf)
+  if not item.displayName and item.itemID then M.RequestName(item.itemID) end
+  return item
+end
+
+-- Biggest price moves. entries: array of { key, history (oldest-first { t, low }) ... any extra
+-- fields are kept }. Returns up to n of { entry, change { first, last, diff, pct }, values }
+-- ordered by absolute % change, largest first; entries with fewer than 2 priced points are skipped.
+function M.Movers(entries, startT, n)
+  local out = {}
+  for _, e in ipairs(entries) do
+    local change, pts = M.HistoryChange(e.history, startT)
+    if change and change.pct and #pts >= 2 then
+      local values = {}
+      for i, p in ipairs(pts) do values[i] = p.low end
+      out[#out + 1] = { entry = e, change = change, values = values }
+    end
+  end
+  table.sort(out, function(a, b)
+    local x, y = math.abs(a.change.pct), math.abs(b.change.pct)
+    if x ~= y then return x > y end
+    return tostring(a.entry.key) < tostring(b.entry.key)
+  end)
+  while #out > (n or 5) do out[#out] = nil end
+  return out
+end
