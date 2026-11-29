@@ -10,7 +10,8 @@ A.Market = M
 
 M.GOLD_KEY = "__gold"       -- profit curve of the AH ("Your AH gold")
 M.WALLET_KEY = "__wallet"   -- gold held over time, per character or account ("Your gold")
-function M.IsSpecialKey(key) return key == M.GOLD_KEY or key == M.WALLET_KEY end
+M.WORTH_KEY = "__worth"     -- gold plus the value of holdings, over time
+function M.IsSpecialKey(key) return key == M.GOLD_KEY or key == M.WALLET_KEY or key == M.WORTH_KEY end
 M.FALLBACK_DAY0 = 1577836800 -- 2020-01-01 UTC; the adapter supplies Auctionator's real value
 -- more = true: listed in the "More" menu of the range bar instead of getting a button (full = menu text).
 M.RANGES = { { key = "session", label = "Session", full = "This session", more = true },

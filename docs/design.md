@@ -84,6 +84,9 @@ Global range: 7d, 30d, 90d, All as buttons; Session, Today and Reset (since the 
 
 `Recorder/Gold.lua` writes the current character's money to `AHLEDGER_DB.gold[char][unixDay]` (PLAYER_MONEY, login, logout; last value of the day wins; 800 days kept). Market's "Your gold" row charts it (`Ledger/Wallet.lua`): the account total (ignored characters left out) or the character picked in Filters, with daily change bars. A character first seen later counts with its first value before that day, so a new alt is not a jump.
 
+## Alts and net worth
+`Recorder/Inventory.lua` snapshots the current character's holdings as counts by itemID into `AHLEDGER_DB.inv[char]`: bags on `BAG_UPDATE_DELAYED` (debounced), bank only while the bank window is open (`BANKFRAME_OPENED` or the interaction manager), mail only while the mailbox is open. Owned auctions come from the open postings (nothing extra stored). `Ledger/Inventory.lua` answers "who owns item X" (tooltip line "Owned", Always / Shift / Off, default Shift) and values the holdings at Auctionator's price into `AHLEDGER_DB.worth[char][day]` (at most every 10 minutes and at logout). Market's "Net worth" row charts gold plus holdings value, account-wide or for the character picked in Filters. Ignored characters are left out of the tooltip and both curves. Container, bank and mail API names on Forever are unverified; every call is guarded.
+
 ## Roadmap
 Goal: replace Journalator for auction house tracking. First reach parity on its AH features, then go past it.
 
