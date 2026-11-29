@@ -16,6 +16,7 @@ Source/Ledger/Match.lua
 Source/Ledger/Query.lua
 Source/Ledger/Market.lua
 Source/Integration/AuctionatorHistory.lua
+Source/Ledger/ItemStats.lua
 Source/Recorder/Prices.lua
 Source/Import/Journalator.lua
 Source/Recorder/Posting.lua
@@ -30,6 +31,8 @@ Source/UI/MarketView.lua
 Source/UI/LedgerView.lua
 Source/UI/Window.lua
 Source/UI/Minimap.lua
+Source/UI/Tooltip.lua
+Source/UI/Options.lua
 Source/Integration/Auctionator.lua
 Source/Integration/Auctionator.xml
 Source/Core/Slash.lua

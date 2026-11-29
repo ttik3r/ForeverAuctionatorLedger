@@ -135,7 +135,7 @@ function M.ItemRecords(db, item, startT, baseName)
   local function pick(list)
     local out = {}
     for _, r in ipairs(list or {}) do
-      if (not startT or (r.t or 0) >= startT) and M.RecMatches(r, item, baseName) then out[#out + 1] = r end
+      if (not startT or (r.t or 0) >= startT) and not Q.IsIgnored(r.char) and M.RecMatches(r, item, baseName) then out[#out + 1] = r end
     end
     return out
   end

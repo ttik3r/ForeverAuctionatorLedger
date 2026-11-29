@@ -18,8 +18,8 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Ledger/Market", "Integration/AuctionatorHistory", "Recorder/Prices", "Recorder/Posting",
-  "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Core/Slash" }) do
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Ledger/Market", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
+  "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Tooltip", "Core/Slash" }) do
   dofile("AuctionatorLedgerForever/Source/" .. f .. ".lua")
 end
 
@@ -574,6 +574,136 @@ do -- own price recorder
   AHLEDGER_DB = { sales = {} }; A.DB.Init(); eq(type(AHLEDGER_DB.candles), "table", "old saves gain candles")
 end
 
+do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
+  local IS, T, Q = A.ItemStats, A.Tooltip, A.Query
+  fresh()
+  local db = AHLEDGER_DB
+  local function sale(t, qty, gross, cut, extra)
+    local r = { id = #db.sales + 1, t = t, qty = qty, gross = gross, cut = cut, itemID = 100, itemName = "Foo", char = "A-R" }
+    for k, v in pairs(extra or {}) do r[k] = v end
+    db.sales[#db.sales + 1] = r
+  end
+  sale(NOW - 100, 2, 200, 10); sale(NOW - 50, 3, 450, 22); sale(NOW - 20 * 86400, 5, 400, 20)
+  sale(NOW - 10, 9, 900, 0, { itemID = 200, itemName = "Bar" })
+  db.failures[1] = { id = 1, t = NOW - 60, kind = "expired", qty = 3, depositLost = 6, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.failures[2] = { id = 2, t = NOW - 70, kind = "cancelled", qty = 1, depositLost = 2, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.purchases[1] = { id = 1, t = NOW - 30, qty = 4, price = 240, itemID = 100, itemName = "Foo", char = "A-R" }
+  local item = { itemID = 100, name = "Foo" }
+  local S7 = IS.Compute(db, item, IS.StartT("7d", NOW))
+  eq(S7.soldQty, 5, "is sold qty"); eq(S7.gross, 650, "is gross"); eq(S7.avgSell, 130, "is avg sell")
+  eq(S7.minSell, 100, "is min"); eq(S7.maxSell, 150, "is max")
+  eq(S7.lastSoldT, NOW - 50, "is last sold t"); eq(S7.lastSoldUnit, 150, "is last sold unit")
+  eq(S7.expired, 3, "is expired"); eq(S7.cancelled, 1, "is cancelled"); eq(S7.depositLost, 8, "is deposit lost")
+  eq(math.abs(S7.rate - 5 / 9) < 1e-9, true, "is success rate")
+  eq(S7.avgBuy, 60, "is avg buy"); eq(S7.lastBoughtUnit, 60, "is last bought unit")
+  eq(math.abs(S7.netPerUnit - (130 - 32 / 5 - 60)) < 1e-9, true, "is net per unit")
+  local S30 = IS.Compute(db, item, IS.StartT("30d", NOW))
+  eq(S30.soldQty, 10, "is 30d sold"); eq(S30.minSell, 80, "is 30d min"); eq(S30.avgSell, 105, "is 30d avg")
+  local SA = IS.Compute(db, item, nil)
+  eq(SA.soldQty, 10, "is all sold")
+  local none = IS.Compute(db, { itemID = 999, name = "Nope" }, nil)
+  eq(none.hasTrades, false, "is no trades"); eq(none.rate, nil, "is no rate"); eq(none.netPerUnit, nil, "is no net")
+  db.purchases = {}
+  eq(IS.Compute(db, item, nil).netPerUnit, nil, "is net only with buys")
+  db.sales[#db.sales + 1] = { id = 99, t = NOW, qty = 1, gross = 50, cut = 0, itemName = "Baz", char = "A-R" }
+  eq(IS.Compute(db, { name = "Baz" }, nil).soldQty, 1, "is name-only match")
+  eq(IS.Compute(db, { itemID = 5, name = "Baz" }, nil).soldQty, 1, "is id item matches name-only record")
+
+  -- cache
+  local calls = 0
+  local function f() calls = calls + 1; return calls end
+  IS.Invalidate()
+  eq(IS.Cached("k", NOW, f), 1, "cache miss"); eq(IS.Cached("k", NOW + 4, f), 1, "cache hit")
+  eq(IS.Cached("k", NOW + 6, f), 2, "cache expires")
+  A.Data.Changed()
+  eq(IS.Cached("k", NOW + 6, f), 3, "cache invalidated on data change")
+
+  -- trend
+  local function hist(prices, avail)
+    local h = {}
+    for i, p in ipairs(prices) do h[i] = { t = NOW - (#prices - i) * 86400, low = p, available = avail and avail[i] } end
+    return h
+  end
+  local cfg = { trendThreshold = 5, lowSupply = 5 }
+  local m = IS.Market(hist({ 100, 104, 110 }, { 10, 8, 3 }), nil, cfg)
+  eq(m.dir, "up", "trend up"); eq(math.abs(m.pct - 10) < 1e-9, true, "trend pct")
+  eq(m.listedNow, 3, "listed now"); eq(m.avgListed, 7, "avg listed"); eq(m.lowSupply, false, "not low supply")
+  eq(IS.Market(hist({ 100, 90 }), nil, cfg).dir, "down", "trend down")
+  eq(IS.Market(hist({ 100, 103 }), nil, cfg).dir, "stable", "trend stable below threshold")
+  eq(IS.Market(hist({ 100, 105 }), nil, cfg).dir, "up", "threshold inclusive")
+  eq(IS.Market(hist({ 100, 110 }), nil, { trendThreshold = 20 }).dir, "stable", "custom threshold")
+  eq(IS.Market(hist({ 10, 10 }, { 2, 3 }), nil, cfg).lowSupply, true, "low supply flag")
+  local ne = IS.Market(hist({ 100 }), nil, cfg)
+  eq(ne.enough, false, "not enough history"); eq(ne.n, 1, "history n"); eq(ne.need, 2, "history need")
+  eq(IS.Market(hist({ 100, 120, 130 }), NOW - 1, cfg).enough, false, "period limits points")
+  eq(#IS.Downsample({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 5), 5, "downsample")
+  eq(IS.Downsample({ 1, 3 }, 5)[2], 3, "downsample short list untouched")
+
+  -- sparkline
+  local sp = T.Sparkline({ 1, 2, 3, 4, 5 }, { height = 12, color = { 10, 20, 30 } })
+  local bars = 0
+  for _ in sp:gmatch("|T") do bars = bars + 1 end
+  eq(bars, 5, "sparkline bar count")
+  eq(select(2, T.Sparkline({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }):gsub("|T", "")), 7, "sparkline max bars")
+  local hs = T.BarHeights({ 10, 20, 30 }, 12)
+  eq(hs[1], 2, "min bar height"); eq(hs[3], 12, "max bar height"); eq(hs[2], 7, "mid bar height")
+  eq(T.BarHeights({ 5, 5 }, 12)[1], 6, "flat bars half height")
+  eq(sp:find("WHITE8X8:2:3:0:%-5:8:8:0:8:0:8:10:20:30|t", 1) ~= nil, true, "sparkline bottom aligned offset and colour")
+  eq(sp:find("WHITE8X8:12:3:0:0:", 1, true) ~= nil, true, "tallest bar offset 0")
+  eq(T.Sparkline({}), "", "empty sparkline")
+
+  -- line filtering
+  local Sx, Mx = T.Sample(NOW)
+  local c = T.Defaults()
+  local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,hint", "compact lines and hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,sparks,sold,failed,bought,net", "shift shows every line")
+  c.hint = false
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate", "hint setting off")
+  c.hint = true; c.lines.rate = "off"; c.lines.net = "always"
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,net,hint", "off and always modes")
+  for k in pairs(c.lines) do c.lines[k] = "always" end
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,sparks,sold,failed,bought,net", "all always, no hint")
+  for k in pairs(c.lines) do c.lines[k] = "shift" end
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
+  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 7, true, "shift block within 8 lines with header")
+  eq(#T.BuildLines(none, nil, T.Defaults(), true, NOW), 0, "no data no lines")
+  local line = T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), false, NOW)[1].text
+  eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
+  eq(T.Config({}).period, "7d", "config default period")
+  local st = { tooltip = { lines = { net = "bogus" }, period = "weird", trendThreshold = -3 } }
+  local cc = T.Config(st)
+  eq(cc.lines.net, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
+  eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.trendVol, "always", "config default always")
+  eq(T.Config({ tooltip = { period = "all" } }).period, "all", "config keeps valid period")
+
+  -- ignored characters
+  fresh(); db = AHLEDGER_DB
+  db.sales[1] = { id = 1, t = NOW - 5, qty = 1, gross = 10, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.sales[2] = { id = 2, t = NOW - 5, qty = 1, gross = 10, cut = 0, itemID = 100, itemName = "Foo", char = "B-R" }
+  eq(#Q.Filter(db.sales, "all", nil, NOW), 2, "no ignored chars")
+  Q.SetIgnored(db.settings, "B-R", true)
+  eq(Q.IsIgnored("B-R"), true, "ignored flag")
+  eq(#Q.Filter(db.sales, "all", nil, NOW), 1, "ignored char hidden")
+  eq(#Q.Filter(db.sales, "all", "B-R", NOW), 1, "explicit char filter still shows it")
+  eq(IS.Compute(db, { itemID = 100, name = "Foo" }, nil).soldQty, 1, "ignored char out of item stats")
+  eq(#Q.Chars(db), 2, "chars list keeps ignored")
+  Q.SetIgnored(db.settings, "B-R", false)
+  eq(#Q.Filter(db.sales, "all", nil, NOW), 2, "unignore")
+
+  -- erase keeps settings and candles
+  db.settings.minimap = { hide = true }; db.candles["100"] = { [1] = { n = 1 } }
+  A.DB.EraseRecords()
+  eq(#AHLEDGER_DB.sales, 0, "erase records"); eq(AHLEDGER_DB.settings.minimap.hide, true, "erase keeps settings")
+  eq(AHLEDGER_DB.candles["100"] ~= nil, true, "erase keeps candles")
+
+  -- recorder switch
+  AHLEDGER_DB.settings.recordPrices = false
+  local before = A.Prices.state.passes
+  A.Prices.Run()
+  eq(A.Prices.state.running, false, "recorder off does not start a pass"); eq(A.Prices.state.passes, before, "recorder off no pass")
+end
+
 do -- .toc order: a file that captures A.X at load must load after the file defining A.X
   local defined, ok = {}, true
   for line in io.lines("AuctionatorLedgerForever/AuctionatorLedgerForever.toc") do
@@ -588,6 +718,24 @@ do -- .toc order: a file that captures A.X at load must load after the file defi
     end
   end
   eq(true, ok, "toc load order satisfies module captures")
+end
+
+do -- never assign Blizzard globals (taint): only our own names may be written
+  local allowed = { AHLEDGER_DB = true, AHLedger = true, SLASH_AHLEDGER1 = true,
+    AHLedgerTabFrameMixin = true, AHLedger_OnAddonCompartmentClick = true }
+  local bad = {}
+  local files = io.popen("find AuctionatorLedgerForever/Source -name '*.lua'")
+  for path in files:lines() do
+    local out = io.popen("luac5.1 -l -p '" .. path .. "'")
+    for line in out:lines() do
+      local name = line:match("SETGLOBAL.-; (%S+)%s*$")
+      if name and not allowed[name] then bad[#bad + 1] = path .. ": " .. name end
+    end
+    out:close()
+  end
+  files:close()
+  if #bad > 0 then print("  global writes: " .. table.concat(bad, ", ")) end
+  eq(0, #bad, "no Blizzard globals assigned")
 end
 
 print(string.format("%d checks, %d failed", count, fails))

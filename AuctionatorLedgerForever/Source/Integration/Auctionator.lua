@@ -26,6 +26,7 @@ function AHLedgerTabFrameMixin:OnLoad()
 end
 
 function I.Register()
+  if A.DB.Get().settings.showTab == false then return false end -- applied at next reload
   local ok, err = pcall(function()
     assert(Auctionator and Auctionator.Tabs and Auctionator.Tabs.Register, "Auctionator.Tabs.Register missing")
     Auctionator.Tabs.Register({

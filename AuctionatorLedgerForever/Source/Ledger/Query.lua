@@ -23,6 +23,19 @@ function Q.RangeStart(range, now)
   return nil
 end
 
+-- Characters hidden from totals and lists (settings.ignoredChars = { [char] = true }).
+function Q.IsIgnored(char)
+  local db = A.DB and A.DB.ready and A.DB.Get()
+  local ig = db and db.settings and db.settings.ignoredChars
+  return ig ~= nil and char ~= nil and ig[char] == true
+end
+
+-- Ignore (on = true) or stop ignoring a character in settings.ignoredChars.
+function Q.SetIgnored(settings, char, on)
+  settings.ignoredChars = settings.ignoredChars or {}
+  settings.ignoredChars[char] = on and true or nil
+end
+
 -- extra (optional): { search = "text", house = "Realm-Faction" }.
 local function matches(r, extra)
   if not extra then return true end
@@ -37,7 +50,8 @@ end
 function Q.Filter(list, range, char, now, extra)
   local start, out = Q.RangeStart(range, now), {}
   for _, r in ipairs(list or {}) do
-    if (not start or (r.t or 0) >= start) and (not char or r.char == char) and matches(r, extra) then
+    if (not start or (r.t or 0) >= start) and (not char or r.char == char) and (char or not Q.IsIgnored(r.char))
+      and matches(r, extra) then
       out[#out + 1] = r
     end
   end
