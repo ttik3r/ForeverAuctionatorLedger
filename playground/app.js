@@ -1,0 +1,238 @@
+// Playground host: runs the WoW UI mock + addon in wasmoon (Lua 5.4) and paints the draw list on a canvas.
+const WASM = 'https://cdn.jsdelivr.net/npm/wasmoon@1.16.0/dist/glue.wasm';
+const ADDON = 'AuctionatorLedgerForever';
+const W = 1280, H = 800, SCALE = 2;
+const FONT = '"Friz Quadrata TT", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('screen');
+const ctx = canvas.getContext('2d');
+const mctx = document.createElement('canvas').getContext('2d');
+const state = { seed: Number(localStorage.getItem('pg.seed')) || 1, mode: 'standalone', lua: null, fns: null, errors: 0, warns: 0 };
+
+// ---------- text measuring (called from Lua) ----------
+function measure(s, size) { mctx.font = `${size}px ${FONT}`; return mctx.measureText(s).width; }
+
+// ---------- panes ----------
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function wowToHtml(text) {
+  let out = '', open = false;
+  const re = /\|c([0-9a-fA-F]{8})|\|r|\|T([^|]*)\|t|\|H[^|]*\|h|\|h|\|n|([^|]+|\|)/g;
+  let m;
+  while ((m = re.exec(text))) {
+    if (m[1]) { if (open) out += '</span>'; out += `<span style="color:#${m[1].slice(2)}">`; open = true; }
+    else if (m[0] === '|r') { if (open) out += '</span>'; open = false; }
+    else if (m[2] !== undefined) { const p = m[2].toLowerCase(); out += p.includes('gold') ? '<span style="color:#f0c030">●</span>' : p.includes('silver') ? '<span style="color:#c8c8d0">●</span>' : '<span style="color:#c87840">●</span>'; }
+    else if (m[0] === '|n') out += '<br>';
+    else if (m[3] !== undefined) out += esc(m[3]);
+  }
+  return out + (open ? '</span>' : '');
+}
+function addChat(text) {
+  const c = $('chat');
+  const stick = c.scrollTop + c.clientHeight >= c.scrollHeight - 8;
+  const d = document.createElement('div');
+  d.innerHTML = wowToHtml(text);
+  c.appendChild(d);
+  if (stick) c.scrollTop = c.scrollHeight;
+}
+function addError(msg, tb) {
+  state.errors++;
+  const p = $('errors');
+  if (state.errors === 1) p.innerHTML = '';
+  const d = document.createElement('div');
+  d.className = 'err';
+  d.innerHTML = `${esc(msg)}<details><summary>traceback</summary>${esc(tb || '')}</details>`;
+  p.appendChild(d);
+  $('errCount').textContent = state.errors;
+}
+function addWarn(key) {
+  state.warns++;
+  const p = $('warns');
+  if (state.warns === 1) p.innerHTML = '';
+  const d = document.createElement('div');
+  d.className = 'warn';
+  d.textContent = key;
+  p.appendChild(d);
+  $('warnCount').textContent = state.warns;
+}
+function resetPanes() {
+  state.errors = state.warns = 0;
+  $('errors').innerHTML = $('warns').innerHTML = '<span class="none">none</span>';
+  $('errCount').textContent = $('warnCount').textContent = '';
+  $('chat').innerHTML = '';
+}
+function emit(kind, a, b) {
+  if (kind === 'chat') addChat(a);
+  else if (kind === 'error') addError(a, b);
+  else if (kind === 'warn') addWarn(a);
+}
+
+// ---------- loading ----------
+async function fetchText(path) {
+  try {
+    const r = await fetch('../' + path + '?t=' + Date.now(), { cache: 'no-store' });
+    return r.ok ? await r.text() : null;
+  } catch { return null; }
+}
+async function loadFiles() {
+  const files = new Map();
+  const get = async (p) => files.set(p, await fetchText(p));
+  await Promise.all(['playground/wow/load.lua', 'playground/wow/files.txt', `${ADDON}/${ADDON}.toc`].map(get));
+  const lines = (t) => (t || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const mock = lines(files.get('playground/wow/files.txt'));
+  const addon = lines(files.get(`${ADDON}/${ADDON}.toc`)).filter((l) => !l.startsWith('##')).map((l) => `${ADDON}/${l.replace(/\\/g, '/')}`);
+  await Promise.all([...mock, ...addon].map(get));
+  return files;
+}
+
+let factory = null;
+async function start() {
+  $('status').textContent = 'Loading files...';
+  resetPanes();
+  $('seed').textContent = 'seed ' + state.seed;
+  const files = await loadFiles();
+  if (state.lua) { try { state.lua.global.close(); } catch {} }
+  factory = factory || new window.wasmoon.LuaFactory(WASM);
+  const lua = await factory.createEngine();
+  state.lua = lua;
+  lua.global.set('__read', (p) => files.get(p) ?? undefined);
+  lua.global.set('__emit', (...a) => emit(...a));
+  lua.global.set('__measure', measure);
+  try {
+    await lua.doString(files.get('playground/wow/load.lua'));
+    const g = (n) => lua.global.get(n);
+    state.fns = { frame: g('pg_frame'), move: g('pg_mouse_move'), down: g('pg_mouse_down'), up: g('pg_mouse_up'), wheel: g('pg_wheel'),
+      char: g('pg_char'), key: g('pg_key'), slash: g('pg_slash'), mode: g('pg_mode'), scan: g('pg_scan'), boot: g('pg_boot'), cursor: g('pg_cursor') };
+    state.fns.boot(state.seed, state.mode);
+    $('status').textContent = `Running (Lua 5.4, seed ${state.seed}).`;
+  } catch (e) {
+    addError('Failed to start: ' + (e && e.message || e), e && e.stack);
+    $('status').textContent = 'Startup failed, see errors.';
+  }
+  force = true;
+}
+let force = true;
+
+// ---------- drawing ----------
+function drawStar(x, y, w, h) {
+  const cx = x + w / 2, cy = y + h / 2, R = Math.min(w, h) / 2, r = R * 0.45;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r : R; ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad); }
+  ctx.closePath(); ctx.fill();
+}
+function drawStyled(p) {
+  const { x, y, w, h } = p, col = '#' + p.c;
+  ctx.fillStyle = col; ctx.strokeStyle = col;
+  switch (p.s) {
+    case 'star': ctx.fillStyle = '#ffd24a'; drawStar(x, y, w, h); break;
+    case 'arrow': { ctx.beginPath(); const up = !p.flip; if (up) { ctx.moveTo(x, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w / 2, y); } else { ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w / 2, y + h); } ctx.closePath(); ctx.fill(); break; }
+    case 'ring': ctx.strokeStyle = '#c9a548'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 1, 0, 7); ctx.stroke(); break;
+    case 'coin': ctx.fillStyle = '#d9a82c'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.fillStyle = '#8a6514'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 4, 0, 7); ctx.fill(); break;
+    case 'circle': ctx.fillStyle = 'rgba(30,40,30,.9)'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.strokeStyle = '#6b5a2a'; ctx.lineWidth = 3; ctx.stroke(); break;
+    case 'magnifier': ctx.lineWidth = 1.5; ctx.strokeStyle = '#9a9a9a'; ctx.beginPath(); ctx.arc(x + w * 0.4, y + h * 0.4, w * 0.3, 0, 7); ctx.moveTo(x + w * 0.62, y + h * 0.62); ctx.lineTo(x + w * 0.95, y + h * 0.95); ctx.stroke(); break;
+    case 'glow': { const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, w / 2); g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); break; }
+    default: ctx.globalAlpha *= 0.5; ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  }
+}
+function drawIcon(p) {
+  const s = (p.s || '').toLowerCase();
+  const cx = p.x + p.w / 2, cy = p.y + p.h / 2, r = Math.min(p.w, p.h) * 0.42;
+  const color = s.includes('gold') ? ['#f2c230', '#a97c10'] : s.includes('silver') ? ['#cfd0d8', '#7d7f8c'] : s.includes('copper') ? ['#d0834a', '#7a4318'] : null;
+  if (!color) { ctx.strokeStyle = '#888'; ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1); return; }
+  ctx.fillStyle = color[0]; ctx.strokeStyle = color[1]; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.stroke();
+}
+function paintBackdrop() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#16222c'); g.addColorStop(1, '#0a0f14');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,.025)';
+  for (let i = 0; i < 40; i++) ctx.fillRect((i * 337) % W, (i * 191) % H, 2, 2);
+}
+function render(list) {
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  paintBackdrop();
+  ctx.textBaseline = 'middle';
+  for (const p of list) {
+    ctx.save();
+    if (p.clip) { ctx.beginPath(); ctx.rect(p.clip[0], p.clip[1], p.clip[2], p.clip[3]); ctx.clip(); }
+    ctx.globalAlpha = p.a ?? 1;
+    if (p.add) ctx.globalCompositeOperation = 'lighter';
+    switch (p.k) {
+      case 'r': {
+        ctx.fillStyle = '#' + p.c;
+        if (p.rot) { ctx.translate(p.x + p.w / 2, p.y + p.h / 2); ctx.rotate(p.rot); ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); }
+        else { const x0 = Math.round(p.x), y0 = Math.round(p.y); ctx.fillRect(x0, y0, Math.max(1, Math.round(p.x + p.w) - x0), Math.max(1, Math.round(p.y + p.h) - y0)); }
+        break;
+      }
+      case 'x':
+        if (p.rot) { ctx.translate(p.x + p.w / 2, p.y + p.h / 2); ctx.rotate(p.rot); ctx.translate(-p.x - p.w / 2, -p.y - p.h / 2); }
+        drawStyled(p); break;
+      case 'i': drawIcon(p); break;
+      case 't':
+        ctx.font = `${p.sz}px ${FONT}`;
+        ctx.fillStyle = 'rgba(0,0,0,.85)'; ctx.fillText(p.s, p.x + 1, p.y + 1);
+        ctx.fillStyle = '#' + p.c; ctx.fillText(p.s, p.x, p.y);
+        break;
+      case 'l':
+        ctx.strokeStyle = '#' + p.c; ctx.lineWidth = p.th; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(p.x1, p.y1); ctx.lineTo(p.x2, p.y2); ctx.stroke(); break;
+    }
+    ctx.restore();
+  }
+}
+
+// ---------- loop ----------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (state.fns) {
+    try {
+      const json = state.fns.frame(dt, force);
+      force = false;
+      if (json) render(JSON.parse(json));
+    } catch (e) { addError('Frame error: ' + (e && e.message || e), e && e.stack); state.fns = null; }
+  }
+  requestAnimationFrame(loop);
+}
+
+// ---------- input ----------
+function pos(ev) {
+  const r = canvas.getBoundingClientRect();
+  return [(ev.clientX - r.left) * W / r.width, (ev.clientY - r.top) * H / r.height];
+}
+const guard = (fn) => (...a) => { if (!state.fns) return; try { fn(...a); } catch (e) { addError('Input error: ' + (e && e.message || e), e && e.stack); } };
+canvas.addEventListener('mousemove', guard((e) => { const [x, y] = pos(e); state.fns.move(x, y); canvas.style.cursor = state.fns.cursor() === 'default' ? 'default' : state.fns.cursor(); }));
+canvas.addEventListener('mousedown', guard((e) => { canvas.focus(); const [x, y] = pos(e); state.fns.down(x, y, e.button === 2 ? 2 : 1); e.preventDefault(); }));
+window.addEventListener('mouseup', guard((e) => { const [x, y] = pos(e); state.fns.up(x, y, e.button === 2 ? 2 : 1); }));
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', guard((e) => { const [x, y] = pos(e); state.fns.wheel(x, y, e.deltaY < 0 ? 1 : -1); e.preventDefault(); }), { passive: false });
+canvas.addEventListener('keydown', guard((e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Backspace' || e.key === 'Enter' || e.key === 'Escape') { state.fns.key(e.key); e.preventDefault(); }
+  else if (e.key.length === 1) { state.fns.char(e.key); e.preventDefault(); }
+}));
+
+// ---------- controls ----------
+$('reload').onclick = () => start();
+$('randomize').onclick = () => { state.seed = Math.floor(Math.random() * 1e6) + 1; localStorage.setItem('pg.seed', state.seed); start(); };
+$('scan').onclick = guard(() => state.fns.scan());
+document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', guard(() => { state.mode = r.value; if (r.checked) state.fns.mode(r.value); })));
+const slash = $('slash');
+const history = []; let hi = 0;
+function runSlash() { const t = slash.value.trim(); if (!t) return; history.push(t); hi = history.length; slash.value = ''; if (state.fns) guard(() => state.fns.slash(t))(); }
+$('run').onclick = runSlash;
+slash.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') runSlash();
+  else if (e.key === 'ArrowUp' && hi > 0) slash.value = history[--hi];
+  else if (e.key === 'ArrowDown' && hi < history.length) slash.value = history[++hi] || '';
+});
+
+// handy for scripted checks (Playwright): window.pg
+window.pg = { state, start, setMode: (m) => { state.mode = m; state.fns.mode(m); }, click: (x, y, b = 1) => { state.fns.down(x, y, b); state.fns.up(x, y, b); }, move: (x, y) => state.fns.move(x, y), slash: (t) => state.fns.slash(t), char: (c) => state.fns.char(c), key: (k) => state.fns.key(k), wheel: (x, y, d) => state.fns.wheel(x, y, d) };
+
+requestAnimationFrame(loop);
+start();

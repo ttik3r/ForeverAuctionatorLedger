@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AH Ledger Playground</title>
+<style>
+  :root { --bg:#0e0f13; --panel:#171a21; --line:#2b303b; --text:#d8dbe2; --muted:#8a90a0; --gold:#e8b84a; --red:#ff6b6b; --green:#6bdc7e; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:13px/1.4 system-ui, sans-serif; }
+  #app { display:flex; height:100%; }
+  #stage { flex:1; min-width:0; display:flex; align-items:center; justify-content:center; padding:12px; }
+  #screen { width:100%; max-width:calc((100vh - 24px) * 1.6); aspect-ratio:1280/800; border:1px solid var(--line); border-radius:6px; display:block; outline:none; cursor:default; background:#0b1018; }
+  #side { width:400px; flex:none; background:var(--panel); border-left:1px solid var(--line); padding:12px; overflow:auto; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:15px; margin:0; color:var(--gold); }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 4px; display:flex; justify-content:space-between; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  button { background:#262b36; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:6px 10px; font:inherit; cursor:pointer; }
+  button:hover { background:#303644; }
+  label { display:inline-flex; gap:4px; align-items:center; margin-right:8px; }
+  input[type=text] { flex:1; background:#0f1218; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:6px 8px; font:12px ui-monospace, monospace; }
+  .pane { background:#0f1218; border:1px solid var(--line); border-radius:5px; padding:6px 8px; overflow:auto; font:12px/1.45 ui-monospace, monospace; white-space:pre-wrap; word-break:break-word; }
+  #chat { height:200px; } #errors { max-height:200px; min-height:40px; } #warns { max-height:150px; min-height:40px; }
+  .err { color:var(--red); margin-bottom:6px; } .err details { color:var(--muted); } .warn { color:#e8c070; } .none { color:var(--muted); }
+  .seed { color:var(--muted); font-size:12px; }
+  #status { color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage"><canvas id="screen" tabindex="0" width="2560" height="1600"></canvas></div>
+  <aside id="side">
+    <h1>AH Ledger Playground</h1>
+    <div id="status">Loading wasmoon...</div>
+    <section>
+      <h2>Mode</h2>
+      <div class="row">
+        <label><input type="radio" name="mode" value="standalone" checked> Standalone window</label>
+        <label><input type="radio" name="mode" value="ah"> Auction House tab</label>
+      </div>
+    </section>
+    <section>
+      <h2>Actions <span class="seed" id="seed"></span></h2>
+      <div class="row">
+        <button id="reload">Reload Lua</button>
+        <button id="randomize">Randomize data</button>
+        <button id="scan">Fire Auctionator scan</button>
+      </div>
+    </section>
+    <section>
+      <h2>Slash command</h2>
+      <div class="row"><input id="slash" type="text" placeholder="/ahl stats" autocomplete="off" spellcheck="false"><button id="run">Run</button></div>
+    </section>
+    <section><h2>Chat</h2><div id="chat" class="pane"></div></section>
+    <section><h2>Lua errors <span id="errCount"></span></h2><div id="errors" class="pane"><span class="none">none</span></div></section>
+    <section><h2>Missing API <span id="warnCount"></span></h2><div id="warns" class="pane"><span class="none">none</span></div></section>
+  </aside>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/wasmoon@1.16.0/dist/index.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
