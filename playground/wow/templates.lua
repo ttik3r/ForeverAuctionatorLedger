@@ -105,6 +105,18 @@ T("PanelTabButtonTemplate", function(b)
   b:SetSize(80, 26)
 end)
 
+-- Check box: dark square with a gold border and a check mark while checked (UICheckButtonTemplate).
+T("UICheckButtonTemplate", function(b)
+  b._isCheck = true
+  bg(b, 0.04, 0.04, 0.05, 0.95)
+  PG.border(b, 1, { 0.62, 0.5, 0.22, 1 })
+  local ck = b:CreateTexture(nil, "OVERLAY")
+  ck:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -3); ck:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -3, 3)
+  ck:SetTexture("Interface\\Buttons\\UI-CheckBox-Check"); ck._state = "checked"
+  b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD"); b:GetHighlightTexture():SetVertexColor(1, 0.9, 0.5, 0.18)
+  b:SetSize(26, 26)
+end)
+
 -- ## edit boxes
 local function inputBox(e)
   bg(e, 0, 0, 0, 0.55)

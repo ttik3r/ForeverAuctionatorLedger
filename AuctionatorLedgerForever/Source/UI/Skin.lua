@@ -35,6 +35,7 @@ function S.Activate()
   if S.locked then return S.theme end
   S.locked = true
   local name = A.DB.ready and UI.Settings().skin or nil
+  if A.DB.ready then S.ApplyTextSize(A.Settings.TextOffset(UI.Settings())) end
   return S.Apply(name)
 end
 
@@ -49,12 +50,47 @@ S.KINDS = {
   cancelled = { label = "Cancelled", color = "orange" },
 }
 
+-- The addon draws with its own font objects (copies of Blizzard's), so the text size can change live
+-- (S.ApplyTextSize) without touching any Blizzard font. S.FONT* are the object names for
+-- CreateFontString; S.Fonts holds the objects for SetFontObject and buttons.
 local function fontName(name, fallback) return rawget(_G, name) and name or fallback end
-S.FONT = "GameFontHighlight"
-S.FONT_SMALL = "GameFontHighlightSmall"
-S.FONT_LABEL = "GameFontNormalSmall"
-S.FONT_BIG = fontName("GameFontHighlightHuge", "GameFontHighlightLarge")
-S.FONT_TITLE = "GameFontNormalLarge"
+local FONT_SPECS = {
+  { key = "base", var = "FONT", name = "AHLedgerFont", base = "GameFontHighlight" },
+  { key = "small", var = "FONT_SMALL", name = "AHLedgerFontSmall", base = "GameFontHighlightSmall" },
+  { key = "label", var = "FONT_LABEL", name = "AHLedgerFontLabel", base = "GameFontNormalSmall" },
+  { key = "big", var = "FONT_BIG", name = "AHLedgerFontBig", base = fontName("GameFontHighlightHuge", "GameFontHighlightLarge") },
+  { key = "title", var = "FONT_TITLE", name = "AHLedgerFontTitle", base = "GameFontNormalLarge" },
+  { key = "normal", var = "FONT_NORMAL", name = "AHLedgerFontNormal", base = "GameFontNormal" },
+  { key = "disable", var = "FONT_DISABLE", name = "AHLedgerFontDisable", base = "GameFontDisable" },
+  { key = "disableSmall", var = "FONT_DISABLE_SMALL", name = "AHLedgerFontDisableSmall", base = "GameFontDisableSmall" },
+}
+S.Fonts = {}
+for _, spec in ipairs(FONT_SPECS) do
+  local obj = CreateFont(spec.name)
+  obj:CopyFontObject(spec.base)
+  S.Fonts[spec.key] = obj
+  S[spec.var] = spec.name
+end
+
+local textCallbacks = {}
+-- fn() runs after the text size changes (for widgets sized from their text).
+function S.OnTextSize(fn) textCallbacks[#textCallbacks + 1] = fn end
+
+-- Every addon font = its Blizzard base plus `offset` points (live: font objects update their users).
+function S.ApplyTextSize(offset)
+  offset = offset or 0
+  S.textOffset = offset
+  for _, spec in ipairs(FONT_SPECS) do
+    local obj, base = S.Fonts[spec.key], _G[spec.base]
+    obj:CopyFontObject(base)
+    if offset ~= 0 and base.GetFont then
+      local path, size, flags = base:GetFont()
+      if path and size then obj:SetFont(path, math.max(8, size + offset), flags or "") end
+    end
+  end
+  for _, fn in ipairs(textCallbacks) do pcall(fn) end
+end
+
 
 local function setColor(tex, c, a) tex:SetColorTexture(c[1], c[2], c[3], a or c[4] or 1) end
 S.SetColor = setColor
@@ -272,7 +308,7 @@ function S.Text(parent, font, justify, color)
   fs:SetJustifyH(justify or "LEFT")
   fs:SetWordWrap(false)
   if color then fs:SetTextColor(color[1], color[2], color[3])
-  elseif not font or font:find("Highlight") then fs:SetTextColor(C.text[1], C.text[2], C.text[3]) end
+  elseif not font or font == S.FONT or font == S.FONT_SMALL or font == S.FONT_BIG or font:find("Highlight") then fs:SetTextColor(C.text[1], C.text[2], C.text[3]) end
   return fs
 end
 
@@ -405,11 +441,12 @@ function S.NavTab(parent, text, onClick)
   local th = S.theme
   local b = CreateFrame("Button", nil, parent)
   if th.nav == "raised" then
-    b.fs = S.ButtonText(b, GameFontNormal, text)
+    b.fs = S.ButtonText(b, S.Fonts.normal, text)
     b.fs:ClearAllPoints()
     b.fs:SetPoint("CENTER", b, "CENTER", 0, 0)
     shadow(b.fs)
     b:SetSize(math.max(54, b.fs:GetStringWidth() + 28), th.btnH)
+    S.OnTextSize(function() b:SetWidth(math.max(54, b.fs:GetStringWidth() + 28)) end)
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints()
     b.edge = S.Bevel(b, C.btnLight, C.btnDark, 2)
@@ -422,10 +459,11 @@ function S.NavTab(parent, text, onClick)
       self.fs:SetTextColor(c[1], c[2], c[3])
     end
   else
-    b.fs = S.ButtonText(b, GameFontNormal, text)
+    b.fs = S.ButtonText(b, S.Fonts.normal, text)
     b.fs:ClearAllPoints()
     b.fs:SetPoint("CENTER", b, "CENTER", 0, 1)
     b:SetSize(math.max(54, b.fs:GetStringWidth() + 28), 30)
+    S.OnTextSize(function() b:SetWidth(math.max(54, b.fs:GetStringWidth() + 28)) end)
     b.under = b:CreateTexture(nil, "ARTWORK")
     b.under:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6, 0)
     b.under:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -6, 0)
@@ -475,7 +513,7 @@ function S.Button(parent, text, w, h, onClick)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
   if raised then b.edge = S.Bevel(b, C.btnLight, C.btnDark, 2) else b.edge = S.Border(b, C.border) end
-  b.fs = S.ButtonText(b, GameFontHighlight, text)
+  b.fs = S.ButtonText(b, S.Fonts.base, text)
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
   b.fs:SetPoint("RIGHT", b, "RIGHT", -6, 0)
@@ -542,7 +580,7 @@ function S.SearchBox(parent, placeholder, onChange)
   local e = CreateFrame("EditBox", nil, f)
   e:SetPoint("TOPLEFT", f, "TOPLEFT", 8, 0)
   e:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 0)
-  e:SetFontObject(GameFontHighlight)
+  e:SetFontObject(S.Fonts.base)
   e:SetAutoFocus(false)
   e:SetMaxLetters(64)
   local ph = S.Text(f, S.FONT, "LEFT", C.dim)
@@ -569,6 +607,27 @@ end
 
 -- ## Standalone window chrome ---------------------------------------------------
 
+-- Gold title plaque (dark bevelled tab) that straddles the top edge of a frame. The caller anchors it.
+-- plaque:SetText(t) sizes it to the text, at least minWidth wide.
+function S.Plaque(f, minWidth)
+  local p = CreateFrame("Frame", nil, f)
+  p:SetFrameLevel(f:GetFrameLevel() + 10)
+  p:SetHeight(26)
+  p.bg = p:CreateTexture(nil, "BACKGROUND")
+  p.bg:SetAllPoints()
+  setColor(p.bg, { 0.08, 0.09, 0.10, 1 })
+  p.edge = S.Bevel(p, C.btnLight, C.btnDark, 2)
+  p.text = p:CreateFontString(nil, "OVERLAY", S.FONT_NORMAL)
+  p.text:SetPoint("CENTER", p, "CENTER", 0, 0)
+  p.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+  shadow(p.text)
+  function p:SetText(t)
+    self.text:SetText(t or "")
+    self:SetWidth(math.max(minWidth or 220, (self.text:GetStringWidth() or 0) + 56))
+  end
+  return p
+end
+
 -- Portrait medallion with the addon icon and a gold title plaque on the top edge, per the theme's
 -- `chrome`. Returns true when the portrait is shown (the caller leaves room below it).
 function S.DecorateWindow(f)
@@ -584,23 +643,8 @@ function S.DecorateWindow(f)
     pcall(ButtonFrameTemplate_HidePortrait, f)
   end
   if ch.plaque then
-    local p = CreateFrame("Frame", nil, f)
-    p:SetFrameLevel(f:GetFrameLevel() + 10)
-    p:SetHeight(26)
-    p:SetPoint("TOP", f, "TOP", 0, 10)
-    p.bg = p:CreateTexture(nil, "BACKGROUND")
-    p.bg:SetAllPoints()
-    setColor(p.bg, { 0.08, 0.09, 0.10, 1 })
-    p.edge = S.Bevel(p, C.btnLight, C.btnDark, 2)
-    p.text = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    p.text:SetPoint("CENTER", p, "CENTER", 0, 0)
-    p.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
-    shadow(p.text)
-    function p:SetText(t)
-      self.text:SetText(t or "")
-      self:SetWidth(math.max(220, (self.text:GetStringWidth() or 0) + 56))
-    end
-    f.plaque = p
+    f.plaque = S.Plaque(f, 220)
+    f.plaque:SetPoint("TOP", f, "TOP", 0, 10)
     local title = f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
     if title then title:SetAlpha(0) end
   end

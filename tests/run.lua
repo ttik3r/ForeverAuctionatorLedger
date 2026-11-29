@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("AuctionatorLedgerForever/Source/" .. f .. ".lua")
 end
@@ -910,6 +910,54 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(none.listings.saleRate, nil, "stats empty sale rate"); eq(#none.chars, 0, "stats empty chars")
 end
 
+do -- settings logic: scale, text size, sections, reset, key strings
+  local SE = A.Settings
+  eq(SE.Scale({}), 1, "scale default 100%"); eq(SE.Scale({ scale = 1.2 }), 1.2, "scale 120%")
+  eq(SE.Scale({ scale = 0.83 }), 0.8, "scale snaps to the nearest choice"); eq(SE.Scale({ scale = "x" }), 1, "scale junk becomes 100%")
+  eq(SE.Scale({ scale = 9 }), 1.2, "scale clamps high"); eq(SE.Scale({ scale = -1 }), 0.8, "scale clamps low")
+  local s = {}
+  SE.SetScale(s, 1.1); eq(s.scale, 1.1, "set scale"); SE.SetScale(s, 1); eq(s.scale, nil, "100% stores nothing")
+  eq(SE.TextSize({}).key, "normal", "text size default"); eq(SE.TextOffset({}), 0, "text offset default")
+  eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
+  eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
+  SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
+  eq(SE.SectionOpen({}, "display"), true, "display starts open"); eq(SE.SectionOpen({}, "tooltips"), false, "others start closed")
+  SE.SetSectionOpen(s, "tooltips", true); eq(SE.SectionOpen(s, "tooltips"), true, "section opened")
+  SE.SetSectionOpen(s, "display", false); eq(SE.SectionOpen(s, "display"), false, "display can close")
+
+  fresh()
+  local st = AHLEDGER_DB.settings
+  st.skin = "midnight"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "items"; st.range = "7d"; st.minimap = { hide = true }
+  st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchlist = { "x" }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
+  st.settingsOpen = true; st.settingsSections = { tooltips = true }
+  AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
+  local same = st
+  SE.Reset(st)
+  eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
+  eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
+  eq(st.range, nil, "reset range"); eq(st.minimap, nil, "reset minimap"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
+  eq(st.watchlist, nil, "reset watchlist"); eq(st.window, nil, "reset window")
+  eq(st.settingsOpen, true, "reset keeps the panel open"); eq(st.settingsSections.tooltips, true, "reset keeps expanded sections")
+  eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
+  eq(A.Tooltip.Config().show, A.Tooltip.Defaults().show, "tooltip config falls back to defaults after reset")
+
+  eq(SE.KeyString("K", false, false, false), "K", "plain key"); eq(SE.KeyString("k", true, false, false), "SHIFT-K", "shift key, upper-cased")
+  eq(SE.KeyString("F5", true, true, true), "ALT-CTRL-SHIFT-F5", "all modifiers in client order")
+  eq(SE.KeyString("LSHIFT", true, false, false), nil, "bare modifier waits"); eq(SE.KeyString("RCTRL", false, true, false), nil, "bare right ctrl waits")
+  eq(SE.KeyString("", false, false, false), nil, "empty key"); eq(SE.KeyString(nil, false, false, false), nil, "nil key")
+  eq(SE.KeyString("ALT", false, false, true), nil, "bare alt waits")
+  eq(SE.ACTION, "AHLEDGER_TOGGLE", "binding action name")
+end
+
+do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
+  local x = io.open("AuctionatorLedgerForever/Bindings.xml"):read("*a")
+  eq(x:find('<Binding name="AHLEDGER_TOGGLE" header="AHLEDGER" category="ADDONS">AHLedger_ToggleWindow()</Binding>', 1, true) ~= nil, true, "bindings.xml declares the toggle")
+  local win = io.open("AuctionatorLedgerForever/Source/UI/Window.lua"):read("*a")
+  eq(win:find("\nfunction AHLedger_ToggleWindow()", 1, true) ~= nil, true, "toggle global is defined")
+  local toc = io.open("AuctionatorLedgerForever/AuctionatorLedgerForever.toc"):read("*a")
+  eq(toc:find("Bindings.xml", 1, true), nil, "bindings.xml is not listed in the toc")
+end
+
 do -- .toc order: a file that captures A.X at load must load after the file defining A.X
   local defined, ok = {}, true
   for line in io.lines("AuctionatorLedgerForever/AuctionatorLedgerForever.toc") do
@@ -928,7 +976,8 @@ end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
   local allowed = { AHLEDGER_DB = true, AHLedger = true, SLASH_AHLEDGER1 = true,
-    AHLedgerTabFrameMixin = true, AHLedger_OnAddonCompartmentClick = true }
+    AHLedgerTabFrameMixin = true, AHLedger_OnAddonCompartmentClick = true, AHLedger_ToggleWindow = true,
+    BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true }
   local bad = {}
   local files = io.popen("find AuctionatorLedgerForever/Source -name '*.lua'")
   for path in files:lines() do

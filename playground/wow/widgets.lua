@@ -143,11 +143,15 @@ function Button:RegisterForClicks(...)
     else self._clicks[c] = true end
   end
 end
-function Button:Click(btn) if self._enabled then PG.fire(self, "OnClick", btn or "LeftButton", false) end end
+function Button:Click(btn)
+  if not self._enabled then return end
+  if self._isCheck then self._checked = not self._checked end
+  PG.fire(self, "OnClick", btn or "LeftButton", false)
+end
 function Button:SetFontString(fs) self._fs = fs end
 function Button:SetPushedTextOffset() end
-function Button:SetChecked(b) self._checked = b end
-function Button:GetChecked() return self._checked end
+function Button:SetChecked(b) self._checked = b and true or false; PG.touch() end
+function Button:GetChecked() return self._checked == true end
 
 -- ## EditBox
 function EditBox:_init()
@@ -243,7 +247,7 @@ function EditBox:_key(name)
 end
 
 -- ## ScrollFrame
-function ScrollFrame:_init() self._clip, self._scroll, self._wheel = true, 0, true end
+function ScrollFrame:_init() self._clip, self._scroll, self._wheel, self._mouse = true, 0, true, true end
 function ScrollFrame:SetScrollChild(c)
   self._child = c
   c._scrollOf = self

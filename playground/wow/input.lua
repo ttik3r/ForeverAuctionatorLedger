@@ -111,6 +111,7 @@ function PG.mouseUp(sx, sy, button)
   if not t then return end
   PG.fire(t, "OnMouseUp", bname)
   if d and d.f == t and (t._cname == "Button" or t._cname == "DropdownButton") and t._enabled ~= false and t._clicks[bname .. "Up"] then
+    if t._isCheck then t._checked = not t._checked end
     PG.fire(t, "OnClick", bname, false)
   end
 end

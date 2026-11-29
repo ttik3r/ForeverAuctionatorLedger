@@ -12,6 +12,7 @@ Source/Core/Init.lua
 Source/Core/Util.lua
 Source/Core/Data.lua
 Source/Core/DB.lua
+Source/Core/Settings.lua
 Source/Ledger/Match.lua
 Source/Ledger/Query.lua
 Source/Ledger/Stats.lua
@@ -41,6 +42,7 @@ Source/UI/LedgerView.lua
 Source/UI/Window.lua
 Source/UI/Minimap.lua
 Source/UI/Tooltip.lua
+Source/UI/SettingsPanel.lua
 Source/UI/Options.lua
 Source/Integration/Auctionator.lua
 Source/Integration/Auctionator.xml

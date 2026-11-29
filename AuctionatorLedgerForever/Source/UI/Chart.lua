@@ -64,7 +64,7 @@ function C.Create(parent, opts)
   local marks = newPool(tex("OVERLAY", 2))
   local lines = newPool(function() return canvas:CreateLine(nil, "ARTWORK", nil, 2) end)
   local labels = newPool(function()
-    local fs = canvas:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    local fs = canvas:CreateFontString(nil, "OVERLAY", UI.Skin.FONT_LABEL)
     fs:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
     return fs
   end)
@@ -73,7 +73,7 @@ function C.Create(parent, opts)
   hover:SetColorTexture(1, 1, 1, 0.06)
   hover:Hide()
 
-  local msg = canvas:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+  local msg = canvas:CreateFontString(nil, "OVERLAY", UI.Skin.FONT_DISABLE)
   msg:SetWordWrap(true)
   msg:Hide()
 

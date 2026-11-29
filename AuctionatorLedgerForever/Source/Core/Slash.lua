@@ -65,14 +65,16 @@ local function handler(msg)
     if s.lastT then
       A.Print(string.format("last pass %s, took %.2fs", date("%Y-%m-%d %H:%M:%S", s.lastT), s.lastDuration or 0))
     else A.Print("no pass yet this session (runs after an Auctionator scan)") end
-  elseif cmd == "options" or cmd == "config" then
+  elseif cmd == "options" then
+    if A.UI and A.UI.ToggleSettings then A.UI.ToggleSettings() else A.Print("settings not available") end
+  elseif cmd == "config" then
     if A.Options and A.Options.Open then A.Options.Open() else A.Print("options not available") end
   elseif cmd == "import" then
     if arg == "journalator" then A.JImport.Run() else A.Print("/ahl import journalator") end
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
     else A.Print("this erases all records. Type /ahl reset confirm") end
-  else A.Print("/ahl (window) | dump [n] | stats | prices | options | import journalator | minimap | reset confirm") end
+  else A.Print("/ahl (window) | dump [n] | stats | prices | options | config | import journalator | minimap | reset confirm") end
 end
 
 A.SlashHandler = handler

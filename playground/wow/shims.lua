@@ -160,7 +160,38 @@ IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = function() return false end, fu
 ChatEdit_InsertLink = noop
 GetNumAddOns = function() return 0 end
 IsAddOnLoaded = function() return false end
-C_AddOns = { IsAddOnLoaded = function() return false end }
+C_AddOns = { IsAddOnLoaded = function() return false end,
+  GetAddOnMetadata = function(_, field) if field == "Version" then return "0.1.0" end end }
+-- Key bindings: key -> action store, like the client's current binding set.
+InCombatLockdown = function() return PG.inCombat == true end
+PG.bindings = {}
+function GetBindingKey(action)
+  local out = {}
+  for k, a in pairs(PG.bindings) do if a == action then out[#out + 1] = k end end
+  table.sort(out)
+  return unpack(out)
+end
+function GetBindingAction(key) return PG.bindings[key] or "" end
+function SetBinding(key, action)
+  if PG.inCombat then return false end
+  PG.bindings[key] = action
+  return true
+end
+SaveBindings = function(set) PG.bindingsSaved = set end
+GetCurrentBindingSet = function() return 1 end
+GetBindingText = function(key) return (key:gsub("(%a)(%a*)", function(a, b) return a:upper() .. b:lower() end)) end
+-- Settings API (Game Menu > Options > AddOns): categories wrap a canvas frame.
+PG.settingsCategories = {}
+Settings = {
+  RegisterCanvasLayoutCategory = function(panel, name)
+    local cat = { panel = panel, name = name, ID = #PG.settingsCategories + 1 }
+    function cat:GetID() return self.ID end
+    PG.settingsCategories[#PG.settingsCategories + 1] = cat
+    return cat
+  end,
+  RegisterAddOnCategory = function() end,
+  OpenToCategory = function(id) PG.settingsOpened = id end,
+}
 GetInboxNumItems = function() return 0 end
 GetInboxHeaderInfo = noop
 GetInboxInvoiceInfo = noop

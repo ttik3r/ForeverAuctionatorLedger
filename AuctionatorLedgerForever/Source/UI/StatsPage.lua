@@ -96,7 +96,7 @@ function UI.CreateStatsPage(parent, ctx)
   local grid = CreateFrame("Frame", nil, c)
   grid:SetPoint("TOPLEFT", kpiRow, "BOTTOMLEFT", 0, -GAP)
   grid:SetPoint("TOPRIGHT", kpiRow, "BOTTOMRIGHT", 0, -GAP)
-  local empty = S.Text(c, "GameFontDisable", "CENTER")
+  local empty = S.Text(c, S.FONT_DISABLE, "CENTER")
   empty:SetPoint("TOP", kpiRow, "BOTTOM", 0, -60)
   empty:SetText("Nothing recorded in this range. Try a longer range or clear the filters.")
 
@@ -213,7 +213,7 @@ function UI.CreateStatsPage(parent, ctx)
       r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
       list[i] = r
     end
-    local none = S.Text(loss, "GameFontDisableSmall", "LEFT")
+    local none = S.Text(loss, S.FONT_DISABLE_SMALL, "LEFT")
     none:SetPoint("TOPLEFT", loss, x1, ox, -(rowsY + 18))
     none:SetText("None")
     return list, none
@@ -309,10 +309,10 @@ function UI.CreateStatsPage(parent, ctx)
   end
   local wk = chart("By weekday", "L", 7, function() return true end)
   local hr = chart("By hour", "R", 24, function(i) return (i - 1) % 3 == 0 end)
-  local noSales = S.Text(wk, "GameFontDisableSmall", "CENTER")
+  local noSales = S.Text(wk, S.FONT_DISABLE_SMALL, "CENTER")
   noSales:SetPoint("CENTER", wk, "CENTER", 0, -6)
   noSales:SetText("No sales in this range")
-  local noSales2 = S.Text(hr, "GameFontDisableSmall", "CENTER")
+  local noSales2 = S.Text(hr, S.FONT_DISABLE_SMALL, "CENTER")
   noSales2:SetPoint("CENTER", hr, "CENTER", 0, -6)
   noSales2:SetText("No sales in this range")
 
@@ -371,8 +371,8 @@ function UI.CreateStatsPage(parent, ctx)
     r.name:SetPoint("RIGHT", r.bar, "LEFT", -8, 0)
     crow[i] = r
   end
-  local charMore = S.Text(charP, "GameFontDisableSmall", "LEFT")
-  local charNone = S.Text(charP, "GameFontDisableSmall", "LEFT")
+  local charMore = S.Text(charP, S.FONT_DISABLE_SMALL, "LEFT")
+  local charNone = S.Text(charP, S.FONT_DISABLE_SMALL, "LEFT")
   charNone:SetText("No character activity in this range")
 
   -- ## Refresh ----------------------------------------------------------------

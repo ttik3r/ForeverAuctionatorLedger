@@ -41,20 +41,24 @@ local function create()
   f:SetClampedToScreen(true)
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", f.StartMoving)
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self) end)
+  f:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing(); savePosition(self)
+    if UI.RepositionSettings then UI.RepositionSettings() end
+  end)
   pcall(ButtonFrameTemplate_HidePortrait, f)
   pcall(ButtonFrameTemplate_HideButtonBar, f)
   UI.Skin.Activate()
   local portrait = UI.Skin.DecorateWindow(f)
   local top = portrait and 62 or 30 -- room for the portrait medallion
   f:SetSize(960, 530 + top)
+  f:SetScale(A.Settings.Scale(UI.Settings()))
   setTitle(f, "Auctionator Ledger Forever")
   restorePosition(f)
   local close = f.CloseButton or (f.TitleContainer and f.TitleContainer.CloseButton)
   if close then close:SetScript("OnClick", function() f:Hide() end) end
   if f.Inset then f.Inset:Hide() end -- the pages draw their own dark panels
 
-  local view = UI.CreateLedgerView(f, { onTitle = function(t) setTitle(f, t) end })
+  local view = UI.CreateLedgerView(f, { onTitle = function(t) setTitle(f, t) end, dock = f })
   view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -top)
   view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
   f.view = view
@@ -83,7 +87,37 @@ function UI.Toggle()
   if f:IsShown() then f:Hide() else f:Show() end
 end
 
+-- Window and panel back to the centre of the screen (the panel is docked to the window).
+function UI.ResetPosition()
+  UI.Settings().window = nil
+  if window then restorePosition(window) end
+  if UI.RepositionSettings then UI.RepositionSettings() end
+end
+
+-- Apply settings.scale: the window and every view that scales itself (the Auction House tab). The
+-- window keeps its centre where it was on screen.
+function UI.ApplyScale()
+  local scale = A.Settings.Scale(UI.Settings())
+  if window and window:GetScale() ~= scale then
+    local cx, cy = window:GetCenter()
+    local old = window:GetScale()
+    window:SetScale(scale)
+    if cx and cy and old and old > 0 then
+      window:ClearAllPoints()
+      window:SetPoint("CENTER", UIParent, "BOTTOMLEFT", cx * old / scale, cy * old / scale)
+      savePosition(window)
+    end
+  end
+  for _, v in ipairs(UI.views or {}) do
+    if v.scaleView then v.frame:SetScale(scale) end
+  end
+  if UI.RepositionSettings then UI.RepositionSettings() end
+end
+
+-- Key binding target (Bindings.xml).
+function AHLedger_ToggleWindow() UI.Toggle() end
+
 -- ## AddonCompartmentFunc in the .toc
 function AHLedger_OnAddonCompartmentClick()
-  if IsShiftKeyDown() and A.Options and A.Options.Open then A.Options.Open() else UI.Toggle() end
+  if IsShiftKeyDown() then UI.ToggleSettings() else UI.Toggle() end
 end

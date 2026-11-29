@@ -1,0 +1,3 @@
+<Bindings>
+  <Binding name="AHLEDGER_TOGGLE" header="AHLEDGER" category="ADDONS">AHLedger_ToggleWindow()</Binding>
+</Bindings>
