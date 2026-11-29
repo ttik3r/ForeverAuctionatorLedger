@@ -17,7 +17,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Ledger/Market", "Integration/AuctionatorHistory", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Core/Slash" }) do
   dofile("AuctionatorLedgerForever/Source/" .. f .. ".lua")
 end
@@ -407,6 +407,122 @@ JOURNALATOR_ARCHIVE = { stores = { SometimesLocked = { ["Logs-1"] = { data = "ab
 J.Run()
 eq(#AHLEDGER_DB.sales, 0, "j no libs"); eq(J.running, false, "j no libs not running")
 JOURNALATOR_ARCHIVE = nil
+
+-- ## Market helpers
+do
+  local M, H, U = A.Market, A.History, A.Util
+  local D0 = 1700000000 - (1700000000 % 86400)  -- a day-aligned "day 0"
+  local function day(n) return D0 + n * 86400 end
+  H.Day0 = function() return D0 end
+  eq(M.DayOf(day(5) + 100, D0), 5, "mkt dayOf")
+  eq(M.StartT("7d", NOW), NOW - 7 * 86400, "mkt startT 7d"); eq(M.StartT("all", NOW), nil, "mkt startT all")
+
+  -- adapter without Auctionator degrades
+  eq(H.Available(), false, "adapter unavailable"); eq(#H.History("1"), 0, "adapter empty history")
+  eq(H.Current(5), nil, "adapter current nil"); eq(H.DBKeyForItem(123), "123", "dbkey id")
+  eq(H.DBKeyForItem("|cff|Hitem:2589::::|h[Cloth]|h|r"), "2589", "dbkey link"); eq(H.Keys()(), nil, "adapter keys empty")
+
+  -- keys
+  eq(M.ParseKey("123").itemID, 123, "key item"); eq(M.ParseKey("gr:5:9").variant, "9", "key gear")
+  eq(M.ParseKey("g:5:200").variantKind, "g", "key g"); eq(M.ParseKey("n:Foo Bar").name, "Foo Bar", "key name")
+  eq(M.ParseKey("p:44").kind, "pet", "key pet")
+  eq(M.DisplayName(M.ParseKey("g:5:200"), function() return "Sword" end), "Sword (ilvl 200)", "display ilvl")
+  eq(M.DisplayName(M.ParseKey("gr:5:9"), function() return "Sword" end), "Sword (variant 9)", "display variant")
+  eq(M.DisplayName(M.ParseKey("7"), function() return nil end), nil, "display unknown")
+
+  -- scaling
+  local lo, hi, ticks = M.Scale(100, 400, 4)
+  eq(#ticks, 4, "scale 4 ticks"); eq(lo <= 100 and hi >= 400, true, "scale covers"); eq(ticks[1], lo, "scale first tick")
+  eq(ticks[4], hi, "scale last tick"); eq(ticks[2] - ticks[1], ticks[3] - ticks[2], "scale even")
+  lo, hi = M.Scale(500, 500, 4); eq(lo < 500 and hi > 500, true, "scale flat")
+  lo = M.Scale(3, 9, 4); eq(lo >= 0, true, "scale non-negative")
+  lo, hi = M.Scale(-300, 200, 4); eq(lo <= -300 and hi >= 200, true, "scale negative")
+  eq(M.Scale(nil, nil), nil, "scale nil")
+  eq(M.NiceStep(37), 50, "nice step"); eq(M.NiceStep(0.2), 1 * 0.2, "nice step small")
+
+  -- series: history + trades
+  local hist = { { day = 10, t = day(10), low = 100, high = 120, available = 5 },
+    { day = 11, t = day(11), low = 110, high = 130, available = 8 },
+    { day = 12, t = day(12), low = 150, high = 150, available = 2 } }
+  local recs = { sales = { { t = day(11) + 50, qty = 2, gross = 260 }, { t = day(11) + 90, qty = 1, gross = 120 } },
+    purchases = { { t = day(13) + 5, qty = 4, price = 400 } },
+    failures = { { t = day(10) + 5, qty = 3, kind = "expired" } } }
+  local pts, priced = M.Series(hist, recs, nil, D0)
+  eq(#pts, 4, "series points"); eq(priced, 3, "series priced"); eq(pts[2].soldQty, 3, "series sold qty")
+  eq(#pts[2].sells, 2, "series sells"); eq(pts[2].sells[1].unit, 130, "series sell unit")
+  eq(pts[4].low, nil, "series trade-only day"); eq(pts[4].buys[1].unit, 100, "series buy unit")
+  eq(pts[1].lostQty, 3, "series lost")
+  pts = M.Series(hist, recs, day(11), D0); eq(#pts, 3, "series range cut")
+  eq(#M.Series({}, { sales = {}, purchases = {}, failures = {} }, nil, D0), 0, "series empty")
+  eq(select(2, M.Series({ hist[1] }, nil, nil, D0)), 1, "series one point")
+
+  -- change %
+  local ch = M.Change((M.Series(hist, nil, nil, D0)))
+  eq(ch.first, 100, "change first"); eq(ch.last, 150, "change last"); eq(ch.pct, 50, "change pct"); eq(ch.diff, 50, "change diff")
+  eq(M.Change({}), nil, "change none")
+  eq(M.Change({ { low = 0 }, { low = 5 } }).pct, nil, "change zero base")
+  eq(M.HistoryChange(hist, day(11)).first, 110, "history change range")
+  eq(M.PctText(12.34), "+12.3%", "pct text up"); eq(M.PctText(-5), "-5.0%", "pct text down"); eq(M.PctText(nil), "", "pct text nil")
+
+  -- net curve (In - Out as Query defines them)
+  fresh()
+  local db = AHLEDGER_DB
+  db.sales[1] = { id = 1, t = day(20) + 10, qty = 1, gross = 1000, cut = 50, depositBack = 20, itemName = "A" }
+  db.purchases[1] = { id = 2, t = day(21) + 10, qty = 1, price = 300, itemName = "A" }
+  db.postings[1] = { id = 3, t = day(20) + 5, deposit = 20, state = "sold", itemName = "A", qty = 1 }
+  db.postings[2] = { id = 4, t = day(20) + 6, deposit = 99, state = "pending", itemName = "A", qty = 1 }
+  local net = M.NetSeries(db, nil, day(23) + 100, D0)
+  eq(#net, 4, "net days through today"); eq(net[1].net, 1000 + 20 - 50 - 20, "net day 1"); eq(net[2].net, -300, "net day 2")
+  eq(net[4].cum, 950 - 300, "net cum"); eq(net[3].net, 0, "net empty day")
+  eq(M.NetSeries(db, day(21), day(23), D0)[1].cum, -300, "net range starts at zero")
+  eq(#M.NetSeries({ sales = {}, purchases = {}, postings = {} }, nil, NOW, D0), 0, "net empty")
+  local T = A.Query.Totals(db, "all", nil, NOW)
+  eq(net[#net].cum, T.net, "net curve matches Totals")
+
+  -- default watchlist + pinning
+  fresh(); db = AHLEDGER_DB
+  local function sale(name, id, qty, ago) db.sales[#db.sales + 1] = { id = #db.sales + 1, itemName = name, itemID = id, qty = qty, gross = 10, t = NOW - ago * 86400 } end
+  sale("Rose", 11, 5, 1); sale("Rose", 11, 3, 2); sale("Iron", 22, 9, 3); sale("Old", 33, 99, 40); sale("Tin", nil, 2, 1)
+  db.purchases[1] = { id = 50, itemName = "Rose", qty = 1, price = 5, t = NOW }
+  local wl = M.DefaultWatchlist(db, NOW, 10)
+  eq(#wl, 3, "default wl size"); eq(wl[1], "22", "default wl first"); eq(wl[2], "11", "default wl second")
+  eq(wl[3], "n:Tin", "default wl name-only"); eq(#M.DefaultWatchlist(db, NOW, 2), 2, "default wl limit")
+  local map = M.OurItems(db, NOW); eq(map["11"].sold30, 8, "our items sold30"); eq(map["11"].name, "Rose", "our items name")
+  local settings = {}
+  eq(select(2, M.Watchlist(settings, db, NOW)), true, "wl default flag")
+  eq(M.TogglePin(settings, "99", db, NOW), true, "pin"); eq(#settings.watchlist, 4, "pin seeds defaults")
+  eq(M.TogglePin(settings, "22", db, NOW), false, "unpin"); eq(M.IsPinned(settings.watchlist, "22"), false, "unpinned")
+  eq(select(2, M.Watchlist(settings, db, NOW)), false, "wl saved flag")
+
+  -- records of an item (id match, then name match for id-less records)
+  local irec = M.ItemRecords(db, M.ParseKey("11"), nil, "Rose")
+  eq(#irec.sales, 2, "item records sales"); eq(#irec.purchases, 1, "item records name-matched buy")
+  local st = M.ItemStats(irec)
+  eq(st.soldQty, 8, "stats sold"); eq(st.avgSell, 2, "stats avg sell"); eq(st.avgBuy, 5, "stats avg buy")
+  eq(st.saleRate, 1, "stats rate"); eq(st.lastT, NOW - 86400, "stats last sold")
+
+  -- search
+  local names = { [100] = "Peacebloom", [101] = "Silverleaf", [102] = "Bloodthistle", [103] = "Heavy Leather" }
+  local missing = {}
+  local function nameFn(it) return M.DisplayName(it, function(id) return names[id] end) end
+  local oursList = { { key = "101", itemID = 101 }, { key = "n:Blooded Mace", name = "Blooded Mace", kind = "name" } }
+  local keys = { "100", "101", "102", "103", "104", "gr:103:5" }
+  local function iter() local i = 0; return function() i = i + 1; return keys[i] end end
+  local res = M.Search("bloo", oursList, iter(), nameFn, 50, function(it) missing[#missing + 1] = it.key end)
+  eq(#res, 3, "search count"); eq(res[1].displayName, "Blooded Mace", "search ours+prefix first")
+  eq(res[2].displayName, "Bloodthistle", "search prefix"); eq(res[3].displayName, "Peacebloom", "search contains")
+  eq(missing[1], "104", "search reports unnamed"); eq(#missing, 1, "search missing once")
+  eq(#M.Search("b", oursList, iter(), nameFn), 0, "search min 2 chars")
+  eq(#M.Search("LEATHER", oursList, iter(), nameFn), 2, "search case + gear variant")
+  eq(M.Search("leather", oursList, iter(), nameFn)[2].displayName, "Heavy Leather (variant 5)", "search gear label")
+  eq(#M.Search("bloo", oursList, iter(), nameFn, 2), 2, "search limit")
+  eq(M.Search("104", nil, iter(), nameFn)[1].key, "104", "search by id")
+
+  eq(U.CoinsShort(0):find("0") ~= nil, true, "coins short zero")
+  eq(U.CoinsShort(1250000):find("^125") ~= nil, true, "coins short 125g")
+  eq(U.CoinsShort(125000):find("^12.5") ~= nil, true, "coins short 12.5g")
+  eq(U.CoinsShort(-500):sub(1, 1), "-", "coins short negative")
+end
 
 print(string.format("%d checks, %d failed", count, fails))
 os.exit(fails == 0 and 0 or 1)

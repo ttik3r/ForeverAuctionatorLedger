@@ -1,0 +1,98 @@
+-- Adapter for Auctionator's price history. Reads Auctionator internals
+-- (Auctionator.Database, Auctionator.Constants, Auctionator.Config), so every
+-- call is pcall-guarded and degrades to "no history" if Auctionator changes.
+-- Nothing outside this file touches those internals.
+local A = AHLedger
+local H = {}
+A.History = H
+
+local CALLER = "AuctionatorLedgerForever"
+
+local function database()
+  local ok, d = pcall(function() return Auctionator and Auctionator.Database end)
+  if ok and type(d) == "table" and type(d.db) == "table" then return d end
+  return nil
+end
+
+function H.Available()
+  local d = database()
+  return d ~= nil and type(d.GetPriceHistory) == "function"
+end
+
+-- Unix time of Auctionator's day 0 (history days count from here).
+function H.Day0()
+  local ok, v = pcall(function() return Auctionator.Constants.SCAN_DAY_0 end)
+  if ok and type(v) == "number" then return v end
+  return nil
+end
+
+-- Oldest-first array of { day, t, low, high, available } for a db key.
+function H.History(dbKey)
+  local d = database()
+  if not d or not dbKey then return {} end
+  local ok, raw = pcall(d.GetPriceHistory, d, tostring(dbKey))
+  if not ok or type(raw) ~= "table" then return {} end
+  local day0 = H.Day0() or 0
+  local out = {}
+  for _, e in ipairs(raw) do
+    local day = tonumber(e.rawDay)
+    local low, high = tonumber(e.minSeen), tonumber(e.maxSeen)
+    if day and (low or high) then
+      out[#out + 1] = { day = day, t = day * 86400 + day0, low = low or high, high = high or low,
+        available = tonumber(e.available) }
+    end
+  end
+  table.sort(out, function(a, b) return a.day < b.day end)
+  return out
+end
+
+-- Current Auctionator price (copper) for an item id, or nil.
+function H.Current(itemID)
+  if type(itemID) ~= "number" then return nil end
+  local ok, v = pcall(function() return Auctionator.API.v1.GetAuctionPriceByItemID(CALLER, itemID) end)
+  if ok and type(v) == "number" then return v end
+  return nil
+end
+
+-- Last seen minimum price for any db key (gear keys have no item id API).
+function H.PriceByKey(dbKey)
+  local d = database()
+  if not d or not dbKey then return nil end
+  local ok, v = pcall(d.GetPrice, d, tostring(dbKey))
+  if ok and type(v) == "number" and v > 0 then return v end
+  return nil
+end
+
+-- Iterator over every db key of the current realm's price database.
+function H.Keys()
+  local d = database()
+  if not d then return function() return nil end end
+  local k
+  return function()
+    while true do
+      local v
+      k, v = next(d.db, k)
+      if k == nil then return nil end
+      if type(k) == "string" and type(v) == "table" then return k end
+    end
+  end
+end
+
+-- db key for an item id or item link (basic key; gear variants are not resolved here).
+function H.DBKeyForItem(itemOrLink)
+  if type(itemOrLink) == "number" then return tostring(itemOrLink) end
+  if type(itemOrLink) ~= "string" then return nil end
+  local ok, key = pcall(function() return Auctionator.Utilities.BasicDBKeyFromLink(itemOrLink) end)
+  if ok and key then return key end
+  local id = itemOrLink:match("item:(%d+)")
+  return id
+end
+
+-- Auctionator's "price history days" setting, or nil.
+function H.HistoryDays()
+  local ok, v = pcall(function()
+    return Auctionator.Config.Get(Auctionator.Config.Options.PRICE_HISTORY_DAYS)
+  end)
+  if ok and type(v) == "number" then return v end
+  return nil
+end
