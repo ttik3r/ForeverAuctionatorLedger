@@ -219,6 +219,7 @@ end
 
 -- Sections of the Stats page in list order. icon = Blizzard icon file (a missing one shows the question mark).
 ST.SECTIONS = {
+  { key = "overview", label = "Overview", icon = "Interface\\Icons\\INV_Misc_Map_01" },
   { key = "money", label = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
   { key = "items", label = "By item", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
   { key = "listings", label = "Listings", icon = "Interface\\Icons\\INV_Scroll_03" },
@@ -226,10 +227,16 @@ ST.SECTIONS = {
   { key = "records", label = "Records", icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
   { key = "weekday", label = "Weekday", icon = "Interface\\Icons\\INV_Misc_Note_01" },
   { key = "hour", label = "Hour", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
+  { key = "tts", label = "Time to sell", icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
+  { key = "besttimes", label = "Best times", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
+  { key = "market", label = "Vs market", icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
+  { key = "fees", label = "Fees", icon = "Interface\\Icons\\INV_Misc_Coin_06" },
+  { key = "categories", label = "Categories", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
   { key = "chars", label = "Characters", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
+  { key = "perday", label = "Items per day", icon = "Interface\\Icons\\INV_Misc_Gem_Diamond_01" },
   { key = "tags", label = "Tags", icon = "Interface\\Icons\\INV_Misc_Note_05" },
 }
-ST.DEFAULT_SECTION = "money"
+ST.DEFAULT_SECTION = "overview"
 
 -- Valid section key for a stored value.
 function ST.SectionKey(key)
@@ -255,7 +262,8 @@ end
 -- Headline number of a section for the list: text, colour token name. "-", "dim" when there is nothing.
 function ST.Headline(key, st)
   local m, L, rec = st.money, st.listings, st.records
-  if key == "money" then return signedCoins(m.net)
+  if key == "overview" then return signedCoins(m.net)
+  elseif key == "money" then return signedCoins(m.net)
   elseif key == "items" then
     return tostring(rec.distinctItems), rec.distinctItems > 0 and "text" or "dim"
   elseif key == "listings" then

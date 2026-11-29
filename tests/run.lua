@@ -1656,8 +1656,8 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(st.empty, false, "stats not empty")
 
   -- section list, headlines, waterfall
-  eq(#A.Stats.SECTIONS, 9, "stats sections"); eq(A.Stats.SectionKey("hour"), "hour", "stats section key kept")
-  eq(A.Stats.SectionKey("nope"), "money", "unknown stats section becomes money"); eq(A.Stats.SectionKey(nil), "money", "no stats section is money")
+  eq(#A.Stats.SECTIONS, 16, "stats sections"); eq(A.Stats.SectionKey("hour"), "hour", "stats section key kept")
+  eq(A.Stats.SectionKey("nope"), "overview", "unknown stats section becomes overview"); eq(A.Stats.SectionKey(nil), "overview", "no stats section is overview")
   local function head(k, x) local t, c = A.Stats.Headline(k, x or st); return t, c end
   local t1, c1 = head("money"); eq(t1:sub(1, 1), "+", "money headline is the signed net"); eq(c1, "green", "money headline colour")
   t1, c1 = head("listings"); eq(t1, "64%", "listings headline is the sale rate"); eq(c1, "green", "listings headline colour")
