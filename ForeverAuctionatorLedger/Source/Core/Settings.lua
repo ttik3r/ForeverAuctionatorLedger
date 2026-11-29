@@ -139,7 +139,7 @@ if StaticPopupDialogs then
   }
 
   StaticPopupDialogs["AHLEDGER_ERASE_ALL"] = {
-    text = "Erase ALL Auctionator Ledger Forever records (postings, sales, purchases, failures)? Settings and price history are kept. This cannot be undone.",
+    text = "Erase ALL Forever Auctionator Ledger records (postings, sales, purchases, failures)? Settings and price history are kept. This cannot be undone.",
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     OnAccept = function() A.DB.EraseRecords(); A.Print("all records erased") end,
@@ -147,7 +147,7 @@ if StaticPopupDialogs then
   }
 
   StaticPopupDialogs["AHLEDGER_RESET_DEFAULTS"] = {
-    text = "Reset all Auctionator Ledger Forever settings to their defaults? Records and price history are kept. Watchlist pins and ignored characters are reset too.",
+    text = "Reset all Forever Auctionator Ledger settings to their defaults? Records and price history are kept. Watchlist pins and ignored characters are reset too.",
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     OnAccept = function()

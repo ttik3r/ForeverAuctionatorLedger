@@ -6,7 +6,7 @@ local A = AHLedger
 local H = {}
 A.History = H
 
-local CALLER = "AuctionatorLedgerForever"
+local CALLER = "ForeverAuctionatorLedger"
 
 local function database()
   local ok, d = pcall(function() return Auctionator and Auctionator.Database end)

@@ -1,6 +1,6 @@
 -- Loads the addon from its .toc, fires lifecycle events, slash commands, window/AH modes.
 local PG = PG
-PG.addonName = "AuctionatorLedgerForever"
+PG.addonName = "ForeverAuctionatorLedger"
 PG.ns = {}
 
 function PG.tocFiles(name)

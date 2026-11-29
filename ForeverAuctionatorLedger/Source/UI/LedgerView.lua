@@ -7,7 +7,7 @@ local S = UI.Skin
 local C = S.C
 local Q = A.Query
 
-local ADDON_TITLE = "Auctionator Ledger Forever"
+local ADDON_TITLE = "Forever Auctionator Ledger"
 local NAV_H = 32
 
 local PAGES = {

@@ -1,4 +1,4 @@
-# Auctionator Ledger Forever
+# Forever Auctionator Ledger
 
 WoW: Forever addon that plugs into Auctionator to track auction house sales, AH cut, deposits, cancels and expiries, purchases, and real profit or loss per item, plus deal finding and money-making helpers. Auctionator stays the price source.
 
@@ -13,7 +13,7 @@ WoW: Forever addon that plugs into Auctionator to track auction house sales, AH 
 
 Phase 1 (recorder + saved data, no windows yet).
 
-- Copy the `AuctionatorLedgerForever/` folder to the AddOns folder of the WoW: Forever client (`Interface/AddOns/`). Auctionator must be installed.
+- Copy the `ForeverAuctionatorLedger/` folder to the AddOns folder of the WoW: Forever client (`Interface/AddOns/`). Auctionator must be installed.
 - Data lands in `AHLEDGER_DB` (account-wide SavedVariables). Mail is recorded when the inbox updates, so open your mailbox after posting or selling.
 - `/ahl dump [n]` prints the last n records (default 10).
 - `/ahl stats` prints record counts, gross sales, AH cut, deposits lost and purchases spent.
