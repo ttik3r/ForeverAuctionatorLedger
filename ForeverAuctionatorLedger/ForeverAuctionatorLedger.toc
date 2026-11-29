@@ -54,6 +54,7 @@ Source/UI/DeskPage.lua
 Source/UI/MarketView.lua
 Source/UI/ActivityPage.lua
 Source/UI/SniperPage.lua
+Source/UI/StatsExtra.lua
 Source/UI/StatsPage.lua
 Source/UI/LedgerView.lua
 Source/UI/Window.lua

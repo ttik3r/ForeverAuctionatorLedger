@@ -1,6 +1,6 @@
 -- Stats page: master-detail. A list of sections on the left (icon, name, headline number), the
--- selected section in depth on the right: Money (waterfall), Listings, Losses, Records, Weekday,
--- Hour, Characters. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
+-- selected section in depth on the right: Overview (grid), Money (waterfall), Listings, Losses, Records, Weekday,
+-- Hour, Characters; the extra ones live in StatsExtra.lua. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
 -- Stats.Waterfall. The selected section is remembered in settings.statsSection. "By item" is the wide
 -- per-item table: while it is open the section list shrinks to an icon rail so the table gets the room.
 local A = AHLedger
@@ -20,6 +20,7 @@ local GAP = 6
 local PAD = 12
 local ROW = 20
 local MAX_CHAR_ROWS = 12
+local MIN_LIST_ROW = 22
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 local function tint(text, name) return S.Color(text, name) end
@@ -118,9 +119,7 @@ function UI.CreateStatsPage(parent, ctx)
   local function choose(key) page:Select(key) end
   for i, d in ipairs(ST.SECTIONS) do
     local row = CreateFrame("Button", nil, left)
-    row:SetHeight(LIST_ROW)
-    row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -(4 + (i - 1) * LIST_ROW))
-    row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -(4 + (i - 1) * LIST_ROW))
+    row.index = i
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
@@ -162,6 +161,24 @@ function UI.CreateStatsPage(parent, ctx)
     sep:SetHeight(1)
     S.SetColor(sep, C.rowline)
   end
+
+  -- Row height follows the room: the full list shrinks (down to MIN_LIST_ROW) to fit every section.
+  local function layoutRows()
+    local h = left:GetHeight()
+    local n = #ST.SECTIONS
+    local rh = LIST_ROW
+    if h and h > 0 then rh = math.max(MIN_LIST_ROW, math.min(LIST_ROW, math.floor((h - 8) / n))) end
+    for _, row in pairs(page.rows) do
+      local y = 4 + (row.index - 1) * rh
+      row:SetHeight(rh)
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
+      row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
+      row.icon:SetSize(math.min(26, rh - 6), math.min(26, rh - 6))
+    end
+  end
+  left:SetScript("OnSizeChanged", layoutRows)
+  layoutRows()
 
   -- Icon rail (By item) or the full list.
   function page:SetRail(on)
@@ -205,6 +222,11 @@ function UI.CreateStatsPage(parent, ctx)
     page.sections[key] = s
     return s
   end
+
+  -- Extra sections (Overview, Time to sell, Best times, Vs market, Fees, Categories, Characters, Items per day).
+  local function openMarketItem(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. (d.itemName or d.name))) end
+  UI.BuildStatsExtra(page, ctx, section, { tint = tint, inn = inn, out = out, dash = dash, plural = plural, duration = duration,
+    rateColor = rateColor, span = span, separator = separator, subheading = subheading, openMarket = openMarketItem })
 
   -- ## Money: waterfall plus tables -----------------------------------------------
   local money = section("money")
@@ -533,7 +555,7 @@ function UI.CreateStatsPage(parent, ctx)
         local bh = maxGold > 0 and b.gold > 0 and math.max(2, math.floor(b.gold / maxGold * avail)) or 0
         slot.bar:SetHeight(math.max(bh, 1))
         local col = i == peak and C.gold or C.accent
-        slot.bar:SetColorTexture(col[1], col[2], col[3], bh > 0 and (i == peak and 0.95 or 0.6) or 0.12)
+        S.SetColor(slot.bar, col, bh > 0 and (i == peak and 0.95 or 0.6) or 0.12)
         local showValue = (n <= 10 and b.gold > 0) or i == peak
         slot.value:SetText(showValue and U.CoinsShort(b.gold) or "")
         local vc = i == peak and C.gold or C.muted
@@ -561,65 +583,6 @@ function UI.CreateStatsPage(parent, ctx)
     local p = ST.PeakIndex(st.hour)
     hr.Fill(st.hour, p and string.format("peak %02d:00, %s", tonumber(st.hour[p].label), plural(st.hour[p].count, "sale", "sales"))
       or "bar = gold sold")
-  end
-
-  -- ## Characters: table with bars ------------------------------------------------------
-  local chs = section("chars")
-  local CROW = 26
-  local function colHead(text, right, w, justify)
-    local l = S.Label(chs, text, C.muted)
-    l:SetJustifyH(justify or "RIGHT")
-    l:SetPoint("TOPRIGHT", chs, "TOPRIGHT", -right, -2)
-    l:SetWidth(w)
-  end
-  S.Label(chs, "Character", C.muted):SetPoint("TOPLEFT", chs, "TOPLEFT", 2, -2)
-  colHead("Sale rate", 0, 140, "LEFT")
-  colHead("Net", 156, 96)
-  colHead("Gross sales", 258, 194)
-  local crow = {}
-  for i = 1, MAX_CHAR_ROWS do
-    local r = CreateFrame("Frame", nil, chs)
-    r:SetHeight(CROW)
-    r:SetPoint("TOPLEFT", chs, "TOPLEFT", 0, -(20 + (i - 1) * CROW))
-    r:SetPoint("TOPRIGHT", chs, "TOPRIGHT", 0, -(20 + (i - 1) * CROW))
-    separator(r)
-    r.pct = S.Text(r, S.FONT_SMALL, "RIGHT"); r.pct:SetPoint("RIGHT", r, "RIGHT", -2, 0); r.pct:SetWidth(40)
-    r.rate = span(r, 8); r.rate:SetWidth(90); r.rate:SetPoint("RIGHT", r.pct, "LEFT", -6, 0)
-    r.net = S.Text(r, S.FONT_SMALL, "RIGHT"); r.net:SetPoint("RIGHT", r, "RIGHT", -156, 0); r.net:SetWidth(96)
-    r.gross = S.Text(r, S.FONT_SMALL, "RIGHT"); r.gross:SetPoint("RIGHT", r, "RIGHT", -258, 0); r.gross:SetWidth(88)
-    r.gbar = span(r, 8); r.gbar:SetWidth(100); r.gbar:SetPoint("RIGHT", r.gross, "LEFT", -6, 0)
-    r.name = S.Text(r, S.FONT_SMALL)
-    r.name:SetPoint("LEFT", r, "LEFT", 2, 0)
-    r.name:SetPoint("RIGHT", r.gbar, "LEFT", -8, 0)
-    crow[i] = r
-  end
-  local charMore = S.Text(chs, S.FONT_DISABLE_SMALL, "LEFT")
-  local charNone = S.Text(chs, S.FONT_DISABLE, "LEFT")
-  charNone:SetPoint("TOPLEFT", chs, "TOPLEFT", 2, -26)
-  charNone:SetText("No character activity in this range")
-
-  function chs.Refresh(st)
-    local n = math.min(#st.chars, MAX_CHAR_ROWS)
-    charNone:SetShown(#st.chars == 0)
-    local maxG = 0
-    for _, d in ipairs(st.chars) do maxG = math.max(maxG, d.gross) end
-    for i, row in ipairs(crow) do
-      local d = st.chars[i]
-      row:SetShown(i <= n)
-      if d then
-        row.name:SetText(d.name)
-        row.gross:SetText(inn(d.gross))
-        row.gbar:Set(0, maxG > 0 and d.gross / maxG or 0, "green")
-        row.net:SetText(S.Signed(d.net))
-        row.pct:SetText(d.saleRate and string.format("%.0f%%", d.saleRate * 100) or dash())
-        row.rate:Set(0, d.saleRate or 0, rateColor(d.saleRate))
-      end
-    end
-    local extra = #st.chars - n
-    charMore:SetShown(extra > 0)
-    charMore:ClearAllPoints()
-    charMore:SetPoint("TOPLEFT", chs, "TOPLEFT", 2, -(20 + n * CROW + 4))
-    charMore:SetText(extra > 0 and ("+" .. extra .. " more") or "")
   end
 
   -- ## Tags: totals per tag ---------------------------------------------------------------
@@ -820,7 +783,7 @@ function UI.CreateStatsPage(parent, ctx)
     elseif key == "chars" then return plural(#st.chars, "character", "characters")
     elseif key == "tags" then return plural(#st.tags, "tag", "tags")
     elseif key == "items" then return plural(R.distinctItems, "item", "items") .. " traded" end
-    return ""
+    return page:ExtraDetail(key, st) or ""
   end
 
   local function showHeader()
@@ -861,8 +824,17 @@ function UI.CreateStatsPage(parent, ctx)
     if not A.DB.ready then return end
     local st = self:Compute()
     self.stats = st
+    self.cache = {}
+    self.overview = nil
+    if not st.empty then
+      local db, range, char, now, extra = A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra()
+      self.overview = A.StatsMore.Overview(db, range, char, now, extra, st)
+      self.cache.Overview = self.overview
+    end
     for _, d in ipairs(ST.SECTIONS) do
       local text, color = ST.Headline(d.key, st)
+      local xt, xc = self:ExtraHead(d.key)
+      if xt then text, color = xt, xc end
       if st.empty then text, color = "-", "dim" end
       self.rows[d.key].head:SetText(tint(text, color))
     end

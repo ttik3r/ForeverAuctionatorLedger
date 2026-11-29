@@ -1,0 +1,645 @@
+-- Stats page, extra sections: Overview (dense grid of headline numbers, each cell jumps to its
+-- detail section) and the detail sections Time to sell, Best times, Vs market, Fees, Categories,
+-- Characters (table) and Items per day. Numbers come from StatsMore (pure Lua); every call passes the
+-- page's range, character and filter arguments, so these views follow the page exactly. Data is
+-- computed on demand per section and cached until the next page refresh (page.cache).
+-- Colours go through S.SetColor / S.BindText with token tables, so the sections re-skin live.
+-- UI.BuildStatsExtra(page, ctx, section, H) is called by StatsPage with its section factory and
+-- the shared small helpers (H).
+local A = AHLedger
+local UI = A.UI
+local S = UI.Skin
+local C = S.C
+local U = A.Util
+
+local GAP = 6
+
+local function pctText(v, digits) return v and string.format("%." .. (digits or 0) .. "f%%", v * 100) or nil end
+
+function UI.BuildStatsExtra(page, ctx, section, H)
+  local tint, inn, out, dash, plural, duration, rateColor = H.tint, H.inn, H.out, H.dash, H.plural, H.duration, H.rateColor
+  page.cache = {}
+
+  local function args() return A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra() end
+
+  -- Data of one StatsMore call, cached until page.cache is reset.
+  local function data(name, ...)
+    local c = page.cache
+    if c[name] == nil then
+      local db, range, char, now, extra = args()
+      c[name] = A.StatsMore[name](db, range, char, now, extra, ...) or false
+    end
+    return c[name]
+  end
+  local function overview(st)
+    local c = page.cache
+    if c.Overview == nil then
+      local db, range, char, now, extra = args()
+      c.Overview = A.StatsMore.Overview(db, range, char, now, extra, st)
+    end
+    return c.Overview
+  end
+
+  local function tip(owner, title, lines)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText(title)
+    for _, l in ipairs(lines or {}) do
+      if l ~= "" then GameTooltip:AddLine(l, 1, 1, 1, true) end
+    end
+    GameTooltip:Show()
+  end
+  local function hideTip() if GameTooltip then GameTooltip:Hide() end end
+
+  local function note(parent, width)
+    local fs = S.Text(parent, S.FONT_DISABLE_SMALL, "LEFT")
+    fs:SetWidth(width or 600)
+    fs:SetWordWrap(true)
+    return fs
+  end
+
+  -- A label-above-value cell (a Button, so it can jump to a section).
+  local function newCell(parent, label, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints()
+    S.SetColor(b.bg, C.text, 0.045)
+    b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+    local hl = b:GetHighlightTexture()
+    if hl then S.Track(hl, function(t) t:SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4]) end) end
+    b.label = S.Label(b, label, C.muted)
+    b.label:SetPoint("TOPLEFT", b, "TOPLEFT", 8, -7)
+    b.label:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+    b.value = S.Text(b, S.FONT_TITLE, "LEFT", C.text)
+    b.value:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -5)
+    b.value:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+    b.sub = S.Text(b, S.FONT_LABEL, "LEFT", C.dim)
+    b.sub:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 8, 6)
+    b.sub:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+    if onClick then b:SetScript("OnClick", onClick) end
+    return b
+  end
+
+  -- Lay cells out in equal columns across `row`.
+  local function layoutCells(row, cells)
+    local function go()
+      local w = row:GetWidth()
+      if not w or w <= 0 then return end
+      local n = #cells
+      local cw = (w - GAP * (n - 1)) / n
+      for i, c in ipairs(cells) do
+        c:ClearAllPoints()
+        c:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * (cw + GAP), 0)
+        c:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", (i - 1) * (cw + GAP), 0)
+        c:SetWidth(cw)
+      end
+    end
+    row:SetScript("OnSizeChanged", go)
+    go()
+  end
+
+  -- ## Overview ---------------------------------------------------------------------------
+  local ov = section("overview")
+  local CELL_H, HEAD_H, ROW_GAP = 62, 16, 10
+
+  local function perDay(r)
+    if not r then return dash(), nil end
+    return S.Signed(math.floor(r.perDay or 0)), r.name
+  end
+  local function hourText(h) return string.format("%02d:00", h) end
+  local function cov(o)
+    local c = o.timeCoverage
+    return (c and c < 1) and ("  (" .. pctText(c) .. ")") or ""
+  end
+  local function perDayTip(key, label)
+    return function(o)
+      local r = o[key]
+      return r and r.name or label, r and { r.costKnown and "Profit per day" or "Net per day (cost unknown)" } or nil
+    end
+  end
+
+  -- cell: { label, target section, fn(o) -> value, sub, tip(o) -> title, lines }
+  local rowsDef = {
+    { title = "Money", cells = {
+      { "Net", "money", function(o) return S.Signed(o.net), plural(o.activeDays, "active day", "active days") end },
+      { "Gross", "money", function(o) return inn(o.gross), o.cut > 0 and ("cut " .. U.CoinsShort(o.cut)) or nil end },
+      { "Avg net / day", "money", function(o) return o.avgNetPerDay and S.Signed(o.avgNetPerDay) or dash(), nil end },
+      { "Biggest sale", "records", function(o)
+          local b = o.biggestSale
+          return b and inn(b.gross) or dash(), b and b.name or nil
+        end, function(o) local b = o.biggestSale; return b and b.name or "Biggest sale", b and { b.date or "" } or nil end },
+      { "Spent", "money", function(o) return out(o.spent), "purchases" end },
+    } },
+    { title = "Sales", cells = {
+      { "Sales", "items", function(o) return tostring(o.soldCount), plural(o.soldQty, "unit", "units") end },
+      { "Avg sale", "items", function(o) return o.avgSale and inn(o.avgSale) or dash(), o.avgUnit and (U.CoinsShort(o.avgUnit) .. " / unit") or nil end },
+      { "Items sold", "items", function(o) return tostring(o.uniqueItemsSold), "different items" end },
+      { "Sale rate", "listings", function(o)
+          return o.saleRate and tint(pctText(o.saleRate), rateColor(o.saleRate)) or dash(), plural(o.posts, "post", "posts")
+        end },
+      { "Avg time to sell", "tts", function(o)
+          return duration(o.avgTimeToSell), o.medianTimeToSell and ("median " .. duration(o.medianTimeToSell) .. cov(o)) or nil
+        end, function(o)
+          return "Time to sell", { "Average " .. duration(o.avgTimeToSell), "Median " .. duration(o.medianTimeToSell),
+            o.timeCoverage and ("Known for " .. pctText(o.timeCoverage) .. " of sales (sales matched to a recorded posting)") or "No sale with a known post time" }
+        end },
+    } },
+    { title = "Fees and losses", cells = {
+      { "AH cut", "fees", function(o) return out(o.cut), o.cutPct and (pctText(o.cutPct, 1) .. " of gross") or nil end },
+      { "Deposits lost", "losses", function(o) return out(o.depositLost), o.depositLostPct and (pctText(o.depositLostPct, 1) .. " of gross") or nil end },
+      { "Expired / cancelled", "losses", function(o)
+          return o.expiredCount .. " / " .. o.cancelledCount, plural(o.expiredQty + o.cancelledQty, "unit", "units") .. " lost"
+        end },
+      { "Relists / sale", "tts", function(o)
+          return o.avgRelists and string.format("%.2f", o.avgRelists) or dash(), "before a sale" .. cov(o)
+        end },
+      { "On the AH now", "listings", function(o)
+          local a = o.activeListings
+          return a and tostring(a.count or 0) or dash(), a and a.gold and (U.CoinsShort(a.gold) .. " listed") or nil
+        end, function(o)
+          local a = o.activeListings or {}
+          return "On the AH now", { plural(a.qty or 0, "unit", "units") .. " in " .. plural(a.count or 0, "listing", "listings"),
+            (a.soon or 0) .. " ending soon, " .. (a.overdue or 0) .. " overdue", "Open listings now, whatever the range." }
+        end },
+    } },
+    { title = "Patterns", cells = {
+      { "Best item / day", "perday", function(o) return perDay(o.bestItem) end, perDayTip("bestItem", "Best item per day") },
+      { "Worst item / day", "perday", function(o) return perDay(o.worstItem) end, perDayTip("worstItem", "Worst item per day") },
+      { "Best post hour", "besttimes", function(o)
+          local b = o.bestPostHour
+          if b then return tint(hourText(b.index), "gold"), pctText(b.saleRate) .. " sold" end
+          if o.peakSaleHour then return tint(hourText(o.peakSaleHour), "gold"), "by sales" end
+          return dash(), nil
+        end },
+      { "Best post day", "besttimes", function(o)
+          local b = o.bestPostWeekday
+          if b then return tint(b.label, "gold"), pctText(b.saleRate) .. " sold" end
+          if o.peakSaleWeekday then return tint(A.Stats.WEEKDAYS[o.peakSaleWeekday], "gold"), "by sales" end
+          return dash(), nil
+        end },
+      { "Longest streak", "records", function(o)
+          return o.streak and o.streak > 0 and plural(o.streak, "day", "days") or dash(), "days with a sale"
+        end },
+      { "Top character", "chars", function(o)
+          local c, t = o.topChar, o.topTag
+          return c and c.name:match("^[^-]+") or dash(), t and ("tag " .. t.name) or (c and U.CoinsShort(c.net)) or nil
+        end, function(o)
+          local c, t = o.topChar, o.topTag
+          local lines = {}
+          if c then lines[#lines + 1] = c.name .. ": net " .. U.CoinsShort(c.net) end
+          if t then lines[#lines + 1] = "Top tag " .. t.name .. ": net " .. U.CoinsShort(t.net) end
+          return "Top character", lines
+        end },
+    } },
+  }
+
+  ov.cells = {}
+  for ri, rd in ipairs(rowsDef) do
+    local y = (ri - 1) * (HEAD_H + CELL_H + ROW_GAP)
+    local head = S.Text(ov, S.FONT_LABEL, "LEFT", C.accent)
+    head:SetPoint("TOPLEFT", ov, "TOPLEFT", 2, -y)
+    head:SetText(rd.title:upper())
+    local row = CreateFrame("Frame", nil, ov)
+    row:SetPoint("TOPLEFT", ov, "TOPLEFT", 0, -(y + HEAD_H))
+    row:SetPoint("TOPRIGHT", ov, "TOPRIGHT", 0, -(y + HEAD_H))
+    row:SetHeight(CELL_H)
+    local cells = {}
+    for ci, d in ipairs(rd.cells) do
+      local cell = newCell(row, d[1], function() page:Select(d[2]) end)
+      cell.def = d
+      cell:SetScript("OnEnter", function(self)
+        local o = page.overview
+        if not o then return end
+        local title, lines
+        if d[4] then title, lines = d[4](o) end
+        lines = lines or {}
+        lines[#lines + 1] = tint("Click for details", "dim")
+        tip(self, title or d[1], lines)
+      end)
+      cell:SetScript("OnLeave", hideTip)
+      cells[ci] = cell
+      ov.cells[#ov.cells + 1] = cell
+    end
+    layoutCells(row, cells)
+  end
+  local ovHint = S.Text(ov, S.FONT_DISABLE_SMALL, "LEFT")
+  ovHint:SetPoint("BOTTOMLEFT", ov, "BOTTOMLEFT", 2, 0)
+  ovHint:SetText("Click a number to open its section.")
+
+  function ov.Refresh(st)
+    local o = overview(st)
+    page.overview = o
+    for _, cell in ipairs(ov.cells) do
+      local value, sub = cell.def[3](o, st)
+      cell.value:SetText(value or dash())
+      cell.sub:SetText(sub or "")
+    end
+  end
+
+  -- ## Shared helpers ------------------------------------------------------------------------
+  local function sortRows(rows, key, asc)
+    table.sort(rows, function(a, b)
+      local x, y = a[key], b[key]
+      if x == y then return (a._n or 0) < (b._n or 0) end
+      if x == nil then return false end
+      if y == nil then return true end
+      if type(x) == "string" then x, y = x:lower(), y:lower() end
+      if asc then return x < y end
+      return x > y
+    end)
+  end
+
+  local function money(v) return v and v > 0 and U.CoinsShort(v) or dash() end
+
+  -- ## Time to sell -----------------------------------------------------------------------------
+  local tt = section("tts")
+  local ttRow = CreateFrame("Frame", nil, tt)
+  ttRow:SetPoint("TOPLEFT", tt, "TOPLEFT", 0, 0)
+  ttRow:SetPoint("TOPRIGHT", tt, "TOPRIGHT", 0, 0)
+  ttRow:SetHeight(62)
+  tt.kpis = {}
+  for i, l in ipairs({ "Average", "Median", "Known post time", "Relists per sale" }) do
+    tt.kpis[i] = newCell(ttRow, l)
+  end
+  layoutCells(ttRow, tt.kpis)
+  local ttNote = note(tt, 640)
+  ttNote:SetPoint("BOTTOMLEFT", tt, "BOTTOMLEFT", 2, 0)
+  local ttList
+  ttList = UI.CreateList(tt, {
+    { key = "itemName", title = "Item", weight = 1, firstAsc = true, kind = "item" },
+    { key = "sales", title = "Sales", width = 60, align = "RIGHT", text = function(r) return tostring(r.sales) end },
+    { key = "avg", title = "Avg time", width = 90, align = "RIGHT", text = function(r) return duration(r.avg) end },
+    { key = "median", title = "Median", width = 90, align = "RIGHT", text = function(r) return duration(r.median) end },
+    { key = "relists", title = "Relists", width = 70, align = "RIGHT", text = function(r) return tostring(r.relists) end },
+  }, { sortKey = "sales", sortAsc = false, rowH = 26,
+    onSort = function(k, asc) if tt.rows then sortRows(tt.rows, k, asc); ttList:SetRows(tt.rows) end end,
+    onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+    emptyText = "No sales in this range" })
+  ttList.frame:SetPoint("TOPLEFT", ttRow, "BOTTOMLEFT", 0, -8)
+  ttList.frame:SetPoint("BOTTOMRIGHT", tt, "BOTTOMRIGHT", 0, 20)
+
+  function tt.Refresh()
+    local d = data("TimeToSell")
+    tt.kpis[1].value:SetText(duration(d.avg))
+    tt.kpis[2].value:SetText(duration(d.median))
+    tt.kpis[3].value:SetText(d.coverage and tint(pctText(d.coverage), d.coverage >= 0.8 and "green" or "orange") or dash())
+    tt.kpis[3].sub:SetText(d.timed .. " of " .. d.sales .. " sales")
+    tt.kpis[4].value:SetText(d.avgRelists and string.format("%.2f", d.avgRelists) or dash())
+    tt.kpis[4].sub:SetText(d.relists .. " expiries and cancels")
+    tt.kpis[1].sub:SetText("")
+    tt.kpis[2].sub:SetText("")
+    local rows = {}
+    for i, it in ipairs(d.items) do
+      rows[i] = { _n = i, itemName = it.name, itemID = it.itemID, link = it.link, sales = it.sales, avg = it.avg,
+        median = it.median, relists = it.relists }
+    end
+    sortRows(rows, ttList.sortKey, ttList.sortAsc)
+    tt.rows = rows
+    ttList:SetRows(rows)
+    ttNote:SetText(d.unknown > 0 and (d.unknown .. " of " .. d.sales .. " sales have no recorded post time (imported or unmatched) and are left out of the times.") or "")
+  end
+
+  -- ## Best times ---------------------------------------------------------------------------------
+  local bt = section("besttimes")
+
+  -- Row of sale-rate bars (n slots) in a titled area. Set(buckets, best).
+  local function rateBars(parent, titleText, n, labelEvery)
+    local box = CreateFrame("Frame", nil, parent)
+    local head = S.Text(box, S.FONT_NORMAL, "LEFT", C.accent)
+    head:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
+    head:SetText(titleText)
+    box.hint = S.Text(box, S.FONT_LABEL, "RIGHT", C.dim)
+    box.hint:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, -2)
+    local area = CreateFrame("Frame", nil, box)
+    area:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -22)
+    area:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
+    local base = S.Divider(area, C.text, 0.18)
+    base:SetPoint("BOTTOMLEFT", area, "BOTTOMLEFT", 0, 34)
+    base:SetPoint("BOTTOMRIGHT", area, "BOTTOMRIGHT", 0, 34)
+    box.slots = {}
+    for i = 1, n do
+      local slot = CreateFrame("Frame", nil, area)
+      slot:EnableMouse(true)
+      slot.bar = slot:CreateTexture(nil, "ARTWORK")
+      slot.bar:SetPoint("BOTTOM", slot, "BOTTOM", 0, 35)
+      slot.value = S.Text(slot, S.FONT_LABEL, "CENTER", C.gold)
+      slot.value:SetPoint("BOTTOM", slot.bar, "TOP", 0, 2)
+      slot.value:SetWidth(50)
+      slot.label = S.Text(slot, S.FONT_LABEL, "CENTER", C.muted)
+      slot.label:SetPoint("BOTTOM", slot, "BOTTOM", 0, 19)
+      slot.label:SetWidth(50)
+      slot.count = S.Text(slot, S.FONT_LABEL, "CENTER", C.dim)
+      slot.count:SetPoint("BOTTOM", slot, "BOTTOM", 0, 4)
+      slot.count:SetWidth(40)
+      slot:SetScript("OnEnter", function(self)
+        local b = self.bucket
+        if not b then return end
+        tip(self, b.label, { plural(b.posts, "posting", "postings") .. ", " .. plural(b.units, "unit", "units"),
+          "Sold " .. b.soldQty .. ", expired " .. b.expiredQty .. ", cancelled " .. b.cancelledQty,
+          "Sale rate " .. (pctText(b.saleRate) or "-"),
+          b.qualifies and "" or ("Fewer than " .. A.StatsMore.MIN_POSTS .. " postings, not counted as best.") })
+      end)
+      slot:SetScript("OnLeave", hideTip)
+      box.slots[i] = slot
+    end
+    local function layout()
+      local w = area:GetWidth()
+      if not w or w <= 0 then return end
+      local cw = w / n
+      for i, slot in ipairs(box.slots) do
+        slot:ClearAllPoints()
+        slot:SetPoint("TOPLEFT", area, "TOPLEFT", (i - 1) * cw, 0)
+        slot:SetPoint("BOTTOMLEFT", area, "BOTTOMLEFT", (i - 1) * cw, 0)
+        slot:SetWidth(cw)
+        slot.bar:SetWidth(math.max(3, math.min(n > 10 and 18 or 48, cw - (n > 10 and 5 or 22))))
+      end
+    end
+    local function fill(buckets, best)
+      layout()
+      local h = area:GetHeight()
+      local avail = (h and h > 0 and h or 150) - 35 - 16
+      for i, b in ipairs(buckets) do
+        local slot = box.slots[i]
+        slot.bucket = b
+        local isBest = best and b.index == best.index
+        local bh = b.saleRate and math.max(2, math.floor(b.saleRate * avail)) or 0
+        slot.bar:SetHeight(math.max(bh, 1))
+        S.SetColor(slot.bar, isBest and C.gold or (b.qualifies and C.accent or C.muted),
+          bh == 0 and 0.12 or isBest and 0.95 or b.qualifies and 0.65 or 0.25)
+        slot.value:SetText((isBest or (n <= 10 and b.qualifies)) and pctText(b.saleRate) or "")
+        slot.label:SetText(labelEvery(i) and (n > 10 and string.format("%02d", i - 1) or b.label) or "")
+        S.BindText(slot.label, isBest and C.gold or b.qualifies and C.muted or C.dim)
+        slot.count:SetText(b.posts > 0 and tostring(b.posts) or "")
+      end
+    end
+    function box.Set(buckets, best) box.last = { buckets, best }; fill(buckets, best) end
+    area:SetScript("OnSizeChanged", function() if box.last then fill(box.last[1], box.last[2]) end end)
+    return box
+  end
+  local hours = rateBars(bt, "Sale rate by hour posted", 24, function(i) return (i - 1) % 3 == 0 end)
+  hours:SetPoint("TOPLEFT", bt, "TOPLEFT", 0, 0)
+  hours:SetPoint("BOTTOMRIGHT", bt, "RIGHT", 0, 6)
+  local days = rateBars(bt, "Sale rate by weekday posted", 7, function() return true end)
+  days:SetPoint("TOPLEFT", bt, "LEFT", 0, -6)
+  days:SetPoint("BOTTOMRIGHT", bt, "BOTTOMRIGHT", 0, 30)
+  local btNote = note(bt, 640)
+  btNote:SetPoint("BOTTOMLEFT", bt, "BOTTOMLEFT", 2, 0)
+  bt.hours, bt.days = hours, days
+
+  function bt.Refresh()
+    local d = data("BestTimes")
+    hours.Set(d.hours, d.bestHour)
+    days.Set(d.weekdays, d.bestWeekday)
+    hours.hint:SetText(d.bestHour and ("best " .. d.bestHour.label .. ", " .. pctText(d.bestHour.saleRate)) or "no hour has enough postings yet")
+    days.hint:SetText(d.bestWeekday and ("best " .. d.bestWeekday.label .. ", " .. pctText(d.bestWeekday.saleRate)) or "no weekday has enough postings yet")
+    btNote:SetText("Bar = share of posted units that sold. Number under a bar = postings. Dimmed bars have fewer than "
+      .. d.minPosts .. " postings." .. (d.unattributedSales > 0 and ("  " .. d.unattributedSales .. " sales without a recorded posting are not counted.") or ""))
+  end
+
+  -- ## Vs market ------------------------------------------------------------------------------------
+  local mk = section("market")
+  local mkList = UI.CreateList(mk, {
+    { key = "label", title = "Your price vs market value", weight = 1, nosort = true, text = function(r) return r.label end },
+    { key = "sales", title = "Sales", width = 60, align = "RIGHT", nosort = true, text = function(r) return tostring(r.sales) end },
+    { key = "qty", title = "Units", width = 60, align = "RIGHT", nosort = true, text = function(r) return tostring(r.qty) end },
+    { key = "time", title = "Avg time to sell", width = 120, align = "RIGHT", nosort = true, text = function(r) return duration(r.avgTimeToSell) end },
+    { key = "rate", title = "Sale rate", width = 100, kind = "bar", nosort = true, value = function(r) return r.saleRate end },
+  }, { sortKey = "none", rowH = 34 })
+  mkList.frame:SetPoint("TOPLEFT", mk, "TOPLEFT", 0, 0)
+  mkList.frame:SetPoint("TOPRIGHT", mk, "TOPRIGHT", 0, 0)
+  mkList.frame:SetHeight(24 + 3 * 34 + 8)
+  local mkNote = note(mk, 640)
+  mkNote:SetPoint("TOPLEFT", mkList.frame, "BOTTOMLEFT", 2, -12)
+  local mkExplain = note(mk, 640)
+  mkExplain:SetPoint("TOPLEFT", mkNote, "BOTTOMLEFT", 0, -10)
+  mkExplain:SetText("Each sale and each expired or cancelled listing is compared with the market value on that day (your own recorded daily close). Sale rate = units sold / (units sold + units that failed to sell) in that price band.")
+
+  function mk.Refresh()
+    local d = data("VsMarket")
+    mkList:SetRows(d.buckets)
+    if d.priced + d.unpriced == 0 then
+      mkNote:SetText("No sales in this range.")
+    else
+      mkNote:SetText(tint(pctText(d.coverage or 0) .. " of sales", d.coverage and d.coverage >= 0.8 and "green" or "orange")
+        .. " have a market value to compare with (" .. d.priced .. " of " .. (d.priced + d.unpriced) .. "). The rest are left out.")
+    end
+  end
+
+  -- ## Fees -------------------------------------------------------------------------------------------
+  local fs = section("fees")
+  local FROW = 30
+  local fdefs = {
+    { "cut", "AH cut", "cutPct", "cut", "red" },
+    { "lost", "Deposits lost", "depositLostPct", "depositLost", "red" },
+    { "exp", "   expired listings", nil, "depositLostExpired", "orange", true },
+    { "can", "   cancelled listings", nil, "depositLostCancelled", "orange", true },
+    { "paid", "Deposits paid on posts", "depositPaidPct", "depositPaid", "grey" },
+    { "back", "Deposits refunded on sales", "depositBackPct", "depositBack", "green" },
+    { "tot", "Total fees (cut + deposits lost)", "totalPct", "total", "gold" },
+  }
+  H.subheading(fs, "Where the fees go", 0, 0)
+  fs.gross = S.Text(fs, S.FONT, "RIGHT", C.muted)
+  fs.gross:SetPoint("TOPRIGHT", fs, "TOPRIGHT", -2, -2)
+  fs.rows = {}
+  for i, d in ipairs(fdefs) do
+    local r = CreateFrame("Frame", nil, fs)
+    r:SetHeight(FROW)
+    r:SetPoint("TOPLEFT", fs, "TOPLEFT", 0, -(26 + (i - 1) * FROW))
+    r:SetPoint("TOPRIGHT", fs, "TOPRIGHT", 0, -(26 + (i - 1) * FROW))
+    H.separator(r)
+    r.label = S.Text(r, S.FONT, "LEFT", d[6] and C.dim or C.muted)
+    r.label:SetPoint("LEFT", r, "LEFT", 2, 0)
+    r.label:SetWidth(230)
+    r.label:SetText(d[2])
+    r.pct = S.Text(r, S.FONT, "RIGHT", C.muted)
+    r.pct:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+    r.pct:SetWidth(56)
+    r.value = S.Text(r, S.FONT, "RIGHT", C.text)
+    r.value:SetPoint("RIGHT", r.pct, "LEFT", -10, 0)
+    r.value:SetWidth(100)
+    r.bar = H.span(r, 12)
+    r.bar:SetPoint("LEFT", r, "LEFT", 240, 0)
+    r.bar:SetPoint("RIGHT", r.value, "LEFT", -12, 0)
+    fs.rows[d[1]] = r
+  end
+  local fnote = note(fs, 640)
+  fnote:SetPoint("TOPLEFT", fs, "TOPLEFT", 2, -(26 + #fdefs * FROW + 14))
+  fnote:SetText("Percentages are of gross sales. Deposits paid come back as a refund when the item sells; only expired and cancelled listings lose theirs.")
+
+  function fs.Refresh()
+    local d = data("Fees")
+    fs.gross:SetText("Gross sales " .. inn(d.gross) .. tint("  = 100%", "muted"))
+    for _, def in ipairs(fdefs) do
+      local r = fs.rows[def[1]]
+      local v = d[def[4]] or 0
+      local p = def[3] and d[def[3]] or (d.gross > 0 and v / d.gross or nil)
+      r.value:SetText(def[5] == "green" and inn(v) or out(v))
+      r.pct:SetText(p and pctText(p, 1) or "")
+      r.bar:Set(0, p and math.min(1, p) or 0, def[5])
+    end
+  end
+
+  -- ## Categories -------------------------------------------------------------------------------------
+  local cs = section("categories")
+  cs.open = {}
+  local csList
+  local function catRows(d)
+    local rows = {}
+    for i, c in ipairs(d.classes) do
+      local key = c.classID or "?"
+      if cs.open[key] == nil and i == 1 then cs.open[key] = true end
+      c.isClass, c.key = true, key
+      c.title = (cs.open[key] and "- " or "+ ") .. c.name
+      rows[#rows + 1] = c
+      if cs.open[key] then
+        for _, sc in ipairs(c.subs) do
+          sc.isClass, sc.key = false, key
+          sc.title = "      " .. sc.name
+          rows[#rows + 1] = sc
+        end
+      end
+    end
+    return rows
+  end
+  csList = UI.CreateList(cs, {
+    { key = "title", title = "Category", weight = 1, nosort = true, text = function(r)
+        return S.Color(r.title, r.isClass and "text" or "muted")
+      end },
+    { key = "items", title = "Items", width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.items) end },
+    { key = "sold", title = "Sold", width = 56, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
+    { key = "gross", title = "Gross", width = 84, align = "RIGHT", nosort = true, text = function(r) return inn(r.gross) end },
+    { key = "net", title = "Net", width = 84, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
+    { key = "rate", title = "Sale rate", width = 100, kind = "bar", nosort = true, value = function(r) return r.saleRate end },
+  }, { sortKey = "none", rowH = 26,
+    onTooltip = function(r, t)
+      t:SetText(r.name)
+      t:AddLine(plural(r.soldQty, "unit", "units") .. " sold, " .. r.expiredQty .. " expired, " .. r.cancelledQty .. " cancelled", 1, 1, 1)
+      t:AddLine("Cut " .. U.CoinsShort(r.cut) .. ", deposits lost " .. U.CoinsShort(r.depositLost) .. ", spent " .. U.CoinsShort(r.spent), 1, 1, 1)
+    end,
+    onClick = function(r)
+      if r.isClass then
+        cs.open[r.key] = not cs.open[r.key]
+        csList:SetRows(catRows(cs.data))
+      end
+    end, emptyText = "No items traded in this range" })
+  csList.frame:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, 0)
+  csList.frame:SetPoint("BOTTOMRIGHT", cs, "BOTTOMRIGHT", 0, 20)
+  local csNote = note(cs, 640)
+  csNote:SetPoint("BOTTOMLEFT", cs, "BOTTOMLEFT", 2, 0)
+  csNote:SetText("Click a category to show or hide its subcategories. Item types come from the client; unknown items are grouped as Unknown.")
+  function cs.Refresh()
+    cs.data = data("Categories")
+    csList:SetRows(catRows(cs.data))
+  end
+
+  -- ## Characters (table; replaces the old bar table) ----------------------------------------------------
+  local ch = section("chars")
+  local chList
+  chList = UI.CreateList(ch, {
+    { key = "name", title = "Character", weight = 1, firstAsc = true, text = function(r) return r.name end },
+    { key = "gross", title = "Gross", width = 80, align = "RIGHT", text = function(r) return inn(r.gross) end },
+    { key = "net", title = "Net", width = 80, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
+    { key = "soldQty", title = "Sold", width = 48, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
+    { key = "posts", title = "Posts", width = 50, align = "RIGHT", text = function(r) return tostring(r.posts) end },
+    { key = "failed", title = "Exp / canc", width = 74, align = "RIGHT", text = function(r) return r.expiredCount .. " / " .. r.cancelledCount end },
+    { key = "avgSale", title = "Avg sale", width = 74, align = "RIGHT", text = function(r) return money(r.avgSale) end },
+    { key = "saleRate", title = "Sale rate", width = 100, kind = "bar", value = function(r) return r.saleRate end },
+  }, { sortKey = "gross", sortAsc = false, rowH = 28,
+    onSort = function(k, asc) if ch.rows then sortRows(ch.rows, k, asc); chList:SetRows(ch.rows) end end,
+    onTooltip = function(r, t)
+      t:SetText(r.name)
+      t:AddLine("Cut " .. U.CoinsShort(r.cut) .. ", deposits lost " .. U.CoinsShort(r.depositLost) .. ", spent " .. U.CoinsShort(r.spent), 1, 1, 1)
+    end,
+    emptyText = "No character activity in this range" })
+  chList.frame:SetPoint("TOPLEFT", ch, "TOPLEFT", 0, 0)
+  chList.frame:SetPoint("BOTTOMRIGHT", ch, "BOTTOMRIGHT", 0, 0)
+  function ch.Refresh()
+    local d = data("PerCharacter")
+    local rows = {}
+    for i, r in ipairs(d) do
+      local c = {}
+      for k, v in pairs(r) do c[k] = v end
+      c._n, c.failed = i, (r.expiredCount or 0) + (r.cancelledCount or 0)
+      rows[i] = c
+    end
+    sortRows(rows, chList.sortKey, chList.sortAsc)
+    ch.rows = rows
+    chList:SetRows(rows)
+  end
+
+  -- ## Items per day --------------------------------------------------------------------------------------
+  local pd = section("perday")
+  local function pdList(titleText, rightSide)
+    local box = CreateFrame("Frame", nil, pd)
+    if rightSide then
+      box:SetPoint("TOPLEFT", pd, "TOP", 6, 0)
+      box:SetPoint("BOTTOMRIGHT", pd, "BOTTOMRIGHT", 0, 34)
+    else
+      box:SetPoint("TOPLEFT", pd, "TOPLEFT", 0, 0)
+      box:SetPoint("BOTTOMRIGHT", pd, "BOTTOM", -6, 34)
+    end
+    H.subheading(box, titleText, 0, 0)
+    local list = UI.CreateList(box, {
+      { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
+      { key = "sold", title = "Sold", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
+      { key = "perDay", title = "Per day", width = 100, align = "RIGHT", nosort = true, text = function(r)
+          return S.Signed(math.floor(r.perDay)) .. (r.costKnown and "" or tint(" net", "dim"))
+        end },
+    }, { sortKey = "none", rowH = 28, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+      onTooltip = function(r, t)
+        t:AddLine(" ")
+        t:AddLine(r.costKnown and "Profit per day (cost known)" or "Net per day: no cost basis, so purchases are not deducted", 1, 1, 1, true)
+        t:AddLine(S.Signed(r.value) .. " over " .. plural(r.days, "day", "days"), 1, 1, 1)
+      end, emptyText = "No items in this range" })
+    list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
+    list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
+    return list
+  end
+  local bestList, worstList = pdList("Best by profit per day", false), pdList("Worst by profit per day", true)
+  local pdNote = note(pd, 640)
+  pdNote:SetPoint("BOTTOMLEFT", pd, "BOTTOMLEFT", 2, 0)
+  pdNote:SetText("Per day = profit divided by the days in the range. Rows marked net have no known cost, so they show net (gross minus fees).")
+  function pd.Refresh()
+    local d = data("ItemsByProfitPerDay", 8)
+    local function rows(list)
+      local res = {}
+      for i, r in ipairs(list) do
+        res[i] = { itemName = r.name, itemID = r.itemID, link = r.link, soldQty = r.soldQty, perDay = r.perDay,
+          costKnown = r.costKnown, value = r.value, days = r.days }
+      end
+      return res
+    end
+    bestList:SetRows(rows(d.best))
+    worstList:SetRows(rows(d.worst))
+  end
+
+  -- ## Headlines and header text -----------------------------------------------------------------------------
+  -- text, colour token for the section list (nil for sections StatsPage answers itself).
+  function page:ExtraHead(key)
+    local o = self.overview
+    if not o then return nil end
+    if key == "tts" then return o.medianTimeToSell and duration(o.medianTimeToSell) or "-", o.medianTimeToSell and "text" or "dim"
+    elseif key == "besttimes" then
+      local h = o.bestPostHour and hourText(o.bestPostHour.index) or o.peakSaleHour and hourText(o.peakSaleHour)
+      return h or "-", h and "gold" or "dim"
+    elseif key == "fees" then
+      local t = o.feesTotal or 0
+      return t > 0 and U.CoinsShort(t) or "0", t > 0 and "red" or "dim"
+    elseif key == "perday" then
+      local r = o.bestItem
+      return r and S.Signed(math.floor(r.perDay or 0)) or "-", r and "text" or "dim"
+    elseif key == "market" or key == "categories" then return "", "dim" end
+  end
+
+  function page:ExtraDetail(key, st)
+    local o = self.overview
+    if key == "overview" then return o and plural(o.soldCount, "sale", "sales") or ""
+    elseif key == "tts" then return o and o.timeCoverage and (pctText(o.timeCoverage) .. " of sales timed") or ""
+    elseif key == "besttimes" then return plural(st.listings.posts, "posting", "postings")
+    elseif key == "market" then return ""
+    elseif key == "fees" then return o and o.feesPct and (pctText(o.feesPct, 1) .. " of gross") or ""
+    elseif key == "categories" then return o and plural(o.distinctItems, "item", "items") or ""
+    elseif key == "perday" then return o and plural(o.distinctItems, "item", "items") .. " ranked" or "" end
+    return nil
+  end
+end
