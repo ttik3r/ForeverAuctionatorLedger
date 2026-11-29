@@ -8,6 +8,7 @@ AUCTION_REMOVED_MAIL_SUBJECT = "Auction canceled: %s"
 AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
 AUCTION_WON_MAIL_SUBJECT = "Auction won: %s"
 RETRIEVING_DATA = "Retrieving data..."
+SlashCmdList = {}
 function UnitName() return "Jandro" end
 function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end

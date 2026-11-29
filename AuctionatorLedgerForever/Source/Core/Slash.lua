@@ -68,5 +68,4 @@ end
 
 A.SlashHandler = handler
 SLASH_AHLEDGER1 = "/ahl"
-SlashCmdList = SlashCmdList or {}
 SlashCmdList["AHLEDGER"] = handler
