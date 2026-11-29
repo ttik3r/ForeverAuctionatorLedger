@@ -74,8 +74,10 @@ function Texture:SetTexCoord(a, b, c, d, ...)
   PG.touch()
 end
 function Texture:SetBlendMode(m) self._add = (m == "ADD"); PG.touch() end
-function Texture:SetGradient(_, lo, hi)
+function Texture:GetVertexColor() local c = self._vc or { 1, 1, 1, 1 }; return c[1], c[2], c[3], c[4] end
+function Texture:SetGradient(dir, lo, hi)
   self._grad = lo and hi and { lo, hi } or nil
+  self._gradV = dir == "VERTICAL" or nil
   PG.touch()
 end
 function Texture:SetStartPoint(point, rel, x, y)
