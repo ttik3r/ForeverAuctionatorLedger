@@ -90,6 +90,56 @@ A.Mail.Scan()
 eq(#AHLEDGER_DB.sales, 1, "dedupe later")
 NOW = 1800000000
 
+-- Mass opener: mails are taken in a burst and leave the inbox before MAIL_INBOX_UPDATE fires
+fresh()
+do
+  local clock = 100
+  function GetTime() return clock end
+  local taken = {}
+  rawset(_G, "TakeInboxMoney", function(i) taken[#taken + 1] = i end)
+  rawset(_G, "AutoLootMailItem", function(i) taken[#taken + 1] = i end)
+  C_Mail = { TakeInboxItem = function() end }
+  local wrapped = {}
+  function hooksecurefunc(owner, name, fn)
+    local orig = owner[name]
+    owner[name] = function(...) local r = orig(...); fn(...); return r end
+    wrapped[#wrapped + 1] = name
+  end
+  A.Mail.InstallHooks()
+  eq(table.concat(A.Mail.hooked, ","), "TakeInboxMoney,C_Mail.TakeInboxItem,AutoLootMailItem", "mass opener hooks installed where they exist")
+  local function sale(name, bid) return { subject = "Auction successful: " .. name .. " (1)", money = bid - 5, daysLeft = 30, wasRead = false,
+    invoice = { "seller", name, "Bob", bid, 1, 0, 5, 0, 0, 0, 1, false } } end
+  inbox = { sale("Mass A", 100), sale("Mass B", 200), sale("Mass C", 300) }
+  -- the opener takes all three in one frame; the server empties the inbox before any update event
+  TakeInboxMoney(1); AutoLootMailItem(2); TakeInboxMoney(3)
+  inbox = {}
+  A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  eq(#AHLEDGER_DB.sales, 3, "mass opener: every mail recorded")
+  local gross = 0
+  for _, r in ipairs(AHLEDGER_DB.sales) do gross = gross + r.gross end
+  eq(gross, 600, "mass opener: amounts")
+  -- the same mails appearing again (a failed take) are not recorded twice
+  inbox = { sale("Mass A", 100), sale("Mass B", 200), sale("Mass C", 300) }
+  clock = clock + 5
+  TakeInboxMoney(1)
+  A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  eq(#AHLEDGER_DB.sales, 3, "mass opener: recorded once")
+  -- a burst is scanned once (the first take), later takes within the gap are skipped
+  local scans = 0
+  local realScan = A.Mail.Scan
+  A.Mail.Scan = function() scans = scans + 1 end
+  clock = clock + 5
+  TakeInboxMoney(1); TakeInboxMoney(2); TakeInboxMoney(3)
+  eq(scans, 1, "mass opener: one prescan per burst")
+  clock = clock + 1
+  TakeInboxMoney(1)
+  eq(scans, 2, "mass opener: next burst scanned again")
+  A.Mail.Scan = realScan
+  rawset(_G, "TakeInboxMoney", nil); rawset(_G, "AutoLootMailItem", nil); C_Mail = nil; GetTime = nil
+  hooksecurefunc = nil
+  inbox = {}
+end
+
 -- Two identical sales in one scan are both recorded; unmatched has no postingId
 fresh()
 local inv = { "seller", "Silk Cloth", "Bob", 1000, 17, 10, 50, 0, 0, 0, 17, false }

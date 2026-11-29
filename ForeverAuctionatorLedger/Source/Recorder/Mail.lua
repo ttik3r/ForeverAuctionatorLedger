@@ -126,3 +126,37 @@ function M.Scan()
 end
 
 A.Events.Register("MAIL_INBOX_UPDATE", M.Scan)
+
+-- Mass openers (Postal, TSM and friends) take many mails in one burst, and a mail can leave
+-- the inbox before our MAIL_INBOX_UPDATE scan sees it. Every take call scans the inbox first
+-- (the taken mail is still listed while the call runs); a burst is scanned once, since the
+-- first scan already saw every mail in it. The dedupe keys make the extra scans harmless.
+local PRESCAN_GAP = 0.25 -- seconds
+local lastPrescan
+
+function M.Prescan()
+  if not A.DB.ready then return end
+  local t = GetTime and GetTime() or 0
+  if lastPrescan and t >= lastPrescan and t - lastPrescan < PRESCAN_GAP then return end
+  lastPrescan = t
+  M.Scan()
+end
+
+-- Functions an opener calls to take or delete mail. Hooked wherever they exist, globally or on
+-- C_Mail, so a rename between client builds only loses that one hook.
+M.TAKE_FUNCTIONS = { "TakeInboxMoney", "TakeInboxItem", "AutoLootMailItem", "DeleteInboxItem" }
+
+function M.InstallHooks()
+  local hooked = {}
+  local function hook(owner, label, name)
+    if type(owner) ~= "table" or type(owner[name]) ~= "function" then return end
+    if pcall(hooksecurefunc, owner, name, function() pcall(M.Prescan) end) then hooked[#hooked + 1] = label .. name end
+  end
+  for _, name in ipairs(M.TAKE_FUNCTIONS) do
+    hook(_G, "", name)
+    hook(C_Mail, "C_Mail.", name)
+  end
+  M.hooked = hooked
+end
+
+A.OnReady(M.InstallHooks)
