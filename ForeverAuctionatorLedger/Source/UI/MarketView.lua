@@ -11,7 +11,7 @@ local U = A.Util
 -- Looked up per call: AuctionatorHistory.lua may load after this file.
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
-local LEFT_W = 270
+local LEFT_W = 312
 local ROW_H = 26
 local SEARCH_LIMIT = 50
 local NAME_REQUEST_BUDGET = 150
@@ -99,8 +99,10 @@ function UI.CreateMarketView(parent, ctx)
       row.star:SetPoint("CENTER", row.icon, "TOPLEFT", 1, -1)
       row.pct = S.Text(row, S.FONT_SMALL, "RIGHT")
       row.pct:SetPoint("RIGHT", row, "RIGHT", -6, 0); row.pct:SetWidth(46)
+      row.pct24 = S.Text(row, S.FONT_SMALL, "RIGHT")
+      row.pct24:SetPoint("RIGHT", row.pct, "LEFT", -2, 0); row.pct24:SetWidth(46)
       row.price = S.Text(row, S.FONT_SMALL, "RIGHT")
-      row.price:SetPoint("RIGHT", row.pct, "LEFT", -4, 0); row.price:SetWidth(66)
+      row.price:SetPoint("RIGHT", row.pct24, "LEFT", -4, 0); row.price:SetWidth(62)
       row.name = S.Text(row, S.FONT_SMALL)
       row.name:SetPoint("LEFT", row.icon, "RIGHT", 7, 0)
       row.name:SetPoint("RIGHT", row.price, "LEFT", -4, 0)
@@ -122,6 +124,7 @@ function UI.CreateMarketView(parent, ctx)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local shown = d.itemID and pcall(GameTooltip.SetItemByID, GameTooltip, d.itemID)
         if not shown then GameTooltip:SetText(d.displayName or d.key) end
+        GameTooltip:AddLine("Columns: price, 24h change, change over the chosen range", 0.7, 0.7, 0.7)
         GameTooltip:AddLine(d.pinned and "Right-click: unpin" or "Right-click: pin to watchlist", 0.7, 0.7, 0.7)
         GameTooltip:Show()
       end)
@@ -137,6 +140,7 @@ function UI.CreateMarketView(parent, ctx)
     row.name:SetShown(not isHeader)
     row.price:SetShown(not isHeader)
     row.pct:SetShown(not isHeader)
+    row.pct24:SetShown(not isHeader)
     row.star:SetShown(data.kind == "item" and data.pinned == true)
     if isHeader then
       row.head:SetText(data.text:upper())
@@ -146,11 +150,13 @@ function UI.CreateMarketView(parent, ctx)
       local v = data.price
       row.price:SetText(v and S.Signed(v) or "")
       row.pct:SetText("")
+      row.pct24:SetText("")
     else
       row.icon:Set(data.itemID or data.link, data.name or data.displayName)
       row.name:SetText(coloredName(data, data.displayName))
       row.price:SetText(data.price and U.CoinsShort(data.price) or S.Color("-", "dim"))
       row.pct:SetText(changeText(data.change))
+      row.pct24:SetText(changeText(data.change24))
     end
   end
   view:SetElementInitializer("AHLedgerRowTemplate", initRow)
@@ -164,15 +170,20 @@ function UI.CreateMarketView(parent, ctx)
   local head = S.Panel(right)
   head:SetPoint("TOPLEFT", right, "TOPLEFT", 0, 0)
   head:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, 0)
-  head:SetHeight(54)
+  head:SetHeight(78)
   local hicon = S.Icon(head, 34)
   hicon:SetPoint("LEFT", head, "LEFT", 10, 0)
   local nameFS = S.Text(head, S.FONT_TITLE)
   nameFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -9)
   local priceFS = S.Text(head, S.FONT_BIG)
-  priceFS:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 54, 7)
+  priceFS:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 54, 27)
   local changeFS = S.Text(head, S.FONT)
   changeFS:SetPoint("LEFT", priceFS, "RIGHT", 14, 0)
+  -- Range stats on the bottom line of the header: High, Low, Avg supply, Sold/day.
+  local statFS = S.Text(head, S.FONT_SMALL, "LEFT")
+  statFS:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 54, 8)
+  statFS:SetWidth(420)
+  statFS:SetJustifyH("LEFT")
 
   local modeButton = S.Button(head, "Line", 76, 22)
   modeButton:SetPoint("TOPRIGHT", head, "TOPRIGHT", -10, -8)
@@ -245,6 +256,7 @@ function UI.CreateMarketView(parent, ctx)
     local p = price(item)  -- needs the original kind (plain items use the id API)
     d.kind = "item"        -- list row kind
     d.change = change
+    d.change24 = M.Change24h(hist)
     d.price = p or (change and change.last) or (#hist > 0 and hist[#hist].low) or nil
     d.pinned = pinnedSet[item.key] == true
     return d
@@ -444,7 +456,7 @@ function UI.CreateMarketView(parent, ctx)
       cell(4, "AH cut", S.Color(U.CoinsShort(T.cut), "red"))
       cell(5, "Purchases", S.Color(U.CoinsShort(T.spent), "red"))
       cell(6, "Net", S.Signed(T.net))
-      modeButton:Hide(); pinButton:Hide(); tools:Hide()
+      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText("")
       chart.frame:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
       return
     end
@@ -469,6 +481,12 @@ function UI.CreateMarketView(parent, ctx)
     else
       changeFS:SetText("")
     end
+    local R = M.RangeStats(points, startT, now)
+    local function stat(label, v) return S.Color(label, "muted") .. " " .. (v or S.Color("-", "dim")) end
+    statFS:SetText(table.concat({
+      stat("High", R.high and U.CoinsShort(R.high)), stat("Low", R.low and U.CoinsShort(R.low)),
+      stat("Supply", R.avgSupply and string.format("%.0f", R.avgSupply)),
+      stat("Sold/day", R.soldPerDay and string.format("%.1f", R.soldPerDay)) }, "   "))
     local St = M.ItemStats(recs)
     local held
     if item.itemID and C_Item and C_Item.GetItemCount then

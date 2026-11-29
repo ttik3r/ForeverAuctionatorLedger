@@ -105,7 +105,7 @@ function UI.CreateActivityPage(parent, ctx)
       text = function(r) return S.Color(r.char or "", "muted") end },
   }
   local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, onSort = function() page:Refresh() end,
-    onTooltip = rowTip, onClick = goMarket, emptyText = "No activity for this filter" })
+    onTooltip = rowTip, onClick = goMarket, onItemOpen = goMarket, emptyText = "No activity for this filter" })
   feed.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
   feed.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 2, 4)
 

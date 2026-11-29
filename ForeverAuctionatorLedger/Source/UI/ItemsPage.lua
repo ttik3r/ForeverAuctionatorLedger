@@ -52,7 +52,9 @@ function UI.CreateItemsPage(parent, ctx)
     { key = "profit", title = "Profit", width = 96, align = "RIGHT", text = profit },
     { key = "profitPct", title = "Profit %", width = 66, align = "RIGHT", text = profitPct },
   }
+  local function openMarket(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
   local list = UI.CreateList(f, cols, { sortKey = "net", sortAsc = false, onSort = function() page:Refresh() end,
+    onItemOpen = openMarket,
     onClick = function(d, button)
       if button == "RightButton" then return page:PromptCost(d) end
       ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName))

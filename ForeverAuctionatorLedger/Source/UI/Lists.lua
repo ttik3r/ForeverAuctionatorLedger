@@ -87,6 +87,14 @@ local function showTooltip(list, row)
   GameTooltip:Show()
 end
 
+-- True while a chat edit box is open (a shift-click should link the item then).
+local function chatBoxActive()
+  local get = (ChatFrameUtil and ChatFrameUtil.GetActiveWindow) or ChatEdit_GetActiveWindow
+  if not get then return false end
+  local ok, w = pcall(get)
+  return ok and w ~= nil and w ~= false
+end
+
 local function initRow(list, row, data)
   if not row.cells then
     row.cells = {}
@@ -105,7 +113,10 @@ local function initRow(list, row, data)
     row:SetScript("OnClick", function(self, button)
       local d = self.data
       if not d then return end
-      if d.link and IsModifiedClick and IsModifiedClick("CHATLINK") then
+      if IsShiftKeyDown and IsShiftKeyDown() and d.itemName and list.opts.onItemOpen
+        and not (d.link and chatBoxActive()) then
+        list.opts.onItemOpen(d)
+      elseif d.link and IsModifiedClick and IsModifiedClick("CHATLINK") then
         pcall(ChatEdit_InsertLink, d.link)
       elseif list.opts.onClick then
         list.opts.onClick(d, button)
@@ -150,7 +161,8 @@ local function layoutColumns(list)
   list.scrollBox:ForEachFrame(function(row) relayout(list, row) end)
 end
 
--- opts: onSort(key, asc) after a header click; onClick(row, button); onTooltip(row, tooltip);
+-- opts: onSort(key, asc) after a header click; onClick(row, button); onItemOpen(row) on Shift-click of an item row
+-- (without an open chat box); onTooltip(row, tooltip);
 -- sortKey, sortAsc; emptyText; rowH (default 28).
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}

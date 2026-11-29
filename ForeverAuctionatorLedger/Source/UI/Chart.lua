@@ -20,8 +20,7 @@ local UI = A.UI
 local C = {}
 A.Chart = C
 
-local LM, RM, TM, XL_H, GAP = 66, 10, 8, 18, 10
-local REF_RM = 64 -- right margin when reference tags are drawn
+local LM, RM, TM, XL_H, GAP = 10, 70, 8, 18, 10 -- RM holds the right-hand value axis and reference tags
 local SK = UI.Skin.C
 local GOLD, GREEN, RED = SK.gold, SK.green, SK.red
 local LINE, AREA, GRID = SK.line, SK.area, SK.grid
@@ -163,7 +162,7 @@ function C.Create(parent, opts)
   end
 
   function chart:Draw(spec, W, H)
-    local rm = (spec.price and spec.price.refs and #spec.price.refs > 0) and REF_RM or RM
+    local rm = RM
     local plotW = W - LM - rm
     local total = H - TM - XL_H
     local barsH = spec.bars and math.floor(total * 0.28) or 0
@@ -184,10 +183,14 @@ function C.Create(parent, opts)
         v = math.max(price.ymin, math.min(price.ymax, v))
         return TM + (price.ymax - v) / range * priceH
       end
+      local refYs = {}
+      for _, r in ipairs(price.refs or {}) do refYs[#refYs + 1] = yOf(r.v) end
       for _, tv in ipairs(price.ticks or {}) do
         local y = yOf(tv)
         rect(grid, LM, y, plotW, 1, GRID, GRID[4])
-        label((price.format or tostring)(tv), LM - 6, y, "RIGHT", LM - 8)
+        local clash = false -- a reference tag sits on the same spot of the right axis
+        for _, ry in ipairs(refYs) do if math.abs(ry - y) < 11 then clash = true end end
+        if not clash then label((price.format or tostring)(tv), LM + plotW + 4, y, "LEFT", rm - 6) end
       end
       local function token(key) return SK[key] or GOLD end
       -- Shaded band (Bollinger): 3 px columns between consecutive points, plus thin edge lines.
@@ -287,8 +290,8 @@ function C.Create(parent, opts)
       rect(grid, LM, barsTop, plotW, 1, GRID, GRID[4])
       rect(grid, LM, barsTop + barsH, plotW, 1, GRID, GRID[4])
       if b.labels then
-        label(b.labels[1], LM - 6, barsTop + 4, "RIGHT", LM - 8)
-        label(b.labels[2], LM - 6, barsTop + barsH - 4, "RIGHT", LM - 8)
+        label(b.labels[1], LM + plotW + 4, barsTop + 4, "LEFT", rm - 6)
+        label(b.labels[2], LM + plotW + 4, barsTop + barsH - 4, "LEFT", rm - 6)
       end
       if b.title then label(b.title, LM + 6, barsTop + 9, "LEFT", 140) end
       local bw = math.max(1, slot * 0.7)

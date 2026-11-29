@@ -260,6 +260,36 @@ function M.HistoryChange(history, startT)
   return M.Change(pts, "low"), pts
 end
 
+-- Latest priced day vs the day before it (only when they are at most 3 days apart): the
+-- watchlist's "24h" change. history is oldest-first { day, low }. Returns { first, last, diff, pct } or nil.
+function M.Change24h(history)
+  local n = history and #history or 0
+  if n < 2 then return nil end
+  local last, prev = history[n], history[n - 1]
+  if not (last.low and prev.low) or last.day - prev.day > 3 then return nil end
+  local diff = last.low - prev.low
+  return { first = prev.low, last = last.low, diff = diff, pct = prev.low > 0 and diff / prev.low * 100 or nil }
+end
+
+-- Header stats over charted points (Market.Series output): high and low of the range, average
+-- listed quantity per priced day, units sold per day (over the range length, or the span of the
+-- points for "All"). Each field nil when unknown.
+function M.RangeStats(points, startT, now)
+  local hi, lo, supply, nSupply, sold, first, last = nil, nil, 0, 0, 0, nil, nil
+  for _, p in ipairs(points or {}) do
+    if p.high then hi = math.max(hi or p.high, p.high) end
+    if p.low then lo = math.min(lo or p.low, p.low) end
+    if p.available then supply = supply + p.available; nSupply = nSupply + 1 end
+    sold = sold + (p.soldQty or 0)
+    first = first or p.day; last = p.day
+  end
+  local days
+  if startT and now then days = math.max(1, math.floor((now - startT) / 86400 + 0.5))
+  elseif first then days = last - first + 1 end
+  return { high = hi, low = lo, avgSupply = nSupply > 0 and supply / nSupply or nil,
+    soldPerDay = (days and first) and sold / days or nil }
+end
+
 function M.PctText(pct)
   if not pct then return "" end
   return string.format("%s%.1f%%", pct > 0 and "+" or "", pct)

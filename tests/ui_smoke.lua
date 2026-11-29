@@ -325,6 +325,16 @@ local arow = rowWhere(function(d) return d.itemName ~= nil end)
 check(arow, "no activity row")
 if arow then click(arow, "activity row"); check(view.page == "market", "activity row click did not open Market") end
 
+-- Shift-click an activity row opens Market too (no chat box open)
+if arow then
+  goTo("Activity", "activity")
+  local arow2 = rowWhere(function(d) return d.itemName ~= nil end)
+  local oldShift = IsShiftKeyDown
+  IsShiftKeyDown = function() return true end
+  if arow2 then click(arow2, "activity row (shift)"); check(view.page == "market", "shift-click on an activity row did not open Market") end
+  IsShiftKeyDown = oldShift
+end
+
 -- Items: sortable headers, row click
 goTo("Items", "items")
 local ip = view.pages.items
