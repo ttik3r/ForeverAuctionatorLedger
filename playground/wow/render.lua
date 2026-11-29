@@ -1,0 +1,349 @@
+-- Text layout, draw list (flat array of primitives in z-order) and its JSON form.
+local PG = PG
+local rect = PG.rect
+
+-- ## text measuring (the page installs __measure; headless uses an estimate)
+local mcache, mcount = {}, 0
+function PG.measure(s, size)
+  if s == "" then return 0 end
+  local key = size .. "|" .. s
+  local w = mcache[key]
+  if w then return w end
+  local f = rawget(_G, "__measure")
+  if f then w = f(s, size)
+  else w = #s:gsub("[\128-\191]", "") * size * 0.5 end
+  mcount = mcount + 1
+  if mcount > 6000 then mcache, mcount = {}, 0 end
+  mcache[key] = w
+  return w
+end
+
+-- ## |c |r |T |t |H |h |n parsing
+function PG.parseRuns(text)
+  local runs, color, i, n, buf = {}, nil, 1, #text, {}
+  local function flush() if #buf > 0 then runs[#runs + 1] = { s = table.concat(buf), c = color }; buf = {} end end
+  while i <= n do
+    local ch = text:sub(i, i)
+    if ch == "|" then
+      local nx = text:sub(i + 1, i + 1)
+      if nx == "c" and text:match("^%x%x%x%x%x%x%x%x", i + 2) then flush(); color = text:sub(i + 4, i + 9); i = i + 10
+      elseif nx == "r" then flush(); color = nil; i = i + 2
+      elseif nx == "T" then
+        local j = text:find("|t", i + 2, true)
+        if j then
+          flush()
+          local path, h, w = text:sub(i + 2, j - 1):match("^([^:]*):?(%d*):?(%d*)")
+          runs[#runs + 1] = { tex = path, h = tonumber(h), w = tonumber(w) }
+          i = j + 2
+        else i = i + 2 end
+      elseif nx == "H" then local j = text:find("|h", i + 2, true); i = j and j + 2 or i + 2
+      elseif nx == "h" then i = i + 2
+      elseif nx == "n" then flush(); runs[#runs + 1] = { nl = true }; i = i + 2
+      elseif nx == "|" then buf[#buf + 1] = "|"; i = i + 2
+      else buf[#buf + 1] = ch; i = i + 1 end
+    elseif ch == "\n" then flush(); runs[#runs + 1] = { nl = true }; i = i + 1
+    else
+      local j = text:find("[|\n]", i) or (n + 1)
+      buf[#buf + 1] = text:sub(i, j - 1); i = j
+    end
+  end
+  flush()
+  return runs
+end
+
+local function fsSize(fs) return fs._size or (fs._font and fs._font.size) or 12 end
+
+local function truncate(line, boxW, size)
+  local ell = PG.measure("...", size)
+  local out, w = {}, 0
+  for _, a in ipairs(line.atoms) do
+    if w + a.tw <= boxW - ell then out[#out + 1] = a; w = w + a.w
+    else
+      if a.s then
+        local s = ""
+        for ch in a.s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+          if w + PG.measure(s .. ch, size) > boxW - ell then break end
+          s = s .. ch
+        end
+        out[#out + 1] = { s = s .. "...", c = a.c, w = PG.measure(s .. "...", size), tw = PG.measure(s .. "...", size) }
+        w = w + PG.measure(s .. "...", size)
+      else
+        out[#out + 1] = { s = "...", c = nil, w = ell, tw = ell }; w = w + ell
+      end
+      break
+    end
+  end
+  line.atoms, line.w = out, w
+end
+
+function PG.textLayout(fs, boxW)
+  local text, size = fs._text or "", fsSize(fs)
+  local key = text .. "\1" .. (boxW and math.floor(boxW * 4) or "n") .. "\1" .. size .. (fs._wrap and "w" or "n") .. (fs._maxLines or 0)
+  if fs._layKey == key then return fs._lay end
+  local lineH = math.floor(size * 1.2 + 0.5)
+  local lines, cur = {}, { atoms = {}, w = 0 }
+  local function newline() lines[#lines + 1] = cur; cur = { atoms = {}, w = 0 } end
+  for _, r in ipairs(PG.parseRuns(text)) do
+    if r.nl then newline()
+    elseif r.tex then
+      local w = (r.w and r.w > 0) and r.w or size
+      cur.atoms[#cur.atoms + 1] = { tex = r.tex, w = w, tw = w, h = (r.h and r.h > 0) and r.h or size }
+      cur.w = cur.w + w
+    else
+      local s, pos = r.s, 1
+      while pos <= #s do
+        local a, b = s:find("^%s*%S*%s*", pos)
+        if not b or b < pos then break end
+        local tok = s:sub(a, b)
+        local atom = { s = tok, c = r.c, w = PG.measure(tok, size) }
+        atom.tw = PG.measure((tok:gsub("%s+$", "")), size)
+        if fs._wrap and boxW and #cur.atoms > 0 and cur.w + atom.tw > boxW + 0.01 then newline() end
+        cur.atoms[#cur.atoms + 1] = atom
+        cur.w = cur.w + atom.w
+        pos = b + 1
+      end
+    end
+  end
+  lines[#lines + 1] = cur
+  if text == "" then lines = { { atoms = {}, w = 0 } } end
+  for _, ln in ipairs(lines) do
+    local last = ln.atoms[#ln.atoms]
+    if last then ln.w = ln.w - (last.w - last.tw) end
+  end
+  if fs._maxLines and fs._maxLines > 0 and #lines > fs._maxLines then
+    for i = #lines, fs._maxLines + 1, -1 do lines[i] = nil end
+    local l = lines[#lines]; l.atoms[#l.atoms + 1] = { s = "...", w = PG.measure("...", size), tw = PG.measure("...", size) }
+  end
+  local maxW = 0
+  for _, ln in ipairs(lines) do
+    if boxW and (not fs._wrap or #lines == 1 and false) and ln.w > boxW + 0.01 then truncate(ln, boxW, size) end
+    maxW = math.max(maxW, ln.w)
+  end
+  local lay = { lines = lines, w = maxW, h = #lines * lineH, lineH = lineH, size = size }
+  fs._layKey, fs._lay = key, lay
+  return lay
+end
+
+-- ## draw list
+local function hex(c) return string.format("%02x%02x%02x", math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)) end
+
+local function texStyle(t)
+  local f = t._file or ""
+  local fl = f:lower()
+  if t._atlas then
+    if t._atlas:find("favorite") or t._atlas:find("Favorite") then return "star" end
+    if t._atlas == "PG_CIRCLE" then return "circle" end
+    return "ph"
+  end
+  if fl == "" then return "ph" end
+  if fl:find("white8x8", 1, true) then return "solid" end
+  if fl:find("sortarrow", 1, true) then return "arrow" end
+  if fl:find("trackingborder", 1, true) then return "ring" end
+  if fl:find("searchbox%-icon") then return "magnifier" end
+  if fl:find("zoombutton%-highlight") then return "glow" end
+  if fl:find("interface\\icons", 1, true) then return "coin" end
+  return "ph"
+end
+
+local function btnColor(b, kind)
+  local en, hov, prs = b._enabled ~= false, PG.hover == b, PG.pressed == b and PG.hover == b
+  if kind == "btn" then
+    if not en then return { 0.14, 0.12, 0.12 } end
+    if prs then return { 0.24, 0.05, 0.04 } end
+    if hov then return { 0.5, 0.13, 0.1 } end
+    return { 0.4, 0.1, 0.08 }
+  elseif kind == "tab" then
+    if b._selected then return { 0.27, 0.2, 0.09 } end
+    if hov then return { 0.16, 0.12, 0.08 } end
+    return { 0.09, 0.07, 0.06 }
+  else -- close
+    if hov then return { 0.75, 0.15, 0.12 } end
+    return { 0.55, 0.09, 0.08 }
+  end
+end
+
+local function intersect(a, b)
+  if not a then return b end
+  if not b then return a end
+  local l, bt = math.max(a[1], b[1]), math.max(a[2], b[2])
+  local r, t = math.min(a[1] + a[3], b[1] + b[3]), math.min(a[2] + a[4], b[2] + b[4])
+  return { l, bt, math.max(0, r - l), math.max(0, t - bt) }
+end
+
+local function scr(clip)  -- WoW clip rect -> screen rect
+  if not clip then return nil end
+  return { clip[1], PG.SH - (clip[2] + clip[4]), clip[3], clip[4] }
+end
+
+function PG.drawList()
+  local out, n = {}, 0
+  local SH = PG.SH
+  local function add(sk, lv, ly, sub, prim)
+    n = n + 1
+    out[#out + 1] = { sk, lv, ly, sub, n, prim }
+  end
+
+  local function emitText(f, fs, sk, lv, a, clip)
+    if not fs._shown or fs._text == "" then return end
+    local l, b, w, h = rect(fs)
+    if not l then return end
+    local lay = PG.textLayout(fs, w)
+    local col = fs._color
+    if not col and fs._font then col = { fs._font.r, fs._font.g, fs._font.b, 1 } end
+    col = col or { 1, 1, 1, 1 }
+    local par = fs._parent
+    if par and par._cname == "Button" or par and par._cname == "DropdownButton" then
+      if par._enabled == false then col = { 0.5, 0.5, 0.5, 1 }
+      elseif par._tabbg_owner or par._selected then col = { 1, 1, 1, 1 } end
+    end
+    local ca = a * (col[4] or 1) * (fs._alpha or 1)
+    local top = b + h
+    local ty = top
+    if lay.h < h - 0.5 then
+      if fs._justV == "MIDDLE" then ty = top - (h - lay.h) / 2 elseif fs._justV == "BOTTOM" then ty = top - (h - lay.h) end
+    end
+    local sz, lh = lay.size, lay.lineH
+    for i, ln in ipairs(lay.lines) do
+      local x = l
+      if fs._justH == "CENTER" then x = l + (w - ln.w) / 2 elseif fs._justH == "RIGHT" then x = l + w - ln.w end
+      local ycen = SH - (ty - (i - 1) * lh - lh / 2)
+      local x0 = x
+      for _, at in ipairs(ln.atoms) do
+        if at.tex then
+          add(sk, lv, 4, 99, { k = "i", s = at.tex, x = x, y = ycen - at.h / 2, w = at.w, h = at.h, a = ca, clip = scr(clip) })
+        elseif at.s ~= "" then
+          add(sk, lv, 4, 99, { k = "t", s = at.s, x = x, y = ycen, c = at.c or hex(col), a = ca, sz = sz, clip = scr(clip) })
+        end
+        x = x + at.w
+      end
+      if f._pgCursorFS == fs and i == #lay.lines then fs._cx, fs._cy = x0 + ln.w, ycen end
+    end
+  end
+
+  local function emitTexture(f, t, sk, lv, a, clip)
+    local l, b, w, h = rect(t)
+    if not l or w <= 0 or h <= 0 then return end
+    local layer = t._layer
+    local btn = (f._cname == "Button" or f._cname == "DropdownButton") and f or nil
+    if layer == "HIGHLIGHT" then
+      if not (btn and btn._enabled ~= false and (PG.hover == btn or btn._locked)) and not (not btn and PG.hover == f) then return end
+    end
+    if t._state == "pushed" and not (btn and PG.pressed == btn) then return end
+    if t._state == "disabled" and not (btn and btn._enabled == false) then return end
+    local prim = { k = "r", x = l, y = SH - (b + h), w = w, h = h, clip = scr(clip) }
+    local ta = a * (t._alpha or 1)
+    if t._btnbg then local c = btnColor(f, "btn"); prim.c, prim.a = hex(c), ta
+    elseif t._tabbg then local c = btnColor(f, "tab"); prim.c, prim.a = hex(c), ta
+    elseif t._closebg then local c = btnColor(f, "close"); prim.c, prim.a = hex(c), ta
+    elseif t._color then prim.c, prim.a = hex(t._color), ta * t._color[4]
+    else
+      local style = texStyle(t)
+      local vc = t._vc or { 1, 1, 1, 1 }
+      prim.c, prim.a = hex(vc), ta * vc[4]
+      if style ~= "solid" then prim.k, prim.s = "x", style end
+      if t._flipY then prim.flip = true end
+    end
+    if t._add or layer == "HIGHLIGHT" and t._add ~= false then prim.add = true end
+    if t._rot and t._rot ~= 0 then prim.rot = -t._rot end
+    add(sk, lv, PG.LAYER[layer], t._sub or 0, prim)
+  end
+
+  local function emitLine(f, t, sk, lv, a, clip)
+    local function pos(p)
+      if not p then return end
+      local rel = p.rel or f
+      local rl, rb, rw, rh = rect(rel)
+      if not rl then return end
+      local an = PG.ANCHOR[p.point]
+      return rl + an[1] * rw + p.x, rb + an[2] * rh + p.y
+    end
+    local x1, y1 = pos(t._sp)
+    local x2, y2 = pos(t._ep)
+    if not (x1 and x2) then return end
+    local c = t._color or { 1, 1, 1, 1 }
+    add(sk, lv, PG.LAYER[t._layer], t._sub or 0, { k = "l", x1 = x1, y1 = SH - y1, x2 = x2, y2 = SH - y2,
+      th = t._thick or 1, c = hex(c), a = a * c[4] * (t._alpha or 1), clip = scr(clip) })
+  end
+
+  local function walk(f, inh, alpha, clip)
+    if not f._shown then return end
+    local strata = f._strata or inh
+    local sk = PG.STRATA[strata] or 3
+    local a = alpha * (f._alpha or 1)
+    if f._clip then
+      local l, b, w, h = rect(f)
+      if not l then return end
+      clip = intersect(clip, { l, b, w, h })
+    end
+    if f._cname == "EditBox" then f._pgCursorFS = f._fs end
+    for _, r in ipairs(f._regions) do
+      if r._shown then
+        if r._ctype == "FontString" then emitText(f, r, sk, f._level or 0, a, clip)
+        elseif r._ctype == "Line" then emitLine(f, r, sk, f._level or 0, a, clip)
+        else emitTexture(f, r, sk, f._level or 0, a, clip) end
+      end
+    end
+    if f._cname == "EditBox" and PG.focus == f then
+      local fs = f._fs
+      local l, b, w, h = rect(fs)
+      if l then
+        if f._hl and f._text ~= "" then
+          local lay = PG.textLayout(fs, w)
+          add(sk, f._level or 0, 3, 50, { k = "r", x = l, y = SH - (b + h / 2 + lay.lineH / 2), w = lay.w, h = lay.lineH, c = "3366cc", a = 0.5 * a, clip = scr(clip) })
+        end
+        if math.floor(PG.clock * 2) % 2 == 0 then
+          local cx, cy = fs._cx, fs._cy
+          if f._text == "" or not cx then cx, cy = l, SH - (b + h / 2) end
+          add(sk, f._level or 0, 4, 100, { k = "r", x = cx + 1, y = cy - 7, w = 1, h = 14, c = "ffffff", a = a, clip = scr(clip) })
+        end
+      end
+    end
+    for _, c in ipairs(f._children) do walk(c, strata, a, clip) end
+  end
+  walk(UIParent, "MEDIUM", 1, nil)
+  table.sort(out, function(p, q)
+    for i = 1, 5 do if p[i] ~= q[i] then return p[i] < q[i] end end
+    return false
+  end)
+  local list = {}
+  for i, e in ipairs(out) do list[i] = e[6] end
+  return list
+end
+
+-- ## JSON
+local esc = { ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
+local function enc(v, buf)
+  local t = type(v)
+  if t == "number" then
+    if v == math.floor(v) then buf[#buf + 1] = string.format("%d", v) else buf[#buf + 1] = string.format("%.2f", v) end
+  elseif t == "string" then buf[#buf + 1] = '"' .. v:gsub('[%c"\\]', function(c) return esc[c] or string.format("\\u%04x", c:byte()) end) .. '"'
+  elseif t == "boolean" then buf[#buf + 1] = tostring(v)
+  elseif t == "table" then
+    if #v > 0 or next(v) == nil then
+      buf[#buf + 1] = "["
+      for i, x in ipairs(v) do if i > 1 then buf[#buf + 1] = "," end; enc(x, buf) end
+      buf[#buf + 1] = "]"
+    else
+      buf[#buf + 1] = "{"
+      local first = true
+      for k, x in pairs(v) do
+        if not first then buf[#buf + 1] = "," end
+        first = false
+        buf[#buf + 1] = '"' .. k .. '":'
+        enc(x, buf)
+      end
+      buf[#buf + 1] = "}"
+    end
+  else buf[#buf + 1] = "null" end
+end
+function PG.json(v) local b = {}; enc(v, b); return table.concat(b) end
+
+-- Called by the page every animation frame: tick, then the draw list as JSON when something changed.
+PG.lastRendered = -1
+function PG.frame(dt, force)
+  PG.tick(dt)
+  if PG.focus and math.floor(PG.clock * 2) ~= PG.blink then PG.blink = math.floor(PG.clock * 2); PG.touch() end
+  if not force and PG.version == PG.lastRendered then return nil end
+  PG.lastRendered = PG.version
+  return PG.json(PG.drawList())
+end

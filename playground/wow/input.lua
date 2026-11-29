@@ -1,0 +1,164 @@
+-- Mouse and keyboard input: hit-testing, hover/click/drag/wheel dispatch, edit box typing.
+local PG = PG
+local rect = PG.rect
+
+local function inside(r, x, y) return x >= r[1] and x <= r[1] + r[3] and y >= r[2] and y <= r[2] + r[4] end
+
+local function intersect(a, b)
+  if not a then return b end
+  local l, bt = math.max(a[1], b[1]), math.max(a[2], b[2])
+  local r, t = math.min(a[1] + a[3], b[1] + b[3]), math.min(a[2] + a[4], b[2] + b[4])
+  return { l, bt, math.max(0, r - l), math.max(0, t - bt) }
+end
+
+-- Visible frames, top-most first.
+function PG.frameOrder()
+  local list = {}
+  local function walk(f, inh, clip)
+    if not f._shown then return end
+    local strata = f._strata or inh
+    if f._clip then
+      local l, b, w, h = rect(f)
+      if not l then return end
+      clip = intersect(clip, { l, b, w, h })
+    end
+    list[#list + 1] = { f = f, sk = PG.STRATA[strata] or 3, lv = f._level or 0, clip = clip }
+    for _, c in ipairs(f._children) do walk(c, strata, clip) end
+  end
+  walk(UIParent, "MEDIUM", nil)
+  table.sort(list, function(a, b)
+    if a.sk ~= b.sk then return a.sk > b.sk end
+    if a.lv ~= b.lv then return a.lv > b.lv end
+    return a.f._seq > b.f._seq
+  end)
+  return list
+end
+
+function PG.hit(x, y)
+  for _, e in ipairs(PG.frameOrder()) do
+    local f = e.f
+    if f._mouse then
+      local l, b, w, h = rect(f)
+      if l and inside({ l, b, w, h }, x, y) and (not e.clip or inside(e.clip, x, y)) then return f end
+    end
+  end
+end
+
+local function isDesc(f, anc)
+  while f do if f == anc then return true end; f = f._parent end
+  return false
+end
+
+function PG.updateHover()
+  local t = PG.hit(PG.mx or -1, PG.my or -1)
+  if t ~= PG.hover then
+    local old = PG.hover
+    PG.hover = t
+    if old then PG.fire(old, "OnLeave", false) end
+    if t then PG.fire(t, "OnEnter", true) end
+    PG.touch()
+  end
+  PG.hoverVer = PG.version
+end
+function PG.refreshHover() if PG.hoverVer ~= PG.version then PG.updateHover() end end
+
+function PG.mouseMove(sx, sy)
+  PG.mx, PG.my = sx, PG.SH - sy
+  local mv = PG.moving
+  if mv then
+    local f = mv.f
+    f:ClearAllPoints()
+    f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", PG.mx - mv.ox, PG.my - mv.oy)
+  end
+  if PG.captured and PG.captured._pgDrag then PG.captured:_pgDrag(PG.mx, PG.my) end
+  local d = PG.down
+  if d and d.f and not d.dragging and d.f._drag and (math.abs(PG.mx - d.x) > 4 or math.abs(PG.my - d.y) > 4) then
+    for _, b in ipairs(d.f._drag) do
+      if b == d.btn then d.dragging = true; PG.fire(d.f, "OnDragStart", d.btn) end
+    end
+  end
+  PG.updateHover()
+end
+
+function PG.mouseDown(sx, sy, button)
+  PG.mouseMove(sx, sy)
+  local bname = button == 2 and "RightButton" or "LeftButton"
+  local t = PG.hover
+  local swallow
+  if PG.menu and PG.menu:IsShown() and not (t and isDesc(t, PG.menu)) then
+    swallow = (t == PG.menuOwner)
+    PG.closeMenu()
+  end
+  if PG.focus and t ~= PG.focus then PG.focus:ClearFocus() end
+  if t and t._cname == "EditBox" then t:SetFocus() end
+  PG.down = { f = (not swallow) and t or nil, btn = bname, x = PG.mx, y = PG.my }
+  if t and not swallow then
+    PG.pressed = t
+    PG.fire(t, "OnMouseDown", bname)
+    if t._pgMouseDown then t:_pgMouseDown(PG.mx, PG.my); PG.captured = t end
+  end
+  PG.touch()
+end
+
+function PG.mouseUp(sx, sy, button)
+  PG.mouseMove(sx, sy)
+  local bname = button == 2 and "RightButton" or "LeftButton"
+  local d = PG.down
+  PG.down, PG.captured, PG.pressed = nil, nil, nil
+  PG.touch()
+  if d and d.dragging then PG.fire(d.f, "OnDragStop"); PG.moving = nil; return end
+  local t = PG.hover
+  if not t then return end
+  PG.fire(t, "OnMouseUp", bname)
+  if d and d.f == t and (t._cname == "Button" or t._cname == "DropdownButton") and t._enabled ~= false and t._clicks[bname .. "Up"] then
+    PG.fire(t, "OnClick", bname, false)
+  end
+end
+
+function PG.wheel(sx, sy, delta)
+  PG.mouseMove(sx, sy)
+  local t = PG.hover
+  while t do
+    if t._onWheel then t:_onWheel(delta); return end
+    if t._sb then t._sb:_onWheel(delta); return end
+    if t._wheel and t._scripts.OnMouseWheel then PG.fire(t, "OnMouseWheel", delta); return end
+    t = t._parent
+  end
+end
+
+function PG.closeSpecialWindows()
+  local closed = false
+  for i = #UISpecialFrames, 1, -1 do
+    local f = _G[UISpecialFrames[i]]
+    if f and f:IsShown() then f:Hide(); closed = true end
+  end
+  return closed
+end
+
+function PG.char(ch) if PG.focus then PG.focus:_char(ch) end; PG.touch() end
+function PG.key(name)
+  if PG.focus then PG.focus:_key(name)
+  elseif name == "Escape" then
+    if PG.menu and PG.menu:IsShown() then PG.closeMenu() else PG.closeSpecialWindows() end
+  end
+  PG.touch()
+end
+
+-- ## test helpers: click through the real hit-test path
+function PG.clickAt(wx, wy, button)
+  local sx, sy = wx, PG.SH - wy
+  PG.mouseDown(sx, sy, button or 1)
+  PG.mouseUp(sx, sy, button or 1)
+  PG.tick(0)
+end
+function PG.centerOf(f) local x, y = f:GetCenter(); return x, y end
+-- Returns the frame that actually got the mouse at f's centre.
+function PG.clickFrame(f, button)
+  PG.tick(0)
+  local x, y = f:GetCenter()
+  assert(x, "frame has no rect")
+  PG.mouseMove(x, PG.SH - y)
+  local got = PG.hover
+  PG.clickAt(x, y, button)
+  return got
+end

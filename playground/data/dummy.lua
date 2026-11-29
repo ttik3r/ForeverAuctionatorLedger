@@ -1,0 +1,244 @@
+-- Synthetic data only: ~45 classic-style items, 90 days of random-walk price history,
+-- a mock Auctionator and a generated AHLEDGER_DB. Deterministic per seed.
+local PG = PG
+local D = {}
+PG.data = D
+
+-- id, name, quality, base price (copper), sold-by-us flag
+local ITEMS = {
+  { 2589, "Linen Cloth", 1, 55, 1 }, { 2592, "Wool Cloth", 1, 140, 1 }, { 4306, "Silk Cloth", 1, 520, 1 },
+  { 4338, "Mageweave Cloth", 1, 980, 1 }, { 14047, "Runecloth", 1, 1650, 1 },
+  { 2447, "Peacebloom", 1, 90, 1 }, { 765, "Silverleaf", 1, 110, 1 }, { 2449, "Earthroot", 1, 160, 1 },
+  { 785, "Mageroyal", 1, 240, 1 }, { 2450, "Briarthorn", 1, 330, 1 }, { 2453, "Bruiseweed", 1, 410, 1 },
+  { 3355, "Wild Steelbloom", 1, 700, 0 }, { 3356, "Kingsblood", 1, 880, 1 }, { 3357, "Liferoot", 1, 1100, 0 },
+  { 3818, "Fadeleaf", 1, 1500, 0 }, { 3821, "Goldthorn", 1, 1300, 1 }, { 3358, "Khadgar's Whisker", 1, 1450, 0 },
+  { 2452, "Swiftthistle", 1, 380, 1 }, { 3820, "Stranglekelp", 1, 450, 0 }, { 8838, "Sungrass", 1, 2200, 1 },
+  { 8846, "Gromsblood", 1, 2900, 0 }, { 13463, "Dreamfoil", 1, 6400, 1 }, { 13465, "Mountain Silversage", 1, 7100, 0 },
+  { 2770, "Copper Ore", 1, 70, 0 }, { 2771, "Tin Ore", 1, 180, 0 }, { 2772, "Iron Ore", 1, 650, 1 },
+  { 3858, "Mithril Ore", 1, 1900, 1 }, { 10620, "Thorium Ore", 1, 3300, 1 }, { 2840, "Copper Bar", 1, 150, 0 },
+  { 2841, "Bronze Bar", 1, 420, 1 }, { 3575, "Iron Bar", 1, 1100, 1 }, { 3859, "Steel Bar", 1, 2100, 0 },
+  { 3860, "Mithril Bar", 1, 4400, 1 }, { 12359, "Thorium Bar", 1, 9800, 1 },
+  { 2318, "Light Leather", 1, 90, 0 }, { 2319, "Medium Leather", 1, 320, 1 }, { 4304, "Thick Leather", 1, 880, 1 },
+  { 8170, "Rugged Leather", 1, 1700, 1 }, { 2934, "Ruined Leather Scraps", 0, 25, 0 },
+  { 858, "Lesser Healing Potion", 1, 700, 0 }, { 929, "Healing Potion", 1, 1900, 1 }, { 1710, "Greater Healing Potion", 1, 3800, 1 },
+  { 3928, "Superior Healing Potion", 1, 7500, 1 }, { 13446, "Major Healing Potion", 1, 22000, 1 },
+  { 13452, "Elixir of the Mongoose", 2, 85000, 1 },
+}
+local GEAR = {   -- Auctionator db keys without an item id price API
+  { "gr:6731:11", 6731, "Ironforge Breastplate", 3, 180000 },
+  { "gr:12640:5", 12640, "Lionheart Helm", 4, 4200000 },
+  { "g:14551:61", 14551, "Edgemaster's Handguards", 3, 520000 },
+  { "gr:12784:7", 12784, "Arcanite Reaper", 4, 9800000 },
+}
+
+local byId = {}
+for _, it in ipairs(ITEMS) do byId[it[1]] = { id = it[1], name = it[2], quality = it[3], base = it[4], sold = it[5] == 1 } end
+for _, g in ipairs(GEAR) do byId[g[2]] = byId[g[2]] or { id = g[2], name = g[3], quality = g[4], base = g[5], gear = true } end
+function PG.itemInfo(id) return byId[id] end
+local function linkOf(it)
+  local c = ITEM_QUALITY_COLORS[it.quality].hex
+  return c .. "|Hitem:" .. it.id .. "::::::::|h[" .. it.name .. "]|h|r"
+end
+
+-- ## deterministic RNG (Park-Miller; exact in doubles and integers)
+local function newRng(seed)
+  local s = math.floor(seed) % 2147483646 + 1
+  return function() s = (s * 16807) % 2147483647; return s / 2147483647 end
+end
+D.newRng = newRng
+
+-- ## mock client item API
+C_Item = {
+  GetItemNameByID = function(id) local i = byId[id]; return i and i.name end,
+  GetItemQualityByID = function(id) local i = byId[id]; return i and i.quality end,
+  GetItemInfo = function(id)
+    if type(id) == "string" then id = tonumber(id:match("item:(%d+)")) end
+    local i = byId[id]; if not i then return nil end
+    return i.name, linkOf(i), i.quality
+  end,
+  GetItemCount = function(id) return (id * 7) % 41 end,
+  GetItemIDForItemInfo = function(x)
+    if type(x) == "number" then return x end
+    if type(x) == "string" then
+      local id = tonumber(x:match("item:(%d+)")); if id then return id end
+      for _, it in pairs(byId) do if it.name == x then return it.id end end
+    end
+  end,
+  RequestLoadItemDataByID = function() end,
+  GetItemLink = function() end, GetItemID = function() end,
+}
+
+-- ## mock Auctionator
+local DAY = 86400
+function D.day0() return PG.BASE - PG.BASE % DAY - 200 * DAY end
+function D.today() return math.floor((PG.BASE - D.day0()) / DAY) end
+
+function D.buildAuctionator(seed)
+  local rnd = newRng(seed * 31 + 7)
+  local hist, cur, keys = {}, {}, {}
+  local DAYS = 90
+  local today = D.today()
+  local function walk(key, base)
+    local p = base * (0.8 + 0.4 * rnd())
+    local h = {}
+    local scale = math.max(1, math.floor(3000 / math.max(base, 100)^0.5))
+    for d = today - DAYS + 1, today do
+      p = p * (1 + (rnd() - 0.5) * 0.09 + 0.06 * (base / p - 1))
+      p = math.max(1, p)
+      h[#h + 1] = { rawDay = d, minSeen = math.max(1, math.floor(p * (1 - 0.07 * rnd()))),
+        maxSeen = math.floor(p * (1 + 0.12 * rnd())), available = math.floor(10 + rnd() * 25 * scale) }
+    end
+    hist[key], cur[key] = h, math.floor(p)
+    keys[#keys + 1] = key
+  end
+  for _, it in ipairs(ITEMS) do walk(tostring(it[1]), it[4]) end
+  for _, g in ipairs(GEAR) do walk(g[1], g[5]) end
+  D.hist, D.cur, D.keys, D.dbCallbacks, D.scanCount = hist, cur, keys, {}, 0
+
+  local db = {}
+  for _, k in ipairs(keys) do db[k] = { m = cur[k] } end
+  local Database = { db = db }
+  function Database:GetPriceHistory(key)
+    local h = hist[key]; if not h then return {} end
+    local out = {}
+    for i = #h, 1, -1 do local e = h[i]; out[#out + 1] = { rawDay = e.rawDay, minSeen = e.minSeen, maxSeen = e.maxSeen, available = e.available } end
+    return out
+  end
+  function Database:GetPrice(key) return cur[key] end
+  Auctionator = {
+    API = { v1 = {
+      GetAuctionPriceByItemID = function(caller, id) return cur[tostring(id)] end,
+      RegisterForDBUpdate = function(caller, fn) D.dbCallbacks[#D.dbCallbacks + 1] = fn end,
+      GetAuctionAgeByItemID = function() return 0 end,
+      GetVendorPriceByItemID = function() return nil end,
+      ShowAuctionatorSellingTab = PG.noop,
+    } },
+    Database = Database,
+    Constants = { SCAN_DAY_0 = D.day0() },
+    Config = { Options = { PRICE_HISTORY_DAYS = "price_history_days" }, Get = function() return 90 end },
+    Utilities = { BasicDBKeyFromLink = function(link) return link and link:match("item:(%d+)") end },
+    Tabs = { registered = {}, Register = function(spec) table.insert(Auctionator.Tabs.registered, spec) end },
+  }
+end
+
+-- Nudge current prices, update today's history entry, then call the registered callbacks.
+function D.fireScan()
+  D.scanCount = D.scanCount + 1
+  local rnd = newRng((D.seed or 1) * 977 + D.scanCount)
+  local today = D.today()
+  for _, k in ipairs(D.keys) do
+    local p = math.max(1, math.floor(D.cur[k] * (1 + (rnd() - 0.5) * 0.06)))
+    D.cur[k] = p
+    Auctionator.Database.db[k].m = p
+    local h = D.hist[k]
+    local e = h[#h]
+    if e.rawDay ~= today then e = { rawDay = today, minSeen = p, maxSeen = p, available = 50 }; h[#h + 1] = e end
+    e.minSeen = math.min(e.minSeen, p); e.maxSeen = math.max(e.maxSeen, p)
+    e.available = math.max(1, e.available + math.floor((rnd() - 0.5) * 20))
+  end
+  for _, cb in ipairs(D.dbCallbacks) do PG.safecall(cb) end
+  PG.addChat("|cff999999[playground] fired Auctionator scan callbacks (" .. #D.dbCallbacks .. ")|r")
+  PG.touch()
+end
+
+-- ## generated AHLEDGER_DB
+local CHARS = { "Aldric-Stormrage", "Brynna-Stormrage" }
+local BUYERS = { "Tharok", "Mirelle", "Gorund", "Ysolda", "Pippin", "Kaelen", "Doran", "Sylvie", "Halric", "Nym" }
+
+function D.buildLedger(seed)
+  local rnd = newRng(seed)
+  local function pick(t) return t[math.floor(rnd() * #t) + 1] end
+  local sold, bought = {}, {}
+  for _, it in ipairs(ITEMS) do
+    local i = byId[it[1]]
+    if i.sold then sold[#sold + 1] = i end
+    if i.base < 3000 and it[2] ~= "Ruined Leather Scraps" then bought[#bought + 1] = i end
+  end
+  local db = { version = 1, nextId = 1, postings = {}, sales = {}, purchases = {}, failures = {}, costOverrides = {},
+    settings = {}, soldNotices = {}, seenMail = {}, pendingPurchase = {}, candles = {}, importedKeys = {} }
+  local id = 0
+  local NOW = PG.BASE
+  local day0, today = D.day0(), D.today()
+  local function histPrice(i, daysAgo)
+    local h = D.hist[tostring(i.id)]
+    local e = h[math.max(1, #h - daysAgo)]
+    return (e.minSeen + e.maxSeen) / 2
+  end
+  local function stamp(r, t, house)
+    id = id + 1
+    r.id, r.t, r.house = id, math.floor(t), house
+    return r
+  end
+  for ago = 89, 0, -1 do
+    local base = NOW - ago * DAY
+    -- postings
+    local n = math.floor(rnd() * 3.2)
+    for _ = 1, n do
+      local it = sold[math.floor(rnd() ^ 1.6 * #sold) + 1]
+      local stack = it.base > 5000 and pick({ 1, 2, 3 }) or pick({ 5, 10, 20, 20 })
+      local unit = math.max(1, math.floor(histPrice(it, ago) * (0.94 + rnd() * 0.18)))
+      local t = ago == 0 and NOW - rnd() * 3 * 3600 or base - rnd() * 14 * 3600
+      local char = rnd() < 0.78 and CHARS[1] or CHARS[2]
+      local house = rnd() < 0.9 and "Stormrage-Alliance" or "Stormrage-Neutral"
+      local deposit = math.max(1, math.floor(unit * stack * 0.04))
+      local p = stamp({ itemID = it.id, link = linkOf(it), itemName = it.name, qty = stack, unit = unit, duration = 2,
+        deposit = deposit, state = "open", remaining = stack, char = char, auctionID = 100000 + id }, t, house)
+      db.postings[p.id] = p
+      local roll = rnd()
+      local resolveT = t + (1 + rnd() * 19) * 3600
+      if resolveT > NOW then
+        p.state = "open"
+      elseif roll < 0.64 then
+        p.state, p.remaining = "sold", 0
+        local gross = unit * stack
+        db.sales[#db.sales + 1] = stamp({ itemName = it.name, itemID = it.id, link = p.link, qty = stack, gross = gross,
+          cut = math.floor(gross * 0.05 + 0.5), depositBack = deposit, buyer = pick(BUYERS), postingId = p.id,
+          char = char }, resolveT, house)
+      elseif roll < 0.84 then
+        local t2 = math.min(NOW, t + 24 * 3600)
+        p.state, p.remaining = "expired", 0
+        db.failures[#db.failures + 1] = stamp({ itemName = it.name, itemID = it.id, link = p.link, qty = stack,
+          kind = "expired", depositLost = deposit, postingId = p.id, char = char }, t2, house)
+      elseif roll < 0.95 then
+        p.state, p.remaining = "cancelled", 0
+        db.failures[#db.failures + 1] = stamp({ itemName = it.name, itemID = it.id, link = p.link, qty = stack,
+          kind = "cancelled", depositLost = deposit, postingId = p.id, char = char }, math.min(NOW, t + rnd() * 6 * 3600), house)
+      else
+        p.state = "open"
+      end
+      p.char = char
+    end
+    -- purchases
+    if rnd() < 0.55 then
+      local it = pick(bought)
+      local qty = pick({ 5, 10, 20, 40 })
+      local unit = math.max(1, math.floor(histPrice(it, ago) * (0.88 + rnd() * 0.16)))
+      db.purchases[#db.purchases + 1] = stamp({ itemName = it.name, qty = qty, price = unit * qty, unit = unit,
+        seller = pick(BUYERS), char = rnd() < 0.8 and CHARS[1] or CHARS[2] },
+        ago == 0 and NOW - rnd() * 3600 or base - rnd() * 14 * 3600, "Stormrage-Alliance")
+    end
+  end
+  db.nextId = id + 1
+  -- our own candles for the first few items over the last 30 days
+  for k = 1, 6 do
+    local it = sold[k]
+    local key = tostring(it.id)
+    local byDay = {}
+    for ago = 30, 1, -1 do
+      local h = D.hist[key]
+      local e = h[#h - ago]
+      local o = e.minSeen + (e.maxSeen - e.minSeen) * rnd()
+      local c = e.minSeen + (e.maxSeen - e.minSeen) * rnd()
+      byDay[today - ago] = { o = math.floor(o), h = e.maxSeen, l = e.minSeen, c = math.floor(c), n = 3 + math.floor(rnd() * 4), a = e.available }
+    end
+    db.candles[key] = byDay
+  end
+  return db
+end
+
+-- (Re)generate everything for a seed: mock Auctionator, saved variables.
+function D.generate(seed)
+  D.seed = seed
+  D.buildAuctionator(seed)
+  AHLEDGER_DB = D.buildLedger(seed)
+end
