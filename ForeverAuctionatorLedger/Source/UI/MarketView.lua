@@ -206,8 +206,27 @@ function UI.CreateMarketView(parent, ctx)
   end
   footer:SetScript("OnSizeChanged", layoutFooter)
 
+  -- Indicator toggles above the chart (item charts only).
+  local tools = CreateFrame("Frame", nil, right)
+  tools:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
+  tools:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT", 0, -6)
+  tools:SetHeight(22)
+  local toggles, prevTool = {}, nil
+  for _, t in ipairs(A.Indicators.TOGGLES) do
+    local b = S.Button(tools, t.label, t.key == "ref" and 84 or 64, 22, function(self)
+      local c = A.Indicators.Config(settings())
+      c[t.key] = not c[t.key]
+      self:SetSelected(c[t.key])
+      mv:RefreshChart()
+    end)
+    if prevTool then b:SetPoint("LEFT", prevTool, "RIGHT", 4, 0) else b:SetPoint("LEFT", tools, "LEFT", 0, 0) end
+    toggles[t.key] = b
+    prevTool = b
+  end
+  mv.toggles = toggles
+
   local chart = A.Chart.Create(right)
-  chart.frame:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
+  chart.frame:SetPoint("TOPLEFT", tools, "BOTTOMLEFT", 0, -4)
   chart.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 0, 6)
   mv.chart = chart
 
@@ -343,6 +362,38 @@ function UI.CreateMarketView(parent, ctx)
           prevVal = p.value
         end
       end
+      local ind = A.Indicators.Config(settings())
+      local I = A.Indicators
+      local vals = {}
+      for i, p in ipairs(pp) do vals[i] = p.val end
+      local band, ilines, refs = nil, {}, {}
+      local function extend(v) lo = math.min(lo, v); hi = math.max(hi, v) end
+      local function series(arr)
+        local out = {}
+        for i, v in pairs(arr) do out[#out + 1] = { day = pp[i].day, v = v } end
+        table.sort(out, function(a, b) return a.day < b.day end)
+        return out
+      end
+      if ind.bb and #vals >= I.BB_PERIOD then
+        local bb = I.Bollinger(vals)
+        band = {}
+        for i = I.BB_PERIOD, #vals do
+          band[#band + 1] = { day = pp[i].day, lo = bb.lower[i], hi = bb.upper[i] }
+          extend(bb.lower[i]); extend(bb.upper[i])
+        end
+      end
+      if ind.sma and #vals >= I.SMA_PERIOD then
+        ilines[#ilines + 1] = { key = "orange", pts = series(I.SMA(vals, I.SMA_PERIOD)) }
+      end
+      if ind.ema and #vals >= 2 then
+        ilines[#ilines + 1] = { key = "text", pts = series(I.EMA(vals, I.EMA_PERIOD)) }
+      end
+      if ind.ref then
+        local hist = M.ItemStats(M.ItemRecords(db, item, nil, base)).avgSell
+        if hist then refs[#refs + 1] = { label = "Hist", v = hist, key = "green" }; extend(hist) end
+        local mkt = price(item)
+        if mkt then refs[#refs + 1] = { label = "Mkt", v = mkt, key = "gold" }; extend(mkt) end
+      end
       local ymin, ymax, ticks = M.Scale(lo, hi, 4)
       local markers = {}
       for _, p in ipairs(points) do
@@ -350,7 +401,20 @@ function UI.CreateMarketView(parent, ctx)
         for _, s in ipairs(p.buys) do markers[#markers + 1] = { day = p.day, y = s.unit, kind = "buy" } end
       end
       spec.price = { mode = candles and "candles" or "line", ymin = ymin, ymax = ymax, ticks = ticks,
-        format = U.CoinsShort, pts = pp, markers = markers }
+        format = U.CoinsShort, pts = pp, markers = markers,
+        band = band, lines = ilines, refs = refs }
+      -- Supply bars: listed quantity per day, green on up days and red on down days.
+      if I.Config(settings()).supply and maxAvail > 0 then
+        local upByDay = {}
+        for _, p in ipairs(pp) do upByDay[p.day] = p.up end
+        local sp, latest = {}, nil
+        for i, p in ipairs(points) do
+          sp[i] = { day = p.day, a = p.available, up = upByDay[p.day] }
+          if p.available then latest = p.available end
+        end
+        spec.bars = { mode = "supply", ymin = 0, ymax = maxAvail, pts = sp,
+          labels = { tostring(maxAvail), "0" }, title = latest and ("Supply: " .. latest) or nil }
+      end
     end
     return spec, points, recs
   end
@@ -380,10 +444,14 @@ function UI.CreateMarketView(parent, ctx)
       cell(4, "AH cut", S.Color(U.CoinsShort(T.cut), "red"))
       cell(5, "Purchases", S.Color(U.CoinsShort(T.spent), "red"))
       cell(6, "Net", S.Signed(T.net))
-      modeButton:Hide(); pinButton:Hide()
+      modeButton:Hide(); pinButton:Hide(); tools:Hide()
+      chart.frame:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
       return
     end
-    modeButton:Show(); pinButton:Show()
+    modeButton:Show(); pinButton:Show(); tools:Show()
+    chart.frame:SetPoint("TOPLEFT", tools, "BOTTOMLEFT", 0, -4)
+    local ind = A.Indicators.Config(settings())
+    for key, b in pairs(toggles) do b:SetSelected(ind[key]) end
     modeButton:SetText(mode() == "candles" and "Candles" or "Line")
     local item = resolve(sel, self.ours or {})
     local spec, points, recs = self:ItemSpec(db, now, item, startT)

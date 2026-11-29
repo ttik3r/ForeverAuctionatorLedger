@@ -1,0 +1,60 @@
+-- Chart indicators over a price series (array of numbers, oldest first). Pure Lua.
+-- Every function returns an array the same length as the input; entries that need more
+-- history than is available are nil (SMA and Bollinger: first n-1 entries).
+local A = AHLedger
+local I = {}
+A.Indicators = I
+
+I.BB_PERIOD, I.BB_WIDTH = 20, 2
+I.SMA_PERIOD = 7
+I.EMA_PERIOD = 12
+
+-- Simple moving average of the last n values.
+function I.SMA(values, n)
+  local out, sum = {}, 0
+  for i, v in ipairs(values) do
+    sum = sum + v
+    if i > n then sum = sum - values[i - n] end
+    if i >= n then out[i] = sum / n end
+  end
+  return out
+end
+
+-- Exponential moving average, smoothing 2 / (n + 1), seeded with the first value.
+function I.EMA(values, n)
+  local out, k, prev = {}, 2 / (n + 1), nil
+  for i, v in ipairs(values) do
+    prev = prev and (v - prev) * k + prev or v
+    out[i] = prev
+  end
+  return out
+end
+
+-- Bollinger bands: SMA(n) +- width x population standard deviation of the same window.
+-- Returns { mid = {...}, upper = {...}, lower = {...} }.
+function I.Bollinger(values, n, width)
+  n, width = n or I.BB_PERIOD, width or I.BB_WIDTH
+  local mid = I.SMA(values, n)
+  local upper, lower = {}, {}
+  for i = n, #values do
+    local m, ss = mid[i], 0
+    for j = i - n + 1, i do ss = ss + (values[j] - m) ^ 2 end
+    local sd = math.sqrt(ss / n)
+    upper[i], lower[i] = m + width * sd, m - width * sd
+  end
+  return { mid = mid, upper = upper, lower = lower }
+end
+
+-- Which indicators the chart shows: settings.marketInd with defaults filled in.
+I.TOGGLES = {
+  { key = "bb", label = "BB 20" }, { key = "sma", label = "SMA 7" }, { key = "ema", label = "EMA 12" },
+  { key = "supply", label = "Supply" }, { key = "ref", label = "Hist / Mkt" },
+}
+function I.Config(settings)
+  if type(settings.marketInd) ~= "table" then settings.marketInd = {} end
+  local c = settings.marketInd
+  for _, t in ipairs(I.TOGGLES) do
+    if type(c[t.key]) ~= "boolean" then c[t.key] = (t.key == "ref") end
+  end
+  return c
+end

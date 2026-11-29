@@ -212,6 +212,50 @@ check(visibleButton("Candles"), "mode did not switch to Candles")
 tickSeconds(0.5); checkNoErrors("candles")
 click(visibleButton("Candles"), "Candles button")
 check(visibleButton("Line"), "mode did not switch back to Line")
+-- Indicator toggles: each click flips the saved setting and redraws without errors
+for _, t in ipairs(A.Indicators.TOGGLES) do
+  local b = visibleButton(t.label)
+  local before = A.Indicators.Config(A.DB.Get().settings)[t.key]
+  click(b, t.label .. " toggle")
+  check(A.Indicators.Config(A.DB.Get().settings)[t.key] == not before, t.label .. " toggle did not flip the setting")
+  check(mv.toggles[t.key].selected == not before, t.label .. " toggle did not change its selected look")
+  tickSeconds(0.3); checkNoErrors("indicator " .. t.key)
+end
+do
+  local ind = A.Indicators.Config(A.DB.Get().settings)
+  check(ind.bb and ind.sma and ind.ema and ind.supply and not ind.ref, "indicator settings after toggling every button")
+  local spec = mv.chart.spec
+  check(spec.price and spec.price.lines and #spec.price.lines == 2, "SMA and EMA lines missing from the chart spec")
+  check(spec.price and spec.price.refs and #spec.price.refs == 0, "reference lines should be off")
+  check(spec.bars and spec.bars.mode == "supply", "supply bars missing from the chart spec")
+  click(visibleButton("Hist / Mkt"), "Hist / Mkt toggle")
+  check(#mv.chart.spec.price.refs >= 1, "Hist / Mkt reference lines missing")
+  tickSeconds(0.3); checkNoErrors("indicator refs")
+  for _, t in ipairs(A.Indicators.TOGGLES) do
+    if t.key ~= "ref" then click(visibleButton(t.label), t.label .. " toggle off") end
+  end
+  check(mv.chart.spec.bars.mode == "stack", "volume bars did not come back")
+  -- band, indicator lines, reference tags and supply bars drawn from a synthetic spec
+  local pp, band, ln = {}, {}, {}
+  for d = 1, 30 do
+    pp[d] = { day = d, lo = 100 + d, hi = 110 + d, val = 100 + d }
+    band[d] = { day = d, lo = 95 + d, hi = 115 + d }
+    ln[d] = { day = d, v = 102 + d }
+  end
+  local sup = {}
+  for d = 1, 30 do sup[d] = { day = d, a = d, up = d % 2 == 0 } end
+  local before = #PG.drawList()
+  mv.chart:SetData({ xmin = 1, xmax = 30, points = pp, formatX = tostring,
+    price = { mode = "line", ymin = 90, ymax = 150, ticks = { 100, 120, 140 }, format = tostring, pts = pp,
+      band = band, lines = { { key = "orange", pts = ln } }, refs = { { label = "Hist", v = 125, key = "green" }, { label = "Mkt", v = 118, key = "gold" } } },
+    bars = { mode = "supply", ymin = 0, ymax = 30, pts = sup, labels = { "30", "0" }, title = "Supply: 30" } })
+  tickSeconds(0.3); checkNoErrors("chart overlays")
+  check(#PG.drawList() > before, "overlays drew nothing extra")
+  local ct = visibleTexts()
+  check(ct:find("Hist 125", 1, true) and ct:find("Mkt 118", 1, true), "reference tags not drawn")
+  check(ct:find("Supply: 30", 1, true), "supply label not drawn")
+  mv:RefreshChart()
+end
 local gold = rowWhere(function(d) return d.kind == "gold" end)
 click(gold, "Your AH gold row")
 check(mv.sel == A.Market.GOLD_KEY, "gold row did not select __gold")

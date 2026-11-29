@@ -123,6 +123,9 @@ Data:
 
 Drawing: Blizzard only. Lines with `frame:CreateLine()` (`SetStartPoint/SetEndPoint/SetThickness`), bars and candles with textures, triangles with an atlas or rotated texture; pools of regions reused across redraws. No libraries.
 
+### Indicators (AHL-20)
+Toggle row above the item chart (`settings.marketInd`, `Source/Ledger/Indicators.lua`): BB 20 (Bollinger, 2 sd, shaded band), SMA 7, EMA 12 over the charted price (close with a candle, else daily low), Supply (listed quantity bars, green on up days, red on down days, replaces the volume bars; "Supply: N" label), Hist / Mkt (dashed lines with right-axis tags: all-time average sell, Auctionator current price; on by default). The scale grows to fit them.
+
 ## Own price recorder (real candles, longer history)
 Auctionator keeps only a daily low and high per item, for 21 days by default. To get true open/high/low/close candles and longer history, record our own samples, still without scanning:
 - Hook `Auctionator.API.v1.RegisterForDBUpdate(callerID, fn)` (public API): it fires after every Auctionator full scan and incremental scan.
