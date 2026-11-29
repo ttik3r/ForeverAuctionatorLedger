@@ -87,12 +87,39 @@ function S.ItemName(name, itemID, link)
 end
 
 -- Icon texture for an item id or link; the question mark when unknown.
-function S.IconFor(x)
-  if x and C_Item and C_Item.GetItemIconByID then
+-- Mail-derived records carry only an item name: map names to ids from our postings
+-- (recorded with item ids), rebuilt when the data changes.
+local nameIDs
+A.Data.Subscribe(function() nameIDs = nil end)
+local function idForName(name)
+  if not nameIDs then
+    nameIDs = {}
+    if A.DB.ready then
+      for _, p in ipairs(A.Query.PostingList(A.DB.Get())) do
+        local n = p.itemName or (p.link and U.NameFromLink(p.link))
+        if n and p.itemID and not nameIDs[n] then nameIDs[n] = p.itemID end
+      end
+    end
+  end
+  return nameIDs[name]
+end
+
+local function iconOf(x)
+  if not x or not C_Item then return nil end
+  if C_Item.GetItemIconByID then
     local ok, icon = pcall(C_Item.GetItemIconByID, x)
     if ok and icon then return icon end
   end
-  return QUESTION
+  if type(x) == "string" and C_Item.GetItemInfoInstant then
+    local ok, _, _, _, _, icon = pcall(C_Item.GetItemInfoInstant, x)
+    if ok and icon then return icon end
+  end
+  return nil
+end
+
+-- Icon for an item id or link, else by name; the question mark when unknown.
+function S.IconFor(x, name)
+  return iconOf(x) or (name and (iconOf(idForName(name)) or iconOf(name))) or QUESTION
 end
 
 -- ## Frames ---------------------------------------------------------------------
@@ -460,6 +487,6 @@ function S.Icon(parent, size)
   f.tex:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
   f.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   f.edge = S.Border(f, { 1, 1, 1, 0.18 }, "OVERLAY")
-  function f:Set(x) self.tex:SetTexture(S.IconFor(x)) end
+  function f:Set(x, name) self.tex:SetTexture(S.IconFor(x, name)) end
   return f
 end
