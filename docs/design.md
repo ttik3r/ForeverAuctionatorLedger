@@ -27,25 +27,26 @@ Matching: postings stay "open" until sold, expired or cancelled. Mail is matched
 ### 2. Profit and loss
 - Net per sale = gross − AH cut − deposit for that sale's posting share.
 - Losses = deposits on expired and cancelled postings + cancel fees.
-- Cost basis per item (`Source/Ledger/Cost.lua`), first match wins: manual override (right-click an Items row or `/ahl cost <item> <gold|clear>`), weighted average of your own recorded purchases (all time, account-wide), Mastercraft's paid cost (`MastercraftDB.costs[Realm-Faction][itemID]`, read-only, layout unverified in game); "unknown" if none. Profit = gross - cut - deposits lost - cost x units sold. Profit shown only when cost basis is known.
+- Cost basis per item (`Source/Ledger/Cost.lua`), first match wins: manual override (right-click a Stats > By item row or `/ahl cost <item> <gold|clear>`), weighted average of your own recorded purchases (all time, account-wide), Mastercraft's paid cost (`MastercraftDB.costs[Realm-Faction][itemID]`, read-only, layout unverified in game); "unknown" if none. Profit = gross - cut - deposits lost - cost x units sold. Profit shown only when cost basis is known.
 - Views: per item (sold, sale rate = sold ÷ posted, avg sell price, avg cost, net profit, losses), per day/week/month, per character, totals.
 
-### 3. Deals
-- Deal check on Auctionator searches: listings below X% of Auctionator market price, or below your own average sell price minus cut, are highlighted.
-- "Flip list": items you've sold at a profit with good sale rate; one click creates an Auctionator shopping list (`CreateShoppingList`) with max prices = your target buy price.
+### 3. Sniper
+- Replaces the old Deals page. Flips are dropped: one trade's price is no fair value in a volatile market, so every "is this cheap" question is answered against the market value (see Market value below), never your own average.
+- Restock: items you sell well that are short of the stock level and listed at or below a share of their market value; one click creates an Auctionator shopping list (`CreateShoppingList`) with max prices = that share of market value.
+- A scan that searches the watchlist and lists what is below market value is planned (AHL-32); the page has a placeholder panel for it.
 - Buying is always a manual click (hardware event).
 
 ### 4. Money-making helpers
 - What sells: ranking by net profit per day and sale rate.
 - Post price hint: your historical sell price and sale rate at that price next to Auctionator's market price.
-- Restock list: items below a chosen stock level and still profitable → Auctionator shopping list.
+- Restock list: items below a chosen stock level and priced below market value → Auctionator shopping list.
 
 ## UI
 Two entry points, same views:
 - **Auctionator tab** "Ledger" in the AH window (`Auctionator.Tabs.Register`).
 - **Standalone window** from the minimap button and the addon compartment; works anywhere.
 
-Tabs inside: Summary · Sales · Purchases · Failed (expired/cancelled) · Items (P/L) · Deals · Settings. Lists use Auctionator-style sortable rows; filters for time range, character, house. CSV export from each list.
+Tabs inside: Desk · Activity · Market · Sniper · Stats (Settings behind the cog). Lists use Auctionator-style sortable rows; filters for time range, character, house. CSV export from each list.
 
 ## Data
 SavedVariables `AHLEDGER_DB`, account-wide:
@@ -69,7 +70,7 @@ AHLedger/
   Source/Core/            DB, migrations, config, slash commands
   Source/Recorder/        Posting hooks, mail parser, purchase events
   Source/Ledger/          Matching, P/L, aggregates
-  Source/Deals/           Deal checks, flip and restock lists
+  Source/Ledger/Restock.lua  Restock candidates and stock value (priced at market value)
   Source/Integration/     Auctionator.lua (only place that touches Auctionator)
   Source/UI/              Tab, standalone window, minimap button, lists
   Locales/                enUS first; mail subjects via Blizzard globals
@@ -77,7 +78,10 @@ AHLedger/
 
 Public API and the month archive: see `api.md`.
 
-Deals page modes (`Source/Ledger/Deals.lua`): Flips (profitable at the current price) and Restock (the same candidates with fewer than `settings.restockLevel` units in bags and bank; the shopping list "Ledger Restock" asks for the missing quantity at the target buy price). The page also shows the value of stock on hand at current Auctionator prices. Not built: deal flags on Auctionator's own search results (needs Auctionator internals, see Open questions).
+Sniper page modes (`Source/UI/SniperPage.lua`, `Source/Ledger/Restock.lua`): Restock and Crafts (`settings.sniperMode`, default Restock). Restock lists items with a 50% sale rate and 3 or more units sold in the range whose current Auctionator price is at or below `settings.restockBelow` (default 90%) of their market value and that you hold fewer than `settings.restockLevel` of (bags, bank and units still listed on the AH). The shopping list "Ledger Restock" asks for the missing quantity at max price = market value x `restockBelow`. Profit per unit = market value after the AH cut (recorded cut ratio, else 5%) minus the current price. The page also shows the value of stock on hand at market value. `page.scan` is the placeholder panel the listings scan (AHL-32) fills. Not built: deal flags on Auctionator's own search results (needs Auctionator internals, see Open questions).
+
+## Market value
+`Market.ComputeValue` (`Source/Ledger/Market.lua`, pure) is what the addon means by a fair price. Value = median of the daily closes of the last 14 days, one close per day: our recorder candle's close when the day has one, else Auctionator's daily low. With fewer than 3 such days it falls back to Auctionator's current price (`source = "current"`), or to what exists when there is no current price (`"thin"`). Volatility = median absolute deviation of the closes as a percent of the value (steady under 5%, moderate under 15%, volatile above). Typical daily volume = median of the per-day listed quantity (Auctionator's `available`, our candle's `a`). `Market.ValueOf(key, now)` reads the game's data and caches a minute; `Market.FairPrice(itemID)` returns just the value. Used by Restock, the stock value, the product price of Crafts (materials are priced at the current price first), the Market header and the tooltip line "Market value, volatility, daily volume" (Shift by default, selectable like the other lines). Public: `API.v1.GetMarketValue`.
 
 ## Time filters and wallet curve
 Global range: 7d, 30d, 90d, All as buttons; Session, Today and Reset (since the weekly reset) under "More" (`Market.RANGES`, `Query.RangeStart`). Session starts at login and survives `/reload` (`AHLEDGER_DB.sessionStart`). The weekly reset comes from `C_DateAndTime.GetSecondsUntilWeeklyReset()` when present, else the US schedule (Tuesday 15:00 UTC, to verify in game).
@@ -113,7 +117,7 @@ Goal: replace Journalator for auction house tracking. First reach parity on its 
 ### Past Journalator
 - Profit and loss per item: cost basis from your purchases, Mastercraft paid costs (`MastercraftDB.costs`), manual override; deposits and cut folded in.
 - Graphs: gold over time, daily net, sales per day, top items. Drawn with Blizzard line and texture APIs, no libraries.
-- Auctionator integration: market value of unsold stock, post price hint from your history, deal flags, flip and restock shopping lists.
+- Auctionator integration: market value (14-day median) of unsold stock, post price hint from your history, restock shopping lists.
 - Mastercraft integration: crafted cost basis, profit per recipe sold.
 - Account-wide views across characters and houses.
 
@@ -155,14 +159,14 @@ Auctionator keeps only a daily low and high per item, for 21 days by default. To
 ## UI v2: Trading desk (chosen 2026-11-29)
 Blizzard window frame and buttons outside (native feel); our own skin inside.
 
-Navigation: a top nav bar inside the frame: **Desk · Market · Activity · Items · Deals**. Range buttons 7d / 30d / 90d / All top-right, global to every page. Character and realm filters in one compact "Filters" dropdown; Import and Export in a gear menu. Same pages in the standalone window and the Auctionator tab.
+Navigation: a top nav bar inside the frame: **Desk · Activity · Market · Sniper · Stats**. Each tab answers one question: Desk how am I doing, Activity what happened, Market what is it worth and is it stable, Sniper what is for sale below market value, Stats where do I win and lose. `/ahl desk|activity|market|sniper|stats` opens a page. Range buttons 7d / 30d / 90d / All top-right, global to every page. Character and realm filters in one compact "Filters" dropdown; Import and Export in a gear menu. Same pages in the standalone window and the Auctionator tab.
 
 Pages:
 - **Desk** (default): 4 KPI tiles: Net (range, with change vs the previous period), Sold (gold and units), Sale rate, On the AH (gold listed in open postings, count, how many expire within 2 hours). Profit curve with daily net bars. Top movers (watchlist by % change, sparkline each; click opens Market). Recent activity, last 8 events (click opens Activity).
-- **Market**: the trading terminal (watchlist, chart, volume), restyled to the skin.
 - **Activity**: one feed for every event: time, type badge (Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange), item icon and quality-coloured name, quantity, unit price, signed amount, character. Filter chips per type, search, "Group by" none / type / character / day / month (replaces the Summary sub-tabs). CSV export.
-- **Items**: per-item P/L table with a 30-day price sparkline, a sale-rate bar, net, avg buy and sell. Click opens Market.
-- **Deals**: flip candidates from your own history (good sale rate, avg sell after cut above current price) with a target buy price; button to create an Auctionator shopping list (AHL-12).
+- **Market**: the trading terminal (watchlist, chart, volume), restyled to the skin. The header shows the market value, volatility and typical daily volume next to the price.
+- **Sniper**: Restock and Crafts modes plus a placeholder for the listings scan (see Sniper above). Crafts is temporary here; it moves to the profession window later (AHL-34).
+- **Stats**: master-detail (sections left, the selected one right). "By item" is the old Items table: per-item P/L with a 30-day price sparkline, sale-rate bar, net, avg buy and sell, deposits lost, profit; sortable, searchable, CSV, right-click for cost and tags, Shift-click opens Market. While By item is open the section list shrinks to an icon rail so the table gets the full detail pane (960 px window).
 
 Skin: dark panels (near-black, ~85% opacity) with 1 px muted-gold borders; small grey uppercase labels over large white numbers; green/red accents for money in/out; item icons in rows; sparklines drawn with `CreateLine`. Nav tabs are flat text with a gold underline for the selected page.
 
@@ -185,9 +189,9 @@ Implementation: `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.It
 `/ahl import journalator | tsm | undo`, or Settings > Data. Every import stamps its records with `imp` (a log id in `AHLEDGER_DB.imports`, last 20 kept) and the dedupe key in `importedKeys`; "Undo last import" removes exactly those records (live lists and month archive) and forgets the keys. Records imported before the log existed cannot be undone. The TSM importer (`Import/TSM.lua`) reads a pasted Accounting CSV: columns by header name (item/itemString, quantity, price per item in copper, otherPlayer, player, time, type, source), TSM3 column order without a header, only "Auction" source rows, a type column or the dialog's Sales/Purchases choice for the kind. Dedupe: stable key per row (identical rows in one file stay distinct) and a match against existing records of any origin (item, quantity, amount gross or net, within 2 hours). The CSV layout and whether TSM's sale price includes the AH cut are unverified against a real export; cut and deposit are left at 0.
 
 ## Item tags (reporting only)
-`AHLEDGER_DB.tags[name][itemKey]` (itemKey = itemID string, or `n:<name>` for name-only records), `Ledger/Tags.lua`. Create, rename and delete in Settings > Tags; tag an item from the Items page (right-click menu: cost, tag checkboxes, New tag). Filters > Tag limits every page (Desk, Market charts, Activity, Items, Deals, Stats) through `Query` (`extra.tagMatch`). Stats > Tags shows gross, net, profit (items with a known cost), sale rate and item count per tag. Tags are kept when records are erased and are reset only by deleting them. Tags never post or cancel anything.
+`AHLEDGER_DB.tags[name][itemKey]` (itemKey = itemID string, or `n:<name>` for name-only records), `Ledger/Tags.lua`. Create, rename and delete in Settings > Tags; tag an item from Stats > By item (right-click menu: cost, tag checkboxes, New tag). Filters > Tag limits every page (Desk, Market charts, Activity, Sniper, Stats) through `Query` (`extra.tagMatch`). Stats > Tags shows gross, net, profit (items with a known cost), sale rate and item count per tag. Tags are kept when records are erased and are reset only by deleting them. Tags never post or cancel anything.
 
-## Crafting profit (Deals > Crafts)
-`Recorder/Recipes.lua` caches recipe schematics (output, reagents, profession) into `AHLEDGER_DB.recipes` when a profession window opens (`TRADE_SKILL_SHOW`, `TRADE_SKILL_LIST_UPDATE`, or `/ahl craft scan`): `C_TradeSkillUI.GetAllRecipeIDs / GetRecipeSchematic / GetRecipeInfo`, every call guarded, learned recipes with at least one basic reagent only. `Ledger/Crafting.lua` prices them through a chain, first hit wins: Mastercraft (adapter `Integration/Mastercraft.lua`, only when loaded; OptionalDeps), Auctionator's public API (current price, then the last seen minimum), then our own cost basis and last recorded candle. The Crafts mode of the Deals page lists recipes by profit (materials, sale value after the AH cut, margin, how many you can make from what you hold, your own sale rate and units per day) and "Create shopping list" asks Auctionator for the missing materials of N crafts (Settings > General, default 5) of the top 15 profitable recipes. Works without Mastercraft.
+## Crafting profit (Sniper > Crafts)
+`Recorder/Recipes.lua` caches recipe schematics (output, reagents, profession) into `AHLEDGER_DB.recipes` when a profession window opens (`TRADE_SKILL_SHOW`, `TRADE_SKILL_LIST_UPDATE`, or `/ahl craft scan`): `C_TradeSkillUI.GetAllRecipeIDs / GetRecipeSchematic / GetRecipeInfo`, every call guarded, learned recipes with at least one basic reagent only. `Ledger/Crafting.lua` prices them through a chain, first hit wins: Mastercraft (adapter `Integration/Mastercraft.lua`, only when loaded; OptionalDeps), Auctionator's public API (current price, then the last seen minimum), the market value, then our own cost basis and last recorded candle. The product is priced market value first. The Crafts mode of the Sniper page lists recipes by profit (materials, sale value after the AH cut, margin, how many you can make from what you hold, your own sale rate and units per day) and "Create shopping list" asks Auctionator for the missing materials of N crafts (Settings > General, default 5) of the top 15 profitable recipes. Works without Mastercraft.
 
 Unverified until checked in game: the profession API names and shapes on Forever, Mastercraft's saved-variable layout (the adapter probes a few guesses; `/ahl craft probe` prints what it really holds), the Mastercraft addon folder name used in OptionalDeps, and whether Auctionator's search strings accept the quantity field. Auctionator already shows reagent cost in the profession window; the table here adds your own history and the shopping list.

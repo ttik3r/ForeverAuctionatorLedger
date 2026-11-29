@@ -170,19 +170,24 @@ function UI.CreateMarketView(parent, ctx)
   local head = S.Panel(right)
   head:SetPoint("TOPLEFT", right, "TOPLEFT", 0, 0)
   head:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, 0)
-  head:SetHeight(78)
+  head:SetHeight(96)
   local hicon = S.Icon(head, 34)
   hicon:SetPoint("LEFT", head, "LEFT", 10, 0)
   local nameFS = S.Text(head, S.FONT_TITLE)
   nameFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -9)
   local priceFS = S.Text(head, S.FONT_BIG)
-  priceFS:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 54, 27)
+  priceFS:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 54, 45)
   local changeFS = S.Text(head, S.FONT)
   changeFS:SetPoint("LEFT", priceFS, "RIGHT", 14, 0)
+  -- Market value line: 14-day median of daily closes, volatility and typical daily volume.
+  local valueFS = S.Text(head, S.FONT_SMALL, "LEFT")
+  valueFS:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 54, 27)
+  valueFS:SetPoint("RIGHT", head, "RIGHT", -10, 0)
+  valueFS:SetJustifyH("LEFT")
   -- Range stats on the bottom line of the header: High, Low, Avg supply, Sold/day.
   local statFS = S.Text(head, S.FONT_SMALL, "LEFT")
   statFS:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 54, 8)
-  statFS:SetWidth(420)
+  statFS:SetPoint("RIGHT", head, "RIGHT", -10, 0)
   statFS:SetJustifyH("LEFT")
 
   local modeButton = S.Button(head, "Line", 76, 22)
@@ -437,6 +442,19 @@ function UI.CreateMarketView(parent, ctx)
     return spec, points, recs
   end
 
+  -- "Market value 12g  Volatility 6% steady  Volume 340/day" (see Market.ComputeValue).
+  local function valueText(v, minDays)
+    if not v or not v.value then return S.Color("Market value", "muted") .. " " .. S.Color("not enough price data", "dim") end
+    local parts = { S.Color("Market value", "muted") .. " " .. S.Color(U.CoinsShort(v.value), "gold")
+      .. (v.source == "median" and "" or S.Color(string.format(" (current price, %d/%d days of history)", v.days, minDays), "dim")) }
+    if v.volatility then
+      local word, col = M.VolatilityLabel(v.volatility)
+      parts[#parts + 1] = S.Color("Volatility", "muted") .. " " .. S.Color(string.format("%.0f%% %s", v.volatility, word), col)
+    end
+    if v.volume then parts[#parts + 1] = S.Color("Volume", "muted") .. " " .. string.format("%.0f/day", v.volume) end
+    return table.concat(parts, "   ")
+  end
+
   local function cell(i, label, value)
     cells[i].label:SetText(label:upper())
     cells[i].value:SetText(value or S.Color("-", "dim"))
@@ -473,7 +491,7 @@ function UI.CreateMarketView(parent, ctx)
         cell(5, "Characters", tostring(#chars))
         cell(6, "Since", series[1] and date("%m/%d", series[1].t))
       end
-      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText("")
+      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText(""); valueFS:SetText("")
       chart.frame:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
       return
     end
@@ -492,7 +510,7 @@ function UI.CreateMarketView(parent, ctx)
       cell(4, "AH cut", S.Color(U.CoinsShort(T.cut), "red"))
       cell(5, "Purchases", S.Color(U.CoinsShort(T.spent), "red"))
       cell(6, "Net", S.Signed(T.net))
-      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText("")
+      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText(""); valueFS:SetText("")
       chart.frame:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
       return
     end
@@ -517,6 +535,7 @@ function UI.CreateMarketView(parent, ctx)
     else
       changeFS:SetText("")
     end
+    valueFS:SetText(valueText(M.ValueOf(sel, now, db), M.VALUE_MIN_DAYS))
     local R = M.RangeStats(points, startT, now)
     local function stat(label, v) return S.Color(label, "muted") .. " " .. (v or S.Color("-", "dim")) end
     statFS:SetText(table.concat({

@@ -1,32 +1,54 @@
--- Deals page: flip candidates from your own history (items that sell, where Auctionator's
--- price is below your average sell after the AH cut) and a button that turns them into an
--- Auctionator shopping list with the target buy price as the max price. The Restock mode keeps
--- the profitable ones that are short of the stock level and asks for the missing quantity. The Crafts
--- mode lists cached recipes by profit (Ledger/Crafting.lua) and builds a shopping list of the
--- missing materials.
+-- Sniper page: what is worth buying right now. Hosts, for now:
+--   * a placeholder panel (page.scan) where the listings scan will live: it searches the watchlist and
+--     shows listings below market value (not built yet);
+--   * Restock mode: items you sell well that are short of the stock level and priced at or below a
+--     share of their market value (Ledger/Restock.lua), as an Auctionator shopping list;
+--   * Crafts mode: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
+--     materials. Temporary here: it moves to the profession window later.
+-- Prices are compared with the market value (Market.ComputeValue), never with your own averages.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
-local Q, U, D = A.Query, A.Util, A.Deals
+local Q, U, R, M = A.Query, A.Util, A.Restock, A.Market
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
-function UI.CreateDealsPage(parent, ctx)
+local SCAN_H = 58
+
+function UI.CreateSniperPage(parent, ctx)
   local page = { rows = {} }
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
+  -- Scan placeholder: the seam for the listings scan. page.scan is the panel to fill.
+  local scan = S.Panel(f)
+  scan:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  scan:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+  scan:SetHeight(SCAN_H)
+  page.scan = scan
+  local scanBtn = S.ActionButton(scan, "Scan", 90, 24, function() end)
+  scanBtn:SetPoint("RIGHT", scan, "RIGHT", -12, 0)
+  scanBtn:SetEnabled(false)
+  page.scanButton = scanBtn
+  local scanTitle = S.Text(scan, S.FONT_NORMAL, "LEFT", C.accent)
+  scanTitle:SetPoint("TOPLEFT", scan, "TOPLEFT", 12, -10)
+  scanTitle:SetText("Scan for deals")
+  local scanText = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
+  scanText:SetPoint("TOPLEFT", scanTitle, "BOTTOMLEFT", 0, -4)
+  scanText:SetPoint("RIGHT", scanBtn, "LEFT", -12, 0)
+  scanText:SetWordWrap(true)
+  scanText:SetText("Coming soon: one click searches your watchlist at the Auction House and lists what is for sale below market value, with the profit after the AH cut.")
+
   local bar = CreateFrame("Frame", nil, f)
-  bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-  bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+  bar:SetPoint("TOPLEFT", scan, "BOTTOMLEFT", 0, -8)
+  bar:SetPoint("TOPRIGHT", scan, "BOTTOMRIGHT", 0, -8)
   bar:SetHeight(30)
   local create = S.ActionButton(bar, "Create shopping list", 150, 24, function() page:CreateList() end) -- primary action
   create:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
   local modes = {}
-  for i, m in ipairs({ { "flips", "Flips" }, { "restock", "Restock" }, { "crafts", "Crafts" } }) do
+  for i, m in ipairs({ { "restock", "Restock" }, { "crafts", "Crafts" } }) do
     local b = S.Button(bar, m[2], 70, 24, function() page:SetMode(m[1]) end)
-    if i == 1 then b:SetPoint("LEFT", bar, "LEFT", 0, 0)
-    else b:SetPoint("LEFT", i == 2 and modes.flips or modes.restock, "RIGHT", 4, 0) end
+    if i == 1 then b:SetPoint("LEFT", bar, "LEFT", 0, 0) else b:SetPoint("LEFT", modes.restock, "RIGHT", 4, 0) end
     modes[m[1]] = b
   end
   page.modes = modes
@@ -38,32 +60,36 @@ function UI.CreateDealsPage(parent, ctx)
   page.info = info
 
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
+  local function perDay(r)
+    return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or S.Color("-", "dim")
+  end
+  local function dim(v) return v and v > 0 and tostring(v) or S.Color("-", "dim") end
+  local function openMarket(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
+
   local cols = {
     { key = "itemName", title = "Item", weight = 30, firstAsc = true, kind = "item" },
-    { key = "current", title = "Current price", width = 88, align = "RIGHT", text = function(r) return money(r.current) end },
-    { key = "avgSell", title = "Your avg sell", width = 88, align = "RIGHT", text = function(r) return money(r.avgSell) end },
-    { key = "target", title = "Target buy", width = 88, align = "RIGHT",
+    { key = "value", title = "Market value", width = 84, align = "RIGHT", text = function(r) return money(r.value) end },
+    { key = "current", title = "Current price", width = 84, align = "RIGHT", text = function(r) return money(r.current) end },
+    { key = "vsValue", title = "vs value", width = 60, align = "RIGHT",
+      text = function(r) return S.Color(string.format("%+.0f%%", (r.current / r.value - 1) * 100), "green") end },
+    { key = "target", title = "Target buy", width = 84, align = "RIGHT",
       text = function(r) return S.Color(U.CoinsShort(r.target), "gold") end },
-    { key = "profit", title = "Profit / unit", width = 88, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
-    { key = "held", title = "Held", width = 56, align = "RIGHT",
-      text = function(r) return r.held and tostring(r.held) or S.Color("-", "dim") end },
-    { key = "listed", title = "Listed", width = 56, align = "RIGHT",
-      text = function(r) return (r.listed or 0) > 0 and tostring(r.listed) or S.Color("-", "dim") end },
-    { key = "need", title = "Need", width = 56, align = "RIGHT",
+    { key = "profit", title = "Profit / unit", width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
+    { key = "held", title = "Held", width = 50, align = "RIGHT", text = function(r) return r.held and tostring(r.held) or S.Color("-", "dim") end },
+    { key = "listed", title = "Listed", width = 50, align = "RIGHT", text = function(r) return dim(r.listed) end },
+    { key = "need", title = "Need", width = 50, align = "RIGHT",
       text = function(r) return r.need and S.Color(tostring(r.need), "gold") or S.Color("-", "dim") end },
     { key = "saleRate", title = "Sale rate", width = 100, kind = "bar", value = function(r) return r.saleRate end },
-    { key = "perDay", title = "/day", width = 50, align = "RIGHT",
-      text = function(r) return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or S.Color("-", "dim") end },
-    { key = "soldQty", title = "Sold", width = 48, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
+    { key = "perDay", title = "/day", width = 46, align = "RIGHT", text = perDay },
   }
   local list = UI.CreateList(f, cols, { sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
-    onClick = function(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end,
-    onItemOpen = function(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end,
+    onClick = openMarket, onItemOpen = openMarket,
     onTooltip = function(d, tip)
-      tip:AddLine(string.format("After the AH cut you get %s per unit; target buy leaves a %.0f%% margin.",
-        U.Coins(d.afterCut, true), d.margin * 100), 0.8, 0.8, 0.8, true)
+      tip:AddLine(" ")
+      tip:AddLine(string.format("Market value %s. After the AH cut you get %s per unit; the list buys at up to %s (%.0f%% of value).",
+        U.Coins(d.value, true), U.Coins(d.afterCut, true), U.Coins(d.target, true), d.below * 100), 0.8, 0.8, 0.8, true)
     end,
-    emptyText = "Nothing to show: items need a 50% sale rate and 3 or more sold in this range" })
+    emptyText = "Nothing below market value right now: items need a 50% sale rate, 3 or more sold in this range and a price history" })
   list.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
   list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   page.list = list
@@ -80,8 +106,7 @@ function UI.CreateDealsPage(parent, ctx)
     { key = "canCraft", title = "Make", width = 56, align = "RIGHT",
       text = function(r) return r.canCraft > 0 and S.Color(tostring(r.canCraft), "gold") or S.Color("0", "dim") end },
     { key = "saleRate", title = "Sale rate", width = 100, kind = "bar", value = function(r) return r.saleRate end },
-    { key = "perDay", title = "/day", width = 50, align = "RIGHT",
-      text = function(r) return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or S.Color("-", "dim") end },
+    { key = "perDay", title = "/day", width = 50, align = "RIGHT", text = perDay },
   }
   local clist = UI.CreateList(f, ccols, { sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
     onClick = function(d) ctx.Go("market", tostring(d.itemID)) end,
@@ -99,13 +124,10 @@ function UI.CreateDealsPage(parent, ctx)
   clist.frame:Hide()
   page.clist = clist
 
-  local function mode()
-    local m = UI.Settings().dealsMode
-    return (m == "restock" or m == "crafts") and m or "flips"
-  end
+  local function mode() return UI.Settings().sniperMode == "crafts" and "crafts" or "restock" end
 
   function page:SetMode(m)
-    UI.Settings().dealsMode = m
+    UI.Settings().sniperMode = m
     self:Refresh()
   end
 
@@ -115,38 +137,33 @@ function UI.CreateDealsPage(parent, ctx)
     return ok and n or nil
   end
 
+  local function currentOf(id) return id and (H.Current(id) or H.PriceByKey(tostring(id))) or nil end
+
   function page:Candidates()
     local db, now = A.DB.Get(), time()
     local rows = Q.Items(db, UI.Range(), UI.state.char, now, ctx.Extra(), "net", false)
     local nameToID = {}
-    for _, it in ipairs(select(2, A.Market.OurItems(db, now))) do
+    for _, it in ipairs(select(2, M.OurItems(db, now))) do
       if it.itemID and it.name then nameToID[it.name] = it.itemID end
     end
     for _, r in ipairs(rows) do r.itemID = r.itemID or nameToID[r.itemName] end
-    local cands = D.Candidates(rows, function(r)
-      return r.itemID and (H.Current(r.itemID) or H.PriceByKey(tostring(r.itemID))) or nil
-    end, { margin = D.Margin(UI.Settings()) })
+    local cands = R.Candidates(rows, function(r) return M.FairPrice(r.itemID, now) end,
+      function(r) return currentOf(r.itemID) end, { below = R.Below(UI.Settings()) })
     -- Units still listed on the AH count as stock: an item you just posted is not "out".
     local listed = Q.ListedQty(db, now, UI.state.char, ctx.Extra())
     local function listedOf(r) return (r.itemID and listed.byID[r.itemID]) or listed.byName[r.itemName] or 0 end
-    if mode() == "restock" then
-      cands = D.Restock(cands, function(c) return (held(c) or 0) + listedOf(c) end, D.RestockLevel(UI.Settings()))
-      for _, c in ipairs(cands) do c.listed = listedOf(c); c.held = math.max(0, c.held - c.listed) end
-    else
-      for _, c in ipairs(cands) do c.held = held(c); c.listed = listedOf(c) end
-    end
+    cands = R.Short(cands, function(c) return (held(c) or 0) + listedOf(c) end, R.Level(UI.Settings()))
+    for _, c in ipairs(cands) do c.listed = listedOf(c); c.held = math.max(0, c.held - c.listed) end
     return Q.Sort(cands, list.sortKey, list.sortAsc)
   end
 
-  -- "worth 12g in 8 items" for everything we trade that is in bags or bank, at current prices.
+  -- "worth 12g in 8 items" for everything we trade that is in bags or bank, at market value.
   function page:StockText()
     local db, now = A.DB.Get(), time()
-    local items = select(2, A.Market.OurItems(db, now))
-    local R = D.StockValue(items, held, function(it)
-      return it.itemID and (H.Current(it.itemID) or H.PriceByKey(tostring(it.itemID))) or nil
-    end)
-    if R.items == 0 then return "none" end
-    return string.format("worth %s in %d %s", U.CoinsShort(R.value), R.items, R.items == 1 and "item" or "items")
+    local items = select(2, M.OurItems(db, now))
+    local S2 = R.StockValue(items, held, function(it) return M.FairPrice(it.itemID, now) end)
+    if S2.items == 0 then return "none" end
+    return string.format("worth %s in %d %s", U.CoinsShort(S2.value), S2.items, S2.items == 1 and "item" or "items")
   end
 
   local function heldOfID(id)
@@ -158,8 +175,9 @@ function UI.CreateDealsPage(parent, ctx)
   function page:CraftRows()
     local db, now = A.DB.Get(), time()
     local items = Q.Items(db, "all", UI.state.char, now, ctx.Extra(), "net", false)
-    local priceOf = A.Crafting.PriceChain(A.Crafting.DefaultSources(db))
-    local rows = A.Crafting.Rows(db, priceOf, items, heldOfID, function(id) return A.Market.NameOf(id) end)
+    local src = A.Crafting.DefaultSources(db)
+    local rows = A.Crafting.Rows(db, A.Crafting.PriceChain(src), items, heldOfID, function(id) return M.NameOf(id) end,
+      A.Crafting.PriceChain(src, A.Crafting.SELL_ORDER))
     return Q.Sort(rows, clist.sortKey, clist.sortAsc)
   end
 
@@ -168,8 +186,8 @@ function UI.CreateDealsPage(parent, ctx)
     local loaded = A.Mastercraft.Loaded()
     local where = loaded and "known recipes from Mastercraft plus any profession window you open"
       or "open each profession window to add more"
-    return string.format("%d recipes (%s). Prices: %s > Auctionator > yours. The list asks for %d crafts of the top profitable recipes.",
-      n, where, loaded and "Mastercraft" or "(no Mastercraft)", A.Crafting.Batch(UI.Settings()))
+    return string.format("%d recipes (%s). Materials at the current price, the product at market value. The list asks for %d crafts of the top profitable recipes.",
+      n, where, A.Crafting.Batch(UI.Settings()))
   end
 
   function page:Refresh()
@@ -177,7 +195,7 @@ function UI.CreateDealsPage(parent, ctx)
     local crafts = mode() == "crafts"
     list.frame:SetShown(not crafts)
     clist.frame:SetShown(crafts)
-    modes.flips:SetSelected(mode() == "flips"); modes.restock:SetSelected(crafts == false and mode() == "restock")
+    modes.restock:SetSelected(not crafts)
     modes.crafts:SetSelected(crafts)
     if crafts then
       self.rows = self:CraftRows()
@@ -185,25 +203,18 @@ function UI.CreateDealsPage(parent, ctx)
       info:SetText(self:CraftInfo())
       local missing = A.Crafting.Missing(self.rows, A.Crafting.Batch(UI.Settings()), heldOfID)
       create:SetEnabled(#missing > 0 and H.CanCreateShoppingList())
-      self.status = nil
       return
     end
     self.rows = self:Candidates()
     list:SetRows(self.rows)
-    local margin = D.Margin(UI.Settings())
-    modes.flips:SetSelected(mode() == "flips"); modes.restock:SetSelected(mode() == "restock")
-    local what = mode() == "restock"
-      and string.format("Profitable items with fewer than %d on hand (bags, bank and listed on the AH); the list asks for the missing amount.",
-        D.RestockLevel(UI.Settings()))
-      or "Items you sell well that Auctionator prices below your average sell after the AH cut."
-    info:SetText(string.format("%s Target buy leaves a %.0f%% margin. Stock on hand: %s.", what, margin * 100, self:StockText()))
+    info:SetText(string.format("Items you sell well, priced at or below %.0f%% of market value (14-day median), with fewer than %d on hand (bags, bank, listed). The list asks for the missing amount. Stock on hand: %s.",
+      R.Below(UI.Settings()) * 100, R.Level(UI.Settings()), self:StockText()))
     create:SetEnabled(#self.rows > 0 and H.CanCreateShoppingList())
-    self.status = nil
   end
 
   function page:CreateCraftList()
     local missing = A.Crafting.Missing(self.rows, A.Crafting.Batch(UI.Settings()), heldOfID)
-    local specs, skipped = A.Crafting.ShoppingSpecs(missing, function(id) return A.Market.NameOf(id) end)
+    local specs, skipped = A.Crafting.ShoppingSpecs(missing, function(id) return M.NameOf(id) end)
     if #specs == 0 then
       info:SetText(S.Color(skipped > 0 and "Material names are not loaded yet, try again in a moment." or "Nothing to buy.", "orange"))
       return
@@ -222,14 +233,12 @@ function UI.CreateDealsPage(parent, ctx)
   function page:CreateList()
     if mode() == "crafts" then return self:CreateCraftList() end
     if #self.rows == 0 then return end
-    local restock = mode() == "restock"
-    local name = restock and D.RESTOCK_LIST_NAME or D.LIST_NAME
     local specs = {}
-    for _, c in ipairs(self.rows) do specs[#specs + 1] = restock and D.RestockSpec(c) or D.SearchSpec(c) end
-    local n, err = H.CreateShoppingList(name, specs)
+    for _, c in ipairs(self.rows) do specs[#specs + 1] = R.Spec(c) end
+    local n, err = H.CreateShoppingList(R.LIST_NAME, specs)
     if n then
-      A.Print(string.format("shopping list \"%s\" created in Auctionator with %d items", name, n))
-      info:SetText(S.Color(string.format("Created the Auctionator shopping list \"%s\" with %d items.", name, n), "green"))
+      A.Print(string.format("shopping list \"%s\" created in Auctionator with %d items", R.LIST_NAME, n))
+      info:SetText(S.Color(string.format("Created the Auctionator shopping list \"%s\" with %d items.", R.LIST_NAME, n), "green"))
     else
       A.Print("could not create the shopping list: " .. tostring(err))
       info:SetText(S.Color("Could not create the shopping list: " .. tostring(err), "red"))
@@ -247,10 +256,10 @@ function UI.CreateDealsPage(parent, ctx)
       return Q.CSV({ "Product", "Materials", "Sells for", "Profit", "Margin %", "Can make", "Sale rate %", "Per day" }, lines)
     end
     for _, c in ipairs(self:Candidates()) do
-      lines[#lines + 1] = { c.itemName, c.current, c.avgSell, c.target, c.profit, c.held, c.listed, c.need,
+      lines[#lines + 1] = { c.itemName, c.value, c.current, c.target, c.profit, c.held, c.listed, c.need,
         string.format("%.1f", c.saleRate * 100), c.perDay and string.format("%.2f", c.perDay) or "", c.soldQty }
     end
-    return Q.CSV({ "Item", "Current price", "Avg sell", "Target buy", "Profit per unit", "Held", "Listed", "Need", "Sale rate %", "Per day", "Sold" }, lines)
+    return Q.CSV({ "Item", "Market value", "Current price", "Target buy", "Profit per unit", "Held", "Listed", "Need", "Sale rate %", "Per day", "Sold" }, lines)
   end
 
   return page

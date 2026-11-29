@@ -24,7 +24,7 @@ Source/Ledger/Inventory.lua
 Source/Ledger/Tags.lua
 Source/Ledger/Crafting.lua
 Source/Ledger/Indicators.lua
-Source/Ledger/Deals.lua
+Source/Ledger/Restock.lua
 Source/Ledger/Destroy.lua
 Source/Integration/AuctionatorHistory.lua
 Source/Integration/Mastercraft.lua
@@ -50,8 +50,7 @@ Source/UI/Chart.lua
 Source/UI/DeskPage.lua
 Source/UI/MarketView.lua
 Source/UI/ActivityPage.lua
-Source/UI/ItemsPage.lua
-Source/UI/DealsPage.lua
+Source/UI/SniperPage.lua
 Source/UI/StatsPage.lua
 Source/UI/LedgerView.lua
 Source/UI/Window.lua

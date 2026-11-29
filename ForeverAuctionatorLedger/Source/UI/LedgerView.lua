@@ -1,5 +1,5 @@
 -- The ledger shell shared by the standalone window and the Auctionator tab: a top nav bar
--- (Desk, Market, Activity, Items, Deals, Stats), the global range buttons, a Filters menu and a gear
+-- (Desk, Activity, Market, Sniper, Stats), the global range buttons, a Filters menu and a gear
 -- menu, with the current page below.
 local A = AHLedger
 local UI = A.UI
@@ -12,10 +12,9 @@ local NAV_H = 32
 
 local PAGES = {
   { key = "desk", label = "Desk", make = "CreateDeskPage" },
-  { key = "market", label = "Market", make = "CreateMarketView" },
   { key = "activity", label = "Activity", make = "CreateActivityPage" },
-  { key = "items", label = "Items", make = "CreateItemsPage" },
-  { key = "deals", label = "Deals", make = "CreateDealsPage" },
+  { key = "market", label = "Market", make = "CreateMarketView" },
+  { key = "sniper", label = "Sniper", make = "CreateSniperPage" },
   { key = "stats", label = "Stats", make = "CreateStatsPage" },
 }
 UI.PAGES = PAGES

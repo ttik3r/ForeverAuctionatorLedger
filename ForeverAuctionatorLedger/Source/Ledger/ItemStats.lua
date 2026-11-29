@@ -159,7 +159,71 @@ function IS.MarketFor(dbKey, period, cfg, now)
   end) or nil
 end
 
--- Post price hint for an item from the last D.HINT_DAYS days of records (see Deals.PostHint).
+-- ## Post price hint (Hint below is the cached lookup)
+-- From your own closed postings of one item: what price it sold at, how fast, and how postings
+-- above and below that price fared. sales/failures: records of the item; postings: the item's
+-- postings (any state). Returns nil without sales, else
+-- { price (median unit price of the last IS.HINT_SALES sales), low, high, n (sales used),
+--   hours (median hours from posting to sale, nil when unmatched),
+--   atOrBelow = { rate, units }, above = { rate, units } } (rate/units nil without closed postings there).
+IS.HINT_SALES = 15
+
+local function median(list)
+  if #list == 0 then return nil end
+  table.sort(list)
+  local n = #list
+  if n % 2 == 1 then return list[(n + 1) / 2] end
+  return (list[n / 2] + list[n / 2 + 1]) / 2
+end
+
+function IS.PostHint(sales, failures, postings)
+  local list = {}
+  for _, r in ipairs(sales or {}) do
+    if (r.qty or 0) > 0 then list[#list + 1] = r end
+  end
+  if #list == 0 then return nil end
+  table.sort(list, function(a, b)
+    if (a.t or 0) ~= (b.t or 0) then return (a.t or 0) > (b.t or 0) end
+    return (a.id or 0) > (b.id or 0)
+  end)
+  local byId = {}
+  for _, p in ipairs(postings or {}) do byId[p.id] = p end
+  local prices, waits = {}, {}
+  for i = 1, math.min(#list, IS.HINT_SALES) do
+    local r = list[i]
+    prices[#prices + 1] = math.floor((r.gross or 0) / r.qty)
+    local p = r.postingId and byId[r.postingId]
+    if p and p.t and r.t and r.t >= p.t then waits[#waits + 1] = (r.t - p.t) / 3600 end
+  end
+  local hint = { n = #prices, hours = median(waits) }
+  local lo, hi = prices[1], prices[1]
+  for _, v in ipairs(prices) do lo = math.min(lo, v); hi = math.max(hi, v) end
+  hint.low, hint.high = lo, hi
+  hint.price = math.floor(median(prices))
+  -- How closed postings fared by price tier.
+  local soldBy, lostBy = {}, {}
+  for _, r in ipairs(sales or {}) do
+    if r.postingId then soldBy[r.postingId] = (soldBy[r.postingId] or 0) + (r.qty or 0) end
+  end
+  for _, r in ipairs(failures or {}) do
+    if r.postingId then lostBy[r.postingId] = (lostBy[r.postingId] or 0) + (r.qty or 0) end
+  end
+  local tiers = { atOrBelow = { sold = 0, lost = 0 }, above = { sold = 0, lost = 0 } }
+  for _, p in ipairs(postings or {}) do
+    if p.state ~= "open" and p.state ~= "pending" and p.unit then
+      local t = p.unit <= hint.price and tiers.atOrBelow or tiers.above
+      t.sold = t.sold + (soldBy[p.id] or 0)
+      t.lost = t.lost + (lostBy[p.id] or 0)
+    end
+  end
+  for key, t in pairs(tiers) do
+    local units = t.sold + t.lost
+    hint[key] = { units = units > 0 and units or nil, rate = units > 0 and t.sold / units or nil }
+  end
+  return hint
+end
+
+-- Post price hint for an item from the last IS.HINT_DAYS days of records (see IS.PostHint).
 IS.HINT_DAYS = 90
 function IS.Hint(db, item, now)
   return IS.Cached("h|" .. IS.ItemKey(item), now, function()
@@ -171,7 +235,7 @@ function IS.Hint(db, item, now)
         posts[#posts + 1] = p
       end
     end
-    return A.Deals.PostHint(recs.sales, recs.failures, posts) or false
+    return IS.PostHint(recs.sales, recs.failures, posts) or false
   end) or nil
 end
 

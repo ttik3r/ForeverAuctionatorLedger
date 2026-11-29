@@ -28,11 +28,11 @@ local function defaults()
   }
 end
 
--- UI v2: one global range for every page, five pages. Old keys map to the closest new one.
-DB.PAGE_KEYS = { "desk", "market", "activity", "items", "deals" }
+-- One global range for every page, five pages. Old keys map to the closest new one.
+DB.PAGE_KEYS = { "desk", "activity", "market", "sniper", "stats" }
 local RANGE_OK = { session = true, today = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, reset = true, all = true }
 local PAGE_MAP = { summary = "desk", sales = "activity", purchases = "activity", postings = "activity",
-  failures = "activity" }
+  failures = "activity", items = "stats", deals = "sniper" }
 
 -- Skins (UI/Themes.lua): settings.skin names one; missing or unknown becomes the default.
 DB.SKIN_KEYS = { "stone", "midnight", "blizzard", "tritone" }
@@ -47,10 +47,14 @@ function DB.MigrateSettings(s)
   local r = s.range
   if not RANGE_OK[r] then r = RANGE_OK[s.marketRange] and s.marketRange or nil end
   s.range, s.marketRange = r, nil
+  if s.defaultTab == "items" then s.statsSection = "items" end -- Items became Stats > By item
   local tab = PAGE_MAP[s.defaultTab] or s.defaultTab
   local valid = false
   for _, k in ipairs(DB.PAGE_KEYS) do if k == tab then valid = true end end
   s.defaultTab = valid and tab or nil
+  -- Flips are gone; Deals modes became Sniper modes (restock / crafts).
+  if s.sniperMode == nil and s.dealsMode == "crafts" then s.sniperMode = "crafts" end
+  s.dealsMode, s.flipMargin = nil, nil
 end
 
 local function migrate(db)
