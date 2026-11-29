@@ -134,3 +134,19 @@ Auctionator keeps only a daily low and high per item, for 21 days by default. To
 - Implemented in `Source/Recorder/Prices.lua`; the Auctionator call lives in the `H.RegisterForDBUpdate` adapter. One pass per update callback, 200 items per frame; an update during a pass queues exactly one more pass. Tracked = traded items + `settings.watchlist` pins; `settings.recordAllPrices` adds every key (no per-day available quantity then). `/ahl prices` shows counts and last pass time. Pruned once per login to `settings.candleDays` (365).
 - Charts use our candle when it has n ≥ 2 (`Market.Series` sets open/close/high/low/samples; the line chart plots close), else fall back to Auctionator's low/high range bar and daily low. Candle mode draws wick + body (green close >= open). Candle quality depends on how often Auctionator scans in a day: show the sample count in the hover tooltip.
 - Our own sales are real trade prices: overlay them as markers, and offer a "your trades" line.
+
+## UI v2: Trading desk (chosen 2026-11-29)
+Replaces the Journalator-style six bottom tabs, which read as a copy. Blizzard window frame and buttons outside (native feel); our own skin inside.
+
+Navigation: a top nav bar inside the frame: **Desk · Market · Activity · Items · Deals**. Range buttons 7d / 30d / 90d / All top-right, global to every page. Character and realm filters in one compact "Filters" dropdown; Import and Export in a gear menu. Same pages in the standalone window and the Auctionator tab.
+
+Pages:
+- **Desk** (default): 4 KPI tiles: Net (range, with change vs the previous period), Sold (gold and units), Sale rate, On the AH (gold listed in open postings, count, how many expire within 2 hours). Profit curve with daily net bars. Top movers (watchlist by % change, sparkline each; click opens Market). Recent activity, last 8 events (click opens Activity).
+- **Market**: the trading terminal (watchlist, chart, volume), restyled to the skin.
+- **Activity**: one feed for every event: time, type badge (Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange), item icon and quality-coloured name, quantity, unit price, signed amount, character. Filter chips per type, search, "Group by" none / type / character / day / month (replaces the Summary sub-tabs). CSV export.
+- **Items**: per-item P/L table with a 30-day price sparkline, a sale-rate bar, net, avg buy and sell. Click opens Market.
+- **Deals**: flip candidates from your own history (good sale rate, avg sell after cut above current price) with a target buy price; button to create an Auctionator shopping list (AHL-12).
+
+Skin: dark panels (near-black, ~85% opacity) with 1 px muted-gold borders; small grey uppercase labels over large white numbers; green/red accents for money in/out; item icons in rows; sparklines drawn with `CreateLine`. Nav tabs are flat text with a gold underline for the selected page.
+
+Iterate in the browser playground (`playground/`) before deploying.
