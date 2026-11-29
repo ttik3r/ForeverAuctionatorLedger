@@ -17,6 +17,7 @@ local function defaults()
     soldNotices = {},  -- {itemName, t, char}
     seenMail = {},     -- [key] = t
     pendingPurchase = {}, -- {t, event, char}
+    importedKeys = {}, -- [key] = true, records imported from Journalator
   }
 end
 

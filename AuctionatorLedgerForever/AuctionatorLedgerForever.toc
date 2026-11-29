@@ -3,6 +3,7 @@
 ## Notes: Tracks auction house postings, sales, purchases, expiries and cancels, with the real AH cut and deposits.
 ## Version: 0.1.0
 ## Dependencies: Auctionator
+## OptionalDeps: Journalator
 ## SavedVariables: AHLEDGER_DB
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 ## AddonCompartmentFunc: AHLedger_OnAddonCompartmentClick
@@ -13,6 +14,7 @@ Source/Core/Data.lua
 Source/Core/DB.lua
 Source/Ledger/Match.lua
 Source/Ledger/Query.lua
+Source/Import/Journalator.lua
 Source/Recorder/Posting.lua
 Source/Recorder/System.lua
 Source/Recorder/Purchase.lua

@@ -18,7 +18,7 @@ function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subj
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
 for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Recorder/Posting",
-  "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Core/Slash" }) do
+  "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Core/Slash" }) do
   dofile("AuctionatorLedgerForever/Source/" .. f .. ".lua")
 end
 
@@ -279,6 +279,128 @@ A.SlashHandler("dump 5"); A.SlashHandler("stats"); A.SlashHandler("reset")
 eq(AHLEDGER_DB.nextId > 1, true, "reset needs confirm")
 A.SlashHandler("reset confirm")
 eq(AHLEDGER_DB.nextId, 1, "reset done")
+
+-- Journalator import (made-up, already-decoded data)
+local function src(char) return { character = char or "Hero", realm = "Realm", faction = "Alliance" } end
+local function fixture()
+  return { { id = "Logs-1", logs = {
+    Posting = {
+      { itemName = "Tin Ore", buyout = 100, count = 10, deposit = 20, time = NOW - 9000, source = src(),
+        itemLink = "|cffffffff|Hitem:2771::::::::|h[Tin Ore]|h|r" },
+      { itemName = "Copper Ore", buyout = 50, count = 5, deposit = 10, time = NOW - 8000, source = src() },
+      { itemName = "Rune Sword", buyout = 900, bid = 800, count = 1, deposit = 7, time = NOW - 7000, source = src() },
+      { itemName = "Linen Cloth", buyout = 30, count = 4, deposit = 8, time = NOW - 6000, source = src("Alt") },
+    },
+    Invoices = {
+      { invoiceType = "seller", itemName = "Tin Ore", count = 10, value = 1000, deposit = 20, consignment = 50,
+        time = NOW - 5000, source = src(), playerName = "Buyer" },
+      { invoiceType = "buyer", itemName = "Silk Cloth", count = 4, value = 400, deposit = 0, consignment = 0,
+        time = NOW - 4000, source = src(), playerName = "Seller" },
+    },
+    Failures = {
+      { failedType = "expired", itemName = "Copper Ore", count = 5, time = NOW - 3000, source = src() },
+      { failedType = "cancelled", itemName = "Rune Sword", count = 1, time = NOW - 2900, source = src() },
+      { failedType = "expired", itemName = "Mystery", count = 2, time = NOW - 2800, source = src() },
+    },
+  } } }
+end
+
+fresh()
+local J = A.JImport
+local plan = J.Map(fixture())
+eq(plan.stats.sales, 1, "j sales"); eq(plan.stats.purchases, 1, "j purchases")
+eq(plan.stats.postings, 4, "j postings"); eq(plan.stats.failures, 3, "j failures")
+J.Import(fixture())
+local db = AHLEDGER_DB
+eq(#db.sales, 1, "j db sales"); eq(#db.purchases, 1, "j db purchases"); eq(#db.failures, 3, "j db failures")
+local sale = db.sales[1]
+eq(sale.gross, 1000, "j gross"); eq(sale.cut, 50, "j cut"); eq(sale.depositBack, 20, "j depositBack")
+eq(sale.buyer, "Buyer", "j buyer"); eq(sale.char, "Hero-Realm", "j char"); eq(sale.house, "Realm-Alliance", "j house")
+eq(sale.src, "journalator", "j src"); eq(sale.t, NOW - 5000, "j t"); eq(sale.qty, 10, "j qty")
+eq(sale.link ~= nil, true, "j link from posting"); eq(sale.itemID, 2771, "j itemID")
+eq(db.purchases[1].price, 400, "j price"); eq(db.purchases[1].unit, 100, "j unit"); eq(db.purchases[1].seller, "Seller", "j seller")
+local byName = {}
+for _, f in ipairs(db.failures) do byName[f.itemName] = f end
+eq(byName["Copper Ore"].kind, "expired", "j expired"); eq(byName["Copper Ore"].depositLost, 10, "j depositLost derived")
+eq(byName["Rune Sword"].kind, "cancelled", "j cancelled"); eq(byName["Rune Sword"].depositLost, 7, "j cancel depositLost")
+eq(byName["Mystery"].depositLost, nil, "j depositLost unknown")
+local states, units, np = {}, {}, 0
+for _, p in pairs(db.postings) do
+  np = np + 1; states[p.itemName] = p.state; units[p.itemName] = p.unit
+  eq(p.remaining, 0, "j posting remaining"); eq(p.src, "journalator", "j posting src")
+end
+eq(np, 4, "j posting count")
+eq(states["Tin Ore"], "sold", "j state sold"); eq(states["Copper Ore"], "expired", "j state expired")
+eq(states["Rune Sword"], "cancelled", "j state cancelled"); eq(states["Linen Cloth"], "imported", "j state imported")
+eq(units["Tin Ore"], 100, "j commodity unit"); eq(units["Rune Sword"], 900, "j item unit")
+eq(sale.postingId ~= nil and db.postings[sale.postingId].itemName == "Tin Ore", true, "j sale postingId")
+-- Imported postings never open: no future mail can match them
+eq(A.Match.FindOpen("Tin Ore", "Hero-Realm", 1), nil, "j FindOpen tin")
+eq(A.Match.FindOpen("Linen Cloth", "Alt-Realm", 1), nil, "j FindOpen linen")
+eq(A.Match.FindOpen("Copper Ore", "Hero-Realm", 1), nil, "j FindOpen copper")
+A.Match.RecordSale({ itemName = "Linen Cloth", qty = 4, gross = 10, cut = 1, depositBack = 0, t = NOW, char = "Alt-Realm" })
+eq(db.sales[#db.sales].postingId, nil, "j future sale not matched to imported posting")
+-- Totals include imported records
+local JT = A.Query.Totals(db, "all", nil, NOW)
+eq(JT.gross, 1010, "j totals gross"); eq(JT.depositPaid, 45, "j totals deposits")
+-- Run twice: nothing new
+local before = { #db.sales, #db.purchases, #db.failures, np }
+local plan2 = J.Map(fixture())
+eq(plan2.stats.dup, 9, "j rerun dup"); eq(plan2.stats.sales + plan2.stats.purchases + plan2.stats.postings + plan2.stats.failures, 0, "j rerun none")
+J.Import(fixture())
+local np2 = 0; for _ in pairs(db.postings) do np2 = np2 + 1 end
+eq(#db.sales, before[1], "j rerun sales"); eq(#db.purchases, before[2], "j rerun purchases")
+eq(#db.failures, before[3], "j rerun failures"); eq(np2, before[4], "j rerun postings")
+
+-- Skip records our own recorder already logged
+fresh()
+A.Match.RecordSale({ itemName = "Tin Ore", qty = 10, gross = 1000, cut = 50, depositBack = 20, t = NOW - 5000 + 1800 })
+A.Purchase.Record({ itemName = "Silk Cloth", qty = 4, price = 400, t = NOW - 4000 - 100 })
+A.Match.RecordFailure("expired", { itemName = "Copper Ore", qty = 5, t = NOW - 3000 })
+local native = A.Posting.Add({ itemID = 2771, link = "|h[Tin Ore]|h", qty = 10, unit = 100, duration = 2, deposit = 20 })
+native.t = NOW - 9000 + 30; native.state = "open"
+local pn = J.Map(fixture())
+eq(pn.stats.native, 4, "j native skipped"); eq(pn.stats.sales, 0, "j native sale"); eq(pn.stats.purchases, 0, "j native buy")
+eq(pn.stats.failures, 2, "j native failure"); eq(pn.stats.postings, 3, "j native posting")
+-- outside the window: not skipped; each native absorbs one imported record only
+fresh()
+A.Match.RecordSale({ itemName = "Tin Ore", qty = 10, gross = 1000, cut = 50, depositBack = 20, t = NOW - 5000 + 3 * 3600 })
+eq(J.Map(fixture()).stats.sales, 1, "j outside window imported")
+fresh()
+local two = fixture()
+table.insert(two[1].logs.Invoices, { invoiceType = "seller", itemName = "Tin Ore", count = 10, value = 1000,
+  deposit = 20, consignment = 50, time = NOW - 4900, source = src(), playerName = "Buyer" })
+A.Match.RecordSale({ itemName = "Tin Ore", qty = 10, gross = 1000, cut = 50, depositBack = 20, t = NOW - 5000 })
+eq(J.Map(two).stats.sales, 1, "j native absorbs one only")
+-- identical entries in one store stay distinct
+fresh()
+local twin = fixture()
+table.insert(twin[1].logs.Invoices, twin[1].logs.Invoices[1])
+eq(J.Map(twin).stats.sales, 2, "j identical entries kept")
+-- bad entries counted, not fatal
+fresh()
+local bad = { { id = "x", logs = { Invoices = { { invoiceType = "weird", itemName = "A", time = NOW, source = src() }, {} },
+  Failures = { { failedType = "expired", itemName = "A", count = 1, time = NOW } } } } }
+eq(J.Map(bad).stats.invalid, 3, "j invalid entries")
+-- Availability messages without Journalator
+fresh()
+JOURNALATOR_ARCHIVE, JOURNALATOR_LOGS = nil, nil
+local okA, why = J.Available()
+eq(okA, false, "j unavailable"); eq(why:find("not loaded") ~= nil, true, "j reason")
+-- Run: legacy plain-table logs need no libraries, and run twice adds nothing
+fresh()
+JOURNALATOR_LOGS = fixture()[1].logs
+J.Run()
+eq(#AHLEDGER_DB.sales, 1, "j run legacy sales"); eq(J.running, false, "j run finished")
+J.Run()
+eq(#AHLEDGER_DB.sales, 1, "j run twice")
+-- Encoded archive without libraries: stops with a message, imports nothing
+fresh()
+JOURNALATOR_LOGS = nil
+JOURNALATOR_ARCHIVE = { stores = { SometimesLocked = { ["Logs-1"] = { data = "abc" } } } }
+J.Run()
+eq(#AHLEDGER_DB.sales, 0, "j no libs"); eq(J.running, false, "j no libs not running")
+JOURNALATOR_ARCHIVE = nil
 
 print(string.format("%d checks, %d failed", count, fails))
 os.exit(fails == 0 and 0 or 1)
