@@ -151,7 +151,8 @@ function UI.CreateMarketView(parent, opts)
       row.price:SetText(""); row.pct:SetText("")
     elseif data.kind == "gold" then
       row.name:SetText("|cffffd100Your AH gold|r")
-      row.price:SetText(data.price and U.Colored(math.abs(data.price), data.price < 0 and "red" or "green", true) or "")
+      local v = data.price
+      row.price:SetText(v and ("|c" .. U.COLORS[v < 0 and "red" or "green"] .. U.CoinsShort(v) .. "|r") or "")
       row.pct:SetText("")
     else
       row.name:SetText(coloredName(data, data.displayName))
