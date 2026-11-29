@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: AH Ledger
+## Notes: Tracks auction house postings, sales, purchases, expiries and cancels, with the real AH cut and deposits.
+## Version: 0.1.0
+## Dependencies: Auctionator
+## SavedVariables: AHLEDGER_DB
+
+Source/Core/Init.lua
+Source/Core/Util.lua
+Source/Core/DB.lua
+Source/Ledger/Match.lua
+Source/Recorder/Posting.lua
+Source/Recorder/System.lua
+Source/Recorder/Purchase.lua
+Source/Recorder/Mail.lua
+Source/Core/Slash.lua

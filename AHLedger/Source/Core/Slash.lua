@@ -1,0 +1,66 @@
+local A = AHLedger
+
+local function collect()
+  local db, all = A.DB.Get(), {}
+  for _, p in pairs(db.postings) do all[#all + 1] = { kind = "post", r = p } end
+  for _, r in ipairs(db.sales) do all[#all + 1] = { kind = "sale", r = r } end
+  for _, r in ipairs(db.purchases) do all[#all + 1] = { kind = "buy", r = r } end
+  for _, r in ipairs(db.failures) do all[#all + 1] = { kind = r.kind, r = r } end
+  table.sort(all, function(a, b)
+    if a.r.t ~= b.r.t then return a.r.t < b.r.t end
+    return a.r.id < b.r.id
+  end)
+  return all
+end
+
+local function describe(e)
+  local r, m = e.r, A.Util.Money
+  local name = r.itemName or "?"
+  local head = string.format("#%d %s %s x%d", r.id, date("%m-%d %H:%M", r.t), name, r.qty)
+  if e.kind == "post" then
+    return string.format("%s POST %s [%s] unit %s deposit %s", head, r.state, r.house, m(r.unit), m(r.deposit))
+  elseif e.kind == "sale" then
+    return string.format("%s SALE gross %s cut %s deposit back %s%s", head, m(r.gross), m(r.cut),
+      m(r.depositBack), r.postingId and "" or " (unmatched)")
+  elseif e.kind == "buy" then
+    return string.format("%s BUY %s", head, m(r.price))
+  end
+  return string.format("%s %s deposit lost %s%s", head, string.upper(e.kind),
+    r.depositLost and m(r.depositLost) or "?", r.postingId and "" or " (unmatched)")
+end
+
+local function dump(n)
+  local all = collect()
+  local first = math.max(1, #all - n + 1)
+  if #all == 0 then A.Print("no records") end
+  for i = first, #all do print(describe(all[i])) end
+end
+
+local function stats()
+  local db, m = A.DB.Get(), A.Util.Money
+  local gross, cut, lost, spent, np = 0, 0, 0, 0, 0
+  for _ in pairs(db.postings) do np = np + 1 end
+  for _, r in ipairs(db.sales) do gross = gross + (r.gross or 0); cut = cut + (r.cut or 0) end
+  for _, r in ipairs(db.failures) do lost = lost + (r.depositLost or 0) end
+  for _, r in ipairs(db.purchases) do spent = spent + (r.price or 0) end
+  A.Print(string.format("%d postings, %d sales, %d purchases, %d failures",
+    np, #db.sales, #db.purchases, #db.failures))
+  A.Print("gross " .. m(gross) .. ", AH cut " .. m(cut) ..
+    ", deposits lost " .. m(lost) .. ", purchases spent " .. m(spent))
+end
+
+local function handler(msg)
+  local cmd, arg = (msg or ""):match("^(%S*)%s*(.-)%s*$")
+  if not A.DB.ready then return A.Print("not loaded yet") end
+  if cmd == "dump" then dump(tonumber(arg) or 10)
+  elseif cmd == "stats" then stats()
+  elseif cmd == "reset" then
+    if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
+    else A.Print("this erases all records. Type /ahl reset confirm") end
+  else A.Print("/ahl dump [n] | stats | reset confirm") end
+end
+
+A.SlashHandler = handler
+SLASH_AHLEDGER1 = "/ahl"
+SlashCmdList = SlashCmdList or {}
+SlashCmdList["AHLEDGER"] = handler
