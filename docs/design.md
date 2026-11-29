@@ -122,3 +122,6 @@ Data:
 - Own trades and volume: our records (`Query`).
 
 Drawing: Blizzard only. Lines with `frame:CreateLine()` (`SetStartPoint/SetEndPoint/SetThickness`), bars and candles with textures, triangles with an atlas or rotated texture; pools of regions reused across redraws. No libraries.
+
+## Kept for later: Journalator-style layout
+The ledger UI as of tag `ui-journalator-style` (Summary/Sales/Purchases/Posting/Failed/Items lists, filter row, footer, Export) may come back as a selectable layout. The market view adds to it; the ledger tabs stay.
