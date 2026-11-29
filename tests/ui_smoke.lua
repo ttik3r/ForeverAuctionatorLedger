@@ -498,9 +498,126 @@ end
 A.DB.Get().settings.restockBelow = 1 -- the dummy prices are a random walk: accept anything at or below the median
 goTo("Sniper", "sniper")
 local dp = view.pages.sniper
-check(dp.scan:IsShown() and visibleTexts():find("Scan for deals", 1, true), "Sniper page has no scan placeholder")
-check(dp.scanButton and not dp.scanButton:IsEnabled(), "the scan button should be disabled until the scan exists")
-check(A.DB.Get().settings.sniperMode == nil or A.DB.Get().settings.sniperMode == "restock", "Sniper opens in Restock mode")
+check(A.DB.Get().settings.sniperMode == nil or A.DB.Get().settings.sniperMode == "snipe", "Sniper opens in Snipe mode")
+do
+  local Sn = A.Sniper
+  check(dp.snipe:IsShown() and not dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "only the Snipe panel should show")
+  check(dp.scanButton:IsShown() and not dp.scanButton:IsEnabled(), "scan button should be disabled while the AH is closed")
+  check(visibleTexts():find("Open the Auction House", 1, true), "closed AH state not shown on the scan button")
+  check(visibleTexts():find("Your snipe list is empty", 1, true), "empty snipe list text missing")
+  -- add by name, by id, by link; duplicates and unknown names are refused with a message
+  local function addText(t) dp.itemBox:SetText(t); click(dp.addButton, "Add"); tickSeconds(0.3); checkNoErrors("snipe add") end
+  addText("Wool Cloth"); addText("14047"); addText("|cffffffff|Hitem:3858::::::::|h[Mithril Ore]|h|r")
+  addText("Wool Cloth"); check(visibleTexts():find("already on the list", 1, true), "duplicate add not reported")
+  addText("Zzzz Nothing"); check(visibleTexts():find("No item called", 1, true), "unknown name not reported")
+  addText("1710"); addText("12640")
+  check(#Sn.List() == 5, "snipe list should hold 5 items, has " .. #Sn.List())
+  check(#dp.entries == 5 and dp.entries[1].value, "editor rows missing the market value")
+  check(visibleTexts():find("70% of value", 1, true), "threshold not shown as % of value")
+  -- change pct through the row menu, a fixed max through the edit box, remove
+  local pctBtn = visibleButton("70% of value")
+  local entries = openMenu(pctBtn, "pct button")
+  click(menuEntry(entries, "85%"), "85%"); tickSeconds(0.2)
+  check(Sn.List()[1].pct == 0.85 or Sn.List()[2].pct == 0.85 or Sn.List()[3].pct == 0.85, "pct change not stored")
+  local eid = dp.entries[1].itemID
+  Sn.Set(eid, { mode = "max", max = 12345 }); dp:RefreshSnipe()
+  check(visibleButton("Max " .. A.Util.CoinsShort(12345)), "fixed max not shown")
+  Sn.Set(eid, { mode = "pct" }); dp:RefreshSnipe()
+  local before = #Sn.List()
+  click(visibleButton("Remove"), "Remove"); tickSeconds(0.2)
+  check(#Sn.List() == before - 1, "remove did not shrink the list")
+  A.Settings = A.Settings
+  A.DB.Get().sniper = {}; Sn.Add(2589, { pct = 0.7 }); Sn.Add(14047, { pct = 0.9 }); Sn.Add(6731, { pct = 0.9 }); Sn.Add(858, { max = 1, mode = "max" })
+  dp:RefreshSnipe()
+  -- AH open: a full scan with stubbed search results, one search per click
+  local sent, listingsFor = {}, {
+    [2589] = { { 11, 20, 40, "c" }, { 12, 20, 55, "c" } },   -- auctionID, qty, unit, kind: 40 and 55 vs value ~55*...
+  }
+  local api = C_AuctionHouse
+  local old = {}
+  for _, k in ipairs({ "MakeItemKey", "SendSearchQuery", "GetNumCommoditySearchResults", "GetCommoditySearchResultInfo", "GetNumItemSearchResults",
+    "GetItemSearchResultInfo", "StartCommoditiesPurchase", "ConfirmCommoditiesPurchase", "CancelCommoditiesPurchase", "PlaceBid" }) do old[k] = api[k] end
+  local value = { [2589] = 1000, [14047] = 1000, [6731] = 100000, [858] = 1000 }
+  Sn.SetValueProvider(function(id) return value[id] end)
+  local calls = { start = 0, confirm = 0, bid = 0 }
+  api.MakeItemKey = function(id) return { itemID = id } end
+  api.SendSearchQuery = function(key) sent[#sent + 1] = key.itemID end
+  api.GetNumCommoditySearchResults = function(id) return id == 2589 and 2 or (id == 14047 and 1 or 0) end
+  api.GetCommoditySearchResultInfo = function(id, i)
+    if id == 2589 then return ({ { auctionID = 1, quantity = 12, unitPrice = 400, itemLink = "|Hitem:2589::::::::|h[Linen Cloth]|h" },
+      { auctionID = 2, quantity = 5, unitPrice = 900, itemLink = "|Hitem:2589::::::::|h[Linen Cloth]|h" } })[i] end
+    return { auctionID = 3, quantity = 4, unitPrice = 850, itemLink = "|Hitem:14047::::::::|h[Runecloth]|h" }
+  end
+  api.GetNumItemSearchResults = function() return 1 end
+  api.GetItemSearchResultInfo = function() return { auctionID = 9, quantity = 1, buyoutAmount = 60000, itemLink = "|Hitem:6731::::::::|h[Ironforge Breastplate]|h" } end
+  api.StartCommoditiesPurchase = function() calls.start = calls.start + 1 end
+  api.ConfirmCommoditiesPurchase = function() calls.confirm = calls.confirm + 1 end
+  api.CancelCommoditiesPurchase = function() end
+  api.PlaceBid = function() calls.bid = calls.bid + 1 end
+  PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.3); checkNoErrors("ah open")
+  local btn = visibleButton("Scan")
+  check(btn and btn:IsEnabled(), "scan button should be enabled with the AH open")
+  click(btn, "Scan 1"); tickSeconds(0.2)
+  check(#sent == 1 and sent[1] == 2589, "first click should search the first item")
+  check(visibleButton("Waiting..."), "button should say Waiting... while a search is out")
+  click(visibleButton("Waiting..."), "Waiting click"); check(#sent == 1, "a click while waiting must not send another search")
+  PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 2589); tickSeconds(0.2); checkNoErrors("results 1")
+  check(visibleButton("Scan 1/4"), "progress label Scan 1/4 missing")
+  check(#dp.hits == 1 and dp.hits[1].itemID == 2589, "first result should produce one hit")
+  click(visibleButton("Scan 1/4"), "Scan 2"); PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 14047); tickSeconds(0.2)
+  click(visibleButton("Scan 2/4"), "Scan 3"); PG.fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6731 }); tickSeconds(0.2)
+  click(visibleButton("Scan 3/4"), "Scan 4"); tickSeconds(0.2) -- 858 has a max of 1 copper: searched, no results event needed yet
+  check(#sent == 4, "four clicks should send four searches, sent " .. #sent)
+  PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 858); tickSeconds(0.2)
+  click(visibleButton("Scan 4/4"), "Scan end"); tickSeconds(0.2)
+  check(visibleButton("Done \226\128\148 rescan"), "Done - rescan label missing")
+  check(#dp.hits == 3, "expected 3 hits (400, 850, 60000 copper), got " .. #dp.hits)
+  check(dp.hits[1].pctOfValue <= dp.hits[2].pctOfValue, "hits not sorted by % of value")
+  check(visibleTexts():find("40%", 1, true) and visibleTexts():find("Linen Cloth", 1, true), "results table does not show the hit")
+  -- item buy: one click, a bid at the buyout
+  local rows = {}
+  for _, e in ipairs(PG.frameOrder()) do local fr = e.f
+    if fr._cname == "Button" and fr._fs and fr._fs:GetText() == "Buy" and visible(fr) then rows[#rows + 1] = fr end end
+  check(#rows == 3, "each hit needs a Buy button, found " .. #rows)
+  local itemBuy
+  for _, r in ipairs(rows) do if r:GetParent() and r:GetParent():GetParent() and r:GetParent():GetParent().data and not r:GetParent():GetParent().data.commodity then itemBuy = r end end
+  click(itemBuy, "Buy item"); check(calls.bid == 1, "item buy should place one bid")
+  PG.fireEvent("BID_PLACED", 9); tickSeconds(0.2)
+  check(#dp.hits == 2, "bought item should leave the results")
+  local function buyFor(id)
+    for _, e in ipairs(PG.frameOrder()) do local fr = e.f
+      if fr._cname == "Button" and fr._fs and fr._fs:GetText() == "Buy" and visible(fr) then
+        local row = fr:GetParent() and fr:GetParent():GetParent()
+        if row and row.data and row.data.itemID == id then return fr end
+      end
+    end
+  end
+  -- commodity: Buy quotes the price, the second click confirms
+  click(buyFor(2589), "Buy commodity"); tickSeconds(0.2)
+  check(calls.start == 1 and calls.confirm == 0, "first commodity click must only start the purchase")
+  check(visibleButton("Getting price..."), "waiting label missing")
+  PG.fireEvent("COMMODITY_PRICE_UPDATED", 400, 4800); tickSeconds(0.2); checkNoErrors("price")
+  local confirm = visibleButton("Confirm 12\195\151 @ " .. A.Util.CoinsShort(400))
+  check(confirm, "Confirm label with quantity and unit price missing")
+  check(visibleButton("Cancel"), "Cancel button missing for a pending purchase")
+  click(visibleButton("Cancel"), "Cancel"); check(Sn.Pending() == nil, "cancel should clear the pending purchase")
+  click(buyFor(2589), "Buy commodity again"); PG.fireEvent("COMMODITY_PRICE_UPDATED", 400, 4800); tickSeconds(0.2)
+  click(visibleButton("Confirm 12\195\151 @ " .. A.Util.CoinsShort(400)), "Confirm"); check(calls.confirm == 1, "second click should confirm")
+  PG.fireEvent("COMMODITY_PURCHASE_SUCCEEDED"); tickSeconds(0.2); checkNoErrors("bought")
+  check(#dp.hits == 1, "bought commodity should leave the results")
+  -- price rose: refused
+  click(buyFor(14047), "Buy second"); PG.fireEvent("COMMODITY_PRICE_UPDATED", 5000, 20000); tickSeconds(0.2)
+  check(visibleTexts():find("Price went up, not bought", 1, true), "refusal message missing")
+  click(visibleButton("Cancel"), "Cancel refused")
+  -- AH closed again: disabled
+  PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
+  check(visibleButton("Open the Auction House") and not visibleButton("Open the Auction House"):IsEnabled(), "closed AH should disable the scan")
+  Sn.SetValueProvider(nil)
+  for k, v in pairs(old) do api[k] = v end
+  A.DB.Get().sniper = {}
+  click(visibleButton("Restock"), "Restock mode")
+  tickSeconds(0.3); checkNoErrors("restock mode")
+end
 check(dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "Restock list should be showing")
 check(#dp.rows > 0, "restock has no candidates with the dummy data")
 for _, r in ipairs(dp.rows) do

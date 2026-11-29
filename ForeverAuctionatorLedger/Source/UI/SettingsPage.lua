@@ -187,6 +187,10 @@ local function buildSections(add)
     for _, n in ipairs(A.Restock.LEVEL_CHOICES) do levels[#levels + 1] = { value = n, text = tostring(n) } end
     b:dropdown("Restock level (units)", levels, function() return A.Restock.Level(st()) end,
       function(v) st().restockLevel = v; A.Data.Changed() end)
+    local snipePcts = {}
+    for _, v in ipairs(UI.SNIPER_PCT_CHOICES) do snipePcts[#snipePcts + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
+    b:dropdown("Sniper: default buy price (% of market value)", snipePcts, function() return A.Sniper.DefaultPct() end,
+      function(v) st().sniperDefaultPct = v; A.Data.Changed() end)
     local batches = {}
     for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
     b:dropdown("Crafts per shopping list", batches, function() return A.Crafting.Batch(st()) end,
