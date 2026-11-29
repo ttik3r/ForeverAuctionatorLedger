@@ -235,11 +235,23 @@ end
 -- ## Nav tab, buttons, chips ----------------------------------------------------
 
 -- Flat text tab with a gold underline when selected.
+-- A plain Button only gets a font string once it is given non-empty text, so create
+-- one explicitly (buttons with empty labels, like the gear, would otherwise have none).
+function S.ButtonText(b, font, text)
+  local fs = b:GetFontString()
+  if not fs then
+    fs = b:CreateFontString(nil, "OVERLAY")
+    fs:SetFontObject(font)
+    b:SetFontString(fs)
+  end
+  b:SetNormalFontObject(font)
+  b:SetText(text or "")
+  return fs
+end
+
 function S.NavTab(parent, text, onClick)
   local b = CreateFrame("Button", nil, parent)
-  b:SetNormalFontObject(GameFontNormal)
-  b:SetText(text)
-  b.fs = b:GetFontString()
+  b.fs = S.ButtonText(b, GameFontNormal, text)
   b.fs:ClearAllPoints()
   b.fs:SetPoint("CENTER", b, "CENTER", 0, 1)
   b:SetSize(math.max(54, b.fs:GetStringWidth() + 28), 30)
@@ -269,9 +281,7 @@ function S.Button(parent, text, w, h, onClick)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
   b.edge = S.Border(b, C.border)
-  b:SetNormalFontObject(GameFontHighlight)
-  b:SetText(text)
-  b.fs = b:GetFontString()
+  b.fs = S.ButtonText(b, GameFontHighlight, text)
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
   b.fs:SetPoint("RIGHT", b, "RIGHT", -6, 0)

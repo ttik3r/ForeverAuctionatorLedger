@@ -153,6 +153,10 @@ local function build(panel)
     tipSet(function(cfg, v) cfg.enabled = v end))
   local periods = {}
   for _, p in ipairs(IS.PERIODS) do periods[#periods + 1] = { value = p.key, text = p.label } end
+  dropdown("Show the Ledger block", {
+    { value = "shift", text = "Only while holding Shift" },
+    { value = "always", text = "Always" },
+  }, function() return T.Config().show end, tipSet(function(cfg, v) cfg.show = v end))
   dropdown("Period for trend and stats", periods, function() return T.Config().period end,
     tipSet(function(cfg, v) cfg.period = v end))
   number("Trend threshold (%)", function() return T.Config().trendThreshold end,

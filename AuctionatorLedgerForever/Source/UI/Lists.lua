@@ -173,9 +173,7 @@ function UI.CreateList(parent, columns, opts)
   for i, col in ipairs(columns) do
     local b = CreateFrame("Button", nil, content)
     b.col = col
-    b:SetNormalFontObject(GameFontNormalSmall)
-    b:SetText((col.title or ""):upper())
-    b.fs = b:GetFontString()
+    b.fs = UI.Skin.ButtonText(b, GameFontNormalSmall, (col.title or ""):upper())
     b.fs:SetJustifyH(col.align or "LEFT")
     b.fs:ClearAllPoints()
     b.fs:SetPoint("LEFT", b, "LEFT", PAD / 2, 0)

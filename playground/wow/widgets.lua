@@ -89,7 +89,9 @@ function Texture:SetShown(s) if s then self._shown = true else self._shown = fal
 
 -- ## Button
 function Button:_init() self._enabled = true; self._clicks = { LeftButtonUp = true }; self._mouse = true end
-function Button:GetFontString() 
+-- Like WoW: a plain Button has no font string until it is given non-empty text
+-- (templates create theirs up front via _ensureFS).
+function Button:_ensureFS()
   if not self._fs then
     local fs = self:CreateFontString(nil, "OVERLAY", self._nfont or "GameFontNormal")
     fs:SetPoint("CENTER")
@@ -97,10 +99,14 @@ function Button:GetFontString()
   end
   return self._fs
 end
-function Button:SetText(t) self:GetFontString():SetText(t) end
+function Button:GetFontString() return self._fs end
+function Button:SetText(t)
+  if self._fs then self._fs:SetText(t)
+  elseif t ~= nil and t ~= "" then self:_ensureFS():SetText(t) end
+end
 function Button:GetText() return self._fs and self._fs:GetText() or "" end
-function Button:GetTextWidth() return self:GetFontString():GetStringWidth() end
-function Button:SetNormalFontObject(o) self._nfont = o; self:GetFontString():SetFontObject(o) end
+function Button:GetTextWidth() return self._fs and self._fs:GetStringWidth() or 0 end
+function Button:SetNormalFontObject(o) self._nfont = o; if self._fs then self._fs:SetFontObject(o) end end
 function Button:SetHighlightFontObject(o) self._hfont = o end
 function Button:SetDisabledFontObject(o) self._dfont = o end
 function Button:SetNormalTexture(f) self._nt = self._nt or self:_stateTex("normal"); self._nt:SetTexture(f); return self._nt end
