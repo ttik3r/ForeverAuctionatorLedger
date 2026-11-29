@@ -179,13 +179,13 @@ local function buildSections(add)
     local ranges = {}
     for _, r in ipairs(M.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.full or r.label } end
     b:dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
-    local margins = {}
-    for _, m in ipairs(A.Deals.MARGINS) do margins[#margins + 1] = { value = m, text = string.format("%.0f%%", m * 100) } end
-    b:dropdown("Flip margin", margins, function() return A.Deals.Margin(st()) end,
-      function(v) st().flipMargin = v; A.Data.Changed() end)
+    local belows = {}
+    for _, v in ipairs(A.Restock.BELOW_CHOICES) do belows[#belows + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
+    b:dropdown("Restock: buy at or below (% of market value)", belows, function() return A.Restock.Below(st()) end,
+      function(v) st().restockBelow = v; A.Data.Changed() end)
     local levels = {}
-    for _, n in ipairs(A.Deals.RESTOCK_CHOICES) do levels[#levels + 1] = { value = n, text = tostring(n) } end
-    b:dropdown("Restock level (units)", levels, function() return A.Deals.RestockLevel(st()) end,
+    for _, n in ipairs(A.Restock.LEVEL_CHOICES) do levels[#levels + 1] = { value = n, text = tostring(n) } end
+    b:dropdown("Restock level (units)", levels, function() return A.Restock.Level(st()) end,
       function(v) st().restockLevel = v; A.Data.Changed() end)
     local batches = {}
     for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
@@ -301,7 +301,7 @@ local function buildSections(add)
 
   -- Tags ------------------------------------------------------------------------
   add("tags", function(b, sec)
-    b:note("Tag items from the Items page (right-click a row). Tags filter every page through Filters and get their own totals on Stats. They never post or cancel anything.")
+    b:note("Tag items from Stats > By item (right-click a row). Tags filter every page through Filters and get their own totals on Stats. They never post or cancel anything.")
     b:button("New tag...", function() StaticPopup_Show("AHLEDGER_NEW_TAG") end)
     local MAX, ROW_H = 12, 28
     local top = b.y

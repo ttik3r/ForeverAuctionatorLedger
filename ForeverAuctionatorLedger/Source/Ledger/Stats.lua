@@ -220,6 +220,7 @@ end
 -- Sections of the Stats page in list order. icon = Blizzard icon file (a missing one shows the question mark).
 ST.SECTIONS = {
   { key = "money", label = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
+  { key = "items", label = "By item", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
   { key = "listings", label = "Listings", icon = "Interface\\Icons\\INV_Scroll_03" },
   { key = "losses", label = "Losses", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
   { key = "records", label = "Records", icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
@@ -255,6 +256,8 @@ end
 function ST.Headline(key, st)
   local m, L, rec = st.money, st.listings, st.records
   if key == "money" then return signedCoins(m.net)
+  elseif key == "items" then
+    return tostring(rec.distinctItems), rec.distinctItems > 0 and "text" or "dim"
   elseif key == "listings" then
     if not L.saleRate then return "-", "dim" end
     local r = L.saleRate
@@ -292,6 +295,17 @@ function ST.Waterfall(m)
 end
 
 local function pct(p) return p and string.format("%.1f", p * 100) or "" end
+
+-- CSV of the By item table. rows: Query.Items rows.
+function ST.ItemsCSV(rows)
+  local lines = {}
+  for _, r in ipairs(rows) do
+    lines[#lines + 1] = { r.itemName, r.soldQty, r.perDay and string.format("%.2f", r.perDay) or "", r.avgPrice, r.avgBuy, r.avgCost,
+      r.saleRate and string.format("%.1f", r.saleRate * 100) or "", r.depositLost, r.net, r.profit,
+      r.profitPct and string.format("%.1f", r.profitPct) or "" }
+  end
+  return Q.CSV({ "Item", "Sold", "Per day", "Avg sell", "Avg buy", "Avg cost", "Sale rate %", "Deposits lost", "Net", "Profit", "Profit %" }, lines)
+end
 
 -- CSV: label/value rows by section, then the weekday, hour and character tables.
 -- Money columns are copper, rates are percent.

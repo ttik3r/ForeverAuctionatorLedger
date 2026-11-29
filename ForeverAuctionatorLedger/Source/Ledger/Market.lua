@@ -302,6 +302,108 @@ function M.PctText(pct)
   return string.format("%s%.1f%%", pct > 0 and "+" or "", pct)
 end
 
+-- ## Market value ---------------------------------------------------------------
+
+-- A trade's price is one data point in a volatile market, so "what is it worth" is a robust
+-- statistic: the median of the daily closes over the last VALUE_DAYS days. A day's close is our
+-- own recorder candle's close when we have one, else Auctionator's daily low. With fewer than
+-- VALUE_MIN_DAYS such days the value falls back to Auctionator's current price.
+M.VALUE_DAYS = 14
+M.VALUE_MIN_DAYS = 3
+M.FALLBACK_CUT = 0.05 -- AH cut when an item has no recorded cut ratio
+
+local function medianOf(list)
+  local n = #list
+  if n == 0 then return nil end
+  table.sort(list)
+  if n % 2 == 1 then return list[(n + 1) / 2] end
+  return (list[n / 2] + list[n / 2 + 1]) / 2
+end
+
+-- history: oldest-first { day, low, available } (Auctionator). candles: [day] = {c, a, ...} or nil.
+-- current: Auctionator's current price or nil. Returns
+-- { value (copper, nil when nothing is known), source ("median" | "current" | "thin"), days (days of data),
+--   volatility (median absolute deviation as % of the value; nil under VALUE_MIN_DAYS),
+--   volume (median listed quantity per day, nil without data) }.
+function M.ComputeValue(history, candles, current, now, day0)
+  day0 = day0 or M.Day0()
+  local today = M.DayOf(now, day0)
+  local from = today - M.VALUE_DAYS + 1
+  local byDay = {}
+  for _, h in ipairs(history or {}) do
+    if h.day and h.day >= from and h.day <= today and h.low then
+      byDay[h.day] = { close = h.low, avail = h.available }
+    end
+  end
+  for day, c in pairs(candles or {}) do
+    if type(day) == "number" and day >= from and day <= today and c.c then
+      local e = byDay[day] or {}
+      e.close = c.c
+      e.avail = c.a or e.avail
+      byDay[day] = e
+    end
+  end
+  local closes, avails = {}, {}
+  for _, e in pairs(byDay) do
+    closes[#closes + 1] = e.close
+    if e.avail then avails[#avails + 1] = e.avail end
+  end
+  local R = { days = #closes, volume = medianOf(avails) }
+  if R.days >= M.VALUE_MIN_DAYS then
+    R.value = math.floor(medianOf(closes))
+    R.source = "median"
+    local dev = {}
+    for _, c in ipairs(closes) do dev[#dev + 1] = math.abs(c - R.value) end
+    if R.value > 0 then R.volatility = medianOf(dev) / R.value * 100 end
+  elseif type(current) == "number" and current > 0 then
+    R.value, R.source = math.floor(current), "current"
+  elseif R.days > 0 then
+    R.value, R.source = math.floor(medianOf(closes)), "thin"
+  end
+  return R
+end
+
+-- Word and colour token for a volatility percentage.
+function M.VolatilityLabel(pct)
+  if not pct then return nil end
+  if pct < 5 then return "steady", "green" end
+  if pct < 15 then return "moderate", "orange" end
+  return "volatile", "red"
+end
+
+-- Current Auctionator price for an item key (plain items through the id API, other keys by db key).
+function M.CurrentPrice(key)
+  local H = A.History
+  if not H then return nil end
+  local d = M.ParseKey(key)
+  return (d.kind == "item" and H.Current(d.itemID)) or H.PriceByKey(key)
+end
+
+local valueCache = {}
+local VALUE_TTL = 60
+A.Data.Subscribe(function() valueCache = {} end)
+
+-- ComputeValue for an item key with the game's data (Auctionator history, recorded candles), cached
+-- for a minute of `now`. Returns the result table (value nil when the item has no price at all).
+function M.ValueOf(key, now, db)
+  key = tostring(key)
+  now = now or time()
+  local e = valueCache[key]
+  if e and now >= e.t and now - e.t < VALUE_TTL then return e.v end
+  db = db or A.DB.Get()
+  local H = A.History
+  local hist = H and H.History(key) or {}
+  local v = M.ComputeValue(hist, (db.candles or {})[key], M.CurrentPrice(key), now, M.Day0())
+  valueCache[key] = { t = now, v = v }
+  return v
+end
+
+-- Fair price of an item id in copper, or nil: what Restock, stock value and crafts use.
+function M.FairPrice(itemID, now)
+  if not itemID then return nil end
+  return M.ValueOf(tostring(itemID), now).value
+end
+
 -- ## Scaling ------------------------------------------------------------------
 
 local function niceStep(raw)

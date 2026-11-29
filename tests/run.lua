@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1335,7 +1335,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
 
   -- post price hint
   do
-    local D = A.Deals
+    local D = A.ItemStats
     local posts = {
       { id = 1, t = 1000, unit = 100, qty = 5, state = "sold" }, { id = 2, t = 2000, unit = 120, qty = 5, state = "sold" },
       { id = 3, t = 3000, unit = 200, qty = 5, state = "expired" }, { id = 4, t = 4000, unit = 90, qty = 5, state = "open" },
@@ -1361,6 +1361,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(hh.price, 110, "hint via db price"); eq(hh.hours, 1, "hint via db hours")
     eq(A.API.v1.GetPostHint(100).price, 110, "api post hint")
     eq(A.API.v1.GetPostHint(5), nil, "api post hint none")
+    eq(A.API.v1.GetMarketValue(5), nil, "api market value none without prices")
     A.ItemStats.Invalidate()
     fresh()
   end
@@ -1370,16 +1371,16 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,hint", "compact lines and hint")
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint,owned,destroy", "shift shows every line")
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,postHint,owned,destroy", "shift shows every line")
   c.hint = false
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate", "hint setting off")
   c.hint = true; c.lines.rate = "off"; c.lines.net = "always"
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,net,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint,owned,destroy", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,postHint,owned,destroy", "all always, no hint")
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
-  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 11, true, "shift block within 12 lines with header")
+  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 12, true, "shift block within 13 lines with header")
   eq(#T.BuildLines(none, nil, T.Defaults(), true, NOW), 0, "no data no lines")
   local line = T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), false, NOW)[1].text
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
@@ -1450,8 +1451,8 @@ do -- UI v2 helpers: ago text, previous period, open listings, scoped db
   eq(Q.DURATION_HOURS[1], 12, "12h"); eq(Q.DURATION_HOURS[2], 24, "24h"); eq(Q.DURATION_HOURS[3], 48, "48h")
 end
 
-do -- movers, deals, settings migration
-  local M, Dl = A.Market, A.Deals
+do -- movers, restock, settings migration
+  local M, Rs = A.Market, A.Restock
   local function hist(...) local h = {} for i, v in ipairs({ ... }) do h[i] = { t = NOW - (10 - i) * D, low = v } end return h end
   local mv = M.Movers({ { key = "1", history = hist(100, 110, 120) }, { key = "2", history = hist(100, 50) },
     { key = "3", history = hist(100) }, { key = "4", history = hist(100, 101) } }, nil, 2)
@@ -1468,29 +1469,61 @@ do -- movers, deals, settings migration
     { itemName = "Unpriced", itemID = 5, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.9, soldQty = 5 },
     { itemName = "Better", itemID = 6, avgPrice = 2000, gross = 8000, cut = 400, saleRate = 0.9, soldQty = 4 },
   }
-  local price = { [1] = 700, [2] = 960, [3] = 100, [4] = 100, [6] = 1000 }
-  local c = Dl.Candidates(rows, function(r) return price[r.itemID] end, { margin = 0.10 })
-  eq(#c, 2, "candidates: rate, sold count, price known and below after-cut"); eq(c[1].itemName, "Better", "best profit first")
-  eq(c[1].afterCut, 1900, "after the recorded 5% cut"); eq(c[1].profit, 900, "profit per unit at current price")
-  eq(c[1].target, 1710, "target = after cut less margin"); eq(c[2].itemName, "Good", "second candidate")
-  eq(c[2].target, 855, "target Good"); eq(#Dl.Candidates(rows, function() return 2000 end, {}), 0, "nothing below price")
-  local spec = Dl.SearchSpec(c[2])
-  eq(spec.searchString, "Good", "search spec name"); eq(spec.isExact, true, "search spec exact"); eq(spec.maxPrice, 855, "search spec max price")
-  local nocut = Dl.Candidates({ { itemName = "N", avgPrice = 1000, gross = 0, cut = 0, saleRate = 1, soldQty = 3 } }, function() return 500 end, {})
-  eq(nocut[1].afterCut, 950, "fallback cut 5%")
-  eq(Dl.Margin({}), 0.10, "default margin"); eq(Dl.Margin({ flipMargin = 0.2 }), 0.2, "margin setting"); eq(Dl.Margin({ flipMargin = 5 }), 0.10, "bad margin")
+  -- market value: median of daily closes over 14 days, own candles beat Auctionator's daily low
+  do
+    local day0, now = 0, 100 * 86400 + 3600
+    local function h(day, low, avail) return { day = day, low = low, available = avail } end
+    local hist = { h(70, 5000, 1), h(90, 100, 10), h(92, 120, 20), h(94, 100, 30), h(96, 140, 40), h(99, 1000, 50), h(101, 7, 1) }
+    local v = M.ComputeValue(hist, { [99] = { c = 130, a = 60 }, [98] = { c = 110 } }, 90, now, day0)
+    -- window days 87..100: 90:100 92:120 94:100 96:140 98:110 99:130 (the 1000 low is replaced by the candle close)
+    eq(v.days, 6, "value days (old and future days ignored)"); eq(v.source, "median", "value source"); eq(v.value, 115, "median of daily closes")
+    eq(math.abs(v.volatility - 15 / 115 * 100) < 1e-9, true, "volatility = median absolute deviation / value")
+    eq(v.volume, 30, "typical volume = median listed quantity")
+    local thin = M.ComputeValue({ h(99, 100), h(100, 120) }, nil, 150, now, day0)
+    eq(thin.value, 150, "under 3 days falls back to the current price"); eq(thin.source, "current", "current source"); eq(thin.volatility, nil, "no volatility from thin history")
+    local last = M.ComputeValue({ h(99, 100), h(100, 120) }, nil, nil, now, day0)
+    eq(last.value, 110, "thin history without a current price uses what exists"); eq(last.source, "thin", "thin source")
+    eq(M.ComputeValue({}, nil, nil, now, day0).value, nil, "nothing known, no value")
+    eq(M.ComputeValue({ h(1, 100), h(2, 100), h(3, 100) }, nil, 50, now, day0).source, "current", "days outside the window do not count")
+    eq(M.ComputeValue({ h(98, 100), h(99, 100), h(100, 100) }, nil, nil, now, day0).volatility, 0, "flat prices have zero volatility")
+    eq(M.VolatilityLabel(2), "steady", "volatility steady"); eq(M.VolatilityLabel(10), "moderate", "volatility moderate")
+    eq(M.VolatilityLabel(40), "volatile", "volatility volatile"); eq(M.VolatilityLabel(nil), nil, "no volatility label")
+    local tx = A.Tooltip.MarketText(v)
+    eq(tx:find("Market value", 1, true) ~= nil and tx:find("Volatility", 1, true) ~= nil and tx:find("Volume", 1, true) ~= nil, true, "market tooltip line")
+    eq(A.Tooltip.MarketText(thin):find("current price", 1, true) ~= nil, true, "market tooltip names the fallback")
+    eq(A.Tooltip.MarketText({ days = 0 }), nil, "no market line without a value")
+  end
 
-  -- restock: only candidates short of the level, need = level - held, copies
+  -- restock candidates: market value decides, not your own average sell
+  local value = { [1] = 1000, [2] = 1000, [3] = 1000, [4] = 1000, [6] = 2000 } -- 5 has no market value
+  local price = { [1] = 700, [2] = 960, [3] = 100, [4] = 100, [5] = 100, [6] = 1000 }
+  local function vOf(r) return value[r.itemID] end
+  local function pOf(r) return price[r.itemID] end
+  local c = Rs.Candidates(rows, vOf, pOf, { below = 0.90 })
+  eq(#c, 2, "candidates: rate, sold count, value known and price at or below 90% of it")
+  eq(c[1].itemName, "Better", "best profit first")
+  eq(c[1].afterCut, 1900, "after the recorded 5% cut of the market value"); eq(c[1].profit, 900, "profit per unit at current price")
+  eq(c[1].target, 1800, "target = market value * below"); eq(c[2].itemName, "Good", "second candidate")
+  eq(c[2].target, 900, "target Good"); eq(c[2].value, 1000, "value carried")
+  eq(#Rs.Candidates(rows, vOf, function() return 2000 end, { below = 0.9 }), 0, "nothing below market value")
+  eq(#Rs.Candidates(rows, vOf, function() return 1000 end, { below = 1 }), 3, "at the value counts with below = 100%")
+  eq(#Rs.Candidates(rows, function() return nil end, pOf, {}), 0, "no market value, no candidate")
+  local nocut = Rs.Candidates({ { itemName = "N", gross = 0, cut = 0, saleRate = 1, soldQty = 3 } }, function() return 1000 end, function() return 500 end, {})
+  eq(nocut[1].afterCut, 950, "fallback cut 5%")
+  eq(Rs.Below({}), 0.90, "default below"); eq(Rs.Below({ restockBelow = 0.8 }), 0.8, "below setting"); eq(Rs.Below({ restockBelow = 5 }), 0.90, "bad below")
+
+  -- short of the level: need = level - held, copies
   local held = { Better = 5, Good = 20 }
-  local rs = Dl.Restock(c, function(x) return held[x.itemName] end, 20)
+  local rs = Rs.Short(c, function(x) return held[x.itemName] end, 20)
   eq(#rs, 1, "restock keeps items below the level"); eq(rs[1].itemName, "Better", "restock item"); eq(rs[1].held, 5, "restock held"); eq(rs[1].need, 15, "restock need")
   eq(c[1].need, nil, "restock does not touch the candidates")
-  eq(#Dl.Restock(c, function() return nil end, 20), 2, "unknown stock counts as zero"); eq(Dl.Restock(c, function() return 3 end, 20)[1].need, 17, "need from level")
-  eq(#Dl.Restock(c, function() return 99 end, 20), 0, "well stocked")
-  eq(Dl.RestockSpec(rs[1]).quantity, 15, "restock spec quantity"); eq(Dl.RestockSpec(rs[1]).maxPrice, rs[1].target, "restock spec max price")
-  eq(Dl.RestockLevel({}), 20, "default restock level"); eq(Dl.RestockLevel({ restockLevel = 40 }), 40, "restock level setting")
-  eq(Dl.RestockLevel({ restockLevel = 0 }), 20, "bad restock level")
-  local sv = Dl.StockValue({ { id = 1 }, { id = 2 }, { id = 3 }, { id = 4 } },
+  eq(#Rs.Short(c, function() return nil end, 20), 2, "unknown stock counts as zero"); eq(Rs.Short(c, function() return 3 end, 20)[1].need, 17, "need from level")
+  eq(#Rs.Short(c, function() return 99 end, 20), 0, "well stocked")
+  local spec = Rs.Spec(rs[1])
+  eq(spec.searchString, "Better", "spec name"); eq(spec.isExact, true, "spec exact"); eq(spec.quantity, 15, "spec quantity"); eq(spec.maxPrice, rs[1].target, "spec max price")
+  eq(Rs.Level({}), 20, "default restock level"); eq(Rs.Level({ restockLevel = 40 }), 40, "restock level setting")
+  eq(Rs.Level({ restockLevel = 0 }), 20, "bad restock level")
+  local sv = Rs.StockValue({ { id = 1 }, { id = 2 }, { id = 3 }, { id = 4 } },
     function(it) return ({ 3, 0, 2, 5 })[it.id] end, function(it) return ({ 100, 50, nil, 10 })[it.id] end)
   eq(sv.value, 350, "stock value"); eq(sv.items, 3, "stock items"); eq(sv.unpriced, 1, "stock unpriced")
 
@@ -1506,7 +1539,13 @@ do -- movers, deals, settings migration
   for _, old in ipairs({ "purchases", "postings", "failures" }) do
     S2 = { defaultTab = old }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, "activity", old .. " maps to activity")
   end
-  S2 = { defaultTab = "items", range = "30d" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, "items", "items stays"); eq(S2.range, "30d", "30d stays")
+  S2 = { defaultTab = "items", range = "30d" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, "stats", "items maps to stats"); eq(S2.statsSection, "items", "items opens Stats > By item"); eq(S2.range, "30d", "30d stays")
+  S2 = { defaultTab = "deals", dealsMode = "crafts", flipMargin = 0.2 }; A.DB.MigrateSettings(S2)
+  eq(S2.defaultTab, "sniper", "deals maps to sniper"); eq(S2.sniperMode, "crafts", "crafts mode carried over"); eq(S2.dealsMode, nil, "dealsMode removed"); eq(S2.flipMargin, nil, "flipMargin removed")
+  S2 = { dealsMode = "restock" }; A.DB.MigrateSettings(S2); eq(S2.sniperMode, nil, "restock is the default mode"); eq(S2.dealsMode, nil, "dealsMode removed")
+  for _, k in ipairs({ "desk", "activity", "market", "sniper", "stats" }) do
+    S2 = { defaultTab = k }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, k, k .. " is a valid page")
+  end
   S2 = { defaultTab = "bogus", range = "bogus" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, nil, "unknown page dropped"); eq(S2.range, nil, "unknown range dropped")
   A.DB.MigrateSettings(S2); eq(S2.range, nil, "migration is idempotent")
   fresh()
@@ -1617,7 +1656,7 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(st.empty, false, "stats not empty")
 
   -- section list, headlines, waterfall
-  eq(#A.Stats.SECTIONS, 8, "stats sections"); eq(A.Stats.SectionKey("hour"), "hour", "stats section key kept")
+  eq(#A.Stats.SECTIONS, 9, "stats sections"); eq(A.Stats.SectionKey("hour"), "hour", "stats section key kept")
   eq(A.Stats.SectionKey("nope"), "money", "unknown stats section becomes money"); eq(A.Stats.SectionKey(nil), "money", "no stats section is money")
   local function head(k, x) local t, c = A.Stats.Headline(k, x or st); return t, c end
   local t1, c1 = head("money"); eq(t1:sub(1, 1), "+", "money headline is the signed net"); eq(c1, "green", "money headline colour")
@@ -1671,7 +1710,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
 
   fresh()
   local st = AHLEDGER_DB.settings
-  st.skin = "midnight"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "items"; st.range = "7d"; st.minimap = { hide = true }
+  st.skin = "midnight"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.minimap = { hide = true }
   st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchlist = { "x" }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
   st.settingsSection = "tooltips"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }

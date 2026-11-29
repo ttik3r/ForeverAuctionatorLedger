@@ -16,7 +16,12 @@ C.LIST_NAME = "Ledger Crafts"
 C.BATCHES = { 1, 5, 10, 20 }
 C.DEFAULT_BATCH = 5
 C.MAX_LIST = 15            -- recipes that go into one shopping list
-C.SOURCE_LABEL = { mastercraft = "Mastercraft", auctionator = "Auctionator", cost = "your cost", candle = "your history" }
+C.SOURCE_LABEL = { mastercraft = "Mastercraft", auctionator = "Auctionator", market = "market value", cost = "your cost",
+  candle = "your history" }
+-- Materials are priced at what you would pay now (current price first); the product at its market
+-- value (a robust 14-day median) so one cheap or dear listing does not decide the profit.
+C.BUY_ORDER = { "mastercraft", "auctionator", "market", "cost", "candle" }
+C.SELL_ORDER = { "market", "mastercraft", "auctionator", "cost", "candle" }
 
 function C.Batch(settings)
   local v = settings and settings.craftBatch
@@ -69,9 +74,10 @@ end
 -- ## Prices ---------------------------------------------------------------------
 
 -- Price lookup following the source order. sources = { mastercraft = fn(id), auctionator = fn(id),
--- cost = fn(id), candle = fn(id) } (any may be missing). Returns function(itemID) -> copper, source.
-function C.PriceChain(sources)
-  local order = { "mastercraft", "auctionator", "cost", "candle" }
+-- market = fn(id), cost = fn(id), candle = fn(id) } (any may be missing). order: C.BUY_ORDER (default)
+-- or C.SELL_ORDER. Returns function(itemID) -> copper, source.
+function C.PriceChain(sources, order)
+  order = order or C.BUY_ORDER
   return function(itemID)
     for _, key in ipairs(order) do
       local fn = sources[key]
@@ -89,6 +95,7 @@ function C.DefaultSources(db)
   return {
     mastercraft = A.Mastercraft and A.Mastercraft.Price,
     auctionator = H and function(id) return H.Current(id) or H.PriceByKey(tostring(id)) end,
+    market = function(id) return A.Market.FairPrice(id) end,
     cost = function(id) return (A.Cost.Basis(db, { itemID = id })) end,
     candle = function(id)
       local byDay = db.candles and db.candles[tostring(id)]
@@ -103,12 +110,13 @@ end
 
 -- ## Profit ---------------------------------------------------------------------
 
--- recipe: stored recipe. priceOf: C.PriceChain result. cutRatio: AH cut as a fraction (default 5%).
+-- recipe: stored recipe. priceOf: C.PriceChain result for the materials; sellOf (default priceOf) prices
+-- the product. cutRatio: AH cut as a fraction (default 5%).
 -- Returns { cost, unpriced, sell, sellSource, profit, margin, sources } where cost is the material
 -- cost of one craft (nil when any reagent has no price), sell the value of its output after the cut
 -- (nil when the output has no price), profit = sell - cost, margin = profit / cost.
-function C.Profit(recipe, priceOf, cutRatio)
-  cutRatio = cutRatio or A.Deals.FALLBACK_CUT
+function C.Profit(recipe, priceOf, cutRatio, sellOf)
+  cutRatio = cutRatio or A.Market.FALLBACK_CUT
   local R = { unpriced = 0, sources = {} }
   local cost = 0
   for _, e in ipairs(recipe.r) do
@@ -116,7 +124,7 @@ function C.Profit(recipe, priceOf, cutRatio)
     if p then cost = cost + p * e[2]; R.sources[src] = true else R.unpriced = R.unpriced + 1 end
   end
   if R.unpriced == 0 then R.cost = cost end
-  local out, src = priceOf(recipe.o)
+  local out, src = (sellOf or priceOf)(recipe.o)
   if out then
     R.sell = math.floor(out * recipe.q * (1 - cutRatio))
     R.sellSource = src
@@ -129,7 +137,7 @@ function C.Profit(recipe, priceOf, cutRatio)
   return R
 end
 
--- Rows for the Deals page, most profitable first. items: Query.Items rows (own sale rate and
+-- Rows for the Sniper page's Crafts mode, most profitable first. items: Query.Items rows (own sale rate and
 -- per-day by item id or name); heldOf(itemID) -> units on hand; nameOf(itemID) -> name or nil.
 -- Our cached recipes, plus Mastercraft's for any recipe we have not cached ourselves.
 function C.AllRecipes(db)
@@ -144,7 +152,7 @@ end
 
 -- Row: { recipeID, itemName, itemID, recipe, cost, sell, profit, margin, saleRate, perDay, soldQty,
 -- canCraft (crafts the materials on hand allow), sources }.
-function C.Rows(db, priceOf, items, heldOf, nameOf)
+function C.Rows(db, priceOf, items, heldOf, nameOf, sellOf)
   local byID, byName = {}, {}
   for _, it in ipairs(items or {}) do
     if it.itemID then byID[it.itemID] = it end
@@ -156,7 +164,7 @@ function C.Rows(db, priceOf, items, heldOf, nameOf)
     local own = byID[rec.o] or (name and byName[name]) or nil
     local cutRatio
     if own and (own.gross or 0) > 0 then cutRatio = math.max(0, math.min(0.5, (own.cut or 0) / own.gross)) end
-    local R = C.Profit(rec, priceOf, cutRatio)
+    local R = C.Profit(rec, priceOf, cutRatio, sellOf)
     if R.cost and R.sell then
       local can
       for _, e in ipairs(rec.r) do

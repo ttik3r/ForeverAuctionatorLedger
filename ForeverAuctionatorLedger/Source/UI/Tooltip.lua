@@ -12,6 +12,7 @@ A.Tooltip = T
 T.LINES = {
   { key = "trendVol", label = "Trend and volume", def = "always" },
   { key = "rate", label = "Success rate and last sold", def = "always" },
+  { key = "market", label = "Market value, volatility, daily volume (14 days)", def = "shift" },
   { key = "sparks", label = "Price and volume sparklines", def = "shift" },
   { key = "sold", label = "Sales: units, gold, avg, min-max", def = "shift" },
   { key = "failed", label = "Expired, cancelled, deposits lost", def = "shift" },
@@ -145,6 +146,24 @@ function builders.rate(S, Mk, cfg, now)
   end
   return join(parts)
 end
+
+-- "Market value 12g 5s   Volatility 6% steady   Volume 340/day". S.value = Market.ComputeValue result.
+function T.MarketText(v)
+  if not v or not v.value then return nil end
+  local parts = { C_GREY .. "Market value " .. C_END .. money(v.value) }
+  if v.source == "current" or v.source == "thin" then
+    parts[1] = parts[1] .. " " .. C_GREY .. "(current price, " .. v.days .. "/" .. A.Market.VALUE_MIN_DAYS .. " days of history)" .. C_END
+  end
+  if v.volatility then
+    local word, col = A.Market.VolatilityLabel(v.volatility)
+    local rgb = col == "green" and C_UP or (col == "red" and C_DOWN or C_LOW)
+    parts[#parts + 1] = string.format("%sVolatility%s %s%.0f%% %s%s", C_GREY, C_END, rgb, v.volatility, word, C_END)
+  end
+  if v.volume then parts[#parts + 1] = string.format("%sVolume%s %s/day", C_GREY, C_END, num(v.volume)) end
+  return join(parts)
+end
+
+function builders.market(S) return T.MarketText(S.value) end
 
 function builders.sparks(S, Mk)
   if not Mk or not Mk.enough then return nil end
@@ -297,6 +316,10 @@ function T.Gather(item, dbKey, cfg, now)
     extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now)
   end
   if cfg.lines.destroy ~= "off" then extra.destroy = IS.Destroy(item, now) end
+  if cfg.lines.market ~= "off" then
+    local key = dbKey or (item.itemID and tostring(item.itemID))
+    if key then extra.value = A.Market.ValueOf(key, now) end
+  end
   if next(extra) then S = setmetatable(extra, { __index = S }) end
   return S, Mk
 end
@@ -310,6 +333,7 @@ function T.Sample(now)
     profitPerUnit = 34000, profitPct = 42.5, hasTrades = true,
     destroy = { de = 40000, yield = { kind = "prospect", perUnit = 70000, batch = 5, verify = true } },
     owned = { total = 14, chars = { { char = "Aldric-Realm", total = 6 }, { char = "Brynna-Realm", total = 8 } } },
+    value = { value = 118000, source = "median", days = 12, volatility = 6.4, volume = 340 },
     hint = { price = 125000, low = 100000, high = 140000, n = 12, hours = 6, atOrBelow = { rate = 0.9, units = 20 }, above = { rate = 0.4, units = 10 } } }
   local Mk = { enough = true, n = 7, pct = 12.3, dir = "up", prices = { 100, 104, 103, 109, 111, 108, 115 },
     volumes = { 12, 10, 9, 7, 6, 4, 3 }, listedNow = 3, avgListed = 7.3, lowSupply = false }

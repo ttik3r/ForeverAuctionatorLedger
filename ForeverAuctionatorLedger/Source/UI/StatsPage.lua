@@ -1,16 +1,20 @@
 -- Stats page: master-detail. A list of sections on the left (icon, name, headline number), the
 -- selected section in depth on the right: Money (waterfall), Listings, Losses, Records, Weekday,
 -- Hour, Characters. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
--- Stats.Waterfall. The selected section is remembered in settings.statsSection.
+-- Stats.Waterfall. The selected section is remembered in settings.statsSection. "By item" is the wide
+-- per-item table: while it is open the section list shrinks to an icon rail so the table gets the room.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
 local U = A.Util
+local Q, M = A.Query, A.Market
 -- Looked up per call so the module is not captured at load.
 local ST = setmetatable({}, { __index = function(_, k) return A.Stats[k] end })
 
 local LEFT_W = 230
+local RAIL_W = 58 -- section list width while By item is open
+local SPARK_DAYS = 30
 local LIST_ROW = 36
 local GAP = 6
 local PAD = 12
@@ -111,7 +115,7 @@ function UI.CreateStatsPage(parent, ctx)
   left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
   left:SetWidth(LEFT_W)
 
-  local function select(key) page:Select(key) end
+  local function choose(key) page:Select(key) end
   for i, d in ipairs(ST.SECTIONS) do
     local row = CreateFrame("Button", nil, left)
     row:SetHeight(LIST_ROW)
@@ -141,13 +145,35 @@ function UI.CreateStatsPage(parent, ctx)
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
     row.name:SetPoint("RIGHT", row.head, "LEFT", -4, 0)
     row.name:SetText(d.label)
-    row:SetScript("OnClick", function() select(d.key) end)
+    row:SetScript("OnClick", function() choose(d.key) end)
+    row:SetScript("OnEnter", function(self)
+      if not (page.rail and GameTooltip) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(d.label)
+      local head = self.head:GetText()
+      if head and head ~= "" then GameTooltip:AddLine(head, 1, 1, 1) end
+      GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     page.rows[d.key] = row
     local sep = row:CreateTexture(nil, "BACKGROUND")
     sep:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 0)
     sep:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 0)
     sep:SetHeight(1)
     S.SetColor(sep, C.rowline)
+  end
+
+  -- Icon rail (By item) or the full list.
+  function page:SetRail(on)
+    if self.rail == on then return end
+    self.rail = on
+    left:SetWidth(on and RAIL_W or LEFT_W)
+    for _, row in pairs(self.rows) do
+      row.head:SetShown(not on)
+      row.name:SetShown(not on)
+      row.icon:ClearAllPoints()
+      row.icon:SetPoint(on and "CENTER" or "LEFT", row, on and "CENTER" or "LEFT", on and 0 or 8, 0)
+    end
   end
 
   -- ## Right: header and the selected section (tone 3) --------------------------
@@ -632,7 +658,7 @@ function UI.CreateStatsPage(parent, ctx)
   tagNone:SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -26)
   tagNone:SetWidth(460)
   tagNone:SetWordWrap(true)
-  tagNone:SetText("No tags yet. Right-click an item on the Items page to tag it, or create tags in Settings.")
+  tagNone:SetText("No tags yet. Right-click an item in By item to tag it, or create tags in Settings.")
   local tagNote = S.Text(tgs, S.FONT_DISABLE_SMALL, "LEFT")
   tagNote:SetWidth(460)
   tagNote:SetWordWrap(true)
@@ -657,6 +683,132 @@ function UI.CreateStatsPage(parent, ctx)
     tagNote:SetText(#st.tags > 0 and "Profit counts the items of the tag whose cost is known." or "")
   end
 
+  -- ## By item: the per-item table (sorting, search, CSV, cost and tags menu) ---------------------
+  local its = section("items")
+  its.search = ""
+  its.sparks = {}
+  local ibar = CreateFrame("Frame", nil, its)
+  ibar:SetPoint("TOPLEFT", its, "TOPLEFT", 0, 0)
+  ibar:SetPoint("TOPRIGHT", its, "TOPRIGHT", 0, 0)
+  ibar:SetHeight(24)
+  local isearch = S.SearchBox(ibar, "Search items", function(t)
+    if t ~= its.search then its.search = t; page:Select("items") end
+  end)
+  isearch:SetPoint("LEFT", ibar, "LEFT", 0, 0)
+  isearch:SetWidth(220)
+  page.searchBox = isearch
+  local icount = S.Text(ibar, S.FONT, "RIGHT", C.muted)
+  icount:SetPoint("RIGHT", ibar, "RIGHT", -2, 0)
+
+  local function price(r) return r and r > 0 and U.CoinsShort(r) or dash() end
+  local function cost(r)
+    if not r.avgCost then return dash() end
+    local t = U.CoinsShort(r.avgCost)
+    return r.costSource == "purchases" and t or tint(t .. "*", "gold")
+  end
+  local function profit(r) return r.profit and S.Signed(r.profit) or dash() end
+  local function profitPct(r)
+    if not r.profitPct then return dash() end
+    return tint(string.format("%+.0f%%", r.profitPct), r.profit >= 0 and "green" or "red")
+  end
+  local icols = {
+    { key = "itemName", title = "Item", weight = 30, firstAsc = true, kind = "item" },
+    { key = "spark", title = "30d price", width = 64, nosort = true, kind = "spark",
+      values = function(r) return its.SparkValues(r) end },
+    { key = "soldQty", title = "Sold", width = 40, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
+    { key = "perDay", title = "/day", width = 40, align = "RIGHT",
+      text = function(r) return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or dash() end },
+    { key = "avgPrice", title = "Avg sell", width = 62, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
+    { key = "avgCost", title = "Avg cost", width = 70, align = "RIGHT", text = cost },
+    { key = "saleRate", title = "Sale rate", width = 92, kind = "bar", value = function(r) return r.saleRate end },
+    { key = "depositLost", title = "Deposits lost", width = 72, align = "RIGHT",
+      text = function(r) return r.depositLost > 0 and tint(U.CoinsShort(r.depositLost), "red") or tint("0", "dim") end },
+    { key = "net", title = "Net", width = 74, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
+    { key = "profit", title = "Profit", width = 78, align = "RIGHT", text = profit },
+    { key = "profitPct", title = "Profit %", width = 54, align = "RIGHT", text = profitPct },
+  }
+  local function openMarket(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
+  local ilist = UI.CreateList(its, icols, { sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
+    onItemOpen = openMarket,
+    onClick = function(d, button)
+      if button == "RightButton" then return page:OpenItemMenu(d) end
+      openMarket(d)
+    end,
+    onTooltip = function(d, tip)
+      if d.avgCost then
+        tip:AddLine(" ")
+        tip:AddLine("Cost basis " .. U.CoinsShort(d.avgCost) .. " (" .. A.Cost.SOURCE_LABEL[d.costSource] .. ")", 1, 1, 1)
+      end
+      local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())
+      local text = A.Tooltip.HintText(h)
+      if text then tip:AddLine(" "); tip:AddLine(text, 1, 1, 1, true) end
+      local tags = A.Tags.TagsOf(A.DB.Get(), { itemID = d.itemID, itemName = d.itemName, link = d.link })
+      if #tags > 0 then tip:AddLine("Tags: " .. table.concat(tags, ", "), 0.7, 0.85, 1) end
+      tip:AddLine("Right-click: cost and tags", 0.6, 0.6, 0.6)
+    end,
+    emptyText = "No items traded in this range" })
+  ilist.frame:SetPoint("TOPLEFT", ibar, "BOTTOMLEFT", 0, -6)
+  ilist.frame:SetPoint("BOTTOMRIGHT", its, "BOTTOMRIGHT", 0, 0)
+  page.itemList = ilist
+
+  -- Last 30 days of Auctionator lows for the sparkline, cached until the next refresh.
+  function its.SparkValues(r)
+    if not r.itemID then return nil end
+    local key = tostring(r.itemID)
+    local v = its.sparks[key]
+    if v == nil then
+      v = {}
+      local cut = time() - SPARK_DAYS * 86400
+      for _, h in ipairs(A.History.History(key)) do if h.t >= cut then v[#v + 1] = h.low end end
+      its.sparks[key] = v
+    end
+    return v
+  end
+
+  -- Right-click menu: manual cost and the item's tags.
+  function page:OpenItemMenu(d)
+    UI.OpenMenu(UIParent, function(_, root)
+      root:CreateTitle(d.itemName)
+      root:CreateButton("Set cost per unit...", function()
+        if StaticPopup_Show then StaticPopup_Show("AHLEDGER_SET_COST", d.itemName, nil, { itemID = d.itemID, name = d.itemName }) end
+      end)
+      root:CreateDivider()
+      root:CreateTitle("Tags")
+      local db = A.DB.Get()
+      local item = { itemID = d.itemID, itemName = d.itemName, link = d.link }
+      for _, tag in ipairs(A.Tags.List(db)) do
+        root:CreateCheckbox(tag, function() return A.Tags.Has(db, tag, item) end, function()
+          A.Tags.Set(db, tag, item, not A.Tags.Has(db, tag, item))
+          A.Data.Changed()
+        end)
+      end
+      root:CreateButton("New tag...", function()
+        if StaticPopup_Show then StaticPopup_Show("AHLEDGER_NEW_TAG", nil, nil, item) end
+      end)
+    end)
+  end
+
+  function page:ItemRows()
+    local db, now = A.DB.Get(), time()
+    local extra = ctx.Extra()
+    extra.search = its.search
+    local rows = Q.Items(db, UI.Range(), UI.state.char, now, extra, ilist.sortKey, ilist.sortAsc)
+    local nameToID = {}
+    for _, it in ipairs(select(2, M.OurItems(db, now))) do
+      if it.itemID and it.name then nameToID[it.name] = it.itemID end
+    end
+    for _, r in ipairs(rows) do r.itemID = r.itemID or nameToID[r.itemName] end
+    return rows
+  end
+
+  function its.Refresh()
+    its.sparks = {}
+    local rows = page:ItemRows()
+    ilist:SetRows(rows)
+    its.count = #rows
+    icount:SetText(#rows .. (#rows == 1 and " item" or " items"))
+  end
+
   -- ## Selection and refresh -----------------------------------------------------------
   local function detailText(key, st)
     local m, L, R = st.money, st.listings, st.records
@@ -666,7 +818,8 @@ function UI.CreateStatsPage(parent, ctx)
     elseif key == "records" then return plural(R.distinctItems, "item", "items") .. " traded"
     elseif key == "weekday" or key == "hour" then return plural(L.soldCount, "sale", "sales")
     elseif key == "chars" then return plural(#st.chars, "character", "characters")
-    elseif key == "tags" then return plural(#st.tags, "tag", "tags") end
+    elseif key == "tags" then return plural(#st.tags, "tag", "tags")
+    elseif key == "items" then return plural(R.distinctItems, "item", "items") .. " traded" end
     return ""
   end
 
@@ -686,6 +839,7 @@ function UI.CreateStatsPage(parent, ctx)
     key = ST.SectionKey(key)
     self.section = key
     UI.Settings().statsSection = key
+    self:SetRail(key == "items")
     for k, row in pairs(self.rows) do
       local on = k == key
       row.sel:SetShown(on)
@@ -718,6 +872,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   function page:Export()
     if not A.DB.ready then return end
+    if self.section == "items" then return ST.ItemsCSV(self:ItemRows()) end
     return ST.CSV(self:Compute())
   end
 

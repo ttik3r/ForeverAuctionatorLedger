@@ -96,6 +96,19 @@ function V1.GetPostHint(item)
   return call(item, "all", function(db, it) return IS.Hint(db, it, time()) end)
 end
 
+-- Market value of an item: the median of daily closes over the last 14 days (own candles, else
+-- Auctionator's daily low; Auctionator's current price under 3 days of data). Returns
+-- copper, { source ("median"|"current"|"thin"), days, volatility (% of the value, or nil),
+-- volume (median listed quantity per day, or nil) }, or nil without any price.
+function V1.GetMarketValue(item)
+  return call(item, "all", function(db, it)
+    if not it.itemID then return nil end
+    local v = A.Market.ValueOf(tostring(it.itemID), time(), db)
+    if not v.value then return nil end
+    return v.value, { source = v.source, days = v.days, volatility = v.volatility, volume = v.volume }
+  end)
+end
+
 -- Account-wide totals of a period: gross, cut, depositPaid, depositLost, spent, net (real AH cash
 -- flow), soldQty, saleRate. Respects the characters the user ignores.
 function V1.GetTotals(p)

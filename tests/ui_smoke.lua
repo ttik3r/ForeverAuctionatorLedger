@@ -94,6 +94,21 @@ local function goTo(label, key)
   check(view.pages[key].frame:IsShown(), "page frame " .. key .. " hidden")
 end
 
+-- Nav order: Desk, Activity, Market, Sniper, Stats (and no Items or Deals tab)
+do
+  local order, last = { "desk", "activity", "market", "sniper", "stats" }, -1
+  check(#A.UI.PAGES == #order, "nav should have " .. #order .. " pages, has " .. #A.UI.PAGES)
+  for i, key in ipairs(order) do
+    check(A.UI.PAGES[i].key == key, "nav page " .. i .. " should be " .. key)
+    local tab = view.tabs[key]
+    check(tab, "nav tab " .. key .. " missing")
+    local l = tab and tab:GetRect()
+    check(l and l > last, "nav tab " .. key .. " is out of order")
+    last = l or last
+  end
+  check(not view.tabs.items and not view.tabs.deals and not view.pages.items and not view.pages.deals, "Items and Deals pages should be gone")
+end
+
 -- Desk (default page)
 check(view.page == "desk", "default page should be desk, got " .. tostring(view.page))
 local t = visibleTexts()
@@ -106,7 +121,7 @@ check(lines > 20, "desk chart and sparklines drew too few lines: " .. lines)
 checkNoErrors("desk open")
 
 -- every nav page, in order
-for _, p in ipairs({ { "Market", "market" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Stats", "stats" }, { "Desk", "desk" } }) do
+for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" }, { "Desk", "desk" } }) do
   goTo(p[1], p[2])
 end
 
@@ -114,6 +129,7 @@ end
 goTo("Stats", "stats")
 local function statsChecks(where)
   local sp = view.pages.stats
+  click(sp.rows.money, where .. " stats section Money (first)"); tickSeconds(0.2)
   local st = visibleTexts()
   for _, label in ipairs(A.Stats.SECTIONS) do
     check(st:find(label.label, 1, true), where .. " stats page is missing the section " .. label.label)
@@ -133,8 +149,12 @@ local function statsChecks(where)
       local fr = e.f
       if fr:IsVisible() and fr ~= sp.frame then
         local p = fr:GetParent()
-        while p and p ~= sp.sections[d.key] do p = p:GetParent() end
-        if p and fr.GetRect then
+        local inList = false
+        while p and p ~= sp.sections[d.key] do
+          if p == sp.itemList.scrollBox then inList = true end -- scrolled rows may sit outside the page
+          p = p:GetParent()
+        end
+        if p and not inList and fr.GetRect then
           local l, b2, w, h = fr:GetRect()
           if l and w and w > 0 and h and h > 0 then
             check(b2 >= fb - 1 and l >= fl - 1 and l + w <= fl + fw + 1, string.format("%s stats %s has a frame outside the page: frame %.0f,%.0f,%.0f,%.0f page %.0f,%.0f,%.0f,%.0f", where, d.key, l, b2, w, h, fl, fb, fw, fh))
@@ -287,7 +307,7 @@ for _, r in ipairs({ { "This session", "session" }, { "Today", "today" }, { "Sin
   click(menuEntry(entries, r[1]), "range " .. r[1])
   check(A.UI.Range() == r[2], "range " .. r[2] .. " not set")
   check(view.moreRange:GetText() ~= "More", "More button should show the active range")
-  for _, p in ipairs({ { "Desk", "desk" }, { "Market", "market" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Stats", "stats" } }) do
+  for _, p in ipairs({ { "Desk", "desk" }, { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" } }) do
     goTo(p[1], p[2]); checkNoErrors("range " .. r[2] .. " " .. p[2])
   end
   goTo("Market", "market")
@@ -369,21 +389,45 @@ if arow then
   IsShiftKeyDown = oldShift
 end
 
--- Items: sortable headers, row click
-goTo("Items", "items")
-local ip = view.pages.items
-check(#ip.list.rows > 3, "items table has too few rows")
+-- Stats > By item: sortable headers, row click, cost and tag menu
+local function goItems()
+  goTo("Stats", "stats")
+  click(view.pages.stats.rows.items, "stats section By item")
+  tickSeconds(0.3)
+end
+goItems()
+local ip = view.pages.stats
+local ilist = ip.itemList
+check(ip.section == "items" and ilist.frame:IsShown(), "By item section did not open its table")
+check(ip.rail and ip.rows.items.name:IsShown() == false, "section list should shrink to an icon rail for By item")
+check(#ilist.rows > 3, "items table has too few rows")
+check(ilist.content:GetWidth() > 600, "By item table should get the full detail pane, width " .. tostring(ilist.content:GetWidth()))
+do -- the item column keeps room next to the fixed columns
+  local w = ilist.w[1] or 0
+  check(w >= 140, "By item: the Item column is too narrow (" .. w .. ")")
+end
 click(visibleButton("SOLD"), "Sold header")
-check(ip.list.sortKey == "soldQty", "items header click did not sort by soldQty")
+check(ilist.sortKey == "soldQty", "items header click did not sort by soldQty")
 click(visibleButton("SOLD"), "Sold header again")
-check(ip.list.sortAsc == true, "second header click did not flip the sort")
+check(ilist.sortAsc == true, "second header click did not flip the sort")
 tickSeconds(0.3); checkNoErrors("items sort")
+check(ip:Export() and ip:Export():find("Deposits lost", 1, true), "By item CSV export is empty")
+do -- search narrows the table
+  local all = #ilist.rows
+  click(ip.searchBox.edit, "By item search box")
+  for ch in ("zzzzq"):gmatch(".") do PG.char(ch) end
+  tickSeconds(0.5)
+  check(#ilist.rows == 0, "By item search for a missing item should leave no rows (" .. #ilist.rows .. ")")
+  for _ = 1, 5 do PG.key("Backspace") end
+  tickSeconds(0.5)
+  check(#ilist.rows == all, "clearing the By item search should restore the rows (" .. #ilist.rows .. " of " .. all .. ")")
+end
 local irow = rowWhere(function(d) return d.itemName ~= nil end)
 check(irow, "no items row")
 if irow then
   -- right-click asks for a manual cost; accepting the popup stores the override and the table shows it
   PG.clickFrame(irow, 2)
-  check(view.page == "items", "right-click on an items row must not leave the page")
+  check(view.page == "stats", "right-click on an items row must not leave the page")
   local d = irow.data
   local dlg = StaticPopupDialogs["AHLEDGER_SET_COST"]
   check(dlg and dlg.hasEditBox and dlg.OnAccept, "cost popup missing")
@@ -393,7 +437,7 @@ if irow then
     check(A.DB.Get().costOverrides[key] == 75000, "cost override not stored")
     ip:Refresh()
     local found
-    for _, r in ipairs(ip.list.rows) do if r.itemName == d.itemName then found = r end end
+    for _, r in ipairs(ilist.rows) do if r.itemName == d.itemName then found = r end end
     check(found and found.avgCost == 75000 and found.costSource == "override", "items row does not show the override")
     A.DB.Get().costOverrides[key] = nil
     ip:Refresh()
@@ -415,21 +459,20 @@ if irow then
       check(A.Tags.Has(db, "Smoke tag", { itemID = d.itemID, itemName = d.itemName }), "menu click did not tag the item")
     end
     if PG.menu then PG.menu:Hide() end
-    local all = #ip.list.rows
+    local all = #ilist.rows
     local fe = openMenu(view.filters, "Filters (tag)")
     click(menuEntry(fe, "Smoke tag"), "filter by tag")
     tickSeconds(0.3); checkNoErrors("tag filter")
-    check(A.UI.state.tag == "Smoke tag" and #ip.list.rows == 1 and ip.list.rows[1].itemName == d.itemName,
-      "tag filter should leave only the tagged item on the Items page (" .. #ip.list.rows .. " of " .. all .. ")")
+    check(A.UI.state.tag == "Smoke tag" and #ilist.rows == 1 and ilist.rows[1].itemName == d.itemName,
+      "tag filter should leave only the tagged item on the Items page (" .. #ilist.rows .. " of " .. all .. ")")
     check(view.filters:GetText() == "Filters (1)", "Filters button should count the tag")
-    goTo("Stats", "stats")
     click(view.pages.stats.rows.tags, "stats Tags section")
     tickSeconds(0.3); checkNoErrors("stats tags")
     check(visibleTexts():find("Smoke tag", 1, true), "Stats tags section does not list the tag")
-    goTo("Items", "items")
+    goItems()
     fe = openMenu(view.filters, "Filters (tag clear)")
     click(menuEntry(fe, "All items"), "clear tag filter")
-    check(A.UI.state.tag == nil and #ip.list.rows == all, "clearing the tag filter should restore the rows")
+    check(A.UI.state.tag == nil and #ilist.rows == all, "clearing the tag filter should restore the rows")
     -- popups: new tag with an item, rename, delete
     local function box(text) return { editBox = { GetText = function() return text end } } end
     local item = { itemID = d.itemID, itemName = d.itemName }
@@ -441,7 +484,7 @@ if irow then
     click(view.gear, "cog (tags)"); tickSeconds(0.2)
     click(view.pages.settings.rows.tags, "settings Tags"); tickSeconds(0.3); checkNoErrors("settings tags")
     check(visibleTexts():find("Renamed tag", 1, true), "settings Tags section does not list the tag")
-    click(view.gear, "cog back"); goTo("Items", "items")
+    click(view.gear, "cog back"); goItems()
     StaticPopupDialogs["AHLEDGER_DELETE_TAG"].OnAccept(nil, "Renamed tag")
     check(not A.Tags.Find(db, "Renamed tag"), "delete popup did not delete")
     tickSeconds(0.3); checkNoErrors("tag popups")
@@ -451,51 +494,46 @@ if irow then
   click(irow, "items row"); check(view.page == "market", "items row click did not open Market")
 end
 
--- Deals: candidates and the shopping list button
-goTo("Deals", "deals")
-local dp = view.pages.deals
-check(#dp.rows > 0, "deals page has no candidates with the dummy data")
-local create = visibleButton("Create shopping list")
-check(create and create:IsEnabled(), "Create shopping list should be enabled")
-if create then
-  click(create, "Create shopping list")
-  local list = PG.data.shoppingLists["Ledger Flips"]
-  check(list and #list == #dp.rows, "shopping list not created with one entry per candidate")
-  check(list and list[1] and list[1]:find(dp.rows[1].itemName, 1, true), "search string does not carry the item name")
-  tickSeconds(0.3); checkNoErrors("shopping list")
+-- Sniper: Restock mode (priced against market value), shopping list, Crafts mode, scan placeholder
+A.DB.Get().settings.restockBelow = 1 -- the dummy prices are a random walk: accept anything at or below the median
+goTo("Sniper", "sniper")
+local dp = view.pages.sniper
+check(dp.scan:IsShown() and visibleTexts():find("Scan for deals", 1, true), "Sniper page has no scan placeholder")
+check(dp.scanButton and not dp.scanButton:IsEnabled(), "the scan button should be disabled until the scan exists")
+check(A.DB.Get().settings.sniperMode == nil or A.DB.Get().settings.sniperMode == "restock", "Sniper opens in Restock mode")
+check(dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "Restock list should be showing")
+check(#dp.rows > 0, "restock has no candidates with the dummy data")
+for _, r in ipairs(dp.rows) do
+  check(r.need and r.need == 20 - r.held - (r.listed or 0) and r.held + (r.listed or 0) < 20, "restock row without a missing quantity")
+  check(r.value and r.current <= r.value * A.Restock.Below(A.DB.Get().settings) + 1, "restock row is not at or below its market value")
 end
--- Restock mode: profitable items short of the stock level, list asks for the missing quantity
-local flipsN = #dp.rows
-click(visibleButton("Restock"), "Restock mode")
-tickSeconds(0.3); checkNoErrors("restock mode")
-check(A.DB.Get().settings.dealsMode == "restock", "restock mode not saved")
-check(#dp.rows <= flipsN and #dp.rows > 0, "restock rows: expected some, at most the flips (" .. #dp.rows .. " of " .. flipsN .. ")")
-for _, r in ipairs(dp.rows) do check(r.need and r.need == 20 - r.held - (r.listed or 0) and r.held + (r.listed or 0) < 20, "restock row without a missing quantity") end
-check(visibleTexts():find("Stock on hand", 1, true), "deals page does not state the stock value")
-if #dp.rows > 0 then
-  click(visibleButton("Create shopping list"), "Create restock list")
+check(visibleTexts():find("Stock on hand", 1, true) and visibleTexts():find("market value", 1, true), "sniper page does not state the stock value and the market value basis")
+do
+  local create = visibleButton("Create shopping list")
+  check(create and create:IsEnabled(), "Create shopping list should be enabled")
+  click(create, "Create restock list")
   local rl = PG.data.shoppingLists["Ledger Restock"]
   check(rl and #rl == #dp.rows, "restock list not created with one entry per row")
   check(rl and rl[1] and rl[1]:find(";" .. dp.rows[1].need .. "$"), "restock search string does not carry the quantity")
+  tickSeconds(0.3); checkNoErrors("restock list")
 end
-click(visibleButton("Flips"), "Flips mode")
-check(A.DB.Get().settings.dealsMode == "flips" and #dp.rows == flipsN, "flips mode did not come back")
+check(dp:Export() and dp:Export():find("Market value", 1, true), "restock export empty")
 local drow = rowWhere(function(d) return d.target ~= nil end)
-if drow then click(drow, "deals row"); check(view.page == "market", "deals row click did not open Market") end
+if drow then click(drow, "sniper row"); check(view.page == "market", "sniper row click did not open Market") end
 
 -- Crafts mode: cached recipes by profit, missing materials into a shopping list
 do
-  goTo("Deals", "deals")
+  goTo("Sniper", "sniper")
   click(visibleButton("Crafts"), "Crafts mode")
   tickSeconds(0.4); checkNoErrors("crafts mode")
-  check(A.DB.Get().settings.dealsMode == "crafts", "crafts mode not saved")
-  check(dp.clist.frame:IsShown() and not dp.list.frame:IsShown(), "crafts list should replace the flips list")
+  check(A.DB.Get().settings.sniperMode == "crafts", "crafts mode not saved")
+  check(dp.clist.frame:IsShown() and not dp.list.frame:IsShown(), "crafts list should replace the restock list")
   check(#dp.rows > 0, "crafts mode has no rows from the dummy recipes")
   check(visibleTexts():find("MATERIALS", 1, true) and visibleTexts():find("MAKE", 1, true), "crafts headers not drawn")
   local crow = rowWhere(function(d) return d.recipe ~= nil end)
   if crow then
     click(crow, "crafts row"); check(view.page == "market", "crafts row click did not open Market")
-    goTo("Deals", "deals")
+    goTo("Sniper", "sniper")
   end
   local createBtn = visibleButton("Create shopping list")
   if createBtn and createBtn:IsEnabled() then
@@ -504,8 +542,9 @@ do
     check(PG.data.shoppingLists["Ledger Crafts"] and #PG.data.shoppingLists["Ledger Crafts"] > 0, "crafts shopping list not created")
   end
   check(dp:Export() and dp:Export():find("Materials", 1, true), "crafts export empty")
-  click(visibleButton("Flips"), "Flips mode (after crafts)")
-  check(dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "flips list should come back")
+  A.DB.Get().settings.restockBelow = nil
+  click(visibleButton("Restock"), "Restock mode (after crafts)")
+  check(A.DB.Get().settings.sniperMode == "restock" and dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "restock list should come back")
 end
 
 -- TSM import dialog: preview, import, undo
@@ -548,7 +587,8 @@ if charEntry then
 end
 
 -- CSV button: export of the current page
-for _, p in ipairs({ { "Desk", "desk" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Stats", "stats" }, { "Market", "market" } }) do
+A.DB.Get().settings.restockBelow = 1
+for _, p in ipairs({ { "Desk", "desk" }, { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" } }) do
   goTo(p[1], p[2])
   local ex = visibleButton("CSV")
   check(ex and ex:IsEnabled(), "CSV button missing or disabled on " .. p[1])
@@ -560,6 +600,7 @@ for _, p in ipairs({ { "Desk", "desk" }, { "Activity", "activity" }, { "Items", 
     AHLedgerExportFrame:Hide()
   end
 end
+A.DB.Get().settings.restockBelow = nil
 
 -- Settings page: opened by the cog, sections, controls, resets
 WOW_MOCK_AUTO_ACCEPT = true
@@ -695,7 +736,7 @@ do
   local ncandles = 0
   for _ in pairs(A.DB.Get().candles) do ncandles = ncandles + 1 end
   local nsales = #A.DB.Get().sales
-  SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "items"; sset.minimap = { hide = false, angle = 100 }
+  SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "stats"; sset.minimap = { hide = false, angle = 100 }
   A.Tooltip.Config().show = "always"; A.Query.SetIgnored(sset, "Someone-Realm", true)
   click(sp.rows.tooltips, "settings Tooltips again")
   click(visibleButton("Reset to defaults"), "Reset to defaults")
@@ -741,6 +782,11 @@ check(view.page == "stats", "/ahl options did not leave the Settings page for th
 goTo("Desk", "desk")
 
 -- slash commands, scan, timers, minimap button
+for _, k in ipairs({ "sniper", "stats", "market", "activity", "desk" }) do
+  PG.slash("/ahl " .. k); tickSeconds(0.3)
+  check(view.page == k and win:IsShown(), "/ahl " .. k .. " did not open that page")
+  checkNoErrors("slash " .. k)
+end
 win:ClearAllPoints(); win:SetPoint("CENTER", -60, -20) -- clear of the mock minimap
 PG.slash("/ahl stats"); PG.slash("/ahl prices"); PG.slash("/ahl dump 3")
 PG.data.fireScan()
@@ -877,7 +923,7 @@ if tabView then
     check(tabView.page ~= "settings", "AH cog did not leave the Settings page")
   end
   view = tabView
-  for _, p in ipairs({ { "Market", "market" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Stats", "stats" }, { "Desk", "desk" } }) do
+  for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" }, { "Desk", "desk" } }) do
     goTo(p[1], p[2])
     -- every page must stay inside the AH frame
     local l, b, w, h = view.frame:GetRect()
@@ -921,7 +967,7 @@ do
     S.DecorateWindow(w)
     if w.plaque then w.plaque:SetText("Skin test") end
     tickSeconds(1)
-    for _, p in ipairs({ "desk", "market", "activity", "items", "deals", "stats" }) do
+    for _, p in ipairs({ "desk", "activity", "market", "sniper", "stats" }) do
       v:SetPage(p); tickSeconds(0.3)
       check(#PG.drawList() > 100, name .. ": " .. p .. " drew too little")
       checkNoErrors("skin " .. name .. " " .. p)
