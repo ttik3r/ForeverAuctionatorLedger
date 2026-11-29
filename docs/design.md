@@ -150,3 +150,16 @@ Pages:
 Skin: dark panels (near-black, ~85% opacity) with 1 px muted-gold borders; small grey uppercase labels over large white numbers; green/red accents for money in/out; item icons in rows; sparklines drawn with `CreateLine`. Nav tabs are flat text with a gold underline for the selected page.
 
 Iterate in the browser playground (`playground/`) before deploying.
+
+## Item tooltips (AHL-5)
+Market data and your own trade stats on every item tooltip (bags, AH, chat links, our lists). Beats Price History & Trends, which has market data only.
+
+Lines (each one set to **Always / Shift / Off** by the user):
+- Market: trend % over the chosen period (green up / red down / grey stable, threshold 5%) with a price sparkline; AH listed now, average listed, `low supply` flag; our candle open/close when the recorder has it.
+- Your sales: sold in period (units and gold), success rate (sold ÷ posted), avg sell, last sold (time ago and unit price), expired and cancelled counts, deposits lost.
+- Your buys: bought in period, avg buy, last bought.
+- Profit: net per unit (avg sell − cut − avg buy) when cost is known.
+
+Defaults: two compact lines always (trend + volume, success rate + last sold); holding Shift shows the full block. Period for tooltip stats: 7d / 30d / All (setting, default 7d). Header line "Ledger" in gold so the block is easy to spot.
+
+Implementation: `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ...)`; sparkline bars as inline `|T Interface\Buttons\WHITE8X8:h:w|t` runs coloured per bar; cache per-item stats for a few seconds; on `MODIFIER_STATE_CHANGED` refresh only if the shown tooltip is an item (`RefreshData` in pcall). Options in the settings panel (AHL-6) with a live preview tooltip.

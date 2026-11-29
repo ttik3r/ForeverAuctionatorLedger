@@ -51,6 +51,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 | Goblinomics | Ledger + lost deposits + craft cost basis |
 | Goldbook | Own scan, deals, per-item P/L, desktop app |
 | AuctionatorAlmanac (GitHub) | Price history, movers, own sales per item |
+| Auctionator: Price History & Trends (Apache-2.0, v1.4.0, installed) | Tooltip trend % + sparkline + `Vol` (AH listed qty, avg, low-supply flag) from Auctionator's history; modifier key; options panel. Market data only, nothing about your own trades |
 | PointBlankSniper | Sniping inside Auctionator |
 | TSM | Everything, paywalled |
 | Mastercraft | Crafting/gold advice; Forever only, own scan, no API or license, site suspended |
@@ -64,3 +65,10 @@ Journalator, Collectionator, PointBlankSniper, LibAHTab (all MIT, github.com/The
 - Forever only (Interface 16001), SavedVariables `MastercraftDB`, author Shadowblade. No license file seen.
 - Tracks what you paid per item: `Cost.lua` keeps `MastercraftDB.costs[server-faction][itemID]` and exposes `ns.YourCost(itemID)`, `ns.BreakEven(each)`, `ns.PaidCraftCost(recipe)` on its private addon namespace (not global).
 - Integration path for phase 3 cost basis: read `MastercraftDB.costs` read-only (layout may change between versions), or ask the author to expose a global API.
+
+## Auctionator: Price History & Trends (installed copy, v1.4.0)
+- Apache-2.0 (Anahkas, gitlab.com/Anahkas/Auctionator_PriceHistoryTrends): fine to learn from; attribute if code is reused.
+- Tooltip hook: `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, fn)`, with `OnTooltipSetItem`/`SetHyperlink` fallbacks; per-tooltip state reset on `OnTooltipCleared`/`OnHide`.
+- Sparklines inside tooltip text: inline `|T...|t` textures cut from bundled TGA atlases with texcoords, so they render in any font. Same trick works with Blizzard's `Interface\Buttons\WHITE8X8` and per-bar height plus colour, no bundled art.
+- Modifier key (`none/shift/ctrl/alt`); on `MODIFIER_STATE_CHANGED` it calls `tooltip:RebuildFromTooltipInfo()`, which threw a Blizzard `TooltipDataHandler.lua:280` error on Forever (seen 2026-11-29). Ours: refresh with `GameTooltip:RefreshData()` in pcall, or redraw only our lines.
+- Shows `Not enough scans (n/2)` when history is short; warns in chat when Auctionator's price DB shrinks by more than half between logins (Auctionator can wipe its history).
