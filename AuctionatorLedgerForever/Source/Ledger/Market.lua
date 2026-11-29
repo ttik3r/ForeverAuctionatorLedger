@@ -174,8 +174,10 @@ end
 
 -- history: oldest-first { day, t, low, high, available }. recs: ItemRecords result.
 -- Returns points sorted by day: { day, t, low, high, available, sells, buys, soldQty, lostQty,
--- boughtQty }. low/high/available are nil on days we only traded.
-function M.Series(history, recs, startT, day0)
+-- boughtQty, open, close, samples }. low/high/available are nil on days we only traded.
+-- candles: [day] = {o,h,l,c,n,a} for this item; with n >= 2 open/close/high/low/samples come from it.
+-- p.value is the line-chart price: close when we have a candle, else the daily low.
+function M.Series(history, recs, startT, day0, candles)
   day0 = day0 or M.Day0()
   local byDay, days = {}, {}
   local function point(day)
@@ -190,6 +192,14 @@ function M.Series(history, recs, startT, day0)
     if not startT or h.t >= startT then
       local p = point(h.day)
       p.low, p.high, p.available = h.low, h.high, h.available
+    end
+  end
+  -- Our own candles (Recorder/Prices) win over Auctionator's low/high when n >= 2.
+  for day, c in pairs(candles or {}) do
+    if c.n and c.n >= 2 and (not startT or M.DayStart(day, day0) >= startT) then
+      local p = point(day)
+      p.open, p.close, p.high, p.low, p.samples = c.o, c.c, c.h, c.l, c.n
+      p.available = c.a or p.available
     end
   end
   recs = recs or {}
@@ -217,6 +227,7 @@ function M.Series(history, recs, startT, day0)
   local out, priced = {}, 0
   for i, d in ipairs(days) do
     out[i] = byDay[d]
+    byDay[d].value = byDay[d].close or byDay[d].low
     if byDay[d].low then priced = priced + 1 end
   end
   return out, priced

@@ -16,6 +16,7 @@ Source/Ledger/Match.lua
 Source/Ledger/Query.lua
 Source/Ledger/Market.lua
 Source/Integration/AuctionatorHistory.lua
+Source/Recorder/Prices.lua
 Source/Import/Journalator.lua
 Source/Recorder/Posting.lua
 Source/Recorder/System.lua

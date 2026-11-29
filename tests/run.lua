@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Ledger/Market", "Integration/AuctionatorHistory", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Ledger/Market", "Integration/AuctionatorHistory", "Recorder/Prices", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Core/Slash" }) do
   dofile("AuctionatorLedgerForever/Source/" .. f .. ".lua")
 end
@@ -523,6 +523,55 @@ do
   eq(U.CoinsShort(1250000):find("^125") ~= nil, true, "coins short 125g")
   eq(U.CoinsShort(125000):find("^12.5") ~= nil, true, "coins short 12.5g")
   eq(U.CoinsShort(-500):sub(1, 1), "-", "coins short negative")
+end
+
+do -- own price recorder
+  local P, M, Hh = A.Prices, A.Market, A.History
+  local c = {}
+  P.Fold(c, "100", 5, 50, 7); P.Fold(c, "100", 5, 80); P.Fold(c, "100", 5, 30); P.Fold(c, "100", 5, 60, 9)
+  local d = c["100"][5]
+  eq(d.o, 50, "candle open"); eq(d.h, 80, "candle high"); eq(d.l, 30, "candle low"); eq(d.c, 60, "candle close")
+  eq(d.n, 4, "candle samples"); eq(d.a, 9, "candle available last")
+  P.Fold(c, "100", 6, 10); P.Fold(c, "101", 1, 10)
+  eq(P.Prune(c, 369, 365), 1, "prune removes old day"); eq(c["101"], nil, "prune drops empty item")
+  eq(c["100"][5] ~= nil and c["100"][6] ~= nil, true, "prune keeps recent")
+
+  -- Series merge
+  local day0 = 0
+  local hist = { { day = 5, t = 5 * 86400, low = 40, high = 90, available = 3 },
+    { day = 6, t = 6 * 86400, low = 11, high = 12 } }
+  local pts = M.Series(hist, {}, nil, day0, { [5] = d, [6] = { o = 1, h = 2, l = 1, c = 2, n = 1 } })
+  eq(pts[1].low, 30, "merge n>=2 low"); eq(pts[1].high, 80, "merge high"); eq(pts[1].open, 50, "merge open")
+  eq(pts[1].close, 60, "merge close"); eq(pts[1].samples, 4, "merge samples"); eq(pts[1].value, 60, "value = close")
+  eq(pts[2].low, 11, "n<2 keeps Auctionator low"); eq(pts[2].open, nil, "n<2 no open"); eq(pts[2].value, 11, "value = low")
+
+  -- tracked keys, sampling and coalescing with a synchronous queue
+  fresh()
+  local db = AHLEDGER_DB
+  db.sales[1] = { itemID = 100, itemName = "A", t = NOW, qty = 1, gross = 1 }
+  db.settings.watchlist = { "gr:200:5", "100", "n:Foo" }
+  local keys = P.TrackedKeys(db, db.settings, NOW)
+  eq(#keys, 2, "tracked: ours + pins, deduped, no name keys"); eq(keys[1], "100", "tracked ours first")
+  eq(#P.TrackedKeys(db, db.settings, NOW, (function() local l = { "100", "300" }; local i = 0; return function() i = i + 1; return l[i] end end)()), 3, "tracked all adds keys")
+
+  local queue, prices = {}, { ["100"] = 50, ["gr:200:5"] = 70 }
+  P.after = function(fn) queue[#queue + 1] = fn end
+  Hh.Current = function(id) return prices[tostring(id)] end
+  Hh.PriceByKey = function(k) return prices[k] end
+  Hh.History = function() return {} end
+  P.BATCH = 1
+  local function drain() while #queue > 0 do table.remove(queue, 1)() end end
+  P.Run(); P.Run(); P.Run()   -- two extra triggers while running
+  eq(P.state.running, true, "pass running"); eq(P.state.pending, true, "pending recorded")
+  drain()
+  eq(P.state.passes, 2, "coalesced to one extra pass"); eq(P.state.running, false, "idle after")
+  local day = M.DayOf(NOW)
+  eq(db.candles["100"][day].n, 2, "one sample per pass"); eq(db.candles["gr:200:5"][day].c, 70, "gear key by price key")
+  prices["100"] = 20; P.Run(); drain()
+  eq(db.candles["100"][day].l, 20, "later pass folds low"); eq(P.Status().candles, 2, "status candles")
+  eq(P.CandleDays(), 365, "default candle days")
+  fresh(); eq(next(AHLEDGER_DB.candles), nil, "fresh DB has candles table")
+  AHLEDGER_DB = { sales = {} }; A.DB.Init(); eq(type(AHLEDGER_DB.candles), "table", "old saves gain candles")
 end
 
 do -- .toc order: a file that captures A.X at load must load after the file defining A.X

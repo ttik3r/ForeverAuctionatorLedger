@@ -331,13 +331,17 @@ function UI.CreateMarketView(parent, opts)
     local base = M.DisplayName({ itemID = item.itemID, name = item.name, kind = "item" }, nameOf)
     local recs = M.ItemRecords(db, item, startT, base)
     local day0 = M.Day0()
-    local points, priced = M.Series(H.History(item.key), recs, startT, day0)
+    local points, priced = M.Series(H.History(item.key), recs, startT, day0, (db.candles or {})[item.key])
     local spec = { points = points, formatX = dayText, tooltip = function(p, tip)
       tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
       if p.low then
         tip:AddLine("Low: " .. U.Coins(p.low, true), 1, 0.82, 0)
         tip:AddLine("High: " .. U.Coins(p.high or p.low, true), 1, 0.82, 0)
       end
+      if p.open then
+        tip:AddLine("Open: " .. U.Coins(p.open, true) .. "   Close: " .. U.Coins(p.close, true), 1, 0.82, 0)
+      end
+      if p.samples then tip:AddLine("Samples: " .. p.samples, 0.8, 0.8, 0.8) end
       if p.available then tip:AddLine("Available: " .. p.available, 0.8, 0.8, 0.8) end
       salesLines(tip, "Sold", p.sells, 1, 0.3, 0.3)
       salesLines(tip, "Bought", p.buys, 0.3, 1, 0.3)
@@ -367,13 +371,16 @@ function UI.CreateMarketView(parent, opts)
     else
       local candles = mode() == "candles"
       local lo, hi
-      local pp, prevLow = {}, nil
+      local pp, prevVal = {}, nil
       for _, p in ipairs(points) do
         if p.low then
-          local top = candles and p.high or p.low
-          lo = math.min(lo or p.low, p.low); hi = math.max(hi or top, top)
-          pp[#pp + 1] = { day = p.day, lo = p.low, hi = p.high, up = prevLow and (p.low >= prevLow) or nil }
-          prevLow = p.low
+          local top = candles and p.high or p.value
+          local bottom = candles and p.low or p.value
+          lo = math.min(lo or bottom, bottom); hi = math.max(hi or top, top)
+          local up = prevVal and (p.value >= prevVal) or nil
+          if p.open then up = p.close >= p.open end
+          pp[#pp + 1] = { day = p.day, lo = p.low, hi = p.high, open = p.open, close = p.close, val = p.value, up = up }
+          prevVal = p.value
         end
       end
       local ymin, ymax, ticks = M.Scale(lo, hi, 4)
