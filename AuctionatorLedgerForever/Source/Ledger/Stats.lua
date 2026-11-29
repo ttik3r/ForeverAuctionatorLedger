@@ -212,6 +212,79 @@ function ST.Compute(db, range, char, now, extra)
   return R
 end
 
+-- ## Stats page sections: master list, headline numbers and the money waterfall ----------
+
+-- Sections of the Stats page in list order. icon = Blizzard icon file (a missing one shows the question mark).
+ST.SECTIONS = {
+  { key = "money", label = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
+  { key = "listings", label = "Listings", icon = "Interface\\Icons\\INV_Scroll_03" },
+  { key = "losses", label = "Losses", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
+  { key = "records", label = "Records", icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
+  { key = "weekday", label = "Weekday", icon = "Interface\\Icons\\INV_Misc_Note_01" },
+  { key = "hour", label = "Hour", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
+  { key = "chars", label = "Characters", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
+}
+ST.DEFAULT_SECTION = "money"
+
+-- Valid section key for a stored value.
+function ST.SectionKey(key)
+  for _, d in ipairs(ST.SECTIONS) do if d.key == key then return key end end
+  return ST.DEFAULT_SECTION
+end
+
+-- Index of the bucket with the most gold (first on ties); nil when there is none.
+function ST.PeakIndex(buckets)
+  local idx, best = nil, 0
+  for i, b in ipairs(buckets or {}) do
+    if (b.gold or 0) > best then idx, best = i, b.gold end
+  end
+  return idx
+end
+
+local function signedCoins(v)
+  if v > 0 then return "+" .. U.CoinsShort(v), "green" end
+  if v < 0 then return U.CoinsShort(v), "red" end
+  return "0", "muted"
+end
+
+-- Headline number of a section for the list: text, colour token name. "-", "dim" when there is nothing.
+function ST.Headline(key, st)
+  local m, L, rec = st.money, st.listings, st.records
+  if key == "money" then return signedCoins(m.net)
+  elseif key == "listings" then
+    if not L.saleRate then return "-", "dim" end
+    local r = L.saleRate
+    return string.format("%.0f%%", r * 100), (r >= 0.5 and "green" or r >= 0.25 and "orange" or "red")
+  elseif key == "losses" then
+    if m.depositLost > 0 then return U.CoinsShort(m.depositLost), "red" end
+    return "0", "dim"
+  elseif key == "records" then
+    if rec.biggestSale then return U.CoinsShort(rec.biggestSale.gross), "green" end
+    return "-", "dim"
+  elseif key == "weekday" then
+    local i = ST.PeakIndex(st.weekday)
+    return i and st.weekday[i].label or "-", i and "gold" or "dim"
+  elseif key == "hour" then
+    local i = ST.PeakIndex(st.hour)
+    return i and string.format("%02d:00", tonumber(st.hour[i].label)) or "-", i and "gold" or "dim"
+  elseif key == "chars" then
+    return tostring(#st.chars), #st.chars > 0 and "text" or "dim"
+  end
+  return "-", "dim"
+end
+
+-- Money waterfall: gross, then what is taken off, down to net. Steps add up to money.net exactly:
+-- value is signed copper (negative = taken off), kind "up" | "down" | "total".
+function ST.Waterfall(m)
+  return {
+    { key = "gross", label = "Gross sales", value = m.gross, kind = "up" },
+    { key = "cut", label = "AH cut", value = -m.cut, kind = "down" },
+    { key = "deposits", label = "Deposits (paid - refunded)", value = m.depositBack - m.depositPaid, kind = "down" },
+    { key = "spent", label = "Purchases", value = -m.spent, kind = "down" },
+    { key = "net", label = "Net", value = m.net, kind = "total" },
+  }
+end
+
 local function pct(p) return p and string.format("%.1f", p * 100) or "" end
 
 -- CSV: label/value rows by section, then the weekday, hour and character tables.

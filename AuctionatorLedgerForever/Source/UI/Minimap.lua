@@ -38,9 +38,9 @@ local function create()
   border:SetSize(53, 53)
   border:SetPoint("TOPLEFT")
   local icon = b:CreateTexture(nil, "BACKGROUND")
-  icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
-  icon:SetSize(20, 20)
-  icon:SetPoint("TOPLEFT", 7, -5)
+  icon:SetTexture(UI.LOGO) -- already round: no crop, fills the ring
+  icon:SetSize(25, 25)
+  icon:SetPoint("TOPLEFT", 4, -3)
   b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
   b:SetScript("OnClick", function()
     if IsShiftKeyDown() then UI.ToggleSettings() else UI.Toggle() end

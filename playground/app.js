@@ -175,6 +175,25 @@ function drawStyled(p) {
     case 'ring': ctx.strokeStyle = '#c9a548'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 1, 0, 7); ctx.stroke(); break;
     case 'coin': ctx.fillStyle = '#d9a82c'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.fillStyle = '#8a6514'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 4, 0, 7); ctx.fill(); break;
     case 'icon': drawItemIcon(p); break;
+    case 'cog': { // stand-in for Media/Cog.tga (white cog, alpha), tinted by the vertex colour
+      const cx = x + w / 2, cy = y + h / 2, R = Math.min(w, h) / 2, teeth = 8;
+      ctx.beginPath();
+      for (let i = 0; i < teeth * 2; i++) {
+        const a0 = (i / (teeth * 2)) * Math.PI * 2, a1 = ((i + 1) / (teeth * 2)) * Math.PI * 2, rad = i % 2 ? R * 0.74 : R;
+        ctx.lineTo(cx + Math.cos(a0) * rad, cy + Math.sin(a0) * rad); ctx.lineTo(cx + Math.cos(a1) * rad, cy + Math.sin(a1) * rad);
+      }
+      ctx.closePath(); ctx.arc(cx, cy, R * 0.32, 0, Math.PI * 2, true); ctx.fill('evenodd'); break;
+    }
+    case 'logo': { // stand-in for Media/Logo.tga: gold rising arrow over coin stacks on a dark disc
+      const cx = x + w / 2, cy = y + h / 2, R = Math.min(w, h) / 2;
+      ctx.fillStyle = '#16171a'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#c9a548'; ctx.lineWidth = Math.max(1, R * 0.08); ctx.beginPath(); ctx.arc(cx, cy, R * 0.92, 0, 7); ctx.stroke();
+      ctx.fillStyle = '#e8b84a'; ctx.strokeStyle = '#e8b84a'; ctx.lineWidth = Math.max(1.2, R * 0.12); ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - R * 0.5, cy + R * 0.05); ctx.lineTo(cx - R * 0.1, cy - R * 0.25); ctx.lineTo(cx + R * 0.1, cy - R * 0.05); ctx.lineTo(cx + R * 0.45, cy - R * 0.45); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + R * 0.55, cy - R * 0.55); ctx.lineTo(cx + R * 0.2, cy - R * 0.5); ctx.lineTo(cx + R * 0.5, cy - R * 0.2); ctx.closePath(); ctx.fill();
+      for (let i = 0; i < 3; i++) { const bx = cx - R * 0.5 + i * R * 0.34, bh = R * (0.25 + i * 0.12); ctx.fillRect(bx, cy + R * 0.55 - bh, R * 0.24, bh); }
+      break;
+    }
     case 'slate': drawSlate(p); break;
     case 'circle': ctx.fillStyle = 'rgba(30,40,30,.9)'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.strokeStyle = '#6b5a2a'; ctx.lineWidth = 3; ctx.stroke(); break;
     case 'magnifier': ctx.lineWidth = 1.5; ctx.strokeStyle = '#9a9a9a'; ctx.beginPath(); ctx.arc(x + w * 0.4, y + h * 0.4, w * 0.3, 0, 7); ctx.moveTo(x + w * 0.62, y + h * 0.62); ctx.lineTo(x + w * 0.95, y + h * 0.95); ctx.stroke(); break;

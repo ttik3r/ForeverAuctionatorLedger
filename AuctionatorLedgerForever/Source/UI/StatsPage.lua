@@ -1,5 +1,7 @@
--- Stats page: KPI row, then Money, Listings, Losses, Records, By weekday, By hour and By
--- character panels in a two-column grid inside a scroll frame. Numbers come from Stats.Compute.
+-- Stats page: master-detail. A list of sections on the left (icon, name, headline number), the
+-- selected section in depth on the right: Money (waterfall), Listings, Losses, Records, Weekday,
+-- Hour, Characters. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
+-- Stats.Waterfall. The selected section is remembered in settings.statsSection.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -8,15 +10,13 @@ local U = A.Util
 -- Looked up per call so the module is not captured at load.
 local ST = setmetatable({}, { __index = function(_, k) return A.Stats[k] end })
 
-local KPI_H = 70
+local LEFT_W = 230
+local LIST_ROW = 36
 local GAP = 6
-local PAD = 10
-local HEAD = 28
-local ROW = 18
-local BAR_ROW = 24
-local ITEM_ROW = 20
+local PAD = 12
+local ROW = 20
 local MAX_CHAR_ROWS = 12
-local CHART_H = 64
+local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 local function tint(text, name) return S.Color(text, name) end
 local function out(v) return v and v > 0 and tint(U.CoinsShort(v), "red") or tint("0", "dim") end
@@ -32,351 +32,610 @@ local function duration(sec)
   return string.format("%.1f days", sec / 86400)
 end
 
+local function rateColor(rate) return rate and (rate >= 0.5 and "green" or rate >= 0.25 and "orange" or "red") or "gold" end
+
+-- Horizontal span bar: track plus a fill from fraction a to z. bar:Set(a, z, colourName)
+local function span(parent, h)
+  local b = CreateFrame("Frame", nil, parent)
+  b:SetHeight(h)
+  b.track = b:CreateTexture(nil, "BACKGROUND")
+  b.track:SetAllPoints()
+  S.SetColor(b.track, C.text, 0.07)
+  b.fill = b:CreateTexture(nil, "ARTWORK")
+  b.a, b.z = 0, 0
+  local function apply()
+    local w = b:GetWidth()
+    if not w or w <= 0 then w = 200 end
+    local x1, x2 = w * b.a, w * b.z
+    b.fill:ClearAllPoints()
+    b.fill:SetPoint("TOPLEFT", b, "TOPLEFT", x1, 0)
+    b.fill:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", x1, 0)
+    b.fill:SetWidth(math.max(1, x2 - x1))
+    b.fill:SetShown(x2 > x1)
+  end
+  b:SetScript("OnSizeChanged", apply)
+  function b:Set(a, z, colorName)
+    self.a, self.z = math.max(0, math.min(1, a)), math.max(0, math.min(1, z))
+    S.SetColor(self.fill, C[colorName] or C.green)
+    apply()
+  end
+  return b
+end
+
+local function separator(row)
+  local l = row:CreateTexture(nil, "BACKGROUND")
+  l:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+  l:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
+  l:SetHeight(1)
+  S.SetColor(l, C.rowline)
+  return l
+end
+
+-- Sub-heading (accent colour) at y in parent.
+local function subheading(parent, text, x, y)
+  local fs = S.Text(parent, S.FONT_NORMAL, "LEFT", C.accent)
+  fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x or 0, -(y or 0))
+  fs:SetText(text)
+  return fs
+end
+
+-- Label / value rows with separators inside `parent` from y. defs { key, label, indent }.
+-- Returns rows by key and the height used.
+local function kvRows(parent, defs, y)
+  local rows = {}
+  for _, d in ipairs(defs) do
+    local r = CreateFrame("Frame", nil, parent)
+    r:SetHeight(ROW)
+    r:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
+    r:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -y)
+    separator(r)
+    r.label = S.Text(r, S.FONT_SMALL, "LEFT", d.indent and C.dim or C.muted)
+    r.label:SetPoint("LEFT", r, "LEFT", 2 + (d.indent or 0), 0)
+    r.label:SetText(d.label)
+    r.value = S.Text(r, S.FONT_SMALL, "RIGHT")
+    r.value:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+    rows[d.key] = r
+    y = y + ROW
+  end
+  return rows, y
+end
+
 function UI.CreateStatsPage(parent, ctx)
-  local page = {}
+  local page = { sections = {}, rows = {} }
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
-  -- ## Scroll frame with one content child ----------------------------------------
-  local scroll = CreateFrame("ScrollFrame", nil, f)
-  scroll:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-  scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -10, 0)
-  scroll:EnableMouse(true)
-  scroll:EnableMouseWheel(true)
-  page.scroll = scroll
-  local c = CreateFrame("Frame", nil, scroll)
-  c:SetSize(900, 600)
-  scroll:SetScrollChild(c)
-  page.content = c
-  scroll:SetScript("OnSizeChanged", function(_, w) if w and w > 0 then c:SetWidth(w) end end)
+  -- ## Left: section list (tone 2) --------------------------------------------
+  local left = S.Panel(f, { role = "side" })
+  left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+  left:SetWidth(LEFT_W)
 
-  local track = f:CreateTexture(nil, "ARTWORK")
-  track:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, 0)
-  track:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -2, 0)
-  track:SetWidth(4)
-  track:SetColorTexture(C.text[1], C.text[2], C.text[3], 0.06)
-  local thumb = f:CreateTexture(nil, "OVERLAY")
-  thumb:SetWidth(4)
-  thumb:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.55)
-
-  local shownOffset
-  local function syncThumb()
-    local range = scroll:GetVerticalScrollRange() or 0
-    local h = scroll:GetHeight() or 0
-    local off = scroll:GetVerticalScroll() or 0
-    if range <= 0 or h <= 0 then thumb:Hide(); track:Hide(); shownOffset = off; return end
-    track:Show(); thumb:Show()
-    local ch = c:GetHeight() or h
-    local th = math.max(24, h * h / math.max(ch, h))
-    thumb:SetHeight(th)
-    thumb:ClearAllPoints()
-    thumb:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -(off / range) * (h - th))
-    shownOffset = off
+  local function select(key) page:Select(key) end
+  for i, d in ipairs(ST.SECTIONS) do
+    local row = CreateFrame("Button", nil, left)
+    row:SetHeight(LIST_ROW)
+    row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -(4 + (i - 1) * LIST_ROW))
+    row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -(4 + (i - 1) * LIST_ROW))
+    row.key = d.key
+    row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+    row.sel:SetAllPoints()
+    S.SelectFill(row.sel)
+    row.sel:Hide()
+    row.selBar = row:CreateTexture(nil, "ARTWORK")
+    row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    row.selBar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+    row.selBar:SetWidth(2)
+    S.SetColor(row.selBar, C.gold)
+    row.selBar:Hide()
+    row:SetHighlightTexture(WHITE, "ADD")
+    local hl = row:GetHighlightTexture()
+    if hl then hl:SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4]) end
+    row.icon = S.Icon(row, 26)
+    row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
+    row.icon:SetPath(d.icon)
+    row.head = S.Text(row, S.FONT_SMALL, "RIGHT")
+    row.head:SetPoint("RIGHT", row, "RIGHT", -8, 0)
+    row.head:SetWidth(84)
+    row.name = S.Text(row, S.FONT_NORMAL, "LEFT", C.text)
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+    row.name:SetPoint("RIGHT", row.head, "LEFT", -4, 0)
+    row.name:SetText(d.label)
+    row:SetScript("OnClick", function() select(d.key) end)
+    page.rows[d.key] = row
+    local sep = row:CreateTexture(nil, "BACKGROUND")
+    sep:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 0)
+    sep:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 0)
+    sep:SetHeight(1)
+    S.SetColor(sep, C.rowline)
   end
-  local function scrollBy(delta)
-    scroll:SetVerticalScroll(math.max(0, math.min(scroll:GetVerticalScrollRange() or 0,
-      (scroll:GetVerticalScroll() or 0) - delta * 36)))
-    syncThumb()
-  end
-  scroll:SetScript("OnMouseWheel", function(_, delta) scrollBy(delta) end)
-  f:SetScript("OnUpdate", function()
-    if scroll:GetVerticalScroll() ~= shownOffset then syncThumb() end
-  end)
-  page.ScrollBy = function(_, delta) scrollBy(delta) end
 
-  -- ## KPI row --------------------------------------------------------------------
-  local kpiRow = CreateFrame("Frame", nil, c)
-  kpiRow:SetPoint("TOPLEFT", c, "TOPLEFT", 0, 0)
-  kpiRow:SetPoint("TOPRIGHT", c, "TOPRIGHT", 0, 0)
-  kpiRow:SetHeight(KPI_H)
-  local tiles = {}
-  for i = 1, 4 do tiles[i] = S.Kpi(kpiRow) end
-  S.SplitH(kpiRow, tiles, { 1, 1, 1, 1 }, GAP)
+  -- ## Right: header and the selected section (tone 3) --------------------------
+  local right = S.Panel(f, { role = "main" })
+  right:SetPoint("TOPLEFT", left, "TOPRIGHT", GAP, 0)
+  right:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
 
-  local grid = CreateFrame("Frame", nil, c)
-  grid:SetPoint("TOPLEFT", kpiRow, "BOTTOMLEFT", 0, -GAP)
-  grid:SetPoint("TOPRIGHT", kpiRow, "BOTTOMRIGHT", 0, -GAP)
-  local empty = S.Text(c, S.FONT_DISABLE, "CENTER")
-  empty:SetPoint("TOP", kpiRow, "BOTTOM", 0, -60)
+  local title = S.Text(right, S.FONT_TITLE, "LEFT", C.head)
+  title:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -12)
+  local sub = S.Text(right, S.FONT, "LEFT", C.muted)
+  sub:SetPoint("LEFT", title, "RIGHT", 14, 0)
+  sub:SetPoint("RIGHT", right, "RIGHT", -PAD, 0)
+  local rule = S.Divider(right, C.accent, 0.55)
+  rule:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -38)
+  rule:SetPoint("TOPRIGHT", right, "TOPRIGHT", -PAD, -38)
+
+  local body = CreateFrame("Frame", nil, right)
+  body:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -48)
+  body:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -PAD, 10)
+
+  local empty = S.Text(right, S.FONT_DISABLE, "CENTER")
+  empty:SetPoint("CENTER", right, "CENTER", 0, 0)
   empty:SetText("Nothing recorded in this range. Try a longer range or clear the filters.")
 
-  -- Panels of the 2-column grid: side "L" / "R" / nil (full width) at a y offset in grid.
-  local function panel(title, side, y, h)
-    local p = S.Panel(grid, { title = title })
-    p:SetHeight(h)
-    if side == "L" then
-      p:SetPoint("TOPLEFT", grid, "TOPLEFT", 0, -y)
-      p:SetPoint("TOPRIGHT", grid, "TOP", -GAP / 2, -y)
-    elseif side == "R" then
-      p:SetPoint("TOPLEFT", grid, "TOP", GAP / 2, -y)
-      p:SetPoint("TOPRIGHT", grid, "TOPRIGHT", 0, -y)
-    else
-      p:SetPoint("TOPLEFT", grid, "TOPLEFT", 0, -y)
-      p:SetPoint("TOPRIGHT", grid, "TOPRIGHT", 0, -y)
+  local function section(key)
+    local s = CreateFrame("Frame", nil, body)
+    s:SetAllPoints(body)
+    s:Hide()
+    page.sections[key] = s
+    return s
+  end
+
+  -- ## Money: waterfall plus tables -----------------------------------------------
+  local money = section("money")
+  subheading(money, "Where the gold goes", 0, 0)
+  local WROW = 24
+  local wrows = {}
+  for i = 1, 5 do
+    local r = CreateFrame("Frame", nil, money)
+    r:SetHeight(WROW)
+    r:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -(24 + (i - 1) * WROW))
+    r:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -(24 + (i - 1) * WROW))
+    separator(r)
+    r.label = S.Text(r, S.FONT, "LEFT", C.muted)
+    r.label:SetPoint("LEFT", r, "LEFT", 2, 0)
+    r.label:SetWidth(190)
+    r.value = S.Text(r, S.FONT, "RIGHT")
+    r.value:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+    r.value:SetWidth(110)
+    r.bar = span(r, 12)
+    r.bar:SetPoint("LEFT", r, "LEFT", 198, 0)
+    r.bar:SetPoint("RIGHT", r.value, "LEFT", -10, 0)
+    wrows[i] = r
+  end
+  local ty = 24 + 5 * WROW + 14
+  local mleft = CreateFrame("Frame", nil, money)
+  mleft:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -ty)
+  mleft:SetPoint("TOPRIGHT", money, "TOP", -10, -ty)
+  mleft:SetHeight(24 + 6 * ROW)
+  local mright = CreateFrame("Frame", nil, money)
+  mright:SetPoint("TOPLEFT", money, "TOP", 10, -ty)
+  mright:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -ty)
+  mright:SetHeight(24 + 4 * ROW)
+  subheading(mleft, "Breakdown", 0, 0)
+  subheading(mright, "Days", 0, 0)
+  local mrows = kvRows(mleft, { { key = "gross", label = "Gross sales" }, { key = "cut", label = "AH cut paid" },
+    { key = "paid", label = "Deposits paid on posts" }, { key = "back", label = "Deposits refunded on sales" },
+    { key = "lost", label = "Deposits lost" }, { key = "spent", label = "Purchases spent" } }, 24)
+  local drows = kvRows(mright, { { key = "days", label = "Active days" }, { key = "avg", label = "Average net per active day" },
+    { key = "best", label = "Best day" }, { key = "worst", label = "Worst day" } }, 24)
+
+  function money.Refresh(st)
+    local m = st.money
+    local steps = ST.Waterfall(m)
+    local run, pts, lo, hi = 0, {}, 0, 0
+    for i, s in ipairs(steps) do
+      local a, z
+      if s.kind == "total" then a, z = 0, s.value
+      else a, z = run, run + s.value; run = z end
+      pts[i] = { a, z }
+      lo = math.min(lo, a, z); hi = math.max(hi, a, z)
     end
-    return p
-  end
-
-  -- Label / value row inside a panel at slot y (px below the title).
-  local function kv(p, y, label, indent)
-    local r = {}
-    r.label = S.Text(p, S.FONT_SMALL, "LEFT", C.muted)
-    r.label:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + (indent or 0), -y)
-    r.label:SetText(label)
-    r.value = S.Text(p, S.FONT_SMALL, "RIGHT")
-    r.value:SetPoint("TOPRIGHT", p, "TOPRIGHT", -PAD, -y)
-    r.value:SetPoint("LEFT", r.label, "RIGHT", 8, 0)
-    return r
-  end
-
-  local rowsY = HEAD + 2
-  local TOP_A = 0
-
-  -- ## Money --------------------------------------------------------------------
-  local MONEY_H = rowsY + 12 * ROW + 14
-  local money = panel("Money", "L", TOP_A, MONEY_H)
-  local mrows = {}
-  local mdefs = { { "gross", "Gross sales" }, { "cut", "AH cut paid" }, { "paid", "Deposits paid on posts" },
-    { "back", "Deposits refunded on sales" }, { "lost", "Deposits lost" }, { "lostExp", "to expiries", 12 },
-    { "lostCan", "to cancels", 12 }, { "spent", "Purchases spent" }, { "net", "Net" },
-    { "avg", "Average net per active day" }, { "best", "Best day" }, { "worst", "Worst day" } }
-  local my = rowsY
-  for _, d in ipairs(mdefs) do
-    if d[1] == "net" then
-      local line = S.Divider(money, C.gold, 0.2)
-      line:SetPoint("TOPLEFT", money, "TOPLEFT", PAD, -(my + 1))
-      line:SetPoint("TOPRIGHT", money, "TOPRIGHT", -PAD, -(my + 1))
-      my = my + 4
+    local sp = hi - lo
+    if sp <= 0 then sp = 1 end
+    for i, s in ipairs(steps) do
+      local r = wrows[i]
+      r.label:SetText(s.label)
+      r.label:SetTextColor((s.kind == "total" and C.text or C.muted)[1], (s.kind == "total" and C.text or C.muted)[2],
+        (s.kind == "total" and C.text or C.muted)[3])
+      local a, z = pts[i][1], pts[i][2]
+      local col = s.kind == "total" and (s.value >= 0 and "gold" or "red") or (s.value >= 0 and "green" or "red")
+      r.bar:Set((math.min(a, z) - lo) / sp, (math.max(a, z) - lo) / sp, col)
+      r.value:SetText(s.kind == "total" and S.Signed(s.value) or (s.value >= 0 and inn(s.value) or out(-s.value)))
     end
-    mrows[d[1]] = kv(money, my, d[2], d[3])
-    my = my + ROW
+    mrows.gross.value:SetText(inn(m.gross))
+    mrows.cut.value:SetText(out(m.cut))
+    mrows.paid.value:SetText(out(m.depositPaid))
+    mrows.back.value:SetText(inn(m.depositBack))
+    mrows.lost.value:SetText(out(m.depositLost))
+    mrows.spent.value:SetText(out(m.spent))
+    drows.days.value:SetText(tostring(m.activeDays))
+    drows.avg.value:SetText(m.avgNetPerDay and S.Signed(m.avgNetPerDay) or dash())
+    drows.best.value:SetText(m.bestDay and (tint(m.bestDay.date .. "  ", "muted") .. S.Signed(m.bestDay.net)) or dash())
+    drows.worst.value:SetText(m.worstDay and (tint(m.worstDay.date .. "  ", "muted") .. S.Signed(m.worstDay.net)) or dash())
   end
-  mrows.net.label:SetTextColor(C.text[1], C.text[2], C.text[3])
 
-  -- ## Listings -----------------------------------------------------------------
-  local lst = panel("Listings", "R", TOP_A, MONEY_H)
-  local lrows = {}
-  local ly = rowsY
-  for _, d in ipairs({ { "posts", "Postings made" }, { "units", "Units posted" }, { "sold", "Sold" },
-    { "expired", "Expired" }, { "cancelled", "Cancelled" } }) do
-    lrows[d[1]] = kv(lst, ly, d[2]); ly = ly + ROW
-  end
-  ly = ly + 4
-  local bars = {}
-  for _, d in ipairs({ { "sale", "Sale rate", "green" }, { "cancel", "Cancel rate", "orange" },
+  -- ## Listings: rate bars plus counts ----------------------------------------------
+  local lst = section("listings")
+  subheading(lst, "What happens to your listings", 0, 0)
+  local RROW = 34
+  local rbars = {}
+  for i, d in ipairs({ { "sale", "Sale rate", "green" }, { "cancel", "Cancel rate", "orange" },
     { "expiry", "Expiry rate", "grey" } }) do
-    local r = {}
-    r.label = S.Text(lst, S.FONT_SMALL, "LEFT", C.muted)
-    r.label:SetPoint("TOPLEFT", lst, "TOPLEFT", PAD, -ly)
+    local r = CreateFrame("Frame", nil, lst)
+    r:SetHeight(RROW)
+    r:SetPoint("TOPLEFT", lst, "TOPLEFT", 0, -(24 + (i - 1) * RROW))
+    r:SetPoint("TOPRIGHT", lst, "TOPRIGHT", 0, -(24 + (i - 1) * RROW))
+    separator(r)
+    r.label = S.Text(r, S.FONT, "LEFT", C.muted)
+    r.label:SetPoint("LEFT", r, "LEFT", 2, 0)
+    r.label:SetWidth(120)
     r.label:SetText(d[2])
-    r.value = S.Text(lst, S.FONT_SMALL, "RIGHT")
-    r.value:SetPoint("TOPRIGHT", lst, "TOPRIGHT", -PAD, -ly)
-    r.value:SetWidth(44)
-    r.bar = S.Bar(lst, 80, 7)
-    r.bar:SetPoint("TOPLEFT", lst, "TOPLEFT", PAD + 84, -(ly + 3))
-    r.bar:SetPoint("TOPRIGHT", lst, "TOPRIGHT", -(PAD + 52), -(ly + 3))
+    r.value = S.Text(r, S.FONT_TITLE, "RIGHT")
+    r.value:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+    r.value:SetWidth(70)
+    r.bar = span(r, 14)
+    r.bar:SetPoint("LEFT", r, "LEFT", 130, 0)
+    r.bar:SetPoint("RIGHT", r.value, "LEFT", -12, 0)
     r.color = d[3]
-    bars[d[1]] = r
-    ly = ly + BAR_ROW
+    rbars[d[1]] = r
   end
-  ly = ly + 2
-  lrows.ttl = kv(lst, ly, "Average time to sell"); ly = ly + ROW
-  lrows.chg = kv(lst, ly, "Median sale price vs listing")
+  local ly = 24 + 3 * RROW + 20
+  local lleft = CreateFrame("Frame", nil, lst)
+  lleft:SetPoint("TOPLEFT", lst, "TOPLEFT", 0, -ly)
+  lleft:SetPoint("TOPRIGHT", lst, "TOP", -10, -ly)
+  lleft:SetHeight(160)
+  local lright = CreateFrame("Frame", nil, lst)
+  lright:SetPoint("TOPLEFT", lst, "TOP", 10, -ly)
+  lright:SetPoint("TOPRIGHT", lst, "TOPRIGHT", 0, -ly)
+  lright:SetHeight(160)
+  subheading(lleft, "Counts", 0, 0)
+  subheading(lright, "Timing and price", 0, 0)
+  local lrows = kvRows(lleft, { { key = "posts", label = "Postings made" }, { key = "units", label = "Units posted" },
+    { key = "sold", label = "Sold" }, { key = "expired", label = "Expired" }, { key = "cancelled", label = "Cancelled" } }, 24)
+  local trows = kvRows(lright, { { key = "ttl", label = "Average time to sell" }, { key = "timed", label = "Sales with a known post time" },
+    { key = "chg", label = "Median sale price vs listing" }, { key = "priced", label = "Sales compared" } }, 24)
 
-  -- ## Losses -------------------------------------------------------------------
-  local LOSS_H = rowsY + 16 + 5 * ITEM_ROW + 8
-  local REC_H = rowsY + 7 * ITEM_ROW + 8
-  local ROW2_H = math.max(LOSS_H, REC_H)
-  local ROW2_Y = TOP_A + MONEY_H + GAP
-  local loss = panel("Losses", "L", ROW2_Y, ROW2_H)
-
-  -- Two top-5 lists side by side: the left starts at the panel edge, the right at its centre.
-  local function lossList(title, right)
-    local x1 = right and "TOP" or "TOPLEFT"
-    local ox = right and (PAD / 2 + 2) or PAD
-    local lab = S.Label(loss, title)
-    lab:SetPoint("TOPLEFT", loss, x1, ox, -rowsY)
-    local list = {}
-    for i = 1, 5 do
-      local y = rowsY + 16 + (i - 1) * ITEM_ROW
-      local r = CreateFrame("Frame", nil, loss)
-      r:SetHeight(ITEM_ROW)
-      r:SetPoint("TOPLEFT", loss, x1, ox, -y)
-      if right then r:SetPoint("TOPRIGHT", loss, "TOPRIGHT", -PAD, -y)
-      else r:SetPoint("TOPRIGHT", loss, "TOP", -(PAD / 2 + 2), -y) end
-      r.icon = S.Icon(r, 14)
-      r.icon:SetPoint("LEFT", r, "LEFT", 0, 0)
-      r.right = S.Text(r, S.FONT_SMALL, "RIGHT")
-      r.right:SetPoint("RIGHT", r, "RIGHT", 0, 0)
-      r.name = S.Text(r, S.FONT_SMALL)
-      r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
-      r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
-      list[i] = r
+  function lst.Refresh(st)
+    local L = st.listings
+    local rates = { sale = L.saleRate, cancel = L.cancelRate, expiry = L.expiryRate }
+    for k, r in pairs(rbars) do
+      local v = rates[k]
+      r.bar:Set(0, v or 0, k == "sale" and rateColor(v) or r.color)
+      r.value:SetText(v and string.format("%.0f%%", v * 100) or dash())
     end
-    local none = S.Text(loss, S.FONT_DISABLE_SMALL, "LEFT")
-    none:SetPoint("TOPLEFT", loss, x1, ox, -(rowsY + 18))
-    none:SetText("None")
-    return list, none
+    lrows.posts.value:SetText(tostring(L.posts))
+    lrows.units.value:SetText(tostring(L.postUnits))
+    lrows.sold.value:SetText(tint(plural(L.soldCount, "sale", "sales"), "green") .. tint("  " .. plural(L.soldQty, "unit", "units"), "muted"))
+    lrows.expired.value:SetText(plural(L.expiredCount, "listing", "listings") .. tint("  " .. plural(L.expiredQty, "unit", "units"), "muted"))
+    lrows.cancelled.value:SetText(plural(L.cancelledCount, "listing", "listings") .. tint("  " .. plural(L.cancelledQty, "unit", "units"), "muted"))
+    trows.ttl.value:SetText(duration(L.avgTimeToSell))
+    trows.timed.value:SetText(tostring(L.timedSales or 0))
+    trows.chg.value:SetText(L.medianPriceChange and S.Pct(L.medianPriceChange * 100, 1) or dash())
+    trows.priced.value:SetText(tostring(L.pricedSales or 0))
   end
-  local depList, depNone = lossList("Most deposits lost", false)
-  local canList, canNone = lossList("Most cancelled", true)
 
-  -- ## Records ------------------------------------------------------------------
-  local rec = panel("Records", "R", ROW2_Y, ROW2_H)
-  local rrows = {}
-  local ry = rowsY
-  for _, d in ipairs({ { "big", "Biggest single sale" }, { "sold", "Most sold item" },
-    { "profit", "Most profitable item" }, { "busy", "Most active day" }, { "streak", "Longest sale streak" },
-    { "items", "Distinct items traded" }, { "chars", "Characters active" } }) do
-    local r = CreateFrame("Frame", nil, rec)
-    r:SetHeight(ITEM_ROW)
-    r:SetPoint("TOPLEFT", rec, "TOPLEFT", PAD, -ry)
-    r:SetPoint("TOPRIGHT", rec, "TOPRIGHT", -PAD, -ry)
-    r.label = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
-    r.label:SetPoint("LEFT", r, "LEFT", 0, 0)
-    r.label:SetWidth(128)
-    r.label:SetText(d[2])
-    r.icon = S.Icon(r, 14)
-    r.icon:SetPoint("LEFT", r, "LEFT", 134, 0)
-    r.right = S.Text(r, S.FONT_SMALL, "RIGHT")
-    r.right:SetPoint("RIGHT", r, "RIGHT", 0, 0)
-    r.name = S.Text(r, S.FONT_SMALL)
-    r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
-    rrows[d[1]] = r
-    ry = ry + ITEM_ROW
-  end
-  local function setRecord(r, hasIcon, name, right, item)
-    r.icon:SetShown(hasIcon)
-    r.name:ClearAllPoints()
-    if hasIcon then
-      r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+  -- ## Losses: two ranked tables -----------------------------------------------------
+  local loss = section("losses")
+  local LROW = 36
+  local function lossColumn(titleText, right)
+    local col = CreateFrame("Frame", nil, loss)
+    if right then
+      col:SetPoint("TOPLEFT", loss, "TOP", 10, 0)
+      col:SetPoint("TOPRIGHT", loss, "TOPRIGHT", 0, 0)
     else
-      r.name:SetPoint("LEFT", r, "LEFT", 134, 0)
+      col:SetPoint("TOPLEFT", loss, "TOPLEFT", 0, 0)
+      col:SetPoint("TOPRIGHT", loss, "TOP", -10, 0)
     end
-    r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
-    if hasIcon and item then r.icon:Set(item.itemID or item.link, item.name) end
+    col:SetHeight(24 + 5 * LROW)
+    subheading(col, titleText, 0, 0)
+    col.rows = {}
+    for i = 1, 5 do
+      local r = CreateFrame("Frame", nil, col)
+      r:SetHeight(LROW)
+      r:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -(24 + (i - 1) * LROW))
+      r:SetPoint("TOPRIGHT", col, "TOPRIGHT", 0, -(24 + (i - 1) * LROW))
+      separator(r)
+      r.rank = S.Text(r, S.FONT_SMALL, "RIGHT", C.dim)
+      r.rank:SetPoint("LEFT", r, "LEFT", 0, 0)
+      r.rank:SetWidth(14)
+      r.rank:SetText(i .. ".")
+      r.icon = S.Icon(r, 24)
+      r.icon:SetPoint("LEFT", r, "LEFT", 20, 0)
+      r.value = S.Text(r, S.FONT_SMALL, "RIGHT")
+      r.value:SetPoint("TOPRIGHT", r, "TOPRIGHT", -2, -6)
+      r.value:SetWidth(96)
+      r.name = S.Text(r, S.FONT_SMALL)
+      r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 8, -1)
+      r.name:SetPoint("RIGHT", r.value, "LEFT", -6, 0)
+      r.bar = span(r, 5)
+      r.bar:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, 1)
+      r.bar:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+      col.rows[i] = r
+    end
+    col.none = S.Text(col, S.FONT_DISABLE_SMALL, "LEFT")
+    col.none:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -28)
+    col.none:SetText("None")
+    return col
+  end
+  local depCol = lossColumn("Most deposits lost", false)
+  local canCol = lossColumn("Most cancelled", true)
+  local lossSum = S.Text(loss, S.FONT, "LEFT", C.muted)
+  lossSum:SetPoint("TOPLEFT", loss, "TOPLEFT", 2, -(24 + 5 * LROW + 20))
+  lossSum:SetPoint("RIGHT", loss, "RIGHT", 0, 0)
+
+  local function fillLoss(col, data, key, text, color)
+    col.none:SetShown(#data == 0)
+    local maxV = 0
+    for _, d in ipairs(data) do maxV = math.max(maxV, d[key]) end
+    for i, r in ipairs(col.rows) do
+      local d = data[i]
+      r:SetShown(d ~= nil)
+      if d then
+        r.icon:Set(d.itemID or d.link, d.name)
+        r.name:SetText(S.ItemName(d.name, d.itemID, d.link))
+        r.value:SetText(text(d))
+        r.bar:Set(0, maxV > 0 and d[key] / maxV or 0, color)
+      end
+    end
+  end
+
+  function loss.Refresh(st)
+    local m, L = st.money, st.listings
+    fillLoss(depCol, st.losses.byDeposit, "depositLost", function(d) return out(d.depositLost) end, "red")
+    fillLoss(canCol, st.losses.byCancel, "cancels", function(d)
+      return tint(d.cancels .. "x", "orange") .. tint("  " .. plural(d.cancelQty, "unit", "units"), "muted")
+    end, "orange")
+    lossSum:SetText("Deposits lost in total " .. out(m.depositLost) .. "  (expiries " .. out(m.depositLostExpired)
+      .. ", cancels " .. out(m.depositLostCancelled) .. ")   " .. plural(L.expiredCount, "expiry", "expiries") .. ", "
+      .. plural(L.cancelledCount, "cancel", "cancels"))
+  end
+
+  -- ## Records: cards ------------------------------------------------------------------
+  local rec = section("records")
+  local CARD = 40
+  local icons = "Interface\\Icons\\"
+  local rdefs = { { "big", "Biggest single sale", true }, { "sold", "Most sold item", true },
+    { "profit", "Most profitable item", true }, { "busy", "Most active day", false, icons .. "INV_Misc_Book_09" },
+    { "streak", "Longest sale streak", false, icons .. "Spell_Nature_Lightning" },
+    { "items", "Distinct items traded", false, icons .. "INV_Misc_Bag_08" },
+    { "chars", "Characters active", false, icons .. "INV_Misc_GroupNeedMore" } }
+  local rrows = {}
+  for i, d in ipairs(rdefs) do
+    local r = CreateFrame("Frame", nil, rec)
+    r:SetHeight(CARD)
+    r:SetPoint("TOPLEFT", rec, "TOPLEFT", 0, -((i - 1) * CARD))
+    r:SetPoint("TOPRIGHT", rec, "TOPRIGHT", 0, -((i - 1) * CARD))
+    separator(r)
+    r.icon = S.Icon(r, 30)
+    r.icon:SetPoint("LEFT", r, "LEFT", 2, 0)
+    r.fallback = d[4]
+    r.value = S.Text(r, S.FONT_NORMAL, "RIGHT")
+    r.value:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+    r.label = S.Text(r, S.FONT_LABEL, "LEFT", C.accent)
+    r.label:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 10, -2)
+    r.label:SetText(d[2])
+    r.name = S.Text(r, S.FONT)
+    r.name:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 10, 1)
+    r.name:SetPoint("RIGHT", r.value, "LEFT", -10, 0)
+    rrows[d[1]] = r
+  end
+  local function setRecord(r, item, name, value)
+    if item then r.icon:Set(item.itemID or item.link, item.name) else r.icon:SetPath(r.fallback) end
     r.name:SetText(name or dash())
-    r.right:SetText(right or "")
+    r.value:SetText(value or "")
   end
 
-  -- ## Bar charts: weekday and hour ---------------------------------------------
-  local ROW3_Y = ROW2_Y + ROW2_H + GAP
-  local ROW3_H = HEAD + 18 + CHART_H + 18 + 8
-  local function chart(title, side, n, labelEvery)
-    local p = panel(title, side, ROW3_Y, ROW3_H)
-    p.sub = S.Text(p, S.FONT_LABEL, "RIGHT", C.dim)
-    p.sub:SetPoint("TOPRIGHT", p, "TOPRIGHT", -PAD, -9)
-    p.sub:SetText("bar = gold sold, number = sales")
-    p.slots = {}
+  function rec.Refresh(st)
+    local R = st.records
+    local big = R.biggestSale
+    setRecord(rrows.big, big, big and S.ItemName(big.name, big.itemID, big.link),
+      big and (tint(big.date .. "  ", "muted") .. inn(big.gross)))
+    local ms, mp = R.mostSold, R.mostProfitable
+    setRecord(rrows.sold, ms, ms and S.ItemName(ms.name, ms.itemID, ms.link), ms and plural(ms.qty, "unit", "units"))
+    setRecord(rrows.profit, mp, mp and S.ItemName(mp.name, mp.itemID, mp.link), mp and S.Signed(mp.net))
+    setRecord(rrows.busy, nil, R.busiestDay and R.busiestDay.date, R.busiestDay and plural(R.busiestDay.events, "event", "events"))
+    setRecord(rrows.streak, nil, R.streak > 0 and plural(R.streak, "day", "days") or nil,
+      R.streakEnd and tint("ending " .. R.streakEnd, "muted"))
+    setRecord(rrows.items, nil, tostring(R.distinctItems))
+    setRecord(rrows.chars, nil, tostring(R.activeChars))
+  end
+
+  -- ## Weekday and hour: bar charts ------------------------------------------------------
+  local function chartSection(key, headingText, n, every)
+    local s = section(key)
+    subheading(s, headingText, 0, 0)
+    s.hint = S.Text(s, S.FONT_LABEL, "RIGHT", C.dim)
+    s.hint:SetPoint("TOPRIGHT", s, "TOPRIGHT", 0, -4)
+    local area = CreateFrame("Frame", nil, s)
+    area:SetPoint("TOPLEFT", s, "TOPLEFT", 0, -28)
+    area:SetPoint("BOTTOMRIGHT", s, "BOTTOMRIGHT", 0, 0)
+    s.area = area
+    local base = S.Divider(area, C.text, 0.18)
+    base:SetPoint("BOTTOMLEFT", area, "BOTTOMLEFT", 0, 36)
+    base:SetPoint("BOTTOMRIGHT", area, "BOTTOMRIGHT", 0, 36)
+    s.slots = {}
     for i = 1, n do
-      local slot = CreateFrame("Frame", nil, p)
-      slot:SetHeight(CHART_H + 18)
+      local slot = CreateFrame("Frame", nil, area)
       slot.bar = slot:CreateTexture(nil, "ARTWORK")
-      slot.bar:SetPoint("BOTTOM", slot, "BOTTOM", 0, 0)
-      slot.count = S.Text(slot, S.FONT_LABEL, "CENTER", C.muted)
-      slot.count:SetPoint("BOTTOM", slot.bar, "TOP", 0, 2)
-      slot.count:SetWidth(40)
-      p.slots[i] = slot
+      slot.bar:SetPoint("BOTTOM", slot, "BOTTOM", 0, 37)
+      slot.value = S.Text(slot, S.FONT_LABEL, "CENTER", C.muted)
+      slot.value:SetPoint("BOTTOM", slot.bar, "TOP", 0, 3)
+      slot.value:SetWidth(60)
+      slot.label = S.Text(slot, S.FONT_LABEL, "CENTER", C.muted)
+      slot.label:SetPoint("BOTTOM", slot, "BOTTOM", 0, 20)
+      slot.label:SetWidth(40)
+      slot.count = S.Text(slot, S.FONT_LABEL, "CENTER", C.dim)
+      slot.count:SetPoint("BOTTOM", slot, "BOTTOM", 0, 4)
+      slot.count:SetWidth(60)
+      slot.marker = slot:CreateTexture(nil, "OVERLAY")
+      slot.marker:SetSize(7, 7)
+      slot.marker:SetPoint("BOTTOM", slot.value, "TOP", 0, 2)
+      S.SetColor(slot.marker, C.gold)
+      slot.marker:Hide()
+      s.slots[i] = slot
     end
-    p.labels = {}
-    for i = 1, n do
-      if labelEvery(i) then
-        local l = S.Text(p, S.FONT_LABEL, "CENTER", C.muted)
-        l:SetWidth(40)
-        p.labels[i] = l
-      end
-    end
-    p.n = n
+    s.none = S.Text(s, S.FONT_DISABLE, "CENTER")
+    s.none:SetPoint("CENTER", area, "CENTER", 0, 0)
+    s.none:SetText("No sales in this range")
     local function layout()
-      local w = p:GetWidth()
+      local w = area:GetWidth()
       if not w or w <= 0 then return end
-      local cw = (w - 2 * PAD) / n
-      for i, slot in ipairs(p.slots) do
+      local cw = w / n
+      for i, slot in ipairs(s.slots) do
         slot:ClearAllPoints()
-        slot:SetPoint("TOPLEFT", p, "TOPLEFT", PAD + (i - 1) * cw, -(HEAD + 12))
+        slot:SetPoint("TOPLEFT", area, "TOPLEFT", (i - 1) * cw, 0)
+        slot:SetPoint("BOTTOMLEFT", area, "BOTTOMLEFT", (i - 1) * cw, 0)
         slot:SetWidth(cw)
-        slot.bar:SetWidth(math.max(2, math.min(34, cw - (n > 10 and 3 or 14))))
-        local l = p.labels[i]
-        if l then
-          l:ClearAllPoints()
-          l:SetPoint("TOP", slot, "BOTTOM", 0, -3)
-        end
+        slot.bar:SetWidth(math.max(3, math.min(n > 10 and 22 or 54, cw - (n > 10 and 4 or 20))))
       end
     end
-    p:SetScript("OnSizeChanged", layout)
-    layout()
-    return p
-  end
-  local wk = chart("By weekday", "L", 7, function() return true end)
-  local hr = chart("By hour", "R", 24, function(i) return (i - 1) % 3 == 0 end)
-  local noSales = S.Text(wk, S.FONT_DISABLE_SMALL, "CENTER")
-  noSales:SetPoint("CENTER", wk, "CENTER", 0, -6)
-  noSales:SetText("No sales in this range")
-  local noSales2 = S.Text(hr, S.FONT_DISABLE_SMALL, "CENTER")
-  noSales2:SetPoint("CENTER", hr, "CENTER", 0, -6)
-  noSales2:SetText("No sales in this range")
-
-  local function fillChart(p, buckets, none)
-    local maxGold, any = 0, false
-    for _, b in ipairs(buckets) do
-      maxGold = math.max(maxGold, b.gold)
-      if b.count > 0 then any = true end
-    end
-    none:SetShown(not any)
-    local topIdx
-    for i, b in ipairs(buckets) do if b.gold == maxGold and maxGold > 0 and not topIdx then topIdx = i end end
-    for i, b in ipairs(buckets) do
-      local slot = p.slots[i]
-      local h = maxGold > 0 and b.gold > 0 and math.max(2, math.floor(b.gold / maxGold * CHART_H)) or 0
-      slot.bar:SetHeight(math.max(h, 1))
-      local col = i == topIdx and C.gold or C.green
-      slot.bar:SetColorTexture(col[1], col[2], col[3], h > 0 and (i == topIdx and 0.95 or 0.55) or 0.12)
-      if p.n <= 10 then
-        slot.count:SetText(b.count > 0 and tostring(b.count) or "")
-      else
-        slot.count:SetText(i == topIdx and tostring(b.count) or "")
+    function s.Apply()
+      layout()
+      local buckets = s.buckets
+      if not buckets then return end
+      local maxGold, any = 0, false
+      for _, b in ipairs(buckets) do
+        maxGold = math.max(maxGold, b.gold)
+        if b.count > 0 then any = true end
       end
-      slot:SetShown(any or true)
-      local l = p.labels[i]
-      if l then l:SetText(p.n <= 10 and b.label or string.format("%02d", tonumber(b.label))) end
+      s.none:SetShown(not any)
+      local peak = ST.PeakIndex(buckets)
+      local h = area:GetHeight()
+      local avail = (h and h > 0 and h or 240) - 37 - 34
+      for i, b in ipairs(buckets) do
+        local slot = s.slots[i]
+        local bh = maxGold > 0 and b.gold > 0 and math.max(2, math.floor(b.gold / maxGold * avail)) or 0
+        slot.bar:SetHeight(math.max(bh, 1))
+        local col = i == peak and C.gold or C.accent
+        slot.bar:SetColorTexture(col[1], col[2], col[3], bh > 0 and (i == peak and 0.95 or 0.6) or 0.12)
+        local showValue = (n <= 10 and b.gold > 0) or i == peak
+        slot.value:SetText(showValue and U.CoinsShort(b.gold) or "")
+        local vc = i == peak and C.gold or C.muted
+        slot.value:SetTextColor(vc[1], vc[2], vc[3])
+        slot.marker:SetShown(i == peak and n > 10)
+        slot.label:SetText(every(i) and (n > 10 and string.format("%02d", tonumber(b.label)) or b.label) or "")
+        local lc = i == peak and C.gold or C.muted
+        slot.label:SetTextColor(lc[1], lc[2], lc[3])
+        slot.count:SetText(n <= 10 and b.count > 0 and plural(b.count, "sale", "sales") or "")
+      end
+      s.peak = peak
     end
+    area:SetScript("OnSizeChanged", function() s.Apply() end)
+    function s.Fill(buckets, hint)
+      s.buckets = buckets
+      s.hint:SetText(hint)
+      s.Apply()
+    end
+    return s
+  end
+  local wk = chartSection("weekday", "Gold sold by weekday", 7, function() return true end)
+  local hr = chartSection("hour", "Gold sold by hour of day", 24, function(i) return (i - 1) % 3 == 0 end)
+  function wk.Refresh(st) wk.Fill(st.weekday, "bar = gold sold, text = sales") end
+  function hr.Refresh(st)
+    local p = ST.PeakIndex(st.hour)
+    hr.Fill(st.hour, p and string.format("peak %02d:00, %s", tonumber(st.hour[p].label), plural(st.hour[p].count, "sale", "sales"))
+      or "bar = gold sold")
   end
 
-  -- ## By character ---------------------------------------------------------------
-  local ROW4_Y = ROW3_Y + ROW3_H + GAP
-  local charP = panel("By character", nil, ROW4_Y, 100)
-  local function colHead(text, right, w)
-    local l = S.Label(charP, text)
-    l:SetJustifyH("RIGHT")
-    l:SetPoint("TOPRIGHT", charP, "TOPRIGHT", -right, -(HEAD))
+  -- ## Characters: table with bars ------------------------------------------------------
+  local chs = section("chars")
+  local CROW = 26
+  local function colHead(text, right, w, justify)
+    local l = S.Label(chs, text, C.muted)
+    l:SetJustifyH(justify or "RIGHT")
+    l:SetPoint("TOPRIGHT", chs, "TOPRIGHT", -right, -2)
     l:SetWidth(w)
-    return l
   end
-  S.Label(charP, "Character"):SetPoint("TOPLEFT", charP, "TOPLEFT", PAD, -HEAD)
-  colHead("Net", PAD, 100)
-  colHead("Gross sales", PAD + 106, 100)
-  colHead("Sale rate", PAD + 212, 120)
+  S.Label(chs, "Character", C.muted):SetPoint("TOPLEFT", chs, "TOPLEFT", 2, -2)
+  colHead("Sale rate", 0, 140, "LEFT")
+  colHead("Net", 156, 96)
+  colHead("Gross sales", 258, 194)
   local crow = {}
   for i = 1, MAX_CHAR_ROWS do
-    local r = CreateFrame("Frame", nil, charP)
-    r:SetHeight(ITEM_ROW)
-    r:SetPoint("TOPLEFT", charP, "TOPLEFT", PAD, -(HEAD + 16 + (i - 1) * ITEM_ROW))
-    r:SetPoint("TOPRIGHT", charP, "TOPRIGHT", -PAD, -(HEAD + 16 + (i - 1) * ITEM_ROW))
-    r.net = S.Text(r, S.FONT_SMALL, "RIGHT"); r.net:SetPoint("RIGHT", r, "RIGHT", 0, 0); r.net:SetWidth(100)
-    r.gross = S.Text(r, S.FONT_SMALL, "RIGHT"); r.gross:SetPoint("RIGHT", r, "RIGHT", -106, 0); r.gross:SetWidth(100)
-    r.pct = S.Text(r, S.FONT_SMALL, "RIGHT"); r.pct:SetPoint("RIGHT", r, "RIGHT", -212, 0); r.pct:SetWidth(40)
-    r.bar = S.Bar(r, 70, 6); r.bar:SetPoint("RIGHT", r.pct, "LEFT", -6, 0)
+    local r = CreateFrame("Frame", nil, chs)
+    r:SetHeight(CROW)
+    r:SetPoint("TOPLEFT", chs, "TOPLEFT", 0, -(20 + (i - 1) * CROW))
+    r:SetPoint("TOPRIGHT", chs, "TOPRIGHT", 0, -(20 + (i - 1) * CROW))
+    separator(r)
+    r.pct = S.Text(r, S.FONT_SMALL, "RIGHT"); r.pct:SetPoint("RIGHT", r, "RIGHT", -2, 0); r.pct:SetWidth(40)
+    r.rate = span(r, 8); r.rate:SetWidth(90); r.rate:SetPoint("RIGHT", r.pct, "LEFT", -6, 0)
+    r.net = S.Text(r, S.FONT_SMALL, "RIGHT"); r.net:SetPoint("RIGHT", r, "RIGHT", -156, 0); r.net:SetWidth(96)
+    r.gross = S.Text(r, S.FONT_SMALL, "RIGHT"); r.gross:SetPoint("RIGHT", r, "RIGHT", -258, 0); r.gross:SetWidth(88)
+    r.gbar = span(r, 8); r.gbar:SetWidth(100); r.gbar:SetPoint("RIGHT", r.gross, "LEFT", -6, 0)
     r.name = S.Text(r, S.FONT_SMALL)
-    r.name:SetPoint("LEFT", r, "LEFT", 0, 0)
-    r.name:SetPoint("RIGHT", r.bar, "LEFT", -8, 0)
+    r.name:SetPoint("LEFT", r, "LEFT", 2, 0)
+    r.name:SetPoint("RIGHT", r.gbar, "LEFT", -8, 0)
     crow[i] = r
   end
-  local charMore = S.Text(charP, S.FONT_DISABLE_SMALL, "LEFT")
-  local charNone = S.Text(charP, S.FONT_DISABLE_SMALL, "LEFT")
+  local charMore = S.Text(chs, S.FONT_DISABLE_SMALL, "LEFT")
+  local charNone = S.Text(chs, S.FONT_DISABLE, "LEFT")
+  charNone:SetPoint("TOPLEFT", chs, "TOPLEFT", 2, -26)
   charNone:SetText("No character activity in this range")
 
-  -- ## Refresh ----------------------------------------------------------------
-  local function rateColor(rate) return rate and (rate >= 0.5 and "green" or rate >= 0.25 and "orange" or "red") or "gold" end
+  function chs.Refresh(st)
+    local n = math.min(#st.chars, MAX_CHAR_ROWS)
+    charNone:SetShown(#st.chars == 0)
+    local maxG = 0
+    for _, d in ipairs(st.chars) do maxG = math.max(maxG, d.gross) end
+    for i, row in ipairs(crow) do
+      local d = st.chars[i]
+      row:SetShown(i <= n)
+      if d then
+        row.name:SetText(d.name)
+        row.gross:SetText(inn(d.gross))
+        row.gbar:Set(0, maxG > 0 and d.gross / maxG or 0, "green")
+        row.net:SetText(S.Signed(d.net))
+        row.pct:SetText(d.saleRate and string.format("%.0f%%", d.saleRate * 100) or dash())
+        row.rate:Set(0, d.saleRate or 0, rateColor(d.saleRate))
+      end
+    end
+    local extra = #st.chars - n
+    charMore:SetShown(extra > 0)
+    charMore:ClearAllPoints()
+    charMore:SetPoint("TOPLEFT", chs, "TOPLEFT", 2, -(20 + n * CROW + 4))
+    charMore:SetText(extra > 0 and ("+" .. extra .. " more") or "")
+  end
+
+  -- ## Selection and refresh -----------------------------------------------------------
+  local function detailText(key, st)
+    local m, L, R = st.money, st.listings, st.records
+    if key == "money" then return plural(m.activeDays, "active day", "active days")
+    elseif key == "listings" then return plural(L.posts, "posting", "postings") .. ", " .. plural(L.soldCount, "sale", "sales")
+    elseif key == "losses" then return plural(L.expiredCount + L.cancelledCount, "failed listing", "failed listings")
+    elseif key == "records" then return plural(R.distinctItems, "item", "items") .. " traded"
+    elseif key == "weekday" or key == "hour" then return plural(L.soldCount, "sale", "sales")
+    elseif key == "chars" then return plural(#st.chars, "character", "characters") end
+    return ""
+  end
+
+  local function showHeader()
+    local st = page.stats
+    local key = page.section
+    local label = key
+    for _, d in ipairs(ST.SECTIONS) do if d.key == key then label = d.label end end
+    title:SetText(label)
+    if not st then sub:SetText(""); return end
+    local rname = UI.RANGE_NAME and UI.RANGE_NAME[UI.Range()] or UI.Range()
+    local scope = UI.state.char or "all characters"
+    sub:SetText(tint(rname, "accent") .. "  " .. tint(scope, "muted") .. "  " .. tint(detailText(key, st), "green"))
+  end
+
+  function page:Select(key)
+    key = ST.SectionKey(key)
+    self.section = key
+    UI.Settings().statsSection = key
+    for k, row in pairs(self.rows) do
+      local on = k == key
+      row.sel:SetShown(on)
+      row.selBar:SetShown(on)
+      local c = on and C.gold or C.text
+      row.name:SetTextColor(c[1], c[2], c[3])
+    end
+    local st = self.stats
+    for k, s in pairs(self.sections) do s:SetShown(k == key and not (st and st.empty)) end
+    showHeader()
+    if st and not st.empty and self.sections[key].Refresh then self.sections[key].Refresh(st) end
+  end
 
   function page:Compute()
     return ST.Compute(A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra())
@@ -386,118 +645,13 @@ function UI.CreateStatsPage(parent, ctx)
     if not A.DB.ready then return end
     local st = self:Compute()
     self.stats = st
-    local m, L, r = st.money, st.listings, st.records
-    local rname = UI.RANGE_NAME and UI.RANGE_NAME[UI.Range()] or UI.Range()
-
-    -- KPI tiles
-    tiles[1]:Set("Net (" .. UI.Range() .. ")", S.Signed(m.net),
-      m.avgNetPerDay and (S.Signed(m.avgNetPerDay) .. tint(" per active day", "muted")) or "no activity yet",
-      m.net >= 0 and "green" or "red")
-    tiles[2]:Set("Deposits lost", out(m.depositLost),
-      plural(L.expiredCount, "expiry", "expiries") .. ", " .. plural(L.cancelledCount, "cancel", "cancels"), "red")
-    tiles[3]:Set("AH cut paid", out(m.cut),
-      m.gross > 0 and string.format("%.1f%% of gross sales", m.cut / m.gross * 100) or "no sales yet", "orange")
-    tiles[4]:Set("Cancelled", tostring(L.cancelledCount),
-      plural(L.cancelledQty, "unit", "units") .. (L.cancelRate and string.format(", %.0f%% of unsold", L.cancelRate * 100) or ""),
-      "orange")
-
-    grid:SetShown(not st.empty)
+    for _, d in ipairs(ST.SECTIONS) do
+      local text, color = ST.Headline(d.key, st)
+      if st.empty then text, color = "-", "dim" end
+      self.rows[d.key].head:SetText(tint(text, color))
+    end
     empty:SetShown(st.empty)
-
-    -- Money
-    mrows.gross.value:SetText(inn(m.gross))
-    mrows.cut.value:SetText(out(m.cut))
-    mrows.paid.value:SetText(out(m.depositPaid))
-    mrows.back.value:SetText(inn(m.depositBack))
-    mrows.lost.value:SetText(out(m.depositLost))
-    mrows.lostExp.value:SetText(out(m.depositLostExpired))
-    mrows.lostCan.value:SetText(out(m.depositLostCancelled))
-    mrows.spent.value:SetText(out(m.spent))
-    mrows.net.value:SetText(S.Signed(m.net))
-    mrows.avg.value:SetText(m.avgNetPerDay and S.Signed(m.avgNetPerDay) or dash())
-    mrows.best.value:SetText(m.bestDay and (tint(m.bestDay.date .. "  ", "muted") .. S.Signed(m.bestDay.net)) or dash())
-    mrows.worst.value:SetText(m.worstDay and (tint(m.worstDay.date .. "  ", "muted") .. S.Signed(m.worstDay.net)) or dash())
-
-    -- Listings
-    lrows.posts.value:SetText(tostring(L.posts))
-    lrows.units.value:SetText(tostring(L.postUnits))
-    lrows.sold.value:SetText(tint(plural(L.soldCount, "sale", "sales"), "green") .. tint("  " .. plural(L.soldQty, "unit", "units"), "muted"))
-    lrows.expired.value:SetText(plural(L.expiredCount, "listing", "listings") .. tint("  " .. plural(L.expiredQty, "unit", "units"), "muted"))
-    lrows.cancelled.value:SetText(plural(L.cancelledCount, "listing", "listings") .. tint("  " .. plural(L.cancelledQty, "unit", "units"), "muted"))
-    local rates = { sale = L.saleRate, cancel = L.cancelRate, expiry = L.expiryRate }
-    for k, b in pairs(bars) do
-      local v = rates[k]
-      b.bar:SetValue(v or 0, k == "sale" and rateColor(v) or b.color)
-      b.value:SetText(v and string.format("%.0f%%", v * 100) or dash())
-    end
-    lrows.ttl.value:SetText(L.avgTimeToSell and (duration(L.avgTimeToSell) .. tint("  " .. plural(L.timedSales, "sale", "sales"), "muted")) or dash())
-    lrows.chg.value:SetText(L.medianPriceChange and (S.Pct(L.medianPriceChange * 100, 1)) or dash())
-
-    -- Losses
-    local function fillLoss(list, none, data, text)
-      none:SetShown(#data == 0)
-      for i, row in ipairs(list) do
-        local d = data[i]
-        row:SetShown(d ~= nil)
-        if d then
-          row.icon:Set(d.itemID or d.link, d.name)
-          row.name:SetText(S.ItemName(d.name, d.itemID, d.link))
-          row.right:SetText(text(d))
-        end
-      end
-    end
-    fillLoss(depList, depNone, st.losses.byDeposit, function(d) return out(d.depositLost) end)
-    fillLoss(canList, canNone, st.losses.byCancel, function(d)
-      return tint(d.cancels .. "x", "orange") .. tint("  " .. plural(d.cancelQty, "unit", "units"), "muted")
-    end)
-
-    -- Records
-    local big = r.biggestSale
-    setRecord(rrows.big, big ~= nil, big and S.ItemName(big.name, big.itemID, big.link),
-      big and (inn(big.gross) .. tint("  " .. big.date, "muted")), big)
-    setRecord(rrows.sold, r.mostSold ~= nil, r.mostSold and S.ItemName(r.mostSold.name, r.mostSold.itemID, r.mostSold.link),
-      r.mostSold and plural(r.mostSold.qty, "unit", "units"), r.mostSold)
-    setRecord(rrows.profit, r.mostProfitable ~= nil, r.mostProfitable and S.ItemName(r.mostProfitable.name, r.mostProfitable.itemID, r.mostProfitable.link),
-      r.mostProfitable and S.Signed(r.mostProfitable.net), r.mostProfitable)
-    setRecord(rrows.busy, false, r.busiestDay and r.busiestDay.date, r.busiestDay and plural(r.busiestDay.events, "event", "events"))
-    setRecord(rrows.streak, false, r.streak > 0 and plural(r.streak, "day", "days") or nil,
-      r.streakEnd and tint("ending " .. r.streakEnd, "muted"))
-    setRecord(rrows.items, false, tostring(r.distinctItems))
-    setRecord(rrows.chars, false, tostring(r.activeChars))
-
-    -- Charts
-    fillChart(wk, st.weekday, noSales)
-    fillChart(hr, st.hour, noSales2)
-
-    -- Characters
-    local n = math.min(#st.chars, MAX_CHAR_ROWS)
-    charNone:SetShown(#st.chars == 0)
-    charNone:ClearAllPoints()
-    charNone:SetPoint("TOPLEFT", charP, "TOPLEFT", PAD, -(HEAD + 16))
-    for i, row in ipairs(crow) do
-      local d = st.chars[i]
-      row:SetShown(i <= n)
-      if d then
-        row.name:SetText(d.name)
-        row.gross:SetText(inn(d.gross))
-        row.net:SetText(S.Signed(d.net))
-        row.pct:SetText(d.saleRate and string.format("%.0f%%", d.saleRate * 100) or dash())
-        row.bar:SetValue(d.saleRate or 0, rateColor(d.saleRate))
-      end
-    end
-    local extra = #st.chars - n
-    charMore:SetShown(extra > 0)
-    charMore:ClearAllPoints()
-    charMore:SetPoint("TOPLEFT", charP, "TOPLEFT", PAD, -(HEAD + 16 + n * ITEM_ROW + 2))
-    charMore:SetText(extra > 0 and ("+" .. extra .. " more") or "")
-    local rowsH = math.max(n, 1) * ITEM_ROW + (extra > 0 and 14 or 0)
-    local charH = HEAD + 16 + rowsH + 10
-    charP:SetHeight(charH)
-    local gridH = ROW4_Y + charH
-    grid:SetHeight(gridH)
-    c:SetHeight(KPI_H + GAP + (st.empty and 120 or gridH) + 4)
-    scroll:SetVerticalScroll(math.min(scroll:GetVerticalScroll() or 0, scroll:GetVerticalScrollRange() or 0))
-    syncThumb()
+    self:Select(page.section or UI.Settings().statsSection)
   end
 
   function page:Export()

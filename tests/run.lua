@@ -814,6 +814,9 @@ do -- skins: theme lookup and the settings.skin migration
   local S3 = {}; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "missing skin becomes stone")
   S3 = { skin = "midnight" }; A.DB.MigrateSettings(S3); eq(S3.skin, "midnight", "valid skin kept")
   S3 = { skin = "blizzard" }; A.DB.MigrateSettings(S3); eq(S3.skin, "blizzard", "blizzard kept")
+  S3 = { skin = "tritone" }; A.DB.MigrateSettings(S3); eq(S3.skin, "tritone", "tritone kept")
+  eq(T.Get("tritone").label, "Tri-tone", "tritone label"); eq(T.tritone.c.side ~= nil and T.tritone.c.accent ~= nil, true, "tritone side and accent tones")
+  eq(T.tritone.panel.kind, "thin", "tritone thin panel borders")
   S3 = { skin = "neon" }; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "unknown skin becomes stone")
   A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "skin migration is idempotent")
   fresh(); eq(AHLEDGER_DB.settings.skin, "stone", "fresh DB defaults to stone")
@@ -895,6 +898,25 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(string.format("%.4f", st.chars[1].saleRate), string.format("%.4f", 16 / 26), "stats char A sale rate")
   eq(st.empty, false, "stats not empty")
 
+  -- section list, headlines, waterfall
+  eq(#A.Stats.SECTIONS, 7, "stats sections"); eq(A.Stats.SectionKey("hour"), "hour", "stats section key kept")
+  eq(A.Stats.SectionKey("nope"), "money", "unknown stats section becomes money"); eq(A.Stats.SectionKey(nil), "money", "no stats section is money")
+  local function head(k, x) local t, c = A.Stats.Headline(k, x or st); return t, c end
+  local t1, c1 = head("money"); eq(t1:sub(1, 1), "+", "money headline is the signed net"); eq(c1, "green", "money headline colour")
+  t1, c1 = head("listings"); eq(t1, "64%", "listings headline is the sale rate"); eq(c1, "green", "listings headline colour")
+  t1, c1 = head("losses"); eq(t1, A.Util.CoinsShort(85), "losses headline is deposits lost"); eq(c1, "red", "losses headline colour")
+  eq((head("records")), A.Util.CoinsShort(10000), "records headline is the biggest sale")
+  eq((head("weekday")), "Tue", "weekday headline is the best weekday")
+  eq((head("hour")), "09:00", "hour headline is the peak hour")
+  eq((head("chars")), "2", "characters headline is the count")
+  eq(A.Stats.PeakIndex(st.weekday), 2, "peak weekday index"); eq(A.Stats.PeakIndex({ { gold = 0 } }), nil, "no peak without gold")
+  local wf = A.Stats.Waterfall(st.money)
+  eq(#wf, 5, "waterfall steps"); eq(wf[1].value, st.money.gross, "waterfall starts at gross"); eq(wf[5].kind, "total", "waterfall ends in the total")
+  local sum = 0
+  for i = 1, 4 do sum = sum + wf[i].value end
+  eq(sum, st.money.net, "waterfall steps add up to net")
+  eq(wf[2].value, -st.money.cut, "waterfall cut is negative")
+
   local only = A.Stats.Compute(db, "all", "B-Realm", NOW, nil)
   eq(only.money.gross, 10000, "stats char filter gross"); eq(#only.chars, 1, "stats char filter rows")
   eq(only.records.activeChars, 1, "stats char filter active chars")
@@ -908,6 +930,8 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   local none = A.Stats.Compute(AHLEDGER_DB, "all", nil, NOW, nil)
   eq(none.empty, true, "stats empty db"); eq(none.money.avgNetPerDay, nil, "stats empty avg"); eq(none.records.streak, 0, "stats empty streak")
   eq(none.listings.saleRate, nil, "stats empty sale rate"); eq(#none.chars, 0, "stats empty chars")
+  eq((A.Stats.Headline("listings", none)), "-", "empty listings headline"); eq((A.Stats.Headline("weekday", none)), "-", "empty weekday headline")
+  eq((A.Stats.Headline("records", none)), "-", "empty records headline"); eq((A.Stats.Headline("losses", none)), "0", "empty losses headline")
 end
 
 do -- settings logic: scale, text size, sections, reset, key strings
@@ -921,15 +945,17 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(SE.SectionOpen({}, "display"), true, "display starts open"); eq(SE.SectionOpen({}, "tooltips"), false, "others start closed")
-  SE.SetSectionOpen(s, "tooltips", true); eq(SE.SectionOpen(s, "tooltips"), true, "section opened")
-  SE.SetSectionOpen(s, "display", false); eq(SE.SectionOpen(s, "display"), false, "display can close")
+  eq(#SE.SECTIONS, 6, "settings sections"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "display", "unknown settings section is display")
+  for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
+  local old = { settingsOpen = true, settingsSections = { a = true } }; A.DB.MigrateSettings(old)
+  eq(old.settingsOpen, nil, "migration drops settingsOpen"); eq(old.settingsSections, nil, "migration drops settingsSections")
 
   fresh()
   local st = AHLEDGER_DB.settings
   st.skin = "midnight"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "items"; st.range = "7d"; st.minimap = { hide = true }
   st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchlist = { "x" }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
-  st.settingsOpen = true; st.settingsSections = { tooltips = true }
+  st.settingsSection = "tooltips"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
   local same = st
   SE.Reset(st)
@@ -937,7 +963,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
   eq(st.range, nil, "reset range"); eq(st.minimap, nil, "reset minimap"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
   eq(st.watchlist, nil, "reset watchlist"); eq(st.window, nil, "reset window")
-  eq(st.settingsOpen, true, "reset keeps the panel open"); eq(st.settingsSections.tooltips, true, "reset keeps expanded sections")
+  eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
   eq(A.Tooltip.Config().show, A.Tooltip.Defaults().show, "tooltip config falls back to defaults after reset")
 

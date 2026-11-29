@@ -110,26 +110,40 @@ for _, p in ipairs({ { "Market", "market" }, { "Activity", "activity" }, { "Item
   goTo(p[1], p[2])
 end
 
--- Stats page: KPI labels, panels, scrolling
+-- Stats page: master-detail, click every section
 goTo("Stats", "stats")
 local function statsChecks(where)
   local sp = view.pages.stats
   local st = visibleTexts()
-  for _, label in ipairs({ "NET (", "DEPOSITS LOST", "AH CUT PAID", "CANCELLED", "MONEY", "LISTINGS", "LOSSES", "RECORDS", "BY WEEKDAY", "BY HOUR", "BY CHARACTER" }) do
-    check(st:find(label, 1, true), where .. " stats page is missing the label " .. label)
+  for _, label in ipairs(A.Stats.SECTIONS) do
+    check(st:find(label.label, 1, true), where .. " stats page is missing the section " .. label.label)
   end
   check(sp.stats and sp.stats.money and not sp.stats.empty, where .. " stats page computed nothing from the dummy data")
-  local range = sp.scroll:GetVerticalScrollRange()
-  check(range > 0, where .. " stats page should scroll (range " .. tostring(range) .. ")")
-  local x, y = sp.scroll:GetCenter()
-  PG.wheel(x, PG.SH - y, -5)
-  check(sp.scroll:GetVerticalScroll() > 0, where .. " mouse wheel did not scroll the stats page")
-  PG.wheel(x, PG.SH - y, 20)
-  check(sp.scroll:GetVerticalScroll() == 0, where .. " mouse wheel did not scroll the stats page back up")
-  PG.wheel(x, PG.SH - y, -30)
-  check(sp.scroll:GetVerticalScroll() == range, where .. " stats page should stop at the bottom")
-  tickSeconds(0.3); checkNoErrors(where .. " stats scroll")
-  sp.scroll:SetVerticalScroll(0)
+  local body = sp.sections.money:GetParent()
+  local bl, bb, bw, bh = body:GetRect()
+  for _, d in ipairs(A.Stats.SECTIONS) do
+    click(sp.rows[d.key], where .. " stats section " .. d.label)
+    tickSeconds(0.3); checkNoErrors(where .. " stats " .. d.key)
+    check(sp.section == d.key and A.DB.Get().settings.statsSection == d.key, where .. " stats section " .. d.key .. " not selected or saved")
+    for k, f2 in pairs(sp.sections) do check(f2:IsShown() == (k == d.key), where .. " stats section " .. k .. " visibility when " .. d.key .. " selected") end
+    check(#PG.drawList() > 150, where .. " stats " .. d.key .. " drew too little")
+    -- everything of the section stays inside the page frame
+    local fl, fb, fw, fh = sp.frame:GetRect()
+    for _, e in ipairs(PG.frameOrder()) do
+      local fr = e.f
+      if fr:IsVisible() and fr ~= sp.frame then
+        local p = fr:GetParent()
+        while p and p ~= sp.sections[d.key] do p = p:GetParent() end
+        if p and fr.GetRect then
+          local l, b2, w, h = fr:GetRect()
+          if l and w and w > 0 and h and h > 0 then
+            check(b2 >= fb - 1 and l >= fl - 1 and l + w <= fl + fw + 1, string.format("%s stats %s has a frame outside the page: frame %.0f,%.0f,%.0f,%.0f page %.0f,%.0f,%.0f,%.0f", where, d.key, l, b2, w, h, fl, fb, fw, fh))
+          end
+        end
+      end
+    end
+  end
+  click(sp.rows.money, where .. " stats section Money")
 end
 statsChecks("standalone")
 for _, r in ipairs({ "7d", "All", "30d" }) do click(visibleButton(r), "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r) end
@@ -313,12 +327,11 @@ if charEntry then
   check(A.UI.state.char == nil, "All characters did not clear the filter")
 end
 
--- gear menu: export, import, settings
+-- CSV button: export of the current page
 for _, p in ipairs({ { "Desk", "desk" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Stats", "stats" }, { "Market", "market" } }) do
   goTo(p[1], p[2])
-  entries = openMenu(view.gear, "gear menu")
-  local ex = menuEntry(entries, "Export CSV: " .. p[1])
-  check(ex, "gear menu has no Export CSV for " .. p[1])
+  local ex = visibleButton("CSV")
+  check(ex and ex:IsEnabled(), "CSV button missing or disabled on " .. p[1])
   if ex then
     click(ex, "export " .. p[1])
     check(AHLedgerExportFrame and AHLedgerExportFrame:IsShown(), "export box did not open for " .. p[1])
@@ -327,17 +340,14 @@ for _, p in ipairs({ { "Desk", "desk" }, { "Activity", "activity" }, { "Items", 
     AHLedgerExportFrame:Hide()
   end
 end
-entries = openMenu(view.gear, "gear menu (import)")
-check(menuEntry(entries, "Import Journalator history (not available)") or menuEntry(entries, "Import Journalator history"), "gear menu has no import entry")
--- settings panel: docked to the window, sections, skin / scale / text size, resets
+
+-- Settings page: opened by the cog, sections, controls, resets
 WOW_MOCK_AUTO_ACCEPT = true
 local SE = A.Settings
 local sset = A.DB.Get().settings
-local function panelOf() return A.UI.settingsPanel end
 local function frameWhere(pred)
   for _, e in ipairs(PG.frameOrder()) do if pred(e.f) and visible(e.f) then return e.f end end
 end
-local function headerOf(name) return frameWhere(function(f) return f._cname == "Button" and f.label and f.label:GetText() == name end) end
 local function dropdowns()
   local out = {}
   for _, e in ipairs(PG.frameOrder()) do
@@ -354,131 +364,146 @@ local function pickFromDropdown(dd, label)
   click(e, "dropdown entry " .. label)
   tickSeconds(0.2); checkNoErrors("dropdown " .. label)
 end
-check(not sset.settingsOpen, "settings panel should start closed")
-click(menuEntry(entries, "Settings"), "gear Settings")
-tickSeconds(0.3); checkNoErrors("settings")
-local panel = panelOf()
-win:ClearAllPoints(); win:SetPoint("CENTER", -170, 0); A.UI.RepositionSettings() -- room on the right (the mock screen is 1280 wide)
-tickSeconds(0.1)
-check(panel and panel:IsShown() and panel.view == win.view, "gear Settings did not open the panel on the window")
-check(sset.settingsOpen == true, "settings.settingsOpen not saved")
-if panel then
-  local wl, wb, ww, wh = win:GetRect()
-  local pl, pb, pw, ph = panel:GetRect()
-  check(math.abs(pl - (wl + ww) - 4) < 0.5, "panel is not docked to the window's right edge: gap " .. tostring(pl - (wl + ww)))
-  check(math.abs(wh - ph) < 0.5 and math.abs(pb - wb) < 0.5, "panel should match the window height")
-  check(pl + pw <= PG.SW, "docked panel leaves the screen")
-  check(panel.plaque and panel.plaque.text:GetText() == "Settings", "panel title plaque missing")
-  local t2 = visibleTexts()
-  for _, label in ipairs({ "Display", "General", "Tooltips", "Price recorder", "Characters", "Data", "Skin", "Scale", "Text size" }) do
-    check(t2:find(label, 1, true), "panel is missing the label " .. label)
-  end
-  check(visibleButton("Reset position") and visibleButton("Reset to defaults"), "panel bottom buttons missing")
-end
--- every section collapses and expands (and remembers it)
-for _, d in ipairs(SE.SECTIONS) do
-  local was = SE.SectionOpen(sset, d.key)
-  click(headerOf(d.label), "section " .. d.label)
-  check(SE.SectionOpen(sset, d.key) == not was, d.label .. " did not toggle")
-  tickSeconds(0.2); checkNoErrors("section " .. d.label)
-  click(headerOf(d.label), "section " .. d.label .. " again")
-  check(SE.SectionOpen(sset, d.key) == was, d.label .. " did not toggle back")
-end
-local function reveal(h)
-  local _, hy = h:GetCenter()
-  local _, cy = panel.scroll:GetCenter()
-  panel.scroll:SetVerticalScroll(panel.scroll:GetVerticalScroll() + (cy + panel.scroll:GetHeight() / 2 - hy) - 20)
-  tickSeconds(0.1)
-end
-for _, d in ipairs(SE.SECTIONS) do
-  if not SE.SectionOpen(sset, d.key) then local h = headerOf(d.label); reveal(h); click(h, "open " .. d.label) end
-end
-panel.scroll:SetVerticalScroll(0)
-tickSeconds(0.3); checkNoErrors("all sections open")
-check(panel.scroll:GetVerticalScrollRange() > 300, "all sections open should scroll")
-local px, py = panel.scroll:GetCenter()
-PG.wheel(px, PG.SH - py, -50)
-check(panel.scroll:GetVerticalScroll() > 0, "mouse wheel did not scroll the panel")
-PG.wheel(px, PG.SH - py, 100)
-check(panel.scroll:GetVerticalScroll() == 0, "mouse wheel did not scroll the panel back")
--- every visible check box toggles twice without error
-local nchecks = 0
-for _, e in ipairs(PG.frameOrder()) do
-  local f = e.f
-  if f._isCheck and visible(f) and f:IsShown() then
-    local _, y = f:GetCenter()
-    local top = select(2, panel.scroll:GetCenter()) + panel.scroll:GetHeight() / 2
-    local bot = select(2, panel.scroll:GetCenter()) - panel.scroll:GetHeight() / 2
-    if y and y < top - 10 and y > bot + 10 then -- y nil: not laid out (e.g. the Options canvas before Settings adopts it)
-      nchecks = nchecks + 1
-      local before = f:GetChecked()
-      click(f, "check box"); check(f:GetChecked() ~= before, "check box did not toggle")
-      click(f, "check box again"); check(f:GetChecked() == before, "check box did not toggle back")
+-- Settings controls inside the scroll area, in a section.
+local function toggleChecks(sp, where)
+  local n = 0
+  local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
+  for _, e in ipairs(PG.frameOrder()) do
+    local f = e.f
+    if f._isCheck and visible(f) and f:IsShown() then
+      local _, y = f:GetCenter()
+      if y and y < cy + ch / 2 - 10 and y > cy - ch / 2 + 10 then
+        n = n + 1
+        local before = f:GetChecked()
+        click(f, where .. " check box"); check(f:GetChecked() ~= before, where .. " check box did not toggle")
+        click(f, where .. " check box again"); check(f:GetChecked() == before, where .. " check box did not toggle back")
+      end
     end
   end
+  return n
 end
-check(nchecks >= 3, "too few check boxes clicked: " .. nchecks)
-tickSeconds(0.2); checkNoErrors("check boxes")
--- skin, scale, text size
-local dds = dropdowns()
-check(#dds >= 2, "panel should show the Skin and Scale dropdowns")
-if #dds >= 2 then
-  pickFromDropdown(dds[1], "Midnight")
-  check(sset.skin == "midnight", "skin dropdown did not store midnight")
-  pickFromDropdown(dropdowns()[1], "Stone")
-  check(sset.skin == "stone", "skin dropdown did not store stone")
-  pickFromDropdown(dropdowns()[2], "120%")
-  check(sset.scale == 1.2 and win:GetScale() == 1.2, "scale 120% not applied to the window")
-  pickFromDropdown(dropdowns()[2], "80%")
-  check(sset.scale == 0.8 and win:GetScale() == 0.8, "scale 80% not applied to the window")
-  pickFromDropdown(dropdowns()[2], "100%")
-  check(sset.scale == nil and win:GetScale() == 1, "scale 100% not applied to the window")
-end
-local baseSize = select(2, GameFontHighlight:GetFont())
-check(A.UI.Skin.Fonts.base:GetFont() and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "normal text size should match Blizzard's")
-for _, p in ipairs({ { "Large", 2 }, { "Smaller", -2 }, { "Small", -1 }, { "Normal", 0 } }) do
-  click(visibleButton(p[1]), "text size " .. p[1])
-  tickSeconds(0.3); checkNoErrors("text size " .. p[1])
-  check(select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize + p[2], "text size " .. p[1] .. " did not change the addon font")
-  check(select(2, GameFontHighlight:GetFont()) == baseSize, "text size must not touch Blizzard fonts")
-  check(panelOf():IsShown() and visibleButton("Reset to defaults"), "panel lost after text size " .. p[1])
-end
-check(sset.textSize == nil, "Normal text size should store nothing")
-goTo("Stats", "stats"); goTo("Desk", "desk")
--- reset position
-win:ClearAllPoints(); win:SetPoint("CENTER", 120, 90); sset.window = { point = "CENTER", x = 120, y = 90 }
-click(visibleButton("Reset position"), "Reset position")
+check(view.pages.settings and view.pages.settings.frame, "settings page missing")
+check(not visibleButton("Reset to defaults"), "settings should not show before the cog is clicked")
+click(view.gear, "cog")
+tickSeconds(0.3); checkNoErrors("settings")
+check(view.page == "settings" and view.pages.settings.frame:IsShown(), "cog did not open the Settings page")
+check(not view.pages.desk.frame:IsShown(), "Settings page should replace the current page")
 do
-  local cx, cy = win:GetCenter()
-  check(math.abs(cx - PG.SW / 2) < 1 and math.abs(cy - PG.SH / 2) < 1, "Reset position did not centre the window")
-  check(sset.window == nil, "Reset position did not clear the saved position")
-  check(panel:IsShown() and panel:GetLeft() >= win:GetLeft(), "panel did not follow the window")
+  local sp = view.pages.settings
+  local t2 = visibleTexts()
+  for _, d in ipairs(SE.SECTIONS) do check(t2:find(d.label, 1, true), "settings page is missing the section " .. d.label) end
+  check(visibleButton("Reset position") and visibleButton("Reset to defaults"), "settings bottom buttons missing")
+  check(win.plaque and win.plaque.text:GetText():find("Settings", 1, true), "window title should say Settings")
+  local totalChecks = 0
+  for _, d in ipairs(SE.SECTIONS) do
+    click(sp.rows[d.key], "settings section " .. d.label)
+    tickSeconds(0.3); checkNoErrors("settings section " .. d.key)
+    check(sp.section == d.key and sset.settingsSection == d.key, "section " .. d.key .. " not selected or saved")
+    for k, sec in pairs(sp.secs) do check(sec.body:IsShown() == (k == d.key), "section body " .. k .. " visibility when " .. d.key .. " selected") end
+    check(sp.content:GetHeight() >= sp.secs[d.key].height, "content shorter than section " .. d.key)
+    totalChecks = totalChecks + toggleChecks(sp, d.label)
+    local range = sp.scroll:GetVerticalScrollRange()
+    if range > 0 then
+      local x, y = sp.scroll:GetCenter()
+      PG.wheel(x, PG.SH - y, -50)
+      check(sp.scroll:GetVerticalScroll() > 0, d.key .. ": mouse wheel did not scroll the settings page")
+      PG.wheel(x, PG.SH - y, 100)
+      check(sp.scroll:GetVerticalScroll() == 0, d.key .. ": mouse wheel did not scroll back")
+    end
+    local fl, fb, fw, fh = sp.frame:GetRect()
+    for _, e in ipairs(PG.frameOrder()) do
+      local fr = e.f
+      if fr:IsVisible() and fr._cname ~= "ScrollFrame" then
+        local p = fr:GetParent()
+        while p and p ~= sp.secs[d.key].body do p = p:GetParent() end
+        if p and fr.GetRect then
+          local l, b2, w, h = fr:GetRect()
+          if l and w and w > 0 then check(l >= fl - 1 and l + w <= fl + fw + 1, d.key .. ": a control leaves the settings page horizontally") end
+        end
+      end
+    end
+  end
+  check(totalChecks >= 5, "too few settings check boxes clicked: " .. totalChecks)
+  -- tooltip line chips are full width labels
+  click(sp.rows.tooltips, "settings Tooltips")
+  local always = visibleButton("Always")
+  check(always and always:GetWidth() >= 60, "tooltip Always chip too narrow")
+  check(visibleButton("Shift") and visibleButton("Off"), "tooltip Shift/Off chips missing")
+  if always then
+    local _, y = always:GetCenter()
+    local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
+    if y < cy - ch / 2 + 12 then sp.scroll:SetVerticalScroll(sp.scroll:GetVerticalScroll() + (cy - ch / 2 + 30 - y)); tickSeconds(0.1) end
+    click(always, "tooltip Always")
+    sp.scroll:SetVerticalScroll(0) tickSeconds(0.1); checkNoErrors("tooltip chip") end
+  -- display: skin, scale, text size
+  click(sp.rows.display, "settings Display")
+  local dds = dropdowns()
+  check(#dds >= 2, "display should show the Skin and Scale dropdowns")
+  if #dds >= 2 then
+    pickFromDropdown(dds[1], "Midnight")
+    check(sset.skin == "midnight", "skin dropdown did not store midnight")
+    pickFromDropdown(dropdowns()[1], "Tri-tone")
+    check(sset.skin == "tritone", "skin dropdown did not store tritone")
+    pickFromDropdown(dropdowns()[1], "Stone")
+    check(sset.skin == "stone", "skin dropdown did not store stone")
+    pickFromDropdown(dropdowns()[2], "120%")
+    check(sset.scale == 1.2 and win:GetScale() == 1.2, "scale 120% not applied to the window")
+    pickFromDropdown(dropdowns()[2], "80%")
+    check(sset.scale == 0.8 and win:GetScale() == 0.8, "scale 80% not applied to the window")
+    pickFromDropdown(dropdowns()[2], "100%")
+    check(sset.scale == nil and win:GetScale() == 1, "scale 100% not applied to the window")
+  end
+  local baseSize = select(2, GameFontHighlight:GetFont())
+  check(A.UI.Skin.Fonts.base:GetFont() and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "normal text size should match Blizzard's")
+  for _, p in ipairs({ { "Large", 2 }, { "Smaller", -2 }, { "Small", -1 }, { "Normal", 0 } }) do
+    click(visibleButton(p[1]), "text size " .. p[1])
+    tickSeconds(0.3); checkNoErrors("text size " .. p[1])
+    check(select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize + p[2], "text size " .. p[1] .. " did not change the addon font")
+    check(select(2, GameFontHighlight:GetFont()) == baseSize, "text size must not touch Blizzard fonts")
+    check(view.page == "settings" and visibleButton("Reset to defaults") and sp.section == "display", "settings page lost after text size " .. p[1])
+  end
+  check(sset.textSize == nil, "Normal text size should store nothing")
+  -- reset position
+  win:ClearAllPoints(); win:SetPoint("CENTER", 120, 90); sset.window = { point = "CENTER", x = 120, y = 90 }
+  click(visibleButton("Reset position"), "Reset position")
+  do
+    local cx, cy = win:GetCenter()
+    check(math.abs(cx - PG.SW / 2) < 1 and math.abs(cy - PG.SH / 2) < 1, "Reset position did not centre the window")
+    check(sset.window == nil, "Reset position did not clear the saved position")
+  end
+  -- reset to defaults (popup auto-accepts): settings go, records and candles stay
+  local ncandles = 0
+  for _ in pairs(A.DB.Get().candles) do ncandles = ncandles + 1 end
+  local nsales = #A.DB.Get().sales
+  SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "items"; sset.minimap = { hide = false, angle = 100 }
+  A.Tooltip.Config().show = "always"; A.Query.SetIgnored(sset, "Someone-Realm", true)
+  click(sp.rows.tooltips, "settings Tooltips again")
+  click(visibleButton("Reset to defaults"), "Reset to defaults")
+  tickSeconds(0.3); checkNoErrors("reset defaults")
+  check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil, "Reset to defaults left settings behind")
+  check(not (sset.minimap and (sset.minimap.angle or sset.minimap.hide)), "Reset to defaults left the minimap button settings")
+  check(A.Tooltip.Config().show == A.Tooltip.Defaults().show and sset.skin == "stone", "Reset to defaults left tooltip/skin behind")
+  check(not (sset.ignoredChars and next(sset.ignoredChars)), "Reset to defaults left ignored characters")
+  check(view.page == "settings" and sset.settingsSection == "tooltips", "Reset to defaults should keep the page and section")
+  check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset to defaults did not re-apply scale and text size")
+  check(#A.DB.Get().sales == nsales, "Reset to defaults erased records")
+  local ncandles2 = 0
+  for _ in pairs(A.DB.Get().candles) do ncandles2 = ncandles2 + 1 end
+  check(ncandles2 == ncandles and ncandles > 0, "Reset to defaults erased price candles")
+  -- the CSV button is off on Settings
+  local csvb = visibleButton("CSV")
+  check(csvb and not csvb:IsEnabled(), "CSV button should be disabled on the Settings page")
 end
--- reset to defaults (popup auto-accepts): settings go, records and candles stay
-local ncandles = 0
-for _ in pairs(A.DB.Get().candles) do ncandles = ncandles + 1 end
-local nsales = #A.DB.Get().sales
-SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "items"; sset.minimap = { hide = false, angle = 100 }
-A.Tooltip.Config().show = "always"; A.Query.SetIgnored(sset, "Someone-Realm", true)
-click(visibleButton("Reset to defaults"), "Reset to defaults")
-tickSeconds(0.3); checkNoErrors("reset defaults")
-check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil, "Reset to defaults left settings behind")
-check(not (sset.minimap and (sset.minimap.angle or sset.minimap.hide)), "Reset to defaults left the minimap button settings")
-check(A.Tooltip.Config().show == A.Tooltip.Defaults().show and sset.skin == "stone", "Reset to defaults left tooltip/skin behind")
-check(not (sset.ignoredChars and next(sset.ignoredChars)), "Reset to defaults left ignored characters")
-check(sset.settingsOpen == true and panelOf():IsShown(), "Reset to defaults should keep the panel open")
-check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset to defaults did not re-apply scale and text size")
-check(#A.DB.Get().sales == nsales, "Reset to defaults erased records")
-local ncandles2 = 0
-for _ in pairs(A.DB.Get().candles) do ncandles2 = ncandles2 + 1 end
-check(ncandles2 == ncandles and ncandles > 0, "Reset to defaults erased price candles")
--- close with the X, slash toggle
-click(panel.close, "panel close button")
-check(not panel:IsShown() and sset.settingsOpen == false, "close button did not close the panel")
+-- leaving: the cog again, a nav tab, slash toggle
+click(view.gear, "cog again")
+check(view.page ~= "settings", "cog did not leave the Settings page")
+click(view.gear, "cog third time"); check(view.page == "settings", "cog did not reopen Settings")
+goTo("Stats", "stats")
+check(not view.pages.settings.frame:IsShown(), "a nav tab should leave Settings")
 PG.slash("/ahl options")
-check(panel:IsShown() and sset.settingsOpen == true, "/ahl options did not open the panel")
+check(view.page == "settings", "/ahl options did not open the Settings page")
 PG.slash("/ahl options")
-check(not panel:IsShown() and sset.settingsOpen == false, "/ahl options did not close the panel")
+check(view.page == "stats", "/ahl options did not leave the Settings page for the previous page")
 goTo("Desk", "desk")
 
 -- slash commands, scan, timers, minimap button
@@ -493,13 +518,13 @@ if mm then click(mm, "minimap button"); check(not win:IsShown(), "minimap click 
 if mm then
   IsShiftKeyDown = function() return true end
   click(mm, "minimap button (shift)")
-  check(win:IsShown() and panelOf():IsShown() and sset.settingsOpen, "shift-click on the minimap button did not open the settings panel")
+  check(win:IsShown() and view.page == "settings", "shift-click on the minimap button did not open the Settings page")
   click(mm, "minimap button (shift again)")
-  check(not panelOf():IsShown(), "second shift-click should close the settings panel")
+  check(view.page ~= "settings", "second shift-click should leave the Settings page")
   AHLedger_OnAddonCompartmentClick()
-  check(panelOf():IsShown(), "shift addon compartment click did not open the settings panel")
+  check(view.page == "settings", "shift addon compartment click did not open the Settings page")
   AHLedger_OnAddonCompartmentClick()
-  check(not panelOf():IsShown(), "shift addon compartment click did not close the settings panel")
+  check(view.page ~= "settings", "shift addon compartment click did not leave the Settings page")
   IsShiftKeyDown = function() return false end
   AHLedger_OnAddonCompartmentClick()
   check(not win:IsShown(), "plain addon compartment click should toggle the window")
@@ -577,37 +602,45 @@ local tabView = ah and ah.AHLedgerTabFrame and ah.AHLedgerTabFrame.view
 check(tabView, "Ledger tab view not created (OnLoad failed?)")
 checkNoErrors("ah mode")
 if tabView then
-  -- settings panel on the AH tab: beside the frame when it fits, else inside its right side
-  entries = openMenu(tabView.gear, "AH gear (settings)")
-  click(menuEntry(entries, "Settings"), "AH gear Settings")
+  -- Settings page on the AH tab
+  click(tabView.gear, "AH cog")
   tickSeconds(0.3); checkNoErrors("ah settings")
-  local ap2 = panelOf()
-  check(ap2 and ap2:IsShown() and ap2.view == tabView, "AH gear Settings did not open the panel on the AH tab")
-  if ap2 then
+  local sp2 = tabView.pages.settings
+  check(tabView.page == "settings" and sp2.frame:IsShown(), "AH cog did not open the Settings page")
+  do
     local al, ab, aw, ah3 = ah:GetRect()
-    local pl, pb, pw, ph2 = ap2:GetRect()
-    check(pl + pw <= PG.SW + 0.5 and pl >= 0, "AH panel leaves the screen")
-    if ap2.docked then check(math.abs(pl - (al + aw) - 4) < 0.5, "AH panel is not docked beside the AH frame")
-    else check(pl >= al and pl + pw <= al + aw + 0.5 and pb >= ab - 1, "overlaid AH panel leaves the AH frame") end
-    check(ap2:GetParent() == ah.AHLedgerTabFrame, "AH panel should belong to the Ledger tab")
-    click(visibleButton("Reset position"), "AH reset position")
+    local l, b, w, h = tabView.frame:GetRect()
+    check(l >= al and b >= ab and l + w <= al + aw and b + h <= ab + ah3, "settings page leaves the AH frame")
+    for _, d in ipairs(SE.SECTIONS) do
+      click(sp2.rows[d.key], "AH settings section " .. d.label)
+      tickSeconds(0.2); checkNoErrors("ah settings " .. d.key)
+      check(sp2.section == d.key, "AH section " .. d.key .. " not selected")
+      check(visibleButton("Reset position") and visibleButton("Reset to defaults"), "AH settings bottom buttons missing in " .. d.key)
+      local n = toggleChecks(sp2, "AH " .. d.label)
+      local fl, _, fw = sp2.frame:GetRect()
+      for _, e in ipairs(PG.frameOrder()) do
+        local fr = e.f
+        if fr:IsVisible() and fr._cname == "Button" then
+          local p = fr:GetParent()
+          while p and p ~= sp2.secs[d.key].body do p = p:GetParent() end
+          if p then
+            local bl, _, bw = fr:GetRect()
+            check(bl and bl >= fl - 1 and bl + bw <= fl + fw + 1, "AH settings " .. d.key .. " has a button outside the page")
+          end
+        end
+      end
+    end
+    click(sp2.rows.display, "AH settings Display")
     pickFromDropdown(dropdowns()[2], "120%")
     check(tabView.frame:GetScale() == 1.2, "AH scale 120% not applied to the tab view")
     pickFromDropdown(dropdowns()[2], "100%")
     check(tabView.frame:GetScale() == 1, "AH scale 100% not applied to the tab view")
     click(visibleButton("Buy"), "AH Buy tab")
-    check(not ap2:IsVisible(), "AH panel should hide with the Ledger tab")
+    check(not sp2.frame:IsVisible(), "AH settings should hide with the Ledger tab")
     click(visibleButton("Ledger"), "AH Ledger tab")
-    check(ap2:IsVisible() and sset.settingsOpen, "AH panel should return with the Ledger tab")
-    -- no room on the right: overlaid inside the frame
-    ah:ClearAllPoints(); ah:SetPoint("CENTER", 300, 20); tickSeconds(0.1)
-    A.UI.RepositionSettings()
-    local al2, _, aw2 = ah:GetRect()
-    local pl2, _, pw2 = ap2:GetRect()
-    check(not ap2.docked and pl2 + pw2 <= al2 + aw2 + 0.5, "panel should overlay the AH frame when there is no room")
-    ah:ClearAllPoints(); ah:SetPoint("CENTER", 0, 20)
-    A.UI.CloseSettings()
-    check(not ap2:IsShown(), "CloseSettings did not hide the AH panel")
+    check(sp2.frame:IsVisible(), "AH settings should return with the Ledger tab")
+    click(tabView.gear, "AH cog again")
+    check(tabView.page ~= "settings", "AH cog did not leave the Settings page")
   end
   view = tabView
   for _, p in ipairs({ { "Market", "market" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Stats", "stats" }, { "Desk", "desk" } }) do
@@ -626,8 +659,7 @@ if tabView then
   local entries2 = openMenu(visibleButton("Group by: None"), "AH group by")
   click(menuEntry(entries2, "Day"), "AH group by Day")
   checkNoErrors("ah group")
-  entries2 = openMenu(view.gear, "AH gear")
-  click(menuEntry(entries2, "Export CSV: Activity"), "AH export")
+  click(visibleButton("CSV"), "AH export")
   check(AHLedgerExportFrame:IsShown(), "AH export box did not open")
   AHLedgerExportFrame:Hide()
   goTo("Desk", "desk")
@@ -664,6 +696,18 @@ do
     host:Hide(); w:Hide()
   end
   S.Apply("stone")
+end
+
+-- tritone: roles, tokens and a Stats pass in standalone and AH mode
+do
+  local S = A.UI.Skin
+  S.Apply("tritone")
+  check(S.theme.name == "tritone" and S.C.side[1] ~= S.C.panel[1], "tritone: side tone should differ from the main panel")
+  local p1 = S.Panel(UIParent, { role = "side" })
+  local p2 = S.Panel(UIParent)
+  check(p1.bg and p2.bg, "tritone: panels not built")
+  S.Apply("stone")
+  check(S.C.side[1] == S.C.panel[1] and S.C.accent[1] == S.C.blue[1], "stone: optional tokens should fall back")
 end
 
 -- report

@@ -10,7 +10,9 @@ UI.Skin = S
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
-local ICON = "Interface\\Icons\\INV_Misc_Coin_01"
+local ICON = "Interface\\AddOns\\" .. A.name .. "\\Media\\Logo" -- round emblem on a dark disc
+UI.LOGO = ICON
+UI.COG = "Interface\\AddOns\\" .. A.name .. "\\Media\\Cog"
 
 -- Colour tokens (S.C.gold, ...) come from the active theme (UI/Themes.lua). Applying a theme
 -- copies the values into these same tables, so pages may capture S.C and its entries once.
@@ -25,6 +27,14 @@ function S.Apply(name)
     local t = C[k]
     if not t then t = {}; C[k] = t end
     for i = 1, 4 do t[i] = v[i] end
+  end
+  -- optional tokens fall back to a base token
+  for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue" }) do
+    if not th.c[k] then
+      local t, v = C[k] or {}, th.c[base]
+      C[k] = t
+      for i = 1, 4 do t[i] = v[i] end
+    end
   end
   return th
 end
@@ -131,6 +141,15 @@ function S.QualityColor(itemID, link)
     if hex then return hex:sub(1, 2) == "|c" and hex or ("|c" .. hex) end
   end
   return (link and link:match("^(|c%x%x%x%x%x%x%x%x)")) or "|cffffffff"
+end
+
+-- r, g, b of the item's quality when it is better than common; nil otherwise or when unknown.
+function S.QualityRGB(x, name)
+  local hex = S.QualityColor(type(x) == "number" and x or nil, type(x) == "string" and x or nil)
+  if not hex or hex == "|cffffffff" or hex == "|cff9d9d9d" then return nil end
+  local r, g, b = hex:match("|cff(%x%x)(%x%x)(%x%x)")
+  if not r then return nil end
+  return tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255
 end
 
 function S.ItemName(name, itemID, link)
@@ -249,7 +268,25 @@ end
 local function panelEdge(f, border)
   local pn = S.theme.panel
   if pn.kind == "inset" then return S.Bevel(f, pn.dark, pn.light, pn.w) end
-  return S.Border(f, border or C.border)
+  local edge = S.Border(f, border or C.border)
+  if pn.kind == "thin" then
+    -- faint lighter line just inside the dark one
+    local inner = {}
+    local function line(p1, p2, w, h)
+      local t = f:CreateTexture(nil, "BORDER", nil, 3)
+      t:SetPoint(p1, f, p1, w and (p1:find("RIGHT") and -1 or 1) or 1, h and (p1:find("BOTTOM") and 1 or -1) or -1)
+      t:SetPoint(p2, f, p2, w and (p2:find("RIGHT") and -1 or 1) or -1, h and (p2:find("BOTTOM") and 1 or -1) or 1)
+      if w then t:SetWidth(w) end
+      if h then t:SetHeight(h) end
+      setColor(t, pn.light)
+      inner[#inner + 1] = t
+    end
+    line("TOPLEFT", "TOPRIGHT", nil, 1)
+    line("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
+    line("TOPLEFT", "BOTTOMLEFT", 1)
+    line("TOPRIGHT", "BOTTOMRIGHT", 1)
+  end
+  return edge
 end
 
 -- Page backdrop (behind the panels), from the theme's `bg` and `view` tile. Skipped when the theme
@@ -264,9 +301,14 @@ function S.Backdrop(f)
   S.Tile(f.skinTile, "view")
 end
 
--- Dark panel. opts: bg (colour; flat, no tile unless opts.tex), border (colour), title (label top-left).
+-- Dark panel. opts: bg (colour; flat, no tile unless opts.tex), border (colour), title (label top-left),
+-- role ("main" default | "side": the theme's list-panel tone).
 function S.Panel(parent, opts)
   opts = opts or {}
+  if opts.role == "side" then
+    opts.bg = opts.bg or C.side
+    opts.border = opts.border or C.sideBorder
+  end
   local f = CreateFrame("Frame", nil, parent)
   f.bg = f:CreateTexture(nil, "BACKGROUND", nil, 0)
   f.bg:SetAllPoints()
@@ -769,6 +811,14 @@ function S.Icon(parent, size)
   f.tex:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
   f.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   f.edge = S.Border(f, { 1, 1, 1, 0.18 }, "OVERLAY")
-  function f:Set(x, name) self.tex:SetTexture(S.IconFor(x, name)) end
+  function f:Set(x, name)
+    self.tex:SetTexture(S.IconFor(x, name))
+    if S.theme.iconQuality then
+      local r, g, b = S.QualityRGB(x, name)
+      if r then self.edge.SetColor({ r, g, b, 0.95 }) else self.edge.SetColor({ 1, 1, 1, 0.18 }) end
+    end
+  end
+  -- a fixed texture path (section icons)
+  function f:SetPath(path) self.tex:SetTexture(path or QUESTION) end
   return f
 end

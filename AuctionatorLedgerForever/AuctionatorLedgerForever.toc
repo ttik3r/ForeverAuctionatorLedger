@@ -5,7 +5,7 @@
 ## Dependencies: Auctionator
 ## OptionalDeps: Journalator
 ## SavedVariables: AHLEDGER_DB
-## IconTexture: Interface\Icons\INV_Misc_Coin_01
+## IconTexture: Interface\AddOns\AuctionatorLedgerForever\Media\Logo
 ## AddonCompartmentFunc: AHLedger_OnAddonCompartmentClick
 
 Source/Core/Init.lua
@@ -42,7 +42,7 @@ Source/UI/LedgerView.lua
 Source/UI/Window.lua
 Source/UI/Minimap.lua
 Source/UI/Tooltip.lua
-Source/UI/SettingsPanel.lua
+Source/UI/SettingsPage.lua
 Source/UI/Options.lua
 Source/Integration/Auctionator.lua
 Source/Integration/Auctionator.xml

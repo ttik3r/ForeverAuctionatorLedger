@@ -59,7 +59,7 @@ function UI.CreateMarketView(parent, ctx)
   local function scoped(db, now) return Q.Scoped(db, UI.state.char, now, ctx and ctx.Extra and ctx.Extra() or nil) end
 
   -- ## Left: search + watchlist ----------------------------------------------
-  local left = S.Panel(f)
+  local left = S.Panel(f, { role = "side" })
   left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
   left:SetWidth(LEFT_W)

@@ -1,5 +1,5 @@
 -- The addon's Blizzard Options page (Game Menu > Options > AddOns): a small launcher. The real
--- settings live in the docked panel (UI/SettingsPanel.lua).
+-- settings live on the Settings page (UI/SettingsPage.lua).
 local A = AHLedger
 local UI = A.UI
 local SE = A.Settings
