@@ -43,6 +43,12 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - Buyer invoice (purchase mail) and purchase events.
 - Neutral AH cut.
 - AH durations (12/24/48h?). Minimum deposit cut to 1 copper on 2026-11-17.
+- Sniper (Ledger/Sniper.lua):
+  - Search throttle: does `C_AuctionHouse.IsThrottledMessageSystemReady` exist, how long is the gap between searches, does `AUCTION_HOUSE_THROTTLED_SYSTEM_READY` fire.
+  - Does `SendSearchQuery` need a hardware event (a click) on Forever, or only purchases.
+  - Commodity vs item split for the items on the snipe list: does `SendSearchQuery(MakeItemKey(id))` answer a commodity with `COMMODITY_SEARCH_RESULTS_UPDATED(itemID)` and an item with `ITEM_SEARCH_RESULTS_UPDATED(itemKey)`; do the result rows carry `unitPrice`, `quantity`, `auctionID`, `buyoutAmount`, `containsOwnerItem`.
+  - Does an empty search still fire a results event (otherwise the click after the 8 s timeout moves on).
+  - Purchase flow: `StartCommoditiesPurchase` -> `COMMODITY_PRICE_UPDATED(unitPrice, totalPrice)` -> `ConfirmCommoditiesPurchase` -> `COMMODITY_PURCHASE_SUCCEEDED` / `COMMODITY_PURCHASE_FAILED` / `COMMODITY_PRICE_UNAVAILABLE`; item buyout via `PlaceBid(auctionID, buyout)` and the event that follows (`BID_PLACED`?).
 
 ## Competitors on Forever
 | Addon | Overlap |

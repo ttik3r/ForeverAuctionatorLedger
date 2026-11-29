@@ -24,6 +24,7 @@ local function defaults()
     inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
     worth = {},        -- [char][unixDay] = copper value of holdings
     gold = {},         -- [char][unixDay] = copper held at the end of that day, see Recorder/Gold
+    sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
   }
 end
@@ -101,6 +102,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags
   AHLEDGER_DB.recipes = old.recipes or AHLEDGER_DB.recipes
   AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
+  AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.sessionStart = old.sessionStart
   DB.ready = true
   if A.Data then A.Data.Changed() end
