@@ -504,8 +504,9 @@ function UI.CreateMarketView(parent, opts)
         self.sel = w[1] or M.GOLD_KEY
       end
     end
-    self:RefreshList()
-    self:RefreshChart()
+    local ok, err = pcall(self.RefreshList, self)
+    if ok then ok, err = pcall(self.RefreshChart, self) end
+    if not ok then UI.LogOnce("market", "Market view error: " .. tostring(err)) end
   end
 
   -- Item names arrive asynchronously: refresh once after a burst of load events.

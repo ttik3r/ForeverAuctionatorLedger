@@ -155,7 +155,10 @@ function C.Create(parent)
     grid.Begin(); bars.Begin(); marks.Begin(); lines.Begin(); labels.Begin(); cols.Begin()
     msg:Hide()
     local W, H = f:GetWidth() or 0, f:GetHeight() or 0
-    if W > LM + RM + 20 and H > TM + XL_H + 40 then self:Draw(spec, W, H) end
+    if W > LM + RM + 20 and H > TM + XL_H + 40 then
+      local ok, err = pcall(self.Draw, self, spec, W, H)
+      if not ok then UI.LogOnce("chart", "Chart error: " .. tostring(err)) end
+    end
     grid.End(); bars.End(); marks.End(); lines.End(); labels.End(); cols.End()
     hover:Hide()
   end

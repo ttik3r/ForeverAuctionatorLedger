@@ -46,6 +46,8 @@ local function create()
   pcall(ButtonFrameTemplate_HideButtonBar, f)
   setTitle(f, "Auctionator Ledger Forever")
   restorePosition(f)
+  local close = f.CloseButton or (f.TitleContainer and f.TitleContainer.CloseButton)
+  if close then close:SetScript("OnClick", function() f:Hide() end) end
   if f.Inset then f.Inset:Hide() end -- the lists draw their own dark inset
 
   local view = UI.CreateLedgerView(f, { hostFrame = f, onTitle = function(t) setTitle(f, t) end })
