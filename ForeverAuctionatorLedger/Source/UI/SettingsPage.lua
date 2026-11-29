@@ -196,6 +196,9 @@ local function buildSections(add)
       function(v) st().minimap = st().minimap or {}; st().minimap.hide = not v; UI.UpdateMinimap() end)
     b:check("Ledger tab in the Auction House (needs /reload)",
       function() return st().showTab ~= false end, function(v) st().showTab = v end)
+    b:check("Show Ledger in profession window",
+      function() return st().profHelper ~= false end,
+      function(v) st().profHelper = v; if UI.ProfHelper then UI.ProfHelper.Refresh() end end)
   end)
 
   -- Tooltips --------------------------------------------------------------------

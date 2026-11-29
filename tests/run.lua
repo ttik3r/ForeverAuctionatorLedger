@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Deals", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/CraftStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1716,6 +1716,38 @@ do -- .toc order: a file that captures A.X at load must load after the file defi
     end
   end
   eq(true, ok, "toc load order satisfies module captures")
+end
+
+do -- CraftStats: profit, tag rules, missing data, garbage
+  local CS = A.CraftStats
+  fresh()
+  local db = AHLEDGER_DB
+  local recipe = { q = 1, r = { { 5, 2 } } }
+  eq(CS.Compute(db, 100, recipe, NOW).tagKey, "none", "cs no sales tag")
+  eq(CS.Compute(db, 100, recipe, NOW).tag, "No sales yet", "cs no sales text")
+  eq(#CS.Rows(CS.Compute(db, 100, recipe, NOW)), 0, "cs no sales no rows")
+  eq(CS.Compute(db, "x", recipe, NOW), nil, "cs garbage item id")
+  eq(CS.Compute(nil, 100, recipe, NOW), nil, "cs garbage db")
+  eq(CS.Compute(db, 100, "junk", NOW, "junk").tagKey, "none", "cs garbage recipe and opts")
+  db.sales[1] = { id = 1, t = NOW - 100, qty = 4, gross = 8000, cut = 400, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.failures[1] = { id = 2, t = NOW - 90, kind = "expired", qty = 1, depositLost = 200, itemID = 100, itemName = "Foo", char = "A-R" }
+  local function price(p) return function() return p end end
+  local st = CS.Compute(db, 100, recipe, NOW, { priceOf = price(500), market = 2500, listed = 3 })
+  eq(st.sold7, 4, "cs sold7"); eq(st.netUnit, 1850, "cs net per unit after cut and lost deposits")
+  eq(st.matCost, 1000, "cs mats"); eq(st.profit, 850, "cs profit"); eq(st.tagKey, "good", "cs worth crafting")
+  eq(st.market, 2500, "cs market"); eq(st.listed, 3, "cs listed")
+  eq(table.concat(CS.Rows(st), ","), "sold,last,profit,market,listed", "cs rows")
+  eq(CS.ShowMats(st, false), true, "cs shows mats without Mastercraft")
+  eq(CS.ShowMats(st, true), false, "cs hides mats with Mastercraft")
+  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = price(1000) }).tagKey, "loss", "cs losing money")
+  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = function() return nil end }).tagKey, "unknown", "cs unpriced mats")
+  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = function() error("boom") end }).profit, nil, "cs price error swallowed")
+  eq(CS.Compute(db, 100, nil, NOW).tagKey, "unknown", "cs no recipe")
+  db.sales[1].t = NOW - 20 * 86400 -- sold, but not in the last 7 days
+  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = price(500) }).tagKey, "slow", "cs slow seller")
+  eq(CS.TagKey(nil), "none", "cs tag nil")
+  eq(CS.TagKey({ everSold = true, sold7 = 5, rate = 0.2, profit = 9 }), "slow", "cs low rate")
+  eq(CS.TagKey({ everSold = true, sold7 = 0 / 0 }), "slow", "cs nan")
 end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
