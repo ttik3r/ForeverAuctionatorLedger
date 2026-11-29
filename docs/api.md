@@ -41,3 +41,7 @@ end
 ## Data archive
 
 Records older than N months (Settings > Data, or `/ahl archive <months>`) move from the live lists into `AHLEDGER_DB.archive[YYYY-MM]`. The API, totals, lists and charts read both; `/ahl archive restore` moves everything back. Open and pending postings are never archived.
+
+## Internal: Sniper engine
+
+`AHLedger.Sniper` (Source/Ledger/Sniper.lua) is not part of `AHLedger.API.v1`; the Sniper page calls it. The header comment of the file lists the signatures. Rules: one `Step()` per click issues at most one search, results arrive through AH events; `Buy()` and `Confirm()` also need a click; every action returns `false, reason` while the Auction House is closed; the snipe list is `AHLEDGER_DB.sniper`; market value comes from `SetValueProvider`, else `Market.MarketValue`, else Auctionator's current price.
