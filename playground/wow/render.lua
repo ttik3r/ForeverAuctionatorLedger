@@ -245,6 +245,7 @@ function PG.drawList()
       local lo, hi = t._grad[1], t._grad[2]
       prim.k, prim.c, prim.c2 = "g", hex({ lo.r, lo.g, lo.b }), hex({ hi.r, hi.g, hi.b })
       prim.a, prim.a2 = ta * (lo.a or 1), ta * (hi.a or 1)
+      if t._gradV then prim.v = true end -- vertical: lo at the bottom, hi at the top
     elseif t._btnbg then local c = btnColor(f, "btn"); prim.c, prim.a = hex(c), ta
     elseif t._tabbg then local c = btnColor(f, "tab"); prim.c, prim.a = hex(c), ta
     elseif t._closebg then local c = btnColor(f, "close"); prim.c, prim.a = hex(c), ta

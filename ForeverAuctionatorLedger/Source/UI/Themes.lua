@@ -1,6 +1,6 @@
 -- Skin themes: plain data, read by UI/Skin.lua. Colours are { r, g, b, a } (0..1); a defaults to 1.
 -- The chosen theme is settings.skin ("stone" default), applied when the first view is built;
--- changing it takes effect after /reload.
+-- changing it in Settings re-skins every built view live (Skin.SetTheme).
 --
 -- Fields
 --   c        colour tokens (copied into Skin.C): bg (view), panel, border, gold, text, muted, dim, green,
@@ -19,7 +19,10 @@
 --   "side"), head (section headings), accent (sub-headings, lilac in tritone).
 --   panel.kind "thin": 1 px dark line plus a faint lighter inner line (panel.light).
 --   iconQuality  item icons get a quality-coloured border
---   chrome   standalone window: portrait medallion, gold title plaque, red action buttons
+--   chrome   standalone window: portrait medallion, title plaque, red action buttons
+--   plaque   title plaque style (used when chrome.plaque): fill = { top, bottom } gradient, tex = { paths, tint }
+--            overlay, edge = "bevel" (light, dark, w) | "line" (border, w), trim = inner hairline colour,
+--            text = title colour, h = height
 local A = AHLedger
 local UI = A.UI
 
@@ -54,6 +57,11 @@ T.stone = {
   },
   btn = "raised", btnH = 24, nav = "raised", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
   chrome = { portrait = true, plaque = true, redActions = true },
+  -- bronze-bevelled slate tab with a rock grain and a gold hairline
+  plaque = {
+    fill = { hex("3a3f48"), hex("1a1c20") }, tex = { paths = { ROCK, DARK }, tint = { 0.6, 0.62, 0.7, 0.25 } },
+    edge = "bevel", light = hex("c4a257"), dark = hex("1c150a"), trim = hex("5e5238", 0.9), text = hex("f0c24a"), h = 28,
+  },
 }
 
 -- Midnight: the previous look, near-black translucent panels with a 1 px muted-gold border.
@@ -75,6 +83,11 @@ T.midnight = {
   tex = {},
   btn = "flat", btnH = 22, nav = "underline", badge = "fill", kpiAccent = true, shadow = false, rowSel = "flat",
   chrome = {},
+  -- slim flat tab, translucent near-black with the muted-gold hairline (not shown: this skin has no plaque chrome)
+  plaque = {
+    fill = { { 0.07, 0.09, 0.13, 0.96 }, { 0.03, 0.04, 0.06, 0.96 } }, edge = "line", w = 1,
+    border = { 0.50, 0.42, 0.22, 0.85 }, text = { 0.93, 0.76, 0.33 }, h = 24,
+  },
 }
 
 -- Blizzard: rock backdrop, thin dark insets, stock red buttons, portrait and gold title plaque.
@@ -95,6 +108,11 @@ T.blizzard = {
   tex = { view = { paths = { ROCK, DARK }, tint = { 0.42, 0.42, 0.47, 1 } } },
   btn = "native", btnH = 22, nav = "underline", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
   chrome = { portrait = true, plaque = true, redActions = true },
+  -- dark parchment-brown tab with a brass bevel, like the stock window title
+  plaque = {
+    fill = { hex("3a3126"), hex("15110c") }, tex = { paths = { ROCK, DARK }, tint = { 0.55, 0.5, 0.42, 0.22 } },
+    edge = "bevel", light = hex("b8963e"), dark = hex("0d0a06"), trim = hex("4d3f20", 0.9), text = { 1, 0.82, 0 }, h = 28,
+  },
 }
 
 -- Theme by name; unknown or missing names give the default.
@@ -122,4 +140,9 @@ T.tritone = {
   btn = "native", btnH = 22, nav = "underline", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
   iconQuality = true,
   chrome = { portrait = true, plaque = true, redActions = true },
+  -- tone-2 slate fading to tone-3 black, thin dark outline with a faint inner line and a gold title
+  plaque = {
+    fill = { hex("303642"), hex("0f1012") },
+    edge = "line", w = 1, border = hex("050506"), trim = { 0.42, 0.35, 0.16, 0.9 }, text = { 1, 0.82, 0 }, h = 26,
+  },
 }
