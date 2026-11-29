@@ -157,4 +157,20 @@ function IS.MarketFor(dbKey, period, cfg, now)
   end) or nil
 end
 
+-- Post price hint for an item from the last D.HINT_DAYS days of records (see Deals.PostHint).
+IS.HINT_DAYS = 90
+function IS.Hint(db, item, now)
+  return IS.Cached("h|" .. IS.ItemKey(item), now, function()
+    local startT = now - IS.HINT_DAYS * 86400
+    local recs = M.ItemRecords(db, item, startT, item.name)
+    local posts = {}
+    for _, p in ipairs(A.Query.PostingList(db, startT)) do
+      if (p.t or 0) >= startT and not A.Query.IsIgnored(p.char) and M.RecMatches(p, item, item.name) then
+        posts[#posts + 1] = p
+      end
+    end
+    return A.Deals.PostHint(recs.sales, recs.failures, posts) or false
+  end) or nil
+end
+
 A.Data.Subscribe(IS.Invalidate)

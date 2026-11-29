@@ -21,6 +21,7 @@ Rules:
 | `GetLastBought(item)` | `unitPrice, time` of the last purchase, or `nil` |
 | `GetCostBasis(item)` | `copperPerUnit, source` where source is `"override"`, `"purchases"` or `"mastercraft"`, or `nil` |
 | `GetProfitPerUnit(item, period)` | `copper, percentOfCost`: average sell price minus AH cut per unit minus cost basis, or `nil` when cost or sales are unknown |
+| `GetPostHint(item)` | `{ price, low, high, n, hours, atOrBelow = { rate, units }, above = { rate, units } }` from the last 90 days: median unit sell price of the last 15 sales, the range, median hours from posting to sale, and the sold share of postings at or below / above that price; `nil` without sales |
 | `GetTotals(period)` | `{ gross, cut, depositPaid, depositLost, spent, net, soldQty, saleRate }` for the account |
 
 `GetItemStats` fields (each `nil` when unknown): `soldQty`, `gross`, `cut`, `avgSell`, `minSell`, `maxSell`, `expired`, `cancelled`, `depositLost`, `saleRate`, `boughtQty`, `spent`, `avgBuy`, `lastSoldT`, `lastSoldUnit`, `lastBoughtT`, `lastBoughtUnit`, `cost`, `costSource`, `profitPerUnit`, `profitPct`.

@@ -89,6 +89,13 @@ function V1.GetProfitPerUnit(item, p)
   end)
 end
 
+-- Post price hint from the last 90 days of your own postings: { price (median unit sell price),
+-- low, high, n (sales used), hours (median time to sell or nil), atOrBelow = { rate, units },
+-- above = { rate, units } }, or nil without sales.
+function V1.GetPostHint(item)
+  return call(item, "all", function(db, it) return IS.Hint(db, it, time()) end)
+end
+
 -- Account-wide totals of a period: gross, cut, depositPaid, depositLost, spent, net (real AH cash
 -- flow), soldQty, saleRate. Respects the characters the user ignores.
 function V1.GetTotals(p)

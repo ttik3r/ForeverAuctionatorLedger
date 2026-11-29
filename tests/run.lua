@@ -901,21 +901,53 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(sp:find("WHITE8X8:12:3:0:0:", 1, true) ~= nil, true, "tallest bar offset 0")
   eq(T.Sparkline({}), "", "empty sparkline")
 
+  -- post price hint
+  do
+    local D = A.Deals
+    local posts = {
+      { id = 1, t = 1000, unit = 100, qty = 5, state = "sold" }, { id = 2, t = 2000, unit = 120, qty = 5, state = "sold" },
+      { id = 3, t = 3000, unit = 200, qty = 5, state = "expired" }, { id = 4, t = 4000, unit = 90, qty = 5, state = "open" },
+      { id = 5, t = 5000, unit = 130, qty = 5, state = "cancelled" } }
+    local sales = { { id = 1, t = 1000 + 3600, qty = 5, gross = 500, postingId = 1 }, { id = 2, t = 2000 + 7200, qty = 5, gross = 650, postingId = 2 } }
+    local fails = { { id = 1, qty = 5, postingId = 3 }, { id = 2, qty = 5, postingId = 5 } }
+    local h = D.PostHint(sales, fails, posts)
+    eq(h.n, 2, "hint n"); eq(h.price, 115, "hint median price"); eq(h.low, 100, "hint low"); eq(h.high, 130, "hint high")
+    eq(h.hours, 1.5, "hint median hours")
+    eq(h.atOrBelow.rate, 1, "hint rate at or below"); eq(h.atOrBelow.units, 5, "hint units at or below")
+    eq(math.abs(h.above.rate - 1 / 3) < 1e-9, true, "hint rate above"); eq(h.above.units, 15, "hint units above (open skipped)")
+    eq(D.PostHint({}, {}, {}), nil, "hint without sales")
+    local lone = D.PostHint({ { qty = 2, gross = 300 } }, nil, nil)
+    eq(lone.price, 150, "hint without postings"); eq(lone.hours, nil, "hint no wait"); eq(lone.atOrBelow.rate, nil, "hint no tier rate")
+    eq(A.Tooltip.HintText(nil), nil, "hint text nil")
+    eq(A.Tooltip.HintText(h):find("Post near", 1, true) ~= nil, true, "hint text")
+    -- through the db: postings and sales of the item in the last 90 days
+    fresh()
+    local d2 = AHLEDGER_DB
+    d2.postings[1] = { id = 1, itemID = 100, itemName = "Foo", t = NOW - 7200, unit = 100, qty = 2, state = "sold", char = "A-R" }
+    d2.sales[1] = { id = 1, t = NOW - 3600, qty = 2, gross = 220, itemID = 100, itemName = "Foo", postingId = 1, char = "A-R" }
+    local hh = A.ItemStats.Hint(d2, { itemID = 100, name = "Foo" }, NOW)
+    eq(hh.price, 110, "hint via db price"); eq(hh.hours, 1, "hint via db hours")
+    eq(A.API.v1.GetPostHint(100).price, 110, "api post hint")
+    eq(A.API.v1.GetPostHint(5), nil, "api post hint none")
+    A.ItemStats.Invalidate()
+    fresh()
+  end
+
   -- line filtering
   local Sx, Mx = T.Sample(NOW)
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,hint", "compact lines and hint")
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid", "shift shows every line")
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint", "shift shows every line")
   c.hint = false
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate", "hint setting off")
   c.hint = true; c.lines.rate = "off"; c.lines.net = "always"
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,net,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint", "all always, no hint")
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
-  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 8, true, "shift block within 9 lines with header")
+  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 9, true, "shift block within 10 lines with header")
   eq(#T.BuildLines(none, nil, T.Defaults(), true, NOW), 0, "no data no lines")
   local line = T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), false, NOW)[1].text
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
