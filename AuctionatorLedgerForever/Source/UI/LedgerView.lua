@@ -109,6 +109,7 @@ local TABS = {
   { key = "failures", label = "Failed" },
   { key = "items", label = "Items" },
 }
+UI.TABS = TABS
 local SUBTABS = {
   { key = "type", label = "By Type" },
   { key = "char", label = "By Character" },
@@ -347,6 +348,8 @@ function UI.CreateLedgerView(parent, opts)
 
   f:SetScript("OnShow", function() view:Refresh() end)
   A.Data.Subscribe(function() view:Refresh() end)
+  local want = UI.Settings().defaultTab
+  for _, t in ipairs(TABS) do if t.key == want then view:SetTab(want); return view end end
   view:SetTab("market")
   return view
 end

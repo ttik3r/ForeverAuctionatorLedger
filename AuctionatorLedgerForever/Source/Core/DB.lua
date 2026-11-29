@@ -54,6 +54,16 @@ function DB.Stamp(rec, t)
   return rec
 end
 
+-- Erase every record but keep settings and recorded price candles.
+function DB.EraseRecords()
+  local old = AHLEDGER_DB or {}
+  AHLEDGER_DB = defaults()
+  AHLEDGER_DB.settings = old.settings or AHLEDGER_DB.settings
+  AHLEDGER_DB.candles = old.candles or AHLEDGER_DB.candles
+  DB.ready = true
+  if A.Data then A.Data.Changed() end
+end
+
 function DB.Reset()
   AHLEDGER_DB = defaults()
   DB.ready = true

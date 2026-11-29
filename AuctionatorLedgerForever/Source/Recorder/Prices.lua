@@ -98,6 +98,7 @@ function P.Run()
   if st.running then st.pending = true; return end
   if not (A.DB.ready and M) then return end
   local set = settings()
+  if set.recordPrices == false then return end
   local db = A.DB.Get()
   local now = time()
   local keys = P.TrackedKeys(db, set, now, set.recordAllPrices and H.Keys() or nil)

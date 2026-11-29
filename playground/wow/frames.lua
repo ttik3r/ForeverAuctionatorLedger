@@ -406,6 +406,11 @@ UIParent._name = "UIParent"
 PG.frames[1] = UIParent
 WorldFrame = UIParent
 UISpecialFrames = {}
+StaticPopupDialogs = {}
+function StaticPopup_Show(which, ...)
+  local d = StaticPopupDialogs[which]
+  if d and d.OnAccept and WOW_MOCK_AUTO_ACCEPT then d.OnAccept() end
+end
 
 -- ## timers
 C_Timer = {}

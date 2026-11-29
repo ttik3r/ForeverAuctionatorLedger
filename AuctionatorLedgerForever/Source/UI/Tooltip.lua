@@ -1,0 +1,330 @@
+-- Item tooltip block: "Ledger" header plus lines of market data and our own
+-- trade stats. Each line is Always / Shift / Off (settings.tooltip.lines).
+-- Line building and the sparkline are pure (tested offline); hooks at the bottom.
+-- Idea and the post-call hook follow Auctionator Price History & Trends
+-- (Apache-2.0, Anahkas); no code is copied.
+local A = AHLedger
+local U = A.Util
+local IS = A.ItemStats
+local T = {}
+A.Tooltip = T
+
+T.LINES = {
+  { key = "trendVol", label = "Trend and volume", def = "always" },
+  { key = "rate", label = "Success rate and last sold", def = "always" },
+  { key = "sparks", label = "Price and volume sparklines", def = "shift" },
+  { key = "sold", label = "Sales: units, gold, avg, min-max", def = "shift" },
+  { key = "failed", label = "Expired, cancelled, deposits lost", def = "shift" },
+  { key = "bought", label = "Purchases: units, avg, last", def = "shift" },
+  { key = "net", label = "Net per unit", def = "shift" },
+}
+T.MODES = { "always", "shift", "off" }
+T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
+
+local C_GOLD, C_GREY = "|cffffd100", "|cff9d9d9d"
+local C_UP, C_DOWN, C_LOW, C_END = "|cff20ff20", "|cffff3030", "|cffff9919", "|r"
+
+-- ## Settings -----------------------------------------------------------------
+
+function T.Defaults()
+  local lines = {}
+  for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
+  return { enabled = true, period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lines = lines }
+end
+
+local function validMode(m)
+  for _, v in ipairs(T.MODES) do if v == m then return true end end
+  return false
+end
+
+-- settings.tooltip with every missing or invalid value filled from defaults.
+function T.Config(settings)
+  settings = settings or (A.DB.Get().settings)
+  local d = T.Defaults()
+  local c = settings.tooltip
+  if type(c) ~= "table" then c = {}; settings.tooltip = c end
+  if type(c.enabled) ~= "boolean" then c.enabled = d.enabled end
+  if type(c.hint) ~= "boolean" then c.hint = d.hint end
+  local okPeriod = false
+  for _, p in ipairs(IS.PERIODS) do if p.key == c.period then okPeriod = true end end
+  if not okPeriod then c.period = d.period end
+  if type(c.trendThreshold) ~= "number" or c.trendThreshold < 0 then c.trendThreshold = d.trendThreshold end
+  if type(c.lowSupply) ~= "number" or c.lowSupply < 0 then c.lowSupply = d.lowSupply end
+  if type(c.lines) ~= "table" then c.lines = {} end
+  for k, v in pairs(d.lines) do
+    if not validMode(c.lines[k]) then c.lines[k] = v end
+  end
+  return c
+end
+
+-- ## Sparkline ----------------------------------------------------------------
+
+local BAR = "|TInterface\\Buttons\\WHITE8X8:%d:%d:0:%d:8:8:0:8:0:8:%d:%d:%d|t"
+local MIN_BAR = 2
+
+-- Bar heights for values: min value -> MIN_BAR, max -> height, flat -> half.
+function T.BarHeights(values, height)
+  local lo, hi
+  for _, v in ipairs(values) do
+    if not lo or v < lo then lo = v end
+    if not hi or v > hi then hi = v end
+  end
+  local out = {}
+  for i, v in ipairs(values) do
+    out[i] = hi == lo and math.floor(height / 2)
+      or U.Round(MIN_BAR + (v - lo) / (hi - lo) * (height - MIN_BAR))
+  end
+  return out
+end
+
+-- Inline-texture bar chart. opts: bars (7), height (12), width (3), color {r,g,b} 0-255.
+-- Bars are bottom-aligned by a negative yOffset (texture is centred on the text line).
+function T.Sparkline(values, opts)
+  opts = opts or {}
+  local height, width = opts.height or 12, opts.width or 3
+  local vals = IS.Downsample(values or {}, opts.bars or 7)
+  local col = opts.color or { 150, 150, 150 }
+  local parts = {}
+  for i, h in ipairs(T.BarHeights(vals, height)) do
+    parts[i] = BAR:format(h, width, -math.floor((height - h) / 2), col[1], col[2], col[3])
+  end
+  return table.concat(parts)
+end
+
+local TREND_RGB = { up = { 64, 220, 64 }, down = { 240, 64, 64 }, stable = { 160, 160, 160 } }
+local VOL_RGB, LOW_RGB = { 150, 150, 150 }, { 255, 153, 25 }
+
+-- ## Lines --------------------------------------------------------------------
+
+local function ago(now, t)
+  local s = math.max(0, now - t)
+  if s < 3600 then return math.max(1, math.floor(s / 60)) .. "m" end
+  if s < 86400 then return math.floor(s / 3600) .. "h" end
+  return math.floor(s / 86400) .. "d"
+end
+
+local function money(c) return U.CoinsShort(c) end
+local function num(x) return tostring(U.Round(x)) end
+
+local function join(parts) return #parts > 0 and table.concat(parts, "   ") or nil end
+
+local builders = {}
+
+function builders.trendVol(S, Mk, cfg, now)
+  if not Mk then return nil end
+  local label = C_GREY .. "Trend " .. IS.PeriodLabel(cfg.period) .. C_END
+  if not Mk.enough then
+    return label .. "  " .. C_GREY .. string.format("Not enough history (%d/%d)", Mk.n, Mk.need) .. C_END
+  end
+  local col = Mk.dir == "up" and C_UP or (Mk.dir == "down" and C_DOWN or C_GREY)
+  local words = { up = "Up", down = "Down", stable = "Stable" }
+  local parts = { label .. " " .. col .. words[Mk.dir] .. string.format(" %+.1f%%", Mk.pct) .. C_END }
+  if Mk.listedNow then
+    local v = C_GREY .. "Listed " .. C_END .. num(Mk.listedNow)
+    if Mk.avgListed then v = v .. " (avg " .. num(Mk.avgListed) .. ")" end
+    parts[#parts + 1] = v
+  end
+  if Mk.lowSupply then parts[#parts + 1] = C_LOW .. "Low supply" .. C_END end
+  return join(parts)
+end
+
+function builders.rate(S, Mk, cfg, now)
+  local parts = {}
+  if S.rate then
+    parts[#parts + 1] = string.format("%sSuccess%s %d%% (%d/%d)", C_GREY, C_END, U.Round(S.rate * 100),
+      S.soldQty, S.soldQty + S.lostQty)
+  end
+  if S.lastSoldT then
+    parts[#parts + 1] = string.format("%sLast sold%s %s ago at %s", C_GREY, C_END, ago(now, S.lastSoldT),
+      money(S.lastSoldUnit))
+  end
+  return join(parts)
+end
+
+function builders.sparks(S, Mk)
+  if not Mk or not Mk.enough then return nil end
+  local parts = { C_GREY .. "Price " .. C_END .. T.Sparkline(Mk.prices, { color = TREND_RGB[Mk.dir] }) }
+  if #Mk.volumes >= 2 then
+    parts[#parts + 1] = C_GREY .. "Volume " .. C_END ..
+      T.Sparkline(Mk.volumes, { color = Mk.lowSupply and LOW_RGB or VOL_RGB })
+  end
+  return join(parts)
+end
+
+function builders.sold(S)
+  if S.soldQty <= 0 then return nil end
+  local v = string.format("%sSold%s %d for %s   %sAvg%s %s", C_GREY, C_END, S.soldQty, money(S.gross), C_GREY,
+    C_END, money(S.avgSell))
+  if S.minSell and S.maxSell and S.minSell ~= S.maxSell then
+    v = v .. string.format("   %s-%s", money(S.minSell), money(S.maxSell))
+  end
+  return v
+end
+
+function builders.failed(S)
+  if S.lostQty <= 0 and S.depositLost <= 0 then return nil end
+  local parts = {}
+  if S.expired > 0 then parts[#parts + 1] = C_GREY .. "Expired " .. C_END .. S.expired end
+  if S.cancelled > 0 then parts[#parts + 1] = C_GREY .. "Cancelled " .. C_END .. S.cancelled end
+  if S.depositLost > 0 then parts[#parts + 1] = C_GREY .. "Deposits lost " .. C_END .. money(S.depositLost) end
+  return join(parts)
+end
+
+function builders.bought(S, Mk, cfg, now)
+  if S.boughtQty <= 0 then return nil end
+  local v = string.format("%sBought%s %d for %s   %sAvg%s %s", C_GREY, C_END, S.boughtQty, money(S.spent), C_GREY,
+    C_END, money(S.avgBuy))
+  if S.lastBoughtT then
+    v = v .. string.format("   %sLast%s %s ago at %s", C_GREY, C_END, ago(now, S.lastBoughtT), money(S.lastBoughtUnit))
+  end
+  return v
+end
+
+function builders.net(S)
+  if not S.netPerUnit then return nil end
+  local n = U.Round(S.netPerUnit)
+  return string.format("%sNet per unit%s %s%s%s", C_GREY, C_END, n >= 0 and C_UP or C_DOWN,
+    (n < 0 and "-" or "+") .. money(math.abs(n)), C_END)
+end
+
+-- Is a line with this mode shown while shift is (not) held?
+function T.Visible(mode, shift)
+  return mode == "always" or (mode == "shift" and shift == true)
+end
+
+-- Returns an array of { key, text } for the lines to show, in T.LINES order, then the
+-- grey "Hold Shift for more" hint when shift-only lines with content are hidden.
+-- S: ItemStats.Compute result, Mk: ItemStats.Market result or nil.
+function T.BuildLines(S, Mk, cfg, shift, now)
+  local out, hidden = {}, 0
+  for _, l in ipairs(T.LINES) do
+    local mode = cfg.lines[l.key] or l.def
+    if mode ~= "off" then
+      local text = builders[l.key](S, Mk, cfg, now)
+      if text then
+        if T.Visible(mode, shift) then out[#out + 1] = { key = l.key, text = text }
+        else hidden = hidden + 1 end
+      end
+    end
+  end
+  if hidden > 0 and cfg.hint and not shift then
+    out[#out + 1] = { key = "hint", text = "Hold Shift for more", grey = true }
+  end
+  return out
+end
+
+-- Output of the stats for an item in the shape the tooltip needs.
+-- item = { itemID, name }, dbKey for the market side (nil = no market data).
+function T.Gather(item, dbKey, cfg, now)
+  now = now or time()
+  local S = IS.Stats(A.DB.Get(), item, cfg.period, now)
+  local Mk = IS.MarketFor(dbKey, cfg.period, cfg, now)
+  return S, Mk
+end
+
+-- Example data for the options preview when there are no records yet.
+function T.Sample(now)
+  local S = { soldQty = 12, gross = 1440000, cut = 72000, expired = 3, cancelled = 1, lostQty = 4, depositLost = 1800,
+    boughtQty = 5, spent = 400000, avgSell = 120000, minSell = 100000, maxSell = 140000, avgBuy = 80000,
+    rate = 0.75, lastSoldT = now - 7200, lastSoldUnit = 125000, lastBoughtT = now - 3 * 86400,
+    lastBoughtUnit = 78000, netPerUnit = 34000, hasTrades = true }
+  local Mk = { enough = true, n = 7, pct = 12.3, dir = "up", prices = { 100, 104, 103, 109, 111, 108, 115 },
+    volumes = { 12, 10, 9, 7, 6, 4, 3 }, listedNow = 3, avgListed = 7.3, lowSupply = false }
+  return S, Mk
+end
+
+-- Add the block to a tooltip. Returns true when something was added.
+function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
+  local lines = T.BuildLines(S, Mk, cfg, shift, now)
+  if #lines == 0 then return false end
+  tooltip:AddLine(C_GOLD .. "Ledger" .. C_END)
+  for _, l in ipairs(lines) do
+    if l.grey then tooltip:AddLine(l.text, 0.55, 0.55, 0.55)
+    else tooltip:AddLine(l.text, 1, 1, 1, false) end
+  end
+  return true
+end
+
+-- ## Hooks (game only) --------------------------------------------------------
+
+local done = setmetatable({}, { __mode = "k" })
+local hooked = setmetatable({}, { __mode = "k" })
+
+local function readable(v)
+  return not issecretvalue or not issecretvalue(v)
+end
+
+local function process(tooltip, data)
+  if not A.DB.ready then return end
+  local cfg = T.Config()
+  if not cfg.enabled then return end
+  if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+  if done[tooltip] then return end
+  local id, link = data and data.id, data and data.hyperlink
+  if not link and tooltip.GetItem then
+    local _, l = tooltip:GetItem()
+    link = l
+  end
+  if not readable(id) or not readable(link) then return end
+  if type(link) ~= "string" then link = nil end
+  if type(id) ~= "number" then id = link and U.ItemIDFromLink(link) or nil end
+  if not id and not link then return end
+  local name = link and U.NameFromLink(link)
+  if not name and id and C_Item and C_Item.GetItemNameByID then name = C_Item.GetItemNameByID(id) end
+  local dbKey = A.History and A.History.DBKeyForItem(link or id)
+  local shift = IsShiftKeyDown and IsShiftKeyDown() or false
+  local now = time()
+  local S, Mk = T.Gather({ itemID = id, name = name }, dbKey, cfg, now)
+  if T.AddBlock(tooltip, S, Mk, cfg, shift, now) then
+    done[tooltip] = true
+    if tooltip.Show then tooltip:Show() end
+  end
+end
+
+local function safeProcess(tooltip, data)
+  local ok, err = pcall(process, tooltip, data)
+  if not ok and A.debug then print("|cffff5555AHLedger tooltip error:|r " .. tostring(err)) end
+end
+
+local function trackLifecycle(tooltip)
+  if hooked[tooltip] or not tooltip.HookScript then return end
+  hooked[tooltip] = true
+  pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil end)
+end
+
+function T.Install()
+  local ok = pcall(function()
+    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+      TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+        trackLifecycle(tooltip)
+        safeProcess(tooltip, data)
+      end)
+      T.hooked = "processor"
+    else
+      for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
+        if tip and tip.HasScript and tip:HasScript("OnTooltipSetItem") then
+          trackLifecycle(tip)
+          tip:HookScript("OnTooltipSetItem", function(self) safeProcess(self, nil) end)
+          T.hooked = "script"
+        end
+      end
+    end
+  end)
+  if not ok then T.hooked = nil end
+end
+
+-- Holding or releasing Shift rebuilds the shown item tooltip. RefreshData only:
+-- RebuildFromTooltipInfo threw errors on Forever.
+local function onModifier(_, key)
+  if not A.DB.ready or not GameTooltip or not GameTooltip.IsShown or not GameTooltip:IsShown() then return end
+  if key and key ~= "LSHIFT" and key ~= "RSHIFT" then return end
+  local cfg = T.Config()
+  if not cfg.enabled then return end
+  local isItem = false
+  pcall(function() isItem = GameTooltip.GetItem and GameTooltip:GetItem() ~= nil end)
+  if not isItem then return end
+  pcall(GameTooltip.RefreshData, GameTooltip)
+end
+
+A.Events.Register("MODIFIER_STATE_CHANGED", onModifier)
+A.OnReady(T.Install)
