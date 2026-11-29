@@ -14,6 +14,7 @@ Source/Core/Data.lua
 Source/Core/DB.lua
 Source/Ledger/Match.lua
 Source/Ledger/Query.lua
+Source/Ledger/Stats.lua
 Source/Ledger/Market.lua
 Source/Ledger/Deals.lua
 Source/Integration/AuctionatorHistory.lua
@@ -34,6 +35,7 @@ Source/UI/MarketView.lua
 Source/UI/ActivityPage.lua
 Source/UI/ItemsPage.lua
 Source/UI/DealsPage.lua
+Source/UI/StatsPage.lua
 Source/UI/LedgerView.lua
 Source/UI/Window.lua
 Source/UI/Minimap.lua

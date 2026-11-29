@@ -106,9 +106,35 @@ check(lines > 20, "desk chart and sparklines drew too few lines: " .. lines)
 checkNoErrors("desk open")
 
 -- every nav page, in order
-for _, p in ipairs({ { "Market", "market" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Desk", "desk" } }) do
+for _, p in ipairs({ { "Market", "market" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Stats", "stats" }, { "Desk", "desk" } }) do
   goTo(p[1], p[2])
 end
+
+-- Stats page: KPI labels, panels, scrolling
+goTo("Stats", "stats")
+local function statsChecks(where)
+  local sp = view.pages.stats
+  local st = visibleTexts()
+  for _, label in ipairs({ "NET (", "DEPOSITS LOST", "AH CUT PAID", "CANCELLED", "MONEY", "LISTINGS", "LOSSES", "RECORDS", "BY WEEKDAY", "BY HOUR", "BY CHARACTER" }) do
+    check(st:find(label, 1, true), where .. " stats page is missing the label " .. label)
+  end
+  check(sp.stats and sp.stats.money and not sp.stats.empty, where .. " stats page computed nothing from the dummy data")
+  local range = sp.scroll:GetVerticalScrollRange()
+  check(range > 0, where .. " stats page should scroll (range " .. tostring(range) .. ")")
+  local x, y = sp.scroll:GetCenter()
+  PG.wheel(x, PG.SH - y, -5)
+  check(sp.scroll:GetVerticalScroll() > 0, where .. " mouse wheel did not scroll the stats page")
+  PG.wheel(x, PG.SH - y, 20)
+  check(sp.scroll:GetVerticalScroll() == 0, where .. " mouse wheel did not scroll the stats page back up")
+  PG.wheel(x, PG.SH - y, -30)
+  check(sp.scroll:GetVerticalScroll() == range, where .. " stats page should stop at the bottom")
+  tickSeconds(0.3); checkNoErrors(where .. " stats scroll")
+  sp.scroll:SetVerticalScroll(0)
+end
+statsChecks("standalone")
+for _, r in ipairs({ "7d", "All", "30d" }) do click(visibleButton(r), "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r) end
+check(view.pages.stats.Export and #view.pages.stats:Export() > 100, "stats export is empty")
+goTo("Desk", "desk")
 
 -- global range buttons: one setting for every page
 for _, r in ipairs({ "7d", "90d", "All", "30d" }) do
@@ -288,7 +314,7 @@ if charEntry then
 end
 
 -- gear menu: export, import, settings
-for _, p in ipairs({ { "Desk", "desk" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Market", "market" } }) do
+for _, p in ipairs({ { "Desk", "desk" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Stats", "stats" }, { "Market", "market" } }) do
   goTo(p[1], p[2])
   entries = openMenu(view.gear, "gear menu")
   local ex = menuEntry(entries, "Export CSV: " .. p[1])
@@ -331,13 +357,15 @@ check(tabView, "Ledger tab view not created (OnLoad failed?)")
 checkNoErrors("ah mode")
 if tabView then
   view = tabView
-  for _, p in ipairs({ { "Market", "market" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Desk", "desk" } }) do
+  for _, p in ipairs({ { "Market", "market" }, { "Activity", "activity" }, { "Items", "items" }, { "Deals", "deals" }, { "Stats", "stats" }, { "Desk", "desk" } }) do
     goTo(p[1], p[2])
     -- every page must stay inside the AH frame
     local l, b, w, h = view.frame:GetRect()
     local al, ab, aw, ah2 = ah:GetRect()
     check(l >= al and b >= ab and l + w <= al + aw and b + h <= ab + ah2, "ledger view leaves the AH frame on " .. p[2])
   end
+  goTo("Stats", "stats")
+  statsChecks("AH")
   click(visibleButton("7d"), "AH range 7d")
   check(A.UI.Range() == "7d", "AH range button did not set the shared range")
   click(visibleButton("30d"), "AH range 30d")
