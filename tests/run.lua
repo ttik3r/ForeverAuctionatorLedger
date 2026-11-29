@@ -17,7 +17,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/DB", "Ledger/Match", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Recorder/Posting",
   "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Core/Slash" }) do
   dofile("AHLedger/Source/" .. f .. ".lua")
 end
@@ -148,6 +148,53 @@ A.Mail.Scan()
 eq(#AHLEDGER_DB.purchases, 1, "purchase"); eq(AHLEDGER_DB.purchases[1].price, 500, "price"); eq(AHLEDGER_DB.purchases[1].qty, 5, "pqty")
 A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
 eq(#AHLEDGER_DB.pendingPurchase, 1, "pendingPurchase")
+
+-- Query: totals, filters, sorting
+fresh()
+local Q = A.Query
+local D = 86400
+local function rec(list, r) r.id = AHLEDGER_DB.nextId; AHLEDGER_DB.nextId = r.id + 1; table.insert(AHLEDGER_DB[list], r) end
+rec("sales", { itemName = "Swiftthistle", qty = 3, gross = 2490, cut = 124, depositBack = 2, char = "Jandro-Realm", t = NOW - 100 })
+rec("sales", { itemName = "Silk Cloth", qty = 17, gross = 1000, cut = 50, depositBack = 0, char = "Other-Realm", t = NOW - 3 * D })
+rec("sales", { itemName = "Old", qty = 1, gross = 500, cut = 25, depositBack = 1, char = "Jandro-Realm", t = NOW - 40 * D })
+rec("failures", { itemName = "Rosecap", qty = 2, kind = "expired", depositLost = 6, char = "Jandro-Realm", t = NOW - 200 })
+rec("failures", { itemName = "Light Leather", qty = 8, kind = "cancelled", char = "Jandro-Realm", t = NOW - 5 * D })
+rec("purchases", { itemName = "Silk Cloth", qty = 5, price = 500, unit = 100, seller = "Bob", char = "Jandro-Realm", t = NOW - 300 })
+local T = Q.Totals(AHLEDGER_DB, "all", nil, NOW)
+eq(T.gross, 3990, "q gross"); eq(T.cut, 199, "q cut"); eq(T.netSales, 3791, "q netSales")
+eq(T.depositBack, 3, "q depBack"); eq(T.depositLost, 6, "q depLost"); eq(T.spent, 500, "q spent")
+eq(T.netCash, 3791 - 6 - 500, "q netCash")
+eq(T.soldQty, 21, "q soldQty"); eq(T.expiredQty, 2, "q expiredQty"); eq(T.cancelledQty, 8, "q cancelledQty")
+eq(T.saleRate, 21 / 31, "q saleRate")
+T = Q.Totals(AHLEDGER_DB, "today", nil, NOW)
+eq(T.gross, 2490, "q today gross"); eq(T.depositLost, 6, "q today lost"); eq(T.cancelledQty, 0, "q today cancelled")
+T = Q.Totals(AHLEDGER_DB, "7d", nil, NOW)
+eq(T.gross, 3490, "q 7d gross"); eq(T.cancelledQty, 8, "q 7d cancelled")
+T = Q.Totals(AHLEDGER_DB, "30d", "Other-Realm", NOW)
+eq(T.gross, 1000, "q char gross"); eq(T.spent, 0, "q char spent"); eq(T.soldQty, 17, "q char soldQty")
+T = Q.Totals(AHLEDGER_DB, "today", "Other-Realm", NOW)
+eq(T.saleRate, nil, "q empty saleRate"); eq(T.netCash, 0, "q empty netCash")
+local chars = Q.Chars(AHLEDGER_DB)
+eq(#chars, 2, "q chars"); eq(chars[1], "Jandro-Realm", "q chars sorted")
+local rows = Q.Rows("sales", AHLEDGER_DB, "30d", nil, "t", false, NOW)
+eq(#rows, 2, "q rows filtered"); eq(rows[1].itemName, "Swiftthistle", "q rows newest first")
+eq(rows[1].unit, 830, "q unit"); eq(rows[1].net, 2366, "q row net")
+rows = Q.Rows("sales", AHLEDGER_DB, "all", nil, "gross", true, NOW)
+eq(rows[1].gross, 500, "q sort asc"); eq(rows[3].gross, 2490, "q sort asc last")
+rows = Q.Rows("sales", AHLEDGER_DB, "all", nil, "itemName", true, NOW)
+eq(rows[1].itemName, "Old", "q sort name")
+rows = Q.Rows("failures", AHLEDGER_DB, "all", nil, "depositLost", false, NOW)
+eq(rows[1].depositLost, 6, "q fail sort"); eq(rows[2].depositLost, nil, "q nil last")
+rows = Q.Rows("purchases", AHLEDGER_DB, "all", "Jandro-Realm", "t", false, NOW)
+eq(#rows, 1, "q purchases"); eq(rows[1].total, 500, "q purchase total"); eq(rows[1].seller, "Bob", "q seller")
+eq(A.Util.SignedMoney(-150), "-" .. A.Util.Money(150), "signed money")
+-- Data hub fires on recorded sales
+local fired = 0
+A.Data.Subscribe(function() fired = fired + 1 end)
+A.Match.RecordSale({ itemName = "X", qty = 1, gross = 10, cut = 1, depositBack = 0, t = NOW })
+A.Purchase.Record({ itemName = "X", qty = 1, price = 10, t = NOW })
+A.Match.RecordFailure("expired", { itemName = "X", qty = 1, t = NOW })
+eq(fired, 3, "Data.Changed fired")
 
 -- Stale pending dropped; slash does not error
 fresh()

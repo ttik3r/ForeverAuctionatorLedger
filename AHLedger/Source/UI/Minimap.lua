@@ -1,0 +1,72 @@
+-- Tiny draggable minimap button (no libraries). Angle and visibility live in
+-- AHLEDGER_DB.settings.minimap.
+local A = AHLedger
+local UI = A.UI
+
+local button
+
+local function settings()
+  local s = UI.Settings()
+  s.minimap = s.minimap or {}
+  return s.minimap
+end
+
+local function place()
+  local angle = math.rad(settings().angle or 215)
+  local radius = Minimap:GetWidth() / 2 + 5
+  button:ClearAllPoints()
+  button:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
+end
+
+local function onDragUpdate()
+  local cx, cy = Minimap:GetCenter()
+  local scale = Minimap:GetEffectiveScale()
+  local mx, my = GetCursorPosition()
+  settings().angle = math.deg(math.atan2(my / scale - cy, mx / scale - cx))
+  place()
+end
+
+local function create()
+  local b = CreateFrame("Button", "AHLedgerMinimapButton", Minimap)
+  b:SetSize(31, 31)
+  b:SetFrameStrata("MEDIUM")
+  b:SetFrameLevel(8)
+  b:RegisterForClicks("LeftButtonUp")
+  b:RegisterForDrag("LeftButton")
+  local border = b:CreateTexture(nil, "OVERLAY")
+  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+  border:SetSize(53, 53)
+  border:SetPoint("TOPLEFT")
+  local icon = b:CreateTexture(nil, "BACKGROUND")
+  icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
+  icon:SetSize(20, 20)
+  icon:SetPoint("TOPLEFT", 7, -5)
+  b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+  b:SetScript("OnClick", function() UI.Toggle() end)
+  b:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", onDragUpdate) end)
+  b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText("AH Ledger")
+    GameTooltip:AddLine("Click: open the ledger. Drag: move this button.", 1, 1, 1)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return b
+end
+
+function UI.UpdateMinimap()
+  if not button then return end
+  if settings().hide then button:Hide() else button:Show(); place() end
+end
+
+function UI.ToggleMinimap()
+  settings().hide = not settings().hide
+  UI.UpdateMinimap()
+  A.Print(settings().hide and "minimap button hidden" or "minimap button shown")
+end
+
+A.OnReady(function()
+  button = create()
+  UI.UpdateMinimap()
+end)

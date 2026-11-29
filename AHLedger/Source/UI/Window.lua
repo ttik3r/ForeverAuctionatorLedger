@@ -1,0 +1,83 @@
+-- Standalone movable window hosting the ledger view.
+local A = AHLedger
+local UI = A.UI
+
+local FRAME_NAME = "AHLedgerWindow"
+local window, failed
+
+local function savePosition(f)
+  local point, _, relPoint, x, y = f:GetPoint(1)
+  if point then UI.Settings().window = { point = point, relPoint = relPoint, x = x, y = y } end
+end
+
+local function restorePosition(f)
+  local w = UI.Settings().window
+  f:ClearAllPoints()
+  if w and w.point then
+    f:SetPoint(w.point, UIParent, w.relPoint or w.point, w.x or 0, w.y or 0)
+  else
+    f:SetPoint("CENTER")
+  end
+end
+
+local function setTitle(f, text)
+  if f.SetTitle then f:SetTitle(text)
+  elseif f.TitleText then f.TitleText:SetText(text)
+  elseif f.TitleContainer and f.TitleContainer.TitleText then f.TitleContainer.TitleText:SetText(text) end
+end
+
+local function create()
+  local f
+  for _, template in ipairs({ "ButtonFrameTemplate", "BasicFrameTemplateWithInset" }) do
+    local ok, frame = pcall(CreateFrame, "Frame", FRAME_NAME, UIParent, template)
+    if ok and frame then f = frame; break end
+  end
+  if not f then error("no usable frame template") end
+
+  f:SetSize(800, 500)
+  f:SetFrameStrata("HIGH")
+  f:SetMovable(true)
+  f:EnableMouse(true)
+  f:SetClampedToScreen(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", f.StartMoving)
+  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self) end)
+  pcall(ButtonFrameTemplate_HidePortrait, f)
+  pcall(ButtonFrameTemplate_HideButtonBar, f)
+  setTitle(f, "AH Ledger")
+  restorePosition(f)
+
+  local view = UI.CreateLedgerView(f)
+  local inset = f.Inset or f.InsetBg
+  if inset then
+    view.frame:SetPoint("TOPLEFT", inset, "TOPLEFT", 10, -10)
+    view.frame:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -10, 8)
+  else
+    view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -32)
+    view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
+  end
+  f.view = view
+  f:Hide()
+  table.insert(UISpecialFrames, FRAME_NAME)
+  return f
+end
+
+function UI.GetWindow()
+  if not window and not failed then
+    local ok, res = pcall(create)
+    if ok then window = res
+    else failed = true; UI.LogOnce("window", "could not build the window: " .. tostring(res)) end
+  end
+  return window
+end
+
+function UI.Toggle()
+  local f = UI.GetWindow()
+  if not f then return end
+  if f:IsShown() then f:Hide() else f:Show() end
+end
+
+-- ## AddonCompartmentFunc in the .toc
+function AHLedger_OnAddonCompartmentClick()
+  UI.Toggle()
+end

@@ -94,6 +94,7 @@ function M.RecordSale(info)
   }
   A.DB.Stamp(rec)
   table.insert(db.sales, rec)
+  A.Data.Changed()
   return rec
 end
 
@@ -109,5 +110,6 @@ function M.RecordFailure(kind, info)
   }
   A.DB.Stamp(rec)
   table.insert(db.failures, rec)
+  A.Data.Changed()
   return rec
 end

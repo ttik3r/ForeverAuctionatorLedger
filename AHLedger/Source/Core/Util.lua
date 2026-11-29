@@ -51,4 +51,11 @@ function U.Money(copper)
   return string.format("%dg %ds %dc", g, s, c)
 end
 
+-- Like Money but handles negative amounts ("-1g 2s 3c").
+function U.SignedMoney(copper)
+  copper = copper or 0
+  if copper < 0 then return "-" .. U.Money(-copper) end
+  return U.Money(copper)
+end
+
 function U.Round(x) return math.floor(x + 0.5) end
