@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Ledger/Market", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Ledger/Match", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Recorder/Prices", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Tooltip", "Core/Slash" }) do
   dofile("AuctionatorLedgerForever/Source/" .. f .. ".lua")
 end
@@ -794,6 +794,97 @@ do -- movers, deals, settings migration
   fresh()
   AHLEDGER_DB.settings = { defaultTab = "failures" }; A.DB.Init()
   eq(AHLEDGER_DB.settings.defaultTab, "activity", "Init migrates settings")
+end
+
+do -- Stats: money, listings, losses, records and patterns on synthetic records
+  fresh()
+  local db = AHLEDGER_DB
+  local function at(day, hour, min) return os.time({ year = 2027, month = 1, day = day, hour = hour, min = min or 0 }) end
+  local function post(id, t, qty, unit, deposit, name, char)
+    db.postings[id] = { id = id, t = t, qty = qty, unit = unit, deposit = deposit, itemName = name, char = char, state = "sold", remaining = 0 }
+  end
+  post(1, at(10, 12), 10, 1000, 50, "Silk", "A-Realm")
+  post(2, at(11, 12), 5, 2000, 80, "Wool", "A-Realm")
+  post(3, at(12, 8), 2, 5000, 120, "Gem", "B-Realm")
+  post(4, at(11, 13), 4, 100, 40, "Linen", "A-Realm")
+  post(5, at(11, 14), 3, 100, 30, "Linen", "A-Realm")
+  local function sale(name, t, qty, gross, cut, back, pid, char)
+    db.sales[#db.sales + 1] = { id = #db.sales + 1, itemName = name, t = t, qty = qty, gross = gross, cut = cut,
+      depositBack = back, postingId = pid, char = char }
+  end
+  sale("Silk", at(10, 14), 10, 9500, 475, 50, 1, "A-Realm")
+  sale("Wool", at(11, 18), 5, 9000, 450, 80, 2, "A-Realm")
+  sale("Gem", at(12, 9), 2, 10000, 500, 120, 3, "B-Realm")
+  sale("Silk", at(14, 20), 1, 100, 5, 0, nil, "A-Realm")
+  local function fail(name, kind, qty, lost, hour)
+    db.failures[#db.failures + 1] = { id = #db.failures + 1, itemName = name, kind = kind, qty = qty, depositLost = lost,
+      t = at(12, hour), char = "A-Realm" }
+  end
+  fail("Linen", "cancelled", 4, 40, 10); fail("Linen", "expired", 3, 30, 11)
+  fail("Wool", "expired", 2, 10, 12); fail("Wool", "cancelled", 1, 5, 13)
+
+  local st = A.Stats.Compute(db, "all", nil, NOW, nil)
+  local T = A.Query.Totals(db, "all", nil, NOW, nil)
+  eq(st.money.gross, 28600, "stats gross"); eq(st.money.net, T.net, "stats net matches Totals")
+  eq(st.money.depositLost, 85, "stats deposits lost"); eq(st.money.depositLostExpired, 40, "stats lost to expiries")
+  eq(st.money.depositLostCancelled, 45, "stats lost to cancels")
+  eq(st.money.depositPaid, 320, "stats deposits paid"); eq(st.money.depositBack, 250, "stats deposits refunded")
+  eq(st.money.activeDays, 4, "stats active days")
+  eq(st.money.avgNetPerDay, math.floor(T.net / 4), "stats avg net per active day")
+  eq(st.money.bestDay.date, os.date("%Y-%m-%d", at(12, 12)), "stats best day"); eq(st.money.bestDay.net, 9500, "stats best day net")
+  eq(st.money.worstDay.date, os.date("%Y-%m-%d", at(14, 12)), "stats worst day"); eq(st.money.worstDay.net, 95, "stats worst day net")
+
+  local L = st.listings
+  eq(L.posts, 5, "stats posts"); eq(L.postUnits, 24, "stats units posted")
+  eq(L.soldCount, 4, "stats sold count"); eq(L.soldQty, 18, "stats sold units")
+  eq(L.expiredCount, 2, "stats expired count"); eq(L.expiredQty, 5, "stats expired units")
+  eq(L.cancelledCount, 2, "stats cancelled count"); eq(L.cancelledQty, 5, "stats cancelled units")
+  eq(string.format("%.4f", L.saleRate), string.format("%.4f", 18 / 28), "stats sale rate")
+  eq(string.format("%.4f", L.cancelRate), string.format("%.4f", 5 / 28), "stats cancel rate")
+  eq(string.format("%.4f", L.expiryRate), string.format("%.4f", 5 / 28), "stats expiry rate")
+  eq(L.avgTimeToSell, 10800, "stats avg time to sell"); eq(L.timedSales, 3, "stats timed sales")
+  eq(string.format("%.3f", L.medianPriceChange), "-0.050", "stats median price change vs listing")
+
+  eq(#st.losses.byDeposit, 2, "stats top deposits list size")
+  eq(st.losses.byDeposit[1].name, "Linen", "stats top deposit item"); eq(st.losses.byDeposit[1].depositLost, 70, "stats top deposit amount")
+  eq(st.losses.byDeposit[2].name, "Wool", "stats second deposit item")
+  eq(st.losses.byCancel[1].name, "Linen", "stats top cancel item (more units on a tie)")
+  eq(st.losses.byCancel[1].cancels, 1, "stats cancel count"); eq(st.losses.byCancel[1].cancelQty, 4, "stats cancel units")
+
+  local R = st.records
+  eq(R.biggestSale.name, "Gem", "stats biggest sale item"); eq(R.biggestSale.gross, 10000, "stats biggest sale amount")
+  eq(R.mostSold.name, "Silk", "stats most sold item"); eq(R.mostSold.qty, 11, "stats most sold units")
+  eq(R.mostProfitable.name, "Gem", "stats most profitable item"); eq(R.mostProfitable.net, 9500, "stats most profitable net")
+  eq(R.busiestDay.date, os.date("%Y-%m-%d", at(12, 12)), "stats most active day"); eq(R.busiestDay.events, 6, "stats most active day events")
+  eq(R.streak, 3, "stats longest sale streak"); eq(R.streakEnd, os.date("%Y-%m-%d", at(12, 12)), "stats streak end")
+  eq(R.distinctItems, 3, "stats distinct items"); eq(R.activeChars, 2, "stats characters active")
+
+  eq(#st.weekday, 7, "stats weekday buckets"); eq(#st.hour, 24, "stats hour buckets")
+  eq(st.weekday[1].label, "Mon", "stats weekday starts Monday")
+  eq(st.weekday[1].count, 1, "stats Monday count"); eq(st.weekday[1].gold, 9000, "stats Monday gold")
+  eq(st.weekday[2].gold, 10000, "stats Tuesday gold"); eq(st.weekday[4].count, 1, "stats Thursday count")
+  eq(st.weekday[7].gold, 9500, "stats Sunday gold"); eq(st.weekday[3].count, 0, "stats Wednesday empty")
+  eq(st.hour[15].count, 1, "stats 14h bucket"); eq(st.hour[15].gold, 9500, "stats 14h gold")
+  eq(st.hour[10].gold, 10000, "stats 9h gold"); eq(st.hour[1].count, 0, "stats 0h empty")
+  eq(#st.chars, 2, "stats per-character rows"); eq(st.chars[1].name, "A-Realm", "stats characters sorted by gross")
+  eq(st.chars[1].gross, 18600, "stats char A gross"); eq(st.chars[2].gross, 10000, "stats char B gross")
+  eq(st.chars[2].net, 10000 + 120 - 500 - 120, "stats char B net")
+  eq(string.format("%.4f", st.chars[1].saleRate), string.format("%.4f", 16 / 26), "stats char A sale rate")
+  eq(st.empty, false, "stats not empty")
+
+  local only = A.Stats.Compute(db, "all", "B-Realm", NOW, nil)
+  eq(only.money.gross, 10000, "stats char filter gross"); eq(#only.chars, 1, "stats char filter rows")
+  eq(only.records.activeChars, 1, "stats char filter active chars")
+  local csv = A.Stats.CSV(st)
+  eq(csv:find("Section,Label,Value,Count", 1, true) == 1, true, "stats csv header")
+  eq(csv:find("Money,Gross sales,28600", 1, true) ~= nil, true, "stats csv money row")
+  eq(csv:find("By weekday,Mon,9000,1", 1, true) ~= nil, true, "stats csv weekday row")
+  eq(csv:find("Top deposits lost,Linen,70", 1, true) ~= nil, true, "stats csv top deposits row")
+
+  fresh()
+  local none = A.Stats.Compute(AHLEDGER_DB, "all", nil, NOW, nil)
+  eq(none.empty, true, "stats empty db"); eq(none.money.avgNetPerDay, nil, "stats empty avg"); eq(none.records.streak, 0, "stats empty streak")
+  eq(none.listings.saleRate, nil, "stats empty sale rate"); eq(#none.chars, 0, "stats empty chars")
 end
 
 do -- .toc order: a file that captures A.X at load must load after the file defining A.X
