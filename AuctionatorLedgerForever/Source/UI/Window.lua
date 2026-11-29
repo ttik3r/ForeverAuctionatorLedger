@@ -34,7 +34,7 @@ local function create()
   end
   if not f then error("no usable frame template") end
 
-  f:SetSize(800, 500)
+  f:SetSize(900, 480)
   f:SetFrameStrata("HIGH")
   f:SetMovable(true)
   f:EnableMouse(true)
@@ -44,18 +44,13 @@ local function create()
   f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self) end)
   pcall(ButtonFrameTemplate_HidePortrait, f)
   pcall(ButtonFrameTemplate_HideButtonBar, f)
-  setTitle(f, "AH Ledger")
+  setTitle(f, "Auctionator Ledger Forever")
   restorePosition(f)
+  if f.Inset then f.Inset:Hide() end -- the lists draw their own dark inset
 
-  local view = UI.CreateLedgerView(f)
-  local inset = f.Inset or f.InsetBg
-  if inset then
-    view.frame:SetPoint("TOPLEFT", inset, "TOPLEFT", 10, -10)
-    view.frame:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -10, 8)
-  else
-    view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -32)
-    view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
-  end
+  local view = UI.CreateLedgerView(f, { hostFrame = f, onTitle = function(t) setTitle(f, t) end })
+  view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -28)
+  view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 8)
   f.view = view
   f:Hide()
   table.insert(UISpecialFrames, FRAME_NAME)

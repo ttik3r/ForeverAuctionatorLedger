@@ -59,3 +59,40 @@ function U.SignedMoney(copper)
 end
 
 function U.Round(x) return math.floor(x + 0.5) end
+
+-- "22 Min 26 Sec", "3 Hr 5 Min", "2 Days" for a number of seconds.
+function U.Elapsed(sec)
+  sec = math.max(0, math.floor(sec or 0))
+  if sec < 60 then return sec .. " Sec" end
+  if sec < 3600 then return string.format("%d Min %d Sec", math.floor(sec / 60), sec % 60) end
+  if sec < 86400 then return string.format("%d Hr %d Min", math.floor(sec / 3600), math.floor(sec / 60) % 60) end
+  local d = math.floor(sec / 86400)
+  return d .. (d == 1 and " Day" or " Days")
+end
+
+-- Money as numbers with coin icons, only for non-zero denominations
+-- ("10 [silver] 37 [copper]"). Zero gives "" unless showZero (then "0 [copper]").
+local ICON = "|TInterface\\MoneyFrame\\UI-%sIcon:0:0:2:0|t"
+function U.Coins(copper, showZero)
+  copper = math.floor(copper or 0)
+  if copper < 0 then copper = -copper end
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  local parts = {}
+  if g > 0 then
+    local txt = BreakUpLargeNumbers and BreakUpLargeNumbers(g) or tostring(g)
+    parts[#parts + 1] = txt .. ICON:format("Gold")
+  end
+  if s > 0 then parts[#parts + 1] = s .. ICON:format("Silver") end
+  if c > 0 then parts[#parts + 1] = c .. ICON:format("Copper") end
+  if #parts == 0 and showZero then parts[1] = "0" .. ICON:format("Copper") end
+  return table.concat(parts, " ")
+end
+
+U.COLORS = { green = "ff20ff20", red = "ffff3030", muted = "ff8c8c8c", white = "ffffffff" }
+
+-- Coins wrapped in a colour (green | red | muted | white). Zero gives "".
+function U.Colored(copper, color, showZero)
+  local txt = U.Coins(copper, showZero)
+  if txt == "" then return "" end
+  return "|c" .. (U.COLORS[color] or U.COLORS.white) .. txt .. "|r"
+end

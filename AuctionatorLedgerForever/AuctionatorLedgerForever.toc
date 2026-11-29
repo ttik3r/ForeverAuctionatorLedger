@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: AH Ledger
+## Title: Auctionator Ledger Forever
 ## Notes: Tracks auction house postings, sales, purchases, expiries and cancels, with the real AH cut and deposits.
 ## Version: 0.1.0
 ## Dependencies: Auctionator
