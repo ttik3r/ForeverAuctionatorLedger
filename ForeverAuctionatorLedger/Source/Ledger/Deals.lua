@@ -49,6 +49,58 @@ function D.Candidates(rows, priceOf, cfg)
   return out
 end
 
+-- ## Restock and stock value
+
+D.DEFAULT_RESTOCK = 20 -- units to keep on hand
+D.RESTOCK_CHOICES = { 5, 10, 20, 40, 80, 200 }
+D.RESTOCK_LIST_NAME = "Ledger Restock"
+
+function D.RestockLevel(settings)
+  local v = settings and settings.restockLevel
+  if type(v) == "number" and v >= 1 and v <= 10000 then return math.floor(v) end
+  return D.DEFAULT_RESTOCK
+end
+
+-- Candidates (profitable at the current price, see Candidates) that are short of the stock level.
+-- heldOf(c) -> units on hand (nil counts as 0). Returns copies with held and need = level - held,
+-- in the order given.
+function D.Restock(cands, heldOf, level)
+  local out = {}
+  for _, c in ipairs(cands) do
+    local held = heldOf(c) or 0
+    if held < level then
+      local copy = {}
+      for k, v in pairs(c) do copy[k] = v end
+      copy.held, copy.need = held, level - held
+      out[#out + 1] = copy
+    end
+  end
+  return out
+end
+
+-- Value of the stock on hand at current Auctionator prices. items: array; heldOf(it) -> units,
+-- priceOf(it) -> copper or nil (unpriced items are counted, not valued).
+-- Returns { value, items (with stock), unpriced }.
+function D.StockValue(items, heldOf, priceOf)
+  local R = { value = 0, items = 0, unpriced = 0 }
+  for _, it in ipairs(items) do
+    local held = heldOf(it) or 0
+    if held > 0 then
+      R.items = R.items + 1
+      local p = priceOf(it)
+      if p and p > 0 then R.value = R.value + p * held else R.unpriced = R.unpriced + 1 end
+    end
+  end
+  return R
+end
+
+-- Same as SearchSpec plus the quantity to buy.
+function D.RestockSpec(c)
+  local spec = D.SearchSpec(c)
+  spec.quantity = c.need
+  return spec
+end
+
 -- Input for the adapter's ConvertToSearchString: exact name, max price = target buy.
 function D.SearchSpec(c)
   return { searchString = c.itemName, isExact = true, maxPrice = c.target }

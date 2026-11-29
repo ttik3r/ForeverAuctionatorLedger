@@ -77,6 +77,8 @@ AHLedger/
 
 Public API and the month archive: see `api.md`.
 
+Deals page modes (`Source/Ledger/Deals.lua`): Flips (profitable at the current price) and Restock (the same candidates with fewer than `settings.restockLevel` units in bags and bank; the shopping list "Ledger Restock" asks for the missing quantity at the target buy price). The page also shows the value of stock on hand at current Auctionator prices. Not built: deal flags on Auctionator's own search results (needs Auctionator internals, see Open questions).
+
 ## Roadmap
 Goal: replace Journalator for auction house tracking. First reach parity on its AH features, then go past it.
 

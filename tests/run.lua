@@ -1008,6 +1008,20 @@ do -- movers, deals, settings migration
   eq(nocut[1].afterCut, 950, "fallback cut 5%")
   eq(Dl.Margin({}), 0.10, "default margin"); eq(Dl.Margin({ flipMargin = 0.2 }), 0.2, "margin setting"); eq(Dl.Margin({ flipMargin = 5 }), 0.10, "bad margin")
 
+  -- restock: only candidates short of the level, need = level - held, copies
+  local held = { Better = 5, Good = 20 }
+  local rs = Dl.Restock(c, function(x) return held[x.itemName] end, 20)
+  eq(#rs, 1, "restock keeps items below the level"); eq(rs[1].itemName, "Better", "restock item"); eq(rs[1].held, 5, "restock held"); eq(rs[1].need, 15, "restock need")
+  eq(c[1].need, nil, "restock does not touch the candidates")
+  eq(#Dl.Restock(c, function() return nil end, 20), 2, "unknown stock counts as zero"); eq(Dl.Restock(c, function() return 3 end, 20)[1].need, 17, "need from level")
+  eq(#Dl.Restock(c, function() return 99 end, 20), 0, "well stocked")
+  eq(Dl.RestockSpec(rs[1]).quantity, 15, "restock spec quantity"); eq(Dl.RestockSpec(rs[1]).maxPrice, rs[1].target, "restock spec max price")
+  eq(Dl.RestockLevel({}), 20, "default restock level"); eq(Dl.RestockLevel({ restockLevel = 40 }), 40, "restock level setting")
+  eq(Dl.RestockLevel({ restockLevel = 0 }), 20, "bad restock level")
+  local sv = Dl.StockValue({ { id = 1 }, { id = 2 }, { id = 3 }, { id = 4 } },
+    function(it) return ({ 3, 0, 2, 5 })[it.id] end, function(it) return ({ 100, 50, nil, 10 })[it.id] end)
+  eq(sv.value, 350, "stock value"); eq(sv.items, 3, "stock items"); eq(sv.unpriced, 1, "stock unpriced")
+
   local S2 = { range = "today", marketRange = "90d", defaultTab = "sales" }
   A.DB.MigrateSettings(S2)
   eq(S2.range, "7d", "today becomes 7d"); eq(S2.marketRange, nil, "marketRange removed"); eq(S2.defaultTab, "activity", "sales tab maps to activity")

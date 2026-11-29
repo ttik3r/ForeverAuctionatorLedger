@@ -370,6 +370,22 @@ if create then
   check(list and list[1] and list[1]:find(dp.rows[1].itemName, 1, true), "search string does not carry the item name")
   tickSeconds(0.3); checkNoErrors("shopping list")
 end
+-- Restock mode: profitable items short of the stock level, list asks for the missing quantity
+local flipsN = #dp.rows
+click(visibleButton("Restock"), "Restock mode")
+tickSeconds(0.3); checkNoErrors("restock mode")
+check(A.DB.Get().settings.dealsMode == "restock", "restock mode not saved")
+check(#dp.rows <= flipsN and #dp.rows > 0, "restock rows: expected some, at most the flips (" .. #dp.rows .. " of " .. flipsN .. ")")
+for _, r in ipairs(dp.rows) do check(r.need and r.need == 20 - r.held and r.held < 20, "restock row without a missing quantity") end
+check(visibleTexts():find("Stock on hand", 1, true), "deals page does not state the stock value")
+if #dp.rows > 0 then
+  click(visibleButton("Create shopping list"), "Create restock list")
+  local rl = PG.data.shoppingLists["Ledger Restock"]
+  check(rl and #rl == #dp.rows, "restock list not created with one entry per row")
+  check(rl and rl[1] and rl[1]:find(";" .. dp.rows[1].need .. "$"), "restock search string does not carry the quantity")
+end
+click(visibleButton("Flips"), "Flips mode")
+check(A.DB.Get().settings.dealsMode == "flips" and #dp.rows == flipsN, "flips mode did not come back")
 local drow = rowWhere(function(d) return d.target ~= nil end)
 if drow then click(drow, "deals row"); check(view.page == "market", "deals row click did not open Market") end
 
