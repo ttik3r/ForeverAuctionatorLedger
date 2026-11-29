@@ -64,6 +64,9 @@ function UI.CreateItemsPage(parent, ctx)
         tip:AddLine(" ")
         tip:AddLine("Cost basis " .. U.CoinsShort(d.avgCost) .. " (" .. A.Cost.SOURCE_LABEL[d.costSource] .. ")", 1, 1, 1)
       end
+      local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())
+      local text = A.Tooltip.HintText(h)
+      if text then tip:AddLine(" "); tip:AddLine(text, 1, 1, 1, true) end
       tip:AddLine("Right-click: set cost per unit", 0.6, 0.6, 0.6)
     end,
     emptyText = "No items traded in this range" })

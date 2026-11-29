@@ -18,6 +18,7 @@ T.LINES = {
   { key = "bought", label = "Purchases: units, avg, last", def = "shift" },
   { key = "net", label = "Net per unit", def = "shift" },
   { key = "paid", label = "Paid and profit per unit", def = "shift" },
+  { key = "postHint", label = "Post price hint (90 days)", def = "shift" },
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
@@ -205,6 +206,21 @@ function builders.paid(S)
   return v
 end
 
+-- Text of the post hint: typical sell price, median time to sell, how postings above and below fared.
+function T.HintText(h)
+  if not h then return nil end
+  local v = string.format("%sPost near%s %s %s(%d sold%s)%s", C_GREY, C_END, money(h.price), C_GREY, h.n,
+    h.hours and (", ~" .. (h.hours < 1 and "<1h" or h.hours < 48 and (U.Round(h.hours) .. "h") or (U.Round(h.hours / 24) .. "d")) .. " to sell") or "", C_END)
+  local function tier(label, t)
+    return t and t.rate and string.format("%s%s%s %d%%", C_GREY, label, C_END, U.Round(t.rate * 100)) or nil
+  end
+  local a, b = tier("at or below", h.atOrBelow), tier("above", h.above)
+  if a or b then v = v .. "   " .. table.concat({ a or "", b or "" }, a and b and "   " or "") end
+  return v
+end
+
+function builders.postHint(S) return T.HintText(S.hint) end
+
 -- Is a line with this mode shown while shift is (not) held?
 function T.Visible(mode, shift)
   return mode == "always" or (mode == "shift" and shift == true)
@@ -237,6 +253,7 @@ function T.Gather(item, dbKey, cfg, now)
   now = now or time()
   local S = IS.Stats(A.DB.Get(), item, cfg.period, now)
   local Mk = IS.MarketFor(dbKey, cfg.period, cfg, now)
+  if cfg.lines.postHint ~= "off" then S = setmetatable({ hint = IS.Hint(A.DB.Get(), item, now) }, { __index = S }) end
   return S, Mk
 end
 
@@ -246,7 +263,8 @@ function T.Sample(now)
     boughtQty = 5, spent = 400000, avgSell = 120000, minSell = 100000, maxSell = 140000, avgBuy = 80000,
     rate = 0.75, lastSoldT = now - 7200, lastSoldUnit = 125000, lastBoughtT = now - 3 * 86400,
     lastBoughtUnit = 78000, netPerUnit = 34000, cost = 80000, costSource = "purchases",
-    profitPerUnit = 34000, profitPct = 42.5, hasTrades = true }
+    profitPerUnit = 34000, profitPct = 42.5, hasTrades = true,
+    hint = { price = 125000, low = 100000, high = 140000, n = 12, hours = 6, atOrBelow = { rate = 0.9, units = 20 }, above = { rate = 0.4, units = 10 } } }
   local Mk = { enough = true, n = 7, pct = 12.3, dir = "up", prices = { 100, 104, 103, 109, 111, 108, 115 },
     volumes = { 12, 10, 9, 7, 6, 4, 3 }, listedNow = 3, avgListed = 7.3, lowSupply = false }
   return S, Mk
