@@ -168,6 +168,35 @@ end
 statsChecks("standalone")
 for _, r in ipairs({ "7d", "All", "30d" }) do click(visibleButton(r), "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r) end
 check(view.pages.stats.Export and #view.pages.stats:Export() > 100, "stats export is empty")
+-- Stats extra sections: overview grid jumps, every new section across ranges, and the empty case
+do
+  local sp = view.pages.stats
+  click(sp.rows.overview, "stats Overview"); tickSeconds(0.3)
+  check(sp.section == "overview" and #sp.sections.overview.cells == 21, "overview grid should have 21 cells")
+  check(sp.overview and sp.overview.soldCount, "overview data missing")
+  local seen = visibleTexts()
+  check(seen:find("NET", 1, true) or seen:find("Net", 1, true), "overview shows no Net cell")
+  click(sp.sections.overview.cells[1], "overview cell Net"); tickSeconds(0.2)
+  check(sp.section == "money", "overview Net cell should open Money")
+  local keys = { "overview", "tts", "besttimes", "market", "fees", "categories", "chars", "perday" }
+  for _, r in ipairs({ "7d", "All", "30d" }) do
+    click(visibleButton(r), "stats extra range " .. r); tickSeconds(0.3)
+    for _, k in ipairs(keys) do
+      click(sp.rows[k], "stats extra " .. k .. " " .. r); tickSeconds(0.2); checkNoErrors("stats extra " .. k .. " " .. r)
+      check(sp.section == k and sp.sections[k]:IsShown(), "stats section " .. k .. " not shown")
+    end
+  end
+  -- empty data: a character with no records
+  A.UI.state.char = "Nobody-Nowhere"
+  sp:Refresh(); tickSeconds(0.3); checkNoErrors("stats empty")
+  for _, k in ipairs(keys) do
+    click(sp.rows[k], "stats empty " .. k); tickSeconds(0.2); checkNoErrors("stats empty " .. k)
+  end
+  check(sp.stats.empty, "stats should be empty for an unknown character")
+  A.UI.state.char = nil
+  sp:Refresh(); tickSeconds(0.3)
+  click(sp.rows.overview, "stats back to Overview")
+end
 goTo("Desk", "desk")
 
 -- global range buttons: one setting for every page
