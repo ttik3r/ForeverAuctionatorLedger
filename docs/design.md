@@ -73,14 +73,32 @@ AHLedger/
   Locales/                enUS first; mail subjects via Blizzard globals
 ```
 
-## Phases
-0. **Probes (AHL-2):** `AHLedgerProbe` settles API shape, invoice returns, cancel fee.
-1. **Recorder + DB:** postings, sales, purchases, failures recorded; `/ahl dump`.
-2. **Ledger UI:** Auctionator tab + minimap window with Sales, Purchases, Failed, Summary.
-3. **P/L:** cost basis, Items view, losses.
-4. **Deals + helpers:** deal highlight, flip/restock shopping lists, post price hint.
+## Roadmap
+Goal: replace Journalator for auction house tracking. First reach parity on its AH features, then go past it.
 
-Later: Journalator history import, Mastercraft read-only cost data (only with the author's agreement), more locales.
+### Done
+0. Probes: API shape, invoice returns, deposits, cancel behaviour.
+1. Recorder + DB: postings, sales, purchases, cancels, expiries, mail dedupe, posting matching.
+2. Window + Auctionator tab, Journalator-style layout (in progress).
+
+### Parity with Journalator (AH only)
+- Views: Summary (by type, character, day, month), Sales (invoices), Purchases, Posting, Failures, Sale rates per item.
+- Filters: search, time range, realm, faction, characters (with ignore list), reset buttons.
+- Item tooltips: last sold, last bought, sale rate, sold and bought stats (mean, min, max), success and failure counts. Each toggleable.
+- CSV export of any list.
+- Settings panel: tooltip toggles, default time range, column visibility, minimap button.
+- Import Journalator history (`JOURNALATOR_ARCHIVE` stores), so switching loses nothing.
+- Mass mail openers (Postal, TSM mail) recorded correctly: Journalator misses these.
+- Data archive by month so large histories stay fast.
+- Public API for other addons (sale rate, last sold or bought price, profit).
+- Locales: enUS first, mail subjects from Blizzard globals.
+
+### Past Journalator
+- Profit and loss per item: cost basis from your purchases, Mastercraft paid costs (`MastercraftDB.costs`), manual override; deposits and cut folded in.
+- Graphs: gold over time, daily net, sales per day, top items. Drawn with Blizzard line and texture APIs, no libraries.
+- Auctionator integration: market value of unsold stock, post price hint from your history, deal flags, flip and restock shopping lists.
+- Mastercraft integration: crafted cost basis, profit per recipe sold.
+- Account-wide views across characters and houses.
 
 ## Open questions
 - Does cancelling forfeit the deposit or charge a fee on Forever?
