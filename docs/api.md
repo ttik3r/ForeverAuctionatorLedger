@@ -1,0 +1,42 @@
+# AHLedger.API.v1
+
+Public API of Forever Auctionator Ledger for other addons. Everything lives on the global table `AHLedger.API.v1` (check `AHLedger and AHLedger.API` first; add `## OptionalDeps: ForeverAuctionatorLedger` to your toc).
+
+Rules:
+- Calls never raise. Before the database is ready (or for an item without records) they return `nil`.
+- Money is copper. Times are Unix seconds. Returned tables are copies: keep or change them freely.
+- `item` is an itemID (number), an item link, or an item name (string).
+- `period` is `"7d"`, `"30d"`, `"90d"` or `"all"` (default `"all"`; anything else means `"all"`).
+- Numbers cover every character that is not ignored in the addon's settings, archived records included.
+- Additions to v1 are backwards compatible; a breaking change would be `v2` next to it.
+
+## Functions
+
+| Call | Returns |
+|---|---|
+| `GetVersion()` | `1` |
+| `GetItemStats(item, period)` | table or `nil` (see below) |
+| `GetSaleRate(item, period)` | units sold / (sold + expired + cancelled), 0..1, or `nil` |
+| `GetLastSold(item)` | `unitPrice, time` of the last sale, or `nil` |
+| `GetLastBought(item)` | `unitPrice, time` of the last purchase, or `nil` |
+| `GetCostBasis(item)` | `copperPerUnit, source` where source is `"override"`, `"purchases"` or `"mastercraft"`, or `nil` |
+| `GetProfitPerUnit(item, period)` | `copper, percentOfCost`: average sell price minus AH cut per unit minus cost basis, or `nil` when cost or sales are unknown |
+| `GetTotals(period)` | `{ gross, cut, depositPaid, depositLost, spent, net, soldQty, saleRate }` for the account |
+
+`GetItemStats` fields (each `nil` when unknown): `soldQty`, `gross`, `cut`, `avgSell`, `minSell`, `maxSell`, `expired`, `cancelled`, `depositLost`, `saleRate`, `boughtQty`, `spent`, `avgBuy`, `lastSoldT`, `lastSoldUnit`, `lastBoughtT`, `lastBoughtUnit`, `cost`, `costSource`, `profitPerUnit`, `profitPct`.
+
+Cost basis, first match wins: the user's manual override, the weighted average of recorded purchases (all time), Mastercraft's recorded cost. `net` in `GetTotals` is the real AH cash flow: gross + deposits refunded - cut - deposits paid - purchases.
+
+## Example
+
+```lua
+local api = AHLedger and AHLedger.API and AHLedger.API.v1
+if api then
+  local unit, when = api.GetLastSold(itemID)
+  local profit = api.GetProfitPerUnit(itemID, "30d")
+end
+```
+
+## Data archive
+
+Records older than N months (Settings > Data, or `/ahl archive <months>`) move from the live lists into `AHLEDGER_DB.archive[YYYY-MM]`. The API, totals, lists and charts read both; `/ahl archive restore` moves everything back. Open and pending postings are never archived.

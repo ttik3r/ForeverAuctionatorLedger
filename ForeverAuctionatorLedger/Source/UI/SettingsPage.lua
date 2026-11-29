@@ -297,12 +297,29 @@ local function buildSections(add)
     b.reg(function()
       local db, np = A.DB.Get(), 0
       for _ in pairs(db.postings) do np = np + 1 end
-      counts:SetText(string.format("%d postings, %d sales, %d purchases, %d failures", np, #db.sales,
-        #db.purchases, #db.failures))
+      local text = string.format("%d postings, %d sales, %d purchases, %d failures", np, #db.sales,
+        #db.purchases, #db.failures)
+      local ar = A.Archive.Counts(db)
+      if ar.sales + ar.purchases + ar.failures + ar.postings > 0 then
+        text = text .. string.format("\nArchived: %d postings, %d sales, %d purchases, %d failures", ar.postings,
+          ar.sales, ar.purchases, ar.failures)
+      end
+      counts:SetText(text)
     end)
     b.y = b.y - 34
     local imp = b:button("Import Journalator history", function() A.JImport.Run() end)
     b.reg(function() imp:SetEnabled((A.JImport.Available()) and not A.JImport.running) end)
+    local choices = {}
+    for _, m in ipairs(A.Archive.CHOICES) do
+      choices[#choices + 1] = { value = m, text = m == 0 and "Never" or (m .. " months") }
+    end
+    b:dropdown("Archive records older than", choices, function() return A.Archive.Setting(A.DB.Get().settings) end,
+      function(v)
+        A.DB.Get().settings.archiveMonths = v > 0 and v or nil
+        if v > 0 then A.Archive.Run(A.DB.Get(), v, time()) end
+      end)
+    b:note("Archived records stay in the totals, lists and charts; they only leave the lists the recorder works on.")
+    b:button("Restore archived records", function() A.Archive.Restore(A.DB.Get()) end)
     b:note("Export CSV: use the CSV button in the window's top bar.")
     b:button("Erase all records", function() StaticPopup_Show("AHLEDGER_ERASE_ALL") end)
   end)

@@ -45,6 +45,11 @@ local function stats()
   for _, r in ipairs(db.purchases) do spent = spent + (r.price or 0) end
   A.Print(string.format("%d postings, %d sales, %d purchases, %d failures",
     np, #db.sales, #db.purchases, #db.failures))
+  local ar = A.Archive.Counts(db)
+  if ar.sales + ar.purchases + ar.failures + ar.postings > 0 then
+    A.Print(string.format("archived: %d postings, %d sales, %d purchases, %d failures",
+      ar.postings, ar.sales, ar.purchases, ar.failures))
+  end
   A.Print("gross " .. m(gross) .. ", AH cut " .. m(cut) ..
     ", deposits lost " .. m(lost) .. ", purchases spent " .. m(spent))
 end
@@ -77,10 +82,22 @@ local function handler(msg)
     A.Cost.SetOverride(A.DB.Get(), item, value or nil)
     A.Print(value and ("cost of " .. (item.name or item.itemID) .. " set to " .. A.Util.Money(value))
       or ("cost override of " .. (item.name or item.itemID) .. " cleared"))
+  elseif cmd == "archive" then
+    local db = A.DB.Get()
+    if arg == "restore" then
+      local m = A.Archive.Restore(db)
+      A.Print(string.format("restored %d sales, %d purchases, %d failures, %d postings", m.sales, m.purchases, m.failures, m.postings))
+    else
+      local months = tonumber(arg) or A.Archive.Setting(db.settings)
+      if months <= 0 then return A.Print("/ahl archive <months> | restore  (moves records older than that into the archive)") end
+      local m = A.Archive.Run(db, months, time())
+      A.Print(string.format("archived %d sales, %d purchases, %d failures, %d postings older than %d months",
+        m.sales, m.purchases, m.failures, m.postings, months))
+    end
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
     else A.Print("this erases all records. Type /ahl reset confirm") end
-  else A.Print("/ahl (window) | dump [n] | stats | prices | options | config | import journalator | cost <item> <gold|clear> | minimap | reset confirm") end
+  else A.Print("/ahl (window) | dump [n] | stats | prices | options | config | import journalator | archive <months|restore> | cost <item> <gold|clear> | minimap | reset confirm") end
 end
 
 A.SlashHandler = handler

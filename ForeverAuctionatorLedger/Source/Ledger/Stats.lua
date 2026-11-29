@@ -48,8 +48,10 @@ end
 -- Everything the Stats page shows. range / char / extra are the same arguments Query takes.
 function ST.Compute(db, range, char, now, extra)
   local T = Q.Totals(db, range, char, now, extra)
+  local start = Q.StartOf(range, now)
+  db = A.Archive.View(db, start)
   local sales = Q.Filter(db.sales, range, char, now, extra)
-  local posts = Q.Filter(Q.PostingList(db), range, char, now, extra)
+  local posts = Q.Filter(Q.PostingList(db, start), range, char, now, extra)
   local fails = Q.Filter(db.failures, range, char, now, extra)
   local buys = Q.Filter(db.purchases, range, char, now, extra)
   local R = { totals = T }
@@ -97,7 +99,7 @@ function ST.Compute(db, range, char, now, extra)
   }
   local sum, n, changes = 0, 0, {}
   for _, s in ipairs(sales) do
-    local p = s.postingId and db.postings and db.postings[s.postingId]
+    local p = A.Archive.PostingByID(db, s.postingId)
     if p and p.t and s.t and s.t >= p.t then sum = sum + (s.t - p.t); n = n + 1 end
     if p and (p.unit or 0) > 0 and (s.qty or 0) > 0 and (s.gross or 0) > 0 then
       local unit = s.gross / s.qty
