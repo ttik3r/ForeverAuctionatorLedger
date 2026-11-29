@@ -58,12 +58,19 @@ local function handler(msg)
     if A.UI and A.UI.ToggleMinimap then A.UI.ToggleMinimap() end
   elseif cmd == "dump" then dump(tonumber(arg) or 10)
   elseif cmd == "stats" then stats()
+  elseif cmd == "prices" then
+    local s = A.Prices.Status()
+    A.Print(string.format("%d items tracked, %d candles stored (%d items), %d passes%s", s.tracked, s.candles, s.items,
+      s.passes, A.Prices.registered and "" or " (Auctionator hook not registered)"))
+    if s.lastT then
+      A.Print(string.format("last pass %s, took %.2fs", date("%Y-%m-%d %H:%M:%S", s.lastT), s.lastDuration or 0))
+    else A.Print("no pass yet this session (runs after an Auctionator scan)") end
   elseif cmd == "import" then
     if arg == "journalator" then A.JImport.Run() else A.Print("/ahl import journalator") end
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
     else A.Print("this erases all records. Type /ahl reset confirm") end
-  else A.Print("/ahl (window) | dump [n] | stats | import journalator | minimap | reset confirm") end
+  else A.Print("/ahl (window) | dump [n] | stats | prices | import journalator | minimap | reset confirm") end
 end
 
 A.SlashHandler = handler

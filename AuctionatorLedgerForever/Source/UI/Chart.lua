@@ -9,7 +9,7 @@
 --   message         text shown instead of the price panel
 --   formatX(day)    -> label; tooltip(point, tip) fills GameTooltip
 --   price = { mode = "line"|"candles", ymin, ymax, ticks = {...}, format(v),
---             pts = { {day, lo, hi, up} }, markers = { {day, y, kind = "buy"|"sell"} } }
+--             pts = { {day, lo, hi, up, open, close, val} }  -- open/close: real candle; val: line price, markers = { {day, y, kind = "buy"|"sell"} } }
 --   bars  = { mode = "stack"|"signed", ymin, ymax, labels = {top, bottom},
 --             pts = { {day, a, b, line} } }   -- stack: a solid, b muted, line 0..1
 local A = AHLedger
@@ -195,7 +195,14 @@ function C.Create(parent)
           if p.lo then
             local x = xOf(p.day)
             local top, bot = yOf(p.hi or p.lo), yOf(p.lo)
-            rect(bars, x - cw / 2, top, cw, math.max(2, bot - top), p.up == false and RED or p.up and GREEN or GOLD, 0.9)
+            if p.open and p.close then
+              local col = p.close >= p.open and GREEN or RED
+              rect(bars, x - 0.5, top, 1, math.max(1, bot - top), col, 0.9)  -- wick
+              local b1, b2 = yOf(p.open), yOf(p.close)
+              rect(bars, x - cw / 2, math.min(b1, b2), cw, math.max(2, math.abs(b2 - b1)), col, 0.95)  -- body
+            else
+              rect(bars, x - cw / 2, top, cw, math.max(2, bot - top), p.up == false and RED or p.up and GREEN or GOLD, 0.9)
+            end
           end
         end
       else
@@ -203,7 +210,7 @@ function C.Create(parent)
         local dots = #price.pts <= 45
         for _, p in ipairs(price.pts) do
           if p.lo then
-            local x, y = xOf(p.day), yOf(p.lo)
+            local x, y = xOf(p.day), yOf(p.val or p.lo)
             if px then segment(px, py, x, y, GOLD, 1.6) end
             if dots then rect(bars, x - 1.5, y - 1.5, 3, 3, GOLD, 1) end
             px, py = x, y

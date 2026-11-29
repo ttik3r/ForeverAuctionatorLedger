@@ -88,6 +88,13 @@ function H.DBKeyForItem(itemOrLink)
   return id
 end
 
+-- Ask Auctionator to call fn after its full and incremental scans (public API).
+-- Returns true when registered.
+function H.RegisterForDBUpdate(fn)
+  local ok = pcall(function() Auctionator.API.v1.RegisterForDBUpdate(CALLER, fn) end)
+  return ok
+end
+
 -- Auctionator's "price history days" setting, or nil.
 function H.HistoryDays()
   local ok, v = pcall(function()
