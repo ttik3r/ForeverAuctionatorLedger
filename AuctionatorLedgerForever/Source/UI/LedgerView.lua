@@ -213,7 +213,26 @@ function UI.CreateLedgerView(parent, opts)
   if export.FitToText then export:FitToText() end
   export:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, base + 4)
   export:SetScript("OnClick", function() view:Export() end)
-  footer:SetPoint("RIGHT", export, "LEFT", -10, 0)
+
+  -- Import Journalator history (disabled with a tooltip while Journalator is not loaded)
+  local okImp, imp = pcall(CreateFrame, "Button", nil, f, "UIPanelDynamicResizeButtonTemplate")
+  if not okImp then imp = CreateFrame("Button", nil, f, "UIPanelButtonTemplate"); imp:SetSize(170, 22) end
+  imp:SetText("Import Journalator history")
+  if imp.FitToText then imp:FitToText() end
+  imp:SetPoint("RIGHT", export, "LEFT", -6, 0)
+  imp:SetScript("OnClick", function() A.JImport.Run() end)
+  imp:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    local ok, why = A.JImport.Available()
+    GameTooltip:SetText("Import Journalator history")
+    GameTooltip:AddLine(ok and "Adds your Journalator sales, purchases, postings and failures. Safe to run again."
+      or why, 1, ok and 1 or 0.3, ok and 1 or 0.3, true)
+    GameTooltip:Show()
+  end)
+  imp:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  view.importButton = imp
+  footer:SetPoint("RIGHT", imp, "LEFT", -10, 0)
 
   -- Lists
   view.lists = {}
@@ -306,6 +325,7 @@ function UI.CreateLedgerView(parent, opts)
     local multiHouse = #Q.Houses(db) > 1
     houseDD.frame:SetShown(multiHouse); houseReset:SetShown(multiHouse)
     if not multiHouse then UI.state.house = nil end
+    imp:SetEnabled((A.JImport.Available()) and not A.JImport.running)
     self.lists[self.tab]:SetRows(self:Rows(db, now))
     self.footer:SetText(self:FooterText(db, now))
   end

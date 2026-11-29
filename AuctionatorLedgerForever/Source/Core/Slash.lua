@@ -58,10 +58,12 @@ local function handler(msg)
     if A.UI and A.UI.ToggleMinimap then A.UI.ToggleMinimap() end
   elseif cmd == "dump" then dump(tonumber(arg) or 10)
   elseif cmd == "stats" then stats()
+  elseif cmd == "import" then
+    if arg == "journalator" then A.JImport.Run() else A.Print("/ahl import journalator") end
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
     else A.Print("this erases all records. Type /ahl reset confirm") end
-  else A.Print("/ahl (window) | dump [n] | stats | minimap | reset confirm") end
+  else A.Print("/ahl (window) | dump [n] | stats | import journalator | minimap | reset confirm") end
 end
 
 A.SlashHandler = handler

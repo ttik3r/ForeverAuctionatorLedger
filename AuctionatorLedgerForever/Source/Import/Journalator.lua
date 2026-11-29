@@ -1,0 +1,430 @@
+-- Imports AH history (invoices, postings, failures) from Journalator's saved data.
+-- Format notes: docs/journalator-format.md.
+--
+-- Pipeline: decode one archive store per frame -> Map (pure: normalise, dedupe,
+-- pair postings with sales and failures) -> insert in batches per frame.
+-- Re-running imports nothing new: every record carries src = "journalator" and a
+-- stable key, and the keys are kept in AHLEDGER_DB.importedKeys.
+local A = AHLedger
+local J = {}
+A.JImport = J
+
+local BATCH = 250
+local NATIVE_WINDOW = 2 * 3600   -- invoices, failures: mail time vs our own mail time
+local NATIVE_POST_WINDOW = 300   -- postings: both addons hook the same call
+
+J.running = false
+
+---------------------------------------------------------------- helpers
+
+local function say(msg) A.Print(msg) end
+
+-- Two independent 32-bit string hashes, as 16 hex chars.
+function J.Hash(s)
+  local h1, h2 = 5381, 52711
+  for i = 1, #s do
+    local b = s:byte(i)
+    h1 = (h1 * 33 + b) % 4294967296
+    h2 = (h2 * 131 + b) % 4294967291
+  end
+  return string.format("%08x%08x", h1, h2)
+end
+
+local function defer(fn)
+  if C_Timer and C_Timer.After then C_Timer.After(0, fn) else fn() end
+end
+
+local function num(v, default)
+  if type(v) == "number" then return v end
+  return default
+end
+
+-- Journalator source {character, realm, faction} -> char, house.
+local function sourceOf(r)
+  local s = r.source
+  if type(s) ~= "table" or type(s.character) ~= "string" then return nil end
+  local realm = type(s.realm) == "string" and s.realm or "Unknown"
+  return s.character .. "-" .. realm, realm .. "-" .. (type(s.faction) == "string" and s.faction or "Neutral"), s
+end
+
+---------------------------------------------------------------- native lookup
+
+-- Our own records (no src) by item name, so an imported record can be skipped
+-- when the recorder already logged the same mail or posting. Each native record
+-- absorbs at most one imported record.
+local function nativeIndex(db)
+  local idx = { sale = {}, buy = {}, fail = {}, post = {} }
+  local function add(kind, r)
+    if r.src or not r.itemName then return end
+    local l = idx[kind][r.itemName]
+    if not l then l = {}; idx[kind][r.itemName] = l end
+    l[#l + 1] = { r = r }
+  end
+  for _, r in ipairs(db.sales or {}) do add("sale", r) end
+  for _, r in ipairs(db.purchases or {}) do add("buy", r) end
+  for _, r in ipairs(db.failures or {}) do add("fail", r) end
+  for _, r in pairs(db.postings or {}) do
+    if r.state ~= "pending" then add("post", r) end
+  end
+  return idx
+end
+
+local function claimNative(idx, kind, name, t, window, pred)
+  local best, bd
+  for _, e in ipairs(idx[kind][name] or {}) do
+    if not e.used and pred(e.r) then
+      local d = math.abs((e.r.t or 0) - t)
+      if d <= window and (not bd or d < bd) then best, bd = e, d end
+    end
+  end
+  if best then best.used = true; return true end
+  return false
+end
+
+---------------------------------------------------------------- mapping
+
+-- stores: ordered array of { id = "...", logs = { Invoices, Posting, Failures } }.
+-- Returns a plan: { postings, sales, purchases, failures (arrays, time ascending),
+-- stats = { sales, purchases, postings, failures, dup, native, invalid } }.
+-- Does not touch the database.
+function J.Map(stores)
+  local db = A.DB.Get()
+  local known = db.importedKeys or {}
+  local native = nativeIndex(db)
+  local stats = { sales = 0, purchases = 0, postings = 0, failures = 0, dup = 0, native = 0, invalid = 0 }
+  local out = { postings = {}, sales = {}, purchases = {}, failures = {} }
+  local seen = {}
+
+  -- Key = hash of the identifying fields plus an occurrence number per store, so
+  -- identical entries in one store stay distinct and a store re-read keeps its keys.
+  local function newKey(occ, parts)
+    local base = table.concat(parts, "|")
+    occ[base] = (occ[base] or 0) + 1
+    return J.Hash(base .. "#" .. occ[base])
+  end
+
+  local function accept(key, nkind, name, t, window, pred)
+    if known[key] or seen[key] then stats.dup = stats.dup + 1; return false end
+    seen[key] = true
+    if claimNative(native, nkind, name, t, window, pred) then
+      stats.native = stats.native + 1
+      return false
+    end
+    return true
+  end
+
+  local events = {}  -- sales and failures, for pairing with postings
+
+  for _, store in ipairs(stores) do
+    local logs, occ = store.logs or {}, {}
+
+    for _, r in ipairs(logs.Posting or {}) do
+      local char, house, s = sourceOf(r)
+      local t, name = num(r.time), r.itemName
+      if not (char and t and type(name) == "string") then
+        stats.invalid = stats.invalid + 1
+      else
+        local count = num(r.count, 1)
+        local key = newKey(occ, { "post", t, name, count, num(r.buyout, ""), num(r.bid, ""),
+          num(r.deposit, ""), s.character, s.realm or "", s.faction or "" })
+        local deposit = num(r.deposit)
+        if accept(key, "post", name, t, NATIVE_POST_WINDOW, function(n)
+          return n.qty == count and n.deposit == deposit end) then
+          local total = num(r.buyout, 0) > 0 and r.buyout or num(r.bid, 0)
+          -- PostItem logs bid and buyout for the whole auction; PostCommodity logs the unit price.
+          local unit = r.bid ~= nil and count > 0 and math.floor(total / count) or total
+          local rec = {
+            itemName = name, link = type(r.itemLink) == "string" and r.itemLink or nil,
+            qty = count, unit = unit, deposit = deposit, state = "imported", remaining = 0,
+            char = char, house = house, t = t, src = "journalator", key = key,
+          }
+          rec.itemID = A.Util.ItemIDFromLink(rec.link)
+          out.postings[#out.postings + 1] = rec
+          stats.postings = stats.postings + 1
+        end
+      end
+    end
+
+    for _, r in ipairs(logs.Invoices or {}) do
+      local char, house, s = sourceOf(r)
+      local t, name = num(r.time), r.itemName
+      local isSale, isBuy = r.invoiceType == "seller", r.invoiceType == "buyer"
+      if not (char and t and type(name) == "string" and (isSale or isBuy)) then
+        stats.invalid = stats.invalid + 1
+      else
+        local count, value = num(r.count, 1), num(r.value, 0)
+        local key = newKey(occ, { r.invoiceType, t, name, count, value, num(r.deposit, 0),
+          num(r.consignment, 0), s.character, s.realm or "", s.faction or "" })
+        local link = type(r.itemLink) == "string" and r.itemLink or nil
+        local who = type(r.playerName) == "string" and r.playerName or nil
+        if isSale then
+          if accept(key, "sale", name, t, NATIVE_WINDOW, function(n)
+            return n.qty == count and n.gross == value end) then
+            local rec = {
+              itemName = name, link = link, qty = count, gross = value,
+              cut = num(r.consignment, 0), depositBack = num(r.deposit, 0), buyer = who,
+              char = char, house = house, t = t, src = "journalator", key = key,
+            }
+            rec.itemID = A.Util.ItemIDFromLink(link)
+            out.sales[#out.sales + 1] = rec
+            events[#events + 1] = { kind = "sale", rec = rec }
+            stats.sales = stats.sales + 1
+          end
+        else
+          if accept(key, "buy", name, t, NATIVE_WINDOW, function(n)
+            return n.qty == count and n.price == value end) then
+            out.purchases[#out.purchases + 1] = {
+              itemName = name, link = link, qty = count, price = value,
+              unit = count > 0 and math.floor(value / count) or value, seller = who,
+              char = char, house = house, t = t, src = "journalator", key = key,
+            }
+            stats.purchases = stats.purchases + 1
+          end
+        end
+      end
+    end
+
+    for _, r in ipairs(logs.Failures or {}) do
+      local char, house, s = sourceOf(r)
+      local t, name, kind = num(r.time), r.itemName, r.failedType
+      if not (char and t and type(name) == "string" and (kind == "expired" or kind == "cancelled")) then
+        stats.invalid = stats.invalid + 1
+      else
+        local count = num(r.count, 1)
+        local key = newKey(occ, { kind, t, name, count, s.character, s.realm or "", s.faction or "" })
+        if accept(key, "fail", name, t, NATIVE_WINDOW, function(n)
+          return n.qty == count and n.kind == kind end) then
+          local rec = {
+            itemName = name, link = type(r.itemLink) == "string" and r.itemLink or nil,
+            qty = count, kind = kind, char = char, house = house, t = t,
+            src = "journalator", key = key,
+          }
+          rec.itemID = A.Util.ItemIDFromLink(rec.link)
+          out.failures[#out.failures + 1] = rec
+          events[#events + 1] = { kind = kind, rec = rec }
+          stats.failures = stats.failures + 1
+        end
+      end
+    end
+  end
+
+  local function byTime(a, b) return a.t < b.t end
+  for _, list in pairs(out) do table.sort(list, byTime) end
+  table.sort(events, function(a, b) return a.rec.t < b.rec.t end)
+
+  -- Pair imported postings with imported sales and failures. Imported postings are
+  -- always closed ("sold" / "expired" / "cancelled" / "imported"), never "open",
+  -- so they cannot take part in matching of future mail.
+  local buckets = {}
+  for _, p in ipairs(out.postings) do
+    local k = p.char .. "|" .. p.itemName
+    buckets[k] = buckets[k] or {}
+    table.insert(buckets[k], { rec = p, rem = p.qty })
+  end
+  for _, e in ipairs(events) do
+    local r = e.rec
+    local list = buckets[r.char .. "|" .. r.itemName]
+    if list then
+      local picks, left = {}, r.qty
+      for _, b in ipairs(list) do
+        if b.rem >= r.qty and b.rec.t <= r.t then picks = { b }; left = 0; break end
+      end
+      if left > 0 then
+        for _, b in ipairs(list) do
+          if left <= 0 then break end
+          if b.rem > 0 and b.rec.t <= r.t then picks[#picks + 1] = b; left = left - b.rem end
+        end
+      end
+      local need, share = r.qty, nil
+      for _, b in ipairs(picks) do
+        local n = math.min(need, b.rem)
+        if n > 0 then
+          if b.rec.deposit and b.rec.qty > 0 then
+            share = (share or 0) + b.rec.deposit * n / b.rec.qty
+          end
+          b.rem = b.rem - n
+          need = need - n
+          b.rec.state = e.kind == "sale" and "sold" or e.kind
+        end
+      end
+      if picks[1] then
+        r._post = picks[1].rec
+        if e.kind ~= "sale" and need == 0 and share then r.depositLost = A.Util.Round(share) end
+        if e.kind == "sale" and not r.link then r.link = picks[1].rec.link; r.itemID = picks[1].rec.itemID end
+      end
+    end
+  end
+
+  out.stats = stats
+  return out
+end
+
+---------------------------------------------------------------- applying
+
+local function insert(db, list, rec)
+  if rec._post then rec.postingId = rec._post.id; rec._post = nil end
+  A.DB.Stamp(rec, rec.t)
+  db.importedKeys[rec.key] = true
+  if list == "postings" then db.postings[rec.id] = rec else table.insert(db[list], rec) end
+end
+
+-- Inserts a plan in batches of BATCH records, one batch per frame.
+function J.Apply(plan, done)
+  local db = A.DB.Get()
+  db.importedKeys = db.importedKeys or {}
+  local queue = {}
+  for _, name in ipairs({ "postings", "sales", "purchases", "failures" }) do
+    for _, rec in ipairs(plan[name]) do queue[#queue + 1] = { name, rec } end
+  end
+  local i, total = 1, #queue
+  local nextReport = 0.25
+  local function step()
+    local last = math.min(i + BATCH - 1, total)
+    local ok, err = pcall(function()
+      for n = i, last do insert(db, queue[n][1], queue[n][2]) end
+    end)
+    if not ok then
+      say("Journalator import stopped: " .. tostring(err) .. " (records added so far are kept; run it again to continue)")
+      A.Data.Changed()
+      return done(false)
+    end
+    i = last + 1
+    if i <= total then
+      if i / total >= nextReport then
+        say(string.format("Importing... %d%%", math.floor(i / total * 100)))
+        nextReport = nextReport + 0.25
+      end
+      defer(step)
+    else
+      A.Data.Changed()
+      done()
+    end
+  end
+  if total == 0 then A.Data.Changed(); done() else step() end
+end
+
+local function summary(st)
+  return string.format("Journalator import done: %d sales, %d purchases, %d postings, %d failures added. " ..
+    "Skipped %d already imported, %d already recorded by AHLedger, %d unusable.",
+    st.sales, st.purchases, st.postings, st.failures, st.dup, st.native, st.invalid)
+end
+
+-- stores: already decoded (see J.Map). Maps, then applies in batches.
+function J.Import(stores, done)
+  local plan = J.Map(stores)
+  J.Apply(plan, function(ok)
+    if ok ~= false then say(summary(plan.stats)) end
+    if done then done(ok ~= false and plan.stats or nil) end
+  end)
+end
+
+---------------------------------------------------------------- reading Journalator
+
+-- Returns true, or false and a reason for the player.
+function J.Available()
+  if not (type(JOURNALATOR_ARCHIVE) == "table" or type(JOURNALATOR_LOGS) == "table") then
+    return false, "Journalator is not loaded. Enable Journalator for this character and /reload; " ..
+      "the saved data of a disabled addon is not available."
+  end
+  if not A.DB.ready then return false, "Auctionator Ledger Forever is not ready yet." end
+  return true
+end
+
+-- Decoder from Journalator's embedded libraries: encoded -> table, or nil, err.
+local function decoder()
+  local stub = LibStub
+  local deflate = stub and stub("LibDeflate", true)
+  local serialize = stub and stub("LibSerialize", true)
+  if not (deflate and serialize) then return nil end
+  return function(encoded)
+    local compressed = deflate:DecodeForPrint(encoded)
+    if not compressed then return nil, "bad encoding" end
+    local raw = deflate:DecompressDeflate(compressed)
+    if not raw then return nil, "bad compression" end
+    local ok, data = serialize:Deserialize(raw)
+    if not ok then return nil, tostring(data) end
+    return data
+  end
+end
+
+-- Archived stores as { id, encoded } (to decode) or { id, logs } (already tables).
+local function listStores()
+  local list = {}
+  local sv = type(JOURNALATOR_ARCHIVE) == "table" and JOURNALATOR_ARCHIVE.stores
+  local locked = sv and sv.SometimesLocked
+  local liveId, live
+  if type(JOURNALATOR_ARCHIVE_TIMES) == "table" and #JOURNALATOR_ARCHIVE_TIMES > 0 then
+    liveId = "Logs-" .. JOURNALATOR_ARCHIVE_TIMES[#JOURNALATOR_ARCHIVE_TIMES]
+    live = type(Journalator) == "table" and type(Journalator.State) == "table" and Journalator.State.Logs
+  end
+  if type(locked) == "table" then
+    for id, st in pairs(locked) do
+      if type(id) == "string" and id:match("^Logs%-") and type(st) == "table" then
+        if id == liveId and type(live) == "table" then
+          list[#list + 1] = { id = id, logs = live }  -- this session's entries are only in memory
+        elseif type(st.data) == "string" then
+          list[#list + 1] = { id = id, encoded = st.data }
+        end
+      end
+    end
+  end
+  if type(JOURNALATOR_LOGS) == "table" then   -- pre-2021 format, plain tables
+    list[#list + 1] = { id = "legacy", logs = JOURNALATOR_LOGS }
+  end
+  table.sort(list, function(a, b) return a.id < b.id end)
+  return list
+end
+
+-- Entry point for /ahl import journalator and the button.
+function J.Run(done)
+  if J.running then return say("Journalator import is already running.") end
+  local ok, why = J.Available()
+  if not ok then return say(why) end
+  local list = listStores()
+  local decode
+  for _, s in ipairs(list) do
+    if s.encoded then
+      decode = decoder()
+      if not decode then
+        return say("Journalator's libraries (LibDeflate, LibSerialize) not found. Import needs Journalator loaded.")
+      end
+      break
+    end
+  end
+  if #list == 0 then return say("No Journalator history found.") end
+
+  J.running = true
+  say(string.format("Reading Journalator history (%d archives)...", #list))
+  local stores, failed, i = {}, 0, 0
+  local function finish(stats)
+    J.running = false
+    A.Data.Changed()  -- refreshes the button state
+    if done then done(stats) end
+  end
+  local function step()
+    i = i + 1
+    local s = list[i]
+    if s.encoded then
+      local okd, data, err = pcall(decode, s.encoded)
+      if okd and type(data) == "table" then
+        stores[#stores + 1] = { id = s.id, logs = data }
+      else
+        failed = failed + 1
+        say("Could not read archive " .. s.id .. ": " .. tostring(okd and err or data))
+      end
+    else
+      stores[#stores + 1] = s
+    end
+    if i < #list then
+      say(string.format("Reading archive %d of %d...", i, #list))
+      defer(step)
+    else
+      local okI, err = pcall(J.Import, stores, finish)
+      if not okI then
+        J.running = false
+        say("Journalator import failed: " .. tostring(err))
+      end
+    end
+  end
+  defer(step)
+end

@@ -1,0 +1,68 @@
+# Journalator saved-data format (schema only)
+
+Read by `Source/Import/Journalator.lua`. Source: Journalator's MIT code (`Embeds/Archivist`, `Source/Archiving`, `Source/Monitor/AuctionMail.lua`, `AuctionPosting.lua`). Checked against a real 3-archive history decoded offline.
+
+## Container
+```
+JOURNALATOR_ARCHIVE = {
+  internalVersion = 1,
+  stores = {
+    SometimesLocked = { ["Logs-<startTime>"] = { timestamp, version = 1, data = "<encoded>" }, ... },
+    RawData = {}, ReadOnly = {},
+  },
+}
+JOURNALATOR_ARCHIVE_TIMES = { <startTime>, ... }   -- ascending; last one is the current store
+JOURNALATOR_LOGS = nil                              -- pre-2021 plain tables, same keys as a decoded store
+```
+- One store per period; `Logs-<t>` where `t` is in `JOURNALATOR_ARCHIVE_TIMES`. Other ids (uuid keys holding `"JrUa8d"`, an empty table) are not logs.
+- `data = LibDeflate:EncodeForPrint(LibDeflate:CompressDeflate(LibSerialize:SerializeEx({ errorOnUnserializableType = false }, tbl)))`.
+- Decode: `DecodeForPrint` -> `DecompressDeflate` -> `LibSerialize:Deserialize` (returns `true, tbl`). Both libraries are embedded in Journalator and reachable through `LibStub` once it is loaded.
+- The current store's entries from this session exist only in memory (`Journalator.State.Logs`); the saved string is from the last logout. The importer reads `Journalator.State.Logs` for the current store when present.
+- SavedVariables of a disabled addon are not loaded, so Journalator must be enabled.
+
+## Decoded store
+`{ Version = 15, Invoices = {}, Posting = {}, Failures = {}, Vendoring, LootContainers, Questing, Taxis, Trades, TrainingCosts, BasicMailSent, BasicMailReceived, ... }`
+Each AH list is an array, time ascending. Only `Invoices`, `Posting`, `Failures` are imported.
+
+`source = { character = "Name", realm = "Realm", faction = "Alliance" }` on every entry (the player who logged it).
+
+### Invoices (`GetInboxInvoiceInfo` on mail close)
+| Field | Meaning |
+|---|---|
+| invoiceType | `"seller"` or `"buyer"` |
+| itemName | plain name, no link |
+| playerName | buyer (seller invoice) or seller (buyer invoice); nil when "multiple buyers/sellers" |
+| value | `bid`: total price for the whole stack |
+| count | quantity |
+| deposit | deposit (refunded on a sale) |
+| consignment | AH cut |
+| time | time the mail was closed (not sent) |
+| itemLink | only when an item was attached to the mail (buyer invoices); absent on money mails (sales) |
+| source | see above |
+
+Money to the seller = `value + deposit - consignment`. Journalator's AH "incoming" is the sum of that over sales, "outgoing" is purchases `value` plus posting `deposit`.
+
+### Posting (hooks on `C_AuctionHouse.PostItem/PostCommodity`)
+| Field | Meaning |
+|---|---|
+| itemName, itemLink | from the item location |
+| count | quantity |
+| buyout | commodity: unit price; item: total buyout |
+| bid | item posts only (total); nil for commodities |
+| deposit | `Calculate*Deposit` result, whole post |
+| time | post time |
+
+No duration is stored. No link to the later outcome.
+
+### Failures (expired / cancelled mail with an item attached)
+`failedType` (`"expired"` or `"cancelled"`), `itemName`, `count` (from the subject's `(n)`, 1 if absent), `time` (mail close time), `itemLink`, `source`. No deposit: it has to be derived from the matching posting.
+
+## Mapping to AHLEDGER_DB
+| Journalator | Ours | Notes |
+|---|---|---|
+| seller invoice | `sales` | `gross=value cut=consignment depositBack=deposit buyer=playerName qty=count` |
+| buyer invoice | `purchases` | `price=value unit=floor(value/count) seller=playerName` |
+| Posting | `postings` | `unit` = buyout (commodity) or floor(total/count) (item); never `open`: state `sold`/`expired`/`cancelled` when paired with an imported sale or failure, else `imported`; `remaining=0` |
+| Failures | `failures` | `depositLost` = deposit share of the paired imported posting, else nil |
+
+`char = character .. "-" .. realm`, `house = realm .. "-" .. faction`. Every imported record has `src="journalator"` and `key` (hash of kind, time, item, count, amounts, character, plus an occurrence number per store); keys are kept in `AHLEDGER_DB.importedKeys`. A record is also skipped when one of our own native records matches (sale/purchase: item, qty, amount within 2h; failure: item, qty, kind within 2h; posting: item, qty, deposit within 5 min), each native record absorbing one import.
