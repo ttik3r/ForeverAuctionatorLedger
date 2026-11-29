@@ -1,0 +1,155 @@
+-- Holdings snapshots of the current character: bags (BAG_UPDATE_DELAYED), bank (only while the
+-- bank window is open), mail (only while the mailbox is open). Counts by itemID go to
+-- AHLEDGER_DB.inv; the value at Auctionator's price goes to AHLEDGER_DB.worth once per
+-- WORTH_EVERY seconds. Container API names on Forever are unverified: every call is guarded.
+local A = AHLedger
+local R = {}
+A.InventoryRecorder = R
+
+R.DEBOUNCE = 1.0      -- seconds to wait after the last bag event
+R.WORTH_EVERY = 600   -- seconds between value computations
+R.state = { bankOpen = false, mailOpen = false, lastWorthT = 0, timer = false }
+
+-- Overridable in tests: after(sec, fn).
+function R.after(sec, fn)
+  if C_Timer and C_Timer.After then C_Timer.After(sec, fn) else fn() end
+end
+
+-- Bag ids: backpack + equipped bags + the reagent bag when the client has one.
+function R.BagIDs()
+  local ids = {}
+  local last = NUM_BAG_SLOTS or 4
+  for b = 0, last do ids[#ids + 1] = b end
+  local reagent = Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag
+  if reagent and reagent > last then ids[#ids + 1] = reagent end
+  return ids
+end
+
+-- Bank ids: the main bank container and the purchased bank bags (not the Warband bank).
+function R.BankIDs()
+  local ids = {}
+  local main = (Enum and Enum.BagIndex and Enum.BagIndex.Bank) or -1
+  ids[1] = main
+  local first = (Enum and Enum.BagIndex and Enum.BagIndex.BankBag_1) or ((NUM_BAG_SLOTS or 4) + 1)
+  for i = 0, (NUM_BANKBAGSLOTS or 7) - 1 do ids[#ids + 1] = first + i end
+  return ids
+end
+
+-- Sum item counts over containers. numSlots(bag) -> n; info(bag, slot) -> { itemID, stackCount } | nil.
+function R.Count(bagIDs, numSlots, info)
+  local counts = {}
+  for _, bag in ipairs(bagIDs) do
+    local okN, n = pcall(numSlots, bag)
+    if okN and type(n) == "number" then
+      for slot = 1, n do
+        local ok, it = pcall(info, bag, slot)
+        if ok and type(it) == "table" and type(it.itemID) == "number" then
+          counts[it.itemID] = (counts[it.itemID] or 0) + (it.stackCount or 1)
+        end
+      end
+    end
+  end
+  return counts
+end
+
+local function containerApi()
+  local C = C_Container
+  if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return nil end
+  return C.GetContainerNumSlots, C.GetContainerItemInfo
+end
+
+-- Mail attachments of the open inbox: { [itemID] = count }.
+function R.CountMail()
+  local counts = {}
+  if not GetInboxNumItems then return counts end
+  local okN, n = pcall(GetInboxNumItems)
+  if not okN or type(n) ~= "number" then return counts end
+  local per = ATTACHMENTS_MAX_RECEIVE or 16
+  for i = 1, n do
+    for j = 1, per do
+      local id, qty
+      if GetInboxItem then
+        local ok, _, itemID, _, count = pcall(GetInboxItem, i, j)
+        if ok then id, qty = itemID, count end
+      end
+      if not id and GetInboxItemLink then
+        local ok, link = pcall(GetInboxItemLink, i, j)
+        if ok and type(link) == "string" then id = A.Util.ItemIDFromLink(link) end
+      end
+      if type(id) == "number" then counts[id] = (counts[id] or 0) + (tonumber(qty) or 1) end
+    end
+  end
+  return counts
+end
+
+local function priceOf(id)
+  return A.History and A.History.Current and A.History.Current(id) or nil
+end
+
+-- Value of the current character's holdings into db.worth, at most every WORTH_EVERY seconds.
+function R.Worth(force)
+  local now = time()
+  if not force and now - R.state.lastWorthT < R.WORTH_EVERY then return end
+  R.state.lastWorthT = now
+  local db, char = A.DB.Get(), A.Util.Char()
+  local value = A.Inventory.Value(db, char, priceOf, now)
+  A.Inventory.RecordWorth(db, char, value, now)
+end
+
+function R.ScanBags()
+  if not A.DB.ready then return end
+  local numSlots, info = containerApi()
+  if not numSlots then return end
+  A.Inventory.Set(A.DB.Get(), A.Util.Char(), "bags", R.Count(R.BagIDs(), numSlots, info), time())
+  if R.state.bankOpen then R.ScanBank() end
+  R.Worth()
+end
+
+function R.ScanBank()
+  if not (A.DB.ready and R.state.bankOpen) then return end
+  local numSlots, info = containerApi()
+  if not numSlots then return end
+  A.Inventory.Set(A.DB.Get(), A.Util.Char(), "bank", R.Count(R.BankIDs(), numSlots, info), time())
+end
+
+function R.ScanMail()
+  if not (A.DB.ready and R.state.mailOpen) then return end
+  A.Inventory.Set(A.DB.Get(), A.Util.Char(), "mail", R.CountMail(), time())
+end
+
+-- Bag events come in bursts: scan once after they stop.
+function R.OnBagUpdate()
+  if R.state.timer then return end
+  R.state.timer = true
+  R.after(R.DEBOUNCE, function()
+    R.state.timer = false
+    R.ScanBags()
+  end)
+end
+
+function R.BankOpened() R.state.bankOpen = true; R.after(0.3, R.ScanBank) end
+function R.BankClosed() R.ScanBank(); R.state.bankOpen = false end
+function R.MailOpened() R.state.mailOpen = true; R.ScanMail() end
+function R.MailClosed() R.state.mailOpen = false end
+
+-- Newer clients report windows through the interaction manager (Enum.PlayerInteractionType).
+local function interaction(open)
+  return function(_, kind)
+    local T = Enum and Enum.PlayerInteractionType
+    if not (T and kind) then return end
+    if kind == T.Banker then if open then R.BankOpened() else R.BankClosed() end
+    elseif kind == T.MailInfo then if open then R.MailOpened() else R.MailClosed() end end
+  end
+end
+
+A.Events.Register("BAG_UPDATE_DELAYED", R.OnBagUpdate)
+A.Events.Register("BANKFRAME_OPENED", R.BankOpened)
+A.Events.Register("BANKFRAME_CLOSED", R.BankClosed)
+A.Events.Register("MAIL_SHOW", R.MailOpened)
+A.Events.Register("MAIL_CLOSED", R.MailClosed)
+A.Events.Register("MAIL_INBOX_UPDATE", R.ScanMail)
+A.Events.Register("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", interaction(true))
+A.Events.Register("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", interaction(false))
+A.Events.Register("PLAYER_LOGIN", function() R.after(3, R.ScanBags) end)
+A.Events.Register("PLAYER_LOGOUT", function() R.Worth(true) end)
+A.OnReady(function() R.after(3, R.ScanBags) end)

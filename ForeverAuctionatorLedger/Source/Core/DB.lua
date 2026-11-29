@@ -19,6 +19,8 @@ local function defaults()
     pendingPurchase = {}, -- {t, event, char}
     candles = {},      -- [itemKey][day] = {o, h, l, c, n, a}, see Recorder/Prices
     importedKeys = {}, -- [key] = true, records imported from Journalator
+    inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
+    worth = {},        -- [char][unixDay] = copper value of holdings
     gold = {},         -- [char][unixDay] = copper held at the end of that day, see Recorder/Gold
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
   }
@@ -89,6 +91,8 @@ function DB.EraseRecords()
   AHLEDGER_DB.settings = old.settings or AHLEDGER_DB.settings
   AHLEDGER_DB.candles = old.candles or AHLEDGER_DB.candles
   AHLEDGER_DB.gold = old.gold or AHLEDGER_DB.gold
+  AHLEDGER_DB.inv = old.inv or AHLEDGER_DB.inv
+  AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
   AHLEDGER_DB.sessionStart = old.sessionStart
   DB.ready = true
   if A.Data then A.Data.Changed() end

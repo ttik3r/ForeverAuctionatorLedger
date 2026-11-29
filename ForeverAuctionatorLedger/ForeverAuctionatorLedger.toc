@@ -20,6 +20,7 @@ Source/Ledger/Stats.lua
 Source/Ledger/Market.lua
 Source/Ledger/Cost.lua
 Source/Ledger/Wallet.lua
+Source/Ledger/Inventory.lua
 Source/Ledger/Indicators.lua
 Source/Ledger/Deals.lua
 Source/Integration/AuctionatorHistory.lua
@@ -27,6 +28,7 @@ Source/Ledger/ItemStats.lua
 Source/Ledger/API.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
+Source/Recorder/Inventory.lua
 Source/Import/Journalator.lua
 Source/Recorder/Posting.lua
 Source/Recorder/System.lua

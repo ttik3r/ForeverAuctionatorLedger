@@ -394,16 +394,21 @@ function C.GoldSpec(db, startT, now)
 end
 
 -- Spec for the wallet curve: gold held per day (line), daily change as signed bars. char nil =
--- account total. Returns spec, series (Wallet.Series points).
-function C.WalletSpec(db, char, startT, now)
+-- account total. worth = true: net worth (gold plus holdings value). Returns spec, series
+-- (Wallet.Series / NetWorth points).
+function C.WalletSpec(db, char, startT, now, worth)
   local M, U, W = A.Market, A.Util, A.Wallet
-  local series = W.Series(db, char, startT, now)
+  local series = (worth and W.NetWorth or W.Series)(db, char, startT, now)
   local day0 = M.Day0()
   for _, p in ipairs(series) do p.day = M.DayOf(p.t, day0) end
   local spec = { points = series, formatX = function(day) return date("%m/%d", M.DayStart(day, day0)) end,
     tooltip = function(p, tip)
       tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
-      tip:AddLine("Gold: " .. U.Coins(p.value, true), 1, 0.82, 0)
+      tip:AddLine((worth and "Net worth: " or "Gold: ") .. U.Coins(p.value, true), 1, 0.82, 0)
+      if worth then
+        tip:AddLine("Gold: " .. U.Coins(p.gold or 0, true), 0.8, 0.8, 0.8)
+        tip:AddLine("Items and auctions: " .. U.Coins(p.items or 0, true), 0.8, 0.8, 0.8)
+      end
       if p.change then
         tip:AddLine("Day change: " .. U.SignedMoney(p.change), p.change >= 0 and 0.3 or 1, p.change >= 0 and 1 or 0.3, 0.3)
       end

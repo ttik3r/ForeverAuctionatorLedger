@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Indicators", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Indicators", "Ledger/Deals", "Integration/AuctionatorHistory", "Ledger/ItemStats", "Ledger/API", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Posting",
   "Import/Journalator", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -947,6 +947,80 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     GetMoney = nil; fresh()
   end
 
+  -- inventory and net worth
+  do
+    local I, W, R = A.Inventory, A.Wallet, A.InventoryRecorder
+    fresh()
+    local d4 = AHLEDGER_DB
+    I.Set(d4, "A-R", "bags", { [100] = 5, [200] = 0, [300] = 2, bad = 3 }, NOW)
+    I.Set(d4, "A-R", "bank", { [100] = 20 }, NOW)
+    I.Set(d4, "B-R", "bags", { [100] = 7 }, NOW); I.Set(d4, "B-R", "mail", { [100] = 1, [300] = 4 }, NOW)
+    eq(d4.inv["A-R"].bags[200], nil, "inventory drops zero counts"); eq(d4.inv["A-R"].bags.bad, nil, "inventory drops bad keys")
+    eq(d4.inv["A-R"].t.bank, NOW, "inventory keeps the scan time")
+    I.Set(d4, "A-R", "nonsense", { [1] = 1 }, NOW); eq(d4.inv["A-R"].nonsense, nil, "inventory rejects unknown locations")
+    d4.postings[1] = { id = 1, itemID = 100, itemName = "Foo", t = NOW - 3600, duration = 3, qty = 5, remaining = 3, state = "open", char = "C-R" }
+    d4.postings[2] = { id = 2, itemID = 100, itemName = "Foo", t = NOW - 90 * 3600, duration = 3, qty = 9, remaining = 9, state = "open", char = "C-R" }
+    local o = I.Owned(d4, 100, NOW, "B-R")
+    eq(o.total, 5 + 20 + 7 + 1 + 3, "owned total across bags, bank, mail and AH")
+    eq(o.chars[1].char, "B-R", "owned lists the current character first"); eq(o.chars[2].char, "A-R", "owned then the most units")
+    eq(o.chars[3].ah, 3, "owned counts live auctions only"); eq(o.chars[2].bank, 20, "owned bank")
+    eq(I.Owned(d4, 999, NOW, "A-R"), nil, "owned nothing")
+    A.Query.SetIgnored(d4.settings, "A-R", true)
+    eq(I.Owned(d4, 100, NOW, "B-R").total, 7 + 1 + 3, "owned skips ignored characters")
+    A.Query.SetIgnored(d4.settings, "A-R", false)
+    local val, unp = I.Value(d4, "A-R", function(id) return id == 100 and 10 or nil end, NOW)
+    eq(val, 250, "value of holdings"); eq(unp, 1, "value counts unpriced items")
+    eq(I.Value(d4, "C-R", function() return 1 end, NOW), 3, "value includes open auctions")
+    I.RecordWorth(d4, "A-R", 123.7, NOW); eq(d4.worth["A-R"][math.floor(NOW / 86400)], 123, "worth recorded per day")
+    eq(I.ShortName("Aldric-Realm", { "Aldric-Realm", "B-Realm" }), "Aldric", "short name one realm")
+    eq(I.ShortName("Aldric-Realm", { "Aldric-Realm", "B-Other" }), "Aldric-Realm", "full name across realms")
+    -- tooltip text
+    eq(A.Tooltip.OwnedText(nil), nil, "owned text nil")
+    local txt = A.Tooltip.OwnedText(o, { "A-R", "B-R", "C-R" })
+    eq(txt:find("Owned|r 36: B 8, A 25, C 3", 1, true) ~= nil, true, "owned text")
+    local many = { total = 6, chars = {} }
+    for i = 1, 6 do many.chars[i] = { char = "C" .. i .. "-R", total = 1 } end
+    eq(A.Tooltip.OwnedText(many, {}):find("+2 more", 1, true) ~= nil, true, "owned text caps characters")
+    -- net worth series
+    fresh()
+    local d5 = AHLEDGER_DB
+    local u0 = math.floor(NOW / 86400)
+    W.Record(d5, "A-R", 1000, (u0 - 2) * 86400); W.Record(d5, "A-R", 1200, (u0 - 1) * 86400); W.Record(d5, "A-R", 1100, u0 * 86400)
+    I.RecordWorth(d5, "A-R", 500, (u0 - 1) * 86400); I.RecordWorth(d5, "A-R", 700, u0 * 86400)
+    local nw = W.NetWorth(d5, nil, nil, NOW)
+    eq(#nw, 3, "net worth days"); eq(nw[1].items, 500, "net worth backfills the first value")
+    eq(nw[2].value, 1700, "net worth adds items"); eq(nw[3].gold, 1100, "net worth gold part"); eq(nw[3].items, 700, "net worth items part")
+    eq(nw[3].change, 100, "net worth change")
+    eq(#W.NetWorth(d5, nil, NOW - 86400, NOW), 2, "net worth range")
+    local noItems = W.NetWorth({ gold = { ["A-R"] = { [u0] = 50 } }, worth = {} }, nil, nil, NOW)
+    eq(noItems[1].value, 50, "net worth without item snapshots")
+    -- recorder counting with fake containers
+    local bags = { [0] = { { itemID = 100, stackCount = 5 }, { itemID = 100, stackCount = 3 }, { itemID = 200 } }, [1] = { { itemID = 300, stackCount = 2 } } }
+    local counts = R.Count({ 0, 1, 2 }, function(b) if not bags[b] then error("no bag") end return #bags[b] end,
+      function(b, s) return bags[b][s] end)
+    eq(counts[100], 8, "bag stacks add up"); eq(counts[200], 1, "stack count defaults to 1"); eq(counts[300], 2, "second bag")
+    -- scans through the C_Container API
+    fresh()
+    C_Container = { GetContainerNumSlots = function(b) return bags[b] and #bags[b] or 0 end,
+      GetContainerItemInfo = function(b, s) return bags[b] and bags[b][s] end }
+    R.after = function(_, fn) fn() end
+    R.state.lastWorthT = 0
+    R.ScanBags()
+    eq(AHLEDGER_DB.inv["Hero-Realm"].bags[100], 8, "scan bags writes counts")
+    eq(AHLEDGER_DB.inv["Hero-Realm"].bank, nil, "bank not scanned while closed")
+    R.ScanBank(); eq(AHLEDGER_DB.inv["Hero-Realm"].bank, nil, "bank scan needs the window")
+    R.BankOpened(); eq(AHLEDGER_DB.inv["Hero-Realm"].bank ~= nil, true, "bank scanned when opened")
+    R.BankClosed(); eq(R.state.bankOpen, false, "bank closed")
+    R.state.mailOpen = false; R.ScanMail(); eq(AHLEDGER_DB.inv["Hero-Realm"].mail, nil, "mail not scanned while closed")
+    local oldInboxN = GetInboxNumItems
+    GetInboxNumItems = function() return 1 end
+    GetInboxItem = function(i, j) if j == 1 then return "Foo", 100, "tex", 4 end end
+    R.MailOpened(); eq(AHLEDGER_DB.inv["Hero-Realm"].mail[100], 4, "mail attachments counted")
+    GetInboxNumItems, GetInboxItem = oldInboxN, nil; R.MailClosed()
+    eq(AHLEDGER_DB.worth["Hero-Realm"] ~= nil, true, "scan records worth")
+    C_Container = nil; fresh()
+  end
+
   -- units per day and listed stock
   do
     local Q2 = A.Query
@@ -1006,16 +1080,16 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,hint", "compact lines and hint")
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint", "shift shows every line")
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint,owned", "shift shows every line")
   c.hint = false
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate", "hint setting off")
   c.hint = true; c.lines.rate = "off"; c.lines.net = "always"
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,net,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,sparks,sold,failed,bought,net,paid,postHint,owned", "all always, no hint")
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
-  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 9, true, "shift block within 10 lines with header")
+  eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 10, true, "shift block within 11 lines with header")
   eq(#T.BuildLines(none, nil, T.Defaults(), true, NOW), 0, "no data no lines")
   local line = T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), false, NOW)[1].text
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")

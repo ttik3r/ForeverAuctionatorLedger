@@ -145,10 +145,10 @@ function UI.CreateMarketView(parent, ctx)
     if isHeader then
       row.head:SetText(data.text:upper())
     elseif data.kind == "gold" then
-      row.icon.tex:SetTexture(data.key == M.WALLET_KEY and "Interface\\Icons\\INV_Misc_Bag_08" or "Interface\\Icons\\INV_Misc_Coin_01")
-      row.name:SetText(S.Color(data.key == M.WALLET_KEY and "Your gold" or "Your AH gold", "gold"))
+      row.icon.tex:SetTexture(data.icon)
+      row.name:SetText(S.Color(data.label, "gold"))
       local v = data.price
-      row.price:SetText(v and (data.key == M.WALLET_KEY and U.CoinsShort(v) or S.Signed(v)) or "")
+      row.price:SetText(v and (data.key == M.GOLD_KEY and S.Signed(v) or U.CoinsShort(v)) or "")
       row.pct:SetText("")
       row.pct24:SetText("")
     else
@@ -268,13 +268,16 @@ function UI.CreateMarketView(parent, ctx)
     local list = M.Watchlist(settings(), db, now)
     local pinnedSet = {}
     for _, k in ipairs(list) do pinnedSet[k] = true end
-    local gold = { kind = "gold", key = M.GOLD_KEY }
+    local gold = { kind = "gold", key = M.GOLD_KEY, label = "Your AH gold", icon = "Interface\\Icons\\INV_Misc_Coin_01" }
     local net = M.NetSeries(scoped(db, now), startT, now, M.Day0())
     gold.price = net[#net] and net[#net].cum or nil
-    local wallet = { kind = "gold", key = M.WALLET_KEY }
+    local wallet = { kind = "gold", key = M.WALLET_KEY, label = "Your gold", icon = "Interface\\Icons\\INV_Misc_Bag_08" }
     local ws = A.Wallet.Series(db, UI.state.char, nil, now)
     wallet.price = ws[#ws] and ws[#ws].value or nil
-    local rows = { gold, wallet, { kind = "header", text = "Watchlist" } }
+    local worth = { kind = "gold", key = M.WORTH_KEY, label = "Net worth", icon = "Interface\\Icons\\INV_Misc_Gem_Variety_01" }
+    local wn = A.Wallet.NetWorth(db, UI.state.char, nil, now)
+    worth.price = wn[#wn] and wn[#wn].value or nil
+    local rows = { gold, wallet, worth, { kind = "header", text = "Watchlist" } }
     for _, key in ipairs(list) do rows[#rows + 1] = rowFor(resolve(key, ours), startT, pinnedSet) end
     if #list == 0 then rows[#rows + 1] = { kind = "header", text = "Nothing pinned yet" } end
     local q = self.query or ""
@@ -444,11 +447,12 @@ function UI.CreateMarketView(parent, ctx)
     local db, now = A.DB.Get(), time()
     local startT = M.StartT(range(), now)
     local sel = self.sel
-    if sel == M.WALLET_KEY then
-      local spec, series = A.Chart.WalletSpec(db, UI.state.char, startT, now)
+    if sel == M.WALLET_KEY or sel == M.WORTH_KEY then
+      local worth = sel == M.WORTH_KEY
+      local spec, series = A.Chart.WalletSpec(db, UI.state.char, startT, now, worth)
       chart:SetData(spec)
-      nameFS:SetText(S.Color("Your gold", "gold"))
-      hicon.tex:SetTexture("Interface\\Icons\\INV_Misc_Bag_08")
+      nameFS:SetText(S.Color(worth and "Net worth" or "Your gold", "gold"))
+      hicon.tex:SetTexture(worth and "Interface\\Icons\\INV_Misc_Gem_Variety_01" or "Interface\\Icons\\INV_Misc_Bag_08")
       local R = A.Wallet.Summary(series)
       priceFS:SetText(R and U.CoinsShort(R.last) or S.Color("no data", "dim"))
       if R and R.diff ~= 0 then
@@ -457,12 +461,18 @@ function UI.CreateMarketView(parent, ctx)
         changeFS:SetText("")
       end
       local chars = A.Wallet.Chars(db, UI.state.char)
+      local lastP = series[#series]
       cell(1, "Now", R and U.CoinsShort(R.last))
       cell(2, "Change", R and S.Signed(R.diff))
       cell(3, "High", R and U.CoinsShort(R.high))
       cell(4, "Low", R and U.CoinsShort(R.low))
-      cell(5, "Characters", tostring(#chars))
-      cell(6, "Since", series[1] and date("%m/%d", series[1].t))
+      if worth then
+        cell(5, "Gold", lastP and U.CoinsShort(lastP.gold))
+        cell(6, "Items", lastP and U.CoinsShort(lastP.items))
+      else
+        cell(5, "Characters", tostring(#chars))
+        cell(6, "Since", series[1] and date("%m/%d", series[1].t))
+      end
       modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText("")
       chart.frame:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
       return
@@ -584,6 +594,12 @@ function UI.CreateMarketView(parent, ctx)
         lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.value, p.change }
       end
       return Q.CSV({ "Date", "Gold", "Change" }, lines)
+    end
+    if self.sel == M.WORTH_KEY then
+      for _, p in ipairs(A.Wallet.NetWorth(db, UI.state.char, startT, now)) do
+        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.value, p.gold, p.items, p.change }
+      end
+      return Q.CSV({ "Date", "Net worth", "Gold", "Items and auctions", "Change" }, lines)
     end
     if self.sel == M.GOLD_KEY then
       for _, p in ipairs(M.NetSeries(scoped(db, now), startT, now, M.Day0())) do

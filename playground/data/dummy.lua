@@ -178,7 +178,7 @@ function D.buildLedger(seed)
     if i.base < 3000 and it[2] ~= "Ruined Leather Scraps" then bought[#bought + 1] = i end
   end
   local db = { version = 1, nextId = 1, postings = {}, sales = {}, purchases = {}, failures = {}, costOverrides = {},
-    settings = {}, soldNotices = {}, seenMail = {}, pendingPurchase = {}, candles = {}, importedKeys = {}, gold = {} }
+    settings = {}, soldNotices = {}, seenMail = {}, pendingPurchase = {}, candles = {}, importedKeys = {}, gold = {}, inv = {}, worth = {} }
   local id = 0
   local NOW = PG.BASE
   local day0, today = D.day0(), D.today()
@@ -267,6 +267,21 @@ function D.buildLedger(seed)
       days[unixToday - ago] = g
     end
     db.gold[c] = days
+    -- holdings: a few of the traded items per character, and their value over the same days
+    local inv = { bags = {}, bank = {}, mail = {}, t = {} }
+    for k = 1, math.min(#sold, 8) do
+      inv.bags[sold[k].id] = 1 + math.floor(rnd() * 30)
+      if rnd() < 0.5 then inv.bank[sold[k].id] = 5 + math.floor(rnd() * 60) end
+      if rnd() < 0.2 then inv.mail[sold[k].id] = 1 + math.floor(rnd() * 8) end
+    end
+    inv.t.bags, inv.t.bank, inv.t.mail = NOW, NOW - DAY, NOW - 2 * DAY
+    db.inv[c] = inv
+    local w, wdays = (ci == 1 and 140 or 60) * 10000, {}
+    for ago = 89, 0, -1 do
+      w = math.max(10000, w + math.floor((rnd() - 0.45) * 40 * 10000))
+      wdays[unixToday - ago] = w
+    end
+    db.worth[c] = wdays
   end
   return db
 end

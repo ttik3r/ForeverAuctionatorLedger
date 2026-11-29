@@ -27,56 +27,90 @@ function W.Prune(db, now)
   end
 end
 
--- Characters with snapshots that the series covers: char alone, or every character not ignored.
-function W.Chars(db, char)
+-- Characters with snapshots in db[store] ("gold" or "worth") that a series covers: char alone, or
+-- every character not ignored.
+function W.Chars(db, char, store)
+  store = store or "gold"
   local out = {}
   if char then
-    if db.gold and db.gold[char] then out[1] = char end
+    if db[store] and db[store][char] then out[1] = char end
     return out
   end
-  for c in pairs(db.gold or {}) do
+  for c in pairs(db[store] or {}) do
     if not A.Query.IsIgnored(c) then out[#out + 1] = c end
   end
   table.sort(out)
   return out
 end
 
--- One point per day from max(startT, first snapshot) to today:
--- { uday, t, value, change (vs the day before, nil on the first point), chars = { [char] = copper } }.
-function W.Series(db, char, startT, now)
-  local chars = W.Chars(db, char)
+-- Every day from the first snapshot to today for db[store]: array { uday, value, chars }.
+local function full(db, store, char, now)
+  local chars = W.Chars(db, char, store)
   local first
   local sorted = {}
   for i, c in ipairs(chars) do
     local days = {}
-    for d in pairs(db.gold[c]) do days[#days + 1] = d end
+    for d in pairs(db[store][c]) do days[#days + 1] = d end
     table.sort(days)
     sorted[i] = days
     if days[1] and (not first or days[1] < first) then first = days[1] end
   end
   if not first then return {} end
   local today = W.DayOf(now)
-  local from = first
-  if startT then from = math.max(first, W.DayOf(startT)) end
-  if from > today then from = today end
-  local out, cursor, last = {}, {}, {}
+  local out, cursor = {}, {}
   for i = 1, #chars do cursor[i] = 1 end
   for d = first, today do
     local total, per = 0, {}
     for i, c in ipairs(chars) do
       local days = sorted[i]
       while days[cursor[i] + 1] and days[cursor[i] + 1] <= d do cursor[i] = cursor[i] + 1 end
-      local v = db.gold[c][days[cursor[i]]] or 0 -- before the first snapshot: the first value
+      local v = db[store][c][days[cursor[i]]] or 0 -- before the first snapshot: the first value
       total = total + v
       per[c] = v
     end
-    if d >= from then
-      out[#out + 1] = { uday = d, t = d * 86400, value = total,
-        change = last.value and (total - last.value) or nil, chars = #chars <= W.MAX_BREAKDOWN and per or nil }
-    end
-    last.value = total
+    out[#out + 1] = { uday = d, value = total, chars = #chars <= W.MAX_BREAKDOWN and per or nil }
   end
   return out
+end
+
+-- Points from the day of startT on, with t and change (vs the day before, nil on the very first day).
+local function cut(points, startT, now)
+  if #points == 0 then return {} end
+  local from = points[1].uday
+  if startT then from = math.max(from, W.DayOf(startT)) end
+  local today = W.DayOf(now)
+  if from > today then from = today end
+  local out = {}
+  for i, p in ipairs(points) do
+    if p.uday >= from then
+      p.t = p.uday * 86400
+      p.change = points[i - 1] and (p.value - points[i - 1].value) or nil
+      out[#out + 1] = p
+    end
+  end
+  return out
+end
+
+-- Gold per day from max(startT, first snapshot) to today:
+-- { uday, t, value, change, chars = { [char] = copper } }.
+function W.Series(db, char, startT, now)
+  return cut(full(db, "gold", char, now), startT, now)
+end
+
+-- Net worth per day: gold plus the value of holdings and open auctions (db.worth, see
+-- Ledger/Inventory.lua). Days before the first value snapshot use that first value, like a new
+-- alt. Points add gold and items.
+function W.NetWorth(db, char, startT, now)
+  local g, it = full(db, "gold", char, now), full(db, "worth", char, now)
+  local byDay = {}
+  for _, p in ipairs(it) do byDay[p.uday] = p.value end
+  local firstItems = it[1] and it[1].value or 0
+  local firstDay = it[1] and it[1].uday
+  for _, p in ipairs(g) do
+    local items = byDay[p.uday] or ((firstDay and p.uday < firstDay) and firstItems or 0)
+    p.gold, p.items, p.value, p.chars = p.value, items, p.value + items, nil
+  end
+  return cut(g, startT, now)
 end
 
 -- High, low and first/last value of a series: { high, low, first, last, diff, pct }.

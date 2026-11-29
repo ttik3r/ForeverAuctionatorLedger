@@ -175,4 +175,14 @@ function IS.Hint(db, item, now)
   end) or nil
 end
 
+-- Holdings of an item across characters (Inventory.Owned) and the list of known characters.
+function IS.Owned(db, itemID, now)
+  local v = IS.Cached("o|" .. itemID, now, function()
+    local chars = {}
+    for c in pairs(db.inv or {}) do chars[#chars + 1] = c end
+    return { owned = A.Inventory.Owned(db, itemID, now, A.Util.Char()) or false, chars = chars }
+  end)
+  return v.owned or nil, v.chars
+end
+
 A.Data.Subscribe(IS.Invalidate)

@@ -19,6 +19,7 @@ T.LINES = {
   { key = "net", label = "Net per unit", def = "shift" },
   { key = "paid", label = "Paid and profit per unit", def = "shift" },
   { key = "postHint", label = "Post price hint (90 days)", def = "shift" },
+  { key = "owned", label = "Owned by your characters", def = "shift" },
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
@@ -224,6 +225,23 @@ end
 
 function builders.postHint(S) return T.HintText(S.hint) end
 
+-- "Owned 14: Aldric 6, Brynna 8" (units in bags, bank, mail and on the AH); at most 4 characters.
+T.OWNED_CHARS = 4
+function T.OwnedText(o, allChars)
+  if not o or o.total <= 0 then return nil end
+  local parts = {}
+  for i, e in ipairs(o.chars) do
+    if i > T.OWNED_CHARS then
+      parts[#parts + 1] = C_GREY .. "+" .. (#o.chars - T.OWNED_CHARS) .. " more" .. C_END
+      break
+    end
+    parts[#parts + 1] = A.Inventory.ShortName(e.char, allChars) .. " " .. e.total
+  end
+  return string.format("%sOwned%s %d: %s", C_GREY, C_END, o.total, table.concat(parts, ", "))
+end
+
+function builders.owned(S) return T.OwnedText(S.owned, S.ownedChars) end
+
 -- Is a line with this mode shown while shift is (not) held?
 function T.Visible(mode, shift)
   return mode == "always" or (mode == "shift" and shift == true)
@@ -256,7 +274,12 @@ function T.Gather(item, dbKey, cfg, now)
   now = now or time()
   local S = IS.Stats(A.DB.Get(), item, cfg.period, now)
   local Mk = IS.MarketFor(dbKey, cfg.period, cfg, now)
-  if cfg.lines.postHint ~= "off" then S = setmetatable({ hint = IS.Hint(A.DB.Get(), item, now) }, { __index = S }) end
+  local extra = {}
+  if cfg.lines.postHint ~= "off" then extra.hint = IS.Hint(A.DB.Get(), item, now) end
+  if cfg.lines.owned ~= "off" and item.itemID then
+    extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now)
+  end
+  if next(extra) then S = setmetatable(extra, { __index = S }) end
   return S, Mk
 end
 
@@ -267,6 +290,7 @@ function T.Sample(now)
     rate = 0.75, perDay = 1.7, lastSoldT = now - 7200, lastSoldUnit = 125000, lastBoughtT = now - 3 * 86400,
     lastBoughtUnit = 78000, netPerUnit = 34000, cost = 80000, costSource = "purchases",
     profitPerUnit = 34000, profitPct = 42.5, hasTrades = true,
+    owned = { total = 14, chars = { { char = "Aldric-Realm", total = 6 }, { char = "Brynna-Realm", total = 8 } } },
     hint = { price = 125000, low = 100000, high = 140000, n = 12, hours = 6, atOrBelow = { rate = 0.9, units = 20 }, above = { rate = 0.4, units = 10 } } }
   local Mk = { enough = true, n = 7, pct = 12.3, dir = "up", prices = { 100, 104, 103, 109, 111, 108, 115 },
     volumes = { 12, 10, 9, 7, 6, 4, 3 }, listedNow = 3, avgListed = 7.3, lowSupply = false }
