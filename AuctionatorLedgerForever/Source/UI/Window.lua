@@ -47,7 +47,6 @@ local function create()
   f:SetScript("OnDragStart", f.StartMoving)
   f:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing(); savePosition(self)
-    if UI.RepositionSettings then UI.RepositionSettings() end
   end)
   pcall(ButtonFrameTemplate_HidePortrait, f)
   pcall(ButtonFrameTemplate_HideButtonBar, f)
@@ -91,11 +90,10 @@ function UI.Toggle()
   if f:IsShown() then f:Hide() else f:Show() end
 end
 
--- Window and panel back to the centre of the screen (the panel is docked to the window).
+-- Window back to the centre of the screen.
 function UI.ResetPosition()
   UI.Settings().window = nil
   if window then restorePosition(window) end
-  if UI.RepositionSettings then UI.RepositionSettings() end
 end
 
 -- Apply settings.scale: the window and every view that scales itself (the Auction House tab). The
@@ -115,7 +113,6 @@ function UI.ApplyScale()
   for _, v in ipairs(UI.views or {}) do
     if v.scaleView then v.frame:SetScale(scale) end
   end
-  if UI.RepositionSettings then UI.RepositionSettings() end
 end
 
 -- Key binding target (Bindings.xml).

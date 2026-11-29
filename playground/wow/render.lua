@@ -139,6 +139,8 @@ local function texStyle(t)
   if fl:find("white8x8", 1, true) then return "solid" end
   -- tiled Blizzard backgrounds: drawn as dark slate noise
   if fl:find("ui%-background%-rock") or fl:find("dialogbox%-background") then return "slate" end
+  if fl:find("media\\cog", 1, true) then return "cog" end
+  if fl:find("media\\logo", 1, true) then return "logo" end
   if fl:find("inv_misc_coin", 1, true) then return "coin" end
   if fl:find("sortarrow", 1, true) then return "arrow" end
   if fl:find("plusbutton", 1, true) then return "plus" end

@@ -289,7 +289,7 @@ function Frame:SetFrameLevel(l)
   PG.touch()
 end
 function Frame:GetFrameLevel() return self._level or 0 end
-function Frame:Raise() self._level = (self._level or 0) + 1; PG.touch() end
+function Frame:Raise() self:SetFrameLevel((self._level or 0) + 1) end -- children follow, as in the client
 function Frame:EnableMouse(b) self._mouse = b ~= false end
 function Frame:IsMouseEnabled() return self._mouse == true end
 function Frame:EnableMouseWheel(b) self._wheel = b ~= false end

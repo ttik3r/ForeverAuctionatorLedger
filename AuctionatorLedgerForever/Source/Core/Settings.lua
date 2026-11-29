@@ -1,6 +1,6 @@
 -- Settings logic shared by the docked settings panel and the Blizzard Options page: UI scale and
 -- text size choices, section state, reset to defaults, key-binding strings and the confirm popups.
--- Pure data and helpers; the UI lives in UI/SettingsPanel.lua and UI/Options.lua.
+-- Pure data and helpers; the UI lives in UI/SettingsPage.lua and UI/Options.lua.
 local A = AHLedger
 local SE = {}
 A.Settings = SE
@@ -19,19 +19,31 @@ SE.TEXT_SIZES = {
 }
 SE.DEFAULT_TEXT_SIZE = "normal"
 
--- Collapsible sections of the settings panel, in order. Display starts open.
+-- Sections of the Settings page, in list order: icon file and the one-line description under the title.
 SE.SECTIONS = {
-  { key = "display", label = "Display" },
-  { key = "general", label = "General" },
-  { key = "tooltips", label = "Tooltips" },
-  { key = "recorder", label = "Price recorder" },
-  { key = "characters", label = "Characters" },
-  { key = "data", label = "Data" },
+  { key = "display", label = "Display", icon = "Interface\\Icons\\INV_Misc_Eye_01",
+    desc = "Skin, window scale and text size. The skin applies after /reload." },
+  { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
+    desc = "What opens first, the default range, the minimap button and the Auction House tab." },
+  { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
+    desc = "The Ledger block on item tooltips: when it shows and which lines it has." },
+  { key = "recorder", label = "Price recorder", icon = "Interface\\Icons\\INV_Misc_Book_09",
+    desc = "Price history kept after each Auctionator scan." },
+  { key = "characters", label = "Characters", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
+    desc = "Characters left out of totals, lists and tooltips." },
+  { key = "data", label = "Data", icon = "Interface\\Icons\\INV_Misc_Bag_08",
+    desc = "Import, export and erase your records." },
 }
-local DEFAULT_OPEN = { display = true }
+SE.DEFAULT_SECTION = "display"
 
--- Panel state that survives "Reset to defaults".
-local KEEP = { settingsOpen = true, settingsSections = true }
+-- Valid section key for a stored value.
+function SE.SectionKey(key)
+  for _, d in ipairs(SE.SECTIONS) do if d.key == key then return key end end
+  return SE.DEFAULT_SECTION
+end
+
+-- Page state that survives "Reset to defaults".
+local KEEP = { settingsSection = true }
 
 function SE.Scale(s)
   local v = tonumber(s and s.scale)
@@ -57,17 +69,6 @@ function SE.TextOffset(s) return SE.TextSize(s).offset end
 
 function SE.SetTextSize(s, key)
   s.textSize = (key and key ~= SE.DEFAULT_TEXT_SIZE) and key or nil
-end
-
-function SE.SectionOpen(s, key)
-  local v = s.settingsSections and s.settingsSections[key]
-  if v == nil then return DEFAULT_OPEN[key] and true or false end
-  return v and true or false
-end
-
-function SE.SetSectionOpen(s, key, open)
-  s.settingsSections = s.settingsSections or {}
-  s.settingsSections[key] = open and true or false
 end
 
 -- Back to defaults, in place (other code holds the table): every setting except the panel state is

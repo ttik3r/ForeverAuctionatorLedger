@@ -19,6 +19,8 @@ local PAGES = {
   { key = "stats", label = "Stats", make = "CreateStatsPage" },
 }
 UI.PAGES = PAGES
+-- Not a nav tab: opened by the cog button (UI.ToggleSettings).
+local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsPage" }
 
 -- opts.onTitle(text): called with the title for the current page.
 -- opts.dock: frame the settings panel attaches beside (the window or the AH frame); the panel is a
@@ -68,34 +70,38 @@ function UI.CreateLedgerView(parent, opts)
     prev = tab
   end
 
-  -- Gear menu: Settings, Import Journalator, Export CSV of the current page.
-  local gear = S.Button(nav, "", 28, BH, function(self)
-    UI.OpenMenu(self, function(_, root)
-      local ok, why = A.JImport.Available()
-      root:CreateButton("Settings", function() UI.ToggleSettings(view) end)
-      root:CreateButton(ok and "Import Journalator history" or "Import Journalator history (not available)",
-        function() A.JImport.Run() end)
-      root:CreateDivider()
-      local label = "Export CSV"
-      for _, p in ipairs(PAGES) do if p.key == view.page then label = "Export CSV: " .. p.label end end
-      root:CreateButton(label, function() view:Export() end)
-    end)
-  end)
+  -- Cog: opens the Settings page; click again (or any nav tab) to leave it.
+  local gear = S.Button(nav, "", 28, BH, function() UI.ToggleSettings(view) end)
   view.gear = gear
   gear:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5)
   gear.icon = gear:CreateTexture(nil, "ARTWORK")
-  gear.icon:SetSize(15, 15)
+  gear.icon:SetSize(16, 16)
   gear.icon:SetPoint("CENTER", gear, "CENTER", 0, 0)
-  gear.icon:SetTexture("Interface\\Icons\\Trade_Engineering")
-  gear.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  gear.icon:SetTexture(UI.COG) -- white cog with alpha, tinted to the theme
+  gear.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
   gear:SetScript("OnEnter", function(self)
+    gear.icon:SetVertexColor(C.text[1], C.text[2], C.text[3])
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-    GameTooltip:SetText("Menu")
-    GameTooltip:AddLine("Settings, Journalator import, CSV export", 0.8, 0.8, 0.8)
+    GameTooltip:SetText("Settings")
+    GameTooltip:AddLine("Skin, tooltips, recorder, characters and data", 0.8, 0.8, 0.8)
     GameTooltip:Show()
   end)
-  gear:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  gear:SetScript("OnLeave", function()
+    gear.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
+    if GameTooltip then GameTooltip:Hide() end end)
+
+  -- CSV export of the current page.
+  local csv = S.Button(nav, "CSV", 46, BH, function() view:Export() end)
+  csv:SetPoint("RIGHT", gear, "LEFT", -6, 0)
+  csv:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Export CSV of this page")
+    GameTooltip:Show()
+  end)
+  csv:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  view.csv = csv
 
   -- Filters: character and realm in one menu.
   local filters = S.Button(nav, "Filters", 78, BH, function(self)
@@ -121,7 +127,7 @@ function UI.CreateLedgerView(parent, opts)
       end
     end)
   end)
-  filters:SetPoint("RIGHT", gear, "LEFT", -6, 0)
+  filters:SetPoint("RIGHT", csv, "LEFT", -6, 0)
   view.filters = filters
 
   -- Global range: one setting for every page.
@@ -139,7 +145,9 @@ function UI.CreateLedgerView(parent, opts)
   local body = CreateFrame("Frame", nil, f)
   body:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(NAV_H + 8))
   body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
-  for _, p in ipairs(PAGES) do
+  local built = { unpack(PAGES) }
+  built[#built + 1] = SETTINGS
+  for _, p in ipairs(built) do
     local ok, page = pcall(UI[p.make], body, ctx)
     if ok and page then
       page.frame:SetAllPoints(body)
@@ -147,20 +155,27 @@ function UI.CreateLedgerView(parent, opts)
       view.pages[p.key] = page
     else
       UI.LogOnce("page-" .. p.key, "the " .. p.label .. " page could not be built: " .. tostring(page))
-      view.tabs[p.key]:Hide()
+      if view.tabs[p.key] then view.tabs[p.key]:Hide() end
     end
   end
   view.market = view.pages.market
 
   function view:SetPage(key, arg)
     if not self.pages[key] then return end
+    if key ~= "settings" then self.prev = key end
     self.page = key
     for k, page in pairs(self.pages) do page.frame:SetShown(k == key) end
     for k, tab in pairs(self.tabs) do tab:SetSelected(k == key) end
+    gear:SetSelected(key == "settings")
     if opts.onTitle then
-      for _, p in ipairs(PAGES) do if p.key == key then opts.onTitle(ADDON_TITLE .. " - " .. p.label) end end
+      for _, p in ipairs(built) do if p.key == key then opts.onTitle(ADDON_TITLE .. " - " .. p.label) end end
     end
     if key == "market" and arg then self.pages.market:Select(arg) else self:Refresh() end
+  end
+
+  -- Back from Settings to the page that was open before.
+  function view:CloseSettings()
+    self:SetPage(self.pages[self.prev] and self.prev or "desk")
   end
 
   function view:Export()
@@ -180,6 +195,8 @@ function UI.CreateLedgerView(parent, opts)
     local n = (UI.state.char and 1 or 0) + (UI.state.house and 1 or 0)
     filters:SetText(n > 0 and ("Filters (" .. n .. ")") or "Filters")
     filters:SetSelected(n > 0)
+    local pg = self.pages[self.page]
+    csv:SetEnabled(pg and pg.Export and true or false)
     local page = self.pages[self.page]
     if page then
       local ok, err = pcall(page.Refresh, page)
@@ -187,10 +204,7 @@ function UI.CreateLedgerView(parent, opts)
     end
   end
 
-  f:SetScript("OnShow", function()
-    view:Refresh()
-    if view.dock and UI.SyncSettings then UI.SyncSettings(view) end
-  end)
+  f:SetScript("OnShow", function() view:Refresh() end)
   A.Data.Subscribe(function() view:Refresh() end)
   local want = UI.Settings().defaultTab
   view:SetPage(view.pages[want] and want or "desk")
