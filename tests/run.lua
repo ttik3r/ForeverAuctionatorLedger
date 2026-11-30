@@ -2382,6 +2382,39 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   ms = { activityView = "other" }; A.DB.MigrateSettings(ms); eq(ms.activityView, "other", "activityView other kept")
 end
 
+do -- gold flow by source (AHL-41)
+  local O, OG = A.Other, A.OtherGold
+  fresh()
+  local db = AHLEDGER_DB
+  local GF = A.StatsMore.GoldFlow
+  local e0 = GF(db, "all", nil, NOW)
+  eq(#e0.rows, 1 + #O.KINDS, "goldflow empty keeps one row per source"); eq(e0.total.inn, 0, "goldflow empty total in")
+  eq(e0.rows[1].key, "ah", "goldflow AH first"); eq(e0.rows[2].key, O.KINDS[1].key, "goldflow kinds in KINDS order")
+  db.sales[#db.sales + 1] = { id = 1, t = NOW - 100, qty = 1, gross = 1000, cut = 50, depositBack = 20, itemName = "X", char = "Hero-Realm" }
+  db.purchases[#db.purchases + 1] = { id = 2, t = NOW - 100, qty = 1, price = 300, itemName = "Y", char = "Hero-Realm" }
+  db.sales[#db.sales + 1] = { id = 3, t = NOW - 100, qty = 1, gross = 500, cut = 0, itemName = "Z", char = "Alt-Realm" }
+  local function rec(kind, amount, ago, char) OG.Add({ kind = kind, amount = amount, t = NOW - ago, char = char or "Hero-Realm", source = "s" }) end
+  rec("quest", 1000, 100); rec("quest", 200, 120); rec("loot", 50, 200); rec("mail", -30, 300, "Alt-Realm"); rec("trade", 400, 40 * 86400)
+  local g = GF(db, "30d", nil, NOW)
+  local T = Q.Totals(db, "30d", nil, NOW)
+  eq(g.rows[1].inn, T.inflow, "goldflow AH in is Totals.inflow"); eq(g.rows[1].out, T.outflow, "goldflow AH out is Totals.outflow")
+  eq(g.rows[1].net, T.net, "goldflow AH net")
+  local by = {}; for _, r in ipairs(g.rows) do by[r.key] = r end
+  eq(by.quest.inn, 1200, "goldflow quest summed"); eq(by.quest.count, 2, "goldflow quest count"); eq(by.loot.inn, 50, "goldflow loot")
+  eq(by.mail.out, 30, "goldflow mail out"); eq(by.mail.net, -30, "goldflow mail net"); eq(by.trade.inn, 0, "goldflow range excludes old trade")
+  eq(g.total.inn, T.inflow + 1250, "goldflow total in"); eq(g.total.out, T.outflow + 30, "goldflow total out")
+  eq(g.total.net, g.total.inn - g.total.out, "goldflow total net")
+  local al = GF(db, "all", nil, NOW); local alby = {}; for _, r in ipairs(al.rows) do alby[r.key] = r end
+  eq(alby.trade.inn, 400, "goldflow all-time includes old trade")
+  local c = GF(db, "30d", "Alt-Realm", NOW)
+  eq(c.rows[1].inn, 500, "goldflow char filter AH"); eq(c.total.out, 30, "goldflow char filter total out")
+  db.settings.ignoredChars = { ["Alt-Realm"] = true }
+  local ig = GF(db, "30d", nil, NOW)
+  eq(ig.total.out, T.outflow, "goldflow leaves ignored characters out")
+  db.settings.ignoredChars = nil
+  eq(A.StatsMore.Overview(db, "30d", nil, NOW).allNet, g.total.net, "overview allNet")
+end
+
 do -- never assign Blizzard globals (taint): only our own names may be written
   local allowed = { AHLEDGER_DB = true, AHLedger = true, SLASH_AHLEDGER1 = true,
     AHLedgerTabFrameMixin = true, AHLedger_ToggleWindow = true,
