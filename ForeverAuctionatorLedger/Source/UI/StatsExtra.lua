@@ -68,13 +68,13 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     local hl = b:GetHighlightTexture()
     if hl then S.Track(hl, function(t) t:SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4]) end) end
     b.label = S.Label(b, label, C.muted)
-    b.label:SetPoint("TOPLEFT", b, "TOPLEFT", 8, -7)
+    b.label:SetPoint("TOPLEFT", b, "TOPLEFT", 8, -6)
     b.label:SetPoint("RIGHT", b, "RIGHT", -6, 0)
     b.value = S.Text(b, S.FONT_TITLE, "LEFT", C.text)
-    b.value:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -5)
+    b.value:SetPoint("TOPLEFT", b.label, "BOTTOMLEFT", 0, -3)
     b.value:SetPoint("RIGHT", b, "RIGHT", -6, 0)
     b.sub = S.Text(b, S.FONT_LABEL, "LEFT", C.dim)
-    b.sub:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 8, 6)
+    b.sub:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 8, 5)
     b.sub:SetPoint("RIGHT", b, "RIGHT", -6, 0)
     if onClick then b:SetScript("OnClick", onClick) end
     return b
@@ -100,7 +100,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
 
   -- ## Overview ---------------------------------------------------------------------------
   local ov = section("overview")
-  local CELL_H, HEAD_H, ROW_GAP = 62, 16, 10
+  local CELL_H, HEAD_H, ROW_GAP = 62, 16, 8
 
   local function perDay(r)
     if not r then return dash(), nil end
@@ -123,7 +123,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { title = "Money", cells = {
       { "Net", "money", function(o) return S.Signed(o.net), plural(o.activeDays, "active day", "active days") end },
       { "Gross", "money", function(o) return inn(o.gross), o.cut > 0 and ("cut " .. U.CoinsShort(o.cut)) or nil end },
-      { "Avg net / day", "money", function(o) return o.avgNetPerDay and S.Signed(o.avgNetPerDay) or dash(), nil end },
+      { "Net / day", "money", function(o) return o.avgNetPerDay and S.Signed(o.avgNetPerDay) or dash(), nil end },
       { "Biggest sale", "records", function(o)
           local b = o.biggestSale
           return b and inn(b.gross) or dash(), b and b.name or nil
@@ -137,7 +137,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       { "Sale rate", "listings", function(o)
           return o.saleRate and tint(pctText(o.saleRate), rateColor(o.saleRate)) or dash(), plural(o.posts, "post", "posts")
         end },
-      { "Avg time to sell", "tts", function(o)
+      { "Time to sell", "tts", function(o)
           return duration(o.avgTimeToSell), o.medianTimeToSell and ("median " .. duration(o.medianTimeToSell) .. cov(o)) or nil
         end, function(o)
           return "Time to sell", { "Average " .. duration(o.avgTimeToSell), "Median " .. duration(o.medianTimeToSell),
@@ -147,7 +147,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { title = "Fees and losses", cells = {
       { "AH cut", "fees", function(o) return out(o.cut), o.cutPct and (pctText(o.cutPct, 1) .. " of gross") or nil end },
       { "Deposits lost", "losses", function(o) return out(o.depositLost), o.depositLostPct and (pctText(o.depositLostPct, 1) .. " of gross") or nil end },
-      { "Expired / cancelled", "losses", function(o)
+      { "Exp / canc", "losses", function(o)
           return o.expiredCount .. " / " .. o.cancelledCount, plural(o.expiredQty + o.cancelledQty, "unit", "units") .. " lost"
         end },
       { "Relists / sale", "tts", function(o)
@@ -163,24 +163,24 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         end },
     } },
     { title = "Patterns", cells = {
-      { "Best item / day", "perday", function(o) return perDay(o.bestItem) end, perDayTip("bestItem", "Best item per day") },
-      { "Worst item / day", "perday", function(o) return perDay(o.worstItem) end, perDayTip("worstItem", "Worst item per day") },
-      { "Best post hour", "besttimes", function(o)
+      { "Best item", "perday", function(o) return perDay(o.bestItem) end, perDayTip("bestItem", "Best item per day") },
+      { "Worst item", "perday", function(o) return perDay(o.worstItem) end, perDayTip("worstItem", "Worst item per day") },
+      { "Post hour", "besttimes", function(o)
           local b = o.bestPostHour
           if b then return tint(hourText(b.index), "gold"), pctText(b.saleRate) .. " sold" end
           if o.peakSaleHour then return tint(hourText(o.peakSaleHour), "gold"), "by sales" end
           return dash(), nil
         end },
-      { "Best post day", "besttimes", function(o)
+      { "Post day", "besttimes", function(o)
           local b = o.bestPostWeekday
           if b then return tint(b.label, "gold"), pctText(b.saleRate) .. " sold" end
           if o.peakSaleWeekday then return tint(A.Stats.WEEKDAYS[o.peakSaleWeekday], "gold"), "by sales" end
           return dash(), nil
         end },
-      { "Longest streak", "records", function(o)
+      { "Streak", "records", function(o)
           return o.streak and o.streak > 0 and plural(o.streak, "day", "days") or dash(), "days with a sale"
         end },
-      { "Top character", "chars", function(o)
+      { "Top char", "chars", function(o)
           local c, t = o.topChar, o.topTag
           return c and c.name:match("^[^-]+") or dash(), t and ("tag " .. t.name) or (c and U.CoinsShort(c.net)) or nil
         end, function(o)
@@ -193,19 +193,21 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     } },
   }
 
-  ov.cells = {}
+  local FULL = { ["Time to sell"] = "Average time to sell", ["Exp / canc"] = "Expired / cancelled listings",
+    ["Best item"] = "Best item per day", ["Worst item"] = "Worst item per day", ["Post hour"] = "Best hour to post",
+    ["Post day"] = "Best weekday to post", ["Streak"] = "Longest sale streak", ["Top char"] = "Top character",
+    ["Net / day"] = "Average net per active day", ["Relists / sale"] = "Relists per sale" }
+
+  ov.cells, ov.heads, ov.grids = {}, {}, {}
   for ri, rd in ipairs(rowsDef) do
-    local y = (ri - 1) * (HEAD_H + CELL_H + ROW_GAP)
     local head = S.Text(ov, S.FONT_LABEL, "LEFT", C.accent)
-    head:SetPoint("TOPLEFT", ov, "TOPLEFT", 2, -y)
     head:SetText(rd.title:upper())
     local row = CreateFrame("Frame", nil, ov)
-    row:SetPoint("TOPLEFT", ov, "TOPLEFT", 0, -(y + HEAD_H))
-    row:SetPoint("TOPRIGHT", ov, "TOPRIGHT", 0, -(y + HEAD_H))
-    row:SetHeight(CELL_H)
+    ov.heads[ri], ov.grids[ri] = head, row
     local cells = {}
     for ci, d in ipairs(rd.cells) do
       local cell = newCell(row, d[1], function() page:Select(d[2]) end)
+      if ri == 4 then cell.value:SetFontObject(S.FONT_NORMAL) end
       cell.def = d
       cell:SetScript("OnEnter", function(self)
         local o = page.overview
@@ -214,7 +216,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         if d[4] then title, lines = d[4](o) end
         lines = lines or {}
         lines[#lines + 1] = tint("Click for details", "dim")
-        tip(self, title or d[1], lines)
+        tip(self, title or FULL[d[1]] or d[1], lines)
       end)
       cell:SetScript("OnLeave", hideTip)
       cells[ci] = cell
@@ -222,6 +224,24 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     end
     layoutCells(row, cells)
   end
+  -- Cell height follows the room (62 down to 50) so four rows plus the hint always fit.
+  local function layoutGrid()
+    local h = ov:GetHeight()
+    local cellH = CELL_H
+    if h and h > 0 then cellH = math.max(50, math.min(62, math.floor((h - 18 - 4 * (HEAD_H + ROW_GAP)) / 4))) end
+    for ri = 1, #rowsDef do
+      local y = (ri - 1) * (HEAD_H + cellH + ROW_GAP)
+      ov.heads[ri]:ClearAllPoints()
+      ov.heads[ri]:SetPoint("TOPLEFT", ov, "TOPLEFT", 2, -y)
+      local row = ov.grids[ri]
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", ov, "TOPLEFT", 0, -(y + HEAD_H))
+      row:SetPoint("TOPRIGHT", ov, "TOPRIGHT", 0, -(y + HEAD_H))
+      row:SetHeight(cellH)
+    end
+  end
+  ov:SetScript("OnSizeChanged", layoutGrid)
+  layoutGrid()
   local ovHint = S.Text(ov, S.FONT_DISABLE_SMALL, "LEFT")
   ovHint:SetPoint("BOTTOMLEFT", ov, "BOTTOMLEFT", 2, 0)
   ovHint:SetText("Click a number to open its section.")
@@ -541,7 +561,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "net", title = "Net", width = 80, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
     { key = "soldQty", title = "Sold", width = 48, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
     { key = "posts", title = "Posts", width = 50, align = "RIGHT", text = function(r) return tostring(r.posts) end },
-    { key = "failed", title = "Exp / canc", width = 74, align = "RIGHT", text = function(r) return r.expiredCount .. " / " .. r.cancelledCount end },
+    { key = "failed", title = "Failed", width = 74, align = "RIGHT", text = function(r) return r.expiredCount .. " / " .. r.cancelledCount end },
     { key = "avgSale", title = "Avg sale", width = 74, align = "RIGHT", text = function(r) return money(r.avgSale) end },
     { key = "saleRate", title = "Sale rate", width = 100, kind = "bar", value = function(r) return r.saleRate end },
   }, { sortKey = "gross", sortAsc = false, rowH = 28,
