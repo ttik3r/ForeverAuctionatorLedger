@@ -2448,31 +2448,31 @@ end
 do
   local U = A.Util
   local oName, oRealm, oFull = UnitName, GetRealmName, UnitFullName
-  local nm, rl = "Ttiker", ""
+  local nm, rl = "Aldric", ""
   UnitName = function() return nm end
   GetRealmName = function() return rl end
   UnitFullName = nil
   AHLEDGER_DB = nil; A.DB.Init(); U.ResetCharCache()
   eq(U.Char():sub(-1) ~= "-", true, "unprimed empty realm: no trailing dash")
   eq(U.House():sub(1, 1) ~= "-", true, "unprimed empty realm: house has no leading dash")
-  nm, rl = "Ttiker Broadshield", "PvP"
-  eq(U.Char(), "Ttiker Broadshield-PvP", "full key")
+  nm, rl = "Aldric Stonehand", "PvP"
+  eq(U.Char(), "Aldric Stonehand-PvP", "full key")
   eq(U.House(), "PvP-Alliance", "full house")
-  nm, rl = "Ttiker", ""
-  eq(U.Char(), "Ttiker Broadshield-PvP", "empty realm uses cached key")
+  nm, rl = "Aldric", ""
+  eq(U.Char(), "Aldric Stonehand-PvP", "empty realm uses cached key")
   eq(U.House(), "PvP-Alliance", "empty realm uses cached house")
-  nm, rl = "Ttiker", "PvP"
-  eq(U.Char(), "Ttiker Broadshield-PvP", "surname wins over bare first name")
-  eq(AHLEDGER_DB.lastChar, "Ttiker Broadshield-PvP", "key persisted")
-  U.ResetCharCache(); nm, rl = "Ttiker", ""
-  eq(U.Char(), "Ttiker Broadshield-PvP", "saved key used after reload")
-  nm, rl = "Ttiker", "Broadshield"
-  eq(U.Char(), "Ttiker Broadshield-PvP", "surname answered as realm keeps the full key")
-  eq(AHLEDGER_DB.lastChar, "Ttiker Broadshield-PvP", "bogus key not persisted")
-  U.ResetCharCache(); nm, rl = "Ttiker", "Broadshield"
-  eq(U.Char(), "Ttiker Broadshield-PvP", "surname as realm after reload uses saved key")
+  nm, rl = "Aldric", "PvP"
+  eq(U.Char(), "Aldric Stonehand-PvP", "surname wins over bare first name")
+  eq(AHLEDGER_DB.lastChar, "Aldric Stonehand-PvP", "key persisted")
+  U.ResetCharCache(); nm, rl = "Aldric", ""
+  eq(U.Char(), "Aldric Stonehand-PvP", "saved key used after reload")
+  nm, rl = "Aldric", "Stonehand"
+  eq(U.Char(), "Aldric Stonehand-PvP", "surname answered as realm keeps the full key")
+  eq(AHLEDGER_DB.lastChar, "Aldric Stonehand-PvP", "bogus key not persisted")
+  U.ResetCharCache(); nm, rl = "Aldric", "Stonehand"
+  eq(U.Char(), "Aldric Stonehand-PvP", "surname as realm after reload uses saved key")
   U.ResetCharCache(); nm, rl = "Other Guy", ""
-  eq(U.Char():sub(-1) ~= "-" and U.Char() ~= "Ttiker Broadshield-PvP", true, "saved key ignored for another character")
+  eq(U.Char():sub(-1) ~= "-" and U.Char() ~= "Aldric Stonehand-PvP", true, "saved key ignored for another character")
   UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull
   U.ResetCharCache()
 end
@@ -2481,56 +2481,56 @@ end
 do
   local function mk()
     return {
-      sales = { { id = 1, char = "Ttiker-", house = "-Alliance" }, { id = 2, char = "Ttiker Broadshield-PvP", house = "PvP-Alliance" } },
-      purchases = { { id = 3, char = "Ttiker-", house = "PvP-Alliance" } },
-      failures = { { id = 4, char = "Morgan Stankley-PvP", house = "PvP-Horde" } },
-      other = { { id = 5, char = "Ttiker-", house = "-Alliance" }, { id = 6, char = "Ghost-", house = "-Neutral" } },
-      pendingPurchase = { { char = "Ttiker-" } },
-      postings = { [7] = { id = 7, char = "Ttiker-", house = "-Alliance", state = "open" } },
-      archive = { ["2026-01"] = { sales = { { char = "Ttiker-" } }, purchases = {}, failures = {}, postings = {} } },
-      inv = { ["Ttiker-"] = { bags = { [1] = 5 }, t = { bags = 200 } },
-              ["Ttiker Broadshield-PvP"] = { bags = { [1] = 1 }, mail = { [2] = 2 }, t = { bags = 100, mail = 100 } } },
-      worth = { ["Ttiker-"] = { [10] = 50, [11] = 70 }, ["Ttiker Broadshield-PvP"] = { [10] = 60, [12] = 5 } },
-      gold = { ["Ttiker-"] = { [10] = 9 } },
-      settings = { ignoredChars = { ["Ttiker-"] = true } },
+      sales = { { id = 1, char = "Aldric-", house = "-Alliance" }, { id = 2, char = "Aldric Stonehand-PvP", house = "PvP-Alliance" } },
+      purchases = { { id = 3, char = "Aldric-", house = "PvP-Alliance" } },
+      failures = { { id = 4, char = "Brynna Vale-PvP", house = "PvP-Horde" } },
+      other = { { id = 5, char = "Aldric-", house = "-Alliance" }, { id = 6, char = "Ghost-", house = "-Neutral" } },
+      pendingPurchase = { { char = "Aldric-" } },
+      postings = { [7] = { id = 7, char = "Aldric-", house = "-Alliance", state = "open" } },
+      archive = { ["2026-01"] = { sales = { { char = "Aldric-" } }, purchases = {}, failures = {}, postings = {} } },
+      inv = { ["Aldric-"] = { bags = { [1] = 5 }, t = { bags = 200 } },
+              ["Aldric Stonehand-PvP"] = { bags = { [1] = 1 }, mail = { [2] = 2 }, t = { bags = 100, mail = 100 } } },
+      worth = { ["Aldric-"] = { [10] = 50, [11] = 70 }, ["Aldric Stonehand-PvP"] = { [10] = 60, [12] = 5 } },
+      gold = { ["Aldric-"] = { [10] = 9 } },
+      settings = { ignoredChars = { ["Aldric-"] = true } },
     }
   end
   local db = mk()
   local c = A.DB.RepairKeys(db)
-  eq(db.sales[1].char, "Ttiker Broadshield-PvP", "sales char repaired")
+  eq(db.sales[1].char, "Aldric Stonehand-PvP", "sales char repaired")
   eq(db.sales[1].house, "PvP-Alliance", "sales house repaired")
-  eq(db.purchases[1].char, "Ttiker Broadshield-PvP", "purchases char repaired")
+  eq(db.purchases[1].char, "Aldric Stonehand-PvP", "purchases char repaired")
   eq(db.other[1].house, "PvP-Alliance", "other house repaired")
   eq(db.other[2].char, "Ghost-", "unknown char left")
   eq(db.other[2].house, "-Neutral", "unknown house left")
-  eq(db.pendingPurchase[1].char, "Ttiker Broadshield-PvP", "pendingPurchase repaired")
-  eq(db.postings[7].char, "Ttiker Broadshield-PvP", "posting char repaired")
+  eq(db.pendingPurchase[1].char, "Aldric Stonehand-PvP", "pendingPurchase repaired")
+  eq(db.postings[7].char, "Aldric Stonehand-PvP", "posting char repaired")
   eq(db.postings[7].house, "PvP-Alliance", "posting house repaired")
-  eq(db.archive["2026-01"].sales[1].char, "Ttiker Broadshield-PvP", "archive repaired")
-  eq(db.inv["Ttiker-"], nil, "inv bad key gone")
-  eq(db.inv["Ttiker Broadshield-PvP"].bags[1], 5, "inv keeps newer bags")
-  eq(db.inv["Ttiker Broadshield-PvP"].mail[2], 2, "inv keeps other locations")
-  eq(db.worth["Ttiker Broadshield-PvP"][10], 60, "worth keeps max per day")
-  eq(db.worth["Ttiker Broadshield-PvP"][11], 70, "worth adds missing day")
-  eq(db.gold["Ttiker Broadshield-PvP"][10], 9, "gold moved")
-  eq(db.settings.ignoredChars["Ttiker Broadshield-PvP"], true, "ignoredChars moved")
-  eq(db.settings.ignoredChars["Ttiker-"], nil, "ignoredChars bad key gone")
+  eq(db.archive["2026-01"].sales[1].char, "Aldric Stonehand-PvP", "archive repaired")
+  eq(db.inv["Aldric-"], nil, "inv bad key gone")
+  eq(db.inv["Aldric Stonehand-PvP"].bags[1], 5, "inv keeps newer bags")
+  eq(db.inv["Aldric Stonehand-PvP"].mail[2], 2, "inv keeps other locations")
+  eq(db.worth["Aldric Stonehand-PvP"][10], 60, "worth keeps max per day")
+  eq(db.worth["Aldric Stonehand-PvP"][11], 70, "worth adds missing day")
+  eq(db.gold["Aldric Stonehand-PvP"][10], 9, "gold moved")
+  eq(db.settings.ignoredChars["Aldric Stonehand-PvP"], true, "ignoredChars moved")
+  eq(db.settings.ignoredChars["Aldric-"], nil, "ignoredChars bad key gone")
   eq(c.sales.char, 1, "sales count")
   local again = A.DB.RepairKeys(db)
   eq(next(again), nil, "second run changes nothing")
-  -- surname answered as the realm: "Ttiker-Broadshield"
-  db = { gold = { ["Ttiker-Broadshield"] = { [20] = 40 }, ["Ttiker Broadshield-PvP"] = { [19] = 30 } },
-    worth = { ["Ttiker-Broadshield"] = { [20] = 50 } }, inv = { ["Ttiker-Broadshield"] = { bags = { [1] = 2 }, t = { bags = 5 } } },
-    sales = { { char = "Ttiker-Broadshield", house = "PvP-Alliance" }, { char = "Ttiker Broadshield-PvP", house = "PvP-Alliance" } },
-    lastChar = "Ttiker-Broadshield", lastRealm = "Broadshield" }
+  -- surname answered as the realm: "Aldric-Stonehand"
+  db = { gold = { ["Aldric-Stonehand"] = { [20] = 40 }, ["Aldric Stonehand-PvP"] = { [19] = 30 } },
+    worth = { ["Aldric-Stonehand"] = { [20] = 50 } }, inv = { ["Aldric-Stonehand"] = { bags = { [1] = 2 }, t = { bags = 5 } } },
+    sales = { { char = "Aldric-Stonehand", house = "PvP-Alliance" }, { char = "Aldric Stonehand-PvP", house = "PvP-Alliance" } },
+    lastChar = "Aldric-Stonehand", lastRealm = "Stonehand" }
   A.DB.RepairKeys(db)
-  eq(db.gold["Ttiker-Broadshield"], nil, "split key gold gone")
-  eq(db.gold["Ttiker Broadshield-PvP"][20], 40, "split key gold merged")
-  eq(db.gold["Ttiker Broadshield-PvP"][19], 30, "split key keeps old days")
-  eq(db.worth["Ttiker Broadshield-PvP"][20], 50, "split key worth moved")
-  eq(db.inv["Ttiker Broadshield-PvP"].bags[1], 2, "split key inv moved")
-  eq(db.sales[1].char, "Ttiker Broadshield-PvP", "split key record repaired")
-  eq(db.lastChar, "Ttiker Broadshield-PvP", "lastChar repaired")
+  eq(db.gold["Aldric-Stonehand"], nil, "split key gold gone")
+  eq(db.gold["Aldric Stonehand-PvP"][20], 40, "split key gold merged")
+  eq(db.gold["Aldric Stonehand-PvP"][19], 30, "split key keeps old days")
+  eq(db.worth["Aldric Stonehand-PvP"][20], 50, "split key worth moved")
+  eq(db.inv["Aldric Stonehand-PvP"].bags[1], 2, "split key inv moved")
+  eq(db.sales[1].char, "Aldric Stonehand-PvP", "split key record repaired")
+  eq(db.lastChar, "Aldric Stonehand-PvP", "lastChar repaired")
   eq(db.lastRealm, "PvP", "lastRealm repaired")
   -- a real two-part name stays: "Ann-Realm" with no "Ann Realm-*" known
   db = { gold = { ["Ann-Realm"] = { [1] = 1 }, ["Bob Smith-PvP"] = { [1] = 1 } } }
