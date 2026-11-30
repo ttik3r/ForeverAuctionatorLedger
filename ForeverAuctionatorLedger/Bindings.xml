@@ -1,5 +1,5 @@
 <Bindings>
   <Binding name="AHLEDGER_TOGGLE" header="AHLEDGER" category="ADDONS">AHLedger_ToggleWindow()</Binding>
-  <Binding name="AHLEDGER_SNIPE_SCAN" header="AHLEDGER" category="ADDONS">AHLedger_SnipeScan()</Binding>
-  <Binding name="AHLEDGER_SNIPE_BUY" header="AHLEDGER" category="ADDONS">AHLedger_SnipeBuy()</Binding>
+  <Binding name="AHLEDGER_SNIPE_SCAN" category="ADDONS">AHLedger_SnipeScan()</Binding>
+  <Binding name="AHLEDGER_SNIPE_BUY" category="ADDONS">AHLedger_SnipeBuy()</Binding>
 </Bindings>
