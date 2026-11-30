@@ -2,7 +2,8 @@
 -- sales/purchases/repairs, flight costs and trainer costs.
 -- Pure helpers (no frames, no Blizzard calls) so they test offline; Recorder/OtherGold.lua feeds them.
 -- Records: AHLEDGER_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?} }
--- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "repair" | "taxi" | "trainer" | "transfer".
+-- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "repair" | "taxi" | "trainer" | "transfer" | "other"
+-- ("other": unexplained change after an addon restriction).
 -- "transfer" is never stored: Kind() reports it for a mail or trade whose counterparty is one of your own
 -- characters (gold moving between your characters is not income). Net worth is unaffected.
 local A = AHLedger
@@ -20,6 +21,7 @@ O.KINDS = {
   { key = "taxi", label = "Taxis", color = "accent" },
   { key = "trainer", label = "Trainers", color = "red" },
   { key = "transfer", label = "Transfers", color = "grey" },
+  { key = "other", label = "Other", color = "grey" },
 }
 O.KIND_LABEL = {}
 for _, k in ipairs(O.KINDS) do O.KIND_LABEL[k.key] = k.label end
@@ -78,13 +80,17 @@ end
 
 -- ## Coin strings -----------------------------------------------------------------------------
 
+-- A number with thousands separators: comma, dot, space, no-break space (U+00A0) or narrow no-break space
+-- (U+202F). Non-digits are stripped after the match.
+local NUMBER = "(%d[%d,%.%s\194\160\226\128\175]*)"
+
 -- "%d Gold" (GOLD_AMOUNT) -> unanchored pattern capturing the number, thousands separators allowed.
 local function coinPattern(name, default)
-  local fmt = rawget(_G, name)
-  if type(fmt) ~= "string" or not fmt:find("%%%d?%$?d") then fmt = default end
+  local fmt = U.Global(name, default)
+  if not fmt:find("%%%d?%$?d") then fmt = default end
   local s = fmt:gsub("%%%d%$d", "\1"):gsub("%%d", "\1")
   s = s:gsub("%p", "%%%0")
-  return (s:gsub("\1", "([%%d,%%.]+)"))
+  return (s:gsub("\1", function() return NUMBER end))
 end
 
 local coinPats
@@ -98,7 +104,8 @@ end
 
 -- "1 Gold, 20 Silver, 5 Copper" -> 12005; nil when the text has no coin.
 function O.ParseMoney(text)
-  if type(text) ~= "string" then return nil end
+  text = U.ReadableString(text, "money text")
+  if not text then return nil end
   local total, found = 0, false
   for i, pat in ipairs(coins()) do
     local n = text:match(pat)
@@ -118,16 +125,20 @@ local function getLootPats()
   if not lootPats then
     local P = U.PatternFromGlobal
     lootPats = {
-      split = P(rawget(_G, "LOOT_MONEY_SPLIT") or "Your share of the loot is %s."),
-      solo = P(rawget(_G, "YOU_LOOT_MONEY") or "You loot %s"),
+      split = P(U.Global("LOOT_MONEY_SPLIT", "Your share of the loot is %s.")),
+      solo = P(U.Global("YOU_LOOT_MONEY", "You loot %s")),
     }
   end
   return lootPats
 end
 
+-- Forget the cached patterns (after the Blizzard globals change; tests).
+function O.ResetPatterns() coinPats, lootPats = nil, nil end
+
 -- A CHAT_MSG_MONEY line -> copper, split (true when a group share). nil for other players' loot.
 function O.ParseLoot(msg)
-  if type(msg) ~= "string" then return nil end
+  msg = U.ReadableString(msg, "loot line")
+  if not msg then return nil end
   local p = getLootPats()
   local rest = msg:match(p.split)
   if rest then

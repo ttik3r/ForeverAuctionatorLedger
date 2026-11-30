@@ -44,7 +44,7 @@ end
 local function questTitle(questID)
   if C_QuestLog and C_QuestLog.GetTitleForQuestID and questID then
     local t = safe(C_QuestLog.GetTitleForQuestID, questID)
-    if type(t) == "string" and t ~= "" then return t end
+    if A.Util.Readable(t) and type(t) == "string" and t ~= "" then return t end
   end
 end
 
@@ -59,9 +59,13 @@ local function onQuestTurnedIn(_, questID, _, money)
 end
 
 local lastMoney
+local restricted = false -- Midnight: addon restrictions hide chat and tooltip payloads (secret values)
+R.restricted = false
+
 local function onPlayerMoney()
+  if restricted then return end -- reconciled when the restriction ends
   local m = safe(GetMoney)
-  if type(m) ~= "number" then return end
+  if type(m) ~= "number" or not A.Util.Readable(m) then return end
   local gain = lastMoney and (m - lastMoney) or 0
   lastMoney = m
   if gain > 0 then R.Add(quest:Money(gain, now())) end
@@ -83,7 +87,9 @@ local function currentSource()
   if lootSource and lootSourceT and now() - lootSourceT < 30 then return lootSource end
 end
 
+-- While restricted the whole money change is reconciled afterwards, so a chat line is not double counted.
 local function onChatMoney(_, msg)
+  if restricted then return end
   local amount, split = O.ParseLoot(msg)
   if amount then R.Add(loot:Chat(amount, split, currentSource(), now())) end
 end
@@ -120,6 +126,10 @@ end
 local function readMail(i)
   local _, _, sender, subject, money, cod = GetInboxHeaderInfo(i)
   if not subject then return nil end
+  if not (A.Util.Readable(sender) and A.Util.Readable(subject) and A.Util.Readable(money) and A.Util.Readable(cod)) then
+    A.skipped = A.skipped + 1
+    return nil
+  end
   local inv = safe(GetInboxInvoiceInfo, i)
   return { sender = sender, subject = subject, money = money or 0, cod = cod or 0, invoiceType = inv,
     key = table.concat({ i, sender or "", subject, money or 0, cod or 0 }, "|") }
@@ -194,9 +204,9 @@ local function bagItem(bag, slot)
 end
 
 local function linkName(link)
-  if type(link) ~= "string" then return nil end
+  if not A.Util.ReadableString(link, "item link") then return nil end
   local name = safe(GetItemInfo, link)
-  if type(name) == "string" and name ~= "" then return name end
+  if A.Util.Readable(name) and type(name) == "string" and name ~= "" then return name end
   return link:match("%[(.-)%]")
 end
 
@@ -319,11 +329,50 @@ end
 local function onTradeClosed() addAll(trade:Closed(now())) end
 
 local function onUIInfo(_, _, msg)
-  local complete = rawget(_G, "ERR_TRADE_COMPLETE") or "Trade complete."
+  if not A.Util.ReadableString(msg, "UI_INFO_MESSAGE") then return end
+  local complete = A.Util.Global("ERR_TRADE_COMPLETE", "Trade complete.")
   if msg == complete then
     -- no re-read here: the offers are already cleared, the cached ones are what was traded
     addAll(trade:Complete(now()))
   end
+end
+
+-- ## Restrictions and forbidden actions --------------------------------------------------------
+
+-- Restricted: Add the unexplained gold change as one generic "Other" line when the restriction ends.
+function R.Reconcile()
+  local m = safe(GetMoney)
+  if type(m) ~= "number" or not A.Util.Readable(m) then return end
+  local diff = lastMoney and (m - lastMoney) or 0
+  lastMoney = m
+  if diff ~= 0 then return R.Add({ kind = "other", amount = diff, source = "Unexplained (restricted)" }) end
+end
+
+-- ADDON_RESTRICTION_STATE_CHANGED(type, state): state 0 (or false) is inactive. With no payload, ask
+-- C_RestrictedActions when it exists.
+function R.SetRestricted(on)
+  on = on and true or false
+  if on == restricted then return end
+  if on then lastMoney = lastMoney or safe(GetMoney) end
+  restricted = on
+  R.restricted = on
+  if not on then R.Reconcile() end
+end
+
+local function onRestriction(_, restrictionType, state)
+  local on
+  if type(state) == "number" then on = state ~= 0
+  elseif type(state) == "boolean" then on = state end
+  if on == nil and C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState and restrictionType ~= nil then
+    local s = safe(C_RestrictedActions.GetAddOnRestrictionState, restrictionType)
+    if type(s) == "number" then on = s ~= 0 end
+  end
+  if on ~= nil then R.SetRestricted(on) end
+end
+
+local function onActionForbidden(_, addon, func)
+  if not A.Util.Readable(addon) or addon ~= A.name then return end
+  A.Util.DebugLog("forbidden-" .. tostring(func), "ADDON_ACTION_FORBIDDEN: " .. tostring(func) .. " was blocked for " .. tostring(addon))
 end
 
 function R.InstallHooks()
@@ -357,6 +406,8 @@ A.Events.Register("QUEST_TURNED_IN", onQuestTurnedIn)
 A.Events.Register("PLAYER_MONEY", onPlayerMoney)
 A.Events.Register("PLAYER_LOGIN", function() lastMoney = safe(GetMoney) end)
 A.Events.Register("CHAT_MSG_MONEY", onChatMoney)
+A.Events.Register("ADDON_RESTRICTION_STATE_CHANGED", onRestriction)
+A.Events.Register("ADDON_ACTION_FORBIDDEN", onActionForbidden)
 A.Events.Register("LOOT_OPENED", onLootOpened)
 A.Events.Register("LOOT_SLOT_CLEARED", onLootSlotCleared)
 A.Events.Register("MAIL_FAILED", onMailFailed)
