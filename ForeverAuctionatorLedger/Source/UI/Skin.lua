@@ -271,9 +271,17 @@ local function idForName(name)
         local n = p.itemName or (p.link and U.NameFromLink(p.link))
         if n and p.itemID and not nameIDs[n] then nameIDs[n] = p.itemID end
       end
+      for _, r in ipairs(A.DB.Get().purchases or {}) do
+        if r.itemName and r.itemID and not nameIDs[r.itemName] then nameIDs[r.itemName] = r.itemID end
+      end
     end
   end
-  return nameIDs[name]
+  local id = nameIDs[name]
+  if not id and A.Purchase then
+    id = A.Purchase.IDForName(name) -- cached by the client (bags, bank); old purchases carry no id
+    nameIDs[name] = id
+  end
+  return id
 end
 
 local function iconOf(x)

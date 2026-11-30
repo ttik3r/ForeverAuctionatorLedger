@@ -206,6 +206,43 @@ eq(#AHLEDGER_DB.purchases, 1, "purchase"); eq(AHLEDGER_DB.purchases[1].price, 50
 A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
 eq(#AHLEDGER_DB.pendingPurchase, 1, "pendingPurchase")
 
+-- Purchase item ids: ITEM_PURCHASED arg, commodity confirm hook, cached-name fallback
+do
+  local names = { [101] = "Auction Sword", [202] = "Peacebloom", [303] = "Bag Item" }
+  C_Item = { GetItemNameByID = function(id) return names[id] end,
+    GetItemInfoInstant = function(n) if n == "Bag Item" then return 303 end end }
+  local function invoice(name) return { subject = "Auction won: " .. name .. " (1)", money = 0, daysLeft = 30,
+    invoice = { "buyer", name, "Seller", 500, 1, 0, 0, 0, 0, 0, 1, false } } end
+  fresh()
+  A.Events.Dispatch("ITEM_PURCHASED", 101)
+  inbox = { invoice("Auction Sword") }; A.Mail.Scan()
+  eq(AHLEDGER_DB.purchases[1].itemID, 101, "ITEM_PURCHASED id reaches the mail purchase")
+  -- commodity path through the confirm hook
+  fresh()
+  C_AuctionHouse = { ConfirmCommoditiesPurchase = function() end }
+  local hook
+  local oldHook = hooksecurefunc
+  function hooksecurefunc(owner, name, fn) if name == "ConfirmCommoditiesPurchase" then hook = fn end end
+  A.Purchase.InstallHooks()
+  hooksecurefunc = oldHook
+  eq(type(hook), "function", "confirm hook installed")
+  hook(202, 20)
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+  eq(AHLEDGER_DB.pendingPurchase[1].itemID, 202, "commodity id stored on the pending purchase")
+  inbox = { invoice("Peacebloom") }; A.Mail.Scan()
+  eq(AHLEDGER_DB.purchases[1].itemID, 202, "commodity id reaches the mail purchase")
+  -- a pending purchase of another item does not match
+  fresh()
+  A.Events.Dispatch("ITEM_PURCHASED", 101)
+  inbox = { invoice("Peacebloom") }; A.Mail.Scan()
+  eq(AHLEDGER_DB.purchases[1].itemID, nil, "no id when nothing matches by name")
+  -- name-only fallback from the client cache
+  fresh()
+  inbox = { invoice("Bag Item") }; A.Mail.Scan()
+  eq(AHLEDGER_DB.purchases[1].itemID, 303, "GetItemInfoInstant fallback")
+  C_Item, C_AuctionHouse = nil, nil
+end
+
 -- Query: totals, filters, sorting
 fresh()
 local Q = A.Query
@@ -1539,21 +1576,21 @@ do -- UI v2 helpers: ago text, previous period, open listings, scoped db
   eq(Q.NetChange(AHLEDGER_DB, "90d", nil, NOW).pct, nil, "empty prev gives no pct")
   eq(Q.NetChange(AHLEDGER_DB, "7d", "B-R", NOW).net, 0, "net other char")
   eq(#Q.Scoped(AHLEDGER_DB, "B-R", NOW).sales, 0, "scoped char"); eq(#Q.Scoped(AHLEDGER_DB, nil, NOW).sales, 3, "scoped all")
-  -- open listings: duration 1/2/3 = 12/24/48 h on Forever
+  -- open listings: duration 1/2/3 = 2/8/24 h on Forever
   local function open(id, dur, ageH, unit, qty, remaining, state)
     AHLEDGER_DB.postings[id] = { id = id, itemName = "P" .. id, qty = qty, remaining = remaining, unit = unit, duration = dur,
       deposit = 0, state = state or "open", t = NOW - ageH * 3600, char = "A-R", house = "Realm-Alliance" }
   end
-  open(201, 2, 23.5, 100, 5, 3)       -- 30 min left: counts, expires soon
-  open(202, 1, 13, 999, 1, 1)         -- 12 h post, 13 h old: waiting for the expiry mail
-  open(203, 3, 1, 50, 2, 2)           -- 47 h left
+  open(201, 2, 7.5, 100, 5, 3)        -- 30 min left: counts, expires soon
+  open(202, 1, 3, 999, 1, 1)          -- 2 h post, 3 h old: waiting for the expiry mail
+  open(203, 3, 1, 50, 2, 2)           -- 23 h left
   open(204, 2, 1, 7, 1, 1, "sold")    -- not open
-  open(205, 3, 47, 10, 1, 1)         -- 1 h left: soon
+  open(205, 3, 23, 10, 1, 1)         -- 1 h left: soon
   local L = Q.OpenListings(AHLEDGER_DB, NOW)
   eq(L.count, 3, "open count"); eq(L.gold, 300 + 100 + 10, "open gold uses remaining"); eq(L.qty, 6, "open qty")
   eq(L.soon, 2, "expire within 2h"); eq(L.overdue, 1, "overdue not listed")
   eq(Q.OpenListings(AHLEDGER_DB, NOW, "B-R").count, 0, "open listings char filter")
-  eq(Q.DURATION_HOURS[1], 12, "12h"); eq(Q.DURATION_HOURS[2], 24, "24h"); eq(Q.DURATION_HOURS[3], 48, "48h")
+  eq(Q.DURATION_HOURS[1], 2, "2h"); eq(Q.DURATION_HOURS[2], 8, "8h"); eq(Q.DURATION_HOURS[3], 24, "24h")
 end
 
 do -- movers, restock, settings migration

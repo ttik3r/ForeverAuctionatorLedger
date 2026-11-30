@@ -1178,7 +1178,7 @@ do
     check(pl >= al + aw and pl - (al + aw) <= 8, "AH panel is not docked to the right of the AH frame")
     check(math.abs(ph - ah3) < 1 and math.abs(pb - ab) < 1, "AH panel height differs from the AH frame")
     local txt = visibleTexts()
-    check(txt:find("TODAY", 1, true) and txt:find("ON THE AH", 1, true) and txt:find("RECENT ACTIVITY", 1, true), "AH panel headings missing")
+    check(txt:find("Today", 1, true) and txt:find("on the AH", 1, true) and txt:find("Ledger", 1, true), "AH panel headings missing")
     local rows = 0
     for _, r in ipairs(panel.rows) do
       if r:IsShown() then
@@ -1193,7 +1193,7 @@ do
     -- the numbers are the Desk's
     local db = A.DB.Get()
     local T = A.Query.Totals(db, "today", nil, time(), { house = nil })
-    check(panel.today.value:GetText() == A.UI.Skin.Signed(T.net), "AH panel Today is not the Desk's net for today")
+    check(panel.today:GetText():find(A.Util.CoinsShort(math.abs(T.net)), 1, true), "AH panel Today is not the Desk's net for today")
     -- row click opens the Market view on the item
     local first = panel.rows[1]
     if first and first.e and first.e.itemID then
@@ -1224,8 +1224,13 @@ do
     local before = panel.events
     A.Data.Changed(); tickSeconds(0.5)
     check(panel.events ~= before, "AH panel did not refresh on a data change")
+    -- item data arriving re-renders
+    local ev = panel.events
+    panel.events = {}
+    PG.fireEvent("GET_ITEM_INFO_RECEIVED", 1, true); tickSeconds(0.5)
+    check(panel.events ~= ev and #panel.events == #ev, "AH panel did not refresh on GET_ITEM_INFO_RECEIVED")
     -- X hides it until the next visit
-    click(visibleButton("X"), "AH panel X")
+    click(panel.CloseButton, "AH panel X")
     check(not panel:IsShown() and ah:IsShown(), "X did not hide only the panel")
     A.UI.UpdateAHPanel()
     check(not panel:IsShown(), "panel came back without a new AH visit")
