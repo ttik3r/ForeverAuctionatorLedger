@@ -16,8 +16,8 @@ M.FALLBACK_DAY0 = 1577836800 -- 2020-01-01 UTC; the adapter supplies Auctionator
 -- more = true: listed in the "More" menu of the range bar instead of getting a button (full = menu text).
 M.RANGES = { { key = "session", label = "Session", full = "This session", more = true },
   { key = "today", label = "Today", full = "Today", more = true },
-  { key = "1d", label = "1d", days = 1 }, { key = "7d", label = "7d", days = 7 }, { key = "30d", label = "30d", days = 30 },
-  { key = "90d", label = "90d", days = 90 },
+  { key = "1d", label = "1d", days = 1 }, { key = "7d", label = "7d", days = 7 }, { key = "30d", label = "30d", full = "Last 30 days", days = 30, more = true },
+  { key = "90d", label = "90d", full = "Last 90 days", days = 90, more = true },
   { key = "reset", label = "Reset", full = "Since weekly reset", more = true }, { key = "all", label = "All" } }
 
 function M.Day0()

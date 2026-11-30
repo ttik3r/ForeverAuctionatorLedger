@@ -80,6 +80,16 @@ end
 local function menuEntry(entries, text)
   for _, r in ipairs(entries) do if r.txt:GetText() == text then return r end end
 end
+
+-- Range bar: 1d, 7d and All are buttons; the other ranges are in the More menu.
+local MORE_RANGE = { ["30d"] = "Last 30 days", ["90d"] = "Last 90 days" }
+local function pickRange(r, what)
+  if MORE_RANGE[r] then
+    click(menuEntry(openMenu(view.moreRange, "More range menu"), MORE_RANGE[r]), what)
+  else
+    click(visibleButton(r), what)
+  end
+end
 local function visibleSearch()
   for _, e in ipairs(PG.frameOrder()) do
     local f = e.f
@@ -182,7 +192,7 @@ local function statsChecks(where)
   click(sp.rows.money, where .. " stats section Money")
 end
 statsChecks("standalone")
-for _, r in ipairs({ "7d", "All", "30d" }) do click(visibleButton(r), "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r) end
+for _, r in ipairs({ "1d", "7d", "All", "30d" }) do pickRange(r, "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r) end
 check(view.pages.stats.Export and #view.pages.stats:Export() > 100, "stats export is empty")
 -- Stats extra sections: overview grid jumps, every new section across ranges, and the empty case
 do
@@ -207,8 +217,8 @@ do
   click(visibleButton("Sale rate by posting time"), "timing rate switch"); tickSeconds(0.2); checkNoErrors("timing rate mode")
   check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
   local keys = { "overview", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "crafts", "blackwater", "phases" }
-  for _, r in ipairs({ "7d", "All", "30d" }) do
-    click(visibleButton(r), "stats extra range " .. r); tickSeconds(0.3)
+  for _, r in ipairs({ "1d", "7d", "All", "30d" }) do
+    pickRange(r, "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do
       click(sp.rows[k], "stats extra " .. k .. " " .. r); tickSeconds(0.2); checkNoErrors("stats extra " .. k .. " " .. r)
       check(sp.section == k and sp.sections[k]:IsShown(), "stats section " .. k .. " not shown")
@@ -236,8 +246,8 @@ end
 goTo("Desk", "desk")
 
 -- global range buttons: one setting for every page
-for _, r in ipairs({ "7d", "90d", "All", "30d" }) do
-  click(visibleButton(r), "range " .. r)
+for _, r in ipairs({ "1d", "7d", "90d", "All", "30d" }) do
+  pickRange(r, "range " .. r)
   local want = r == "All" and "all" or r
   check(A.UI.Range() == want, "range button " .. r .. " did not set the global range")
   tickSeconds(0.25); checkNoErrors("range " .. r)
@@ -394,8 +404,10 @@ for _, r in ipairs({ { "This session", "session" }, { "Today", "today" }, { "Sin
   end
   goTo("Market", "market")
 end
-click(visibleButton("30d"), "range 30d again")
+click(visibleButton("7d"), "range 7d")
 check(view.moreRange:GetText() == "More", "More button should reset when a button range is chosen")
+pickRange("30d", "range 30d again")
+check(A.UI.Range() == "30d" and view.moreRange:GetText() == "30d", "More button should show 30d")
 click(itemRow, "market item row (again)")
 local search = visibleSearch()
 check(search, "market search box not found")
