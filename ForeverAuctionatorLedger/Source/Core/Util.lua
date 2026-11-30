@@ -29,7 +29,7 @@ end
 
 -- Character, realm and faction keys. Right after login or a loading screen the client can answer
 -- GetRealmName() with "" and UnitName("player") with only the first name, which would record
--- "Ttiker-" instead of "Ttiker Broadshield-PvP". The last good answer is cached for the session and
+-- "Ttiker-" (or "Ttiker-Broadshield") instead of "Ttiker Broadshield-PvP". The last good answer is cached for the session and
 -- saved in the DB (lastChar / lastRealm), so a /reload starts with it too.
 local good = {} -- { char = "Name Surname-Realm", realm = "Realm", faction = "Alliance" }
 
@@ -68,8 +68,9 @@ function U.Refresh()
   end
   if not good.char then fromSaved(name) end
   if filled(name) and filled(realm) then
-    local cached = good.realm == realm and good.char and good.char:sub(1, #good.char - #realm - 1)
-    -- A surname wins over a bare first name for the same realm.
+    local cached = good.char and good.realm and good.char:sub(1, #good.char - #good.realm - 1)
+    -- A surname wins over a bare first name, whatever realm came with it: the client can answer
+    -- "Ttiker" / "Broadshield" (the surname as realm) for "Ttiker Broadshield" on realm "PvP".
     local keep = cached and cached ~= name and cached:sub(1, #name + 1) == name .. " "
     if not keep and good.char ~= name .. "-" .. realm then
       good.char, good.realm = name .. "-" .. realm, realm
@@ -83,7 +84,7 @@ end
 
 function U.Char()
   local name, realm = U.Refresh()
-  if good.char and (realm == "" or good.realm == realm) then return good.char end
+  if good.char then return good.char end -- Refresh already chose it (kept over a bare first name)
   return (filled(name) and name or "Unknown") .. "-" .. (realm ~= "" and realm or "Unknown")
 end
 

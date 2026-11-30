@@ -2466,6 +2466,11 @@ do
   eq(AHLEDGER_DB.lastChar, "Ttiker Broadshield-PvP", "key persisted")
   U.ResetCharCache(); nm, rl = "Ttiker", ""
   eq(U.Char(), "Ttiker Broadshield-PvP", "saved key used after reload")
+  nm, rl = "Ttiker", "Broadshield"
+  eq(U.Char(), "Ttiker Broadshield-PvP", "surname answered as realm keeps the full key")
+  eq(AHLEDGER_DB.lastChar, "Ttiker Broadshield-PvP", "bogus key not persisted")
+  U.ResetCharCache(); nm, rl = "Ttiker", "Broadshield"
+  eq(U.Char(), "Ttiker Broadshield-PvP", "surname as realm after reload uses saved key")
   U.ResetCharCache(); nm, rl = "Other Guy", ""
   eq(U.Char():sub(-1) ~= "-" and U.Char() ~= "Ttiker Broadshield-PvP", true, "saved key ignored for another character")
   UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull
@@ -2513,6 +2518,24 @@ do
   eq(c.sales.char, 1, "sales count")
   local again = A.DB.RepairKeys(db)
   eq(next(again), nil, "second run changes nothing")
+  -- surname answered as the realm: "Ttiker-Broadshield"
+  db = { gold = { ["Ttiker-Broadshield"] = { [20] = 40 }, ["Ttiker Broadshield-PvP"] = { [19] = 30 } },
+    worth = { ["Ttiker-Broadshield"] = { [20] = 50 } }, inv = { ["Ttiker-Broadshield"] = { bags = { [1] = 2 }, t = { bags = 5 } } },
+    sales = { { char = "Ttiker-Broadshield", house = "PvP-Alliance" }, { char = "Ttiker Broadshield-PvP", house = "PvP-Alliance" } },
+    lastChar = "Ttiker-Broadshield", lastRealm = "Broadshield" }
+  A.DB.RepairKeys(db)
+  eq(db.gold["Ttiker-Broadshield"], nil, "split key gold gone")
+  eq(db.gold["Ttiker Broadshield-PvP"][20], 40, "split key gold merged")
+  eq(db.gold["Ttiker Broadshield-PvP"][19], 30, "split key keeps old days")
+  eq(db.worth["Ttiker Broadshield-PvP"][20], 50, "split key worth moved")
+  eq(db.inv["Ttiker Broadshield-PvP"].bags[1], 2, "split key inv moved")
+  eq(db.sales[1].char, "Ttiker Broadshield-PvP", "split key record repaired")
+  eq(db.lastChar, "Ttiker Broadshield-PvP", "lastChar repaired")
+  eq(db.lastRealm, "PvP", "lastRealm repaired")
+  -- a real two-part name stays: "Ann-Realm" with no "Ann Realm-*" known
+  db = { gold = { ["Ann-Realm"] = { [1] = 1 }, ["Bob Smith-PvP"] = { [1] = 1 } } }
+  A.DB.RepairKeys(db)
+  eq(db.gold["Ann-Realm"][1], 1, "plain key untouched")
   -- ambiguous: two known characters share the first name; two known houses share the faction
   db = { sales = { { char = "Ann-", house = "-Alliance" }, { char = "Ann One-PvP", house = "PvP-Alliance" },
     { char = "Ann Two-PvP", house = "Other-Alliance" } } }
