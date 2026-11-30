@@ -488,6 +488,152 @@ function SM.ItemsByProfitPerDay(db, range, char, now, extra, n)
   return { best = best, worst = worst, count = #rows }
 end
 
+-- ## Repeat buyers and sellers ------------------------------------------------------------------
+-- Counterparties of the AH: who bought your auctions (sales.buyer) and whose auctions you bought
+-- (purchases.seller). Blank and "Unknown" names and your own characters (Other.IsOwn) are skipped.
+-- SM.Buyers(db, range, char, now, extra, n) / SM.Sellers(...) ->
+--   { rows = { { name, count, units, gold, share } most gold first (n rows, default SM.PARTY_N) },
+--     total (gold over all named counterparties), distinct (counterparties), repeat (with count >= 2),
+--     unnamed (records skipped for lack of a name), own (records skipped as your own characters),
+--     top (rows[1]) }
+--   gold = gross for buyers, price paid for sellers; share = gold / total (nil when total is 0).
+SM.PARTY_N = 10
+
+local function nameKey(name)
+  if type(name) ~= "string" then return nil end
+  name = name:gsub("^%s+", ""):gsub("%s+$", "")
+  if name == "" or name:lower() == "unknown" or name == "?" then return nil end
+  return name
+end
+
+local function parties(list, field, goldField, db)
+  local own = A.Other.OwnSet(db)
+  local by, rows = {}, {}
+  local R = { total = 0, distinct = 0, repeatCount = 0, unnamed = 0, own = 0 }
+  for _, r in ipairs(list) do
+    local name = nameKey(r[field])
+    if not name then
+      R.unnamed = R.unnamed + 1
+    elseif A.Other.IsOwn(name, own) then
+      R.own = R.own + 1
+    else
+      local key = name:lower()
+      local e = by[key]
+      if not e then
+        e = { name = name, count = 0, units = 0, gold = 0 }
+        by[key] = e; rows[#rows + 1] = e
+      end
+      e.count = e.count + 1; e.units = e.units + (r.qty or 0); e.gold = e.gold + (r[goldField] or 0)
+      R.total = R.total + (r[goldField] or 0)
+    end
+  end
+  R.distinct = #rows
+  for _, e in ipairs(rows) do
+    if e.count >= 2 then R.repeatCount = R.repeatCount + 1 end
+  end
+  table.sort(rows, function(a, b)
+    if a.gold ~= b.gold then return a.gold > b.gold end
+    if a.count ~= b.count then return a.count > b.count end
+    return a.name < b.name
+  end)
+  return R, rows
+end
+
+local function partyResult(S, list, field, goldField, n)
+  local R, rows = parties(list, field, goldField, S.db)
+  local out = {}
+  for i = 1, math.min(n or SM.PARTY_N, #rows) do
+    local e = rows[i]
+    e.share = pct(e.gold, R.total)
+    out[i] = e
+  end
+  R.rows, R.top = out, out[1]
+  R["repeat"] = R.repeatCount; R.repeatCount = nil
+  return R
+end
+
+function SM.Buyers(db, range, char, now, extra, n)
+  local S = scope(db, range, char, now, extra)
+  return partyResult(S, S.sales, "buyer", "gross", n)
+end
+
+function SM.Sellers(db, range, char, now, extra, n)
+  local S = scope(db, range, char, now, extra)
+  return partyResult(S, S.buys, "seller", "price", n)
+end
+
+-- ## Sell-through by posting duration ----------------------------------------------------------
+-- SM.ByDuration(db, range, char, now, extra, n) ->
+--   { durations = { { code (1, 2, 3), hours (2, 8, 24), label, sold, expired, cancelled, lost, resolved,
+--     sellThrough } }, unknown = { sold, expired, cancelled, lost } (records whose posting has no known
+--     duration), items = { { name, link, itemID, total, byDuration = { [code] = same fields } } most units
+--     first, n rows (default SM.TOP_ITEMS) }, count (items seen) }
+--   Units, not records. expired = expiries with a known outcome, lost = postings that never resolved
+--   (expiry records with lost = true), cancelled = pulled back by you. sellThrough = sold / (sold +
+--   expired + lost); cancelled units do not count against it. nil when nothing resolved.
+SM.TOP_ITEMS = 8
+SM.DURATIONS = { { code = 1, hours = 2, label = "2 hours" }, { code = 2, hours = 8, label = "8 hours" },
+  { code = 3, hours = 24, label = "24 hours" } }
+
+local function newDur() return { sold = 0, expired = 0, cancelled = 0, lost = 0 } end
+local function finishDur(d)
+  d.resolved = d.sold + d.expired + d.lost
+  d.sellThrough = ratio(d.sold, d.resolved)
+end
+
+function SM.ByDuration(db, range, char, now, extra, n)
+  local S = scope(db, range, char, now, extra)
+  local durOf = {} -- posting id -> duration code or false
+  local function codeOf(postingId)
+    if not postingId then return false end
+    local c = durOf[postingId]
+    if c == nil then
+      local p = A.Archive.PostingByID(S.db, postingId)
+      c = p and Q.DURATION_HOURS[p.duration] and p.duration or false
+      durOf[postingId] = c
+    end
+    return c
+  end
+  local R = { durations = {}, unknown = newDur(), items = {} }
+  for i, d in ipairs(SM.DURATIONS) do
+    R.durations[i] = { code = d.code, hours = d.hours, label = d.label, sold = 0, expired = 0, cancelled = 0, lost = 0 }
+  end
+  local byItem = {}
+  local function add(r, field)
+    local q = r.qty or 0
+    local code = codeOf(r.postingId)
+    local total = code and R.durations[code] or R.unknown
+    total[field] = total[field] + q
+    local name = r.itemName or "?"
+    local it = byItem[name]
+    if not it then
+      it = { name = name, link = r.link, itemID = r.itemID or A.Util.ItemIDFromLink(r.link), total = 0,
+        byDuration = { newDur(), newDur(), newDur() } }
+      byItem[name] = it; R.items[#R.items + 1] = it
+    end
+    it.link = it.link or r.link
+    it.total = it.total + q
+    if code then it.byDuration[code][field] = it.byDuration[code][field] + q end
+  end
+  for _, s in ipairs(S.sales) do add(s, "sold") end
+  for _, f in ipairs(S.fails) do
+    if f.kind == "cancelled" then add(f, "cancelled")
+    elseif f.kind == "expired" then add(f, f.lost and "lost" or "expired") end
+  end
+  for _, d in ipairs(R.durations) do finishDur(d) end
+  finishDur(R.unknown)
+  table.sort(R.items, function(a, b)
+    if a.total ~= b.total then return a.total > b.total end
+    return a.name < b.name
+  end)
+  R.count = #R.items
+  for i = #R.items, (n or SM.TOP_ITEMS) + 1, -1 do R.items[i] = nil end
+  for _, it in ipairs(R.items) do
+    for _, d in ipairs(it.byDuration) do finishDur(d) end
+  end
+  return R
+end
+
 -- ## Gold by source -------------------------------------------------------------------------
 -- { rows = { { key, label, color, inn, out, net, count } }, total = { inn, out, net, count } }.
 -- "ah" first (inn / out exactly as Query.Totals inflow / outflow), then every Other.KINDS entry in

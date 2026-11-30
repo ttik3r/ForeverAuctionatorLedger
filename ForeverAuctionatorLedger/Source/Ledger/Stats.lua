@@ -227,6 +227,7 @@ ST.SECTIONS = {
   { key = "losses", label = "Losses", group = "Money", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
   { key = "listings", label = "Listings", group = "Selling", icon = "Interface\\Icons\\INV_Scroll_03" },
   { key = "tts", label = "Time to sell", group = "Selling", icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
+  { key = "durations", label = "Durations", group = "Selling", icon = "Interface\\Icons\\INV_Misc_Hourglass_01" },
   { key = "timing", label = "Timing", group = "Selling", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
   { key = "items", label = "By item", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
   { key = "perday", label = "Items per day", group = "Items", icon = "Interface\\Icons\\INV_Misc_Gem_Diamond_01" },
@@ -236,6 +237,7 @@ ST.SECTIONS = {
   { key = "market", label = "Vs market", group = "Items", icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
   { key = "categories", label = "Categories", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
   { key = "chars", label = "Characters", group = "More", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
+  { key = "buyers", label = "Buyers", group = "More", icon = "Interface\\Icons\\INV_Misc_GroupLooking" },
   { key = "tags", label = "Tags", group = "More", icon = "Interface\\Icons\\INV_Misc_Note_05" },
   { key = "records", label = "Records", group = "More", icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
 }

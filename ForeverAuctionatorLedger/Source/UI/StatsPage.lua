@@ -259,6 +259,7 @@ function UI.CreateStatsPage(parent, ctx)
   UI.BuildStatsExtra(page, ctx, section, { tint = tint, inn = inn, out = out, dash = dash, plural = plural, duration = duration,
     rateColor = rateColor, span = span, separator = separator, subheading = subheading, openMarket = openMarketItem })
 
+  UI.BuildCounterparties(page, ctx, section, { subheading = subheading, plural = plural, openMarket = openMarketItem })
   UI.BuildPhases(page, ctx, section, { subheading = subheading, plural = plural, openMarket = openMarketItem })
 
   -- ## Money: gold by source on top, then the AH waterfall, breakdown and days ----------
