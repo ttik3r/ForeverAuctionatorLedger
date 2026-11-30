@@ -43,6 +43,7 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
   local function rowTip(d, tip)
     tip:AddLine(O.KIND_LABEL[d.kind] or d.kind, 1, 1, 1)
     if d.t then tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.t), 0.8, 0.8, 0.8) end
+    if d.n and d.first then tip:AddLine(d.n .. " repairs from " .. date("%H:%M:%S", d.first), 0.8, 0.8, 0.8) end
     if d.source and d.source ~= "" then tip:AddLine(d.source, 0.8, 0.8, 0.8) end
     tip:AddLine((d.amount >= 0 and "Received " or "Paid ") .. U.Coins(math.abs(d.amount), true), 0.8, 0.8, 0.8)
     if d.itemCount and d.itemCount > 0 then tip:AddLine(d.itemCount .. (d.itemCount == 1 and " item" or " items") .. " with it", 0.8, 0.8, 0.8) end
