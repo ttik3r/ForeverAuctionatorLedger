@@ -16,4 +16,38 @@ Copy the `AHLedgerProbe` folder into the Forever client's Interface/AddOns folde
 6. Run `/ahlprobe dump` to check entries were logged, then `/reload`.
 7. Send the file `WTF/Account/<ACCOUNT>/SavedVariables/AHLedgerProbe.lua`.
 
-Commands: `/ahlprobe api | mail | dump | clear`.
+## Commands
+
+`/ahlprobe <topic>`. `all` runs api, rules, zone, mastercraft, guildbank, owned and mail in one go.
+
+| Topic | What it logs |
+|---|---|
+| `api` | presence and `type()` of every API the ledger may use, the `ERR_AUCTION_*` strings, Auctionator API, build info, an `issecretvalue` self-test |
+| `rules` | `Enum.GameRule` keys and which are active, `C_GameRules` functions, `GetRealmName`, `RegionalUniqueNamesEnabled` |
+| `zone` | `GetZoneText`, `GetRealZoneText`, `GetSubZoneText`, `C_Map.GetBestMapForUnit` and the map name |
+| `mastercraft` | Mastercraft folder name, loaded flag, version, SavedVariables names, every `Mastercraft*` global, top-level keys of `MastercraftDB` |
+| `guildbank` | `GetGuildBankMoney` (open the bank first) |
+| `owned` | every own auction from `GetOwnedAuctionInfo`, with the duration of your latest post |
+| `mail` | per letter: header, subject, text, `GetInboxItemLink(i, 1)`, all 12 `GetInboxInvoiceInfo` returns |
+| `loot` | every slot of the open loot window |
+| `played` | calls `RequestTimePlayed` (the answer arrives as `TIME_PLAYED_MSG`) |
+| `events` | which events registered on this client |
+| `dump`, `clear` | last 20 log lines; wipe the log |
+
+Always on, no command: full-argument logging of `CHAT_MSG_LOOT / MONEY / CURRENCY`, `LOOT_READY / OPENED / CLOSED`, player `UNIT_SPELLCAST_SENT / START / SUCCEEDED`, `TRADE_SKILL_*`, `ITEM_PURCHASED`, `COMMODITY_PURCHASE_SUCCEEDED / FAILED`, `AUCTION_HOUSE_AUCTION_CREATED`, `OWNED_AUCTIONS_UPDATED`, `TIME_PLAYED_MSG`, `GUILDBANK_UPDATE_MONEY`, `ADDON_RESTRICTION_STATE_CHANGED`, `ADDON_ACTION_FORBIDDEN`, `CONFIRM_TALENT_WIPE`, and `CHAT_MSG_SYSTEM` lines that match an `ERR_AUCTION_*` string (the key is logged). Secret values are saved as `<secret>` and the secret argument positions are listed in `secret`. Extra dumps fire automatically: loot slots on `LOOT_OPENED`, schematic and bag counts before/after on a player cast, npc faction and map id on `AUCTION_HOUSE_SHOW`, own auctions after a post, args of `StartCommoditiesPurchase` / `ConfirmCommoditiesPurchase` / `PlaceBid`.
+
+## What to run and paste back
+
+1. Log in. Run `/ahlprobe all`, then `/ahlprobe events`.
+2. Open the auction house at a faction city, then again at Blackwater (Booty Bay, Gadgetzan or Everlook). Each open logs `ah_show` (npc faction, map id).
+3. Post one item at each duration (2, 8, 24 h); after each post the own auctions are logged with the duration. Run `/ahlprobe owned` once more.
+4. Loot a mob, a gathering node and a container. Check `loot_slot` entries have a source.
+5. Disenchant, mill and prospect one item each.
+6. Craft one item (open the profession window first).
+7. Buy one item and one commodity. Cancel one auction.
+8. Open the mailbox with sale, expired, cancelled and purchase invoices waiting. Run `/ahlprobe mail` again after opening the items.
+9. Open the guild bank, then run `/ahlprobe guildbank`.
+10. Run `/ahlprobe played`.
+11. Respec if a trainer offers it (logs `CONFIRM_TALENT_WIPE`).
+12. Run `/ahlprobe dump`, then `/reload`.
+13. Send `WTF/Account/<ACCOUNT>/SavedVariables/AHLedgerProbe.lua`.
