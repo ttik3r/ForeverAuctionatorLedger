@@ -25,8 +25,6 @@ SE.SECTIONS = {
     desc = "Skin, window scale and text size." },
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
     desc = "What opens first, the default range, the minimap button and the Auction House tab." },
-  { key = "integrations", label = "Integrations", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
-    desc = "The addons the Ledger works with: what is loaded, what it uses and the imports." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
     desc = "The Ledger block on item tooltips: when it shows and which lines it has." },
   { key = "recorder", label = "Price recorder", icon = "Interface\\Icons\\INV_Misc_Book_09",
@@ -37,6 +35,8 @@ SE.SECTIONS = {
     desc = "Names for sets of items. Filter the pages by tag and see totals per tag on Stats." },
   { key = "data", label = "Data", icon = "Interface\\Icons\\INV_Misc_Bag_08",
     desc = "Import, export and erase your records." },
+  { key = "integrations", label = "Integrations", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
+    desc = "The addons the Ledger works with: what is loaded, what it uses and the imports." },
 }
 SE.DEFAULT_SECTION = "display"
 
