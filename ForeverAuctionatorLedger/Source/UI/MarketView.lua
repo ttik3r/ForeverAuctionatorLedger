@@ -236,6 +236,17 @@ function UI.CreateMarketView(parent, ctx)
       mv:RefreshChart()
     end)
     if prevTool then b:SetPoint("LEFT", prevTool, "RIGHT", 4, 0) else b:SetPoint("LEFT", tools, "LEFT", 0, 0) end
+    b:HookScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText(t.label, 1, 0.82, 0)
+      GameTooltip:AddLine(t.tip, 1, 1, 1, true)
+      if t.days and self.haveDays and self.haveDays < t.days then
+        GameTooltip:AddLine(string.format("Needs %d days of prices; this item has %d, so nothing is drawn yet.", t.days, self.haveDays), 1, 0.4, 0.4, true)
+      end
+      GameTooltip:AddLine(self.selected and "On: click to hide" or "Off: click to show", 0.6, 0.6, 0.6)
+      GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
     toggles[t.key] = b
     prevTool = b
   end
@@ -389,6 +400,7 @@ function UI.CreateMarketView(parent, ctx)
       local I = A.Indicators
       local vals = {}
       for i, p in ipairs(pp) do vals[i] = p.val end
+      for _, b in pairs(mv.toggles or {}) do b.haveDays = #vals end -- for the "needs N days" tooltip
       local band, ilines, refs = nil, {}, {}
       local function extend(v) lo = math.min(lo, v); hi = math.max(hi, v) end
       local function series(arr)
@@ -414,7 +426,8 @@ function UI.CreateMarketView(parent, ctx)
       if ind.ref then
         local hist = M.ItemStats(M.ItemRecords(db, item, nil, base)).avgSell
         if hist then refs[#refs + 1] = { label = "Hist", v = hist, key = "green" }; extend(hist) end
-        local mkt = price(item)
+        local okV, mv14 = pcall(M.ValueOf, item.key)
+        local mkt = okV and mv14 and mv14.value or price(item) -- market value (14-day median)
         if mkt then refs[#refs + 1] = { label = "Mkt", v = mkt, key = "gold" }; extend(mkt) end
       end
       local ymin, ymax, ticks = M.Scale(lo, hi, 4)

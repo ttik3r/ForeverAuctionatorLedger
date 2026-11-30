@@ -47,8 +47,16 @@ end
 
 -- Which indicators the chart shows: settings.marketInd with defaults filled in.
 I.TOGGLES = {
-  { key = "bb", label = "BB 20" }, { key = "sma", label = "SMA 7" }, { key = "ema", label = "EMA 12" },
-  { key = "supply", label = "Supply" }, { key = "ref", label = "Hist / Mkt" },
+  { key = "bb", label = "BB 20", days = 20,
+    tip = "Bollinger bands: the 20-day average with a band two standard deviations either side. Near the top band is expensive for this item, near the bottom is cheap; a wide band means a volatile price." },
+  { key = "sma", label = "SMA 7", days = 7,
+    tip = "Simple moving average: the plain average of the last 7 days' prices. Smooths out daily noise." },
+  { key = "ema", label = "EMA 12", days = 2,
+    tip = "Exponential moving average over 12 days, weighting recent days more, so it turns faster than the SMA." },
+  { key = "supply", label = "Supply",
+    tip = "Bars of how many were listed on the AH each day; green on days the count went up. Rising supply usually pushes the price down." },
+  { key = "ref", label = "Hist / Mkt",
+    tip = "Two flat lines: Hist = your own average sell price for this item; Mkt = market value (median of the last 14 days' prices)." },
 }
 function I.Config(settings)
   if type(settings.marketInd) ~= "table" then settings.marketInd = {} end
