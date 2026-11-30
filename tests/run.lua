@@ -19,7 +19,7 @@ function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subj
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
 for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/CraftStats", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture","Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
-  "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/OtherGold", "Recorder/Capture", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
+  "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/OtherGold", "Recorder/Capture", "Recorder/Destroy", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 
@@ -1354,7 +1354,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(Dx.Value(2770, function() return nil end), nil, "no value without output prices")
     eq(Dx.Value(1, function() return 5 end), nil, "no value for unlisted items")
     local txt = A.Tooltip.DestroyText({ de = 40000, yield = v })
-    eq(txt:find("Disenchant", 1, true) ~= nil and txt:find("Prospect", 1, true) ~= nil and txt:find("unverified", 1, true) ~= nil, true, "destroy text")
+    eq(txt:find("Disenchant", 1, true) ~= nil and txt:find("Prospect", 1, true) ~= nil and txt:find("(estimate)", 1, true) ~= nil, true, "destroy text")
     eq(A.Tooltip.DestroyText({}), nil, "destroy text empty"); eq(A.Tooltip.DestroyText(nil), nil, "destroy text nil")
     -- disenchant through Auctionator's API, guarded
     local H = A.History
@@ -2144,6 +2144,7 @@ dofile("tests/mail_openers.lua")(A, eq, fresh, NOW)
 dofile("tests/panel_hints.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
 dofile("tests/mastercraft_layout.lua")(A, eq, fresh, NOW)
+dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")

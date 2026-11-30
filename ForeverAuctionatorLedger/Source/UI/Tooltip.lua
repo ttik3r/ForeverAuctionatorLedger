@@ -283,15 +283,16 @@ end
 
 function builders.owned(S) return T.OwnedText(S.owned, S.ownedChars) end
 
--- "Destroy: Disenchant 4g   Prospect ~7g per ore (5: 35g, unverified)". d = { de = copper|nil, yield = Destroy.Value|nil }.
+-- "Destroy  Disenchant 4g (estimate)   Prospect ~7g per unit (5: 35g) (measured, n=12)". d = { de, deN, yield = Destroy.Value|nil }.
 function T.DestroyText(d)
   if not d then return nil end
   local parts = {}
-  if d.de then parts[#parts + 1] = string.format("%sDisenchant%s %s", C_GREY, C_END, money(d.de)) end
+  local function basis(n) return n and string.format("(measured, n=%d)", n) or "(estimate)" end
+  if d.de then parts[#parts + 1] = string.format("%sDisenchant%s %s %s%s%s", C_GREY, C_END, money(d.de), C_GREY, basis(d.deN), C_END) end
   local y = d.yield
   if y then
-    parts[#parts + 1] = string.format("%s%s%s ~%s per unit %s(%d: %s%s)%s", C_GREY, A.Destroy.KIND_LABEL[y.kind], C_END,
-      money(y.perUnit), C_GREY, y.batch, money(y.perUnit * y.batch), y.verify and ", unverified" or "", C_END)
+    parts[#parts + 1] = string.format("%s%s%s ~%s per unit %s(%d: %s) %s%s", C_GREY, A.Destroy.KIND_LABEL[y.kind], C_END,
+      money(y.perUnit), C_GREY, y.batch, money(y.perUnit * y.batch), basis(y.measured and y.n or nil), C_END)
   end
   if #parts == 0 then return nil end
   return C_GREY .. "Destroy" .. C_END .. "  " .. table.concat(parts, "   ")

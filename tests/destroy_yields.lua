@@ -1,0 +1,161 @@
+-- Tests for AHL-28: measured disenchant / mill / prospect yields. Loaded by tests/run.lua.
+return function(A, eq, fresh, NOW)
+  local D, U = A.Destroy, A.Util
+  local function near(got, want, label) eq(got ~= nil and math.abs(got - want) < 1e-6, true, label .. " (got " .. tostring(got) .. ")") end
+  local function link(id) return "|cff1eff00|Hitem:" .. id .. "::::::::|h[x]|h|r" end
+
+  -- ## Methods, keys
+  eq(D.MethodOf(13262), "de", "disenchant spell id"); eq(D.MethodOf(51005), "mill", "milling spell id"); eq(D.MethodOf(31252), "prospect", "prospecting spell id")
+  eq(D.MethodOf(1), nil, "other spell")
+  local names = { [13262] = "Entzaubern", [51005] = "Mahlen", [31252] = "Sondieren" }
+  eq(D.MethodOf(99999, "Mahlen", function(id) return names[id] end), "mill", "method by name")
+  eq(D.MethodOf(99999, "Other", function(id) return names[id] end), nil, "unknown name")
+  eq(D.MethodOf(99999, "Mahlen", function() error("boom") end), nil, "name lookup error swallowed")
+  eq(D.KeyOf("mill", 2447), "mill:2447", "mill key"); eq(D.KeyOf("de", nil, 2, 23), "de:2:20", "de key band"); eq(D.KeyOf("de", nil, 2, 24), "de:2:20", "same band")
+  eq(D.KeyOf("de", nil, 2, 25), "de:2:25", "next band"); eq(D.KeyOf("de", nil, nil, 25), nil, "de key needs quality"); eq(D.KeyOf("x", 1), nil, "bad method")
+
+  -- ## Record and aggregate
+  fresh()
+  local db = A.DB.Get()
+  eq(type(db.destroys), "table", "destroys list exists")
+  eq(D.Record(db, NOW, "mill", 2447, 5, {}), nil, "no results, no record")
+  eq(D.Record(db, NOW, "bad", 2447, 5, { { 1, 1 } }), nil, "bad method, no record")
+  eq(D.Record(db, NOW, "mill", 2447, 0, { { 1, 1 } }), nil, "no source quantity, no record")
+  local r = D.Record(db, NOW, "mill", 2447, 5, { { 39151, 2 }, { 39151, 1 }, { 39334, 1 } })
+  eq(#r.results, 2, "duplicate results merged"); eq(r.results[1][2], 3, "merged quantity")
+  local m = D.Measured(db, "mill:2447")
+  eq(m.n, 1, "one cast"); near(m.per[39151], 0.6, "per unit pigment"); near(m.per[39334], 0.2, "per unit second pigment")
+  eq(D.Measured(db, "mill:1"), nil, "no casts, no measurement"); eq(D.Measured(db, nil), nil, "nil key")
+
+  -- Value: static below the threshold with a blend, measured from 5 casts
+  local function price(id) return ({ [39151] = 1000, [39334] = 2000, [39338] = 4000 })[id] end
+  local v0 = D.Value(2447, price, nil)
+  eq(v0.measured, false, "static without db"); near(v0.perUnit, 500, "static value"); eq(v0.n, 0, "no casts")
+  local v1 = D.Value(2447, price, db)
+  eq(v1.measured, false, "one cast is not measured"); eq(v1.n, 1, "one cast counted")
+  near(v1.perUnit, 0.8 * 500 + 0.2 * (0.6 * 1000 + 0.2 * 2000), "blend below the threshold")
+  for _ = 1, 4 do D.Record(db, NOW, "mill", 2447, 5, { { 39151, 3 }, { 39334, 1 } }) end
+  local v5 = D.Value(2447, price, db)
+  eq(v5.measured, true, "five casts are measured"); eq(v5.n, 5, "n=5"); eq(v5.verify, nil, "measured is not flagged to verify")
+  near(v5.perUnit, 0.6 * 1000 + 0.2 * 2000, "measured value replaces the table")
+  -- an item the table does not know, measured only
+  for i = 1, 5 do D.Record(db, NOW, "prospect", 12345, 5, { { 39338, 1 } }) end
+  local vp = D.Value(12345, price, db)
+  eq(vp.kind, "prospect", "measured-only kind"); eq(vp.measured, true, "measured-only"); near(vp.perUnit, 800, "measured-only value")
+  eq(D.Value(12345, price, nil), nil, "unknown item without measurements")
+  eq(D.Value(2447, function() return nil end, db), nil, "no prices, no value")
+
+  -- Disenchant by (quality, ilvl band)
+  for i = 1, 4 do D.Record(db, NOW, "de", 100 + i, 1, { { 10940, 2 } }, 2, 20 + i) end
+  eq(D.DisenchantValue(db, 2, 22, function() return 100 end), nil, "four disenchants are not enough")
+  D.Record(db, NOW, "de", 200, 1, { { 10940, 2 } }, 2, 24)
+  local dv, dn = D.DisenchantValue(db, 2, 20, function(id) return id == 10940 and 100 or nil end)
+  eq(dv, 200, "measured disenchant value"); eq(dn, 5, "disenchant n")
+  eq(D.DisenchantValue(db, 3, 22, function() return 100 end), nil, "other quality has no data")
+  eq(D.DisenchantValue(db, 2, 30, function() return 100 end), nil, "other band has no data")
+  eq(D.DisenchantValue(db, 2, 22, function() return nil end), nil, "no price, no value")
+
+  -- Prune: last 200 per key, other keys untouched
+  fresh(); db = A.DB.Get()
+  for i = 1, 210 do D.Record(db, NOW + i, "mill", 2447, 5, { { 39151, 1 } }) end
+  D.Record(db, NOW, "mill", 765, 5, { { 39151, 1 } })
+  eq(#db.destroys, 201, "200 per source kept, others untouched")
+  eq(D.Measured(db, "mill:2447").n, 200, "n capped at 200")
+  eq(db.destroys[1].t, NOW + 11, "oldest dropped")
+
+  -- ## Migration: idempotent, old data untouched
+  fresh(); db = A.DB.Get(); db.destroys = nil
+  A.DB.Init(); db = A.DB.Get()
+  eq(type(db.destroys), "table", "migration adds destroys")
+  db.destroys[1] = { t = 1, method = "mill", srcItemID = 1, srcQty = 5, results = { { 2, 1 } } }
+  A.DB.Init(); eq(#A.DB.Get().destroys, 1, "migration keeps existing destroys")
+
+  -- ## Tooltip text
+  local T = A.Tooltip
+  local t1 = T.DestroyText({ de = 40000, deN = 12, yield = { kind = "mill", perUnit = 500, batch = 5, measured = true, n = 7 } })
+  eq(t1:find("(measured, n=12)", 1, true) ~= nil, true, "disenchant measured label"); eq(t1:find("(measured, n=7)", 1, true) ~= nil, true, "mill measured label")
+  local t2 = T.DestroyText({ de = 40000, yield = { kind = "mill", perUnit = 500, batch = 5, measured = false, n = 2 } })
+  eq(t2:find("(estimate)", 1, true) ~= nil and t2:find("measured", 1, true) == nil, true, "estimate labels")
+
+  -- ## Item stats: measured disenchant replaces Auctionator's, ilvl bands
+  fresh(); db = A.DB.Get()
+  local realGII = GetItemInfo
+  function GetItemInfo() return "Sword", nil, 2, 22, nil, nil, nil, nil, nil, nil, nil, 2 end
+  Auctionator = { API = { v1 = { GetDisenchantPriceByItemID = function() return 111 end } } }
+  local IS = A.ItemStats; IS.Invalidate()
+  eq(IS.Destroy({ itemID = 6 }, NOW).de, 111, "Auctionator estimate without casts")
+  eq(IS.Destroy({ itemID = 6 }, NOW).deN, nil, "estimate has no n")
+  local realHP = A.History.HomePrice
+  A.History.HomePrice = function(id) return id == 10940 and 100 or nil end
+  for _ = 1, 5 do D.Record(db, NOW, "de", 7, 1, { { 10940, 3 } }, 2, 21) end
+  IS.Invalidate()
+  local d = IS.Destroy({ itemID = 6 }, NOW)
+  eq(d.de, 300, "measured disenchant replaces the estimate"); eq(d.deN, 5, "measured n")
+  A.History.HomePrice = realHP; Auctionator = nil; GetItemInfo = realGII; IS.Invalidate()
+
+  -- ## Recorder: cast -> loot window -> record
+  fresh(); db = A.DB.Get()
+  local REC = A.DestroyRec
+  local bags = { [2447] = 20, [100] = 3 }
+  C_Container = { GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end,
+    GetContainerItemInfo = function(_, slot)
+      local ids = { 2447, 100 }; local id = ids[slot]
+      return { itemID = id, stackCount = bags[id] }
+    end }
+  local loot, guid = { { 39151, 3 }, { 39334, 1 } }, "Item-1-2-3"
+  function GetNumLootItems() return #loot end
+  function GetLootSlotType() return 1 end
+  function GetLootSlotLink(i) return link(loot[i][1]) end
+  function GetLootSlotInfo(i) return nil, nil, loot[i][2] end
+  function GetLootSourceInfo() return guid, 1 end
+  local timeNow = 100
+  function GetTime() return timeNow end
+  function GetItemInfoInstant() return nil end
+  local function cast(spell)
+    REC.Reset()
+    A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "Peacebloom", "guid", spell)
+    bags[2447] = bags[2447] - 5 -- the herbs are consumed
+    A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", spell)
+  end
+  cast(51005); timeNow = 102
+  A.Events.Dispatch("LOOT_OPENED")
+  eq(#db.destroys, 1, "mill recorded"); eq(db.destroys[1].method, "mill", "method"); eq(db.destroys[1].srcItemID, 2447, "source from the bag diff")
+  eq(db.destroys[1].srcQty, 5, "source quantity"); eq(db.destroys[1].results[1][1], 39151, "result item")
+  A.Events.Dispatch("LOOT_OPENED"); eq(#db.destroys, 1, "a second loot window is not the cast's")
+  -- too late
+  timeNow = 100; cast(51005); timeNow = 120
+  A.Events.Dispatch("LOOT_OPENED"); eq(#db.destroys, 1, "loot long after the cast is not linked")
+  -- loot from a creature is not an item source
+  timeNow = 100; guid = "Creature-0-1"; cast(51005); timeNow = 101
+  A.Events.Dispatch("LOOT_OPENED"); eq(#db.destroys, 1, "creature loot is not linked")
+  guid = "Item-1-2-3"
+  -- no successful cast, interrupted cast
+  timeNow = 100; REC.Reset(); A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "x", "g", 51005)
+  A.Events.Dispatch("LOOT_OPENED"); eq(#db.destroys, 1, "no linking before the cast succeeds")
+  A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 51005); A.Events.Dispatch("UNIT_SPELLCAST_INTERRUPTED", "player", "g", 51005)
+  A.Events.Dispatch("LOOT_OPENED"); eq(#db.destroys, 1, "an interrupted cast is dropped")
+  -- other spells and units
+  REC.Reset(); A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "x", "g", 1); A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 1)
+  A.Events.Dispatch("LOOT_OPENED"); eq(#db.destroys, 1, "other spells ignored")
+  REC.Reset(); A.Events.Dispatch("UNIT_SPELLCAST_SENT", "party1", "x", "g", 51005); A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "party1", "g", 51005)
+  A.Events.Dispatch("LOOT_OPENED"); eq(#db.destroys, 1, "other units ignored")
+  -- secret spell id
+  local realSecret = issecretvalue
+  issecretvalue = function(v) return v == "SECRET" end
+  REC.Reset(); A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "SECRET", "g", 51005)
+  issecretvalue = realSecret
+  -- disenchant takes the source from the target name when it resolves
+  timeNow = 100; REC.Reset()
+  function GetItemInfoInstant(n) if n == "Sword" then return 555 end end
+  function GetItemInfo() return "Sword", nil, 3, 41 end
+  A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "Sword", "g", 13262)
+  A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 13262)
+  loot = { { 10940, 2 } }
+  A.Events.Dispatch("LOOT_OPENED")
+  local de = db.destroys[#db.destroys]
+  eq(de.method, "de", "disenchant recorded"); eq(de.srcItemID, 555, "source from the target name"); eq(de.srcQty, 1, "one item"); eq(de.q, 3, "quality"); eq(de.il, 41, "item level")
+
+  C_Container, GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, GetTime, GetItemInfoInstant, GetItemInfo =
+    nil, nil, nil, nil, nil, nil, nil, nil, nil
+  REC.Reset(); fresh()
+end

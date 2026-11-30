@@ -104,3 +104,12 @@ Same recorder (`Recorder/OtherGold.lua`), all hooks via `hooksecurefunc`, every 
 - Repairs: `RepairAllItems(guildBank)` with `GetRepairAllCost()` (cached at `MERCHANT_SHOW`/`MERCHANT_UPDATE` in case the hook runs after the cost clears; guild-bank repairs record nothing). Per-item repair: `InRepairMode()` plus a click via `UseContainerItem` or `PickupInventoryItem` declares a repair without a known cost; check both.
 - Taxis: `TakeTaxiNode(index)` with `TaxiNodeCost(index)` / `TaxiNodeName(index)` read at call time; only a drop of exactly that cost records (name may be "Town, Zone"). Check a flight with no gold (nothing recorded) and a reputation discount (cost read is the discounted one).
 - Trainers: `BuyTrainerService(index)` with `GetTrainerServiceCost(index)` (1st return) and `GetTrainerServiceInfo(index)` (1st return, name); `C_Trainer` variants are tried if present. Check a profession trainer and a class trainer.
+
+## Measured destroy yields (AHL-28): to confirm in game
+`Recorder/Destroy.lua` records `db.destroys` from a cast plus the loot window that follows. Unverified on Forever, every call is guarded:
+- Spell ids Disenchant 13262, Milling 51005, Prospecting 31252 match the casts on Forever (rank variants, other ids). The name fallback uses `C_Spell.GetSpellInfo` or `GetSpellInfo`; check both resolve.
+- `UNIT_SPELLCAST_SENT` fires with `(unit, target, castGUID, spellID)` and `target` is the item name (so `GetItemInfoInstant(name)` gives the source id); else the source comes from the bag diff, which needs `C_Container.GetContainerItemInfo` on Forever.
+- The loot window opens within 5 s of `UNIT_SPELLCAST_SUCCEEDED` and `GetLootSourceInfo` returns an `Item-...` GUID for its slots (a slot with no GUID is accepted). Check a mill of 5 herbs records one cast with `srcQty` 5, a disenchant one with `srcQty` 1, and that unrelated loot (a mob kill right after) is not recorded.
+- Quality and item level for disenchant bands come from `GetItemInfo` (base item level; confirm it matches what drives the disenchant tables on Forever, or whether scaled item level is needed).
+- Whether Forever has Inscription and Jewelcrafting at all (no milling or prospecting then).
+- After 5 casts of one source the tooltip shows "(measured, n=5)"; before that "(estimate)".
