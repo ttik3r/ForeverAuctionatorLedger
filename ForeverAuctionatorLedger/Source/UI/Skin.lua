@@ -119,6 +119,36 @@ S.KINDS = {
   cancelled = { label = "Cancelled", color = "orange" },
 }
 
+-- Filter chips (one per type, on = shown). Click toggles the type; Shift-click shows only it (again on
+-- the only one shown brings every type back); Alt-click flips every other type. keys: ordered list,
+-- on: { [key] = bool }, chips: { [key] = button }.
+function S.ChipClick(keys, on, chips, key)
+  if IsShiftKeyDown and IsShiftKeyDown() then
+    local solo = on[key]
+    for _, k in ipairs(keys) do if k ~= key and on[k] then solo = false end end
+    for _, k in ipairs(keys) do on[k] = solo or k == key end
+  elseif IsAltKeyDown and IsAltKeyDown() then
+    for _, k in ipairs(keys) do if k ~= key then on[k] = not on[k] end end
+  else
+    on[key] = not on[key]
+  end
+  for _, k in ipairs(keys) do if chips[k] then chips[k]:SetSelected(on[k]) end end
+end
+
+-- Hover help for a filter chip: its name and the click shortcuts.
+function S.ChipTip(b, label)
+  b:HookScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText(label, 1, 1, 1)
+    GameTooltip:AddLine("Click to show or hide.", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine("Shift-click: only this type (again for all).", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine("Alt-click: flip every other type.", 0.8, 0.8, 0.8)
+    GameTooltip:Show()
+  end)
+  b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+end
+
 -- The addon draws with its own font objects (copies of Blizzard's), so the text size can change live
 -- (S.ApplyTextSize) without touching any Blizzard font. S.FONT* are the object names for
 -- CreateFontString; S.Fonts holds the objects for SetFontObject and buttons.

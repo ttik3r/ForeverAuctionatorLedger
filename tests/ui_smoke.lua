@@ -400,6 +400,23 @@ check(feedCount() == all, "Sold chip did not restore the feed")
 for _, k in ipairs({ "Bought", "Posted", "Expired", "Cancelled" }) do
   click(visibleButton(k), k .. " chip"); click(visibleButton(k), k .. " chip again")
 end
+do -- Shift-click: only that type; Alt-click: flip the others
+  local oldShift, oldAlt = IsShiftKeyDown, IsAltKeyDown
+  IsShiftKeyDown = function() return true end
+  click(visibleButton("Sold"), "Sold chip shift")
+  local solo = true
+  for k, on in pairs(ap.kinds) do if on ~= (k == "sold") then solo = false end end
+  check(solo and feedCount() < all, "shift-click did not show only Sold")
+  click(visibleButton("Sold"), "Sold chip shift again")
+  check(feedCount() == all, "second shift-click did not bring every type back")
+  IsShiftKeyDown = function() return false end
+  IsAltKeyDown = function() return true end
+  click(visibleButton("Posted"), "Posted chip alt")
+  check(ap.kinds.posted and not ap.kinds.sold and not ap.kinds.bought, "alt-click did not flip the other types")
+  click(visibleButton("Posted"), "Posted chip alt again")
+  check(feedCount() == all, "alt-click twice did not flip back")
+  IsShiftKeyDown, IsAltKeyDown = oldShift, oldAlt
+end
 checkNoErrors("chips")
 local asearch = visibleSearch()
 check(asearch, "activity search not found")
