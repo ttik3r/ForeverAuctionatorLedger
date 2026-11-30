@@ -162,11 +162,3 @@ function CL.Compute(db, range, char, now, extra, opts)
   end)
   return R
 end
-
--- "Made 40 · sold 31 · 12g/h" for the profession window; nil when the item has no craft.
-function CL.Hint(item)
-  if type(item) ~= "table" then return nil end
-  local s = "Made " .. item.made .. " · sold " .. item.sold
-  if item.perHour then s = s .. " · " .. U.CoinsShort(item.perHour) .. "/h" end
-  return s
-end

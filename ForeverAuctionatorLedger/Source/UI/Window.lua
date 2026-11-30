@@ -137,3 +137,12 @@ end
 -- Key binding target (Bindings.xml).
 function AHLedger_ToggleWindow() UI.Toggle() end
 
+-- Open the ledger window on an item (Market view). Without an item just opens the window.
+function UI.OpenItem(itemID)
+  local win = UI.GetWindow()
+  if not win then return end
+  win:Show()
+  if win.view and win.view.SetPage then
+    if type(itemID) == "number" then win.view:SetPage("market", tostring(itemID)) else win.view:SetPage("market") end
+  end
+end

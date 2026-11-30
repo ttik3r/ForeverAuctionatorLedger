@@ -10,7 +10,7 @@
 --   * Restock: items you sell well that are short of the stock level and priced at or below a
 --     share of their market value (Ledger/Restock.lua), as an Auctionator shopping list;
 --   * Crafts: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
---     materials. Temporary here: it moves to the profession window later.
+--     materials.
 -- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
 local A = AHLedger
 local UI = A.UI
