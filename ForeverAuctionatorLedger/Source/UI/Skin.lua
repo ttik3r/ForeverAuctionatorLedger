@@ -798,7 +798,20 @@ local function applyPlaque(p)
   end
   if grad then p.grad:Show() else p.grad:Hide(); setColor(p.bg, top) end
   S.TileSpec(p.tile, sp.tex)
-  if sp.edge == "bevel" then
+  local tip = sp.edge == "tooltip"
+  if tip and not p.tip and BackdropTemplateMixin then -- the stock grey studded tooltip border, made once
+    p.tip = CreateFrame("Frame", nil, p, "BackdropTemplate")
+    p.tip:SetPoint("TOPLEFT", -3, 3); p.tip:SetPoint("BOTTOMRIGHT", 3, -3)
+    p.tip:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16 })
+  end
+  if p.tip then
+    p.tip:SetShown(tip)
+    if tip then local b = sp.border or { 0.6, 0.6, 0.6, 1 }; p.tip:SetBackdropBorderColor(b[1], b[2], b[3], b[4] or 1) end
+  end
+  p.edge.SetShown(not (tip and p.tip))
+  if tip and p.tip then
+    -- border drawn by p.tip
+  elseif sp.edge == "bevel" then
     p.edge.Configure("bevel", sp.w or 2, sp.light, sp.dark, sp.trim and (sp.w or 2) or nil, sp.trim)
   else
     p.edge.Configure("line", sp.w or 1, sp.border, nil, sp.trim and (sp.w or 1) or nil, sp.trim)
@@ -807,6 +820,7 @@ local function applyPlaque(p)
   p.text._ahlShadow = true
   applyText(p.text)
   p:SetHeight(sp.h or 26)
+  if p.SetText and p.text:GetText() then p:SetText(p.text:GetText()) end -- re-size for this theme
 end
 
 -- The caller anchors it. plaque:SetText(t) sizes it to the text, at least minWidth wide.
@@ -824,7 +838,8 @@ function S.Plaque(f, minWidth)
   p.text:SetPoint("CENTER", p, "CENTER", 0, 0)
   function p:SetText(t)
     self.text:SetText(t or "")
-    self:SetWidth(math.max(minWidth or 220, (self.text:GetStringWidth() or 0) + 56))
+    local sp = S.theme.plaque or {}
+    self:SetWidth(math.max(sp.minW or minWidth or 220, (self.text:GetStringWidth() or 0) + (sp.pad or 56)))
   end
   S.Track(p, applyPlaque)
   return p
@@ -850,6 +865,10 @@ function S.DecorateWindow(f)
     if not f.plaque then
       f.plaque = S.Plaque(f, 220)
       f.plaque:SetPoint("TOP", f, "TOP", 0, 10)
+    end
+    do -- the anchor height follows the theme on every call (a theme change re-runs this)
+      f.plaque:ClearAllPoints()
+      f.plaque:SetPoint("TOP", f, "TOP", 0, (S.theme.plaque or {}).y or 10)
       -- above the frame's own chrome (NineSlice border, title bar), which sits on child frames
       local lvl = f:GetFrameLevel()
       for _, k in ipairs({ "NineSlice", "TitleContainer", "PortraitContainer", "CloseButton", "Bg", "TopTileStreaks" }) do
