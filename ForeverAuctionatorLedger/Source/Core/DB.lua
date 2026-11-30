@@ -40,7 +40,7 @@ end
 
 -- One global range for every page, five pages. Old keys map to the closest new one.
 DB.PAGE_KEYS = { "desk", "activity", "market", "sniper", "stats" }
-local RANGE_OK = { session = true, today = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, reset = true, all = true }
+local RANGE_OK = { session = true, today = true, ["1d"] = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, reset = true, all = true }
 local PAGE_MAP = { summary = "desk", sales = "activity", purchases = "activity", postings = "activity",
   failures = "activity", items = "stats", deals = "sniper" }
 

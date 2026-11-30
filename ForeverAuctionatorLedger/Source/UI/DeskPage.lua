@@ -17,7 +17,7 @@ local WATERFALL_H = 22
 local WL_ROWS, WL_ROW_H = 3, 16 -- winners and losers
 local WORTH_W, WORTH_ROW_H, WORTH_STALE = 180, 20, 7 * 86400
 
-local RANGE_NAME = { session = "this session", today = "today", ["7d"] = "7 days", ["30d"] = "30 days",
+local RANGE_NAME = { session = "this session", today = "today", ["1d"] = "24 hours", ["7d"] = "7 days", ["30d"] = "30 days",
   ["90d"] = "90 days", reset = "since weekly reset", all = "all time" }
 UI.RANGE_NAME = RANGE_NAME
 
