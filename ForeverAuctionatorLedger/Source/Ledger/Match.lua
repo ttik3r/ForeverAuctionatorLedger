@@ -113,3 +113,35 @@ function M.RecordFailure(kind, info)
   A.Data.Changed()
   return rec
 end
+
+-- An open posting whose duration + 30 days have passed can no longer produce mail (mail is kept
+-- 30 days). It becomes state "lost": no longer on the AH, and an expiry record (lost = true,
+-- outcome unknown) holds its deposit as lost, since the deposit only comes back on a sale.
+-- Postings without a known duration are left alone. Returns how many were marked.
+M.LOST_GRACE = 30 * 86400
+
+function M.MarkLost(now)
+  local db = A.DB.Get()
+  local n = 0
+  local DH = A.Query and A.Query.DURATION_HOURS or { [1] = 2, [2] = 8, [3] = 24 }
+  for _, p in pairs(db.postings) do
+    local hours = p.state == "open" and DH[p.duration]
+    if hours and (p.t or 0) + hours * 3600 + M.LOST_GRACE <= now then
+      local left = p.remaining or p.qty or 0
+      local share = p.deposit and p.qty and p.qty > 0 and A.Util.Round(p.deposit * left / p.qty) or p.deposit
+      p.state = "lost"
+      local rec = {
+        itemName = postingName(p), itemID = p.itemID, link = p.link, qty = left, kind = "expired",
+        lost = true, depositLost = share, postingId = p.id, char = p.char, house = p.house,
+        t = (p.t or 0) + hours * 3600,
+      }
+      A.DB.Stamp(rec)
+      table.insert(db.failures, rec)
+      n = n + 1
+    end
+  end
+  if n > 0 then A.Data.Changed() end
+  return n
+end
+
+A.OnReady(function() M.MarkLost(time()) end)

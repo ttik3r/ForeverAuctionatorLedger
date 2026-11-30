@@ -4,7 +4,7 @@ local A = AHLedger
 local S = {}
 A.System = S
 
-local PRUNE = 7 * 86400
+local PRUNE = 31 * 86400 -- a sale mail stays 30 days, so its notice must outlive it
 
 function S.Parse(msg)
   msg = A.Util.ReadableString(msg, "CHAT_MSG_SYSTEM")

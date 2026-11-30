@@ -3,7 +3,7 @@
 -- queryable: View(db, startT) returns db itself unless the query reaches into the archive,
 -- and then a table with the archived and live records merged (other fields read through).
 --   archive[YYYY-MM] = { sales = {}, purchases = {}, failures = {}, postings = { [id] = rec } }
--- Postings that are still open or pending are never archived. Pure Lua, offline testable.
+-- Postings that are still open or pending are never archived; lost ones (state "lost") are. Pure Lua, offline testable.
 local A = AHLedger
 local AR = {}
 A.Archive = AR

@@ -2120,6 +2120,7 @@ do -- Sniper engine
   close()
 end
 dofile("tests/stats_more.lua")(A, eq, fresh, NOW)
+dofile("tests/hygiene.lua")(A, eq, fresh, NOW)
 dofile("tests/transfers.lua")(A, eq, fresh, NOW)
 dofile("tests/saved_data.lua")(A, eq, fresh, NOW)
 dofile("tests/auctionator_posts.lua")(A, eq, fresh, NOW)
