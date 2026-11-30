@@ -28,6 +28,8 @@ Mass openers (Postal, TSM): `Recorder/Mail.lua` hooks `TakeInboxMoney`, `TakeInb
 
 Matching: postings stay "open" until sold, expired or cancelled. Mail is matched to the oldest open posting of the same item, character and quantity; partial commodity sales split the posting. Unmatched mail is still recorded, with unknown deposit. A posting still open after its duration + 30 days (mail is kept 30 days) can no longer produce mail: `Match.MarkLost` (at login and after every mail scan) sets it to state `lost`, leaves it out of "On the AH" and `OpenListings`, and records an expiry (`lost = true`, outcome unknown) whose `depositLost` is the deposit of the remaining units, since a deposit only comes back on a sale. Postings without a known duration are left alone. Lost postings archive like finished ones. "Buyer found" chat notices (`soldNotices`) are kept 31 days so a late mailbox open still gets the exact sale time.
 
+Capture details (AHL-48): `mkt` on postings and purchases is the home market price per unit at that moment (`H.HomePrice`; nil when unknown); a purchase takes it from its purchase event (`pendingPurchase.mkt`). The buyer invoice mail's attached link (`GetInboxItemLink(i, 1)`, read-guarded) gives the purchase `itemID`; without it the id comes from the matching purchase event, then the client cache by name. A sale or failure that matches no posting takes `itemID` from `Purchase.IDForName`. `Query.Items` groups by item id when a record has one; a name-only record joins the id group when its name belongs to exactly one id in the data, so same-name items with different ids never merge. Postings get `soldQty` (units sold so far) and `endT` (time the posting closed: last sale, expiry or cancel mail time, or the expiry time for a lost posting), set where `Match` consumes a posting. Cancel fee: a hook on `C_AuctionHouse.CancelAuction` remembers `GetMoney()`; the next `PLAYER_MONEY` within 10 s that lowers it stores the drop as the posting's `cancelFee`, which the cancelled failure record copies to `fee` (nil when unknown). On `OWNED_AUCTIONS_UPDATED`, each owned auction's `timeLeftSeconds` is compared with the posting's expected expiry (`Query.DURATION_HOURS`); a gap over 1 hour is written once per session to the debug log. Game-side behaviour of the link, cancel money change and timeLeftSeconds is unverified.
+
 ### 2. Profit and loss
 - Net per sale = gross − AH cut − deposit for that sale's posting share.
 - Losses = deposits on expired and cancelled postings + cancel fees.
@@ -58,9 +60,9 @@ SavedVariables `AHLEDGER_DB`, account-wide:
 ```
 AHLEDGER_DB = {
   version = 1,
-  postings  = { [id] = {item, qty, unit, duration, deposit, house, ah, char, t, state, remaining} },
+  postings  = { [id] = {item, qty, unit, mkt, duration, deposit, house, ah, char, t, state, remaining, soldQty, endT, cancelFee} },
   sales     = { {item, qty, gross, cut, depositBack, postingId, house, ah, char, t} },
-  purchases = { {item, qty, price, house, char, t} },
+  purchases = { {item, qty, price, mkt, house, char, t} },
   other     = { {t, char, kind, amount, source, itemCount} },  -- quests, loot, mail, trades, vendors, taxis, trainers (not AH)
   failures  = { {item, qty, kind = "expired"|"cancelled", depositLost, fee, postingId, house, ah, char, t} },
   costOverrides = { [itemKey] = copper },

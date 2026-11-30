@@ -295,13 +295,38 @@ end
 function Q.Items(db, range, char, now, extra, sortKey, asc)
   db = A.Archive.View(db, Q.StartOf(range, now))
   local by, rows = {}, {}
+  -- Group by item id when a record has one. A record with only a name joins the id group when that
+  -- name belongs to exactly one id in the data; same-name items with different ids stay apart.
+  local idsOfName = {}
+  for _, list in ipairs({ db.sales, db.failures, db.purchases }) do
+    for _, r in ipairs(list) do
+      local id = r.itemID or U.ItemIDFromLink(r.link)
+      if id and r.itemName then
+        local s = idsOfName[r.itemName] or {}
+        s[id] = true; idsOfName[r.itemName] = s
+      end
+    end
+  end
+  local function groupKey(r)
+    local name = r.itemName or "?"
+    local id = r.itemID or U.ItemIDFromLink(r.link)
+    if id then return "i" .. id end
+    local only = idsOfName[name]
+    if only then
+      local first, n = next(only), 0
+      for _ in pairs(only) do n = n + 1 end
+      if n == 1 then return "i" .. first end
+    end
+    return "n" .. name
+  end
   local function get(r)
     local name = r.itemName or "?"
-    local it = by[name]
+    local gk = groupKey(r)
+    local it = by[gk]
     if not it then
       it = { itemName = name, link = r.link, itemID = r.itemID, soldQty = 0, gross = 0, cut = 0, depositLost = 0,
         expiredQty = 0, cancelledQty = 0, boughtQty = 0, spent = 0 }
-      by[name] = it; rows[#rows + 1] = it
+      by[gk] = it; rows[#rows + 1] = it
     end
     it.link = it.link or r.link
     it.itemID = it.itemID or r.itemID or U.ItemIDFromLink(r.link)

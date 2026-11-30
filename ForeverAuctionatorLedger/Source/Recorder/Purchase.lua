@@ -19,30 +19,37 @@ function P.IDForName(name)
   return ok and type(id) == "number" and id or nil
 end
 
--- The invoice mail carries only the item name. Match it to the newest purchase event of this
--- character (within KEEP) that remembered an item id whose name agrees, else ask the client cache.
-local function resolveID(db, info)
-  if info.itemID then return info.itemID end
+-- The newest purchase event of this character (within KEEP) that matches the item: by item id when
+-- the invoice mail gave one (from its attached link), else by remembered id whose name agrees.
+local function findEvent(db, info)
   local me, now = A.Util.Char(), info.t or time()
-  local list = db.pendingPurchase or {}
   local best
-  for _, e in ipairs(list) do
-    if e.itemID and e.char == me and now - e.t <= KEEP and nameOfID(e.itemID) == info.itemName
+  for _, e in ipairs(db.pendingPurchase or {}) do
+    if e.itemID and e.char == me and now - e.t <= KEEP
+       and (info.itemID and e.itemID == info.itemID or (not info.itemID and nameOfID(e.itemID) == info.itemName))
        and (not best or e.t >= best.t) then
       best = e
     end
   end
-  return best and best.itemID or P.IDForName(info.itemName)
+  return best
 end
 
--- info: itemName, qty, price (total paid, copper), t, itemID (optional)
+-- Item id: from the mail's link when present, else the event match, else the client cache by name.
+local function resolveID(ev, info)
+  if info.itemID then return info.itemID end
+  return ev and ev.itemID or P.IDForName(info.itemName)
+end
+
+-- info: itemName, qty, price (total paid, copper), t, itemID (optional), mkt (optional)
 function P.Record(info)
   local db = A.DB.Get()
+  local ev = findEvent(db, info)
   local rec = {
     itemName = info.itemName, qty = info.qty, price = info.price,
     unit = info.qty > 0 and math.floor(info.price / info.qty) or info.price,
     seller = info.seller, t = info.t,
-    itemID = resolveID(db, info),
+    itemID = resolveID(ev, info),
+    mkt = info.mkt or (ev and ev.mkt),
   }
   A.DB.Stamp(rec)
   table.insert(db.purchases, rec)
@@ -62,7 +69,8 @@ local function onPurchaseEvent(event, arg)
     id, commodityID = commodityID, nil
   end
   local list, now = A.DB.Get().pendingPurchase, time()
-  table.insert(list, { t = now, event = event, char = A.Util.Char(), itemID = id })
+  table.insert(list, { t = now, event = event, char = A.Util.Char(), itemID = id,
+    mkt = A.Posting and A.Posting.Market(id) })
   for i = #list, 1, -1 do
     if now - list[i].t > KEEP then table.remove(list, i) end
   end

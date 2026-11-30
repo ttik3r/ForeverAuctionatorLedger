@@ -58,6 +58,7 @@ function M.Classify(m)
       itemName = inv[2] or subjName, who = inv[3],
       bid = inv[4] or 0, deposit = inv[6] or 0, cut = inv[7] or 0,
       qty = inv[11] or subjCount or 1,
+      itemID = itype == "buyer" and A.Util.ItemIDFromLink(A.Util.ReadableString(m.link, "mail item link")) or nil,
     }
   end
   if subjKind == "expired" or subjKind == "cancelled" then
@@ -109,8 +110,13 @@ end
 local function readMail(i)
   local _, _, _, subject, money, _, daysLeft, _, wasRead = GetInboxHeaderInfo(i)
   if not subject or subject == RETRIEVING_DATA then return nil end
+  local link
+  if GetInboxItemLink then
+    local okL, l = pcall(GetInboxItemLink, i, 1)
+    if okL then link = A.Util.ReadableString(l, "mail item link") end
+  end
   return { subject = subject, money = money, daysLeft = daysLeft, wasRead = wasRead,
-           invoice = { GetInboxInvoiceInfo(i) } }
+           invoice = { GetInboxInvoiceInfo(i) }, link = link }
 end
 
 function M.Scan()
