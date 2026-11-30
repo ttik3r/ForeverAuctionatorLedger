@@ -2123,6 +2123,7 @@ dofile("tests/stats_more.lua")(A, eq, fresh, NOW)
 dofile("tests/transfers.lua")(A, eq, fresh, NOW)
 dofile("tests/saved_data.lua")(A, eq, fresh, NOW)
 dofile("tests/auctionator_posts.lua")(A, eq, fresh, NOW)
+dofile("tests/robustness.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")

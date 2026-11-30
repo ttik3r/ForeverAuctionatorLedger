@@ -2,6 +2,43 @@ local A = AHLedger
 local U = {}
 A.Util = U
 
+-- Debug log: one line per key, kept for the session (A.debugLog, newest last, capped); printed when
+-- A.debug is set. A.skipped counts events dropped because their payload was a secret value.
+A.debugLog, A.skipped = {}, 0
+local logged = {}
+function U.ResetDebugLog() logged, A.debugLog, A.skipped = {}, {}, 0 end
+function U.DebugLog(key, msg)
+  if logged[key] then return end
+  logged[key] = true
+  local log = A.debugLog
+  log[#log + 1] = msg
+  if #log > 100 then table.remove(log, 1) end
+  if A.debug and A.Print then A.Print(msg) end
+end
+
+-- False for a Midnight secret value: never parse, concatenate, compare or store it.
+function U.Readable(v)
+  return not (issecretvalue and issecretvalue(v))
+end
+
+-- A string that is safe to parse, or nil (secret or not a string); a skipped secret is counted and logged.
+function U.ReadableString(v, what)
+  if not U.Readable(v) then
+    A.skipped = A.skipped + 1
+    U.DebugLog("secret-" .. tostring(what), "skipped a secret value (" .. tostring(what) .. "); " .. "further skips are only counted")
+    return nil
+  end
+  if type(v) == "string" then return v end
+end
+
+-- A Blizzard format global, or the English default; a missing global is logged once.
+function U.Global(name, default)
+  local v = rawget(_G, name)
+  if type(v) == "string" then return v end
+  U.DebugLog("global-" .. name, "global " .. name .. " is missing; using the English text")
+  return default
+end
+
 -- Turn a localized format string (e.g. ERR_AUCTION_SOLD_S) into an anchored Lua
 -- pattern. Magic characters are escaped; %s, %d and %1$s style tokens become (.+).
 function U.PatternFromGlobal(fmt)

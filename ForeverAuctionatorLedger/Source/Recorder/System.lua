@@ -7,8 +7,9 @@ A.System = S
 local PRUNE = 7 * 86400
 
 function S.Parse(msg)
-  local fmt = ERR_AUCTION_SOLD_S
-  if not fmt or type(msg) ~= "string" then return nil end
+  msg = A.Util.ReadableString(msg, "CHAT_MSG_SYSTEM")
+  if not msg then return nil end
+  local fmt = A.Util.Global("ERR_AUCTION_SOLD_S", "A buyer has been found for your auction of %s.")
   local captured = msg:match(A.Util.PatternFromGlobal(fmt))
   if not captured then return nil end
   return A.Util.NameFromLink(captured) or captured

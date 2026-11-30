@@ -18,6 +18,7 @@ Phase 1 (recorder + saved data, no windows yet).
 - Gold you mail or trade between your own characters shows as a Transfer in Activity > Other and is left out of Stats gold totals. Settings > General has "Include transfers between my characters in gold totals".
 - `/ahl dump [n]` prints the last n records (default 10).
 - `/ahl stats` prints record counts, gross sales, AH cut, deposits lost and purchases spent.
+- `/ahl log` prints the debug log: skipped secret values, missing Blizzard text globals, forbidden actions.
 - `/ahl reset confirm` erases all records. A safety copy is kept first.
 - Saved data lives in `WTF/Account/<ACCOUNT>/SavedVariables/ForeverAuctionatorLedger.lua` inside the client folder (written at logout or `/reload`). It holds `AHLEDGER_DB` (the ledger), `AHLEDGER_META` (record counts of the last save) and `AHLEDGER_BAK` (backups). Copy that file to back up everything.
 - Blank-load guard: if the client loads an empty ledger while `AHLEDGER_META` says records were saved, the addon restores the previous-session backup and prints a red warning in chat. With no backup it warns and keeps the old record counts.

@@ -20,20 +20,23 @@ local PRUNE = 31 * 86400
 local patterns
 local function getPatterns()
   if not patterns then
-    local P = A.Util.PatternFromGlobal
+    local P, G = A.Util.PatternFromGlobal, A.Util.Global
     patterns = {
-      expired = P(AUCTION_EXPIRED_MAIL_SUBJECT or "Auction expired: %s"),
-      cancelled = P(AUCTION_REMOVED_MAIL_SUBJECT or "Auction canceled: %s"),
-      sold = P(AUCTION_SOLD_MAIL_SUBJECT or "Auction successful: %s"),
-      won = P(AUCTION_WON_MAIL_SUBJECT or "Auction won: %s"),
+      expired = P(G("AUCTION_EXPIRED_MAIL_SUBJECT", "Auction expired: %s")),
+      cancelled = P(G("AUCTION_REMOVED_MAIL_SUBJECT", "Auction canceled: %s")),
+      sold = P(G("AUCTION_SOLD_MAIL_SUBJECT", "Auction successful: %s")),
+      won = P(G("AUCTION_WON_MAIL_SUBJECT", "Auction won: %s")),
     }
   end
   return patterns
 end
 
+function M.ResetPatterns() patterns = nil end
+
 -- Returns kind ("expired"|"cancelled"|"sold"|"won"), itemName, count|nil.
 function M.ParseSubject(subject)
-  if type(subject) ~= "string" then return nil end
+  subject = A.Util.ReadableString(subject, "mail subject")
+  if not subject then return nil end
   for kind, pat in pairs(getPatterns()) do
     local rest = subject:match(pat)
     if rest then

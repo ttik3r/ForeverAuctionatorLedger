@@ -62,6 +62,9 @@ local function handler(msg)
     if A.UI and A.UI.Toggle then A.UI.Toggle() else A.Print("window not available") end
   elseif cmd == "desk" or cmd == "activity" or cmd == "market" or cmd == "sniper" or cmd == "stats" then
     if not (A.UI and A.UI.OpenPage and A.UI.OpenPage(cmd)) then A.Print("window not available") end
+  elseif cmd == "log" then
+    A.Print(string.format("debug log: %d lines, %d secret values skipped", #A.debugLog, A.skipped))
+    for _, line in ipairs(A.debugLog) do A.Print(line) end
   elseif cmd == "other" then
     A.DB.Get().settings.activityView = "other" -- Activity page, Other view (quests, loot, mail, trades)
     if not (A.UI and A.UI.OpenPage and A.UI.OpenPage("activity")) then A.Print("window not available") end
@@ -137,7 +140,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler
