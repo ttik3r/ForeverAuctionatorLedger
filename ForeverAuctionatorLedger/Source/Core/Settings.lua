@@ -25,6 +25,8 @@ SE.SECTIONS = {
     desc = "Skin, window scale and text size." },
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
     desc = "What opens first, the default range, the minimap button and the Auction House tab." },
+  { key = "integrations", label = "Integrations", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
+    desc = "The addons the Ledger works with: what is loaded, what it uses and the imports." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
     desc = "The Ledger block on item tooltips: when it shows and which lines it has." },
   { key = "recorder", label = "Price recorder", icon = "Interface\\Icons\\INV_Misc_Book_09",
@@ -37,6 +39,39 @@ SE.SECTIONS = {
     desc = "Import, export and erase your records." },
 }
 SE.DEFAULT_SECTION = "display"
+
+-- Install state of an addon by folder name, guarded for clients with either addon API.
+-- Returns "loaded" | "installed" | "missing", and the Version field when loaded.
+function SE.AddonStatus(name, loadedExtra)
+  local loaded = false
+  if C_AddOns and C_AddOns.IsAddOnLoaded then
+    local ok, v = pcall(C_AddOns.IsAddOnLoaded, name)
+    loaded = ok and v and true or false
+  end
+  if not loaded and IsAddOnLoaded then
+    local ok, v = pcall(IsAddOnLoaded, name)
+    loaded = ok and v and true or false
+  end
+  if not loaded and loadedExtra then
+    local ok, v = pcall(loadedExtra)
+    loaded = ok and v and true or false
+  end
+  if loaded then
+    local version
+    for _, fn in ipairs({ C_AddOns and C_AddOns.GetAddOnMetadata, GetAddOnMetadata }) do
+      if not version then
+        local ok, v = pcall(fn, name, "Version")
+        if ok and type(v) == "string" and v ~= "" then version = v end
+      end
+    end
+    return "loaded", version
+  end
+  for _, fn in ipairs({ C_AddOns and C_AddOns.GetAddOnInfo, GetAddOnInfo }) do
+    local ok, n, _, _, _, reason = pcall(fn, name)
+    if ok and n and reason ~= "MISSING" then return "installed" end
+  end
+  return "missing"
+end
 
 -- Valid section key for a stored value.
 function SE.SectionKey(key)
