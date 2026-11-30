@@ -218,30 +218,44 @@ end
 -- ## Stats page sections: master list, headline numbers and the money waterfall ----------
 
 -- Sections of the Stats page in list order. icon = Blizzard icon file (a missing one shows the question mark).
+-- group = header the section sits under in the list (nil = alone at the top); a header row is shown
+-- wherever the group changes (ST.ListEntries).
 ST.SECTIONS = {
   { key = "overview", label = "Overview", icon = "Interface\\Icons\\INV_Misc_Map_01" },
-  { key = "money", label = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
-  { key = "items", label = "By item", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
-  { key = "listings", label = "Listings", icon = "Interface\\Icons\\INV_Scroll_03" },
-  { key = "losses", label = "Losses", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
-  { key = "records", label = "Records", icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
-  { key = "weekday", label = "Weekday", icon = "Interface\\Icons\\INV_Misc_Note_01" },
-  { key = "hour", label = "Hour", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
-  { key = "tts", label = "Time to sell", icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
-  { key = "besttimes", label = "Best times", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
-  { key = "market", label = "Vs market", icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
-  { key = "fees", label = "Fees", icon = "Interface\\Icons\\INV_Misc_Coin_06" },
-  { key = "categories", label = "Categories", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
-  { key = "chars", label = "Characters", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
-  { key = "perday", label = "Items per day", icon = "Interface\\Icons\\INV_Misc_Gem_Diamond_01" },
-  { key = "tags", label = "Tags", icon = "Interface\\Icons\\INV_Misc_Note_05" },
+  { key = "money", label = "Money", group = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
+  { key = "fees", label = "Fees", group = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_06" },
+  { key = "losses", label = "Losses", group = "Money", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
+  { key = "listings", label = "Listings", group = "Selling", icon = "Interface\\Icons\\INV_Scroll_03" },
+  { key = "tts", label = "Time to sell", group = "Selling", icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
+  { key = "timing", label = "Timing", group = "Selling", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
+  { key = "items", label = "By item", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
+  { key = "perday", label = "Items per day", group = "Items", icon = "Interface\\Icons\\INV_Misc_Gem_Diamond_01" },
+  { key = "market", label = "Vs market", group = "Items", icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
+  { key = "categories", label = "Categories", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
+  { key = "chars", label = "Characters", group = "More", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
+  { key = "tags", label = "Tags", group = "More", icon = "Interface\\Icons\\INV_Misc_Note_05" },
+  { key = "records", label = "Records", group = "More", icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
 }
 ST.DEFAULT_SECTION = "overview"
+-- Keys of sections that were merged into another; saved selections and links still resolve.
+ST.KEY_ALIASES = { weekday = "timing", hour = "timing", besttimes = "timing" }
 
--- Valid section key for a stored value.
+-- Valid section key for a stored value (old keys map to the section that replaced them).
 function ST.SectionKey(key)
+  key = ST.KEY_ALIASES[key] or key
   for _, d in ipairs(ST.SECTIONS) do if d.key == key then return key end end
   return ST.DEFAULT_SECTION
+end
+
+-- The section list top to bottom: { header = "Money" } rows between { section = def } rows.
+function ST.ListEntries()
+  local list, group = {}, nil
+  for _, d in ipairs(ST.SECTIONS) do
+    if d.group and d.group ~= group then list[#list + 1] = { header = d.group } end
+    group = d.group
+    list[#list + 1] = { section = d }
+  end
+  return list
 end
 
 -- Index of the bucket with the most gold (first on ties); nil when there is none.
@@ -276,10 +290,7 @@ function ST.Headline(key, st)
   elseif key == "records" then
     if rec.biggestSale then return U.CoinsShort(rec.biggestSale.gross), "green" end
     return "-", "dim"
-  elseif key == "weekday" then
-    local i = ST.PeakIndex(st.weekday)
-    return i and st.weekday[i].label or "-", i and "gold" or "dim"
-  elseif key == "hour" then
+  elseif key == "timing" then
     local i = ST.PeakIndex(st.hour)
     return i and string.format("%02d:00", tonumber(st.hour[i].label)) or "-", i and "gold" or "dim"
   elseif key == "chars" then

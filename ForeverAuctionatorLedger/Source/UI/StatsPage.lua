@@ -1,6 +1,6 @@
 -- Stats page: master-detail. A list of sections on the left (icon, name, headline number), the
--- selected section in depth on the right: Overview (grid), Money (waterfall), Listings, Losses, Records, Weekday,
--- Hour, Characters; the extra ones live in StatsExtra.lua. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
+-- selected section in depth on the right: Overview (grid), Money (waterfall), Listings, Losses, Records,
+-- Characters; the extra ones (incl. Timing) live in StatsExtra.lua. The list is grouped under small header rows. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
 -- Stats.Waterfall. The selected section is remembered in settings.statsSection. "By item" is the wide
 -- per-item table: while it is open the section list shrinks to an icon rail so the table gets the room.
 local A = AHLedger
@@ -20,7 +20,8 @@ local GAP = 6
 local PAD = 12
 local ROW = 20
 local MAX_CHAR_ROWS = 12
-local MIN_LIST_ROW = 22
+local MIN_LIST_ROW = 20
+local HEADER_ROW = 18 -- group header row in the section list
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 local function tint(text, name) return S.Color(text, name) end
@@ -117,7 +118,20 @@ function UI.CreateStatsPage(parent, ctx)
   left:SetWidth(LEFT_W)
 
   local function choose(key) page:Select(key) end
-  for i, d in ipairs(ST.SECTIONS) do
+  local entries = ST.ListEntries()
+  page.headers = {}
+  for i, e in ipairs(entries) do if e.header then
+    local hdr = CreateFrame("Frame", nil, left)
+    hdr.index = i
+    hdr.label = S.Label(hdr, e.header, C.label)
+    hdr.label:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 8, 3)
+    hdr.line = S.Divider(hdr, C.label, 0.35)
+    hdr.line:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 6, 0)
+    hdr.line:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -6, 0)
+    page.headers[#page.headers + 1] = hdr
+  end end
+  for i, e in ipairs(entries) do if e.section then
+    local d = e.section
     local row = CreateFrame("Button", nil, left)
     row.index = i
     row.key = d.key
@@ -160,21 +174,37 @@ function UI.CreateStatsPage(parent, ctx)
     sep:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 0)
     sep:SetHeight(1)
     S.SetColor(sep, C.rowline)
-  end
+  end end
 
-  -- Row height follows the room: the full list shrinks (down to MIN_LIST_ROW) to fit every section.
+  -- Row height follows the room: section rows shrink (down to MIN_LIST_ROW) so the headers and every
+  -- section fit. In rail mode the headers are a thin gap with the divider only.
   local function layoutRows()
     local h = left:GetHeight()
-    local n = #ST.SECTIONS
+    local hh = page.rail and 8 or HEADER_ROW
     local rh = LIST_ROW
-    if h and h > 0 then rh = math.max(MIN_LIST_ROW, math.min(LIST_ROW, math.floor((h - 8) / n))) end
-    for _, row in pairs(page.rows) do
-      local y = 4 + (row.index - 1) * rh
-      row:SetHeight(rh)
-      row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
-      row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
-      row.icon:SetSize(math.min(26, rh - 6), math.min(26, rh - 6))
+    if h and h > 0 then
+      rh = math.max(MIN_LIST_ROW, math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / #ST.SECTIONS)))
+    end
+    local y, hi = 4, 0
+    for i, e in ipairs(entries) do
+      if e.header then
+        hi = hi + 1
+        local hdr = page.headers[hi]
+        hdr:SetHeight(hh)
+        hdr:ClearAllPoints()
+        hdr:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
+        hdr:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
+        hdr.label:SetShown(not page.rail)
+        y = y + hh
+      else
+        local row = page.rows[e.section.key]
+        row:SetHeight(rh)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
+        row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
+        row.icon:SetSize(math.min(26, rh - 6), math.min(26, rh - 6))
+        y = y + rh
+      end
     end
   end
   left:SetScript("OnSizeChanged", layoutRows)
@@ -191,6 +221,7 @@ function UI.CreateStatsPage(parent, ctx)
       row.icon:ClearAllPoints()
       row.icon:SetPoint(on and "CENTER" or "LEFT", row, on and "CENTER" or "LEFT", on and 0 or 8, 0)
     end
+    layoutRows()
   end
 
   -- ## Right: header and the selected section (tone 3) --------------------------
@@ -223,7 +254,7 @@ function UI.CreateStatsPage(parent, ctx)
     return s
   end
 
-  -- Extra sections (Overview, Time to sell, Best times, Vs market, Fees, Categories, Characters, Items per day).
+  -- Extra sections (Overview, Time to sell, Timing, Vs market, Fees, Categories, Characters, Items per day).
   local function openMarketItem(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. (d.itemName or d.name))) end
   UI.BuildStatsExtra(page, ctx, section, { tint = tint, inn = inn, out = out, dash = dash, plural = plural, duration = duration,
     rateColor = rateColor, span = span, separator = separator, subheading = subheading, openMarket = openMarketItem })
@@ -489,8 +520,8 @@ function UI.CreateStatsPage(parent, ctx)
   end
 
   -- ## Weekday and hour: bar charts ------------------------------------------------------
-  local function chartSection(key, headingText, n, every)
-    local s = section(key)
+  local function chartSection(parent, headingText, n, every)
+    local s = CreateFrame("Frame", nil, parent)
     subheading(s, headingText, 0, 0)
     s.hint = S.Text(s, S.FONT_LABEL, "RIGHT", C.dim)
     s.hint:SetPoint("TOPRIGHT", s, "TOPRIGHT", 0, -4)
@@ -576,10 +607,16 @@ function UI.CreateStatsPage(parent, ctx)
     end
     return s
   end
-  local wk = chartSection("weekday", "Gold sold by weekday", 7, function() return true end)
-  local hr = chartSection("hour", "Gold sold by hour of day", 24, function(i) return (i - 1) % 3 == 0 end)
-  function wk.Refresh(st) wk.Fill(st.weekday, "bar = gold sold, text = sales") end
-  function hr.Refresh(st)
+  -- Timing > "Sales by time of sale": the two charts stacked in the box StatsExtra made.
+  local salesBox = page.sections.timing.salesBox
+  local hr = chartSection(salesBox, "Gold sold by hour of day", 24, function(i) return (i - 1) % 3 == 0 end)
+  hr:SetPoint("TOPLEFT", salesBox, "TOPLEFT", 0, 0)
+  hr:SetPoint("BOTTOMRIGHT", salesBox, "RIGHT", 0, 4)
+  local wk = chartSection(salesBox, "Gold sold by weekday", 7, function() return true end)
+  wk:SetPoint("TOPLEFT", salesBox, "LEFT", 0, -4)
+  wk:SetPoint("BOTTOMRIGHT", salesBox, "BOTTOMRIGHT", 0, 0)
+  function page.sections.timing.RefreshSales(st)
+    wk.Fill(st.weekday, "bar = gold sold, text = sales")
     local p = ST.PeakIndex(st.hour)
     hr.Fill(st.hour, p and string.format("peak %02d:00, %s", tonumber(st.hour[p].label), plural(st.hour[p].count, "sale", "sales"))
       or "bar = gold sold")
@@ -779,7 +816,6 @@ function UI.CreateStatsPage(parent, ctx)
     elseif key == "listings" then return plural(L.posts, "posting", "postings") .. ", " .. plural(L.soldCount, "sale", "sales")
     elseif key == "losses" then return plural(L.expiredCount + L.cancelledCount, "failed listing", "failed listings")
     elseif key == "records" then return plural(R.distinctItems, "item", "items") .. " traded"
-    elseif key == "weekday" or key == "hour" then return plural(L.soldCount, "sale", "sales")
     elseif key == "chars" then return plural(#st.chars, "character", "characters")
     elseif key == "tags" then return plural(#st.tags, "tag", "tags")
     elseif key == "items" then return plural(R.distinctItems, "item", "items") .. " traded" end

@@ -1656,15 +1656,23 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(st.empty, false, "stats not empty")
 
   -- section list, headlines, waterfall
-  eq(#A.Stats.SECTIONS, 16, "stats sections"); eq(A.Stats.SectionKey("hour"), "hour", "stats section key kept")
+  eq(#A.Stats.SECTIONS, 14, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
+  for _, old in ipairs({ "weekday", "hour", "besttimes" }) do eq(A.Stats.SectionKey(old), "timing", "old stats key " .. old .. " opens timing") end
+  do
+    local order, headers = {}, {}
+    for _, e in ipairs(A.Stats.ListEntries()) do
+      if e.header then headers[#headers + 1] = e.header; order[#order + 1] = "#" .. e.header else order[#order + 1] = e.section.key end
+    end
+    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,listings,tts,timing,#Items,items,perday,market,categories,#More,chars,tags,records", "stats list order and headers")
+    eq(table.concat(headers, ","), "Money,Selling,Items,More", "stats group headers")
+  end
   eq(A.Stats.SectionKey("nope"), "overview", "unknown stats section becomes overview"); eq(A.Stats.SectionKey(nil), "overview", "no stats section is overview")
   local function head(k, x) local t, c = A.Stats.Headline(k, x or st); return t, c end
   local t1, c1 = head("money"); eq(t1:sub(1, 1), "+", "money headline is the signed net"); eq(c1, "green", "money headline colour")
   t1, c1 = head("listings"); eq(t1, "64%", "listings headline is the sale rate"); eq(c1, "green", "listings headline colour")
   t1, c1 = head("losses"); eq(t1, A.Util.CoinsShort(85), "losses headline is deposits lost"); eq(c1, "red", "losses headline colour")
   eq((head("records")), A.Util.CoinsShort(10000), "records headline is the biggest sale")
-  eq((head("weekday")), "Tue", "weekday headline is the best weekday")
-  eq((head("hour")), "09:00", "hour headline is the peak hour")
+  eq((head("timing")), "09:00", "timing headline falls back to the peak sale hour")
   eq((head("chars")), "2", "characters headline is the count")
   eq(A.Stats.PeakIndex(st.weekday), 2, "peak weekday index"); eq(A.Stats.PeakIndex({ { gold = 0 } }), nil, "no peak without gold")
   local wf = A.Stats.Waterfall(st.money)
@@ -1687,7 +1695,7 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   local none = A.Stats.Compute(AHLEDGER_DB, "all", nil, NOW, nil)
   eq(none.empty, true, "stats empty db"); eq(none.money.avgNetPerDay, nil, "stats empty avg"); eq(none.records.streak, 0, "stats empty streak")
   eq(none.listings.saleRate, nil, "stats empty sale rate"); eq(#none.chars, 0, "stats empty chars")
-  eq((A.Stats.Headline("listings", none)), "-", "empty listings headline"); eq((A.Stats.Headline("weekday", none)), "-", "empty weekday headline")
+  eq((A.Stats.Headline("listings", none)), "-", "empty listings headline"); eq((A.Stats.Headline("timing", none)), "-", "empty timing headline")
   eq((A.Stats.Headline("records", none)), "-", "empty records headline"); eq((A.Stats.Headline("losses", none)), "0", "empty losses headline")
 end
 
