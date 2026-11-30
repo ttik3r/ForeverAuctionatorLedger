@@ -14,7 +14,7 @@ function UnitName() return "Char1" end
 function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end
 function GetInboxNumItems() return 0 end
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/CraftStats", "Ledger/API", "Ledger/StatsMore", "Recorder/Prices", "Recorder/Posting", "UI/Common" }) do
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/CraftStats", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Recorder/Prices", "Recorder/Posting", "UI/Common" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 local A = AHLedger
@@ -219,9 +219,23 @@ bench("Prices.Status (scan candles)", function() A.Prices.Status() end)
 limit("RefreshAHPanel", 100, bench("COMPOSITE RefreshAHPanel (cold, as after a record)", function()
   A.Data.Changed()
   Q.Totals(db, "today", nil, now, extra); Q.OpenListings(db, now, nil, extra); Q.Activity(db, "all", nil, now, extra, 30) end))
-bench("COMPOSITE Desk.Refresh range=7d", function()
-  Q.Totals(db, "7d", nil, now, extra); Q.NetChange(db, "7d", nil, now, extra); Q.OpenListings(db, now, nil, extra)
-  Q.Scoped(db, nil, now, extra); M.NetSeries(Q.Scoped(db, nil, now, extra), M.StartT("7d", now), now, M.Day0())
-  A.Wallet.PerChar(db, nil, now); M.OurItems(db, now); M.DefaultWatchlist(db, now, 10); Q.Activity(db, "all", nil, now, extra, 100) end, 1)
+bench("part Totals today", function() A.Data.Changed(); Q.Totals(db, "today", nil, now, extra) end, 3)
+bench("part Totals 7d", function() A.Data.Changed(); Q.Totals(db, "7d", nil, now, extra) end, 3)
+bench("part Totals prev7d", function() A.Data.Changed(); Q.Totals(db, Q.PrevRange("7d", now), nil, now, extra) end, 3)
+bench("part Totals 30d", function() A.Data.Changed(); Q.Totals(db, "30d", nil, now, extra) end, 3)
+bench("part Totals prev30d", function() A.Data.Changed(); Q.Totals(db, Q.PrevRange("30d", now), nil, now, extra) end, 3)
+bench("part Items 30d", function() A.Data.Changed(); Q.Items(db, "30d", nil, now, extra) end, 3)
+bench("part Scoped+NetSeries", function() A.Data.Changed(); M.NetSeries(Q.Scoped(db, nil, now, extra), M.StartT("30d", now), now, M.Day0()) end, 3)
+bench("part Activity100", function() A.Data.Changed(); Q.Activity(db, "all", nil, now, extra, 100) end, 3)
+bench("part OpenListings", function() A.Data.Changed(); Q.OpenListings(db, now, nil, extra) end, 3)
+bench("COMPOSITE Desk.Refresh range=30d (cold, as after a record)", function()
+  A.Data.Changed()
+  local DD = A.DeskData
+  db.lastSessionStart = now - 86400; db.settings.goldGoal = 5e9
+  DD.Tiles(db, "30d", nil, now, extra); Q.OpenListings(db, now, nil, extra)
+  DD.Waterfall(Q.Totals(db, "30d", nil, now, extra)); DD.SinceLogin(db, nil, now, extra)
+  M.NetSeries(Q.Scoped(db, nil, now, extra), M.StartT("30d", now), now, M.Day0())
+  local pc = A.Wallet.PerChar(db, nil, now); DD.Movers(db, "30d", nil, now, extra, 3); DD.Goal(db, 1e9, now, extra)
+  Q.Activity(db, "all", nil, now, extra, 100) end, 3)
 if misses > 0 then print(misses .. " limit(s) missed"); os.exit(1) end
 print("all limits met")

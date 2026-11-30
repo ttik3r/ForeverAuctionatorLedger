@@ -112,7 +112,7 @@ end
 -- Desk (default page)
 check(view.page == "desk", "default page should be desk, got " .. tostring(view.page))
 local t = visibleTexts()
-for _, label in ipairs({ "NET (30D)", "SOLD", "SALE RATE", "ON THE AH", "PROFIT CURVE", "TOP MOVERS", "NET WORTH", "RECENT ACTIVITY", "View all" }) do
+for _, label in ipairs({ "TODAY", "WEEK", "NET (30D)", "ON THE AH", "PROFIT CURVE", "SINCE LAST LOGIN", "TOP WINNERS", "TOP LOSERS", "NET WORTH", "RECENT ACTIVITY", "View all" }) do
   check(t:find(label, 1, true), "desk is missing the label " .. label)
 end
 local lines = 0
@@ -244,7 +244,7 @@ for _, r in ipairs({ "7d", "90d", "All", "30d" }) do
 end
 check(A.DB.Get().settings.marketRange == nil, "marketRange setting should not exist")
 
--- Desk: top mover click opens Market with that item, recent activity click opens Activity
+-- Desk: waterfall click opens Stats > Money, recent activity click opens Activity
 -- Topmost visible list row whose data passes pred (pooled rows below the fold are not clickable).
 local function rowWhere(pred)
   local found, best
@@ -257,18 +257,14 @@ local function rowWhere(pred)
   end
   return found
 end
-local mover
-for _, e in ipairs(PG.frameOrder()) do
-  local f = e.f
-  if f._cname == "Button" and f.key and f.spark and visible(f) then mover = f; break end
-end
-check(mover, "no visible top mover row on the desk")
-if mover then
-  local key = mover.key
-  click(mover, "top mover row")
-  tickSeconds(0.5); checkNoErrors("mover click")
-  check(view.page == "market", "mover click did not open Market")
-  check(view.pages.market.sel == key, "mover click did not select " .. tostring(key))
+local wfl = view.pages.desk.waterfall
+check(wfl and visible(wfl), "no visible waterfall line on the desk")
+if wfl then
+  check(wfl.text:GetText():find("Gross", 1, true) and wfl.text:GetText():find("Net", 1, true), "waterfall line has no gross and net")
+  click(wfl, "waterfall line")
+  tickSeconds(0.5); checkNoErrors("waterfall click")
+  check(view.page == "stats", "waterfall click did not open Stats")
+  check(view.pages.stats.section == "money", "waterfall click did not open Stats > Money")
 end
 goTo("Desk", "desk")
 local recentRow

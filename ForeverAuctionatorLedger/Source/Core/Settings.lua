@@ -192,6 +192,24 @@ if StaticPopupDialogs then
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
 
+  -- Gold goal for the Desk bar. Empty text or "clear" removes it.
+  StaticPopupDialogs["AHLEDGER_SET_GOAL"] = {
+    text = "Gold goal (for example 500000 for 500,000 gold, or 12g 5s). Leave empty to clear it.",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = true,
+    OnAccept = function(self)
+      local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
+      local text = box and box:GetText() or ""
+      local v = text:match("%S") and A.DeskData.ParseGoal(text) or false
+      if v == nil then A.Print("not an amount: " .. text); return end
+      A.DeskData.SetGoal(A.DB.Get().settings, v or nil)
+      A.Data.Changed()
+      if A.UI and A.UI.RebuildSettings then A.UI.RebuildSettings() end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
   -- New tag; data = { itemID, name } of an item to put in it (optional).
   StaticPopupDialogs["AHLEDGER_NEW_TAG"] = {
     text = "Name of the new tag (for example Herbs or Flips):",

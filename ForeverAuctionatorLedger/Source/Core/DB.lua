@@ -421,7 +421,7 @@ function DB.Restore(which)
   if which ~= "safety" then DB.Safety("before restore") end
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "gold", "inv", "worth", "recipes", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "gold", "inv", "worth", "recipes", "sessionStart", "lastSessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   for k, v in pairs(e.data) do AHLEDGER_DB[k] = deepCopy(v) end
@@ -509,6 +509,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.sessionStart = old.sessionStart
+  AHLEDGER_DB.lastSessionStart = old.lastSessionStart
   DB.ready = true
   DB.blank = nil
   writeMeta(AHLEDGER_DB)
