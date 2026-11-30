@@ -872,15 +872,18 @@ do
   end
   check(totalChecks >= 5, "too few settings check boxes clicked: " .. totalChecks)
   -- integrations: statuses (none of the optional addons in the mock), imports, no import buttons left in Data
+  click(sp.rows.professions, "settings Professions Window")
+  check(visibleTexts():find("Show Ledger in profession window", 1, true), "Professions Window section missing its toggle")
   click(sp.rows.integrations, "settings Integrations")
   do
     local t3 = visibleTexts()
-    for _, w in ipairs({ "Auctionator", "Mastercraft", "Journalator", "TSM", "Game profession window", "Not installed" }) do
+    for _, w in ipairs({ "Auctionator", "Mastercraft", "Journalator", "TSM", "Not installed" }) do
       check(t3:find(w, 1, true), "Integrations is missing " .. w)
     end
     check(visibleButton("Import Journalator history") and visibleButton("Import TSM Accounting CSV...") and visibleButton("Undo last import"),
       "Integrations import buttons missing")
-    check(t3:find("Use Mastercraft data", 1, true) and t3:find("Show Ledger in profession window", 1, true), "Integrations toggles missing")
+    check(t3:find("Use Mastercraft data", 1, true), "Integrations: Use Mastercraft data missing")
+    check(not t3:find("Show Ledger in profession window", 1, true), "profession window block belongs in its own section, not Integrations")
     local apb = visibleButton("Import posting history")
     check(apb, "Integrations: Auctionator Import posting history button missing")
     check(apb and not apb:IsEnabled(), "Import posting history should be disabled without Auctionator's table")

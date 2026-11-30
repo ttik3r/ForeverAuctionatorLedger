@@ -276,12 +276,10 @@ local function buildSections(add)
     end)
     b.reg(function() undo:SetEnabled(A.ImportLog.Last(A.DB.Get()) ~= nil) end)
     b:note("Undo removes the records the last import added (Journalator, TSM or Auctionator). Records imported by older versions cannot be undone.")
-    b:gap(10)
+  end)
 
-    local head = S.Text(b.f, S.FONT_NORMAL, "LEFT", C.accent)
-    head:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, b.y)
-    head:SetText("Game profession window")
-    b.y = b.y - 22
+  -- Professions Window ------------------------------------------------------------
+  add("professions", function(b)
     b:note("Adds a compact Ledger section (sales, market value, verdict) to the client's own profession window. Choose its lines below.")
     b:check("Show Ledger in profession window",
       function() return st().profHelper ~= false end,
