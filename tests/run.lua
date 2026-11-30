@@ -1263,8 +1263,8 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     local first = Cr.PriceChain({ mastercraft = Cr.DefaultSources(d7).mastercraft, cost = Cr.DefaultSources(d7).cost })
     MastercraftDB = { prices = { [10] = 5 } }
     local fp, fs = first(10); eq(fp, 5, "Mastercraft wins when loaded"); eq(fs, "mastercraft", "Mastercraft source")
-    local probe = MC.Probe(); eq(probe[1]:find("prices: table", 1, true) ~= nil, true, "probe lists keys")
-    MastercraftDB = nil; eq(MC.Probe()[1], "Mastercraft is not loaded", "probe without Mastercraft")
+    local probe = table.concat(MC.Probe(), "\n"); eq(probe:find("prices = table", 1, true) ~= nil, true, "probe lists keys")
+    MastercraftDB = nil; eq(MC.Probe()[1]:find("none loaded", 1, true) ~= nil, true, "probe without Mastercraft")
     eq(MC.Price("x"), nil, "Mastercraft price needs an id")
     -- recipe recorder with fake C_TradeSkillUI
     fresh()
@@ -2143,6 +2143,7 @@ dofile("tests/activity_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_openers.lua")(A, eq, fresh, NOW)
 dofile("tests/panel_hints.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
+dofile("tests/mastercraft_layout.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
