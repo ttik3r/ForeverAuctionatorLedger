@@ -80,49 +80,92 @@ local function mastercraftLoaded()
   return A.Mastercraft and A.Mastercraft.Loaded and A.Mastercraft.Loaded() or false
 end
 
+-- Lines that can be switched in Settings: key, Settings label, default.
+PH.LINES = {
+  { "sales", "Sales", true }, { "last", "Last sold", true }, { "market", "Market value", true },
+  { "listed", "Listed", true }, { "profit", "Real profit per craft", false }, { "tag", "Verdict tag", true },
+}
+
+-- Effective per-line switches: settings.profLines over the defaults.
+function PH.Lines(settings)
+  local set = type(settings) == "table" and type(settings.profLines) == "table" and settings.profLines or {}
+  local out = {}
+  for _, d in ipairs(PH.LINES) do
+    if type(set[d[1]]) == "boolean" then out[d[1]] = set[d[1]] else out[d[1]] = d[3] end
+  end
+  return out
+end
+
+local TITLE_W, ROW_H, HEAD_H = 76, 13, 18
+
+-- Flat section, no box: icon + gold title + gold rule + tag + Open on top, then indented lines behind a thin
+-- gold rule. Group names sit in the first column, each stat is "label value" beside it.
 local function build(form)
-  local f = S.Panel(form, { role = "side" })
+  local f = CreateFrame("Frame", nil, form)
   f:SetFrameLevel((form:GetFrameLevel() or 1) + 5)
   f:SetPoint("BOTTOMLEFT", form, "BOTTOMLEFT", 8, 6)
   f:SetPoint("BOTTOMRIGHT", form, "BOTTOMRIGHT", -8, 6)
-  f.head = S.Label(f, "Ledger")
-  f.head:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6)
-  -- opens our window on this item; lives in the section so it never fights the title bar's buttons
-  f.open = S.Button(f, "Open in Ledger", 104, 18, function() UI.OpenItem(state.itemID) end)
-  f.open:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -3)
+  f.icon = f:CreateTexture(nil, "ARTWORK")
+  f.icon:SetSize(14, 14)
+  f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -1)
+  f.icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
+  if f.icon.SetTexCoord then f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
+  f.title = S.Text(f, S.FONT_NORMAL, "LEFT", S.C.gold)
+  f.title:SetPoint("LEFT", f.icon, "RIGHT", 4, 0)
+  f.title:SetText("Ledger")
+  f.open = S.Button(f, "Open", 42, 16, function() UI.OpenItem(state.itemID) end)
+  f.open:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   f.tag = S.Text(f, S.FONT_SMALL, "RIGHT")
-  f.tag:SetPoint("RIGHT", f.open, "LEFT", -8, 0)
+  f.tag:SetPoint("RIGHT", f.open, "LEFT", -6, 0)
+  f.rule = f:CreateTexture(nil, "ARTWORK")
+  f.rule:SetHeight(1)
+  f.rule:SetPoint("LEFT", f.title, "RIGHT", 6, 0)
+  f.rule:SetPoint("RIGHT", f.tag, "LEFT", -6, 0)
+  S.SetColor(f.rule, S.C.gold, 0.5)
+  f.vrule = f:CreateTexture(nil, "ARTWORK")
+  f.vrule:SetWidth(1)
+  f.vrule:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -HEAD_H)
+  f.vrule:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 6, 0)
+  S.SetColor(f.vrule, S.C.gold, 0.35)
   f.rows = {}
   for i = 1, PH.MAX_ROWS do
+    local y = -HEAD_H - 2 - (i - 1) * ROW_H
+    local g = S.Text(f, S.FONT_LABEL, "LEFT", S.C.gold)
+    g:SetPoint("TOPLEFT", f, "TOPLEFT", 14, y)
     local l = S.Text(f, S.FONT_SMALL, "LEFT", S.C.muted)
-    l:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6 - 4 - i * PH.ROW_H)
-    local v = S.Text(f, S.FONT_SMALL, "RIGHT")
-    v:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -6 - 4 - i * PH.ROW_H)
-    f.rows[i] = { l = l, v = v }
+    l:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + TITLE_W, y)
+    local v = S.Text(f, S.FONT_SMALL, "LEFT")
+    v:SetPoint("LEFT", l, "RIGHT", 6, 0)
+    f.rows[i] = { g = g, l = l, v = v }
   end
   f:Hide()
   return f
 end
 
 local TAG_COLOR = { good = "green", loss = "red", slow = "orange", none = "muted", unknown = "text" }
+local ROW_LINE = { sold = "sales", last = "last", profit = "profit", market = "market", listed = "listed" }
+local ROW_GROUP = { sold = "YOUR SALES", last = "YOUR SALES", profit = "YOUR SALES", market = "MARKET", listed = "MARKET" }
 
--- { label, value } texts for the stats lines (pure formatting; testable).
-function PH.Format(st, hasMC)
+-- { label, value, group } for the stat lines (pure formatting; testable). `lines` = PH.Lines() result.
+function PH.Format(st, hasMC, lines)
+  lines = lines or PH.Lines(UI.Settings and UI.Settings())
   local out = {}
   for _, key in ipairs(CS.Rows(st)) do
+    local text
     if key == "sold" then
       local rate = st.rate and (" (" .. math.floor(st.rate * 100 + 0.5) .. "% sell rate)") or ""
-      out[#out + 1] = { "Sold, 7 days", tostring(st.sold7) .. rate }
+      text = { "Sold 7 days", tostring(st.sold7) .. rate }
     elseif key == "last" then
-      out[#out + 1] = { "Last sold", A.Util.Ago(time() - st.lastSoldT) .. (st.lastSoldUnit and (" at " .. S.Money(st.lastSoldUnit)) or "") }
+      text = { "Last sold", A.Util.Ago(time() - st.lastSoldT) .. (st.lastSoldUnit and (" at " .. S.Money(st.lastSoldUnit)) or "") }
     elseif key == "profit" then
       local mats = CS.ShowMats(st, hasMC) and ("  (mats " .. S.Money(st.matCost) .. ")") or ""
-      out[#out + 1] = { "Real profit / craft", S.Signed(st.profit) .. mats }
+      text = { "Real profit", S.Signed(st.profit) .. mats }
     elseif key == "market" then
-      out[#out + 1] = { "Market value", S.Money(st.market) }
+      text = { "Market value", S.Money(st.market) }
     elseif key == "listed" then
-      out[#out + 1] = { "You have listed", tostring(st.listed) }
+      text = { "Listed", tostring(st.listed) }
     end
+    if text and lines[ROW_LINE[key]] then out[#out + 1] = { text[1], text[2], ROW_GROUP[key] } end
   end
   return out
 end
@@ -142,14 +185,19 @@ local function update(form)
     market = market, listed = okL and listed or nil })
   if not st then return hideSection() end
   section = section or build(form)
-  local lines = PH.Format(st, mastercraftLoaded())
-  section.tag:SetText(S.Color(st.tag, TAG_COLOR[st.tagKey] or "text"))
+  local want = PH.Lines(UI.Settings())
+  local lines = PH.Format(st, mastercraftLoaded(), want)
+  if #lines == 0 and not want.tag then return hideSection() end
+  section.tag:SetText(want.tag and S.Color(st.tag, TAG_COLOR[st.tagKey] or "text") or "")
+  local lastGroup
   for i, row in ipairs(section.rows) do
     local line = lines[i]
     row.l:SetText(line and line[1] or "")
     row.v:SetText(line and line[2] or "")
+    row.g:SetText(line and line[3] ~= lastGroup and line[3] or "")
+    if line then lastGroup = line[3] end
   end
-  section:SetHeight(6 + 4 + (#lines + 1) * PH.ROW_H + 4)
+  section:SetHeight(HEAD_H + (#lines > 0 and (2 + #lines * ROW_H) or 0))
   section:Show()
 end
 
