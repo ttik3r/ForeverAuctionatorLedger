@@ -273,11 +273,7 @@ local function buildSections(add)
 
     addon("TSM", "TradeSkillMaster", "Optional. Imports a TSM Accounting CSV export; the addon itself is not needed.")
     b:button("Import TSM Accounting CSV...", function() A.UI.ShowTSMImport() end)
-    local undo = b:button("Undo last import", function()
-      local c = A.ImportLog.Undo(A.DB.Get())
-      if c then A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings, %d other activity records removed",
-        A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings, c.other)) end
-    end)
+    local undo = b:button("Undo last import", function() A.ImportLog.RequestUndo() end)
     b.reg(function() undo:SetEnabled(A.ImportLog.Last(A.DB.Get()) ~= nil) end)
     b:note("Undo removes the records the last import added (Journalator, TSM or Auctionator). Records imported by older versions cannot be undone.")
   end)

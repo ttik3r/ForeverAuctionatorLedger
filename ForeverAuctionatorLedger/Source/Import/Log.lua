@@ -54,6 +54,39 @@ local function stripPostings(map, id, db, counts)
   end
 end
 
+-- What Undo would remove, without removing it: { sales, purchases, failures, postings, other, entry } or nil.
+function L.Preview(db)
+  local entry = L.Last(db)
+  if not entry then return nil end
+  local id = entry.id
+  local c = { sales = 0, purchases = 0, failures = 0, postings = 0, other = 0, entry = entry }
+  local function count(list, name)
+    for _, r in ipairs(list or {}) do if r.imp == id then c[name] = c[name] + 1 end end
+  end
+  local function countPostings(map)
+    for _, r in pairs(map or {}) do if r.imp == id then c.postings = c.postings + 1 end end
+  end
+  for _, name in ipairs({ "sales", "purchases", "failures" }) do count(db[name], name) end
+  countPostings(db.postings)
+  count(db.other, "other")
+  for _, m in pairs(db.archive or {}) do
+    count(m.other, "other")
+    for _, name in ipairs({ "sales", "purchases", "failures" }) do count(m[name], name) end
+    countPostings(m.postings)
+  end
+  return c
+end
+
+-- "312 sales, 4 purchases, ..." for the counts of Preview / Undo (only the kinds that have any).
+function L.CountsText(c)
+  local parts = {}
+  for _, p in ipairs({ { "sales", "sales" }, { "purchases", "purchases" }, { "failures", "failures" },
+    { "postings", "postings" }, { "other", "other activity records" } }) do
+    if c[p[1]] > 0 then parts[#parts + 1] = c[p[1]] .. " " .. p[2] end
+  end
+  return #parts > 0 and table.concat(parts, ", ") or "no records"
+end
+
 -- Remove everything the last logged import added. Returns { sales, purchases, failures, postings, other,
 -- entry } or nil when there is nothing to undo.
 function L.Undo(db)
@@ -73,4 +106,45 @@ function L.Undo(db)
   A.Archive.Invalidate()
   if A.Data then A.Data.Changed() end
   return counts
+end
+
+-- Undo the last import and say so in chat; returns the counts (nil when there is nothing to undo).
+function L.UndoAndReport(db)
+  local c = L.Undo(db)
+  if c then
+    A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings, %d other activity records removed",
+      L.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings, c.other))
+  else
+    A.Print("no import to undo")
+  end
+  return c
+end
+
+-- The Undo buttons call this: ask first, naming the source and what would go. onDone() runs after an undo.
+L.POPUP = "AHLEDGER_UNDO_IMPORT"
+function L.RequestUndo(onDone)
+  local db = A.DB.Get()
+  local c = L.Preview(db)
+  if not c then return A.Print("no import to undo") end
+  local text = string.format("Undo the last import (%s)? This removes %s that import added. This cannot be undone.",
+    L.Describe(c.entry), L.CountsText(c))
+  if StaticPopup_Show and StaticPopupDialogs and StaticPopupDialogs[L.POPUP] then
+    StaticPopup_Show(L.POPUP, text, nil, { onDone = onDone })
+  else
+    L.UndoAndReport(db)
+    if onDone then onDone() end
+  end
+end
+
+if StaticPopupDialogs then
+  StaticPopupDialogs[L.POPUP] = {
+    text = "%s",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    OnAccept = function(_, data)
+      L.UndoAndReport(A.DB.Get())
+      if type(data) == "table" and data.onDone then data.onDone() end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
 end
