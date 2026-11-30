@@ -300,7 +300,14 @@ function ST.Headline(key, st)
     local i = ST.PeakIndex(st.hour)
     return i and string.format("%02d:00", tonumber(st.hour[i].label)) or "-", i and "gold" or "dim"
   elseif key == "chars" then
-    return tostring(#st.chars), #st.chars > 0 and "text" or "dim"
+    -- Net worth of every character (Wallet.PerChar, the Desk's Net worth panel), not the count.
+    local db = A.DB and A.DB.ready and A.DB.Get()
+    local total, n = 0, 0
+    if db and A.Wallet then
+      for _, d in ipairs(A.Wallet.PerChar(db, nil, time())) do total = total + (d.value or 0); n = n + 1 end
+    end
+    if n == 0 then return "-", "dim" end
+    return U.CoinsShort(total), "gold"
   elseif key == "tags" then
     return tostring(#st.tags), #st.tags > 0 and "text" or "dim"
   end
