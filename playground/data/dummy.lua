@@ -174,6 +174,18 @@ function D.buildAuctionator(seed)
         D.shoppingLists[name] = strings
         PG.addChat("|cff999999[playground] Auctionator shopping list '" .. name .. "' now has " .. #strings .. " items|r")
       end,
+      GetShoppingListItems = function(caller, name)
+        assert(D.shoppingLists[name], "GetShoppingListItems: no list " .. tostring(name))
+        local out = {}
+        for i, v in ipairs(D.shoppingLists[name]) do out[i] = v end
+        return out
+      end,
+      AlterShoppingListItem = function(caller, name, old, new)
+        local list = D.shoppingLists[name]
+        assert(list, "AlterShoppingListItem: no list " .. tostring(name))
+        for i, v in ipairs(list) do if v == old then list[i] = new; return end end
+        error("AlterShoppingListItem: no such entry")
+      end,
     } },
     Database = Database,
     Constants = { SCAN_DAY_0 = D.day0() },

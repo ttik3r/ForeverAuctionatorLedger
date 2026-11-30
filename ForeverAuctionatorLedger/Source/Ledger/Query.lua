@@ -466,6 +466,8 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     local it = get(r)
     it.soldQty = it.soldQty + (r.qty or 0); it.gross = it.gross + (r.gross or 0); it.cut = it.cut + (r.cut or 0)
     if r.t and (not it.firstSoldT or r.t < it.firstSoldT) then it.firstSoldT = r.t end
+    local sah = r.ah or U.AHFromCut(r.gross, r.cut)
+    if sah then it.ahQty = it.ahQty or {}; it.ahQty[sah] = (it.ahQty[sah] or 0) + (r.qty or 0) end
   end
   for _, r in ipairs(Q.Filter(db.failures, range, char, now, extra)) do
     local it = get(r)
@@ -478,6 +480,12 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     it.boughtQty = it.boughtQty + (r.qty or 0); it.spent = it.spent + (r.price or 0)
   end
   for _, it in ipairs(rows) do
+    -- The AH most of the item's units sold through (nil when no sale says), for the per-AH cut.
+    if it.ahQty then
+      local best
+      for k, n in pairs(it.ahQty) do if not best or n > it.ahQty[best] or (n == it.ahQty[best] and k < best) then best = k end end
+      it.ah = best
+    end
     it.avgPrice = it.soldQty > 0 and math.floor(it.gross / it.soldQty) or nil
     it.perDay = Q.PerDay(it.soldQty, Q.StartOf(range, now), it.firstSoldT, now)
     it.net = it.gross - it.cut - it.depositLost
