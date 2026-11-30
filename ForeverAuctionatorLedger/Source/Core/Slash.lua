@@ -116,6 +116,17 @@ local function handler(msg)
     A.Cost.SetOverride(A.DB.Get(), item, value or nil)
     A.Print(value and ("cost of " .. (item.name or item.itemID) .. " set to " .. A.Util.Money(value))
       or ("cost override of " .. (item.name or item.itemID) .. " cleared"))
+  elseif cmd == "goal" then
+    local db = A.DB.Get()
+    local v = A.DeskData.ParseGoal(arg)
+    if arg == "" then
+      local g = db.settings.goldGoal
+      return A.Print(g and ("gold goal " .. A.Util.Money(g)) or "no gold goal. /ahl goal <gold, e.g. 500000 or 12g 5s | clear>")
+    end
+    if v == nil then return A.Print("/ahl goal <gold, e.g. 500000 or 12g 5s | clear>") end
+    A.DeskData.SetGoal(db.settings, v or nil)
+    A.Data.Changed()
+    A.Print(v and ("gold goal set to " .. A.Util.Money(v)) or "gold goal cleared")
   elseif cmd == "archive" then
     local db = A.DB.Get()
     if arg == "restore" then
@@ -182,7 +193,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler

@@ -209,6 +209,7 @@ function UI.CreateLedgerView(parent, opts)
     if opts.onTitle then
       for _, p in ipairs(built) do if p.key == key then opts.onTitle(ADDON_TITLE .. " - " .. p.label) end end
     end
+    if key == "stats" and arg then self.pages.stats.section = arg end -- Stats opens on that section
     if key == "market" and arg then self.pages.market:Select(arg) else self:Refresh() end
   end
 

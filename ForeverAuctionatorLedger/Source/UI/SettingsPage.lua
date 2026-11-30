@@ -186,6 +186,13 @@ local function buildSections(add)
     local ranges = {}
     for _, r in ipairs(M.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.full or r.label } end
     b:dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
+    local goalNote = b:text("", S.FONT_SMALL, 2, CONTENT_W - 4, C.muted)
+    b.reg(function()
+      local g = st().goldGoal
+      goalNote:SetText("Gold goal on the Desk: " .. (g and A.Util.Money(g) or "not set") .. ". Also /ahl goal <gold|clear>.")
+    end)
+    b.y = b.y - 30
+    b:button("Set gold goal...", function() StaticPopup_Show("AHLEDGER_SET_GOAL") end)
     local belows = {}
     for _, v in ipairs(A.Restock.BELOW_CHOICES) do belows[#belows + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
     b:dropdown("Restock: buy at or below (% of market value)", belows, function() return A.Restock.Below(st()) end,

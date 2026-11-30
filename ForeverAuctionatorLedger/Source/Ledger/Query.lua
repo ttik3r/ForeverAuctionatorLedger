@@ -199,6 +199,13 @@ end
 -- db tables directly (Market.NetSeries).
 function Q.Scoped(db, char, now, extra)
   db = A.Archive.View(db, nil)
+  -- No character, filter or ignored character: nothing to drop, so share the lists (read-only).
+  local ig = ignoredSet()
+  if not char and not (ig and next(ig)) and (not extra or not (extra.house or extra.ah or extra.tagMatch
+    or (extra.search and extra.search ~= ""))) then
+    return { sales = db.sales or {}, purchases = db.purchases or {}, failures = db.failures or {},
+      postings = Q.PostingList(db), candles = db.candles }
+  end
   return { sales = Q.Filter(db.sales, "all", char, now, extra), purchases = Q.Filter(db.purchases, "all", char, now, extra),
     failures = Q.Filter(db.failures, "all", char, now, extra),
     postings = Q.Filter(Q.PostingList(db), "all", char, now, extra), candles = db.candles }

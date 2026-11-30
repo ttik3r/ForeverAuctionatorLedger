@@ -235,6 +235,7 @@ function C.Create(parent, opts)
         end
       else
         local px, py
+        local LINE = price.lineKey and SK[price.lineKey] or LINE -- e.g. green / red by verdict
         local dots = #price.pts <= 45
         for _, p in ipairs(price.pts) do
           if p.lo then
