@@ -35,6 +35,7 @@ Source/Ledger/ItemStats.lua
 Source/Ledger/CraftStats.lua
 Source/Ledger/API.lua
 Source/Ledger/StatsMore.lua
+Source/Ledger/Flips.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua

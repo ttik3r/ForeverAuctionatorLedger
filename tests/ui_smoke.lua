@@ -206,7 +206,7 @@ do
   check(sp.sections.timing.salesBox:IsShown() and not sp.sections.timing.rateBox:IsShown(), "timing sales mode shows the sales charts")
   click(visibleButton("Sale rate by posting time"), "timing rate switch"); tickSeconds(0.2); checkNoErrors("timing rate mode")
   check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
-  local keys = { "overview", "tts", "timing", "market", "fees", "categories", "chars", "perday" }
+  local keys = { "overview", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips" }
   for _, r in ipairs({ "7d", "All", "30d" }) do
     click(visibleButton(r), "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do
@@ -418,6 +418,11 @@ click(visibleButton("Sold"), "Sold chip")
 check(ap.kinds.sold == false and feedCount() < all, "Sold chip did not filter the feed")
 click(visibleButton("Sold"), "Sold chip again")
 check(feedCount() == all, "Sold chip did not restore the feed")
+click(visibleButton("Flips"), "Flips chip")
+check(ap.flipsOnly == true and feedCount() <= all, "Flips chip did not filter the feed")
+for _, e in ipairs(ap:Events()) do check(e.kind == "sold" and e.flip, "Flips chip left a row that is not a flip") end
+click(visibleButton("Flips"), "Flips chip again")
+check(feedCount() == all, "Flips chip did not restore the feed")
 for _, k in ipairs({ "Bought", "Posted", "Expired", "Cancelled" }) do
   click(visibleButton(k), k .. " chip"); click(visibleButton(k), k .. " chip again")
 end

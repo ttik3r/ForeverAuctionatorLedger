@@ -207,6 +207,8 @@ local function buildSections(add)
       function(v) UI.SetMinimapShown(v) end)
     b:check("Include transfers between my characters in gold totals",
       function() return st().includeTransfers == true end, function(v) st().includeTransfers = v and true or nil; A.Data.Changed() end)
+    b:check("Flips: match a sale only to purchases by the same character",
+      function() return st().flipsSameChar == true end, function(v) st().flipsSameChar = v and true or nil; A.Data.Changed() end)
     b:check("Ledger panel beside the Auction House",
       function() return st().ahPanel ~= false end, function(v) st().ahPanel = v; UI.UpdateAHPanel() end)
   end)

@@ -19,6 +19,7 @@ T.LINES = {
   { key = "bought", label = "Purchases: units, avg, last", def = "shift" },
   { key = "net", label = "Net per unit", def = "shift" },
   { key = "paid", label = "Paid and profit per unit", def = "shift" },
+  { key = "flips", label = "Flips: count, average ROI and hold time", def = "shift" },
   { key = "postHint", label = "Post price hint (90 days)", def = "shift" },
   { key = "owned", label = "Owned by your characters", def = "shift" },
   { key = "destroy", label = "Destroy value: disenchant, mill, prospect", def = "shift" },
@@ -231,6 +232,24 @@ function builders.paid(S)
   return v
 end
 
+-- "Flips: 4 · avg ROI +18% · avg hold 2d". f = Flips.ItemROI result.
+function T.FlipsText(f)
+  if not f or f.flips <= 0 then return nil end
+  local roi = f.avgROI or f.roi
+  local v = string.format("%sFlips%s %d", C_GREY, C_END, f.flips)
+  if roi then
+    v = v .. string.format(" \194\183 %savg ROI%s %s%+.0f%%%s", C_GREY, C_END, roi >= 0 and C_UP or C_DOWN, roi, C_END)
+  end
+  if f.avgHold then
+    local h = f.avgHold
+    v = v .. string.format(" \194\183 %savg hold%s %s", C_GREY, C_END,
+      h < 3600 and "<1h" or h < 48 * 3600 and (U.Round(h / 3600) .. "h") or (U.Round(h / 86400) .. "d"))
+  end
+  return v
+end
+
+function builders.flips(S) return T.FlipsText(S.flips) end
+
 -- Text of the post hint: typical sell price, median time to sell, how postings above and below fared.
 function T.HintText(h)
   if not h then return nil end
@@ -317,6 +336,7 @@ function T.Gather(item, dbKey, cfg, now)
     extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now)
   end
   if cfg.lines.destroy ~= "off" then extra.destroy = IS.Destroy(item, now) end
+  if cfg.lines.flips ~= "off" and A.Flips then extra.flips = A.Flips.ItemROI(item.itemID, item.name) end
   if cfg.lines.market ~= "off" then
     local key = dbKey or (item.itemID and tostring(item.itemID))
     if key then extra.value = A.Market.ValueOf(key, now) end
@@ -332,6 +352,7 @@ function T.Sample(now)
     rate = 0.75, perDay = 1.7, lastSoldT = now - 7200, lastSoldUnit = 125000, lastBoughtT = now - 3 * 86400,
     lastBoughtUnit = 78000, netPerUnit = 34000, cost = 80000, costSource = "purchases",
     profitPerUnit = 34000, profitPct = 42.5, hasTrades = true,
+    flips = { flips = 4, qty = 9, profit = 150000, roi = 18.4, avgROI = 17.6, avgHold = 2 * 86400 },
     destroy = { de = 40000, yield = { kind = "prospect", perUnit = 70000, batch = 5, verify = true } },
     owned = { total = 14, chars = { { char = "Aldric-Realm", total = 6 }, { char = "Brynna-Realm", total = 8 } } },
     value = { value = 118000, source = "median", days = 12, volatility = 6.4, volume = 340 },

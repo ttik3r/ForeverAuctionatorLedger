@@ -662,6 +662,85 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     worstList:SetRows(rows(d.worst))
   end
 
+  -- ## Flips -----------------------------------------------------------------------------------------------
+  -- Purchases resold later (Ledger/Flips.lua): summary lines, best and worst items, open positions.
+  local fl = section("flips")
+  local function flipData()
+    local c = page.cache
+    if c.Flips == nil then
+      local db, range, char, now, extra = args()
+      c.Flips = A.Flips.Compute(db, range, char, now, { extra = extra })
+    end
+    return c.Flips
+  end
+  local flSummary = S.Text(fl, S.FONT, "LEFT")
+  flSummary:SetWidth(640)
+  flSummary:SetWordWrap(true)
+  flSummary:SetPoint("TOPLEFT", fl, "TOPLEFT", 2, 0)
+  flSummary:SetJustifyV("TOP")
+  flSummary:SetHeight(84)
+  local function flList(titleText, rightSide)
+    local box = CreateFrame("Frame", nil, fl)
+    if rightSide then
+      box:SetPoint("TOPLEFT", fl, "TOP", 6, -92)
+      box:SetPoint("BOTTOMRIGHT", fl, "BOTTOMRIGHT", 0, 34)
+    else
+      box:SetPoint("TOPLEFT", fl, "TOPLEFT", 0, -92)
+      box:SetPoint("BOTTOMRIGHT", fl, "BOTTOM", -6, 34)
+    end
+    H.subheading(box, titleText, 0, 0)
+    local list = UI.CreateList(box, {
+      { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
+      { key = "flips", title = "Flips", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.flips) end },
+      { key = "profit", title = "Profit", width = 90, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.profit) end },
+      { key = "roi", title = "ROI", width = 56, align = "RIGHT", nosort = true,
+        text = function(r) return r.roi and string.format("%+.0f%%", r.roi) or "" end },
+    }, { sortKey = "none", rowH = 28, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+      emptyText = "No flips in this range" })
+    list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
+    list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
+    return list
+  end
+  local flBest, flWorst = flList("Best items", false), flList("Worst items", true)
+  local flNote = note(fl, 640)
+  flNote:SetPoint("BOTTOMLEFT", fl, "BOTTOMLEFT", 2, 0)
+  flNote:SetText("A flip is a sale of units bought on the AH earlier (oldest purchase first). Profit = sale minus AH cut, purchase price and deposits lost on relists in between. ROI = profit over what the units cost.")
+  local function holdText(sec)
+    if not sec then return "-" end
+    if sec < 3600 then return "<1 h" end
+    if sec < 48 * 3600 then return string.format("%.1f h", sec / 3600) end
+    return string.format("%.1f days", sec / 86400)
+  end
+  function fl.Refresh()
+    local d = flipData()
+    local sm = d.summary
+    local lines = {}
+    if sm.count == 0 then
+      lines[1] = tint("No flips in this range.", "dim")
+    else
+      lines[1] = "Flip profit " .. S.Signed(sm.profit) .. "    " .. plural(sm.count, "flip", "flips") .. ", " .. plural(sm.qty, "unit", "units")
+      lines[2] = "Win rate " .. tint(pctText(sm.winRate) or "-", "text") .. " (" .. sm.wins .. " won, " .. sm.losses .. " lost)    Average ROI "
+        .. tint(sm.avgROI and string.format("%+.0f%%", sm.avgROI) or "-", "text") .. "    Average hold " .. tint(holdText(sm.avgHold), "text")
+    end
+    local pos = "Open positions " .. tint(plural(sm.openCount, "lot", "lots") .. ", " .. plural(sm.openQty, "unit", "units")
+      .. ", cost " .. U.CoinsShort(sm.openCost), "text")
+    if sm.unrealised then pos = pos .. "    Unrealised " .. S.Signed(sm.unrealised) end
+    lines[#lines + 1] = pos
+    if sm.unmatchedQty > 0 then
+      lines[#lines + 1] = tint(plural(sm.unmatchedQty, "unit", "units") .. " sold without a matching purchase (not flips)", "dim")
+    end
+    flSummary:SetText(table.concat(lines, "\n"))
+    local function rows(list)
+      local res = {}
+      for i, r in ipairs(list) do
+        res[i] = { itemName = r.itemName or "?", itemID = r.itemID, link = r.link, flips = r.flips, profit = r.profit, roi = r.roi }
+      end
+      return res
+    end
+    flBest:SetRows(rows(sm.best))
+    flWorst:SetRows(rows(sm.worst))
+  end
+
   -- ## Headlines and header text -----------------------------------------------------------------------------
   -- text, colour token for the section list (nil for sections StatsPage answers itself).
   function page:ExtraHead(key)
@@ -677,6 +756,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     elseif key == "perday" then
       local r = o.bestItem
       return r and S.Signed(math.floor(r.perDay or 0)) or "-", r and "text" or "dim"
+    elseif key == "flips" then
+      local sm = flipData().summary
+      if sm.count == 0 then return "-", "dim" end
+      return (sm.profit > 0 and "+" or "") .. U.CoinsShort(sm.profit), sm.profit > 0 and "green" or sm.profit < 0 and "red" or "muted"
     elseif key == "market" or key == "categories" then return "", "dim" end
   end
 
@@ -688,7 +771,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     elseif key == "market" then return ""
     elseif key == "fees" then return o and o.feesPct and (pctText(o.feesPct, 1) .. " of gross") or ""
     elseif key == "categories" then return o and plural(o.distinctItems, "item", "items") or ""
-    elseif key == "perday" then return o and plural(o.distinctItems, "item", "items") .. " ranked" or "" end
+    elseif key == "perday" then return o and plural(o.distinctItems, "item", "items") .. " ranked" or ""
+    elseif key == "flips" then return plural(flipData().summary.count, "flip", "flips") end
     return nil
   end
 end
