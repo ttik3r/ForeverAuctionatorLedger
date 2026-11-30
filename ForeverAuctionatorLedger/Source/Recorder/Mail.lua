@@ -96,7 +96,7 @@ function M.Handle(m, counts)
       moneyMismatch = mismatch })
   elseif ev.kind == "purchase" then
     A.Purchase.Record({ itemName = ev.itemName, qty = ev.qty, price = ev.bid,
-      seller = ev.who, t = t })
+      seller = ev.who, t = t, itemID = ev.itemID })
   else
     A.Match.RecordFailure(ev.kind, { itemName = ev.itemName, qty = ev.qty, t = t })
   end

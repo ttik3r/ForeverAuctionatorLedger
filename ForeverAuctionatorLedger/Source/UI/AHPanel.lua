@@ -1,6 +1,7 @@
 -- Side panel docked to the right edge of the Auction House window: today's net, open postings and
 -- the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
--- read and hooked, never written to). Closed with its X until the next AH visit; switched off with
+-- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
+-- Closed with its X until the next AH visit; switched off with
 -- settings.ahPanel.
 local A = AHLedger
 local UI = A.UI
@@ -8,17 +9,62 @@ local S = UI.Skin
 local C = S.C
 local Q, U = A.Query, A.Util
 
-local PANEL_W, GAP = 240, 2
-local MAX_ROWS, ROW_H = 24, 34
-local TOP_H, KPI_H, BTN_H = 30, 72, 24
+local PANEL_W, GAP = 250, 0
+local MAX_ROWS, ROW_H = 30, 30
+local BTN_H = 22
+
+-- Blizzard-style colours, fixed so the panel reads like the Auction House whatever the addon skin.
+local KIND = {
+  sold = { "Sold", "|cff40ff40" }, bought = { "Bought", "|cff69ccf0" }, posted = { "Posted", "|cffffd100" },
+  expired = { "Expired", "|cff9d9d9d" }, cancelled = { "Cancelled", "|cffff6060" },
+}
+local GREEN, RED, GREY, WHITE = "|cff40ff40", "|cffff4040", "|cff9d9d9d", "|cffffffff"
 
 local panel, failed
 local dismissed, hooked = false, false
 
 local function ahFrame() return type(AuctionHouseFrame) == "table" and AuctionHouseFrame or nil end
 
+local function fs(parent, font, justify)
+  local t = parent:CreateFontString(nil, "OVERLAY", font)
+  if justify then t:SetJustifyH(justify) end
+  return t
+end
+
+-- Frame in the AH's own template (gold-trimmed, parchment inset, title bar, close button); the
+-- addon's flat panel when the client has no such template. Returns frame, content inset.
+local function newFrame()
+  local ok, f = pcall(CreateFrame, "Frame", nil, UIParent, "ButtonFrameTemplate")
+  if ok and f then
+    if ButtonFrameTemplate_HidePortrait then pcall(ButtonFrameTemplate_HidePortrait, f) end
+    if f.SetTitle then f:SetTitle("Ledger") end
+    local inset = f.Inset
+    if inset then
+      inset:ClearAllPoints()
+      inset:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -26)
+      inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 28)
+    else
+      inset = f
+    end
+    if f.CloseButton then
+      f.CloseButton:SetScript("OnClick", function() dismissed = true; f:Hide() end)
+    end
+    return f, inset
+  end
+  f = S.Panel(UIParent, { title = "Ledger", tex = true })
+  local inset = CreateFrame("Frame", nil, f)
+  inset:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -26)
+  inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, 30)
+  local okc, close = pcall(CreateFrame, "Button", nil, f, "UIPanelCloseButton")
+  if not okc then close = S.Button(f, "x", 22, 20) end
+  close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
+  close:SetScript("OnClick", function() dismissed = true; f:Hide() end)
+  f.CloseButton = close
+  return f, inset
+end
+
 local function build()
-  local f = S.Panel(UIParent, { title = "Ledger", tex = true })
+  local f, inset = newFrame()
   f:SetWidth(PANEL_W)
   f:SetFrameStrata("HIGH")
   f:EnableMouse(true)
@@ -26,54 +72,49 @@ local function build()
   f:Hide()
   f.rows, f.events = {}, {}
 
-  local close = S.Button(f, "X", 20, 18, function() dismissed = true; f:Hide() end)
-  close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -6)
-
-  f.today = S.Kpi(f)
-  f.today:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -TOP_H)
-  f.today:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -TOP_H)
-  f.today:SetHeight(KPI_H)
-  f.onAH = S.Kpi(f)
+  f.today = fs(inset, "GameFontHighlightSmall", "LEFT")
+  f.today:SetPoint("TOPLEFT", inset, "TOPLEFT", 8, -8)
+  f.today:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
+  f.onAH = fs(inset, "GameFontHighlightSmall", "LEFT")
   f.onAH:SetPoint("TOPLEFT", f.today, "BOTTOMLEFT", 0, -4)
-  f.onAH:SetPoint("TOPRIGHT", f.today, "BOTTOMRIGHT", 0, -4)
-  f.onAH:SetHeight(KPI_H)
+  f.onAH:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
+  local rule = inset:CreateTexture(nil, "ARTWORK")
+  rule:SetHeight(1)
+  rule:SetColorTexture(1, 0.82, 0, 0.35)
+  rule:SetPoint("TOPLEFT", f.onAH, "BOTTOMLEFT", -4, -6)
+  rule:SetPoint("RIGHT", inset, "RIGHT", -4, 0)
 
-  f.head = S.Label(f, "Recent activity")
-  f.head:SetPoint("TOPLEFT", f.onAH, "BOTTOMLEFT", 4, -10)
-  local rule = S.Divider(f, C.gold, 0.28)
-  rule:SetPoint("TOPLEFT", f.head, "BOTTOMLEFT", -4, -4)
-  rule:SetPoint("RIGHT", f, "RIGHT", -6, 0)
-
-  local open = S.Button(f, "Open Ledger", 100, BTN_H, function() UI.Toggle() end)
-  open:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 6, 6)
-  open:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 6)
+  local open = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  open:SetHeight(BTN_H)
+  open:SetText("Open Ledger")
+  open:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 6, 4)
+  open:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 4)
+  open:SetScript("OnClick", function() UI.Toggle() end)
+  f.open = open
 
   f.list = CreateFrame("Frame", nil, f)
   f.list:SetPoint("TOPLEFT", rule, "BOTTOMLEFT", 0, -2)
-  f.list:SetPoint("BOTTOMRIGHT", open, "TOPRIGHT", 0, 6)
+  f.list:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -2, 2)
 
   for i = 1, MAX_ROWS do
     local r = CreateFrame("Button", nil, f.list)
     r:SetHeight(ROW_H)
     r:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, -(i - 1) * ROW_H)
     r:SetPoint("TOPRIGHT", f.list, "TOPRIGHT", 0, -(i - 1) * ROW_H)
-    r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
-    r:GetHighlightTexture():SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4])
-    r.icon = S.Icon(r, 18)
-    r.icon:SetPoint("TOPLEFT", r, "TOPLEFT", 4, -3)
-    r.ago = S.Text(r, S.FONT_SMALL, "RIGHT", C.muted)
-    r.ago:SetPoint("TOPRIGHT", r, "TOPRIGHT", -4, -5)
-    r.ago:SetWidth(48)
-    r.name = S.Text(r, S.FONT_SMALL)
-    r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+    r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    r.icon = S.Icon(r, 24)
+    r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
+    r.ago = fs(r, "GameFontDisableSmall", "RIGHT")
+    r.ago:SetPoint("TOPRIGHT", r, "TOPRIGHT", -6, -4)
+    r.ago:SetWidth(44)
+    r.name = fs(r, "GameFontHighlightSmall", "LEFT")
+    r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 6, -1)
     r.name:SetPoint("RIGHT", r.ago, "LEFT", -4, 0)
-    r.name:SetPoint("TOP", r, "TOP", 0, -5)
-    r.badge = S.Badge(r, 52)
-    r.badge:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 28, 2)
-    r.amount = S.Text(r, S.FONT_SMALL, "RIGHT")
-    r.amount:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -4, 4)
-    r.qty = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
-    r.qty:SetPoint("LEFT", r.badge, "RIGHT", 6, 0)
+    r.name:SetWordWrap(false)
+    r.kind = fs(r, "GameFontNormalSmall", "LEFT")
+    r.kind:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 6, 0)
+    r.amount = fs(r, "GameFontHighlightSmall", "RIGHT")
+    r.amount:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -6, 3)
     r:SetScript("OnClick", function(self)
       local e = self.e
       if not e then return end
@@ -92,12 +133,28 @@ local function build()
     r:Hide()
     f.rows[i] = r
   end
-  f.empty = S.Text(f.list, S.FONT_DISABLE, "CENTER")
+  f.empty = fs(f.list, "GameFontDisable", "CENTER")
   f.empty:SetPoint("TOP", f.list, "TOP", 0, -24)
   f.empty:SetWidth(PANEL_W - 40)
   f.empty:SetWordWrap(true)
   f.empty:SetText("No activity recorded yet")
   return f
+end
+
+local function money(v)
+  if not v or v == 0 then return GREY .. "0|r" end
+  if v > 0 then return GREEN .. "+" .. U.CoinsShort(v) .. "|r" end
+  return RED .. U.CoinsShort(v) .. "|r"
+end
+
+-- Name from the client cache when the record has none (uncached items fill in on GET_ITEM_INFO_RECEIVED).
+local function nameOf(e)
+  if e.itemName then return e.itemName end
+  if e.link then local n = U.NameFromLink and U.NameFromLink(e.link); if n then return n end end
+  if e.itemID and C_Item and C_Item.GetItemNameByID then
+    local ok, n = pcall(C_Item.GetItemNameByID, e.itemID)
+    if ok and n then return n end
+  end
 end
 
 local function render(f)
@@ -109,12 +166,17 @@ local function render(f)
     r.e = e
     r:SetShown(e ~= nil)
     if e then
+      local k = KIND[e.kind]
+      local name = nameOf(e)
+      if e.itemID and C_Item and C_Item.RequestLoadItemDataByID and not name then
+        pcall(C_Item.RequestLoadItemDataByID, e.itemID)
+      end
       r.ago:SetText(U.Ago(now - (e.t or now)))
-      r.badge:SetKind(e.kind)
-      r.icon:Set(e.itemID or e.link, e.itemName)
-      r.name:SetText(S.ItemName(e.itemName, e.itemID, e.link))
-      r.qty:SetText("x" .. (e.qty or 1))
-      r.amount:SetText(e.amount and S.Signed(e.amount) or S.Color("-", "dim"))
+      r.icon:Set(e.itemID or e.link, name)
+      r.name:SetText(S.ItemName(name, e.itemID, e.link))
+      local qty = (e.qty or 1) > 1 and (GREY .. " x" .. e.qty .. "|r") or ""
+      r.kind:SetText((k and (k[2] .. k[1] .. "|r") or tostring(e.kind or "")) .. qty)
+      r.amount:SetText(e.amount and money(e.amount) or (GREY .. "-|r"))
     end
   end
   f.empty:SetShown(#f.events == 0)
@@ -127,11 +189,10 @@ function UI.RefreshAHPanel()
   local char, extra = UI.state.char, { house = UI.state.house, tagMatch = UI.TagMatcher() }
   local T = Q.Totals(db, "today", char, now, extra)
   local L = Q.OpenListings(db, now, char, extra)
-  f.today:Set("Today", S.Signed(T.net), string.format("%d %s", T.soldCount, T.soldCount == 1 and "sale" or "sales"),
-    T.net >= 0 and "green" or "red")
-  local soon = L.soon > 0 and S.Color(string.format("%d expire within 2h", L.soon), "orange")
-    or S.Color("none expire within 2h", "muted")
-  f.onAH:Set("On the AH", string.format("%d %s", L.count, L.count == 1 and "posting" or "postings"), soon, "gold")
+  f.today:SetText(string.format("|cffffd100Today|r  %s  |cff9d9d9d·|r  %d %s", money(T.net), T.soldCount,
+    T.soldCount == 1 and "sale" or "sales"))
+  local soon = L.soon > 0 and string.format("|cffff8040%d expire within 2h|r", L.soon) or (GREY .. "none expire within 2h|r")
+  f.onAH:SetText(string.format("|cffffd100%d|r on the AH  |cff9d9d9d·|r  %s", L.count, soon))
   f.events = Q.Activity(db, "all", char, now, extra)
   render(f)
 end
@@ -150,7 +211,6 @@ function UI.UpdateAHPanel()
       panel = res
       panel:SetScript("OnSizeChanged", function(self) render(self) end)
       panel:SetScript("OnShow", function() UI.RefreshAHPanel() end)
-      S.OnSkin(function() UI.RefreshAHPanel() end)
     else
       failed = true
       UI.LogOnce("ahpanel", "could not build the Auction House panel: " .. tostring(res))
@@ -185,10 +245,12 @@ A.OnReady(function()
   A.Events.Register("AUCTION_HOUSE_CLOSED", function() UI.UpdateAHPanel() end)
   hookFrame()
   local pending = false
-  A.Data.Subscribe(function()
+  local function throttled()
     if not (panel and panel:IsShown()) or pending then return end
-    pending = true -- throttle bursts of records to one refresh
+    pending = true -- throttle bursts of records or item data to one refresh
     local function run() pending = false; UI.RefreshAHPanel() end
     if C_Timer and C_Timer.After then C_Timer.After(0.25, run) else run() end
-  end)
+  end
+  A.Events.Register("GET_ITEM_INFO_RECEIVED", throttled)
+  A.Data.Subscribe(throttled)
 end)

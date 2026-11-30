@@ -227,8 +227,8 @@ function Q.NetChange(db, range, char, now, extra)
   return R
 end
 
--- Auction durations on Forever: duration code 1 / 2 / 3 = 12 / 24 / 48 hours.
-Q.DURATION_HOURS = { [1] = 12, [2] = 24, [3] = 48 }
+-- Auction durations on Forever: duration code 1 / 2 / 3 = 2 / 8 / 24 hours (Auctionator Constants.Durations).
+Q.DURATION_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 Q.SOON_SECONDS = 2 * 3600
 
 -- Open postings still on the AH: { gold (unit x remaining), count, qty, soon (expire within
