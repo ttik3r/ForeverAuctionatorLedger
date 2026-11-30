@@ -230,6 +230,7 @@ ST.SECTIONS = {
   { key = "timing", label = "Timing", group = "Selling", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
   { key = "items", label = "By item", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
   { key = "perday", label = "Items per day", group = "Items", icon = "Interface\\Icons\\INV_Misc_Gem_Diamond_01" },
+  { key = "flips", label = "Flips", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_03" },
   { key = "market", label = "Vs market", group = "Items", icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
   { key = "categories", label = "Categories", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
   { key = "chars", label = "Characters", group = "More", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },

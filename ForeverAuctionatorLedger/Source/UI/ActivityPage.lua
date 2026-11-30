@@ -64,6 +64,16 @@ function UI.CreateActivityPage(parent, ctx)
     prev = b
   end
 
+  -- "Flips" chip: only sold rows that resell purchased stock (Ledger/Flips.lua).
+  local flipChip = S.Button(bar, "Flips", 52, 22, function(self)
+    page.flipsOnly = not page.flipsOnly
+    self:SetSelected(page.flipsOnly)
+    page:Refresh()
+  end)
+  flipChip:SetPoint("LEFT", prev, "RIGHT", 4, 0)
+  ahControls[#ahControls + 1] = flipChip
+  page.flipChip = flipChip
+
   local groupBtn = S.Button(bar, "", 130, 22, function(self)
     UI.OpenMenu(self, function(_, root)
       root:CreateTitle("Group by")
@@ -87,6 +97,12 @@ function UI.CreateActivityPage(parent, ctx)
   local function rowTip(d, tip)
     if d.t then tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.t), 0.8, 0.8, 0.8) end
     if d.kind == "sold" then
+      local fl = d.flip
+      if fl then
+        tip:AddLine(string.format("Flip: %d of %d units bought on the AH, %s, held %s%s", fl.qty, fl.saleQty,
+          (fl.net >= 0 and "+" or "-") .. U.Coins(math.abs(fl.net), true), U.Elapsed(fl.hold),
+          fl.roi and string.format(", ROI %+.0f%%", fl.roi) or ""), 0.4, 1, 0.4)
+      end
       tip:AddLine("Received " .. U.Coins(d.inn, true) .. ", AH cut " .. U.Coins(d.out, true), 0.8, 0.8, 0.8)
       if d.buyer then tip:AddLine("Buyer: " .. d.buyer, 0.8, 0.8, 0.8) end
     elseif d.kind == "bought" and d.seller and d.seller ~= "" then
@@ -104,6 +120,13 @@ function UI.CreateActivityPage(parent, ctx)
     ctx.Go("market", key)
   end
 
+  local function flipText(r)
+    local fl = r.flip
+    if not fl then return "" end
+    local d = fl.hold < 3600 and "<1h" or fl.hold < 48 * 3600 and (U.Round(fl.hold / 3600) .. "h") or (U.Round(fl.hold / 86400) .. "d")
+    return S.Color("Flip ", "muted") .. S.Signed(fl.net) .. S.Color(" \194\183 " .. d, "muted")
+  end
+
   local feedCols = {
     { key = "t", title = "When", width = 76, kind = "text", text = function(r) return S.Color(U.Ago(time() - (r.t or 0)), "muted") end },
     { key = "kind", title = "Type", width = 92, firstAsc = true, kind = "badge", badge = function(r) return r.kind end },
@@ -112,6 +135,7 @@ function UI.CreateActivityPage(parent, ctx)
     { key = "unit", title = "Unit", width = 104, align = "RIGHT",
       text = function(r) return r.unit and U.CoinsShort(r.unit) or "" end },
     { key = "amount", title = "Amount", width = 124, align = "RIGHT", text = amount },
+    { key = "flipNet", title = "Flip", width = 130, align = "RIGHT", text = flipText },
     { key = "char", title = "Character", weight = 22, firstAsc = true,
       text = function(r) return S.Color(r.char or "", "muted") end },
   }
@@ -166,7 +190,19 @@ function UI.CreateActivityPage(parent, ctx)
     local extra = ctx.Extra()
     extra.search = self.search
     local events = Q.Activity(db, UI.Range(), UI.state.char, now, extra)
-    return Q.FilterKinds(events, self.kinds)
+    for _, e in ipairs(events) do
+      if e.kind == "sold" then
+        e.flip = A.Flips.SaleFlip(e.id, db)
+        e.flipNet = e.flip and e.flip.net or nil
+      end
+    end
+    events = Q.FilterKinds(events, self.kinds)
+    if self.flipsOnly then
+      local out = {}
+      for _, e in ipairs(events) do if e.flip then out[#out + 1] = e end end
+      events = out
+    end
+    return events
   end
 
   function page:Rows()
