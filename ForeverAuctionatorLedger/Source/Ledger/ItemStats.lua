@@ -33,12 +33,13 @@ end
 -- item = { itemID = n|nil, name = base name|nil }; startT nil = all time.
 function IS.Compute(db, item, startT)
   local recs = M.ItemRecords(db, item, startT, item.name)
-  local S = { soldQty = 0, gross = 0, cut = 0, expired = 0, cancelled = 0, depositLost = 0,
+  local S = { soldQty = 0, gross = 0, cut = 0, expired = 0, cancelled = 0, depositLost = 0, depositBack = 0,
     boughtQty = 0, spent = 0 }
   local lastSale, lastBuy
   for _, r in ipairs(recs.sales) do
     local q = r.qty or 0
     S.soldQty = S.soldQty + q; S.gross = S.gross + (r.gross or 0); S.cut = S.cut + (r.cut or 0)
+    S.depositBack = S.depositBack + (r.depositBack or 0)
     local u = unit(r.gross, q)
     if r.t and (not S.firstSoldT or r.t < S.firstSoldT) then S.firstSoldT = r.t end
     if not S.minSell or u < S.minSell then S.minSell = u end
@@ -71,6 +72,15 @@ function IS.Compute(db, item, startT)
     S.profitPerUnit = S.avgSell - S.cut / S.soldQty - S.cost
     S.profitPct = S.cost > 0 and S.profitPerUnit / S.cost * 100 or nil
   end
+  -- Sell-through, lost-deposit rate and the stop-posting flag (Ledger/Rate.lua).
+  local fl = A.Rate.Flags({ sold = S.soldQty, expired = S.expired, depositLost = S.depositLost,
+    depositBack = S.depositBack, gross = S.gross, cut = S.cut, cost = S.cost })
+  S.sellThrough, S.lostDepositRate, S.stop = fl.sellThrough, fl.lostDepositRate, fl.stop
+  -- Exposure-based sale rate: S.rate (sold / closed) stays for callers that read it.
+  local now = time()
+  S.exposure = A.Rate.Item(A.Rate.Index(db, startT, now), item.itemID, item.name, now)
+  S.sellChance = S.exposure and S.exposure.chance
+  S.confidence = A.Rate.Badge(S.exposure)
   S.hasTrades = S.soldQty > 0 or S.lostQty > 0 or S.boughtQty > 0
   return S
 end
@@ -210,7 +220,8 @@ local function median(list)
   return (list[n / 2] + list[n / 2 + 1]) / 2
 end
 
-function IS.PostHint(sales, failures, postings)
+function IS.PostHint(sales, failures, postings, now, prior)
+  now = now or time()
   local list = {}
   for _, r in ipairs(sales or {}) do
     if (r.qty or 0) > 0 then list[#list + 1] = r end
@@ -243,6 +254,9 @@ function IS.PostHint(sales, failures, postings)
   local lo, hi = prices[1], prices[1]
   for _, v in ipairs(prices) do lo = math.min(lo, v); hi = math.max(hi, v) end
   hint.low, hint.high = lo, hi
+  hint.lowConfidence = hint.n < A.Rate.LOW_SALES
+  hint.stale = now - (list[1].t or 0) > A.Rate.STALE_DAYS * 86400
+  hint.badge = A.Rate.Badge(hint)
   hint.price = math.floor(median(prices))
   -- How closed postings fared by price tier.
   local soldBy, lostBy = {}, {}
@@ -252,17 +266,33 @@ function IS.PostHint(sales, failures, postings)
   for _, r in ipairs(failures or {}) do
     if r.postingId then lostBy[r.postingId] = (lostBy[r.postingId] or 0) + (r.qty or 0) end
   end
-  local tiers = { atOrBelow = { sold = 0, lost = 0 }, above = { sold = 0, lost = 0 } }
+  local tiers = { atOrBelow = { sold = 0, lost = 0, S = 0, H = 0, last = 0 }, above = { sold = 0, lost = 0, S = 0, H = 0, last = 0 } }
+  local exposed = A.Rate.SoldBy(sales)
   for _, p in ipairs(postings or {}) do
-    if p.state ~= "open" and p.state ~= "pending" and p.unit and not A.Query.NoOutcome(p) then
+    if p.state ~= "pending" and p.unit and not A.Query.NoOutcome(p) then
       local t = p.unit <= hint.price and tiers.atOrBelow or tiers.above
-      t.sold = t.sold + (soldBy[p.id] or 0)
-      t.lost = t.lost + (lostBy[p.id] or 0)
+      if p.state ~= "open" then
+        t.sold = t.sold + (soldBy[p.id] or 0)
+        t.lost = t.lost + (lostBy[p.id] or 0)
+      end
+      -- Exposure model: unit-days listed (cancels count until the cancel time, not as failures).
+      local sold, days = A.Rate.PostingExposure(p, exposed[p.id], now)
+      if sold then
+        t.S, t.H = t.S + sold, t.H + days
+        t.last = math.max(t.last, p.t or 0, exposed[p.id] and exposed[p.id].lastT or 0)
+      end
     end
   end
   for key, t in pairs(tiers) do
     local units = t.sold + t.lost
-    hint[key] = { units = units > 0 and units or nil, rate = units > 0 and t.sold / units or nil }
+    local e = { units = units > 0 and units or nil, rate = units > 0 and t.sold / units or nil }
+    if t.H > 0 then
+      local lambda, alpha, beta = A.Rate.Shrink(t.S, t.H, prior)
+      e.lambda, e.chance = lambda, A.Rate.PSell(alpha, beta, A.Rate.HORIZON_DAYS)
+      e.lowConfidence = t.S < A.Rate.LOW_SALES
+      e.stale = t.last > 0 and now - t.last > A.Rate.STALE_DAYS * 86400
+    end
+    hint[key] = e
   end
   return hint
 end
@@ -279,7 +309,8 @@ function IS.Hint(db, item, now)
         posts[#posts + 1] = p
       end
     end
-    return IS.PostHint(recs.sales, recs.failures, posts) or false
+    local prior = A.Rate.Index(db, startT, now).lambda0
+    return IS.PostHint(recs.sales, recs.failures, posts, now, prior) or false
   end) or nil
 end
 

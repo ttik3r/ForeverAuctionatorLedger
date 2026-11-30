@@ -1,14 +1,15 @@
 -- Cost basis per item (copper per unit), in priority order:
 --   1. manual override (AHLEDGER_DB.costOverrides[itemKey])
 --   2. weighted average of our own recorded purchases, all time, account-wide
---   3. what Mastercraft recorded as paid (read-only from its saved variables, if loaded)
+--   3. "crafted": average reagent cost (at market) of our recorded crafts of the item (Crafts.CostOf)
+--   4. what Mastercraft recorded as paid (read-only from its saved variables, if loaded)
 -- Pure Lua: runs offline in tests.
 local A = AHLedger
 local U, M = A.Util, A.Market
 local Cost = {}
 A.Cost = Cost
 
-Cost.SOURCE_LABEL = { override = "manual", purchases = "purchases", mastercraft = "Mastercraft" }
+Cost.SOURCE_LABEL = { override = "manual", purchases = "purchases", crafted = "crafted", mastercraft = "Mastercraft" }
 
 -- Stable key for an item: itemID when known, else "n:<name>".
 function Cost.Key(item)
@@ -40,6 +41,13 @@ function Cost.FromPurchases(db, item)
   if qty > 0 then return math.floor(spent / qty) end
 end
 
+-- Average reagent cost of our recorded crafts of the item, or nil (no craft, or a reagent without a price).
+function Cost.FromCrafts(db, item)
+  if not item.itemID or not (A.Crafts and A.Crafts.CostOf) then return nil end
+  local ok, c = pcall(A.Crafts.CostOf, item.itemID, db)
+  if ok and type(c) == "number" and c >= 0 then return math.floor(c) end
+end
+
 -- Mastercraft's recorded cost per unit (an AH-scan estimate, not a price you paid). Its layout is
 -- unverified, so the tolerant adapter (Integration/Mastercraft.lua) does the reading: we pass our likely
 -- house keys, it tries every other house too and returns nil when nothing matches.
@@ -56,6 +64,8 @@ function Cost.Basis(db, item)
   if c then return c, "override" end
   c = Cost.FromPurchases(db, item)
   if c then return c, "purchases" end
+  c = Cost.FromCrafts(db, item)
+  if c then return c, "crafted" end
   c = Cost.FromMastercraft(item)
   if c then return c, "mastercraft" end
 end

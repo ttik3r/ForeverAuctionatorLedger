@@ -577,7 +577,10 @@ function UI.CreateMarketView(parent, ctx)
     cell(1, "Held", held)
     cell(2, "Avg buy", St.avgBuy and U.CoinsShort(St.avgBuy))
     cell(3, "Avg sell", St.avgSell and U.CoinsShort(St.avgSell))
-    cell(4, "Sale rate", St.saleRate and string.format("%.0f%%", St.saleRate * 100))
+    local IX = A.ItemStats.Stats(db, item, "all", now)
+    local chance = IX.sellChance and (string.format("%.0f%%", IX.sellChance * 100) .. (IX.confidence and (" (" .. IX.confidence .. ")") or ""))
+    if chance and IX.stop then chance = chance .. " " .. S.Color("Stop posting", "red") end
+    cell(4, "Sell chance", chance)
     cell(5, "Net profit", St.hasTrades and S.Signed(St.net))
     cell(6, "Last sold", St.lastT and U.Ago(now - St.lastT))
   end

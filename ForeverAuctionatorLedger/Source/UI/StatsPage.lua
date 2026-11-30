@@ -816,14 +816,21 @@ function UI.CreateStatsPage(parent, ctx)
     { key = "soldQty", title = "Sold", width = 40, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
     { key = "perDay", title = "/day", width = 40, align = "RIGHT",
       text = function(r) return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or dash() end },
-    { key = "avgPrice", title = "Avg sell", width = 62, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
-    { key = "avgCost", title = "Avg cost", width = 70, align = "RIGHT", text = cost },
-    { key = "saleRate", title = "Sale rate", width = 92, kind = "bar", value = function(r) return r.saleRate end },
-    { key = "depositLost", title = "Deposits lost", width = 72, align = "RIGHT",
+    { key = "avgPrice", title = "Avg sell", width = 56, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
+    { key = "avgCost", title = "Avg cost", width = 62, align = "RIGHT", text = cost },
+    { key = "sellChance", title = "Sell chance", width = 76, kind = "bar", value = function(r) return r.sellChance end },
+    { key = "sellThrough", title = "Sell-thru", width = 50, align = "RIGHT", text = function(r)
+        if not r.sellThrough then return dash() end
+        local t = string.format("%.0f%%", r.sellThrough * 100)
+        return r.stop and tint(t .. " !", "red") or t
+      end },
+    { key = "lostDepositRate", title = "Dep. lost", width = 44, align = "RIGHT",
+      text = function(r) return r.lostDepositRate and string.format("%.0f%%", r.lostDepositRate * 100) or dash() end },
+    { key = "depositLost", title = "Deposits lost", width = 64, align = "RIGHT",
       text = function(r) return r.depositLost > 0 and tint(U.CoinsShort(r.depositLost), "red") or tint("0", "dim") end },
-    { key = "net", title = "Net", width = 74, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
-    { key = "profit", title = "Profit", width = 78, align = "RIGHT", text = profit },
-    { key = "profitPct", title = "Profit %", width = 54, align = "RIGHT", text = profitPct },
+    { key = "net", title = "Net", width = 68, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
+    { key = "profit", title = "Profit", width = 70, align = "RIGHT", text = profit },
+    { key = "profitPct", title = "Profit %", width = 48, align = "RIGHT", text = profitPct },
   }
   local function openMarket(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
   local ilist = UI.CreateList(its, icols, { sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
@@ -837,6 +844,13 @@ function UI.CreateStatsPage(parent, ctx)
         tip:AddLine(" ")
         tip:AddLine("Cost basis " .. U.CoinsShort(d.avgCost) .. " (" .. A.Cost.SOURCE_LABEL[d.costSource] .. ")", 1, 1, 1)
       end
+      if d.sellChance then
+        tip:AddLine(" ")
+        local badge = A.Rate.Badge(d.exposure)
+        tip:AddLine(string.format("Sell chance %.0f%% within %d day (%.2f units/unit-day)%s", d.sellChance * 100,
+          A.Rate.HORIZON_DAYS, d.exposure.lambda, badge and (", " .. badge) or ""), 1, 1, 1, true)
+      end
+      if d.stop then tip:AddLine("Stop posting: " .. d.stop, 1, 0.3, 0.3, true) end
       local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())
       local text = A.Tooltip.HintText(h)
       if text then tip:AddLine(" "); tip:AddLine(text, 1, 1, 1, true) end

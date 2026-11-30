@@ -253,15 +253,33 @@ function Crafts.Add(db, rec)
   return rec
 end
 
+-- Crafts by output item id, one pass per data version and list length (weak, per list).
+local craftIndex = setmetatable({}, { __mode = "k" })
+local function craftsOf(list)
+  local n, v = #list, A.Data.version
+  local ix = craftIndex[list]
+  if ix and ix.v == v and ix.n == n then return ix.by end
+  local by = {}
+  for i = 1, n do
+    local c = list[i]
+    if type(c) == "table" and c.itemID then
+      local l = by[c.itemID]
+      if l then l[#l + 1] = c else by[c.itemID] = { c } end
+    end
+  end
+  craftIndex[list] = { v = v, n = n, by = by }
+  return by
+end
+
 -- Average reagent cost, at market, of one unit of itemID over every recorded craft of it (copper), or nil when
--- there is no craft or a craft has a reagent without a price. For AHL-10 (crafted-item cost basis).
+-- there is no craft or a craft has a reagent without a price. Feeds the "crafted" cost basis (Cost.FromCrafts).
 -- priceFn(itemID) -> copper or nil (default Sessions.DefaultPrice).
 function Crafts.CostOf(itemID, db, priceFn)
   db = db or A.DB.Get()
   priceFn = priceFn or Sessions.DefaultPrice
   local total, units = 0, 0
-  for _, c in ipairs((db and db.crafts) or {}) do
-    if c.itemID == itemID and (c.qty or 0) > 0 and #(c.reagents or {}) > 0 then
+  for _, c in ipairs(craftsOf((db and db.crafts) or {})[itemID] or {}) do
+    if (c.qty or 0) > 0 and #(c.reagents or {}) > 0 then
       local cost, known = 0, true
       for _, e in ipairs(c.reagents) do
         local ok, p = pcall(priceFn, e[1])
