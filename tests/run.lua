@@ -562,7 +562,7 @@ do
   local po = J.Map(ofix())
   eq(po.stats.other.quest, 1, "jo quest"); eq(po.stats.other.loot, 1, "jo loot")
   eq(po.stats.other.mail, 4, "jo mail"); eq(po.stats.other.trade, 2, "jo trade")
-  eq(po.stats.other.vendor, 6, "jo vendor"); eq(po.stats.other.taxi, 1, "jo taxi"); eq(po.stats.other.trainer, 1, "jo trainer")
+  eq(po.stats.other.vendor, 5, "jo vendor"); eq(po.stats.other.repair, 1, "jo repairs"); eq(po.stats.other.taxi, 1, "jo taxi"); eq(po.stats.other.trainer, 1, "jo trainer")
   eq(po.stats.otherSkipped, 1, "jo skipped unknown/untracked")
   J.Import(ofix())
   local by = {}
@@ -574,7 +574,7 @@ do
   eq(#AHLEDGER_DB.other, 16, "jo records")
   eq(by["vendor:Junk"].amount, 5, "jo vendor sell"); eq(by["vendor:Cloth × 4"].amount, 100, "jo vendor sell stack")
   eq(by["vendor:Thread × 2"].amount, -20, "jo vendor purchase"); eq(by["vendor:Buyback: Sword"].amount, -90, "jo vendor buyback")
-  eq(by["vendor:Repair"].amount, -60, "jo repair"); eq(by["taxi:B"].amount, -40, "jo taxi")
+  eq(by["repair:Repair"].amount, -60, "jo repair"); eq(by["taxi:B"].amount, -40, "jo taxi")
   eq(by["trainer:Apprentice Cooking"].amount, -100, "jo trainer")
   eq(by["quest:Test Quest"].amount, 500, "jo quest amount"); eq(by["quest:Test Quest"].t, NOW - 1000, "jo t")
   eq(by["loot:Test Mob"].amount, 120, "jo loot amount")
@@ -2274,7 +2274,8 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   vr = vt:Money(-12, 11.2)
   eq(vr[1].source, "Thread", "actual change recorded when it differs from the expectation"); eq(vr[1].amount, -12, "actual amount")
   vt:Declare("repair", "Repair", nil, 12)
-  eq(vt:Money(-300, 12.5)[1].source, "Repair", "repair without a known cost")
+  vr = vt:Money(-300, 12.5)
+  eq(vr[1].source, "Repair", "repair without a known cost"); eq(vr[1].kind, "repair", "repairs are their own kind")
   vt:Declare("sell", nil, nil, 13); vt:Declare("sell", "Fang", nil, 13)
   eq(vt:Money(7, 13.1)[1].source, "Vendor", "unknown names fall back to Vendor; oldest pending first")
   eq(vt:Money(9, 13.2)[1].source, "Fang", "second sell takes the next change")
@@ -2339,7 +2340,7 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   T = 504; rh.BuybackItem(1); pm(-900)
   eq(last().amount, -900, "buyback amount"); eq(last().source, "Buyback: Sword", "buyback source")
   T = 505; rh.RepairAllItems(false); rcost = 0; pm(-700)
-  eq(last().amount, -700, "repair amount"); eq(last().source, "Repair", "repair source")
+  eq(last().amount, -700, "repair amount"); eq(last().source, "Repair", "repair source"); eq(last().kind, "repair", "repair kind")
   T = 506; rh.RepairAllItems(true); pm(0)
   T = 507; pm(-33)
   eq(last().amount, -33, "unattributed money in the window"); eq(last().source, "Vendor", "generic vendor line")
@@ -2536,6 +2537,10 @@ do
   db = { gold = { ["Ann-Realm"] = { [1] = 1 }, ["Bob Smith-PvP"] = { [1] = 1 } } }
   A.DB.RepairKeys(db)
   eq(db.gold["Ann-Realm"][1], 1, "plain key untouched")
+  -- old repair lines (vendor kind, source "Repair") move to the repair kind on load
+  AHLEDGER_DB = { other = { { kind = "vendor", source = "Repair", amount = -5 }, { kind = "vendor", source = "Junk", amount = 3 } } }
+  A.DB.Init()
+  eq(AHLEDGER_DB.other[1].kind, "repair", "old repair migrated"); eq(AHLEDGER_DB.other[2].kind, "vendor", "vendor sale stays")
   -- ambiguous: two known characters share the first name; two known houses share the faction
   db = { sales = { { char = "Ann-", house = "-Alliance" }, { char = "Ann One-PvP", house = "PvP-Alliance" },
     { char = "Ann Two-PvP", house = "Other-Alliance" } } }

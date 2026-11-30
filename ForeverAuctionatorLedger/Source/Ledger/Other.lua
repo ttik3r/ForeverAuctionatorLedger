@@ -2,7 +2,7 @@
 -- sales/purchases/repairs, flight costs and trainer costs.
 -- Pure helpers (no frames, no Blizzard calls) so they test offline; Recorder/OtherGold.lua feeds them.
 -- Records: AHLEDGER_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?} }
--- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "taxi" | "trainer".
+-- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "repair" | "taxi" | "trainer".
 local A = AHLedger
 local U = A.Util
 local O = {}
@@ -14,6 +14,7 @@ O.KINDS = {
   { key = "mail", label = "Mail", color = "blue" },
   { key = "trade", label = "Trades", color = "grey" },
   { key = "vendor", label = "Vendors", color = "green" },
+  { key = "repair", label = "Repairs", color = "orange" },
   { key = "taxi", label = "Taxis", color = "accent" },
   { key = "trainer", label = "Trainers", color = "red" },
 }
@@ -337,9 +338,8 @@ function O.NewVendorTracker()
     for i, p in ipairs(self.pending) do if p.sign == sign then cands[#cands + 1] = i end end
     if #cands > 0 then
       local p = pick(self.pending, cands, math.abs(delta))
-      local src = p.source
-      if not src then src = p.what == "repair" and "Repair" or "Vendor" end
-      return { { kind = "vendor", amount = delta, source = src } }
+      if p.what == "repair" then return { { kind = "repair", amount = delta, source = p.source or "Repair" } } end
+      return { { kind = "vendor", amount = delta, source = p.source or "Vendor" } }
     end
     if self:Active(now) then return { { kind = "vendor", amount = delta, source = "Vendor" } } end
     return nil

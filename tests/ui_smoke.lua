@@ -441,19 +441,36 @@ do
   local n = #ap.other:Rows()
   check(n > 5, "other view should list dummy records, has " .. n)
   check(visibleTexts():find("No other", 1, true) == nil, "empty text shown with records")
-  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Taxis", "Trainers" }) do check(visibleButton(k), "missing chip " .. k) end
+  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Repairs", "Taxis", "Trainers" }) do check(visibleButton(k), "missing chip " .. k) end
   click(visibleButton("Looting"), "Looting chip")
   local m = #ap.other:Rows()
   check(m < n and ap.other.kinds.loot == false, "Looting chip did not filter the other view")
   click(visibleButton("Looting"), "Looting chip again")
   check(#ap.other:Rows() == n, "Looting chip did not restore the other view")
+  local oldShift, oldAlt = IsShiftKeyDown, IsAltKeyDown
+  IsShiftKeyDown = function() return true end
+  click(visibleButton("Mail"), "Mail chip shift")
+  local solo = true
+  for k, on in pairs(ap.other.kinds) do if on ~= (k == "mail") then solo = false end end
+  check(solo and ap.other.chips.mail.selected and ap.other.chips.loot.selected == false, "shift-click did not select only Mail")
+  click(visibleButton("Mail"), "Mail chip shift again")
+  for _, on in pairs(ap.other.kinds) do check(on, "second shift-click did not bring every type back") end
+  IsShiftKeyDown = function() return false end
+  IsAltKeyDown = function() return true end
+  ap.other.kinds.taxi = false
+  click(visibleButton("Mail"), "Mail chip alt")
+  check(ap.other.kinds.mail and ap.other.kinds.taxi and not ap.other.kinds.loot and not ap.other.kinds.quest, "alt-click did not flip the other types")
+  click(visibleButton("Mail"), "Mail chip alt again")
+  for k, on in pairs(ap.other.kinds) do check(on == (k ~= "taxi"), "alt-click twice did not flip back " .. k) end
+  IsShiftKeyDown, IsAltKeyDown = oldShift, oldAlt
+  ap.other.kinds.taxi = true; ap.other.chips.taxi:SetSelected(true)
   check(visibleTexts():find("events", 1, true) and visibleTexts():find("Net", 1, true), "other totals line not drawn")
   local csv = ap:Export()
   check(csv and csv:find("Time,Type,Source,Amount,Character", 1, true) == 1 and csv:find("\n", 1, true), "other CSV export empty")
-  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Taxis", "Trainers" }) do click(visibleButton(k), k .. " chip off") end
+  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Repairs", "Taxis", "Trainers" }) do click(visibleButton(k), k .. " chip off") end
   tickSeconds(0.3); checkNoErrors("other empty")
   check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
-  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Taxis", "Trainers" }) do click(visibleButton(k), k .. " chip on") end
+  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Repairs", "Taxis", "Trainers" }) do click(visibleButton(k), k .. " chip on") end
   click(visibleButton("Auction House"), "Auction House view button")
   tickSeconds(0.3); checkNoErrors("back to AH")
   check(ap.view == "ah" and ap.feed.frame:IsShown() and not ap.other.list.frame:IsShown(), "AH view not restored")

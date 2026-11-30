@@ -23,10 +23,35 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
   ov.chips = {}
   for _, k in ipairs(O.KINDS) do
     local b = S.Button(ov.bar, k.label, 66, 22, function(self)
-      ov.kinds[k.key] = not ov.kinds[k.key]
-      self:SetSelected(ov.kinds[k.key])
+      if IsShiftKeyDown and IsShiftKeyDown() then
+        -- Shift: only this type; again on the only one selected brings every type back
+        local solo = ov.kinds[k.key]
+        for _, o in ipairs(O.KINDS) do if o.key ~= k.key and ov.kinds[o.key] then solo = false end end
+        for _, o in ipairs(O.KINDS) do
+          ov.kinds[o.key] = solo or o.key == k.key
+          ov.chips[o.key]:SetSelected(ov.kinds[o.key])
+        end
+      elseif IsAltKeyDown and IsAltKeyDown() then
+        -- Alt: flip every other type, this one stays as it is
+        for _, o in ipairs(O.KINDS) do
+          if o.key ~= k.key then ov.kinds[o.key] = not ov.kinds[o.key]; ov.chips[o.key]:SetSelected(ov.kinds[o.key]) end
+        end
+      else
+        ov.kinds[k.key] = not ov.kinds[k.key]
+        self:SetSelected(ov.kinds[k.key])
+      end
       page:Refresh()
     end)
+    b:HookScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+      GameTooltip:SetText(k.label, 1, 1, 1)
+      GameTooltip:AddLine("Click to show or hide.", 0.8, 0.8, 0.8)
+      GameTooltip:AddLine("Shift-click: only this type (again for all).", 0.8, 0.8, 0.8)
+      GameTooltip:AddLine("Alt-click: flip every other type.", 0.8, 0.8, 0.8)
+      GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     b:SetAccent(k.color)
     b:SetSelected(true)
     if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", ov.bar, "LEFT", 0, 0) end
@@ -36,7 +61,7 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
   local hint = S.Text(ov.bar, S.FONT_SMALL, "RIGHT", S.C.dim)
   hint:SetPoint("RIGHT", ov.bar, "RIGHT", -2, 0)
   hint:SetPoint("LEFT", prev, "RIGHT", 12, 0)
-  hint:SetText("Gold outside the auction house. Not part of AH profit.")
+  hint:SetText("Not part of AH profit.")
 
   local function rowTip(d, tip)
     tip:AddLine(O.KIND_LABEL[d.kind] or d.kind, 1, 1, 1)

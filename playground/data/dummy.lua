@@ -320,7 +320,7 @@ function D.buildLedger(seed)
       local roll = vrng()
       local r = { char = vrng() < 0.7 and CHARS[1] or CHARS[2] }
       if roll < 0.45 then r.kind, r.amount, r.source = "vendor", (10 + math.floor(vrng() * 400)), vpick(GOODS) .. " \195\151 " .. (1 + math.floor(vrng() * 19))
-      elseif roll < 0.7 then r.kind, r.amount, r.source = "vendor", -(50 + math.floor(vrng() * 900)), vrng() < 0.5 and "Repair" or vpick(GOODS)
+      elseif roll < 0.7 then r.amount = -(50 + math.floor(vrng() * 900)); if vrng() < 0.5 then r.kind, r.source = "repair", "Repair" else r.kind, r.source = "vendor", vpick(GOODS) end
       elseif roll < 0.88 then r.kind, r.amount, r.source = "taxi", -(150 + math.floor(vrng() * 2000)), vpick(FLIGHTS)
       else r.kind, r.amount, r.source = "trainer", -(100 + math.floor(vrng() * 9000)), vpick(TRAINING) end
       id = id + 1
