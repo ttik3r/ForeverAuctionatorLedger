@@ -939,6 +939,13 @@ PG.data.fireScan()
 tickSeconds(2)
 checkNoErrors("scan + slash")
 local mm = AHLedgerMinimapButton
+do -- with the Addon Compartment present the own button defaults to hidden; an explicit choice wins
+  local mset = A.UI.Settings(); local saved = mset.minimap
+  mset.minimap = {}; AddonCompartmentFrame = {}
+  A.UI.UpdateMinimap(); check(mm and not mm:IsShown(), "minimap button should default hidden with the Addon Compartment")
+  A.UI.SetMinimapShown(true); check(mm and mm:IsShown(), "minimap button shown when chosen in Settings")
+  AddonCompartmentFrame = nil; mset.minimap = saved; A.UI.UpdateMinimap()
+end
 check(mm and mm:IsShown(), "minimap button missing")
 if mm then click(mm, "minimap button"); check(not win:IsShown(), "minimap click should toggle the window off"); click(mm, "minimap button"); check(win:IsShown(), "minimap click should toggle the window on") end
 if mm then

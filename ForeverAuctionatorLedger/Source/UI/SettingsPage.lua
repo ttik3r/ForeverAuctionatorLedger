@@ -196,8 +196,8 @@ local function buildSections(add)
     b:dropdown("Crafts per shopping list", batches, function() return A.Crafting.Batch(st()) end,
       function(v) st().craftBatch = v; A.Data.Changed() end)
     b:check("Minimap button",
-      function() return not (st().minimap and st().minimap.hide) end,
-      function(v) st().minimap = st().minimap or {}; st().minimap.hide = not v; UI.UpdateMinimap() end)
+      function() return not UI.MinimapHidden() end,
+      function(v) UI.SetMinimapShown(v) end)
     b:check("Ledger tab in the Auction House (needs /reload)",
       function() return st().showTab ~= false end, function(v) st().showTab = v end)
     b:check("Show Ledger in profession window",

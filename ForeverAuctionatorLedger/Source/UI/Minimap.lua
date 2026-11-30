@@ -1,5 +1,6 @@
 -- Tiny draggable minimap button (no libraries). Angle and visibility live in
--- AHLEDGER_DB.settings.minimap.
+-- AHLEDGER_DB.settings.minimap. Clients with the Addon Compartment already list the addon there
+-- (.toc AddonCompartmentFunc), so the button is hidden by default on them; the setting overrides.
 local A = AHLedger
 local UI = A.UI
 
@@ -59,15 +60,25 @@ local function create()
   return b
 end
 
+function UI.MinimapHidden()
+  local h = settings().hide
+  if h == nil then return AddonCompartmentFrame ~= nil end
+  return h
+end
+
+function UI.SetMinimapShown(shown)
+  settings().hide = not shown
+  UI.UpdateMinimap()
+end
+
 function UI.UpdateMinimap()
   if not button then return end
-  if settings().hide then button:Hide() else button:Show(); place() end
+  if UI.MinimapHidden() then button:Hide() else button:Show(); place() end
 end
 
 function UI.ToggleMinimap()
-  settings().hide = not settings().hide
-  UI.UpdateMinimap()
-  A.Print(settings().hide and "minimap button hidden" or "minimap button shown")
+  UI.SetMinimapShown(UI.MinimapHidden())
+  A.Print(UI.MinimapHidden() and "minimap button hidden" or "minimap button shown")
 end
 
 A.OnReady(function()
