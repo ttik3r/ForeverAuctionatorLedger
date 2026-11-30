@@ -96,48 +96,55 @@ function PH.Lines(settings)
   return out
 end
 
-local TITLE_W, ROW_H, HEAD_H = 76, 13, 18
+local ROW_H = 18
 
--- Flat section, no box: icon + gold title + gold rule + tag + Open on top, then indented lines behind a thin
--- gold rule. Group names sit in the first column, each stat is "label value" beside it.
+-- One compact line, no box: icon, gold "Ledger", a short summary of the chosen stats, the verdict tag and an
+-- Open button. It sits just above the form's bottom row (the "Track Recipe" checkbox) and never grows upward
+-- into Mastercraft's section; hovering it shows every line in a tooltip.
 local function build(form)
   local f = CreateFrame("Frame", nil, form)
   f:SetFrameLevel((form:GetFrameLevel() or 1) + 5)
-  f:SetPoint("BOTTOMLEFT", form, "BOTTOMLEFT", 8, 6)
-  f:SetPoint("BOTTOMRIGHT", form, "BOTTOMRIGHT", -8, 6)
+  local track = form.TrackRecipeCheckbox or form.TrackRecipeCheckBox
+  local lift = 30 -- the checkbox row is there on the clients we know of, even when we can't find it by name
+  if track and track.GetHeight then
+    local okH, h = pcall(track.GetHeight, track)
+    if okH and h and h > 0 then lift = 6 + h + 2 end
+  end
+  f:SetHeight(ROW_H)
+  f:SetPoint("BOTTOMLEFT", form, "BOTTOMLEFT", 8, lift)
+  f:SetPoint("BOTTOMRIGHT", form, "BOTTOMRIGHT", -8, lift)
   f.icon = f:CreateTexture(nil, "ARTWORK")
   f.icon:SetSize(14, 14)
-  f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -1)
+  f.icon:SetPoint("LEFT", f, "LEFT", 0, 0)
   f.icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
   if f.icon.SetTexCoord then f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
   f.title = S.Text(f, S.FONT_NORMAL, "LEFT", S.C.gold)
   f.title:SetPoint("LEFT", f.icon, "RIGHT", 4, 0)
   f.title:SetText("Ledger")
-  f.open = S.Button(f, "Open", 42, 16, function() UI.OpenItem(state.itemID) end)
-  f.open:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+  f.open = S.Button(f, "Open", 58, 18, function() UI.OpenItem(state.itemID) end)
+  f.open:SetPoint("RIGHT", f, "RIGHT", 0, 0)
   f.tag = S.Text(f, S.FONT_SMALL, "RIGHT")
   f.tag:SetPoint("RIGHT", f.open, "LEFT", -6, 0)
-  f.rule = f:CreateTexture(nil, "ARTWORK")
+  f.summary = S.Text(f, S.FONT_SMALL, "LEFT")
+  f.summary:SetPoint("LEFT", f.title, "RIGHT", 8, 0)
+  f.summary:SetPoint("RIGHT", f.tag, "LEFT", -8, 0)
+  if f.summary.SetWordWrap then f.summary:SetWordWrap(false) end
+  f.rule = f:CreateTexture(nil, "ARTWORK") -- thin gold rule under the line, like the window's own headers
   f.rule:SetHeight(1)
-  f.rule:SetPoint("LEFT", f.title, "RIGHT", 6, 0)
-  f.rule:SetPoint("RIGHT", f.tag, "LEFT", -6, 0)
-  S.SetColor(f.rule, S.C.gold, 0.5)
-  f.vrule = f:CreateTexture(nil, "ARTWORK")
-  f.vrule:SetWidth(1)
-  f.vrule:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -HEAD_H)
-  f.vrule:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 6, 0)
-  S.SetColor(f.vrule, S.C.gold, 0.35)
-  f.rows = {}
-  for i = 1, PH.MAX_ROWS do
-    local y = -HEAD_H - 2 - (i - 1) * ROW_H
-    local g = S.Text(f, S.FONT_LABEL, "LEFT", S.C.gold)
-    g:SetPoint("TOPLEFT", f, "TOPLEFT", 14, y)
-    local l = S.Text(f, S.FONT_SMALL, "LEFT", S.C.muted)
-    l:SetPoint("TOPLEFT", f, "TOPLEFT", 14 + TITLE_W, y)
-    local v = S.Text(f, S.FONT_SMALL, "LEFT")
-    v:SetPoint("LEFT", l, "RIGHT", 6, 0)
-    f.rows[i] = { g = g, l = l, v = v }
-  end
+  f.rule:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, -2)
+  f.rule:SetPoint("BOTTOMRIGHT", f.tag, "BOTTOMLEFT", -8, -4)
+  S.SetColor(f.rule, S.C.gold, 0.35)
+  f:EnableMouse(true)
+  f:SetScript("OnEnter", function(self)
+    if not (GameTooltip and self.lines) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Ledger", 0.4, 0.8, 1)
+    for _, l in ipairs(self.lines) do GameTooltip:AddDoubleLine(l[1], l[2], 0.75, 0.75, 0.75, 1, 1, 1) end
+    if self.tagText and self.tagText ~= "" then GameTooltip:AddLine(self.tagText) end
+    GameTooltip:AddLine("Open: this item in the ledger's Market view", 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+  end)
+  f:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f:Hide()
   return f
 end
@@ -188,16 +195,16 @@ local function update(form)
   local want = PH.Lines(UI.Settings())
   local lines = PH.Format(st, mastercraftLoaded(), want)
   if #lines == 0 and not want.tag then return hideSection() end
-  section.tag:SetText(want.tag and S.Color(st.tag, TAG_COLOR[st.tagKey] or "text") or "")
-  local lastGroup
-  for i, row in ipairs(section.rows) do
-    local line = lines[i]
-    row.l:SetText(line and line[1] or "")
-    row.v:SetText(line and line[2] or "")
-    row.g:SetText(line and line[3] ~= lastGroup and line[3] or "")
-    if line then lastGroup = line[3] end
+  local tagText = want.tag and S.Color(st.tag, TAG_COLOR[st.tagKey] or "text") or ""
+  section.tag:SetText(tagText)
+  local parts = {}
+  local SHORT = { ["Sold 7 days"] = "Sold 7d", ["Last sold"] = "Last", ["Market value"] = "Market", ["Real profit"] = "Profit" }
+  for _, line in ipairs(lines) do
+    local v = line[2]:gsub("%% sell rate%)", "%%)")
+    parts[#parts + 1] = S.Color(SHORT[line[1]] or line[1], "muted") .. " " .. v
   end
-  section:SetHeight(HEAD_H + (#lines > 0 and (2 + #lines * ROW_H) or 0))
+  section.summary:SetText(table.concat(parts, S.Color("  ·  ", "muted")))
+  section.lines, section.tagText = lines, tagText
   section:Show()
 end
 
