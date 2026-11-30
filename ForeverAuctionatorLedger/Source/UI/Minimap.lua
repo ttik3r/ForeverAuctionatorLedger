@@ -9,7 +9,14 @@ local button
 local function settings()
   local s = UI.Settings()
   s.minimap = s.minimap or {}
-  return s.minimap
+  local m = s.minimap
+  -- Before the compartment default, Settings saved hide = false for everyone who opened it.
+  -- Drop that once so the default applies; an explicit choice made after this is kept.
+  if not m.v2 then
+    if m.hide == false then m.hide = nil end
+    m.v2 = true
+  end
+  return m
 end
 
 local function place()
