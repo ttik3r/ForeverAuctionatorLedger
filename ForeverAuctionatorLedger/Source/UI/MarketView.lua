@@ -262,7 +262,7 @@ function UI.CreateMarketView(parent, ctx)
   local resolve = M.Resolve
 
   local function price(item)
-    return (item.itemID and item.kind == "item" and H.Current(item.itemID)) or H.PriceByKey(item.key)
+    return H.HomePrice(item.itemID and item.kind == "item" and item.itemID or nil, item.key)
   end
 
   local function rowFor(item, startT, pinnedSet)

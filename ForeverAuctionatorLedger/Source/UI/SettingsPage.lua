@@ -347,6 +347,7 @@ local function buildSections(add)
       v = math.max(7, math.min(3650, v))
       st().candleDays = v
       A.Prices.Prune(A.DB.Get().candles or {}, M.DayOf(time()), v)
+      A.Prices.Prune(A.DB.Get().candlesBW or {}, M.DayOf(time()), v)
     end)
     local status = b:text("", S.FONT_SMALL, 2, CONTENT_W - 4, C.muted)
     b.reg(function()

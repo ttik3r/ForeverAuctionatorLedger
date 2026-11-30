@@ -518,7 +518,7 @@ function UI.CreateSniperPage(parent, ctx)
     return ok and n or nil
   end
 
-  local function currentOf(id) return id and (H.Current(id) or H.PriceByKey(tostring(id))) or nil end
+  local function currentOf(id) return id and H.HomePrice(id) or nil end
 
   function page:Candidates()
     local db, now = A.DB.Get(), time()

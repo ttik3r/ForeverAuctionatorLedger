@@ -179,8 +179,9 @@ local function defaultValue(itemID)
     return nil
   end
   local H = A.History
-  if H and type(H.Current) == "function" then
-    local ok, v = pcall(H.Current, itemID)
+  local fn = H and (H.HomePrice or H.Current)
+  if type(fn) == "function" then
+    local ok, v = pcall(fn, itemID)
     if ok and type(v) == "number" and v > 0 then return v end
   end
   return nil

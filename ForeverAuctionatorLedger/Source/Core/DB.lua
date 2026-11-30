@@ -18,6 +18,7 @@ local function defaults()
     seenMail = {},     -- [key] = t
     pendingPurchase = {}, -- {t, event, char}
     candles = {},      -- [itemKey][day] = {o, h, l, c, n, a}, see Recorder/Prices
+    candlesBW = {},    -- same shape, samples taken at a Blackwater AH
     importedKeys = {}, -- [key] = true, records imported from Journalator
     recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p }, see Ledger/Crafting
     tags = {},         -- [tagName] = { [itemKey] = true }, see Ledger/Tags
@@ -312,7 +313,7 @@ function DB.Restore(which)
   if which ~= "safety" then DB.Safety("before restore") end
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "gold", "inv", "worth", "recipes", "sessionStart", "lastChar", "lastRealm" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "gold", "inv", "worth", "recipes", "sessionStart", "lastChar", "lastRealm" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   for k, v in pairs(e.data) do AHLEDGER_DB[k] = deepCopy(v) end
@@ -392,6 +393,7 @@ function DB.EraseRecords()
   AHLEDGER_DB = defaults()
   AHLEDGER_DB.settings = old.settings or AHLEDGER_DB.settings
   AHLEDGER_DB.candles = old.candles or AHLEDGER_DB.candles
+  AHLEDGER_DB.candlesBW = old.candlesBW or AHLEDGER_DB.candlesBW
   AHLEDGER_DB.gold = old.gold or AHLEDGER_DB.gold
   AHLEDGER_DB.inv = old.inv or AHLEDGER_DB.inv
   AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags
