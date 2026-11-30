@@ -1,11 +1,13 @@
 -- Own price recorder: after every Auctionator scan (RegisterForDBUpdate) sample the
 -- current price of tracked items and fold it into per-day candles
--- AHLEDGER_DB.candles[itemKey][day] = { o, h, l, c, n, a }. Days use the Market
+-- AHLEDGER_DB.candles[itemKey][day] = { o, h, l, c, n, a } (home faction data); samples taken while a
+-- Blackwater AH is open go to AHLEDGER_DB.candlesBW with the same shape. Days use the Market
 -- numbering (Auctionator's day 0). Passes run in batches across frames; an update
 -- that fires during a pass schedules exactly one more pass.
 local A = AHLedger
 local M = A.Market
 local H = A.History
+local U = A.Util
 local P = {}
 A.Prices = P
 
@@ -26,11 +28,37 @@ function P.CandleDays()
   return (d and d > 0) and d or P.DEFAULT_DAYS
 end
 
--- Fold one sample (copper) into candles[key][day]. avail is optional. Returns the candle.
+local function median(t)
+  table.sort(t)
+  local n = #t
+  if n == 0 then return nil end
+  return n % 2 == 1 and t[(n + 1) / 2] or (t[n / 2] + t[n / 2 + 1]) / 2
+end
+
+-- Median close of the 7 days before `day` (needs 3 or more days), or nil.
+local function recentMedian(byDay, day)
+  local closes = {}
+  for d = day - 7, day - 1 do
+    local c = byDay[d]
+    if c and c.c then closes[#closes + 1] = c.c end
+  end
+  if #closes < 3 then return nil end
+  return median(closes)
+end
+
+-- Fold one sample (copper) into candles[key][day]. avail is optional. Returns the candle (nil when a
+-- sample outside 0.5x..2.5x of the 7-day median close would start a day: it is dropped).
+-- Such a sample on an existing candle counts in n but stays out of h, l and c.
 function P.Fold(candles, key, day, price, avail)
   local byDay = candles[key]
   if not byDay then byDay = {}; candles[key] = byDay end
   local c = byDay[day]
+  local med = recentMedian(byDay, day)
+  if med and (price < med * 0.5 or price > med * 2.5) then
+    if not c then return nil end
+    c.n = c.n + 1
+    return c
+  end
   if not c then
     c = { o = price, h = price, l = price, c = price, n = 1 }
     byDay[day] = c
@@ -70,7 +98,8 @@ function P.TrackedKeys(db, set, now, allIter)
   return out
 end
 
--- price, available for a key (nil when Auctionator has no price).
+-- price, available for a key (nil when Auctionator has no price). The price is whatever the last scan
+-- wrote: P.Run files it under the AH that is open (neutral prices go to candlesBW).
 function P.Sample(key, withAvail, day)
   local d = M.ParseKey(key)
   local price = (d.kind == "item" and H.Current(d.itemID)) or H.PriceByKey(key)
@@ -105,13 +134,15 @@ function P.Run()
   local withAvail = not set.recordAllPrices
   local day = M.DayOf(now)
   db.candles = db.candles or {}
+  db.candlesBW = db.candlesBW or {}
+  local target = U.AH() == "blackwater" and db.candlesBW or db.candles
   st.running, st.tracked = true, #keys
   local started, i = P.clock(), 1
   local function step()
     local last = math.min(i + P.BATCH - 1, #keys)
     for j = i, last do
       local ok, price, avail = pcall(P.Sample, keys[j], withAvail, day)
-      if ok and price then P.Fold(db.candles, keys[j], day, price, avail) end
+      if ok and price then P.Fold(target, keys[j], day, price, avail) end
     end
     i = last + 1
     if i > #keys then finish(st, started) else P.after(step) end
@@ -135,7 +166,11 @@ end
 function P.Install()
   local db = A.DB.Get()
   db.candles = db.candles or {}
-  if M then P.Prune(db.candles, M.DayOf(time()), P.CandleDays()) end
+  db.candlesBW = db.candlesBW or {}
+  if M then
+    P.Prune(db.candles, M.DayOf(time()), P.CandleDays())
+    P.Prune(db.candlesBW, M.DayOf(time()), P.CandleDays())
+  end
   P.registered = H.RegisterForDBUpdate(P.OnUpdate)
 end
 

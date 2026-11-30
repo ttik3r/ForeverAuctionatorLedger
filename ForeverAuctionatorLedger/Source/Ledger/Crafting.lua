@@ -94,7 +94,7 @@ function C.DefaultSources(db)
   local H = A.History
   return {
     mastercraft = A.Mastercraft and A.Mastercraft.Price,
-    auctionator = H and function(id) return H.Current(id) or H.PriceByKey(tostring(id)) end,
+    auctionator = H and function(id) return H.HomePrice(id) end,
     market = function(id) return A.Market.FairPrice(id) end,
     cost = function(id) return (A.Cost.Basis(db, { itemID = id })) end,
     candle = function(id)

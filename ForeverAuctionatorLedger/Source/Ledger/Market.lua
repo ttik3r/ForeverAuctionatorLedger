@@ -376,7 +376,7 @@ function M.CurrentPrice(key)
   local H = A.History
   if not H then return nil end
   local d = M.ParseKey(key)
-  return (d.kind == "item" and H.Current(d.itemID)) or H.PriceByKey(key)
+  return H.HomePrice(d.kind == "item" and d.itemID or nil, key)
 end
 
 local valueCache = {}

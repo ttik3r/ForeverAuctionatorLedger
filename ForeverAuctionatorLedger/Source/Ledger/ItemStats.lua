@@ -267,7 +267,7 @@ function IS.Destroy(item, now)
     local H = A.History
     local de = H and H.DisenchantPrice and H.DisenchantPrice(item.link, item.itemID) or nil
     local yield = item.itemID and A.Destroy.Value(item.itemID, function(id)
-      return H and (H.Current(id) or H.PriceByKey(tostring(id))) or nil
+      return H and H.HomePrice(id) or nil
     end) or nil
     if not de and not yield then return false end
     return { de = de, yield = yield }

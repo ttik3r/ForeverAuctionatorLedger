@@ -46,12 +46,41 @@ function H.History(dbKey)
   return out
 end
 
--- Current Auctionator price (copper) for an item id, or nil.
+-- True while a Blackwater (neutral) AH is open: Auctionator's current prices are then the neutral
+-- prices (~45% above the home faction's), written by the last scan or search there.
+function H.Neutral()
+  return A.Util.AH() == "blackwater"
+end
+
+-- Current Auctionator price (copper) for an item id, or nil. Second result: true when the price is a
+-- neutral AH price (a Blackwater AH is open), so not the home market price.
 function H.Current(itemID)
   if type(itemID) ~= "number" then return nil end
   local ok, v = pcall(function() return Auctionator.API.v1.GetAuctionPriceByItemID(CALLER, itemID) end)
-  if ok and type(v) == "number" then return v end
+  if ok and type(v) == "number" then return v, H.Neutral() end
   return nil
+end
+
+-- Close of the latest home candle (db.candles is home data) for a price key, or nil.
+function H.HomeClose(key)
+  local ok, byDay = pcall(function() return A.DB.Get().candles[tostring(key)] end)
+  if not ok or type(byDay) ~= "table" then return nil end
+  local bestDay, price
+  for day, c in pairs(byDay) do
+    if c.c and (not bestDay or day > bestDay) then bestDay, price = day, c.c end
+  end
+  return price
+end
+
+-- The price to treat as the home market price: Auctionator's current price for an item id (else the
+-- last seen minimum for the db key), or, while a Blackwater AH is open, the latest home candle close.
+function H.HomePrice(itemID, key)
+  key = key or (itemID and tostring(itemID))
+  local p, neutral
+  if type(itemID) == "number" then p, neutral = H.Current(itemID) end
+  if not p and key then p, neutral = H.PriceByKey(key) end
+  if neutral then return H.HomeClose(key) end
+  return p
 end
 
 -- Auctionator's disenchant value (copper) for an item link or id, or nil (not disenchantable,
@@ -70,12 +99,12 @@ function H.DisenchantPrice(link, itemID)
   return nil
 end
 
--- Last seen minimum price for any db key (gear keys have no item id API).
+-- Last seen minimum price for any db key (gear keys have no item id API). Second result as H.Current.
 function H.PriceByKey(dbKey)
   local d = database()
   if not d or not dbKey then return nil end
   local ok, v = pcall(d.GetPrice, d, tostring(dbKey))
-  if ok and type(v) == "number" and v > 0 then return v end
+  if ok and type(v) == "number" and v > 0 then return v, H.Neutral() end
   return nil
 end
 
