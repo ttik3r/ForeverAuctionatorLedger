@@ -119,14 +119,14 @@ S.KINDS = {
   cancelled = { label = "Cancelled", color = "orange" },
 }
 
--- Filter chips (one per type, on = shown). Click toggles the type; Shift-click shows only it (again on
--- the only one shown brings every type back); Alt-click flips every other type. keys: ordered list,
+-- Filter chips (one per type, on = shown). Click toggles the type; Shift-click shows every type;
+-- Ctrl-click shows only this one; Alt-click flips every other type. keys: ordered list,
 -- on: { [key] = bool }, chips: { [key] = button }.
 function S.ChipClick(keys, on, chips, key)
   if IsShiftKeyDown and IsShiftKeyDown() then
-    local solo = on[key]
-    for _, k in ipairs(keys) do if k ~= key and on[k] then solo = false end end
-    for _, k in ipairs(keys) do on[k] = solo or k == key end
+    for _, k in ipairs(keys) do on[k] = true end
+  elseif IsControlKeyDown and IsControlKeyDown() then
+    for _, k in ipairs(keys) do on[k] = k == key end
   elseif IsAltKeyDown and IsAltKeyDown() then
     for _, k in ipairs(keys) do if k ~= key then on[k] = not on[k] end end
   else
@@ -142,7 +142,8 @@ function S.ChipTip(b, label)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText(label, 1, 1, 1)
     GameTooltip:AddLine("Click to show or hide.", 0.8, 0.8, 0.8)
-    GameTooltip:AddLine("Shift-click: only this type (again for all).", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine("Shift-click: show every type.", 0.8, 0.8, 0.8)
+    GameTooltip:AddLine("Ctrl-click: only this type.", 0.8, 0.8, 0.8)
     GameTooltip:AddLine("Alt-click: flip every other type.", 0.8, 0.8, 0.8)
     GameTooltip:Show()
   end)

@@ -400,22 +400,25 @@ check(feedCount() == all, "Sold chip did not restore the feed")
 for _, k in ipairs({ "Bought", "Posted", "Expired", "Cancelled" }) do
   click(visibleButton(k), k .. " chip"); click(visibleButton(k), k .. " chip again")
 end
-do -- Shift-click: only that type; Alt-click: flip the others
-  local oldShift, oldAlt = IsShiftKeyDown, IsAltKeyDown
-  IsShiftKeyDown = function() return true end
-  click(visibleButton("Sold"), "Sold chip shift")
+do -- Ctrl-click: only that type; Shift-click: every type; Alt-click: flip the others
+  local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
+  local function mods(sh, ct, al)
+    IsShiftKeyDown = function() return sh end; IsControlKeyDown = function() return ct end; IsAltKeyDown = function() return al end
+  end
+  mods(false, true, false)
+  click(visibleButton("Sold"), "Sold chip ctrl")
   local solo = true
   for k, on in pairs(ap.kinds) do if on ~= (k == "sold") then solo = false end end
-  check(solo and feedCount() < all, "shift-click did not show only Sold")
-  click(visibleButton("Sold"), "Sold chip shift again")
-  check(feedCount() == all, "second shift-click did not bring every type back")
-  IsShiftKeyDown = function() return false end
-  IsAltKeyDown = function() return true end
+  check(solo and feedCount() < all, "ctrl-click did not show only Sold")
+  mods(true, false, false)
+  click(visibleButton("Bought"), "Bought chip shift")
+  check(feedCount() == all, "shift-click did not bring every type back")
+  mods(false, false, true)
   click(visibleButton("Posted"), "Posted chip alt")
   check(ap.kinds.posted and not ap.kinds.sold and not ap.kinds.bought, "alt-click did not flip the other types")
   click(visibleButton("Posted"), "Posted chip alt again")
   check(feedCount() == all, "alt-click twice did not flip back")
-  IsShiftKeyDown, IsAltKeyDown = oldShift, oldAlt
+  IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = oldShift, oldCtrl, oldAlt
 end
 checkNoErrors("chips")
 local asearch = visibleSearch()
@@ -464,14 +467,16 @@ do
   check(m < n and ap.other.kinds.loot == false, "Looting chip did not filter the other view")
   click(visibleButton("Looting"), "Looting chip again")
   check(#ap.other:Rows() == n, "Looting chip did not restore the other view")
-  local oldShift, oldAlt = IsShiftKeyDown, IsAltKeyDown
-  IsShiftKeyDown = function() return true end
-  click(visibleButton("Mail"), "Mail chip shift")
+  local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
+  IsControlKeyDown = function() return true end
+  click(visibleButton("Mail"), "Mail chip ctrl")
   local solo = true
   for k, on in pairs(ap.other.kinds) do if on ~= (k == "mail") then solo = false end end
-  check(solo and ap.other.chips.mail.selected and ap.other.chips.loot.selected == false, "shift-click did not select only Mail")
-  click(visibleButton("Mail"), "Mail chip shift again")
-  for _, on in pairs(ap.other.kinds) do check(on, "second shift-click did not bring every type back") end
+  check(solo and ap.other.chips.mail.selected and ap.other.chips.loot.selected == false, "ctrl-click did not select only Mail")
+  IsControlKeyDown = function() return false end
+  IsShiftKeyDown = function() return true end
+  click(visibleButton("Looting"), "Looting chip shift")
+  for _, on in pairs(ap.other.kinds) do check(on, "shift-click did not bring every type back") end
   IsShiftKeyDown = function() return false end
   IsAltKeyDown = function() return true end
   ap.other.kinds.taxi = false
@@ -479,7 +484,7 @@ do
   check(ap.other.kinds.mail and ap.other.kinds.taxi and not ap.other.kinds.loot and not ap.other.kinds.quest, "alt-click did not flip the other types")
   click(visibleButton("Mail"), "Mail chip alt again")
   for k, on in pairs(ap.other.kinds) do check(on == (k ~= "taxi"), "alt-click twice did not flip back " .. k) end
-  IsShiftKeyDown, IsAltKeyDown = oldShift, oldAlt
+  IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = oldShift, oldCtrl, oldAlt
   ap.other.kinds.taxi = true; ap.other.chips.taxi:SetSelected(true)
   check(visibleTexts():find("events", 1, true) and visibleTexts():find("Net", 1, true), "other totals line not drawn")
   local csv = ap:Export()
