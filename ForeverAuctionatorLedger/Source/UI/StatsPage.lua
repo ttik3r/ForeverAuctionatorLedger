@@ -259,46 +259,142 @@ function UI.CreateStatsPage(parent, ctx)
   UI.BuildStatsExtra(page, ctx, section, { tint = tint, inn = inn, out = out, dash = dash, plural = plural, duration = duration,
     rateColor = rateColor, span = span, separator = separator, subheading = subheading, openMarket = openMarketItem })
 
-  -- ## Money: waterfall plus tables -----------------------------------------------
+  -- ## Money: gold by source on top, then the AH waterfall, breakdown and days ----------
   local money = section("money")
-  subheading(money, "Where the gold goes", 0, 0)
-  local WROW = 24
+  local GROW = 16 -- gold-by-source row
+  local WROW = 16 -- waterfall row
+  subheading(money, "All gold, by source", 0, 0)
+
+  -- Two-sided bar: out grows left of the centre line, in grows right. bar:Set(inFrac, outFrac)
+  local function twoSided(parent, h)
+    local b = CreateFrame("Frame", nil, parent)
+    b:SetHeight(h)
+    b.track = b:CreateTexture(nil, "BACKGROUND")
+    b.track:SetAllPoints()
+    S.SetColor(b.track, C.text, 0.05)
+    b.mid = b:CreateTexture(nil, "BORDER")
+    b.mid:SetWidth(1)
+    b.mid:SetPoint("TOP", b, "TOP", 0, 0)
+    b.mid:SetPoint("BOTTOM", b, "BOTTOM", 0, 0)
+    S.SetColor(b.mid, C.text, 0.3)
+    b.inTex = b:CreateTexture(nil, "ARTWORK")
+    b.outTex = b:CreateTexture(nil, "ARTWORK")
+    b.fi, b.fo = 0, 0
+    local function apply()
+      local w = b:GetWidth()
+      if not w or w <= 0 then w = 200 end
+      local half = w / 2
+      for _, d in ipairs({ { b.inTex, b.fi, 1 }, { b.outTex, b.fo, -1 } }) do
+        local t, f, dir = d[1], d[2], d[3]
+        t:ClearAllPoints()
+        local x = half + dir * math.max(1, half * f) * (f > 0 and 1 or 0)
+        local x1, x2 = math.min(half, x), math.max(half, x)
+        t:SetPoint("TOPLEFT", b, "TOPLEFT", x1, 0)
+        t:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", x1, 0)
+        t:SetWidth(math.max(1, x2 - x1))
+        t:SetShown(f > 0)
+      end
+    end
+    b:SetScript("OnSizeChanged", apply)
+    function b:Set(fi, fo)
+      self.fi, self.fo = math.max(0, math.min(1, fi)), math.max(0, math.min(1, fo))
+      S.SetColor(self.inTex, C.green)
+      S.SetColor(self.outTex, C.red)
+      apply()
+    end
+    return b
+  end
+
+  local NSRC = 1 + #A.Other.KINDS + 1
+  local grows = {}
+  for i = 1, NSRC do
+    local y = 20 + (i - 1) * GROW
+    local r = CreateFrame("Frame", nil, money)
+    r:SetHeight(GROW)
+    r:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -y)
+    r:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -y)
+    separator(r)
+    local last = i == NSRC
+    r.label = S.Text(r, S.FONT_SMALL, "LEFT", last and C.text or C.muted)
+    r.label:SetPoint("LEFT", r, "LEFT", 2, 0)
+    r.label:SetWidth(110)
+    r.net = S.Text(r, last and S.FONT or S.FONT_SMALL, "RIGHT")
+    r.net:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+    r.net:SetWidth(90)
+    r.out = S.Text(r, last and S.FONT or S.FONT_SMALL, "RIGHT")
+    r.out:SetPoint("RIGHT", r.net, "LEFT", -6, 0)
+    r.out:SetWidth(90)
+    r.inn = S.Text(r, last and S.FONT or S.FONT_SMALL, "RIGHT")
+    r.inn:SetPoint("RIGHT", r.out, "LEFT", -6, 0)
+    r.inn:SetWidth(90)
+    if not last then
+      r.bar = twoSided(r, 10)
+      r.bar:SetPoint("LEFT", r, "LEFT", 122, 0)
+      r.bar:SetPoint("RIGHT", r.inn, "LEFT", -14, 0)
+    end
+    grows[i] = r
+  end
+  for i, key in ipairs({ "inn", "out", "net" }) do
+    local h = S.Text(money, S.FONT_DISABLE_SMALL, "RIGHT")
+    h:SetPoint("BOTTOMRIGHT", grows[1][key], "TOPRIGHT", 0, 3)
+    h:SetWidth(90)
+    h:SetText(({ "In", "Out", "Net" })[i])
+  end
+
+  -- Auction house block: waterfall (left) with the day figures, breakdown (right).
+  local ay = 20 + NSRC * GROW + 8
+  subheading(money, "Auction house: where the gold goes", 0, ay)
+  local top = ay + 20
+  local mleft = CreateFrame("Frame", nil, money)
+  mleft:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -top)
+  mleft:SetPoint("TOPRIGHT", money, "TOP", -10, -top)
+  mleft:SetHeight(5 * WROW + 3 * ROW + 8)
+  local mright = CreateFrame("Frame", nil, money)
+  mright:SetPoint("TOPLEFT", money, "TOP", 10, -top)
+  mright:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -top)
+  mright:SetHeight(6 * ROW)
   local wrows = {}
   for i = 1, 5 do
-    local r = CreateFrame("Frame", nil, money)
+    local r = CreateFrame("Frame", nil, mleft)
     r:SetHeight(WROW)
-    r:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -(24 + (i - 1) * WROW))
-    r:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -(24 + (i - 1) * WROW))
+    r:SetPoint("TOPLEFT", mleft, "TOPLEFT", 0, -((i - 1) * WROW))
+    r:SetPoint("TOPRIGHT", mleft, "TOPRIGHT", 0, -((i - 1) * WROW))
     separator(r)
-    r.label = S.Text(r, S.FONT, "LEFT", C.muted)
+    r.label = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
     r.label:SetPoint("LEFT", r, "LEFT", 2, 0)
-    r.label:SetWidth(190)
-    r.value = S.Text(r, S.FONT, "RIGHT")
+    r.label:SetWidth(118)
+    r.value = S.Text(r, S.FONT_SMALL, "RIGHT")
     r.value:SetPoint("RIGHT", r, "RIGHT", -2, 0)
-    r.value:SetWidth(110)
-    r.bar = span(r, 12)
-    r.bar:SetPoint("LEFT", r, "LEFT", 198, 0)
-    r.bar:SetPoint("RIGHT", r.value, "LEFT", -10, 0)
+    r.value:SetWidth(80)
+    r.bar = span(r, 10)
+    r.bar:SetPoint("LEFT", r, "LEFT", 124, 0)
+    r.bar:SetPoint("RIGHT", r.value, "LEFT", -8, 0)
     wrows[i] = r
   end
-  local ty = 24 + 5 * WROW + 14
-  local mleft = CreateFrame("Frame", nil, money)
-  mleft:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -ty)
-  mleft:SetPoint("TOPRIGHT", money, "TOP", -10, -ty)
-  mleft:SetHeight(24 + 6 * ROW)
-  local mright = CreateFrame("Frame", nil, money)
-  mright:SetPoint("TOPLEFT", money, "TOP", 10, -ty)
-  mright:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -ty)
-  mright:SetHeight(24 + 4 * ROW)
-  subheading(mleft, "Breakdown", 0, 0)
-  subheading(mright, "Days", 0, 0)
-  local mrows = kvRows(mleft, { { key = "gross", label = "Gross sales" }, { key = "cut", label = "AH cut paid" },
+  local mrows = kvRows(mright, { { key = "gross", label = "Gross sales" }, { key = "cut", label = "AH cut paid" },
     { key = "paid", label = "Deposits paid on posts" }, { key = "back", label = "Deposits refunded on sales" },
-    { key = "lost", label = "Deposits lost" }, { key = "spent", label = "Purchases spent" } }, 24)
-  local drows = kvRows(mright, { { key = "days", label = "Active days" }, { key = "avg", label = "Average net per active day" },
-    { key = "best", label = "Best day" }, { key = "worst", label = "Worst day" } }, 24)
+    { key = "lost", label = "Deposits lost" }, { key = "spent", label = "Purchases spent" } }, 0)
+  local drows = kvRows(mleft, { { key = "days", label = "Active days" }, { key = "avg", label = "Average net per active day" },
+    { key = "bw", label = "Best / worst day" } }, 5 * WROW + 8)
 
   function money.Refresh(st)
+    local db, range, char, now, extra = A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra()
+    local gf = A.StatsMore.GoldFlow(db, range, char, now, extra)
+    local big = 1
+    for _, r in ipairs(gf.rows) do big = math.max(big, r.inn, r.out) end
+    local list = {}
+    for _, r in ipairs(gf.rows) do list[#list + 1] = r end
+    list[#list + 1] = gf.total
+    for i, r in ipairs(list) do
+      local g = grows[i]
+      local active = r.inn > 0 or r.out > 0
+      g.label:SetText(r.key == "total" and r.label or (active and tint(r.label, "text") or tint(r.label, "dim")))
+      if r.key == "total" then g.net:SetText(S.Signed(r.net)) end
+      g.inn:SetText(inn(r.inn))
+      g.out:SetText(out(r.out))
+      if r.key ~= "total" then g.net:SetText(active and S.Signed(r.net) or tint("0", "dim")) end
+      if g.bar then g.bar:Set(r.inn / big, r.out / big) end
+    end
     local m = st.money
     local steps = ST.Waterfall(m)
     local run, pts, lo, hi = 0, {}, 0, 0
@@ -314,8 +410,8 @@ function UI.CreateStatsPage(parent, ctx)
     for i, s in ipairs(steps) do
       local r = wrows[i]
       r.label:SetText(s.label)
-      r.label:SetTextColor((s.kind == "total" and C.text or C.muted)[1], (s.kind == "total" and C.text or C.muted)[2],
-        (s.kind == "total" and C.text or C.muted)[3])
+      local lc = s.kind == "total" and C.text or C.muted
+      r.label:SetTextColor(lc[1], lc[2], lc[3])
       local a, z = pts[i][1], pts[i][2]
       local col = s.kind == "total" and (s.value >= 0 and "gold" or "red") or (s.value >= 0 and "green" or "red")
       r.bar:Set((math.min(a, z) - lo) / sp, (math.max(a, z) - lo) / sp, col)
@@ -329,8 +425,8 @@ function UI.CreateStatsPage(parent, ctx)
     mrows.spent.value:SetText(out(m.spent))
     drows.days.value:SetText(tostring(m.activeDays))
     drows.avg.value:SetText(m.avgNetPerDay and S.Signed(m.avgNetPerDay) or dash())
-    drows.best.value:SetText(m.bestDay and (tint(m.bestDay.date .. "  ", "muted") .. S.Signed(m.bestDay.net)) or dash())
-    drows.worst.value:SetText(m.worstDay and (tint(m.worstDay.date .. "  ", "muted") .. S.Signed(m.worstDay.net)) or dash())
+    drows.bw.value:SetText((m.bestDay and (tint(m.bestDay.date .. "  ", "muted") .. S.Signed(m.bestDay.net)) or dash())
+      .. tint("   /   ", "dim") .. (m.worstDay and S.Signed(m.worstDay.net) or dash()))
   end
 
   -- ## Listings: rate bars plus counts ----------------------------------------------
