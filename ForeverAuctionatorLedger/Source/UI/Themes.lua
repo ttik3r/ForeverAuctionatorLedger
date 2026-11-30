@@ -90,9 +90,9 @@ T.midnight = {
   },
 }
 
--- Blizzard: rock backdrop, thin dark insets, stock red buttons, portrait and gold title plaque.
+-- Classic (key "blizzard", kept for saved settings): rock backdrop, thin dark insets, stock red buttons, portrait and gold title plaque.
 T.blizzard = {
-  name = "blizzard", label = "Blizzard",
+  name = "blizzard", label = "Classic",
   c = {
     bg = hex("1c1a17"), panel = { 0, 0, 0, 0.62 }, border = hex("6a5a34", 0.9),
     gold = { 1, 0.82, 0 }, text = { 1, 1, 1 }, muted = hex("b3ad9c"), dim = hex("8a8578"),
