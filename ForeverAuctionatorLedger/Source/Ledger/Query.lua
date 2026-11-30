@@ -111,14 +111,21 @@ function Q.Scoped(db, char, now, extra)
     postings = Q.Filter(Q.PostingList(db), "all", char, now, extra), candles = db.candles }
 end
 
+-- Posts imported from Auctionator's posting history have no known outcome (no sale, expiry or
+-- cancel is ever recorded for them). They must not count as unsold: PostingList leaves them out
+-- unless asked, so rates, expiry / cancel stats, active listings, time to sell, best times and
+-- post counts never see them. Price history and post hints ask for them.
+function Q.NoOutcome(p) return p.imported == "auctionator" end
+
 -- Postings as a list (db.postings is keyed by id). Unconfirmed "pending" ones
 -- are left out: they were never created on the AH. Archived postings are included when a query
--- starting at startT (nil = all time) can reach them.
-function Q.PostingList(db, startT)
+-- starting at startT (nil = all time) can reach them. withImported = also the Auctionator-imported
+-- posts without an outcome (Q.NoOutcome); everything that measures outcomes leaves it off.
+function Q.PostingList(db, startT, withImported)
   local out = {}
   local src = A.Archive.Reaches(db, startT) and A.Archive.Postings(db) or db.postings
   for _, p in pairs(src or {}) do
-    if p.state ~= "pending" then out[#out + 1] = p end
+    if p.state ~= "pending" and (withImported or not Q.NoOutcome(p)) then out[#out + 1] = p end
   end
   table.sort(out, function(a, b) return (a.id or 0) < (b.id or 0) end)
   return out

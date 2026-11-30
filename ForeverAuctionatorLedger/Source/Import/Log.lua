@@ -8,7 +8,7 @@ local L = {}
 A.ImportLog = L
 
 L.KEEP = 20
-L.LABEL = { journalator = "Journalator", tsm = "TSM" }
+L.LABEL = { journalator = "Journalator", tsm = "TSM", auctionator = "Auctionator" }
 
 -- Start a log entry; returns its id.
 function L.Begin(db, source, n, t)

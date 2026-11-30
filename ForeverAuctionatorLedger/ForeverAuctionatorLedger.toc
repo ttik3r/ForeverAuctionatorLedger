@@ -40,6 +40,7 @@ Source/Recorder/Recipes.lua
 Source/Import/Log.lua
 Source/Import/Journalator.lua
 Source/Import/TSM.lua
+Source/Import/AuctionatorPosts.lua
 Source/Recorder/Posting.lua
 Source/Recorder/System.lua
 Source/Recorder/Purchase.lua

@@ -230,7 +230,7 @@ local function idForName(name)
   if not nameIDs then
     nameIDs = {}
     if A.DB.ready then
-      for _, p in ipairs(A.Query.PostingList(A.DB.Get())) do
+      for _, p in ipairs(A.Query.PostingList(A.DB.Get(), nil, true)) do
         local n = p.itemName or (p.link and U.NameFromLink(p.link))
         if n and p.itemID and not nameIDs[n] then nameIDs[n] = p.itemID end
       end
