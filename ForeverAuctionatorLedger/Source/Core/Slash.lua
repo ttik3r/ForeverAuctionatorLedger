@@ -84,13 +84,14 @@ local function handler(msg)
   elseif cmd == "import" then
     if arg == "journalator" then A.JImport.Run()
     elseif arg == "tsm" then A.UI.ShowTSMImport()
+    elseif arg == "auctionator" then A.AuctionatorPosts.Run()
     elseif arg == "undo" then
       local c = A.ImportLog.Undo(A.DB.Get())
       if c then
         A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings removed",
           A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings))
       else A.Print("no import to undo") end
-    else A.Print("/ahl import journalator | tsm | undo") end
+    else A.Print("/ahl import journalator | tsm | auctionator | undo") end
   elseif cmd == "craft" then
     if arg == "probe" then
       for _, line in ipairs(A.Mastercraft.Probe()) do A.Print(line) end
@@ -122,7 +123,7 @@ local function handler(msg)
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
     else A.Print("this erases all records. Type /ahl reset confirm") end
-  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | dump [n] | stats | prices | options | config | import journalator|tsm|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | minimap | reset confirm") end
+  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | minimap | reset confirm") end
 end
 
 A.SlashHandler = handler

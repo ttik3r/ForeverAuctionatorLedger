@@ -881,6 +881,15 @@ do
     check(visibleButton("Import Journalator history") and visibleButton("Import TSM Accounting CSV...") and visibleButton("Undo last import"),
       "Integrations import buttons missing")
     check(t3:find("Use Mastercraft data", 1, true) and t3:find("Show Ledger in profession window", 1, true), "Integrations toggles missing")
+    local apb = visibleButton("Import posting history")
+    check(apb, "Integrations: Auctionator Import posting history button missing")
+    check(apb and not apb:IsEnabled(), "Import posting history should be disabled without Auctionator's table")
+    AUCTIONATOR_POSTING_HISTORY = {}
+    A.Data.Changed()
+    check(apb and apb:IsEnabled(), "Import posting history should enable with Auctionator's table")
+    AUCTIONATOR_POSTING_HISTORY = nil
+    A.Data.Changed()
+    check(apb and not apb:IsEnabled(), "Import posting history should disable again")
     click(sp.rows.data, "settings Data")
     check(not visibleButton("Import Journalator history"), "Data should no longer hold the Journalator import")
   end

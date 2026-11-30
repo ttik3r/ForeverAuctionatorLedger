@@ -57,7 +57,7 @@ local function recItemID(r) return r.itemID or U.ItemIDFromLink(r.link) end
 -- Records with only a name join the item id seen elsewhere under the same name.
 function M.OurItems(db, now)
   db = A.Archive.View(db, nil)
-  local lists = { db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }
+  local lists = { db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db, nil, true) }
   local nameToID = {}
   for _, list in ipairs(lists) do
     for _, r in ipairs(list) do

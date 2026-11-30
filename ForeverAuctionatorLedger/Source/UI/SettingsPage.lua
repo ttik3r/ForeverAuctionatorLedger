@@ -230,6 +230,23 @@ local function buildSections(add)
 
     addon("Auctionator", "Auctionator", "Required. Prices, price history and shopping lists.",
       function() return A.History and A.History.Available() end)
+    local ap = b:button("Import posting history", function() A.AuctionatorPosts.Run() end)
+    local function apState()
+      local ok = A.AuctionatorPosts.Available()
+      ap:SetEnabled(ok and not A.AuctionatorPosts.running)
+    end
+    b.reg(apState)
+    ap:HookScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      local ok, why = A.AuctionatorPosts.Available()
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText("Import posting history")
+      GameTooltip:AddLine("Adds the posts Auctionator remembers (item, quantity, unit price, time) as past postings. "
+        .. "They have no known outcome, so they stay out of sale rates, expiries and active listings; they feed price history and post hints.", 1, 1, 1, true)
+      if not ok then GameTooltip:AddLine(why, 1, 0.4, 0.4, true) end
+      GameTooltip:Show()
+    end)
+    ap:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     b:gap(10)
 
     local MC = A.Mastercraft
@@ -258,7 +275,7 @@ local function buildSections(add)
         A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings)) end
     end)
     b.reg(function() undo:SetEnabled(A.ImportLog.Last(A.DB.Get()) ~= nil) end)
-    b:note("Undo removes the records the last import added (Journalator or TSM). Records imported by older versions cannot be undone.")
+    b:note("Undo removes the records the last import added (Journalator, TSM or Auctionator). Records imported by older versions cannot be undone.")
     b:gap(10)
 
     local head = S.Text(b.f, S.FONT_NORMAL, "LEFT", C.accent)

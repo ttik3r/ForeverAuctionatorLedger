@@ -196,6 +196,16 @@ function IS.PostHint(sales, failures, postings)
     if p and p.t and r.t and r.t >= p.t then waits[#waits + 1] = (r.t - p.t) / 3600 end
   end
   local hint = { n = #prices, hours = median(waits) }
+  -- Posting price history: unit prices you posted at, imported Auctionator posts included.
+  local posted = {}
+  for _, p in ipairs(postings or {}) do
+    if (p.unit or 0) > 0 and p.state ~= "pending" then posted[#posted + 1] = p.unit end
+  end
+  if #posted > 0 then
+    local plo, phi = posted[1], posted[1]
+    for _, v in ipairs(posted) do plo = math.min(plo, v); phi = math.max(phi, v) end
+    hint.posted = { n = #posted, price = math.floor(median(posted)), low = plo, high = phi }
+  end
   local lo, hi = prices[1], prices[1]
   for _, v in ipairs(prices) do lo = math.min(lo, v); hi = math.max(hi, v) end
   hint.low, hint.high = lo, hi
@@ -210,7 +220,7 @@ function IS.PostHint(sales, failures, postings)
   end
   local tiers = { atOrBelow = { sold = 0, lost = 0 }, above = { sold = 0, lost = 0 } }
   for _, p in ipairs(postings or {}) do
-    if p.state ~= "open" and p.state ~= "pending" and p.unit then
+    if p.state ~= "open" and p.state ~= "pending" and p.unit and not A.Query.NoOutcome(p) then
       local t = p.unit <= hint.price and tiers.atOrBelow or tiers.above
       t.sold = t.sold + (soldBy[p.id] or 0)
       t.lost = t.lost + (lostBy[p.id] or 0)
@@ -230,7 +240,7 @@ function IS.Hint(db, item, now)
     local startT = now - IS.HINT_DAYS * 86400
     local recs = M.ItemRecords(db, item, startT, item.name)
     local posts = {}
-    for _, p in ipairs(A.Query.PostingList(db, startT)) do
+    for _, p in ipairs(A.Query.PostingList(db, startT, true)) do
       if (p.t or 0) >= startT and not A.Query.IsIgnored(p.char) and M.RecMatches(p, item, item.name) then
         posts[#posts + 1] = p
       end
