@@ -222,9 +222,10 @@ function M.OrigLines(orig)
   return out
 end
 
--- Mark appended to a row's item / source text: " (manual)", " (edited)" or "".
+-- Mark appended to a row's item / source text: " (manual)", " (edited)", " (estimated)" or "".
 function M.Mark(d)
   if d.manual then return " (manual)" end
+  if d.provisional then return " (estimated)" end
   if d.edited then return " (edited)" end
   return ""
 end

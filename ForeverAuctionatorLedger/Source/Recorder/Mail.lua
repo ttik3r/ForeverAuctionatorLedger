@@ -10,6 +10,12 @@
 -- risk: if the first of two identical mails is deleted and an identical third
 -- arrives within the same hour, it reuses occurrence 2 and is missed.
 -- Seen keys are pruned after 31 days.
+--
+-- PROVISIONAL ROWS: a sold or won mail whose invoice never loaded (Classify "retry") is tracked in
+-- memory while it is in the inbox. If it leaves the inbox still unread (a mass opener took it), a
+-- row is recorded from the subject (item, count) and the money in the header (the amount taken),
+-- with provisional = true. If the same mail later shows a readable invoice, Handle updates that
+-- row in place instead of adding a second one.
 local A = AHLedger
 local M = {}
 A.Mail = M
@@ -89,6 +95,7 @@ function M.Handle(m, counts)
   seen[key(hour)] = now
 
   local t = math.floor(sendTime)
+  if M.Upgrade(ev, t) then return true end
   if ev.kind == "sale" then
     local mismatch
     if m.wasRead == false and (m.money or 0) > 0
@@ -107,6 +114,88 @@ function M.Handle(m, counts)
   return true
 end
 
+-- Replaces a provisional row for the same mail with the real invoice numbers, in place (the
+-- posting it consumed stays consumed). Returns true when one was upgraded.
+function M.Upgrade(ev, t)
+  local db, char = A.DB.Get(), A.Util.Char()
+  local list = ev.kind == "sale" and db.sales or ev.kind == "purchase" and db.purchases
+  if not list then return false end
+  for i = #list, 1, -1 do
+    local r = list[i]
+    if r.provisional and r.char == char and r.itemName == ev.itemName and r.qty == ev.qty
+       and math.abs((r.t or 0) - t) <= 7200
+       and (ev.kind ~= "sale" or r.gross == ev.bid - ev.cut + ev.deposit) then
+      r.provisional = nil
+      if ev.kind == "sale" then
+        r.gross, r.cut, r.depositBack, r.buyer = ev.bid, ev.cut, ev.deposit, ev.who
+        r.ah = r.ah or A.Util.AHFromCut(ev.bid, ev.cut)
+      else
+        r.price, r.seller = ev.bid, ev.who
+        r.unit = r.qty > 0 and math.floor(ev.bid / r.qty) or ev.bid
+        r.itemID = ev.itemID or r.itemID
+      end
+      A.Data.Changed()
+      return true
+    end
+  end
+  return false
+end
+
+-- ## Provisional rows ------------------------------------------------------------------------
+
+local pending = {}   -- pkey -> { subject, kind, name, count, hour, money, daysLeft, taken, now }
+local indexKey = {}  -- inbox index -> pkey, from the latest scan
+
+local function sendTimeOf(daysLeft, now)
+  return now - (MAIL_LIFETIME_DAYS - (daysLeft or MAIL_LIFETIME_DAYS)) * 86400
+end
+
+local function findPending(subject, hour, occ)
+  for _, h in ipairs({ hour, hour - 1, hour + 1 }) do
+    local k = subject .. "|" .. h .. ":" .. occ
+    if pending[k] then return k, pending[k] end
+  end
+end
+
+-- The mail is gone and its invoice was never read: record it from subject and money.
+function M.RecordProvisional(e)
+  local seen = A.DB.Get().seenMail
+  local function key(h) return "prov|" .. e.subject .. "|" .. h .. ":" .. e.occ end
+  if seen[key(e.hour)] or seen[key(e.hour - 1)] or seen[key(e.hour + 1)] then return false end
+  seen[key(e.hour)] = e.now
+  local t = math.floor(sendTimeOf(e.daysLeft, e.now))
+  local rec
+  if e.kind == "sold" then
+    rec = A.Match.RecordSale({ itemName = e.name, qty = e.count or 1, gross = e.money or 0,
+      cut = 0, depositBack = 0, t = t })
+  else
+    rec = A.Purchase.Record({ itemName = e.name, qty = e.count or 1, price = 0, t = t })
+  end
+  rec.provisional = true
+  return true
+end
+
+-- Called after a scan: pending mails not seen this scan have left the inbox.
+local function settle(scanId, final)
+  for k, e in pairs(pending) do
+    if e.scan ~= scanId and (final or e.taken) then
+      pending[k] = nil
+      pcall(M.RecordProvisional, e)
+    end
+  end
+end
+
+-- A take call on inbox index i (hook, runs after the call; the server removes the mail later):
+-- remember the money the header shows for it.
+function M.NoteTake(i)
+  local k = indexKey[i]
+  local e = k and pending[k]
+  if not e then return end
+  e.taken = true
+  local okH, _, _, _, subject, money = pcall(GetInboxHeaderInfo, i)
+  if okH and subject == e.subject and type(money) == "number" then e.money = money end
+end
+
 local function readMail(i)
   local _, _, _, subject, money, _, daysLeft, _, wasRead = GetInboxHeaderInfo(i)
   if not subject or subject == RETRIEVING_DATA then return nil end
@@ -119,15 +208,42 @@ local function readMail(i)
            invoice = { GetInboxInvoiceInfo(i) }, link = link }
 end
 
-function M.Scan()
+local scanSeq = 0
+
+-- opts.open: first scan after MAIL_SHOW. The inbox list may not be loaded yet, so mails that
+-- vanished are only settled when a take was seen on them.
+function M.Scan(opts)
   if not A.DB.ready then return end
   local okN, n = pcall(GetInboxNumItems)
   if not okN or not n then return end
-  local counts = {}
+  local counts, pcounts = {}, {}
+  scanSeq = scanSeq + 1
+  indexKey = {}
   for i = 1, n do
     local ok, m = pcall(readMail, i)
-    if ok and m then pcall(M.Handle, m, counts) end
+    if ok and m then
+      local subjKind, subjName, subjCount = M.ParseSubject(m.subject)
+      local pk
+      if subjKind == "sold" or subjKind == "won" then
+        local hour = math.floor(sendTimeOf(m.daysLeft, time()) / 3600 + 0.5)
+        local pb = m.subject .. "|" .. hour
+        pcounts[pb] = (pcounts[pb] or 0) + 1
+        local fk, fe = findPending(m.subject, hour, pcounts[pb])
+        pk = fk or (pb .. ":" .. pcounts[pb])
+        indexKey[i] = pk
+        if M.Classify(m) == "retry" then
+          local e = fe or { subject = m.subject, kind = subjKind, name = subjName, count = subjCount,
+            occ = pcounts[pb], hour = hour }
+          e.money, e.daysLeft, e.now, e.scan = m.money or e.money, m.daysLeft, time(), scanSeq
+          pending[pk] = e
+        else
+          pending[pk] = nil -- invoice readable: Handle records it
+        end
+      end
+      pcall(M.Handle, m, counts)
+    end
   end
+  settle(scanSeq, not (type(opts) == "table" and opts.open))
   local seen, now = A.DB.Get().seenMail, time()
   for k, t in pairs(seen) do
     if now - t > PRUNE then seen[k] = nil end
@@ -135,21 +251,26 @@ function M.Scan()
   A.Match.MarkLost(now)
 end
 
-A.Events.Register("MAIL_INBOX_UPDATE", M.Scan)
+A.Events.Register("MAIL_INBOX_UPDATE", function() M.Scan() end)
+-- Read headers and invoices as soon as the mailbox opens, before any opener acts.
+A.Events.Register("MAIL_SHOW", function() M.Scan({ open = true }) end)
 
 -- Mass openers (Postal, TSM and friends) take many mails in one burst, and a mail can leave
--- the inbox before our MAIL_INBOX_UPDATE scan sees it. Every take call scans the inbox first
--- (the taken mail is still listed while the call runs); a burst is scanned once, since the
--- first scan already saw every mail in it. The dedupe keys make the extra scans harmless.
+-- the inbox before our MAIL_INBOX_UPDATE scan sees it. Our hooks run after the Blizzard call
+-- (hooksecurefunc), so the scan on a take call still sees the taken mail only because the server
+-- removes it later, at the next inbox update. A burst is scanned once, since the first scan
+-- already saw every mail in it. The dedupe keys make the extra scans harmless.
 local PRESCAN_GAP = 0.25 -- seconds
 local lastPrescan
 
-function M.Prescan()
+function M.Prescan(index)
   if not A.DB.ready then return end
   local t = GetTime and GetTime() or 0
-  if lastPrescan and t >= lastPrescan and t - lastPrescan < PRESCAN_GAP then return end
-  lastPrescan = t
-  M.Scan()
+  if not (lastPrescan and t >= lastPrescan and t - lastPrescan < PRESCAN_GAP) then
+    lastPrescan = t
+    M.Scan()
+  end
+  if type(index) == "number" then pcall(M.NoteTake, index) end
 end
 
 -- Functions an opener calls to take or delete mail. Hooked wherever they exist, globally or on
@@ -160,7 +281,7 @@ function M.InstallHooks()
   local hooked = {}
   local function hook(owner, label, name)
     if type(owner) ~= "table" or type(owner[name]) ~= "function" then return end
-    if pcall(hooksecurefunc, owner, name, function() pcall(M.Prescan) end) then hooked[#hooked + 1] = label .. name end
+    if pcall(hooksecurefunc, owner, name, function(...) pcall(M.Prescan, ...) end) then hooked[#hooked + 1] = label .. name end
   end
   for _, name in ipairs(M.TAKE_FUNCTIONS) do
     hook(_G, "", name)
