@@ -5,6 +5,12 @@
 -- only { c, n, a } (open, high and low all equal the close; saves half the file). Days use the Market
 -- numbering (Auctionator's day 0). Passes run in batches across frames; an update
 -- that fires during a pass schedules exactly one more pass.
+-- Quality: samples after an Auctionator full or incremental scan (ScanComplete event, when reachable) are
+-- "full"; every other update is "partial" (a browse or one-item search). A day's candle is built from full
+-- samples; a day with only partial samples gets a candle marked src = "p", dropped for the full samples
+-- when a full scan arrives. Partial passes only sample keys whose price changed. a is the day max.
+-- Candles older than candleDays roll up into weekly buckets AHLEDGER_DB.weeks / weeksBW
+-- [itemKey][weekStartDay] = { o, h, l, c, n, a }, pruned past candleWeeks (156).
 local A = AHLedger
 local M = A.Market
 local H = A.History
@@ -14,6 +20,7 @@ A.Prices = P
 
 P.BATCH = 200
 P.DEFAULT_DAYS = 365
+P.DEFAULT_WEEKS = 156
 P.state = { running = false, pending = false, passes = 0, tracked = 0, lastT = nil, lastDuration = nil }
 
 -- Overridable in tests: after(fn) runs fn on a later frame; clock() is seconds.
@@ -28,6 +35,14 @@ function P.CandleDays()
   local d = tonumber(settings().candleDays)
   return (d and d > 0) and d or P.DEFAULT_DAYS
 end
+
+function P.CandleWeeks()
+  local w = tonumber(settings().candleWeeks)
+  return (w and w > 0) and w or P.DEFAULT_WEEKS
+end
+
+-- First day (Market numbering) of the 7-day bucket holding day.
+function P.WeekOf(day) return math.floor(day / 7) * 7 end
 
 local function median(t)
   table.sort(t)
@@ -47,21 +62,31 @@ local function recentMedian(byDay, day)
   return median(closes)
 end
 
--- Fold one sample (copper) into candles[key][day]. avail is optional. Returns the candle (nil when a
--- sample outside 0.5x..2.5x of the 7-day median close would start a day: it is dropped).
+-- Fold one sample (copper) into candles[key][day]. avail is optional (the day max is kept). full is false
+-- for a partial-scan sample (nil counts as full). Returns the candle (nil when a sample outside 0.5x..2.5x
+-- of the 7-day median close would start a day: it is dropped).
 -- Such a sample on an existing candle counts in n but stays out of h, l and c.
-function P.Fold(candles, key, day, price, avail)
+-- A partial sample starts a candle marked src = "p" and folds into it; a full sample replaces such a
+-- candle; a partial sample on a full candle is ignored.
+function P.Fold(candles, key, day, price, avail, full)
   local byDay = candles[key]
   if not byDay then byDay = {}; candles[key] = byDay end
+  local partial = full == false
   local c = byDay[day]
+  if c then
+    if partial and c.src ~= "p" then return c end
+    if not partial and c.src == "p" then c = { a = c.a } end
+  end
   local med = recentMedian(byDay, day)
   if med and (price < med * 0.5 or price > med * 2.5) then
-    if not c then return nil end
+    if not (c and c.c) then return nil end
     c.n = c.n + 1
     return c
   end
-  if not c then
-    c = { c = price, n = 1 }
+  if not (c and c.c) then
+    local keepA = c and c.a
+    c = { c = price, n = 1, a = keepA }
+    if partial then c.src = "p" end
     byDay[day] = c
   else
     if not c.h then c.o, c.h, c.l = c.c, c.c, c.c end -- a compact one-sample candle gets its fields back
@@ -70,18 +95,61 @@ function P.Fold(candles, key, day, price, avail)
     c.c = price
     c.n = c.n + 1
   end
-  if avail then c.a = avail end
+  if avail and (not c.a or avail > c.a) then c.a = avail end
   return c
 end
 
--- Drop days older than keepDays before today; empty items go too. Returns days removed.
-function P.Prune(candles, today, keepDays)
+-- Merge one day candle into a weekly bucket { o, h, l, c, n, a }. Days arrive oldest first, and later
+-- prunes only roll newer days, so the close is always the latest merged day's.
+local function addToWeek(w, c)
+  local o = c.o or c.c
+  if not w.o then
+    w.o, w.h, w.l, w.c, w.n, w.a = o, c.h or c.c, c.l or c.c, c.c, c.n or 1, c.a
+    return
+  end
+  if (c.h or c.c) > w.h then w.h = c.h or c.c end
+  if (c.l or c.c) < w.l then w.l = c.l or c.c end
+  w.c = c.c
+  w.n = w.n + (c.n or 1)
+  if c.a and (not w.a or c.a > w.a) then w.a = c.a end
+end
+
+-- Drop days older than keepDays before today; empty items go too. When weeks is given the dropped days
+-- roll up into weeks[key][weekStart] instead of vanishing. Returns days removed.
+function P.Prune(candles, today, keepDays, weeks)
   local cut, removed = today - keepDays, 0
   for key, byDay in pairs(candles) do
+    local old
     for day in pairs(byDay) do
-      if day < cut then byDay[day] = nil; removed = removed + 1 end
+      if day < cut then old = old or {}; old[#old + 1] = day end
+    end
+    if old then
+      table.sort(old)
+      for _, day in ipairs(old) do
+        if weeks then
+          local wk = weeks[key]
+          if not wk then wk = {}; weeks[key] = wk end
+          local ws = P.WeekOf(day)
+          local w = wk[ws]
+          if not w then w = {}; wk[ws] = w end
+          addToWeek(w, byDay[day])
+        end
+        byDay[day] = nil; removed = removed + 1
+      end
     end
     if next(byDay) == nil then candles[key] = nil end
+  end
+  return removed
+end
+
+-- Drop weekly buckets older than keepWeeks weeks before today. Returns buckets removed.
+function P.PruneWeeks(weeks, today, keepWeeks)
+  local cut, removed = today - keepWeeks * 7, 0
+  for key, wk in pairs(weeks) do
+    for ws in pairs(wk) do
+      if ws + 6 < cut then wk[ws] = nil; removed = removed + 1 end
+    end
+    if next(wk) == nil then weeks[key] = nil end
   end
   return removed
 end
@@ -134,6 +202,9 @@ function P.Run()
   local now = time()
   local keys = P.TrackedKeys(db, set, now, set.recordAllPrices and H.Keys() or nil)
   local withAvail = not set.recordAllPrices
+  -- A pass after a scan-complete event is full; with no scan events reachable every pass counts as full.
+  local full = (not P.scanHook) or P.fullFlag
+  P.fullFlag = false
   local day = M.DayOf(now)
   db.candles = db.candles or {}
   db.candlesBW = db.candlesBW or {}
@@ -144,7 +215,14 @@ function P.Run()
     local last = math.min(i + P.BATCH - 1, #keys)
     for j = i, last do
       local ok, price, avail = pcall(P.Sample, keys[j], withAvail, day)
-      if ok and price then P.Fold(target, keys[j], day, price, avail) end
+      if ok and price then
+        local cur = target[keys[j]] and target[keys[j]][day]
+        if not full and cur and cur.c == price then
+          if avail and (not cur.a or avail > cur.a) then cur.a = avail end -- unchanged price: no new sample
+        else
+          P.Fold(target, keys[j], day, price, avail, full)
+        end
+      end
     end
     i = last + 1
     if i > #keys then finish(st, started) else P.after(step) end
@@ -153,6 +231,12 @@ function P.Run()
 end
 
 function P.OnUpdate() P.Run() end
+
+-- An Auctionator full or incremental scan finished: the next pass samples every tracked key as full.
+function P.OnScanComplete()
+  P.fullFlag = true
+  P.Run()
+end
 
 function P.Status()
   local db, st = A.DB.Get(), P.state
@@ -165,15 +249,26 @@ function P.Status()
     lastT = st.lastT, lastDuration = st.lastDuration, running = st.running }
 end
 
+-- Roll old days into weeks, drop weeks past candleWeeks (home and Blackwater).
+function P.PruneAll(db)
+  local today = M.DayOf(time())
+  db.weeks = db.weeks or {}
+  db.weeksBW = db.weeksBW or {}
+  P.Prune(db.candles, today, P.CandleDays(), db.weeks)
+  P.Prune(db.candlesBW, today, P.CandleDays(), db.weeksBW)
+  P.PruneWeeks(db.weeks, today, P.CandleWeeks())
+  P.PruneWeeks(db.weeksBW, today, P.CandleWeeks())
+end
+
 function P.Install()
   local db = A.DB.Get()
   db.candles = db.candles or {}
   db.candlesBW = db.candlesBW or {}
-  if M then
-    P.Prune(db.candles, M.DayOf(time()), P.CandleDays())
-    P.Prune(db.candlesBW, M.DayOf(time()), P.CandleDays())
-  end
+  db.weeks = db.weeks or {}
+  db.weeksBW = db.weeksBW or {}
+  if M then P.PruneAll(db) end
   P.registered = H.RegisterForDBUpdate(P.OnUpdate)
+  P.scanHook = H.RegisterForScanComplete and H.RegisterForScanComplete(P.OnScanComplete) or false
 end
 
 A.OnReady(P.Install)

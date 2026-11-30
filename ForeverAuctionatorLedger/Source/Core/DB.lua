@@ -19,6 +19,8 @@ local function defaults()
     pendingPurchase = {}, -- {t, event, char}
     candles = {},      -- [itemKey][day] = {o, h, l, c, n, a} (n = 1: only c, n, a), see Recorder/Prices
     candlesBW = {},    -- same shape, samples taken at a Blackwater AH
+    weeks = {},        -- [itemKey][weekStartDay] = {o, h, l, c, n, a}: candles past candleDays rolled up weekly
+    weeksBW = {},      -- same for candlesBW
     importedKeys = {}, -- [key] = true, records imported from Journalator
     recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p }, see Ledger/Crafting
     tags = {},         -- [tagName] = { [itemKey] = true }, see Ledger/Tags
@@ -418,7 +420,7 @@ end
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "gold", "inv", "worth", "recipes", "sessionStart", "lastSessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "sessionStart", "lastSessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   for k, v in pairs(data) do AHLEDGER_DB[k] = deepCopy(v) end
@@ -508,6 +510,8 @@ function DB.EraseRecords()
   AHLEDGER_DB.settings = old.settings or AHLEDGER_DB.settings
   AHLEDGER_DB.candles = old.candles or AHLEDGER_DB.candles
   AHLEDGER_DB.candlesBW = old.candlesBW or AHLEDGER_DB.candlesBW
+  AHLEDGER_DB.weeks = old.weeks or AHLEDGER_DB.weeks
+  AHLEDGER_DB.weeksBW = old.weeksBW or AHLEDGER_DB.weeksBW
   AHLEDGER_DB.gold = old.gold or AHLEDGER_DB.gold
   AHLEDGER_DB.inv = old.inv or AHLEDGER_DB.inv
   AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags

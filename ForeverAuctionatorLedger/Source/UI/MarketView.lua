@@ -344,7 +344,8 @@ function UI.CreateMarketView(parent, ctx)
     local base = M.DisplayName({ itemID = item.itemID, name = item.name, kind = "item" }, nameOf)
     local recs = M.ItemRecords(db, item, startT, base)
     local day0 = M.Day0()
-    local points, priced = M.Series(H.History(item.key), recs, startT, day0, (db.candles or {})[item.key])
+    local points, priced = M.Series(H.History(item.key), recs, startT, day0, (db.candles or {})[item.key],
+      (db.weeks or {})[item.key])
     local phaseMarks = A.Phases.Markers(settings())
     local spec = { points = points, formatX = dayText, tooltip = function(p, tip)
       tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
@@ -355,6 +356,7 @@ function UI.CreateMarketView(parent, ctx)
       if p.open then
         tip:AddLine("Open: " .. U.Coins(p.open, true) .. "   Close: " .. U.Coins(p.close, true), 1, 0.82, 0)
       end
+      if p.weekly then tip:AddLine("Week of " .. dayText(p.day) .. " (rolled up)", 0.8, 0.8, 0.8) end
       if p.samples then tip:AddLine("Samples: " .. p.samples, 0.8, 0.8, 0.8) end
       if p.available then tip:AddLine("Available: " .. p.available, 0.8, 0.8, 0.8) end
       salesLines(tip, "Sold", p.sells, 1, 0.3, 0.3)

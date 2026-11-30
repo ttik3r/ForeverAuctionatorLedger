@@ -123,8 +123,9 @@ local s = table.concat(buf)
 local tser = os.clock() - t0
 local function mb(n) return n / 1048576 end
 print(string.format("serialized %.1f MB (%.2fs to serialize)", mb(#s), tser))
+local fullB, compactB = 0, 0
 do -- candle file size: compact one-sample candles against the full six-field form (per item, to stay light)
-  local fullB, compactB = 0, 0
+
   for k, byDay in pairs(db.candles) do
     local nd = {}
     for d, c in pairs(byDay) do nd[d] = { o = c.o or c.c, h = c.h or c.c, l = c.l or c.c, c = c.c, n = c.n, a = c.a } end
@@ -134,6 +135,20 @@ do -- candle file size: compact one-sample candles against the full six-field fo
   end
   print(string.format("candles: %.1f MB full form -> %.1f MB compact (%.0f%% smaller)", mb(fullB), mb(compactB),
     (1 - compactB / fullB) * 100))
+end
+do -- weekly roll-up: the full cap (candleWeeks = 156) for every item, on top of the daily window
+  local weeks = {}
+  for i = 1, N_ITEMS do
+    local byWeek = {}
+    for w = 1, 156 do
+      local p = 1000 + rnd(0, 5000)
+      byWeek[w * 7] = { o = p, h = p + 150, l = p - 150, c = p + rnd(-50, 50), n = rnd(7, 40), a = rnd(1, 500) }
+    end
+    weeks[tostring(1000 + i)] = byWeek
+  end
+  local b = {}; ser(weeks, b)
+  print(string.format("weeks: %.1f MB for %d items x 156 weeks (added once the daily window is full; %.1f%% of the daily candles)",
+    mb(#table.concat(b)), N_ITEMS, #table.concat(b) / (compactB + 0.0001) * 100))
 end
 local sizes = {}
 for k, v in pairs(db) do local b = {}; ser(v, b); sizes[#sizes + 1] = { k, #table.concat(b) } end
@@ -168,6 +183,7 @@ local extra = { house = house }
 local PART2 = os.getenv("PART2")
 local limits, misses = {}, 0
 local function limit(name, ms, got)
+  if got == nil then print(string.format("  LIMIT %-40s skipped (not run)", name)); return end
   local ok = got < ms
   if not ok then misses = misses + 1 end
   print(string.format("  LIMIT %-40s %8.1f ms < %d ms  %s", name, got, ms, ok and "ok" or "MISSED"))
