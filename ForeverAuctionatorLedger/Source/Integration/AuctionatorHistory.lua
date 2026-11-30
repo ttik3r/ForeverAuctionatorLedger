@@ -99,6 +99,26 @@ function H.DisenchantPrice(link, itemID)
   return nil
 end
 
+-- Vendor sell price (copper, per unit) of an item: Auctionator's GetVendorPriceByItemID, else the
+-- sellPrice GetItemInfo reports (11th return). nil when unknown or zero.
+function H.VendorPrice(itemID, link)
+  local v
+  if type(itemID) == "number" then
+    local ok, r = pcall(function() return Auctionator.API.v1.GetVendorPriceByItemID(CALLER, itemID) end)
+    if ok then v = r end
+  end
+  if type(v) ~= "number" or v <= 0 then
+    local ok, r = pcall(function()
+      local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+      local _, _, _, _, _, _, _, _, _, _, sell = get(link or itemID)
+      return sell
+    end)
+    v = ok and r or nil
+  end
+  if type(v) == "number" and v > 0 then return v end
+  return nil
+end
+
 -- Last seen minimum price for any db key (gear keys have no item id API). Second result as H.Current.
 function H.PriceByKey(dbKey)
   local d = database()

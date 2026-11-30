@@ -226,6 +226,7 @@ Lines (each one set to **Always / Shift / Off** by the user):
 - Your buys: bought in period, avg buy, last bought.
 - Profit: net per unit (avg sell − cut − avg buy) when cost is known.
 - Flips: "Flips n · avg ROI x% · avg hold d" from `Flips.ItemROI` (all history; Shift by default).
+- Verdict (Shift by default): "AH +12s over vendor" or "Vendor it (AH -3s after cut and deposit risk)". `Verdict.Compute` (`Ledger/Verdict.lua`, pure): AH proceeds per unit = market value x (1 - `Util.Cut("faction")`) - deposit x (1 - sell chance), compared with the vendor price; AH wins when it is higher. Deposit: the per-unit deposit of the item's newest sale or expiry whose posting is still live (`ItemStats.RecordedDeposit`, item-indexed records), else the Forever formula, 5% of the vendor price per 2 h x 1 / 4 / 12 for 2 / 8 / 24 h (24 h without a recorded duration), minimum 1c. Sell chance: the item's own sale rate in the tooltip period when at least 3 units were sold or lost, else 0.5. Vendor price: `History.VendorPrice` (Auctionator `GetVendorPriceByItemID`, else `GetItemInfo` sellPrice); market value `Market.ValueOf`. No line without both prices. All inputs come from cached helpers (`ItemStats.Verdict`), no record scan per hover.
 
 Defaults: two compact lines always (trend + volume, success rate + last sold); holding Shift shows the full block. Period for tooltip stats: 7d / 30d / All (setting, default 7d). Header line "Ledger" in gold so the block is easy to spot.
 

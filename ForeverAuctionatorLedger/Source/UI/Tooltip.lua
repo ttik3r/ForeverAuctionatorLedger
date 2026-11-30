@@ -23,6 +23,7 @@ T.LINES = {
   { key = "postHint", label = "Post price hint (90 days)", def = "shift" },
   { key = "owned", label = "Owned by your characters", def = "shift" },
   { key = "destroy", label = "Destroy value: disenchant, mill, prospect", def = "shift" },
+  { key = "verdict", label = "Auction or vendor verdict (after cut and deposit risk)", def = "shift" },
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
@@ -298,6 +299,19 @@ end
 
 function builders.destroy(S) return T.DestroyText(S.destroy) end
 
+-- "AH +12s over vendor" or "Vendor it (AH -3s after cut and deposit risk)". v = Verdict.Compute result.
+function T.VerdictText(v)
+  if not v then return nil end
+  if v.ah then
+    return string.format("%sAH%s %s+%s%s over vendor", C_GREY, C_END, C_UP, money(v.diff), C_END)
+  end
+  local d = -v.diff
+  return string.format("%sVendor it%s %s(AH %s%s%s after cut and deposit risk)%s", C_LOW, C_END, C_GREY,
+    d > 0 and "-" or "", money(math.abs(d)), "", C_END)
+end
+
+function builders.verdict(S) return T.VerdictText(S.verdict) end
+
 -- Is a line with this mode shown while shift is (not) held?
 function T.Visible(mode, shift)
   return mode == "always" or (mode == "shift" and shift == true)
@@ -341,6 +355,9 @@ function T.Gather(item, dbKey, cfg, now)
     local key = dbKey or (item.itemID and tostring(item.itemID))
     if key then extra.value = A.Market.ValueOf(key, now) end
   end
+  if cfg.lines.verdict ~= "off" then
+    extra.verdict = IS.Verdict(A.DB.Get(), item, S, dbKey or (item.itemID and tostring(item.itemID)), now)
+  end
   if next(extra) then S = setmetatable(extra, { __index = S }) end
   return S, Mk
 end
@@ -355,6 +372,7 @@ function T.Sample(now)
     flips = { flips = 4, qty = 9, profit = 150000, roi = 18.4, avgROI = 17.6, avgHold = 2 * 86400 },
     destroy = { de = 40000, yield = { kind = "prospect", perUnit = 70000, batch = 5, verify = true } },
     owned = { total = 14, chars = { { char = "Aldric-Realm", total = 6 }, { char = "Brynna-Realm", total = 8 } } },
+    verdict = { ah = true, diff = 1200, ahNet = 51200, vendor = 50000 },
     value = { value = 118000, source = "median", days = 12, volatility = 6.4, volume = 340 },
     hint = { price = 125000, low = 100000, high = 140000, n = 12, hours = 6, atOrBelow = { rate = 0.9, units = 20 }, above = { rate = 0.4, units = 10 } } }
   local Mk = { enough = true, n = 7, pct = 12.3, dir = "up", prices = { 100, 104, 103, 109, 111, 108, 115 },
