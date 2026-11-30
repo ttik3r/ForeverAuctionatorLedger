@@ -527,6 +527,19 @@ do
   tickSeconds(0.3); checkNoErrors("other empty")
   check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
   for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Repairs", "Taxis", "Trainers" }) do click(visibleButton(k), k .. " chip on") end
+  -- Sessions: the last play sessions with gold per hour
+  local sdb = A.DB.Get()
+  local sT = time() - 7200
+  sdb.sessions = { { start = sT, stop = sT + 3600, char = A.Util.Char(), zones = { "Barrens" } } }
+  sdb.loot = { { t = sT + 10, char = A.Util.Char(), itemID = 1, qty = 1 } }
+  sdb.other[#sdb.other + 1] = { kind = "loot", amount = 12345, t = sT + 20, char = A.Util.Char() }
+  click(visibleButton("Sessions"), "Sessions toggle")
+  tickSeconds(0.3); checkNoErrors("sessions view")
+  check(ap.other.sessionsOn and ap.other.sessions.frame:IsShown() and not ap.other.list.frame:IsShown(), "Sessions list not shown")
+  check(visibleTexts():find("Barrens", 1, true) and visibleTexts():find("1 sessions", 1, true), "session row or footer not drawn")
+  click(visibleButton("Sessions"), "Sessions toggle off")
+  tickSeconds(0.3); checkNoErrors("sessions off")
+  check(not ap.other.sessionsOn and ap.other.list.frame:IsShown() and not ap.other.sessions.frame:IsShown(), "Other list not restored")
   click(visibleButton("Auction House"), "Auction House view button")
   tickSeconds(0.3); checkNoErrors("back to AH")
   check(ap.view == "ah" and ap.feed.frame:IsShown() and not ap.other.list.frame:IsShown(), "AH view not restored")

@@ -61,7 +61,7 @@ function AR.Months(db)
     local np = 0
     for _ in pairs(m.postings) do np = np + 1 end
     out[#out + 1] = { key = key, sales = #m.sales, purchases = #m.purchases, failures = #m.failures, postings = np,
-      other = #(m.other or {}) }
+      other = #(m.other or {}), loot = #(m.loot or {}) }
   end
   table.sort(out, function(a, b) return a.key < b.key end)
   return out
@@ -69,7 +69,7 @@ end
 
 -- Total archived record counts: { sales, purchases, failures, postings }.
 function AR.Counts(db)
-  local c = { sales = 0, purchases = 0, failures = 0, postings = 0, other = 0 }
+  local c = { sales = 0, purchases = 0, failures = 0, postings = 0, other = 0, loot = 0 }
   for _, m in ipairs(AR.Months(db)) do
     for k in pairs(c) do c[k] = c[k] + m[k] end
   end
@@ -91,6 +91,35 @@ local function archiveOther(db, cutoff)
   end
   if db.other then db.other = keep end
   return n
+end
+
+-- Loot (db.loot, see Ledger/Capture.lua) archives into bucket.loot; Loot.Prune calls this every login.
+function AR.ArchiveLoot(db, cutoff)
+  local keep, n = {}, 0
+  for _, r in ipairs(db.loot or {}) do
+    if r.t and r.t < cutoff then
+      local b = bucket(db, monthKey(r.t))
+      b.loot = b.loot or {}
+      table.insert(b.loot, r)
+      n = n + 1
+    else
+      keep[#keep + 1] = r
+    end
+  end
+  if db.loot and n > 0 then db.loot = keep; version = version + 1 end
+  return n
+end
+
+-- Live and archived loot records, oldest first.
+function AR.LootList(db)
+  local live = db.loot or {}
+  if isEmpty(db) then return live end
+  local out = {}
+  for _, m in pairs(db.archive) do
+    for _, r in ipairs(m.loot or {}) do out[#out + 1] = r end
+  end
+  for _, r in ipairs(live) do out[#out + 1] = r end
+  return out
 end
 
 -- Live and archived other-activity records, oldest first.
@@ -150,6 +179,8 @@ function AR.Restore(db, key)
       for id, p in pairs(m.postings) do db.postings[id] = p; moved.postings = moved.postings + 1 end
       db.other = db.other or {}
       for _, r in ipairs(m.other or {}) do table.insert(db.other, r); moved.other = moved.other + 1 end
+      db.loot = db.loot or {}
+      for _, r in ipairs(m.loot or {}) do table.insert(db.loot, r) end
       db.archive[k] = nil
     end
   end

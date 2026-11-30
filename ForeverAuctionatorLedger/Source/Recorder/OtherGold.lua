@@ -14,8 +14,9 @@ local sendSeen = O.NewDedupe(1) -- the global and C_Mail hooks both fire for one
 local vendor = O.NewVendorTracker()
 local taxi = O.NewCostTracker("taxi", "Flight")
 local trainer = O.NewCostTracker("trainer", "Training")
+local respec = O.NewRespecTracker()
 local hookSeen = O.NewDedupe(0.1) -- a global and its C_ twin both fire for one call
-R.quest, R.loot, R.trade, R.vendor, R.taxi, R.trainer = quest, loot, trade, vendor, taxi, trainer
+R.quest, R.loot, R.trade, R.vendor, R.taxi, R.trainer, R.respec = quest, loot, trade, vendor, taxi, trainer, respec
 
 local function now() return GetTime and GetTime() or time() end
 
@@ -179,7 +180,7 @@ end
 -- takes unexplained changes while a merchant window is open, so it goes last.
 function R.RouteMoney(gain)
   local t = now()
-  for _, tr in ipairs({ taxi, trainer, vendor }) do
+  for _, tr in ipairs({ taxi, trainer, respec, vendor }) do
     local recs = tr:Money(gain, t)
     if recs then addAll(recs); return end
   end
@@ -292,7 +293,12 @@ local function onBuyTrainer(index)
       name = name or readFirst(o.GetTrainerServiceInfo, "name", index)
     end
   end
-  trainer:Declare(type(name) == "string" and name ~= "" and name or nil, cost, now())
+  trainer:Declare(O.TrainerSource(name), cost, now())
+end
+
+-- CONFIRM_TALENT_WIPE: the first payload value is the cost in classic clients; unreadable or missing = unknown.
+local function onTalentWipe(_, cost)
+  respec:Confirm(A.Util.Readable(cost) and cost or nil, now())
 end
 
 local function onMerchantShow()
@@ -410,6 +416,7 @@ A.Events.Register("ADDON_RESTRICTION_STATE_CHANGED", onRestriction)
 A.Events.Register("ADDON_ACTION_FORBIDDEN", onActionForbidden)
 A.Events.Register("LOOT_OPENED", onLootOpened)
 A.Events.Register("LOOT_SLOT_CLEARED", onLootSlotCleared)
+A.Events.Register("CONFIRM_TALENT_WIPE", onTalentWipe)
 A.Events.Register("MAIL_FAILED", onMailFailed)
 A.Events.Register("MERCHANT_SHOW", onMerchantShow)
 A.Events.Register("MERCHANT_UPDATE", readRepairCost)

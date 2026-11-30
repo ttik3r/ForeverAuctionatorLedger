@@ -1,0 +1,314 @@
+-- Tests for AHL-55: loot, sessions, crafts, own-auction snapshots, gold per hour, respec, riding.
+-- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
+return function(A, eq, fresh, NOW)
+  local L, S, C, OW, O = A.Loot, A.Sessions, A.Crafts, A.Owned, A.Other
+  local DAY = 86400
+  local function near(got, want, label) eq(got ~= nil and math.abs(got - want) < 1e-6, true, label .. " (got " .. tostring(got) .. ")") end
+  local function link(id, name) return "|cff1eff00|Hitem:" .. id .. "::::::::|h[" .. name .. "]|h|r" end
+  local CHAR = "Jandro-Realm"
+
+  -- ## Loot: source kind
+  eq(L.SourceKind("Creature-0-1-2-3-4-5"), "mob", "creature is a mob")
+  eq(L.SourceKind("Vehicle-0-1"), "mob", "vehicle is a mob")
+  eq(L.SourceKind("Item-0-1-2"), "item", "item source")
+  eq(L.SourceKind("GameObject-0-1-2", "Copper Vein"), "node", "game object is a node")
+  eq(L.SourceKind("GameObject-0-1-2", "Battered Chest"), "container", "chest game object is a container")
+  eq(L.SourceKind("Player-0-1"), nil, "unknown guid kind")
+  eq(L.SourceKind(nil), nil, "no guid")
+  eq(L.SourceKind(42), nil, "non-string guid")
+
+  -- ## Loot: chat lines (English globals missing -> defaults)
+  L.ResetPatterns()
+  local id, n = L.ParseChat("You receive loot: " .. link(2589, "Linen Cloth") .. ".")
+  eq(id, 2589, "solo loot id"); eq(n, 1, "solo loot qty")
+  id, n = L.ParseChat("You receive loot: " .. link(2589, "Linen Cloth") .. "x4.")
+  eq(id, 2589, "multiple loot id"); eq(n, 4, "multiple loot qty")
+  eq(L.ParseChat("Bob receives loot: " .. link(2589, "Linen Cloth") .. "."), nil, "other player's loot ignored")
+  eq(L.ParseChat("You receive loot: Nothing."), nil, "no item link")
+  eq(L.ParseChat(nil), nil, "nil line")
+  LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = "Ihr erhaltet Beute: %s.", "Ihr erhaltet Beute: %sx%d."
+  L.ResetPatterns()
+  id, n = L.ParseChat("Ihr erhaltet Beute: " .. link(7, "X") .. "x2.")
+  eq(id, 7, "deDE multiple id"); eq(n, 2, "deDE multiple qty")
+  LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = nil, nil
+  L.ResetPatterns()
+  local realSecret = issecretvalue
+  issecretvalue = function(v) return v == "SECRET" end
+  eq(L.ParseChat("SECRET"), nil, "secret loot line skipped")
+  eq(L.SourceKind("SECRET"), nil, "secret guid skipped")
+  issecretvalue = realSecret
+
+  -- ## Loot: the two paths are one loot
+  local tr = L.NewTracker()
+  local rec = tr:Slot(10, 2, "mob", "Boar", 100)
+  eq(rec.itemID, 10, "slot record item"); eq(rec.source, "mob", "slot record source"); eq(rec.sourceName, "Boar", "slot record name")
+  tr:Chat(10, 2, nil, nil, 100.5)
+  eq(#tr:Flush(110), 0, "chat after slot: no duplicate")
+  tr:Chat(11, 1, "mob", "Wolf", 200)
+  eq(#tr:Flush(200.5), 0, "chat waits for a slot")
+  rec = tr:Slot(11, 1, "mob", "Wolf", 201)
+  eq(rec ~= nil, true, "slot after chat records")
+  eq(#tr:Flush(210), 0, "chat after a later slot: no duplicate")
+  tr:Chat(12, 3, "node", nil, 300)
+  local out = tr:Flush(304)
+  eq(#out, 1, "unmatched chat line is flushed"); eq(out[1].itemID, 12, "flushed item"); eq(out[1].qty, 3, "flushed qty"); eq(out[1].source, "node", "flushed source")
+  eq(#tr:Flush(310), 0, "flushed once")
+  eq(tr:Slot("x", 1, nil, nil, 1), nil, "bad item id"); eq(tr:Slot(5, 0, nil, nil, 1), nil, "zero qty")
+  tr:Chat(20, 1, nil, nil, 400)
+  eq(tr:Slot(20, 2, nil, nil, 400.5) ~= nil, true, "different quantity is a different loot")
+  eq(#tr:Flush(410), 1, "...and the chat line stays")
+
+  -- ## Loot: recorder through the events
+  fresh()
+  local clock = 1000
+  function GetTime() return clock end
+  local slotsData = { { link = link(2589, "Linen Cloth"), qty = 3, guid = "Creature-0-1-2-3-4-5" },
+    { link = link(2770, "Copper Ore"), qty = 1, guid = "GameObject-0-1-2" } }
+  function GetNumLootItems() return #slotsData end
+  function GetLootSlotType() return 1 end
+  function GetLootSlotLink(i) return slotsData[i].link end
+  function GetLootSlotInfo(i) return "icon", "name", slotsData[i].qty end
+  function GetLootSourceInfo(i) return slotsData[i].guid, 1 end
+  function UnitExists() return false end
+  A.CaptureRec.Reset()
+  A.Events.Dispatch("LOOT_READY")
+  A.Events.Dispatch("LOOT_OPENED")
+  A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+  A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(2589, "Linen Cloth") .. "x3.")
+  A.Events.Dispatch("LOOT_SLOT_CLEARED", 2)
+  A.Events.Dispatch("LOOT_SLOT_CLEARED", 1) -- already taken
+  local db = A.DB.Get()
+  eq(#db.loot, 2, "two loot records")
+  eq(db.loot[1].itemID, 2589, "loot item"); eq(db.loot[1].qty, 3, "loot qty"); eq(db.loot[1].source, "mob", "loot from a mob")
+  eq(db.loot[2].source, "node", "loot from a node"); eq(db.loot[1].char, CHAR, "loot char"); eq(db.loot[1].t, NOW, "loot time")
+  clock = 2000 -- chat-only loot (no slot data) is recorded by the fallback after the window
+  A.Events.Dispatch("CHAT_MSG_LOOT", "You receive loot: " .. link(3000, "Bone") .. ".")
+  eq(#db.loot, 2, "chat fallback waits")
+  clock = 2004
+  A.CaptureRec.tracker:Flush(clock) -- what the timer does
+  GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, UnitExists = nil, nil, nil, nil, nil, nil
+
+  -- ## Loot: 90-day cap archives like other
+  fresh(); db = A.DB.Get()
+  db.loot = { { t = NOW - 100 * DAY, char = CHAR, itemID = 1, qty = 1, source = "mob" },
+    { t = NOW - 91 * DAY, char = CHAR, itemID = 2, qty = 1, source = "mob" },
+    { t = NOW - 89 * DAY, char = CHAR, itemID = 3, qty = 1, source = "mob" } }
+  eq(L.Prune(db, NOW), 2, "two old loot records archived")
+  eq(#db.loot, 1, "one loot record stays live"); eq(db.loot[1].itemID, 3, "the recent one stays")
+  eq(#A.Archive.LootList(db), 3, "archived loot stays queryable")
+  eq(A.Archive.Counts(db).loot, 2, "archive counts loot")
+  eq(L.Prune(db, NOW), 0, "prune is idempotent")
+  A.Archive.Restore(db)
+  eq(#db.loot, 3, "restore brings loot back")
+  eq(L.Prune({}, NOW), 0, "no loot list")
+
+  -- ## Sessions
+  fresh(); db = A.DB.Get()
+  local s1 = S.Start(db, CHAR, 1000, "Elwynn Forest")
+  eq(#db.sessions, 1, "session started"); eq(s1.start, 1000, "session start"); eq(s1.zones[1], "Elwynn Forest", "first zone")
+  eq(S.AddZone(s1, "Elwynn Forest"), false, "duplicate zone"); eq(S.AddZone(s1, ""), false, "empty zone"); eq(S.AddZone(s1, nil), false, "nil zone")
+  for i = 1, 10 do S.AddZone(s1, "Zone " .. i) end
+  eq(#s1.zones, S.MAX_ZONES, "zones are capped")
+  S.Touch(s1, 1500); S.Stop(s1, 2000)
+  eq(s1.stop, 2000, "session stop"); S.Stop(s1, 3000); eq(s1.stop, 2000, "stop is final")
+  local s2 = S.Start(db, CHAR, 2060, "Westfall") -- a reload: same character within RESUME
+  eq(s2 == s1, true, "reload continues the session"); eq(s2.stop, nil, "continued session is open")
+  eq(#db.sessions, 1, "no new session for a reload")
+  S.Stop(s2, 2100)
+  local s3 = S.Start(db, CHAR, 2100 + S.RESUME + 1, "Duskwood")
+  eq(s3 ~= s1 and #db.sessions == 2, true, "a later login is a new session")
+  S.Touch(s3, 5000) -- crash: no stop
+  local s4 = S.Start(db, "Other-Realm-Horde", 9000, "Orgrimmar")
+  eq(s3.stop, 5000, "a crashed session ends when last seen"); eq(#db.sessions, 3, "another character is its own session")
+  S.SetPlayed(s4, 3600, 12); eq(s4.played, 3600, "played total"); eq(s4.playedLevel, 12, "played level")
+  S.SetPlayed(s4, "x", nil); eq(s4.played, 3600, "bad played ignored"); S.SetPlayed(nil, 1, 1)
+  for i = 1, S.MAX_KEEP + 5 do S.Start(db, "Bulk-" .. i, 20000 + i * 1000, nil) end
+  eq(#db.sessions, S.MAX_KEEP, "sessions are capped")
+
+  -- ## Gold per hour
+  fresh(); db = A.DB.Get()
+  local T0 = NOW - 10 * 3600
+  local sess = { start = T0, stop = T0 + 2 * 3600, char = CHAR, zones = { "Barrens" } }
+  db.sessions = { sess }
+  db.other = {
+    { kind = "loot", amount = 10000, t = T0 + 100, char = CHAR },
+    { kind = "loot", amount = 5000, t = T0 + 3600, char = CHAR },
+    { kind = "loot", amount = 99999, t = T0 + 3 * 3600, char = CHAR }, -- after the session
+    { kind = "loot", amount = 77777, t = T0 + 100, char = "Else-Realm-Alliance" }, -- another character
+    { kind = "repair", amount = -3000, t = T0 + 7000, char = CHAR },
+    { kind = "vendor", amount = 4000, t = T0 + 200, char = CHAR }, -- not looted gold
+  }
+  db.loot = { { t = T0 + 50, char = CHAR, itemID = 1, qty = 4 }, { t = T0 + 60, char = CHAR, itemID = 2, qty = 1 },
+    { t = T0 + 70, char = CHAR, itemID = 3, qty = 5 }, -- no price: counted as an item, worth nothing
+    { t = T0 - 5, char = CHAR, itemID = 1, qty = 100 } }
+  local prices = { [1] = 1000, [2] = 20000 }
+  local r = S.GoldPerHour(db, sess, function(i) return prices[i] end, NOW)
+  eq(r.gold, 15000, "looted gold"); eq(r.itemValue, 24000, "item value at market"); eq(r.repairs, 3000, "repairs")
+  eq(r.items, 10, "items looted"); near(r.hours, 2, "hours"); eq(r.net, 36000, "net"); near(r.gph, 18000, "gold per hour")
+  local r0 = S.GoldPerHour(db, { start = T0, stop = T0 + 10, char = CHAR }, function() return 1 end, NOW)
+  eq(r0.gph, nil, "no rate under a minute")
+  local rz = S.GoldPerHour(db, { start = T0, stop = T0, char = CHAR }, function() return 1 end, NOW)
+  eq(rz.gph, nil, "zero length session: no division by zero"); eq(rz.hours, 0, "zero hours")
+  local ropen = S.GoldPerHour(db, { start = NOW - 3600, char = CHAR }, function() return 1 end, NOW)
+  near(ropen.hours, 1, "an open session runs to now")
+  local rp = S.GoldPerHour(db, sess, function() error("boom") end, NOW)
+  eq(rp.itemValue, 0, "a failing price function is a missing price")
+  db.other[#db.other + 1] = { kind = "loot", amount = 1, t = T0 + 5, char = CHAR }
+  local rows = S.Rows(db, 10, function(i) return prices[i] end, NOW)
+  eq(#rows, 1, "one session row"); eq(rows[1].zones, "Barrens", "row zones"); eq(rows[1].open, false, "row closed")
+  for i = 1, 12 do db.sessions[#db.sessions + 1] = { start = T0 + i, stop = T0 + i + 100, char = "Z", zones = {} } end
+  rows = S.Rows(db, 10, function() return nil end, NOW)
+  eq(#rows, 10, "last 10 sessions"); eq(rows[1].start, T0 + 12, "newest first")
+  eq(#S.Rows({}, 10, nil, NOW), 0, "no sessions")
+  eq(S.DefaultPrice(999999), nil, "default price: unknown item")
+
+  -- ## Sessions through the events
+  fresh(); db = A.DB.Get()
+  function GetRealZoneText() return "Durotar" end
+  A.CaptureRec.Reset()
+  A.Events.Dispatch("PLAYER_ENTERING_WORLD")
+  local live = A.CaptureRec.Session()
+  eq(live ~= nil and live.zones[1], "Durotar", "session starts at login with its zone")
+  eq(#db.sessions, 1, "one session")
+  function GetRealZoneText() return "Orgrimmar" end
+  A.Events.Dispatch("ZONE_CHANGED_NEW_AREA")
+  A.Events.Dispatch("PLAYER_ENTERING_WORLD") -- a loading screen is not a new session
+  eq(#db.sessions, 1, "loading screens do not start sessions"); eq(#live.zones, 2, "zone change adds the zone")
+  A.Events.Dispatch("TIME_PLAYED_MSG", 7200, 600)
+  eq(live.played, 7200, "played from TIME_PLAYED_MSG")
+  A.Events.Dispatch("PLAYER_LOGOUT")
+  eq(live.stop, NOW, "logout stops the session")
+  GetRealZoneText = nil
+
+  -- ## Crafts: pure
+  local before = { [10] = 5, [20] = 3, [30] = 1 }
+  local after = { [10] = 3, [20] = 3, [40] = 2 }
+  local gained, spent = C.DiffBags(before, after)
+  eq(#gained, 1, "one item gained"); eq(gained[1][1], 40, "gained item"); eq(gained[1][2], 2, "gained qty")
+  eq(#spent, 2, "two reagents spent"); eq(spent[1][1], 10, "biggest spend first"); eq(spent[1][2], 2, "spent qty"); eq(spent[2][1], 30, "second reagent")
+  eq(#C.DiffBags(nil, nil), 0, "nil bags")
+  local cr = C.Record(CHAR, 555, { 40, 2 }, { { 10, 2 }, { 20, 0 }, { "x", 1 } }, 99)
+  eq(cr.itemID, 40, "craft item"); eq(cr.qty, 2, "craft qty"); eq(#cr.reagents, 1, "bad reagents dropped"); eq(cr.recipeID, 555, "craft recipe")
+  eq(C.Record(CHAR, 1, nil, {}, 1), nil, "no output no craft"); eq(C.Record(CHAR, 1, { 5 }, {}, 1).qty, 1, "qty defaults to 1")
+  fresh(); db = A.DB.Get()
+  eq(C.CostOf(40, db, function() return 100 end), nil, "no crafts no cost")
+  C.Add(db, C.Record(CHAR, 555, { 40, 2 }, { { 10, 4 }, { 20, 2 } }, 1))   -- 2 units cost 4*100 + 2*50 = 500
+  C.Add(db, C.Record(CHAR, 555, { 40, 1 }, { { 10, 2 }, { 20, 1 } }, 2))   -- 1 unit costs 250
+  local price = { [10] = 100, [20] = 50 }
+  near(C.CostOf(40, db, function(i) return price[i] end), 250, "average reagent cost per unit")
+  eq(C.CostOf(41, db, function(i) return price[i] end), nil, "other item: no cost")
+  price[20] = nil
+  eq(C.CostOf(40, db, function(i) return price[i] end), nil, "a missing reagent price gives no cost")
+  C.Add(db, C.Record(CHAR, 555, { 40, 1 }, { { 10, 1 } }, 3))
+  near(C.CostOf(40, db, function(i) return price[i] end), 100, "crafts with unknown prices are left out")
+  for i = 1, C.MAX_KEEP + 3 do C.Add(db, C.Record(CHAR, 1, { 1, 1 }, {}, i)) end
+  eq(#db.crafts, C.MAX_KEEP, "crafts are capped")
+
+  -- ## Crafts: recorder
+  fresh(); db = A.DB.Get()
+  A.CaptureRec.Reset()
+  local sch = { outputItemID = 40, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = {
+    { reagents = { { itemID = 10 } }, quantityRequired = 2, reagentType = 1 } } }
+  C_TradeSkillUI = { GetRecipeSchematic = function(id) return id == 555 and sch or nil end,
+    GetRecipeInfo = function(id) return (id == 555 or id == 556) and { learned = true } or nil end }
+  A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 555)
+  eq(#db.crafts, 0, "no craft while the profession window is closed")
+  A.Events.Dispatch("TRADE_SKILL_SHOW")
+  A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "party1", "guid", 555)
+  eq(#db.crafts, 0, "other units ignored")
+  A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 999)
+  eq(#db.crafts, 0, "not a recipe")
+  A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 555)
+  eq(#db.crafts, 1, "craft recorded from the schematic")
+  eq(db.crafts[1].itemID, 40, "craft output"); eq(db.crafts[1].reagents[1][1], 10, "craft reagent"); eq(db.crafts[1].reagents[1][2], 2, "craft reagent qty")
+  eq(db.crafts[1].recipeID, 555, "craft recipe id"); eq(db.crafts[1].char, CHAR, "craft char")
+  -- no schematic: the bag difference
+  local bag = { [10] = 5 }
+  C_Container = { GetContainerNumSlots = function(b) return b == 0 and 1 or 0 end,
+    GetContainerItemInfo = function(b, s) return { itemID = 10, stackCount = bag[10] } end }
+  C_TradeSkillUI.GetRecipeSchematic = function() return nil end
+  local bagItem = { itemID = 10, stackCount = 5 }
+  C_Container.GetContainerItemInfo = function() return bagItem end
+  A.Events.Dispatch("UNIT_SPELLCAST_START", "player", "guid", 556)
+  A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 556)
+  eq(#db.crafts, 1, "bag diff waits for the bags")
+  bagItem = { itemID = 10, stackCount = 3 }
+  A.Events.Dispatch("BAG_UPDATE_DELAYED")
+  eq(#db.crafts, 1, "nothing gained: no craft")
+  C_Container, C_TradeSkillUI = nil, nil
+  A.Events.Dispatch("TRADE_SKILL_CLOSE")
+
+  -- ## Own-auction snapshot
+  local owned = { { auctionID = 5, itemKey = { itemID = 10 }, quantity = 3, buyoutAmount = 900, timeLeftSeconds = 7200, status = 0 },
+    { auctionID = 6, itemKey = { itemID = 11 }, quantity = 1, buyoutAmount = 50, timeLeftSeconds = 100, status = 1 }, "junk" }
+  local snap = OW.Snapshot(owned)
+  eq(#snap, 2, "junk entries skipped"); eq(snap[1].itemID, 10, "snapshot item"); eq(snap[1].qty, 3, "snapshot qty"); eq(snap[1].buyout, 900, "snapshot buyout")
+  eq(snap[1].timeLeftSeconds, 7200, "snapshot time left"); eq(snap[2].status, 1, "snapshot status"); eq(snap[1].auctionID, 5, "snapshot auction id")
+  eq(#OW.Snapshot(nil), 0, "nil owned list")
+  fresh(); db = A.DB.Get()
+  OW.Store(db, CHAR, owned, 100); OW.Store(db, CHAR, { owned[2] }, 200)
+  eq(db.owned[CHAR].t, 200, "snapshot time"); eq(#db.owned[CHAR].list, 1, "the new snapshot replaces the old one")
+  C_AuctionHouse = { GetOwnedAuctions = function() return owned end }
+  A.Events.Dispatch("OWNED_AUCTIONS_UPDATED")
+  eq(#db.owned[CHAR].list, 2, "OWNED_AUCTIONS_UPDATED stores the snapshot"); eq(db.owned[CHAR].t, NOW, "stored at the event time")
+  C_AuctionHouse = nil
+  A.Events.Dispatch("OWNED_AUCTIONS_UPDATED") -- missing API: no error
+
+  -- ## Saved data: new lists are filled in, repaired and kept
+  AHLEDGER_DB = { version = 1, nextId = 1, postings = {}, sales = {}, purchases = {}, failures = {}, settings = {} }
+  A.DB.Init()
+  db = A.DB.Get()
+  eq(type(db.loot) == "table" and type(db.sessions) == "table" and type(db.crafts) == "table" and type(db.owned) == "table", true, "old data gets the new lists")
+  fresh(); db = A.DB.Get()
+  db.gold["Aldric Stonehand-Normal-Alliance"] = { [1] = 5 }
+  db.sessions = { { start = 1, char = "Aldric-Stonehand", zones = {} } }
+  db.owned["Aldric-Stonehand"] = { t = 5, list = {} }
+  db.owned["Aldric Stonehand-Normal-Alliance"] = { t = 9, list = { { auctionID = 1 } } }
+  A.DB.RepairKeys(db)
+  eq(db.sessions[1].char, "Aldric Stonehand-Normal-Alliance", "session character repaired")
+  eq(db.owned["Aldric-Stonehand"], nil, "bad owned key merged"); eq(#db.owned["Aldric Stonehand-Normal-Alliance"].list, 1, "newer owned snapshot kept")
+
+  -- ## Respec
+  local rt = O.NewRespecTracker()
+  eq(rt:Money(-500, 10), nil, "no respec without the confirm")
+  rt:Confirm(5000, 10)
+  eq(rt:Money(-300, 12), nil, "another cost is not the respec")
+  local rr = rt:Money(-5000, 60)
+  eq(rr[1].kind, "respec", "respec kind"); eq(rr[1].amount, -5000, "respec amount"); eq(rr[1].source, "Talent respec", "respec source")
+  eq(rt:Money(-5000, 61), nil, "recorded once")
+  rt:Confirm(5000, 10)
+  eq(rt:Money(-5000, 10 + O.RESPEC_WINDOW + 1), nil, "the dialog expired")
+  rt:Confirm(nil, 100)
+  eq(rt:Money(100, 101), nil, "a gain is not a respec")
+  eq(rt:Money(-777, 101)[1].amount, -777, "unknown cost: the next drop counts")
+  rt:Confirm(nil, 100)
+  eq(rt:Money(-777, 100 + O.RESPEC_BLIND + 1), nil, "unknown cost: short window")
+  eq(O.KIND_LABEL.respec, "Respecs", "respec has a label")
+  -- through the events
+  fresh(); db = A.DB.Get()
+  local money = 100000
+  function GetMoney() return money end
+  A.Events.Dispatch("PLAYER_LOGIN")
+  clock = 5000
+  A.Events.Dispatch("CONFIRM_TALENT_WIPE", 20000, "x")
+  money = 80000
+  A.Events.Dispatch("PLAYER_MONEY")
+  eq(#db.other, 1, "respec recorded"); eq(db.other[1].kind, "respec", "recorded kind"); eq(db.other[1].amount, -20000, "recorded amount")
+  A.Events.Dispatch("CONFIRM_TALENT_WIPE", "SECRET")
+  money = 70000
+  A.Events.Dispatch("PLAYER_MONEY")
+  eq(#db.other, 2, "a non-number cost is treated as unknown")
+  GetMoney, GetTime = nil, nil
+
+  -- ## Riding
+  eq(O.TrainerSource("Apprentice Riding"), "Riding", "riding skill label")
+  eq(O.TrainerSource("Expert Riding"), "Riding", "expert riding label")
+  eq(O.TrainerSource("Fireball"), "Fireball", "other trainer service keeps its name")
+  eq(O.TrainerSource(nil), nil, "nil service"); eq(O.TrainerSource(""), nil, "empty service")
+  issecretvalue = function(v) return v == "SECRET" end
+  eq(O.TrainerSource("SECRET"), nil, "secret service name")
+  issecretvalue = realSecret
+  local TR = A.OtherGold.trainer
+  TR:Declare(O.TrainerSource("Journeyman Riding"), 40000, 1)
+  eq(TR:Money(-40000, 2)[1].source, "Riding", "trainer record source is Riding")
+end

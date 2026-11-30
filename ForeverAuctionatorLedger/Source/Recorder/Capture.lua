@@ -1,0 +1,268 @@
+-- Extra capture (unverified on Forever, so every call is guarded): loot items, play sessions, crafts and the
+-- own-auction snapshot. Pure logic lives in Ledger/Capture.lua. Nothing here may raise: A.Events pcalls handlers
+-- and every Blizzard function goes through safe().
+local A = AHLedger
+local U = A.Util
+local R = {}
+A.CaptureRec = R
+
+local function now() return GetTime and GetTime() or time() end
+
+local function safe(fn, ...)
+  if type(fn) ~= "function" then return end
+  local r = { pcall(fn, ...) }
+  if not r[1] then return end
+  return unpack(r, 2)
+end
+
+local function after(sec, fn)
+  if C_Timer and C_Timer.After then C_Timer.After(sec, fn) end
+end
+
+local function db() return A.DB.ready and A.DB.Get() or nil end
+
+-- ## Sessions -----------------------------------------------------------------------------------
+
+local session, playedAsked, playedFrames
+
+local function zoneName() return safe(GetRealZoneText) end
+
+local function touch() if session then A.Sessions.Touch(session, time()) end end
+
+-- The chat frames print /played on TIME_PLAYED_MSG; our own request takes them off the event until it answers.
+local function mute(on)
+  if type(NUM_CHAT_WINDOWS) ~= "number" then return end
+  for i = 1, NUM_CHAT_WINDOWS do
+    local f = rawget(_G, "ChatFrame" .. i)
+    if type(f) == "table" and f.RegisterEvent and f.UnregisterEvent then
+      if on then
+        if pcall(f.UnregisterEvent, f, "TIME_PLAYED_MSG") then playedFrames = playedFrames or {}; playedFrames[#playedFrames + 1] = f end
+      end
+    end
+  end
+  if not on and playedFrames then
+    for _, f in ipairs(playedFrames) do pcall(f.RegisterEvent, f, "TIME_PLAYED_MSG") end
+    playedFrames = nil
+  end
+end
+
+-- One silent /played request per session, a few seconds after login.
+local function requestPlayed()
+  if playedAsked or not session or session.played or type(RequestTimePlayed) ~= "function" then return end
+  playedAsked = true
+  mute(true)
+  after(15, function() mute(false) end) -- the answer never came
+  pcall(RequestTimePlayed)
+end
+
+local function onEnterWorld()
+  local d = db()
+  if not d then return end
+  local zone = zoneName()
+  if session and not session.stop then
+    A.Sessions.AddZone(session, zone)
+    touch()
+    return
+  end
+  session = A.Sessions.Start(d, U.Char(), time(), zone)
+  A.Data.Changed()
+  after(8, requestPlayed)
+end
+
+local function onZone()
+  if not (db() and session) then return end
+  A.Sessions.AddZone(session, zoneName())
+  touch()
+end
+
+local function onLogout()
+  if db() and session then A.Sessions.Stop(session, time()) end
+end
+
+local function onTimePlayed(_, total, level)
+  A.Sessions.SetPlayed(session, total, level)
+  if playedFrames then after(0.5, function() mute(false) end) end
+end
+
+-- ## Loot ---------------------------------------------------------------------------------------
+
+local tracker = A.Loot.NewTracker()
+R.tracker = tracker
+local slots = {} -- [slot] = { itemID, qty, source, name }
+local lastSource, lastName, lastSourceT
+
+local function addLoot(rec)
+  local d = db()
+  if not (d and rec) then return end
+  rec.t, rec.char = time(), U.Char()
+  d.loot = d.loot or {}
+  table.insert(d.loot, rec)
+  touch()
+  A.Data.Changed()
+end
+
+-- Item slots of the open loot window: id, quantity and the source GUID kind.
+local function scanLoot()
+  local n = safe(GetNumLootItems)
+  if type(n) ~= "number" then return end
+  slots = {}
+  local itemType = (Enum and Enum.LootSlotType and Enum.LootSlotType.Item) or 1
+  for i = 1, n do
+    local slotType = safe(GetLootSlotType, i)
+    if slotType == nil or slotType == itemType then
+      local link = U.ReadableString(safe(GetLootSlotLink, i), "loot link")
+      local _, _, qty = safe(GetLootSlotInfo, i)
+      local id = link and U.ItemIDFromLink(link)
+      if id and U.Readable(qty) and type(qty) == "number" then
+        local guid = safe(GetLootSourceInfo, i)
+        local name
+        if safe(UnitExists, "target") and safe(UnitIsDead, "target") then
+          name = U.ReadableString(safe(UnitName, "target"), "loot source name")
+        end
+        local kind = A.Loot.SourceKind(guid, name)
+        slots[i] = { itemID = id, qty = qty, source = kind, name = kind == "mob" and name or nil }
+        lastSource, lastName, lastSourceT = kind, slots[i].name, now()
+      end
+    end
+  end
+end
+
+local function onSlotCleared(_, slot)
+  local s = slots[slot]
+  if not s then return end
+  slots[slot] = nil
+  addLoot(tracker:Slot(s.itemID, s.qty, s.source, s.name, now()))
+end
+
+local function flushLoot()
+  for _, rec in ipairs(tracker:Flush(now())) do addLoot(rec) end
+end
+
+local function onChatLoot(_, msg)
+  local id, qty = A.Loot.ParseChat(msg)
+  if not id then return end
+  local fresh = lastSourceT and now() - lastSourceT < 30
+  tracker:Chat(id, qty, fresh and lastSource or nil, fresh and lastName or nil, now())
+  after(A.Loot.WINDOW + 0.2, flushLoot)
+end
+
+-- ## Crafts -------------------------------------------------------------------------------------
+
+local tradeSkillOpen = false
+local before, pendingDiff
+
+local function uiOpen()
+  if tradeSkillOpen then return true end
+  for _, name in ipairs({ "ProfessionsFrame", "TradeSkillFrame", "CraftFrame" }) do
+    local f = rawget(_G, name)
+    if type(f) == "table" and f.IsShown and safe(f.IsShown, f) then return true end
+  end
+  return false
+end
+
+-- { [itemID] = count } over the bags.
+local function bagCounts()
+  local out = {}
+  local C = C_Container
+  local last = (NUM_BAG_SLOTS or 4)
+  for bag = 0, last do
+    local n = safe(C and C.GetContainerNumSlots or GetContainerNumSlots, bag) or 0
+    for slot = 1, n do
+      local info = safe(C and C.GetContainerItemInfo, bag, slot)
+      if type(info) == "table" and type(info.itemID) == "number" and type(info.stackCount) == "number" then
+        out[info.itemID] = (out[info.itemID] or 0) + info.stackCount
+      end
+    end
+  end
+  return out
+end
+
+-- The recipe the spell casts: { o, q, r } from the cache or the profession API, nil when it is not a known recipe.
+local function recipeOf(spellID)
+  local d = db()
+  local cached = d and d.recipes and d.recipes[spellID]
+  if cached then return cached end
+  local TS = C_TradeSkillUI
+  if not (TS and TS.GetRecipeSchematic) then return nil end
+  local schematic = safe(TS.GetRecipeSchematic, spellID, false)
+  if type(schematic) ~= "table" then return nil end
+  local basic = (Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic) or 1
+  return A.Crafting.FromSchematic(schematic, nil, nil, basic)
+end
+
+local function isRecipe(spellID)
+  local d = db()
+  if d and d.recipes and d.recipes[spellID] then return true end
+  local TS = C_TradeSkillUI
+  return TS and TS.GetRecipeInfo and type(safe(TS.GetRecipeInfo, spellID)) == "table" or false
+end
+
+local function addCraft(spellID, out, reagents)
+  local d = db()
+  local rec = A.Crafts.Record(U.Char(), spellID, out, reagents, time())
+  if d and rec then A.Crafts.Add(d, rec); A.Data.Changed() end
+  return rec
+end
+
+local function onCastStart(_, unit)
+  if unit == "player" and uiOpen() then before = bagCounts() end
+end
+
+local function onCastSucceeded(_, unit, _, spellID)
+  if unit ~= "player" or not db() or not U.Readable(spellID) or type(spellID) ~= "number" or not uiOpen() then return end
+  if not isRecipe(spellID) then return end
+  local r = recipeOf(spellID)
+  if r and type(r.o) == "number" and type(r.r) == "table" then
+    addCraft(spellID, { r.o, r.q }, r.r)
+    pendingDiff = nil
+  elseif before then
+    pendingDiff = { spellID = spellID, before = before, t = now() }
+  end
+  before = nil
+end
+
+local function onBagsSettled()
+  local p = pendingDiff
+  if not p then return end
+  pendingDiff = nil
+  if now() - p.t > 3 then return end
+  local gained, spent = A.Crafts.DiffBags(p.before, bagCounts())
+  if gained[1] and #spent > 0 then addCraft(p.spellID, gained[1], spent) end
+end
+
+-- ## Own auctions -------------------------------------------------------------------------------
+
+local function onOwnedUpdated()
+  local d = db()
+  if not (d and C_AuctionHouse and C_AuctionHouse.GetOwnedAuctions) then return end
+  local owned = safe(C_AuctionHouse.GetOwnedAuctions)
+  if type(owned) == "table" then A.Owned.Store(d, U.Char(), owned, time()) end
+end
+
+-- ## Events -------------------------------------------------------------------------------------
+
+A.Events.Register("PLAYER_ENTERING_WORLD", onEnterWorld)
+A.Events.Register("ZONE_CHANGED_NEW_AREA", onZone)
+A.Events.Register("PLAYER_LOGOUT", onLogout)
+A.Events.Register("TIME_PLAYED_MSG", onTimePlayed)
+A.Events.Register("LOOT_READY", scanLoot)
+A.Events.Register("LOOT_OPENED", scanLoot)
+A.Events.Register("LOOT_SLOT_CLEARED", onSlotCleared)
+A.Events.Register("LOOT_CLOSED", function() slots = {} end)
+A.Events.Register("CHAT_MSG_LOOT", onChatLoot)
+A.Events.Register("TRADE_SKILL_SHOW", function() tradeSkillOpen = true end)
+A.Events.Register("TRADE_SKILL_CLOSE", function() tradeSkillOpen = false end)
+A.Events.Register("UNIT_SPELLCAST_START", onCastStart)
+A.Events.Register("UNIT_SPELLCAST_SENT", onCastStart)
+A.Events.Register("UNIT_SPELLCAST_SUCCEEDED", onCastSucceeded)
+A.Events.Register("BAG_UPDATE_DELAYED", onBagsSettled)
+A.Events.Register("OWNED_AUCTIONS_UPDATED", onOwnedUpdated)
+
+A.OnReady(function()
+  local d = db()
+  if d then A.Loot.Prune(d, time()) end
+end)
+
+-- test hooks
+function R.Reset() session, playedAsked, playedFrames, slots, before, pendingDiff, tradeSkillOpen = nil, nil, nil, {}, nil, nil, false end
+function R.Session() return session end

@@ -38,6 +38,7 @@ Source/Ledger/StatsMore.lua
 Source/Ledger/Blackwater.lua
 Source/Ledger/Flips.lua
 Source/Ledger/Phases.lua
+Source/Ledger/Capture.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
@@ -51,6 +52,7 @@ Source/Recorder/System.lua
 Source/Recorder/Purchase.lua
 Source/Recorder/Mail.lua
 Source/Recorder/OtherGold.lua
+Source/Recorder/Capture.lua
 Source/UI/Templates.xml
 Source/UI/Common.lua
 Source/UI/Themes.lua

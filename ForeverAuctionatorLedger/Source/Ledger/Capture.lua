@@ -1,0 +1,302 @@
+-- Extra capture, pure logic (no frames, no Blizzard calls); Recorder/Capture.lua feeds it. Unverified on Forever.
+--   db.loot     = { {t, char, itemID, qty, source = "mob"|"node"|"container"|"item", sourceName?} }
+--   db.sessions = { {start, stop, seen, char, zones = {names}, played?, playedLevel?} }
+--   db.crafts   = { {t, char, recipeID, itemID, qty, reagents = { {itemID, qty} }} }
+--   db.owned    = { [char] = { t, list = { {auctionID, itemID, qty, buyout, timeLeftSeconds, status} } } }
+local A = AHLedger
+local U = A.Util
+
+-- ## Loot ------------------------------------------------------------------------------------
+
+local Loot = {}
+A.Loot = Loot
+
+Loot.KEEP_DAYS = 90
+Loot.WINDOW = 3 -- seconds: a chat line and a loot slot of the same item and quantity are one loot
+local CHEST = { "chest", "strongbox", "cache", "crate", "barrel", "lockbox", "coffer", "footlocker", "trunk", "treasure" }
+
+-- Source kind from a loot source GUID ("Creature-0-...", "GameObject-0-...", "Item-...") and its name.
+-- GameObject is a node unless its name reads like a container (English words only). nil when unknown.
+function Loot.SourceKind(guid, name)
+  guid = U.ReadableString(guid, "loot source")
+  local t = guid and guid:match("^(%a+)%-")
+  if t == "Creature" or t == "Vehicle" or t == "Pet" then return "mob" end
+  if t == "Item" then return "item" end
+  if t == "GameObject" then
+    local n = type(name) == "string" and name:lower() or ""
+    for _, w in ipairs(CHEST) do if n:find(w, 1, true) then return "container" end end
+    return "node"
+  end
+end
+
+local lootPats
+function Loot.ResetPatterns() lootPats = nil end
+
+-- CHAT_MSG_LOOT line of your own loot -> itemID, qty. nil for other players' loot and secret values.
+function Loot.ParseChat(msg)
+  msg = U.ReadableString(msg, "loot item line")
+  if not msg then return nil end
+  if not lootPats then
+    lootPats = {
+      multi = U.PatternFromGlobal(U.Global("LOOT_ITEM_SELF_MULTIPLE", "You receive loot: %sx%d.")),
+      solo = U.PatternFromGlobal(U.Global("LOOT_ITEM_SELF", "You receive loot: %s.")),
+    }
+  end
+  local a, b = msg:match(lootPats.multi)
+  if a then
+    local id, n = U.ItemIDFromLink(a), tonumber(b)
+    if not id then id, n = U.ItemIDFromLink(b), tonumber(a) end -- swapped argument order in a locale
+    if id and n then return id, n end
+  end
+  local link = msg:match(lootPats.solo)
+  local id = link and U.ItemIDFromLink(link)
+  if id then return id, 1 end
+end
+
+-- Merges the two capture paths. Slot(): the loot window (has the source); Chat(): the chat line (fallback).
+-- A chat line waits WINDOW seconds for a slot of the same item and quantity; Flush() returns the unmatched.
+-- Slot() returns a record or nil; Chat() returns nothing.
+function Loot.NewTracker()
+  local l = { chat = {}, slots = {} }
+  local function prune(list, now)
+    for i = #list, 1, -1 do if now - list[i].t > Loot.WINDOW then table.remove(list, i) end end
+  end
+  local function take(list, itemID, qty)
+    for i, e in ipairs(list) do
+      if e.itemID == itemID and e.qty == qty then table.remove(list, i); return e end
+    end
+  end
+  function l:Slot(itemID, qty, source, sourceName, now)
+    if type(itemID) ~= "number" or type(qty) ~= "number" or qty <= 0 then return nil end
+    prune(self.chat, now); prune(self.slots, now)
+    take(self.chat, itemID, qty) -- the chat line of this slot
+    self.slots[#self.slots + 1] = { itemID = itemID, qty = qty, t = now }
+    return { t = now, itemID = itemID, qty = qty, source = source, sourceName = sourceName }
+  end
+  function l:Chat(itemID, qty, source, sourceName, now)
+    if type(itemID) ~= "number" or type(qty) ~= "number" or qty <= 0 then return end
+    prune(self.slots, now)
+    if take(self.slots, itemID, qty) then return end -- the slot already recorded it
+    self.chat[#self.chat + 1] = { itemID = itemID, qty = qty, source = source, sourceName = sourceName, t = now }
+  end
+  function l:Flush(now)
+    local out = {}
+    for i = #self.chat, 1, -1 do
+      local e = self.chat[i]
+      if now - e.t >= Loot.WINDOW then
+        table.insert(out, 1, { t = e.t, itemID = e.itemID, qty = e.qty, source = e.source, sourceName = e.sourceName })
+        table.remove(self.chat, i)
+      end
+    end
+    return out
+  end
+  return l
+end
+
+-- Moves loot older than KEEP_DAYS into the archive (Archive.ArchiveLoot). Returns the count moved.
+function Loot.Prune(db, now)
+  if type(db.loot) ~= "table" then return 0 end
+  return A.Archive.ArchiveLoot(db, (now or time()) - Loot.KEEP_DAYS * 86400)
+end
+
+-- ## Sessions --------------------------------------------------------------------------------
+
+local Sessions = {}
+A.Sessions = Sessions
+
+Sessions.MAX_ZONES = 6
+Sessions.MAX_KEEP = 200
+Sessions.RESUME = 120 -- seconds: a login this soon after a logout of the same character (a reload) continues it
+Sessions.SHOW = 10
+
+-- Adds a zone name to the session's distinct list (capped). True when added.
+function Sessions.AddZone(rec, zone)
+  zone = U.ReadableString(zone, "zone")
+  if not zone or zone == "" then return false end
+  rec.zones = rec.zones or {}
+  for _, z in ipairs(rec.zones) do if z == zone then return false end end
+  if #rec.zones >= Sessions.MAX_ZONES then return false end
+  rec.zones[#rec.zones + 1] = zone
+  return true
+end
+
+-- Starts a session for char (or continues the last one of that character when it ended within RESUME seconds),
+-- closes sessions a crash left open (stop = last time seen), caps the list. Returns the live session record.
+function Sessions.Start(db, char, now, zone)
+  db.sessions = db.sessions or {}
+  local list = db.sessions
+  for _, s in ipairs(list) do
+    if not s.stop then s.stop = math.max(s.seen or s.start or 0, s.start or 0) end
+  end
+  local last = list[#list]
+  if last and last.char == char and now >= (last.stop or 0) and now - (last.stop or 0) <= Sessions.RESUME then
+    last.stop, last.seen = nil, now
+    Sessions.AddZone(last, zone)
+    return last
+  end
+  local rec = { start = now, seen = now, char = char, zones = {} }
+  Sessions.AddZone(rec, zone)
+  list[#list + 1] = rec
+  while #list > Sessions.MAX_KEEP do table.remove(list, 1) end
+  return rec
+end
+
+function Sessions.Touch(rec, now) if rec and not rec.stop then rec.seen = now end end
+function Sessions.Stop(rec, now) if rec and not rec.stop then rec.stop, rec.seen = now, now end end
+
+function Sessions.SetPlayed(rec, total, level)
+  if not rec then return end
+  if type(total) == "number" and U.Readable(total) then rec.played = total end
+  if type(level) == "number" and U.Readable(level) then rec.playedLevel = level end
+end
+
+-- Price in copper of an item id: Auctionator's home price, else the market value; nil when unknown.
+function Sessions.DefaultPrice(itemID)
+  local H, M = A.History, A.Market
+  local ok, p = false, nil
+  if H and H.HomePrice then ok, p = pcall(H.HomePrice, itemID) end
+  if ok and type(p) == "number" then return p end
+  if M and M.ValueOf then
+    local ok2, v = pcall(M.ValueOf, tostring(itemID))
+    if ok2 and type(v) == "table" and type(v.value) == "number" then return v.value end
+  end
+end
+
+-- Gold per hour of one session. priceFn(itemID) -> copper or nil (default: DefaultPrice).
+-- Returns { hours, gold (looted money), items (quantity), itemValue, repairs, net, gph (nil under a minute) }.
+-- net = gold + itemValue - repairs; only the session's character and time span count.
+function Sessions.GoldPerHour(db, s, priceFn, now)
+  priceFn = priceFn or Sessions.DefaultPrice
+  now = now or time()
+  local from = s.start or 0
+  local to = s.stop or now
+  local r = { hours = math.max(0, to - from) / 3600, gold = 0, items = 0, itemValue = 0, repairs = 0 }
+  local function mine(x) return x.char == s.char and (x.t or 0) >= from and (x.t or 0) <= to end
+  for _, o in ipairs(A.Archive.OtherList(db)) do
+    if mine(o) then
+      if o.kind == "loot" and (o.amount or 0) > 0 then r.gold = r.gold + o.amount
+      elseif o.kind == "repair" and (o.amount or 0) < 0 then r.repairs = r.repairs - o.amount end
+    end
+  end
+  local cache = {}
+  for _, l in ipairs(A.Archive.LootList(db)) do
+    if mine(l) then
+      local qty = l.qty or 1
+      r.items = r.items + qty
+      if cache[l.itemID] == nil then
+        local ok, p = pcall(priceFn, l.itemID)
+        cache[l.itemID] = (ok and type(p) == "number") and p or false
+      end
+      if cache[l.itemID] then r.itemValue = r.itemValue + cache[l.itemID] * qty end
+    end
+  end
+  r.net = r.gold + r.itemValue - r.repairs
+  r.gph = r.hours >= 1 / 60 and r.net / r.hours or nil
+  return r
+end
+
+-- The last n sessions, newest first, each { start, stop, char, zones (text), played, open, hours, gold, items,
+-- itemValue, repairs, net, gph }.
+function Sessions.Rows(db, n, priceFn, now)
+  now = now or time()
+  local out, list = {}, db.sessions or {}
+  for i = #list, math.max(1, #list - (n or Sessions.SHOW) + 1), -1 do
+    local s = list[i]
+    local r = Sessions.GoldPerHour(db, s, priceFn, now)
+    r.start, r.stop, r.char, r.open, r.played = s.start, s.stop, s.char, s.stop == nil, s.played
+    r.zones = table.concat(s.zones or {}, ", ")
+    out[#out + 1] = r
+  end
+  return out
+end
+
+-- ## Crafts ----------------------------------------------------------------------------------
+
+local Crafts = {}
+A.Crafts = Crafts
+
+Crafts.MAX_KEEP = 5000
+
+-- Count change per item id between two { [itemID] = count } bag snapshots.
+-- Returns gained, spent: lists of { itemID, qty }, biggest first.
+function Crafts.DiffBags(before, after)
+  local gained, spent = {}, {}
+  for id, n in pairs(after or {}) do
+    local d = n - ((before or {})[id] or 0)
+    if d > 0 then gained[#gained + 1] = { id, d } end
+  end
+  for id, n in pairs(before or {}) do
+    local d = n - ((after or {})[id] or 0)
+    if d > 0 then spent[#spent + 1] = { id, d } end
+  end
+  local function by(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end
+  table.sort(gained, by); table.sort(spent, by)
+  return gained, spent
+end
+
+-- Builds a craft record. out = { itemID, qty }, reagents = { {itemID, qty} }. nil without an output item.
+function Crafts.Record(char, recipeID, out, reagents, now)
+  if type(out) ~= "table" or type(out[1]) ~= "number" then return nil end
+  local list = {}
+  for _, e in ipairs(reagents or {}) do
+    if type(e[1]) == "number" and type(e[2]) == "number" and e[2] > 0 then list[#list + 1] = { e[1], e[2] } end
+  end
+  return { t = now, char = char, recipeID = recipeID, itemID = out[1],
+    qty = (type(out[2]) == "number" and out[2] > 0) and out[2] or 1, reagents = list }
+end
+
+function Crafts.Add(db, rec)
+  if not rec then return nil end
+  db.crafts = db.crafts or {}
+  table.insert(db.crafts, rec)
+  while #db.crafts > Crafts.MAX_KEEP do table.remove(db.crafts, 1) end
+  return rec
+end
+
+-- Average reagent cost, at market, of one unit of itemID over every recorded craft of it (copper), or nil when
+-- there is no craft or a craft has a reagent without a price. For AHL-10 (crafted-item cost basis).
+-- priceFn(itemID) -> copper or nil (default Sessions.DefaultPrice).
+function Crafts.CostOf(itemID, db, priceFn)
+  db = db or A.DB.Get()
+  priceFn = priceFn or Sessions.DefaultPrice
+  local total, units = 0, 0
+  for _, c in ipairs((db and db.crafts) or {}) do
+    if c.itemID == itemID and (c.qty or 0) > 0 and #(c.reagents or {}) > 0 then
+      local cost, known = 0, true
+      for _, e in ipairs(c.reagents) do
+        local ok, p = pcall(priceFn, e[1])
+        if ok and type(p) == "number" then cost = cost + p * e[2] else known = false; break end
+      end
+      if known then total, units = total + cost, units + c.qty end
+    end
+  end
+  if units == 0 then return nil end
+  return total / units
+end
+
+-- ## Own auctions ----------------------------------------------------------------------------
+
+local Owned = {}
+A.Owned = Owned
+
+Owned.MAX = 300
+
+-- GetOwnedAuctions() entries -> list { auctionID, itemID, qty, buyout, timeLeftSeconds, status }.
+function Owned.Snapshot(owned)
+  local out = {}
+  for _, info in ipairs(type(owned) == "table" and owned or {}) do
+    if type(info) == "table" and #out < Owned.MAX then
+      local key = type(info.itemKey) == "table" and info.itemKey or {}
+      out[#out + 1] = { auctionID = info.auctionID, itemID = key.itemID, qty = info.quantity,
+        buyout = info.buyoutAmount, timeLeftSeconds = info.timeLeftSeconds, status = info.status }
+    end
+  end
+  return out
+end
+
+-- Replaces the character's snapshot; no history.
+function Owned.Store(db, char, owned, now)
+  db.owned = db.owned or {}
+  db.owned[char] = { t = now, list = Owned.Snapshot(owned) }
+  return db.owned[char]
+end

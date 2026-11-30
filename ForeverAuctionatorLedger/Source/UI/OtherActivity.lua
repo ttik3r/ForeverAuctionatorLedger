@@ -24,7 +24,7 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
   local keys = {}
   for _, k in ipairs(O.KINDS) do keys[#keys + 1] = k.key end
   for _, k in ipairs(O.KINDS) do
-    local b = S.Button(ov.bar, k.label, 66, 22, function()
+    local b = S.Button(ov.bar, k.label, 62, 22, function()
       S.ChipClick(keys, ov.kinds, ov.chips, k.key)
       page:Refresh()
     end)
@@ -35,8 +35,11 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
     ov.chips[k.key] = b
     prev = b
   end
+  ov.sessionsOn = false
+  ov.toggle = S.Button(ov.bar, "Sessions", 72, 22, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end)
+  ov.toggle:SetPoint("RIGHT", ov.bar, "RIGHT", 0, 0)
   local hint = S.Text(ov.bar, S.FONT_SMALL, "RIGHT", S.C.dim)
-  hint:SetPoint("RIGHT", ov.bar, "RIGHT", -2, 0)
+  hint:SetPoint("RIGHT", ov.toggle, "LEFT", -8, 0)
   hint:SetPoint("LEFT", prev, "RIGHT", 12, 0)
   hint:SetText("Not part of AH profit.")
 
@@ -64,12 +67,53 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
   ov.list.frame:Hide()
   ov.bar:Hide()
 
+  -- Sessions: the last 10 play sessions with what they earned (Sessions.Rows, pure).
+  local function hours(h)
+    local m = math.floor(h * 60 + 0.5)
+    return m >= 60 and string.format("%dh %02dm", math.floor(m / 60), m % 60) or (m .. "m")
+  end
+  local scols = {
+    { key = "start", title = "Started", width = 76, nosort = true, text = function(r) return S.Color(U.Ago(time() - (r.start or 0)), "muted") end },
+    { key = "zones", title = "Zones", weight = 40, nosort = true, text = function(r) return r.zones ~= "" and r.zones or "-" end },
+    { key = "hours", title = "Time", width = 70, align = "RIGHT", nosort = true, text = function(r) return hours(r.hours) .. (r.open and "*" or "") end },
+    { key = "gold", title = "Gold", width = 84, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.gold) end },
+    { key = "itemValue", title = "Items", width = 84, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.itemValue) end },
+    { key = "repairs", title = "Repairs", width = 84, align = "RIGHT", nosort = true, text = function(r) return r.repairs > 0 and S.Color(U.CoinsShort(r.repairs), "red") or "-" end },
+    { key = "gph", title = "g/h", width = 90, align = "RIGHT", nosort = true, text = function(r) return r.gph and S.Signed(math.floor(r.gph)) or "-" end },
+  }
+  ov.sessions = UI.CreateList(f, scols, { sortKey = "none", rowH = 26,
+    onTooltip = function(r, tip)
+      tip:AddLine((r.char or "") .. "  " .. date("%Y-%m-%d %H:%M", r.start or 0), 1, 1, 1)
+      tip:AddLine(r.items .. " items looted, net " .. U.Coins(math.floor(r.net), true), 0.8, 0.8, 0.8)
+      if r.played then tip:AddLine("Played " .. hours(r.played / 3600) .. " on this character", 0.8, 0.8, 0.8) end
+    end, emptyText = "No sessions recorded yet" })
+  ov.sessions.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
+  ov.sessions.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 2, 4)
+  ov.sessions.frame:Hide()
+
+  function ov:SetSessions(on)
+    self.sessionsOn = on and true or false
+    self.toggle:SetSelected(self.sessionsOn)
+    for _, b in pairs(self.chips) do b:SetShown(not self.sessionsOn) end
+    self.list.frame:SetShown(not self.sessionsOn and self.shown ~= false)
+    self.sessions.frame:SetShown(self.sessionsOn and self.shown ~= false)
+  end
+
   function ov:Rows()
     local rows = O.Rows(A.DB.Get(), UI.Range(), UI.state.char, time(), self.kinds)
     return A.Query.Sort(rows, self.list.sortKey, self.list.sortAsc)
   end
 
   function ov:Refresh()
+    if self.sessionsOn then
+      local rows = A.Sessions.Rows(A.DB.Get(), A.Sessions.SHOW)
+      self.sessions:SetRows(rows)
+      local net, hrs = 0, 0
+      for _, r in ipairs(rows) do net, hrs = net + r.net, hrs + r.hours end
+      footer:SetText(string.format("%d sessions    Net %s    %s    Gold per hour = looted gold + item value at market - repairs",
+        #rows, S.Signed(math.floor(net)), hours(hrs)))
+      return
+    end
     local rows = self:Rows()
     self.list:SetRows(rows)
     local t = O.Totals(rows)
@@ -80,8 +124,10 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
   function ov:Export() return O.CSV(self:Rows()) end
 
   function ov:SetShown(on)
+    self.shown = on
     self.bar:SetShown(on)
-    self.list.frame:SetShown(on)
+    self.list.frame:SetShown(on and not self.sessionsOn)
+    self.sessions.frame:SetShown(on and self.sessionsOn)
   end
   return ov
 end
