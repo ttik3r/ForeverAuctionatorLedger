@@ -1,11 +1,14 @@
--- Sniper page: what is worth buying right now. Hosts, for now:
---   * a placeholder panel (page.scan) where the listings scan will live: it searches the watchlist and
---     shows listings below market value (not built yet);
---   * Restock mode: items you sell well that are short of the stock level and priced at or below a
+-- Sniper page, three modes:
+--   * Snipe (default): the snipe list editor plus the listings scan (Ledger/Sniper.lua). One click on the
+--     Scan button searches one item at the Auction House; listings priced at or below the threshold
+--     (a share of market value, or a fixed maximum) appear in the results table with a Buy button
+--     (commodities ask a second click to confirm the quoted price). Nothing runs on a timer: every
+--     search and every purchase starts from a click handler;
+--   * Restock: items you sell well that are short of the stock level and priced at or below a
 --     share of their market value (Ledger/Restock.lua), as an Auctionator shopping list;
---   * Crafts mode: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
+--   * Crafts: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
 --     materials. Temporary here: it moves to the profession window later.
--- Prices are compared with the market value (Market.ComputeValue), never with your own averages.
+-- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -13,43 +16,30 @@ local C = S.C
 local Q, U, R, M = A.Query, A.Util, A.Restock, A.Market
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
-local SCAN_H = 58
+local EDITOR_H = 158
+local SCAN_H = 52
+local PCT_CHOICES = { 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95 }
+UI.SNIPER_PCT_CHOICES = PCT_CHOICES
+
+local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 
 function UI.CreateSniperPage(parent, ctx)
   local page = { rows = {} }
+  local Sn = A.Sniper
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
-  -- Scan placeholder: the seam for the listings scan. page.scan is the panel to fill.
-  local scan = S.Panel(f)
-  scan:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-  scan:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  scan:SetHeight(SCAN_H)
-  page.scan = scan
-  local scanBtn = S.ActionButton(scan, "Scan", 90, 24, function() end)
-  scanBtn:SetPoint("RIGHT", scan, "RIGHT", -12, 0)
-  scanBtn:SetEnabled(false)
-  page.scanButton = scanBtn
-  local scanTitle = S.Text(scan, S.FONT_NORMAL, "LEFT", C.accent)
-  scanTitle:SetPoint("TOPLEFT", scan, "TOPLEFT", 12, -10)
-  scanTitle:SetText("Scan for deals")
-  local scanText = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
-  scanText:SetPoint("TOPLEFT", scanTitle, "BOTTOMLEFT", 0, -4)
-  scanText:SetPoint("RIGHT", scanBtn, "LEFT", -12, 0)
-  scanText:SetWordWrap(true)
-  scanText:SetText("Coming soon: one click searches your watchlist at the Auction House and lists what is for sale below market value, with the profit after the AH cut.")
-
   local bar = CreateFrame("Frame", nil, f)
-  bar:SetPoint("TOPLEFT", scan, "BOTTOMLEFT", 0, -8)
-  bar:SetPoint("TOPRIGHT", scan, "BOTTOMRIGHT", 0, -8)
+  bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   bar:SetHeight(30)
   local create = S.ActionButton(bar, "Create shopping list", 150, 24, function() page:CreateList() end) -- primary action
   create:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
-  local modes = {}
-  for i, m in ipairs({ { "restock", "Restock" }, { "crafts", "Crafts" } }) do
+  local modes, prev = {}, nil
+  for _, m in ipairs({ { "snipe", "Snipe" }, { "restock", "Restock" }, { "crafts", "Crafts" } }) do
     local b = S.Button(bar, m[2], 70, 24, function() page:SetMode(m[1]) end)
-    if i == 1 then b:SetPoint("LEFT", bar, "LEFT", 0, 0) else b:SetPoint("LEFT", modes.restock, "RIGHT", 4, 0) end
-    modes[m[1]] = b
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", bar, "LEFT", 0, 0) end
+    modes[m[1]], prev = b, b
   end
   page.modes = modes
   local info = S.Text(bar, S.FONT_SMALL, "LEFT", C.muted)
@@ -124,7 +114,398 @@ function UI.CreateSniperPage(parent, ctx)
   clist.frame:Hide()
   page.clist = clist
 
-  local function mode() return UI.Settings().sniperMode == "crafts" and "crafts" or "restock" end
+  -- ## Snipe mode ---------------------------------------------------------------
+  local sn = CreateFrame("Frame", nil, f)
+  sn:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
+  sn:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+  page.snipe = sn
+
+  local function nameOf(id) return M.NameOf(id) or ("Item " .. id) end
+  local function linkOf(id)
+    if not (C_Item and C_Item.GetItemInfo) then return nil end
+    local ok, _, link = pcall(C_Item.GetItemInfo, id)
+    return ok and type(link) == "string" and link or nil
+  end
+  local function say(fs, text, color)
+    fs._t, fs._c = text, color
+    fs:SetText(text and S.Color(text, color or "muted") or "")
+  end
+
+  -- Add row: item box (name, id or shift-clicked link), Add, and the two seeds.
+  local addBar = CreateFrame("Frame", nil, sn)
+  addBar:SetPoint("TOPLEFT", sn, "TOPLEFT", 0, 0)
+  addBar:SetPoint("TOPRIGHT", sn, "TOPRIGHT", 0, 0)
+  addBar:SetHeight(26)
+  local pickedID, settingText -- item id behind a shift-clicked link, valid while the box still shows its name
+  local itemBox = S.SearchBox(addBar, "Item name, id or shift-click an item", function()
+    if not settingText then pickedID = nil end
+  end)
+  itemBox:SetWidth(270)
+  itemBox:SetPoint("LEFT", addBar, "LEFT", 0, 0)
+  itemBox.edit:SetMaxLetters(200)
+  page.itemBox = itemBox
+  local addMsg = S.Text(addBar, S.FONT_SMALL, "LEFT", C.muted)
+
+  local function putLink(link)
+    if type(link) ~= "string" or not itemBox.edit:HasFocus() then return end
+    local id = U.ItemIDFromLink(link)
+    if not id then return end
+    settingText = true
+    itemBox:SetText(U.NameFromLink(link) or tostring(id))
+    settingText = false
+    pickedID = id
+  end
+  if hooksecurefunc then -- a shift-click on an item while the box has focus fills it
+    pcall(hooksecurefunc, "ChatEdit_InsertLink", putLink)
+    pcall(hooksecurefunc, "HandleModifiedItemClick", putLink)
+  end
+
+  -- Item id for what the box holds: a link, a number, an exact client lookup, then the Market search.
+  local function resolve(text)
+    text = trim(text)
+    if pickedID and text ~= "" then return pickedID end
+    if text == "" then return nil, "Type an item name or id, or shift-click an item into the box." end
+    local id = U.ItemIDFromLink(text) or tonumber(text:match("^(%d+)$")) or tonumber(text:match("^item:(%d+)"))
+    if id then return id end
+    if C_Item and C_Item.GetItemIDForItemInfo then
+      local ok, v = pcall(C_Item.GetItemIDForItemInfo, text)
+      if ok and type(v) == "number" then return v end
+    end
+    local db, now = A.DB.Get(), time()
+    local _, ours = M.OurItems(db, now)
+    local found = M.Search(text, ours, H.Keys(), function(it) return M.DisplayName(it, M.NameOf) end, 30)
+    local first
+    for _, it in ipairs(found) do
+      if it.itemID then
+        if (it.displayName or ""):lower() == text:lower() then return it.itemID end
+        first = first or it.itemID
+      end
+    end
+    if first then return first end
+    return nil, "No item called \"" .. text .. "\" is known yet. Shift-click the item into the box instead."
+  end
+
+  local function inList(id)
+    for _, e in ipairs(Sn.List()) do if e.itemID == id then return true end end
+    return false
+  end
+
+  function page:AddItem()
+    local id, why = resolve(itemBox:GetText())
+    if not id then say(addMsg, why, "orange"); return end
+    if inList(id) then say(addMsg, nameOf(id) .. " is already on the list.", "orange"); return end
+    local ok, err = Sn.Add(id)
+    if not ok then say(addMsg, "Could not add: " .. tostring(err), "red"); return end
+    M.RequestName(id)
+    settingText, pickedID = true, nil
+    itemBox:SetText("")
+    settingText = false
+    say(addMsg, "Added " .. nameOf(id) .. ".", "green")
+    self:RefreshSnipe()
+  end
+
+  local function addMany(ids, what)
+    local n = 0
+    for _, id in ipairs(ids) do
+      if not inList(id) and Sn.Add(id) then n = n + 1; M.RequestName(id) end
+    end
+    if #ids == 0 then say(addMsg, "Nothing " .. what .. ".", "orange")
+    else say(addMsg, string.format("Added %d new %s (%d already on the list).", n, n == 1 and "item" or "items", #ids - n), n > 0 and "green" or "muted") end
+    page:RefreshSnipe()
+  end
+
+  local addBtn = S.Button(addBar, "Add", 50, 24, function() page:AddItem() end)
+  addBtn:SetPoint("LEFT", itemBox, "RIGHT", 6, 0)
+  itemBox.edit:HookScript("OnEnterPressed", function() page:AddItem() end)
+  local wlBtn = S.Button(addBar, "Add watchlist", 100, 24, function()
+    addMany(Sn.FromWatchlist(), "pinned on the Market page")
+  end)
+  wlBtn:SetPoint("LEFT", addBtn, "RIGHT", 6, 0)
+  local rsBtn = S.Button(addBar, "Add restock items", 130, 24, function()
+    local ids = {}
+    for _, e in ipairs(Sn.RestockCandidates()) do ids[#ids + 1] = e.itemID end
+    addMany(ids, "to restock: no item you sell often is missing from your stock")
+  end)
+  rsBtn:SetPoint("LEFT", wlBtn, "RIGHT", 6, 0)
+  addMsg:SetPoint("LEFT", rsBtn, "RIGHT", 12, 0)
+  addMsg:SetPoint("RIGHT", addBar, "RIGHT", 0, 0)
+  page.addButton, page.watchlistButton, page.restockButton = addBtn, wlBtn, rsBtn
+
+  -- Snipe list editor.
+  local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
+  local function goldText(copper)
+    local g = copper / 10000
+    return (string.format("%.4f", g):gsub("0+$", ""):gsub("%.$", ""))
+  end
+  local function threshText(e)
+    if e.mode == "max" then return "Max " .. U.CoinsShort(e.max) end
+    return string.format("%.0f%% of value", e.pct * 100)
+  end
+  local function openPct(e, owner)
+    UI.OpenMenu(owner, function(_, root)
+      root:CreateTitle("Buy at or below, % of value")
+      for _, p in ipairs(PCT_CHOICES) do
+        root:CreateRadio(string.format("%.0f%%", p * 100),
+          function() return e.mode ~= "max" and math.abs((e.pct or 0) - p) < 0.001 end,
+          function() Sn.Set(e.itemID, { mode = "pct", pct = p }); page:RefreshSnipe() end)
+      end
+    end)
+  end
+  local function commitMax(e, text)
+    text = trim(text):gsub(",", ".")
+    if text == "" then
+      Sn.Set(e.itemID, { mode = "pct" })
+    else
+      local g = tonumber(text)
+      local copper = g and math.floor(g * 10000 + 0.5)
+      local ok, err = false, "type the maximum price in gold, e.g. 1.5"
+      if copper and copper >= 1 then ok, err = Sn.Set(e.itemID, { mode = "max", max = copper }) end
+      if not ok then say(addMsg, "Max price not set: " .. tostring(err), "red") end
+    end
+    page:RefreshSnipe()
+  end
+  local ecols = {
+    { key = "itemName", title = "Snipe list", weight = 30, firstAsc = true, kind = "item" },
+    { key = "buyAt", title = "Buy at", width = 112, nosort = true, kind = "button",
+      label = threshText, click = openPct },
+    { key = "maxG", title = "Max (gold)", width = 84, nosort = true, kind = "edit", placeholder = "gold",
+      value = function(e) return e.mode == "max" and goldText(e.max) or "" end, commit = commitMax },
+    { key = "value", title = "Market value", width = 110, align = "RIGHT", text = function(e) return money(e.value) end },
+    { key = "thr", title = "Buys up to", width = 100, align = "RIGHT",
+      text = function(e) return e.thr and S.Color(U.CoinsShort(e.thr), "gold") or S.Color("no value", "dim") end },
+    { key = "remove", title = "", width = 76, nosort = true, kind = "button",
+      label = function() return "Remove" end,
+      click = function(e) Sn.Remove(e.itemID); page:RefreshSnipe() end },
+  }
+  local elist = UI.CreateList(sn, ecols, { sortKey = "itemName", sortAsc = true, rowH = 28,
+    onSort = function() page:RefreshSnipe() end,
+    onClick = function(d) ctx.Go("market", tostring(d.itemID)) end,
+    onItemOpen = function(d) ctx.Go("market", tostring(d.itemID)) end,
+    onTooltip = function(d, tip)
+      tip:AddLine(" ")
+      if d.value then
+        tip:AddLine(string.format("Market value %s (14-day median). %s buys listings up to %s per unit.",
+          U.Coins(d.value, true), threshText(d), d.thr and U.Coins(d.thr, true) or "-"), 0.8, 0.8, 0.8, true)
+      else
+        tip:AddLine("No market value yet: the scan skips this item until a price history exists, unless it has a fixed maximum.", 0.8, 0.8, 0.8, true)
+      end
+    end,
+    emptyText = "Your snipe list is empty. Type an item name or shift-click an item into the box above, or add your watchlist or restock items." })
+  elist.frame:SetPoint("TOPLEFT", addBar, "BOTTOMLEFT", 0, -6)
+  elist.frame:SetPoint("TOPRIGHT", addBar, "BOTTOMRIGHT", 0, -6)
+  elist.frame:SetHeight(EDITOR_H)
+  page.elist = elist
+
+  -- Scan panel: the big Scan button, progress and messages.
+  local scan = S.Panel(sn)
+  scan:SetPoint("TOPLEFT", elist.frame, "BOTTOMLEFT", 0, -8)
+  scan:SetPoint("TOPRIGHT", elist.frame, "BOTTOMRIGHT", 0, -8)
+  scan:SetHeight(SCAN_H)
+  page.scan = scan
+  local scanBtn = S.ActionButton(scan, "Scan", 190, 32, function() page:ScanClick() end)
+  scanBtn:SetPoint("LEFT", scan, "LEFT", 10, 0)
+  page.scanButton = scanBtn
+  local scanSummary = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
+  scanSummary:SetPoint("TOPLEFT", scanBtn, "TOPRIGHT", 14, -2)
+  scanSummary:SetPoint("RIGHT", scan, "RIGHT", -12, 0)
+  local scanMsg = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
+  scanMsg:SetPoint("BOTTOMLEFT", scanBtn, "BOTTOMRIGHT", 14, 2)
+  scanMsg:SetPoint("RIGHT", scan, "RIGHT", -12, 0)
+  page.scanMsg = scanMsg
+
+  -- Results table.
+  local buying   -- the hit behind the pending commodity purchase
+  local function pendingFor(h)
+    local p = Sn.Pending()
+    if not (p and buying and h.commodity and h.itemID == p.itemID) then return nil end
+    if buying.auctionID ~= h.auctionID then return nil end
+    return p
+  end
+  local function buyLabel(h)
+    local p = pendingFor(h)
+    if not p then return "Buy" end
+    if p.status == "confirm" then return string.format("Confirm %d\195\151 @ %s", p.qty, U.CoinsShort(p.unitPrice)) end
+    if p.status == "refused" then return "Price rose" end
+    if p.status == "sent" then return "Sent..." end
+    return "Getting price..."
+  end
+  local function buyEnabled(h)
+    local p = Sn.Pending()
+    if not p then return Sn.Ready() end
+    local mine = pendingFor(h)
+    return mine ~= nil and mine.status == "confirm"
+  end
+  function page:BuyClick(h)
+    local p = pendingFor(h)
+    if p then
+      if p.status == "confirm" then
+        local ok, why = Sn.Confirm()
+        if ok then say(scanMsg, "Purchase sent, waiting for the Auction House...", "muted")
+        else say(scanMsg, "Not bought: " .. tostring(why), "red") end
+      end
+      return
+    end
+    local ok, why = Sn.Buy(h, h.qty)
+    if not ok then
+      say(scanMsg, "Not bought: " .. tostring(why), "red")
+    elseif h.commodity then
+      buying = h
+      say(scanMsg, "Getting the current price for " .. h.qty .. " units...", "muted")
+    else
+      say(scanMsg, "Bid placed at the buyout for " .. nameOf(h.itemID) .. ".", "muted")
+    end
+    self:RefreshScan()
+  end
+
+  local function pctText(h)
+    local good = h.unitPrice <= h.threshold
+    return S.Color(string.format("%.0f%%", h.pctOfValue * 100), good and "green" or "orange")
+  end
+  local rcols = {
+    { key = "itemName", title = "Item", weight = 28, firstAsc = true, kind = "item" },
+    { key = "unitPrice", title = "Unit price", width = 84, align = "RIGHT", firstAsc = true,
+      text = function(h) return U.CoinsShort(h.unitPrice) end },
+    { key = "pctOfValue", title = "% of value", width = 96, align = "RIGHT", firstAsc = true, text = pctText },
+    { key = "qty", title = "Qty", width = 50, align = "RIGHT", text = function(h) return tostring(h.qty) end },
+    { key = "estProfitUnit", title = "Profit / unit", width = 100, align = "RIGHT", text = function(h) return S.Signed(h.estProfitUnit) end },
+    { key = "estProfit", title = "Profit total", width = 100, align = "RIGHT", text = function(h) return S.Signed(h.estProfit) end },
+    { key = "buy", title = "", width = 150, nosort = true, kind = "button",
+      label = buyLabel, enabled = buyEnabled, click = function(h) page:BuyClick(h) end },
+    { key = "cancel", title = "", width = 66, nosort = true, kind = "button",
+      label = function(h) return pendingFor(h) and "Cancel" or nil end,
+      click = function()
+        Sn.CancelPurchase(); buying = nil
+        say(scanMsg, "Purchase cancelled.", "muted")
+        page:RefreshScan()
+      end },
+  }
+  local rlist = UI.CreateList(sn, rcols, { sortKey = "pctOfValue", sortAsc = true, rowH = 28,
+    onSort = function() page:RefreshScan() end,
+    onClick = function(h) ctx.Go("market", tostring(h.itemID)) end,
+    onItemOpen = function(h) ctx.Go("market", tostring(h.itemID)) end,
+    onTooltip = function(h, tip)
+      tip:AddLine(" ")
+      tip:AddLine(string.format("Market value %s, you pay %s per unit (%.0f%%). After the %.0f%% AH cut: %s per unit, %s for %d.",
+        U.Coins(h.value, true), U.Coins(h.unitPrice, true), h.pctOfValue * 100, A.Sniper.CUT * 100,
+        U.Coins(h.value - math.floor(h.value * A.Sniper.CUT) - 0, true), U.Coins(h.estProfit, true), h.qty), 0.8, 0.8, 0.8, true)
+      tip:AddLine(h.commodity and "Commodity: Buy quotes the price, a second click confirms it."
+        or "Single auction: Buy pays the buyout at once.", 0.6, 0.6, 0.6, true)
+    end,
+    emptyText = "" })
+  rlist.frame:SetPoint("TOPLEFT", scan, "BOTTOMLEFT", 0, -6)
+  rlist.frame:SetPoint("BOTTOMRIGHT", sn, "BOTTOMRIGHT", 0, 0)
+  page.rlist = rlist
+
+  function page:ScanState()
+    local st = Sn.Status()
+    local n = #Sn.List()
+    if not st.open then return "Open the Auction House", false end
+    if n == 0 then return "Scan", false end
+    if st.running then
+      if st.throttled then return "Throttled", true end
+      if st.awaiting then return "Waiting...", true end
+      return string.format("Scan %d/%d", st.index, st.total), true
+    end
+    if st.done then return "Done \226\128\148 rescan", true end
+    return "Scan", true
+  end
+
+  -- One click = one Step (the scan starts on the first click). Called from the button's click only.
+  function page:ScanClick()
+    local st = Sn.Status()
+    if not st.running then
+      local ok, why = Sn.Start()
+      if not ok then say(scanMsg, tostring(why), "red"); self:RefreshScan(); return end
+      buying = nil
+    end
+    local ok, why = Sn.Step()
+    if ok then say(scanMsg, nil)
+    elseif why == "done" then say(scanMsg, "Scan finished.", "muted")
+    elseif why == "throttled" then say(scanMsg, "The Auction House is busy, click again in a moment.", "orange")
+    elseif why == "waiting for results" then say(scanMsg, "Still waiting for the last search, click again in a moment.", "orange")
+    else say(scanMsg, tostring(why), "red") end
+    self:RefreshScan()
+  end
+
+  function page:RefreshScan()
+    if not A.DB.ready then return end
+    local label, enabled = self:ScanState()
+    scanBtn:SetLabel(label)
+    scanBtn:SetEnabled(enabled)
+    local st = Sn.Status()
+    if not Sn.Pending() then buying = nil end
+    local hits = Sn.Hits()
+    for _, h in ipairs(hits) do h.itemName = nameOf(h.itemID) end
+    Q.Sort(hits, rlist.sortKey, rlist.sortAsc)
+    self.hits = hits
+    rlist:SetRows(hits)
+    if st.total > 0 then
+      scanSummary:SetText(string.format("%d of %d items searched, %d %s%s%s", st.scanned + st.failed, st.total, #hits,
+        #hits == 1 and "listing" or "listings",
+        st.skipped > 0 and (", " .. st.skipped .. " skipped (no market value)") or "",
+        st.failed > 0 and (", " .. st.failed .. " failed") or ""))
+    else
+      scanSummary:SetText("Each click searches one item on the list. Hits show below.")
+    end
+    local empty
+    if not st.open then empty = "Open the Auction House to scan. The snipe list can be edited anywhere."
+    elseif #Sn.List() == 0 then empty = "Add items to the snipe list first."
+    elseif st.total == 0 then empty = "Click Scan: each click searches one item from the list."
+    elseif st.done then empty = "No listings at or below your thresholds. Click Scan to search again."
+    else empty = "No listings below your thresholds yet. Keep clicking Scan." end
+    rlist:SetEmptyText(empty)
+    rlist.empty:SetShown(#hits == 0)
+  end
+
+  function page:EditorRows()
+    local rows = {}
+    for _, e in ipairs(Sn.List()) do
+      e.itemName = nameOf(e.itemID)
+      e.link = linkOf(e.itemID)
+      e.value = M.FairPrice(e.itemID)
+      e.thr = Sn.Threshold(e.itemID)
+      rows[#rows + 1] = e
+    end
+    return Q.Sort(rows, elist.sortKey, elist.sortAsc)
+  end
+
+  function page:RefreshSnipe()
+    if not A.DB.ready then return end
+    local rows = self:EditorRows()
+    self.entries = rows
+    elist:SetRows(rows)
+    self:RefreshScan()
+  end
+
+  S.OnSkin(function() say(scanMsg, scanMsg._t, scanMsg._c); say(addMsg, addMsg._t, addMsg._c) end) -- colour codes live in the text
+
+  -- Engine events (search results, purchases, AH open/close).
+  local hadPending
+  Sn.OnUpdate(function(kind)
+    if kind == "purchase" then
+      local p = Sn.Pending()
+      if p and p.status == "refused" then say(scanMsg, "Price went up, not bought.", "red")
+      elseif p and p.status == "confirm" then
+        say(scanMsg, string.format("Price quoted: %d units for %s. Click Confirm to buy.", p.qty, U.Coins(p.totalPrice, true)), "gold")
+      elseif not p and hadPending then say(scanMsg, "Purchase failed or cancelled, nothing bought.", "orange") end
+      hadPending = p ~= nil
+    elseif kind == "bought" then
+      hadPending = false
+      say(scanMsg, "Bought. Scan again to refresh the listings.", "green")
+    elseif kind == "closed" then
+      say(scanMsg, "The Auction House closed: scan stopped.", "orange")
+    elseif kind == "done" then
+      say(scanMsg, string.format("Scan finished: %d %s.", #Sn.Hits(), #Sn.Hits() == 1 and "listing" or "listings"), "muted")
+    end
+    if f:IsShown() then page:RefreshScan() end
+  end)
+  A.Events.Register("GET_ITEM_INFO_RECEIVED", function() if f:IsShown() and M.waiting then M.waiting = false; page:RefreshSnipe() end end)
+  A.Events.Register("ITEM_DATA_LOAD_RESULT", function() if f:IsShown() and M.waiting then M.waiting = false; page:RefreshSnipe() end end)
+
+  local function mode()
+    local m = UI.Settings().sniperMode
+    return (m == "restock" or m == "crafts") and m or "snipe"
+  end
 
   function page:SetMode(m)
     UI.Settings().sniperMode = m
@@ -192,11 +573,18 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:Refresh()
     if not A.DB.ready then return end
-    local crafts = mode() == "crafts"
-    list.frame:SetShown(not crafts)
+    local m = mode()
+    local crafts = m == "crafts"
+    sn:SetShown(m == "snipe")
+    list.frame:SetShown(m == "restock")
     clist.frame:SetShown(crafts)
-    modes.restock:SetSelected(not crafts)
-    modes.crafts:SetSelected(crafts)
+    create:SetShown(m ~= "snipe")
+    for k, b in pairs(modes) do b:SetSelected(k == m) end
+    if m == "snipe" then
+      info:SetText("Searches the Auction House for each item on the list, one click per item, and shows listings at or below your price: a share of the market value (14-day median) or a fixed maximum.")
+      self:RefreshSnipe()
+      return
+    end
     if crafts then
       self.rows = self:CraftRows()
       clist:SetRows(self.rows)
@@ -231,6 +619,7 @@ function UI.CreateSniperPage(parent, ctx)
   end
 
   function page:CreateList()
+    if mode() == "snipe" then return end
     if mode() == "crafts" then return self:CreateCraftList() end
     if #self.rows == 0 then return end
     local specs = {}
@@ -248,6 +637,12 @@ function UI.CreateSniperPage(parent, ctx)
   function page:Export()
     if not A.DB.ready then return end
     local lines = {}
+    if mode() == "snipe" then
+      for _, h in ipairs(Sn.Hits()) do
+        lines[#lines + 1] = { nameOf(h.itemID), h.unitPrice, h.pctOfValue and string.format("%.1f", h.pctOfValue * 100) or "", h.qty, h.estProfitUnit, h.estProfit }
+      end
+      return Q.CSV({ "Item", "Unit price", "% of value", "Qty", "Profit per unit", "Profit total" }, lines)
+    end
     if mode() == "crafts" then
       for _, c in ipairs(self:CraftRows()) do
         lines[#lines + 1] = { c.itemName, c.cost, c.sell, c.profit, c.margin and string.format("%.1f", c.margin * 100) or "",

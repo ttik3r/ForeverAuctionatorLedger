@@ -9,9 +9,11 @@ local HEADER_H = 24
 local PAD = 8
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
--- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar".
+-- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar", "button", "edit".
 -- col: key, title, weight | width, align, kind, firstAsc, nosort, text(row) -> string,
--- badge(row) -> kind key, values(row) -> numbers, value(row) -> 0..1 (bar).
+-- badge(row) -> kind key, values(row) -> numbers, value(row) -> 0..1 (bar),
+-- button: label(row) -> text (nil hides it), click(row, button), enabled(row) -> bool;
+-- edit: value(row) -> text, commit(row, text) after Enter or focus loss, placeholder.
 local function relayout(list, row)
   if not row.cells then return end
   for i, col in ipairs(list.columns) do
@@ -46,6 +48,25 @@ local function makeCell(list, row, col)
     cell.fs = S.Text(f, S.FONT_SMALL, "RIGHT")
     cell.fs:SetPoint("RIGHT", f, "RIGHT", 0, 0)
     cell.fs:SetWidth(34)
+  elseif kind == "button" then
+    cell.btn = S.Button(f, "", 60, 22, function(b)
+      if row.data and col.click then col.click(row.data, b) end
+    end)
+    cell.btn:SetPoint("LEFT", f, "LEFT", 0, 0)
+    cell.btn:SetPoint("RIGHT", f, "RIGHT", -2, 0)
+  elseif kind == "edit" then
+    cell.edit = S.SearchBox(f, col.placeholder or "")
+    cell.edit:SetPoint("LEFT", f, "LEFT", 0, 0)
+    cell.edit:SetPoint("RIGHT", f, "RIGHT", -2, 0)
+    local function commit()
+      local text = cell.edit:GetText()
+      if row.data and text ~= cell.shown and col.commit then
+        cell.shown = text
+        col.commit(row.data, text)
+      end
+    end
+    cell.edit.edit:HookScript("OnEnterPressed", function(e) commit(); e:ClearFocus() end)
+    cell.edit.edit:HookScript("OnEditFocusLost", commit)
   else
     cell.fs = S.Text(f, S.FONT, col.align or "LEFT")
     cell.fs:SetPoint("LEFT", f, "LEFT", 0, 0)
@@ -63,6 +84,16 @@ local function fillCell(cell, col, data)
     cell.badge:SetKind(col.badge(data))
   elseif kind == "spark" then
     cell.spark:SetData(col.values(data))
+  elseif kind == "button" then
+    local label = col.label(data)
+    cell.btn:SetShown(label ~= nil and label ~= false)
+    if label then
+      cell.btn:SetLabel(label)
+      cell.btn:SetEnabled(col.enabled == nil or col.enabled(data) and true or false)
+    end
+  elseif kind == "edit" then
+    cell.shown = col.value(data) or ""
+    cell.edit:SetText(cell.shown)
   elseif kind == "bar" then
     local v = col.value(data)
     cell.bar:SetShown(v ~= nil)
