@@ -1,6 +1,6 @@
 -- Ledger helper in the game's own profession window (Blizzard_Professions, load on demand):
---  * an "Open in Ledger" button in the section header that opens our window on the output item;
---  * a small Ledger section under the recipe (see Ledger/CraftStats.lua for the numbers and tag rules).
+-- one line on the form's Track Recipe row with the item's sales, market value and a verdict; click opens
+-- the item in our window (see Ledger/CraftStats.lua for the numbers and tag rules).
 -- Taint rules: only secure hooks on Blizzard methods and EventRegistry callbacks, our own frames
 -- parented to theirs, no field written onto a Blizzard frame. Every Blizzard access is guarded: when
 -- the client differs from retail the helper just does not show. Setting: settings.profHelper (default on).
@@ -98,21 +98,44 @@ end
 
 local ROW_H = 18
 
--- One compact line, no box: icon, gold "Ledger", a short summary of the chosen stats, the verdict tag and an
--- Open button. It sits just above the form's bottom row (the "Track Recipe" checkbox) and never grows upward
--- into Mastercraft's section; hovering it shows every line in a tooltip.
-local function build(form)
-  local f = CreateFrame("Frame", nil, form)
-  f:SetFrameLevel((form:GetFrameLevel() or 1) + 5)
+-- Where the line goes: the bottom row of the form, left of the "Track Recipe" checkbox, a strip no
+-- addon we know of draws into (Mastercraft's section sits above that row and can fill everything up to
+-- the reagents). Without the checkbox: the same row, leaving the usual room for it on the right.
+local function rectIn(frame, form)
+  local ok, l, b, w, h = pcall(frame.GetRect, frame)
+  if not (ok and l and b and w and h) then return end
+  local okS, s = pcall(frame.GetEffectiveScale, frame)
+  local okF, fs = pcall(form.GetEffectiveScale, form)
+  local k = (okS and okF and s and fs and fs > 0) and s / fs or 1
+  return l * k, b * k, w * k, h * k
+end
+
+-- Returns y (bottom offset from the form's bottom edge) and right (offset from the form's left edge).
+function PH.Spot(form)
+  local fl, fb, fw = rectIn(form, form)
   local track = form.TrackRecipeCheckbox or form.TrackRecipeCheckBox
-  local lift = 30 -- the checkbox row is there on the clients we know of, even when we can't find it by name
-  if track and track.GetHeight then
-    local okH, h = pcall(track.GetHeight, track)
-    if okH and h and h > 0 then lift = 6 + h + 2 end
+  local tl, tb, _, th
+  if track then tl, tb, _, th = rectIn(track, form) end
+  if fl and tl and tl > fl then
+    return tb - fb + (th - ROW_H) / 2, tl - fl - 8
   end
+  return 8, (fw or 400) - 130
+end
+
+local function place(f, form)
+  local y, right = PH.Spot(form)
+  f:ClearAllPoints()
+  f:SetPoint("BOTTOMLEFT", form, "BOTTOMLEFT", 8, y)
+  f:SetPoint("BOTTOMRIGHT", form, "BOTTOMLEFT", right, y)
+end
+
+-- One compact line, no box: icon, gold "Ledger", a short summary of the chosen stats and the verdict tag,
+-- on the Track Recipe row (PH.Spot). Click opens the item in the Ledger; hover shows every line.
+local function build(form)
+  local f = CreateFrame("Button", nil, form)
+  f:SetFrameLevel((form:GetFrameLevel() or 1) + 5)
   f:SetHeight(ROW_H)
-  f:SetPoint("BOTTOMLEFT", form, "BOTTOMLEFT", 8, lift)
-  f:SetPoint("BOTTOMRIGHT", form, "BOTTOMRIGHT", -8, lift)
+  place(f, form)
   f.icon = f:CreateTexture(nil, "ARTWORK")
   f.icon:SetSize(14, 14)
   f.icon:SetPoint("LEFT", f, "LEFT", 0, 0)
@@ -121,10 +144,11 @@ local function build(form)
   f.title = S.Text(f, S.FONT_NORMAL, "LEFT", S.C.gold)
   f.title:SetPoint("LEFT", f.icon, "RIGHT", 4, 0)
   f.title:SetText("Ledger")
-  f.open = S.Button(f, "Open", 58, 18, function() UI.OpenItem(state.itemID) end)
-  f.open:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+  f:SetScript("OnClick", function() UI.OpenItem(state.itemID) end)
+  f:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+  f:GetHighlightTexture():SetVertexColor(1, 0.82, 0, 0.08)
   f.tag = S.Text(f, S.FONT_SMALL, "RIGHT")
-  f.tag:SetPoint("RIGHT", f.open, "LEFT", -6, 0)
+  f.tag:SetPoint("RIGHT", f, "RIGHT", 0, 0)
   f.summary = S.Text(f, S.FONT_SMALL, "LEFT")
   f.summary:SetPoint("LEFT", f.title, "RIGHT", 8, 0)
   f.summary:SetPoint("RIGHT", f.tag, "LEFT", -8, 0)
@@ -141,7 +165,7 @@ local function build(form)
     GameTooltip:SetText("Ledger", 0.4, 0.8, 1)
     for _, l in ipairs(self.lines) do GameTooltip:AddDoubleLine(l[1], l[2], 0.75, 0.75, 0.75, 1, 1, 1) end
     if self.tagText and self.tagText ~= "" then GameTooltip:AddLine(self.tagText) end
-    GameTooltip:AddLine("Open: this item in the ledger's Market view", 0.6, 0.6, 0.6)
+    GameTooltip:AddLine("Click to open this item in the Ledger's Market view", 0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
   f:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -205,6 +229,7 @@ local function update(form)
   end
   section.summary:SetText(table.concat(parts, S.Color("  ·  ", "muted")))
   section.lines, section.tagText = lines, tagText
+  place(section, form)
   section:Show()
 end
 
