@@ -66,3 +66,15 @@ No duration is stored. No link to the later outcome.
 | Failures | `failures` | `depositLost` = deposit share of the paired imported posting, else nil |
 
 `char = character .. "-" .. realm`, `house = realm .. "-" .. faction`. Every imported record has `src="journalator"` and `key` (hash of kind, time, item, count, amounts, character, plus an occurrence number per store); keys are kept in `AHLEDGER_DB.importedKeys`. A record is also skipped when one of our own native records matches (sale/purchase: item, qty, amount within 2h; failure: item, qty, kind within 2h; posting: item, qty, deposit within 5 min), each native record absorbing one import.
+
+## Other activity (non-AH gold)
+Same decoded store, same `source` table on every entry. Imported into `AHLEDGER_DB.other` (`src="journalator"`, `key`, `imp`); key = hash of kind, time, amount, source text, character + occurrence. A record is skipped when one of our own `other` records has the same char, kind and amount within 60 s (each absorbing one).
+| Journalator list | Fields used | Ours |
+|---|---|---|
+| `Questing` | `questName`, `rewardMoney`, `time` | `quest`, +rewardMoney, source = questName (0 gold ignored) |
+| `LootContainers` | `name`, `money`, `time` | `loot`, +money, source = name (0 gold ignored) |
+| `BasicMailReceived` | `sender`, `subject`, `money`, `cod`, `time` | `mail` via `Other.MailTake(.., "all")`: +money, -cod |
+| `BasicMailSent` | `recipient`, `subject`, `money`, `cod`, `sendCost`, `time` | `mail` via `Other.MailSend`: -money (no COD), -postage |
+| `Trades` | `player`, `moneyIn`, `moneyOut`, `itemsIn`, `itemsOut`, `time` | `trade`, +moneyIn / -moneyOut, source = player, itemCount = item list length |
+
+Other lists (`Vendoring`, `TrainingCosts`, `Taxis`, `VendorRepairs`, `WoWTokens`, `CraftingOrders*`, `Fulfilling`, `MissionTables`, `TradingPostVendoring`, any unknown) are counted as "not tracked" entries in the summary.

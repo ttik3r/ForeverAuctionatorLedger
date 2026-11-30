@@ -54,16 +54,18 @@ local function stripPostings(map, id, db, counts)
   end
 end
 
--- Remove everything the last logged import added. Returns { sales, purchases, failures, postings,
+-- Remove everything the last logged import added. Returns { sales, purchases, failures, postings, other,
 -- entry } or nil when there is nothing to undo.
 function L.Undo(db)
   local entry = L.Last(db)
   if not entry then return nil end
   db.importedKeys = db.importedKeys or {}
-  local counts = { sales = 0, purchases = 0, failures = 0, postings = 0, entry = entry }
+  local counts = { sales = 0, purchases = 0, failures = 0, postings = 0, other = 0, entry = entry }
   for _, name in ipairs({ "sales", "purchases", "failures" }) do strip(db[name], entry.id, db, counts, name) end
   stripPostings(db.postings, entry.id, db, counts)
+  strip(db.other or {}, entry.id, db, counts, "other")
   for _, m in pairs(db.archive or {}) do
+    if m.other then strip(m.other, entry.id, db, counts, "other") end
     for _, name in ipairs({ "sales", "purchases", "failures" }) do strip(m[name], entry.id, db, counts, name) end
     stripPostings(m.postings, entry.id, db, counts)
   end
