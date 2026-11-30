@@ -75,6 +75,40 @@ function IS.Compute(db, item, startT)
   return S
 end
 
+-- Units sold and lost (expired + cancelled) per item since startT (nil = all time), from one pass
+-- over the records of the range instead of one ItemStats.Compute per item. Records are matched the
+-- way Market.RecMatches does: by item id, and records without an id by name. Returns
+-- { sold = fn(itemID, name) -> units, lost = fn(itemID, name) -> units }.
+function IS.SoldLostByItem(db, startT)
+  db = A.Archive.View(db, startT)
+  local Q = A.Query
+  local byID, byName = {}, {} -- byName: records that carry no item id
+  local function add(r, field)
+    local id = r.itemID or A.Util.ItemIDFromLink(r.link)
+    local e
+    if id then
+      e = byID[id]
+      if not e then e = { sold = 0, lost = 0 }; byID[id] = e end
+    elseif r.itemName then
+      e = byName[r.itemName]
+      if not e then e = { sold = 0, lost = 0 }; byName[r.itemName] = e end
+    else
+      return
+    end
+    e[field] = e[field] + (r.qty or 0)
+  end
+  for _, r in ipairs(Q.Filter(db.sales, { start = startT }, nil, nil)) do add(r, "sold") end
+  for _, r in ipairs(Q.Filter(db.failures, { start = startT }, nil, nil)) do add(r, "lost") end
+  local function get(field)
+    return function(itemID, name)
+      local a = itemID and byID[itemID]
+      local b = name and byName[name]
+      return (a and a[field] or 0) + (b and b[field] or 0)
+    end
+  end
+  return { sold = get("sold"), lost = get("lost") }
+end
+
 -- Evenly bucket values down to at most n (bucket averages), order kept.
 function IS.Downsample(values, n)
   local c = #values

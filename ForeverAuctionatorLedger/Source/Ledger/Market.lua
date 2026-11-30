@@ -55,7 +55,16 @@ local function recItemID(r) return r.itemID or U.ItemIDFromLink(r.link) end
 
 -- Items we have records for: map key -> { key, itemID, name, link, sold30, lastT }, plus list.
 -- Records with only a name join the item id seen elsewhere under the same name.
+-- Cached per data version and `now`: the map and list are shared, callers must not modify them.
 function M.OurItems(db, now)
+  local r = A.Data.Memo(db, "ours" .. tostring(now), function()
+    local map, order = M.BuildOurItems(db, now)
+    return { map, order }
+  end)
+  return r[1], r[2]
+end
+
+function M.BuildOurItems(db, now)
   db = A.Archive.View(db, nil)
   local lists = { db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db, nil, true) }
   local nameToID = {}
@@ -138,13 +147,66 @@ function M.RecMatches(r, item, baseName)
   return name ~= nil and r.itemName == name
 end
 
+-- Per-list record index for ItemRecords, valid for one data version and list length: records by
+-- item id, by name, and the ones without any item id by name. Built in one pass, so looking up an
+-- item costs its own records, not the whole list.
+local indexes = setmetatable({}, { __mode = "k" })
+local function indexOf(list)
+  local n, v = #list, A.Data.version
+  local ix = indexes[list]
+  if ix and ix.v == v and ix.n == n then return ix end
+  local byID, byName, noID = {}, {}, {}
+  for i = 1, n do
+    local r = list[i]
+    local id = recItemID(r)
+    local name = r.itemName
+    if id then
+      local l = byID[id]
+      if l then l[#l + 1] = r else byID[id] = { r } end
+    end
+    if name then
+      local l = byName[name]
+      if l then l[#l + 1] = r else byName[name] = { r } end
+      if not id then
+        l = noID[name]
+        if l then l[#l + 1] = r else noID[name] = { r } end
+      end
+    end
+  end
+  ix = { v = v, n = n, list = list, byID = byID, byName = byName, noID = noID }
+  indexes[list] = ix
+  return ix
+end
+
+-- Records of list that RecMatches the item, in list order (unfiltered by time or character).
+local function matching(list, item, name)
+  local ix = indexOf(list)
+  if not item.itemID then
+    return name ~= nil and ix.byName[name] or {}
+  end
+  local a, b = ix.byID[item.itemID], name ~= nil and ix.noID[name] or nil
+  if not b then return a or {} end
+  if not a then return b end
+  if not ix.pos then
+    ix.pos = {}
+    for i = 1, ix.n do ix.pos[ix.list[i]] = i end
+  end
+  local out = {}
+  for i = 1, #a do out[i] = a[i] end
+  for i = 1, #b do out[#out + 1] = b[i] end
+  local pos = ix.pos
+  table.sort(out, function(x, y) return pos[x] < pos[y] end)
+  return out
+end
+
 -- Our records for an item at or after startT: { sales, purchases, failures }.
 function M.ItemRecords(db, item, startT, baseName)
   db = A.Archive.View(db, startT)
+  local name = baseName or item.name
   local function pick(list)
     local out = {}
-    for _, r in ipairs(list or {}) do
-      if (not startT or (r.t or 0) >= startT) and not Q.IsIgnored(r.char) and M.RecMatches(r, item, baseName) then out[#out + 1] = r end
+    for _, r in ipairs(matching(list or {}, item, name)) do
+      if (not startT or (r.t or 0) >= startT) and not Q.IsIgnored(r.char) then out[#out + 1] = r end
     end
     return out
   end

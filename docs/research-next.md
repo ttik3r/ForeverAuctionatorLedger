@@ -232,6 +232,24 @@ Within the one-purchase-per-hardware-event rule (ForeverFlip `Bindings.xml`, aux
 - Hardcore: no date or trade/mail/AH rules published yet ([Blizzard](https://worldofwarcraft.blizzard.com/en-us/news/24302070)). Enclosed ecosystem; dead characters can transfer to another ruleset. Classic precedent: dead HC characters move one-way and are never deleted; optional Self-Found blocks trade, AH and most mail. For us: ruleset in the market key now; later mark dead characters (frozen, separate from live net worth) and re-key on transfer once rules are out; recorders must tolerate no AH or mail.
 - Feature ideas: phase markers on candles (built-in dates + user markers), 7-day before/after compare per watched item, a preset raid stockpile list with owned-across-alts gap and cost, spike/crash flag vs 14-day median.
 
+## Performance
+
+Benchmark: `lua5.1 scripts/bench.lua` builds a synthetic heavy year (40k postings, 25k sales, 5k purchases, 10k failures, 20k other records, candles for 2,000 items x 365 days) and times the hot paths in plain Lua 5.1 (the game's Lua is slower by a constant factor; the ratios hold). Before = the base commit, after = indexes and caches (docs/design.md, "Caching"); the data now carries the AH tag, Blackwater candles and itemID grouping.
+
+| Path | Before | After |
+|---|---|---|
+| RefreshAHPanel (after a record, cold caches) | ~720 ms | 37 ms |
+| Desk refresh (7d) | ~1.4 s | 0.19 s |
+| Q.Items all | ~30 s | 82 ms |
+| Stats.Compute all | ~31 s | 1.09 s |
+| StatsMore.Overview 7d | ~23 s | 0.18 s |
+| Sniper.RestockCandidates | ~90 s | 17 ms |
+| Restock.Candidates (Q.Items 30d + FairPrice) | ~17 s | 42 ms |
+
+Limits enforced by the bench: RefreshAHPanel < 100 ms, Q.Items all < 1 s, RestockCandidates < 2 s. `tests/perf.lua` guards the asymptotics on every test run.
+
+SavedVariables: 69 MB serialized (candles 45 MB, postings 11 MB, sales 7 MB). One-sample candles store `{c, n, a}` instead of six fields: on this synthetic year (one sample on 1 day in 6) candles shrink from 49.1 MB to 45.4 MB (8%); real savings follow the share of one-sample days. Loading 100k statements takes ~2.6 s; the file size is still dominated by candles, so `settings.candleDays` is the lever for more.
+
 ## Not building
 
 Posting/undercut automation (needs hardware clicks, Auctionator covers it); realm price feeds or desktop sync; Discord or off-game alerts; bank/mail/vendor automation; combat-log tracking (closed in Midnight); retail-only Warband bank. Sold alerts and heatmaps: no demand found.

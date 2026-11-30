@@ -243,13 +243,17 @@ function S.RestockCandidates(opts)
   local ok, _, order = pcall(A.Market.OurItems, db, t)
   if not ok or type(order) ~= "table" then return {} end
   local startT = A.ItemStats.StartT("30d", t)
+  local okAgg, agg = pcall(A.ItemStats.SoldLostByItem, db, startT)
+  if not okAgg then return {} end
   local rows = {}
   for _, it in ipairs(order) do
     if isID(it.itemID) then
-      local ok2, st = pcall(A.ItemStats.Compute, db, { itemID = it.itemID, name = it.name }, startT)
-      if ok2 and st and st.rate and st.rate >= minRate and (st.soldQty or 0) >= minSold
+      local sold, lost = agg.sold(it.itemID, it.name), agg.lost(it.itemID, it.name)
+      local posted = sold + lost
+      local rate = posted > 0 and sold / posted or nil
+      if rate and rate >= minRate and sold >= minSold
         and not A.Inventory.Owned(db, it.itemID, t, A.Util.Char()) then
-        rows[#rows + 1] = { itemID = it.itemID, soldQty = st.soldQty, rate = st.rate }
+        rows[#rows + 1] = { itemID = it.itemID, soldQty = sold, rate = rate }
       end
     end
   end

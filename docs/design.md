@@ -168,6 +168,16 @@ Auctionator keeps only a daily low and high per item, for 21 days by default. To
 - Charts use our candle when it has n ≥ 2 (`Market.Series` sets open/close/high/low/samples; the line chart plots close), else fall back to Auctionator's low/high range bar and daily low. Candle mode draws wick + body (green close >= open). Candle quality depends on how often Auctionator scans in a day: show the sample count in the hover tooltip.
 - Our own sales are real trade prices: overlay them as markers, and offer a "your trades" line.
 
+## Caching (query indexes)
+Everything that rescans the records is cached per data version; benchmark numbers are in docs/research-next.md "Performance".
+- Data version: `A.Data.version` rises on every `A.Data.Changed()` and on `A.Data.Invalidate()` (no listeners; `Archive.Invalidate` calls it). Recorders, imports, import undo, archive run / restore, cost overrides and settings that change what a query returns all call `Changed`; code that edits records directly must call it too. `Posting.Add`, `OnCreated` and the stale drop call it.
+- `A.Data.Memo(db, key, build)` keeps one value per db and key until the version or `db.nextId` changes (every new record takes an id, so a missed `Changed` after a recorded record still invalidates). Cached values are shared and read-only. Used for the posting lists (`Query.PostingList`, one list per archive reach and imported flag), the open-posting state index (`Query.OpenPostings`: open listings, listed quantity, units on the AH per character) and `Market.OurItems`.
+- Per-item record lists: `Market.ItemRecords` reads a per-list index (records by item id, by name, and id-less records by name) built once per data version and list length, so `Cost.Basis`, `ItemStats.Compute` and the item tooltips cost the item's own records, not the whole history. Matching stays `Market.RecMatches`.
+- Time cuts: the sales, purchases and failures lists and the posting list are time-sorted (recorded in order; the archive view merges months oldest first; `Query.SortByTime` re-sorts after an import or restore). `Query.Filter` checks sortedness once per version and list, bisects to the range start / stop and does not visit older records; an unsorted list falls back to a full scan with the same answer.
+- `Query.Activity(db, range, char, now, extra, limit)` returns only the newest `limit` events (`Query.FilterNewest` walks each list from its newest end, extending through equal times). The AH panel asks for as many rows as it shows, the Desk for 100.
+- Restock: `Sniper.RestockCandidates` takes sold and lost units per item from one pass (`ItemStats.SoldLostByItem`) instead of a `Compute` per item.
+- Tests: `tests/perf.lua` asserts these with field-read counters on scaled data (no wall-clock times); `scripts/bench.lua` runs the full-size synthetic year and exits 1 when RefreshAHPanel >= 100 ms, Q.Items all >= 1 s or RestockCandidates >= 2 s.
+
 ## UI v2: Trading desk (chosen 2026-11-29)
 Blizzard window frame and buttons outside (native feel); our own skin inside.
 

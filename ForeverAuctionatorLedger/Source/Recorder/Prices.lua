@@ -1,7 +1,8 @@
 -- Own price recorder: after every Auctionator scan (RegisterForDBUpdate) sample the
 -- current price of tracked items and fold it into per-day candles
 -- AHLEDGER_DB.candles[itemKey][day] = { o, h, l, c, n, a } (home faction data); samples taken while a
--- Blackwater AH is open go to AHLEDGER_DB.candlesBW with the same shape. Days use the Market
+-- Blackwater AH is open go to AHLEDGER_DB.candlesBW with the same shape. A one-sample candle (n = 1) stores
+-- only { c, n, a } (open, high and low all equal the close; saves half the file). Days use the Market
 -- numbering (Auctionator's day 0). Passes run in batches across frames; an update
 -- that fires during a pass schedules exactly one more pass.
 local A = AHLedger
@@ -60,9 +61,10 @@ function P.Fold(candles, key, day, price, avail)
     return c
   end
   if not c then
-    c = { o = price, h = price, l = price, c = price, n = 1 }
+    c = { c = price, n = 1 }
     byDay[day] = c
   else
+    if not c.h then c.o, c.h, c.l = c.c, c.c, c.c end -- a compact one-sample candle gets its fields back
     if price > c.h then c.h = price end
     if price < c.l then c.l = price end
     c.c = price

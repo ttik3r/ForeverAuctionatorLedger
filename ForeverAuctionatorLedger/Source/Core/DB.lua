@@ -17,7 +17,7 @@ local function defaults()
     soldNotices = {},  -- {itemName, t, char}
     seenMail = {},     -- [key] = t
     pendingPurchase = {}, -- {t, event, char}
-    candles = {},      -- [itemKey][day] = {o, h, l, c, n, a}, see Recorder/Prices
+    candles = {},      -- [itemKey][day] = {o, h, l, c, n, a} (n = 1: only c, n, a), see Recorder/Prices
     candlesBW = {},    -- same shape, samples taken at a Blackwater AH
     importedKeys = {}, -- [key] = true, records imported from Journalator
     recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p }, see Ledger/Crafting
@@ -298,6 +298,19 @@ function DB.MigrateAH(db)
   end
 end
 
+-- One-sample candles (n = 1) have o = h = l = c; only c and n are stored (Recorder/Prices keeps new
+-- ones that way and restores the fields when a second sample arrives). Returns candles compacted.
+-- Idempotent; db.candlesCompact marks the pass done so later loads skip the scan.
+function DB.CompactCandles(candles)
+  local n = 0
+  for _, byDay in pairs(candles or {}) do
+    for _, c in pairs(byDay) do
+      if c.n == 1 and c.o == c.c and c.h == c.c and c.l == c.c then c.o, c.h, c.l = nil, nil, nil; n = n + 1 end
+    end
+  end
+  return n
+end
+
 local function migrate(db)
   -- Future schema changes: if db.version < 2 then ... end
   DB.MigrateSettings(db.settings)
@@ -307,6 +320,11 @@ local function migrate(db)
   -- repairs got their own Other kind (were vendor lines with source "Repair")
   for _, r in ipairs(db.other or {}) do
     if r.kind == "vendor" and r.source == "Repair" then r.kind = "repair" end
+  end
+  if not db.candlesCompact then
+    DB.CompactCandles(db.candles)
+    DB.CompactCandles(db.candlesBW)
+    db.candlesCompact = true
   end
   db.version = VERSION
 end

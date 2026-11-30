@@ -10,6 +10,7 @@ local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
 local KPI_H = 74
 local RECENT_ROWS, RECENT_ROW_H = 8, 17
+local DESK_EVENTS = 100 -- newest events the recent list scrolls through
 local RECENT_H = 30 + RECENT_ROWS * RECENT_ROW_H + 4
 local MOVER_ROWS, MOVER_ROW_H = 8, 26
 local WORTH_W, WORTH_ROW_H, WORTH_STALE = 180, 20, 7 * 86400
@@ -299,7 +300,7 @@ function UI.CreateDeskPage(parent, ctx)
     layoutMovers()
 
     -- Recent activity (newest first, scrollable)
-    events = Q.Activity(db, "all", char, now, extra)
+    events = Q.Activity(db, "all", char, now, extra, DESK_EVENTS)
     offset = math.max(0, math.min(offset, #events - RECENT_ROWS))
     recentEmpty:SetShown(#events == 0)
     more:SetShown(#events > 0)

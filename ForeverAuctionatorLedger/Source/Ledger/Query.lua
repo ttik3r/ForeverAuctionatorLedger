@@ -88,18 +88,110 @@ local function matches(r, extra)
   return true
 end
 
+-- Is the list ordered by time (oldest first)? Checked once per data version (A.Data.version) and
+-- list; the recorder appends in time order, so the sales / purchases / failures lists and the
+-- posting list are sorted unless an import added older records.
+local sortedInfo = setmetatable({}, { __mode = "k" })
+local function isTimeSorted(list)
+  local n, v = #list, A.Data.version
+  local e = sortedInfo[list]
+  if e and e.v == v and e.n == n then return e.sorted end
+  local sorted, prev = true, -math.huge
+  for i = 1, n do
+    local t = list[i].t or 0
+    if t < prev then sorted = false; break end
+    prev = t
+  end
+  sortedInfo[list] = { v = v, n = n, sorted = sorted }
+  return sorted
+end
+
+-- Puts a record list in time order (ties by id) when an import or restore left it out of order,
+-- so range queries can skip the old records again. Sorts in place: other code holds the table.
+function Q.SortByTime(list)
+  if not list or isTimeSorted(list) then return false end
+  table.sort(list, function(a, b)
+    local x, y = a.t or 0, b.t or 0
+    if x ~= y then return x < y end
+    return (a.id or 0) < (b.id or 0)
+  end)
+  sortedInfo[list] = nil
+  return true
+end
+
+-- First index of a time-sorted list whose time is >= t (#list + 1 when none).
+local function lowerBound(list, t)
+  local lo, hi = 1, #list + 1
+  while lo < hi do
+    local mid = math.floor((lo + hi) / 2)
+    if (list[mid].t or 0) < t then lo = mid + 1 else hi = mid end
+  end
+  return lo
+end
+
+local function ignoredSet()
+  local db = A.DB and A.DB.ready and A.DB.Get()
+  return db and db.settings and db.settings.ignoredChars
+end
+
+-- Index bounds of list for [start, stop): the whole list, or the slice found by bisection when the
+-- list is time-sorted and long enough to matter.
+local function bounds(list, start, stop)
+  local i0, i1 = 1, #list
+  if (start or stop) and i1 > 32 and isTimeSorted(list) then
+    if start then i0 = lowerBound(list, start) end
+    if stop then i1 = lowerBound(list, stop) - 1 end
+  end
+  return i0, i1
+end
+
 -- Records of list within the range, for char (nil = all characters).
--- range: a key ("7d") or { start = t, stop = t } (stop exclusive).
+-- range: a key ("7d") or { start = t, stop = t } (stop exclusive). Records older than the range are
+-- not visited when the list is time-sorted.
 function Q.Filter(list, range, char, now, extra)
   local start, stop, out
   if type(range) == "table" then start, stop = range.start, range.stop else start = Q.RangeStart(range, now) end
   out = {}
-  for _, r in ipairs(list or {}) do
-    if (not start or (r.t or 0) >= start) and (not stop or (r.t or 0) < stop) and (not char or r.char == char) and (char or not Q.IsIgnored(r.char))
-      and matches(r, extra) then
+  list = list or {}
+  local ig = (not char) and ignoredSet() or nil
+  if ig and next(ig) == nil then ig = nil end
+  local i0, i1 = bounds(list, start, stop)
+  for i = i0, i1 do
+    local r = list[i]
+    local t = r.t or 0
+    if (not start or t >= start) and (not stop or t < stop) and (not char or r.char == char)
+      and not (ig and r.char ~= nil and ig[r.char] == true) and matches(r, extra) then
       out[#out + 1] = r
     end
   end
+  return out
+end
+
+-- Like Filter, but only the newest records: at least the n newest by time (more when the nth
+-- shares its time), oldest first. Falls back to the full Filter when the list is not time-sorted.
+function Q.FilterNewest(list, range, char, now, extra, n)
+  list = list or {}
+  if not n or #list <= 32 or not isTimeSorted(list) then return Q.Filter(list, range, char, now, extra) end
+  local start, stop
+  if type(range) == "table" then start, stop = range.start, range.stop else start = Q.RangeStart(range, now) end
+  local ig = (not char) and ignoredSet() or nil
+  if ig and next(ig) == nil then ig = nil end
+  local i0, i1 = bounds(list, start, stop)
+  local rev, nth = {}, nil
+  for i = i1, i0, -1 do
+    local r = list[i]
+    local t = r.t or 0
+    if (not char or r.char == char) and not (ig and r.char ~= nil and ig[r.char] == true) and matches(r, extra)
+      and (not start or t >= start) and (not stop or t < stop) then
+      if #rev >= n then
+        if not nth then nth = (rev[#rev].t or 0) end
+        if t < nth then break end
+      end
+      rev[#rev + 1] = r
+    end
+  end
+  local out = {}
+  for i = #rev, 1, -1 do out[#out + 1] = rev[i] end
   return out
 end
 
@@ -122,14 +214,49 @@ function Q.NoOutcome(p) return p.imported == "auctionator" end
 -- are left out: they were never created on the AH. Archived postings are included when a query
 -- starting at startT (nil = all time) can reach them. withImported = also the Auctionator-imported
 -- posts without an outcome (Q.NoOutcome); everything that measures outcomes leaves it off.
+-- Ordered by time, ties by id. The list is cached for the data version and shared: callers must not modify it.
 function Q.PostingList(db, startT, withImported)
-  local out = {}
-  local src = A.Archive.Reaches(db, startT) and A.Archive.Postings(db) or db.postings
-  for _, p in pairs(src or {}) do
-    if p.state ~= "pending" and (withImported or not Q.NoOutcome(p)) then out[#out + 1] = p end
-  end
-  table.sort(out, function(a, b) return (a.id or 0) < (b.id or 0) end)
-  return out
+  local reach = A.Archive.Reaches(db, startT)
+  local key = "pl" .. (reach and "a" or "l") .. (withImported and "i" or "n")
+  return A.Data.Memo(db, key, function()
+    local src = reach and A.Archive.Postings(db) or db.postings
+    local keys = {}
+    for id, p in pairs(src or {}) do
+      if p.state ~= "pending" and (withImported or not Q.NoOutcome(p)) then keys[#keys + 1] = id end
+    end
+    -- Ordered by time, ties by id. Keys sort fast and are in id order; recorded postings are in time
+    -- order too, so the check passes; imported posts carry old times and take the slow sort.
+    local ok = pcall(table.sort, keys)
+    local out, ordered, pt, pid = {}, ok, -math.huge, -math.huge
+    for i = 1, #keys do
+      local p = src[keys[i]]
+      out[i] = p
+      local t, id = p.t or 0, p.id or 0
+      if t < pt or (t == pt and id < pid) then ordered = false end
+      pt, pid = t, id
+    end
+    if not ordered then
+      table.sort(out, function(a, b)
+        local x, y = a.t or 0, b.t or 0
+        if x ~= y then return x < y end
+        return (a.id or 0) < (b.id or 0)
+      end)
+    end
+    return out
+  end)
+end
+
+-- Open postings (state index over the live postings), by id. Open postings are never archived.
+-- The list is shared and cached for the data version: read-only.
+function Q.OpenPostings(db)
+  return A.Data.Memo(db, "open", function()
+    local out = {}
+    for _, p in pairs(db.postings or {}) do
+      if p.state == "open" and not Q.NoOutcome(p) then out[#out + 1] = p end
+    end
+    table.sort(out, function(a, b) return (a.id or 0) < (b.id or 0) end)
+    return out
+  end)
 end
 
 -- Sorted list of auction houses (realm-faction) seen in any record.
@@ -246,9 +373,7 @@ Q.SOON_SECONDS = 2 * 3600
 -- 2 h), overdue (past their time, waiting for the expiry mail; not counted as listed) }.
 function Q.OpenListings(db, now, char, extra)
   local L = { gold = 0, count = 0, qty = 0, soon = 0, overdue = 0 }
-  local open = {}
-  for _, p in ipairs(Q.PostingList(db, math.huge)) do if p.state == "open" then open[#open + 1] = p end end
-  for _, p in ipairs(Q.Filter(open, "all", char, now, extra)) do
+  for _, p in ipairs(Q.Filter(Q.OpenPostings(db), "all", char, now, extra)) do
     local hours = Q.DURATION_HOURS[p.duration]
     local expires = hours and (p.t or 0) + hours * 3600 or nil
     if expires and expires <= now then
@@ -276,9 +401,7 @@ end
 -- { byID = { [itemID] = qty }, byName = { [name] = qty } }.
 function Q.ListedQty(db, now, char, extra)
   local L = { byID = {}, byName = {} }
-  local open = {}
-  for _, p in ipairs(Q.PostingList(db, math.huge)) do if p.state == "open" then open[#open + 1] = p end end
-  for _, p in ipairs(Q.Filter(open, "all", char, now, extra)) do
+  for _, p in ipairs(Q.Filter(Q.OpenPostings(db), "all", char, now, extra)) do
     local hours = Q.DURATION_HOURS[p.duration]
     if not (hours and (p.t or 0) + hours * 3600 <= now) then
       local q = p.remaining or p.qty or 0
@@ -409,7 +532,8 @@ Q.KINDS = { "sold", "bought", "posted", "expired", "cancelled" }
 --   bought out = price;  posted out = deposit;  expired / cancelled 0 (the deposit is in "posted")
 -- amount = inn - out (nil for expired / cancelled). Row fields: id, kind, t, itemName, link,
 -- itemID, qty, unit, inn, out, amount, char, depositLost (failures).
-function Q.Activity(db, range, char, now, extra)
+-- limit (optional): only the newest `limit` events; older records are not turned into rows.
+function Q.Activity(db, range, char, now, extra, limit)
   local start = Q.StartOf(range, now)
   db = A.Archive.View(db, start)
   local out = {}
@@ -421,21 +545,23 @@ function Q.Activity(db, range, char, now, extra)
     if kind ~= "expired" and kind ~= "cancelled" then e.amount = e.inn - e.out end
     out[#out + 1] = e
   end
-  for _, r in ipairs(Q.Filter(db.sales, range, char, now, extra)) do
+  for _, r in ipairs(Q.FilterNewest(db.sales, range, char, now, extra, limit)) do
     local g, q = r.gross or 0, r.qty or 0
     add("sold", r, { unit = q > 0 and math.floor(g / q) or g, inn = g + (r.depositBack or 0), out = r.cut or 0,
       buyer = r.buyer })
   end
-  for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do
+  for _, r in ipairs(Q.FilterNewest(db.purchases, range, char, now, extra, limit)) do
     add("bought", r, { unit = r.unit or 0, out = r.price or 0, seller = r.seller })
   end
-  for _, r in ipairs(Q.Filter(Q.PostingList(db, start), range, char, now, extra)) do
+  for _, r in ipairs(Q.FilterNewest(Q.PostingList(db, start), range, char, now, extra, limit)) do
     add("posted", r, { unit = r.unit or 0, out = r.deposit or 0 })
   end
-  for _, r in ipairs(Q.Filter(db.failures, range, char, now, extra)) do
+  for _, r in ipairs(Q.FilterNewest(db.failures, range, char, now, extra, limit)) do
     add(r.kind == "cancelled" and "cancelled" or "expired", r, { depositLost = r.depositLost })
   end
-  return Q.Sort(out, "t", false)
+  Q.Sort(out, "t", false)
+  if limit then for i = #out, limit + 1, -1 do out[i] = nil end end
+  return out
 end
 
 -- Keep only events whose kind is true in kinds ({ sold = true, ... }); nil keeps all.

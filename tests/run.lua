@@ -291,6 +291,7 @@ eq(A.Util.SignedMoney(-150), "-" .. A.Util.Money(150), "signed money")
 local function post(id, name, dep, state, t, char, house)
   AHLEDGER_DB.postings[id] = { id = id, itemName = name, qty = 1, unit = 10, deposit = dep, state = state,
     t = t, char = char or "Hero-Realm", house = house or "Realm-Alliance" }
+  A.Data.Changed() -- direct DB edits tell the query caches, as the recorders do
 end
 post(101, "Swiftthistle", 2, "sold", NOW - 200)
 post(102, "Rosecap", 10, "expired", NOW - 300)
@@ -2131,6 +2132,7 @@ dofile("tests/ah_tag.lua")(A, eq, fresh, NOW)
 dofile("tests/ruleset.lua")(A, eq, fresh, NOW)
 dofile("tests/capture.lua")(A, eq, fresh, NOW)
 dofile("tests/blackwater.lua")(A, eq, fresh, NOW)
+dofile("tests/perf.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")

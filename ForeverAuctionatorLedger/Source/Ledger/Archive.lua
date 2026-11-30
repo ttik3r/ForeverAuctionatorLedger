@@ -43,6 +43,13 @@ local function newestT(db)
   return newest
 end
 
+local function monthKeys(db)
+  local keys = {}
+  for key in pairs(db.archive or {}) do keys[#keys + 1] = key end
+  table.sort(keys)
+  return keys
+end
+
 local function isEmpty(db)
   return db.archive == nil or next(db.archive) == nil
 end
@@ -125,7 +132,7 @@ function AR.Run(db, months, now)
   end
   moved.other = archiveOther(db, cutoff)
   if moved.sales + moved.purchases + moved.failures + moved.postings + moved.other > 0 then
-    version = version + 1
+    AR.Invalidate()
     if A.Data and A.Data.Changed then A.Data.Changed() end
   end
   return moved
@@ -146,8 +153,11 @@ function AR.Restore(db, key)
       db.archive[k] = nil
     end
   end
+  if A.Query then
+    for _, name in ipairs(AR.LISTS) do A.Query.SortByTime(db[name]) end -- restored records are older
+  end
   if moved.sales + moved.purchases + moved.failures + moved.postings + moved.other > 0 then
-    version = version + 1
+    AR.Invalidate()
     if A.Data and A.Data.Changed then A.Data.Changed() end
   end
   return moved
@@ -156,7 +166,10 @@ end
 local cache = setmetatable({}, { __mode = "k" })
 
 -- Call after records were removed from or added to archive buckets directly (import undo).
-function AR.Invalidate() version = version + 1 end
+function AR.Invalidate()
+  version = version + 1
+  if A.Data and A.Data.Invalidate then A.Data.Invalidate() end
+end
 
 -- db, or a merged view of db when a query starting at startT (nil = all time) can reach archived
 -- records. A view has sales, purchases and failures merged; everything else reads through to db.
@@ -170,8 +183,8 @@ function AR.View(db, startT)
   local view = setmetatable({ _merged = true }, { __index = db })
   for _, name in ipairs(AR.LISTS) do
     local out = {}
-    for _, m in pairs(db.archive) do
-      for _, r in ipairs(m[name]) do out[#out + 1] = r end
+    for _, key in ipairs(monthKeys(db)) do -- oldest month first keeps the merged list time-sorted
+      for _, r in ipairs(db.archive[key][name]) do out[#out + 1] = r end
     end
     for _, r in ipairs(db[name]) do out[#out + 1] = r end
     view[name] = out

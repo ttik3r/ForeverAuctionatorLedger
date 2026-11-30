@@ -42,13 +42,14 @@ function P.Add(info)
   rec.ah = info.ah or A.Util.AH()
   A.DB.Stamp(rec)
   A.DB.Get().postings[rec.id] = rec
+  A.Data.Changed()
   return rec
 end
 
 local function dropStale()
   local now, postings = time(), A.DB.Get().postings
   for id, p in pairs(postings) do
-    if p.state == "pending" and now - p.t > STALE then postings[id] = nil end
+    if p.state == "pending" and now - p.t > STALE then postings[id] = nil; A.Data.Changed() end
   end
 end
 
@@ -61,6 +62,7 @@ function P.OnCreated(auctionID)
   if oldest then
     oldest.auctionID = auctionID
     oldest.state = "open"
+    A.Data.Changed()
   end
 end
 
