@@ -1352,6 +1352,17 @@ do
   tickSeconds(1)
   checkNoErrors("profession helper select")
   check(visibleTexts():find("Ledger", 1, true), "profession helper section/button not drawn")
+  do -- the line sits on the Track Recipe row, left of the checkbox
+    form:ClearAllPoints(); form:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 100, 100)
+    local track = CreateFrame("CheckButton", nil, form)
+    track:SetSize(24, 24); track:SetPoint("BOTTOMLEFT", form, "BOTTOMLEFT", 300, 6)
+    form.TrackRecipeCheckbox = track
+    local y, right = PH.Spot(form)
+    check(math.abs(y - 9) < 0.01 and math.abs(right - 292) < 0.01, "helper spot not left of Track Recipe: " .. tostring(y) .. "," .. tostring(right))
+    form.TrackRecipeCheckbox = nil
+    local y2, right2 = PH.Spot(form)
+    check(y2 == 8 and right2 == 270, "helper spot fallback without the checkbox: " .. tostring(y2) .. "," .. tostring(right2))
+  end
   form:Init({ recipeID = 999 }) -- unknown recipe: hides, no error
   form:Init("garbage"); form.Init(form)
   PH.Refresh()
