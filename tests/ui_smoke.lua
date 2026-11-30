@@ -403,6 +403,35 @@ end
 click(visibleButton("QTY"), "Qty header")
 check(ap.feed.sortKey == "qty", "header click did not sort by qty")
 tickSeconds(0.3); checkNoErrors("sort")
+-- Other view: quests, loot, mail, trades
+do
+  check(ap.view == "ah", "activity page should default to the Auction House view")
+  click(visibleButton("Other"), "Other view button")
+  tickSeconds(0.3); checkNoErrors("other view")
+  check(ap.view == "other" and ap.other.list.frame:IsShown() and not ap.feed.frame:IsShown(), "Other view not shown")
+  check(A.DB.Get().settings.activityView == "other", "Other view choice not remembered")
+  local n = #ap.other:Rows()
+  check(n > 5, "other view should list dummy records, has " .. n)
+  check(visibleTexts():find("No other", 1, true) == nil, "empty text shown with records")
+  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades" }) do check(visibleButton(k), "missing chip " .. k) end
+  click(visibleButton("Looting"), "Looting chip")
+  local m = #ap.other:Rows()
+  check(m < n and ap.other.kinds.loot == false, "Looting chip did not filter the other view")
+  click(visibleButton("Looting"), "Looting chip again")
+  check(#ap.other:Rows() == n, "Looting chip did not restore the other view")
+  check(visibleTexts():find("events", 1, true) and visibleTexts():find("Net", 1, true), "other totals line not drawn")
+  local csv = ap:Export()
+  check(csv and csv:find("Time,Type,Source,Amount,Character", 1, true) == 1 and csv:find("\n", 1, true), "other CSV export empty")
+  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades" }) do click(visibleButton(k), k .. " chip off") end
+  tickSeconds(0.3); checkNoErrors("other empty")
+  check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
+  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades" }) do click(visibleButton(k), k .. " chip on") end
+  click(visibleButton("Auction House"), "Auction House view button")
+  tickSeconds(0.3); checkNoErrors("back to AH")
+  check(ap.view == "ah" and ap.feed.frame:IsShown() and not ap.other.list.frame:IsShown(), "AH view not restored")
+  check(A.DB.Get().settings.activityView == nil, "AH view should be the default setting")
+end
+
 -- an activity row opens Market
 local arow = rowWhere(function(d) return d.itemName ~= nil end)
 check(arow, "no activity row")

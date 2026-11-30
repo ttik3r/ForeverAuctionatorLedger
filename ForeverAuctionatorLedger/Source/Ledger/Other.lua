@@ -1,0 +1,307 @@
+-- Other activity (not the auction house): quest gold, looted gold, mail money and trade gold.
+-- Pure helpers (no frames, no Blizzard calls) so they test offline; Recorder/OtherGold.lua feeds them.
+-- Records: AHLEDGER_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?} }
+-- kind = "quest" | "loot" | "mail" | "trade".
+local A = AHLedger
+local U = A.Util
+local O = {}
+A.Other = O
+
+O.KINDS = {
+  { key = "quest", label = "Questing", color = "gold" },
+  { key = "loot", label = "Looting", color = "orange" },
+  { key = "mail", label = "Mail", color = "blue" },
+  { key = "trade", label = "Trades", color = "grey" },
+}
+O.KIND_LABEL = {}
+for _, k in ipairs(O.KINDS) do O.KIND_LABEL[k.key] = k.label end
+
+O.WINDOW = 10 -- seconds: quest fallback attribution, trade complete/close pairing, dedupe memory
+O.LOOT_WINDOW = 1.5 -- seconds: chat money line vs loot slot of the same amount
+
+-- ## Coin strings -----------------------------------------------------------------------------
+
+-- "%d Gold" (GOLD_AMOUNT) -> unanchored pattern capturing the number, thousands separators allowed.
+local function coinPattern(name, default)
+  local fmt = rawget(_G, name)
+  if type(fmt) ~= "string" or not fmt:find("%%%d?%$?d") then fmt = default end
+  local s = fmt:gsub("%%%d%$d", "\1"):gsub("%%d", "\1")
+  s = s:gsub("%p", "%%%0")
+  return (s:gsub("\1", "([%%d,%%.]+)"))
+end
+
+local coinPats
+local function coins()
+  if not coinPats then
+    coinPats = { coinPattern("GOLD_AMOUNT", "%d Gold"), coinPattern("SILVER_AMOUNT", "%d Silver"),
+      coinPattern("COPPER_AMOUNT", "%d Copper") }
+  end
+  return coinPats
+end
+
+-- "1 Gold, 20 Silver, 5 Copper" -> 12005; nil when the text has no coin.
+function O.ParseMoney(text)
+  if type(text) ~= "string" then return nil end
+  local total, found = 0, false
+  for i, pat in ipairs(coins()) do
+    local n = text:match(pat)
+    n = n and tonumber((n:gsub("%D", "")))
+    if n then
+      found = true
+      total = total + n * (i == 1 and 10000 or i == 2 and 100 or 1)
+    end
+  end
+  return found and total or nil
+end
+
+-- ## Loot lines -------------------------------------------------------------------------------
+
+local lootPats
+local function getLootPats()
+  if not lootPats then
+    local P = U.PatternFromGlobal
+    lootPats = {
+      split = P(rawget(_G, "LOOT_MONEY_SPLIT") or "Your share of the loot is %s."),
+      solo = P(rawget(_G, "YOU_LOOT_MONEY") or "You loot %s"),
+    }
+  end
+  return lootPats
+end
+
+-- A CHAT_MSG_MONEY line -> copper, split (true when a group share). nil for other players' loot.
+function O.ParseLoot(msg)
+  if type(msg) ~= "string" then return nil end
+  local p = getLootPats()
+  local rest = msg:match(p.split)
+  if rest then
+    local c = O.ParseMoney(rest)
+    return c, true
+  end
+  rest = msg:match(p.solo)
+  if rest then
+    local c = O.ParseMoney(rest)
+    return c, false
+  end
+end
+
+-- ## Mail -------------------------------------------------------------------------------------
+
+-- AH mail is recorded by Recorder/Mail.lua: skip it here (subject or invoice).
+function O.IsAHMail(subject, invoiceType)
+  if invoiceType == "seller" or invoiceType == "buyer" then return true end
+  return A.Mail and A.Mail.ParseSubject(subject) ~= nil or false
+end
+
+local function mailSource(m, prefix)
+  local who = (m.sender and m.sender ~= "") and m.sender or "Unknown"
+  local subj = (m.subject and m.subject ~= "") and m.subject or ""
+  local s = prefix and (prefix .. who) or who
+  if subj ~= "" then s = s .. ": " .. subj end
+  return s
+end
+
+-- m: { sender, subject, money, cod, invoiceType }; what = "money" (TakeInboxMoney), "item" (TakeInboxItem:
+-- pays the COD) or "all" (AutoLootMailItem: money and items). Returns a list of records (kind, amount, source).
+function O.MailTake(m, what)
+  local out = {}
+  if O.IsAHMail(m.subject, m.invoiceType) then return out end
+  if (what == "money" or what == "all") and (m.money or 0) > 0 then
+    out[#out + 1] = { kind = "mail", amount = m.money, source = mailSource(m) }
+  end
+  if (what == "item" or what == "all") and (m.cod or 0) > 0 then
+    out[#out + 1] = { kind = "mail", amount = -m.cod, source = mailSource(m, "COD to ") }
+  end
+  return out
+end
+
+-- Sent mail: gold (a COD mail sends none: the buyer pays you) and postage, both outgoing.
+function O.MailSend(recipient, subject, money, cod, postage)
+  local out = {}
+  local who = (recipient and recipient ~= "") and recipient or "Unknown"
+  if (cod or 0) <= 0 and (money or 0) > 0 then
+    out[#out + 1] = { kind = "mail", amount = -money, source = "To " .. who .. ((subject and subject ~= "") and (": " .. subject) or "") }
+  end
+  if (postage or 0) > 0 then
+    out[#out + 1] = { kind = "mail", amount = -postage, source = "Postage to " .. who }
+  end
+  return out
+end
+
+-- Remembers keys for `window` seconds: Seen(key, now) is true when the key was seen recently.
+function O.NewDedupe(window)
+  local d, seen = {}, {}
+  window = window or O.WINDOW
+  function d:Seen(key, now)
+    for k, t in pairs(seen) do if now - t > window then seen[k] = nil end end
+    if seen[key] then return true end
+    seen[key] = now
+    return false
+  end
+  return d
+end
+
+-- ## Quests -----------------------------------------------------------------------------------
+
+-- QUEST_TURNED_IN carries the money; the fallback is QUEST_COMPLETE (reward money and title) followed by
+-- a PLAYER_MONEY gain of exactly that amount inside the window. Either path records a turn-in once.
+function O.NewQuestTracker()
+  local q = { pending = nil, recent = {} }
+  local function prune(now)
+    for i = #q.recent, 1, -1 do
+      if now - q.recent[i].t > O.WINDOW then table.remove(q.recent, i) end
+    end
+  end
+  local function take(amount, by, now)
+    for i, r in ipairs(q.recent) do
+      if r.amount == amount and r.by == by then table.remove(q.recent, i); return true end
+    end
+    return false
+  end
+  function q:Complete(title, reward, now)
+    self.pending = (reward or 0) > 0 and { title = title, reward = reward, t = now } or nil
+  end
+  -- title: from the quest log when known. Returns a record or nil.
+  function q:TurnedIn(title, money, now)
+    prune(now)
+    local pend = self.pending
+    self.pending = nil
+    if (money or 0) <= 0 then return nil end
+    if take(money, "fallback", now) then return nil end -- PLAYER_MONEY already recorded it
+    q.recent[#q.recent + 1] = { amount = money, by = "turned", t = now }
+    return { kind = "quest", amount = money, source = title or (pend and pend.title) or "Quest" }
+  end
+  function q:Money(gain, now)
+    prune(now)
+    local pend = self.pending
+    if not pend or now - pend.t > O.WINDOW or gain ~= pend.reward then return nil end
+    self.pending = nil
+    q.recent[#q.recent + 1] = { amount = gain, by = "fallback", t = now }
+    return { kind = "quest", amount = gain, source = pend.title or "Quest" }
+  end
+  return q
+end
+
+-- ## Looting ----------------------------------------------------------------------------------
+
+-- CHAT_MSG_MONEY is the source; a money loot slot (LOOT_SLOT_CLEARED) is the fallback and only records
+-- when no chat line of the same amount shows up within LOOT_WINDOW. Chat(): record or nil.
+-- Slot(): remembered; Flush() returns the slot records nobody confirmed.
+function O.NewLootTracker()
+  local l = { chat = {}, slots = {} }
+  local function prune(now)
+    for i = #l.chat, 1, -1 do if now - l.chat[i].t > O.LOOT_WINDOW then table.remove(l.chat, i) end end
+  end
+  function l:Chat(amount, split, source, now)
+    if (amount or 0) <= 0 then return nil end
+    prune(now)
+    for i, s in ipairs(self.slots) do
+      if s.amount == amount and now - s.t <= O.LOOT_WINDOW then table.remove(self.slots, i); break end
+    end
+    self.chat[#self.chat + 1] = { amount = amount, t = now }
+    return { kind = "loot", amount = amount, source = split and "group share" or (source or "Loot") }
+  end
+  function l:Slot(amount, source, now)
+    if (amount or 0) <= 0 then return end
+    prune(now)
+    for i, c in ipairs(self.chat) do
+      if c.amount == amount then table.remove(self.chat, i); return end
+    end
+    self.slots[#self.slots + 1] = { amount = amount, source = source, t = now }
+  end
+  function l:Flush(now)
+    local out = {}
+    for i = #self.slots, 1, -1 do
+      local s = self.slots[i]
+      if now - s.t >= O.LOOT_WINDOW then
+        table.insert(out, 1, { kind = "loot", amount = s.amount, source = s.source or "Loot" })
+        table.remove(self.slots, i)
+      end
+    end
+    return out
+  end
+  return l
+end
+
+-- ## Trades -----------------------------------------------------------------------------------
+
+-- Show(partner) opens a trade; Money()/Items() cache the offers (they are gone by the time the window
+-- closes); Complete() (ERR_TRADE_COMPLETE) and Closed() (TRADE_CLOSED) arrive in either order and a
+-- trade records once, only when completed. Both return a list of records or nil.
+function O.NewTradeTracker()
+  local t = { active = nil, snap = nil }
+  local function finalize(tr)
+    tr.done = true
+    local out, who = {}, tr.partner or "Unknown"
+    if (tr.target or 0) > 0 then
+      out[#out + 1] = { kind = "trade", amount = tr.target, source = who, itemCount = tr.targetItems }
+    end
+    if (tr.player or 0) > 0 then
+      out[#out + 1] = { kind = "trade", amount = -tr.player, source = who, itemCount = tr.playerItems }
+    end
+    return #out > 0 and out or nil
+  end
+  function t:Show(partner)
+    self.active, self.snap = { partner = partner, player = 0, target = 0 }, nil
+  end
+  function t:Money(player, target)
+    local a = self.active
+    if not a then return end
+    if type(player) == "number" then a.player = player end
+    if type(target) == "number" then a.target = target end
+  end
+  function t:Items(playerItems, targetItems)
+    local a = self.active
+    if not a then return end
+    a.playerItems, a.targetItems = playerItems, targetItems
+  end
+  function t:Complete(now)
+    local snap = self.snap
+    if snap and not snap.done and now - snap.closedAt <= O.WINDOW then
+      self.snap = nil
+      return finalize(snap)
+    end
+    local a = self.active
+    if a and not a.done then return finalize(a) end
+  end
+  function t:Closed(now)
+    local a = self.active
+    self.active = nil
+    if not a or a.done then return nil end
+    a.closedAt = now
+    self.snap = a
+    return nil
+  end
+  return t
+end
+
+-- ## Queries ----------------------------------------------------------------------------------
+
+-- Rows in the range for char (nil = everyone), newest first: id, kind, t, char, source, amount, inn, out,
+-- itemCount. kinds ({ quest = true, ... }, nil = all) filters by type. Archived records are included.
+function O.Rows(db, range, char, now, kinds)
+  local Q = A.Query
+  local list = A.Archive.OtherList(db)
+  local out = {}
+  for _, r in ipairs(Q.Filter(list, range, char, now)) do
+    if not kinds or kinds[r.kind] then
+      local amt = r.amount or 0
+      out[#out + 1] = { id = r.id, kind = r.kind, t = r.t, char = r.char or "", source = r.source or "",
+        amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount }
+    end
+  end
+  return Q.Sort(out, "t", false)
+end
+
+function O.Totals(rows)
+  local inn, out = 0, 0
+  for _, r in ipairs(rows) do inn = inn + r.inn; out = out + r.out end
+  return { count = #rows, inn = inn, out = out, net = inn - out }
+end
+
+function O.CSV(rows)
+  local lines = {}
+  for _, r in ipairs(rows) do
+    lines[#lines + 1] = { date("%Y-%m-%d %H:%M:%S", r.t or 0), O.KIND_LABEL[r.kind] or r.kind, r.source, r.amount, r.char }
+  end
+  return A.Query.CSV({ "Time", "Type", "Source", "Amount", "Character" }, lines)
+end

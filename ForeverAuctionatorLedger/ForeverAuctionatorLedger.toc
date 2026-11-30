@@ -14,6 +14,7 @@ Source/Core/DB.lua
 Source/Core/Settings.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua
+Source/Ledger/Other.lua
 Source/Ledger/Query.lua
 Source/Ledger/Stats.lua
 Source/Ledger/Market.lua
@@ -43,6 +44,7 @@ Source/Recorder/Posting.lua
 Source/Recorder/System.lua
 Source/Recorder/Purchase.lua
 Source/Recorder/Mail.lua
+Source/Recorder/OtherGold.lua
 Source/UI/Templates.xml
 Source/UI/Common.lua
 Source/UI/Themes.lua
@@ -51,6 +53,7 @@ Source/UI/Lists.lua
 Source/UI/Chart.lua
 Source/UI/DeskPage.lua
 Source/UI/MarketView.lua
+Source/UI/OtherActivity.lua
 Source/UI/ActivityPage.lua
 Source/UI/SniperPage.lua
 Source/UI/StatsExtra.lua
