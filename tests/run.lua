@@ -343,7 +343,7 @@ eq(posted[1].out, 2, "posting deposit"); eq(posted[1].amount, -2, "posting amoun
 eq(#Q.Activity(AHLEDGER_DB, "7d", "Other-Realm", NOW), 2, "events char/range")
 eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { house = "Realm-Horde" }), 1, "events house")
 eq(Q.Chars(AHLEDGER_DB)[1], "Jandro-Realm", "chars still sorted")
-eq(#Q.RANGES, 7, "ranges"); eq(Q.RangeStart("90d", NOW), NOW - 90 * D, "90d")
+eq(#Q.RANGES, 8, "ranges"); eq(Q.RangeStart("1d", NOW), NOW - D, "1d"); eq(Q.RangeStart("90d", NOW), NOW - 90 * D, "90d")
 -- items
 local items = Q.Items(AHLEDGER_DB, "all", nil, NOW, nil, "itemName", true)
 local byName = {}
