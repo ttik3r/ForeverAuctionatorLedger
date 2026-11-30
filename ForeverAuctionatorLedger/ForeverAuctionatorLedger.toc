@@ -21,6 +21,7 @@ Source/Ledger/Query.lua
 Source/Ledger/Stats.lua
 Source/Ledger/Market.lua
 Source/Ledger/Sniper.lua
+Source/Ledger/SellChance.lua
 Source/Ledger/Cost.lua
 Source/Ledger/Wallet.lua
 Source/Ledger/Inventory.lua

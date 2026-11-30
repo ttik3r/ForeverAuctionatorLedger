@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/CraftStats", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture","Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/CraftStats", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture","Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/OtherGold", "Recorder/Capture", "Recorder/Destroy", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -2034,7 +2034,11 @@ do -- Sniper engine
   -- buy: item path
   reset(); open()
   local hit = { itemID = 200, unitPrice = 2000, qty = 1, auctionID = 22, buyout = 2000, threshold = 2500, commodity = false }
-  ok = SN.Buy(hit, 1); eq(ok, true, "item buy"); eq(calls[#calls], "bid:22:2000", "PlaceBid at the buyout")
+  ok = SN.Buy(hit, 1); eq(ok, true, "item buy starts with a re-check"); eq(calls[#calls], "search:200", "item buy re-searches first")
+  rows[200] = { { buyoutAmount = 2000, quantity = 1, auctionID = 22 } }
+  A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 200 })
+  eq(SN.Pending().status, "confirm", "item armed after re-check")
+  ok = SN.Confirm(); eq(ok, true, "item confirm"); eq(calls[#calls], "bid:22:2000", "PlaceBid at the buyout")
   hit.unitPrice = 2600; hit.buyout = 2600
   ok, why = SN.Buy(hit, 1); eq(ok, false, "above threshold refused"); eq(why, "price is above the threshold", "reason threshold")
   eq((SN.Buy("junk", 1)), false, "garbage hit"); eq((SN.Buy(nil)), false, "nil hit"); eq((SN.Buy({ itemID = 1 })), false, "hit without threshold")
@@ -2145,6 +2149,7 @@ dofile("tests/panel_hints.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
 dofile("tests/mastercraft_layout.lua")(A, eq, fresh, NOW)
 dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
+dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
@@ -2504,8 +2509,9 @@ end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
   local allowed = { AHLEDGER_DB = true, AHLEDGER_META = true, AHLEDGER_BAK = true, AHLedger = true, SLASH_AHLEDGER1 = true,
-    AHLedger_ToggleWindow = true,
-    BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true }
+    AHLedger_ToggleWindow = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true,
+    BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true,
+    BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true }
   local bad = {}
   local files = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua'")
   for path in files:lines() do

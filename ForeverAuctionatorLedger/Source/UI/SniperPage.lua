@@ -2,8 +2,11 @@
 --   * Snipe (default): the snipe list editor plus the listings scan (Ledger/Sniper.lua). One click on the
 --     Scan button searches one item at the Auction House; listings priced at or below the threshold
 --     (a share of market value, or a fixed maximum) appear in the results table with a Buy button
---     (commodities ask a second click to confirm the quoted price). Nothing runs on a timer: every
---     search and every purchase starts from a click handler;
+--     (a second press confirms the quoted price, after the listing was searched again). Results are
+--     ranked by profit x sell chance within a budget (Ledger/SellChance.lua). The Scan and Buy next key
+--     bindings and the mouse wheel over the results (up buys or confirms the top listing, down skips it)
+--     do the same as the buttons. Nothing runs on a timer: every search and every purchase starts from
+--     a click, key press or wheel tick, one purchase each;
 --   * Restock: items you sell well that are short of the stock level and priced at or below a
 --     share of their market value (Ledger/Restock.lua), as an Auctionator shopping list;
 --   * Crafts: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
@@ -317,7 +320,7 @@ function UI.CreateSniperPage(parent, ctx)
   local buying   -- the hit behind the pending commodity purchase
   local function pendingFor(h)
     local p = Sn.Pending()
-    if not (p and buying and h.commodity and h.itemID == p.itemID) then return nil end
+    if not (p and buying and h.itemID == p.itemID) then return nil end
     if buying.auctionID ~= h.auctionID then return nil end
     return p
   end
@@ -327,7 +330,7 @@ function UI.CreateSniperPage(parent, ctx)
     if p.status == "confirm" then return string.format("Confirm %d\195\151 @ %s", p.qty, U.CoinsShort(p.unitPrice)) end
     if p.status == "refused" then return "Price rose" end
     if p.status == "sent" then return "Sent..." end
-    return "Getting price..."
+    return p.kind == "item" and "Checking..." or "Getting price..."
   end
   local function buyEnabled(h)
     local p = Sn.Pending()
@@ -345,15 +348,44 @@ function UI.CreateSniperPage(parent, ctx)
       end
       return
     end
-    local ok, why = Sn.Buy(h, h.qty)
+    local ok, why = Sn.Buy(h, h.units and h.units > 0 and h.units or h.qty)
     if not ok then
       say(scanMsg, "Not bought: " .. tostring(why), "red")
     elseif h.commodity then
       buying = h
       say(scanMsg, "Getting the current price for " .. h.qty .. " units...", "muted")
     else
-      say(scanMsg, "Bid placed at the buyout for " .. nameOf(h.itemID) .. ".", "muted")
+      buying = h
+      say(scanMsg, "Checking the listing again before the bid...", "muted")
     end
+    self:RefreshScan()
+  end
+
+  -- Buy next (key binding or wheel up): starts the top listing's purchase, the next press confirms it.
+  function page:BuyNext()
+    local before = Sn.Pending()
+    local top = (not before) and Sn.Queue()[1] or nil
+    local ok, why = Sn.BuyPress()
+    if not ok then
+      say(scanMsg, "Not bought: " .. tostring(why), "red")
+    elseif before and before.status == "confirm" then
+      say(scanMsg, "Purchase sent, waiting for the Auction House...", "muted")
+    elseif top then
+      buying = top
+      say(scanMsg, top.commodity and ("Getting the current price for " .. (top.units or top.qty) .. " units...")
+        or "Checking the listing again before the bid...", "muted")
+    end
+    self:RefreshScan()
+  end
+
+  -- Wheel over the results: up = Buy next, down = skip the top listing (or drop an armed purchase).
+  function page:Wheel(delta)
+    if UI.Settings().sniperWheel == false then return end
+    if not Sn.Ready() then return end
+    if delta > 0 then return self:BuyNext() end
+    local ok, why = Sn.WheelPress(delta)
+    if ok then say(scanMsg, "Skipped the top listing.", "muted")
+    else say(scanMsg, tostring(why), "orange") end
     self:RefreshScan()
   end
 
@@ -362,13 +394,20 @@ function UI.CreateSniperPage(parent, ctx)
     return S.Color(string.format("%.0f%%", h.pctOfValue * 100), good and "green" or "orange")
   end
   local rcols = {
-    { key = "itemName", title = "Item", weight = 28, firstAsc = true, kind = "item" },
-    { key = "unitPrice", title = "Unit price", width = 84, align = "RIGHT", firstAsc = true,
+    { key = "rank", title = "#", width = 30, align = "RIGHT", firstAsc = true,
+      text = function(h) return h.inBudget and S.Color(tostring(h.rank), "gold") or S.Color("-", "dim") end },
+    { key = "itemName", title = "Item", weight = 26, firstAsc = true, kind = "item" },
+    { key = "unitPrice", title = "Unit price", width = 78, align = "RIGHT", firstAsc = true,
       text = function(h) return U.CoinsShort(h.unitPrice) end },
-    { key = "pctOfValue", title = "% of value", width = 96, align = "RIGHT", firstAsc = true, text = pctText },
-    { key = "qty", title = "Qty", width = 50, align = "RIGHT", text = function(h) return tostring(h.qty) end },
-    { key = "estProfitUnit", title = "Profit / unit", width = 100, align = "RIGHT", text = function(h) return S.Signed(h.estProfitUnit) end },
-    { key = "estProfit", title = "Profit total", width = 100, align = "RIGHT", text = function(h) return S.Signed(h.estProfit) end },
+    { key = "pctOfValue", title = "% of value", width = 70, align = "RIGHT", firstAsc = true, text = pctText },
+    { key = "qty", title = "Qty", width = 44, align = "RIGHT", text = function(h) return tostring(h.qty) end },
+    { key = "estProfitUnit", title = "Profit / unit", width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfitUnit) end },
+    { key = "estProfit", title = "Profit total", width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfit) end },
+    { key = "chance", title = "Sells", width = 96, align = "RIGHT",
+      text = function(h)
+        local c = h.confidence == "high" and "green" or (h.confidence == "medium" and "muted" or "orange")
+        return string.format("%.0f%% ", (h.chance or 0) * 100) .. S.Color(h.confidence or "", c)
+      end },
     { key = "buy", title = "", width = 150, nosort = true, kind = "button",
       label = buyLabel, enabled = buyEnabled, click = function(h) page:BuyClick(h) end },
     { key = "cancel", title = "", width = 66, nosort = true, kind = "button",
@@ -379,7 +418,7 @@ function UI.CreateSniperPage(parent, ctx)
         page:RefreshScan()
       end },
   }
-  local rlist = UI.CreateList(sn, rcols, { sortKey = "pctOfValue", sortAsc = true, rowH = 28,
+  local rlist = UI.CreateList(sn, rcols, { sortKey = "rank", sortAsc = true, rowH = 28,
     onSort = function() page:RefreshScan() end,
     onClick = function(h) ctx.Go("market", tostring(h.itemID)) end,
     onItemOpen = function(h) ctx.Go("market", tostring(h.itemID)) end,
@@ -388,13 +427,33 @@ function UI.CreateSniperPage(parent, ctx)
       tip:AddLine(string.format("Market value %s, you pay %s per unit (%.0f%%). After the %.0f%% AH cut: %s per unit, %s for %d.",
         U.Coins(h.value, true), U.Coins(h.unitPrice, true), h.pctOfValue * 100, (h.cut or A.Sniper.Cut()) * 100,
         U.Coins(h.value - math.floor(h.value * (h.cut or A.Sniper.Cut())), true), U.Coins(h.estProfit, true), h.qty), 0.8, 0.8, 0.8, true)
-      tip:AddLine(h.commodity and "Commodity: Buy quotes the price, a second click confirms it."
-        or "Single auction: Buy pays the buyout at once.", 0.6, 0.6, 0.6, true)
+      if h.chance then
+        tip:AddLine(string.format("Chance to sell within %d h: %.0f%% (%s: %s). Rank = profit per unit x chance = %s.",
+          A.SellChance.TARGET_HOURS, h.chance * 100, h.confidence, h.confText or "", U.Coins(math.floor(h.score or 0), true)), 0.8, 0.8, 0.8, true)
+      end
+      if h.flipN and h.flipN > 0 and h.flipROI then
+        tip:AddLine(string.format("Your flips of this item: %d, average ROI %+.0f%%.", h.flipN, h.flipROI * 100), 0.8, 0.8, 0.8, true)
+      end
+      if not h.inBudget then tip:AddLine("Outside the budget or no profit after the cut: not on the buy list.", 0.8, 0.6, 0.3, true) end
+      tip:AddLine(h.commodity and "Commodity: Buy quotes the price, a second press confirms it."
+        or "Single auction: Buy searches it again, a second press pays the buyout.", 0.6, 0.6, 0.6, true)
     end,
     emptyText = "" })
   rlist.frame:SetPoint("TOPLEFT", scan, "BOTTOMLEFT", 0, -6)
   rlist.frame:SetPoint("BOTTOMRIGHT", sn, "BOTTOMRIGHT", 0, 0)
   page.rlist = rlist
+  -- Wheel over the results: with wheel buying on (settings.sniperWheel, default on) a tick is one
+  -- purchase action and does not scroll; with it off the list scrolls as usual. Never both.
+  for _, w in ipairs({ rlist.frame, rlist.scrollBox }) do
+    if w then
+      local scroll = w.GetScript and w:GetScript("OnMouseWheel")
+      w:EnableMouseWheel(true)
+      w:SetScript("OnMouseWheel", function(self, delta)
+        if UI.Settings().sniperWheel ~= false then page:Wheel(delta)
+        elseif scroll then scroll(self, delta) end
+      end)
+    end
+  end
 
   function page:ScanState()
     local st = Sn.Status()
@@ -412,17 +471,13 @@ function UI.CreateSniperPage(parent, ctx)
 
   -- One click = one Step (the scan starts on the first click). Called from the button's click only.
   function page:ScanClick()
-    local st = Sn.Status()
-    if not st.running then
-      local ok, why = Sn.Start()
-      if not ok then say(scanMsg, tostring(why), "red"); self:RefreshScan(); return end
-      buying = nil
-    end
-    local ok, why = Sn.Step()
+    if not Sn.Status().running then buying = nil end
+    local ok, why = Sn.ScanPress()
     if ok then say(scanMsg, nil)
     elseif why == "done" then say(scanMsg, "Scan finished.", "muted")
     elseif why == "throttled" then say(scanMsg, "The Auction House is busy, click again in a moment.", "orange")
     elseif why == "waiting for results" then say(scanMsg, "Still waiting for the last search, click again in a moment.", "orange")
+    elseif why == "nothing to scan" then say(scanMsg, "Add items to the snipe list first.", "orange")
     else say(scanMsg, tostring(why), "red") end
     self:RefreshScan()
   end
@@ -434,7 +489,8 @@ function UI.CreateSniperPage(parent, ctx)
     scanBtn:SetEnabled(enabled)
     local st = Sn.Status()
     if not Sn.Pending() then buying = nil end
-    local hits = Sn.Hits()
+    local list2 = Sn.BuyList()
+    local hits = list2.rows
     for _, h in ipairs(hits) do h.itemName = nameOf(h.itemID) end
     Q.Sort(hits, rlist.sortKey, rlist.sortAsc)
     self.hits = hits
@@ -443,7 +499,10 @@ function UI.CreateSniperPage(parent, ctx)
       scanSummary:SetText(string.format("%d of %d items searched, %d %s%s%s", st.scanned + st.failed, st.total, #hits,
         #hits == 1 and "listing" or "listings",
         st.skipped > 0 and (", " .. st.skipped .. " skipped (no market value)") or "",
-        st.failed > 0 and (", " .. st.failed .. " failed") or ""))
+        (st.stale > 0 and (", " .. st.stale .. " skipped (price older than " .. Sn.MaxAgeDays() .. " d)") or "")
+          .. (st.failed > 0 and (", " .. st.failed .. " failed") or ""))
+        .. (list2.picked > 0 and string.format(". Buy list: %d within budget, cost %s, expected profit %s.", list2.picked,
+          U.CoinsShort(list2.spent), U.CoinsShort(math.floor(list2.expected))) or ""))
     else
       scanSummary:SetText("Each click searches one item on the list. Hits show below.")
     end
@@ -489,6 +548,9 @@ function UI.CreateSniperPage(parent, ctx)
         say(scanMsg, string.format("Price quoted: %d units for %s. Click Confirm to buy.", p.qty, U.Coins(p.totalPrice, true)), "gold")
       elseif not p and hadPending then say(scanMsg, "Purchase failed or cancelled, nothing bought.", "orange") end
       hadPending = p ~= nil
+    elseif kind == "rejected" then
+      local r = Sn.LastReject()
+      say(scanMsg, string.format("Not bought: %s %s. Scan again to refresh the listings.", nameOf(r and r.itemID or 0), r and r.reason or "changed"), "orange")
     elseif kind == "bought" then
       hadPending = false
       say(scanMsg, "Bought. Scan again to refresh the listings.", "green")
@@ -594,7 +656,7 @@ function UI.CreateSniperPage(parent, ctx)
     create:SetShown(m ~= "snipe")
     for k, b in pairs(modes) do b:SetSelected(k == m) end
     if m == "snipe" then
-      info:SetText("Searches the Auction House for each item on the list, one click per item, and shows listings at or below your price: a share of the market value (14-day median) or a fixed maximum.")
+      info:SetText("Searches the Auction House for each item on the list, one click or key press per item, and ranks listings at or below your price (a share of the market value or a fixed maximum) by profit x chance to sell, within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing.")
       self:RefreshSnipe()
       return
     end
@@ -672,5 +734,22 @@ function UI.CreateSniperPage(parent, ctx)
     return Q.CSV({ "Item", "Market value", "Current price", "Target buy", "Profit per unit", "Held", "Listed", "Need", "Sale rate %", "Per day", "Sold" }, lines)
   end
 
+  UI.sniperPage = page
   return page
 end
+
+-- Key binding targets (Bindings.xml). They drive the Sniper page when it exists (messages and results
+-- stay in sync) and the engine alone before the window was ever built; chat gets the outcome when the page
+-- is hidden. One press = one search or one purchase action.
+local function keyPress(method, engine)
+  local page = UI.sniperPage
+  if page and A.DB.ready then
+    page[method](page)
+    if not page.frame:IsShown() and page.scanMsg._t then A.Print(page.scanMsg._t) end
+    return
+  end
+  local ok, why = engine()
+  if not ok then A.Print(tostring(why)) end
+end
+function AHLedger_SnipeScan() keyPress("ScanClick", function() return A.Sniper.ScanPress() end) end
+function AHLedger_SnipeBuy() keyPress("BuyNext", function() return A.Sniper.BuyPress() end) end

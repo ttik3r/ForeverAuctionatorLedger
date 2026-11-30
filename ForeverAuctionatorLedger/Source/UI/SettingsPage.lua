@@ -205,6 +205,17 @@ local function buildSections(add)
     for _, v in ipairs(UI.SNIPER_PCT_CHOICES) do snipePcts[#snipePcts + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
     b:dropdown("Sniper: default buy price (% of market value)", snipePcts, function() return A.Sniper.DefaultPct() end,
       function(v) st().sniperDefaultPct = v; A.Data.Changed() end)
+    local budgets = { { value = 0, text = "Gold on hand" } }
+    for _, g in ipairs({ 100, 500, 1000, 5000, 10000, 50000 }) do budgets[#budgets + 1] = { value = g * 10000, text = g .. "g" } end
+    b:dropdown("Sniper: buy list budget", budgets, function() return st().sniperBudget or 0 end,
+      function(v) st().sniperBudget = v > 0 and v or nil; A.Data.Changed() end)
+    local ages = { { value = 0, text = "Never" } }
+    for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = d .. (d == 1 and " day" or " days") } end
+    b:dropdown("Sniper: skip items whose Auctionator price is older than", ages, function() return A.Sniper.MaxAgeDays() end,
+      function(v) st().sniperMaxAgeDays = v; A.Data.Changed() end)
+    b:check("Sniper: mouse wheel over the results buys (up) or skips (down)",
+      function() return st().sniperWheel ~= false end,
+      function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
     local batches = {}
     for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
     b:dropdown("Crafts per shopping list", batches, function() return A.Crafting.Batch(st()) end,
