@@ -162,7 +162,7 @@ local function otherRecords(list, r)
     return m > 0 and { { kind = "taxi", amount = -m, source = str(r.target) or "Flight" } } or {}
   elseif list == "VendorRepairs" then
     local m = num(r.money, num(r.cost, 0))
-    return m > 0 and { { kind = "vendor", amount = -m, source = "Repair" } } or {}
+    return m > 0 and { { kind = "repair", amount = -m, source = "Repair" } } or {}
   end
   return {}
 end
@@ -171,7 +171,7 @@ end
 
 -- stores: ordered array of { id = "...", logs = { Invoices, Posting, Failures } }.
 -- Returns a plan: { postings, sales, purchases, failures, other (arrays, time ascending),
--- stats = { sales, purchases, postings, failures, other = { quest, loot, mail, trade, vendor, taxi, trainer }, otherSkipped,
+-- stats = { sales, purchases, postings, failures, other = { quest, loot, mail, trade, vendor, repair, taxi, trainer }, otherSkipped,
 -- dup, native, invalid } }.
 -- Does not touch the database.
 function J.Map(stores)
@@ -180,7 +180,7 @@ function J.Map(stores)
   local native = nativeIndex(db)
   local nativeOther = otherIndex(db)
   local stats = { sales = 0, purchases = 0, postings = 0, failures = 0, dup = 0, native = 0, invalid = 0,
-    other = { quest = 0, loot = 0, mail = 0, trade = 0, vendor = 0, taxi = 0, trainer = 0 }, otherSkipped = 0 }
+    other = { quest = 0, loot = 0, mail = 0, trade = 0, vendor = 0, repair = 0, taxi = 0, trainer = 0 }, otherSkipped = 0 }
   local out = { postings = {}, sales = {}, purchases = {}, failures = {}, other = {} }
   local seen = {}
 
@@ -311,7 +311,9 @@ function J.Map(stores)
           stats.invalid = stats.invalid + 1
         else
           for _, o in ipairs(otherRecords(list, r)) do
-            local key = newKey(occ, { "other", o.kind, t, o.amount, o.source, s.character, s.realm or "", s.faction or "" })
+            -- repairs were imported as "vendor" before they had their own kind: same key, no duplicates
+            local keyKind = o.kind == "repair" and "vendor" or o.kind
+            local key = newKey(occ, { "other", keyKind, t, o.amount, o.source, s.character, s.realm or "", s.faction or "" })
             if known[key] or seen[key] then
               stats.dup = stats.dup + 1
             else
@@ -431,10 +433,10 @@ end
 local function summary(st)
   local o = st.other or {}
   return string.format("Journalator import done: %d sales, %d purchases, %d postings, %d failures added. " ..
-    "Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d taxis, %d trainers. " ..
+    "Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. " ..
     "Skipped %d already imported, %d already recorded by AHLedger, %d unusable, %d other activity not tracked.",
     st.sales, st.purchases, st.postings, st.failures, o.quest or 0, o.loot or 0, o.mail or 0, o.trade or 0,
-    o.vendor or 0, o.taxi or 0, o.trainer or 0,
+    o.vendor or 0, o.repair or 0, o.taxi or 0, o.trainer or 0,
     st.dup, st.native, st.invalid, st.otherSkipped or 0)
 end
 

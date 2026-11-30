@@ -24,7 +24,7 @@ local function defaults()
     inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
     worth = {},        -- [char][unixDay] = copper value of holdings
     gold = {},         -- [char][unixDay] = copper held at the end of that day, see Recorder/Gold
-    other = {},        -- non-AH gold: { t, char, kind = quest|loot|mail|trade, amount, source, itemCount }, see Recorder/OtherGold
+    other = {},        -- non-AH gold: { t, char, kind = Other.KINDS key, amount, source, itemCount }, see Recorder/OtherGold
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
   }
@@ -190,6 +190,10 @@ local function migrate(db)
   -- Future schema changes: if db.version < 2 then ... end
   DB.MigrateSettings(db.settings)
   DB.RepairKeys(db)
+  -- repairs got their own Other kind (were vendor lines with source "Repair")
+  for _, r in ipairs(db.other or {}) do
+    if r.kind == "vendor" and r.source == "Repair" then r.kind = "repair" end
+  end
   db.version = VERSION
 end
 
