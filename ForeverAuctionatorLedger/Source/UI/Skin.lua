@@ -135,16 +135,22 @@ function S.ChipClick(keys, on, chips, key)
   for _, k in ipairs(keys) do if chips[k] then chips[k]:SetSelected(on[k]) end end
 end
 
+-- The click shortcuts of S.ChipClick, as tooltip lines.
+function S.ChipHelp(tip, what)
+  what = what or "type"
+  tip:AddLine("Click to show or hide.", 0.8, 0.8, 0.8)
+  tip:AddLine("Shift-click: show every " .. what .. ".", 0.8, 0.8, 0.8)
+  tip:AddLine("Ctrl-click: only this " .. what .. ".", 0.8, 0.8, 0.8)
+  tip:AddLine("Alt-click: flip every other " .. what .. ".", 0.8, 0.8, 0.8)
+end
+
 -- Hover help for a filter chip: its name and the click shortcuts.
 function S.ChipTip(b, label)
   b:HookScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText(label, 1, 1, 1)
-    GameTooltip:AddLine("Click to show or hide.", 0.8, 0.8, 0.8)
-    GameTooltip:AddLine("Shift-click: show every type.", 0.8, 0.8, 0.8)
-    GameTooltip:AddLine("Ctrl-click: only this type.", 0.8, 0.8, 0.8)
-    GameTooltip:AddLine("Alt-click: flip every other type.", 0.8, 0.8, 0.8)
+    S.ChipHelp(GameTooltip)
     GameTooltip:Show()
   end)
   b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

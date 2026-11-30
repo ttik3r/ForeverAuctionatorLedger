@@ -298,6 +298,27 @@ for _, t in ipairs(A.Indicators.TOGGLES) do
   check(mv.toggles[t.key].selected == not before, t.label .. " toggle did not change its selected look")
   tickSeconds(0.3); checkNoErrors("indicator " .. t.key)
 end
+do -- Ctrl: only this line; Shift: every line; Alt: flip the others
+  local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
+  local function ind() return A.Indicators.Config(A.DB.Get().settings) end
+  local saved = {}
+  for k, v in pairs(ind()) do saved[k] = v end
+  IsControlKeyDown = function() return true end
+  click(visibleButton("SMA 7"), "SMA ctrl")
+  for _, t in ipairs(A.Indicators.TOGGLES) do check(ind()[t.key] == (t.key == "sma") and mv.toggles[t.key].selected == (t.key == "sma"), "ctrl-click did not leave only SMA: " .. t.key) end
+  IsControlKeyDown = function() return false end
+  IsShiftKeyDown = function() return true end
+  click(visibleButton("BB 20"), "BB shift")
+  for _, t in ipairs(A.Indicators.TOGGLES) do check(ind()[t.key] == true, "shift-click did not turn on " .. t.key) end
+  IsShiftKeyDown = function() return false end
+  IsAltKeyDown = function() return true end
+  click(visibleButton("Supply"), "Supply alt")
+  for _, t in ipairs(A.Indicators.TOGGLES) do check(ind()[t.key] == (t.key == "supply"), "alt-click did not flip " .. t.key) end
+  IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = oldShift, oldCtrl, oldAlt
+  for k, v in pairs(saved) do ind()[k] = v; if mv.toggles[k] then mv.toggles[k]:SetSelected(v) end end
+  mv:RefreshChart()
+  tickSeconds(0.3); checkNoErrors("indicator modifiers")
+end
 do
   local ind = A.Indicators.Config(A.DB.Get().settings)
   check(ind.bb and ind.sma and ind.ema and ind.supply and not ind.ref, "indicator settings after toggling every button")
