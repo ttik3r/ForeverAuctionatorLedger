@@ -146,6 +146,11 @@ local function statsChecks(where)
     check(st:find(label.label, 1, true), where .. " stats page is missing the section " .. label.label)
   end
   check(sp.stats and sp.stats.money and not sp.stats.empty, where .. " stats page computed nothing from the dummy data")
+  check(st:find("All gold, by source", 1, true), where .. " Money shows no gold-by-source block")
+  check(st:find("Auction house: where the gold goes", 1, true), where .. " Money shows no retitled AH block")
+  for _, lab in ipairs({ "Auction house", "Questing", "Looting", "Trainers", "Total" }) do
+    check(st:find(lab, 1, true), where .. " Money gold-by-source is missing " .. lab)
+  end
   local body = sp.sections.money:GetParent()
   local bl, bb, bw, bh = body:GetRect()
   for _, d in ipairs(A.Stats.SECTIONS) do
@@ -183,10 +188,11 @@ check(view.pages.stats.Export and #view.pages.stats:Export() > 100, "stats expor
 do
   local sp = view.pages.stats
   click(sp.rows.overview, "stats Overview"); tickSeconds(0.3)
-  check(sp.section == "overview" and #sp.sections.overview.cells == 21, "overview grid should have 21 cells")
+  check(sp.section == "overview" and #sp.sections.overview.cells == 22, "overview grid should have 22 cells")
   check(sp.overview and sp.overview.soldCount, "overview data missing")
   local seen = visibleTexts()
   check(seen:find("NET", 1, true) or seen:find("Net", 1, true), "overview shows no Net cell")
+  check(seen:find("ALL GOLD NET", 1, true) or seen:find("All gold net", 1, true), "overview shows no All gold net cell")
   click(sp.sections.overview.cells[1], "overview cell Net"); tickSeconds(0.2)
   check(sp.section == "money", "overview Net cell should open Money")
   -- headers are not selectable; old keys open Timing

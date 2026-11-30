@@ -48,6 +48,8 @@
 --   row: { name, link, itemID, value (profit when the cost is known, else net), costKnown, soldQty,
 --     days, perDay (copper per day) }. days = from the range start (or the item's first record)
 --   to the range end, at least 1.
+-- SM.GoldFlow(db, range, char, now, extra) -> { rows (AH, then each Other kind), total }, each
+--   { key, label, color, inn, out, net, count }
 -- SM.Overview(db, range, char, now, extra, st) -> one flat table of headline numbers (see the
 --   fields below); st = an existing Stats.Compute result to reuse (optional).
 local A = AHLedger
@@ -486,6 +488,38 @@ function SM.ItemsByProfitPerDay(db, range, char, now, extra, n)
   return { best = best, worst = worst, count = #rows }
 end
 
+-- ## Gold by source -------------------------------------------------------------------------
+-- { rows = { { key, label, color, inn, out, net, count } }, total = { inn, out, net, count } }.
+-- "ah" first (inn / out exactly as Query.Totals inflow / outflow), then every Other.KINDS entry in
+-- order (zeros kept so the layout stays fixed). Other records follow the range and character;
+-- ignored characters are left out. Item / tag filters (extra) apply to the AH only, as in
+-- Activity > Other.
+function SM.GoldFlow(db, range, char, now, extra)
+  local T = Q.Totals(db, range, char, now, extra)
+  local rows = { { key = "ah", label = "Auction house", color = "gold", inn = T.inflow, out = T.outflow, net = T.net,
+    count = T.soldCount + T.purchaseCount + T.postCount } }
+  local by = {}
+  for _, k in ipairs(A.Other.KINDS) do
+    local r = { key = k.key, label = k.label, color = k.color, inn = 0, out = 0, net = 0, count = 0 }
+    by[k.key] = r; rows[#rows + 1] = r
+  end
+  for _, r in ipairs(Q.Filter(A.Archive.OtherList(db), range, char, now)) do
+    local b = by[r.kind]
+    if b then
+      local amt = r.amount or 0
+      if amt > 0 then b.inn = b.inn + amt else b.out = b.out - amt end
+      b.count = b.count + 1
+    end
+  end
+  local total = { key = "total", label = "Total", inn = 0, out = 0, net = 0, count = 0 }
+  for _, r in ipairs(rows) do
+    r.net = r.inn - r.out
+    total.inn = total.inn + r.inn; total.out = total.out + r.out; total.count = total.count + r.count
+  end
+  total.net = total.inn - total.out
+  return { rows = rows, total = total }
+end
+
 -- ## Overview --------------------------------------------------------------------------
 
 -- Flat table for a dense grid. Fields (nil when not available):
@@ -516,6 +550,7 @@ function SM.Overview(db, range, char, now, extra, st)
   local wd, hr = ST.PeakIndex(st.weekday), ST.PeakIndex(st.hour)
   local T = st.totals
   return {
+    allNet = SM.GoldFlow(db, range, char, now, extra).total.net,
     gross = m.gross, cut = m.cut, net = m.net, spent = m.spent, depositPaid = m.depositPaid,
     depositBack = m.depositBack, depositLost = m.depositLost, activeDays = m.activeDays,
     avgNetPerDay = m.avgNetPerDay, bestDay = m.bestDay, worstDay = m.worstDay,

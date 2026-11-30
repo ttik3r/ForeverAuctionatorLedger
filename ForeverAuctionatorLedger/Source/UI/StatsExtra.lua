@@ -122,6 +122,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local rowsDef = {
     { title = "Money", cells = {
       { "Net", "money", function(o) return S.Signed(o.net), plural(o.activeDays, "active day", "active days") end },
+      { "All gold net", "money", function(o) return S.Signed(o.allNet), "AH and other sources" end },
       { "Gross", "money", function(o) return inn(o.gross), o.cut > 0 and ("cut " .. U.CoinsShort(o.cut)) or nil end },
       { "Net / day", "money", function(o) return o.avgNetPerDay and S.Signed(o.avgNetPerDay) or dash(), nil end },
       { "Biggest sale", "records", function(o)
