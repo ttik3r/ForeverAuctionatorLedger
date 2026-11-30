@@ -1721,7 +1721,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(#SE.SECTIONS, 8, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  eq(#SE.SECTIONS, 9, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
   eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "display", "unknown settings section is display")
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
   local old = { settingsOpen = true, settingsSections = { a = true } }; A.DB.MigrateSettings(old)

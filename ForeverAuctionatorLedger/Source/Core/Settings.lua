@@ -33,6 +33,8 @@ SE.SECTIONS = {
     desc = "Characters left out of totals, lists and tooltips." },
   { key = "tags", label = "Tags", icon = "Interface\\Icons\\INV_Misc_Note_05",
     desc = "Names for sets of items. Filter the pages by tag and see totals per tag on Stats." },
+  { key = "professions", label = "Professions Window", icon = "Interface\\Icons\\Trade_BlackSmithing",
+    desc = "The Ledger section in the game's own profession window: on or off and which lines it shows." },
   { key = "data", label = "Data", icon = "Interface\\Icons\\INV_Misc_Bag_08",
     desc = "Import, export and erase your records." },
   { key = "integrations", label = "Integrations", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
