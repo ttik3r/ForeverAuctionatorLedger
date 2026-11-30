@@ -192,6 +192,10 @@ function D.buildAuctionator(seed)
     Config = { Options = { PRICE_HISTORY_DAYS = "price_history_days" }, Get = function() return 90 end },
     Utilities = { BasicDBKeyFromLink = function(link) return link and link:match("item:(%d+)") end },
     Tabs = { registered = {}, Register = function(spec) table.insert(Auctionator.Tabs.registered, spec) end },
+    -- Selling tab selection: the event bus the AH panel's post hint listens on
+    Selling = { Events = { BagItemClicked = "BagItemClicked" } },
+    EventBus = { listeners = {}, Register = function(self, l, events) self.listeners[#self.listeners + 1] = l; return self end,
+      Fire = function(self, _, ev, ...) for _, l in ipairs(self.listeners) do l:ReceiveEvent(ev, ...) end end },
   }
 end
 

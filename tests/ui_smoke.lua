@@ -1293,6 +1293,35 @@ do
     panel.events = {}
     PG.fireEvent("GET_ITEM_INFO_RECEIVED", 1, true); tickSeconds(0.5)
     check(panel.events ~= ev and #panel.events == #ev, "AH panel did not refresh on GET_ITEM_INFO_RECEIVED")
+    -- post price hint: an item selected on the Auctionator Selling tab, then one in the AH sell frame
+    check(not panel.hint:IsShown(), "post hint shown without a selected item")
+    local hid
+    for _, s in ipairs(A.DB.Get().sales) do if s.itemID then hid = s.itemID; break end end
+    check(hid ~= nil, "no sale with an item id in the playground data")
+    if hid then
+      Auctionator.EventBus:Fire(nil, "BagItemClicked", { itemID = hid })
+      tickSeconds(0.3)
+      check(panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Selling tab selection did not show the post hint")
+      check(panel.hint:GetText():find("sells in", 1, true) and panel.hint:GetText():find("[", 1, true), "post hint lacks sale chance or confidence badge")
+      A.UI.AHPanelSelect(nil); tickSeconds(0.3)
+      check(not panel.hint:IsShown(), "clearing the selection did not hide the hint")
+      ah:SetPostItem({ itemID = hid }) -- stub location; C_Item.GetItemID may be missing, so select directly too
+      A.UI.AHPanelSelect(hid); tickSeconds(0.3)
+      check(panel.hint:IsShown(), "sell frame selection did not show the post hint")
+      A.UI.AHPanelSelect(nil)
+    end
+    -- Undercut tab
+    click(panel.tabs[2], "Undercut tab")
+    check(panel.events ~= nil, "undercut tab has no event list")
+    local ownedChar = A.Util.Char()
+    A.DB.Get().owned[ownedChar] = { t = time(), list = { { auctionID = 1, itemID = hid, qty = 1, buyout = 9999999, timeLeftSeconds = 3600 } } }
+    A.Data.Changed(); tickSeconds(0.5)
+    check(#panel.events == 1 and panel.events[1].kindText and panel.events[1].agoText, "undercut tab did not list the own auction")
+    check(panel.rows[1]:IsShown(), "undercut row not shown")
+    checkNoErrors("undercut tab")
+    A.DB.Get().owned[ownedChar] = nil
+    click(panel.tabs[1], "Recent tab")
+    A.Data.Changed(); tickSeconds(0.5)
     -- X hides it until the next visit
     click(panel.CloseButton, "AH panel X")
     check(not panel:IsShown() and ah:IsShown(), "X did not hide only the panel")

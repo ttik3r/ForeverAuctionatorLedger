@@ -2,7 +2,9 @@
 -- the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
 -- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
 -- Closed with its X until the next AH visit; switched off with
--- settings.ahPanel.
+-- settings.ahPanel. Two extras: a post price hint under the headline while an item is selected on
+-- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
+-- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -22,6 +24,8 @@ local GREEN, RED, GREY, WHITE = "|cff40ff40", "|cffff4040", "|cff9d9d9d", "|cfff
 
 local panel, failed
 local dismissed, hooked = false, false
+local selected -- { itemID, link } of the item being posted
+local tab = "recent" -- "recent" | "undercut"
 
 local function ahFrame() return type(AuctionHouseFrame) == "table" and AuctionHouseFrame or nil end
 
@@ -78,11 +82,40 @@ local function build()
   f.onAH = fs(inset, "GameFontHighlightSmall", "LEFT")
   f.onAH:SetPoint("TOPLEFT", f.today, "BOTTOMLEFT", 0, -4)
   f.onAH:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
+  f.hint = fs(inset, "GameFontHighlightSmall", "LEFT")
+  f.hint:SetPoint("TOPLEFT", f.onAH, "BOTTOMLEFT", 0, -6)
+  f.hint:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
+  f.hint:SetWordWrap(true)
+  f.hint:Hide()
   local rule = inset:CreateTexture(nil, "ARTWORK")
   rule:SetHeight(1)
   rule:SetColorTexture(1, 0.82, 0, 0.35)
   rule:SetPoint("TOPLEFT", f.onAH, "BOTTOMLEFT", -4, -6)
   rule:SetPoint("RIGHT", inset, "RIGHT", -4, 0)
+  f.rule = rule
+
+  f.tabs = {}
+  local tabBar = CreateFrame("Frame", nil, f)
+  tabBar:SetHeight(20)
+  tabBar:SetPoint("TOPLEFT", rule, "BOTTOMLEFT", 0, -2)
+  tabBar:SetPoint("RIGHT", inset, "RIGHT", -2, 0)
+  f.tabBar = tabBar
+  for i, d in ipairs({ { "recent", "Recent" }, { "undercut", "Undercut" } }) do
+    local b = CreateFrame("Button", nil, tabBar)
+    b:SetHeight(18)
+    b:SetPoint("TOPLEFT", tabBar, "TOPLEFT", (i - 1) * 100, 0)
+    b:SetWidth(98)
+    b.label = fs(b, "GameFontNormalSmall", "CENTER")
+    b.label:SetAllPoints(b)
+    b.label:SetText(d[2])
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    b.key = d[1]
+    b:SetScript("OnClick", function(self)
+      tab = self.key
+      UI.RefreshAHPanel()
+    end)
+    f.tabs[i] = b
+  end
 
   local open = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   open:SetHeight(BTN_H)
@@ -93,7 +126,7 @@ local function build()
   f.open = open
 
   f.list = CreateFrame("Frame", nil, f)
-  f.list:SetPoint("TOPLEFT", rule, "BOTTOMLEFT", 0, -2)
+  f.list:SetPoint("TOPLEFT", tabBar, "BOTTOMLEFT", 0, -2)
   f.list:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -2, 2)
 
   for i = 1, MAX_ROWS do
@@ -171,15 +204,73 @@ local function render(f)
       if e.itemID and C_Item and C_Item.RequestLoadItemDataByID and not name then
         pcall(C_Item.RequestLoadItemDataByID, e.itemID)
       end
-      r.ago:SetText(U.Ago(now - (e.t or now)))
+      r.ago:SetText(e.agoText or U.Ago(now - (e.t or now)))
       r.icon:Set(e.itemID or e.link, name)
       r.name:SetText(S.ItemName(name, e.itemID, e.link))
       local qty = (e.qty or 1) > 1 and (GREY .. " x" .. e.qty .. "|r") or ""
-      r.kind:SetText((k and (k[2] .. k[1] .. "|r") or tostring(e.kind or "")) .. qty)
-      r.amount:SetText(e.amount and money(e.amount) or (GREY .. "-|r"))
+      r.kind:SetText(e.kindText or ((k and (k[2] .. k[1] .. "|r") or tostring(e.kind or "")) .. qty))
+      r.amount:SetText(e.amountText or (e.amount and money(e.amount) or (GREY .. "-|r")))
     end
   end
+  f.empty:SetText(tab == "undercut" and "No open auctions recorded" or "No activity recorded yet")
   f.empty:SetShown(#f.events == 0)
+end
+
+local COLOR = { high = "|cff40ff40", medium = "|cffffd100", low = "|cffff8040", stale = "|cff9d9d9d" }
+
+local function homePrice(itemID)
+  local H = A.History
+  if not (H and H.HomePrice) then return nil end
+  local ok, p = pcall(H.HomePrice, itemID)
+  return ok and type(p) == "number" and p > 0 and p or nil
+end
+
+local function hintText(h)
+  local lines = {}
+  local vs = ""
+  if h.ratio then vs = string.format("  |cff9d9d9d·|r  %d%% of market", math.floor(h.ratio * 100 + 0.5)) end
+  lines[1] = string.format("|cffffd100Post at|r %s%s", U.CoinsShort(h.price), vs)
+  lines[2] = string.format("%d%% sells in %dh  |cff9d9d9d·|r  %.1f/day  %s[%s]|r  |cff9d9d9d%d sold, %dh listed|r",
+    math.floor(h.chance * 100 + 0.5), h.targetH, h.rate, COLOR[h.conf] or GREY, h.conf, h.n, math.floor(h.days * 24 + 0.5))
+  return table.concat(lines, "\n")
+end
+
+-- Hint block under the headline for the selected item; the rule below moves with it.
+local function updateHint(f, db, now, char, extra)
+  local text
+  if selected and selected.itemID then
+    local ok, h = pcall(A.PanelHints.Hint, db, { itemID = selected.itemID, name = nameOf(selected) },
+      now, homePrice(selected.itemID))
+    if ok and h then text = hintText(h)
+    elseif ok then text = "|cffffd100Post at|r " .. GREY .. "no sales recorded|r" end
+  end
+  f.hint:SetText(text or "")
+  f.hint:SetShown(text ~= nil)
+  f.rule:ClearAllPoints()
+  f.rule:SetPoint("TOPLEFT", text and f.hint or f.onAH, "BOTTOMLEFT", -4, -6)
+  f.rule:SetPoint("RIGHT", f.rule:GetParent(), "RIGHT", -4, 0)
+end
+
+local function undercutEvents(db, now, char)
+  local out = {}
+  for i, r in ipairs(A.PanelHints.Undercuts(db, char or U.Char(), now, homePrice)) do
+    local e = { itemID = r.itemID, link = r.link, qty = r.qty }
+
+    e.agoText = r.left and (r.left >= 3600 and (math.floor(r.left / 3600) .. "h") or (math.max(1, math.floor(r.left / 60)) .. "m")) or "?"
+    if r.soon then e.agoText = "|cffff8040" .. e.agoText .. "|r" end
+    if r.status == "undercut" then
+      e.kindText = RED .. "Undercut|r" .. ((r.qty or 1) > 1 and (GREY .. " x" .. r.qty .. "|r") or "")
+      e.amountText = RED .. "-" .. U.CoinsShort(r.under) .. "|r"
+    elseif r.status == "lowest" then
+      e.kindText = GREEN .. "Lowest|r" .. ((r.qty or 1) > 1 and (GREY .. " x" .. r.qty .. "|r") or "")
+      e.amountText = GREY .. U.CoinsShort(r.unit) .. "|r"
+    else
+      e.kindText = GREY .. "No price|r"
+      e.amountText = r.unit and (GREY .. U.CoinsShort(r.unit) .. "|r") or (GREY .. "-|r")
+    end
+    out[i] = e
+  end
+  return out
 end
 
 function UI.RefreshAHPanel()
@@ -193,7 +284,12 @@ function UI.RefreshAHPanel()
     T.soldCount == 1 and "sale" or "sales"))
   local soon = L.soon > 0 and string.format("|cffff8040%d expire within 2h|r", L.soon) or (GREY .. "none expire within 2h|r")
   f.onAH:SetText(string.format("|cffffd100%d|r on the AH  |cff9d9d9d·|r  %s", L.count, soon))
-  f.events = Q.Activity(db, "all", char, now, extra, MAX_ROWS)
+  updateHint(f, db, now, char, extra)
+  for _, b in ipairs(f.tabs) do
+    b.label:SetText((b.key == tab and "|cffffffff" or "|cffffd100") .. (b.key == "recent" and "Recent" or "Undercut") .. "|r")
+  end
+  if tab == "undercut" then f.events = undercutEvents(db, now, char)
+  else f.events = Q.Activity(db, "all", char, now, extra, MAX_ROWS) end
   render(f)
 end
 
@@ -232,18 +328,51 @@ end
 
 function UI.AHPanelFrame() return panel end
 
+-- The item being posted (nil clears the hint).
+function UI.AHPanelSelect(itemID, link)
+  if type(itemID) ~= "number" then itemID = link and U.ItemIDFromLink(link) or nil end
+  selected = itemID and { itemID = itemID, link = link } or nil
+  if panel and panel:IsShown() then UI.RefreshAHPanel() end
+end
+
+-- Selection sources, each feature-detected: Auctionator's Selling tab (event bus, BagItemClicked)
+-- and the Blizzard sell frame (AuctionHouseFrame:SetPostItem(itemLocation)).
+local hookedA, hookedB = false, false
+local function hookSelection(ah)
+  if not hookedA then hookedA = pcall(function()
+    local bus, ev = Auctionator.EventBus, Auctionator.Selling.Events.BagItemClicked
+    local listener = { ReceiveEvent = function(_, _, info)
+      if type(info) == "table" then UI.AHPanelSelect(info.itemID, info.itemLink or info.link) end
+    end }
+    bus:Register(listener, { ev })
+  end) end
+  if not hookedB and ah and type(ah.SetPostItem) == "function" and hooksecurefunc then
+    hookedB = pcall(hooksecurefunc, ah, "SetPostItem", function(_, loc)
+      if not loc then UI.AHPanelSelect(nil); return end
+      local id, link
+      if C_Item then
+        if C_Item.GetItemID then local ok, v = pcall(C_Item.GetItemID, loc); if ok then id = v end end
+        if C_Item.GetItemLink then local ok, v = pcall(C_Item.GetItemLink, loc); if ok then link = v end end
+      end
+      UI.AHPanelSelect(id, link)
+    end)
+  end
+end
+
 local function hookFrame()
   local ah = ahFrame()
   if hooked or not ah then return end
   hooked = true
   ah:HookScript("OnShow", function() dismissed = false; UI.UpdateAHPanel() end)
-  ah:HookScript("OnHide", function() UI.UpdateAHPanel() end)
+  ah:HookScript("OnHide", function() selected = nil; UI.UpdateAHPanel() end)
+  hookSelection(ah)
 end
 
 A.OnReady(function()
   A.Events.Register("AUCTION_HOUSE_SHOW", function() hookFrame(); dismissed = false; UI.UpdateAHPanel() end)
   A.Events.Register("AUCTION_HOUSE_CLOSED", function() UI.UpdateAHPanel() end)
   hookFrame()
+  hookSelection(ahFrame())
   local pending = false
   local function throttled()
     if not (panel and panel:IsShown()) or pending then return end
