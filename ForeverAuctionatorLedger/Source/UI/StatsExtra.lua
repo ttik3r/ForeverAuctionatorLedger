@@ -741,6 +741,59 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     flWorst:SetRows(rows(sm.worst))
   end
 
+  -- ## Crafts -------------------------------------------------------------------------------------------
+  -- Crafts made vs sold and held, realised profit and profit per craft hour (Ledger/CraftLoop.lua).
+  local cf = section("crafts")
+  local function craftData()
+    local c = page.cache
+    if c.Crafts == nil then
+      local db, range, char, now, extra = args()
+      c.Crafts = A.CraftLoop.Compute(db, range, char, now, extra)
+    end
+    return c.Crafts
+  end
+  local cfSummary = S.Text(cf, S.FONT, "LEFT")
+  cfSummary:SetWidth(640)
+  cfSummary:SetWordWrap(true)
+  cfSummary:SetPoint("TOPLEFT", cf, "TOPLEFT", 2, 0)
+  cfSummary:SetJustifyV("TOP")
+  cfSummary:SetHeight(60)
+  H.subheading(cf, "By crafted item", 0, -68)
+  local function cfOpen(d) if d.itemID then UI.OpenItem(d.itemID) end end
+  local cfList = UI.CreateList(cf, {
+    { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
+    { key = "made", title = "Made", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.made) end },
+    { key = "sold", title = "Sold", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.sold) end },
+    { key = "held", title = "Held", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.held) end },
+    { key = "profit", title = "Profit", width = 90, align = "RIGHT", nosort = true, text = function(r) return r.profit and S.Signed(r.profit) or "-" end },
+    { key = "perHour", title = "Per hour", width = 80, align = "RIGHT", nosort = true, text = function(r) return r.perHour and S.Signed(r.perHour) or "-" end },
+  }, { sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = "No crafts in this range" })
+  cfList.frame:SetPoint("TOPLEFT", cf, "TOPLEFT", 0, -92)
+  cfList.frame:SetPoint("BOTTOMRIGHT", cf, "BOTTOMRIGHT", 0, 40)
+  local cfNote = note(cf, 640)
+  cfNote:SetPoint("BOTTOMLEFT", cf, "BOTTOMLEFT", 2, 0)
+  cfNote:SetText("Sold = units of the item sold after its first craft; held = bags, bank, mail and open auctions of every character. Profit = sales minus the AH cut minus the reagent cost of the crafted units (sold units beyond what you crafted are not counted). Per hour = profit over the time spent crafting: crafts less than 10 minutes apart form one session of last craft - first craft + 1 minute.")
+  function cf.Refresh()
+    local d = craftData()
+    if #d.items == 0 then
+      cfSummary:SetText(tint("No crafts in this range. Crafts are recorded while a profession window is open.", "dim"))
+      cfList:SetRows({})
+      return
+    end
+    local lines = {}
+    lines[1] = "Made " .. tint(tostring(d.made), "text") .. "    Sold " .. tint(tostring(d.sold), "text") .. "    Held " .. tint(tostring(d.held), "text")
+    lines[2] = "Realised profit " .. S.Signed(d.profit) .. "    Per craft hour " .. (d.perHour and S.Signed(d.perHour) or tint("-", "dim"))
+    lines[3] = tint(plural(#d.sessions, "crafting session", "crafting sessions") .. ", " .. string.format("%.1f", d.hours) .. " h", "dim")
+    cfSummary:SetText(table.concat(lines, "\n"))
+    local rows = {}
+    for i, r in ipairs(d.items) do
+      local name = GetItemInfo and GetItemInfo(r.itemID)
+      rows[i] = { itemName = name or ("item " .. r.itemID), itemID = r.itemID, made = r.made, sold = r.sold, held = r.held,
+        profit = r.profit, perHour = r.perHour }
+    end
+    cfList:SetRows(rows)
+  end
+
   -- ## Blackwater ----------------------------------------------------------------------------------------
   -- Per-AH profit, the Blackwater premium and the best buy-and-resell candidates both ways (Ledger/Blackwater.lua).
   local bw = section("blackwater")
@@ -861,6 +914,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       local sm = flipData().summary
       if sm.count == 0 then return "-", "dim" end
       return (sm.profit > 0 and "+" or "") .. U.CoinsShort(sm.profit), sm.profit > 0 and "green" or sm.profit < 0 and "red" or "muted"
+    elseif key == "crafts" then
+      local d = craftData()
+      if #d.items == 0 then return "-", "dim" end
+      return d.perHour and ((d.perHour > 0 and "+" or "") .. U.CoinsShort(d.perHour) .. "/h") or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
     elseif key == "market" or key == "categories" then return "", "dim" end
   end
 
@@ -874,7 +931,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     elseif key == "fees" then return o and o.feesPct and (pctText(o.feesPct, 1) .. " of gross") or ""
     elseif key == "categories" then return o and plural(o.distinctItems, "item", "items") or ""
     elseif key == "perday" then return o and plural(o.distinctItems, "item", "items") .. " ranked" or ""
-    elseif key == "flips" then return plural(flipData().summary.count, "flip", "flips") end
+    elseif key == "flips" then return plural(flipData().summary.count, "flip", "flips")
+    elseif key == "crafts" then return plural(craftData().made, "unit", "units") .. " crafted" end
     return nil
   end
 end

@@ -84,6 +84,7 @@ end
 PH.LINES = {
   { "sales", "Sales", true }, { "last", "Last sold", true }, { "market", "Market value", true },
   { "listed", "Listed", true }, { "profit", "Real profit per craft", false }, { "tag", "Verdict tag", true },
+  { "crafts", "Crafts made, sold and profit per hour", true },
 }
 
 -- Effective per-line switches: settings.profLines over the defaults.
@@ -218,7 +219,7 @@ local function update(form)
   section = section or build(form)
   local want = PH.Lines(UI.Settings())
   local lines = PH.Format(st, mastercraftLoaded(), want)
-  if #lines == 0 and not want.tag then return hideSection() end
+  if #lines == 0 and not want.tag and not want.crafts then return hideSection() end
   local tagText = want.tag and S.Color(st.tag, TAG_COLOR[st.tagKey] or "text") or ""
   section.tag:SetText(tagText)
   local parts = {}
@@ -226,6 +227,16 @@ local function update(form)
   for _, line in ipairs(lines) do
     local v = line[2]:gsub("%% sell rate%)", "%%)")
     parts[#parts + 1] = S.Color(SHORT[line[1]] or line[1], "muted") .. " " .. v
+  end
+  -- Craft loop: "Made 40 · sold 31 · 12g/h" for this item (all time), when you have crafted it.
+  if want.crafts then
+    local okC, loop = pcall(A.CraftLoop.Compute, db, "all", nil, now)
+    local it = okC and loop and loop.byID[state.itemID]
+    local hint = it and A.CraftLoop.Hint(it)
+    if hint then
+      parts[#parts + 1] = S.Color(hint, "text")
+      lines[#lines + 1] = { "Crafted", hint }
+    end
   end
   section.summary:SetText(table.concat(parts, S.Color("  ·  ", "muted")))
   section.lines, section.tagText = lines, tagText

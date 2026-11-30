@@ -960,7 +960,7 @@ function UI.CreateStatsPage(parent, ctx)
       row.name:SetTextColor(c[1], c[2], c[3])
     end
     local st = self.stats
-    local always = key == "phases" or key == "blackwater" -- markers, raid prep and Blackwater run on prices, not the records in range
+    local always = key == "phases" or key == "blackwater" or key == "crafts" -- markers, raid prep and Blackwater run on prices, not the records in range
     for k, s in pairs(self.sections) do s:SetShown(k == key and (always or not (st and st.empty))) end
     empty:SetShown(st and st.empty and not always or false)
     showHeader()
@@ -986,7 +986,7 @@ function UI.CreateStatsPage(parent, ctx)
       local text, color = ST.Headline(d.key, st)
       local xt, xc = self:ExtraHead(d.key)
       if xt then text, color = xt, xc end
-      if st.empty and d.key ~= "blackwater" then text, color = "-", "dim" end
+      if st.empty and d.key ~= "blackwater" and d.key ~= "crafts" then text, color = "-", "dim" end
       self.rows[d.key].head:SetText(tint(text, color))
     end
     self:Select(page.section or UI.Settings().statsSection)
