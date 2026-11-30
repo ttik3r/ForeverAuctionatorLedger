@@ -1,0 +1,178 @@
+-- Blackwater view (pure, no frames): per-AH profit, the home vs Blackwater price spread with the AH
+-- cut of each side, ranked buy-and-resell candidates and the median Blackwater premium.
+-- Prices come from the daily candles: db.candles (home faction AH) and db.candlesBW (Blackwater AH),
+-- both candles[itemKey][day] = { o, h, l, c, n }. One pass over the Blackwater items, each looked up
+-- on the home side by key and read over a window of N days (O(items x days), no record scans).
+local A = AHLedger
+local U = A.Util
+local Q = A.Query
+local B = {}
+A.Blackwater = B
+
+B.DAYS = 14        -- window of recent days read from the candles
+B.MIN_SAMPLES = 2  -- days with a price on each side (the lower of the two counts) an item needs
+B.LIMIT = 8        -- candidates per direction
+B.AH_ORDER = { "faction", "blackwater", "unknown" }
+
+local function median(t)
+  table.sort(t)
+  local n = #t
+  if n == 0 then return nil end
+  return n % 2 == 1 and t[(n + 1) / 2] or (t[n / 2] + t[n / 2 + 1]) / 2
+end
+
+-- ## Per-AH profit ---------------------------------------------------------------------------------
+-- Records of each AH kind in the range (records with no `ah` are "unknown"). Honors char, house, tag and
+-- search filters from extra; extra.ah is ignored (this splits by AH). Same arithmetic as Query.Totals,
+-- so the rows add up to its net. Returns { faction = row, blackwater = row, unknown = row, empty = bool }
+-- with row = { net, gross, cut, cutPct (cut / gross, nil without sales), depositPaid, depositBack,
+-- depositLost, spent, soldCount, soldQty, postCount, purchaseCount, empty }.
+function B.PerAH(db, range, char, now, extra)
+  local ex
+  if extra then
+    ex = {}
+    for k, v in pairs(extra) do if k ~= "ah" then ex[k] = v end end
+  end
+  local out = {}
+  for _, k in ipairs(B.AH_ORDER) do
+    out[k] = { net = 0, gross = 0, cut = 0, depositPaid = 0, depositBack = 0, depositLost = 0, spent = 0,
+      soldCount = 0, soldQty = 0, postCount = 0, purchaseCount = 0, empty = true }
+  end
+  local start = Q.StartOf(range, now)
+  db = A.Archive.View(db, start)
+  local function row(r) return out[r.ah == "faction" and "faction" or r.ah == "blackwater" and "blackwater" or "unknown"] end
+  for _, r in ipairs(Q.Filter(db.sales, range, char, now, ex)) do
+    local o = row(r)
+    o.gross = o.gross + (r.gross or 0); o.cut = o.cut + (r.cut or 0); o.depositBack = o.depositBack + (r.depositBack or 0)
+    o.soldQty = o.soldQty + (r.qty or 0); o.soldCount = o.soldCount + 1
+  end
+  for _, r in ipairs(Q.Filter(Q.PostingList(db, start), range, char, now, ex)) do
+    local o = row(r)
+    o.depositPaid = o.depositPaid + (r.deposit or 0); o.postCount = o.postCount + 1
+  end
+  for _, r in ipairs(Q.Filter(db.failures, range, char, now, ex)) do
+    local o = row(r)
+    o.depositLost = o.depositLost + (r.depositLost or 0)
+  end
+  for _, r in ipairs(Q.Filter(db.purchases, range, char, now, ex)) do
+    local o = row(r)
+    o.spent = o.spent + (r.price or 0); o.purchaseCount = o.purchaseCount + 1
+  end
+  local any = false
+  for _, k in ipairs(B.AH_ORDER) do
+    local o = out[k]
+    o.net = o.gross + o.depositBack - (o.cut + o.depositPaid + o.spent)
+    o.cutPct = o.gross > 0 and o.cut / o.gross or nil
+    o.empty = o.soldCount + o.postCount + o.purchaseCount + o.depositLost == 0
+    if not o.empty then any = true end
+  end
+  out.empty = not any
+  return out
+end
+
+-- ## Spread ----------------------------------------------------------------------------------------
+
+-- Median close and day counts of one item over the last `days` days (ending today), from both sides.
+local function readSide(byDay, today, days, set)
+  local closes, n = {}, 0
+  if byDay then
+    for d = today - days + 1, today do
+      local c = byDay[d]
+      if c and c.c then closes[#closes + 1] = c.c; n = n + 1; if set then set[d] = true end end
+    end
+  end
+  return median(closes), n
+end
+
+local function confidence(paired, samples)
+  if paired >= 3 then return "high" end
+  if samples >= 3 then return "medium" end
+  return "low"
+end
+
+-- Spread of one item between the two AHs. nil without a price on either side.
+-- opts = { days, minSamples }. Returns { key, home, bw (median closes, copper), homeDays, bwDays, paired
+-- (days with both prices), samples (min of the two day counts), enough (samples >= minSamples),
+-- confidence ("high": 3+ paired days, "medium": 3+ days on each side, "low"), premium (bw / home - 1),
+-- toHome = buy on Blackwater, sell at home: profit (home x (1 - home cut) - bw) and roi,
+-- toBW = buy at home, sell on Blackwater: profit (bw x (1 - Blackwater cut) - home) and roi }.
+-- Deposits are not part of the profit (they come back when the item sells).
+function B.Spread(itemKey, now, opts, db)
+  opts = opts or {}
+  db = db or A.DB.Get()
+  local M = A.Market
+  local today = M.DayOf(now)
+  local days, minS = opts.days or B.DAYS, opts.minSamples or B.MIN_SAMPLES
+  local homeSet = {}
+  local home, hn = readSide((db.candles or {})[itemKey], today, days, homeSet)
+  local bwSet = {}
+  local bw, bn = readSide((db.candlesBW or {})[itemKey], today, days, bwSet)
+  if not home or not bw or home <= 0 or bw <= 0 then return nil end
+  local paired = 0
+  for d in pairs(bwSet) do if homeSet[d] then paired = paired + 1 end end
+  local samples = math.min(hn, bn)
+  local s = { key = itemKey, home = home, bw = bw, homeDays = hn, bwDays = bn, paired = paired, samples = samples,
+    enough = samples >= minS, confidence = confidence(paired, samples), premium = bw / home - 1 }
+  local pHome = home * (1 - U.Cut("faction")) - bw
+  local pBW = bw * (1 - U.Cut("blackwater")) - home
+  s.toHome = { profit = pHome, roi = pHome / bw }
+  s.toBW = { profit = pBW, roi = pBW / home }
+  return s
+end
+
+-- ## Candidates and premium ---------------------------------------------------------------------------
+
+-- Spreads of every item with candles on both sides and enough samples.
+local function spreads(db, now, opts)
+  local list = {}
+  for key in pairs(db.candlesBW or {}) do
+    if (db.candles or {})[key] then
+      local s = B.Spread(key, now, opts, db)
+      if s and s.enough then list[#list + 1] = s end
+    end
+  end
+  return list
+end
+
+local function label(s)
+  local d = A.Market.ParseKey(s.key)
+  local id = (d.kind == "item" or d.kind == "gear") and d.itemID or nil
+  s.itemID = id
+  s.name = (id and A.Market.NameOf(id)) or (d.kind == "name" and d.name) or (id and ("Item " .. id)) or s.key
+  return s
+end
+
+local function ranked(list, dir, limit)
+  local pos = {}
+  for _, s in ipairs(list) do if s[dir].profit > 0 then pos[#pos + 1] = s end end
+  table.sort(pos, function(a, b)
+    if a[dir].profit ~= b[dir].profit then return a[dir].profit > b[dir].profit end
+    return a.key < b.key
+  end)
+  local out = {}
+  for i = 1, math.min(limit, #pos) do
+    local s = pos[i]
+    out[i] = label({ key = s.key, home = s.home, bw = s.bw, profit = s[dir].profit, roi = s[dir].roi,
+      samples = s.samples, paired = s.paired, confidence = s.confidence, premium = s.premium })
+  end
+  return out
+end
+
+-- Items with prices on both sides ranked by cut-adjusted profit per unit.
+-- opts = { days, minSamples, limit }. Returns { toHome = { rows }, toBW = { rows }, count } where count is
+-- the items compared; rows = { key, itemID, name, home, bw, profit, roi, samples, paired, confidence, premium }.
+function B.Candidates(db, now, opts)
+  opts = opts or {}
+  local limit = opts.limit or B.LIMIT
+  local list = spreads(db, now, opts)
+  return { toHome = ranked(list, "toHome", limit), toBW = ranked(list, "toBW", limit), count = #list }
+end
+
+-- Median Blackwater premium over the home price (0.45 = 45% higher) across items seen on both.
+-- Returns { median (nil without items), count, confidence } (confidence from the item count: 10+ high, 4+ medium).
+function B.Premium(db, now, opts)
+  local list, vals = spreads(db, now, opts), {}
+  for i, s in ipairs(list) do vals[i] = s.premium end
+  local n = #vals
+  return { median = median(vals), count = n, confidence = n >= 10 and "high" or n >= 4 and "medium" or "low" }
+end
