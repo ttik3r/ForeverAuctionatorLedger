@@ -24,6 +24,7 @@ local function defaults()
     inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
     worth = {},        -- [char][unixDay] = copper value of holdings
     gold = {},         -- [char][unixDay] = copper held at the end of that day, see Recorder/Gold
+    other = {},        -- non-AH gold: { t, char, kind = quest|loot|mail|trade, amount, source, itemCount }, see Recorder/OtherGold
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
   }
@@ -56,6 +57,7 @@ function DB.MigrateSettings(s)
   -- Flips are gone; Deals modes became Sniper modes (restock / crafts).
   if s.sniperMode == nil and s.dealsMode == "crafts" then s.sniperMode = "crafts" end
   s.dealsMode, s.flipMargin = nil, nil
+  if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
 end
 
 local function migrate(db)

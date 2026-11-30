@@ -32,11 +32,20 @@ function UI.CreateActivityPage(parent, ctx)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   bar:SetHeight(24)
 
+  -- View switch: Auction House (default) or Other (quests, loot, mail, trades; UI/OtherActivity.lua).
+  local viewAH = S.Button(bar, "Auction House", 104, 22, function() page:SetView("ah") end)
+  viewAH:SetPoint("LEFT", bar, "LEFT", 0, 0)
+  local viewOther = S.Button(bar, "Other", 56, 22, function() page:SetView("other") end)
+  viewOther:SetPoint("LEFT", viewAH, "RIGHT", 4, 0)
+  page.viewButtons = { ah = viewAH, other = viewOther }
+  local ahControls = {}
+
   local search = S.SearchBox(bar, "Search items", function(t)
     if t ~= page.search then page.search = t; page:Refresh() end
   end)
-  search:SetPoint("LEFT", bar, "LEFT", 0, 0)
-  search:SetWidth(170)
+  search:SetPoint("LEFT", viewOther, "RIGHT", 14, 0)
+  search:SetWidth(150)
+  ahControls[#ahControls + 1] = search
   page.searchBox = search
 
   local chips, prev = {}, search
@@ -50,6 +59,7 @@ function UI.CreateActivityPage(parent, ctx)
     b:SetAccent(kind.color)
     b:SetSelected(true)
     b:SetPoint("LEFT", prev, "RIGHT", prev == search and 12 or 4, 0)
+    ahControls[#ahControls + 1] = b
     chips[k] = b
     prev = b
   end
@@ -65,6 +75,7 @@ function UI.CreateActivityPage(parent, ctx)
   end)
   groupBtn:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
   page.groupButton = groupBtn
+  ahControls[#ahControls + 1] = groupBtn
 
   -- Footer line
   local footer = S.Text(f, S.FONT, "LEFT")
@@ -123,11 +134,29 @@ function UI.CreateActivityPage(parent, ctx)
   groups.frame:Hide()
   page.feed, page.groups = feed, groups
 
+  local other = UI.CreateOtherView(page, f, bar, footer, viewOther, ctx)
+  page.other = other
+
+  -- "ah" | "other"; the choice is remembered in settings.activityView.
+  function page:SetView(view, noSave)
+    view = view == "other" and "other" or "ah"
+    self.view = view
+    if not noSave then UI.Settings().activityView = view ~= "ah" and view or nil end
+    local ah = view == "ah"
+    for _, c in ipairs(ahControls) do c:SetShown(ah) end
+    feed.frame:SetShown(ah and self.group == "none")
+    groups.frame:SetShown(ah and self.group ~= "none")
+    other:SetShown(not ah)
+    viewAH:SetSelected(ah)
+    viewOther:SetSelected(not ah)
+    self:Refresh()
+  end
+
   function page:SetGroup(key)
     self.group = key
     groupBtn:SetText("Group by: " .. groupLabel(key))
-    feed.frame:SetShown(key == "none")
-    groups.frame:SetShown(key ~= "none")
+    feed.frame:SetShown(self.view ~= "other" and key == "none")
+    groups.frame:SetShown(self.view ~= "other" and key ~= "none")
     groups:SetSort(NATURAL, true) -- types in feed order, characters A-Z, days and months newest first
     self:Refresh()
   end
@@ -152,6 +181,9 @@ function UI.CreateActivityPage(parent, ctx)
 
   function page:Refresh()
     if not A.DB.ready then return end
+    local want = UI.Settings().activityView == "other" and "other" or "ah"
+    if want ~= self.view then return self:SetView(want, true) end
+    if self.view == "other" then return other:Refresh() end
     local rows, events = self:Rows()
     local list = self.group == "none" and feed or groups
     list:SetRows(rows)
@@ -164,11 +196,14 @@ function UI.CreateActivityPage(parent, ctx)
 
   function page:Export()
     if not A.DB.ready then return end
+    if self.view == "other" then return other:Export() end
     local rows, events = self:Rows()
     if self.group == "none" then return Q.ActivityCSV(rows) end
     return Q.GroupCSV(rows)
   end
 
   groupBtn:SetText("Group by: None")
+  page.view = "ah"
+  viewAH:SetSelected(true)
   return page
 end

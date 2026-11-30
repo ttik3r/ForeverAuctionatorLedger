@@ -217,7 +217,7 @@ function D.buildLedger(seed)
     if i.base < 3000 and it[2] ~= "Ruined Leather Scraps" then bought[#bought + 1] = i end
   end
   local db = { version = 1, nextId = 1, postings = {}, sales = {}, purchases = {}, failures = {}, costOverrides = {},
-    settings = {}, soldNotices = {}, seenMail = {}, pendingPurchase = {}, candles = {}, importedKeys = {}, gold = {}, inv = {}, worth = {}, recipes = {}, tags = {} }
+    settings = {}, soldNotices = {}, seenMail = {}, pendingPurchase = {}, candles = {}, importedKeys = {}, gold = {}, inv = {}, worth = {}, recipes = {}, tags = {}, other = {} }
   local id = 0
   local NOW = PG.BASE
   local day0, today = D.day0(), D.today()
@@ -283,6 +283,35 @@ function D.buildLedger(seed)
     end
   end
   db.nextId = id + 1
+  -- other activity (quests, loot, mail, trades); its own rng so the AH data stays the same per seed
+  do
+    local orng = newRng(seed + 777)
+    local QUESTS = { "Elixir of Pain", "The Hunt Begins", "Gnome Machining", "Wanted: Hogger", "A Fine Mess", "Consecrated Rune" }
+    local MOBS = { "Defias Bandit", "Murloc Tidehunter", "Rotting Ghoul", "Dire Wolf" }
+    local MAILERS = { "Tharok", "Mirelle", "Gorund" }
+    local function opick(t) return t[math.floor(orng() * #t) + 1] end
+    for n = 1, 70 do
+      local ago = orng() * 30 * 86400
+      local char = orng() < 0.7 and CHARS[1] or CHARS[2]
+      local roll = orng()
+      local r = { char = char }
+      if roll < 0.25 then r.kind, r.amount, r.source = "quest", (20 + math.floor(orng() * 280)) * 100 + math.floor(orng() * 99), opick(QUESTS)
+      elseif roll < 0.6 then
+        r.kind, r.amount = "loot", 8 + math.floor(orng() * 900)
+        r.source = orng() < 0.3 and "group share" or opick(MOBS)
+      elseif roll < 0.82 then
+        if orng() < 0.6 then r.kind, r.amount, r.source = "mail", (5 + math.floor(orng() * 60)) * 10000, opick(MAILERS) .. ": Gold for the herbs"
+        else r.kind, r.amount, r.source = "mail", -(30 + math.floor(orng() * 20)), "Postage to " .. opick(MAILERS) end
+      else
+        r.kind, r.source, r.itemCount = "trade", opick(MAILERS), 1 + math.floor(orng() * 3)
+        r.amount = (orng() < 0.5 and 1 or -1) * (2 + math.floor(orng() * 40)) * 10000
+      end
+      id = id + 1
+      r.id, r.t, r.house = id, math.floor(NOW - ago), "Stormrage-Alliance"
+      db.other[#db.other + 1] = r
+    end
+    db.nextId = id + 1
+  end
   -- our own candles for the first few items over the last 30 days
   for k = 1, 6 do
     local it = sold[k]
