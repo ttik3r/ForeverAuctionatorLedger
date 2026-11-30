@@ -190,10 +190,35 @@ function DB.RepairKeys(db)
   return counts
 end
 
+-- Tag records with the auction house they went through (ah = "faction" | "blackwater"). Sales take it from
+-- cut/gross; postings from a sale linked to them; failures from their posting. Only fills a missing ah, so
+-- it is idempotent; records without evidence stay nil (unknown).
+function DB.MigrateAH(db)
+  local sales, postings, failures = {}, {}, {}
+  local function add(list, t) for _, r in ipairs(t or {}) do list[#list + 1] = r end end
+  local function addMap(list, t) for _, r in pairs(t or {}) do list[#list + 1] = r end end
+  add(sales, db.sales); add(failures, db.failures); addMap(postings, db.postings)
+  for _, m in pairs(db.archive or {}) do
+    add(sales, m.sales); add(failures, m.failures); addMap(postings, m.postings)
+  end
+  local byId = {}
+  for _, p in ipairs(postings) do if p.id then byId[p.id] = p end end
+  for _, s in ipairs(sales) do
+    if s.ah == nil then s.ah = A.Util.AHFromCut(s.gross, s.cut) end
+    local p = s.postingId and byId[s.postingId]
+    if p and p.ah == nil and s.ah then p.ah = s.ah end
+  end
+  for _, f in ipairs(failures) do
+    local p = f.postingId and byId[f.postingId]
+    if f.ah == nil and p then f.ah = p.ah end
+  end
+end
+
 local function migrate(db)
   -- Future schema changes: if db.version < 2 then ... end
   DB.MigrateSettings(db.settings)
   DB.RepairKeys(db)
+  DB.MigrateAH(db)
   -- repairs got their own Other kind (were vendor lines with source "Repair")
   for _, r in ipairs(db.other or {}) do
     if r.kind == "vendor" and r.source == "Repair" then r.kind = "repair" end

@@ -386,8 +386,8 @@ function UI.CreateSniperPage(parent, ctx)
     onTooltip = function(h, tip)
       tip:AddLine(" ")
       tip:AddLine(string.format("Market value %s, you pay %s per unit (%.0f%%). After the %.0f%% AH cut: %s per unit, %s for %d.",
-        U.Coins(h.value, true), U.Coins(h.unitPrice, true), h.pctOfValue * 100, A.Sniper.CUT * 100,
-        U.Coins(h.value - math.floor(h.value * A.Sniper.CUT) - 0, true), U.Coins(h.estProfit, true), h.qty), 0.8, 0.8, 0.8, true)
+        U.Coins(h.value, true), U.Coins(h.unitPrice, true), h.pctOfValue * 100, (h.cut or A.Sniper.Cut()) * 100,
+        U.Coins(h.value - math.floor(h.value * (h.cut or A.Sniper.Cut())), true), U.Coins(h.estProfit, true), h.qty), 0.8, 0.8, 0.8, true)
       tip:AddLine(h.commodity and "Commodity: Buy quotes the price, a second click confirms it."
         or "Single auction: Buy pays the buyout at once.", 0.6, 0.6, 0.6, true)
     end,

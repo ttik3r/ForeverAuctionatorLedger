@@ -139,6 +139,50 @@ function U.House()
   return (realm ~= "" and realm or "Unknown") .. "-" .. (faction or "Neutral")
 end
 
+-- ## Auction house kind
+-- "faction" (the home-faction AH, 5% cut) or "blackwater" (the neutral AH, 15% cut). Detected when the
+-- AH opens and kept until it closes; nil while no AH is open and nothing is latched.
+local BLACKWATER_MAPS = { [1434] = true, [1446] = true, [1452] = true }
+U.CUT = { faction = 0.05, blackwater = 0.15 }
+local latchedAH
+
+local function detectAH()
+  local f = UnitFactionGroup and UnitFactionGroup("npc") or nil
+  if f == "Alliance" or f == "Horde" then return "faction" end
+  if f == "Neutral" then return "blackwater" end
+  if C_Map and C_Map.GetBestMapForUnit then
+    local ok, id = pcall(C_Map.GetBestMapForUnit, "player")
+    if ok and type(id) == "number" then return BLACKWATER_MAPS[id] and "blackwater" or "faction" end
+  end
+  return nil
+end
+
+function U.AH()
+  if latchedAH then return latchedAH end
+  if AuctionHouseFrame and AuctionHouseFrame.IsShown and AuctionHouseFrame:IsShown() then
+    latchedAH = detectAH()
+  end
+  return latchedAH
+end
+
+-- AH cut as a fraction of the sale price for an AH kind (nil or unknown = the faction AH).
+function U.Cut(ah) return U.CUT[ah] or U.CUT.faction end
+
+-- The AH a sale went through, from its cut: nil when the evidence is thin (gross under 20c) or in between.
+function U.AHFromCut(gross, cut)
+  gross, cut = tonumber(gross), tonumber(cut)
+  if not gross or not cut or gross < 20 then return nil end
+  local r = cut / gross
+  if r >= 0.14 then return "blackwater" end
+  if r <= 0.06 then return "faction" end
+  return nil
+end
+
+A.Events.Register("AUCTION_HOUSE_SHOW", function() latchedAH = detectAH() end)
+A.Events.Register("AUCTION_HOUSE_CLOSED", function() latchedAH = nil end)
+-- Test hook.
+function U.ResetAH() latchedAH = nil end
+
 -- Test hook: forget the cached key.
 function U.ResetCharCache() good = {} end
 

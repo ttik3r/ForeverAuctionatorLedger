@@ -76,10 +76,11 @@ function Q.SetIgnored(settings, char, on)
   settings.ignoredChars[char] = on and true or nil
 end
 
--- extra (optional): { search = "text", house = "Realm-Faction", tagMatch = fn(record) } (Tags.Matcher).
+-- extra (optional): { search = "text", house = "Realm-Faction", ah = "faction"|"blackwater", tagMatch = fn(record) } (Tags.Matcher).
 local function matches(r, extra)
   if not extra then return true end
   if extra.house and r.house ~= extra.house then return false end
+  if extra.ah and r.ah ~= extra.ah then return false end -- records without an ah are unknown: only "all" shows them
   if extra.tagMatch and not extra.tagMatch(r) then return false end
   if extra.search and extra.search ~= "" then
     if not (r.itemName or ""):lower():find(extra.search:lower(), 1, true) then return false end
@@ -142,6 +143,16 @@ function Q.Houses(db)
   end
   table.sort(out)
   return out
+end
+
+-- Set of AH kinds ({ faction = true, blackwater = true }) tagged on any record.
+function Q.AHs(db)
+  db = A.Archive.View(db, nil)
+  local seen = {}
+  for _, list in ipairs({ db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }) do
+    for _, r in ipairs(list) do if r.ah then seen[r.ah] = true end end
+  end
+  return seen
 end
 
 -- Sorted list of characters seen in any record.

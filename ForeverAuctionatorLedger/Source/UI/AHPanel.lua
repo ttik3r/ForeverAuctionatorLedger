@@ -186,7 +186,7 @@ function UI.RefreshAHPanel()
   local f = panel
   if not (f and f:IsShown() and A.DB.ready) then return end
   local db, now = A.DB.Get(), time()
-  local char, extra = UI.state.char, { house = UI.state.house, tagMatch = UI.TagMatcher() }
+  local char, extra = UI.state.char, { house = UI.state.house, ah = UI.state.ah, tagMatch = UI.TagMatcher() }
   local T = Q.Totals(db, "today", char, now, extra)
   local L = Q.OpenListings(db, now, char, extra)
   f.today:SetText(string.format("|cffffd100Today|r  %s  |cff9d9d9d·|r  %d %s", money(T.net), T.soldCount,

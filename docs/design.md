@@ -57,18 +57,18 @@ SavedVariables `AHLEDGER_DB`, account-wide:
 ```
 AHLEDGER_DB = {
   version = 1,
-  postings  = { [id] = {item, qty, unit, duration, deposit, house, char, t, state, remaining} },
-  sales     = { {item, qty, gross, cut, depositBack, postingId, house, char, t} },
+  postings  = { [id] = {item, qty, unit, duration, deposit, house, ah, char, t, state, remaining} },
+  sales     = { {item, qty, gross, cut, depositBack, postingId, house, ah, char, t} },
   purchases = { {item, qty, price, house, char, t} },
   other     = { {t, char, kind, amount, source, itemCount} },  -- quests, loot, mail, trades, vendors, taxis, trainers (not AH)
-  failures  = { {item, qty, kind = "expired"|"cancelled", depositLost, fee, postingId, house, char, t} },
+  failures  = { {item, qty, kind = "expired"|"cancelled", depositLost, fee, postingId, house, ah, char, t} },
   costOverrides = { [itemKey] = copper },
   settings  = { ... },
 }
 ```
 Saved-data safety (`Core/DB.lua`): `AHLEDGER_META = { t, counts }` is rewritten at login, logout, Reset and EraseRecords. A load whose `AHLEDGER_DB` has no records while `meta.counts.total > 0` is a blank load: `AHLEDGER_BAK.prev` is restored with a chat warning, or, with no backup, `DB.blank` is set and the meta stays until records exist again. `AHLEDGER_BAK = { prev, safety }`, each `{ t, reason, counts, data }`; `data` holds the record lists, settings, tags, sniper list and cost overrides, not candles, inventory, gold, worth or recipes. `prev` is copied from the loaded data at login, only when it holds records. `safety` is copied before Reset, EraseRecords, a schema migration (`version < VERSION`) and `DB.Restore`, and is never copied from an empty ledger. `/ahl restore [previous|safety] [confirm]` calls `DB.Restore`.
 
-`house` = realm + faction/neutral. Items keyed by itemID plus link for display. Prune or archive records older than a configurable age.
+`house` = realm + faction/neutral. `ah` = `"faction"` (5% cut) or `"blackwater"` (neutral AH, 15% cut), nil = unknown. `U.AH()` (`Core/Util.lua`) is detected at `AUCTION_HOUSE_SHOW` (`UnitFactionGroup("npc")`: Alliance/Horde = faction, Neutral = Blackwater; when it answers nil, `C_Map.GetBestMapForUnit("player")` in 1434/1446/1452 = Blackwater, any other map = faction), kept until `AUCTION_HOUSE_CLOSED`, and nil when no AH is open and nothing is latched. Postings take it at post time; sales and failures inherit it from the matched posting; an unmatched sale takes it from cut/gross (>= 0.14 Blackwater, <= 0.06 faction, nothing for gross under 20c). `DB.MigrateAH` (run on every load, fills only a missing `ah`) tags old sales by cut ratio, postings from a linked sale and failures from their posting, live and archived; records without evidence stay unknown. `Query.Filter` takes `extra.ah`; unknown records show under "all" only. Filters > Auction house (Faction / Blackwater) appears once a Blackwater record exists. `U.Cut(ah)` gives the cut fraction; the Sniper profit estimate uses `Sniper.Cut()` for the AH currently open. Items keyed by itemID plus link for display. Prune or archive records older than a configurable age.
 
 ## Code layout
 ```
