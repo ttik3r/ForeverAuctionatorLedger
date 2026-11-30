@@ -5,7 +5,7 @@
 ## Dependencies: Auctionator
 ## Group: Auctionator
 ## Category: Auctions
-## OptionalDeps: Journalator, Mastercraft
+## OptionalDeps: Journalator, Mastercraft, MastercraftForever, Mastercraft-Forever
 ## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 
