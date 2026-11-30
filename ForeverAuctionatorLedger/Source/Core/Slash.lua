@@ -121,9 +121,23 @@ local function handler(msg)
         m.sales, m.purchases, m.failures, m.postings, months))
     end
   elseif cmd == "reset" then
-    if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
+    if arg == "confirm" then A.DB.Reset(); A.Print("data erased (a safety copy is kept: /ahl restore safety)")
     else A.Print("this erases all records. Type /ahl reset confirm") end
-  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | minimap | reset confirm") end
+  elseif cmd == "restore" then
+    local which, confirm = arg:match("^(%S*)%s*(.-)$")
+    if which == "confirm" then which, confirm = "prev", "confirm" end
+    if which == "" or which == "previous" then which = "prev" end
+    if which ~= "prev" and which ~= "safety" then return A.Print("/ahl restore [previous|safety] [confirm]") end
+    local e = A.DB.BackupInfo()[which]
+    local name = which == "prev" and "previous-session" or "safety"
+    if not e then return A.Print("no " .. name .. " backup holds records") end
+    local line = string.format("%s backup: %d records, %s (%s)", name, e.counts.total, date("%Y-%m-%d %H:%M", e.t or 0), e.reason or "?")
+    if confirm == "confirm" then
+      A.DB.Restore(which); A.Print("restored from the " .. line .. ". Price history and inventory were kept.")
+    else
+      A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
+    end
+  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler

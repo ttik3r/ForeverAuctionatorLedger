@@ -201,14 +201,146 @@ local function migrate(db)
   db.version = VERSION
 end
 
+
+-- ## Saved-data safety
+-- AHLEDGER_META = { t, counts } describes the last good state, so a blank load (the client wrote the
+-- file but loaded nothing) is told apart from a new install. AHLEDGER_BAK = { prev, safety }, each
+-- { t, reason, counts, data }: prev is the state loaded at the start of the last sane session,
+-- safety is the copy taken before Reset, EraseRecords, a schema migration or a restore. Backups hold the
+-- record lists and settings, not the price candles, inventory, gold or recipe caches, so the file stays small.
+local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
+  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper" }
+local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
+
+local function deepCopy(v)
+  if type(v) ~= "table" then return v end
+  local t = {}
+  for k, x in pairs(v) do t[k] = deepCopy(x) end
+  return t
+end
+
+local function tcount(t) local n = 0; for _ in pairs(t) do n = n + 1 end; return n end
+
+-- Record counts of a db (live and archived). counts.total is what the blank check compares.
+function DB.Counts(db)
+  local c = { total = 0 }
+  if type(db) ~= "table" then return c end
+  for _, name in ipairs(COUNT_LISTS) do
+    c[name] = type(db[name]) == "table" and #db[name] or 0
+  end
+  c.postings = type(db.postings) == "table" and tcount(db.postings) or 0
+  c.archive = 0
+  for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
+    for _, name in ipairs({ "sales", "purchases", "failures", "postings" }) do
+      c.archive = c.archive + (type(m) == "table" and type(m[name]) == "table" and tcount(m[name]) or 0)
+    end
+  end
+  for _, name in ipairs({ "sales", "purchases", "failures", "other", "postings", "archive" }) do c.total = c.total + c[name] end
+  return c
+end
+
+local function snapshot(db, reason)
+  local data = {}
+  for _, k in ipairs(BACKUP_KEYS) do if db[k] ~= nil then data[k] = deepCopy(db[k]) end end
+  return { t = time(), reason = reason, counts = DB.Counts(db), data = data }
+end
+
+-- Keep a safety copy of the live data, unless it holds no records (an empty copy would replace a useful one).
+function DB.Safety(reason)
+  local db = AHLEDGER_DB
+  if type(db) ~= "table" or DB.Counts(db).total == 0 then return false end
+  AHLEDGER_BAK = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
+  AHLEDGER_BAK.safety = snapshot(db, reason)
+  return true
+end
+
+local function writeMeta(db)
+  AHLEDGER_META = { t = time(), counts = DB.Counts(db), version = VERSION }
+end
+
+-- Record the live state in AHLEDGER_META (login, logout, Reset, EraseRecords). An unrecovered blank load
+-- keeps the old meta until real records exist again.
+function DB.SaveMeta()
+  local db = AHLEDGER_DB
+  if type(db) ~= "table" then return end
+  if DB.blank and DB.Counts(db).total == 0 then return end
+  DB.blank = nil
+  writeMeta(db)
+end
+
+-- The copies that hold records: { prev = {t, reason, counts, data}, safety = ... }.
+function DB.BackupInfo()
+  local out = {}
+  local b = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
+  for _, which in ipairs({ "prev", "safety" }) do
+    local e = b[which]
+    if type(e) == "table" and type(e.data) == "table" and DB.Counts(e.data).total > 0 then out[which] = e end
+  end
+  return out
+end
+
+-- Replace the ledger's records and settings with a backup. Current data goes to the safety slot first
+-- (when restoring the previous-session copy). Price candles, inventory, gold and recipes stay.
+function DB.Restore(which)
+  local e = DB.BackupInfo()[which]
+  if not e then return false end
+  if which ~= "safety" then DB.Safety("before restore") end
+  local old = AHLEDGER_DB or {}
+  AHLEDGER_DB = defaults()
+  for _, k in ipairs({ "candles", "gold", "inv", "worth", "recipes", "sessionStart", "lastChar", "lastRealm" }) do
+    if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
+  end
+  for k, v in pairs(e.data) do AHLEDGER_DB[k] = deepCopy(v) end
+  migrate(AHLEDGER_DB)
+  DB.blank = nil
+  DB.ready = true
+  writeMeta(AHLEDGER_DB)
+  if A.Data then A.Data.Changed() end
+  return true
+end
+
+local function warn(msg)
+  DB.notice = msg
+  A.Print("|cffff4040" .. msg .. "|r")
+end
+
+-- Run before the defaults are filled in. Detects a blank load (empty AHLEDGER_DB while AHLEDGER_META
+-- says records were saved), restores the previous-session backup when it holds records and warns.
+local function checkBlank()
+  local meta = type(AHLEDGER_META) == "table" and AHLEDGER_META or nil
+  local before = meta and type(meta.counts) == "table" and tonumber(meta.counts.total) or 0
+  if before <= 0 then return end
+  if type(AHLEDGER_DB) == "table" and DB.Counts(AHLEDGER_DB).total > 0 then return end
+  local prev = DB.BackupInfo().prev
+  if prev then
+    DB.Restore("prev")
+    warn(string.format("Saved data was empty at login (it held %d records). Restored %d records from the backup taken %s.",
+      before, prev.counts.total, date("%Y-%m-%d %H:%M", prev.t or 0)))
+  else
+    DB.blank = true
+    warn(string.format("Saved data is empty but it held %d records last session, and there is no backup. Check the SavedVariables file (see the README) before logging out.", before))
+  end
+end
+
 function DB.Init()
+  DB.blank, DB.notice = nil, nil
+  checkBlank()
   AHLEDGER_DB = AHLEDGER_DB or {}
+  if DB.Counts(AHLEDGER_DB).total > 0 then -- the loaded state is the last session's end state: it becomes the rotating backup
+    AHLEDGER_BAK = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
+    AHLEDGER_BAK.prev = snapshot(AHLEDGER_DB, "login")
+    if (tonumber(AHLEDGER_DB.version) or 0) < VERSION then DB.Safety("before migration") end
+  end
   for k, v in pairs(defaults()) do
     if AHLEDGER_DB[k] == nil then AHLEDGER_DB[k] = v end
   end
   migrate(AHLEDGER_DB)
   DB.ready = true
+  DB.SaveMeta()
 end
+
+A.Events.Register("PLAYER_LOGOUT", function() if DB.ready then DB.SaveMeta() end end)
+A.Events.Register("PLAYER_LOGIN", function() if DB.notice then A.Print("|cffff4040" .. DB.notice .. "|r") end end)
 
 function DB.Get() return AHLEDGER_DB end
 
@@ -230,6 +362,7 @@ end
 
 -- Erase every record but keep settings and recorded price candles.
 function DB.EraseRecords()
+  DB.Safety("before erasing records")
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
   AHLEDGER_DB.settings = old.settings or AHLEDGER_DB.settings
@@ -242,11 +375,16 @@ function DB.EraseRecords()
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.sessionStart = old.sessionStart
   DB.ready = true
+  DB.blank = nil
+  writeMeta(AHLEDGER_DB)
   if A.Data then A.Data.Changed() end
 end
 
 function DB.Reset()
+  DB.Safety("before reset")
   AHLEDGER_DB = defaults()
   DB.ready = true
+  DB.blank = nil
+  writeMeta(AHLEDGER_DB)
   if A.Data then A.Data.Changed() end
 end

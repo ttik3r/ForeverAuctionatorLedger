@@ -64,6 +64,8 @@ AHLEDGER_DB = {
   settings  = { ... },
 }
 ```
+Saved-data safety (`Core/DB.lua`): `AHLEDGER_META = { t, counts }` is rewritten at login, logout, Reset and EraseRecords. A load whose `AHLEDGER_DB` has no records while `meta.counts.total > 0` is a blank load: `AHLEDGER_BAK.prev` is restored with a chat warning, or, with no backup, `DB.blank` is set and the meta stays until records exist again. `AHLEDGER_BAK = { prev, safety }`, each `{ t, reason, counts, data }`; `data` holds the record lists, settings, tags, sniper list and cost overrides, not candles, inventory, gold, worth or recipes. `prev` is copied from the loaded data at login, only when it holds records. `safety` is copied before Reset, EraseRecords, a schema migration (`version < VERSION`) and `DB.Restore`, and is never copied from an empty ledger. `/ahl restore [previous|safety] [confirm]` calls `DB.Restore`.
+
 `house` = realm + faction/neutral. Items keyed by itemID plus link for display. Prune or archive records older than a configurable age.
 
 ## Code layout

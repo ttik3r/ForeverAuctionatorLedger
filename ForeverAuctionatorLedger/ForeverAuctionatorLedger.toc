@@ -6,7 +6,7 @@
 ## Group: Auctionator
 ## Category: Auctions
 ## OptionalDeps: Journalator, Mastercraft
-## SavedVariables: AHLEDGER_DB
+## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 
 Source/Core/Init.lua
