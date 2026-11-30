@@ -18,8 +18,8 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/CraftStats", "Ledger/API", "Ledger/StatsMore", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
-  "Import/Log", "Import/Journalator", "Import/TSM", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/CraftStats", "Ledger/API", "Ledger/StatsMore", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+  "Import/Log", "Import/Journalator", "Import/TSM", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/OtherGold", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 
@@ -2047,6 +2047,153 @@ do -- CraftStats: profit, tag rules, missing data, garbage
   eq(CS.TagKey(nil), "none", "cs tag nil")
   eq(CS.TagKey({ everSold = true, sold7 = 5, rate = 0.2, profit = 9 }), "slow", "cs low rate")
   eq(CS.TagKey({ everSold = true, sold7 = 0 / 0 }), "slow", "cs nan")
+end
+
+do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/OtherGold.lua)
+  GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT = "%d Gold", "%d Silver", "%d Copper"
+  YOU_LOOT_MONEY, LOOT_MONEY_SPLIT = "You loot %s", "Your share of the loot is %s."
+  ERR_TRADE_COMPLETE = "Trade complete."
+  local O, OG = A.Other, A.OtherGold
+  eq(O.ParseMoney("1 Gold, 20 Silver, 5 Copper"), 12005, "other money g s c")
+  eq(O.ParseMoney("3 Silver"), 300, "other money silver only")
+  eq(O.ParseMoney("12 Copper"), 12, "other money copper only")
+  eq(O.ParseMoney("1,234 Gold 2 Copper"), 12340002, "other money thousands")
+  eq(O.ParseMoney("an item"), nil, "other money none")
+  local amt, split = O.ParseLoot("You loot 2 Silver, 15 Copper")
+  eq(amt, 215, "loot solo amount"); eq(split, false, "loot solo not split")
+  amt, split = O.ParseLoot("Your share of the loot is 1 Gold, 3 Silver.")
+  eq(amt, 10300, "loot split amount"); eq(split, true, "loot split flag")
+  eq(O.ParseLoot("Bob loots 3 Copper."), nil, "loot other player ignored")
+
+  -- recorder: loot dedupe between the chat line and the loot slot fallback
+  fresh()
+  A.Events.Dispatch("CHAT_MSG_MONEY", "You loot 2 Silver, 15 Copper")
+  A.Events.Dispatch("CHAT_MSG_MONEY", "Your share of the loot is 40 Copper.")
+  eq(#AHLEDGER_DB.other, 2, "two loot records")
+  eq(AHLEDGER_DB.other[1].kind, "loot", "loot kind"); eq(AHLEDGER_DB.other[1].amount, 215, "loot recorded")
+  eq(AHLEDGER_DB.other[2].source, "group share", "split source")
+  local lt = O.NewLootTracker()
+  eq(lt:Chat(215, false, "Wolf", 100) ~= nil, true, "tracker chat records")
+  lt:Slot(215, "Wolf", 100.2)
+  eq(#lt:Flush(105), 0, "slot after chat of same amount is not recorded twice")
+  lt:Slot(77, "Wolf", 200)
+  eq(#lt:Flush(200.1), 0, "slot waits for the chat line")
+  local fl = lt:Flush(202)
+  eq(#fl, 1, "slot without chat line is the fallback"); eq(fl[1].amount, 77, "fallback amount")
+  lt:Slot(50, "Wolf", 300)
+  eq(lt:Chat(50, false, "Wolf", 300.5) ~= nil, true, "chat after slot records")
+  eq(#lt:Flush(310), 0, "slot dropped when chat arrived after it")
+
+  -- quests: TURNED_IN, fallback attribution window, dedupe both orders
+  local qt = O.NewQuestTracker()
+  local r = qt:TurnedIn("Wanted: Hogger", 5000, 100)
+  eq(r.amount, 5000, "quest turned in"); eq(r.source, "Wanted: Hogger", "quest title")
+  eq(qt:TurnedIn("x", 0, 101), nil, "quest without money")
+  qt:Complete("A Fine Mess", 1234, 200)
+  eq(qt:Money(999, 201), nil, "gain differs from the reward")
+  r = qt:Money(1234, 203)
+  eq(r and r.source, "A Fine Mess", "quest fallback attribution")
+  eq(qt:Money(1234, 204), nil, "fallback attributes once")
+  eq(qt:TurnedIn("A Fine Mess", 1234, 204), nil, "turn-in after fallback is a duplicate")
+  qt:Complete("Late", 500, 300)
+  eq(qt:Money(500, 300 + O.WINDOW + 1), nil, "fallback outside the window")
+  qt:Complete("Both", 700, 400)
+  eq(qt:TurnedIn(nil, 700, 400).source, "Both", "turn-in uses the remembered title")
+  eq(qt:Money(700, 401), nil, "money after turn-in is a duplicate")
+  fresh()
+  A.Events.Dispatch("QUEST_TURNED_IN", 12, 100, 4500)
+  eq(AHLEDGER_DB.other[1].kind, "quest", "recorder quest"); eq(AHLEDGER_DB.other[1].amount, 4500, "recorder quest amount")
+
+  -- mail: money, COD, AH mail skipped, sending, dedupe
+  local m = { sender = "Tharok", subject = "Herbs", money = 50000, cod = 0 }
+  local recs = O.MailTake(m, "money")
+  eq(#recs, 1, "mail money one record"); eq(recs[1].amount, 50000, "mail money amount"); eq(recs[1].source, "Tharok: Herbs", "mail source")
+  eq(#O.MailTake(m, "item"), 0, "no cod no record")
+  recs = O.MailTake({ sender = "Bob", subject = "Bolts", money = 0, cod = 900 }, "item")
+  eq(recs[1].amount, -900, "cod paid is outgoing")
+  eq(#O.MailTake({ sender = "Auction House", subject = "Auction successful: Silk Cloth (17)", money = 5000, cod = 0 }, "all"), 0, "AH mail skipped by subject")
+  eq(#O.MailTake({ sender = "Auction House", subject = "weird", money = 5000, cod = 0, invoiceType = "seller" }, "money"), 0, "AH mail skipped by invoice")
+  recs = O.MailSend("Bob", "Gold", 20000, 0, 30)
+  eq(#recs, 2, "send gold and postage"); eq(recs[1].amount, -20000, "send gold out"); eq(recs[2].amount, -30, "postage out")
+  eq(#O.MailSend("Bob", "Axe", 5000, 7000, 30), 1, "cod send has no gold, only postage")
+  fresh()
+  inbox = { { subject = "Herbs", money = 50000, daysLeft = 20, wasRead = false } }
+  function GetInboxHeaderInfo(i) local x = inbox[i]; return nil, nil, "Tharok", x.subject, x.money, x.cod or 0, x.daysLeft, false, x.wasRead end
+  function GetInboxInvoiceInfo() end
+  local hooks = {}
+  function hooksecurefunc(owner, name, fn) hooks[name] = fn end
+  local noop = function() end
+  TakeInboxMoney, TakeInboxItem, AutoLootMailItem, SendMail = noop, noop, noop, noop
+  OG.InstallHooks()
+  eq(#OG.hooked, 4, "four mail hooks installed")
+  hooks.TakeInboxMoney(1); hooks.TakeInboxMoney(1)
+  eq(#AHLEDGER_DB.other, 1, "taking twice records once")
+  inbox[1] = { subject = "Auction successful: Silk Cloth (17)", money = 5000, daysLeft = 20 }
+  hooks.TakeInboxMoney(1)
+  eq(#AHLEDGER_DB.other, 1, "AH mail not recorded by the other recorder")
+  inbox[1] = { subject = "Pay up", money = 0, cod = 400, daysLeft = 20 }
+  hooks.TakeInboxItem(1); hooks.AutoLootMailItem(1)
+  eq(#AHLEDGER_DB.other, 2, "cod recorded once across openers"); eq(AHLEDGER_DB.other[2].amount, -400, "cod amount")
+  function GetSendMailMoney() return 1000 end
+  function GetSendMailCOD() return 0 end
+  function GetSendMailPrice() return 30 end
+  hooks.SendMail("Bob", "gold"); hooks.SendMail("Bob", "gold")
+  eq(#AHLEDGER_DB.other, 4, "send records gold and postage once")
+  A.Events.Dispatch("MAIL_FAILED")
+  eq(#AHLEDGER_DB.other, 2, "failed send retracts its records")
+  GetSendMailMoney, GetSendMailCOD, GetSendMailPrice, GetInboxHeaderInfo, GetInboxInvoiceInfo, hooksecurefunc = nil, nil, nil, nil, nil, nil
+  TakeInboxMoney, TakeInboxItem, AutoLootMailItem, SendMail = nil, nil, nil, nil
+
+  -- trades: both close/complete orders, cancel, no double
+  local tt = O.NewTradeTracker()
+  tt:Show("Bob"); tt:Money(0, 25000); tt:Items(0, 1); tt:Money(10000, 25000); tt:Items(2, 1)
+  eq(tt:Closed(100), nil, "close alone records nothing")
+  local tr = tt:Complete(101)
+  eq(#tr, 2, "complete after close"); eq(tr[1].amount, 25000, "trade received"); eq(tr[2].amount, -10000, "trade given")
+  eq(tr[1].source, "Bob", "trade partner"); eq(tr[2].itemCount, 2, "trade items given")
+  tt:Show("Amy"); tt:Money(500, 0)
+  tr = tt:Complete(200)
+  eq(#tr, 1, "complete before close"); eq(tr[1].amount, -500, "given only")
+  eq(tt:Closed(200.5), nil, "close after complete is not recorded again")
+  tt:Show("Cat"); tt:Money(9000, 9000); tt:Closed(300)
+  eq(tt:Complete(300 + O.WINDOW + 5), nil, "cancelled trade, late complete ignored")
+  tt:Show("Dan"); tt:Money(0, 0); tt:Closed(400)
+  eq(tt:Complete(401), nil, "item-only trade has no gold")
+  fresh()
+  A.Events.Dispatch("TRADE_SHOW")
+  eq(OG.trade.active ~= nil, true, "trade opened")
+  OG.trade:Money(0, 7000)
+  A.Events.Dispatch("TRADE_CLOSED")
+  A.Events.Dispatch("UI_INFO_MESSAGE", 1, "Trade complete.")
+  A.Events.Dispatch("UI_INFO_MESSAGE", 1, "Trade complete.")
+  eq(#AHLEDGER_DB.other, 1, "trade recorded once"); eq(AHLEDGER_DB.other[1].amount, 7000, "trade amount")
+
+  -- queries, totals, csv, archive, erase
+  fresh()
+  local db = AHLEDGER_DB
+  local function rec(kind, amount, ago, char, source)
+    OG.Add({ kind = kind, amount = amount, t = NOW - ago, char = char or "Jandro-Realm", source = source or "s" })
+  end
+  rec("quest", 1000, 100); rec("loot", 50, 200); rec("mail", -30, 300, "Alt-Realm"); rec("trade", 400, 40 * 86400)
+  local rows = O.Rows(db, "30d", nil, NOW)
+  eq(#rows, 3, "other rows respect the range"); eq(rows[1].kind, "quest", "newest first")
+  eq(#O.Rows(db, "all", nil, NOW), 4, "other rows all time")
+  eq(#O.Rows(db, "30d", "Alt-Realm", NOW), 1, "other rows respect the character")
+  eq(#O.Rows(db, "30d", nil, NOW, { loot = true }), 1, "other rows respect type chips")
+  local tot = O.Totals(rows)
+  eq(tot.inn, 1050, "totals in"); eq(tot.out, 30, "totals out"); eq(tot.net, 1020, "totals net")
+  local csv = O.CSV(rows)
+  eq(csv:find("Time,Type,Source,Amount,Character", 1, true) == 1, true, "csv header")
+  eq(csv:find("Questing", 1, true) ~= nil, true, "csv type label")
+  local moved = A.Archive.Run(db, 1, NOW)
+  eq(moved.other, 1, "archive moves old other records"); eq(#db.other, 3, "live other kept")
+  eq(#O.Rows(db, "all", nil, NOW), 4, "archived other still listed")
+  eq(A.Archive.Counts(db).other, 1, "archive counts other")
+  eq(A.Archive.Restore(db).other, 1, "restore other"); eq(#db.other, 4, "restored")
+  A.DB.EraseRecords()
+  eq(#AHLEDGER_DB.other, 0, "erase clears other records")
+  local ms = { activityView = "junk" }; A.DB.MigrateSettings(ms); eq(ms.activityView, nil, "bad activityView reset")
+  ms = { activityView = "other" }; A.DB.MigrateSettings(ms); eq(ms.activityView, "other", "activityView other kept")
 end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
