@@ -108,10 +108,10 @@ T.blizzard = {
   tex = { view = { paths = { ROCK, DARK }, tint = { 0.42, 0.42, 0.47, 1 } } },
   btn = "native", btnH = 22, nav = "underline", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
   chrome = { portrait = true, plaque = true, redActions = true },
-  -- dark parchment-brown tab with a brass bevel, like the stock window title
+  -- compact near-black tab in the stock grey studded tooltip border, gold title (the classic dialog look)
   plaque = {
-    fill = { hex("3a3126"), hex("15110c") }, tex = { paths = { ROCK, DARK }, tint = { 0.55, 0.5, 0.42, 0.22 } },
-    edge = "bevel", light = hex("b8963e"), dark = hex("0d0a06"), trim = hex("4d3f20", 0.9), text = { 1, 0.82, 0 }, h = 28,
+    fill = { hex("1c1d22"), hex("0b0b0e") }, edge = "tooltip", border = { 0.62, 0.62, 0.64, 1 },
+    text = { 1, 0.82, 0 }, h = 26, minW = 170, pad = 40, y = 13,
   },
 }
 
