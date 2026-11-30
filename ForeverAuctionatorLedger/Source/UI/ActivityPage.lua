@@ -51,11 +51,11 @@ function UI.CreateActivityPage(parent, ctx)
   local chips, prev = {}, search
   for _, k in ipairs(Q.KINDS) do
     local kind = S.KINDS[k]
-    local b = S.Button(bar, kind.label, k == "cancelled" and 74 or 62, 22, function(self)
-      page.kinds[k] = not page.kinds[k]
-      self:SetSelected(page.kinds[k])
+    local b = S.Button(bar, kind.label, k == "cancelled" and 74 or 62, 22, function()
+      S.ChipClick(Q.KINDS, page.kinds, chips, k)
       page:Refresh()
     end)
+    S.ChipTip(b, kind.label)
     b:SetAccent(kind.color)
     b:SetSelected(true)
     b:SetPoint("LEFT", prev, "RIGHT", prev == search and 12 or 4, 0)
