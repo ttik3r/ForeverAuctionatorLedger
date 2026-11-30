@@ -66,6 +66,7 @@ function PG.ensureAH()
     return b
   end
   f.Tabs = tabs
+  function f:SetPostItem(loc) self.postItem = loc end
   function f:SelectTab(i)
     for j, c in ipairs(contents) do c:SetShown(j == i) end
     self.numTabs = #tabs
