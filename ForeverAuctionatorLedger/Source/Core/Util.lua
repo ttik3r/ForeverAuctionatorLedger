@@ -29,7 +29,7 @@ end
 
 -- Character, realm and faction keys. Right after login or a loading screen the client can answer
 -- GetRealmName() with "" and UnitName("player") with only the first name, which would record
--- "Alto-" (or "Alto-Brightforge") instead of "Alto Brightforge-PvP". The last good answer is cached for the session and
+-- "Aldric-" (or "Aldric-Stonehand") instead of "Aldric Stonehand-PvP". The last good answer is cached for the session and
 -- saved in the DB (lastChar / lastRealm), so a /reload starts with it too.
 local good = {} -- { char = "Name Surname-Realm", realm = "Realm", faction = "Alliance" }
 
@@ -70,7 +70,7 @@ function U.Refresh()
   if filled(name) and filled(realm) then
     local cached = good.char and good.realm and good.char:sub(1, #good.char - #good.realm - 1)
     -- A surname wins over a bare first name, whatever realm came with it: the client can answer
-    -- "Alto" / "Brightforge" (the surname as realm) for "Alto Brightforge" on realm "PvP".
+    -- "Aldric" / "Stonehand" (the surname as realm) for "Aldric Stonehand" on realm "PvP".
     local keep = cached and cached ~= name and cached:sub(1, #name + 1) == name .. " "
     if not keep and good.char ~= name .. "-" .. realm then
       good.char, good.realm = name .. "-" .. realm, realm

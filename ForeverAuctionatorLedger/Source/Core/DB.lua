@@ -60,7 +60,7 @@ function DB.MigrateSettings(s)
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
 end
 
--- Repair keys recorded while the client returned an empty realm ("Alto-", "-Alliance"). A bad
+-- Repair keys recorded while the client returned an empty realm ("Aldric-", "-Alliance"). A bad
 -- char key maps to the one known character whose name is that first name (or "First Surname") on a
 -- real realm; a bad house maps to the one known house of that faction. Ambiguous or unknown keys
 -- stay. Idempotent. Returns counts: { [list] = { char = n, house = n } }.
