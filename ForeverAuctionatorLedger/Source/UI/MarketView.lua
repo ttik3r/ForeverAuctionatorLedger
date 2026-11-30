@@ -227,12 +227,11 @@ function UI.CreateMarketView(parent, ctx)
   tools:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
   tools:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT", 0, -6)
   tools:SetHeight(22)
-  local toggles, prevTool = {}, nil
+  local toggles, prevTool, toggleKeys = {}, nil, {}
+  for _, t in ipairs(A.Indicators.TOGGLES) do toggleKeys[#toggleKeys + 1] = t.key end
   for _, t in ipairs(A.Indicators.TOGGLES) do
-    local b = S.Button(tools, t.label, t.key == "ref" and 84 or 64, 22, function(self)
-      local c = A.Indicators.Config(settings())
-      c[t.key] = not c[t.key]
-      self:SetSelected(c[t.key])
+    local b = S.Button(tools, t.label, t.key == "ref" and 84 or 64, 22, function()
+      S.ChipClick(toggleKeys, A.Indicators.Config(settings()), toggles, t.key)
       mv:RefreshChart()
     end)
     if prevTool then b:SetPoint("LEFT", prevTool, "RIGHT", 4, 0) else b:SetPoint("LEFT", tools, "LEFT", 0, 0) end
@@ -243,7 +242,8 @@ function UI.CreateMarketView(parent, ctx)
       if t.days and self.haveDays and self.haveDays < t.days then
         GameTooltip:AddLine(string.format("Needs %d days of prices; this item has %d, so nothing is drawn yet.", t.days, self.haveDays), 1, 0.4, 0.4, true)
       end
-      GameTooltip:AddLine(self.selected and "On: click to hide" or "Off: click to show", 0.6, 0.6, 0.6)
+      GameTooltip:AddLine(self.selected and "On" or "Off", 0.6, 0.6, 0.6)
+      S.ChipHelp(GameTooltip, "line")
       GameTooltip:Show()
     end)
     b:HookScript("OnLeave", function() GameTooltip:Hide() end)
