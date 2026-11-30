@@ -462,9 +462,11 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     it.itemID = it.itemID or r.itemID or U.ItemIDFromLink(r.link)
     return it
   end
-  for _, r in ipairs(Q.Filter(db.sales, range, char, now, extra)) do
+  local salesF = Q.Filter(db.sales, range, char, now, extra)
+  for _, r in ipairs(salesF) do
     local it = get(r)
     it.soldQty = it.soldQty + (r.qty or 0); it.gross = it.gross + (r.gross or 0); it.cut = it.cut + (r.cut or 0)
+    it.depositBack = (it.depositBack or 0) + (r.depositBack or 0)
     if r.t and (not it.firstSoldT or r.t < it.firstSoldT) then it.firstSoldT = r.t end
     local sah = r.ah or U.AHFromCut(r.gross, r.cut)
     if sah then it.ahQty = it.ahQty or {}; it.ahQty[sah] = (it.ahQty[sah] or 0) + (r.qty or 0) end
@@ -478,6 +480,12 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
   for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do
     local it = get(r)
     it.boughtQty = it.boughtQty + (r.qty or 0); it.spent = it.spent + (r.price or 0)
+  end
+  -- Exposure model (Ledger/Rate.lua): one pass over the postings and sales of the range.
+  local rix
+  if A.Rate then
+    local startT = Q.StartOf(range, now)
+    rix = A.Rate.Build(Q.Filter(Q.PostingList(db, startT, false), range, char, now, extra), salesF, now)
   end
   for _, it in ipairs(rows) do
     -- The AH most of the item's units sold through (nil when no sale says), for the per-AH cut.
@@ -496,6 +504,15 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     if A.Cost then
       it.avgCost, it.costSource = A.Cost.Basis(db, { itemID = it.itemID, name = it.itemName })
       it.profit, it.profitPct = A.Cost.Profit(it.soldQty, it.gross, it.cut, it.depositLost, it.avgCost)
+    end
+    if rix then
+      local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
+        depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
+      it.sellThrough, it.lostDepositRate, it.stop = fl.sellThrough, fl.lostDepositRate, fl.stop
+      -- Exposure-based sell chance; saleRate (sold / posted) stays for old readers.
+      it.exposure = A.Rate.Item(rix, it.itemID, it.itemName, now)
+      it.sellChance = it.exposure and it.exposure.chance
+      it.confidence = A.Rate.Badge(it.exposure)
     end
   end
   return Q.Sort(rows, sortKey or "net", asc)

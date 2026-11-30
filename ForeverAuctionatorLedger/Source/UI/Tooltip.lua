@@ -139,10 +139,14 @@ end
 
 function builders.rate(S, Mk, cfg, now)
   local parts = {}
-  if S.rate then
+  if S.sellChance then
+    parts[#parts + 1] = string.format("%sSell chance%s %d%% in %dd%s", C_GREY, C_END, U.Round(S.sellChance * 100),
+      A.Rate.HORIZON_DAYS, S.confidence and (" " .. C_GREY .. "(" .. S.confidence .. ")" .. C_END) or "")
+  elseif S.rate then
     parts[#parts + 1] = string.format("%sSuccess%s %d%% (%d/%d)", C_GREY, C_END, U.Round(S.rate * 100),
       S.soldQty, S.soldQty + S.lostQty)
   end
+  if S.stop then parts[#parts + 1] = C_DOWN .. "Stop posting" .. C_END .. " " .. C_GREY .. "(" .. S.stop .. ")" .. C_END end
   if S.lastSoldT then
     parts[#parts + 1] = string.format("%sLast sold%s %s ago at %s", C_GREY, C_END, ago(now, S.lastSoldT),
       money(S.lastSoldUnit))
@@ -257,10 +261,12 @@ function T.HintText(h)
   local v = string.format("%sPost near%s %s %s(%d sold%s)%s", C_GREY, C_END, money(h.price), C_GREY, h.n,
     h.hours and (", ~" .. (h.hours < 1 and "<1h" or h.hours < 48 and (U.Round(h.hours) .. "h") or (U.Round(h.hours / 24) .. "d")) .. " to sell") or "", C_END)
   local function tier(label, t)
-    return t and t.rate and string.format("%s%s%s %d%%", C_GREY, label, C_END, U.Round(t.rate * 100)) or nil
+    local p = t and (t.chance or t.rate)
+    return p and string.format("%s%s%s %d%%%s", C_GREY, label, C_END, U.Round(p * 100), t.chance and "/" .. A.Rate.HORIZON_DAYS .. "d" or "") or nil
   end
   local a, b = tier("at or below", h.atOrBelow), tier("above", h.above)
   if a or b then v = v .. "   " .. table.concat({ a or "", b or "" }, a and b and "   " or "") end
+  if h.badge then v = v .. " " .. C_GREY .. "(" .. h.badge .. ")" .. C_END end
   return v
 end
 

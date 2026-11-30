@@ -32,6 +32,7 @@ Source/Ledger/Restock.lua
 Source/Ledger/Destroy.lua
 Source/Integration/AuctionatorHistory.lua
 Source/Integration/Mastercraft.lua
+Source/Ledger/Rate.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/Verdict.lua
 Source/Ledger/CraftStats.lua

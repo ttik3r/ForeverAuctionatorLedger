@@ -40,7 +40,8 @@ function V1.GetVersion() return 1 end
 -- Per-item numbers over a period ("7d" | "30d" | "90d" | "all", default "all"), or nil.
 -- Fields (nil when unknown): soldQty, gross, cut, avgSell, minSell, maxSell, expired, cancelled,
 -- depositLost, saleRate (0..1), boughtQty, spent, avgBuy, lastSoldT, lastSoldUnit, lastBoughtT,
--- lastBoughtUnit, cost, costSource ("override"|"purchases"|"mastercraft"), profitPerUnit, profitPct.
+-- lastBoughtUnit, sellChance (exposure model, 0..1), confidence ("low confidence"/"stale"), sellThrough, lostDepositRate,
+-- stopPosting (reason text), cost, costSource ("override"|"purchases"|"crafted"|"mastercraft"), profitPerUnit, profitPct.
 function V1.GetItemStats(item, p)
   return call(item, p, function(db, it, per)
     local S = stats(db, it, per)
@@ -50,7 +51,8 @@ function V1.GetItemStats(item, p)
       saleRate = S.rate, boughtQty = S.boughtQty, spent = S.spent, avgBuy = S.avgBuy,
       lastSoldT = S.lastSoldT, lastSoldUnit = S.lastSoldUnit, lastBoughtT = S.lastBoughtT,
       lastBoughtUnit = S.lastBoughtUnit, cost = S.cost, costSource = S.costSource,
-      profitPerUnit = S.profitPerUnit, profitPct = S.profitPct }
+      profitPerUnit = S.profitPerUnit, profitPct = S.profitPct, sellChance = S.sellChance, confidence = S.confidence,
+      sellThrough = S.sellThrough, lostDepositRate = S.lostDepositRate, stopPosting = S.stop }
   end)
 end
 

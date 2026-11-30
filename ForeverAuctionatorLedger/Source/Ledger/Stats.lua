@@ -324,9 +324,13 @@ function ST.ItemsCSV(rows)
   for _, r in ipairs(rows) do
     lines[#lines + 1] = { r.itemName, r.soldQty, r.perDay and string.format("%.2f", r.perDay) or "", r.avgPrice, r.avgBuy, r.avgCost,
       r.saleRate and string.format("%.1f", r.saleRate * 100) or "", r.depositLost, r.net, r.profit,
-      r.profitPct and string.format("%.1f", r.profitPct) or "" }
+      r.profitPct and string.format("%.1f", r.profitPct) or "",
+      r.sellChance and string.format("%.1f", r.sellChance * 100) or "",
+      r.sellThrough and string.format("%.1f", r.sellThrough * 100) or "",
+      r.lostDepositRate and string.format("%.1f", r.lostDepositRate * 100) or "", r.stop or "" }
   end
-  return Q.CSV({ "Item", "Sold", "Per day", "Avg sell", "Avg buy", "Avg cost", "Sale rate %", "Deposits lost", "Net", "Profit", "Profit %" }, lines)
+  return Q.CSV({ "Item", "Sold", "Per day", "Avg sell", "Avg buy", "Avg cost", "Sale rate %", "Deposits lost", "Net", "Profit", "Profit %",
+    "Sell chance %", "Sell-through %", "Deposit lost %", "Stop posting" }, lines)
 end
 
 -- CSV: label/value rows by section, then the weekday, hour and character tables.
