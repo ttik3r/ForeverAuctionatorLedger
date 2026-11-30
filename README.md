@@ -35,6 +35,7 @@ Phase 1 (recorder + saved data, no windows yet).
 - Blank-load guard: if the client loads an empty ledger while `AHLEDGER_META` says records were saved, the addon restores the previous-session backup and prints a red warning in chat. With no backup it warns and keeps the old record counts.
 - Export and import: `/ahl export` shows your records and settings as one copyable text string (not the price candles). `/ahl import string` opens a box to paste one: it checks the version and checksum, keeps a safety copy first (`/ahl restore safety` undoes it), then Merge adds the records you do not have, or Replace swaps everything. Settings > Data has the same buttons and a "Measure saved data size" readout (`/ahl size`) that estimates the SavedVariables size per part.
 - `AHLEDGER_BAK` holds two copies: the previous session (taken at login, from the loaded data) and a safety copy taken before `/ahl reset`, Settings > erase records, a schema migration and a restore. The copies hold the record lists and settings only, not price candles, inventory, gold or recipe caches, so the file grows by about the size of the records.
+- Price candles older than the day limit (Settings > Recorder, 365) roll up into weekly candles kept for the week limit (156 weeks); the Market chart shows them for long ranges.
 - `/ahl restore [previous|safety]` describes that copy; add `confirm` to replace all records and settings with it. Price history, inventory and gold are kept.
 - Offline tests: `lua5.1 tests/run.lua` from the repo root.
 

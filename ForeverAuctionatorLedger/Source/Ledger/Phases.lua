@@ -92,15 +92,22 @@ end
 -- days after it. byDay = candles[key] ({[day] = {c, n, a}}); markerDay = Market day number.
 -- Volume per day is the listed quantity (a), else the sample count (n).
 -- Returns { ok, reason, before = {days, close, volume}, after = {...}, closePct, volumePct }.
-function P.CompareDays(byDay, markerDay, days)
+-- weeks (optional) = weeks[key]: a day with no daily candle falls back to its week's bucket, counted
+-- once per week (its close; volume only from the week's a).
+function P.CompareDays(byDay, markerDay, days, weeks)
   days = days or P.DAYS
   local function side(from, to)
-    local closes, vols = {}, {}
+    local closes, vols, seen = {}, {}, {}
     for d = from, to do
       local c = byDay and byDay[d]
+      local weekly
+      if not (c and c.c) and weeks then
+        local ws = math.floor(d / 7) * 7
+        if not seen[ws] and weeks[ws] and weeks[ws].c then seen[ws] = true; c, weekly = weeks[ws], true end
+      end
       if c and c.c then
         closes[#closes + 1] = c.c
-        local v = c.a or c.n
+        local v = weekly and c.a or (not weekly and (c.a or c.n)) or nil
         if v then vols[#vols + 1] = v end
       end
     end
@@ -120,7 +127,8 @@ end
 -- Compare(key, marker, days, db, day0): the item's recorded home candles around the marker.
 function P.Compare(key, marker, days, db, day0)
   db = db or A.DB.Get()
-  return P.CompareDays((db.candles or {})[tostring(key)], A.Market.DayOf(marker.t, day0), days)
+  return P.CompareDays((db.candles or {})[tostring(key)], A.Market.DayOf(marker.t, day0), days,
+    (db.weeks or {})[tostring(key)])
 end
 
 -- ## Raid prep -------------------------------------------------------------------------------

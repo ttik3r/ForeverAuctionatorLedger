@@ -248,7 +248,9 @@ end
 -- boughtQty, open, close, samples }. low/high/available are nil on days we only traded.
 -- candles: [day] = {o,h,l,c,n,a} for this item; with n >= 2 open/close/high/low/samples come from it.
 -- p.value is the line-chart price: close when we have a candle, else the daily low.
-function M.Series(history, recs, startT, day0, candles)
+-- weeks (optional): [weekStart] = {o,h,l,c,n,a} rolled-up candles older than the daily window; each
+-- becomes one point on its first day (p.weekly = true) unless a daily candle exists for that day.
+function M.Series(history, recs, startT, day0, candles, weeks)
   day0 = day0 or M.Day0()
   local byDay, days = {}, {}
   local function point(day)
@@ -263,6 +265,14 @@ function M.Series(history, recs, startT, day0, candles)
     if not startT or h.t >= startT then
       local p = point(h.day)
       p.low, p.high, p.available = h.low, h.high, h.available
+    end
+  end
+  for ws, w in pairs(weeks or {}) do
+    if w.c and not (candles and candles[ws]) and (not startT or M.DayStart(ws + 6, day0) >= startT) then
+      local p = point(ws)
+      p.open, p.close, p.high, p.low, p.samples = w.o, w.c, w.h, w.l, w.n
+      p.available = w.a or p.available
+      p.weekly = true
     end
   end
   -- Our own candles (Recorder/Prices) win over Auctionator's low/high when n >= 2.

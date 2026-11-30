@@ -140,6 +140,24 @@ function H.RegisterForDBUpdate(fn)
   return ok
 end
 
+-- Ask Auctionator's event bus to call fn when a full scan or an incremental scan completes
+-- (Auctionator.FullScan.Events / IncrementalScan.Events ScanComplete). Returns true when at least one
+-- event is registered; false when the tables or the bus are missing (older or changed Auctionator).
+function H.RegisterForScanComplete(fn)
+  local ok, n = pcall(function()
+    local events = {}
+    for _, src in ipairs({ "FullScan", "IncrementalScan" }) do
+      local e = Auctionator[src] and Auctionator[src].Events
+      if type(e) == "table" and e.ScanComplete then events[#events + 1] = e.ScanComplete end
+    end
+    if #events == 0 or not (Auctionator.EventBus and Auctionator.EventBus.Register) then return 0 end
+    local listener = { ReceiveEvent = function() fn() end }
+    Auctionator.EventBus:Register(listener, events)
+    return #events
+  end)
+  return ok and n > 0
+end
+
 -- Auctionator's "price history days" setting, or nil.
 function H.HistoryDays()
   local ok, v = pcall(function()
