@@ -1044,8 +1044,6 @@ do
   end
   check(totalChecks >= 5, "too few settings check boxes clicked: " .. totalChecks)
   -- integrations: statuses (none of the optional addons in the mock), imports, no import buttons left in Data
-  click(sp.rows.professions, "settings Professions Window")
-  check(visibleTexts():find("Show Ledger in profession window", 1, true), "Professions Window section missing its toggle")
   click(sp.rows.integrations, "settings Integrations")
   do
     local t3 = visibleTexts()
@@ -1055,7 +1053,6 @@ do
     check(visibleButton("Import Journalator history") and visibleButton("Import TSM Accounting CSV...") and visibleButton("Undo last import"),
       "Integrations import buttons missing")
     check(t3:find("Use Mastercraft data", 1, true), "Integrations: Use Mastercraft data missing")
-    check(not t3:find("Show Ledger in profession window", 1, true), "profession window block belongs in its own section, not Integrations")
     local apb = visibleButton("Import posting history")
     check(apb, "Integrations: Auctionator Import posting history button missing")
     check(apb and not apb:IsEnabled(), "Import posting history should be disabled without Auctionator's table")
@@ -1491,73 +1488,6 @@ do
   check(p1.bg and p2.bg, "side/main panels not built")
   S.Apply("stone")
   check(S.C.side[1] == S.C.panel[1] and S.C.accent[1] == S.C.blue[1], "stone: optional tokens should fall back")
-end
-
--- profession window helper against a stubbed ProfessionsFrame
-do
-  local PH = A.UI.ProfHelper
-  check(PH, "ProfHelper missing")
-  PH.Reset()
-  check(PH.Install() == false, "helper installs nothing without a ProfessionsFrame")
-  local pf = CreateFrame("Frame", "ProfessionsFrame", UIParent)
-  pf:SetSize(600, 500)
-  pf.CloseButton = CreateFrame("Button", nil, pf)
-  pf.CraftingPage = CreateFrame("Frame", nil, pf)
-  local form = CreateFrame("Frame", nil, pf.CraftingPage)
-  form:SetSize(400, 300)
-  form.Init = function() end
-  pf.CraftingPage.SchematicForm = form
-  C_TradeSkillUI = { GetRecipeSchematic = function(id)
-    if id == 7 then return { outputItemID = 2453, quantityMin = 1, quantityMax = 1,
-      reagentSlotSchematics = { { reagents = { { itemID = 2447 } }, quantityRequired = 2, reagentType = 1 } } } end
-    error("no such recipe")
-  end }
-  check(PH.Install() == true, "helper did not install against the stub")
-  form:Init({ recipeID = 7 })
-  tickSeconds(1)
-  checkNoErrors("profession helper select")
-  check(visibleTexts():find("Ledger", 1, true), "profession helper section/button not drawn")
-  do -- the line sits on the Track Recipe row, left of the checkbox
-    form:ClearAllPoints(); form:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 100, 100)
-    local track = CreateFrame("CheckButton", nil, form)
-    track:SetSize(24, 24); track:SetPoint("BOTTOMLEFT", form, "BOTTOMLEFT", 300, 6)
-    form.TrackRecipeCheckbox = track
-    local y, right = PH.Spot(form)
-    check(math.abs(y - 9) < 0.01 and math.abs(right - 292) < 0.01, "helper spot not left of Track Recipe: " .. tostring(y) .. "," .. tostring(right))
-    form.TrackRecipeCheckbox = nil
-    local y2, right2 = PH.Spot(form)
-    check(y2 == 8 and right2 == 270, "helper spot fallback without the checkbox: " .. tostring(y2) .. "," .. tostring(right2))
-  end
-  form:Init({ recipeID = 999 }) -- unknown recipe: hides, no error
-  form:Init("garbage"); form.Init(form)
-  PH.Refresh()
-  checkNoErrors("profession helper garbage")
-  A.UI.Settings().profHelper = false
-  PH.Refresh()
-  checkNoErrors("profession helper disabled")
-  A.UI.Settings().profHelper = nil
-  -- line toggles
-  local st = { everSold = true, sold7 = 5, rate = 0.5, lastSoldT = time() - 60, lastSoldUnit = 1000,
-    profit = 500, matCost = 100, market = 2000, listed = 3 }
-  local function texts(lines) local o = {} for _, l in ipairs(PH.Format(st, false, lines)) do o[#o + 1] = l[1] end return table.concat(o, "|") end
-  local L = PH.Lines({})
-  check(L.profit == false and L.sales and L.last and L.market and L.listed and L.tag, "profLines defaults")
-  check(not texts(L):find("Real profit"), "profit shown by default")
-  check(texts(L):find("Sold 7 days") and texts(L):find("Last sold") and texts(L):find("Market value") and texts(L):find("Listed"), "default lines missing")
-  L = PH.Lines({ profLines = { profit = true } })
-  check(texts(L):find("Real profit"), "profit not shown when enabled")
-  for _, key in ipairs({ "sales", "last", "market", "listed" }) do
-    local l = PH.Lines({ profLines = { [key] = false } })
-    check(#PH.Format(st, false, l) == 3, "line toggle ignored: " .. key)
-  end
-  check(PH.Lines({ profLines = { sales = "x" } }).sales == true, "non-boolean profLines value used")
-  check(#PH.Format({}, false, PH.Lines(nil)) == 0, "format of empty stats not empty")
-  A.UI.Settings().profLines = { sales = false, last = false, market = false, listed = false, tag = false }
-  PH.Refresh()
-  checkNoErrors("profession helper all lines off")
-  A.UI.Settings().profLines = nil
-  PH.Reset(); C_TradeSkillUI = nil
-  pf:Hide(); ProfessionsFrame = nil
 end
 
 -- report
