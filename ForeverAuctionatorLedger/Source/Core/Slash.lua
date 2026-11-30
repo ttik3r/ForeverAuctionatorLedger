@@ -123,6 +123,43 @@ local function handler(msg)
       A.Print(string.format("archived %d sales, %d purchases, %d failures, %d postings older than %d months",
         m.sales, m.purchases, m.failures, m.postings, months))
     end
+  elseif cmd == "phase" then
+    local P, st = A.Phases, A.DB.Get().settings
+    local sub, rest = arg:match("^(%S*)%s*(.-)$")
+    if sub == "add" then
+      local d, label = rest:match("^(%S+)%s*(.-)$")
+      local m, err = P.Add(st, d, label)
+      if m then A.Data.Changed(); A.Print(string.format("marker %s added: %s %s", m.id, d, m.label))
+      else A.Print("/ahl phase add <YYYY-MM-DD> <label>: " .. err) end
+    elseif sub == "del" then
+      local ok, err = P.Remove(st, rest)
+      if ok then A.Data.Changed(); A.Print("marker " .. rest .. " removed") else A.Print("/ahl phase del <id>: " .. err) end
+    elseif sub == "target" then
+      local id, q = rest:match("^(%d+)%s*(%S*)$")
+      local qty = q == "default" and "default" or tonumber(q)
+      if not id or qty == nil then return A.Print("/ahl phase target <itemID> <quantity|default>") end
+      local ok, err = P.SetTarget(st, tonumber(id), qty ~= "default" and qty or nil)
+      if ok then A.Data.Changed(); A.Print(string.format("raid prep target for %s is %d", id, P.Target(st, tonumber(id))))
+      else A.Print("/ahl phase target: " .. err) end
+    elseif sub == "watch" then
+      local n = P.Watch(st, A.DB.Get(), time())
+      A.Data.Changed(); A.Print(n .. " raid prep items pinned to the watchlist")
+    elseif sub == "list" then
+      local H = A.History
+      local rows, T = P.RaidPrep(A.DB.Get(), st, time(), function(id) return A.Market.CurrentPrice(tostring(id)) end, A.Market.NameOf)
+      local specs = P.ShoppingSpecs(rows)
+      if #specs == 0 then return A.Print("raid prep: every target is met") end
+      local n, err = H.CreateShoppingList(P.LIST_NAME, specs)
+      if n then A.Print(string.format("shopping list \"%s\" created in Auctionator with %d items (%s to fill)", P.LIST_NAME, n, A.Util.CoinsShort(T.cost)))
+      else A.Print("could not create the shopping list: " .. tostring(err)) end
+    else
+      for _, m in ipairs(P.Markers(st)) do A.Print(string.format("%s  %s  [%s]", date("%Y-%m-%d", m.t), m.label, m.id)) end
+      local rows, T = P.RaidPrep(A.DB.Get(), st, time(), function(id) return A.Market.CurrentPrice(tostring(id)) end, A.Market.NameOf)
+      for _, r in ipairs(rows) do
+        if r.gap > 0 then A.Print(string.format("raid prep: %s owned %d / %d, gap %d%s", r.name, r.owned, r.target, r.gap, r.price and (", " .. A.Util.CoinsShort(r.cost)) or "")) end
+      end
+      A.Print(string.format("raid prep: cost to fill %s. /ahl phase add|del|target|watch|list", A.Util.CoinsShort(T.cost)))
+    end
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased (a safety copy is kept: /ahl restore safety)")
     else A.Print("this erases all records. Type /ahl reset confirm") end
@@ -140,7 +177,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler

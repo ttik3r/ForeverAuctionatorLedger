@@ -13,6 +13,7 @@
 --             band = { {day, lo, hi} }              -- shaded band (Bollinger)
 --             lines = { { key = "blue"|"orange"|..., pts = { {day, v} } } }  -- indicator lines (colour token of the skin)
 --             refs = { { label, v, key = colour token } } }  -- dashed horizontal lines with a tag on the right axis
+--             vlines = { { day, label } }            -- dashed vertical phase markers with a label at the top (hover text: spec.tooltip)
 --   bars  = { title = text inside the panel, mode = "stack"|"signed"|"supply", ymin, ymax, labels = {top, bottom},
 --             pts = { {day, a, b, line, up} } }   -- stack: a solid, b muted, line 0..1; supply: a bar, coloured by up (green) / down (red)
 local A = AHLedger
@@ -263,6 +264,19 @@ function C.Create(parent, opts)
           x = x + 10
         end
         label(r.label .. " " .. (price.format or tostring)(r.v), LM + plotW + 4, y, "LEFT", rm - 6, col)
+      end
+      -- Phase markers: a dashed vertical line at the start of the day, labelled at the top.
+      for _, v in ipairs(price.vlines or {}) do
+        if v.day >= xmin and v.day <= xmax then
+          local x = LM + (v.day - xmin) * slot
+          local y = TM
+          while y < TM + priceH do
+            rect(grid, x, y, 1, math.min(5, TM + priceH - y), token("orange"), 0.85)
+            y = y + 9
+          end
+          local right = x + 4 + 110 > LM + plotW -- no room on the right: label to the left of the line
+          label(v.label, right and (x - 4) or (x + 4), TM + 8, right and "RIGHT" or "LEFT", 110, token("orange"))
+        end
       end
       for _, m in ipairs(price.markers or {}) do
         local dx = m.kind == "buy" and -3 or 3

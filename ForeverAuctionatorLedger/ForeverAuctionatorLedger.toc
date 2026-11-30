@@ -37,6 +37,7 @@ Source/Ledger/API.lua
 Source/Ledger/StatsMore.lua
 Source/Ledger/Blackwater.lua
 Source/Ledger/Flips.lua
+Source/Ledger/Phases.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
@@ -62,6 +63,7 @@ Source/UI/OtherActivity.lua
 Source/UI/ActivityPage.lua
 Source/UI/SniperPage.lua
 Source/UI/StatsExtra.lua
+Source/UI/PhasesPanel.lua
 Source/UI/StatsPage.lua
 Source/UI/LedgerView.lua
 Source/UI/Window.lua

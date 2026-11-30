@@ -82,6 +82,7 @@ AHLedger/
   Source/Recorder/        Posting hooks, mail parser, purchase events
   Source/Ledger/          Matching, P/L, aggregates
   Source/Ledger/Restock.lua  Restock candidates and stock value (priced at market value)
+  Source/Ledger/Phases.lua   Phase markers, before/after compare, raid prep list
   Source/Integration/     Auctionator.lua (only place that touches Auctionator)
   Source/UI/              Tab, standalone window, minimap button, lists
   Locales/                enUS first; mail subjects via Blizzard globals
@@ -157,6 +158,11 @@ Drawing: Blizzard only. Lines with `frame:CreateLine()` (`SetStartPoint/SetEndPo
 
 ### Indicators (AHL-20)
 Toggle row above the item chart (`settings.marketInd`, `Source/Ledger/Indicators.lua`): BB 20 (Bollinger, 2 sd, shaded band), SMA 7, EMA 12 over the charted price (close with a candle, else daily low), Supply (listed quantity bars, green on up days, red on down days, replaces the volume bars; "Supply: N" label), Hist / Mkt (dashed lines with right-axis tags: all-time average sell, Auctionator current price; on by default). The scale grows to fit them.
+
+### Phases (AHL-53)
+`Ledger/Phases.lua` (pure). Markers: built-in (`raids-2026-12-09`, local midnight of 9 Dec 2026) plus `settings.phaseMarkers` (`{id = "u<n>", t, label}`; `/ahl phase add|del`; built-ins cannot be removed). `Compare(key, marker, days = 7)` takes the home candles (`db.candles[key]`) and returns the median close and median volume (candle `a`, else `n`) of the `days` days before the marker day versus the marker day and the days after it, with % change; fewer than 3 days with a close on either side gives `ok = false, reason = "not enough data"`. The Market item chart draws each marker inside the charted range as a dashed vertical line with a short label (`price.vlines` in `UI/Chart.lua`) and adds "Phase: label" to that day's hover tooltip.
+
+Raid prep: `P.RAID_PREP` holds the 15 verified item ids with default targets; `settings.raidTargets[itemID]` overrides one (`/ahl phase target`). `RaidPrep` gives per item the target, units owned (`Inventory.Owned`: bags, bank, mail and open auctions of every non-ignored character), gap = max(0, target - owned) and cost = gap x `Market.CurrentPrice` (home market price); items without a price add nothing to the cost total and are counted as unpriced. `ShoppingSpecs` builds `{searchString = name, isExact, quantity = gap}` for the items with a gap; the Create shopping list button and `/ahl phase list` pass them to `History.CreateShoppingList` as the list "Ledger Raid prep" (needs Auctionator's `CreateShoppingList` and `ConvertToSearchString`). `/ahl phase watch` pins the items to the Market watchlist. UI: Stats > Phases (`UI/PhasesPanel.lua`), shown even when the range has no records; its before/after list covers the watched items.
 
 ## Own price recorder (real candles, longer history)
 Auctionator keeps only a daily low and high per item, for 21 days by default. To get true open/high/low/close candles and longer history, record our own samples, still without scanning:

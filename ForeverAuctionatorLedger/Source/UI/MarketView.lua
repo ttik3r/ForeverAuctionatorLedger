@@ -345,6 +345,7 @@ function UI.CreateMarketView(parent, ctx)
     local recs = M.ItemRecords(db, item, startT, base)
     local day0 = M.Day0()
     local points, priced = M.Series(H.History(item.key), recs, startT, day0, (db.candles or {})[item.key])
+    local phaseMarks = A.Phases.Markers(settings())
     local spec = { points = points, formatX = dayText, tooltip = function(p, tip)
       tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
       if p.low then
@@ -359,6 +360,9 @@ function UI.CreateMarketView(parent, ctx)
       salesLines(tip, "Sold", p.sells, 1, 0.3, 0.3)
       salesLines(tip, "Bought", p.buys, 0.3, 1, 0.3)
       if p.lostQty > 0 then tip:AddLine("Expired/cancelled: " .. p.lostQty, 0.6, 0.6, 0.6) end
+      for _, m in ipairs(phaseMarks) do
+        if M.DayOf(m.t, day0) == p.day then tip:AddLine("Phase: " .. m.label, 1, 0.5, 0.1) end
+      end
     end }
     if #points > 0 then spec.xmin, spec.xmax = points[1].day, points[#points].day end
 
@@ -436,9 +440,16 @@ function UI.CreateMarketView(parent, ctx)
         for _, s in ipairs(p.sells) do markers[#markers + 1] = { day = p.day, y = s.unit, kind = "sell" } end
         for _, s in ipairs(p.buys) do markers[#markers + 1] = { day = p.day, y = s.unit, kind = "buy" } end
       end
+      local vlines = {}
+      for _, m in ipairs(phaseMarks) do
+        local day = M.DayOf(m.t, day0)
+        if spec.xmin and day >= spec.xmin and day <= spec.xmax then
+          vlines[#vlines + 1] = { day = day, label = A.Phases.Short(m) }
+        end
+      end
       spec.price = { mode = candles and "candles" or "line", ymin = ymin, ymax = ymax, ticks = ticks,
         format = U.CoinsShort, pts = pp, markers = markers,
-        band = band, lines = ilines, refs = refs }
+        band = band, lines = ilines, refs = refs, vlines = vlines }
       -- Supply bars: listed quantity per day, green on up days and red on down days.
       if I.Config(settings()).supply and maxAvail > 0 then
         local upByDay = {}
