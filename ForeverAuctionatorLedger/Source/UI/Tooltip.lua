@@ -27,6 +27,7 @@ T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
 
 local C_GOLD, C_GREY = "|cffffd100", "|cff9d9d9d"
+local C_BRAND = "|cff66ccff" -- the addon's blue (same as its chat prefix), for the tooltip header
 local C_UP, C_DOWN, C_LOW, C_END = "|cff20ff20", "|cffff3030", "|cffff9919", "|r"
 
 -- ## Settings -----------------------------------------------------------------
@@ -344,7 +345,7 @@ end
 function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
   local lines = T.BuildLines(S, Mk, cfg, shift, now)
   if #lines == 0 then return false end
-  tooltip:AddLine(C_GOLD .. "Ledger" .. C_END)
+  tooltip:AddLine(C_BRAND .. "Ledger" .. C_END)
   for _, l in ipairs(lines) do
     if l.grey then tooltip:AddLine(l.text, 0.55, 0.55, 0.55)
     else tooltip:AddLine(l.text, 1, 1, 1, false) end
