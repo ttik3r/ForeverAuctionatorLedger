@@ -26,18 +26,21 @@ function M.FindOpen(itemName, char, qty)
   return best
 end
 
-local function consume(p, qty, doneState)
+-- t: when the units went (sale or mail time). A posting that runs out closes at t (endT).
+local function consume(p, qty, doneState, t)
   p.remaining = p.remaining - qty
+  if doneState == "sold" then p.soldQty = (p.soldQty or 0) + qty end
   if p.remaining <= 0 then
     p.remaining = 0
     p.state = doneState
+    p.endT = t
   end
 end
 
 -- Takes qty from open postings of this item, oldest first. A commodity sale can
 -- span several postings. Returns the first posting used and the deposit share
 -- of the quantity taken (nil if no posting matched).
-local function take(itemName, char, qty, doneState)
+local function take(itemName, char, qty, doneState, t)
   local p = M.FindOpen(itemName, char, qty)
   local list = {}
   if p then
@@ -58,7 +61,7 @@ local function take(itemName, char, qty, doneState)
       if q.deposit and q.qty and q.qty > 0 then
         share = (share or 0) + q.deposit * n / q.qty
       end
-      consume(q, n, doneState)
+      consume(q, n, doneState, t)
       left = left - n
     end
   end
@@ -82,10 +85,10 @@ end
 function M.RecordSale(info)
   local db = A.DB.Get()
   local char = info.char or A.Util.Char()
-  local p = take(info.itemName, char, info.qty, "sold")
   local t = takeNotice(info.itemName, char, info.t) or info.t
+  local p = take(info.itemName, char, info.qty, "sold", t)
   local rec = {
-    itemName = info.itemName, itemID = info.itemID or (p and p.itemID),
+    itemName = info.itemName, itemID = info.itemID or (p and p.itemID) or A.Purchase.IDForName(info.itemName),
     link = info.link or (p and p.link),
     qty = info.qty, gross = info.gross, cut = info.cut,
     depositBack = info.depositBack, buyer = info.buyer,
@@ -103,10 +106,10 @@ end
 function M.RecordFailure(kind, info)
   local db = A.DB.Get()
   local char = info.char or A.Util.Char()
-  local p, lost = take(info.itemName, char, info.qty, kind)
+  local p, lost = take(info.itemName, char, info.qty, kind, info.t)
   local rec = {
-    itemName = info.itemName, itemID = p and p.itemID, link = p and p.link,
-    qty = info.qty, kind = kind, depositLost = lost, fee = nil,
+    itemName = info.itemName, itemID = (p and p.itemID) or A.Purchase.IDForName(info.itemName), link = p and p.link,
+    qty = info.qty, kind = kind, depositLost = lost, fee = kind == "cancelled" and p and p.cancelFee or nil,
     postingId = p and p.id, char = char, house = p and p.house, t = info.t,
     ah = p and p.ah,
   }
@@ -132,6 +135,7 @@ function M.MarkLost(now)
       local left = p.remaining or p.qty or 0
       local share = p.deposit and p.qty and p.qty > 0 and A.Util.Round(p.deposit * left / p.qty) or p.deposit
       p.state = "lost"
+      p.endT = (p.t or 0) + hours * 3600
       local rec = {
         itemName = postingName(p), itemID = p.itemID, link = p.link, qty = left, kind = "expired",
         lost = true, depositLost = share, postingId = p.id, char = p.char, house = p.house, ah = p.ah,

@@ -1,0 +1,113 @@
+-- Tests for AHL-48 capture upgrades. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
+return function(A, eq, fresh, NOW)
+  local H = A.History
+  local realHome = H.HomePrice
+  local function market(v) H.HomePrice = function() return v end end
+  local CHAR = "Jandro-Realm-Alliance"
+
+  -- ## mkt on postings and purchases
+  fresh(); market(1234)
+  A.Posting.Add({ itemID = 10, link = "|Hitem:10::|h[Rose]|h", qty = 5, unit = 900, duration = 2, deposit = 10 })
+  local p = A.DB.Get().postings
+  local first
+  for _, v in pairs(p) do first = v end
+  eq(first.mkt, 1234, "posting mkt from home price")
+  eq(A.Posting.Add({ itemID = 10, qty = 1, unit = 1, mkt = 77 }).mkt, 77, "explicit mkt wins")
+  market(nil)
+  eq(A.Posting.Add({ itemID = 10, qty = 1, unit = 1 }).mkt, nil, "mkt nil when unknown")
+  market(500)
+  A.Events.Dispatch("ITEM_PURCHASED", 10)
+  local pe = A.DB.Get().pendingPurchase
+  eq(pe[#pe].mkt, 500, "purchase event keeps mkt")
+  market(nil)
+
+  -- ## purchase: itemID from the mail link, mkt from the event
+  local inv = { "buyer", "Rose", "Bob", 100, 0, 0, 0, 0, 0, 0, 2 }
+  local link = "|cff1eff00|Hitem:555::::|h[Rose]|h|r"
+  eq(A.Mail.Classify({ subject = "Auction won: Rose", invoice = inv, link = link }).itemID, 555, "classify reads id from link")
+  eq(A.Mail.Classify({ subject = "Auction won: Rose", invoice = inv }).itemID, nil, "no link no id")
+  A.Mail.Handle({ subject = "Auction won: Rose", daysLeft = 30, invoice = inv, link = link }, {})
+  local purs = A.DB.Get().purchases
+  eq(purs[#purs].itemID, 555, "purchase itemID from link")
+  eq(purs[#purs].mkt, nil, "no event for that id: mkt nil")
+  A.DB.Get().pendingPurchase[1] = { t = NOW, event = "ITEM_PURCHASED", char = A.Util.Char(), itemID = 777, mkt = 321 }
+  eq(A.Purchase.Record({ itemName = "X", qty = 1, price = 10, t = NOW, itemID = 777 }).mkt, 321, "purchase mkt from matching event")
+  issecretvalue = function(v) return v == "SECRET" end
+  eq(A.Mail.Classify({ subject = "Auction won: Rose", invoice = inv, link = "SECRET" }).itemID, nil, "secret link ignored")
+  issecretvalue = nil
+
+  -- ## itemID fallback
+  fresh()
+  local realID = A.Purchase.IDForName
+  A.Purchase.IDForName = function(n) return n == "Fern" and 42 or nil end
+  eq(A.Match.RecordSale({ itemName = "Fern", qty = 1, gross = 100, cut = 5, depositBack = 0, t = NOW }).itemID, 42, "sale itemID fallback")
+  eq(A.Match.RecordFailure("expired", { itemName = "Fern", qty = 1, t = NOW }).itemID, 42, "failure itemID fallback")
+  eq(A.Match.RecordFailure("expired", { itemName = "Nope", qty = 1, t = NOW }).itemID, nil, "unknown stays nil")
+  A.Purchase.IDForName = realID
+
+  -- ## endT / soldQty
+  fresh()
+  local post = A.Posting.Add({ itemID = 5, link = "|Hitem:5::|h[Herb]|h", qty = 10, unit = 10, duration = 1, deposit = 20 })
+  post.state = "open"
+  A.Match.RecordSale({ itemName = "Herb", qty = 4, gross = 40, cut = 2, depositBack = 8, t = NOW + 100 })
+  eq(post.soldQty, 4, "soldQty partial"); eq(post.endT, nil, "open: no endT"); eq(post.state, "open", "still open")
+  A.Match.RecordSale({ itemName = "Herb", qty = 6, gross = 60, cut = 3, depositBack = 12, t = NOW + 200 })
+  eq(post.soldQty, 10, "soldQty total"); eq(post.endT, NOW + 200, "endT at last sale"); eq(post.state, "sold", "sold")
+  local p2 = A.Posting.Add({ itemID = 6, link = "|Hitem:6::|h[Moss]|h", qty = 3, unit = 10, duration = 1, deposit = 6 })
+  p2.state = "open"
+  A.Match.RecordFailure("expired", { itemName = "Moss", qty = 3, t = NOW + 50 })
+  eq(p2.endT, NOW + 50, "endT on expiry"); eq(p2.soldQty, nil, "no soldQty on expiry")
+  local p3 = A.Posting.Add({ itemID = 7, link = "|Hitem:7::|h[Ash]|h", qty = 1, unit = 10, duration = 1, deposit = 6 })
+  p3.state = "open"; p3.t = NOW - 40 * 86400
+  A.Match.MarkLost(NOW)
+  eq(p3.state, "lost", "lost"); eq(p3.endT, NOW - 40 * 86400 + 2 * 3600, "endT on lost")
+
+  -- ## Q.Items groups by itemID
+  fresh()
+  local db = A.DB.Get()
+  table.insert(db.sales, { itemName = "Twin", itemID = 1, qty = 1, gross = 10, cut = 0, t = NOW, char = CHAR })
+  table.insert(db.sales, { itemName = "Twin", itemID = 2, qty = 2, gross = 30, cut = 0, t = NOW, char = CHAR })
+  table.insert(db.sales, { itemName = "Solo", itemID = 3, qty = 1, gross = 5, cut = 0, t = NOW, char = CHAR })
+  table.insert(db.failures, { itemName = "Solo", kind = "expired", qty = 4, t = NOW, char = CHAR })
+  local rows = A.Query.Items(db, "all", nil, NOW, nil, "net", false)
+  local byID = {}
+  for _, r in ipairs(rows) do byID[r.itemID or 0] = r end
+  eq(#rows, 2 + 1, "same-name different ids stay apart")
+  eq(byID[1].soldQty, 1, "twin 1"); eq(byID[2].soldQty, 2, "twin 2")
+  eq(byID[3].soldQty, 1, "solo sold"); eq(byID[3].expiredQty, 4, "name-only record joins its single id")
+  table.insert(db.failures, { itemName = "Twin", kind = "expired", qty = 1, t = NOW, char = CHAR })
+  eq(#A.Query.Items(db, "all", nil, NOW, nil, "net", false), 4, "ambiguous name-only record stays by name")
+
+  -- ## cancel fee
+  fresh()
+  local money = 100000
+  GetMoney = function() return money end
+  local cp = A.Posting.Add({ itemID = 9, link = "|Hitem:9::|h[Bud]|h", qty = 2, unit = 10, duration = 1, deposit = 6 })
+  cp.state = "open"; cp.auctionID = 888
+  A.Posting.OnCancel(888)
+  money = 99800
+  A.Posting.OnMoney()
+  eq(cp.cancelFee, 200, "cancel fee from money change")
+  eq(A.Match.RecordFailure("cancelled", { itemName = "Bud", qty = 2, t = NOW }).fee, 200, "failure record carries the fee")
+  local cp2 = A.Posting.Add({ itemID = 11, link = "|Hitem:11::|h[Leaf]|h", qty = 1, unit = 10, duration = 1 })
+  cp2.state = "open"; cp2.auctionID = 889
+  A.Posting.OnCancel(889); A.Posting.OnMoney()
+  eq(cp2.cancelFee, nil, "no money change, no fee")
+  eq(A.Match.RecordFailure("cancelled", { itemName = "Leaf", qty = 1, t = NOW }).fee, nil, "fee nil when unknown")
+  eq(A.Match.RecordFailure("expired", { itemName = "Bud", qty = 1, t = NOW }).fee, nil, "no fee on expiry")
+  GetMoney = nil
+
+  -- ## duration check
+  A.Util.ResetDebugLog()
+  local dp = A.Posting.Add({ itemID = 12, link = "|Hitem:12::|h[Oak]|h", qty = 1, unit = 10, duration = 3 })
+  dp.state = "open"; dp.auctionID = 900; dp.t = NOW
+  eq(A.Posting.CheckDurations({ { auctionID = 900, timeLeftSeconds = 24 * 3600 - 60 } }, NOW), false, "matching duration is quiet")
+  eq(#A.debugLog, 0, "no log on match")
+  eq(A.Posting.CheckDurations({ { auctionID = 900, timeLeftSeconds = 12 * 3600 } }, NOW), true, "mismatch over 1 h")
+  eq(#A.debugLog, 1, "mismatch logged")
+  A.Posting.CheckDurations({ { auctionID = 900, timeLeftSeconds = 12 * 3600 } }, NOW)
+  eq(#A.debugLog, 1, "logged once per session")
+  eq(A.Posting.CheckDurations({ { auctionID = 900 } }, NOW), false, "no timeLeftSeconds ignored")
+
+  H.HomePrice = realHome
+end
