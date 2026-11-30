@@ -3,6 +3,8 @@
 ## Notes: Tracks auction house postings, sales, purchases, expiries and cancels, with the real AH cut and deposits.
 ## Version: 0.1.0
 ## Dependencies: Auctionator
+## Group: Auctionator
+## Category: Auctions
 ## OptionalDeps: Journalator, Mastercraft
 ## SavedVariables: AHLEDGER_DB
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
