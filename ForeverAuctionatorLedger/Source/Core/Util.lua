@@ -27,19 +27,85 @@ function U.ItemIDFromLink(link)
   return link and tonumber(link:match("item:(%d+)")) or nil
 end
 
+-- Character, realm and faction keys. Right after login or a loading screen the client can answer
+-- GetRealmName() with "" and UnitName("player") with only the first name, which would record
+-- "Ttiker-" instead of "Ttiker Broadshield-PvP". The last good answer is cached for the session and
+-- saved in the DB (lastChar / lastRealm), so a /reload starts with it too.
+local good = {} -- { char = "Name Surname-Realm", realm = "Realm", faction = "Alliance" }
+
+local function filled(s) return type(s) == "string" and s ~= "" end
+
+local function persist()
+  local db = AHLEDGER_DB
+  if type(db) == "table" then db.lastChar, db.lastRealm = good.char, good.realm end
+end
+
+-- Read the saved key back when it belongs to the character now logged in (name equal, or the
+-- bare first name of the saved "First Surname").
+local function fromSaved(name)
+  local db = AHLEDGER_DB
+  if type(db) ~= "table" or not (filled(db.lastChar) and filled(db.lastRealm)) or not filled(name) then return end
+  local saved = db.lastChar:match("^(.*)%-" .. db.lastRealm:gsub("%p", "%%%0") .. "$")
+  if saved and (saved == name or saved:sub(1, #name + 1) == name .. " ") then
+    good.char, good.realm = db.lastChar, db.lastRealm
+  end
+end
+
+-- Look at the client; remember a complete answer. Returns name, realm (realm "" when unknown).
+function U.Refresh()
+  local name = UnitName and UnitName("player") or nil
+  local realm = GetRealmName and GetRealmName() or nil
+  if not filled(realm) and UnitFullName then
+    local ok, n, r = pcall(UnitFullName, "player")
+    if ok then
+      if filled(r) then realm = r end
+      if filled(n) and (not filled(name) or #n > #name) then name = n end
+    end
+  end
+  if not filled(realm) and not good.realm and GetNormalizedRealmName then
+    local ok, r = pcall(GetNormalizedRealmName)
+    if ok and filled(r) then realm = r end
+  end
+  if not good.char then fromSaved(name) end
+  if filled(name) and filled(realm) then
+    local cached = good.realm == realm and good.char and good.char:sub(1, #good.char - #realm - 1)
+    -- A surname wins over a bare first name for the same realm.
+    local keep = cached and cached ~= name and cached:sub(1, #name + 1) == name .. " "
+    if not keep and good.char ~= name .. "-" .. realm then
+      good.char, good.realm = name .. "-" .. realm, realm
+      persist()
+    end
+  end
+  local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
+  if filled(faction) then good.faction = faction end
+  return name, (filled(realm) and realm or "")
+end
+
 function U.Char()
-  local name = UnitName and UnitName("player") or "Unknown"
-  local realm = GetRealmName and GetRealmName() or "Unknown"
-  return name .. "-" .. realm
+  local name, realm = U.Refresh()
+  if good.char and (realm == "" or good.realm == realm) then return good.char end
+  return (filled(name) and name or "Unknown") .. "-" .. (realm ~= "" and realm or "Unknown")
+end
+
+function U.Realm()
+  U.Refresh()
+  return good.realm or ""
 end
 
 -- TODO: the AH may be neutral (15% cut). Player faction is used until we can
 -- tell which AH is open; verify in game.
 function U.House()
-  local realm = GetRealmName and GetRealmName() or "Unknown"
+  local realm = U.Realm()
   local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
-  return realm .. "-" .. (faction or "Neutral")
+  if not filled(faction) then faction = good.faction end
+  return (realm ~= "" and realm or "Unknown") .. "-" .. (faction or "Neutral")
 end
+
+-- Test hook: forget the cached key.
+function U.ResetCharCache() good = {} end
+
+A.Events.Register("PLAYER_LOGIN", function() U.Refresh() end)
+A.Events.Register("PLAYER_ENTERING_WORLD", function() U.Refresh() end)
 
 function U.Money(copper)
   copper = copper or 0

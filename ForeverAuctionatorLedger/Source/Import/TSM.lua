@@ -126,7 +126,7 @@ end
 local function charOf(player)
   if not player or player == "" then return A.Util.Char() end
   if player:find("-", 1, true) then return player end
-  return player .. "-" .. (GetRealmName and GetRealmName() or "Unknown")
+  return player .. "-" .. (A.Util.Realm() ~= "" and A.Util.Realm() or "Unknown")
 end
 
 -- text: pasted CSV. kindHint: "sale" | "buy" | nil (rows without a type column need one).
