@@ -35,7 +35,7 @@ do
   local tocs = io.popen("ls ForeverAuctionatorLedger/*.toc"):read("*l")
   eq(A.name .. ".toc", tocs:match("([^/]+)$"), "addon name matches folder/toc")
 end
-local function fresh() AHLEDGER_DB = nil; A.DB.Init(); inbox = {} end
+local function fresh() AHLEDGER_DB = nil; AHLEDGER_META = nil; AHLEDGER_BAK = nil; A.DB.Init(); inbox = {} end
 
 -- Pattern building
 fresh()
@@ -2121,6 +2121,7 @@ do -- Sniper engine
 end
 dofile("tests/stats_more.lua")(A, eq, fresh, NOW)
 dofile("tests/transfers.lua")(A, eq, fresh, NOW)
+dofile("tests/saved_data.lua")(A, eq, fresh, NOW)
 dofile("tests/auctionator_posts.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
@@ -2480,7 +2481,7 @@ do -- gold flow by source (AHL-41)
 end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
-  local allowed = { AHLEDGER_DB = true, AHLedger = true, SLASH_AHLEDGER1 = true,
+  local allowed = { AHLEDGER_DB = true, AHLEDGER_META = true, AHLEDGER_BAK = true, AHLedger = true, SLASH_AHLEDGER1 = true,
     AHLedger_ToggleWindow = true,
     BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true }
   local bad = {}
