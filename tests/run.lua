@@ -532,6 +532,76 @@ do
   eq(over.stats.native, 1, "tsm dedupes against journalator imports")
 end
 
+-- Journalator other activity (made-up shape-only data)
+do
+  local function ofix()
+    return { { id = "Logs-1", logs = {
+      Questing = { { questName = "Test Quest", rewardMoney = 500, state = "turned in", time = NOW - 1000, source = src() },
+        { questName = "No Gold", rewardMoney = 0, time = NOW - 990, source = src() } },
+      LootContainers = { { name = "Test Mob", type = "npc", money = 120, time = NOW - 900, source = src() },
+        { name = "Empty", type = "npc", money = 0, time = NOW - 890, source = src() } },
+      BasicMailReceived = { { sender = "Friend", subject = "Gift", money = 300, cod = 0, time = NOW - 800, source = src() },
+        { sender = "Shop", subject = "Parcel", money = 0, cod = 70, time = NOW - 790, source = src() } },
+      BasicMailSent = { { recipient = "Pal", subject = "Loan", money = 200, cod = 0, sendCost = 30, time = NOW - 700, source = src() } },
+      Trades = { { player = "Dealer", moneyIn = 1000, moneyOut = 400, itemsIn = { {}, {} }, itemsOut = {}, time = NOW - 600, source = src() } },
+      Vendoring = { { itemName = "Junk", count = 1, unitPrice = 5, vendorType = "sell", time = NOW - 500, source = src() },
+        { itemName = "Junk", count = 1, unitPrice = 5, vendorType = "sell", time = NOW - 490, source = src() } },
+      Taxis = { { money = 40, origin = "A", target = "B", time = NOW - 400, source = src() } },
+      Invented = { { time = NOW - 300, source = src() } },
+    } } }
+  end
+  fresh()
+  local po = J.Map(ofix())
+  eq(po.stats.other.quest, 1, "jo quest"); eq(po.stats.other.loot, 1, "jo loot")
+  eq(po.stats.other.mail, 4, "jo mail"); eq(po.stats.other.trade, 2, "jo trade")
+  eq(po.stats.otherSkipped, 4, "jo skipped unknown/untracked")
+  J.Import(ofix())
+  local by = {}
+  for _, r in ipairs(AHLEDGER_DB.other) do
+    by[r.kind .. ":" .. r.source] = r
+    eq(r.src, "journalator", "jo src"); eq(r.char, "Jandro-Realm", "jo char"); eq(r.house, "Realm-Alliance", "jo house")
+    eq(r.imp, 1, "jo imp"); eq(AHLEDGER_DB.importedKeys[r.key], true, "jo key")
+  end
+  eq(#AHLEDGER_DB.other, 8, "jo records")
+  eq(by["quest:Test Quest"].amount, 500, "jo quest amount"); eq(by["quest:Test Quest"].t, NOW - 1000, "jo t")
+  eq(by["loot:Test Mob"].amount, 120, "jo loot amount")
+  eq(by["mail:Friend: Gift"].amount, 300, "jo mail in")
+  eq(by["mail:COD to Shop: Parcel"].amount, -70, "jo mail cod")
+  eq(by["mail:To Pal: Loan"].amount, -200, "jo mail sent")
+  eq(by["mail:Postage to Pal"].amount, -30, "jo postage")
+  eq(by["trade:Dealer"] ~= nil, true, "jo trade")
+  local tin, tout = 0, 0
+  for _, r in ipairs(AHLEDGER_DB.other) do if r.kind == "trade" then if r.amount > 0 then tin = r.amount else tout = r.amount end end end
+  eq(tin, 1000, "jo trade received"); eq(tout, -400, "jo trade given")
+  -- re-import adds nothing
+  local rp = J.Map(ofix())
+  eq(rp.stats.dup, 8, "jo rerun dup"); eq(#rp.other, 0, "jo rerun none")
+  J.Import(ofix()); eq(#AHLEDGER_DB.other, 8, "jo rerun count")
+  -- undo removes them, and the keys
+  local c = A.ImportLog.Undo(AHLEDGER_DB)
+  eq(c.other, 8, "jo undo count"); eq(#AHLEDGER_DB.other, 0, "jo undo removed"); eq(next(AHLEDGER_DB.importedKeys), nil, "jo undo keys")
+  -- skip what our own recorder has (same char, kind, amount, within a minute); one native absorbs one
+  fresh()
+  table.insert(AHLEDGER_DB.other, A.DB.Stamp({ kind = "quest", amount = 500, source = "Own", t = NOW - 1000 + 45 }))
+  table.insert(AHLEDGER_DB.other, A.DB.Stamp({ kind = "loot", amount = 120, source = "Own", t = NOW - 900 + 90 }))
+  local pn2 = J.Map(ofix())
+  eq(pn2.stats.native, 1, "jo native skipped"); eq(pn2.stats.other.quest, 0, "jo native quest")
+  eq(pn2.stats.other.loot, 1, "jo outside 60s imported")
+  -- archived native records count too
+  fresh()
+  table.insert(AHLEDGER_DB.other, A.DB.Stamp({ kind = "trade", amount = 1000, source = "Own", t = NOW - 600 }))
+  A.Archive.Run(AHLEDGER_DB, 1, NOW + 400 * 86400)
+  eq(J.Map(ofix()).stats.other.trade, 1, "jo archived native skipped")
+  -- undo also reaches archived imported records
+  fresh(); J.Import(ofix()); A.Archive.Run(AHLEDGER_DB, 1, NOW + 400 * 86400)
+  eq(#AHLEDGER_DB.other, 0, "jo archived for the test")
+  eq(A.ImportLog.Undo(AHLEDGER_DB).other, 8, "jo archived undo")
+  eq(#A.Archive.OtherList(AHLEDGER_DB), 0, "jo archived gone")
+  -- an entry with no source is unusable, not fatal
+  fresh()
+  eq(J.Map({ { id = "x", logs = { Questing = { { rewardMoney = 5, time = NOW }, "junk" } } } }).stats.invalid, 2, "jo invalid")
+end
+
 -- Availability messages without Journalator
 fresh()
 JOURNALATOR_ARCHIVE, JOURNALATOR_LOGS = nil, nil

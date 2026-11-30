@@ -1,4 +1,5 @@
--- Imports AH history (invoices, postings, failures) from Journalator's saved data.
+-- Imports AH history (invoices, postings, failures) and non-AH gold (quests, loot, mail, trades)
+-- from Journalator's saved data.
 -- Format notes: docs/journalator-format.md.
 --
 -- Pipeline: decode one archive store per frame -> Map (pure: normalise, dedupe,
@@ -12,6 +13,12 @@ A.JImport = J
 local BATCH = 250
 local NATIVE_WINDOW = 2 * 3600   -- invoices, failures: mail time vs our own mail time
 local NATIVE_POST_WINDOW = 300   -- postings: both addons hook the same call
+local OTHER_WINDOW = 60          -- other activity: same char, kind and amount within a minute
+
+-- Journalator log lists that are not other activity we track: counted as skipped.
+local AH_LISTS = { Invoices = true, Posting = true, Failures = true }
+local OTHER_LISTS = { Questing = true, LootContainers = true, BasicMailSent = true,
+  BasicMailReceived = true, Trades = true }
 
 J.running = false
 
@@ -86,18 +93,68 @@ end
 -- and the claim step.
 J.NativeIndex, J.ClaimNative = nativeIndex, claimNative
 
+-- Our own other-activity records (no src) by char|kind|amount; each absorbs one imported record.
+local function otherIndex(db)
+  local idx = {}
+  for _, r in ipairs(A.Archive.OtherList(db)) do
+    if not r.src and r.kind and r.amount then
+      local k = tostring(r.char) .. "|" .. r.kind .. "|" .. r.amount
+      idx[k] = idx[k] or {}
+      table.insert(idx[k], { r = r })
+    end
+  end
+  return idx
+end
+
+local function claimOther(idx, char, kind, amount, t)
+  local best, bd
+  for _, e in ipairs(idx[char .. "|" .. kind .. "|" .. amount] or {}) do
+    local d = math.abs((e.r.t or 0) - t)
+    if not e.used and d <= OTHER_WINDOW and (not bd or d < bd) then best, bd = e, d end
+  end
+  if best then best.used = true; return true end
+  return false
+end
+
+-- One Journalator entry -> list of { kind, amount, source, itemCount? } (A.Other mapping rules).
+local function otherRecords(list, r)
+  local O = A.Other
+  local function str(v) return type(v) == "string" and v or nil end
+  local function cnt(t) return type(t) == "table" and #t or nil end
+  if list == "Questing" then
+    local m = num(r.rewardMoney, 0)
+    return m > 0 and { { kind = "quest", amount = m, source = str(r.questName) or "Quest" } } or {}
+  elseif list == "LootContainers" then
+    local m = num(r.money, 0)
+    return m > 0 and { { kind = "loot", amount = m, source = str(r.name) or "Loot" } } or {}
+  elseif list == "BasicMailReceived" then
+    return O.MailTake({ sender = str(r.sender), subject = str(r.subject), money = num(r.money, 0), cod = num(r.cod, 0) }, "all")
+  elseif list == "BasicMailSent" then
+    return O.MailSend(str(r.recipient), str(r.subject), num(r.money, 0), num(r.cod, 0), num(r.sendCost, 0))
+  elseif list == "Trades" then
+    local out, who = {}, str(r.player) or "Unknown"
+    if num(r.moneyIn, 0) > 0 then out[#out + 1] = { kind = "trade", amount = r.moneyIn, source = who, itemCount = cnt(r.itemsIn) } end
+    if num(r.moneyOut, 0) > 0 then out[#out + 1] = { kind = "trade", amount = -r.moneyOut, source = who, itemCount = cnt(r.itemsOut) } end
+    return out
+  end
+  return {}
+end
+
 ---------------------------------------------------------------- mapping
 
 -- stores: ordered array of { id = "...", logs = { Invoices, Posting, Failures } }.
--- Returns a plan: { postings, sales, purchases, failures (arrays, time ascending),
--- stats = { sales, purchases, postings, failures, dup, native, invalid } }.
+-- Returns a plan: { postings, sales, purchases, failures, other (arrays, time ascending),
+-- stats = { sales, purchases, postings, failures, other = { quest, loot, mail, trade }, otherSkipped,
+-- dup, native, invalid } }.
 -- Does not touch the database.
 function J.Map(stores)
   local db = A.DB.Get()
   local known = db.importedKeys or {}
   local native = nativeIndex(db)
-  local stats = { sales = 0, purchases = 0, postings = 0, failures = 0, dup = 0, native = 0, invalid = 0 }
-  local out = { postings = {}, sales = {}, purchases = {}, failures = {} }
+  local nativeOther = otherIndex(db)
+  local stats = { sales = 0, purchases = 0, postings = 0, failures = 0, dup = 0, native = 0, invalid = 0,
+    other = { quest = 0, loot = 0, mail = 0, trade = 0 }, otherSkipped = 0 }
+  local out = { postings = {}, sales = {}, purchases = {}, failures = {}, other = {} }
   local seen = {}
 
   -- Key = hash of the identifying fields plus an occurrence number per store, so
@@ -211,6 +268,39 @@ function J.Map(stores)
         end
       end
     end
+    for list, entries in pairs(logs) do
+      if type(entries) == "table" and not AH_LISTS[list] and type(list) == "string" and #entries > 0 and list ~= "Version" then
+        if not OTHER_LISTS[list] then
+          stats.otherSkipped = stats.otherSkipped + #entries
+        end
+      end
+    end
+    for _, list in ipairs({ "Questing", "LootContainers", "BasicMailReceived", "BasicMailSent", "Trades" }) do
+      for _, r in ipairs(logs[list] or {}) do
+        local char, house, s
+        if type(r) == "table" then char, house, s = sourceOf(r) end
+        local t = char and num(r.time)
+        if not t then
+          stats.invalid = stats.invalid + 1
+        else
+          for _, o in ipairs(otherRecords(list, r)) do
+            local key = newKey(occ, { "other", o.kind, t, o.amount, o.source, s.character, s.realm or "", s.faction or "" })
+            if known[key] or seen[key] then
+              stats.dup = stats.dup + 1
+            else
+              seen[key] = true
+              if claimOther(nativeOther, char, o.kind, o.amount, t) then
+                stats.native = stats.native + 1
+              else
+                o.char, o.house, o.t, o.src, o.key = char, house, t, "journalator", key
+                out.other[#out.other + 1] = o
+                stats.other[o.kind] = stats.other[o.kind] + 1
+              end
+            end
+          end
+        end
+      end
+    end
   end
 
   local function byTime(a, b) return a.t < b.t end
@@ -280,7 +370,7 @@ function J.Apply(plan, done, source)
   local db = A.DB.Get()
   db.importedKeys = db.importedKeys or {}
   local queue = {}
-  for _, name in ipairs({ "postings", "sales", "purchases", "failures" }) do
+  for _, name in ipairs({ "postings", "sales", "purchases", "failures", "other" }) do
     for _, rec in ipairs(plan[name] or {}) do queue[#queue + 1] = { name, rec } end
   end
   local i, total = 1, #queue
@@ -312,9 +402,12 @@ function J.Apply(plan, done, source)
 end
 
 local function summary(st)
+  local o = st.other or {}
   return string.format("Journalator import done: %d sales, %d purchases, %d postings, %d failures added. " ..
-    "Skipped %d already imported, %d already recorded by AHLedger, %d unusable.",
-    st.sales, st.purchases, st.postings, st.failures, st.dup, st.native, st.invalid)
+    "Other activity added: %d questing, %d looting, %d mail, %d trades. " ..
+    "Skipped %d already imported, %d already recorded by AHLedger, %d unusable, %d other activity not tracked.",
+    st.sales, st.purchases, st.postings, st.failures, o.quest or 0, o.loot or 0, o.mail or 0, o.trade or 0,
+    st.dup, st.native, st.invalid, st.otherSkipped or 0)
 end
 
 -- stores: already decoded (see J.Map). Maps, then applies in batches.

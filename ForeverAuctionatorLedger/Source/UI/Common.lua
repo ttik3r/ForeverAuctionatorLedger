@@ -199,8 +199,8 @@ function UI.ShowTSMImport()
     undo:SetScript("OnClick", function()
       local c = A.ImportLog.Undo(A.DB.Get())
       if c then
-        A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings removed",
-          A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings))
+        A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings, %d other activity records removed",
+          A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings, c.other))
       end
       d:Preview(); d:RefreshUndo()
     end)
