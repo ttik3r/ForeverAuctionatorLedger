@@ -12,6 +12,7 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local ICON = "Interface\\AddOns\\" .. A.name .. "\\Media\\Logo" -- round emblem on a dark disc
 UI.LOGO = ICON
+UI.MINIMAP_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- minimap button and AddOns list (.toc IconTexture)
 UI.COG = "Interface\\AddOns\\" .. A.name .. "\\Media\\Cog"
 
 -- Colour tokens (S.C.gold, ...) come from the active theme (UI/Themes.lua). Applying a theme

@@ -1,6 +1,5 @@
--- Tiny draggable minimap button (no libraries). Angle and visibility live in
--- AHLEDGER_DB.settings.minimap. Clients with the Addon Compartment already list the addon there
--- (.toc AddonCompartmentFunc), so the button is hidden by default on them; the setting overrides.
+-- Tiny draggable minimap button (no libraries), the addon's only minimap icon (no Addon
+-- Compartment entry). Angle and visibility live in AHLEDGER_DB.settings.minimap.
 local A = AHLedger
 local UI = A.UI
 
@@ -9,14 +8,8 @@ local button
 local function settings()
   local s = UI.Settings()
   s.minimap = s.minimap or {}
-  local m = s.minimap
-  -- Before the compartment default, Settings saved hide = false for everyone who opened it.
-  -- Drop that once so the default applies; an explicit choice made after this is kept.
-  if not m.v2 then
-    if m.hide == false then m.hide = nil end
-    m.v2 = true
-  end
-  return m
+  s.minimap.v2 = nil -- left by an earlier build
+  return s.minimap
 end
 
 local function place()
@@ -46,9 +39,9 @@ local function create()
   border:SetSize(53, 53)
   border:SetPoint("TOPLEFT")
   local icon = b:CreateTexture(nil, "BACKGROUND")
-  icon:SetTexture(UI.LOGO) -- already round: no crop, fills the ring
-  icon:SetSize(25, 25)
-  icon:SetPoint("TOPLEFT", 4, -3)
+  icon:SetTexture(UI.MINIMAP_ICON)
+  icon:SetSize(20, 20)
+  icon:SetPoint("TOPLEFT", 7, -5)
   b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
   b:SetScript("OnClick", function()
     if IsShiftKeyDown() then UI.ToggleSettings() else UI.Toggle() end
@@ -68,9 +61,7 @@ local function create()
 end
 
 function UI.MinimapHidden()
-  local h = settings().hide
-  if h == nil then return AddonCompartmentFrame ~= nil end
-  return h
+  return settings().hide == true
 end
 
 function UI.SetMinimapShown(shown)
