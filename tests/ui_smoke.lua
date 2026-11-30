@@ -939,15 +939,12 @@ PG.data.fireScan()
 tickSeconds(2)
 checkNoErrors("scan + slash")
 local mm = AHLedgerMinimapButton
-do -- with the Addon Compartment present the own button defaults to hidden; an explicit choice wins
+do -- one checkbox, one icon: ticked shows the button, unticked hides it
   local mset = A.UI.Settings(); local saved = mset.minimap
-  mset.minimap = {}; AddonCompartmentFrame = {}
-  A.UI.UpdateMinimap(); check(mm and not mm:IsShown(), "minimap button should default hidden with the Addon Compartment")
-  A.UI.SetMinimapShown(true); check(mm and mm:IsShown(), "minimap button shown when chosen in Settings")
-  mset.minimap = { hide = false, angle = 10 } -- saved by an older version: migrated to the default
-  A.UI.UpdateMinimap(); check(mm and not mm:IsShown(), "old hide = false should give way to the compartment default")
-  A.UI.SetMinimapShown(true); A.UI.UpdateMinimap(); check(mm and mm:IsShown(), "choice after the migration is kept")
-  AddonCompartmentFrame = nil; mset.minimap = saved; A.UI.UpdateMinimap()
+  mset.minimap = {}; A.UI.UpdateMinimap(); check(mm and mm:IsShown(), "minimap button shown by default")
+  A.UI.SetMinimapShown(false); check(mm and not mm:IsShown(), "unticked hides the only icon")
+  A.UI.SetMinimapShown(true); check(mm and mm:IsShown(), "ticked shows it again")
+  mset.minimap = saved; A.UI.UpdateMinimap()
 end
 check(mm and mm:IsShown(), "minimap button missing")
 if mm then click(mm, "minimap button"); check(not win:IsShown(), "minimap click should toggle the window off"); click(mm, "minimap button"); check(win:IsShown(), "minimap click should toggle the window on") end
@@ -957,15 +954,7 @@ if mm then
   check(win:IsShown() and view.page == "settings", "shift-click on the minimap button did not open the Settings page")
   click(mm, "minimap button (shift again)")
   check(view.page ~= "settings", "second shift-click should leave the Settings page")
-  AHLedger_OnAddonCompartmentClick()
-  check(view.page == "settings", "shift addon compartment click did not open the Settings page")
-  AHLedger_OnAddonCompartmentClick()
-  check(view.page ~= "settings", "shift addon compartment click did not leave the Settings page")
   IsShiftKeyDown = function() return false end
-  AHLedger_OnAddonCompartmentClick()
-  check(not win:IsShown(), "plain addon compartment click should toggle the window")
-  AHLedger_OnAddonCompartmentClick()
-  check(win:IsShown(), "plain addon compartment click should toggle the window back")
   AHLedger_ToggleWindow(); check(not win:IsShown(), "AHLedger_ToggleWindow should toggle the window"); AHLedger_ToggleWindow()
 end
 

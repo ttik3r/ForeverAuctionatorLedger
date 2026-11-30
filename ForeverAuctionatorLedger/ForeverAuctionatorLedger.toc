@@ -5,8 +5,7 @@
 ## Dependencies: Auctionator
 ## OptionalDeps: Journalator, Mastercraft
 ## SavedVariables: AHLEDGER_DB
-## IconTexture: Interface\AddOns\ForeverAuctionatorLedger\Media\Logo
-## AddonCompartmentFunc: AHLedger_OnAddonCompartmentClick
+## IconTexture: Interface\Icons\INV_Misc_Coin_01
 
 Source/Core/Init.lua
 Source/Core/Util.lua

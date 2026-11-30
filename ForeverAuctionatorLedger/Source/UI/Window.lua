@@ -139,7 +139,3 @@ end
 -- Key binding target (Bindings.xml).
 function AHLedger_ToggleWindow() UI.Toggle() end
 
--- ## AddonCompartmentFunc in the .toc
-function AHLedger_OnAddonCompartmentClick()
-  if IsShiftKeyDown() then UI.ToggleSettings() else UI.Toggle() end
-end
