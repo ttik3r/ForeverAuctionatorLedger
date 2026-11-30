@@ -178,7 +178,18 @@ do
   check(seen:find("NET", 1, true) or seen:find("Net", 1, true), "overview shows no Net cell")
   click(sp.sections.overview.cells[1], "overview cell Net"); tickSeconds(0.2)
   check(sp.section == "money", "overview Net cell should open Money")
-  local keys = { "overview", "tts", "besttimes", "market", "fees", "categories", "chars", "perday" }
+  -- headers are not selectable; old keys open Timing
+  check(#sp.headers == 4, "stats list should have 4 group headers")
+  for _, h in ipairs(sp.headers) do check(h.label and h._cname ~= "Button" and not h:GetScript("OnClick"), "stats header must not be clickable") end
+  click(sp.rows.money, "stats Money before alias"); sp:Select("besttimes")
+  check(sp.section == "timing" and sp.sections.timing:IsShown(), "besttimes key should open Timing")
+  sp:Select("weekday"); check(sp.section == "timing", "weekday key should open Timing")
+  sp:Select("hour"); check(sp.section == "timing", "hour key should open Timing")
+  click(visibleButton("Sales by time of sale"), "timing sales switch"); tickSeconds(0.2); checkNoErrors("timing sales mode")
+  check(sp.sections.timing.salesBox:IsShown() and not sp.sections.timing.rateBox:IsShown(), "timing sales mode shows the sales charts")
+  click(visibleButton("Sale rate by posting time"), "timing rate switch"); tickSeconds(0.2); checkNoErrors("timing rate mode")
+  check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
+  local keys = { "overview", "tts", "timing", "market", "fees", "categories", "chars", "perday" }
   for _, r in ipairs({ "7d", "All", "30d" }) do
     click(visibleButton(r), "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do

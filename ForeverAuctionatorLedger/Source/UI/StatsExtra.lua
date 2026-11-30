@@ -1,5 +1,5 @@
 -- Stats page, extra sections: Overview (dense grid of headline numbers, each cell jumps to its
--- detail section) and the detail sections Time to sell, Best times, Vs market, Fees, Categories,
+-- detail section) and the detail sections Time to sell, Timing, Vs market, Fees, Categories,
 -- Characters (table) and Items per day. Numbers come from StatsMore (pure Lua); every call passes the
 -- page's range, character and filter arguments, so these views follow the page exactly. Data is
 -- computed on demand per section and cached until the next page refresh (page.cache).
@@ -165,13 +165,13 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { title = "Patterns", cells = {
       { "Best item", "perday", function(o) return perDay(o.bestItem) end, perDayTip("bestItem", "Best item per day") },
       { "Worst item", "perday", function(o) return perDay(o.worstItem) end, perDayTip("worstItem", "Worst item per day") },
-      { "Post hour", "besttimes", function(o)
+      { "Post hour", "timing", function(o)
           local b = o.bestPostHour
           if b then return tint(hourText(b.index), "gold"), pctText(b.saleRate) .. " sold" end
           if o.peakSaleHour then return tint(hourText(o.peakSaleHour), "gold"), "by sales" end
           return dash(), nil
         end },
-      { "Post day", "besttimes", function(o)
+      { "Post day", "timing", function(o)
           local b = o.bestPostWeekday
           if b then return tint(b.label, "gold"), pctText(b.saleRate) .. " sold" end
           if o.peakSaleWeekday then return tint(A.Stats.WEEKDAYS[o.peakSaleWeekday], "gold"), "by sales" end
@@ -319,8 +319,28 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     ttNote:SetText(d.unknown > 0 and (d.unknown .. " of " .. d.sales .. " sales have no recorded post time (imported or unmatched) and are left out of the times.") or "")
   end
 
-  -- ## Best times ---------------------------------------------------------------------------------
-  local bt = section("besttimes")
+  -- ## Timing (sale rate by posting time, sales by time of sale) ---------------------------------------------------------------------------------
+  local bt = section("timing")
+  bt.mode = "rate"
+  local modes = {}
+  local function setMode(m)
+    bt.mode = m
+    for k, b in pairs(modes) do b:SetSelected(k == m) end
+    bt.Refresh()
+  end
+  modes.rate = S.Button(bt, "Sale rate by posting time", 170, 22, function() setMode("rate") end)
+  modes.rate:SetPoint("TOPLEFT", bt, "TOPLEFT", 0, 0)
+  modes.sales = S.Button(bt, "Sales by time of sale", 150, 22, function() setMode("sales") end)
+  modes.sales:SetPoint("LEFT", modes.rate, "RIGHT", 6, 0)
+  modes.rate:SetSelected(true)
+  local rateBox = CreateFrame("Frame", nil, bt)
+  rateBox:SetPoint("TOPLEFT", bt, "TOPLEFT", 0, -30)
+  rateBox:SetPoint("BOTTOMRIGHT", bt, "BOTTOMRIGHT", 0, 0)
+  bt.rateBox = rateBox
+  bt.salesBox = CreateFrame("Frame", nil, bt) -- filled by StatsPage
+  bt.salesBox:SetPoint("TOPLEFT", bt, "TOPLEFT", 0, -30)
+  bt.salesBox:SetPoint("BOTTOMRIGHT", bt, "BOTTOMRIGHT", 0, 0)
+  bt.salesBox:Hide()
 
   -- Row of sale-rate bars (n slots) in a titled area. Set(buckets, best).
   local function rateBars(parent, titleText, n, labelEvery)
@@ -396,17 +416,25 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     area:SetScript("OnSizeChanged", function() if box.last then fill(box.last[1], box.last[2]) end end)
     return box
   end
-  local hours = rateBars(bt, "Sale rate by hour posted", 24, function(i) return (i - 1) % 3 == 0 end)
-  hours:SetPoint("TOPLEFT", bt, "TOPLEFT", 0, 0)
-  hours:SetPoint("BOTTOMRIGHT", bt, "RIGHT", 0, 6)
-  local days = rateBars(bt, "Sale rate by weekday posted", 7, function() return true end)
-  days:SetPoint("TOPLEFT", bt, "LEFT", 0, -6)
-  days:SetPoint("BOTTOMRIGHT", bt, "BOTTOMRIGHT", 0, 30)
-  local btNote = note(bt, 640)
-  btNote:SetPoint("BOTTOMLEFT", bt, "BOTTOMLEFT", 2, 0)
+  local hours = rateBars(rateBox, "Sale rate by hour posted", 24, function(i) return (i - 1) % 3 == 0 end)
+  hours:SetPoint("TOPLEFT", rateBox, "TOPLEFT", 0, 0)
+  hours:SetPoint("BOTTOMRIGHT", rateBox, "RIGHT", 0, 6)
+  local days = rateBars(rateBox, "Sale rate by weekday posted", 7, function() return true end)
+  days:SetPoint("TOPLEFT", rateBox, "LEFT", 0, -6)
+  days:SetPoint("BOTTOMRIGHT", rateBox, "BOTTOMRIGHT", 0, 30)
+  local btNote = note(rateBox, 640)
+  btNote:SetPoint("BOTTOMLEFT", rateBox, "BOTTOMLEFT", 2, 0)
   bt.hours, bt.days = hours, days
 
-  function bt.Refresh()
+  function bt.Refresh(st)
+    st = st or page.stats
+    local sales = bt.mode == "sales"
+    rateBox:SetShown(not sales)
+    bt.salesBox:SetShown(sales)
+    if sales then
+      if st and bt.RefreshSales then bt.RefreshSales(st) end
+      return
+    end
     local d = data("BestTimes")
     hours.Set(d.hours, d.bestHour)
     days.Set(d.weekdays, d.bestWeekday)
@@ -639,7 +667,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     local o = self.overview
     if not o then return nil end
     if key == "tts" then return o.medianTimeToSell and duration(o.medianTimeToSell) or "-", o.medianTimeToSell and "text" or "dim"
-    elseif key == "besttimes" then
+    elseif key == "timing" then
       local h = o.bestPostHour and hourText(o.bestPostHour.index) or o.peakSaleHour and hourText(o.peakSaleHour)
       return h or "-", h and "gold" or "dim"
     elseif key == "fees" then
@@ -655,7 +683,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     local o = self.overview
     if key == "overview" then return o and plural(o.soldCount, "sale", "sales") or ""
     elseif key == "tts" then return o and o.timeCoverage and (pctText(o.timeCoverage) .. " of sales timed") or ""
-    elseif key == "besttimes" then return plural(st.listings.posts, "posting", "postings")
+    elseif key == "timing" then return plural(st.listings.posts, "posting", "postings") .. ", " .. plural(st.listings.soldCount, "sale", "sales")
     elseif key == "market" then return ""
     elseif key == "fees" then return o and o.feesPct and (pctText(o.feesPct, 1) .. " of gross") or ""
     elseif key == "categories" then return o and plural(o.distinctItems, "item", "items") or ""
