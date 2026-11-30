@@ -902,8 +902,8 @@ do
   if #dds >= 2 then
     pickFromDropdown(dds[1], "Midnight")
     check(sset.skin == "midnight", "skin dropdown did not store midnight")
-    pickFromDropdown(dropdowns()[1], "Tri-tone")
-    check(sset.skin == "tritone", "skin dropdown did not store tritone")
+    pickFromDropdown(dropdowns()[1], "Classic")
+    check(sset.skin == "blizzard", "skin dropdown did not store Classic")
     pickFromDropdown(dropdowns()[1], "Stone")
     check(sset.skin == "stone", "skin dropdown did not store stone")
     pickFromDropdown(dropdowns()[2], "120%")
@@ -1227,14 +1227,14 @@ do
   checkNoErrors("reskin end")
 end
 
--- tritone: roles, tokens and a Stats pass in standalone and AH mode
+-- removed skins fall back to stone; optional tokens fall back too
 do
   local S = A.UI.Skin
   S.Apply("tritone")
-  check(S.theme.name == "tritone" and S.C.side[1] ~= S.C.panel[1], "tritone: side tone should differ from the main panel")
+  check(S.theme.name == "stone", "removed tritone skin should fall back to stone")
   local p1 = S.Panel(UIParent, { role = "side" })
   local p2 = S.Panel(UIParent)
-  check(p1.bg and p2.bg, "tritone: panels not built")
+  check(p1.bg and p2.bg, "side/main panels not built")
   S.Apply("stone")
   check(S.C.side[1] == S.C.panel[1] and S.C.accent[1] == S.C.blue[1], "stone: optional tokens should fall back")
 end

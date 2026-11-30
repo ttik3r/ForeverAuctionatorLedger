@@ -16,7 +16,7 @@
 --   shadow   dark text shadow on headings
 --   rowSel   "gradient" | "flat" selected-row fill
 --   Optional tokens (fall back to the main panel / border / text / blue): side + sideBorder (list panels, role
---   "side"), head (section headings), accent (sub-headings, lilac in tritone).
+--   "side"), head (section headings), accent (sub-headings).
 --   panel.kind "thin": 1 px dark line plus a faint lighter inner line (panel.light).
 --   iconQuality  item icons get a quality-coloured border
 --   chrome   standalone window: portrait medallion, title plaque, red action buttons
@@ -26,7 +26,7 @@
 local A = AHLedger
 local UI = A.UI
 
-local T = { order = { "stone", "midnight", "blizzard", "tritone" } }
+local T = { order = { "stone", "blizzard", "midnight" } }
 UI.Themes = T
 
 local function hex(s, a)
@@ -118,32 +118,3 @@ T.blizzard = {
 
 -- Theme by name; unknown or missing names give the default.
 function T.Get(name) return T[name] and T[name].c and T[name] or T.stone end
-
--- Tri-tone: three tones on a rock frame. Tone 1 = the view backdrop (rock), tone 2 = side/list panels
--- (slate blue-grey), tone 3 = main content panels (near black). Thin dark borders, gold-gradient
--- selection, gold labels, stock red buttons, portrait and title plaque.
-T.tritone = {
-  name = "tritone", label = "Tri-tone",
-  c = {
-    bg = hex("23211e"), panel = hex("111214"), side = hex("252a33"), border = hex("050506"), sideBorder = hex("0b0c10"),
-    gold = { 1, 0.82, 0 }, text = hex("f2f2f4"), muted = hex("aaaeb8"), dim = hex("737783"),
-    green = hex("4fe070"), red = hex("ff6a5a"), blue = hex("4aa3ff"), orange = hex("ff9a3a"), grey = hex("a09c90"),
-    head = hex("dcdde2"), accent = hex("b99cff"),
-    label = { 1, 0.82, 0 }, num = hex("ffe14a"),
-    line = { 1, 0.82, 0 }, area = { 1, 0.82, 0, 0.07 }, grid = { 1, 1, 1, 0.07 }, hi = { 1, 0.9, 0.6, 0.07 },
-    rowline = { 1, 1, 1, 0.07 },
-    btnBg = { 1, 1, 1, 0.04 }, btnSelBg = { 1, 0.82, 0, 0.2 }, btnFg = hex("b3b6c0"), btnSelFg = { 1, 1, 1 },
-    btnLight = hex("6a5a34"), btnDark = hex("0a0a0c"), navBg = { 0, 0, 0, 0 }, badgeBg = { 0, 0, 0, 0.55 },
-    field = { 0, 0, 0, 0.55 }, fieldEdge = hex("3b3f4a"),
-  },
-  panel = { kind = "thin", w = 1, light = { 1, 1, 1, 0.07 } },
-  tex = { view = { paths = { ROCK, DARK }, tint = { 0.50, 0.48, 0.47, 1 } } },
-  btn = "native", btnH = 22, nav = "underline", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
-  iconQuality = true,
-  chrome = { portrait = true, plaque = true, redActions = true },
-  -- tone-2 slate fading to tone-3 black, thin dark outline with a faint inner line and a gold title
-  plaque = {
-    fill = { hex("303642"), hex("0f1012") },
-    edge = "line", w = 1, border = hex("050506"), trim = { 0.42, 0.35, 0.16, 0.9 }, text = { 1, 0.82, 0 }, h = 26,
-  },
-}
