@@ -545,8 +545,16 @@ do
       BasicMailSent = { { recipient = "Pal", subject = "Loan", money = 200, cod = 0, sendCost = 30, time = NOW - 700, source = src() } },
       Trades = { { player = "Dealer", moneyIn = 1000, moneyOut = 400, itemsIn = { {}, {} }, itemsOut = {}, time = NOW - 600, source = src() } },
       Vendoring = { { itemName = "Junk", count = 1, unitPrice = 5, vendorType = "sell", time = NOW - 500, source = src() },
-        { itemName = "Junk", count = 1, unitPrice = 5, vendorType = "sell", time = NOW - 490, source = src() } },
-      Taxis = { { money = 40, origin = "A", target = "B", time = NOW - 400, source = src() } },
+        { itemName = "Junk", count = 1, unitPrice = 5, vendorType = "sell", time = NOW - 490, source = src() },
+        { itemName = "Cloth", count = 4, unitPrice = 25, vendorType = "sell", time = NOW - 480, source = src() },
+        { itemName = "Thread", count = 2, unitPrice = 10, vendorType = "purchase", time = NOW - 470, source = src() },
+        { itemName = "Sword", count = 1, unitPrice = 90, vendorType = "buyback", time = NOW - 460, source = src() },
+        { itemName = "Free", count = 1, unitPrice = 0, vendorType = "sell", time = NOW - 450, source = src() },
+        { itemName = "Odd", count = 1, unitPrice = 3, vendorType = "weird", time = NOW - 440, source = src() } },
+      VendorRepairs = { { money = 60, time = NOW - 430, source = src() } },
+      TrainingCosts = { { item = "Apprentice Cooking", group = "Cooking", money = 100, time = NOW - 420, source = src() } },
+      Taxis = { { money = 40, origin = "A", target = "B", time = NOW - 400, source = src() },
+        { money = 0, origin = "A", target = "C", time = NOW - 390, source = src() } },
       Invented = { { time = NOW - 300, source = src() } },
     } } }
   end
@@ -554,7 +562,8 @@ do
   local po = J.Map(ofix())
   eq(po.stats.other.quest, 1, "jo quest"); eq(po.stats.other.loot, 1, "jo loot")
   eq(po.stats.other.mail, 4, "jo mail"); eq(po.stats.other.trade, 2, "jo trade")
-  eq(po.stats.otherSkipped, 4, "jo skipped unknown/untracked")
+  eq(po.stats.other.vendor, 6, "jo vendor"); eq(po.stats.other.taxi, 1, "jo taxi"); eq(po.stats.other.trainer, 1, "jo trainer")
+  eq(po.stats.otherSkipped, 1, "jo skipped unknown/untracked")
   J.Import(ofix())
   local by = {}
   for _, r in ipairs(AHLEDGER_DB.other) do
@@ -562,7 +571,11 @@ do
     eq(r.src, "journalator", "jo src"); eq(r.char, "Hero-Realm", "jo char"); eq(r.house, "Realm-Alliance", "jo house")
     eq(r.imp, 1, "jo imp"); eq(AHLEDGER_DB.importedKeys[r.key], true, "jo key")
   end
-  eq(#AHLEDGER_DB.other, 8, "jo records")
+  eq(#AHLEDGER_DB.other, 16, "jo records")
+  eq(by["vendor:Junk"].amount, 5, "jo vendor sell"); eq(by["vendor:Cloth × 4"].amount, 100, "jo vendor sell stack")
+  eq(by["vendor:Thread × 2"].amount, -20, "jo vendor purchase"); eq(by["vendor:Buyback: Sword"].amount, -90, "jo vendor buyback")
+  eq(by["vendor:Repair"].amount, -60, "jo repair"); eq(by["taxi:B"].amount, -40, "jo taxi")
+  eq(by["trainer:Apprentice Cooking"].amount, -100, "jo trainer")
   eq(by["quest:Test Quest"].amount, 500, "jo quest amount"); eq(by["quest:Test Quest"].t, NOW - 1000, "jo t")
   eq(by["loot:Test Mob"].amount, 120, "jo loot amount")
   eq(by["mail:Friend: Gift"].amount, 300, "jo mail in")
@@ -575,11 +588,11 @@ do
   eq(tin, 1000, "jo trade received"); eq(tout, -400, "jo trade given")
   -- re-import adds nothing
   local rp = J.Map(ofix())
-  eq(rp.stats.dup, 8, "jo rerun dup"); eq(#rp.other, 0, "jo rerun none")
-  J.Import(ofix()); eq(#AHLEDGER_DB.other, 8, "jo rerun count")
+  eq(rp.stats.dup, 16, "jo rerun dup"); eq(#rp.other, 0, "jo rerun none")
+  J.Import(ofix()); eq(#AHLEDGER_DB.other, 16, "jo rerun count")
   -- undo removes them, and the keys
   local c = A.ImportLog.Undo(AHLEDGER_DB)
-  eq(c.other, 8, "jo undo count"); eq(#AHLEDGER_DB.other, 0, "jo undo removed"); eq(next(AHLEDGER_DB.importedKeys), nil, "jo undo keys")
+  eq(c.other, 16, "jo undo count"); eq(#AHLEDGER_DB.other, 0, "jo undo removed"); eq(next(AHLEDGER_DB.importedKeys), nil, "jo undo keys")
   -- skip what our own recorder has (same char, kind, amount, within a minute); one native absorbs one
   fresh()
   table.insert(AHLEDGER_DB.other, A.DB.Stamp({ kind = "quest", amount = 500, source = "Own", t = NOW - 1000 + 45 }))
@@ -595,7 +608,7 @@ do
   -- undo also reaches archived imported records
   fresh(); J.Import(ofix()); A.Archive.Run(AHLEDGER_DB, 1, NOW + 400 * 86400)
   eq(#AHLEDGER_DB.other, 0, "jo archived for the test")
-  eq(A.ImportLog.Undo(AHLEDGER_DB).other, 8, "jo archived undo")
+  eq(A.ImportLog.Undo(AHLEDGER_DB).other, 16, "jo archived undo")
   eq(#A.Archive.OtherList(AHLEDGER_DB), 0, "jo archived gone")
   -- an entry with no source is unusable, not fatal
   fresh()
@@ -2237,6 +2250,109 @@ do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/Oth
   A.Events.Dispatch("UI_INFO_MESSAGE", 1, "Trade complete.")
   A.Events.Dispatch("UI_INFO_MESSAGE", 1, "Trade complete.")
   eq(#AHLEDGER_DB.other, 1, "trade recorded once"); eq(AHLEDGER_DB.other[1].amount, 7000, "trade amount")
+
+  -- vendors: sells, buys, buybacks, repairs, unattributed gold, window handling
+  local vt = O.NewVendorTracker()
+  eq(vt:Money(100, 1), nil, "money outside a merchant window is not vendor gold")
+  vt:Open(10)
+  vt:Declare("sell", "Linen Cloth \195\151 5", 25, 10)
+  local vr = vt:Money(25, 10.2)
+  eq(vr and vr[1].kind, "vendor", "sell kind"); eq(vr[1].amount, 25, "sell amount"); eq(vr[1].source, "Linen Cloth \195\151 5", "sell source")
+  vt:Declare("buy", "Thread", 10, 11); vt:Declare("buyback", "Buyback: Sword", 90, 11)
+  vr = vt:Money(-90, 11.1)
+  eq(vr[1].source, "Buyback: Sword", "exact expected amount picks its action"); eq(vr[1].amount, -90, "buyback out")
+  vr = vt:Money(-12, 11.2)
+  eq(vr[1].source, "Thread", "actual change recorded when it differs from the expectation"); eq(vr[1].amount, -12, "actual amount")
+  vt:Declare("repair", "Repair", nil, 12)
+  eq(vt:Money(-300, 12.5)[1].source, "Repair", "repair without a known cost")
+  vt:Declare("sell", nil, nil, 13); vt:Declare("sell", "Fang", nil, 13)
+  eq(vt:Money(7, 13.1)[1].source, "Vendor", "unknown names fall back to Vendor; oldest pending first")
+  eq(vt:Money(9, 13.2)[1].source, "Fang", "second sell takes the next change")
+  eq(vt:Money(40, 14)[1].source, "Vendor", "unexplained gold in the window is a generic Vendor line")
+  vt:Declare("buy", "Late", 5, 20)
+  eq(vt:Money(-5, 20 + O.PENDING + 1)[1].source, "Vendor", "expired action leaves a generic line")
+  vt:Declare("sell", "Gain", 10, 30)
+  eq(vt:Money(-10, 30.1)[1].source, "Vendor", "a drop never matches a sell")
+  vt:Close(40)
+  eq(vt:Money(-3, 41)[1].source, "Vendor", "money right after close still counts")
+  eq(vt:Money(-3, 40 + O.MERCHANT_GRACE + 1), nil, "money long after close is ignored")
+  vt:Declare("sell", "X", 1, 50)
+  eq(#vt.pending, 0, "no declarations with the window closed")
+  eq(O.ItemSource("Iron", 1), "Iron", "single item source"); eq(O.ItemSource("Iron", 3), "Iron \195\151 3", "stack source"); eq(O.ItemSource(nil, 3), nil, "no name")
+
+  local tx = O.NewCostTracker("taxi", "Flight")
+  tx:Declare("Orgrimmar, Durotar", 4000, 100)
+  eq(tx:Money(-3000, 100.5), nil, "drop of another size is not the flight")
+  local tr2 = tx:Money(-4000, 101)
+  eq(tr2[1].kind, "taxi", "taxi kind"); eq(tr2[1].amount, -4000, "taxi out"); eq(tr2[1].source, "Orgrimmar, Durotar", "taxi destination")
+  eq(tx:Money(-4000, 102), nil, "a flight confirms once")
+  tx:Declare(nil, 0, 110); eq(#tx.pending, 0, "free flight not declared")
+  tx:Declare(nil, 500, 120); eq(tx:Money(-500, 120 + O.PENDING + 1), nil, "unconfirmed flight expires")
+  tx:Declare(nil, 500, 130); eq(tx:Money(-500, 131)[1].source, "Flight", "nameless flight falls back")
+
+  -- recorder: hooks plus PLAYER_MONEY
+  fresh()
+  local money, T = 100000, 500
+  function GetTime() return T end
+  function GetMoney() return money end
+  local rh = {}
+  function hooksecurefunc(owner, name, fn) rh[name] = fn end
+  local bag = { link = "|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r", count = 5 }
+  function GetContainerItemInfo() return nil, bag.count, false, 1, false, false, bag.link end
+  function GetItemInfo() return "Linen Cloth", nil, nil, nil, nil, nil, nil, nil, nil, nil, 5 end
+  function GetMerchantItemInfo(i) return "Thread", nil, 100, 5, -1 end
+  function GetBuybackItemInfo() return "Sword", nil, 900, 1 end
+  local rcost = 700
+  function GetRepairAllCost() return rcost, true end
+  function InRepairMode() return false end
+  function TaxiNodeCost() return 600 end
+  function TaxiNodeName() return "Thorium Point, Searing Gorge" end
+  function GetTrainerServiceCost() return 100 end
+  function GetTrainerServiceInfo() return "Apprentice Cooking" end
+  local nop = function() end
+  UseContainerItem, PickupInventoryItem, BuyMerchantItem, BuybackItem, RepairAllItems = nop, nop, nop, nop, nop
+  TakeTaxiNode, BuyTrainerService = nop, nop
+  OG.InstallHooks()
+  local function pm(delta) money = money + delta; A.Events.Dispatch("PLAYER_MONEY") end
+  A.Events.Dispatch("PLAYER_LOGIN")
+  local function last() return AHLEDGER_DB.other[#AHLEDGER_DB.other] end
+  rh.UseContainerItem(0, 1); pm(25)
+  eq(#AHLEDGER_DB.other, 0, "no vendor record without a merchant window")
+  A.Events.Dispatch("MERCHANT_SHOW"); T = 501
+  rh.UseContainerItem(0, 1); rh.UseContainerItem(0, 1); pm(25)
+  eq(#AHLEDGER_DB.other, 1, "sell records once even when hooked twice")
+  eq(last().kind, "vendor", "sell kind"); eq(last().amount, 25, "sell amount"); eq(last().source, "Linen Cloth \195\151 5", "sell source")
+  T = 502; rh.BuyMerchantItem(3, 5); pm(-100)
+  eq(last().amount, -100, "buy amount"); eq(last().source, "Thread \195\151 5", "buy source")
+  T = 503; rh.BuyMerchantItem(3, 1); pm(-20)
+  eq(last().amount, -20, "partial stack buy"); eq(last().source, "Thread", "single buy source")
+  T = 504; rh.BuybackItem(1); pm(-900)
+  eq(last().amount, -900, "buyback amount"); eq(last().source, "Buyback: Sword", "buyback source")
+  T = 505; rh.RepairAllItems(false); rcost = 0; pm(-700)
+  eq(last().amount, -700, "repair amount"); eq(last().source, "Repair", "repair source")
+  T = 506; rh.RepairAllItems(true); pm(0)
+  T = 507; pm(-33)
+  eq(last().amount, -33, "unattributed money in the window"); eq(last().source, "Vendor", "generic vendor line")
+  T = 508; InRepairMode = function() return true end
+  rh.UseContainerItem(0, 2); pm(-50)
+  eq(last().source, "Repair", "per-item repair"); InRepairMode = function() return false end
+  local nVendor = #AHLEDGER_DB.other
+  A.Events.Dispatch("MERCHANT_CLOSED"); T = 520
+  pm(-9)
+  eq(#AHLEDGER_DB.other, nVendor, "money after the window closes is not vendor gold")
+  T = 530; rh.TakeTaxiNode(7); pm(-600)
+  eq(last().kind, "taxi", "taxi recorded"); eq(last().amount, -600, "taxi amount"); eq(last().source, "Thorium Point, Searing Gorge", "taxi source")
+  T = 540; rh.TakeTaxiNode(7); T = 560; pm(-600)
+  eq(last().kind, "taxi", "late drop is not matched again"); eq(#AHLEDGER_DB.other, nVendor + 1, "unconfirmed flight records nothing")
+  T = 570; rh.BuyTrainerService(2); pm(-100)
+  eq(last().kind, "trainer", "trainer recorded"); eq(last().amount, -100, "trainer amount"); eq(last().source, "Apprentice Cooking", "trainer source")
+  T = 580; rh.BuyTrainerService(2); pm(-250)
+  eq(last().kind, "trainer", "unmatched drop is not the training"); eq(#AHLEDGER_DB.other, nVendor + 2, "no extra record for an unrelated drop")
+  GetTime, GetMoney, hooksecurefunc = nil, nil, nil
+  GetContainerItemInfo, GetItemInfo, GetMerchantItemInfo, GetBuybackItemInfo, GetRepairAllCost, InRepairMode = nil, nil, nil, nil, nil, nil
+  TaxiNodeCost, TaxiNodeName, GetTrainerServiceCost, GetTrainerServiceInfo = nil, nil, nil, nil
+  UseContainerItem, PickupInventoryItem, BuyMerchantItem, BuybackItem, RepairAllItems, TakeTaxiNode, BuyTrainerService = nil, nil, nil, nil, nil, nil, nil
+  A.Events.Dispatch("MERCHANT_CLOSED")
 
   -- queries, totals, csv, archive, erase
   fresh()

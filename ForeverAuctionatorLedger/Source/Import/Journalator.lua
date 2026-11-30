@@ -1,4 +1,5 @@
--- Imports AH history (invoices, postings, failures) and non-AH gold (quests, loot, mail, trades)
+-- Imports AH history (invoices, postings, failures) and non-AH gold (quests, loot, mail, trades,
+-- vendoring, taxis, training costs)
 -- from Journalator's saved data.
 -- Format notes: docs/journalator-format.md.
 --
@@ -18,7 +19,10 @@ local OTHER_WINDOW = 60          -- other activity: same char, kind and amount w
 -- Journalator log lists that are not other activity we track: counted as skipped.
 local AH_LISTS = { Invoices = true, Posting = true, Failures = true }
 local OTHER_LISTS = { Questing = true, LootContainers = true, BasicMailSent = true,
-  BasicMailReceived = true, Trades = true }
+  BasicMailReceived = true, Trades = true, Vendoring = true, TrainingCosts = true, Taxis = true,
+  VendorRepairs = true }
+local OTHER_ORDER = { "Questing", "LootContainers", "BasicMailReceived", "BasicMailSent", "Trades",
+  "Vendoring", "TrainingCosts", "Taxis", "VendorRepairs" }
 
 J.running = false
 
@@ -136,6 +140,29 @@ local function otherRecords(list, r)
     if num(r.moneyIn, 0) > 0 then out[#out + 1] = { kind = "trade", amount = r.moneyIn, source = who, itemCount = cnt(r.itemsIn) } end
     if num(r.moneyOut, 0) > 0 then out[#out + 1] = { kind = "trade", amount = -r.moneyOut, source = who, itemCount = cnt(r.itemsOut) } end
     return out
+  elseif list == "Vendoring" then
+    local total = num(r.count, 1) * num(r.unitPrice, 0)
+    local name = str(r.itemName)
+    local vt = r.vendorType
+    if total <= 0 then return {} end
+    if vt == "sell" then
+      return { { kind = "vendor", amount = total, source = O.ItemSource(name, r.count) or "Vendor" } }
+    elseif vt == "purchase" then
+      return { { kind = "vendor", amount = -total, source = O.ItemSource(name, r.count) or "Vendor" } }
+    elseif vt == "buyback" then
+      local src = O.ItemSource(name, r.count)
+      return { { kind = "vendor", amount = -total, source = src and ("Buyback: " .. src) or "Buyback" } }
+    end
+    return {}
+  elseif list == "TrainingCosts" then
+    local m = num(r.money, 0)
+    return m > 0 and { { kind = "trainer", amount = -m, source = str(r.item) or str(r.group) or "Training" } } or {}
+  elseif list == "Taxis" then
+    local m = num(r.money, 0)
+    return m > 0 and { { kind = "taxi", amount = -m, source = str(r.target) or "Flight" } } or {}
+  elseif list == "VendorRepairs" then
+    local m = num(r.money, num(r.cost, 0))
+    return m > 0 and { { kind = "vendor", amount = -m, source = "Repair" } } or {}
   end
   return {}
 end
@@ -144,7 +171,7 @@ end
 
 -- stores: ordered array of { id = "...", logs = { Invoices, Posting, Failures } }.
 -- Returns a plan: { postings, sales, purchases, failures, other (arrays, time ascending),
--- stats = { sales, purchases, postings, failures, other = { quest, loot, mail, trade }, otherSkipped,
+-- stats = { sales, purchases, postings, failures, other = { quest, loot, mail, trade, vendor, taxi, trainer }, otherSkipped,
 -- dup, native, invalid } }.
 -- Does not touch the database.
 function J.Map(stores)
@@ -153,7 +180,7 @@ function J.Map(stores)
   local native = nativeIndex(db)
   local nativeOther = otherIndex(db)
   local stats = { sales = 0, purchases = 0, postings = 0, failures = 0, dup = 0, native = 0, invalid = 0,
-    other = { quest = 0, loot = 0, mail = 0, trade = 0 }, otherSkipped = 0 }
+    other = { quest = 0, loot = 0, mail = 0, trade = 0, vendor = 0, taxi = 0, trainer = 0 }, otherSkipped = 0 }
   local out = { postings = {}, sales = {}, purchases = {}, failures = {}, other = {} }
   local seen = {}
 
@@ -275,7 +302,7 @@ function J.Map(stores)
         end
       end
     end
-    for _, list in ipairs({ "Questing", "LootContainers", "BasicMailReceived", "BasicMailSent", "Trades" }) do
+    for _, list in ipairs(OTHER_ORDER) do
       for _, r in ipairs(logs[list] or {}) do
         local char, house, s
         if type(r) == "table" then char, house, s = sourceOf(r) end
@@ -404,9 +431,10 @@ end
 local function summary(st)
   local o = st.other or {}
   return string.format("Journalator import done: %d sales, %d purchases, %d postings, %d failures added. " ..
-    "Other activity added: %d questing, %d looting, %d mail, %d trades. " ..
+    "Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d taxis, %d trainers. " ..
     "Skipped %d already imported, %d already recorded by AHLedger, %d unusable, %d other activity not tracked.",
     st.sales, st.purchases, st.postings, st.failures, o.quest or 0, o.loot or 0, o.mail or 0, o.trade or 0,
+    o.vendor or 0, o.taxi or 0, o.trainer or 0,
     st.dup, st.native, st.invalid, st.otherSkipped or 0)
 end
 

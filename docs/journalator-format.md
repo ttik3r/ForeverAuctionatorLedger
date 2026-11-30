@@ -76,5 +76,9 @@ Same decoded store, same `source` table on every entry. Imported into `AHLEDGER_
 | `BasicMailReceived` | `sender`, `subject`, `money`, `cod`, `time` | `mail` via `Other.MailTake(.., "all")`: +money, -cod |
 | `BasicMailSent` | `recipient`, `subject`, `money`, `cod`, `sendCost`, `time` | `mail` via `Other.MailSend`: -money (no COD), -postage |
 | `Trades` | `player`, `moneyIn`, `moneyOut`, `itemsIn`, `itemsOut`, `time` | `trade`, +moneyIn / -moneyOut, source = player, itemCount = item list length |
+| `Vendoring` | `vendorType` (`sell` / `purchase` / `buyback`), `itemName`, `itemLink`, `count`, `unitPrice`, `time` (`items`, `currencies` exist but are empty in real data) | `vendor`, amount = count x unitPrice: sell +, purchase -, buyback - (source "Buyback: name"); source = `Name × count` (plain name for 1); 0 gold ignored |
+| `TrainingCosts` | `item` (skill name), `group`, `money`, `requirements`, `trainer`, `time` | `trainer`, -money, source = item (else group) |
+| `Taxis` | `money`, `origin`, `target`, `map`, `zone`, `time` | `taxi`, -money, source = target |
+| `VendorRepairs` | `money` (assumed: absent from the real data checked, only a table column "Out" is configured) | `vendor`, -money, source "Repair" |
 
-Other lists (`Vendoring`, `TrainingCosts`, `Taxis`, `VendorRepairs`, `WoWTokens`, `CraftingOrders*`, `Fulfilling`, `MissionTables`, `TradingPostVendoring`, any unknown) are counted as "not tracked" entries in the summary.
+Other lists (`WoWTokens`, `CraftingOrders*`, `Fulfilling`, `MissionTables`, `TradingPostVendoring`, any unknown) are counted as "not tracked" entries in the summary.

@@ -283,7 +283,7 @@ function D.buildLedger(seed)
     end
   end
   db.nextId = id + 1
-  -- other activity (quests, loot, mail, trades); its own rng so the AH data stays the same per seed
+  -- other activity (quests, loot, mail, trades, vendors, taxis, trainers); its own rng so the AH data stays the same per seed
   do
     local orng = newRng(seed + 777)
     local QUESTS = { "Elixir of Pain", "The Hunt Begins", "Gnome Machining", "Wanted: Hogger", "A Fine Mess", "Consecrated Rune" }
@@ -308,6 +308,23 @@ function D.buildLedger(seed)
       end
       id = id + 1
       r.id, r.t, r.house = id, math.floor(NOW - ago), "Stormrage-Alliance"
+      db.other[#db.other + 1] = r
+    end
+    -- vendors, taxis, trainers (own rng again, so the records above stay the same)
+    local vrng = newRng(seed + 888)
+    local function vpick(t) return t[math.floor(vrng() * #t) + 1] end
+    local GOODS = { "Linen Cloth", "Light Leather", "Rune Thread", "Healing Potion", "Grey Fang" }
+    local FLIGHTS = { "Ironforge, Dun Morogh", "Menethil Harbor, Wetlands", "Southshore, Hillsbrad" }
+    local TRAINING = { "Apprentice Cooking", "Journeyman Mining", "Heavy Leather", "Cleave" }
+    for n = 1, 24 do
+      local roll = vrng()
+      local r = { char = vrng() < 0.7 and CHARS[1] or CHARS[2] }
+      if roll < 0.45 then r.kind, r.amount, r.source = "vendor", (10 + math.floor(vrng() * 400)), vpick(GOODS) .. " \195\151 " .. (1 + math.floor(vrng() * 19))
+      elseif roll < 0.7 then r.kind, r.amount, r.source = "vendor", -(50 + math.floor(vrng() * 900)), vrng() < 0.5 and "Repair" or vpick(GOODS)
+      elseif roll < 0.88 then r.kind, r.amount, r.source = "taxi", -(150 + math.floor(vrng() * 2000)), vpick(FLIGHTS)
+      else r.kind, r.amount, r.source = "trainer", -(100 + math.floor(vrng() * 9000)), vpick(TRAINING) end
+      id = id + 1
+      r.id, r.t, r.house = id, math.floor(NOW - vrng() * 30 * 86400), "Stormrage-Alliance"
       db.other[#db.other + 1] = r
     end
     db.nextId = id + 1
