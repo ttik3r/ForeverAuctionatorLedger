@@ -205,8 +205,8 @@ local function buildSections(add)
     b:check("Minimap button",
       function() return not UI.MinimapHidden() end,
       function(v) UI.SetMinimapShown(v) end)
-    b:check("Ledger tab in the Auction House (needs /reload)",
-      function() return st().showTab ~= false end, function(v) st().showTab = v end)
+    b:check("Ledger panel beside the Auction House",
+      function() return st().ahPanel ~= false end, function(v) st().ahPanel = v; UI.UpdateAHPanel() end)
   end)
 
   -- Integrations ----------------------------------------------------------------
@@ -671,7 +671,7 @@ end
 
 -- ## Public API -----------------------------------------------------------------
 
--- The view whose frame is on screen (window, else the Auction House tab), if any.
+-- The view whose frame is on screen (the window), if any.
 function UI.ActiveView()
   for _, v in ipairs(UI.views or {}) do
     if v.frame:IsVisible() then return v end

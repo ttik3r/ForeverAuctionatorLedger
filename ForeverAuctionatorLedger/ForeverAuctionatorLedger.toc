@@ -64,10 +64,9 @@ Source/UI/StatsPage.lua
 Source/UI/LedgerView.lua
 Source/UI/Window.lua
 Source/UI/Minimap.lua
+Source/UI/AHPanel.lua
 Source/UI/ProfessionHelper.lua
 Source/UI/Tooltip.lua
 Source/UI/SettingsPage.lua
 Source/UI/Options.lua
-Source/Integration/Auctionator.lua
-Source/Integration/Auctionator.xml
 Source/Core/Slash.lua

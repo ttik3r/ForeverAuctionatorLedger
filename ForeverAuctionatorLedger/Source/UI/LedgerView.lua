@@ -1,4 +1,4 @@
--- The ledger shell shared by the standalone window and the Auctionator tab: a top nav bar
+-- The ledger shell of the standalone window: a top nav bar
 -- (Desk, Activity, Market, Sniper, Stats), the global range buttons, a Filters menu and a gear
 -- menu, with the current page below.
 local A = AHLedger
@@ -22,20 +22,14 @@ UI.PAGES = PAGES
 local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsPage" }
 
 -- opts.onTitle(text): called with the title for the current page.
--- opts.dock: frame the settings panel attaches beside (the window or the AH frame); the panel is a
--- child of `parent`. opts.scaleView: this view follows settings.scale (the AH tab).
 function UI.CreateLedgerView(parent, opts)
   opts = opts or {}
   S.Activate()
   local view = { dirty = true, pages = {}, tabs = {} }
   local f = CreateFrame("Frame", nil, parent)
   view.frame = f
-  if opts.dock then
-    view.dock, view.host, view.scaleView = opts.dock, parent, opts.scaleView
-    UI.views = UI.views or {}
-    UI.views[#UI.views + 1] = view
-    if opts.scaleView then f:SetScale(A.Settings.Scale(UI.Settings())) end
-  end
+  UI.views = UI.views or {}
+  UI.views[#UI.views + 1] = view
 
   local ctx = {}
   function ctx.Extra() return { house = UI.state.house, tagMatch = UI.TagMatcher() } end

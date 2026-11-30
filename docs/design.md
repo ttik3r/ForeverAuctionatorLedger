@@ -4,7 +4,7 @@ Auctionator plugin for WoW: Forever (Interface 16001). Tracks what you actually 
 
 ## Rules
 - Auctionator is a required dependency and the only price source. No AH scanning of our own.
-- Call Auctionator only through `Auctionator.API.v1` (wrapped in `pcall`), plus `Auctionator.Tabs.Register` for the tab. Isolate any internal use (tab registration, row templates, EventBus) in `Source/Integration/Auctionator.lua` so an Auctionator update breaks one file.
+- Call Auctionator only through `Auctionator.API.v1` (wrapped in `pcall`), and keep any internal use (row templates, EventBus) in `Source/Integration/`.
 - Never copy Auctionator code (All Rights Reserved). Journalator, Collectionator, PointBlankSniper and LibAHTab are MIT and fine to learn from.
 - UI looks like Classic WoW and Auctionator: Blizzard frame templates, Auctionator-style result lists.
 - Store the AH cut and deposit from game data, never hardcoded percentages.
@@ -44,9 +44,9 @@ Matching: postings stay "open" until sold, expired or cancelled. Mail is matched
 - Restock list: items below a chosen stock level and priced below market value → Auctionator shopping list.
 
 ## UI
-Two entry points, same views:
-- **Auctionator tab** "Ledger" in the AH window (`Auctionator.Tabs.Register`).
-- **Standalone window** from the minimap button and the addon compartment; works anywhere.
+Two entry points:
+- **AH side panel** (`UI/AHPanel.lua`): a narrow panel on UIParent anchored to the right edge of `AuctionHouseFrame` (same height, 240 px wide, follows the window scale). It shows today's net, open postings (and how many expire within 2h) and the newest activity rows (click opens the window on the item, tooltip is the item's). "Open Ledger" opens the window; its X hides it until the next AH visit; setting `ahPanel` (Settings > General, default on, migrated from `showTab`) turns it off live.
+- **Standalone window** from the minimap button, the addon compartment and the panel; holds the full views (Desk, Activity, Market, Sniper, Stats, Settings).
 
 Tabs inside: Desk · Activity · Market · Sniper · Stats (Settings behind the cog). Lists use Auctionator-style sortable rows; filters for time range, character, house. CSV export from each list.
 
@@ -103,7 +103,7 @@ Goal: replace Journalator for auction house tracking. First reach parity on its 
 ### Done
 0. Probes: API shape, invoice returns, deposits, cancel behaviour.
 1. Recorder + DB: postings, sales, purchases, cancels, expiries, mail dedupe, posting matching.
-2. Window + Auctionator tab.
+2. Window + AH side panel.
 
 ### Parity with Journalator (AH only)
 - Views: Summary (by type, character, day, month), Sales (invoices), Purchases, Posting, Failures, Sale rates per item.

@@ -7,7 +7,7 @@ A.Settings = SE
 
 SE.ACTION = "AHLEDGER_TOGGLE" -- the binding in Bindings.xml
 
--- Window and AH tab scale choices (1 = 100%).
+-- Window and Auction House panel scale choices (1 = 100%).
 SE.SCALES = { 0.8, 0.9, 1.0, 1.1, 1.2 }
 
 -- Text size: a point offset added to every addon font (UI/Skin.lua S.ApplyTextSize).
@@ -24,7 +24,7 @@ SE.SECTIONS = {
   { key = "display", label = "Display", icon = "Interface\\Icons\\INV_Misc_Eye_01",
     desc = "Skin, window scale and text size." },
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
-    desc = "What opens first, the default range, the minimap button and the Auction House tab." },
+    desc = "What opens first, the default range, the minimap button and the Auction House panel." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
     desc = "The Ledger block on item tooltips: when it shows and which lines it has." },
   { key = "recorder", label = "Price recorder", icon = "Interface\\Icons\\INV_Misc_Book_09",

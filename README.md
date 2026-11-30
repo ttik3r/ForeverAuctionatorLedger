@@ -6,7 +6,7 @@ Tasks: Kaneo project `AHL` (board.ryuzec.dev).
 
 ## Design rules
 
-- UI follows the Classic WoW look and Auctionator's UI: reuse Blizzard and Auctionator frame styles, two entry points showing the same views: a tab in Auctionator's AH window, and a standalone window opened from the minimap button (usable away from the AH).
+- UI follows the Classic WoW look and Auctionator's UI: reuse Blizzard and Auctionator frame styles, two entry points: a narrow side panel docked to the AH window (today's net, open postings, recent activity) and the full standalone window opened from the minimap button or the panel (usable away from the AH).
 - Auctionator is the only price source. This addon never scans the AH for prices.
 
 ## Install / commands
