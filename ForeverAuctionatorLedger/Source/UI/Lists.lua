@@ -137,6 +137,10 @@ local function initRow(list, row, data)
     row:SetHighlightTexture(WHITE, "ADD")
     local hl = row:GetHighlightTexture()
     if hl then hl:SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4]) end
+    row.sel = row:CreateTexture(nil, "BACKGROUND")
+    row.sel:SetAllPoints(row)
+    row.sel:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.2)
+    row.sel:Hide()
     for i, col in ipairs(list.columns) do row.cells[i] = makeCell(list, row, col) end
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row:SetScript("OnEnter", function(self) showTooltip(list, self) end)
@@ -144,17 +148,25 @@ local function initRow(list, row, data)
     row:SetScript("OnClick", function(self, button)
       local d = self.data
       if not d then return end
+      local o = list.opts
+      if o.onSelect and button ~= "RightButton" then
+        -- Ctrl-click toggles the row; Shift-click extends from the last toggled row once there is one
+        -- (without it Shift-click keeps opening the item).
+        if IsControlKeyDown and IsControlKeyDown() then return o.onSelect(d, "toggle") end
+        if IsShiftKeyDown and IsShiftKeyDown() and o.canRange and o.canRange() then return o.onSelect(d, "range") end
+      end
       if IsShiftKeyDown and IsShiftKeyDown() and d.itemName and list.opts.onItemOpen
         and not (d.link and chatBoxActive()) then
         list.opts.onItemOpen(d)
       elseif d.link and IsModifiedClick and IsModifiedClick("CHATLINK") then
         pcall(ChatEdit_InsertLink, d.link)
       elseif list.opts.onClick then
-        list.opts.onClick(d, button)
+        list.opts.onClick(d, button, self)
       end
     end)
   end
   row.data = data
+  row.sel:SetShown(list.opts.isSelected ~= nil and list.opts.isSelected(data) == true)
   relayout(list, row)
   for i, col in ipairs(list.columns) do fillCell(row.cells[i], col, data) end
 end
@@ -192,7 +204,8 @@ local function layoutColumns(list)
   list.scrollBox:ForEachFrame(function(row) relayout(list, row) end)
 end
 
--- opts: onSort(key, asc) after a header click; onClick(row, button); onItemOpen(row) on Shift-click of an item row
+-- opts: onSort(key, asc) after a header click; onClick(row, button, rowFrame); onSelect(row, "toggle"|"range") on
+-- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
 -- (without an open chat box); onTooltip(row, tooltip);
 -- sortKey, sortAsc; emptyText; rowH (default 28).
 function UI.CreateList(parent, columns, opts)
@@ -270,6 +283,12 @@ function UI.CreateList(parent, columns, opts)
   updateArrows(list)
 
   function list:SetSort(key, asc) self.sortKey, self.sortAsc = key, asc == true; updateArrows(self) end
+  -- Repaint the selection highlight of the visible rows (opts.isSelected(row) -> bool).
+  function list:RefreshSelection()
+    self.scrollBox:ForEachFrame(function(row)
+      if row.sel then row.sel:SetShown(row.data ~= nil and self.opts.isSelected ~= nil and self.opts.isSelected(row.data) == true) end
+    end)
+  end
   function list:SetEmptyText(t) self.empty:SetText(t) end
   function list:SetRows(rows)
     for i, r in ipairs(rows) do r._i = i end

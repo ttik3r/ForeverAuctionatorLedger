@@ -88,13 +88,18 @@ local function handler(msg)
     if arg == "journalator" then A.JImport.Run()
     elseif arg == "tsm" then A.UI.ShowTSMImport()
     elseif arg == "auctionator" then A.AuctionatorPosts.Run()
-    elseif arg == "undo" then
-      local c = A.ImportLog.Undo(A.DB.Get())
-      if c then
-        A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings, %d other activity records removed",
-          A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings, c.other))
-      else A.Print("no import to undo") end
+    elseif arg == "undo" then A.ImportLog.UndoAndReport(A.DB.Get())
     else A.Print("/ahl import journalator | tsm | auctionator | undo") end
+  elseif cmd == "add" then
+    local kind, rest = arg:match("^(%S+)%s+(.+)$")
+    if not (kind and A.Manual.LIST[kind]) then
+      return A.Print("/ahl add sale|purchase|other <item or text> <qty> <gold>  (gold: 12g 5s or 12.5; other may be negative)")
+    end
+    local f, why = A.Manual.Parse(rest)
+    if not f then return A.Print(why) end
+    local rec, err = A.Manual.Add(A.DB.Get(), kind, f)
+    if not rec then return A.Print(err) end
+    A.Print(string.format("added a manual %s: %s x%d, %s", kind, f.name, f.qty, A.Util.Money(f.amount)))
   elseif cmd == "craft" then
     if arg == "probe" then
       for _, line in ipairs(A.Mastercraft.Probe()) do A.Print(line) end
@@ -177,7 +182,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler

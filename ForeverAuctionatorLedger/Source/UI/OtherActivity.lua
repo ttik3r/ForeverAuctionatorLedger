@@ -18,7 +18,11 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
 
   ov.bar = CreateFrame("Frame", nil, bar)
   ov.bar:SetPoint("TOPLEFT", after, "TOPRIGHT", 12, 0)
-  ov.bar:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
+  if page.addButton then
+    ov.bar:SetPoint("BOTTOMRIGHT", page.addButton, "BOTTOMLEFT", -6, 0)
+  else
+    ov.bar:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
+  end
   local prev
   ov.chips = {}
   local keys = {}
@@ -51,17 +55,28 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
     tip:AddLine((d.amount >= 0 and "Received " or "Paid ") .. U.Coins(math.abs(d.amount), true), 0.8, 0.8, 0.8)
     if d.itemCount and d.itemCount > 0 then tip:AddLine(d.itemCount .. (d.itemCount == 1 and " item" or " items") .. " with it", 0.8, 0.8, 0.8) end
     if d.char and d.char ~= "" then tip:AddLine("Character: " .. d.char, 0.8, 0.8, 0.8) end
+    if d.manual then tip:AddLine("Manual entry (right-click to edit or delete)", 1, 0.82, 0.3) end
+    if d.edited then
+      tip:AddLine("Edited by hand", 1, 0.82, 0.3)
+      for _, line in ipairs(A.Manual.OrigLines(d.orig)) do tip:AddLine(line, 0.8, 0.8, 0.8) end
+    end
   end
 
   local cols = {
     { key = "t", title = "When", width = 76, text = function(r) return S.Color(U.Ago(time() - (r.t or 0)), "muted") end },
     { key = "char", title = "Character", weight = 22, firstAsc = true, text = function(r) return S.Color(r.char or "", "muted") end },
     { key = "kind", title = "Type", width = 92, firstAsc = true, kind = "badge", badge = function(r) return r.kind end },
-    { key = "source", title = "Source", weight = 40, firstAsc = true, text = function(r) return r.source end },
+    { key = "source", title = "Source", weight = 40, firstAsc = true, text = function(r) return r.source .. S.Color(A.Manual.Mark(r), "muted") end },
     { key = "amount", title = "Amount", width = 124, align = "RIGHT", text = function(r) return S.Signed(r.amount) end },
   }
   ov.list = UI.CreateList(f, cols, { sortKey = "t", sortAsc = false, onSort = function() page:Refresh() end,
-    onTooltip = rowTip, emptyText = "No other activity for this filter" })
+    onTooltip = rowTip, emptyText = "No other activity for this filter",
+    onClick = function(d, button, row)
+      if button == "RightButton" and row and not d.n then page.RowMenu(row, d) end
+    end,
+    onSelect = function(d, mode) page:Select(ov.list, d, mode) end,
+    canRange = function() return page:CanRange() end,
+    isSelected = function(d) return d.id ~= nil and page.sel[d.id] == true end })
   ov.list.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
   ov.list.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 2, 4)
   ov.list.frame:Hide()
@@ -117,7 +132,7 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
     local rows = self:Rows()
     self.list:SetRows(rows)
     local t = O.Totals(rows)
-    footer:SetText(string.format("%d events    In %s    Out %s    Net %s", t.count,
+    page:SetFooter(rows, string.format("%d events    In %s    Out %s    Net %s", t.count,
       S.Color(U.CoinsShort(t.inn), "green"), S.Color(U.CoinsShort(t.out), "red"), S.Signed(t.net)))
   end
 

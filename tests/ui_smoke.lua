@@ -561,6 +561,44 @@ if arow then
   IsShiftKeyDown = oldShift
 end
 
+-- Activity multi-select: Ctrl-click toggles, Shift-click extends a range, the footer sums, Clear drops it
+do
+  goTo("Activity", "activity")
+  local ap2 = view.pages.activity
+  local oldShift, oldCtrl = IsShiftKeyDown, IsControlKeyDown
+  local r1 = rowWhere(function(d) return d.id ~= nil end)
+  if r1 then
+    IsControlKeyDown = function() return true end
+    click(r1, "activity row (ctrl)")
+    IsControlKeyDown = function() return false end
+    check(view.page == "activity", "ctrl-click must not open Market")
+    check(ap2:SelCount() == 1 and visibleTexts():find("1 selected", 1, true), "ctrl-click did not select the row")
+    IsShiftKeyDown = function() return true end
+    local rows = ap2.feed.rows
+    local last = rows[math.min(4, #rows)]
+    local r4 = rowWhere(function(d) return d == last end)
+    if r4 then click(r4, "activity row (shift range)") end
+    IsShiftKeyDown = oldShift
+    check(ap2:SelCount() >= 1, "shift-click lost the selection")
+    check(visibleTexts():find("selected", 1, true) and visibleTexts():find("net", 1, true), "selection footer not drawn")
+    click(ap2.clearButton, "selection Clear button")
+    check(ap2:SelCount() == 0 and not visibleTexts():find("selected", 1, true), "Clear did not drop the selection")
+  end
+  IsShiftKeyDown, IsControlKeyDown = oldShift, oldCtrl
+  tickSeconds(0.3); checkNoErrors("activity selection")
+  local before = #A.DB.Get().sales
+  A.UI.ShowEntryDialog()
+  local dlg = AHLedgerEntryFrame
+  check(dlg and dlg:IsShown(), "entry dialog did not open")
+  if dlg then
+    dlg.name:SetText("Smoke Item"); dlg.qty:SetText("2"); dlg.gold:SetText("3g")
+    dlg:Submit()
+    check(#A.DB.Get().sales == before + 1 and A.DB.Get().sales[#A.DB.Get().sales].manual, "entry dialog did not add a manual sale")
+    check(not dlg:IsShown(), "entry dialog stayed open after saving")
+  end
+  tickSeconds(0.3); checkNoErrors("manual entry")
+end
+
 -- Stats > By item: sortable headers, row click, cost and tag menu
 local function goItems()
   goTo("Stats", "stats")
@@ -851,7 +889,11 @@ do
     tickSeconds(0.5); checkNoErrors("tsm import")
     check(#A.DB.Get().sales == before + 2, "TSM import did not add the sales")
     check(d.undo:IsEnabled(), "Undo should be enabled after an import")
+    click(d.undo, "TSM Undo button (asks first)")
+    check(#A.DB.Get().sales == before + 2, "undo ran without the confirmation")
+    WOW_MOCK_AUTO_ACCEPT = true
     click(d.undo, "TSM Undo button")
+    WOW_MOCK_AUTO_ACCEPT = nil
     tickSeconds(0.3); checkNoErrors("tsm undo")
     check(#A.DB.Get().sales == before, "undo did not remove the imported sales")
     d:Hide()

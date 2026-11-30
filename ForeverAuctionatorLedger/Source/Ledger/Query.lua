@@ -541,6 +541,7 @@ function Q.Activity(db, range, char, now, extra, limit)
     e.kind, e.id, e.t, e.itemName, e.link = kind, r.id, r.t, r.itemName or "?", r.link
     e.itemID = r.itemID or U.ItemIDFromLink(r.link)
     e.qty, e.char, e.house = r.qty or 0, r.char or "", r.house
+    e.manual, e.edited, e.orig = r.manual, r.edited, r.orig
     e.inn, e.out = e.inn or 0, e.out or 0
     if kind ~= "expired" and kind ~= "cancelled" then e.amount = e.inn - e.out end
     out[#out + 1] = e
@@ -562,6 +563,33 @@ function Q.Activity(db, range, char, now, extra, limit)
   Q.Sort(out, "t", false)
   if limit then for i = #out, limit + 1, -1 do out[i] = nil end end
   return out
+end
+
+-- ## Row selection (Activity multi-select) ---------------------------------------------------------
+-- sel = { [row.id] = true }. Rows are Activity events or Other rows (id, inn, out).
+
+-- Count and cash flow of the rows that are selected: { n, inn, out, net }.
+function Q.SumSelected(rows, sel)
+  local n, inn, out = 0, 0, 0
+  for _, r in ipairs(rows or {}) do
+    if r.id ~= nil and sel[r.id] then n = n + 1; inn = inn + (r.inn or 0); out = out + (r.out or 0) end
+  end
+  return { n = n, inn = inn, out = out, net = inn - out }
+end
+
+-- Select every row from the row with id fromId to the row with id toId in display order (either way
+-- round). Without a visible fromId only toId is selected. Returns how many rows it selected.
+function Q.SelectRange(rows, sel, fromId, toId)
+  local a, b
+  for i, r in ipairs(rows or {}) do
+    if r.id == fromId then a = i end
+    if r.id == toId then b = i end
+  end
+  if not b then return 0 end
+  a = a or b
+  if a > b then a, b = b, a end
+  for i = a, b do if rows[i].id ~= nil then sel[rows[i].id] = true end end
+  return b - a + 1
 end
 
 -- Keep only events whose kind is true in kinds ({ sold = true, ... }); nil keeps all.

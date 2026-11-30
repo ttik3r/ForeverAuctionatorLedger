@@ -39,6 +39,7 @@ Source/Ledger/Blackwater.lua
 Source/Ledger/Flips.lua
 Source/Ledger/Phases.lua
 Source/Ledger/Capture.lua
+Source/Ledger/Manual.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
@@ -62,6 +63,7 @@ Source/UI/Chart.lua
 Source/UI/DeskPage.lua
 Source/UI/MarketView.lua
 Source/UI/OtherActivity.lua
+Source/UI/ManualEntry.lua
 Source/UI/ActivityPage.lua
 Source/UI/SniperPage.lua
 Source/UI/StatsExtra.lua

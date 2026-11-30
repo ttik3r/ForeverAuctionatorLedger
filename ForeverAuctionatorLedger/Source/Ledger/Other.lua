@@ -480,7 +480,8 @@ function O.Rows(db, range, char, now, kinds)
     if not kinds or kinds[kind] then
       local amt = r.amount or 0
       out[#out + 1] = { id = r.id, kind = kind, t = r.t, char = r.char or "", source = r.source or "",
-        amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount }
+        amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount,
+        manual = r.manual, edited = r.edited, orig = r.orig }
     end
   end
   return O.GroupRepairs(Q.Sort(out, "t", false))
