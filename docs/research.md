@@ -79,6 +79,14 @@ Journalator, Collectionator, PointBlankSniper, LibAHTab (all MIT, github.com/The
 - Modifier key (`none/shift/ctrl/alt`); on `MODIFIER_STATE_CHANGED` it calls `tooltip:RebuildFromTooltipInfo()`, which threw a Blizzard `TooltipDataHandler.lua:280` error on Forever (seen 2026-11-29). Ours: refresh with `GameTooltip:RefreshData()` in pcall, or redraw only our lines.
 - Shows `Not enough scans (n/2)` when history is short; warns in chat when Auctionator's price DB shrinks by more than half between logins (Auctionator can wipe its history).
 
+## Mass mail openers (AHL-8): to confirm in game
+Offline tests simulate a burst of `TakeInboxMoney` / `AutoLootMailItem` calls through `_G` in one frame. Unverified on Forever:
+- Open the same mailbox with GaarMailForever, Ultimate Postal and ForeverMail; the AH mail recorded (Activity) must equal the AH mail that was present. `AHLedger.Mail.hooked` lists the hooked functions.
+- `GetInboxInvoiceInfo` for mail never opened by hand: does it return data at take time? When it does not, the row is provisional (" (estimated)": gross = money in the header, purchases price 0) and `MAIL_SHOW` scanning should avoid it. Count how often provisional rows appear per opener.
+- An opener that caches `local TakeInboxMoney = TakeInboxMoney` at file scope and loads before us escapes the hooks; only the `MAIL_SHOW` and `MAIL_INBOX_UPDATE` scans catch its mail.
+- Mail expiry is 30 days on Forever (dedupe and `MarkLost` assume it) and the inbox caps (mails shown, 50?) and overflow behaviour.
+- `GetInboxHeaderInfo` money at hook time still holds the amount after `TakeInboxMoney` (the server removes it later).
+
 ## Other activity (AHL-35): to confirm in game
 `Recorder/OtherGold.lua` records quest, loot, mail and trade gold. Unverified on Forever, every call is guarded:
 - `QUEST_TURNED_IN(questID, xp, money)` present and its `money` is the copper reward. Fallback: `QUEST_COMPLETE` + `GetRewardMoney()` + `GetTitle()`, then a PLAYER_MONEY gain of exactly that amount within 10 s. Check the title (`C_QuestLog.GetTitleForQuestID`) and that only one record appears per turn-in.
