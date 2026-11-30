@@ -206,7 +206,7 @@ do
   check(sp.sections.timing.salesBox:IsShown() and not sp.sections.timing.rateBox:IsShown(), "timing sales mode shows the sales charts")
   click(visibleButton("Sale rate by posting time"), "timing rate switch"); tickSeconds(0.2); checkNoErrors("timing rate mode")
   check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
-  local keys = { "overview", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "blackwater" }
+  local keys = { "overview", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "blackwater", "phases" }
   for _, r in ipairs({ "7d", "All", "30d" }) do
     click(visibleButton(r), "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do
@@ -221,6 +221,14 @@ do
     click(sp.rows[k], "stats empty " .. k); tickSeconds(0.2); checkNoErrors("stats empty " .. k)
   end
   check(sp.stats.empty, "stats should be empty for an unknown character")
+  do -- Phases stays usable with no records: markers, raid prep and its empty states
+    click(sp.rows.phases, "stats phases (empty)"); tickSeconds(0.2); checkNoErrors("stats phases empty")
+    check(sp.sections.phases:IsShown(), "Phases is hidden when the range has no records")
+    local t = visibleTexts()
+    check(t:find("Raids open", 1, true), "Phases does not list the built-in marker")
+    check(t:find("Raid prep: fire resistance", 1, true), "Phases has no raid prep list")
+    check(t:find("Fire Prot", 1, true), "Phases raid prep shows no items")
+  end
   A.UI.state.char = nil
   sp:Refresh(); tickSeconds(0.3)
   click(sp.rows.overview, "stats back to Overview")

@@ -259,6 +259,8 @@ function UI.CreateStatsPage(parent, ctx)
   UI.BuildStatsExtra(page, ctx, section, { tint = tint, inn = inn, out = out, dash = dash, plural = plural, duration = duration,
     rateColor = rateColor, span = span, separator = separator, subheading = subheading, openMarket = openMarketItem })
 
+  UI.BuildPhases(page, ctx, section, { subheading = subheading, plural = plural, openMarket = openMarketItem })
+
   -- ## Money: gold by source on top, then the AH waterfall, breakdown and days ----------
   local money = section("money")
   local GROW = 16 -- gold-by-source row
@@ -943,11 +945,11 @@ function UI.CreateStatsPage(parent, ctx)
       row.name:SetTextColor(c[1], c[2], c[3])
     end
     local st = self.stats
-    local blank = st and st.empty and key ~= "blackwater" -- Blackwater has its own empty state (prices, not records)
-    for k, s in pairs(self.sections) do s:SetShown(k == key and not blank) end
-    empty:SetShown(blank == true)
+    local always = key == "phases" or key == "blackwater" -- markers, raid prep and Blackwater run on prices, not the records in range
+    for k, s in pairs(self.sections) do s:SetShown(k == key and (always or not (st and st.empty))) end
+    empty:SetShown(st and st.empty and not always or false)
     showHeader()
-    if st and not blank and self.sections[key].Refresh then self.sections[key].Refresh(st) end
+    if st and (always or not st.empty) and self.sections[key].Refresh then self.sections[key].Refresh(st) end
   end
 
   function page:Compute()
