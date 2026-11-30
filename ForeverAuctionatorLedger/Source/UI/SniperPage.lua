@@ -571,6 +571,19 @@ function UI.CreateSniperPage(parent, ctx)
       n, where, A.Crafting.Batch(UI.Settings()))
   end
 
+  -- Break-even nudge text: held stock whose market value after the AH cut now beats its cost.
+  function page:BreakEvenText()
+    local db, now = A.DB.Get(), time()
+    local rows, total = R.BreakEven(db, now, function(id) return (A.Cost.Basis(db, { itemID = id })) end,
+      R.OpenPositions(db, now), function(id) return M.FairPrice(id, now) end, function(id) return M.NameOf(id) end)
+    self.breakEven = rows
+    if #rows == 0 then return nil end
+    local names = {}
+    for i = 1, math.min(3, #rows) do names[i] = string.format("%s x%d (+%s each)", rows[i].name, rows[i].held, U.CoinsShort(rows[i].profitUnit)) end
+    return string.format("Break-even: %d held %s now sell above cost, fees included, for %s in all: %s%s.", #rows,
+      #rows == 1 and "item" or "items", U.CoinsShort(total), table.concat(names, ", "), #rows > 3 and ", ..." or "")
+  end
+
   function page:Refresh()
     if not A.DB.ready then return end
     local m = mode()
@@ -596,7 +609,7 @@ function UI.CreateSniperPage(parent, ctx)
     self.rows = self:Candidates()
     list:SetRows(self.rows)
     info:SetText(string.format("Items you sell well, priced at or below %.0f%% of market value (14-day median), with fewer than %d on hand (bags, bank, listed). The list asks for the missing amount. Stock on hand: %s.",
-      R.Below(UI.Settings()) * 100, R.Level(UI.Settings()), self:StockText()))
+      R.Below(UI.Settings()) * 100, R.Level(UI.Settings()), self:StockText()) .. (function() local t = self:BreakEvenText(); return t and ("\n" .. t) or "" end)())
     create:SetEnabled(#self.rows > 0 and H.CanCreateShoppingList())
   end
 
@@ -624,10 +637,12 @@ function UI.CreateSniperPage(parent, ctx)
     if #self.rows == 0 then return end
     local specs = {}
     for _, c in ipairs(self.rows) do specs[#specs + 1] = R.Spec(c) end
-    local n, err = H.CreateShoppingList(R.LIST_NAME, specs)
+    local n, err, st = H.UpdateShoppingList(R.LIST_NAME, specs)
     if n then
-      A.Print(string.format("shopping list \"%s\" created in Auctionator with %d items", R.LIST_NAME, n))
-      info:SetText(S.Color(string.format("Created the Auctionator shopping list \"%s\" with %d items.", R.LIST_NAME, n), "green"))
+      local verb = (st and st.created == 0) and "Updated" or "Created"
+      local extra = st and st.skipped > 0 and string.format(" (%d more items did not fit; delete the list in Auctionator and try again)", st.skipped) or ""
+      A.Print(string.format("shopping list \"%s\" %s in Auctionator with %d items%s", R.LIST_NAME, verb:lower(), n, extra))
+      info:SetText(S.Color(string.format("%s the Auctionator shopping list \"%s\" with %d items%s.", verb, R.LIST_NAME, n, extra), "green"))
     else
       A.Print("could not create the shopping list: " .. tostring(err))
       info:SetText(S.Color("Could not create the shopping list: " .. tostring(err), "red"))

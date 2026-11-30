@@ -111,12 +111,12 @@ end
 -- ## Profit ---------------------------------------------------------------------
 
 -- recipe: stored recipe. priceOf: C.PriceChain result for the materials; sellOf (default priceOf) prices
--- the product. cutRatio: AH cut as a fraction (default 5%).
+-- the product. cutRatio: AH cut as a fraction (default Util.Cut(): the faction AH).
 -- Returns { cost, unpriced, sell, sellSource, profit, margin, sources } where cost is the material
 -- cost of one craft (nil when any reagent has no price), sell the value of its output after the cut
 -- (nil when the output has no price), profit = sell - cost, margin = profit / cost.
 function C.Profit(recipe, priceOf, cutRatio, sellOf)
-  cutRatio = cutRatio or A.Market.FALLBACK_CUT
+  cutRatio = cutRatio or A.Util.Cut()
   local R = { unpriced = 0, sources = {} }
   local cost = 0
   for _, e in ipairs(recipe.r) do
@@ -162,8 +162,7 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, sellOf)
   for id, rec in pairs(C.AllRecipes(db)) do
     local name = (nameOf and nameOf(rec.o)) or rec.n
     local own = byID[rec.o] or (name and byName[name]) or nil
-    local cutRatio
-    if own and (own.gross or 0) > 0 then cutRatio = math.max(0, math.min(0.5, (own.cut or 0) / own.gross)) end
+    local cutRatio = A.Util.Cut(own and own.ah)
     local R = C.Profit(rec, priceOf, cutRatio, sellOf)
     if R.cost and R.sell then
       local can

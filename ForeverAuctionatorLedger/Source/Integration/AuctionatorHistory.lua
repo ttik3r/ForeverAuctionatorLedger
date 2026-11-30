@@ -170,3 +170,84 @@ function H.CanCreateShoppingList()
   end)
   return ok and v == true
 end
+
+-- Search term of a shopping list entry (the quoted or bare first field), lower case, or nil.
+local function termOf(str)
+  if type(str) ~= "string" then return nil end
+  local t = str:match('^"([^"]*)"') or str:match("^([^;]*)")
+  return t and t:lower() or nil
+end
+
+function H.CanAlterShoppingList()
+  local ok, v = pcall(function()
+    local api = Auctionator.API.v1
+    return type(api.AlterShoppingListItem) == "function" and type(api.GetShoppingListItems) == "function"
+  end)
+  return ok and v == true
+end
+
+-- Brings the named list up to date in place: an entry for the same item gets its search string altered
+-- (new max price and quantity); entries for items no longer wanted are reused for new items; the list
+-- is created only when it does not exist yet or the alter API is missing. The API has no "add entry"
+-- call, so when more items are wanted than the list has entries the list is deleted and created again
+-- (when DeleteShoppingList exists), else the extra items are counted in `skipped`.
+-- specs as CreateShoppingList. Returns count of wanted items, nil, { altered, reused, created, left,
+-- skipped, recreated } (left = old entries no longer wanted and not reused), or nil and a reason.
+function H.UpdateShoppingList(listName, specs)
+  local strings, terms = {}, {}
+  for _, spec in ipairs(specs) do
+    local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
+    if ok and type(str) == "string" then strings[#strings + 1] = str; terms[#terms + 1] = termOf(str) end
+  end
+  if #strings == 0 then return nil, "Auctionator could not build any search strings" end
+  local existing
+  if H.CanAlterShoppingList() then
+    local ok, items = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
+    if ok and type(items) == "table" then existing = items end
+  end
+  if not existing then
+    local n, err = H.CreateShoppingList(listName, specs)
+    if not n then return nil, err end
+    return n, nil, { altered = 0, reused = 0, created = n, left = 0, skipped = 0 }
+  end
+  local stats = { altered = 0, reused = 0, created = 0, left = 0, skipped = 0 }
+  local byTerm, used = {}, {}
+  for i, old in ipairs(existing) do
+    local t = termOf(old)
+    if t and not byTerm[t] then byTerm[t] = i end
+  end
+  local function alter(i, new)
+    local ok = pcall(function() Auctionator.API.v1.AlterShoppingListItem(CALLER, listName, existing[i], new) end)
+    return ok
+  end
+  local pending = {}
+  for k, str in ipairs(strings) do
+    local i = terms[k] and byTerm[terms[k]]
+    if i and not used[i] then
+      used[i] = true
+      if existing[i] ~= str and alter(i, str) then stats.altered = stats.altered + 1 end
+    else
+      pending[#pending + 1] = str
+    end
+  end
+  local slot = 1
+  for _, str in ipairs(pending) do
+    while existing[slot] and used[slot] do slot = slot + 1 end
+    if existing[slot] then
+      used[slot] = true
+      if alter(slot, str) then stats.reused = stats.reused + 1 end
+    else
+      stats.skipped = stats.skipped + 1
+    end
+  end
+  if stats.skipped > 0 then
+    local ok = pcall(function() Auctionator.API.v1.DeleteShoppingList(CALLER, listName) end)
+    if ok then
+      local n, err = H.CreateShoppingList(listName, specs)
+      if not n then return nil, err end
+      return n, nil, { altered = 0, reused = 0, created = n, left = 0, skipped = 0, recreated = true }
+    end
+  end
+  for i in ipairs(existing) do if not used[i] then stats.left = stats.left + 1 end end
+  return #strings, nil, stats
+end

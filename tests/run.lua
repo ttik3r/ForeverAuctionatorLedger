@@ -1229,7 +1229,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     local items = { { itemName = "Potion", itemID = 100, saleRate = 0.8, perDay = 1.5, soldQty = 12, gross = 1200, cut = 120 } }
     local rows = Cr.Rows(d7, po, items, function(id) return id == 10 and 7 or 0 end, function(id) return id == 100 and "Potion" or nil end)
     eq(#rows, 2, "rows"); eq(rows[1].itemName, "Potion", "best profit first"); eq(rows[1].saleRate, 0.8, "own sale rate"); eq(rows[1].perDay, 1.5, "own per day")
-    eq(rows[1].sell, 1800, "own cut ratio used (10%)"); eq(rows[1].canCraft, 0, "can make needs every reagent"); eq(rows[2].canCraft, 0, "other can make")
+    eq(rows[1].sell, 1900, "cut of the item's AH (faction 5%)"); eq(rows[1].canCraft, 0, "can make needs every reagent"); eq(rows[2].canCraft, 0, "other can make")
     eq(rows[2].itemName, "Other", "name falls back to the recipe name"); eq(rows[2].profit, 855 - 1000, "row profit uses the default cut")
     local rows2 = Cr.Rows(d7, po, items, function(id) return 100 end, nil)
     eq(rows2[1].canCraft >= 1, true, "can make with enough held")
@@ -2122,6 +2122,7 @@ do -- Sniper engine
 end
 dofile("tests/stats_more.lua")(A, eq, fresh, NOW)
 dofile("tests/desk_v2.lua")(A, eq, fresh, NOW)
+dofile("tests/restock_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/hygiene.lua")(A, eq, fresh, NOW)
 dofile("tests/flips.lua")(A, eq, fresh, NOW)
 dofile("tests/transfers.lua")(A, eq, fresh, NOW)

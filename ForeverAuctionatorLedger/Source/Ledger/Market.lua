@@ -372,7 +372,6 @@ end
 -- VALUE_MIN_DAYS such days the value falls back to Auctionator's current price.
 M.VALUE_DAYS = 14
 M.VALUE_MIN_DAYS = 3
-M.FALLBACK_CUT = 0.05 -- AH cut when an item has no recorded cut ratio
 
 local function medianOf(list)
   local n = #list
