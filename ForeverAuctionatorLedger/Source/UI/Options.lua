@@ -11,6 +11,8 @@ local NAME = "Forever Auctionator Ledger"
 -- Strings the key binding screen reads (Bindings.xml).
 BINDING_HEADER_AHLEDGER = NAME
 BINDING_NAME_AHLEDGER_TOGGLE = "Open or close the ledger window"
+BINDING_NAME_AHLEDGER_SNIPE_SCAN = "Sniper: scan the next item"
+BINDING_NAME_AHLEDGER_SNIPE_BUY = "Sniper: buy next (press again to confirm)"
 
 local function version()
   local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata

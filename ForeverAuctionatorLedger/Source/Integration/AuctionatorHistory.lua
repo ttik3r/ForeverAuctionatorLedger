@@ -61,6 +61,15 @@ function H.Current(itemID)
   return nil
 end
 
+-- Age in days of Auctionator's price data for an item id (0 = scanned today), or nil when unknown or the
+-- API is missing (Auctionator.API.v1.GetAuctionAgeByItemID). The Sniper skips items whose price is stale.
+function H.AuctionAge(itemID)
+  if type(itemID) ~= "number" then return nil end
+  local ok, v = pcall(function() return Auctionator.API.v1.GetAuctionAgeByItemID(CALLER, itemID) end)
+  if ok and type(v) == "number" and v >= 0 then return v end
+  return nil
+end
+
 -- Close of the latest home candle (db.candles is home data) for a price key, or nil.
 function H.HomeClose(key)
   local ok, byDay = pcall(function() return A.DB.Get().candles[tostring(key)] end)

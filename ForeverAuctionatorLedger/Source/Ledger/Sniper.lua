@@ -1,7 +1,9 @@
 -- Sniper engine: find current AH listings below market value. UI-free; a page calls this API.
 -- The client wants a hardware event (click) per search and per purchase, so nothing here runs on a
--- timer: the UI calls Step() from a click handler, each call issues at most one search, results
--- arrive through AH events. Buying is Buy() (items) or Buy() + Confirm() (commodities, two clicks).
+-- timer: the UI calls Step() from a click, key press or wheel tick, each call issues at most one search,
+-- results arrive through AH events. The client allows one purchase per hardware event, so a buy is always
+-- two presses and never chained: Buy() starts it (a commodity quote, or a fresh search of the item that
+-- re-checks the listing), the AH answers, then Confirm() sends PlaceBid / ConfirmCommoditiesPurchase.
 -- The ledger's purchase record comes from the buyer mail (Recorder/Purchase), nothing is recorded here.
 --
 -- API (every action returns ok, reason; false, reason when the AH is closed or the call is invalid)
@@ -13,7 +15,12 @@
 --   SetValueProvider(fn|nil)             fn(itemID) -> copper|nil; default Market.FairPrice (14d median), else Auctionator
 --   Start(list, opts) / Step() / Stop()  scan: Step = one search per click
 --   Status() / Hits()                    progress and hits (sorted by pctOfValue ascending)
---   Buy(hit, qty) / Confirm() / CancelPurchase() / Pending()   buying
+--   Buy(hit, qty) / Confirm() / CancelPurchase() / Pending()   buying (start, then confirm)
+--   ScanPress()                          Start (when no scan runs) + Step: the Scan key and button
+--   BuyList(opts) / Queue() / Skip(hit)  budget-ranked listings (SellChance.BuyList); the top one is next
+--   BuyPress() / WheelPress(delta)       "Buy next": start on the first press, confirm on the next;
+--                                        wheel up = BuyPress, wheel down = Skip the top listing
+--   SetAgeProvider(fn|nil)               fn(itemID) -> days since Auctionator saw the price; default History.AuctionAge
 --   OnUpdate(fn)                         fn(kind, status); returns a function that removes it
 -- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, estProfitUnit, estProfit,
 --        auctionID, buyout, commodity }
@@ -25,12 +32,16 @@ function S.Cut(ah) return A.Util.Cut(ah or A.Util.AH()) end -- AH cut for the pr
 S.DEFAULT_PCT = 0.7
 S.MAX_ROWS = 200       -- listings read per search
 S.SEARCH_TIMEOUT = 8   -- seconds before an unanswered search is given up (checked on the next click)
+S.CONFIRM_TIMEOUT = 20 -- seconds a re-checked single auction stays armed for Confirm
+S.MAX_AGE_DAYS = 3     -- an item whose Auctionator price is older than this is not searched
 
 local open = false
 local callbacks = {}
 local provider
 local scan                    -- running scan or nil
-local pending                 -- commodity purchase waiting for a price or a confirm
+local pending                 -- purchase waiting for a quote / re-check or for its confirm
+local ageProvider
+local lastReject              -- why the last item purchase was dropped: { itemID, reason }
 
 local function now() return (GetTime or time)() end
 local function cah() return type(C_AuctionHouse) == "table" and C_AuctionHouse or nil end
@@ -49,6 +60,23 @@ local function settings()
   return db and db.settings or {}
 end
 
+function S.MaxAgeDays()
+  local d = settings().sniperMaxAgeDays
+  if type(d) == "number" and d >= 0 and d <= 365 then return d end -- 0 = never skip
+  return S.MAX_AGE_DAYS
+end
+
+function S.SetAgeProvider(fn) ageProvider = type(fn) == "function" and fn or nil end
+
+-- Days since Auctionator last saw the item's price; nil when unknown (never a reason to skip).
+local function ageOf(itemID)
+  local fn = ageProvider or (A.History and A.History.AuctionAge)
+  if type(fn) ~= "function" then return nil end
+  local ok, v = pcall(fn, itemID)
+  if ok and type(v) == "number" and v >= 0 then return v end
+  return nil
+end
+
 function S.DefaultPct()
   local p = settings().sniperDefaultPct
   if type(p) == "number" and p > 0 and p <= 1 then return p end
@@ -61,7 +89,7 @@ local function copyStatus()
   local st = scan
   local out = { running = st ~= nil and not st.done, done = st ~= nil and st.done or false,
     total = st and #st.queue or 0, index = st and st.idx or 0, scanned = st and st.scanned or 0,
-    skipped = st and st.skipped or 0, failed = st and st.failed or 0, hits = st and #st.hits or 0,
+    skipped = st and st.skipped or 0, stale = st and st.stale or 0, failed = st and st.failed or 0, hits = st and #st.hits or 0,
     awaiting = st ~= nil and st.awaiting ~= nil, throttled = st ~= nil and st.throttled or false,
     current = st and st.awaiting and st.awaiting.itemID or nil, open = S.Ready() }
   return out
@@ -308,7 +336,7 @@ function S.Start(list, opts)
   local queue = normalizeQueue(list)
   if #queue == 0 then return false, "nothing to scan" end
   pending = nil
-  scan = { queue = queue, idx = 0, hits = {}, scanned = 0, skipped = 0, failed = 0, done = false,
+  scan = { queue = queue, idx = 0, hits = {}, scanned = 0, skipped = 0, stale = 0, failed = 0, done = false,
     valueOf = type(opts) == "table" and type(opts.valueOf) == "function" and opts.valueOf or nil }
   fire("progress")
   return true
@@ -379,8 +407,12 @@ function S.Step()
     local e = st.queue[st.idx]
     local value = valueOf(e.itemID, st.valueOf)
     local thr = value and thresholdFor(e, value)
+    local maxAge = S.MaxAgeDays()
+    local age = e.mode ~= "max" and maxAge > 0 and ageOf(e.itemID) or nil
     if not (value and thr and thr > 0) then
       st.skipped = st.skipped + 1
+    elseif age and age > maxAge then
+      st.stale = st.stale + 1 -- the market value rests on an old Auctionator price: no search, no hit
     else
       if not (hasApi("MakeItemKey") and hasApi("SendSearchQuery")) then
         st.idx = st.idx - 1
@@ -465,8 +497,10 @@ local function removeHit(match)
   end
 end
 
--- Item auctions: one call, PlaceBid at the buyout. Commodities: starts the purchase and waits for the
--- price (COMMODITY_PRICE_UPDATED); the UI then asks for a second click that calls Confirm().
+-- Start of a purchase. Commodity: StartCommoditiesPurchase, then the quote arrives through
+-- COMMODITY_PRICE_UPDATED. Single auction: a fresh search of the item; when its results arrive the
+-- auction is re-validated (still listed, still at or below the threshold). Either way the purchase is
+-- armed (status "confirm") and Confirm() on a later press sends it.
 function S.Buy(hit, qty)
   local ok, why = guard()
   if not ok then return false, why end
@@ -481,27 +515,58 @@ function S.Buy(hit, qty)
     if qty > maxQty then qty = maxQty end
     local sok = callApi("StartCommoditiesPurchase", hit.itemID, qty)
     if not sok then return false, "purchase API unavailable" end
-    pending = { itemID = hit.itemID, qty = qty, threshold = thr, status = "waiting", hit = hit }
+    pending = { kind = "commodity", itemID = hit.itemID, qty = qty, threshold = thr, status = "waiting", hit = hit, t = now() }
     fire("purchase")
     return true, "waiting for the price"
   end
   if not (hit.auctionID and isMoney(hit.buyout)) then return false, "listing has no buyout" end
   if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, "price is above the threshold" end
-  local pok = callApi("PlaceBid", hit.auctionID, hit.buyout)
-  if not pok then return false, "purchase API unavailable" end
-  return true, "bid placed"
+  if pending then
+    if pending.kind == "item" then pending = nil else return false, "a purchase is already pending" end
+  end
+  if not (hasApi("MakeItemKey") and hasApi("SendSearchQuery")) then return false, "search API unavailable" end
+  if throttled() then return false, "throttled" end
+  local kok, key = callApi("MakeItemKey", hit.itemID)
+  if not (kok and key) then return false, "search API unavailable" end
+  if not callApi("SendSearchQuery", key, sorts(), false) then return false, "search API unavailable" end
+  pending = { kind = "item", itemID = hit.itemID, qty = isMoney(hit.qty) and hit.qty or 1, threshold = thr,
+    status = "waiting", hit = hit, auctionID = hit.auctionID, key = key, t = now() }
+  fire("purchase")
+  return true, "checking the listing"
 end
 
--- Second click of a commodity purchase: confirm at the quoted price if it is still within the threshold.
+-- A pending single-auction purchase that waited too long (no answer, or armed and left alone) is dropped.
+local function expireItemPending()
+  local p = pending
+  if not (p and p.kind == "item") then return nil end
+  local limit = p.status == "waiting" and S.SEARCH_TIMEOUT or S.CONFIRM_TIMEOUT
+  if now() - p.t >= limit then
+    pending = nil
+    fire("purchase")
+    return p.status == "waiting" and "no answer from the Auction House" or "quote expired"
+  end
+  return nil
+end
+
+-- Second press of a purchase: send it at the quoted price if that is still within the threshold.
 function S.Confirm()
   local ok, why = guard()
   if not ok then return false, why end
+  local expired = expireItemPending()
+  if expired then return false, expired end
   local p = pending
   if not p then return false, "nothing to confirm" end
   if p.status ~= "confirm" then return false, p.status == "refused" and "price too high" or "price not received yet" end
   if p.unitPrice > p.threshold or p.totalPrice / p.qty > p.threshold then
     p.status = "refused"
     return false, "price too high"
+  end
+  if p.kind == "item" then
+    local bok = callApi("PlaceBid", p.auctionID, p.buyout)
+    pending = nil
+    fire("purchase")
+    if not bok then return false, "purchase API unavailable" end
+    return true, "bid placed"
   end
   local cok = callApi("ConfirmCommoditiesPurchase", p.itemID, p.qty)
   if not cok then return false, "purchase API unavailable" end
@@ -514,18 +579,120 @@ function S.CancelPurchase()
   local p = pending
   if not p then return false, "nothing pending" end
   pending = nil
-  callApi("CancelCommoditiesPurchase")
+  if p.kind ~= "item" then callApi("CancelCommoditiesPurchase") end
   fire("purchase")
   return true
 end
 
--- { itemID, qty, unitPrice, totalPrice, threshold, status = "waiting"|"confirm"|"refused"|"sent" } or nil
+-- ## Buy list, Buy next, wheel
+
+-- Copper to spend: settings.sniperBudget, else the gold on hand, else no limit (nil).
+function S.Budget()
+  local b = settings().sniperBudget
+  if type(b) == "number" and b >= 1 then return b end
+  if type(GetMoney) == "function" then
+    local ok, m = pcall(GetMoney)
+    if ok and type(m) == "number" and m >= 0 then return m end
+  end
+  return nil
+end
+
+-- The scan's hits ranked by (after-cut profit - cost) x sell chance within the budget: SellChance.BuyList
+-- plus the realised flip ROI of each item (Flips.ItemROI) as the tie-break. opts: { budget, hours, now }.
+function S.BuyList(opts)
+  opts = opts or {}
+  local SC = A.SellChance
+  local hits = S.Hits()
+  if not SC then return { rows = hits, picked = 0, spent = 0, expected = 0 } end
+  local roi
+  if A.Flips and A.Flips.ItemROI then roi = function(id) return A.Flips.ItemROI(id) end end
+  local budget = opts.budget
+  if budget == nil then budget = S.Budget() end
+  return SC.BuyList(hits, { budget = budget, hours = opts.hours, now = opts.now, roi = roi })
+end
+
+-- Listings that fit the budget, best first; the first is "the top hit".
+function S.Queue()
+  local out = {}
+  for _, r in ipairs(S.BuyList().rows) do if r.inBudget then out[#out + 1] = r end end
+  return out
+end
+
+local function sameHit(a, b)
+  return a.itemID == b.itemID and a.auctionID == b.auctionID and (a.commodity and true or false) == (b.commodity and true or false)
+end
+
+-- Drop a listing from this scan's results (the wheel-down "skip"). A pending purchase of it is cancelled.
+function S.Skip(hit)
+  if not scan then return false, "no scan" end
+  if not hit then hit = S.Queue()[1] end
+  if not hit then return false, "no listing" end
+  local p = pending
+  if p and p.hit and sameHit(p.hit, hit) then S.CancelPurchase() end
+  removeHit(function(h) return sameHit(h, hit) end)
+  scan.dismissed = (scan.dismissed or 0) + 1
+  fire("hits")
+  return true
+end
+
+-- One click, key press or wheel tick of the Scan control: start a scan when none runs, then one search.
+function S.ScanPress()
+  local ok, why = guard()
+  if not ok then return false, why end
+  local st = scan
+  if not st or st.done then
+    local sok, swhy = S.Start()
+    if not sok then return false, swhy end
+  end
+  return S.Step()
+end
+
+-- "Buy next". First press starts the purchase of the top listing (commodity quote or item re-check);
+-- the press after the AH has answered confirms it. Never both in one press.
+function S.BuyPress()
+  local ok, why = guard()
+  if not ok then return false, why end
+  local expired = expireItemPending()
+  local p = pending
+  if p then
+    if p.status == "confirm" then return S.Confirm() end
+    if p.status == "waiting" then return false, "waiting for the price" end
+    -- refused: the listing is dearer than the threshold now; drop it so the next press takes the next one
+    local hit = p.hit
+    S.CancelPurchase()
+    if hit then S.Skip(hit) end
+    return false, "price rose, listing skipped"
+  end
+  local top = S.Queue()[1]
+  if not top then
+    if scan and #scan.hits > 0 then return false, "nothing within the budget" end
+    return false, expired or "no listing to buy"
+  end
+  return S.Buy(top, top.units)
+end
+
+-- Wheel tick over the results: up buys or confirms the top listing, down skips it.
+function S.WheelPress(delta)
+  if type(delta) ~= "number" or delta == 0 then return false, "no movement" end
+  if delta > 0 then return S.BuyPress() end
+  local ok, why = guard()
+  if not ok then return false, why end
+  local p = pending
+  if p and p.status == "confirm" then return S.CancelPurchase() end -- down on an armed purchase drops it
+  return S.Skip()
+end
+
+-- { kind = "commodity"|"item", itemID, qty, unitPrice, totalPrice, threshold, auctionID,
+--   status = "waiting"|"confirm"|"refused"|"sent", armed (= status "confirm") } or nil
 function S.Pending()
   local p = pending
   if not p then return nil end
-  return { itemID = p.itemID, qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice,
-    threshold = p.threshold, status = p.status }
+  return { kind = p.kind, itemID = p.itemID, qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice,
+    threshold = p.threshold, auctionID = p.auctionID, status = p.status, armed = p.status == "confirm" }
 end
+
+-- { itemID, reason } of the last single auction dropped at its re-check ("no longer listed", "price rose"), or nil.
+function S.LastReject() return lastReject end
 
 -- ## Events
 
@@ -546,9 +713,42 @@ A.Events.Register("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, itemID)
   if scan and scan.awaiting then results(itemID, true) end
 end)
 
+-- The fresh search behind a single-auction purchase came back: the auction must still be listed, not
+-- ours, and at or below the threshold. Then the purchase is armed for Confirm; otherwise it is dropped
+-- (and the listing leaves the results) with the reason in LastReject().
+local function revalidate(p, itemKey)
+  local ok, num = callApi("GetNumItemSearchResults", itemKey)
+  local n = ok and tonumber(num) or 0
+  local found
+  for i = 1, math.min(n, S.MAX_ROWS) do
+    local oka, r = callApi("GetItemSearchResultInfo", itemKey, i)
+    if oka and type(r) == "table" and r.auctionID == p.auctionID then found = r; break end
+  end
+  local reason
+  local buyout = found and tonumber(found.buyoutAmount)
+  local qty = found and math.max(1, tonumber(found.quantity) or 1)
+  if not found or found.containsOwnerItem then reason = "no longer listed"
+  elseif not (buyout and buyout > 0) then reason = "no longer buyable"
+  elseif math.floor(buyout / qty) > p.threshold then reason = "price rose" end
+  if reason then
+    lastReject = { itemID = p.itemID, reason = reason }
+    pending = nil
+    removeHit(function(h) return not h.commodity and h.auctionID == p.auctionID end)
+    fire("rejected")
+    return
+  end
+  p.buyout, p.qty = buyout, qty
+  p.unitPrice, p.totalPrice = math.floor(buyout / qty), buyout
+  p.status, p.t = "confirm", now()
+  fire("purchase")
+end
+
 A.Events.Register("ITEM_SEARCH_RESULTS_UPDATED", function(_, itemKey)
   local id = type(itemKey) == "table" and itemKey.itemID or itemKey
-  if scan and scan.awaiting and type(id) == "number" then results(id, false, itemKey) end
+  if type(id) ~= "number" then return end
+  local p = pending
+  if p and p.kind == "item" and p.status == "waiting" and p.itemID == id then revalidate(p, type(itemKey) == "table" and itemKey or p.key) end
+  if scan and scan.awaiting then results(id, false, itemKey) end
 end)
 
 A.Events.Register("AUCTION_HOUSE_BROWSE_FAILURE", function()
@@ -566,7 +766,7 @@ end)
 
 A.Events.Register("COMMODITY_PRICE_UPDATED", function(_, unitPrice, totalPrice)
   local p = pending
-  if not (p and p.status == "waiting") then return end
+  if not (p and p.kind == "commodity" and p.status == "waiting") then return end
   p.unitPrice, p.totalPrice = tonumber(unitPrice), tonumber(totalPrice)
   if not (p.unitPrice and p.totalPrice) then pending = nil; callApi("CancelCommoditiesPurchase"); fire("purchase"); return end
   if p.unitPrice > p.threshold or p.totalPrice / p.qty > p.threshold then
@@ -579,19 +779,19 @@ A.Events.Register("COMMODITY_PRICE_UPDATED", function(_, unitPrice, totalPrice)
 end)
 
 A.Events.Register("COMMODITY_PRICE_UNAVAILABLE", function()
-  if pending then pending = nil; fire("purchase") end
+  if pending and pending.kind == "commodity" then pending = nil; fire("purchase") end
 end)
 
 A.Events.Register("COMMODITY_PURCHASE_SUCCEEDED", function()
   local p = pending
-  if not (p and p.status == "sent") then return end
+  if not (p and p.kind == "commodity" and p.status == "sent") then return end
   pending = nil
   removeHit(function(h) return h.itemID == p.itemID and h.commodity end) -- listings changed: rescan to refresh
   fire("bought")
 end)
 
 A.Events.Register("COMMODITY_PURCHASE_FAILED", function()
-  if pending then pending = nil; fire("purchase") end
+  if pending and pending.kind == "commodity" then pending = nil; fire("purchase") end
 end)
 
 A.Events.Register("BID_PLACED", function(_, auctionID)

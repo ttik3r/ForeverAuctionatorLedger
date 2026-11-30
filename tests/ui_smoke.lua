@@ -778,7 +778,8 @@ do
   click(visibleButton("Scan 4/4"), "Scan end"); tickSeconds(0.2)
   check(visibleButton("Done \226\128\148 rescan"), "Done - rescan label missing")
   check(#dp.hits == 3, "expected 3 hits (400, 850, 60000 copper), got " .. #dp.hits)
-  check(dp.hits[1].pctOfValue <= dp.hits[2].pctOfValue, "hits not sorted by % of value")
+  check(dp.hits[1].rank < dp.hits[2].rank and dp.hits[1].inBudget, "hits not ranked by the buy list")
+check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   check(visibleTexts():find("40%", 1, true) and visibleTexts():find("Linen Cloth", 1, true), "results table does not show the hit")
   -- item buy: one click, a bid at the buyout
   local rows = {}
@@ -787,7 +788,10 @@ do
   check(#rows == 3, "each hit needs a Buy button, found " .. #rows)
   local itemBuy
   for _, r in ipairs(rows) do if r:GetParent() and r:GetParent():GetParent() and r:GetParent():GetParent().data and not r:GetParent():GetParent().data.commodity then itemBuy = r end end
-  click(itemBuy, "Buy item"); check(calls.bid == 1, "item buy should place one bid")
+  click(itemBuy, "Buy item"); check(calls.bid == 0 and sent[#sent] == 6731, "item buy must search it again first, not bid")
+  check(visibleButton("Checking..."), "item re-check label missing")
+  PG.fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6731 }); tickSeconds(0.2); checkNoErrors("item recheck")
+  click(visibleButton("Confirm 1\195\151 @ " .. A.Util.CoinsShort(60000)), "Confirm item"); check(calls.bid == 1, "item confirm should place one bid")
   PG.fireEvent("BID_PLACED", 9); tickSeconds(0.2)
   check(#dp.hits == 2, "bought item should leave the results")
   local function buyFor(id)
@@ -811,6 +815,21 @@ do
   click(visibleButton("Confirm 12\195\151 @ " .. A.Util.CoinsShort(400)), "Confirm"); check(calls.confirm == 1, "second click should confirm")
   PG.fireEvent("COMMODITY_PURCHASE_SUCCEEDED"); tickSeconds(0.2); checkNoErrors("bought")
   check(#dp.hits == 1, "bought commodity should leave the results")
+  -- Buy next key and the wheel over the results: the key starts the top listing, the wheel drops it again
+  local startedBefore = calls.start
+  AHLedger_SnipeBuy(); tickSeconds(0.2); checkNoErrors("buy key")
+  check(calls.start == startedBefore + 1 and calls.confirm == 1, "Buy next key must start the top listing and never confirm in the same press")
+  PG.fireEvent("COMMODITY_PRICE_UPDATED", 850, 3400); tickSeconds(0.2)
+  check(Sn.Pending() and Sn.Pending().armed, "price within the threshold should arm the confirm")
+  dp:Wheel(-1); tickSeconds(0.2); checkNoErrors("wheel")
+  check(Sn.Pending() == nil and calls.confirm == 1, "wheel down should drop the armed purchase without buying")
+  A.DB.Get().settings.sniperWheel = false; dp:Wheel(1); check(Sn.Pending() == nil, "wheel must do nothing when switched off")
+  A.DB.Get().settings.sniperWheel = nil
+  check(dp.rlist.scrollBox._wheel and dp.rlist.scrollBox:GetScript("OnMouseWheel"), "results list has no wheel handler")
+  A.DB.Get().settings.sniperWheel = false
+  local nh = #Sn.Hits(); PG.fire(dp.rlist.scrollBox, "OnMouseWheel", -1); tickSeconds(0.1); checkNoErrors("wheel script")
+  check(#Sn.Hits() == nh, "wheel script must do nothing when switched off")
+  A.DB.Get().settings.sniperWheel = nil
   -- price rose: refused
   click(buyFor(14047), "Buy second"); PG.fireEvent("COMMODITY_PRICE_UPDATED", 5000, 20000); tickSeconds(0.2)
   check(visibleTexts():find("Price went up, not bought", 1, true), "refusal message missing")
