@@ -384,7 +384,28 @@ function O.Rows(db, range, char, now, kinds)
         amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount }
     end
   end
-  return Q.Sort(out, "t", false)
+  return O.GroupRepairs(Q.Sort(out, "t", false))
+end
+
+O.REPAIR_GROUP = 60 -- seconds between repairs of one character that show as one row
+
+-- Rows newest first -> the same, with runs of one character's repairs (each within REPAIR_GROUP of the
+-- next) folded into one row "Repair × n" (t = newest, first = oldest, n = how many). The records stay.
+function O.GroupRepairs(rows)
+  local out, last = {}, nil
+  for _, r in ipairs(rows) do
+    if r.kind == "repair" and last and last.kind == "repair" and last.char == r.char
+        and (last.first or last.t) - (r.t or 0) <= O.REPAIR_GROUP then
+      last.n = (last.n or 1) + 1
+      last.amount, last.inn, last.out = last.amount + r.amount, last.inn + r.inn, last.out + r.out
+      last.first = r.t
+      last.source = "Repair \195\151 " .. last.n
+    else
+      out[#out + 1] = r
+      last = r
+    end
+  end
+  return out
 end
 
 function O.Totals(rows)
