@@ -8,7 +8,7 @@ local U = A.Util
 local M = {}
 A.Market = M
 
-M.GOLD_KEY = "__gold"       -- profit curve of the AH ("Your AH gold")
+M.GOLD_KEY = "__gold"       -- profit curve of the AH ("AH Gold Gains")
 M.WALLET_KEY = "__wallet"   -- gold held over time, per character or account ("Your gold")
 M.WORTH_KEY = "__worth"     -- gold plus the value of holdings, over time
 function M.IsSpecialKey(key) return key == M.GOLD_KEY or key == M.WALLET_KEY or key == M.WORTH_KEY end
@@ -438,7 +438,7 @@ function M.Scale(vmin, vmax, n)
   return lo, hi, { lo, hi }
 end
 
--- ## Your AH gold -------------------------------------------------------------
+-- ## AH Gold Gains -------------------------------------------------------------
 
 -- Daily net AH cash (In - Out, as Query.Totals defines them) and its running sum from
 -- startT (nil = first record) up to today. Returns points { day, t, inn, out, net, cum }.

@@ -306,7 +306,7 @@ do
   mv:RefreshChart()
 end
 local gold = rowWhere(function(d) return d.kind == "gold" end)
-click(gold, "Your AH gold row")
+click(gold, "AH Gold Gains row")
 check(mv.sel == A.Market.GOLD_KEY, "gold row did not select __gold")
 tickSeconds(0.5); checkNoErrors("gold")
 -- Wallet row: gold held over time (account, then one character)

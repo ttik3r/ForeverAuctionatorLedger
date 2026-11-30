@@ -273,7 +273,7 @@ function UI.CreateMarketView(parent, ctx)
     local list = M.Watchlist(settings(), db, now)
     local pinnedSet = {}
     for _, k in ipairs(list) do pinnedSet[k] = true end
-    local gold = { kind = "gold", key = M.GOLD_KEY, label = "Your AH gold", icon = "Interface\\Icons\\INV_Misc_Coin_01" }
+    local gold = { kind = "gold", key = M.GOLD_KEY, label = "AH Gold Gains", icon = "Interface\\Icons\\INV_Misc_Coin_01" }
     local net = M.NetSeries(scoped(db, now), startT, now, M.Day0())
     gold.price = net[#net] and net[#net].cum or nil
     local wallet = { kind = "gold", key = M.WALLET_KEY, label = "Your gold", icon = "Interface\\Icons\\INV_Misc_Bag_08" }
@@ -498,7 +498,7 @@ function UI.CreateMarketView(parent, ctx)
     if sel == M.GOLD_KEY then
       local spec, series = A.Chart.GoldSpec(scoped(db, now), startT, now)
       chart:SetData(spec)
-      nameFS:SetText(S.Color("Your AH gold", "gold"))
+      nameFS:SetText(S.Color("AH Gold Gains", "gold"))
       hicon.tex:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
       local cum = series[#series] and series[#series].cum or 0
       priceFS:SetText(S.Signed(cum))
