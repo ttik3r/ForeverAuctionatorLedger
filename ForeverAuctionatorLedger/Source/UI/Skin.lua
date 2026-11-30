@@ -692,6 +692,9 @@ local function newButton(parent, text, w, h, onClick, action)
     local m = self.mode
     if m == "native" then
       if self.selected then self:LockHighlight() else self:UnlockHighlight() end
+      if self.selected ~= nil and self.fs and self:IsEnabled() then -- a chip: off reads grey, on bright gold
+        if self.selected then self.fs:SetTextColor(1, 0.82, 0) else self.fs:SetTextColor(0.55, 0.55, 0.55) end
+      end
       return
     end
     self:UnlockHighlight()
