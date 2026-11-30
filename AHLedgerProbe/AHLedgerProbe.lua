@@ -9,8 +9,15 @@ local function db()
 end
 
 -- Make values safe for SavedVariables (no functions/userdata), depth-limited.
+local function isSecret(v)
+  if type(issecretvalue) ~= "function" then return false end
+  local ok, r = pcall(issecretvalue, v)
+  return ok and r and true or false
+end
+
 local function clean(v, d)
   d = d or 0
+  if isSecret(v) then return "<secret>" end
   local t = type(v)
   if t == "table" then
     if d > 3 then return "<table>" end
@@ -43,15 +50,25 @@ end
 
 local function log(kind, data)
   local l = db().log
-  l[#l + 1] = { t = time(), kind = kind, data = clean(data) }
-  print("|cff66ccffAHLP|r " .. kind .. ": " .. short(data))
+  local c = clean(data)
+  l[#l + 1] = { t = time(), kind = kind, data = c }
+  print("|cff66ccffAHLP|r " .. kind .. ": " .. short(c))
 end
 
 local function pack(...) return { n = select("#", ...), ... } end
+local function try(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local r = pack(pcall(fn, ...))
+  if not r[1] then return { error = tostring(r[2]) } end
+  table.remove(r, 1)
+  r.n = r.n - 1
+  return r
+end
 local function money() return GetMoney and GetMoney() or 0 end
 
 -- Money delta tracking: pending entries resolved on next PLAYER_MONEY.
 local pending = {}
+local lastPost -- { t, name, duration }: the newest post, to pair with the owned-auction dump
 local function track(what, extra)
   pending[#pending + 1] = { what = what, before = money(), extra = extra }
 end
@@ -87,6 +104,7 @@ local function hookPost(name, depositFn)
         d.deposit_calc = pack(fn(first, a2, a3))
       end
     end)
+    lastPost = { t = time(), name = name, duration = a2 }
     log(name, d)
     track(name, d.link)
   end)
@@ -127,16 +145,25 @@ local function apiProbe()
   log("api", r)
 end
 
--- Mail probe
+-- Mail probe: header, subject, text, item link and all 12 invoice returns per letter.
+local INVOICE = { "invoiceType", "itemName", "playerName", "bid", "buyout", "deposit", "consignment",
+  "moneyDelay", "etaHour", "etaMin", "count", "commodityCount" }
 local function mailProbe()
   local n = GetInboxNumItems and GetInboxNumItems() or 0
   log("mail_count", { n = n })
   for i = 1, n do
-    local h = pack(pcall(GetInboxHeaderInfo, i))
-    local inv = pack(pcall(GetInboxInvoiceInfo, i))
-    local item
-    pcall(function() item = GetInboxItemLink and GetInboxItemLink(i, 1) end)
-    log("mail", { index = i, header = h, invoice = inv, item = item })
+    local h = try(GetInboxHeaderInfo, i)
+    local raw = try(GetInboxInvoiceInfo, i)
+    local inv = {}
+    if raw then
+      for k, name in ipairs(INVOICE) do inv[name] = raw[k] end
+      inv.returns = raw.n
+    end
+    local text = try(GetInboxText, i)
+    log("mail", {
+      index = i, header = h, subject = h and h[4], invoice = inv,
+      item1 = try(GetInboxItemLink, i, 1), text = text and text[1],
+    })
   end
 end
 
@@ -147,19 +174,273 @@ local function mailAuto()
   C_Timer.After(1, mailProbe)
 end
 
--- Events
-local events = {
-  AUCTION_HOUSE_AUCTION_CREATED = true,
-  OWNED_AUCTIONS_UPDATED = true,
-  AUCTION_CANCELED = true,
-  COMMODITY_PURCHASE_SUCCEEDED = true,
-  ITEM_PURCHASED = true,
-  CHAT_MSG_SYSTEM = true,
-  PLAYER_MONEY = true, MAIL_INBOX_UPDATE = true, MAIL_SHOW = true, MAIL_CLOSED = true,
-  PLAYER_LOGIN = true,
+
+-- Chat-lockdown check: which args of a chat event are secret values.
+local function secretMask(...)
+  local m = {}
+  for i = 1, select("#", ...) do
+    if isSecret((select(i, ...))) then m[#m + 1] = i end
+  end
+  return m
+end
+
+-- Bag counts by itemID (bags 0-5), for before/after diffs.
+local function bagCounts()
+  local c, CC = {}, C_Container
+  for b = 0, 5 do
+    local n = (CC and CC.GetContainerNumSlots and CC.GetContainerNumSlots(b))
+      or (GetContainerNumSlots and GetContainerNumSlots(b)) or 0
+    for s = 1, n do
+      local info = CC and CC.GetContainerItemInfo and CC.GetContainerItemInfo(b, s)
+      if type(info) == "table" and info.itemID then
+        c[info.itemID] = (c[info.itemID] or 0) + (info.stackCount or 1)
+      end
+    end
+  end
+  return c
+end
+
+local function bagDiff(before, after)
+  local d = {}
+  for id, n in pairs(after) do
+    local x = n - (before[id] or 0)
+    if x ~= 0 then d[tostring(id)] = x end
+  end
+  for id, n in pairs(before) do
+    if after[id] == nil then d[tostring(id)] = -n end
+  end
+  return d
+end
+
+-- API presence: type() of every API the ledger may rely on, plus ERR_AUCTION_* strings.
+local function typesProbe()
+  local r = {}
+  local globals = { "GetNumLootItems", "GetLootSlotInfo", "GetLootSlotLink", "GetLootSlotType", "GetLootSourceInfo",
+    "GetOwnedAuctionInfo", "RequestTimePlayed", "GetGuildBankMoney", "GetZoneText", "GetRealZoneText",
+    "GetSubZoneText", "UnitFactionGroup", "issecretvalue", "GetInboxItemLink", "GetInboxText", "GetInboxHeaderInfo",
+    "GetRealmName", "GetNormalizedRealmName", "RegionalUniqueNamesEnabled", "GetMoney", "GetTradeSkillInfo",
+    "IsAddOnLoaded", "C_Timer", "hooksecurefunc" }
+  for _, n in ipairs(globals) do r[n] = type(_G[n]) end
+  local nested = {
+    C_TradeSkillUI = { "GetRecipeSchematic", "GetRecipeInfo", "GetBaseProfessionInfo" },
+    C_Container = { "GetContainerNumSlots", "GetContainerItemInfo", "GetContainerItemLink" },
+    C_Map = { "GetBestMapForUnit", "GetMapInfo" },
+    C_GameRules = { "IsGameRuleActive", "GetActiveGameMode", "IsHardcoreActive", "IsPvPRuleset" },
+    C_AddOns = { "IsAddOnLoaded", "GetNumAddOns", "GetAddOnInfo", "GetAddOnMetadata", "GetAddOnEnableState" },
+    C_AuctionHouse = { "GetOwnedAuctionInfo", "GetNumOwnedAuctions", "StartCommoditiesPurchase",
+      "ConfirmCommoditiesPurchase", "PlaceBid", "CancelAuction", "GetItemKeyInfo" },
+    C_Item = { "GetItemLink", "GetItemID" },
+  }
+  for tbl, fns in pairs(nested) do
+    local t = _G[tbl]
+    r[tbl] = type(t)
+    for _, n in ipairs(fns) do r[tbl .. "." .. n] = type(type(t) == "table" and t[n]) end
+  end
+  r["Enum.GameRule"] = type(Enum and Enum.GameRule)
+  local err = 0
+  for k, v in pairs(_G) do
+    if type(k) == "string" and k:find("^ERR_AUCTION") then r[k] = v; err = err + 1 end
+  end
+  r.ERR_AUCTION_count = err
+  r.issecretvalue_test = isSecret("probe")
+  log("api_types", r)
+end
+
+-- ERR_AUCTION_* strings as Lua patterns, to name the matching system line.
+local errPatterns
+local function matchErr(msg)
+  if not errPatterns then
+    errPatterns = {}
+    for k, v in pairs(_G) do
+      if type(k) == "string" and k:find("^ERR_AUCTION") and type(v) == "string" then
+        local p = v:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%[%d%$]*[sd]", ".+")
+        errPatterns[k] = "^" .. p .. "$"
+      end
+    end
+  end
+  for k, p in pairs(errPatterns) do
+    if msg:find(p) then return k end
+  end
+end
+
+-- Loot: every slot of the open loot window.
+local function lootProbe()
+  local n = GetNumLootItems and GetNumLootItems() or 0
+  log("loot_window", { slots = n })
+  for i = 1, n do
+    log("loot_slot", {
+      slot = i, info = try(GetLootSlotInfo, i), link = try(GetLootSlotLink, i),
+      slotType = try(GetLootSlotType, i), source = try(GetLootSourceInfo, i),
+    })
+  end
+end
+
+-- Own auctions: field dump plus the post duration it came from (duration <-> timeLeft).
+local function ownedProbe(tag)
+  local AH = C_AuctionHouse
+  if not (AH and AH.GetNumOwnedAuctions) then log("owned", { err = "no C_AuctionHouse.GetNumOwnedAuctions" }); return end
+  local n = AH.GetNumOwnedAuctions() or 0
+  log("owned", { n = n, tag = tag, lastPost = lastPost })
+  for i = 1, n do
+    local info = try(AH.GetOwnedAuctionInfo, i)
+    log("owned_auction", { index = i, tag = tag, info = info and info[1] or info,
+      postDuration = lastPost and lastPost.duration })
+  end
+end
+
+-- Tradeskill / destroy casts: spellID -> schematic, with bag counts before and after.
+local casts = {}
+local function schematicSummary(spellID)
+  local ts = C_TradeSkillUI
+  if not (ts and ts.GetRecipeSchematic) then return { err = "no GetRecipeSchematic" } end
+  local r = try(ts.GetRecipeSchematic, spellID, false)
+  local sch = r and r[1]
+  if type(sch) ~= "table" then return r or { err = "nil" } end
+  local out = { outputItemID = sch.outputItemID, quantityMin = sch.quantityMin, quantityMax = sch.quantityMax,
+    name = sch.name, reagents = {} }
+  for _, slot in ipairs(sch.reagentSlotSchematics or {}) do
+    local ids = {}
+    for _, rg in ipairs(slot.reagents or {}) do ids[#ids + 1] = rg.itemID end
+    out.reagents[#out.reagents + 1] = { qty = slot.quantityRequired, type = slot.reagentType, items = ids }
+  end
+  return out
+end
+
+local function castSent(spellID)
+  casts[spellID] = { before = bagCounts(), t = time() }
+end
+
+local function castDone(spellID)
+  local c = casts[spellID] or { before = {} }
+  casts[spellID] = nil
+  log("cast_schematic", { spellID = spellID, schematic = schematicSummary(spellID), spellName = try(GetSpellInfo, spellID) })
+  if C_Timer and C_Timer.After then
+    C_Timer.After(2, function()
+      log("cast_bag_delta", { spellID = spellID, delta = bagDiff(c.before, bagCounts()) })
+    end)
+  end
+end
+
+-- Commodity purchase hooks: Start / Confirm args.
+local function hookCommodity()
+  local AH = C_AuctionHouse
+  if not AH then return end
+  for _, name in ipairs({ "StartCommoditiesPurchase", "ConfirmCommoditiesPurchase", "PlaceBid" }) do
+    if type(AH[name]) == "function" then
+      hooksecurefunc(AH, name, function(...)
+        log(name, { args = pack(...), money_before = money() })
+        track(name)
+      end)
+    end
+  end
+end
+
+-- Zone APIs.
+local function zoneProbe()
+  local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  local info = map and C_Map.GetMapInfo and try(C_Map.GetMapInfo, map)
+  log("zone", { zone = try(GetZoneText), real = try(GetRealZoneText), sub = try(GetSubZoneText),
+    mapID = map, map = info and info[1] })
+end
+
+-- Open auctioneer: faction of the npc and the map id (Blackwater check).
+local function ahShowProbe()
+  local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  log("ah_show", { npcFaction = try(UnitFactionGroup, "npc"), playerFaction = try(UnitFactionGroup, "player"),
+    npcName = try(UnitName, "npc"), mapID = map, zone = try(GetZoneText), sub = try(GetSubZoneText) })
+end
+
+-- Ruleset flags and realm identity.
+local function rulesProbe()
+  local r = { realm = try(GetRealmName), normalized = try(GetNormalizedRealmName),
+    regionalUnique = try(RegionalUniqueNamesEnabled) }
+  local keys, active = {}, {}
+  if type(Enum) == "table" and type(Enum.GameRule) == "table" then
+    for k, v in pairs(Enum.GameRule) do
+      keys[k] = v
+      local res = C_GameRules and try(C_GameRules.IsGameRuleActive, v)
+      active[k] = res and (res[1] == nil and "nil" or res[1])
+    end
+  end
+  r.enumGameRule = keys
+  r.active = active
+  if type(C_GameRules) == "table" then
+    local fns = {}
+    for k, v in pairs(C_GameRules) do fns[k] = type(v) end
+    r.cGameRulesFunctions = fns
+  else
+    r.cGameRules = type(C_GameRules)
+  end
+  r.activeGameMode = C_GameRules and try(C_GameRules.GetActiveGameMode)
+  log("rules", r)
+end
+
+-- Guild bank money (only meaningful with the bank frame open).
+local function guildBankProbe()
+  log("guildbank", { money = try(GetGuildBankMoney), playerMoney = money() })
+end
+
+-- Mastercraft: loaded?, folder name, globals, MastercraftDB layout.
+local function layout(t, depth)
+  local o, n = {}, 0
+  for k, v in pairs(t) do
+    n = n + 1
+    if n > 25 then o["..."] = "more"; break end
+    if type(v) == "table" and depth > 1 then o[tostring(k)] = layout(v, depth - 1) else o[tostring(k)] = type(v) end
+  end
+  return o
+end
+
+local function mastercraftProbe()
+  local r = { folders = {}, globals = {} }
+  local AO = C_AddOns
+  local getInfo = (AO and AO.GetAddOnInfo) or GetAddOnInfo
+  local isLoaded = (AO and AO.IsAddOnLoaded) or IsAddOnLoaded
+  local meta = (AO and AO.GetAddOnMetadata) or GetAddOnMetadata
+  local num = (AO and AO.GetNumAddOns and AO.GetNumAddOns()) or (GetNumAddOns and GetNumAddOns()) or 0
+  r.addonsScanned = num
+  for i = 1, num do
+    local info = try(getInfo, i)
+    local name = info and info[1]
+    if type(name) == "table" then name = name.name end
+    if type(name) == "string" and name:lower():find("mastercraft") then
+      local loaded = try(isLoaded, name)
+      local sv = try(meta, name, "SavedVariables")
+      local ver = try(meta, name, "Version")
+      r.folders[#r.folders + 1] = { name = name, loaded = loaded and loaded[1], savedVariables = sv and sv[1],
+        version = ver and ver[1] }
+    end
+  end
+  for k, v in pairs(_G) do
+    if type(k) == "string" and k:lower():find("^mastercraft") then r.globals[k] = type(v) end
+  end
+  if type(MastercraftDB) == "table" then r.dbKeys = layout(MastercraftDB, 2) else r.dbKeys = type(MastercraftDB) end
+  log("mastercraft", r)
+end
+
+-- Events (full args logged).
+local plain = {
+  "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "CHAT_MSG_CURRENCY",
+  "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED",
+  "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_CRAFT_BEGIN", "TRADE_SKILL_CRAFT_RESULT",
+  "TRADE_SKILL_ITEM_CRAFTED_RESULT", "TRADE_SKILL_CURRENCY_REWARD_RESULT", "TRADE_SKILL_DATA_SOURCE_CHANGED",
+  "ITEM_PURCHASED", "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED",
+  "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_SHOW", "AUCTION_CANCELED", "OWNED_AUCTIONS_UPDATED",
+  "TIME_PLAYED_MSG", "GUILDBANK_UPDATE_MONEY", "GUILDBANKFRAME_OPENED",
+  "ADDON_RESTRICTION_STATE_CHANGED", "ADDON_ACTION_FORBIDDEN", "CONFIRM_TALENT_WIPE",
+  "CHAT_MSG_SYSTEM", "PLAYER_MONEY", "MAIL_INBOX_UPDATE", "MAIL_SHOW", "MAIL_CLOSED", "PLAYER_LOGIN",
 }
-for e in pairs(events) do
-  if not pcall(f.RegisterEvent, f, e) then events[e] = nil end
+local unitEvents = { "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED" }
+local events = {}
+for _, e in ipairs(plain) do events[e] = pcall(f.RegisterEvent, f, e) end
+for _, e in ipairs(unitEvents) do
+  events[e] = pcall(f.RegisterUnitEvent or f.RegisterEvent, f, e, "player")
+end
+
+-- SENT: unit, target, castGUID, spellID; START / SUCCEEDED: unit, castGUID, spellID
+local function spellOf(e, ...)
+  if e == "UNIT_SPELLCAST_SENT" then return (select(4, ...)) end
+  return (select(3, ...))
 end
 
 f:SetScript("OnEvent", function(_, e, ...)
@@ -168,37 +449,95 @@ f:SetScript("OnEvent", function(_, e, ...)
     hookPost("PostItem", "CalculateItemDeposit")
     hookPost("PostCommodity", "CalculateCommodityDeposit")
     hookCancel()
-    log("loaded", { events = events })
+    hookCommodity()
+    local missing = {}
+    for k, ok in pairs(events) do if not ok then missing[#missing + 1] = k end end
+    table.sort(missing)
+    log("loaded", { registered = events, unregistered = missing })
+    return
   elseif e == "PLAYER_MONEY" then
     onMoney()
+    return
   elseif e == "MAIL_SHOW" then
     mailDone = false
+    return
   elseif e == "MAIL_INBOX_UPDATE" then
     mailAuto()
+    return
   elseif e == "MAIL_CLOSED" then
     mailDone = false
+    return
   elseif e == "CHAT_MSG_SYSTEM" then
     local msg = ...
-    if type(msg) == "string" and (msg:find("[Aa]uction") or msg:find("buyer")) then
-      log("system_msg", { msg = msg })
+    if isSecret(msg) then log("system_msg", { msg = "<secret>", secret = true }); return end
+    if type(msg) == "string" then
+      local key = matchErr(msg)
+      if key or msg:find("[Aa]uction") or msg:find("buyer") then
+        log("system_msg", { msg = msg, err = key })
+      end
     end
-  else
-    local d = { args = pack(...) }
-    if e == "OWNED_AUCTIONS_UPDATED" then
-      pcall(function() d.owned = C_AuctionHouse.GetNumOwnedAuctions() end)
-    end
-    log(e, d)
-    if e == "COMMODITY_PURCHASE_SUCCEEDED" or e == "ITEM_PURCHASED" then
-      track("purchase_" .. e)
-    end
+    return
+  end
+
+  local d = { args = pack(...), secret = secretMask(...) }
+  if e:find("^UNIT_SPELLCAST_") then
+    d.spellID = spellOf(e, ...)
+  elseif e == "OWNED_AUCTIONS_UPDATED" then
+    pcall(function() d.owned = C_AuctionHouse.GetNumOwnedAuctions() end)
+  elseif e == "GUILDBANK_UPDATE_MONEY" or e == "GUILDBANKFRAME_OPENED" then
+    d.guildMoney = try(GetGuildBankMoney)
+  end
+  log(e, d)
+
+  if e == "LOOT_OPENED" then
+    lootProbe()
+  elseif e == "UNIT_SPELLCAST_SENT" and d.spellID then
+    castSent(d.spellID)
+  elseif e == "UNIT_SPELLCAST_SUCCEEDED" and d.spellID then
+    castDone(d.spellID)
+  elseif e == "AUCTION_HOUSE_SHOW" then
+    ahShowProbe()
+  elseif e == "OWNED_AUCTIONS_UPDATED" and lastPost and time() - lastPost.t < 15 then
+    ownedProbe("after_post")
+  elseif e == "COMMODITY_PURCHASE_SUCCEEDED" or e == "ITEM_PURCHASED" then
+    track("purchase_" .. e)
   end
 end)
+
+local topics = {
+  api = function() apiProbe(); typesProbe() end,
+  mail = mailProbe,
+  owned = function() ownedProbe("manual") end,
+  zone = zoneProbe,
+  rules = rulesProbe,
+  mastercraft = mastercraftProbe,
+  guildbank = guildBankProbe,
+  loot = lootProbe,
+  played = function() if RequestTimePlayed then RequestTimePlayed() else print("AHLP: no RequestTimePlayed") end end,
+}
+local ALL = { "api", "rules", "zone", "mastercraft", "guildbank", "owned", "mail" }
+
+local function runTopic(t)
+  local ok, err = pcall(topics[t])
+  if not ok then log("probe_error", { topic = t, err = tostring(err) }) end
+end
 
 SLASH_AHLPROBE1 = "/ahlprobe"
 SlashCmdList.AHLPROBE = function(msg)
   msg = (msg or ""):lower():match("^%s*(%S*)")
-  if msg == "api" then apiProbe()
-  elseif msg == "mail" then mailProbe()
+  if msg == "all" then
+    for _, t in ipairs(ALL) do runTopic(t) end
+  elseif topics[msg] then
+    runTopic(msg)
+  elseif msg == "events" then
+    local on, off = {}, {}
+    for k, ok in pairs(events) do
+      local list = ok and on or off
+      list[#list + 1] = k
+    end
+    table.sort(on); table.sort(off)
+    print("AHLP registered: " .. table.concat(on, " "))
+    print("AHLP not available: " .. table.concat(off, " "))
   elseif msg == "dump" then
     local l = db().log
     for i = math.max(1, #l - 19), #l do
@@ -208,6 +547,6 @@ SlashCmdList.AHLPROBE = function(msg)
     db().log = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe api | mail | dump | clear")
+    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | events | dump | clear")
   end
 end
