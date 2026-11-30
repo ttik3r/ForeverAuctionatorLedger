@@ -113,6 +113,34 @@ function W.NetWorth(db, char, startT, now)
   return cut(g, startT, now)
 end
 
+-- Latest net worth per character (ignored ones left out), biggest first, same numbers as the last
+-- point of NetWorth(db, char): { { char, value, gold, items, t } }, t = unix time of the newest
+-- gold or holdings snapshot. char limits it to that character.
+function W.PerChar(db, char, now)
+  local names, seen, out = {}, {}, {}
+  for _, store in ipairs({ "gold", "worth" }) do
+    for c in pairs(db[store] or {}) do
+      if not seen[c] and (not char or c == char) and not A.Query.IsIgnored(c) then seen[c] = true; names[#names + 1] = c end
+    end
+  end
+  for _, c in ipairs(names) do
+    local nw = W.NetWorth(db, c, nil, now)
+    local last = nw[#nw]
+    if last then
+      local newest = 0
+      for _, store in ipairs({ "gold", "worth" }) do
+        for d in pairs(db[store] and db[store][c] or {}) do if d > newest then newest = d end end
+      end
+      out[#out + 1] = { char = c, value = last.value, gold = last.gold, items = last.items, t = newest * 86400 }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.value ~= b.value then return a.value > b.value end
+    return a.char < b.char
+  end)
+  return out
+end
+
 -- High, low and first/last value of a series: { high, low, first, last, diff, pct }.
 function W.Summary(series)
   if #series == 0 then return nil end

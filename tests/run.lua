@@ -1377,6 +1377,16 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(nw[2].value, 1700, "net worth adds items"); eq(nw[3].gold, 1100, "net worth gold part"); eq(nw[3].items, 700, "net worth items part")
     eq(nw[3].change, 100, "net worth change")
     eq(#W.NetWorth(d5, nil, NOW - 86400, NOW), 2, "net worth range")
+    -- per-character latest net worth
+    W.Record(d5, "B-R", 300, (u0 - 10) * 86400); I.RecordWorth(d5, "B-R", 50, (u0 - 10) * 86400)
+    W.Record(d5, "Z-R", 9999, u0 * 86400)
+    A.Query.SetIgnored(d5.settings, "Z-R", true)
+    local pc = W.PerChar(d5, nil, NOW)
+    eq(#pc, 2, "per-char skips ignored"); eq(pc[1].char, "A-R", "per-char biggest first")
+    eq(pc[1].value, 1800, "per-char latest value"); eq(pc[1].gold, 1100, "per-char gold"); eq(pc[1].items, 700, "per-char items")
+    eq(pc[2].value, 350, "per-char other"); eq(pc[2].t, (u0 - 10) * 86400, "per-char age")
+    eq(#W.PerChar(d5, "B-R", NOW), 1, "per-char filter"); eq(#W.PerChar({}, nil, NOW), 0, "per-char empty")
+    A.Query.SetIgnored(d5.settings, "Z-R", false)
     local noItems = W.NetWorth({ gold = { ["A-R"] = { [u0] = 50 } }, worth = {} }, nil, nil, NOW)
     eq(noItems[1].value, 50, "net worth without item snapshots")
     -- recorder counting with fake containers

@@ -12,6 +12,7 @@ local KPI_H = 74
 local RECENT_ROWS, RECENT_ROW_H = 8, 17
 local RECENT_H = 30 + RECENT_ROWS * RECENT_ROW_H + 4
 local MOVER_ROWS, MOVER_ROW_H = 8, 26
+local WORTH_W, WORTH_ROW_H, WORTH_STALE = 180, 20, 7 * 86400
 
 local RANGE_NAME = { session = "this session", today = "today", ["7d"] = "7 days", ["30d"] = "30 days",
   ["90d"] = "90 days", reset = "since weekly reset", all = "all time" }
@@ -89,9 +90,81 @@ function UI.CreateDeskPage(parent, ctx)
   local mid = CreateFrame("Frame", nil, f)
   mid:SetPoint("TOPLEFT", kpiRow, "BOTTOMLEFT", 0, -6)
   mid:SetPoint("BOTTOMRIGHT", recent, "TOPRIGHT", 0, 6)
-  local chartPanel = S.Panel(mid, { title = "Profit curve" })
-  local movers = S.Panel(mid, { title = "Top movers" })
-  S.SplitH(mid, { chartPanel, movers }, { 62, 38 }, 6)
+  local worthPanel = S.Panel(mid, { title = "NET WORTH" })
+  worthPanel:SetPoint("TOPLEFT", mid, "TOPLEFT", 0, 0)
+  worthPanel:SetPoint("BOTTOMLEFT", mid, "BOTTOMLEFT", 0, 0)
+  worthPanel:SetWidth(WORTH_W)
+  local rest = CreateFrame("Frame", nil, mid)
+  rest:SetPoint("TOPLEFT", worthPanel, "TOPRIGHT", 6, 0)
+  rest:SetPoint("BOTTOMRIGHT", mid, "BOTTOMRIGHT", 0, 0)
+  local chartPanel = S.Panel(rest, { title = "Profit curve" })
+  local movers = S.Panel(rest, { title = "Top movers" })
+  S.SplitH(rest, { chartPanel, movers }, { 62, 38 }, 6)
+
+  -- Net worth per character (Wallet.PerChar: the last point of the Market "Net worth" series).
+  local wrows, worthData = {}, {}
+  local WROWS = 12
+  for i = 1, WROWS do
+    local r = CreateFrame("Button", nil, worthPanel)
+    r:SetHeight(WORTH_ROW_H)
+    r:SetPoint("TOPLEFT", worthPanel, "TOPLEFT", 4, -26 - (i - 1) * WORTH_ROW_H)
+    r:SetPoint("TOPRIGHT", worthPanel, "TOPRIGHT", -4, -26 - (i - 1) * WORTH_ROW_H)
+    r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+    r:GetHighlightTexture():SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4])
+    r.val = S.Text(r, S.FONT_SMALL, "RIGHT")
+    r.val:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+    r.name = S.Text(r, S.FONT_SMALL)
+    r.name:SetPoint("LEFT", r, "LEFT", 6, 0)
+    r.name:SetPoint("RIGHT", r.val, "LEFT", -6, 0)
+    r:SetScript("OnClick", function(self)
+      if not self.char then return end
+      UI.state.char = self.char
+      A.Data.Changed()
+      ctx.Go("market", M.WORTH_KEY)
+    end)
+    r:SetScript("OnEnter", function(self)
+      local d = self.d
+      if not (d and GameTooltip) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(d.char, 1, 0.82, 0)
+      GameTooltip:AddDoubleLine("Net worth", U.Coins(d.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
+      GameTooltip:AddDoubleLine("Gold", U.Coins(d.gold, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      GameTooltip:AddDoubleLine("Items and auctions", U.Coins(d.items, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      GameTooltip:AddLine("Updated " .. U.Ago(math.max(0, time() - d.t)), 0.7, 0.7, 0.7)
+      GameTooltip:AddLine("Click for the Net worth chart", 0.7, 0.7, 0.7)
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    wrows[i] = r
+  end
+  worthPanel.rule = worthPanel:CreateTexture(nil, "ARTWORK")
+  worthPanel.rule:SetHeight(1)
+  worthPanel.rule:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 8, 26)
+  worthPanel.rule:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -8, 26)
+  S.SetColor(worthPanel.rule, C.border)
+  worthPanel.totalLabel = S.Text(worthPanel, S.FONT_SMALL, "LEFT", C.muted)
+  worthPanel.totalLabel:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 10, 8)
+  worthPanel.total = S.Text(worthPanel, S.FONT_SMALL, "RIGHT")
+  worthPanel.total:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -10, 8)
+  local worthEmpty = S.Text(worthPanel, S.FONT_DISABLE, "CENTER")
+  worthEmpty:SetPoint("CENTER", worthPanel, "CENTER", 0, -8)
+  worthEmpty:SetWidth(WORTH_W - 24)
+  worthEmpty:SetHeight(32)
+  worthEmpty:SetWordWrap(true)
+  worthEmpty:SetText("Open your bags to record net worth")
+
+  local function layoutWorth()
+    local h = worthPanel:GetHeight() or 0
+    local fit = h > 0 and math.max(1, math.floor((h - 62) / WORTH_ROW_H)) or WROWS
+    local shown = math.min(#worthData, fit, WROWS)
+    for i, r in ipairs(wrows) do
+      local d = worthData[i]
+      r:SetShown(d ~= nil and i <= shown)
+    end
+    local hidden = #worthData - shown
+    worthPanel.totalLabel:SetText(hidden > 0 and ("TOTAL  +" .. hidden .. " more") or (#worthData > 0 and "TOTAL" or ""))
+  end
+  worthPanel:SetScript("OnSizeChanged", layoutWorth)
 
   chartPanel.total = S.Text(chartPanel, S.FONT, "RIGHT")
   chartPanel.total:SetPoint("TOPRIGHT", chartPanel, "TOPRIGHT", -10, -7)
@@ -182,6 +255,26 @@ function UI.CreateDeskPage(parent, ctx)
     chartPanel.title:SetText(("PROFIT CURVE  -  " .. rname):upper())
     local cum = series[#series] and series[#series].cum or 0
     chartPanel.total:SetText(#series > 0 and S.Signed(cum) or "")
+
+    -- Net worth per character
+    worthData = A.Wallet.PerChar(db, char, now)
+    local sum = 0
+    for i, r in ipairs(wrows) do
+      local d = worthData[i]
+      r.d, r.char = d, d and d.char
+      if d then
+        local names = {}
+        for _, w in ipairs(worthData) do names[#names + 1] = w.char end
+        r.name:SetText(A.Inventory.ShortName(d.char, names):match("^[^%-]+") or d.char)
+        r.val:SetText(U.CoinsShort(d.value))
+        local stale = now - d.t > WORTH_STALE
+        r:SetAlpha(stale and 0.5 or 1)
+      end
+    end
+    for _, d in ipairs(worthData) do sum = sum + d.value end
+    worthEmpty:SetShown(#worthData == 0)
+    worthPanel.total:SetText(#worthData > 0 and S.Color(U.CoinsShort(sum), "gold") or "")
+    layoutWorth()
 
     -- Top movers (watchlist, % change over the range)
     local ours = M.OurItems(db, now)

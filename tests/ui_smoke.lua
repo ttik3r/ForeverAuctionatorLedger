@@ -112,13 +112,24 @@ end
 -- Desk (default page)
 check(view.page == "desk", "default page should be desk, got " .. tostring(view.page))
 local t = visibleTexts()
-for _, label in ipairs({ "NET (30D)", "SOLD", "SALE RATE", "ON THE AH", "PROFIT CURVE", "TOP MOVERS", "RECENT ACTIVITY", "View all" }) do
+for _, label in ipairs({ "NET (30D)", "SOLD", "SALE RATE", "ON THE AH", "PROFIT CURVE", "TOP MOVERS", "NET WORTH", "RECENT ACTIVITY", "View all" }) do
   check(t:find(label, 1, true), "desk is missing the label " .. label)
 end
 local lines = 0
 for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end end
 check(lines > 20, "desk chart and sparklines drew too few lines: " .. lines)
 checkNoErrors("desk open")
+check(not t:find("Open your bags to record net worth", 1, true), "desk net worth box should list characters when data exists")
+do -- empty state
+  local db = A.DB.Get()
+  local g, w = db.gold, db.worth
+  db.gold, db.worth = {}, {}
+  view:Refresh()
+  check(visibleTexts():find("Open your bags to record net worth", 1, true), "desk net worth empty state missing")
+  db.gold, db.worth = g, w
+  view:Refresh()
+  checkNoErrors("desk net worth empty")
+end
 
 -- every nav page, in order
 for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" }, { "Desk", "desk" } }) do
