@@ -53,7 +53,8 @@ function AR.Months(db)
   for key, m in pairs(db.archive or {}) do
     local np = 0
     for _ in pairs(m.postings) do np = np + 1 end
-    out[#out + 1] = { key = key, sales = #m.sales, purchases = #m.purchases, failures = #m.failures, postings = np }
+    out[#out + 1] = { key = key, sales = #m.sales, purchases = #m.purchases, failures = #m.failures, postings = np,
+      other = #(m.other or {}) }
   end
   table.sort(out, function(a, b) return a.key < b.key end)
   return out
@@ -61,16 +62,45 @@ end
 
 -- Total archived record counts: { sales, purchases, failures, postings }.
 function AR.Counts(db)
-  local c = { sales = 0, purchases = 0, failures = 0, postings = 0 }
+  local c = { sales = 0, purchases = 0, failures = 0, postings = 0, other = 0 }
   for _, m in ipairs(AR.Months(db)) do
     for k in pairs(c) do c[k] = c[k] + m[k] end
   end
   return c
 end
 
+-- Other activity (db.other, see Ledger/Other.lua) archives into bucket.other the same way.
+local function archiveOther(db, cutoff)
+  local keep, n = {}, 0
+  for _, r in ipairs(db.other or {}) do
+    if r.t and r.t < cutoff then
+      local b = bucket(db, monthKey(r.t))
+      b.other = b.other or {}
+      table.insert(b.other, r)
+      n = n + 1
+    else
+      keep[#keep + 1] = r
+    end
+  end
+  if db.other then db.other = keep end
+  return n
+end
+
+-- Live and archived other-activity records, oldest first.
+function AR.OtherList(db)
+  local live = db.other or {}
+  if isEmpty(db) then return live end
+  local out = {}
+  for _, m in pairs(db.archive) do
+    for _, r in ipairs(m.other or {}) do out[#out + 1] = r end
+  end
+  for _, r in ipairs(live) do out[#out + 1] = r end
+  return out
+end
+
 -- Moves records older than `months` months (30 days each) into the archive. Returns the counts moved.
 function AR.Run(db, months, now)
-  local moved = { sales = 0, purchases = 0, failures = 0, postings = 0 }
+  local moved = { sales = 0, purchases = 0, failures = 0, postings = 0, other = 0 }
   months = tonumber(months)
   if not months or months <= 0 then return moved end
   local cutoff = now - months * MONTH
@@ -93,7 +123,8 @@ function AR.Run(db, months, now)
       moved.postings = moved.postings + 1
     end
   end
-  if moved.sales + moved.purchases + moved.failures + moved.postings > 0 then
+  moved.other = archiveOther(db, cutoff)
+  if moved.sales + moved.purchases + moved.failures + moved.postings + moved.other > 0 then
     version = version + 1
     if A.Data and A.Data.Changed then A.Data.Changed() end
   end
@@ -103,17 +134,19 @@ end
 -- Moves the records of one month ("YYYY-MM"), or of every month when key is nil, back into the
 -- live lists. Returns the counts moved.
 function AR.Restore(db, key)
-  local moved = { sales = 0, purchases = 0, failures = 0, postings = 0 }
+  local moved = { sales = 0, purchases = 0, failures = 0, postings = 0, other = 0 }
   for k, m in pairs(db.archive or {}) do
     if key == nil or key == k then
       for _, name in ipairs(AR.LISTS) do
         for _, r in ipairs(m[name]) do table.insert(db[name], r); moved[name] = moved[name] + 1 end
       end
       for id, p in pairs(m.postings) do db.postings[id] = p; moved.postings = moved.postings + 1 end
+      db.other = db.other or {}
+      for _, r in ipairs(m.other or {}) do table.insert(db.other, r); moved.other = moved.other + 1 end
       db.archive[k] = nil
     end
   end
-  if moved.sales + moved.purchases + moved.failures + moved.postings > 0 then
+  if moved.sales + moved.purchases + moved.failures + moved.postings + moved.other > 0 then
     version = version + 1
     if A.Data and A.Data.Changed then A.Data.Changed() end
   end
