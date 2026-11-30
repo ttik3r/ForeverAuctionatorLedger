@@ -55,6 +55,7 @@ local function sourceOf(r)
   local s = r.source
   if type(s) ~= "table" or type(s.character) ~= "string" then return nil end
   local realm = type(s.realm) == "string" and s.realm or "Unknown"
+  realm = A.Util.RulesetName(realm) or realm
   return s.character .. "-" .. realm, realm .. "-" .. (type(s.faction) == "string" and s.faction or "Neutral"), s
 end
 

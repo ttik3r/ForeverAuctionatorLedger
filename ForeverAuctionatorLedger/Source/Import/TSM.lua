@@ -185,6 +185,7 @@ function T.Map(text, kindHint)
       qty, price = math.floor(qty), math.floor(price or 0)
       local char = charOf(get("player"))
       local realm = char:match("%-(.+)$") or "Unknown"
+      realm = A.Util.RulesetName(realm) or realm
       local house = realm .. "-" .. (UnitFactionGroup and UnitFactionGroup("player") or "Neutral")
       local name = itemName(item)
       local base = table.concat({ "tsm", kind, t, item.itemID or name, qty, price, char }, "|")
