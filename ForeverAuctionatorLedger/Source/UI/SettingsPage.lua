@@ -487,6 +487,18 @@ local function buildSections(add)
     b:note("Archived records stay in the totals, lists and charts; they only leave the lists the recorder works on.")
     b:button("Restore archived records", function() A.Archive.Restore(A.DB.Get()) end)
     b:note("Export CSV: use the CSV button in the window's top bar.")
+    b:note("Export string: records and settings as one copyable text (also /ahl export). Import merges or replaces, after a safety copy (/ahl import string).")
+    b:button("Export string...", function()
+      local str = A.Export.Build(A.DB.Get(), time())
+      UI.ShowExport(str, "Export string (Ctrl+C to copy)")
+    end)
+    b:button("Import string...", function() UI.ShowDataImport() end)
+    local sizes = b:text("Saved data size: press Measure.", S.FONT_SMALL, 2, CONTENT_W - 4, C.muted)
+    b.y = b.y - 100
+    b:button("Measure saved data size", function()
+      sizes:SetText("Estimated SavedVariables size (a sample of each part, not exact):\n" ..
+        table.concat(A.Export.SizeLines(A.Export.Size(A.DB.Get(), AHLEDGER_BAK)), "\n"))
+    end)
     b:button("Erase all records", function() StaticPopup_Show("AHLEDGER_ERASE_ALL") end)
   end)
 end

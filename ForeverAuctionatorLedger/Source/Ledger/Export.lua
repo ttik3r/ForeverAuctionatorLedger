@@ -1,0 +1,514 @@
+-- Export / import strings and the saved-data size estimate. Pure Lua, offline testable.
+--   AHLX1:<adler32 hex>:<payload length>:<base64 payload>
+-- The payload is a compact text serialisation of the record lists, archive, settings, tags, sniper list,
+-- cost overrides and import keys (not candles, inventory, gold or recipes). Repeated strings (field names,
+-- item names, characters) go into a dictionary once. Parsing is hand written: a pasted string is never run as code.
+local A = AHLedger
+local X = {}
+A.Export = X
+
+X.VERSION = 1
+X.PREFIX = "AHLX"
+X.KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "archive",
+  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports" }
+local LISTS = { "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" } -- time-ordered record lists
+
+-- ## Serialisation ----------------------------------------------------------------
+
+local function isSeq(t, n)
+  if n == 0 then return false end
+  return #t == n and t[1] ~= nil
+end
+
+local function count(t) local n = 0; for _ in pairs(t) do n = n + 1 end; return n end
+
+local function tally(v, freq)
+  local tv = type(v)
+  if tv == "string" then
+    if #v >= 3 then freq[v] = (freq[v] or 0) + 1 end
+  elseif tv == "table" then
+    for k, x in pairs(v) do tally(k, freq); tally(x, freq) end
+  end
+end
+
+local function numStr(v)
+  if v ~= v or v == math.huge or v == -math.huge then return "0" end
+  if v == math.floor(v) and v > -1e15 and v < 1e15 then return string.format("%d", v) end
+  return string.format("%.17g", v)
+end
+
+local function write(v, dict, out)
+  local tv = type(v)
+  if tv == "number" then out[#out + 1] = "n" .. numStr(v) .. ";"
+  elseif tv == "boolean" then out[#out + 1] = v and "T" or "F"
+  elseif tv == "string" then
+    local i = dict[v]
+    if i then out[#out + 1] = "r" .. i .. ";" else out[#out + 1] = "s" .. #v .. ":" .. v end
+  elseif tv == "table" then
+    local n = count(v)
+    if isSeq(v, n) then
+      out[#out + 1] = "["
+      for i = 1, n do write(v[i], dict, out) end
+      out[#out + 1] = "]"
+    else
+      out[#out + 1] = "{"
+      for k, x in pairs(v) do
+        local tk, tx = type(k), type(x)
+        if (tk == "number" or tk == "string") and (tx == "number" or tx == "string" or tx == "boolean" or tx == "table") then
+          write(k, dict, out); write(x, dict, out)
+        end
+      end
+      out[#out + 1] = "}"
+    end
+  end
+end
+
+-- value -> payload text
+function X.Serialize(value)
+  local freq, dict, list = {}, {}, {}
+  tally(value, freq)
+  for s, n in pairs(freq) do if n >= 2 then list[#list + 1] = s end end
+  table.sort(list, function(a, b) if freq[a] ~= freq[b] then return freq[a] > freq[b] end; return a < b end)
+  local out = { "D" .. #list .. ";" }
+  for i, s in ipairs(list) do dict[s] = i; out[#out + 1] = "s" .. #s .. ":" .. s end
+  write(value, dict, out)
+  return table.concat(out)
+end
+
+local MAX_DEPTH = 40
+
+-- payload text -> value, or nil, reason
+function X.Deserialize(text)
+  local pos, dict = 1, {}
+  local function fail(why) error({ why = why }, 0) end
+  local function num(stop)
+    local e = text:find(stop, pos, true)
+    if not e then fail("truncated data") end
+    local v = tonumber(text:sub(pos, e - 1))
+    if not v then fail("bad number") end
+    pos = e + 1
+    return v
+  end
+  local read
+  local function str()
+    local e = text:find(":", pos, true)
+    if not e then fail("truncated data") end
+    local len = tonumber(text:sub(pos, e - 1))
+    if not len or len < 0 or len ~= math.floor(len) or e + len > #text then fail("bad string length") end
+    local s = text:sub(e + 1, e + len)
+    pos = e + len + 1
+    return s
+  end
+  function read(depth)
+    if depth > MAX_DEPTH then fail("nested too deep") end
+    local c = text:sub(pos, pos)
+    pos = pos + 1
+    if c == "n" then return num(";")
+    elseif c == "T" then return true
+    elseif c == "F" then return false
+    elseif c == "s" then return str()
+    elseif c == "r" then
+      local i = num(";")
+      if not dict[i] then fail("bad dictionary reference") end
+      return dict[i]
+    elseif c == "[" then
+      local t, n = {}, 0
+      while text:sub(pos, pos) ~= "]" do
+        if pos > #text then fail("truncated data") end
+        n = n + 1; t[n] = read(depth + 1)
+      end
+      pos = pos + 1
+      return t
+    elseif c == "{" then
+      local t = {}
+      while text:sub(pos, pos) ~= "}" do
+        if pos > #text then fail("truncated data") end
+        local k = read(depth + 1)
+        if type(k) ~= "number" and type(k) ~= "string" then fail("bad key") end
+        t[k] = read(depth + 1)
+      end
+      pos = pos + 1
+      return t
+    end
+    fail("unexpected character at " .. (pos - 1))
+  end
+  local ok, res = pcall(function()
+    if text:sub(1, 1) ~= "D" then fail("not an export payload") end
+    pos = 2
+    local n = num(";")
+    for i = 1, n do
+      if text:sub(pos, pos) ~= "s" then fail("bad dictionary") end
+      pos = pos + 1
+      dict[i] = str()
+    end
+    local v = read(0)
+    if pos <= #text then fail("trailing data") end
+    return v
+  end)
+  if ok then return res end
+  return nil, type(res) == "table" and res.why or tostring(res)
+end
+
+-- ## Checksum and base64 ----------------------------------------------------------
+
+function X.Adler32(s)
+  local a, b = 1, 0
+  for i = 1, #s do
+    a = (a + s:byte(i)) % 65521
+    b = (b + a) % 65521
+  end
+  return b * 65536 + a
+end
+
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64CHARS, B64REV = {}, {}
+for i = 1, 64 do B64CHARS[i - 1] = B64:sub(i, i); B64REV[B64:byte(i)] = i - 1 end
+
+function X.Base64Encode(s)
+  local out, n = {}, 0
+  for i = 1, #s, 3 do
+    local b1, b2, b3 = s:byte(i, i + 2)
+    local v = b1 * 65536 + (b2 or 0) * 256 + (b3 or 0)
+    local c1, c2 = math.floor(v / 262144), math.floor(v / 4096) % 64
+    local c3, c4 = math.floor(v / 64) % 64, v % 64
+    n = n + 1
+    out[n] = B64CHARS[c1] .. B64CHARS[c2] .. (b2 and B64CHARS[c3] or "=") .. (b3 and B64CHARS[c4] or "=")
+  end
+  return table.concat(out)
+end
+
+function X.Base64Decode(s)
+  s = s:gsub("%s", "")
+  if #s % 4 ~= 0 or s:find("[^%w%+/=]") or s:find("=", 1, true) and not s:find("^[^=]*=?=?$") then return nil, "bad base64" end
+  local out, n = {}, 0
+  for i = 1, #s, 4 do
+    local a, b, c, d = s:byte(i, i + 3)
+    local v1, v2 = B64REV[a], B64REV[b]
+    local v3, v4 = c ~= 61 and B64REV[c] or 0, d ~= 61 and B64REV[d] or 0
+    if not (v1 and v2 and v3 and v4) then return nil, "bad base64" end
+    local v = v1 * 262144 + v2 * 4096 + v3 * 64 + v4
+    local chunk = string.char(math.floor(v / 65536), math.floor(v / 256) % 256, v % 256)
+    if d == 61 then chunk = c == 61 and chunk:sub(1, 1) or chunk:sub(1, 2) end
+    n = n + 1; out[n] = chunk
+  end
+  return table.concat(out)
+end
+
+-- ## Export -----------------------------------------------------------------------
+
+-- The export string of a db, and the data table it holds.
+function X.Build(db, now)
+  local data = {}
+  for _, k in ipairs(X.KEYS) do if db[k] ~= nil then data[k] = db[k] end end
+  local counts = A.DB.Counts(db)
+  local payload = X.Serialize({ v = X.VERSION, t = now or time(), counts = counts, data = data })
+  return string.format("%s%d:%08x:%d:%s", X.PREFIX, X.VERSION, X.Adler32(payload), #payload, X.Base64Encode(payload)), counts
+end
+
+-- Check an export string. Returns { t, counts, data } or nil, reason.
+function X.Parse(str)
+  if type(str) ~= "string" then return nil, "nothing to import" end
+  str = str:gsub("%s", "")
+  local ver, sum, len, body = str:match("^" .. X.PREFIX .. "(%d+):(%x+):(%d+):(.*)$")
+  if not ver then return nil, "this is not a Forever Auctionator Ledger export string" end
+  ver = tonumber(ver)
+  if ver ~= X.VERSION then
+    return nil, string.format("export version %d is not supported (this addon reads version %d)", ver, X.VERSION)
+  end
+  local payload, why = X.Base64Decode(body)
+  if not payload then return nil, "the string is damaged (" .. why .. ")" end
+  if #payload ~= tonumber(len) or string.format("%08x", X.Adler32(payload)) ~= sum:lower() then
+    return nil, "the checksum does not match: the string is cut off or changed"
+  end
+  local v, err = X.Deserialize(payload)
+  if type(v) ~= "table" or type(v.data) ~= "table" then return nil, "the string is damaged (" .. tostring(err or "no data") .. ")" end
+  return v
+end
+
+-- ## Merge ------------------------------------------------------------------------
+
+-- Canonical text of a record without its local links (id, postingId, import log id, posting state),
+-- the identity two copies of one record share.
+local function canon(v, out)
+  local tv = type(v)
+  if tv == "table" then
+    local keys = {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b)
+      local ta, tb = type(a), type(b)
+      if ta ~= tb then return ta < tb end
+      return a < b
+    end)
+    out[#out + 1] = "{"
+    for _, k in ipairs(keys) do out[#out + 1] = tostring(k) .. "="; canon(v[k], out); out[#out + 1] = "," end
+    out[#out + 1] = "}"
+  else
+    out[#out + 1] = tostring(v)
+  end
+end
+local SKIP = { id = true, postingId = true, imp = true }
+local function identity(rec, isPosting)
+  local out = {}
+  local keys = {}
+  for k in pairs(rec) do if not SKIP[k] and not (isPosting and k == "state") then keys[#keys + 1] = k end end
+  table.sort(keys)
+  for _, k in ipairs(keys) do out[#out + 1] = k .. "="; canon(rec[k], out); out[#out + 1] = "," end
+  return table.concat(out)
+end
+
+-- every record of one kind in a db, live then each archive month: fn(rec, month or nil)
+local function eachOf(db, name, fn)
+  local live = db[name]
+  if name == "postings" then
+    for _, r in pairs(live or {}) do fn(r) end
+    for key, m in pairs(db.archive or {}) do for _, r in pairs(m.postings or {}) do fn(r, key) end end
+    return
+  end
+  for _, r in ipairs(live or {}) do fn(r) end
+  for key, m in pairs(db.archive or {}) do for _, r in ipairs(m[name] or {}) do fn(r, key) end end
+end
+
+local function bucket(db, key)
+  db.archive = db.archive or {}
+  local m = db.archive[key]
+  if not m then
+    m = { sales = {}, purchases = {}, failures = {}, postings = {} }
+    db.archive[key] = m
+  end
+  return m
+end
+
+-- Merge imported data into the live db. A record already present (same fields apart from its local id and
+-- links) is skipped; the rest are added with fresh ids when theirs are taken, and posting links follow.
+-- Settings, cost overrides, tags, sniper entries and import keys only add what is missing.
+-- Returns { added = { [list] = n }, skipped = n, total = n }.
+function X.Merge(db, data)
+  local res = { added = {}, skipped = 0, total = 0 }
+  local used, maxId = {}, 0
+  for _, name in ipairs({ "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" }) do
+    eachOf(db, name, function(r) if type(r.id) == "number" then used[r.id] = true; if r.id > maxId then maxId = r.id end end end)
+  end
+  db.nextId = math.max(tonumber(db.nextId) or 1, maxId + 1)
+  local function alloc(id)
+    if type(id) == "number" and not used[id] then
+      used[id] = true
+      if id >= db.nextId then db.nextId = id + 1 end
+      return id
+    end
+    local n
+    repeat n = A.DB.NextId() until not used[n]
+    used[n] = true
+    return n
+  end
+
+  local arch = type(data.archive) == "table" and data.archive or {}
+  local months = {}
+  for key in pairs(arch) do months[#months + 1] = key end
+  table.sort(months)
+  -- incoming records of one kind, archive months first: fn(rec, month or nil)
+  local function incoming(name, fn)
+    for _, key in ipairs(months) do
+      local m = arch[key]
+      if type(m) == "table" then
+        if name == "postings" then
+          for _, r in pairs(type(m.postings) == "table" and m.postings or {}) do if type(r) == "table" then fn(r, key) end end
+        else
+          for _, r in ipairs(type(m[name]) == "table" and m[name] or {}) do if type(r) == "table" then fn(r, key) end end
+        end
+      end
+    end
+    local live = data[name]
+    if type(live) == "table" then
+      if name == "postings" then for _, r in pairs(live) do if type(r) == "table" then fn(r) end end
+      else for _, r in ipairs(live) do if type(r) == "table" then fn(r) end end end
+    end
+  end
+  local function tally(name, n) res.added[name] = (res.added[name] or 0) + n; res.total = res.total + n end
+
+  -- postings first: their new ids map the links of sales and failures
+  local idmap = {}
+  do
+    local have = {}
+    eachOf(db, "postings", function(r)
+      local base = identity(r, true)
+      have[base] = have[base] or {}
+      table.insert(have[base], r.id)
+    end)
+    local occ = {}
+    local order = {}
+    incoming("postings", function(r, key) order[#order + 1] = { r = r, key = key } end)
+    table.sort(order, function(a, b) -- deterministic: by time, then old id
+      if (a.r.t or 0) ~= (b.r.t or 0) then return (a.r.t or 0) < (b.r.t or 0) end
+      return (tonumber(a.r.id) or 0) < (tonumber(b.r.id) or 0)
+    end)
+    for _, e in ipairs(order) do
+      local r = e.r
+      local base = identity(r, true)
+      occ[base] = (occ[base] or 0) + 1
+      local existing = have[base] and have[base][occ[base]]
+      if existing then
+        if r.id ~= nil then idmap[r.id] = existing end
+        res.skipped = res.skipped + 1
+      else
+        local old = r.id
+        r.imp = nil
+        r.id = alloc(old)
+        if old ~= nil then idmap[old] = r.id end
+        if e.key then bucket(db, e.key).postings[r.id] = r else db.postings[r.id] = r end
+        tally("postings", 1)
+      end
+    end
+  end
+
+  local touched = {}
+  for _, name in ipairs(LISTS) do
+    local have, occ = {}, {}
+    eachOf(db, name, function(r) local b = identity(r); have[b] = (have[b] or 0) + 1 end)
+    incoming(name, function(r, key)
+      local base = identity(r)
+      occ[base] = (occ[base] or 0) + 1
+      if occ[base] <= (have[base] or 0) then res.skipped = res.skipped + 1; return end
+      r.imp = nil
+      if r.id ~= nil then r.id = alloc(r.id) end
+      if r.postingId ~= nil then r.postingId = idmap[r.postingId] end
+      local dest
+      if key and (name == "sales" or name == "purchases" or name == "failures" or name == "other" or name == "loot") then
+        local m = bucket(db, key)
+        m[name] = m[name] or {}
+        dest = m[name]
+      else
+        db[name] = db[name] or {}
+        dest = db[name]
+        touched[name] = true
+      end
+      dest[#dest + 1] = r
+      tally(name, 1)
+    end)
+  end
+  if A.Query then for name in pairs(touched) do A.Query.SortByTime(db[name]) end end
+  for key, m in pairs(db.archive or {}) do
+    if A.Query and type(m) == "table" then for _, name in ipairs(LISTS) do if m[name] then A.Query.SortByTime(m[name]) end end end
+  end
+
+  -- keyed extras: only what is missing
+  local function fill(name)
+    if type(data[name]) ~= "table" then return end
+    db[name] = db[name] or {}
+    for k, v in pairs(data[name]) do if db[name][k] == nil then db[name][k] = v end end
+  end
+  fill("settings"); fill("costOverrides"); fill("importedKeys")
+  if type(data.tags) == "table" then
+    db.tags = db.tags or {}
+    for tag, items in pairs(data.tags) do
+      if type(items) == "table" then
+        db.tags[tag] = db.tags[tag] or {}
+        for k, v in pairs(items) do if db.tags[tag][k] == nil then db.tags[tag][k] = v end end
+      end
+    end
+  end
+  if type(data.sniper) == "table" then
+    db.sniper = db.sniper or {}
+    local seen = {}
+    for _, e in ipairs(db.sniper) do seen[tostring(e.itemID) .. "|" .. tostring(e.mode)] = true end
+    for _, e in ipairs(data.sniper) do
+      local k = type(e) == "table" and (tostring(e.itemID) .. "|" .. tostring(e.mode))
+      if k and not seen[k] then seen[k] = true; db.sniper[#db.sniper + 1] = e end
+    end
+  end
+  return res
+end
+
+-- Import a string. mode "merge" adds what is missing, "replace" swaps the records and settings for the
+-- string's. A safety copy is taken first (`/ahl restore safety` undoes it). Returns a result table or nil, reason.
+function X.Import(str, mode)
+  local p, why = X.Parse(str)
+  if not p then return nil, why end
+  A.DB.Safety("before import")
+  local res
+  if mode == "replace" then
+    A.DB.ApplyData(p.data)
+    res = { replaced = true, counts = A.DB.Counts(A.DB.Get()) }
+  else
+    res = X.Merge(A.DB.Get(), p.data)
+  end
+  if A.Archive and A.Archive.Invalidate then A.Archive.Invalidate() end
+  if A.Data and A.Data.Changed then A.Data.Changed() end
+  return res
+end
+
+function X.Describe(res)
+  if res.replaced then return string.format("replaced the ledger: %d records now", res.counts.total) end
+  local parts = {}
+  for _, name in ipairs({ "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" }) do
+    if res.added[name] then parts[#parts + 1] = res.added[name] .. " " .. name end
+  end
+  return string.format("added %s; %d already present", #parts > 0 and table.concat(parts, ", ") or "nothing", res.skipped)
+end
+
+-- ## Size estimate ----------------------------------------------------------------
+
+-- Bytes the SavedVariables file spends on a value, estimated from a sample of each table's entries
+-- (at most SAMPLE per table, spread evenly through arrays) times its size. Cheap: no serialisation.
+local SAMPLE = 12
+
+local function estimate(v, depth)
+  local tv = type(v)
+  if tv == "string" then return #v + 2 end
+  if tv == "number" then return 6 end
+  if tv == "boolean" then return 5 end
+  if tv ~= "table" then return 0 end
+  local n = count(v)
+  if n == 0 then return 2 end
+  local k = math.min(n, SAMPLE)
+  local sum = 0
+  local function one(key, val)
+    local ksize = type(key) == "string" and (#key + 6) or 0 -- ["key"] =
+    sum = sum + depth + 3 + ksize + estimate(val, depth + 1)
+  end
+  if isSeq(v, n) then
+    for j = 1, k do local i = math.floor(1 + (j - 1) * n / k); one(i, v[i]) end
+  else
+    local j = 0
+    for key, val in pairs(v) do
+      one(key, val); j = j + 1
+      if j >= k then break end
+    end
+  end
+  return math.floor(sum / k * n) + depth + 4
+end
+X.Estimate = estimate
+
+local RECORD_KEYS = { "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "soldNotices",
+  "seenMail", "importedKeys", "imports", "pendingPurchase" }
+local PART_KEYS = { candles = true, candlesBW = true, archive = true }
+for _, k in ipairs(RECORD_KEYS) do PART_KEYS[k] = true end
+
+-- Estimated bytes per part: { records, candles, candlesBW, archive, backups, rest, total }.
+function X.Size(db, bak)
+  db = db or {}
+  local s = { records = 0, candles = estimate(db.candles, 1), candlesBW = estimate(db.candlesBW, 1),
+    archive = estimate(db.archive, 1), backups = estimate(bak or {}, 1), rest = 0 }
+  for _, k in ipairs(RECORD_KEYS) do if db[k] ~= nil then s.records = s.records + estimate(db[k], 1) end end
+  for k, v in pairs(db) do if not PART_KEYS[k] then s.rest = s.rest + estimate(v, 1) + #tostring(k) + 8 end end
+  s.total = s.records + s.candles + s.candlesBW + s.archive + s.backups + s.rest
+  return s
+end
+
+function X.Bytes(n)
+  if n >= 1048576 then return string.format("%.1f MB", n / 1048576) end
+  if n >= 1024 then return string.format("%.0f KB", n / 1024) end
+  return n .. " B"
+end
+
+-- Lines for the Settings readout and /ahl size.
+function X.SizeLines(s)
+  return {
+    "Records: ~" .. X.Bytes(s.records),
+    "Price candles: ~" .. X.Bytes(s.candles),
+    "Blackwater candles: ~" .. X.Bytes(s.candlesBW),
+    "Archive: ~" .. X.Bytes(s.archive),
+    "Backups: ~" .. X.Bytes(s.backups),
+    "Other (settings, inventory, gold, recipes): ~" .. X.Bytes(s.rest),
+    "Total: ~" .. X.Bytes(s.total),
+  }
+end

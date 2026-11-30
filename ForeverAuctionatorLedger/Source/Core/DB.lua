@@ -413,23 +413,29 @@ function DB.BackupInfo()
   return out
 end
 
--- Replace the ledger's records and settings with a backup. Current data goes to the safety slot first
--- (when restoring the previous-session copy). Price candles, inventory, gold and recipes stay.
-function DB.Restore(which)
-  local e = DB.BackupInfo()[which]
-  if not e then return false end
-  if which ~= "safety" then DB.Safety("before restore") end
+-- Replace the ledger's records and settings with a data table (a backup's data, an import string's data).
+-- Price candles, inventory, gold and recipes stay. The caller takes the safety copy first.
+function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
   for _, k in ipairs({ "candles", "candlesBW", "gold", "inv", "worth", "recipes", "sessionStart", "lastSessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
-  for k, v in pairs(e.data) do AHLEDGER_DB[k] = deepCopy(v) end
+  for k, v in pairs(data) do AHLEDGER_DB[k] = deepCopy(v) end
   migrate(AHLEDGER_DB)
   DB.blank = nil
   DB.ready = true
   writeMeta(AHLEDGER_DB)
   if A.Data then A.Data.Changed() end
+end
+
+-- Replace the ledger's records and settings with a backup. Current data goes to the safety slot first
+-- (when restoring the previous-session copy).
+function DB.Restore(which)
+  local e = DB.BackupInfo()[which]
+  if not e then return false end
+  if which ~= "safety" then DB.Safety("before restore") end
+  DB.ApplyData(e.data)
   return true
 end
 

@@ -89,7 +89,14 @@ local function handler(msg)
     elseif arg == "tsm" then A.UI.ShowTSMImport()
     elseif arg == "auctionator" then A.AuctionatorPosts.Run()
     elseif arg == "undo" then A.ImportLog.UndoAndReport(A.DB.Get())
-    else A.Print("/ahl import journalator | tsm | auctionator | undo") end
+    elseif arg == "string" then A.UI.ShowDataImport()
+    else A.Print("/ahl import journalator | tsm | auctionator | string | undo") end
+  elseif cmd == "export" then
+    local str, counts = A.Export.Build(A.DB.Get(), time())
+    A.Print(string.format("export string: %d records, %d characters. Copy it from the window (Ctrl+C).", counts.total, #str))
+    A.UI.ShowExport(str, "Export string (Ctrl+C to copy)")
+  elseif cmd == "size" then
+    for _, line in ipairs(A.Export.SizeLines(A.Export.Size(A.DB.Get(), AHLEDGER_BAK))) do A.Print(line) end
   elseif cmd == "add" then
     local kind, rest = arg:match("^(%S+)%s+(.+)$")
     if not (kind and A.Manual.LIST[kind]) then
@@ -193,7 +200,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler
