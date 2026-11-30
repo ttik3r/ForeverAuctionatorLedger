@@ -1271,6 +1271,26 @@ do
   PH.Refresh()
   checkNoErrors("profession helper disabled")
   A.UI.Settings().profHelper = nil
+  -- line toggles
+  local st = { everSold = true, sold7 = 5, rate = 0.5, lastSoldT = time() - 60, lastSoldUnit = 1000,
+    profit = 500, matCost = 100, market = 2000, listed = 3 }
+  local function texts(lines) local o = {} for _, l in ipairs(PH.Format(st, false, lines)) do o[#o + 1] = l[1] end return table.concat(o, "|") end
+  local L = PH.Lines({})
+  check(L.profit == false and L.sales and L.last and L.market and L.listed and L.tag, "profLines defaults")
+  check(not texts(L):find("Real profit"), "profit shown by default")
+  check(texts(L):find("Sold 7 days") and texts(L):find("Last sold") and texts(L):find("Market value") and texts(L):find("Listed"), "default lines missing")
+  L = PH.Lines({ profLines = { profit = true } })
+  check(texts(L):find("Real profit"), "profit not shown when enabled")
+  for _, key in ipairs({ "sales", "last", "market", "listed" }) do
+    local l = PH.Lines({ profLines = { [key] = false } })
+    check(#PH.Format(st, false, l) == 3, "line toggle ignored: " .. key)
+  end
+  check(PH.Lines({ profLines = { sales = "x" } }).sales == true, "non-boolean profLines value used")
+  check(#PH.Format({}, false, PH.Lines(nil)) == 0, "format of empty stats not empty")
+  A.UI.Settings().profLines = { sales = false, last = false, market = false, listed = false, tag = false }
+  PH.Refresh()
+  checkNoErrors("profession helper all lines off")
+  A.UI.Settings().profLines = nil
   PH.Reset(); C_TradeSkillUI = nil
   pf:Hide(); ProfessionsFrame = nil
 end

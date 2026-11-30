@@ -50,18 +50,25 @@ function Body:label(str, h)
   return fs
 end
 
-function Body:check(label, get, set)
+function Body:check(label, get, set, enabled, indent)
   local cb = CreateFrame("CheckButton", nil, self.f, "UICheckButtonTemplate")
   cb:SetSize(24, 24)
-  cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", -2, self.y)
-  cb:SetHitRectInsets(0, -(CONTENT_W - 24), 0, 0)
+  indent = indent or 0
+  cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", -2 + indent, self.y)
+  cb:SetHitRectInsets(0, -(CONTENT_W - 24 - indent), 0, 0)
   local fs = S.Text(self.f, S.FONT, "LEFT")
   fs:SetWordWrap(true)
   fs:SetWidth(CONTENT_W - 30)
-  fs:SetPoint("TOPLEFT", self.f, "TOPLEFT", 26, self.y - 5)
+  fs:SetPoint("TOPLEFT", self.f, "TOPLEFT", 26 + indent, self.y - 5)
   fs:SetText(label)
   cb:SetScript("OnClick", function(self2) set(self2:GetChecked() and true or false); self.refresh() end)
-  self.reg(function() cb:SetChecked(get() and true or false) end)
+  self.reg(function()
+    cb:SetChecked(get() and true or false)
+    if enabled then
+      local on = enabled() and true or false
+      cb:SetEnabled(on); cb:SetAlpha(on and 1 or 0.45); fs:SetAlpha(on and 1 or 0.45)
+    end
+  end)
   self.y = self.y - math.max(28, fs:GetStringHeight() + 12)
   return cb
 end
@@ -258,10 +265,24 @@ local function buildSections(add)
     head:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, b.y)
     head:SetText("Game profession window")
     b.y = b.y - 22
-    b:note("Adds a Ledger block with prices and profit to the client's own profession window.")
+    b:note("Adds a compact Ledger section (sales, market value, verdict) to the client's own profession window. Choose its lines below.")
     b:check("Show Ledger in profession window",
       function() return st().profHelper ~= false end,
       function(v) st().profHelper = v; if UI.ProfHelper then UI.ProfHelper.Refresh() end end)
+    -- Per-line switches; greyed out while the window block is off.
+    local PHx = UI.ProfHelper
+    for _, d in ipairs(PHx and PHx.LINES or {}) do
+      local key = d[1]
+      b:check(d[2],
+        function() return PHx.Lines(st())[key] end,
+        function(v)
+          local s = st()
+          s.profLines = type(s.profLines) == "table" and s.profLines or {}
+          s.profLines[key] = v
+          PHx.Refresh()
+        end,
+        function() return st().profHelper ~= false end, 18)
+    end
   end)
 
   -- Tooltips --------------------------------------------------------------------
