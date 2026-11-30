@@ -126,6 +126,7 @@ function M.Scan()
   for k, t in pairs(seen) do
     if now - t > PRUNE then seen[k] = nil end
   end
+  A.Match.MarkLost(now)
 end
 
 A.Events.Register("MAIL_INBOX_UPDATE", M.Scan)

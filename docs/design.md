@@ -26,7 +26,7 @@ Robustness (AHL-50): every string parsed from chat, mail or loot text passes `Ut
 
 Mass openers (Postal, TSM): `Recorder/Mail.lua` hooks `TakeInboxMoney`, `TakeInboxItem`, `AutoLootMailItem` and `DeleteInboxItem` (global and `C_Mail`, wherever they exist) and scans the whole inbox before the take goes through, once per burst; mail dedupe makes repeated scans harmless.
 
-Matching: postings stay "open" until sold, expired or cancelled. Mail is matched to the oldest open posting of the same item, character and quantity; partial commodity sales split the posting. Unmatched mail is still recorded, with unknown deposit.
+Matching: postings stay "open" until sold, expired or cancelled. Mail is matched to the oldest open posting of the same item, character and quantity; partial commodity sales split the posting. Unmatched mail is still recorded, with unknown deposit. A posting still open after its duration + 30 days (mail is kept 30 days) can no longer produce mail: `Match.MarkLost` (at login and after every mail scan) sets it to state `lost`, leaves it out of "On the AH" and `OpenListings`, and records an expiry (`lost = true`, outcome unknown) whose `depositLost` is the deposit of the remaining units, since a deposit only comes back on a sale. Postings without a known duration are left alone. Lost postings archive like finished ones. "Buyer found" chat notices (`soldNotices`) are kept 31 days so a late mailbox open still gets the exact sale time.
 
 ### 2. Profit and loss
 - Net per sale = gross − AH cut − deposit for that sale's posting share.
