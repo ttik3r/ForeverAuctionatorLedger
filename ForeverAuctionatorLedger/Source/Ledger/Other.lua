@@ -2,7 +2,9 @@
 -- sales/purchases/repairs, flight costs and trainer costs.
 -- Pure helpers (no frames, no Blizzard calls) so they test offline; Recorder/OtherGold.lua feeds them.
 -- Records: AHLEDGER_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?} }
--- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "repair" | "taxi" | "trainer".
+-- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "repair" | "taxi" | "trainer" | "transfer".
+-- "transfer" is never stored: Kind() reports it for a mail or trade whose counterparty is one of your own
+-- characters (gold moving between your characters is not income). Net worth is unaffected.
 local A = AHLedger
 local U = A.Util
 local O = {}
@@ -17,12 +19,62 @@ O.KINDS = {
   { key = "repair", label = "Repairs", color = "orange" },
   { key = "taxi", label = "Taxis", color = "accent" },
   { key = "trainer", label = "Trainers", color = "red" },
+  { key = "transfer", label = "Transfers", color = "grey" },
 }
 O.KIND_LABEL = {}
 for _, k in ipairs(O.KINDS) do O.KIND_LABEL[k.key] = k.label end
 
 O.WINDOW = 10 -- seconds: quest fallback attribution, trade complete/close pairing, dedupe memory
 O.LOOT_WINDOW = 1.5 -- seconds: chat money line vs loot slot of the same amount
+
+-- ## Own characters --------------------------------------------------------------------------
+
+-- Bare lowercase name of a character key or sender ("Name-Realm", "Name-", "Name" -> "name").
+local function bare(name)
+  if type(name) ~= "string" then return nil end
+  local n = name:match("^([^%-]*)") or name
+  return n ~= "" and n:lower() or nil
+end
+
+-- Set of your own characters' bare lowercase names, from db.gold / inv / worth keys and the ignored list.
+function O.OwnSet(db)
+  local set = {}
+  for _, t in ipairs({ "gold", "inv", "worth" }) do
+    for c in pairs((db and db[t]) or {}) do set[bare(c) or ""] = true end
+  end
+  for c in pairs(((db and db.settings) or {}).ignoredChars or {}) do set[bare(c) or ""] = true end
+  set[""] = nil
+  return set
+end
+
+-- True when name (bare or Name-Realm, any case) is one of your own characters. `set` = a prebuilt OwnSet.
+function O.IsOwn(name, set)
+  local n = bare(name)
+  if not n then return false end
+  set = set or O.OwnSet(A.DB.Get())
+  return set[n] == true
+end
+
+-- Name behind a mail or trade record's source: "Bob: subject", "COD to Bob: s", "To Bob: s", "Bob".
+-- Postage ("Postage to Bob") has none: it stays mail.
+local function counterparty(source)
+  if type(source) ~= "string" or source:find("^Postage to ") then return nil end
+  -- Forever names can have two parts ("Aldric Stonehand"), so take everything up to the colon.
+  local n = source:match("^COD to ([^:]+)") or source:match("^To ([^:]+)") or source:match("^([^:]+)")
+  return n and (n:gsub("^%s+", ""):gsub("%s+$", "")) or nil
+end
+
+-- Effective kind of a record (pure, idempotent): "transfer" for own-character mail and trades, else its kind.
+function O.Kind(r, set)
+  if r.kind == "transfer" then return "transfer" end
+  if r.kind ~= "mail" and r.kind ~= "trade" then return r.kind end
+  return O.IsOwn(counterparty(r.source), set) and "transfer" or r.kind
+end
+
+-- settings.includeTransfers: count transfers in totals and gold flow (default off).
+function O.IncludeTransfers(db)
+  return (((db or A.DB.Get()) or {}).settings or {}).includeTransfers == true
+end
 
 -- ## Coin strings -----------------------------------------------------------------------------
 
@@ -377,10 +429,12 @@ function O.Rows(db, range, char, now, kinds)
   local Q = A.Query
   local list = A.Archive.OtherList(db)
   local out = {}
+  local own = O.OwnSet(db)
   for _, r in ipairs(Q.Filter(list, range, char, now)) do
-    if not kinds or kinds[r.kind] then
+    local kind = O.Kind(r, own)
+    if not kinds or kinds[kind] then
       local amt = r.amount or 0
-      out[#out + 1] = { id = r.id, kind = r.kind, t = r.t, char = r.char or "", source = r.source or "",
+      out[#out + 1] = { id = r.id, kind = kind, t = r.t, char = r.char or "", source = r.source or "",
         amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount }
     end
   end
@@ -408,10 +462,14 @@ function O.GroupRepairs(rows)
   return out
 end
 
+-- Transfers are left out unless settings.includeTransfers is on.
 function O.Totals(rows)
-  local inn, out = 0, 0
-  for _, r in ipairs(rows) do inn = inn + r.inn; out = out + r.out end
-  return { count = #rows, inn = inn, out = out, net = inn - out }
+  local inn, out, n = 0, 0, 0
+  local with = O.IncludeTransfers()
+  for _, r in ipairs(rows) do
+    if with or r.kind ~= "transfer" then inn = inn + r.inn; out = out + r.out; n = n + 1 end
+  end
+  return { count = n, inn = inn, out = out, net = inn - out }
 end
 
 function O.CSV(rows)

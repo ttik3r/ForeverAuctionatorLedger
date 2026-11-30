@@ -492,7 +492,8 @@ end
 -- { rows = { { key, label, color, inn, out, net, count } }, total = { inn, out, net, count } }.
 -- "ah" first (inn / out exactly as Query.Totals inflow / outflow), then every Other.KINDS entry in
 -- order (zeros kept so the layout stays fixed). Other records follow the range and character;
--- ignored characters are left out. Item / tag filters (extra) apply to the AH only, as in
+-- ignored characters are left out. The "transfer" row (mail and trades between your own characters) is
+-- listed but left out of the total unless settings.includeTransfers is on. Item / tag filters (extra) apply to the AH only, as in
 -- Activity > Other.
 function SM.GoldFlow(db, range, char, now, extra)
   local T = Q.Totals(db, range, char, now, extra)
@@ -503,8 +504,9 @@ function SM.GoldFlow(db, range, char, now, extra)
     local r = { key = k.key, label = k.label, color = k.color, inn = 0, out = 0, net = 0, count = 0 }
     by[k.key] = r; rows[#rows + 1] = r
   end
+  local own = A.Other.OwnSet(db)
   for _, r in ipairs(Q.Filter(A.Archive.OtherList(db), range, char, now)) do
-    local b = by[r.kind]
+    local b = by[A.Other.Kind(r, own)]
     if b then
       local amt = r.amount or 0
       if amt > 0 then b.inn = b.inn + amt else b.out = b.out - amt end
@@ -512,9 +514,12 @@ function SM.GoldFlow(db, range, char, now, extra)
     end
   end
   local total = { key = "total", label = "Total", inn = 0, out = 0, net = 0, count = 0 }
+  local withTransfers = A.Other.IncludeTransfers(db)
   for _, r in ipairs(rows) do
     r.net = r.inn - r.out
-    total.inn = total.inn + r.inn; total.out = total.out + r.out; total.count = total.count + r.count
+    if withTransfers or r.key ~= "transfer" then
+      total.inn = total.inn + r.inn; total.out = total.out + r.out; total.count = total.count + r.count
+    end
   end
   total.net = total.inn - total.out
   return { rows = rows, total = total }
