@@ -31,6 +31,7 @@ local function defaults()
     loot = {},         -- { t, char, itemID, qty, source = "mob"|"node"|"container"|"item", sourceName }, see Ledger/Capture
     sessions = {},     -- { start, stop, seen, char, zones, played }, see Ledger/Capture
     crafts = {},       -- { t, char, recipeID, itemID, qty, reagents = {{itemID, qty}} }, see Ledger/Capture
+    destroys = {},     -- { t, method = "de"|"mill"|"prospect", srcItemID, srcQty, results = {{itemID, qty}}, q?, il? }, see Ledger/Destroy
     owned = {},        -- [char] = { t, list = {{auctionID, itemID, qty, buyout, timeLeftSeconds, status}} }: last AH visit
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
@@ -325,6 +326,7 @@ local function migrate(db)
   DB.RepairKeys(db)
   DB.MigrateRuleset(db)
   DB.MigrateAH(db)
+  if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
   -- repairs got their own Other kind (were vendor lines with source "Repair")
   for _, r in ipairs(db.other or {}) do
     if r.kind == "vendor" and r.source == "Repair" then r.kind = "repair" end
@@ -345,7 +347,7 @@ end
 -- safety is the copy taken before Reset, EraseRecords, a schema migration or a restore. Backups hold the
 -- record lists and settings, not the price candles, inventory, gold or recipe caches, so the file stays small.
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper", "loot", "sessions", "crafts" }
+  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper", "loot", "sessions", "crafts", "destroys" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)

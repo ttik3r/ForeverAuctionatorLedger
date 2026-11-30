@@ -1,5 +1,6 @@
--- Destroy value of an item: what milling or prospecting it is worth, from a small static yield
--- table priced with Auctionator. Disenchanting is priced by Auctionator itself (adapter
+-- Destroy value of an item: what milling or prospecting it is worth, from measured results
+-- (db.destroys, recorded by Recorder/Destroy.lua) once there are enough casts, else from a small
+-- static yield table, priced with Auctionator. Disenchanting is priced by Auctionator itself (adapter
 -- H.DisenchantPrice), nothing is tabled here. Pure Lua.
 --
 -- ALL YIELD DATA BELOW IS UNVERIFIED (written from memory, never checked in game on Forever, and
@@ -43,20 +44,154 @@ D.YIELDS = {
     out = { { STAR_RUBY, 0.1 }, { BLUE_SAPPHIRE, 0.05 }, { LARGE_OPAL, 0.05 }, { HUGE_EMERALD, 0.05 }, { AZEROTH_DIAMOND, 0.01 } }, verify = true },
 }
 
+-- ## Measured results ---------------------------------------------------------------------------
+-- db.destroys = { {t, method = "de"|"mill"|"prospect", srcItemID, srcQty, results = { {itemID, qty} },
+--                  q = quality?, il = item level? } }. Mill and prospect aggregate per source item,
+-- disenchant per (quality, item level band). The last KEEP casts of each key are kept.
+local U = A.Util
+
+D.MIN_CASTS = 5   -- measured yields replace the table from this many casts on
+D.KEEP = 200      -- casts kept per source key
+D.BAND = 5        -- item level band width for disenchanting
+D.LINK_WINDOW = 5 -- seconds from a successful cast to the loot window that belongs to it
+D.METHODS = { de = true, mill = true, prospect = true }
+D.SPELLS = { [13262] = "de", [51005] = "mill", [31252] = "prospect" } -- Disenchant, Milling, Prospecting
+D.BATCH = { de = 1, mill = 5, prospect = 5 }
+
+-- Method of a cast: by spell id, else by spell name (nameOf(id) -> localized name, when given).
+function D.MethodOf(spellID, spellName, nameOf)
+  if type(spellID) == "number" and D.SPELLS[spellID] then return D.SPELLS[spellID] end
+  spellName = U.ReadableString(spellName, "destroy spell name")
+  if spellName and type(nameOf) == "function" then
+    for id, m in pairs(D.SPELLS) do
+      local ok, n = pcall(nameOf, id)
+      if ok and n == spellName then return m end
+    end
+  end
+end
+
+-- Aggregation key: "mill:<itemID>", "prospect:<itemID>", "de:<quality>:<ilvl band>"; nil without the data.
+function D.KeyOf(method, srcItemID, quality, ilvl)
+  if method == "de" then
+    if type(quality) ~= "number" or type(ilvl) ~= "number" then return nil end
+    return string.format("de:%d:%d", quality, math.floor(ilvl / D.BAND) * D.BAND)
+  end
+  if D.METHODS[method] and type(srcItemID) == "number" then return method .. ":" .. srcItemID end
+end
+
+local function recKey(r) return D.KeyOf(r.method, r.srcItemID, r.q, r.il) end
+
+-- Appends a measured cast and prunes the key's old ones. results = { {itemID, qty} }. Returns the
+-- record, or nil for invalid input.
+function D.Record(db, t, method, srcItemID, srcQty, results, quality, ilvl)
+  if type(db) ~= "table" or not D.METHODS[method] or type(srcItemID) ~= "number"
+    or type(srcQty) ~= "number" or srcQty <= 0 or type(results) ~= "table" then return nil end
+  local merged, list = {}, {}
+  for _, e in ipairs(results) do
+    if type(e[1]) == "number" and type(e[2]) == "number" and e[2] > 0 then
+      if merged[e[1]] then merged[e[1]][2] = merged[e[1]][2] + e[2]
+      else merged[e[1]] = { e[1], e[2] }; list[#list + 1] = merged[e[1]] end
+    end
+  end
+  if #list == 0 then return nil end
+  local rec = { t = t, method = method, srcItemID = srcItemID, srcQty = srcQty, results = list }
+  if method == "de" then
+    if type(quality) == "number" then rec.q = quality end
+    if type(ilvl) == "number" then rec.il = ilvl end
+  end
+  db.destroys = db.destroys or {}
+  table.insert(db.destroys, rec)
+  D.Prune(db, recKey(rec))
+  return rec
+end
+
+-- Keeps the last KEEP records of a key (of every key when key is nil). Returns the count removed.
+function D.Prune(db, key)
+  local list = db.destroys
+  if type(list) ~= "table" then return 0 end
+  local seen, drop, n = {}, {}, 0
+  for i = #list, 1, -1 do
+    local k = recKey(list[i]) or "?"
+    if key == nil or k == key then
+      seen[k] = (seen[k] or 0) + 1
+      if seen[k] > D.KEEP then drop[i] = true; n = n + 1 end
+    end
+  end
+  if n == 0 then return 0 end
+  local out = {}
+  for i, r in ipairs(list) do if not drop[i] then out[#out + 1] = r end end
+  db.destroys = out
+  return n
+end
+
+-- Measured yield of a key: casts (n) and units out per unit in ({ [itemID] = per }); nil without casts.
+function D.Measured(db, key)
+  if not key or type(db) ~= "table" then return nil end
+  local n, units, got = 0, 0, {}
+  for _, r in ipairs(db.destroys or {}) do
+    if recKey(r) == key then
+      n = n + 1; units = units + r.srcQty
+      for _, e in ipairs(r.results) do got[e[1]] = (got[e[1]] or 0) + e[2] end
+    end
+  end
+  if n == 0 or units <= 0 then return nil end
+  local per = {}
+  for id, q in pairs(got) do per[id] = q / units end
+  return { n = n, per = per }
+end
+
+-- Expected copper per disenchant of an item of this quality and level, from measured casts; nil
+-- below MIN_CASTS or without prices. Returns value, n.
+function D.DisenchantValue(db, quality, ilvl, priceOf)
+  local m = D.Measured(db, D.KeyOf("de", nil, quality, ilvl))
+  if not m or m.n < D.MIN_CASTS then return nil end
+  local v = 0
+  for id, per in pairs(m.per) do
+    local price = priceOf(id)
+    if price and price > 0 then v = v + price * per end
+  end
+  if v <= 0 then return nil end
+  return math.floor(v), m.n
+end
+
+-- ## Static table and value ------------------------------------------------------------------------
+
 -- The yield entry for an item id, or nil.
 function D.Lookup(itemID) return itemID and D.YIELDS[itemID] or nil end
 
--- Value of one unit of an input item: { kind, name, perUnit (copper), pairs (units per mill or
--- prospect), outputs = { { id, per, price } }, unpriced (outputs without a price), verify }, or
--- nil when the item is not in the table or no output has a price. priceOf(itemID) -> copper | nil.
-function D.Value(itemID, priceOf)
+-- Value of one unit of an input item: { kind, name, perUnit (copper), batch (units per mill or
+-- prospect), outputs = { { id, per, price } }, unpriced (outputs without a price), verify,
+-- measured (true from MIN_CASTS casts on), n (measured casts) }, or nil when there is neither a
+-- measurement nor a table entry, or no output has a price. priceOf(itemID) -> copper | nil.
+-- Measured yields replace the table at MIN_CASTS casts; below that they blend in by n / MIN_CASTS.
+-- db is optional (the measured casts).
+function D.Value(itemID, priceOf, db)
   local e = D.Lookup(itemID)
-  if not e then return nil end
-  local R = { kind = e.kind, name = e.name, perUnit = 0, unpriced = 0, outputs = {}, verify = e.verify, batch = 5 }
-  for _, o in ipairs(e.out) do
-    local price = priceOf(o[1])
-    R.outputs[#R.outputs + 1] = { id = o[1], per = o[2], price = price }
-    if price and price > 0 then R.perUnit = R.perUnit + price * o[2] else R.unpriced = R.unpriced + 1 end
+  local m, kind = nil, e and e.kind
+  for _, k in ipairs(e and { e.kind } or { "mill", "prospect" }) do
+    local c = db and D.Measured(db, D.KeyOf(k, itemID))
+    if c and (not m or c.n > m.n) then m, kind = c, k end
+  end
+  if not e and not m then return nil end
+  local per, order = {}, {} -- output id -> units per input unit
+  local w = m and math.min(m.n / D.MIN_CASTS, 1) or 0
+  if e then for _, o in ipairs(e.out) do per[o[1]] = (1 - w) * o[2]; order[#order + 1] = o[1] end end
+  if m then
+    local ids = {}
+    for id in pairs(m.per) do ids[#ids + 1] = id end
+    table.sort(ids)
+    for _, id in ipairs(ids) do
+      if per[id] == nil then order[#order + 1] = id end
+      per[id] = (per[id] or 0) + w * m.per[id]
+    end
+  end
+  local measured = m ~= nil and m.n >= D.MIN_CASTS
+  local R = { kind = kind, name = e and e.name or nil, perUnit = 0, unpriced = 0, outputs = {}, batch = D.BATCH[kind],
+    verify = (not measured) and e and e.verify or nil, measured = measured, n = m and m.n or 0 }
+  for _, id in ipairs(order) do
+    local price = priceOf(id)
+    R.outputs[#R.outputs + 1] = { id = id, per = per[id], price = price }
+    if price and price > 0 then R.perUnit = R.perUnit + price * per[id] else R.unpriced = R.unpriced + 1 end
   end
   if R.perUnit <= 0 then return nil end
   R.perUnit = math.floor(R.perUnit)

@@ -300,11 +300,23 @@ function IS.Destroy(item, now)
   local v = IS.Cached(key, now, function()
     local H = A.History
     local de = H and H.DisenchantPrice and H.DisenchantPrice(item.link, item.itemID) or nil
-    local yield = item.itemID and A.Destroy.Value(item.itemID, function(id)
-      return H and H.HomePrice(id) or nil
-    end) or nil
+    local d = A.DB.ready and A.DB.Get() or nil
+    local function priceOf(id) return H and H.HomePrice(id) or nil end
+    local deN
+    -- Measured disenchants (db.destroys) replace Auctionator's estimate from MIN_CASTS casts on.
+    if d and (de or item.itemID) then
+      local ok, q, il, cls = pcall(function()
+        local _, _, qq, ii, _, _, _, _, _, _, _, c = GetItemInfo(item.link or item.itemID)
+        return qq, ii, c
+      end)
+      if ok and type(q) == "number" and type(il) == "number" and (de or cls == 2 or cls == 4) then
+        local v, n = A.Destroy.DisenchantValue(d, q, il, priceOf)
+        if v then de, deN = v, n end
+      end
+    end
+    local yield = item.itemID and A.Destroy.Value(item.itemID, priceOf, d) or nil
     if not de and not yield then return false end
-    return { de = de, yield = yield }
+    return { de = de, deN = deN, yield = yield }
   end)
   return v or nil
 end
