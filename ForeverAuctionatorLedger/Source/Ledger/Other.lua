@@ -2,7 +2,7 @@
 -- sales/purchases/repairs, flight costs and trainer costs.
 -- Pure helpers (no frames, no Blizzard calls) so they test offline; Recorder/OtherGold.lua feeds them.
 -- Records: AHLEDGER_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?} }
--- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "repair" | "taxi" | "trainer" | "transfer" | "other"
+-- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "repair" | "taxi" | "trainer" | "respec" | "transfer" | "other"
 -- ("other": unexplained change after an addon restriction).
 -- "transfer" is never stored: Kind() reports it for a mail or trade whose counterparty is one of your own
 -- characters (gold moving between your characters is not income). Net worth is unaffected.
@@ -20,6 +20,7 @@ O.KINDS = {
   { key = "repair", label = "Repairs", color = "orange" },
   { key = "taxi", label = "Taxis", color = "accent" },
   { key = "trainer", label = "Trainers", color = "red" },
+  { key = "respec", label = "Respecs", color = "red" },
   { key = "transfer", label = "Transfers", color = "grey" },
   { key = "other", label = "Other", color = "grey" },
 }
@@ -430,6 +431,39 @@ function O.NewCostTracker(kind, fallback)
     return nil
   end
   return c
+end
+
+-- Talent respec: CONFIRM_TALENT_WIPE (cost = its first payload value when readable) opens a RESPEC_WINDOW wait
+-- (the player answers a dialog); the next money drop of exactly that cost is the respec. With no known cost
+-- the first drop inside RESPEC_BLIND seconds counts. Confirm(cost, now); Money(delta, now) returns a record list or nil.
+O.RESPEC_WINDOW = 120
+O.RESPEC_BLIND = 30 -- seconds, when the cost is unknown
+function O.NewRespecTracker()
+  local r = { pending = nil }
+  function r:Confirm(cost, now)
+    cost = (type(cost) == "number" and cost > 0) and cost or nil
+    self.pending = { cost = cost, t = now }
+  end
+  function r:Money(delta, now)
+    local p = self.pending
+    if not p or type(delta) ~= "number" or delta >= 0 then return nil end
+    if now - p.t > (p.cost and O.RESPEC_WINDOW or O.RESPEC_BLIND) then self.pending = nil; return nil end
+    if p.cost and p.cost ~= -delta then return nil end
+    self.pending = nil
+    return { { kind = "respec", amount = delta, source = "Talent respec" } }
+  end
+  return r
+end
+
+-- Trainer purchase label: "Riding" for riding skills (the name holds the word Riding, from the Blizzard
+-- global RIDING when the client has it), else the service name.
+function O.TrainerSource(name)
+  name = U.ReadableString(name, "trainer service")
+  if not name or name == "" then return nil end
+  local word = rawget(_G, "RIDING")
+  word = type(word) == "string" and word ~= "" and word or "Riding"
+  if name:lower():find(word:lower(), 1, true) or name:lower():find("riding", 1, true) then return "Riding" end
+  return name
 end
 
 -- ## Queries ----------------------------------------------------------------------------------

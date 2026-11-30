@@ -26,6 +26,10 @@ local function defaults()
     worth = {},        -- [char][unixDay] = copper value of holdings
     gold = {},         -- [char][unixDay] = copper held at the end of that day, see Recorder/Gold
     other = {},        -- non-AH gold: { t, char, kind = Other.KINDS key, amount, source, itemCount }, see Recorder/OtherGold
+    loot = {},         -- { t, char, itemID, qty, source = "mob"|"node"|"container"|"item", sourceName }, see Ledger/Capture
+    sessions = {},     -- { start, stop, seen, char, zones, played }, see Ledger/Capture
+    crafts = {},       -- { t, char, recipeID, itemID, qty, reagents = {{itemID, qty}} }, see Ledger/Capture
+    owned = {},        -- [char] = { t, list = {{auctionID, itemID, qty, buyout, timeLeftSeconds, status}} }: last AH visit
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
   }
@@ -69,7 +73,7 @@ end
 -- char key maps to the one known character whose name is that first name (or "First Surname") on a
 -- real realm; a bad house maps to the one known house of that faction. Ambiguous or unknown keys
 -- stay. Idempotent. Returns counts: { [list] = { char = n, house = n } }.
-local RECORD_LISTS = { "sales", "purchases", "failures", "other", "soldNotices", "pendingPurchase" }
+local RECORD_LISTS = { "sales", "purchases", "failures", "other", "soldNotices", "pendingPurchase", "loot", "sessions", "crafts" }
 
 local function splitChar(k)
   if type(k) ~= "string" then return end
@@ -107,6 +111,7 @@ local function byDayMax(dst, src)
   for d, v in pairs(src) do if dst[d] == nil or (tonumber(v) or 0) > (tonumber(dst[d]) or 0) then dst[d] = v end end
   return dst
 end
+local function newerSnapshot(dst, src) return (src.t or 0) > (dst.t or 0) and src or dst end
 local function invCombine(dst, src)
   -- per location, keep the snapshot with the newer time
   dst.t = dst.t or {}
@@ -181,6 +186,7 @@ function DB.RepairKeys(db)
   merge("worth", byDayMax)
   merge("gold", byDayMax)
   merge("inv", invCombine)
+  merge("owned", newerSnapshot)
   -- the saved session key (Util.Refresh reads it back at login)
   local last = type(db.lastChar) == "string" and splitName(db.lastChar, chars)
   if last then db.lastChar, db.lastRealm = last, select(2, splitChar(last)); bump("lastChar", "char") end
@@ -258,7 +264,7 @@ function DB.MigrateRuleset(db)
       n = n + 1
     end
   end
-  rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine)
+  rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine); rename("owned", newerSnapshot)
   local ig = (db.settings or {}).ignoredChars
   if type(ig) == "table" then
     local moves = {}
@@ -337,7 +343,7 @@ end
 -- safety is the copy taken before Reset, EraseRecords, a schema migration or a restore. Backups hold the
 -- record lists and settings, not the price candles, inventory, gold or recipe caches, so the file stays small.
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper" }
+  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper", "loot", "sessions", "crafts" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)
