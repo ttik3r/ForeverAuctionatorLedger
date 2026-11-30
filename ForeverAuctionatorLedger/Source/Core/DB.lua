@@ -88,22 +88,40 @@ local function splitName(k, chars)
 end
 local function badHouse(k) local r = type(k) == "string" and k:match("^([^%-]*)%-.+$"); return r and badRealm(r) end
 
+-- every record list, live and archived: fn(listName, record), each posting map flattened
+local function eachRecordOf(db, fn)
+  for _, name in ipairs(RECORD_LISTS) do
+    for _, r in ipairs(db[name] or {}) do fn(name, r) end
+  end
+  for _, r in pairs(db.postings or {}) do fn("postings", r) end
+  for _, m in pairs(db.archive or {}) do
+    for _, name in ipairs({ "sales", "purchases", "failures" }) do
+      for _, r in ipairs(m[name] or {}) do fn("archive." .. name, r) end
+    end
+    for _, r in pairs(m.postings or {}) do fn("archive.postings", r) end
+  end
+end
+
+-- Combiners for per-character tables when two keys become one.
+local function byDayMax(dst, src)
+  for d, v in pairs(src) do if dst[d] == nil or (tonumber(v) or 0) > (tonumber(dst[d]) or 0) then dst[d] = v end end
+  return dst
+end
+local function invCombine(dst, src)
+  -- per location, keep the snapshot with the newer time
+  dst.t = dst.t or {}
+  for _, loc in ipairs({ "bags", "bank", "mail" }) do
+    if src[loc] and (dst[loc] == nil or ((src.t or {})[loc] or 0) > (dst.t[loc] or 0)) then
+      dst[loc], dst.t[loc] = src[loc], (src.t or {})[loc]
+    end
+  end
+  return dst
+end
+
 function DB.RepairKeys(db)
   local counts = {}
   local function bump(list, what) counts[list] = counts[list] or { char = 0, house = 0 }; counts[list][what] = counts[list][what] + 1 end
-  -- every record list, live and archived: { name, list } with each posting map flattened
-  local function eachRecord(fn)
-    for _, name in ipairs(RECORD_LISTS) do
-      for _, r in ipairs(db[name] or {}) do fn(name, r) end
-    end
-    for _, r in pairs(db.postings or {}) do fn("postings", r) end
-    for _, m in pairs(db.archive or {}) do
-      for _, name in ipairs({ "sales", "purchases", "failures" }) do
-        for _, r in ipairs(m[name] or {}) do fn("archive." .. name, r) end
-      end
-      for _, r in pairs(m.postings or {}) do fn("archive.postings", r) end
-    end
-  end
+  local function eachRecord(fn) eachRecordOf(db, fn) end
   local chars, houses = {}, {}
   local function know(c, h)
     if type(c) == "string" and splitChar(c) and not badChar(c) then chars[c] = true end
@@ -160,22 +178,9 @@ function DB.RepairKeys(db)
       end
     end
   end
-  local function byDayMax(dst, src)
-    for d, v in pairs(src) do if dst[d] == nil or (tonumber(v) or 0) > (tonumber(dst[d]) or 0) then dst[d] = v end end
-    return dst
-  end
   merge("worth", byDayMax)
   merge("gold", byDayMax)
-  merge("inv", function(dst, src)
-    -- per location, keep the snapshot with the newer time
-    dst.t = dst.t or {}
-    for _, loc in ipairs({ "bags", "bank", "mail" }) do
-      if src[loc] and (dst[loc] == nil or ((src.t or {})[loc] or 0) > (dst.t[loc] or 0)) then
-        dst[loc], dst.t[loc] = src[loc], (src.t or {})[loc]
-      end
-    end
-    return dst
-  end)
+  merge("inv", invCombine)
   -- the saved session key (Util.Refresh reads it back at login)
   local last = type(db.lastChar) == "string" and splitName(db.lastChar, chars)
   if last then db.lastChar, db.lastRealm = last, select(2, splitChar(last)); bump("lastChar", "char") end
@@ -189,6 +194,84 @@ function DB.RepairKeys(db)
     end
   end
   return counts
+end
+
+-- Ruleset names in keys. Character keys ("Name-Realm") and houses ("Realm-Faction") whose realm part is a
+-- ruleset synonym (PvE, Normal, RP-PvP, ...) get the canonical name (Util.RulesetName): "PvE-Alliance"
+-- becomes "Normal-Alliance". A blank or "Unknown" realm becomes the cached ruleset (db.lastRuleset) only when
+-- that is unambiguous: every known ruleset in the data is the cached one. Other realms stay. Idempotent.
+-- Returns the number of keys and fields rewritten.
+local FACTIONS = { Alliance = true, Horde = true, Neutral = true }
+
+function DB.MigrateRuleset(db)
+  local U = A.Util
+  local n = 0
+  local cached = U.RulesetName(db.lastRuleset)
+  -- houses and characters already on a real realm: the rulesets in play
+  local seen = {}
+  local function realmOfHouse(h)
+    if type(h) ~= "string" then return end
+    local r, f = h:match("^(.*)%-(%a+)$")
+    if r and FACTIONS[f] then return r, f end
+  end
+  local function look(c, h)
+    local _, r = splitChar(c)
+    if r and not badRealm(r) then seen[U.RulesetName(r) or r] = true end
+    local hr = realmOfHouse(h)
+    if hr and not badRealm(hr) then seen[U.RulesetName(hr) or hr] = true end
+  end
+  eachRecordOf(db, function(_, r) look(r.char, r.house) end)
+  for _, t in ipairs({ "inv", "worth", "gold" }) do for c in pairs(db[t] or {}) do look(c) end end
+  local fill = cached
+  for k in pairs(seen) do if k ~= cached then fill = nil end end
+  local function canonRealm(r)
+    if badRealm(r) then return fill end
+    local c = U.RulesetName(r)
+    return c ~= r and c or nil
+  end
+  local function newChar(c)
+    local name, r = splitChar(c)
+    if not name or name == "" or name == "Unknown" then return end
+    local to = canonRealm(r)
+    return to and (name .. "-" .. to) or nil
+  end
+  local function newHouse(h)
+    local r, f = realmOfHouse(h)
+    local to = r and canonRealm(r)
+    return to and (to .. "-" .. f) or nil
+  end
+  eachRecordOf(db, function(_, r)
+    local c = type(r.char) == "string" and newChar(r.char)
+    if c then r.char = c; n = n + 1 end
+    local h = type(r.house) == "string" and newHouse(r.house)
+    if h then r.house = h; n = n + 1 end
+  end)
+  local function rename(name, combine)
+    local t = db[name]
+    if type(t) ~= "table" then return end
+    local moves = {}
+    for k in pairs(t) do local to = newChar(k); if to then moves[#moves + 1] = { k, to } end end
+    for _, m in ipairs(moves) do
+      local src, dst = t[m[1]], t[m[2]]
+      t[m[1]] = nil
+      t[m[2]] = dst == nil and src or combine(dst, src)
+      n = n + 1
+    end
+  end
+  rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine)
+  local ig = (db.settings or {}).ignoredChars
+  if type(ig) == "table" then
+    local moves = {}
+    for k in pairs(ig) do local to = newChar(k); if to then moves[#moves + 1] = { k, to } end end
+    for _, m in ipairs(moves) do ig[m[2]] = ig[m[2]] or ig[m[1]]; ig[m[1]] = nil; n = n + 1 end
+  end
+  if type(db.lastChar) == "string" then
+    local c = newChar(db.lastChar)
+    if c then db.lastChar = c; n = n + 1 end
+  end
+  local lr = U.RulesetName(db.lastRealm)
+  if lr and lr ~= db.lastRealm then db.lastRealm = lr; n = n + 1 end
+  return n
 end
 
 -- Tag records with the auction house they went through (ah = "faction" | "blackwater"). Sales take it from
@@ -219,6 +302,7 @@ local function migrate(db)
   -- Future schema changes: if db.version < 2 then ... end
   DB.MigrateSettings(db.settings)
   DB.RepairKeys(db)
+  DB.MigrateRuleset(db)
   DB.MigrateAH(db)
   -- repairs got their own Other kind (were vendor lines with source "Repair")
   for _, r in ipairs(db.other or {}) do
@@ -313,7 +397,7 @@ function DB.Restore(which)
   if which ~= "safety" then DB.Safety("before restore") end
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "gold", "inv", "worth", "recipes", "sessionStart", "lastChar", "lastRealm" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "gold", "inv", "worth", "recipes", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   for k, v in pairs(e.data) do AHLEDGER_DB[k] = deepCopy(v) end

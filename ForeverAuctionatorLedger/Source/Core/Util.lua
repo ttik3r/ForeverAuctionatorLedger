@@ -88,6 +88,51 @@ local function fromSaved(name)
   end
 end
 
+-- ## Ruleset
+-- On Forever the realm string is the ruleset, and it can be empty. Canonical names: Normal, PvP, RP, RPPvP,
+-- Hardcore. Realm strings are matched EXACTLY against the known names (never by substring: "PvP" sits
+-- inside "RPPvP").
+local RULESET_NAMES = { PvP = "PvP", PvE = "Normal", Normal = "Normal", RP = "RP", RPPvP = "RPPvP",
+  ["RP-PvP"] = "RPPvP", Hardcore = "Hardcore" }
+
+-- Canonical ruleset for a realm string, nil when it is not a ruleset name.
+function U.RulesetName(s)
+  return type(s) == "string" and RULESET_NAMES[s] or nil
+end
+
+-- true / false, or nil when the game rule cannot be read (no C_GameRules, no such Enum entry).
+local function gameRule(name)
+  local id = type(Enum) == "table" and type(Enum.GameRule) == "table" and Enum.GameRule[name]
+  if id == nil or type(C_GameRules) ~= "table" or type(C_GameRules.IsGameRuleActive) ~= "function" then return nil end
+  local ok, v = pcall(C_GameRules.IsGameRuleActive, id)
+  if not ok then return nil end
+  return v and true or false
+end
+
+-- The ruleset of this client: Normal, PvP, RP, RPPvP or Hardcore. From C_GameRules; without it, from the
+-- realm string; when neither answers, the last good value saved in the DB (db.lastRuleset), else Normal.
+function U.Ruleset()
+  local db = AHLEDGER_DB
+  local pvp, rp, hc = gameRule("PvPRuleset"), gameRule("RPRuleset"), gameRule("HardcoreRuleset")
+  local found
+  if pvp ~= nil or rp ~= nil or hc ~= nil then
+    found = pvp and rp and "RPPvP" or pvp and "PvP" or rp and "RP" or hc and "Hardcore" or "Normal"
+  else
+    local realm = good.realm
+    if GetRealmName then
+      local ok, r = pcall(GetRealmName)
+      if ok and filled(r) then realm = r end
+    end
+    found = U.RulesetName(realm)
+  end
+  if found then
+    if type(db) == "table" and db.lastRuleset ~= found then db.lastRuleset = found end
+    return found
+  end
+  local saved = type(db) == "table" and U.RulesetName(db.lastRuleset)
+  return saved or "Normal"
+end
+
 -- Look at the client; remember a complete answer. Returns name, realm (realm "" when unknown).
 function U.Refresh()
   local name = UnitName and UnitName("player") or nil
@@ -103,6 +148,7 @@ function U.Refresh()
     local ok, r = pcall(GetNormalizedRealmName)
     if ok and filled(r) then realm = r end
   end
+  if filled(realm) then realm = U.RulesetName(realm) or realm end -- "PvE" and "Normal" are one realm
   if not good.char then fromSaved(name) end
   if filled(name) and filled(realm) then
     local cached = good.char and good.realm and good.char:sub(1, #good.char - #good.realm - 1)
@@ -130,13 +176,13 @@ function U.Realm()
   return good.realm or ""
 end
 
--- TODO: the AH may be neutral (15% cut). Player faction is used until we can
--- tell which AH is open; verify in game.
+-- Market key: "<ruleset>-<Alliance|Horde>". Faction-based: the neutral AH (Blackwater) is the separate
+-- `ah` field (U.AH). Independent of GetRealmName.
 function U.House()
-  local realm = U.Realm()
+  U.Refresh()
   local faction = UnitFactionGroup and UnitFactionGroup("player") or nil
   if not filled(faction) then faction = good.faction end
-  return (realm ~= "" and realm or "Unknown") .. "-" .. (faction or "Neutral")
+  return U.Ruleset() .. "-" .. (faction or "Neutral")
 end
 
 -- ## Auction house kind

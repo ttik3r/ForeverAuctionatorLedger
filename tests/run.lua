@@ -61,7 +61,7 @@ eq(A.System.Parse("something else"), nil, "notice nomatch")
 fresh()
 local p = A.Posting.Add({ itemID = 2453, link = link, qty = 3, unit = 830, duration = 2, deposit = 2 })
 eq(p.state, "pending", "pending")
-eq(p.char, "Jandro-Realm", "char"); eq(p.house, "Realm-Alliance", "house")
+eq(p.char, "Jandro-Realm", "char"); eq(p.house, "Normal-Alliance", "house")
 A.Posting.OnCreated(999)
 eq(p.state, "open", "open"); eq(p.auctionID, 999, "auctionID")
 
@@ -2128,6 +2128,7 @@ dofile("tests/saved_data.lua")(A, eq, fresh, NOW)
 dofile("tests/auctionator_posts.lua")(A, eq, fresh, NOW)
 dofile("tests/robustness.lua")(A, eq, fresh, NOW)
 dofile("tests/ah_tag.lua")(A, eq, fresh, NOW)
+dofile("tests/ruleset.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
