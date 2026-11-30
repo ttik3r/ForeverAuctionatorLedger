@@ -60,9 +60,123 @@ function DB.MigrateSettings(s)
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
 end
 
+-- Repair keys recorded while the client returned an empty realm ("Ttiker-", "-Alliance"). A bad
+-- char key maps to the one known character whose name is that first name (or "First Surname") on a
+-- real realm; a bad house maps to the one known house of that faction. Ambiguous or unknown keys
+-- stay. Idempotent. Returns counts: { [list] = { char = n, house = n } }.
+local RECORD_LISTS = { "sales", "purchases", "failures", "other", "soldNotices", "pendingPurchase" }
+
+local function splitChar(k)
+  if type(k) ~= "string" then return end
+  return k:match("^([^%-]*)%-(.*)$")
+end
+local function badRealm(r) return r == "" or r == "Unknown" end
+local function badChar(k) local n, r = splitChar(k); return n ~= nil and badRealm(r) end
+local function badHouse(k) local r = type(k) == "string" and k:match("^([^%-]*)%-.+$"); return r and badRealm(r) end
+
+function DB.RepairKeys(db)
+  local counts = {}
+  local function bump(list, what) counts[list] = counts[list] or { char = 0, house = 0 }; counts[list][what] = counts[list][what] + 1 end
+  -- every record list, live and archived: { name, list } with each posting map flattened
+  local function eachRecord(fn)
+    for _, name in ipairs(RECORD_LISTS) do
+      for _, r in ipairs(db[name] or {}) do fn(name, r) end
+    end
+    for _, r in pairs(db.postings or {}) do fn("postings", r) end
+    for _, m in pairs(db.archive or {}) do
+      for _, name in ipairs({ "sales", "purchases", "failures" }) do
+        for _, r in ipairs(m[name] or {}) do fn("archive." .. name, r) end
+      end
+      for _, r in pairs(m.postings or {}) do fn("archive.postings", r) end
+    end
+  end
+  local chars, houses = {}, {}
+  local function know(c, h)
+    if type(c) == "string" and splitChar(c) and not badChar(c) then chars[c] = true end
+    if type(h) == "string" and h:find("-", 1, true) and not badHouse(h) then houses[h] = true end
+  end
+  eachRecord(function(_, r) know(r.char, r.house) end)
+  for _, t in ipairs({ "inv", "worth", "gold" }) do for c in pairs(db[t] or {}) do know(c) end end
+  for c in pairs((db.settings or {}).ignoredChars or {}) do know(c) end
+  local function uniq(set, match)
+    local found
+    for k in pairs(set) do
+      if match(k) then
+        if found then return nil end
+        found = k
+      end
+    end
+    return found
+  end
+  local charMap, houseMap = {}, {}
+  local function mapChar(k)
+    if charMap[k] == nil then
+      local n = splitChar(k)
+      charMap[k] = (n ~= "" and n ~= "Unknown") and uniq(chars, function(c)
+        local cn = splitChar(c); return cn == n or cn:sub(1, #n + 1) == n .. " "
+      end) or false
+    end
+    return charMap[k]
+  end
+  local function mapHouse(k)
+    if houseMap[k] == nil then
+      local suffix = k:match("^[^%-]*(%-.+)$")
+      houseMap[k] = uniq(houses, function(h) return h:sub(-#suffix) == suffix end) or false
+    end
+    return houseMap[k]
+  end
+  eachRecord(function(list, r)
+    if badChar(r.char) then local m = mapChar(r.char); if m then r.char = m; bump(list, "char") end end
+    if badHouse(r.house) then local m = mapHouse(r.house); if m then r.house = m; bump(list, "house") end end
+  end)
+  -- per-character tables
+  local function merge(name, combine)
+    local t = db[name]
+    if type(t) ~= "table" then return end
+    local bad = {}
+    for k in pairs(t) do if badChar(k) then bad[#bad + 1] = k end end
+    for _, k in ipairs(bad) do
+      local m = mapChar(k)
+      if m then
+        local src, dst = t[k], t[m]
+        t[k] = nil
+        t[m] = dst == nil and src or combine(dst, src)
+        bump(name, "char")
+      end
+    end
+  end
+  local function byDayMax(dst, src)
+    for d, v in pairs(src) do if dst[d] == nil or (tonumber(v) or 0) > (tonumber(dst[d]) or 0) then dst[d] = v end end
+    return dst
+  end
+  merge("worth", byDayMax)
+  merge("gold", byDayMax)
+  merge("inv", function(dst, src)
+    -- per location, keep the snapshot with the newer time
+    dst.t = dst.t or {}
+    for _, loc in ipairs({ "bags", "bank", "mail" }) do
+      if src[loc] and (dst[loc] == nil or ((src.t or {})[loc] or 0) > (dst.t[loc] or 0)) then
+        dst[loc], dst.t[loc] = src[loc], (src.t or {})[loc]
+      end
+    end
+    return dst
+  end)
+  local ig = (db.settings or {}).ignoredChars
+  if type(ig) == "table" then
+    local bad = {}
+    for k in pairs(ig) do if badChar(k) then bad[#bad + 1] = k end end
+    for _, k in ipairs(bad) do
+      local m = mapChar(k)
+      if m then ig[m] = ig[m] or ig[k]; ig[k] = nil; bump("ignoredChars", "char") end
+    end
+  end
+  return counts
+end
+
 local function migrate(db)
   -- Future schema changes: if db.version < 2 then ... end
   DB.MigrateSettings(db.settings)
+  DB.RepairKeys(db)
   db.version = VERSION
 end
 

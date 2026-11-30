@@ -2285,5 +2285,82 @@ do -- never assign Blizzard globals (taint): only our own names may be written
   eq(0, #bad, "no Blizzard globals assigned")
 end
 
+-- Character keys survive an empty realm and a bare first name
+do
+  local U = A.Util
+  local oName, oRealm, oFull = UnitName, GetRealmName, UnitFullName
+  local nm, rl = "Ttiker", ""
+  UnitName = function() return nm end
+  GetRealmName = function() return rl end
+  UnitFullName = nil
+  AHLEDGER_DB = nil; A.DB.Init(); U.ResetCharCache()
+  eq(U.Char():sub(-1) ~= "-", true, "unprimed empty realm: no trailing dash")
+  eq(U.House():sub(1, 1) ~= "-", true, "unprimed empty realm: house has no leading dash")
+  nm, rl = "Ttiker Broadshield", "PvP"
+  eq(U.Char(), "Ttiker Broadshield-PvP", "full key")
+  eq(U.House(), "PvP-Alliance", "full house")
+  nm, rl = "Ttiker", ""
+  eq(U.Char(), "Ttiker Broadshield-PvP", "empty realm uses cached key")
+  eq(U.House(), "PvP-Alliance", "empty realm uses cached house")
+  nm, rl = "Ttiker", "PvP"
+  eq(U.Char(), "Ttiker Broadshield-PvP", "surname wins over bare first name")
+  eq(AHLEDGER_DB.lastChar, "Ttiker Broadshield-PvP", "key persisted")
+  U.ResetCharCache(); nm, rl = "Ttiker", ""
+  eq(U.Char(), "Ttiker Broadshield-PvP", "saved key used after reload")
+  U.ResetCharCache(); nm, rl = "Other Guy", ""
+  eq(U.Char():sub(-1) ~= "-" and U.Char() ~= "Ttiker Broadshield-PvP", true, "saved key ignored for another character")
+  UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull
+  U.ResetCharCache()
+end
+
+-- Repair keys recorded with an empty realm
+do
+  local function mk()
+    return {
+      sales = { { id = 1, char = "Ttiker-", house = "-Alliance" }, { id = 2, char = "Ttiker Broadshield-PvP", house = "PvP-Alliance" } },
+      purchases = { { id = 3, char = "Ttiker-", house = "PvP-Alliance" } },
+      failures = { { id = 4, char = "Morgan Stankley-PvP", house = "PvP-Horde" } },
+      other = { { id = 5, char = "Ttiker-", house = "-Alliance" }, { id = 6, char = "Ghost-", house = "-Neutral" } },
+      pendingPurchase = { { char = "Ttiker-" } },
+      postings = { [7] = { id = 7, char = "Ttiker-", house = "-Alliance", state = "open" } },
+      archive = { ["2026-01"] = { sales = { { char = "Ttiker-" } }, purchases = {}, failures = {}, postings = {} } },
+      inv = { ["Ttiker-"] = { bags = { [1] = 5 }, t = { bags = 200 } },
+              ["Ttiker Broadshield-PvP"] = { bags = { [1] = 1 }, mail = { [2] = 2 }, t = { bags = 100, mail = 100 } } },
+      worth = { ["Ttiker-"] = { [10] = 50, [11] = 70 }, ["Ttiker Broadshield-PvP"] = { [10] = 60, [12] = 5 } },
+      gold = { ["Ttiker-"] = { [10] = 9 } },
+      settings = { ignoredChars = { ["Ttiker-"] = true } },
+    }
+  end
+  local db = mk()
+  local c = A.DB.RepairKeys(db)
+  eq(db.sales[1].char, "Ttiker Broadshield-PvP", "sales char repaired")
+  eq(db.sales[1].house, "PvP-Alliance", "sales house repaired")
+  eq(db.purchases[1].char, "Ttiker Broadshield-PvP", "purchases char repaired")
+  eq(db.other[1].house, "PvP-Alliance", "other house repaired")
+  eq(db.other[2].char, "Ghost-", "unknown char left")
+  eq(db.other[2].house, "-Neutral", "unknown house left")
+  eq(db.pendingPurchase[1].char, "Ttiker Broadshield-PvP", "pendingPurchase repaired")
+  eq(db.postings[7].char, "Ttiker Broadshield-PvP", "posting char repaired")
+  eq(db.postings[7].house, "PvP-Alliance", "posting house repaired")
+  eq(db.archive["2026-01"].sales[1].char, "Ttiker Broadshield-PvP", "archive repaired")
+  eq(db.inv["Ttiker-"], nil, "inv bad key gone")
+  eq(db.inv["Ttiker Broadshield-PvP"].bags[1], 5, "inv keeps newer bags")
+  eq(db.inv["Ttiker Broadshield-PvP"].mail[2], 2, "inv keeps other locations")
+  eq(db.worth["Ttiker Broadshield-PvP"][10], 60, "worth keeps max per day")
+  eq(db.worth["Ttiker Broadshield-PvP"][11], 70, "worth adds missing day")
+  eq(db.gold["Ttiker Broadshield-PvP"][10], 9, "gold moved")
+  eq(db.settings.ignoredChars["Ttiker Broadshield-PvP"], true, "ignoredChars moved")
+  eq(db.settings.ignoredChars["Ttiker-"], nil, "ignoredChars bad key gone")
+  eq(c.sales.char, 1, "sales count")
+  local again = A.DB.RepairKeys(db)
+  eq(next(again), nil, "second run changes nothing")
+  -- ambiguous: two known characters share the first name; two known houses share the faction
+  db = { sales = { { char = "Ann-", house = "-Alliance" }, { char = "Ann One-PvP", house = "PvP-Alliance" },
+    { char = "Ann Two-PvP", house = "Other-Alliance" } } }
+  A.DB.RepairKeys(db)
+  eq(db.sales[1].char, "Ann-", "ambiguous char left")
+  eq(db.sales[1].house, "-Alliance", "ambiguous house left")
+end
+
 print(string.format("%d checks, %d failed", count, fails))
 os.exit(fails == 0 and 0 or 1)

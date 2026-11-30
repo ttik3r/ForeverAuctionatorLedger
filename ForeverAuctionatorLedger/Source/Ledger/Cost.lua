@@ -68,7 +68,7 @@ end
 function Cost.FromMastercraft(item)
   if not item.itemID or not (A.Mastercraft and A.Mastercraft.Enabled()) or type(MastercraftDB) ~= "table" or type(MastercraftDB.costs) ~= "table" then return nil end
   local costs = MastercraftDB.costs
-  local realm = GetRealmName and GetRealmName() or ""
+  local realm = U.Realm()
   local faction = UnitFactionGroup and UnitFactionGroup("player") or ""
   for _, key in ipairs({ realm .. "-" .. faction, (realm:gsub("%s", "")) .. "-" .. faction, U.House() }) do
     local c = lookup(costs[key], item.itemID)
