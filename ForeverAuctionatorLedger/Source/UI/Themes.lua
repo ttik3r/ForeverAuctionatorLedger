@@ -35,6 +35,7 @@ end
 
 local ROCK = "Interface\\FrameGeneral\\UI-Background-Rock"
 local DARK = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark"
+local MARBLE = "Interface\\FrameGeneral\\UI-Background-Marble"
 
 -- Stone: dark slate panels, bronze bevels, gold Friz headings (the chosen skin).
 T.stone = {
@@ -90,11 +91,11 @@ T.midnight = {
   },
 }
 
--- Classic (key "blizzard", kept for saved settings): rock backdrop, thin dark insets, stock red buttons, portrait and gold title plaque.
+-- Classic (key "blizzard", kept for saved settings): the game's light marble backdrop (as the classic AH frame), thin dark insets, stock red buttons, portrait and gold title plaque.
 T.blizzard = {
   name = "blizzard", label = "Classic",
   c = {
-    bg = hex("1c1a17"), panel = { 0, 0, 0, 0.62 }, border = hex("6a5a34", 0.9),
+    bg = hex("3a3833"), panel = { 0, 0, 0, 0.38 }, border = hex("6a5a34", 0.9),
     gold = { 1, 0.82, 0 }, text = { 1, 1, 1 }, muted = hex("b3ad9c"), dim = hex("8a8578"),
     green = hex("4fe070"), red = hex("ff6a5a"), blue = hex("5aa0f0"), orange = hex("ff9a3a"), grey = hex("a09c90"),
     label = { 1, 0.82, 0 }, num = { 1, 1, 1 },
@@ -105,7 +106,7 @@ T.blizzard = {
     field = { 0, 0, 0, 0.5 }, fieldEdge = { 1, 1, 1, 0.18 },
   },
   panel = { kind = "flat", w = 1 },
-  tex = { view = { paths = { ROCK, DARK }, tint = { 0.42, 0.42, 0.47, 1 } } },
+  tex = { view = { paths = { MARBLE, ROCK }, tint = { 0.82, 0.82, 0.82, 1 } } },
   btn = "native", btnH = 22, nav = "underline", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
   chrome = { portrait = true, plaque = true, redActions = true },
   -- compact near-black tab in the stock grey studded tooltip border, gold title (the classic dialog look)
