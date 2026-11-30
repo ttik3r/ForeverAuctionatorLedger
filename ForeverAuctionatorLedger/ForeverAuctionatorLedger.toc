@@ -34,6 +34,7 @@ Source/Integration/Mastercraft.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/CraftStats.lua
 Source/Ledger/API.lua
+Source/Ledger/Export.lua
 Source/Ledger/StatsMore.lua
 Source/Ledger/DeskData.lua
 Source/Ledger/Blackwater.lua

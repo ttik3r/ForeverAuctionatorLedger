@@ -87,7 +87,7 @@ end
 
 -- Scrollable, selectable text box with the CSV .
 local exportFrame
-function UI.ShowExport(text)
+function UI.ShowExport(text, caption)
   if not exportFrame then
     local ok, d = pcall(CreateFrame, "Frame", "AHLedgerExportFrame", UIParent, "BasicFrameTemplateWithInset")
     if not ok then d = CreateFrame("Frame", "AHLedgerExportFrame", UIParent) end
@@ -95,9 +95,7 @@ function UI.ShowExport(text)
     d:SetPoint("CENTER")
     d:SetFrameStrata("FULLSCREEN_DIALOG")
     d:EnableMouse(true)
-    local title = d.TitleText or (d.TitleContainer and d.TitleContainer.TitleText)
-    if d.SetTitle then d:SetTitle("Export Results (Ctrl+C to copy)")
-    elseif title then title:SetText("Export Results (Ctrl+C to copy)") end
+    d.title = d.TitleText or (d.TitleContainer and d.TitleContainer.TitleText)
     local sf = CreateFrame("ScrollFrame", nil, d, "UIPanelScrollFrameTemplate")
     sf:SetPoint("TOPLEFT", d, "TOPLEFT", 14, -34)
     sf:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -34, 14)
@@ -112,6 +110,9 @@ function UI.ShowExport(text)
     table.insert(UISpecialFrames, "AHLedgerExportFrame")
     exportFrame = d
   end
+  caption = caption or "Export Results (Ctrl+C to copy)"
+  if exportFrame.SetTitle then exportFrame:SetTitle(caption)
+  elseif exportFrame.title then exportFrame.title:SetText(caption) end
   exportFrame:Show()
   exportFrame.edit:SetText(text)
   exportFrame.edit:SetFocus()
@@ -207,4 +208,86 @@ function UI.ShowTSMImport()
   importFrame:RefreshUndo()
   importFrame:Preview()
   importFrame.edit:SetFocus()
+end
+
+-- Paste box for an export string: Merge adds what is missing, Replace swaps everything (asks twice).
+local dataFrame
+function UI.ShowDataImport()
+  if not dataFrame then
+    local ok, d = pcall(CreateFrame, "Frame", "AHLedgerDataImportFrame", UIParent, "BasicFrameTemplateWithInset")
+    if not ok then d = CreateFrame("Frame", "AHLedgerDataImportFrame", UIParent) end
+    d:SetSize(520, 340)
+    d:SetPoint("CENTER")
+    d:SetFrameStrata("FULLSCREEN_DIALOG")
+    d:EnableMouse(true)
+    local title = d.TitleText or (d.TitleContainer and d.TitleContainer.TitleText)
+    local caption = "Import export string"
+    if d.SetTitle then d:SetTitle(caption) elseif title then title:SetText(caption) end
+    local function button(text, w)
+      local okb, b = pcall(CreateFrame, "Button", nil, d, "UIPanelButtonTemplate")
+      if not okb then b = CreateFrame("Button", nil, d) end
+      b:SetSize(w, 22)
+      if b.SetText then b:SetText(text) end
+      return b
+    end
+    local help = d:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    help:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -32)
+    help:SetPoint("TOPRIGHT", d, "TOPRIGHT", -16, -32)
+    help:SetJustifyH("LEFT")
+    help:SetText("Paste an export string below (Ctrl+V). A safety copy is kept first (/ahl restore safety).")
+    local sf = CreateFrame("ScrollFrame", nil, d, "UIPanelScrollFrameTemplate")
+    sf:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -56)
+    sf:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -36, 76)
+    local eb = CreateFrame("EditBox", nil, sf)
+    eb:SetMultiLine(true)
+    eb:SetFontObject(ChatFontNormal or GameFontHighlight)
+    eb:SetWidth(460)
+    eb:SetAutoFocus(false)
+    eb:SetMaxLetters(0)
+    eb:SetScript("OnEscapePressed", function() d:Hide() end)
+    sf:SetScrollChild(eb)
+    d.edit = eb
+    local status = d:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    status:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 16, 44)
+    status:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 44)
+    status:SetJustifyH("LEFT")
+    d.status = status
+    local merge, replace = button("Merge", 110), button("Replace all records", 150)
+    replace:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 14)
+    merge:SetPoint("RIGHT", replace, "LEFT", -6, 0)
+    d.merge, d.replace = merge, replace
+    function d:Check()
+      self.confirm = nil
+      if self.replace.SetText then self.replace:SetText("Replace all records") end
+      local text = self.edit:GetText() or ""
+      if not text:find("%S") then self.status:SetText(""); self.merge:SetEnabled(false); self.replace:SetEnabled(false); return end
+      local p, why = A.Export.Parse(text)
+      if not p then self.status:SetText("|cffff6060" .. why .. "|r"); self.merge:SetEnabled(false); self.replace:SetEnabled(false); return end
+      self.status:SetText(string.format("Valid string: %d records, made %s", (p.counts or {}).total or 0, date("%Y-%m-%d %H:%M", p.t or 0)))
+      self.merge:SetEnabled(true); self.replace:SetEnabled(true)
+    end
+    eb:SetScript("OnTextChanged", function() d:Check() end)
+    local function run(mode)
+      local res, why = A.Export.Import(d.edit:GetText() or "", mode)
+      if not res then d.status:SetText("|cffff6060" .. tostring(why) .. "|r"); return end
+      local msg = A.Export.Describe(res)
+      A.Print("import: " .. msg)
+      d.edit:SetText("")
+      d.status:SetText(msg)
+    end
+    merge:SetScript("OnClick", function() run("merge") end)
+    replace:SetScript("OnClick", function()
+      if not d.confirm then
+        d.confirm = true
+        if replace.SetText then replace:SetText("Click again to replace") end
+        return
+      end
+      run("replace")
+    end)
+    table.insert(UISpecialFrames, "AHLedgerDataImportFrame")
+    dataFrame = d
+  end
+  dataFrame:Show()
+  dataFrame:Check()
+  dataFrame.edit:SetFocus()
 end
