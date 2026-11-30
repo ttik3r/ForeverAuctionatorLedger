@@ -1,5 +1,5 @@
 -- Ledger helper in the game's own profession window (Blizzard_Professions, load on demand):
---  * a "Ledger" button in the title bar that opens our window on the selected recipe's output item;
+--  * an "Open in Ledger" button in the section header that opens our window on the output item;
 --  * a small Ledger section under the recipe (see Ledger/CraftStats.lua for the numbers and tag rules).
 -- Taint rules: only secure hooks on Blizzard methods and EventRegistry callbacks, our own frames
 -- parented to theirs, no field written onto a Blizzard frame. Every Blizzard access is guarded: when
@@ -17,7 +17,7 @@ PH.MAX_ROWS = 5
 
 local installed = false
 local state = { recipeID = nil, itemID = nil }
-local button, section
+local section
 
 function PH.Enabled() return UI.Settings().profHelper ~= false end
 
@@ -87,8 +87,11 @@ local function build(form)
   f:SetPoint("BOTTOMRIGHT", form, "BOTTOMRIGHT", -8, 6)
   f.head = S.Label(f, "Ledger")
   f.head:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -6)
+  -- opens our window on this item; lives in the section so it never fights the title bar's buttons
+  f.open = S.Button(f, "Open in Ledger", 104, 18, function() UI.OpenItem(state.itemID) end)
+  f.open:SetPoint("TOPRIGHT", f, "TOPRIGHT", -6, -3)
   f.tag = S.Text(f, S.FONT_SMALL, "RIGHT")
-  f.tag:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -5)
+  f.tag:SetPoint("RIGHT", f.open, "LEFT", -8, 0)
   f.rows = {}
   for i = 1, PH.MAX_ROWS do
     local l = S.Text(f, S.FONT_SMALL, "LEFT", S.C.muted)
@@ -150,50 +153,10 @@ local function update(form)
   section:Show()
 end
 
--- ## Title bar button -----------------------------------------------------------------
-
--- A Mastercraft frame directly under the profession window (by name), if it has one showing.
-local function mastercraftButton(pf)
-  local ok, found = pcall(function()
-    for _, child in ipairs({ pf:GetChildren() }) do
-      local name = child.GetName and child:GetName()
-      if type(name) == "string" and name:lower():find("mastercraft", 1, true) and child:IsShown() then return child end
-    end
-  end)
-  return ok and found or nil
-end
-
-local function placeButton(pf)
-  if not button then return end
-  button:ClearAllPoints()
-  local mc = mastercraftButton(pf)
-  local anchor = mc or pf.MaximizeMinimize or pf.CloseButton
-  if mc then
-    button:SetPoint("RIGHT", mc, "LEFT", -4, 0)
-  elseif anchor then
-    button:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
-  else
-    button:SetPoint("TOPRIGHT", pf, "TOPRIGHT", -64, -4)
-  end
-end
-
-local function buildButton(pf)
-  local b = S.Button(pf, "Ledger", 54, 20, function()
-    UI.OpenItem(state.itemID)
-  end)
-  b:SetFrameLevel((pf:GetFrameLevel() or 1) + 10)
-  if b.SetPoint then b:SetPoint("TOPRIGHT", pf, "TOPRIGHT", -64, -4) end
-  return b
-end
-
 -- Refresh everything for the current selection.
 function PH.Refresh()
   local pf = professionsFrame()
   if not pf then return end
-  if button then
-    button:SetShown(PH.Enabled())
-    placeButton(pf)
-  end
   update(schematicForm(pf))
 end
 
@@ -217,7 +180,6 @@ function PH.Install()
   local form = schematicForm(pf)
   if not form then return false end
   installed = true
-  button = buildButton(pf)
   -- Primary: the schematic form is (re)initialised for every selected recipe.
   for _, method in ipairs({ "Init", "SetRecipeInfo" }) do
     if type(form[method]) == "function" then
@@ -235,7 +197,7 @@ function PH.Install()
   return true
 end
 
-function PH.Reset() installed = false; button = nil; section = nil; state = { recipeID = nil, itemID = nil } end
+function PH.Reset() installed = false; section = nil; state = { recipeID = nil, itemID = nil } end
 
 A.Events.Register("ADDON_LOADED", function(_, addon)
   if addon == "Blizzard_Professions" and UI.Settings then pcall(PH.Install) end
