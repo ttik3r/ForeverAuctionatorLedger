@@ -206,7 +206,7 @@ do
   check(sp.sections.timing.salesBox:IsShown() and not sp.sections.timing.rateBox:IsShown(), "timing sales mode shows the sales charts")
   click(visibleButton("Sale rate by posting time"), "timing rate switch"); tickSeconds(0.2); checkNoErrors("timing rate mode")
   check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
-  local keys = { "overview", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips" }
+  local keys = { "overview", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "blackwater" }
   for _, r in ipairs({ "7d", "All", "30d" }) do
     click(visibleButton(r), "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do

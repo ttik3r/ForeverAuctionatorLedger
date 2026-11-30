@@ -1,0 +1,129 @@
+-- Tests for Source/Ledger/Blackwater.lua. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
+return function(A, eq, fresh, NOW)
+  local B, M, DAY = A.Blackwater, A.Market, 86400
+  local today = M.DayOf(NOW)
+  local function near(got, want, label) eq(got ~= nil and math.abs(got - want) < 1e-6, true, label .. " (got " .. tostring(got) .. ")") end
+  local db
+  -- candle on `daysAgo` with the given close, into side ("candles" or "candlesBW")
+  local function candle(side, key, daysAgo, close)
+    db[side][key] = db[side][key] or {}
+    db[side][key][today - daysAgo] = { o = close, h = close, l = close, c = close, n = 1 }
+  end
+  local function both(key, home, bw, n)
+    for d = 0, (n or 3) - 1 do candle("candles", key, d, home); candle("candlesBW", key, d, bw) end
+  end
+
+  -- ## Empty data
+  fresh(); db = A.DB.Get()
+  local pa = B.PerAH(db, "all", nil, NOW)
+  eq(pa.empty, true, "empty per-AH"); eq(pa.faction.net, 0, "empty faction net"); eq(pa.blackwater.cutPct, nil, "empty cut pct")
+  eq(B.Spread("100", NOW), nil, "no spread without candles")
+  local c = B.Candidates(db, NOW)
+  eq(c.count, 0, "no candidates"); eq(#c.toHome, 0, "no toHome"); eq(#c.toBW, 0, "no toBW")
+  local pr = B.Premium(db, NOW)
+  eq(pr.median, nil, "no premium"); eq(pr.count, 0, "premium count 0"); eq(pr.confidence, "low", "premium confidence low")
+
+  -- ## Per-AH profit
+  fresh(); db = A.DB.Get()
+  local function sale(id, ah, gross, cut, back)
+    db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = NOW - DAY, itemID = id, itemName = "I" .. id, qty = 1, gross = gross,
+      cut = cut, depositBack = back or 0, char = "Jandro", house = "R-A", ah = ah }
+  end
+  local function buy(id, ah, price)
+    db.purchases[#db.purchases + 1] = { id = A.DB.NextId(), t = NOW - 2 * DAY, itemID = id, itemName = "I" .. id, qty = 1,
+      price = price, unit = price, char = "Jandro", house = "R-A", ah = ah }
+  end
+  local function post(id, ah, deposit)
+    local pid = A.DB.NextId()
+    db.postings[pid] = { id = pid, t = NOW - 3 * DAY, itemID = id, itemName = "I" .. id, qty = 1, unit = 1000, deposit = deposit,
+      state = "sold", remaining = 0, char = "Jandro", house = "R-A", duration = 3, ah = ah }
+  end
+  sale(1, "faction", 10000, 500, 100); post(1, "faction", 100)
+  sale(2, "blackwater", 20000, 3000, 200); post(2, "blackwater", 200); buy(2, "faction", 4000)
+  sale(3, nil, 5000, 250, 0)
+  db.failures[#db.failures + 1] = { id = A.DB.NextId(), t = NOW - DAY, itemID = 2, itemName = "I2", qty = 1, kind = "expired",
+    depositLost = 50, char = "Jandro", house = "R-A", ah = "blackwater" }
+  pa = B.PerAH(db, "all", nil, NOW)
+  eq(pa.empty, false, "per-AH not empty")
+  eq(pa.faction.gross, 10000, "faction gross"); eq(pa.faction.cut, 500, "faction cut"); near(pa.faction.cutPct, 0.05, "faction cut pct")
+  eq(pa.faction.net, 10000 + 100 - 500 - 100 - 4000, "faction net (purchase made at faction AH)")
+  eq(pa.blackwater.gross, 20000, "bw gross"); near(pa.blackwater.cutPct, 0.15, "bw cut pct")
+  eq(pa.blackwater.net, 20000 + 200 - 3000 - 200, "bw net"); eq(pa.blackwater.depositLost, 50, "bw deposit lost")
+  eq(pa.blackwater.soldCount, 1, "bw sold count"); eq(pa.blackwater.depositPaid, 200, "bw deposit paid")
+  eq(pa.unknown.gross, 5000, "unknown gross"); eq(pa.unknown.net, 5000 - 250, "unknown net")
+  eq(pa.faction.net + pa.blackwater.net + pa.unknown.net, A.Query.Totals(db, "all", nil, NOW).net, "rows add up to Totals.net")
+  -- the ah filter in extra is ignored; char / range still apply
+  local pf = B.PerAH(db, "all", nil, NOW, { ah = "faction" })
+  eq(pf.blackwater.gross, 20000, "extra.ah ignored")
+  eq(B.PerAH(db, "all", "Other", NOW).empty, true, "other character has nothing")
+  eq(B.PerAH(db, "today", nil, NOW).empty, true, "range applies")
+
+  -- ## Spread, both directions
+  fresh(); db = A.DB.Get()
+  both("100", 10000, 14500, 3)
+  local s = B.Spread("100", NOW)
+  eq(s.home, 10000, "spread home"); eq(s.bw, 14500, "spread bw"); eq(s.paired, 3, "paired days"); eq(s.samples, 3, "samples")
+  eq(s.enough, true, "enough samples"); eq(s.confidence, "high", "high confidence")
+  near(s.premium, 0.45, "premium 45%")
+  near(s.toHome.profit, 10000 * 0.95 - 14500, "buy bw sell home profit (a loss at +45%)")
+  near(s.toBW.profit, 14500 * 0.85 - 10000, "buy home sell bw profit")
+  near(s.toBW.roi, (14500 * 0.85 - 10000) / 10000, "buy home sell bw roi")
+  near(s.toHome.roi, (10000 * 0.95 - 14500) / 14500, "buy bw sell home roi")
+  -- Blackwater cheaper than home: buy there, sell home
+  both("200", 10000, 7000, 3)
+  s = B.Spread("200", NOW)
+  near(s.toHome.profit, 10000 * 0.95 - 7000, "bw cheap: toHome profit"); eq(s.toHome.profit > 0, true, "toHome positive")
+  near(s.toBW.profit, 7000 * 0.85 - 10000, "bw cheap: toBW loss")
+
+  -- ## Windows, samples and confidence
+  candle("candles", "300", 0, 1000); candle("candlesBW", "300", 5, 500)
+  s = B.Spread("300", NOW)
+  eq(s.samples, 1, "one day each side"); eq(s.paired, 0, "no day with both"); eq(s.enough, false, "not enough samples"); eq(s.confidence, "low", "low confidence")
+  eq(B.Spread("300", NOW, { minSamples = 1 }).enough, true, "minSamples option")
+  candle("candles", "400", 30, 1000); candle("candlesBW", "400", 0, 1000)
+  eq(B.Spread("400", NOW), nil, "home price outside the window is no price")
+  eq(B.Spread("400", NOW, { days = 40 }).homeDays, 1, "days option widens the window")
+  candle("candles", "500", 0, 1000)
+  eq(B.Spread("500", NOW), nil, "no Blackwater side")
+  -- median over the window ignores one odd close
+  fresh(); db = A.DB.Get()
+  candle("candles", "600", 0, 1000); candle("candles", "600", 1, 1000); candle("candles", "600", 2, 9000)
+  candle("candlesBW", "600", 0, 1500); candle("candlesBW", "600", 1, 1500); candle("candlesBW", "600", 2, 1500)
+  s = B.Spread("600", NOW); eq(s.home, 1000, "median close"); eq(s.confidence, "high", "paired days drive confidence")
+  fresh(); db = A.DB.Get()
+  for d = 0, 2 do candle("candles", "700", d, 1000) end
+  for d = 3, 5 do candle("candlesBW", "700", d, 1500) end
+  s = B.Spread("700", NOW); eq(s.paired, 0, "disjoint days"); eq(s.confidence, "medium", "medium confidence")
+
+  -- ## Candidates and premium
+  fresh(); db = A.DB.Get()
+  both("1", 10000, 6000, 3)     -- toHome profit 3500
+  both("2", 10000, 8000, 3)     -- toHome profit 1500
+  both("3", 10000, 9500, 3)     -- toHome 0 (9500 vs 9500): not a candidate
+  both("4", 10000, 15000, 3)    -- toBW 2750
+  both("5", 10000, 12000, 3)    -- toBW 200
+  both("6", 10000, 11000, 3)    -- neither: toHome -1500, toBW -650
+  candle("candles", "7", 0, 100); candle("candlesBW", "7", 0, 50) -- one sample: skipped
+  candle("candlesBW", "8", 0, 50); candle("candlesBW", "8", 1, 50) -- no home side
+  c = B.Candidates(db, NOW)
+  eq(c.count, 6, "items compared"); eq(#c.toHome, 2, "two buy-bw candidates"); eq(#c.toBW, 2, "two buy-home candidates")
+  eq(c.toHome[1].key, "1", "best toHome first"); eq(c.toHome[2].key, "2", "second toHome")
+  near(c.toHome[1].profit, 3500, "toHome profit"); eq(c.toHome[1].itemID, 1, "candidate item id"); eq(c.toHome[1].bw, 6000, "candidate bw price")
+  eq(c.toBW[1].key, "4", "best toBW first"); near(c.toBW[1].profit, 15000 * 0.85 - 10000, "toBW profit")
+  eq(c.toHome[1].confidence, "high", "candidate confidence")
+  eq(#B.Candidates(db, NOW, { limit = 1 }).toHome, 1, "limit option")
+  eq(#B.Candidates(db, NOW, { minSamples = 1 }).toHome, 3, "minSamples 1 adds the one-sample item")
+  pr = B.Premium(db, NOW)
+  -- premiums: -0.4, -0.2, -0.05, 0.5, 0.2, 0.1 -> sorted -0.4 -0.2 -0.05 0.1 0.2 0.5 -> median (−0.05+0.1)/2
+  near(pr.median, 0.025, "median premium"); eq(pr.count, 6, "premium item count"); eq(pr.confidence, "medium", "premium confidence")
+
+  -- ## Names for keys without an item id, and pruned-away candles
+  fresh(); db = A.DB.Get()
+  both("gr:55:7", 10000, 5000, 3)
+  c = B.Candidates(db, NOW)
+  eq(c.toHome[1].itemID, 55, "gear key keeps its item id")
+  fresh(); db = A.DB.Get()
+  both("1", 10000, 5000, 3)
+  A.Prices.Prune(db.candlesBW, today + 100, 10)
+  eq(B.Candidates(db, NOW).count, 0, "no candidates after the Blackwater side is pruned")
+end

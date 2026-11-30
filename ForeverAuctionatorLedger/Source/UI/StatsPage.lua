@@ -943,9 +943,11 @@ function UI.CreateStatsPage(parent, ctx)
       row.name:SetTextColor(c[1], c[2], c[3])
     end
     local st = self.stats
-    for k, s in pairs(self.sections) do s:SetShown(k == key and not (st and st.empty)) end
+    local blank = st and st.empty and key ~= "blackwater" -- Blackwater has its own empty state (prices, not records)
+    for k, s in pairs(self.sections) do s:SetShown(k == key and not blank) end
+    empty:SetShown(blank == true)
     showHeader()
-    if st and not st.empty and self.sections[key].Refresh then self.sections[key].Refresh(st) end
+    if st and not blank and self.sections[key].Refresh then self.sections[key].Refresh(st) end
   end
 
   function page:Compute()
@@ -967,10 +969,9 @@ function UI.CreateStatsPage(parent, ctx)
       local text, color = ST.Headline(d.key, st)
       local xt, xc = self:ExtraHead(d.key)
       if xt then text, color = xt, xc end
-      if st.empty then text, color = "-", "dim" end
+      if st.empty and d.key ~= "blackwater" then text, color = "-", "dim" end
       self.rows[d.key].head:SetText(tint(text, color))
     end
-    empty:SetShown(st.empty)
     self:Select(page.section or UI.Settings().statsSection)
   end
 

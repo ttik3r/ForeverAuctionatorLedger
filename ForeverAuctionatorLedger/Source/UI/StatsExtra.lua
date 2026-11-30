@@ -741,9 +741,110 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     flWorst:SetRows(rows(sm.worst))
   end
 
+  -- ## Blackwater ----------------------------------------------------------------------------------------
+  -- Per-AH profit, the Blackwater premium and the best buy-and-resell candidates both ways (Ledger/Blackwater.lua).
+  local bw = section("blackwater")
+  local function bwData()
+    local c = page.cache
+    if c.Blackwater == nil then
+      local db, range, char, now, extra = args()
+      local B = A.Blackwater
+      c.Blackwater = { perAH = B.PerAH(db, range, char, now, extra), premium = B.Premium(db, now),
+        cand = B.Candidates(db, now) }
+    end
+    return c.Blackwater
+  end
+  local BW_NAMES = { faction = "Home faction AH", blackwater = "Blackwater AH", unknown = "Unknown AH" }
+  local bwHead = H.subheading(bw, "Profit by auction house", 0, 0)
+  local bwTable = UI.CreateList(bw, {
+    { key = "name", title = "Auction house", weight = 1, nosort = true, text = function(r) return r.name end },
+    { key = "net", title = "Net", width = 90, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
+    { key = "gross", title = "Gross", width = 90, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.gross) end },
+    { key = "cut", title = "Cut", width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.cut) end },
+    { key = "cutPct", title = "Cut %", width = 56, align = "RIGHT", nosort = true, text = function(r) return pctText(r.cutPct, 1) or "" end },
+    { key = "dep", title = "Deposits", width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.depositPaid) end },
+    { key = "sold", title = "Sold", width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldCount) end },
+  }, { sortKey = "none", rowH = 24, emptyText = "No auction house sales or purchases in this range" })
+  bwTable.frame:SetPoint("TOPLEFT", bw, "TOPLEFT", 0, -24)
+  bwTable.frame:SetPoint("TOPRIGHT", bw, "TOPRIGHT", 0, -24)
+  bwTable.frame:SetHeight(24 * 4 + 6)
+  local bwPremium = S.Text(bw, S.FONT, "LEFT")
+  bwPremium:SetWidth(640)
+  bwPremium:SetWordWrap(true)
+  bwPremium:SetJustifyV("TOP")
+  bwPremium:SetPoint("TOPLEFT", bw, "TOPLEFT", 2, -(24 * 4 + 40))
+  bwPremium:SetHeight(34)
+  local function bwList(titleText, rightSide)
+    local box = CreateFrame("Frame", nil, bw)
+    if rightSide then
+      box:SetPoint("TOPLEFT", bw, "TOP", 6, -(24 * 4 + 82))
+      box:SetPoint("BOTTOMRIGHT", bw, "BOTTOMRIGHT", 0, 40)
+    else
+      box:SetPoint("TOPLEFT", bw, "TOPLEFT", 0, -(24 * 4 + 82))
+      box:SetPoint("BOTTOMRIGHT", bw, "BOTTOM", -6, 40)
+    end
+    H.subheading(box, titleText, 0, 0)
+    local function open(d) if d.itemID then UI.OpenItem(d.itemID) end end
+    local list = UI.CreateList(box, {
+      { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
+      { key = "buy", title = "Buy", width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.buy) end },
+      { key = "profit", title = "Profit", width = 70, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.profit) end },
+      { key = "roi", title = "ROI", width = 50, align = "RIGHT", nosort = true, text = function(r) return string.format("%+.0f%%", r.roi * 100) end },
+      { key = "conf", title = "Data", width = 52, align = "RIGHT", nosort = true, text = function(r) return r.confidence end },
+    }, { sortKey = "none", rowH = 28, onItemOpen = open, onClick = open,
+      emptyText = "No items with a profit" })
+    list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
+    list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
+    return list
+  end
+  local bwToHome, bwToBW = bwList("Buy on Blackwater, sell at home", false), bwList("Buy at home, sell on Blackwater", true)
+  local bwEmpty = note(bw, 640)
+  bwEmpty:SetPoint("TOPLEFT", bw, "TOPLEFT", 2, -(24 * 4 + 82))
+  bwEmpty:SetText("Visit a Blackwater auctioneer and scan to collect prices.")
+  local bwNote = note(bw, 640)
+  bwNote:SetPoint("BOTTOMLEFT", bw, "BOTTOMLEFT", 2, 0)
+  bwNote:SetText("Profit per unit from the last 14 days of daily closes (median), after the AH cut of the side you sell on (5% home, 15% Blackwater); deposits are not counted. Data: high = 3+ days with prices on both sides, medium = 3+ days on each side, low = fewer. Blackwater has less volume, so a listed price is not a guaranteed sale.")
+  function bw.Refresh()
+    local d = bwData()
+    local rows = {}
+    for _, k in ipairs(A.Blackwater.AH_ORDER) do
+      local o = d.perAH[k]
+      if not o.empty then
+        local r = { name = BW_NAMES[k] }
+        for f, v in pairs(o) do r[f] = v end
+        rows[#rows + 1] = r
+      end
+    end
+    bwTable:SetRows(rows)
+    local pr = d.premium
+    local hasData = d.cand.count > 0
+    if pr.median then
+      bwPremium:SetText("Blackwater premium " .. tint(string.format("%+.0f%%", pr.median * 100), "gold")
+        .. " (median over " .. plural(pr.count, "item", "items") .. " seen on both AHs, data " .. pr.confidence .. ")")
+    else
+      bwPremium:SetText(tint("Blackwater premium: no item has prices on both AHs yet.", "dim"))
+    end
+    bwEmpty:SetShown(not hasData)
+    bwToHome.frame:GetParent():SetShown(hasData)
+    bwToBW.frame:GetParent():SetShown(hasData)
+    local function conv(list, buyKey)
+      local res = {}
+      for i, r in ipairs(list) do
+        res[i] = { itemName = r.name, itemID = r.itemID, buy = r[buyKey], profit = r.profit, roi = r.roi, confidence = r.confidence }
+      end
+      return res
+    end
+    bwToHome:SetRows(conv(d.cand.toHome, "bw"))
+    bwToBW:SetRows(conv(d.cand.toBW, "home"))
+  end
+
   -- ## Headlines and header text -----------------------------------------------------------------------------
   -- text, colour token for the section list (nil for sections StatsPage answers itself).
   function page:ExtraHead(key)
+    if key == "blackwater" then
+      local m = bwData().premium.median
+      return m and string.format("%+.0f%%", m * 100) or "-", m and "gold" or "dim"
+    end
     local o = self.overview
     if not o then return nil end
     if key == "tts" then return o.medianTimeToSell and duration(o.medianTimeToSell) or "-", o.medianTimeToSell and "text" or "dim"
@@ -764,6 +865,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   end
 
   function page:ExtraDetail(key, st)
+    if key == "blackwater" then return plural(bwData().cand.count, "item", "items") .. " on both AHs" end
     local o = self.overview
     if key == "overview" then return o and plural(o.soldCount, "sale", "sales") or ""
     elseif key == "tts" then return o and o.timeCoverage and (pctText(o.timeCoverage) .. " of sales timed") or ""
