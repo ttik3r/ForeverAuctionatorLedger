@@ -21,7 +21,7 @@ local A = AHLedger
 local S = {}
 A.Sniper = S
 
-S.CUT = 0.05           -- AH cut used for the profit estimate
+function S.Cut(ah) return A.Util.Cut(ah or A.Util.AH()) end -- AH cut for the profit estimate: 0.15 at Blackwater, else 0.05
 S.DEFAULT_PCT = 0.7
 S.MAX_ROWS = 200       -- listings read per search
 S.SEARCH_TIMEOUT = 8   -- seconds before an unanswered search is given up (checked on the next click)
@@ -403,8 +403,9 @@ end
 local function addHit(st, h) st.hits[#st.hits + 1] = h end
 
 local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link)
-  local profitUnit = math.floor(aw.value * (1 - S.CUT)) - unit
-  return { itemID = aw.itemID, link = link, unitPrice = unit, qty = qty, value = aw.value,
+  local cut = S.Cut()
+  local profitUnit = math.floor(aw.value * (1 - cut)) - unit
+  return { cut = cut, itemID = aw.itemID, link = link, unitPrice = unit, qty = qty, value = aw.value,
     threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
     estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity }
 end

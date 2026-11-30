@@ -29,6 +29,7 @@ function P.Add(info)
     qty = info.qty, unit = info.unit, duration = info.duration,
     deposit = info.deposit, state = "pending", remaining = info.qty,
   }
+  rec.ah = info.ah or A.Util.AH()
   A.DB.Stamp(rec)
   A.DB.Get().postings[rec.id] = rec
   return rec

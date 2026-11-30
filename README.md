@@ -16,6 +16,7 @@ Phase 1 (recorder + saved data, no windows yet).
 - Copy the `ForeverAuctionatorLedger/` folder to the AddOns folder of the WoW: Forever client (`Interface/AddOns/`). Auctionator must be installed.
 - Data lands in `AHLEDGER_DB` (account-wide SavedVariables). Mail is recorded when the inbox updates, so open your mailbox after posting or selling.
 - Gold you mail or trade between your own characters shows as a Transfer in Activity > Other and is left out of Stats gold totals. Settings > General has "Include transfers between my characters in gold totals".
+- Each posting and sale is tagged with the auction house it went through (your faction AH at 5% or Blackwater at 15%). Filters > Auction house splits the Ledger by it once you have used Blackwater; older records are tagged from their cut, and records with no evidence show only under All. The Sniper profit estimate uses the cut of the AH that is open.
 - `/ahl dump [n]` prints the last n records (default 10).
 - `/ahl stats` prints record counts, gross sales, AH cut, deposits lost and purchases spent.
 - `/ahl log` prints the debug log: skipped secret values, missing Blizzard text globals, forbidden actions.

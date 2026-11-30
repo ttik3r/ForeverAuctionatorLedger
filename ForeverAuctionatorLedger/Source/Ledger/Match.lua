@@ -90,6 +90,7 @@ function M.RecordSale(info)
     qty = info.qty, gross = info.gross, cut = info.cut,
     depositBack = info.depositBack, buyer = info.buyer,
     postingId = p and p.id, char = char, house = p and p.house, t = t,
+    ah = (p and p.ah) or A.Util.AHFromCut(info.gross, info.cut),
     moneyMismatch = info.moneyMismatch,
   }
   A.DB.Stamp(rec)
@@ -107,6 +108,7 @@ function M.RecordFailure(kind, info)
     itemName = info.itemName, itemID = p and p.itemID, link = p and p.link,
     qty = info.qty, kind = kind, depositLost = lost, fee = nil,
     postingId = p and p.id, char = char, house = p and p.house, t = info.t,
+    ah = p and p.ah,
   }
   A.DB.Stamp(rec)
   table.insert(db.failures, rec)
@@ -132,7 +134,7 @@ function M.MarkLost(now)
       p.state = "lost"
       local rec = {
         itemName = postingName(p), itemID = p.itemID, link = p.link, qty = left, kind = "expired",
-        lost = true, depositLost = share, postingId = p.id, char = p.char, house = p.house,
+        lost = true, depositLost = share, postingId = p.id, char = p.char, house = p.house, ah = p.ah,
         t = (p.t or 0) + hours * 3600,
       }
       A.DB.Stamp(rec)
