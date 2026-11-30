@@ -51,6 +51,19 @@ local function create()
   b:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Forever Auctionator Ledger")
+    -- AH profit (net cash flow, as the Desk shows it) over the same ranges as the range chips
+    if A.DB.ready then
+      local db, now = A.DB.Get(), time()
+      for _, r in ipairs({ { "today", "Today" }, { "7d", "Last 7 days" }, { "30d", "Last 30 days" } }) do
+        local ok, T = pcall(A.Query.Totals, db, r[1], nil, now)
+        local net = ok and T and T.net
+        if net then
+          local g = net >= 0 and { 0.3, 1, 0.4 } or { 1, 0.35, 0.3 }
+          GameTooltip:AddDoubleLine(r[2] .. " profit", (net < 0 and "-" or "") .. A.Util.Coins(math.abs(net), true), 1, 1, 1, g[1], g[2], g[3])
+        end
+      end
+      GameTooltip:AddLine(" ")
+    end
     GameTooltip:AddLine("Click: open the ledger", 1, 1, 1)
     GameTooltip:AddLine("Shift-click: settings", 1, 1, 1)
     GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
