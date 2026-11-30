@@ -2428,7 +2428,7 @@ end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
   local allowed = { AHLEDGER_DB = true, AHLedger = true, SLASH_AHLEDGER1 = true,
-    AHLedgerTabFrameMixin = true, AHLedger_ToggleWindow = true,
+    AHLedger_ToggleWindow = true,
     BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true }
   local bad = {}
   local files = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua'")

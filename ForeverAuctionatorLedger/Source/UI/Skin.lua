@@ -1,7 +1,7 @@
 -- The addon's own skin, drawn inside the Blizzard window chrome: near-black panels
 -- with a 1 px muted-gold border, KPI tiles, type badges, flat nav tabs and chips,
 -- sparklines, progress bars and item icons. Textures and font strings only; no
--- Blizzard templates, so the look is the same in the window and the AH tab.
+-- Blizzard templates, so the look is the same in the window and the Auction House panel.
 local A = AHLedger
 local UI = A.UI
 local U = A.Util

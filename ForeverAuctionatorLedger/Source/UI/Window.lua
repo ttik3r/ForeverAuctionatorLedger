@@ -73,7 +73,7 @@ local function create()
   if close then close:SetScript("OnClick", function() f:Hide() end) end
   if f.Inset then f.Inset:Hide() end -- the pages draw their own dark panels
 
-  local view = UI.CreateLedgerView(f, { onTitle = function(t) setTitle(f, t) end, dock = f })
+  local view = UI.CreateLedgerView(f, { onTitle = function(t) setTitle(f, t) end })
   f.view = view
   layout(f)
   UI.Skin.OnSkin(function() layout(f) end)
@@ -117,8 +117,8 @@ function UI.ResetPosition()
   if window then restorePosition(window) end
 end
 
--- Apply settings.scale: the window and every view that scales itself (the Auction House tab). The
--- window keeps its centre where it was on screen.
+-- Apply settings.scale to the window (it keeps its centre where it was on screen) and the Auction
+-- House side panel.
 function UI.ApplyScale()
   local scale = A.Settings.Scale(UI.Settings())
   if window and window:GetScale() ~= scale then
@@ -131,9 +131,7 @@ function UI.ApplyScale()
       savePosition(window)
     end
   end
-  for _, v in ipairs(UI.views or {}) do
-    if v.scaleView then v.frame:SetScale(scale) end
-  end
+  UI.ApplyAHPanelScale()
 end
 
 -- Key binding target (Bindings.xml).

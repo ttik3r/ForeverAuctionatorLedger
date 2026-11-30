@@ -57,6 +57,10 @@ function DB.MigrateSettings(s)
   -- Flips are gone; Deals modes became Sniper modes (restock / crafts).
   if s.sniperMode == nil and s.dealsMode == "crafts" then s.sniperMode = "crafts" end
   s.dealsMode, s.flipMargin = nil, nil
+  if s.showTab ~= nil then -- the Auction House tab became a side panel
+    if s.showTab == false and s.ahPanel == nil then s.ahPanel = false end
+    s.showTab = nil
+  end
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
 end
 

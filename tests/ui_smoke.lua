@@ -1159,83 +1159,103 @@ do
   end
 end
 
--- Auction House tab mode: same pages
-PG.setMode("ah")
-tickSeconds(1)
-local ah = AuctionHouseFrame
-check(ah and ah:IsShown(), "AuctionHouseFrame not shown")
-check(ah and ah.AHLedgerTabFrame and ah.AHLedgerTabFrame:IsShown(), "Ledger tab frame not shown in AH mode")
-local tabView = ah and ah.AHLedgerTabFrame and ah.AHLedgerTabFrame.view
-check(tabView, "Ledger tab view not created (OnLoad failed?)")
-checkNoErrors("ah mode")
-if tabView then
-  -- Settings page on the AH tab
-  click(tabView.gear, "AH cog")
-  tickSeconds(0.3); checkNoErrors("ah settings")
-  local sp2 = tabView.pages.settings
-  check(tabView.page == "settings" and sp2.frame:IsShown(), "AH cog did not open the Settings page")
-  do
+-- Auction House mode: the Ledger side panel docks to the right edge of the AH frame
+do
+  local A_ = A.UI
+  check(A_.AHPanelFrame() == nil or not A_.AHPanelFrame():IsShown(), "AH panel shown before the AH opened")
+  PG.setMode("ah")
+  tickSeconds(1)
+  local ah = AuctionHouseFrame
+  check(ah and ah:IsShown(), "AuctionHouseFrame not shown")
+  check(ah and not ah.AHLedgerTabFrame, "the Ledger tab must be gone from the AH frame")
+  local panel = A_.AHPanelFrame()
+  check(panel and panel:IsShown(), "AH panel not shown when the AH opened")
+  checkNoErrors("ah mode")
+  if panel and ah then
+    check(panel:GetParent() == UIParent, "AH panel must be parented to UIParent")
     local al, ab, aw, ah3 = ah:GetRect()
-    local l, b, w, h = tabView.frame:GetRect()
-    check(l >= al and b >= ab and l + w <= al + aw and b + h <= ab + ah3, "settings page leaves the AH frame")
-    for _, d in ipairs(SE.SECTIONS) do
-      click(sp2.rows[d.key], "AH settings section " .. d.label)
-      tickSeconds(0.2); checkNoErrors("ah settings " .. d.key)
-      check(sp2.section == d.key, "AH section " .. d.key .. " not selected")
-      check(visibleButton("Reset position") and visibleButton("Reset to defaults"), "AH settings bottom buttons missing in " .. d.key)
-      local n = toggleChecks(sp2, "AH " .. d.label)
-      local fl, _, fw = sp2.frame:GetRect()
-      for _, e in ipairs(PG.frameOrder()) do
-        local fr = e.f
-        if fr:IsVisible() and fr._cname == "Button" then
-          local p = fr:GetParent()
-          while p and p ~= sp2.secs[d.key].body do p = p:GetParent() end
-          if p then
-            local bl, _, bw = fr:GetRect()
-            check(bl and bl >= fl - 1 and bl + bw <= fl + fw + 1, "AH settings " .. d.key .. " has a button outside the page")
-          end
-        end
+    local pl, pb, pw, ph = panel:GetRect()
+    check(pl >= al + aw and pl - (al + aw) <= 8, "AH panel is not docked to the right of the AH frame")
+    check(math.abs(ph - ah3) < 1 and math.abs(pb - ab) < 1, "AH panel height differs from the AH frame")
+    local txt = visibleTexts()
+    check(txt:find("TODAY", 1, true) and txt:find("ON THE AH", 1, true) and txt:find("RECENT ACTIVITY", 1, true), "AH panel headings missing")
+    local rows = 0
+    for _, r in ipairs(panel.rows) do
+      if r:IsShown() then
+        rows = rows + 1
+        check(r.e and r.name:GetText() ~= "", "AH panel row without an item")
+        local _, rb, _, rh = r:GetRect()
+        local _, lb = panel.list:GetRect()
+        check(rb >= lb - 0.5, "AH panel row leaves the list area")
       end
     end
-    click(sp2.rows.display, "AH settings Display")
-    pickFromDropdown(dropdowns()[2], "120%")
-    check(tabView.frame:GetScale() == 1.2, "AH scale 120% not applied to the tab view")
-    pickFromDropdown(dropdowns()[2], "100%")
-    check(tabView.frame:GetScale() == 1, "AH scale 100% not applied to the tab view")
-    click(visibleButton("Buy"), "AH Buy tab")
-    check(not sp2.frame:IsVisible(), "AH settings should hide with the Ledger tab")
-    click(visibleButton("Ledger"), "AH Ledger tab")
-    check(sp2.frame:IsVisible(), "AH settings should return with the Ledger tab")
-    click(tabView.gear, "AH cog again")
-    check(tabView.page ~= "settings", "AH cog did not leave the Settings page")
+    check(rows >= 3 and rows == math.min(#panel.events, rows), "AH panel drew too few rows: " .. rows)
+    -- the numbers are the Desk's
+    local db = A.DB.Get()
+    local T = A.Query.Totals(db, "today", nil, time(), { house = nil })
+    check(panel.today.value:GetText() == A.UI.Skin.Signed(T.net), "AH panel Today is not the Desk's net for today")
+    -- row click opens the Market view on the item
+    local first = panel.rows[1]
+    if first and first.e and first.e.itemID then
+      win:Hide()
+      click(first, "AH panel row")
+      check(win:IsShown() and win.view.page == "market", "row click did not open the window on the item")
+      win:Hide()
+    end
+    -- Open Ledger
+    win:Hide()
+    click(visibleButton("Open Ledger"), "Open Ledger")
+    check(win:IsShown(), "Open Ledger did not open the window")
+    win:Hide()
+    -- every skin
+    local S = A.UI.Skin
+    for _, name in ipairs(A.DB.SKIN_KEYS) do
+      S.SetTheme(name); tickSeconds(0.3)
+      checkNoErrors("ah panel skin " .. name)
+      check(panel:IsShown(), "AH panel hidden by a skin change")
+    end
+    S.SetTheme("stone")
+    -- scale follows the setting
+    A.DB.Get().settings.scale = 1.2; A.UI.ApplyScale()
+    check(panel:GetScale() == 1.2, "AH panel did not take the window scale")
+    A.DB.Get().settings.scale = nil; A.UI.ApplyScale()
+    check(panel:GetScale() == 1, "AH panel scale not reset")
+    -- live data refresh
+    local before = panel.events
+    A.Data.Changed(); tickSeconds(0.5)
+    check(panel.events ~= before, "AH panel did not refresh on a data change")
+    -- X hides it until the next visit
+    click(visibleButton("X"), "AH panel X")
+    check(not panel:IsShown() and ah:IsShown(), "X did not hide only the panel")
+    A.UI.UpdateAHPanel()
+    check(not panel:IsShown(), "panel came back without a new AH visit")
+    ah:Hide(); tickSeconds(0.2)
+    ah:Show(); tickSeconds(0.2)
+    check(panel:IsShown(), "panel did not return on the next AH visit")
+    -- setting off: hidden live, stays hidden on the next visit
+    A.DB.Get().settings.ahPanel = false
+    A.UI.UpdateAHPanel()
+    check(not panel:IsShown(), "turning the setting off did not hide the panel")
+    ah:Hide(); tickSeconds(0.2); ah:Show(); tickSeconds(0.2)
+    check(not panel:IsShown(), "panel shown with the setting off")
+    A.DB.Get().settings.ahPanel = nil
+    A.UI.UpdateAHPanel()
+    check(panel:IsShown(), "turning the setting on did not show the panel")
+    -- closing the AH hides it
+    ah:Hide(); tickSeconds(0.2)
+    check(not panel:IsShown(), "panel stayed after the AH closed")
+    PG.fireEvent("AUCTION_HOUSE_SHOW"); ah:Show(); tickSeconds(0.2)
+    check(panel:IsShown(), "AUCTION_HOUSE_SHOW did not show the panel")
+    -- migration of the old tab setting
+    local st = { showTab = false }
+    A.DB.MigrateSettings(st)
+    check(st.ahPanel == false and st.showTab == nil, "showTab=false not migrated to ahPanel")
+    st = { showTab = true }; A.DB.MigrateSettings(st)
+    check(st.ahPanel == nil and st.showTab == nil, "showTab=true not dropped")
   end
-  view = tabView
-  for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" }, { "Desk", "desk" } }) do
-    goTo(p[1], p[2])
-    -- every page must stay inside the AH frame
-    local l, b, w, h = view.frame:GetRect()
-    local al, ab, aw, ah2 = ah:GetRect()
-    check(l >= al and b >= ab and l + w <= al + aw and b + h <= ab + ah2, "ledger view leaves the AH frame on " .. p[2])
-  end
-  goTo("Stats", "stats")
-  statsChecks("AH")
-  click(visibleButton("7d"), "AH range 7d")
-  check(A.UI.Range() == "7d", "AH range button did not set the shared range")
-  click(visibleButton("30d"), "AH range 30d")
-  goTo("Activity", "activity")
-  local entries2 = openMenu(visibleButton("Group by: None"), "AH group by")
-  click(menuEntry(entries2, "Day"), "AH group by Day")
-  checkNoErrors("ah group")
-  click(visibleButton("CSV"), "AH export")
-  check(AHLedgerExportFrame:IsShown(), "AH export box did not open")
-  AHLedgerExportFrame:Hide()
-  goTo("Desk", "desk")
 end
-click(visibleButton("Buy"), "AH Buy tab")
-click(visibleButton("Ledger"), "AH Ledger tab")
-check(ah.AHLedgerTabFrame:IsShown(), "Ledger tab did not reopen")
 PG.setMode("standalone")
-check(win:IsShown() and not ah:IsShown(), "switching back to standalone failed")
+check(win:IsShown() and not AuctionHouseFrame:IsShown() and not A.UI.AHPanelFrame():IsShown(), "switching back to standalone failed")
 checkNoErrors("end")
 
 -- skins: switch the theme and render a full ledger view plus window chrome for each
@@ -1265,11 +1285,10 @@ do
   S.Apply("stone")
 end
 
--- skin hot-reload: switch the built window and AH tab through every skin, several times
+-- skin hot-reload: switch the built window through every skin, several times
 do
   local S = A.UI.Skin
   local st = A.DB.Get().settings
-  local ahView = ah.AHLedgerTabFrame and A.UI.views and A.UI.views[2]
   local function counts()
     local regions = 0
     for _, f in ipairs(PG.frames) do regions = regions + #f._regions end
@@ -1303,7 +1322,6 @@ do
       local btn = win.view.csv
       check(btn.mode == (th.btn == "native" and "native" or th.btn), name .. ": button mode " .. tostring(btn.mode))
       walk(win.view, name)
-      if ahView then walk(ahView, name .. " AH") end
     end
   end
   cycle() -- first pass builds whatever is lazy

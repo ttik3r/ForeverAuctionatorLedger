@@ -44,11 +44,11 @@ function PG.slash(line)
 end
 SlashCmdList = SlashCmdList or {}
 
--- ## Auction House mode: a mock AuctionHouseFrame hosting the tabs registered with Auctionator
+-- ## Auction House mode: a stub AuctionHouseFrame; the Ledger side panel docks to its right edge
 function PG.ensureAH()
   if AuctionHouseFrame then return AuctionHouseFrame end
   local f = CreateFrame("Frame", "AuctionHouseFrame", UIParent, "ButtonFrameTemplate")
-  f:SetSize(800, 540); f:SetPoint("CENTER", 0, 20); f:SetFrameStrata("HIGH"); f:EnableMouse(true)
+  f:SetSize(800, 540); f:SetPoint("CENTER", -130, 20); f:SetFrameStrata("HIGH"); f:EnableMouse(true)
   f:SetTitle("Auction House")
   f.CloseButton:SetScript("OnClick", function() f:Hide() end)
   f:Hide()
@@ -79,20 +79,6 @@ function PG.ensureAH()
     ph:Hide()
     addTab(name, ph, "Auction House")
   end
-  local reg = {}
-  for _, s in ipairs(Auctionator and Auctionator.Tabs and Auctionator.Tabs.registered or {}) do reg[#reg + 1] = s end
-  table.sort(reg, function(a, b) return (a.tabOrder or 99) < (b.tabOrder or 99) end)
-  for _, s in ipairs(reg) do
-    local ok, frame = pcall(CreateFrame, "Frame", nil, f, s.tabTemplate)
-    if ok then
-      frame = f[s.tabFrameName] or frame
-      addTab(s.textLabel, frame, s.tabHeader)
-      f[s.tabFrameName] = frame
-      frame:Hide()
-    else
-      PG.reportError({ msg = "AH tab '" .. tostring(s.textLabel) .. "' failed: " .. tostring(frame), tb = "" })
-    end
-  end
   f:SelectTab(1)
   return f
 end
@@ -105,7 +91,6 @@ function PG.setMode(mode)
     local f = PG.ensureAH()
     f:Show()
     PG.fireEvent("AUCTION_HOUSE_SHOW")
-    f:SelectTab(#f.Tabs)
   else
     if AuctionHouseFrame then AuctionHouseFrame:Hide() end
     if A and A.UI and A.UI.GetWindow then
