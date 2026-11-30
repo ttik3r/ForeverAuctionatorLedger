@@ -1178,6 +1178,15 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(AHLEDGER_DB.sessionStart, NOW, "login starts a session")
     AHLEDGER_DB.sessionStart = NOW - 99; A.Gold.OnLogin("PLAYER_LOGIN", false, true)
     eq(AHLEDGER_DB.sessionStart, NOW - 99, "reload keeps the session")
+    -- a 0 read while loading or logging out keeps the day's real balance; PLAYER_MONEY's 0 is real
+    local today = math.floor(NOW / 86400)
+    GetMoney = function() return 0 end
+    A.Gold.OnLogin("PLAYER_LOGIN", false, true); A.Events.Dispatch("PLAYER_ENTERING_WORLD"); A.Events.Dispatch("PLAYER_LOGOUT")
+    eq(AHLEDGER_DB.gold["Jandro-Realm"][today], 4242, "a 0 read at login, entering the world or logout is not written")
+    A.Events.Dispatch("PLAYER_MONEY")
+    eq(AHLEDGER_DB.gold["Jandro-Realm"][today], 0, "PLAYER_MONEY writes a real 0")
+    GetMoney = function() return 777 end; A.Events.Dispatch("PLAYER_ENTERING_WORLD")
+    eq(AHLEDGER_DB.gold["Jandro-Realm"][today], 777, "entering the world writes the balance")
     GetMoney = nil; fresh()
   end
 
