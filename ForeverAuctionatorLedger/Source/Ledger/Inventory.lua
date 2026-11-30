@@ -30,8 +30,8 @@ end
 function I.ListedByChar(db, now)
   local out = {}
   local Q = A.Query
-  for _, p in ipairs(Q.PostingList(db, math.huge)) do
-    if p.state == "open" and p.char then
+  for _, p in ipairs(Q.OpenPostings(db)) do
+    if p.char then
       local hours = Q.DURATION_HOURS[p.duration]
       if not (hours and (p.t or 0) + hours * 3600 <= now) then
         local id = p.itemID or A.Util.ItemIDFromLink(p.link)

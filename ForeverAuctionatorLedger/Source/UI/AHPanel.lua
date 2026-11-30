@@ -193,7 +193,7 @@ function UI.RefreshAHPanel()
     T.soldCount == 1 and "sale" or "sales"))
   local soon = L.soon > 0 and string.format("|cffff8040%d expire within 2h|r", L.soon) or (GREY .. "none expire within 2h|r")
   f.onAH:SetText(string.format("|cffffd100%d|r on the AH  |cff9d9d9d·|r  %s", L.count, soon))
-  f.events = Q.Activity(db, "all", char, now, extra)
+  f.events = Q.Activity(db, "all", char, now, extra, MAX_ROWS)
   render(f)
 end
 

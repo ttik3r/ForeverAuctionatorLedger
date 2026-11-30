@@ -424,6 +424,7 @@ function J.Apply(plan, done, source)
       end
       defer(step)
     else
+      if A.Query then for _, name in ipairs({ "sales", "purchases", "failures" }) do A.Query.SortByTime(db[name]) end end
       A.Data.Changed()
       done()
     end
