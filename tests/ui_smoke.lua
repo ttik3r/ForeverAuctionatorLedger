@@ -944,6 +944,9 @@ do -- with the Addon Compartment present the own button defaults to hidden; an e
   mset.minimap = {}; AddonCompartmentFrame = {}
   A.UI.UpdateMinimap(); check(mm and not mm:IsShown(), "minimap button should default hidden with the Addon Compartment")
   A.UI.SetMinimapShown(true); check(mm and mm:IsShown(), "minimap button shown when chosen in Settings")
+  mset.minimap = { hide = false, angle = 10 } -- saved by an older version: migrated to the default
+  A.UI.UpdateMinimap(); check(mm and not mm:IsShown(), "old hide = false should give way to the compartment default")
+  A.UI.SetMinimapShown(true); A.UI.UpdateMinimap(); check(mm and mm:IsShown(), "choice after the migration is kept")
   AddonCompartmentFrame = nil; mset.minimap = saved; A.UI.UpdateMinimap()
 end
 check(mm and mm:IsShown(), "minimap button missing")
