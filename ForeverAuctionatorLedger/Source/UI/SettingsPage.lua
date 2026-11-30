@@ -200,6 +200,65 @@ local function buildSections(add)
       function(v) UI.SetMinimapShown(v) end)
     b:check("Ledger tab in the Auction House (needs /reload)",
       function() return st().showTab ~= false end, function(v) st().showTab = v end)
+  end)
+
+  -- Integrations ----------------------------------------------------------------
+  add("integrations", function(b)
+    -- Addon heading: name on the left, install state on the right, a muted line on what we use it for.
+    local function addon(title, name, uses, loadedExtra)
+      local state, version = SE.AddonStatus(name, loadedExtra)
+      local label, color = "Not installed", C.muted
+      if state == "loaded" then label, color = "Loaded" .. (version and (" " .. version) or ""), C.green
+      elseif state == "installed" then label, color = "Installed, not loaded", C.orange end
+      local head = S.Text(b.f, S.FONT_NORMAL, "LEFT", C.accent)
+      head:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, b.y)
+      head:SetText(title)
+      local st2 = S.Text(b.f, S.FONT, "RIGHT", color)
+      st2:SetPoint("TOPRIGHT", b.f, "TOPLEFT", CONTENT_W - 2, b.y - 1)
+      st2:SetText(label)
+      b.y = b.y - 22
+      b:note(uses)
+      return state
+    end
+
+    addon("Auctionator", "Auctionator", "Required. Prices, price history and shopping lists.",
+      function() return A.History and A.History.Available() end)
+    b:gap(10)
+
+    local MC = A.Mastercraft
+    addon("Mastercraft", MC.NAME, "Optional. Known recipes and material costs for Crafts and the profession helper.",
+      MC.Installed)
+    b:check("Use Mastercraft data",
+      function() return MC.Enabled() end,
+      function(v)
+        if v then st().useMastercraft = nil else st().useMastercraft = false end
+        A.Data.Changed()
+        if UI.ProfHelper then UI.ProfHelper.Refresh() end
+      end)
+    b:gap(10)
+
+    addon("Journalator", "Journalator", "Optional. Imports its auction history into the Ledger.",
+      function() return A.JImport.Available() end)
+    local imp = b:button("Import Journalator history", function() A.JImport.Run() end)
+    b.reg(function() imp:SetEnabled((A.JImport.Available()) and not A.JImport.running) end)
+    b:gap(10)
+
+    addon("TSM", "TradeSkillMaster", "Optional. Imports a TSM Accounting CSV export; the addon itself is not needed.")
+    b:button("Import TSM Accounting CSV...", function() A.UI.ShowTSMImport() end)
+    local undo = b:button("Undo last import", function()
+      local c = A.ImportLog.Undo(A.DB.Get())
+      if c then A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings removed",
+        A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings)) end
+    end)
+    b.reg(function() undo:SetEnabled(A.ImportLog.Last(A.DB.Get()) ~= nil) end)
+    b:note("Undo removes the records the last import added (Journalator or TSM). Records imported by older versions cannot be undone.")
+    b:gap(10)
+
+    local head = S.Text(b.f, S.FONT_NORMAL, "LEFT", C.accent)
+    head:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, b.y)
+    head:SetText("Game profession window")
+    b.y = b.y - 22
+    b:note("Adds a Ledger block with prices and profit to the client's own profession window.")
     b:check("Show Ledger in profession window",
       function() return st().profHelper ~= false end,
       function(v) st().profHelper = v; if UI.ProfHelper then UI.ProfHelper.Refresh() end end)
@@ -371,16 +430,7 @@ local function buildSections(add)
       counts:SetText(text)
     end)
     b.y = b.y - 34
-    local imp = b:button("Import Journalator history", function() A.JImport.Run() end)
-    b.reg(function() imp:SetEnabled((A.JImport.Available()) and not A.JImport.running) end)
-    b:button("Import TSM Accounting CSV...", function() A.UI.ShowTSMImport() end)
-    local undo = b:button("Undo last import", function()
-      local c = A.ImportLog.Undo(A.DB.Get())
-      if c then A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings removed",
-        A.ImportLog.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings)) end
-    end)
-    b.reg(function() undo:SetEnabled(A.ImportLog.Last(A.DB.Get()) ~= nil) end)
-    b:note("Undo removes the records the last import added (Journalator or TSM). Records imported by older versions cannot be undone.")
+    b:note("Journalator and TSM imports, and undoing the last import: Integrations.")
     local choices = {}
     for _, m in ipairs(A.Archive.CHOICES) do
       choices[#choices + 1] = { value = m, text = m == 0 and "Never" or (m .. " months") }

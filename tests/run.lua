@@ -898,6 +898,18 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(Co.Basis(db, item), 66, "cost from mastercraft table")
   MastercraftDB = { costs = "garbage" }
   eq(Co.Basis(db, item), nil, "cost survives bad mastercraft data")
+  -- "Use Mastercraft data" off: Cost basis and every reader behave as if the addon were absent
+  MastercraftDB = { costs = { ["Realm-Alliance"] = { [100] = 55 } }, prices = { [100] = 7 },
+    recipes = { ["Player-1"] = { Cooking = { list = { { id = 5, output = 100, reagents = { { itemID = 1, qty = 2 } } } } } } } }
+  eq(Co.Basis(db, item), 55, "mastercraft cost when enabled")
+  AHLEDGER_DB.settings.useMastercraft = false
+  eq(A.Mastercraft.Enabled(), false, "mastercraft disabled by setting"); eq(A.Mastercraft.Loaded(), false, "disabled means not loaded")
+  eq(Co.Basis(db, item), nil, "cost basis skips disabled Mastercraft"); eq(A.Mastercraft.Price(100), nil, "no price when disabled")
+  eq(next(A.Mastercraft.Recipes()), nil, "no recipes when disabled"); eq(A.Mastercraft.Installed(), true, "still installed when disabled")
+  AHLEDGER_DB.settings.useMastercraft = nil
+  eq(A.Mastercraft.Loaded(), true, "enabled again")
+  -- addon status with the mock client
+  eq(select(1, A.Settings.AddonStatus("NoSuchAddon")), "missing", "missing addon status")
   MastercraftDB = { costs = { ["us-pvp-Alliance"] = { [100] = { { q = 5, c = 190, t = 1 }, { q = 10, c = 350, t = 2 }, { q = 0, c = 9 } } } } }
   eq(Co.Basis(db, item), 36, "cost from mastercraft 2.x lots (region-type-faction key)")
   MastercraftDB = { costs = { ["us-pvp-Horde"] = { [100] = { { q = 1, c = 99 } } } } }
@@ -1710,7 +1722,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(#SE.SECTIONS, 7, "settings sections"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  eq(#SE.SECTIONS, 8, "settings sections"); eq(SE.SECTIONS[3].key, "integrations", "integrations follows general"); eq(SE.SectionKey(nil), "display", "no settings section is display")
   eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "display", "unknown settings section is display")
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
   local old = { settingsOpen = true, settingsSections = { a = true } }; A.DB.MigrateSettings(old)

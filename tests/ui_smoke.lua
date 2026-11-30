@@ -842,6 +842,19 @@ do
     end
   end
   check(totalChecks >= 5, "too few settings check boxes clicked: " .. totalChecks)
+  -- integrations: statuses (none of the optional addons in the mock), imports, no import buttons left in Data
+  click(sp.rows.integrations, "settings Integrations")
+  do
+    local t3 = visibleTexts()
+    for _, w in ipairs({ "Auctionator", "Mastercraft", "Journalator", "TSM", "Game profession window", "Not installed" }) do
+      check(t3:find(w, 1, true), "Integrations is missing " .. w)
+    end
+    check(visibleButton("Import Journalator history") and visibleButton("Import TSM Accounting CSV...") and visibleButton("Undo last import"),
+      "Integrations import buttons missing")
+    check(t3:find("Use Mastercraft data", 1, true) and t3:find("Show Ledger in profession window", 1, true), "Integrations toggles missing")
+    click(sp.rows.data, "settings Data")
+    check(not visibleButton("Import Journalator history"), "Data should no longer hold the Journalator import")
+  end
   -- tooltip line chips are full width labels
   click(sp.rows.tooltips, "settings Tooltips")
   local always = visibleButton("Always")

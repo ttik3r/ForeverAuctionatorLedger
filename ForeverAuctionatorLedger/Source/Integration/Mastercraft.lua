@@ -12,7 +12,14 @@ MC.NAME = "Mastercraft"
 MC.PRICE_TABLES = { "prices", "price", "market", "marketPrices", "values", "auction" }
 local PRICE_FIELDS = { "price", "value", "minBuyout", "marketValue", "buyout", 1 }
 
-function MC.Loaded()
+-- Settings switch "Use Mastercraft data" (default on).
+function MC.Enabled()
+  local db = A.DB and A.DB.Get and A.DB.Get()
+  return not (type(db) == "table" and type(db.settings) == "table" and db.settings.useMastercraft == false)
+end
+
+-- Whether the addon is present, whatever the switch says (Settings status, /ahl craft probe).
+function MC.Installed()
   if C_AddOns and C_AddOns.IsAddOnLoaded then
     local ok, v = pcall(C_AddOns.IsAddOnLoaded, MC.NAME)
     if ok and v then return true end
@@ -23,6 +30,9 @@ function MC.Loaded()
   end
   return type(MastercraftDB) == "table"
 end
+
+-- Whether its data is used: present and switched on. Every reader goes through this.
+function MC.Loaded() return MC.Enabled() and MC.Installed() end
 
 local function copperOf(v)
   if type(v) == "number" then return v > 0 and v or nil end
@@ -104,7 +114,7 @@ end
 -- Lines describing MastercraftDB for /ahl craft probe: each top-level key with its type and size.
 function MC.Probe()
   local lines = {}
-  if not MC.Loaded() then return { "Mastercraft is not loaded" } end
+  if not MC.Installed() then return { "Mastercraft is not loaded" } end
   local ok, err = pcall(function()
     if type(MastercraftDB) ~= "table" then lines[1] = "MastercraftDB is " .. type(MastercraftDB); return end
     local keys = {}
