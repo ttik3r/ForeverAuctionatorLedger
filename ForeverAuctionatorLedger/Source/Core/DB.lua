@@ -72,6 +72,15 @@ local function splitChar(k)
 end
 local function badRealm(r) return r == "" or r == "Unknown" end
 local function badChar(k) local n, r = splitChar(k); return n ~= nil and badRealm(r) end
+-- "First-Surname": the surname answered as the realm. Bad when "First Surname-<realm>" is known.
+local function splitName(k, chars)
+  local n, r = splitChar(k)
+  if not n or n == "" or n:find(" ", 1, true) or badRealm(r) then return end
+  for c in pairs(chars) do
+    local cn = splitChar(c)
+    if cn == n .. " " .. r then return c end
+  end
+end
 local function badHouse(k) local r = type(k) == "string" and k:match("^([^%-]*)%-.+$"); return r and badRealm(r) end
 
 function DB.RepairKeys(db)
@@ -126,7 +135,8 @@ function DB.RepairKeys(db)
     return houseMap[k]
   end
   eachRecord(function(list, r)
-    if badChar(r.char) then local m = mapChar(r.char); if m then r.char = m; bump(list, "char") end end
+    if badChar(r.char) then local m = mapChar(r.char); if m then r.char = m; bump(list, "char") end
+    else local m = splitName(r.char, chars); if m then r.char = m; bump(list, "char") end end
     if badHouse(r.house) then local m = mapHouse(r.house); if m then r.house = m; bump(list, "house") end end
   end)
   -- per-character tables
@@ -134,9 +144,9 @@ function DB.RepairKeys(db)
     local t = db[name]
     if type(t) ~= "table" then return end
     local bad = {}
-    for k in pairs(t) do if badChar(k) then bad[#bad + 1] = k end end
+    for k in pairs(t) do if badChar(k) or splitName(k, chars) then bad[#bad + 1] = k end end
     for _, k in ipairs(bad) do
-      local m = mapChar(k)
+      local m = badChar(k) and mapChar(k) or splitName(k, chars)
       if m then
         local src, dst = t[k], t[m]
         t[k] = nil
@@ -161,12 +171,15 @@ function DB.RepairKeys(db)
     end
     return dst
   end)
+  -- the saved session key (Util.Refresh reads it back at login)
+  local last = type(db.lastChar) == "string" and splitName(db.lastChar, chars)
+  if last then db.lastChar, db.lastRealm = last, select(2, splitChar(last)); bump("lastChar", "char") end
   local ig = (db.settings or {}).ignoredChars
   if type(ig) == "table" then
     local bad = {}
-    for k in pairs(ig) do if badChar(k) then bad[#bad + 1] = k end end
+    for k in pairs(ig) do if badChar(k) or splitName(k, chars) then bad[#bad + 1] = k end end
     for _, k in ipairs(bad) do
-      local m = mapChar(k)
+      local m = badChar(k) and mapChar(k) or splitName(k, chars)
       if m then ig[m] = ig[m] or ig[k]; ig[k] = nil; bump("ignoredChars", "char") end
     end
   end

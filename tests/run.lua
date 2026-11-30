@@ -2466,6 +2466,11 @@ do
   eq(AHLEDGER_DB.lastChar, "Alto Brightforge-PvP", "key persisted")
   U.ResetCharCache(); nm, rl = "Alto", ""
   eq(U.Char(), "Alto Brightforge-PvP", "saved key used after reload")
+  nm, rl = "Alto", "Brightforge"
+  eq(U.Char(), "Alto Brightforge-PvP", "surname answered as realm keeps the full key")
+  eq(AHLEDGER_DB.lastChar, "Alto Brightforge-PvP", "bogus key not persisted")
+  U.ResetCharCache(); nm, rl = "Alto", "Brightforge"
+  eq(U.Char(), "Alto Brightforge-PvP", "surname as realm after reload uses saved key")
   U.ResetCharCache(); nm, rl = "Other Guy", ""
   eq(U.Char():sub(-1) ~= "-" and U.Char() ~= "Alto Brightforge-PvP", true, "saved key ignored for another character")
   UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull
@@ -2513,6 +2518,24 @@ do
   eq(c.sales.char, 1, "sales count")
   local again = A.DB.RepairKeys(db)
   eq(next(again), nil, "second run changes nothing")
+  -- surname answered as the realm: "Alto-Brightforge"
+  db = { gold = { ["Alto-Brightforge"] = { [20] = 40 }, ["Alto Brightforge-PvP"] = { [19] = 30 } },
+    worth = { ["Alto-Brightforge"] = { [20] = 50 } }, inv = { ["Alto-Brightforge"] = { bags = { [1] = 2 }, t = { bags = 5 } } },
+    sales = { { char = "Alto-Brightforge", house = "PvP-Alliance" }, { char = "Alto Brightforge-PvP", house = "PvP-Alliance" } },
+    lastChar = "Alto-Brightforge", lastRealm = "Brightforge" }
+  A.DB.RepairKeys(db)
+  eq(db.gold["Alto-Brightforge"], nil, "split key gold gone")
+  eq(db.gold["Alto Brightforge-PvP"][20], 40, "split key gold merged")
+  eq(db.gold["Alto Brightforge-PvP"][19], 30, "split key keeps old days")
+  eq(db.worth["Alto Brightforge-PvP"][20], 50, "split key worth moved")
+  eq(db.inv["Alto Brightforge-PvP"].bags[1], 2, "split key inv moved")
+  eq(db.sales[1].char, "Alto Brightforge-PvP", "split key record repaired")
+  eq(db.lastChar, "Alto Brightforge-PvP", "lastChar repaired")
+  eq(db.lastRealm, "PvP", "lastRealm repaired")
+  -- a real two-part name stays: "Ann-Realm" with no "Ann Realm-*" known
+  db = { gold = { ["Ann-Realm"] = { [1] = 1 }, ["Bob Smith-PvP"] = { [1] = 1 } } }
+  A.DB.RepairKeys(db)
+  eq(db.gold["Ann-Realm"][1], 1, "plain key untouched")
   -- ambiguous: two known characters share the first name; two known houses share the faction
   db = { sales = { { char = "Ann-", house = "-Alliance" }, { char = "Ann One-PvP", house = "PvP-Alliance" },
     { char = "Ann Two-PvP", house = "Other-Alliance" } } }
