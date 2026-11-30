@@ -1,7 +1,8 @@
--- Other activity (not the auction house): quest gold, looted gold, mail money and trade gold.
+-- Other activity (not the auction house): quest gold, looted gold, mail money, trade gold, vendor
+-- sales/purchases/repairs, flight costs and trainer costs.
 -- Pure helpers (no frames, no Blizzard calls) so they test offline; Recorder/OtherGold.lua feeds them.
 -- Records: AHLEDGER_DB.other = { {id, t, char, house, kind, amount (+in / -out), source, itemCount?} }
--- kind = "quest" | "loot" | "mail" | "trade".
+-- kind = "quest" | "loot" | "mail" | "trade" | "vendor" | "taxi" | "trainer".
 local A = AHLedger
 local U = A.Util
 local O = {}
@@ -12,6 +13,9 @@ O.KINDS = {
   { key = "loot", label = "Looting", color = "orange" },
   { key = "mail", label = "Mail", color = "blue" },
   { key = "trade", label = "Trades", color = "grey" },
+  { key = "vendor", label = "Vendors", color = "green" },
+  { key = "taxi", label = "Taxis", color = "accent" },
+  { key = "trainer", label = "Trainers", color = "red" },
 }
 O.KIND_LABEL = {}
 for _, k in ipairs(O.KINDS) do O.KIND_LABEL[k.key] = k.label end
@@ -272,6 +276,97 @@ function O.NewTradeTracker()
     return nil
   end
   return t
+end
+
+-- ## Vendors, taxis, trainers -------------------------------------------------------------------
+
+O.PENDING = 6 -- seconds a declared action waits for its PLAYER_MONEY change
+O.MERCHANT_GRACE = 1.5 -- seconds after MERCHANT_CLOSED that a money change still counts as vendor gold
+
+-- "Linen Cloth x 5" (plain name for one); nil name -> nil.
+function O.ItemSource(name, qty)
+  if type(name) ~= "string" or name == "" then return nil end
+  qty = tonumber(qty)
+  if qty and qty > 1 then return name .. " \195\151 " .. qty end
+  return name
+end
+
+local function prunePending(list, now)
+  for i = #list, 1, -1 do
+    if now - list[i].t > O.PENDING then table.remove(list, i) end
+  end
+end
+
+-- Takes the pending entry for a money change: an exact expected amount first, then an entry with no
+-- expectation, then (when it is the only candidate) any. Returns the entry or nil. `cands` are indexes.
+local function pick(list, cands, amount)
+  for _, i in ipairs(cands) do
+    if list[i].expected == amount then return table.remove(list, i) end
+  end
+  for _, i in ipairs(cands) do
+    if not list[i].expected then return table.remove(list, i) end
+  end
+  if #cands == 1 then return table.remove(list, cands[1]) end
+  return table.remove(list, cands[1]) -- several, none matching: the oldest
+end
+
+-- Merchant window: actions are declared by the hooks (what was sold/bought/repaired) and confirmed by the
+-- PLAYER_MONEY change that follows; the recorded amount is the real change. Money changes inside the
+-- window that no action explains are recorded as a generic "Vendor" line. Money() returns a list or nil.
+function O.NewVendorTracker()
+  local v = { open = false, closedAt = nil, pending = {} }
+  function v:Open(now) self.open, self.closedAt = true, nil end
+  function v:Close(now) if self.open then self.open, self.closedAt = false, now end end
+  function v:Active(now)
+    return self.open or (self.closedAt ~= nil and now - self.closedAt <= O.MERCHANT_GRACE)
+  end
+  -- what: "sell" (money in) | "buy" | "buyback" | "repair" (money out); expected: copper or nil.
+  function v:Declare(what, source, expected, now)
+    if not self:Active(now) then return end
+    if expected ~= nil and (type(expected) ~= "number" or expected <= 0) then
+      if what ~= "sell" then return end
+      expected = nil
+    end
+    self.pending[#self.pending + 1] = { what = what, source = source, expected = expected, t = now,
+      sign = what == "sell" and 1 or -1 }
+  end
+  function v:Money(delta, now)
+    if type(delta) ~= "number" or delta == 0 then return nil end
+    prunePending(self.pending, now)
+    local sign, cands = delta > 0 and 1 or -1, {}
+    for i, p in ipairs(self.pending) do if p.sign == sign then cands[#cands + 1] = i end end
+    if #cands > 0 then
+      local p = pick(self.pending, cands, math.abs(delta))
+      local src = p.source
+      if not src then src = p.what == "repair" and "Repair" or "Vendor" end
+      return { { kind = "vendor", amount = delta, source = src } }
+    end
+    if self:Active(now) then return { { kind = "vendor", amount = delta, source = "Vendor" } } end
+    return nil
+  end
+  return v
+end
+
+-- Taxi flights and trainer services: Declare(source, cost) from the hook, confirmed by the next money
+-- drop of exactly that cost (anything else is not ours). Money() returns a list or nil.
+function O.NewCostTracker(kind, fallback)
+  local c = { pending = {} }
+  function c:Declare(source, cost, now)
+    if type(cost) ~= "number" or cost <= 0 then return end
+    self.pending[#self.pending + 1] = { source = source, expected = cost, t = now }
+  end
+  function c:Money(delta, now)
+    if type(delta) ~= "number" or delta >= 0 then return nil end
+    prunePending(self.pending, now)
+    for i, p in ipairs(self.pending) do
+      if p.expected == -delta then
+        table.remove(self.pending, i)
+        return { { kind = kind, amount = delta, source = p.source or fallback } }
+      end
+    end
+    return nil
+  end
+  return c
 end
 
 -- ## Queries ----------------------------------------------------------------------------------

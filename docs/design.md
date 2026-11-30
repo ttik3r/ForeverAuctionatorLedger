@@ -20,7 +20,7 @@ Auctionator plugin for WoW: Forever (Interface 16001). Tracks what you actually 
 | Expired / cancelled: item, qty | Mail subject, matched to the open posting to get the lost deposit |
 | Cancel fee | Money delta on `CancelAuction` (pending AHL-2 probe) |
 
-Other activity (AHL-35, an extra view, not part of AH profit): `Recorder/OtherGold.lua` records `AHLEDGER_DB.other = { {id, t, char, house, kind = "quest"|"loot"|"mail"|"trade", amount (+in / -out), source, itemCount?} }` for quest gold (QUEST_TURNED_IN, fallback QUEST_COMPLETE + PLAYER_MONEY), looted gold (CHAT_MSG_MONEY, fallback loot slots; "group share" when split), non-AH mail money, COD, sent gold and postage (hooks on TakeInboxMoney, TakeInboxItem, AutoLootMailItem, SendMail) and trade gold (TRADE_* events confirmed by ERR_TRADE_COMPLETE). Pure logic and queries in `Ledger/Other.lua`; the Activity page has an "Auction House | Other" switch (`settings.activityView`, `/ahl other`) and `UI/OtherActivity.lua` draws the table, type chips (Questing, Looting, Mail, Trades), totals and CSV. Records archive and restore with the AH lists (`Archive.OtherList`). Desk and Stats ignore them. Open events: research.md "Other activity: to confirm in game".
+Other activity (AHL-35, an extra view, not part of AH profit): `Recorder/OtherGold.lua` records `AHLEDGER_DB.other = { {id, t, char, house, kind = "quest"|"loot"|"mail"|"trade"|"vendor"|"taxi"|"trainer", amount (+in / -out), source, itemCount?} }` for quest gold (QUEST_TURNED_IN, fallback QUEST_COMPLETE + PLAYER_MONEY), looted gold (CHAT_MSG_MONEY, fallback loot slots; "group share" when split), non-AH mail money, COD, sent gold and postage (hooks on TakeInboxMoney, TakeInboxItem, AutoLootMailItem, SendMail) trade gold (TRADE_* events confirmed by ERR_TRADE_COMPLETE), vendor sells/buys/buybacks/repairs (AHL-39: hooks on UseContainerItem, BuyMerchantItem, BuybackItem, RepairAllItems inside the MERCHANT_SHOW window, confirmed by PLAYER_MONEY; unexplained changes in the window are a generic "Vendor" line), flights (TakeTaxiNode) and trainer costs (BuyTrainerService). Pure logic and queries in `Ledger/Other.lua`; the Activity page has an "Auction House | Other" switch (`settings.activityView`, `/ahl other`) and `UI/OtherActivity.lua` draws the table, type chips (Questing, Looting, Mail, Trades, Vendors, Taxis, Trainers), totals and CSV. Records archive and restore with the AH lists (`Archive.OtherList`). Desk and Stats ignore them. Open events: research.md "Other activity: to confirm in game".
 
 Mass openers (Postal, TSM): `Recorder/Mail.lua` hooks `TakeInboxMoney`, `TakeInboxItem`, `AutoLootMailItem` and `DeleteInboxItem` (global and `C_Mail`, wherever they exist) and scans the whole inbox before the take goes through, once per burst; mail dedupe makes repeated scans harmless.
 
@@ -58,7 +58,7 @@ AHLEDGER_DB = {
   postings  = { [id] = {item, qty, unit, duration, deposit, house, char, t, state, remaining} },
   sales     = { {item, qty, gross, cut, depositBack, postingId, house, char, t} },
   purchases = { {item, qty, price, house, char, t} },
-  other     = { {t, char, kind, amount, source, itemCount} },  -- quests, loot, mail, trades (not AH)
+  other     = { {t, char, kind, amount, source, itemCount} },  -- quests, loot, mail, trades, vendors, taxis, trainers (not AH)
   failures  = { {item, qty, kind = "expired"|"cancelled", depositLost, fee, postingId, house, char, t} },
   costOverrides = { [itemKey] = copper },
   settings  = { ... },

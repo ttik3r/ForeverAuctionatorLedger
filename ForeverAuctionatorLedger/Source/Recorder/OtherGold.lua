@@ -1,4 +1,4 @@
--- Records non-AH gold into AHLEDGER_DB.other: quests, looting, mail (not AH mail) and trades.
+-- Records non-AH gold into AHLEDGER_DB.other: quests, looting, mail (not AH mail), trades, vendors, taxis, trainers.
 -- Pure logic lives in Ledger/Other.lua. Every Blizzard call is guarded; Blizzard functions are only
 -- hooked (hooksecurefunc), never replaced. See docs/research.md "to confirm in game" for the open events.
 local A = AHLedger
@@ -11,7 +11,11 @@ local loot = O.NewLootTracker()
 local trade = O.NewTradeTracker()
 local mailSeen = O.NewDedupe(5) -- a take can be called by several openers (and hooked twice) before the inbox updates
 local sendSeen = O.NewDedupe(1) -- the global and C_Mail hooks both fire for one SendMail
-R.quest, R.loot, R.trade = quest, loot, trade
+local vendor = O.NewVendorTracker()
+local taxi = O.NewCostTracker("taxi", "Flight")
+local trainer = O.NewCostTracker("trainer", "Training")
+local hookSeen = O.NewDedupe(0.1) -- a global and its C_ twin both fire for one call
+R.quest, R.loot, R.trade, R.vendor, R.taxi, R.trainer = quest, loot, trade, vendor, taxi, trainer
 
 local function now() return GetTime and GetTime() or time() end
 
@@ -61,6 +65,7 @@ local function onPlayerMoney()
   local gain = lastMoney and (m - lastMoney) or 0
   lastMoney = m
   if gain > 0 then R.Add(quest:Money(gain, now())) end
+  if gain ~= 0 then R.RouteMoney(gain) end
 end
 
 -- ## Looting --------------------------------------------------------------------------------
@@ -158,19 +163,131 @@ local function onMailFailed()
   A.Data.Changed()
 end
 
-function R.InstallHooks()
-  local hooked = {}
-  local function hook(owner, label, name, fn)
-    if type(owner) ~= "table" or type(owner[name]) ~= "function" then return end
-    if pcall(hooksecurefunc, owner, name, function(...) pcall(fn, ...) end) then hooked[#hooked + 1] = label .. name end
+-- ## Vendors, taxis, trainers --------------------------------------------------------------
+
+-- A money change goes to the first tracker with a matching declared action; the vendor tracker also
+-- takes unexplained changes while a merchant window is open, so it goes last.
+function R.RouteMoney(gain)
+  local t = now()
+  for _, tr in ipairs({ taxi, trainer, vendor }) do
+    local recs = tr:Money(gain, t)
+    if recs then addAll(recs); return end
   end
-  for _, o in ipairs({ { _G, "" }, { C_Mail, "C_Mail." } }) do
-    hook(o[1], o[2], "TakeInboxMoney", function(i) onTake("money", i) end)
-    hook(o[1], o[2], "TakeInboxItem", function(i) onTake("item", i) end)
-    hook(o[1], o[2], "AutoLootMailItem", function(i) onTake("all", i) end)
-    hook(o[1], o[2], "SendMail", onSendMail)
+end
+
+-- First value of fn(...); a table result (C_ variants) is read through `field`.
+local function readFirst(fn, field, ...)
+  local v = safe(fn, ...)
+  if type(v) == "table" then return v[field] end
+  return v
+end
+
+local function bagItem(bag, slot)
+  if C_Container and C_Container.GetContainerItemInfo then
+    local info = safe(C_Container.GetContainerItemInfo, bag, slot)
+    if type(info) == "table" then return info.hyperlink, info.stackCount end
   end
-  R.hooked = hooked
+  if GetContainerItemInfo then
+    local _, count, _, _, _, _, link = safe(GetContainerItemInfo, bag, slot)
+    return link, count
+  end
+end
+
+local function linkName(link)
+  if type(link) ~= "string" then return nil end
+  local name = safe(GetItemInfo, link)
+  if type(name) == "string" and name ~= "" then return name end
+  return link:match("%[(.-)%]")
+end
+
+local repairCost = 0
+local function readRepairCost()
+  local c = safe(GetRepairAllCost)
+  if type(c) == "number" then repairCost = c end
+  return repairCost
+end
+
+local function repairMode() return safe(InRepairMode) and true or false end
+
+-- UseContainerItem on a merchant sells the item (or, in repair mode, repairs it).
+local function onUseBagItem(bag, slot)
+  if not vendor.open or type(bag) ~= "number" or type(slot) ~= "number" then return end
+  if hookSeen:Seen("use|" .. bag .. "|" .. slot, now()) then return end
+  if repairMode() then return vendor:Declare("repair", "Repair", nil, now()) end
+  local link, count = bagItem(bag, slot)
+  local price
+  if link then
+    price = select(11, safe(GetItemInfo, link))
+    if price == 0 then return end -- worthless: nothing to sell for
+  end
+  local expected = type(price) == "number" and price * (tonumber(count) or 1) or nil
+  vendor:Declare("sell", O.ItemSource(linkName(link), count), expected, now())
+end
+
+local function onPickupInventory()
+  if vendor.open and repairMode() and not hookSeen:Seen("fix", now()) then
+    vendor:Declare("repair", "Repair", nil, now())
+  end
+end
+
+local function onBuyMerchantItem(index, quantity)
+  if not vendor.open or type(index) ~= "number" then return end
+  if hookSeen:Seen("buy|" .. index .. "|" .. tostring(quantity), now()) then return end
+  local name, price, stack
+  if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+    local info = safe(C_MerchantFrame.GetItemInfo, index)
+    if type(info) == "table" then name, price, stack = info.name, info.price, info.stackCount end
+  end
+  if not name and GetMerchantItemInfo then
+    local n, _, p, s = safe(GetMerchantItemInfo, index)
+    name, price, stack = n, p, s
+  end
+  quantity = tonumber(quantity) or tonumber(stack) or 1
+  stack = tonumber(stack) or 1
+  local expected = type(price) == "number" and price > 0 and math.ceil(price * quantity / math.max(stack, 1)) or nil
+  if expected == nil and price ~= nil then return end -- paid in currency/honor, no gold
+  vendor:Declare("buy", O.ItemSource(name, quantity), expected, now())
+end
+
+local function onBuyback(index)
+  if not vendor.open or type(index) ~= "number" then return end
+  if hookSeen:Seen("bb|" .. index, now()) then return end
+  local name, _, price, qty = safe(GetBuybackItemInfo, index)
+  local expected = type(price) == "number" and price > 0 and price or nil
+  if expected == nil and price ~= nil then return end
+  local src = O.ItemSource(name, qty)
+  vendor:Declare("buyback", src and ("Buyback: " .. src) or "Buyback", expected, now())
+end
+
+local function onRepairAll(guildBank)
+  if not vendor.open or guildBank then return end
+  if hookSeen:Seen("repairall", now()) then return end
+  local cost = readRepairCost()
+  vendor:Declare("repair", "Repair", cost > 0 and cost or nil, now())
+end
+
+local function onTakeTaxi(index)
+  if type(index) ~= "number" or hookSeen:Seen("taxi|" .. index, now()) then return end
+  local cost = readFirst(TaxiNodeCost, "cost", index)
+  local name = readFirst(TaxiNodeName, "name", index)
+  taxi:Declare(type(name) == "string" and name ~= "" and name or nil, cost, now())
+end
+
+local function onBuyTrainer(index)
+  if type(index) ~= "number" or hookSeen:Seen("train|" .. index, now()) then return end
+  local cost, name
+  for _, o in ipairs({ _G, C_Trainer }) do
+    if type(o) == "table" then
+      cost = cost or readFirst(o.GetTrainerServiceCost, "moneyCost", index)
+      name = name or readFirst(o.GetTrainerServiceInfo, "name", index)
+    end
+  end
+  trainer:Declare(type(name) == "string" and name ~= "" and name or nil, cost, now())
+end
+
+local function onMerchantShow()
+  vendor:Open(now())
+  readRepairCost()
 end
 
 -- ## Trades ---------------------------------------------------------------------------------
@@ -209,6 +326,32 @@ local function onUIInfo(_, _, msg)
   end
 end
 
+function R.InstallHooks()
+  local hooked = {}
+  local function hook(owner, label, name, fn)
+    if type(owner) ~= "table" or type(owner[name]) ~= "function" then return end
+    if pcall(hooksecurefunc, owner, name, function(...) pcall(fn, ...) end) then hooked[#hooked + 1] = label .. name end
+  end
+  for _, o in ipairs({ { _G, "" }, { C_Mail, "C_Mail." } }) do
+    hook(o[1], o[2], "TakeInboxMoney", function(i) onTake("money", i) end)
+    hook(o[1], o[2], "TakeInboxItem", function(i) onTake("item", i) end)
+    hook(o[1], o[2], "AutoLootMailItem", function(i) onTake("all", i) end)
+    hook(o[1], o[2], "SendMail", onSendMail)
+  end
+  for _, o in ipairs({ { _G, "" }, { C_Container, "C_Container." } }) do
+    hook(o[1], o[2], "UseContainerItem", onUseBagItem)
+  end
+  hook(_G, "", "PickupInventoryItem", onPickupInventory)
+  hook(_G, "", "BuyMerchantItem", onBuyMerchantItem)
+  hook(C_MerchantFrame, "C_MerchantFrame.", "BuyMerchantItem", onBuyMerchantItem)
+  hook(_G, "", "BuybackItem", onBuyback)
+  hook(_G, "", "RepairAllItems", onRepairAll)
+  hook(_G, "", "TakeTaxiNode", onTakeTaxi)
+  hook(_G, "", "BuyTrainerService", onBuyTrainer)
+  hook(C_Trainer, "C_Trainer.", "BuyTrainerService", onBuyTrainer)
+  R.hooked = hooked
+end
+
 A.Events.Register("QUEST_COMPLETE", onQuestComplete)
 A.Events.Register("QUEST_TURNED_IN", onQuestTurnedIn)
 A.Events.Register("PLAYER_MONEY", onPlayerMoney)
@@ -217,6 +360,9 @@ A.Events.Register("CHAT_MSG_MONEY", onChatMoney)
 A.Events.Register("LOOT_OPENED", onLootOpened)
 A.Events.Register("LOOT_SLOT_CLEARED", onLootSlotCleared)
 A.Events.Register("MAIL_FAILED", onMailFailed)
+A.Events.Register("MERCHANT_SHOW", onMerchantShow)
+A.Events.Register("MERCHANT_UPDATE", readRepairCost)
+A.Events.Register("MERCHANT_CLOSED", function() vendor:Close(now()) end)
 A.Events.Register("TRADE_SHOW", onTradeShow)
 A.Events.Register("TRADE_MONEY_CHANGED", readTrade)
 A.Events.Register("TRADE_ACCEPT_UPDATE", readTrade)

@@ -1,4 +1,5 @@
--- "Other" view of the Activity page: gold that is not the auction house (questing, looting, mail, trades).
+-- "Other" view of the Activity page: gold that is not the auction house (questing, looting, mail, trades,
+-- vendors, taxis, trainers).
 -- A table (time, character, type, source, amount) with type chips and a totals line; the page range and the
 -- character filter apply. Built by ActivityPage into its toolbar (`bar`), body (`f`) and footer line.
 local A = AHLedger
@@ -6,7 +7,7 @@ local UI = A.UI
 local S = UI.Skin
 local U, O = A.Util, A.Other
 
--- The type badge and chips read S.KINDS (UI/Skin.lua); add the four types without touching that file.
+-- The type badge and chips read S.KINDS (UI/Skin.lua); add the types without touching that file.
 for _, k in ipairs(O.KINDS) do S.KINDS[k.key] = { label = k.label, color = k.color } end
 
 -- Returns { bar, list, kinds, Rows(), Refresh(), Export(), SetShown(on) }. `after` is the toolbar control the
@@ -21,7 +22,7 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
   local prev
   ov.chips = {}
   for _, k in ipairs(O.KINDS) do
-    local b = S.Button(ov.bar, k.label, 78, 22, function(self)
+    local b = S.Button(ov.bar, k.label, 66, 22, function(self)
       ov.kinds[k.key] = not ov.kinds[k.key]
       self:SetSelected(ov.kinds[k.key])
       page:Refresh()
