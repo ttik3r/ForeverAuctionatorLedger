@@ -27,6 +27,7 @@ A.Results = RS
 RS.HIGH_LOST_RATE = 0.5 -- lost-deposit rate that lists an item even without the stop flag
 RS.SELLS = 0.5          -- sell-through at or above this "sells"
 RS.MIN_UNITS = 3        -- resolved units each side of a duration or price split needs
+RS.MIN_OWN_RATE = 3     -- units sold + expired before the item's own sell-through replaces the verdict prior
 RS.AGE_DAYS = 14        -- held stock older than this is aging
 RS.AGE_BUCKETS = { { days = 14, label = "14-30 days" }, { days = 30, label = "30-60 days" }, { days = 60, label = "60+ days" } }
 RS.TOP_EARNERS = 8
@@ -161,12 +162,13 @@ end
 function RS.Action(inp)
   local it, e = inp.it, inp.e
   local market = num(inp.market) or it.avgPrice
+  local samples = (it.soldQty or 0) + (it.expiredQty or 0)
   local V = A.Verdict.Compute({ market = market, vendor = num(inp.vendor),
-    deposit = e.depQty > 0 and e.depSum / e.depQty or nil, rate = it.sellThrough,
-    samples = (it.soldQty or 0) + (it.expiredQty or 0), cut = U.Cut(it.ah) })
-  if V and not V.ah then
+    deposit = e.depQty > 0 and e.depSum / e.depQty or nil,
+    chance = samples >= RS.MIN_OWN_RATE and it.sellThrough or nil, cut = U.Cut(it.ah) })
+  if V and V.best == "vendor" and V.options.ah then
     return "vendor", string.format("Vendor %s beats %s expected on the AH after the cut and %s deposit risk",
-      U.CoinsShort(V.vendor), U.CoinsShort(round(V.ahNet)), pct(1 - V.chance)), V
+      U.CoinsShort(V.net), U.CoinsShort(V.options.ah.net), pct(1 - V.chance)), V
   end
   if tips(e.long, e.short) then
     return "longer", string.format("24 h postings sold %s, 2 h and 8 h ones %s", pct(e.long.sellThrough),
