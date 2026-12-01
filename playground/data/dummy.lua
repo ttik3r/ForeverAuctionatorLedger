@@ -186,6 +186,12 @@ function D.buildAuctionator(seed)
         for i, v in ipairs(list) do if v == old then list[i] = new; return end end
         error("AlterShoppingListItem: no such entry")
       end,
+      DeleteShoppingListItem = function(caller, name, item)
+        local list = D.shoppingLists[name]
+        assert(list, "DeleteShoppingListItem: no list " .. tostring(name))
+        for i, v in ipairs(list) do if v == item then table.remove(list, i); return end end
+        error("DeleteShoppingListItem: no such entry")
+      end,
     } },
     Database = Database,
     Constants = { SCAN_DAY_0 = D.day0() },
@@ -366,6 +372,8 @@ function D.buildLedger(seed)
     db.recipes[1000 + k] = { n = sold[k].name, o = sold[k].id, q = 1, p = "Alchemy",
       r = { { a.id, 2 + k % 3 }, { b.id, 1 + k % 2 } } }
   end
+  -- craft stock targets (AHL-66): two kept items, one with extra crafts asked for
+  db.craftStock = { [sold[1].id] = { keep = 40, recipe = 1001 }, [sold[2].id] = { keep = 5, recipe = 1002, extra = 300, extraT = NOW } }
   -- gold held per character, one snapshot per day for 90 days (random walk with a drift)
   local unixToday = math.floor(NOW / DAY)
   for ci, c in ipairs(CHARS) do
