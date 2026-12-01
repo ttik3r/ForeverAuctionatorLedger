@@ -175,10 +175,42 @@ function UI.CreateDeskPage(parent, ctx)
   worthEmpty:SetHeight(32)
   worthEmpty:SetWordWrap(true)
   worthEmpty:SetText("Open your bags to record net worth")
+  -- Capital line above the total: held stock at market and cost, days to turn; click opens Stats > Capital.
+  local stock = CreateFrame("Button", nil, worthPanel)
+  stock:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 4, 28)
+  stock:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -4, 28)
+  stock:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+  S.SetColor(stock:GetHighlightTexture(), C.hi)
+  stock.text = S.Text(stock, S.FONT_SMALL, "LEFT")
+  stock.text:SetPoint("TOPLEFT", stock, "TOPLEFT", 6, -1)
+  stock.text:SetPoint("BOTTOMRIGHT", stock, "BOTTOMRIGHT", -6, 1)
+  stock.text:SetWordWrap(true)
+  stock:SetScript("OnClick", function() ctx.Go("stats", "capital") end)
+  stock:SetScript("OnEnter", function(self)
+    local R = self.R
+    if not (R and GameTooltip) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Capital tied up", C.gold[1], C.gold[2], C.gold[3])
+    GameTooltip:AddDoubleLine("At market, after the cut", U.CoinsShort(R.value), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("At cost", U.CoinsShort(R.cost), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Unrealised P/L", S.Signed(R.unrealised), 0.8, 0.8, 0.8, 1, 1, 1)
+    if R.underwater > 0 then GameTooltip:AddDoubleLine("Underwater", R.underwater .. " items, " .. U.CoinsShort(R.atRisk) .. " at risk", 0.8, 0.8, 0.8, 1, 0.4, 0.4) end
+    GameTooltip:AddLine("Days to turn: held units over your own sale rate, weighted by gold.", 0.7, 0.7, 0.7, true)
+    GameTooltip:AddLine("Click for Stats > Capital.", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+  end)
+  stock:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  page.stock = stock
+  local function stockH()
+    if not stock:IsShown() then return 0 end
+    return 2 * (math.ceil(select(2, S.Fonts.small:GetFont()) or 10) + 1) + 4
+  end
 
   local function layoutWorth()
     local h = worthPanel:GetHeight() or 0
-    local fit = h > 0 and math.max(1, math.floor((h - 62) / S.RowH(WORTH_ROW_H, S.Fonts.small))) or WROWS
+    local sh = stockH()
+    stock:SetHeight(math.max(1, sh))
+    local fit = h > 0 and math.max(1, math.floor((h - 62 - sh) / S.RowH(WORTH_ROW_H, S.Fonts.small))) or WROWS
     local shown = math.min(#worthData, fit, WROWS)
     for i, r in ipairs(wrows) do
       local d = worthData[i]
@@ -360,6 +392,12 @@ function UI.CreateDeskPage(parent, ctx)
     for _, d in ipairs(worthData) do sum = sum + d.value end
     worthEmpty:SetShown(#worthData == 0)
     worthPanel.total:SetText(#worthData > 0 and S.Color(U.CoinsShort(sum), "gold") or "")
+    -- Stock line (Ledger/Capital.lua): market after the cut, cost, days to turn
+    local CPR = A.Capital.Cached(db, char, now, extra)
+    local line = A.Capital.Summary(CPR)
+    stock.R = CPR
+    stock:SetShown(line ~= nil)
+    stock.text:SetText(line or "")
     layoutWorth()
 
     -- Since last login
