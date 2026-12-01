@@ -37,7 +37,7 @@ About 45 gold/AH addons; ~10 Forever ones updated in the last week. TSM has no c
 | ForeverGold | 63K | Closest rival: real-gold P/L per item, cost basis, ROI, sell-through, gold by source/zone; no AH scan |
 | AHledger | 46K | Crowd-sourced prices via desktop app, watchlist alerts |
 | auxForever | 45K | aux port, filter builder, price-rise safeguard |
-| Forever Profiteer | 14K | Desktop app, Blizzard API prices, deal trust score, gold/kill |
+| Forever Profiteer | 19.5K (1 Dec, v0.6.6) | Replacement AH window plus gold dashboard; desktop app with hourly Blizzard-API prices for every Forever AH, 14-day history, drop rates; flips/snipe with Trust score, bag selling, DE, leveling, gathering routes |
 | Forever Ledger | 12K | Valuation, buy queue under spend cap, crafts ranked by gold/hour, account sync |
 | Auction Flip, ForeverFlip | 9K, 1K | Budget-ranked buy list; live re-search before buy, Est./day, sell chance |
 | Journalator | 763K | Raw ledger, CSV; Forever status unclear (open issues #128, #131) |
@@ -67,6 +67,33 @@ Read through the Arctic Shift archive API (reddit.com blocks bots). r/woweconomy
 - Gold per hour comes up as a question; nobody points to a tracker (`1y0cmno`).
 - Distrust of the TSM desktop app (malware warning thread `1xlakyw`) and loud "vibe-coded" backlash against new addons: provenance and an honest author page matter.
 - More competitors named: Blackthorne's suite, Gold Matters, Goldsmith, Goldstep, AuctionMaster, blackwater.exchange (hourly prices incl. Blackwater).
+
+### Forever Profiteer (0.6.6, 1 Dec 2026)
+
+Read from the [CurseForge page](https://www.curseforge.com/wow/addons/forever-profiteer) only (no addon or app source; All Rights Reserved, Forever only, 19.5K downloads, up from 14K). Not a plugin: it replaces the AH window, so it does not compete for Auctionator's slot. Its best data (hourly prices for every AH in US/EU/KR/TW, 14-day history, sales per day, per-suffix prices, community drop rates) comes from a closed desktop app that also uploads anonymous loot and gathering data. The addon alone works from the user's own scans and sends nothing.
+
+Covered by us (parity or better): cross-character gold chart and income/spending by source with CSV export and TSM history import; per-AH Blackwater view; undercut and expiring list; cross-alt tooltip counts; destroy value in tooltip; crafting profit; sell-rate and restock.
+
+Where we lead: its dashboard shows income and spending by source, top items and a ledger, but its page says nothing about cost basis, deposits lost to expiries and cancels, AH cut per item, or linking a purchase to a later sale. Treat as unconfirmed.
+
+Gaps, logged on Kaneo (2026-12-01):
+
+| Profiteer feature | Ours | Task |
+|---|---|---|
+| Trust score on flips/snipes (bait, falling price, flood, rare seller) | Sniper ranks by margin only | AHL-61 |
+| Buy-best-flip key, listing re-check before buy | one Scan click, no re-check, no keybinds | AHL-62 |
+| My Bags: post / vendor / disenchant verdict with deposits | tooltip verdict not built (#7) | AHL-63 |
+| AH Disenchants list | tooltip estimate only | AHL-64 |
+| Level Up: leveling plan from live prices | none | AHL-65 |
+| Craft stocks, recipe reagents to shopping list | Restock for items only | AHL-66 |
+| Convert first, Craft deals (craft and sell to vendor) | none | AHL-67 |
+| Cooldowns (transmutes, Mooncloth, Salt Shaker) with login reminder | none | AHL-68 |
+| Mail-with-items expiry warning | none | AHL-69 |
+| `!pc [item]` chat price check | none | AHL-70 |
+| Mobs by gold per kill, gathering gold per hour by zone/node | capture only (AHL-55) | AHL-71 |
+| Per-suffix gear prices ("of the Monkey") | Auctionator may fall back to the cheapest suffix | AHL-72 |
+
+Not matching, by decision: its own AH window, gathering routes and minimap guidance, shared community drop rates and hourly server prices (these need a server or app; see Not building), controller support, Simple view, vendor-sell and mail automation.
 
 ### Auctionator API we don't use yet
 
