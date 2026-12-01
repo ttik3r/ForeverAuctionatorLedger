@@ -154,13 +154,17 @@ local function onOwnedUpdated()
   if ok and type(owned) == "table" then P.CheckDurations(owned, time()) end
 end
 
-A.OnReady(function()
-  dropStale()
-  if C_AuctionHouse then
+function P.InstallHooks()
+  if C_AuctionHouse and hooksecurefunc then
     pcall(hooksecurefunc, C_AuctionHouse, "PostCommodity", function(...) pcall(hookCommodity, ...) end)
     pcall(hooksecurefunc, C_AuctionHouse, "PostItem", function(...) pcall(hookItem, ...) end)
     pcall(hooksecurefunc, C_AuctionHouse, "CancelAuction", function(id) pcall(P.OnCancel, id) end)
   end
+end
+
+A.OnReady(function()
+  dropStale()
+  P.InstallHooks()
   A.Events.Register("PLAYER_MONEY", P.OnMoney)
   A.Events.Register("OWNED_AUCTIONS_UPDATED", onOwnedUpdated)
   A.Events.Register("AUCTION_HOUSE_AUCTION_CREATED", function(_, id) P.OnCreated(id) end)
