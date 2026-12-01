@@ -137,8 +137,6 @@ local function build()
   for i = 1, MAX_ROWS do
     local r = CreateFrame("Button", nil, f.list)
     r:SetHeight(ROW_H)
-    r:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, -(i - 1) * ROW_H)
-    r:SetPoint("TOPRIGHT", f.list, "TOPRIGHT", 0, -(i - 1) * ROW_H)
     r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     r.icon = S.Icon(r, 24)
     r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
@@ -257,7 +255,19 @@ local function render(f)
   f.bags:SetShown(tab == "bags")
   if tab == "bags" then return renderBags(f) end
   local now = time()
-  local n = math.max(0, math.min(MAX_ROWS, math.floor(((f.list:GetHeight() or 0) + 0.5) / ROW_H)))
+  -- two-line rows: the theme may compact them (Skin.RowH) but not below two lines of small text
+  local h = math.max(S.RowH(ROW_H), 26)
+  if h ~= f.rowH then
+    f.rowH = h
+    for i, r in ipairs(f.rows) do
+      r:SetHeight(h)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, -(i - 1) * h)
+      r:SetPoint("TOPRIGHT", f.list, "TOPRIGHT", 0, -(i - 1) * h)
+      r.icon:SetSize(math.min(24, h - 4), math.min(24, h - 4))
+    end
+  end
+  local n = math.max(0, math.min(MAX_ROWS, math.floor(((f.list:GetHeight() or 0) + 0.5) / h)))
   if (f.list:GetHeight() or 0) <= 0 then n = 8 end
   for i, r in ipairs(f.rows) do
     local e = i <= n and f.events[i] or nil

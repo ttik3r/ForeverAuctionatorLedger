@@ -5,7 +5,8 @@ local UI = A.UI
 local S = UI.Skin
 local C = S.C
 
-local HEADER_H = 24
+-- Header and row heights come from the theme (Skin.Metric "headerH", Skin.RowH) and follow skin and text
+-- size changes live (list:Relayout).
 local PAD = 8
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
@@ -16,12 +17,17 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- edit: value(row) -> text, commit(row, text) after Enter or focus loss, placeholder.
 local function relayout(list, row)
   if not row.cells then return end
+  local h = list.rowH
   for i, col in ipairs(list.columns) do
     local x, w = list.x[i] or 0, math.max(0, (list.w[i] or 0) - PAD)
     local cell = row.cells[i]
     cell.frame:ClearAllPoints()
     cell.frame:SetPoint("LEFT", row, "LEFT", x + (col.align == "RIGHT" and 0 or PAD / 2), 0)
-    cell.frame:SetSize(math.max(0, w - (col.align == "RIGHT" and 0 or PAD / 2)), list.rowH)
+    cell.frame:SetSize(math.max(0, w - (col.align == "RIGHT" and 0 or PAD / 2)), h)
+    if cell.icon then cell.icon:SetSize(h - 8, h - 8) end
+    if cell.spark then cell.spark:SetHeight(h - 10) end
+    if cell.btn then cell.btn:SetHeight(math.min(22, h - 2)) end
+    if cell.edit then cell.edit:SetHeight(math.min(cell.edit._skinH or 24, h - 2)) end
   end
 end
 
@@ -49,7 +55,7 @@ local function makeCell(list, row, col)
     cell.fs:SetPoint("RIGHT", f, "RIGHT", 0, 0)
     cell.fs:SetWidth(34)
   elseif kind == "button" then
-    cell.btn = S.Button(f, "", 60, 22, function(b)
+    cell.btn = S.Button(f, "", 60, math.min(22, list.rowH - 2), function(b)
       if row.data and col.click then col.click(row.data, b) end
     end)
     cell.btn:SetPoint("LEFT", f, "LEFT", 0, 0)
@@ -129,17 +135,20 @@ end
 local function initRow(list, row, data)
   if not row.cells then
     row.cells = {}
+    row.zebra = row:CreateTexture(nil, "BACKGROUND", nil, -1)
+    row.zebra:SetAllPoints()
+    S.SetColor(row.zebra, C.zebra)
     row.line = row:CreateTexture(nil, "BACKGROUND")
     row.line:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
     row.line:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
     row.line:SetHeight(1)
-    row.line:SetColorTexture(C.rowline[1], C.rowline[2], C.rowline[3], C.rowline[4])
+    S.SetColor(row.line, C.rowline)
     row:SetHighlightTexture(WHITE, "ADD")
     local hl = row:GetHighlightTexture()
-    if hl then hl:SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4]) end
+    if hl then S.SetColor(hl, C.hi) end
     row.sel = row:CreateTexture(nil, "BACKGROUND")
     row.sel:SetAllPoints(row)
-    row.sel:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.2)
+    S.SetColor(row.sel, C.gold, 0.2)
     row.sel:Hide()
     for i, col in ipairs(list.columns) do row.cells[i] = makeCell(list, row, col) end
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -166,6 +175,8 @@ local function initRow(list, row, data)
     end)
   end
   row.data = data
+  row:SetHeight(list.rowH)
+  row.zebra:SetShown(data._i ~= nil and data._i % 2 == 0)
   row.sel:SetShown(list.opts.isSelected ~= nil and list.opts.isSelected(data) == true)
   relayout(list, row)
   for i, col in ipairs(list.columns) do fillCell(row.cells[i], col, data) end
@@ -177,6 +188,7 @@ local function updateArrows(list)
     b.arrow:SetShown(sorted)
     local c = sorted and C.gold or C.muted
     b.fs:SetTextColor(c[1], c[2], c[3])
+    b.arrow:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
     if sorted then
       b.arrow:SetTexCoord(0, 0.5625, list.sortAsc and 0 or 1, list.sortAsc and 1 or 0)
     end
@@ -198,8 +210,19 @@ local function layoutColumns(list)
     local b = list.headers[i]
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", list.content, "TOPLEFT", x, 0)
-    b:SetSize(w, HEADER_H)
+    b:SetSize(w, list.headerH)
     x = x + w
+  end
+  -- A compact theme header (layout.headerH) grows to fit a title that wraps to two lines in a narrow column.
+  local th = S.theme.layout
+  if th and th.headerH and list.placeHeader then
+    local need = th.headerH
+    for _, b in ipairs(list.headers) do need = math.max(need, math.ceil(b.fs:GetStringHeight() or 0) + 6) end
+    if need ~= list.headerH then
+      list.headerH = need
+      for _, b in ipairs(list.headers) do b:SetHeight(need) end
+      list.placeHeader()
+    end
   end
   list.scrollBox:ForEachFrame(function(row) relayout(list, row) end)
 end
@@ -207,11 +230,12 @@ end
 -- opts: onSort(key, asc) after a header click; onClick(row, button, rowFrame); onSelect(row, "toggle"|"range") on
 -- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
 -- (without an open chat box); onTooltip(row, tooltip);
--- sortKey, sortAsc; emptyText; rowH (default 28).
+-- sortKey, sortAsc; emptyText; rowH (default 28; the theme may scale it, Skin.RowH).
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
-  local list = { columns = columns, opts = opts, x = {}, w = {}, headers = {}, rowH = opts.rowH or 28,
+  local list = { columns = columns, opts = opts, x = {}, w = {}, headers = {}, baseH = opts.rowH or 28,
     sortKey = opts.sortKey or "t", sortAsc = opts.sortAsc == true }
+  list.rowH, list.headerH = S.RowH(list.baseH), S.Metric("headerH")
   local f = S.Panel(parent)
   list.frame = f
 
@@ -221,10 +245,8 @@ function UI.CreateList(parent, columns, opts)
   list.content = content
 
   local line = content:CreateTexture(nil, "ARTWORK")
-  line:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -HEADER_H)
-  line:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -HEADER_H)
   line:SetHeight(1)
-  line:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.28)
+  S.SetColor(line, C.gold, 0.28)
 
   for i, col in ipairs(columns) do
     local b = CreateFrame("Button", nil, content)
@@ -244,7 +266,6 @@ function UI.CreateList(parent, columns, opts)
     arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
     arrow:SetSize(8, 7)
     arrow:SetPoint("RIGHT", b, "RIGHT", -3, 0)
-    arrow:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
     arrow:Hide()
     b.arrow = arrow
     b:SetScript("OnClick", function()
@@ -263,8 +284,15 @@ function UI.CreateList(parent, columns, opts)
 
   local scrollBox = CreateFrame("Frame", nil, content, "WowScrollBoxList")
   local scrollBar = CreateFrame("EventFrame", nil, f, "MinimalScrollBar")
-  scrollBox:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -HEADER_H - 1)
-  scrollBox:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", 0, 0)
+  function list.placeHeader()
+    line:ClearAllPoints()
+    line:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -list.headerH)
+    line:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -list.headerH)
+    scrollBox:ClearAllPoints()
+    scrollBox:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -list.headerH - 1)
+    scrollBox:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", 0, 0)
+  end
+  list.placeHeader()
   scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 4, -2)
   scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 4, 2)
   local view = CreateScrollBoxListLinearView()
@@ -290,6 +318,18 @@ function UI.CreateList(parent, columns, opts)
     end)
   end
   function list:SetEmptyText(t) self.empty:SetText(t) end
+  -- Row and header heights for the current theme and text size; rows already shown are redrawn.
+  function list:Relayout()
+    local rowH, headerH = S.RowH(self.baseH), S.Metric("headerH")
+    updateArrows(self)
+    if rowH == self.rowH and headerH == self.headerH then return end
+    self.rowH, self.headerH = rowH, headerH
+    view:SetElementExtent(rowH)
+    self.placeHeader()
+    layoutColumns(self)
+    if self.rows then self:SetRows(self.rows) end
+  end
+  S.OnRelayout(function() list:Relayout() end)
   function list:SetRows(rows)
     for i, r in ipairs(rows) do r._i = i end
     self.rows = rows

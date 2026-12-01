@@ -29,15 +29,40 @@ function S.Apply(name)
     if not t then t = {}; C[k] = t end
     for i = 1, 4 do t[i] = v[i] end
   end
-  -- optional tokens fall back to a base token
-  for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue" }) do
+  -- optional tokens fall back to a base token (or a fixed colour)
+  for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue", zebra = { 0, 0, 0, 0 } }) do
     if not th.c[k] then
-      local t, v = C[k] or {}, th.c[base]
+      local t, v = C[k] or {}, type(base) == "table" and base or th.c[base]
       C[k] = t
       for i = 1, 4 do t[i] = v[i] end
     end
   end
   return th
+end
+
+-- ## Layout metrics -------------------------------------------------------------
+-- The stock sizes; a theme's `layout` table overrides any of them (UI/Themes.lua). winTop nil: the window
+-- leaves room for the portrait when the theme shows one. rowH nil: list rows keep their own heights.
+S.LAYOUT = {
+  winPad = 12, winBottom = 12, titleH = 24, navH = 32, navGap = 8, tabPad = 28,
+  headerH = 24, kpiH = 74, desk = "classic",
+}
+
+function S.Metric(key)
+  local l = S.theme.layout
+  local v = l and l[key]
+  if v == nil then v = S.LAYOUT[key] end
+  return v
+end
+
+-- Row height for a row built `base` px tall (lists use 28). A theme with layout.rowH scales it (rowH per 28 px)
+-- but never below the text height plus 6 px, so a bigger text size grows the rows instead of clipping them.
+-- font: the row's font object (default S.Fonts.base). Other themes get `base` unchanged.
+function S.RowH(base, font)
+  local r = S.theme.layout and S.theme.layout.rowH
+  if not r then return base end
+  local _, size = (font or S.Fonts.base):GetFont()
+  return math.max(math.floor(base * r / 28 + 0.5), math.ceil(size or 12) + 6)
 end
 
 -- ## Live re-skin --------------------------------------------------------------
@@ -181,6 +206,8 @@ end
 local textCallbacks = {}
 -- fn() runs after the text size changes (for widgets sized from their text).
 function S.OnTextSize(fn) textCallbacks[#textCallbacks + 1] = fn end
+-- fn() runs after a theme change and after a text size change: for layouts sized from S.Metric / S.RowH.
+function S.OnRelayout(fn) S.OnSkin(fn); S.OnTextSize(fn) end
 
 -- Every addon font = its Blizzard base plus `offset` points (live: font objects update their users).
 function S.ApplyTextSize(offset)
@@ -510,6 +537,11 @@ local function applySelectFill(tex)
     local ok = pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(c[1], c[2], c[3], 0.34), CreateColor(c[1], c[2], c[3], 0.02))
     if ok then return end
   end
+  if tex.SetGradient and CreateColor then -- a flat gradient also replaces one left by a previous skin
+    tex:SetColorTexture(1, 1, 1, 1)
+    local flat = CreateColor(c[1], c[2], c[3], 0.14)
+    if pcall(tex.SetGradient, tex, "HORIZONTAL", flat, flat) then return end
+  end
   setColor(tex, c, 0.14)
 end
 function S.SelectFill(tex) S.Track(tex, applySelectFill) end
@@ -555,15 +587,23 @@ function S.Kpi(parent)
   t.accent:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 1, 1)
   t.accent:SetWidth(2)
   t.label = S.Label(t, "")
-  t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -8)
-  t.label:SetPoint("RIGHT", t, "RIGHT", -8, 0)
   t.value = S.Text(t, S.FONT_BIG, "LEFT", C.num)
   shadow(t.value)
-  t.value:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -22)
-  t.value:SetPoint("RIGHT", t, "RIGHT", -8, 0)
   t.sub = S.Text(t, S.FONT_LABEL, "LEFT", C.muted)
-  t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 12, 8)
-  t.sub:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+  local function place() -- tighter insets on a short tile (layout.kpiH)
+    local short = (t:GetHeight() or 0) > 0 and t:GetHeight() < 70
+    t.label:ClearAllPoints()
+    t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 12, short and -6 or -8)
+    t.label:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+    t.value:ClearAllPoints()
+    t.value:SetPoint("TOPLEFT", t, "TOPLEFT", 12, short and -19 or -22)
+    t.value:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+    t.sub:ClearAllPoints()
+    t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 12, short and 5 or 8)
+    t.sub:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+  end
+  place()
+  t:SetScript("OnSizeChanged", place)
   function t:Set(label, value, sub, accent)
     self.label:SetText((label or ""):upper())
     self.value:SetText(value or "")
@@ -648,8 +688,8 @@ local function navLook(b)
   else
     b.fs:SetShadowOffset(0, 0)
   end
-  b:SetWidth(math.max(54, b.fs:GetStringWidth() + 28))
-  b:SetHeight(raised and th.btnH or 30)
+  b:SetWidth(math.max(54, b.fs:GetStringWidth() + S.Metric("tabPad")))
+  b:SetHeight(raised and th.btnH or (S.Metric("navH") - 2))
   b.bg:SetShown(raised)
   b.edge.SetShown(raised)
   local sel = b.selected
@@ -680,7 +720,7 @@ function S.NavTab(parent, text, onClick)
   b.under:SetHeight(2)
   lit(b)
   function b:SetSelected(sel) self.selected = sel and true or false; navLook(self) end
-  S.OnTextSize(function() b:SetWidth(math.max(54, b.fs:GetStringWidth() + 28)) end)
+  S.OnTextSize(function() b:SetWidth(math.max(54, b.fs:GetStringWidth() + S.Metric("tabPad"))) end)
   S.Track(b, navLook)
   b:SetScript("OnClick", function(self) if onClick then onClick(self) end end)
   return b
@@ -893,11 +933,57 @@ function S.Plaque(f, minWidth)
   return p
 end
 
--- Portrait medallion with the addon icon and a title plaque on the top edge, per the theme's `chrome`.
--- Safe to call again after a theme change (the plaque is built once, then shown or hidden). Returns
--- true when the portrait is shown (the caller leaves room below it).
+-- Flat chrome (theme.chrome.flat): the template's own textures and chrome frames (border, backgrounds, title
+-- bar, close button) fade out, and the window gets a flat fill, a 1 px edge and a slim title bar (layout.titleH)
+-- with the logo, a left-aligned title (f.flatTitle) and a flat close button. Built on first use, then shown or
+-- hidden; the faded regions come back when the theme has no flat chrome.
+local function applyFlatChrome(f, on)
+  local fc = f.flatChrome
+  if not fc then
+    if not on then return end
+    fc = { faded = {} }
+    for _, r in ipairs({ f:GetRegions() }) do
+      if r:GetObjectType() == "Texture" then fc.faded[#fc.faded + 1] = r end
+    end
+    for _, k in ipairs({ "NineSlice", "Bg", "TitleBg", "TopTileStreaks", "TitleContainer", "PortraitContainer" }) do
+      if f[k] and f[k].SetAlpha then fc.faded[#fc.faded + 1] = f[k] end
+    end
+    fc.bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    fc.bg:SetAllPoints()
+    S.SetColor(fc.bg, C.bg)
+    fc.bar = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    fc.bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    fc.bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+    S.SetColor(fc.bar, C.navBg)
+    fc.rule = f:CreateTexture(nil, "BORDER")
+    fc.rule:SetPoint("TOPLEFT", fc.bar, "BOTTOMLEFT", 0, 0)
+    fc.rule:SetPoint("TOPRIGHT", fc.bar, "BOTTOMRIGHT", 0, 0)
+    fc.rule:SetHeight(1)
+    S.SetColor(fc.rule, C.border)
+    fc.edge = S.Border(f, C.border, "OVERLAY")
+    fc.logo = f:CreateTexture(nil, "ARTWORK")
+    fc.logo:SetTexture(ICON)
+    fc.logo:SetSize(14, 14)
+    fc.logo:SetPoint("LEFT", fc.bar, "LEFT", 7, 0)
+    f.flatTitle = S.Text(f, S.FONT_NORMAL, "LEFT", C.text)
+    f.flatTitle:SetPoint("LEFT", fc.logo, "RIGHT", 6, 0)
+    fc.close = S.Button(f, "x", 20, 16, function() f:Hide() end)
+    fc.close:SetPoint("RIGHT", fc.bar, "RIGHT", -4, 0)
+    f.flatChrome = fc
+  end
+  for _, r in ipairs(fc.faded) do r:SetAlpha(on and 0 or 1) end
+  fc.bar:SetHeight(S.Metric("titleH"))
+  for _, r in ipairs({ fc.bg, fc.bar, fc.rule, fc.logo, f.flatTitle, fc.close }) do r:SetShown(on) end
+  fc.edge.SetShown(on)
+  if f.CloseButton then f.CloseButton:SetShown(not on) end
+end
+
+-- Portrait medallion with the addon icon and a title plaque on the top edge, per the theme's `chrome`
+-- (or the flat chrome above). Safe to call again after a theme change (the plaque is built once, then shown or
+-- hidden). Returns true when the portrait is shown (the caller leaves room below it).
 function S.DecorateWindow(f)
   local ch = S.theme.chrome
+  applyFlatChrome(f, ch.flat and true or false)
   if ch.portrait then
     pcall(ButtonFrameTemplate_ShowPortrait, f)
     local ok = f.SetPortraitToAsset and pcall(f.SetPortraitToAsset, f, ICON)
