@@ -10,6 +10,8 @@
 --   seller     your sell chance at this AH (Ledger/SellChance.lua: exposure model, with its confidence)
 --   fresh      age of the newest price we hold
 --   floor      more than 10 listings within 10% of the buy price: the price is the market floor
+--   record     your record (Ledger/Outcomes.lua): how the units you bought of it, or of its class when
+--              you bought it fewer than Outcomes.MIN_LOTS times, resold, got stuck or lost money
 -- A check without data is "unknown" (no points, history excepted) and says so; missing data alone
 -- never makes a hit low. Any "bad" check makes the level low.
 -- Prices are read per AH: at Blackwater only our Blackwater candles (db.candlesBW; Auctionator keeps one
@@ -24,6 +26,7 @@
 --       own = SellChance.Chance result ({ sold, hours, posts, chance, confidence }) or nil
 --       search = { listed = units on offer, listings = { { unit, qty }, ... } } (the search result)
 --   Assess(ctx, unitPrice, cut) -> { score, level, resell, checks = { {check, status, points, text} } }
+--       ctx.record = Outcomes.Record result (set by Context; nil = never bought: unknown)
 --   Filter(hits, showRisky) -> kept, hiddenCount;  ShowRisky(settings)
 -- level: "high" | "medium" | "low" | "unknown"; status: "ok" | "warn" | "bad" | "unknown".
 local A = AHLedger
@@ -61,6 +64,11 @@ T.FLOOR_BAND = 0.10       -- listings within this share of the buy price
 T.FLOOR_LISTINGS = 10     -- more than this many of them: market floor
 T.FLOOR_CLEAR_HOURS = 6   -- unless your sales clear them in about this long
 T.FLOOR_PTS = -25
+T.RECORD_GOOD_SHARE = 0.7  -- shrunk resold share at or above: a good record
+T.RECORD_STUCK_SHARE = 0.4 -- shrunk resold share at or below: your buys of it get stuck
+T.RECORD_MISS = -0.5       -- shrunk realised vs expected profit at or below: deals fell well short
+T.RECORD_SOLD_PTS, T.RECORD_BEAT_PTS, T.RECORD_STUCK_PTS, T.RECORD_LOSS_PTS = 10, 5, -15, -15
+T.RECORD_CLASS_WEIGHT = 0.5 -- points scale when the record is the item's class, not the item
 
 T.LEVELS = { high = { label = "High", color = "green" }, medium = { label = "Medium", color = "orange" },
   low = { label = "Low", color = "red" }, unknown = { label = "Unknown", color = "dim" } }
@@ -170,6 +178,10 @@ function T.Context(itemID, now, search, ah)
   local hist = (not bw and H and H.History(key)) or {}
   local ctx = T.Build(candles[key], hist, now, A.Market.Day0(), own, search)
   ctx.ah = ah
+  if A.Outcomes then
+    local ok, rec = pcall(A.Outcomes.Record, itemID, now)
+    if ok then ctx.record = rec end
+  end
   return ctx
 end
 
@@ -316,6 +328,32 @@ local function floor(ctx, price)
   return "bad", T.FLOOR_PTS, string.format("Market floor: %d other listings within %s of this price sell first.", n, pct(T.FLOOR_BAND))
 end
 
+-- Your record with this item (or its class): resold share and realised vs expected profit up, stuck
+-- stock and losses down. Shares and the realised vs expected ratio are the shrunk ones (Outcomes).
+local function record(ctx)
+  local r = ctx.record
+  if not (r and (r.lots or 0) > 0) then return "unknown", 0, "Your record: unknown, you never bought it." end
+  local who = "You"
+  if r.scope ~= "item" then who = "Items like it" .. (r.label and (" (" .. r.label .. ")") or "") .. ": you" end
+  local head = string.format("%s resold %d of %d bought", who, r.sold or 0, r.bought or 0)
+  local notes = {}
+  if r.vs then notes[#notes + 1] = string.format("avg %+.0f%% vs expected", r.vs * 100) end
+  if (r.stuck or 0) > 0 then notes[#notes + 1] = string.format("%d stuck over %d days", r.stuck, A.Outcomes.STUCK_DAYS) end
+  if (r.profit or 0) < 0 then notes[#notes + 1] = "lost " .. coins(-r.profit) end
+  if (r.pending or 0) > 0 then notes[#notes + 1] = r.pending .. " too recent to tell" end
+  local text = head .. (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or "") .. "."
+  if not r.share then return "unknown", 0, text end
+  local points = 0
+  if r.shrunk >= T.RECORD_GOOD_SHARE then
+    points = points + T.RECORD_SOLD_PTS
+    if r.vsShrunk and r.vsShrunk >= 0 then points = points + T.RECORD_BEAT_PTS end
+  end
+  if r.shrunk <= T.RECORD_STUCK_SHARE then points = points + T.RECORD_STUCK_PTS end
+  if (r.profit or 0) < 0 or (r.vsShrunk and r.vsShrunk <= T.RECORD_MISS) then points = points + T.RECORD_LOSS_PTS end
+  if r.scope ~= "item" then points = math.floor(points * T.RECORD_CLASS_WEIGHT + 0.5) end
+  return points < 0 and "warn" or "ok", points, text
+end
+
 -- ctx from Build/Context; price = the listing's unit price (copper); cut = AH cut fraction.
 function T.Assess(ctx, price, cut)
   cut = cut or A.Util.Cut(nil)
@@ -335,6 +373,7 @@ function T.Assess(ctx, price, cut)
   add("seller", seller(ctx))
   add("fresh", fresh(ctx))
   add("floor", floor(ctx, price))
+  add("record", record(ctx))
   score = math.max(0, math.min(100, score))
   local level
   if bads > 0 then level, score = "low", math.min(score, T.MEDIUM - 1)
