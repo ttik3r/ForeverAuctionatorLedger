@@ -1501,7 +1501,9 @@ do
       check(#PG.drawList() > 100, name .. ": " .. p .. " drew too little")
       checkNoErrors("skin " .. name .. " " .. p)
     end
-    check((name == "midnight") == (w.plaque == nil), name .. ": title plaque presence is wrong")
+    local th = A.UI.Themes[name]
+    check((th.chrome.plaque and true or false) == (w.plaque ~= nil), name .. ": title plaque presence is wrong")
+    check((th.chrome.flat and true or false) == (w.flatChrome ~= nil), name .. ": flat chrome presence is wrong")
     host:Hide(); w:Hide()
   end
   S.Apply("stone")
@@ -1543,6 +1545,18 @@ do
       check(nav.bg:IsShown() == (th.nav == "raised"), name .. ": nav tab look not switched")
       local btn = win.view.csv
       check(btn.mode == (th.btn == "native" and "native" or th.btn), name .. ": button mode " .. tostring(btn.mode))
+      check((win.flatChrome and win.flatChrome.bar:IsShown() or false) == (th.chrome.flat and true or false),
+        name .. ": flat window chrome not switched")
+      local feed = win.view.pages.activity.feed
+      check(feed.rowH == S.RowH(28) and feed.headerH == S.Metric("headerH"), name .. ": list heights did not follow the skin")
+      if th.layout and th.layout.rowH then
+        check(feed.rowH < 28, name .. ": compact rows expected, got " .. tostring(feed.rowH))
+        S.ApplyTextSize(4) -- bigger text grows compact rows instead of clipping them
+        local _, size = S.Fonts.base:GetFont()
+        check(feed.rowH >= math.ceil(size) + 6, name .. ": rows clip at a bigger text size")
+        S.ApplyTextSize(0)
+        check(feed.rowH == S.RowH(28), name .. ": rows did not shrink back after the text size reset")
+      end
       walk(win.view, name)
     end
   end

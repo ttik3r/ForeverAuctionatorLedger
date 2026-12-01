@@ -9,13 +9,14 @@ local C = S.C
 local Q, M, U = A.Query, A.Market, A.Util
 local DD = A.DeskData
 
-local KPI_H = 74
-local RECENT_ROWS, RECENT_ROW_H = 8, 17
+-- Row heights are the stock ones; Skin.RowH scales them for compact themes. The stock layout shows RECENT_ROWS
+-- recent events under the chart; the dashboard layout (Skin.Metric "desk") fits as many as there is room for.
+local RECENT_ROWS, MAX_RECENT, RECENT_ROW_H = 8, 16, 17
 local DESK_EVENTS = 100 -- newest events the recent list scrolls through
-local RECENT_H = 30 + RECENT_ROWS * RECENT_ROW_H + 4
 local WATERFALL_H = 22
 local WL_ROWS, WL_ROW_H = 3, 16 -- winners and losers
 local WORTH_W, WORTH_ROW_H, WORTH_STALE = 180, 20, 7 * 86400
+local GAP = 6
 
 local RANGE_NAME = { session = "this session", today = "today", ["7d"] = "7 days", ["30d"] = "30 days",
   ["90d"] = "90 days", reset = "since weekly reset", all = "all time" }
@@ -28,12 +29,9 @@ function UI.CreateDeskPage(parent, ctx)
 
   -- KPI row
   local kpiRow = CreateFrame("Frame", nil, f)
-  kpiRow:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
-  kpiRow:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  kpiRow:SetHeight(KPI_H)
   local tiles = {}
   for i = 1, 5 do tiles[i] = S.Kpi(kpiRow) end
-  S.SplitH(kpiRow, tiles, { 1, 1, 1, 1, 1.3 }, 6)
+  S.SplitH(kpiRow, tiles, { 1, 1, 1, 1, 1.3 }, GAP)
   -- Tile 5: the top change of Stats > Results; click opens it, hover lists the top changes.
   local change = CreateFrame("Button", nil, tiles[5])
   change:SetAllPoints(tiles[5])
@@ -56,9 +54,6 @@ function UI.CreateDeskPage(parent, ctx)
 
   -- Profit waterfall: one line, click opens Stats > Money
   local wf = CreateFrame("Button", nil, f)
-  wf:SetHeight(WATERFALL_H)
-  wf:SetPoint("TOPLEFT", kpiRow, "BOTTOMLEFT", 0, -6)
-  wf:SetPoint("TOPRIGHT", kpiRow, "BOTTOMRIGHT", 0, -6)
   wf.bg = wf:CreateTexture(nil, "BACKGROUND")
   wf.bg:SetAllPoints()
   S.SetColor(wf.bg, C.panel)
@@ -66,7 +61,7 @@ function UI.CreateDeskPage(parent, ctx)
   wf.text:SetPoint("LEFT", wf, "LEFT", 10, 0)
   wf.text:SetPoint("RIGHT", wf, "RIGHT", -10, 0)
   wf:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
-  wf:GetHighlightTexture():SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4])
+  S.SetColor(wf:GetHighlightTexture(), C.hi)
   wf:SetScript("OnClick", function() ctx.Go("stats", "money") end)
   wf:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
@@ -79,11 +74,8 @@ function UI.CreateDeskPage(parent, ctx)
 
   page.waterfall = wf
 
-  -- Recent activity (bottom)
+  -- Recent activity (bottom, or bottom right in the dashboard layout)
   local recent = S.Panel(f, { title = "Recent activity" })
-  recent:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
-  recent:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
-  recent:SetHeight(RECENT_H)
   local more = CreateFrame("Button", nil, recent)
   more.fs = S.ButtonText(more, S.Fonts.label, "View all")
   more:SetSize(more.fs:GetStringWidth() + 8, 16)
@@ -96,23 +88,20 @@ function UI.CreateDeskPage(parent, ctx)
   pos:SetPoint("RIGHT", more, "LEFT", -8, 0)
 
   -- Mouse wheel scrolls through the events (3 rows per notch).
-  local events, offset = {}, 0
+  local events, offset, recentFit = {}, 0, RECENT_ROWS
   local renderRecent
   recent:EnableMouseWheel(true)
   recent:SetScript("OnMouseWheel", function(_, delta)
-    local maxOff = math.max(0, #events - RECENT_ROWS)
+    local maxOff = math.max(0, #events - recentFit)
     local o = math.max(0, math.min(maxOff, offset - delta * 3))
     if o ~= offset then offset = o; renderRecent() end
   end)
 
   local rrows = {}
-  for i = 1, RECENT_ROWS do
+  for i = 1, MAX_RECENT do
     local r = CreateFrame("Button", nil, recent)
-    r:SetHeight(RECENT_ROW_H)
-    r:SetPoint("TOPLEFT", recent, "TOPLEFT", 4, -26 - (i - 1) * RECENT_ROW_H)
-    r:SetPoint("TOPRIGHT", recent, "TOPRIGHT", -4, -26 - (i - 1) * RECENT_ROW_H)
     r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
-    r:GetHighlightTexture():SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4])
+    S.SetColor(r:GetHighlightTexture(), C.hi)
     r.ago = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
     r.ago:SetPoint("LEFT", r, "LEFT", 6, 0); r.ago:SetWidth(54)
     r.badge = S.Badge(r, 62)
@@ -120,7 +109,7 @@ function UI.CreateDeskPage(parent, ctx)
     r.icon = S.Icon(r, 14)
     r.icon:SetPoint("LEFT", r, "LEFT", 134, 0)
     r.amount = S.Text(r, S.FONT_SMALL, "RIGHT")
-    r.amount:SetPoint("RIGHT", r, "RIGHT", -6, 0); r.amount:SetWidth(120)
+    r.amount:SetPoint("RIGHT", r, "RIGHT", -6, 0)
     r.qty = S.Text(r, S.FONT_SMALL, "RIGHT", C.muted)
     r.qty:SetPoint("RIGHT", r.amount, "LEFT", -8, 0); r.qty:SetWidth(40)
     r.name = S.Text(r, S.FONT_SMALL)
@@ -133,31 +122,18 @@ function UI.CreateDeskPage(parent, ctx)
   recentEmpty:SetPoint("CENTER", recent, "CENTER", 0, -8)
   recentEmpty:SetText("No activity recorded yet")
 
-  -- Middle: profit curve | top movers
-  local mid = CreateFrame("Frame", nil, f)
-  mid:SetPoint("TOPLEFT", wf, "BOTTOMLEFT", 0, -6)
-  mid:SetPoint("BOTTOMRIGHT", recent, "TOPRIGHT", 0, 6)
-  local worthPanel = S.Panel(mid, { title = "Net worth" })
-  worthPanel:SetPoint("TOPLEFT", mid, "TOPLEFT", 0, 0)
-  worthPanel:SetPoint("BOTTOMLEFT", mid, "BOTTOMLEFT", 0, 0)
-  worthPanel:SetWidth(WORTH_W)
-  local rest = CreateFrame("Frame", nil, mid)
-  rest:SetPoint("TOPLEFT", worthPanel, "TOPRIGHT", 6, 0)
-  rest:SetPoint("BOTTOMRIGHT", mid, "BOTTOMRIGHT", 0, 0)
-  local chartPanel = S.Panel(rest, { title = "Profit curve" })
-  local side = S.Panel(rest, { title = "Since last login" })
-  S.SplitH(rest, { chartPanel, side }, { 58, 42 }, 6)
+  -- Middle: net worth | profit curve | since last login (the dashboard layout puts the curve on its own row)
+  local worthPanel = S.Panel(f, { title = "Net worth" })
+  local chartPanel = S.Panel(f, { title = "Profit curve" })
+  local side = S.Panel(f, { title = "Since last login" })
 
   -- Net worth per character (Wallet.PerChar: the last point of the Market "Net worth" series).
   local wrows, worthData = {}, {}
   local WROWS = 12
   for i = 1, WROWS do
     local r = CreateFrame("Button", nil, worthPanel)
-    r:SetHeight(WORTH_ROW_H)
-    r:SetPoint("TOPLEFT", worthPanel, "TOPLEFT", 4, -26 - (i - 1) * WORTH_ROW_H)
-    r:SetPoint("TOPRIGHT", worthPanel, "TOPRIGHT", -4, -26 - (i - 1) * WORTH_ROW_H)
     r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
-    r:GetHighlightTexture():SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4])
+    S.SetColor(r:GetHighlightTexture(), C.hi)
     r.val = S.Text(r, S.FONT_SMALL, "RIGHT")
     r.val:SetPoint("RIGHT", r, "RIGHT", -6, 0)
     r.name = S.Text(r, S.FONT_SMALL)
@@ -202,7 +178,7 @@ function UI.CreateDeskPage(parent, ctx)
 
   local function layoutWorth()
     local h = worthPanel:GetHeight() or 0
-    local fit = h > 0 and math.max(1, math.floor((h - 62) / WORTH_ROW_H)) or WROWS
+    local fit = h > 0 and math.max(1, math.floor((h - 62) / S.RowH(WORTH_ROW_H, S.Fonts.small))) or WROWS
     local shown = math.min(#worthData, fit, WROWS)
     for i, r in ipairs(wrows) do
       local d = worthData[i]
@@ -245,9 +221,6 @@ function UI.CreateDeskPage(parent, ctx)
     wlRows[c] = {}
     for i = 1, WL_ROWS do
       local r = CreateFrame("Frame", nil, col)
-      r:SetHeight(WL_ROW_H)
-      r:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -16 - (i - 1) * WL_ROW_H)
-      r:SetPoint("TOPRIGHT", col, "TOPRIGHT", 0, -16 - (i - 1) * WL_ROW_H)
       r.val = S.Text(r, S.FONT_SMALL, "RIGHT")
       r.val:SetPoint("RIGHT", r, "RIGHT", 0, 0)
       r.name = S.Text(r, S.FONT_SMALL)
@@ -259,6 +232,70 @@ function UI.CreateDeskPage(parent, ctx)
   side.none = S.Text(side, S.FONT_DISABLE, "CENTER")
   side.none:SetPoint("BOTTOM", side, "BOTTOM", 0, 22)
   side.none:SetText("No profit or loss by item in this range")
+
+  -- Rows at the theme's heights (Skin.RowH) and the panels in the theme's arrangement (Skin.Metric "desk"):
+  -- "classic": KPI tiles, waterfall, net worth | curve | since last login, recent activity across the bottom;
+  -- "dashboard": KPI tiles, waterfall, the curve across the page, then net worth | since last login | recent activity.
+  local function placeRows(list, parentPanel, top, h, inset)
+    inset = inset or 4
+    for i, r in ipairs(list) do
+      r:SetHeight(h)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", parentPanel, "TOPLEFT", inset, -top - (i - 1) * h)
+      r:SetPoint("TOPRIGHT", parentPanel, "TOPRIGHT", -inset, -top - (i - 1) * h)
+    end
+  end
+  local function place(p, x, y, w, h)
+    p:ClearAllPoints()
+    p:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
+    p:SetSize(math.max(1, w), math.max(1, h))
+  end
+  local function arrange()
+    local W, H = f:GetWidth() or 0, f:GetHeight() or 0
+    if W <= 0 or H <= 0 then return end
+    local kpiH, dash = S.Metric("kpiH"), S.Metric("desk") == "dashboard"
+    local rh, wh = S.RowH(RECENT_ROW_H, S.Fonts.small), S.RowH(WORTH_ROW_H, S.Fonts.small)
+    place(kpiRow, 0, 0, W, kpiH)
+    place(wf, 0, kpiH + GAP, W, WATERFALL_H)
+    local top = kpiH + WATERFALL_H + 2 * GAP
+    if dash then
+      local chartH = math.floor((H - top - GAP) * 0.46)
+      local lowY = top + chartH + GAP
+      local lowH = H - lowY
+      local rest = W - WORTH_W - 2 * GAP
+      local sideW = math.floor(rest * 0.42)
+      place(chartPanel, 0, top, W, chartH)
+      place(worthPanel, 0, lowY, WORTH_W, lowH)
+      place(side, WORTH_W + GAP, lowY, sideW, lowH)
+      place(recent, WORTH_W + sideW + 2 * GAP, lowY, rest - sideW, lowH)
+      recentFit = math.max(1, math.min(MAX_RECENT, math.floor((lowH - 30) / rh)))
+    else
+      recentFit = RECENT_ROWS
+      local recentH = 30 + RECENT_ROWS * rh + 4
+      place(recent, 0, H - recentH, W, recentH)
+      local midH = H - top - recentH - GAP
+      place(worthPanel, 0, top, WORTH_W, midH)
+      local rest = W - WORTH_W - GAP -- curve 58 : side 42 (as Skin.SplitH)
+      local chartW = math.floor((rest - GAP) * 58 / 100)
+      place(chartPanel, WORTH_W + GAP, top, chartW, midH)
+      place(side, WORTH_W + chartW + 2 * GAP, top, rest - chartW - GAP, midH)
+    end
+    placeRows(rrows, recent, 26, rh)
+    placeRows(wrows, worthPanel, 26, wh)
+    local lh = S.RowH(WL_ROW_H, S.Fonts.small)
+    for c = 1, 2 do placeRows(wlRows[c], wlCol[c], 16, lh, 0) end
+    for _, r in ipairs(rrows) do
+      r.icon:SetSize(math.min(14, rh - 2), math.min(14, rh - 2))
+      r.amount:SetWidth(dash and 84 or 120)
+      r.qty:SetWidth(dash and 32 or 40)
+    end
+    more.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+    offset = math.max(0, math.min(offset, #events - recentFit))
+    layoutWorth()
+    if renderRecent then renderRecent() end
+  end
+  f:SetScript("OnSizeChanged", arrange)
+  S.OnRelayout(arrange)
 
   function page:Refresh()
     local db, now = A.DB.Get(), time()
@@ -360,7 +397,7 @@ function UI.CreateDeskPage(parent, ctx)
 
     -- Recent activity (newest first, scrollable)
     events = Q.Activity(db, "all", char, now, extra, DESK_EVENTS)
-    offset = math.max(0, math.min(offset, #events - RECENT_ROWS))
+    offset = math.max(0, math.min(offset, #events - recentFit))
     recentEmpty:SetShown(#events == 0)
     more:SetShown(#events > 0)
     renderRecent(now)
@@ -369,7 +406,7 @@ function UI.CreateDeskPage(parent, ctx)
   function renderRecent(now)
     now = now or time()
     for i, r in ipairs(rrows) do
-      local e = events[offset + i]
+      local e = i <= recentFit and events[offset + i] or nil
       r:SetShown(e ~= nil)
       if e then
         r.ago:SetText(U.Ago(now - (e.t or now)))
@@ -380,8 +417,8 @@ function UI.CreateDeskPage(parent, ctx)
         r.amount:SetText(e.amount and S.Signed(e.amount) or S.Color("-", "dim"))
       end
     end
-    if #events > RECENT_ROWS then
-      pos:SetText(string.format("%d-%d of %d", offset + 1, math.min(offset + RECENT_ROWS, #events), #events))
+    if #events > recentFit then
+      pos:SetText(string.format("%d-%d of %d", offset + 1, math.min(offset + recentFit, #events), #events))
     else
       pos:SetText("")
     end

@@ -52,6 +52,7 @@ function UI.CreateSniperPage(parent, ctx)
   info:SetPoint("LEFT", modes.crafts, "RIGHT", 12, 0)
   info:SetPoint("RIGHT", create, "LEFT", -12, 0)
   info:SetHeight(30)
+  info:SetMaxLines(3) -- a narrow window truncates the text instead of running into the row below
   page.info = info
 
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
