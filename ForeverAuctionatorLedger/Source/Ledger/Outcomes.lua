@@ -15,8 +15,10 @@
 --   losing            lots whose resold units made a loss
 --   holdDays          median over the lots with a resale of their mean hold, in days
 --   tagged lots only: tLots, tSoldLots, tSold, realised (net of the resold units), expected (the hit's
---                     profit per unit x units resold), vs = realised / expected - 1 (nil without an
---                     expected profit), vsShrunk = vs x tSoldLots / (tSoldLots + PRIOR_LOTS)
+--                     profit per unit x units resold), tCost (their purchase cost), vs = realised /
+--                     expected - 1 (nil unless expected is at least MIN_EXPECTED_SHARE of tCost: a
+--                     near-zero expected profit makes the ratio meaningless),
+--                     vsShrunk = vs x tSoldLots / (tSoldLots + PRIOR_LOTS)
 -- Cached per Flips matching (it is rebuilt on the same invalidation) and hour. Pure Lua, no frames.
 --
 -- API
@@ -34,6 +36,7 @@ O.PRIOR_SHARE = 0.5  -- neutral resold share the prior pulls toward
 O.MIN_LOTS = 3       -- lots an item needs before its own record is used instead of its class
 O.LEVELS = { "high", "medium", "low", "unknown" } -- Trust levels, calibration order
 O.TOP_ITEMS = 5      -- items per calibration bucket
+O.MIN_EXPECTED_SHARE = 0.05 -- expected profit under this share of the resold units' cost gives no vs ratio
 
 local DAY = 86400
 
@@ -47,7 +50,7 @@ end
 
 local function newGroup(key, name)
   return { key = key, name = name, lots = 0, bought = 0, sold = 0, stuck = 0, pending = 0, profit = 0,
-    deposits = 0, losing = 0, holds = {}, tLots = 0, tSoldLots = 0, tSold = 0, realised = 0, expected = 0 }
+    deposits = 0, losing = 0, holds = {}, tLots = 0, tSoldLots = 0, tSold = 0, realised = 0, expected = 0, tCost = 0 }
 end
 
 local function addLot(g, lot, now)
@@ -68,6 +71,7 @@ local function addLot(g, lot, now)
     if sold > 0 and type(s.profit) == "number" then
       g.tSoldLots, g.tSold = g.tSoldLots + 1, g.tSold + sold
       g.realised, g.expected = g.realised + (lot.net or 0), g.expected + s.profit * sold
+      g.tCost = g.tCost + (lot.unit or 0) * sold
     end
   end
 end
@@ -80,7 +84,7 @@ local function finish(g)
   local h = median(g.holds)
   g.holdDays = h and h / DAY or nil
   g.holds = nil
-  if g.expected > 0 then
+  if g.expected > 0 and g.expected >= O.MIN_EXPECTED_SHARE * g.tCost then
     g.vs = g.realised / g.expected - 1
     g.vsShrunk = g.vs * g.tSoldLots / (g.tSoldLots + O.PRIOR_LOTS)
   end

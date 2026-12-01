@@ -228,4 +228,37 @@ return function(A, eq, fresh, NOW)
   eq(u.lots, 1, "no level counts as unknown"); eq(u.share, nil, "unknown still pending")
   eq(cal.deals.lots, 6, "deals: tagged lots only"); eq(cal.deals.bought, 7, "deals units"); near(cal.deals.share, 4 / 6, "deals resold")
   near(cal.deals.vs, (270 - 15) / 200 - 1, "deals realised vs expected")
+
+  -- A tagged lot with no sale of its own is resold by a later sale of the same item (FIFO, as in Flips),
+  -- never by a sale of another item that shares its name.
+  fresh(); db = A.DB.Get()
+  buy(30, T0, 2, 200, { level = "low", profit = 50 })
+  db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = T0 + DAY, itemID = 31, itemName = "Item30", qty = 2, gross = 400, cut = 20,
+    char = "Jandro-Realm", house = "R-A" }
+  A.Data.Changed()
+  cal = O.Calibration(db, NOW, opts)
+  eq(cal.levels.low.sold, 0, "a sale of another item with the same name resells nothing")
+  eq(cal.levels.low.stuck, 2, "the lot stays stuck")
+  sell(30, T0 + 2 * DAY, 2, 2000, 100)
+  A.Data.Changed()
+  cal = O.Calibration(db, NOW, opts)
+  eq(cal.levels.low.sold, 2, "a later sale of the same item resells the lot (FIFO)")
+  near(cal.levels.low.vs, 1700 / 100 - 1, "realised vs expected of that resale")
+
+  -- A near-zero expected profit gives no ratio instead of an absurd percentage.
+  fresh(); db = A.DB.Get()
+  for i = 1, 4 do buy(32, T0 + i, 1, 100, { level = "high", profit = 1 }) end
+  sell(32, T0 + DAY, 4, 1200, 60)
+  A.Data.Changed()
+  cal = O.Calibration(db, NOW, opts)
+  eq(cal.levels.high.sold, 4, "tiny expected: the lots resold")
+  eq(cal.levels.high.vs, nil, "expected under MIN_EXPECTED_SHARE of the cost: no ratio")
+  eq(cal.deals.vs, nil, "no ratio in the deals line either")
+  local rec32 = O.Record(32, NOW, { db = db, classOf = classOf })
+  eq(rec32.vs == nil and rec32.vsShrunk == nil, true, "record: no ratio")
+  local ctx32 = T.Build({}, nil, NOW, A.Market.Day0(), nil, nil)
+  ctx32.record = rec32
+  local c32 = check(T.Assess(ctx32, 500, 0.05), "record")
+  eq(c32.points, T.RECORD_SOLD_PTS, "resold well, no bonus or penalty from a meaningless ratio")
+  eq(has(c32.text, "vs expected"), false, "reason text leaves the ratio out")
 end
