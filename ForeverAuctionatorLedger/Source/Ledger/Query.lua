@@ -78,11 +78,16 @@ function Q.SetIgnored(settings, char, on)
   settings.ignoredChars[char] = on and true or nil
 end
 
--- extra (optional): { search = "text", house = "Realm-Faction", ah = "faction"|"blackwater", tagMatch = fn(record) } (Tags.Matcher).
+-- extra (optional): { search = "text", house = "Realm-Faction", ah = "home"|"faction"|"blackwater", tagMatch = fn(record) } (Tags.Matcher).
+-- ah "home" = every record that is not Blackwater (including records without an ah tag); "faction" and "blackwater" match the tag exactly.
 local function matches(r, extra)
   if not extra then return true end
   if extra.house and r.house ~= extra.house then return false end
-  if extra.ah and r.ah ~= extra.ah then return false end -- records without an ah are unknown: only "all" shows them
+  if extra.ah then
+    if extra.ah == "home" then
+      if r.ah == "blackwater" then return false end
+    elseif r.ah ~= extra.ah then return false end -- records without an ah are unknown: only "all" shows them
+  end
   if extra.tagMatch and not extra.tagMatch(r) then return false end
   if extra.search and extra.search ~= "" then
     if not (r.itemName or ""):lower():find(extra.search:lower(), 1, true) then return false end

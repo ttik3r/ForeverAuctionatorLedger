@@ -20,9 +20,9 @@ O.KINDS = {
   { key = "repair", label = "Repairs", color = "orange" },
   { key = "taxi", label = "Taxis", color = "accent" },
   { key = "trainer", label = "Trainers", color = "red" },
-  { key = "respec", label = "Respecs", color = "red" },
-  { key = "transfer", label = "Transfers", color = "grey" },
-  { key = "other", label = "Other", color = "grey" },
+  { key = "respec", label = "Respecs", color = "red", more = true },
+  { key = "transfer", label = "Transfers", color = "grey", more = true },
+  { key = "other", label = "Other", color = "grey", more = true },
 }
 O.KIND_LABEL = {}
 for _, k in ipairs(O.KINDS) do O.KIND_LABEL[k.key] = k.label end

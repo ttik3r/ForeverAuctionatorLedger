@@ -3,7 +3,12 @@ local A = AHLedger
 local UI = {}
 A.UI = UI
 
-UI.state = { char = nil, house = nil, tag = nil }   -- filters shared by every page; range lives in settings
+-- Filters shared by every page; range lives in settings.
+-- ahSelect (the Auction house filter): "home" (default: every record that is not Blackwater) | "blackwater" | "all".
+UI.state = { char = nil, house = nil, tag = nil, ahSelect = "home" }
+
+-- The Query `extra.ah` value for the current AHSelect (nil = no AH filter).
+function UI.AHFilter() return UI.state.ahSelect ~= "all" and UI.state.ahSelect or nil end
 
 local logged = {}
 function UI.LogOnce(key, msg)

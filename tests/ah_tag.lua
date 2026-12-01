@@ -52,6 +52,7 @@ return function(A, eq, fresh, NOW)
   eq(#Q.Filter(list, "all", nil, NOW), 3, "all includes unknown")
   eq(#Q.Filter(list, "all", nil, NOW, { ah = "blackwater" }), 1, "blackwater filter")
   eq(#Q.Filter(list, "all", nil, NOW, { ah = "faction" }), 1, "faction filter")
+  eq(#Q.Filter(list, "all", nil, NOW, { ah = "home" }), 2, "home filter drops only blackwater, keeps untagged")
   eq(Q.AHs({ sales = list, purchases = {}, failures = {}, postings = {} }).blackwater, true, "AHs lists kinds")
 
   -- ## Migration
