@@ -4,7 +4,9 @@
 -- Closed with its X until the next AH visit; switched off with
 -- settings.ahPanel. Two extras: a post price hint under the headline while an item is selected on
 -- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
--- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua.
+-- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua. A Bags
+-- tab lists the bag sell advisor (Ledger/SellAdvisor.lua: each bag item grouped by its best way to sell,
+-- AH, vendor or disenchant, with totals; built in batches, rebuilt debounced on bag changes while shown).
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -14,6 +16,7 @@ local Q, U = A.Query, A.Util
 local PANEL_W, GAP = 250, 0
 local MAX_ROWS, ROW_H = 30, 30
 local BTN_H = 22
+local BAG_ROW_H, BAG_TOP, BAG_BOTTOM, MAX_BAG_ROWS = 20, 20, 30, 40
 
 -- Blizzard-style colours, fixed so the panel reads like the Auction House whatever the addon skin.
 local KIND = {
@@ -25,7 +28,8 @@ local GREEN, RED, GREY, WHITE = "|cff40ff40", "|cffff4040", "|cff9d9d9d", "|cfff
 local panel, failed
 local dismissed, hooked = false, false
 local selected -- { itemID, link } of the item being posted
-local tab = "recent" -- "recent" | "undercut"
+local tab = "recent" -- "recent" | "undercut" | "bags"
+local renderBags
 
 local function ahFrame() return type(AuctionHouseFrame) == "table" and AuctionHouseFrame or nil end
 
@@ -100,18 +104,19 @@ local function build()
   tabBar:SetPoint("TOPLEFT", rule, "BOTTOMLEFT", 0, -2)
   tabBar:SetPoint("RIGHT", inset, "RIGHT", -2, 0)
   f.tabBar = tabBar
-  for i, d in ipairs({ { "recent", "Recent" }, { "undercut", "Undercut" } }) do
+  for i, d in ipairs({ { "recent", "Recent" }, { "undercut", "Undercut" }, { "bags", "Bags" } }) do
     local b = CreateFrame("Button", nil, tabBar)
     b:SetHeight(18)
-    b:SetPoint("TOPLEFT", tabBar, "TOPLEFT", (i - 1) * 100, 0)
-    b:SetWidth(98)
+    b:SetPoint("TOPLEFT", tabBar, "TOPLEFT", (i - 1) * 76, 0)
+    b:SetWidth(74)
     b.label = fs(b, "GameFontNormalSmall", "CENTER")
     b.label:SetAllPoints(b)
     b.label:SetText(d[2])
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    b.key = d[1]
+    b.key, b.text = d[1], d[2]
     b:SetScript("OnClick", function(self)
       tab = self.key
+      if tab == "bags" then A.SellAdvisor.Scan() end
       UI.RefreshAHPanel()
     end)
     f.tabs[i] = b
@@ -171,7 +176,64 @@ local function build()
   f.empty:SetWidth(PANEL_W - 40)
   f.empty:SetWordWrap(true)
   f.empty:SetText("No activity recorded yet")
+
+  -- Bags tab: group headers and item rows from SellAdvisor's last pass, mouse wheel scrolls.
+  local bags = CreateFrame("Frame", nil, f)
+  bags:SetAllPoints(f.list)
+  bags:Hide()
+  bags.rows = {}
+  bags:EnableMouseWheel(true)
+  bags:SetScript("OnMouseWheel", function(_, delta)
+    f.bagOffset = math.max(0, (f.bagOffset or 0) - delta * 3)
+    renderBags(f)
+  end)
+  bags.total = fs(bags, "GameFontHighlightSmall", "LEFT")
+  bags.total:SetPoint("TOPLEFT", bags, "TOPLEFT", 6, -4)
+  bags.total:SetPoint("RIGHT", bags, "RIGHT", -6, 0)
+  bags.note = fs(bags, "GameFontDisableSmall", "LEFT")
+  bags.note:SetPoint("BOTTOMLEFT", bags, "BOTTOMLEFT", 6, 2)
+  bags.note:SetPoint("RIGHT", bags, "RIGHT", -6, 0)
+  bags.note:SetWordWrap(true)
+  f.bags = bags
   return f
+end
+
+local function bagRow(bags, i)
+  local r = CreateFrame("Button", nil, bags)
+  r:SetHeight(BAG_ROW_H)
+  r:SetPoint("TOPLEFT", bags, "TOPLEFT", 0, -BAG_TOP - (i - 1) * BAG_ROW_H)
+  r:SetPoint("TOPRIGHT", bags, "TOPRIGHT", 0, -BAG_TOP - (i - 1) * BAG_ROW_H)
+  r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+  r.icon = S.Icon(r, 16)
+  r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
+  r.amount = fs(r, "GameFontHighlightSmall", "RIGHT")
+  r.amount:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+  r.name = fs(r, "GameFontHighlightSmall", "LEFT")
+  r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
+  r.name:SetPoint("RIGHT", r.amount, "LEFT", -4, 0)
+  r.name:SetWordWrap(false)
+  r:SetScript("OnClick", function(self)
+    local it = self.e and self.e.it
+    if it and it.itemID then UI.OpenItem(it.itemID) end
+  end)
+  r:SetScript("OnEnter", function(self)
+    local it = self.e and self.e.it
+    if not (it and GameTooltip) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    local shown = it.bag and GameTooltip.SetBagItem and pcall(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
+    if not shown then shown = it.link and pcall(GameTooltip.SetHyperlink, GameTooltip, it.link) end
+    if not shown then GameTooltip:SetText(self.e.name or "?") end
+    local v = it.verdict
+    GameTooltip:AddLine(string.format("%s x%d: %s", A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), 1, 0.82, 0)
+    if v.runner then
+      GameTooltip:AddLine(string.format("+%s over %s", U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), 0.7, 0.7, 0.7)
+    end
+    GameTooltip:AddLine("Click to open in the Ledger", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+  end)
+  r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  bags.rows[i] = r
+  return r
 end
 
 local function money(v)
@@ -191,6 +253,9 @@ local function nameOf(e)
 end
 
 local function render(f)
+  f.list:SetShown(tab ~= "bags")
+  f.bags:SetShown(tab == "bags")
+  if tab == "bags" then return renderBags(f) end
   local now = time()
   local n = math.max(0, math.min(MAX_ROWS, math.floor(((f.list:GetHeight() or 0) + 0.5) / ROW_H)))
   if (f.list:GetHeight() or 0) <= 0 then n = 8 end
@@ -214,6 +279,65 @@ local function render(f)
   end
   f.empty:SetText(tab == "undercut" and "No open auctions recorded" or "No activity recorded yet")
   f.empty:SetShown(#f.events == 0)
+end
+
+local SKIP_LABEL = { soulbound = "soulbound", quest = "quest", openable = "openable" }
+
+renderBags = function(f)
+  local SA, b = A.SellAdvisor, f.bags
+  local R = SA.state.result
+  local entries = {}
+  for _, g in ipairs(R and R.groups or {}) do
+    entries[#entries + 1] = { g = g }
+    for _, it in ipairs(g.items) do entries[#entries + 1] = { it = it } end
+  end
+  local h = b:GetHeight() or 0
+  local n = h > 0 and math.floor((h - BAG_TOP - BAG_BOTTOM) / BAG_ROW_H) or 10
+  n = math.max(0, math.min(MAX_BAG_ROWS, n))
+  f.bagOffset = math.max(0, math.min(f.bagOffset or 0, #entries - n))
+  for i = 1, math.max(n, #b.rows) do
+    local e = i <= n and entries[i + f.bagOffset] or nil
+    local r = b.rows[i] or (e and bagRow(b, i))
+    if r then
+      r.e = e
+      r:SetShown(e ~= nil)
+      if e and e.g then
+        r.icon:Hide()
+        r.name:SetText(string.format("%s%s|r %s· %d|r", SA.COLOR[e.g.action], e.g.label, GREY, e.g.count))
+        r.amount:SetText("|cffffd100" .. U.CoinsShort(e.g.total) .. "|r")
+        r:EnableMouse(false)
+      elseif e then
+        local it = e.it
+        e.name = nameOf(it)
+        if it.itemID and not e.name and C_Item and C_Item.RequestLoadItemDataByID then
+          pcall(C_Item.RequestLoadItemDataByID, it.itemID)
+        end
+        r.icon:Show()
+        r.icon:Set(it.itemID or it.link, e.name)
+        r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " x" .. it.count .. "|r") or ""))
+        r.amount:SetText(U.CoinsShort(it.total))
+        r:EnableMouse(true)
+      end
+    end
+  end
+  if SA.state.running and not R then
+    b.total:SetText(GREY .. "Reading bags...|r")
+  elseif not R then
+    b.total:SetText(GREY .. "Bags not read yet|r")
+  else
+    b.total:SetText(string.format("|cffffd100Bags|r  %s  %sat the best way each%s|r", U.CoinsShort(R.total), GREY,
+      R.ah == "blackwater" and ", Blackwater cut" or ""))
+  end
+  local parts = {}
+  if R then
+    for _, k in ipairs({ "soulbound", "quest", "openable" }) do
+      if (R.skipped[k] or 0) > 0 then parts[#parts + 1] = R.skipped[k] .. " " .. SKIP_LABEL[k] end
+    end
+    if #parts > 0 then parts = { "Skipped " .. table.concat(parts, ", ") } end
+    if R.unpriced > 0 then parts[#parts + 1] = R.unpriced .. " without a price" end
+    if #entries == 0 then table.insert(parts, 1, "Nothing to sell") end
+  end
+  b.note:SetText(table.concat(parts, GREY .. " · |r"))
 end
 
 local COLOR = { high = "|cff40ff40", medium = "|cffffd100", low = "|cffff8040", stale = "|cff9d9d9d" }
@@ -286,10 +410,10 @@ function UI.RefreshAHPanel()
   f.onAH:SetText(string.format("|cffffd100%d|r on the AH  |cff9d9d9d·|r  %s", L.count, soon))
   updateHint(f, db, now, char, extra)
   for _, b in ipairs(f.tabs) do
-    b.label:SetText((b.key == tab and "|cffffffff" or "|cffffd100") .. (b.key == "recent" and "Recent" or "Undercut") .. "|r")
+    b.label:SetText((b.key == tab and "|cffffffff" or "|cffffd100") .. b.text .. "|r")
   end
   if tab == "undercut" then f.events = undercutEvents(db, now, char)
-  else f.events = Q.Activity(db, "all", char, now, extra, MAX_ROWS) end
+  elseif tab == "recent" then f.events = Q.Activity(db, "all", char, now, extra, MAX_ROWS) end
   render(f)
 end
 
@@ -306,7 +430,10 @@ function UI.UpdateAHPanel()
     if ok then
       panel = res
       panel:SetScript("OnSizeChanged", function(self) render(self) end)
-      panel:SetScript("OnShow", function() UI.RefreshAHPanel() end)
+      panel:SetScript("OnShow", function()
+        if tab == "bags" then A.SellAdvisor.Scan() end
+        UI.RefreshAHPanel()
+      end)
     else
       failed = true
       UI.LogOnce("ahpanel", "could not build the Auction House panel: " .. tostring(res))
@@ -382,4 +509,14 @@ A.OnReady(function()
   end
   A.Events.Register("GET_ITEM_INFO_RECEIVED", throttled)
   A.Data.Subscribe(throttled)
+  -- Bags tab: rebuild once a burst of bag events or records settles; redraw when a pass finishes.
+  local function bagsChanged()
+    if panel and panel:IsShown() and tab == "bags" then A.SellAdvisor.Request() end
+  end
+  A.Events.Register("BAG_UPDATE", bagsChanged)
+  A.Events.Register("BAG_UPDATE_DELAYED", bagsChanged)
+  A.Data.Subscribe(bagsChanged)
+  A.SellAdvisor.Subscribe(function()
+    if panel and panel:IsShown() and tab == "bags" then renderBags(panel) end
+  end)
 end)
