@@ -269,6 +269,16 @@ do
       end
     end
   end
+  do -- Crafts: the craft stocks list (AHL-66) from the dummy targets
+    click(sp.rows.crafts, "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
+    check(visibleTexts():find("Craft stocks", 1, true), "Crafts is missing the craft stocks heading")
+    local sl = sp.sections.crafts.stockList
+    check(sl and sl.frame:IsShown() and sl.rows and #sl.rows == 2, "craft stocks list should show the two dummy targets")
+    click(visibleButton("Update list"), "craft stocks update list"); tickSeconds(0.3); checkNoErrors("craft stocks update list")
+    local last = A.CraftStock.state.last
+    check(PG.data.shoppingLists["AHLedger Crafts"] and #PG.data.shoppingLists["AHLedger Crafts"] > 0, "AHLedger Crafts list not pushed: "
+      .. tostring(last and last.n) .. " " .. tostring(last and last.err) .. " skipped " .. tostring(last and last.skipped))
+  end
   -- empty data: a character with no records
   A.UI.state.char = "Nobody-Nowhere"
   sp:Refresh(); tickSeconds(0.3); checkNoErrors("stats empty")
@@ -1744,6 +1754,25 @@ do
     form.TrackRecipeCheckbox = nil
     local y2, right2 = PH.Spot(form)
     check(y2 == 8 and right2 == 270, "helper spot fallback without the checkbox: " .. tostring(y2) .. "," .. tostring(right2))
+  end
+  do -- craft stock controls (AHL-66): Keep menu, x1 onto "AHLedger Crafts"
+    local CS, db = A.CraftStock, A.DB.Get()
+    local winShown = win:IsShown()
+    win:Hide() -- the Ledger window would cover the stub profession window
+    PH.Refresh(); tickSeconds(0.2)
+    check(visibleButton("Keep") and visibleButton("x1") and visibleButton("x5"), "craft stock controls not drawn")
+    local entries = openMenu(visibleButton("Keep"), "keep menu")
+    click(menuEntry(entries, "20"), "keep 20"); tickSeconds(0.2); checkNoErrors("keep 20")
+    check(CS.Entries(db)[2453] and CS.Entries(db)[2453].keep == 20 and CS.Entries(db)[2453].recipe == 7, "Keep menu did not set the target")
+    check(db.recipes[7] and db.recipes[7].o == 2453, "selected recipe not cached for the target")
+    check(visibleButton("Keep 20"), "Keep button does not show the target")
+    click(visibleButton("x1"), "craft stock x1"); tickSeconds(0.3); checkNoErrors("craft stock x1")
+    check((CS.Entries(db)[2453] or {}).extra == 1, "x1 did not add a craft")
+    entries = openMenu(visibleButton("Keep 20"), "keep menu (set)")
+    click(menuEntry(entries, "Clear target"), "clear target"); tickSeconds(0.2)
+    CS.ClearExtras(db); tickSeconds(0.3); checkNoErrors("craft stock cleared")
+    check(CS.Entries(db)[2453] == nil, "target not cleared")
+    if winShown then win:Show() end
   end
   form:Init({ recipeID = 999 }) -- unknown recipe: hides, no error
   form:Init("garbage"); form.Init(form)

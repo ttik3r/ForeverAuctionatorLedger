@@ -38,6 +38,7 @@ local function defaults()
     mailExpiry = {},   -- [char] = { t, mails = {{ s, f, n, m, x }} } inbox mail with items or gold, see Recorder/MailExpiry
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
+    craftStock = {},   -- [itemID] = { keep, recipe, extra, extraT }: craft stock targets, see Ledger/CraftStock
   }
 end
 
@@ -354,7 +355,7 @@ end
 -- safety is the copy taken before Reset, EraseRecords, a schema migration or a restore. Backups hold the
 -- record lists and settings, not the price candles, inventory, gold or recipe caches, so the file stays small.
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper", "loot", "sessions", "crafts", "destroys", "ahVisits" }
+  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper", "craftStock", "loot", "sessions", "crafts", "destroys", "ahVisits" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)
