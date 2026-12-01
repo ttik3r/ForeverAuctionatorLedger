@@ -29,7 +29,7 @@ return function(A, eq, fresh, NOW)
   eq(r.score >= T.HIGH and r.score <= 100, true, "healthy score in the high band (" .. r.score .. ")")
   eq(check(r, "margin").status, "ok", "healthy margin believable")
   eq(r.resell, 1000, "resell at the usual price")
-  eq(#r.checks, 8, "every check reports a reason")
+  eq(#r.checks, 9, "every check reports a reason")
   for _, c in ipairs(r.checks) do eq(type(c.text) == "string" and #c.text > 0, true, "reason text for " .. c.check) end
 
   -- ## Bait: far below the usual price with little sales history behind it

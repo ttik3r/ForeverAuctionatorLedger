@@ -84,7 +84,8 @@ local function match(db, sameChar)
         if qty > 0 then
           local lot = { rec = r, key = key, itemID = type(key) == "number" and key or nil,
             itemName = r.itemName or U.NameFromLink(r.link), link = r.link, qty = qty, rem = qty,
-            unit = (r.price or 0) / qty, dep = 0, t = e.t, char = r.char }
+            unit = (r.price or 0) / qty, dep = 0, t = e.t, char = r.char,
+            sold = 0, net = 0, holdSum = 0, depSold = 0 }
           g.lots[#g.lots + 1] = lot
           g.remaining = g.remaining + qty
           R.lots[#R.lots + 1] = lot
@@ -124,6 +125,7 @@ local function match(db, sameChar)
             agg.holdSum = agg.holdSum + hold * take
             lot.dep = lot.dep - dep
             lot.rem = lot.rem - take
+            lot.sold, lot.net, lot.holdSum, lot.depSold = lot.sold + take, lot.net + net, lot.holdSum + hold * take, lot.depSold + dep
             g.remaining = g.remaining - take
             left = left - take
             if lot.rem <= 0 then g.head = g.head + 1 end
@@ -182,6 +184,15 @@ local function matched(db, sameChar)
   local R = match(db, sameChar)
   cache = { db = db, sig = sig, R = R }
   return R
+end
+
+-- The matching of all history (cached): { lots, flips, byItem, bySale, unmatchedQty }. A lot: { rec (the
+-- purchase record), key, itemID, itemName, link, qty, rem (units still held), unit, dep (deposits lost
+-- on the units still held), t, char, sold (units resold), net (realised net of those units), holdSum
+-- (hold seconds x units resold), depSold (deposits lost on the resold units) }. For Ledger/Outcomes.
+function F.Matched(db)
+  db = db or A.DB.Get()
+  return matched(db, F.SameChar(db))
 end
 
 -- ## Queries ---------------------------------------------------------------------------------------

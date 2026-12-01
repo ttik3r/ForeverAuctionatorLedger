@@ -4,7 +4,10 @@
 -- results arrive through AH events. The client allows one purchase per hardware event, so a buy is always
 -- two presses and never chained: Buy() starts it (a commodity quote, or a fresh search of the item that
 -- re-checks the listing), the AH answers, then Confirm() sends PlaceBid / ConfirmCommoditiesPurchase.
--- The ledger's purchase record comes from the buyer mail (Recorder/Purchase), nothing is recorded here.
+-- The ledger's purchase record comes from the buyer mail (Recorder/Purchase), nothing is recorded here;
+-- a purchase started here stashes the hit's context (SnipeTag) with Recorder/Purchase, which puts it on
+-- the purchase record as `snipe` (Ledger/Outcomes learns from it). A purchase that ends without buying
+-- drops its stash.
 --
 -- API (every action returns ok, reason; false, reason when the AH is closed or the call is invalid)
 --   Ready()                              AH open?
@@ -16,6 +19,9 @@
 --   Start(list, opts) / Step() / Stop()  scan: Step = one search per click
 --   Status() / Hits()                    progress and hits (sorted by pctOfValue ascending)
 --   Buy(hit, qty) / Confirm() / CancelPurchase() / Pending()   buying (start, then confirm)
+--   SnipeTag(hit)                        the context a Sniper purchase stashes: { score, level, why =
+--                                        { [check] = points } (non-zero ones), resell (unit value the
+--                                        profit is estimated at), profit (per unit after the cut), cut, ah }
 --   ScanPress()                          Start (when no scan runs) + Step: the Scan key and button
 --   BuyList(opts) / Queue() / Skip(hit)  budget-ranked listings (SellChance.BuyList); the top one is next;
 --                                        low-trust hits stay off unless settings.sniperShowRisky (Trust.Filter)
@@ -515,6 +521,20 @@ end
 
 -- ## Buying
 
+function S.SnipeTag(hit)
+  local t = hit.trust
+  local why
+  for _, c in ipairs(t and t.checks or {}) do
+    if c.points ~= 0 then why = why or {}; why[c.check] = c.points end
+  end
+  return { score = t and t.score, level = t and t.level or "unknown", why = why, resell = hit.value,
+    profit = hit.estProfitUnit, cut = hit.cut, ah = A.Util.AH() }
+end
+
+-- The pending purchase's tag with Recorder/Purchase (again at the confirm: the time is the latest press).
+local function stash(p) if p and p.snipe and A.Purchase then A.Purchase.StashSnipe(p.itemID, p.snipe) end end
+local function unstash(p) if p and p.snipe and A.Purchase then A.Purchase.DropSnipe(p.itemID, p.snipe) end end
+
 local function removeHit(match)
   if not scan then return end
   for i = #scan.hits, 1, -1 do
@@ -540,14 +560,16 @@ function S.Buy(hit, qty)
     if qty > maxQty then qty = maxQty end
     local sok = callApi("StartCommoditiesPurchase", hit.itemID, qty)
     if not sok then return false, "purchase API unavailable" end
-    pending = { kind = "commodity", itemID = hit.itemID, qty = qty, threshold = thr, status = "waiting", hit = hit, t = now() }
+    pending = { kind = "commodity", itemID = hit.itemID, qty = qty, threshold = thr, status = "waiting", hit = hit, t = now(),
+      snipe = S.SnipeTag(hit) }
+    stash(pending)
     fire("purchase")
     return true, "waiting for the price"
   end
   if not (hit.auctionID and isMoney(hit.buyout)) then return false, "listing has no buyout" end
   if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, "price is above the threshold" end
   if pending then
-    if pending.kind == "item" then pending = nil else return false, "a purchase is already pending" end
+    if pending.kind == "item" then unstash(pending); pending = nil else return false, "a purchase is already pending" end
   end
   if not (hasApi("MakeItemKey") and hasApi("SendSearchQuery")) then return false, "search API unavailable" end
   if throttled() then return false, "throttled" end
@@ -555,7 +577,8 @@ function S.Buy(hit, qty)
   if not (kok and key) then return false, "search API unavailable" end
   if not callApi("SendSearchQuery", key, sorts(), false) then return false, "search API unavailable" end
   pending = { kind = "item", itemID = hit.itemID, qty = isMoney(hit.qty) and hit.qty or 1, threshold = thr,
-    status = "waiting", hit = hit, auctionID = hit.auctionID, key = key, t = now() }
+    status = "waiting", hit = hit, auctionID = hit.auctionID, key = key, t = now(), snipe = S.SnipeTag(hit) }
+  stash(pending)
   fire("purchase")
   return true, "checking the listing"
 end
@@ -567,6 +590,7 @@ local function expireItemPending()
   local limit = p.status == "waiting" and S.SEARCH_TIMEOUT or S.CONFIRM_TIMEOUT
   if now() - p.t >= limit then
     pending = nil
+    unstash(p)
     fire("purchase")
     return p.status == "waiting" and "no answer from the Auction House" or "quote expired"
   end
@@ -586,11 +610,12 @@ function S.Confirm()
     p.status = "refused"
     return false, "price too high"
   end
+  stash(p)
   if p.kind == "item" then
     local bok = callApi("PlaceBid", p.auctionID, p.buyout)
     pending = nil
     fire("purchase")
-    if not bok then return false, "purchase API unavailable" end
+    if not bok then unstash(p); return false, "purchase API unavailable" end
     return true, "bid placed"
   end
   local cok = callApi("ConfirmCommoditiesPurchase", p.itemID, p.qty)
@@ -604,6 +629,7 @@ function S.CancelPurchase()
   local p = pending
   if not p then return false, "nothing pending" end
   pending = nil
+  unstash(p)
   if p.kind ~= "item" then callApi("CancelCommoditiesPurchase") end
   fire("purchase")
   return true
@@ -726,6 +752,7 @@ function S.LastReject() return lastReject end
 -- ## Events
 
 local function reset()
+  if pending and pending.status ~= "sent" then unstash(pending) end
   scan, pending = nil, nil
 end
 
@@ -762,6 +789,7 @@ local function revalidate(p, itemKey)
   if reason then
     lastReject = { itemID = p.itemID, reason = reason }
     pending = nil
+    unstash(p)
     removeHit(function(h) return not h.commodity and h.auctionID == p.auctionID end)
     fire("rejected")
     return
@@ -797,7 +825,7 @@ A.Events.Register("COMMODITY_PRICE_UPDATED", function(_, unitPrice, totalPrice)
   local p = pending
   if not (p and p.kind == "commodity" and p.status == "waiting") then return end
   p.unitPrice, p.totalPrice = tonumber(unitPrice), tonumber(totalPrice)
-  if not (p.unitPrice and p.totalPrice) then pending = nil; callApi("CancelCommoditiesPurchase"); fire("purchase"); return end
+  if not (p.unitPrice and p.totalPrice) then pending = nil; unstash(p); callApi("CancelCommoditiesPurchase"); fire("purchase"); return end
   if p.unitPrice > p.threshold or p.totalPrice / p.qty > p.threshold then
     p.status = "refused" -- the price rose above the threshold since the scan: no confirm possible
     callApi("CancelCommoditiesPurchase")
@@ -808,7 +836,7 @@ A.Events.Register("COMMODITY_PRICE_UPDATED", function(_, unitPrice, totalPrice)
 end)
 
 A.Events.Register("COMMODITY_PRICE_UNAVAILABLE", function()
-  if pending and pending.kind == "commodity" then pending = nil; fire("purchase") end
+  if pending and pending.kind == "commodity" then unstash(pending); pending = nil; fire("purchase") end
 end)
 
 A.Events.Register("COMMODITY_PURCHASE_SUCCEEDED", function()
@@ -820,7 +848,7 @@ A.Events.Register("COMMODITY_PURCHASE_SUCCEEDED", function()
 end)
 
 A.Events.Register("COMMODITY_PURCHASE_FAILED", function()
-  if pending and pending.kind == "commodity" then pending = nil; fire("purchase") end
+  if pending and pending.kind == "commodity" then unstash(pending); pending = nil; fire("purchase") end
 end)
 
 A.Events.Register("BID_PLACED", function(_, auctionID)
