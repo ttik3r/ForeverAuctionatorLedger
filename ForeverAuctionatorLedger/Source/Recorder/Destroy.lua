@@ -99,12 +99,15 @@ end
 
 local function onLoot()
   local p = pend
-  if not p or not p.ok or now() - p.ok > D.LINK_WINDOW then return end
+  if not p or not p.ok then return end
+  -- The first loot window after the cast is the only one that can hold its results: whatever it shows,
+  -- the cast is used up, so loot picked up next (a corpse, a chest) is never counted as its yield.
+  pend = nil
+  if now() - p.ok > D.LINK_WINDOW then return end
   local d = db()
   if not d then return end
   local results = itemSlots()
   if #results == 0 then return end
-  pend = nil
   local skip = {}
   for _, e in ipairs(results) do skip[e[1]] = true end
   local src, qty = p.srcItemID, nil
