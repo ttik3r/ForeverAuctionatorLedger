@@ -1,0 +1,211 @@
+-- Tests for AHL-64: AH disenchant deals (Ledger/DEDeals.lua). Loaded by tests/run.lua.
+return function(A, eq, fresh, NOW)
+  local DD, D, U = A.DEDeals, A.Destroy, A.Util
+  local function near(got, want, label) eq(got ~= nil and math.abs(got - want) < 1e-6, true, label .. " (got " .. tostring(got) .. ")") end
+  local STRANGE, LASTRAL, SGLIM, LBRIL, NEXUS = 10940, 10998, 10978, 14344, 20725
+
+  -- ## Static table: bands, the weapon swap, rare and epic
+  local armor = DD.TableYield(2, 23, 4)
+  eq(#armor, 3, "green 21-25: dust, essence, shard")
+  eq(armor[1][1], STRANGE, "armor dust"); near(armor[1][2], 0.75, "armor: dust 75%"); near(armor[1][3], 5, "4-6 dust = 5")
+  eq(armor[2][1], LASTRAL, "armor essence"); near(armor[2][2], 0.15, "armor: essence 15%")
+  eq(armor[3][1], SGLIM, "armor shard"); near(armor[3][2], 0.10, "shard 10%")
+  local weapon = DD.TableYield(2, 23, 2)
+  near(weapon[1][2], 0.15, "weapon: dust 15%"); near(weapon[2][2], 0.75, "weapon: essence 75%")
+  eq(#DD.TableYield(2, 10, 4), 2, "lowest green band has no shard")
+  local blue = DD.TableYield(3, 61, 4)
+  eq(blue[1][1], LBRIL, "blue 56-65: large brilliant"); eq(blue[2][1], NEXUS, "blue 56-65: rare nexus")
+  local epic = DD.TableYield(4, 63, 2)
+  eq(epic[1][1], NEXUS, "epic 61+: nexus"); near(epic[1][3], 1.5, "epic 61+: 1-2 nexus")
+  eq(DD.TableYield(2, 3, 4), nil, "below the lowest band"); eq(DD.TableYield(3, 5, 4), nil, "blue below 11")
+  eq(DD.TableYield(1, 30, 4), nil, "white has no yield"); eq(DD.TableYield(2, nil, 4), nil, "no item level")
+
+  -- ## Disenchantable
+  local function info(q, ilvl, class, extra)
+    local t = { name = "Gear " .. q .. ":" .. ilvl, quality = q, ilvl = ilvl, classID = class }
+    for k, v in pairs(extra or {}) do t[k] = v end
+    return t
+  end
+  eq(DD.Disenchantable(info(2, 20, 4)), true, "green armor")
+  eq(DD.Disenchantable(info(4, 60, 2)), true, "epic weapon")
+  eq(DD.Disenchantable(info(2, 20, 7)), false, "trade goods")
+  eq(DD.Disenchantable(info(2, 20, 0)), false, "consumable")
+  eq(DD.Disenchantable(info(1, 20, 4)), false, "white armor")
+  eq(DD.Disenchantable(info(5, 60, 2)), false, "legendary")
+  eq(DD.Disenchantable(info(2, 20, 4, { equipLoc = "INVTYPE_BODY" })), false, "shirt")
+  eq(DD.Disenchantable(info(2, 20, 4, { equipLoc = "INVTYPE_TABARD" })), false, "tabard")
+  eq(DD.Disenchantable(info(2, 20, 2, { subclassID = 20 })), false, "fishing pole")
+  eq(DD.Disenchantable(nil), false, "unknown item")
+
+  -- ## Compute with stubbed item facts and per-AH prices
+  fresh()
+  local db = A.DB.Get()
+  local items = {
+    [100] = info(2, 23, 4),   -- green armor 21-25
+    [101] = info(2, 23, 2),   -- green weapon 21-25
+    [102] = info(3, 61, 4),   -- blue 56-65
+    [103] = info(2, 23, 7),   -- trade goods: never a candidate
+    [104] = info(1, 23, 4),   -- white: never a candidate
+    [105] = info(2, 23, 4, { equipLoc = "INVTYPE_TABARD" }),
+  }
+  local prices = { faction = {}, blackwater = {} }
+  local ages = { faction = {}, blackwater = {} }
+  local function set(ah, id, p, age) prices[ah][tostring(id)] = p; ages[ah][tostring(id)] = age end
+  set("faction", STRANGE, 100, 0); set("faction", LASTRAL, 1000, 0); set("faction", SGLIM, 400, 0); set("faction", LBRIL, 5000, 0)
+  set("blackwater", STRANGE, 150, 0); set("blackwater", LASTRAL, 1500, 0); set("blackwater", SGLIM, 600, 0)
+  for _, id in ipairs({ 100, 101, 102, 103, 104, 105 }) do set("faction", id, 500, 0) end
+  set("faction", 102, 6000, 0)
+  set("blackwater", 100, 900, 0)
+  local function priceOf(key, ah) return prices[ah][key], ages[ah][key] end
+  local keys = { "100", "101", "102", "103", "104", "105", "n:Something", "p:55" }
+  local function run(ah, extra)
+    local o = { db = db, now = NOW, ah = ah, keys = keys, infoOf = function(id) return items[id] end, priceOf = priceOf, maxAge = 3 }
+    for k, v in pairs(extra or {}) do o[k] = v end
+    local rows, st = DD.Compute(o)
+    local by = {}
+    for _, r in ipairs(rows) do by[r.itemID] = r end
+    return rows, by, st
+  end
+  local rows, by = run("faction")
+  eq(#rows, 3, "three disenchantable rows")
+  eq(by[103], nil, "trade goods excluded"); eq(by[104], nil, "white excluded"); eq(by[105], nil, "tabard excluded")
+  -- armor at the faction AH: (0.75 x 5 x 100 + 0.15 x 1.5 x 1000 + 0.10 x 1 x 400) x 0.95
+  local armorDE = math.floor((375 + 225 + 40) * (1 - U.Cut("faction")))
+  eq(by[100].de, armorDE, "armor DE value after the faction cut")
+  eq(by[100].profit, armorDE - 500, "profit = DE value - AH price")
+  near(by[100].margin, (armorDE - 500) / 500, "margin")
+  eq(by[100].source, "estimate", "no disenchants: estimate"); eq(DD.SourceText(by[100]), "estimate", "estimate label")
+  -- weapon: dust 15%, essence 75%
+  eq(by[101].de, math.floor((0.15 * 5 * 100 + 0.75 * 1.5 * 1000 + 0.10 * 400) * 0.95), "weapon DE value uses the swapped chances")
+  -- blue: the nexus has no price, the shard alone counts
+  eq(by[102].de, math.floor(0.995 * 5000 * 0.95), "unpriced material counts as nothing"); eq(by[102].unpriced, 1, "one unpriced material")
+  -- faction and Blackwater material values side by side
+  local bwDE = math.floor((0.75 * 5 * 150 + 0.15 * 1.5 * 1500 + 0.10 * 600) * (1 - U.Cut("blackwater")))
+  eq(by[100].deFaction, armorDE, "faction material value"); eq(by[100].deBW, bwDE, "Blackwater material value")
+  eq(by[102].deBW, nil, "no Blackwater material prices, no Blackwater value")
+  -- ranking: profit first
+  eq(rows[1].itemID, 101, "weapon ranks first (best profit)")
+  for i = 2, #rows do eq(rows[i - 1].profit >= rows[i].profit, true, "ranked by profit " .. i) end
+  eq(rows[#rows].itemID, 102, "the losing blue ranks last")
+  eq(rows[#rows].profit < 0, true, "unprofitable rows are still listed")
+
+  -- the cut per AH: the same prices at Blackwater keep 85%
+  local rowsBW, byBW = run("blackwater")
+  eq(#rowsBW, 1, "only the item with a Blackwater price is a Blackwater row")
+  eq(byBW[100].de, bwDE, "Blackwater DE value after the 15% cut"); eq(byBW[100].price, 900, "Blackwater item price")
+  eq(byBW[100].profit, bwDE - 900, "Blackwater profit")
+  eq(byBW[100].ah, "blackwater", "row AH")
+  prices.blackwater = {}
+  for k, v in pairs(prices.faction) do prices.blackwater[k] = v end
+  local _, same = run("blackwater")
+  eq(same[100].de, math.floor((375 + 225 + 40) * 0.85), "same material prices: only the cut differs")
+  eq(same[100].de < by[100].de, true, "the Blackwater cut costs more")
+  prices.blackwater = {}; set("blackwater", STRANGE, 150, 0); set("blackwater", LASTRAL, 1500, 0); set("blackwater", SGLIM, 600, 0); set("blackwater", 100, 900, 0)
+
+  -- profit ties fall back to the margin
+  local tie = DD.Rank({ { itemName = "b", profit = 100, margin = 0.1 }, { itemName = "a", profit = 100, margin = 0.5 }, { itemName = "c", profit = 200, margin = 0.01 } })
+  eq(tie[1].itemName, "c", "rank: profit"); eq(tie[2].itemName, "a", "rank: tie by margin")
+
+  -- ## Measured yields replace the table from Destroy.MIN_CASTS disenchants of the band
+  for i = 1, D.MIN_CASTS - 1 do D.Record(db, NOW, "de", 900 + i, 1, { { STRANGE, 4 } }, 2, 22) end
+  _, by = run("faction")
+  eq(by[100].source, "estimate", "below the threshold: still the table"); eq(by[100].n, D.MIN_CASTS - 1, "casts so far counted")
+  D.Record(db, NOW, "de", 999, 1, { { STRANGE, 2 }, { LASTRAL, 2 } }, 2, 24)
+  _, by = run("faction")
+  eq(by[100].source, "measured", "enough disenchants: measured"); eq(by[100].n, D.MIN_CASTS, "measured n")
+  eq(DD.SourceText(by[100]), "measured " .. D.MIN_CASTS, "measured label")
+  -- 5 casts: strange dust every time (18 units), lesser astral once (2 units)
+  local mats = {}
+  for _, m in ipairs(by[100].mats) do mats[m.id] = m end
+  near(mats[STRANGE].chance, 1, "measured dust chance"); near(mats[STRANGE].qty, 18 / 5, "measured dust qty")
+  near(mats[LASTRAL].chance, 0.2, "measured essence chance"); near(mats[LASTRAL].qty, 2, "measured essence qty")
+  eq(by[100].de, math.floor((18 / 5 * 100 + 0.2 * 2 * 1000) * 0.95), "measured DE value")
+  eq(by[101].source, "measured", "the band holds armor and weapons alike")
+  eq(by[102].source, "estimate", "other quality keeps the table")
+
+  -- ## Stale prices
+  _, by = run("faction")
+  eq(by[100].stale, false, "fresh prices are not stale")
+  ages.faction["100"] = 5
+  _, by = run("faction")
+  eq(by[100].stale, true, "old item price is stale"); eq(by[100].staleItem, true, "item price flagged")
+  ages.faction["100"] = 0; ages.faction[tostring(STRANGE)] = 9
+  _, by = run("faction")
+  eq(by[100].stale, true, "old material price is stale"); eq(by[100].staleMat, true, "material price flagged"); eq(by[100].matAge, 9, "oldest material age")
+  _, by = run("faction", { maxAge = 0 })
+  eq(by[100].stale, false, "max age 0 never flags")
+  ages.faction[tostring(STRANGE)] = 0
+
+  -- ## Candidate keys: Auctionator keys plus our records, deduplicated; gear keys carry their level
+  db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = NOW - 100, itemID = 101, itemName = "Gear 2:23", qty = 1, gross = 600, cut = 30, char = "Hero-Realm" }
+  A.Data.Changed()
+  local ck = DD.CandidateKeys(db, NOW, { "100", "100" })
+  local have = {}
+  for _, k in ipairs(ck) do have[k] = (have[k] or 0) + 1 end
+  eq(have["100"], 1, "keys deduplicated"); eq(have["101"], 1, "own record item added")
+  items[106] = info(3, 20, 4) -- base level 20, the "g:" key says 61
+  set("faction", "g:106:61", 4000, 0); set("faction", 106, 4000, 0)
+  rows = DD.Compute({ db = db, now = NOW, ah = "faction", keys = { "g:106:61", "106" }, infoOf = function(id) return items[id] end, priceOf = priceOf, maxAge = 3 })
+  local lv = {}
+  for _, r in ipairs(rows) do if r.itemID == 106 then lv[#lv + 1] = r.ilvl end end
+  table.sort(lv)
+  eq(table.concat(lv, ","), "20,61", "gear key level used, plain key at the base level")
+
+  -- ## PriceAt: Blackwater from our Blackwater candles while the faction AH is open (or closed)
+  local day = A.Market.DayOf(NOW)
+  db.candlesBW["777"] = { [day - 2] = { c = 321, n = 1 }, [day - 5] = { c = 999, n = 1 } }
+  db.candles["777"] = { [day - 1] = { c = 123, n = 1 } }
+  local H = A.History
+  local savedCur, savedKey, savedAge = H.Current, H.PriceByKey, H.AuctionAge
+  H.Current = function(id) return id == 777 and 200 or nil end
+  H.PriceByKey = function() return nil end
+  H.AuctionAge = function() return 1 end
+  local p, age = DD.PriceAt("777", "blackwater", db, NOW)
+  eq(p, 321, "Blackwater price from the newest Blackwater candle"); eq(age, 2, "Blackwater candle age")
+  p, age = DD.PriceAt("777", "faction", db, NOW)
+  eq(p, 200, "faction price is Auctionator's current one"); eq(age, 1, "Auctionator price age")
+  eq(DD.PriceAt("888", "blackwater", db, NOW), nil, "no Blackwater candle, no price")
+
+  -- ## Click: AH closed -> shopping list (other entries kept, same item altered); AH open -> Sniper search
+  H.Current, H.PriceByKey, H.AuctionAge = savedCur, savedKey, savedAge
+  local lists = {}
+  local savedAuc = Auctionator
+  Auctionator = { API = { v1 = {} } }
+  Auctionator.API.v1.ConvertToSearchString = function(_, s) return string.format('"%s";;;;;;;;;%d', s.searchString, s.maxPrice or 0) end
+  Auctionator.API.v1.CreateShoppingList = function(_, name, strings) lists[name] = strings end
+  Auctionator.API.v1.GetShoppingListItems = function(_, name) assert(lists[name], "no list"); local o = {}; for i, v in ipairs(lists[name]) do o[i] = v end; return o end
+  Auctionator.API.v1.AlterShoppingListItem = function(_, name, old, new)
+    for i, v in ipairs(lists[name]) do if v == old then lists[name][i] = new; return end end
+    error("no entry")
+  end
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+  lists[DD.LIST_NAME] = nil
+  local kind, n = DD.Act({ itemID = 100, itemName = "Gear A", de = 640 })
+  eq(kind, "list", "AH closed: shopping list"); eq(n, 1, "list created with the item")
+  DD.Act({ itemID = 101, itemName = "Gear B", de = 900 })
+  eq(#lists[DD.LIST_NAME], 2, "second item added, first kept")
+  DD.Act({ itemID = 100, itemName = "Gear A", de = 700 })
+  eq(#lists[DD.LIST_NAME], 2, "same item updated in place")
+  eq(lists[DD.LIST_NAME][1], '"Gear A";;;;;;;;;700', "new max price on the entry")
+
+  local sent = {}
+  local savedCAH, savedEnum = C_AuctionHouse, Enum
+  C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end,
+    SendSearchQuery = function(key) sent[#sent + 1] = key.itemID end, IsThrottledMessageSystemReady = function() return true end }
+  A.Events.Dispatch("AUCTION_HOUSE_SHOW")
+  kind = DD.Act({ itemID = 101, itemName = "Gear B", de = 900 })
+  eq(kind, "search", "AH open: Sniper search"); eq(sent[1], 101, "the item is searched")
+  eq(#sent, 1, "one search for one click")
+  -- a listing at or below the DE value becomes a hit, its profit is the DE value minus the price
+  C_AuctionHouse.GetNumItemSearchResults = function() return 2 end
+  C_AuctionHouse.GetItemSearchResultInfo = function(_, i)
+    return ({ { auctionID = 1, quantity = 1, buyoutAmount = 800 }, { auctionID = 2, quantity = 1, buyoutAmount = 950 } })[i]
+  end
+  A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 101 })
+  local hits = A.Sniper.Hits()
+  eq(#hits, 1, "only the listing under the DE value is a hit")
+  eq(hits[1] and math.abs(hits[1].estProfitUnit - 100) <= 1, true, "hit profit = DE value - price")
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+  C_AuctionHouse, Enum = savedCAH, savedEnum
+  Auctionator = savedAuc
+end
