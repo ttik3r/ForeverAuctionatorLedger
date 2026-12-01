@@ -14,7 +14,7 @@ function UnitName() return "Char1" end
 function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end
 function GetInboxNumItems() return 0 end
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/ItemStats", "Ledger/CraftStats", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Recorder/Prices", "Recorder/Posting", "UI/Common" }) do
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/CraftStats", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 local A = AHLedger
@@ -253,5 +253,53 @@ bench("COMPOSITE Desk.Refresh range=30d (cold, as after a record)", function()
   M.NetSeries(Q.Scoped(db, nil, now, extra), M.StartT("30d", now), now, M.Day0())
   local pc = A.Wallet.PerChar(db, nil, now); DD.Movers(db, "30d", nil, now, extra, 3); DD.Goal(db, 1e9, now, extra)
   Q.Activity(db, "all", nil, now, extra, 100) end, 3)
+-- Daily plan (Ledger/Plan.lua) as the Sniper page's Plan mode runs it: synthetic recipes, crafts, AH visits,
+-- expiring mail and 100 bag items on top of the year. Cold = after a record (every input rebuilt); warm = a new
+-- minutes value (cached inputs, only buys, mail, rank and fill).
+do
+  local P, SA, CR = A.Plan, A.SellAdvisor, A.Crafting
+  local char = A.Util.Char()
+  db.recipes = {}
+  for i = 1, 300 do db.recipes[i] = { n = "Recipe " .. i, o = 1000 + i, q = 1, r = { { 1300 + i, 2 }, { 1600 + i, 1 }, { 1900 + i % 100, 3 } }, p = "Tailoring" } end
+  db.crafts = {}
+  for i = 1, 3000 do local r = (i * 37) % 300 + 1; db.crafts[i] = { t = now - (3000 - i) * 9000, char = char, recipeID = r, itemID = 1000 + r, qty = 1, reagents = { { 1300 + r, 2 } } } end
+  db.ahVisits = {}
+  for i = 1, 1500 do local t = now - (1500 - i) * 20000; db.ahVisits[i] = { t = t, stop = t + 600, char = chars[i % 5 + 1], house = house } end
+  db.mailExpiry = { [char] = { t = now, mails = {} } }
+  for i = 1, 30 do db.mailExpiry[char].mails[i] = { s = "Auction expired: Item " .. i, n = 1, x = now + i * 7200 } end
+  db.inv = { [char] = { bags = {}, mail = {}, free = 20, t = { bags = now, mail = now, free = now } } }
+  for i = 1, 60 do db.inv[char].mail[1000 + i] = 5 end
+  A.Data.Changed()
+  local saCtx = SA.Context(db, now)
+  local bags = {}
+  for i = 1, 100 do
+    local it = { itemID = 1000 + i * 3, count = 5, slots = 1 }
+    local ok, v = pcall(SA.Evaluate, it, saCtx); it.verdict = ok and v or nil
+    bags[#bags + 1] = it
+  end
+  local function nameOf(id) return "Item " .. id end
+  local opts = { char = char, range = "30d", settings = db.settings, gold = 5e7, bagsT = now, nameOf = nameOf,
+    bags = function() return bags end,
+    restock = function() -- as page:Candidates
+      local rows = Q.Items(db, "30d", nil, now, extra, "net", false)
+      local c = R.Candidates(rows, function(r) return M.FairPrice(r.itemID, now) end, function(r) return A.History.Current(r.itemID) end,
+        { below = R.Below(db.settings) })
+      local listed = Q.ListedQty(db, now, nil, extra)
+      return R.Short(c, function(x) return listed.byID[x.itemID] or 0 end, R.Level(db.settings))
+    end,
+    crafts = function() -- as page:CraftRows
+      local src = CR.DefaultSources(db)
+      return CR.Rows(db, CR.PriceChain(src), Q.Items(db, "all", nil, now, extra, "net", false), function() return 0 end, nameOf,
+        CR.PriceChain(src, CR.SELL_ORDER))
+    end,
+    buys = function(budget) return S.BuyList({ budget = budget }).rows end }
+  local res = P.Refresh(db, now, opts)
+  print(string.format("Plan: %d actions, %d picked", #res.actions, #res.steps))
+  bench("Plan.Refresh (cold, as after a record)", function() A.Data.Changed(); P.Refresh(db, now, opts) end, 3)
+  local m = 30
+  limit("Plan.Refresh (warm, new minutes)", 100, bench("Plan.Refresh (warm, new minutes)", function()
+    m = m % 90 + 5; db.settings.planMinutes = m; P.Refresh(db, now, opts) end, 5))
+  db.settings.planMinutes = nil
+end
 if misses > 0 then print(misses .. " limit(s) missed"); os.exit(1) end
 print("all limits met")
