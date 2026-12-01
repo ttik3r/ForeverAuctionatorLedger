@@ -298,3 +298,28 @@ function H.UpdateShoppingList(listName, specs)
   for i in ipairs(existing) do if not used[i] then stats.left = stats.left + 1 end end
   return #strings, nil, stats
 end
+
+-- Puts one entry on the named list and keeps the others: an entry for the same item is altered in place,
+-- a new item is added by creating the list again (CreateShoppingList replaces a list) with the old
+-- entries plus the new one; a missing list (or one that cannot be read) is created with the one entry.
+-- spec as CreateShoppingList. Returns the list's entry count, or nil and a reason.
+function H.AddToShoppingList(listName, spec)
+  local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
+  if not ok or type(str) ~= "string" then return nil, "Auctionator could not build the search string" end
+  local okL, existing = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
+  if not okL or type(existing) ~= "table" then existing = nil end
+  local strings, term = {}, termOf(str)
+  for _, old in ipairs(existing or {}) do
+    if term and termOf(old) == term then
+      if old == str then return #existing end
+      local okA = pcall(function() Auctionator.API.v1.AlterShoppingListItem(CALLER, listName, old, str) end)
+      if okA then return #existing end
+    else
+      strings[#strings + 1] = old
+    end
+  end
+  strings[#strings + 1] = str
+  local okC, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, strings) end)
+  if not okC then return nil, tostring(err) end
+  return #strings
+end

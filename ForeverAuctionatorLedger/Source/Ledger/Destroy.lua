@@ -124,20 +124,21 @@ function D.Prune(db, key)
   return n
 end
 
--- Measured yield of a key: casts (n) and units out per unit in ({ [itemID] = per }); nil without casts.
+-- Measured yield of a key: casts (n), units out per unit in ({ [itemID] = per }) and the casts that gave
+-- each output ({ [itemID] = casts }); nil without casts.
 function D.Measured(db, key)
   if not key or type(db) ~= "table" then return nil end
-  local n, units, got = 0, 0, {}
+  local n, units, got, casts = 0, 0, {}, {}
   for _, r in ipairs(db.destroys or {}) do
     if recKey(r) == key then
       n = n + 1; units = units + r.srcQty
-      for _, e in ipairs(r.results) do got[e[1]] = (got[e[1]] or 0) + e[2] end
+      for _, e in ipairs(r.results) do got[e[1]] = (got[e[1]] or 0) + e[2]; casts[e[1]] = (casts[e[1]] or 0) + 1 end
     end
   end
   if n == 0 or units <= 0 then return nil end
   local per = {}
   for id, q in pairs(got) do per[id] = q / units end
-  return { n = n, per = per }
+  return { n = n, per = per, casts = casts }
 end
 
 -- Expected copper per disenchant of an item of this quality and level, from measured casts; nil

@@ -1027,6 +1027,75 @@ do
   check(A.DB.Get().settings.sniperMode == "restock" and dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "restock list should come back")
 end
 
+-- Sniper > Disenchant (AHL-64): gear by profit if disenchanted; a row click searches (AH open) or lists it
+do
+  goTo("Sniper", "sniper")
+  click(visibleButton("Disenchant"), "Disenchant mode")
+  tickSeconds(0.4); checkNoErrors("disenchant mode")
+  local de = dp.de
+  check(A.DB.Get().settings.sniperMode == "de", "disenchant mode not saved")
+  check(de.frame:IsShown() and not dp.list.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "only the disenchant list should show")
+  check(#de.rows >= 3, "disenchant mode has too few rows from the dummy gear: " .. #de.rows)
+  local sword
+  for _, r in ipairs(de.rows) do if r.itemID == 15210 then sword = r end end
+  check(sword and sword.profit > 0 and sword.source == "estimate", "the cheap green weapon should be a profitable estimate row")
+  check(de.rows[1].profit >= de.rows[#de.rows].profit, "disenchant rows not ranked by profit")
+  local t = visibleTexts()
+  check(t:find("DE VALUE", 1, true) and t:find("YIELD", 1, true) and t:find("Raider Shortsword", 1, true) and t:find("estimate", 1, true), "disenchant list not drawn")
+  -- every visible frame of the list stays inside the page
+  local fl, fb, fw, fh = dp.frame:GetRect()
+  for _, e in ipairs(PG.frameOrder()) do
+    local fr = e.f
+    local p = fr:IsVisible() and fr:GetParent()
+    while p and p ~= de.frame do p = p:GetParent() end
+    if p then
+      local l, b2, w, h = fr:GetRect()
+      if l and w and w > 0 and h and h > 0 then
+        check(b2 >= fb - 1 and l >= fl - 1 and l + w <= fl + fw + 1 and b2 + h <= fb + fh + 1,
+          string.format("disenchant list has a frame outside the page: %.0f,%.0f,%.0f,%.0f", l, b2, w, h))
+      end
+    end
+  end
+  -- hover: the materials with their chances
+  local srow = rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end)
+  check(srow, "no row frame for the green weapon")
+  if srow then
+    srow:GetScript("OnEnter")(srow)
+    local lines = {}
+    for _, l in ipairs(GameTooltip._lines or {}) do lines[#lines + 1] = (l.text or "") .. " " .. (l.right or "") end
+    local tt = table.concat(lines, "\n")
+    check(tt:find("Lesser Astral Essence: 75.0%", 1, true) and tt:find("Strange Dust: 15.0%", 1, true), "row tooltip lacks the material chances: " .. tt)
+    check(tt:find("estimate", 1, true) and tt:find("shopping list", 1, true), "row tooltip lacks the yield source or the click hint")
+    GameTooltip:Hide()
+    -- AH closed: the click puts the item on the shopping list
+    PG.data.shoppingLists["Ledger Disenchant"] = nil
+    click(srow, "disenchant row (AH closed)"); tickSeconds(0.2); checkNoErrors("disenchant list")
+    local l = PG.data.shoppingLists["Ledger Disenchant"]
+    check(l and #l == 1 and l[1]:find("Raider Shortsword", 1, true) and l[1]:find(";" .. sword.de .. ";", 1, true), "row click did not put the item on the shopping list")
+    check(visibleTexts():find("Added Raider Shortsword", 1, true), "shopping list result not shown")
+  end
+  -- AH open: the click is a one-item Sniper search, the page shows its hits in Snipe mode
+  local api, sent = C_AuctionHouse, {}
+  local realSend = api.SendSearchQuery
+  api.SendSearchQuery = function(key, ...) sent[#sent + 1] = key.itemID; return realSend(key, ...) end
+  PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.2)
+  click(visibleButton("Disenchant"), "Disenchant mode (AH open)"); tickSeconds(0.2)
+  srow = rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end)
+  click(srow, "disenchant row (AH open)"); tickSeconds(0.2); checkNoErrors("disenchant search")
+  check(#sent == 1 and sent[1] == 15210, "row click did not search the item once")
+  check(A.DB.Get().settings.sniperMode == "snipe" and dp.snipe:IsShown(), "a search should switch to Snipe to show the hits")
+  tickSeconds(0.6); checkNoErrors("disenchant search results")
+  local hits = A.Sniper.Hits()
+  check(#hits > 0, "no Sniper hits from the disenchant search")
+  for _, h in ipairs(hits) do check(h.itemID == 15210 and h.unitPrice <= sword.de, "hit above the DE value") end
+  api.SendSearchQuery = realSend
+  A.Sniper.Stop()
+  PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
+  click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
+  check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
+  click(visibleButton("Restock"), "Restock mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("restock after disenchant")
+end
+
 -- TSM import dialog: preview, import, undo
 do
   local before = #A.DB.Get().sales
