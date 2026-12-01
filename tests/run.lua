@@ -1798,14 +1798,14 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(st.empty, false, "stats not empty")
 
   -- section list, headlines, waterfall
-  eq(#A.Stats.SECTIONS, 20, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
+  eq(#A.Stats.SECTIONS, 21, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
   for _, old in ipairs({ "weekday", "hour", "besttimes" }) do eq(A.Stats.SectionKey(old), "timing", "old stats key " .. old .. " opens timing") end
   do
     local order, headers = {}, {}
     for _, e in ipairs(A.Stats.ListEntries()) do
       if e.header then headers[#headers + 1] = e.header; order[#order + 1] = "#" .. e.header else order[#order + 1] = e.section.key end
     end
-    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,listings,tts,durations,timing,#Items,items,perday,flips,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
+    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,results,listings,tts,durations,timing,#Items,items,perday,flips,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
     eq(table.concat(headers, ","), "Money,Selling,Items,More", "stats group headers")
   end
   eq(A.Stats.SectionKey("nope"), "overview", "unknown stats section becomes overview"); eq(A.Stats.SectionKey(nil), "overview", "no stats section is overview")

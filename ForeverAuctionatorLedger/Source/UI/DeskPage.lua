@@ -1,4 +1,4 @@
--- Desk page: Today / Week / range / On the AH tiles, the profit waterfall line, profit curve with
+-- Desk page: Today / Week / range / On the AH / Change this week tiles, the profit waterfall line, profit curve with
 -- daily net bars (green when the period ended up, red when down), since last login, gold goal,
 -- winners and losers, and the last events. Numbers come from Ledger/DeskData.lua.
 -- See docs/design.md, "UI v2: Trading desk".
@@ -32,8 +32,27 @@ function UI.CreateDeskPage(parent, ctx)
   kpiRow:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   kpiRow:SetHeight(KPI_H)
   local tiles = {}
-  for i = 1, 4 do tiles[i] = S.Kpi(kpiRow) end
-  S.SplitH(kpiRow, tiles, { 1, 1, 1, 1 }, 6)
+  for i = 1, 5 do tiles[i] = S.Kpi(kpiRow) end
+  S.SplitH(kpiRow, tiles, { 1, 1, 1, 1, 1.3 }, 6)
+  -- Tile 5: the top change of Stats > Results; click opens it, hover lists the top changes.
+  local change = CreateFrame("Button", nil, tiles[5])
+  change:SetAllPoints(tiles[5])
+  change:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+  change:GetHighlightTexture():SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4])
+  change:SetScript("OnClick", function() ctx.Go("stats", "results") end)
+  change:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("What to change this week", C.gold[1], C.gold[2], C.gold[3])
+    for i, c in ipairs(self.changes or {}) do
+      GameTooltip:AddDoubleLine(i .. ". " .. UI.ResultsChangeText(c), A.Results.ImpactText(c), 1, 1, 1, 1, 1, 1)
+      GameTooltip:AddLine(c.reason, C.muted[1], C.muted[2], C.muted[3], true)
+    end
+    GameTooltip:AddLine("Click for Stats > Results.", C.muted[1], C.muted[2], C.muted[3], true)
+    GameTooltip:Show()
+  end)
+  change:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  page.change = change
 
   -- Profit waterfall: one line, click opens Stats > Money
   local wf = CreateFrame("Button", nil, f)
@@ -263,6 +282,14 @@ function UI.CreateDeskPage(parent, ctx)
       or S.Color("none expire within 2h", "muted")
     tiles[4]:Set("On the AH", U.CoinsShort(L.gold),
       string.format("%d %s, %s", L.count, L.count == 1 and "posting" or "postings", soon), "gold")
+    local RS = A.Results.Cached(db, range, char, now, extra)
+    local top = RS.changes[1]
+    change.changes = RS.changes
+    if top then
+      tiles[5]:Set("Change this week", A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold")
+    else
+      tiles[5]:Set("Change this week", S.Color("-", "dim"), S.Color("nothing to fix in this range", "muted"), "accent")
+    end
 
     -- Waterfall for the range
     local W = DD.Waterfall(Q.Totals(db, range, char, now, extra))

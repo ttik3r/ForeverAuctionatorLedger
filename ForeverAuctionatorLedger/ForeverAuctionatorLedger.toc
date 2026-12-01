@@ -78,6 +78,7 @@ Source/UI/SniperPage.lua
 Source/UI/StatsExtra.lua
 Source/UI/PhasesPanel.lua
 Source/UI/CounterpartiesPanel.lua
+Source/UI/ResultsPanel.lua
 Source/UI/StatsPage.lua
 Source/UI/LedgerView.lua
 Source/UI/Window.lua
