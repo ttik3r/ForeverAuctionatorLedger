@@ -4,7 +4,9 @@
 -- Closed with its X until the next AH visit; switched off with
 -- settings.ahPanel. Two extras: a post price hint under the headline while an item is selected on
 -- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
--- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua. A Bags
+-- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua. Under the
+-- hint, price points from your own outcomes (Ledger/PriceCurve.lua; settings.priceAdvice): market, one
+-- undercut step and your best band, each with its sell chance and expected net per posting. A Bags
 -- tab lists the bag sell advisor (Ledger/SellAdvisor.lua: each bag item grouped by its best way to sell,
 -- AH, vendor or disenchant, with totals; built in batches, rebuilt debounced on bag changes while shown).
 local A = AHLedger
@@ -91,6 +93,11 @@ local function build()
   f.hint:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
   f.hint:SetWordWrap(true)
   f.hint:Hide()
+  f.advice = fs(inset, "GameFontHighlightSmall", "LEFT")
+  f.advice:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", 0, -4)
+  f.advice:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
+  f.advice:SetWordWrap(false)
+  f.advice:Hide()
   local rule = inset:CreateTexture(nil, "ARTWORK")
   rule:SetHeight(1)
   rule:SetColorTexture(1, 0.82, 0, 0.35)
@@ -369,19 +376,65 @@ local function hintText(h)
   return table.concat(lines, "\n")
 end
 
--- Hint block under the headline for the selected item; the rule below moves with it.
+-- Duration index of the post: the AH sell frame's choice while it is shown, else the item's newest posting's
+-- (learned with its deposit), else 24 h.
+local function postDuration(learned)
+  local ah = ahFrame()
+  for _, k in ipairs({ "ItemSellFrame", "CommoditiesSellFrame" }) do
+    local sf = ah and ah[k]
+    if type(sf) == "table" and type(sf.GetDuration) == "function" and sf.IsShown and sf:IsShown() then
+      local ok, d = pcall(sf.GetDuration, sf)
+      if ok and Q.DURATION_HOURS[d] then return d end
+    end
+  end
+  return learned and learned.duration or A.Verdict.DEFAULT_DURATION
+end
+
+-- Price points (PriceCurve.Advise) as lines: price, sell chance (coloured by confidence), expected net per
+-- posting; the best net in green. nil below the gate, without a market price or with the setting off. One
+-- line per point, never wrapped (a line too long for the panel truncates).
+local function adviceText(db, now, item, market)
+  if UI.Settings().priceAdvice == false or not market then return nil end
+  local V, H = A.Verdict, A.History
+  local ctx = A.SellAdvisor.Context(db, now)
+  local learned = ctx.deposits[item.itemID]
+  local duration = postDuration(learned)
+  local vendor = H and H.VendorPrice and H.VendorPrice(item.itemID, item.link) or nil
+  local hours = V.DURATION_HOURS[duration]
+  local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours }),
+    market = market, deposit = V.Deposit(learned, vendor, duration, ctx.ah), cut = ctx.cut })
+  if not adv then return nil end
+  local lines = { string.format("%sExpected per %dh post: sell chance, net|r", GREY, hours) }
+  for _, p in ipairs(adv.points) do
+    local c = p.best and GREEN or WHITE
+    lines[#lines + 1] = string.format("%s%s %s|r  %s%d%%|r  %s%s%s|r", c, p.label, U.CoinsShort(p.price),
+      COLOR[p.confidence] or GREY, math.floor(p.chance * 100 + 0.5), c, U.CoinsShort(math.floor(p.net + 0.5)),
+      p.best and "  best" or "")
+  end
+  return table.concat(lines, "\n")
+end
+
+-- Hint block under the headline for the selected item, price points below it; the rule below moves with it.
 local function updateHint(f, db, now, char, extra)
-  local text
+  local text, advice
   if selected and selected.itemID then
-    local ok, h = pcall(A.PanelHints.Hint, db, { itemID = selected.itemID, name = nameOf(selected) },
-      now, homePrice(selected.itemID))
+    local item = { itemID = selected.itemID, link = selected.link, name = nameOf(selected) }
+    local market = homePrice(selected.itemID)
+    local ok, h = pcall(A.PanelHints.Hint, db, item, now, market)
     if ok and h then text = hintText(h)
     elseif ok then text = "|cffffd100Post at|r " .. GREY .. "no sales recorded|r" end
+    local okA, a = pcall(adviceText, db, now, item, market)
+    if okA then advice = a end
   end
   f.hint:SetText(text or "")
   f.hint:SetShown(text ~= nil)
+  f.advice:ClearAllPoints()
+  f.advice:SetPoint("TOPLEFT", text and f.hint or f.onAH, "BOTTOMLEFT", 0, text and -4 or -6)
+  f.advice:SetPoint("RIGHT", f.rule:GetParent(), "RIGHT", -8, 0)
+  f.advice:SetText(advice or "")
+  f.advice:SetShown(advice ~= nil)
   f.rule:ClearAllPoints()
-  f.rule:SetPoint("TOPLEFT", text and f.hint or f.onAH, "BOTTOMLEFT", -4, -6)
+  f.rule:SetPoint("TOPLEFT", advice and f.advice or text and f.hint or f.onAH, "BOTTOMLEFT", -4, -6)
   f.rule:SetPoint("RIGHT", f.rule:GetParent(), "RIGHT", -4, 0)
 end
 
