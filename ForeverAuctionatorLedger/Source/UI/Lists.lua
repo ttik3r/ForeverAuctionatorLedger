@@ -8,6 +8,7 @@ local C = S.C
 -- Header and row heights come from the theme (Skin.Metric "headerH", Skin.RowH) and follow skin and text
 -- size changes live (list:Relayout).
 local PAD = 8
+local MIN_FLEX = 110 -- least room for the flexible columns before the fixed ones shrink
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 -- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar", "button", "edit".
@@ -202,10 +203,13 @@ local function layoutColumns(list)
   for _, c in ipairs(list.columns) do
     if c.width then fixed = fixed + c.width else weights = weights + (c.weight or 1) end
   end
-  local free = math.max(0, width - fixed)
+  -- A narrow list keeps MIN_FLEX px for its flexible columns (the item name) by shrinking the fixed ones.
+  local scale = 1
+  if weights > 0 and fixed > 0 and width - fixed < MIN_FLEX then scale = math.max(0, width - MIN_FLEX) / fixed end
+  local free = math.max(0, width - math.floor(fixed * scale))
   local x = 0
   for i, c in ipairs(list.columns) do
-    local w = c.width or math.floor(free * (c.weight or 1) / math.max(1, weights))
+    local w = c.width and math.floor(c.width * scale) or math.floor(free * (c.weight or 1) / math.max(1, weights))
     list.x[i], list.w[i] = x, w
     local b = list.headers[i]
     b:ClearAllPoints()

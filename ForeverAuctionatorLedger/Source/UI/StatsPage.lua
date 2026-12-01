@@ -176,8 +176,9 @@ function UI.CreateStatsPage(parent, ctx)
     S.SetColor(sep, C.rowline)
   end end
 
-  -- Row height follows the room: section rows shrink (down to MIN_LIST_ROW) so the headers and every
-  -- section fit. In rail mode the headers are a thin gap with the divider only.
+  -- Row height follows the room: section rows shrink (to MIN_LIST_ROW, then down to the text height + 6 when
+  -- the list still overflows) so the headers and every section fit. In rail mode the headers are a thin gap
+  -- with the divider only.
   local function layoutRows()
     local h = left:GetHeight()
     -- a compact theme (Skin.RowH) lowers the floors so a small window still fits every section; its group
@@ -187,9 +188,12 @@ function UI.CreateStatsPage(parent, ctx)
     elseif S.theme.layout and S.theme.layout.rowH then
       hh, lift = math.ceil(select(2, S.Fonts.label:GetFont()) or 10) + 3, 1
     end
-    local rh = LIST_ROW
+    local rh, labels = LIST_ROW, not page.rail
     if h and h > 0 then
-      rh = math.max(S.RowH(MIN_LIST_ROW), math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / #ST.SECTIONS)))
+      local floor = math.min(S.RowH(MIN_LIST_ROW), math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 6)
+      -- still too short at the floor: the group headers collapse to their divider, as in the rail
+      if labels and h - 8 - #page.headers * hh < floor * #ST.SECTIONS then hh, labels = 8, false end
+      rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / #ST.SECTIONS)))
     end
     local y, hi = 4, 0
     for i, e in ipairs(entries) do
@@ -200,7 +204,7 @@ function UI.CreateStatsPage(parent, ctx)
         hdr:ClearAllPoints()
         hdr:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
         hdr:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
-        hdr.label:SetShown(not page.rail)
+        hdr.label:SetShown(labels)
         hdr.label:ClearAllPoints()
         hdr.label:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 8, lift)
         y = y + hh
