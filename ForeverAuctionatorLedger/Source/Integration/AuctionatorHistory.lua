@@ -108,21 +108,21 @@ function H.DisenchantPrice(link, itemID)
   return nil
 end
 
--- Vendor sell price (copper, per unit) of an item: Auctionator's GetVendorPriceByItemID, else the
--- sellPrice GetItemInfo reports (11th return). nil when unknown or zero.
+-- Vendor sell price (copper, per unit): what a vendor pays for the item. The client's sellPrice
+-- (GetItemInfo, 11th return) decides whenever it is known, and 0 there means the item has no sell
+-- value (Blinding Powder and other vendor-bought reagents), whatever else says otherwise.
+-- Auctionator's GetVendorPriceByItemID only fills in when the client has no sell price yet.
+-- nil when unknown or zero.
 function H.VendorPrice(itemID, link)
-  local v
-  if type(itemID) == "number" then
-    local ok, r = pcall(function() return Auctionator.API.v1.GetVendorPriceByItemID(CALLER, itemID) end)
-    if ok then v = r end
-  end
-  if type(v) ~= "number" or v <= 0 then
-    local ok, r = pcall(function()
-      local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-      local _, _, _, _, _, _, _, _, _, _, sell = get(link or itemID)
-      return sell
-    end)
-    v = ok and r or nil
+  local ok, sell = pcall(function()
+    local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local _, _, _, _, _, _, _, _, _, _, s = get(link or itemID)
+    return s
+  end)
+  local v = ok and type(sell) == "number" and sell or nil
+  if v == nil and type(itemID) == "number" then
+    local okA, r = pcall(function() return Auctionator.API.v1.GetVendorPriceByItemID(CALLER, itemID) end)
+    if okA then v = r end
   end
   if type(v) == "number" and v > 0 then return v end
   return nil

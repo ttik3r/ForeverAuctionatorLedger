@@ -3,7 +3,7 @@
 -- posts, sells or destroys anything.
 --   market   Market.ValueOf (home value; Auctionator through the adapter)
 --   cut      U.Cut of the AH you are at (faction when none is open)
---   vendor   History.VendorPrice (Auctionator, else the client's sell price)
+--   vendor   History.VendorPrice (the client's sell price, else Auctionator); none when the bag slot has hasNoValue
 --   deposit  learned from your newest posting of the item (Verdict.LearnedDeposits), scaled to the AH
 --            and that posting's duration, else the Forever formula for a 24 h post
 --   chance   SellChance.Chance for that duration at that AH; the prior when you never posted the item
@@ -118,7 +118,8 @@ end
 function SA.Evaluate(item, ctx)
   local H, V = A.History, A.Verdict
   local id = item.itemID
-  local vendor = H and H.VendorPrice(id, item.link) or nil
+  -- hasNoValue in the bag slot: no vendor will buy it, whatever price a source reports
+  local vendor = not item.noValue and H and H.VendorPrice(id, item.link) or nil
   local key = (H and H.DBKeyForItem(item.link or id)) or (id and tostring(id))
   local value = key and A.Market.ValueOf(key, ctx.now, ctx.db)
   local learned = id and ctx.deposits[id]
@@ -283,7 +284,7 @@ function SA.Scan()
         elseif byId[e.itemID] then
           byId[e.itemID].count = byId[e.itemID].count + e.count
         else
-          local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot }
+          local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, noValue = e.noValue }
           byId[e.itemID] = it
           order[#order + 1] = it
         end
