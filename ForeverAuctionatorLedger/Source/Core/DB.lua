@@ -45,7 +45,7 @@ local PAGE_MAP = { summary = "desk", sales = "activity", purchases = "activity",
   failures = "activity", items = "stats", deals = "sniper" }
 
 -- Skins (UI/Themes.lua): settings.skin names one; missing or unknown becomes the default.
-DB.SKIN_KEYS = { "stone", "blizzard", "midnight" } -- Tri-tone was removed: a saved "tritone" becomes stone
+DB.SKIN_KEYS = { "stone", "blizzard", "midnight", "terminal" } -- Tri-tone was removed: a saved "tritone" becomes stone
 DB.DEFAULT_SKIN = "stone"
 
 -- Idempotent: safe to run on every login.

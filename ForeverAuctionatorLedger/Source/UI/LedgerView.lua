@@ -8,7 +8,6 @@ local C = S.C
 local Q = A.Query
 
 local ADDON_TITLE = "Forever Auctionator Ledger"
-local NAV_H = 32
 
 local PAGES = {
   { key = "desk", label = "Desk", make = "CreateDeskPage" },
@@ -43,7 +42,6 @@ function UI.CreateLedgerView(parent, opts)
   local nav = S.Panel(f, { bg = C.navBg, tex = true })
   nav:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   nav:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  nav:SetHeight(NAV_H)
   local rule = S.Divider(nav, C.gold, 0.28)
   rule:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", 0, 0)
   rule:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 0)
@@ -163,6 +161,7 @@ function UI.CreateLedgerView(parent, opts)
 
   -- Re-anchor and recolour what depends on the theme's nav style. Runs once now and after each skin change.
   local function layoutNav(th)
+    nav:SetHeight(S.Metric("navH"))
     local barNav = th.nav == "raised"
     nav.edge.SetShown(barNav)
     if nav.tile and not barNav then nav.tile:Hide() end
@@ -182,8 +181,12 @@ function UI.CreateLedgerView(parent, opts)
 
   -- ## Pages ----------------------------------------------------------------
   local body = CreateFrame("Frame", nil, f)
-  body:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(NAV_H + 8))
-  body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+  local function placeBody()
+    body:ClearAllPoints()
+    body:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(S.Metric("navH") + S.Metric("navGap")))
+    body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+  end
+  placeBody()
   local built = { unpack(PAGES) }
   built[#built + 1] = SETTINGS
   for _, p in ipairs(built) do
@@ -252,6 +255,7 @@ function UI.CreateLedgerView(parent, opts)
 
   S.OnSkin(function(th)
     layoutNav(th)
+    placeBody()
     view:Refresh() -- pages recolour their rows and text; a hidden view does it when shown
   end)
   f:SetScript("OnShow", function() view:Refresh() end)
