@@ -78,6 +78,18 @@ return function(A, eq, fresh, NOW)
   eq(PC.Curve(12, { build = B, now = NOW, classOf = classOf }).gate, true, "3 closed units pass the gate")
   eq(PC.Curve(11, { build = B, now = NOW, classOf = classOf }).gate, false, "never posted: below the gate")
 
+  -- ## Confidence: a band turns stale only after PC.STALE_DAYS; SellChance keeps its 3-day badge
+  reset()
+  for i = 1, 3 do -- 10 days old: stale for SellChance, not for the price curve
+    local p = post(30, NOW - 10 * DAY + i * 60, 1, 1000, 1000); sale(p, p.t + 6 * HOUR, 1)
+  end
+  local old = post(30, NOW - 40 * DAY, 1, 800, 1000); fail(old, old.t + DAY, "expired") -- 40 days old
+  A.Data.Changed()
+  B = PC.Build(db, NOW, function() end, lambda0)
+  eq(PC.BandChance(B, 30, 3, 24).confidence, "medium", "10-day-old band keeps its sample confidence")
+  eq(PC.BandChance(B, 30, 1, 24).confidence, "stale", "band idle past PC.STALE_DAYS is stale")
+  eq(SC.Confidence(B.items[30][3], NOW), "stale", "SellChance's own badge still turns stale after 3 days")
+
   -- ## Advice: expected net per posting = chance x (price - cut) - (1 - chance) x deposit, best marked
   local function curve(c1, c2, c3, c4)
     return { gate = true, bands = {

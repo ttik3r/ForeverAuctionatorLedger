@@ -96,7 +96,7 @@ local function build()
   f.advice = fs(inset, "GameFontHighlightSmall", "LEFT")
   f.advice:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", 0, -4)
   f.advice:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
-  f.advice:SetWordWrap(true)
+  f.advice:SetWordWrap(false)
   f.advice:Hide()
   local rule = inset:CreateTexture(nil, "ARTWORK")
   rule:SetHeight(1)
@@ -391,7 +391,8 @@ local function postDuration(learned)
 end
 
 -- Price points (PriceCurve.Advise) as lines: price, sell chance (coloured by confidence), expected net per
--- posting; the best net in green. nil below the gate, without a market price or with the setting off.
+-- posting; the best net in green. nil below the gate, without a market price or with the setting off. One
+-- line per point, never wrapped (a line too long for the panel truncates).
 local function adviceText(db, now, item, market)
   if UI.Settings().priceAdvice == false or not market then return nil end
   local V, H = A.Verdict, A.History
@@ -403,10 +404,10 @@ local function adviceText(db, now, item, market)
   local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours }),
     market = market, deposit = V.Deposit(learned, vendor, duration, ctx.ah), cut = ctx.cut })
   if not adv then return nil end
-  local lines = { string.format("%sExpected per %dh posting: sell chance, net|r", GREY, hours) }
+  local lines = { string.format("%sExpected per %dh post: sell chance, net|r", GREY, hours) }
   for _, p in ipairs(adv.points) do
     local c = p.best and GREEN or WHITE
-    lines[#lines + 1] = string.format("%s%s %s|r  %s%d%%|r  %snet %s%s|r", c, p.label, U.CoinsShort(p.price),
+    lines[#lines + 1] = string.format("%s%s %s|r  %s%d%%|r  %s%s%s|r", c, p.label, U.CoinsShort(p.price),
       COLOR[p.confidence] or GREY, math.floor(p.chance * 100 + 0.5), c, U.CoinsShort(math.floor(p.net + 0.5)),
       p.best and "  best" or "")
   end
