@@ -462,6 +462,12 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local mkExplain = note(mk, 640)
   mkExplain:SetPoint("TOPLEFT", mkNote, "BOTTOMLEFT", 0, -10)
   mkExplain:SetText("Each sale and each expired or cancelled listing is compared with the market value on that day (your own recorded daily close). Sale rate = units sold / (units sold + units that failed to sell) in that price band.")
+  -- Undercut regret (PriceCurve.Regret): only with enough resolved postings on both sides.
+  local mkRegret = S.Text(mk, S.FONT, "LEFT", C.text)
+  mkRegret:SetWidth(640)
+  mkRegret:SetWordWrap(true)
+  mkRegret:SetPoint("TOPLEFT", mkExplain, "BOTTOMLEFT", 0, -12)
+  mk.regret = mkRegret
 
   function mk.Refresh()
     local d = data("VsMarket")
@@ -471,6 +477,16 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     else
       mkNote:SetText(tint(pctText(d.coverage or 0) .. " of sales", d.coverage and d.coverage >= 0.8 and "green" or "orange")
         .. " have a market value to compare with (" .. d.priced .. " of " .. (d.priced + d.unpriced) .. "). The rest are left out.")
+    end
+    local c = page.cache
+    if c.Regret == nil then c.Regret = A.PriceCurve.Regret(args()) end
+    local r = c.Regret
+    if r.enough then
+      mkRegret:SetText(string.format("Undercut regret: posting under the market price at post time sold %s vs %s at or above. You gave up ~%s in price for %s that would likely have sold anyway.",
+        tint(pctText(r.under.sellThrough or 0), "gold"), tint(pctText(r.above.sellThrough or 0), "gold"),
+        tint(U.CoinsShort(r.givenUp), r.givenUp > 0 and "red" or "dim"), plural(r.likely, "sale", "sales")))
+    else
+      mkRegret:SetText("")
     end
   end
 

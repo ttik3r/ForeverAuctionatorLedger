@@ -38,6 +38,44 @@ local function median(list)
   return (list[n / 2] + list[n / 2 + 1]) / 2
 end
 
+-- Sales and failures by posting id: { soldBy (units), lastSaleBy (time of the last sale), failBy (failure
+-- record) }. sales, failures: record arrays.
+function SC.Outcomes(sales, failures)
+  local soldBy, lastSaleBy, failBy = {}, {}, {}
+  for _, s in ipairs(sales or {}) do
+    local pid = s.postingId
+    if pid then
+      soldBy[pid] = (soldBy[pid] or 0) + (s.qty or 0)
+      if (s.t or 0) > (lastSaleBy[pid] or 0) then lastSaleBy[pid] = s.t end
+    end
+  end
+  for _, f in ipairs(failures or {}) do
+    if f.postingId then failBy[f.postingId] = f end
+  end
+  return { soldBy = soldBy, lastSaleBy = lastSaleBy, failBy = failBy }
+end
+
+-- Exposure of one posting (the model above), nil without a known duration, quantity or time:
+-- { sold (units, at most qty), qty, days (how long it was up), lastT (post or last sale), closed (sold out,
+-- failed, expired or lost; an open posting is still exposed until now) }. o: SC.Outcomes.
+function SC.Exposure(p, o, now)
+  local hours = DH[p.duration]
+  local q = p.qty or 0
+  if not (hours and q > 0 and p.t) then return nil end
+  local pid = p.id
+  local t0, tMax = p.t, p.t + hours * 3600
+  local sold = o.soldBy[pid] or 0
+  local fail = o.failBy[pid]
+  local endT, closed = nil, true
+  if sold >= q and o.lastSaleBy[pid] then endT = o.lastSaleBy[pid]
+  elseif fail and fail.kind == "cancelled" then endT = fail.t
+  elseif fail or p.state == "expired" or p.state == "lost" then endT = tMax
+  else endT, closed = math.min(now, tMax), false end
+  endT = math.max(t0, math.min(endT or tMax, tMax))
+  return { sold = math.min(sold, q), qty = q, days = (endT - t0) / 86400, closed = closed,
+    lastT = math.max(t0, o.lastSaleBy[pid] or 0) }
+end
+
 -- One pass over the window: { byItem = { [itemID] = { sold, unitDays, hours, posts, lastT } }, lambda0 }.
 -- ah: nil = every posting; "blackwater" = postings made at a Blackwater AH only; "faction" = the others
 -- (untagged postings, recorded before the AH kind was stored, count as faction). Cached per ah.
@@ -52,40 +90,22 @@ function SC.Build(db, now, ah)
   if c and c.db == db and c.now == math.floor(now / 60) then return c.v end
   local bw = ah == "blackwater"
   local startT = now - SC.WINDOW_DAYS * 86400
-  local soldBy, lastSaleBy, failBy = {}, {}, {}
-  for _, s in ipairs(db.sales or {}) do
-    local pid = s.postingId
-    if pid then
-      soldBy[pid] = (soldBy[pid] or 0) + (s.qty or 0)
-      if (s.t or 0) > (lastSaleBy[pid] or 0) then lastSaleBy[pid] = s.t end
-    end
-  end
-  for _, f in ipairs(db.failures or {}) do
-    if f.postingId then failBy[f.postingId] = f end
-  end
+  local o = SC.Outcomes(db.sales, db.failures)
   local byItem = {}
   for pid, p in pairs(db.postings or {}) do
-    local hours = DH[p.duration]
     local id = p.itemID or A.Util.ItemIDFromLink(p.link)
-    local q = p.qty or 0
-    if hours and id and q > 0 and (p.t or 0) >= startT and (not ah or (p.ah == "blackwater") == bw) then
-      local t0, tMax = p.t, p.t + hours * 3600
-      local sold = soldBy[p.id or pid] or 0
-      local fail = failBy[p.id or pid]
-      local endT
-      if sold >= q and lastSaleBy[p.id or pid] then endT = lastSaleBy[p.id or pid]
-      elseif fail and fail.kind == "cancelled" then endT = fail.t
-      elseif fail or p.state == "expired" or p.state == "lost" then endT = tMax
-      else endT = math.min(now, tMax) end
-      endT = math.max(t0, math.min(endT or tMax, tMax))
-      local days = (endT - t0) / 86400
-      local e = byItem[id]
-      if not e then e = { sold = 0, unitDays = 0, hours = 0, posts = 0, lastT = 0 }; byItem[id] = e end
-      e.sold = e.sold + math.min(sold, q)
-      e.unitDays = e.unitDays + q * days
-      e.hours = e.hours + days * 24
-      e.posts = e.posts + 1
-      e.lastT = math.max(e.lastT, t0, lastSaleBy[p.id or pid] or 0)
+    if id and (p.t or 0) >= startT and (not ah or (p.ah == "blackwater") == bw) then
+      if not p.id then p = setmetatable({ id = pid }, { __index = p }) end
+      local x = SC.Exposure(p, o, now)
+      if x then
+        local e = byItem[id]
+        if not e then e = { sold = 0, unitDays = 0, hours = 0, posts = 0, lastT = 0 }; byItem[id] = e end
+        e.sold = e.sold + x.sold
+        e.unitDays = e.unitDays + x.qty * x.days
+        e.hours = e.hours + x.days * 24
+        e.posts = e.posts + 1
+        e.lastT = math.max(e.lastT, x.lastT)
+      end
     end
   end
   local rates = {}
@@ -105,12 +125,27 @@ local function gammaLow(shape, rate)
   return shape / rate * x * x * x
 end
 
-local function confidenceOf(e, now)
+-- Confidence badge of an exposure summary { sold, hours, posts, lastT } (nil = no postings).
+function SC.Confidence(e, now)
   if not e or e.posts == 0 then return "inferred" end
   if now - e.lastT > SC.STALE_DAYS * 86400 then return "stale" end
   if e.sold < SC.LOW_SOLD or e.hours < SC.LOW_HOURS then return "low" end
   if e.sold >= SC.HIGH_SOLD and e.hours >= SC.HIGH_HOURS then return "high" end
   return "medium"
+end
+
+-- The shrunk chance of S units sold over H unit-days with prior rate lambda0, within `hours`:
+-- { chance (the lower bound under SMALL_SAMPLE sold), point, lambda, lambdaLow, small }.
+function SC.FromCounts(S, H, lambda0, hours)
+  local T = (hours or SC.TARGET_HOURS) / 24
+  local alpha = math.max(0.5, S + SC.PRIOR_DAYS * lambda0)
+  local beta = H + SC.PRIOR_DAYS
+  local point = 1 - (beta / (beta + T)) ^ alpha
+  local lambdaLow = gammaLow(alpha, beta)
+  local small = S < SC.SMALL_SAMPLE
+  local chance = point
+  if small then chance = math.min(point, 1 - math.exp(-lambdaLow * T)) end
+  return { chance = chance, point = point, lambda = alpha / beta, lambdaLow = lambdaLow, small = small }
 end
 
 -- Chance info of an item: { chance (0..1, what the ranking uses), point, lambda (per unit-day, shrunk),
@@ -121,19 +156,12 @@ function SC.Chance(itemID, opts)
   local now = opts.now or time()
   local b = opts.build or SC.Build(opts.db, now, opts.ah)
   local e = itemID and b.byItem[itemID]
-  local T = (opts.hours or SC.TARGET_HOURS) / 24
   local S, H = e and e.sold or 0, e and e.unitDays or 0
-  local alpha = math.max(0.5, S + SC.PRIOR_DAYS * b.lambda0)
-  local beta = H + SC.PRIOR_DAYS
-  local point = 1 - (beta / (beta + T)) ^ alpha
-  local lambdaLow = gammaLow(alpha, beta)
-  local small = S < SC.SMALL_SAMPLE
-  local chance = point
-  if small then chance = math.min(point, 1 - math.exp(-lambdaLow * T)) end
-  local conf = confidenceOf(e, now)
-  local r = { chance = chance, point = point, lambda = alpha / beta, lambdaLow = lambdaLow, sold = S,
-    hours = e and e.hours or 0, posts = e and e.posts or 0, ageDays = e and e.lastT > 0 and (now - e.lastT) / 86400 or nil,
-    confidence = conf, small = small }
+  local r = SC.FromCounts(S, H, b.lambda0, opts.hours)
+  local conf = SC.Confidence(e, now)
+  r.sold, r.hours, r.posts = S, e and e.hours or 0, e and e.posts or 0
+  r.ageDays = e and e.lastT > 0 and (now - e.lastT) / 86400 or nil
+  r.confidence = conf
   if conf == "inferred" then
     r.text = "inferred, no sales of yours"
   else
