@@ -1,6 +1,7 @@
 -- Ledger helper in the game's own profession window (Blizzard_Professions, load on demand):
 -- one line on the form's Track Recipe row with the item's sales, market value and a verdict; click opens
--- the item in our window (see Ledger/CraftStats.lua for the numbers and tag rules).
+-- the item in our window (see Ledger/CraftStats.lua for the numbers and tag rules). At its right end,
+-- "Keep N" (craft stock target) and "x1" / "x5" (reagents onto "AHLedger Crafts"), see Ledger/CraftStock.lua.
 -- Taint rules: only secure hooks on Blizzard methods and EventRegistry callbacks, our own frames
 -- parented to theirs, no field written onto a Blizzard frame. Every Blizzard access is guarded: when
 -- the client differs from retail the helper just does not show. Setting: settings.profHelper (default on).
@@ -130,6 +131,101 @@ local function place(f, form)
   f:SetPoint("BOTTOMRIGHT", form, "BOTTOMLEFT", right, y)
 end
 
+-- ## Craft stock controls (AHL-66, Ledger/CraftStock.lua) ------------------------------------------------
+
+-- The selected recipe's key, cached into db.recipes when the scan has not stored it yet.
+local function stockRecipe()
+  local db, id = A.DB.Get(), state.recipeID
+  if id and not (db.recipes or {})[id] then
+    local _, rec = readRecipe(id)
+    if rec then A.Crafting.Add(db, id, rec) end
+  end
+  return id
+end
+
+-- Set (n) or clear (nil) the "keep in stock" target of the selected item.
+function PH.SetKeep(n)
+  if not state.itemID then return end
+  A.CraftStock.SetTarget(A.DB.Get(), state.itemID, n, stockRecipe())
+  PH.Refresh()
+end
+
+-- Reagents of n more crafts onto "AHLedger Crafts" (on top of the targets), pushed now.
+function PH.AddCrafts(n)
+  if not state.itemID then return end
+  local STK = A.CraftStock
+  STK.AddCrafts(A.DB.Get(), state.itemID, n, stockRecipe(), time())
+  local items, err, _, skipped = STK.Refresh(true)
+  if items then
+    A.Print(string.format("\"%s\": reagents for %d more craft%s added, %d reagents to buy%s", STK.LIST_NAME, n, n == 1 and "" or "s",
+      items, (skipped or 0) > 0 and string.format(" (%d names still loading)", skipped) or ""))
+  else
+    A.Print("shopping list not updated: " .. tostring(err))
+  end
+  PH.Refresh()
+end
+
+function PH.KeepMenu(owner)
+  local id = state.itemID
+  if not id then return end
+  UI.OpenMenu(owner, function(_, root)
+    local cur = (A.CraftStock.Entries(A.DB.Get())[id] or {}).keep
+    root:CreateTitle("Keep in stock")
+    local listed = false
+    for _, n in ipairs(A.CraftStock.KEEP_CHOICES) do
+      if n == cur then listed = true end
+      root:CreateRadio(tostring(n), function() return cur == n end, function() PH.SetKeep(n) end)
+    end
+    if cur and not listed then root:CreateRadio(tostring(cur), function() return true end, function() end) end
+    if cur then root:CreateButton("Clear target", function() PH.SetKeep(nil) end) end
+  end)
+end
+
+-- The selected item's craft stock row (CraftStock.Compute), or nil when it has no entry.
+local function stockRow()
+  local db = A.DB.Get()
+  if not (state.itemID and A.CraftStock.Entries(db)[state.itemID]) then return nil end
+  for _, r in ipairs(A.CraftStock.Compute(db, time()).rows) do if r.itemID == state.itemID then return r end end
+end
+
+local function stockTip(self)
+  if not GameTooltip then return end
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  GameTooltip:SetText("Craft stock")
+  local r = stockRow()
+  if r then
+    local function line(l, v) GameTooltip:AddDoubleLine(l, v, 0.75, 0.75, 0.75, 1, 1, 1) end
+    line("Keep", r.keep and tostring(r.keep) or "-")
+    line("Stock (bags, bank, alts, AH)", tostring(r.stock))
+    line("Missing", tostring(r.missing))
+    line("Profit per craft", r.profit and (S.Signed(r.profit) .. (r.source == "realised" and " (realised)" or "")) or "unknown")
+    if r.extra > 0 then line("Extra crafts asked for", tostring(r.extra)) end
+    line("On the list", A.CraftStock.Status(r))
+  end
+  GameTooltip:AddLine(self.tipText or "", 0.6, 0.6, 0.6, true)
+  GameTooltip:Show()
+end
+
+local function stockButtons(f)
+  f.ctl = CreateFrame("Frame", nil, f)
+  f.ctl:SetHeight(ROW_H)
+  f.ctl:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+  f.keep = S.Button(f.ctl, "Keep", 60, ROW_H, function(b) PH.KeepMenu(b) end)
+  f.x5 = S.Button(f.ctl, "x5", 26, ROW_H, function() PH.AddCrafts(5) end)
+  f.x1 = S.Button(f.ctl, "x1", 26, ROW_H, function() PH.AddCrafts(1) end)
+  f.x5:SetPoint("RIGHT", f.ctl, "RIGHT", 0, 0)
+  f.x1:SetPoint("RIGHT", f.x5, "LEFT", -2, 0)
+  f.keep:SetPoint("RIGHT", f.x1, "LEFT", -4, 0)
+  f.ctl:SetWidth(60 + 4 + 26 + 2 + 26)
+  f.keep.tipText = "Keep this many on hand (bags, bank, alts and the AH). The missing crafts' reagents go on the Auctionator list \"" .. A.CraftStock.LIST_NAME .. "\" while the craft still makes a profit."
+  f.x1.tipText = "Shopping list x1: the reagents for 1 more craft go on \"" .. A.CraftStock.LIST_NAME .. "\", on top of the target."
+  f.x5.tipText = "Shopping list x5: the reagents for 5 more crafts go on \"" .. A.CraftStock.LIST_NAME .. "\", on top of the target."
+  for _, b in ipairs({ f.keep, f.x1, f.x5 }) do
+    b:SetScript("OnEnter", stockTip)
+    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  end
+end
+
 -- One compact line, no box: icon, gold "Ledger", a short summary of the chosen stats and the verdict tag,
 -- on the Track Recipe row (PH.Spot). Click opens the item in the Ledger; hover shows every line.
 local function build(form)
@@ -149,7 +245,8 @@ local function build(form)
   f:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
   f:GetHighlightTexture():SetVertexColor(1, 0.82, 0, 0.08)
   f.tag = S.Text(f, S.FONT_SMALL, "RIGHT")
-  f.tag:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+  stockButtons(f)
+  f.tag:SetPoint("RIGHT", f.ctl, "LEFT", -8, 0)
   f.summary = S.Text(f, S.FONT_SMALL, "LEFT")
   f.summary:SetPoint("LEFT", f.title, "RIGHT", 8, 0)
   f.summary:SetPoint("RIGHT", f.tag, "LEFT", -8, 0)
@@ -240,6 +337,9 @@ local function update(form)
   end
   section.summary:SetText(table.concat(parts, S.Color("  ·  ", "muted")))
   section.lines, section.tagText = lines, tagText
+  local keep = (A.CraftStock.Entries(db)[state.itemID] or {}).keep
+  section.keep:SetText(keep and ("Keep " .. keep) or "Keep")
+  section.keep:SetSelected(keep ~= nil)
   place(section, form)
   section:Show()
 end
