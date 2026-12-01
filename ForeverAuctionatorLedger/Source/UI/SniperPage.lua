@@ -17,6 +17,8 @@
 --   * Plan: the Daily plan (Ledger/Plan.lua), your next actions ranked by expected net per minute within
 --     the gold, bag slots and minutes you have. Read-only: a row click goes to the Sniper hit, the AH
 --     panel's Bags tab, the craft row or the item's Market page.
+--   * Disenchant: gear by profit if disenchanted (Ledger/DEDeals.lua, UI/DEDealsList.lua); a row click
+--     searches the item (AH open, as a one-item Snipe scan) or puts it on a shopping list (AH closed).
 -- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
 local A = AHLedger
 local UI = A.UI
@@ -46,15 +48,15 @@ function UI.CreateSniperPage(parent, ctx)
   local create = S.ActionButton(bar, "Create shopping list", 150, 24, function() page:CreateList() end) -- primary action
   create:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
   local modes, prev = {}, nil
-  for _, m in ipairs({ { "snipe", "Snipe" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "plan", "Plan" } }) do
-    local b = S.Button(bar, m[2], 70, 24, function() page.focus = nil; page:SetMode(m[1]) end)
+  for _, m in ipairs({ { "snipe", "Snipe" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "plan", "Plan" }, { "de", "Disenchant", 84 } }) do
+    local b = S.Button(bar, m[2], m[3] or 70, 24, function() page.focus = nil; page:SetMode(m[1]) end)
     if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", bar, "LEFT", 0, 0) end
     modes[m[1]], prev = b, b
   end
   page.modes = modes
   local info = S.Text(bar, S.FONT_SMALL, "LEFT", C.muted)
   info:SetWordWrap(true)
-  info:SetPoint("LEFT", modes.plan, "RIGHT", 12, 0)
+  info:SetPoint("LEFT", prev, "RIGHT", 12, 0)
   info:SetPoint("RIGHT", create, "LEFT", -12, 0)
   info:SetHeight(30)
   info:SetMaxLines(3) -- a narrow window truncates the text instead of running into the row below
@@ -125,6 +127,9 @@ function UI.CreateSniperPage(parent, ctx)
   clist.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   clist.frame:Hide()
   page.clist = clist
+  local de = UI.CreateDEDealsList(f, bar, function() page:SetMode("snipe") end)
+  de.onMessage = function(text) info:SetText(text) end
+  page.de = de
 
   -- ## Snipe mode ---------------------------------------------------------------
   local sn = CreateFrame("Frame", nil, f)
@@ -884,7 +889,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   local function mode()
     local m = UI.Settings().sniperMode
-    return (m == "restock" or m == "crafts" or m == "plan") and m or "snipe"
+    return (m == "restock" or m == "crafts" or m == "plan" or m == "de") and m or "snipe"
   end
 
   function page:SetMode(m)
@@ -971,7 +976,8 @@ function UI.CreateSniperPage(parent, ctx)
     sn:SetShown(m == "snipe")
     list.frame:SetShown(m == "restock")
     clist.frame:SetShown(crafts)
-    create:SetShown(m ~= "snipe" and m ~= "plan")
+    de.frame:SetShown(m == "de")
+    create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de")
     pl:SetShown(m == "plan")
     for k, b in pairs(modes) do b:SetSelected(k == m) end
     if m == "snipe" then
@@ -980,6 +986,10 @@ function UI.CreateSniperPage(parent, ctx)
       return
     end
     if m == "plan" then return self:RefreshPlan() end
+    if m == "de" then
+      info:SetText(de:Refresh())
+      return
+    end
     if crafts then
       self.rows = self:CraftRows()
       clist:SetRows(self.rows)
@@ -1049,6 +1059,7 @@ function UI.CreateSniperPage(parent, ctx)
       end
       return Q.CSV({ "Step", "Action", "Item", "Qty", "Expected net", "Gold", "Minutes", "Bag slots", "Confidence", "Left out", "Why" }, lines)
     end
+    if mode() == "de" then return de:Export() end
     if mode() == "crafts" then
       for _, c in ipairs(self:CraftRows()) do
         lines[#lines + 1] = { c.itemName, c.cost, c.sell, c.profit, c.margin and string.format("%.1f", c.margin * 100) or "",

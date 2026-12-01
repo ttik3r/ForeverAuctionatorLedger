@@ -30,10 +30,20 @@ local GEAR = {   -- Auctionator db keys without an item id price API
   { "g:14551:61", 14551, "Edgemaster's Handguards", 3, 520000 },
   { "gr:12784:7", 12784, "Arcanite Reaper", 4, 9800000 },
 }
+-- Disenchanting (AHL-64): item level and class of the gear above (GetItemInfo returns them), plus
+-- disenchant materials and a cheap green weapon, priced after the rest so the other walks are unchanged.
+local GEAR_INFO = { [6731] = { 20, 4 }, [12640] = { 63, 4 }, [14551] = { 61, 4 }, [12784] = { 63, 2 } }
+local DE_EXTRA = { -- key, id, name, quality, base, gear item level, class
+  { "10940", 10940, "Strange Dust", 1, 120 }, { "10998", 10998, "Lesser Astral Essence", 2, 2400 },
+  { "10978", 10978, "Small Glimmering Shard", 2, 700 }, { "14344", 14344, "Large Brilliant Shard", 3, 60000 },
+  { "20725", 20725, "Nexus Crystal", 4, 900000 }, { "15210", 15210, "Raider Shortsword", 2, 900, 21, 2 },
+}
 
 local byId = {}
 for _, it in ipairs(ITEMS) do byId[it[1]] = { id = it[1], name = it[2], quality = it[3], base = it[4], sold = it[5] == 1 } end
 for _, g in ipairs(GEAR) do byId[g[2]] = byId[g[2]] or { id = g[2], name = g[3], quality = g[4], base = g[5], gear = true } end
+for id, gi in pairs(GEAR_INFO) do byId[id].ilvl, byId[id].classID = gi[1], gi[2] end
+for _, e in ipairs(DE_EXTRA) do byId[e[2]] = { id = e[2], name = e[3], quality = e[4], base = e[5], gear = e[6] ~= nil, ilvl = e[6], classID = e[7] } end
 function PG.itemInfo(id) return byId[id] end
 local function linkOf(it)
   local c = ITEM_QUALITY_COLORS[it.quality].hex
@@ -54,7 +64,7 @@ C_Item = {
   GetItemInfo = function(id)
     if type(id) == "string" then id = tonumber(id:match("item:(%d+)")) end
     local i = byId[id]; if not i then return nil end
-    return i.name, linkOf(i), i.quality
+    return i.name, linkOf(i), i.quality, i.ilvl, nil, nil, nil, nil, nil, nil, nil, i.classID
   end,
   -- Real client: file data id of the item's icon (accepts id, link or name); nil for unknown items.
   GetItemIconByID = function(x)
@@ -144,6 +154,7 @@ function D.buildAuctionator(seed)
   end
   for _, it in ipairs(ITEMS) do walk(tostring(it[1]), it[4]) end
   for _, g in ipairs(GEAR) do walk(g[1], g[5]) end
+  for _, e in ipairs(DE_EXTRA) do walk(e[1], e[5]) end
   D.hist, D.cur, D.keys, D.dbCallbacks, D.scanCount = hist, cur, keys, {}, 0
 
   local db = {}
