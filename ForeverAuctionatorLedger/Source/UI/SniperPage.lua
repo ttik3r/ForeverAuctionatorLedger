@@ -349,11 +349,10 @@ function UI.CreateSniperPage(parent, ctx)
   end
   local calibCells = {}
   page.calibCells = calibCells
-  local prevCell = calibHead
   for _, lv in ipairs(A.Outcomes.LEVELS) do
     local b = CreateFrame("Button", nil, calib)
     b:SetHeight(CALIB_H)
-    b:SetPoint("LEFT", prevCell, "RIGHT", 14, 0)
+    b:SetPoint("LEFT", calibHead, "RIGHT", 14, 0)
     b.fs = S.Text(b, S.FONT_SMALL, "LEFT")
     b.fs:SetPoint("LEFT", b, "LEFT", 0, 0)
     b.level = lv
@@ -376,25 +375,60 @@ function UI.CreateSniperPage(parent, ctx)
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     calibCells[#calibCells + 1] = b
-    prevCell = b
   end
+
+  -- The line shortens to fit the width: the full summary, then a short summary, then cells without the
+  -- realised vs expected share, then the empty levels dropped and the last levels dropped until it fits.
+  local function layoutCalibration(cal, tier, room)
+    local d = cal.deals
+    if tier == 1 then
+      calibHead:SetText(string.format("Deals you bought: %d%sresold %s%srealised vs expected %s", d.lots, DOT, share(d.share), DOT, vs(d.vs)))
+    else
+      calibHead:SetText(string.format("Deals %d%sresold %s%s%s vs expected", d.lots, DOT, share(d.share), DOT, vs(d.vs)))
+    end
+    local used, prev = calibHead:GetStringWidth(), calibHead
+    for _, b in ipairs(calibCells) do b:Hide() end
+    for _, b in ipairs(calibCells) do
+      local g, info = cal.levels[b.level], A.Trust.LEVELS[b.level]
+      if tier < 4 or g.lots > 0 then
+        local tail = tier >= 3 and string.format(" %d%s%s", g.lots, DOT, share(g.share))
+          or string.format(" %d%s%s%s%s", g.lots, DOT, share(g.share), DOT, vs(g.vs))
+        b.fs:SetText(S.Color(info.label, info.color) .. S.Color(tail, "muted"))
+        local w = b.fs:GetStringWidth() + 4
+        used = used + 14 + w
+        if tier == 4 and used > room then break end
+        b:SetWidth(w)
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", prev, "RIGHT", 14, 0)
+        b:Show()
+        prev = b
+      end
+    end
+    return used <= room
+  end
+
+  function page:FitCalibration()
+    local cal = self.calibration
+    if not cal or cal.deals.lots == 0 then return end
+    local room = (calib:GetWidth() or 0) - 20
+    if room <= 0 then layoutCalibration(cal, 1, math.huge) return end
+    for tier = 1, 3 do
+      if layoutCalibration(cal, tier, room) then return end
+    end
+    layoutCalibration(cal, 4, room)
+  end
+  calib:SetScript("OnSizeChanged", function() page:FitCalibration() end)
+  S.OnRelayout(function() page:FitCalibration() end)
 
   function page:RefreshCalibration()
     local cal = A.Outcomes.Calibration(A.DB.Get(), time())
     self.calibration = cal
-    local d = cal.deals
-    if d.lots == 0 then
+    if cal.deals.lots == 0 then
       calibHead:SetText("Deals you bought: none yet. Sniper buys are followed to their resale here, by trust level.")
       for _, b in ipairs(calibCells) do b:Hide() end
       return
     end
-    calibHead:SetText(string.format("Deals you bought: %d%sresold %s%srealised vs expected %s", d.lots, DOT, share(d.share), DOT, vs(d.vs)))
-    for _, b in ipairs(calibCells) do
-      local g, info = cal.levels[b.level], A.Trust.LEVELS[b.level]
-      b.fs:SetText(S.Color(info.label, info.color) .. S.Color(string.format(" %d%s%s%s%s", g.lots, DOT, share(g.share), DOT, vs(g.vs)), "muted"))
-      b:SetWidth(b.fs:GetStringWidth() + 4)
-      b:Show()
-    end
+    self:FitCalibration()
   end
 
   -- Results table.
