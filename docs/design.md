@@ -3,7 +3,7 @@
 Auctionator plugin for WoW: Forever (Interface 16001). Tracks what you actually earn on the AH, then uses that history to find deals and suggest what to sell. Background in `research.md`.
 
 ## Rules
-- Auctionator is a required dependency and the only price source. No AH scanning of our own.
+- Auctionator is a required dependency and the only price source. We never issue AH scans (`ReplicateItems` or search loops); we only read data Auctionator's scans or the user's searches already loaded (see Passive scan tap).
 - Call Auctionator only through `Auctionator.API.v1` (wrapped in `pcall`), and keep any internal use (row templates, EventBus) in `Source/Integration/`.
 - Never copy Auctionator code (All Rights Reserved). Journalator, Collectionator, PointBlankSniper and LibAHTab are MIT and fine to learn from.
 - UI looks like Classic WoW and Auctionator: Blizzard frame templates, Auctionator-style result lists.
@@ -158,6 +158,14 @@ Auctionator keeps only a daily low and high per item, for 21 days by default. To
 - Implemented in `Source/Recorder/Prices.lua`; the Auctionator call lives in the `H.RegisterForDBUpdate` adapter. One pass per update callback, 200 items per frame; an update during a pass queues exactly one more pass. Tracked = traded items + `settings.watchlist` pins; `settings.recordAllPrices` adds every key (no per-day available quantity then). `/ahl prices` shows counts and last pass time. Pruned once per login to `settings.candleDays` (365).
 - Charts use our candle when it has n ≥ 2 (`Market.Series` sets open/close/high/low/samples; the line chart plots close), else fall back to Auctionator's low/high range bar and daily low. Candle mode draws wick + body (green close >= open). Candle quality depends on how often Auctionator scans in a day: show the sample count in the hover tooltip.
 - Our own sales are real trade prices: overlay them as markers, and offer a "your trades" line.
+
+## Passive scan tap (AHL-73, planned)
+Auctionator's price DB keeps one "last seen min" per item and fires `RegisterForDBUpdate` on every browse batch, so a one-item search or a bait listing can set a day's candle, and it never separates Blackwater. The tap reads the listings a full scan already loaded, without scanning:
+- Gate: AHLedgerProbe (AHL-2) confirms on 1.60.1 that `REPLICATE_ITEM_LIST_UPDATE` fires and `GetNumReplicateItems` / `GetReplicateItemInfo` return listings to another addon after Auctionator's full scan. If not, drop the tap and tag full scans through Auctionator's `FullScan` / `IncrementalScan` completion instead.
+- Listen only. Never call `ReplicateItems`: its cooldown is shared, so our call would block Auctionator's scan.
+- Per full scan, store a digest per item: min buyout per unit, total quantity, quantity by time-left band, listing count. No raw listings. Keyed by ruleset and AH (faction / Blackwater latch), batched across frames, last N digests per AH kept.
+- Candles: full-scan samples set the day; partial samples (searches) only fill days with no full scan, marked `src=p`.
+- Scan-diff sell rate: quantity gone between two scans 5 min to 12 h apart, skipping bands that could have expired; feeds the sale-rate prior and the Sniper Trust score (AHL-61).
 
 ## UI v2: Trading desk (chosen 2026-11-29)
 Blizzard window frame and buttons outside (native feel); our own skin inside.
