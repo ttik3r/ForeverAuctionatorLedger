@@ -1,6 +1,7 @@
 -- Per-character holdings and net worth. Pure Lua (offline tests); Recorder/Inventory.lua fills it.
 -- Saved data stays small: counts by itemID only.
---   AHLEDGER_DB.inv[char]   = { bags = {[itemID]=n}, bank = {...}, mail = {...}, t = { bags=, bank=, mail= } }
+--   AHLEDGER_DB.inv[char]   = { bags = {[itemID]=n}, bank = {...}, mail = {...}, free = n (free general bag
+--                             slots), t = { bags=, bank=, mail=, free= } }
 --   AHLEDGER_DB.worth[char] = { [unixDay] = copper }  value of those holdings (and of the open
 --                             auctions) at Auctionator's price when it was last computed that day
 -- Owned auctions are not stored: they come from the open postings the ledger already keeps.
@@ -24,6 +25,16 @@ function I.Set(db, char, loc, counts, t)
   end
   c[loc] = clean
   c.t[loc] = t
+end
+
+-- Free general bag slots of a character at time t (Recorder/Inventory.R.FreeSlots); the Daily plan's bag cap.
+function I.SetFree(db, char, free, t)
+  if not (db and char and type(free) == "number") then return end
+  db.inv = db.inv or {}
+  local c = db.inv[char] or { t = {} }
+  db.inv[char] = c
+  c.t = c.t or {}
+  c.free, c.t.free = math.max(0, math.floor(free)), t
 end
 
 -- Units on the AH per character: { [char] = { [itemID] = n } } from open, unexpired postings.

@@ -1,4 +1,4 @@
--- Sniper page, three modes:
+-- Sniper page, four modes:
 --   * Snipe (default): the snipe list editor plus the listings scan (Ledger/Sniper.lua). One click on the
 --     Scan button searches one item at the Auction House; listings priced at or below the threshold
 --     (a share of market value, or a fixed maximum) appear in the results table with a Buy button
@@ -13,7 +13,10 @@
 --   * Restock: items you sell well that are short of the stock level and priced at or below a
 --     share of their market value (Ledger/Restock.lua), as an Auctionator shopping list;
 --   * Crafts: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
---     materials. Temporary here: it moves to the profession window later.
+--     materials. Temporary here: it moves to the profession window later;
+--   * Plan: the Daily plan (Ledger/Plan.lua), your next actions ranked by expected net per minute within
+--     the gold, bag slots and minutes you have. Read-only: a row click goes to the Sniper hit, the AH
+--     panel's Bags tab, the craft row or the item's Market page.
 -- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
 local A = AHLedger
 local UI = A.UI
@@ -43,15 +46,15 @@ function UI.CreateSniperPage(parent, ctx)
   local create = S.ActionButton(bar, "Create shopping list", 150, 24, function() page:CreateList() end) -- primary action
   create:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
   local modes, prev = {}, nil
-  for _, m in ipairs({ { "snipe", "Snipe" }, { "restock", "Restock" }, { "crafts", "Crafts" } }) do
-    local b = S.Button(bar, m[2], 70, 24, function() page:SetMode(m[1]) end)
+  for _, m in ipairs({ { "snipe", "Snipe" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "plan", "Plan" } }) do
+    local b = S.Button(bar, m[2], 70, 24, function() page.focus = nil; page:SetMode(m[1]) end)
     if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", bar, "LEFT", 0, 0) end
     modes[m[1]], prev = b, b
   end
   page.modes = modes
   local info = S.Text(bar, S.FONT_SMALL, "LEFT", C.muted)
   info:SetWordWrap(true)
-  info:SetPoint("LEFT", modes.crafts, "RIGHT", 12, 0)
+  info:SetPoint("LEFT", modes.plan, "RIGHT", 12, 0)
   info:SetPoint("RIGHT", create, "LEFT", -12, 0)
   info:SetHeight(30)
   info:SetMaxLines(3) -- a narrow window truncates the text instead of running into the row below
@@ -107,6 +110,7 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "perDay", title = "/day", width = 50, align = "RIGHT", text = perDay },
   }
   local clist = UI.CreateList(f, ccols, { sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
+    isSelected = function(d) return page.focus ~= nil and page.focus(d) == true end,
     onClick = function(d) ctx.Go("market", tostring(d.itemID)) end,
     onItemOpen = function(d) ctx.Go("market", tostring(d.itemID)) end,
     onTooltip = function(d, tip)
@@ -542,6 +546,7 @@ function UI.CreateSniperPage(parent, ctx)
       end },
   }
   local rlist = UI.CreateList(sn, rcols, { sortKey = "rank", sortAsc = true, rowH = 28,
+    isSelected = function(h) return page.focus ~= nil and page.focus(h) == true end,
     onSort = function() page:RefreshScan() end,
     onClick = function(h) ctx.Go("market", tostring(h.itemID)) end,
     onItemOpen = function(h) ctx.Go("market", tostring(h.itemID)) end,
@@ -703,9 +708,183 @@ function UI.CreateSniperPage(parent, ctx)
   A.Events.Register("GET_ITEM_INFO_RECEIVED", function() if f:IsShown() and M.waiting then M.waiting = false; page:RefreshSnipe() end end)
   A.Events.Register("ITEM_DATA_LOAD_RESULT", function() if f:IsShown() and M.waiting then M.waiting = false; page:RefreshSnipe() end end)
 
+  -- ## Plan mode (AHL-81) ---------------------------------------------------------
+  -- Inputs bar (gold kept in reserve, minutes to spend; saved to settings.planReserve / planMinutes), the ranked
+  -- actions (picked ones numbered in the order to do them, the rest dimmed with the reason) and the totals.
+  local P = A.Plan
+  local pl = CreateFrame("Frame", nil, f)
+  pl:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
+  pl:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+  pl:Hide()
+  page.plan = pl
+  local pbar = CreateFrame("Frame", nil, pl)
+  pbar:SetPoint("TOPLEFT", pl, "TOPLEFT", 0, 0)
+  pbar:SetPoint("TOPRIGHT", pl, "TOPRIGHT", 0, 0)
+  pbar:SetHeight(26)
+  local resLabel = S.Text(pbar, S.FONT_SMALL, "LEFT", C.muted)
+  resLabel:SetPoint("LEFT", pbar, "LEFT", 0, 0)
+  resLabel:SetText("Keep in reserve")
+  local reserveBox = S.SearchBox(pbar, "0g")
+  reserveBox:SetWidth(90)
+  reserveBox:SetPoint("LEFT", resLabel, "RIGHT", 6, 0)
+  local minLabel = S.Text(pbar, S.FONT_SMALL, "LEFT", C.muted)
+  minLabel:SetPoint("LEFT", reserveBox, "RIGHT", 12, 0)
+  minLabel:SetText("Minutes")
+  local minutesBox = S.SearchBox(pbar, tostring(P.DEFAULT_MINUTES))
+  minutesBox:SetWidth(54)
+  minutesBox:SetPoint("LEFT", minLabel, "RIGHT", 6, 0)
+  local planNote = S.Text(pbar, S.FONT_SMALL, "LEFT", C.muted)
+  planNote:SetPoint("LEFT", minutesBox, "RIGHT", 12, 0)
+  planNote:SetPoint("RIGHT", pbar, "RIGHT", 0, 0)
+  page.reserveBox, page.minutesBox, page.planNote = reserveBox, minutesBox, planNote
+
+  local function plainMoney(c) -- "12g 5s": text ParseMoney reads back
+    local g, s, cc = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+    local parts = {}
+    if g > 0 then parts[#parts + 1] = g .. "g" end
+    if s > 0 then parts[#parts + 1] = s .. "s" end
+    if cc > 0 then parts[#parts + 1] = cc .. "c" end
+    return table.concat(parts, " ")
+  end
+  local function onCommit(box, apply)
+    local function commit()
+      local text = trim(box:GetText())
+      if text == box.shown then return end
+      apply(text)
+      page:Refresh()
+    end
+    box.edit:HookScript("OnEnterPressed", function(e) commit(); e:ClearFocus() end)
+    box.edit:HookScript("OnEditFocusLost", commit)
+  end
+  onCommit(reserveBox, function(text)
+    local v = A.Cost.ParseMoney(text)
+    if text ~= "" and not v then A.Print("not an amount: " .. text) end
+    UI.Settings().planReserve = v and v > 0 and v or nil
+  end)
+  onCommit(minutesBox, function(text)
+    local v = tonumber(text)
+    UI.Settings().planMinutes = v and v > 0 and v or nil
+  end)
+
+  local KINDS = P.KINDS
+  local pcols = {
+    { key = "rank", title = "#", width = 34, align = "RIGHT", firstAsc = true,
+      text = function(a) return a.step and tostring(a.step) or S.Color("-", "dim") end },
+    { key = "kindOrder", title = "Action", width = 104, firstAsc = true,
+      text = function(a) return S.Color(KINDS[a.kind].label, a.step and KINDS[a.kind].color or "dim") end },
+    { key = "itemName", title = "Item", weight = 26, firstAsc = true, kind = "item" },
+    { key = "qty", title = "Qty", width = 44, align = "RIGHT", text = function(a) return tostring(a.qty or "") end },
+    { key = "net", title = "Expected net", width = 92, align = "RIGHT", text = function(a) return S.Signed(math.floor(a.net + 0.5)) end },
+    { key = "gold", title = "Gold", width = 76, align = "RIGHT", text = function(a) return money(a.gold) end },
+    { key = "minutes", title = "Min", width = 46, align = "RIGHT",
+      text = function(a) return string.format(a.minutes < 10 and "%.1f" or "%.0f", a.minutes) end },
+    { key = "why", title = "Why", weight = 34, nosort = true,
+      text = function(a) return S.Color(a.blocked and (P.BLOCKED[a.blocked] .. ": " .. a.why) or a.why, a.step and "muted" or "dim") end },
+  }
+  -- Row click: the matching place to act (nothing is bought, posted or crafted from here).
+  function page:PlanGo(a)
+    local t = a and a.target
+    if not t then return end
+    if t.kind == "hit" then
+      self:SetMode("snipe")
+      self.focus = function(h) return h.itemID == t.itemID and (t.auctionID == nil or h.auctionID == t.auctionID) end
+      rlist:RefreshSelection()
+      rlist:ScrollTo(self.focus)
+    elseif t.kind == "craft" then
+      self:SetMode("crafts")
+      self.focus = function(r) return r.recipeID == t.recipeID end
+      clist:RefreshSelection()
+      clist:ScrollTo(self.focus)
+    elseif not (t.kind == "bags" and UI.AHPanelShowBags(t.itemID)) and t.itemID then
+      ctx.Go("market", tostring(t.itemID))
+    end
+  end
+  local plist = UI.CreateList(pl, pcols, { sortKey = "rank", sortAsc = true, onSort = function() page:Refresh() end,
+    onClick = function(a) page:PlanGo(a) end,
+    onTooltip = function(a, tip)
+      tip:AddLine(" ")
+      tip:AddLine(string.format("%s: %s expected, %s per minute, %s confidence.", KINDS[a.kind].label,
+        U.CoinsShort(math.floor(a.net + 0.5)), U.CoinsShort(math.floor(a.perMin + 0.5)), a.confidence), 0.8, 0.8, 0.8, true)
+      tip:AddLine(a.why, 0.8, 0.8, 0.8, true)
+      if a.slots ~= 0 then
+        tip:AddLine(a.slots < 0 and string.format("Frees %d bag %s.", -a.slots, a.slots == -1 and "slot" or "slots")
+          or string.format("Needs %d free bag %s.", a.slots, a.slots == 1 and "slot" or "slots"), 0.6, 0.6, 0.6, true)
+      end
+      if a.blocked then tip:AddLine("Not in the plan: " .. P.BLOCKED[a.blocked] .. ".", 0.8, 0.6, 0.3, true) end
+    end,
+    emptyText = "Nothing to do right now: no bag items to sell, Sniper hits, restock items, profitable crafts or expiring mail" })
+  plist.frame:SetPoint("TOPLEFT", pbar, "BOTTOMLEFT", 0, -4)
+  plist.frame:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", 0, 22)
+  page.plist = plist
+  local planTotals = S.Text(pl, S.FONT_SMALL, "LEFT", C.text)
+  planTotals:SetPoint("BOTTOMLEFT", pl, "BOTTOMLEFT", 2, 4)
+  planTotals:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", -2, 4)
+  page.planTotals = planTotals
+
+  -- Bag items of the last SellAdvisor pass, one entry per item.
+  local function planBags()
+    local R = A.SellAdvisor.state.result
+    local out = {}
+    for _, g in ipairs(R and R.groups or {}) do
+      for _, it in ipairs(g.items) do
+        out[#out + 1] = { itemID = it.itemID, link = it.link, count = it.count, slots = it.slots, verdict = it.verdict,
+          name = M.NameOf(it.itemID) }
+      end
+    end
+    return out
+  end
+
+  -- Every action (picked first, in plan order, then the rest); self.planResult = Plan.Build's result.
+  function page:PlanRows()
+    local db, now, s = A.DB.Get(), time(), UI.Settings()
+    local okG, gold = pcall(GetMoney)
+    gold = okG and type(gold) == "number" and gold or nil
+    local budget = P.Budget(gold, P.Reserve(s))
+    local inp = P.Inputs(db, now, { char = U.Char(), range = UI.Range(), settings = s, gold = gold, bags = planBags(),
+      buys = Sn.BuyList({ budget = budget }).rows, restock = self:Candidates(), crafts = self:CraftRows(),
+      nameOf = function(id) return M.NameOf(id) end })
+    local res = P.Build(inp)
+    local rows = {}
+    for _, a in ipairs(res.steps) do rows[#rows + 1] = a end
+    for _, a in ipairs(res.rest) do rows[#rows + 1] = a end
+    for i, a in ipairs(rows) do
+      a.rank, a.id, a.kindOrder = i, -i, KINDS[a.kind].order
+      a.itemName = a.itemName or (a.itemID and (M.NameOf(a.itemID) or ("Item " .. a.itemID))) or "Mail"
+    end
+    self.planResult, self.planInputs, self.planGold = res, inp, gold
+    return rows
+  end
+
+  function page:RefreshPlan()
+    local SA, s = A.SellAdvisor, UI.Settings()
+    local last = SA.state.result
+    if not SA.state.running and (not last or (last.t or 0) < time() - 60) then SA.Scan() end
+    local rows = Q.Sort(self:PlanRows(), plist.sortKey, plist.sortAsc)
+    self.rows = rows
+    plist:SetRows(rows)
+    local res, inp = self.planResult, self.planInputs
+    reserveBox.shown = s.planReserve and plainMoney(P.Reserve(s)) or ""
+    minutesBox.shown = s.planMinutes and tostring(P.Minutes(s)) or ""
+    if not reserveBox.edit:HasFocus() then reserveBox:SetText(reserveBox.shown) end
+    if not minutesBox.edit:HasFocus() then minutesBox:SetText(minutesBox.shown) end
+    local ahm = inp.ahm
+    planNote:SetText(string.format("Spend %s · %s · %.1f min per AH action (%s)",
+      inp.gold and (U.CoinsShort(inp.gold) .. " of " .. U.CoinsShort(self.planGold)) or "gold unknown",
+      inp.slots and (inp.slots .. " free bag slots") or "bag space unknown",
+      inp.mins.ah, ahm.measured and string.format("your AH time, %d actions", ahm.actions) or "default"))
+    local T, left = res.totals, #res.rest
+    planTotals:SetText(#res.steps == 0 and S.Color("No action fits the gold, bag space and minutes you have.", "dim")
+      or string.format("Plan: %d %s, expected %s, needs %s now%s, %.0f of %s min, bag slots %+d%s", #res.steps,
+        #res.steps == 1 and "action" or "actions", S.Signed(math.floor(T.net + 0.5)), U.CoinsShort(T.gold),
+        T.cash > 0 and (" (" .. U.CoinsShort(T.cash) .. " back)") or "", T.minutes, tostring(inp.minutes), T.slots,
+        left > 0 and S.Color(string.format(" · %d left out", left), "dim") or ""))
+    info:SetText("Your next actions, best expected net per minute first, within the gold you can spend, your free bag slots and the minutes you give it. Suggestions only: every buy, post and craft stays yours to do. Click a row to go there.")
+  end
+  A.SellAdvisor.Subscribe(function() if f:IsShown() and page.plan:IsShown() then page:RefreshPlan() end end)
+
   local function mode()
     local m = UI.Settings().sniperMode
-    return (m == "restock" or m == "crafts") and m or "snipe"
+    return (m == "restock" or m == "crafts" or m == "plan") and m or "snipe"
   end
 
   function page:SetMode(m)
@@ -792,13 +971,15 @@ function UI.CreateSniperPage(parent, ctx)
     sn:SetShown(m == "snipe")
     list.frame:SetShown(m == "restock")
     clist.frame:SetShown(crafts)
-    create:SetShown(m ~= "snipe")
+    create:SetShown(m ~= "snipe" and m ~= "plan")
+    pl:SetShown(m == "plan")
     for k, b in pairs(modes) do b:SetSelected(k == m) end
     if m == "snipe" then
       info:SetText("Searches the Auction House for each item on the list, one click or key press per item, and ranks listings at or below your price (a share of the market value or a fixed maximum) by profit x chance to sell, within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing.")
       self:RefreshSnipe()
       return
     end
+    if m == "plan" then return self:RefreshPlan() end
     if crafts then
       self.rows = self:CraftRows()
       clist:SetRows(self.rows)
@@ -859,6 +1040,14 @@ function UI.CreateSniperPage(parent, ctx)
           h.trust and A.Trust.LEVELS[h.trust.level].label or "", h.trust and h.trust.score or "" }
       end
       return Q.CSV({ "Item", "Unit price", "% of value", "Qty", "Profit per unit", "Profit total", "Trust", "Trust score" }, lines)
+    end
+    if mode() == "plan" then
+      for _, a in ipairs(self:PlanRows()) do
+        local why = a.why:gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
+        lines[#lines + 1] = { a.step or "", A.Plan.KINDS[a.kind].label, a.itemName, a.qty, math.floor(a.net + 0.5), a.gold,
+          string.format("%.1f", a.minutes), a.slots, a.confidence, a.blocked and A.Plan.BLOCKED[a.blocked] or "", why }
+      end
+      return Q.CSV({ "Step", "Action", "Item", "Qty", "Expected net", "Gold", "Minutes", "Bag slots", "Confidence", "Left out", "Why" }, lines)
     end
     if mode() == "crafts" then
       for _, c in ipairs(self:CraftRows()) do

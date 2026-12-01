@@ -306,7 +306,10 @@ renderBags = function(f)
   local entries = {}
   for _, g in ipairs(R and R.groups or {}) do
     entries[#entries + 1] = { g = g }
-    for _, it in ipairs(g.items) do entries[#entries + 1] = { it = it } end
+    for _, it in ipairs(g.items) do
+      entries[#entries + 1] = { it = it }
+      if f.bagFocus and it.itemID == f.bagFocus then f.bagOffset, f.bagFocus = #entries - 1, nil end
+    end
   end
   local h = b:GetHeight() or 0
   local n = h > 0 and math.floor((h - BAG_TOP - BAG_BOTTOM) / BAG_ROW_H) or 10
@@ -523,6 +526,16 @@ function UI.AHPanelSelect(itemID, link)
   if type(itemID) ~= "number" then itemID = link and U.ItemIDFromLink(link) or nil end
   selected = itemID and { itemID = itemID, link = link } or nil
   if panel and panel:IsShown() then UI.RefreshAHPanel() end
+end
+
+-- Bags tab with itemID scrolled into view (Daily plan rows). False when the panel is not shown (AH closed).
+function UI.AHPanelShowBags(itemID)
+  if not (panel and panel:IsShown()) then return false end
+  tab = "bags"
+  panel.bagFocus = itemID
+  A.SellAdvisor.Scan()
+  UI.RefreshAHPanel()
+  return true
 end
 
 -- Selection sources, each feature-detected: Auctionator's Selling tab (event bus, BagItemClicked)
