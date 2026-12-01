@@ -34,6 +34,7 @@ local function defaults()
     destroys = {},     -- { t, method = "de"|"mill"|"prospect", srcItemID, srcQty, results = {{itemID, qty}}, q?, il? }, see Ledger/Destroy
     owned = {},        -- [char] = { t, list = {{auctionID, itemID, qty, buyout, timeLeftSeconds, status}} }: last AH visit
     canDE = {},        -- [char] = true/false: knows Disenchanting, see Ledger/SellAdvisor
+    mailExpiry = {},   -- [char] = { t, mails = {{ s, f, n, m, x }} } inbox mail with items or gold, see Recorder/MailExpiry
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
   }
@@ -193,6 +194,7 @@ function DB.RepairKeys(db)
   merge("inv", invCombine)
   merge("owned", newerSnapshot)
   merge("canDE", eitherTrue)
+  merge("mailExpiry", newerSnapshot) -- the newer inbox read wins
   -- the saved session key (Util.Refresh reads it back at login)
   local last = type(db.lastChar) == "string" and splitName(db.lastChar, chars)
   if last then db.lastChar, db.lastRealm = last, select(2, splitChar(last)); bump("lastChar", "char") end
@@ -271,7 +273,7 @@ function DB.MigrateRuleset(db)
     end
   end
   rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine); rename("owned", newerSnapshot)
-  rename("canDE", eitherTrue)
+  rename("canDE", eitherTrue); rename("mailExpiry", newerSnapshot)
   local ig = (db.settings or {}).ignoredChars
   if type(ig) == "table" then
     local moves = {}
@@ -426,7 +428,7 @@ end
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "canDE", "sessionStart", "lastSessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "canDE", "mailExpiry", "sessionStart", "lastSessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   for k, v in pairs(data) do AHLEDGER_DB[k] = deepCopy(v) end
@@ -525,6 +527,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
+  AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry
   AHLEDGER_DB.sessionStart = old.sessionStart
   AHLEDGER_DB.lastSessionStart = old.lastSessionStart
   DB.ready = true

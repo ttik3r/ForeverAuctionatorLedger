@@ -62,6 +62,14 @@ local function create()
           GameTooltip:AddDoubleLine(r[2] .. " profit", (net < 0 and "-" or "") .. A.Util.Coins(math.abs(net), true), 1, 1, 1, g[1], g[2], g[3])
         end
       end
+      -- mail with items or gold about to expire, per character (Recorder/MailExpiry)
+      local ME = A.MailExpiry
+      if ME.Enabled(db.settings) then
+        local ok, due = pcall(ME.Due, db, now, ME.Days(db.settings))
+        for _, d in ipairs(ok and due or {}) do
+          GameTooltip:AddDoubleLine(ME.Name(d.char) .. ": " .. ME.What(d), (d.count == 1 and "expires in " or "first in ") .. ME.Left(d.first), 1, 1, 1, 1, 0.6, 0.2)
+        end
+      end
       GameTooltip:AddLine(" ")
     end
     GameTooltip:AddLine("Click: open the ledger", 1, 1, 1)

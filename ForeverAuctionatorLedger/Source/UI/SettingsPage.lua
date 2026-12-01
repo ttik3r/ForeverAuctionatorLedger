@@ -231,6 +231,13 @@ local function buildSections(add)
       function() return st().flipsSameChar == true end, function(v) st().flipsSameChar = v and true or nil; A.Data.Changed() end)
     b:check("Ledger panel beside the Auction House",
       function() return st().ahPanel ~= false end, function(v) st().ahPanel = v; UI.UpdateAHPanel() end)
+    local ME = A.MailExpiry
+    b:check("Warn about mail with items or gold about to expire (at login and on the minimap button)",
+      function() return ME.Enabled(st()) end, function(v) st().mailExpiryWarn = v end)
+    local mailDays = {}
+    for _, n in ipairs(ME.DAYS_CHOICES) do mailDays[#mailDays + 1] = { value = n, text = n == 1 and "1 day" or (n .. " days") } end
+    b:dropdown("Mail warning: expiring within", mailDays, function() return ME.Days(st()) end,
+      function(v) st().mailExpiryDays = v end)
   end)
 
   -- Integrations ----------------------------------------------------------------
