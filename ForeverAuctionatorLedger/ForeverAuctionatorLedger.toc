@@ -52,6 +52,7 @@ Source/Ledger/CraftLoop.lua
 Source/Ledger/Results.lua
 Source/Ledger/PriceCurve.lua
 Source/Ledger/Capital.lua
+Source/Ledger/Plan.lua
 Source/Ledger/Manual.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
