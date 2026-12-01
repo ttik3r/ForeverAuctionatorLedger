@@ -61,6 +61,7 @@ Source/Recorder/Posting.lua
 Source/Recorder/System.lua
 Source/Recorder/Purchase.lua
 Source/Recorder/Mail.lua
+Source/Recorder/MailExpiry.lua
 Source/Recorder/OtherGold.lua
 Source/Recorder/Capture.lua
 Source/Recorder/Destroy.lua
