@@ -23,22 +23,51 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
   else
     ov.bar:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
   end
-  local prev
+  local prev, syncMore
   ov.chips = {}
-  local keys = {}
+  local keys, rare = {}, {} -- rare: kinds listed in the More menu instead of getting a chip (O.KINDS more = true)
   for _, k in ipairs(O.KINDS) do keys[#keys + 1] = k.key end
   for _, k in ipairs(O.KINDS) do
-    local b = S.Button(ov.bar, k.label, 62, 22, function()
-      S.ChipClick(keys, ov.kinds, ov.chips, k.key)
-      page:Refresh()
-    end)
-    S.ChipTip(b, k.label)
-    b:SetAccent(k.color)
-    b:SetSelected(true)
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", ov.bar, "LEFT", 0, 0) end
-    ov.chips[k.key] = b
-    prev = b
+    if k.more then
+      rare[#rare + 1] = k
+    else
+      local b = S.Button(ov.bar, k.label, 62, 22, function()
+        S.ChipClick(keys, ov.kinds, ov.chips, k.key)
+        syncMore()
+        page:Refresh()
+      end)
+      S.ChipTip(b, k.label)
+      b:SetAccent(k.color)
+      b:SetSelected(true)
+      if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", ov.bar, "LEFT", 0, 0) end
+      ov.chips[k.key] = b
+      prev = b
+    end
   end
+  -- More: checkbox menu for the rare kinds; lit (like the range bar's More) while one of them is hidden.
+  ov.more = S.Button(ov.bar, "More", 50, 22, function(self)
+    UI.OpenMenu(self, function(_, root)
+      root:CreateTitle("Also show")
+      for _, k in ipairs(rare) do
+        root:CreateCheckbox(k.label, function() return ov.kinds[k.key] end, function()
+          ov.kinds[k.key] = not ov.kinds[k.key]
+          syncMore()
+          page:Refresh()
+        end)
+      end
+    end)
+  end)
+  local rareNames = {}
+  for _, k in ipairs(rare) do rareNames[#rareNames + 1] = k.label end
+  S.ChipTip(ov.more, table.concat(rareNames, ", "))
+  ov.more:SetPoint("LEFT", prev, "RIGHT", 4, 0)
+  prev = ov.more
+  function syncMore()
+    local hidden = false
+    for _, k in ipairs(rare) do if not ov.kinds[k.key] then hidden = true end end
+    ov.more:SetSelected(hidden)
+  end
+  syncMore()
   ov.sessionsOn = false
   ov.toggle = S.Button(ov.bar, "Sessions", 72, 22, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end)
   ov.toggle:SetPoint("RIGHT", ov.bar, "RIGHT", 0, 0)
@@ -110,6 +139,7 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
     self.sessionsOn = on and true or false
     self.toggle:SetSelected(self.sessionsOn)
     for _, b in pairs(self.chips) do b:SetShown(not self.sessionsOn) end
+    self.more:SetShown(not self.sessionsOn)
     self.list.frame:SetShown(not self.sessionsOn and self.shown ~= false)
     self.sessions.frame:SetShown(self.sessionsOn and self.shown ~= false)
   end

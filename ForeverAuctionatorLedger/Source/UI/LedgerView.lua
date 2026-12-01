@@ -32,7 +32,7 @@ function UI.CreateLedgerView(parent, opts)
   UI.views[#UI.views + 1] = view
 
   local ctx = {}
-  function ctx.Extra() return { house = UI.state.house, ah = UI.state.ah, tagMatch = UI.TagMatcher() } end
+  function ctx.Extra() return { house = UI.state.house, ah = UI.AHFilter(), tagMatch = UI.TagMatcher() } end
   function ctx.Go(key, arg) view:SetPage(key, arg) end
 
   -- ## Nav bar --------------------------------------------------------------
@@ -111,11 +111,9 @@ function UI.CreateLedgerView(parent, opts)
       if Q.AHs(db).blackwater then
         root:CreateDivider()
         root:CreateTitle("Auction house")
-        root:CreateRadio("All", function() return not UI.state.ah end,
-          function() UI.state.ah = nil; A.Data.Changed() end)
-        for _, k in ipairs({ { "faction", "Faction" }, { "blackwater", "Blackwater" } }) do
-          root:CreateRadio(k[2], function() return UI.state.ah == k[1] end,
-            function() UI.state.ah = k[1]; A.Data.Changed() end)
+        for _, k in ipairs({ { "home", "Home (default)" }, { "blackwater", "Blackwater" }, { "all", "All" } }) do
+          root:CreateRadio(k[2], function() return UI.state.ahSelect == k[1] end,
+            function() UI.state.ahSelect = k[1]; A.Data.Changed() end)
         end
       end
       local houses = Q.Houses(db)
@@ -236,9 +234,9 @@ function UI.CreateLedgerView(parent, opts)
     self.moreRange:SetText(extra and extra.label or "More")
     self.moreRange:SetSelected(extra ~= nil)
     if #Q.Houses(db) <= 1 then UI.state.house = nil end
-    if not Q.AHs(db).blackwater then UI.state.ah = nil end
+    if not Q.AHs(db).blackwater then UI.state.ahSelect = "home" end
     if UI.state.tag and not A.Tags.Find(db, UI.state.tag) then UI.state.tag = nil end
-    local n = (UI.state.char and 1 or 0) + (UI.state.house and 1 or 0) + (UI.state.ah and 1 or 0) + (UI.state.tag and 1 or 0)
+    local n = (UI.state.char and 1 or 0) + (UI.state.house and 1 or 0) + (UI.state.ahSelect ~= "home" and 1 or 0) + (UI.state.tag and 1 or 0)
     filters:SetText(n > 0 and ("Filters (" .. n .. ")") or "Filters")
     filters:SetSelected(n > 0)
     local pg = self.pages[self.page]
