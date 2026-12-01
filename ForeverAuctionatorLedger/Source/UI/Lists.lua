@@ -342,5 +342,16 @@ function UI.CreateList(parent, columns, opts)
       ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
     layoutColumns(self)
   end
+  -- Scroll the first row with pred(row) true into view; returns that row (nil: none).
+  function list:ScrollTo(pred)
+    for i, r in ipairs(self.rows or {}) do
+      if pred(r) then
+        local sb = self.scrollBox
+        if sb.ScrollToElementDataIndex then sb:ScrollToElementDataIndex(i)
+        elseif sb.SetScrollPercentage then sb:SetScrollPercentage(#self.rows > 1 and (i - 1) / (#self.rows - 1) or 0) end
+        return r
+      end
+    end
+  end
   return list
 end

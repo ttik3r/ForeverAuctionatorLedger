@@ -979,6 +979,64 @@ do
   check(A.DB.Get().settings.sniperMode == "restock" and dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "restock list should come back")
 end
 
+-- Plan mode (AHL-81): ranked actions within gold, bag slots and minutes; read-only, a row click goes to the item
+do
+  local db, char, now = A.DB.Get(), A.Util.Char(), time()
+  db.mailExpiry = db.mailExpiry or {}
+  db.mailExpiry[char] = { t = now, mails = { { s = "Auction successful: Wool Cloth", m = 250000, x = now + 86400 } } }
+  A.Inventory.SetFree(db, char, 14, now)
+  goTo("Sniper", "sniper")
+  click(visibleButton("Plan"), "Plan mode")
+  tickSeconds(0.4); checkNoErrors("plan mode")
+  check(db.settings.sniperMode == "plan", "plan mode not saved")
+  check(dp.plan:IsShown() and not dp.list.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.snipe:IsShown(),
+    "plan should replace the other lists")
+  check(not visibleButton("Create shopping list"), "plan mode should not offer a shopping list")
+  check(#dp.rows > 0 and dp.planResult and #dp.planResult.steps > 0, "plan picked no action from the dummy data")
+  local texts = visibleTexts()
+  check(texts:find("EXPECTED NET", 1, true) and texts:find("WHY", 1, true), "plan headers not drawn")
+  check(texts:find("Collect mail", 1, true), "expiring mail action missing")
+  check(texts:find("14 free bag slots", 1, true), "free bag slots not shown")
+  check((dp.planTotals:GetText() or ""):find("Plan: ", 1, true), "plan totals missing")
+  -- everything of the plan stays inside the page frame
+  local fl, fb, fw = dp.frame:GetRect()
+  for _, e in ipairs(PG.frameOrder()) do
+    local fr = e.f
+    if fr:IsVisible() and fr ~= dp.plan then
+      local p, inList = fr:GetParent(), false
+      while p and p ~= dp.plan do
+        if p == dp.plist.scrollBox then inList = true end
+        p = p:GetParent()
+      end
+      if p and not inList and fr.GetRect then
+        local l, b2, w, h = fr:GetRect()
+        if l and w and w > 0 and h and h > 0 then
+          check(b2 >= fb - 1 and l >= fl - 1 and l + w <= fl + fw + 1, string.format("plan frame outside the page: %.0f,%.0f,%.0f,%.0f", l, b2, w, h))
+        end
+      end
+    end
+  end
+  -- minutes input: saved, and a tight time budget leaves actions out
+  click(dp.minutesBox.edit, "plan minutes box")
+  for ch in ("0.1"):gmatch(".") do PG.char(ch) end
+  PG.key("Enter"); tickSeconds(0.3); checkNoErrors("plan minutes")
+  check(db.settings.planMinutes == 0.1, "plan minutes not saved (" .. tostring(db.settings.planMinutes) .. ")")
+  check(#dp.planResult.rest > 0, "a 0.1 minute plan should leave actions out")
+  click(dp.reserveBox.edit, "plan reserve box")
+  for ch in ("12g"):gmatch(".") do PG.char(ch) end
+  PG.key("Enter"); tickSeconds(0.3); checkNoErrors("plan reserve")
+  check(db.settings.planReserve == 120000, "plan reserve not saved (" .. tostring(db.settings.planReserve) .. ")")
+  db.settings.planMinutes, db.settings.planReserve = nil, nil
+  dp:Refresh()
+  check(dp:Export() and dp:Export():find("Expected net", 1, true), "plan export empty")
+  local prow = rowWhere(function(d) return d.kind ~= nil and d.target ~= nil and d.target.kind ~= "hit" and d.target.kind ~= "craft" end)
+  if prow then click(prow, "plan row"); tickSeconds(0.3); check(view.page == "market", "plan row click did not open Market") end
+  goTo("Sniper", "sniper")
+  check(dp.plan:IsShown(), "plan mode kept when the page comes back")
+  click(visibleButton("Restock"), "Restock mode (after plan)")
+  check(db.settings.sniperMode == "restock" and dp.list.frame:IsShown() and not dp.plan:IsShown(), "restock list should come back after plan")
+end
+
 -- TSM import dialog: preview, import, undo
 do
   local before = #A.DB.Get().sales
