@@ -23,22 +23,25 @@ end
 local function setTitle(f, text)
   f.titleText = text
   if f.plaque then f.plaque:SetText(text) end
+  if f.flatTitle then f.flatTitle:SetText(text) end
   if f.SetTitle then f:SetTitle(text)
   elseif f.TitleText then f.TitleText:SetText(text)
   elseif f.TitleContainer and f.TitleContainer.TitleText then f.TitleContainer.TitleText:SetText(text) end
 end
 
--- Portrait/plaque per the theme, window height and the view's top edge to match. Runs at build and
--- again whenever the skin changes.
+-- Portrait/plaque (or flat chrome) per the theme, window height and the view's insets to match (Skin.Metric:
+-- winTop, winPad, winBottom). Runs at build and again whenever the skin changes.
 local function layout(f)
-  local portrait = UI.Skin.DecorateWindow(f)
-  local top = portrait and 62 or 30 -- room for the portrait medallion
+  local S = UI.Skin
+  local portrait = S.DecorateWindow(f)
+  local top = S.Metric("winTop") or (portrait and 62 or 30) -- room for the portrait medallion
+  local pad = S.Metric("winPad")
   f:SetSize(960, 530 + top)
   setTitle(f, f.titleText or "Forever Auctionator Ledger")
   if f.view then
     f.view.frame:ClearAllPoints()
-    f.view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -top)
-    f.view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
+    f.view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -top)
+    f.view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, S.Metric("winBottom"))
   end
 end
 

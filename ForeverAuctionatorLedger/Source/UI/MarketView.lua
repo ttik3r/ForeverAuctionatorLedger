@@ -80,7 +80,8 @@ function UI.CreateMarketView(parent, ctx)
   scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 4, -2)
   scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 4, 2)
   local view = CreateScrollBoxListLinearView()
-  view:SetElementExtent(ROW_H)
+  local rowH = S.RowH(ROW_H)
+  view:SetElementExtent(rowH)
 
   local function initRow(row, data)
     if not row.name then
@@ -89,10 +90,10 @@ function UI.CreateMarketView(parent, ctx)
       row.sel:SetAllPoints(); S.SelectFill(row.sel)
       row.selBar = row:CreateTexture(nil, "ARTWORK")
       row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0); row.selBar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
-      row.selBar:SetWidth(2); row.selBar:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+      row.selBar:SetWidth(2); S.SetColor(row.selBar, C.gold)
       row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
       local hl = row:GetHighlightTexture()
-      if hl then hl:SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4]) end
+      if hl then S.SetColor(hl, C.hi) end
       row.icon = S.Icon(row, 18)
       row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
       row.star = star(row)
@@ -131,6 +132,8 @@ function UI.CreateMarketView(parent, ctx)
       row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     end
     row.data = data
+    row:SetHeight(rowH)
+    row.icon:SetSize(math.min(18, rowH - 4), math.min(18, rowH - 4))
     local isHeader = data.kind == "header"
     local selected = not isHeader and data.key == mv.sel
     row.sel:SetShown(selected)
@@ -330,6 +333,13 @@ function UI.CreateMarketView(parent, ctx)
       ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
     self.rows = rows
   end
+  S.OnRelayout(function() -- row height follows the theme and text size (Skin.RowH)
+    local h = S.RowH(ROW_H)
+    if h == rowH then return end
+    rowH = h
+    view:SetElementExtent(h)
+    if mv.rows then mv:RefreshList() end
+  end)
 
   local function dayText(day) return date("%m/%d", M.DayStart(day)) end
 

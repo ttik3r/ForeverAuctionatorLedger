@@ -147,7 +147,7 @@ function UI.CreateStatsPage(parent, ctx)
     row.selBar:Hide()
     row:SetHighlightTexture(WHITE, "ADD")
     local hl = row:GetHighlightTexture()
-    if hl then hl:SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4]) end
+    if hl then S.SetColor(hl, C.hi) end
     row.icon = S.Icon(row, 26)
     row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
     row.icon:SetPath(d.icon)
@@ -180,10 +180,16 @@ function UI.CreateStatsPage(parent, ctx)
   -- section fit. In rail mode the headers are a thin gap with the divider only.
   local function layoutRows()
     local h = left:GetHeight()
-    local hh = page.rail and 8 or HEADER_ROW
+    -- a compact theme (Skin.RowH) lowers the floors so a small window still fits every section; its group
+    -- headers are just the label over the divider
+    local hh, lift = HEADER_ROW, 3
+    if page.rail then hh = 8
+    elseif S.theme.layout and S.theme.layout.rowH then
+      hh, lift = math.ceil(select(2, S.Fonts.label:GetFont()) or 10) + 3, 1
+    end
     local rh = LIST_ROW
     if h and h > 0 then
-      rh = math.max(MIN_LIST_ROW, math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / #ST.SECTIONS)))
+      rh = math.max(S.RowH(MIN_LIST_ROW), math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / #ST.SECTIONS)))
     end
     local y, hi = 4, 0
     for i, e in ipairs(entries) do
@@ -195,6 +201,8 @@ function UI.CreateStatsPage(parent, ctx)
         hdr:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
         hdr:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
         hdr.label:SetShown(not page.rail)
+        hdr.label:ClearAllPoints()
+        hdr.label:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 8, lift)
         y = y + hh
       else
         local row = page.rows[e.section.key]
@@ -209,6 +217,7 @@ function UI.CreateStatsPage(parent, ctx)
   end
   left:SetScript("OnSizeChanged", layoutRows)
   layoutRows()
+  S.OnRelayout(layoutRows)
 
   -- Icon rail (By item) or the full list.
   function page:SetRail(on)

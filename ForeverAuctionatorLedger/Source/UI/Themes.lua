@@ -15,18 +15,24 @@
 --   kpiAccent  coloured bar on the left of KPI tiles
 --   shadow   dark text shadow on headings
 --   rowSel   "gradient" | "flat" selected-row fill
---   Optional tokens (fall back to the main panel / border / text / blue): side + sideBorder (list panels, role
---   "side"), head (section headings), accent (sub-headings).
+--   Optional tokens (fall back to the main panel / border / text / blue / clear): side + sideBorder (list panels, role
+--   "side"), head (section headings), accent (sub-headings), zebra (fill on every other list row).
 --   panel.kind "thin": 1 px dark line plus a faint lighter inner line (panel.light).
 --   iconQuality  item icons get a quality-coloured border
---   chrome   standalone window: portrait medallion, title plaque, red action buttons
+--   chrome   standalone window: portrait medallion, title plaque, red action buttons; flat = the template's border
+--            and title bar give way to a flat panel with a slim title bar of our own (layout.titleH)
+--   layout   optional size metrics, read through Skin.Metric; missing keys keep the stock layout (Skin.LAYOUT):
+--            winTop/winPad/winBottom (view inset in the window), titleH (flat title bar), navH/navGap/tabPad (nav bar),
+--            headerH (list header), kpiH (KPI tiles),
+--            rowH (list row height for a stock 28 px row: other rows scale with it, never below the text height),
+--            desk ("dashboard": KPI tiles, a full-width chart, then net worth, since last login and recent activity side by side)
 --   plaque   title plaque style (used when chrome.plaque): fill = { top, bottom } gradient, tex = { paths, tint }
 --            overlay, edge = "bevel" (light, dark, w) | "line" (border, w), trim = inner hairline colour,
 --            text = title colour, h = height
 local A = AHLedger
 local UI = A.UI
 
-local T = { order = { "stone", "blizzard", "midnight" } }
+local T = { order = { "stone", "blizzard", "midnight", "terminal" } }
 UI.Themes = T
 
 local function hex(s, a)
@@ -114,6 +120,35 @@ T.blizzard = {
     fill = { hex("1c1d22"), hex("0b0b0e") }, edge = "tooltip", border = { 0.62, 0.62, 0.64, 1 },
     text = { 1, 0.82, 0 }, h = 26, minW = 170, pad = 40, y = 13,
   },
+}
+
+-- Terminal: dense and flat. Near-black blue-grey panels, 1 px low-contrast lines, one cyan accent (selected tab,
+-- chips, headings, chart), compact rows with a faint zebra, a slim title bar and no textures.
+local CYAN = "36bcd8"
+T.terminal = {
+  name = "terminal", label = "Terminal",
+  c = {
+    bg = hex("111116"), panel = hex("17171e"), border = hex("2a2b37"),
+    gold = hex(CYAN), text = hex("dcdee6"), muted = hex("8b8fa2"), dim = hex("606478"),
+    green = hex("4fd77c"), red = hex("ee5d55"), blue = hex("8e9cff"), orange = hex("f0a348"), grey = hex("8d909e"),
+    label = hex(CYAN), num = hex("f2f3f7"),
+    line = hex(CYAN), area = hex(CYAN, 0.10), grid = { 1, 1, 1, 0.05 }, hi = { 1, 1, 1, 0.05 },
+    rowline = { 1, 1, 1, 0.035 }, zebra = { 1, 1, 1, 0.022 },
+    btnBg = hex("1f2029"), btnSelBg = hex(CYAN, 0.22), btnFg = hex("b6b9c8"), btnSelFg = { 1, 1, 1 },
+    btnLight = hex("30323f"), btnDark = hex("30323f"), navBg = hex("14141a"), badgeBg = { 0, 0, 0, 0 },
+    field = hex("0e0e13"), fieldEdge = hex("2d2f3c"),
+    side = hex("1a1a23"), sideBorder = hex("2a2b37"), head = hex("f2f3f7"), accent = hex(CYAN),
+  },
+  panel = { kind = "flat", w = 1 },
+  tex = {},
+  btn = "flat", btnH = 20, nav = "underline", badge = "fill", kpiAccent = true, shadow = false, rowSel = "flat",
+  chrome = { flat = true },
+  layout = {
+    winTop = 26, winPad = 6, winBottom = 6, titleH = 22, navH = 26, navGap = 4, tabPad = 20,
+    headerH = 20, kpiH = 62, rowH = 20, desk = "dashboard",
+  },
+  -- not shown (no plaque chrome); kept so code that reads theme.plaque always finds one
+  plaque = { fill = { hex("17171e"), hex("111116") }, edge = "line", w = 1, border = hex("2a2b37"), text = hex(CYAN), h = 22 },
 }
 
 -- Theme by name; unknown or missing names give the default.

@@ -587,7 +587,7 @@ function UI.CreateSettingsPage(parent, ctx)
     row.selBar:Hide()
     row:SetHighlightTexture(WHITE, "ADD")
     local hl = row:GetHighlightTexture()
-    if hl then hl:SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4]) end
+    if hl then S.SetColor(hl, C.hi) end
     row.icon = S.Icon(row, 26)
     row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
     row.icon:SetPath(d.icon)
