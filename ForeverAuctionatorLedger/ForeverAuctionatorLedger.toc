@@ -48,6 +48,7 @@ Source/Ledger/PanelHints.lua
 Source/Ledger/Phases.lua
 Source/Ledger/Capture.lua
 Source/Ledger/CraftLoop.lua
+Source/Ledger/Results.lua
 Source/Ledger/Manual.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
@@ -80,6 +81,7 @@ Source/UI/SniperPage.lua
 Source/UI/StatsExtra.lua
 Source/UI/PhasesPanel.lua
 Source/UI/CounterpartiesPanel.lua
+Source/UI/ResultsPanel.lua
 Source/UI/StatsPage.lua
 Source/UI/LedgerView.lua
 Source/UI/Window.lua

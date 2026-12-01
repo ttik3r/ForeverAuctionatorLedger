@@ -1,0 +1,501 @@
+-- Your results first (AHL-78): what to stop posting and what to do instead, the best earners per item, per
+-- item class and per hour of AH time, the drains (deposits lost, cancel fees, aging stock) and the top
+-- changes for the week. Pure Lua (offline tests); every number comes from your own records, prices only value
+-- held stock and feed the vendor check (Verdict.Compute).
+--   Stop posting  items with the stop-posting flag (Rate.Flags) or a lost-deposit rate of RS.HIGH_LOST_RATE or
+--                 more over Rate.STOP_MIN_UNITS closed units, ranked by gold lost in the range (deposits lost +
+--                 cancel fees). Action, first match wins:
+--                   vendor  the vendor price >= expected AH net per unit (Verdict: market x (1 - cut) - deposit
+--                           x (1 - sell-through); market = market value, else your average sell price)
+--                   longer  24 h postings sell (sell-through >= RS.SELLS) while 2 h / 8 h ones expire (under
+--                           Rate.STOP_SELL_THROUGH), RS.MIN_UNITS resolved units each side
+--                   lower   postings at or under the market price recorded at post time (posting.mkt) sell, those
+--                           above it expire (same thresholds)
+--                   stop    none of the above
+--   Earners       net per item and per item class = gross - cut - deposits lost; net per AH hour over the
+--                 recorded AH visits (db.ahVisits). When the first visit is after the range start the rate
+--                 only counts the net since that visit (short = true, since = its time).
+--   Drains        deposits lost on expiries and cancels, cancel fees; aging = open flip lots and held stock
+--                 older than RS.AGE_DAYS, at cost and at market.
+--   Changes       the top RS.TOP_CHANGES by gold impact: a stop-posting row's gold lost per week, or the market
+--                 value (else cost) of an item's aging stock.
+local A = AHLedger
+local U, Q = A.Util, A.Query
+local RS = {}
+A.Results = RS
+
+RS.HIGH_LOST_RATE = 0.5 -- lost-deposit rate that lists an item even without the stop flag
+RS.SELLS = 0.5          -- sell-through at or above this "sells"
+RS.MIN_UNITS = 3        -- resolved units each side of a duration or price split needs
+RS.AGE_DAYS = 14        -- held stock older than this is aging
+RS.AGE_BUCKETS = { { days = 14, label = "14-30 days" }, { days = 30, label = "30-60 days" }, { days = 60, label = "60+ days" } }
+RS.TOP_EARNERS = 8
+RS.TOP_CHANGES = 3
+RS.LONG_DURATION = 3    -- 24 h; codes 1 and 2 (2 h, 8 h) are short
+RS.ACTIONS = {
+  vendor = { label = "Vendor it", color = "orange" },
+  longer = { label = "Post longer", color = "gold" },
+  lower = { label = "Price lower", color = "gold" },
+  stop = { label = "Stop posting", color = "red" },
+  aged = { label = "Sell aged stock", color = "orange" },
+}
+
+local DAY = 86400
+
+local function num(v) return type(v) == "number" and v == v and v or nil end
+local function round(x) return math.floor(x + 0.5) end
+local function pct(v) return string.format("%d%%", round((v or 0) * 100)) end
+
+local function defaultValue(now)
+  return function(itemID)
+    if not (itemID and A.Market and A.Market.ValueOf) then return nil end
+    local ok, v = pcall(A.Market.ValueOf, tostring(itemID), now)
+    return ok and type(v) == "table" and num(v.value) or nil
+  end
+end
+local function defaultVendor(itemID, link)
+  if not (A.History and A.History.VendorPrice) then return nil end
+  local ok, v = pcall(A.History.VendorPrice, itemID, link)
+  return ok and num(v) or nil
+end
+local function defaultName(itemID)
+  local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if not (itemID and get) then return nil end
+  local ok, n = pcall(get, itemID)
+  n = ok and U.ReadableString(n, "item name") or nil
+  return n ~= "" and n or nil
+end
+
+-- ## Splits by duration and by price vs market ----------------------------------------------------------
+
+local function split() return { sold = 0, failed = 0 } end
+local function finish(s)
+  s.resolved = s.sold + s.failed
+  s.sellThrough = s.resolved > 0 and s.sold / s.resolved or nil
+  return s
+end
+
+local function newExtra()
+  return { short = split(), long = split(), under = split(), above = split(), fees = 0, depSum = 0, depQty = 0 }
+end
+
+local function recKey(r)
+  local id = r.itemID or U.ItemIDFromLink(r.link)
+  if id then return id end
+  return r.itemName and ("n:" .. r.itemName) or nil
+end
+
+-- Per item key (id, or "n:<name>" for records without one): units sold and failed by posting duration and by
+-- the posting price against the market at post time, cancel fees and the deposit per unit posted.
+local function extras(view, sales, fails, posts)
+  local by = {}
+  local function get(r)
+    local k = recKey(r)
+    if not k then return nil end
+    local e = by[k]
+    if not e then e = newExtra(); by[k] = e end
+    return e
+  end
+  local function addOutcome(e, r, field)
+    local p = r.postingId and A.Archive.PostingByID(view, r.postingId)
+    if not p then return end
+    local q = r.qty or 0
+    if Q.DURATION_HOURS[p.duration] then
+      local s = p.duration == RS.LONG_DURATION and e.long or e.short
+      s[field] = s[field] + q
+    end
+    local mkt, unit = num(p.mkt), num(p.unit)
+    if mkt and mkt > 0 and unit then
+      local s = unit <= mkt and e.under or e.above
+      s[field] = s[field] + q
+    end
+  end
+  for _, s in ipairs(sales) do
+    local e = get(s)
+    if e then addOutcome(e, s, "sold") end
+  end
+  for _, f in ipairs(fails) do
+    local e = get(f)
+    if e then
+      if f.kind == "expired" then addOutcome(e, f, "failed") end
+      local fee = num(f.fee)
+      if fee and fee > 0 then e.fees = e.fees + fee end
+    end
+  end
+  for _, p in ipairs(posts) do
+    local dep, qty = num(p.deposit), num(p.qty)
+    if dep and dep > 0 and qty and qty > 0 then
+      local e = get(p)
+      if e then e.depSum = e.depSum + dep; e.depQty = e.depQty + qty end
+    end
+  end
+  return by
+end
+
+-- The extras of a Query.Items row: its id group plus the records of its name that carry no id.
+local function extrasOf(by, it)
+  local a = it.itemID and by[it.itemID]
+  local b = it.itemName and by["n:" .. it.itemName]
+  local out = newExtra()
+  for _, e in ipairs({ a or false, b or false }) do
+    if e then
+      for _, f in ipairs({ "short", "long", "under", "above" }) do
+        out[f].sold = out[f].sold + e[f].sold; out[f].failed = out[f].failed + e[f].failed
+      end
+      out.fees, out.depSum, out.depQty = out.fees + e.fees, out.depSum + e.depSum, out.depQty + e.depQty
+    end
+  end
+  for _, f in ipairs({ "short", "long", "under", "above" }) do finish(out[f]) end
+  return out
+end
+
+-- ## Suggested action -------------------------------------------------------------------------------------
+
+-- "Sells" on one side and expires on the other, with enough units on both.
+local function tips(good, bad)
+  return good.resolved >= RS.MIN_UNITS and bad.resolved >= RS.MIN_UNITS and good.sellThrough >= RS.SELLS
+    and bad.sellThrough < A.Rate.STOP_SELL_THROUGH
+end
+
+-- inp: { it (Query.Items row), e (extrasOf), market, vendor }. Returns action key, reason text, verdict.
+function RS.Action(inp)
+  local it, e = inp.it, inp.e
+  local market = num(inp.market) or it.avgPrice
+  local V = A.Verdict.Compute({ market = market, vendor = num(inp.vendor),
+    deposit = e.depQty > 0 and e.depSum / e.depQty or nil, rate = it.sellThrough,
+    samples = (it.soldQty or 0) + (it.expiredQty or 0), cut = U.Cut(it.ah) })
+  if V and not V.ah then
+    return "vendor", string.format("Vendor %s beats %s expected on the AH after the cut and %s deposit risk",
+      U.CoinsShort(V.vendor), U.CoinsShort(round(V.ahNet)), pct(1 - V.chance)), V
+  end
+  if tips(e.long, e.short) then
+    return "longer", string.format("24 h postings sold %s, 2 h and 8 h ones %s", pct(e.long.sellThrough),
+      pct(e.short.sellThrough)), V
+  end
+  if tips(e.under, e.above) then
+    return "lower", string.format("Sold %s when posted at or under market, %s above it", pct(e.under.sellThrough),
+      pct(e.above.sellThrough)), V
+  end
+  local why = it.stop or (it.lostDepositRate and (pct(it.lostDepositRate) .. " of deposits lost")) or "losing deposits"
+  return "stop", (why:gsub("^%l", string.upper)) .. "; no duration or price level sold it better", V
+end
+
+-- ## AH time ------------------------------------------------------------------------------------------------
+
+local function visitPasses(v, char, extra, ig)
+  if type(v) ~= "table" or not num(v.t) then return false end
+  if char then if v.char ~= char then return false end
+  elseif ig and v.char and Q.IsIgnored(v.char) then return false end
+  if extra then
+    if extra.house and v.house ~= extra.house then return false end
+    if extra.ah and v.ah ~= extra.ah then return false end
+  end
+  return true
+end
+
+-- Seconds at the AH inside [start, stop) (start nil = all time) from db.ahVisits: { seconds, hours, visits,
+-- first (time of the first recorded visit, nil when none), short (first visit after the range start) }.
+function RS.AHTime(db, range, char, now, extra)
+  local start = Q.StartOf(range, now)
+  local stop = type(range) == "table" and range.stop or now
+  local R = { seconds = 0, visits = 0 }
+  local Visits = A.AHVisits
+  for _, v in ipairs(type(db.ahVisits) == "table" and db.ahVisits or {}) do
+    if visitPasses(v, char, extra, not char) then
+      if not R.first or v.t < R.first then R.first = v.t end
+      local a = math.max(v.t, start or v.t)
+      local b = math.min(Visits.End(v, now), stop)
+      if b > a then R.seconds = R.seconds + (b - a); R.visits = R.visits + 1 end
+    end
+  end
+  R.hours = R.seconds / 3600
+  R.short = R.first ~= nil and (start == nil or R.first > start)
+  return R
+end
+
+-- ## Aging stock -------------------------------------------------------------------------------------------
+
+-- Units held per item id for char (nil = every character not ignored): bags, bank, mail and open auctions.
+local function heldMap(db, char, now)
+  local held = {}
+  local function add(m) for id, n in pairs(m or {}) do held[id] = (held[id] or 0) + n end end
+  for c, inv in pairs(db.inv or {}) do
+    if (char and c == char) or (not char and not Q.IsIgnored(c)) then
+      for _, loc in ipairs(A.Inventory.LOCS) do add(inv[loc]) end
+    end
+  end
+  for c, m in pairs(A.Inventory.ListedByChar(db, now)) do
+    if (char and c == char) or (not char and not Q.IsIgnored(c)) then add(m) end
+  end
+  return held
+end
+
+local function bucketOf(age)
+  local b
+  for i, d in ipairs(RS.AGE_BUCKETS) do if age >= d.days * DAY then b = i end end
+  return b
+end
+
+-- Open flip lots and held stock older than RS.AGE_DAYS. Held units beyond the open lots are taken as the newest
+-- recorded crafts and loot of the item (sales use the oldest first, so what is left is the newest); units no
+-- record explains have no age (unknownQty). opts: { valueOf, priceFn (reagent prices), nameOf }.
+-- Returns { rows = { { itemID, itemName, link, qty, cost, value (nil unpriced), age (oldest), sources } most
+-- gold first }, qty, cost, value, unpriced (rows without a price), buckets = { { label, days, qty, cost, value } },
+-- unknownQty }.
+function RS.Aging(db, char, now, extra, opts)
+  opts = opts or {}
+  local valueOf, nameOf = opts.valueOf or defaultValue(now), opts.nameOf or defaultName
+  local R = { rows = {}, qty = 0, cost = 0, value = 0, unpriced = 0, unknownQty = 0, buckets = {} }
+  for i, d in ipairs(RS.AGE_BUCKETS) do R.buckets[i] = { label = d.label, days = d.days, qty = 0, cost = 0, value = 0 } end
+  local byKey, values = {}, {}
+  local function price(id)
+    if not id then return nil end
+    if values[id] == nil then values[id] = valueOf(id) or false end
+    return values[id] or nil
+  end
+  local function passes(id, name)
+    if not extra then return true end
+    if extra.tagMatch and not extra.tagMatch({ itemID = id, itemName = name }) then return false end
+    if extra.search and extra.search ~= "" then
+      if not (name or ""):lower():find(extra.search:lower(), 1, true) then return false end
+    end
+    return true
+  end
+  local function add(id, name, link, qty, unitCost, t, source)
+    local age = math.max(0, now - t)
+    if age < RS.AGE_DAYS * DAY or qty <= 0 then return end
+    local key = id or ("n:" .. tostring(name))
+    local r = byKey[key]
+    if not r then
+      r = { itemID = id, itemName = name, link = link, qty = 0, cost = 0, age = 0, sources = {}, priced = true }
+      byKey[key] = r; R.rows[#R.rows + 1] = r
+    end
+    local cost = round((unitCost or 0) * qty)
+    local v = price(id)
+    r.qty, r.cost = r.qty + qty, r.cost + cost
+    if v then r.value = (r.value or 0) + round(v * qty) else r.priced = false end
+    if age > r.age then r.age = age end
+    r.sources[source] = true
+    local b = R.buckets[bucketOf(age)]
+    b.qty, b.cost = b.qty + qty, b.cost + cost
+    if v then b.value = b.value + round(v * qty) end
+  end
+
+  -- Open flip lots (bought, not sold yet).
+  local F = A.Flips.Compute(db, "all", char, now, { extra = extra, valueOf = function(id) return price(id) end })
+  local lotQty = {}
+  for _, p in ipairs(F.open) do
+    if p.itemID then lotQty[p.itemID] = (lotQty[p.itemID] or 0) + p.qty end
+    add(p.itemID, p.itemName, p.link, p.qty, p.qty > 0 and p.cost / p.qty or 0, p.t, "bought")
+  end
+
+  -- Held units beyond the lots: the newest crafts and loot of the item.
+  local held = heldMap(db, char, now)
+  local acq = {}
+  local function acquire(r, unitCost, source)
+    local id, qty, t = r.itemID, num(r.qty), num(r.t)
+    if type(id) ~= "number" or not qty or qty <= 0 or not t or not held[id] then return end
+    if char and r.char ~= char then return end
+    if not char and r.char and Q.IsIgnored(r.char) then return end
+    local list = acq[id]
+    if not list then list = {}; acq[id] = list end
+    list[#list + 1] = { t = t, qty = qty, unitCost = unitCost, source = source }
+  end
+  local craftCost = {}
+  for _, c in ipairs(type(db.crafts) == "table" and db.crafts or {}) do
+    local unit = num(c.cost) and num(c.qty) and c.qty > 0 and c.cost / c.qty or nil
+    if not unit and type(c.itemID) == "number" then
+      if craftCost[c.itemID] == nil then
+        local ok, v = pcall(A.Crafts.CostOf, c.itemID, db, opts.priceFn)
+        craftCost[c.itemID] = ok and num(v) or false
+      end
+      unit = craftCost[c.itemID] or nil
+    end
+    acquire(c, unit, "crafted")
+  end
+  for _, l in ipairs(type(db.loot) == "table" and db.loot or {}) do acquire(l, 0, "looted") end
+  local ids = {}
+  for id in pairs(held) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for _, id in ipairs(ids) do
+    local rest = held[id] - (lotQty[id] or 0)
+    if rest > 0 then
+      local name = nameOf(id)
+      if passes(id, name) then
+        local list = acq[id] or {}
+        table.sort(list, function(a, b) return a.t > b.t end)
+        for _, a in ipairs(list) do
+          if rest <= 0 then break end
+          local q = math.min(rest, a.qty)
+          add(id, name, nil, q, a.unitCost, a.t, a.source)
+          rest = rest - q
+        end
+        R.unknownQty = R.unknownQty + math.max(0, rest)
+      end
+    end
+  end
+
+  for _, r in ipairs(R.rows) do
+    if not r.priced then r.value = nil; R.unpriced = R.unpriced + 1 end
+    r.priced = nil
+    R.qty, R.cost, R.value = R.qty + r.qty, R.cost + r.cost, R.value + (r.value or 0)
+    local s = {}
+    for _, k in ipairs({ "bought", "crafted", "looted" }) do if r.sources[k] then s[#s + 1] = k end end
+    r.sources = table.concat(s, ", ")
+  end
+  table.sort(R.rows, function(a, b)
+    local x, y = a.value or a.cost, b.value or b.cost
+    if x ~= y then return x > y end
+    return tostring(a.itemName or a.itemID) < tostring(b.itemName or b.itemID)
+  end)
+  return R
+end
+
+-- ## Everything ---------------------------------------------------------------------------------------------
+
+-- db, range, char, now, extra as for Query.Filter. opts: { valueOf(itemID), vendorOf(itemID, link),
+-- classOf(itemID) -> classID, className(classID), priceFn, nameOf } (defaults: Market.ValueOf,
+-- History.VendorPrice, StatsMore.ClassOf / ClassName, Sessions.DefaultPrice, the client's item name).
+-- Returns { days, stop = { rows, lost }, earners = { items, classes, net, ah = RS.AHTime, hourNet, perHour,
+-- since }, drains = { expired, cancelled, fees, total, aging = RS.Aging }, changes }.
+function RS.Compute(db, range, char, now, extra, opts)
+  opts = opts or {}
+  now = num(now) or time()
+  local valueOf = opts.valueOf or defaultValue(now)
+  local vendorOf = opts.vendorOf or defaultVendor
+  local SM = A.StatsMore
+  local classOf = opts.classOf or (SM and SM.ClassOf) or function() return nil end
+  local className = opts.className or (SM and SM.ClassName) or function() return "Unknown" end
+
+  local start = Q.StartOf(range, now)
+  local stopT = type(range) == "table" and range.stop or now
+  local view = A.Archive.View(db, start)
+  local sales = Q.Filter(view.sales, range, char, now, extra)
+  local fails = Q.Filter(view.failures, range, char, now, extra)
+  local posts = Q.Filter(Q.PostingList(view, start), range, char, now, extra)
+  local first = start
+  if not first then
+    first = stopT
+    for _, list in ipairs({ sales, fails, posts }) do
+      if list[1] and (list[1].t or stopT) < first then first = list[1].t end
+    end
+  end
+  local R = { days = math.max(1, (stopT - first) / DAY) }
+  local by = extras(view, sales, fails, posts)
+  local items = Q.Items(db, range, char, now, extra)
+
+  -- Stop posting, ranked by gold lost.
+  local stop = { rows = {}, lost = 0 }
+  for _, it in ipairs(items) do
+    local closed = (it.soldQty or 0) + (it.expiredQty or 0)
+    local high = it.lostDepositRate and it.lostDepositRate >= RS.HIGH_LOST_RATE and closed >= A.Rate.STOP_MIN_UNITS
+    if it.stop or high then
+      local e = extrasOf(by, it)
+      local lost = (it.depositLost or 0) + e.fees
+      local action, reason, V = RS.Action({ it = it, e = e, market = valueOf(it.itemID), vendor = vendorOf(it.itemID, it.link) })
+      local row = { itemID = it.itemID, itemName = it.itemName, link = it.link, lost = lost, depositLost = it.depositLost or 0,
+        fees = e.fees, sellThrough = it.sellThrough, lostDepositRate = it.lostDepositRate, flag = it.stop,
+        soldQty = it.soldQty, expiredQty = it.expiredQty, cancelledQty = it.cancelledQty, net = it.net,
+        action = action, label = RS.ACTIONS[action].label, reason = reason, weekly = round(lost / R.days * 7),
+        short = e.short, long = e.long, under = e.under, above = e.above, verdict = V }
+      stop.rows[#stop.rows + 1] = row
+      stop.lost = stop.lost + lost
+    end
+  end
+  table.sort(stop.rows, function(a, b)
+    if a.lost ~= b.lost then return a.lost > b.lost end
+    return (a.itemName or "") < (b.itemName or "")
+  end)
+  R.stop = stop
+
+  -- Best earners: net per item and per item class, net per AH hour.
+  local E = { items = {}, classes = {}, net = 0 }
+  local classes = {}
+  for _, it in ipairs(items) do
+    local net = it.net or 0
+    E.net = E.net + net
+    if (it.soldQty or 0) > 0 and net > 0 then
+      E.items[#E.items + 1] = { itemID = it.itemID, itemName = it.itemName, link = it.link, net = net, profit = it.profit,
+        soldQty = it.soldQty }
+    end
+    if (it.soldQty or 0) > 0 or (it.depositLost or 0) > 0 then
+      local cid = it.itemID and classOf(it.itemID) or nil
+      local k = cid or "?"
+      local c = classes[k]
+      if not c then
+        c = { classID = cid, name = cid and className(cid) or "Unknown", net = 0, soldQty = 0, items = 0 }
+        classes[k] = c; E.classes[#E.classes + 1] = c
+      end
+      c.net, c.soldQty, c.items = c.net + net, c.soldQty + (it.soldQty or 0), c.items + 1
+    end
+  end
+  local function byNet(a, b)
+    if a.net ~= b.net then return a.net > b.net end
+    return (a.itemName or a.name or "") < (b.itemName or b.name or "")
+  end
+  table.sort(E.items, byNet)
+  for i = #E.items, RS.TOP_EARNERS + 1, -1 do E.items[i] = nil end
+  table.sort(E.classes, byNet)
+  E.ah = RS.AHTime(db, range, char, now, extra)
+  if E.ah.first then
+    local from = E.ah.short and E.ah.first or start
+    if E.ah.short then
+      local T = Q.Totals(db, { start = from, stop = stopT }, char, now, extra)
+      E.hourNet = T.gross - T.cut - T.depositLost
+      E.since = E.ah.first
+    else
+      E.hourNet = E.net
+    end
+    if E.ah.seconds >= 60 then E.perHour = round(E.hourNet / E.ah.hours) end
+  end
+  R.earners = E
+
+  -- Drains.
+  local D = { expired = 0, cancelled = 0, fees = 0 }
+  for _, f in ipairs(fails) do
+    local lost = num(f.depositLost) or 0
+    if f.kind == "cancelled" then D.cancelled = D.cancelled + lost else D.expired = D.expired + lost end
+    local fee = num(f.fee)
+    if fee and fee > 0 then D.fees = D.fees + fee end
+  end
+  D.total = D.expired + D.cancelled + D.fees
+  D.aging = RS.Aging(db, char, now, extra, { valueOf = valueOf, priceFn = opts.priceFn, nameOf = opts.nameOf })
+  R.drains = D
+
+  -- What to change this week.
+  local cand = {}
+  for _, r in ipairs(stop.rows) do
+    if r.weekly > 0 then
+      cand[#cand + 1] = { kind = r.action, label = r.label, itemID = r.itemID, itemName = r.itemName, link = r.link,
+        impact = r.weekly, perWeek = true, reason = r.reason }
+    end
+  end
+  for _, r in ipairs(D.aging.rows) do
+    local v = r.value or r.cost
+    if v > 0 then
+      cand[#cand + 1] = { kind = "aged", label = RS.ACTIONS.aged.label, itemID = r.itemID, itemName = r.itemName, link = r.link,
+        impact = v, perWeek = false, reason = string.format("%d held %d+ days (%s), %s %s", r.qty, math.floor(r.age / DAY),
+          r.sources, r.value and "worth" or "cost", U.CoinsShort(v)) }
+    end
+  end
+  table.sort(cand, function(a, b)
+    if a.impact ~= b.impact then return a.impact > b.impact end
+    return (a.itemName or "") < (b.itemName or "")
+  end)
+  R.changes = {}
+  for i = 1, math.min(RS.TOP_CHANGES, #cand) do R.changes[i] = cand[i] end
+  return R
+end
+
+-- Compute for the UI, cached per data version, filters and hour (shared and read-only).
+function RS.Cached(db, range, char, now, extra)
+  local key = table.concat({ "rs", tostring(type(range) == "table" and range.start or range), tostring(char),
+    tostring(extra and extra.search), tostring(extra and extra.house), tostring(extra and extra.ah),
+    tostring(extra and extra.tagMatch), tostring(math.floor(now / 3600)) }, "|")
+  return A.Data.Memo(db, key, function() return RS.Compute(db, range, char, now, extra) end)
+end
+
+-- Text of a change's impact: "1.2k/week" for a weekly saving, "1.2k" for stock value.
+function RS.ImpactText(c)
+  return U.CoinsShort(c.impact) .. (c.perWeek and "/week" or "")
+end
