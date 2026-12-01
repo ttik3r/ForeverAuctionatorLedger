@@ -31,6 +31,7 @@ local function defaults()
     loot = {},         -- { t, char, itemID, qty, source = "mob"|"node"|"container"|"item", sourceName }, see Ledger/Capture
     sessions = {},     -- { start, stop, seen, char, zones, played }, see Ledger/Capture
     crafts = {},       -- { t, char, recipeID, itemID, qty, reagents = {{itemID, qty}} }, see Ledger/Capture
+    ahVisits = {},     -- { t, stop, char, house, ah }: auction house open to close, see Ledger/Capture
     destroys = {},     -- { t, method = "de"|"mill"|"prospect", srcItemID, srcQty, results = {{itemID, qty}}, q?, il? }, see Ledger/Destroy
     owned = {},        -- [char] = { t, list = {{auctionID, itemID, qty, buyout, timeLeftSeconds, status}} }: last AH visit
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
@@ -76,7 +77,7 @@ end
 -- char key maps to the one known character whose name is that first name (or "First Surname") on a
 -- real realm; a bad house maps to the one known house of that faction. Ambiguous or unknown keys
 -- stay. Idempotent. Returns counts: { [list] = { char = n, house = n } }.
-local RECORD_LISTS = { "sales", "purchases", "failures", "other", "soldNotices", "pendingPurchase", "loot", "sessions", "crafts" }
+local RECORD_LISTS = { "sales", "purchases", "failures", "other", "soldNotices", "pendingPurchase", "loot", "sessions", "crafts", "ahVisits" }
 
 local function splitChar(k)
   if type(k) ~= "string" then return end
@@ -347,7 +348,7 @@ end
 -- safety is the copy taken before Reset, EraseRecords, a schema migration or a restore. Backups hold the
 -- record lists and settings, not the price candles, inventory, gold or recipe caches, so the file stays small.
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper", "loot", "sessions", "crafts", "destroys" }
+  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper", "loot", "sessions", "crafts", "destroys", "ahVisits" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)
