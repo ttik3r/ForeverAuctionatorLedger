@@ -8,7 +8,8 @@
 --     do the same as the buttons. Nothing runs on a timer: every search and every purchase starts from
 --     a click, key press or wheel tick, one purchase each. Each hit carries a trust score (Ledger/Trust.lua,
 --     reasons on hover); low-trust hits are hidden and kept off the buy list unless "Show risky" is on
---     (settings.sniperShowRisky);
+--     (settings.sniperShowRisky). Below the scan panel, the deals you bought through the Sniper and how
+--     they resold, per trust level of the hit (Ledger/Outcomes.lua calibration; top items on hover);
 --   * Restock: items you sell well that are short of the stock level and priced at or below a
 --     share of their market value (Ledger/Restock.lua), as an Auctionator shopping list;
 --   * Crafts: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
@@ -23,6 +24,7 @@ local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
 local EDITOR_H = 158
 local SCAN_H = 52
+local CALIB_H = 20
 local PCT_CHOICES = { 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95 }
 UI.SNIPER_PCT_CHOICES = PCT_CHOICES
 
@@ -325,6 +327,75 @@ function UI.CreateSniperPage(parent, ctx)
   scanMsg:SetPoint("RIGHT", riskyBtn, "LEFT", -12, 0)
   page.scanMsg = scanMsg
 
+  -- Calibration: what happened to the Sniper deals you bought, per trust level of the hit. Shows whether
+  -- the trust score works; hovering a level lists its top items.
+  local DOT = " \194\183 "
+  local calib = CreateFrame("Frame", nil, sn)
+  calib:SetPoint("TOPLEFT", scan, "BOTTOMLEFT", 0, -4)
+  calib:SetPoint("TOPRIGHT", scan, "BOTTOMRIGHT", 0, -4)
+  calib:SetHeight(CALIB_H)
+  page.calib = calib
+  local calibHead = S.Text(calib, S.FONT_SMALL, "LEFT", C.muted)
+  calibHead:SetPoint("LEFT", calib, "LEFT", 10, 0)
+  page.calibHead = calibHead
+  local function share(v) return v and string.format("%.0f%%", v * 100) or "-" end
+  local function vs(v) return v and string.format("%+.0f%%", v * 100) or "-" end
+  local function outcome(g)
+    local parts = { string.format("%d bought, %d resold", g.bought, g.sold) }
+    if g.stuck > 0 then parts[#parts + 1] = g.stuck .. " stuck" end
+    if g.pending > 0 then parts[#parts + 1] = g.pending .. " too recent" end
+    return table.concat(parts, ", ")
+  end
+  local calibCells = {}
+  page.calibCells = calibCells
+  local prevCell = calibHead
+  for _, lv in ipairs(A.Outcomes.LEVELS) do
+    local b = CreateFrame("Button", nil, calib)
+    b:SetHeight(CALIB_H)
+    b:SetPoint("LEFT", prevCell, "RIGHT", 14, 0)
+    b.fs = S.Text(b, S.FONT_SMALL, "LEFT")
+    b.fs:SetPoint("LEFT", b, "LEFT", 0, 0)
+    b.level = lv
+    b:SetScript("OnEnter", function(self)
+      local cal = page.calibration
+      if not (GameTooltip and cal) then return end
+      local g, info = cal.levels[lv], A.Trust.LEVELS[lv]
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+      GameTooltip:SetText(info.label .. " trust deals you bought", 1, 0.82, 0)
+      GameTooltip:AddLine(string.format("%d %s: %s units. Resold %s of the units old enough to judge (%d days).", g.lots,
+        g.lots == 1 and "deal" or "deals", outcome(g), share(g.share), A.Outcomes.STUCK_DAYS), 0.8, 0.8, 0.8, true)
+      if g.expected > 0 then
+        GameTooltip:AddLine(string.format("Realised %s vs expected %s on the resold units (%s).", U.CoinsShort(math.floor(g.realised + 0.5)),
+          U.CoinsShort(math.floor(g.expected + 0.5)), vs(g.vs)), 0.8, 0.8, 0.8, true)
+      end
+      for _, it in ipairs(g.top or {}) do
+        GameTooltip:AddLine(string.format("%s: %s%s", it.name or tostring(it.key), outcome(it), it.vs and (DOT .. vs(it.vs) .. " vs expected") or ""), 1, 1, 1, true)
+      end
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    calibCells[#calibCells + 1] = b
+    prevCell = b
+  end
+
+  function page:RefreshCalibration()
+    local cal = A.Outcomes.Calibration(A.DB.Get(), time())
+    self.calibration = cal
+    local d = cal.deals
+    if d.lots == 0 then
+      calibHead:SetText("Deals you bought: none yet. Sniper buys are followed to their resale here, by trust level.")
+      for _, b in ipairs(calibCells) do b:Hide() end
+      return
+    end
+    calibHead:SetText(string.format("Deals you bought: %d%sresold %s%srealised vs expected %s", d.lots, DOT, share(d.share), DOT, vs(d.vs)))
+    for _, b in ipairs(calibCells) do
+      local g, info = cal.levels[b.level], A.Trust.LEVELS[b.level]
+      b.fs:SetText(S.Color(info.label, info.color) .. S.Color(string.format(" %d%s%s%s%s", g.lots, DOT, share(g.share), DOT, vs(g.vs)), "muted"))
+      b:SetWidth(b.fs:GetStringWidth() + 4)
+      b:Show()
+    end
+  end
+
   -- Results table.
   local buying   -- the hit behind the pending commodity purchase
   local function pendingFor(h)
@@ -465,7 +536,7 @@ function UI.CreateSniperPage(parent, ctx)
         or "Single auction: Buy searches it again, a second press pays the buyout.", 0.6, 0.6, 0.6, true)
     end,
     emptyText = "" })
-  rlist.frame:SetPoint("TOPLEFT", scan, "BOTTOMLEFT", 0, -6)
+  rlist.frame:SetPoint("TOPLEFT", calib, "BOTTOMLEFT", 0, -2)
   rlist.frame:SetPoint("BOTTOMRIGHT", sn, "BOTTOMRIGHT", 0, 0)
   page.rlist = rlist
   -- Wheel over the results: with wheel buying on (settings.sniperWheel, default on) a tick is one
@@ -565,6 +636,7 @@ function UI.CreateSniperPage(parent, ctx)
     local rows = self:EditorRows()
     self.entries = rows
     elist:SetRows(rows)
+    self:RefreshCalibration()
     self:RefreshScan()
   end
 
