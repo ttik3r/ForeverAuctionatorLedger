@@ -47,15 +47,18 @@ return function(A, eq, fresh, NOW)
   cfg.lines.verdict = "off"
   eq(has(T.BuildLines(S, nil, cfg, true, NOW)), false, "off hides it")
 
-  -- ## Vendor price wrapper: Auctionator first, GetItemInfo sellPrice second
+  -- ## Vendor price wrapper: the client's sellPrice when known, else Auctionator
   local H = A.History
   eq(H.VendorPrice(100, nil), nil, "no source, no price")
   local saveA, saveGI = Auctionator, GetItemInfo
   GetItemInfo = function() return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 777 end
   eq(H.VendorPrice(100, nil), 777, "GetItemInfo fallback")
   Auctionator = { API = { v1 = { GetVendorPriceByItemID = function(_, id) return id == 100 and 5000 or nil end } } }
-  eq(H.VendorPrice(100, nil), 5000, "Auctionator price first")
-  eq(H.VendorPrice(101, nil), 777, "falls back when Auctionator has none")
+  eq(H.VendorPrice(100, nil), 777, "the client's sell price decides when known")
+  GetItemInfo = function() return nil end
+  eq(H.VendorPrice(100, nil), 5000, "Auctionator fills in when the client has no sell price")
+  GetItemInfo = function() return "Thing", nil, nil, nil, nil, nil, nil, nil, nil, nil, 0 end
+  eq(H.VendorPrice(100, nil), nil, "a sell price of 0 is no vendor price, whatever Auctionator has")
   Auctionator, GetItemInfo = saveA, saveGI
 
   -- ## SellAdvisor.Evaluate end to end: deposit learned from the posting, own sell chance, cached helpers

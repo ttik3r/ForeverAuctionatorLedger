@@ -259,6 +259,58 @@ return function(A, eq, fresh, NOW)
     REC.Reset()
   end)
 
+  case("8. items with no sell price are never a vendor option", function()
+    fresh()
+    local H, SA = A.History, A.SellAdvisor
+    local rawAuc, rawGI, rawAfter = Auctionator, GetItemInfo, SA.after
+    local rawCurrent, rawByKey, rawHistory = H.Current, H.PriceByKey, H.History
+    C_Item = nil
+    -- Auctionator's vendor price for Blinding Powder (5530) is what a merchant charges for it; the client
+    -- says it sells for nothing. Linen (2589) sells for 13. 9999 is uncached, flagged hasNoValue in the bag.
+    Auctionator = { API = { v1 = {
+      GetAuctionPriceByItemID = function(_, id) return ({ [5530] = 20, [2589] = 5, [9999] = 8 })[id] end,
+      GetVendorPriceByItemID = function(_, id) return ({ [5530] = 2500, [9999] = 100 })[id] end,
+    } } }
+    local sells = { [5530] = { "Blinding Powder", 0 }, [2589] = { "Linen Cloth", 13 } }
+    function GetItemInfo(x)
+      local id = type(x) == "number" and x or tonumber(tostring(x):match("item:(%d+)"))
+      local e = sells[id]
+      if e then return e[1], nil, 1, 1, 1, nil, nil, 20, nil, nil, e[2] end
+    end
+    H.Current = function(id) return Auctionator.API.v1.GetAuctionPriceByItemID(nil, id) end
+    H.PriceByKey = function() return nil end
+    H.History = function() return {} end
+    eq(H.VendorPrice(5530), nil, "no sell price: no vendor price, whatever Auctionator has")
+    eq(H.VendorPrice(2589), 13, "client sell price")
+    eq(H.VendorPrice(9999), 100, "uncached item: Auctionator fills in")
+    local db = A.DB.Get()
+    local v = SA.Evaluate({ itemID = 5530 }, SA.Context(db, NOW, "faction"))
+    eq(v and v.best, "ah", "Blinding Powder: AH, not vendor"); eq(v and v.options.vendor, nil, "Blinding Powder: no vendor option")
+    eq(v and v.runner, nil, "Blinding Powder: no vendor runner-up")
+    local tip = SA.ForItem({ itemID = 5530, flags = {} }, NOW)
+    eq(tip and tip.best, "ah", "tooltip verdict is not vendor")
+    eq(SA.Evaluate({ itemID = 2589 }, SA.Context(db, NOW, "faction")).best, "vendor", "a sellable item still vendors")
+    -- Bags tab: no vendor group entry for unsellable items
+    local queue = {}
+    SA.after = function(_, fn) queue[#queue + 1] = fn end
+    local bag = {
+      { itemID = 5530, stackCount = 20, hyperlink = "|Hitem:5530|h[Blinding Powder]|h", hasNoValue = true },
+      { itemID = 2589, stackCount = 4, hyperlink = "|Hitem:2589|h[Linen Cloth]|h" },
+      { itemID = 9999, stackCount = 1, hyperlink = "|Hitem:9999|h[Keepsake]|h", hasNoValue = true },
+    }
+    C_Container = { GetContainerNumSlots = function(b) return b == 0 and #bag or 0 end,
+      GetContainerItemInfo = function(b, s) return b == 0 and bag[s] or nil end }
+    SA.Scan()
+    while #queue > 0 do table.remove(queue, 1)() end
+    local R, where = SA.state.result, {}
+    for _, g in ipairs(R and R.groups or {}) do for _, it in ipairs(g.items) do where[it.itemID] = g.action end end
+    eq(where[5530], "ah", "bags: Blinding Powder grouped for the AH")
+    eq(where[9999], "ah", "bags: hasNoValue item is never a vendor sale")
+    eq(where[2589], "vendor", "bags: linen still sells to a vendor")
+    Auctionator, GetItemInfo, SA.after = rawAuc, rawGI, rawAfter
+    H.Current, H.PriceByKey, H.History = rawCurrent, rawByKey, rawHistory
+  end)
+
   GetInboxNumItems, GetInboxHeaderInfo, GetInboxInvoiceInfo, GetInboxItemLink, C_Mail, C_Item,
     C_AuctionHouse, C_Container, hooksecurefunc, GetTime = unpack(saved, 1, 10)
   fresh()
