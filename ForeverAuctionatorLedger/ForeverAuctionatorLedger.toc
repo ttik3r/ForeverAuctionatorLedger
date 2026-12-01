@@ -36,6 +36,7 @@ Source/Integration/Mastercraft.lua
 Source/Ledger/Rate.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/Verdict.lua
+Source/Ledger/SellAdvisor.lua
 Source/Ledger/CraftStats.lua
 Source/Ledger/API.lua
 Source/Ledger/Export.lua

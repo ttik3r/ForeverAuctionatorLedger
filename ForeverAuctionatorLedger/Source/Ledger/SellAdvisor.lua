@@ -1,0 +1,326 @@
+-- Bag sell advisor (AHL-63): gathers the inputs of the sell verdict (Ledger/Verdict.lua: AH, vendor or
+-- disenchant, net per unit) for the item tooltip and for the bag list of the Auction House panel. Never
+-- posts, sells or destroys anything.
+--   market   Market.ValueOf (home value; Auctionator through the adapter)
+--   cut      U.Cut of the AH you are at (faction when none is open)
+--   vendor   History.VendorPrice (Auctionator, else the client's sell price)
+--   deposit  learned from your newest posting of the item (Verdict.LearnedDeposits), scaled to the AH
+--            and that posting's duration, else the Forever formula for a 24 h post
+--   chance   SellChance.Chance for that duration at that AH; the prior when you never posted the item
+--   de       ItemStats.Destroy (measured disenchants, else Auctionator's value); a candidate only when
+--            a character is known to disenchant (db.canDE[char])
+-- Soulbound, quest and openable items (lockboxes, junkboxes, clams) are skipped. The bag list is
+-- built in batches across frames and rebuilt debounced. TooltipFlags, SkipReason, CanDisenchant and
+-- Group are pure (tested offline).
+local A = AHLedger
+local U = A.Util
+local SA = {}
+A.SellAdvisor = SA
+
+SA.DISENCHANT_SPELL = 13262
+SA.QUEST_CLASS = 12 -- Enum.ItemClass.Questitem
+SA.BATCH = 4        -- bag slots read or items priced per frame (pricing reads the item's records)
+SA.DEBOUNCE = 1.0   -- seconds of bag quiet before the list is rebuilt
+
+SA.ACTIONS = { "ah", "vendor", "de" } -- list order
+SA.LABEL = { ah = "AH", vendor = "Vendor", de = "Disenchant" }
+SA.SHORT = { ah = "AH", vendor = "vendor", de = "DE" }
+SA.GROUP_LABEL = { ah = "Post on the AH", vendor = "Sell to a vendor", de = "Disenchant" }
+SA.COLOR = { ah = "|cffffd100", vendor = "|cffd0d0d0", de = "|cffa335ee" }
+
+-- ## Item filters -----------------------------------------------------------------------
+
+local function readable(v) return not issecretvalue or not issecretvalue(v) end
+
+-- Flags from an item tooltip's text lines (TooltipData { lines = { { leftText } } } or an array of
+-- strings): { bound, quest, openable }. Secret strings are skipped.
+function SA.TooltipFlags(data)
+  local f = {}
+  local lines = type(data) == "table" and (data.lines or data) or nil
+  if type(lines) ~= "table" then return f end
+  local bound = { [ITEM_SOULBOUND or "Soulbound"] = true, [ITEM_ACCOUNTBOUND or "Account Bound"] = true,
+    [ITEM_BNETACCOUNTBOUND or "Battle.net Account Bound"] = true }
+  local quest = ITEM_BIND_QUEST or "Quest Item"
+  local open, locked = ITEM_OPENABLE or "<Right Click to Open>", LOCKED or "Locked"
+  for _, l in ipairs(lines) do
+    local t = type(l) == "table" and l.leftText or l
+    if readable(t) and type(t) == "string" then
+      if bound[t] then f.bound = true
+      elseif t == quest then f.quest = true
+      elseif t == open or t == locked then f.openable = true end
+    end
+  end
+  return f
+end
+
+-- Why an item is left out ("soulbound" | "quest" | "openable") or nil.
+-- it = { bound, quest, openable, classID }.
+function SA.SkipReason(it)
+  if it.bound then return "soulbound" end
+  if it.quest or it.classID == SA.QUEST_CLASS then return "quest" end
+  if it.openable then return "openable" end
+  return nil
+end
+
+local function classOf(itemID)
+  local SM = A.StatsMore
+  if SM and SM.ClassOf then return (SM.ClassOf(itemID)) end
+  return nil
+end
+
+-- ## Who can disenchant -------------------------------------------------------------------
+
+-- Can the current character disenchant? true / false, nil when the spell API is missing.
+function SA.KnowsDisenchant()
+  for _, fn in ipairs({ IsPlayerSpell, IsSpellKnown }) do
+    if type(fn) == "function" then
+      local ok, v = pcall(fn, SA.DISENCHANT_SPELL)
+      if ok and type(v) == "boolean" then return v end
+    end
+  end
+  return nil
+end
+
+-- Store the current character's ability in db.canDE[char].
+function SA.RecordAbility()
+  if not A.DB.ready then return end
+  local v = SA.KnowsDisenchant()
+  if v == nil then return end
+  local db = A.DB.Get()
+  db.canDE = db.canDE or {}
+  db.canDE[U.Char()] = v
+end
+
+-- Some character can disenchant: true; every known character checked and none can: false; else nil.
+function SA.CanDisenchant(db)
+  local known = db.canDE or {}
+  local any = false
+  for _, v in pairs(known) do
+    if v then return true end
+    any = true
+  end
+  if not any then return nil end
+  for c in pairs(db.inv or {}) do if known[c] == nil then return nil end end
+  return false
+end
+
+-- ## Verdict inputs -----------------------------------------------------------------------
+
+-- Shared inputs of one pass: { db, now, ah, cut, canDE, deposits }. ah defaults to the open AH.
+function SA.Context(db, now, ah)
+  if ah == nil then ah = U.AH() end
+  local V = A.Verdict
+  local deposits = A.ItemStats.Cached("sa|dep", now, function() return V.LearnedDeposits(db.postings) end)
+  return { db = db, now = now, ah = ah, cut = U.Cut(ah), canDE = SA.CanDisenchant(db), deposits = deposits }
+end
+
+-- Verdict.Compute result for one item = { itemID, link, name } (plus canDE and duration), or nil.
+function SA.Evaluate(item, ctx)
+  local H, V = A.History, A.Verdict
+  local id = item.itemID
+  local vendor = H and H.VendorPrice(id, item.link) or nil
+  local key = (H and H.DBKeyForItem(item.link or id)) or (id and tostring(id))
+  local value = key and A.Market.ValueOf(key, ctx.now, ctx.db)
+  local learned = id and ctx.deposits[id]
+  local duration = learned and learned.duration or V.DEFAULT_DURATION
+  local deposit, dsrc = V.Deposit(learned, vendor, duration, ctx.ah)
+  local chance
+  if A.SellChance and id then
+    local c = A.SellChance.Chance(id, { db = ctx.db, now = ctx.now, hours = V.DURATION_HOURS[duration], ah = ctx.ah })
+    if c.confidence ~= "inferred" then chance = c.chance end
+  end
+  local d = A.ItemStats.Destroy({ itemID = id, link = item.link, name = item.name }, ctx.now)
+  local r = V.Compute({ market = value and value.value, vendor = vendor, de = d and d.de, canDE = ctx.canDE,
+    deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = chance, cut = ctx.cut })
+  if r then r.canDE, r.duration = ctx.canDE, duration end
+  return r
+end
+
+-- Tooltip verdict for an item (cached a few seconds), or nil when skipped or worthless.
+-- item = { itemID, link, name, flags = SA.TooltipFlags result }.
+function SA.ForItem(item, now)
+  if not item.itemID then return nil end
+  local f = item.flags or {}
+  if SA.SkipReason({ bound = f.bound, quest = f.quest, openable = f.openable, classID = classOf(item.itemID) }) then
+    return nil
+  end
+  local db = A.DB.Get()
+  local ah = U.AH()
+  local key = "sa|" .. A.ItemStats.ItemKey(item) .. "|" .. tostring(ah)
+  return A.ItemStats.Cached(key, now, function() return SA.Evaluate(item, SA.Context(db, now, ah)) or false end) or nil
+end
+
+-- ## Bag list ---------------------------------------------------------------------------
+
+-- items: array of { itemID, count, verdict }. Returns { groups = { { action, label, items, total, count } }
+-- in SA.ACTIONS order (empty ones left out, items by total desc), total, unpriced }. item.total = net x count.
+function SA.Group(items)
+  local by = {}
+  for _, a in ipairs(SA.ACTIONS) do by[a] = { action = a, label = SA.GROUP_LABEL[a], items = {}, total = 0, count = 0 } end
+  local R = { groups = {}, total = 0, unpriced = 0 }
+  for _, it in ipairs(items) do
+    local v = it.verdict
+    if v then
+      local g = by[v.best]
+      it.total = v.net * (it.count or 1)
+      g.items[#g.items + 1] = it
+      g.total, g.count = g.total + it.total, g.count + (it.count or 1)
+      R.total = R.total + it.total
+    else
+      R.unpriced = R.unpriced + 1
+    end
+  end
+  for _, a in ipairs(SA.ACTIONS) do
+    local g = by[a]
+    if #g.items > 0 then
+      table.sort(g.items, function(x, y)
+        if x.total ~= y.total then return x.total > y.total end
+        return (x.itemID or 0) < (y.itemID or 0)
+      end)
+      R.groups[#R.groups + 1] = g
+    end
+  end
+  return R
+end
+
+-- Container API: modern C_Container, else the old globals (positional returns).
+local function containerApi()
+  local C = C_Container
+  if C and C.GetContainerNumSlots and C.GetContainerItemInfo then
+    return { numSlots = C.GetContainerNumSlots, info = C.GetContainerItemInfo, modern = true,
+      quest = C.GetContainerItemQuestInfo }
+  end
+  if GetContainerNumSlots and GetContainerItemInfo then
+    return { numSlots = GetContainerNumSlots, info = GetContainerItemInfo, quest = GetContainerItemQuestInfo }
+  end
+  return nil
+end
+
+-- One bag slot: { itemID, link, count, bound, quest, openable, noValue, classID, bag, slot } or nil.
+function SA.ReadSlot(api, bag, slot)
+  local e
+  if api.modern then
+    local ok, v = pcall(api.info, bag, slot)
+    if not ok or type(v) ~= "table" then return nil end
+    e = { itemID = v.itemID, link = v.hyperlink, count = v.stackCount or 1, bound = v.isBound == true,
+      openable = v.hasLoot == true, noValue = v.hasNoValue == true }
+  else
+    local ok, tex, count, _, _, _, lootable, link, _, noValue, itemID = pcall(api.info, bag, slot)
+    if not ok or (tex == nil and link == nil) then return nil end
+    e = { itemID = itemID or (type(link) == "string" and U.ItemIDFromLink(link)) or nil, link = link,
+      count = count or 1, openable = lootable == true, noValue = noValue == true }
+  end
+  if type(e.itemID) ~= "number" then return nil end
+  if type(e.link) ~= "string" or not readable(e.link) then e.link = nil end
+  if api.quest then
+    local ok, q = pcall(api.quest, bag, slot)
+    if ok then
+      if type(q) == "table" then e.quest = q.isQuestItem == true or q.questID ~= nil
+      elseif q then e.quest = true end
+    end
+  end
+  if C_TooltipInfo and C_TooltipInfo.GetBagItem then
+    local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
+    if ok then
+      local f = SA.TooltipFlags(data)
+      e.bound = e.bound or f.bound
+      e.quest = e.quest or f.quest
+      e.openable = e.openable or f.openable
+    end
+  end
+  e.classID = classOf(e.itemID)
+  e.bag, e.slot = bag, slot
+  return e
+end
+
+SA.state = { running = false, pending = false, timer = false, result = nil }
+SA.listeners = {}
+
+function SA.after(sec, fn)
+  if C_Timer and C_Timer.After then C_Timer.After(sec, fn) else fn() end
+end
+
+-- fn(result) after every finished bag pass.
+function SA.Subscribe(fn) SA.listeners[#SA.listeners + 1] = fn end
+
+-- Read and price the current character's bags, SA.BATCH slots or items per frame. A request while a
+-- pass runs queues exactly one more pass. Result (SA.state.result): SA.Group plus
+-- skipped = { count, soulbound, quest, openable }, t, ah. Returns false when it cannot run.
+function SA.Scan()
+  local st = SA.state
+  if not A.DB.ready then return false end
+  if st.running then st.pending = true; return true end
+  local api = containerApi()
+  if not api then return false end
+  st.running = true
+  local slots = {}
+  local bags = A.InventoryRecorder and A.InventoryRecorder.BagIDs() or { 0, 1, 2, 3, 4 }
+  for _, bag in ipairs(bags) do
+    local ok, n = pcall(api.numSlots, bag)
+    if ok and type(n) == "number" then for s = 1, n do slots[#slots + 1] = { bag, s } end end
+  end
+  local db, now = A.DB.Get(), time()
+  local ctx = SA.Context(db, now)
+  local byId, order, skipped = {}, {}, { count = 0 }
+  local i, j = 1, 1
+  local function finish()
+    local R = SA.Group(order)
+    R.skipped, R.t, R.ah = skipped, now, ctx.ah
+    st.result, st.running = R, false
+    for _, fn in ipairs(SA.listeners) do pcall(fn, R) end
+    if st.pending then st.pending = false; SA.Scan() end
+  end
+  local function step()
+    local n = 0
+    while n < SA.BATCH and i <= #slots do
+      local e = SA.ReadSlot(api, slots[i][1], slots[i][2])
+      i, n = i + 1, n + 1
+      if e then
+        local why = SA.SkipReason(e)
+        if why then
+          skipped[why] = (skipped[why] or 0) + 1
+          skipped.count = skipped.count + 1
+        elseif byId[e.itemID] then
+          byId[e.itemID].count = byId[e.itemID].count + e.count
+        else
+          local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot }
+          byId[e.itemID] = it
+          order[#order + 1] = it
+        end
+      end
+    end
+    while n < SA.BATCH and i > #slots and j <= #order do
+      local it = order[j]
+      j, n = j + 1, n + 1
+      local ok, v = pcall(SA.Evaluate, it, ctx)
+      it.verdict = ok and v or nil
+    end
+    if i > #slots and j > #order then finish() else SA.after(0, step) end
+  end
+  SA.after(0, step)
+  return true
+end
+
+-- Debounced rebuild: one pass SA.DEBOUNCE seconds after the last request of a burst.
+function SA.Request()
+  local st = SA.state
+  st.dirty = true
+  if st.timer then return end
+  st.timer = true
+  local function fire()
+    if st.dirty then
+      st.dirty = false
+      SA.after(SA.DEBOUNCE, fire)
+      return
+    end
+    st.timer = false
+    SA.Scan()
+  end
+  st.dirty = false
+  SA.after(SA.DEBOUNCE, fire)
+end
+
+A.Events.Register("PLAYER_LOGIN", function() SA.RecordAbility() end)
+A.Events.Register("SPELLS_CHANGED", function() SA.RecordAbility() end)
+A.Events.Register("SKILL_LINES_CHANGED", function() SA.RecordAbility() end)
+A.OnReady(SA.RecordAbility)

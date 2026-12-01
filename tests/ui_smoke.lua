@@ -1417,6 +1417,47 @@ do
     check(st.ahPanel == nil and st.showTab == nil, "showTab=true not dropped")
   end
 end
+
+-- AH panel Bags tab: bag items grouped by best way to sell, with totals; rebuilt once a bag burst settles
+do
+  local panel = A.UI.AHPanelFrame()
+  local oldC, oldV = C_Container, Auctionator.API.v1.GetVendorPriceByItemID
+  local slots = {
+    { itemID = 2589, stackCount = 20, hyperlink = "|cffffffff|Hitem:2589::::::::|h[Linen Cloth]|h|r" },
+    { itemID = 2934, stackCount = 5, hyperlink = "|cff9d9d9d|Hitem:2934::::::::|h[Ruined Leather Scraps]|h|r" },
+    { itemID = 6731, stackCount = 1, isBound = true },
+    { itemID = 4306, stackCount = 1, hasLoot = true },
+  }
+  C_Container = { GetContainerNumSlots = function(b) return b == 0 and #slots or 0 end,
+    GetContainerItemInfo = function(b, s) return b == 0 and slots[s] or nil end }
+  Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) return ({ [2589] = 10, [2934] = 500 })[id] end
+  check(panel and panel:IsShown(), "AH panel not shown for the Bags tab")
+  if panel and panel:IsShown() then
+    click(panel.tabs[3], "AH panel Bags tab")
+    tickSeconds(1)
+    checkNoErrors("ah panel bags")
+    check(panel.bags:IsShown() and not panel.list:IsShown(), "Bags tab not shown")
+    local R = A.SellAdvisor.state.result
+    check(R and #R.groups == 2 and R.groups[1].action == "ah" and R.groups[2].action == "vendor", "bag list groups")
+    check(R and R.skipped.soulbound == 1 and R.skipped.openable == 1, "bound and openable bag items not skipped")
+    local txt = visibleTexts()
+    check(txt:find("Post on the AH", 1, true) and txt:find("Sell to a vendor", 1, true), "bag group headers not drawn")
+    local drawn = false
+    for _, r in ipairs(panel.bags.rows) do
+      if r:IsShown() and R and r.amount:GetText():find(A.Util.CoinsShort(R.groups[2].total), 1, true) then drawn = true end
+    end
+    check(drawn, "vendor group total not drawn")
+    for _ = 1, 20 do PG.fireEvent("BAG_UPDATE", 0) end
+    tickSeconds(0.5)
+    check(A.SellAdvisor.state.result == R, "bag list rebuilt before the bag burst settled")
+    tickSeconds(3)
+    check(A.SellAdvisor.state.result ~= R, "bag change did not rebuild the list")
+    checkNoErrors("ah panel bags rebuild")
+    click(panel.tabs[1], "AH panel Recent tab")
+    check(panel.list:IsShown() and not panel.bags:IsShown(), "Recent tab not restored")
+  end
+  C_Container, Auctionator.API.v1.GetVendorPriceByItemID = oldC, oldV
+end
 PG.setMode("standalone")
 check(win:IsShown() and not AuctionHouseFrame:IsShown() and not A.UI.AHPanelFrame():IsShown(), "switching back to standalone failed")
 checkNoErrors("end")
