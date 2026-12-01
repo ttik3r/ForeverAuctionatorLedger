@@ -16,13 +16,10 @@ local function pctText(v) return v and string.format("%.0f%%", v * 100) or "-" e
 local function rgb(c) return c[1], c[2], c[3] end
 
 -- One "1. Vendor it  Item  reason" line with the impact on the right. Click opens the item in Market.
-local function changeRow(parent, y, onClick)
+local function changeRow(parent, onClick)
   local r = CreateFrame("Button", nil, parent)
-  r:SetHeight(CHANGE_H)
-  r:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
-  r:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -y)
   r:SetHighlightTexture(WHITE, "ADD")
-  r:GetHighlightTexture():SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4])
+  S.SetColor(r:GetHighlightTexture(), C.hi)
   r.impact = S.Text(r, S.FONT_SMALL, "RIGHT")
   r.impact:SetPoint("RIGHT", r, "RIGHT", -4, 0)
   r.impact:SetWidth(110)
@@ -64,16 +61,14 @@ function UI.BuildResults(page, ctx, section, H)
   -- ## What to change this week
   H.subheading(rs, "What to change this week", 0, 0)
   rs.changes = {}
-  for i = 1, CHANGE_ROWS do rs.changes[i] = changeRow(rs, 22 + (i - 1) * CHANGE_H, H.openMarket) end
+  for i = 1, CHANGE_ROWS do rs.changes[i] = changeRow(rs, H.openMarket) end
   local noChange = S.Text(rs, S.FONT_SMALL, "LEFT", C.dim)
   noChange:SetPoint("TOPLEFT", rs, "TOPLEFT", 4, -26)
   noChange:SetText("Nothing to change: no item lost deposits in this range and no stock is aging.")
 
-  -- ## Stop posting
-  local stopY = 22 + CHANGE_ROWS * CHANGE_H + 10
-  H.subheading(rs, "Stop posting", 0, stopY)
+  -- ## Stop posting (placed with the rows below by place(): row heights follow the theme, Skin.RowH)
+  local stopHead = H.subheading(rs, "Stop posting", 0, 0)
   local stopSum = S.Text(rs, S.FONT_SMALL, "RIGHT", C.muted)
-  stopSum:SetPoint("TOPRIGHT", rs, "TOPRIGHT", -2, -(stopY + 2))
   local function actionText(r)
     local act = A.Results.ACTIONS[r.action]
     return S.Color(r.label, act and act.color or "text")
@@ -99,19 +94,11 @@ function UI.BuildResults(page, ctx, section, H)
       sideLine("Sell-thru at 24 h", r.long); sideLine("Sell-thru at 2 h / 8 h", r.short)
       sideLine("Sell-thru at or under market", r.under); sideLine("Sell-thru above market", r.above)
     end })
-  stopList.frame:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -(stopY + 22))
-  stopList.frame:SetPoint("TOPRIGHT", rs, "TOPRIGHT", 0, -(stopY + 22))
-  stopList.frame:SetHeight(24 + STOP_ROWS * STOP_ROW_H)
   rs.stopList = stopList
 
   -- ## Best earners (left) and drains (right)
-  local lowY = stopY + 22 + 24 + STOP_ROWS * STOP_ROW_H + 10
   local earn = CreateFrame("Frame", nil, rs)
-  earn:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -lowY)
-  earn:SetPoint("BOTTOMRIGHT", rs, "BOTTOM", -8, 0)
   local drain = CreateFrame("Frame", nil, rs)
-  drain:SetPoint("TOPLEFT", rs, "TOP", 8, -lowY)
-  drain:SetPoint("BOTTOMRIGHT", rs, "BOTTOMRIGHT", 0, 0)
 
   H.subheading(earn, "Best earners", 0, 0)
   local earnSum = S.Text(earn, S.FONT_SMALL, "LEFT")
@@ -147,6 +134,44 @@ function UI.BuildResults(page, ctx, section, H)
   buckets:SetPoint("TOPLEFT", drain, "TOPLEFT", 2, -(kvEnd + 4))
   buckets:SetPoint("RIGHT", drain, "RIGHT", -2, 0)
   buckets:SetWordWrap(true)
+
+  -- Rows at the theme's heights (Skin.RowH). The stop list shows up to STOP_ROWS rows (it scrolls), fewer
+  -- when the section is too short for it and the drains below.
+  local function place()
+    local ch = S.RowH(CHANGE_H, S.Fonts.small)
+    for i, r in ipairs(rs.changes) do
+      r:SetHeight(ch)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -(22 + (i - 1) * ch))
+      r:SetPoint("TOPRIGHT", rs, "TOPRIGHT", 0, -(22 + (i - 1) * ch))
+    end
+    local stopY = 22 + CHANGE_ROWS * ch + 10
+    stopHead:ClearAllPoints()
+    stopHead:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -stopY)
+    stopSum:ClearAllPoints()
+    stopSum:SetPoint("TOPRIGHT", rs, "TOPRIGHT", -2, -(stopY + 2))
+    local H0, drainNeed = rs:GetHeight() or 0, kvEnd + 4 + 28
+    local rows = STOP_ROWS
+    if H0 > 0 then
+      local room = H0 - (stopY + 22 + stopList.headerH + 6 + 10) - drainNeed
+      rows = math.max(2, math.min(STOP_ROWS, math.floor(room / stopList.rowH)))
+    end
+    local stopH = stopList.headerH + rows * stopList.rowH + 6 -- the list's content sits 3 px inside top and bottom
+    stopList.frame:ClearAllPoints()
+    stopList.frame:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -(stopY + 22))
+    stopList.frame:SetPoint("TOPRIGHT", rs, "TOPRIGHT", 0, -(stopY + 22))
+    stopList.frame:SetHeight(stopH)
+    local lowY = stopY + 22 + stopH + 10
+    earn:ClearAllPoints()
+    earn:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -lowY)
+    earn:SetPoint("BOTTOMRIGHT", rs, "BOTTOM", -8, 0)
+    drain:ClearAllPoints()
+    drain:SetPoint("TOPLEFT", rs, "TOP", 8, -lowY)
+    drain:SetPoint("BOTTOMRIGHT", rs, "BOTTOMRIGHT", 0, 0)
+  end
+  place()
+  S.OnRelayout(place)
+  rs:HookScript("OnSizeChanged", place)
   -- Hover the aging rows for the oldest stock.
   for _, k in ipairs({ "agedCost", "agedValue" }) do
     local r = kv[k]
