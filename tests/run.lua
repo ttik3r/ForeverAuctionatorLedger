@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/CraftStats", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/CraftStats", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/MailExpiry", "Recorder/OtherGold", "Recorder/Capture", "Recorder/Destroy", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1798,14 +1798,14 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(st.empty, false, "stats not empty")
 
   -- section list, headlines, waterfall
-  eq(#A.Stats.SECTIONS, 20, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
+  eq(#A.Stats.SECTIONS, 21, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
   for _, old in ipairs({ "weekday", "hour", "besttimes" }) do eq(A.Stats.SectionKey(old), "timing", "old stats key " .. old .. " opens timing") end
   do
     local order, headers = {}, {}
     for _, e in ipairs(A.Stats.ListEntries()) do
       if e.header then headers[#headers + 1] = e.header; order[#order + 1] = "#" .. e.header else order[#order + 1] = e.section.key end
     end
-    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,listings,tts,durations,timing,#Items,items,perday,flips,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
+    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,results,listings,tts,durations,timing,#Items,items,perday,flips,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
     eq(table.concat(headers, ","), "Money,Selling,Items,More", "stats group headers")
   end
   eq(A.Stats.SectionKey("nope"), "overview", "unknown stats section becomes overview"); eq(A.Stats.SectionKey(nil), "overview", "no stats section is overview")
@@ -2156,6 +2156,7 @@ dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/cost_rate.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_loop.lua")(A, eq, fresh, NOW)
+dofile("tests/results.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
