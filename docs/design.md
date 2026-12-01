@@ -3,7 +3,7 @@
 Auctionator plugin for WoW: Forever (Interface 16001). Tracks what you actually earn on the AH, then uses that history to find deals and suggest what to sell. Background in `research.md`.
 
 ## Rules
-- Auctionator is a required dependency and the only price source. No AH scanning of our own.
+- Auctionator is a required dependency and the only price source. We never issue AH scans (`ReplicateItems` or search loops); we only read data Auctionator's scans or the user's searches already loaded (see Passive scan tap).
 - Call Auctionator only through `Auctionator.API.v1` (wrapped in `pcall`), and keep any internal use (row templates, EventBus) in `Source/Integration/`.
 - Never copy Auctionator code (All Rights Reserved). Journalator, Collectionator, PointBlankSniper and LibAHTab are MIT and fine to learn from.
 - UI looks like Classic WoW and Auctionator: Blizzard frame templates, Auctionator-style result lists.
@@ -205,6 +205,14 @@ Everything that rescans the records is cached per data version; benchmark number
 - `Query.Activity(db, range, char, now, extra, limit)` returns only the newest `limit` events (`Query.FilterNewest` walks each list from its newest end, extending through equal times). The AH panel asks for as many rows as it shows, the Desk for 100.
 - Restock: `Sniper.RestockCandidates` takes sold and lost units per item from one pass (`ItemStats.SoldLostByItem`) instead of a `Compute` per item.
 - Tests: `tests/perf.lua` asserts these with field-read counters on scaled data (no wall-clock times); `scripts/bench.lua` runs the full-size synthetic year and exits 1 when RefreshAHPanel >= 100 ms, Q.Items all >= 1 s or RestockCandidates >= 2 s.
+
+## Passive scan tap (AHL-73, planned)
+Auctionator's price DB keeps one "last seen min" per item and fires `RegisterForDBUpdate` on every browse batch, so a one-item search or a bait listing can set a day's candle, and it never separates Blackwater. The tap reads the listings a full scan already loaded, without scanning:
+- Gate: AHLedgerProbe (AHL-2) confirms on 1.60.1 that `REPLICATE_ITEM_LIST_UPDATE` fires and `GetNumReplicateItems` / `GetReplicateItemInfo` return listings to another addon after Auctionator's full scan. If not, drop the tap and tag full scans through Auctionator's `FullScan` / `IncrementalScan` completion instead.
+- Listen only. Never call `ReplicateItems`: its cooldown is shared, so our call would block Auctionator's scan.
+- Per full scan, store a digest per item: min buyout per unit, total quantity, quantity by time-left band, listing count. No raw listings. Keyed by ruleset and AH (faction / Blackwater latch), batched across frames, last N digests per AH kept.
+- Candles: full-scan samples set the day; partial samples (searches) only fill days with no full scan, marked `src=p`.
+- Scan-diff sell rate: quantity gone between two scans 5 min to 12 h apart, skipping bands that could have expired; feeds the sale-rate prior and the Sniper Trust score (AHL-61).
 
 ## UI v2: Trading desk (chosen 2026-11-29)
 Blizzard window frame and buttons outside (native feel); our own skin inside.

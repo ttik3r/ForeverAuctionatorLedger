@@ -37,7 +37,7 @@ About 45 gold/AH addons; ~10 Forever ones updated in the last week. TSM has no c
 | ForeverGold | 63K | Closest rival: real-gold P/L per item, cost basis, ROI, sell-through, gold by source/zone; no AH scan |
 | AHledger | 46K | Crowd-sourced prices via desktop app, watchlist alerts |
 | auxForever | 45K | aux port, filter builder, price-rise safeguard |
-| Forever Profiteer | 14K | Desktop app, Blizzard API prices, deal trust score, gold/kill |
+| Forever Profiteer | 19.5K (1 Dec, v0.6.6) | Replacement AH window plus gold dashboard; desktop app with hourly Blizzard-API prices for every Forever AH, 14-day history, drop rates; flips/snipe with Trust score, bag selling, DE, leveling, gathering routes |
 | Forever Ledger | 12K | Valuation, buy queue under spend cap, crafts ranked by gold/hour, account sync |
 | Auction Flip, ForeverFlip | 9K, 1K | Budget-ranked buy list; live re-search before buy, Est./day, sell chance |
 | Journalator | 763K | Raw ledger, CSV; Forever status unclear (open issues #128, #131) |
@@ -67,6 +67,57 @@ Read through the Arctic Shift archive API (reddit.com blocks bots). r/woweconomy
 - Gold per hour comes up as a question; nobody points to a tracker (`1y0cmno`).
 - Distrust of the TSM desktop app (malware warning thread `1xlakyw`) and loud "vibe-coded" backlash against new addons: provenance and an honest author page matter.
 - More competitors named: Blackthorne's suite, Gold Matters, Goldsmith, Goldstep, AuctionMaster, blackwater.exchange (hourly prices incl. Blackwater).
+
+### Forever Profiteer (0.6.6, 1 Dec 2026)
+
+Read from the [CurseForge page](https://www.curseforge.com/wow/addons/forever-profiteer) only (no addon or app source; All Rights Reserved, Forever only, 19.5K downloads, up from 14K). Not a plugin: it replaces the AH window, so it does not compete for Auctionator's slot. Its best data (hourly prices for every AH in US/EU/KR/TW, 14-day history, sales per day, per-suffix prices, community drop rates) comes from a closed desktop app that also uploads anonymous loot and gathering data. The addon alone works from the user's own scans and sends nothing.
+
+Covered by us (parity or better): cross-character gold chart and income/spending by source with CSV export and TSM history import; per-AH Blackwater view; undercut and expiring list; cross-alt tooltip counts; destroy value in tooltip; crafting profit; sell-rate and restock.
+
+Where we lead: its dashboard shows income and spending by source, top items and a ledger, but its page says nothing about cost basis, deposits lost to expiries and cancels, AH cut per item, or linking a purchase to a later sale. Treat as unconfirmed.
+
+Gaps, logged on Kaneo (2026-12-01):
+
+| Profiteer feature | Ours | Task |
+|---|---|---|
+| Trust score on flips/snipes (bait, falling price, flood, rare seller) | Sniper ranks by margin only | AHL-61 |
+| Buy-best-flip key, listing re-check before buy | one Scan click, no re-check, no keybinds | AHL-62 |
+| My Bags: post / vendor / disenchant verdict with deposits | tooltip verdict not built (#7) | AHL-63 |
+| AH Disenchants list | tooltip estimate only | AHL-64 |
+| Level Up: leveling plan from live prices | none | AHL-65 |
+| Craft stocks, recipe reagents to shopping list | Restock for items only | AHL-66 |
+| Convert first, Craft deals (craft and sell to vendor) | none | AHL-67 |
+| Cooldowns (transmutes, Mooncloth, Salt Shaker) with login reminder | none | AHL-68 |
+| Mail-with-items expiry warning | none | AHL-69 |
+| `!pc [item]` chat price check | none | AHL-70 |
+| Mobs by gold per kill, gathering gold per hour by zone/node | capture only (AHL-55) | AHL-71 |
+| Per-suffix gear prices ("of the Monkey") | Auctionator may fall back to the cheapest suffix | AHL-72 |
+| AH Vendors (listings under vendor price); commenters want gear near vendor price | none | AHL-74 |
+
+Not matching, by decision: its own AH window, gathering routes and minimap guidance, shared community drop rates and hourly server prices (these need a server or app; see Not building), controller support, Simple view, vendor-sell and mail automation.
+
+User comments (26 threads, 23 Nov to 1 Dec, read via `curseforge.com/api/v1/mods/1819930/comments?page=N`):
+
+- **Price lookup away from the AH**: "why can't I search for item prices from cache when I'm not standing at the AH", and a price chart per item. Profiteer's Search needs the AH open. Our Market view searches and charts any item from the minimap window: say so on our page.
+- **Coexisting with Auctionator**: Profiteer hides Blizzard's AH frame, which hid Auctionator until a setting was added. Users also asked how to keep Auctionator scans running. Being a plugin is our edge.
+- **Desktop app trust**: asks to open-source the app, SmartScreen blocks, auto-updates without hashes or VirusTotal links, Linux and Mac asks, a server-side install block. Also an edge for us (GPL, no binary). Keep it.
+- **Bad data from partial checks**: My Auctions' automatic price checks set "ridiculous" lowest prices until a full manual scan. Same failure as our candle-quality item 7a; full vs partial tagging (AHL-73) and Trust (AHL-61) cover it.
+- **Secret values**: a Lua error at `LOOT_OPENED` in dungeons with a roll open ("attempt to compare a secret string value"). Our `Recorder/OtherGold.lua` handles `LOOT_OPENED`; the AHL-50 guards must cover loot slot and source data.
+- **Tooltip control**: users wanted to hide disenchant info entirely and the Blackwater lines. Every tooltip line we add stays its own toggle.
+- **Bag selling**: never suggest vendoring lockboxes. One crash on opening My Bags. Both are in the AHL-63 brief (skip openables, build the list in batches).
+- **Leveling plan**: the alchemy plan listed 75× Transmute Iron to Gold (a cooldown recipe). AHL-65 must skip cooldown recipes.
+- **Buying**: asked to confirm only when the price changed since listed (AHL-62). Asked for gear listed near its vendor price, to use while levelling at almost no loss (AHL-74).
+- Smaller asks: show DE mats and value even when not profitable (AHL-64); Farm filtered by profession (AHL-71); last purchase price in tooltip (we have the Paid line); 2 h posting duration (not ours: no posting UI).
+
+Site and release notes ([foreverprofiteer.com](https://foreverprofiteer.com/), [releases](https://github.com/glides/forever-profiteer-releases/releases), read 1 Dec):
+
+- **Pace**: 55 releases from v0.2.0 (20 Nov) to v0.6.6 (1 Dec), several a day, most crediting users by name. The price server (`/v1/status`) lists 60 AHs and about 3.1M listings, hourly from the Blizzard Game Data API. The Windows installer of the latest release has about 1.9K downloads against 19.5K addon downloads, so most users run the addon alone.
+- **Trust score rules** (sent to AHL-61): 0 to 100 with reasons for and against. A resell is valued at the lower of the 7-day and 30-day usual price, capped at 1.5×. Bait: a normal pushed up after the cheap listings were bought out (2.2× the 30-day normal in their example), but a one-off low under half the usual price doesn't count, and items selling ≥100 a day with ≥250g a day turnover are too costly to push. Freshness: −10 / −20 / −30 at 6 / 12 / 18 h old. Market floor: more than 10 listed within 10% of the buy price is no resell unless it clears in about 6 h.
+- **Sale alarm**: a coin sound and a card when an auction sells, anywhere. It's a headline feature, which contradicts our "no demand found" under Not building; revisit if users ask.
+- **Item analysis box** (My Bags, My Auctions): sales by hour, 14-day lowest price, market (7/30-day normal, the day's low, other AHs, busiest hours, last paid) and your own results over 60 days (sold, expired, cancelled, earned, deposits, spent, last sold). Our Market view and item stats hold most of this; "busiest hours to sell" from our own sale times is missing.
+- **Bulk buying**: type a quantity, re-quote with R or Space until the average looks right, Enter buys, then a receipt checked against bags and gold. Buy at a target average price. Buy limits: what your gold or bags cover, gold kept back, a cap per purchase. Feeds AHL-62.
+- **Small ideas**: "Ignore the Blackwater AH" for players who can't reach it yet; stack value in the tooltip ("this stack of 20"); settings export and import; a test mode that goes through a purchase without buying; legacy perks counted in prices (Bartering: vendors charge up to 10% less; Master Chef: 1.5 items per cooking craft).
+- **Their ledger bugs** (to check in ours, AHL-75): stackables bought at the quoted price, not the price paid; auctions won by bid recorded at buyout; two quick posts swapping deposits; postage or C.O.D. filed as a transfer to an own character; identical mails (five expiries together) counted once; several vendor sales merged into one row; loot just after a disenchant counted as its result; vendor-unsellable items (Blinding Powder) shown as vendor deals.
 
 ### Auctionator API we don't use yet
 
