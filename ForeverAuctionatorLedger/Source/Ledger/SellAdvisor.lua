@@ -282,8 +282,9 @@ function SA.Scan()
           skipped.count = skipped.count + 1
         elseif byId[e.itemID] then
           byId[e.itemID].count = byId[e.itemID].count + e.count
+          byId[e.itemID].slots = byId[e.itemID].slots + 1
         else
-          local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot }
+          local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, slots = 1 }
           byId[e.itemID] = it
           order[#order + 1] = it
         end

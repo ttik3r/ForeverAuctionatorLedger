@@ -52,10 +52,21 @@ function R.Count(bagIDs, numSlots, info)
   return counts
 end
 
+-- Free slots of the general bags (bag family 0); profession bags only hold their own goods. numFree(bag) ->
+-- free, family. Returns nil when no bag answered.
+function R.FreeSlots(bagIDs, numFree)
+  local free
+  for _, bag in ipairs(bagIDs) do
+    local ok, n, family = pcall(numFree, bag)
+    if ok and type(n) == "number" and (family == nil or family == 0) then free = (free or 0) + n end
+  end
+  return free
+end
+
 local function containerApi()
   local C = C_Container
   if not (C and C.GetContainerNumSlots and C.GetContainerItemInfo) then return nil end
-  return C.GetContainerNumSlots, C.GetContainerItemInfo
+  return C.GetContainerNumSlots, C.GetContainerItemInfo, C.GetContainerNumFreeSlots
 end
 
 -- Mail attachments of the open inbox: { [itemID] = count }.
@@ -98,9 +109,11 @@ end
 
 function R.ScanBags()
   if not A.DB.ready then return end
-  local numSlots, info = containerApi()
+  local numSlots, info, numFree = containerApi()
   if not numSlots then return end
-  A.Inventory.Set(A.DB.Get(), A.Util.Char(), "bags", R.Count(R.BagIDs(), numSlots, info), time())
+  local db, char, now, bags = A.DB.Get(), A.Util.Char(), time(), R.BagIDs()
+  A.Inventory.Set(db, char, "bags", R.Count(bags, numSlots, info), now)
+  if numFree then A.Inventory.SetFree(db, char, R.FreeSlots(bags, numFree), now) end
   if R.state.bankOpen then R.ScanBank() end
   R.Worth()
 end
