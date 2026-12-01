@@ -761,6 +761,9 @@ do
   api.CancelCommoditiesPurchase = function() end
   api.PlaceBid = function() calls.bid = calls.bid + 1 end
   PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.3); checkNoErrors("ah open")
+  check(not A.Trust.ShowRisky(A.DB.Get().settings), "low-trust listings should be hidden by default")
+  click(visibleButton("Show risky"), "Show risky"); tickSeconds(0.1) -- the dummy prices are a random walk: keep every hit
+  check(A.Trust.ShowRisky(A.DB.Get().settings) and visibleButton("Hide risky"), "Show risky did not switch the setting")
   local btn = visibleButton("Scan")
   check(btn and btn:IsEnabled(), "scan button should be enabled with the AH open")
   click(btn, "Scan 1"); tickSeconds(0.2)
@@ -781,6 +784,31 @@ do
   check(dp.hits[1].rank < dp.hits[2].rank and dp.hits[1].inBudget, "hits not ranked by the buy list")
 check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   check(visibleTexts():find("40%", 1, true) and visibleTexts():find("Linen Cloth", 1, true), "results table does not show the hit")
+  local low = 0
+  for _, h in ipairs(dp.hits) do
+    check(h.trust and A.Trust.LEVELS[h.trust.level] and #h.trust.checks > 0, "hit without a trust score and reasons")
+    if h.trust and h.trust.level == "low" then low = low + 1 end
+  end
+  check(visibleTexts():find("TRUST", 1, true) or visibleTexts():find("Trust", 1, true), "Trust column header missing")
+  click(visibleButton("Hide risky"), "Hide risky"); tickSeconds(0.1)
+  check(#dp.hits == 3 - low and dp.hiddenRisky == low, "Hide risky should drop the low-trust hits")
+  click(visibleButton("Show risky"), "Show risky again"); tickSeconds(0.1)
+  check(#dp.hits == 3, "Show risky should bring every hit back")
+  do -- hovering a hit lists its trust level and reasons
+    local hrow
+    for _, e in ipairs(PG.frameOrder()) do
+      if e.f.data == dp.hits[1] and visible(e.f) and e.f:GetScript("OnEnter") then hrow = e.f end
+    end
+    check(hrow, "no row frame for the first hit")
+    if hrow then
+      hrow:GetScript("OnEnter")(hrow)
+      local txt = {}
+      for _, l in ipairs(GameTooltip._lines or {}) do txt[#txt + 1] = l.text end
+      txt = table.concat(txt, "\n")
+      check(txt:find("Trust: ", 1, true) and txt:find(dp.hits[1].trust.checks[1].text, 1, true), "hit tooltip lacks the trust reasons")
+      GameTooltip:Hide()
+    end
+  end
   -- item buy: one click, a bid at the buyout
   local rows = {}
   for _, e in ipairs(PG.frameOrder()) do local fr = e.f
