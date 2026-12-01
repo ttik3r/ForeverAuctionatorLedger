@@ -231,6 +231,8 @@ local function buildSections(add)
       function() return st().flipsSameChar == true end, function(v) st().flipsSameChar = v and true or nil; A.Data.Changed() end)
     b:check("Ledger panel beside the Auction House",
       function() return st().ahPanel ~= false end, function(v) st().ahPanel = v; UI.UpdateAHPanel() end)
+    b:check("Post hint: price points from your own outcomes (sell chance and expected net per posting)",
+      function() return st().priceAdvice ~= false end, function(v) st().priceAdvice = v and true or false; UI.RefreshAHPanel() end)
     local ME = A.MailExpiry
     b:check("Warn about mail with items or gold about to expire (at login and on the minimap button)",
       function() return ME.Enabled(st()) end, function(v) st().mailExpiryWarn = v end)
