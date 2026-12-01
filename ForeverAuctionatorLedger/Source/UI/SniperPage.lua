@@ -839,16 +839,19 @@ function UI.CreateSniperPage(parent, ctx)
     return out
   end
 
-  -- Every action (picked first, in plan order, then the rest); self.planResult = Plan.Build's result.
+  -- Every action (picked first, in plan order, then the rest); self.planResult = Plan.Refresh's result. The bag,
+  -- restock and craft rows are rebuilt only after a new record, bag pass or filter change (Plan.Refresh's cache).
   function page:PlanRows()
     local db, now, s = A.DB.Get(), time(), UI.Settings()
     local okG, gold = pcall(GetMoney)
     gold = okG and type(gold) == "number" and gold or nil
-    local budget = P.Budget(gold, P.Reserve(s))
-    local inp = P.Inputs(db, now, { char = U.Char(), range = UI.Range(), settings = s, gold = gold, bags = planBags(),
-      buys = Sn.BuyList({ budget = budget }).rows, restock = self:Candidates(), crafts = self:CraftRows(),
+    local last = A.SellAdvisor.state.result
+    local res = P.Refresh(db, now, { char = U.Char(), range = UI.Range(), settings = s, gold = gold,
+      bagsT = last and last.t, bags = planBags, restock = function() return self:Candidates() end,
+      crafts = function() return self:CraftRows() end, buys = function(budget) return Sn.BuyList({ budget = budget }).rows end,
+      key = table.concat({ tostring(UI.state.char), tostring(UI.state.house), tostring(UI.state.ah), tostring(UI.state.tag) }, "|"),
       nameOf = function(id) return M.NameOf(id) end })
-    local res = P.Build(inp)
+    local inp = res.inputs
     local rows = {}
     for _, a in ipairs(res.steps) do rows[#rows + 1] = a end
     for _, a in ipairs(res.rest) do rows[#rows + 1] = a end
