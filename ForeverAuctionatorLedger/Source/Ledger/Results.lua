@@ -355,6 +355,14 @@ end
 
 -- ## Everything ---------------------------------------------------------------------------------------------
 
+-- True when a Query.Items row belongs on Stop posting: the stop-posting flag (Rate.Flags) or a lost-deposit rate of
+-- RS.HIGH_LOST_RATE or more over Rate.STOP_MIN_UNITS closed units. Also the Daily plan's stop list (Ledger/Plan.lua).
+function RS.IsStop(it)
+  if it.stop then return true end
+  local closed = (it.soldQty or 0) + (it.expiredQty or 0)
+  return it.lostDepositRate ~= nil and it.lostDepositRate >= RS.HIGH_LOST_RATE and closed >= A.Rate.STOP_MIN_UNITS
+end
+
 -- db, range, char, now, extra as for Query.Filter. opts: { valueOf(itemID), vendorOf(itemID, link),
 -- classOf(itemID) -> classID, className(classID), priceFn, nameOf } (defaults: Market.ValueOf,
 -- History.VendorPrice, StatsMore.ClassOf / ClassName, Sessions.DefaultPrice, the client's item name).
@@ -389,9 +397,7 @@ function RS.Compute(db, range, char, now, extra, opts)
   -- Stop posting, ranked by gold lost.
   local stop = { rows = {}, lost = 0 }
   for _, it in ipairs(items) do
-    local closed = (it.soldQty or 0) + (it.expiredQty or 0)
-    local high = it.lostDepositRate and it.lostDepositRate >= RS.HIGH_LOST_RATE and closed >= A.Rate.STOP_MIN_UNITS
-    if it.stop or high then
+    if RS.IsStop(it) then
       local e = extrasOf(by, it)
       local lost = (it.depositLost or 0) + e.fees
       local action, reason, V = RS.Action({ it = it, e = e, market = valueOf(it.itemID), vendor = vendorOf(it.itemID, it.link) })

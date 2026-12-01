@@ -409,27 +409,37 @@ function P.Fill(ranked, caps)
   return { steps = steps, rest = rest, totals = T, left = { gold = gold, slots = slots, minutes = mins } }
 end
 
--- Everything. inp: { bags, relist (FromRelist items), mails, mailDays, buys, restock, crafts, stop, advise, chanceOf,
--- loop, batch, cut, mins, now, gold, slots, minutes }. Returns P.Fill's result plus actions (all candidates,
--- ranked) and caps.
-function P.Build(inp)
-  inp = inp or {}
+-- The actions that depend only on the records, the bags and the settings (P.Refresh caches them): bags, relists,
+-- restock, crafts. Returns { actions (unranked), relisted = { [item name] = true } }.
+function P.Slow(inp)
   local ctx = { stop = inp.stop or {}, advise = inp.advise, chanceOf = inp.chanceOf, loop = inp.loop, batch = inp.batch,
     cut = inp.cut, mins = inp.mins or P.MINUTES }
-  local actions = {}
+  local actions, relisted = {}, {}
   local function add(list) for _, a in ipairs(list) do actions[#actions + 1] = a end end
   add(P.FromBags(inp.bags, ctx))
   local relist = P.FromRelist(inp.relist, ctx)
   add(relist)
-  ctx.relisted = {}
-  for _, a in ipairs(relist) do if a.itemName then ctx.relisted[a.itemName] = true end end
-  add(P.FromMail(inp.mails, inp.now or time(), inp.mailDays, ctx))
-  local buys = P.FromBuys(inp.buys, ctx)
-  add(buys)
-  ctx.skip = {}
-  for _, a in ipairs(buys) do ctx.skip[a.itemID] = true end
+  for _, a in ipairs(relist) do if a.itemName then relisted[a.itemName] = true end end
   add(P.FromRestock(inp.restock, ctx))
   add(P.FromCrafts(inp.crafts, ctx))
+  return { actions = actions, relisted = relisted }
+end
+
+-- Adds the mail and buy actions (they change without a new record), drops restock actions a buy covers, ranks
+-- and fills. slow: P.Slow result (not changed). Returns P.Fill's result plus actions (ranked) and caps.
+function P.Finish(slow, inp)
+  local mins = inp.mins or P.MINUTES
+  local buys = P.FromBuys(inp.buys, { stop = inp.stop or {}, mins = mins })
+  local bought = {}
+  for _, a in ipairs(buys) do bought[a.itemID] = true end
+  local actions = {}
+  for _, a in ipairs(slow.actions) do
+    if not (a.kind == "restock" and bought[a.itemID]) then actions[#actions + 1] = a end
+  end
+  for _, a in ipairs(buys) do actions[#actions + 1] = a end
+  for _, a in ipairs(P.FromMail(inp.mails, inp.now or time(), inp.mailDays, { relisted = slow.relisted, mins = mins })) do
+    actions[#actions + 1] = a
+  end
   P.Rank(actions)
   local caps = { gold = inp.gold, slots = inp.slots, minutes = inp.minutes }
   local R = P.Fill(actions, caps)
@@ -437,18 +447,26 @@ function P.Build(inp)
   return R
 end
 
+-- Everything at once. inp: { bags, relist (FromRelist items), mails, mailDays, buys, restock, crafts, stop, advise,
+-- chanceOf, loop, batch, cut, mins, now, gold, slots, minutes }.
+function P.Build(inp)
+  inp = inp or {}
+  return P.Finish(P.Slow(inp), inp)
+end
+
 -- ## Game-side inputs -------------------------------------------------------------------------------------------
 
--- Inputs for P.Build from the saved data and the game. opts: { char, range (stop posting and the craft loop),
--- settings, gold (copper on hand; nil unknown), bags (SellAdvisor items), buys (Sniper.BuyList rows), restock
--- (Restock.Short rows), crafts (Crafting.Rows), nameOf(itemID) }.
+-- The slow inputs of P.Slow from the saved data and the game. opts: { char, range (stop posting and the craft
+-- loop), settings, bags (SellAdvisor items), restock (Restock.Short rows), crafts (Crafting.Rows), nameOf(itemID) }.
+-- Stop posting = Results' rule (Results.IsStop) over Query.Items of the range, all characters.
 function P.Inputs(db, now, opts)
   opts = opts or {}
-  local char, s = opts.char or U.Char(), opts.settings or db.settings or {}
-  local SC, PC, SA, V = A.SellChance, A.PriceCurve, A.SellAdvisor, A.Verdict
+  local char, s, range = opts.char or U.Char(), opts.settings or db.settings or {}, opts.range or "30d"
+  local SC, PC, SA = A.SellChance, A.PriceCurve, A.SellAdvisor
   local stop = {}
-  local okR, res = pcall(A.Results.Cached, db, opts.range or "30d", nil, now, nil)
-  for _, r in ipairs(okR and res.stop.rows or {}) do if r.itemID then stop[r.itemID] = true end end
+  for _, it in ipairs(A.Query.Items(db, range, nil, now, nil)) do
+    if it.itemID and A.Results.IsStop(it) then stop[it.itemID] = true end
+  end
   local build = SC.Build(db, now)
   local chances = {}
   local function chanceOf(id)
@@ -471,14 +489,40 @@ function P.Inputs(db, now, opts)
     local ok, v = pcall(SA.Evaluate, { itemID = r.itemID, name = name }, saCtx)
     relist[#relist + 1] = { itemID = r.itemID, qty = r.qty, name = name, verdict = ok and v or nil }
   end
-  local okL, loop = pcall(A.CraftLoop.Compute, db, opts.range or "30d", nil, now)
+  local okL, loop = pcall(A.CraftLoop.Compute, db, range, nil, now)
   local ahm = P.AHMinutes(db, now)
-  local me = db.mailExpiry and db.mailExpiry[char]
   return {
-    bags = opts.bags, relist = relist, mails = me and me.mails, mailDays = A.MailExpiry and A.MailExpiry.Days(s) or 3,
-    buys = opts.buys, restock = opts.restock, crafts = opts.crafts, stop = stop, advise = advise, chanceOf = chanceOf,
-    loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = saCtx.cut, mins = P.ActionMinutes(ahm.ah), ahm = ahm,
-    now = now, gold = P.Budget(opts.gold, P.Reserve(s)), slots = P.FreeSlots(db, char), minutes = P.Minutes(s),
-    reserve = P.Reserve(s),
+    bags = opts.bags, relist = relist, restock = opts.restock, crafts = opts.crafts, stop = stop, advise = advise,
+    chanceOf = chanceOf, loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = saCtx.cut,
+    mins = P.ActionMinutes(ahm.ah), ahm = ahm,
   }
+end
+
+-- One plan refresh. opts: P.Inputs' opts with bags, restock and crafts as functions (called only to rebuild the
+-- cache), plus gold (copper on hand; nil unknown), buys(budget) -> Sniper.BuyList rows, bagsT (time of the bag
+-- pass the bags come from) and key (the caller's own filters). The slow inputs and actions are cached per data
+-- version (A.Data.Memo) and per character, range, hour, bag pass, craft batch, restock settings and key; gold,
+-- reserve, minutes, free slots, mail and the buy list are read on every refresh, so new caps only re-rank.
+-- Returns P.Finish's result plus inputs (this refresh's inputs: caps, mins, ahm, reserve).
+function P.Refresh(db, now, opts)
+  local s, char = opts.settings or db.settings or {}, opts.char or U.Char()
+  local range = opts.range or "30d"
+  local key = table.concat({ "plan", char, tostring(type(range) == "table" and range.start or range),
+    tostring(math.floor(now / 3600)), tostring(opts.bagsT), tostring(A.Crafting.Batch(s)), tostring(s.restockBelow),
+    tostring(s.restockLevel), tostring(opts.key) }, "|")
+  local base = A.Data.Memo(db, key, function()
+    local inp = P.Inputs(db, now, { char = char, range = range, settings = s, nameOf = opts.nameOf,
+      bags = opts.bags and opts.bags(), restock = opts.restock and opts.restock(), crafts = opts.crafts and opts.crafts() })
+    return { inp = inp, slow = P.Slow(inp) }
+  end)
+  local inp = {}
+  for k, v in pairs(base.inp) do inp[k] = v end
+  local me = db.mailExpiry and db.mailExpiry[char]
+  inp.now, inp.reserve = now, P.Reserve(s)
+  inp.gold, inp.slots, inp.minutes = P.Budget(opts.gold, inp.reserve), P.FreeSlots(db, char), P.Minutes(s)
+  inp.mails, inp.mailDays = me and me.mails, A.MailExpiry and A.MailExpiry.Days(s) or 3
+  inp.buys = opts.buys and opts.buys(inp.gold)
+  local R = P.Finish(base.slow, inp)
+  R.inputs = inp
+  return R
 end
