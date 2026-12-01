@@ -39,13 +39,18 @@ local function median(list)
 end
 
 -- One pass over the window: { byItem = { [itemID] = { sold, unitDays, hours, posts, lastT } }, lambda0 }.
-local cache
-A.Data.Subscribe(function() cache = nil end)
+-- ah: nil = every posting; "blackwater" = postings made at a Blackwater AH only; "faction" = the others
+-- (untagged postings, recorded before the AH kind was stored, count as faction). Cached per ah.
+local cache = {}
+A.Data.Subscribe(function() cache = {} end)
 
-function SC.Build(db, now)
+function SC.Build(db, now, ah)
   now = now or time()
   db = db or A.DB.Get()
-  if cache and cache.db == db and cache.now == math.floor(now / 60) then return cache.v end
+  local slot = ah or "all"
+  local c = cache[slot]
+  if c and c.db == db and c.now == math.floor(now / 60) then return c.v end
+  local bw = ah == "blackwater"
   local startT = now - SC.WINDOW_DAYS * 86400
   local soldBy, lastSaleBy, failBy = {}, {}, {}
   for _, s in ipairs(db.sales or {}) do
@@ -63,7 +68,7 @@ function SC.Build(db, now)
     local hours = DH[p.duration]
     local id = p.itemID or A.Util.ItemIDFromLink(p.link)
     local q = p.qty or 0
-    if hours and id and q > 0 and (p.t or 0) >= startT then
+    if hours and id and q > 0 and (p.t or 0) >= startT and (not ah or (p.ah == "blackwater") == bw) then
       local t0, tMax = p.t, p.t + hours * 3600
       local sold = soldBy[p.id or pid] or 0
       local fail = failBy[p.id or pid]
@@ -88,7 +93,7 @@ function SC.Build(db, now)
     if e.unitDays > 0 then rates[#rates + 1] = e.sold / e.unitDays end
   end
   local v = { byItem = byItem, lambda0 = median(rates) or SC.DEFAULT_RATE }
-  cache = { db = db, now = math.floor(now / 60), v = v }
+  cache[slot] = { db = db, now = math.floor(now / 60), v = v }
   return v
 end
 
@@ -110,11 +115,11 @@ end
 
 -- Chance info of an item: { chance (0..1, what the ranking uses), point, lambda (per unit-day, shrunk),
 -- lambdaLow, sold, hours, posts, ageDays (since the last posting or sale, nil without data), confidence,
--- small, text }. opts: { db, now, hours (target), build (a Build result, tests) }.
+-- small, text }. opts: { db, now, hours (target), ah (see Build), build (a Build result, tests) }.
 function SC.Chance(itemID, opts)
   opts = opts or {}
   local now = opts.now or time()
-  local b = opts.build or SC.Build(opts.db, now)
+  local b = opts.build or SC.Build(opts.db, now, opts.ah)
   local e = itemID and b.byItem[itemID]
   local T = (opts.hours or SC.TARGET_HOURS) / 24
   local S, H = e and e.sold or 0, e and e.unitDays or 0
@@ -144,11 +149,12 @@ end
 -- order; others get 1000 + their order), inBudget. Order: score (best first), then realised flip ROI, then
 -- the cheaper unit price. Listings with no profit after the AH cut (score <= 0) never rank. A single
 -- auction takes its whole quantity or nothing; a commodity takes as many units as the budget allows.
--- opts: { budget (copper; nil = no limit), db, now, hours, build, roi = fn(itemID) -> { avgROI, flips } | nil }
+-- opts: { budget (copper; nil = no limit), db, now, hours, ah (see Build), build,
+--   roi = fn(itemID) -> { avgROI, flips } | nil }
 function SC.BuyList(hits, opts)
   opts = opts or {}
   local now = opts.now or time()
-  local build = opts.build or SC.Build(opts.db, now)
+  local build = opts.build or SC.Build(opts.db, now, opts.ah)
   local chances, rois = {}, {}
   local rows = {}
   for _, h in ipairs(hits or {}) do

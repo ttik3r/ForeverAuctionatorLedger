@@ -6,7 +6,9 @@
 --     ranked by profit x sell chance within a budget (Ledger/SellChance.lua). The Scan and Buy next key
 --     bindings and the mouse wheel over the results (up buys or confirms the top listing, down skips it)
 --     do the same as the buttons. Nothing runs on a timer: every search and every purchase starts from
---     a click, key press or wheel tick, one purchase each;
+--     a click, key press or wheel tick, one purchase each. Each hit carries a trust score (Ledger/Trust.lua,
+--     reasons on hover); low-trust hits are hidden and kept off the buy list unless "Show risky" is on
+--     (settings.sniperShowRisky);
 --   * Restock: items you sell well that are short of the stock level and priced at or below a
 --     share of their market value (Ledger/Restock.lua), as an Auctionator shopping list;
 --   * Crafts: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
@@ -308,12 +310,19 @@ function UI.CreateSniperPage(parent, ctx)
   local scanBtn = S.ActionButton(scan, "Scan", 190, 32, function() page:ScanClick() end)
   scanBtn:SetPoint("LEFT", scan, "LEFT", 10, 0)
   page.scanButton = scanBtn
+  local riskyBtn = S.Button(scan, "Show risky", 96, 24, function()
+    local s = UI.Settings()
+    s.sniperShowRisky = not A.Trust.ShowRisky(s) or nil
+    page:RefreshScan()
+  end)
+  riskyBtn:SetPoint("RIGHT", scan, "RIGHT", -10, 0)
+  page.riskyButton = riskyBtn
   local scanSummary = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
   scanSummary:SetPoint("TOPLEFT", scanBtn, "TOPRIGHT", 14, -2)
-  scanSummary:SetPoint("RIGHT", scan, "RIGHT", -12, 0)
+  scanSummary:SetPoint("RIGHT", riskyBtn, "LEFT", -12, 0)
   local scanMsg = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
   scanMsg:SetPoint("BOTTOMLEFT", scanBtn, "BOTTOMRIGHT", 14, 2)
-  scanMsg:SetPoint("RIGHT", scan, "RIGHT", -12, 0)
+  scanMsg:SetPoint("RIGHT", riskyBtn, "LEFT", -12, 0)
   page.scanMsg = scanMsg
 
   -- Results table.
@@ -393,6 +402,13 @@ function UI.CreateSniperPage(parent, ctx)
     local good = h.unitPrice <= h.threshold
     return S.Color(string.format("%.0f%%", h.pctOfValue * 100), good and "green" or "orange")
   end
+  local function trustText(h)
+    local t = h.trust
+    if not t then return S.Color("-", "dim") end
+    local lv = A.Trust.LEVELS[t.level]
+    return S.Color(lv.label .. " " .. t.score, lv.color)
+  end
+  local STATUS_COLOR = { ok = "green", warn = "orange", bad = "red", unknown = "dim" }
   local rcols = {
     { key = "rank", title = "#", width = 30, align = "RIGHT", firstAsc = true,
       text = function(h) return h.inBudget and S.Color(tostring(h.rank), "gold") or S.Color("-", "dim") end },
@@ -400,6 +416,7 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "unitPrice", title = "Unit price", width = 78, align = "RIGHT", firstAsc = true,
       text = function(h) return U.CoinsShort(h.unitPrice) end },
     { key = "pctOfValue", title = "% of value", width = 70, align = "RIGHT", firstAsc = true, text = pctText },
+    { key = "trustScore", title = "Trust", width = 78, align = "RIGHT", text = trustText },
     { key = "qty", title = "Qty", width = 44, align = "RIGHT", text = function(h) return tostring(h.qty) end },
     { key = "estProfitUnit", title = "Profit / unit", width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfitUnit) end },
     { key = "estProfit", title = "Profit total", width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfit) end },
@@ -430,6 +447,15 @@ function UI.CreateSniperPage(parent, ctx)
       if h.chance then
         tip:AddLine(string.format("Chance to sell within %d h: %.0f%% (%s: %s). Rank = profit per unit x chance = %s.",
           A.SellChance.TARGET_HOURS, h.chance * 100, h.confidence, h.confText or "", U.Coins(math.floor(h.score or 0), true)), 0.8, 0.8, 0.8, true)
+      end
+      local t = h.trust
+      if t then
+        local lv = A.Trust.LEVELS[t.level]
+        tip:AddLine(S.Color(string.format("Trust: %s (%d/100)", lv.label, t.score), lv.color))
+        for _, c in ipairs(t.checks) do
+          local pts = c.points ~= 0 and string.format("%+d  ", c.points) or ""
+          tip:AddLine(S.Color(pts .. c.text, STATUS_COLOR[c.status] or "muted"), 1, 1, 1, true)
+        end
       end
       if h.flipN and h.flipN > 0 and h.flipROI then
         tip:AddLine(string.format("Your flips of this item: %d, average ROI %+.0f%%.", h.flipN, h.flipROI * 100), 0.8, 0.8, 0.8, true)
@@ -490,14 +516,18 @@ function UI.CreateSniperPage(parent, ctx)
     local st = Sn.Status()
     if not Sn.Pending() then buying = nil end
     local list2 = Sn.BuyList()
-    local hits = list2.rows
+    local hits, hidden = list2.rows, list2.hidden or 0
+    local showRisky = A.Trust.ShowRisky(UI.Settings())
+    riskyBtn:SetSelected(showRisky)
+    riskyBtn:SetLabel(showRisky and "Hide risky" or "Show risky")
     for _, h in ipairs(hits) do h.itemName = nameOf(h.itemID) end
     Q.Sort(hits, rlist.sortKey, rlist.sortAsc)
-    self.hits = hits
+    self.hits, self.hiddenRisky = hits, hidden
     rlist:SetRows(hits)
     if st.total > 0 then
-      scanSummary:SetText(string.format("%d of %d items searched, %d %s%s%s", st.scanned + st.failed, st.total, #hits,
+      scanSummary:SetText(string.format("%d of %d items searched, %d %s%s%s%s", st.scanned + st.failed, st.total, #hits,
         #hits == 1 and "listing" or "listings",
+        hidden > 0 and (", " .. hidden .. " low trust hidden") or "",
         st.skipped > 0 and (", " .. st.skipped .. " skipped (no market value)") or "",
         (st.stale > 0 and (", " .. st.stale .. " skipped (price older than " .. Sn.MaxAgeDays() .. " d)") or "")
           .. (st.failed > 0 and (", " .. st.failed .. " failed") or ""))
@@ -510,7 +540,9 @@ function UI.CreateSniperPage(parent, ctx)
     if not st.open then empty = "Open the Auction House to scan. The snipe list can be edited anywhere."
     elseif #Sn.List() == 0 then empty = "Add items to the snipe list first."
     elseif st.total == 0 then empty = "Click Scan: each click searches one item from the list."
-    elseif st.done then empty = "No listings at or below your thresholds. Click Scan to search again."
+    elseif st.done then
+      empty = hidden > 0 and (hidden .. " low-trust " .. (hidden == 1 and "listing" or "listings") .. " hidden. Click Show risky to see them.")
+        or "No listings at or below your thresholds. Click Scan to search again."
     else empty = "No listings below your thresholds yet. Keep clicking Scan." end
     rlist:SetEmptyText(empty)
     rlist.empty:SetShown(#hits == 0)
@@ -716,9 +748,10 @@ function UI.CreateSniperPage(parent, ctx)
     local lines = {}
     if mode() == "snipe" then
       for _, h in ipairs(Sn.Hits()) do
-        lines[#lines + 1] = { nameOf(h.itemID), h.unitPrice, h.pctOfValue and string.format("%.1f", h.pctOfValue * 100) or "", h.qty, h.estProfitUnit, h.estProfit }
+        lines[#lines + 1] = { nameOf(h.itemID), h.unitPrice, h.pctOfValue and string.format("%.1f", h.pctOfValue * 100) or "", h.qty, h.estProfitUnit, h.estProfit,
+          h.trust and A.Trust.LEVELS[h.trust.level].label or "", h.trust and h.trust.score or "" }
       end
-      return Q.CSV({ "Item", "Unit price", "% of value", "Qty", "Profit per unit", "Profit total" }, lines)
+      return Q.CSV({ "Item", "Unit price", "% of value", "Qty", "Profit per unit", "Profit total", "Trust", "Trust score" }, lines)
     end
     if mode() == "crafts" then
       for _, c in ipairs(self:CraftRows()) do

@@ -17,13 +17,15 @@
 --   Status() / Hits()                    progress and hits (sorted by pctOfValue ascending)
 --   Buy(hit, qty) / Confirm() / CancelPurchase() / Pending()   buying (start, then confirm)
 --   ScanPress()                          Start (when no scan runs) + Step: the Scan key and button
---   BuyList(opts) / Queue() / Skip(hit)  budget-ranked listings (SellChance.BuyList); the top one is next
+--   BuyList(opts) / Queue() / Skip(hit)  budget-ranked listings (SellChance.BuyList); the top one is next;
+--                                        low-trust hits stay off unless settings.sniperShowRisky (Trust.Filter)
 --   BuyPress() / WheelPress(delta)       "Buy next": start on the first press, confirm on the next;
 --                                        wheel up = BuyPress, wheel down = Skip the top listing
 --   SetAgeProvider(fn|nil)               fn(itemID) -> days since Auctionator saw the price; default History.AuctionAge
 --   OnUpdate(fn)                         fn(kind, status); returns a function that removes it
--- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, estProfitUnit, estProfit,
---        auctionID, buyout, commodity }
+-- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, cut (AH cut fraction of the open AH),
+--        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
+--        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore }
 local A = AHLedger
 local S = {}
 A.Sniper = S
@@ -439,12 +441,18 @@ end
 
 local function addHit(st, h) st.hits[#st.hits + 1] = h end
 
-local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link)
+local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustCtx)
   local cut = S.Cut()
   local profitUnit = math.floor(aw.value * (1 - cut)) - unit
+  local trust
+  if A.Trust and trustCtx then
+    local ok, v = pcall(A.Trust.Assess, trustCtx, unit, cut)
+    trust = ok and v or nil
+  end
   return { cut = cut, itemID = aw.itemID, link = link, unitPrice = unit, qty = qty, value = aw.value,
     threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
-    estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity }
+    estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity,
+    trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score }
 end
 
 local function results(itemID, commodity, itemKey)
@@ -461,22 +469,39 @@ local function results(itemID, commodity, itemKey)
     n = ok and tonumber(num) or 0
     getter = function(i) local ok2, r = callApi("GetItemSearchResultInfo", itemKey, i); return ok2 and r or nil end
   end
+  -- every listing (own ones too) is market depth for the trust score: units on offer, price per unit
+  local list, listed, depth = {}, 0, {}
   for i = 1, math.min(n, S.MAX_ROWS) do
     local r = getter(i)
-    if type(r) == "table" and not r.containsOwnerItem then
+    if type(r) == "table" then
+      list[#list + 1] = r
+      local q = tonumber(r.quantity) or 1
+      if q < 1 then q = 1 end
+      listed = listed + q
+      local u = commodity and tonumber(r.unitPrice) or (tonumber(r.buyoutAmount) and math.floor(r.buyoutAmount / q))
+      if u and u > 0 then depth[#depth + 1] = { unit = u, qty = q } end
+    end
+  end
+  local trustCtx
+  if A.Trust and #list > 0 then
+    local ok, ctx = pcall(A.Trust.Context, itemID, time(), { listed = listed, listings = depth })
+    trustCtx = ok and ctx or nil
+  end
+  for _, r in ipairs(list) do
+    if not r.containsOwnerItem then
       local qty = tonumber(r.quantity) or 1
       if qty < 1 then qty = 1 end
       if commodity then
         local unit = tonumber(r.unitPrice)
         if unit and unit > 0 and unit <= aw.threshold and r.auctionID then
-          addHit(st, makeHit(aw, unit, qty, r.auctionID, nil, true, r.itemLink))
+          addHit(st, makeHit(aw, unit, qty, r.auctionID, nil, true, r.itemLink, trustCtx))
         end
       else
         local buyout = tonumber(r.buyoutAmount)
         if buyout and buyout > 0 and r.auctionID then
           local unit = math.floor(buyout / qty)
           if unit <= aw.threshold then
-            addHit(st, makeHit(aw, unit, qty, r.auctionID, buyout, false, r.itemLink))
+            addHit(st, makeHit(aw, unit, qty, r.auctionID, buyout, false, r.itemLink, trustCtx))
           end
         end
       end
@@ -597,18 +622,22 @@ function S.Budget()
   return nil
 end
 
--- The scan's hits ranked by (after-cut profit - cost) x sell chance within the budget: SellChance.BuyList
--- plus the realised flip ROI of each item (Flips.ItemROI) as the tie-break. opts: { budget, hours, now }.
+-- The scan's hits ranked by (after-cut profit - cost) x sell chance at the open AH within the budget:
+-- SellChance.BuyList plus the realised flip ROI of each item (Flips.ItemROI) as the tie-break. Low-trust
+-- hits are left out unless Show risky is on; result.hidden = how many. opts: { budget, hours, now }.
 function S.BuyList(opts)
   opts = opts or {}
   local SC = A.SellChance
-  local hits = S.Hits()
-  if not SC then return { rows = hits, picked = 0, spent = 0, expected = 0 } end
+  local hits, hidden = S.Hits(), 0
+  if A.Trust then hits, hidden = A.Trust.Filter(hits, A.Trust.ShowRisky(settings())) end
+  if not SC then return { rows = hits, picked = 0, spent = 0, expected = 0, hidden = hidden } end
   local roi
   if A.Flips and A.Flips.ItemROI then roi = function(id) return A.Flips.ItemROI(id) end end
   local budget = opts.budget
   if budget == nil then budget = S.Budget() end
-  return SC.BuyList(hits, { budget = budget, hours = opts.hours, now = opts.now, roi = roi })
+  local r = SC.BuyList(hits, { budget = budget, hours = opts.hours, now = opts.now, roi = roi, ah = A.Util.AH() })
+  r.hidden = hidden
+  return r
 end
 
 -- Listings that fit the budget, best first; the first is "the top hit".

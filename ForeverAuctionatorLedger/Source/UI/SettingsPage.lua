@@ -205,6 +205,8 @@ local function buildSections(add)
     for _, v in ipairs(UI.SNIPER_PCT_CHOICES) do snipePcts[#snipePcts + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
     b:dropdown("Sniper: default buy price (% of market value)", snipePcts, function() return A.Sniper.DefaultPct() end,
       function(v) st().sniperDefaultPct = v; A.Data.Changed() end)
+    b:check("Sniper: show low-trust (risky) listings",
+      function() return A.Trust.ShowRisky(st()) end, function(v) st().sniperShowRisky = v or nil; A.Data.Changed() end)
     local budgets = { { value = 0, text = "Gold on hand" } }
     for _, g in ipairs({ 100, 500, 1000, 5000, 10000, 50000 }) do budgets[#budgets + 1] = { value = g * 10000, text = g .. "g" } end
     b:dropdown("Sniper: buy list budget", budgets, function() return st().sniperBudget or 0 end,
