@@ -233,6 +233,7 @@ ST.SECTIONS = {
   { key = "items", label = "By item", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
   { key = "perday", label = "Items per day", group = "Items", icon = "Interface\\Icons\\INV_Misc_Gem_Diamond_01" },
   { key = "flips", label = "Flips", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_03" },
+  { key = "capital", label = "Capital", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_17" },
   { key = "crafts", label = "Crafts", group = "Items", icon = "Interface\\Icons\\INV_Hammer_20" },
   { key = "blackwater", label = "Blackwater", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_05" },
   { key = "phases", label = "Phases", group = "Items", icon = "Interface\\Icons\\INV_Misc_Note_06" },

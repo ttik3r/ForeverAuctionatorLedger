@@ -275,6 +275,7 @@ function UI.CreateStatsPage(parent, ctx)
   UI.BuildCounterparties(page, ctx, section, { subheading = subheading, plural = plural, openMarket = openMarketItem })
   UI.BuildPhases(page, ctx, section, { subheading = subheading, plural = plural, openMarket = openMarketItem })
   UI.BuildResults(page, ctx, section, { subheading = subheading, plural = plural, openMarket = openMarketItem, kvRows = kvRows })
+  UI.BuildCapital(page, ctx, section, { subheading = subheading, plural = plural, openMarket = openMarketItem, kvRows = kvRows })
 
   -- ## Money: gold by source on top, then the AH waterfall, breakdown and days ----------
   local money = section("money")
@@ -974,8 +975,9 @@ function UI.CreateStatsPage(parent, ctx)
       row.name:SetTextColor(c[1], c[2], c[3])
     end
     local st = self.stats
-    -- markers, raid prep, Blackwater run on prices, not the records in range; Results also shows aging stock
-    local always = key == "phases" or key == "blackwater" or key == "crafts" or key == "results"
+    -- markers, raid prep, Blackwater run on prices, not the records in range; Results also shows aging stock,
+    -- Capital the stock held now
+    local always = key == "phases" or key == "blackwater" or key == "crafts" or key == "results" or key == "capital"
     for k, s in pairs(self.sections) do s:SetShown(k == key and (always or not (st and st.empty))) end
     empty:SetShown(st and st.empty and not always or false)
     showHeader()
@@ -1001,7 +1003,7 @@ function UI.CreateStatsPage(parent, ctx)
       local text, color = ST.Headline(d.key, st)
       local xt, xc = self:ExtraHead(d.key)
       if xt then text, color = xt, xc end
-      if st.empty and d.key ~= "blackwater" and d.key ~= "crafts" and d.key ~= "results" then text, color = "-", "dim" end
+      if st.empty and d.key ~= "blackwater" and d.key ~= "crafts" and d.key ~= "results" and d.key ~= "capital" then text, color = "-", "dim" end
       self.rows[d.key].head:SetText(tint(text, color))
     end
     self:Select(page.section or UI.Settings().statsSection)
