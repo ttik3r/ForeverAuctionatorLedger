@@ -261,7 +261,8 @@ function D.buildLedger(seed)
       local house = rnd() < 0.9 and "Stormrage-Alliance" or "Stormrage-Neutral"
       local deposit = math.max(1, math.floor(unit * stack * 0.04))
       local p = stamp({ itemID = it.id, link = linkOf(it), itemName = it.name, qty = stack, unit = unit, duration = 2,
-        deposit = deposit, state = "open", remaining = stack, char = char, auctionID = 100000 + id }, t, house)
+        deposit = deposit, state = "open", remaining = stack, char = char, auctionID = 100000 + id,
+        mkt = math.floor(histPrice(it, ago)) }, t, house)
       db.postings[p.id] = p
       local roll = rnd()
       local resolveT = t + (1 + rnd() * 19) * 3600

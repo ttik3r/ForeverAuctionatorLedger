@@ -223,6 +223,18 @@ do
     local R = sp.sections.results.Data()
     check(R and R.stop and R.earners and R.drains and R.changes, "Results data has no parts")
   end
+  do -- Vs market: undercut regret, shown only past the sample gate
+    click(sp.rows.market, "stats vs market"); tickSeconds(0.2); checkNoErrors("stats vs market")
+    local R = sp.cache and sp.cache.Regret
+    check(R and R.enough, "playground data should pass the undercut regret gate")
+    check((sp.sections.market.regret:GetText() or ""):find("Undercut regret: posting under the market price", 1, true),
+      "Vs market does not show the undercut regret")
+    local min = A.PriceCurve.REGRET_MIN_POSTS
+    A.PriceCurve.REGRET_MIN_POSTS = 1e9
+    sp:Refresh(); tickSeconds(0.2)
+    check(sp.section == "market" and (sp.sections.market.regret:GetText() or "") == "", "undercut regret shown below the sample gate")
+    A.PriceCurve.REGRET_MIN_POSTS = min
+  end
   -- empty data: a character with no records
   A.UI.state.char = "Nobody-Nowhere"
   sp:Refresh(); tickSeconds(0.3); checkNoErrors("stats empty")
@@ -1418,6 +1430,42 @@ do
       tickSeconds(0.3)
       check(panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Selling tab selection did not show the post hint")
       check(panel.hint:GetText():find("sells in", 1, true) and panel.hint:GetText():find("[", 1, true), "post hint lacks sale chance or confidence badge")
+      -- price points from your own outcomes (PriceCurve): 2-3 lines with chance and net, the best marked
+      local adv = panel.advice:IsShown() and panel.advice:GetText() or ""
+      check(adv:find("post: sell chance, net", 1, true), "post hint lacks the price points")
+      local _, points = adv:gsub("%d%%|r  |c%x+", "")
+      check(points >= 2 and points <= 3, "post hint shows " .. points .. " price points, want 2-3")
+      check(adv:find("best", 1, true), "no price point marked best")
+      A.DB.Get().settings.priceAdvice = false; A.UI.RefreshAHPanel()
+      check(not panel.advice:IsShown() and panel.hint:IsShown(), "the price advice setting did not hide the price points")
+      A.DB.Get().settings.priceAdvice = nil; A.UI.RefreshAHPanel()
+      check(panel.advice:IsShown(), "price points did not come back with the setting on")
+      -- every advice line fits the panel width, coin icons included, under Stone and Terminal, from copper
+      -- to six-figure gold prices: one line per point (never wrapped), no line truncated, 10% room left
+      local H, Sk = A.History, A.UI.Skin
+      local realHome = H.HomePrice
+      for _, skin in ipairs({ "stone", "terminal" }) do
+        Sk.SetTheme(skin)
+        for _, price in ipairs({ 9999, 999999, 12345678, 1234567890 }) do
+          H.HomePrice = function() return price end
+          A.UI.RefreshAHPanel()
+          local where = "price points (" .. skin .. ", " .. price .. "c)"
+          local fsA = panel.advice
+          check(fsA:IsShown(), where .. " not shown")
+          local boxW = fsA:GetWidth()
+          check(boxW > 150 and boxW <= 240, where .. ": unexpected text width " .. boxW)
+          local lay = PG.textLayout(fsA, boxW)
+          local _, nl = fsA:GetText():gsub("\n", "")
+          check(#lay.lines == nl + 1, where .. ": lines wrapped (" .. #lay.lines .. " laid out, " .. (nl + 1) .. " written)")
+          for i, ln in ipairs(lay.lines) do
+            local cut = false
+            for _, a in ipairs(ln.atoms) do if a.s and a.s:find("...", 1, true) then cut = true end end
+            check(ln.w <= boxW + 0.01, where .. ": line " .. i .. " overflows")
+            check(not cut and ln.w * 1.1 <= boxW, string.format("%s: line %d too wide (%.0f of %.0f px)", where, i, ln.w, boxW))
+          end
+        end
+      end
+      H.HomePrice = realHome; Sk.SetTheme("stone"); A.UI.RefreshAHPanel()
       A.UI.AHPanelSelect(nil); tickSeconds(0.3)
       check(not panel.hint:IsShown(), "clearing the selection did not hide the hint")
       ah:SetPostItem({ itemID = hid }) -- stub location; C_Item.GetItemID may be missing, so select directly too
