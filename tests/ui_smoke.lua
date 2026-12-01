@@ -206,7 +206,7 @@ do
   check(sp.sections.timing.salesBox:IsShown() and not sp.sections.timing.rateBox:IsShown(), "timing sales mode shows the sales charts")
   click(visibleButton("Sale rate by posting time"), "timing rate switch"); tickSeconds(0.2); checkNoErrors("timing rate mode")
   check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
-  local keys = { "overview", "results", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "crafts", "blackwater", "phases" }
+  local keys = { "overview", "results", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "capital", "crafts", "blackwater", "phases" }
   for _, r in ipairs({ "7d", "All", "30d" }) do
     click(visibleButton(r), "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do
@@ -222,6 +222,40 @@ do
     end
     local R = sp.sections.results.Data()
     check(R and R.stop and R.earners and R.drains and R.changes, "Results data has no parts")
+  end
+  do -- Capital: totals, per character, item list sorted by a header click; inside the page in the compact skin too
+    click(sp.rows.capital, "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
+    local t = visibleTexts()
+    for _, h in ipairs({ "Stock held", "By character", "At cost", "At market, after the cut", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK" }) do
+      check(t:find(h, 1, true), "Capital is missing " .. h)
+    end
+    local cs = sp.sections.capital
+    local R = cs.Data()
+    check(R and R.qty > 0 and #R.rows > 0 and #R.chars > 0, "Capital found no held stock in the dummy data")
+    check(cs.itemList.rows and #cs.itemList.rows == #R.rows, "Capital item list not filled")
+    local daysHead
+    for _, b in ipairs(cs.itemList.headers) do if b.col.key == "days" then daysHead = b end end
+    click(daysHead, "capital days header"); tickSeconds(0.2); checkNoErrors("capital sort by days")
+    check(cs.itemList.sortKey == "days", "Capital days header did not sort")
+    local rows, ok = cs.itemList.rows, true
+    for k = 2, #rows do if rows[k].days and rows[k - 1].days and rows[k].days < rows[k - 1].days then ok = false end end
+    check(ok, "Capital rows not sorted by days to sell")
+    local S = A.UI.Skin
+    for _, skin in ipairs({ "terminal", "stone" }) do
+      S.SetTheme(skin); tickSeconds(0.3); checkNoErrors("capital skin " .. skin)
+      local fl, fb, fw = sp.frame:GetRect()
+      for _, e in ipairs(PG.frameOrder()) do
+        local fr = e.f
+        local p = fr:IsVisible() and fr:GetParent()
+        while p and p ~= cs do p = p:GetParent() end
+        if p then
+          local l, b2, w, h = fr:GetRect()
+          if l and w and w > 0 and h and h > 0 then
+            check(b2 >= fb - 1 and l >= fl - 1 and l + w <= fl + fw + 1, string.format("capital (%s) has a frame outside the page: %.0f,%.0f,%.0f,%.0f", skin, l, b2, w, h))
+          end
+        end
+      end
+    end
   end
   -- empty data: a character with no records
   A.UI.state.char = "Nobody-Nowhere"
@@ -283,6 +317,20 @@ if chg then
   tickSeconds(0.5); checkNoErrors("change tile click")
   check(view.page == "stats" and view.pages.stats.section == "results", "change tile did not open Stats > Results")
   check(view.pages.stats.sections.results:IsShown(), "Results section hidden after the change tile click")
+end
+goTo("Desk", "desk")
+local stock = view.pages.desk.stock
+check(stock and visible(stock), "no visible stock line in the net worth box")
+if stock then
+  local txt = stock.text:GetText() or ""
+  check(txt:find("Stock", 1, true) and txt:find("cost", 1, true) and txt:find("to turn", 1, true), "stock line text: " .. txt)
+  local pl, pb, pw, ph = stock:GetParent():GetRect()
+  local l, b, w, h = stock:GetRect()
+  check(l >= pl and b >= pb and l + w <= pl + pw and b + h <= pb + ph, "stock line sits outside the net worth box")
+  click(stock, "desk stock line")
+  tickSeconds(0.5); checkNoErrors("stock line click")
+  check(view.page == "stats" and view.pages.stats.section == "capital", "stock line did not open Stats > Capital")
+  check(view.pages.stats.sections.capital:IsShown(), "Capital section hidden after the stock line click")
 end
 goTo("Desk", "desk")
 local recentRow
