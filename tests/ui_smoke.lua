@@ -112,7 +112,7 @@ end
 -- Desk (default page)
 check(view.page == "desk", "default page should be desk, got " .. tostring(view.page))
 local t = visibleTexts()
-for _, label in ipairs({ "TODAY", "WEEK", "NET (30D)", "ON THE AH", "PROFIT CURVE", "SINCE LAST LOGIN", "TOP WINNERS", "TOP LOSERS", "NET WORTH", "RECENT ACTIVITY", "View all" }) do
+for _, label in ipairs({ "TODAY", "WEEK", "NET (30D)", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "SINCE LAST LOGIN", "TOP WINNERS", "TOP LOSERS", "NET WORTH", "RECENT ACTIVITY", "View all" }) do
   check(t:find(label, 1, true), "desk is missing the label " .. label)
 end
 local lines = 0
@@ -206,13 +206,22 @@ do
   check(sp.sections.timing.salesBox:IsShown() and not sp.sections.timing.rateBox:IsShown(), "timing sales mode shows the sales charts")
   click(visibleButton("Sale rate by posting time"), "timing rate switch"); tickSeconds(0.2); checkNoErrors("timing rate mode")
   check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
-  local keys = { "overview", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "crafts", "blackwater", "phases" }
+  local keys = { "overview", "results", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "crafts", "blackwater", "phases" }
   for _, r in ipairs({ "7d", "All", "30d" }) do
     click(visibleButton(r), "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do
       click(sp.rows[k], "stats extra " .. k .. " " .. r); tickSeconds(0.2); checkNoErrors("stats extra " .. k .. " " .. r)
       check(sp.section == k and sp.sections[k]:IsShown(), "stats section " .. k .. " not shown")
     end
+  end
+  do -- Results: the four parts
+    click(sp.rows.results, "stats results"); tickSeconds(0.2); checkNoErrors("stats results")
+    local t = visibleTexts()
+    for _, h in ipairs({ "What to change this week", "Stop posting", "Best earners", "Drains", "Per AH hour", "Deposits lost on expiry", "Aging stock" }) do
+      check(t:find(h, 1, true), "Results is missing " .. h)
+    end
+    local R = sp.sections.results.Data()
+    check(R and R.stop and R.earners and R.drains and R.changes, "Results data has no parts")
   end
   -- empty data: a character with no records
   A.UI.state.char = "Nobody-Nowhere"
@@ -265,6 +274,15 @@ if wfl then
   tickSeconds(0.5); checkNoErrors("waterfall click")
   check(view.page == "stats", "waterfall click did not open Stats")
   check(view.pages.stats.section == "money", "waterfall click did not open Stats > Money")
+end
+goTo("Desk", "desk")
+local chg = view.pages.desk.change
+check(chg and visible(chg), "no visible change tile on the desk")
+if chg then
+  click(chg, "change this week tile")
+  tickSeconds(0.5); checkNoErrors("change tile click")
+  check(view.page == "stats" and view.pages.stats.section == "results", "change tile did not open Stats > Results")
+  check(view.pages.stats.sections.results:IsShown(), "Results section hidden after the change tile click")
 end
 goTo("Desk", "desk")
 local recentRow

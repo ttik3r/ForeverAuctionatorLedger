@@ -225,6 +225,7 @@ ST.SECTIONS = {
   { key = "money", label = "Money", group = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
   { key = "fees", label = "Fees", group = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_06" },
   { key = "losses", label = "Losses", group = "Money", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
+  { key = "results", label = "Results", group = "Selling", icon = "Interface\\Icons\\INV_Misc_Book_09" },
   { key = "listings", label = "Listings", group = "Selling", icon = "Interface\\Icons\\INV_Scroll_03" },
   { key = "tts", label = "Time to sell", group = "Selling", icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
   { key = "durations", label = "Durations", group = "Selling", icon = "Interface\\Icons\\INV_Misc_Hourglass_01" },
