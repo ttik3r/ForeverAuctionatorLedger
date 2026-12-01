@@ -125,10 +125,11 @@ local function gammaLow(shape, rate)
   return shape / rate * x * x * x
 end
 
--- Confidence badge of an exposure summary { sold, hours, posts, lastT } (nil = no postings).
-function SC.Confidence(e, now)
+-- Confidence badge of an exposure summary { sold, hours, posts, lastT } (nil = no postings). staleDays: the
+-- stale window (default SC.STALE_DAYS).
+function SC.Confidence(e, now, staleDays)
   if not e or e.posts == 0 then return "inferred" end
-  if now - e.lastT > SC.STALE_DAYS * 86400 then return "stale" end
+  if now - e.lastT > (staleDays or SC.STALE_DAYS) * 86400 then return "stale" end
   if e.sold < SC.LOW_SOLD or e.hours < SC.LOW_HOURS then return "low" end
   if e.sold >= SC.HIGH_SOLD and e.hours >= SC.HIGH_HOURS then return "high" end
   return "medium"

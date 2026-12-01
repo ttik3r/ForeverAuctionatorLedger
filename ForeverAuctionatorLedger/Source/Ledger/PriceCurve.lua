@@ -4,7 +4,7 @@
 -- recorded the market price at post time (posting.mkt) falls in a band by ratio = posted unit price / mkt:
 -- 90% or less, under 100%, 100-110%, over 110% (PC.Band). Per item and band the exposure and units sold feed
 -- SellChance's model (SC.Exposure, SC.FromCounts: gamma prior of SC.PRIOR_DAYS days, lower bound under
--- SC.SMALL_SAMPLE sold, SC.Confidence badge). The prior rate of an item's band is shrunk step by step: the
+-- SC.SMALL_SAMPLE sold, SC.Confidence badge but stale only after PC.STALE_DAYS). The prior rate of an item's band is shrunk step by step: the
 -- band over all items starts from SellChance's lambda0, the item's class band shrinks to that, the subclass
 -- band to the class one, the item to the subclass one; each step is (sold + PRIOR_DAYS x parent) /
 -- (unit-days + PRIOR_DAYS), so thin levels stay near their parent. The rate is pooled over durations (the
@@ -26,6 +26,7 @@ A.PriceCurve = PC
 PC.WINDOW_DAYS = 90
 PC.UNDERCUT = 0.05        -- one undercut step under the market price
 PC.MIN_UNITS = 3          -- closed units of the item with a market at post time before advice shows
+PC.STALE_DAYS = 30        -- a band's confidence turns stale after this long without a posting or sale in it
 PC.REGRET_MIN_POSTS = 5   -- resolved postings each side of the regret split
 PC.BANDS = {
   { key = "deep", label = "90% or less", rep = 0.85 },
@@ -111,7 +112,8 @@ local function shrink(c, parent)
 end
 
 -- Chance of the item's postings in one band selling within `hours`: SellChance.FromCounts fields plus
--- confidence (SC.Confidence of the item's own band), prior (the shrunk rate it starts from), source ("item" |
+-- confidence (SC.Confidence of the item's own band, stale only after PC.STALE_DAYS: band behaviour changes
+-- slowly), prior (the shrunk rate it starts from), source ("item" |
 -- "subclass" | "class" | "all" | "prior": the closest level with data), sold, posts, units, ratio (your mean
 -- ratio in the band, else the band's middle).
 function PC.BandChance(B, itemID, band, hours, classID, subClassID)
@@ -130,7 +132,7 @@ function PC.BandChance(B, itemID, band, hours, classID, subClassID)
   local e = B.items[itemID] and B.items[itemID][band]
   if e then source = "item" end
   local r = SC.FromCounts(e and e.sold or 0, e and e.unitDays or 0, prior, hours)
-  r.confidence = SC.Confidence(e, B.now)
+  r.confidence = SC.Confidence(e, B.now, PC.STALE_DAYS)
   r.prior, r.source, r.band = prior, source, band
   r.sold, r.posts, r.units = e and e.sold or 0, e and e.posts or 0, e and e.units or 0
   r.ratio = e and e.ratioSum / e.posts or PC.BANDS[band].rep
