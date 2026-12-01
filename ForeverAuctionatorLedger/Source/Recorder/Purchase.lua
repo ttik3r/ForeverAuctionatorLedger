@@ -1,10 +1,18 @@
 -- Purchases: the buyer invoice mail is the source of truth. The purchase
 -- events are only logged as timestamps in pendingPurchase.
+-- Sniper tags (AHL-77): a purchase started from a Sniper hit stashes the hit's context here
+-- (StashSnipe, in memory). The purchase event of that item within SNIPE_WINDOW seconds claims it onto
+-- its pendingPurchase entry; an unclaimed stash is dropped (DropSnipe, or once it is older than the
+-- window). The mail's purchase record then takes the tag of the closest event of the same item and
+-- character within SNIPE_MATCH seconds as its `snipe` field, once. Purchases made outside the Sniper
+-- carry no tag.
 local A = AHLedger
 local P = {}
 A.Purchase = P
 
 local KEEP = 2 * 86400
+P.SNIPE_WINDOW = 120  -- seconds from the Sniper press to the purchase event
+P.SNIPE_MATCH = 3600  -- seconds between the purchase event and the mail's purchase time
 
 local function nameOfID(id)
   if not (id and C_Item and C_Item.GetItemNameByID) then return nil end
@@ -40,6 +48,44 @@ local function resolveID(ev, info)
   return ev and ev.itemID or P.IDForName(info.itemName)
 end
 
+local snipes = {} -- [itemID] = tag stashed by the Sniper, tag.t = when
+
+function P.StashSnipe(itemID, tag)
+  if type(itemID) ~= "number" or type(tag) ~= "table" then return end
+  tag.t = time()
+  snipes[itemID] = tag
+end
+
+-- Drops the stash of an item (only that tag when given: a newer stash of the item stays).
+function P.DropSnipe(itemID, tag)
+  if itemID and (tag == nil or snipes[itemID] == tag) then snipes[itemID] = nil end
+end
+
+local function claimSnipe(itemID, now)
+  for id, s in pairs(snipes) do
+    if now - s.t > P.SNIPE_WINDOW then snipes[id] = nil end
+  end
+  local s = itemID and snipes[itemID]
+  if s then snipes[itemID] = nil end
+  return s
+end
+
+-- The tag of the closest purchase event of this item and character to the mail's time; taken once.
+local function takeSnipe(db, itemID, t)
+  if not itemID then return nil end
+  local me, best, bestD = A.Util.Char(), nil, nil
+  for _, e in ipairs(db.pendingPurchase or {}) do
+    if e.snipe and e.itemID == itemID and e.char == me then
+      local d = math.abs((e.t or 0) - t)
+      if d <= P.SNIPE_MATCH and (not bestD or d < bestD) then best, bestD = e, d end
+    end
+  end
+  if not best then return nil end
+  local s = best.snipe
+  best.snipe = nil
+  return s
+end
+
 -- info: itemName, qty, price (total paid, copper), t, itemID (optional), mkt (optional)
 function P.Record(info)
   local db = A.DB.Get()
@@ -51,6 +97,7 @@ function P.Record(info)
     itemID = resolveID(ev, info),
     mkt = info.mkt or (ev and ev.mkt),
   }
+  rec.snipe = takeSnipe(db, rec.itemID, info.t or time())
   A.DB.Stamp(rec)
   table.insert(db.purchases, rec)
   A.Data.Changed()
@@ -70,7 +117,7 @@ local function onPurchaseEvent(event, arg)
   end
   local list, now = A.DB.Get().pendingPurchase, time()
   table.insert(list, { t = now, event = event, char = A.Util.Char(), itemID = id,
-    mkt = A.Posting and A.Posting.Market(id) })
+    mkt = A.Posting and A.Posting.Market(id), snipe = claimSnipe(id, now) })
   for i = #list, 1, -1 do
     if now - list[i].t > KEEP then table.remove(list, i) end
   end

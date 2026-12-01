@@ -753,6 +753,38 @@ do
   A.Settings = A.Settings
   A.DB.Get().sniper = {}; Sn.Add(2589, { pct = 0.7 }); Sn.Add(14047, { pct = 0.9 }); Sn.Add(6731, { pct = 0.9 }); Sn.Add(858, { max = 1, mode = "max" })
   dp:RefreshSnipe()
+  do -- calibration: the Sniper deals you bought per trust level; hovering a level lists its top items
+    check(visibleTexts():find("Deals you bought: none yet", 1, true), "empty calibration line missing")
+    local db, t0 = A.DB.Get(), time() - 20 * 86400
+    local added = {}
+    local function rec(list, r)
+      r.id = A.DB.NextId(); r.char = A.Util.Char(); r.house = A.Util.House()
+      list[#list + 1] = r; added[#added + 1] = { list, r }
+    end
+    rec(db.purchases, { t = t0, itemID = 99001, itemName = "Test Deal Herb", qty = 4, price = 400, unit = 100, snipe = { level = "high", score = 80, profit = 40 } })
+    rec(db.sales, { t = t0 + 86400, itemID = 99001, itemName = "Test Deal Herb", qty = 4, gross = 800, cut = 40 })
+    rec(db.purchases, { t = t0, itemID = 99002, itemName = "Test Stuck Ore", qty = 2, price = 400, unit = 200, snipe = { level = "low", score = 20, profit = 30 } })
+    A.Data.Changed(); dp:RefreshSnipe(); tickSeconds(0.2); checkNoErrors("calibration")
+    local txt = visibleTexts()
+    check(txt:find("Deals you bought: 2", 1, true) and txt:find("realised vs expected", 1, true), "calibration line missing")
+    local cal = dp.calibration
+    check(cal and cal.levels.high.lots == 1 and cal.levels.high.sold == 4 and cal.levels.low.lots == 1 and cal.levels.low.stuck == 2,
+      "calibration buckets wrong")
+    local high = dp.calibCells[1]
+    check(high and visible(high) and high.fs:GetText():find("High", 1, true), "High bucket not drawn")
+    if high then
+      high:GetScript("OnEnter")(high)
+      local lines = {}
+      for _, l in ipairs(GameTooltip._lines or {}) do lines[#lines + 1] = l.text end
+      check(table.concat(lines, "\n"):find("Test Deal Herb", 1, true), "bucket tooltip lacks its top items")
+      GameTooltip:Hide()
+    end
+    for i = #added, 1, -1 do
+      local list, r = added[i][1], added[i][2]
+      for j = #list, 1, -1 do if list[j] == r then table.remove(list, j) end end
+    end
+    A.Data.Changed(); dp:RefreshSnipe()
+  end
   -- AH open: a full scan with stubbed search results, one search per click
   local sent, listingsFor = {}, {
     [2589] = { { 11, 20, 40, "c" }, { 12, 20, 55, "c" } },   -- auctionID, qty, unit, kind: 40 and 55 vs value ~55*...
