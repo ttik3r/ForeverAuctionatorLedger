@@ -29,10 +29,35 @@ local function setTitle(f, text)
   elseif f.TitleContainer and f.TitleContainer.TitleText then f.TitleContainer.TitleText:SetText(text) end
 end
 
+-- The Goblinomics switch sits in the title bar, left of the close button; while the mode is on, the gear docks left of
+-- it, so the nav row is left to the trading destinations. Runs at build, after a skin change and on every mode switch
+-- (the window keeps its size).
+local function dock(f)
+  local gob = f.gob
+  if not gob then return end
+  local fc = f.flatChrome
+  local close = (fc and fc.close:IsShown() and fc.close) or f.CloseButton
+  gob:ClearAllPoints()
+  if close then gob:SetPoint("RIGHT", close, "LEFT", -8, 0)
+  else gob:SetPoint("TOPRIGHT", f, "TOPRIGHT", -32, -4) end
+  -- above the frame's own chrome (NineSlice border, title bar), which sits on child frames
+  local lvl = f:GetFrameLevel()
+  for _, k in ipairs({ "NineSlice", "TitleContainer", "PortraitContainer", "CloseButton", "Bg", "TopTileStreaks" }) do
+    local c = f[k]
+    if c and c.GetFrameLevel then lvl = math.max(lvl, c:GetFrameLevel()) end
+  end
+  gob:SetFrameLevel(lvl + 5)
+  local gear = f.gear
+  if gear and gear:GetParent() == f then -- the view parents it to the window in Goblinomics
+    gear:ClearAllPoints()
+    gear:SetPoint("RIGHT", gob, "LEFT", -6, 0)
+    gear:SetFrameLevel(lvl + 5)
+  end
+end
+
 -- Portrait/plaque (or flat chrome) per the theme, window height and the view's insets to match (Skin.Metric:
 -- winTop, winPad, winBottom). The view starts right under the title bar; with the portrait shown its nav tabs
--- start right of the medallion instead. The Goblinomics switch sits in the title bar, left of the close button.
--- Runs at build and again whenever the skin changes.
+-- start right of the medallion instead. Runs at build and again whenever the skin changes.
 local PORTRAIT_RIGHT = 56 -- the medallion's right edge, from the window's left edge
 local function layout(f)
   local S = UI.Skin
@@ -47,21 +72,7 @@ local function layout(f)
     f.view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, S.Metric("winBottom"))
     f.view:SetNavInset(portrait and math.max(0, PORTRAIT_RIGHT - pad) or 0)
   end
-  local gob = f.gob
-  if gob then
-    local fc = f.flatChrome
-    local close = (fc and fc.close:IsShown() and fc.close) or f.CloseButton
-    gob:ClearAllPoints()
-    if close then gob:SetPoint("RIGHT", close, "LEFT", -8, 0)
-    else gob:SetPoint("TOPRIGHT", f, "TOPRIGHT", -32, -4) end
-    -- above the frame's own chrome (NineSlice border, title bar), which sits on child frames
-    local lvl = f:GetFrameLevel()
-    for _, k in ipairs({ "NineSlice", "TitleContainer", "PortraitContainer", "CloseButton", "Bg", "TopTileStreaks" }) do
-      local c = f[k]
-      if c and c.GetFrameLevel then lvl = math.max(lvl, c:GetFrameLevel()) end
-    end
-    gob:SetFrameLevel(lvl + 5)
-  end
+  dock(f)
 end
 
 local function create()
@@ -98,10 +109,12 @@ local function create()
   local view = UI.CreateLedgerView(f, {
     onTitle = function(t) setTitle(f, t) end,
     placeMode = function(gob) gob:SetParent(f); f.gob = gob end,
+    placeGear = function(gear) f.gear = gear end,
   })
   f.view = view
   layout(f)
   UI.Skin.OnSkin(function() layout(f) end)
+  A.Mode.Subscribe(function() dock(f) end) -- after the view's own subscriber, which moves the gear
   f:Hide()
   table.insert(UISpecialFrames, FRAME_NAME)
   return f

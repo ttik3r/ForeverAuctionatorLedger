@@ -1,25 +1,25 @@
-# Plan: Ledger mode and Goblinomics mode (AHL-83..92, draft for approval)
+# Ledger and Goblinomics rollout (AHL-83–92)
 
-Status: plan only. Nothing here gets built until Jandro approves it (AHL-83 step 1). Playground mocks are exploratory and do not count as shipped.
+The current workspace design is in [Goblinomics trading workspace](superpowers/plans/2026-12-02-goblinomics-workspace.md). The original rollout below documents the migrations and feature slices; its wireframes are historical.
 
-Rules for every slice: Ledger mode is the default and is complete by itself. Goblinomics only adds pages, tabs, columns and panes; it never moves, renames or hides anything Ledger mode shows. Both modes run fully offline: no companion client, no network, no new optional dependency. The opt-in public database (AHL-94) is outside this rollout. TSM and Forever Profiteer are workflow references, not a parity list.
+Ledger is the default accounting workspace. Goblinomics is a separate Plan-first trading layout over the same offline data. Neither mode needs a companion client or an optional network service.
 
 ## 1. Navigation map
 
-Window nav (left to right). The range buttons, Filters, the cog and a new `Goblinomics` switch sit at the right of the nav row.
+The title-bar switch selects the workspace.
 
 | Mode | Nav tabs |
 |---|---|
 | Ledger (default) | **Ledger** · Activity · Market · Stats |
-| Goblinomics | **Ledger** · Activity · Market · **Goldmaking** · Stats |
+| Goblinomics | **Plan** · Market · Sniper · Restock · Crafts · Disenchant · Vendor · Bags |
 
-| Page / tab | Ledger mode shows | Goblinomics adds |
+| Original rollout surface | Ledger mode | Trading features |
 |---|---|---|
-| Ledger (was Desk) | search box (opens Market), 4 totals tiles (Today, Week, Range net, On the AH), waterfall line, 10 recent rows, `Details` toggle | nothing; `Details` shows the old Desk extras (profit curve, Change this week, goal bar, winners/losers, since last login) in both modes |
-| Activity | unchanged: AH feed, Other view, group-by, multi-select, manual entries, CSV | nothing |
-| Market | two panes: search + watchlist (flat; every group merged) on the left, item header/chart/volume/footer on the right | three panes: filters + watchlist groups + categories, sortable results, detail pane (AHL-88, 92) |
-| Goldmaking | not shown | sub-tabs Plan · Sniper · Restock · Crafts · Disenchant · Bags; Crafts row opens the cost/profit detail (AHL-89) |
-| Stats | horizontal groups Overview · Money · Selling · Items · More, each with its vertical report list (AHL-91) | one more group, **Trading**: Flips, Capital, Crafts, Blackwater, Phases, Vs market |
+| Ledger | Search, four totals, profit breakdown, recent activity | Plan dashboard with budget controls, ranked actions, inspector and totals |
+| Activity | AH feed, Other view, grouping, manual entries | Opened by `/ahl activity` or a row link |
+| Market | Flat watchlist and item detail | Watch-group filters, sortable results and item detail |
+| Trading tools | Access through the workspace switch | Top-level destinations; a Crafts row opens the cost/profit detail |
+| Stats | Report sidebar with the selected report on the right | Opened by `/ahl stats` or a row link |
 | Settings (cog) | all 9 sections; General gets the Goblinomics checkbox | nothing (Goldmaking settings stay on their pages, as today) |
 | AH side panel | headline, simple post price hint, tabs Recent · Undercut, Goblinomics switch in the header | Bags tab; price-advice bands under the hint |
 | Profession window | Ledger section lines (as today) | `Level up` button (opens LevelUpPanel) |
@@ -52,12 +52,12 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
 - Same v2 step, idempotent through `DB.MigrateSettings`: `defaultTab` `desk`→`ledger`, `sniper`→`goldmaking`; `sniperMode` → `goldTab` (`snipe`→`sniper`, others keep their names); `settings.watchlist` → `settings.watchGroups = { {id="ungrouped", name="Ungrouped", items=<old list>} }`, old key removed. Record counts before and after are equal (asserted in tests).
 - One reader: `Core/Mode.lua` (new, loads after Settings): `Mode.Pro()`, `Mode.Set(on)`, `Mode.Subscribe(fn)`. Nobody reads the setting directly.
 - `Mode.Set` writes the setting, then calls subscribers synchronously; no `A.Data.Changed()` (no data changed, nothing recomputes).
-  - LedgerView: rebuilds the nav (same pass as `Skin.OnSkin` anchors); when the current page is Goldmaking and mode turns off, it selects Ledger.
-  - Stats: re-lists groups; a selected Trading report falls back to Overview.
+  - LedgerView: swaps workspace navigation. Switching on opens Plan; switching off returns to the previous accounting page.
+  - Stats: retains its report sidebar.
   - Market: shows the 2-pane or 3-pane layout (both built lazily, toggled by Show/Hide); selection, search text and watchlists persist.
   - AH panel: rebuilds tabs; on `bags` it falls back to `recent`; hides or shows the advice bands.
   - Settings page and Options launcher: checkbox state through the page's `reg` refresh. ProfessionHelper: Level up button.
-- Switches: nav row, Settings > General, AH panel header, `/ahl pro on|off`. `/ahl goldmaking` while off prints how to turn it on; it never flips the mode silently. The Buy next keybind does nothing while Goldmaking is hidden.
+- Switches: window title bar, Settings > General, AH panel header and `/ahl pro on|off`. `/ahl goldmaking` while off prints how to turn it on; it does not switch the mode. The buy keybinding is inactive while the mode is off.
 
 ## 3. Scope buckets (TSM / Forever Profiteer workflows)
 
