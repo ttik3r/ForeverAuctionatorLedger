@@ -111,6 +111,7 @@ function DB.MigrateSettings(s)
   end
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
   migrateWatch(s)
+  if not s.quietV1 then s.debug, s.quietV1 = false, true end -- chat is quiet by default; debug messages are opt-in
 end
 
 -- Repair keys recorded while the client returned an empty realm ("Aldric-", "-Alliance"). A bad
@@ -507,8 +508,7 @@ function DB.Restore(which)
 end
 
 local function warn(msg)
-  DB.notice = msg
-  A.Print("|cffff4040" .. msg .. "|r")
+  DB.notice = msg -- printed once at login (PLAYER_LOGIN), not when the load runs
 end
 
 -- Run before the defaults are filled in. Detects a blank load (empty AHLEDGER_DB while AHLEDGER_META
