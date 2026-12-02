@@ -20,6 +20,7 @@ local function restorePosition(f)
   end
 end
 
+local fitTitle
 local function setTitle(f, text)
   f.titleText = text
   if f.plaque then f.plaque:SetText(text) end
@@ -27,19 +28,50 @@ local function setTitle(f, text)
   if f.SetTitle then f:SetTitle(text)
   elseif f.TitleText then f.TitleText:SetText(text)
   elseif f.TitleContainer and f.TitleContainer.TitleText then f.TitleContainer.TitleText:SetText(text) end
+  fitTitle(f)
 end
 
--- The Goblinomics switch sits in the title bar, left of the close button; while the mode is on, the gear docks left of
--- it, so the nav row is left to the trading destinations. Runs at build, after a skin change and on every mode switch
--- (the window keeps its size).
+-- The title must fit between the Goblinomics switch (left, right of the logo/portrait) and the cog (right): the title
+-- text is the longest of the full title, the title without the addon name and the page name alone that fits (centered
+-- plaque: twice the smaller side room around its centre; flat title: from its left edge to the cog), or none at all.
+function fitTitle(f)
+  local full = f.titleText
+  local plaque = f.plaque and f.plaque:IsShown() and f.plaque
+  local flat = not plaque and f.flatTitle and f.flatTitle:IsShown() and f.flatTitle
+  local fs = plaque and plaque.text or flat or f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
+  if not full or not fs then return end
+  f.titleFS, f.titleFlat = fs, flat and true or false -- (the smoke test measures what is drawn)
+  local gob, gear = f.gob, f.gear
+  local fl, gearL = f:GetLeft(), gear and gear:GetLeft()
+  if not fl or not gearL then return end
+  local gobR = gob and gob:GetLeft() and gob:GetLeft() + gob:GetWidth() or fl
+  local host = (not plaque and not flat and f.TitleContainer) or f
+  local center = (host:GetLeft() or fl) + host:GetWidth() / 2
+  local room
+  if flat then room = gearL - 8 - (flat:GetLeft() or gobR)
+  else room = 2 * math.min(center - gobR, gearL - center) - 16 end
+  local function put(t)
+    if plaque then plaque:SetText(t) else fs:SetText(t) end
+  end
+  local pick = ""
+  for _, cand in ipairs({ full, (full:gsub("^Forever Auctionator ", "")), full:match(" %- (.+)$") or "" }) do
+    fs:SetText(cand)
+    if cand ~= "" and (fs:GetStringWidth() or 0) <= room then pick = cand; break end
+  end
+  put(pick)
+  if plaque then plaque:SetWidth(math.max(1, math.min(plaque:GetWidth(), room))) end
+end
+
+-- The title bar holds the Goblinomics switch at the left (right of the portrait, or between the logo and the flat
+-- title) and, at the right, the settings cog left of close, so the nav row is left to the tabs and range buttons. Runs
+-- at build, after a skin change and on every mode switch (the window keeps its size).
+local PORTRAIT_RIGHT = 56 -- the medallion's right edge, from the window's left edge
 local function dock(f)
   local gob = f.gob
   if not gob then return end
   local fc = f.flatChrome
-  local close = (fc and fc.close:IsShown() and fc.close) or f.CloseButton
-  gob:ClearAllPoints()
-  if close then gob:SetPoint("RIGHT", close, "LEFT", -8, 0)
-  else gob:SetPoint("TOPRIGHT", f, "TOPRIGHT", -32, -4) end
+  local flat = fc and fc.close:IsShown()
+  local close = (flat and fc.close) or f.CloseButton
   -- above the frame's own chrome (NineSlice border, title bar), which sits on child frames
   local lvl = f:GetFrameLevel()
   for _, k in ipairs({ "NineSlice", "TitleContainer", "PortraitContainer", "CloseButton", "Bg", "TopTileStreaks" }) do
@@ -47,18 +79,27 @@ local function dock(f)
     if c and c.GetFrameLevel then lvl = math.max(lvl, c:GetFrameLevel()) end
   end
   gob:SetFrameLevel(lvl + 5)
+  gob:ClearAllPoints()
+  if flat then
+    gob:SetPoint("LEFT", fc.logo, "RIGHT", 6, 0)
+    f.flatTitle:ClearAllPoints()
+    f.flatTitle:SetPoint("LEFT", gob, "RIGHT", 6, 0)
+  else
+    gob:SetPoint("LEFT", f, "TOPLEFT", UI.Skin.theme.chrome.portrait and PORTRAIT_RIGHT + 5 or 10, -12)
+  end
   local gear = f.gear
-  if gear and gear:GetParent() == f then -- the view parents it to the window in Goblinomics
+  if gear then
     gear:ClearAllPoints()
-    gear:SetPoint("RIGHT", gob, "LEFT", -6, 0)
+    if close then gear:SetPoint("RIGHT", close, "LEFT", -6, 0)
+    else gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -32, -4) end
     gear:SetFrameLevel(lvl + 5)
   end
+  fitTitle(f)
 end
 
 -- Portrait/plaque (or flat chrome) per the theme, window height and the view's insets to match (Skin.Metric:
 -- winTop, winPad, winBottom). The view starts right under the title bar; with the portrait shown its nav tabs
 -- start right of the medallion instead. Runs at build and again whenever the skin changes.
-local PORTRAIT_RIGHT = 56 -- the medallion's right edge, from the window's left edge
 local function layout(f)
   local S = UI.Skin
   local portrait = S.DecorateWindow(f)

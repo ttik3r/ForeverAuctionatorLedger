@@ -81,11 +81,14 @@ for _, n in ipairs({ "SetClampedToScreen", "SetShadowOffset", "SetShadowColor", 
   "SetIndentedWordWrap", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetToplevel", "SetFlattensRenderLayers",
   "SetIgnoreParentAlpha", "SetIgnoreParentScale", "SetDontSavePosition", "SetUserPlaced", "SetResizable",
   "SetHitRectInsets", "SetClampRectInsets", "SetPropagateKeyboardInput", "EnableKeyboard",
-  "SetDesaturated", "SetHorizTile", "SetVertTile", "SetBlockingLoadsAllowed", "SetResizeBounds", "SetMinResize",
+  "SetHorizTile", "SetVertTile", "SetBlockingLoadsAllowed", "SetResizeBounds", "SetMinResize",
   "SetMaxResize", "SetFixedFrameStrata", "SetFixedFrameLevel", "SetClampRectInsets", "SetWindow", "SetMouseMotionEnabled",
   "SetMouseClickEnabled", "RegisterForClicksNoop", "SetHighlightFontObject_", "SetTextInsets" }) do
   Region[n] = noop
 end
+
+function Region:SetDesaturated(v) self._desat = v and true or nil; PG.touch() end
+function Region:IsDesaturated() return self._desat == true end
 
 function Region:SetParent(p)
   local old = self._parent

@@ -1220,6 +1220,22 @@ do
   dp:SetMode("restock"); checkNoErrors("vendor large text end")
 end
 
+-- Title bar: [logo/portrait] [goblin switch] ...title... [cog] [close]. The switch starts right of the logo (outside the
+-- portrait ring), the title text lies between the switch and the cog, the cog is left of close.
+local function titleBarChecks(win, where)
+  local close = (win.flatChrome and win.flatChrome.close:IsShown() and win.flatChrome.close) or win.CloseButton
+  local g, sw = win.gear, win.gob
+  local logoR = (win.flatChrome and win.flatChrome.close:IsShown() and win.flatChrome.logo:GetRight()) or (win:GetLeft() + 56)
+  local swL, swR, gL = sw:GetLeft(), sw:GetLeft() + sw:GetWidth(), g:GetLeft()
+  check(swL >= logoR + 3, string.format("title bar %s: the switch (%.0f) is not right of the logo (%.0f)", where, swL, logoR))
+  check(g:GetParent() == win and g:IsShown() and gL + g:GetWidth() <= close:GetLeft() + 1 and gL >= swR, "title bar " .. where .. ": the cog is not left of close and right of the switch")
+  local ts = win.titleFS
+  local tw = ts:GetText() ~= "" and ts:GetStringWidth() or 0
+  local host = win.plaque and win.plaque:IsShown() and win or win.TitleContainer or win
+  local tl = win.titleFlat and ts:GetLeft() or (host:GetLeft() + host:GetWidth() / 2 - tw / 2)
+  check(tw == 0 or (tl >= swR - 1 and tl + tw <= gL + 1), string.format("title bar %s: the title (%.0f..%.0f) is not between the switch (%.0f) and the cog (%.0f)", where, tl, tl + tw, swR, gL))
+end
+
 -- Plan mode (AHL-81): ranked actions within gold, bag slots and minutes; read-only, a row click goes to the item
 do
   local db, char, now = A.DB.Get(), A.Util.Char(), time()
@@ -1289,6 +1305,23 @@ do
     check(apart(box(dp.reserveBox), box(dp.minutesBox)), "plan " .. where .. ": the reserve and minutes boxes overlap")
     check(within(box(dp.planGo), box(panes.inspector)), "plan " .. where .. ": the inspector button leaves the inspector")
     check(apart(box(dp.planGo), box(panes.list)), "plan " .. where .. ": the inspector button overlaps the list")
+    -- the rail note sits above the list (narrow strip), the title keeps clear of the gear/switch, Net/Gold are not cut
+    if size[1] < 700 then
+      local nb, lt = box(dp.planNote), box(panes.list)
+      local textBottom = nb[4] - (dp.planNote:GetStringHeight() or 0)
+      check(textBottom >= lt[4] - 1, string.format("plan %s: the note text (bottom %.0f) runs over the list (top %.0f)", where, textBottom, lt[4]))
+    end
+    titleBarChecks(win, "plan " .. where)
+    for ci, c in ipairs(dp.plist.columns) do
+      if c.key == "net" or c.key == "gold" then
+        local pad = 0
+        for _, a in ipairs(dp.rows) do
+          local m = dp.plist.measure
+          m:SetFontObject(A.UI.Skin.Fonts.normal); m:SetText((c.text(a):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+          check((m:GetStringWidth() or 0) <= dp.plist.w[ci] + 0.5, string.format("plan %s: %s value '%s' wider than its column (%.0f > %d)", where, c.key, m:GetText(), m:GetStringWidth(), dp.plist.w[ci]))
+        end
+      end
+    end
   end
   Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
   -- a row click only selects (the inspector fills, the tool stays closed); only the inspector's button opens it
@@ -2625,6 +2658,24 @@ do
       end
     end
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24)
+  end
+
+  -- title bar at both sizes with large text, portrait + plaque (stone) and flat chrome (terminal), both modes
+  do
+    Sk.ApplyTextSize(4)
+    for _, skin in ipairs({ "stone", "terminal" }) do
+      Sk.SetTheme(skin)
+      for _, size in ipairs({ { 960, 588 }, { 520, 470 } }) do
+        Sk.ApplyTextSize(0); win:SetSize(size[1], size[2]); tickSeconds(0.3)
+        Sk.ApplyTextSize(4); tickSeconds(0.3) -- a text size change alone must re-fit the title
+        titleBarChecks(win, skin .. " " .. size[1] .. "x" .. size[2] .. " after the text size change")
+        for _, pro in ipairs({ false, true }) do
+          A.Mode.Set(pro); tickSeconds(0.3)
+          titleBarChecks(win, skin .. " " .. size[1] .. "x" .. size[2] .. (pro and " on" or " off"))
+        end
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24); tickSeconds(0.3)
   end
 
   -- Auction House panel: the header switch, no Bags tab and no advice in Ledger mode
