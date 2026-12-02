@@ -389,8 +389,18 @@ local Dropdown = PG.mkclass("DropdownButton", Button)
 function Dropdown:SetupMenu(gen) self._gen = gen; self:GenerateMenu() end
 function Dropdown:_build()
   local entries = {}
+  -- An entry can hold sub entries (root:CreateButton("Move to group"):CreateRadio(...)); the mock lists them
+  -- flat, right after their parent, which is marked as a submenu.
+  local function mk(kind, text, isSel, setSel, data)
+    local e = { kind = kind, text = text, isSel = isSel, set = setSel, data = data, kids = {} }
+    local function kid(k) return function(_, t, a, b, d) local c = mk(k, t, a, b, d); e.kids[#e.kids + 1] = c; return c end end
+    e.CreateRadio, e.CreateCheckbox, e.CreateButton = kid("radio"), kid("check"), kid("button")
+    e.CreateTitle = function(_, t) local c = mk("title", t); e.kids[#e.kids + 1] = c; return c end
+    e.CreateDivider = function() e.kids[#e.kids + 1] = mk("divider") end
+    return e
+  end
   local root = {}
-  local function add(kind, text, isSel, setSel, data) entries[#entries + 1] = { kind = kind, text = text, isSel = isSel, set = setSel, data = data }; return entries[#entries] end
+  local function add(...) local e = mk(...); entries[#entries + 1] = e; return e end
   function root:CreateRadio(text, isSel, setSel, data) return add("radio", text, isSel, setSel, data) end
   function root:CreateCheckbox(text, isSel, setSel, data) return add("check", text, isSel, setSel, data) end
   function root:CreateButton(text, fn) return add("button", text, nil, fn) end
@@ -398,7 +408,16 @@ function Dropdown:_build()
   function root:CreateDivider() add("divider") end
   function root:SetScrollMode() end
   if self._gen then PG.safecall(self._gen, self, root) end
-  return entries
+  local flat = {}
+  local function walk(list)
+    for _, e in ipairs(list) do
+      if #e.kids > 0 then e.submenu = true end
+      flat[#flat + 1] = e
+      walk(e.kids)
+    end
+  end
+  walk(entries)
+  return flat
 end
 function Dropdown:GenerateMenu()
   local label
@@ -442,7 +461,7 @@ function PG.openMenu(owner, entries, afterPick)
     r:SetPoint("TOPLEFT", m, "TOPLEFT", 3, -3 - (i - 1) * rowH); r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -3, -3 - (i - 1) * rowH)
     r.txt:SetText(e.kind == "divider" and "------------" or (e.text or ""))
     local sel = e.isSel and e.isSel(e.data)
-    r.mark:SetText(sel and (e.kind == "radio" and "\226\151\143" or "x") or "")
+    r.mark:SetText(e.submenu and ">" or (sel and (e.kind == "radio" and "\226\151\143" or "x") or ""))
     r.txt:SetFontObject(e.kind == "title" and "GameFontNormal" or "GameFontHighlight")
     r:SetScript("OnClick", function()
       PG.closeMenu()
