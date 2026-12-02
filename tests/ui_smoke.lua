@@ -1211,6 +1211,59 @@ do
   dp:CloseCraft(); checkNoErrors("craft detail end")
 end
 
+-- Vendor mode with its Craft section (AHL-67) at text 15 (+3) in 820x470, Stone and Terminal: the section chips,
+-- the list and the page's buttons stay inside the page and never overlap, in both sections
+do
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
+  goTo("Goldmaking", "goldmaking")
+  local realInfo = C_Item.GetItemInfo
+  C_Item.GetItemInfo = function(id, ...)
+    local n, l, q, il, e1, e2, e3, e4, e5, e6, _, cls = realInfo(id, ...)
+    if not n then return nil end
+    return n, l, q, il, e1, e2, e3, e4, e5, e6, 1000000000, cls
+  end
+  A.VendorDeals.ResetCache(); A.Data.Changed()
+  local vd = dp.vd
+  Sk.ApplyTextSize(3)
+  for _, skin in ipairs({ "stone", "terminal" }) do
+    Sk.SetTheme(skin)
+    win:SetSize(820, 470); tickSeconds(0.3)
+    for _, section in ipairs({ "deals", "craft" }) do
+      dp:SetMode("vendor"); vd:SetSection(section); tickSeconds(0.4)
+      local where = skin .. " " .. section
+      checkNoErrors("vendor large text " .. where)
+      local list = section == "craft" and vd.craftList or vd.list
+      local frames = { vd.chips.deals, vd.chips.craft, list.frame, dp.modeMenu, dp.createButton }
+      for _, b in pairs(dp.modes) do frames[#frames + 1] = b end
+      local page, shown = rect(dp.frame), {}
+      check((section == "craft" and #vd.craftRows or #vd.rows) >= 1, "vendor " .. where .. ": no rows to lay out")
+      check(list.frame:IsShown() and not (section == "craft" and vd.list.frame:IsShown()) and not (section == "deals" and vd.craftList.frame:IsShown()), "vendor " .. where .. ": the wrong list shows")
+      for _, f in ipairs(frames) do
+        if visible(f) then
+          local r = rect(f)
+          check(r and inside(r, page, 1), "vendor " .. where .. ": " .. tostring(textOf(f) or "a box") .. " leaves the page")
+          shown[#shown + 1] = { f = f, r = r }
+        end
+      end
+      for i = 1, #shown do
+        for j = i + 1, #shown do
+          local a, b = shown[i], shown[j]
+          check(not (a.r and b.r and overlaps(a.r, b.r)), "vendor " .. where .. ": " .. tostring(textOf(a.f) or "a box") .. " overlaps " .. tostring(textOf(b.f) or "a box"))
+        end
+      end
+    end
+  end
+  vd:SetSection("deals")
+  C_Item.GetItemInfo = realInfo
+  A.VendorDeals.ResetCache(); A.Data.Changed()
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  dp:SetMode("restock"); checkNoErrors("vendor large text end")
+end
+
 -- Plan mode (AHL-81): ranked actions within gold, bag slots and minutes; read-only, a row click goes to the item
 do
   local db, char, now = A.DB.Get(), A.Util.Char(), time()
@@ -1400,6 +1453,23 @@ do
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
   click(visibleButton("Vendor"), "Vendor mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("Vendor price", 1, true) and dp:Export():find(top.name, 1, true), "vendor export empty")
+  -- Craft for vendor (AHL-67): the second section lists recipes that pay off at a vendor; a row click puts the
+  -- materials, up to their break-even prices, on its own shopping list
+  click(visibleButton("Craft for vendor"), "Craft for vendor section"); tickSeconds(0.4); checkNoErrors("craft for vendor")
+  check(vd:Craft() and vd.craftList.frame:IsShown() and not vd.list.frame:IsShown(), "the craft section should replace the deals list")
+  check(A.DB.Get().settings.vendorView == "craft" or A.UI.Settings().vendorView == "craft", "the section is not kept")
+  check(#vd.craftRows >= 1, "craft for vendor has no rows from the dummy recipes")
+  check(visibleTexts():find("VENDOR PAYS", 1, true) and visibleTexts():find("BUY, UP TO", 1, true), "craft for vendor headers not drawn")
+  check(dp:Export() and dp:Export():find("Vendor pays", 1, true), "craft for vendor export empty")
+  local crow = rowWhere(function(d) return d.materials ~= nil end)
+  check(crow, "no row frame for a craft deal")
+  PG.data.shoppingLists[VD.CRAFT_LIST_NAME] = nil
+  click(crow, "craft deal row"); tickSeconds(0.2); checkNoErrors("craft deal list")
+  local cl = PG.data.shoppingLists[VD.CRAFT_LIST_NAME]
+  check(cl and #cl >= 1, "a craft deal click did not put its materials on the shopping list")
+  check(#vd:Specs() > 0 and vd:ListName() == VD.CRAFT_LIST_NAME, "the create button should list the craft deals' materials")
+  click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
+  check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
   C_Item.GetItemInfo = realInfo
   VD.ResetCache(); A.Data.Changed()
   click(visibleButton("Restock"), "Restock mode (after vendor)"); tickSeconds(0.2); checkNoErrors("restock after vendor")
