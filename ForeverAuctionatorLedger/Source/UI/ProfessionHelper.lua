@@ -150,17 +150,31 @@ function PH.SetKeep(n)
   PH.Refresh()
 end
 
--- Reagents of n more crafts onto "AHLedger Crafts" (on top of the targets), pushed now.
+-- Reagents of n more crafts onto "AHLedger Crafts" (on top of the targets), pushed now. Nothing is stored
+-- without a cached recipe (the item would sit on the list as "no recipe cached"); the message follows the
+-- item's computed row.
 function PH.AddCrafts(n)
-  if not state.itemID then return end
-  local STK = A.CraftStock
-  STK.AddCrafts(A.DB.Get(), state.itemID, n, stockRecipe(), time())
+  local id = state.itemID
+  if not id then return end
+  local STK, db = A.CraftStock, A.DB.Get()
+  local name = A.Market.NameOf(id) or ("item " .. id)
+  local key = STK.Recipe(db, id, stockRecipe())
+  if key == nil then
+    A.Print("no recipe cached for " .. name .. ": nothing added to \"" .. STK.LIST_NAME .. "\"")
+    return PH.Refresh()
+  end
+  STK.AddCrafts(db, id, n, key, time())
   local items, err, _, skipped = STK.Refresh(true)
-  if items then
+  local r
+  for _, row in ipairs(STK.Compute(db, time()).rows) do if row.itemID == id then r = row end end
+  if not items then
+    A.Print("shopping list not updated: " .. tostring(err))
+  elseif r and r.onList then
     A.Print(string.format("\"%s\": reagents for %d more craft%s added, %d reagents to buy%s", STK.LIST_NAME, n, n == 1 and "" or "s",
       items, (skipped or 0) > 0 and string.format(" (%d names still loading)", skipped) or ""))
   else
-    A.Print("shopping list not updated: " .. tostring(err))
+    A.Print(string.format("\"%s\": %d more craft%s of %s, nothing to buy (%s)", STK.LIST_NAME, n, n == 1 and "" or "s",
+      name, r and STK.Status(r) or "no"))
   end
   PH.Refresh()
 end

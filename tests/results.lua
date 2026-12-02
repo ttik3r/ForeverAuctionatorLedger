@@ -207,6 +207,27 @@ return function(A, eq, fresh, NOW)
   eq(RS.ImpactText(R.changes[1]), A.Util.CoinsShort(1500) .. "/week", "weekly impact text")
   eq(R.changes[2].impact, 700, "then the aged stock")
 
+  -- Flip lots no longer held (crafted into products, used, vendored, destroyed) are no aged stock: open lots
+  -- are capped per item at the units held, the newest lots kept.
+  reset()
+  db.inv[CHAR] = { bags = { [204] = 4 }, bank = {}, mail = {}, t = {} }
+  table.insert(db.purchases, { id = id(), t = NOW - 40 * DAY, char = CHAR, itemID = 204, itemName = "Item 204", qty = 5, price = 500 })
+  table.insert(db.purchases, { id = id(), t = NOW - 30 * DAY, char = CHAR, itemID = 205, itemName = "Item 205", qty = 6, price = 600 })
+  table.insert(db.purchases, { id = id(), t = NOW - 20 * DAY, char = CHAR, itemID = 204, itemName = "Item 204", qty = 3, price = 300 })
+  ag = compute(WEEK).drains.aging
+  eq(ag.qty, 4, "lots capped at the 4 units held; the item no longer held is gone")
+  eq(ag.buckets[1].qty, 3, "newest lot kept whole (20 days)"); eq(ag.buckets[2].qty, 1, "one unit of the older lot")
+  eq(ag.cost, 300 + 100, "at cost: the kept units only"); eq(ag.unknownQty, 0, "held units explained by the lots")
+
+  -- Results.Cached follows inventory changes, and reuses the result for an unchanged snapshot.
+  local c1 = RS.Cached(db, WEEK, CHAR, NOW)
+  eq(c1.drains.aging.qty, 4, "cached: 4 aged units")
+  A.Inventory.Set(db, CHAR, "bags", { [204] = 1 }, NOW)
+  local c2 = RS.Cached(db, WEEK, CHAR, NOW)
+  eq(c2.drains.aging.qty, 1, "cached result follows an inventory change")
+  A.Inventory.Set(db, CHAR, "bags", { [204] = 1 }, NOW + 5)
+  eq(RS.Cached(db, WEEK, CHAR, NOW) == c2, true, "same counts again: cached result reused")
+
   -- ## AH visit capture ------------------------------------------------------------------------
   reset()
   local v1 = V.Open(db, CHAR, NOW - 1000, "H", "faction")
