@@ -18,15 +18,16 @@
 --   SetValueProvider(fn|nil)             fn(itemID) -> copper|nil; default Market.FairPrice (14d median), else Auctionator
 --   Start(list, opts) / Step() / Stop()  scan: Step = one search per click; opts.valueOf overrides the
 --                                        value provider, opts.purpose = "de" marks a disenchant-deal scan
---                                        (Ledger/DEDeals.lua): its hits carry purpose = "de" and are
---                                        judged on the DE value (Trust.Assess opts), their tags too
+--                                        (Ledger/DEDeals.lua), opts.purpose = "vendor" a vendor-deal scan
+--                                        (Ledger/VendorDeals.lua): its hits carry the purpose and are judged on
+--                                        the DE value or the vendor price (Trust.Assess opts), their tags too
 --   HitsVersion()                        bumped whenever the scan's hits change (caches key on it)
 --   Status() / Hits()                    progress and hits (sorted by pctOfValue ascending)
 --   Buy(hit, qty) / Confirm() / CancelPurchase() / Pending()   buying (start, then confirm)
 --   SnipeTag(hit)                        the context a Sniper purchase stashes: { score, level, why =
 --                                        { [check] = points } (non-zero ones), resell (unit value the
 --                                        profit is estimated at), profit (per unit after the cut), cut, ah,
---                                        purpose ("de" or nil), unit (item purchases: the unit price paid,
+--                                        purpose ("de", "vendor" or nil), unit (item purchases: the unit price paid,
 --                                        set at the confirm; Recorder/Purchase matches the mail on it) }
 --   ScanPress()                          Start (when no scan runs) + Step: the Scan key and button
 --   BuyList(opts) / Queue() / Skip(hit)  budget-ranked listings (SellChance.BuyList); the top one is next;
@@ -37,9 +38,9 @@
 --   OnUpdate(fn)                         fn(kind, status); returns a function that removes it
 -- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, cut (AH cut fraction of the open AH),
 --        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
---        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore, purpose ("de" or nil),
+--        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore, purpose ("de", "vendor" or nil),
 --        inexact (true when Auctionator's price is not for this exact item version: History.IsExact == false;
---        never set on a disenchant-purpose hit; adds the Trust "exact" note) }
+--        never set on a disenchant or vendor purpose hit; adds the Trust "exact" note) }
 local A = AHLedger
 local S = {}
 A.Sniper = S
@@ -351,7 +352,7 @@ function S.HitsVersion() return hitsVersion end
 -- The tag of a purchase that ends here unbought is dropped (Recorder/Purchase); a sent one may still buy.
 local function unstash(p) if p and p.snipe and A.Purchase then A.Purchase.DropSnipe(p.itemID, p.snipe) end end
 
--- list: entries or item ids (default: the saved snipe list). opts: { valueOf, purpose = "de" }.
+-- list: entries or item ids (default: the saved snipe list). opts: { valueOf, purpose = "de" | "vendor" }.
 function S.Start(list, opts)
   local ok, why = guard()
   if not ok then return false, why end
@@ -362,7 +363,8 @@ function S.Start(list, opts)
   if pending and pending.status ~= "sent" then unstash(pending) end
   pending = nil
   scan = { queue = queue, idx = 0, hits = {}, scanned = 0, skipped = 0, stale = 0, failed = 0, done = false,
-    valueOf = type(opts.valueOf) == "function" and opts.valueOf or nil, purpose = opts.purpose == "de" and "de" or nil }
+    valueOf = type(opts.valueOf) == "function" and opts.valueOf or nil,
+    purpose = (opts.purpose == "de" or opts.purpose == "vendor") and opts.purpose or nil }
   hitsVersion = hitsVersion + 1
   fire("progress")
   return true
@@ -466,9 +468,9 @@ end
 local function addHit(st, h) st.hits[#st.hits + 1] = h; hitsVersion = hitsVersion + 1 end
 
 -- purpose "de": the value is the DE value before the cut, so the after-cut value is what disenchanting
--- fetches; trust judges the margin against it (Trust.Assess opts).
+-- fetches. purpose "vendor": the vendor price, paid in full (no AH cut). Trust judges the margin against it.
 local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustCtx, purpose)
-  local cut = S.Cut()
+  local cut = purpose == "vendor" and 0 or S.Cut()
   local keep = math.floor(aw.value * (1 - cut))
   local profitUnit = keep - unit
   local inexact = not purpose and A.History and A.History.IsExact(link or aw.itemID) == false or nil

@@ -1,0 +1,194 @@
+-- Vendor deals (AHL-74), pure Lua: items on the AH that are cheaper than an NPC vendor pays for them.
+-- Two kinds of row:
+--   "under"  the AH price is under the vendor sell price: profit = vendor price - AH price (no AH cut:
+--            a vendor sale has no fee).
+--   "use"    armor and weapons priced up to a margin over the vendor price (settings.vendorMargin, default
+--            20%; settings.vendorGear, on by default): using the item and then selling it to a vendor
+--            loses (AH price - vendor price) a unit. Shown as a negative profit.
+-- Candidates and prices come as in Ledger/DEDeals.lua: Auctionator's keys (History.Keys; nothing is
+-- scanned), plus our records and the Sniper's hits. The vendor price is the 11th return of GetItemInfo;
+-- 0 means no vendor buys the item, so it is no deal.
+local A = AHLedger
+local U = A.Util
+local VD = {}
+A.VendorDeals = VD
+
+VD.LIST_NAME = "Ledger Vendor" -- Auctionator shopping list of the under-vendor rows
+VD.LIMIT = 300 -- rows kept, best profit first
+VD.MARGIN_DEFAULT = 0.20
+VD.MARGIN_CHOICES = { 0.05, 0.10, 0.20, 0.30, 0.50 }
+VD.ARMOR, VD.WEAPON = 4, 2 -- item class ids
+
+function VD.Margin()
+  local m = A.DB.Get().settings.vendorMargin
+  return type(m) == "number" and m or VD.MARGIN_DEFAULT
+end
+function VD.GearOn() return A.DB.Get().settings.vendorGear ~= false end
+
+-- Item facts: { name, link, quality, ilvl, classID, equipLoc, vendor }, or nil, true while the client has
+-- not loaded the item. An item GetItemInfo had to request is not asked again until its
+-- GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT (VD.ItemLoaded) or VD.REQUEST_RETRY seconds later.
+-- Cached per session; tests replace VD.ItemInfo.
+VD.REQUEST_RETRY = 600
+-- A request is a GetItemInfo call that comes back unloaded (the server is asked). Cached items and calls
+-- on loaded items never use the budget. Once it is spent, uncached items are reported loading, unasked.
+VD.REQUEST_BUDGET = 40
+local infoCache = {}
+local requested = {} -- [itemID] = when GetItemInfo came back empty (the client asked the server for it)
+local infoVersion = 0 -- bumped when a requested item arrives
+function VD.ItemInfo(itemID, budget)
+  local c = infoCache[itemID]
+  if c then return c end
+  local asked = requested[itemID]
+  if asked and time() - asked < VD.REQUEST_RETRY then return nil, true end
+  if budget and budget.left <= 0 then return nil, true end
+  local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if not get then return nil end
+  local ok, name, link, quality, ilvl, _, _, _, _, equipLoc, _, sell, classID = pcall(get, itemID)
+  if not ok or type(quality) ~= "number" then -- not loaded yet: the client asked the server
+    requested[itemID] = time()
+    if budget then budget.left = budget.left - 1 end
+    return nil, true
+  end
+  requested[itemID] = nil
+  local info = { name = U.ReadableString(name, "item name"), link = U.ReadableString(link, "item link"), quality = quality,
+    ilvl = ilvl, classID = classID, equipLoc = equipLoc, vendor = type(sell) == "number" and sell or 0 }
+  infoCache[itemID] = info
+  return info
+end
+function VD.ResetCache() infoCache, requested = {}, {} end -- test hook
+
+-- An item arrived from the server (success false: no such item). True when it was one VD.ItemInfo asked for.
+function VD.ItemLoaded(itemID, success)
+  if not (itemID and requested[itemID]) then return false end
+  requested[itemID] = nil
+  if success == false then infoCache[itemID] = { vendor = 0 } end
+  infoVersion = infoVersion + 1
+  return true
+end
+function VD.InfoVersion() return infoVersion end
+A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, itemID, success) VD.ItemLoaded(itemID, success) end)
+A.Events.Register("ITEM_DATA_LOAD_RESULT", function(_, itemID, success) VD.ItemLoaded(itemID, success) end)
+
+-- Armor or a weapon: the items "use then vendor" applies to.
+function VD.IsGear(info)
+  return info.classID == VD.ARMOR or info.classID == VD.WEAPON
+end
+
+-- One row for an item key, or nil (no vendor price, no AH price, or priced neither under the vendor nor
+-- within the margin of it); nil, "loading" while the client has not loaded the item.
+-- ctx: { db, now, ah, infoOf, priceOf, maxAge, gear, margin }.
+function VD.Evaluate(key, ctx)
+  local d = A.Market.ParseKey(key)
+  if not (d.itemID and (d.kind == "item" or d.kind == "gear")) then return nil end
+  local info, loading = ctx.infoOf(d.itemID)
+  if loading then return nil, "loading" end
+  if not info or not (info.vendor > 0) then return nil end
+  local price, priceAge = ctx.priceOf(key, ctx.ah)
+  if not (price and price > 0) then return nil end
+  local kind
+  if price < info.vendor then kind = "under"
+  elseif ctx.gear and VD.IsGear(info) and price <= info.vendor * (1 + ctx.margin) then kind = "use"
+  else return nil end
+  local profit = info.vendor - price
+  local maxAge = ctx.maxAge or 0
+  local stale = maxAge > 0 and priceAge ~= nil and priceAge > maxAge
+  return { key = key, itemID = d.itemID, name = info.name, itemName = info.name or ("Item " .. d.itemID), link = info.link,
+    quality = info.quality, ilvl = info.ilvl, classID = info.classID, ah = ctx.ah, kind = kind,
+    price = price, age = priceAge, vendor = info.vendor, profit = profit, margin = profit / price, stale = stale }
+end
+
+-- Best profit first (under-vendor rows before use rows), then the higher margin, then by name.
+function VD.Rank(rows)
+  table.sort(rows, function(a, b)
+    if a.profit ~= b.profit then return a.profit > b.profit end
+    if a.margin ~= b.margin then return a.margin > b.margin end
+    return (a.itemName or "") < (b.itemName or "")
+  end)
+  return rows
+end
+
+-- Price a row is bought up to: an under-vendor row up to its vendor price, a use row only at the price
+-- shown (the loss it reports is what the buy costs).
+function VD.Max(r) return r.kind == "under" and r.vendor or r.price end
+
+-- Auctionator shopping list entry for a row; nil while the name is not loaded.
+function VD.Spec(r)
+  if type(r.name) ~= "string" or r.name == "" then return nil end
+  return { searchString = r.name, isExact = true, maxPrice = VD.Max(r) }
+end
+
+-- Memoised as in Ledger/DEDeals.lua: the page's call (no db, now, keys, infoOf or priceOf) reuses the rows
+-- while the records, the AH, the max age, the margin and gear setting, the limit, Auctionator's database
+-- (the DE stamp; without it at most VD.TTL seconds), the items loaded, the Sniper's hits and the hour stay.
+VD.TTL = 60
+local memo
+function VD.Compute(opts)
+  opts = opts or {}
+  local shared = not (opts.db or opts.now or opts.keys or opts.infoOf or opts.priceOf)
+  local db, now = opts.db or A.DB.Get(), opts.now or time()
+  local DD = A.DEDeals
+  local budget = { left = VD.REQUEST_BUDGET } -- client requests this Compute may still make
+  local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction",
+    infoOf = opts.infoOf or function(itemID) return VD.ItemInfo(itemID, budget) end,
+    priceOf = opts.priceOf or function(key, ah) return DD.PriceAt(key, ah, db, now) end,
+    maxAge = opts.maxAge or A.Sniper.MaxAgeDays(), gear = opts.gear == nil and VD.GearOn() or opts.gear,
+    margin = opts.margin or VD.Margin() }
+  local limit = opts.limit or VD.LIMIT
+  local sig
+  if shared then
+    local stamp, followsDB = DD.DBStamp()
+    sig = table.concat({ A.Data.version, db.nextId or 0, ctx.ah, ctx.maxAge, limit, tostring(ctx.gear), ctx.margin, stamp, infoVersion,
+      A.Sniper.HitsVersion(), math.floor(now / 3600) }, ":")
+    if memo and memo.sig == sig and (followsDB or now - memo.t < VD.TTL) then return memo.rows, memo.st end
+  end
+  local keys = DD.CandidateKeys(db, now, opts.keys)
+  local rows, done, loading = {}, {}, {}
+  local st = { seen = #keys, under = 0, use = 0, loading = 0 }
+  for _, key in ipairs(keys) do
+    local r, why = VD.Evaluate(key, ctx)
+    -- one row per item and level (a plain key and its "g:" key at the same level are one item)
+    local id = r and (r.itemID .. ":" .. (key:match("^gr:%d+:(.+)$") or ""))
+    if r and not done[id] then
+      done[id] = true
+      rows[#rows + 1] = r
+      if r.kind == "under" then st.under = st.under + 1 else st.use = st.use + 1 end
+    elseif why == "loading" then
+      local itemID = A.Market.ParseKey(key).itemID
+      if not loading[itemID] then loading[itemID] = true; st.loading = st.loading + 1 end
+    end
+  end
+  VD.Rank(rows)
+  for i = #rows, limit + 1, -1 do rows[i] = nil end
+  if shared then memo = { sig = sig, t = now, rows = rows, st = st } end
+  return rows, st
+end
+
+-- The click on a row (a hardware event). AH open: a one-item Sniper scan with VD.Max as the fixed maximum,
+-- tagged purpose "vendor" (judged on the vendor price, kept out of the resale outcomes). AH closed: the
+-- item goes on the Auctionator shopping list VD.LIST_NAME. Returns "search" | "list", or nil, reason.
+function VD.Act(r)
+  local S = A.Sniper
+  if S.Ready() then
+    local ok, why = S.Start({ { itemID = r.itemID, mode = "max", max = VD.Max(r) } },
+      { valueOf = function() return r.vendor end, purpose = "vendor" })
+    if ok then ok, why = S.Step() end
+    if ok then return "search" end
+    return nil, why
+  end
+  local spec = VD.Spec(r)
+  if not spec then return nil, "name not loaded yet" end
+  local n, err = A.History.AddToShoppingList(VD.LIST_NAME, spec)
+  if n then return "list", n end
+  return nil, err
+end
+
+-- Shopping list specs for the under-vendor rows (the page's Create shopping list button).
+function VD.Specs(rows)
+  local specs = {}
+  for _, r in ipairs(rows) do
+    local spec = r.kind == "under" and VD.Spec(r)
+    if spec then specs[#specs + 1] = spec end
+  end
+  return specs
+end

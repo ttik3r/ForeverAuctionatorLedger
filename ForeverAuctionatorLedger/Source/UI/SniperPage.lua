@@ -19,6 +19,8 @@
 --     panel's Bags tab, the craft row or the item's Market page.
 --   * Disenchant: gear by profit if disenchanted (Ledger/DEDeals.lua, UI/DEDealsList.lua); a row click
 --     searches the item (AH open, as a one-item Snipe scan) or puts it on a shopping list (AH closed).
+--   * Vendor: items under the vendor price and armor or weapons up to a margin over it (Ledger/VendorDeals.lua,
+--     UI/VendorDealsList.lua); a row click searches or lists it, the button lists every under-vendor row.
 -- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
 local A = AHLedger
 local UI = A.UI
@@ -29,7 +31,7 @@ local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
 local BAR_H = 30
 local INFO_MIN = 220 -- least width for the help text beside the buttons; narrower, it goes below them
-local MODES = { { "snipe", "Snipe" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "plan", "Plan" }, { "de", "Disenchant", 84 } }
+local MODES = { { "snipe", "Snipe" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "plan", "Plan" }, { "de", "Disenchant", 84 }, { "vendor", "Vendor" } }
 local EDITOR_H = 158
 local SCAN_H = 52
 local CALIB_H = 20
@@ -208,6 +210,9 @@ function UI.CreateSniperPage(parent, ctx)
   local de = UI.CreateDEDealsList(f, bar, function() page:SetMode("snipe") end)
   de.onMessage = function(text) page:SetInfo(text) end
   page.de = de
+  local vd = UI.CreateVendorDealsList(f, bar, function() page:SetMode("snipe") end)
+  vd.onMessage = function(text) page:SetInfo(text) end
+  page.vd = vd
 
   -- ## Snipe mode ---------------------------------------------------------------
   local sn = CreateFrame("Frame", nil, f)
@@ -992,7 +997,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   local function mode()
     local m = UI.Settings().sniperMode
-    return (m == "restock" or m == "crafts" or m == "plan" or m == "de") and m or "snipe"
+    return (m == "restock" or m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
   end
 
   function page:SetMode(m)
@@ -1081,6 +1086,7 @@ function UI.CreateSniperPage(parent, ctx)
     list.frame:SetShown(m == "restock")
     clist.frame:SetShown(crafts)
     de.frame:SetShown(m == "de")
+    vd.frame:SetShown(m == "vendor")
     create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de")
     pl:SetShown(m == "plan")
     for k, b in pairs(modes) do b:SetSelected(k == m) end
@@ -1093,6 +1099,11 @@ function UI.CreateSniperPage(parent, ctx)
     if m == "plan" then return self:RefreshPlan() end
     if m == "de" then
       self:SetInfo(de:Refresh())
+      return
+    end
+    if m == "vendor" then
+      self:SetInfo(vd:Refresh())
+      create:SetEnabled(#A.VendorDeals.Specs(vd.rows) > 0 and H.CanCreateShoppingList())
       return
     end
     if crafts then
@@ -1128,22 +1139,28 @@ function UI.CreateSniperPage(parent, ctx)
     end
   end
 
-  function page:CreateList()
-    if mode() == "snipe" then return end
-    if mode() == "crafts" then return self:CreateCraftList() end
-    if #self.rows == 0 then return end
-    local specs = {}
-    for _, c in ipairs(self.rows) do specs[#specs + 1] = R.Spec(c) end
-    local n, err, st = H.UpdateShoppingList(R.LIST_NAME, specs)
+  function page:PutList(name, specs)
+    if #specs == 0 then return end
+    local n, err, st = H.UpdateShoppingList(name, specs)
     if n then
       local verb = (st and st.created == 0) and "Updated" or "Created"
       local extra = st and st.skipped > 0 and string.format(" (%d more items did not fit; delete the list in Auctionator and try again)", st.skipped) or ""
-      A.Print(string.format("shopping list \"%s\" %s in Auctionator with %d items%s", R.LIST_NAME, verb:lower(), n, extra))
-      self:SetInfo(S.Color(string.format("%s the Auctionator shopping list \"%s\" with %d items%s.", verb, R.LIST_NAME, n, extra), "green"))
+      A.Print(string.format("shopping list \"%s\" %s in Auctionator with %d items%s", name, verb:lower(), n, extra))
+      self:SetInfo(S.Color(string.format("%s the Auctionator shopping list \"%s\" with %d items%s.", verb, name, n, extra), "green"))
     else
       A.Print("could not create the shopping list: " .. tostring(err))
       self:SetInfo(S.Color("Could not create the shopping list: " .. tostring(err), "red"))
     end
+  end
+
+  function page:CreateList()
+    if mode() == "snipe" then return end
+    if mode() == "crafts" then return self:CreateCraftList() end
+    if mode() == "vendor" then return self:PutList(A.VendorDeals.LIST_NAME, A.VendorDeals.Specs(vd.rows)) end
+    if #self.rows == 0 then return end
+    local specs = {}
+    for _, c in ipairs(self.rows) do specs[#specs + 1] = R.Spec(c) end
+    return self:PutList(R.LIST_NAME, specs)
   end
 
   function page:Export()
@@ -1165,6 +1182,7 @@ function UI.CreateSniperPage(parent, ctx)
       return Q.CSV({ "Step", "Action", "Item", "Qty", "Expected net", "Gold", "Minutes", "Bag slots", "Confidence", "Left out", "Why" }, lines)
     end
     if mode() == "de" then return de:Export() end
+    if mode() == "vendor" then return vd:Export() end
     if mode() == "crafts" then
       for _, c in ipairs(self:CraftRows()) do
         lines[#lines + 1] = { c.itemName, c.cost, c.sell, c.profit, c.margin and string.format("%.1f", c.margin * 100) or "",

@@ -1222,6 +1222,55 @@ do
   click(visibleButton("Restock"), "Restock mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("restock after disenchant")
 end
 
+-- Sniper > Vendor (AHL-74): items under the vendor price; the vendor price is stubbed on every item (the
+-- dummy client data has none), so every priced item is an under-vendor row. A row click lists it (AH
+-- closed) or searches it (AH open).
+do
+  goTo("Sniper", "sniper")
+  local VD = A.VendorDeals
+  local realInfo = C_Item.GetItemInfo
+  C_Item.GetItemInfo = function(id, ...)
+    local n, l, q, il, e1, e2, e3, e4, e5, e6, _, cls = realInfo(id, ...)
+    if not n then return nil end
+    return n, l, q, il, e1, e2, e3, e4, e5, e6, 1000000000, cls
+  end
+  VD.ResetCache(); A.Data.Changed()
+  click(visibleButton("Vendor"), "Vendor mode")
+  tickSeconds(0.4); checkNoErrors("vendor mode")
+  local vd = dp.vd
+  check(A.DB.Get().settings.sniperMode == "vendor", "vendor mode not saved")
+  check(vd.frame:IsShown() and not dp.de.frame:IsShown() and not dp.list.frame:IsShown() and not dp.snipe:IsShown(), "only the vendor list should show")
+  check(#vd.rows >= 1, "vendor mode has no rows from the dummy items")
+  check(vd.rows[1].profit >= vd.rows[#vd.rows].profit, "vendor rows not ranked by profit")
+  check(visible(dp.createButton), "the create button should show in vendor mode")
+  local t = visibleTexts()
+  check(t:find("VENDOR", 1, true) and t:find("under vendor", 1, true), "vendor list not drawn")
+  local top = vd.rows[1]
+  local frow = rowWhere(function(d) return d.itemID == top.itemID end)
+  check(frow, "no row frame for the top vendor row")
+  PG.data.shoppingLists[VD.LIST_NAME] = nil
+  click(frow, "vendor row (AH closed)"); tickSeconds(0.2); checkNoErrors("vendor list")
+  local l = PG.data.shoppingLists[VD.LIST_NAME]
+  check(l and #l == 1 and l[1]:find(top.name, 1, true), "row click did not put the item on the vendor shopping list")
+  local api, sent = C_AuctionHouse, {}
+  local realSend = api.SendSearchQuery
+  api.SendSearchQuery = function(key, ...) sent[#sent + 1] = key.itemID; return realSend(key, ...) end
+  PG.fireEvent("AUCTION_HOUSE_SHOW"); tickSeconds(0.2)
+  click(visibleButton("Vendor"), "Vendor mode (AH open)"); tickSeconds(0.2)
+  frow = rowWhere(function(d) return d.itemID == top.itemID end)
+  click(frow, "vendor row (AH open)"); tickSeconds(0.2); checkNoErrors("vendor search")
+  check(#sent == 1 and sent[1] == top.itemID, "vendor row click did not search the item once")
+  check(A.DB.Get().settings.sniperMode == "snipe" and dp.snipe:IsShown(), "a vendor search should switch to Snipe to show the hits")
+  api.SendSearchQuery = realSend
+  A.Sniper.Stop()
+  PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
+  click(visibleButton("Vendor"), "Vendor mode (export)"); tickSeconds(0.2)
+  check(dp:Export() and dp:Export():find("Vendor price", 1, true) and dp:Export():find(top.name, 1, true), "vendor export empty")
+  C_Item.GetItemInfo = realInfo
+  VD.ResetCache(); A.Data.Changed()
+  click(visibleButton("Restock"), "Restock mode (after vendor)"); tickSeconds(0.2); checkNoErrors("restock after vendor")
+end
+
 -- Sniper at text 15 (+3) in a small window: the toolbar, add bar, scan panel and plan inputs stay inside
 -- the page and never overlap, in every mode, also when the modes collapse into the Mode menu.
 do
@@ -1236,7 +1285,7 @@ do
     for _, skin in ipairs({ "stone", "terminal" }) do
       Sk.SetTheme(skin) -- sizes the window for the skin, so the small size comes after it
       win:SetSize(size[1], size[2])
-      for _, mode in ipairs({ "snipe", "restock", "crafts", "plan", "de" }) do
+      for _, mode in ipairs({ "snipe", "restock", "crafts", "plan", "de", "vendor" }) do
         dp:SetMode(mode); tickSeconds(0.3)
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)

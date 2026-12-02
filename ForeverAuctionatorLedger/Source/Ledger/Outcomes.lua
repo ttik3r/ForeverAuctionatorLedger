@@ -2,8 +2,8 @@
 -- (purchase records with a `snipe` field, Recorder/Purchase) or not. Groups: per item, per item
 -- subclass ("c:s") and class ("c") from GetItemInfoInstant (StatsMore.ClassOf, resolved lazily and
 -- cached), and the tagged lots per trust level of the hit they were bought from (the calibration).
--- Lots bought to disenchant (snipe.purpose = "de", a Disenchant-deal scan) are never resold, so they
--- count nowhere: neither in the item and class records nor in the calibration.
+-- Lots bought to disenchant (snipe.purpose = "de", a Disenchant-deal scan) or for a vendor (purpose = "vendor",
+-- a vendor-deal scan) are never resold, so they count nowhere: neither in the item and class records nor in the calibration.
 -- A group:
 --   lots, bought      purchase records and their units
 --   sold              units resold (matched to a later sale)
@@ -104,10 +104,10 @@ local function levelOf(s)
   return "unknown"
 end
 
--- A lot bought from a Disenchant-deal scan: disenchanted, not resold.
-local function boughtToDE(lot)
+-- A lot bought from a Disenchant-deal or vendor-deal scan: disenchanted or sold to a vendor, not resold.
+local function boughtForValue(lot)
   local s = lot.rec and lot.rec.snipe
-  return type(s) == "table" and s.purpose == "de"
+  return type(s) == "table" and (s.purpose == "de" or s.purpose == "vendor")
 end
 
 -- lots: Flips lots (Flips.Matched(db).lots); classOf(itemID) -> classID, subClassID or nil.
@@ -116,7 +116,7 @@ function O.Build(lots, now, classOf)
   local byLevel = {}
   for _, lv in ipairs(O.LEVELS) do out.levels[lv] = newGroup(lv, lv); byLevel[lv] = {} end
   for _, lot in ipairs(lots or {}) do
-    if not boughtToDE(lot) then
+    if not boughtForValue(lot) then
       local it = get(out.items, lot.key, lot.itemName)
       addLot(it, lot, now)
       if lot.itemID and classOf then
