@@ -301,6 +301,18 @@ Limits enforced by the bench: RefreshAHPanel < 100 ms, Q.Items all < 1 s, Restoc
 
 SavedVariables: 69 MB serialized (candles 45 MB, postings 11 MB, sales 7 MB). One-sample candles store `{c, n, a}` instead of six fields: on this synthetic year (one sample on 1 day in 6) candles shrink from 49.1 MB to 45.4 MB (8%); real savings follow the share of one-sample days. Loading 100k statements takes ~2.6 s; the file size is still dominated by candles, so `settings.candleDays` is the lever for more.
 
+## Level up planner (AHL-65): what `/ahlprobe tradeskill` must confirm
+
+Open each profession window, run `/ahlprobe tradeskill`, and check on 1.60.1:
+
+- Skill: `GetBaseProfessionInfo()` (or `GetChildProfessionInfo()`) returns `skillLevel` and `maxSkillLevel` above 0, with the same `professionName` the recipe cache uses. Without them the classic `GetTradeSkillLine()` (name, rank, max) is the fallback.
+- Colour: `GetRecipeInfo(id).relativeDifficulty` is set on known recipes and maps through `Enum.TradeskillRelativeDifficulty` (Optimal, Medium, Easy, Trivial = orange, yellow, green, grey); the tally should change as the skill rises. If `GetTradeSkillInfo` exists instead, its `skillType` gives the colour ("optimal", "medium", "easy", "trivial").
+- Thresholds: whether any key of the recipe info holds numeric skill levels (the SkillLineAbility columns `minSkillLineRank`, `trivialSkillLineRankLow` = yellow, `trivialSkillLineRankHigh` = grey). None expected; if some exist under other names, add them to `LevelUp.THRESHOLD_FIELDS` and the planner switches to the exact formula (grey - skill) / (grey - yellow).
+- `numSkillUps`: above 1 on some orange recipes, or always 1.
+- Cooldowns: the transmute sample shows `GetRecipeCooldown` (cooldown, isDayCooldown, charges, maxCharges) or `GetSpellBaseCooldown` above 0 even when the cooldown is ready. If neither does, only the name rule ("Transmute ...") keeps cooldown recipes out of the plan.
+
+Until then the plan steps on observed colours: each window open records the colour at the current skill, a recipe keeps its last colour until the next observation, and those steps are marked as estimates.
+
 ## Not building
 
 Posting/undercut automation (needs hardware clicks, Auctionator covers it); realm price feeds or desktop sync; Discord or off-game alerts; bank/mail/vendor automation; combat-log tracking (closed in Midnight); retail-only Warband bank. Sold alerts and heatmaps: no demand found.

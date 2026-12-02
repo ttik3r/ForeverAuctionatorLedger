@@ -418,6 +418,58 @@ local function mastercraftProbe()
   log("mastercraft", r)
 end
 
+-- Tradeskill (open a profession window first): what the client gives the level up planner (AHL-65):
+-- skill levels, the skill-up colour of each recipe (relativeDifficulty / skillType), any numeric thresholds
+-- in the recipe info, numSkillUps and cooldowns, through C_TradeSkillUI and the classic GetTradeSkill* API.
+local function tradeskillProbe()
+  local TS = C_TradeSkillUI
+  local r = { enum = Enum and Enum.TradeskillRelativeDifficulty }
+  if type(TS) == "table" then
+    local fns = {}
+    for k, v in pairs(TS) do if type(v) == "function" then fns[#fns + 1] = tostring(k) end end
+    table.sort(fns)
+    r.functions = table.concat(fns, " ")
+    r.base = try(TS.GetBaseProfessionInfo)
+    r.child = try(TS.GetChildProfessionInfo)
+  else
+    r.functions = type(TS)
+  end
+  r.classicLine = try(GetTradeSkillLine)
+  r.classicCount = try(GetNumTradeSkills)
+  r.spellBaseCooldown = type(GetSpellBaseCooldown)
+  log("tradeskill", r)
+  local ids = type(TS) == "table" and try(TS.GetAllRecipeIDs)
+  ids = ids and ids[1]
+  if type(ids) == "table" then
+    local keys, colours, shown, transmute = {}, {}, 0, false
+    for _, id in ipairs(ids) do
+      local res = try(TS.GetRecipeInfo, id)
+      local info = res and res[1]
+      if type(info) == "table" and info.learned ~= false then
+        for k, v in pairs(info) do
+          local key = tostring(k)
+          keys[key] = keys[key] or (type(v) == "number" and ("number e.g. " .. v) or type(v))
+        end
+        local c = tostring(info.relativeDifficulty)
+        colours[c] = (colours[c] or 0) + 1
+        local isTransmute = type(info.name) == "string" and info.name:find("Transmute") ~= nil
+        if shown < 5 or (isTransmute and not transmute) then
+          shown = shown + 1
+          transmute = transmute or isTransmute
+          log("tradeskill_recipe", { id = id, info = info, cooldown = try(TS.GetRecipeCooldown, id),
+            baseCooldown = try(GetSpellBaseCooldown, id) })
+        end
+      end
+    end
+    log("tradeskill_info_keys", { recipes = #ids, keys = keys, relativeDifficulty = colours })
+  end
+  local num = r.classicCount and tonumber(r.classicCount[1]) or 0
+  for i = 1, math.min(num, 8) do
+    log("tradeskill_classic", { i = i, info = try(GetTradeSkillInfo, i), link = try(GetTradeSkillRecipeLink, i),
+      cooldown = try(GetTradeSkillCooldown, i) })
+  end
+end
+
 -- Events (full args logged).
 local plain = {
   "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "CHAT_MSG_CURRENCY",
@@ -514,6 +566,7 @@ local topics = {
   guildbank = guildBankProbe,
   loot = lootProbe,
   played = function() if RequestTimePlayed then RequestTimePlayed() else print("AHLP: no RequestTimePlayed") end end,
+  tradeskill = tradeskillProbe,
 }
 local ALL = { "api", "rules", "zone", "mastercraft", "guildbank", "owned", "mail" }
 
@@ -547,6 +600,6 @@ SlashCmdList.AHLPROBE = function(msg)
     db().log = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | events | dump | clear")
+    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | events | dump | clear")
   end
 end

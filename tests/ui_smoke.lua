@@ -1901,6 +1901,33 @@ do
     check(CS.Entries(db)[2453] == nil, "target not cleared")
     if winShown then win:Show() end
   end
+  do -- level up planner (AHL-65): "Level up" opens the panel, steps render, "Shopping list" pushes the list
+    local db, LP = A.DB.Get(), A.UI.LevelUp
+    local winShown = win:IsShown()
+    win:Hide()
+    C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionName = "Alchemy", skillLevel = 50, maxSkillLevel = 75 } end
+    db.recipes[9001] = { n = "Smoke Elixir", p = "Alchemy", o = 2453, q = 1, r = { { 2447, 2 }, { 765, 1 } },
+      d = { orange = { 1, 60 }, yellow = { 61, 70 }, grey = { 80, 80 } } }
+    db.recipes[9002] = { n = "Smoke Tonic", p = "Alchemy", o = 2449, q = 1, r = { { 785, 3 } }, d = { yellow = { 40, 90 } } }
+    PH.Refresh(); tickSeconds(0.2)
+    click(visibleButton("Level up"), "level up button"); tickSeconds(0.3); checkNoErrors("level up open")
+    check(LP.IsShown(), "level up panel did not open")
+    local t = visibleTexts()
+    check(t:find("LEVEL UP", 1, true) and t:find("Alchemy 50 / 75", 1, true), "level up panel header missing")
+    check(t:find("Smoke Elixir", 1, true), "level up steps not drawn")
+    click(visibleButton("Shopping list"), "level up shopping list"); tickSeconds(0.3); checkNoErrors("level up shopping list")
+    local list = PG.data.shoppingLists[A.LevelUp.LIST_NAME]
+    check(list and #list > 0, "AHLedger Level up list not pushed")
+    LP.SetTarget(52); tickSeconds(0.2); checkNoErrors("level up target")
+    check(visibleTexts():find("Alchemy 50 to 52", 1, true), "level up target not applied")
+    LP.SetTarget(40); tickSeconds(0.2); checkNoErrors("level up target reached")
+    check(visibleTexts():find("already at 50", 1, true), "target below the skill not reported")
+    click(visibleButton("Level up"), "level up toggle"); tickSeconds(0.2)
+    check(not LP.IsShown(), "level up panel did not close")
+    db.recipes[9001], db.recipes[9002] = nil, nil
+    C_TradeSkillUI.GetBaseProfessionInfo = nil
+    if winShown then win:Show() end
+  end
   form:Init({ recipeID = 999 }) -- unknown recipe: hides, no error
   form:Init("garbage"); form.Init(form)
   PH.Refresh()

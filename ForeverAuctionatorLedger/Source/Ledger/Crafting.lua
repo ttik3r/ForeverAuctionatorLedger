@@ -5,7 +5,8 @@
 -- the profession window; this table adds your own sale rate and history across professions and
 -- builds the shopping list.
 --   AHLEDGER_DB.recipes[recipeID] = { n = name, o = output itemID, q = units per craft,
---                                      r = { { itemID, count }, ... }, p = profession name }
+--                                      r = { { itemID, count }, ... }, p = profession name,
+--                                      d, th, su, cd = skill-up data, see Ledger/LevelUp.lua }
 -- Filled by Recorder/Recipes.lua when a profession window opens. With Mastercraft loaded, its known
 -- recipes (all characters) fill the gaps, so no profession window needs opening first.
 local A = AHLedger
@@ -45,8 +46,10 @@ function C.Add(db, recipeID, rec)
   end
   if #clean == 0 then return false end
   db.recipes = db.recipes or {}
+  local old = db.recipes[recipeID]
+  local keep = type(old) == "table" and old or {} -- skill-up data (Ledger/LevelUp.lua) survives a rescan
   db.recipes[recipeID] = { n = rec.n, o = rec.o, q = (type(rec.q) == "number" and rec.q > 0) and rec.q or 1,
-    r = clean, p = rec.p }
+    r = clean, p = rec.p, d = keep.d, th = keep.th, su = keep.su, cd = keep.cd }
   return true
 end
 

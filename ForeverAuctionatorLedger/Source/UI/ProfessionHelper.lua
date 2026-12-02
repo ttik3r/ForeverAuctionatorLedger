@@ -1,7 +1,8 @@
 -- Ledger helper in the game's own profession window (Blizzard_Professions, load on demand):
 -- one line on the form's Track Recipe row with the item's sales, market value and a verdict; click opens
 -- the item in our window (see Ledger/CraftStats.lua for the numbers and tag rules). At its right end,
--- "Keep N" (craft stock target) and "x1" / "x5" (reagents onto "AHLedger Crafts"), see Ledger/CraftStock.lua.
+-- "Keep N" (craft stock target) and "x1" / "x5" (reagents onto "AHLedger Crafts"), see Ledger/CraftStock.lua,
+-- and "Level up", which opens the level up planner (UI/LevelUpPanel.lua).
 -- Taint rules: only secure hooks on Blizzard methods and EventRegistry callbacks, our own frames
 -- parented to theirs, no field written onto a Blizzard frame. Every Blizzard access is guarded: when
 -- the client differs from retail the helper just does not show. Setting: settings.profHelper (default on).
@@ -216,7 +217,18 @@ local function stockButtons(f)
   f.x5:SetPoint("RIGHT", f.ctl, "RIGHT", 0, 0)
   f.x1:SetPoint("RIGHT", f.x5, "LEFT", -2, 0)
   f.keep:SetPoint("RIGHT", f.x1, "LEFT", -4, 0)
-  f.ctl:SetWidth(60 + 4 + 26 + 2 + 26)
+  f.lvl = S.Button(f.ctl, "Level up", 56, ROW_H, function() UI.LevelUp.Toggle() end)
+  f.lvl:SetPoint("RIGHT", f.keep, "LEFT", -4, 0)
+  f.ctl:SetWidth(56 + 4 + 60 + 4 + 26 + 2 + 26)
+  f.lvl:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Level up")
+    GameTooltip:AddLine("Plan this profession to a target skill: the cheapest recipe per skill point at your own costs, with the resale value of what you craft, and one click to put the reagents on \""
+      .. A.LevelUp.LIST_NAME .. "\".", 0.75, 0.75, 0.75, true)
+    GameTooltip:Show()
+  end)
+  f.lvl:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.keep.tipText = "Keep this many on hand (bags, bank, alts and the AH). The missing crafts' reagents go on the Auctionator list \"" .. A.CraftStock.LIST_NAME .. "\" while the craft still makes a profit."
   f.x1.tipText = "Shopping list x1: the reagents for 1 more craft go on \"" .. A.CraftStock.LIST_NAME .. "\", on top of the target."
   f.x5.tipText = "Shopping list x5: the reagents for 5 more crafts go on \"" .. A.CraftStock.LIST_NAME .. "\", on top of the target."
