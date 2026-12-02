@@ -82,7 +82,7 @@ Source/UI/Themes.lua
 Source/UI/Skin.lua
 Source/UI/Lists.lua
 Source/UI/Chart.lua
-Source/UI/DeskPage.lua
+Source/UI/LedgerPage.lua
 Source/UI/MarketView.lua
 Source/UI/OtherActivity.lua
 Source/UI/ManualEntry.lua

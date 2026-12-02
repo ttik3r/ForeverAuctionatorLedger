@@ -107,6 +107,7 @@ end
 
 -- Open the standalone window on one of the nav pages (UI.PAGES keys). Returns false for an unknown page.
 function UI.OpenPage(key)
+  key = UI.PageKey(key)
   local f = UI.GetWindow()
   if not (f and f.view and f.view.pages[key]) then return false end
   f:Show()
