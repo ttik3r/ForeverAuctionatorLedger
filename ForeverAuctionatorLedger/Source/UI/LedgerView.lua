@@ -1,10 +1,10 @@
 -- The shell of the standalone window, in two layouts. Ledger mode: a top nav bar (Ledger, Activity, Market, Stats), the
--- global range buttons, a Filters menu and a gear menu, with the current page below. Goblinomics mode (A.Mode): the nav
+-- global range buttons, a Filters menu and a settings cog, with the current page below. Goblinomics mode (A.Mode): the nav
 -- is one row of trading destinations (view.tradeTabs: Plan, Market, Sniper, Restock, Crafts, Disenchant, Vendor, Bags),
 -- with the range buttons and Filters only where the destination uses them. Switching the mode on lands on Plan;
 -- switching it off returns to the ledger page that was open. The ledger pages stay reachable in Goblinomics through
 -- links and slash commands. The Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it
--- (the window docks it in its title bar, and with opts.placeGear the gear next to it while the mode is on).
+-- (the window docks it in its title bar, and with opts.placeGear the settings cog next to it, in both modes).
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -55,7 +55,7 @@ local USES_FILTERS = { plan = true, restock = true, crafts = true, market = true
 
 -- opts.onTitle(text): called with the title for the current page. opts.placeMode(check): takes the Goblinomics
 -- switch out of the nav and places it (re-parenting is up to the caller). opts.placeGear(gear): the caller docks the
--- gear beside the switch; the view parents it to its parent while Goblinomics is on and back to the nav otherwise.
+-- cog in its title bar; the view parents it to its parent. Without it the cog stays at the right of the nav.
 function UI.CreateLedgerView(parent, opts)
   opts = opts or {}
   S.Activate()
@@ -112,41 +112,67 @@ function UI.CreateLedgerView(parent, opts)
   end
   tradeFlow:Set(tradeItems)
 
-  -- Cog: opens the Settings page; click again (or any nav tab) to leave it.
-  local gear = S.Button(nav, "", 28, nil, function() UI.ToggleSettings(view) end)
+  -- Cog: opens the Settings page; click again (or any nav tab) to leave it. Icon only, no button chrome: the
+  -- window docks it in its title bar (right of the Goblinomics switch, left of close) in both modes.
+  local gear = CreateFrame("Button", nil, nav)
+  gear:SetSize(20, 20)
+  gear:SetScript("OnClick", function() UI.ToggleSettings(view) end)
   view.gear = gear
   gear.icon = gear:CreateTexture(nil, "ARTWORK")
   gear.icon:SetSize(16, 16)
   gear.icon:SetPoint("CENTER", gear, "CENTER", 0, 0)
-  gear.icon:SetTexture(UI.COG) -- white cog with alpha, tinted to the theme
+  gear.icon:SetTexture(UI.COG) -- white cog with alpha, tinted: gold, brighter on hover and while Settings is open
+  function gear:Restyle()
+    local c = (self.hover or self.selected) and C.text or C.gold
+    self.icon:SetVertexColor(c[1], c[2], c[3])
+  end
+  function gear:SetSelected(sel) self.selected = sel and true or false; self:Restyle() end
   gear:SetScript("OnEnter", function(self)
-    gear.icon:SetVertexColor(C.text[1], C.text[2], C.text[3])
+    self.hover = true; self:Restyle()
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
     GameTooltip:SetText("Settings")
     GameTooltip:AddLine("Skin, tooltips, recorder, characters and data", 0.8, 0.8, 0.8)
     GameTooltip:Show()
   end)
-  gear:SetScript("OnLeave", function()
-    gear.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
+  gear:SetScript("OnLeave", function(self)
+    self.hover = false; self:Restyle()
     if GameTooltip then GameTooltip:Hide() end end)
 
-  -- Goblinomics: the mode switch. The Settings checkbox and the AH panel switch show the same state.
-  local gob = S.Check(nav, "Goblinomics", function(self) A.Mode.Set(not self:GetChecked()) end)
+  -- Goblinomics: the mode switch, an icon (goblin head with a top hat) without button chrome: in colour while the mode
+  -- is on, black and white while it is off. The Settings checkbox and the AH panel switch show the same state.
+  local gob = CreateFrame("Button", nil, nav)
+  gob:SetSize(26, 26)
+  gob.tex = gob:CreateTexture(nil, "ARTWORK")
+  gob.tex:SetAllPoints()
+  gob.tex:SetTexture(UI.GOBLIN)
+  local function gobLook()
+    gob.tex:SetDesaturated(not gob.checked)
+    local v = gob.hover and 1 or 0.88
+    gob.tex:SetVertexColor(v, v, v)
+  end
+  function gob:SetChecked(on) self.checked = on and true or false; gobLook() end
+  function gob:GetChecked() return self.checked and true or false end
+  gob:SetChecked(false)
+  gob:SetScript("OnClick", function(self) A.Mode.Set(not self:GetChecked()) end)
   gob:SetScript("OnEnter", function(self)
+    self.hover = true; gobLook()
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("Goblinomics mode")
-    GameTooltip:AddLine("On: opens the trading workspace on Plan (Sniper, Restock, Crafts, Disenchant, Vendor, Bags and Market in one row), adds price advice and the Bags tab in the Auction House panel, and Level up in the profession window. Off: the ledger on its own, on the page you left. Your records are the same either way. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
+    GameTooltip:SetText(self.checked and "Goblinomics: on" or "Goblinomics: off")
+    GameTooltip:AddLine("On: opens the trading workspace on Plan (Sniper, Restock, Crafts, Disenchant, Vendor, Bags and Market in one row), adds price advice and the Bags tab in the Auction House panel, and Level up in the profession window. Off: the ledger on its own, on the page you left. Your records are the same either way. Click to switch. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
-  gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  gob:SetScript("OnLeave", function(self)
+    self.hover = false; gobLook()
+    if GameTooltip then GameTooltip:Hide() end
+  end)
   view.gob = gob
   local gobInNav = not opts.placeMode
   if not gobInNav then opts.placeMode(gob) end
-  -- With a window that docks the gear (opts.placeGear) it moves up beside the switch while Goblinomics is on.
+  -- With a window that docks the gear (opts.placeGear) it lives in the window's title bar in both modes.
   local dockGear = opts.placeGear ~= nil and not gobInNav
-  if dockGear then opts.placeGear(gear) end
+  if dockGear then gear:SetParent(parent); opts.placeGear(gear) end
 
   -- Filters: character, tag, auction house and realm in one menu, the sections split by dividers.
   local filters = S.Button(nav, "Filters", 70, nil, function(self)
@@ -215,7 +241,7 @@ function UI.CreateLedgerView(parent, opts)
   rangeFlow:Set(rangeItems)
   view.moreRange = rangeFlow.more
   local fitNav
-  local function gearDocked() return dockGear and A.Mode.Pro() end
+  local function gearDocked() return dockGear end
 
   -- The range buttons and Filters the current destination uses. Ledger mode always shows both.
   local function usesControls()
@@ -275,7 +301,7 @@ function UI.CreateLedgerView(parent, opts)
     end
     tradeBar:SetShown(pro)
     tradeFlow.gap = barNav and 3 or 2
-    gear.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
+    gear:Restyle()
     arrangeRight(barNav)
     fitNav()
   end
@@ -287,7 +313,7 @@ function UI.CreateLedgerView(parent, opts)
       for _, e in ipairs(tabOrder) do
         if e.tab:IsShown() then need = need + e.tab:GetWidth() + (barNav and 3 or 2) end
       end
-      need = need + gear:GetWidth() + (barNav and 6 or 0) + 6 + (gobInNav and gob:GetWidth() + 8 or 0)
+      need = need + (gearDocked() and 0 or gear:GetWidth() + (barNav and 6 or 0) + 6) + (gobInNav and gob:GetWidth() + 8 or 0)
         + filters:GetWidth() + 14
       local room = w > 0 and math.max(0, w - need) or 0
       rangeBar:SetWidth(room > 0 and room or 1000)
@@ -465,10 +491,6 @@ function UI.CreateLedgerView(parent, opts)
     if pro == view.pro then return end
     local switched = view.pro ~= nil
     view.pro = pro
-    if dockGear then
-      gear:SetParent(pro and parent or nav)
-      if not pro then gear:SetFrameLevel(nav:GetFrameLevel() + 1) end
-    end
     layoutNav(S.theme)
     local sp = view.pages.goldmaking
     if pro then

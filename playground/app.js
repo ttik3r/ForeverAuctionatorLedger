@@ -156,8 +156,31 @@ function drawSlate(p) {
   }
   ctx.fillStyle = pat; ctx.fillRect(p.x, p.y, p.w, p.h);
 }
+// Styles drawn from a real image (texture path -> style in texStyle, wow/render.lua; style -> file here).
+const IMAGES = { goblinomics: 'media/goblinomics.png' };
+const images = {};
+function styleImage(style) {
+  if (!IMAGES[style]) return null;
+  if (!images[style]) {
+    const img = new Image();
+    img.onload = () => { force = true; }; // redraw once it is in
+    img.src = IMAGES[style];
+    images[style] = img;
+  }
+  return images[style].complete && images[style].naturalWidth ? images[style] : null;
+}
 function drawStyled(p) {
   const { x, y, w, h } = p, col = '#' + p.c;
+  if (IMAGES[p.s]) { // the image keeps its own colours; p.ds (SetDesaturated) draws it in grayscale
+    const img = styleImage(p.s);
+    if (img) {
+      ctx.save();
+      if (p.ds) ctx.filter = 'grayscale(1)';
+      ctx.drawImage(img, x, y, w, h);
+      ctx.restore();
+    }
+    return;
+  }
   ctx.fillStyle = col; ctx.strokeStyle = col;
   switch (p.s) {
     case 'star': ctx.fillStyle = '#ffd24a'; drawStar(x, y, w, h); break;

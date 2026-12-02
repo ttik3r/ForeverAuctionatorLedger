@@ -114,6 +114,8 @@ local function create()
   f.view = view
   layout(f)
   UI.Skin.OnSkin(function() layout(f) end)
+  UI.Skin.OnTextSize(function() setTitle(f, f.titleText) end) -- the title is measured again at the new size
+  f:HookScript("OnSizeChanged", function() fitTitle(f) end)
   A.Mode.Subscribe(function() dock(f) end) -- after the view's own subscriber, which moves the gear
   f:Hide()
   table.insert(UISpecialFrames, FRAME_NAME)

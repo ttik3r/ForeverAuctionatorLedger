@@ -248,9 +248,10 @@ local function layoutColumns(list)
   for _, c in ipairs(list.columns) do
     if c.width then fixed = fixed + c.width else weights = weights + (c.weight or 1) end
   end
-  -- A narrow list keeps MIN_FLEX px for its flexible columns (the item name) by shrinking the fixed ones.
+  -- A narrow list keeps MIN_FLEX px (opts.minFlex) for its flexible columns (the item name) by shrinking the fixed ones.
   local scale = 1
-  if weights > 0 and fixed > 0 and width - fixed < MIN_FLEX then scale = math.max(0, width - MIN_FLEX) / fixed end
+  local minFlex = list.opts.minFlex or MIN_FLEX
+  if weights > 0 and fixed > 0 and width - fixed < minFlex then scale = math.max(0, width - minFlex) / fixed end
   local free = math.max(0, width - math.floor(fixed * scale))
   local x = 0
   for i, c in ipairs(list.columns) do

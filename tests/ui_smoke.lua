@@ -2621,6 +2621,7 @@ do
           end
         end
         check(view.gob:GetChecked() == pro, "nav switch state " .. where)
+        check(view.gob.tex:IsDesaturated() == not pro, "nav switch icon look " .. where .. ": colour only while Goblinomics is on")
       end
     end
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24)

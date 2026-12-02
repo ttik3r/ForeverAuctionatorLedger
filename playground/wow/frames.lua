@@ -459,7 +459,7 @@ function PG.layoutPass()
       if l and (f._lw ~= w or f._lh ~= h) then
         f._lw, f._lh = w, h
         changed = true
-        if f._scripts.OnSizeChanged or f._hooks.OnSizeChanged then PG.fire(f, "OnSizeChanged", w, h) end
+        if (f._scripts and f._scripts.OnSizeChanged) or (f._hooks and f._hooks.OnSizeChanged) then PG.fire(f, "OnSizeChanged", w, h) end
       end
     end
     if not changed then break end
