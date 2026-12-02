@@ -181,7 +181,7 @@ local function buildSections(add)
 
   -- General ---------------------------------------------------------------------
   add("general", function(b)
-    local mode = b:check("Goblinomics mode: adds the Sniper page, the Bags tab and price advice in the Auction House panel, and Level up in the profession window. Off keeps the ledger on its own; records and settings stay.",
+    local mode = b:check("Goblinomics mode: adds the Goldmaking page, the Bags tab and price advice in the Auction House panel, and Level up in the profession window. Off keeps the ledger on its own; records and settings stay.",
       function() return A.Mode.Pro() end, function(v) A.Mode.Set(v) end)
     mode.isModeCheck = true
     -- only the pages the current mode shows
