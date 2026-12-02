@@ -147,7 +147,8 @@ function UI.CreateSniperPage(parent, ctx)
 
   local cols = {
     { key = "itemName", title = "Item", weight = 30, firstAsc = true, kind = "item" },
-    { key = "value", title = "Market value", width = 84, align = "RIGHT", text = function(r) return money(r.value) end },
+    { key = "value", title = "Market value", width = 92, align = "RIGHT",
+      text = function(r) return S.InexactText(money(r.value), r.inexact) end },
     { key = "current", title = "Current price", width = 84, align = "RIGHT", text = function(r) return money(r.current) end },
     { key = "vsValue", title = "vs value", width = 60, align = "RIGHT",
       text = function(r) return S.Color(string.format("%+.0f%%", (r.current / r.value - 1) * 100), "green") end },
@@ -167,6 +168,7 @@ function UI.CreateSniperPage(parent, ctx)
       tip:AddLine(" ")
       tip:AddLine(string.format("Market value %s. After the AH cut you get %s per unit; the list buys at up to %s (%.0f%% of value).",
         U.Coins(d.value, true), U.Coins(d.afterCut, true), U.Coins(d.target, true), d.below * 100), 0.8, 0.8, 0.8, true)
+      if d.inexact then tip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
     end,
     emptyText = "Nothing below market value right now: items need a 50% sale rate, 3 or more sold in this range and a price history" })
   list.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
@@ -592,7 +594,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   local function pctText(h)
     local good = h.unitPrice <= h.threshold
-    return S.Color(string.format("%.0f%%", h.pctOfValue * 100), good and "green" or "orange")
+    return S.InexactText(S.Color(string.format("%.0f%%", h.pctOfValue * 100), good and "green" or "orange"), h.inexact)
   end
   local function trustText(h)
     local t = h.trust
@@ -607,7 +609,7 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "itemName", title = "Item", weight = 26, firstAsc = true, kind = "item" },
     { key = "unitPrice", title = "Unit price", width = 78, align = "RIGHT", firstAsc = true,
       text = function(h) return U.CoinsShort(h.unitPrice) end },
-    { key = "pctOfValue", title = "% of value", width = 70, align = "RIGHT", firstAsc = true, text = pctText },
+    { key = "pctOfValue", title = "% of value", width = 78, align = "RIGHT", firstAsc = true, text = pctText },
     { key = "trustScore", title = "Trust", width = 78, align = "RIGHT", text = trustText },
     { key = "qty", title = "Qty", width = 44, align = "RIGHT", text = function(h) return tostring(h.qty) end },
     { key = "estProfitUnit", title = "Profit / unit", width = 84, align = "RIGHT", text = function(h) return S.Signed(h.estProfitUnit) end },
@@ -637,6 +639,7 @@ function UI.CreateSniperPage(parent, ctx)
       tip:AddLine(string.format("Market value %s, you pay %s per unit (%.0f%%). After the %.0f%% AH cut: %s per unit, %s for %d.",
         U.Coins(h.value, true), U.Coins(h.unitPrice, true), h.pctOfValue * 100, (h.cut or A.Sniper.Cut()) * 100,
         U.Coins(h.value - math.floor(h.value * (h.cut or A.Sniper.Cut())), true), U.Coins(h.estProfit, true), h.qty), 0.8, 0.8, 0.8, true)
+      if h.inexact then tip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
       if h.chance then
         tip:AddLine(string.format("Chance to sell within %d h: %.0f%% (%s: %s). Rank = profit per unit x chance = %s.",
           A.SellChance.TARGET_HOURS, h.chance * 100, h.confidence, h.confText or "", U.Coins(math.floor(h.score or 0), true)), 0.8, 0.8, 0.8, true)
@@ -1014,7 +1017,8 @@ function UI.CreateSniperPage(parent, ctx)
     end
     for _, r in ipairs(rows) do r.itemID = r.itemID or nameToID[r.itemName] end
     local cands = R.Candidates(rows, function(r) return M.FairPrice(r.itemID, now) end,
-      function(r) return currentOf(r.itemID) end, { below = R.Below(UI.Settings()) })
+      function(r) return currentOf(r.itemID) end, { below = R.Below(UI.Settings()),
+        exactOf = function(r) return H.IsExact(r.link or r.itemID) end })
     -- Units still listed on the AH count as stock: an item you just posted is not "out".
     local listed = Q.ListedQty(db, now, UI.state.char, ctx.Extra())
     local function listedOf(r) return (r.itemID and listed.byID[r.itemID]) or listed.byName[r.itemName] or 0 end

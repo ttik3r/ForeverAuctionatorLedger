@@ -37,7 +37,9 @@
 --   OnUpdate(fn)                         fn(kind, status); returns a function that removes it
 -- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, cut (AH cut fraction of the open AH),
 --        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
---        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore, purpose ("de" or nil) }
+--        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore, purpose ("de" or nil),
+--        inexact (true when Auctionator's price is not for this exact item version: History.IsExact == false;
+--        never set on a disenchant-purpose hit; adds the Trust "exact" note) }
 local A = AHLedger
 local S = {}
 A.Sniper = S
@@ -469,15 +471,18 @@ local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustC
   local cut = S.Cut()
   local keep = math.floor(aw.value * (1 - cut))
   local profitUnit = keep - unit
+  local inexact = not purpose and A.History and A.History.IsExact(link or aw.itemID) == false or nil
   local trust
   if A.Trust and trustCtx then
-    local ok, v = pcall(A.Trust.Assess, trustCtx, unit, cut, purpose and { purpose = purpose, deValue = keep } or nil)
+    local opts = purpose and { purpose = purpose, deValue = keep } or (inexact and { exact = false }) or nil
+    local ok, v = pcall(A.Trust.Assess, trustCtx, unit, cut, opts)
     trust = ok and v or nil
   end
   return { cut = cut, itemID = aw.itemID, link = link, unitPrice = unit, qty = qty, value = aw.value,
     threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
     estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity,
-    trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score, purpose = purpose }
+    trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score, purpose = purpose,
+    inexact = inexact }
 end
 
 local function results(itemID, commodity, itemKey)
