@@ -83,6 +83,9 @@ local function handler(msg)
     if arg == "on" then s.priceCheck = true elseif arg == "off" then s.priceCheck = nil
     elseif arg ~= "" then return A.Print("/ahl pc on | off (empty shows the state)") end
     A.Print("!pc price checks in chat are " .. (A.PriceCheck.Enabled(s) and "on" or "off") .. ".")
+  elseif cmd == "bug" then
+    A.UI.ShowBugReport(A.BugReport.Build(A.DB.Get(), A.BugReport.Env()))
+    A.Print("bug report ready: select all in the box and copy it into your GitHub issue.")
   elseif cmd == "log" then
     A.Print(string.format("debug log: %d lines, %d secret values skipped", #A.debugLog, A.skipped))
     for _, line in ipairs(A.debugLog) do A.Print(line) end
