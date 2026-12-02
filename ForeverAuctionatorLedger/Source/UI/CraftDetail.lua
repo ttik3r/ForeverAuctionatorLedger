@@ -1,0 +1,262 @@
+-- Craft cost/profit detail (AHL-89): opens over the Crafts list in Goldmaking when you click a craft row.
+-- Shows what Crafting.Breakdown computed for that recipe: a Materials -> Sells for -> AH cut -> Profit line,
+-- the reagent table (material, price source, units on hand, quantity, unit price, line cost) and, when a
+-- reagent has no price, a notice instead of a profit. Nothing here computes a price: the numbers are the
+-- Breakdown's, so they equal the Crafts list row of the same recipe.
+local A = AHLedger
+local UI = A.UI
+local S = UI.Skin
+local C = S.C
+local U, M = A.Util, A.Market
+
+local PAD = 12
+local ARROW = 18 -- gap between the tiles
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+
+-- Pixel height of a skin font (the text size setting moves it).
+local function fh(key) return math.ceil(select(2, S.Fonts[key]:GetFont()) or 12) end
+
+local function money(v) return v and U.CoinsShort(v) or S.Color("-", "dim") end
+
+local function nameOf(id)
+  local n = M.NameOf(id)
+  if not n then M.RequestName(id); n = "Item " .. id end
+  return n
+end
+
+-- parent: the page frame; anchor: the frame the detail sits under (same place as the list);
+-- onBack(): back to the list; onMarket(itemID): open the product in Market.
+-- Returns { frame, Show(row, breakdown), Hide() }.
+function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
+  local d = { rows = {} }
+  local f = S.Panel(parent, { role = "main" })
+  f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+  f:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+  f:Hide()
+  d.frame = f
+
+  -- Head: Back, the product, Open in Market.
+  d.back = S.FitWidth(S.Button(f, "< Crafts", 80, 24, function() onBack() end), 80)
+  d.market = S.FitWidth(S.Button(f, "Open in Market", 110, 24, function() if d.row then onMarket(d.row.itemID) end end), 110)
+  d.title = S.Text(f, S.FONT_TITLE, "LEFT", C.head)
+
+  -- The four tiles with arrows between them.
+  local TILES = { "cost", "sell", "cut", "profit" }
+  d.tiles, d.arrows = {}, {}
+  for i, key in ipairs(TILES) do
+    local t = S.Panel(f, { role = "side" })
+    t.label = S.Label(t, "", C.label)
+    t.value = S.Text(t, S.FONT_NORMAL, "LEFT", C.text)
+    d.tiles[key] = t
+    if i < #TILES then
+      local a = S.Text(f, S.FONT_NORMAL, "CENTER", C.dim)
+      a:SetText(">")
+      d.arrows[i] = a
+    end
+  end
+
+  d.note = S.Text(f, S.FONT_SMALL, "LEFT", C.muted)
+  d.note:SetWordWrap(true)
+  d.warn = S.Text(f, S.FONT_SMALL, "LEFT", C.orange)
+  d.warn:SetWordWrap(true)
+
+  -- Reagent table.
+  d.head = CreateFrame("Frame", nil, f)
+  d.cols = {}
+  for _, def in ipairs({ { "name", "Material", "LEFT" }, { "source", "Price from", "LEFT" }, { "held", "Have", "RIGHT" },
+      { "qty", "Qty", "RIGHT" }, { "unit", "Each", "RIGHT" }, { "cost", "Cost", "RIGHT" } }) do
+    local fs = S.Label(d.head, def[2], C.label)
+    fs:SetJustifyH(def[3])
+    d.cols[def[1]] = fs
+  end
+  d.rule = S.Divider(f, C.label, 0.35)
+
+  local function row(i)
+    local r = d.rows[i]
+    if r then return r end
+    r = CreateFrame("Frame", nil, f)
+    r.sep = r:CreateTexture(nil, "BACKGROUND")
+    r.sep:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 0, 0)
+    r.sep:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, 0)
+    r.sep:SetHeight(1)
+    S.SetColor(r.sep, C.rowline)
+    r.f = {}
+    for key, just in pairs({ name = "LEFT", source = "LEFT", held = "RIGHT", qty = "RIGHT", unit = "RIGHT", cost = "RIGHT" }) do
+      r.f[key] = S.Text(r, S.FONT_SMALL, just, key == "source" and C.muted or C.text)
+    end
+    d.rows[i] = r
+    return r
+  end
+
+  -- Column widths scale with the text size; the Price from column goes when the room is short.
+  local function widths(total)
+    local k = math.max(1, fh("small") / 12)
+    local w = { source = math.ceil(100 * k), held = math.ceil(46 * k), qty = math.ceil(36 * k), unit = math.ceil(84 * k), cost = math.ceil(90 * k) }
+    if total - (w.source + w.held + w.qty + w.unit + w.cost) < math.ceil(150 * k) then w.source = 0 end
+    return w
+  end
+
+  local function place(fs, owner, point, x, w)
+    fs:ClearAllPoints()
+    fs:SetPoint(point, owner, point, x, 0)
+    fs:SetWidth(w)
+  end
+
+  -- Lays the columns of `owner` (a header or a row): cost at the right edge, then each, qty, have, source;
+  -- the name takes what is left.
+  local function columns(owner, fs, w)
+    local x = 0
+    for _, key in ipairs({ "cost", "unit", "qty", "held", "source" }) do
+      local cw = w[key]
+      fs[key]:SetShown(cw > 0)
+      if cw > 0 then
+        place(fs[key], owner, "RIGHT", -x - 4, cw - 8)
+        x = x + cw
+      end
+    end
+    fs.name:ClearAllPoints()
+    fs.name:SetPoint("LEFT", owner, "LEFT", 4, 0)
+    fs.name:SetPoint("RIGHT", owner, "RIGHT", -x - 4, 0)
+  end
+
+  function d:Layout()
+    if not f:IsShown() or not self.bd then return end
+    local W = f:GetWidth() or 0
+    if W <= 0 then W = 780 end
+    local H = f:GetHeight() or 0
+    local inner = W - 2 * PAD
+    local y = 8
+    -- head
+    local headH = math.max(24, fh("title") + 2)
+    self.back:ClearAllPoints()
+    self.back:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y - (headH - 24) / 2)
+    self.market:ClearAllPoints()
+    self.market:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -y - (headH - 24) / 2)
+    self.title:ClearAllPoints()
+    self.title:SetPoint("LEFT", self.back, "RIGHT", 12, 0)
+    self.title:SetPoint("RIGHT", self.market, "LEFT", -12, 0)
+    y = y + headH + 6
+    -- tiles
+    local tileH = fh("label") + fh("normal") + 10
+    local tw = math.floor((inner - 3 * ARROW) / 4)
+    for i, key in ipairs({ "cost", "sell", "cut", "profit" }) do
+      local t = self.tiles[key]
+      t:ClearAllPoints()
+      t:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + (i - 1) * (tw + ARROW), -y)
+      t:SetSize(tw, tileH)
+      t.label:ClearAllPoints()
+      t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 8, -4)
+      t.label:SetPoint("TOPRIGHT", t, "TOPRIGHT", -8, -4)
+      t.value:ClearAllPoints()
+      t.value:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 8, 4)
+      t.value:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -8, 4)
+      if self.arrows[i] then
+        self.arrows[i]:ClearAllPoints()
+        self.arrows[i]:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + i * tw + (i - 1) * ARROW, -y)
+        self.arrows[i]:SetSize(ARROW, tileH)
+      end
+    end
+    y = y + tileH + 6
+    -- notes: the recipe and sale line, and the missing-price notice
+    for _, fs in ipairs({ self.note, self.warn }) do
+      fs:ClearAllPoints()
+      if fs:GetText() and fs:GetText() ~= "" then
+        fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)
+        fs:SetWidth(inner)
+        local h = math.max(fh("small"), math.ceil(fs:GetStringHeight() or 0))
+        fs:SetHeight(h)
+        fs:Show()
+        y = y + h + 2
+      else
+        fs:Hide()
+      end
+    end
+    y = y + 4
+    -- table
+    local w = widths(inner)
+    local lh = fh("label") + 6
+    self.head:ClearAllPoints()
+    self.head:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)
+    self.head:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -y)
+    self.head:SetHeight(lh)
+    columns(self.head, self.cols, w)
+    self.rule:ClearAllPoints()
+    self.rule:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -(y + lh))
+    self.rule:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -(y + lh))
+    y = y + lh + 1
+    local n = #self.bd.reagents
+    local floorH = fh("small") + 4
+    local rh = floorH
+    if H > 0 and n > 0 then rh = math.max(floorH, math.min(S.RowH(26), math.floor((H - y - 6) / n))) end
+    for i = 1, math.max(n, #self.rows) do
+      local r = self.rows[i]
+      if r then
+        r:SetShown(i <= n)
+        if i <= n then
+          r:ClearAllPoints()
+          r:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -(y + (i - 1) * rh))
+          r:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -(y + (i - 1) * rh))
+          r:SetHeight(rh)
+          columns(r, r.f, w)
+        end
+      end
+    end
+  end
+
+  -- rowData: the Crafts list row; bd: Crafting.Breakdown of it (its deposit is shown, not taken off the profit:
+  -- a deposit comes back when the product sells).
+  function d:Show(rowData, bd)
+    self.row, self.bd = rowData, bd
+    f:Show()
+    self.title:SetText(rowData.itemName)
+    local rec = rowData.recipe
+    local made = bd.outQty == 1 and "1 unit" or (bd.outQty .. " units")
+    local bits = { (rec.p and (rec.p .. ", ") or "") .. #rec.r .. (#rec.r == 1 and " material" or " materials") .. ", makes " .. made .. " per craft" }
+    if rowData.canCraft and rowData.canCraft > 0 then bits[#bits + 1] = rowData.canCraft .. " craftable from what you hold" end
+    local cutPct = string.format("%.0f%%", bd.cutRatio * 100)
+    self.tiles.cost.label:SetText(("Materials"):upper())
+    self.tiles.cost.value:SetText(money(bd.cost))
+    self.tiles.sell.label:SetText(("Sells for"):upper())
+    self.tiles.sell.value:SetText(money(bd.gross and math.floor(bd.gross)))
+    self.tiles.cut.label:SetText(("AH cut " .. cutPct):upper())
+    self.tiles.cut.value:SetText(bd.cutAmt and S.Color("-" .. U.CoinsShort(bd.cutAmt), "red") or money(nil))
+    self.tiles.profit.label:SetText((bd.margin and ("Profit (" .. string.format("%+.0f%%", bd.margin * 100) .. ")") or "Profit"):upper())
+    self.tiles.profit.value:SetText(bd.profit and S.Signed(bd.profit) or S.Color("unknown", "dim"))
+
+    if bd.unitSell then
+      bits[#bits + 1] = (bd.outQty > 1 and (bd.outQty .. " x ") or "") .. U.CoinsShort(bd.unitSell) .. " each, "
+        .. (A.Crafting.SOURCE_LABEL[bd.sellSource] or bd.sellSource)
+    end
+    if bd.deposit then bits[#bits + 1] = "deposit " .. U.CoinsShort(bd.deposit) .. " if posted for 24 h, back when it sells" end
+    self.note:SetText(table.concat(bits, "; "))
+    if bd.profit then
+      self.warn:SetText("")
+    else
+      local names = {}
+      for _, id in ipairs(bd.missing) do names[#names + 1] = nameOf(id) end
+      self.warn:SetText("Profit unknown: " .. bd.reason .. (#names > 0 and (" (" .. table.concat(names, ", ") .. ")") or "")
+        .. ". Scan the Auction House or open the item once so Auctionator has a price for it.")
+    end
+
+    for i, line in ipairs(bd.reagents) do
+      local r = row(i)
+      r.f.name:SetText(nameOf(line.itemID))
+      r.f.source:SetText(line.source and (A.Crafting.SOURCE_LABEL[line.source] or line.source) or "")
+      local held = line.held
+      r.f.held:SetText(held and S.Color(tostring(held), held >= line.qty and "green" or "dim") or "")
+      r.f.qty:SetText(tostring(line.qty))
+      r.f.unit:SetText(line.unit and U.CoinsShort(line.unit) or S.Color("no price", "orange"))
+      r.f.cost:SetText(line.cost and U.CoinsShort(line.cost) or S.Color("-", "dim"))
+    end
+    self:Layout()
+  end
+
+  function d:Hide()
+    f:Hide()
+    self.row, self.bd = nil, nil
+  end
+
+  f:SetScript("OnSizeChanged", function() d:Layout() end)
+  S.OnRelayout(function() d:Layout() end)
+  return d
+end

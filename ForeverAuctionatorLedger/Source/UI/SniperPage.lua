@@ -203,7 +203,7 @@ function UI.CreateSniperPage(parent, ctx)
   }
   local clist = UI.CreateList(f, ccols, { sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
     isSelected = function(d) return page.focus ~= nil and page.focus(d) == true end,
-    onClick = function(d) ctx.Go("market", tostring(d.itemID)) end,
+    onClick = function(d) page:OpenCraft(d) end,
     onItemOpen = function(d) ctx.Go("market", tostring(d.itemID)) end,
     onTooltip = function(d, tip)
       local names = {}
@@ -223,6 +223,9 @@ function UI.CreateSniperPage(parent, ctx)
   bags.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   bags.frame:Hide()
   page.bags = bags
+  -- A craft row opens its cost/profit detail over the list (UI/CraftDetail.lua); page.craftRecipe is the open one.
+  local cdetail = UI.CreateCraftDetail(f, bar, function() page:CloseCraft() end, function(id) ctx.Go("market", tostring(id)) end)
+  page.craftDetail = cdetail
   local de = UI.CreateDEDealsList(f, bar, function() page:SetMode("snipe") end)
   de.onMessage = function(text) page:SetInfo(text) end
   page.de = de
@@ -1064,13 +1067,41 @@ function UI.CreateSniperPage(parent, ctx)
     return ok and n or 0
   end
 
+  local function craftChains(db)
+    local src = A.Crafting.DefaultSources(db)
+    return A.Crafting.PriceChain(src), A.Crafting.PriceChain(src, A.Crafting.SELL_ORDER)
+  end
+
   function page:CraftRows()
     local db, now = A.DB.Get(), time()
     local items = Q.Items(db, "all", UI.state.char, now, ctx.Extra(), "net", false)
-    local src = A.Crafting.DefaultSources(db)
-    local rows = A.Crafting.Rows(db, A.Crafting.PriceChain(src), items, heldOfID, function(id) return M.NameOf(id) end,
-      A.Crafting.PriceChain(src, A.Crafting.SELL_ORDER))
+    local buy, sell = craftChains(db)
+    local rows = A.Crafting.Rows(db, buy, items, heldOfID, function(id) return M.NameOf(id) end, sell)
     return Q.Sort(rows, clist.sortKey, clist.sortAsc)
+  end
+
+  -- The Breakdown of a Crafts row: the same prices and cut as the row's profit, plus units held and the
+  -- deposit of a 24 h posting (your own, else the formula).
+  function page:CraftBreakdown(row)
+    local db = A.DB.Get()
+    local V = A.Verdict
+    local learned = V.LearnedDeposits(db.postings)
+    local buy, sell = craftChains(db)
+    return A.Crafting.Breakdown(row.recipe, buy, row.cutRatio, sell, { heldOf = heldOfID,
+      depositOf = function(id)
+        local dep = V.Deposit(learned[id], A.History and A.History.VendorPrice(id), V.DEFAULT_DURATION)
+        return dep and math.floor(dep) or nil
+      end })
+  end
+
+  function page:OpenCraft(row)
+    self.craftRecipe = row.recipeID
+    self:Refresh()
+  end
+
+  function page:CloseCraft()
+    self.craftRecipe = nil
+    self:Refresh()
   end
 
   function page:CraftInfo()
@@ -1101,7 +1132,7 @@ function UI.CreateSniperPage(parent, ctx)
     local crafts = m == "crafts"
     sn:SetShown(m == "snipe")
     list.frame:SetShown(m == "restock")
-    clist.frame:SetShown(crafts)
+    if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
     de.frame:SetShown(m == "de")
     vd.frame:SetShown(m == "vendor")
     bags.frame:SetShown(m == "bags")
@@ -1133,6 +1164,11 @@ function UI.CreateSniperPage(parent, ctx)
     if crafts then
       self.rows = self:CraftRows()
       clist:SetRows(self.rows)
+      local open
+      for _, r in ipairs(self.rows) do if r.recipeID == self.craftRecipe then open = r end end
+      if self.craftRecipe and not open then self.craftRecipe = nil end -- no longer priced: back to the list
+      clist.frame:SetShown(not open)
+      if open then cdetail:Show(open, self:CraftBreakdown(open)) else cdetail:Hide() end
       self:SetInfo(self:CraftInfo())
       local missing = A.Crafting.Missing(self.rows, A.Crafting.Batch(UI.Settings()), heldOfID)
       create:SetEnabled(#missing > 0 and H.CanCreateShoppingList())

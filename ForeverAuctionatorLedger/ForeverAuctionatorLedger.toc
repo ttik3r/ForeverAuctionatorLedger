@@ -91,6 +91,7 @@ Source/UI/ManualEntry.lua
 Source/UI/ActivityPage.lua
 Source/UI/DEDealsList.lua
 Source/UI/VendorDealsList.lua
+Source/UI/CraftDetail.lua
 Source/UI/SniperPage.lua
 Source/UI/StatsExtra.lua
 Source/UI/PhasesPanel.lua
