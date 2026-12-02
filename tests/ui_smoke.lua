@@ -113,7 +113,7 @@ end
 local function goTo(label, key)
   if key == "goldmaking" then
     if not A.Mode.Pro() then click(view.gob, "enter trading workspace") end
-    if label == "Goldmaking" then label = "Plan" end
+    if label == "Goldmaking" then label = "Home" end
   elseif key ~= "market" and A.Mode.Pro() then
     click(view.gob, "return to Ledger")
   end
@@ -1353,14 +1353,14 @@ local function titleBarChecks(win, where)
   check(tw == 0 or (tl >= swR - 1 and tl + tw <= gL + 1), string.format("title bar %s: the title (%.0f..%.0f) is not between the switch (%.0f) and the cog (%.0f)", where, tl, tl + tw, swR, gL))
 end
 
--- Plan mode (AHL-81): ranked actions within gold, bag slots and minutes; read-only, a row click goes to the item
+-- Plan mode (AHL-81), shown as Home: ranked actions within gold, bag slots and minutes; read-only, a row click goes to the item
 do
   local db, char, now = A.DB.Get(), A.Util.Char(), time()
   db.mailExpiry = db.mailExpiry or {}
   db.mailExpiry[char] = { t = now, mails = { { s = "Auction successful: Wool Cloth", m = 250000, x = now + 86400 } } }
   A.Inventory.SetFree(db, char, 14, now)
   goTo("Goldmaking", "goldmaking")
-  click(visibleButton("Plan"), "Plan mode")
+  click(visibleButton("Home"), "Home")
   tickSeconds(0.4); checkNoErrors("plan mode")
   check(db.settings.goldTab == "plan", "plan mode not saved")
   check(dp.plan:IsShown() and not dp.list.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.snipe:IsShown(),
@@ -1464,10 +1464,162 @@ do
     else check(view.page == "market", "the inspector button did not open Market") end
   end
   goTo("Goldmaking", "goldmaking")
-  click(visibleButton("Plan"), "Plan mode back")
+  click(visibleButton("Home"), "Home back")
   check(dp.plan:IsShown(), "plan mode kept when the page comes back")
   click(visibleButton("Restock"), "Restock mode (after plan)")
   check(db.settings.goldTab == "restock" and dp.list.frame:IsShown() and not dp.plan:IsShown(), "restock list should come back after plan")
+end
+
+-- Home (AHL-101): the Ledger's money tiles above the hint line, recent activity in the inspector until an action is
+-- selected (a second click on the action clears it), Activity and Stats as real tabs, and no overlaps when narrow
+do
+  local Sk = A.UI.Skin
+  local function box(f) local l, b, w, h = f:GetRect(); return { l, b, l + w, b + h } end
+  local function within(a, b) return a[1] >= b[1] - 1 and a[2] >= b[2] - 1 and a[3] <= b[3] + 1 and a[4] <= b[4] + 1 end
+  local function apart(a, b) return a[3] <= b[1] + 1 or b[3] <= a[1] + 1 or a[4] <= b[2] + 1 or b[4] <= a[2] + 1 end
+  local function shownRows()
+    local n = 0
+    for _, r in ipairs(dp.recentRows) do if visible(r) then n = n + 1 end end
+    return n
+  end
+  A.Mode.Set(true); tickSeconds(0.2)
+  goTo("Goldmaking", "goldmaking")
+  click(visibleButton("Home"), "Home tab"); tickSeconds(0.4); checkNoErrors("home tab")
+  check((win.titleFS:GetText() or ""):find("Home", 1, true), "the window title should name Home, got " .. tostring(win.titleFS:GetText()))
+  -- tiles: the Ledger page's numbers and sub lines
+  local lp = view.pages.ledger
+  dp.planSel = nil -- the Plan block above left an action selected
+  lp:Refresh(); dp:Refresh(); tickSeconds(0.2)
+  local names = { "TODAY", "THIS WEEK", "NET (", "ON THE AH" }
+  check(dp.homeRow:IsShown() and #dp.homeTiles == 4, "Home should show four KPI tiles")
+  for i, t in ipairs(dp.homeTiles) do
+    check(visible(t) and (t.label:GetText() or ""):find(names[i], 1, true), "Home tile " .. i .. " should be " .. names[i])
+    check((t.value:GetText() or "") ~= "" and (t.sub:GetText() or "") ~= "", "Home tile " .. i .. " has no value or sub line")
+    check(t.value:GetText() == lp.tiles[i].value:GetText() and t.sub:GetText() == lp.tiles[i].sub:GetText(), "Home tile " .. i .. " differs from the Ledger page's")
+  end
+  check(dp.homeRow:GetTop() > dp.info:GetTop() - 1, "the tiles should sit above the hint line")
+  check(dp.info:GetText() == "Where you stand today, then your next actions, best net per minute first.", "Home hint line, got " .. tostring(dp.info:GetText()))
+  -- inspector without a selection: recent activity, its link, and the hint
+  check(dp.planTitle:GetText() == "Recent activity" and visible(dp.recentLink), "the inspector should open on Recent activity")
+  local n = shownRows()
+  check(n >= 3 and n <= 9, "recent activity should show 3 to 9 rows, got " .. n)
+  check((dp.planBody:GetText() or ""):find("Select an action to see its details here.", 1, true), "the inspector hint is missing")
+  local first = dp.recentRows[1]
+  check(first.ago:GetText() ~= "" and first.name:GetText() ~= "" and first.amount:GetText() ~= "", "a recent row lacks time, item or amount")
+  check(not visible(dp.planGo), "the tool button should be hidden until an action is selected")
+  -- a selection replaces recent activity; clicking it again brings recent activity back
+  local prow = rowWhere(function(d) return d.kind ~= nil end)
+  check(prow, "Home has no action row to select")
+  if prow then
+    local act = prow._pgData
+    click(prow, "Home action"); tickSeconds(0.3)
+    check(dp.planSel == act.key and (dp.planTitle:GetText() or ""):find(act.itemName, 1, true), "selecting an action should show its details")
+    check(shownRows() == 0 and not visible(dp.recentLink) and visible(dp.planGo), "a selected action should replace recent activity")
+    click(prow, "Home action again"); tickSeconds(0.3)
+    check(dp.planSel == nil and dp.planAction == nil and dp.planTitle:GetText() == "Recent activity" and shownRows() == n, "clicking the selected action again should clear it")
+    check(not dp.planGo:IsEnabled(), "no selection: the tool button stays disabled")
+  end
+  -- "All activity >" and a recent row open the Activity tab
+  click(dp.recentLink, "All activity link"); tickSeconds(0.3); checkNoErrors("all activity link")
+  check(view.page == "activity", "All activity > should open the Activity page")
+  goTo("Home", "goldmaking")
+  click(dp.recentRows[1], "recent row"); tickSeconds(0.3)
+  check(view.page == "activity", "a recent row should open the Activity page")
+  -- Activity and Stats are tabs here, with the range buttons and Filters
+  for _, case in ipairs({ { "Activity", "activity" }, { "Stats", "stats" }, { "Market", "market" } }) do
+    click(visibleButton("Home"), "Home"); tickSeconds(0.2)
+    click(visibleButton(case[1]), case[1] .. " tab"); tickSeconds(0.4); checkNoErrors(case[1] .. " tab")
+    check(A.Mode.Pro() and view.page == case[2] and view.pages[case[2]].frame:IsShown(), case[1] .. " tab did not open its page in Goblinomics")
+    check(visible(view.filters), case[1] .. " tab: Filters should be shown")
+    local ranges = 0
+    for _, b in pairs(view.rangeButtons) do if visible(b) then ranges = ranges + 1 end end
+    check(ranges > 0 or visible(view.moreRange), case[1] .. " tab: the range buttons should be shown")
+    check((win.titleFS:GetText() or ""):find(case[1], 1, true), case[1] .. " tab: the window title should name it")
+  end
+  check(not view.tabs.ledger or not visible(view.tabs.ledger), "the Ledger tab must not show in Goblinomics")
+  -- switching off lands on a Ledger-mode page and back on lands on Home
+  click(visibleButton("Activity"), "Activity tab"); tickSeconds(0.3)
+  A.Mode.Set(false); tickSeconds(0.3)
+  check(view.page == "activity" and visible(view.tabs.activity), "turning Goblinomics off keeps the Activity page")
+  A.Mode.Set(true); tickSeconds(0.3)
+  check(view.page == "goldmaking" and A.UI.GoldMode() == "plan", "turning Goblinomics on should land on Home")
+
+  -- no overlaps: wide and narrow, normal and large text, three skins, tiles dense or value-only
+  local w0, h0 = win:GetSize()
+  for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+    Sk.SetTheme(skin)
+    for _, size in ipairs({ { 960, 588 }, { 520, 470 } }) do
+      for _, text in ipairs({ 0, 4 }) do
+        win:SetSize(size[1], size[2]); Sk.ApplyTextSize(text); tickSeconds(0.4)
+        local where = skin .. " " .. size[1] .. "x" .. size[2] .. " text +" .. text
+        checkNoErrors("home " .. where)
+        local page = box(dp.frame)
+        local narrow = size[1] < 700
+        local parts = { rail = dp.planRail, list = dp.plist.frame, inspector = dp.planInspector }
+        local items = {}
+        for i, t in ipairs(dp.homeTiles) do
+          check(visible(t), "home " .. where .. ": tile " .. i .. " hidden")
+          local tr = box(t)
+          check(within(tr, page), "home " .. where .. ": tile " .. i .. " leaves the page")
+          check((t.value:GetText() or "") ~= "" and visible(t.value), "home " .. where .. ": tile " .. i .. " has no value")
+          check(t.sub:IsShown() == not narrow, "home " .. where .. ": tile " .. i .. " sub line should be " .. (narrow and "hidden" or "shown"))
+          local lt, lb, vt, vb = t.label:GetTop(), t.label:GetBottom(), t.value:GetTop(), t.value:GetBottom()
+          check(lt <= tr[4] + 1 and lb >= vt - 1 and vb >= tr[2] - 1, "home " .. where .. ": tile " .. i .. " text overlaps or leaves the tile")
+          if not narrow then check(vb >= t.sub:GetTop() - 1 and t.sub:GetBottom() >= tr[2] - 1, "home " .. where .. ": tile " .. i .. " sub line overlaps") end
+          check(math.abs(box(t)[2] - box(dp.homeTiles[1])[2]) <= 1, "home " .. where .. ": the tiles share one row")
+          items[#items + 1] = tr
+        end
+        for i = 2, #items do check(apart(items[i - 1], items[i]), "home " .. where .. ": tiles " .. (i - 1) .. " and " .. i .. " overlap") end
+        local hint = box(dp.info)
+        check(within(hint, page), "home " .. where .. ": the hint line leaves the page")
+        for i, tr in ipairs(items) do check(apart(tr, hint), "home " .. where .. ": tile " .. i .. " overlaps the hint line") end
+        for name, f in pairs(parts) do
+          check(within(box(f), page), "home " .. where .. ": the " .. name .. " leaves the page")
+          for i, tr in ipairs(items) do check(apart(tr, box(f)), "home " .. where .. ": tile " .. i .. " overlaps the " .. name) end
+        end
+        check(apart(box(parts.rail), box(parts.list)) and apart(box(parts.list), box(parts.inspector)) and apart(box(parts.rail), box(parts.inspector)), "home " .. where .. ": panes overlap")
+        -- recent activity stays inside the inspector, clear of the link, each other and the hint
+        local insp = box(parts.inspector)
+        local link, title, body = box(dp.recentLink), box(dp.planTitle), box(dp.planBody)
+        check(within(link, insp) and within(title, insp) and within(body, insp), "home " .. where .. ": the inspector's title, link or hint leaves it")
+        check(title[3] <= link[1] + 1, "home " .. where .. ": the title runs into the link")
+        local prevR
+        local rows = shownRows()
+        check(rows >= 1 and rows <= 9, "home " .. where .. ": recent rows should be 1 to 9, got " .. rows)
+        for _, r in ipairs(dp.recentRows) do
+          if visible(r) then
+            local rr = box(r)
+            check(within(rr, insp) and apart(rr, link) and apart(rr, body), "home " .. where .. ": a recent row leaves the inspector or meets the link or hint")
+            check(not prevR or apart(prevR, rr), "home " .. where .. ": recent rows overlap")
+            check(box(r.ago)[3] <= box(r.name)[1] + 1 and box(r.name)[3] <= box(r.amount)[1] + 1, "home " .. where .. ": a recent row's time, item and amount overlap")
+            prevR = rr
+          end
+        end
+        check(body[4] - (dp.planBody:GetStringHeight() or 0) >= insp[2] - 1, "home " .. where .. ": the hint text runs out of the inspector")
+        -- a selected action still fits where the recent rows were
+        if dp.rows[1] then
+          dp:RefreshInspector(dp.rows[1]); tickSeconds(0.1)
+          check(shownRows() == 0 and not visible(dp.recentLink), "home " .. where .. ": a selected action should hide recent activity")
+          check(within(box(dp.planGo), insp) and within(box(dp.planTitle), insp) and within(box(dp.planBody), insp), "home " .. where .. ": the selected action's parts leave the inspector")
+          dp:RefreshInspector(nil); tickSeconds(0.1)
+        end
+        titleBarChecks(win, "home " .. where)
+        -- Ledger mode: the same tiles on the Ledger page
+        A.Mode.Set(false); tickSeconds(0.3)
+        goTo("Ledger", "ledger")
+        local lrow = {}
+        for _, t in ipairs(lp.tiles) do lrow[#lrow + 1] = box(t) end
+        for i = 1, #lrow do
+          check(within(lrow[i], box(lp.frame)), "ledger " .. where .. ": tile " .. i .. " leaves the page")
+          if i > 1 then check(apart(lrow[i - 1], lrow[i]), "ledger " .. where .. ": tiles overlap") end
+        end
+        A.Mode.Set(true); tickSeconds(0.3)
+        check(view.page == "goldmaking" and A.UI.GoldMode() == "plan", "home " .. where .. ": the mode switch should land on Home")
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  click(visibleButton("Restock"), "Restock after Home"); tickSeconds(0.2)
 end
 
 -- Sniper > Disenchant (AHL-64): gear by profit if disenchanted; a row click searches (AH open) or lists it
@@ -1676,7 +1828,8 @@ do
   check(not folded.b:IsShown(), "a folded mode button is still shown")
   local entries = openMenu(flow.more, "trading workflow More menu")
   click(menuEntry(entries, folded.label), "More menu " .. folded.label); tickSeconds(0.2)
-  check(A.DB.Get().settings.goldTab ~= "restock", "the More menu did not switch the tab")
+  check(view.page == folded.page and (view.page ~= "goldmaking" or A.DB.Get().settings.goldTab ~= "restock"), "the More menu did not switch the tab")
+  view:SetTrade("restock"); tickSeconds(0.2)
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); dp:SetMode("restock"); tickSeconds(0.3)
   check(view.tradeTabs.snipe:IsShown() and not flow.more:IsShown(), "trading destinations should return at normal width")
   checkNoErrors("sniper large text restore")
@@ -2698,11 +2851,11 @@ do
   goTo("Stats", "stats")
   click(view.gob, "enter Goblinomics from Stats"); tickSeconds(0.2)
   check(view.gob:GetChecked() and visible(view.tradeTabs.snipe) and not visible(view.tabs.ledger), "workspace nav was not replaced")
-  check(view.page == "goldmaking" and A.UI.GoldMode() == "plan", "entering Goblinomics must land on Plan")
+  check(view.page == "goldmaking" and A.UI.GoldMode() == "plan", "entering Goblinomics must land on Home")
   do
     local restored = A.UI.CreateLedgerView(UIParent, {})
     check(restored.page == "goldmaking" and restored.pages.goldmaking.plan:IsShown(),
-      "rebuilding the window with Goblinomics saved should start on Plan")
+      "rebuilding the window with Goblinomics saved should start on Home")
     restored.frame:Hide(); table.remove(A.UI.views)
   end
   goTo("Sniper", "goldmaking")
@@ -2736,7 +2889,7 @@ do
     check(pages() == "Ledger,Activity,Market,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. pages())
     click(box, "Settings Goblinomics checkbox"); tickSeconds(0.2); checkNoErrors("settings mode on")
     check(A.Mode.Pro() and view.gob:GetChecked() and visible(view.tradeTabs.plan), "the Settings checkbox did not activate trading navigation")
-    check(view.page == "goldmaking" and A.UI.GoldMode() == "plan", "switching into trading from Settings should open Plan")
+    check(view.page == "goldmaking" and A.UI.GoldMode() == "plan", "switching into trading from Settings should open Home")
     sset.defaultTab = "goldmaking"
     A.Mode.Set(false); tickSeconds(0.1)
     check(not box:GetChecked(), "the nav-side change did not reach the Settings checkbox")
@@ -2969,7 +3122,7 @@ do
   local gm = view.pages.goldmaking
   goTo("Goldmaking", "goldmaking")
   check(not visible(view.tabs.ledger) and not visibleButton("Goldmaking"), "trading must replace the Ledger nav, not add a tab")
-  local order = { "Plan", "Sniper", "Restock", "Crafts", "Disenchant", "Vendor", "Bags" }
+  local order = { "Home", "Sniper", "Restock", "Crafts", "Disenchant", "Vendor", "Bags" }
   local last = -1
   for _, label in ipairs(order) do
     local b = visibleButton(label)
@@ -2978,7 +3131,20 @@ do
     check(l and l > last, "Goldmaking sub-tab " .. label .. " is out of order")
     last = l or last
   end
-  local want = { Plan = "plan", Sniper = "sniper", Restock = "restock", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Bags = "bags" }
+  -- the whole Goblinomics row: Home, Market, Activity, the tools, Stats; the Ledger page has no tab here
+  do
+    local full = { "Home", "Market", "Activity", "Sniper", "Restock", "Crafts", "Disenchant", "Vendor", "Bags", "Stats" }
+    local prev = -1
+    for _, label in ipairs(full) do
+      local b = visibleButton(label)
+      check(b, "Goblinomics tab " .. label .. " is missing")
+      local l = b and b:GetRect()
+      check(l and l > prev, "Goblinomics tab " .. label .. " is out of order")
+      prev = l or prev
+    end
+    check(view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market and not view.tradeTabs.ledger, "trade tabs should be Home..Stats without Ledger")
+  end
+  local want = { Home = "plan", Sniper = "sniper", Restock = "restock", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Bags = "bags" }
   local shown = { plan = gm.plan, sniper = gm.snipe, restock = gm.list.frame, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, bags = gm.bags.frame }
   for _, label in ipairs(order) do
     click(visibleButton(label), "sub-tab " .. label); tickSeconds(0.4); checkNoErrors("sub-tab " .. label)
@@ -2988,7 +3154,7 @@ do
   end
   click(visibleButton("Vendor"), "Vendor tab"); click(view.gear, "trading settings"); click(view.gear, "back to Vendor")
   check(sset.goldTab == "vendor" and gm.vd.frame:IsVisible(), "returning from Settings lost the trading destination")
-  click(visibleButton("Plan"), "Plan sub-tab")
+  click(visibleButton("Home"), "Home sub-tab")
   -- slash names: open in Goblinomics, hint when off
   for _, k in ipairs({ "goldmaking", "sniper" }) do
     goTo("Market", "market"); PG.slash("/ahl " .. k); tickSeconds(0.2)

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Goblinomics layout D: Home dashboard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="gob.css">
+</head>
+<body>
+<header class="top">
+  <a class="back" href="./">&larr; goblinomics-layout</a>
+  <h1>D &middot; Home dashboard</h1>
+  <label class="tog"><input type="checkbox" id="narrow"> Narrow (520x470)</label>
+  <nav class="sw"><a href="a-one-row.html">A</a><a href="b-section-switch.html">B</a><a href="c-sidebar.html">C</a><a href="d-home.html" class=on>D</a></nav>
+</header>
+<div class="stage"><div class="slot"><div id="root"></div></div></div>
+<section class="cap">
+  <p><b>Optimises for:</b> Plan becomes Home: the four Ledger KPI tiles across the top, the ranked actions below. With no action selected the inspector shows recent activity. The old Ledger page is folded into Home, so the nav is Home, Market, Activity, Sniper, Restock, Crafts, Disenchant, Vendor, Bags, Stats.</p>
+  <p><b>Main cost:</b> The most information at first glance and no extra tab, but Home is denser than today's Plan and the old Ledger page (search, breakdown line) no longer exists on its own.</p>
+  <p class="narrow-note" data-narrow-note><b>Narrow:</b> Ten tabs overflow into More (Stats, Bags, Vendor first); the KPI tiles shrink to values only and the rail becomes one row above the list. The inspector drops to the bottom as in today's narrow Plan.</p>
+</section>
+<script src="gob.js"></script>
+<script src="variants.js"></script>
+<script>GobVariants.D(document.getElementById('root'));</script>
+</body>
+</html>

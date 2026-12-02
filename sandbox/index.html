@@ -41,6 +41,14 @@ const mockups = [
     done: true,
     chosen: 'Stone + Classic (2026-11-29), one skin for both the window and the AH tab. Being built into Skin.lua.',
   },
+  {
+    slug: 'goblinomics-layout',
+    created: '2026-12-02',
+    title: 'Goblinomics + Ledger pages — nav layout',
+    desc: 'Four ways to put Ledger, Activity, Market and Stats into the Goblinomics window: one row with two groups, a Trade/Ledger section switch, a sidebar, and a Home dashboard. All clickable, each with a narrow (520x470) view.',
+    tags: ['ui', 'chosen'],
+    chosen: 'Variant D (Home dashboard), with Activity as the third tab: Home, Market, Activity, Sniper, Restock, Crafts, Disenchant, Vendor, Bags, Stats. Goblin switch next to the logo, outside its circle; cog left of close. Home needs more work; Goblinomics Stats waits until its feature set is known. Being built (AHL-101).',
+  },
 ];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 document.getElementById('cards').innerHTML = mockups.map(m => `

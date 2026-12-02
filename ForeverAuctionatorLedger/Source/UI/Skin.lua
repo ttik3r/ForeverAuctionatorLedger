@@ -606,12 +606,19 @@ local function lineH(font)
   return math.ceil((size or 12) * 1.2)
 end
 
--- Label, value and sub line stack top to bottom: KPI_PAD (top, bottom, gap) for a stock tile and a short one.
-local KPI_PAD = { full = { 8, 8, 2 }, short = { 6, 5, 1 } }
-local function kpiNeed(pad) return pad[1] + lineH(S.Fonts.label) + pad[3] + lineH(S.Fonts.big) + pad[3] + lineH(S.Fonts.label) + pad[2] end
+-- Label, value and sub line stack top to bottom: KPI_PAD (top, bottom, gap) for a stock tile, a short one and a
+-- value-only one. Tile styles (tile:SetStyle): nil is the stock tile, "dense" the same lines with the short insets
+-- whatever the height (the Home row), "value" a label and a value without the sub line (Home in a narrow window).
+local KPI_PAD = { full = { 8, 8, 2 }, short = { 6, 5, 1 }, value = { 5, 5, 1 } }
+local function kpiNeed(pad, noSub)
+  return pad[1] + lineH(S.Fonts.label) + pad[3] + lineH(S.Fonts.big) + pad[2] + (noSub and 0 or pad[3] + lineH(S.Fonts.label))
+end
 
 -- Tile height that fits the text at the current text size: the theme's kpiH, taller when a bigger text size needs it.
-function S.KpiHeight()
+-- style: see above; the dense and value styles are exactly as tall as their lines.
+function S.KpiHeight(style)
+  if style == "dense" then return kpiNeed(KPI_PAD.short) end
+  if style == "value" then return kpiNeed(KPI_PAD.value, true) end
   local base = S.Metric("kpiH")
   if base < 70 then
     local need = kpiNeed(KPI_PAD.short)
@@ -632,7 +639,8 @@ function S.Kpi(parent)
   t.sub = S.Text(t, S.FONT_LABEL, "LEFT", C.muted)
   local function place() -- tighter insets on a short tile (layout.kpiH)
     local short = (t:GetHeight() or 0) > 0 and t:GetHeight() < 70
-    local top, bottom, gap = unpack(short and KPI_PAD.short or KPI_PAD.full)
+    local pad = t.style == "value" and KPI_PAD.value or (t.style == "dense" or short) and KPI_PAD.short or KPI_PAD.full
+    local top, bottom, gap = unpack(pad)
     t.label:ClearAllPoints()
     t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -top)
     t.label:SetPoint("RIGHT", t, "RIGHT", -8, 0)
@@ -642,9 +650,15 @@ function S.Kpi(parent)
     t.sub:ClearAllPoints()
     t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 12, bottom)
     t.sub:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+    t.sub:SetShown(t.style ~= "value")
   end
   place()
   t:SetScript("OnSizeChanged", place)
+  function t:SetStyle(style)
+    if self.style == style then return end
+    self.style = style
+    place()
+  end
   function t:Set(label, value, sub, accent)
     self.label:SetText((label or ""):upper())
     self.value:SetText(value or "")
@@ -884,7 +898,7 @@ end
 -- Flow toolbar: the one layout for a row of buttons that may not fit its width (Goldmaking's sub-tabs, the nav's
 -- time range, the Auction House panel's tabs, the Market filter block). Its More menu has no title row.
 --   flow = S.Flow(host, { gap = 4, rowGap = 4, maxLines = 2, moreLabel = "More" })
---   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Plan", selected = fn() -> bool
+--   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Home", selected = fn() -> bool
 --                         (a radio entry in the menu) , pick = fn() (the menu entry's action), order = number (optional:
 --                         the menu lists entries by it, folded and extra together) }
 --   flow:Fit(width, o)    lays the buttons out from the host's top left (o.x, o.y; o.align = "right" to end at the
