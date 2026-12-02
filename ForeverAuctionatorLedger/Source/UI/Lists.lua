@@ -196,6 +196,50 @@ local function updateArrows(list)
   end
 end
 
+-- Above the normal text size a header title wraps to at most two lines while every word fits its column (a
+-- hyphenated word that does not fit breaks after its hyphen), stepping down towards the normal size until it
+-- does; a word still wider than the column shows on one truncated line instead of running into its
+-- neighbours. The normal size keeps the plain wrapped title. Measured again only when the column width or
+-- the text size changes.
+local function fitHeader(list, b, w)
+  local room = w - PAD - (b.col.align == "RIGHT" and 12 or 0)
+  local path, size, flags = S.Fonts.label:GetFont()
+  local offset = math.max(0, S.textOffset or 0)
+  local key = room .. ":" .. tostring(size) .. ":" .. offset
+  if b._fitKey == key then return end
+  b._fitKey = key
+  local title = (b.col.title or ""):upper()
+  if offset == 0 then
+    b.fs:SetFontObject(S.Fonts.label); b.fs:SetWordWrap(true); b:SetText(title)
+    return
+  end
+  local m = list.measure
+  local function fits(word) m:SetText(word); return (m:GetStringWidth() or 0) <= room end
+  local function try()
+    local text, wrap = {}, true
+    for word in title:gmatch("%S+") do
+      if not fits(word) then
+        for part in word:gmatch("[^%-]+%-?") do wrap = wrap and fits(part) end
+        word = word:gsub("%-", "-\n")
+      end
+      text[#text + 1] = word
+    end
+    return wrap and (table.concat(text, " "):gsub("\n ", "\n")) or nil
+  end
+  local floor = math.max(8, size - offset)
+  local s, text = size, nil
+  m:SetFontObject(S.Fonts.label)
+  text = try()
+  while not text and path and s > floor do
+    s = s - 1
+    m:SetFont(path, s, flags or "")
+    text = try()
+  end
+  if s == size then b.fs:SetFontObject(S.Fonts.label) else b.fs:SetFont(path, s, flags or "") end
+  b.fs:SetWordWrap(text ~= nil)
+  b:SetText(text or title)
+end
+
 local function layoutColumns(list)
   local width = list.content:GetWidth()
   if not width or width <= 0 then return end
@@ -215,18 +259,18 @@ local function layoutColumns(list)
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", list.content, "TOPLEFT", x, 0)
     b:SetSize(w, list.headerH)
+    fitHeader(list, b, w)
     x = x + w
   end
-  -- A compact theme header (layout.headerH) grows to fit a title that wraps to two lines in a narrow column.
-  local th = S.theme.layout
-  if th and th.headerH and list.placeHeader then
-    local need = th.headerH
-    for _, b in ipairs(list.headers) do need = math.max(need, math.ceil(b.fs:GetStringHeight() or 0) + 6) end
-    if need ~= list.headerH then
-      list.headerH = need
-      for _, b in ipairs(list.headers) do b:SetHeight(need) end
-      list.placeHeader()
-    end
+  -- The header grows to fit a title that wraps to two lines (a compact theme keeps 6 px of air around it);
+  -- it never shrinks below the theme's height, so the normal text size keeps its look.
+  local compact = S.theme.layout and S.theme.layout.headerH
+  local need = S.Metric("headerH")
+  for _, b in ipairs(list.headers) do need = math.max(need, math.ceil(b.fs:GetStringHeight() or 0) + (compact and 6 or 0)) end
+  if need ~= list.headerH then
+    list.headerH = need
+    for _, b in ipairs(list.headers) do b:SetHeight(need) end
+    list.placeHeader()
   end
   list.scrollBox:ForEachFrame(function(row) relayout(list, row) end)
 end
@@ -251,12 +295,17 @@ function UI.CreateList(parent, columns, opts)
   local line = content:CreateTexture(nil, "ARTWORK")
   line:SetHeight(1)
   S.SetColor(line, C.gold, 0.28)
+  list.measure = content:CreateFontString(nil, "OVERLAY") -- header word widths (fitHeader)
+  list.measure:SetFontObject(S.Fonts.label)
+  list.measure:Hide()
 
   for i, col in ipairs(columns) do
     local b = CreateFrame("Button", nil, content)
     b.col = col
     b.fs = UI.Skin.ButtonText(b, UI.Skin.Fonts.label, (col.title or ""):upper())
     b.fs:SetJustifyH(col.align or "LEFT")
+    b.fs:SetWordWrap(true)
+    b.fs:SetMaxLines(2)
     b.fs:ClearAllPoints()
     b.fs:SetPoint("LEFT", b, "LEFT", PAD / 2, 0)
     b.fs:SetPoint("RIGHT", b, "RIGHT", -(PAD / 2) - (col.align == "RIGHT" and 12 or 0), 0)
