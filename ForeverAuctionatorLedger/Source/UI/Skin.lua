@@ -14,6 +14,7 @@ local ICON = "Interface\\AddOns\\" .. A.name .. "\\Media\\Logo" -- round emblem 
 UI.LOGO = ICON
 UI.MINIMAP_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- minimap button and AddOns list (.toc IconTexture)
 UI.COG = "Interface\\AddOns\\" .. A.name .. "\\Media\\Cog"
+UI.GOBLIN = "Interface\\AddOns\\" .. A.name .. "\\Media\\Goblinomics" -- goblin head with a top hat: the Goblinomics switch
 
 -- Colour tokens (S.C.gold, ...) come from the active theme (UI/Themes.lua). Applying a theme
 -- copies the values into these same tables, so pages may capture S.C and its entries once.

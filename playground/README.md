@@ -12,5 +12,5 @@ open http://localhost:8000/playground/
 - `app.js` loads wasmoon 1.16.0 from jsDelivr, runs the Lua and paints the draw list on a canvas.
 - Side panel: mode switch, Reload Lua (re-fetches every file), Randomize data (new seed), Fire Auctionator scan, slash input, chat, Lua errors, missing-API warnings.
 - Headless check: `lua5.1 tests/ui_smoke.lua` from the repo root.
-- Addon media (`Media/Cog.tga`, `Media/Logo.tga`) is not loaded; `app.js` draws stand-ins for those two paths (see `texStyle` in `wow/render.lua`). `?skin=blizzard` picks a skin (stone, blizzard = Classic, midnight).
+- Addon media is not loaded: `app.js` draws stand-ins for `Media/Cog.tga` and `Media/Logo.tga`, and the real `playground/media/goblinomics.png` for `Media/Goblinomics.tga` (the `IMAGES` table; `SetDesaturated` is honoured) (see `texStyle` in `wow/render.lua`). `?skin=blizzard` picks a skin (stone, blizzard = Classic, midnight).
 - Screenshots go in `screenshots/` (git-ignored).
