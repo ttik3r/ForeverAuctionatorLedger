@@ -12,7 +12,8 @@ local MIN_FLEX = 110 -- least room for the flexible columns before the fixed one
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 -- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar", "button", "edit".
--- col: key, title, weight | width, align, kind, firstAsc, nosort, text(row) -> string,
+-- col: key, title, weight | width, align, kind, firstAsc, nosort, shown() -> bool (false hides the column: header,
+-- cells and width; call list:Reflow() after what it reads changes), text(row) -> string,
 -- badge(row) -> kind key, values(row) -> numbers, value(row) -> 0..1 (bar),
 -- button: label(row) -> text (nil hides it), click(row, button), enabled(row) -> bool;
 -- edit: value(row) -> text, commit(row, text) after Enter or focus loss, placeholder.
@@ -22,6 +23,7 @@ local function relayout(list, row)
   for i, col in ipairs(list.columns) do
     local x, w = list.x[i] or 0, math.max(0, (list.w[i] or 0) - PAD)
     local cell = row.cells[i]
+    if col.shown then cell.frame:SetShown(not list.off[i]) end
     cell.frame:ClearAllPoints()
     cell.frame:SetPoint("LEFT", row, "LEFT", x + (col.align == "RIGHT" and 0 or PAD / 2), 0)
     cell.frame:SetSize(math.max(0, w - (col.align == "RIGHT" and 0 or PAD / 2)), h)
@@ -245,8 +247,11 @@ local function layoutColumns(list)
   local width = list.content:GetWidth()
   if not width or width <= 0 then return end
   local fixed, weights = 0, 0
-  for _, c in ipairs(list.columns) do
-    if c.width then fixed = fixed + c.width else weights = weights + (c.weight or 1) end
+  for i, c in ipairs(list.columns) do
+    list.off[i] = c.shown ~= nil and not c.shown()
+    if not list.off[i] then
+      if c.width then fixed = fixed + c.width else weights = weights + (c.weight or 1) end
+    end
   end
   -- A narrow list keeps MIN_FLEX px for its flexible columns (the item name) by shrinking the fixed ones.
   local scale = 1
@@ -255,8 +260,10 @@ local function layoutColumns(list)
   local x = 0
   for i, c in ipairs(list.columns) do
     local w = c.width and math.floor(c.width * scale) or math.floor(free * (c.weight or 1) / math.max(1, weights))
+    if list.off[i] then w = 0 end
     list.x[i], list.w[i] = x, w
     local b = list.headers[i]
+    if c.shown then b:SetShown(not list.off[i]) end
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", list.content, "TOPLEFT", x, 0)
     b:SetSize(w, list.headerH)
@@ -282,7 +289,7 @@ end
 -- sortKey, sortAsc; emptyText; rowH (default 28; the theme may scale it, Skin.RowH).
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
-  local list = { columns = columns, opts = opts, x = {}, w = {}, headers = {}, baseH = opts.rowH or 28,
+  local list = { columns = columns, opts = opts, x = {}, w = {}, off = {}, headers = {}, baseH = opts.rowH or 28,
     sortKey = opts.sortKey or "t", sortAsc = opts.sortAsc == true }
   list.rowH, list.headerH = S.RowH(list.baseH), S.Metric("headerH")
   local f = S.Panel(parent)
@@ -371,6 +378,8 @@ function UI.CreateList(parent, columns, opts)
       if row.sel then row.sel:SetShown(row.data ~= nil and self.opts.isSelected ~= nil and self.opts.isSelected(row.data) == true) end
     end)
   end
+  -- Lay the columns out again (a column's shown() answer changed).
+  function list:Reflow() layoutColumns(self) end
   function list:SetEmptyText(t) self.empty:SetText(t) end
   -- Row and header heights for the current theme and text size; rows already shown are redrawn.
   function list:Relayout()

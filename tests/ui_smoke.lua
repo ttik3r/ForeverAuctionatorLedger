@@ -531,11 +531,34 @@ click(visibleButton("Sold"), "Sold chip")
 check(ap.kinds.sold == false and feedCount() < all, "Sold chip did not filter the feed")
 click(visibleButton("Sold"), "Sold chip again")
 check(feedCount() == all, "Sold chip did not restore the feed")
-click(visibleButton("Flips"), "Flips chip")
-check(ap.flipsOnly == true and feedCount() <= all, "Flips chip did not filter the feed")
-for _, e in ipairs(ap:Events()) do check(e.kind == "sold" and e.flip, "Flips chip left a row that is not a flip") end
-click(visibleButton("Flips"), "Flips chip again")
-check(feedCount() == all, "Flips chip did not restore the feed")
+do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no flip tooltip line
+  local function flipHeader()
+    for _, b in ipairs(ap.feed.headers) do if b.col.key == "flipNet" then return b end end
+  end
+  check(not A.Mode.Pro() and not visibleButton("Flips") and not ap.flipChip:IsVisible(), "Ledger mode shows the Flips chip")
+  check(flipHeader() and not flipHeader():IsVisible() and ap.feed.w[7] == 0, "Ledger mode shows the Flip column")
+  for _, e in ipairs(ap:Events()) do check(e.flip == nil and e.flipNet == nil, "Ledger mode computed a flip") end
+  local function tipOf(row) row:GetScript("OnEnter")(row); local t = tipText(); GameTooltip:Hide(); return t end
+  local soldRow = rowWhere(function(d) return d.kind == "sold" end)
+  check(soldRow and not tipOf(soldRow):find("Flip: ", 1, true), "Ledger mode tooltip has a Flip line")
+  A.Mode.Set(true); tickSeconds(0.3); A.UI.OpenPage("activity"); tickSeconds(0.3); checkNoErrors("activity in Goblinomics")
+  check(view.page == "activity" and visibleButton("Flips") and flipHeader():IsVisible() and ap.feed.w[7] > 0, "Goblinomics lacks the Flips chip or the Flip column")
+  click(visibleButton("Flips"), "Flips chip")
+  check(ap.flipsOnly == true and feedCount() <= all, "Flips chip did not filter the feed")
+  for _, e in ipairs(ap:Events()) do check(e.kind == "sold" and e.flip, "Flips chip left a row that is not a flip") end
+  tickSeconds(0.3)
+  local flipRow = rowWhere(function(d) return d.flip ~= nil end)
+  check(flipRow, "no flip row shown with the Flips filter on")
+  check(not flipRow or tipOf(flipRow):find("Flip: ", 1, true), "Goblinomics tooltip lacks the Flip line")
+  click(visibleButton("Flips"), "Flips chip again")
+  check(feedCount() == all, "Flips chip did not restore the feed")
+  -- leaving Goblinomics while the filter and the sort are on drops both, live
+  click(visibleButton("Flips"), "Flips chip on"); click(visibleButton("FLIP"), "Flip column sort")
+  check(ap.flipsOnly and ap.feed.sortKey == "flipNet", "Flips filter and sort were not set")
+  A.Mode.Set(false); tickSeconds(0.3); checkNoErrors("activity back to Ledger")
+  check(not ap.flipsOnly and ap.feed.sortKey == "t" and feedCount() == all, "leaving Goblinomics must clear the flips filter and sort")
+  check(not visibleButton("Flips") and not flipHeader():IsVisible() and view.page == "activity", "Flips chip or column stayed after leaving Goblinomics")
+end
 for _, k in ipairs({ "Bought", "Posted", "Expired", "Cancelled" }) do
   click(visibleButton(k), k .. " chip"); click(visibleButton(k), k .. " chip again")
 end
@@ -649,6 +672,69 @@ do
   tickSeconds(0.3); checkNoErrors("back to AH")
   check(ap.view == "ah" and ap.feed.frame:IsShown() and not ap.other.list.frame:IsShown(), "AH view not restored")
   check(A.DB.Get().settings.activityView == nil, "AH view should be the default setting")
+end
+
+-- Activity toolbar (AHL-103): in both views the chips, the view switch, the search and the right-hand buttons stay inside
+-- the toolbar and never overlap, at 960x588 and at 820x470 with text 15, Blizzard, Stone and Terminal; the list sits below it.
+do
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local function toolbar(where, sessions)
+    local bar = rect(ap.bar)
+    local frames = { ap.viewButtons.ah, ap.viewButtons.other, ap.addButton }
+    if ap.view == "other" then
+      frames[#frames + 1] = ap.other.toggle
+      for _, b in pairs(ap.other.chips) do frames[#frames + 1] = b end
+      frames[#frames + 1] = ap.other.flow.more
+    else
+      frames[#frames + 1] = ap.searchBox; frames[#frames + 1] = ap.groupButton
+      for _, b in pairs(ap.kindChips) do frames[#frames + 1] = b end
+      frames[#frames + 1] = ap.flipChip; frames[#frames + 1] = ap.chipFlow.more
+    end
+    local shown = {}
+    for _, f in ipairs(frames) do if visible(f) then shown[#shown + 1] = f end end
+    check(sessions or #shown >= 5, where .. ": too few toolbar controls visible (" .. #shown .. ")")
+    for i, f in ipairs(shown) do
+      local r = rect(f)
+      check(r and r[1] >= bar[1] - 1 and r[3] <= bar[3] + 1 and r[4] <= bar[4] + 1, where .. ": " .. tostring(textOf(f) or "a box") .. " leaves the toolbar")
+      for j = i + 1, #shown do
+        local r2 = rect(shown[j])
+        check(not (r and r2 and overlaps(r, r2)), where .. ": " .. tostring(textOf(f) or "a box") .. " overlaps " .. tostring(textOf(shown[j]) or "a box"))
+      end
+    end
+    local list = ap.view == "other" and ap.other.list.frame or (ap.group == "none" and ap.feed.frame or ap.groups.frame)
+    local lr = rect(list)
+    check(lr and lr[4] <= bar[2] + 8, where .. ": the list runs under the toolbar")
+    -- every chip stays reachable: shown, or folded into More
+    local items = ap.view == "other" and ap.other.flow.items or ap.chipFlow.items
+    for _, it in ipairs(sessions and {} or items) do
+      check(visible(it.b) or visible(ap.view == "other" and ap.other.flow.more or ap.chipFlow.more), where .. ": " .. it.label .. " is neither shown nor in More")
+    end
+  end
+  for _, size in ipairs({ { 960, 588, 0 }, { 820, 470, 4 } }) do
+    Sk.ApplyTextSize(size[3])
+    for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+      Sk.SetTheme(skin); win:SetSize(size[1], size[2])
+      for _, pro in ipairs({ false, true }) do
+        A.Mode.Set(pro); A.UI.OpenPage("activity"); tickSeconds(0.3)
+        for _, v in ipairs({ "ah", "other" }) do
+          ap:SetView(v); tickSeconds(0.3); checkNoErrors("activity toolbar")
+          local where = string.format("activity %s %dx%d text %d %s %s", skin, size[1], size[2], size[3], pro and "goblinomics" or "ledger", v)
+          toolbar(where)
+          if v == "other" then
+            ap.other:SetSessions(true); tickSeconds(0.2)
+            toolbar(where .. " sessions", true)
+            ap.other:SetSessions(false); tickSeconds(0.2)
+          end
+        end
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
+  A.Mode.Set(false); ap:SetView("ah"); tickSeconds(0.3)
+  goTo("Activity", "activity")
 end
 
 -- an activity row opens Market
