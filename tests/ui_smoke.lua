@@ -1675,17 +1675,70 @@ do
     click(sp.rows.data, "settings Data")
     check(not visibleButton("Import Journalator history"), "Data should no longer hold the Journalator import")
   end
-  -- tooltip line chips are full width labels
+  -- tooltip lines: one button per line that cycles Always > Shift > Off (right-click goes back)
   click(sp.rows.tooltips, "settings Tooltips")
-  local always = visibleButton("Always")
-  check(always and always:GetWidth() >= 60, "tooltip Always chip too narrow")
-  check(visibleButton("Shift") and visibleButton("Off"), "tooltip Shift/Off chips missing")
-  if always then
-    local _, y = always:GetCenter()
+  do
+    local T = A.Tooltip
+    local btns = sp.tipLines
+    check(btns and next(btns), "no tooltip line buttons")
+    check(not visibleButton("Always") or visibleButton("Always"):GetWidth() > 0, "stray Always chip")
+    local key = T.LINES[1].key
+    local btn = btns[key]
+    local n = #T.MODES
+    local old = T.Config().lines[key]
+    local start
+    for i, m in ipairs(T.MODES) do if m == old then start = i end end
+    -- bring the button into view (the first line starts below the fold)
+    local _, by = btn:GetCenter()
     local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
-    if y < cy - ch / 2 + 12 then sp.scroll:SetVerticalScroll(sp.scroll:GetVerticalScroll() + (cy - ch / 2 + 30 - y)); tickSeconds(0.1) end
-    click(always, "tooltip Always")
-    sp.scroll:SetVerticalScroll(0) tickSeconds(0.1); checkNoErrors("tooltip chip") end
+    if by < cy - ch / 2 + 12 then sp.scroll:SetVerticalScroll(sp.scroll:GetVerticalScroll() + (cy - ch / 2 + 30 - by)); tickSeconds(0.1) end
+    -- the same width on every line, wide enough for the longest label
+    local wide = 0
+    for _, mode in ipairs(T.MODES) do btn.fs:SetText(T.MODE_LABEL[mode]); wide = math.max(wide, btn.fs:GetStringWidth()) end
+    btn:SetText(T.MODE_LABEL[old])
+    for k, bt in pairs(btns) do check(math.abs(bt:GetWidth() - btn:GetWidth()) < 0.5, "tooltip button width differs on " .. k) end
+    check(btn:GetWidth() >= wide, "tooltip button narrower than its widest label")
+    for step = 1, n + 1 do
+      click(btn, "tooltip line button")
+      local want = T.MODES[(start + step - 1) % n + 1]
+      check(T.Config().lines[key] == want, "click " .. step .. " stored " .. tostring(T.Config().lines[key]) .. ", want " .. want)
+      check(btn:GetText() == T.MODE_LABEL[want], "button label after click " .. step .. " is " .. tostring(btn:GetText()))
+    end
+    for step = 1, n + 1 do
+      PG.clickFrame(btn, 2)
+      local want = T.MODES[(start - step) % n + 1]
+      check(T.Config().lines[key] == want, "right-click " .. step .. " stored " .. tostring(T.Config().lines[key]) .. ", want " .. want)
+    end
+    check(T.Config().lines[key] == old, "cycling forward then back did not return to the start")
+    btn:GetScript("OnEnter")(btn)
+    local tip = tipText()
+    for _, mode in ipairs(T.MODES) do check(tip:find(T.MODE_LABEL[mode], 1, true), "tooltip lacks the mode " .. mode) end
+    check(tip:find("> " .. T.MODE_LABEL[old], 1, true), "tooltip does not mark the current mode")
+    GameTooltip:Hide()
+    checkNoErrors("tooltip cycle")
+    -- no overlaps at text 15 in 820x470, Stone and Terminal
+    local Sk = A.UI.Skin
+    local w0, h0 = win:GetSize()
+    Sk.ApplyTextSize(3)
+    for _, skin in ipairs({ "stone", "terminal" }) do
+      Sk.SetTheme(skin); win:SetSize(820, 470); tickSeconds(0.3)
+      click(sp.rows.tooltips, "settings Tooltips " .. skin); tickSeconds(0.2)
+      btns = sp.tipLines
+      local page = { sp.scroll:GetRect() }
+      local lastBottom
+      for i, ln in ipairs(T.LINES) do
+        local bt = btns[ln.key]
+        local l, b, w, h = bt:GetRect()
+        check(l and l >= page[1] - 1 and l + w <= page[1] + page[3] + 1, "tooltip button " .. i .. " leaves the page at " .. skin)
+        check(h >= select(2, bt.fs:GetFont()) + 2, "tooltip button " .. i .. " too short for its text at " .. skin)
+        if lastBottom then check(b + h <= lastBottom + 1, "tooltip button " .. i .. " overlaps the one above at " .. skin) end
+        lastBottom = b
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+    T.Config().lines[key] = old
+    sp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
+  end
   -- display: skin, scale, text size
   click(sp.rows.display, "settings Display")
   local dds = dropdowns()
