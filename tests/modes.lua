@@ -40,6 +40,17 @@ return function(A, eq, fresh, NOW)
   eq(AHLEDGER_BAK.safety.data.settings.goblinomics, nil, "safety backup is the pre-migration state")
   eq(AHLEDGER_BAK.safety.data.version, 1, "safety backup remembers version 1")
 
+  -- no version key and no records, but goldmaking data: still a v1 save
+  fresh()
+  load({ sniper = { { itemID = 100, mode = "pct", pct = 0.7 } } })
+  eq(Mode.Pro(), true, "unversioned save without records but with a snipe list starts in Goblinomics")
+  fresh()
+  load({ craftStock = { [200] = { keep = 5 } } })
+  eq(Mode.Pro(), true, "unversioned save without records but with a craft stock starts in Goblinomics")
+  fresh()
+  load({ settings = { skin = "stone" } })
+  eq(Mode.Pro(), false, "unversioned save without records or goldmaking data starts in Ledger mode")
+
   loadV1({}, { craftStock = { [200] = { keep = 5 } } })
   eq(Mode.Pro(), true, "v1 save with a craft stock target starts in Goblinomics")
   loadV1({ defaultTab = "sniper" })
