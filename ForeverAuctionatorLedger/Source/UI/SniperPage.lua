@@ -1211,7 +1211,10 @@ local function keyPress(method, engine)
   local page = UI.sniperPage
   if page and A.DB.ready then
     page[method](page)
-    if not page.frame:IsShown() and page.scanMsg._t then A.Print(page.scanMsg._t) end
+    if not page.frame:IsShown() and page.scanMsg._t then
+      -- chat gets the outcome; muted progress lines only with debug messages on
+      if (page.scanMsg._c or "muted") ~= "muted" then A.Print(page.scanMsg._t) else A.Debug(page.scanMsg._t) end
+    end
     return
   end
   local ok, why = engine()

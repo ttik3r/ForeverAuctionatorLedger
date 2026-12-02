@@ -2,8 +2,9 @@ local A = AHLedger
 local U = {}
 A.Util = U
 
--- Debug log: one line per key, kept for the session (A.debugLog, newest last, capped); printed when
--- A.debug is set. A.skipped counts events dropped because their payload was a secret value.
+-- Debug log: one line per key, kept for the session (A.debugLog, newest last, capped); each new line is also
+-- sent to chat through A.Debug, which prints only while settings.debug is on. A.skipped counts events dropped
+-- because their payload was a secret value.
 A.debugLog, A.skipped = {}, 0
 local logged = {}
 function U.ResetDebugLog() logged, A.debugLog, A.skipped = {}, {}, 0 end
@@ -13,7 +14,7 @@ function U.DebugLog(key, msg)
   local log = A.debugLog
   log[#log + 1] = msg
   if #log > 100 then table.remove(log, 1) end
-  if A.debug and A.Print then A.Print(msg) end
+  A.Debug(msg)
 end
 
 -- False for a Midnight secret value: never parse, concatenate, compare or store it.

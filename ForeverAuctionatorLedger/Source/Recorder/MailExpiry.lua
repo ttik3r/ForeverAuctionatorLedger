@@ -143,7 +143,11 @@ function ME.Warn(now)
   local db = A.DB.Get()
   if not ME.Enabled(db.settings) then return 0 end
   local due = ME.Due(db, now or time(), ME.Days(db.settings))
-  for _, d in ipairs(due) do A.Print(ME.Line(d)) end
+  if #due > 0 then
+    local lines = {}
+    for i, d in ipairs(due) do lines[i] = ME.Line(d) end
+    A.Print(table.concat(lines, " "))
+  end
   return #due
 end
 

@@ -453,7 +453,7 @@ end
 
 local function safeProcess(tooltip, data)
   local ok, err = pcall(process, tooltip, data)
-  if not ok and A.debug then print("|cffff5555AHLedger tooltip error:|r " .. tostring(err)) end
+  if not ok then A.Debug("tooltip error: " .. tostring(err)) end
 end
 
 local function trackLifecycle(tooltip)
