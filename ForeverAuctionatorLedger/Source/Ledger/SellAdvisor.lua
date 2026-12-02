@@ -118,7 +118,8 @@ function SA.Context(db, now, ah)
   return { db = db, now = now, ah = ah, cut = U.Cut(ah), canDE = SA.CanDisenchant(db), deposits = deposits }
 end
 
--- Verdict.Compute result for one item = { itemID, link, name } (plus canDE and duration), or nil.
+-- Verdict.Compute result for one item = { itemID, link, name } (plus canDE and duration, and `inexact` = true
+-- when the market value it used is not Auctionator's price for this exact version: History.IsExact == false), or nil.
 function SA.Evaluate(item, ctx)
   local H, V = A.History, A.Verdict
   local id = item.itemID
@@ -137,7 +138,10 @@ function SA.Evaluate(item, ctx)
   local d = A.ItemStats.Destroy({ itemID = id, link = item.link, name = item.name }, ctx.now)
   local r = V.Compute({ market = value and value.value, vendor = vendor, de = d and d.de, canDE = ctx.canDE,
     deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = chance, cut = ctx.cut })
-  if r then r.canDE, r.duration = ctx.canDE, duration end
+  if r then
+    r.canDE, r.duration = ctx.canDE, duration
+    if value and H and H.IsExact(item.link or id) == false then r.inexact = true end
+  end
   return r
 end
 

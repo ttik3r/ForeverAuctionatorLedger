@@ -13,6 +13,7 @@ T.LINES = {
   { key = "trendVol", label = "Trend and volume", def = "always" },
   { key = "rate", label = "Success rate and last sold", def = "always" },
   { key = "market", label = "Market value, volatility, daily volume (14 days)", def = "shift" },
+  { key = "exact", label = "Price from another version (random-suffix gear)", def = "always" },
   { key = "sparks", label = "Price and volume sparklines", def = "shift" },
   { key = "sold", label = "Sales: units, gold, avg, min-max", def = "shift" },
   { key = "failed", label = "Expired, cancelled, deposits lost", def = "shift" },
@@ -171,6 +172,16 @@ function T.MarketText(v)
 end
 
 function builders.market(S) return T.MarketText(S.value) end
+
+-- "~ Price from another version" when Auctionator has no data for this exact link (S.exact == false,
+-- History.IsExact); unknown (nil) and exact show nothing.
+T.EXACT_TEXT = "~ Price from another version"
+function T.ExactText(exact)
+  if exact ~= false then return nil end
+  return C_LOW .. T.EXACT_TEXT .. C_END .. " " .. C_GREY .. "(no Auctionator data for this suffix)" .. C_END
+end
+
+function builders.exact(S) return T.ExactText(S.exact) end
 
 function builders.sparks(S, Mk)
   if not Mk or not Mk.enough then return nil end
@@ -367,6 +378,7 @@ function T.Gather(item, dbKey, cfg, now)
     local key = dbKey or (item.itemID and tostring(item.itemID))
     if key then extra.value = A.Market.ValueOf(key, now) end
   end
+  if cfg.lines.exact ~= "off" and A.History then extra.exact = A.History.IsExact(item.link or item.itemID) end
   if cfg.lines.verdict ~= "off" then extra.verdict = A.SellAdvisor.ForItem(item, now) end
   if next(extra) then S = setmetatable(extra, { __index = S }) end
   return S, Mk

@@ -233,6 +233,7 @@ local function bagRow(bags, i)
     if v.runner then
       GameTooltip:AddLine(string.format("+%s over %s", U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), 0.7, 0.7, 0.7)
     end
+    if v.inexact then GameTooltip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
     GameTooltip:AddLine("Click to open in the Ledger", 0.7, 0.7, 0.7)
     GameTooltip:Show()
   end)
@@ -335,7 +336,7 @@ renderBags = function(f)
         r.icon:Show()
         r.icon:Set(it.itemID or it.link, e.name)
         r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " x" .. it.count .. "|r") or ""))
-        r.amount:SetText(U.CoinsShort(it.total))
+        r.amount:SetText(S.InexactText(U.CoinsShort(it.total), it.verdict and it.verdict.inexact))
         r:EnableMouse(true)
       end
     end
