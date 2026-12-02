@@ -749,6 +749,7 @@ local function buttonLook(b)
   b.fs:SetPoint("RIGHT", b, "RIGHT", -6, 0)
   b.fs:SetJustifyH("CENTER")
   if b.autoH then followHeight(b, th.btnH) end
+  if b.fit then b.fit() end -- the theme may swap the label font
   b:Restyle()
 end
 
@@ -809,7 +810,7 @@ local function newButton(parent, text, w, h, onClick, action)
   end
   function b:SetSelected(sel) self.selected = sel and true or false; self:Restyle() end
   function b:SetAccent(name) self.accent = name; self:Restyle() end
-  function b:SetLabel(t) self:SetText(t) end
+  function b:SetLabel(t) self:SetText(t); if self.fit then self.fit() end end
   local setEnabled = b.SetEnabled
   function b:SetEnabled(on) setEnabled(self, on); self:Restyle() end
   b:HookScript("OnMouseDown", function(self) self.down = true; if self.mode == "raised" then self:Restyle() end end)
@@ -823,6 +824,21 @@ function S.Button(parent, text, w, h, onClick) return newButton(parent, text, w,
 
 -- Primary action: the stock red button where the theme asks for it, else a selected chip.
 function S.ActionButton(parent, text, w, h, onClick) return newButton(parent, text, w, h, onClick, true) end
+
+-- Button width that follows its label: at least minW (the width it was designed at, so the normal text size
+-- keeps it), wider when the label needs it (a bigger text size, a longer SetLabel). Re-fits after a text size
+-- or theme change. Returns the button.
+function S.FitWidth(b, minW, pad)
+  pad = pad or 16
+  function b.fit()
+    local fs = b.fs
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+    b:SetWidth(math.max(minW, math.ceil(w or 0) + pad))
+  end
+  S.OnTextSize(b.fit)
+  b.fit()
+  return b
+end
 
 -- Search box: dark field with a placeholder. box:SetText/GetText; box.edit is the EditBox.
 function S.SearchBox(parent, placeholder, onChange)
