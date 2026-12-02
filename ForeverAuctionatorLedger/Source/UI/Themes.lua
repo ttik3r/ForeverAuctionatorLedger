@@ -25,7 +25,6 @@
 --            winTop/winPad/winBottom (view inset in the window), titleH (flat title bar), navH/navGap/tabPad (nav bar),
 --            headerH (list header), kpiH (KPI tiles),
 --            rowH (list row height for a stock 28 px row: other rows scale with it, never below the text height),
---            desk ("dashboard": KPI tiles, a full-width chart, then net worth, since last login and recent activity side by side)
 --   plaque   title plaque style (used when chrome.plaque): fill = { top, bottom } gradient, tex = { paths, tint }
 --            overlay, edge = "bevel" (light, dark, w) | "line" (border, w), trim = inner hairline colour,
 --            text = title colour, h = height
@@ -145,7 +144,7 @@ T.terminal = {
   chrome = { flat = true },
   layout = {
     winTop = 26, winPad = 6, winBottom = 6, titleH = 22, navH = 26, navGap = 4, tabPad = 20,
-    headerH = 20, kpiH = 62, rowH = 20, desk = "dashboard",
+    headerH = 20, kpiH = 62, rowH = 20,
   },
   -- not shown (no plaque chrome); kept so code that reads theme.plaque always finds one
   plaque = { fill = { hex("17171e"), hex("111116") }, edge = "line", w = 1, border = hex("2a2b37"), text = hex(CYAN), h = 22 },

@@ -75,7 +75,7 @@ check(#PG.drawList() > 100, "draw list suspiciously small: " .. #PG.drawList())
 
 -- helpers for the nav / menus
 local view = win.view
-check(view and view.pages and view.pages.desk and view.pages.market, "ledger view pages missing")
+check(view and view.pages and view.pages.ledger and view.pages.market, "ledger view pages missing")
 local function visible(f) return f.IsVisible and f:IsVisible() end
 local function visibleButton(text)
   for _, e in ipairs(PG.frameOrder()) do
@@ -109,9 +109,9 @@ local function goTo(label, key)
   check(view.pages[key].frame:IsShown(), "page frame " .. key .. " hidden")
 end
 
--- Nav order: Desk, Activity, Market, Sniper, Stats (and no Items or Deals tab)
+-- Nav order: Ledger, Activity, Market, Sniper, Stats (and no Items or Deals tab)
 do
-  local order, last = { "desk", "activity", "market", "sniper", "stats" }, -1
+  local order, last = { "ledger", "activity", "market", "sniper", "stats" }, -1
   check(#A.UI.PAGES == #order, "nav should have " .. #order .. " pages, has " .. #A.UI.PAGES)
   for i, key in ipairs(order) do
     check(A.UI.PAGES[i].key == key, "nav page " .. i .. " should be " .. key)
@@ -124,30 +124,43 @@ do
   check(not view.tabs.items and not view.tabs.deals and not view.pages.items and not view.pages.deals, "Items and Deals pages should be gone")
 end
 
--- Desk (default page)
-check(view.page == "desk", "default page should be desk, got " .. tostring(view.page))
+-- Ledger (default page): the simple block, Details closed
+check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
+local lp = view.pages.ledger
+check(not lp:DetailsOpen() and not visible(lp.details), "Details should start closed")
 local t = visibleTexts()
-for _, label in ipairs({ "TODAY", "WEEK", "NET (30D)", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "SINCE LAST LOGIN", "TOP WINNERS", "TOP LOSERS", "NET WORTH", "RECENT ACTIVITY", "View all" }) do
-  check(t:find(label, 1, true), "desk is missing the label " .. label)
+for _, label in ipairs({ "TODAY", "THIS WEEK", "NET (30D)", "ON THE AH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
+  check(t:find(label, 1, true), "ledger is missing the label " .. label)
+end
+for _, label in ipairs({ "PROFIT CURVE", "SINCE LAST LOGIN", "TOP WINNERS", "NET WORTH", "CHANGE THIS WEEK" }) do
+  check(not t:find(label, 1, true), "ledger shows " .. label .. " with Details closed")
+end
+check(visibleButton("v Details"), "ledger lacks the Details toggle")
+checkNoErrors("ledger open")
+click(visibleButton("v Details"), "Details toggle"); tickSeconds(0.3); checkNoErrors("details open")
+check(lp:DetailsOpen() and A.DB.Get().settings.ledgerDetails == true and visible(lp.details), "the Details toggle did not open the block")
+t = visibleTexts()
+for _, label in ipairs({ "TODAY", "THIS WEEK", "NET (30D)", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "SINCE LAST LOGIN", "TOP WINNERS", "TOP LOSERS", "NET WORTH", "RECENT ACTIVITY", "All activity >" }) do
+  check(t:find(label, 1, true), "ledger is missing the label " .. label .. " with Details open")
 end
 local lines = 0
 for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end end
-check(lines > 20, "desk chart and sparklines drew too few lines: " .. lines)
-checkNoErrors("desk open")
-check(not t:find("Open your bags to record net worth", 1, true), "desk net worth box should list characters when data exists")
+check(lines > 20, "ledger chart and sparklines drew too few lines: " .. lines)
+checkNoErrors("ledger details")
+check(not t:find("Open your bags to record net worth", 1, true), "ledger net worth box should list characters when data exists")
 do -- empty state
   local db = A.DB.Get()
   local g, w = db.gold, db.worth
   db.gold, db.worth = {}, {}
   view:Refresh()
-  check(visibleTexts():find("Open your bags to record net worth", 1, true), "desk net worth empty state missing")
+  check(visibleTexts():find("Open your bags to record net worth", 1, true), "ledger net worth empty state missing")
   db.gold, db.worth = g, w
   view:Refresh()
-  checkNoErrors("desk net worth empty")
+  checkNoErrors("ledger net worth empty")
 end
 
 -- every nav page, in order
-for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" }, { "Desk", "desk" } }) do
+for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" }, { "Ledger", "ledger" } }) do
   goTo(p[1], p[2])
 end
 
@@ -313,7 +326,7 @@ do
   sp:Refresh(); tickSeconds(0.3)
   click(sp.rows.overview, "stats back to Overview")
 end
-goTo("Desk", "desk")
+goTo("Ledger", "ledger")
 
 -- global range buttons: one setting for every page
 for _, r in ipairs({ "7d", "90d", "All", "30d" }) do
@@ -324,7 +337,7 @@ for _, r in ipairs({ "7d", "90d", "All", "30d" }) do
 end
 check(A.DB.Get().settings.marketRange == nil, "marketRange setting should not exist")
 
--- Desk: waterfall click opens Stats > Money, recent activity click opens Activity
+-- Ledger: waterfall click opens Stats > Money, recent activity click opens Activity
 -- Topmost visible list row whose data passes pred (pooled rows below the fold are not clickable).
 local function rowWhere(pred)
   local found, best
@@ -337,8 +350,8 @@ local function rowWhere(pred)
   end
   return found
 end
-local wfl = view.pages.desk.waterfall
-check(wfl and visible(wfl), "no visible waterfall line on the desk")
+local wfl = view.pages.ledger.waterfall
+check(wfl and visible(wfl), "no visible waterfall line on the ledger")
 if wfl then
   check(wfl.text:GetText():find("Gross", 1, true) and wfl.text:GetText():find("Net", 1, true), "waterfall line has no gross and net")
   click(wfl, "waterfall line")
@@ -346,17 +359,17 @@ if wfl then
   check(view.page == "stats", "waterfall click did not open Stats")
   check(view.pages.stats.section == "money", "waterfall click did not open Stats > Money")
 end
-goTo("Desk", "desk")
-local chg = view.pages.desk.change
-check(chg and visible(chg), "no visible change tile on the desk")
+goTo("Ledger", "ledger")
+local chg = view.pages.ledger.change
+check(chg and visible(chg), "no visible change tile on the ledger")
 if chg then
   click(chg, "change this week tile")
   tickSeconds(0.5); checkNoErrors("change tile click")
   check(view.page == "stats" and view.pages.stats.section == "results", "change tile did not open Stats > Results")
   check(view.pages.stats.sections.results:IsShown(), "Results section hidden after the change tile click")
 end
-goTo("Desk", "desk")
-local stock = view.pages.desk.stock
+goTo("Ledger", "ledger")
+local stock = view.pages.ledger.stock
 check(stock and visible(stock), "no visible stock line in the net worth box")
 if stock then
   local txt = stock.text:GetText() or ""
@@ -364,12 +377,14 @@ if stock then
   local pl, pb, pw, ph = stock:GetParent():GetRect()
   local l, b, w, h = stock:GetRect()
   check(l >= pl and b >= pb and l + w <= pl + pw and b + h <= pb + ph, "stock line sits outside the net worth box")
-  click(stock, "desk stock line")
+  lp.scroll:SetVerticalScroll(lp.scroll:GetVerticalScrollRange()); tickSeconds(0.1) -- the net worth box is below the fold
+  click(stock, "ledger stock line")
   tickSeconds(0.5); checkNoErrors("stock line click")
   check(view.page == "stats" and view.pages.stats.section == "capital", "stock line did not open Stats > Capital")
   check(view.pages.stats.sections.capital:IsShown(), "Capital section hidden after the stock line click")
 end
-goTo("Desk", "desk")
+goTo("Ledger", "ledger")
+lp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
 local recentRow
 for _, e in ipairs(PG.frameOrder()) do
   local f = e.f
@@ -377,6 +392,11 @@ for _, e in ipairs(PG.frameOrder()) do
 end
 check(recentRow, "no visible recent activity row")
 if recentRow then click(recentRow, "recent activity row"); check(view.page == "activity", "recent row did not open Activity") end
+goTo("Ledger", "ledger")
+click(visibleButton("All activity >"), "All activity link"); check(view.page == "activity", "All activity > did not open Activity")
+goTo("Ledger", "ledger")
+click(visibleButton("^ Details"), "Details toggle closed"); tickSeconds(0.2)
+check(not lp:DetailsOpen() and not visible(lp.details), "the Details toggle did not close the block")
 
 -- Market: select, line/candles, gold, search
 goTo("Market", "market")
@@ -492,7 +512,7 @@ for _, r in ipairs({ { "This session", "session" }, { "Today", "today" }, { "Sin
   click(menuEntry(entries, r[1]), "range " .. r[1])
   check(A.UI.Range() == r[2], "range " .. r[2] .. " not set")
   check(view.moreRange:GetText() ~= "More", "More button should show the active range")
-  for _, p in ipairs({ { "Desk", "desk" }, { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" } }) do
+  for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" } }) do
     goTo(p[1], p[2]); checkNoErrors("range " .. r[2] .. " " .. p[2])
   end
   goTo("Market", "market")
@@ -1281,6 +1301,7 @@ do
   local Sk = A.UI.Skin
   local w0, h0 = win:GetSize()
   goTo("Sniper", "sniper")
+  local function boxName(fr) return fr._cname == "Button" and textOf(fr) or fr._cname or "a box" end
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
@@ -1307,8 +1328,8 @@ do
         for i = 1, #shown do
           for j = i + 1, #shown do
             local a, b = shown[i], shown[j]
-            check(not (a.r and b.r and overlaps(a.r, b.r)), "sniper " .. where .. ": " .. tostring(textOf(a.f) or "a box")
-              .. " overlaps " .. tostring(textOf(b.f) or "a box"))
+            check(not (a.r and b.r and overlaps(a.r, b.r)), "sniper " .. where .. ": " .. boxName(a.f)
+              .. " overlaps " .. boxName(b.f))
           end
         end
         local info = rect(dp.info) -- the text box overhangs its row by 3 px, into the gaps above and below
@@ -1359,7 +1380,7 @@ do
 end
 
 -- Filters menu
-goTo("Desk", "desk")
+goTo("Ledger", "ledger")
 local entries = openMenu(view.filters, "filters menu")
 local charEntry
 for _, r in ipairs(entries) do if (r.txt:GetText() or ""):find("%-") then charEntry = r; break end end
@@ -1377,7 +1398,7 @@ end
 
 -- CSV button: export of the current page
 A.DB.Get().settings.restockBelow = 1
-for _, p in ipairs({ { "Desk", "desk" }, { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" } }) do
+for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" } }) do
   goTo(p[1], p[2])
   local ex = visibleButton("CSV")
   check(ex and ex:IsEnabled(), "CSV button missing or disabled on " .. p[1])
@@ -1437,7 +1458,7 @@ check(not visibleButton("Reset to defaults"), "settings should not show before t
 click(view.gear, "cog")
 tickSeconds(0.3); checkNoErrors("settings")
 check(view.page == "settings" and view.pages.settings.frame:IsShown(), "cog did not open the Settings page")
-check(not view.pages.desk.frame:IsShown(), "Settings page should replace the current page")
+check(not view.pages.ledger.frame:IsShown(), "Settings page should replace the current page")
 do
   local sp = view.pages.settings
   local t2 = visibleTexts()
@@ -1613,12 +1634,13 @@ PG.slash("/ahl options")
 check(view.page == "settings", "/ahl options did not open the Settings page")
 PG.slash("/ahl options")
 check(view.page == "stats", "/ahl options did not leave the Settings page for the previous page")
-goTo("Desk", "desk")
+goTo("Ledger", "ledger")
 
 -- slash commands, scan, timers, minimap button
-for _, k in ipairs({ "sniper", "stats", "market", "activity", "desk" }) do
+for _, k in ipairs({ "sniper", "stats", "market", "activity", "desk", "ledger" }) do
   PG.slash("/ahl " .. k); tickSeconds(0.3)
-  check(view.page == k and win:IsShown(), "/ahl " .. k .. " did not open that page")
+  local want = k == "desk" and "ledger" or k
+  check(view.page == want and win:IsShown(), "/ahl " .. k .. " did not open the " .. want .. " page")
   checkNoErrors("slash " .. k)
 end
 win:ClearAllPoints(); win:SetPoint("CENTER", -60, -20) -- clear of the mock minimap
@@ -1736,10 +1758,10 @@ do
       end
     end
     check(rows >= 3 and rows == math.min(#panel.events, rows), "AH panel drew too few rows: " .. rows)
-    -- the numbers are the Desk's
+    -- the numbers are the Ledger page's
     local db = A.DB.Get()
     local T = A.Query.Totals(db, "today", nil, time(), { house = nil })
-    check(panel.today:GetText():find(A.Util.CoinsShort(math.abs(T.net)), 1, true), "AH panel Today is not the Desk's net for today")
+    check(panel.today:GetText():find(A.Util.CoinsShort(math.abs(T.net)), 1, true), "AH panel Today is not the Ledger page's net for today")
     -- row click opens the Market view on the item
     local first = panel.rows[1]
     if first and first.e and first.e.itemID then
@@ -1944,7 +1966,7 @@ do
     S.DecorateWindow(w)
     if w.plaque then w.plaque:SetText("Skin test") end
     tickSeconds(1)
-    for _, p in ipairs({ "desk", "activity", "market", "sniper", "stats" }) do
+    for _, p in ipairs({ "ledger", "activity", "market", "sniper", "stats" }) do
       v:SetPage(p); tickSeconds(0.3)
       check(#PG.drawList() > 100, name .. ": " .. p .. " drew too little")
       checkNoErrors("skin " .. name .. " " .. p)
@@ -1973,7 +1995,7 @@ do
     end
     view:SetPage("settings"); tickSeconds(0.2)
     checkNoErrors("reskin " .. name .. " settings")
-    view:SetPage("desk")
+    view:SetPage("ledger")
   end
   local function cycle()
     for _, name in ipairs(A.DB.SKIN_KEYS) do
@@ -1989,10 +2011,10 @@ do
         check(math.abs(r - th.plaque.text[1]) < 0.01 and math.abs(g - th.plaque.text[2]) < 0.01 and math.abs(b - th.plaque.text[3]) < 0.01,
           name .. ": plaque text colour not applied")
       end
-      local hl = win.view.pages.desk.change:GetHighlightTexture()
+      local hl = win.view.pages.ledger.change:GetHighlightTexture()
       check(hl._color and math.abs(hl._color[1] - S.C.hi[1]) < 0.01 and math.abs(hl._color[3] - S.C.hi[3]) < 0.01,
         name .. ": desk change tile highlight not on the theme")
-      local nav = win.view.tabs.desk
+      local nav = win.view.tabs.ledger
       check(nav.bg:IsShown() == (th.nav == "raised"), name .. ": nav tab look not switched")
       local btn = win.view.csv
       check(btn.mode == (th.btn == "native" and "native" or th.btn), name .. ": button mode " .. tostring(btn.mode))
@@ -2162,28 +2184,162 @@ do
   pf:Hide(); ProfessionsFrame = nil
 end
 
--- Goblinomics mode (AHL-85): the nav switch, the Settings checkbox and the AH panel switch flip each other;
--- Ledger mode hides the Sniper tab, the AH Bags tab and the price advice; off on Sniper lands on the Desk.
+-- Ledger page (AHL-84): search opens Market, Details persists, the simple block fits at text 15 in 820x470
 do
   local Sk = A.UI.Skin
   local sset = A.DB.Get().settings
+  local lp = view.pages.ledger
+  local mv = view.pages.market
+  win:Show()
+  goTo("Ledger", "ledger")
+  if lp:DetailsOpen() then lp:SetDetails(false) end
+  local function typeInto(box, text)
+    click(box.edit, "ledger search box")
+    for ch in text:gmatch(".") do PG.char(ch) end
+  end
+  -- search + Enter: Market with the query and the first match selected
+  typeInto(lp.searchBox, "Linen")
+  PG.key("Enter"); tickSeconds(0.4); checkNoErrors("ledger search")
+  check(view.page == "market", "search + Enter did not open Market, page=" .. tostring(view.page))
+  check(mv.query == "Linen" and mv.searchBox:GetText() == "Linen", "Market did not get the query: " .. tostring(mv.query))
+  check(mv.sel == "2589", "the first match (Linen Cloth) was not selected, sel=" .. tostring(mv.sel))
+  check(lp.searchBox:GetText() == "", "the Ledger search box should clear after a search")
+  -- the [>] button does the same
+  goTo("Ledger", "ledger")
+  typeInto(lp.searchBox, "Wool")
+  click(lp.goButton, "ledger search go"); tickSeconds(0.4); checkNoErrors("ledger search button")
+  check(view.page == "market" and mv.query == "Wool" and mv.sel == "2592", "[>] did not open Market on Wool Cloth, sel=" .. tostring(mv.sel))
+  -- an empty search just opens Market; a query without a match leaves the selection
+  goTo("Ledger", "ledger")
+  click(lp.goButton, "ledger search go empty"); tickSeconds(0.3)
+  check(view.page == "market" and mv.sel == "2592", "an empty search should open Market and keep the selection")
+  goTo("Ledger", "ledger")
+  typeInto(lp.searchBox, "zzzzqq")
+  PG.key("Enter"); tickSeconds(0.3); checkNoErrors("ledger search no match")
+  check(view.page == "market" and mv.sel == "2592", "a search without a match should keep the selection")
+  mv.searchBox:SetText(""); mv.query = ""
+  goTo("Ledger", "ledger")
+
+  -- Details persists across a rebuild (a new view reads the setting) and a skin switch
+  click(visibleButton("v Details"), "Details open for persistence"); tickSeconds(0.3)
+  check(sset.ledgerDetails == true, "Details state not saved")
+  -- a saved defaultTab still decides the page a new view opens on
+  sset.defaultTab = "activity"
+  local v1 = A.UI.CreateLedgerView(UIParent, {})
+  check(v1.page == "activity", "defaultTab=activity should open Activity, got " .. tostring(v1.page))
+  sset.defaultTab = "ledger"
+  local v0 = A.UI.CreateLedgerView(UIParent, {})
+  check(v0.page == "ledger", "defaultTab=ledger should open the Ledger page, got " .. tostring(v0.page))
+  sset.defaultTab = nil
+  table.remove(A.UI.views); table.remove(A.UI.views)
+  local v2 = A.UI.CreateLedgerView(UIParent, {})
+  v2.frame:SetSize(900, 500); v2.frame:SetPoint("CENTER"); v2.frame:Show(); v2:Refresh(); tickSeconds(0.3)
+  check(v2.pages.ledger:DetailsOpen() and visible(v2.pages.ledger.details), "Details did not stay open in a rebuilt view")
+  check(v2.pages.ledger.toggle:GetText() == "^ Details", "the rebuilt toggle should read ^ Details")
+  v2.frame:Hide(); table.remove(A.UI.views)
+  for _, skin in ipairs({ "terminal", "blizzard", "midnight", "stone" }) do
+    Sk.SetTheme(skin); tickSeconds(0.2); checkNoErrors("ledger skin " .. skin)
+    check(lp:DetailsOpen() and visible(lp.details) and lp.toggle:GetText() == "^ Details", "Details lost on the " .. skin .. " skin")
+  end
+  click(visibleButton("^ Details"), "Details close for persistence"); tickSeconds(0.2)
+  check(sset.ledgerDetails == false and not visible(lp.details), "Details close not saved")
+  Sk.SetTheme("terminal")
+  check(not lp:DetailsOpen() and not visible(lp.details), "Details should stay closed on the terminal skin")
+  Sk.SetTheme("stone")
+
+  -- the simple block at text 15 (+3) in 820x470, every skin: nothing overlaps or leaves the page
+  local function boxName(fr) return fr._cname == "Button" and textOf(fr) or fr._cname or "a box" end
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
+  local w0, h0 = win:GetSize()
+  Sk.ApplyTextSize(3)
+  for _, skin in ipairs({ "stone", "blizzard", "midnight", "terminal" }) do
+    Sk.SetTheme(skin); win:SetSize(820, 470); tickSeconds(0.3)
+    checkNoErrors("ledger large text " .. skin)
+    local where = skin .. " 820x470"
+    local page = rect(lp.frame)
+    local frames = { lp.searchBox, lp.goButton, lp.waterfall, lp.toggle, lp.allActivity }
+    local tiles, recent = {}, nil
+    for _, e in ipairs(PG.frameOrder()) do
+      local fr = e.f
+      if fr.value and fr.sub and fr.label and visible(fr) then tiles[#tiles + 1] = fr end
+      if fr._cname == "Button" and fr.badge and fr.ago and visible(fr) then frames[#frames + 1] = fr end
+    end
+    check(#tiles == 4, "ledger " .. where .. ": expected 4 tiles, got " .. #tiles)
+    for _, tl in ipairs(tiles) do frames[#frames + 1] = tl end
+    local recentPanel = lp.allActivity:GetParent()
+    frames[#frames + 1] = recentPanel
+    local shown = {}
+    for _, fr in ipairs(frames) do
+      if visible(fr) then
+        local r = rect(fr)
+        check(r and inside(r, page, 1), "ledger " .. where .. ": " .. boxName(fr) .. " leaves the page")
+        shown[#shown + 1] = { f = fr, r = r }
+      end
+    end
+    for i = 1, #shown do
+      for j = i + 1, #shown do
+        local a, b = shown[i], shown[j]
+        local nested = (a.f:GetParent() == b.f) or (b.f:GetParent() == a.f)
+        check(nested or not (a.r and b.r and overlaps(a.r, b.r)), "ledger " .. where .. ": " .. boxName(a.f) .. " overlaps " .. boxName(b.f))
+      end
+    end
+    check(not visible(lp.details), "ledger " .. where .. ": Details block should be closed")
+    -- the rows sit inside the Recent panel, above the toggle, and at least the newest few are drawn
+    local rr, tr = rect(recentPanel), rect(lp.toggle)
+    check(rr[2] >= tr[4] - 1, "ledger " .. where .. ": the Recent panel runs into the Details toggle")
+    local nrows = 0
+    for _, e in ipairs(PG.frameOrder()) do
+      local fr = e.f
+      if fr._cname == "Button" and fr.badge and fr.ago and visible(fr) then
+        nrows = nrows + 1
+        check(inside(rect(fr), rr, 1), "ledger " .. where .. ": a recent row leaves the Recent panel")
+      end
+    end
+    check(nrows >= 3, "ledger " .. where .. ": too few recent rows (" .. nrows .. ")")
+    -- tile text: label, value and sub line stack inside the tile without touching
+    for i, tl in ipairs(tiles) do
+      local tr = rect(tl)
+      local lt, lb, vt, vb, st, sb = tl.label:GetTop(), tl.label:GetBottom(), tl.value:GetTop(), tl.value:GetBottom(), tl.sub:GetTop(), tl.sub:GetBottom()
+      check(lt and lt <= tr[4] + 1 and sb and sb >= tr[2] - 1, "ledger " .. where .. ": tile " .. i .. " text leaves the tile")
+      check(lb and vt and lb >= vt - 1, "ledger " .. where .. ": tile " .. i .. " label runs into the value")
+      check(vb and st and vb >= st - 1, "ledger " .. where .. ": tile " .. i .. " value runs into the sub line")
+    end
+    -- Details open: the page scrolls instead of overlapping
+    lp:SetDetails(true); tickSeconds(0.3); checkNoErrors("ledger details " .. where)
+    check((lp.scroll:GetVerticalScrollRange() or 0) > 0, "ledger " .. where .. ": the page should scroll with Details open")
+    local det, rec = rect(lp.details), rect(recentPanel)
+    check(det and rec and det[4] <= rec[2], "ledger " .. where .. ": Details overlaps the Recent panel")
+    lp:SetDetails(false); tickSeconds(0.2)
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  goTo("Ledger", "ledger")
+end
+
+-- Goblinomics mode (AHL-85): the nav switch, the Settings checkbox and the AH panel switch flip each other;
+-- Ledger mode hides the Sniper tab, the AH Bags tab and the price advice; off on Sniper lands on the Ledger page.
+do
+  local Sk = A.UI.Skin
+  local sset = A.DB.Get().settings
+  local function boxName(fr) return fr._cname == "Button" and textOf(fr) or fr._cname or "a box" end
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   win:Show()
   A.Mode.Set(true); tickSeconds(0.2)
   check(view.gob:GetChecked() and visible(view.tabs.sniper), "Goblinomics on: the nav switch is checked and the Sniper tab shown")
   goTo("Sniper", "sniper")
-  -- off while on Sniper: the Ledger (Desk) page
+  -- off while on Sniper: the Ledger page
   click(view.gob, "nav Goblinomics switch"); tickSeconds(0.2); checkNoErrors("mode off")
   check(not A.Mode.Pro() and sset.goblinomics == false, "the nav switch did not turn Goblinomics off")
-  check(view.page == "desk", "turning Goblinomics off on Sniper should land on the Ledger (Desk) page, got " .. tostring(view.page))
+  check(view.page == "ledger", "turning Goblinomics off on Sniper should land on the Ledger page, got " .. tostring(view.page))
   check(not view.gob:GetChecked() and not visible(view.tabs.sniper), "Goblinomics off: the Sniper tab should be hidden")
   check(not visibleButton("Sniper"), "no Sniper button in the nav in Ledger mode")
   view:SetPage("sniper")
-  check(view.page == "desk", "the Sniper page must not open in Ledger mode")
+  check(view.page == "ledger", "the Sniper page must not open in Ledger mode")
   -- the old and the new page names
-  A.UI.OpenPage("goldmaking"); check(view.page == "desk", "goldmaking must not open in Ledger mode")
-  A.UI.OpenPage("ledger"); check(view.page == "desk", "ledger opens the Desk page")
+  A.UI.OpenPage("goldmaking"); check(view.page == "ledger", "goldmaking must not open in Ledger mode")
+  A.UI.OpenPage("ledger"); check(view.page == "ledger", "ledger opens the Ledger page")
   -- settings: the checkbox follows the nav; its own click flips the nav
   click(view.gear, "settings cog"); tickSeconds(0.2)
   local sp = view.pages.settings
@@ -2201,10 +2357,10 @@ do
       click(opens, "close Opens on"); tickSeconds(0.1)
       return table.concat(names, ",")
     end
-    check(pages() == "Desk,Activity,Market,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. pages())
+    check(pages() == "Ledger,Activity,Market,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. pages())
     click(box, "Settings Goblinomics checkbox"); tickSeconds(0.2); checkNoErrors("settings mode on")
     check(A.Mode.Pro() and view.gob:GetChecked() and visible(view.tabs.sniper), "the Settings checkbox did not turn Goblinomics on in the nav")
-    check(pages() == "Desk,Activity,Market,Sniper,Stats", "Opens on with Goblinomics lists Sniper, got " .. pages())
+    check(pages() == "Ledger,Activity,Market,Sniper,Stats", "Opens on with Goblinomics lists Sniper, got " .. pages())
     sset.defaultTab = "goldmaking"
     A.Mode.Set(false); tickSeconds(0.1)
     check(not box:GetChecked(), "the nav-side change did not reach the Settings checkbox")

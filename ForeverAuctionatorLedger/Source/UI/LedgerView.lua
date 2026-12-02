@@ -1,5 +1,5 @@
 -- The ledger shell of the standalone window: a top nav bar
--- (Desk, Activity, Market, Sniper, Stats), the global range buttons, a Filters menu and a gear
+-- (Ledger, Activity, Market, Sniper, Stats), the global range buttons, a Filters menu and a gear
 -- menu, with the current page below.
 local A = AHLedger
 local UI = A.UI
@@ -10,17 +10,17 @@ local Q = A.Query
 local ADDON_TITLE = "Forever Auctionator Ledger"
 
 -- pro: only in Goblinomics mode (A.Mode). name: what settings.defaultTab and the slash commands call the page.
--- The Desk and Sniper pages are renamed Ledger and Goldmaking in later slices; until then their new names open
--- them through PAGE_ALIAS.
+-- PAGE_ALIAS: other names that open a page (/ahl desk is the old name of the Ledger page; the Sniper page
+-- becomes Goldmaking in a later slice).
 local PAGES = {
-  { key = "desk", name = "ledger", label = "Desk", make = "CreateDeskPage" },
+  { key = "ledger", name = "ledger", label = "Ledger", make = "CreateLedgerPage" },
   { key = "activity", name = "activity", label = "Activity", make = "CreateActivityPage" },
   { key = "market", name = "market", label = "Market", make = "CreateMarketView" },
   { key = "sniper", name = "goldmaking", label = "Sniper", make = "CreateSniperPage", pro = true },
   { key = "stats", name = "stats", label = "Stats", make = "CreateStatsPage" },
 }
 UI.PAGES = PAGES
-UI.PAGE_ALIAS = { ledger = "desk", goldmaking = "sniper" }
+UI.PAGE_ALIAS = { desk = "ledger", goldmaking = "sniper" }
 -- The page key behind a saved, typed or internal page name.
 function UI.PageKey(name) return UI.PAGE_ALIAS[name] or name end
 -- Is the page shown in the current mode?
@@ -47,6 +47,11 @@ function UI.CreateLedgerView(parent, opts)
   local ctx = {}
   function ctx.Extra() return { house = UI.state.house, ah = UI.state.ah, tagMatch = UI.TagMatcher() } end
   function ctx.Go(key, arg) view:SetPage(key, arg) end
+  -- Ledger page search: open Market on the query's best match
+  function ctx.Search(q)
+    view:SetPage("market")
+    if view.pages.market and view.pages.market.OpenSearch then view.pages.market:OpenSearch(q) end
+  end
 
   -- ## Nav bar --------------------------------------------------------------
   S.Backdrop(f)
@@ -276,7 +281,7 @@ function UI.CreateLedgerView(parent, opts)
 
   -- Back from Settings to the page that was open before.
   function view:CloseSettings()
-    self:SetPage(self.pages[self.prev] and UI.PageShown(self.prev) and self.prev or "desk")
+    self:SetPage(self.pages[self.prev] and UI.PageShown(self.prev) and self.prev or "ledger")
   end
 
   function view:Export()
@@ -323,12 +328,12 @@ function UI.CreateLedgerView(parent, opts)
   local function applyMode()
     gob:SetChecked(A.Mode.Pro())
     layoutNav(S.theme)
-    if view.prev and not UI.PageShown(view.prev) then view.prev = "desk" end
-    if view.page and not UI.PageShown(view.page) then view:SetPage("desk") end
+    if view.prev and not UI.PageShown(view.prev) then view.prev = "ledger" end
+    if view.page and not UI.PageShown(view.page) then view:SetPage("ledger") end
   end
   A.Mode.Subscribe(applyMode)
   applyMode()
   local want = UI.PageKey(UI.Settings().defaultTab)
-  view:SetPage(view.pages[want] and UI.PageShown(want) and want or "desk")
+  view:SetPage(view.pages[want] and UI.PageShown(want) and want or "ledger")
   return view
 end
