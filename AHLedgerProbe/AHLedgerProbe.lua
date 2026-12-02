@@ -2,11 +2,26 @@
 local ADDON = "AHLedgerProbe"
 local f = CreateFrame("Frame")
 
+local LOG_CAP = 2000 -- newest entries kept in SavedVariables
+local trimmed = false
+
 local function db()
+  local loaded = AHLEDGER_PROBE ~= nil
   AHLEDGER_PROBE = AHLEDGER_PROBE or {}
-  AHLEDGER_PROBE.log = AHLEDGER_PROBE.log or {}
-  if AHLEDGER_PROBE.chat == nil then AHLEDGER_PROBE.chat = false end
-  return AHLEDGER_PROBE
+  local p = AHLEDGER_PROBE
+  p.log = p.log or {}
+  if p.chat == nil then p.chat = false end
+  if loaded and not trimmed then
+    -- one pass over the loaded save: an oversized log keeps only its newest LOG_CAP entries
+    trimmed = true
+    local old, n = p.log, #p.log
+    if n > LOG_CAP then
+      local keep = {}
+      for i = n - LOG_CAP + 1, n do keep[#keep + 1] = old[i] end
+      p.log = keep
+    end
+  end
+  return p
 end
 
 -- Make values safe for SavedVariables (no functions/userdata), depth-limited.
@@ -48,8 +63,6 @@ local function short(v)
   end
   return tostring(v)
 end
-
-local LOG_CAP = 2000 -- newest entries kept in SavedVariables
 
 local function log(kind, data, nochat)
   local p = db()
