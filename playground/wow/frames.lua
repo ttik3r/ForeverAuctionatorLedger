@@ -81,11 +81,14 @@ for _, n in ipairs({ "SetClampedToScreen", "SetShadowOffset", "SetShadowColor", 
   "SetIndentedWordWrap", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetToplevel", "SetFlattensRenderLayers",
   "SetIgnoreParentAlpha", "SetIgnoreParentScale", "SetDontSavePosition", "SetUserPlaced", "SetResizable",
   "SetHitRectInsets", "SetClampRectInsets", "SetPropagateKeyboardInput", "EnableKeyboard",
-  "SetDesaturated", "SetHorizTile", "SetVertTile", "SetBlockingLoadsAllowed", "SetResizeBounds", "SetMinResize",
+  "SetHorizTile", "SetVertTile", "SetBlockingLoadsAllowed", "SetResizeBounds", "SetMinResize",
   "SetMaxResize", "SetFixedFrameStrata", "SetFixedFrameLevel", "SetClampRectInsets", "SetWindow", "SetMouseMotionEnabled",
   "SetMouseClickEnabled", "RegisterForClicksNoop", "SetHighlightFontObject_", "SetTextInsets" }) do
   Region[n] = noop
 end
+
+function Region:SetDesaturated(v) self._desat = v and true or nil; PG.touch() end
+function Region:IsDesaturated() return self._desat == true end
 
 function Region:SetParent(p)
   local old = self._parent
@@ -459,7 +462,7 @@ function PG.layoutPass()
       if l and (f._lw ~= w or f._lh ~= h) then
         f._lw, f._lh = w, h
         changed = true
-        if f._scripts.OnSizeChanged or f._hooks.OnSizeChanged then PG.fire(f, "OnSizeChanged", w, h) end
+        if (f._scripts and f._scripts.OnSizeChanged) or (f._hooks and f._hooks.OnSizeChanged) then PG.fire(f, "OnSizeChanged", w, h) end
       end
     end
     if not changed then break end

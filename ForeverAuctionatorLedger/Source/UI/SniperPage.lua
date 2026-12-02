@@ -903,7 +903,7 @@ function UI.CreateSniperPage(parent, ctx)
       ctx.Go("market", tostring(t.itemID))
     end
   end
-  local plist = UI.CreateList(pl, pcols, { rowH = S.Compact("rowH"), sortKey = "rank", sortAsc = true, onSort = function() page:Refresh() end,
+  local plist = UI.CreateList(pl, pcols, { rowH = S.Compact("rowH"), minFlex = 40, sortKey = "rank", sortAsc = true, onSort = function() page:Refresh() end,
     isSelected = function(a) return page.planSel ~= nil and a.key == page.planSel end,
     onClick = function(a)
       page.planSel = a.key -- selecting only inspects; the inspector's button opens the tool
@@ -966,6 +966,31 @@ function UI.CreateSniperPage(parent, ctx)
   -- sits under the list with its button at the right. Everything is sized from the font heights, so it also holds
   -- at large text.
   local PLAN_WIDE = 700
+  -- The note under the inputs: its parts on lines (wide) or joined (narrow); the parts come from RefreshPlan.
+  local function setPlanNote()
+    if page.planNoteParts then planNote:SetText(table.concat(page.planNoteParts, planWide and "\n" or " · ")) end
+  end
+  -- Net and Gold are as wide as their widest value at the current text size; the Item column gives way first.
+  local planMeasure = S.Text(pl, S.FONT)
+  planMeasure:Hide()
+  local planBaseW = { net = 78, gold = 70 }
+  local function fitPlanColumns()
+    local changed
+    for _, c in ipairs(pcols) do
+      local base = planBaseW[c.key]
+      if base then
+        local w = 0
+        for _, a in ipairs(page.rows or {}) do
+          planMeasure:SetText((c.text(a):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+          w = math.max(w, planMeasure:GetStringWidth() or 0)
+        end
+        planMeasure:SetText(c.title)
+        w = math.max(base, math.ceil(w) + 10)
+        if c.width ~= w then c.width, changed = w, true end
+      end
+    end
+    if changed and page.rows then plist:SetRows(page.rows) end
+  end
   function planLayout()
     local W = pl:GetWidth()
     if not W or W < 1 then W = f:GetWidth() or 0 end
@@ -973,6 +998,7 @@ function UI.CreateSniperPage(parent, ctx)
     local sf, nf, lf = fh("small"), fh("normal"), fh("label")
     local footH = 2 * sf + 4
     planWide = W >= PLAN_WIDE
+    fitPlanColumns()
     planTotals:ClearAllPoints()
     planTotals:SetPoint("BOTTOMLEFT", pl, "BOTTOMLEFT", 2, 0)
     planTotals:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", -2, 0)
@@ -995,6 +1021,7 @@ function UI.CreateSniperPage(parent, ctx)
       minutesBox:SetWidth(fw)
       planNote:SetPoint("TOPLEFT", minutesBox, "BOTTOMLEFT", 0, -10)
       planNote:SetPoint("BOTTOMRIGHT", rail, "BOTTOMRIGHT", -pad, pad)
+      setPlanNote()
       insp:SetPoint("TOPRIGHT", pl, "TOPRIGHT", 0, 0)
       insp:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", 0, footH)
       insp:SetWidth(iw)
@@ -1007,7 +1034,12 @@ function UI.CreateSniperPage(parent, ctx)
       plist.frame:SetPoint("TOPLEFT", pl, "TOPLEFT", rw + gap, 0)
       plist.frame:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", -(iw + gap), footH)
     else
-      local stripH = 4 + bh + 2 + 2 * sf + 4
+      -- the note wraps at the strip's width; the strip is as tall as the wrapped note
+      planNote:SetWidth(math.max(40, W - 2 * pad))
+      setPlanNote()
+      local noteH = planNote:GetText() and math.ceil(planNote:GetStringHeight() or 0) or 0
+      noteH = math.max(noteH, 2 * sf)
+      local stripH = 4 + bh + 2 + noteH + 4
       local head = math.max(nf, bh)
       local inspH = pad + head + 4 + 3 * sf + pad
       rail:SetPoint("TOPLEFT", pl, "TOPLEFT", 0, 0)
@@ -1020,7 +1052,7 @@ function UI.CreateSniperPage(parent, ctx)
       minutesBox:SetPoint("LEFT", minLabel, "RIGHT", 6, 0)
       minutesBox:SetWidth(54)
       planNote:SetPoint("TOPLEFT", rail, "TOPLEFT", pad, -(4 + bh + 2))
-      planNote:SetPoint("BOTTOMRIGHT", rail, "BOTTOMRIGHT", -pad, 2)
+      planNote:SetHeight(noteH)
       insp:SetPoint("BOTTOMLEFT", pl, "BOTTOMLEFT", 0, footH)
       insp:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", 0, footH)
       insp:SetHeight(inspH)
@@ -1096,11 +1128,12 @@ function UI.CreateSniperPage(parent, ctx)
     if not reserveBox.edit:HasFocus() then reserveBox:SetText(reserveBox.shown) end
     if not minutesBox.edit:HasFocus() then minutesBox:SetText(minutesBox.shown) end
     local ahm = inp.ahm
-    planNote:SetText(table.concat({
+    self.planNoteParts = {
       inp.gold and string.format("Spend %s of your %s", U.CoinsShort(inp.gold), U.CoinsShort(self.planGold)) or "Gold unknown",
       inp.slots and (inp.slots .. " free bag slots") or "Bag space unknown",
       string.format("%.1f min per AH action (%s)", inp.mins.ah,
-        ahm.measured and string.format("your AH time, %d actions", ahm.actions) or "default") }, planWide and "\n" or " · "))
+        ahm.measured and string.format("your AH time, %d actions", ahm.actions) or "default") }
+    planLayout()
     local T, left = res.totals, #res.rest
     planTotals:SetText(#res.steps == 0 and S.Color("No action fits the gold, bag space and minutes you have.", "dim")
       or string.format("Plan: %d %s, expected %s, needs %s now%s, %.0f of %s min, bag slots %+d%s", #res.steps,
