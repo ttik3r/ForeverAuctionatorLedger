@@ -71,7 +71,7 @@ local function handler(msg)
     elseif arg == "" then want = not A.Mode.Pro()
     else return A.Print("/ahl pro on | off (empty toggles)") end
     A.Mode.Set(want)
-    A.Print(want and "Goblinomics mode on: the Sniper (Goldmaking) page, the Bags tab and price advice in the Auction House panel, and Level up are shown."
+    A.Print(want and "Goblinomics mode on: the Goldmaking page, the Bags tab and price advice in the Auction House panel, and Level up are shown."
       or "Goblinomics mode off: Ledger mode shows the ledger pages only. Your records and settings are kept.")
   elseif cmd == "debug" then
     local s = A.DB.Get().settings
@@ -264,7 +264,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | ledger (desk is the old name) | activity | market | goldmaking (sniper, Goblinomics mode) | stats (open that page) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | group [list|new|rename|delete|move] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | ledger (desk is the old name) | activity | market | goldmaking (sniper is the old name; Goblinomics mode) | stats (open that page) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | group [list|new|rename|delete|move] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler

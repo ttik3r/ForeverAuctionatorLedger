@@ -99,6 +99,7 @@ Source/UI/StatsPage.lua
 Source/UI/LedgerView.lua
 Source/UI/Window.lua
 Source/UI/Minimap.lua
+Source/UI/BagsList.lua
 Source/UI/AHPanel.lua
 Source/UI/LevelUpPanel.lua
 Source/UI/ProfessionHelper.lua

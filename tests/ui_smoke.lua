@@ -109,9 +109,9 @@ local function goTo(label, key)
   check(view.pages[key].frame:IsShown(), "page frame " .. key .. " hidden")
 end
 
--- Nav order: Ledger, Activity, Market, Sniper, Stats (and no Items or Deals tab)
+-- Nav order: Ledger, Activity, Market, Goldmaking, Stats (and no Items or Deals tab)
 do
-  local order, last = { "ledger", "activity", "market", "sniper", "stats" }, -1
+  local order, last = { "ledger", "activity", "market", "goldmaking", "stats" }, -1
   check(#A.UI.PAGES == #order, "nav should have " .. #order .. " pages, has " .. #A.UI.PAGES)
   for i, key in ipairs(order) do
     check(A.UI.PAGES[i].key == key, "nav page " .. i .. " should be " .. key)
@@ -160,7 +160,7 @@ do -- empty state
 end
 
 -- every nav page, in order
-for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" }, { "Ledger", "ledger" } }) do
+for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Goldmaking", "goldmaking" }, { "Stats", "stats" }, { "Ledger", "ledger" } }) do
   goTo(p[1], p[2])
 end
 
@@ -512,7 +512,7 @@ for _, r in ipairs({ { "This session", "session" }, { "Today", "today" }, { "Sin
   click(menuEntry(entries, r[1]), "range " .. r[1])
   check(A.UI.Range() == r[2], "range " .. r[2] .. " not set")
   check(view.moreRange:GetText() ~= "More", "More button should show the active range")
-  for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" } }) do
+  for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Goldmaking", "goldmaking" }, { "Stats", "stats" } }) do
     goTo(p[1], p[2]); checkNoErrors("range " .. r[2] .. " " .. p[2])
   end
   goTo("Market", "market")
@@ -825,8 +825,8 @@ end
 
 -- Sniper: Restock mode (priced against market value), shopping list, Crafts mode, scan placeholder
 A.DB.Get().settings.restockBelow = 1 -- the dummy prices are a random walk: accept anything at or below the median
-goTo("Sniper", "sniper")
-local dp = view.pages.sniper
+goTo("Goldmaking", "goldmaking")
+local dp = view.pages.goldmaking
 check((A.DB.Get().settings.goldTab or "sniper") == "sniper", "Sniper opens in Snipe mode")
 do
   local Sn = A.Sniper
@@ -1083,7 +1083,7 @@ if drow then click(drow, "sniper row"); check(view.page == "market", "sniper row
 
 -- Crafts mode: cached recipes by profit, missing materials into a shopping list
 do
-  goTo("Sniper", "sniper")
+  goTo("Goldmaking", "goldmaking")
   click(visibleButton("Crafts"), "Crafts mode")
   tickSeconds(0.4); checkNoErrors("crafts mode")
   check(A.DB.Get().settings.goldTab == "crafts", "crafts mode not saved")
@@ -1093,7 +1093,7 @@ do
   local crow = rowWhere(function(d) return d.recipe ~= nil end)
   if crow then
     click(crow, "crafts row"); check(view.page == "market", "crafts row click did not open Market")
-    goTo("Sniper", "sniper")
+    goTo("Goldmaking", "goldmaking")
   end
   local createBtn = visibleButton("Create shopping list")
   if createBtn and createBtn:IsEnabled() then
@@ -1113,7 +1113,7 @@ do
   db.mailExpiry = db.mailExpiry or {}
   db.mailExpiry[char] = { t = now, mails = { { s = "Auction successful: Wool Cloth", m = 250000, x = now + 86400 } } }
   A.Inventory.SetFree(db, char, 14, now)
-  goTo("Sniper", "sniper")
+  goTo("Goldmaking", "goldmaking")
   click(visibleButton("Plan"), "Plan mode")
   tickSeconds(0.4); checkNoErrors("plan mode")
   check(db.settings.goldTab == "plan", "plan mode not saved")
@@ -1158,8 +1158,14 @@ do
   dp:Refresh()
   check(dp:Export() and dp:Export():find("Expected net", 1, true), "plan export empty")
   local prow = rowWhere(function(d) return d.kind ~= nil and d.target ~= nil and d.target.kind ~= "hit" and d.target.kind ~= "craft" end)
-  if prow then click(prow, "plan row"); tickSeconds(0.3); check(view.page == "market", "plan row click did not open Market") end
-  goTo("Sniper", "sniper")
+  if prow then
+    local toBags = prow._pgData.target.kind == "bags"
+    click(prow, "plan row"); tickSeconds(0.3)
+    if toBags then check(view.page == "goldmaking" and db.settings.goldTab == "bags", "a Bags plan row with the AH closed should open Goldmaking > Bags")
+    else check(view.page == "market", "plan row click did not open Market") end
+  end
+  goTo("Goldmaking", "goldmaking")
+  click(visibleButton("Plan"), "Plan mode back")
   check(dp.plan:IsShown(), "plan mode kept when the page comes back")
   click(visibleButton("Restock"), "Restock mode (after plan)")
   check(db.settings.goldTab == "restock" and dp.list.frame:IsShown() and not dp.plan:IsShown(), "restock list should come back after plan")
@@ -1167,7 +1173,7 @@ end
 
 -- Sniper > Disenchant (AHL-64): gear by profit if disenchanted; a row click searches (AH open) or lists it
 do
-  goTo("Sniper", "sniper")
+  goTo("Goldmaking", "goldmaking")
   click(visibleButton("Disenchant"), "Disenchant mode")
   tickSeconds(0.4); checkNoErrors("disenchant mode")
   local de = dp.de
@@ -1250,7 +1256,7 @@ end
 -- dummy client data has none), so every priced item is an under-vendor row. A row click lists it (AH
 -- closed) or searches it (AH open).
 do
-  goTo("Sniper", "sniper")
+  goTo("Goldmaking", "goldmaking")
   local VD = A.VendorDeals
   local realInfo = C_Item.GetItemInfo
   C_Item.GetItemInfo = function(id, ...)
@@ -1300,7 +1306,7 @@ end
 do
   local Sk = A.UI.Skin
   local w0, h0 = win:GetSize()
-  goTo("Sniper", "sniper")
+  goTo("Goldmaking", "goldmaking")
   local function boxName(fr) return fr._cname == "Button" and textOf(fr) or fr._cname or "a box" end
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
@@ -1398,7 +1404,7 @@ end
 
 -- CSV button: export of the current page
 A.DB.Get().settings.restockBelow = 1
-for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Sniper", "sniper" }, { "Stats", "stats" } }) do
+for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Goldmaking", "goldmaking" }, { "Stats", "stats" } }) do
   goTo(p[1], p[2])
   local ex = visibleButton("CSV")
   check(ex and ex:IsEnabled(), "CSV button missing or disabled on " .. p[1])
@@ -1637,9 +1643,9 @@ check(view.page == "stats", "/ahl options did not leave the Settings page for th
 goTo("Ledger", "ledger")
 
 -- slash commands, scan, timers, minimap button
-for _, k in ipairs({ "sniper", "stats", "market", "activity", "desk", "ledger" }) do
+for _, k in ipairs({ "goldmaking", "sniper", "stats", "market", "activity", "desk", "ledger" }) do
   PG.slash("/ahl " .. k); tickSeconds(0.3)
-  local want = k == "desk" and "ledger" or k
+  local want = (k == "desk" and "ledger") or (k == "sniper" and "goldmaking") or k
   check(view.page == want and win:IsShown(), "/ahl " .. k .. " did not open the " .. want .. " page")
   checkNoErrors("slash " .. k)
 end
@@ -1911,7 +1917,7 @@ do
     click(panel.tabs[3], "AH panel Bags tab")
     tickSeconds(1)
     checkNoErrors("ah panel bags")
-    check(panel.bags:IsShown() and not panel.list:IsShown(), "Bags tab not shown")
+    check(panel.bags.frame:IsShown() and not panel.list:IsShown(), "Bags tab not shown")
     local R = A.SellAdvisor.state.result
     check(R and #R.groups == 2 and R.groups[1].action == "ah" and R.groups[2].action == "vendor", "bag list groups")
     check(R and R.skipped.soulbound == 1 and R.skipped.openable == 1, "bound and openable bag items not skipped")
@@ -1935,6 +1941,14 @@ do
       if r:IsShown() and R and r.amount:GetText():find(A.Util.CoinsShort(R.groups[2].total), 1, true) then drawn = true end
     end
     check(drawn, "vendor group total not drawn")
+    do -- AHL-87: Goldmaking > Bags shows the same rows as this tab (one widget, two hosts)
+      local gm = win.view.pages.goldmaking
+      gm.bags:Render(); panel.bags:Render()
+      local a, b = panel.bags:Entries(), gm.bags:Entries()
+      check(#a > 0 and #a == #b, "AH panel Bags and Goldmaking > Bags list a different number of entries")
+      for i = 1, math.min(#a, #b) do check(a[i].g == b[i].g and a[i].it == b[i].it, "bags entry " .. i .. " differs between the two hosts") end
+      check(panel.bags.total:GetText() == gm.bags.total:GetText(), "bags total text differs between the two hosts")
+    end
     for _ = 1, 20 do PG.fireEvent("BAG_UPDATE", 0) end
     tickSeconds(0.5)
     check(A.SellAdvisor.state.result == R, "bag list rebuilt before the bag burst settled")
@@ -1942,7 +1956,7 @@ do
     check(A.SellAdvisor.state.result ~= R, "bag change did not rebuild the list")
     checkNoErrors("ah panel bags rebuild")
     click(panel.tabs[1], "AH panel Recent tab")
-    check(panel.list:IsShown() and not panel.bags:IsShown(), "Recent tab not restored")
+    check(panel.list:IsShown() and not panel.bags.frame:IsShown(), "Recent tab not restored")
   end
   C_Container, Auctionator.API.v1.GetVendorPriceByItemID = oldC, oldV
 end
@@ -1966,7 +1980,7 @@ do
     S.DecorateWindow(w)
     if w.plaque then w.plaque:SetText("Skin test") end
     tickSeconds(1)
-    for _, p in ipairs({ "ledger", "activity", "market", "sniper", "stats" }) do
+    for _, p in ipairs({ "ledger", "activity", "market", "goldmaking", "stats" }) do
       v:SetPage(p); tickSeconds(0.3)
       check(#PG.drawList() > 100, name .. ": " .. p .. " drew too little")
       checkNoErrors("skin " .. name .. " " .. p)
@@ -2327,15 +2341,15 @@ do
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   win:Show()
   A.Mode.Set(true); tickSeconds(0.2)
-  check(view.gob:GetChecked() and visible(view.tabs.sniper), "Goblinomics on: the nav switch is checked and the Sniper tab shown")
-  goTo("Sniper", "sniper")
+  check(view.gob:GetChecked() and visible(view.tabs.goldmaking), "Goblinomics on: the nav switch is checked and the Sniper tab shown")
+  goTo("Goldmaking", "goldmaking")
   -- off while on Sniper: the Ledger page
   click(view.gob, "nav Goblinomics switch"); tickSeconds(0.2); checkNoErrors("mode off")
   check(not A.Mode.Pro() and sset.goblinomics == false, "the nav switch did not turn Goblinomics off")
   check(view.page == "ledger", "turning Goblinomics off on Sniper should land on the Ledger page, got " .. tostring(view.page))
-  check(not view.gob:GetChecked() and not visible(view.tabs.sniper), "Goblinomics off: the Sniper tab should be hidden")
+  check(not view.gob:GetChecked() and not visible(view.tabs.goldmaking), "Goblinomics off: the Sniper tab should be hidden")
   check(not visibleButton("Sniper"), "no Sniper button in the nav in Ledger mode")
-  view:SetPage("sniper")
+  view:SetPage("goldmaking")
   check(view.page == "ledger", "the Sniper page must not open in Ledger mode")
   -- the old and the new page names
   A.UI.OpenPage("goldmaking"); check(view.page == "ledger", "goldmaking must not open in Ledger mode")
@@ -2359,8 +2373,8 @@ do
     end
     check(pages() == "Ledger,Activity,Market,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. pages())
     click(box, "Settings Goblinomics checkbox"); tickSeconds(0.2); checkNoErrors("settings mode on")
-    check(A.Mode.Pro() and view.gob:GetChecked() and visible(view.tabs.sniper), "the Settings checkbox did not turn Goblinomics on in the nav")
-    check(pages() == "Ledger,Activity,Market,Sniper,Stats", "Opens on with Goblinomics lists Sniper, got " .. pages())
+    check(A.Mode.Pro() and view.gob:GetChecked() and visible(view.tabs.goldmaking), "the Settings checkbox did not turn Goblinomics on in the nav")
+    check(pages() == "Ledger,Activity,Market,Goldmaking,Stats", "Opens on with Goblinomics lists Sniper, got " .. pages())
     sset.defaultTab = "goldmaking"
     A.Mode.Set(false); tickSeconds(0.1)
     check(not box:GetChecked(), "the nav-side change did not reach the Settings checkbox")
@@ -2412,11 +2426,11 @@ do
       A.Mode.Set(true); tickSeconds(0.2)
       check(panel.gob:GetChecked() and panel.tabs[3]:IsShown(), "AH panel: Goblinomics on shows the switch checked and the Bags tab")
       click(panel.tabs[3], "AH Bags tab"); tickSeconds(0.3)
-      check(panel.bags:IsShown(), "AH panel: the Bags tab did not open with Goblinomics on")
+      check(panel.bags.frame:IsShown(), "AH panel: the Bags tab did not open with Goblinomics on")
       click(panel.gob, "AH panel Goblinomics switch"); tickSeconds(0.3); checkNoErrors("ah panel mode off")
       check(not A.Mode.Pro() and not view.gob:GetChecked(), "the AH panel switch did not turn Goblinomics off in the nav")
       check(not panel.tabs[3]:IsShown(), "AH panel: the Bags tab should be hidden in Ledger mode")
-      check(panel.list:IsShown() and not panel.bags:IsShown(), "AH panel: a selected Bags tab should fall back to Recent")
+      check(panel.list:IsShown() and not panel.bags.frame:IsShown(), "AH panel: a selected Bags tab should fall back to Recent")
       check(U_.AHPanelShowBags() == false, "AH panel: Bags must not open in Ledger mode")
       win:Show(); tickSeconds(0.1)
       click(view.gob, "nav Goblinomics switch on from the AH"); tickSeconds(0.3)
@@ -2427,6 +2441,89 @@ do
   end
   A.Mode.Set(bootPro); tickSeconds(0.1)
 end
+-- Goldmaking page (AHL-87): seven sub-tabs, no Sniper tab, slash names, no overlaps at text 15 in 820x470
+do
+  local Sk = A.UI.Skin
+  local sset = A.DB.Get().settings
+  A.Mode.Set(true); tickSeconds(0.2)
+  local gm = view.pages.goldmaking
+  goTo("Goldmaking", "goldmaking")
+  check(not view.tabs.sniper, "no sniper nav tab should exist")
+  local order = { "Plan", "Sniper", "Restock", "Crafts", "Disenchant", "Vendor", "Bags" }
+  local last = -1
+  for _, label in ipairs(order) do
+    local b = visibleButton(label)
+    check(b, "Goldmaking sub-tab " .. label .. " is missing")
+    local l = b and b:GetRect()
+    check(l and l > last, "Goldmaking sub-tab " .. label .. " is out of order")
+    last = l or last
+  end
+  local want = { Plan = "plan", Sniper = "sniper", Restock = "restock", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Bags = "bags" }
+  local shown = { plan = gm.plan, sniper = gm.snipe, restock = gm.list.frame, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, bags = gm.bags.frame }
+  for _, label in ipairs(order) do
+    click(visibleButton(label), "sub-tab " .. label); tickSeconds(0.4); checkNoErrors("sub-tab " .. label)
+    check(sset.goldTab == want[label], label .. " did not save goldTab, got " .. tostring(sset.goldTab))
+    for k, fr in pairs(shown) do check(fr:IsShown() == (k == want[label]), label .. ": the " .. k .. " body should " .. (k == want[label] and "" or "not ") .. "show") end
+    check(#visibleTexts() > 0 and gm.info:GetText() and #gm.info:GetText() > 10, label .. " shows no text")
+  end
+  -- the saved sub-tab is the one the page comes back on
+  click(visibleButton("Vendor"), "Vendor sub-tab"); goTo("Activity", "activity"); goTo("Goldmaking", "goldmaking")
+  check(sset.goldTab == "vendor" and gm.vd.frame:IsShown(), "Goldmaking did not keep its sub-tab")
+  click(visibleButton("Plan"), "Plan sub-tab")
+  -- slash names: open in Goblinomics, hint when off
+  for _, k in ipairs({ "goldmaking", "sniper" }) do
+    goTo("Ledger", "ledger"); PG.slash("/ahl " .. k); tickSeconds(0.2)
+    check(view.page == "goldmaking" and win:IsShown(), "/ahl " .. k .. " did not open Goldmaking")
+  end
+  A.Mode.Set(false); tickSeconds(0.2)
+  check(not view.tabs.goldmaking or not visible(view.tabs.goldmaking), "Goldmaking tab shown in Ledger mode")
+  check(not view.tabs.sniper and not visibleButton("Sniper"), "a Sniper tab appears in Ledger mode")
+  for _, k in ipairs({ "goldmaking", "sniper" }) do
+    local printed = {}
+    local oldPrint = A.Print
+    A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+    PG.slash("/ahl " .. k); tickSeconds(0.1)
+    A.Print = oldPrint
+    check(view.page == "ledger" and not A.Mode.Pro(), "/ahl " .. k .. " must not open Goldmaking or flip the mode while off")
+    check(printed[1] == A.Mode.OffHint(), "/ahl " .. k .. " did not print the hint, got " .. tostring(printed[1]))
+  end
+  A.Mode.Set(true); tickSeconds(0.2)
+  -- no overlaps at text 15 in 820x470, each sub-tab, Stone and Terminal
+  local function boxName(fr) return fr._cname == "Button" and textOf(fr) or fr._cname or "a box" end
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local w0, h0 = win:GetSize()
+  Sk.ApplyTextSize(3)
+  for _, skin in ipairs({ "stone", "terminal" }) do
+    Sk.SetTheme(skin); win:SetSize(820, 470); goTo("Goldmaking", "goldmaking")
+    for _, label in ipairs(order) do
+      local b = visibleButton(label) or gm.modeMenu
+      if visibleButton(label) then click(b, "sub-tab " .. label) else sset.goldTab = want[label]; gm:Refresh() end
+      tickSeconds(0.3); checkNoErrors("goldmaking " .. skin .. " " .. label)
+      local where = skin .. " 820x470 " .. label
+      local page = rect(gm.frame)
+      local items = { gm.info }
+      for _, x in ipairs(order) do if visibleButton(x) then items[#items + 1] = visibleButton(x) end end
+      if gm.modeMenu:IsShown() then items[#items + 1] = gm.modeMenu end
+      if gm.createButton:IsShown() then items[#items + 1] = gm.createButton end
+      local rs = {}
+      for _, fr in ipairs(items) do
+        if visible(fr) then
+          local r = rect(fr)
+          check(r and r[1] >= page[1] - 4 and r[3] <= page[3] + 4, "goldmaking " .. where .. ": " .. boxName(fr) .. " leaves the page")
+          rs[#rs + 1] = { f = fr, r = r }
+        end
+      end
+      for i = 1, #rs do for j = i + 1, #rs do
+        check(not (rs[i].r and rs[j].r and overlaps(rs[i].r, rs[j].r)), "goldmaking " .. where .. ": " .. boxName(rs[i].f) .. " overlaps " .. boxName(rs[j].f))
+      end end
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  sset.goldTab = nil
+  goTo("Ledger", "ledger")
+end
+
 -- report
 say("")
 say(string.format("draw list: %d primitives, %d frames", #PG.drawList(), #PG.frames))
