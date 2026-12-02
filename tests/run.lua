@@ -1803,12 +1803,33 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(#A.Stats.SECTIONS, 22, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
   for _, old in ipairs({ "weekday", "hour", "besttimes" }) do eq(A.Stats.SectionKey(old), "timing", "old stats key " .. old .. " opens timing") end
   do
-    local order, headers = {}, {}
-    for _, e in ipairs(A.Stats.ListEntries()) do
-      if e.header then headers[#headers + 1] = e.header; order[#order + 1] = "#" .. e.header else order[#order + 1] = e.section.key end
+    -- every report belongs to exactly one group; Trading holds the pro ones; the count is unchanged (22)
+    local ST = A.Stats
+    local groups, gkeys = {}, {}
+    for _, g in ipairs(ST.GROUPS) do groups[g.key] = 0; gkeys[#gkeys + 1] = g.key end
+    eq(table.concat(gkeys, ","), "overview,money,selling,items,more,trading", "stats group order")
+    local seen = 0
+    for _, d in ipairs(ST.SECTIONS) do
+      eq(groups[d.group] ~= nil, true, "stats " .. d.key .. " has a known group")
+      groups[d.group] = groups[d.group] + 1; seen = seen + 1
+      eq(ST.GroupOf(d.key), d.group, "GroupOf " .. d.key)
+      eq(d.pro == true, d.group == "trading", "only Trading reports are pro: " .. d.key)
     end
-    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,results,listings,tts,durations,timing,#Items,items,perday,flips,capital,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
-    eq(table.concat(headers, ","), "Money,Selling,Items,More", "stats group headers")
+    eq(seen, 22, "stats sections count unchanged")
+    local total, order = 0, {}
+    for _, g in ipairs(ST.GROUPS) do
+      local list = ST.GroupSections(g.key, true)
+      eq(#list, groups[g.key], "GroupSections " .. g.key .. " lists its reports")
+      total = total + #list
+      local keys = {}
+      for _, d in ipairs(list) do keys[#keys + 1] = d.key end
+      order[#order + 1] = g.key .. "=" .. table.concat(keys, "+")
+      eq(#ST.GroupSections(g.key, false), g.pro and 0 or #list, "GroupSections " .. g.key .. " without pro")
+    end
+    eq(total, 22, "every report is in exactly one group list")
+    eq(table.concat(order, " "), "overview=overview money=money+fees+losses selling=results+listings+tts+durations+timing items=items+perday+categories more=chars+buyers+tags+records trading=flips+capital+crafts+blackwater+phases+market", "stats group lists")
+    eq(ST.GroupOf("nope"), nil, "unknown report has no group")
+    eq(ST.GroupOf("results"), "selling", "Results stays in Selling")
   end
   eq(A.Stats.SectionKey("nope"), "overview", "unknown stats section becomes overview"); eq(A.Stats.SectionKey(nil), "overview", "no stats section is overview")
   local function head(k, x) local t, c = A.Stats.Headline(k, x or st); return t, c end
