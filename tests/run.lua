@@ -1337,7 +1337,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(#stv.tags, 2, "stats carry tags"); eq(select(1, A.Stats.Headline("tags", stv)), "2", "stats tags headline")
     eq(A.Stats.CSV(stv):find("By tag", 1, true) ~= nil, true, "stats csv has tags")
     -- tags survive erasing records
+    AHLEDGER_DB.craftStock = { [100] = { keep = 5, recipe = 500 } }
     A.DB.EraseRecords(); eq(AHLEDGER_DB.tags.Mats ~= nil, true, "tags survive erase records")
+    eq((AHLEDGER_DB.craftStock[100] or {}).keep, 5, "craft stock targets survive erase records")
     fresh()
   end
 
@@ -2586,8 +2588,8 @@ do
       pendingPurchase = { { char = "Aldric-" } },
       postings = { [7] = { id = 7, char = "Aldric-", house = "-Alliance", state = "open" } },
       archive = { ["2026-01"] = { sales = { { char = "Aldric-" } }, purchases = {}, failures = {}, postings = {} } },
-      inv = { ["Aldric-"] = { bags = { [1] = 5 }, t = { bags = 200 } },
-              ["Aldric Stonehand-PvP"] = { bags = { [1] = 1 }, mail = { [2] = 2 }, t = { bags = 100, mail = 100 } } },
+      inv = { ["Aldric-"] = { bags = { [1] = 5 }, free = 7, t = { bags = 200, free = 200 } },
+              ["Aldric Stonehand-PvP"] = { bags = { [1] = 1 }, mail = { [2] = 2 }, free = 3, t = { bags = 100, mail = 100, free = 100 } } },
       worth = { ["Aldric-"] = { [10] = 50, [11] = 70 }, ["Aldric Stonehand-PvP"] = { [10] = 60, [12] = 5 } },
       gold = { ["Aldric-"] = { [10] = 9 } },
       settings = { ignoredChars = { ["Aldric-"] = true } },
@@ -2608,6 +2610,8 @@ do
   eq(db.inv["Aldric-"], nil, "inv bad key gone")
   eq(db.inv["Aldric Stonehand-PvP"].bags[1], 5, "inv keeps newer bags")
   eq(db.inv["Aldric Stonehand-PvP"].mail[2], 2, "inv keeps other locations")
+  eq(db.inv["Aldric Stonehand-PvP"].free, 7, "inv keeps the newer free-slot count")
+  eq(db.inv["Aldric Stonehand-PvP"].t.free, 200, "inv keeps the free-slot time")
   eq(db.worth["Aldric Stonehand-PvP"][10], 60, "worth keeps max per day")
   eq(db.worth["Aldric Stonehand-PvP"][11], 70, "worth adds missing day")
   eq(db.gold["Aldric Stonehand-PvP"][10], 9, "gold moved")

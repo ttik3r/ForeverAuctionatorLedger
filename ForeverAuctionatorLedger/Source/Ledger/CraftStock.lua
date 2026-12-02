@@ -1,10 +1,11 @@
 -- Craft stocks (AHL-66): keep N of a crafted item on hand, refilled only while the craft still profits by
 -- your own numbers. Pure Lua (offline tests) apart from Refresh, which pushes the reagents to Auctionator
 -- through the adapter (Integration/AuctionatorHistory.lua).
---   AHLEDGER_DB.craftStock[itemID] = { keep = N, recipe = recipe key (spell id), extra = crafts, extraT = t }
+--   AHLEDGER_DB.craftStock[itemID] = { keep = N, recipe = recipe key (spell id), extra = crafts, extraT = t, t = t }
 --   keep    target units; nil = no target (the entry only holds extra crafts)
 --   extra   crafts asked for with "Shopping list x1 / x5" on top of the target; crafts of the item recorded
 --           after extraT count against them, so they leave the list once made
+--   t       last edit (an import merge keeps the newer entry per item)
 -- Stock = units held by every character not ignored (bags, bank, mail snapshots) + units on open postings.
 -- Missing = keep - stock; crafts = missing / units per craft, rounded up.
 -- Profit per craft = the craft loop's realised profit per crafted unit sold (Ledger/CraftLoop.lua) x units
@@ -69,7 +70,7 @@ function CS.SetTarget(db, itemID, keep, recipe)
   if not (n or e) then return nil end
   e = e or {}
   list[itemID] = e
-  e.keep = n
+  e.keep, e.t = n, time()
   if recipe ~= nil then e.recipe = recipe end
   tidy(list, itemID)
   changed()
@@ -107,6 +108,7 @@ function CS.AddCrafts(db, itemID, n, recipe, now)
   local _, rec = CS.Recipe(db, itemID, e.recipe)
   e.extra = CS.Extra(db, itemID, e, rec and rec.q) + n
   e.extraT = now or time()
+  e.t = e.extraT
   changed()
   return e.extra
 end
@@ -116,7 +118,7 @@ function CS.ClearExtras(db, itemID)
   local list, n = CS.Entries(db), 0
   for id, e in pairs(list) do
     if (itemID == nil or id == itemID) and e.extra then
-      e.extra, e.extraT = nil, nil
+      e.extra, e.extraT, e.t = nil, nil, time()
       tidy(list, id)
       n = n + 1
     end
@@ -176,7 +178,7 @@ end
 -- Returns { rows = { { itemID, name, keep, held, listed, stock, missing, crafts, extra, make, profit, source,
 --   recipe, onList, why } } by name, reagents = { { itemID, want, held, need } } by id (need > 0 only) }.
 -- why: nil when on the list, else "no recipe", "stocked", "no price", "no profit" or "reagents held".
-function CS.Compute(db, now, opts)
+local function compute(db, now, opts)
   opts = opts or {}
   local R = { rows = {}, reagents = {} }
   local list = CS.Entries(db)
@@ -244,6 +246,16 @@ function CS.Compute(db, now, opts)
     return a.itemID < b.itemID
   end)
   return R
+end
+
+-- Without opts the result is cached per data version (record, target and recipe changes all call
+-- Data.Changed), inventory stamp and hour (prices), so the debounced refresh after a bag settle that changed
+-- nothing is cheap. Shared and read-only.
+function CS.Compute(db, now, opts)
+  if opts then return compute(db, now, opts) end
+  now = now or time()
+  local key = "craftStock|" .. A.Inventory.Stamp() .. "|" .. math.floor(now / 3600)
+  return A.Data.Memo(db, key, function() return compute(db, now) end)
 end
 
 -- Short reason text for the view and the slash command.
@@ -363,7 +375,7 @@ end
 function CS.SlashList(arg)
   local db = A.DB.Get()
   arg = arg or ""
-  if arg == "clear" then
+  if arg:lower():match("^%s*(.-)%s*$") == "clear" then
     CS.ClearExtras(db)
     return A.Print("extra crafts cleared from \"" .. CS.LIST_NAME .. "\"")
   end

@@ -1,6 +1,9 @@
 -- Mail expiry warning (AHL-69). Every inbox read stores, for the current character, the mails that
 -- hold items or gold with their absolute expiry time:
---   AHLEDGER_DB.mailExpiry[char] = { t, mails = { { s = subject, f = sender, n = attachments, m = copper, x = expiry } } }
+--   AHLEDGER_DB.mailExpiry[char] = { t, mails = { { s = subject, f = sender, n = attachments, m = copper, x = expiry,
+--                                                   k = AH mail kind, i = item name } } }
+--   s and f are cut to 40 bytes for display; k and i (Mail.ParseSubject of the full subject, AH mail only)
+--   keep the whole item name so the Daily plan can match an expired auction to its relist action.
 -- A full read replaces the character's snapshot (no mail left = no snapshot). At login one chat line
 -- per character with such mail expiring within settings.mailExpiryDays (default 3) days; already
 -- expired mail is skipped. settings.mailExpiryWarn = false turns the warning off (chat and minimap).
@@ -29,7 +32,7 @@ local function short(v)
   return v
 end
 
--- One inbox row (GetInboxHeaderInfo fields) as { s, f, n, m, x }; false for mail without items or
+-- One inbox row (GetInboxHeaderInfo fields) as { s, f, n, m, x, k, i }; false for mail without items or
 -- gold; nil while the client is still loading the row (subject or daysLeft missing).
 function ME.Entry(sender, subject, money, daysLeft, itemCount, now)
   if subject == nil or type(daysLeft) ~= "number" or isSecret(daysLeft) then return nil end
@@ -37,8 +40,12 @@ function ME.Entry(sender, subject, money, daysLeft, itemCount, now)
   local n = (not isSecret(itemCount) and tonumber(itemCount)) or (itemCount and 1 or 0)
   local m = (not isSecret(money) and tonumber(money)) or 0
   if n <= 0 and m <= 0 then return false end
+  local kind, name
+  if type(subject) == "string" and not isSecret(subject) and A.Mail and A.Mail.ParseSubject then
+    kind, name = A.Mail.ParseSubject(subject)
+  end
   return { s = short(subject), f = short(sender), n = n > 0 and n or nil, m = m > 0 and m or nil,
-           x = math.floor(now + daysLeft * DAY) }
+           x = math.floor(now + daysLeft * DAY), k = name and kind or nil, i = kind and name or nil }
 end
 
 local function readRow(i, now)

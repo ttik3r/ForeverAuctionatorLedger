@@ -122,12 +122,16 @@ end
 local function newerSnapshot(dst, src) return (src.t or 0) > (dst.t or 0) and src or dst end
 local function eitherTrue(dst, src) return dst or src end
 local function invCombine(dst, src)
-  -- per location, keep the snapshot with the newer time
+  -- per location (and the free bag-slot count), keep the snapshot with the newer time
   dst.t = dst.t or {}
+  local st = src.t or {}
   for _, loc in ipairs({ "bags", "bank", "mail" }) do
-    if src[loc] and (dst[loc] == nil or ((src.t or {})[loc] or 0) > (dst.t[loc] or 0)) then
-      dst[loc], dst.t[loc] = src[loc], (src.t or {})[loc]
+    if src[loc] and (dst[loc] == nil or (st[loc] or 0) > (dst.t[loc] or 0)) then
+      dst[loc], dst.t[loc] = src[loc], st[loc]
     end
+  end
+  if src.free ~= nil and (dst.free == nil or (st.free or 0) > (dst.t.free or 0)) then
+    dst.free, dst.t.free = src.free, st.free
   end
   return dst
 end
@@ -533,6 +537,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
   AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry
+  AHLEDGER_DB.craftStock = old.craftStock or AHLEDGER_DB.craftStock
   AHLEDGER_DB.sessionStart = old.sessionStart
   AHLEDGER_DB.lastSessionStart = old.lastSessionStart
   DB.ready = true

@@ -3,7 +3,8 @@
 -- in tests (Ledger/SellAdvisor.lua gathers the inputs for the tooltip and the bag list).
 --   AH net     = market - floor(market x cut) - round(deposit x (1 - sell chance))
 --   Vendor net = the vendor price
---   DE net     = the disenchant value; a candidate only when a character is known to disenchant
+--   DE net     = the disenchant value (gross material prices) after the cut of the AH the mats sell on,
+--                floor(de x (1 - cut)) as DEDeals.Value; a candidate only when a character is known to disenchant
 -- Deposit: your own, learned from your newest posting of the item, else the Forever formula from the
 -- vendor price. Sell chance: your own (SellChance), else V.PRIOR. Equal nets: vendor, then AH, then DE.
 local A = AHLedger
@@ -86,7 +87,9 @@ function V.Compute(inp)
       deposit = deposit, depositLoss = lost, chance = chance }
   end
   if type(inp.vendor) == "number" and inp.vendor > 0 then opts.vendor = { action = "vendor", eligible = true, net = inp.vendor } end
-  if type(inp.de) == "number" and inp.de > 0 then opts.de = { action = "de", eligible = inp.canDE == true, net = inp.de } end
+  if type(inp.de) == "number" and inp.de > 0 then
+    opts.de = { action = "de", eligible = inp.canDE == true, net = math.floor(inp.de * (1 - (inp.cut or A.Util.Cut("faction")))) }
+  end
   local best, second
   for _, a in ipairs(TIE) do
     local x = opts[a]

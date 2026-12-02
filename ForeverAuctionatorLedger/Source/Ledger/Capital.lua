@@ -219,12 +219,8 @@ end
 
 -- Compute for the UI, cached per data version, filters, inventory snapshot and hour (shared and read-only).
 function CP.Cached(db, char, now, extra)
-  local stamp = 0
-  for _, inv in pairs(db.inv or {}) do
-    for _, t in pairs(type(inv.t) == "table" and inv.t or {}) do if type(t) == "number" and t > stamp then stamp = t end end
-  end
   local key = table.concat({ "cap", tostring(char), tostring(extra and extra.search), tostring(extra and extra.tagMatch),
-    tostring(stamp), tostring(math.floor(now / 3600)) }, "|")
+    tostring(A.Inventory.Stamp()), tostring(math.floor(now / 3600)) }, "|")
   return A.Data.Memo(db, key, function() return CP.Compute(db, char, now, extra) end)
 end
 
