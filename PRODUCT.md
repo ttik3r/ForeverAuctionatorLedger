@@ -26,7 +26,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 ## Operating Context
 
 - Two entry points: a narrow side panel docked to the AH window, and the full standalone window (minimap button, addon compartment, panel), usable away from the AH.
-- One title-bar switch changes the workspace between Ledger (Ledger, Activity, Market, Stats) and Goblinomics (Plan-first trading navigation). Both use the same history, prices and watchlists.
+- One title-bar switch changes the workspace between Ledger (Ledger, Activity, Market, Stats) and Goblinomics (trading navigation that opens on Home, with Activity and Stats as tabs too). Both use the same history, prices and watchlists.
 - Data is account-wide SavedVariables; imports from Journalator, TSM and Auctionator posts exist with undo.
 
 ## Capabilities and Constraints
@@ -37,7 +37,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 - Looks like Classic WoW and Auctionator: Blizzard frame outside, the addon's own skin inside. Skins are live (Blizzard, Stone, Midnight, Classic, Terminal).
 - The player's text size scales all UI; layouts must hold at the minimum window size and the largest text size.
 - Iterate in the browser playground before deploying. The HTML/CSS detector and live element picking do not apply: the playground draws the Lua UI on a canvas.
-- Terminology: Ledger, Goblinomics (name is fixed), Plan, Desk-style Ledger page, Activity, Market, Stats, Sniper, Restock, Crafts, Disenchant, Vendor, Bags, Blackwater (the 15% neutral AH).
+- Terminology: Ledger, Goblinomics (name is fixed), Home (the daily plan and the money tiles), Desk-style Ledger page, Activity, Market, Stats, Sniper, Restock, Crafts, Disenchant, Vendor, Bags, Blackwater (the 15% neutral AH).
 
 ## Brand Commitments
 

@@ -1,10 +1,11 @@
 -- The shell of the standalone window, in two layouts. Ledger mode: a top nav bar (Ledger, Activity, Market, Stats), the
 -- global range buttons, a Filters menu and a settings cog, with the current page below. Goblinomics mode (A.Mode): the nav
--- is one row of trading destinations (view.tradeTabs: Plan, Market, Sniper, Restock, Crafts, Disenchant, Vendor, Bags),
--- with the range buttons and Filters only where the destination uses them. Switching the mode on lands on Plan;
--- switching it off returns to the ledger page that was open. The ledger pages stay reachable in Goblinomics through
--- links and slash commands. The Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it
--- (the window docks it in its title bar, and with opts.placeGear the settings cog next to it, in both modes).
+-- is one row of trading destinations (view.tradeTabs: Home, Market, Activity, Sniper, Restock, Crafts, Disenchant, Vendor,
+-- Bags, Stats), with the range buttons and Filters only where the destination uses them. Switching the mode on lands on
+-- Home; switching it off returns to the ledger page that was open. The Ledger page has no tab in Goblinomics (Home folds
+-- its tiles in); it stays reachable through links and slash commands, and Activity and Stats are tabs in both modes. The
+-- Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it (the window docks it in its
+-- title bar, and with opts.placeGear the settings cog next to it, in both modes).
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -39,19 +40,24 @@ end
 -- Not a nav tab: opened by the cog button (UI.ToggleSettings).
 local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsPage" }
 
--- Goblinomics' trading row, in order: Plan, Market, then the other Goldmaking tools (UI.GOLD_MODES: key, label). key is
--- what view.tradeTabs is keyed by (the tool's mode key, or "market"); page is the nav page it opens.
+-- Goblinomics' trading row, in order: Home, Market, Activity, then the other Goldmaking tools, then Stats
+-- (UI.GOLD_MODES: key, label). key is what view.tradeTabs is keyed by (the tool's mode key, or the page name for Market,
+-- Activity and Stats); page is the nav page it opens. The Ledger page has no tab here: Home carries its tiles.
 local function tradeDestinations()
   local list = {}
   for _, m in ipairs(UI.GOLD_MODES or {}) do
     list[#list + 1] = { key = m[1], label = m[2], page = "goldmaking", mode = m[1] }
-    if m[1] == "plan" then list[#list + 1] = { key = "market", label = "Market", page = "market" } end
+    if m[1] == "plan" then
+      list[#list + 1] = { key = "market", label = "Market", page = "market" }
+      list[#list + 1] = { key = "activity", label = "Activity", page = "activity" }
+    end
   end
+  list[#list + 1] = { key = "stats", label = "Stats", page = "stats" }
   return list
 end
 -- Which of the nav's global controls a trading destination uses (Ledger mode always shows both).
-local USES_RANGE = { plan = true, restock = true, market = true }
-local USES_FILTERS = { plan = true, restock = true, crafts = true, market = true }
+local USES_RANGE = { plan = true, restock = true, market = true, activity = true, stats = true }
+local USES_FILTERS = { plan = true, restock = true, crafts = true, market = true, activity = true, stats = true }
 
 -- opts.onTitle(text): called with the title for the current page. opts.placeMode(check): takes the Goblinomics
 -- switch out of the nav and places it (re-parenting is up to the caller). opts.placeGear(gear): the caller docks the
@@ -68,7 +74,7 @@ function UI.CreateLedgerView(parent, opts)
   local ctx = {}
   function ctx.Extra() return { house = UI.state.house, ah = UI.state.ah, tagMatch = UI.TagMatcher() } end
   function ctx.Go(key, arg) view:SetPage(key, arg) end
-  -- A Goldmaking page chose another tool itself (a Plan row opening Sniper): the trading row follows.
+  -- A Goldmaking page chose another tool itself (a Home row opening Sniper): the trading row follows.
   function ctx.ToolChanged() view:SyncChrome() end
   -- Ledger page search: open Market on the query's best match
   function ctx.Search(q)
@@ -160,7 +166,7 @@ function UI.CreateLedgerView(parent, opts)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText(self.checked and "Goblinomics: on" or "Goblinomics: off")
-    GameTooltip:AddLine("On: opens the trading workspace on Plan (Sniper, Restock, Crafts, Disenchant, Vendor, Bags and Market in one row), adds price advice and the Bags tab in the Auction House panel, and Level up in the profession window. Off: the ledger on its own, on the page you left. Your records are the same either way. Click to switch. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("On: opens the trading workspace on Home (Market, Activity, Sniper, Restock, Crafts, Disenchant, Vendor, Bags and Stats in one row), adds price advice and the Bags tab in the Auction House panel, and Level up in the profession window. Off: the ledger on its own, on the page you left. Your records are the same either way. Click to switch. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   gob:SetScript("OnLeave", function(self)
@@ -400,7 +406,7 @@ function UI.CreateLedgerView(parent, opts)
     self.trade = nil
     if A.Mode.Pro() then
       if self.page == "goldmaking" and self.pages.goldmaking then self.trade = UI.GoldMode(self.pages.goldmaking)
-      elseif self.page == "market" then self.trade = "market" end
+      elseif self.tradeTabs[self.page] then self.trade = self.page end -- Market, Activity, Stats
     end
     for k, tab in pairs(self.tradeTabs) do tab:SetSelected(k == self.trade) end
     arrangeRight(S.theme.nav == "raised")
@@ -481,9 +487,9 @@ function UI.CreateLedgerView(parent, opts)
   end)
   f:SetScript("OnShow", function() view:Refresh() end)
   A.Data.Subscribe(function() view:Refresh() end)
-  -- Mode switch: the nav, the box and the page follow. On lands on Plan whatever tool was open last (a switch saves
-  -- Plan as the last tool chosen; a view built with the mode on does not touch the saved one, which another view may
-  -- be using). Off goes back to the ledger page that was open; a ledger page opened in Goblinomics by a link stays.
+  -- Mode switch: the nav, the box and the page follow. On lands on Home whatever tool was open last (a switch saves
+  -- Home as the last tool chosen; a view built with the mode on does not touch the saved one, which another view may
+  -- be using). Off goes back to the ledger page that was open; Activity and Stats, tabs in both modes, stay.
   -- Notifications that do not change the mode do nothing.
   local function applyMode()
     local pro = A.Mode.Pro()
