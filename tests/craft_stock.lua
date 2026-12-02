@@ -91,6 +91,17 @@ return function(A, eq, fresh, NOW)
   eq(CS.AddCrafts(db, 300, 1, nil, NOW + 20), 5, "x1 after crafting: remaining + 1")
   eq(CS.ClearExtras(db), 1, "extras cleared"); eq(CS.Entries(db)[300].keep, 3, "target survives clearing extras")
 
+  -- ## Cached compute: reused until a record, target or inventory snapshot changes
+  local c1 = CS.Compute(db, NOW)
+  eq(CS.Compute(db, NOW) == c1, true, "nothing changed: the cached result")
+  A.Inventory.Set(db, "Alt-Realm", "bags", { [100] = 1, [10] = 1 }, NOW + 1)
+  eq(CS.Compute(db, NOW) == c1, true, "identical bag snapshot: still cached")
+  A.Inventory.Set(db, "Alt-Realm", "bags", { [100] = 1, [10] = 2 }, NOW + 2)
+  local c2 = CS.Compute(db, NOW)
+  eq(c2 ~= c1, true, "inventory change: recomputed")
+  CS.SetTarget(db, 300, 4)
+  eq(CS.Compute(db, NOW) ~= c2, true, "target change: recomputed")
+
   -- ## Shopping list updated in place
   local lists, calls = {}, { alter = 0, create = 0, remove = 0, delete = 0 }
   local api = {
@@ -120,7 +131,7 @@ return function(A, eq, fresh, NOW)
   local n = CS.Refresh()
   eq(n, 2, "two reagents to buy"); eq(calls.create, 1, "list created once")
   eq(lists[L][1], '"Iron";;0;13', "Iron count"); eq(lists[L][2], '"Coal";;0;3', "Coal count")
-  db.inv["Alt-Realm"].bags[10] = 6
+  A.Inventory.Set(db, "Alt-Realm", "bags", { [100] = 1, [10] = 6 }, NOW)
   CS.Refresh()
   eq(lists[L][1], '"Iron";;0;8', "count altered after an inventory change"); eq(calls.alter, 1, "one alter"); eq(calls.create, 1, "no recreate")
   CS.Refresh()
@@ -179,8 +190,8 @@ return function(A, eq, fresh, NOW)
   A.SlashHandler("craftlist 999 1")
   eq(CS.Entries(db)[999], nil, "no recipe: nothing stored")
   eq(printed[#printed]:find("no recipe cached", 1, true) ~= nil, true, "no recipe message")
-  A.SlashHandler("craftlist clear")
-  eq(next(CS.Entries(db)), nil, "/ahl craftlist clear drops extras-only entries")
+  A.SlashHandler("craftlist CLEAR")
+  eq(next(CS.Entries(db)), nil, "/ahl craftlist clear (any case) drops extras-only entries")
   for _, line in ipairs(printed) do
     local l = line:lower()
     eq(l:find("error", 1, true) or l:find("failed", 1, true) or l:find("could not", 1, true), nil, "slash output reads clean: " .. line)

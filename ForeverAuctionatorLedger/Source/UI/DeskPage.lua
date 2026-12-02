@@ -36,7 +36,7 @@ function UI.CreateDeskPage(parent, ctx)
   local change = CreateFrame("Button", nil, tiles[5])
   change:SetAllPoints(tiles[5])
   change:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
-  change:GetHighlightTexture():SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4])
+  S.SetColor(change:GetHighlightTexture(), C.hi)
   change:SetScript("OnClick", function() ctx.Go("stats", "results") end)
   change:SetScript("OnEnter", function(self)
     if not GameTooltip then return end

@@ -283,16 +283,24 @@ function RS.Aging(db, char, now, extra, opts)
     if v then b.value = b.value + round(v * qty) end
   end
 
-  -- Open flip lots (bought, not sold yet).
+  -- Open flip lots (bought, not sold yet), capped per item at the units still held: lots of mats crafted into
+  -- products, or items used, vendored or destroyed, are gone. The newest lots are the ones kept.
   local F = A.Flips.Compute(db, "all", char, now, { extra = extra, valueOf = function(id) return price(id) end })
+  local held = heldMap(db, char, now)
+  local lots = {}
+  for i, p in ipairs(F.open) do lots[i] = p end
+  table.sort(lots, function(a, b) return (a.t or 0) > (b.t or 0) end)
   local lotQty = {}
-  for _, p in ipairs(F.open) do
-    if p.itemID then lotQty[p.itemID] = (lotQty[p.itemID] or 0) + p.qty end
-    add(p.itemID, p.itemName, p.link, p.qty, p.qty > 0 and p.cost / p.qty or 0, p.t, "bought")
+  for _, p in ipairs(lots) do
+    local q = p.qty
+    if p.itemID then
+      q = math.min(q, (held[p.itemID] or 0) - (lotQty[p.itemID] or 0))
+      if q > 0 then lotQty[p.itemID] = (lotQty[p.itemID] or 0) + q end
+    end
+    if q > 0 then add(p.itemID, p.itemName, p.link, q, p.qty > 0 and p.cost / p.qty or 0, p.t, "bought") end
   end
 
   -- Held units beyond the lots: the newest crafts and loot of the item.
-  local held = heldMap(db, char, now)
   local acq = {}
   local function acquire(r, unitCost, source)
     local id, qty, t = r.itemID, num(r.qty), num(r.t)
@@ -495,11 +503,11 @@ function RS.Compute(db, range, char, now, extra, opts)
   return R
 end
 
--- Compute for the UI, cached per data version, filters and hour (shared and read-only).
+-- Compute for the UI, cached per data version, filters, inventory stamp and hour (shared and read-only).
 function RS.Cached(db, range, char, now, extra)
   local key = table.concat({ "rs", tostring(type(range) == "table" and range.start or range), tostring(char),
     tostring(extra and extra.search), tostring(extra and extra.house), tostring(extra and extra.ah),
-    tostring(extra and extra.tagMatch), tostring(math.floor(now / 3600)) }, "|")
+    tostring(extra and extra.tagMatch), tostring(A.Inventory.Stamp()), tostring(math.floor(now / 3600)) }, "|")
   return A.Data.Memo(db, key, function() return RS.Compute(db, range, char, now, extra) end)
 end
 

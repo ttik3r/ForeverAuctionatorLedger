@@ -130,6 +130,11 @@ return function(A, eq, fresh, NOW)
   eq(#mail, 1, "mail: relisted, late, expired and empty mail left out"); eq(mail[1].net, 5000, "mail net = its gold")
   eq(mail[1].cash, 5000, "mail gold is cash"); eq(mail[1].slots, 0, "gold mail takes no slot")
   eq(#P.FromMail(mails, NOW, 3, { mins = mins }), 2, "expired-auction mail kept when no relist takes it")
+  -- a long item name: the stored subject is cut for display, the stored full name still matches its relist
+  local long = "Recipe: Elixir of Exceptionally Long Item Names"
+  local e = A.MailExpiry.Entry("AH", "Auction expired: " .. long .. " (3)", 0, 1, 1, NOW)
+  eq(e.s:sub(-3), "...", "long subject cut for display"); eq(e.i, long, "full item name kept"); eq(e.k, "expired", "mail kind kept")
+  eq(#P.FromMail({ e }, NOW, 3, { mins = mins, relisted = { [long] = true } }), 0, "long-named expired mail not doubled with its relist")
 
   -- ## Rank: net per minute
   local function act(kind, net, minutes, gold, slots, cash, id)
