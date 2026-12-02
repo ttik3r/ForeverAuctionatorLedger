@@ -43,6 +43,19 @@ return function(A, eq, fresh, NOW)
   r = T.Assess(ctx, 980, 0.05)
   eq(check(r, "margin").status, "bad", "no margin after the cut")
 
+  -- ## Disenchant deal (purpose "de"): judged on the DE value, a price far below the resale price is no bait
+  local falling2 = series(20, function(i) return 1300 - i * 40, 400 end) -- falling, flooded: resale checks would be bad
+  local de = T.Assess(T.Build(falling2, nil, NOW, day0, nil, calm), 300, 0.05, { purpose = "de", deValue = 450 })
+  eq(check(de, "margin").status, "ok", "DE: margin against the DE value")
+  eq(has(check(de, "margin").text, "bait"), false, "DE: no bait check")
+  eq(check(de, "purpose") ~= nil and has(check(de, "purpose").text, "disenchant"), true, "DE: the purpose is named")
+  eq(check(de, "trend"), nil, "DE: no resale trend check"); eq(check(de, "flood"), nil, "DE: no resale supply check")
+  eq(de.level ~= "low", true, "DE deal with a margin is not low trust")
+  local kept, hidden = T.Filter({ { trust = de } }, false)
+  eq(#kept == 1 and hidden == 0, true, "DE deal with a margin is not hidden")
+  de = T.Assess(T.Build(flat, nil, NOW, day0, nil, calm), 460, 0.05, { purpose = "de", deValue = 450 })
+  eq(check(de, "margin").status, "bad", "DE: price over the DE value has no margin"); eq(de.level, "low", "DE: no margin is low")
+
   -- ## Falling price: negative 7-day slope of the close
   local falling = series(20, function(i) if i <= 13 then return 1300, 50 end return 1300 - (i - 13) * 100, 50 end)
   r = T.Assess(T.Build(falling, nil, NOW, day0, seller, calm), 500, 0.05)
