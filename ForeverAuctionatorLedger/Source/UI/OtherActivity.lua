@@ -71,10 +71,6 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
   ov.sessionsOn = false
   ov.toggle = S.Button(ov.bar, "Sessions", 72, 22, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end)
   ov.toggle:SetPoint("RIGHT", ov.bar, "RIGHT", 0, 0)
-  local hint = S.Text(ov.bar, S.FONT_SMALL, "RIGHT", S.C.dim)
-  hint:SetPoint("RIGHT", ov.toggle, "LEFT", -8, 0)
-  hint:SetPoint("LEFT", prev, "RIGHT", 12, 0)
-  hint:SetText("Not part of AH profit.")
 
   local function rowTip(d, tip)
     tip:AddLine(O.KIND_LABEL[d.kind] or d.kind, 1, 1, 1)
@@ -162,8 +158,9 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
     local rows = self:Rows()
     self.list:SetRows(rows)
     local t = O.Totals(rows)
-    page:SetFooter(rows, string.format("%d events    In %s    Out %s    Net %s", t.count,
-      S.Color(U.CoinsShort(t.inn), "green"), S.Color(U.CoinsShort(t.out), "red"), S.Signed(t.net)))
+    page:SetFooter(rows, string.format("%d events    In %s    Out %s    Net %s    %s", t.count,
+      S.Color(U.CoinsShort(t.inn), "green"), S.Color(U.CoinsShort(t.out), "red"), S.Signed(t.net),
+      S.Color("Not part of AH profit.", "muted")))
   end
 
   function ov:Export() return O.CSV(self:Rows()) end
