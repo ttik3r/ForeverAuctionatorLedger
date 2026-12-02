@@ -1,0 +1,548 @@
+-- Market page, middle pane: the items of the open watch group (or the search matches), the three chart rows
+-- on top, and in Goblinomics mode a sortable header with your sold units and net per item. The page state
+-- (query, group, filters, sort, selection) lives in MarketView; this file builds the rows and draws them.
+-- Rows are rebuilt only when something they depend on changed (res:Refresh compares a signature), never per
+-- frame; selecting an item only repaints the highlight. See docs/design.md, "Market view".
+local A = AHLedger
+local UI = A.UI
+local S = UI.Skin
+local C = S.C
+local M = A.Market
+local Q = A.Query
+local W = A.Watch
+local U = A.Util
+-- Looked up per call: AuctionatorHistory.lua may load after this file.
+local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
+
+local ROW_H = 26
+local SEARCH_LIMIT = 50
+local SEARCH_POOL = 400 -- search candidates before the category and quick filters cut them to SEARCH_LIMIT
+local NAME_REQUEST_BUDGET = 150
+local NAME_MIN = 104 -- least room for the item name; columns that do not fit are left out, last priority first
+
+-- Shared by the results and the detail pane.
+local R = {}
+UI.MarketRow = R
+
+function R.QualityColor(item) return S.QualityColor(item.itemID, item.link) end
+function R.ColoredName(item, name) return R.QualityColor(item) .. (name or item.key) .. "|r" end
+
+function R.SignedColor(v)
+  if not v or v == 0 then return nil end
+  return v > 0 and "green" or "red"
+end
+
+function R.ChangeText(change)
+  if not change then return S.Color("-", "dim") end
+  local col = R.SignedColor(change.diff)
+  if not col then return S.Color("0%", "muted") end
+  return S.Color(M.PctText(change.pct), col)
+end
+
+-- Columns left to right. prio: the order they are kept in when the pane is narrow; ledger: also shown in
+-- Ledger mode; tip: header tooltip.
+local COLS = {
+  { key = "price", title = "Price", w = 62, prio = 1, ledger = true, tip = "Current Auctionator price" },
+  { key = "change24", title = "24h", w = 46, prio = 5, ledger = true, tip = "Price change over the last 24 hours" },
+  { key = "change", title = "Trend", w = 46, prio = 2, ledger = true, tip = "Price change over the chosen time range" },
+  { key = "sold", title = "Sold", w = 40, prio = 4, tip = "Units you sold in the chosen range" },
+  { key = "net", title = "Net", w = 62, prio = 3, tip = "Your net on it in the chosen range: sales minus the AH cut and lost deposits" },
+}
+R.COLS = COLS
+
+local function star(parent)
+  local t = parent:CreateTexture(nil, "OVERLAY")
+  t:SetSize(11, 11)
+  local ok
+  if C_Texture and C_Texture.GetAtlasInfo then
+    for _, atlas in ipairs({ "auctionhouse-icon-favorite", "PetJournal-FavoritesIcon" }) do
+      if C_Texture.GetAtlasInfo(atlas) then ok = pcall(t.SetAtlas, t, atlas); if ok then break end end
+    end
+  end
+  if not ok then t:SetColorTexture(1, 0.82, 0, 1); t:SetSize(6, 6) end
+  return t
+end
+
+-- Item class id (Enum.ItemClass) for the category filter; nil while the client does not know the item.
+local function classOf(itemID)
+  if not itemID then return nil end
+  if C_Item and C_Item.GetItemInfoInstant then
+    local ok, _, _, _, _, _, class = pcall(C_Item.GetItemInfoInstant, itemID)
+    if ok and class then return class end
+  end
+  local ok, _, _, _, _, _, _, _, _, _, _, class = pcall(GetItemInfo, itemID)
+  return ok and class or nil
+end
+R.ClassOf = classOf
+
+-- Category menu: label and Enum.ItemClass id.
+R.CATEGORIES = {
+  { 7, "Trade goods" }, { 0, "Consumables" }, { 4, "Armor" }, { 2, "Weapons" }, { 3, "Gems" },
+  { 9, "Recipes" }, { 1, "Containers" }, { 15, "Miscellaneous" },
+}
+
+local function sortValue(d, key)
+  if key == "name" then return d.displayName and d.displayName:lower() or nil end
+  if key == "price" then return d.price end
+  if key == "change24" then return d.change24 and d.change24.pct end
+  if key == "change" then return d.change and d.change.pct end
+  if key == "sold" then return d.sold end
+  if key == "net" then return d.net end
+end
+
+-- Stable sort of item rows by a column; rows without a value go last either way.
+local function sortItems(items, key, asc)
+  table.sort(items, function(a, b)
+    local x, y = sortValue(a, key), sortValue(b, key)
+    if x == nil or y == nil then
+      if x == nil and y == nil then return a.key < b.key end
+      return y == nil
+    end
+    if x ~= y then if asc then return x < y end return x > y end
+    return a.key < b.key
+  end)
+end
+R.SortItems = sortItems
+
+function UI.CreateMarketResults(parent, mv)
+  local res = { cols = {} }
+  local panel = S.Panel(parent, { role = "side" })
+  res.frame = panel
+  local function settings() return UI.Settings() end
+  local function range() return UI.Range() end
+  local function scoped(db, now) return Q.Scoped(db, UI.state.char, now, mv.Extra and mv.Extra() or nil) end
+
+  -- Top strip (search box and the Filters button in the two-pane layouts; mv places them).
+  local toolbar = CreateFrame("Frame", nil, panel)
+  toolbar:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -8)
+  toolbar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -8)
+  res.toolbar = toolbar
+
+  -- Sort header (Goblinomics): one button per column, same positions as the row cells.
+  local hdr = CreateFrame("Frame", nil, panel)
+  res.header = hdr
+  hdr.buttons = {}
+  local function headerButton(key, title, tip, align)
+    local b = CreateFrame("Button", nil, hdr)
+    b.key = key
+    b.fs = S.ButtonText(b, S.Fonts.label, title:upper())
+    b.fs:SetJustifyH(align)
+    b.fs:SetWordWrap(false)
+    b.fs:ClearAllPoints()
+    b.fs:SetPoint("LEFT", b, "LEFT", 2, 0)
+    b.fs:SetPoint("RIGHT", b, "RIGHT", align == "RIGHT" and -12 or -2, 0)
+    b.arrow = b:CreateTexture(nil, "OVERLAY")
+    b.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+    b.arrow:SetSize(8, 7)
+    b.arrow:SetPoint("RIGHT", b, "RIGHT", -2, 0)
+    b.arrow:Hide()
+    b:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+    local hl = b:GetHighlightTexture()
+    if hl then hl:SetVertexColor(1, 1, 1, 0.06) end
+    b:SetScript("OnClick", function() mv:Sort(key) end)
+    b:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+      GameTooltip:SetText(title, 1, 0.82, 0)
+      GameTooltip:AddLine(tip, 1, 1, 1, true)
+      GameTooltip:AddLine("Click to sort; click again to reverse, once more for the list order", 0.7, 0.7, 0.7, true)
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    hdr.buttons[key] = b
+    return b
+  end
+  headerButton("name", "Item", "Item name", "LEFT")
+  for _, c in ipairs(COLS) do headerButton(c.key, c.title, c.tip, "RIGHT") end
+  local hline = hdr:CreateTexture(nil, "ARTWORK")
+  hline:SetHeight(1)
+  hline:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 0, 0)
+  hline:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", 0, 0)
+  S.SetColor(hline, C.gold, 0.28)
+
+  local content = CreateFrame("Frame", nil, panel)
+  res.content = content
+  local scrollBox = CreateFrame("Frame", nil, content, "WowScrollBoxList")
+  local scrollBar = CreateFrame("EventFrame", nil, panel, "MinimalScrollBar")
+  scrollBox:SetAllPoints(content)
+  scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 4, -2)
+  scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 4, 2)
+  res.scrollBox = scrollBox
+  local view = CreateScrollBoxListLinearView()
+  local rowH = S.RowH(ROW_H)
+  view:SetElementExtent(rowH)
+
+  -- ## Columns -------------------------------------------------------------------
+  -- res.pos[key] = { off, w }: right offset and width of a column that is shown; the name takes what is left.
+  res.pos = {}
+  res.nameRight = 8
+  local function arrangeCols()
+    local pro = A.Mode.Pro()
+    local width = content:GetWidth() or 0
+    if width <= 0 then width = 300 end
+    local k = 1 + math.max(0, S.textOffset or 0) * 0.08
+    local avail, keep = width - NAME_MIN - 12, {}
+    -- A column is as wide as its cells need, and wide enough for its header text and sort arrow.
+    local function colW(c)
+      local w = math.ceil(c.w * k)
+      if pro then w = math.max(w, math.ceil(hdr.buttons[c.key].fs:GetStringWidth()) + 16) end
+      return w
+    end
+    for p = 1, #COLS do
+      for _, c in ipairs(COLS) do
+        local w = colW(c)
+        if c.prio == p and (pro or c.ledger) and w + 2 <= avail then keep[c.key] = true; avail = avail - w - 2 end
+      end
+    end
+    local off = 6
+    local pos = {}
+    for i = #COLS, 1, -1 do
+      local c = COLS[i]
+      if keep[c.key] then
+        local w = colW(c)
+        pos[c.key] = { off = off, w = w }
+        off = off + w + 2
+      end
+    end
+    res.pos, res.nameRight = pos, off + 4
+  end
+
+  local function placeRow(row)
+    if not row.price then return end
+    for _, c in ipairs(COLS) do
+      local fs, p = row[c.key], res.pos[c.key]
+      fs:SetShown(p ~= nil and row.cellsShown == true)
+      if p then
+        fs:ClearAllPoints()
+        fs:SetPoint("RIGHT", row, "RIGHT", -p.off, 0)
+        fs:SetWidth(p.w)
+      end
+    end
+    row.name:ClearAllPoints()
+    row.name:SetPoint("LEFT", row.icon, "RIGHT", 7, 0)
+    row.name:SetPoint("RIGHT", row, "RIGHT", -res.nameRight, 0)
+  end
+
+  local function placeHeader()
+    local b = hdr.buttons.name
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", hdr, "TOPLEFT", 0, 0)
+    b:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -res.nameRight, 0)
+    for _, c in ipairs(COLS) do
+      local hb, p = hdr.buttons[c.key], res.pos[c.key]
+      hb:SetShown(p ~= nil)
+      if p then
+        hb:ClearAllPoints()
+        hb:SetPoint("TOPRIGHT", hdr, "TOPRIGHT", -p.off, 0)
+        hb:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -p.off, 0)
+        hb:SetWidth(p.w)
+      end
+    end
+  end
+
+  function res:PaintSort()
+    for key, b in pairs(hdr.buttons) do
+      local on = key == mv.sortKey
+      b.arrow:SetShown(on)
+      local col = on and C.gold or C.muted
+      b.fs:SetTextColor(col[1], col[2], col[3])
+      if on then b.arrow:SetTexCoord(0, 0.5625, mv.sortAsc and 0 or 1, mv.sortAsc and 1 or 0) end
+    end
+  end
+
+  -- ## Rows ------------------------------------------------------------------------
+  local function initRow(row, data)
+    if not row.name then
+      row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+      row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+      row.sel:SetAllPoints(); S.SelectFill(row.sel)
+      row.selBar = row:CreateTexture(nil, "ARTWORK")
+      row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0); row.selBar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+      row.selBar:SetWidth(2); S.SetColor(row.selBar, C.gold)
+      row:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+      local hl = row:GetHighlightTexture()
+      if hl then S.SetColor(hl, C.hi) end
+      row.icon = S.Icon(row, 18)
+      row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
+      row.star = star(row)
+      row.star:SetPoint("CENTER", row.icon, "TOPLEFT", 1, -1)
+      for _, c in ipairs(COLS) do row[c.key] = S.Text(row, S.FONT_SMALL, "RIGHT") end
+      row.name = S.Text(row, S.FONT_SMALL)
+      row.head = S.Label(row, "")
+      row.head:SetPoint("LEFT", row, "LEFT", 8, -4)
+      row.head:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+      row:SetScript("OnClick", function(self, button)
+        local d = self.data
+        if not d or d.kind == "header" then return end
+        if button == "RightButton" then
+          if d.kind == "item" then mv:RowMenu(d, self) end
+        else
+          mv:Select(d.key)
+        end
+      end)
+      row:SetScript("OnEnter", function(self)
+        local d = self.data
+        if not (d and d.kind == "item" and GameTooltip) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        local shown = d.itemID and pcall(GameTooltip.SetItemByID, GameTooltip, d.itemID)
+        if not shown then GameTooltip:SetText(d.displayName or d.key) end
+        GameTooltip:AddLine("Columns: price, 24h change, change over the chosen range", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine(d.pinned and "Right-click: move to a group or unwatch" or "Right-click: pin to the watchlist", 0.7, 0.7, 0.7)
+        GameTooltip:Show()
+      end)
+      row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    end
+    row.data = data
+    row:SetHeight(rowH)
+    row.icon:SetSize(math.min(18, rowH - 4), math.min(18, rowH - 4))
+    local isHeader = data.kind == "header"
+    row.cellsShown = not isHeader
+    placeRow(row)
+    local selected = not isHeader and data.key == mv.sel
+    row.sel:SetShown(selected)
+    row.selBar:SetShown(selected)
+    row.head:SetShown(isHeader)
+    row.icon:SetShown(not isHeader)
+    row.name:SetShown(not isHeader)
+    row.star:SetShown(data.kind == "item" and data.pinned == true)
+    if isHeader then
+      row.head:SetText(data.text:upper())
+    elseif data.kind == "gold" then
+      row.icon.tex:SetTexture(data.icon)
+      row.name:SetText(S.Color(data.label, "gold"))
+      local v = data.price
+      row.price:SetText(v and (data.key == M.GOLD_KEY and S.Signed(v) or U.CoinsShort(v)) or "")
+      for _, k in ipairs({ "change24", "change", "sold", "net" }) do row[k]:SetText("") end
+    else
+      row.icon:Set(data.itemID or data.link, data.name or data.displayName)
+      row.name:SetText(R.ColoredName(data, data.displayName))
+      row.price:SetText(data.price and U.CoinsShort(data.price) or S.Color("-", "dim"))
+      row.change24:SetText(R.ChangeText(data.change24))
+      row.change:SetText(R.ChangeText(data.change))
+      row.sold:SetText(data.sold and data.sold > 0 and tostring(data.sold) or S.Color("-", "dim"))
+      row.net:SetText(data.net ~= nil and S.Signed(data.net) or S.Color("-", "dim"))
+    end
+  end
+  view:SetElementInitializer("AHLedgerRowTemplate", initRow)
+  ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
+
+  -- Where the strip, the header and the list sit: toolbarH / headerOn come from the page layout.
+  function res:Arrange(toolbarH, headerOn)
+    toolbar:SetHeight(math.max(1, toolbarH))
+    toolbar:SetShown(toolbarH > 0)
+    local top = toolbarH > 0 and (toolbarH + 14) or 4
+    hdr:ClearAllPoints()
+    hdr:SetShown(headerOn)
+    local hh = headerOn and S.Metric("headerH") or 0
+    if headerOn then
+      hdr:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -top)
+      hdr:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -top)
+      hdr:SetHeight(hh)
+    end
+    content:ClearAllPoints()
+    content:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -(top + hh))
+    content:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -16, 4)
+    arrangeCols(); placeHeader()
+    scrollBox:ForEachFrame(placeRow)
+    self:PaintSort()
+  end
+  content:SetScript("OnSizeChanged", function()
+    arrangeCols(); placeHeader()
+    scrollBox:ForEachFrame(placeRow)
+  end)
+
+  S.OnRelayout(function() -- row height follows the theme and text size (Skin.RowH)
+    local h = S.RowH(ROW_H)
+    if h ~= rowH then
+      rowH = h
+      view:SetElementExtent(h)
+      if res.rows then res:SetRows(res.rows) end
+    end
+    arrangeCols(); placeHeader()
+    scrollBox:ForEachFrame(placeRow)
+  end)
+
+  function res:SetRows(rows)
+    for i, r in ipairs(rows) do r._i = i end
+    self.rows = rows
+    scrollBox:SetDataProvider(CreateDataProvider(rows),
+      ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
+  end
+
+  -- Key of the selectable row `delta` rows from the selection, held at the first and last row; the first row
+  -- when nothing in the list is selected. Nil for an empty list.
+  function res:Neighbor(delta)
+    local keys, at = {}, nil
+    for _, r in ipairs(self.rows or {}) do
+      if r.kind ~= "header" and r.key then
+        keys[#keys + 1] = r.key
+        if r.key == mv.sel then at = #keys end
+      end
+    end
+    if #keys == 0 then return nil end
+    return keys[at and math.max(1, math.min(#keys, at + delta)) or 1]
+  end
+
+  -- Scroll the row of key into view (no move when it is already visible).
+  function res:ScrollTo(key)
+    for i, r in ipairs(self.rows or {}) do
+      if r.kind ~= "header" and r.key == key then
+        if scrollBox.ScrollToElementDataIndex then pcall(scrollBox.ScrollToElementDataIndex, scrollBox, i) end
+        return
+      end
+    end
+  end
+
+  -- Repaint the selection highlight only.
+  function res:RefreshSelection()
+    scrollBox:ForEachFrame(function(row)
+      local d = row.data
+      local on = d ~= nil and d.kind ~= "header" and d.key == mv.sel
+      if row.sel then row.sel:SetShown(on); row.selBar:SetShown(on) end
+    end)
+  end
+
+  -- ## Data --------------------------------------------------------------------------
+  local function price(item)
+    return H.HomePrice(item.itemID and item.kind == "item" and item.itemID or nil, item.key)
+  end
+
+  local function rowFor(item, startT, pinnedSet)
+    local hist = H.History(item.key)
+    local change = M.HistoryChange(hist, startT)
+    local d = item
+    local p = price(item)  -- needs the original kind (plain items use the id API)
+    d.kind = "item"        -- list row kind
+    d.change = change
+    d.change24 = M.Change24h(hist)
+    d.price = p or (change and change.last) or (#hist > 0 and hist[#hist].low) or nil
+    d.pinned = pinnedSet[item.key] == true
+    return d
+  end
+
+  -- Quick filters of the Goblinomics filter pane: category, owned, sold before. Returns a predicate or nil.
+  local function filterOf(db, now)
+    local cat, owned, sold = mv.cat, mv.fOwned, mv.fSold
+    if not (cat or owned or sold) then return nil end
+    local soldBy = sold and A.ItemStats.SoldLostByItem(db, nil) or nil
+    return function(item)
+      if cat and classOf(item.itemID) ~= cat then return false end
+      if owned and not (item.itemID and A.ItemStats.Owned(db, item.itemID, now)) then return false end
+      if soldBy and soldBy.sold(item.itemID, item.name) <= 0 then return false end
+      return true
+    end
+  end
+
+  local function groupName(id)
+    for _, g in ipairs(W.Groups(settings())) do if g.id == id then return g.name end end
+  end
+
+  -- Fills sold and net (your records in the range) for the Goblinomics columns.
+  local function history(db, item, startT)
+    local St = M.ItemStats(M.ItemRecords(db, item, startT, item.name))
+    item.sold = St.soldQty > 0 and St.soldQty or nil
+    item.net = St.hasTrades and St.net or nil
+  end
+
+  function res:Build(db, now)
+    local pro = A.Mode.Pro()
+    local startT = M.StartT(range(), now)
+    local ours = self.ours
+    local s = settings()
+    local group = pro and mv:Group() or "all"
+    local all = M.Watchlist(s, db, now)
+    local pinnedSet = {}
+    for _, k in ipairs(all) do pinnedSet[k] = true end
+    local list, inGroup = all, nil
+    if group ~= "all" then
+      list = W.Items(s, group) or {}
+      inGroup = {}
+      for _, k in ipairs(list) do inGroup[tostring(k)] = true end
+    end
+    local keep = pro and filterOf(db, now) or nil
+
+    local gold = { kind = "gold", key = M.GOLD_KEY, label = "AH Gold Gains", icon = "Interface\\Icons\\INV_Misc_Coin_01" }
+    local net = M.NetSeries(scoped(db, now), startT, now, M.Day0())
+    gold.price = net[#net] and net[#net].cum or nil
+    local wallet = { kind = "gold", key = M.WALLET_KEY, label = "Your gold", icon = "Interface\\Icons\\INV_Misc_Bag_08" }
+    local ws = A.Wallet.Series(db, UI.state.char, nil, now)
+    wallet.price = ws[#ws] and ws[#ws].value or nil
+    local worth = { kind = "gold", key = M.WORTH_KEY, label = "Net worth", icon = "Interface\\Icons\\INV_Misc_Gem_Variety_01" }
+    local wn = A.Wallet.NetWorth(db, UI.state.char, nil, now)
+    worth.price = wn[#wn] and wn[#wn].value or nil
+    local rows = { gold, wallet, worth }
+
+    local items = {}
+    local function add(item)
+      if pro then history(db, item, startT) end
+      items[#items + 1] = item
+    end
+    local q = mv.query or ""
+    local searching = #q:gsub("%s", "") >= 2
+    local header
+    if searching then
+      local budget = NAME_REQUEST_BUDGET
+      local found = M.Search(q, self.oursList, H.Keys(), function(it)
+        return M.DisplayName(it, M.NameOf)
+      end, keep and SEARCH_POOL or SEARCH_LIMIT + #list, function(it)
+        if budget > 0 and it.itemID then budget = budget - 1; M.RequestName(it.itemID) end
+      end)
+      for _, it in ipairs(found) do
+        if #items >= SEARCH_LIMIT then break end
+        if not inGroup or inGroup[it.key] then
+          local copy = M.Resolve(it.key, ours)
+          copy.displayName = it.displayName
+          if not keep or keep(copy) then add(rowFor(copy, startT, pinnedSet)) end
+        end
+      end
+      header = "Search results"
+      if #items == 0 then header = inGroup and "No matches in this group (pick All watched to search every item)" or "No matches (names may still be loading)" end
+    else
+      for _, key in ipairs(list) do
+        local item = M.Resolve(key, ours)
+        if not keep or keep(item) then add(rowFor(item, startT, pinnedSet)) end
+      end
+      header = group == "all" and "Watchlist" or (groupName(group) or "Group")
+      if #items == 0 then
+        header = #list > 0 and "Nothing matches the filters" or (group == "all" and "Nothing pinned yet" or "Nothing in this group yet")
+      end
+    end
+    rows[#rows + 1] = { kind = "header", text = header }
+    if pro and mv.sortKey then sortItems(items, mv.sortKey, mv.sortAsc) end
+    for _, it in ipairs(items) do rows[#rows + 1] = it end
+    for i, r in ipairs(rows) do r._i = i end
+    return rows, #items
+  end
+
+  -- Everything the rows depend on; the rows are rebuilt only when it changes (or res:Invalidate()).
+  local function watchSig()
+    local parts = {}
+    for _, g in ipairs(W.Groups(settings())) do parts[#parts + 1] = g.id .. "=" .. table.concat(g.items, ",") end
+    return table.concat(parts, ";")
+  end
+
+  local function signature()
+    local st = UI.state
+    return table.concat({ A.Data.version, range(), watchSig(), tostring(st.char), tostring(st.house), tostring(st.ah), tostring(st.tag),
+      mv.query or "", A.Mode.Pro() and (mv:Group() .. "|" .. tostring(mv.cat) .. tostring(mv.fOwned) .. tostring(mv.fSold)
+      .. tostring(mv.sortKey) .. tostring(mv.sortAsc)) or "L", rowH }, "\031")
+  end
+
+  function res:Invalidate() self.sig = nil end
+
+  -- Rebuilds when the signature changed. Returns the number of item rows.
+  function res:Refresh()
+    if not A.DB.ready then return end
+    local sig = signature()
+    if sig == self.sig and self.rows then return self.count end
+    local db, now = A.DB.Get(), time()
+    self.ours, self.oursList = M.OurItems(db, now - now % 60)
+    local rows, n = self:Build(db, now)
+    self.sig, self.count = sig, n
+    self:SetRows(rows)
+    mv.ours, mv.oursList = self.ours, self.oursList
+    return n
+  end
+
+  return res
+end

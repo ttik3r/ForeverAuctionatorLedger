@@ -143,6 +143,16 @@ function M.TogglePin(settings, key, db, now)
   return true
 end
 
+-- Pins key into the group (an empty watchlist starts from the default list first, as TogglePin does). A key
+-- already watched moves to that group.
+function M.PinTo(settings, key, groupId, db, now)
+  local W = A.Watch
+  if #W.All(settings) == 0 then
+    for _, k in ipairs(M.DefaultWatchlist(db, now, 10)) do W.Add(settings, k) end
+  end
+  return W.Add(settings, key, groupId)
+end
+
 function M.IsPinned(list, key)
   for _, k in ipairs(list) do if k == key then return true end end
   return false

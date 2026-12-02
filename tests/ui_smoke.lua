@@ -451,7 +451,7 @@ for _, t in ipairs(A.Indicators.TOGGLES) do
   local before = A.Indicators.Config(A.DB.Get().settings)[t.key]
   click(b, t.label .. " toggle")
   check(A.Indicators.Config(A.DB.Get().settings)[t.key] == not before, t.label .. " toggle did not flip the setting")
-  check(mv.toggles[t.key].selected == not before, t.label .. " toggle did not change its selected look")
+  check(mv.detail.toggles[t.key].selected == not before, t.label .. " toggle did not change its selected look")
   tickSeconds(0.3); checkNoErrors("indicator " .. t.key)
 end
 do -- Ctrl: only this line; Shift: every line; Alt: flip the others
@@ -461,7 +461,7 @@ do -- Ctrl: only this line; Shift: every line; Alt: flip the others
   for k, v in pairs(ind()) do saved[k] = v end
   IsControlKeyDown = function() return true end
   click(visibleButton("SMA 7"), "SMA ctrl")
-  for _, t in ipairs(A.Indicators.TOGGLES) do check(ind()[t.key] == (t.key == "sma") and mv.toggles[t.key].selected == (t.key == "sma"), "ctrl-click did not leave only SMA: " .. t.key) end
+  for _, t in ipairs(A.Indicators.TOGGLES) do check(ind()[t.key] == (t.key == "sma") and mv.detail.toggles[t.key].selected == (t.key == "sma"), "ctrl-click did not leave only SMA: " .. t.key) end
   IsControlKeyDown = function() return false end
   IsShiftKeyDown = function() return true end
   click(visibleButton("BB 20"), "BB shift")
@@ -471,24 +471,24 @@ do -- Ctrl: only this line; Shift: every line; Alt: flip the others
   click(visibleButton("Supply"), "Supply alt")
   for _, t in ipairs(A.Indicators.TOGGLES) do check(ind()[t.key] == (t.key == "supply"), "alt-click did not flip " .. t.key) end
   IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = oldShift, oldCtrl, oldAlt
-  for k, v in pairs(saved) do ind()[k] = v; if mv.toggles[k] then mv.toggles[k]:SetSelected(v) end end
-  mv:RefreshChart()
+  for k, v in pairs(saved) do ind()[k] = v; if mv.detail.toggles[k] then mv.detail.toggles[k]:SetSelected(v) end end
+  mv.detail:Refresh()
   tickSeconds(0.3); checkNoErrors("indicator modifiers")
 end
 do
   local ind = A.Indicators.Config(A.DB.Get().settings)
   check(ind.bb and ind.sma and ind.ema and ind.supply and not ind.ref, "indicator settings after toggling every button")
-  local spec = mv.chart.spec
+  local spec = mv.detail.chart.spec
   check(spec.price and spec.price.lines and #spec.price.lines == 2, "SMA and EMA lines missing from the chart spec")
   check(spec.price and spec.price.refs and #spec.price.refs == 0, "reference lines should be off")
   check(spec.bars and spec.bars.mode == "supply", "supply bars missing from the chart spec")
   click(visibleButton("Hist / Mkt"), "Hist / Mkt toggle")
-  check(#mv.chart.spec.price.refs >= 1, "Hist / Mkt reference lines missing")
+  check(#mv.detail.chart.spec.price.refs >= 1, "Hist / Mkt reference lines missing")
   tickSeconds(0.3); checkNoErrors("indicator refs")
   for _, t in ipairs(A.Indicators.TOGGLES) do
     if t.key ~= "ref" then click(visibleButton(t.label), t.label .. " toggle off") end
   end
-  check(mv.chart.spec.bars.mode == "stack", "volume bars did not come back")
+  check(mv.detail.chart.spec.bars.mode == "stack", "volume bars did not come back")
   -- band, indicator lines, reference tags and supply bars drawn from a synthetic spec
   local pp, band, ln = {}, {}, {}
   for d = 1, 30 do
@@ -499,7 +499,7 @@ do
   local sup = {}
   for d = 1, 30 do sup[d] = { day = d, a = d, up = d % 2 == 0 } end
   local before = #PG.drawList()
-  mv.chart:SetData({ xmin = 1, xmax = 30, points = pp, formatX = tostring,
+  mv.detail.chart:SetData({ xmin = 1, xmax = 30, points = pp, formatX = tostring,
     price = { mode = "line", ymin = 90, ymax = 150, ticks = { 100, 120, 140 }, format = tostring, pts = pp,
       band = band, lines = { { key = "orange", pts = ln } }, refs = { { label = "Hist", v = 125, key = "green" }, { label = "Mkt", v = 118, key = "gold" } } },
     bars = { mode = "supply", ymin = 0, ymax = 30, pts = sup, labels = { "30", "0" }, title = "Supply: 30" } })
@@ -508,7 +508,7 @@ do
   local ct = visibleTexts()
   check(ct:find("Hist 125", 1, true) and ct:find("Mkt 118", 1, true), "reference tags not drawn")
   check(ct:find("Supply: 30", 1, true), "supply label not drawn")
-  mv:RefreshChart()
+  mv.detail:Refresh()
 end
 local gold = rowWhere(function(d) return d.kind == "gold" end)
 click(gold, "AH Gold Gains row")
@@ -2880,6 +2880,389 @@ do
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
   sset.goldTab = nil
   goTo("Ledger", "ledger")
+end
+
+-- Market panes (AHL-88, AHL-92): filters + watch groups | sortable results | detail in Goblinomics, two panes in Ledger
+-- mode; the filters fold into a menu in a narrow window; groups change only through A.Watch.
+do
+  local Sk = A.UI.Skin
+  local sset = A.DB.Get().settings
+  local Wt = A.Watch
+  local R = A.UI.MarketRow
+  A.Mode.Set(true); tickSeconds(0.2)
+  local w0, h0 = win:GetSize()
+  win:Show()
+  goTo("Market", "market")
+  local mv = view.pages.market
+  local res, det = mv.results, mv.detail
+  local function reset()
+    mv.searchBox:SetText(""); mv.query = ""; sset.marketQuery = nil
+    mv:SetGroup("all"); mv.cat, mv.fOwned, mv.fSold, mv.sortKey = nil, false, false, nil
+    sset.marketCat, sset.marketOwned, sset.marketSold, sset.marketSort = nil, nil, nil, nil
+    mv:Refresh(); tickSeconds(0.2)
+  end
+  reset()
+  local function items() local out = {}; for _, r in ipairs(res.rows or {}) do if r.kind == "item" then out[#out + 1] = r end end; return out end
+  local function boxName(fr) return fr._cname == "Button" and textOf(fr) or fr._cname or "a box" end
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
+
+  -- three panes with dummy data
+  check(mv:Layout() == "wide", "Market should use three panes at the default size, got " .. tostring(mv:Layout()))
+  check(visible(mv.filters) and visible(res.frame) and visible(det.frame), "a Market pane is hidden")
+  check(visible(mv.searchBox) and mv.searchBox:GetParent() == mv.filters, "the search box belongs in the filters pane")
+  check(#items() >= 5, "the results pane lists no items")
+  check(visible(res.header) and visible(res.header.buttons.price) and visible(res.header.buttons.net), "no sort header with Sold and Net columns")
+  check(#visibleTexts() > 0 and (visibleTexts():find("Market value", 1, true) or visibleTexts():find("no price", 1, true)), "the detail pane draws nothing")
+  check(rowWhere(function(d) return d.id == "all" end) and rowWhere(function(d) return d.id == Wt.UNGROUPED end), "the group list lacks All watched or Ungrouped")
+  local total = #items()
+  check(mv.groupRows[1].name == "All watched" and mv.groupRows[1].count == total, "All watched should count the watchlist")
+
+  -- create a group through the popup: A.Watch.Create, the settings and the group list follow
+  local shown, created = nil, 0
+  local realShow, realCreate = StaticPopup_Show, Wt.Create
+  StaticPopup_Show = function(which, a, b, data) shown = { which = which, data = data } end
+  Wt.Create = function(...) created = created + 1; return realCreate(...) end
+  local function box(text) return { editBox = { GetText = function() return text end } } end
+  click(mv.buttons.new, "New group button")
+  check(shown and shown.which == "AHLEDGER_NEW_GROUP", "New group did not open its popup")
+  StaticPopupDialogs[shown.which].OnAccept(box("Raid prep"), shown.data)
+  local gid = Wt.Find(sset, "Raid prep")
+  check(created == 1 and gid, "the new group did not go through A.Watch.Create")
+  check(sset.watchGroups[#sset.watchGroups].name == "Raid prep" and sset.watchGroups[#sset.watchGroups].id == gid, "settings.watchGroups lacks the new group")
+  check(mv:Group() == gid and sset.marketGroup == gid, "the new group should open and persist")
+  tickSeconds(0.3); checkNoErrors("new group")
+  check(rowWhere(function(d) return d.id == gid and d.name == "Raid prep" and d.count == 0 end), "the group list lacks Raid prep")
+  check(#items() == 0 and (visibleTexts():find("NOTHING IN THIS GROUP YET", 1, true)), "an empty group should say so")
+  -- a name that is taken is refused with a message
+  local before = #sset.watchGroups
+  StaticPopupDialogs["AHLEDGER_NEW_GROUP"].OnAccept(box("raid PREP"), { mv = mv })
+  check(#sset.watchGroups == before, "a duplicate group name was accepted")
+
+  -- right-click Move to group
+  click(rowWhere(function(d) return d.id == "all" end), "All watched row")
+  tickSeconds(0.2)
+  local first = items()[1]
+  local firstRow = rowWhere(function(d) return d == first end)
+  check(firstRow, "no row for the first item")
+  local moveKey = first.key
+  PG.clickFrame(firstRow, 2); tickSeconds(0.1)
+  check(PG.menu and PG.menu:IsShown(), "right-click on a row opened no menu")
+  local entries = {}
+  for _, r in ipairs(PG.menu._rows) do if r:IsShown() then entries[#entries + 1] = r end end
+  check(menuEntry(entries, "Move to group") or menuEntry(entries, "Pin to group"), "the row menu lacks Move to group")
+  check(menuEntry(entries, "Unwatch") or menuEntry(entries, "Pin to watchlist"), "the row menu lacks Unwatch / Pin")
+  click(menuEntry(entries, "Raid prep"), "Raid prep in the row menu")
+  tickSeconds(0.2); checkNoErrors("move to group")
+  check(Wt.GroupOf(sset, moveKey) == gid, "Move to group did not put the item in Raid prep")
+  -- selecting the group filters the results
+  click(rowWhere(function(d) return d.id == gid end), "Raid prep group row")
+  tickSeconds(0.2)
+  check(mv:Group() == gid and #items() == 1 and items()[1].key == moveKey, "the Raid prep group should list just the moved item, has " .. #items())
+  check(visibleTexts():find("RAID PREP", 1, true), "the group's name should head the list")
+  click(rowWhere(function(d) return d.id == "all" end), "All watched row (again)")
+  tickSeconds(0.2)
+  check(#items() == total, "All watched should list the whole watchlist again, " .. #items() .. " vs " .. total)
+  check(rowWhere(function(d) return d.id == gid and d.count == 1 end), "the group count should be 1")
+  -- search inside a group is limited to it
+  click(rowWhere(function(d) return d.id == gid end), "Raid prep (search)")
+  mv.searchBox:SetText("a"); mv.searchBox:SetText("cloth"); tickSeconds(0.3)
+  local inGroup = 0
+  for _, r in ipairs(items()) do if Wt.GroupOf(sset, r.key) ~= gid then inGroup = inGroup + 1 end end
+  check(inGroup == 0, "a search in a group listed items outside it")
+  mv.searchBox:SetText(""); tickSeconds(0.2)
+
+  -- rename and delete through the popups
+  local renamed = 0
+  local realRename, realDelete = Wt.Rename, Wt.Delete
+  Wt.Rename = function(...) renamed = renamed + 1; return realRename(...) end
+  local deleted = 0
+  Wt.Delete = function(...) deleted = deleted + 1; return realDelete(...) end
+  check(mv.buttons.rename:IsEnabled() and mv.buttons.delete:IsEnabled(), "Rename and Delete should work on a user group")
+  click(mv.buttons.rename, "Rename button")
+  check(shown.which == "AHLEDGER_RENAME_GROUP" and shown.data.id == gid, "Rename did not open its popup for the group")
+  StaticPopupDialogs[shown.which].OnAccept(box("Raid gear"), shown.data)
+  check(renamed == 1 and Wt.Find(sset, "Raid gear") == gid and not Wt.Find(sset, "Raid prep"), "rename did not go through A.Watch.Rename")
+  tickSeconds(0.3)
+  check(rowWhere(function(d) return d.id == gid and d.name == "Raid gear" end), "the group list should show the new name")
+  click(mv.buttons.delete, "Delete button")
+  check(shown.which == "AHLEDGER_DELETE_GROUP" and shown.data.id == gid, "Delete did not open its popup")
+  StaticPopupDialogs[shown.which].OnAccept(nil, shown.data)
+  check(deleted == 1 and not Wt.Find(sset, "Raid gear"), "delete did not go through A.Watch.Delete")
+  check(Wt.GroupOf(sset, moveKey) == Wt.UNGROUPED, "the deleted group's item should land in Ungrouped")
+  check(mv:Group() == "all" and sset.marketGroup == nil, "deleting the open group should return to All watched")
+  tickSeconds(0.3); checkNoErrors("rename and delete")
+  click(rowWhere(function(d) return d.id == Wt.UNGROUPED end), "Ungrouped row")
+  check(not mv.buttons.rename:IsEnabled() and not mv.buttons.delete:IsEnabled(), "Ungrouped cannot be renamed or deleted")
+  Wt.Rename, Wt.Delete, Wt.Create, StaticPopup_Show = realRename, realDelete, realCreate, realShow
+  click(rowWhere(function(d) return d.id == "all" end), "All watched row (third)")
+  tickSeconds(0.2)
+
+  -- Unwatch from the row menu
+  local victim = items()[2]
+  PG.clickFrame(rowWhere(function(d) return d == victim end), 2); tickSeconds(0.1)
+  entries = {}
+  for _, r in ipairs(PG.menu._rows) do if r:IsShown() then entries[#entries + 1] = r end end
+  click(menuEntry(entries, "Unwatch"), "Unwatch"); tickSeconds(0.2)
+  check(not Wt.GroupOf(sset, victim.key), "Unwatch left the item on a watchlist")
+  check(#items() == total - 1, "the unwatched item should leave the list")
+  A.Market.TogglePin(sset, victim.key, A.DB.Get(), time()); mv:Refresh()
+
+  -- sort by a column: descending, ascending, then the list order back
+  local function keys() local out = {}; for i, r in ipairs(items()) do out[i] = r.key end; return table.concat(out, ",") end
+  local natural = keys()
+  click(res.header.buttons.price, "Price header"); tickSeconds(0.2)
+  local prev, ok = math.huge, true
+  for _, r in ipairs(items()) do if (r.price or 0) > prev then ok = false end; prev = r.price or 0 end
+  check(ok and mv.sortKey == "price" and not mv.sortAsc and sset.marketSort == "price", "Price should sort high to low")
+  click(res.header.buttons.price, "Price header (again)"); tickSeconds(0.2)
+  prev, ok = -1, true
+  for _, r in ipairs(items()) do if (r.price or 0) < prev then ok = false end; prev = r.price or 0 end
+  check(ok and mv.sortAsc, "Price should then sort low to high")
+  click(res.header.buttons.price, "Price header (third)"); tickSeconds(0.2)
+  check(mv.sortKey == nil and keys() == natural, "a third click should restore the list order")
+  for _, key in ipairs({ "name", "change24", "change", "sold", "net" }) do
+    if visible(res.header.buttons[key]) then
+      click(res.header.buttons[key], key .. " header"); tickSeconds(0.1); checkNoErrors("sort " .. key)
+      check(mv.sortKey == key, "the " .. key .. " header did not sort")
+    end
+  end
+  click(res.header.buttons.name, "Item header (cycle)"); click(res.header.buttons.name, "Item header (cycle 2)")
+  mv.sortKey = nil; mv:Refresh()
+
+  -- category and quick filters
+  local all = #items()
+  click(mv.buttons.category, "Category button")
+  local ce = {}
+  for _, r in ipairs(PG.menu._rows) do if r:IsShown() then ce[#ce + 1] = r end end
+  click(menuEntry(ce, "Consumables"), "Consumables category"); tickSeconds(0.2)
+  local cons = items()
+  check(mv.cat == 0 and sset.marketCat == 0, "the category was not saved")
+  check(#cons < all, "a category should narrow the list")
+  for _, r in ipairs(cons) do check(R.ClassOf(r.itemID) == 0, "a non-consumable passed the category filter: " .. tostring(r.key)) end
+  check(mv.buttons.category:GetText():find("Consumables", 1, true), "the category button should name the category")
+  mv:SetFilter("cat", nil)
+  click(mv.buttons.sold, "Sold before check"); tickSeconds(0.2)
+  check(mv.fSold and sset.marketSold == true, "Sold before was not saved")
+  local sbl = A.ItemStats.SoldLostByItem(A.DB.Get(), nil)
+  for _, r in ipairs(items()) do check(sbl.sold(r.itemID, r.name) > 0, "Sold before listed an item never sold: " .. tostring(r.key)) end
+  click(mv.buttons.sold, "Sold before check (off)")
+  click(mv.buttons.owned, "Owned check"); tickSeconds(0.2); checkNoErrors("owned filter")
+  check(mv.fOwned and sset.marketOwned == true, "Owned was not saved")
+  click(mv.buttons.owned, "Owned check (off)"); tickSeconds(0.2)
+  check(#items() == all, "turning the filters off should restore the list")
+
+  -- results are built once, not per frame: idle ticks, a selection change and a repeat refresh rebuild nothing
+  do
+    local builds, realBuild = 0, res.Build
+    res.Build = function(...) builds = builds + 1; return realBuild(...) end
+    tickSeconds(1.5); mv:Refresh(); mv:Refresh()
+    local other = items()[3]
+    mv:Select(other.key); tickSeconds(0.3)
+    check(builds == 0, "the results were rebuilt " .. builds .. "x without a change")
+    mv.searchBox:SetText("wool"); tickSeconds(0.3)
+    check(builds >= 1, "a new query should rebuild the results")
+    res.Build = realBuild
+    mv.searchBox:SetText(""); tickSeconds(0.2)
+  end
+
+  -- keyboard: Up / Down move the selection, Enter opens it; never while an edit box has the keyboard or the
+  -- mouse is elsewhere
+  do
+    local function key(k) mv.frame:GetScript("OnKeyDown")(mv.frame, k) end
+    local cx, cy = mv.frame:GetCenter()
+    PG.mouseMove(cx, PG.SH - cy)
+    local list = items()
+    mv:Select(list[1].key); tickSeconds(0.1)
+    key("DOWN")
+    check(mv.sel == list[2].key and sset.marketSel == list[2].key, "Down should select the next item, selected " .. tostring(mv.sel))
+    key("DOWN"); key("UP")
+    check(mv.sel == list[2].key, "Up should step back")
+    for _ = 1, #list + 6 do key("UP") end
+    check(mv.sel == A.Market.GOLD_KEY, "Up should climb through the gold rows and stop at the top, selected " .. tostring(mv.sel))
+    for _ = 1, 3 do key("DOWN") end
+    check(mv.sel == list[1].key, "Down from the third gold row should reach the first item")
+    for _ = 1, #list + 2 do key("DOWN") end
+    check(mv.sel == list[#list].key, "Down at the last item should stay on it")
+    tickSeconds(0.2); checkNoErrors("market keys")
+    local f1 = rowWhere(function(d) return d.key == mv.sel end)
+    check(f1 and f1:IsVisible() and (rect(f1)[2] >= rect(res.content)[2] - 1), "the keyboard selection should be scrolled into view")
+    mv:Select(list[2].key)
+    key("ENTER")
+    check(mv.sel == list[2].key, "Enter should keep the selection open")
+    -- typing: the page does not take the keys
+    click(mv.searchBox.edit, "search box")
+    key("DOWN")
+    check(mv.sel == list[2].key, "Down moved the selection while the search box had the keyboard")
+    -- Enter in the search box opens the first result and gives the keyboard back
+    mv.searchBox:SetText("cloth"); tickSeconds(0.2)
+    local firstHit
+    for _, r in ipairs(items()) do firstHit = r.key; break end
+    PG.key("Enter"); tickSeconds(0.1)
+    check(firstHit and mv.sel == firstHit and PG.focus == nil, "Enter in the search box should open the first result and release the keyboard")
+    mv.searchBox:SetText(""); tickSeconds(0.2)
+    -- the mouse is somewhere else: the keys go to the game
+    PG.mouseMove(2, 2)
+    local before = mv.sel
+    key("DOWN")
+    check(mv.sel == before, "Down moved the selection with the mouse off the page")
+    PG.mouseMove(cx, PG.SH - cy)
+  end
+
+  -- Shift-click on an item link (bags, chat) opens Market on it while the window is open
+  do
+    local link = "|cff1eff00|Hitem:2592::::::::60:::::|h[Wool Cloth]|h|r"
+    local shift = false
+    local realShift, realActive = IsShiftKeyDown, ChatEdit_GetActiveWindow
+    IsShiftKeyDown = function() return shift end
+    goTo("Ledger", "ledger"); mv:Select("2589")
+    HandleModifiedItemClick(link)
+    check(view.page == "ledger" and mv.sel == "2589", "a link click without Shift should not open Market")
+    shift = true
+    ChatEdit_GetActiveWindow = function() return {} end
+    HandleModifiedItemClick(link)
+    check(view.page == "ledger", "with a chat box open the link belongs to the chat")
+    ChatEdit_GetActiveWindow = realActive
+    HandleModifiedItemClick("|cff71d5ff|Hspell:2550|h[Cooking]|h|r")
+    check(view.page == "ledger", "a link that is not an item should not open Market")
+    win:Hide()
+    HandleModifiedItemClick(link)
+    check(view.page == "ledger" and mv.sel == "2589", "a link click with the window closed should do nothing")
+    win:Show()
+    HandleModifiedItemClick(link); tickSeconds(0.3); checkNoErrors("link click")
+    check(view.page == "market" and mv.sel == "2592", "Shift-click on an item link should open Market on it, page " .. tostring(view.page) .. " sel " .. tostring(mv.sel))
+    HandleModifiedItemClick(nil)
+    IsShiftKeyDown = realShift
+  end
+
+  -- Ledger mode: two panes, flat watchlist, no filters or sort header; the selection survives the switch
+  mv:Select(items()[1].key)
+  local selBefore = mv.sel
+  A.Mode.Set(false); tickSeconds(0.3); checkNoErrors("market ledger mode")
+  check(mv:Layout() == "ledger" and not visible(mv.filters) and not visible(res.header), "Ledger mode should show two panes")
+  check(visible(res.frame) and visible(det.frame) and visible(mv.searchBox) and mv.searchBox:GetParent() == res.toolbar, "Ledger mode lost a pane")
+  check(mv.sel == selBefore, "the selection changed with the mode")
+  check(not visible(res.header.buttons.sold) and not visible(res.header.buttons.net), "Ledger mode shows Sold and Net")
+  check(#items() == total, "Ledger mode lists the flat watchlist")
+  sset.marketGroup = nil
+  -- the Ledger page search opens Market on the first match in both modes
+  for _, mode in ipairs({ false, true }) do
+    A.Mode.Set(mode); tickSeconds(0.2)
+    goTo("Ledger", "ledger")
+    local lp = view.pages.ledger
+    click(lp.searchBox.edit, "ledger search box")
+    for ch in ("Linen"):gmatch(".") do PG.char(ch) end
+    PG.key("Enter"); tickSeconds(0.4); checkNoErrors("ledger search to market")
+    check(view.page == "market" and mv.sel == "2589" and mv.query == "Linen", "the Ledger search did not open Market on Linen Cloth (pro=" .. tostring(mode) .. ")")
+    reset()
+  end
+  mv:Select(selBefore)
+
+  -- no overlaps at the default size and at 820x470 with text 15, Stone and Terminal, both modes
+  local function regions()
+    local rs = { mv.filters, res.frame, det.frame }
+    return rs
+  end
+  local function noOverlap(list, where)
+    local rs = {}
+    for _, fr in ipairs(list) do
+      if visible(fr) then rs[#rs + 1] = { f = fr, r = rect(fr) } end
+    end
+    for i = 1, #rs do for j = i + 1, #rs do
+      check(not (rs[i].r and rs[j].r and overlaps(rs[i].r, rs[j].r)), "market " .. where .. ": " .. boxName(rs[i].f) .. " overlaps " .. boxName(rs[j].f))
+    end end
+    return rs
+  end
+  local function checkPage(where)
+    local page = rect(mv.frame)
+    local panes = noOverlap(regions(), where .. " panes")
+    for _, p in ipairs(panes) do check(p.r and inside(p.r, page, 2), "market " .. where .. ": " .. boxName(p.f) .. " leaves the page") end
+    local function group(name, list, within)
+      local rs = noOverlap(list, where .. " " .. name)
+      local box = rect(within)
+      for _, p in ipairs(rs) do check(p.r and box and inside(p.r, box, 2), "market " .. where .. ": " .. boxName(p.f) .. " leaves the " .. name) end
+    end
+    if mv:Layout() == "wide" then
+      local l = { mv.searchBox, mv.groupList, mv.buttons.new, mv.buttons.rename, mv.buttons.delete, mv.buttons.category, mv.buttons.owned, mv.buttons.sold }
+      group("filters pane", l, mv.filters)
+    else
+      group("results strip", { mv.searchBox, mv.filtersButton }, res.frame)
+    end
+    if A.Mode.Pro() then
+      local hb = {}
+      for _, c in ipairs({ "name", "price", "change24", "change", "sold", "net" }) do hb[#hb + 1] = res.header.buttons[c] end
+      group("sort header", hb, res.frame)
+    end
+    -- the Hist / Mkt tags on the chart's right axis keep a text line apart
+    local _, fsize = Sk.Fonts.label:GetFont()
+    local sel0 = mv.sel
+    for i = 1, 5 do
+      local it = items()[i]
+      if it then
+        mv:Select(it.key)
+        local hist, mkt
+        for _, r in ipairs({ det.chart.canvas:GetRegions() }) do
+          local txt = r._cname == "FontString" and r:IsShown() and r:GetText()
+          if txt and txt:find("^Hist") then hist = select(2, r:GetCenter()) end
+          if txt and txt:find("^Mkt") then mkt = select(2, r:GetCenter()) end
+        end
+        check(not (hist and mkt) or math.abs(hist - mkt) >= math.ceil(fsize) + 1, "market " .. where .. ": the Hist and Mkt tags crowd each other on " .. tostring(it.key))
+      end
+    end
+    mv:Select(sel0)
+    local dl = { det.modeButton, det.pinButton, det.footer }
+    for _, b in pairs(det.toggles) do dl[#dl + 1] = b end
+    group("detail pane", dl, det.frame)
+  end
+  Sk.ApplyTextSize(0)
+  for _, skin in ipairs({ "stone", "terminal" }) do
+    Sk.SetTheme(skin)
+    for _, pro in ipairs({ true, false }) do
+      A.Mode.Set(pro); win:SetSize(w0, h0); tickSeconds(0.4); checkNoErrors("market " .. skin)
+      check(visible(det.footer), "no footer")
+      checkPage(skin .. " default " .. (pro and "pro" or "ledger"))
+    end
+  end
+  Sk.ApplyTextSize(3)
+  for _, skin in ipairs({ "stone", "terminal" }) do
+    Sk.SetTheme(skin)
+    for _, pro in ipairs({ true, false }) do
+      A.Mode.Set(pro); win:SetSize(820, 470); tickSeconds(0.4); checkNoErrors("market narrow " .. skin)
+      local where = skin .. " 820x470 text 15 " .. (pro and "pro" or "ledger")
+      check(mv:Layout() == (pro and "narrow" or "ledger"), where .. ": layout " .. tostring(mv:Layout()))
+      if pro then
+        check(not visible(mv.filters) and visible(mv.filtersButton), where .. ": the filters should fold into the Filters button")
+        -- the menu holds the groups, the category and the quick filters
+        local fe = openMenu(mv.filtersButton, where .. " Filters menu")
+        check(menuEntry(fe, "All watched (" .. total .. ")") and menuEntry(fe, "Ungrouped (0)") or menuEntry(fe, "Ungrouped (" .. #Wt.Items(sset, Wt.UNGROUPED) .. ")"), where .. ": the Filters menu lacks the groups")
+        check(menuEntry(fe, "Consumables") and menuEntry(fe, "Owned") and menuEntry(fe, "Sold before") and menuEntry(fe, "New group..."), where .. ": the Filters menu lacks the filters")
+        click(menuEntry(fe, "Ungrouped (" .. #Wt.Items(sset, Wt.UNGROUPED) .. ")") or menuEntry(fe, "Ungrouped (0)"), "Ungrouped in the Filters menu")
+        check(mv:Group() == Wt.UNGROUPED and mv.filtersButton:GetText() == "Filters (1)", where .. ": a group chosen in the menu should count in the button")
+        reset()
+      end
+      check(#items() >= 1, where .. ": no results")
+      checkPage(where)
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); A.Mode.Set(true); tickSeconds(0.3)
+
+  -- persistence across a rebuild: group, search and selection
+  mv:SetGroup(Wt.UNGROUPED)
+  mv.searchBox:SetText("cloth"); mv:Select("2592"); tickSeconds(0.3)
+  check(sset.marketGroup == Wt.UNGROUPED and sset.marketQuery == "cloth" and sset.marketSel == "2592", "the group, search and selection are not saved")
+  local v2 = A.UI.CreateLedgerView(UIParent, {})
+  v2.frame:SetSize(900, 500); v2.frame:SetPoint("CENTER"); v2.frame:Show(); v2:SetPage("market"); tickSeconds(0.3)
+  local m2 = v2.pages.market
+  check(m2.query == "cloth" and m2.searchBox:GetText() == "cloth", "the search did not survive a rebuild")
+  check(m2:Group() == Wt.UNGROUPED, "the group did not survive a rebuild")
+  check(m2.sel == "2592", "the selection did not survive a rebuild")
+  check(m2.results.rows and #m2.results.rows > 3, "the rebuilt page lists nothing")
+  v2.frame:Hide(); table.remove(A.UI.views)
+  mv:SetGroup("all"); mv.searchBox:SetText(""); tickSeconds(0.2)
+  win:SetSize(w0, h0)
+  goTo("Ledger", "ledger")
+  A.Mode.Set(true)
 end
 
 -- report
