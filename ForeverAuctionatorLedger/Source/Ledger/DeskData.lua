@@ -1,4 +1,4 @@
--- Numbers for the Desk page (UI/DeskPage.lua), kept pure so they can be tested offline:
+-- Numbers for the Ledger page (UI/LedgerPage.lua), kept pure so they can be tested offline:
 -- Today / Week / range tiles with the change against the previous period, since last login, the
 -- profit waterfall, winners and losers, the gold goal and the chart verdict.
 local A = AHLedger

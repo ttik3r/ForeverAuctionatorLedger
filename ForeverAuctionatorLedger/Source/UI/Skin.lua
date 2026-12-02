@@ -45,7 +45,7 @@ end
 -- leaves room for the portrait when the theme shows one. rowH nil: list rows keep their own heights.
 S.LAYOUT = {
   winPad = 12, winBottom = 12, titleH = 24, navH = 32, navGap = 8, tabPad = 28,
-  headerH = 24, kpiH = 74, desk = "classic",
+  headerH = 24, kpiH = 74,
 }
 
 function S.Metric(key)
@@ -587,6 +587,26 @@ local function applyKpi(t)
 end
 
 -- tile:Set(label, valueText, subText, accentColourName)
+-- Line height of a font object (the engine's 1.2 line spacing of its size).
+local function lineH(font)
+  local _, size = font:GetFont()
+  return math.ceil((size or 12) * 1.2)
+end
+
+-- Label, value and sub line stack top to bottom: KPI_PAD (top, bottom, gap) for a stock tile and a short one.
+local KPI_PAD = { full = { 8, 8, 2 }, short = { 6, 5, 1 } }
+local function kpiNeed(pad) return pad[1] + lineH(S.Fonts.label) + pad[3] + lineH(S.Fonts.big) + pad[3] + lineH(S.Fonts.label) + pad[2] end
+
+-- Tile height that fits the text at the current text size: the theme's kpiH, taller when a bigger text size needs it.
+function S.KpiHeight()
+  local base = S.Metric("kpiH")
+  if base < 70 then
+    local need = kpiNeed(KPI_PAD.short)
+    if need < 70 then return math.max(base, need) end
+  end
+  return math.max(base, kpiNeed(KPI_PAD.full))
+end
+
 function S.Kpi(parent)
   local t = S.Panel(parent)
   t.accent = t:CreateTexture(nil, "ARTWORK")
@@ -599,14 +619,15 @@ function S.Kpi(parent)
   t.sub = S.Text(t, S.FONT_LABEL, "LEFT", C.muted)
   local function place() -- tighter insets on a short tile (layout.kpiH)
     local short = (t:GetHeight() or 0) > 0 and t:GetHeight() < 70
+    local top, bottom, gap = unpack(short and KPI_PAD.short or KPI_PAD.full)
     t.label:ClearAllPoints()
-    t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 12, short and -6 or -8)
+    t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -top)
     t.label:SetPoint("RIGHT", t, "RIGHT", -8, 0)
     t.value:ClearAllPoints()
-    t.value:SetPoint("TOPLEFT", t, "TOPLEFT", 12, short and -19 or -22)
+    t.value:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -(top + lineH(S.Fonts.label) + gap))
     t.value:SetPoint("RIGHT", t, "RIGHT", -8, 0)
     t.sub:ClearAllPoints()
-    t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 12, short and 5 or 8)
+    t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 12, bottom)
     t.sub:SetPoint("RIGHT", t, "RIGHT", -8, 0)
   end
   place()

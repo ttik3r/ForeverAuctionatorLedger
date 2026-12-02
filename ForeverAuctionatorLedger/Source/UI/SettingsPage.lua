@@ -203,7 +203,7 @@ local function buildSections(add)
     local goalNote = b:text("", S.FONT_SMALL, 2, CONTENT_W - 4, C.muted)
     b.reg(function()
       local g = st().goldGoal
-      goalNote:SetText("Gold goal on the Desk: " .. (g and A.Util.Money(g) or "not set") .. ". Also /ahl goal <gold|clear>.")
+      goalNote:SetText("Gold goal on the Ledger page: " .. (g and A.Util.Money(g) or "not set") .. ". Also /ahl goal <gold|clear>.")
     end)
     b.y = b.y - 30
     b:button("Set gold goal...", function() StaticPopup_Show("AHLEDGER_SET_GOAL") end)

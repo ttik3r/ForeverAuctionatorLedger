@@ -192,7 +192,7 @@ if StaticPopupDialogs then
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
 
-  -- Gold goal for the Desk bar. Empty text or "clear" removes it.
+  -- Gold goal bar of the Ledger page (Details). Empty text or "clear" removes it.
   StaticPopupDialogs["AHLEDGER_SET_GOAL"] = {
     text = "Gold goal (for example 500000 for 500,000 gold, or 12g 5s). Leave empty to clear it.",
     button1 = ACCEPT or "Accept",
