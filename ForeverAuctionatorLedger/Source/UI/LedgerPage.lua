@@ -143,6 +143,13 @@ function UI.CreateLedgerPage(parent, ctx)
   local chartPanel = S.Panel(det, { title = "Profit curve" })
   local side = S.Panel(det, { title = "Since last login" })
 
+  -- Profession cooldowns (AHL-68): one row per cooldown across characters; the panel is hidden with none
+  local cdPanel = S.Panel(det, { title = "Cooldowns" })
+  local CD_ROWS = 6
+  local cdRows = {}
+  for i = 1, CD_ROWS do cdRows[i] = S.Text(cdPanel, S.FONT_SMALL, "LEFT") end
+  local cdShown = 0
+
   -- Net worth per character (Wallet.PerChar: the last point of the Market "Net worth" series).
   local wrows, worthData = {}, {}
   local WROWS = 12
@@ -384,8 +391,16 @@ function UI.CreateLedgerPage(parent, ctx)
       place(side, WORTH_W + GAP, lowY, W - WORTH_W - GAP, lowH, det)
       placeRows(wrows, worthPanel, 26, wh)
       for c = 1, 2 do placeRows(wlRows[c], wlCol[c], 16, lh, 0) end
-      place(det, 0, dy, W, lowY + lowH)
-      bottom = dy + lowY + lowH
+      local blockH = lowY + lowH
+      if cdShown > 0 then
+        local cdY = blockH + GAP
+        local cdH = 26 + cdShown * lh + 8
+        place(cdPanel, 0, cdY, W, cdH, det)
+        placeRows(cdRows, cdPanel, 26, lh, 8)
+        blockH = cdY + cdH
+      end
+      place(det, 0, dy, W, blockH)
+      bottom = dy + blockH
     end
     content:SetSize(W, math.max(H, bottom))
     scroll:SetVerticalScroll(open and math.min(scroll:GetVerticalScroll() or 0, scroll:GetVerticalScrollRange() or 0) or 0)
@@ -518,6 +533,20 @@ function UI.CreateLedgerPage(parent, ctx)
         end
       end
     end
+
+    -- Profession cooldowns (AHL-68): ready first, then the soonest; every character
+    local CDL = A.Cooldowns.List(db, now)
+    for i, r in ipairs(cdRows) do
+      local d = CDL[i]
+      r:SetShown(d ~= nil)
+      if d then
+        local left = d.ready and S.Color("ready", "green") or S.Color(A.Cooldowns.Left(d.readyAt - now), "muted")
+        r:SetText(tostring(d.name) .. " - " .. d.char .. " - " .. left)
+      end
+    end
+    local n = math.min(#CDL, CD_ROWS)
+    cdPanel:SetShown(n > 0)
+    if n ~= cdShown then cdShown = n; arrange() end
   end
 
   function renderRecent(now)

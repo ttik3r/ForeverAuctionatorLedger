@@ -264,6 +264,9 @@ local function buildSections(add)
       function() return st().debug == true end, function(v) st().debug = v and true or false end)
     b:check("Answer !pc price checks in chat (whispers, party and raid; /ahl pc on | off)",
       function() return A.PriceCheck.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
+    b:check("Tell me when a profession cooldown is ready (once at login)",
+      function() return A.Cooldowns.NoticeOn(st()) end,
+      function(v) if v then st().cooldownNotice = nil else st().cooldownNotice = false end end)
   end)
 
   -- Integrations ----------------------------------------------------------------

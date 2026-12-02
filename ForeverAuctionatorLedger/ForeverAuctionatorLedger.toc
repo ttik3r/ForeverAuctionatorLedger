@@ -50,6 +50,7 @@ Source/Ledger/Outcomes.lua
 Source/Ledger/PanelHints.lua
 Source/Ledger/Phases.lua
 Source/Ledger/PriceCheck.lua
+Source/Ledger/Cooldowns.lua
 Source/Ledger/Capture.lua
 Source/Ledger/CraftLoop.lua
 Source/Ledger/Results.lua
