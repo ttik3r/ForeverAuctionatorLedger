@@ -22,6 +22,8 @@
 --     searches the item (AH open, as a one-item Snipe scan) or puts it on a shopping list (AH closed).
 --   * Vendor: items under the vendor price and armor or weapons up to a margin over it (Ledger/VendorDeals.lua,
 --     UI/VendorDealsList.lua); a row click searches or lists it, the button lists every under-vendor row.
+--     A second section, Craft for vendor (VendorDeals.CraftCompute): recipes that pay off at a vendor, a
+--     row click lists that recipe's materials with their break-even prices, the button the top recipes'.
 --   * Bags: the bag sell advisor's list (UI/BagsList.lua, shared with the Auction House panel's Bags tab).
 -- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
 local A = AHLedger
@@ -231,6 +233,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.de = de
   local vd = UI.CreateVendorDealsList(f, bar, function() page:SetMode("snipe") end)
   vd.onMessage = function(text) page:SetInfo(text) end
+  vd.onSection = function() page:Refresh() end
   page.vd = vd
 
   -- ## Snipe mode ---------------------------------------------------------------
@@ -1067,10 +1070,7 @@ function UI.CreateSniperPage(parent, ctx)
     return ok and n or 0
   end
 
-  local function craftChains(db)
-    local src = A.Crafting.DefaultSources(db)
-    return A.Crafting.PriceChain(src), A.Crafting.PriceChain(src, A.Crafting.SELL_ORDER)
-  end
+  local craftChains = A.Crafting.Chains
 
   function page:CraftRows()
     local db, now = A.DB.Get(), time()
@@ -1158,7 +1158,7 @@ function UI.CreateSniperPage(parent, ctx)
     end
     if m == "vendor" then
       self:SetInfo(vd:Refresh())
-      create:SetEnabled(#A.VendorDeals.Specs(vd.rows) > 0 and H.CanCreateShoppingList())
+      create:SetEnabled(#vd:Specs() > 0 and H.CanCreateShoppingList())
       return
     end
     if crafts then
@@ -1216,7 +1216,7 @@ function UI.CreateSniperPage(parent, ctx)
   function page:CreateList()
     if mode() == "snipe" then return end
     if mode() == "crafts" then return self:CreateCraftList() end
-    if mode() == "vendor" then return self:PutList(A.VendorDeals.LIST_NAME, A.VendorDeals.Specs(vd.rows)) end
+    if mode() == "vendor" then return self:PutList(vd:ListName(), vd:Specs()) end
     if #self.rows == 0 then return end
     local specs = {}
     for _, c in ipairs(self.rows) do specs[#specs + 1] = R.Spec(c) end
