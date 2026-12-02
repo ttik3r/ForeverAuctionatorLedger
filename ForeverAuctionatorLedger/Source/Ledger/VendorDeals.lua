@@ -30,19 +30,24 @@ function VD.GearOn() return A.DB.Get().settings.vendorGear ~= false end
 -- GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT (VD.ItemLoaded) or VD.REQUEST_RETRY seconds later.
 -- Cached per session; tests replace VD.ItemInfo.
 VD.REQUEST_RETRY = 600
+-- A request is a GetItemInfo call that comes back unloaded (the server is asked). Cached items and calls
+-- on loaded items never use the budget. Once it is spent, uncached items are reported loading, unasked.
+VD.REQUEST_BUDGET = 40
 local infoCache = {}
 local requested = {} -- [itemID] = when GetItemInfo came back empty (the client asked the server for it)
 local infoVersion = 0 -- bumped when a requested item arrives
-function VD.ItemInfo(itemID)
+function VD.ItemInfo(itemID, budget)
   local c = infoCache[itemID]
   if c then return c end
   local asked = requested[itemID]
   if asked and time() - asked < VD.REQUEST_RETRY then return nil, true end
+  if budget and budget.left <= 0 then return nil, true end
   local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if not get then return nil end
   local ok, name, link, quality, ilvl, _, _, _, _, equipLoc, _, sell, classID = pcall(get, itemID)
   if not ok or type(quality) ~= "number" then -- not loaded yet: the client asked the server
     requested[itemID] = time()
+    if budget then budget.left = budget.left - 1 end
     return nil, true
   end
   requested[itemID] = nil
@@ -123,7 +128,9 @@ function VD.Compute(opts)
   local shared = not (opts.db or opts.now or opts.keys or opts.infoOf or opts.priceOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local DD = A.DEDeals
-  local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction", infoOf = opts.infoOf or VD.ItemInfo,
+  local budget = { left = VD.REQUEST_BUDGET } -- client requests this Compute may still make
+  local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction",
+    infoOf = opts.infoOf or function(itemID) return VD.ItemInfo(itemID, budget) end,
     priceOf = opts.priceOf or function(key, ah) return DD.PriceAt(key, ah, db, now) end,
     maxAge = opts.maxAge or A.Sniper.MaxAgeDays(), gear = opts.gear == nil and VD.GearOn() or opts.gear,
     margin = opts.margin or VD.Margin() }

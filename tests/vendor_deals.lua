@@ -159,5 +159,50 @@ return function(A, eq, fresh, NOW)
   C_AuctionHouse, Enum = savedCAH, savedEnum
   Auctionator = savedAuc
   db.candles["300"] = nil
+  -- ## Request budget: 200 uncached keys, at most VD.REQUEST_BUDGET client requests per Compute -----------
+  do
+    local loaded, asked = {}, {}
+    local realItem = C_Item
+    C_Item = { GetItemInfo = function(id)
+      if not loaded[id] then asked[#asked + 1] = id; return nil end -- the client asks the server
+      return "Item " .. id, "|cffffffff|Hitem:" .. id .. "|r", 1, 1, nil, nil, nil, nil, "", nil, 100, 0
+    end }
+    local keys = {}
+    for i = 1, 200 do keys[i] = tostring(1000 + i) end
+    local opts = { db = A.DB.Get(), now = NOW, ah = "faction", keys = keys, priceOf = function() return 60, 0 end, maxAge = 3 }
+    VD.ResetCache()
+    local rows1, st1 = VD.Compute(opts)
+    eq(#asked, VD.REQUEST_BUDGET, "first Compute requests the budget and no more")
+    eq(asked[1], 1001, "first batch is the first keys"); eq(asked[#asked], 1000 + VD.REQUEST_BUDGET, "batch end")
+    eq(#rows1, 0, "nothing loaded yet"); eq(st1.loading, 200, "every uncached key is loading")
+    for i = 1, VD.REQUEST_BUDGET do loaded[1000 + i] = true; A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 1000 + i, true) end
+    asked = {}
+    local rows2 = VD.Compute(opts)
+    eq(#asked, VD.REQUEST_BUDGET, "next Compute after the arrivals requests the next batch")
+    eq(asked[1], 1001 + VD.REQUEST_BUDGET, "the arrived items cost no request")
+    eq(#rows2, VD.REQUEST_BUDGET, "the arrived items evaluate from the cache")
+    C_Item = realItem
+    VD.ResetCache()
+  end
+
+  -- ## Vendor buys are not resale stock: no Outcomes item, class record or stuck count after 7 days -------
+  do
+    fresh()
+    local db = A.DB.Get()
+    local classes = { [1] = { 7, 9 }, [2] = { 7, 9 } }
+    local opts = { classOf = function(id) local c = classes[id]; if c then return c[1], c[2] end end }
+    local function buy(id, t, qty, price, snipe)
+      db.purchases[#db.purchases + 1] = { id = A.DB.NextId(), t = t, itemID = id, itemName = "Item" .. id, qty = qty, price = price,
+        unit = math.floor(price / qty), char = "Hero-Realm", house = "R-A", snipe = snipe }
+    end
+    buy(1, NOW - 30 * 86400, 1, 100)                                                 -- a plain lot: stuck
+    buy(2, NOW - 30 * 86400, 2, 400, { level = "medium", profit = 50, purpose = "vendor" })
+    A.Data.Changed()
+    local out = A.Outcomes.Get(db, NOW, opts)
+    eq(out.items[2], nil, "vendor buy: no item record")
+    eq(out.classes["7:9"].lots, 1, "vendor buy: not in the subclass record")
+    eq(out.classes["7"].stuck, 1, "vendor buy: not stuck after 7 days")
+    eq(out.items[1].stuck, 1, "the plain lot is stuck, so the stuck count is live")
+  end
   VD.ResetCache()
 end
