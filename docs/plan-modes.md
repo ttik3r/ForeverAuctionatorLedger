@@ -2,7 +2,7 @@
 
 The current workspace design is in [Goblinomics trading workspace](superpowers/plans/2026-12-02-goblinomics-workspace.md). The original rollout below documents the migrations and feature slices; its wireframes are historical.
 
-Ledger is the default accounting workspace. Goblinomics is a separate Plan-first trading layout over the same offline data. Neither mode needs a companion client or an optional network service.
+Ledger is the default accounting workspace. Goblinomics is a separate trading layout that opens on Home over the same offline data. Neither mode needs a companion client or an optional network service.
 
 ## 1. Navigation map
 
@@ -11,15 +11,15 @@ The title-bar switch selects the workspace.
 | Mode | Nav tabs |
 |---|---|
 | Ledger (default) | **Ledger** · Activity · Market · Stats |
-| Goblinomics | **Plan** · Market · Sniper · Restock · Crafts · Disenchant · Vendor · Bags |
+| Goblinomics | **Home** · Market · Activity · Sniper · Restock · Crafts · Disenchant · Vendor · Bags · Stats |
 
 | Original rollout surface | Ledger mode | Trading features |
 |---|---|---|
-| Ledger | Search, four totals, profit breakdown, recent activity | Plan dashboard with budget controls, ranked actions, inspector and totals |
-| Activity | AH feed, Other view, grouping, manual entries | Opened by `/ahl activity` or a row link |
+| Ledger | Search, four totals, profit breakdown, recent activity | Home: the four money tiles, budget controls, ranked actions, an inspector that shows recent activity until an action is selected, and totals |
+| Activity | AH feed, Other view, grouping, manual entries | The Activity tab (also `/ahl activity` or a row link) |
 | Market | Flat watchlist and item detail | Watch-group filters, sortable results and item detail |
 | Trading tools | Access through the workspace switch | Top-level destinations; a Crafts row opens the cost/profit detail |
-| Stats | Report sidebar with the selected report on the right | Opened by `/ahl stats` or a row link |
+| Stats | Report sidebar with the selected report on the right | The Stats tab (also `/ahl stats` or a row link) |
 | Settings (cog) | all 9 sections; General gets the Goblinomics checkbox | nothing (Goldmaking settings stay on their pages, as today) |
 | AH side panel | headline, simple post price hint, tabs Recent · Undercut, Goblinomics switch in the header | Bags tab; price-advice bands under the hint |
 | Profession window | Ledger section lines (as today) | `Level up` button (opens LevelUpPanel) |
@@ -52,7 +52,7 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
 - Same v2 step, idempotent through `DB.MigrateSettings`: `defaultTab` `desk`→`ledger`, `sniper`→`goldmaking`; `sniperMode` → `goldTab` (`snipe`→`sniper`, others keep their names); `settings.watchlist` → `settings.watchGroups = { {id="ungrouped", name="Ungrouped", items=<old list>} }`, old key removed. Record counts before and after are equal (asserted in tests).
 - One reader: `Core/Mode.lua` (new, loads after Settings): `Mode.Pro()`, `Mode.Set(on)`, `Mode.Subscribe(fn)`. Nobody reads the setting directly.
 - `Mode.Set` writes the setting, then calls subscribers synchronously; no `A.Data.Changed()` (no data changed, nothing recomputes).
-  - LedgerView: swaps workspace navigation. Switching on opens Plan; switching off returns to the previous accounting page.
+  - LedgerView: swaps workspace navigation. Switching on opens Home; switching off returns to the previous accounting page.
   - Stats: retains its report sidebar.
   - Market: shows the 2-pane or 3-pane layout (both built lazily, toggled by Show/Hide); selection, search text and watchlists persist.
   - AH panel: rebuilds tabs; on `bags` it falls back to `recent`; hides or shows the advice bands.

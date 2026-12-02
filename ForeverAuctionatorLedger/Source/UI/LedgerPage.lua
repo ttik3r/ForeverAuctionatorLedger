@@ -23,6 +23,36 @@ local RANGE_NAME = { session = "this session", today = "today", ["1d"] = "last 2
   ["30d"] = "30 days", ["90d"] = "90 days", reset = "since weekly reset", all = "all time" }
 UI.RANGE_NAME = RANGE_NAME
 
+-- Tiles in one row, laid out by weight: the Ledger page's five, Goblinomics Home's four.
+function UI.KpiRow(parent, weights, gap)
+  local row = CreateFrame("Frame", nil, parent)
+  local tiles = {}
+  for i = 1, #weights do tiles[i] = S.Kpi(row) end
+  S.SplitH(row, tiles, weights, gap)
+  return row, tiles
+end
+
+-- The first four tiles of a row, shared by the Ledger page and Home: Today, This week, the range net and On the AH,
+-- each with the change against the period before.
+function UI.SetMoneyTiles(tiles, db, now, range, char, extra)
+  local TL = DD.Tiles(db, range, char, now, extra)
+  local L = Q.OpenListings(db, now, char, extra)
+  local function vsPrev(ch, label)
+    if ch.prev == nil then return S.Color("all recorded time", "muted") end
+    if ch.diff == 0 then return S.Color("same as " .. label, "muted") end
+    return S.Signed(ch.diff) .. (ch.pct and S.Color(" (" .. S.Pct(ch.pct, 0) .. ")", "muted") or "") .. S.Color(" vs " .. label, "muted")
+  end
+  local function tone(ch) return ch.net >= 0 and "green" or "red" end
+  tiles[1]:Set("Today", S.Signed(TL.today.net), vsPrev(TL.today, "yesterday"), tone(TL.today))
+  tiles[2]:Set("This week", S.Signed(TL.week.net), vsPrev(TL.week, "prev week"), tone(TL.week))
+  tiles[3]:Set("Net (" .. range .. ")", S.Signed(TL.range.net),
+    vsPrev(TL.range, (range == "session" or range == "today" or range == "reset") and "before" or ("prev " .. range)), tone(TL.range))
+  local soon = L.soon > 0 and S.Color(string.format("%d expire within 2h", L.soon), "orange")
+    or S.Color("none expire within 2h", "muted")
+  tiles[4]:Set("On the AH", U.CoinsShort(L.gold),
+    string.format("%d %s, %s", L.count, L.count == 1 and "posting" or "postings", soon), "gold")
+end
+
 function UI.CreateLedgerPage(parent, ctx)
   local page = {}
   local f = CreateFrame("Frame", nil, parent)
@@ -40,10 +70,8 @@ function UI.CreateLedgerPage(parent, ctx)
   end
 
   -- KPI row: Today, This week, the range net, On the AH, Change this week
-  local kpiRow = CreateFrame("Frame", nil, f)
-  local tiles = {}
-  for i = 1, 5 do tiles[i] = S.Kpi(kpiRow) end
-  S.SplitH(kpiRow, tiles, { 1, 1, 1, 1, 1.3 }, GAP)
+  local kpiRow, tiles = UI.KpiRow(f, { 1, 1, 1, 1, 1.3 }, GAP)
+  page.tiles = tiles
   local changeTile = tiles[5]
   -- The top change of Stats > Results; click opens it, hover lists the top changes.
   local change = CreateFrame("Button", nil, changeTile)
@@ -370,24 +398,7 @@ function UI.CreateLedgerPage(parent, ctx)
     local db, now = A.DB.Get(), time()
     local range, char, extra = UI.Range(), UI.state.char, ctx.Extra()
     local rname = RANGE_NAME[range]
-    local TL = DD.Tiles(db, range, char, now, extra)
-    local L = Q.OpenListings(db, now, char, extra)
-
-    -- KPI tiles: Today, This week and the range, each with the change against the period before
-    local function vsPrev(ch, label)
-      if ch.prev == nil then return S.Color("all recorded time", "muted") end
-      if ch.diff == 0 then return S.Color("same as " .. label, "muted") end
-      return S.Signed(ch.diff) .. (ch.pct and S.Color(" (" .. S.Pct(ch.pct, 0) .. ")", "muted") or "") .. S.Color(" vs " .. label, "muted")
-    end
-    local function tone(ch) return ch.net >= 0 and "green" or "red" end
-    tiles[1]:Set("Today", S.Signed(TL.today.net), vsPrev(TL.today, "yesterday"), tone(TL.today))
-    tiles[2]:Set("This week", S.Signed(TL.week.net), vsPrev(TL.week, "prev week"), tone(TL.week))
-    tiles[3]:Set("Net (" .. range .. ")", S.Signed(TL.range.net),
-      vsPrev(TL.range, (range == "session" or range == "today" or range == "reset") and "before" or ("prev " .. range)), tone(TL.range))
-    local soon = L.soon > 0 and S.Color(string.format("%d expire within 2h", L.soon), "orange")
-      or S.Color("none expire within 2h", "muted")
-    tiles[4]:Set("On the AH", U.CoinsShort(L.gold),
-      string.format("%d %s, %s", L.count, L.count == 1 and "posting" or "postings", soon), "gold")
+    UI.SetMoneyTiles(tiles, db, now, range, char, extra)
 
     -- Waterfall for the range
     local W = DD.Waterfall(Q.Totals(db, range, char, now, extra))
