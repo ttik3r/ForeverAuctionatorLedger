@@ -1,5 +1,5 @@
 -- The ledger shell of the standalone window: a top nav bar
--- (Ledger, Activity, Market, Sniper, Stats), the global range buttons, a Filters menu and a gear
+-- (Ledger, Activity, Market, Goldmaking, Stats), the global range buttons, a Filters menu and a gear
 -- menu, with the current page below.
 local A = AHLedger
 local UI = A.UI
@@ -10,17 +10,17 @@ local Q = A.Query
 local ADDON_TITLE = "Forever Auctionator Ledger"
 
 -- pro: only in Goblinomics mode (A.Mode). name: what settings.defaultTab and the slash commands call the page.
--- PAGE_ALIAS: other names that open a page (/ahl desk is the old name of the Ledger page; the Sniper page
--- becomes Goldmaking in a later slice).
+-- PAGE_ALIAS: other names that open a page (/ahl desk and /ahl sniper are the old names of the Ledger and
+-- Goldmaking pages).
 local PAGES = {
   { key = "ledger", name = "ledger", label = "Ledger", make = "CreateLedgerPage" },
   { key = "activity", name = "activity", label = "Activity", make = "CreateActivityPage" },
   { key = "market", name = "market", label = "Market", make = "CreateMarketView" },
-  { key = "sniper", name = "goldmaking", label = "Sniper", make = "CreateSniperPage", pro = true },
+  { key = "goldmaking", name = "goldmaking", label = "Goldmaking", make = "CreateSniperPage", pro = true },
   { key = "stats", name = "stats", label = "Stats", make = "CreateStatsPage" },
 }
 UI.PAGES = PAGES
-UI.PAGE_ALIAS = { desk = "ledger", goldmaking = "sniper" }
+UI.PAGE_ALIAS = { desk = "ledger", sniper = "goldmaking" }
 -- The page key behind a saved, typed or internal page name.
 function UI.PageKey(name) return UI.PAGE_ALIAS[name] or name end
 -- Is the page shown in the current mode?
@@ -110,7 +110,7 @@ function UI.CreateLedgerView(parent, opts)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Goblinomics mode")
-    GameTooltip:AddLine("On: adds the Sniper page, the Bags tab and price advice in the Auction House panel, and Level up in the profession window. Off: the ledger on its own. Your records are the same either way. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("On: adds the Goldmaking page, the Bags tab and price advice in the Auction House panel, and Level up in the profession window. Off: the ledger on its own. Your records are the same either way. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -323,8 +323,8 @@ function UI.CreateLedgerView(parent, opts)
   end)
   f:SetScript("OnShow", function() view:Refresh() end)
   A.Data.Subscribe(function() view:Refresh() end)
-  -- Mode switch: the nav, the box and the page follow. Off while on Sniper (or about to return to it from
-  -- Settings) lands on the Ledger (Desk) page.
+  -- Mode switch: the nav, the box and the page follow. Off while on Goldmaking (or about to return to it from
+  -- Settings) lands on the Ledger page.
   local function applyMode()
     gob:SetChecked(A.Mode.Pro())
     layoutNav(S.theme)
