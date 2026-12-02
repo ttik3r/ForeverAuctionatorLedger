@@ -345,15 +345,14 @@ function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
   return true
 end
 
--- Rows for the last sold / last bought lines: { text = "Last sold 2h ago", price = unit copper }, sold first.
--- last = ItemStats.LastTrades result or nil. each: the tooltip is for a stack; the prices stay per unit
--- (a stack total would be a price nobody paid), so the text says so instead of multiplying.
-function T.LastTradeLines(last, now, each)
+-- Rows for the last sold / last bought lines: { text = "Last sold 2h", price = unit copper }, sold first.
+-- last = ItemStats.LastTrades result or nil.
+function T.LastTradeLines(last, now)
   local out = {}
   if not last then return out end
   local function add(word, t, price)
     if not t then return end
-    out[#out + 1] = { text = string.format("%s %s ago%s", word, ago(now, t), each and " (each)" or ""), price = price }
+    out[#out + 1] = { text = word .. " " .. ago(now, t), price = price }
   end
   add("Last sold", last.soldT, last.soldUnit)
   add("Last bought", last.boughtT, last.boughtUnit)
@@ -399,14 +398,12 @@ local function priceText(copper)
 end
 
 -- Last sold / last bought, once per tooltip. The left text keeps AddDoubleLine's default colour, which is
--- what Auctionator's own lines use; the price is white like theirs. countString: Auctionator's " x5" when
--- called from its price lines. Returns true when a line was added.
-local function addLastTrades(tooltip, item, cfg, countString)
+-- what Auctionator's own lines use; the price is white like theirs. Returns true when a line was added.
+local function addLastTrades(tooltip, item, cfg)
   if lastDone[tooltip] or not (cfg.enabled and cfg.lastTrades) then return false end
   lastDone[tooltip] = true
   local now = time()
-  local each = readable(countString) and type(countString) == "string" and countString ~= ""
-  local rows = T.LastTradeLines(IS.LastTrades(A.DB.Get(), item, now), now, each)
+  local rows = T.LastTradeLines(IS.LastTrades(A.DB.Get(), item, now), now)
   for _, row in ipairs(rows) do
     tooltip:AddDoubleLine(row.text, C_WHITE .. priceText(row.price) .. C_END)
   end
@@ -436,13 +433,13 @@ local function process(tooltip, data)
   if added and tooltip.Show then tooltip:Show() end
 end
 
--- Right after Auctionator wrote its Auction line (AddAuctionTip, args: tooltip, price, countString, cannotAuction).
-local function onAuctionTip(tooltip, _, countString)
+-- Right after Auctionator wrote its Auction line (AddAuctionTip).
+local function onAuctionTip(tooltip)
   if not A.DB.ready or lastDone[tooltip] then return end
   if tooltip.IsForbidden and tooltip:IsForbidden() then return end
   trackLifecycle(tooltip)
   local item = identify(tooltip)
-  if item then addLastTrades(tooltip, item, T.Config(), countString) end
+  if item then addLastTrades(tooltip, item, T.Config()) end
 end
 
 local function guarded(fn)
