@@ -141,6 +141,7 @@ local function texStyle(t)
   if fl:find("ui%-background%-rock") or fl:find("dialogbox%-background") then return "slate" end
   if fl:find("media\\cog", 1, true) then return "cog" end
   if fl:find("media\\logo", 1, true) then return "logo" end
+  if fl:find("media\\goblinomics", 1, true) then return "goblinomics" end
   if fl:find("inv_misc_coin", 1, true) then return "coin" end
   if fl:find("sortarrow", 1, true) then return "arrow" end
   if fl:find("plusbutton", 1, true) then return "plus" end
@@ -257,6 +258,7 @@ function PG.drawList()
       if style ~= "solid" then prim.k, prim.s = "x", style end
       if style == "icon" then prim.id = t._file end
       if t._flipY then prim.flip = true end
+      if t._desat then prim.ds = true end
     end
     if prim.k == "g" then prim.add = t._add or nil end
     if t._add or layer == "HIGHLIGHT" and t._add ~= false then prim.add = true end

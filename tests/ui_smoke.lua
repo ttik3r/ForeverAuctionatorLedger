@@ -137,24 +137,34 @@ do
   check(not view.tabs.items and not view.tabs.deals and not view.pages.items and not view.pages.deals, "Items and Deals pages should be gone")
 end
 
--- Ledger (default page): search, tiles, waterfall, then the recent list down to the bottom; no Details block
+-- Ledger (default page): search, five tiles, waterfall, net worth | profit curve | since last login, recent list to the bottom
 check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
 local lp = view.pages.ledger
 local t = visibleTexts()
-for _, label in ipairs({ "TODAY", "THIS WEEK", "NET (30D)", "ON THE AH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
+for _, label in ipairs({ "TODAY", "THIS WEEK", "NET (30D)", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "SINCE LAST LOGIN",
+  "TOP WINNERS", "TOP LOSERS", "NET WORTH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
-for _, label in ipairs({ "PROFIT CURVE", "SINCE LAST LOGIN", "TOP WINNERS", "NET WORTH", "CHANGE THIS WEEK" }) do
-  check(not t:find(label, 1, true), "ledger shows the old Details label " .. label)
-end
 check(not visibleButton("v Details") and not visibleButton("^ Details"), "ledger still has a Details toggle")
-do -- the recent list reaches the page bottom and shows more than the old ten rows when the data has them
+check(not t:find("Open your bags to record net worth", 1, true), "ledger net worth box should list characters when data exists")
+do
+  local lines = 0
+  for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end end
+  check(lines > 20, "ledger chart and sparklines drew too few lines: " .. lines)
+end
+do -- the recent list reaches the page bottom and shows rows
   local _, pb = lp.frame:GetRect()
   local _, rb = lp.recent:GetRect()
   check(math.abs(rb - pb) <= 1, "the recent list should end at the page bottom")
   local shown = 0
   for _, r in ipairs(lp.recentRows) do if visible(r) then shown = shown + 1 end end
-  check(shown > 10, "the recent list should fill the page, shows " .. shown .. " rows")
+  check(shown >= 3, "the recent list shows too few rows: " .. shown)
+end
+do -- profession cooldowns: rows only with data
+  local shown = 0
+  for _, r in ipairs(lp.cooldowns) do if visible(r) then shown = shown + 1 end end
+  local n = #A.Cooldowns.List(A.DB.Get(), time())
+  check((n > 0) == (shown > 0), "ledger cooldown rows shown " .. shown .. " with " .. n .. " cooldowns")
 end
 checkNoErrors("ledger open")
 
@@ -372,6 +382,27 @@ end
 check(recentRow, "no visible recent activity row")
 if recentRow then click(recentRow, "recent activity row"); check(view.page == "activity", "recent row did not open Activity") end
 goTo("Ledger", "ledger")
+do -- Change this week tile opens Stats > Results; the stock line opens Stats > Capital
+  local chg = lp.change
+  check(chg and visible(chg), "no visible change tile on the ledger")
+  if chg then
+    click(chg, "change this week tile"); tickSeconds(0.5); checkNoErrors("change tile click")
+    check(view.page == "stats" and view.pages.stats.section == "results", "change tile did not open Stats > Results")
+  end
+  goTo("Ledger", "ledger")
+  local stock = lp.stock
+  check(stock and visible(stock), "no visible stock line in the net worth box")
+  if stock then
+    local txt = stock.text:GetText() or ""
+    check(txt:find("Stock", 1, true) and txt:find("cost", 1, true) and txt:find("to turn", 1, true), "stock line text: " .. txt)
+    local pl, pb, pw, ph = stock:GetParent():GetRect()
+    local l, b, w, h = stock:GetRect()
+    check(l >= pl and b >= pb and l + w <= pl + pw and b + h <= pb + ph, "stock line sits outside the net worth box")
+    click(stock, "ledger stock line"); tickSeconds(0.5); checkNoErrors("stock line click")
+    check(view.page == "stats" and view.pages.stats.section == "capital", "stock line did not open Stats > Capital")
+  end
+end
+goTo("Ledger", "ledger")
 click(visibleButton("All activity >"), "All activity link"); check(view.page == "activity", "All activity > did not open Activity")
 goTo("Ledger", "ledger")
 
@@ -531,11 +562,34 @@ click(visibleButton("Sold"), "Sold chip")
 check(ap.kinds.sold == false and feedCount() < all, "Sold chip did not filter the feed")
 click(visibleButton("Sold"), "Sold chip again")
 check(feedCount() == all, "Sold chip did not restore the feed")
-click(visibleButton("Flips"), "Flips chip")
-check(ap.flipsOnly == true and feedCount() <= all, "Flips chip did not filter the feed")
-for _, e in ipairs(ap:Events()) do check(e.kind == "sold" and e.flip, "Flips chip left a row that is not a flip") end
-click(visibleButton("Flips"), "Flips chip again")
-check(feedCount() == all, "Flips chip did not restore the feed")
+do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no flip tooltip line
+  local function flipHeader()
+    for _, b in ipairs(ap.feed.headers) do if b.col.key == "flipNet" then return b end end
+  end
+  check(not A.Mode.Pro() and not visibleButton("Flips") and not ap.flipChip:IsVisible(), "Ledger mode shows the Flips chip")
+  check(flipHeader() and not flipHeader():IsVisible() and ap.feed.w[7] == 0, "Ledger mode shows the Flip column")
+  for _, e in ipairs(ap:Events()) do check(e.flip == nil and e.flipNet == nil, "Ledger mode computed a flip") end
+  local function tipOf(row) row:GetScript("OnEnter")(row); local t = tipText(); GameTooltip:Hide(); return t end
+  local soldRow = rowWhere(function(d) return d.kind == "sold" end)
+  check(soldRow and not tipOf(soldRow):find("Flip: ", 1, true), "Ledger mode tooltip has a Flip line")
+  A.Mode.Set(true); tickSeconds(0.3); A.UI.OpenPage("activity"); tickSeconds(0.3); checkNoErrors("activity in Goblinomics")
+  check(view.page == "activity" and visibleButton("Flips") and flipHeader():IsVisible() and ap.feed.w[7] > 0, "Goblinomics lacks the Flips chip or the Flip column")
+  click(visibleButton("Flips"), "Flips chip")
+  check(ap.flipsOnly == true and feedCount() <= all, "Flips chip did not filter the feed")
+  for _, e in ipairs(ap:Events()) do check(e.kind == "sold" and e.flip, "Flips chip left a row that is not a flip") end
+  tickSeconds(0.3)
+  local flipRow = rowWhere(function(d) return d.flip ~= nil end)
+  check(flipRow, "no flip row shown with the Flips filter on")
+  check(not flipRow or tipOf(flipRow):find("Flip: ", 1, true), "Goblinomics tooltip lacks the Flip line")
+  click(visibleButton("Flips"), "Flips chip again")
+  check(feedCount() == all, "Flips chip did not restore the feed")
+  -- leaving Goblinomics while the filter and the sort are on drops both, live
+  click(visibleButton("Flips"), "Flips chip on"); click(visibleButton("FLIP"), "Flip column sort")
+  check(ap.flipsOnly and ap.feed.sortKey == "flipNet", "Flips filter and sort were not set")
+  A.Mode.Set(false); tickSeconds(0.3); checkNoErrors("activity back to Ledger")
+  check(not ap.flipsOnly and ap.feed.sortKey == "t" and feedCount() == all, "leaving Goblinomics must clear the flips filter and sort")
+  check(not visibleButton("Flips") and not flipHeader():IsVisible() and view.page == "activity", "Flips chip or column stayed after leaving Goblinomics")
+end
 for _, k in ipairs({ "Bought", "Posted", "Expired", "Cancelled" }) do
   click(visibleButton(k), k .. " chip"); click(visibleButton(k), k .. " chip again")
 end
@@ -649,6 +703,69 @@ do
   tickSeconds(0.3); checkNoErrors("back to AH")
   check(ap.view == "ah" and ap.feed.frame:IsShown() and not ap.other.list.frame:IsShown(), "AH view not restored")
   check(A.DB.Get().settings.activityView == nil, "AH view should be the default setting")
+end
+
+-- Activity toolbar (AHL-103): in both views the chips, the view switch, the search and the right-hand buttons stay inside
+-- the toolbar and never overlap, at 960x588 and at 820x470 with text 15, Blizzard, Stone and Terminal; the list sits below it.
+do
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local function toolbar(where, sessions)
+    local bar = rect(ap.bar)
+    local frames = { ap.viewButtons.ah, ap.viewButtons.other, ap.addButton }
+    if ap.view == "other" then
+      frames[#frames + 1] = ap.other.toggle
+      for _, b in pairs(ap.other.chips) do frames[#frames + 1] = b end
+      frames[#frames + 1] = ap.other.flow.more
+    else
+      frames[#frames + 1] = ap.searchBox; frames[#frames + 1] = ap.groupButton
+      for _, b in pairs(ap.kindChips) do frames[#frames + 1] = b end
+      frames[#frames + 1] = ap.flipChip; frames[#frames + 1] = ap.chipFlow.more
+    end
+    local shown = {}
+    for _, f in ipairs(frames) do if visible(f) then shown[#shown + 1] = f end end
+    check(sessions or #shown >= 5, where .. ": too few toolbar controls visible (" .. #shown .. ")")
+    for i, f in ipairs(shown) do
+      local r = rect(f)
+      check(r and r[1] >= bar[1] - 1 and r[3] <= bar[3] + 1 and r[4] <= bar[4] + 1, where .. ": " .. tostring(textOf(f) or "a box") .. " leaves the toolbar")
+      for j = i + 1, #shown do
+        local r2 = rect(shown[j])
+        check(not (r and r2 and overlaps(r, r2)), where .. ": " .. tostring(textOf(f) or "a box") .. " overlaps " .. tostring(textOf(shown[j]) or "a box"))
+      end
+    end
+    local list = ap.view == "other" and ap.other.list.frame or (ap.group == "none" and ap.feed.frame or ap.groups.frame)
+    local lr = rect(list)
+    check(lr and lr[4] <= bar[2] + 8, where .. ": the list runs under the toolbar")
+    -- every chip stays reachable: shown, or folded into More
+    local items = ap.view == "other" and ap.other.flow.items or ap.chipFlow.items
+    for _, it in ipairs(sessions and {} or items) do
+      check(visible(it.b) or visible(ap.view == "other" and ap.other.flow.more or ap.chipFlow.more), where .. ": " .. it.label .. " is neither shown nor in More")
+    end
+  end
+  for _, size in ipairs({ { 960, 588, 0 }, { 820, 470, 4 } }) do
+    Sk.ApplyTextSize(size[3])
+    for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+      Sk.SetTheme(skin); win:SetSize(size[1], size[2])
+      for _, pro in ipairs({ false, true }) do
+        A.Mode.Set(pro); A.UI.OpenPage("activity"); tickSeconds(0.3)
+        for _, v in ipairs({ "ah", "other" }) do
+          ap:SetView(v); tickSeconds(0.3); checkNoErrors("activity toolbar")
+          local where = string.format("activity %s %dx%d text %d %s %s", skin, size[1], size[2], size[3], pro and "goblinomics" or "ledger", v)
+          toolbar(where)
+          if v == "other" then
+            ap.other:SetSessions(true); tickSeconds(0.2)
+            toolbar(where .. " sessions", true)
+            ap.other:SetSessions(false); tickSeconds(0.2)
+          end
+        end
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
+  A.Mode.Set(false); ap:SetView("ah"); tickSeconds(0.3)
+  goTo("Activity", "activity")
 end
 
 -- an activity row opens Market
@@ -1220,6 +1337,22 @@ do
   dp:SetMode("restock"); checkNoErrors("vendor large text end")
 end
 
+-- Title bar: [logo/portrait] [goblin switch] ...title... [cog] [close]. The switch starts right of the logo (outside the
+-- portrait ring), the title text lies between the switch and the cog, the cog is left of close.
+local function titleBarChecks(win, where)
+  local close = (win.flatChrome and win.flatChrome.close:IsShown() and win.flatChrome.close) or win.CloseButton
+  local g, sw = win.gear, win.gob
+  local logoR = (win.flatChrome and win.flatChrome.close:IsShown() and win.flatChrome.logo:GetRight()) or (win:GetLeft() + 56)
+  local swL, swR, gL = sw:GetLeft(), sw:GetLeft() + sw:GetWidth(), g:GetLeft()
+  check(swL >= logoR + 3, string.format("title bar %s: the switch (%.0f) is not right of the logo (%.0f)", where, swL, logoR))
+  check(g:GetParent() == win and g:IsShown() and gL + g:GetWidth() <= close:GetLeft() + 1 and gL >= swR, "title bar " .. where .. ": the cog is not left of close and right of the switch")
+  local ts = win.titleFS
+  local tw = ts:GetText() ~= "" and ts:GetStringWidth() or 0
+  local host = win.plaque and win.plaque:IsShown() and win or win.TitleContainer or win
+  local tl = win.titleFlat and ts:GetLeft() or (host:GetLeft() + host:GetWidth() / 2 - tw / 2)
+  check(tw == 0 or (tl >= swR - 1 and tl + tw <= gL + 1), string.format("title bar %s: the title (%.0f..%.0f) is not between the switch (%.0f) and the cog (%.0f)", where, tl, tl + tw, swR, gL))
+end
+
 -- Plan mode (AHL-81): ranked actions within gold, bag slots and minutes; read-only, a row click goes to the item
 do
   local db, char, now = A.DB.Get(), A.Util.Char(), time()
@@ -1289,6 +1422,23 @@ do
     check(apart(box(dp.reserveBox), box(dp.minutesBox)), "plan " .. where .. ": the reserve and minutes boxes overlap")
     check(within(box(dp.planGo), box(panes.inspector)), "plan " .. where .. ": the inspector button leaves the inspector")
     check(apart(box(dp.planGo), box(panes.list)), "plan " .. where .. ": the inspector button overlaps the list")
+    -- the rail note sits above the list (narrow strip), the title keeps clear of the gear/switch, Net/Gold are not cut
+    if size[1] < 700 then
+      local nb, lt = box(dp.planNote), box(panes.list)
+      local textBottom = nb[4] - (dp.planNote:GetStringHeight() or 0)
+      check(textBottom >= lt[4] - 1, string.format("plan %s: the note text (bottom %.0f) runs over the list (top %.0f)", where, textBottom, lt[4]))
+    end
+    titleBarChecks(win, "plan " .. where)
+    for ci, c in ipairs(dp.plist.columns) do
+      if c.key == "net" or c.key == "gold" then
+        local pad = 0
+        for _, a in ipairs(dp.rows) do
+          local m = dp.plist.measure
+          m:SetFontObject(A.UI.Skin.Fonts.normal); m:SetText((c.text(a):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+          check((m:GetStringWidth() or 0) <= dp.plist.w[ci] + 0.5, string.format("plan %s: %s value '%s' wider than its column (%.0f > %d)", where, c.key, m:GetText(), m:GetStringWidth(), dp.plist.w[ci]))
+        end
+      end
+    end
   end
   Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
   -- a row click only selects (the inspector fills, the tool stays closed); only the inspector's button opens it
@@ -2473,10 +2623,12 @@ do
   local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
   local w0, h0 = win:GetSize()
   Sk.ApplyTextSize(3)
-  for _, skin in ipairs({ "stone", "blizzard", "midnight", "terminal" }) do
-    Sk.SetTheme(skin); win:SetSize(820, 470); tickSeconds(0.3)
+  for _, case in ipairs({ { "stone", 820, 470 }, { "blizzard", 820, 470 }, { "midnight", 820, 470 }, { "terminal", 820, 470 },
+    { "stone", 960, 588 }, { "blizzard", 960, 588 }, { "midnight", 960, 588 }, { "terminal", 960, 588 } }) do
+    local skin = case[1]
+    Sk.SetTheme(skin); win:SetSize(case[2], case[3]); tickSeconds(0.3)
     checkNoErrors("ledger large text " .. skin)
-    local where = skin .. " 820x470"
+    local where = skin .. " " .. case[2] .. "x" .. case[3]
     local page = rect(lp.frame)
     local frames = { lp.searchBox, lp.goButton, lp.waterfall, lp.allActivity }
     local tiles = {}
@@ -2485,10 +2637,11 @@ do
       if fr.value and fr.sub and fr.label and visible(fr) then tiles[#tiles + 1] = fr end
       if fr._cname == "Button" and fr.badge and fr.ago and visible(fr) then frames[#frames + 1] = fr end
     end
-    check(#tiles == 4, "ledger " .. where .. ": expected 4 tiles, got " .. #tiles)
+    check(#tiles == 5, "ledger " .. where .. ": expected 5 tiles, got " .. #tiles)
     for _, tl in ipairs(tiles) do frames[#frames + 1] = tl end
     local recentPanel = lp.allActivity:GetParent()
     frames[#frames + 1] = recentPanel
+    for _, pn in ipairs(lp.panels) do frames[#frames + 1] = pn end
     local shown = {}
     for _, fr in ipairs(frames) do
       if visible(fr) then
@@ -2503,6 +2656,11 @@ do
         local nested = (a.f:GetParent() == b.f) or (b.f:GetParent() == a.f)
         check(nested or not (a.r and b.r and overlaps(a.r, b.r)), "ledger " .. where .. ": " .. boxName(a.f) .. " overlaps " .. boxName(b.f))
       end
+    end
+    -- the side panel's text rows stay inside it
+    local sideR = rect(lp.panels[3])
+    for _, fs in ipairs(lp.cooldowns) do
+      if visible(fs) then check(inside({ fs:GetLeft(), fs:GetBottom(), fs:GetRight(), fs:GetTop() }, sideR, 1), "ledger " .. where .. ": a cooldown row leaves the side panel") end
     end
     local rr = rect(recentPanel)
     check(rr and math.abs(rr[2] - page[2]) <= 1, "ledger " .. where .. ": the Recent panel should reach the bottom")
@@ -2621,9 +2779,28 @@ do
           end
         end
         check(view.gob:GetChecked() == pro, "nav switch state " .. where)
+        check(view.gob.tex:IsDesaturated() == not pro, "nav switch icon look " .. where .. ": colour only while Goblinomics is on")
       end
     end
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24)
+  end
+
+  -- title bar at both sizes with large text, portrait + plaque (stone) and flat chrome (terminal), both modes
+  do
+    Sk.ApplyTextSize(4)
+    for _, skin in ipairs({ "stone", "terminal" }) do
+      Sk.SetTheme(skin)
+      for _, size in ipairs({ { 960, 588 }, { 520, 470 } }) do
+        Sk.ApplyTextSize(0); win:SetSize(size[1], size[2]); tickSeconds(0.3)
+        Sk.ApplyTextSize(4); tickSeconds(0.3) -- a text size change alone must re-fit the title
+        titleBarChecks(win, skin .. " " .. size[1] .. "x" .. size[2] .. " after the text size change")
+        for _, pro in ipairs({ false, true }) do
+          A.Mode.Set(pro); tickSeconds(0.3)
+          titleBarChecks(win, skin .. " " .. size[1] .. "x" .. size[2] .. (pro and " on" or " off"))
+        end
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24); tickSeconds(0.3)
   end
 
   -- Auction House panel: the header switch, no Bags tab and no advice in Ledger mode
