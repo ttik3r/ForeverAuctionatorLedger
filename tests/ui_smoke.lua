@@ -137,24 +137,34 @@ do
   check(not view.tabs.items and not view.tabs.deals and not view.pages.items and not view.pages.deals, "Items and Deals pages should be gone")
 end
 
--- Ledger (default page): search, tiles, waterfall, then the recent list down to the bottom; no Details block
+-- Ledger (default page): search, five tiles, waterfall, net worth | profit curve | since last login, recent list to the bottom
 check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
 local lp = view.pages.ledger
 local t = visibleTexts()
-for _, label in ipairs({ "TODAY", "THIS WEEK", "NET (30D)", "ON THE AH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
+for _, label in ipairs({ "TODAY", "THIS WEEK", "NET (30D)", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "SINCE LAST LOGIN",
+  "TOP WINNERS", "TOP LOSERS", "NET WORTH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
-for _, label in ipairs({ "PROFIT CURVE", "SINCE LAST LOGIN", "TOP WINNERS", "NET WORTH", "CHANGE THIS WEEK" }) do
-  check(not t:find(label, 1, true), "ledger shows the old Details label " .. label)
-end
 check(not visibleButton("v Details") and not visibleButton("^ Details"), "ledger still has a Details toggle")
-do -- the recent list reaches the page bottom and shows more than the old ten rows when the data has them
+check(not t:find("Open your bags to record net worth", 1, true), "ledger net worth box should list characters when data exists")
+do
+  local lines = 0
+  for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end end
+  check(lines > 20, "ledger chart and sparklines drew too few lines: " .. lines)
+end
+do -- the recent list reaches the page bottom and shows rows
   local _, pb = lp.frame:GetRect()
   local _, rb = lp.recent:GetRect()
   check(math.abs(rb - pb) <= 1, "the recent list should end at the page bottom")
   local shown = 0
   for _, r in ipairs(lp.recentRows) do if visible(r) then shown = shown + 1 end end
-  check(shown > 10, "the recent list should fill the page, shows " .. shown .. " rows")
+  check(shown >= 3, "the recent list shows too few rows: " .. shown)
+end
+do -- profession cooldowns: rows only with data
+  local shown = 0
+  for _, r in ipairs(lp.cooldowns) do if visible(r) then shown = shown + 1 end end
+  local n = #A.Cooldowns.List(A.DB.Get(), time())
+  check((n > 0) == (shown > 0), "ledger cooldown rows shown " .. shown .. " with " .. n .. " cooldowns")
 end
 checkNoErrors("ledger open")
 
@@ -371,6 +381,27 @@ for _, e in ipairs(PG.frameOrder()) do
 end
 check(recentRow, "no visible recent activity row")
 if recentRow then click(recentRow, "recent activity row"); check(view.page == "activity", "recent row did not open Activity") end
+goTo("Ledger", "ledger")
+do -- Change this week tile opens Stats > Results; the stock line opens Stats > Capital
+  local chg = lp.change
+  check(chg and visible(chg), "no visible change tile on the ledger")
+  if chg then
+    click(chg, "change this week tile"); tickSeconds(0.5); checkNoErrors("change tile click")
+    check(view.page == "stats" and view.pages.stats.section == "results", "change tile did not open Stats > Results")
+  end
+  goTo("Ledger", "ledger")
+  local stock = lp.stock
+  check(stock and visible(stock), "no visible stock line in the net worth box")
+  if stock then
+    local txt = stock.text:GetText() or ""
+    check(txt:find("Stock", 1, true) and txt:find("cost", 1, true) and txt:find("to turn", 1, true), "stock line text: " .. txt)
+    local pl, pb, pw, ph = stock:GetParent():GetRect()
+    local l, b, w, h = stock:GetRect()
+    check(l >= pl and b >= pb and l + w <= pl + pw and b + h <= pb + ph, "stock line sits outside the net worth box")
+    click(stock, "ledger stock line"); tickSeconds(0.5); checkNoErrors("stock line click")
+    check(view.page == "stats" and view.pages.stats.section == "capital", "stock line did not open Stats > Capital")
+  end
+end
 goTo("Ledger", "ledger")
 click(visibleButton("All activity >"), "All activity link"); check(view.page == "activity", "All activity > did not open Activity")
 goTo("Ledger", "ledger")
@@ -2473,10 +2504,12 @@ do
   local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
   local w0, h0 = win:GetSize()
   Sk.ApplyTextSize(3)
-  for _, skin in ipairs({ "stone", "blizzard", "midnight", "terminal" }) do
-    Sk.SetTheme(skin); win:SetSize(820, 470); tickSeconds(0.3)
+  for _, case in ipairs({ { "stone", 820, 470 }, { "blizzard", 820, 470 }, { "midnight", 820, 470 }, { "terminal", 820, 470 },
+    { "stone", 960, 588 }, { "blizzard", 960, 588 }, { "midnight", 960, 588 }, { "terminal", 960, 588 } }) do
+    local skin = case[1]
+    Sk.SetTheme(skin); win:SetSize(case[2], case[3]); tickSeconds(0.3)
     checkNoErrors("ledger large text " .. skin)
-    local where = skin .. " 820x470"
+    local where = skin .. " " .. case[2] .. "x" .. case[3]
     local page = rect(lp.frame)
     local frames = { lp.searchBox, lp.goButton, lp.waterfall, lp.allActivity }
     local tiles = {}
@@ -2485,10 +2518,11 @@ do
       if fr.value and fr.sub and fr.label and visible(fr) then tiles[#tiles + 1] = fr end
       if fr._cname == "Button" and fr.badge and fr.ago and visible(fr) then frames[#frames + 1] = fr end
     end
-    check(#tiles == 4, "ledger " .. where .. ": expected 4 tiles, got " .. #tiles)
+    check(#tiles == 5, "ledger " .. where .. ": expected 5 tiles, got " .. #tiles)
     for _, tl in ipairs(tiles) do frames[#frames + 1] = tl end
     local recentPanel = lp.allActivity:GetParent()
     frames[#frames + 1] = recentPanel
+    for _, pn in ipairs(lp.panels) do frames[#frames + 1] = pn end
     local shown = {}
     for _, fr in ipairs(frames) do
       if visible(fr) then
@@ -2503,6 +2537,11 @@ do
         local nested = (a.f:GetParent() == b.f) or (b.f:GetParent() == a.f)
         check(nested or not (a.r and b.r and overlaps(a.r, b.r)), "ledger " .. where .. ": " .. boxName(a.f) .. " overlaps " .. boxName(b.f))
       end
+    end
+    -- the side panel's text rows stay inside it
+    local sideR = rect(lp.panels[3])
+    for _, fs in ipairs(lp.cooldowns) do
+      if visible(fs) then check(inside({ fs:GetLeft(), fs:GetBottom(), fs:GetRight(), fs:GetTop() }, sideR, 1), "ledger " .. where .. ": a cooldown row leaves the side panel") end
     end
     local rr = rect(recentPanel)
     check(rr and math.abs(rr[2] - page[2]) <= 1, "ledger " .. where .. ": the Recent panel should reach the bottom")
