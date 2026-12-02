@@ -2,6 +2,8 @@
 -- (purchase records with a `snipe` field, Recorder/Purchase) or not. Groups: per item, per item
 -- subclass ("c:s") and class ("c") from GetItemInfoInstant (StatsMore.ClassOf, resolved lazily and
 -- cached), and the tagged lots per trust level of the hit they were bought from (the calibration).
+-- Lots bought to disenchant (snipe.purpose = "de", a Disenchant-deal scan) are never resold, so they
+-- count nowhere: neither in the item and class records nor in the calibration.
 -- A group:
 --   lots, bought      purchase records and their units
 --   sold              units resold (matched to a later sale)
@@ -102,27 +104,35 @@ local function levelOf(s)
   return "unknown"
 end
 
+-- A lot bought from a Disenchant-deal scan: disenchanted, not resold.
+local function boughtToDE(lot)
+  local s = lot.rec and lot.rec.snipe
+  return type(s) == "table" and s.purpose == "de"
+end
+
 -- lots: Flips lots (Flips.Matched(db).lots); classOf(itemID) -> classID, subClassID or nil.
 function O.Build(lots, now, classOf)
   local out = { items = {}, classes = {}, levels = {}, deals = newGroup("deals", "Deals") }
   local byLevel = {}
   for _, lv in ipairs(O.LEVELS) do out.levels[lv] = newGroup(lv, lv); byLevel[lv] = {} end
   for _, lot in ipairs(lots or {}) do
-    local it = get(out.items, lot.key, lot.itemName)
-    addLot(it, lot, now)
-    if lot.itemID and classOf then
-      local c, sc = classOf(lot.itemID)
-      if c then
-        addLot(get(out.classes, tostring(c)), lot, now)
-        if sc then addLot(get(out.classes, c .. ":" .. sc), lot, now) end
+    if not boughtToDE(lot) then
+      local it = get(out.items, lot.key, lot.itemName)
+      addLot(it, lot, now)
+      if lot.itemID and classOf then
+        local c, sc = classOf(lot.itemID)
+        if c then
+          addLot(get(out.classes, tostring(c)), lot, now)
+          if sc then addLot(get(out.classes, c .. ":" .. sc), lot, now) end
+        end
       end
-    end
-    local s = lot.rec and lot.rec.snipe
-    if type(s) == "table" then
-      local lv = levelOf(s)
-      addLot(out.levels[lv], lot, now)
-      addLot(out.deals, lot, now)
-      addLot(get(byLevel[lv], lot.key, lot.itemName), lot, now)
+      local s = lot.rec and lot.rec.snipe
+      if type(s) == "table" then
+        local lv = levelOf(s)
+        addLot(out.levels[lv], lot, now)
+        addLot(out.deals, lot, now)
+        addLot(get(byLevel[lv], lot.key, lot.itemName), lot, now)
+      end
     end
   end
   for _, g in pairs(out.items) do finish(g) end

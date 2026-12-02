@@ -25,7 +25,10 @@
 --   Build(candles, history, now, day0, own, search) -> ctx   the same from plain inputs
 --       own = SellChance.Chance result ({ sold, hours, posts, chance, confidence }) or nil
 --       search = { listed = units on offer, listings = { { unit, qty }, ... } } (the search result)
---   Assess(ctx, unitPrice, cut) -> { score, level, resell, checks = { {check, status, points, text} } }
+--   Assess(ctx, unitPrice, cut, opts) -> { score, level, resell, checks = { {check, status, points, text} } }
+--       opts.purpose = "de" (a disenchant-deal scan, Ledger/DEDeals.lua; opts.deValue = DE value per unit
+--       after the cut): a "purpose" note and the margin against the DE value only, no bait check; the
+--       resale checks do not apply to an item bought to be disenchanted
 --       ctx.record = Outcomes.Record result (set by Context; nil = never bought: unknown)
 --   Filter(hits, showRisky) -> kept, hiddenCount;  ShowRisky(settings)
 -- level: "high" | "medium" | "low" | "unknown"; status: "ok" | "warn" | "bad" | "unknown".
@@ -354,26 +357,45 @@ local function record(ctx)
   return points < 0 and "warn" or "ok", points, text
 end
 
--- ctx from Build/Context; price = the listing's unit price (copper); cut = AH cut fraction.
-function T.Assess(ctx, price, cut)
+-- A disenchant deal: the materials' value after the cut (deValue, per unit) over the price. A price far
+-- below the usual resale price is the point of such a deal, so there is no bait check.
+local function deMargin(price, deValue)
+  if not (type(deValue) == "number" and deValue > 0) then return "unknown", 0, "Disenchant margin: unknown, no DE value." end
+  local m = deValue - price
+  if m <= 0 then
+    return "bad", T.MARGIN_NONE_PTS, string.format("No disenchant margin: the materials fetch %s after the cut.", coins(deValue))
+  end
+  return "ok", T.MARGIN_OK_PTS, string.format("Disenchant margin: the materials fetch %s after the cut, %s a unit over the price.",
+    coins(deValue), coins(m))
+end
+
+-- ctx from Build/Context; price = the listing's unit price (copper); cut = AH cut fraction; opts see the header.
+function T.Assess(ctx, price, cut, opts)
   cut = cut or A.Util.Cut(nil)
-  local resell = T.Resell(ctx)
+  local de = type(opts) == "table" and opts.purpose == "de"
+  local resell = de and opts.deValue or T.Resell(ctx)
   local checks, score, bads, known = {}, T.BASE, 0, false
   local function add(name, status, points, text)
     checks[#checks + 1] = { check = name, status = status, points = points, text = text }
     score = score + points
     if status == "bad" then bads = bads + 1 end
-    if status ~= "unknown" and name ~= "floor" and name ~= "fresh" then known = true end
+    if status ~= "unknown" and name ~= "floor" and name ~= "fresh" and name ~= "purpose" then known = true end
   end
-  add("history", history(ctx))
-  add("margin", margin(ctx, price, cut, resell))
-  add("pushed", pushed(ctx))
-  add("trend", trend(ctx))
-  add("flood", flood(ctx))
-  add("seller", seller(ctx))
-  add("fresh", fresh(ctx))
-  add("floor", floor(ctx, price))
-  add("record", record(ctx))
+  if de then
+    add("purpose", "ok", 0, "Bought to disenchant: judged on the DE value; bait, price history, trend, supply, sell chance, "
+      .. "market floor and your resale record do not apply.")
+    add("margin", deMargin(price, opts.deValue))
+  else
+    add("history", history(ctx))
+    add("margin", margin(ctx, price, cut, resell))
+    add("pushed", pushed(ctx))
+    add("trend", trend(ctx))
+    add("flood", flood(ctx))
+    add("seller", seller(ctx))
+    add("fresh", fresh(ctx))
+    add("floor", floor(ctx, price))
+    add("record", record(ctx))
+  end
   score = math.max(0, math.min(100, score))
   local level
   if bads > 0 then level, score = "low", math.min(score, T.MEDIUM - 1)

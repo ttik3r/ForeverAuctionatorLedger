@@ -50,7 +50,7 @@ return function(A, eq, fresh, NOW)
       else A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = id }) end
       return SN.Hits()[1]
     end
-    local function record(id, t, qty) return P.Record({ itemName = "Item" .. id, qty = qty or 1, price = 600, t = t or clock, itemID = id }) end
+    local function record(id, t, qty, price) return P.Record({ itemName = "Item" .. id, qty = qty or 1, price = price or 600, t = t or clock, itemID = id }) end
     fresh(); db = A.DB.Get()
     SN.SetValueProvider(function(id) return values[id] end)
     SN.Add(100, { pct = 0.7 }); SN.Add(200, { pct = 0.7 }); SN.Add(300, { pct = 0.7 })
@@ -89,7 +89,7 @@ return function(A, eq, fresh, NOW)
     A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 200 })
     eq((SN.Confirm()), true, "item bid placed")
     A.Events.Dispatch("ITEM_PURCHASED", 200)
-    rec = record(200)
+    rec = record(200, nil, 1, 3000)
     eq(rec.snipe ~= nil and rec.snipe.profit == hit.estProfitUnit, true, "Sniper item purchase carries a snipe tag")
 
     -- outside the Sniper: no tag
@@ -123,6 +123,27 @@ return function(A, eq, fresh, NOW)
     A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
     eq(record(300, clock + P.SNIPE_MATCH + 60).snipe, nil, "a mail far from the purchase event takes no tag")
     eq(record(300, clock + 60).snipe ~= nil, true, "the mail near it does")
+
+    -- a new scan drops the pending purchase's stash: a manual buy of the item right after takes no tag
+    hit = scan(200, false)
+    SN.Buy(hit, 1)
+    SN.Start({ 300 })
+    A.Events.Dispatch("ITEM_PURCHASED", 200)
+    eq(record(200, nil, 1, 3000).snipe, nil, "a scan started over a pending purchase drops its stash")
+    -- the server refuses a sent bid: its stash is dropped, a manual buy of the item takes no tag
+    hit = scan(200, false)
+    SN.Buy(hit, 1); A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 200 })
+    eq((SN.Confirm()), true, "bid sent")
+    A.Events.Dispatch("AUCTION_HOUSE_SHOW_ERROR", 1)
+    A.Events.Dispatch("ITEM_PURCHASED", 200)
+    eq(record(200, nil, 1, 3000).snipe, nil, "refused bid: the stash is dropped")
+    -- a bid tag goes only to a purchase at the price that was bid
+    hit = scan(200, false)
+    SN.Buy(hit, 1); A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 200 })
+    SN.Confirm()
+    A.Events.Dispatch("ITEM_PURCHASED", 200)
+    eq(record(200, nil, 1, 2500).snipe, nil, "a purchase at another price takes no bid tag")
+    eq(record(200, nil, 1, 3000).snipe ~= nil, true, "the purchase at the bid's price does")
 
     A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
     SN.SetValueProvider(nil)
@@ -164,6 +185,19 @@ return function(A, eq, fresh, NOW)
   eq(later.items[2].stuck, 3, "pending units age into stuck"); eq(later.items[2].pending, 0, "none pending later")
   buy(1, NOW, 1, 100); A.Data.Changed()
   eq(O.Get(db, NOW + 7 * DAY, opts).items[1].lots, 5, "rebuilt after a record change")
+
+  -- A lot bought from a Disenchant-deal scan (snipe.purpose = "de") is disenchanted, never resold: it is
+  -- not stuck stock and counts in no item, class or calibration group.
+  fresh(); db = A.DB.Get()
+  classes[14] = { 7, 9 }
+  buy(14, T0, 2, 400, { level = "medium", profit = 50, purpose = "de" })
+  buy(1, T0, 1, 100)
+  A.Data.Changed()
+  out = O.Get(db, NOW, opts)
+  eq(out.items[14], nil, "DE buy: no item record")
+  eq(out.classes["7:9"].lots, 1, "DE buy: not in the subclass record"); eq(out.classes["7"].stuck, 1, "DE buy: not stuck in the class")
+  eq(out.deals.lots, 0, "DE buy: not a calibration deal"); eq(out.levels.medium.lots, 0, "DE buy: not in its trust level")
+  classes[14] = nil
 
   -- ## Trust "your record" check --------------------------------------------------------------------
   fresh(); db = A.DB.Get()

@@ -180,20 +180,47 @@ return function(A, eq, fresh, NOW)
   end
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   lists[DD.LIST_NAME] = nil
-  local kind, n = DD.Act({ itemID = 100, itemName = "Gear A", de = 640 })
+  local kind, n = DD.Act({ itemID = 100, name = "Gear A", itemName = "Gear A", de = 640 })
   eq(kind, "list", "AH closed: shopping list"); eq(n, 1, "list created with the item")
-  DD.Act({ itemID = 101, itemName = "Gear B", de = 900 })
+  DD.Act({ itemID = 101, name = "Gear B", itemName = "Gear B", de = 900 })
   eq(#lists[DD.LIST_NAME], 2, "second item added, first kept")
-  DD.Act({ itemID = 100, itemName = "Gear A", de = 700 })
+  DD.Act({ itemID = 100, name = "Gear A", itemName = "Gear A", de = 700 })
   eq(#lists[DD.LIST_NAME], 2, "same item updated in place")
   eq(lists[DD.LIST_NAME][1], '"Gear A";;;;;;;;;700', "new max price on the entry")
+  -- a row whose name is not loaded never builds an entry from its placeholder name
+  local unnamed = DD.Evaluate("100", { db = db, now = NOW, ah = "faction", priceOf = priceOf, maxAge = 3,
+    infoOf = function() local i = info(2, 23, 4); i.name = nil; return i end })
+  eq(unnamed.itemName, "Item 100", "placeholder name for display"); eq(unnamed.name, nil, "no real name")
+  eq(DD.Spec(unnamed), nil, "no shopping list entry without a real name")
+  local why
+  kind, why = DD.Act(unnamed)
+  eq(kind, nil, "unnamed row not listed"); eq(why, "name not loaded yet", "unnamed row reason")
+  eq(#lists[DD.LIST_NAME] == 2 and not lists[DD.LIST_NAME][3], true, "no placeholder entry on the list")
+  -- a list that exists but cannot be read is never recreated (that would wipe its entries)
+  local getItems = Auctionator.API.v1.GetShoppingListItems
+  Auctionator.API.v1.GetShoppingListItems = function() error("database busy") end
+  kind, why = DD.Act({ itemID = 102, name = "Gear C", itemName = "Gear C", de = 500 })
+  eq(kind, nil, "unreadable list: not added"); eq(type(why) == "string" and why:find("database busy", 1, true) ~= nil, true, "unreadable list: the reason")
+  eq(#lists[DD.LIST_NAME], 2, "unreadable list keeps its entries")
+  Auctionator.API.v1.GetAllShoppingListNames = function() local o = {}; for k in pairs(lists) do o[#o + 1] = k end; return o end
+  Auctionator.API.v1.GetShoppingListItems = function() error("List not found") end
+  eq((DD.Act({ itemID = 102, name = "Gear C", itemName = "Gear C", de = 500 })), nil, "list names say it exists: not recreated")
+  eq(#lists[DD.LIST_NAME], 2, "existing list kept despite a not-found error")
+  lists[DD.LIST_NAME] = nil
+  eq((DD.Act({ itemID = 102, name = "Gear C", itemName = "Gear C", de = 500 })), "list", "list names say it is missing: created")
+  Auctionator.API.v1.GetAllShoppingListNames, Auctionator.API.v1.GetShoppingListItems = nil, getItems
+  lists[DD.LIST_NAME] = nil
+  eq((DD.Act({ itemID = 102, name = "Gear C", itemName = "Gear C", de = 500 })), "list", "a missing list is created")
 
   local sent = {}
   local savedCAH, savedEnum = C_AuctionHouse, Enum
   C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end,
     SendSearchQuery = function(key) sent[#sent + 1] = key.itemID end, IsThrottledMessageSystemReady = function() return true end }
   A.Events.Dispatch("AUCTION_HOUSE_SHOW")
-  kind = DD.Act({ itemID = 101, itemName = "Gear B", de = 900 })
+  -- the gear's resale history makes a DE-value listing look like bait to the resale checks
+  db.candles["101"] = {}
+  for i = 0, 19 do db.candles["101"][day - i] = { c = 5000, a = 5 } end
+  kind = DD.Act({ itemID = 101, name = "Gear B", itemName = "Gear B", de = 900 })
   eq(kind, "search", "AH open: Sniper search"); eq(sent[1], 101, "the item is searched")
   eq(#sent, 1, "one search for one click")
   -- a listing at or below the DE value becomes a hit, its profit is the DE value minus the price
@@ -205,7 +232,54 @@ return function(A, eq, fresh, NOW)
   local hits = A.Sniper.Hits()
   eq(#hits, 1, "only the listing under the DE value is a hit")
   eq(hits[1] and math.abs(hits[1].estProfitUnit - 100) <= 1, true, "hit profit = DE value - price")
+  eq(hits[1] and hits[1].purpose, "de", "the hit carries the disenchant purpose")
+  eq(hits[1] and hits[1].trustLevel ~= "low", true, "a DE hit with a margin over the DE value is not low trust")
+  local margin
+  for _, c in ipairs(hits[1] and hits[1].trust.checks or {}) do if c.check == "margin" then margin = c end end
+  eq(margin and margin.status, "ok", "DE hit: margin judged against the DE value")
+  local bl = A.Sniper.BuyList({ budget = 100000 })
+  eq(bl.hidden == 0 and #bl.rows == 1, true, "the DE hit stays on the buy list")
+  eq(A.Sniper.SnipeTag(hits[1]).purpose, "de", "a DE buy is tagged with its purpose")
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   C_AuctionHouse, Enum = savedCAH, savedEnum
   Auctionator = savedAuc
+  db.candles["101"] = nil
+
+  -- ## The page's Compute: reused while nothing changed; an unloaded item is asked for once and its row
+  -- appears once it arrives
+  fresh(); DD.ResetCache()
+  local savedKeys, savedC, savedGII, savedGIII = H.Keys, C_Item, GetItemInfo, GetItemInfoInstant
+  savedCur, savedKey, savedAge = H.Current, H.PriceByKey, H.AuctionAge
+  local walks, asked, loaded = 0, 0, false
+  H.Keys = function()
+    walks = walks + 1
+    local ks, i = { "500", tostring(STRANGE) }, 0
+    return function() i = i + 1; return ks[i] end
+  end
+  C_Item = nil
+  GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id == 500 and 4 or 7 end
+  GetItemInfo = function(id)
+    asked = asked + 1
+    if not loaded then return nil end
+    return "Late Gear", nil, 2, 23, nil, nil, nil, nil, "INVTYPE_CHEST", nil, nil, 4, 1
+  end
+  local cur = { [500] = 300, [STRANGE] = 100, [LASTRAL] = 1000, [SGLIM] = 400 }
+  H.Current = function(id) return cur[id] end
+  H.PriceByKey = function() return nil end
+  H.AuctionAge = function() return 0 end
+  local rows1, st1 = DD.Compute({})
+  eq(#rows1, 0, "unloaded gear: no row yet"); eq(st1.loading, 1, "one item still loading")
+  local rows2 = DD.Compute({})
+  eq(rows2, rows1, "an unchanged refresh reuses the rows"); eq(walks, 1, "Auctionator's keys walked once")
+  A.Data.Changed()
+  DD.Compute({})
+  eq(walks, 2, "a record change recomputes"); eq(asked, 1, "the unloaded item is not asked for again")
+  loaded = true
+  A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 500, true)
+  local rows3, st3 = DD.Compute({})
+  eq(#rows3 == 1 and rows3[1].name == "Late Gear", true, "the item arrived: its row shows"); eq(st3.loading, 0, "nothing loading")
+  eq(asked, 2, "asked once more after it arrived")
+  H.Keys, C_Item, GetItemInfo, GetItemInfoInstant = savedKeys, savedC, savedGII, savedGIII
+  H.Current, H.PriceByKey, H.AuctionAge = savedCur, savedKey, savedAge
+  DD.ResetCache()
 end

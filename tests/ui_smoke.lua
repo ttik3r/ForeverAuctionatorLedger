@@ -1161,6 +1161,18 @@ do
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
   click(visibleButton("Disenchant"), "Disenchant mode (export)"); tickSeconds(0.2)
   check(dp:Export() and dp:Export():find("DE value", 1, true) and dp:Export():find("Raider Shortsword", 1, true), "disenchant export empty")
+  -- an item the client has not loaded yet: counted as loading, its row appears once the item arrives
+  local realInfo = C_Item.GetItemInfo
+  C_Item.GetItemInfo = function(id, ...) if id == 15210 then return nil end return realInfo(id, ...) end
+  A.DEDeals.ResetCache(); A.Data.Changed()
+  click(visibleButton("Disenchant"), "Disenchant mode (item not loaded)"); tickSeconds(0.2)
+  local function hasSword() for _, r in ipairs(de.rows) do if r.itemID == 15210 then return true end end return false end
+  check(not hasSword(), "an unloaded item should have no row yet")
+  check((dp.info:GetText() or ""):find("1 more item is loading", 1, true), "the info line should count the item still loading")
+  C_Item.GetItemInfo = realInfo
+  PG.fireEvent("GET_ITEM_INFO_RECEIVED", 15210, true); tickSeconds(0.75); checkNoErrors("disenchant item arrived")
+  check(hasSword(), "the disenchant list should refresh when the item arrives")
+  check(visibleTexts():find("Raider Shortsword", 1, true) and not (dp.info:GetText() or ""):find("loading", 1, true), "the arrived item is not drawn")
   click(visibleButton("Restock"), "Restock mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("restock after disenchant")
 end
 
