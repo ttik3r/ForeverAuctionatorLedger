@@ -112,6 +112,12 @@ function C.DefaultSources(db)
   }
 end
 
+-- The materials chain (BUY_ORDER) and the product chain (SELL_ORDER) over the real sources: priceOf, sellOf.
+function C.Chains(db)
+  local src = C.DefaultSources(db)
+  return C.PriceChain(src), C.PriceChain(src, C.SELL_ORDER)
+end
+
 -- ## Profit ---------------------------------------------------------------------
 
 -- The one cost/profit computation of a craft; the Crafts list (C.Profit, C.Rows) and the detail panel read it.

@@ -192,3 +192,108 @@ function VD.Specs(rows)
   end
   return specs
 end
+
+-- ## Craft for vendor (AHL-67) -----------------------------------------------------------------------
+-- Cached recipes (ours and Mastercraft's, alts' included) whose product a vendor pays more for than the
+-- materials cost on the AH: revenue = vendor sell price x units per craft (a vendor sale has no cut), cost
+-- from the Crafting buy chain, both through Crafting.Breakdown. A recipe with an unpriced material or an
+-- output no vendor buys is no row. Nothing is scanned; item facts come from VD.ItemInfo, within
+-- VD.REQUEST_BUDGET unloaded items per call, and only for recipes whose materials are all priced.
+VD.CRAFT_LIST_NAME = "Ledger Craft Vendor"
+
+-- One row for a recipe, or nil; nil, "loading" while the product is not loaded.
+-- ctx: { infoOf, buyOf }.
+-- Row: { recipeID, recipe, itemID, name, itemName, link, quality, profession, q, vendor (per unit), revenue,
+-- cost, profit, margin, materials = { { itemID, qty, unit, source, maxUnit } } } where maxUnit is the most
+-- one unit of that material may cost, the other materials as priced, for the craft to break even.
+function VD.CraftEvaluate(id, rec, ctx)
+  local C = A.Crafting
+  local B = C.Breakdown(rec, ctx.buyOf, 0)
+  if not B.cost then return nil end
+  local info, loading = ctx.infoOf(rec.o)
+  if loading then return nil, "loading" end
+  if not info or not (info.vendor > 0) then return nil end
+  B = C.Breakdown(rec, ctx.buyOf, 0, function() return info.vendor, "vendor" end)
+  if not (B.profit and B.profit > 0) then return nil end
+  local mats = {}
+  for _, l in ipairs(B.reagents) do
+    mats[#mats + 1] = { itemID = l.itemID, qty = l.qty, unit = l.unit, source = l.source,
+      maxUnit = l.unit + math.floor(B.profit / l.qty) }
+  end
+  return { recipeID = id, recipe = rec, itemID = rec.o, name = info.name, itemName = info.name or rec.n or ("Item " .. rec.o),
+    link = info.link, quality = info.quality, profession = rec.p, q = rec.q, vendor = info.vendor, revenue = B.net,
+    cost = B.cost, profit = B.profit, margin = B.margin, materials = mats }
+end
+
+function VD.CraftRank(rows)
+  table.sort(rows, function(a, b)
+    if a.profit ~= b.profit then return a.profit > b.profit end
+    return (a.itemName or "") < (b.itemName or "")
+  end)
+  return rows
+end
+
+-- Rows for every recipe (memoised as VD.Compute: the call without db, now, recipes, infoOf or buyOf reuses
+-- them while the records, recipes, AH, Auctionator's database, items loaded and the hour stay).
+-- Returns rows, { seen, rows, loading }.
+local craftMemo
+function VD.CraftCompute(opts)
+  opts = opts or {}
+  local C = A.Crafting
+  local shared = not (opts.db or opts.now or opts.recipes or opts.infoOf or opts.buyOf)
+  local db, now = opts.db or A.DB.Get(), opts.now or time()
+  local limit = opts.limit or VD.LIMIT
+  local sig
+  if shared then
+    local stamp, followsDB = A.DEDeals.DBStamp()
+    sig = table.concat({ A.Data.version, db.nextId or 0, C.Count(db), tostring(U.AH() or "faction"), limit, stamp, infoVersion,
+      math.floor(now / 3600) }, ":")
+    if craftMemo and craftMemo.sig == sig and (followsDB or now - craftMemo.t < VD.TTL) then return craftMemo.rows, craftMemo.st end
+  end
+  local budget = { left = VD.REQUEST_BUDGET }
+  local buy = opts.buyOf or (C.Chains(db))
+  local priced = {} -- one price lookup per material across the recipes
+  local ctx = { infoOf = opts.infoOf or function(itemID) return VD.ItemInfo(itemID, budget) end,
+    buyOf = function(itemID)
+      local e = priced[itemID]
+      if e == nil then
+        local p, src = buy(itemID)
+        e = { p or false, src }
+        priced[itemID] = e
+      end
+      return e[1] or nil, e[2]
+    end }
+  local rows, st, loading = {}, { seen = 0, rows = 0, loading = 0 }, {}
+  for id, rec in pairs(opts.recipes or C.AllRecipes(db)) do
+    st.seen = st.seen + 1
+    local r, why = VD.CraftEvaluate(id, rec, ctx)
+    if r then rows[#rows + 1] = r
+    elseif why == "loading" and not loading[rec.o] then loading[rec.o] = true; st.loading = st.loading + 1 end
+  end
+  VD.CraftRank(rows)
+  for i = #rows, limit + 1, -1 do rows[i] = nil end
+  st.rows = #rows
+  if shared then craftMemo = { sig = sig, t = now, rows = rows, st = st } end
+  return rows, st
+end
+
+-- Shopping list specs for the materials of `rows` x batch crafts (merged across recipes: the quantities add,
+-- the max price is the lowest of the recipes that use it). Items whose name is unknown are skipped.
+-- Returns specs, skipped count.
+function VD.CraftSpecs(rows, batch, nameOf)
+  local want, order = {}, {}
+  for _, r in ipairs(rows) do
+    for _, m in ipairs(r.materials) do
+      local w = want[m.itemID]
+      if not w then w = { qty = 0, max = m.maxUnit }; want[m.itemID] = w; order[#order + 1] = m.itemID end
+      w.qty, w.max = w.qty + m.qty * batch, math.min(w.max, m.maxUnit)
+    end
+  end
+  local specs, skipped = {}, 0
+  for _, id in ipairs(order) do
+    local name = nameOf(id)
+    if name then specs[#specs + 1] = { searchString = name, isExact = true, quantity = want[id].qty, maxPrice = want[id].max }
+    else skipped = skipped + 1 end
+  end
+  return specs, skipped
+end
