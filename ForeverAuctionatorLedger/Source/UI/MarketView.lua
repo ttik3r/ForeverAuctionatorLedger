@@ -75,24 +75,6 @@ local function groupName(id)
   for _, g in ipairs(W.Groups(settings())) do if g.id == id then return g.name end end
 end
 
--- Places buttons left to right and wraps them to the next line; returns the height used. A button wider than
--- the width is cut to it.
-local function flow(items, width, gap)
-  local x, y, lineH = 0, 0, 0
-  for _, b in ipairs(items) do
-    if b:IsShown() then
-      local bw = math.min(b:GetWidth(), width)
-      if bw ~= b:GetWidth() then b:SetWidth(bw) end
-      if x > 0 and x + bw > width then x = 0; y = y + lineH + gap; lineH = 0 end
-      b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", b:GetParent(), "TOPLEFT", x, -y)
-      x = x + bw + gap
-      lineH = math.max(lineH, b:GetHeight() or 0)
-    end
-  end
-  return y + lineH
-end
-
 function UI.CreateMarketView(parent, ctx)
   local mv = { query = "", group = "all", sortAsc = false }
   local f = CreateFrame("Frame", nil, parent)
@@ -182,7 +164,8 @@ function UI.CreateMarketView(parent, ctx)
   local soldCheck = S.Check(block, "Sold before", function(self)
     self:SetChecked(not self:GetChecked()); mv:SetFilter("fSold", self:GetChecked())
   end)
-  local blockItems = { newBtn, renBtn, delBtn, catBtn, ownedCheck, soldCheck }
+  local blockFlow = S.Flow(block, { gap = 4, wrap = true })
+  blockFlow:Set({ { b = newBtn }, { b = renBtn }, { b = delBtn }, { b = catBtn }, { b = ownedCheck }, { b = soldCheck } })
   mv.buttons = { new = newBtn, rename = renBtn, delete = delBtn, category = catBtn, owned = ownedCheck, sold = soldCheck }
   local function hintOn(b, title, text)
     b:HookScript("OnEnter", function(self)
@@ -213,7 +196,7 @@ function UI.CreateMarketView(parent, ctx)
     catBtn:SetLabel("Category: " .. (categoryLabel() or "Any"))
     renBtn:SetEnabled(self:EditableGroup() ~= nil)
     delBtn:SetEnabled(self:EditableGroup() ~= nil)
-    block:SetHeight(math.max(1, flow(blockItems, inner, 4)))
+    block:SetHeight(math.max(1, blockFlow:Fit(inner)))
     local bh = block:GetHeight()
     local rh = S.RowH(ROW_H)
     if rh ~= rowH then rowH = rh; view:SetElementExtent(rh) end

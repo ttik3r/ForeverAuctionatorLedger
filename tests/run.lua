@@ -1246,9 +1246,13 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       eq(bd.profit, bd.gross - bd.cutAmt - bd.cost, "profit = sale - cut - materials"); eq(bd.profit, 1550, "profit value")
       eq(math.abs(bd.margin - bd.profit / bd.cost) < 1e-9, true, "margin = profit / cost"); eq(bd.reason, nil, "no reason when priced")
       eq(Cr.Breakdown(rec, po, 0.15).cutAmt, 300, "a 15% AH cuts 15% of the sale")
+      eq(bd.perHour, nil, "no pace: no per-hour profit"); eq(bd.craftsPerHour, nil, "no pace: no crafts per hour")
+      local paced = Cr.Breakdown(rec, po, 0.05, nil, { unitsPerHour = 20 })
+      eq(paced.craftsPerHour, 10, "20 units an hour of a 2-unit craft is 10 crafts an hour"); eq(paced.perHour, 15500, "per hour = profit per craft x crafts an hour")
       -- a missing price: no cost and no profit, with the reason; the priced lines stay
       prices[11] = nil
       bd = Cr.Breakdown(rec, po, 0.05)
+      eq(Cr.Breakdown(rec, po, 0.05, nil, { unitsPerHour = 20 }).perHour, nil, "no per-hour profit without a profit")
       eq(bd.profit, nil, "no fake profit with a missing price"); eq(bd.cost, nil, "no total cost with a missing price"); eq(bd.margin, nil, "no margin without profit")
       eq(#bd.missing, 1, "one missing price"); eq(bd.missing[1], 11, "the unpriced reagent is listed"); eq(bd.reason, "no price for 1 material", "missing price reason")
       eq(bd.reagents[2].unit, nil, "unpriced line has no unit price"); eq(bd.reagents[1].cost, 300, "priced lines keep their cost"); eq(bd.net, 1900, "sale side still computed")

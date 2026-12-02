@@ -19,7 +19,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
   local VD = A.VendorDeals
   local obj = { rows = {}, craftRows = {} }
   local box = CreateFrame("Frame", nil, parent)
-  box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+  box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
   box:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
   box:Hide()
   local function craftOn() return UI.Settings().vendorView == "craft" end
@@ -44,7 +44,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
     { key = "age", title = "Price age", width = 64, align = "RIGHT", text = ageText },
   }
   local msg -- result of the last click, shown in the info line until the next refresh of the mode
-  local list = UI.CreateList(box, cols, { sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
+  local list = UI.CreateList(box, cols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = function(r) obj:Click(r) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
@@ -83,7 +83,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
       text = function(r) return S.Color(string.format("%+.0f%%", r.margin * 100), "green") end },
     { key = "buy", title = "Buy, up to (each)", weight = 40, nosort = true, text = buyText },
   }
-  local clist = UI.CreateList(box, ccols, { sortKey = "profit", sortAsc = false, onSort = function() obj:SortCraft() end,
+  local clist = UI.CreateList(box, ccols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:SortCraft() end,
     onClick = function(r) obj:ClickCraft(r) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
@@ -195,9 +195,14 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
     self:Sort()
     local text = string.format("Items the AH sells under the vendor price (profit = vendor price - AH price, no AH cut), and armor or weapons up to %.0f%% over it (use, then vendor: the loss). %d under the vendor, %d to use then vendor. Click: %s.",
       VD.Margin() * 100, st.under, st.use, A.Sniper.Ready() and "search the AH" or "add to a shopping list")
-    if (st.loading or 0) > 0 then text = text .. string.format(" %d more %s loading.", st.loading, st.loading == 1 and "item is" or "items are") end
-    if msg then text = text .. "\n" .. msg; msg = nil end
-    return text
+    local short = string.format("Items under the vendor price (%d) and gear to use, then vendor (%d). Click: %s.", st.under, st.use,
+      A.Sniper.Ready() and "search the AH" or "add to a shopping list")
+    if (st.loading or 0) > 0 then
+      local more = string.format(" %d more %s loading.", st.loading, st.loading == 1 and "item is" or "items are")
+      text, short = text .. more, short .. more
+    end
+    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
+    return text, short
   end
 
   function obj:RefreshCraft()
@@ -206,9 +211,13 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
     self:SortCraft()
     local text = string.format("Recipes (yours and your alts', as cached) whose product a vendor pays more for than the materials cost on the AH (no AH cut on a vendor sale). %d of %d recipes pay off. Click a row: its materials, for %d crafts, up to the break-even price, on the shopping list \"%s\".",
       st.rows, st.seen, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME)
-    if (st.loading or 0) > 0 then text = text .. string.format(" %d more %s loading.", st.loading, st.loading == 1 and "product is" or "products are") end
-    if msg then text = text .. "\n" .. msg; msg = nil end
-    return text
+    local short = string.format("%d of %d recipes pay off at a vendor. Click a row: its materials on the shopping list.", st.rows, st.seen)
+    if (st.loading or 0) > 0 then
+      local more = string.format(" %d more %s loading.", st.loading, st.loading == 1 and "product is" or "products are")
+      text, short = text .. more, short .. more
+    end
+    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
+    return text, short
   end
 
   -- Items the list asked the server for arrive in bursts: one refresh REFRESH_DELAY after the first, while
@@ -220,8 +229,8 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
     local function go()
       refreshPending = false
       if obj.frame:IsVisible() and VD.InfoVersion() ~= obj.infoVersion then
-        local text = obj:Refresh()
-        if obj.onMessage then obj.onMessage(text) end
+        local text, short = obj:Refresh()
+        if obj.onMessage then obj.onMessage(text, short) end
       end
     end
     if C_Timer and C_Timer.After then C_Timer.After(obj.REFRESH_DELAY, go) else go() end
