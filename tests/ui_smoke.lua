@@ -2571,6 +2571,23 @@ say("")
 say(string.format("draw list: %d primitives, %d frames", #PG.drawList(), #PG.frames))
 local json = PG.json(PG.drawList())
 check(#json > 1000, "draw list JSON too short")
+-- /ahl bug (AHL-93): the dialog opens with the report and fits 820x470 at text 15 with its buttons inside
+do
+  local Sk = A.UI.Skin
+  Sk.ApplyTextSize(3)
+  PG.slash("/ahl bug"); tickSeconds(0.3)
+  local d = _G.AHLedgerBugReport
+  check(d and d:IsShown(), "/ahl bug did not open the bug report dialog")
+  local text = d and d.edit and textOf(d.edit) or ""
+  check(text:find("AHLedger bug report", 1, true) ~= nil, "bug report dialog has no report text")
+  check(d:GetWidth() <= 820 and d:GetHeight() <= 470, "bug report dialog does not fit 820x470")
+  local function inside(child)
+    local l, b, w, h = child:GetRect(); local L, B, W, H = d:GetRect()
+    return l >= L and b >= B and l + w <= L + W and b + h <= B + H
+  end
+  check(inside(d.edit:GetParent()), "bug report text box is outside the dialog")
+  Sk.ApplyTextSize(0)
+end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")

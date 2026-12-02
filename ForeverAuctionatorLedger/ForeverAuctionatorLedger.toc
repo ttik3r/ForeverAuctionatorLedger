@@ -15,6 +15,7 @@ Source/Core/Data.lua
 Source/Core/DB.lua
 Source/Core/Settings.lua
 Source/Core/Mode.lua
+Source/Core/BugReport.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua
 Source/Ledger/Other.lua
@@ -81,6 +82,7 @@ Source/UI/Templates.xml
 Source/UI/Common.lua
 Source/UI/Themes.lua
 Source/UI/Skin.lua
+Source/UI/BugReport.lua
 Source/UI/Lists.lua
 Source/UI/Chart.lua
 Source/UI/LedgerPage.lua
