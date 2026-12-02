@@ -132,6 +132,7 @@ local function chatBoxActive()
   local ok, w = pcall(get)
   return ok and w ~= nil and w ~= false
 end
+UI.ChatBoxActive = chatBoxActive
 
 local function initRow(list, row, data)
   if not row.cells then

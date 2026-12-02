@@ -300,7 +300,10 @@ function Frame:SetClipsChildren(b) self._clip = b end
 function Frame:GetNumChildren() return #self._children end
 function Frame:GetChildren() return unpack(self._children) end
 function Frame:GetRegions() return unpack(self._regions) end
-function Frame:IsMouseOver() return PG.hover == self end
+function Frame:IsMouseOver()
+  local l, b, w, h = self:GetRect()
+  return l ~= nil and PG.mx ~= nil and PG.mx >= l and PG.mx <= l + w and PG.my >= b and PG.my <= b + h
+end
 function Frame:StartMoving()
   local l, b = rect(self)
   if l then PG.moving = { f = self, ox = PG.mx - l, oy = PG.my - b } end

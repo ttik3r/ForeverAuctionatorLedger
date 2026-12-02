@@ -391,6 +391,36 @@ function UI.CreateMarketView(parent, ctx)
   S.OnRelayout(function() mv:Arrange(); if f:IsShown() then mv:Refresh() end end)
   A.Mode.Subscribe(function() mv:Arrange(); mv:Refresh() end)
 
+  -- ## Keys ---------------------------------------------------------------------
+  -- Up / Down move the selection through the results and Enter opens it (scrolls to it and, from the search
+  -- box, takes the first match). Only while the mouse is over the page and no edit box has the keyboard; every
+  -- other key, and these keys anywhere else, go on to the game.
+  local function typing()
+    return GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil
+  end
+  f:EnableKeyboard(true)
+  pcall(f.SetPropagateKeyboardInput, f, true)
+  f:SetScript("OnKeyDown", function(self, key)
+    local move = (key == "UP" and -1) or (key == "DOWN" and 1) or nil
+    local handled = (move or key == "ENTER") and not typing() and self:IsMouseOver() and mv.sel ~= nil
+    pcall(self.SetPropagateKeyboardInput, self, not handled)
+    if not handled then return end
+    if move then
+      local nxt = res:Neighbor(move)
+      if nxt and nxt ~= mv.sel then mv:Select(nxt) end
+    end
+    res:ScrollTo(mv.sel)
+  end)
+  -- Enter in the search box opens the first item of the list and gives the keyboard back.
+  searchBox.edit:HookScript("OnEnterPressed", function(edit)
+    local first
+    for _, r in ipairs(res.rows or {}) do
+      if r.kind == "item" then first = r.key; break end
+    end
+    if first then mv:Select(first); res:ScrollTo(first) end
+    edit:ClearFocus()
+  end)
+
   -- ## Actions ----------------------------------------------------------------
   function mv:Select(key)
     self.sel = key

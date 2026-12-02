@@ -3067,6 +3067,75 @@ do
     mv.searchBox:SetText(""); tickSeconds(0.2)
   end
 
+  -- keyboard: Up / Down move the selection, Enter opens it; never while an edit box has the keyboard or the
+  -- mouse is elsewhere
+  do
+    local function key(k) mv.frame:GetScript("OnKeyDown")(mv.frame, k) end
+    local cx, cy = mv.frame:GetCenter()
+    PG.mouseMove(cx, PG.SH - cy)
+    local list = items()
+    mv:Select(list[1].key); tickSeconds(0.1)
+    key("DOWN")
+    check(mv.sel == list[2].key and sset.marketSel == list[2].key, "Down should select the next item, selected " .. tostring(mv.sel))
+    key("DOWN"); key("UP")
+    check(mv.sel == list[2].key, "Up should step back")
+    for _ = 1, #list + 6 do key("UP") end
+    check(mv.sel == A.Market.GOLD_KEY, "Up should climb through the gold rows and stop at the top, selected " .. tostring(mv.sel))
+    for _ = 1, 3 do key("DOWN") end
+    check(mv.sel == list[1].key, "Down from the third gold row should reach the first item")
+    for _ = 1, #list + 2 do key("DOWN") end
+    check(mv.sel == list[#list].key, "Down at the last item should stay on it")
+    tickSeconds(0.2); checkNoErrors("market keys")
+    local f1 = rowWhere(function(d) return d.key == mv.sel end)
+    check(f1 and f1:IsVisible() and (rect(f1)[2] >= rect(res.content)[2] - 1), "the keyboard selection should be scrolled into view")
+    mv:Select(list[2].key)
+    key("ENTER")
+    check(mv.sel == list[2].key, "Enter should keep the selection open")
+    -- typing: the page does not take the keys
+    click(mv.searchBox.edit, "search box")
+    key("DOWN")
+    check(mv.sel == list[2].key, "Down moved the selection while the search box had the keyboard")
+    -- Enter in the search box opens the first result and gives the keyboard back
+    mv.searchBox:SetText("cloth"); tickSeconds(0.2)
+    local firstHit
+    for _, r in ipairs(items()) do firstHit = r.key; break end
+    PG.key("Enter"); tickSeconds(0.1)
+    check(firstHit and mv.sel == firstHit and PG.focus == nil, "Enter in the search box should open the first result and release the keyboard")
+    mv.searchBox:SetText(""); tickSeconds(0.2)
+    -- the mouse is somewhere else: the keys go to the game
+    PG.mouseMove(2, 2)
+    local before = mv.sel
+    key("DOWN")
+    check(mv.sel == before, "Down moved the selection with the mouse off the page")
+    PG.mouseMove(cx, PG.SH - cy)
+  end
+
+  -- Shift-click on an item link (bags, chat) opens Market on it while the window is open
+  do
+    local link = "|cff1eff00|Hitem:2592::::::::60:::::|h[Wool Cloth]|h|r"
+    local shift = false
+    local realShift, realActive = IsShiftKeyDown, ChatEdit_GetActiveWindow
+    IsShiftKeyDown = function() return shift end
+    goTo("Ledger", "ledger"); mv:Select("2589")
+    HandleModifiedItemClick(link)
+    check(view.page == "ledger" and mv.sel == "2589", "a link click without Shift should not open Market")
+    shift = true
+    ChatEdit_GetActiveWindow = function() return {} end
+    HandleModifiedItemClick(link)
+    check(view.page == "ledger", "with a chat box open the link belongs to the chat")
+    ChatEdit_GetActiveWindow = realActive
+    HandleModifiedItemClick("|cff71d5ff|Hspell:2550|h[Cooking]|h|r")
+    check(view.page == "ledger", "a link that is not an item should not open Market")
+    win:Hide()
+    HandleModifiedItemClick(link)
+    check(view.page == "ledger" and mv.sel == "2589", "a link click with the window closed should do nothing")
+    win:Show()
+    HandleModifiedItemClick(link); tickSeconds(0.3); checkNoErrors("link click")
+    check(view.page == "market" and mv.sel == "2592", "Shift-click on an item link should open Market on it, page " .. tostring(view.page) .. " sel " .. tostring(mv.sel))
+    HandleModifiedItemClick(nil)
+    IsShiftKeyDown = realShift
+  end
+
   -- Ledger mode: two panes, flat watchlist, no filters or sort header; the selection survives the switch
   mv:Select(items()[1].key)
   local selBefore = mv.sel
@@ -3125,6 +3194,23 @@ do
       for _, c in ipairs({ "name", "price", "change24", "change", "sold", "net" }) do hb[#hb + 1] = res.header.buttons[c] end
       group("sort header", hb, res.frame)
     end
+    -- the Hist / Mkt tags on the chart's right axis keep a text line apart
+    local _, fsize = Sk.Fonts.label:GetFont()
+    local sel0 = mv.sel
+    for i = 1, 5 do
+      local it = items()[i]
+      if it then
+        mv:Select(it.key)
+        local hist, mkt
+        for _, r in ipairs({ det.chart.canvas:GetRegions() }) do
+          local txt = r._cname == "FontString" and r:IsShown() and r:GetText()
+          if txt and txt:find("^Hist") then hist = select(2, r:GetCenter()) end
+          if txt and txt:find("^Mkt") then mkt = select(2, r:GetCenter()) end
+        end
+        check(not (hist and mkt) or math.abs(hist - mkt) >= math.ceil(fsize) + 1, "market " .. where .. ": the Hist and Mkt tags crowd each other on " .. tostring(it.key))
+      end
+    end
+    mv:Select(sel0)
     local dl = { det.modeButton, det.pinButton, det.footer }
     for _, b in pairs(det.toggles) do dl[#dl + 1] = b end
     group("detail pane", dl, det.frame)
