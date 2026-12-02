@@ -71,8 +71,8 @@ local function handler(msg)
     elseif arg == "" then want = not A.Mode.Pro()
     else return A.Print("/ahl pro on | off (empty toggles)") end
     A.Mode.Set(want)
-    A.Print(want and "Goblinomics mode on: the Goldmaking page, the Bags tab and price advice in the Auction House panel, and Level up are shown."
-      or "Goblinomics mode off: Ledger mode shows the ledger pages only. Your records and settings are kept.")
+    A.Print(want and "Goblinomics mode on: the trading workspace opens on Plan, with price advice in the Auction House panel, its Bags tab, and Level up."
+      or "Goblinomics mode off: Ledger mode shows the ledger pages only, back on the page you left. Your records and settings are kept.")
   elseif cmd == "debug" then
     local s = A.DB.Get().settings
     if arg == "on" then s.debug = true elseif arg == "off" then s.debug = false
