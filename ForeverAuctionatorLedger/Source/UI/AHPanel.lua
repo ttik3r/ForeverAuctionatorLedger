@@ -110,14 +110,16 @@ local function build()
   tabBar:SetPoint("TOPLEFT", rule, "BOTTOMLEFT", 0, -2)
   tabBar:SetPoint("RIGHT", inset, "RIGHT", -2, 0)
   f.tabBar = tabBar
+  -- The tabs are a Skin.Flow: each as wide as its label (Blizzard small font, so the panel reads like the AH), wrapping
+  -- onto a second line before they would clip.
+  f.flow = S.Flow(tabBar, { gap = 2, rowGap = 2, maxLines = 2, title = "Ledger panel", btnH = 18 })
   for i, d in ipairs({ { "recent", "Recent" }, { "undercut", "Undercut" }, { "bags", "Bags" } }) do
     local b = CreateFrame("Button", nil, tabBar)
     b:SetHeight(18)
-    b:SetPoint("TOPLEFT", tabBar, "TOPLEFT", (i - 1) * 76, 0)
-    b:SetWidth(74)
     b.label = fs(b, "GameFontNormalSmall", "CENTER")
     b.label:SetAllPoints(b)
     b.label:SetText(d[2])
+    b:SetWidth(math.max(60, math.ceil(b.label:GetStringWidth() or 0) + 16))
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     b.key, b.text = d[1], d[2]
     b:SetScript("OnClick", function(self)
@@ -129,7 +131,8 @@ local function build()
   end
 
   -- Goblinomics switch in the header, left of the title; the nav, Settings and /ahl pro show the same state.
-  f.gob = S.Check(f, "Goblinomics", function(self) A.Mode.Set(not self:GetChecked()) end, S.Fonts.small)
+  -- (Blizzard small font, like the rest of the panel: the header has no room for a larger text size.)
+  f.gob = S.Check(f, "Goblinomics", function(self) A.Mode.Set(not self:GetChecked()) end, "GameFontHighlightSmall")
   f.gob:SetHeight(18)
   f.gob:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -4)
   f.gob:SetFrameLevel((f:GetFrameLevel() or 1) + 5)
@@ -215,8 +218,14 @@ local nameOf = UI.RecordItemName
 local function applyMode(f)
   local pro = A.Mode.Pro()
   if tab == "bags" and not pro then tab = "recent" end
-  f.tabs[3]:SetShown(pro)
   f.gob:SetChecked(pro)
+  local items = {}
+  for i, b in ipairs(f.tabs) do
+    if i < 3 or pro then items[#items + 1] = { b = b, label = b.text } else b:Hide() end
+  end
+  f.flow:Set(items)
+  local h = f.flow:Fit(f.tabBar:GetWidth() or 0)
+  if math.abs((f.tabBar:GetHeight() or 0) - h) > 0.5 then f.tabBar:SetHeight(h) end
 end
 
 local function render(f)
@@ -398,7 +407,7 @@ function UI.UpdateAHPanel()
     local ok, res = pcall(build)
     if ok then
       panel = res
-      panel:SetScript("OnSizeChanged", function(self) render(self) end)
+      panel:SetScript("OnSizeChanged", function(self) applyMode(self); render(self) end)
       panel:SetScript("OnShow", function()
         applyMode(panel)
         if tab == "bags" then A.SellAdvisor.Scan() end

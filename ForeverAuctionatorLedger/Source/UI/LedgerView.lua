@@ -164,37 +164,34 @@ function UI.CreateLedgerView(parent, opts)
   filters:SetPoint("RIGHT", gob, "LEFT", -6, 0)
   view.filters = filters
 
-  -- Global range: one setting for every page.
+  -- Global range: one setting for every page. The buttons are a Skin.Flow on one line: a narrow nav (small window,
+  -- large text) folds the ones that do not fit into the More menu, which always lists Session, Today and Since reset.
+  -- fitNav sizes the bar to the room the tabs and controls leave; it runs after every layout, text size and size change.
+  local rangeBar = CreateFrame("Frame", nil, nav)
+  rangeBar:SetHeight(24)
+  rangeBar:SetPoint("RIGHT", filters, "LEFT", -14, 0)
+  local rangeFlow = S.Flow(rangeBar, { gap = 3, maxLines = 1, title = "Time range" })
+  local function pickRange(r) return function() UI.SetRange(r.key); A.Data.Changed() end end
+  local function rangeEntry(r)
+    return { label = r.full or r.label, short = r.label, selected = function() return UI.Range() == r.key end, pick = pickRange(r) }
+  end
   view.rangeButtons = {}
-  local anchor = filters
-  local more = S.Button(nav, "More", 54, nil, function(self)
-    UI.OpenMenu(self, function(_, root)
-      root:CreateTitle("Time range")
-      for _, r in ipairs(A.Market.RANGES) do
-        if r.more or collapsed then
-          root:CreateRadio(r.full or r.label, function() return UI.Range() == r.key end,
-            function() UI.SetRange(r.key); A.Data.Changed() end)
-        end
-      end
-    end)
-  end)
-  more:SetPoint("RIGHT", anchor, "LEFT", -14, 0)
-  view.moreRange = more
-  anchor = more
-  for i = #A.Market.RANGES, 1, -1 do
-    local r = A.Market.RANGES[i]
-    if not r.more then
-      local b = S.Button(nav, r.label, 38, nil, function() UI.SetRange(r.key); A.Data.Changed() end)
-      b:SetPoint("RIGHT", anchor, "LEFT", -3, 0)
+  local rangeItems, rangeExtra = {}, {}
+  for _, r in ipairs(A.Market.RANGES) do
+    if r.more then
+      rangeExtra[#rangeExtra + 1] = rangeEntry(r)
+    else
+      local b = S.FitWidth(S.Button(rangeBar, r.label, 38, nil, pickRange(r)), 38)
       view.rangeButtons[r.key] = b
-      anchor = b
+      local e = rangeEntry(r)
+      e.b = b
+      rangeItems[#rangeItems + 1] = e
     end
   end
-
-  -- A narrow nav (small window, large text) folds the time-range buttons into the More menu, so the tabs, the
-  -- Goblinomics switch and the buttons never overlap. fitNav runs after every layout, text size and size change.
-  local collapsed = false
+  rangeFlow:Set(rangeItems)
+  view.moreRange = rangeFlow.more
   local fitNav
+  local foldSig = ""
 
   -- Re-anchor and recolour what depends on the theme's nav style. Runs once now and after each skin change.
   local function layoutNav(th)
@@ -220,6 +217,16 @@ function UI.CreateLedgerView(parent, opts)
     gear.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
     fitNav()
   end
+  -- The More button names the chosen range while that range is one of its entries (a folded button, Session, ...).
+  local function labelMore()
+    local label = "More"
+    for _, list in ipairs({ rangeFlow.hidden, rangeFlow.extra }) do
+      for _, e in ipairs(list) do if e.selected() then label = e.short end end
+    end
+    if rangeFlow.more:GetText() == label then return false end
+    rangeFlow.more:SetLabel(label)
+    return true
+  end
   function fitNav()
     local barNav = S.theme.nav == "raised"
     local need = (barNav and 6 or 0) + 12
@@ -227,13 +234,18 @@ function UI.CreateLedgerView(parent, opts)
       if tab:IsShown() then need = need + tab:GetWidth() + (barNav and 3 or 2) end
     end
     need = need + gear:GetWidth() + (barNav and 6 or 0) + 6 + csv:GetWidth() + 8 + gob:GetWidth() + 6
-      + filters:GetWidth() + 14 + more:GetWidth()
-    for _, b in pairs(view.rangeButtons) do need = need + b:GetWidth() + 3 end
+      + filters:GetWidth() + 14
     local w = nav:GetWidth() or 0
-    local fold = w > 0 and need > w
-    for _, b in pairs(view.rangeButtons) do b:SetShown(not fold) end
-    if fold ~= collapsed then
-      collapsed = fold
+    local room = w > 0 and math.max(0, w - need) or 0
+    rangeBar:SetWidth(room > 0 and room or 1000)
+    local o = { align = "right", extra = rangeExtra }
+    local h = rangeFlow:Fit(room, o)
+    if labelMore() then h = rangeFlow:Fit(room, o) end
+    rangeBar:SetHeight(h)
+    local sig = ""
+    for _, e in ipairs(rangeFlow.hidden) do sig = sig .. e.short .. "," end
+    if sig ~= foldSig then
+      foldSig = sig
       if view.Refresh and f:IsShown() then view:Refresh() end
     end
   end
@@ -297,10 +309,8 @@ function UI.CreateLedgerView(parent, opts)
     if not A.DB.ready then return end
     local db = A.DB.Get()
     for key, b in pairs(self.rangeButtons) do b:SetSelected(key == UI.Range()) end
-    local extra
-    for _, r in ipairs(A.Market.RANGES) do if (r.more or collapsed) and r.key == UI.Range() then extra = r end end
-    self.moreRange:SetText(extra and extra.label or "More")
-    self.moreRange:SetSelected(extra ~= nil)
+    if labelMore() then fitNav() end
+    self.moreRange:SetSelected(self.moreRange:GetText() ~= "More")
     if #Q.Houses(db) <= 1 then UI.state.house = nil end
     if not Q.AHs(db).blackwater then UI.state.ah = nil end
     if UI.state.tag and not A.Tags.Find(db, UI.state.tag) then UI.state.tag = nil end
