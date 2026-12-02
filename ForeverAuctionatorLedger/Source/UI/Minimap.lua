@@ -51,7 +51,7 @@ local function create()
   b:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Forever Auctionator Ledger")
-    -- AH profit (net cash flow, as the Desk shows it) over the same ranges as the range chips
+    -- AH profit (net cash flow, as the Ledger page shows it) over the same ranges as the range chips
     if A.DB.ready then
       local db, now = A.DB.Get(), time()
       for _, r in ipairs({ { "today", "Today" }, { "7d", "Last 7 days" }, { "30d", "Last 30 days" } }) do

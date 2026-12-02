@@ -214,7 +214,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | ledger (desk) | activity | market | goldmaking (sniper, Goblinomics mode) | stats (open that page) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | ledger (desk is the old name) | activity | market | goldmaking (sniper, Goblinomics mode) | stats (open that page) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler

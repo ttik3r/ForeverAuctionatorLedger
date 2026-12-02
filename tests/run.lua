@@ -1678,6 +1678,9 @@ do -- movers, restock, settings migration
   S2 = { marketRange = "90d", defaultTab = "summary" }
   A.DB.MigrateSettings(S2)
   eq(S2.range, "90d", "market range adopted when no ledger range"); eq(S2.defaultTab, "ledger", "summary maps to ledger")
+  for saved, want in pairs({ desk = "ledger", ledger = "ledger", activity = "activity", sales = "activity", market = "market", sniper = "goldmaking" }) do
+    local S4 = { defaultTab = saved }; A.DB.MigrateSettings(S4); eq(S4.defaultTab, want, "defaultTab " .. saved .. " -> " .. want)
+  end
   S2 = { range = "all", marketRange = "7d", defaultTab = "market" }
   A.DB.MigrateSettings(S2)
   eq(S2.range, "all", "ledger range wins"); eq(S2.defaultTab, "market", "market stays")

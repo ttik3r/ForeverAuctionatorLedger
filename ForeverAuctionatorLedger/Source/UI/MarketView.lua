@@ -602,6 +602,18 @@ function UI.CreateMarketView(parent, ctx)
     self:Refresh()
   end
 
+  -- The Ledger page's search: the query goes into the search box (the same Market.Search that lists the
+  -- results) and the best match opens on the right. No match leaves the selection as it was.
+  function mv:OpenSearch(q)
+    q = q or ""
+    searchBox:SetText(q)
+    self.query = q
+    if not A.DB.ready then return end
+    self:RefreshList()
+    local found = M.Search(q, self.oursList, H.Keys(), function(it) return M.DisplayName(it, nameOf) end, 1)
+    if found[1] then self:Select(found[1].key) end
+  end
+
   function mv:TogglePin(key)
     local db, now = A.DB.Get(), time()
     M.TogglePin(settings(), key, db, now)
