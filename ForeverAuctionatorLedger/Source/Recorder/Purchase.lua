@@ -4,8 +4,9 @@
 -- (StashSnipe, in memory). The purchase event of that item within SNIPE_WINDOW seconds claims it onto
 -- its pendingPurchase entry; an unclaimed stash is dropped (DropSnipe, or once it is older than the
 -- window). The mail's purchase record then takes the tag of the closest event of the same item and
--- character within SNIPE_MATCH seconds as its `snipe` field, once. Purchases made outside the Sniper
--- carry no tag.
+-- character within SNIPE_MATCH seconds as its `snipe` field, once; a tag that names the unit price paid
+-- (single auctions, set at the confirm) only goes to a record at that unit price, so a manual buy that
+-- claimed the stash of a refused Sniper bid stays untagged. Purchases made outside the Sniper carry no tag.
 local A = AHLedger
 local P = {}
 A.Purchase = P
@@ -70,12 +71,14 @@ local function claimSnipe(itemID, now)
   return s
 end
 
--- The tag of the closest purchase event of this item and character to the mail's time; taken once.
-local function takeSnipe(db, itemID, t)
+-- The tag of the closest purchase event of this item and character to the mail's time; taken once. A
+-- tag with a unit price (single auction) matches only a record at that unit price.
+local function takeSnipe(db, itemID, t, unit)
   if not itemID then return nil end
   local me, best, bestD = A.Util.Char(), nil, nil
   for _, e in ipairs(db.pendingPurchase or {}) do
-    if e.snipe and e.itemID == itemID and e.char == me then
+    local s = e.snipe
+    if s and e.itemID == itemID and e.char == me and (s.unit == nil or s.unit == unit) then
       local d = math.abs((e.t or 0) - t)
       if d <= P.SNIPE_MATCH and (not bestD or d < bestD) then best, bestD = e, d end
     end
@@ -97,7 +100,7 @@ function P.Record(info)
     itemID = resolveID(ev, info),
     mkt = info.mkt or (ev and ev.mkt),
   }
-  rec.snipe = takeSnipe(db, rec.itemID, info.t or time())
+  rec.snipe = takeSnipe(db, rec.itemID, info.t or time(), rec.unit)
   A.DB.Stamp(rec)
   table.insert(db.purchases, rec)
   A.Data.Changed()
