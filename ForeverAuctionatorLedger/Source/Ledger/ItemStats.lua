@@ -156,7 +156,7 @@ function IS.LastTrades(db, item, now)
     db = A.Archive.View(db, nil)
     local function newest(list)
       local best
-      for _, r in ipairs(list) do
+      for _, r in ipairs(list or {}) do
         if M.RecMatches(r, item, item.name) and not A.Query.IsIgnored(r.char) and newer(r, best) then best = r end
       end
       return best
