@@ -232,7 +232,7 @@ function CP.DaysText(d)
   return "~" .. n .. (n == 1 and " day" or " days")
 end
 
--- Ledger page line (Details): "Stock 1,234g (cost 900g) - ~14 days to turn". nil when nothing is held.
+-- Ledger page line (Net worth panel): "Stock 1,234g (cost 900g) - ~14 days to turn". nil when nothing is held.
 function CP.Summary(R, fmt)
   if not R or R.qty == 0 then return nil end
   fmt = fmt or U.CoinsShort
