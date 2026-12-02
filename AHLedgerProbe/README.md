@@ -1,6 +1,6 @@
 # AHLedgerProbe
 
-One-off in-game probes for WoW: Forever (Interface 16001). Settles open questions before the real AH Ledger addon is built. Every result goes to chat and to the SavedVariables file.
+One-off in-game probes for WoW: Forever (Interface 16001). Settles open questions before the real AH Ledger addon is built. Every result goes to the SavedVariables file; `/ahlprobe dump` prints the last 20.
 
 ## Install
 
