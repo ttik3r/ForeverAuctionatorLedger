@@ -315,15 +315,45 @@ function H.UpdateShoppingList(listName, specs, opts)
   return #strings, nil, stats
 end
 
+-- Does Auctionator have a shopping list of that name? true / false from its list names when the API offers
+-- them (GetAllShoppingListNames, feature-detected), else nil: cannot tell.
+local function listExists(listName)
+  local ok, names = pcall(function()
+    local fn = Auctionator.API.v1.GetAllShoppingListNames
+    if type(fn) == "function" then return fn(CALLER) end
+  end)
+  if not (ok and type(names) == "table") then return nil end
+  for _, n in ipairs(names) do if n == listName then return true end end
+  return false
+end
+
+-- A GetShoppingListItems error that says there is no such list (Auctionator raises one for an unknown name).
+local function missingListError(err)
+  local e = tostring(err):lower()
+  for _, part in ipairs({ "exist", "not found", "no list", "no such", "unknown" }) do
+    if e:find(part, 1, true) then return true end
+  end
+  return false
+end
+
 -- Puts one entry on the named list and keeps the others: an entry for the same item is altered in place,
 -- a new item is added by creating the list again (CreateShoppingList replaces a list) with the old
--- entries plus the new one; a missing list (or one that cannot be read) is created with the one entry.
+-- entries plus the new one. The list is created with the one entry only when it does not exist (its name
+-- is not among Auctionator's list names, or, without that API, reading it failed with a "no such list"
+-- error); a list that exists but cannot be read is left alone (nil and the reason), never recreated.
 -- spec as CreateShoppingList. Returns the list's entry count, or nil and a reason.
 function H.AddToShoppingList(listName, spec)
   local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
   if not ok or type(str) ~= "string" then return nil, "Auctionator could not build the search string" end
   local okL, existing = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
-  if not okL or type(existing) ~= "table" then existing = nil end
+  if not (okL and type(existing) == "table") then
+    local exists = listExists(listName)
+    if exists == nil then exists = not (not okL and missingListError(existing)) end
+    if exists then
+      return nil, "Auctionator could not read the shopping list \"" .. listName .. "\"" .. (okL and "" or (": " .. tostring(existing)))
+    end
+    existing = nil
+  end
   local strings, term = {}, termOf(str)
   for _, old in ipairs(existing or {}) do
     if term and termOf(old) == term then

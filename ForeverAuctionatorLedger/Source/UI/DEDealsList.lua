@@ -82,23 +82,43 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
       A.Print(string.format("%s added to the Auctionator shopping list \"%s\" (max %s)", r.itemName, DD.LIST_NAME, U.CoinsShort(r.de)))
       msg = S.Color(string.format("Added %s to the shopping list \"%s\", up to %s.", r.itemName, DD.LIST_NAME, U.CoinsShort(r.de)), "green")
     else
-      msg = S.Color("Not searched: " .. tostring(why), "orange")
+      msg = S.Color((A.Sniper.Ready() and "Not searched: " or "Not added: ") .. tostring(why), "orange")
     end
     if self.onMessage then self.onMessage(msg) end
   end
 
-  -- Recomputes the rows; returns the info line.
+  -- Recomputes the rows (DD.Compute reuses them while nothing they depend on changed); returns the info line.
   function obj:Refresh()
     local rows, st = DD.Compute({})
-    self.rows, self.stats = rows, st
+    self.rows, self.stats, self.infoVersion = rows, st, DD.InfoVersion()
     self:Sort()
     local ah = (U.AH() or "faction")
     local text = string.format("Gear Auctionator has a price for, by profit if disenchanted: the materials at %s prices after the %.0f%% cut, from your own disenchants once there are %d of that quality and level (else an estimate), minus the AH price. %d of %d profitable. Click: %s.",
       AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.profitable, #rows,
       A.Sniper.Ready() and "search the AH" or "add to a shopping list")
+    if (st.loading or 0) > 0 then text = text .. string.format(" %d more %s loading.", st.loading, st.loading == 1 and "item is" or "items are") end
     if msg then text = text .. "\n" .. msg; msg = nil end
     return text
   end
+
+  -- Items the list asked the server for arrive in bursts: one refresh REFRESH_DELAY after the first, while
+  -- the list is visible and one of them was an item it waits for (DD.InfoVersion moved).
+  local refreshPending = false
+  local function onItemData()
+    if refreshPending or not obj.frame:IsVisible() then return end
+    refreshPending = true
+    local function go()
+      refreshPending = false
+      if obj.frame:IsVisible() and DD.InfoVersion() ~= obj.infoVersion then
+        local text = obj:Refresh()
+        if obj.onMessage then obj.onMessage(text) end
+      end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(obj.REFRESH_DELAY, go) else go() end
+  end
+  obj.REFRESH_DELAY = 0.5
+  A.Events.Register("GET_ITEM_INFO_RECEIVED", onItemData)
+  A.Events.Register("ITEM_DATA_LOAD_RESULT", onItemData)
 
   function obj:Export()
     local lines = {}

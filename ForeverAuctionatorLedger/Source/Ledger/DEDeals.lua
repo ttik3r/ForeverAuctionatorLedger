@@ -84,14 +84,21 @@ function DD.TableYield(quality, ilvl, classID)
   return nil
 end
 
--- Item facts the filter needs: { name, link, quality, ilvl, classID, subclassID, equipLoc }, or nil while
--- the client has not loaded the item. GetItemInfoInstant (no server request) rules out non-gear first.
--- Cached per session; tests replace DD.ItemInfo.
+-- Item facts the filter needs: { name, link, quality, ilvl, classID, subclassID, equipLoc }, or nil, true
+-- while the client has not loaded the item. GetItemInfoInstant (no server request) rules out non-gear
+-- first. An item GetItemInfo had to request is not asked again until its GET_ITEM_INFO_RECEIVED /
+-- ITEM_DATA_LOAD_RESULT (DD.ItemLoaded) or DD.REQUEST_RETRY seconds later. Cached per session; tests
+-- replace DD.ItemInfo.
+DD.REQUEST_RETRY = 600
 local infoCache = {}
 local NOT_GEAR = {}
+local requested = {} -- [itemID] = when GetItemInfo came back empty (the client asked the server for it)
+local infoVersion = 0 -- bumped when a requested item arrives
 function DD.ItemInfo(itemID)
   local c = infoCache[itemID]
   if c then return c ~= NOT_GEAR and c or nil end
+  local asked = requested[itemID]
+  if asked and time() - asked < DD.REQUEST_RETRY then return nil, true end
   local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
   if instant then
     local ok, _, _, _, _, _, classID = pcall(instant, itemID)
@@ -103,13 +110,29 @@ function DD.ItemInfo(itemID)
   local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if not get then return nil end
   local ok, name, link, quality, ilvl, _, _, _, _, equipLoc, _, _, classID, subclassID = pcall(get, itemID)
-  if not ok or type(quality) ~= "number" then return nil end -- not loaded yet: ask again later
+  if not ok or type(quality) ~= "number" then -- not loaded yet: the client asked the server
+    requested[itemID] = time()
+    return nil, true
+  end
+  requested[itemID] = nil
   local info = { name = U.ReadableString(name, "item name"), link = U.ReadableString(link, "item link"), quality = quality,
     ilvl = ilvl, classID = classID, subclassID = subclassID, equipLoc = equipLoc }
   infoCache[itemID] = info
   return info
 end
-function DD.ResetCache() infoCache = {} end -- test hook
+function DD.ResetCache() infoCache, requested = {}, {} end -- test hook
+
+-- An item arrived from the server (success false: no such item). True when it was one DD.ItemInfo asked for.
+function DD.ItemLoaded(itemID, success)
+  if not (itemID and requested[itemID]) then return false end
+  requested[itemID] = nil
+  if success == false then infoCache[itemID] = NOT_GEAR end
+  infoVersion = infoVersion + 1
+  return true
+end
+function DD.InfoVersion() return infoVersion end
+A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, itemID, success) DD.ItemLoaded(itemID, success) end)
+A.Events.Register("ITEM_DATA_LOAD_RESULT", function(_, itemID, success) DD.ItemLoaded(itemID, success) end)
 
 -- Can an item with these facts be disenchanted (armor or a weapon, green to epic, a slot that has a yield)?
 function DD.Disenchantable(info)
@@ -208,12 +231,14 @@ end
 -- Days after which a price counts as stale: the Sniper's setting (settings.sniperMaxAgeDays, 0 = never).
 function DD.MaxAge() return A.Sniper.MaxAgeDays() end
 
--- One row for an item key, or nil (not gear, not disenchantable, no yield, no AH price or no DE value).
--- ctx: { db, now, ah, infoOf, priceOf, maxAge }.
+-- One row for an item key, or nil (not gear, not disenchantable, no yield, no AH price or no DE value);
+-- nil, "loading" while the client has not loaded the item. ctx: { db, now, ah, infoOf, priceOf, maxAge }.
+-- row.name is the item's real name (nil when unreadable); row.itemName falls back to "Item <id>" for display.
 function DD.Evaluate(key, ctx)
   local d = A.Market.ParseKey(key)
   if not (d.itemID and (d.kind == "item" or d.kind == "gear")) then return nil end
-  local info = ctx.infoOf(d.itemID)
+  local info, loading = ctx.infoOf(d.itemID)
+  if loading then return nil, "loading" end
   if not DD.Disenchantable(info) then return nil end
   local ilvl = (d.variantKind == "g" and tonumber(d.variant)) or info.ilvl
   if type(ilvl) ~= "number" then return nil end
@@ -229,7 +254,7 @@ function DD.Evaluate(key, ctx)
   local maxAge = ctx.maxAge or 0
   local staleItem = maxAge > 0 and priceAge ~= nil and priceAge > maxAge
   local staleMat = maxAge > 0 and matAge ~= nil and matAge > maxAge
-  return { key = key, itemID = d.itemID, itemName = info.name or ("Item " .. d.itemID), link = info.link,
+  return { key = key, itemID = d.itemID, name = info.name, itemName = info.name or ("Item " .. d.itemID), link = info.link,
     quality = info.quality, ilvl = ilvl, classID = info.classID, ah = ctx.ah,
     price = price, age = priceAge, de = de, deFaction = fv, deBW = bv, profit = profit, margin = profit / price,
     source = y.source, n = y.n, mats = mats, unpriced = unpriced, matAge = matAge,
@@ -251,18 +276,37 @@ end
 
 -- Every candidate row at one AH, ranked, at most DD.LIMIT. opts: { db, now, ah (default the open AH, else
 -- faction), keys, infoOf, priceOf(key, ah) -> price, age, maxAge, limit }. Returns rows, { seen (keys
--- looked at), profitable, measured } .
+-- looked at), profitable, measured, loading (items still loading from the server) }.
+-- The page's call (no db, now, keys, infoOf or priceOf given) is memoised: the same rows come back while
+-- the records (A.Data.version, db.nextId), the AH, the max age, the limit, Auctionator's database
+-- (RegisterForDBUpdate stamp; without it at most DD.TTL seconds), the items loaded (DD.InfoVersion), the
+-- Sniper's hits (Sniper.HitsVersion) and the hour stay the same. The rows are shared: read-only but for order.
+DD.TTL = 60
+local memo
+local dbStamp, followsDB = 0, false
+A.OnReady(function()
+  followsDB = A.History.RegisterForDBUpdate(function() dbStamp = dbStamp + 1 end) == true
+end)
+
 function DD.Compute(opts)
   opts = opts or {}
+  local shared = not (opts.db or opts.now or opts.keys or opts.infoOf or opts.priceOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction", infoOf = opts.infoOf or DD.ItemInfo,
     priceOf = opts.priceOf or function(key, ah) return DD.PriceAt(key, ah, db, now) end,
     maxAge = opts.maxAge or DD.MaxAge() }
+  local limit = opts.limit or DD.LIMIT
+  local sig
+  if shared then
+    sig = table.concat({ A.Data.version, db.nextId or 0, ctx.ah, ctx.maxAge, limit, dbStamp, infoVersion,
+      A.Sniper.HitsVersion(), math.floor(now / 3600) }, ":")
+    if memo and memo.sig == sig and (followsDB or now - memo.t < DD.TTL) then return memo.rows, memo.st end
+  end
   local keys = DD.CandidateKeys(db, now, opts.keys)
-  local rows, done = {}, {}
-  local st = { seen = #keys, profitable = 0, measured = 0 }
+  local rows, done, loading = {}, {}, {}
+  local st = { seen = #keys, profitable = 0, measured = 0, loading = 0 }
   for _, key in ipairs(keys) do
-    local r = DD.Evaluate(key, ctx)
+    local r, why = DD.Evaluate(key, ctx)
     -- one row per item and level (a plain key and its "g:" key at the same level are one item)
     local id = r and (r.itemID .. ":" .. r.ilvl .. ":" .. (key:match("^gr:%d+:(.+)$") or ""))
     if r and not done[id] then
@@ -270,31 +314,41 @@ function DD.Compute(opts)
       rows[#rows + 1] = r
       if r.profit > 0 then st.profitable = st.profitable + 1 end
       if r.source == "measured" then st.measured = st.measured + 1 end
+    elseif why == "loading" then
+      local itemID = A.Market.ParseKey(key).itemID
+      if not loading[itemID] then loading[itemID] = true; st.loading = st.loading + 1 end
     end
   end
   DD.Rank(rows)
-  local limit = opts.limit or DD.LIMIT
   for i = #rows, limit + 1, -1 do rows[i] = nil end
+  if shared then memo = { sig = sig, t = now, rows = rows, st = st } end
   return rows, st
 end
 
--- Shopping list entry for a row: the item by exact name, bought at or below its DE value.
-function DD.Spec(r) return { searchString = r.itemName, isExact = true, maxPrice = r.de } end
+-- Shopping list entry for a row: the item by its exact real name, bought at or below its DE value; nil
+-- while the name is not loaded (a placeholder name would search for nothing).
+function DD.Spec(r)
+  if type(r.name) ~= "string" or r.name == "" then return nil end
+  return { searchString = r.name, isExact = true, maxPrice = r.de }
+end
 
 -- The click on a row (a hardware event). AH open: a one-item Sniper scan of the item with its DE value as
--- the fixed maximum, so listings at or below it become Sniper hits (profit = DE value - price). AH closed:
--- the item goes on the Auctionator shopping list DD.LIST_NAME. Returns "search" | "list", or nil, reason.
+-- the fixed maximum, so listings at or below it become Sniper hits (profit = DE value - price), tagged
+-- purpose "de" (judged on the DE value, kept out of the resale outcomes). AH closed: the item goes on the
+-- Auctionator shopping list DD.LIST_NAME. Returns "search" | "list", or nil, reason.
 function DD.Act(r)
   local S = A.Sniper
   if S.Ready() then
     local keep = 1 - S.Cut()
     local ok, why = S.Start({ { itemID = r.itemID, mode = "max", max = r.de } },
-      { valueOf = function() return r.de / keep end })
+      { valueOf = function() return r.de / keep end, purpose = "de" })
     if ok then ok, why = S.Step() end
     if ok then return "search" end
     return nil, why
   end
-  local n, err = A.History.AddToShoppingList(DD.LIST_NAME, DD.Spec(r))
+  local spec = DD.Spec(r)
+  if not spec then return nil, "name not loaded yet" end
+  local n, err = A.History.AddToShoppingList(DD.LIST_NAME, spec)
   if n then return "list", n end
   return nil, err
 end
