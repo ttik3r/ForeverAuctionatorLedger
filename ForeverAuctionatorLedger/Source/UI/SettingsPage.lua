@@ -215,6 +215,12 @@ local function buildSections(add)
     for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = d .. (d == 1 and " day" or " days") } end
     b:dropdown("Sniper: skip items whose Auctionator price is older than", ages, function() return A.Sniper.MaxAgeDays() end,
       function(v) st().sniperMaxAgeDays = v; A.Data.Changed() end)
+    local margins = {}
+    for _, v in ipairs(A.VendorDeals.MARGIN_CHOICES) do margins[#margins + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
+    b:dropdown("Vendor deals: use-then-vendor margin (over the vendor price)", margins, function() return A.VendorDeals.Margin() end,
+      function(v) st().vendorMargin = v; A.Data.Changed() end)
+    b:check("Vendor deals: list gear to use then vendor", function() return A.VendorDeals.GearOn() end,
+      function(v) st().vendorGear = v and true or false; A.Data.Changed() end)
     b:check("Sniper: mouse wheel over the results buys (up) or skips (down)",
       function() return st().sniperWheel ~= false end,
       function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
