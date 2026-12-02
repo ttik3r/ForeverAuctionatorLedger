@@ -71,6 +71,7 @@ function Texture:SetVertexColor(r, g, b, a) self._vc = { r, g, b, a or 1 }; PG.t
 function Texture:SetRotation(r) self._rot = r; PG.touch() end
 function Texture:SetTexCoord(a, b, c, d, ...)
   if select("#", ...) > 0 then self._flipY = a and c and (b > d) else self._flipY = c ~= nil and d ~= nil and c > d end
+  self._tc = select("#", ...) == 0 and type(a) == "number" and type(d) == "number" and { a, b, c, d } or nil -- left, right, top, bottom
   PG.touch()
 end
 function Texture:SetBlendMode(m) self._add = (m == "ADD"); PG.touch() end

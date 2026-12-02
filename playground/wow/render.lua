@@ -127,6 +127,13 @@ end
 -- ## draw list
 local function hex(c) return string.format("%02x%02x%02x", math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5)) end
 
+-- Item icons set by file data id show as the real icon when data/icons.lua knows its name.
+local function iconPath(file)
+  local fid = tostring(file):match("^fileid:(%d+)$")
+  local name = fid and PG.iconFile and PG.iconFile[tonumber(fid)]
+  return name and ("Interface\\Icons\\" .. name) or file
+end
+
 local function texStyle(t)
   local f = t._file or ""
   local fl = f:lower()
@@ -138,7 +145,7 @@ local function texStyle(t)
   if fl == "" then return "ph" end
   if fl:find("white8x8", 1, true) then return "solid" end
   -- tiled Blizzard backgrounds: drawn as dark slate noise
-  if fl:find("ui%-background%-rock") or fl:find("dialogbox%-background") then return "slate" end
+  if fl:find("ui%-background%-rock") or fl:find("ui%-background%-marble") or fl:find("dialogbox%-background") then return "slate" end
   if fl:find("media\\cog", 1, true) then return "cog" end
   if fl:find("media\\logo", 1, true) then return "logo" end
   if fl:find("inv_misc_coin", 1, true) then return "coin" end
@@ -255,7 +262,8 @@ function PG.drawList()
       local vc = t._vc or { 1, 1, 1, 1 }
       prim.c, prim.a = hex(vc), ta * vc[4]
       if style ~= "solid" then prim.k, prim.s = "x", style end
-      if style == "icon" then prim.id = t._file end
+      if style == "icon" then prim.id, prim.tc = iconPath(t._file), t._tc
+      elseif style == "slate" then prim.f = t._file end
       if t._flipY then prim.flip = true end
     end
     if prim.k == "g" then prim.add = t._add or nil end

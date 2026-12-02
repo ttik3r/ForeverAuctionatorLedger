@@ -64,7 +64,10 @@ C_Item = {
       x = id
     end
     local i = type(x) == "number" and byId[x]
-    return i and (130000 + (i.id * 37) % 9000) or nil
+    if not i then return nil end
+    local fid = 130000 + (i.id * 37) % 9000
+    PG.iconFile[fid] = PG.iconNames[i.id]
+    return fid
   end,
   GetItemCount = function(id) return (id * 7) % 41 end,
   GetItemIDForItemInfo = function(x)
