@@ -10,42 +10,62 @@ local U, O = A.Util, A.Other
 -- The type badge and chips read S.KINDS (UI/Skin.lua); add the types without touching that file.
 for _, k in ipairs(O.KINDS) do S.KINDS[k.key] = { label = k.label, color = k.color } end
 
--- Returns { bar, list, kinds, Rows(), Refresh(), Export(), SetShown(on) }. `after` is the toolbar control the
--- chips start to the right of.
-function UI.CreateOtherView(page, f, bar, footer, after, ctx)
+-- Returns { bar, list, kinds, Rows(), Refresh(), Export(), SetShown(on), Fit(width, x, rightW) }. The chips are a Skin.Flow
+-- on the toolbar line right of the view switch: Fit lays them out from x, wrapping onto a second line and then folding into
+-- More, and keeps the Sessions button and the page's Add entry button (`rightW` px at the right edge) free.
+function UI.CreateOtherView(page, f, bar, footer, ctx)
   local ov = { kinds = {} }
   for _, k in ipairs(O.KINDS) do ov.kinds[k.key] = true end
 
-  ov.bar = CreateFrame("Frame", nil, bar)
-  ov.bar:SetPoint("TOPLEFT", after, "TOPRIGHT", 12, 0)
-  if page.addButton then
-    ov.bar:SetPoint("BOTTOMRIGHT", page.addButton, "BOTTOMLEFT", -6, 0)
-  else
-    ov.bar:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
-  end
-  local prev
+  ov.bar = CreateFrame("Frame", nil, bar) -- the whole toolbar: its children are placed by ov:Fit
+  ov.bar:SetAllPoints(bar)
+  ov.flow = S.Flow(ov.bar, { gap = 4, rowGap = 4, maxLines = 2, btnH = 22 })
   ov.chips = {}
-  local keys = {}
+  local keys, items = {}, {}
   for _, k in ipairs(O.KINDS) do keys[#keys + 1] = k.key end
   for _, k in ipairs(O.KINDS) do
-    local b = S.Button(ov.bar, k.label, 62, 22, function()
+    local b = S.FitWidth(S.Button(ov.bar, k.label, 62, 22, function()
       S.ChipClick(keys, ov.kinds, ov.chips, k.key)
       page:Refresh()
-    end)
+    end), 62)
     S.ChipTip(b, k.label)
     b:SetAccent(k.color)
     b:SetSelected(true)
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", ov.bar, "LEFT", 0, 0) end
     ov.chips[k.key] = b
-    prev = b
+    items[#items + 1] = { b = b, label = k.label, selected = function() return ov.kinds[k.key] end,
+      pick = function()
+        ov.kinds[k.key] = not ov.kinds[k.key]
+        b:SetSelected(ov.kinds[k.key])
+        page:Refresh()
+      end }
   end
+  ov.flow:Set(items)
   ov.sessionsOn = false
-  ov.toggle = S.Button(ov.bar, "Sessions", 72, 22, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end)
-  ov.toggle:SetPoint("RIGHT", ov.bar, "RIGHT", 0, 0)
+  ov.toggle = S.FitWidth(S.Button(ov.bar, "Sessions", 72, 22, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end), 72)
   local hint = S.Text(ov.bar, S.FONT_SMALL, "RIGHT", S.C.dim)
   hint:SetPoint("RIGHT", ov.toggle, "LEFT", -8, 0)
-  hint:SetPoint("LEFT", prev, "RIGHT", 12, 0)
   hint:SetText("Not part of AH profit.")
+
+  -- Returns the toolbar's height.
+  function ov:Fit(width, x, rightW)
+    local toggleW = self.toggle:GetWidth()
+    self.toggle:ClearAllPoints()
+    self.toggle:SetPoint("TOPRIGHT", self.bar, "TOPRIGHT", -rightW, -1)
+    local avail = width > 0 and math.max(1, width - x) or 0
+    local reserve = toggleW + 8 + rightW
+    local used, h = 0, 22
+    if self.sessionsOn then
+      for _, b in pairs(self.chips) do b:Hide() end
+      self.flow.more:Hide()
+    else
+      h = self.flow:Fit(avail, { x = x, y = 1, reserve = reserve }) + 1
+      for _, it in ipairs(self.flow.items) do if it.b:IsShown() then used = used + it.b:GetWidth() + 4 end end
+      if self.flow.more:IsShown() then used = used + self.flow.more:GetWidth() + 4 end
+    end
+    -- the hint sits left of Sessions when the first line has room for it
+    hint:SetShown(avail == 0 or ((self.sessionsOn or self.flow.lines <= 1) and avail - reserve - used - 12 >= hint:GetStringWidth()))
+    return h
+  end
 
   local function rowTip(d, tip)
     tip:AddLine(O.KIND_LABEL[d.kind] or d.kind, 1, 1, 1)
@@ -109,7 +129,7 @@ function UI.CreateOtherView(page, f, bar, footer, after, ctx)
   function ov:SetSessions(on)
     self.sessionsOn = on and true or false
     self.toggle:SetSelected(self.sessionsOn)
-    for _, b in pairs(self.chips) do b:SetShown(not self.sessionsOn) end
+    page:Layout()
     self.list.frame:SetShown(not self.sessionsOn and self.shown ~= false)
     self.sessions.frame:SetShown(self.sessionsOn and self.shown ~= false)
   end
