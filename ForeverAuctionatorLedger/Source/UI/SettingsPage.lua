@@ -260,6 +260,8 @@ local function buildSections(add)
     for _, n in ipairs(ME.DAYS_CHOICES) do mailDays[#mailDays + 1] = { value = n, text = n == 1 and "1 day" or (n .. " days") } end
     b:dropdown("Mail warning: expiring within", mailDays, function() return ME.Days(st()) end,
       function(v) st().mailExpiryDays = v end)
+    b:check("Debug messages in chat (off keeps chat quiet; /ahl log lists the debug log either way)",
+      function() return st().debug == true end, function(v) st().debug = v and true or false end)
   end)
 
   -- Integrations ----------------------------------------------------------------
