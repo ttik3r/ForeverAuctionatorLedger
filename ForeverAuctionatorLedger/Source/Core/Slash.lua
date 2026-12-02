@@ -55,6 +55,63 @@ local function stats()
     ", deposits lost " .. m(lost) .. ", purchases spent " .. m(spent))
 end
 
+-- Rough Lua 5.1 heap cost of a value: table header, array slots, hash nodes, each unique string once.
+-- seen holds tables and strings already counted (shared values count once).
+local function estimate(v, seen)
+  local tv = type(v)
+  if tv == "string" then
+    if seen[v] then return 0 end
+    seen[v] = true
+    return 25 + #v
+  elseif tv ~= "table" or seen[v] then return 0 end
+  seen[v] = true
+  local n, arr = 56, #v
+  for k, x in pairs(v) do
+    local isArr = type(k) == "number" and k >= 1 and k <= arr and k % 1 == 0
+    n = n + (isArr and 16 or 40) + estimate(k, seen) + estimate(x, seen)
+  end
+  return n
+end
+A.MemEstimate = estimate
+
+-- Sizes of each AHLEDGER_DB table, biggest first: { {key, entries, bytes} }.
+function A.MemReport(db)
+  local seen, out = {}, {}
+  for k, v in pairs(db) do
+    local entries = 0
+    if type(v) == "table" then for _ in pairs(v) do entries = entries + 1 end end
+    out[#out + 1] = { key = tostring(k), entries = entries, bytes = estimate(v, seen) }
+  end
+  table.sort(out, function(a, b) return a.bytes > b.bytes end)
+  return out
+end
+
+local function addonKB()
+  if not (UpdateAddOnMemoryUsage and GetAddOnMemoryUsage) then return nil end
+  UpdateAddOnMemoryUsage()
+  return GetAddOnMemoryUsage("ForeverAuctionatorLedger")
+end
+
+local function mem()
+  local before = addonKB()
+  collectgarbage("collect")
+  local after = addonKB()
+  if before then
+    A.Print(string.format("addon memory %.1f MB, %.1f MB after garbage collection", before / 1024, after / 1024))
+  end
+  local db, total = A.DB.Get(), 0
+  local rows = A.MemReport(db)
+  for _, r in ipairs(rows) do total = total + r.bytes end
+  A.Print(string.format("saved data about %.1f MB:", total / 1048576))
+  for i, r in ipairs(rows) do
+    if i > 12 or r.bytes < 10240 then break end
+    print(string.format("  %-16s %7d entries  %8.1f MB", r.key, r.entries, r.bytes / 1048576))
+  end
+  local s = A.Prices.Status()
+  A.Print(string.format("candles: %d items, %d item-days (record all prices %s, keep %d days)", s.items, s.candles,
+    db.settings.recordAllPrices and "on" or "off", A.Prices.CandleDays()))
+end
+
 local function handler(msg)
   local cmd, arg = (msg or ""):match("^(%S*)%s*(.-)%s*$")
   if not A.DB.ready then return A.Print("not loaded yet") end
@@ -70,6 +127,7 @@ local function handler(msg)
     if A.UI and A.UI.ToggleMinimap then A.UI.ToggleMinimap() end
   elseif cmd == "dump" then dump(tonumber(arg) or 10)
   elseif cmd == "stats" then stats()
+  elseif cmd == "mem" then mem()
   elseif cmd == "prices" then
     local s = A.Prices.Status()
     A.Print(string.format("%d items tracked, %d candles stored (%d items), %d passes%s", s.tracked, s.candles, s.items,
@@ -123,7 +181,7 @@ local function handler(msg)
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased")
     else A.Print("this erases all records. Type /ahl reset confirm") end
-  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | minimap | reset confirm") end
+  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | dump [n] | stats | prices | mem | options | config | import journalator|tsm|auctionator|undo | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | minimap | reset confirm") end
 end
 
 A.SlashHandler = handler
