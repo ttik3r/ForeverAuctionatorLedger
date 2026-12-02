@@ -92,15 +92,19 @@ function SA.RecordAbility()
 end
 
 -- Some character can disenchant: true; every known character checked and none can: false; else nil.
+-- Ignored characters count for neither.
 function SA.CanDisenchant(db)
+  local Q = A.Query
   local known = db.canDE or {}
   local any = false
-  for _, v in pairs(known) do
-    if v then return true end
-    any = true
+  for c, v in pairs(known) do
+    if not Q.IsIgnored(c) then
+      if v then return true end
+      any = true
+    end
   end
   if not any then return nil end
-  for c in pairs(db.inv or {}) do if known[c] == nil then return nil end end
+  for c in pairs(db.inv or {}) do if known[c] == nil and not Q.IsIgnored(c) then return nil end end
   return false
 end
 

@@ -134,9 +134,9 @@ return function(A, eq, fresh, NOW)
   local R = PC.Regret(db, "all", nil, NOW, nil)
   eq(R.under.posts, 5, "under-market postings"); eq(R.above.posts, 5, "at or above postings")
   near(R.under.sellThrough, 0.8, "under sell-through"); near(R.above.sellThrough, 0.6, "at or above sell-through")
-  eq(R.gap, 4 * 2 * 100, "price below market on the under sales"); eq(R.sales, 4, "under sales")
+  eq(R.gap, 4 * 2 * 100 * 0.95, "price below market on the under sales, after the AH cut"); eq(R.sales, 4, "under sales")
   near(R.share, 0.75, "share that would have sold at market")
-  eq(R.givenUp, 600, "gold given up"); eq(R.likely, 3, "sales that would likely have sold anyway")
+  eq(R.givenUp, 570, "gold given up (net of the cut)"); eq(R.likely, 3, "sales that would likely have sold anyway")
   eq(R.enough, true, "5 postings each side pass the gate")
   db.failures[#db.failures] = nil -- drop the cancel, then one at-market posting's expiry
   for i = #db.failures, 1, -1 do
@@ -149,5 +149,5 @@ return function(A, eq, fresh, NOW)
   side(5, 1000, 5, 1) -- at market always sells: share capped at 1
   A.Data.Changed()
   R = PC.Regret(db, "all", nil, NOW, nil)
-  eq(R.share, 1, "share capped at 1"); eq(R.givenUp, 800, "everything given up"); eq(R.enough, true, "gate passes again")
+  eq(R.share, 1, "share capped at 1"); eq(R.givenUp, 760, "everything given up"); eq(R.enough, true, "gate passes again")
 end

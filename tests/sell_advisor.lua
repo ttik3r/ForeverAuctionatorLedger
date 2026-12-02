@@ -26,11 +26,17 @@ return function(A, eq, fresh, NOW)
   r = V.Compute({ market = 1000, cut = U.Cut("faction"), deposit = 100, vendor = 850 })
   eq(r.best, "ah", "faction cut keeps AH")
 
-  -- ## Disenchant: picked only when a character is known to disenchant
-  r = V.Compute({ market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 950, canDE = true })
+  -- ## Disenchant: picked only when a character is known to disenchant. The DE value (gross mat prices)
+  -- nets the same cut as the AH option.
+  r = V.Compute({ market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 1000, canDE = true })
   eq(r.best, "de", "DE wins with an enchanter"); eq(r.runner, "ah", "AH runner-up behind DE"); eq(r.margin, 50, "DE margin")
+  eq(r.options.de.net, 950, "DE net after the cut")
   eq(T.VerdictText(r):find("Disenchant", 1, true) ~= nil and T.VerdictText(r):find("over AH", 1, true) ~= nil, true,
     "DE text: " .. T.VerdictText(r))
+  r = V.Compute({ market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 940, canDE = true })
+  eq(r.best, "ah", "940 gross DE nets 893: AH (900) wins")
+  r = V.Compute({ market = 2000, cut = U.Cut("blackwater"), deposit = 0, de = 1000, canDE = true })
+  eq(r.options.de.net, 850, "DE net at the Blackwater cut")
   r = V.Compute({ market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 950, canDE = nil })
   eq(r.best, "ah", "unknown DE ability: never picked"); eq(r.options.de.eligible, false, "DE kept as info")
   eq(r.runner, "vendor", "info-only DE is not the runner-up")
@@ -95,6 +101,11 @@ return function(A, eq, fresh, NOW)
   eq(SA.CanDisenchant({ canDE = { a = false }, inv = { a = {}, b = {} } }), nil, "an alt not checked: unknown")
   eq(SA.CanDisenchant({ canDE = { a = false, b = false }, inv = { a = {}, b = {} } }), false, "nobody can")
   eq(SA.CanDisenchant({ canDE = { a = false, b = true } }), true, "an alt can")
+  A.DB.Get().settings.ignoredChars = { g = true }
+  eq(SA.CanDisenchant({ canDE = { a = false, g = true }, inv = { a = {}, g = {} } }), false, "an ignored enchanter does not count")
+  eq(SA.CanDisenchant({ canDE = { a = false }, inv = { a = {}, g = {} } }), false, "an ignored alt never checked: still known")
+  eq(SA.CanDisenchant({ canDE = { g = false }, inv = { g = {} } }), nil, "only ignored characters checked: unknown")
+  A.DB.Get().settings.ignoredChars = nil
 
   -- ## Evaluate with game data: own sell-through and learned deposits
   local oldAuctionator = Auctionator

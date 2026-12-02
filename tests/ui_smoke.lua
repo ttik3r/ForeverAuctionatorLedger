@@ -1806,6 +1806,9 @@ do
         check(math.abs(r - th.plaque.text[1]) < 0.01 and math.abs(g - th.plaque.text[2]) < 0.01 and math.abs(b - th.plaque.text[3]) < 0.01,
           name .. ": plaque text colour not applied")
       end
+      local hl = win.view.pages.desk.change:GetHighlightTexture()
+      check(hl._color and math.abs(hl._color[1] - S.C.hi[1]) < 0.01 and math.abs(hl._color[3] - S.C.hi[3]) < 0.01,
+        name .. ": desk change tile highlight not on the theme")
       local nav = win.view.tabs.desk
       check(nav.bg:IsShown() == (th.nav == "raised"), name .. ": nav tab look not switched")
       local btn = win.view.csv
@@ -1864,6 +1867,7 @@ do
   C_TradeSkillUI = { GetRecipeSchematic = function(id)
     if id == 7 then return { outputItemID = 2453, quantityMin = 1, quantityMax = 1,
       reagentSlotSchematics = { { reagents = { { itemID = 2447 } }, quantityRequired = 2, reagentType = 1 } } } end
+    if id == 8 then return { outputItemID = 2454, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = {} } end
     error("no such recipe")
   end }
   check(PH.Install() == true, "helper did not install against the stub")
@@ -1899,6 +1903,16 @@ do
     click(menuEntry(entries, "Clear target"), "clear target"); tickSeconds(0.2)
     CS.ClearExtras(db); tickSeconds(0.3); checkNoErrors("craft stock cleared")
     check(CS.Entries(db)[2453] == nil, "target not cleared")
+    -- x1 on a recipe that cannot be cached (no basic reagents): nothing stored, no success message
+    local oldPrint, said = A.Print, {}
+    A.Print = function(...) said[#said + 1] = table.concat({ ... }, " ") end
+    form:Init({ recipeID = 8 }); tickSeconds(0.3)
+    click(visibleButton("x1"), "craft stock x1 without a recipe"); tickSeconds(0.3)
+    A.Print = oldPrint
+    checkNoErrors("craft stock x1 without a recipe")
+    check(CS.Entries(db)[2454] == nil, "x1 stored crafts for an uncached recipe")
+    check((said[#said] or ""):find("no recipe cached", 1, true), "x1 without a recipe printed: " .. tostring(said[#said]))
+    form:Init({ recipeID = 7 }); tickSeconds(0.3)
     if winShown then win:Show() end
   end
   form:Init({ recipeID = 999 }) -- unknown recipe: hides, no error
