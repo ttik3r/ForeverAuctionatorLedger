@@ -1,6 +1,6 @@
 -- Bug report text for /ahl bug: plain text for a GitHub issue. BR.Build(db, env) is pure: it reads only db and env,
--- and nothing is sent anywhere. No names, realms, gold amounts or item names are included; error text is scrubbed
--- (file paths reduced to file:line, Name-Realm replaced with <char>).
+-- and nothing is sent anywhere. The debug log is left out (its lines carry item names and amounts). Error text is
+-- scrubbed: file paths reduced to file:line, Name-Realm, money amounts, coin textures and item links replaced.
 local A = AHLedger
 local BR = {}
 A.BugReport = BR
@@ -9,10 +9,16 @@ BR.HEADER = "No names, realms or gold amounts are included. Review before postin
 BR.LINES = 20
 local LISTS = { "sales", "purchases", "failures", "other", "crafts", "loot", "sessions" }
 
--- Keeps only file:line of any Lua file path, and hides Name-Realm pairs.
+-- Scrubs error text: item links and coin textures become <item>/<money>, money amounts become <money>, file paths
+-- reduce to file:line, and Name-Realm pairs become <char>.
 function BR.Scrub(text)
   text = tostring(text)
+  text = text:gsub("|H.-|h.-|h", "<item>")
+  text = text:gsub("|T.-|t", "<money>")
+  text = text:gsub("|c%x%x%x%x%x%x%x%x", "")
+  text = text:gsub("|r", "")
   text = text:gsub("[^%s]*[\\/]([%w_%-%.]+%.lua):(%d+)", "%1:%2")
+  text = text:gsub("%d+%s*[gsc]%f[%A]", "<money>")
   return (text:gsub("%a[%a']*%-%a[%w']*", "<char>"))
 end
 
@@ -22,8 +28,8 @@ local function tail(list, n)
   return out
 end
 
--- env: version, build, locale, auctionator (true when loaded), auctionatorVersion, page; errors and log default to
--- A.ErrorLog and A.debugLog. The Skin and text size come from db.settings.
+-- env: version, build, locale, auctionator (true when loaded), auctionatorVersion, page; errors defaults to A.ErrorLog.
+-- The Skin and text size come from db.settings.
 function BR.Build(db, env)
   env = env or {}
   local s = db.settings or {}
@@ -48,13 +54,6 @@ function BR.Build(db, env)
   for _, k in ipairs(LISTS) do counts[#counts + 1] = k .. " " .. #(db[k] or {}) end
   add("Records: " .. table.concat(counts, ", "))
   add("")
-
-  add("Debug log (last " .. BR.LINES .. "):")
-  local log = tail(env.log or A.debugLog or {}, BR.LINES)
-  if #log == 0 then add("  none") end
-  for _, msg in ipairs(log) do add("  " .. BR.Scrub(msg)) end
-  add("")
-
   add("Errors (last " .. BR.LINES .. "):")
   local errors = tail(env.errors or A.ErrorLog or {}, BR.LINES)
   if #errors == 0 then add("  none") end
