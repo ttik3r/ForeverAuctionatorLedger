@@ -54,6 +54,7 @@ Source/Ledger/PriceCurve.lua
 Source/Ledger/Capital.lua
 Source/Ledger/Plan.lua
 Source/Ledger/DEDeals.lua
+Source/Ledger/VendorDeals.lua
 Source/Ledger/CraftStock.lua
 Source/Ledger/LevelUp.lua
 Source/Ledger/Manual.lua
@@ -85,6 +86,7 @@ Source/UI/OtherActivity.lua
 Source/UI/ManualEntry.lua
 Source/UI/ActivityPage.lua
 Source/UI/DEDealsList.lua
+Source/UI/VendorDealsList.lua
 Source/UI/SniperPage.lua
 Source/UI/StatsExtra.lua
 Source/UI/PhasesPanel.lua

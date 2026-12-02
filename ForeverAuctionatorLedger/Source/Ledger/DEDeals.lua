@@ -287,6 +287,8 @@ local dbStamp, followsDB = 0, false
 A.OnReady(function()
   followsDB = A.History.RegisterForDBUpdate(function() dbStamp = dbStamp + 1 end) == true
 end)
+-- Auctionator's database stamp and whether it moves (shared with Ledger/VendorDeals.lua's memo).
+function DD.DBStamp() return dbStamp, followsDB end
 
 function DD.Compute(opts)
   opts = opts or {}
