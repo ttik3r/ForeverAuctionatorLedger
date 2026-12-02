@@ -313,6 +313,12 @@ function ScrollBox:_total() return (self._dp and self._dp:GetSize() or 0) * (sel
 function ScrollBox:_maxOff() return math.max(0, self:_total() - self:GetHeight()) end
 function ScrollBox:GetScrollPercentage() local m = self:_maxOff(); return m > 0 and self._off / m or 0 end
 function ScrollBox:SetScrollPercentage(p) self._off = math.max(0, math.min(1, p)) * self:_maxOff(); self:_sync() end
+function ScrollBox:ScrollToElementDataIndex(i)
+  local ext = self._view and self._view._extent or 20
+  local top, bottom = (i - 1) * ext, i * ext
+  if top < self._off then self._off = top elseif bottom > self._off + self:GetHeight() then self._off = bottom - self:GetHeight() end
+  self:_sync()
+end
 function ScrollBox:ScrollToBegin() self._off = 0; self:_sync() end
 function ScrollBox:ScrollToEnd() self._off = self:_maxOff(); self:_sync() end
 function ScrollBox:HasScrollableExtent() return self:_maxOff() > 0 end

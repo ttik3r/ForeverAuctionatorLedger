@@ -369,6 +369,30 @@ function UI.CreateMarketResults(parent, mv)
       ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
   end
 
+  -- Key of the selectable row `delta` rows from the selection, held at the first and last row; the first row
+  -- when nothing in the list is selected. Nil for an empty list.
+  function res:Neighbor(delta)
+    local keys, at = {}, nil
+    for _, r in ipairs(self.rows or {}) do
+      if r.kind ~= "header" and r.key then
+        keys[#keys + 1] = r.key
+        if r.key == mv.sel then at = #keys end
+      end
+    end
+    if #keys == 0 then return nil end
+    return keys[at and math.max(1, math.min(#keys, at + delta)) or 1]
+  end
+
+  -- Scroll the row of key into view (no move when it is already visible).
+  function res:ScrollTo(key)
+    for i, r in ipairs(self.rows or {}) do
+      if r.kind ~= "header" and r.key == key then
+        if scrollBox.ScrollToElementDataIndex then pcall(scrollBox.ScrollToElementDataIndex, scrollBox, i) end
+        return
+      end
+    end
+  end
+
   -- Repaint the selection highlight only.
   function res:RefreshSelection()
     scrollBox:ForEachFrame(function(row)
