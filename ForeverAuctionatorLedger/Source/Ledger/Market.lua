@@ -111,26 +111,66 @@ function M.DefaultWatchlist(db, now, n)
   return out
 end
 
--- Saved watchlist, or the default when nothing is pinned.
+-- The watchlist lives in groups: settings.watchGroups = { {id, name, items} } (DB.MigrateSettings keeps an
+-- "ungrouped" one). Every reader that wants the pinned keys goes through WatchItems; writers go through
+-- UngroupedItems (pins land there until groups can be managed).
+
+-- Flat union of every group's keys, in group order, without duplicates. A new table each call.
+function M.WatchItems(settings)
+  local out, seen = {}, {}
+  local groups = type(settings) == "table" and settings.watchGroups
+  if type(groups) ~= "table" then return out end
+  for _, g in ipairs(groups) do
+    if type(g) == "table" and type(g.items) == "table" then
+      for _, k in ipairs(g.items) do
+        local id = tostring(k)
+        if not seen[id] then seen[id] = true; out[#out + 1] = k end
+      end
+    end
+  end
+  return out
+end
+
+-- The item list of the Ungrouped group, created when missing. Edit it in place.
+function M.UngroupedItems(settings)
+  if type(settings.watchGroups) ~= "table" then settings.watchGroups = {} end
+  for _, g in ipairs(settings.watchGroups) do
+    if type(g) == "table" and g.id == A.DB.UNGROUPED then
+      if type(g.items) ~= "table" then g.items = {} end
+      return g.items
+    end
+  end
+  local g = { id = A.DB.UNGROUPED, name = "Ungrouped", items = {} }
+  table.insert(settings.watchGroups, 1, g)
+  return g.items
+end
+
+-- Saved watchlist (flat), or the default when nothing is pinned.
 function M.Watchlist(settings, db, now)
-  local w = settings.watchlist
-  if type(w) == "table" and #w > 0 then return w, false end
+  local w = M.WatchItems(settings)
+  if #w > 0 then return w, false end
   return M.DefaultWatchlist(db, now, 10), true
 end
 
 -- Pin or unpin key. An empty saved list starts from the default list. Returns true if now pinned.
 function M.TogglePin(settings, key, db, now)
-  local w = settings.watchlist
-  if type(w) ~= "table" or #w == 0 then w = M.DefaultWatchlist(db, now, 10) end
-  for i, k in ipairs(w) do
+  local w = M.WatchItems(settings)
+  local ungrouped = M.UngroupedItems(settings)
+  if #w == 0 then
+    w = M.DefaultWatchlist(db, now, 10)
+    for _, k in ipairs(w) do ungrouped[#ungrouped + 1] = k end
+  end
+  for _, k in ipairs(w) do
     if k == key then
-      table.remove(w, i)
-      settings.watchlist = w
+      for _, g in ipairs(settings.watchGroups) do
+        if type(g) == "table" and type(g.items) == "table" then
+          for i = #g.items, 1, -1 do if g.items[i] == key then table.remove(g.items, i) end end
+        end
+      end
       return false
     end
   end
-  w[#w + 1] = key
-  settings.watchlist = w
+  ungrouped[#ungrouped + 1] = key
   return true
 end
 

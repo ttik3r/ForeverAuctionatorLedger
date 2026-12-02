@@ -139,10 +139,12 @@ Market, Goblinomics (three panes):
 ```
 Ledger-mode Market is the left and right panes only (watchlist flat, no filters).
 
-## 6. Open questions (Jandro decides)
+## 6. Decisions
 
-1. Existing saves: turn Goblinomics on for saves that already use Sniper, Restock lists or craft stocks (proposed), or start every existing save in Ledger mode?
-2. Name: "Goblinomics" is also an existing Forever addon (xLN1995/goblinomics). Keep the name, or call the switch "Pro mode" / "Goldmaking"?
-3. What Ledger mode hides: the Stats Trading group, the AH panel Bags tab and price-advice bands, the Level up button (proposed). Should any of these stay in Ledger mode?
-4. Desk becomes the Ledger page with its extras behind `Details` (proposed, no duplicate page), or keep Desk as a separate Goblinomics page?
-5. Watchlist groups live in settings (proposed: "Reset settings" clears them, as it clears pins today) or in their own saved key that a settings reset leaves alone?
+Jandro's answers to the open questions:
+
+1. Existing saves that already use goldmaking start with Goblinomics ON: a non-empty `db.sniper`, any `db.craftStock` target, `defaultTab` Sniper, or a saved Sniper mode (`sniperMode`). Every other save, and every fresh save, starts OFF.
+2. Keep the name "Goblinomics".
+3. Ledger mode hides the Stats Trading group, the AH panel Bags tab and price-advice bands, and the Level up button.
+4. Desk becomes the Ledger page with its extras behind `Details` (slice 2).
+5. Watchlist groups live in settings, so "Reset settings" clears them.

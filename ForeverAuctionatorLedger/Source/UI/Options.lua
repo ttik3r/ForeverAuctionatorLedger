@@ -69,8 +69,17 @@ function O.Build(panel)
     UI.UpdateMinimap()
   end)
 
+  local gcb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+  gcb:SetSize(26, 26)
+  gcb:SetPoint("TOPLEFT", 12, -132)
+  local gcl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  gcl:SetPoint("LEFT", gcb, "RIGHT", 4, 0)
+  gcl:SetText("Goblinomics mode (Sniper page, Bags tab and price advice, Level up)")
+  gcb:SetScript("OnClick", function(self) A.Mode.Set(self:GetChecked() and true or false) end)
+  A.Mode.Subscribe(function(pro) gcb:SetChecked(pro) end)
+
   local kl = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  kl:SetPoint("TOPLEFT", 16, -154)
+  kl:SetPoint("TOPLEFT", 16, -176)
   kl:SetText("Key binding")
   local key = redButton(panel, "Not Bound", 170)
   key:SetPoint("LEFT", kl, "RIGHT", 16, 0)
@@ -117,11 +126,13 @@ function O.Build(panel)
 
   panel:SetScript("OnShow", function()
     cb:SetChecked(not (UI.Settings().minimap and UI.Settings().minimap.hide))
+    gcb:SetChecked(A.Mode.Pro())
     show()
   end)
   cb:SetChecked(not (UI.Settings().minimap and UI.Settings().minimap.hide))
+  gcb:SetChecked(A.Mode.Pro())
   show()
-  O.keyButton, O.clearButton, O.openButton, O.minimapCheck = key, clear, open, cb
+  O.keyButton, O.clearButton, O.openButton, O.minimapCheck, O.modeCheck = key, clear, open, cb, gcb
 end
 
 function O.Register()

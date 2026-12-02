@@ -76,7 +76,8 @@ end
 -- Label on the left, Blizzard dropdown in the control column.
 function Body:dropdown(label, items, get, set)
   local lbl = self:label(label, 26)
-  local dd = UI.CreateDropdown(self.f, { width = CONTROL_W - 20, items = function() return items end, get = get,
+  local list = type(items) == "function" and items or function() return items end
+  local dd = UI.CreateDropdown(self.f, { width = CONTROL_W - 20, items = list, get = get,
     set = function(v) set(v); self.refresh() end })
   dd.frame:SetPoint("TOPLEFT", self.f, "TOPLEFT", LABEL_W - 4, self.y)
   self.reg(dd.Update)
@@ -180,9 +181,22 @@ local function buildSections(add)
 
   -- General ---------------------------------------------------------------------
   add("general", function(b)
-    local pages = {}
-    for _, t in ipairs(UI.PAGES) do pages[#pages + 1] = { value = t.key, text = t.label } end
-    b:dropdown("Opens on", pages, function() return st().defaultTab or "desk" end, function(v) st().defaultTab = v end)
+    local mode = b:check("Goblinomics mode: adds the Sniper page, the Bags tab and price advice in the Auction House panel, and Level up in the profession window. Off keeps the ledger on its own; records and settings stay.",
+      function() return A.Mode.Pro() end, function(v) A.Mode.Set(v) end)
+    mode.isModeCheck = true
+    -- only the pages the current mode shows
+    local function pages()
+      local list = {}
+      for _, t in ipairs(UI.PAGES) do
+        if not t.pro or A.Mode.Pro() then list[#list + 1] = { value = t.name, text = t.label } end
+      end
+      return list
+    end
+    local opens = b:dropdown("Opens on", pages, function()
+      local v = st().defaultTab
+      return (v and UI.PageShown(v)) and v or "ledger"
+    end, function(v) st().defaultTab = v end)
+    opens.frame.isOpensOn = true
     local ranges = {}
     for _, r in ipairs(M.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.full or r.label } end
     b:dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
@@ -580,6 +594,7 @@ function UI.CreateSettingsPage(parent, ctx)
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
   UI.settingsPages[#UI.settingsPages + 1] = page
+  A.Mode.Subscribe(function() page.refresh() end) -- the box and "Opens on" follow the other switches
 
   -- left: section list
   local left = S.Panel(f, { role = "side" })
@@ -760,5 +775,6 @@ function UI.ApplyAll()
   local skin = UI.Themes.Get(s.skin or A.DB.DEFAULT_SKIN).name
   if S.theme.name ~= skin then S.SetTheme(skin) end
   UI.RebuildSettings()
+  A.Mode.Notify() -- the reset cleared goblinomics: every switch and page follows
   for _, v in ipairs(UI.views or {}) do v:Refresh() end
 end
