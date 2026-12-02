@@ -1,8 +1,10 @@
--- Stats page: master-detail. A list of sections on the left (icon, name, headline number), the
--- selected section in depth on the right: Overview (grid), Money (waterfall), Listings, Losses, Records,
--- Characters; the extra ones (incl. Timing) live in StatsExtra.lua. The list is grouped under small header rows. Numbers come from Stats.Compute; headlines and the waterfall from Stats.Headline /
--- Stats.Waterfall. The selected section is remembered in settings.statsSection. "By item" is the wide
--- per-item table: while it is open the section list shrinks to an icon rail so the table gets the room.
+-- Stats page: group tabs across the top (Overview, Money, Selling, Items, More, and Trading in Goblinomics
+-- mode), the selected group's reports listed down the left (icon, name, headline number), the selected report
+-- in depth on the right: Overview (grid), Money (waterfall), Listings, Losses, Records, Characters; the extra
+-- ones (incl. Timing) live in StatsExtra.lua. Numbers come from Stats.Compute; headlines and the waterfall from
+-- Stats.Headline / Stats.Waterfall. The open group and report are remembered in settings.statsGroup and
+-- settings.statsSection. The tabs fold into one menu button when they do not fit the width. "By item" is the
+-- wide per-item table: while it is open the report list shrinks to an icon rail so the table gets the room.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -13,7 +15,7 @@ local Q, M = A.Query, A.Market
 local ST = setmetatable({}, { __index = function(_, k) return A.Stats[k] end })
 
 local LEFT_W = 230
-local RAIL_W = 58 -- section list width while By item is open
+local RAIL_W = 58 -- report list width while By item is open
 local SPARK_DAYS = 30
 local LIST_ROW = 36
 local GAP = 6
@@ -21,7 +23,7 @@ local PAD = 12
 local ROW = 20
 local MAX_CHAR_ROWS = 12
 local MIN_LIST_ROW = 20
-local HEADER_ROW = 18 -- group header row in the section list
+local TAB_H = 26 -- group tab bar (Skin.RowH scales it in a compact theme)
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 local function tint(text, name) return S.Color(text, name) end
@@ -107,33 +109,49 @@ local function kvRows(parent, defs, y)
 end
 
 function UI.CreateStatsPage(parent, ctx)
-  local page = { sections = {}, rows = {} }
+  local page = { sections = {} }
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
-  -- ## Left: section list (tone 2) --------------------------------------------
+  -- ## Top: group tabs. Buttons grow with their labels (Skin.FitWidth); when they do not fit the width they
+  -- fold into one menu button, as the Sniper mode buttons do.
+  local tabbar = CreateFrame("Frame", nil, f)
+  tabbar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  tabbar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+  tabbar:SetHeight(S.RowH(TAB_H))
+  page.tabs = {}
+  local tabOrder = {}
+  for _, g in ipairs(ST.GROUPS) do
+    local b = S.FitWidth(S.Button(tabbar, g.label, 70, 24, function() page:SelectGroup(g.key) end), 70)
+    b.group = g
+    page.tabs[g.key] = b
+    tabOrder[#tabOrder + 1] = b
+  end
+  local function groupShown(g) return not g.pro or A.Mode.Pro() end
+  local groupMenu = S.FitWidth(S.Button(tabbar, "Group", 90, 24, function(self)
+    UI.OpenMenu(self, function(_, root)
+      root:CreateTitle("Stats group")
+      for _, g in ipairs(ST.GROUPS) do
+        if groupShown(g) then
+          root:CreateRadio(g.label, function() return page.group == g.key end, function() page:SelectGroup(g.key) end)
+        end
+      end
+    end)
+  end), 90)
+  groupMenu:SetPoint("LEFT", tabbar, "LEFT", 0, 0)
+  groupMenu:Hide()
+  page.groupMenu = groupMenu
+  page.group = ST.GroupOf(ST.DEFAULT_SECTION)
+
+  -- ## Left: the open group's reports (tone 2) ---------------------------------
   local left = S.Panel(f, { role = "side" })
-  left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
   left:SetWidth(LEFT_W)
+  page.rows = {}
+  page.listed = {}
 
-  local function choose(key) page:Select(key) end
-  local entries = ST.ListEntries()
-  page.headers = {}
-  for i, e in ipairs(entries) do if e.header then
-    local hdr = CreateFrame("Frame", nil, left)
-    hdr.index = i
-    hdr.label = S.Label(hdr, e.header, C.label)
-    hdr.label:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 8, 3)
-    hdr.line = S.Divider(hdr, C.label, 0.35)
-    hdr.line:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 6, 0)
-    hdr.line:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -6, 0)
-    page.headers[#page.headers + 1] = hdr
-  end end
-  for i, e in ipairs(entries) do if e.section then
-    local d = e.section
+  for _, d in ipairs(ST.SECTIONS) do
     local row = CreateFrame("Button", nil, left)
-    row.index = i
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
@@ -158,7 +176,7 @@ function UI.CreateStatsPage(parent, ctx)
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
     row.name:SetPoint("RIGHT", row.head, "LEFT", -4, 0)
     row.name:SetText(d.label)
-    row:SetScript("OnClick", function() choose(d.key) end)
+    row:SetScript("OnClick", function() page:Select(d.key) end)
     row:SetScript("OnEnter", function(self)
       if not (page.rail and GameTooltip) then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -168,60 +186,82 @@ function UI.CreateStatsPage(parent, ctx)
       GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    row:Hide()
     page.rows[d.key] = row
     local sep = row:CreateTexture(nil, "BACKGROUND")
     sep:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 0)
     sep:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 0)
     sep:SetHeight(1)
     S.SetColor(sep, C.rowline)
-  end end
+  end
 
-  -- Row height follows the room: section rows shrink (to MIN_LIST_ROW, then down to the text height + 6 when
-  -- the list still overflows) so the headers and every section fit. In rail mode the headers are a thin gap
-  -- with the divider only.
+  -- Tab bar: all the tabs in a row, or the one menu button when they do not fit. Also sets the bar's height
+  -- (Skin.RowH) and puts the report list below it.
+  function page:ArrangeTabs()
+    if self.arranging then return end
+    self.arranging = true
+    local barH = S.RowH(TAB_H)
+    if math.abs((tabbar:GetHeight() or 0) - barH) > 0.5 then tabbar:SetHeight(barH) end
+    left:ClearAllPoints()
+    left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(barH + 4))
+    left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+    local W = tabbar:GetWidth() or 0
+    if W <= 0 then W = math.huge end -- not laid out yet: the wide layout, fitted again on OnSizeChanged
+    local shown, total = {}, 0
+    for _, b in ipairs(tabOrder) do
+      if groupShown(b.group) then shown[#shown + 1] = b; total = total + b:GetWidth() + 4 end
+      b:Hide()
+      b:SetHeight(math.min(24, barH))
+    end
+    local collapsed = total - 4 > W
+    local prev
+    for _, b in ipairs(shown) do
+      b:ClearAllPoints()
+      if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", tabbar, "LEFT", 0, 0) end
+      b:SetShown(not collapsed)
+      prev = b
+    end
+    groupMenu:SetHeight(math.min(24, barH))
+    groupMenu:SetShown(collapsed)
+    for g, b in pairs(self.tabs) do b:SetSelected(g == self.group) end
+    for _, g in ipairs(ST.GROUPS) do if g.key == self.group then groupMenu:SetLabel("Group: " .. g.label) end end
+    self.arranging = false
+  end
+  tabbar:SetScript("OnSizeChanged", function() page:ArrangeTabs() end)
+
+  -- Row height follows the room: the report rows shrink (to MIN_LIST_ROW, then down to the text height + 6 when
+  -- the list still overflows) so every report of the group fits.
   local function layoutRows()
     local h = left:GetHeight()
-    -- a compact theme (Skin.RowH) lowers the floors so a small window still fits every section; its group
-    -- headers are just the label over the divider
-    local hh, lift = HEADER_ROW, 3
-    if page.rail then hh = 8
-    elseif S.theme.layout and S.theme.layout.rowH then
-      hh, lift = math.ceil(select(2, S.Fonts.label:GetFont()) or 10) + 3, 1
-    end
-    local rh, labels = LIST_ROW, not page.rail
+    local n = math.max(1, #page.listed)
+    local rh = LIST_ROW
     if h and h > 0 then
       local floor = math.min(S.RowH(MIN_LIST_ROW), math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 6)
-      -- still too short at the floor: the group headers collapse to their divider, as in the rail
-      if labels and h - 8 - #page.headers * hh < floor * #ST.SECTIONS then hh, labels = 8, false end
-      rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / #ST.SECTIONS)))
+      rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8) / n)))
     end
-    local y, hi = 4, 0
-    for i, e in ipairs(entries) do
-      if e.header then
-        hi = hi + 1
-        local hdr = page.headers[hi]
-        hdr:SetHeight(hh)
-        hdr:ClearAllPoints()
-        hdr:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
-        hdr:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
-        hdr.label:SetShown(labels)
-        hdr.label:ClearAllPoints()
-        hdr.label:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 8, lift)
-        y = y + hh
-      else
-        local row = page.rows[e.section.key]
-        row:SetHeight(rh)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
-        row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
-        row.icon:SetSize(math.min(26, rh - 6), math.min(26, rh - 6))
-        y = y + rh
-      end
+    local y = 4
+    for _, d in ipairs(page.listed) do
+      local row = page.rows[d.key]
+      row:SetHeight(rh)
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
+      row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
+      row.icon:SetSize(math.min(26, rh - 6), math.min(26, rh - 6))
+      y = y + rh
     end
   end
   left:SetScript("OnSizeChanged", layoutRows)
-  layoutRows()
-  S.OnRelayout(layoutRows)
+
+  -- List the open group's reports (the pro ones only in Goblinomics mode) and mark its tab.
+  function page:ShowGroup()
+    for _, row in pairs(self.rows) do row:Hide() end
+    self.listed = ST.GroupSections(self.group, A.Mode.Pro())
+    for _, d in ipairs(self.listed) do self.rows[d.key]:Show() end
+    self:ArrangeTabs()
+    layoutRows()
+  end
+  page:ShowGroup()
+  S.OnRelayout(function() page:ArrangeTabs(); layoutRows() end)
 
   -- Icon rail (By item) or the full list.
   function page:SetRail(on)
@@ -237,7 +277,7 @@ function UI.CreateStatsPage(parent, ctx)
     layoutRows()
   end
 
-  -- ## Right: header and the selected section (tone 3) --------------------------
+  -- ## Right: header and the selected report (tone 3) --------------------------
   local right = S.Panel(f, { role = "main" })
   right:SetPoint("TOPLEFT", left, "TOPRIGHT", GAP, 0)
   right:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
@@ -248,11 +288,11 @@ function UI.CreateStatsPage(parent, ctx)
   sub:SetPoint("LEFT", title, "RIGHT", 14, 0)
   sub:SetPoint("RIGHT", right, "RIGHT", -PAD, 0)
   local rule = S.Divider(right, C.accent, 0.55)
-  rule:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -38)
-  rule:SetPoint("TOPRIGHT", right, "TOPRIGHT", -PAD, -38)
+  rule:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -34)
+  rule:SetPoint("TOPRIGHT", right, "TOPRIGHT", -PAD, -34)
 
   local body = CreateFrame("Frame", nil, right)
-  body:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -48)
+  body:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -44)
   body:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -PAD, 10)
 
   local empty = S.Text(right, S.FONT_DISABLE, "CENTER")
@@ -962,11 +1002,20 @@ function UI.CreateStatsPage(parent, ctx)
     sub:SetText(tint(rname, "accent") .. "  " .. tint(scope, "muted") .. "  " .. tint(detailText(key, st), "green"))
   end
 
+  -- A report is reachable when the mode shows its group's list (Trading reports are Goblinomics only).
+  local function reachable(key)
+    for _, d in ipairs(ST.GroupSections(ST.GroupOf(key), A.Mode.Pro())) do if d.key == key then return true end end
+  end
+
   function page:Select(key)
     key = ST.SectionKey(key)
+    if not reachable(key) then key = ST.DEFAULT_SECTION end
     self.section = key
-    UI.Settings().statsSection = key
+    self.group = ST.GroupOf(key)
+    local settings = UI.Settings()
+    settings.statsSection, settings.statsGroup = key, self.group
     self:SetRail(key == "items")
+    self:ShowGroup()
     for k, row in pairs(self.rows) do
       local on = k == key
       row.sel:SetShown(on)
@@ -983,6 +1032,19 @@ function UI.CreateStatsPage(parent, ctx)
     showHeader()
     if st and (always or not st.empty) and self.sections[key].Refresh then self.sections[key].Refresh(st) end
   end
+
+  -- A group tab: opens the group's first report.
+  function page:SelectGroup(group)
+    local first = ST.GroupSections(group, A.Mode.Pro())[1]
+    if first and group ~= self.group then self:Select(first.key) end
+  end
+
+  -- Mode switch: re-list the tabs; an open Trading report falls back to Overview.
+  A.Mode.Subscribe(function()
+    if not page.section then page:ArrangeTabs()
+    elseif reachable(page.section) then page:ShowGroup()
+    else page:Select(ST.DEFAULT_SECTION) end
+  end)
 
   function page:Compute()
     return ST.Compute(A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra())
@@ -1006,7 +1068,13 @@ function UI.CreateStatsPage(parent, ctx)
       if st.empty and d.key ~= "blackwater" and d.key ~= "crafts" and d.key ~= "results" and d.key ~= "capital" then text, color = "-", "dim" end
       self.rows[d.key].head:SetText(tint(text, color))
     end
-    self:Select(page.section or UI.Settings().statsSection)
+    local settings = UI.Settings()
+    local key = page.section or settings.statsSection
+    if not key and settings.statsGroup then
+      local first = ST.GroupSections(settings.statsGroup, A.Mode.Pro())[1]
+      key = first and first.key
+    end
+    self:Select(key)
   end
 
   function page:Export()

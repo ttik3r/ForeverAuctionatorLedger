@@ -164,14 +164,24 @@ for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Snip
   goTo(p[1], p[2])
 end
 
--- Stats page: master-detail, click every section
+-- Stats page: group tabs on top, the open group's reports on the left, the report on the right
+-- Open a report by key: its group tab first (the list shows one group), then its row.
+local function statsClick(key, what)
+  local sp = view.pages.stats
+  local g = A.Stats.GroupOf(key)
+  if sp.group ~= g then click(sp.tabs[g], (what or key) .. ": group tab " .. tostring(g)); tickSeconds(0.1) end
+  click(sp.rows[key], what)
+end
 goTo("Stats", "stats")
 local function statsChecks(where)
   local sp = view.pages.stats
-  click(sp.rows.money, where .. " stats section Money (first)"); tickSeconds(0.2)
+  statsClick("money", where .. " stats section Money (first)"); tickSeconds(0.2)
   local st = visibleTexts()
-  for _, label in ipairs(A.Stats.SECTIONS) do
-    check(st:find(label.label, 1, true), where .. " stats page is missing the section " .. label.label)
+  for _, g in ipairs(A.Stats.GROUPS) do
+    check(st:find(g.label, 1, true), where .. " stats page is missing the group tab " .. g.label)
+  end
+  for _, d in ipairs(A.Stats.GroupSections(sp.group, true)) do
+    check(st:find(d.label, 1, true), where .. " stats page is missing the report " .. d.label)
   end
   check(sp.stats and sp.stats.money and not sp.stats.empty, where .. " stats page computed nothing from the dummy data")
   check(st:find("All gold, by source", 1, true), where .. " Money shows no gold-by-source block")
@@ -182,7 +192,7 @@ local function statsChecks(where)
   local body = sp.sections.money:GetParent()
   local bl, bb, bw, bh = body:GetRect()
   for _, d in ipairs(A.Stats.SECTIONS) do
-    click(sp.rows[d.key], where .. " stats section " .. d.label)
+    statsClick(d.key, where .. " stats section " .. d.label)
     tickSeconds(0.3); checkNoErrors(where .. " stats " .. d.key)
     check(sp.section == d.key and A.DB.Get().settings.statsSection == d.key, where .. " stats section " .. d.key .. " not selected or saved")
     for k, f2 in pairs(sp.sections) do check(f2:IsShown() == (k == d.key), where .. " stats section " .. k .. " visibility when " .. d.key .. " selected") end
@@ -207,7 +217,7 @@ local function statsChecks(where)
       end
     end
   end
-  click(sp.rows.money, where .. " stats section Money")
+  statsClick("money", where .. " stats section Money")
 end
 statsChecks("standalone")
 for _, r in ipairs({ "7d", "All", "30d" }) do click(visibleButton(r), "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r) end
@@ -215,7 +225,7 @@ check(view.pages.stats.Export and #view.pages.stats:Export() > 100, "stats expor
 -- Stats extra sections: overview grid jumps, every new section across ranges, and the empty case
 do
   local sp = view.pages.stats
-  click(sp.rows.overview, "stats Overview"); tickSeconds(0.3)
+  statsClick("overview", "stats Overview"); tickSeconds(0.3)
   check(sp.section == "overview" and #sp.sections.overview.cells == 22, "overview grid should have 22 cells")
   check(sp.overview and sp.overview.soldCount, "overview data missing")
   local seen = visibleTexts()
@@ -223,10 +233,8 @@ do
   check(seen:find("ALL GOLD NET", 1, true) or seen:find("All gold net", 1, true), "overview shows no All gold net cell")
   click(sp.sections.overview.cells[1], "overview cell Net"); tickSeconds(0.2)
   check(sp.section == "money", "overview Net cell should open Money")
-  -- headers are not selectable; old keys open Timing
-  check(#sp.headers == 4, "stats list should have 4 group headers")
-  for _, h in ipairs(sp.headers) do check(h.label and h._cname ~= "Button" and not h:GetScript("OnClick"), "stats header must not be clickable") end
-  click(sp.rows.money, "stats Money before alias"); sp:Select("besttimes")
+  -- old keys open Timing
+  statsClick("money", "stats Money before alias"); sp:Select("besttimes")
   check(sp.section == "timing" and sp.sections.timing:IsShown(), "besttimes key should open Timing")
   sp:Select("weekday"); check(sp.section == "timing", "weekday key should open Timing")
   sp:Select("hour"); check(sp.section == "timing", "hour key should open Timing")
@@ -238,12 +246,12 @@ do
   for _, r in ipairs({ "7d", "All", "30d" }) do
     click(visibleButton(r), "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do
-      click(sp.rows[k], "stats extra " .. k .. " " .. r); tickSeconds(0.2); checkNoErrors("stats extra " .. k .. " " .. r)
+      statsClick(k, "stats extra " .. k .. " " .. r); tickSeconds(0.2); checkNoErrors("stats extra " .. k .. " " .. r)
       check(sp.section == k and sp.sections[k]:IsShown(), "stats section " .. k .. " not shown")
     end
   end
   do -- Results: the four parts
-    click(sp.rows.results, "stats results"); tickSeconds(0.2); checkNoErrors("stats results")
+    statsClick("results", "stats results"); tickSeconds(0.2); checkNoErrors("stats results")
     local t = visibleTexts()
     for _, h in ipairs({ "What to change this week", "Stop posting", "Best earners", "Drains", "Per AH hour", "Deposits lost on expiry", "Aging stock" }) do
       check(t:find(h, 1, true), "Results is missing " .. h)
@@ -252,7 +260,7 @@ do
     check(R and R.stop and R.earners and R.drains and R.changes, "Results data has no parts")
   end
   do -- Vs market: undercut regret, shown only past the sample gate
-    click(sp.rows.market, "stats vs market"); tickSeconds(0.2); checkNoErrors("stats vs market")
+    statsClick("market", "stats vs market"); tickSeconds(0.2); checkNoErrors("stats vs market")
     local R = sp.cache and sp.cache.Regret
     check(R and R.enough, "playground data should pass the undercut regret gate")
     check((sp.sections.market.regret:GetText() or ""):find("Undercut regret: posting under the market price", 1, true),
@@ -264,7 +272,7 @@ do
     A.PriceCurve.REGRET_MIN_POSTS = min
   end
   do -- Capital: totals, per character, item list sorted by a header click; inside the page in the compact skin too
-    click(sp.rows.capital, "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
+    statsClick("capital", "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
     local t = visibleTexts()
     for _, h in ipairs({ "Stock held", "By character", "At cost", "At market, after the cut", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK" }) do
       check(t:find(h, 1, true), "Capital is missing " .. h)
@@ -298,7 +306,7 @@ do
     end
   end
   do -- Crafts: the craft stocks list (AHL-66) from the dummy targets
-    click(sp.rows.crafts, "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
+    statsClick("crafts", "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
     check(visibleTexts():find("Craft stocks", 1, true), "Crafts is missing the craft stocks heading")
     local sl = sp.sections.crafts.stockList
     check(sl and sl.frame:IsShown() and sl.rows and #sl.rows == 2, "craft stocks list should show the two dummy targets")
@@ -311,11 +319,11 @@ do
   A.UI.state.char = "Nobody-Nowhere"
   sp:Refresh(); tickSeconds(0.3); checkNoErrors("stats empty")
   for _, k in ipairs(keys) do
-    click(sp.rows[k], "stats empty " .. k); tickSeconds(0.2); checkNoErrors("stats empty " .. k)
+    statsClick(k, "stats empty " .. k); tickSeconds(0.2); checkNoErrors("stats empty " .. k)
   end
   check(sp.stats.empty, "stats should be empty for an unknown character")
   do -- Phases stays usable with no records: markers, raid prep and its empty states
-    click(sp.rows.phases, "stats phases (empty)"); tickSeconds(0.2); checkNoErrors("stats phases empty")
+    statsClick("phases", "stats phases (empty)"); tickSeconds(0.2); checkNoErrors("stats phases empty")
     check(sp.sections.phases:IsShown(), "Phases is hidden when the range has no records")
     local t = visibleTexts()
     check(t:find("Raids open", 1, true), "Phases does not list the built-in marker")
@@ -324,7 +332,7 @@ do
   end
   A.UI.state.char = nil
   sp:Refresh(); tickSeconds(0.3)
-  click(sp.rows.overview, "stats back to Overview")
+  statsClick("overview", "stats back to Overview")
 end
 goTo("Ledger", "ledger")
 
@@ -721,7 +729,7 @@ end
 -- Stats > By item: sortable headers, row click, cost and tag menu
 local function goItems()
   goTo("Stats", "stats")
-  click(view.pages.stats.rows.items, "stats section By item")
+  statsClick("items", "stats section By item")
   tickSeconds(0.3)
 end
 goItems()
@@ -795,7 +803,7 @@ if irow then
     check(A.UI.state.tag == "Smoke tag" and #ilist.rows == 1 and ilist.rows[1].itemName == d.itemName,
       "tag filter should leave only the tagged item on the Items page (" .. #ilist.rows .. " of " .. all .. ")")
     check(view.filters:GetText() == "Filters (1)", "Filters button should count the tag")
-    click(view.pages.stats.rows.tags, "stats Tags section")
+    statsClick("tags", "stats Tags section")
     tickSeconds(0.3); checkNoErrors("stats tags")
     check(visibleTexts():find("Smoke tag", 1, true), "Stats tags section does not list the tag")
     goItems()
@@ -1351,6 +1359,137 @@ do
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); dp:SetMode("restock"); tickSeconds(0.3)
   check(dp.modes.snipe:IsShown() and not dp.modeMenu:IsShown(), "the mode buttons should come back at the normal size")
   checkNoErrors("sniper large text restore")
+end
+
+-- Stats groups (AHL-91): every report opens in Goblinomics; Ledger mode lists all but Trading; the mode turning
+-- off on a Trading report lands on Overview; no overlaps at text 15 in 820x470; the open group and report
+-- persist across a rebuild.
+do
+  local Sk, ST = A.UI.Skin, A.Stats
+  local sset = A.DB.Get().settings
+  local w0, h0 = win:GetSize()
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
+  win:Show()
+  A.Mode.Set(true); tickSeconds(0.2)
+  goTo("Stats", "stats")
+  local sp = view.pages.stats
+  local function listed() local l = {}; for _, d in ipairs(ST.SECTIONS) do if visible(sp.rows[d.key]) then l[#l + 1] = d.key end end; return table.concat(l, ",") end
+  local function expect(group, pro) local l = {}; for _, d in ipairs(ST.GroupSections(group, pro)) do l[#l + 1] = d.key end; return table.concat(l, ",") end
+
+  -- Goblinomics: six tabs, each lists its reports, every report opens
+  for _, g in ipairs(ST.GROUPS) do check(visible(sp.tabs[g.key]), "Goblinomics: the " .. g.label .. " tab should show") end
+  for _, g in ipairs(ST.GROUPS) do
+    click(sp.tabs[g.key], "stats tab " .. g.label); tickSeconds(0.2); checkNoErrors("stats tab " .. g.key)
+    check(sp.group == g.key and sset.statsGroup == g.key and sp.tabs[g.key].selected, "tab " .. g.key .. " not selected or saved")
+    check(listed() == expect(g.key, true), "Goblinomics " .. g.key .. " lists " .. listed() .. ", want " .. expect(g.key, true))
+    check(sp.section == ST.GroupSections(g.key, true)[1].key, "tab " .. g.key .. " should open its first report")
+  end
+  for _, d in ipairs(ST.SECTIONS) do
+    statsClick(d.key, "Goblinomics report " .. d.key); tickSeconds(0.2); checkNoErrors("Goblinomics report " .. d.key)
+    check(sp.section == d.key and sp.group == d.group and sset.statsSection == d.key, "report " .. d.key .. " did not open")
+    check(sp.sections[d.key]:IsShown(), "report " .. d.key .. " is hidden")
+  end
+
+  -- Ledger mode: no Trading tab, every other report listed
+  A.Mode.Set(false); tickSeconds(0.2); checkNoErrors("stats mode off")
+  check(not visible(sp.tabs.trading), "Ledger mode: the Trading tab should be hidden")
+  local seen = {}
+  for _, g in ipairs(ST.GROUPS) do
+    if not g.pro then
+      check(visible(sp.tabs[g.key]), "Ledger mode: the " .. g.label .. " tab should show")
+      click(sp.tabs[g.key], "Ledger stats tab " .. g.label); tickSeconds(0.2)
+      check(listed() == expect(g.key, false), "Ledger " .. g.key .. " lists " .. listed())
+      for _, d in ipairs(ST.GroupSections(g.key, false)) do seen[d.key] = true end
+    end
+  end
+  for _, d in ipairs(ST.SECTIONS) do check((seen[d.key] == true) == not d.pro, "Ledger mode: " .. d.key .. (d.pro and " should be hidden" or " should be listed")) end
+
+  -- off while on a Trading report: Overview
+  for _, key in ipairs({ "flips", "market" }) do
+    A.Mode.Set(true); tickSeconds(0.2)
+    statsClick(key, "Trading " .. key); tickSeconds(0.2)
+    check(sp.section == key and sp.group == "trading" and visible(sp.tabs.trading), "Trading " .. key .. " did not open")
+    A.Mode.Set(false); tickSeconds(0.2); checkNoErrors("stats mode off on " .. key)
+    check(sp.section == "overview" and sp.group == "overview" and sset.statsSection == "overview" and sset.statsGroup == "overview",
+      "Trading " .. key .. ": turning the mode off should land on Overview, got " .. tostring(sp.section))
+    check(sp.sections.overview:IsShown() and not sp.sections[key]:IsShown() and sp.tabs.overview.selected, "Overview should show after the fall back")
+  end
+  -- off on a normal report keeps it
+  A.Mode.Set(true); tickSeconds(0.1); statsClick("fees", "Fees"); A.Mode.Set(false); tickSeconds(0.2)
+  check(sp.section == "fees" and sset.statsSection == "fees", "Ledger mode should keep an open Money report")
+
+  -- no overlaps, text 15, 820x470, Stone and Terminal; the tabs fold when the width is too small
+  A.Mode.Set(true); tickSeconds(0.1)
+  Sk.ApplyTextSize(3)
+  for _, size in ipairs({ { 820, 470 }, { 380, 470 } }) do
+    for _, skin in ipairs({ "stone", "terminal" }) do
+      Sk.SetTheme(skin)
+      win:SetSize(size[1], size[2]); tickSeconds(0.3)
+      for _, g in ipairs(ST.GROUPS) do
+        if visible(sp.tabs[g.key]) then click(sp.tabs[g.key], "stats group " .. g.key) end
+        if sp.group ~= g.key then sp:SelectGroup(g.key) end
+        for _, d in ipairs(ST.GroupSections(g.key, true)) do
+          sp:Select(d.key); tickSeconds(0.2)
+          local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. d.key
+          checkNoErrors("stats large text " .. where)
+          local page, shown = rect(sp.frame), {}
+          local body = sp.sections[d.key]:GetParent()
+          local frames = { sp.groupMenu, body }
+          for _, t in pairs(sp.tabs) do frames[#frames + 1] = t end
+          for _, r in pairs(sp.rows) do frames[#frames + 1] = r end
+          for _, f in ipairs(frames) do
+            if visible(f) then
+              local r = rect(f)
+              check(r and inside(r, page, 1), "stats " .. where .. ": " .. tostring(textOf(f) or "a box") .. " leaves the page")
+              shown[#shown + 1] = { f = f, r = r }
+            end
+          end
+          for i = 1, #shown do
+            for j = i + 1, #shown do
+              local a, b = shown[i], shown[j]
+              check(not (a.r and b.r and overlaps(a.r, b.r)), "stats " .. where .. ": " .. tostring(textOf(a.f) or "a box") .. " overlaps " .. tostring(textOf(b.f) or "a box"))
+            end
+          end
+          check(listed() == expect(g.key, true), "stats " .. where .. ": the group list is wrong: " .. listed())
+          local anyTab = false
+          for _, t in pairs(sp.tabs) do if visible(t) then anyTab = true end end
+          check(anyTab ~= sp.groupMenu:IsShown(), "stats " .. where .. ": the tabs and the Group menu should exclude each other")
+        end
+      end
+      check(size[1] > 700 or sp.groupMenu:IsShown(), "stats " .. skin .. " " .. size[1] .. ": the tabs should fold into the Group menu")
+      check(size[1] < 700 or not sp.groupMenu:IsShown(), "stats " .. skin .. " " .. size[1] .. ": the tabs should fit at 820 wide")
+    end
+  end
+  sp:Select("money"); tickSeconds(0.2)
+  local entries = openMenu(sp.groupMenu, "stats Group menu")
+  click(menuEntry(entries, "Selling"), "Group menu Selling"); tickSeconds(0.2)
+  check(sp.group == "selling" and sp.section == "results" and sp.groupMenu:GetText() == "Group: Selling", "the Group menu did not open Selling")
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  check(not sp.groupMenu:IsShown() and visible(sp.tabs.selling), "the tabs should come back at the normal size")
+
+  -- the open group and report persist across a window rebuild
+  sp:Select("durations"); tickSeconds(0.2)
+  local host = CreateFrame("Frame", nil, UIParent)
+  host:SetSize(900, 520); host:SetPoint("CENTER")
+  local v = A.UI.CreateLedgerView(host, {})
+  v.frame:SetAllPoints(host)
+  v:SetPage("stats"); tickSeconds(0.3); checkNoErrors("stats rebuild")
+  local np = v.pages.stats
+  check(np.section == "durations" and np.group == "selling" and np.tabs.selling.selected and np.rows.durations.sel:IsShown(),
+    "a rebuilt window should reopen Selling > Durations, got " .. tostring(np.group) .. " > " .. tostring(np.section))
+  host:Hide()
+  sset.statsSection = nil; sset.statsGroup = "money"
+  local host2 = CreateFrame("Frame", nil, UIParent)
+  host2:SetSize(900, 520); host2:SetPoint("CENTER")
+  local v2 = A.UI.CreateLedgerView(host2, {})
+  v2.frame:SetAllPoints(host2)
+  v2:SetPage("stats"); tickSeconds(0.3)
+  check(v2.pages.stats.group == "money" and v2.pages.stats.section == "money", "a saved group alone should open its first report")
+  host2:Hide()
+  sp:Select("overview"); A.Mode.Set(bootPro); tickSeconds(0.2)
+  checkNoErrors("stats groups end")
 end
 
 -- TSM import dialog: preview, import, undo
