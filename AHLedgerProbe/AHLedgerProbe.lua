@@ -1,4 +1,4 @@
--- AHLedgerProbe: one-off probes. Everything goes to AHLEDGER_PROBE.log and chat.
+-- AHLedgerProbe: one-off probes. Everything goes to AHLEDGER_PROBE.log (read it with /ahlprobe dump).
 local ADDON = "AHLedgerProbe"
 local f = CreateFrame("Frame")
 
@@ -44,7 +44,6 @@ end
 local function log(kind, data)
   local l = db().log
   l[#l + 1] = { t = time(), kind = kind, data = clean(data) }
-  print("|cff66ccffAHLP|r " .. kind .. ": " .. short(data))
 end
 
 local function pack(...) return { n = select("#", ...), ... } end
