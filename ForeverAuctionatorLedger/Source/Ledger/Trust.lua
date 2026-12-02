@@ -10,6 +10,8 @@
 --   seller     your sell chance at this AH (Ledger/SellChance.lua: exposure model, with its confidence)
 --   fresh      age of the newest price we hold
 --   floor      more than 10 listings within 10% of the buy price: the price is the market floor
+--   exact      only when Auctionator's price is not for this exact item version (opts.exact == false, from
+--              History.IsExact: a suffix or base-item price): a note, EXACT_PTS; unknown or exact adds no check
 --   record     your record (Ledger/Outcomes.lua): how the units you bought of it, or of its class when
 --              you bought it fewer than Outcomes.MIN_LOTS times, resold, got stuck or lost money
 -- A check without data is "unknown" (no points, history excepted) and says so; missing data alone
@@ -29,6 +31,7 @@
 --       opts.purpose = "de" (a disenchant-deal scan, Ledger/DEDeals.lua; opts.deValue = DE value per unit
 --       after the cut): a "purpose" note and the margin against the DE value only, no bait check; the
 --       resale checks do not apply to an item bought to be disenchanted
+--       opts.exact = false: the market value is not for this exact version (see the exact check)
 --       ctx.record = Outcomes.Record result (set by Context; nil = never bought: unknown)
 --   Filter(hits, showRisky) -> kept, hiddenCount;  ShowRisky(settings)
 -- level: "high" | "medium" | "low" | "unknown"; status: "ok" | "warn" | "bad" | "unknown".
@@ -72,6 +75,8 @@ T.RECORD_STUCK_SHARE = 0.4 -- shrunk resold share at or below: your buys of it g
 T.RECORD_MISS = -0.5       -- shrunk realised vs expected profit at or below: deals fell well short
 T.RECORD_SOLD_PTS, T.RECORD_BEAT_PTS, T.RECORD_STUCK_PTS, T.RECORD_LOSS_PTS = 10, 5, -15, -15
 T.RECORD_CLASS_WEIGHT = 0.5 -- points scale when the record is the item's class, not the item
+
+T.EXACT_PTS = -10         -- price from another item version: as small as the other warnings (trend, flood, rare seller)
 
 T.LEVELS = { high = { label = "High", color = "green" }, medium = { label = "Medium", color = "orange" },
   low = { label = "Low", color = "red" }, unknown = { label = "Unknown", color = "dim" } }
@@ -357,6 +362,11 @@ local function record(ctx)
   return points < 0 and "warn" or "ok", points, text
 end
 
+-- Auctionator priced this link from another suffix or the base item: the market value is a guess for it.
+local function exactNote()
+  return "warn", T.EXACT_PTS, "Price from another version: Auctionator has no data for this exact suffix, the market value is from another one."
+end
+
 -- A disenchant deal: the materials' value after the cut (deValue, per unit) over the price. A price far
 -- below the usual resale price is the point of such a deal, so there is no bait check.
 local function deMargin(price, deValue)
@@ -379,7 +389,7 @@ function T.Assess(ctx, price, cut, opts)
     checks[#checks + 1] = { check = name, status = status, points = points, text = text }
     score = score + points
     if status == "bad" then bads = bads + 1 end
-    if status ~= "unknown" and name ~= "floor" and name ~= "fresh" and name ~= "purpose" then known = true end
+    if status ~= "unknown" and name ~= "floor" and name ~= "fresh" and name ~= "purpose" and name ~= "exact" then known = true end
   end
   if de then
     add("purpose", "ok", 0, "Bought to disenchant: judged on the DE value; bait, price history, trend, supply, sell chance, "
@@ -395,6 +405,7 @@ function T.Assess(ctx, price, cut, opts)
     add("fresh", fresh(ctx))
     add("floor", floor(ctx, price))
     add("record", record(ctx))
+    if type(opts) == "table" and opts.exact == false then add("exact", exactNote()) end
   end
   score = math.max(0, math.min(100, score))
   local level
