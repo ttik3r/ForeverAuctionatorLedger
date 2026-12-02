@@ -6,4 +6,5 @@ playground/wow/templates.lua
 playground/wow/render.lua
 playground/wow/input.lua
 playground/wow/boot.lua
+playground/data/icons.lua
 playground/data/dummy.lua
