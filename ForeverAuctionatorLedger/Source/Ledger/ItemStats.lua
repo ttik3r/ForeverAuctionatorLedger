@@ -148,6 +148,28 @@ function IS.Stats(db, item, period, now)
   end)
 end
 
+-- Newest sale and newest purchase of the item, all time, as unit prices:
+-- { soldT, soldUnit, boughtT, boughtUnit }, nil without either. One pass over the records and no
+-- per-record tables: it runs on every item tooltip.
+function IS.LastTrades(db, item, now)
+  return IS.Cached("l|" .. IS.ItemKey(item), now, function()
+    db = A.Archive.View(db, nil)
+    local function newest(list)
+      local best
+      for _, r in ipairs(list) do
+        if M.RecMatches(r, item, item.name) and not A.Query.IsIgnored(r.char) and newer(r, best) then best = r end
+      end
+      return best
+    end
+    local sale, buy = newest(db.sales), newest(db.purchases)
+    if not (sale or buy) then return false end
+    return {
+      soldT = sale and sale.t, soldUnit = sale and unit(sale.gross, sale.qty),
+      boughtT = buy and buy.t, boughtUnit = buy and unit(buy.price, buy.qty),
+    }
+  end) or nil
+end
+
 -- Market side; nil when the item has no history at all (not in Auctionator's database).
 function IS.MarketFor(dbKey, period, cfg, now)
   if not dbKey then return nil end

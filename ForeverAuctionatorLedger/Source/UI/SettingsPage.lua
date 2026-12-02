@@ -305,6 +305,8 @@ local function buildSections(add)
     local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
     b:check("Show Ledger lines on item tooltips", function() return T.Config().enabled end,
       tipSet(function(cfg, v) cfg.enabled = v end))
+    b:check("Last sold and last bought under Auctionator's prices", function() return T.Config().lastTrades end,
+      tipSet(function(cfg, v) cfg.lastTrades = v end))
     b:dropdown("Show the Ledger block", {
       { value = "shift", text = "Only while holding Shift" },
       { value = "always", text = "Always" },
