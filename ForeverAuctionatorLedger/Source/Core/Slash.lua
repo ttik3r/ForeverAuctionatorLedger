@@ -83,6 +83,10 @@ local function handler(msg)
     if arg == "on" then s.priceCheck = true elseif arg == "off" then s.priceCheck = nil
     elseif arg ~= "" then return A.Print("/ahl pc on | off (empty shows the state)") end
     A.Print("!pc price checks in chat are " .. (A.PriceCheck.Enabled(s) and "on" or "off") .. ".")
+  elseif cmd == "cd" then
+    local lines = A.Cooldowns.Lines(A.DB.Get(), time())
+    if #lines == 0 then return A.Print("no profession cooldowns recorded (open a profession window to record them)") end
+    for _, line in ipairs(lines) do A.Print(line) end
   elseif cmd == "log" then
     A.Print(string.format("debug log: %d lines, %d secret values skipped", #A.debugLog, A.skipped))
     for _, line in ipairs(A.debugLog) do A.Print(line) end

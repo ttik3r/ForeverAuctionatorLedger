@@ -62,21 +62,25 @@ function R.Skill()
   end
 end
 
--- True when the client reports a cooldown for the recipe (on cooldown now, a daily cooldown, charges,
--- or a base spell cooldown).
+-- The client's cooldown for the recipe: true when it reports one (on cooldown now, a daily cooldown,
+-- charges, or a base spell cooldown), and the seconds left on the recipe cooldown (0 when none).
 function R.Cooldown(recipeID)
   local TS = C_TradeSkillUI
+  local left = 0
   if type(TS) == "table" and type(TS.GetRecipeCooldown) == "function" then
     local ok, cd, isDay, _, maxCharges = pcall(TS.GetRecipeCooldown, recipeID)
-    if ok and ((tonumber(cd) or 0) > 0 or isDay == true or (tonumber(maxCharges) or 0) > 0) then return true end
+    if ok then
+      left = tonumber(cd) or 0
+      if left > 0 or isDay == true or (tonumber(maxCharges) or 0) > 0 then return true, left end
+    end
   end
   local base = (type(GetSpellBaseCooldown) == "function" and GetSpellBaseCooldown)
     or (type(C_Spell) == "table" and type(C_Spell.GetSpellBaseCooldown) == "function" and C_Spell.GetSpellBaseCooldown)
   if base then
     local ok, ms = pcall(base, recipeID)
-    if ok and (tonumber(ms) or 0) > 0 then return true end
+    if ok and (tonumber(ms) or 0) > 0 then return true, left end
   end
-  return false
+  return false, left
 end
 
 -- Classic tradeskill API: colour of every listed recipe at the current skill, stored on recipes already in
@@ -89,7 +93,8 @@ function R.CaptureClassic()
   local db = A.DB.Get()
   db.recipes = db.recipes or {}
   local skill, maxSkill, prof = R.Skill()
-  if skill and prof then A.LevelUp.RecordSkill(db, A.Util.Char(), prof, skill, maxSkill) end
+  local char = A.Util.Char()
+  if skill and prof then A.LevelUp.RecordSkill(db, char, prof, skill, maxSkill) end
   local byName = {}
   for id, rec in pairs(db.recipes) do
     if type(rec) == "table" and type(rec.n) == "string" and (not prof or not rec.p or rec.p == prof) then byName[rec.n] = id end
@@ -104,11 +109,13 @@ function R.CaptureClassic()
         if okL and type(link) == "string" then id = tonumber(link:match("enchant:(%d+)") or link:match("spell:(%d+)")) end
       end
       local rec = (id and db.recipes[id]) or (byName[name] and db.recipes[byName[name]])
-      local cd = false
+      local cd, left = false, 0
       if type(GetTradeSkillCooldown) == "function" then
-        local okC, left = pcall(GetTradeSkillCooldown, i)
-        cd = okC and (tonumber(left) or 0) > 0
+        local okC, secs = pcall(GetTradeSkillCooldown, i)
+        left = okC and tonumber(secs) or 0
+        cd = left > 0
       end
+      A.Cooldowns.Record(db, char, id or name, name, left, time())
       if rec and A.LevelUp.Capture(rec, { skillType = skillType }, skill, cd) then seen = seen + 1 end
     end
   end
@@ -128,7 +135,8 @@ function R.Scan()
   local prof = R.Profession()
   local skill, maxSkill, skillProf = R.Skill()
   prof = prof or skillProf
-  if skill and prof then A.LevelUp.RecordSkill(db, A.Util.Char(), prof, skill, maxSkill) end
+  local char = A.Util.Char()
+  if skill and prof then A.LevelUp.RecordSkill(db, char, prof, skill, maxSkill) end
   st.running, st.lastAdded, st.lastSeen = true, 0, #ids
   local i = 1
   local function step()
@@ -137,7 +145,11 @@ function R.Scan()
       local rec, info = R.Read(ids[j], TS.GetRecipeSchematic, TS.GetRecipeInfo, prof)
       if rec and A.Crafting.Add(db, ids[j], rec) then st.lastAdded = st.lastAdded + 1 end
       local stored = rec and db.recipes[ids[j]]
-      if stored then A.LevelUp.Capture(stored, info, skill, R.Cooldown(ids[j])) end
+      if stored then
+        local cdOn, left = R.Cooldown(ids[j])
+        A.LevelUp.Capture(stored, info, skill, cdOn)
+        A.Cooldowns.Record(db, char, ids[j], stored.n or (info and info.name), left, time())
+      end
     end
     i = last + 1
     if i > #ids then
