@@ -1,10 +1,11 @@
--- AHLedgerProbe: one-off probes. Everything goes to AHLEDGER_PROBE.log and chat.
+-- AHLedgerProbe: one-off probes. Everything goes to AHLEDGER_PROBE.log; chat echo only with /ahlprobe chat on.
 local ADDON = "AHLedgerProbe"
 local f = CreateFrame("Frame")
 
 local function db()
   AHLEDGER_PROBE = AHLEDGER_PROBE or {}
   AHLEDGER_PROBE.log = AHLEDGER_PROBE.log or {}
+  if AHLEDGER_PROBE.chat == nil then AHLEDGER_PROBE.chat = false end
   return AHLEDGER_PROBE
 end
 
@@ -48,11 +49,14 @@ local function short(v)
   return tostring(v)
 end
 
-local function log(kind, data)
-  local l = db().log
-  local c = clean(data)
-  l[#l + 1] = { t = time(), kind = kind, data = c }
-  print("|cff66ccffAHLP|r " .. kind .. ": " .. short(c))
+local LOG_CAP = 2000 -- newest entries kept in SavedVariables
+
+local function log(kind, data, nochat)
+  local p = db()
+  local l = p.log
+  l[#l + 1] = { t = time(), kind = kind, data = clean(data) }
+  if #l > LOG_CAP then table.remove(l, 1) end
+  if p.chat and not nochat then print("|cff66ccffAHLP|r " .. kind .. ": " .. short(l[#l].data)) end
 end
 
 local function pack(...) return { n = select("#", ...), ... } end
@@ -306,17 +310,32 @@ local function schematicSummary(spellID)
   return out
 end
 
+-- Profession casts only: a known recipe, disenchant / mill / prospect, or any cast with reagents. 836 is the login effect.
+local PROFESSION_NAMES = { Disenchant = true, Milling = true, Prospecting = true }
+local function isProfessionCast(spellID)
+  if spellID == 836 then return false end
+  if PROFESSION_NAMES[(try(GetSpellInfo, spellID) or {})[1]] then return true end
+  local ts = C_TradeSkillUI
+  local info = ts and ts.GetRecipeInfo and try(ts.GetRecipeInfo, spellID)
+  if info and type(info[1]) == "table" then return true end
+  local sch = schematicSummary(spellID)
+  return sch.reagents ~= nil and #sch.reagents > 0
+end
+
+-- SENT snapshots the bags; SUCCEEDED diffs against that snapshot (never against an empty one).
 local function castSent(spellID)
-  casts[spellID] = { before = bagCounts(), t = time() }
+  casts[spellID] = { before = bagCounts() }
 end
 
 local function castDone(spellID)
-  local c = casts[spellID] or { before = {} }
+  local c = casts[spellID]
   casts[spellID] = nil
+  if not c then return end
   log("cast_schematic", { spellID = spellID, schematic = schematicSummary(spellID), spellName = try(GetSpellInfo, spellID) })
   if C_Timer and C_Timer.After then
     C_Timer.After(2, function()
-      log("cast_bag_delta", { spellID = spellID, delta = bagDiff(c.before, bagCounts()) })
+      local delta = bagDiff(c.before, bagCounts())
+      if next(delta) then log("cast_bag_delta", { spellID = spellID, delta = delta }) end
     end)
   end
 end
@@ -472,8 +491,8 @@ end
 
 -- Events (full args logged).
 local plain = {
-  "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "CHAT_MSG_CURRENCY",
-  "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED",
+  "CHAT_MSG_MONEY", "CHAT_MSG_CURRENCY",
+  "LOOT_OPENED",
   "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_CRAFT_BEGIN", "TRADE_SKILL_CRAFT_RESULT",
   "TRADE_SKILL_ITEM_CRAFTED_RESULT", "TRADE_SKILL_CURRENCY_REWARD_RESULT", "TRADE_SKILL_DATA_SOURCE_CHANGED",
   "ITEM_PURCHASED", "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED",
@@ -502,10 +521,13 @@ f:SetScript("OnEvent", function(_, e, ...)
     hookPost("PostCommodity", "CalculateCommodityDeposit")
     hookCancel()
     hookCommodity()
-    local missing = {}
-    for k, ok in pairs(events) do if not ok then missing[#missing + 1] = k end end
+    local missing, count = {}, 0
+    for k, ok in pairs(events) do
+      if ok then count = count + 1 else missing[#missing + 1] = k end
+    end
     table.sort(missing)
-    log("loaded", { registered = events, unregistered = missing })
+    log("loaded", { events = count, unregistered = missing }, true)
+    if db().chat then print("|cff66ccffAHLP:|r logging " .. count .. " events, /ahlprobe chat on|off") end
     return
   elseif e == "PLAYER_MONEY" then
     onMoney()
@@ -531,10 +553,23 @@ f:SetScript("OnEvent", function(_, e, ...)
     return
   end
 
-  local d = { args = pack(...), secret = secretMask(...) }
   if e:find("^UNIT_SPELLCAST_") then
-    d.spellID = spellOf(e, ...)
-  elseif e == "OWNED_AUCTIONS_UPDATED" then
+    -- Profession casts only: SENT decides (and snapshots the bags); START and SUCCEEDED follow it.
+    local spellID = spellOf(e, ...)
+    if not spellID then return end
+    if e == "UNIT_SPELLCAST_SENT" then
+      if not isProfessionCast(spellID) then casts[spellID] = nil; return end
+      castSent(spellID)
+    elseif not casts[spellID] then
+      return
+    end
+    log(e, { args = pack(...), secret = secretMask(...), spellID = spellID })
+    if e == "UNIT_SPELLCAST_SUCCEEDED" then castDone(spellID) end
+    return
+  end
+
+  local d = { args = pack(...), secret = secretMask(...) }
+  if e == "OWNED_AUCTIONS_UPDATED" then
     pcall(function() d.owned = C_AuctionHouse.GetNumOwnedAuctions() end)
   elseif e == "GUILDBANK_UPDATE_MONEY" or e == "GUILDBANKFRAME_OPENED" then
     d.guildMoney = try(GetGuildBankMoney)
@@ -543,10 +578,6 @@ f:SetScript("OnEvent", function(_, e, ...)
 
   if e == "LOOT_OPENED" then
     lootProbe()
-  elseif e == "UNIT_SPELLCAST_SENT" and d.spellID then
-    castSent(d.spellID)
-  elseif e == "UNIT_SPELLCAST_SUCCEEDED" and d.spellID then
-    castDone(d.spellID)
   elseif e == "AUCTION_HOUSE_SHOW" then
     ahShowProbe()
   elseif e == "OWNED_AUCTIONS_UPDATED" and lastPost and time() - lastPost.t < 15 then
@@ -577,12 +608,19 @@ end
 
 SLASH_AHLPROBE1 = "/ahlprobe"
 SlashCmdList.AHLPROBE = function(msg)
-  msg = (msg or ""):lower():match("^%s*(%S*)")
-  if msg == "all" then
+  local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(%S*)")
+  if cmd == "all" then
     for _, t in ipairs(ALL) do runTopic(t) end
-  elseif topics[msg] then
-    runTopic(msg)
-  elseif msg == "events" then
+  elseif topics[cmd] then
+    runTopic(cmd)
+  elseif cmd == "chat" then
+    if arg == "on" or arg == "off" then
+      db().chat = arg == "on"
+      print("AHLP: chat echo " .. arg)
+    else
+      print("AHLP: chat echo is " .. (db().chat and "on" or "off") .. " (/ahlprobe chat on|off)")
+    end
+  elseif cmd == "events" then
     local on, off = {}, {}
     for k, ok in pairs(events) do
       local list = ok and on or off
@@ -591,15 +629,15 @@ SlashCmdList.AHLPROBE = function(msg)
     table.sort(on); table.sort(off)
     print("AHLP registered: " .. table.concat(on, " "))
     print("AHLP not available: " .. table.concat(off, " "))
-  elseif msg == "dump" then
+  elseif cmd == "dump" then
     local l = db().log
     for i = math.max(1, #l - 19), #l do
       print(i, date("%H:%M:%S", l[i].t), l[i].kind, short(l[i].data))
     end
-  elseif msg == "clear" then
+  elseif cmd == "clear" then
     db().log = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | events | dump | clear")
+    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | events | dump | clear | chat on|off")
   end
 end
