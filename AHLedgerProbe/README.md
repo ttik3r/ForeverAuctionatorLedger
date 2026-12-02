@@ -31,6 +31,7 @@ Copy the `AHLedgerProbe` folder into the Forever client's Interface/AddOns folde
 | `mail` | per letter: header, subject, text, `GetInboxItemLink(i, 1)`, all 12 `GetInboxInvoiceInfo` returns |
 | `loot` | every slot of the open loot window |
 | `played` | calls `RequestTimePlayed` (the answer arrives as `TIME_PLAYED_MSG`) |
+| `tradeskill` | with a profession window open: `C_TradeSkillUI` function names, base/child profession info (skill, max), `Enum.TradeskillRelativeDifficulty`, every key of `GetRecipeInfo` across known recipes (numeric thresholds?) with the `relativeDifficulty` tally, 5 sample recipes plus one transmute with `GetRecipeCooldown` and `GetSpellBaseCooldown`, and the classic `GetTradeSkillLine` / `GetTradeSkillInfo` / `GetTradeSkillRecipeLink` / `GetTradeSkillCooldown` returns |
 | `events` | which events registered on this client |
 | `dump`, `clear` | last 20 log lines; wipe the log |
 

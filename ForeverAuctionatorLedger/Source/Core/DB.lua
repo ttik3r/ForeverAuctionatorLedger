@@ -22,7 +22,8 @@ local function defaults()
     weeks = {},        -- [itemKey][weekStartDay] = {o, h, l, c, n, a}: candles past candleDays rolled up weekly
     weeksBW = {},      -- same for candlesBW
     importedKeys = {}, -- [key] = true, records imported from Journalator
-    recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p }, see Ledger/Crafting
+    recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p, d, th, su, cd }, see Ledger/Crafting, Ledger/LevelUp
+    profSkill = {},    -- [char][profession] = { cur, max, t }: last seen profession skill, see Ledger/LevelUp
     tags = {},         -- [tagName] = { [itemKey] = true }, see Ledger/Tags
     inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
     worth = {},        -- [char][unixDay] = copper value of holdings
@@ -335,6 +336,7 @@ local function migrate(db)
   DB.MigrateRuleset(db)
   DB.MigrateAH(db)
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
+  if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
   -- repairs got their own Other kind (were vendor lines with source "Repair")
   for _, r in ipairs(db.other or {}) do
     if r.kind == "vendor" and r.source == "Repair" then r.kind = "repair" end
@@ -430,7 +432,7 @@ end
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "canDE", "mailExpiry", "sessionStart", "lastSessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "profSkill", "canDE", "mailExpiry", "sessionStart", "lastSessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   for k, v in pairs(data) do AHLEDGER_DB[k] = deepCopy(v) end
@@ -526,6 +528,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.inv = old.inv or AHLEDGER_DB.inv
   AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags
   AHLEDGER_DB.recipes = old.recipes or AHLEDGER_DB.recipes
+  AHLEDGER_DB.profSkill = old.profSkill or AHLEDGER_DB.profSkill
   AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
