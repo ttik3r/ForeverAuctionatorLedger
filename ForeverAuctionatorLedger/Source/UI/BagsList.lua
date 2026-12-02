@@ -85,6 +85,14 @@ function UI.CreateBagsList(parent, opts)
         GameTooltip:AddLine(string.format("+%s over %s", U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), 0.7, 0.7, 0.7)
       end
       if v.inexact then GameTooltip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
+      local cv = A.Convert and A.Convert.ForItem(it.itemID, time())
+      if cv and v.best == "ah" then
+        local units = math.floor(it.count / cv.qty) * cv.qty
+        if units > 0 then
+          local out = (A.Market.NameOf(cv.outputID)) or cv.name or ("item " .. cv.outputID)
+          GameTooltip:AddLine(string.format("Worth more as %s: +%s for %d of them after the cut", out, U.CoinsShort(cv.gain * units), units), 0.4, 1, 0.4, true)
+        end
+      end
       GameTooltip:AddLine("Click to open in the Ledger", 0.7, 0.7, 0.7)
       GameTooltip:Show()
     end)

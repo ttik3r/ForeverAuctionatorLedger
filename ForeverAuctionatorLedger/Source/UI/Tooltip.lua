@@ -25,6 +25,7 @@ T.LINES = {
   { key = "owned", label = "Owned by your characters", def = "shift" },
   { key = "destroy", label = "Destroy value: disenchant, mill, prospect", def = "shift" },
   { key = "verdict", label = "Sell verdict: AH, vendor or disenchant (after cut and deposit risk)", def = "shift" },
+  { key = "convert", label = "Convert first: worth more as another item (a recipe made of just this)", def = "shift" },
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
@@ -335,6 +336,15 @@ end
 
 function builders.verdict(S) return T.VerdictText(S.verdict) end
 
+-- "Worth more as Linen Bolt (+12s each after the cut)"; v = Convert.Verdict result, nil when none.
+function T.ConvertText(v)
+  if not v then return nil end
+  local name = (A.Market.NameOf and A.Market.NameOf(v.outputID)) or v.name or ("item " .. v.outputID)
+  return string.format("Worth more as %s %s(%s+%s%s each after the cut)%s", name, C_GREY, C_UP, money(v.gain), C_GREY, C_END)
+end
+
+function builders.convert(S) return T.ConvertText(S.convert) end
+
 -- Is a line with this mode shown while shift is (not) held?
 function T.Visible(mode, shift)
   return mode == "always" or (mode == "shift" and shift == true)
@@ -380,6 +390,7 @@ function T.Gather(item, dbKey, cfg, now)
   end
   if cfg.lines.exact ~= "off" and A.History then extra.exact = A.History.IsExact(item.link or item.itemID) end
   if cfg.lines.verdict ~= "off" then extra.verdict = A.SellAdvisor.ForItem(item, now) end
+  if cfg.lines.convert ~= "off" and A.Convert then extra.convert = A.Convert.ForItem(item.itemID, now) end
   if next(extra) then S = setmetatable(extra, { __index = S }) end
   return S, Mk
 end

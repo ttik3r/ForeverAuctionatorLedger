@@ -59,6 +59,7 @@ Source/Ledger/PriceCurve.lua
 Source/Ledger/Capital.lua
 Source/Ledger/Plan.lua
 Source/Ledger/DEDeals.lua
+Source/Ledger/Convert.lua
 Source/Ledger/VendorDeals.lua
 Source/Ledger/CraftStock.lua
 Source/Ledger/LevelUp.lua
