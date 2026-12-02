@@ -78,6 +78,11 @@ local function handler(msg)
     if arg == "on" then s.debug = true elseif arg == "off" then s.debug = false
     elseif arg ~= "" then return A.Print("/ahl debug on | off (empty shows the state)") end
     A.Print("debug messages in chat are " .. (s.debug and "on" or "off") .. "; /ahl log lists the debug log either way.")
+  elseif cmd == "pc" then
+    local s = A.DB.Get().settings
+    if arg == "on" then s.priceCheck = true elseif arg == "off" then s.priceCheck = nil
+    elseif arg ~= "" then return A.Print("/ahl pc on | off (empty shows the state)") end
+    A.Print("!pc price checks in chat are " .. (A.PriceCheck.Enabled(s) and "on" or "off") .. ".")
   elseif cmd == "log" then
     A.Print(string.format("debug log: %d lines, %d secret values skipped", #A.debugLog, A.skipped))
     for _, line in ipairs(A.debugLog) do A.Print(line) end
