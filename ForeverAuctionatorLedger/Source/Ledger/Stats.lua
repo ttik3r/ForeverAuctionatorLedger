@@ -217,41 +217,32 @@ end
 
 -- ## Stats page sections: master list, headline numbers and the money waterfall ----------
 
--- The group tabs across the top of the Stats page, in order. pro = only in Goblinomics mode.
-ST.GROUPS = {
-  { key = "overview", label = "Overview" },
-  { key = "money", label = "Money" },
-  { key = "selling", label = "Selling" },
-  { key = "items", label = "Items" },
-  { key = "more", label = "More" },
-  { key = "trading", label = "Trading", pro = true },
-}
-
--- Reports of the Stats page, grouped, in list order. icon = Blizzard icon file (a missing one shows the question
--- mark). group = the ST.GROUPS key whose tab lists the report. pro = only in Goblinomics mode.
+-- Sections of the Stats page in list order. icon = Blizzard icon file (a missing one shows the question mark).
+-- group = header the section sits under in the list (nil = alone at the top); a header row is shown
+-- wherever the group changes (ST.ListEntries).
 ST.SECTIONS = {
-  { key = "overview", label = "Overview", group = "overview", icon = "Interface\\Icons\\INV_Misc_Map_01" },
-  { key = "money", label = "Money", group = "money", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
-  { key = "fees", label = "Fees", group = "money", icon = "Interface\\Icons\\INV_Misc_Coin_06" },
-  { key = "losses", label = "Losses", group = "money", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
-  { key = "results", label = "Results", group = "selling", icon = "Interface\\Icons\\INV_Misc_Book_09" },
-  { key = "listings", label = "Listings", group = "selling", icon = "Interface\\Icons\\INV_Scroll_03" },
-  { key = "tts", label = "Time to sell", group = "selling", icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
-  { key = "durations", label = "Durations", group = "selling", icon = "Interface\\Icons\\INV_Misc_Hourglass_01" },
-  { key = "timing", label = "Timing", group = "selling", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
-  { key = "items", label = "By item", group = "items", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
-  { key = "perday", label = "Items per day", group = "items", icon = "Interface\\Icons\\INV_Misc_Gem_Diamond_01" },
-  { key = "categories", label = "Categories", group = "items", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
-  { key = "chars", label = "Characters", group = "more", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
-  { key = "buyers", label = "Buyers", group = "more", icon = "Interface\\Icons\\INV_Misc_GroupLooking" },
-  { key = "tags", label = "Tags", group = "more", icon = "Interface\\Icons\\INV_Misc_Note_05" },
-  { key = "records", label = "Records", group = "more", icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
-  { key = "flips", label = "Flips", group = "trading", pro = true, icon = "Interface\\Icons\\INV_Misc_Coin_03" },
-  { key = "capital", label = "Capital", group = "trading", pro = true, icon = "Interface\\Icons\\INV_Misc_Bag_17" },
-  { key = "crafts", label = "Crafts", group = "trading", pro = true, icon = "Interface\\Icons\\INV_Hammer_20" },
-  { key = "blackwater", label = "Blackwater", group = "trading", pro = true, icon = "Interface\\Icons\\INV_Misc_Coin_05" },
-  { key = "phases", label = "Phases", group = "trading", pro = true, icon = "Interface\\Icons\\INV_Misc_Note_06" },
-  { key = "market", label = "Vs market", group = "trading", pro = true, icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
+  { key = "overview", label = "Overview", icon = "Interface\\Icons\\INV_Misc_Map_01" },
+  { key = "money", label = "Money", group = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
+  { key = "fees", label = "Fees", group = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_06" },
+  { key = "losses", label = "Losses", group = "Money", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
+  { key = "results", label = "Results", group = "Selling", icon = "Interface\\Icons\\INV_Misc_Book_09" },
+  { key = "listings", label = "Listings", group = "Selling", icon = "Interface\\Icons\\INV_Scroll_03" },
+  { key = "tts", label = "Time to sell", group = "Selling", icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
+  { key = "durations", label = "Durations", group = "Selling", icon = "Interface\\Icons\\INV_Misc_Hourglass_01" },
+  { key = "timing", label = "Timing", group = "Selling", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
+  { key = "items", label = "By item", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
+  { key = "perday", label = "Items per day", group = "Items", icon = "Interface\\Icons\\INV_Misc_Gem_Diamond_01" },
+  { key = "flips", label = "Flips", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_03" },
+  { key = "capital", label = "Capital", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_17" },
+  { key = "crafts", label = "Crafts", group = "Items", icon = "Interface\\Icons\\INV_Hammer_20" },
+  { key = "blackwater", label = "Blackwater", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_05" },
+  { key = "phases", label = "Phases", group = "Items", icon = "Interface\\Icons\\INV_Misc_Note_06" },
+  { key = "market", label = "Vs market", group = "Items", icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
+  { key = "categories", label = "Categories", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
+  { key = "chars", label = "Characters", group = "More", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
+  { key = "buyers", label = "Buyers", group = "More", icon = "Interface\\Icons\\INV_Misc_GroupLooking" },
+  { key = "tags", label = "Tags", group = "More", icon = "Interface\\Icons\\INV_Misc_Note_05" },
+  { key = "records", label = "Records", group = "More", icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
 }
 ST.DEFAULT_SECTION = "overview"
 -- Keys of sections that were merged into another; saved selections and links still resolve.
@@ -264,16 +255,13 @@ function ST.SectionKey(key)
   return ST.DEFAULT_SECTION
 end
 
--- Group key of a section key (the tab it sits under); nil for an unknown key.
-function ST.GroupOf(key)
-  for _, d in ipairs(ST.SECTIONS) do if d.key == key then return d.group end end
-end
-
--- The reports of a group in list order; the pro ones only when pro is true.
-function ST.GroupSections(group, pro)
-  local list = {}
+-- The section list top to bottom: { header = "Money" } rows between { section = def } rows.
+function ST.ListEntries()
+  local list, group = {}, nil
   for _, d in ipairs(ST.SECTIONS) do
-    if d.group == group and (pro or not d.pro) then list[#list + 1] = d end
+    if d.group and d.group ~= group then list[#list + 1] = { header = d.group } end
+    group = d.group
+    list[#list + 1] = { section = d }
   end
   return list
 end

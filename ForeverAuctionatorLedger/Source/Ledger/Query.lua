@@ -8,6 +8,7 @@ A.Query = Q
 Q.RANGES = {
   { key = "session", label = "This session" },
   { key = "today", label = "Today" },
+  { key = "1d", label = "Last 24 hours" },
   { key = "7d", label = "Last week" },
   { key = "30d", label = "Last month" },
   { key = "90d", label = "Last 3 months" },
@@ -49,6 +50,7 @@ function Q.RangeStart(range, now)
   if range == "today" then
     local d = date("*t", now)
     return now - (d.hour * 3600 + d.min * 60 + d.sec)
+  elseif range == "1d" then return now - 86400
   elseif range == "7d" then return now - 7 * 86400
   elseif range == "30d" then return now - 30 * 86400
   elseif range == "90d" then return now - 90 * 86400

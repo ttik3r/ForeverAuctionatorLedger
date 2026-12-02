@@ -477,10 +477,13 @@ function PG.openMenu(owner, entries, afterPick)
     maxW = math.max(maxW, r.txt:GetStringWidth() + 34)
   end
   for i = #entries + 1, #m._rows do m._rows[i]:Hide() end
-  m:SetSize(maxW + 6, #entries * rowH + 6)
+  local w, h = maxW + 6, #entries * rowH + 6
+  m:SetSize(w, h)
   m:ClearAllPoints()
-  local l, b = rect(self)
-  m:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, b)
+  local l, b, _, ownerH = rect(self)
+  local x = math.max(0, math.min(l, UIParent:GetWidth() - w))
+  local y = b >= h and b or b + ownerH + h -- open above near the bottom edge
+  m:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, math.min(y, UIParent:GetHeight()))
   m:Show()
 end
 

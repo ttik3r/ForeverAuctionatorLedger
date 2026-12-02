@@ -1,6 +1,7 @@
 -- The ledger shell of the standalone window: a top nav bar
 -- (Ledger, Activity, Market, Goldmaking, Stats), the global range buttons, a Filters menu and a gear
--- menu, with the current page below.
+-- menu, with the current page below. The Goblinomics switch sits at the right of the nav, or wherever
+-- opts.placeMode puts it (the window docks it in its title bar).
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -34,7 +35,8 @@ end
 -- Not a nav tab: opened by the cog button (UI.ToggleSettings).
 local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsPage" }
 
--- opts.onTitle(text): called with the title for the current page.
+-- opts.onTitle(text): called with the title for the current page. opts.placeMode(check): takes the Goblinomics
+-- switch out of the nav and places it (re-parenting is up to the caller).
 function UI.CreateLedgerView(parent, opts)
   opts = opts or {}
   S.Activate()
@@ -91,21 +93,8 @@ function UI.CreateLedgerView(parent, opts)
     gear.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
     if GameTooltip then GameTooltip:Hide() end end)
 
-  -- CSV export of the current page.
-  local csv = S.Button(nav, "CSV", 46, nil, function() view:Export() end)
-  csv:SetPoint("RIGHT", gear, "LEFT", -6, 0)
-  csv:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("Export CSV of this page")
-    GameTooltip:Show()
-  end)
-  csv:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  view.csv = csv
-
-  -- Goblinomics: the mode switch, left of CSV. The Settings checkbox and the AH panel switch show the same state.
+  -- Goblinomics: the mode switch. The Settings checkbox and the AH panel switch show the same state.
   local gob = S.Check(nav, "Goblinomics", function(self) A.Mode.Set(not self:GetChecked()) end)
-  gob:SetPoint("RIGHT", csv, "LEFT", -8, 0)
   gob:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
@@ -115,12 +104,13 @@ function UI.CreateLedgerView(parent, opts)
   end)
   gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   view.gob = gob
+  local gobInNav = not opts.placeMode
+  if gobInNav then gob:SetPoint("RIGHT", gear, "LEFT", -8, 0) else opts.placeMode(gob) end
 
-  -- Filters: character and realm in one menu.
+  -- Filters: character, tag, auction house and realm in one menu, the sections split by dividers.
   local filters = S.Button(nav, "Filters", 70, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       local db = A.DB.Get()
-      root:CreateTitle("Character")
       root:CreateRadio("All characters", function() return not UI.state.char end,
         function() UI.state.char = nil; A.Data.Changed() end)
       for _, c in ipairs(Q.Chars(db)) do
@@ -130,7 +120,6 @@ function UI.CreateLedgerView(parent, opts)
       local tags = A.Tags.List(db)
       if #tags > 0 then
         root:CreateDivider()
-        root:CreateTitle("Tag")
         root:CreateRadio("All items", function() return not UI.state.tag end,
           function() UI.state.tag = nil; A.Data.Changed() end)
         for _, t in ipairs(tags) do
@@ -140,8 +129,7 @@ function UI.CreateLedgerView(parent, opts)
       end
       if Q.AHs(db).blackwater then
         root:CreateDivider()
-        root:CreateTitle("Auction house")
-        root:CreateRadio("All", function() return not UI.state.ah end,
+        root:CreateRadio("All auction houses", function() return not UI.state.ah end,
           function() UI.state.ah = nil; A.Data.Changed() end)
         for _, k in ipairs({ { "faction", "Faction" }, { "blackwater", "Blackwater" } }) do
           root:CreateRadio(k[2], function() return UI.state.ah == k[1] end,
@@ -151,8 +139,7 @@ function UI.CreateLedgerView(parent, opts)
       local houses = Q.Houses(db)
       if #houses > 1 then
         root:CreateDivider()
-        root:CreateTitle("Realm and faction")
-        root:CreateRadio("All", function() return not UI.state.house end,
+        root:CreateRadio("All realms", function() return not UI.state.house end,
           function() UI.state.house = nil; A.Data.Changed() end)
         for _, h in ipairs(houses) do
           root:CreateRadio(h, function() return UI.state.house == h end,
@@ -161,29 +148,27 @@ function UI.CreateLedgerView(parent, opts)
       end
     end)
   end)
-  filters:SetPoint("RIGHT", gob, "LEFT", -6, 0)
+  filters:SetPoint("RIGHT", gobInNav and gob or gear, "LEFT", -6, 0)
   view.filters = filters
 
-  -- Global range: one setting for every page. The buttons are a Skin.Flow on one line: a narrow nav (small window,
-  -- large text) folds the ones that do not fit into the More menu, which always lists Session, Today and Since reset.
-  -- fitNav sizes the bar to the room the tabs and controls leave; it runs after every layout, text size and size change.
+  -- The global range buttons fold into More when the nav runs out of room.
   local rangeBar = CreateFrame("Frame", nil, nav)
   rangeBar:SetHeight(24)
   rangeBar:SetPoint("RIGHT", filters, "LEFT", -14, 0)
-  local rangeFlow = S.Flow(rangeBar, { gap = 3, maxLines = 1, title = "Time range" })
+  local rangeFlow = S.Flow(rangeBar, { gap = 3, maxLines = 1 })
   local function pickRange(r) return function() UI.SetRange(r.key); A.Data.Changed() end end
-  local function rangeEntry(r)
-    return { label = r.full or r.label, short = r.label, selected = function() return UI.Range() == r.key end, pick = pickRange(r) }
+  local function rangeEntry(r, i)
+    return { label = r.full or r.label, order = i, selected = function() return UI.Range() == r.key end, pick = pickRange(r) }
   end
   view.rangeButtons = {}
   local rangeItems, rangeExtra = {}, {}
-  for _, r in ipairs(A.Market.RANGES) do
+  for i, r in ipairs(A.Market.RANGES) do
     if r.more then
-      rangeExtra[#rangeExtra + 1] = rangeEntry(r)
+      rangeExtra[#rangeExtra + 1] = rangeEntry(r, i)
     else
       local b = S.FitWidth(S.Button(rangeBar, r.label, 38, nil, pickRange(r)), 38)
       view.rangeButtons[r.key] = b
-      local e = rangeEntry(r)
+      local e = rangeEntry(r, i)
       e.b = b
       rangeItems[#rangeItems + 1] = e
     end
@@ -191,9 +176,9 @@ function UI.CreateLedgerView(parent, opts)
   rangeFlow:Set(rangeItems)
   view.moreRange = rangeFlow.more
   local fitNav
-  local foldSig = ""
 
   -- Re-anchor and recolour what depends on the theme's nav style. Runs once now and after each skin change.
+  -- view.navInset: room kept free left of the first tab (the window's portrait medallion overlaps the nav).
   local function layoutNav(th)
     nav:SetHeight(S.Metric("navH"))
     local barNav = th.nav == "raised"
@@ -208,7 +193,7 @@ function UI.CreateLedgerView(parent, opts)
       if on then
         tab:ClearAllPoints()
         if last then tab:SetPoint("LEFT", last, "RIGHT", barNav and 3 or 2, 0)
-        else tab:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", barNav and 6 or 0, barNav and 4 or 1) end
+        else tab:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", (barNav and 6 or 0) + (view.navInset or 0), barNav and 4 or 1) end
         last = tab
       end
     end
@@ -217,37 +202,23 @@ function UI.CreateLedgerView(parent, opts)
     gear.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
     fitNav()
   end
-  -- The More button names the chosen range while that range is one of its entries (a folded button, Session, ...).
-  local function labelMore()
-    local label = "More"
-    for _, list in ipairs({ rangeFlow.hidden, rangeFlow.extra }) do
-      for _, e in ipairs(list) do if e.selected() then label = e.short end end
-    end
-    if rangeFlow.more:GetText() == label then return false end
-    rangeFlow.more:SetLabel(label)
-    return true
-  end
   function fitNav()
     local barNav = S.theme.nav == "raised"
-    local need = (barNav and 6 or 0) + 12
+    local need = (barNav and 6 or 0) + (view.navInset or 0) + 12
     for _, tab in ipairs(tabOrder) do
       if tab:IsShown() then need = need + tab:GetWidth() + (barNav and 3 or 2) end
     end
-    need = need + gear:GetWidth() + (barNav and 6 or 0) + 6 + csv:GetWidth() + 8 + gob:GetWidth() + 6
+    need = need + gear:GetWidth() + (barNav and 6 or 0) + 6 + (gobInNav and gob:GetWidth() + 8 or 0)
       + filters:GetWidth() + 14
     local w = nav:GetWidth() or 0
     local room = w > 0 and math.max(0, w - need) or 0
     rangeBar:SetWidth(room > 0 and room or 1000)
-    local o = { align = "right", extra = rangeExtra }
-    local h = rangeFlow:Fit(room, o)
-    if labelMore() then h = rangeFlow:Fit(room, o) end
-    rangeBar:SetHeight(h)
-    local sig = ""
-    for _, e in ipairs(rangeFlow.hidden) do sig = sig .. e.short .. "," end
-    if sig ~= foldSig then
-      foldSig = sig
-      if view.Refresh and f:IsShown() then view:Refresh() end
-    end
+    rangeBar:SetHeight(rangeFlow:Fit(room, { align = "right", extra = rangeExtra }))
+  end
+  function view:SetNavInset(px)
+    if self.navInset == px then return end
+    self.navInset = px
+    layoutNav(S.theme)
   end
   S.OnTextSize(function() fitNav() end)
   nav:HookScript("OnSizeChanged", function() fitNav() end)
@@ -308,17 +279,16 @@ function UI.CreateLedgerView(parent, opts)
     self.dirty = false
     if not A.DB.ready then return end
     local db = A.DB.Get()
-    for key, b in pairs(self.rangeButtons) do b:SetSelected(key == UI.Range()) end
-    if labelMore() then fitNav() end
-    self.moreRange:SetSelected(self.moreRange:GetText() ~= "More")
+    local range = UI.Range()
+    local button = self.rangeButtons[range]
+    for key, b in pairs(self.rangeButtons) do b:SetSelected(key == range) end
+    self.moreRange:SetSelected(not button or not button:IsShown())
     if #Q.Houses(db) <= 1 then UI.state.house = nil end
     if not Q.AHs(db).blackwater then UI.state.ah = nil end
     if UI.state.tag and not A.Tags.Find(db, UI.state.tag) then UI.state.tag = nil end
     local n = (UI.state.char and 1 or 0) + (UI.state.house and 1 or 0) + (UI.state.ah and 1 or 0) + (UI.state.tag and 1 or 0)
     filters:SetText(n > 0 and ("Filters (" .. n .. ")") or "Filters")
     filters:SetSelected(n > 0)
-    local pg = self.pages[self.page]
-    csv:SetEnabled(pg and pg.Export and true or false)
     local page = self.pages[self.page]
     if page then
       local ok, err = pcall(page.Refresh, page)

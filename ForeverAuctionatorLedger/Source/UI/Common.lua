@@ -18,7 +18,7 @@ function UI.Settings()
   return db.settings
 end
 
--- The one range every page uses: "7d" | "30d" | "90d" | "all" (Market.RANGES).
+-- The one range every page uses (Market.RANGES).
 function UI.Range()
   local r = UI.Settings().range
   for _, v in ipairs(A.Market.RANGES) do if v.key == r then return r end end

@@ -185,7 +185,6 @@ function PH.KeepMenu(owner)
   if not id then return end
   UI.OpenMenu(owner, function(_, root)
     local cur = (A.CraftStock.Entries(A.DB.Get())[id] or {}).keep
-    root:CreateTitle("Keep in stock")
     local listed = false
     for _, n in ipairs(A.CraftStock.KEEP_CHOICES) do
       if n == cur then listed = true end

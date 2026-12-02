@@ -47,7 +47,7 @@ end
 -- One global range for every page, five pages. Old keys map to the closest new one. The saved names are the
 -- new ones (ledger, goldmaking); UI.PAGE_ALIAS keeps the old names opening their pages.
 DB.PAGE_KEYS = { "ledger", "activity", "market", "goldmaking", "stats" }
-local RANGE_OK = { session = true, today = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, reset = true, all = true }
+local RANGE_OK = { session = true, today = true, ["1d"] = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, reset = true, all = true }
 local PAGE_MAP = { summary = "ledger", desk = "ledger", sales = "activity", purchases = "activity", postings = "activity",
   failures = "activity", items = "stats", deals = "goldmaking", sniper = "goldmaking" }
 

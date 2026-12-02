@@ -112,7 +112,7 @@ local function build()
   f.tabBar = tabBar
   -- The tabs are a Skin.Flow: each as wide as its label (Blizzard small font, so the panel reads like the AH), wrapping
   -- onto a second line before they would clip.
-  f.flow = S.Flow(tabBar, { gap = 2, rowGap = 2, maxLines = 2, title = "Ledger panel", btnH = 18 })
+  f.flow = S.Flow(tabBar, { gap = 2, rowGap = 2, maxLines = 2, btnH = 18 })
   for i, d in ipairs({ { "recent", "Recent" }, { "undercut", "Undercut" }, { "bags", "Bags" } }) do
     local b = CreateFrame("Button", nil, tabBar)
     b:SetHeight(18)
