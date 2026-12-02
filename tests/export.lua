@@ -147,6 +147,32 @@ return function(A, eq, fresh, NOW)
   DB.Restore("safety")
   eq(DB.Get().sales[1].itemName, "Keep", "safety copy restores the replaced ledger")
 
+  -- craft stock targets and AH visits travel in the string: replace keeps them, merge combines them
+  fresh()
+  local d = DB.Get()
+  d.craftStock = { [100] = { keep = 5, recipe = 500, t = NOW - 100 }, [200] = { keep = 2, t = NOW - 50 } }
+  d.ahVisits = { { t = NOW - 300, stop = NOW - 200, char = "Ann-Realm" }, { t = NOW - 100, stop = NOW - 90, char = "Ann-Realm" } }
+  local s2 = X.Build(d, NOW)
+  fresh()
+  X.Import(s2, "replace")
+  eq((DB.Get().craftStock[100] or {}).recipe, 500, "replace import keeps craft stock targets")
+  eq(#DB.Get().ahVisits, 2, "replace import keeps AH visits")
+  fresh()
+  d = DB.Get()
+  d.craftStock = { [100] = { keep = 9, t = NOW - 10 }, [200] = { keep = 7, t = NOW - 500 } }
+  d.ahVisits = { { t = NOW - 100, stop = NOW - 90, char = "Ann-Realm" }, { t = NOW - 100, stop = NOW - 95, char = "Bob-Realm" } }
+  res = X.Import(s2, "merge")
+  eq(d.craftStock[100].keep, 9, "merge keeps my newer craft stock target")
+  eq(d.craftStock[200].keep, 2, "merge takes the newer imported target")
+  eq(#d.ahVisits, 3, "AH visits merged by start and character, the duplicate skipped")
+  eq(d.ahVisits[1].t, NOW - 300, "merged visits in time order"); eq(res.added.ahVisits, 1, "one visit added")
+  local oldKeep = A.AHVisits.MAX_KEEP
+  A.AHVisits.MAX_KEEP = 3
+  X.Merge(d, { ahVisits = { { t = NOW, stop = NOW, char = "Cy-Realm" } } })
+  A.AHVisits.MAX_KEEP = oldKeep
+  eq(#d.ahVisits, 3, "merged visits capped at MAX_KEEP"); eq(d.ahVisits[3].t, NOW, "newest visit kept")
+  eq(d.ahVisits[1].t, NOW - 100, "oldest visit dropped")
+
   -- size estimate
   seed()
   local sdb = DB.Get()
