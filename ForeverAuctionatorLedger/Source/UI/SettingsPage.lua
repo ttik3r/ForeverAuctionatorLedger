@@ -249,20 +249,23 @@ local function buildSections(add)
 
   -- General ---------------------------------------------------------------------
   add("general", function(b)
-    local mode = b:check("Goblinomics mode: adds the Goldmaking page, the Bags tab and price advice in the Auction House panel, and Level up in the profession window. Off keeps the ledger on its own; records and settings stay.",
+    local mode = b:check("Goblinomics mode: opens the trading workspace on Plan, adds the Bags tab and price advice in the Auction House panel, and Level up in the profession window. Off keeps the ledger on its own, on the page you left; records and settings stay.",
       function() return A.Mode.Pro() end, function(v) A.Mode.Set(v) end)
     mode.isModeCheck = true
-    -- only the pages the current mode shows
+    -- the ledger pages: Goblinomics always opens on Plan, so this is the page Ledger mode opens on
     local function pages()
       local list = {}
       for _, t in ipairs(UI.PAGES) do
-        if not t.pro or A.Mode.Pro() then list[#list + 1] = { value = t.name, text = t.label } end
+        if not t.pro then list[#list + 1] = { value = t.name, text = t.label } end
       end
       return list
     end
-    local opens = b:dropdown("Opens on", pages, function()
+    local opens = b:dropdown("Opens on (Ledger mode)", pages, function()
       local v = st().defaultTab
-      return (v and UI.PageShown(v)) and v or "ledger"
+      for _, t in ipairs(UI.PAGES) do
+        if not t.pro and t.name == UI.PageKey(v or "") then return v end
+      end
+      return "ledger"
     end, function(v) st().defaultTab = v end)
     opens.frame.isOpensOn = true
     local ranges = {}

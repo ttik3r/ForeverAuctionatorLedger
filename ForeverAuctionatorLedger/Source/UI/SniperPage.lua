@@ -1,5 +1,6 @@
--- Goldmaking page (UI.CreateSniperPage), seven sub-tabs in this order: Plan, Sniper, Restock, Crafts, Disenchant,
--- Vendor, Bags. settings.goldTab keeps the selected one; the row folds into a dropdown when it does not fit.
+-- Goldmaking page (UI.CreateSniperPage), seven tools in this order: Plan, Sniper, Restock, Crafts, Disenchant,
+-- Vendor, Bags. The workspace's top row (UI/LedgerView.lua) picks the tool; page.mode is the view's pick and
+-- settings.goldTab the last one chosen.
 --   * Sniper (the default tab): the snipe list editor plus the listings scan (Ledger/Sniper.lua). One click on the
 --     Scan button searches one item at the Auction House; listings priced at or below the threshold
 --     (a share of market value, or a fixed maximum) appear in the results table with a Buy button
@@ -35,9 +36,11 @@ local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
 local BAR_H = 30
 local INFO_MIN = 320 -- least width for the help text beside the buttons; narrower, it goes below them
--- The sub-tabs, in order. "snipe" is the Sniper tab (saved as goldTab "sniper").
-local MODES = { { "plan", "Plan" }, { "snipe", "Sniper" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "de", "Disenchant", 84 },
+-- The sub-tabs, in order: key, label. "snipe" is the Sniper tab (saved as goldTab "sniper"). The workspace's trading row
+-- (UI/LedgerView.lua) draws one button per entry; this page has no selector of its own.
+local MODES = { { "plan", "Plan" }, { "snipe", "Sniper" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "de", "Disenchant" },
   { "vendor", "Vendor" }, { "bags", "Bags" } }
+UI.GOLD_MODES = MODES
 local EDITOR_H = 158
 local SCAN_H = 52
 local CALIB_H = 20
@@ -46,9 +49,10 @@ UI.SNIPER_PCT_CHOICES = PCT_CHOICES
 
 local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 
--- The page's sub-mode, saved as settings.goldTab ("sniper" is the Snipe mode; the others keep their names).
-function UI.GoldMode()
-  local m = UI.Settings().goldTab
+-- The sub-mode a Goldmaking page shows: the page's own pick (page.mode, set by its view), else the saved
+-- settings.goldTab ("sniper" is the Snipe mode; the others keep their names). Without a page, the saved one.
+function UI.GoldMode(page)
+  local m = page and page.mode or UI.Settings().goldTab
   return (m == "restock" or m == "crafts" or m == "plan" or m == "de" or m == "vendor" or m == "bags") and m or "snipe"
 end
 
@@ -58,10 +62,9 @@ function UI.CreateSniperPage(parent, ctx)
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
-  -- Toolbar (Skin.Flow): the sub-tab buttons on the left, Create shopping list on the right (Restock, Crafts, Vendor).
-  -- Buttons grow with their labels (Skin.FitWidth); a row that is too narrow wraps onto a second line, and what does
-  -- not fit even then folds into the More menu. Under them one line says what the tab is; the (?) beside it holds
-  -- the full text. Sizes come from the compact tokens (Skin.Compact).
+  -- Toolbar: one line saying what the tool is (the (?) beside it holds the full text) and, on the right, Create shopping
+  -- list (Restock, Crafts, Vendor). The trading destinations are the workspace's top row, not repeated here. Sizes
+  -- come from the compact tokens (Skin.Compact).
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
@@ -70,17 +73,6 @@ function UI.CreateSniperPage(parent, ctx)
   local create = S.FitWidth(S.ActionButton(bar, "Create shopping list", 150, BTN_H, function() page:CreateList() end), 150) -- primary action
   create:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
   page.createButton = create
-  local modes, items = {}, {}
-  local flow = S.Flow(bar, { gap = 4, rowGap = S.Compact("gap"), maxLines = 2, btnH = BTN_H })
-  for _, m in ipairs(MODES) do
-    local b = S.FitWidth(S.Button(bar, m[2], m[3] or 70, BTN_H, function() page.focus = nil; page:SetMode(m[1]) end), m[3] or 70)
-    modes[m[1]] = b
-    items[#items + 1] = { b = b, label = m[2], selected = function() return UI.GoldMode() == m[1] end,
-      pick = function() page.focus = nil; page:SetMode(m[1]) end }
-  end
-  page.modes = modes
-  flow:Set(items)
-  page.flow, page.modeMenu = flow, flow.more
   local info = S.Text(bar, S.FONT_SMALL, "LEFT", C.muted)
   info:SetWordWrap(false)
   info:SetMaxLines(1)
@@ -98,19 +90,17 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:ArrangeBar()
     if self.arranging then return end
-    local W = bar:GetWidth() or 0
     self.arranging = true
     local reserve = create:IsShown() and (create:GetWidth() + 8) or 0
-    local fh = flow:Fit(W, { reserve = reserve })
-    local gap = S.Compact("gap")
     local ih = math.max(math.ceil(select(2, S.Fonts.small:GetFont()) or 11) + 3, help:GetHeight())
+    local h = math.max(ih, create:IsShown() and create:GetHeight() or 0)
+    local top = -math.floor((h - ih) / 2) -- the info line and the (?) sit centred beside the button
     help:ClearAllPoints()
-    help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -(fh + gap))
+    help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top)
     info:ClearAllPoints()
-    info:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -(fh + gap))
+    info:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, top)
     info:SetPoint("TOPRIGHT", help, "TOPLEFT", -6, 0)
     info:SetHeight(ih)
-    local h = fh + gap + ih
     if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end
     self.arranging = false
   end
@@ -822,35 +812,35 @@ function UI.CreateSniperPage(parent, ctx)
   A.Events.Register("GET_ITEM_INFO_RECEIVED", function() if f:IsShown() and M.waiting then M.waiting = false; page:RefreshSnipe() end end)
   A.Events.Register("ITEM_DATA_LOAD_RESULT", function() if f:IsShown() and M.waiting then M.waiting = false; page:RefreshSnipe() end end)
 
-  -- ## Plan mode (AHL-81) ---------------------------------------------------------
-  -- Inputs bar (gold kept in reserve, minutes to spend; saved to settings.planReserve / planMinutes), the ranked
-  -- actions (picked ones numbered in the order to do them, the rest dimmed with the reason) and the totals.
+  -- ## Plan mode (AHL-81, AHL-100) --------------------------------------------------
+  -- A three-pane dashboard: a rail on the left (gold kept in reserve and minutes to spend, saved to
+  -- settings.planReserve / planMinutes, and what the plan may spend), the ranked actions in the middle (picked ones
+  -- numbered in the order to do them, the rest dimmed) and an inspector for the selected action on the right; the
+  -- totals run along the bottom. A row click only selects; the inspector's button opens the tool.
   local P = A.Plan
+  local function fh(key) return math.ceil(select(2, S.Fonts[key]:GetFont()) or 12) end
+  local planLayout, planWide -- planLayout() sets planWide (three panes) or not (strip on top, inspector below)
   local pl = CreateFrame("Frame", nil, f)
   pl:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -S.Compact("gap"))
   pl:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   pl:Hide()
   page.plan = pl
-  local pbar = CreateFrame("Frame", nil, pl)
-  pbar:SetPoint("TOPLEFT", pl, "TOPLEFT", 0, 0)
-  pbar:SetPoint("TOPRIGHT", pl, "TOPRIGHT", 0, 0)
-  pbar:SetHeight(26)
-  local resLabel = S.Text(pbar, S.FONT_SMALL, "LEFT", C.muted)
-  resLabel:SetPoint("LEFT", pbar, "LEFT", 0, 0)
-  resLabel:SetText("Keep in reserve")
-  local reserveBox = S.SearchBox(pbar, "0g")
-  reserveBox:SetWidth(90)
-  reserveBox:SetPoint("LEFT", resLabel, "RIGHT", 6, 0)
-  local minLabel = S.Text(pbar, S.FONT_SMALL, "LEFT", C.muted)
-  minLabel:SetPoint("LEFT", reserveBox, "RIGHT", 12, 0)
-  minLabel:SetText("Minutes")
-  local minutesBox = S.SearchBox(pbar, tostring(P.DEFAULT_MINUTES))
-  minutesBox:SetWidth(54)
-  minutesBox:SetPoint("LEFT", minLabel, "RIGHT", 6, 0)
-  local planNote = S.Text(pbar, S.FONT_SMALL, "LEFT", C.muted)
-  planNote:SetPoint("LEFT", minutesBox, "RIGHT", 12, 0)
-  planNote:SetPoint("RIGHT", pbar, "RIGHT", 0, 0)
+  local rail = S.Panel(pl, { role = "side" })
+  local resLabel = S.Label(rail, "Gold reserve")
+  local reserveBox = S.SearchBox(rail, "0g")
+  local minLabel = S.Label(rail, "Minutes")
+  local minutesBox = S.SearchBox(rail, tostring(P.DEFAULT_MINUTES))
+  local planNote = S.Text(rail, S.FONT_SMALL, "LEFT", C.muted)
+  planNote:SetWordWrap(true)
+  planNote:SetJustifyV("TOP")
   page.reserveBox, page.minutesBox, page.planNote = reserveBox, minutesBox, planNote
+  local insp = S.Panel(pl, { role = "side" })
+  local inTitle = S.Text(insp, S.FONT_NORMAL, "LEFT", C.head)
+  local inBody = S.Text(insp, S.FONT_SMALL, "LEFT", C.text)
+  inBody:SetWordWrap(true)
+  inBody:SetJustifyV("TOP")
+  local goBtn = S.FitWidth(S.Button(insp, "Open tool", 96, nil, function() page:PlanGo(page.planAction) end), 96)
+  page.planRail, page.planInspector, page.planGo, page.planTitle, page.planBody = rail, insp, goBtn, inTitle, inBody
 
   local function plainMoney(c) -- "12g 5s": text ParseMoney reads back
     local g, s, cc = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
@@ -882,18 +872,15 @@ function UI.CreateSniperPage(parent, ctx)
 
   local KINDS = P.KINDS
   local pcols = {
-    { key = "rank", title = "#", width = 34, align = "RIGHT", firstAsc = true,
+    { key = "rank", title = "#", width = 30, align = "RIGHT", firstAsc = true,
       text = function(a) return a.step and tostring(a.step) or S.Color("-", "dim") end },
-    { key = "kindOrder", title = "Action", width = 104, firstAsc = true,
+    { key = "kindOrder", title = "Action", width = 86, firstAsc = true,
       text = function(a) return S.Color(KINDS[a.kind].label, a.step and KINDS[a.kind].color or "dim") end },
-    { key = "itemName", title = "Item", weight = 26, firstAsc = true, kind = "item" },
-    { key = "qty", title = "Qty", width = 44, align = "RIGHT", text = function(a) return tostring(a.qty or "") end },
-    { key = "net", title = "Expected net", width = 92, align = "RIGHT", text = function(a) return S.Signed(math.floor(a.net + 0.5)) end },
-    { key = "gold", title = "Gold", width = 76, align = "RIGHT", text = function(a) return money(a.gold) end },
-    { key = "minutes", title = "Min", width = 46, align = "RIGHT",
+    { key = "itemName", title = "Item", weight = 1, firstAsc = true, kind = "item" },
+    { key = "net", title = "Net", width = 78, align = "RIGHT", text = function(a) return S.Signed(math.floor(a.net + 0.5)) end },
+    { key = "gold", title = "Gold", width = 70, align = "RIGHT", text = function(a) return money(a.gold) end },
+    { key = "minutes", title = "Min", width = 44, align = "RIGHT",
       text = function(a) return string.format(a.minutes < 10 and "%.1f" or "%.0f", a.minutes) end },
-    { key = "why", title = "Why", weight = 34, nosort = true,
-      text = function(a) return S.Color(a.blocked and (P.BLOCKED[a.blocked] .. ": " .. a.why) or a.why, a.step and "muted" or "dim") end },
   }
   -- Row click: the matching place to act (nothing is bought, posted or crafted from here).
   function page:PlanGo(a)
@@ -917,7 +904,12 @@ function UI.CreateSniperPage(parent, ctx)
     end
   end
   local plist = UI.CreateList(pl, pcols, { rowH = S.Compact("rowH"), sortKey = "rank", sortAsc = true, onSort = function() page:Refresh() end,
-    onClick = function(a) page:PlanGo(a) end,
+    isSelected = function(a) return page.planSel ~= nil and a.key == page.planSel end,
+    onClick = function(a)
+      page.planSel = a.key -- selecting only inspects; the inspector's button opens the tool
+      page.plist:RefreshSelection()
+      page:RefreshInspector(a)
+    end,
     onTooltip = function(a, tip)
       tip:AddLine(" ")
       tip:AddLine(string.format("%s: %s expected, %s per minute, %s confidence.", KINDS[a.kind].label,
@@ -930,13 +922,119 @@ function UI.CreateSniperPage(parent, ctx)
       if a.blocked then tip:AddLine("Not in the plan: " .. P.BLOCKED[a.blocked] .. ".", 0.8, 0.6, 0.3, true) end
     end,
     emptyText = "Nothing to do right now: no bag items to sell, Sniper hits, restock items, profitable crafts or expiring mail" })
-  plist.frame:SetPoint("TOPLEFT", pbar, "BOTTOMLEFT", 0, -4)
-  plist.frame:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", 0, 22)
   page.plist = plist
   local planTotals = S.Text(pl, S.FONT_SMALL, "LEFT", C.text)
-  planTotals:SetPoint("BOTTOMLEFT", pl, "BOTTOMLEFT", 2, 4)
-  planTotals:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", -2, 4)
+  planTotals:SetWordWrap(true)
+  planTotals:SetJustifyV("TOP")
   page.planTotals = planTotals
+
+  -- Inspector: the selected action (page.planAction), what it is worth, why, and the explicit button that opens
+  -- the matching tool (PlanGo). Nothing selected or an empty plan: a hint and a disabled button.
+  local TOOL = { hit = "Open in Sniper", craft = "Open in Crafts", bags = "Open in Bags" }
+  function page:RefreshInspector(a)
+    self.planAction = a
+    if not a then
+      local none = #(self.rows or {}) == 0
+      inTitle:SetText(S.Color(none and "No actions" or "No action selected", "dim"))
+      inBody:SetText(S.Color(none and "Nothing in the plan to inspect." or "Select an action to see why it is ranked here and open its tool.", "muted"))
+      goBtn:SetLabel("Open tool")
+      goBtn:SetEnabled(false)
+      return
+    end
+    local k, t = KINDS[a.kind], a.target
+    inTitle:SetText(S.Color(a.itemName, a.step and k.color or "dim"))
+    local qty = a.qty and (" x" .. a.qty) or ""
+    local net = string.format("Net %s (%s per min)", S.Signed(math.floor(a.net + 0.5)), U.CoinsShort(math.floor((a.perMin or 0) + 0.5)))
+    local gold = a.gold and a.gold > 0 and U.CoinsShort(a.gold) or "none"
+    local blocked = a.blocked and S.Color("Not in the plan: " .. P.BLOCKED[a.blocked] .. ". ", "orange") or ""
+    local lines
+    if planWide then
+      lines = { S.Color(k.label .. qty .. (a.step and (" · step " .. a.step) or " · not in the plan"), a.step and "text" or "dim"), net,
+        "Gold needed " .. gold .. (a.cash and a.cash > 0 and (", brings in " .. U.CoinsShort(a.cash)) or ""),
+        string.format("Time %.1f min · bag slots %+d", a.minutes, a.slots or 0), "Confidence " .. tostring(a.confidence), "",
+        blocked .. S.Color(a.why or "", "muted") }
+    else
+      lines = { S.Color(k.label .. qty, "text") .. " · " .. net .. " · gold " .. gold
+        .. string.format(" · %.1f min · %s", a.minutes, tostring(a.confidence)), blocked .. S.Color(a.why or "", "muted") }
+    end
+    inBody:SetText(table.concat(lines, "\n"))
+    goBtn:SetLabel(t and (TOOL[t.kind] or "Open in Market") or "No tool to open")
+    goBtn:SetEnabled(t ~= nil and (t.kind == "hit" or t.kind == "craft" or t.kind == "bags" or t.itemID ~= nil))
+  end
+
+  -- Layout. Wide (>= PLAN_WIDE px): rail | list | inspector. Narrow: the rail is a strip on top and the inspector
+  -- sits under the list with its button at the right. Everything is sized from the font heights, so it also holds
+  -- at large text.
+  local PLAN_WIDE = 700
+  function planLayout()
+    local W = pl:GetWidth()
+    if not W or W < 1 then W = f:GetWidth() or 0 end
+    local gap, pad, bh = S.Compact("gap"), 8, S.theme.btnH
+    local sf, nf, lf = fh("small"), fh("normal"), fh("label")
+    local footH = 2 * sf + 4
+    planWide = W >= PLAN_WIDE
+    planTotals:ClearAllPoints()
+    planTotals:SetPoint("BOTTOMLEFT", pl, "BOTTOMLEFT", 2, 0)
+    planTotals:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", -2, 0)
+    planTotals:SetHeight(2 * sf)
+    for _, r in ipairs({ rail, insp, resLabel, reserveBox, minLabel, minutesBox, planNote, inTitle, inBody, goBtn, plist.frame }) do
+      r:ClearAllPoints()
+    end
+    if planWide then
+      local rw = math.max(150, math.min(190, math.floor(W * 0.2)))
+      local iw = math.max(200, math.min(250, math.floor(W * 0.3)))
+      local fw = rw - 2 * pad
+      rail:SetPoint("TOPLEFT", pl, "TOPLEFT", 0, 0)
+      rail:SetPoint("BOTTOMLEFT", pl, "BOTTOMLEFT", 0, footH)
+      rail:SetWidth(rw)
+      resLabel:SetPoint("TOPLEFT", rail, "TOPLEFT", pad, -pad)
+      reserveBox:SetPoint("TOPLEFT", resLabel, "BOTTOMLEFT", 0, -3)
+      reserveBox:SetWidth(fw)
+      minLabel:SetPoint("TOPLEFT", reserveBox, "BOTTOMLEFT", 0, -8)
+      minutesBox:SetPoint("TOPLEFT", minLabel, "BOTTOMLEFT", 0, -3)
+      minutesBox:SetWidth(fw)
+      planNote:SetPoint("TOPLEFT", minutesBox, "BOTTOMLEFT", 0, -10)
+      planNote:SetPoint("BOTTOMRIGHT", rail, "BOTTOMRIGHT", -pad, pad)
+      insp:SetPoint("TOPRIGHT", pl, "TOPRIGHT", 0, 0)
+      insp:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", 0, footH)
+      insp:SetWidth(iw)
+      inTitle:SetPoint("TOPLEFT", insp, "TOPLEFT", pad, -pad)
+      inTitle:SetPoint("TOPRIGHT", insp, "TOPRIGHT", -pad, -pad)
+      goBtn:SetPoint("BOTTOMLEFT", insp, "BOTTOMLEFT", pad, pad)
+      goBtn:SetPoint("BOTTOMRIGHT", insp, "BOTTOMRIGHT", -pad, pad)
+      inBody:SetPoint("TOPLEFT", inTitle, "BOTTOMLEFT", 0, -8)
+      inBody:SetPoint("BOTTOMRIGHT", insp, "BOTTOMRIGHT", -pad, pad + bh + 6)
+      plist.frame:SetPoint("TOPLEFT", pl, "TOPLEFT", rw + gap, 0)
+      plist.frame:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", -(iw + gap), footH)
+    else
+      local stripH = 4 + bh + 2 + 2 * sf + 4
+      local head = math.max(nf, bh)
+      local inspH = pad + head + 4 + 3 * sf + pad
+      rail:SetPoint("TOPLEFT", pl, "TOPLEFT", 0, 0)
+      rail:SetPoint("TOPRIGHT", pl, "TOPRIGHT", 0, 0)
+      rail:SetHeight(stripH)
+      resLabel:SetPoint("TOPLEFT", rail, "TOPLEFT", pad, -(4 + math.floor((bh - lf) / 2)))
+      reserveBox:SetPoint("LEFT", resLabel, "RIGHT", 6, 0)
+      reserveBox:SetWidth(90)
+      minLabel:SetPoint("LEFT", reserveBox, "RIGHT", 12, 0)
+      minutesBox:SetPoint("LEFT", minLabel, "RIGHT", 6, 0)
+      minutesBox:SetWidth(54)
+      planNote:SetPoint("TOPLEFT", rail, "TOPLEFT", pad, -(4 + bh + 2))
+      planNote:SetPoint("BOTTOMRIGHT", rail, "BOTTOMRIGHT", -pad, 2)
+      insp:SetPoint("BOTTOMLEFT", pl, "BOTTOMLEFT", 0, footH)
+      insp:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", 0, footH)
+      insp:SetHeight(inspH)
+      goBtn:SetPoint("TOPRIGHT", insp, "TOPRIGHT", -pad, -pad)
+      inTitle:SetPoint("TOPLEFT", insp, "TOPLEFT", pad, -pad)
+      inTitle:SetPoint("TOPRIGHT", goBtn, "TOPLEFT", -8, 0)
+      inBody:SetPoint("TOPLEFT", insp, "TOPLEFT", pad, -(pad + head + 4))
+      inBody:SetPoint("BOTTOMRIGHT", insp, "BOTTOMRIGHT", -pad, pad)
+      plist.frame:SetPoint("TOPLEFT", pl, "TOPLEFT", 0, -(stripH + gap))
+      plist.frame:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", 0, footH + inspH + gap)
+    end
+  end
+  pl:SetScript("OnSizeChanged", function() if pl:IsShown() then planLayout(); page:RefreshInspector(page.planAction) end end)
+  S.OnRelayout(function() if pl:IsShown() then planLayout(); page:RefreshInspector(page.planAction) end end)
 
   -- Bag items of the last SellAdvisor pass, one entry per item.
   local function planBags()
@@ -970,6 +1068,8 @@ function UI.CreateSniperPage(parent, ctx)
     for i, a in ipairs(rows) do
       a.rank, a.id, a.kindOrder = i, -i, KINDS[a.kind].order
       a.itemName = a.itemName or (a.itemID and (M.NameOf(a.itemID) or ("Item " .. a.itemID))) or "Mail"
+      local t = a.target or {}
+      a.key = table.concat({ a.kind, t.kind or "", tostring(t.itemID or a.itemID or a.itemName), tostring(t.auctionID or t.recipeID or "") }, "|")
     end
     self.planResult, self.planInputs, self.planGold = res, inp, gold
     return rows
@@ -982,32 +1082,49 @@ function UI.CreateSniperPage(parent, ctx)
     local rows = Q.Sort(self:PlanRows(), plist.sortKey, plist.sortAsc)
     self.rows = rows
     plist:SetRows(rows)
+    -- the selection follows the action (kind + target), not its position: it survives sorts and recomputes and
+    -- is dropped when the action left the plan
+    local sel
+    for _, a in ipairs(rows) do if a.key == self.planSel then sel = a; break end end
+    self.planSel = sel and sel.key or nil
+    plist:RefreshSelection()
+    planLayout()
+    self:RefreshInspector(sel)
     local res, inp = self.planResult, self.planInputs
     reserveBox.shown = s.planReserve and plainMoney(P.Reserve(s)) or ""
     minutesBox.shown = s.planMinutes and tostring(P.Minutes(s)) or ""
     if not reserveBox.edit:HasFocus() then reserveBox:SetText(reserveBox.shown) end
     if not minutesBox.edit:HasFocus() then minutesBox:SetText(minutesBox.shown) end
     local ahm = inp.ahm
-    planNote:SetText(string.format("Spend %s · %s · %.1f min per AH action (%s)",
-      inp.gold and (U.CoinsShort(inp.gold) .. " of " .. U.CoinsShort(self.planGold)) or "gold unknown",
-      inp.slots and (inp.slots .. " free bag slots") or "bag space unknown",
-      inp.mins.ah, ahm.measured and string.format("your AH time, %d actions", ahm.actions) or "default"))
+    planNote:SetText(table.concat({
+      inp.gold and string.format("Spend %s of your %s", U.CoinsShort(inp.gold), U.CoinsShort(self.planGold)) or "Gold unknown",
+      inp.slots and (inp.slots .. " free bag slots") or "Bag space unknown",
+      string.format("%.1f min per AH action (%s)", inp.mins.ah,
+        ahm.measured and string.format("your AH time, %d actions", ahm.actions) or "default") }, planWide and "\n" or " · "))
     local T, left = res.totals, #res.rest
     planTotals:SetText(#res.steps == 0 and S.Color("No action fits the gold, bag space and minutes you have.", "dim")
       or string.format("Plan: %d %s, expected %s, needs %s now%s, %.0f of %s min, bag slots %+d%s", #res.steps,
         #res.steps == 1 and "action" or "actions", S.Signed(math.floor(T.net + 0.5)), U.CoinsShort(T.gold),
         T.cash > 0 and (" (" .. U.CoinsShort(T.cash) .. " back)") or "", T.minutes, tostring(inp.minutes), T.slots,
         left > 0 and S.Color(string.format(" · %d left out", left), "dim") or ""))
-    self:SetInfo("Your next actions, best expected net per minute first, within the gold you can spend, your free bag slots and the minutes you give it. Suggestions only: every buy, post and craft stays yours to do. Click a row to go there.",
+    self:SetInfo("Your next actions, best expected net per minute first, within the gold you can spend, your free bag slots and the minutes you give it. Suggestions only: every buy, post and craft stays yours to do. Click a row to inspect it; the button in the inspector opens its tool.",
       "Your next actions, best net per minute first, within your gold, bag slots and minutes.")
   end
   A.SellAdvisor.Subscribe(function() if f:IsShown() and page.plan:IsShown() then page:RefreshPlan() end end)
 
-  local mode = UI.GoldMode
+  local function mode() return UI.GoldMode(page) end
+
+  -- Choose the tool this page shows, without drawing it: the page's own pick (each view keeps its own) and the saved
+  -- settings.goldTab, the last one chosen. nosave: a view landing on Plan by itself keeps the saved one.
+  function page:Pick(m, nosave)
+    self.mode = m
+    if not nosave then UI.Settings().goldTab = m == "snipe" and "sniper" or m end
+    if m == "bags" then A.SellAdvisor.Scan() end
+  end
 
   function page:SetMode(m)
-    UI.Settings().goldTab = m == "snipe" and "sniper" or m
-    if m == "bags" then A.SellAdvisor.Scan() end
+    self:Pick(m)
+    ctx.ToolChanged() -- the view's trading row, controls and title follow
     self:Refresh()
   end
 
@@ -1122,7 +1239,6 @@ function UI.CreateSniperPage(parent, ctx)
     bags.frame:SetShown(m == "bags")
     create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de" and m ~= "bags")
     pl:SetShown(m == "plan")
-    for k, b in pairs(modes) do b:SetSelected(k == m) end
     if m == "snipe" then
       self:SetInfo("Searches the Auction House for each item on the list, one click or key press per item, and ranks listings at or below your price (a share of the market value or a fixed maximum) by profit x chance to sell, within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing.",
         "Searches the AH for each item on the list and ranks listings at or below your price by profit x chance to sell.")

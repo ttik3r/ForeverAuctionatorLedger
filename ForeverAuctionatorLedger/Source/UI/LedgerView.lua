@@ -1,7 +1,10 @@
--- The ledger shell of the standalone window: a top nav bar
--- (Ledger, Activity, Market, Goldmaking, Stats), the global range buttons, a Filters menu and a gear
--- menu, with the current page below. The Goblinomics switch sits at the right of the nav, or wherever
--- opts.placeMode puts it (the window docks it in its title bar).
+-- The shell of the standalone window, in two layouts. Ledger mode: a top nav bar (Ledger, Activity, Market, Stats), the
+-- global range buttons, a Filters menu and a gear menu, with the current page below. Goblinomics mode (A.Mode): the nav
+-- is one row of trading destinations (view.tradeTabs: Plan, Market, Sniper, Restock, Crafts, Disenchant, Vendor, Bags),
+-- with the range buttons and Filters only where the destination uses them. Switching the mode on lands on Plan;
+-- switching it off returns to the ledger page that was open. The ledger pages stay reachable in Goblinomics through
+-- links and slash commands. The Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it
+-- (the window docks it in its title bar, and with opts.placeGear the gear next to it while the mode is on).
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -24,7 +27,8 @@ UI.PAGES = PAGES
 UI.PAGE_ALIAS = { desk = "ledger", sniper = "goldmaking" }
 -- The page key behind a saved, typed or internal page name.
 function UI.PageKey(name) return UI.PAGE_ALIAS[name] or name end
--- Is the page shown in the current mode?
+-- Can the page be opened in the current mode? The ledger pages always can (in Goblinomics through links and slash
+-- commands, without their tabs).
 function UI.PageShown(key)
   key = UI.PageKey(key)
   for _, p in ipairs(PAGES) do
@@ -35,12 +39,27 @@ end
 -- Not a nav tab: opened by the cog button (UI.ToggleSettings).
 local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsPage" }
 
+-- Goblinomics' trading row, in order: Plan, Market, then the other Goldmaking tools (UI.GOLD_MODES: key, label). key is
+-- what view.tradeTabs is keyed by (the tool's mode key, or "market"); page is the nav page it opens.
+local function tradeDestinations()
+  local list = {}
+  for _, m in ipairs(UI.GOLD_MODES or {}) do
+    list[#list + 1] = { key = m[1], label = m[2], page = "goldmaking", mode = m[1] }
+    if m[1] == "plan" then list[#list + 1] = { key = "market", label = "Market", page = "market" } end
+  end
+  return list
+end
+-- Which of the nav's global controls a trading destination uses (Ledger mode always shows both).
+local USES_RANGE = { plan = true, restock = true, market = true }
+local USES_FILTERS = { plan = true, restock = true, crafts = true, market = true }
+
 -- opts.onTitle(text): called with the title for the current page. opts.placeMode(check): takes the Goblinomics
--- switch out of the nav and places it (re-parenting is up to the caller).
+-- switch out of the nav and places it (re-parenting is up to the caller). opts.placeGear(gear): the caller docks the
+-- gear beside the switch; the view parents it to its parent while Goblinomics is on and back to the nav otherwise.
 function UI.CreateLedgerView(parent, opts)
   opts = opts or {}
   S.Activate()
-  local view = { dirty = true, pages = {}, tabs = {} }
+  local view = { dirty = true, pages = {}, tabs = {}, tradeTabs = {} }
   local f = CreateFrame("Frame", nil, parent)
   view.frame = f
   UI.views = UI.views or {}
@@ -49,6 +68,8 @@ function UI.CreateLedgerView(parent, opts)
   local ctx = {}
   function ctx.Extra() return { house = UI.state.house, ah = UI.state.ah, tagMatch = UI.TagMatcher() } end
   function ctx.Go(key, arg) view:SetPage(key, arg) end
+  -- A Goldmaking page chose another tool itself (a Plan row opening Sniper): the trading row follows.
+  function ctx.ToolChanged() view:SyncChrome() end
   -- Ledger page search: open Market on the query's best match
   function ctx.Search(q)
     view:SetPage("market")
@@ -69,10 +90,27 @@ function UI.CreateLedgerView(parent, opts)
 
   local tabOrder = {}
   for _, p in ipairs(PAGES) do
-    local tab = S.NavTab(nav, p.label, function() view:SetPage(p.key) end)
-    view.tabs[p.key] = tab
-    tabOrder[#tabOrder + 1] = tab
+    if not p.pro then
+      local tab = S.NavTab(nav, p.label, function() view:SetPage(p.key) end)
+      view.tabs[p.key] = tab
+      tabOrder[#tabOrder + 1] = { key = p.key, tab = tab }
+    end
   end
+
+  -- Goblinomics: one row of trading destinations takes the place of those tabs and folds into More when it runs out
+  -- of room (Skin.Flow). Its host covers the nav; fitNav lays the row out and layoutNav shows it only in that mode.
+  local tradeBar = CreateFrame("Frame", nil, nav)
+  tradeBar:SetAllPoints(nav)
+  local tradeFlow = S.Flow(tradeBar, { gap = 3, maxLines = 1 })
+  view.tradeFlow = tradeFlow
+  local trade, tradeItems = tradeDestinations(), {}
+  for _, d in ipairs(trade) do
+    local tab = S.NavTab(tradeBar, d.label, function() view:SetTrade(d.key) end)
+    view.tradeTabs[d.key] = tab
+    tradeItems[#tradeItems + 1] = { b = tab, label = d.label, page = d.page, selected = function() return view.trade == d.key end,
+      pick = function() view:SetTrade(d.key) end }
+  end
+  tradeFlow:Set(tradeItems)
 
   -- Cog: opens the Settings page; click again (or any nav tab) to leave it.
   local gear = S.Button(nav, "", 28, nil, function() UI.ToggleSettings(view) end)
@@ -99,13 +137,16 @@ function UI.CreateLedgerView(parent, opts)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Goblinomics mode")
-    GameTooltip:AddLine("On: adds the Goldmaking page, the Bags tab and price advice in the Auction House panel, and Level up in the profession window. Off: the ledger on its own. Your records are the same either way. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("On: opens the trading workspace on Plan (Sniper, Restock, Crafts, Disenchant, Vendor, Bags and Market in one row), adds price advice and the Bags tab in the Auction House panel, and Level up in the profession window. Off: the ledger on its own, on the page you left. Your records are the same either way. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   view.gob = gob
   local gobInNav = not opts.placeMode
-  if gobInNav then gob:SetPoint("RIGHT", gear, "LEFT", -8, 0) else opts.placeMode(gob) end
+  if not gobInNav then opts.placeMode(gob) end
+  -- With a window that docks the gear (opts.placeGear) it moves up beside the switch while Goblinomics is on.
+  local dockGear = opts.placeGear ~= nil and not gobInNav
+  if dockGear then opts.placeGear(gear) end
 
   -- Filters: character, tag, auction house and realm in one menu, the sections split by dividers.
   local filters = S.Button(nav, "Filters", 70, nil, function(self)
@@ -148,13 +189,11 @@ function UI.CreateLedgerView(parent, opts)
       end
     end)
   end)
-  filters:SetPoint("RIGHT", gobInNav and gob or gear, "LEFT", -6, 0)
   view.filters = filters
 
   -- The global range buttons fold into More when the nav runs out of room.
   local rangeBar = CreateFrame("Frame", nil, nav)
   rangeBar:SetHeight(24)
-  rangeBar:SetPoint("RIGHT", filters, "LEFT", -14, 0)
   local rangeFlow = S.Flow(rangeBar, { gap = 3, maxLines = 1 })
   local function pickRange(r) return function() UI.SetRange(r.key); A.Data.Changed() end end
   local function rangeEntry(r, i)
@@ -176,44 +215,109 @@ function UI.CreateLedgerView(parent, opts)
   rangeFlow:Set(rangeItems)
   view.moreRange = rangeFlow.more
   local fitNav
+  local function gearDocked() return dockGear and A.Mode.Pro() end
 
-  -- Re-anchor and recolour what depends on the theme's nav style. Runs once now and after each skin change.
-  -- view.navInset: room kept free left of the first tab (the window's portrait medallion overlaps the nav).
+  -- The range buttons and Filters the current destination uses. Ledger mode always shows both.
+  local function usesControls()
+    if not A.Mode.Pro() then return true, true end
+    if view.trade then return USES_RANGE[view.trade] or false, USES_FILTERS[view.trade] or false end
+    local reports = view.page ~= "settings" -- ledger pages opened by a link; Settings uses neither
+    return reports, reports
+  end
+
+  -- Gear, Goblinomics switch (the two only while they are in the nav), Filters and the range buttons hang off the nav's
+  -- right edge, each left of the one before; what the destination does not use is hidden.
+  local function arrangeRight(barNav)
+    local showRange, showFilters = usesControls()
+    local edge
+    if not gearDocked() then -- docked, the window anchors it
+      gear:ClearAllPoints()
+      gear:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5)
+      edge = gear
+    end
+    if gobInNav then
+      gob:ClearAllPoints()
+      gob:SetPoint("RIGHT", edge, "LEFT", -8, 0)
+      edge = gob
+    end
+    filters:SetShown(showFilters)
+    filters:ClearAllPoints()
+    if edge then filters:SetPoint("RIGHT", edge, "LEFT", -6, 0)
+    else filters:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
+    rangeBar:SetShown(showRange)
+    rangeBar:ClearAllPoints()
+    if showFilters then rangeBar:SetPoint("RIGHT", filters, "LEFT", -14, 0)
+    elseif edge then rangeBar:SetPoint("RIGHT", edge, "LEFT", -6, 0)
+    else rangeBar:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
+  end
+
+  -- Re-anchor and recolour what depends on the theme's nav style and the mode. Runs once now, after each skin change
+  -- and on every mode switch. view.navInset: room kept free left of the first tab (the window's portrait medallion
+  -- overlaps the nav).
   local function layoutNav(th)
     nav:SetHeight(S.Metric("navH"))
     local barNav = th.nav == "raised"
     nav.edge.SetShown(barNav)
     if nav.tile and not barNav then nav.tile:Hide() end
     rule:SetShown(not barNav)
+    local pro = A.Mode.Pro()
+    local x, y = (barNav and 6 or 0) + (view.navInset or 0), barNav and 4 or 1
     local last
-    for i, tab in ipairs(tabOrder) do
-      local p = PAGES[i]
-      local on = view.pages[p.key] ~= nil and (not p.pro or A.Mode.Pro())
-      tab:SetShown(on)
+    for _, e in ipairs(tabOrder) do
+      local on = not pro and view.pages[e.key] ~= nil
+      e.tab:SetShown(on)
       if on then
-        tab:ClearAllPoints()
-        if last then tab:SetPoint("LEFT", last, "RIGHT", barNav and 3 or 2, 0)
-        else tab:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", (barNav and 6 or 0) + (view.navInset or 0), barNav and 4 or 1) end
-        last = tab
+        e.tab:ClearAllPoints()
+        if last then e.tab:SetPoint("LEFT", last, "RIGHT", barNav and 3 or 2, 0)
+        else e.tab:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", x, y) end
+        last = e.tab
       end
     end
-    gear:ClearAllPoints()
-    gear:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5)
+    tradeBar:SetShown(pro)
+    tradeFlow.gap = barNav and 3 or 2
     gear.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
+    arrangeRight(barNav)
     fitNav()
   end
   function fitNav()
     local barNav = S.theme.nav == "raised"
-    local need = (barNav and 6 or 0) + (view.navInset or 0) + 12
-    for _, tab in ipairs(tabOrder) do
-      if tab:IsShown() then need = need + tab:GetWidth() + (barNav and 3 or 2) end
-    end
-    need = need + gear:GetWidth() + (barNav and 6 or 0) + 6 + (gobInNav and gob:GetWidth() + 8 or 0)
-      + filters:GetWidth() + 14
     local w = nav:GetWidth() or 0
-    local room = w > 0 and math.max(0, w - need) or 0
-    rangeBar:SetWidth(room > 0 and room or 1000)
-    rangeBar:SetHeight(rangeFlow:Fit(room, { align = "right", extra = rangeExtra }))
+    if not A.Mode.Pro() then
+      local need = (barNav and 6 or 0) + (view.navInset or 0) + 12
+      for _, e in ipairs(tabOrder) do
+        if e.tab:IsShown() then need = need + e.tab:GetWidth() + (barNav and 3 or 2) end
+      end
+      need = need + gear:GetWidth() + (barNav and 6 or 0) + 6 + (gobInNav and gob:GetWidth() + 8 or 0)
+        + filters:GetWidth() + 14
+      local room = w > 0 and math.max(0, w - need) or 0
+      rangeBar:SetWidth(room > 0 and room or 1000)
+      rangeBar:SetHeight(rangeFlow:Fit(room, { align = "right", extra = rangeExtra }))
+      return
+    end
+    -- Goblinomics: the trading row takes the width the controls on its right leave. The range buttons fold into More
+    -- before the destinations do, but never below the More button.
+    local right = (barNav and 6 or 0) + 6 + (gearDocked() and 0 or gear:GetWidth()) + (gobInNav and gob:GetWidth() + 8 or 0)
+    local showRange, showFilters = rangeBar:IsShown(), filters:IsShown()
+    if showFilters then right = right + filters:GetWidth() + 6 end
+    if showRange then right = right + 14 end
+    local moreW = rangeFlow.more:GetWidth()
+    local full = 0
+    for _, it in ipairs(tradeFlow.items) do full = full + it.b:GetWidth() + tradeFlow.gap end
+    full = math.max(0, full - tradeFlow.gap)
+    local avail = w > 0 and w - (barNav and 6 or 0) - (view.navInset or 0) - 12 - right or 0
+    local tabsW, rangeW
+    if avail > 0 then
+      tabsW = math.min(full + 1, math.max(1, avail - (showRange and moreW or 0)))
+      rangeW = math.max(moreW, avail - tabsW)
+    end
+    local rowH = tradeFlow.more:GetHeight()
+    for _, it in ipairs(tradeFlow.items) do rowH = math.max(rowH, it.b:GetHeight()) end
+    -- the row sits on the nav's bottom edge like the tabs
+    tradeFlow:Fit(tabsW or 0, { x = (barNav and 6 or 0) + (view.navInset or 0), y = math.max(0, nav:GetHeight() - (barNav and 4 or 1) - rowH) })
+    if showRange then
+      rangeBar:SetWidth(rangeW or 1000)
+      rangeBar:SetHeight(rangeFlow:Fit(rangeW or 0, { align = "right", extra = rangeExtra }))
+    end
   end
   function view:SetNavInset(px)
     if self.navInset == px then return end
@@ -245,26 +349,74 @@ function UI.CreateLedgerView(parent, opts)
     end
   end
   view.market = view.pages.market
+  local present = {} -- trading destinations whose page was built
+  for _, it in ipairs(tradeItems) do
+    if view.pages[it.page] then present[#present + 1] = it else it.b:Hide() end
+  end
+  tradeFlow:Set(present)
   layoutNav(S.theme) -- tabs only for built pages that the mode shows
+
+  -- The page a view opens on in Ledger mode: settings.defaultTab, else the Ledger page.
+  local function defaultPage()
+    local want = UI.PageKey(UI.Settings().defaultTab)
+    return view.pages[want] and UI.PageShown(want) and want or "ledger"
+  end
+
+  local function titleFor(key)
+    if view.trade then
+      for _, d in ipairs(trade) do if d.key == view.trade then return ADDON_TITLE .. " - " .. d.label end end
+    end
+    for _, p in ipairs(built) do if p.key == key then return ADDON_TITLE .. " - " .. p.label end end
+  end
+
+  -- What the destination decides outside the page: the trading row's selection, the nav controls it uses, the title.
+  function view:SyncChrome()
+    self.trade = nil
+    if A.Mode.Pro() then
+      if self.page == "goldmaking" and self.pages.goldmaking then self.trade = UI.GoldMode(self.pages.goldmaking)
+      elseif self.page == "market" then self.trade = "market" end
+    end
+    for k, tab in pairs(self.tradeTabs) do tab:SetSelected(k == self.trade) end
+    arrangeRight(S.theme.nav == "raised")
+    fitNav()
+    local title = opts.onTitle and self.page and titleFor(self.page)
+    if title then opts.onTitle(title) end
+  end
 
   function view:SetPage(key, arg)
     key = UI.PageKey(key)
     if not self.pages[key] or not UI.PageShown(key) then return end
-    if key ~= "settings" then self.prev = key end
+    if key ~= "settings" then
+      self.prev = key
+      if not A.Mode.Pro() then self.accounting = key end -- where leaving Goblinomics goes back to
+    end
     self.page = key
     for k, page in pairs(self.pages) do page.frame:SetShown(k == key) end
     for k, tab in pairs(self.tabs) do tab:SetSelected(k == key) end
     gear:SetSelected(key == "settings")
-    if opts.onTitle then
-      for _, p in ipairs(built) do if p.key == key then opts.onTitle(ADDON_TITLE .. " - " .. p.label) end end
-    end
+    self:SyncChrome()
     if key == "stats" and arg then self.pages.stats.section = arg end -- Stats opens on that section
     if key == "market" and arg then self.pages.market:Select(arg) else self:Refresh() end
   end
 
+  -- A trading destination (a view.tradeTabs key): a Goldmaking tool or Market. The tool is the page's own pick, so
+  -- another view keeps its own.
+  function view:SetTrade(key)
+    for _, d in ipairs(trade) do
+      if d.key == key and UI.PageShown(d.page) and self.pages[d.page] then
+        if d.mode then
+          self.pages[d.page].focus = nil
+          self.pages[d.page]:Pick(d.mode)
+        end
+        return self:SetPage(d.page)
+      end
+    end
+  end
+
   -- Back from Settings to the page that was open before.
   function view:CloseSettings()
-    self:SetPage(self.pages[self.prev] and UI.PageShown(self.prev) and self.prev or "ledger")
+    local back = self.pages[self.prev] and UI.PageShown(self.prev) and self.prev
+    self:SetPage(back or (A.Mode.Pro() and "goldmaking") or self.accounting or defaultPage())
   end
 
   function view:Export()
@@ -303,17 +455,37 @@ function UI.CreateLedgerView(parent, opts)
   end)
   f:SetScript("OnShow", function() view:Refresh() end)
   A.Data.Subscribe(function() view:Refresh() end)
-  -- Mode switch: the nav, the box and the page follow. Off while on Goldmaking (or about to return to it from
-  -- Settings) lands on the Ledger page.
+  -- Mode switch: the nav, the box and the page follow. On lands on Plan whatever tool was open last (a switch saves
+  -- Plan as the last tool chosen; a view built with the mode on does not touch the saved one, which another view may
+  -- be using). Off goes back to the ledger page that was open; a ledger page opened in Goblinomics by a link stays.
+  -- Notifications that do not change the mode do nothing.
   local function applyMode()
-    gob:SetChecked(A.Mode.Pro())
+    local pro = A.Mode.Pro()
+    gob:SetChecked(pro)
+    if pro == view.pro then return end
+    local switched = view.pro ~= nil
+    view.pro = pro
+    if dockGear then
+      gear:SetParent(pro and parent or nav)
+      if not pro then gear:SetFrameLevel(nav:GetFrameLevel() + 1) end
+    end
     layoutNav(S.theme)
-    if view.prev and not UI.PageShown(view.prev) then view.prev = "ledger" end
-    if view.page and not UI.PageShown(view.page) then view:SetPage("ledger") end
+    local sp = view.pages.goldmaking
+    if pro then
+      if sp then
+        sp:Pick("plan", not switched)
+        view:SetPage("goldmaking")
+      end
+    elseif view.page == "goldmaking" or view.page == "market" then
+      local back = view.accounting
+      view:SetPage(back and view.pages[back] and UI.PageShown(back) and back or defaultPage())
+    elseif view.prev and not UI.PageShown(view.prev) then
+      view.prev = nil -- Settings: its back button goes to the ledger page
+    end
+    view:SyncChrome()
   end
   A.Mode.Subscribe(applyMode)
   applyMode()
-  local want = UI.PageKey(UI.Settings().defaultTab)
-  view:SetPage(view.pages[want] and UI.PageShown(want) and want or "ledger")
+  if not view.page then view:SetPage(defaultPage()) end
   return view
 end
