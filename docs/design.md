@@ -191,11 +191,13 @@ Market data and your own trade stats on every item tooltip (bags, AH, chat links
 
 Lines (each one set to **Always / Shift / Off** by the user):
 - Market: trend % over the chosen period (green up / red down / grey stable, threshold 5%) with a price sparkline; AH listed now, average listed, `low supply` flag; our candle open/close when the recorder has it.
-- Your sales: sold in period (units and gold), success rate (sold ÷ posted), avg sell, last sold (time ago and unit price), expired and cancelled counts, deposits lost.
-- Your buys: bought in period, avg buy, last bought.
+- Your sales: sold in period (units and gold), success rate (sold ÷ posted), avg sell, expired and cancelled counts, deposits lost.
+- Your buys: bought in period, avg buy.
 - Profit: net per unit (avg sell − cut − avg buy) when cost is known.
 
-Defaults: two compact lines always (trend + volume, success rate + last sold); holding Shift shows the full block. Period for tooltip stats: 7d / 30d / All (setting, default 7d). Header line "Ledger" in gold so the block is easy to spot.
+Defaults: two compact lines always (trend + volume, success rate); holding Shift shows the full block. Period for tooltip stats: 7d / 30d / All (setting, default 7d). Header line "Ledger" in gold so the block is easy to spot.
+
+Last sold and last bought sit outside the block: two `AddDoubleLine` rows ("Last sold 2h ago", unit price with coin icons) right under Auctionator's Auction line, whatever the Shift setting (setting `lastTrades`, default on, ends with the master tooltip switch). They are the newest sale and purchase of all time, unit prices (a stack tooltip adds "(each)"). `hooksecurefunc(Auctionator.Tooltip, "AddAuctionTip", ...)` places them; when Auctionator does not call it for an item they are added by our own post call, at the top of the Ledger handling.
 
 Implementation: `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, ...)`; sparkline bars as inline `|T Interface\Buttons\WHITE8X8:h:w|t` runs coloured per bar; cache per-item stats for a few seconds; on `MODIFIER_STATE_CHANGED` refresh only if the shown tooltip is an item (`RefreshData` in pcall). Options in the settings panel (AHL-6) with a live preview tooltip.
 
