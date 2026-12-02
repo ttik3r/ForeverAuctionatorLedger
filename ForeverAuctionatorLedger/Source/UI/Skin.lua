@@ -895,8 +895,17 @@ function S.Flow(host, opts)
   opts = opts or {}
   local flow = { host = host, gap = opts.gap or 4, rowGap = opts.rowGap or 4, maxLines = opts.maxLines or 2, items = {},
     hidden = {}, extra = {}, lines = 0 }
-  flow.more = S.FitWidth(S.Button(host, opts.moreLabel or "More", 54, opts.btnH, function(self) flow:OpenMenu(self) end), 54)
-  flow.more:Hide()
+  if opts.wrap then
+    -- wrap only: any number of lines, no More button, nothing folds; a button (or check) wider than the line is cut
+    -- to it. Visibility stays the caller's (hidden buttons take no room). Items need only `b`.
+    flow.maxLines = math.huge
+    flow.more = CreateFrame("Frame", nil, host)
+    flow.more:Hide()
+    function flow.more:SetSelected() end
+  else
+    flow.more = S.FitWidth(S.Button(host, opts.moreLabel or "More", 54, opts.btnH, function(self) flow:OpenMenu(self) end), 54)
+    flow.more:Hide()
+  end
   function flow:Set(items) self.items = items end
 
   function flow:OpenMenu(owner)
@@ -914,6 +923,16 @@ function S.Flow(host, opts)
     o = o or {}
     if not width or width <= 0 then width = math.huge end -- not laid out yet: one wide line, fitted again on resize
     local gap, rowGap, maxLines = self.gap, self.rowGap, self.maxLines
+    local items = self.items
+    if opts.wrap then
+      items = {}
+      for _, it in ipairs(self.items) do
+        if it.b:IsShown() then
+          if it.b:GetWidth() > width then it.b:SetWidth(width) end
+          items[#items + 1] = it
+        end
+      end
+    end
     local more = self.more
     local moreW = more:GetWidth()
     self.extra = o.extra or {}
@@ -925,7 +944,7 @@ function S.Flow(host, opts)
         if reserveMore and n == maxLines then lim = lim - moreW - gap end
         return lim
       end
-      for i, it in ipairs(self.items) do
+      for i, it in ipairs(items) do
         local w = it.b:GetWidth()
         local n = #lines + 1
         if x + (#cur > 0 and gap or 0) + w > limit(n) then
@@ -945,14 +964,14 @@ function S.Flow(host, opts)
     local lines, hiddenFrom = try(needMore)
     if hiddenFrom and not needMore then lines, hiddenFrom = try(true) end
     self.hidden = {}
-    for i, it in ipairs(self.items) do
+    for i, it in ipairs(items) do
       local folded = hiddenFrom ~= nil and i >= hiddenFrom
       it.b:SetShown(not folded)
       if folded then self.hidden[#self.hidden + 1] = it end
     end
     local showMore = hiddenFrom ~= nil or needMore
     local rowH = showMore and more:GetHeight() or 0
-    for _, it in ipairs(self.items) do rowH = math.max(rowH, it.b:GetHeight()) end
+    for _, it in ipairs(items) do rowH = math.max(rowH, it.b:GetHeight()) end
     local selectedHidden = false
     for _, list in ipairs({ self.hidden, self.extra }) do
       for _, it in ipairs(list) do if it.selected and it.selected() then selectedHidden = true end end
