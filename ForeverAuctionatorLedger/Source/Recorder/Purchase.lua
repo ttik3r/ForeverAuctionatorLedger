@@ -103,6 +103,7 @@ function P.Record(info)
   rec.snipe = takeSnipe(db, rec.itemID, info.t or time(), rec.unit)
   A.DB.Stamp(rec)
   table.insert(db.purchases, rec)
+  A.Debug("purchase recorded: " .. tostring(rec.itemName) .. " x" .. tostring(rec.qty))
   A.Data.Changed()
   return rec
 end

@@ -42,6 +42,7 @@ function P.Add(info)
   rec.ah = info.ah or A.Util.AH()
   A.DB.Stamp(rec)
   A.DB.Get().postings[rec.id] = rec
+  A.Debug("posting recorded: " .. tostring(rec.itemName) .. " x" .. tostring(rec.qty))
   A.Data.Changed()
   return rec
 end

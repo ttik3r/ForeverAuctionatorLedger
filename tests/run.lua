@@ -2128,6 +2128,7 @@ do -- Sniper engine
 end
 dofile("tests/stats_more.lua")(A, eq, fresh, NOW)
 dofile("tests/buyers_durations.lua")(A, eq, fresh, NOW)
+dofile("tests/quiet_chat.lua")(A, eq, fresh, NOW)
 dofile("tests/desk_v2.lua")(A, eq, fresh, NOW)
 dofile("tests/restock_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/hygiene.lua")(A, eq, fresh, NOW)

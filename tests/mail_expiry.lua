@@ -62,10 +62,9 @@ return function(A, eq, fresh, NOW)
   snap = db.mailExpiry["Hero-Realm"]
   eq(#snap.mails, 1, "snapshot replaced on the next read"); eq(snap.mails[1].s, "Ore", "new mail in snapshot")
   eq(#db.mailExpiry["Alt-Realm"].mails, 1, "other character's snapshot untouched")
-  eq(warn(NOW), 3, "one line per character")
-  eq(printed[1], "Alt has 1 mail with items expiring in 1h 0m.", "same realm: bare name, soonest first")
-  eq(printed[2], "Far-Other has 1 mail with gold expiring in 2h 0m.", "other realm: full key")
-  eq(printed[3], "Hero has 1 mail with items expiring in 6h 0m.", "current character listed")
+  eq(warn(NOW), 3, "one count per character")
+  eq(#printed, 1, "one chat line for all characters")
+  eq(printed[1], "Alt has 1 mail with items expiring in 1h 0m. Far-Other has 1 mail with gold expiring in 2h 0m. Hero has 1 mail with items expiring in 6h 0m.", "same realm: bare name, soonest first; other realm: full key")
   A.Query.SetIgnored(db.settings, "Alt-Realm", true)
   eq(warn(NOW), 2, "ignored character left out")
   db.settings.ignoredChars = nil

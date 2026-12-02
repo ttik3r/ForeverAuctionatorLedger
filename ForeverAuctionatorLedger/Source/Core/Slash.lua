@@ -73,6 +73,11 @@ local function handler(msg)
     A.Mode.Set(want)
     A.Print(want and "Goblinomics mode on: the Sniper (Goldmaking) page, the Bags tab and price advice in the Auction House panel, and Level up are shown."
       or "Goblinomics mode off: Ledger mode shows the ledger pages only. Your records and settings are kept.")
+  elseif cmd == "debug" then
+    local s = A.DB.Get().settings
+    if arg == "on" then s.debug = true elseif arg == "off" then s.debug = false
+    elseif arg ~= "" then return A.Print("/ahl debug on | off (empty shows the state)") end
+    A.Print("debug messages in chat are " .. (s.debug and "on" or "off") .. "; /ahl log lists the debug log either way.")
   elseif cmd == "log" then
     A.Print(string.format("debug log: %d lines, %d secret values skipped", #A.debugLog, A.skipped))
     for _, line in ipairs(A.debugLog) do A.Print(line) end
@@ -259,7 +264,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | ledger (desk) | activity | market | goldmaking (sniper, Goblinomics mode) | stats (open that page) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | group [list|new|rename|delete|move] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | ledger (desk) | activity | market | goldmaking (sniper, Goblinomics mode) | stats (open that page) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | group [list|new|rename|delete|move] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler
