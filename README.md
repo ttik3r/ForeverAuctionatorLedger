@@ -36,6 +36,7 @@ Phase 1 (recorder + saved data, no windows yet).
 - Gold goal: `/ahl goal <gold|clear>` (for example `/ahl goal 500000` or `12g 5s`) or Settings > General > "Set gold goal...". The Ledger page (Details) shows a progress bar against your account gold and an ETA from your average daily AH net of the last 14 days ("—" when that is 0 or less).
 - `/ahl dump [n]` prints the last n records (default 10).
 - Price check in chat (off by default; Settings > General or `/ahl pc on|off`): a whisper, party, raid or guild message `!pc [Item link]` or `!pc Item name` gets the home AH minimum from Auctionator's price history, or "no price data". Whispers, party and raid are answered by default, guild is not. At most one reply per sender every 10 s and six replies a minute in all; your own messages are ignored.
+- Profession cooldowns: the Ledger Details "Cooldowns" panel lists each profession cooldown per character with the time left (or "ready"), and `/ahl cd` prints them. One line at login names what is ready; Settings > General turns it off.
 - `/ahl stats` prints record counts, gross sales, AH cut, deposits lost and purchases spent.
 - `/ahl log` prints the debug log: skipped secret values, missing Blizzard text globals, forbidden actions.
 - `/ahl reset confirm` erases all records. A safety copy is kept first.
