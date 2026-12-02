@@ -84,7 +84,6 @@ function UI.CreateActivityPage(parent, ctx)
 
   local groupBtn = S.Button(bar, "", 130, 22, function(self)
     UI.OpenMenu(self, function(_, root)
-      root:CreateTitle("Group by")
       for _, g in ipairs(GROUPS) do
         root:CreateRadio(g.label, function() return page.group == g.key end,
           function() page:SetGroup(g.key) end)

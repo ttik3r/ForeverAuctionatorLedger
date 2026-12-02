@@ -135,74 +135,40 @@ do
   check(not view.tabs.items and not view.tabs.deals and not view.pages.items and not view.pages.deals, "Items and Deals pages should be gone")
 end
 
--- Ledger (default page): the simple block, Details closed
+-- Ledger (default page): search, tiles, waterfall, then the recent list down to the bottom; no Details block
 check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
 local lp = view.pages.ledger
-check(not lp:DetailsOpen() and not visible(lp.details), "Details should start closed")
 local t = visibleTexts()
 for _, label in ipairs({ "TODAY", "THIS WEEK", "NET (30D)", "ON THE AH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
 for _, label in ipairs({ "PROFIT CURVE", "SINCE LAST LOGIN", "TOP WINNERS", "NET WORTH", "CHANGE THIS WEEK" }) do
-  check(not t:find(label, 1, true), "ledger shows " .. label .. " with Details closed")
+  check(not t:find(label, 1, true), "ledger shows the old Details label " .. label)
 end
-check(visibleButton("v Details"), "ledger lacks the Details toggle")
+check(not visibleButton("v Details") and not visibleButton("^ Details"), "ledger still has a Details toggle")
+do -- the recent list reaches the page bottom and shows more than the old ten rows when the data has them
+  local _, pb = lp.frame:GetRect()
+  local _, rb = lp.recent:GetRect()
+  check(math.abs(rb - pb) <= 1, "the recent list should end at the page bottom")
+  local shown = 0
+  for _, r in ipairs(lp.recentRows) do if visible(r) then shown = shown + 1 end end
+  check(shown > 10, "the recent list should fill the page, shows " .. shown .. " rows")
+end
 checkNoErrors("ledger open")
-click(visibleButton("v Details"), "Details toggle"); tickSeconds(0.3); checkNoErrors("details open")
-check(lp:DetailsOpen() and A.DB.Get().settings.ledgerDetails == true and visible(lp.details), "the Details toggle did not open the block")
-t = visibleTexts()
-for _, label in ipairs({ "TODAY", "THIS WEEK", "NET (30D)", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "SINCE LAST LOGIN", "TOP WINNERS", "TOP LOSERS", "NET WORTH", "RECENT ACTIVITY", "All activity >" }) do
-  check(t:find(label, 1, true), "ledger is missing the label " .. label .. " with Details open")
-end
-local lines = 0
-for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end end
-check(lines > 20, "ledger chart and sparklines drew too few lines: " .. lines)
-checkNoErrors("ledger details")
-check(not t:find("Open your bags to record net worth", 1, true), "ledger net worth box should list characters when data exists")
-do -- profession cooldowns (AHL-68): listed in Details, hidden with none
-  local cdb = A.DB.Get()
-  cdb.cooldowns = { ["Smoke-Realm"] = { [9001] = { name = "Smoke Recipe", readyAt = time() + 7200 } } }
-  A.Data.Changed(); tickSeconds(0.3); checkNoErrors("cooldown rows")
-  local ct = visibleTexts()
-  check(ct:find("COOLDOWNS", 1, true) and ct:find("Smoke Recipe", 1, true), "Details should list the profession cooldown")
-  cdb.cooldowns = nil
-  A.Data.Changed(); tickSeconds(0.3); checkNoErrors("cooldown none")
-  check(not visibleTexts():find("COOLDOWNS", 1, true), "Details should hide the Cooldowns panel with no rows")
-end
-do -- empty state
-  local db = A.DB.Get()
-  local g, w = db.gold, db.worth
-  db.gold, db.worth = {}, {}
-  view:Refresh()
-  check(visibleTexts():find("Open your bags to record net worth", 1, true), "ledger net worth empty state missing")
-  db.gold, db.worth = g, w
-  view:Refresh()
-  checkNoErrors("ledger net worth empty")
-end
 
 -- every nav page, in order
 for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Goldmaking", "goldmaking" }, { "Stats", "stats" }, { "Ledger", "ledger" } }) do
   goTo(p[1], p[2])
 end
 
--- Stats page: group tabs on top, the open group's reports on the left, the report on the right
--- Open a report by key: its group tab first (the list shows one group), then its row.
-local function statsClick(key, what)
-  local sp = view.pages.stats
-  local g = A.Stats.GroupOf(key)
-  if sp.group ~= g then click(sp.tabs[g], (what or key) .. ": group tab " .. tostring(g)); tickSeconds(0.1) end
-  click(sp.rows[key], what)
-end
+-- Stats page: master-detail, click every section
 goTo("Stats", "stats")
 local function statsChecks(where)
   local sp = view.pages.stats
-  statsClick("money", where .. " stats section Money (first)"); tickSeconds(0.2)
+  click(sp.rows.money, where .. " stats section Money (first)"); tickSeconds(0.2)
   local st = visibleTexts()
-  for _, g in ipairs(A.Stats.GROUPS) do
-    check(st:find(g.label, 1, true), where .. " stats page is missing the group tab " .. g.label)
-  end
-  for _, d in ipairs(A.Stats.GroupSections(sp.group, true)) do
-    check(st:find(d.label, 1, true), where .. " stats page is missing the report " .. d.label)
+  for _, label in ipairs(A.Stats.SECTIONS) do
+    check(st:find(label.label, 1, true), where .. " stats page is missing the section " .. label.label)
   end
   check(sp.stats and sp.stats.money and not sp.stats.empty, where .. " stats page computed nothing from the dummy data")
   check(st:find("All gold, by source", 1, true), where .. " Money shows no gold-by-source block")
@@ -213,7 +179,7 @@ local function statsChecks(where)
   local body = sp.sections.money:GetParent()
   local bl, bb, bw, bh = body:GetRect()
   for _, d in ipairs(A.Stats.SECTIONS) do
-    statsClick(d.key, where .. " stats section " .. d.label)
+    click(sp.rows[d.key], where .. " stats section " .. d.label)
     tickSeconds(0.3); checkNoErrors(where .. " stats " .. d.key)
     check(sp.section == d.key and A.DB.Get().settings.statsSection == d.key, where .. " stats section " .. d.key .. " not selected or saved")
     for k, f2 in pairs(sp.sections) do check(f2:IsShown() == (k == d.key), where .. " stats section " .. k .. " visibility when " .. d.key .. " selected") end
@@ -238,15 +204,17 @@ local function statsChecks(where)
       end
     end
   end
-  statsClick("money", where .. " stats section Money")
+  click(sp.rows.money, where .. " stats section Money")
 end
 statsChecks("standalone")
-for _, r in ipairs({ "7d", "All", "30d" }) do click(visibleButton(r), "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r) end
+for _, r in ipairs({ "7d", "All" }) do click(visibleButton(r), "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r) end
+click(menuEntry(openMenu(view.moreRange, "Stats More range menu"), "30 days"), "stats range 30 days")
+tickSeconds(0.3); checkNoErrors("stats range 30 days")
 check(view.pages.stats.Export and #view.pages.stats:Export() > 100, "stats export is empty")
 -- Stats extra sections: overview grid jumps, every new section across ranges, and the empty case
 do
   local sp = view.pages.stats
-  statsClick("overview", "stats Overview"); tickSeconds(0.3)
+  click(sp.rows.overview, "stats Overview"); tickSeconds(0.3)
   check(sp.section == "overview" and #sp.sections.overview.cells == 22, "overview grid should have 22 cells")
   check(sp.overview and sp.overview.soldCount, "overview data missing")
   local seen = visibleTexts()
@@ -254,8 +222,10 @@ do
   check(seen:find("ALL GOLD NET", 1, true) or seen:find("All gold net", 1, true), "overview shows no All gold net cell")
   click(sp.sections.overview.cells[1], "overview cell Net"); tickSeconds(0.2)
   check(sp.section == "money", "overview Net cell should open Money")
-  -- old keys open Timing
-  statsClick("money", "stats Money before alias"); sp:Select("besttimes")
+  -- headers are not selectable; old keys open Timing
+  check(#sp.headers == 4, "stats list should have 4 group headers")
+  for _, h in ipairs(sp.headers) do check(h.label and h._cname ~= "Button" and not h:GetScript("OnClick"), "stats header must not be clickable") end
+  click(sp.rows.money, "stats Money before alias"); sp:Select("besttimes")
   check(sp.section == "timing" and sp.sections.timing:IsShown(), "besttimes key should open Timing")
   sp:Select("weekday"); check(sp.section == "timing", "weekday key should open Timing")
   sp:Select("hour"); check(sp.section == "timing", "hour key should open Timing")
@@ -265,14 +235,15 @@ do
   check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
   local keys = { "overview", "results", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "capital", "crafts", "blackwater", "phases" }
   for _, r in ipairs({ "7d", "All", "30d" }) do
-    click(visibleButton(r), "stats extra range " .. r); tickSeconds(0.3)
+    local control = r == "30d" and menuEntry(openMenu(view.moreRange, "Stats extra More menu"), "30 days") or visibleButton(r)
+    click(control, "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do
-      statsClick(k, "stats extra " .. k .. " " .. r); tickSeconds(0.2); checkNoErrors("stats extra " .. k .. " " .. r)
+      click(sp.rows[k], "stats extra " .. k .. " " .. r); tickSeconds(0.2); checkNoErrors("stats extra " .. k .. " " .. r)
       check(sp.section == k and sp.sections[k]:IsShown(), "stats section " .. k .. " not shown")
     end
   end
   do -- Results: the four parts
-    statsClick("results", "stats results"); tickSeconds(0.2); checkNoErrors("stats results")
+    click(sp.rows.results, "stats results"); tickSeconds(0.2); checkNoErrors("stats results")
     local t = visibleTexts()
     for _, h in ipairs({ "What to change this week", "Stop posting", "Best earners", "Drains", "Per AH hour", "Deposits lost on expiry", "Aging stock" }) do
       check(t:find(h, 1, true), "Results is missing " .. h)
@@ -281,7 +252,7 @@ do
     check(R and R.stop and R.earners and R.drains and R.changes, "Results data has no parts")
   end
   do -- Vs market: undercut regret, shown only past the sample gate
-    statsClick("market", "stats vs market"); tickSeconds(0.2); checkNoErrors("stats vs market")
+    click(sp.rows.market, "stats vs market"); tickSeconds(0.2); checkNoErrors("stats vs market")
     local R = sp.cache and sp.cache.Regret
     check(R and R.enough, "playground data should pass the undercut regret gate")
     check((sp.sections.market.regret:GetText() or ""):find("Undercut regret: posting under the market price", 1, true),
@@ -293,7 +264,7 @@ do
     A.PriceCurve.REGRET_MIN_POSTS = min
   end
   do -- Capital: totals, per character, item list sorted by a header click; inside the page in the compact skin too
-    statsClick("capital", "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
+    click(sp.rows.capital, "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
     local t = visibleTexts()
     for _, h in ipairs({ "Stock held", "By character", "At cost", "At market, after the cut", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK" }) do
       check(t:find(h, 1, true), "Capital is missing " .. h)
@@ -327,7 +298,7 @@ do
     end
   end
   do -- Crafts: the craft stocks list (AHL-66) from the dummy targets
-    statsClick("crafts", "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
+    click(sp.rows.crafts, "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
     check(visibleTexts():find("Craft stocks", 1, true), "Crafts is missing the craft stocks heading")
     local sl = sp.sections.crafts.stockList
     check(sl and sl.frame:IsShown() and sl.rows and #sl.rows == 2, "craft stocks list should show the two dummy targets")
@@ -340,11 +311,11 @@ do
   A.UI.state.char = "Nobody-Nowhere"
   sp:Refresh(); tickSeconds(0.3); checkNoErrors("stats empty")
   for _, k in ipairs(keys) do
-    statsClick(k, "stats empty " .. k); tickSeconds(0.2); checkNoErrors("stats empty " .. k)
+    click(sp.rows[k], "stats empty " .. k); tickSeconds(0.2); checkNoErrors("stats empty " .. k)
   end
   check(sp.stats.empty, "stats should be empty for an unknown character")
   do -- Phases stays usable with no records: markers, raid prep and its empty states
-    statsClick("phases", "stats phases (empty)"); tickSeconds(0.2); checkNoErrors("stats phases empty")
+    click(sp.rows.phases, "stats phases (empty)"); tickSeconds(0.2); checkNoErrors("stats phases empty")
     check(sp.sections.phases:IsShown(), "Phases is hidden when the range has no records")
     local t = visibleTexts()
     check(t:find("Raids open", 1, true), "Phases does not list the built-in marker")
@@ -353,17 +324,19 @@ do
   end
   A.UI.state.char = nil
   sp:Refresh(); tickSeconds(0.3)
-  statsClick("overview", "stats back to Overview")
+  click(sp.rows.overview, "stats back to Overview")
 end
 goTo("Ledger", "ledger")
 
 -- global range buttons: one setting for every page
-for _, r in ipairs({ "7d", "90d", "All", "30d" }) do
+for _, r in ipairs({ "1d", "7d", "All" }) do
   click(visibleButton(r), "range " .. r)
   local want = r == "All" and "all" or r
   check(A.UI.Range() == want, "range button " .. r .. " did not set the global range")
   tickSeconds(0.25); checkNoErrors("range " .. r)
 end
+click(menuEntry(openMenu(view.moreRange, "Ledger More menu"), "30 days"), "range 30 days")
+check(A.UI.Range() == "30d", "More menu did not set the global range")
 check(A.DB.Get().settings.marketRange == nil, "marketRange setting should not exist")
 
 -- Ledger: waterfall click opens Stats > Money, recent activity click opens Activity
@@ -389,31 +362,6 @@ if wfl then
   check(view.pages.stats.section == "money", "waterfall click did not open Stats > Money")
 end
 goTo("Ledger", "ledger")
-local chg = view.pages.ledger.change
-check(chg and visible(chg), "no visible change tile on the ledger")
-if chg then
-  click(chg, "change this week tile")
-  tickSeconds(0.5); checkNoErrors("change tile click")
-  check(view.page == "stats" and view.pages.stats.section == "results", "change tile did not open Stats > Results")
-  check(view.pages.stats.sections.results:IsShown(), "Results section hidden after the change tile click")
-end
-goTo("Ledger", "ledger")
-local stock = view.pages.ledger.stock
-check(stock and visible(stock), "no visible stock line in the net worth box")
-if stock then
-  local txt = stock.text:GetText() or ""
-  check(txt:find("Stock", 1, true) and txt:find("cost", 1, true) and txt:find("to turn", 1, true), "stock line text: " .. txt)
-  local pl, pb, pw, ph = stock:GetParent():GetRect()
-  local l, b, w, h = stock:GetRect()
-  check(l >= pl and b >= pb and l + w <= pl + pw and b + h <= pb + ph, "stock line sits outside the net worth box")
-  lp.scroll:SetVerticalScroll(lp.scroll:GetVerticalScrollRange()); tickSeconds(0.1) -- the net worth box is below the fold
-  click(stock, "ledger stock line")
-  tickSeconds(0.5); checkNoErrors("stock line click")
-  check(view.page == "stats" and view.pages.stats.section == "capital", "stock line did not open Stats > Capital")
-  check(view.pages.stats.sections.capital:IsShown(), "Capital section hidden after the stock line click")
-end
-goTo("Ledger", "ledger")
-lp.scroll:SetVerticalScroll(0); tickSeconds(0.1)
 local recentRow
 for _, e in ipairs(PG.frameOrder()) do
   local f = e.f
@@ -424,8 +372,6 @@ if recentRow then click(recentRow, "recent activity row"); check(view.page == "a
 goTo("Ledger", "ledger")
 click(visibleButton("All activity >"), "All activity link"); check(view.page == "activity", "All activity > did not open Activity")
 goTo("Ledger", "ledger")
-click(visibleButton("^ Details"), "Details toggle closed"); tickSeconds(0.2)
-check(not lp:DetailsOpen() and not visible(lp.details), "the Details toggle did not close the block")
 
 -- Market: select, line/candles, gold, search
 goTo("Market", "market")
@@ -439,7 +385,6 @@ if itemRow then
   tickSeconds(0.5); checkNoErrors("select item")
   PG.mouseMove(itemRow:GetCenter())
 end
-check(not visibleButton("30d") or true, "n/a")
 click(visibleButton("Line"), "Line button")
 check(visibleButton("Candles"), "mode did not switch to Candles")
 tickSeconds(0.5); checkNoErrors("candles")
@@ -535,19 +480,29 @@ do
   click(menuEntry(fe, "All characters"), "filter all characters")
   tickSeconds(0.3)
 end
--- time filters: Session, Today, Since reset through the More menu, every page
-for _, r in ipairs({ { "This session", "session" }, { "Today", "today" }, { "Since weekly reset", "reset" } }) do
+-- time filters: 1d, 7d and All are buttons; the More menu has no title row and lists the rest shortest first
+check(visibleButton("1d") and visibleButton("7d") and visibleButton("All") and not visibleButton("90d"), "range buttons should be 1d, 7d, All")
+do
+  local entries = openMenu(view.moreRange, "More range menu (order)")
+  local got = {}
+  for _, r in ipairs(entries) do got[#got + 1] = r.txt:GetText() end
+  check(table.concat(got, ",") == "This session,Today,Since weekly reset,30 days,90 days", "More menu entries: " .. table.concat(got, ","))
+  click(menuEntry(entries, "30 days"), "range 30 days")
+end
+for _, r in ipairs({ { "This session", "session" }, { "Today", "today" }, { "Since weekly reset", "reset" }, { "90 days", "90d" } }) do
   local entries = openMenu(view.moreRange, "More range menu")
   click(menuEntry(entries, r[1]), "range " .. r[1])
   check(A.UI.Range() == r[2], "range " .. r[2] .. " not set")
-  check(view.moreRange:GetText() ~= "More", "More button should show the active range")
+  check(view.moreRange:GetText() == "More", "the More button should keep its label")
   for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Goldmaking", "goldmaking" }, { "Stats", "stats" } }) do
     goTo(p[1], p[2]); checkNoErrors("range " .. r[2] .. " " .. p[2])
   end
   goTo("Market", "market")
 end
-click(visibleButton("30d"), "range 30d again")
-check(view.moreRange:GetText() == "More", "More button should reset when a button range is chosen")
+click(visibleButton("1d"), "range 1d")
+check(A.UI.Range() == "1d", "1d should select the last 24 hours")
+click(menuEntry(openMenu(view.moreRange, "More range menu (back)"), "30 days"), "range 30 days again")
+check(A.UI.Range() == "30d", "range 30d not restored")
 click(itemRow, "market item row (again)")
 local search = visibleSearch()
 check(search, "market search box not found")
@@ -750,7 +705,7 @@ end
 -- Stats > By item: sortable headers, row click, cost and tag menu
 local function goItems()
   goTo("Stats", "stats")
-  statsClick("items", "stats section By item")
+  click(view.pages.stats.rows.items, "stats section By item")
   tickSeconds(0.3)
 end
 goItems()
@@ -824,7 +779,7 @@ if irow then
     check(A.UI.state.tag == "Smoke tag" and #ilist.rows == 1 and ilist.rows[1].itemName == d.itemName,
       "tag filter should leave only the tagged item on the Items page (" .. #ilist.rows .. " of " .. all .. ")")
     check(view.filters:GetText() == "Filters (1)", "Filters button should count the tag")
-    statsClick("tags", "stats Tags section")
+    click(view.pages.stats.rows.tags, "stats Tags section")
     tickSeconds(0.3); checkNoErrors("stats tags")
     check(visibleTexts():find("Smoke tag", 1, true), "Stats tags section does not list the tag")
     goItems()
@@ -1543,137 +1498,6 @@ do
   checkNoErrors("sniper large text restore")
 end
 
--- Stats groups (AHL-91): every report opens in Goblinomics; Ledger mode lists all but Trading; the mode turning
--- off on a Trading report lands on Overview; no overlaps at text 15 in 820x470; the open group and report
--- persist across a rebuild.
-do
-  local Sk, ST = A.UI.Skin, A.Stats
-  local sset = A.DB.Get().settings
-  local w0, h0 = win:GetSize()
-  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
-  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
-  local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
-  win:Show()
-  A.Mode.Set(true); tickSeconds(0.2)
-  goTo("Stats", "stats")
-  local sp = view.pages.stats
-  local function listed() local l = {}; for _, d in ipairs(ST.SECTIONS) do if visible(sp.rows[d.key]) then l[#l + 1] = d.key end end; return table.concat(l, ",") end
-  local function expect(group, pro) local l = {}; for _, d in ipairs(ST.GroupSections(group, pro)) do l[#l + 1] = d.key end; return table.concat(l, ",") end
-
-  -- Goblinomics: six tabs, each lists its reports, every report opens
-  for _, g in ipairs(ST.GROUPS) do check(visible(sp.tabs[g.key]), "Goblinomics: the " .. g.label .. " tab should show") end
-  for _, g in ipairs(ST.GROUPS) do
-    click(sp.tabs[g.key], "stats tab " .. g.label); tickSeconds(0.2); checkNoErrors("stats tab " .. g.key)
-    check(sp.group == g.key and sset.statsGroup == g.key and sp.tabs[g.key].selected, "tab " .. g.key .. " not selected or saved")
-    check(listed() == expect(g.key, true), "Goblinomics " .. g.key .. " lists " .. listed() .. ", want " .. expect(g.key, true))
-    check(sp.section == ST.GroupSections(g.key, true)[1].key, "tab " .. g.key .. " should open its first report")
-  end
-  for _, d in ipairs(ST.SECTIONS) do
-    statsClick(d.key, "Goblinomics report " .. d.key); tickSeconds(0.2); checkNoErrors("Goblinomics report " .. d.key)
-    check(sp.section == d.key and sp.group == d.group and sset.statsSection == d.key, "report " .. d.key .. " did not open")
-    check(sp.sections[d.key]:IsShown(), "report " .. d.key .. " is hidden")
-  end
-
-  -- Ledger mode: no Trading tab, every other report listed
-  A.Mode.Set(false); tickSeconds(0.2); checkNoErrors("stats mode off")
-  check(not visible(sp.tabs.trading), "Ledger mode: the Trading tab should be hidden")
-  local seen = {}
-  for _, g in ipairs(ST.GROUPS) do
-    if not g.pro then
-      check(visible(sp.tabs[g.key]), "Ledger mode: the " .. g.label .. " tab should show")
-      click(sp.tabs[g.key], "Ledger stats tab " .. g.label); tickSeconds(0.2)
-      check(listed() == expect(g.key, false), "Ledger " .. g.key .. " lists " .. listed())
-      for _, d in ipairs(ST.GroupSections(g.key, false)) do seen[d.key] = true end
-    end
-  end
-  for _, d in ipairs(ST.SECTIONS) do check((seen[d.key] == true) == not d.pro, "Ledger mode: " .. d.key .. (d.pro and " should be hidden" or " should be listed")) end
-
-  -- off while on a Trading report: Overview
-  for _, key in ipairs({ "flips", "market" }) do
-    A.Mode.Set(true); tickSeconds(0.2)
-    statsClick(key, "Trading " .. key); tickSeconds(0.2)
-    check(sp.section == key and sp.group == "trading" and visible(sp.tabs.trading), "Trading " .. key .. " did not open")
-    A.Mode.Set(false); tickSeconds(0.2); checkNoErrors("stats mode off on " .. key)
-    check(sp.section == "overview" and sp.group == "overview" and sset.statsSection == "overview" and sset.statsGroup == "overview",
-      "Trading " .. key .. ": turning the mode off should land on Overview, got " .. tostring(sp.section))
-    check(sp.sections.overview:IsShown() and not sp.sections[key]:IsShown() and sp.tabs.overview.selected, "Overview should show after the fall back")
-  end
-  -- off on a normal report keeps it
-  A.Mode.Set(true); tickSeconds(0.1); statsClick("fees", "Fees"); A.Mode.Set(false); tickSeconds(0.2)
-  check(sp.section == "fees" and sset.statsSection == "fees", "Ledger mode should keep an open Money report")
-
-  -- no overlaps, text 15, 820x470, Stone and Terminal; the tabs fold when the width is too small
-  A.Mode.Set(true); tickSeconds(0.1)
-  Sk.ApplyTextSize(3)
-  for _, size in ipairs({ { 820, 470 }, { 380, 470 } }) do
-    for _, skin in ipairs({ "stone", "terminal" }) do
-      Sk.SetTheme(skin)
-      win:SetSize(size[1], size[2]); tickSeconds(0.3)
-      for _, g in ipairs(ST.GROUPS) do
-        if visible(sp.tabs[g.key]) then click(sp.tabs[g.key], "stats group " .. g.key) end
-        if sp.group ~= g.key then sp:SelectGroup(g.key) end
-        for _, d in ipairs(ST.GroupSections(g.key, true)) do
-          sp:Select(d.key); tickSeconds(0.2)
-          local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. d.key
-          checkNoErrors("stats large text " .. where)
-          local page, shown = rect(sp.frame), {}
-          local body = sp.sections[d.key]:GetParent()
-          local frames = { sp.groupMenu, body }
-          for _, t in pairs(sp.tabs) do frames[#frames + 1] = t end
-          for _, r in pairs(sp.rows) do frames[#frames + 1] = r end
-          for _, f in ipairs(frames) do
-            if visible(f) then
-              local r = rect(f)
-              check(r and inside(r, page, 1), "stats " .. where .. ": " .. tostring(textOf(f) or "a box") .. " leaves the page")
-              shown[#shown + 1] = { f = f, r = r }
-            end
-          end
-          for i = 1, #shown do
-            for j = i + 1, #shown do
-              local a, b = shown[i], shown[j]
-              check(not (a.r and b.r and overlaps(a.r, b.r)), "stats " .. where .. ": " .. tostring(textOf(a.f) or "a box") .. " overlaps " .. tostring(textOf(b.f) or "a box"))
-            end
-          end
-          check(listed() == expect(g.key, true), "stats " .. where .. ": the group list is wrong: " .. listed())
-        end
-      end
-      check(size[1] > 700 or sp.flow.lines >= 2 or sp.groupMenu:IsShown(), "stats " .. skin .. " " .. size[1] .. ": the tabs should wrap or fold into More")
-      check(size[1] < 700 or (sp.flow.lines == 1 and not sp.groupMenu:IsShown()), "stats " .. skin .. " " .. size[1] .. ": the tabs should fit on one line at 820 wide")
-    end
-  end
-  win:SetSize(170, 470); tickSeconds(0.3)
-  sp:Select("money"); tickSeconds(0.2)
-  check(sp.groupMenu:IsShown() and #sp.flow.hidden > 0, "stats: the tabs should fold into More when two lines do not fit")
-  local entries = openMenu(sp.groupMenu, "stats More menu")
-  local hid = sp.flow.hidden[1]
-  click(menuEntry(entries, hid.label), "More menu " .. hid.label); tickSeconds(0.2)
-  check(sp.group == hid.group.key, "the More menu did not open " .. hid.label)
-  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
-  check(not sp.groupMenu:IsShown() and visible(sp.tabs.selling), "the tabs should come back at the normal size")
-
-  -- the open group and report persist across a window rebuild
-  sp:Select("durations"); tickSeconds(0.2)
-  local host = CreateFrame("Frame", nil, UIParent)
-  host:SetSize(900, 520); host:SetPoint("CENTER")
-  local v = A.UI.CreateLedgerView(host, {})
-  v.frame:SetAllPoints(host)
-  v:SetPage("stats"); tickSeconds(0.3); checkNoErrors("stats rebuild")
-  local np = v.pages.stats
-  check(np.section == "durations" and np.group == "selling" and np.tabs.selling.selected and np.rows.durations.sel:IsShown(),
-    "a rebuilt window should reopen Selling > Durations, got " .. tostring(np.group) .. " > " .. tostring(np.section))
-  host:Hide()
-  sset.statsSection = nil; sset.statsGroup = "money"
-  local host2 = CreateFrame("Frame", nil, UIParent)
-  host2:SetSize(900, 520); host2:SetPoint("CENTER")
-  local v2 = A.UI.CreateLedgerView(host2, {})
-  v2.frame:SetAllPoints(host2)
-  v2:SetPage("stats"); tickSeconds(0.3)
-  check(v2.pages.stats.group == "money" and v2.pages.stats.section == "money", "a saved group alone should open its first report")
-  host2:Hide()
-  sp:Select("overview"); A.Mode.Set(bootPro); tickSeconds(0.2)
-  checkNoErrors("stats groups end")
-end
-
 -- TSM import dialog: preview, import, undo
 do
   local before = #A.DB.Get().sales
@@ -1717,19 +1541,16 @@ if charEntry then
   check(A.UI.state.char == nil, "All characters did not clear the filter")
 end
 
--- CSV button: export of the current page
+-- CSV: no toolbar button for now; view:Export still exports the current page
 A.DB.Get().settings.restockBelow = 1
 for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Goldmaking", "goldmaking" }, { "Stats", "stats" } }) do
   goTo(p[1], p[2])
-  local ex = visibleButton("CSV")
-  check(ex and ex:IsEnabled(), "CSV button missing or disabled on " .. p[1])
-  if ex then
-    click(ex, "export " .. p[1])
-    check(AHLedgerExportFrame and AHLedgerExportFrame:IsShown(), "export box did not open for " .. p[1])
-    local csv = AHLedgerExportFrame and AHLedgerExportFrame.edit:GetText() or ""
-    check(#csv > 20 and csv:find(",") and csv:find("\n"), "export for " .. p[1] .. " is empty")
-    AHLedgerExportFrame:Hide()
-  end
+  check(not visibleButton("CSV"), "the CSV button should be hidden on " .. p[1])
+  view:Export()
+  check(AHLedgerExportFrame and AHLedgerExportFrame:IsShown(), "export box did not open for " .. p[1])
+  local csv = AHLedgerExportFrame and AHLedgerExportFrame.edit:GetText() or ""
+  check(#csv > 20 and csv:find(",") and csv:find("\n"), "export for " .. p[1] .. " is empty")
+  if AHLedgerExportFrame then AHLedgerExportFrame:Hide() end
 end
 A.DB.Get().settings.restockBelow = nil
 
@@ -1994,9 +1815,6 @@ do
   AHLedgerDataImportFrame.edit:SetText("AHLX1:00000000:3:xxxx")
   check(not AHLedgerDataImportFrame.merge:IsEnabled(), "import dialog accepts a bad string")
   AHLedgerExportFrame:Hide(); AHLedgerDataImportFrame:Hide()
-  -- the CSV button is off on Settings
-  local csvb = visibleButton("CSV")
-  check(csvb and not csvb:IsEnabled(), "CSV button should be disabled on the Settings page")
 end
 -- leaving: the cog again, a nav tab, slash toggle
 click(view.gear, "cog again")
@@ -2393,12 +2211,12 @@ do
         check(math.abs(r - th.plaque.text[1]) < 0.01 and math.abs(g - th.plaque.text[2]) < 0.01 and math.abs(b - th.plaque.text[3]) < 0.01,
           name .. ": plaque text colour not applied")
       end
-      local hl = win.view.pages.ledger.change:GetHighlightTexture()
+      local hl = win.view.pages.ledger.waterfall:GetHighlightTexture()
       check(hl._color and math.abs(hl._color[1] - S.C.hi[1]) < 0.01 and math.abs(hl._color[3] - S.C.hi[3]) < 0.01,
-        name .. ": desk change tile highlight not on the theme")
+        name .. ": ledger waterfall highlight not on the theme")
       local nav = win.view.tabs.ledger
       check(nav.bg:IsShown() == (th.nav == "raised"), name .. ": nav tab look not switched")
-      local btn = win.view.csv
+      local btn = win.view.filters
       check(btn.mode == (th.btn == "native" and "native" or th.btn), name .. ": button mode " .. tostring(btn.mode))
       check((win.flatChrome and win.flatChrome.bar:IsShown() or false) == (th.chrome.flat and true or false),
         name .. ": flat window chrome not switched")
@@ -2566,7 +2384,7 @@ do
   pf:Hide(); ProfessionsFrame = nil
 end
 
--- Ledger page (AHL-84): search opens Market, Details persists, the simple block fits at text 15 in 820x470
+-- Ledger search opens Market; the layout also fits at text size 15 in an 820x470 window.
 do
   local Sk = A.UI.Skin
   local sset = A.DB.Get().settings
@@ -2574,7 +2392,6 @@ do
   local mv = view.pages.market
   win:Show()
   goTo("Ledger", "ledger")
-  if lp:DetailsOpen() then lp:SetDetails(false) end
   local function typeInto(box, text)
     click(box.edit, "ledger search box")
     for ch in text:gmatch(".") do PG.char(ch) end
@@ -2602,9 +2419,6 @@ do
   mv.searchBox:SetText(""); mv.query = ""
   goTo("Ledger", "ledger")
 
-  -- Details persists across a rebuild (a new view reads the setting) and a skin switch
-  click(visibleButton("v Details"), "Details open for persistence"); tickSeconds(0.3)
-  check(sset.ledgerDetails == true, "Details state not saved")
   -- a saved defaultTab still decides the page a new view opens on
   sset.defaultTab = "activity"
   local v1 = A.UI.CreateLedgerView(UIParent, {})
@@ -2612,22 +2426,9 @@ do
   sset.defaultTab = "ledger"
   local v0 = A.UI.CreateLedgerView(UIParent, {})
   check(v0.page == "ledger", "defaultTab=ledger should open the Ledger page, got " .. tostring(v0.page))
+  v1.frame:Hide(); v0.frame:Hide()
   sset.defaultTab = nil
   table.remove(A.UI.views); table.remove(A.UI.views)
-  local v2 = A.UI.CreateLedgerView(UIParent, {})
-  v2.frame:SetSize(900, 500); v2.frame:SetPoint("CENTER"); v2.frame:Show(); v2:Refresh(); tickSeconds(0.3)
-  check(v2.pages.ledger:DetailsOpen() and visible(v2.pages.ledger.details), "Details did not stay open in a rebuilt view")
-  check(v2.pages.ledger.toggle:GetText() == "^ Details", "the rebuilt toggle should read ^ Details")
-  v2.frame:Hide(); table.remove(A.UI.views)
-  for _, skin in ipairs({ "terminal", "blizzard", "midnight", "stone" }) do
-    Sk.SetTheme(skin); tickSeconds(0.2); checkNoErrors("ledger skin " .. skin)
-    check(lp:DetailsOpen() and visible(lp.details) and lp.toggle:GetText() == "^ Details", "Details lost on the " .. skin .. " skin")
-  end
-  click(visibleButton("^ Details"), "Details close for persistence"); tickSeconds(0.2)
-  check(sset.ledgerDetails == false and not visible(lp.details), "Details close not saved")
-  Sk.SetTheme("terminal")
-  check(not lp:DetailsOpen() and not visible(lp.details), "Details should stay closed on the terminal skin")
-  Sk.SetTheme("stone")
 
   -- the simple block at text 15 (+3) in 820x470, every skin: nothing overlaps or leaves the page
   local function boxName(fr) return fr._cname == "Button" and textOf(fr) or fr._cname or "a box" end
@@ -2641,8 +2442,8 @@ do
     checkNoErrors("ledger large text " .. skin)
     local where = skin .. " 820x470"
     local page = rect(lp.frame)
-    local frames = { lp.searchBox, lp.goButton, lp.waterfall, lp.toggle, lp.allActivity }
-    local tiles, recent = {}, nil
+    local frames = { lp.searchBox, lp.goButton, lp.waterfall, lp.allActivity }
+    local tiles = {}
     for _, e in ipairs(PG.frameOrder()) do
       local fr = e.f
       if fr.value and fr.sub and fr.label and visible(fr) then tiles[#tiles + 1] = fr end
@@ -2667,10 +2468,8 @@ do
         check(nested or not (a.r and b.r and overlaps(a.r, b.r)), "ledger " .. where .. ": " .. boxName(a.f) .. " overlaps " .. boxName(b.f))
       end
     end
-    check(not visible(lp.details), "ledger " .. where .. ": Details block should be closed")
-    -- the rows sit inside the Recent panel, above the toggle, and at least the newest few are drawn
-    local rr, tr = rect(recentPanel), rect(lp.toggle)
-    check(rr[2] >= tr[4] - 1, "ledger " .. where .. ": the Recent panel runs into the Details toggle")
+    local rr = rect(recentPanel)
+    check(rr and math.abs(rr[2] - page[2]) <= 1, "ledger " .. where .. ": the Recent panel should reach the bottom")
     local nrows = 0
     for _, e in ipairs(PG.frameOrder()) do
       local fr = e.f
@@ -2688,12 +2487,6 @@ do
       check(lb and vt and lb >= vt - 1, "ledger " .. where .. ": tile " .. i .. " label runs into the value")
       check(vb and st and vb >= st - 1, "ledger " .. where .. ": tile " .. i .. " value runs into the sub line")
     end
-    -- Details open: the page scrolls instead of overlapping
-    lp:SetDetails(true); tickSeconds(0.3); checkNoErrors("ledger details " .. where)
-    check((lp.scroll:GetVerticalScrollRange() or 0) > 0, "ledger " .. where .. ": the page should scroll with Details open")
-    local det, rec = rect(lp.details), rect(recentPanel)
-    check(det and rec and det[4] <= rec[2], "ledger " .. where .. ": Details overlaps the Recent panel")
-    lp:SetDetails(false); tickSeconds(0.2)
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
   goTo("Ledger", "ledger")
@@ -2762,14 +2555,18 @@ do
       Sk.SetTheme(skin); win:SetSize(820, 470)
       for _, pro in ipairs({ false, true }) do
         A.Mode.Set(pro); tickSeconds(0.3)
-        local frames = { view.gob, view.csv, view.gear, view.filters, view.moreRange }
+        local frames = { view.gear, view.filters, view.moreRange }
         for _, b in pairs(view.rangeButtons) do if visible(b) then frames[#frames + 1] = b end end
         for _, t in pairs(view.tabs) do if visible(t) then frames[#frames + 1] = t end end
         local where = skin .. (pro and " on" or " off")
         if os.getenv("NAVDBG") then
           for _, f in ipairs(frames) do local r = rect(f); say(where, textOf(f) or "?", r and r[1], r and r[3]) end
         end
-        local nav = rect(view.gob:GetParent())
+        local nav = rect(view.gear:GetParent())
+        local gob = rect(view.gob)
+        local close = rect(skin == "terminal" and win.flatChrome.close or win.CloseButton)
+        check(gob and close and gob[2] >= nav[4] - 1 and gob[3] < close[1],
+          "Goblinomics should be in the title bar, left of close: " .. where)
         for i, f in ipairs(frames) do
           local r = rect(f)
           check(r and r[1] >= nav[1] - 1 and r[3] <= nav[3] + 1, "nav " .. where .. ": " .. tostring(textOf(f) or "a button") .. " leaves the nav")
@@ -3176,9 +2973,9 @@ do
 
   -- category and quick filters
   local all = #items()
-  click(mv.buttons.category, "Category button")
-  local ce = {}
-  for _, r in ipairs(PG.menu._rows) do if r:IsShown() then ce[#ce + 1] = r end end
+  local ce = openMenu(mv.buttons.category, "Category dropdown")
+  check(ce[1] and ce[1].txt:GetText() == "All categories", "Category should open with a choice, not a title")
+  check(PG.menu:GetBottom() >= 0 and PG.menu:GetTop() <= UIParent:GetHeight(), "Category menu must stay on-screen")
   click(menuEntry(ce, "Consumables"), "Consumables category"); tickSeconds(0.2)
   local cons = items()
   check(mv.cat == 0 and sset.marketCat == 0, "the category was not saved")

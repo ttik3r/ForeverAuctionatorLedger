@@ -30,18 +30,37 @@ local function setTitle(f, text)
 end
 
 -- Portrait/plaque (or flat chrome) per the theme, window height and the view's insets to match (Skin.Metric:
--- winTop, winPad, winBottom). Runs at build and again whenever the skin changes.
+-- winTop, winPad, winBottom). The view starts right under the title bar; with the portrait shown its nav tabs
+-- start right of the medallion instead. The Goblinomics switch sits in the title bar, left of the close button.
+-- Runs at build and again whenever the skin changes.
+local PORTRAIT_RIGHT = 56 -- the medallion's right edge, from the window's left edge
 local function layout(f)
   local S = UI.Skin
   local portrait = S.DecorateWindow(f)
-  local top = S.Metric("winTop") or (portrait and 62 or 30) -- room for the portrait medallion
+  local top = S.Metric("winTop") or 28
   local pad = S.Metric("winPad")
-  f:SetSize(960, 530 + top)
+  f:SetSize(960, 560 + top)
   setTitle(f, f.titleText or "Forever Auctionator Ledger")
   if f.view then
     f.view.frame:ClearAllPoints()
     f.view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -top)
     f.view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, S.Metric("winBottom"))
+    f.view:SetNavInset(portrait and math.max(0, PORTRAIT_RIGHT - pad) or 0)
+  end
+  local gob = f.gob
+  if gob then
+    local fc = f.flatChrome
+    local close = (fc and fc.close:IsShown() and fc.close) or f.CloseButton
+    gob:ClearAllPoints()
+    if close then gob:SetPoint("RIGHT", close, "LEFT", -8, 0)
+    else gob:SetPoint("TOPRIGHT", f, "TOPRIGHT", -32, -4) end
+    -- above the frame's own chrome (NineSlice border, title bar), which sits on child frames
+    local lvl = f:GetFrameLevel()
+    for _, k in ipairs({ "NineSlice", "TitleContainer", "PortraitContainer", "CloseButton", "Bg", "TopTileStreaks" }) do
+      local c = f[k]
+      if c and c.GetFrameLevel then lvl = math.max(lvl, c:GetFrameLevel()) end
+    end
+    gob:SetFrameLevel(lvl + 5)
   end
 end
 
@@ -76,7 +95,10 @@ local function create()
   if close then close:SetScript("OnClick", function() f:Hide() end) end
   if f.Inset then f.Inset:Hide() end -- the pages draw their own dark panels
 
-  local view = UI.CreateLedgerView(f, { onTitle = function(t) setTitle(f, t) end })
+  local view = UI.CreateLedgerView(f, {
+    onTitle = function(t) setTitle(f, t) end,
+    placeMode = function(gob) gob:SetParent(f); f.gob = gob end,
+  })
   f.view = view
   layout(f)
   UI.Skin.OnSkin(function() layout(f) end)

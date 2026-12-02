@@ -41,10 +41,11 @@ function S.Apply(name)
 end
 
 -- ## Layout metrics -------------------------------------------------------------
--- The stock sizes; a theme's `layout` table overrides any of them (UI/Themes.lua). winTop nil: the window
--- leaves room for the portrait when the theme shows one. rowH nil: list rows keep their own heights.
+-- The stock sizes; a theme's `layout` table overrides any of them (UI/Themes.lua). winTop nil: the view starts
+-- right under the title bar (the nav tabs step right of the portrait when the theme shows one). rowH nil: list
+-- rows keep their own heights.
 S.LAYOUT = {
-  winPad = 12, winBottom = 12, titleH = 24, navH = 32, navGap = 8, tabPad = 28,
+  winPad = 6, winBottom = 6, titleH = 24, navH = 32, navGap = 6, tabPad = 28,
   headerH = 24, kpiH = 74,
 }
 
@@ -879,11 +880,12 @@ function S.FitWidth(b, minW, pad)
   return b
 end
 
--- Flow toolbar: the one layout for a row of buttons that may not fit its width (Goldmaking's sub-tabs, the Stats
--- groups, the nav's time range, the Auction House panel's tabs).
---   flow = S.Flow(host, { gap = 4, rowGap = 4, maxLines = 2, title = "Mode", moreLabel = "More" })
+-- Flow toolbar: the one layout for a row of buttons that may not fit its width (Goldmaking's sub-tabs, the nav's
+-- time range, the Auction House panel's tabs, the Market filter block). Its More menu has no title row.
+--   flow = S.Flow(host, { gap = 4, rowGap = 4, maxLines = 2, moreLabel = "More" })
 --   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Plan", selected = fn() -> bool
---                         (a radio entry in the menu) , pick = fn() (the menu entry's action) }
+--                         (a radio entry in the menu) , pick = fn() (the menu entry's action), order = number (optional:
+--                         the menu lists entries by it, folded and extra together) }
 --   flow:Fit(width, o)    lays the buttons out from the host's top left (o.x, o.y; o.align = "right" to end at the
 --                         right edge) and returns the height used. Buttons that do not fit wrap onto the next line, up
 --                         to maxLines; what does not fit even then folds into the flow.more button, whose menu lists
@@ -909,13 +911,14 @@ function S.Flow(host, opts)
   function flow:Set(items) self.items = items end
 
   function flow:OpenMenu(owner)
+    local list = {}
+    for _, e in ipairs(self.hidden) do list[#list + 1] = e end
+    for _, e in ipairs(self.extra) do list[#list + 1] = e end
+    if list[1] and list[1].order then table.sort(list, function(a, b) return a.order < b.order end) end
     UI.OpenMenu(owner, function(_, root)
-      if opts.title then root:CreateTitle(opts.title) end
-      local function entry(e)
+      for _, e in ipairs(list) do
         if e.selected then root:CreateRadio(e.label, e.selected, e.pick) else root:CreateButton(e.label, e.pick) end
       end
-      for _, e in ipairs(self.hidden) do entry(e) end
-      for _, e in ipairs(self.extra) do entry(e) end
     end)
   end
 

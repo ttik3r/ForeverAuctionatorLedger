@@ -71,7 +71,7 @@ function UI.CreateSniperPage(parent, ctx)
   create:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
   page.createButton = create
   local modes, items = {}, {}
-  local flow = S.Flow(bar, { gap = 4, rowGap = S.Compact("gap"), maxLines = 2, title = "Goldmaking", btnH = BTN_H })
+  local flow = S.Flow(bar, { gap = 4, rowGap = S.Compact("gap"), maxLines = 2, btnH = BTN_H })
   for _, m in ipairs(MODES) do
     local b = S.FitWidth(S.Button(bar, m[2], m[3] or 70, BTN_H, function() page.focus = nil; page:SetMode(m[1]) end), m[3] or 70)
     modes[m[1]] = b
@@ -347,7 +347,6 @@ function UI.CreateSniperPage(parent, ctx)
   end
   local function openPct(e, owner)
     UI.OpenMenu(owner, function(_, root)
-      root:CreateTitle("Buy at or below, % of value")
       for _, p in ipairs(PCT_CHOICES) do
         root:CreateRadio(string.format("%.0f%%", p * 100),
           function() return e.mode ~= "max" and math.abs((e.pct or 0) - p) < 0.001 end,

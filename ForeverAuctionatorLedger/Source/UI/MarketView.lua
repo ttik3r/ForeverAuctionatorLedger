@@ -151,21 +151,25 @@ function UI.CreateMarketView(parent, ctx)
   end)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
 
-  local block = CreateFrame("Frame", nil, left) -- the buttons and checks under the list
+  -- The block under the list: the group buttons, the category dropdown on a line of its own (full width, names
+  -- the chosen category), then the Owned and Sold before checks.
+  local block = CreateFrame("Frame", nil, left)
   block:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 8, 8)
   block:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 8)
-  local newBtn = S.FitWidth(S.Button(block, "New group", 70, nil, function() mv:NewGroup() end), 70)
-  local renBtn = S.FitWidth(S.Button(block, "Rename", 60, nil, function() mv:RenameGroup() end), 60)
-  local delBtn = S.FitWidth(S.Button(block, "Delete", 56, nil, function() mv:DeleteGroup() end), 56)
-  local catBtn = S.FitWidth(S.Button(block, "Category", 80, nil, function(self) mv:CategoryMenu(self) end), 80)
+  local newBtn = S.FitWidth(S.Button(block, "New", 40, nil, function() mv:NewGroup() end), 40, 14)
+  local renBtn = S.FitWidth(S.Button(block, "Rename", 50, nil, function() mv:RenameGroup() end), 50, 14)
+  local delBtn = S.FitWidth(S.Button(block, "Delete", 46, nil, function() mv:DeleteGroup() end), 46, 14)
+  local catBtn = S.Button(block, "All categories v", 80, nil, function(self) mv:CategoryMenu(self) end)
   local ownedCheck = S.Check(block, "Owned", function(self)
     self:SetChecked(not self:GetChecked()); mv:SetFilter("fOwned", self:GetChecked())
   end)
   local soldCheck = S.Check(block, "Sold before", function(self)
     self:SetChecked(not self:GetChecked()); mv:SetFilter("fSold", self:GetChecked())
   end)
-  local blockFlow = S.Flow(block, { gap = 4, wrap = true })
-  blockFlow:Set({ { b = newBtn }, { b = renBtn }, { b = delBtn }, { b = catBtn }, { b = ownedCheck }, { b = soldCheck } })
+  local groupFlow = S.Flow(block, { gap = 4, wrap = true })
+  groupFlow:Set({ { b = newBtn }, { b = renBtn }, { b = delBtn } })
+  local checkFlow = S.Flow(block, { gap = 8, wrap = true })
+  checkFlow:Set({ { b = ownedCheck }, { b = soldCheck } })
   mv.buttons = { new = newBtn, rename = renBtn, delete = delBtn, category = catBtn, owned = ownedCheck, sold = soldCheck }
   local function hintOn(b, title, text)
     b:HookScript("OnEnter", function(self)
@@ -179,7 +183,7 @@ function UI.CreateMarketView(parent, ctx)
   end
   hintOn(ownedCheck, "Owned", "Only items you hold (bags, bank, mail or listed on the AH, any character).")
   hintOn(soldCheck, "Sold before", "Only items you have sold at least once.")
-  hintOn(catBtn, "Category", "Only items of one kind.")
+  hintOn(newBtn, "New group", "A new watch group.")
 
   local function categoryLabel()
     for _, c in ipairs(R.CATEGORIES) do if c[1] == mv.cat then return c[2] end end
@@ -193,10 +197,17 @@ function UI.CreateMarketView(parent, ctx)
     searchBox:SetHeight(sh)
     groupsLabel:ClearAllPoints()
     groupsLabel:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -(8 + sh + 10))
-    catBtn:SetLabel("Category: " .. (categoryLabel() or "Any"))
+    catBtn:SetLabel((categoryLabel() or "All categories") .. " v")
     renBtn:SetEnabled(self:EditableGroup() ~= nil)
     delBtn:SetEnabled(self:EditableGroup() ~= nil)
-    block:SetHeight(math.max(1, blockFlow:Fit(inner)))
+    local gap = 6
+    local y = groupFlow:Fit(inner) + gap
+    catBtn:SetWidth(inner)
+    catBtn:ClearAllPoints()
+    catBtn:SetPoint("TOPLEFT", block, "TOPLEFT", 0, -y)
+    y = y + catBtn:GetHeight() + gap
+    y = y + checkFlow:Fit(inner, { y = y })
+    block:SetHeight(math.max(1, y))
     local bh = block:GetHeight()
     local rh = S.RowH(ROW_H)
     if rh ~= rowH then rowH = rh; view:SetElementExtent(rh) end
@@ -269,8 +280,7 @@ function UI.CreateMarketView(parent, ctx)
   -- ## Menus -----------------------------------------------------------------------
   function mv:CategoryMenu(owner)
     UI.OpenMenu(owner, function(_, root)
-      root:CreateTitle("Category")
-      root:CreateRadio("Any", function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
+      root:CreateRadio("All categories", function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
       for _, c in ipairs(R.CATEGORIES) do
         root:CreateRadio(c[2], function() return self.cat == c[1] end, function() self:SetFilter("cat", c[1]) end)
       end
@@ -280,7 +290,6 @@ function UI.CreateMarketView(parent, ctx)
   -- The whole filters pane as one menu, for the narrow layout.
   function mv:FiltersMenu(owner)
     UI.OpenMenu(owner, function(_, root)
-      root:CreateTitle("Watch group")
       for _, g in ipairs(self.groupRows or {}) do
         root:CreateRadio(string.format("%s (%d)", g.name, g.count), function() return self:Group() == g.id end,
           function() self:SetGroup(g.id) end)
@@ -291,8 +300,7 @@ function UI.CreateMarketView(parent, ctx)
         root:CreateButton("Delete group...", function() self:DeleteGroup() end)
       end
       root:CreateDivider()
-      root:CreateTitle("Category")
-      root:CreateRadio("Any", function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
+      root:CreateRadio("All categories", function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
       for _, c in ipairs(R.CATEGORIES) do
         root:CreateRadio(c[2], function() return self.cat == c[1] end, function() self:SetFilter("cat", c[1]) end)
       end
