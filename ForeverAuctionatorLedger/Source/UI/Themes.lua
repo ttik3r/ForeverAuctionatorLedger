@@ -25,6 +25,8 @@
 --            winTop/winPad/winBottom (view inset in the window), titleH (flat title bar), navH/navGap/tabPad (nav bar),
 --            headerH (list header), kpiH (KPI tiles),
 --            rowH (list row height for a stock 28 px row: other rows scale with it, never below the text height),
+--   compact  optional dense sizes for the Goldmaking pages, read through Skin.Compact; missing keys keep Skin.COMPACT:
+--            barH (toolbar row), btnH (its buttons), gap (between stacked blocks), rowH (list row for a stock 28 px row)
 --   plaque   title plaque style (used when chrome.plaque): fill = { top, bottom } gradient, tex = { paths, tint }
 --            overlay, edge = "bevel" (light, dark, w) | "line" (border, w), trim = inner hairline colour,
 --            text = title colour, h = height
@@ -146,6 +148,7 @@ T.terminal = {
     winTop = 26, winPad = 6, winBottom = 6, titleH = 22, navH = 26, navGap = 4, tabPad = 20,
     headerH = 20, kpiH = 62, rowH = 20,
   },
+  compact = { barH = 24, btnH = 20, gap = 2, rowH = 20 },
   -- not shown (no plaque chrome); kept so code that reads theme.plaque always finds one
   plaque = { fill = { hex("17171e"), hex("111116") }, edge = "line", w = 1, border = hex("2a2b37"), text = hex(CYAN), h = 22 },
 }

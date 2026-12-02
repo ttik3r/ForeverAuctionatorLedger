@@ -30,7 +30,7 @@ end
 function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   local d = { rows = {} }
   local f = S.Panel(parent, { role = "main" })
-  f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+  f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
   f:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
   f:Hide()
   d.frame = f
@@ -226,6 +226,9 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     if bd.unitSell then
       bits[#bits + 1] = (bd.outQty > 1 and (bd.outQty .. " x ") or "") .. U.CoinsShort(bd.unitSell) .. " each, "
         .. (A.Crafting.SOURCE_LABEL[bd.sellSource] or bd.sellSource)
+    end
+    if bd.perHour then
+      bits[#bits + 1] = string.format("%s an hour at your pace of %.1f crafts an hour", U.CoinsShort(bd.perHour), bd.craftsPerHour)
     end
     if bd.deposit then bits[#bits + 1] = "deposit " .. U.CoinsShort(bd.deposit) .. " if posted for 24 h, back when it sells" end
     self.note:SetText(table.concat(bits, "; "))

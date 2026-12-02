@@ -34,7 +34,7 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
     { key = "age", title = "Price age", width = 64, align = "RIGHT", text = ageText },
   }
   local msg -- result of the last click, shown in the info line until the next refresh of the mode
-  local list = UI.CreateList(parent, cols, { sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
+  local list = UI.CreateList(parent, cols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = function(r) obj:Click(r) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
@@ -61,7 +61,7 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
         or ("Click: put it on the Auctionator shopping list \"" .. DD.LIST_NAME .. "\""), 0.5, 0.8, 1, true)
     end,
     emptyText = "No disenchantable gear with a price: Auctionator needs prices for the gear and its materials (scan or search them)" })
-  list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+  list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
   list.frame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
   list.frame:Hide()
   obj.list, obj.frame = list, list.frame
@@ -97,8 +97,11 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
       AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.profitable, #rows,
       A.Sniper.Ready() and "search the AH" or "add to a shopping list")
     if (st.loading or 0) > 0 then text = text .. string.format(" %d more %s loading.", st.loading, st.loading == 1 and "item is" or "items are") end
-    if msg then text = text .. "\n" .. msg; msg = nil end
-    return text
+    local short = string.format("Gear by profit if disenchanted, after the %.0f%% cut: %d of %d profitable. Click: %s.", U.Cut(ah) * 100,
+      st.profitable, #rows, A.Sniper.Ready() and "search the AH" or "add to a shopping list")
+    if (st.loading or 0) > 0 then short = short .. string.format(" %d more %s loading.", st.loading, st.loading == 1 and "item is" or "items are") end
+    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
+    return text, short
   end
 
   -- Items the list asked the server for arrive in bursts: one refresh REFRESH_DELAY after the first, while
@@ -110,8 +113,8 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
     local function go()
       refreshPending = false
       if obj.frame:IsVisible() and DD.InfoVersion() ~= obj.infoVersion then
-        local text = obj:Refresh()
-        if obj.onMessage then obj.onMessage(text) end
+        local text, short = obj:Refresh()
+        if obj.onMessage then obj.onMessage(text, short) end
       end
     end
     if C_Timer and C_Timer.After then C_Timer.After(obj.REFRESH_DELAY, go) else go() end

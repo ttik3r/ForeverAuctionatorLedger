@@ -1096,7 +1096,7 @@ for _, r in ipairs(dp.rows) do
   check(r.need and r.need == 20 - r.held - (r.listed or 0) and r.held + (r.listed or 0) < 20, "restock row without a missing quantity")
   check(r.value and r.current <= r.value * A.Restock.Below(A.DB.Get().settings) + 1, "restock row is not at or below its market value")
 end
-check(visibleTexts():find("Stock on hand", 1, true) and visibleTexts():find("market value", 1, true), "sniper page does not state the stock value and the market value basis")
+check((dp.infoFull or ""):find("Stock on hand", 1, true) and visibleTexts():find("market value", 1, true), "sniper page does not state the stock value and the market value basis")
 do
   local create = visibleButton("Create shopping list")
   check(create and create:IsEnabled(), "Create shopping list should be enabled")
@@ -1487,15 +1487,15 @@ do
   local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
   Sk.ApplyTextSize(3)
   for _, size in ipairs({ { 820, 470 }, { 520, 470 } }) do
-    for _, skin in ipairs({ "stone", "terminal" }) do
+    for _, skin in ipairs({ "stone", "blizzard", "midnight", "terminal" }) do
       Sk.SetTheme(skin) -- sizes the window for the skin, so the small size comes after it
       win:SetSize(size[1], size[2])
-      for _, mode in ipairs({ "snipe", "restock", "crafts", "plan", "de", "vendor" }) do
+      for _, mode in ipairs({ "snipe", "restock", "crafts", "plan", "de", "vendor", "bags" }) do
         dp:SetMode(mode); tickSeconds(0.3)
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.modeMenu, dp.createButton, dp.addButton, dp.watchlistButton, dp.restockButton, dp.itemBox,
-          dp.scanButton, dp.riskyButton, dp.reserveBox, dp.minutesBox }
+          dp.scanButton, dp.riskyButton, dp.reserveBox, dp.minutesBox, dp.helpButton, dp.scanMsg, dp.scanSummary }
         for _, b in pairs(dp.modes) do frames[#frames + 1] = b end
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
@@ -1519,17 +1519,27 @@ do
             check(not overlaps(info, s.r), "sniper " .. where .. ": the info text overlaps " .. tostring(textOf(s.f)))
           end
         end
-        check(size[1] > 700 or not visible(dp.createButton) or (dp.modeMenu:IsShown() and not dp.modes.snipe:IsShown()),
-          "sniper " .. where .. ": the modes should collapse into the Mode menu")
+        if mode == "plan" then
+          check(visible(dp.helpButton) and #(dp.infoFull or "") > #(dp.info:GetText() or ""), "sniper " .. where .. ": the plan text should be one line with the full text in the (?) tooltip")
+        end
+        -- the header is one line: what the text box cannot show is in the (?) tooltip
+        check(dp.info:GetStringWidth() <= dp.info:GetWidth() + 1 or visible(dp.helpButton), "sniper " .. where .. ": the info line is cut off without a (?)")
+        check(dp.info:GetHeight() <= math.ceil(select(2, Sk.Fonts.small:GetFont()) or 11) + 6, "sniper " .. where .. ": the info is taller than one line")
+        check(size[1] > 700 or not visible(dp.createButton) or dp.flow.lines >= 2 or dp.modeMenu:IsShown(),
+          "sniper " .. where .. ": the modes should wrap onto a second line or fold into More")
       end
     end
   end
-  dp:SetMode("restock"); tickSeconds(0.2) -- 520 wide with Create shopping list: the Mode menu
-  local entries = openMenu(dp.modeMenu, "sniper Mode menu")
-  click(menuEntry(entries, "Plan"), "Mode menu Plan"); tickSeconds(0.2)
-  check(A.DB.Get().settings.goldTab == "plan" and dp.modeMenu:GetText() == "Mode: Plan", "the Mode menu did not switch to Plan")
+  -- 330 wide with Create shopping list at text 15: two lines are not enough, the rest folds into More
+  win:SetSize(330, 470); dp:SetMode("restock"); tickSeconds(0.3)
+  check(dp.modeMenu:IsShown() and #dp.flow.hidden > 0 and dp.flow.lines == 2, "the modes should fold into More when two lines do not fit")
+  local folded = dp.flow.hidden[#dp.flow.hidden]
+  check(not folded.b:IsShown(), "a folded mode button is still shown")
+  local entries = openMenu(dp.modeMenu, "sniper More menu")
+  click(menuEntry(entries, folded.label), "More menu " .. folded.label); tickSeconds(0.2)
+  check(A.DB.Get().settings.goldTab ~= "restock", "the More menu did not switch the tab")
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); dp:SetMode("restock"); tickSeconds(0.3)
-  check(dp.modes.snipe:IsShown() and not dp.modeMenu:IsShown(), "the mode buttons should come back at the normal size")
+  check(dp.modes.snipe:IsShown() and not dp.modeMenu:IsShown() and dp.flow.lines == 1, "the mode buttons should come back at the normal size")
   checkNoErrors("sniper large text restore")
 end
 
@@ -1625,19 +1635,19 @@ do
             end
           end
           check(listed() == expect(g.key, true), "stats " .. where .. ": the group list is wrong: " .. listed())
-          local anyTab = false
-          for _, t in pairs(sp.tabs) do if visible(t) then anyTab = true end end
-          check(anyTab ~= sp.groupMenu:IsShown(), "stats " .. where .. ": the tabs and the Group menu should exclude each other")
         end
       end
-      check(size[1] > 700 or sp.groupMenu:IsShown(), "stats " .. skin .. " " .. size[1] .. ": the tabs should fold into the Group menu")
-      check(size[1] < 700 or not sp.groupMenu:IsShown(), "stats " .. skin .. " " .. size[1] .. ": the tabs should fit at 820 wide")
+      check(size[1] > 700 or sp.flow.lines >= 2 or sp.groupMenu:IsShown(), "stats " .. skin .. " " .. size[1] .. ": the tabs should wrap or fold into More")
+      check(size[1] < 700 or (sp.flow.lines == 1 and not sp.groupMenu:IsShown()), "stats " .. skin .. " " .. size[1] .. ": the tabs should fit on one line at 820 wide")
     end
   end
+  win:SetSize(170, 470); tickSeconds(0.3)
   sp:Select("money"); tickSeconds(0.2)
-  local entries = openMenu(sp.groupMenu, "stats Group menu")
-  click(menuEntry(entries, "Selling"), "Group menu Selling"); tickSeconds(0.2)
-  check(sp.group == "selling" and sp.section == "results" and sp.groupMenu:GetText() == "Group: Selling", "the Group menu did not open Selling")
+  check(sp.groupMenu:IsShown() and #sp.flow.hidden > 0, "stats: the tabs should fold into More when two lines do not fit")
+  local entries = openMenu(sp.groupMenu, "stats More menu")
+  local hid = sp.flow.hidden[1]
+  click(menuEntry(entries, hid.label), "More menu " .. hid.label); tickSeconds(0.2)
+  check(sp.group == hid.group.key, "the More menu did not open " .. hid.label)
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
   check(not sp.groupMenu:IsShown() and visible(sp.tabs.selling), "the tabs should come back at the normal size")
 
@@ -2797,6 +2807,139 @@ do
     end
     PG.setMode("normal"); tickSeconds(0.5)
   end
+  A.Mode.Set(bootPro); tickSeconds(0.1)
+end
+-- Skin.Flow: one line when the buttons fit, a second line when they do not, the More menu when two lines do not
+-- hold them (five 60 px buttons, 4 px gaps), at three widths, at text 15 and in every skin.
+do
+  local Sk = A.UI.Skin
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local host = CreateFrame("Frame", nil, UIParent)
+  host:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  host:SetFrameStrata("TOOLTIP")
+  host:SetHeight(120)
+  local items, picked = {}, nil
+  local flow = Sk.Flow(host, { gap = 4, rowGap = 3, maxLines = 2, title = "Test", btnH = 22 })
+  for i = 1, 5 do
+    local b = Sk.Button(host, "B" .. i, 60, 22, function() picked = i end)
+    b.fit = nil
+    items[i] = { b = b, label = "Item " .. i, selected = function() return i == 5 end, pick = function() picked = i end }
+  end
+  flow:Set(items)
+  Sk.ApplyTextSize(3)
+  for _, skin in ipairs({ "stone", "blizzard", "midnight", "terminal" }) do
+    Sk.SetTheme(skin); tickSeconds(0.1)
+    local moreW = flow.more:GetWidth()
+    for _, case in ipairs({ { 330, 1, 0 }, { 250, 2, 0 }, { 150, 2, 2 }, { 40, 1, 5 } }) do
+      local width, lines, hidden = case[1], case[2], case[3]
+      host:SetWidth(width)
+      for _, it in ipairs(items) do it.b:SetWidth(60) end
+      local h = flow:Fit(width)
+      local where = "flow " .. skin .. " at " .. width
+      check(flow.lines == lines, where .. ": expected " .. lines .. " line(s), got " .. flow.lines)
+      check(#flow.hidden == hidden, where .. ": expected " .. hidden .. " folded, got " .. #flow.hidden)
+      check(flow.more:IsShown() == (hidden > 0), where .. ": the More button should be shown only when something is folded")
+      check(h >= 22 and (lines == 1 or h >= 2 * 22 + 3), where .. ": the height does not cover the lines")
+      local shown = {}
+      for i, it in ipairs(items) do
+        check(it.b:IsShown() == (i <= #items - hidden), where .. ": button " .. i .. " has the wrong visibility")
+        if it.b:IsShown() then shown[#shown + 1] = it.b end
+      end
+      if flow.more:IsShown() then shown[#shown + 1] = flow.more end
+      local hr = rect(host)
+      for i, a in ipairs(shown) do
+        local ra = rect(a)
+        check(ra and ra[1] >= hr[1] - 0.5 and (ra[3] <= hr[3] + 0.5 or width < moreW + 4), where .. ": a button leaves the bar")
+        for j = i + 1, #shown do
+          local rb = rect(shown[j])
+          check(not (ra and rb and overlaps(ra, rb)), where .. ": two buttons overlap")
+        end
+      end
+      check(hidden == 0 or not flow.more:GetText():find("Item"), where .. ": the More button keeps its label")
+      if hidden > 0 and width > 100 then
+        local entries = openMenu(flow.more, where .. " More")
+        for k = #items - hidden + 1, #items do check(menuEntry(entries, "Item " .. k), where .. ": Item " .. k .. " is not in the More menu") end
+        check(not menuEntry(entries, "Item 1"), where .. ": a shown button is in the More menu")
+        click(menuEntry(entries, "Item 4"), "More menu Item 4")
+        check(picked == 4, where .. ": the More entry did not run its action"); picked = nil
+      end
+      -- a reserved end (a primary action beside the buttons) is kept free on the first line
+      if width == 330 then
+        flow:Fit(width, { reserve = 40 })
+        check(flow.lines == 2 and #flow.hidden == 0, where .. ": a 40 px reserve should wrap the fifth button")
+        local first = rect(items[1].b)
+        local last = rect(items[4].b)
+        check(last[3] <= rect(host)[3] - 40 + 0.5, where .. ": the first line runs into the reserved end")
+        flow:Fit(width)
+      end
+    end
+  end
+  host:Hide()
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); tickSeconds(0.2)
+  checkNoErrors("flow toolbar")
+end
+-- Auction House panel at its smallest (a short AH window, Goblinomics on, a post hint showing) and text 15: the
+-- header, the tabs and the texts stay inside the panel and never overlap or clip, in every skin.
+do
+  local Sk = A.UI.Skin
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
+  A.Mode.Set(true); tickSeconds(0.2)
+  PG.setMode("ah"); tickSeconds(1)
+  local panel, ahf = A.UI.AHPanelFrame(), AuctionHouseFrame
+  check(panel and panel:IsShown() and ahf, "AH panel not shown for the compact checks")
+  if panel and ahf then
+    local h0 = select(2, ahf:GetSize())
+    Sk.ApplyTextSize(3)
+    ahf:SetHeight(420)
+    local item = PG.data and PG.data.items and PG.data.items[1]
+    A.UI.AHPanelSelect(item and item.id or 6948)
+    for _, skin in ipairs({ "stone", "blizzard", "midnight", "terminal" }) do
+      Sk.SetTheme(skin); tickSeconds(0.3)
+      for _, tabKey in ipairs({ 1, 2, 3 }) do
+        click(panel.tabs[tabKey], "AH panel tab " .. tabKey); tickSeconds(0.3)
+        local where = "AH panel " .. skin .. " tab " .. tabKey
+        checkNoErrors(where)
+        local pr = rect(panel)
+        local boxes = { { "Goblinomics", panel.gob }, { "today", panel.today }, { "on the AH", panel.onAH }, { "rule", panel.rule },
+          { "open button", panel.open }, { "tab bar", panel.tabBar } }
+        if panel.TitleText then table.insert(boxes, 1, { "title", panel.TitleText }) end
+        for _, t in ipairs(panel.tabs) do if t:IsShown() then boxes[#boxes + 1] = { "tab " .. t.text, t } end end
+        if panel.hint:IsShown() then boxes[#boxes + 1] = { "hint", panel.hint } end
+        if panel.advice:IsShown() then boxes[#boxes + 1] = { "advice", panel.advice } end
+        if panel.list:IsShown() then boxes[#boxes + 1] = { "list", panel.list } end
+        local shown = {}
+        for _, b in ipairs(boxes) do
+          local r = rect(b[2])
+          if os.getenv("AHDBG") and skin == "stone" and tabKey == 1 then say(b[1], r and r[1], r and r[2], r and r[3], r and r[4]) end
+          check(r and inside(r, pr, 1), where .. ": " .. b[1] .. " leaves the panel")
+          shown[#shown + 1] = { b[1], r, b[2] }
+        end
+        for i = 1, #shown do
+          for j = i + 1, #shown do
+            local a, b = shown[i], shown[j]
+            -- the tab bar holds the tabs and the list sits below it; the rule is a hairline between texts
+            local nested = (a[1] == "tab bar" and b[1]:find("^tab ")) or (b[1] == "tab bar" and a[1]:find("^tab "))
+            check(nested or not (a[2] and b[2] and overlaps(a[2], b[2])), where .. ": " .. a[1] .. " overlaps " .. b[1])
+          end
+        end
+        for _, fsName in ipairs({ "today", "onAH" }) do
+          local fs = panel[fsName]
+          check(fs:GetStringWidth() <= fs:GetWidth() + 0.5, where .. ": " .. fsName .. " text is clipped")
+        end
+        for _, t in ipairs(panel.tabs) do
+          if t:IsShown() then check(t.label:GetStringWidth() <= t:GetWidth() - 4, where .. ": tab " .. t.text .. " label is clipped") end
+        end
+        check(panel.gob.fs:GetStringWidth() + 24 <= panel.gob:GetWidth() + 1, where .. ": the Goblinomics label is clipped")
+        check(panel.gob:GetHeight() >= math.ceil(select(2, panel.gob.fs:GetFont()) or 11), where .. ": the Goblinomics switch is too short for its text")
+      end
+    end
+    click(panel.tabs[1], "AH panel Recent"); A.UI.AHPanelSelect(nil)
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); ahf:SetHeight(h0); tickSeconds(0.3)
+  end
+  PG.setMode("normal"); tickSeconds(0.5)
   A.Mode.Set(bootPro); tickSeconds(0.1)
 end
 -- Goldmaking page (AHL-87): seven sub-tabs, no Sniper tab, slash names, no overlaps at text 15 in 820x470

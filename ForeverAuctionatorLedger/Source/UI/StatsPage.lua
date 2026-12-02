@@ -113,34 +113,24 @@ function UI.CreateStatsPage(parent, ctx)
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
-  -- ## Top: group tabs. Buttons grow with their labels (Skin.FitWidth); when they do not fit the width they
-  -- fold into one menu button, as the Sniper mode buttons do.
+  -- ## Top: group tabs (Skin.Flow). Buttons grow with their labels (Skin.FitWidth); a row that is too narrow wraps
+  -- onto a second line and folds into the More menu when two lines are not enough.
   local tabbar = CreateFrame("Frame", nil, f)
   tabbar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   tabbar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   tabbar:SetHeight(S.RowH(TAB_H))
   page.tabs = {}
-  local tabOrder = {}
+  local function groupShown(g) return not g.pro or A.Mode.Pro() end
+  local flow = S.Flow(tabbar, { gap = 4, rowGap = S.Compact("gap"), maxLines = 2, title = "Stats group" })
+  local tabItems = {}
   for _, g in ipairs(ST.GROUPS) do
     local b = S.FitWidth(S.Button(tabbar, g.label, 70, 24, function() page:SelectGroup(g.key) end), 70)
     b.group = g
     page.tabs[g.key] = b
-    tabOrder[#tabOrder + 1] = b
+    tabItems[#tabItems + 1] = { b = b, group = g, label = g.label, selected = function() return page.group == g.key end,
+      pick = function() page:SelectGroup(g.key) end }
   end
-  local function groupShown(g) return not g.pro or A.Mode.Pro() end
-  local groupMenu = S.FitWidth(S.Button(tabbar, "Group", 90, 24, function(self)
-    UI.OpenMenu(self, function(_, root)
-      root:CreateTitle("Stats group")
-      for _, g in ipairs(ST.GROUPS) do
-        if groupShown(g) then
-          root:CreateRadio(g.label, function() return page.group == g.key end, function() page:SelectGroup(g.key) end)
-        end
-      end
-    end)
-  end), 90)
-  groupMenu:SetPoint("LEFT", tabbar, "LEFT", 0, 0)
-  groupMenu:Hide()
-  page.groupMenu = groupMenu
+  page.flow, page.groupMenu = flow, flow.more
   page.group = ST.GroupOf(ST.DEFAULT_SECTION)
 
   -- ## Left: the open group's reports (tone 2) ---------------------------------
@@ -195,36 +185,22 @@ function UI.CreateStatsPage(parent, ctx)
     S.SetColor(sep, C.rowline)
   end
 
-  -- Tab bar: all the tabs in a row, or the one menu button when they do not fit. Also sets the bar's height
-  -- (Skin.RowH) and puts the report list below it.
+  -- Tab bar: the flow of tabs (the pro groups only in Goblinomics mode). Sets the bar's height and puts the report
+  -- list below it.
   function page:ArrangeTabs()
     if self.arranging then return end
     self.arranging = true
-    local barH = S.RowH(TAB_H)
+    local items = {}
+    for _, it in ipairs(tabItems) do
+      if groupShown(it.group) then items[#items + 1] = it else it.b:Hide() end
+    end
+    flow:Set(items)
+    local barH = math.max(S.RowH(TAB_H), flow:Fit(tabbar:GetWidth() or 0))
     if math.abs((tabbar:GetHeight() or 0) - barH) > 0.5 then tabbar:SetHeight(barH) end
     left:ClearAllPoints()
     left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(barH + 4))
     left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
-    local W = tabbar:GetWidth() or 0
-    if W <= 0 then W = math.huge end -- not laid out yet: the wide layout, fitted again on OnSizeChanged
-    local shown, total = {}, 0
-    for _, b in ipairs(tabOrder) do
-      if groupShown(b.group) then shown[#shown + 1] = b; total = total + b:GetWidth() + 4 end
-      b:Hide()
-      b:SetHeight(math.min(24, barH))
-    end
-    local collapsed = total - 4 > W
-    local prev
-    for _, b in ipairs(shown) do
-      b:ClearAllPoints()
-      if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", tabbar, "LEFT", 0, 0) end
-      b:SetShown(not collapsed)
-      prev = b
-    end
-    groupMenu:SetHeight(math.min(24, barH))
-    groupMenu:SetShown(collapsed)
     for g, b in pairs(self.tabs) do b:SetSelected(g == self.group) end
-    for _, g in ipairs(ST.GROUPS) do if g.key == self.group then groupMenu:SetLabel("Group: " .. g.label) end end
     self.arranging = false
   end
   tabbar:SetScript("OnSizeChanged", function() page:ArrangeTabs() end)
