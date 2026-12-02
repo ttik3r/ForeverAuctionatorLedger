@@ -8,7 +8,8 @@
 -- hint, price points from your own outcomes (Ledger/PriceCurve.lua; settings.priceAdvice): market, one
 -- undercut step and your best band, each with its sell chance and expected net per posting. A Bags
 -- tab lists the bag sell advisor (Ledger/SellAdvisor.lua: each bag item grouped by its best way to sell,
--- AH, vendor or disenchant, with totals; built in batches, rebuilt debounced on bag changes while shown).
+-- AH, vendor or disenchant, with totals; built in batches, rebuilt debounced on bag changes while shown; the
+-- list itself is UI/BagsList.lua, shared with Goldmaking > Bags).
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -18,7 +19,6 @@ local Q, U = A.Query, A.Util
 local PANEL_W, GAP = 250, 0
 local MAX_ROWS, ROW_H = 30, 30
 local BTN_H = 22
-local BAG_ROW_H, BAG_TOP, BAG_BOTTOM, MAX_BAG_ROWS = 20, 20, 30, 40
 
 -- Blizzard-style colours, fixed so the panel reads like the Auction House whatever the addon skin.
 local KIND = {
@@ -31,7 +31,6 @@ local panel, failed
 local dismissed, hooked = false, false
 local selected -- { itemID, link } of the item being posted
 local tab = "recent" -- "recent" | "undercut" | "bags"
-local renderBags
 
 local function ahFrame() return type(AuctionHouseFrame) == "table" and AuctionHouseFrame or nil end
 
@@ -196,64 +195,12 @@ local function build()
   f.empty:SetWordWrap(true)
   f.empty:SetText("No activity recorded yet")
 
-  -- Bags tab: group headers and item rows from SellAdvisor's last pass, mouse wheel scrolls.
-  local bags = CreateFrame("Frame", nil, f)
-  bags:SetAllPoints(f.list)
-  bags:Hide()
-  bags.rows = {}
-  bags:EnableMouseWheel(true)
-  bags:SetScript("OnMouseWheel", function(_, delta)
-    f.bagOffset = math.max(0, (f.bagOffset or 0) - delta * 3)
-    renderBags(f)
-  end)
-  bags.total = fs(bags, "GameFontHighlightSmall", "LEFT")
-  bags.total:SetPoint("TOPLEFT", bags, "TOPLEFT", 6, -4)
-  bags.total:SetPoint("RIGHT", bags, "RIGHT", -6, 0)
-  bags.note = fs(bags, "GameFontDisableSmall", "LEFT")
-  bags.note:SetPoint("BOTTOMLEFT", bags, "BOTTOMLEFT", 6, 2)
-  bags.note:SetPoint("RIGHT", bags, "RIGHT", -6, 0)
-  bags.note:SetWordWrap(true)
+  -- Bags tab: the shared bags list (UI/BagsList.lua, also Goldmaking > Bags), in the panel's Blizzard fonts.
+  local bags = UI.CreateBagsList(f, { font = "GameFontHighlightSmall", dimFont = "GameFontDisableSmall" })
+  bags.frame:SetAllPoints(f.list)
+  bags.frame:Hide()
   f.bags = bags
   return f
-end
-
-local function bagRow(bags, i)
-  local r = CreateFrame("Button", nil, bags)
-  r:SetHeight(BAG_ROW_H)
-  r:SetPoint("TOPLEFT", bags, "TOPLEFT", 0, -BAG_TOP - (i - 1) * BAG_ROW_H)
-  r:SetPoint("TOPRIGHT", bags, "TOPRIGHT", 0, -BAG_TOP - (i - 1) * BAG_ROW_H)
-  r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-  r.icon = S.Icon(r, 16)
-  r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
-  r.amount = fs(r, "GameFontHighlightSmall", "RIGHT")
-  r.amount:SetPoint("RIGHT", r, "RIGHT", -6, 0)
-  r.name = fs(r, "GameFontHighlightSmall", "LEFT")
-  r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
-  r.name:SetPoint("RIGHT", r.amount, "LEFT", -4, 0)
-  r.name:SetWordWrap(false)
-  r:SetScript("OnClick", function(self)
-    local it = self.e and self.e.it
-    if it and it.itemID then UI.OpenItem(it.itemID) end
-  end)
-  r:SetScript("OnEnter", function(self)
-    local it = self.e and self.e.it
-    if not (it and GameTooltip) then return end
-    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    local shown = it.bag and GameTooltip.SetBagItem and pcall(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
-    if not shown then shown = it.link and pcall(GameTooltip.SetHyperlink, GameTooltip, it.link) end
-    if not shown then GameTooltip:SetText(self.e.name or "?") end
-    local v = it.verdict
-    GameTooltip:AddLine(string.format("%s x%d: %s", A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), 1, 0.82, 0)
-    if v.runner then
-      GameTooltip:AddLine(string.format("+%s over %s", U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), 0.7, 0.7, 0.7)
-    end
-    if v.inexact then GameTooltip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
-    GameTooltip:AddLine("Click to open in the Ledger", 0.7, 0.7, 0.7)
-    GameTooltip:Show()
-  end)
-  r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  bags.rows[i] = r
-  return r
 end
 
 local function money(v)
@@ -262,15 +209,7 @@ local function money(v)
   return RED .. U.CoinsShort(v) .. "|r"
 end
 
--- Name from the client cache when the record has none (uncached items fill in on GET_ITEM_INFO_RECEIVED).
-local function nameOf(e)
-  if e.itemName then return e.itemName end
-  if e.link then local n = U.NameFromLink and U.NameFromLink(e.link); if n then return n end end
-  if e.itemID and C_Item and C_Item.GetItemNameByID then
-    local ok, n = pcall(C_Item.GetItemNameByID, e.itemID)
-    if ok and n then return n end
-  end
-end
+local nameOf = UI.RecordItemName
 
 -- Ledger mode has no Bags tab and no price-advice bands; a selected Bags tab falls back to Recent.
 local function applyMode(f)
@@ -282,8 +221,8 @@ end
 
 local function render(f)
   f.list:SetShown(tab ~= "bags")
-  f.bags:SetShown(tab == "bags")
-  if tab == "bags" then return renderBags(f) end
+  f.bags.frame:SetShown(tab == "bags")
+  if tab == "bags" then return f.bags:Render() end
   local now = time()
   -- two-line rows: the theme may compact them (Skin.RowH) but not below two lines of small text
   local h = math.max(S.RowH(ROW_H), 26)
@@ -319,68 +258,6 @@ local function render(f)
   end
   f.empty:SetText(tab == "undercut" and "No open auctions recorded" or "No activity recorded yet")
   f.empty:SetShown(#f.events == 0)
-end
-
-local SKIP_LABEL = { soulbound = "soulbound", quest = "quest", openable = "openable" }
-
-renderBags = function(f)
-  local SA, b = A.SellAdvisor, f.bags
-  local R = SA.state.result
-  local entries = {}
-  for _, g in ipairs(R and R.groups or {}) do
-    entries[#entries + 1] = { g = g }
-    for _, it in ipairs(g.items) do
-      entries[#entries + 1] = { it = it }
-      if f.bagFocus and it.itemID == f.bagFocus then f.bagOffset, f.bagFocus = #entries - 1, nil end
-    end
-  end
-  local h = b:GetHeight() or 0
-  local n = h > 0 and math.floor((h - BAG_TOP - BAG_BOTTOM) / BAG_ROW_H) or 10
-  n = math.max(0, math.min(MAX_BAG_ROWS, n))
-  f.bagOffset = math.max(0, math.min(f.bagOffset or 0, #entries - n))
-  for i = 1, math.max(n, #b.rows) do
-    local e = i <= n and entries[i + f.bagOffset] or nil
-    local r = b.rows[i] or (e and bagRow(b, i))
-    if r then
-      r.e = e
-      r:SetShown(e ~= nil)
-      if e and e.g then
-        r.icon:Hide()
-        r.name:SetText(string.format("%s%s|r %s· %d|r", SA.COLOR[e.g.action], e.g.label, GREY, e.g.count))
-        r.amount:SetText("|cffffd100" .. U.CoinsShort(e.g.total) .. "|r")
-        r:EnableMouse(false)
-      elseif e then
-        local it = e.it
-        e.name = nameOf(it)
-        if it.itemID and not e.name and C_Item and C_Item.RequestLoadItemDataByID then
-          pcall(C_Item.RequestLoadItemDataByID, it.itemID)
-        end
-        r.icon:Show()
-        r.icon:Set(it.itemID or it.link, e.name)
-        r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " x" .. it.count .. "|r") or ""))
-        r.amount:SetText(S.InexactText(U.CoinsShort(it.total), it.verdict and it.verdict.inexact))
-        r:EnableMouse(true)
-      end
-    end
-  end
-  if SA.state.running and not R then
-    b.total:SetText(GREY .. "Reading bags...|r")
-  elseif not R then
-    b.total:SetText(GREY .. "Bags not read yet|r")
-  else
-    b.total:SetText(string.format("|cffffd100Bags|r  %s  %sat the best way each%s|r", U.CoinsShort(R.total), GREY,
-      R.ah == "blackwater" and ", Blackwater cut" or ""))
-  end
-  local parts = {}
-  if R then
-    for _, k in ipairs({ "soulbound", "quest", "openable" }) do
-      if (R.skipped[k] or 0) > 0 then parts[#parts + 1] = R.skipped[k] .. " " .. SKIP_LABEL[k] end
-    end
-    if #parts > 0 then parts = { "Skipped " .. table.concat(parts, ", ") } end
-    if R.unpriced > 0 then parts[#parts + 1] = R.unpriced .. " without a price" end
-    if #entries == 0 then table.insert(parts, 1, "Nothing to sell") end
-  end
-  b.note:SetText(table.concat(parts, GREY .. " · |r"))
 end
 
 local COLOR = { high = "|cff40ff40", medium = "|cffffd100", low = "|cffff8040", stale = "|cff9d9d9d" }
@@ -559,7 +436,7 @@ end
 function UI.AHPanelShowBags(itemID)
   if not (panel and panel:IsShown() and A.Mode.Pro()) then return false end
   tab = "bags"
-  panel.bagFocus = itemID
+  panel.bags:Focus(itemID)
   A.SellAdvisor.Scan()
   UI.RefreshAHPanel()
   return true
@@ -617,14 +494,4 @@ A.OnReady(function()
   end
   A.Events.Register("GET_ITEM_INFO_RECEIVED", throttled)
   A.Data.Subscribe(throttled)
-  -- Bags tab: rebuild once a burst of bag events or records settles; redraw when a pass finishes.
-  local function bagsChanged()
-    if panel and panel:IsShown() and tab == "bags" then A.SellAdvisor.Request() end
-  end
-  A.Events.Register("BAG_UPDATE", bagsChanged)
-  A.Events.Register("BAG_UPDATE_DELAYED", bagsChanged)
-  A.Data.Subscribe(bagsChanged)
-  A.SellAdvisor.Subscribe(function()
-    if panel and panel:IsShown() and tab == "bags" then renderBags(panel) end
-  end)
 end)
