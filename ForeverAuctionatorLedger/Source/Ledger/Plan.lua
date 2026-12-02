@@ -315,8 +315,10 @@ function P.FromRelist(items, ctx)
   return out
 end
 
--- Mail of the character's snapshot (MailExpiry: { s, f, n, m, x }) expiring after now and within days.
+-- Mail of the character's snapshot (MailExpiry: { s, f, n, m, x, k, i }) expiring after now and within days.
 -- ctx: { relisted = { [item name] = true } (expired-auction mail a relist action already takes), mins }.
+-- The match uses the stored kind and full item name (k, i); s is cut for display, so it is only parsed for
+-- snapshots taken before k and i were stored.
 function P.FromMail(mails, now, days, ctx)
   local out, mins, relisted = {}, ctx.mins or P.MINUTES, ctx.relisted or {}
   local limit = now + (days or 3) * DAY
@@ -324,8 +326,8 @@ function P.FromMail(mails, now, days, ctx)
   for _, m in ipairs(mails or {}) do
     local x, n, money = num(m.x), num(m.n) or 0, num(m.m) or 0
     if x and x > now and x <= limit and (n > 0 or money > 0) then
-      local kind, name
-      if Mail and Mail.ParseSubject and type(m.s) == "string" then kind, name = Mail.ParseSubject(m.s) end
+      local kind, name = m.k, m.i
+      if kind == nil and Mail and Mail.ParseSubject and type(m.s) == "string" then kind, name = Mail.ParseSubject(m.s) end
       if not ((kind == "expired" or kind == "cancelled") and name and relisted[name]) then
         local left = ME and ME.Left and ME.Left(x - now) or (math.floor((x - now) / 3600) .. "h")
         out[#out + 1] = { kind = "mail", itemName = m.s or "Mail", sender = m.f, qty = math.max(1, n), net = money, gold = 0,

@@ -187,8 +187,8 @@ function PC.Advise(inp)
 end
 
 -- Undercut regret over the range (Query.Filter arguments). Returns { under, above = { posts, sold, failed,
--- sellThrough }, gap (copper below market on the under-market sales), sales, units (sold under market), share,
--- givenUp, likely, enough }.
+-- sellThrough }, gap (copper below market on the under-market sales, after the cut of the posting's AH: the
+-- gold you would have kept), sales, units (sold under market), share, givenUp, likely, enough }.
 function PC.Regret(db, range, char, now, extra)
   local Q, AR = A.Query, A.Archive
   local start = Q.StartOf(range, now)
@@ -201,15 +201,15 @@ function PC.Regret(db, range, char, now, extra)
     if not (mkt and mkt > 0 and unit) then return nil end
     local s = unit < mkt and sides.under or sides.above
     if not s.seen[p] then s.seen[p] = true; s.posts = s.posts + 1 end
-    return s, mkt, unit
+    return s, mkt, unit, p
   end
   for _, sale in ipairs(Q.Filter(view.sales, range, char, now, extra)) do
-    local s, mkt, unit = sideOf(sale)
+    local s, mkt, unit, p = sideOf(sale)
     if s then
       local q = sale.qty or 0
       s.sold = s.sold + q
       if s == sides.under then
-        R.gap, R.sales, R.units = R.gap + (mkt - unit) * q, R.sales + 1, R.units + q
+        R.gap, R.sales, R.units = R.gap + (mkt - unit) * q * (1 - A.Util.Cut(p.ah)), R.sales + 1, R.units + q
       end
     end
   end
@@ -227,6 +227,7 @@ function PC.Regret(db, range, char, now, extra)
   local x, y = sides.under.sellThrough, sides.above.sellThrough
   R.share = (x and y and x > 0) and math.min(1, y / x) or 0
   R.givenUp = math.floor(R.gap * R.share + 0.5)
+  R.gap = math.floor(R.gap + 0.5)
   R.likely = math.floor(R.sales * R.share + 0.5)
   R.enough = sides.under.posts >= PC.REGRET_MIN_POSTS and sides.above.posts >= PC.REGRET_MIN_POSTS
   return R
