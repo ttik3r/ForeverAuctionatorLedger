@@ -148,6 +148,16 @@ for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end en
 check(lines > 20, "ledger chart and sparklines drew too few lines: " .. lines)
 checkNoErrors("ledger details")
 check(not t:find("Open your bags to record net worth", 1, true), "ledger net worth box should list characters when data exists")
+do -- profession cooldowns (AHL-68): listed in Details, hidden with none
+  local cdb = A.DB.Get()
+  cdb.cooldowns = { ["Smoke-Realm"] = { [9001] = { name = "Smoke Recipe", readyAt = time() + 7200 } } }
+  A.Data.Changed(); tickSeconds(0.3); checkNoErrors("cooldown rows")
+  local ct = visibleTexts()
+  check(ct:find("COOLDOWNS", 1, true) and ct:find("Smoke Recipe", 1, true), "Details should list the profession cooldown")
+  cdb.cooldowns = nil
+  A.Data.Changed(); tickSeconds(0.3); checkNoErrors("cooldown none")
+  check(not visibleTexts():find("COOLDOWNS", 1, true), "Details should hide the Cooldowns panel with no rows")
+end
 do -- empty state
   local db = A.DB.Get()
   local g, w = db.gold, db.worth
