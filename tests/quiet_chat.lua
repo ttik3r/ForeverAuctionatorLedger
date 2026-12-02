@@ -8,6 +8,19 @@ return function(A, eq, fresh, NOW)
   local s = A.DB.Get().settings
   eq(s.debug, false, "debug off by default")
 
+  -- a fresh save logging in prints nothing
+  printed = {}
+  A.Events.Dispatch("PLAYER_LOGIN")
+  eq(#printed, 0, "login on a fresh save prints nothing")
+
+  -- a recorded sale and a recorded purchase are silent with debug off
+  printed = {}
+  A.Match.RecordSale({ itemName = "Linen Cloth", qty = 1, gross = 100, cut = 5, depositBack = 0, buyer = "X", t = NOW })
+  eq(#printed, 0, "recorded sale prints nothing with debug off")
+  A.Purchase.Record({ itemName = "Linen Cloth", qty = 1, price = 50, seller = "Y", t = NOW })
+  eq(#printed, 0, "recorded purchase prints nothing with debug off")
+
+  -- A.Debug is silent while debug is off, prints while it is on
   printed = {}
   A.Debug("hidden line")
   eq(#printed, 0, "A.Debug silent while debug is off")
