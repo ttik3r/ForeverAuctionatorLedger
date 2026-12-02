@@ -197,6 +197,51 @@ local function handler(msg)
       end
       A.Print(string.format("raid prep: cost to fill %s. /ahl phase add|del|target|watch|list", A.Util.CoinsShort(T.cost)))
     end
+  elseif cmd == "group" then
+    local W, st = A.Watch, A.DB.Get().settings
+    local sub, rest = arg:match("^(%S*)%s*(.-)$")
+    -- the group named at the start of the text (longest name wins, case-insensitive) and the text after it
+    local function prefixGroup(text)
+      local lo, best, tail = text:lower(), nil, nil
+      for _, g in ipairs(W.Groups(st)) do
+        local n = g.name:lower()
+        if lo:sub(1, #n) == n and (#lo == #n or lo:sub(#n + 1, #n + 1) == " ") and (not best or #n > #best.name) then
+          best, tail = g, text:sub(#n + 1):match("^%s*(.-)$")
+        end
+      end
+      return best, tail
+    end
+    if sub == "" or sub == "list" then
+      local parts = {}
+      for _, g in ipairs(W.Groups(st)) do parts[#parts + 1] = string.format("%s %d", g.name, #g.items) end
+      A.Print("watch groups: " .. table.concat(parts, ", "))
+    elseif sub == "new" then
+      local id, err = W.Create(st, rest)
+      if id then A.Data.Changed(); A.Print("watch group " .. rest .. " created")
+      else A.Print("/ahl group new <name>: " .. err) end
+    elseif sub == "rename" then
+      local g, new = prefixGroup(rest)
+      if not g or new == "" then return A.Print("/ahl group rename <name> <new name>") end
+      local ok, err = W.Rename(st, g.id, new)
+      if ok then A.Data.Changed(); A.Print("watch group " .. g.name .. " renamed to " .. new)
+      else A.Print("/ahl group rename: " .. err) end
+    elseif sub == "delete" then
+      local id = W.Find(st, rest)
+      if not id then return A.Print("no watch group named " .. rest) end
+      local ok, err = W.Delete(st, id)
+      if ok then A.Data.Changed(); A.Print("watch group " .. rest .. " deleted; its items are in Ungrouped")
+      else A.Print("/ahl group delete: " .. err) end
+    elseif sub == "move" then
+      local item, group = rest:match("|Hitem:(%d+)[^|]*|h%[[^%]]*%]|h|r%s*(.*)$")
+      if not item then item, group = rest:match("^(%d+)%s+(.+)$") end
+      local id = group and W.Find(st, group)
+      if not id then return A.Print("/ahl group move <item link or itemID> <group>") end
+      local ok, err = W.Move(st, item, id)
+      if ok then A.Data.Changed(); A.Print("item " .. item .. " moved to " .. group)
+      else A.Print("/ahl group move: " .. err) end
+    else
+      A.Print("/ahl group [list|new|rename|delete|move]")
+    end
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased (a safety copy is kept: /ahl restore safety)")
     else A.Print("this erases all records. Type /ahl reset confirm") end
@@ -214,7 +259,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | ledger (desk) | activity | market | goldmaking (sniper, Goblinomics mode) | stats (open that page) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | ledger (desk) | activity | market | goldmaking (sniper, Goblinomics mode) | stats (open that page) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | group [list|new|rename|delete|move] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler

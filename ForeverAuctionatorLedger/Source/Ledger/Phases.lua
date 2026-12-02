@@ -218,16 +218,21 @@ function P.ShoppingSpecs(rows)
   return specs
 end
 
--- Pin every raid prep item to the watchlist (an empty saved list starts from the default list).
--- Returns how many were added.
+-- Raid prep items get their own watch group (created on first use). An empty watchlist starts from the
+-- default list. Returns how many items were added to the group.
+P.WATCH_GROUP = "Raid prep"
 function P.Watch(settings, db, now)
-  local M = A.Market
-  local list = M.Watchlist(settings, db, now)
-  local ungrouped, have, added = M.UngroupedItems(settings), {}, 0
-  if #M.WatchItems(settings) == 0 then for _, k in ipairs(list) do ungrouped[#ungrouped + 1] = k end end
-  for _, k in ipairs(list) do have[tostring(k)] = true end
+  local M, W = A.Market, A.Watch
+  if #W.All(settings) == 0 then
+    for _, k in ipairs(M.DefaultWatchlist(db, now, 10)) do W.Add(settings, k) end
+  end
+  local group = W.Find(settings, P.WATCH_GROUP) or W.Create(settings, P.WATCH_GROUP)
+  local added = 0
   for _, id in ipairs(P.RaidIDs()) do
-    if not have[tostring(id)] then ungrouped[#ungrouped + 1] = tostring(id); added = added + 1 end
+    if W.GroupOf(settings, tostring(id)) ~= group then
+      W.Add(settings, tostring(id), group)
+      added = added + 1
+    end
   end
   return added
 end
