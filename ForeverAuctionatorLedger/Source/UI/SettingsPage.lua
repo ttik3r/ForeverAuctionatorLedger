@@ -262,6 +262,8 @@ local function buildSections(add)
       function(v) st().mailExpiryDays = v end)
     b:check("Debug messages in chat (off keeps chat quiet; /ahl log lists the debug log either way)",
       function() return st().debug == true end, function(v) st().debug = v and true or false end)
+    b:check("Answer !pc price checks in chat (whispers, party and raid; /ahl pc on | off)",
+      function() return A.PriceCheck.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
   end)
 
   -- Integrations ----------------------------------------------------------------
