@@ -22,7 +22,7 @@ local function st() return A.DB.Get().settings end
 
 local Body = {}
 Body.__index = Body
-local function newBody(frame, page) return setmetatable({ f = frame, y = 0, reg = page.reg, refresh = page.refresh }, Body) end
+local function newBody(frame, page) return setmetatable({ f = frame, y = 0, page = page, reg = page.reg, refresh = page.refresh }, Body) end
 
 -- Wrapped text at the current row. Returns the font string; the row grows by its height.
 function Body:text(str, font, x, w, color)
@@ -141,6 +141,74 @@ function Body:segments(label, options, get, set)
     for key, b in pairs(btns) do b:SetSelected(key == cur) end
   end)
   self.y = self.y - math.max(32, lbl and (lbl:GetStringHeight() + 12) or 0)
+end
+
+-- One button per row that cycles through the options: a click goes to the next, a right-click to the previous,
+-- both wrap. The button shows the current option and is as wide as the widest label, so the column lines up;
+-- the row label sits on the left (bright when the option is on, dim when it is off: offKey) and the button
+-- in a right-aligned column, with a thin rule under the row.
+-- options = { {key=, label=}, ... }. Returns the button.
+function Body:cycle(label, options, get, set, offKey)
+  local rh = S.RowH(24)
+  local n = #options
+  local function index()
+    local cur = get()
+    for i, o in ipairs(options) do if o.key == cur then return i end end
+    return 1
+  end
+  local btn
+  btn = S.Button(self.f, options[1].label, 60, rh, function(_, mouse)
+    local i = index() + (mouse == "RightButton" and -1 or 1)
+    set(options[(i - 1) % n + 1].key)
+    self.refresh()
+  end)
+  btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  local function fit()
+    local w = 0
+    for _, o in ipairs(options) do
+      btn.fs:SetText(o.label)
+      w = math.max(w, (btn.fs.GetUnboundedStringWidth and btn.fs:GetUnboundedStringWidth() or btn.fs:GetStringWidth() or 0))
+    end
+    btn:SetWidth(math.ceil(w) + 24)
+    btn:SetText(options[index()].label)
+  end
+  fit()
+  S.OnTextSize(fit)
+  btn:SetPoint("TOPRIGHT", self.f, "TOPRIGHT", 0, self.y)
+  local lbl = S.Text(self.f, S.FONT, "LEFT")
+  lbl:SetWordWrap(false)
+  lbl:SetPoint("LEFT", self.f, "LEFT", 0, 0)
+  lbl:SetPoint("RIGHT", btn, "LEFT", -10, 0)
+  lbl:SetPoint("TOP", btn, "TOP", 0, 0)
+  lbl:SetPoint("BOTTOM", btn, "BOTTOM", 0, 0)
+  local rule = S.Divider(self.f, C.dim, 0.35)
+  rule:SetPoint("TOPLEFT", self.f, "TOPLEFT", 0, self.y - rh - 4)
+  rule:SetPoint("TOPRIGHT", self.f, "TOPRIGHT", 0, self.y - rh - 4)
+  lbl:SetText(label)
+  btn:SetScript("OnEnter", function(self_)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self_, "ANCHOR_RIGHT")
+    GameTooltip:SetText(label)
+    local cur = index()
+    for i, o in ipairs(options) do
+      if i == cur then GameTooltip:AddLine("> " .. o.label, C.gold[1], C.gold[2], C.gold[3])
+      else GameTooltip:AddLine("   " .. o.label, 0.8, 0.8, 0.8) end
+    end
+    GameTooltip:AddLine("Click: next. Right-click: previous.", 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+  end)
+  btn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  local function look()
+    local on = options[index()].key ~= offKey
+    btn:SetText(options[index()].label)
+    btn:SetSelected(on)
+    local c = on and C.text or C.dim
+    lbl:SetTextColor(c[1], c[2], c[3])
+  end
+  self.reg(look)
+  S.OnSkin(look)
+  self.y = self.y - rh - 9
+  return btn
 end
 
 function Body:button(label, onClick)
@@ -381,11 +449,12 @@ local function buildSections(add)
     b.y = b.y - 24
     local modes = {}
     for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
+    b.page.tipLines = {} -- the line buttons by key
     for _, line in ipairs(T.LINES) do
-      b:segments(line.label, modes, function() return T.Config().lines[line.key] end, function(mode)
+      b.page.tipLines[line.key] = b:cycle(line.label, modes, function() return T.Config().lines[line.key] end, function(mode)
         T.Config().lines[line.key] = mode
         IS.Invalidate()
-      end)
+      end, "off")
     end
   end)
 
