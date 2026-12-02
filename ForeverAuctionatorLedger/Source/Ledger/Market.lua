@@ -111,38 +111,18 @@ function M.DefaultWatchlist(db, now, n)
   return out
 end
 
--- The watchlist lives in groups: settings.watchGroups = { {id, name, items} } (DB.MigrateSettings keeps an
--- "ungrouped" one). Every reader that wants the pinned keys goes through WatchItems; writers go through
--- UngroupedItems (pins land there until groups can be managed).
+-- The watchlist lives in groups; Ledger/Watch.lua owns settings.watchGroups. Readers take the pinned keys
+-- from WatchItems; pins and groups change only through A.Watch.
 
--- Flat union of every group's keys, in group order, without duplicates. A new table each call.
+-- Flat union of every group's keys, in group order (A.Watch.All).
 function M.WatchItems(settings)
-  local out, seen = {}, {}
-  local groups = type(settings) == "table" and settings.watchGroups
-  if type(groups) ~= "table" then return out end
-  for _, g in ipairs(groups) do
-    if type(g) == "table" and type(g.items) == "table" then
-      for _, k in ipairs(g.items) do
-        local id = tostring(k)
-        if not seen[id] then seen[id] = true; out[#out + 1] = k end
-      end
-    end
-  end
-  return out
+  if type(settings) ~= "table" then return {} end
+  return A.Watch.All(settings)
 end
 
--- The item list of the Ungrouped group, created when missing. Edit it in place.
+-- Copy of the Ungrouped group's keys (A.Watch.Items).
 function M.UngroupedItems(settings)
-  if type(settings.watchGroups) ~= "table" then settings.watchGroups = {} end
-  for _, g in ipairs(settings.watchGroups) do
-    if type(g) == "table" and g.id == A.DB.UNGROUPED then
-      if type(g.items) ~= "table" then g.items = {} end
-      return g.items
-    end
-  end
-  local g = { id = A.DB.UNGROUPED, name = "Ungrouped", items = {} }
-  table.insert(settings.watchGroups, 1, g)
-  return g.items
+  return A.Watch.Items(settings, A.Watch.UNGROUPED)
 end
 
 -- Saved watchlist (flat), or the default when nothing is pinned.
@@ -152,25 +132,14 @@ function M.Watchlist(settings, db, now)
   return M.DefaultWatchlist(db, now, 10), true
 end
 
--- Pin or unpin key. An empty saved list starts from the default list. Returns true if now pinned.
+-- Pin or unpin key. An empty watchlist starts from the default list. Returns true if now pinned.
 function M.TogglePin(settings, key, db, now)
-  local w = M.WatchItems(settings)
-  local ungrouped = M.UngroupedItems(settings)
-  if #w == 0 then
-    w = M.DefaultWatchlist(db, now, 10)
-    for _, k in ipairs(w) do ungrouped[#ungrouped + 1] = k end
+  local W = A.Watch
+  if #W.All(settings) == 0 then
+    for _, k in ipairs(M.DefaultWatchlist(db, now, 10)) do W.Add(settings, k) end
   end
-  for _, k in ipairs(w) do
-    if k == key then
-      for _, g in ipairs(settings.watchGroups) do
-        if type(g) == "table" and type(g.items) == "table" then
-          for i = #g.items, 1, -1 do if g.items[i] == key then table.remove(g.items, i) end end
-        end
-      end
-      return false
-    end
-  end
-  ungrouped[#ungrouped + 1] = key
+  if W.GroupOf(settings, key) then W.Remove(settings, key); return false end
+  W.Add(settings, key)
   return true
 end
 
