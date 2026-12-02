@@ -1164,6 +1164,63 @@ do
   click(visibleButton("Restock"), "Restock mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("restock after disenchant")
 end
 
+-- Sniper at text 15 (+3) in a small window: the toolbar, add bar, scan panel and plan inputs stay inside
+-- the page and never overlap, in every mode, also when the modes collapse into the Mode menu.
+do
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  goTo("Sniper", "sniper")
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
+  Sk.ApplyTextSize(3)
+  for _, size in ipairs({ { 820, 470 }, { 520, 470 } }) do
+    for _, skin in ipairs({ "stone", "terminal" }) do
+      Sk.SetTheme(skin) -- sizes the window for the skin, so the small size comes after it
+      win:SetSize(size[1], size[2])
+      for _, mode in ipairs({ "snipe", "restock", "crafts", "plan", "de" }) do
+        dp:SetMode(mode); tickSeconds(0.3)
+        local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
+        checkNoErrors("sniper large text " .. where)
+        local frames = { dp.modeMenu, dp.createButton, dp.addButton, dp.watchlistButton, dp.restockButton, dp.itemBox,
+          dp.scanButton, dp.riskyButton, dp.reserveBox, dp.minutesBox }
+        for _, b in pairs(dp.modes) do frames[#frames + 1] = b end
+        local page, shown = rect(dp.frame), {}
+        for _, f in ipairs(frames) do
+          if visible(f) then
+            local r = rect(f)
+            check(r and inside(r, page, 1), "sniper " .. where .. ": " .. tostring(textOf(f) or "a box") .. " leaves the page")
+            shown[#shown + 1] = { f = f, r = r }
+          end
+        end
+        for i = 1, #shown do
+          for j = i + 1, #shown do
+            local a, b = shown[i], shown[j]
+            check(not (a.r and b.r and overlaps(a.r, b.r)), "sniper " .. where .. ": " .. tostring(textOf(a.f) or "a box")
+              .. " overlaps " .. tostring(textOf(b.f) or "a box"))
+          end
+        end
+        local info = rect(dp.info) -- the text box overhangs its row by 3 px, into the gaps above and below
+        check(info and inside(info, page, 4), "sniper " .. where .. ": the info text leaves the page")
+        for _, s in ipairs(shown) do
+          if s.f:GetParent() and s.f:GetParent():GetParent() == dp.info:GetParent() then
+            check(not overlaps(info, s.r), "sniper " .. where .. ": the info text overlaps " .. tostring(textOf(s.f)))
+          end
+        end
+        check(size[1] > 700 or not visible(dp.createButton) or (dp.modeMenu:IsShown() and not dp.modes.snipe:IsShown()),
+          "sniper " .. where .. ": the modes should collapse into the Mode menu")
+      end
+    end
+  end
+  dp:SetMode("restock"); tickSeconds(0.2) -- 520 wide with Create shopping list: the Mode menu
+  local entries = openMenu(dp.modeMenu, "sniper Mode menu")
+  click(menuEntry(entries, "Plan"), "Mode menu Plan"); tickSeconds(0.2)
+  check(A.DB.Get().settings.sniperMode == "plan" and dp.modeMenu:GetText() == "Mode: Plan", "the Mode menu did not switch to Plan")
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); dp:SetMode("restock"); tickSeconds(0.3)
+  check(dp.modes.snipe:IsShown() and not dp.modeMenu:IsShown(), "the mode buttons should come back at the normal size")
+  checkNoErrors("sniper large text restore")
+end
+
 -- TSM import dialog: preview, import, undo
 do
   local before = #A.DB.Get().sales

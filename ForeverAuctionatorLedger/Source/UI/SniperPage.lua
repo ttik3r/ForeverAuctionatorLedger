@@ -1,4 +1,4 @@
--- Sniper page, four modes:
+-- Sniper page, five modes:
 --   * Snipe (default): the snipe list editor plus the listings scan (Ledger/Sniper.lua). One click on the
 --     Scan button searches one item at the Auction House; listings priced at or below the threshold
 --     (a share of market value, or a fixed maximum) appear in the results table with a Buy button
@@ -27,6 +27,9 @@ local C = S.C
 local Q, U, R, M = A.Query, A.Util, A.Restock, A.Market
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
+local BAR_H = 30
+local INFO_MIN = 220 -- least width for the help text beside the buttons; narrower, it goes below them
+local MODES = { { "snipe", "Snipe" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "plan", "Plan" }, { "de", "Disenchant", 84 } }
 local EDITOR_H = 158
 local SCAN_H = 52
 local CALIB_H = 20
@@ -41,26 +44,99 @@ function UI.CreateSniperPage(parent, ctx)
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
+  -- Toolbar: the mode buttons on the left, Create shopping list on the right (Restock and Crafts), the mode's
+  -- help text between them. Buttons grow with their labels (Skin.FitWidth); page:ArrangeBar fits the rest to
+  -- the width: the help text moves to a second row when the gap is too narrow for it, and the mode buttons
+  -- collapse into one menu button when they do not fit beside Create shopping list.
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  bar:SetHeight(30)
-  local create = S.ActionButton(bar, "Create shopping list", 150, 24, function() page:CreateList() end) -- primary action
-  create:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
-  local modes, prev = {}, nil
-  for _, m in ipairs({ { "snipe", "Snipe" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "plan", "Plan" }, { "de", "Disenchant", 84 } }) do
-    local b = S.Button(bar, m[2], m[3] or 70, 24, function() page.focus = nil; page:SetMode(m[1]) end)
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", bar, "LEFT", 0, 0) end
-    modes[m[1]], prev = b, b
+  bar:SetHeight(BAR_H)
+  local row = CreateFrame("Frame", nil, bar) -- the buttons' row: the whole bar, or its top BAR_H px when the text wraps below
+  row:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
+  row:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
+  row:SetHeight(BAR_H)
+  local create = S.FitWidth(S.ActionButton(row, "Create shopping list", 150, 24, function() page:CreateList() end), 150) -- primary action
+  create:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+  page.createButton = create
+  local modes, modeOrder = {}, {}
+  for _, m in ipairs(MODES) do
+    local b = S.FitWidth(S.Button(row, m[2], m[3] or 70, 24, function() page.focus = nil; page:SetMode(m[1]) end), m[3] or 70)
+    modes[m[1]] = b
+    modeOrder[#modeOrder + 1] = b
   end
   page.modes = modes
+  local modeMenu = S.FitWidth(S.Button(row, "Mode", 70, 24, function(self)
+    UI.OpenMenu(self, function(_, root)
+      root:CreateTitle("Sniper mode")
+      for _, m in ipairs(MODES) do
+        root:CreateRadio(m[2], function() return UI.Settings().sniperMode == m[1] or (m[1] == "snipe" and not UI.Settings().sniperMode) end,
+          function() page.focus = nil; page:SetMode(m[1]) end)
+      end
+    end)
+  end), 70)
+  modeMenu:SetPoint("LEFT", row, "LEFT", 0, 0)
+  modeMenu:Hide()
+  page.modeMenu = modeMenu
   local info = S.Text(bar, S.FONT_SMALL, "LEFT", C.muted)
   info:SetWordWrap(true)
-  info:SetPoint("LEFT", prev, "RIGHT", 12, 0)
-  info:SetPoint("RIGHT", create, "LEFT", -12, 0)
-  info:SetHeight(30)
-  info:SetMaxLines(3) -- a narrow window truncates the text instead of running into the row below
   page.info = info
+
+  function page:ArrangeBar()
+    if self.arranging then return end
+    local W = bar:GetWidth() or 0
+    if W <= 0 then W = math.huge end -- not laid out yet: the wide layout, fitted again on OnSizeChanged
+    self.arranging = true
+    local right = create:IsShown() and (create:GetWidth() + 12) or 0
+    local modesW = 4 * (#modeOrder - 1)
+    for _, b in ipairs(modeOrder) do modesW = modesW + b:GetWidth() end
+    local collapsed = modesW + right > W
+    local prev
+    for _, b in ipairs(modeOrder) do
+      b:SetShown(not collapsed)
+      b:ClearAllPoints()
+      if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("LEFT", row, "LEFT", 0, 0) end
+      prev = b
+    end
+    modeMenu:SetShown(collapsed)
+    local left = collapsed and modeMenu or prev
+    local leftW = collapsed and modeMenu:GetWidth() or modesW
+    -- the text stops short of where Create shopping list sits even in the modes without it (as it always did),
+    -- unless only the full width leaves it enough room
+    local inset = create:GetWidth() + 12
+    if W - leftW - 12 - inset < INFO_MIN then inset = right end
+    info:ClearAllPoints()
+    local h
+    if W - leftW - 12 - inset >= INFO_MIN then
+      -- beside the buttons, up to three lines; the bar grows when they need more than BAR_H + 6 px (the
+      -- normal size overhangs the bar by 3 px into the gap below)
+      info:SetMaxLines(3)
+      info:SetPoint("LEFT", left, "RIGHT", 12, 0)
+      info:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
+      local ih = math.ceil(info:GetStringHeight() or 0)
+      info:SetHeight(math.max(1, ih))
+      h = math.max(BAR_H, ih - 6)
+      row:SetHeight(h)
+    else
+      -- second row, the full width, up to two lines
+      info:SetMaxLines(2)
+      info:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -BAR_H)
+      info:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -BAR_H)
+      local ih = math.ceil(info:GetStringHeight() or 0)
+      info:SetHeight(math.max(1, ih))
+      row:SetHeight(BAR_H)
+      h = BAR_H + ih + 2
+    end
+    if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end
+    self.arranging = false
+  end
+  function page:SetInfo(text)
+    info:SetText(text)
+    self:ArrangeBar()
+  end
+  bar:SetScript("OnSizeChanged", function() page:ArrangeBar() end)
+  S.OnRelayout(function() page:ArrangeBar() end)
+  page:ArrangeBar()
 
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
   local function perDay(r)
@@ -128,7 +204,7 @@ function UI.CreateSniperPage(parent, ctx)
   clist.frame:Hide()
   page.clist = clist
   local de = UI.CreateDEDealsList(f, bar, function() page:SetMode("snipe") end)
-  de.onMessage = function(text) info:SetText(text) end
+  de.onMessage = function(text) page:SetInfo(text) end
   page.de = de
 
   -- ## Snipe mode ---------------------------------------------------------------
@@ -231,18 +307,18 @@ function UI.CreateSniperPage(parent, ctx)
     page:RefreshSnipe()
   end
 
-  local addBtn = S.Button(addBar, "Add", 50, 24, function() page:AddItem() end)
+  local addBtn = S.FitWidth(S.Button(addBar, "Add", 50, 24, function() page:AddItem() end), 50)
   addBtn:SetPoint("LEFT", itemBox, "RIGHT", 6, 0)
   itemBox.edit:HookScript("OnEnterPressed", function() page:AddItem() end)
-  local wlBtn = S.Button(addBar, "Add watchlist", 100, 24, function()
+  local wlBtn = S.FitWidth(S.Button(addBar, "Add watchlist", 100, 24, function()
     addMany(Sn.FromWatchlist(), "pinned on the Market page")
-  end)
+  end), 100)
   wlBtn:SetPoint("LEFT", addBtn, "RIGHT", 6, 0)
-  local rsBtn = S.Button(addBar, "Add restock items", 130, 24, function()
+  local rsBtn = S.FitWidth(S.Button(addBar, "Add restock items", 130, 24, function()
     local ids = {}
     for _, e in ipairs(Sn.RestockCandidates()) do ids[#ids + 1] = e.itemID end
     addMany(ids, "to restock: no item you sell often is missing from your stock")
-  end)
+  end), 130)
   rsBtn:SetPoint("LEFT", wlBtn, "RIGHT", 6, 0)
   addMsg:SetPoint("LEFT", rsBtn, "RIGHT", 12, 0)
   addMsg:SetPoint("RIGHT", addBar, "RIGHT", 0, 0)
@@ -319,22 +395,23 @@ function UI.CreateSniperPage(parent, ctx)
   scan:SetPoint("TOPRIGHT", elist.frame, "BOTTOMRIGHT", 0, -8)
   scan:SetHeight(SCAN_H)
   page.scan = scan
-  local scanBtn = S.ActionButton(scan, "Scan", 190, 32, function() page:ScanClick() end)
+  local scanBtn = S.FitWidth(S.ActionButton(scan, "Scan", 190, 32, function() page:ScanClick() end), 190)
   scanBtn:SetPoint("LEFT", scan, "LEFT", 10, 0)
   page.scanButton = scanBtn
-  local riskyBtn = S.Button(scan, "Show risky", 96, 24, function()
+  local riskyBtn = S.FitWidth(S.Button(scan, "Show risky", 96, 24, function()
     local s = UI.Settings()
     s.sniperShowRisky = not A.Trust.ShowRisky(s) or nil
     page:RefreshScan()
-  end)
+  end), 96)
   riskyBtn:SetPoint("RIGHT", scan, "RIGHT", -10, 0)
   page.riskyButton = riskyBtn
+  -- one line each above and below the button's middle, truncated at the Show risky button
   local scanSummary = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
-  scanSummary:SetPoint("TOPLEFT", scanBtn, "TOPRIGHT", 14, -2)
-  scanSummary:SetPoint("RIGHT", riskyBtn, "LEFT", -12, 0)
+  scanSummary:SetPoint("BOTTOMLEFT", scanBtn, "RIGHT", 14, 2)
+  scanSummary:SetPoint("BOTTOMRIGHT", riskyBtn, "LEFT", -12, 2)
   local scanMsg = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
-  scanMsg:SetPoint("BOTTOMLEFT", scanBtn, "BOTTOMRIGHT", 14, 2)
-  scanMsg:SetPoint("RIGHT", riskyBtn, "LEFT", -12, 0)
+  scanMsg:SetPoint("TOPLEFT", scanBtn, "RIGHT", 14, -2)
+  scanMsg:SetPoint("TOPRIGHT", riskyBtn, "LEFT", -12, -2)
   page.scanMsg = scanMsg
 
   -- Calibration: what happened to the Sniper deals you bought, per trust level of the hit. Shows whether
@@ -584,6 +661,26 @@ function UI.CreateSniperPage(parent, ctx)
   rlist.frame:SetPoint("TOPLEFT", calib, "BOTTOMLEFT", 0, -2)
   rlist.frame:SetPoint("BOTTOMRIGHT", sn, "BOTTOMRIGHT", 0, 0)
   page.rlist = rlist
+
+  -- Snipe mode fits its height and width: the item box gives up width (down to 140 px) so the add message
+  -- keeps 160 px, the scan panel grows for two lines of a bigger text, and the editor gives up rows (down to
+  -- two) so the results keep their header and three rows.
+  function page:ArrangeSnipe()
+    local W, Hgt = sn:GetWidth() or 0, sn:GetHeight() or 0
+    if W <= 0 or Hgt <= 0 then return end
+    local btns = addBtn:GetWidth() + wlBtn:GetWidth() + rsBtn:GetWidth() + 18
+    itemBox:SetWidth(math.max(140, math.min(270, W - btns - 12 - 160)))
+    local _, size = S.Fonts.small:GetFont()
+    local scanH = math.max(SCAN_H, 2 * math.ceil((size or 10) * 1.25) + 20)
+    scan:SetHeight(scanH)
+    local others = 26 + 6 + 8 + scanH + 4 + CALIB_H + 2
+    local resultsMin = rlist.headerH + 3 * rlist.rowH + 8
+    local editorMin = elist.headerH + 2 * elist.rowH + 8
+    elist.frame:SetHeight(math.max(editorMin, math.min(EDITOR_H, Hgt - others - resultsMin)))
+  end
+  sn:SetScript("OnSizeChanged", function() page:ArrangeSnipe() end)
+  S.OnRelayout(function() page:ArrangeSnipe() end)
+
   -- Wheel over the results: with wheel buying on (settings.sniperWheel, default on) a tick is one
   -- purchase action and does not scroll; with it off the list scrolls as usual. Never both.
   for _, w in ipairs({ rlist.frame, rlist.scrollBox }) do
@@ -886,7 +983,7 @@ function UI.CreateSniperPage(parent, ctx)
         #res.steps == 1 and "action" or "actions", S.Signed(math.floor(T.net + 0.5)), U.CoinsShort(T.gold),
         T.cash > 0 and (" (" .. U.CoinsShort(T.cash) .. " back)") or "", T.minutes, tostring(inp.minutes), T.slots,
         left > 0 and S.Color(string.format(" · %d left out", left), "dim") or ""))
-    info:SetText("Your next actions, best expected net per minute first, within the gold you can spend, your free bag slots and the minutes you give it. Suggestions only: every buy, post and craft stays yours to do. Click a row to go there.")
+    self:SetInfo("Your next actions, best expected net per minute first, within the gold you can spend, your free bag slots and the minutes you give it. Suggestions only: every buy, post and craft stays yours to do. Click a row to go there.")
   end
   A.SellAdvisor.Subscribe(function() if f:IsShown() and page.plan:IsShown() then page:RefreshPlan() end end)
 
@@ -983,27 +1080,28 @@ function UI.CreateSniperPage(parent, ctx)
     create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de")
     pl:SetShown(m == "plan")
     for k, b in pairs(modes) do b:SetSelected(k == m) end
+    for _, d in ipairs(MODES) do if d[1] == m then modeMenu:SetLabel("Mode: " .. d[2]) end end
     if m == "snipe" then
-      info:SetText("Searches the Auction House for each item on the list, one click or key press per item, and ranks listings at or below your price (a share of the market value or a fixed maximum) by profit x chance to sell, within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing.")
+      self:SetInfo("Searches the Auction House for each item on the list, one click or key press per item, and ranks listings at or below your price (a share of the market value or a fixed maximum) by profit x chance to sell, within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing.")
       self:RefreshSnipe()
       return
     end
     if m == "plan" then return self:RefreshPlan() end
     if m == "de" then
-      info:SetText(de:Refresh())
+      self:SetInfo(de:Refresh())
       return
     end
     if crafts then
       self.rows = self:CraftRows()
       clist:SetRows(self.rows)
-      info:SetText(self:CraftInfo())
+      self:SetInfo(self:CraftInfo())
       local missing = A.Crafting.Missing(self.rows, A.Crafting.Batch(UI.Settings()), heldOfID)
       create:SetEnabled(#missing > 0 and H.CanCreateShoppingList())
       return
     end
     self.rows = self:Candidates()
     list:SetRows(self.rows)
-    info:SetText(string.format("Items you sell well, priced at or below %.0f%% of market value (14-day median), with fewer than %d on hand (bags, bank, listed). The list asks for the missing amount. Stock on hand: %s.",
+    self:SetInfo(string.format("Items you sell well, priced at or below %.0f%% of market value (14-day median), with fewer than %d on hand (bags, bank, listed). The list asks for the missing amount. Stock on hand: %s.",
       R.Below(UI.Settings()) * 100, R.Level(UI.Settings()), self:StockText()) .. (function() local t = self:BreakEvenText(); return t and ("\n" .. t) or "" end)())
     create:SetEnabled(#self.rows > 0 and H.CanCreateShoppingList())
   end
@@ -1012,17 +1110,17 @@ function UI.CreateSniperPage(parent, ctx)
     local missing = A.Crafting.Missing(self.rows, A.Crafting.Batch(UI.Settings()), heldOfID)
     local specs, skipped = A.Crafting.ShoppingSpecs(missing, function(id) return M.NameOf(id) end)
     if #specs == 0 then
-      info:SetText(S.Color(skipped > 0 and "Material names are not loaded yet, try again in a moment." or "Nothing to buy.", "orange"))
+      self:SetInfo(S.Color(skipped > 0 and "Material names are not loaded yet, try again in a moment." or "Nothing to buy.", "orange"))
       return
     end
     local n, err = H.CreateShoppingList(A.Crafting.LIST_NAME, specs)
     if n then
       A.Print(string.format("shopping list \"%s\" created in Auctionator with %d materials", A.Crafting.LIST_NAME, n))
-      info:SetText(S.Color(string.format("Created the Auctionator shopping list \"%s\" with %d materials%s.", A.Crafting.LIST_NAME, n,
+      self:SetInfo(S.Color(string.format("Created the Auctionator shopping list \"%s\" with %d materials%s.", A.Crafting.LIST_NAME, n,
         skipped > 0 and (", " .. skipped .. " skipped (name not loaded)") or ""), "green"))
     else
       A.Print("could not create the shopping list: " .. tostring(err))
-      info:SetText(S.Color("Could not create the shopping list: " .. tostring(err), "red"))
+      self:SetInfo(S.Color("Could not create the shopping list: " .. tostring(err), "red"))
     end
   end
 
@@ -1037,10 +1135,10 @@ function UI.CreateSniperPage(parent, ctx)
       local verb = (st and st.created == 0) and "Updated" or "Created"
       local extra = st and st.skipped > 0 and string.format(" (%d more items did not fit; delete the list in Auctionator and try again)", st.skipped) or ""
       A.Print(string.format("shopping list \"%s\" %s in Auctionator with %d items%s", R.LIST_NAME, verb:lower(), n, extra))
-      info:SetText(S.Color(string.format("%s the Auctionator shopping list \"%s\" with %d items%s.", verb, R.LIST_NAME, n, extra), "green"))
+      self:SetInfo(S.Color(string.format("%s the Auctionator shopping list \"%s\" with %d items%s.", verb, R.LIST_NAME, n, extra), "green"))
     else
       A.Print("could not create the shopping list: " .. tostring(err))
-      info:SetText(S.Color("Could not create the shopping list: " .. tostring(err), "red"))
+      self:SetInfo(S.Color("Could not create the shopping list: " .. tostring(err), "red"))
     end
   end
 
