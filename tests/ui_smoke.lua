@@ -32,7 +32,18 @@ local function tipText()
   return table.concat(lines, "\n")
 end
 
-local function textOf(f) return f.GetText and f:GetText() or nil end
+-- Text of a FontString, Button or EditBox. Plain Frames and ScrollFrames have no GetText; the class chain is walked
+-- with rawget so the playground's missing-API probe (PG.missing) is not triggered by the check.
+local function hasGetText(f)
+  local c = PG.classes[rawget(f, "_ctype") or rawget(f, "_cname") or ""]
+  while c do
+    if rawget(c, "GetText") then return true end
+    local mt = getmetatable(c)
+    c = mt and mt.__index
+  end
+  return false
+end
+local function textOf(f) return hasGetText(f) and f:GetText() or nil end
 -- All visible frames whose Text/FontString equals text (buttons) in draw order.
 local function findButton(text)
   for _, e in ipairs(PG.frameOrder()) do
