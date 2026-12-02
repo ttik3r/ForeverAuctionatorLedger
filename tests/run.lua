@@ -382,6 +382,19 @@ A.SlashHandler("dump 5"); A.SlashHandler("stats"); A.SlashHandler("reset")
 eq(AHLEDGER_DB.nextId > 1, true, "reset needs confirm")
 A.SlashHandler("reset confirm")
 eq(AHLEDGER_DB.nextId, 1, "reset done")
+do -- /ahl mem
+  eq(A.MemEstimate({}, {}), 56, "empty table cost")
+  local shared = string.rep("x", 100)
+  eq(A.MemEstimate({ shared, shared }, {}) < A.MemEstimate({ shared, shared .. "y" }, {}), true, "strings count once")
+  AHLEDGER_DB.candles = { k = { [1] = { o = 1, h = 1, l = 1, c = 1, n = 1 } } }
+  local rows = A.MemReport(AHLEDGER_DB)
+  eq(rows[1].bytes >= rows[#rows].bytes, true, "report sorted biggest first")
+  local found
+  for _, r in ipairs(rows) do if r.key == "candles" then found = r end end
+  eq(found and found.entries, 1, "candles entry count")
+  A.SlashHandler("mem")
+  AHLEDGER_DB.candles = {}
+end
 
 -- Journalator import (made-up, already-decoded data)
 local function src(char) return { character = char or "Hero", realm = "Realm", faction = "Alliance" } end

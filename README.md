@@ -17,6 +17,7 @@ Phase 1 (recorder + saved data, no windows yet).
 - Data lands in `AHLEDGER_DB` (account-wide SavedVariables). Mail is recorded when the inbox updates, so open your mailbox after posting or selling.
 - `/ahl dump [n]` prints the last n records (default 10).
 - `/ahl stats` prints record counts, gross sales, AH cut, deposits lost and purchases spent.
+- `/ahl mem` prints the addon's memory before and after garbage collection, and the estimated size of each saved table, biggest first.
 - `/ahl reset confirm` erases all records.
 - Offline tests: `lua5.1 tests/run.lua` from the repo root.
 
