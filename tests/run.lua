@@ -1233,6 +1233,41 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(rows[2].itemName, "Other", "name falls back to the recipe name"); eq(rows[2].profit, 855 - 1000, "row profit uses the default cut")
     local rows2 = Cr.Rows(d7, po, items, function(id) return 100 end, nil)
     eq(rows2[1].canCraft >= 1, true, "can make with enough held")
+    -- Breakdown (AHL-89): the one cost path behind the list rows and the craft detail
+    do
+      local rec = d7.recipes[1] -- 2 x Potion from 3 x item 10 and 1 x item 11
+      local bd = Cr.Breakdown(rec, po, 0.05, nil, { heldOf = function(id) return id == 10 and 7 or 2 end, depositOf = function(id) return 30 end })
+      eq(#bd.reagents, 2, "breakdown lists every reagent"); eq(bd.reagents[1].itemID, 10, "breakdown reagent order")
+      eq(bd.reagents[1].qty, 3, "reagent qty"); eq(bd.reagents[1].unit, 100, "reagent unit price"); eq(bd.reagents[1].source, "auctionator", "reagent source")
+      eq(bd.reagents[1].cost, 300, "line cost is qty x unit"); eq(bd.reagents[2].cost, 50, "second line cost"); eq(bd.reagents[1].held, 7, "units held")
+      eq(bd.cost, bd.reagents[1].cost + bd.reagents[2].cost, "total cost is the sum of the lines"); eq(#bd.missing, 0, "nothing missing")
+      eq(bd.outQty, 2, "output units per craft"); eq(bd.unitSell, 1000, "sale price per unit"); eq(bd.gross, 2000, "gross = unit x output")
+      eq(bd.cutAmt, 100, "the cut is 5% of the sale"); eq(bd.net, bd.gross - bd.cutAmt, "net = gross - cut"); eq(bd.deposit, 60, "deposit per product unit x output")
+      eq(bd.profit, bd.gross - bd.cutAmt - bd.cost, "profit = sale - cut - materials"); eq(bd.profit, 1550, "profit value")
+      eq(math.abs(bd.margin - bd.profit / bd.cost) < 1e-9, true, "margin = profit / cost"); eq(bd.reason, nil, "no reason when priced")
+      eq(Cr.Breakdown(rec, po, 0.15).cutAmt, 300, "a 15% AH cuts 15% of the sale")
+      -- a missing price: no cost and no profit, with the reason; the priced lines stay
+      prices[11] = nil
+      bd = Cr.Breakdown(rec, po, 0.05)
+      eq(bd.profit, nil, "no fake profit with a missing price"); eq(bd.cost, nil, "no total cost with a missing price"); eq(bd.margin, nil, "no margin without profit")
+      eq(#bd.missing, 1, "one missing price"); eq(bd.missing[1], 11, "the unpriced reagent is listed"); eq(bd.reason, "no price for 1 material", "missing price reason")
+      eq(bd.reagents[2].unit, nil, "unpriced line has no unit price"); eq(bd.reagents[1].cost, 300, "priced lines keep their cost"); eq(bd.net, 1900, "sale side still computed")
+      prices[11] = 50; prices[100] = nil
+      bd = Cr.Breakdown(rec, po, 0.05)
+      eq(bd.profit, nil, "no profit without a sale price"); eq(bd.reason, "no sale price", "sale price reason"); eq(bd.gross, nil, "no gross without a sale price"); eq(bd.cost, 350, "cost still known")
+      prices[100] = 1000
+      -- a vendor-sourced reagent is priced at the vendor price, after the other sources
+      local chain = Cr.PriceChain({ auctionator = function(id) return id == 10 and 100 or id == 100 and 1000 or nil end,
+        vendor = function(id) return id == 11 and 40 or nil end })
+      bd = Cr.Breakdown(rec, chain, 0.05)
+      eq(bd.reagents[2].source, "vendor", "vendor source"); eq(bd.reagents[2].unit, 40, "vendor reagent uses the vendor price"); eq(bd.cost, 340, "cost with a vendor price")
+      -- the Crafts list and the breakdown are one computation
+      for _, r in ipairs(rows) do
+        local b = Cr.Breakdown(r.recipe, po, r.cutRatio)
+        eq(r.profit, b.profit, "list profit equals the breakdown profit: " .. r.itemName); eq(r.cost, b.cost, "list cost equals the breakdown cost: " .. r.itemName)
+        eq(r.sell, b.net, "list sell equals the breakdown net: " .. r.itemName); eq(r.margin, b.margin, "list margin equals the breakdown margin: " .. r.itemName)
+      end
+    end
     -- missing materials for a batch
     local miss, used = Cr.Missing(rows, 5, function(id) return id == 10 and 20 or 0 end)
     eq(used, 1, "only profitable recipes counted (other loses money)")
