@@ -534,8 +534,8 @@ function DB.Init()
   checkBlank()
   AHLEDGER_DB = AHLEDGER_DB or {}
   local from = tonumber(AHLEDGER_DB.version)
+  if not from and next(AHLEDGER_DB) ~= nil then from = 1 end -- a save from before versions, records or not
   if DB.Counts(AHLEDGER_DB).total > 0 then -- the loaded state is the last session's end state: it becomes the rotating backup
-    from = from or 1
     AHLEDGER_BAK = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
     AHLEDGER_BAK.prev = snapshot(AHLEDGER_DB, "login")
     if from < VERSION then DB.Safety("before migration") end
