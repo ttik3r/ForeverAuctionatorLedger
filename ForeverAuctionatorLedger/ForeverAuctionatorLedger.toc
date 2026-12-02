@@ -88,6 +88,8 @@ Source/UI/BugReport.lua
 Source/UI/Lists.lua
 Source/UI/Chart.lua
 Source/UI/LedgerPage.lua
+Source/UI/MarketResults.lua
+Source/UI/MarketDetail.lua
 Source/UI/MarketView.lua
 Source/UI/OtherActivity.lua
 Source/UI/ManualEntry.lua

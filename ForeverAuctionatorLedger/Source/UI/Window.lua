@@ -99,6 +99,19 @@ function UI.GetWindow()
   return window
 end
 
+-- Shift-click on an item link (bags, chat) while the window is open opens Market on that item. Skipped while
+-- a chat edit box is open, since the link goes into it then. A post-hook: the client's own handling runs first.
+local function onItemClick(link)
+  if not (window and window:IsShown() and window.view) then return end
+  if not (IsShiftKeyDown and IsShiftKeyDown()) or UI.ChatBoxActive() then return end
+  local id = type(link) == "string" and A.Util.ItemIDFromLink(link)
+  if id then window.view:SetPage("market", tostring(id)) end
+end
+do
+  local name = (HandleModifiedItemClick and "HandleModifiedItemClick") or (ChatEdit_InsertLink and "ChatEdit_InsertLink")
+  if name and hooksecurefunc then pcall(hooksecurefunc, name, function(link) pcall(onItemClick, link) end) end
+end
+
 function UI.Toggle()
   local f = UI.GetWindow()
   if not f then return end

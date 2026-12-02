@@ -159,6 +159,8 @@ SOUNDKIT = setmetatable({}, { __index = function() return 0 end })
 IsModifiedClick = function() return false end
 IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = function() return false end, function() return false end, function() return false end
 ChatEdit_InsertLink = noop
+HandleModifiedItemClick = function() return false end
+GetCurrentKeyBoardFocus = function() return PG.focus end
 GetNumAddOns = function() return 0 end
 IsAddOnLoaded = function() return false end
 C_AddOns = { IsAddOnLoaded = function() return false end,

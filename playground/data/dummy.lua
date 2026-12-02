@@ -44,6 +44,9 @@ for _, it in ipairs(ITEMS) do byId[it[1]] = { id = it[1], name = it[2], quality 
 for _, g in ipairs(GEAR) do byId[g[2]] = byId[g[2]] or { id = g[2], name = g[3], quality = g[4], base = g[5], gear = true } end
 for id, gi in pairs(GEAR_INFO) do byId[id].ilvl, byId[id].classID = gi[1], gi[2] end
 for _, e in ipairs(DE_EXTRA) do byId[e[2]] = { id = e[2], name = e[3], quality = e[4], base = e[5], gear = e[6] ~= nil, ilvl = e[6], classID = e[7] } end
+for _, it in ipairs(ITEMS) do -- item class: consumables 0, the rest trade goods 7 (gear below has its own)
+  byId[it[1]].classID = (it[2]:find("Potion") or it[2]:find("Elixir")) and 0 or 7
+end
 function PG.itemInfo(id) return byId[id] end
 local function linkOf(it)
   local c = ITEM_QUALITY_COLORS[it.quality].hex
