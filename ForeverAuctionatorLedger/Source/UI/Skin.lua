@@ -55,6 +55,17 @@ function S.Metric(key)
   return v
 end
 
+-- The denser sizes the Goldmaking pages use (a toolbar row, its buttons, the gap between stacked blocks, a list
+-- row built 28 px tall elsewhere). Read through S.Compact; rows still go through S.RowH, which keeps them above the
+-- text height.
+S.COMPACT = { barH = 26, btnH = 22, gap = 3, rowH = 24 }
+function S.Compact(key)
+  local l = S.theme.compact
+  local v = l and l[key]
+  if v == nil then v = S.COMPACT[key] end
+  return v
+end
+
 -- Row height for a row built `base` px tall (lists use 28). A theme with layout.rowH scales it (rowH per 28 px)
 -- but never below the text height plus 6 px, so a bigger text size grows the rows instead of clipping them.
 -- font: the row's font object (default S.Fonts.base). Other themes get `base` unchanged.
@@ -866,6 +877,112 @@ function S.FitWidth(b, minW, pad)
   S.OnTextSize(b.fit)
   b.fit()
   return b
+end
+
+-- Flow toolbar: the one layout for a row of buttons that may not fit its width (Goldmaking's sub-tabs, the Stats
+-- groups, the nav's time range, the Auction House panel's tabs).
+--   flow = S.Flow(host, { gap = 4, rowGap = 4, maxLines = 2, title = "Mode", moreLabel = "More" })
+--   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Plan", selected = fn() -> bool
+--                         (a radio entry in the menu) , pick = fn() (the menu entry's action) }
+--   flow:Fit(width, o)    lays the buttons out from the host's top left (o.x, o.y; o.align = "right" to end at the
+--                         right edge) and returns the height used. Buttons that do not fit wrap onto the next line, up
+--                         to maxLines; what does not fit even then folds into the flow.more button, whose menu lists
+--                         it (flow.hidden), then o.extra (entries that are always in the menu, same shape as items
+--                         without b; they keep the button up). o.reserve keeps that much of the first line's right end free (a
+--                         primary action beside the buttons).
+--   flow.lines, flow.hidden (folded items), flow.more (the button; selected while a folded or extra entry is)
+function S.Flow(host, opts)
+  opts = opts or {}
+  local flow = { host = host, gap = opts.gap or 4, rowGap = opts.rowGap or 4, maxLines = opts.maxLines or 2, items = {},
+    hidden = {}, extra = {}, lines = 0 }
+  flow.more = S.FitWidth(S.Button(host, opts.moreLabel or "More", 54, opts.btnH, function(self) flow:OpenMenu(self) end), 54)
+  flow.more:Hide()
+  function flow:Set(items) self.items = items end
+
+  function flow:OpenMenu(owner)
+    UI.OpenMenu(owner, function(_, root)
+      if opts.title then root:CreateTitle(opts.title) end
+      local function entry(e)
+        if e.selected then root:CreateRadio(e.label, e.selected, e.pick) else root:CreateButton(e.label, e.pick) end
+      end
+      for _, e in ipairs(self.hidden) do entry(e) end
+      for _, e in ipairs(self.extra) do entry(e) end
+    end)
+  end
+
+  function flow:Fit(width, o)
+    o = o or {}
+    if not width or width <= 0 then width = math.huge end -- not laid out yet: one wide line, fitted again on resize
+    local gap, rowGap, maxLines = self.gap, self.rowGap, self.maxLines
+    local more = self.more
+    local moreW = more:GetWidth()
+    self.extra = o.extra or {}
+    local function try(reserveMore)
+      local lines, cur, x, hiddenFrom = {}, {}, 0, nil
+      local function limit(n)
+        local lim = width
+        if n == 1 then lim = lim - (o.reserve or 0) end
+        if reserveMore and n == maxLines then lim = lim - moreW - gap end
+        return lim
+      end
+      for i, it in ipairs(self.items) do
+        local w = it.b:GetWidth()
+        local n = #lines + 1
+        if x + (#cur > 0 and gap or 0) + w > limit(n) then
+          if #cur > 0 and n < maxLines then
+            lines[n] = cur
+            cur, x, n = {}, 0, n + 1
+          end
+          if x + w > limit(n) then hiddenFrom = i; break end -- not even alone on a fresh line, or no line left: fold
+        end
+        x = x + (#cur > 0 and gap or 0) + w
+        cur[#cur + 1] = it
+      end
+      if #cur > 0 or hiddenFrom then lines[#lines + 1] = cur end -- an empty last line still carries the More button
+      return lines, hiddenFrom
+    end
+    local needMore = #self.extra > 0
+    local lines, hiddenFrom = try(needMore)
+    if hiddenFrom and not needMore then lines, hiddenFrom = try(true) end
+    self.hidden = {}
+    for i, it in ipairs(self.items) do
+      local folded = hiddenFrom ~= nil and i >= hiddenFrom
+      it.b:SetShown(not folded)
+      if folded then self.hidden[#self.hidden + 1] = it end
+    end
+    local showMore = hiddenFrom ~= nil or needMore
+    local rowH = showMore and more:GetHeight() or 0
+    for _, it in ipairs(self.items) do rowH = math.max(rowH, it.b:GetHeight()) end
+    local selectedHidden = false
+    for _, list in ipairs({ self.hidden, self.extra }) do
+      for _, it in ipairs(list) do if it.selected and it.selected() then selectedHidden = true end end
+    end
+    more:SetSelected(selectedHidden)
+    more:SetShown(showMore)
+    if #lines == 0 then lines[1] = {} end
+    local ox, oy = o.x or 0, o.y or 0
+    for n, line in ipairs(lines) do
+      local y = oy + (n - 1) * (rowH + rowGap)
+      local lineW = 0
+      for _, it in ipairs(line) do lineW = lineW + it.b:GetWidth() + gap end
+      if showMore and n == #lines then lineW = lineW + moreW + gap end
+      lineW = math.max(0, lineW - gap)
+      local x = o.align == "right" and (ox + math.max(0, width - lineW)) or ox
+      if width == math.huge and o.align == "right" then x = ox end
+      local function put(b)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", host, "TOPLEFT", x, -(y + math.floor((rowH - b:GetHeight()) / 2)))
+        x = x + b:GetWidth() + gap
+      end
+      for _, it in ipairs(line) do put(it.b) end
+      if showMore and n == #lines then put(more) end
+    end
+    self.lines = #lines
+    self.rowH = rowH
+    return #lines * rowH + (#lines - 1) * rowGap
+  end
+
+  return flow
 end
 
 -- Check button for toolbars and headers: a small box (field colours, the gold token as the tick) and a label

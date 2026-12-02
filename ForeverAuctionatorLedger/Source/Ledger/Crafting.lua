@@ -135,6 +135,8 @@ end
 --   deposit = deposit per unit x outQty (nil when unknown)
 --   profit = net - cost, margin = profit / cost            nil with the reason in `reason` ("no price for 2
 --                                                          materials", "no sale price") when a price is missing
+--   craftsPerHour, perHour = profit x craftsPerHour        only with opts.unitsPerHour (CraftLoop.UnitsPerHour: your own
+--                                                          craft sessions) and a profit; nil otherwise, never estimated
 --   sources = { [sourceKey] = true } }
 function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
   cutRatio = cutRatio or A.Util.Cut()
@@ -167,6 +169,11 @@ function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
   if R.cost and R.net then
     R.profit = R.net - R.cost
     R.margin = R.cost > 0 and R.profit / R.cost or nil
+    -- per hour: the profit of a craft x how many crafts an hour you actually make (opts.unitsPerHour, from CraftLoop)
+    if opts.unitsPerHour and recipe.q > 0 then
+      R.craftsPerHour = opts.unitsPerHour / recipe.q
+      R.perHour = math.floor(R.profit * R.craftsPerHour + 0.5)
+    end
   elseif #R.missing > 0 then
     R.reason = "no price for " .. #R.missing .. (#R.missing == 1 and " material" or " materials")
   else
