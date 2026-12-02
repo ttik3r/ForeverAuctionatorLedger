@@ -394,13 +394,18 @@ function X.Merge(db, data)
   end
 
   -- keyed extras: only what is missing
-  local function fill(name)
+  local function fill(name, skip)
     if type(data[name]) ~= "table" then return end
     db[name] = db[name] or {}
-    for k, v in pairs(data[name]) do if db[name][k] == nil then db[name][k] = v end end
+    for k, v in pairs(data[name]) do if db[name][k] == nil and k ~= skip then db[name][k] = v end end
   end
-  fill("settings"); fill("costOverrides"); fill("importedKeys")
-  if type(db.settings) == "table" then A.DB.MigrateSettings(db.settings) end -- keys of an older export string (watchlist, sniperMode, desk/sniper pages)
+  -- watch groups union by name (A.Watch.Merge), so they are not filled as a keyed extra
+  local incomingGroups = type(data.settings) == "table" and data.settings.watchGroups
+  fill("settings", "watchGroups"); fill("costOverrides"); fill("importedKeys")
+  if type(db.settings) == "table" then
+    if type(incomingGroups) == "table" then A.Watch.Merge(db.settings, incomingGroups) end
+    A.DB.MigrateSettings(db.settings) -- keys of an older export string (watchlist, sniperMode, desk/sniper pages)
+  end
   if type(data.tags) == "table" then
     db.tags = db.tags or {}
     for tag, items in pairs(data.tags) do
