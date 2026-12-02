@@ -60,8 +60,19 @@ local function handler(msg)
   if not A.DB.ready then return A.Print("not loaded yet") end
   if cmd == "" then
     if A.UI and A.UI.Toggle then A.UI.Toggle() else A.Print("window not available") end
-  elseif cmd == "desk" or cmd == "activity" or cmd == "market" or cmd == "sniper" or cmd == "stats" then
+  elseif cmd == "desk" or cmd == "ledger" or cmd == "activity" or cmd == "market" or cmd == "stats"
+    or ((cmd == "sniper" or cmd == "goldmaking") and A.Mode.Pro()) then
     if not (A.UI and A.UI.OpenPage and A.UI.OpenPage(cmd)) then A.Print("window not available") end
+  elseif cmd == "sniper" or cmd == "goldmaking" then
+    A.Print(A.Mode.OffHint()) -- never flips the mode silently
+  elseif cmd == "pro" then
+    local want
+    if arg == "on" then want = true elseif arg == "off" then want = false
+    elseif arg == "" then want = not A.Mode.Pro()
+    else return A.Print("/ahl pro on | off (empty toggles)") end
+    A.Mode.Set(want)
+    A.Print(want and "Goblinomics mode on: the Sniper (Goldmaking) page, the Bags tab and price advice in the Auction House panel, and Level up are shown."
+      or "Goblinomics mode off: Ledger mode shows the ledger pages only. Your records and settings are kept.")
   elseif cmd == "log" then
     A.Print(string.format("debug log: %d lines, %d secret values skipped", #A.debugLog, A.skipped))
     for _, line in ipairs(A.debugLog) do A.Print(line) end
@@ -203,7 +214,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | ledger (desk) | activity | market | goldmaking (sniper, Goblinomics mode) | stats (open that page) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler

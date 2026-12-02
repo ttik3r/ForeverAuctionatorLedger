@@ -129,6 +129,20 @@ local function build()
     f.tabs[i] = b
   end
 
+  -- Goblinomics switch in the header, left of the title; the nav, Settings and /ahl pro show the same state.
+  f.gob = S.Check(f, "Goblinomics", function(self) A.Mode.Set(not self:GetChecked()) end, S.Fonts.small)
+  f.gob:SetHeight(18)
+  f.gob:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -4)
+  f.gob:SetFrameLevel((f:GetFrameLevel() or 1) + 5)
+  f.gob:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Goblinomics mode")
+    GameTooltip:AddLine("On: adds the Bags tab and the price advice under the post hint.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  f.gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+
   local open = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   open:SetHeight(BTN_H)
   open:SetText("Open Ledger")
@@ -256,6 +270,14 @@ local function nameOf(e)
     local ok, n = pcall(C_Item.GetItemNameByID, e.itemID)
     if ok and n then return n end
   end
+end
+
+-- Ledger mode has no Bags tab and no price-advice bands; a selected Bags tab falls back to Recent.
+local function applyMode(f)
+  local pro = A.Mode.Pro()
+  if tab == "bags" and not pro then tab = "recent" end
+  f.tabs[3]:SetShown(pro)
+  f.gob:SetChecked(pro)
 end
 
 local function render(f)
@@ -427,8 +449,10 @@ local function updateHint(f, db, now, char, extra)
     local ok, h = pcall(A.PanelHints.Hint, db, item, now, market)
     if ok and h then text = hintText(h)
     elseif ok then text = "|cffffd100Post at|r " .. GREY .. "no sales recorded|r" end
-    local okA, a = pcall(adviceText, db, now, item, market)
-    if okA then advice = a end
+    if A.Mode.Pro() then
+      local okA, a = pcall(adviceText, db, now, item, market)
+      if okA then advice = a end
+    end
   end
   f.hint:SetText(text or "")
   f.hint:SetShown(text ~= nil)
@@ -467,6 +491,7 @@ end
 function UI.RefreshAHPanel()
   local f = panel
   if not (f and f:IsShown() and A.DB.ready) then return end
+  applyMode(f)
   local db, now = A.DB.Get(), time()
   local char, extra = UI.state.char, { house = UI.state.house, ah = UI.state.ah, tagMatch = UI.TagMatcher() }
   local T = Q.Totals(db, "today", char, now, extra)
@@ -498,6 +523,7 @@ function UI.UpdateAHPanel()
       panel = res
       panel:SetScript("OnSizeChanged", function(self) render(self) end)
       panel:SetScript("OnShow", function()
+        applyMode(panel)
         if tab == "bags" then A.SellAdvisor.Scan() end
         UI.RefreshAHPanel()
       end)
@@ -531,7 +557,7 @@ end
 
 -- Bags tab with itemID scrolled into view (Daily plan rows). False when the panel is not shown (AH closed).
 function UI.AHPanelShowBags(itemID)
-  if not (panel and panel:IsShown()) then return false end
+  if not (panel and panel:IsShown() and A.Mode.Pro()) then return false end
   tab = "bags"
   panel.bagFocus = itemID
   A.SellAdvisor.Scan()
@@ -573,6 +599,11 @@ local function hookFrame()
 end
 
 A.OnReady(function()
+  A.Mode.Subscribe(function()
+    if not panel then return end
+    applyMode(panel)
+    UI.RefreshAHPanel()
+  end)
   A.Events.Register("AUCTION_HOUSE_SHOW", function() hookFrame(); dismissed = false; UI.UpdateAHPanel() end)
   A.Events.Register("AUCTION_HOUSE_CLOSED", function() UI.UpdateAHPanel() end)
   hookFrame()

@@ -40,6 +40,12 @@ UI.SNIPER_PCT_CHOICES = PCT_CHOICES
 
 local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 
+-- The page's sub-mode, saved as settings.goldTab ("sniper" is the Snipe mode; the others keep their names).
+function UI.GoldMode()
+  local m = UI.Settings().goldTab
+  return (m == "restock" or m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
+end
+
 function UI.CreateSniperPage(parent, ctx)
   local page = { rows = {} }
   local Sn = A.Sniper
@@ -72,7 +78,7 @@ function UI.CreateSniperPage(parent, ctx)
     UI.OpenMenu(self, function(_, root)
       root:CreateTitle("Sniper mode")
       for _, m in ipairs(MODES) do
-        root:CreateRadio(m[2], function() return UI.Settings().sniperMode == m[1] or (m[1] == "snipe" and not UI.Settings().sniperMode) end,
+        root:CreateRadio(m[2], function() return UI.GoldMode() == m[1] end,
           function() page.focus = nil; page:SetMode(m[1]) end)
       end
     end)
@@ -995,13 +1001,10 @@ function UI.CreateSniperPage(parent, ctx)
   end
   A.SellAdvisor.Subscribe(function() if f:IsShown() and page.plan:IsShown() then page:RefreshPlan() end end)
 
-  local function mode()
-    local m = UI.Settings().sniperMode
-    return (m == "restock" or m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
-  end
+  local mode = UI.GoldMode
 
   function page:SetMode(m)
-    UI.Settings().sniperMode = m
+    UI.Settings().goldTab = m == "snipe" and "sniper" or m
     self:Refresh()
   end
 
@@ -1214,5 +1217,6 @@ local function keyPress(method, engine)
   local ok, why = engine()
   if not ok then A.Print(tostring(why)) end
 end
-function AHLedger_SnipeScan() keyPress("ScanClick", function() return A.Sniper.ScanPress() end) end
-function AHLedger_SnipeBuy() keyPress("BuyNext", function() return A.Sniper.BuyPress() end) end
+-- Ledger mode hides Goldmaking, so its keys do nothing there.
+function AHLedger_SnipeScan() if A.Mode.Pro() then keyPress("ScanClick", function() return A.Sniper.ScanPress() end) end end
+function AHLedger_SnipeBuy() if A.Mode.Pro() then keyPress("BuyNext", function() return A.Sniper.BuyPress() end) end end

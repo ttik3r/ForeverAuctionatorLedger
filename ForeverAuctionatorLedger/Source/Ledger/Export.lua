@@ -11,7 +11,7 @@ A.Export = X
 X.VERSION = 1
 X.PREFIX = "AHLX"
 X.KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "archive",
-  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "craftStock", "ahVisits" }
+  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "craftStock", "ahVisits", "version" }
 local LISTS = { "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" } -- time-ordered record lists
 
 -- ## Serialisation ----------------------------------------------------------------
@@ -400,6 +400,7 @@ function X.Merge(db, data)
     for k, v in pairs(data[name]) do if db[name][k] == nil then db[name][k] = v end end
   end
   fill("settings"); fill("costOverrides"); fill("importedKeys")
+  if type(db.settings) == "table" then A.DB.MigrateSettings(db.settings) end -- keys of an older export string (watchlist, sniperMode, desk/sniper pages)
   if type(data.tags) == "table" then
     db.tags = db.tags or {}
     for tag, items in pairs(data.tags) do

@@ -847,6 +847,49 @@ function S.FitWidth(b, minW, pad)
   return b
 end
 
+-- Check button for toolbars and headers: a small box (field colours, the gold token as the tick) and a label
+-- that fits it. b:SetChecked(on) / b:GetChecked() only draw; onClick(b) decides what a click means. The width
+-- follows the label through text size and skin changes; font defaults to S.Fonts.base.
+function S.Check(parent, text, onClick, font)
+  local b = CreateFrame("Button", nil, parent)
+  b._ahlOwnText = true
+  font = font or S.Fonts.base
+  b.fs = S.ButtonText(b, font, text)
+  b.box = CreateFrame("Frame", nil, b)
+  b.box:SetSize(14, 14)
+  b.box:SetPoint("LEFT", b, "LEFT", 3, 0)
+  b.box.bg = b.box:CreateTexture(nil, "BACKGROUND")
+  b.box.bg:SetAllPoints()
+  S.SetColor(b.box.bg, C.field)
+  b.box.edge = S.Border(b.box, C.fieldEdge)
+  b.tick = b.box:CreateTexture(nil, "ARTWORK")
+  b.tick:SetPoint("TOPLEFT", b.box, "TOPLEFT", 3, -3)
+  b.tick:SetPoint("BOTTOMRIGHT", b.box, "BOTTOMRIGHT", -3, 3)
+  S.SetColor(b.tick, C.gold)
+  b.fs:ClearAllPoints()
+  b.fs:SetPoint("LEFT", b.box, "RIGHT", 5, 0)
+  b.fs:SetJustifyH("LEFT")
+  lit(b)
+  local function look()
+    b.tick:SetShown(b.checked and true or false)
+    local c = b.checked and C.text or C.muted
+    b.fs:SetTextColor(c[1], c[2], c[3])
+    followHeight(b, S.theme.btnH)
+  end
+  local function fit()
+    local fs = b.fs
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+    b:SetWidth(3 + 14 + 5 + math.ceil(w or 0) + 6)
+  end
+  function b:SetChecked(on) self.checked = on and true or false; look() end
+  function b:GetChecked() return self.checked and true or false end
+  function b:SetLabel(t) self:SetText(t); fit() end
+  S.OnTextSize(fit)
+  S.Track(b, function() look(); fit() end)
+  b:SetScript("OnClick", function(self) if onClick then onClick(self) end end)
+  return b
+end
+
 -- Search box: dark field with a placeholder. box:SetText/GetText; box.edit is the EditBox.
 function S.SearchBox(parent, placeholder, onChange)
   local f = CreateFrame("Frame", nil, parent)

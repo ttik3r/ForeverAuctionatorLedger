@@ -221,12 +221,13 @@ end
 -- Pin every raid prep item to the watchlist (an empty saved list starts from the default list).
 -- Returns how many were added.
 function P.Watch(settings, db, now)
-  local list = A.Market.Watchlist(settings, db, now)
-  local copy, have, added = {}, {}, 0
-  for i, k in ipairs(list) do copy[i] = k; have[tostring(k)] = true end
+  local M = A.Market
+  local list = M.Watchlist(settings, db, now)
+  local ungrouped, have, added = M.UngroupedItems(settings), {}, 0
+  if #M.WatchItems(settings) == 0 then for _, k in ipairs(list) do ungrouped[#ungrouped + 1] = k end end
+  for _, k in ipairs(list) do have[tostring(k)] = true end
   for _, id in ipairs(P.RaidIDs()) do
-    if not have[tostring(id)] then copy[#copy + 1] = tostring(id); added = added + 1 end
+    if not have[tostring(id)] then ungrouped[#ungrouped + 1] = tostring(id); added = added + 1 end
   end
-  settings.watchlist = copy
   return added
 end

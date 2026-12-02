@@ -2,7 +2,8 @@ local A = AHLedger
 local DB = { ready = false }
 A.DB = DB
 
-local VERSION = 1
+local VERSION = 2
+DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups
 
 local function defaults()
   return {
@@ -43,17 +44,47 @@ local function defaults()
   }
 end
 
--- One global range for every page, five pages. Old keys map to the closest new one.
-DB.PAGE_KEYS = { "desk", "activity", "market", "sniper", "stats" }
+-- One global range for every page, five pages. Old keys map to the closest new one. The saved names are the
+-- new ones (ledger, goldmaking); UI.PAGE_ALIAS opens them on the Desk and Sniper pages until those are renamed.
+DB.PAGE_KEYS = { "ledger", "activity", "market", "goldmaking", "stats" }
 local RANGE_OK = { session = true, today = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, reset = true, all = true }
-local PAGE_MAP = { summary = "desk", sales = "activity", purchases = "activity", postings = "activity",
-  failures = "activity", items = "stats", deals = "sniper" }
+local PAGE_MAP = { summary = "ledger", desk = "ledger", sales = "activity", purchases = "activity", postings = "activity",
+  failures = "activity", items = "stats", deals = "goldmaking", sniper = "goldmaking" }
 
 -- Skins (UI/Themes.lua): settings.skin names one; missing or unknown becomes the default.
 DB.SKIN_KEYS = { "stone", "blizzard", "midnight", "terminal" } -- Tri-tone was removed: a saved "tritone" becomes stone
 DB.DEFAULT_SKIN = "stone"
 
--- Idempotent: safe to run on every login.
+-- The watchlist lives in groups (settings.watchGroups = { {id, name, items} }); "ungrouped" always exists.
+-- A pre-v2 flat settings.watchlist moves into it (merged without duplicates when groups already exist, as
+-- after an import of an old export string).
+DB.UNGROUPED = "ungrouped"
+local function migrateWatch(s)
+  if type(s.watchGroups) ~= "table" then s.watchGroups = {} end
+  local groups, ungrouped = s.watchGroups, nil
+  for _, g in ipairs(groups) do
+    if type(g) == "table" and g.id == DB.UNGROUPED then ungrouped = g; break end
+  end
+  local old = s.watchlist
+  s.watchlist = nil
+  if not ungrouped then
+    ungrouped = { id = DB.UNGROUPED, name = "Ungrouped", items = type(old) == "table" and old or {} }
+    table.insert(groups, 1, ungrouped)
+  elseif type(old) == "table" then
+    local have = {}
+    for _, g in ipairs(groups) do
+      if type(g) == "table" and type(g.items) == "table" then for _, k in ipairs(g.items) do have[tostring(k)] = true end end
+    end
+    if type(ungrouped.items) ~= "table" then ungrouped.items = {} end
+    for _, k in ipairs(old) do
+      if not have[tostring(k)] then have[tostring(k)] = true; ungrouped.items[#ungrouped.items + 1] = k end
+    end
+  end
+  if type(ungrouped.items) ~= "table" then ungrouped.items = {} end
+end
+
+-- Idempotent: safe to run on every login. Also runs on the settings of an imported old export string.
+-- It never sets goblinomics (that needs the whole db: see migrate); a reset leaves it nil, which reads as off.
 function DB.MigrateSettings(s)
   local skin = DB.DEFAULT_SKIN
   for _, k in ipairs(DB.SKIN_KEYS) do if k == s.skin then skin = k end end
@@ -67,14 +98,19 @@ function DB.MigrateSettings(s)
   local valid = false
   for _, k in ipairs(DB.PAGE_KEYS) do if k == tab then valid = true end end
   s.defaultTab = valid and tab or nil
-  -- Flips are gone; Deals modes became Sniper modes (restock / crafts).
-  if s.sniperMode == nil and s.dealsMode == "crafts" then s.sniperMode = "crafts" end
+  -- Flips are gone; Deals modes became Sniper modes (restock / crafts); sniperMode became goldTab (snipe is sniper).
+  if s.sniperMode ~= nil then
+    if s.goldTab == nil then s.goldTab = s.sniperMode == "snipe" and "sniper" or s.sniperMode end
+    s.sniperMode = nil
+  end
+  if s.goldTab == nil and s.dealsMode == "crafts" then s.goldTab = "crafts" end
   s.dealsMode, s.flipMargin = nil, nil
   if s.showTab ~= nil then -- the Auction House tab became a side panel
     if s.showTab == false and s.ahPanel == nil then s.ahPanel = false end
     s.showTab = nil
   end
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
+  migrateWatch(s)
 end
 
 -- Repair keys recorded while the client returned an empty realm ("Aldric-", "-Alliance"). A bad
@@ -333,8 +369,20 @@ function DB.CompactCandles(candles)
   return n
 end
 
-local function migrate(db)
-  -- Future schema changes: if db.version < 2 then ... end
+-- A save that already uses goldmaking starts in Goblinomics mode (plan-modes.md, decisions). Read before the
+-- settings are migrated, from the old key names.
+local function usesGoldmaking(db)
+  local s = type(db.settings) == "table" and db.settings or {}
+  if type(db.sniper) == "table" and #db.sniper > 0 then return true end
+  if type(db.craftStock) == "table" and next(db.craftStock) ~= nil then return true end
+  return s.defaultTab == "sniper" or s.defaultTab == "goldmaking" or s.sniperMode ~= nil or s.goldTab ~= nil
+end
+
+local function migrate(db, from)
+  from = from or db.version or VERSION
+  if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
+    if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
+  end
   DB.MigrateSettings(db.settings)
   DB.RepairKeys(db)
   DB.MigrateRuleset(db)
@@ -361,7 +409,7 @@ end
 -- safety is the copy taken before Reset, EraseRecords, a schema migration or a restore. Backups hold the
 -- record lists and settings, not the price candles, inventory, gold or recipe caches, so the file stays small.
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper", "craftStock", "loot", "sessions", "crafts", "destroys", "ahVisits" }
+  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper", "craftStock", "loot", "sessions", "crafts", "destroys", "ahVisits", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)
@@ -440,10 +488,11 @@ function DB.ApplyData(data)
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   for k, v in pairs(data) do AHLEDGER_DB[k] = deepCopy(v) end
-  migrate(AHLEDGER_DB)
+  migrate(AHLEDGER_DB, tonumber(data.version) or 1)
   DB.blank = nil
   DB.ready = true
   writeMeta(AHLEDGER_DB)
+  if A.Mode then A.Mode.Notify() end
   if A.Data then A.Data.Changed() end
 end
 
@@ -484,15 +533,17 @@ function DB.Init()
   DB.blank, DB.notice = nil, nil
   checkBlank()
   AHLEDGER_DB = AHLEDGER_DB or {}
+  local from = tonumber(AHLEDGER_DB.version)
+  if not from and next(AHLEDGER_DB) ~= nil then from = 1 end -- a save from before versions, records or not
   if DB.Counts(AHLEDGER_DB).total > 0 then -- the loaded state is the last session's end state: it becomes the rotating backup
     AHLEDGER_BAK = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
     AHLEDGER_BAK.prev = snapshot(AHLEDGER_DB, "login")
-    if (tonumber(AHLEDGER_DB.version) or 0) < VERSION then DB.Safety("before migration") end
+    if from < VERSION then DB.Safety("before migration") end
   end
   for k, v in pairs(defaults()) do
     if AHLEDGER_DB[k] == nil then AHLEDGER_DB[k] = v end
   end
-  migrate(AHLEDGER_DB)
+  migrate(AHLEDGER_DB, from or VERSION)
   DB.ready = true
   DB.SaveMeta()
 end
@@ -552,5 +603,6 @@ function DB.Reset()
   DB.ready = true
   DB.blank = nil
   writeMeta(AHLEDGER_DB)
+  if A.Mode then A.Mode.Notify() end
   if A.Data then A.Data.Changed() end
 end
