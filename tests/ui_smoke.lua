@@ -1110,8 +1110,23 @@ do
   check(visibleTexts():find("MATERIALS", 1, true) and visibleTexts():find("MAKE", 1, true), "crafts headers not drawn")
   local crow = rowWhere(function(d) return d.recipe ~= nil end)
   if crow then
-    click(crow, "crafts row"); check(view.page == "market", "crafts row click did not open Market")
+    -- a row opens its cost/profit detail over the list (AHL-89); Back returns, Open in Market goes to Market
+    click(crow, "crafts row"); tickSeconds(0.3); checkNoErrors("craft detail")
+    local cd = dp.craftDetail
+    check(dp.craftRecipe and cd.frame:IsShown() and not dp.clist.frame:IsShown(), "a crafts row click should open the detail over the list")
+    check(view.page == "goldmaking", "a crafts row click should stay on the page")
+    local t = visibleTexts()
+    check(t:find("MATERIALS", 1, true) and t:find("SELLS FOR", 1, true) and t:find("AH CUT", 1, true) and t:find("PROFIT", 1, true), "craft detail is missing a tile")
+    check(t:find("MATERIAL", 1, true) and t:find("PRICE FROM", 1, true) and t:find("QTY", 1, true), "craft detail is missing the reagent table headers")
+    local bd = cd.bd
+    check(bd.profit and cd.row.profit == bd.profit and cd.tiles.profit.value:GetText() == A.UI.Skin.Signed(bd.profit), "craft detail profit is not the list row profit")
+    click(visibleButton("< Crafts"), "craft detail back"); tickSeconds(0.2)
+    check(dp.clist.frame:IsShown() and not cd.frame:IsShown() and not dp.craftRecipe, "Back should return to the crafts list")
+    click(rowWhere(function(d) return d.recipe ~= nil end), "crafts row again"); tickSeconds(0.2)
+    click(visibleButton("Open in Market"), "craft detail Open in Market")
+    check(view.page == "market", "Open in Market did not open Market")
     goTo("Goldmaking", "goldmaking")
+    check(dp.craftRecipe == nil or dp.craftDetail.frame:IsShown(), "craft detail state after leaving")
   end
   local createBtn = visibleButton("Create shopping list")
   if createBtn and createBtn:IsEnabled() then
@@ -1123,6 +1138,66 @@ do
   A.DB.Get().settings.restockBelow = nil
   click(visibleButton("Restock"), "Restock mode (after crafts)")
   check(A.DB.Get().settings.goldTab == "restock" and dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "restock list should come back")
+end
+
+-- Craft detail (AHL-89) at text 15 (+3) in 820x470, Stone and Terminal: no overlaps or overflow, also with a missing
+-- price (the notice) and with eight reagents
+do
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
+  goTo("Goldmaking", "goldmaking")
+  dp:SetMode("crafts"); tickSeconds(0.3)
+  dp:CloseCraft()
+  local row = dp.rows[1]
+  check(row, "crafts detail test needs a crafts row")
+  local cd = dp.craftDetail
+  local function priced(id) return 100 * (id % 7 + 1), "auctionator" end
+  local bigRecipe = { o = row.recipe.o, q = 2, p = "Alchemy", r = {} }
+  for i = 1, 8 do bigRecipe.r[i] = { 1000 + i, i } end
+  local cases = {
+    { "priced", row, dp:CraftBreakdown(row) },
+    { "missing price", row, A.Crafting.Breakdown(row.recipe, function(id) if id ~= row.recipe.r[1][1] then return priced(id) end end, 0.05, priced, { heldOf = function() return 0 end }) },
+    { "eight reagents", { itemName = "Long Potion of Great Speed and Other Things", itemID = row.itemID, recipe = bigRecipe, canCraft = 3, recipeID = -1 },
+      A.Crafting.Breakdown(bigRecipe, priced, 0.15, priced, { heldOf = function(id) return id % 3 end, depositOf = function() return 125 end }) },
+  }
+  check(cases[2][3].profit == nil and cases[2][3].reason, "the missing-price breakdown should have no profit")
+  Sk.ApplyTextSize(3)
+  for _, skin in ipairs({ "stone", "terminal" }) do
+    Sk.SetTheme(skin)
+    win:SetSize(820, 470); tickSeconds(0.3)
+    dp:SetMode("crafts"); tickSeconds(0.2)
+    for _, c in ipairs(cases) do
+      cd:Show(c[2], c[3]); tickSeconds(0.2)
+      local where = skin .. " " .. c[1]
+      checkNoErrors("craft detail " .. where)
+      local page, shown = rect(cd.frame), {}
+      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.head }
+      for _, t in pairs(cd.tiles) do frames[#frames + 1] = t end
+      for i = 1, #c[3].reagents do frames[#frames + 1] = cd.rows[i] end
+      for _, f in ipairs(frames) do
+        if visible(f) then
+          local r = rect(f)
+          check(r and inside(r, page, 1), "craft detail " .. where .. ": " .. tostring(textOf(f) or "a box") .. " leaves the panel: " .. (r and table.concat(r, ",") or "?") .. " in " .. table.concat(page, ","))
+          shown[#shown + 1] = { f = f, r = r }
+        end
+      end
+      for i = 1, #shown do
+        for j = i + 1, #shown do
+          local a, b = shown[i], shown[j]
+          check(not (a.r and b.r and overlaps(a.r, b.r)), "craft detail " .. where .. ": " .. tostring(textOf(a.f) or "a box") .. " overlaps " .. tostring(textOf(b.f) or "a box"))
+        end
+      end
+      local t = visibleTexts()
+      if c[3].profit then check(not t:find("Profit unknown", 1, true), "craft detail " .. where .. ": no notice expected")
+      else check(t:find("Profit unknown: no price for 1 material", 1, true), "craft detail " .. where .. ": the missing-price notice is not shown") end
+    end
+    cd:Hide()
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  dp:CloseCraft(); checkNoErrors("craft detail end")
 end
 
 -- Plan mode (AHL-81): ranked actions within gold, bag slots and minutes; read-only, a row click goes to the item
