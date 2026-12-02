@@ -3,7 +3,7 @@ return function(A, eq, fresh, NOW)
   local DB = A.DB
   local function load(tbl) AHLEDGER_DB = tbl; DB.Init() end
   local function seed(n)
-    local t = { version = 1, sales = {}, settings = { skin = "midnight" }, candles = { ["1"] = { [1] = { c = 5 } } } }
+    local t = { version = DB.VERSION, sales = {}, settings = { skin = "midnight" }, candles = { ["1"] = { [1] = { c = 5 } } } }
     for i = 1, n do t.sales[i] = { id = i, t = NOW, qty = 1, gross = 100, char = "Ann-Realm", house = "Realm-Alliance" } end
     return t
   end
@@ -93,7 +93,7 @@ return function(A, eq, fresh, NOW)
   local old = seed(2); old.version = 0
   load(old)
   eq(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason, "before migration", "safety before migration")
-  eq(AHLEDGER_DB.version, 1, "migrated")
+  eq(AHLEDGER_DB.version, DB.VERSION, "migrated")
   fresh(); load(seed(2))
   eq(AHLEDGER_BAK.safety, nil, "no migration copy for current version")
   load(AHLEDGER_DB) -- idempotent reload

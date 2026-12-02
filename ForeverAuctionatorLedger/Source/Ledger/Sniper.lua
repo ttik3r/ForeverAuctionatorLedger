@@ -257,12 +257,10 @@ end
 
 -- ## Seeds
 
--- Item ids pinned on the Market page (settings.watchlist holds item keys); empty when nothing is pinned.
+-- Item ids pinned on the Market page (the union of the watch groups' item keys); empty when nothing is pinned.
 function S.FromWatchlist()
-  local w = settings().watchlist
   local out, seen = {}, {}
-  if type(w) ~= "table" then return out end
-  for _, key in ipairs(w) do
+  for _, key in ipairs(A.Market.WatchItems(settings())) do
     local id
     if A.Market and A.Market.ParseKey then
       local ok, d = pcall(A.Market.ParseKey, key)

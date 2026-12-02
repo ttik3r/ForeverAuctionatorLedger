@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/CraftStats", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/CraftStats", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/MailExpiry", "Recorder/OtherGold", "Recorder/Capture", "Recorder/Destroy", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -894,8 +894,8 @@ do
   local map = M.OurItems(db, NOW); eq(map["11"].sold30, 8, "our items sold30"); eq(map["11"].name, "Rose", "our items name")
   local settings = {}
   eq(select(2, M.Watchlist(settings, db, NOW)), true, "wl default flag")
-  eq(M.TogglePin(settings, "99", db, NOW), true, "pin"); eq(#settings.watchlist, 4, "pin seeds defaults")
-  eq(M.TogglePin(settings, "22", db, NOW), false, "unpin"); eq(M.IsPinned(settings.watchlist, "22"), false, "unpinned")
+  eq(M.TogglePin(settings, "99", db, NOW), true, "pin"); eq(#M.WatchItems(settings), 4, "pin seeds defaults")
+  eq(M.TogglePin(settings, "22", db, NOW), false, "unpin"); eq(M.IsPinned(M.WatchItems(settings), "22"), false, "unpinned")
   eq(select(2, M.Watchlist(settings, db, NOW)), false, "wl saved flag")
 
   -- records of an item (id match, then name match for id-less records)
@@ -952,7 +952,7 @@ do -- own price recorder
   fresh()
   local db = AHLEDGER_DB
   db.sales[1] = { itemID = 100, itemName = "A", t = NOW, qty = 1, gross = 1 }
-  db.settings.watchlist = { "gr:200:5", "100", "n:Foo" }
+  db.settings.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "gr:200:5", "100", "n:Foo" } } }
   local keys = P.TrackedKeys(db, db.settings, NOW)
   eq(#keys, 2, "tracked: ours + pins, deduped, no name keys"); eq(keys[1], "100", "tracked ours first")
   eq(#P.TrackedKeys(db, db.settings, NOW, (function() local l = { "100", "300" }; local i = 0; return function() i = i + 1; return l[i] end end)()), 3, "tracked all adds keys")
@@ -1677,7 +1677,7 @@ do -- movers, restock, settings migration
   eq(S2.range, "90d", "unknown range falls back to the old marketRange"); local S3 = { range = "today" }; A.DB.MigrateSettings(S3); eq(S3.range, "today", "today is a valid range"); eq(S2.marketRange, nil, "marketRange removed"); eq(S2.defaultTab, "activity", "sales tab maps to activity")
   S2 = { marketRange = "90d", defaultTab = "summary" }
   A.DB.MigrateSettings(S2)
-  eq(S2.range, "90d", "market range adopted when no ledger range"); eq(S2.defaultTab, "desk", "summary maps to desk")
+  eq(S2.range, "90d", "market range adopted when no ledger range"); eq(S2.defaultTab, "ledger", "summary maps to ledger")
   S2 = { range = "all", marketRange = "7d", defaultTab = "market" }
   A.DB.MigrateSettings(S2)
   eq(S2.range, "all", "ledger range wins"); eq(S2.defaultTab, "market", "market stays")
@@ -1686,9 +1686,9 @@ do -- movers, restock, settings migration
   end
   S2 = { defaultTab = "items", range = "30d" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, "stats", "items maps to stats"); eq(S2.statsSection, "items", "items opens Stats > By item"); eq(S2.range, "30d", "30d stays")
   S2 = { defaultTab = "deals", dealsMode = "crafts", flipMargin = 0.2 }; A.DB.MigrateSettings(S2)
-  eq(S2.defaultTab, "sniper", "deals maps to sniper"); eq(S2.sniperMode, "crafts", "crafts mode carried over"); eq(S2.dealsMode, nil, "dealsMode removed"); eq(S2.flipMargin, nil, "flipMargin removed")
-  S2 = { dealsMode = "restock" }; A.DB.MigrateSettings(S2); eq(S2.sniperMode, nil, "restock is the default mode"); eq(S2.dealsMode, nil, "dealsMode removed")
-  for _, k in ipairs({ "desk", "activity", "market", "sniper", "stats" }) do
+  eq(S2.defaultTab, "goldmaking", "deals maps to goldmaking"); eq(S2.goldTab, "crafts", "crafts mode carried over"); eq(S2.dealsMode, nil, "dealsMode removed"); eq(S2.flipMargin, nil, "flipMargin removed")
+  S2 = { dealsMode = "restock" }; A.DB.MigrateSettings(S2); eq(S2.goldTab, nil, "restock is the default mode"); eq(S2.dealsMode, nil, "dealsMode removed")
+  for _, k in ipairs({ "ledger", "activity", "market", "goldmaking", "stats" }) do
     S2 = { defaultTab = k }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, k, k .. " is a valid page")
   end
   S2 = { defaultTab = "bogus", range = "bogus" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, nil, "unknown page dropped"); eq(S2.range, nil, "unknown range dropped")
@@ -1863,7 +1863,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   fresh()
   local st = AHLEDGER_DB.settings
   st.skin = "midnight"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.minimap = { hide = true }
-  st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchlist = { "x" }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
+  st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
   st.settingsSection = "tooltips"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
   local same = st
@@ -1871,7 +1871,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
   eq(st.range, nil, "reset range"); eq(st.minimap, nil, "reset minimap"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
-  eq(st.watchlist, nil, "reset watchlist"); eq(st.window, nil, "reset window")
+  eq(#A.Market.WatchItems(st), 0, "reset watchlist"); eq(#st.watchGroups, 1, "reset leaves only Ungrouped"); eq(st.window, nil, "reset window")
   eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
   eq(A.Tooltip.Config().show, A.Tooltip.Defaults().show, "tooltip config falls back to defaults after reset")
@@ -2091,11 +2091,11 @@ do -- Sniper engine
 
   -- seeds
   reset(); open()
-  AHLEDGER_DB.settings.watchlist = { "100", "gr:200:5", "n:Some Name", "p:9", "100", 300 }
+  AHLEDGER_DB.settings.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "100", "gr:200:5", "n:Some Name" } }, { id = "g2", name = "G2", items = { "p:9", "100", 300 } } }
   local wl = SN.FromWatchlist()
   eq(#wl, 3, "watchlist: items and gear kept, dupes/names/pets dropped"); eq(wl[1], 100, "wl 1"); eq(wl[2], 200, "wl 2"); eq(wl[3], 300, "wl 3")
-  AHLEDGER_DB.settings.watchlist = nil; eq(#SN.FromWatchlist(), 0, "no watchlist")
-  AHLEDGER_DB.settings.watchlist = "junk"; eq(#SN.FromWatchlist(), 0, "garbage watchlist")
+  AHLEDGER_DB.settings.watchGroups = nil; eq(#SN.FromWatchlist(), 0, "no watchlist")
+  AHLEDGER_DB.settings.watchGroups = "junk"; eq(#SN.FromWatchlist(), 0, "garbage watchlist")
 
   -- restock candidates: sells often, holds none
   reset()
@@ -2169,6 +2169,7 @@ dofile("tests/vendor_deals.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_stock.lua")(A, eq, fresh, NOW)
 dofile("tests/level_up.lua")(A, eq, fresh, NOW)
 dofile("tests/exact_price.lua")(A, eq, fresh, NOW)
+dofile("tests/modes.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")

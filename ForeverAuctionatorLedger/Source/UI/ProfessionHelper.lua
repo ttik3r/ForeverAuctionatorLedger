@@ -364,6 +364,7 @@ local function update(form)
   section.summary:SetText(table.concat(parts, S.Color("  ·  ", "muted")))
   section.lines, section.tagText = lines, tagText
   local keep = (A.CraftStock.Entries(db)[state.itemID] or {}).keep
+  section.lvl:SetShown(A.Mode.Pro()) -- Level up is Goblinomics only
   section.keep:SetText(keep and ("Keep " .. keep) or "Keep")
   section.keep:SetSelected(keep ~= nil)
   place(section, form)
@@ -420,3 +421,4 @@ A.Events.Register("ADDON_LOADED", function(_, addon)
   if addon == "Blizzard_Professions" and UI.Settings then pcall(PH.Install) end
 end)
 A.OnReady(function() pcall(PH.Install) end)
+A.Mode.Subscribe(function() if section then section.lvl:SetShown(A.Mode.Pro()) end end)

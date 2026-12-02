@@ -16,6 +16,10 @@ local function check(cond, msg) if not cond then fail(msg) end end
 PG.boot({ seed = 1 })
 local A = AHLedger
 check(A and A.UI and A.UI.GetWindow, "addon namespace/UI not loaded")
+-- Most sections below exercise the goldmaking pages (Sniper, Bags tab, Level up): they need Goblinomics on.
+-- The "Goblinomics" section near the end covers Ledger mode.
+local bootPro = A.Mode.Pro()
+A.Mode.Set(true)
 
 -- AHL-72: Auctionator has exact data only for the two Sniper listings below (link variant); every other link
 -- or id is priced from another version, so rows, bags and tooltips show the marker.
@@ -803,7 +807,7 @@ end
 A.DB.Get().settings.restockBelow = 1 -- the dummy prices are a random walk: accept anything at or below the median
 goTo("Sniper", "sniper")
 local dp = view.pages.sniper
-check(A.DB.Get().settings.sniperMode == nil or A.DB.Get().settings.sniperMode == "snipe", "Sniper opens in Snipe mode")
+check((A.DB.Get().settings.goldTab or "sniper") == "sniper", "Sniper opens in Snipe mode")
 do
   local Sn = A.Sniper
   check(dp.snipe:IsShown() and not dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "only the Snipe panel should show")
@@ -1062,7 +1066,7 @@ do
   goTo("Sniper", "sniper")
   click(visibleButton("Crafts"), "Crafts mode")
   tickSeconds(0.4); checkNoErrors("crafts mode")
-  check(A.DB.Get().settings.sniperMode == "crafts", "crafts mode not saved")
+  check(A.DB.Get().settings.goldTab == "crafts", "crafts mode not saved")
   check(dp.clist.frame:IsShown() and not dp.list.frame:IsShown(), "crafts list should replace the restock list")
   check(#dp.rows > 0, "crafts mode has no rows from the dummy recipes")
   check(visibleTexts():find("MATERIALS", 1, true) and visibleTexts():find("MAKE", 1, true), "crafts headers not drawn")
@@ -1080,7 +1084,7 @@ do
   check(dp:Export() and dp:Export():find("Materials", 1, true), "crafts export empty")
   A.DB.Get().settings.restockBelow = nil
   click(visibleButton("Restock"), "Restock mode (after crafts)")
-  check(A.DB.Get().settings.sniperMode == "restock" and dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "restock list should come back")
+  check(A.DB.Get().settings.goldTab == "restock" and dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "restock list should come back")
 end
 
 -- Plan mode (AHL-81): ranked actions within gold, bag slots and minutes; read-only, a row click goes to the item
@@ -1092,7 +1096,7 @@ do
   goTo("Sniper", "sniper")
   click(visibleButton("Plan"), "Plan mode")
   tickSeconds(0.4); checkNoErrors("plan mode")
-  check(db.settings.sniperMode == "plan", "plan mode not saved")
+  check(db.settings.goldTab == "plan", "plan mode not saved")
   check(dp.plan:IsShown() and not dp.list.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.snipe:IsShown(),
     "plan should replace the other lists")
   check(not visibleButton("Create shopping list"), "plan mode should not offer a shopping list")
@@ -1138,7 +1142,7 @@ do
   goTo("Sniper", "sniper")
   check(dp.plan:IsShown(), "plan mode kept when the page comes back")
   click(visibleButton("Restock"), "Restock mode (after plan)")
-  check(db.settings.sniperMode == "restock" and dp.list.frame:IsShown() and not dp.plan:IsShown(), "restock list should come back after plan")
+  check(db.settings.goldTab == "restock" and dp.list.frame:IsShown() and not dp.plan:IsShown(), "restock list should come back after plan")
 end
 
 -- Sniper > Disenchant (AHL-64): gear by profit if disenchanted; a row click searches (AH open) or lists it
@@ -1147,7 +1151,7 @@ do
   click(visibleButton("Disenchant"), "Disenchant mode")
   tickSeconds(0.4); checkNoErrors("disenchant mode")
   local de = dp.de
-  check(A.DB.Get().settings.sniperMode == "de", "disenchant mode not saved")
+  check(A.DB.Get().settings.goldTab == "de", "disenchant mode not saved")
   check(de.frame:IsShown() and not dp.list.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "only the disenchant list should show")
   check(#de.rows >= 3, "disenchant mode has too few rows from the dummy gear: " .. #de.rows)
   local sword
@@ -1197,7 +1201,7 @@ do
   srow = rowWhere(function(d) return d.itemID == 15210 and d.de ~= nil end)
   click(srow, "disenchant row (AH open)"); tickSeconds(0.2); checkNoErrors("disenchant search")
   check(#sent == 1 and sent[1] == 15210, "row click did not search the item once")
-  check(A.DB.Get().settings.sniperMode == "snipe" and dp.snipe:IsShown(), "a search should switch to Snipe to show the hits")
+  check(A.DB.Get().settings.goldTab == "sniper" and dp.snipe:IsShown(), "a search should switch to Snipe to show the hits")
   tickSeconds(0.6); checkNoErrors("disenchant search results")
   local hits = A.Sniper.Hits()
   check(#hits > 0, "no Sniper hits from the disenchant search")
@@ -1238,7 +1242,7 @@ do
   click(visibleButton("Vendor"), "Vendor mode")
   tickSeconds(0.4); checkNoErrors("vendor mode")
   local vd = dp.vd
-  check(A.DB.Get().settings.sniperMode == "vendor", "vendor mode not saved")
+  check(A.DB.Get().settings.goldTab == "vendor", "vendor mode not saved")
   check(vd.frame:IsShown() and not dp.de.frame:IsShown() and not dp.list.frame:IsShown() and not dp.snipe:IsShown(), "only the vendor list should show")
   check(#vd.rows >= 1, "vendor mode has no rows from the dummy items")
   check(vd.rows[1].profit >= vd.rows[#vd.rows].profit, "vendor rows not ranked by profit")
@@ -1260,7 +1264,7 @@ do
   frow = rowWhere(function(d) return d.itemID == top.itemID end)
   click(frow, "vendor row (AH open)"); tickSeconds(0.2); checkNoErrors("vendor search")
   check(#sent == 1 and sent[1] == top.itemID, "vendor row click did not search the item once")
-  check(A.DB.Get().settings.sniperMode == "snipe" and dp.snipe:IsShown(), "a vendor search should switch to Snipe to show the hits")
+  check(A.DB.Get().settings.goldTab == "sniper" and dp.snipe:IsShown(), "a vendor search should switch to Snipe to show the hits")
   api.SendSearchQuery = realSend
   A.Sniper.Stop()
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
@@ -1322,7 +1326,7 @@ do
   dp:SetMode("restock"); tickSeconds(0.2) -- 520 wide with Create shopping list: the Mode menu
   local entries = openMenu(dp.modeMenu, "sniper Mode menu")
   click(menuEntry(entries, "Plan"), "Mode menu Plan"); tickSeconds(0.2)
-  check(A.DB.Get().settings.sniperMode == "plan" and dp.modeMenu:GetText() == "Mode: Plan", "the Mode menu did not switch to Plan")
+  check(A.DB.Get().settings.goldTab == "plan" and dp.modeMenu:GetText() == "Mode: Plan", "the Mode menu did not switch to Plan")
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); dp:SetMode("restock"); tickSeconds(0.3)
   check(dp.modes.snipe:IsShown() and not dp.modeMenu:IsShown(), "the mode buttons should come back at the normal size")
   checkNoErrors("sniper large text restore")
@@ -1558,6 +1562,8 @@ do
   check(view.page == "settings" and sset.settingsSection == "tooltips", "Reset to defaults should keep the page and section")
   check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset to defaults did not re-apply scale and text size")
   check(#A.DB.Get().sales == nsales, "Reset to defaults erased records")
+  check(not A.Mode.Pro() and view.gob:GetChecked() == false, "Reset to defaults should go back to Ledger mode and clear the nav switch")
+  A.Mode.Set(true) -- the sections below need the goldmaking pages
   local ncandles2 = 0
   for _ in pairs(A.DB.Get().candles) do ncandles2 = ncandles2 + 1 end
   check(ncandles2 == ncandles and ncandles > 0, "Reset to defaults erased price candles")
@@ -2115,6 +2121,11 @@ do
     check(visibleTexts():find("already at 50", 1, true), "target below the skill not reported")
     click(visibleButton("Level up"), "level up toggle"); tickSeconds(0.2)
     check(not LP.IsShown(), "level up panel did not close")
+    -- Ledger mode hides the button; turning Goblinomics back on shows it again
+    A.Mode.Set(false); tickSeconds(0.1)
+    check(not visibleButton("Level up"), "Level up button should be hidden in Ledger mode")
+    A.Mode.Set(true); tickSeconds(0.1)
+    check(visibleButton("Level up"), "Level up button should come back with Goblinomics")
     db.recipes[9001], db.recipes[9002] = nil, nil
     C_TradeSkillUI.GetBaseProfessionInfo = nil
     if winShown then win:Show() end
@@ -2151,6 +2162,115 @@ do
   pf:Hide(); ProfessionsFrame = nil
 end
 
+-- Goblinomics mode (AHL-85): the nav switch, the Settings checkbox and the AH panel switch flip each other;
+-- Ledger mode hides the Sniper tab, the AH Bags tab and the price advice; off on Sniper lands on the Desk.
+do
+  local Sk = A.UI.Skin
+  local sset = A.DB.Get().settings
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  win:Show()
+  A.Mode.Set(true); tickSeconds(0.2)
+  check(view.gob:GetChecked() and visible(view.tabs.sniper), "Goblinomics on: the nav switch is checked and the Sniper tab shown")
+  goTo("Sniper", "sniper")
+  -- off while on Sniper: the Ledger (Desk) page
+  click(view.gob, "nav Goblinomics switch"); tickSeconds(0.2); checkNoErrors("mode off")
+  check(not A.Mode.Pro() and sset.goblinomics == false, "the nav switch did not turn Goblinomics off")
+  check(view.page == "desk", "turning Goblinomics off on Sniper should land on the Ledger (Desk) page, got " .. tostring(view.page))
+  check(not view.gob:GetChecked() and not visible(view.tabs.sniper), "Goblinomics off: the Sniper tab should be hidden")
+  check(not visibleButton("Sniper"), "no Sniper button in the nav in Ledger mode")
+  view:SetPage("sniper")
+  check(view.page == "desk", "the Sniper page must not open in Ledger mode")
+  -- the old and the new page names
+  A.UI.OpenPage("goldmaking"); check(view.page == "desk", "goldmaking must not open in Ledger mode")
+  A.UI.OpenPage("ledger"); check(view.page == "desk", "ledger opens the Desk page")
+  -- settings: the checkbox follows the nav; its own click flips the nav
+  click(view.gear, "settings cog"); tickSeconds(0.2)
+  local sp = view.pages.settings
+  click(sp.rows.general, "settings General"); tickSeconds(0.2)
+  local function tagged(tag)
+    for _, e in ipairs(PG.frameOrder()) do if e.f[tag] and visible(e.f) then return e.f end end
+  end
+  local box, opens = tagged("isModeCheck"), tagged("isOpensOn")
+  check(box and opens, "Settings > General lacks the Goblinomics checkbox or Opens on")
+  if box and opens then
+    check(not box:GetChecked(), "the Settings checkbox should be off in Ledger mode")
+    local function pages()
+      local names = {}
+      for _, r in ipairs(openMenu(opens, "Opens on")) do names[#names + 1] = r.txt:GetText() end
+      click(opens, "close Opens on"); tickSeconds(0.1)
+      return table.concat(names, ",")
+    end
+    check(pages() == "Desk,Activity,Market,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. pages())
+    click(box, "Settings Goblinomics checkbox"); tickSeconds(0.2); checkNoErrors("settings mode on")
+    check(A.Mode.Pro() and view.gob:GetChecked() and visible(view.tabs.sniper), "the Settings checkbox did not turn Goblinomics on in the nav")
+    check(pages() == "Desk,Activity,Market,Sniper,Stats", "Opens on with Goblinomics lists Sniper, got " .. pages())
+    sset.defaultTab = "goldmaking"
+    A.Mode.Set(false); tickSeconds(0.1)
+    check(not box:GetChecked(), "the nav-side change did not reach the Settings checkbox")
+    check(sset.defaultTab == "goldmaking", "turning the mode off must not rewrite the saved opening page")
+    sset.defaultTab = nil
+    click(view.gob, "nav Goblinomics switch on"); tickSeconds(0.2)
+    check(box:GetChecked() and A.Mode.Pro(), "the nav switch did not reach the Settings checkbox")
+    A.Mode.Set(false); tickSeconds(0.1)
+  end
+  click(view.gear, "settings cog off"); tickSeconds(0.2)
+  check(view.page ~= "settings", "the cog should leave Settings")
+
+  -- the nav fits at 820x470 with large text, both skins, with the switch in place
+  do
+    Sk.ApplyTextSize(3)
+    for _, skin in ipairs({ "stone", "terminal" }) do
+      Sk.SetTheme(skin); win:SetSize(820, 470)
+      for _, pro in ipairs({ false, true }) do
+        A.Mode.Set(pro); tickSeconds(0.3)
+        local frames = { view.gob, view.csv, view.gear, view.filters, view.moreRange }
+        for _, b in pairs(view.rangeButtons) do if visible(b) then frames[#frames + 1] = b end end
+        for _, t in pairs(view.tabs) do if visible(t) then frames[#frames + 1] = t end end
+        local where = skin .. (pro and " on" or " off")
+        if os.getenv("NAVDBG") then
+          for _, f in ipairs(frames) do local r = rect(f); say(where, textOf(f) or "?", r and r[1], r and r[3]) end
+        end
+        local nav = rect(view.gob:GetParent())
+        for i, f in ipairs(frames) do
+          local r = rect(f)
+          check(r and r[1] >= nav[1] - 1 and r[3] <= nav[3] + 1, "nav " .. where .. ": " .. tostring(textOf(f) or "a button") .. " leaves the nav")
+          for j = i + 1, #frames do
+            local r2 = rect(frames[j])
+            check(not (r and r2 and overlaps(r, r2)), "nav " .. where .. ": " .. tostring(textOf(f) or "a button") .. " overlaps " .. tostring(textOf(frames[j]) or "a button"))
+          end
+        end
+        check(view.gob:GetChecked() == pro, "nav switch state " .. where)
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24)
+  end
+
+  -- Auction House panel: the header switch, no Bags tab and no advice in Ledger mode
+  do
+    local U_ = A.UI
+    PG.setMode("ah"); tickSeconds(1)
+    local panel = U_.AHPanelFrame()
+    check(panel and panel:IsShown(), "AH panel not shown for the mode checks")
+    if panel then
+      A.Mode.Set(true); tickSeconds(0.2)
+      check(panel.gob:GetChecked() and panel.tabs[3]:IsShown(), "AH panel: Goblinomics on shows the switch checked and the Bags tab")
+      click(panel.tabs[3], "AH Bags tab"); tickSeconds(0.3)
+      check(panel.bags:IsShown(), "AH panel: the Bags tab did not open with Goblinomics on")
+      click(panel.gob, "AH panel Goblinomics switch"); tickSeconds(0.3); checkNoErrors("ah panel mode off")
+      check(not A.Mode.Pro() and not view.gob:GetChecked(), "the AH panel switch did not turn Goblinomics off in the nav")
+      check(not panel.tabs[3]:IsShown(), "AH panel: the Bags tab should be hidden in Ledger mode")
+      check(panel.list:IsShown() and not panel.bags:IsShown(), "AH panel: a selected Bags tab should fall back to Recent")
+      check(U_.AHPanelShowBags() == false, "AH panel: Bags must not open in Ledger mode")
+      win:Show(); tickSeconds(0.1)
+      click(view.gob, "nav Goblinomics switch on from the AH"); tickSeconds(0.3)
+      check(panel.gob:GetChecked() and panel.tabs[3]:IsShown(), "the nav switch did not reach the AH panel")
+      A.Mode.Set(false); tickSeconds(0.2)
+    end
+    PG.setMode("normal"); tickSeconds(0.5)
+  end
+  A.Mode.Set(bootPro); tickSeconds(0.1)
+end
 -- report
 say("")
 say(string.format("draw list: %d primitives, %d frames", #PG.drawList(), #PG.frames))

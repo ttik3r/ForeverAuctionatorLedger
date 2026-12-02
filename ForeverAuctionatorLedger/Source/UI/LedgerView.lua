@@ -9,14 +9,28 @@ local Q = A.Query
 
 local ADDON_TITLE = "Forever Auctionator Ledger"
 
+-- pro: only in Goblinomics mode (A.Mode). name: what settings.defaultTab and the slash commands call the page.
+-- The Desk and Sniper pages are renamed Ledger and Goldmaking in later slices; until then their new names open
+-- them through PAGE_ALIAS.
 local PAGES = {
-  { key = "desk", label = "Desk", make = "CreateDeskPage" },
-  { key = "activity", label = "Activity", make = "CreateActivityPage" },
-  { key = "market", label = "Market", make = "CreateMarketView" },
-  { key = "sniper", label = "Sniper", make = "CreateSniperPage" },
-  { key = "stats", label = "Stats", make = "CreateStatsPage" },
+  { key = "desk", name = "ledger", label = "Desk", make = "CreateDeskPage" },
+  { key = "activity", name = "activity", label = "Activity", make = "CreateActivityPage" },
+  { key = "market", name = "market", label = "Market", make = "CreateMarketView" },
+  { key = "sniper", name = "goldmaking", label = "Sniper", make = "CreateSniperPage", pro = true },
+  { key = "stats", name = "stats", label = "Stats", make = "CreateStatsPage" },
 }
 UI.PAGES = PAGES
+UI.PAGE_ALIAS = { ledger = "desk", goldmaking = "sniper" }
+-- The page key behind a saved, typed or internal page name.
+function UI.PageKey(name) return UI.PAGE_ALIAS[name] or name end
+-- Is the page shown in the current mode?
+function UI.PageShown(key)
+  key = UI.PageKey(key)
+  for _, p in ipairs(PAGES) do
+    if p.key == key then return not p.pro or A.Mode.Pro() end
+  end
+  return key == "settings"
+end
 -- Not a nav tab: opened by the cog button (UI.ToggleSettings).
 local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsPage" }
 
@@ -84,6 +98,19 @@ function UI.CreateLedgerView(parent, opts)
   csv:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   view.csv = csv
 
+  -- Goblinomics: the mode switch, left of CSV. The Settings checkbox and the AH panel switch show the same state.
+  local gob = S.Check(nav, "Goblinomics", function(self) A.Mode.Set(not self:GetChecked()) end)
+  gob:SetPoint("RIGHT", csv, "LEFT", -8, 0)
+  gob:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Goblinomics mode")
+    GameTooltip:AddLine("On: adds the Sniper page, the Bags tab and price advice in the Auction House panel, and Level up in the profession window. Off: the ledger on its own. Your records are the same either way. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
+    GameTooltip:Show()
+  end)
+  gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  view.gob = gob
+
   -- Filters: character and realm in one menu.
   local filters = S.Button(nav, "Filters", 70, nil, function(self)
     UI.OpenMenu(self, function(_, root)
@@ -129,7 +156,7 @@ function UI.CreateLedgerView(parent, opts)
       end
     end)
   end)
-  filters:SetPoint("RIGHT", csv, "LEFT", -6, 0)
+  filters:SetPoint("RIGHT", gob, "LEFT", -6, 0)
   view.filters = filters
 
   -- Global range: one setting for every page.
@@ -139,7 +166,7 @@ function UI.CreateLedgerView(parent, opts)
     UI.OpenMenu(self, function(_, root)
       root:CreateTitle("Time range")
       for _, r in ipairs(A.Market.RANGES) do
-        if r.more then
+        if r.more or collapsed then
           root:CreateRadio(r.full or r.label, function() return UI.Range() == r.key end,
             function() UI.SetRange(r.key); A.Data.Changed() end)
         end
@@ -159,6 +186,11 @@ function UI.CreateLedgerView(parent, opts)
     end
   end
 
+  -- A narrow nav (small window, large text) folds the time-range buttons into the More menu, so the tabs, the
+  -- Goblinomics switch and the buttons never overlap. fitNav runs after every layout, text size and size change.
+  local collapsed = false
+  local fitNav
+
   -- Re-anchor and recolour what depends on the theme's nav style. Runs once now and after each skin change.
   local function layoutNav(th)
     nav:SetHeight(S.Metric("navH"))
@@ -167,16 +199,41 @@ function UI.CreateLedgerView(parent, opts)
     if nav.tile and not barNav then nav.tile:Hide() end
     rule:SetShown(not barNav)
     local last
-    for _, tab in ipairs(tabOrder) do
-      tab:ClearAllPoints()
-      if last then tab:SetPoint("LEFT", last, "RIGHT", barNav and 3 or 2, 0)
-      else tab:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", barNav and 6 or 0, barNav and 4 or 1) end
-      last = tab
+    for i, tab in ipairs(tabOrder) do
+      local p = PAGES[i]
+      local on = view.pages[p.key] ~= nil and (not p.pro or A.Mode.Pro())
+      tab:SetShown(on)
+      if on then
+        tab:ClearAllPoints()
+        if last then tab:SetPoint("LEFT", last, "RIGHT", barNav and 3 or 2, 0)
+        else tab:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", barNav and 6 or 0, barNav and 4 or 1) end
+        last = tab
+      end
     end
     gear:ClearAllPoints()
     gear:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5)
     gear.icon:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
+    fitNav()
   end
+  function fitNav()
+    local barNav = S.theme.nav == "raised"
+    local need = (barNav and 6 or 0) + 12
+    for _, tab in ipairs(tabOrder) do
+      if tab:IsShown() then need = need + tab:GetWidth() + (barNav and 3 or 2) end
+    end
+    need = need + gear:GetWidth() + (barNav and 6 or 0) + 6 + csv:GetWidth() + 8 + gob:GetWidth() + 6
+      + filters:GetWidth() + 14 + more:GetWidth()
+    for _, b in pairs(view.rangeButtons) do need = need + b:GetWidth() + 3 end
+    local w = nav:GetWidth() or 0
+    local fold = w > 0 and need > w
+    for _, b in pairs(view.rangeButtons) do b:SetShown(not fold) end
+    if fold ~= collapsed then
+      collapsed = fold
+      if view.Refresh and f:IsShown() then view:Refresh() end
+    end
+  end
+  S.OnTextSize(function() fitNav() end)
+  nav:HookScript("OnSizeChanged", function() fitNav() end)
   layoutNav(S.theme)
 
   -- ## Pages ----------------------------------------------------------------
@@ -197,13 +254,14 @@ function UI.CreateLedgerView(parent, opts)
       view.pages[p.key] = page
     else
       UI.LogOnce("page-" .. p.key, "the " .. p.label .. " page could not be built: " .. tostring(page))
-      if view.tabs[p.key] then view.tabs[p.key]:Hide() end
     end
   end
   view.market = view.pages.market
+  layoutNav(S.theme) -- tabs only for built pages that the mode shows
 
   function view:SetPage(key, arg)
-    if not self.pages[key] then return end
+    key = UI.PageKey(key)
+    if not self.pages[key] or not UI.PageShown(key) then return end
     if key ~= "settings" then self.prev = key end
     self.page = key
     for k, page in pairs(self.pages) do page.frame:SetShown(k == key) end
@@ -218,7 +276,7 @@ function UI.CreateLedgerView(parent, opts)
 
   -- Back from Settings to the page that was open before.
   function view:CloseSettings()
-    self:SetPage(self.pages[self.prev] and self.prev or "desk")
+    self:SetPage(self.pages[self.prev] and UI.PageShown(self.prev) and self.prev or "desk")
   end
 
   function view:Export()
@@ -235,7 +293,7 @@ function UI.CreateLedgerView(parent, opts)
     local db = A.DB.Get()
     for key, b in pairs(self.rangeButtons) do b:SetSelected(key == UI.Range()) end
     local extra
-    for _, r in ipairs(A.Market.RANGES) do if r.more and r.key == UI.Range() then extra = r end end
+    for _, r in ipairs(A.Market.RANGES) do if (r.more or collapsed) and r.key == UI.Range() then extra = r end end
     self.moreRange:SetText(extra and extra.label or "More")
     self.moreRange:SetSelected(extra ~= nil)
     if #Q.Houses(db) <= 1 then UI.state.house = nil end
@@ -260,7 +318,17 @@ function UI.CreateLedgerView(parent, opts)
   end)
   f:SetScript("OnShow", function() view:Refresh() end)
   A.Data.Subscribe(function() view:Refresh() end)
-  local want = UI.Settings().defaultTab
-  view:SetPage(view.pages[want] and want or "desk")
+  -- Mode switch: the nav, the box and the page follow. Off while on Sniper (or about to return to it from
+  -- Settings) lands on the Ledger (Desk) page.
+  local function applyMode()
+    gob:SetChecked(A.Mode.Pro())
+    layoutNav(S.theme)
+    if view.prev and not UI.PageShown(view.prev) then view.prev = "desk" end
+    if view.page and not UI.PageShown(view.page) then view:SetPage("desk") end
+  end
+  A.Mode.Subscribe(applyMode)
+  applyMode()
+  local want = UI.PageKey(UI.Settings().defaultTab)
+  view:SetPage(view.pages[want] and UI.PageShown(want) and want or "desk")
   return view
 end
