@@ -46,6 +46,7 @@ Phase 1 (recorder + saved data, no windows yet).
 - `AHLEDGER_BAK` holds two copies: the previous session (taken at login, from the loaded data) and a safety copy taken before `/ahl reset`, Settings > erase records, a schema migration and a restore. The copies hold the record lists and settings only, not price candles, inventory, gold or recipe caches, so the file grows by about the size of the records.
 - Price candles older than the day limit (Settings > Recorder, 365) roll up into weekly candles kept for the week limit (156 weeks); the Market chart shows them for long ranges.
 - `/ahl restore [previous|safety]` describes that copy; add `confirm` to replace all records and settings with it. Price history, inventory and gold are kept.
+- Reporting a bug: run `/ahl bug`. A dialog opens with a plain-text report (addon and game version, locale, Auctionator, Goblinomics, skin, text size, open page, record counts, the last debug and error lines). Nothing is sent. Select all, copy it, and paste it into a GitHub issue. Names, realms and gold amounts are left out, but review it before posting.
 - Offline tests: `lua5.1 tests/run.lua` from the repo root.
 
 ## Release build
