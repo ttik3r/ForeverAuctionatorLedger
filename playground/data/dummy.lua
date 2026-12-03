@@ -147,7 +147,7 @@ local function subClassOf(name, classID)
     if name:find("Dust") or name:find("Essence") or name:find("Shard") or name:find("Nexus Crystal") then return 12 end
     if name:find("Leather") or name:find("Scale") or name:find("Dragonscale") or name:find("Armor Kit") then return 6 end
     if name:find("Meat") then return 8 end
-    if name:find("Cloth") or name:find("Thread") or name:find("Felcloth") or name:find("Mooncloth") then return 5 end
+    if name:find("[Cc]loth") or name:find("Thread") then return 5 end
     if name:find("Ore$") or name:find("Bar$") or name:find("Stone$") or name:find("Coal") or name:find("Arcane Crystal") then return 7 end
     return 9 -- what is left of the trade goods are the herbs
   end
