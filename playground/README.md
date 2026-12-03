@@ -9,6 +9,7 @@ open http://localhost:8000/playground/
 
 - `wow/` plain-Lua WoW UI mock (frames, anchors, templates, input, draw list); runs under Lua 5.1 and 5.4. Loads the `.toc` at run time.
 - `data/dummy.lua` synthetic items, 90 days of prices, a mock Auctionator and a generated `AHLEDGER_DB` (seeded).
+- `data/world.lua` fills the rest of that database so every tab has something to show in both modes: five characters (Aldric is the one logged in, with real bags), play sessions, loot and other gold, mail, trades, transfers, recipes, crafts, cooldowns, disenchants, Blackwater candles, Sniper list, tags, watch groups and a gold goal. It also mocks the bags (`C_Container`, `GetItemCount`). Deliberate bargains (`D.DIPS` in `dummy.lua`) feed Restock, Sniper and the Plan. All of it is seeded; times hang off `PG.BASE`.
 - `app.js` loads wasmoon 1.16.0 from jsDelivr, runs the Lua and paints the draw list on a canvas.
 - Side panel: mode switch, Reload Lua (re-fetches every file), Randomize data (new seed), Fire Auctionator scan, slash input, chat, Lua errors, missing-API warnings.
 - Headless check: `lua5.1 tests/ui_smoke.lua` from the repo root.
