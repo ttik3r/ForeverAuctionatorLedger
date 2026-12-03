@@ -215,9 +215,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         if not o then return end
         local title, lines
         if d[4] then title, lines = d[4](o) end
-        lines = lines or {}
-        lines[#lines + 1] = tint("Click for details", "dim")
-        tip(self, title or FULL[d[1]] or d[1], lines)
+        title = title or FULL[d[1]]
+        if not title then return end -- the label says it all: no tooltip
+        tip(self, title, lines)
       end)
       cell:SetScript("OnLeave", hideTip)
       cells[ci] = cell

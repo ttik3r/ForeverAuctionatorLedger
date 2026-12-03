@@ -182,12 +182,12 @@ function S.ChipHelp(tip, what)
   tip:AddLine("Alt-click: flip every other " .. what .. ".", 0.8, 0.8, 0.8)
 end
 
--- Hover help for a filter chip: its name and the click shortcuts.
-function S.ChipTip(b, label)
+-- Hover help for a filter chip: the click shortcuts, after an optional note (what else the chip covers).
+function S.ChipTip(b, note)
   b:HookScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(label, 1, 1, 1)
+    if note then GameTooltip:SetText(note, 1, 1, 1, 1, true) end
     S.ChipHelp(GameTooltip)
     GameTooltip:Show()
   end)

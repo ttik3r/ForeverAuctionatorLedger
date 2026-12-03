@@ -133,17 +133,8 @@ function UI.CreateLedgerView(parent, opts)
     self.icon:SetVertexColor(c[1], c[2], c[3])
   end
   function gear:SetSelected(sel) self.selected = sel and true or false; self:Restyle() end
-  gear:SetScript("OnEnter", function(self)
-    self.hover = true; self:Restyle()
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-    GameTooltip:SetText("Settings")
-    GameTooltip:AddLine("Skin, tooltips, recorder, characters and data", 0.8, 0.8, 0.8)
-    GameTooltip:Show()
-  end)
-  gear:SetScript("OnLeave", function(self)
-    self.hover = false; self:Restyle()
-    if GameTooltip then GameTooltip:Hide() end end)
+  gear:SetScript("OnEnter", function(self) self.hover = true; self:Restyle() end)
+  gear:SetScript("OnLeave", function(self) self.hover = false; self:Restyle() end)
 
   -- Goblinomics: the mode switch, an icon (goblin head with a top hat) without button chrome: in colour while the mode
   -- is on, black and white while it is off. The Settings checkbox and the AH panel switch show the same state.
@@ -179,6 +170,38 @@ function UI.CreateLedgerView(parent, opts)
   -- With a window that docks the gear (opts.placeGear) it lives in the window's title bar in both modes.
   local dockGear = opts.placeGear ~= nil and not gobInNav
   if dockGear then gear:SetParent(parent); opts.placeGear(gear) end
+
+  -- Gold held (the character picked in Filters, else the account) from the wallet snapshots, docked left of the cog
+  -- in the window's title bar. Click: its chart in Market.
+  local gold = CreateFrame("Button", nil, gear:GetParent())
+  gold:SetHeight(20)
+  gold.text = S.Text(gold, S.FONT_SMALL, "RIGHT", C.text)
+  gold.text:SetPoint("RIGHT", gold, "RIGHT", 0, 0)
+  gold:SetScript("OnClick", function() view:SetPage("market", A.Market.WALLET_KEY) end)
+  gold:SetScript("OnEnter", function(self)
+    self.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:SetText(UI.state.char or "All characters")
+    GameTooltip:AddLine("Click: your gold over time", 0.8, 0.8, 0.8)
+    GameTooltip:Show()
+  end)
+  gold:SetScript("OnLeave", function(self)
+    self.text:SetTextColor(C.text[1], C.text[2], C.text[3])
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+  gold:Hide()
+  view.gold = gold
+  if dockGear and opts.placeGold then opts.placeGold(gold) end
+  local function refreshGold(db, now)
+    local ws = A.Wallet.Series(db, UI.state.char, now - 86400, now)
+    local v = ws[#ws] and ws[#ws].value
+    gold.text:SetTextColor(C.text[1], C.text[2], C.text[3])
+    gold.text:SetText(v and A.Util.CoinsShort(v) or "")
+    local fs = gold.text
+    gold:SetWidth(math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) + 2)
+    gold:SetShown(dockGear and v ~= nil)
+  end
 
   -- Filters: character, tag, auction house and realm in one menu, the sections split by dividers.
   local filters = S.Button(nav, "Filters", 70, nil, function(self)
@@ -246,10 +269,11 @@ function UI.CreateLedgerView(parent, opts)
   end
   rangeFlow:Set(rangeItems)
   view.moreRange = rangeFlow.more
+  local RANGE_DROP_GAP = 4 -- the dropdown sits right beside Filters: the two read as one pair of controls
   -- Goblinomics: one dropdown named after the current range lists every range. It is as wide as the longest name, so a
   -- pick never reflows the nav.
   local function rangeLabel(key)
-    for _, r in ipairs(A.Market.RANGES) do if r.key == key then return r.label, r.full or r.label end end
+    for _, r in ipairs(A.Market.RANGES) do if r.key == key then return r.label end end
   end
   local rangeDrop = S.Button(nav, "", 54, nil, function(self)
     UI.OpenMenu(self, function(_, root)
@@ -257,13 +281,6 @@ function UI.CreateLedgerView(parent, opts)
         root:CreateRadio(r.full or r.label, function() return UI.Range() == r.key end, pickRange(r))
       end
     end)
-  end)
-  rangeDrop:HookScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("Time range", 1, 1, 1)
-    GameTooltip:AddLine(select(2, rangeLabel(UI.Range())), 0.8, 0.8, 0.8)
-    GameTooltip:Show()
   end)
   local function fitRangeDrop()
     local fs, cur, w = rangeDrop.fs, rangeDrop:GetText(), 0
@@ -313,7 +330,7 @@ function UI.CreateLedgerView(parent, opts)
     rangeDrop:SetShown(showRange and pro)
     local range = pro and rangeDrop or rangeBar
     range:ClearAllPoints()
-    if showFilters then range:SetPoint("RIGHT", filters, "LEFT", -14, 0)
+    if showFilters then range:SetPoint("RIGHT", filters, "LEFT", pro and -RANGE_DROP_GAP or -14, 0) -- the dropdown pairs with Filters
     elseif edge then range:SetPoint("RIGHT", edge, "LEFT", -6, 0)
     else range:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
   end
@@ -364,7 +381,7 @@ function UI.CreateLedgerView(parent, opts)
     -- Goblinomics: the trading row takes the width the controls on its right leave.
     local right = (barNav and 6 or 0) + 6 + (gearDocked() and 0 or gear:GetWidth()) + (gobInNav and gob:GetWidth() + 8 or 0)
     if filters:IsShown() then right = right + filters:GetWidth() + 6 end
-    if rangeDrop:IsShown() then right = right + rangeDrop:GetWidth() + 14 end
+    if rangeDrop:IsShown() then right = right + rangeDrop:GetWidth() + RANGE_DROP_GAP end
     local full = 0
     for _, it in ipairs(tradeFlow.items) do full = full + it.b:GetWidth() + tradeFlow.gap end
     full = math.max(0, full - tradeFlow.gap)
@@ -498,6 +515,7 @@ function UI.CreateLedgerView(parent, opts)
     local n = (UI.state.char and 1 or 0) + (UI.state.house and 1 or 0) + (UI.state.ah and 1 or 0) + (UI.state.tag and 1 or 0)
     filters:SetText(n > 0 and ("Filters (" .. n .. ")") or "Filters")
     filters:SetSelected(n > 0)
+    refreshGold(db, time())
     local page = self.pages[self.page]
     if page then
       local ok, err = pcall(page.Refresh, page)
