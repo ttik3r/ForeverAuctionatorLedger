@@ -1,13 +1,19 @@
--- Standalone movable window hosting the ledger view.
+-- Standalone movable, resizable window hosting the ledger view.
 local A = AHLedger
 local UI = A.UI
 
 local FRAME_NAME = "AHLedgerWindow"
+-- Smallest window that shows every page without overlaps at the stock text size (AHL-110 sweep, all skins).
+local MIN_W, MIN_H = 840, 498
 local window, failed
 
 local function savePosition(f)
   local point, _, relPoint, x, y = f:GetPoint(1)
   if point then UI.Settings().window = { point = point, relPoint = relPoint, x = x, y = y } end
+end
+
+local function saveSize(f)
+  UI.Settings().windowSize = { w = math.floor(f:GetWidth() + 0.5), h = math.floor(f:GetHeight() + 0.5) }
 end
 
 local function restorePosition(f)
@@ -97,15 +103,17 @@ local function dock(f)
   fitTitle(f)
 end
 
--- Portrait/plaque (or flat chrome) per the theme, window height and the view's insets to match (Skin.Metric:
--- winTop, winPad, winBottom). The view starts right under the title bar; with the portrait shown its nav tabs
--- start right of the medallion instead. Runs at build and again whenever the skin changes.
+-- Portrait/plaque (or flat chrome) per the theme, the window's size and the view's insets to match (Skin.Metric:
+-- winTop, winPad, winBottom). The size is the one the player dragged it to (settings.windowSize), else 960 x
+-- (560 + title bar), never under MIN_W x MIN_H. The view starts right under the title bar; with the portrait shown its
+-- nav tabs start right of the medallion instead. Runs at build and again whenever the skin changes.
 local function layout(f)
   local S = UI.Skin
   local portrait = S.DecorateWindow(f)
   local top = S.Metric("winTop") or 28
   local pad = S.Metric("winPad")
-  f:SetSize(960, 560 + top)
+  local size = UI.Settings().windowSize
+  f:SetSize(math.max(MIN_W, size and size.w or 960), math.max(MIN_H, size and size.h or 560 + top))
   setTitle(f, f.titleText or "Forever Auctionator Ledger")
   if f.view then
     f.view.frame:ClearAllPoints()
@@ -154,6 +162,35 @@ local function create()
   })
   f.view = view
   layout(f)
+  -- Resize grip in the bottom-right corner: a triangle of dots in the theme's label colour (gold on hover). Dragging
+  -- it keeps the top-left corner in place; the new size and position are saved when the drag ends.
+  f:SetResizable(true)
+  if f.SetResizeBounds then f:SetResizeBounds(MIN_W, MIN_H) elseif f.SetMinResize then f:SetMinResize(MIN_W, MIN_H) end
+  local grip = CreateFrame("Button", nil, f)
+  grip:SetSize(14, 14)
+  grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 3)
+  grip:SetFrameLevel(f:GetFrameLevel() + 50)
+  grip.dots = {}
+  for col = 0, 2 do
+    for row = 0, 2 do
+      if col + row >= 2 then
+        local dot = grip:CreateTexture(nil, "OVERLAY")
+        dot:SetSize(2, 2)
+        dot:SetPoint("BOTTOMRIGHT", grip, "BOTTOMRIGHT", -2 - (2 - col) * 4, 2 + (2 - row) * 4)
+        UI.Skin.SetColor(dot, UI.Skin.C.label, 0.8)
+        grip.dots[#grip.dots + 1] = dot
+      end
+    end
+  end
+  local function tint(c, a) for _, dot in ipairs(grip.dots) do UI.Skin.SetColor(dot, c, a) end end
+  grip:SetScript("OnEnter", function() tint(UI.Skin.C.gold, 1) end)
+  grip:SetScript("OnLeave", function() tint(UI.Skin.C.label, 0.8) end)
+  grip:RegisterForDrag("LeftButton")
+  grip:SetScript("OnDragStart", function() f:StartSizing("BOTTOMRIGHT") end)
+  grip:SetScript("OnDragStop", function()
+    f:StopMovingOrSizing(); saveSize(f); savePosition(f)
+  end)
+  f.grip = grip
   UI.Skin.OnSkin(function() layout(f) end)
   UI.Skin.OnTextSize(function() setTitle(f, f.titleText) end) -- the title is measured again at the new size
   f:HookScript("OnSizeChanged", function() fitTitle(f) end)
@@ -206,10 +243,11 @@ function UI.OpenPage(key)
   return true
 end
 
--- Window back to the centre of the screen.
-function UI.ResetPosition()
-  UI.Settings().window = nil
-  if window then restorePosition(window) end
+-- Window back to its default size in the centre of the screen.
+function UI.ResetWindow()
+  local s = UI.Settings()
+  s.window, s.windowSize = nil, nil
+  if window then layout(window); restorePosition(window) end
 end
 
 -- Apply settings.scale to the window (it keeps its centre where it was on screen) and the Auction
