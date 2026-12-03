@@ -18,11 +18,11 @@ function UI.Settings()
   return db.settings
 end
 
--- The one range every page uses (Market.RANGES).
+-- The one range every page uses (Market.RANGES). Never picked: 7 days in Goblinomics, 30 days in Ledger mode.
 function UI.Range()
   local r = UI.Settings().range
   for _, v in ipairs(A.Market.RANGES) do if v.key == r then return r end end
-  return "30d"
+  return A.Mode.Pro() and "7d" or "30d"
 end
 
 function UI.SetRange(key) UI.Settings().range = key end

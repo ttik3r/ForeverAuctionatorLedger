@@ -1538,16 +1538,29 @@ do
   goTo("Home", "goldmaking")
   click(dp.recentRows[1], "recent row"); tickSeconds(0.3)
   check(view.page == "activity", "a recent row should open the Activity page")
-  -- Activity and Stats are tabs here, with the range buttons and Filters
+  -- Activity and Stats are tabs here, with the range dropdown and Filters
   for _, case in ipairs({ { "Activity", "activity" }, { "Stats", "stats" }, { "Market", "market" } }) do
     click(visibleButton("Home"), "Home"); tickSeconds(0.2)
     click(visibleButton(case[1]), case[1] .. " tab"); tickSeconds(0.4); checkNoErrors(case[1] .. " tab")
     check(A.Mode.Pro() and view.page == case[2] and view.pages[case[2]].frame:IsShown(), case[1] .. " tab did not open its page in Goblinomics")
     check(visible(view.filters), case[1] .. " tab: Filters should be shown")
-    local ranges = 0
-    for _, b in pairs(view.rangeButtons) do if visible(b) then ranges = ranges + 1 end end
-    check(ranges > 0 or visible(view.moreRange), case[1] .. " tab: the range buttons should be shown")
+    check(visible(view.rangeDrop) and not visible(view.moreRange), case[1] .. " tab: the range dropdown should be shown")
     check((win.titleFS:GetText() or ""):find(case[1], 1, true), case[1] .. " tab: the window title should name it")
+  end
+  -- the range is one dropdown named after it: every range in order, the pick is saved, never picked reads 7 days
+  do
+    local sset = A.DB.Get().settings
+    local savedRange = sset.range
+    sset.range = nil; view:Refresh()
+    check(A.UI.Range() == "7d" and view.rangeDrop:GetText() == "7d", "a range never picked should read 7d in Goblinomics")
+    local entries = openMenu(view.rangeDrop, "range dropdown")
+    local got = {}
+    for _, e in ipairs(entries) do got[#got + 1] = e.txt:GetText() end
+    check(table.concat(got, ",") == "This session,Today,24 hours,Since weekly reset,7 days,30 days,90 days,All time",
+      "range dropdown entries: " .. table.concat(got, ","))
+    click(menuEntry(entries, "90 days"), "range dropdown 90 days"); tickSeconds(0.3); checkNoErrors("range dropdown 90 days")
+    check(sset.range == "90d" and view.rangeDrop:GetText() == "90d", "the dropdown pick should be saved and shown")
+    sset.range = savedRange; view:Refresh()
   end
   check(not view.tabs.ledger or not visible(view.tabs.ledger), "the Ledger tab must not show in Goblinomics")
   -- switching off lands on a Ledger-mode page and back on lands on Home
@@ -2923,7 +2936,7 @@ do
       for _, pro in ipairs({ false, true }) do
         A.Mode.Set(pro); tickSeconds(0.3)
         local frames = {}
-        for _, b in ipairs({view.gear, view.filters, view.moreRange}) do
+        for _, b in ipairs({view.gear, view.filters, view.moreRange, view.rangeDrop}) do
           if visible(b) and b:GetParent() ~= win then frames[#frames + 1] = b end
         end
         if pro and visible(view.tradeFlow.more) then frames[#frames + 1] = view.tradeFlow.more end
