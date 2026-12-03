@@ -50,6 +50,13 @@ const mockups = [
     done: true,
     chosen: 'Variant D (Home dashboard), with Activity as the third tab: Home, Market, Activity, Sniper, Restock, Crafts, Disenchant, Vendor, Bags, Stats. Goblin switch next to the logo, outside its circle; cog left of close. Live in the addon (2026-12-03, AHL-101). Follow-ups: Home polish (AHL-105), Goblinomics Stats sections (AHL-106).',
   },
+  {
+    slug: 'bag-views',
+    created: '2026-12-03',
+    title: 'Bags page — new views',
+    desc: 'Four layouts for the Bags page (best way to sell each bag item): one column per sell way, a sortable table with filters, an icon grid like the bag, and a summary-first list. Clickable, in Stone / Classic / Terminal, with the Ledger nav (Bags right of Market) and the Goblinomics nav, and a narrow (520x470) view each.',
+    tags: ['ui', 'for approval'],
+  },
 ];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 document.getElementById('cards').innerHTML = mockups.map(m => `
