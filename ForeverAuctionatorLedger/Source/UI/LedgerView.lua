@@ -4,8 +4,8 @@
 -- Bags, Stats), with the range buttons and Filters only where the destination uses them. Switching the mode on lands on
 -- Home; switching it off returns to the ledger page that was open. The Ledger page has no tab in Goblinomics (Home folds
 -- its tiles in); it stays reachable through links and slash commands, and Activity and Stats are tabs in both modes. The
--- Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it (the window docks it in its
--- title bar, and with opts.placeGear the settings cog next to it, in both modes).
+-- Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it (the window docks it as its
+-- logo, and with opts.placeGear the settings cog in its title bar, in both modes).
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -119,7 +119,7 @@ function UI.CreateLedgerView(parent, opts)
   tradeFlow:Set(tradeItems)
 
   -- Cog: opens the Settings page; click again (or any nav tab) to leave it. Icon only, no button chrome: the
-  -- window docks it in its title bar (right of the Goblinomics switch, left of close) in both modes.
+  -- window docks it in its title bar (left of close) in both modes.
   local gear = CreateFrame("Button", nil, nav)
   gear:SetSize(20, 20)
   gear:SetScript("OnClick", function() UI.ToggleSettings(view) end)
@@ -136,32 +136,22 @@ function UI.CreateLedgerView(parent, opts)
   gear:SetScript("OnEnter", function(self) self.hover = true; self:Restyle() end)
   gear:SetScript("OnLeave", function(self) self.hover = false; self:Restyle() end)
 
-  -- Goblinomics: the mode switch, an icon (goblin head with a top hat) without button chrome: in colour while the mode
-  -- is on, black and white while it is off. The Settings checkbox and the AH panel switch show the same state.
-  local gob = CreateFrame("Button", nil, nav)
-  gob:SetSize(26, 26)
-  gob.tex = gob:CreateTexture(nil, "ARTWORK")
-  gob.tex:SetAllPoints()
-  gob.tex:SetTexture(UI.GOBLIN)
-  local function gobLook()
-    gob.tex:SetDesaturated(not gob.checked)
-    local v = gob.hover and 1 or 0.88
-    gob.tex:SetVertexColor(v, v, v)
-  end
-  function gob:SetChecked(on) self.checked = on and true or false; gobLook() end
-  function gob:GetChecked() return self.checked and true or false end
-  gob:SetChecked(false)
-  gob:SetScript("OnClick", function(self) A.Mode.Set(not self:GetChecked()) end)
+  -- Goblinomics: the mode switch, the goblin head in a ring (Skin.GoblinSwitch), always in colour; the ring is lit
+  -- while the mode is on. The standalone window docks it as its logo (the portrait medallion, or the circle in the flat
+  -- title bar); a view without a window keeps it in the nav. The Settings checkbox and the AH panel switch show the same
+  -- state.
+  local gob = S.GoblinSwitch(nav, 26)
+  gob:SetScript("OnClick", function() A.Mode.Set(not A.Mode.Pro()) end)
   gob:SetScript("OnEnter", function(self)
-    self.hover = true; gobLook()
+    self.hover = true; self:Restyle()
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(self.checked and "Goblinomics: on" or "Goblinomics: off")
+    GameTooltip:SetText("Goblinomics")
     GameTooltip:AddLine("On: opens the trading workspace on Home (Market, Activity, Sniper, Restock, Crafts, Disenchant, Vendor, Bags and Stats in one row), adds price advice and the Bags tab in the Auction House panel, and Level up in the profession window. Off: the ledger on its own, on the page you left. Your records are the same either way. Click to switch. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   gob:SetScript("OnLeave", function(self)
-    self.hover = false; gobLook()
+    self.hover = false; self:Restyle()
     if GameTooltip then GameTooltip:Hide() end
   end)
   view.gob = gob
