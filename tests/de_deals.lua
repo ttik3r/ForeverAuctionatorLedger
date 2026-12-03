@@ -123,6 +123,26 @@ return function(A, eq, fresh, NOW)
   eq(by[101].source, "measured", "the band holds armor and weapons alike")
   eq(by[102].source, "estimate", "other quality keeps the table")
 
+  -- ## The casts are read once per Compute, not once per row; MeasuredAll answers as Measured does per key
+  do
+    local all = D.MeasuredAll(db)
+    for _, key in ipairs({ D.KeyOf("de", nil, 2, 22), D.KeyOf("de", nil, 2, 24) }) do
+      local one = D.Measured(db, key)
+      eq(all[key].n, one.n, key .. ": same casts"); near(all[key].per[STRANGE], one.per[STRANGE], key .. ": same dust per unit")
+      eq(all[key].casts[LASTRAL], one.casts[LASTRAL], key .. ": same casts with essence")
+    end
+    eq(all[D.KeyOf("de", nil, 4, 60)], nil, "a key without casts has no entry")
+    local real, reads, proxies = db.destroys, 0, {}
+    for i, r in ipairs(real) do proxies[i] = setmetatable({}, { __index = function(_, k) reads = reads + 1; return r[k] end }) end
+    db.destroys = proxies
+    local many, manyItems = {}, {}
+    for i = 1, 40 do manyItems[300 + i] = info(2, 4 + i, 4); set("faction", 300 + i, 500, 0); many[i] = tostring(300 + i) end
+    DD.Compute({ db = db, now = NOW, ah = "faction", keys = many, infoOf = function(id) return manyItems[id] end, priceOf = priceOf, maxAge = 3 })
+    -- 40 item levels, 40 distinct yields: one pass reads each cast's few fields once; a pass per yield would be 40 times that
+    eq(reads <= 8 * #proxies, true, "Compute reads the casts once for 40 yields: " .. reads .. " reads for " .. #proxies .. " casts")
+    db.destroys = real
+  end
+
   -- ## Stale prices
   _, by = run("faction")
   eq(by[100].stale, false, "fresh prices are not stale")
@@ -276,7 +296,11 @@ return function(A, eq, fresh, NOW)
   eq(walks, 2, "a record change recomputes"); eq(asked, 1, "the unloaded item is not asked for again")
   loaded = true
   A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 500, true)
+  local evaluated, realEval = 0, DD.Evaluate
+  DD.Evaluate = function(...) evaluated = evaluated + 1; return realEval(...) end
   local rows3, st3 = DD.Compute({})
+  DD.Evaluate = realEval
+  eq(evaluated, 1, "an arriving item re-evaluates only the key that was loading, not every key")
   eq(#rows3 == 1 and rows3[1].name == "Late Gear", true, "the item arrived: its row shows"); eq(st3.loading, 0, "nothing loading")
   eq(asked, 2, "asked once more after it arrived")
   H.Keys, C_Item, GetItemInfo, GetItemInfoInstant = savedKeys, savedC, savedGII, savedGIII

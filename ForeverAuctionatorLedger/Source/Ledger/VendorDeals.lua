@@ -34,6 +34,7 @@ VD.REQUEST_RETRY = 600
 -- on loaded items never use the budget. Once it is spent, uncached items are reported loading, unasked.
 VD.REQUEST_BUDGET = 40
 local infoCache = {}
+local keyCache -- Compute's per-key results (DD.KeyCacheFor)
 local requested = {} -- [itemID] = when GetItemInfo came back empty (the client asked the server for it)
 local infoVersion = 0 -- bumped when a requested item arrives
 function VD.ItemInfo(itemID, budget)
@@ -56,7 +57,7 @@ function VD.ItemInfo(itemID, budget)
   infoCache[itemID] = info
   return info
 end
-function VD.ResetCache() infoCache, requested = {}, {} end -- test hook
+function VD.ResetCache() infoCache, requested, keyCache = {}, {}, nil end -- test hook
 
 -- An item arrived from the server (success false: no such item). True when it was one VD.ItemInfo asked for.
 function VD.ItemLoaded(itemID, success)
@@ -135,18 +136,29 @@ function VD.Compute(opts)
     maxAge = opts.maxAge or A.Sniper.MaxAgeDays(), gear = opts.gear == nil and VD.GearOn() or opts.gear,
     margin = opts.margin or VD.Margin() }
   local limit = opts.limit or VD.LIMIT
-  local sig
+  local sig, byKey
   if shared then
     local stamp, followsDB = DD.DBStamp()
+    local hour = math.floor(now / 3600)
     sig = table.concat({ A.Data.version, db.nextId or 0, ctx.ah, ctx.maxAge, limit, tostring(ctx.gear), ctx.margin, stamp, infoVersion,
-      A.Sniper.HitsVersion(), math.floor(now / 3600) }, ":")
+      A.Sniper.HitsVersion(), hour }, ":")
     if memo and memo.sig == sig and (followsDB or now - memo.t < VD.TTL) then return memo.rows, memo.st end
+    -- per-key results survive an item arriving from the server (DD.KeyCacheFor)
+    keyCache = keyCache or DD.NewKeyCache()
+    byKey = DD.KeyCacheFor(keyCache, table.concat({ A.Data.version, db.nextId or 0, ctx.ah, ctx.maxAge, tostring(ctx.gear), ctx.margin, stamp, hour }, ":"), now)
   end
   local keys = DD.CandidateKeys(db, now, opts.keys)
   local rows, done, loading = {}, {}, {}
   local st = { seen = #keys, under = 0, use = 0, loading = 0 }
   for _, key in ipairs(keys) do
-    local r, why = VD.Evaluate(key, ctx)
+    local r, why
+    local c = byKey and byKey[key]
+    if c ~= nil then
+      r = c or nil
+    else
+      r, why = VD.Evaluate(key, ctx)
+      if byKey and why ~= "loading" then byKey[key] = r or false end
+    end
     -- one row per item and level (a plain key and its "g:" key at the same level are one item)
     local id = r and (r.itemID .. ":" .. (key:match("^gr:%d+:(.+)$") or ""))
     if r and not done[id] then
