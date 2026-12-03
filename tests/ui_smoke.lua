@@ -654,7 +654,11 @@ do
   local n = #ap.other:Rows()
   check(n > 5, "other view should list dummy records, has " .. n)
   check(visibleTexts():find("No other", 1, true) == nil, "empty text shown with records")
-  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Repairs", "Taxis", "Trainers" }) do check(visibleButton(k), "missing chip " .. k) end
+  local otherChips = { "Questing", "Looting", "Trades", "Vendors", "Repairs", "Trainers" }
+  for _, k in ipairs(otherChips) do check(visibleButton(k), "missing chip " .. k) end
+  check(ap.other.chips.other and not ap.other.chips.mail and not ap.other.chips.taxi and not ap.other.chips.respec,
+    "Mail, Taxis and Respecs should show under the Other chip")
+  check(ap.other.flow.lines == 1, "the Other view's chips should fit one row at " .. math.floor(win:GetWidth()) .. " wide")
   click(visibleButton("Looting"), "Looting chip")
   local m = #ap.other:Rows()
   check(m < n and ap.other.kinds.loot == false, "Looting chip did not filter the other view")
@@ -662,30 +666,39 @@ do
   check(#ap.other:Rows() == n, "Looting chip did not restore the other view")
   local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
   IsControlKeyDown = function() return true end
-  click(visibleButton("Mail"), "Mail chip ctrl")
+  click(visibleButton("Trades"), "Trades chip ctrl")
   local solo = true
-  for k, on in pairs(ap.other.kinds) do if on ~= (k == "mail") then solo = false end end
-  check(solo and ap.other.chips.mail.selected and ap.other.chips.loot.selected == false, "ctrl-click did not select only Mail")
+  for k, on in pairs(ap.other.kinds) do if on ~= (k == "trade") then solo = false end end
+  check(solo and ap.other.chips.trade.selected and ap.other.chips.loot.selected == false, "ctrl-click did not select only Trades")
+  click(ap.other.chips.other, "Other chip ctrl")
+  local grouped, mails = true, 0
+  for _, r in ipairs(ap.other:Rows()) do
+    if r.kind == "mail" then mails = mails + 1 end
+    if not (r.kind == "mail" or r.kind == "taxi" or r.kind == "respec" or r.kind == "other") then grouped = false end
+  end
+  check(grouped and mails > 0, "the Other chip should show the mail, taxi, respec and unexplained rows only")
   IsControlKeyDown = function() return false end
   IsShiftKeyDown = function() return true end
   click(visibleButton("Looting"), "Looting chip shift")
   for _, on in pairs(ap.other.kinds) do check(on, "shift-click did not bring every type back") end
   IsShiftKeyDown = function() return false end
   IsAltKeyDown = function() return true end
-  ap.other.kinds.taxi = false
-  click(visibleButton("Mail"), "Mail chip alt")
-  check(ap.other.kinds.mail and ap.other.kinds.taxi and not ap.other.kinds.loot and not ap.other.kinds.quest, "alt-click did not flip the other types")
-  click(visibleButton("Mail"), "Mail chip alt again")
-  for k, on in pairs(ap.other.kinds) do check(on == (k ~= "taxi"), "alt-click twice did not flip back " .. k) end
+  ap.other.kinds.repair = false
+  click(visibleButton("Trades"), "Trades chip alt")
+  check(ap.other.kinds.trade and ap.other.kinds.repair and not ap.other.kinds.loot and not ap.other.kinds.quest, "alt-click did not flip the other types")
+  click(visibleButton("Trades"), "Trades chip alt again")
+  for k, on in pairs(ap.other.kinds) do check(on == (k ~= "repair"), "alt-click twice did not flip back " .. k) end
   IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = oldShift, oldCtrl, oldAlt
-  ap.other.kinds.taxi = true; ap.other.chips.taxi:SetSelected(true)
+  ap.other.kinds.repair = true; ap.other.chips.repair:SetSelected(true)
   check(visibleTexts():find("events", 1, true) and visibleTexts():find("Net", 1, true), "other totals line not drawn")
   local csv = ap:Export()
   check(csv and csv:find("Time,Type,Source,Amount,Character", 1, true) == 1 and csv:find("\n", 1, true), "other CSV export empty")
-  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Repairs", "Taxis", "Trainers" }) do click(visibleButton(k), k .. " chip off") end
+  for _, k in ipairs(otherChips) do click(visibleButton(k), k .. " chip off") end
+  click(ap.other.chips.other, "Other chip off")
   tickSeconds(0.3); checkNoErrors("other empty")
   check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
-  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Repairs", "Taxis", "Trainers" }) do click(visibleButton(k), k .. " chip on") end
+  for _, k in ipairs(otherChips) do click(visibleButton(k), k .. " chip on") end
+  click(ap.other.chips.other, "Other chip on")
   -- Sessions: the last play sessions with gold per hour
   local sdb = A.DB.Get()
   local sT = time() - 7200
