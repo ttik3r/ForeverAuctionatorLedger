@@ -2128,7 +2128,7 @@ end
 local function dropdowns()
   local out = {}
   for _, e in ipairs(PG.frameOrder()) do
-    if e.f._cname == "DropdownButton" and visible(e.f) then out[#out + 1] = e.f end
+    if e.f.dropdown and visible(e.f) then out[#out + 1] = e.f end
   end
   table.sort(out, function(a, b) local _, ya = a:GetCenter(); local _, yb = b:GetCenter(); return ya > yb end)
   return out
@@ -2147,7 +2147,7 @@ local function toggleChecks(sp, where)
   local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
   for _, e in ipairs(PG.frameOrder()) do
     local f = e.f
-    if f._isCheck and visible(f) and f:IsShown() then
+    if f.box and f.tick and visible(f) and f:IsShown() then
       local _, y = f:GetCenter()
       if y and y < cy + ch / 2 - 10 and y > cy - ch / 2 + 10 then
         n = n + 1
@@ -3869,6 +3869,90 @@ say("")
 say(string.format("draw list: %d primitives, %d frames", #PG.drawList(), #PG.frames))
 local json = PG.json(PG.drawList())
 check(#json > 1000, "draw list JSON too short")
+-- Skin audit: every button the addon draws follows the active skin. The stock red template (UIPanelButtonTemplate)
+-- belongs to the Classic skin only, whatever the button's role: a primary action in Stone is a raised bronze button,
+-- in Terminal a flat chip. Blizzard's own Auction House frame keeps its stock chrome.
+do
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  local function stockLook(f)
+    for _, r in ipairs({ f:GetRegions() }) do
+      if r._btnbg and r:IsShown() and (r:GetAlpha() or 1) > 0 then return true end
+    end
+    return false
+  end
+  local function hostChrome(f)
+    local p = f
+    while p do
+      if p == _G.AuctionHouseFrame then return true end
+      p = p:GetParent()
+    end
+    return false
+  end
+  local function label(f) return f._fs and f._fs:GetText() or textOf(f) or f._name or "?" end
+  local function audit(where, skin)
+    local want = A.UI.Themes[skin].btn
+    local n = 0
+    for _, e in ipairs(PG.frameOrder()) do
+      local f = e.f
+      if f._cname == "Button" and f:IsVisible() and not hostChrome(f) then
+        n = n + 1
+        local stock = stockLook(f)
+        if f.mode then
+          check(f.mode == want, where .. ": '" .. label(f) .. "' is drawn " .. f.mode .. ", the skin's buttons are " .. want)
+          check(stock == (want == "native"), where .. ": '" .. label(f) .. "' shows the stock template look in " .. skin .. " (" .. tostring(stock) .. ")")
+        else
+          check(not stock or want == "native", where .. ": '" .. label(f) .. "' is a stock Blizzard button outside the Classic skin")
+        end
+      end
+    end
+    return n
+  end
+  local host = CreateFrame("Frame", nil, win)
+  host:SetSize(300, 60); host:SetPoint("CENTER", win, "CENTER", 0, 0)
+  local plain = Sk.Button(host, "Plain", 80, 22)
+  local act = Sk.ActionButton(host, "Action", 80, 22)
+  plain:SetPoint("LEFT", host, "LEFT", 0, 0); act:SetPoint("LEFT", plain, "RIGHT", 10, 0)
+  local pages = { { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Stats", "stats" }, { "Goldmaking", "goldmaking" } }
+  for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+    Sk.SetTheme(skin); win:SetSize(960, 588); tickSeconds(0.3)
+    local want = A.UI.Themes[skin].btn
+    check(plain.mode == want and act.mode == want, skin .. ": plain and action buttons must both use the skin's " .. want .. " style")
+    check(stockLook(act) == (want == "native"), skin .. ": the action button shows the stock red template outside Classic")
+    check(stockLook(plain) == (want == "native"), skin .. ": a plain button shows the stock template outside Classic")
+    local seen = audit(skin .. " window", skin)
+    for _, p in ipairs(pages) do
+      goTo(p[1], p[2]); tickSeconds(0.3)
+      seen = seen + audit(skin .. " " .. p[1], skin)
+    end
+    click(view.gear, "cog"); tickSeconds(0.3)
+    local sp = view.pages.settings
+    for _, d in ipairs(SE.VisibleSections()) do
+      click(sp.rows[d.key], "settings section " .. d.label); tickSeconds(0.3)
+      seen = seen + audit(skin .. " Settings " .. d.label, skin)
+    end
+    check(seen > 40, skin .. ": the audit saw too few buttons (" .. seen .. ")")
+    A.UI.ShowEntryDialog(); A.UI.ShowExport("a,b\n1,2", "Export"); A.UI.ShowTSMImport(); A.UI.ShowDataImport()
+    PG.slash("/ahl bug"); tickSeconds(0.3)
+    local dialogs = { "AHLedgerEntryFrame", "AHLedgerExportFrame", "AHLedgerImportFrame", "AHLedgerDataImportFrame", "AHLedgerBugReport" }
+    for _, name in ipairs(dialogs) do
+      local d = _G[name]
+      check(d and d:IsShown(), skin .. ": dialog " .. name .. " did not open")
+    end
+    audit(skin .. " dialogs", skin)
+    for _, name in ipairs(dialogs) do
+      local d = _G[name]
+      if d then
+        check(not d.TitleText and not d.Inset and not d.CloseButton, skin .. ": dialog " .. name .. " uses Blizzard frame chrome instead of the skin")
+        d:Hide()
+      end
+    end
+    checkNoErrors("skin audit " .. skin)
+    goTo("Ledger", "ledger")
+  end
+  plain:Hide(); act:Hide(); host:Hide()
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+end
 -- /ahl bug (AHL-93): the dialog opens with the report and fits 820x470 at text 15 with its buttons inside
 do
   local Sk = A.UI.Skin

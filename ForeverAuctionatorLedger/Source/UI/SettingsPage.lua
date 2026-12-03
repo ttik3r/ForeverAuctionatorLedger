@@ -51,33 +51,29 @@ function Body:label(str, h)
 end
 
 function Body:check(label, get, set, enabled, indent)
-  local cb = CreateFrame("CheckButton", nil, self.f, "UICheckButtonTemplate")
-  cb:SetSize(24, 24)
   indent = indent or 0
-  cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", -2 + indent, self.y)
-  cb:SetHitRectInsets(0, -(CONTENT_W - 24 - indent), 0, 0)
-  local fs = S.Text(self.f, S.FONT, "LEFT")
-  fs:SetWordWrap(true)
-  fs:SetWidth(CONTENT_W - 30)
-  fs:SetPoint("TOPLEFT", self.f, "TOPLEFT", 26 + indent, self.y - 5)
-  fs:SetText(label)
-  cb:SetScript("OnClick", function(self2) set(self2:GetChecked() and true or false); self.refresh() end)
+  local cb = S.Check(self.f, label, function(c)
+    c:SetChecked(not c:GetChecked())
+    set(c:GetChecked())
+    self.refresh()
+  end, S.FONT, CONTENT_W - indent)
+  cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", indent, self.y)
   self.reg(function()
     cb:SetChecked(get() and true or false)
     if enabled then
       local on = enabled() and true or false
-      cb:SetEnabled(on); cb:SetAlpha(on and 1 or 0.45); fs:SetAlpha(on and 1 or 0.45)
+      cb:SetEnabled(on); cb:SetAlpha(on and 1 or 0.45)
     end
   end)
-  self.y = self.y - math.max(28, fs:GetStringHeight() + 12)
+  self.y = self.y - math.max(28, cb:GetHeight() + 6)
   return cb
 end
 
--- Label on the left, Blizzard dropdown in the control column.
+-- Label on the left, skin dropdown (a button that opens the menu) in the control column.
 function Body:dropdown(label, items, get, set)
   local lbl = self:label(label, 26)
   local list = type(items) == "function" and items or function() return items end
-  local dd = UI.CreateDropdown(self.f, { width = CONTROL_W - 20, items = list, get = get,
+  local dd = S.Dropdown(self.f, { width = CONTROL_W - 20, items = list, get = get,
     set = function(v) set(v); self.refresh() end })
   dd.frame:SetPoint("TOPLEFT", self.f, "TOPLEFT", LABEL_W - 4, self.y)
   self.reg(dd.Update)
@@ -533,17 +529,13 @@ local function buildSections(add)
     local top = b.y
     local boxes = {}
     for i = 1, MAX do
-      local cb = CreateFrame("CheckButton", nil, b.f, "UICheckButtonTemplate")
-      cb:SetSize(24, 24)
-      cb:SetPoint("TOPLEFT", b.f, "TOPLEFT", -2, top - (i - 1) * 24)
-      cb:SetHitRectInsets(0, -(CONTENT_W - 24), 0, 0)
-      cb.label = S.Text(b.f, S.FONT, "LEFT")
-      cb.label:SetPoint("TOPLEFT", b.f, "TOPLEFT", 26, top - (i - 1) * 24 - 5)
-      cb.label:SetWidth(CONTENT_W - 28)
-      cb:SetScript("OnClick", function(self2)
-        Q.SetIgnored(st(), self2.char, self2:GetChecked())
+      local cb = S.Check(b.f, "", function(self2)
+        local on = not self2:GetChecked()
+        self2:SetChecked(on)
+        Q.SetIgnored(st(), self2.char, on)
         A.Data.Changed()
-      end)
+      end, S.FONT, CONTENT_W - 2)
+      cb:SetPoint("TOPLEFT", b.f, "TOPLEFT", 0, top - (i - 1) * 24)
       cb:Hide()
       boxes[i] = cb
     end
@@ -555,7 +547,7 @@ local function buildSections(add)
       for i, cb in ipairs(boxes) do
         local ch = chars[i]
         cb:SetShown(ch ~= nil)
-        cb.label:SetText(ch or "")
+        cb:SetLabel(ch or "")
         cb.char = ch
         if ch then cb:SetChecked(Q.IsIgnored(ch)) end
       end
