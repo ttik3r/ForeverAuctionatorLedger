@@ -20,9 +20,8 @@ The title-bar switch selects the workspace.
 | Market | Flat watchlist and item detail | Watch-group filters, sortable results and item detail |
 | Trading tools | Access through the workspace switch | Top-level destinations; a Crafts row opens the cost/profit detail |
 | Stats | Report sidebar with the selected report on the right | The Stats tab (also `/ahl stats` or a row link) |
-| Settings (cog) | all 9 sections; General gets the Goblinomics checkbox | nothing (Goldmaking settings stay on their pages, as today) |
+| Settings (cog) | all 8 sections; General gets the Goblinomics checkbox | nothing (Goldmaking settings stay on their pages, as today) |
 | AH side panel | headline, simple post price hint, tabs Recent · Undercut, Goblinomics switch in the header | Bags tab; price-advice bands under the hint |
-| Profession window | Ledger section lines (as today) | `Level up` button (opens LevelUpPanel) |
 | Item tooltips | unchanged; every line keeps its own Always / Shift / Off | nothing (no mode gate on tooltips) |
 
 Module to home (every UI module; Ledger/ and Recorder/ modules are untouched except where named in section 4):
@@ -39,7 +38,6 @@ Module to home (every UI module; Ledger/ and Recorder/ modules are untouched exc
 | UI/AHPanel.lua | AH panel | tab list and advice bands read the mode |
 | UI/StatsPage.lua, StatsExtra.lua, ResultsPanel, CapitalPanel, PhasesPanel, CounterpartiesPanel | Stats | section list → group tabs + report list; Results stays in Selling |
 | UI/SettingsPage.lua | Settings | General: Goblinomics checkbox; "Opens on" lists only pages the mode shows |
-| UI/LevelUpPanel.lua, ProfessionHelper.lua | profession window | Level up button gated |
 | UI/Tooltip.lua, Common, Lists, Skin, Themes, Templates.xml | shared | Skin gets the flow toolbar (AHL-82/86) |
 
 No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are gone after their slices; `/ahl desk` and `/ahl sniper` keep working as user-facing aliases of `/ahl ledger` and `/ahl goldmaking`.
@@ -56,7 +54,7 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
   - Stats: retains its report sidebar.
   - Market: shows the 2-pane or 3-pane layout (both built lazily, toggled by Show/Hide); selection, search text and watchlists persist.
   - AH panel: rebuilds tabs; on `bags` it falls back to `recent`; hides or shows the advice bands.
-  - Settings page and Options launcher: checkbox state through the page's `reg` refresh. ProfessionHelper: Level up button.
+  - Settings page and Options launcher: checkbox state through the page's `reg` refresh.
 - Switches: window title bar, Settings > General, AH panel header and `/ahl pro on|off`. `/ahl goldmaking` while off prints how to turn it on; it does not switch the mode. The buy keybinding is inactive while the mode is off.
 
 ## 3. Scope buckets (TSM / Forever Profiteer workflows)
@@ -145,6 +143,6 @@ Decisions on the open questions:
 
 1. Existing saves that already use goldmaking start with Goblinomics ON: a non-empty `db.sniper`, any `db.craftStock` target, `defaultTab` Sniper, or a saved Sniper mode (`sniperMode`). Every other save, and every fresh save, starts OFF.
 2. Keep the name "Goblinomics".
-3. Ledger mode hides the Stats Trading group, the AH panel Bags tab and price-advice bands, and the Level up button.
+3. Ledger mode hides the Stats Trading group, the AH panel Bags tab and price-advice bands.
 4. Desk becomes the Ledger page with its extras behind `Details` (slice 2).
 5. Watchlist groups live in settings, so "Reset settings" clears them.

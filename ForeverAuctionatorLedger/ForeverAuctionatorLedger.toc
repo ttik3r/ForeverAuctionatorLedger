@@ -40,7 +40,6 @@ Source/Ledger/Rate.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/Verdict.lua
 Source/Ledger/SellAdvisor.lua
-Source/Ledger/CraftStats.lua
 Source/Ledger/API.lua
 Source/Ledger/Export.lua
 Source/Ledger/StatsMore.lua
@@ -109,8 +108,6 @@ Source/UI/Window.lua
 Source/UI/Minimap.lua
 Source/UI/BagsList.lua
 Source/UI/AHPanel.lua
-Source/UI/LevelUpPanel.lua
-Source/UI/ProfessionHelper.lua
 Source/UI/Tooltip.lua
 Source/UI/SettingsPage.lua
 Source/UI/Options.lua

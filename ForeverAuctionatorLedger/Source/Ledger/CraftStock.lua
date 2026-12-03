@@ -20,7 +20,6 @@ A.CraftStock = CS
 
 CS.LIST_NAME = "AHLedger Crafts"
 CS.DEBOUNCE = 2            -- seconds after the last change before the list is brought up to date
-CS.KEEP_CHOICES = { 5, 10, 20, 40, 80 }
 CS.BATCHES = { 1, 5 }
 CS.state = { gen = 0, lastSig = nil, last = nil }
 

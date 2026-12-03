@@ -147,7 +147,7 @@ function UI.CreateLedgerView(parent, opts)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Goblinomics")
-    GameTooltip:AddLine("On: opens the trading workspace on Home (Market, Activity, Sniper, Restock, Crafts, Disenchant, Vendor, Bags and Stats in one row), adds price advice and the Bags tab in the Auction House panel, and Level up in the profession window. Off: the ledger on its own, on the page you left. Your records are the same either way. Click to switch. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("On: opens the trading workspace on Home (Market, Activity, Sniper, Restock, Crafts, Disenchant, Vendor, Bags and Stats in one row), adds price advice and the Bags tab in the Auction House panel. Off: the ledger on its own, on the page you left. Your records are the same either way. Click to switch. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   gob:SetScript("OnLeave", function(self)

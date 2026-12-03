@@ -439,14 +439,13 @@ local function buildSections(add)
     b:gap(10)
 
     local MC = A.Mastercraft
-    addon("Mastercraft", MC.NAME, "Optional. Known recipes and material costs for Crafts and the profession helper.",
+    addon("Mastercraft", MC.NAME, "Optional. Known recipes and material costs for Crafts.",
       MC.Installed)
     b:check("Use Mastercraft data",
       function() return MC.Enabled() end,
       function(v)
         if v then st().useMastercraft = nil else st().useMastercraft = false end
         A.Data.Changed()
-        if UI.ProfHelper then UI.ProfHelper.Refresh() end
       end)
     b:gap(10)
 
@@ -461,28 +460,6 @@ local function buildSections(add)
     local undo = b:button("Undo last import", function() A.ImportLog.RequestUndo() end)
     b.reg(function() undo:SetEnabled(A.ImportLog.Last(A.DB.Get()) ~= nil) end)
     b:note("Undo removes the records the last import added (Journalator, TSM or Auctionator). Records imported by older versions cannot be undone.")
-  end)
-
-  -- Professions Window ------------------------------------------------------------
-  add("professions", function(b)
-    b:note("Adds a compact Ledger section (sales, market value, verdict) to the client's own profession window. Choose its lines below.")
-    b:check("Show Ledger in profession window",
-      function() return st().profHelper ~= false end,
-      function(v) st().profHelper = v; if UI.ProfHelper then UI.ProfHelper.Refresh() end end)
-    -- Per-line switches; greyed out while the window block is off.
-    local PHx = UI.ProfHelper
-    for _, d in ipairs(PHx and PHx.LINES or {}) do
-      local key = d[1]
-      b:check(d[2],
-        function() return PHx.Lines(st())[key] end,
-        function(v)
-          local s = st()
-          s.profLines = type(s.profLines) == "table" and s.profLines or {}
-          s.profLines[key] = v
-          PHx.Refresh()
-        end,
-        function() return st().profHelper ~= false end, 18)
-    end
   end)
 
   -- Tooltips --------------------------------------------------------------------
