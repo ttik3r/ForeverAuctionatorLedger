@@ -1249,11 +1249,17 @@ local function applyFlatChrome(f, on)
 end
 
 -- ## Goblinomics switch ---------------------------------------------------------
--- The addon's logo and the Goblinomics switch: the goblin head, always in colour, inside a ring. A ring has no texture
--- of its own (no masks, no atlas), so it is drawn from CreateLine segments in theme colours. On: the ring is C.gold,
--- with a soft halo when `baked` (the window medallion, whose own dim ring sits under it). Off: a dim ring, none at all
--- when baked. Hover brightens the head. The owner sets the state (SetChecked), the hover flag and the click/tooltip.
+-- The addon's logo and the Goblinomics switch: the goblin head, always in colour. A ring has no texture of its own (no
+-- masks, no atlas), so a ring is drawn from CreateLine segments in theme colours. Two shapes:
+--  * SetDiameter(d): a Button with the head inside a 1 px ring (dim off, C.gold on) - the flat title bar, the plain
+--    bar and the nav.
+--  * SetPortrait(pc, pt): the portrait medallion of a portrait skin. The head is a texture of the window's
+--    PortraitContainer (above the dark disc `pt`, below the frame's own ring art, which overlaps its edge like a
+--    Blizzard portrait), sized and centred from `pt`. The Button is only the click/hover target over `pt` and holds
+--    the on-state light: additive gold segments on the frame's ring, none while off.
+-- Hover brightens the head. The owner sets the state (SetChecked), the hover flag and the click/tooltip.
 local RING_SEGMENTS = 40
+local GOBLIN_FILL = 0.94 -- the head's size in the portrait hole, 1 = the hole's size (the ring overlaps the rim)
 local function newRing(f)
   local lines, ring = {}, {}
   for i = 1, RING_SEGMENTS do lines[i] = f:CreateLine(nil, "OVERLAY") end
@@ -1271,39 +1277,73 @@ local function newRing(f)
   function ring.SetShown(on)
     for _, l in ipairs(lines) do l:SetShown(on and true or false) end
   end
+  function ring.SetAdditive(on)
+    for _, l in ipairs(lines) do if l.SetBlendMode then l:SetBlendMode(on and "ADD" or "BLEND") end end
+  end
   return ring
 end
 
 function S.GoblinSwitch(parent, diameter)
   local b = CreateFrame("Button", nil, parent)
-  b.tex = b:CreateTexture(nil, "ARTWORK")
-  b.tex:SetPoint("CENTER")
-  b.tex:SetTexture(UI.GOBLIN)
+  b.btex = b:CreateTexture(nil, "ARTWORK")
+  b.btex:SetPoint("CENTER")
+  b.btex:SetTexture(UI.GOBLIN)
+  b.tex = b.btex -- the head being drawn (the portrait's own texture while docked in the medallion)
   local halo, core = newRing(b), newRing(b)
   function b:Restyle()
     local on, hover = self.checked, self.hover
     local v = hover and 1 or 0.88
     self.tex:SetVertexColor(v, v, v)
-    halo.SetShown(on and self.baked)
-    core.SetShown(on or not self.baked)
-    if on then
-      core.SetColor(C.gold, 1)
-      halo.SetColor(C.gold, hover and 0.45 or 0.3)
+    if self.portrait then
+      halo.SetShown(on); core.SetShown(on)
+      if on then
+        core.SetColor(C.gold, hover and 0.9 or 0.7)
+        halo.SetColor(C.gold, hover and 0.4 or 0.25)
+      end
     else
-      core.SetColor(hover and C.muted or C.dim, 1)
+      halo.SetShown(false); core.SetShown(true)
+      core.SetColor(on and C.gold or (hover and C.muted or C.dim), 1)
     end
   end
-  -- Size of the whole switch; baked = a ring of the window's own chrome surrounds it (the portrait medallion).
-  function b:SetDiameter(d, baked)
-    baked = baked and true or false
-    if self.diameter == d and self.baked == baked then return end
-    self.diameter, self.baked = d, baked
+  -- A plain ringed button of diameter d.
+  function b:SetDiameter(d)
+    if self.diameter == d and not self.portrait then return end
+    self.diameter, self.portrait = d, false
+    if self.ptex then self.ptex:Hide() end
+    self.tex = self.btex
+    self.btex:Show()
+    halo.SetAdditive(false); core.SetAdditive(false)
     self:SetSize(d, d)
     local s = math.floor(d * 0.78 + 0.5)
-    self.tex:SetSize(s, s)
-    local r = d / 2 - (baked and 1 or 0.5)
-    core.Layout(r, baked and 2 or 1)
-    halo.Layout(r + 1.5, 3)
+    self.btex:SetSize(s, s)
+    core.Layout(d / 2 - 0.5, 1)
+    self:Restyle()
+  end
+  -- The medallion: the head in `pc` over the disc `pt`, the button over `pt`, the light on the frame's ring.
+  function b:SetPortrait(pc, pt)
+    local w, h = pt:GetWidth(), pt:GetHeight()
+    if not w or w <= 0 then w, h = 56, 56 end
+    if not self.ptex then
+      local layer, sub = "ARTWORK", 0
+      if pt.GetDrawLayer then layer, sub = pt:GetDrawLayer() end
+      self.ptex = pc:CreateTexture(nil, layer or "ARTWORK", nil, math.min((sub or 0) + 1, 7))
+      self.ptex:SetTexture(UI.GOBLIN)
+    end
+    self.ptex:ClearAllPoints()
+    self.ptex:SetPoint("CENTER", pt, "CENTER", 0, 0)
+    self.ptex:SetSize(w * GOBLIN_FILL, h * GOBLIN_FILL)
+    self.ptex:Show()
+    self.btex:Hide()
+    self.tex = self.ptex
+    self:SetAllPoints(pt)
+    if not self.portrait or self.ringW ~= w then
+      self.ringW = w
+      local r = w / 2 + 1 -- on the ring, just over the hole's edge
+      core.Layout(r, 3)
+      halo.Layout(r + 2.5, 3)
+    end
+    self.portrait = true
+    halo.SetAdditive(true); core.SetAdditive(true)
     self:Restyle()
   end
   function b:SetChecked(on) self.checked = on and true or false; self:Restyle() end
@@ -1314,8 +1354,8 @@ function S.GoblinSwitch(parent, diameter)
 end
 
 -- Flat chrome or the portrait medallion per the theme's `chrome`, and a title plaque on the top edge. The medallion
--- itself is the Goblinomics switch (S.GoblinSwitch, docked by the window); the template's own portrait picture becomes
--- a dark disc that fills the ring's hole, so the window's square corner behind it never shows around the goblin. Safe to
+-- itself is the Goblinomics switch (S.GoblinSwitch:SetPortrait, docked by the window); the template's own portrait picture
+-- becomes a dark disc that fills the ring's hole, so the window's square corner behind it never shows around the goblin. Safe to
 -- call again after a theme change (the plaque is built once, then shown or hidden). Returns true when the portrait is
 -- shown (the caller leaves room below it).
 local PORTRAIT_DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- the client's white portrait disc, tinted

@@ -73,6 +73,7 @@ function Texture:SetTexCoord(a, b, c, d, ...)
   if select("#", ...) > 0 then self._flipY = a and c and (b > d) else self._flipY = c ~= nil and d ~= nil and c > d end
   PG.touch()
 end
+function Texture:GetDrawLayer() return self._layer, self._sub or 0 end
 function Texture:SetBlendMode(m) self._add = (m == "ADD"); PG.touch() end
 function Texture:GetVertexColor() local c = self._vc or { 1, 1, 1, 1 }; return c[1], c[2], c[3], c[4] end
 function Texture:SetGradient(dir, lo, hi)
@@ -611,8 +612,8 @@ function PanelTemplates_TabResize(tab, padding, absoluteSize, minWidth, maxWidth
   tab:SetWidth(w)
 end
 function PanelTemplates_UpdateTabs() end
-function ButtonFrameTemplate_HidePortrait(f) if f and f.PortraitContainer then f.PortraitContainer:Hide() end end
-function ButtonFrameTemplate_ShowPortrait(f) if f and f.PortraitContainer then f.PortraitContainer:Show() end end
+function ButtonFrameTemplate_HidePortrait(f) if f and f.PortraitContainer then f.PortraitContainer:Hide(); f.NineSlice:Hide() end end
+function ButtonFrameTemplate_ShowPortrait(f) if f and f.PortraitContainer then f.PortraitContainer:Show(); f.NineSlice:Show() end end
 function ButtonFrameTemplate_HideButtonBar() end
 function ButtonFrameTemplate_ShowButtonBar() end
 
