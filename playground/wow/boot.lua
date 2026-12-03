@@ -110,6 +110,7 @@ function PG.boot(opts)
   if opts.skin and AHLEDGER_DB then AHLEDGER_DB.settings.skin = opts.skin end
   PG.fireEvent("PLAYER_LOGIN")
   PG.fireEvent("PLAYER_ENTERING_WORLD", true, false)
+  if PG.data.afterLogin then PG.data.afterLogin() end
   PG.tick(0)
   PG.setMode(opts.mode or "standalone")
 end
