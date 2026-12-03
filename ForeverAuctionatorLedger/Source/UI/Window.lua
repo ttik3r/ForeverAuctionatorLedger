@@ -104,7 +104,7 @@ local function dock(f)
     f.flatTitle:SetPoint("LEFT", gob, "RIGHT", 6, 0)
   elseif S.theme.chrome.portrait then
     local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
-    if pt then gob:SetPortrait(pt:GetParent(), pt) -- older templates keep the portrait on the frame itself
+    if pt then gob:SetPortrait(pt:GetParent(), pt, f.NineSlice and f.NineSlice.TopLeftCorner) -- older templates keep the portrait on the frame itself
       right = PORTRAIT_RIGHT
     else
       gob:SetDiameter(56)

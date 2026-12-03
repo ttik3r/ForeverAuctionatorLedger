@@ -1304,16 +1304,23 @@ function S.GoblinSwitch(parent, diameter)
   b.btex:SetTexture(UI.GOBLIN)
   b.tex = b.btex -- the head being drawn (the portrait's own texture while docked in the medallion)
   local halo, core = newRing(b), newRing(b)
+  -- The frame's own ring art in the mode's colour: desaturated and tinted `gold` on, the client's own colours off.
+  local function tintRing(t, on)
+    if t.SetDesaturated then t:SetDesaturated(on and true or false) end
+    if on then t:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1) else t:SetVertexColor(1, 1, 1, 1) end
+  end
   function b:Restyle()
     local on, hover = self.checked, self.hover
     local v = hover and 1 or 0.88
     self.tex:SetVertexColor(v, v, v)
     if self.portrait then
-      halo.SetShown(on); core.SetShown(on)
-      if on then
+      local lines = on and not self.ring -- a client without the ring texture: light segments on the ring instead
+      halo.SetShown(lines); core.SetShown(lines)
+      if lines then
         core.SetColor(C.gold, hover and 0.9 or 0.7)
         halo.SetColor(C.gold, hover and 0.4 or 0.25)
       end
+      if self.ring then tintRing(self.ring, on) end
     else
       halo.SetShown(false); core.SetShown(true)
       if self.corner then
@@ -1326,7 +1333,8 @@ function S.GoblinSwitch(parent, diameter)
   end
   -- Back to a plain button: no medallion pieces.
   local function plain(self)
-    self.portrait, self.corner = false, false
+    if self.ring then tintRing(self.ring, false) end
+    self.portrait, self.corner, self.ring = false, false, nil
     if self.ptex then self.ptex:Hide() end
     if self.disc then self.disc:Hide() end
     self.tex = self.btex
@@ -1362,8 +1370,9 @@ function S.GoblinSwitch(parent, diameter)
     core.Layout(d / 2 - CORNER_RING / 2, CORNER_RING)
     self:Restyle()
   end
-  -- The medallion: the head in `pc` over the disc `pt`, the button over `pt`, the light on the frame's ring.
-  function b:SetPortrait(pc, pt)
+  -- The medallion: the head in `pc` over the disc `pt`, the button over `pt`; `ring` is the frame's ring texture
+  -- (the NineSlice's TopLeftCorner), coloured by the mode.
+  function b:SetPortrait(pc, pt, ring)
     local w, h = pt:GetWidth(), pt:GetHeight()
     if not w or w <= 0 then w, h = 56, 56 end
     if not self.ptex then
@@ -1386,7 +1395,8 @@ function S.GoblinSwitch(parent, diameter)
       core.Layout(r, 3)
       halo.Layout(r + 2.5, 3)
     end
-    self.portrait, self.corner = true, false
+    if self.ring and self.ring ~= ring then tintRing(self.ring, false) end
+    self.portrait, self.corner, self.ring = true, false, ring
     halo.SetAdditive(true); core.SetAdditive(true)
     self:Restyle()
   end
