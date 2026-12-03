@@ -102,6 +102,9 @@ return function(A, eq, fresh, NOW)
   local s = { defaultTab = "ledger", goldTab = "de" }
   DB.MigrateSettings(s)
   eq(s.defaultTab, "ledger", "MigrateSettings is idempotent on new names"); eq(s.goldTab, "de", "goldTab untouched")
+  s = { defaultTab = "bags", goldTab = "bags" }
+  DB.MigrateSettings(s)
+  eq(s.defaultTab, "bags", "Bags is a page now"); eq(s.goldTab, nil, "a saved Bags tool falls back to the default Goldmaking tool")
 
   -- importing an old (v1) export string migrates it
   local oldDb = v1({ skin = "terminal", defaultTab = "sniper", sniperMode = "snipe", watchlist = { "5", "6" } },

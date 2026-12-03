@@ -1,5 +1,5 @@
--- Goldmaking page (UI.CreateSniperPage), seven tools in this order: Home, Sniper, Restock, Crafts, Disenchant,
--- Vendor, Bags. The workspace's top row (UI/LedgerView.lua) picks the tool; page.mode is the view's pick and
+-- Goldmaking page (UI.CreateSniperPage), six tools in this order: Home, Sniper, Restock, Crafts, Disenchant,
+-- Vendor. The workspace's top row (UI/LedgerView.lua) picks the tool; page.mode is the view's pick and
 -- settings.goldTab the last one chosen.
 --   * Sniper (the default tab): the snipe list editor plus the listings scan (Ledger/Sniper.lua). One click on the
 --     Scan button searches one item at the Auction House; listings priced at or below the threshold
@@ -19,14 +19,13 @@
 --   * Home (the plan tool, key "plan"): the Ledger's money tiles (Today, This week, Net, On the AH) above the Daily
 --     plan (Ledger/Plan.lua), your next actions ranked by expected net per minute within the gold, bag slots and
 --     minutes you have; recent activity fills the inspector until an action is selected. Read-only: a row click goes
---     to the Sniper hit, the AH panel's Bags tab, the craft row or the item's Market page.
+--     to the Sniper hit, the AH panel's Bags tab or the Bags page, the craft row or the item's Market page.
 --   * Disenchant: gear by profit if disenchanted (Ledger/DEDeals.lua, UI/DEDealsList.lua); a row click
 --     searches the item (AH open, as a one-item Snipe scan) or puts it on a shopping list (AH closed).
 --   * Vendor: items under the vendor price and armor or weapons up to a margin over it (Ledger/VendorDeals.lua,
 --     UI/VendorDealsList.lua); a row click searches or lists it, the button lists every under-vendor row.
 --     A second section, Craft for vendor (VendorDeals.CraftCompute): recipes that pay off at a vendor, a
 --     row click lists that recipe's materials with their break-even prices, the button the top recipes'.
---   * Bags: the bag sell advisor's list (UI/BagsList.lua, shared with the Auction House panel's Bags tab).
 -- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
 local A = AHLedger
 local UI = A.UI
@@ -40,7 +39,7 @@ local INFO_MIN = 320 -- least width for the help text beside the buttons; narrow
 -- The sub-tabs, in order: key, label. "snipe" is the Sniper tab (saved as goldTab "sniper"). The workspace's trading row
 -- (UI/LedgerView.lua) draws one button per entry; this page has no selector of its own.
 local MODES = { { "plan", "Home" }, { "snipe", "Sniper" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "de", "Disenchant" },
-  { "vendor", "Vendor" }, { "bags", "Bags" } }
+  { "vendor", "Vendor" } }
 UI.GOLD_MODES = MODES
 local EDITOR_H = 158
 local SCAN_H = 52
@@ -54,7 +53,7 @@ local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 -- settings.goldTab ("sniper" is the Snipe mode; the others keep their names). Without a page, the saved one.
 function UI.GoldMode(page)
   local m = page and page.mode or UI.Settings().goldTab
-  return (m == "restock" or m == "crafts" or m == "plan" or m == "de" or m == "vendor" or m == "bags") and m or "snipe"
+  return (m == "restock" or m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
 end
 
 function UI.CreateSniperPage(parent, ctx)
@@ -191,12 +190,6 @@ function UI.CreateSniperPage(parent, ctx)
   clist.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   clist.frame:Hide()
   page.clist = clist
-  -- Bags: the list the Auction House panel's Bags tab shows too (UI/BagsList.lua)
-  local bags = UI.CreateBagsList(f, { rowH = function() return S.RowH(20, S.Fonts.small) end })
-  bags.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -S.Compact("gap"))
-  bags.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
-  bags.frame:Hide()
-  page.bags = bags
   -- A craft row opens its cost/profit detail over the list (UI/CraftDetail.lua); page.craftRecipe is the open one.
   local cdetail = UI.CreateCraftDetail(f, bar, function() page:CloseCraft() end, function(id) ctx.Go("market", tostring(id)) end)
   page.craftDetail = cdetail
@@ -908,9 +901,8 @@ function UI.CreateSniperPage(parent, ctx)
       self.focus = function(r) return r.recipeID == t.recipeID end
       clist:RefreshSelection()
       clist:ScrollTo(self.focus)
-    elseif t.kind == "bags" and not UI.AHPanelShowBags(t.itemID) then -- AH closed: the Bags tab here
-      bags:Focus(t.itemID)
-      self:SetMode("bags")
+    elseif t.kind == "bags" and not UI.AHPanelShowBags(t.itemID) then -- AH closed: the Bags page
+      ctx.Go("bags", t.itemID)
     elseif t.kind ~= "bags" and t.itemID then
       ctx.Go("market", tostring(t.itemID))
     end
@@ -1283,7 +1275,6 @@ function UI.CreateSniperPage(parent, ctx)
   function page:Pick(m, nosave)
     self.mode = m
     if not nosave then UI.Settings().goldTab = m == "snipe" and "sniper" or m end
-    if m == "bags" then A.SellAdvisor.Scan() end
   end
 
   function page:SetMode(m)
@@ -1400,8 +1391,7 @@ function UI.CreateSniperPage(parent, ctx)
     if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
     de.frame:SetShown(m == "de")
     vd.frame:SetShown(m == "vendor")
-    bags.frame:SetShown(m == "bags")
-    create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de" and m ~= "bags")
+    create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de")
     pl:SetShown(m == "plan")
     if m ~= "plan" then placeHome(false) end
     if m == "snipe" then
@@ -1411,13 +1401,6 @@ function UI.CreateSniperPage(parent, ctx)
       return
     end
     if m == "plan" then return self:RefreshPlan() end
-    if m == "bags" then
-      self:SetInfo("Everything in your bags at the best way to sell it: the Auction House, a vendor or disenchanting, with the gold each way brings after fees. The same list as the Bags tab of the Auction House panel. Click an item to open it.",
-        "Everything in your bags at its best way to sell: the AH, a vendor or disenchanting.")
-      if not A.SellAdvisor.state.result then A.SellAdvisor.Request() end
-      bags:Render()
-      return
-    end
     if m == "de" then
       self:SetInfo(de:Refresh())
       return
@@ -1512,14 +1495,6 @@ function UI.CreateSniperPage(parent, ctx)
     end
     if mode() == "de" then return de:Export() end
     if mode() == "vendor" then return vd:Export() end
-    if mode() == "bags" then
-      local group
-      for _, e in ipairs(bags:Entries()) do
-        if e.g then group = e.g.label
-        else lines[#lines + 1] = { group or "", UI.RecordItemName(e.it) or "", e.it.count, e.it.total } end
-      end
-      return Q.CSV({ "Best way", "Item", "Qty", "Total" }, lines)
-    end
     if mode() == "crafts" then
       for _, c in ipairs(self:CraftRows()) do
         lines[#lines + 1] = { c.itemName, c.cost, c.sell, c.profit, c.margin and string.format("%.1f", c.margin * 100) or "",

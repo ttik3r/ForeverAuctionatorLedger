@@ -2,8 +2,10 @@
 -- sell (AH, vendor or disenchant) with the group totals, the grand total on top and what was skipped below.
 -- A group with more than SellAdvisor.TYPE_MIN items and two or more item types is split by type (Cloth, Herb,
 -- Potion, Weapon ...), each with a sub-header holding its unit count and subtotal, biggest subtotal first.
--- One widget with two hosts: the Auction House panel's Bags tab (Blizzard fonts) and Goldmaking > Bags (the
--- addon's fonts). The verdicts come from SellAdvisor (Verdict underneath); nothing is decided here.
+-- This is the narrow single list of the Auction House panel's Bags tab (Blizzard fonts). The standalone window's
+-- Bags page draws the same data as one column per way (UI/BagsColumns.lua); both build their entries with
+-- UI.BagsGroupEntries and show an item's hover with UI.ShowBagsTooltip. The verdicts come from SellAdvisor
+-- (Verdict underneath); nothing is decided here.
 --   bl = UI.CreateBagsList(parent, { font, dimFont, rowH })
 --   bl.frame        the widget's frame: the host anchors, shows and hides it
 --   bl:Render()     redraw from SellAdvisor's last pass (rows that fit, the mouse wheel scrolls)
@@ -31,6 +33,54 @@ function UI.RecordItemName(e)
   end
 end
 local nameOf = UI.RecordItemName
+
+-- The entries of one sell-way group below its header, in drawn order: { sub = type, indent } for each type
+-- sub-header (types by subtotal, only when SellAdvisor.Types splits the group) and { it = item, indent } for
+-- the items, indented under a sub-header.
+function UI.BagsGroupEntries(g, out)
+  out = out or {}
+  local types = A.SellAdvisor.Types(g)
+  for _, t in ipairs(types or { g }) do
+    if types then out[#out + 1] = { sub = t, indent = INDENT } end
+    for _, it in ipairs(t.items) do out[#out + 1] = { it = it, indent = types and INDENT or 0 } end
+  end
+  return out
+end
+
+-- "Skipped 11 soulbound, 15 quest" for a SellAdvisor result, nil when nothing was skipped.
+function UI.BagsSkipped(R)
+  local parts = {}
+  for _, k in ipairs({ "soulbound", "quest", "openable" }) do
+    if (R.skipped[k] or 0) > 0 then parts[#parts + 1] = R.skipped[k] .. " " .. SKIP_LABEL[k] end
+  end
+  if #parts > 0 then return "Skipped " .. table.concat(parts, ", ") end
+end
+
+-- Hover of a bag item row: the item, its best way with the stack value and margin, the exact-price flag and the
+-- convert hint.
+function UI.ShowBagsTooltip(owner, anchor, it, name)
+  if not GameTooltip then return end
+  GameTooltip:SetOwner(owner, anchor)
+  local shown = it.bag and GameTooltip.SetBagItem and pcall(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
+  if not shown then shown = it.link and pcall(GameTooltip.SetHyperlink, GameTooltip, it.link) end
+  if not shown then GameTooltip:SetText(name or "?") end
+  local v = it.verdict
+  GameTooltip:AddLine(string.format("%s x%d: %s", A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), 1, 0.82, 0)
+  if v.runner then
+    GameTooltip:AddLine(string.format("+%s over %s", U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), 0.7, 0.7, 0.7)
+  end
+  if v.inexact then GameTooltip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
+  local cv = A.Convert and A.Convert.ForItem(it.itemID, time())
+  if cv and v.best == "ah" then
+    local units = math.floor(it.count / cv.qty) * cv.qty
+    if units > 0 then
+      local out = (A.Market.NameOf(cv.outputID)) or cv.name or ("item " .. cv.outputID)
+      GameTooltip:AddLine(string.format("Worth more as %s: +%s for %d of them after the cut", out, U.CoinsShort(cv.gain * units), units), 0.4, 1, 0.4, true)
+    end
+  end
+  GameTooltip:AddLine("Click to open in the Ledger", 0.7, 0.7, 0.7)
+  GameTooltip:Show()
+end
 
 function UI.CreateBagsList(parent, opts)
   opts = opts or {}
@@ -78,27 +128,7 @@ function UI.CreateBagsList(parent, opts)
     end)
     r:SetScript("OnEnter", function(self)
       local it = self.e and self.e.it
-      if not (it and GameTooltip) then return end
-      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-      local shown = it.bag and GameTooltip.SetBagItem and pcall(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
-      if not shown then shown = it.link and pcall(GameTooltip.SetHyperlink, GameTooltip, it.link) end
-      if not shown then GameTooltip:SetText(self.e.name or "?") end
-      local v = it.verdict
-      GameTooltip:AddLine(string.format("%s x%d: %s", A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), 1, 0.82, 0)
-      if v.runner then
-        GameTooltip:AddLine(string.format("+%s over %s", U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), 0.7, 0.7, 0.7)
-      end
-      if v.inexact then GameTooltip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
-      local cv = A.Convert and A.Convert.ForItem(it.itemID, time())
-      if cv and v.best == "ah" then
-        local units = math.floor(it.count / cv.qty) * cv.qty
-        if units > 0 then
-          local out = (A.Market.NameOf(cv.outputID)) or cv.name or ("item " .. cv.outputID)
-          GameTooltip:AddLine(string.format("Worth more as %s: +%s for %d of them after the cut", out, U.CoinsShort(cv.gain * units), units), 0.4, 1, 0.4, true)
-        end
-      end
-      GameTooltip:AddLine("Click to open in the Ledger", 0.7, 0.7, 0.7)
-      GameTooltip:Show()
+      if it then UI.ShowBagsTooltip(self, "ANCHOR_LEFT", it, self.e.name) end
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     bl.rows[i] = r
@@ -121,13 +151,9 @@ function UI.CreateBagsList(parent, opts)
     local R = A.SellAdvisor.state.result
     for _, g in ipairs(R and R.groups or {}) do
       entries[#entries + 1] = { g = g }
-      local types = A.SellAdvisor.Types(g)
-      for _, t in ipairs(types or { g }) do
-        if types then entries[#entries + 1] = { sub = t, indent = INDENT } end
-        for _, it in ipairs(t.items) do
-          entries[#entries + 1] = { it = it, indent = types and INDENT or 0 }
-          if self.focusID and it.itemID == self.focusID then self.offset, self.focusID = #entries - 1, nil end
-        end
+      for _, e in ipairs(UI.BagsGroupEntries(g)) do
+        entries[#entries + 1] = e
+        if e.it and self.focusID and e.it.itemID == self.focusID then self.offset, self.focusID = #entries - 1, nil end
       end
     end
     return entries
@@ -197,10 +223,7 @@ function UI.CreateBagsList(parent, opts)
     end
     local parts = {}
     if R then
-      for _, k in ipairs({ "soulbound", "quest", "openable" }) do
-        if (R.skipped[k] or 0) > 0 then parts[#parts + 1] = R.skipped[k] .. " " .. SKIP_LABEL[k] end
-      end
-      if #parts > 0 then parts = { "Skipped " .. table.concat(parts, ", ") } end
+      parts[1] = UI.BagsSkipped(R)
       if R.unpriced > 0 then parts[#parts + 1] = R.unpriced .. " without a price" end
       if #entries == 0 then table.insert(parts, 1, "Nothing to sell") end
     end
