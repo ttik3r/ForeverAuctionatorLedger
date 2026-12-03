@@ -37,7 +37,7 @@ local function setTitle(f, text)
   fitTitle(f)
 end
 
--- The title must fit between the Goblinomics switch (left, right of the logo/portrait) and the cog (right): the title
+-- The title must fit between the Goblinomics switch (left, right of the logo/portrait) and the gold or cog (right): the title
 -- text is the longest of the full title, the title without the addon name and the page name alone that fits (centered
 -- plaque: twice the smaller side room around its centre; flat title: from its left edge to the cog), or none at all.
 function fitTitle(f)
@@ -48,7 +48,8 @@ function fitTitle(f)
   if not full or not fs then return end
   f.titleFS, f.titleFlat = fs, flat and true or false -- (the smoke test measures what is drawn)
   local gob, gear = f.gob, f.gear
-  local fl, gearL = f:GetLeft(), gear and gear:GetLeft()
+  local right = f.gold and f.gold:IsShown() and f.gold or gear
+  local fl, gearL = f:GetLeft(), right and right:GetLeft()
   if not fl or not gearL then return end
   local gobR = gob and gob:GetLeft() and gob:GetLeft() + gob:GetWidth() or fl
   local host = (not plaque and not flat and f.TitleContainer) or f
@@ -99,6 +100,11 @@ local function dock(f)
     if close then gear:SetPoint("RIGHT", close, "LEFT", -6, 0)
     else gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -32, -4) end
     gear:SetFrameLevel(lvl + 5)
+    if f.gold then
+      f.gold:ClearAllPoints()
+      f.gold:SetPoint("RIGHT", gear, "LEFT", -8, 0)
+      f.gold:SetFrameLevel(lvl + 5)
+    end
   end
   fitTitle(f)
 end
@@ -159,6 +165,8 @@ local function create()
     onTitle = function(t) setTitle(f, t) end,
     placeMode = function(gob) gob:SetParent(f); f.gob = gob end,
     placeGear = function(gear) f.gear = gear end,
+    placeGold = function(gold) f.gold = gold; gold:HookScript("OnShow", function() fitTitle(f) end)
+      gold:HookScript("OnHide", function() fitTitle(f) end) end,
   })
   f.view = view
   layout(f)

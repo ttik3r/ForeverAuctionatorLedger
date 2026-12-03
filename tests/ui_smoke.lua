@@ -488,22 +488,24 @@ do
   check(ct:find("Supply: 30", 1, true), "supply label not drawn")
   mv.detail:Refresh()
 end
-local gold = rowWhere(function(d) return d.kind == "gold" end)
-click(gold, "AH Gold Gains row")
-check(mv.sel == A.Market.GOLD_KEY, "gold row did not select __gold")
+-- AH Gold Gains, Your gold and Net worth are no list rows; the detail still draws them (links, the title bar gold)
+check(not rowWhere(function(d) return d.kind == "gold" end), "the Market list should hold no gold rows")
+mv:Select(A.Market.GOLD_KEY)
 tickSeconds(0.5); checkNoErrors("gold")
--- Wallet row: gold held over time (account, then one character)
-local wrow = rowWhere(function(d) return d.kind == "gold" and d.key == A.Market.WALLET_KEY end)
-click(wrow, "Your gold row")
-check(mv.sel == A.Market.WALLET_KEY, "wallet row did not select __wallet")
+-- Title bar gold: what the account holds (wallet snapshots); click opens gold held over time in Market
+do
+  local ws = A.Wallet.Series(A.DB.Get(), nil, time() - 86400, time())
+  check(visible(view.gold) and view.gold.text:GetText() == A.Util.CoinsShort(ws[#ws].value), "the title bar should show the gold held")
+  check(view.gold:GetRight() <= view.gear:GetLeft(), "the title bar gold should sit left of the cog")
+end
+click(view.gold, "title bar gold")
+check(mv.sel == A.Market.WALLET_KEY, "the title bar gold did not open __wallet")
 tickSeconds(0.5); checkNoErrors("wallet")
 check(visibleTexts():find("Your gold", 1, true) and visibleTexts():find("CHARACTERS", 1, true), "wallet view not drawn")
-local nrow = rowWhere(function(d) return d.kind == "gold" and d.key == A.Market.WORTH_KEY end)
-click(nrow, "Net worth row")
-check(mv.sel == A.Market.WORTH_KEY, "net worth row did not select __worth")
+mv:Select(A.Market.WORTH_KEY)
 tickSeconds(0.5); checkNoErrors("net worth")
 check(visibleTexts():find("Net worth", 1, true) and visibleTexts():find("ITEMS", 1, true), "net worth view not drawn")
-click(wrow, "Your gold row (again)")
+mv:Select(A.Market.WALLET_KEY); tickSeconds(0.3)
 do
   local fe = openMenu(view.filters, "Filters (wallet)")
   click(menuEntry(fe, "Aldric-Stormrage"), "filter one character")
@@ -3474,9 +3476,7 @@ do
     key("DOWN"); key("UP")
     check(mv.sel == list[2].key, "Up should step back")
     for _ = 1, #list + 6 do key("UP") end
-    check(mv.sel == A.Market.GOLD_KEY, "Up should climb through the gold rows and stop at the top, selected " .. tostring(mv.sel))
-    for _ = 1, 3 do key("DOWN") end
-    check(mv.sel == list[1].key, "Down from the third gold row should reach the first item")
+    check(mv.sel == list[1].key, "Up at the first item should stay on it, selected " .. tostring(mv.sel))
     for _ = 1, #list + 2 do key("DOWN") end
     check(mv.sel == list[#list].key, "Down at the last item should stay on it")
     tickSeconds(0.2); checkNoErrors("market keys")

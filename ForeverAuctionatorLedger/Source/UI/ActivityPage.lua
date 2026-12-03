@@ -68,7 +68,7 @@ function UI.CreateActivityPage(parent, ctx)
       S.ChipClick(Q.KINDS, page.kinds, chips, k)
       page:Refresh()
     end), k == "cancelled" and 74 or 62)
-    S.ChipTip(b, kind.label)
+    S.ChipTip(b)
     b:SetAccent(kind.color)
     b:SetSelected(true)
     chips[k] = b
@@ -94,7 +94,13 @@ function UI.CreateActivityPage(parent, ctx)
 
   local addBtn = S.FitWidth(S.Button(bar, "Add entry", 76, 22, function() UI.ShowEntryDialog() end), 76)
   addBtn:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -1)
-  S.ChipTip(addBtn, "Add a manual entry (also /ahl add sale|purchase|other <item or text> <qty> <gold>)")
+  addBtn:HookScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Also /ahl add sale|purchase|other <item or text> <qty> <gold>", 1, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  addBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.addButton = addBtn
 
   local groupBtn = S.FitWidth(S.Button(bar, "", 130, 22, function(self)
