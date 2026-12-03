@@ -736,9 +736,9 @@ function UI.CreateSettingsPage(parent, ctx)
   brule:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -PAD, 46)
   local defaults = S.ActionButton(right, "Reset to defaults", 160, 24, function() StaticPopup_Show("AHLEDGER_RESET_DEFAULTS") end)
   defaults:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -PAD, 12)
-  local reset = S.ActionButton(right, "Reset position", 140, 24, function() UI.ResetPosition() end)
+  local reset = S.ActionButton(right, "Reset window", 140, 24, function() UI.ResetWindow() end)
   reset:SetPoint("RIGHT", defaults, "LEFT", -8, 0)
-  page.resetPosition, page.resetDefaults, page.scroll = reset, defaults, scroll
+  page.resetWindow, page.resetDefaults, page.scroll = reset, defaults, scroll
 
   local content, sync
   local function sizeContent()
@@ -850,7 +850,7 @@ function UI.ApplyAll()
   S.ApplyTextSize(SE.TextOffset(s))
   UI.ApplyScale()
   UI.UpdateMinimap()
-  UI.ResetPosition()
+  UI.ResetWindow()
   local skin = UI.Themes.Get(s.skin or A.DB.DEFAULT_SKIN).name
   if S.theme.name ~= skin then S.SetTheme(skin) end
   UI.RebuildSettings()
