@@ -18,6 +18,7 @@ UI.ACTIVITY_GROUPS = GROUPS
 
 local NATURAL = "_natural"
 local BAR_H = 24
+local SEARCH_W, SEARCH_MIN = 150, 140 -- the search box's width, and the least it gives way to the chips
 
 local function groupLabel(key)
   for _, g in ipairs(GROUPS) do if g.key == key then return g.label end end
@@ -51,7 +52,7 @@ function UI.CreateActivityPage(parent, ctx)
     if t ~= page.search then page.search = t; page:Refresh() end
   end)
   search:SetPoint("LEFT", viewOther, "RIGHT", 14, 0)
-  search:SetWidth(150)
+  search:SetWidth(SEARCH_W)
   ahControls[#ahControls + 1] = search
   page.searchBox = search
 
@@ -297,12 +298,20 @@ function UI.CreateActivityPage(parent, ctx)
       h = other:Fit(w, ox + 12, addBtn:GetWidth() + 6 + (sessions and 0 or groupBtn:GetWidth() + 4))
     else
       groupBtn:Show()
-      ox = ox + 14 + search:GetWidth() + 12
       local items = A.Mode.Pro() and proItems or kindItems
       if not A.Mode.Pro() then flipChip:Hide() end
+      -- The search box gives up width (SEARCH_W down to SEARCH_MIN) before the chips wrap: it takes what is left
+      -- after the chips on one line and the right-hand buttons.
+      local need = 0
+      for _, it in ipairs(items) do need = need + it.b:GetWidth() + 4 end
+      local reserve = groupBtn:GetWidth() + 4 + addBtn:GetWidth() + 4
+      local left = ox + 14
+      local sw = SEARCH_W
+      if w > 0 then sw = math.max(SEARCH_MIN, math.min(SEARCH_W, w - left - 12 - need - reserve + 4)) end
+      search:SetWidth(sw)
+      ox = left + sw + 12
       ahFlow:Set(items)
-      h = ahFlow:Fit(w > 0 and math.max(1, w - ox) or 0, { x = ox, y = 1,
-        reserve = groupBtn:GetWidth() + 4 + addBtn:GetWidth() + 4 }) + 1
+      h = ahFlow:Fit(w > 0 and math.max(1, w - ox) or 0, { x = ox, y = 1, reserve = reserve }) + 1
     end
     h = math.max(BAR_H, h)
     if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end

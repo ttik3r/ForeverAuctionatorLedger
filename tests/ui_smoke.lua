@@ -791,10 +791,22 @@ do
   for _, size in ipairs({ { 960, 588 }, { 1200, 640 }, { 1560, 700 } }) do
     for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
       Sk.SetTheme(skin); win:SetSize(size[1], size[2])
-      A.Mode.Set(true); A.UI.OpenPage("activity"); ap:SetView("ah"); tickSeconds(0.3)
-      local where = string.format("activity %s %dx%d goblinomics", skin, size[1], size[2])
-      local gl, fl = rect(ap.groupButton), rect(ap.flipChip)
-      check(ap.chipFlow.lines == 1 and visible(ap.flipChip) and fl[3] <= gl[1] - 4, where .. ": the chips (Flips too) should share one row left of Group by")
+      for _, pro in ipairs({ true, false }) do
+        A.Mode.Set(pro); A.UI.OpenPage("activity"); ap:SetView("ah"); tickSeconds(0.3)
+        local where = string.format("activity %s %dx%d %s", skin, size[1], size[2], pro and "goblinomics" or "ledger")
+        -- the search box gives way to the chips, never below 140 px; if the chips fit one line at that width they share one
+        local chipsW, n = 0, 0
+        for _, it in ipairs(ap.chipFlow.items) do chipsW = chipsW + it.b:GetWidth(); n = n + 1 end
+        chipsW = chipsW + 4 * (n - 1)
+        local left = ap.viewButtons.ah:GetWidth() + 4 + ap.viewButtons.other:GetWidth() + 14
+        local room = ap.bar:GetWidth() - left - 140 - 12 - (ap.groupButton:GetWidth() + 4 + ap.addButton:GetWidth() + 4)
+        local sw = ap.searchBox:GetWidth()
+        check(sw >= 139.5 and sw <= 150.5, where .. ": the search box is " .. sw .. " px wide, outside 140..150")
+        if chipsW <= room then
+          local gl, last = rect(ap.groupButton), rect(pro and ap.flipChip or ap.kindChips.cancelled)
+          check(ap.chipFlow.lines == 1 and last[3] <= gl[1] - 4, where .. ": the chips fit at the minimum search width, so they should share one row left of Group by")
+        end
+      end
     end
   end
   -- Other view: Group by works there too (same control and group list as the Auction House view); Sessions has none
