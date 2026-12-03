@@ -82,16 +82,17 @@ return function(A, eq, fresh, NOW)
   local walks, asked, loaded = 0, 0, false
   A.History.Keys = function()
     walks = walks + 1
-    local ks, i = { "500" }, 0
+    local ks, i = { "500", "501" }, 0
     return function() i = i + 1; return ks[i] end
   end
   C_Item = nil
-  GetItemInfo = function()
+  GetItemInfo = function(id)
+    if id == 501 then return "Settled", nil, 1, 1, nil, nil, nil, nil, nil, nil, 0, 7, 0 end -- loaded, no vendor price
     asked = asked + 1
     if not loaded then return nil end
     return "Late Gear", nil, 2, 23, nil, nil, nil, nil, "INVTYPE_CHEST", nil, 100, 4, 1
   end
-  local cur = { [500] = 50 }
+  local cur = { [500] = 50, [501] = 50 }
   A.History.Current = function(id) return cur[id] end
   A.History.PriceByKey = function() return nil end
   A.History.AuctionAge = function() return 0 end
@@ -104,7 +105,11 @@ return function(A, eq, fresh, NOW)
   eq(asked, 1, "a second refresh within the window does not ask again")
   loaded = true
   A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 500, true)
+  local evaluated, realEval = 0, VD.Evaluate
+  VD.Evaluate = function(...) evaluated = evaluated + 1; return realEval(...) end
   local rows3, st3 = VD.Compute({})
+  VD.Evaluate = realEval
+  eq(evaluated, 1, "an arriving item re-evaluates only the key that was loading, not every key")
   eq(#rows3 == 1 and rows3[1].name == "Late Gear", true, "the item arrived: its row shows"); eq(st3.loading, 0, "nothing loading")
   eq(rows3[1].kind, "under", "the arrived item is under its vendor price")
   A.History.Keys, C_Item, GetItemInfo = savedKeys, savedC, savedGII

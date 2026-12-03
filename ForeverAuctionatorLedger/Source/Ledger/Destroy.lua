@@ -124,21 +124,43 @@ function D.Prune(db, key)
   return n
 end
 
+local function newTally() return { n = 0, units = 0, got = {}, casts = {} } end
+local function tally(a, r)
+  a.n = a.n + 1; a.units = a.units + r.srcQty
+  for _, e in ipairs(r.results) do a.got[e[1]] = (a.got[e[1]] or 0) + e[2]; a.casts[e[1]] = (a.casts[e[1]] or 0) + 1 end
+end
+local function measured(a)
+  if not a or a.n == 0 or a.units <= 0 then return nil end
+  local per = {}
+  for id, q in pairs(a.got) do per[id] = q / a.units end
+  return { n = a.n, per = per, casts = a.casts }
+end
+
 -- Measured yield of a key: casts (n), units out per unit in ({ [itemID] = per }) and the casts that gave
--- each output ({ [itemID] = casts }); nil without casts.
+-- each output ({ [itemID] = casts }); nil without casts. One pass over every cast: a caller that asks for
+-- many keys uses MeasuredAll instead.
 function D.Measured(db, key)
   if not key or type(db) ~= "table" then return nil end
-  local n, units, got, casts = 0, 0, {}, {}
+  local a = newTally()
   for _, r in ipairs(db.destroys or {}) do
-    if recKey(r) == key then
-      n = n + 1; units = units + r.srcQty
-      for _, e in ipairs(r.results) do got[e[1]] = (got[e[1]] or 0) + e[2]; casts[e[1]] = (casts[e[1]] or 0) + 1 end
+    if recKey(r) == key then tally(a, r) end
+  end
+  return measured(a)
+end
+
+-- Every key's measured yield from one pass over the casts: { [key] = what Measured(db, key) returns }.
+function D.MeasuredAll(db)
+  local tallies, out = {}, {}
+  for _, r in ipairs(type(db) == "table" and db.destroys or {}) do
+    local key = recKey(r)
+    if key then
+      local a = tallies[key]
+      if not a then a = newTally(); tallies[key] = a end
+      tally(a, r)
     end
   end
-  if n == 0 or units <= 0 then return nil end
-  local per = {}
-  for id, q in pairs(got) do per[id] = q / units end
-  return { n = n, per = per, casts = casts }
+  for key, a in pairs(tallies) do out[key] = measured(a) end
+  return out
 end
 
 -- Expected copper per disenchant of an item of this quality and level, from measured casts; nil
