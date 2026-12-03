@@ -3,6 +3,7 @@ local PG = PG
 local rect = PG.rect
 
 local GOLD = { 0.62, 0.5, 0.22, 1 }
+local METAL = { 0x68 / 255, 0x5B / 255, 0x31 / 255, 1 } -- the client frame's outer edge and portrait ring metal (#685B31)
 local function T(name, apply, inherits) PG.templates[name] = { apply = apply, inherits = inherits } end
 
 local function bg(f, r, g, b, a, layer)
@@ -59,9 +60,12 @@ local function portrait(f)
   pc.portrait = ic
   pc:Hide()
   f.PortraitContainer = pc
+  -- like the client's NineSlice: it spans the whole window, so its square outer edge (the gold border and its top-left
+  -- corner point) is drawn above the portrait, and the ring art is a texture anchored to the portrait container.
   local ns = CreateFrame("Frame", nil, f)
-  ns:SetAllPoints(pc); ns:SetFrameLevel(f:GetFrameLevel() + 5)
-  local ring = ns:CreateTexture(nil, "OVERLAY"); ring:SetAllPoints(); ring:SetAtlas("PG_RING")
+  ns:SetAllPoints(f); ns:SetFrameLevel(f:GetFrameLevel() + 5)
+  PG.border(ns, 2, METAL, "OVERLAY")
+  local ring = ns:CreateTexture(nil, "OVERLAY"); ring:SetAllPoints(pc); ring:SetAtlas("PG_RING")
   f.NineSlice = ns
   ns:Hide()
   function f:SetPortraitToAsset(a) ic:SetTexture(a) end

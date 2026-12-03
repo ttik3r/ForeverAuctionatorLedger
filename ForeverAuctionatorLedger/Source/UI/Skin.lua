@@ -1209,8 +1209,9 @@ end
 
 -- Flat chrome (theme.chrome.flat): the template's own textures and chrome frames (border, backgrounds, title
 -- bar, close button) fade out, and the window gets a flat fill, a 1 px edge and a slim title bar (layout.titleH)
--- with the logo, a left-aligned title (f.flatTitle) and a flat close button. Built on first use, then shown or
--- hidden; the faded regions come back when the theme has no flat chrome.
+-- with the logo (the corner medallion over the window's top-left corner, docked by the window), a left-aligned title
+-- (f.flatTitle) and a flat close button. Built on first use, then shown or hidden; the faded regions come back when
+-- the theme has no flat chrome.
 local function applyFlatChrome(f, on)
   local fc = f.flatChrome
   if not fc then
@@ -1250,22 +1251,41 @@ end
 
 -- ## Goblinomics switch ---------------------------------------------------------
 -- The addon's logo and the Goblinomics switch: the goblin head, always in colour. A ring has no texture of its own (no
--- masks, no atlas), so a ring is drawn from CreateLine segments in theme colours. Two shapes:
---  * SetDiameter(d): a Button with the head inside a 1 px ring (dim off, C.gold on) - the flat title bar, the plain
---    bar and the nav.
---  * SetPortrait(pc, pt): the portrait medallion of a portrait skin. The head is a texture of the window's
---    PortraitContainer (above the dark disc `pt`, below the frame's own ring art, which overlaps its edge like a
---    Blizzard portrait), sized and centred from `pt`. The Button is only the click/hover target over `pt` and holds
---    the on-state light: additive gold segments on the frame's ring, none while off.
+-- masks, no atlas), so a ring is drawn from CreateLine segments in theme colours. Three shapes:
+--  * SetDiameter(d): a Button with the head inside a 1 px ring (dim off, C.gold on) - the plain bar and the nav.
+--  * SetPortrait(pc, pt, corner): the portrait medallion of a portrait skin. The head is a texture of the window's
+--    PortraitContainer (above the dark disc `pt`, below the frame's own ring art), sized and centred from `pt`. The
+--    Button is the click/hover target over `pt`. Its opaque base ring (the frame's metal, BLEND) runs from the hole's
+--    edge out past the frame's square top-left corner point (`corner`'s TOPLEFT), so the corner never shows outside
+--    the round medallion, on or off. On, additive gold segments light that band, plus a soft halo outside it.
+--  * SetCorner(h): the flat chrome's corner medallion (CornerGeometry): an opaque disc in the title bar's colour with
+--    the head on it and a 2 px ring (border colour off, C.gold on), centred so the window's top-left corner lies inside.
 -- Hover brightens the head. The owner sets the state (SetChecked), the hover flag and the click/tooltip.
 local RING_SEGMENTS = 40
+local BASE_SEGMENTS = 72 -- the base ring is opaque and wide: finer segments keep its outer edge round
 local GOBLIN_FILL = 0.94 -- the head's size in the portrait hole, 1 = the hole's size (the ring overlaps the rim)
-local function newRing(f)
+local PORTRAIT_DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- the client's white portrait disc, tinted
+local FRAME_METAL = { 0x68 / 255, 0x5B / 255, 0x31 / 255 } -- #685B31: the Blizzard frame's outer edge and portrait ring
+local FRAME_METAL_INNER = { 0x50 / 255, 0x46 / 255, 0x28 / 255 } -- #504628: the ring's inner shade
+local CORNER_REACH = 1.5 -- the base ring's outer edge lies this far beyond the frame's corner point
+local CORNER_RING = 2 -- the flat corner medallion's ring width
+local CORNER_INSIDE = 4 -- disc left between the window's corner point and the flat medallion's ring
+
+-- The flat chrome's corner medallion for a title bar `h` tall: its centre on the bar's midline and as far in from the
+-- window's left edge as down from its top, so the window's corner point lies on the 45 degree diagonal, CORNER_INSIDE
+-- inside the ring. Returns the diameter and the centre's offset from the window's top-left corner.
+function S.CornerGeometry(h)
+  local c = h / 2
+  return 2 * math.ceil(c * math.sqrt(2) + CORNER_RING + CORNER_INSIDE), c
+end
+
+local function newRing(f, segments, layer, sub)
+  segments = segments or RING_SEGMENTS
   local lines, ring = {}, {}
-  for i = 1, RING_SEGMENTS do lines[i] = f:CreateLine(nil, "OVERLAY") end
+  for i = 1, segments do lines[i] = f:CreateLine(nil, layer or "OVERLAY", nil, sub) end
   function ring.Layout(radius, width)
     for i, l in ipairs(lines) do
-      local a, b = (i - 1) / RING_SEGMENTS * 2 * math.pi, i / RING_SEGMENTS * 2 * math.pi
+      local a, b = (i - 1) / segments * 2 * math.pi, i / segments * 2 * math.pi
       l:SetThickness(width)
       l:SetStartPoint("CENTER", f, math.cos(a) * radius, math.sin(a) * radius)
       l:SetEndPoint("CENTER", f, math.cos(b) * radius, math.sin(b) * radius)
@@ -1283,13 +1303,24 @@ local function newRing(f)
   return ring
 end
 
+-- Distance from the centre of `pt` to the top-left corner of `corner`, nil while either has no rectangle yet.
+local function cornerDistance(pt, corner)
+  local pl, pb, pw, ph = pt:GetRect()
+  local kl, kb, _, kh = corner:GetRect()
+  if not (pl and pw and kl and kh) then return end
+  return math.sqrt((kl - (pl + pw / 2)) ^ 2 + ((kb + kh) - (pb + ph / 2)) ^ 2)
+end
+
 function S.GoblinSwitch(parent, diameter)
   local b = CreateFrame("Button", nil, parent)
-  b.btex = b:CreateTexture(nil, "ARTWORK")
+  b.btex = b:CreateTexture(nil, "ARTWORK", nil, 1)
   b.btex:SetPoint("CENTER")
   b.btex:SetTexture(UI.GOBLIN)
   b.tex = b.btex -- the head being drawn (the portrait's own texture while docked in the medallion)
   local halo, core = newRing(b), newRing(b)
+  local base, hair = newRing(b, BASE_SEGMENTS, "ARTWORK", 3), newRing(b, BASE_SEGMENTS, "ARTWORK", 4)
+  base.SetColor(FRAME_METAL, 1); hair.SetColor(FRAME_METAL_INNER, 1)
+  base.SetShown(false); hair.SetShown(false)
   function b:Restyle()
     local on, hover = self.checked, self.hover
     local v = hover and 1 or 0.88
@@ -1302,25 +1333,57 @@ function S.GoblinSwitch(parent, diameter)
       end
     else
       halo.SetShown(false); core.SetShown(true)
-      core.SetColor(on and C.gold or (hover and C.muted or C.dim), 1)
+      if self.corner then
+        core.SetColor(on and C.gold or (hover and C.dim or C.border), 1)
+        self.disc:SetVertexColor(C.navBg[1], C.navBg[2], C.navBg[3], 1)
+      else
+        core.SetColor(on and C.gold or (hover and C.muted or C.dim), 1)
+      end
     end
   end
-  -- A plain ringed button of diameter d.
-  function b:SetDiameter(d)
-    if self.diameter == d and not self.portrait then return end
-    self.diameter, self.portrait = d, false
+  -- Back to a plain button: no medallion pieces.
+  local function plain(self)
+    self.portrait, self.corner, self.ringOuter, self.ringKey = false, false, nil, nil
     if self.ptex then self.ptex:Hide() end
+    if self.disc then self.disc:Hide() end
+    base.SetShown(false); hair.SetShown(false)
     self.tex = self.btex
     self.btex:Show()
     halo.SetAdditive(false); core.SetAdditive(false)
+  end
+  -- A plain ringed button of diameter d.
+  function b:SetDiameter(d)
+    if self.diameter == d and not self.portrait and not self.corner then return end
+    self.diameter = d
+    plain(self)
     self:SetSize(d, d)
     local s = math.floor(d * 0.78 + 0.5)
     self.btex:SetSize(s, s)
     core.Layout(d / 2 - 0.5, 1)
     self:Restyle()
   end
-  -- The medallion: the head in `pc` over the disc `pt`, the button over `pt`, the light on the frame's ring.
-  function b:SetPortrait(pc, pt)
+  -- The flat chrome's corner medallion for a title bar h tall (S.CornerGeometry); the owner centres it.
+  function b:SetCorner(h)
+    local d = S.CornerGeometry(h)
+    if self.diameter == d and self.corner then return end
+    plain(self)
+    self.diameter, self.corner = d, true
+    if not self.disc then
+      self.disc = self:CreateTexture(nil, "ARTWORK", nil, 0)
+      self.disc:SetAllPoints()
+      self.disc:SetTexture(PORTRAIT_DISC)
+    end
+    self.disc:Show()
+    self:SetSize(d, d)
+    local s = math.floor((d - 2 * CORNER_RING) * GOBLIN_FILL + 0.5)
+    self.btex:SetSize(s, s)
+    core.Layout(d / 2 - CORNER_RING / 2, CORNER_RING)
+    self:Restyle()
+  end
+  -- The medallion: the head in `pc` over the disc `pt`, the button over `pt`, the base ring from the hole's edge past
+  -- `corner` (the frame's NineSlice, else the window: its TOPLEFT is the square corner the ring must hide), the light on
+  -- that ring. Without a rectangle yet (a window not shown) the base ring waits: the owner docks again on show.
+  function b:SetPortrait(pc, pt, corner)
     local w, h = pt:GetWidth(), pt:GetHeight()
     if not w or w <= 0 then w, h = 56, 56 end
     if not self.ptex then
@@ -1334,15 +1397,27 @@ function S.GoblinSwitch(parent, diameter)
     self.ptex:SetSize(w * GOBLIN_FILL, h * GOBLIN_FILL)
     self.ptex:Show()
     self.btex:Hide()
+    if self.disc then self.disc:Hide() end
     self.tex = self.ptex
     self:SetAllPoints(pt)
-    if not self.portrait or self.ringW ~= w then
-      self.ringW = w
-      local r = w / 2 + 1 -- on the ring, just over the hole's edge
-      core.Layout(r, 3)
-      halo.Layout(r + 2.5, 3)
+    local ri = w / 2 -- the hole's edge
+    local dist = cornerDistance(pt, corner or pc:GetParent())
+    local ro = dist and math.max(dist + CORNER_REACH, ri + 3) -- 3: the 1 px inner shade and 2 px of metal at least
+    local key = ro and (ri .. ":" .. ro) or ri
+    if not self.portrait or self.ringKey ~= key then
+      self.ringKey, self.ringOuter = key, ro
+      if ro then
+        base.Layout((ri + ro) / 2, ro - ri)
+        hair.Layout(ri + 0.5, 1)
+        core.Layout((ri + ro) / 2, ro - ri - 2)
+        halo.Layout(ro + 1.5, 3)
+      else
+        core.Layout(ri + 1, 3) -- on the frame's own ring until the geometry is known
+        halo.Layout(ri + 3.5, 3)
+      end
     end
-    self.portrait = true
+    base.SetShown(ro and true or false); hair.SetShown(ro and true or false)
+    self.portrait, self.corner = true, false
     halo.SetAdditive(true); core.SetAdditive(true)
     self:Restyle()
   end
@@ -1358,7 +1433,6 @@ end
 -- becomes a dark disc that fills the ring's hole, so the window's square corner behind it never shows around the goblin. Safe to
 -- call again after a theme change (the plaque is built once, then shown or hidden). Returns true when the portrait is
 -- shown (the caller leaves room below it).
-local PORTRAIT_DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- the client's white portrait disc, tinted
 function S.DecorateWindow(f)
   local ch = S.theme.chrome
   applyFlatChrome(f, ch.flat and true or false)
