@@ -51,11 +51,12 @@ local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 
 -- The sub-mode a Goldmaking page shows: the page's own pick (page.mode, set by its view), else the saved
 -- settings.goldTab ("sniper" is the Snipe mode; the others keep their names). Without a page, the saved one. A tool
--- whose module is off (A.Modules) is never shown: Home stands in, the saved pick is kept for when it is switched on.
+-- whose module is off (A.Modules) is nil: the view shows the Ledger page instead, and the saved pick is kept for when
+-- it is switched on.
 function UI.GoldMode(page)
   local m = page and page.mode or UI.Settings().goldTab
   m = (m == "restock" or m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
-  return A.Modules.ToolOn(m) and m or "plan"
+  return A.Modules.ToolOn(m) and m or nil
 end
 
 function UI.CreateSniperPage(parent, ctx)
