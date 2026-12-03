@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/MailExpiry", "Recorder/OtherGold", "Recorder/Capture", "Recorder/Destroy", "Ledger/PriceCheck", "Ledger/Cooldowns", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1591,9 +1591,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(#Q.Filter(db.sales, "all", nil, NOW), 2, "unignore")
 
   -- erase keeps settings and candles
-  db.settings.minimap = { hide = true }; db.candles["100"] = { [1] = { n = 1 } }
+  db.settings.modules = { minimap = false }; db.candles["100"] = { [1] = { n = 1 } }
   A.DB.EraseRecords()
-  eq(#AHLEDGER_DB.sales, 0, "erase records"); eq(AHLEDGER_DB.settings.minimap.hide, true, "erase keeps settings")
+  eq(#AHLEDGER_DB.sales, 0, "erase records"); eq(AHLEDGER_DB.settings.modules.minimap, false, "erase keeps settings")
   eq(AHLEDGER_DB.candles["100"] ~= nil, true, "erase keeps candles")
 
   -- recorder switch
@@ -1897,15 +1897,15 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(#SE.SECTIONS, 10, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  eq(#SE.SECTIONS, 11, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "display,general,alerts,tooltips,recorder,characters,tags,data,integrations", "Ledger mode lists no Goblinomics section")
+    eq(keys(SE.VisibleSections()), "display,general,modules,alerts,tooltips,recorder,characters,tags,data,integrations", "Ledger mode lists no Goblinomics section")
     eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "display,general,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations", "Goblinomics mode lists Goblinomics after Alerts")
+    eq(keys(SE.VisibleSections()), "display,general,modules,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations", "Goblinomics mode lists Goblinomics after Alerts")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
     eq(SE.GoblinTab("restock"), "restock", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
@@ -1917,7 +1917,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
 
   fresh()
   local st = AHLEDGER_DB.settings
-  st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.minimap = { hide = true }
+  st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
   st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
   st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
@@ -1925,7 +1925,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.Reset(st)
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
-  eq(st.range, nil, "reset range"); eq(st.minimap, nil, "reset minimap"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
+  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
   eq(#A.Market.WatchItems(st), 0, "reset watchlist"); eq(#st.watchGroups, 1, "reset leaves only Ungrouped"); eq(st.window, nil, "reset window")
   eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
   eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
@@ -2231,6 +2231,7 @@ dofile("tests/modes.lua")(A, eq, fresh, NOW)
 dofile("tests/watch_groups.lua")(A, eq, fresh, NOW)
 dofile("tests/price_check.lua")(A, eq, fresh, NOW)
 dofile("tests/cooldowns.lua")(A, eq, fresh, NOW)
+dofile("tests/modules.lua")(A, eq, fresh, NOW)
 dofile("tests/bug_report.lua")(A, eq, fresh, NOW)
 dofile("tests/keyboard.lua")(A, eq, fresh, NOW)
 

@@ -30,12 +30,12 @@ UI.PAGES = PAGES
 UI.PAGE_ALIAS = { desk = "ledger", sniper = "goldmaking" }
 -- The page key behind a saved, typed or internal page name.
 function UI.PageKey(name) return UI.PAGE_ALIAS[name] or name end
--- Can the page be opened in the current mode? The ledger pages always can (in Goblinomics through links and slash
--- commands, without their tabs).
+-- Can the page be opened in the current mode and with its module on (A.Modules)? The ledger pages always can (in
+-- Goblinomics through links and slash commands, without their tabs).
 function UI.PageShown(key)
   key = UI.PageKey(key)
   for _, p in ipairs(PAGES) do
-    if p.key == key then return not p.pro or A.Mode.Pro() end
+    if p.key == key then return (not p.pro or A.Mode.Pro()) and A.Modules.PageOn(key) end
   end
   return key == "settings"
 end
@@ -44,18 +44,19 @@ local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsP
 
 -- Goblinomics' trading row, in order: Home, Market, Activity, then the other Goldmaking tools, then Bags and Stats
 -- (UI.GOLD_MODES: key, label). key is what view.tradeTabs is keyed by (the tool's mode key, or the page name for Market,
--- Activity, Bags and Stats); page is the nav page it opens. The Ledger page has no tab here: Home carries its tiles.
+-- Activity, Bags and Stats); page is the nav page it opens; mod is the module that must be on (A.Modules) for the tab to
+-- show. The Ledger page has no tab here: Home carries its tiles.
 local function tradeDestinations()
   local list = {}
   for _, m in ipairs(UI.GOLD_MODES or {}) do
-    list[#list + 1] = { key = m[1], label = m[2], page = "goldmaking", mode = m[1] }
+    list[#list + 1] = { key = m[1], label = m[2], page = "goldmaking", mode = m[1], mod = A.Modules.ForTool(m[1]) }
     if m[1] == "plan" then
-      list[#list + 1] = { key = "market", label = "Market", page = "market" }
+      list[#list + 1] = { key = "market", label = "Market", page = "market", mod = A.Modules.ForPage("market") }
       list[#list + 1] = { key = "activity", label = "Activity", page = "activity" }
     end
   end
-  list[#list + 1] = { key = "bags", label = "Bags", page = "bags" }
-  list[#list + 1] = { key = "stats", label = "Stats", page = "stats" }
+  list[#list + 1] = { key = "bags", label = "Bags", page = "bags", mod = A.Modules.ForPage("bags") }
+  list[#list + 1] = { key = "stats", label = "Stats", page = "stats", mod = A.Modules.ForPage("stats") }
   return list
 end
 -- Which of the nav's global controls a trading destination uses (Ledger mode always shows both).
@@ -81,6 +82,7 @@ function UI.CreateLedgerView(parent, opts)
   function ctx.ToolChanged() view:SyncChrome() end
   -- Ledger page search: open Market on the query's best match
   function ctx.Search(q)
+    if not A.Modules.On("market") then return A.Modules.Tell("market") end
     view:SetPage("market")
     if view.pages.market and view.pages.market.OpenSearch then view.pages.market:OpenSearch(q) end
   end
@@ -116,7 +118,7 @@ function UI.CreateLedgerView(parent, opts)
   for _, d in ipairs(trade) do
     local tab = S.NavTab(tradeBar, d.label, function() view:SetTrade(d.key) end)
     view.tradeTabs[d.key] = tab
-    tradeItems[#tradeItems + 1] = { b = tab, label = d.label, page = d.page, selected = function() return view.trade == d.key end,
+    tradeItems[#tradeItems + 1] = { b = tab, label = d.label, page = d.page, mod = d.mod, selected = function() return view.trade == d.key end,
       pick = function() view:SetTrade(d.key) end }
   end
   tradeFlow:Set(tradeItems)
@@ -150,7 +152,7 @@ function UI.CreateLedgerView(parent, opts)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Goblinomics")
-    GameTooltip:AddLine("On: opens the trading workspace on Home (Market, Activity, Sniper, Restock, Crafts, Disenchant, Vendor, Bags and Stats in one row), adds price advice and the Bags tab in the Auction House panel. Off: the ledger on its own, on the page you left. Your records are the same either way. Click to switch. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("On: opens the trading workspace on Home, with the tools and pages that are on in Settings > Modules in one row, adds price advice and the Bags tab in the Auction House panel. Off: the ledger on its own, on the page you left. Your records are the same either way. Click to switch. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   gob:SetScript("OnLeave", function(self)
@@ -193,7 +195,7 @@ function UI.CreateLedgerView(parent, opts)
     gold.text:SetText(v and A.Util.CoinsShort(v) or "")
     local fs = gold.text
     gold:SetWidth(math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) + 2)
-    gold:SetShown(dockGear and v ~= nil)
+    gold:SetShown(dockGear and v ~= nil and A.Modules.On("market"))
   end
 
   -- Filters: character, tag, auction house and realm in one menu, the sections split by dividers.
@@ -344,7 +346,7 @@ function UI.CreateLedgerView(parent, opts)
     local x, y = (barNav and 6 or 0) + (view.navInset or 0), barNav and 4 or 1
     local last
     for _, e in ipairs(tabOrder) do
-      local on = not pro and view.pages[e.key] ~= nil
+      local on = not pro and view.pages[e.key] ~= nil and UI.PageShown(e.key)
       e.tab:SetShown(on)
       if on then
         e.tab:ClearAllPoints()
@@ -418,12 +420,16 @@ function UI.CreateLedgerView(parent, opts)
     end
   end
   view.market = view.pages.market
-  local present = {} -- trading destinations whose page was built
-  for _, it in ipairs(tradeItems) do
-    if view.pages[it.page] then present[#present + 1] = it else it.b:Hide() end
+  -- The trading row: destinations whose page was built and whose module is on. Flow only shows the items it is given.
+  local function syncTrade()
+    local shown = {}
+    for _, it in ipairs(tradeItems) do
+      if view.pages[it.page] and (not it.mod or A.Modules.On(it.mod)) then shown[#shown + 1] = it else it.b:Hide() end
+    end
+    tradeFlow:Set(shown)
   end
-  tradeFlow:Set(present)
-  layoutNav(S.theme) -- tabs only for built pages that the mode shows
+  syncTrade()
+  layoutNav(S.theme) -- tabs only for built pages that the mode and the modules show
 
   -- The page a view opens on in Ledger mode: settings.defaultTab, else the Ledger page.
   local function defaultPage()
@@ -454,6 +460,8 @@ function UI.CreateLedgerView(parent, opts)
 
   function view:SetPage(key, arg)
     key = UI.PageKey(key)
+    local mod = A.Modules.ForPage(key)
+    if mod and not A.Modules.On(mod) then return A.Modules.Tell(mod) end -- one chat line, the window stays where it is
     if not self.pages[key] or not UI.PageShown(key) then return end
     if key ~= "settings" then
       self.prev = key
@@ -473,6 +481,7 @@ function UI.CreateLedgerView(parent, opts)
   -- another view keeps its own.
   function view:SetTrade(key)
     for _, d in ipairs(trade) do
+      if d.key == key and d.mod and not A.Modules.On(d.mod) then return A.Modules.Tell(d.mod) end
       if d.key == key and UI.PageShown(d.page) and self.pages[d.page] then
         if d.mode then
           self.pages[d.page].focus = nil
@@ -554,6 +563,18 @@ function UI.CreateLedgerView(parent, opts)
   end
   A.Mode.Subscribe(applyMode)
   applyMode()
+  -- A module switched: the tabs follow at once; a page that is now off hands over to the default page (Home in
+  -- Goblinomics). A tool that is now off is the Goldmaking page's own business (UI.GoldMode).
+  A.Modules.Subscribe(function()
+    syncTrade()
+    layoutNav(S.theme)
+    if view.page and view.page ~= "settings" and not UI.PageShown(view.page) then
+      view:SetPage(A.Mode.Pro() and "goldmaking" or defaultPage())
+    end
+    if view.prev and not UI.PageShown(view.prev) then view.prev = nil end
+    if view.accounting and not UI.PageShown(view.accounting) then view.accounting = nil end
+    view:SyncChrome()
+  end)
   if not view.page then view:SetPage(defaultPage()) end
   return view
 end

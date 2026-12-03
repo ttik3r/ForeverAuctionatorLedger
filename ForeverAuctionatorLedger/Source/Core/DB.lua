@@ -59,6 +59,32 @@ DB.DEFAULT_SKIN = "stone"
 -- A pre-v2 flat settings.watchlist moves into it (merged without duplicates when groups already exist, as
 -- after an import of an old export string).
 DB.UNGROUPED = "ungrouped"
+-- The toggles that became modules (Settings > Modules): each old setting that said "off" is now settings.modules[key] = false
+-- and the old key is gone. An old "on" (or no key) is the default, so it needs nothing.
+local function migrateModules(s)
+  local function off(key)
+    if type(s.modules) ~= "table" then s.modules = {} end
+    s.modules[key] = false
+  end
+  if type(s.minimap) == "table" then
+    if s.minimap.hide == true then off("minimap") end
+    s.minimap.hide = nil
+  end
+  if type(s.tooltip) == "table" then
+    if s.tooltip.enabled == false then off("tooltip") end
+    s.tooltip.enabled = nil
+  end
+  if s.ahPanel == false then off("ahpanel") end
+  if s.mailExpiryWarn == false then off("mailexpiry") end
+  if s.cooldownNotice == false then off("cooldowns") end
+  s.ahPanel, s.mailExpiryWarn, s.cooldownNotice = nil, nil, nil
+  if type(s.modules) == "table" then
+    for k, v in pairs(s.modules) do if v ~= false then s.modules[k] = nil end end -- only "off" is stored
+  elseif s.modules ~= nil then
+    s.modules = nil
+  end
+end
+
 local function migrateWatch(s)
   if type(s.watchGroups) ~= "table" then s.watchGroups = {} end
   local groups, ungrouped = s.watchGroups, nil
@@ -112,6 +138,7 @@ function DB.MigrateSettings(s)
   end
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
   migrateWatch(s)
+  migrateModules(s)
   if not s.quietV1 then s.debug, s.quietV1 = false, true end -- chat is quiet by default; debug messages are opt-in
 end
 
@@ -495,6 +522,7 @@ function DB.ApplyData(data)
   DB.ready = true
   writeMeta(AHLEDGER_DB)
   if A.Mode then A.Mode.Notify() end
+  if A.Modules then A.Modules.Notify() end
   if A.Data then A.Data.Changed() end
 end
 
@@ -605,5 +633,6 @@ function DB.Reset()
   DB.blank = nil
   writeMeta(AHLEDGER_DB)
   if A.Mode then A.Mode.Notify() end
+  if A.Modules then A.Modules.Notify() end
   if A.Data then A.Data.Changed() end
 end

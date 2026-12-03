@@ -6,7 +6,8 @@
 --   keep the whole item name so the Daily plan can match an expired auction to its relist action.
 -- A full read replaces the character's snapshot (no mail left = no snapshot). At login one chat line
 -- per character with such mail expiring within settings.mailExpiryDays (default 3) days; already
--- expired mail is skipped. settings.mailExpiryWarn = false turns the warning off (chat and minimap).
+-- expired mail is skipped. The Expiring mail alerts module (A.Modules, "mailexpiry") gates everything here: off, no
+-- snapshot is read, no login line prints, and the stored snapshots are dropped (they would be stale when it comes back).
 -- Read only: nothing here opens, takes or returns mail.
 local A = AHLedger
 local ME = {}
@@ -17,7 +18,7 @@ ME.DAYS_CHOICES = { 1, 2, 3, 5, 7, 14 }
 local SHORT = 40 -- bytes kept of subject and sender
 local DAY = 86400
 
-function ME.Enabled(s) return not (s and s.mailExpiryWarn == false) end
+function ME.Enabled() return A.Modules.On("mailexpiry") end
 
 function ME.Days(s)
   local v = tonumber(s and s.mailExpiryDays)
@@ -73,7 +74,7 @@ function ME.Store(db, char, mails, now)
 end
 
 function ME.Snapshot(event)
-  if not (A.DB.ready and GetInboxNumItems and GetInboxHeaderInfo) then return end
+  if not (A.DB.ready and ME.Enabled() and GetInboxNumItems and GetInboxHeaderInfo) then return end
   local now = time()
   local mails, n = ME.ReadInbox(now)
   if not mails then return end
@@ -141,7 +142,7 @@ end
 function ME.Warn(now)
   if not A.DB.ready then return 0 end
   local db = A.DB.Get()
-  if not ME.Enabled(db.settings) then return 0 end
+  if not ME.Enabled() then return 0 end
   local due = ME.Due(db, now or time(), ME.Days(db.settings))
   if #due > 0 then
     local lines = {}
@@ -159,4 +160,8 @@ A.Events.Register("PLAYER_ENTERING_WORLD", function()
   if warned then return end
   warned = true
   ME.Warn()
+end)
+
+A.Modules.Subscribe(function(key)
+  if (key == nil or key == "mailexpiry") and not ME.Enabled() and A.DB.ready then A.DB.Get().mailExpiry = nil end
 end)

@@ -334,6 +334,7 @@ end
 
 function DD.Compute(opts)
   opts = opts or {}
+  if not A.Modules.On("disenchant") then return {}, { seen = 0, profitable = 0, measured = 0, loading = 0 } end
   local shared = not (opts.db or opts.now or opts.keys or opts.infoOf or opts.priceOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local measuredAll

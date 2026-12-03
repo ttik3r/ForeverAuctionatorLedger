@@ -60,7 +60,7 @@ end
 -- The tooltip's verdict for an item id, cached a few seconds (the index with it): nil when it is not worth
 -- converting or a price is missing.
 function CV.ForItem(itemID, now)
-  if not itemID then return nil end
+  if not (itemID and A.Modules.On("crafts")) then return nil end
   local IS = A.ItemStats
   local db = A.DB.Get()
   local ah = A.Util.AH()

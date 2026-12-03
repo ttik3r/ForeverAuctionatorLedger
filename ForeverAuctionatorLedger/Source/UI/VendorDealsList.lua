@@ -22,7 +22,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
   box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
   box:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
   box:Hide()
-  local function craftOn() return UI.Settings().vendorView == "craft" end
+  local function craftOn() return UI.Settings().vendorView == "craft" and A.Modules.On("crafts") end -- the section is the Crafts module's recipes
   function obj:Craft() return craftOn() end
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
   local function ageText(r)
@@ -111,6 +111,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
   local function showSection()
     local craft = craftOn()
     chips.deals:SetSelected(not craft)
+    chips.craft:SetShown(A.Modules.On("crafts"))
     chips.craft:SetSelected(craft)
     list.frame:SetShown(not craft)
     clist.frame:SetShown(craft)

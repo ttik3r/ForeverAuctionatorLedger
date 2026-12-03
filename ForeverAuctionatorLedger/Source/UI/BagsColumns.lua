@@ -25,6 +25,7 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 local ARROW = "Interface\\Buttons\\UI-SortArrow" -- the list headers' sort arrow, turned into a chevron
 local WEIGHTS = { 1.35, 1, 1 } -- AH is the long column
 local EMPTY = { ah = "Nothing to post", vendor = "Nothing to sell to a vendor", de = "Nothing to disenchant" }
+local WAY_MODULE = { vendor = "vendor", de = "disenchant" } -- the ways that are a module's work (A.Modules)
 local PAD, INSET, MAX_ROWS = 4, 2, 60 -- gap around and between the columns, the panel border, most rows a column draws
 local GUTTER = 8 -- the right edge of a row's amount, clear of the scroll marker
 local GREY = "|cff9d9d9d"
@@ -285,8 +286,10 @@ function UI.CreateBagsColumns(parent)
       col.head.name:SetText(string.format("%s%s|r %s· %d|r", SA.COLOR[col.action], SA.GROUP_LABEL[col.action], GREY, g and g.count or 0))
       col.head.amount:SetText(R and string.format("%s  %s", S.Color(U.CoinsShort(g and g.total or 0), "num"), share(g and g.total or 0, R.total))
         or S.Color("-", "dim"))
-      col.empty:SetText(not g and EMPTY[col.action] or "")
-      col.empty:SetShown(not g)
+      local way = WAY_MODULE[col.action]
+      local off = way and not A.Modules.On(way)
+      col.empty:SetText(off and (A.Modules.Label(way) .. " is off (Settings > Modules)") or (not g and EMPTY[col.action] or ""))
+      col.empty:SetShown(off or not g)
       -- a marker on the column's right edge says there is more above or below
       local more = #entries - n
       if more > 0 and n > 0 then
