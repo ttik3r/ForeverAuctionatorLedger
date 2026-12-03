@@ -1375,13 +1375,20 @@ local function ringLit(sw)
 end
 
 -- Title bar: [logo = goblin switch] ...title... [cog] [close]. The goblin is the logo (the medallion, or the circle in the
--- flat bar; no second one beside it), the title text lies between it and the cog, the cog is left of close.
+-- flat bar; no second one beside it), the title text lies between it and the cog, the cog is left of close. In the
+-- medallion the portrait texture stays drawn and opaque under the goblin, filling the ring's hole (else the window's
+-- square corner shows around the goblin's transparent edges).
 local function titleBarChecks(win, where)
   local close = (win.flatChrome and win.flatChrome.close:IsShown() and win.flatChrome.close) or win.CloseButton
   local g, sw = win.gear, win.gob
   local swL, swR, gL = sw:GetLeft(), sw:GetLeft() + sw:GetWidth(), g:GetLeft()
   check(sw:GetParent() == win and sw:IsShown() and sw.tex:GetTexture() == A.UI.GOBLIN and not sw.tex:IsDesaturated(), "title bar " .. where .. ": the logo is not the goblin in colour")
   check(not (win.flatChrome and win.flatChrome.logo), "title bar " .. where .. ": a second logo beside the goblin")
+  local pc = win.PortraitContainer
+  if pc and pc:IsShown() then
+    local pt = pc.portrait
+    check(pt:IsShown() and pt:GetAlpha() == 1 and pt:GetTexture() and pt:GetWidth() >= sw.tex:GetWidth(), "title bar " .. where .. ": the medallion's hole is not filled under the goblin (the window corner shows)")
+  end
   check(swL <= win:GetLeft() + 12 and swR > win:GetLeft() + 16, string.format("title bar %s: the goblin logo (%.0f..%.0f) is not at the left edge", where, swL, swR))
   check(g:GetParent() == win and g:IsShown() and gL + g:GetWidth() <= close:GetLeft() + 1 and gL >= swR, "title bar " .. where .. ": the cog is not left of close and right of the logo")
   local ts = win.titleFS

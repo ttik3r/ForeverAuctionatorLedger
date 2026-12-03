@@ -133,6 +133,7 @@ local function texStyle(t)
   if t._atlas then
     if t._atlas:find("favorite") or t._atlas:find("Favorite") then return "star" end
     if t._atlas == "PG_CIRCLE" then return "circle" end
+    if t._atlas == "PG_RING" then return "ringframe" end
     return "ph"
   end
   if fl == "" then return "ph" end
@@ -141,6 +142,7 @@ local function texStyle(t)
   if fl:find("ui%-background%-rock") or fl:find("dialogbox%-background") then return "slate" end
   if fl:find("media\\cog", 1, true) then return "cog" end
   if fl:find("media\\goblinomics", 1, true) then return "goblinomics" end
+  if fl:find("tempportraitalphamask", 1, true) then return "disc" end
   if fl:find("inv_misc_coin", 1, true) then return "coin" end
   if fl:find("sortarrow", 1, true) then return "arrow" end
   if fl:find("plusbutton", 1, true) then return "plus" end
