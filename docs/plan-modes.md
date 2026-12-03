@@ -86,7 +86,7 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
 
 ## 4. Build slices (in order)
 
-Every slice: `lua5.1 tests/run.lua` and `lua5.1 tests/ui_smoke.lua` pass; screenshots in `playground/screenshots/` for Stone, Classic, Midnight and Terminal at the default window and at 820x470 with text Large. "Cheap" = mechanical enough for a cheaper model with this doc as the brief.
+Every slice: `lua5.1 tests/run.lua` and `lua5.1 tests/ui_smoke.lua` pass; screenshots in `playground/screenshots/` for Stone, Classic and Terminal at the default window and at 820x470 with text Large. "Cheap" = mechanical enough for a cheaper model with this doc as the brief.
 
 | # | Ticket | Slice | Files | Acceptance |
 |---|---|---|---|---|

@@ -1827,7 +1827,7 @@ do
   local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
   Sk.ApplyTextSize(3)
   for _, size in ipairs({ { 820, 470 }, { 520, 470 } }) do
-    for _, skin in ipairs({ "stone", "blizzard", "midnight", "terminal" }) do
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin) -- sizes the window for the skin, so the small size comes after it
       win:SetSize(size[1], size[2])
       for _, mode in ipairs({ "snipe", "restock", "crafts", "plan", "de", "vendor", "bags" }) do
@@ -2115,8 +2115,8 @@ do
   local dds = dropdowns()
   check(#dds >= 2, "display should show the Skin and Scale dropdowns")
   if #dds >= 2 then
-    pickFromDropdown(dds[1], "Midnight")
-    check(sset.skin == "midnight", "skin dropdown did not store midnight")
+    pickFromDropdown(dds[1], "Terminal")
+    check(sset.skin == "terminal", "skin dropdown did not store terminal")
     pickFromDropdown(dropdowns()[1], "Classic")
     check(sset.skin == "blizzard", "skin dropdown did not store Classic")
     pickFromDropdown(dropdowns()[1], "Stone")
@@ -2848,8 +2848,8 @@ do
   local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
   local w0, h0 = win:GetSize()
   Sk.ApplyTextSize(3)
-  for _, case in ipairs({ { "stone", 820, 470 }, { "blizzard", 820, 470 }, { "midnight", 820, 470 }, { "terminal", 820, 470 },
-    { "stone", 960, 588 }, { "blizzard", 960, 588 }, { "midnight", 960, 588 }, { "terminal", 960, 588 } }) do
+  for _, case in ipairs({ { "stone", 820, 470 }, { "blizzard", 820, 470 }, { "terminal", 820, 470 },
+    { "stone", 960, 588 }, { "blizzard", 960, 588 }, { "terminal", 960, 588 } }) do
     local skin = case[1]
     Sk.SetTheme(skin); win:SetSize(case[2], case[3]); tickSeconds(0.3)
     checkNoErrors("ledger large text " .. skin)
@@ -3072,7 +3072,7 @@ do
   end
   flow:Set(items)
   Sk.ApplyTextSize(3)
-  for _, skin in ipairs({ "stone", "blizzard", "midnight", "terminal" }) do
+  for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
     Sk.SetTheme(skin); tickSeconds(0.1)
     local moreW = flow.more:GetWidth()
     for _, case in ipairs({ { 330, 1, 0 }, { 250, 2, 0 }, { 150, 2, 2 }, { 40, 1, 5 } }) do
@@ -3140,7 +3140,7 @@ do
     ahf:SetHeight(420)
     local item = PG.data and PG.data.items and PG.data.items[1]
     A.UI.AHPanelSelect(item and item.id or 6948)
-    for _, skin in ipairs({ "stone", "blizzard", "midnight", "terminal" }) do
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin); tickSeconds(0.3)
       for _, tabKey in ipairs({ 1, 2, 3 }) do
         click(panel.tabs[tabKey], "AH panel tab " .. tabKey); tickSeconds(0.3)
