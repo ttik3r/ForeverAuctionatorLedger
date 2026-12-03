@@ -70,11 +70,26 @@ function fitTitle(f)
 end
 
 -- The logo is the Goblinomics switch: the portrait medallion (portrait skins: the head is part of the window's
--- PortraitContainer under the frame's ring, the button only sits over it), the circle at the left of the flat
--- title bar, or a small one at the left of a plain title bar. The title starts after it. At the right, the settings
--- cog sits left of close, so the nav row is left to the tabs and range buttons. Runs at build, after a skin change and
--- on every mode switch (the window keeps its size).
-local PORTRAIT_RIGHT = 56 -- the medallion's right edge, from the window's left edge
+-- PortraitContainer, the button sits over it and draws the base ring that hides the frame's square corner), the corner
+-- medallion of the flat chrome (a disc over the window's top-left corner), or a small circle at the left of a plain
+-- title bar. The title starts after it, and the nav tabs start right of it (the view's nav inset). At the right, the
+-- settings cog sits left of close, so the nav row is left to the tabs and range buttons. Runs at build, after a skin
+-- change, on every mode switch and when the window is shown (the window keeps its size).
+local PORTRAIT_RIGHT = 56 -- the least room the portrait medallion leaves at the nav's left, from the window's left edge
+local NAV_GAP = 2 -- between the medallion's right edge and the first tab
+
+-- Room the nav leaves at its left for the medallion: the right edge of its base ring at the nav's top row (the ring
+-- is widest at the portrait's centre line, above the nav), never under PORTRAIT_RIGHT.
+local function portraitRight(f, pt, gob)
+  local ro = gob.ringOuter
+  local fl, ft, pl, pb, pw, ph = f:GetLeft(), f:GetTop(), pt:GetRect()
+  if not (ro and fl and ft and pl and pw) then return PORTRAIT_RIGHT end
+  local cx, depth = pl + pw / 2 - fl, ft - (pb + ph / 2) -- the centre, from the window's left and top
+  local dy = math.max(0, (UI.Skin.Metric("winTop") or 28) - depth)
+  if dy >= ro then return PORTRAIT_RIGHT end
+  return math.max(PORTRAIT_RIGHT, math.ceil(cx + math.sqrt(ro * ro - dy * dy)) + NAV_GAP)
+end
+
 local function dock(f)
   local gob = f.gob
   if not gob then return end
@@ -89,22 +104,31 @@ local function dock(f)
   end
   gob:SetFrameLevel(lvl + 5)
   gob:ClearAllPoints()
+  local S = UI.Skin
+  local right = 0 -- the medallion's right edge from the window's left edge; the nav tabs start NAV_GAP after it
   if flat then
-    gob:SetDiameter(20)
-    gob:SetPoint("LEFT", fc.bar, "LEFT", 6, 0)
+    local titleH = S.Metric("titleH")
+    local d, c = S.CornerGeometry(titleH)
+    gob:SetCorner(titleH)
+    gob:SetPoint("CENTER", f, "TOPLEFT", c, -c)
+    right = c + d / 2 + NAV_GAP
     f.flatTitle:ClearAllPoints()
     f.flatTitle:SetPoint("LEFT", gob, "RIGHT", 6, 0)
-  elseif UI.Skin.theme.chrome.portrait then
+  elseif S.theme.chrome.portrait then
     local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
-    if pt then gob:SetPortrait(pt:GetParent(), pt) -- older templates keep the portrait on the frame itself
+    if pt then -- older templates keep the portrait on the frame itself
+      gob:SetPortrait(pt:GetParent(), pt, f.NineSlice or f)
+      right = portraitRight(f, pt, gob)
     else
       gob:SetDiameter(56)
       gob:SetPoint("CENTER", f, "TOPLEFT", 24, -22)
+      right = PORTRAIT_RIGHT
     end
   else
     gob:SetDiameter(22)
     gob:SetPoint("LEFT", f, "TOPLEFT", 10, -12)
   end
+  if f.view then f.view:SetNavInset(math.max(0, right - S.Metric("winPad"))) end
   local gear = f.gear
   if gear then
     gear:ClearAllPoints()
@@ -123,10 +147,10 @@ end
 -- Portrait/plaque (or flat chrome) per the theme, the window's size and the view's insets to match (Skin.Metric:
 -- winTop, winPad, winBottom). The size is the one the player dragged it to (settings.windowSize), else 960 x
 -- (560 + title bar), never under MIN_W x MIN_H. The view starts right under the title bar; with the portrait shown its
--- nav tabs start right of the medallion instead. Runs at build and again whenever the skin changes.
+-- nav tabs start right of the medallion instead (dock). Runs at build and again whenever the skin changes.
 local function layout(f)
   local S = UI.Skin
-  local portrait = S.DecorateWindow(f)
+  S.DecorateWindow(f)
   local top = S.Metric("winTop") or 28
   local pad = S.Metric("winPad")
   local size = UI.Settings().windowSize
@@ -136,7 +160,6 @@ local function layout(f)
     f.view.frame:ClearAllPoints()
     f.view.frame:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -top)
     f.view.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, S.Metric("winBottom"))
-    f.view:SetNavInset(portrait and math.max(0, PORTRAIT_RIGHT - pad) or 0)
   end
   dock(f)
 end
@@ -213,6 +236,7 @@ local function create()
   UI.Skin.OnSkin(function() layout(f) end)
   UI.Skin.OnTextSize(function() setTitle(f, f.titleText) end) -- the title is measured again at the new size
   f:HookScript("OnSizeChanged", function() fitTitle(f) end)
+  f:HookScript("OnShow", function() dock(f) end) -- the portrait ring is sized from rectangles a hidden window lacks
   A.Mode.Subscribe(function() dock(f) end) -- after the view's own subscriber, which moves the gear
   f:Hide()
   table.insert(UISpecialFrames, FRAME_NAME)
