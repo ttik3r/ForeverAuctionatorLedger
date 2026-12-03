@@ -78,10 +78,16 @@ function Q.SetIgnored(settings, char, on)
   settings.ignoredChars[char] = on and true or nil
 end
 
--- extra (optional): { search = "text", house = "Realm-Faction", ah = "faction"|"blackwater", tagMatch = fn(record) } (Tags.Matcher).
+-- Realm part of a house key ("Normal-Alliance" -> "Normal"); nil for a missing or malformed key.
+function Q.RealmOf(house)
+  return type(house) == "string" and house:match("^(.*)%-%a+$") or nil
+end
+
+-- extra (optional): { search = "text", realm = ruleset (Util.Ruleset), ah = "faction"|"blackwater", tagMatch = fn(record) }
+-- (Tags.Matcher). realm keeps records whose house is on that realm; records without a house stay (unknown).
 local function matches(r, extra)
   if not extra then return true end
-  if extra.house and r.house ~= extra.house then return false end
+  if extra.realm and r.house and Q.RealmOf(r.house) ~= extra.realm then return false end
   if extra.ah and r.ah ~= extra.ah then return false end -- records without an ah are unknown: only "all" shows them
   if extra.tagMatch and not extra.tagMatch(r) then return false end
   if extra.search and extra.search ~= "" then
@@ -203,7 +209,7 @@ function Q.Scoped(db, char, now, extra)
   db = A.Archive.View(db, nil)
   -- No character, filter or ignored character: nothing to drop, so share the lists (read-only).
   local ig = ignoredSet()
-  if not char and not (ig and next(ig)) and (not extra or not (extra.house or extra.ah or extra.tagMatch
+  if not char and not (ig and next(ig)) and (not extra or not (extra.realm or extra.ah or extra.tagMatch
     or (extra.search and extra.search ~= ""))) then
     return { sales = db.sales or {}, purchases = db.purchases or {}, failures = db.failures or {},
       postings = Q.PostingList(db), candles = db.candles }
@@ -268,19 +274,6 @@ function Q.OpenPostings(db)
   end)
 end
 
--- Sorted list of auction houses (realm-faction) seen in any record.
-function Q.Houses(db)
-  db = A.Archive.View(db, nil)
-  local seen, out = {}, {}
-  for _, list in ipairs({ db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }) do
-    for _, r in ipairs(list) do
-      if r.house and not seen[r.house] then seen[r.house] = true; out[#out + 1] = r.house end
-    end
-  end
-  table.sort(out)
-  return out
-end
-
 -- Set of AH kinds ({ faction = true, blackwater = true }) tagged on any record.
 function Q.AHs(db)
   db = A.Archive.View(db, nil)
@@ -291,13 +284,16 @@ function Q.AHs(db)
   return seen
 end
 
--- Sorted list of characters seen in any record.
-function Q.Chars(db)
+-- Sorted list of characters seen in any record (on that realm when realm is given: a record on another realm
+-- does not list its character).
+function Q.Chars(db, realm)
   db = A.Archive.View(db, nil)
   local seen, out = {}, {}
   for _, list in ipairs({ db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }) do
     for _, r in ipairs(list) do
-      if r.char and not seen[r.char] then seen[r.char] = true; out[#out + 1] = r.char end
+      if r.char and not seen[r.char] and not (realm and r.house and Q.RealmOf(r.house) ~= realm) then
+        seen[r.char] = true; out[#out + 1] = r.char
+      end
     end
   end
   table.sort(out)

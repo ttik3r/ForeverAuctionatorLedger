@@ -379,7 +379,7 @@ function D.fireScan()
 end
 
 -- ## generated AHLEDGER_DB
-local CHARS = { "Aldric-Stormrage", "Brynna-Stormrage" }
+local CHARS = { "Aldric-Normal", "Brynna-Normal" }
 local BUYERS = { "Tharok", "Mirelle", "Gorund", "Ysolda", "Pippin", "Kaelen", "Doran", "Sylvie", "Halric", "Nym" }
 D.byId, D.linkOf, D.BUYERS, D.CHARS, D.X_ITEMS, D.X_GEAR = byId, linkOf, BUYERS, CHARS, X_ITEMS, X_GEAR
 
@@ -418,11 +418,11 @@ function D.buildLedger(seed)
       local unit = math.max(1, math.floor(histPrice(it, ago) * (0.94 + rnd() * 0.18)))
       local t = ago == 0 and NOW - rnd() * 3 * 3600 or base - rnd() * 14 * 3600
       local char = rnd() < 0.78 and CHARS[1] or CHARS[2]
-      local house = rnd() < 0.9 and "Stormrage-Alliance" or "Stormrage-Neutral"
+      local house, bw = "Normal-Alliance", rnd() >= 0.9
       local deposit = math.max(1, math.floor(unit * stack * 0.04))
       local p = stamp({ itemID = it.id, link = linkOf(it), itemName = it.name, qty = stack, unit = unit, duration = 2,
         deposit = deposit, state = "open", remaining = stack, char = char, auctionID = 100000 + id,
-        mkt = math.floor(histPrice(it, ago)) }, t, house)
+        mkt = math.floor(histPrice(it, ago)), ah = bw and "blackwater" or "faction" }, t, house)
       db.postings[p.id] = p
       local roll = rnd()
       local resolveT = t + (1 + rnd() * 19) * 3600
@@ -456,7 +456,7 @@ function D.buildLedger(seed)
       local unit = math.max(1, math.floor(histPrice(it, ago) * (0.88 + rnd() * 0.16)))
       db.purchases[#db.purchases + 1] = stamp({ itemName = it.name, qty = qty, price = unit * qty, unit = unit,
         seller = pick(BUYERS), char = rnd() < 0.8 and CHARS[1] or CHARS[2] },
-        ago == 0 and NOW - rnd() * 3600 or base - rnd() * 14 * 3600, "Stormrage-Alliance")
+        ago == 0 and NOW - rnd() * 3600 or base - rnd() * 14 * 3600, "Normal-Alliance")
     end
   end
   db.nextId = id + 1
@@ -484,7 +484,7 @@ function D.buildLedger(seed)
         r.amount = (orng() < 0.5 and 1 or -1) * (2 + math.floor(orng() * 40)) * 10000
       end
       id = id + 1
-      r.id, r.t, r.house = id, math.floor(NOW - ago), "Stormrage-Alliance"
+      r.id, r.t, r.house = id, math.floor(NOW - ago), "Normal-Alliance"
       db.other[#db.other + 1] = r
     end
     -- vendors, taxis, trainers (own rng again, so the records above stay the same)
@@ -501,7 +501,7 @@ function D.buildLedger(seed)
       elseif roll < 0.88 then r.kind, r.amount, r.source = "taxi", -(150 + math.floor(vrng() * 2000)), vpick(FLIGHTS)
       else r.kind, r.amount, r.source = "trainer", -(100 + math.floor(vrng() * 9000)), vpick(TRAINING) end
       id = id + 1
-      r.id, r.t, r.house = id, math.floor(NOW - vrng() * 30 * 86400), "Stormrage-Alliance"
+      r.id, r.t, r.house = id, math.floor(NOW - vrng() * 30 * 86400), "Normal-Alliance"
       db.other[#db.other + 1] = r
     end
     db.nextId = id + 1

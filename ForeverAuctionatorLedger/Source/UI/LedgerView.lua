@@ -75,7 +75,7 @@ function UI.CreateLedgerView(parent, opts)
   UI.views[#UI.views + 1] = view
 
   local ctx = {}
-  function ctx.Extra() return { house = UI.state.house, ah = UI.state.ah, tagMatch = UI.TagMatcher() } end
+  function ctx.Extra() return UI.Extra() end
   function ctx.Go(key, arg) view:SetPage(key, arg) end
   -- A Goldmaking page chose another tool itself (a Home row opening Sniper): the trading row follows.
   function ctx.ToolChanged() view:SyncChrome() end
@@ -196,25 +196,16 @@ function UI.CreateLedgerView(parent, opts)
     gold:SetShown(dockGear and v ~= nil)
   end
 
-  -- Filters: character, tag, auction house and realm in one menu, the sections split by dividers.
+  -- Filters: character and auction house in one menu, the sections split by a divider. Only the current realm's
+  -- characters are listed: every page shows the realm (ruleset) you are logged in to.
   local filters = S.Button(nav, "Filters", 70, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       local db = A.DB.Get()
       root:CreateRadio("All characters", function() return not UI.state.char end,
         function() UI.state.char = nil; A.Data.Changed() end)
-      for _, c in ipairs(Q.Chars(db)) do
+      for _, c in ipairs(Q.Chars(db, A.Util.Ruleset())) do
         root:CreateRadio(c, function() return UI.state.char == c end,
           function() UI.state.char = c; A.Data.Changed() end)
-      end
-      local tags = A.Tags.List(db)
-      if #tags > 0 then
-        root:CreateDivider()
-        root:CreateRadio("All items", function() return not UI.state.tag end,
-          function() UI.state.tag = nil; A.Data.Changed() end)
-        for _, t in ipairs(tags) do
-          root:CreateRadio(t, function() return UI.state.tag == t end,
-            function() UI.state.tag = t; A.Data.Changed() end)
-        end
       end
       if Q.AHs(db).blackwater then
         root:CreateDivider()
@@ -223,16 +214,6 @@ function UI.CreateLedgerView(parent, opts)
         for _, k in ipairs({ { "faction", "Faction" }, { "blackwater", "Blackwater" } }) do
           root:CreateRadio(k[2], function() return UI.state.ah == k[1] end,
             function() UI.state.ah = k[1]; A.Data.Changed() end)
-        end
-      end
-      local houses = Q.Houses(db)
-      if #houses > 1 then
-        root:CreateDivider()
-        root:CreateRadio("All realms", function() return not UI.state.house end,
-          function() UI.state.house = nil; A.Data.Changed() end)
-        for _, h in ipairs(houses) do
-          root:CreateRadio(h, function() return UI.state.house == h end,
-            function() UI.state.house = h; A.Data.Changed() end)
         end
       end
     end)
@@ -506,10 +487,8 @@ function UI.CreateLedgerView(parent, opts)
     for key, b in pairs(self.rangeButtons) do b:SetSelected(key == range) end
     self.moreRange:SetSelected(not button or not button:IsShown())
     rangeDrop:SetText((rangeLabel(range)))
-    if #Q.Houses(db) <= 1 then UI.state.house = nil end
     if not Q.AHs(db).blackwater then UI.state.ah = nil end
-    if UI.state.tag and not A.Tags.Find(db, UI.state.tag) then UI.state.tag = nil end
-    local n = (UI.state.char and 1 or 0) + (UI.state.house and 1 or 0) + (UI.state.ah and 1 or 0) + (UI.state.tag and 1 or 0)
+    local n = (UI.state.char and 1 or 0) + (UI.state.ah and 1 or 0)
     filters:SetText(n > 0 and ("Filters (" .. n .. ")") or "Filters")
     filters:SetSelected(n > 0)
     refreshGold(db, time())

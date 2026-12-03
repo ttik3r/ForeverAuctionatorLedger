@@ -1211,7 +1211,7 @@ function UI.CreateSniperPage(parent, ctx)
     local res = P.Refresh(db, now, { char = U.Char(), range = UI.Range(), settings = s, gold = gold,
       bagsT = last and last.t, bags = planBags, restock = function() return self:Candidates() end,
       crafts = function() return self:CraftRows() end, buys = function(budget) return Sn.BuyList({ budget = budget }).rows end,
-      key = table.concat({ tostring(UI.state.char), tostring(UI.state.house), tostring(UI.state.ah), tostring(UI.state.tag) }, "|"),
+      key = table.concat({ tostring(UI.state.char), tostring(UI.state.ah) }, "|"),
       nameOf = function(id) return M.NameOf(id) end })
     local inp = res.inputs
     local rows = {}
