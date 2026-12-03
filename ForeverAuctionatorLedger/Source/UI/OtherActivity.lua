@@ -16,8 +16,9 @@ for _, k in ipairs(O.KINDS) do S.KINDS[k.key] = { label = k.label, color = k.col
 -- One chip per kind without a `chip` (O.KINDS); Mail, Taxis and Respecs show under Other. kinds is keyed by chip.
 function UI.CreateOtherView(page, f, bar, footer, ctx)
   local ov = { kinds = {} }
-  local keys, under = {}, {}
+  local keys, under, order = {}, {}, {}
   for _, k in ipairs(O.KINDS) do
+    order[#order + 1] = k.key -- the order the Type groups list in
     if k.chip then
       under[k.chip] = under[k.chip] or {}
       under[k.chip][#under[k.chip] + 1] = k.label
@@ -139,8 +140,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     self.sessionsOn = on and true or false
     self.toggle:SetSelected(self.sessionsOn)
     page:Layout()
-    self.list.frame:SetShown(not self.sessionsOn and self.shown ~= false)
-    self.sessions.frame:SetShown(self.sessionsOn and self.shown ~= false)
+    page:SyncLists()
   end
 
   -- The chip filter for every kind: a kind shown under another chip follows that chip.
@@ -150,9 +150,20 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     return on
   end
 
+  -- The filtered rows, newest first (or by the list's sort).
   function ov:Rows()
     local rows = O.Rows(A.DB.Get(), UI.Range(), UI.state.char, time(), self:KindFilter())
     return A.Query.Sort(rows, self.list.sortKey, self.list.sortAsc)
+  end
+
+  -- The rows grouped by page.group (Type, Character, Day, Month): transfers stay out unless included, like Totals.
+  function ov:GroupRows(rows)
+    local counted = rows
+    if not O.IncludeTransfers() then
+      counted = {}
+      for _, r in ipairs(rows) do if r.kind ~= "transfer" then counted[#counted + 1] = r end end
+    end
+    return page:GroupRows(counted, order)
   end
 
   function ov:Refresh()
@@ -166,19 +177,18 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
       return
     end
     local rows = self:Rows()
-    self.list:SetRows(rows)
+    if page.group == "none" then self.list:SetRows(rows) else page.groups:SetRows(self:GroupRows(rows)) end
     local t = O.Totals(rows)
     page:SetFooter(rows, string.format("%d events    In %s    Out %s    Net %s", t.count,
       S.Color(U.CoinsShort(t.inn), "green"), S.Color(U.CoinsShort(t.out), "red"), S.Signed(t.net)))
   end
 
-  function ov:Export() return O.CSV(self:Rows()) end
-
-  function ov:SetShown(on)
-    self.shown = on
-    self.bar:SetShown(on)
-    self.list.frame:SetShown(on and not self.sessionsOn)
-    self.sessions.frame:SetShown(on and self.sessionsOn)
+  function ov:Export()
+    local rows = self:Rows()
+    if page.group == "none" then return O.CSV(rows) end
+    return A.Query.GroupCSV(self:GroupRows(rows))
   end
+
+  function ov:SetShown(on) self.bar:SetShown(on) end
   return ov
 end

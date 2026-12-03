@@ -18,6 +18,7 @@ UI.ACTIVITY_GROUPS = GROUPS
 
 local NATURAL = "_natural"
 local BAR_H = 24
+local SEARCH_W, SEARCH_MIN = 150, 140 -- the search box's width, and the least it gives way to the chips
 
 local function groupLabel(key)
   for _, g in ipairs(GROUPS) do if g.key == key then return g.label end end
@@ -51,7 +52,7 @@ function UI.CreateActivityPage(parent, ctx)
     if t ~= page.search then page.search = t; page:Refresh() end
   end)
   search:SetPoint("LEFT", viewOther, "RIGHT", 14, 0)
-  search:SetWidth(150)
+  search:SetWidth(SEARCH_W)
   ahControls[#ahControls + 1] = search
   page.searchBox = search
 
@@ -112,8 +113,7 @@ function UI.CreateActivityPage(parent, ctx)
     end)
   end), 130)
   groupBtn:SetPoint("RIGHT", addBtn, "LEFT", -4, 0)
-  page.groupButton = groupBtn
-  ahControls[#ahControls + 1] = groupBtn
+  page.groupButton = groupBtn -- shown by page:Layout: the AH view and the Other list (not Sessions)
 
   -- Footer line
   local footer = S.Text(f, S.FONT, "LEFT")
@@ -292,14 +292,25 @@ function UI.CreateActivityPage(parent, ctx)
     local ox = viewAH:GetWidth() + 4 + viewOther:GetWidth()
     local h
     if self.view == "other" then
-      h = other:Fit(w, ox + 12, addBtn:GetWidth() + 6)
+      local sessions = other.sessionsOn
+      groupBtn:SetShown(not sessions)
+      h = other:Fit(w, ox + 12, addBtn:GetWidth() + 6 + (sessions and 0 or groupBtn:GetWidth() + 4))
     else
-      ox = ox + 14 + search:GetWidth() + 12
+      groupBtn:Show()
       local items = A.Mode.Pro() and proItems or kindItems
       if not A.Mode.Pro() then flipChip:Hide() end
+      -- The search box gives up width (SEARCH_W down to SEARCH_MIN) before the chips wrap: it takes what is left
+      -- after the chips on one line and the right-hand buttons.
+      local need = 0
+      for _, it in ipairs(items) do need = need + it.b:GetWidth() + 4 end
+      local reserve = groupBtn:GetWidth() + 4 + addBtn:GetWidth() + 4
+      local left = ox + 14
+      local sw = SEARCH_W
+      if w > 0 then sw = math.max(SEARCH_MIN, math.min(SEARCH_W, w - left - 12 - need - reserve + 4)) end
+      search:SetWidth(sw)
+      ox = left + sw + 12
       ahFlow:Set(items)
-      h = ahFlow:Fit(w > 0 and math.max(1, w - ox) or 0, { x = ox, y = 1,
-        reserve = groupBtn:GetWidth() + 4 + addBtn:GetWidth() + 8 }) + 1
+      h = ahFlow:Fit(w > 0 and math.max(1, w - ox) or 0, { x = ox, y = 1, reserve = reserve }) + 1
     end
     h = math.max(BAR_H, h)
     if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end
@@ -315,21 +326,29 @@ function UI.CreateActivityPage(parent, ctx)
     if not noSave then UI.Settings().activityView = view ~= "ah" and view or nil end
     local ah = view == "ah"
     for _, c in ipairs(ahControls) do c:SetShown(ah) end
-    feed.frame:SetShown(ah and self.group == "none")
-    groups.frame:SetShown(ah and self.group ~= "none")
     other:SetShown(not ah)
+    self:SyncLists()
     viewAH:SetSelected(ah)
     viewOther:SetSelected(not ah)
     self:Layout()
     self:Refresh()
   end
 
+  -- Which list is up: the feed or the Other list when ungrouped, the group list when grouped (both views), Sessions.
+  function page:SyncLists()
+    local ah, grouped = self.view ~= "other", self.group ~= "none"
+    local sessions = not ah and other.sessionsOn
+    feed.frame:SetShown(ah and not grouped)
+    groups.frame:SetShown(grouped and not sessions)
+    other.list.frame:SetShown(not ah and not grouped and not sessions)
+    other.sessions.frame:SetShown(sessions and true or false)
+  end
+
   function page:SetGroup(key)
     self.group = key
     self:ClearSelection()
     groupBtn:SetLabel("Group by: " .. groupLabel(key))
-    feed.frame:SetShown(self.view ~= "other" and key == "none")
-    groups.frame:SetShown(self.view ~= "other" and key ~= "none")
+    self:SyncLists()
     groups:SetSort(NATURAL, true) -- types in feed order, characters A-Z, days and months newest first
     self:Refresh()
   end
@@ -369,14 +388,19 @@ function UI.CreateActivityPage(parent, ctx)
     if f:IsVisible() then self:Refresh() end
   end
 
+  -- Events or Other rows grouped by self.group, in the group list's sort; kinds = the Type groups' order (AH feed's default).
+  function page:GroupRows(events, kinds)
+    local rows = Q.GroupEvents(events, self.group, kinds)
+    if groups.sortKey ~= NATURAL then Q.Sort(rows, groups.sortKey, groups.sortAsc) end
+    return rows
+  end
+
   function page:Rows()
     local events = self:Events()
     if self.group == "none" then
       return Q.Sort(events, feed.sortKey, feed.sortAsc), events
     end
-    local rows = Q.GroupEvents(events, self.group)
-    if groups.sortKey ~= NATURAL then Q.Sort(rows, groups.sortKey, groups.sortAsc) end
-    return rows, events
+    return self:GroupRows(events), events
   end
 
   function page:Refresh()
