@@ -62,9 +62,10 @@ function SA.SkipReason(it)
   return nil
 end
 
+-- classID, subClassID of an item (StatsMore.ClassOf, GetItemInfoInstant), nil when unknown.
 local function classOf(itemID)
   local SM = A.StatsMore
-  if SM and SM.ClassOf then return (SM.ClassOf(itemID)) end
+  if SM and SM.ClassOf then return SM.ClassOf(itemID) end
   return nil
 end
 
@@ -161,8 +162,73 @@ end
 
 -- ## Bag list ---------------------------------------------------------------------------
 
--- items: array of { itemID, count, verdict }. Returns { groups = { { action, label, items, total, count } }
--- in SA.ACTIONS order (empty ones left out, items by total desc), total, unpriced }. item.total = net x count.
+-- ### Item types
+-- Inside a sell-way group the items fall in types from the item's classID and subClassID. Trade Goods split by
+-- subclass (Cloth, Herb, Metal & Stone ...), Consumables by Potion, Elixir, Flask, Scroll and Food & Drink (the other
+-- consumables stay "Consumable"), Quest and Miscellaneous items and items whose class is not known are "Other", every other
+-- class is one type of its own (Weapon, Armor, Recipe ...). Names come from the client (GetItemClassInfo /
+-- GetItemSubClassInfo through StatsMore), the English ones below only when it has none.
+SA.TYPE_MIN = 5 -- a group of this many items or fewer is drawn without type sub-headers
+local TRADE_GOODS, CONSUMABLE, MISC = 7, 0, 15
+local TRADE_SUB = { [1] = "Parts", [2] = "Explosives", [3] = "Devices", [4] = "Jewelcrafting", [5] = "Cloth", [6] = "Leather",
+  [7] = "Metal & Stone", [8] = "Cooking", [9] = "Herb", [10] = "Elemental", [12] = "Enchanting", [13] = "Materials" }
+local CONSUMABLE_SUB = { [1] = "Potion", [2] = "Elixir", [3] = "Flask", [4] = "Scroll", [5] = "Food & Drink" }
+local CLASS_NAME = { [0] = "Consumable", "Container", "Weapon", "Gem", "Armor", "Reagent", "Projectile", "Trade Goods",
+  "Item Enhancement", "Recipe", "Money", "Quiver", "Quest", "Key", "Permanent", "Miscellaneous", "Glyph" }
+
+local function clientName(isSub, classID, subClassID)
+  local SM = A.StatsMore
+  if not SM then return nil end
+  local n = isSub and SM.SubClassName(classID, subClassID) or SM.ClassName(classID)
+  if n ~= SM.UNKNOWN then return n end
+end
+
+-- key, label of the type of an item with this class and subclass (both nil = unknown: "Other").
+function SA.TypeOf(classID, subClassID)
+  if type(classID) ~= "number" or classID == 12 or classID == MISC then return "other", "Other" end
+  if classID == TRADE_GOODS and TRADE_SUB[subClassID] then
+    return "7:" .. subClassID, clientName(true, classID, subClassID) or TRADE_SUB[subClassID]
+  end
+  if classID == CONSUMABLE and CONSUMABLE_SUB[subClassID] then
+    return "0:" .. subClassID, clientName(true, classID, subClassID) or CONSUMABLE_SUB[subClassID]
+  end
+  return tostring(classID), clientName(false, classID) or CLASS_NAME[classID] or "Other"
+end
+
+local function byTotal(x, y)
+  if x.total ~= y.total then return x.total > y.total end
+  return (x.label or "") < (y.label or "")
+end
+
+-- The types of a group's items (items already by total desc): { { key, label, items, total, count } } by
+-- subtotal desc, items inside a type keep the group's order.
+local function typesOf(items)
+  local by, list = {}, {}
+  for _, it in ipairs(items) do
+    local key, label = SA.TypeOf(it.classID, it.subClassID)
+    local t = by[key]
+    if not t then
+      t = { key = key, label = label, items = {}, total = 0, count = 0 }
+      by[key] = t
+      list[#list + 1] = t
+    end
+    t.items[#t.items + 1] = it
+    t.total, t.count = t.total + it.total, t.count + (it.count or 1)
+  end
+  table.sort(list, byTotal)
+  return list
+end
+
+-- The sub-headed types of a sell-way group for the list, or nil: more than SA.TYPE_MIN items and at least two
+-- types (one type would only repeat the group header).
+function SA.Types(g)
+  if #g.items > SA.TYPE_MIN and #g.types > 1 then return g.types end
+  return nil
+end
+
+-- items: array of { itemID, count, verdict, classID, subClassID }. Returns { groups = { { action, label, items, total,
+-- count, types } } in SA.ACTIONS order (empty ones left out, items by total desc; types = typesOf the items), total,
+-- unpriced }. item.total = net x count.
 function SA.Group(items)
   local by = {}
   for _, a in ipairs(SA.ACTIONS) do by[a] = { action = a, label = SA.GROUP_LABEL[a], items = {}, total = 0, count = 0 } end
@@ -186,6 +252,7 @@ function SA.Group(items)
         if x.total ~= y.total then return x.total > y.total end
         return (x.itemID or 0) < (y.itemID or 0)
       end)
+      g.types = typesOf(g.items)
       R.groups[#R.groups + 1] = g
     end
   end
@@ -205,7 +272,7 @@ local function containerApi()
   return nil
 end
 
--- One bag slot: { itemID, link, count, bound, quest, openable, noValue, classID, bag, slot } or nil.
+-- One bag slot: { itemID, link, count, bound, quest, openable, noValue, classID, subClassID, bag, slot } or nil.
 function SA.ReadSlot(api, bag, slot)
   local e
   if api.modern then
@@ -237,7 +304,7 @@ function SA.ReadSlot(api, bag, slot)
       e.openable = e.openable or f.openable
     end
   end
-  e.classID = classOf(e.itemID)
+  e.classID, e.subClassID = classOf(e.itemID)
   e.bag, e.slot = bag, slot
   return e
 end
@@ -293,7 +360,8 @@ function SA.Scan()
           byId[e.itemID].count = byId[e.itemID].count + e.count
           byId[e.itemID].slots = byId[e.itemID].slots + 1
         else
-          local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, noValue = e.noValue, slots = 1 }
+          local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, noValue = e.noValue, slots = 1,
+            classID = e.classID, subClassID = e.subClassID }
           byId[e.itemID] = it
           order[#order + 1] = it
         end

@@ -1,12 +1,14 @@
 -- Bags list: what the bag sell advisor (Ledger/SellAdvisor.lua) found, each bag item grouped by its best way to
 -- sell (AH, vendor or disenchant) with the group totals, the grand total on top and what was skipped below.
+-- A group with more than SellAdvisor.TYPE_MIN items and two or more item types is split by type (Cloth, Herb,
+-- Potion, Weapon ...), each with a sub-header holding its unit count and subtotal, biggest subtotal first.
 -- One widget with two hosts: the Auction House panel's Bags tab (Blizzard fonts) and Goldmaking > Bags (the
 -- addon's fonts). The verdicts come from SellAdvisor (Verdict underneath); nothing is decided here.
 --   bl = UI.CreateBagsList(parent, { font, dimFont, rowH })
 --   bl.frame        the widget's frame: the host anchors, shows and hides it
 --   bl:Render()     redraw from SellAdvisor's last pass (rows that fit, the mouse wheel scrolls)
 --   bl:Focus(id)    scroll that item to the top at the next Render
---   bl:Entries()    the list as drawn: { g = group } and { it = item } entries, in order
+--   bl:Entries()    the list as drawn: { g = group }, { sub = type } (type sub-header) and { it = item } entries, in order
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and
 -- redraws when a pass finishes.
 local A = AHLedger
@@ -15,6 +17,7 @@ local S = UI.Skin
 local U = A.Util
 
 local ROW_H, TOP, BOTTOM, MAX_ROWS = 20, 20, 30, 40
+local INDENT = 10 -- sub-headers and the items under them sit this far in from the group header
 local GREEN, RED, GREY = "|cff40ff40", "|cffff4040", "|cff9d9d9d"
 local SKIP_LABEL = { soulbound = "soulbound", quest = "quest", openable = "openable" }
 
@@ -62,6 +65,7 @@ function UI.CreateBagsList(parent, opts)
     r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     r.icon = S.Icon(r, 16)
     r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
+    r.indent, r.nameX = 0, false
     r.amount = fs(r, font, "RIGHT")
     r.amount:SetPoint("RIGHT", r, "RIGHT", -6, 0)
     r.name = fs(r, font, "LEFT")
@@ -101,6 +105,15 @@ function UI.CreateBagsList(parent, opts)
     return r
   end
 
+  -- The name starts at x from the row's left edge, or (x nil) after the icon.
+  local function nameAt(r, x)
+    if r.nameX == (x or false) then return end
+    r.nameX = x or false
+    r.name:ClearAllPoints()
+    if x then r.name:SetPoint("LEFT", r, "LEFT", x, 0) else r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0) end
+    r.name:SetPoint("RIGHT", r.amount, "LEFT", -4, 0)
+  end
+
   function bl:Focus(itemID) self.focusID = itemID end
 
   function bl:Entries()
@@ -108,9 +121,13 @@ function UI.CreateBagsList(parent, opts)
     local R = A.SellAdvisor.state.result
     for _, g in ipairs(R and R.groups or {}) do
       entries[#entries + 1] = { g = g }
-      for _, it in ipairs(g.items) do
-        entries[#entries + 1] = { it = it }
-        if self.focusID and it.itemID == self.focusID then self.offset, self.focusID = #entries - 1, nil end
+      local types = A.SellAdvisor.Types(g)
+      for _, t in ipairs(types or { g }) do
+        if types then entries[#entries + 1] = { sub = t, indent = INDENT } end
+        for _, it in ipairs(t.items) do
+          entries[#entries + 1] = { it = it, indent = types and INDENT or 0 }
+          if self.focusID and it.itemID == self.focusID then self.offset, self.focusID = #entries - 1, nil end
+        end
       end
     end
     return entries
@@ -137,8 +154,21 @@ function UI.CreateBagsList(parent, opts)
         end
         r.e = e
         r:SetShown(e ~= nil)
-        if e and e.g then
+        local indent = e and e.indent or 0
+        if r.indent ~= indent then -- the icon carries the name with it
+          r.indent = indent
+          r.icon:ClearAllPoints()
+          r.icon:SetPoint("LEFT", r, "LEFT", 6 + indent, 0)
+        end
+        if e and e.sub then
           r.icon:Hide()
+          nameAt(r, 6 + indent)
+          r.name:SetText(string.format("%s %s· %d|r", S.Color(e.sub.label, "muted"), GREY, e.sub.count))
+          r.amount:SetText(S.Color(U.CoinsShort(e.sub.total), "muted"))
+          r:EnableMouse(false)
+        elseif e and e.g then
+          r.icon:Hide()
+          nameAt(r, 6)
           r.name:SetText(string.format("%s%s|r %s· %d|r", SA.COLOR[e.g.action], e.g.label, GREY, e.g.count))
           r.amount:SetText("|cffffd100" .. U.CoinsShort(e.g.total) .. "|r")
           r:EnableMouse(false)
@@ -149,6 +179,7 @@ function UI.CreateBagsList(parent, opts)
             pcall(C_Item.RequestLoadItemDataByID, it.itemID)
           end
           r.icon:Show()
+          nameAt(r, nil)
           r.icon:Set(it.itemID or it.link, e.name)
           r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " x" .. it.count .. "|r") or ""))
           r.amount:SetText(S.InexactText(U.CoinsShort(it.total), it.verdict and it.verdict.inexact))
