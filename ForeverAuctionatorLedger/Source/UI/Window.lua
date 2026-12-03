@@ -272,6 +272,14 @@ function UI.OpenPage(key)
   return true
 end
 
+-- Open the window on an item (Market view). The Bags, Stats and AH panel rows call this.
+function UI.OpenItem(itemID)
+  local f = UI.GetWindow()
+  if not (f and f.view) then return end
+  f:Show()
+  f.view:SetPage("market", itemID and tostring(itemID) or nil)
+end
+
 -- Window back to its default size in the centre of the screen.
 function UI.ResetWindow()
   local s = UI.Settings()

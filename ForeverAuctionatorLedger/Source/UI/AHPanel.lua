@@ -9,7 +9,7 @@
 -- undercut step and your best band, each with its sell chance and expected net per posting. A Bags
 -- tab lists the bag sell advisor (Ledger/SellAdvisor.lua: each bag item grouped by its best way to sell,
 -- AH, vendor or disenchant, with totals; built in batches, rebuilt debounced on bag changes while shown; the
--- list itself is UI/BagsList.lua, shared with Goldmaking > Bags).
+-- list itself is UI/BagsList.lua; the window's Bags page, UI/BagsColumns.lua, draws the same data as columns).
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -197,7 +197,7 @@ local function build()
   f.empty:SetWordWrap(true)
   f.empty:SetText("No activity recorded yet")
 
-  -- Bags tab: the shared bags list (UI/BagsList.lua, also Goldmaking > Bags), in the panel's Blizzard fonts.
+  -- Bags tab: the narrow bags list (UI/BagsList.lua) in the panel's Blizzard fonts.
   local bags = UI.CreateBagsList(f, { font = "GameFontHighlightSmall", dimFont = "GameFontDisableSmall" })
   bags.frame:SetAllPoints(f.list)
   bags.frame:Hide()

@@ -26,7 +26,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 ## Operating Context
 
 - Two entry points: a narrow side panel docked to the AH window, and the full standalone window (minimap button, addon compartment, panel), usable away from the AH.
-- One title-bar switch changes the workspace between Ledger (Ledger, Activity, Market, Stats) and Goblinomics (trading navigation that opens on Home, with Activity and Stats as tabs too). Both use the same history, prices and watchlists.
+- One title-bar switch changes the workspace between Ledger (Ledger, Activity, Market, Bags, Stats) and Goblinomics (trading navigation that opens on Home, with Activity, Bags and Stats as tabs too). Both use the same history, prices and watchlists.
 - Data is account-wide SavedVariables; imports from Journalator, TSM and Auctionator posts exist with undo.
 
 ## Capabilities and Constraints

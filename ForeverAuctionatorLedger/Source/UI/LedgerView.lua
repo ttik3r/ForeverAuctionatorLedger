@@ -1,10 +1,11 @@
--- The shell of the standalone window, in two layouts. Ledger mode: a top nav bar (Ledger, Activity, Market, Stats), the
--- global range buttons, a Filters menu and a settings cog, with the current page below. Goblinomics mode (A.Mode): the nav
--- is one row of trading destinations (view.tradeTabs: Home, Market, Activity, Sniper, Restock, Crafts, Disenchant, Vendor,
--- Bags, Stats), with the range buttons and Filters only where the destination uses them. Switching the mode on lands on
--- Home; switching it off returns to the ledger page that was open. The Ledger page has no tab in Goblinomics (Home folds
--- its tiles in); it stays reachable through links and slash commands, and Activity and Stats are tabs in both modes. The
--- Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it (the window docks it as its
+-- The shell of the standalone window, in two layouts. Ledger mode: a top nav bar (Ledger, Activity, Market, Bags,
+-- Stats), the global range buttons, a Filters menu and a settings cog, with the current page below. Goblinomics mode
+-- (A.Mode): the nav is one row of trading destinations (view.tradeTabs: Home, Market, Activity, Sniper, Restock, Crafts,
+-- Disenchant, Vendor, Bags, Stats), with the range buttons and Filters only where the destination uses them. Switching
+-- the mode on lands on Home; switching it off returns to the ledger page that was open. The Ledger page has no tab in
+-- Goblinomics (Home folds its tiles in); it stays reachable through links and slash commands. Activity, Stats and Bags
+-- are tabs in both modes: Bags is one page (UI/BagsColumns.lua) that both navs open, so its state is the same in either.
+-- The Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it (the window docks it as its
 -- logo, and with opts.placeGear the settings cog in its title bar, in both modes).
 local A = AHLedger
 local UI = A.UI
@@ -21,6 +22,7 @@ local PAGES = {
   { key = "ledger", name = "ledger", label = "Ledger", make = "CreateLedgerPage" },
   { key = "activity", name = "activity", label = "Activity", make = "CreateActivityPage" },
   { key = "market", name = "market", label = "Market", make = "CreateMarketView" },
+  { key = "bags", name = "bags", label = "Bags", make = "CreateBagsPage" },
   { key = "goldmaking", name = "goldmaking", label = "Goldmaking", make = "CreateSniperPage", pro = true },
   { key = "stats", name = "stats", label = "Stats", make = "CreateStatsPage" },
 }
@@ -40,9 +42,9 @@ end
 -- Not a nav tab: opened by the cog button (UI.ToggleSettings).
 local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsPage" }
 
--- Goblinomics' trading row, in order: Home, Market, Activity, then the other Goldmaking tools, then Stats
+-- Goblinomics' trading row, in order: Home, Market, Activity, then the other Goldmaking tools, then Bags and Stats
 -- (UI.GOLD_MODES: key, label). key is what view.tradeTabs is keyed by (the tool's mode key, or the page name for Market,
--- Activity and Stats); page is the nav page it opens. The Ledger page has no tab here: Home carries its tiles.
+-- Activity, Bags and Stats); page is the nav page it opens. The Ledger page has no tab here: Home carries its tiles.
 local function tradeDestinations()
   local list = {}
   for _, m in ipairs(UI.GOLD_MODES or {}) do
@@ -52,6 +54,7 @@ local function tradeDestinations()
       list[#list + 1] = { key = "activity", label = "Activity", page = "activity" }
     end
   end
+  list[#list + 1] = { key = "bags", label = "Bags", page = "bags" }
   list[#list + 1] = { key = "stats", label = "Stats", page = "stats" }
   return list
 end
@@ -288,9 +291,12 @@ function UI.CreateLedgerView(parent, opts)
   local fitNav
   local function gearDocked() return dockGear end
 
-  -- The range control and Filters the current destination uses. Ledger mode always shows both.
+  -- The range control and Filters the current destination uses. Ledger mode shows both except on Bags.
   local function usesControls()
-    if not A.Mode.Pro() then return true, true end
+    if not A.Mode.Pro() then -- Bags has neither a range nor a filter
+      local reports = view.page ~= "bags"
+      return reports, reports
+    end
     if view.trade then return USES_RANGE[view.trade] or false, USES_FILTERS[view.trade] or false end
     local reports = view.page ~= "settings" -- ledger pages opened by a link; Settings uses neither
     return reports, reports
@@ -459,6 +465,7 @@ function UI.CreateLedgerView(parent, opts)
     gear:SetSelected(key == "settings")
     self:SyncChrome()
     if key == "stats" and arg then self.pages.stats.section = arg end -- Stats opens on that section
+    if key == "bags" and arg then self.pages.bags:Focus(arg) end -- Bags scrolls that item to the top of its column
     if key == "market" and arg then self.pages.market:Select(arg) else self:Refresh() end
   end
 
@@ -522,7 +529,7 @@ function UI.CreateLedgerView(parent, opts)
   A.Data.Subscribe(function() view:Refresh() end)
   -- Mode switch: the nav, the box and the page follow. On lands on Home whatever tool was open last (a switch saves
   -- Home as the last tool chosen; a view built with the mode on does not touch the saved one, which another view may
-  -- be using). Off goes back to the ledger page that was open; Activity and Stats, tabs in both modes, stay.
+  -- be using). Off goes back to the ledger page that was open; Activity, Stats and Bags, tabs in both modes, stay.
   -- Notifications that do not change the mode do nothing.
   local function applyMode()
     local pro = A.Mode.Pro()
