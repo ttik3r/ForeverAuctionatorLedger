@@ -2571,6 +2571,9 @@ do
     { itemID = 2934, stackCount = 5, hyperlink = "|cff9d9d9d|Hitem:2934::::::::|h[Ruined Leather Scraps]|h|r" },
     { itemID = 6731, stackCount = 1, isBound = true },
     { itemID = 4306, stackCount = 1, hasLoot = true },
+    -- more AH items (no vendor price) so the AH group has types: cloth, herbs, potions
+    { itemID = 2592, stackCount = 8 }, { itemID = 4338, stackCount = 3 }, { itemID = 2447, stackCount = 12 },
+    { itemID = 765, stackCount = 6 }, { itemID = 929, stackCount = 2 }, { itemID = 858, stackCount = 4 },
   }
   C_Container = { GetContainerNumSlots = function(b) return b == 0 and #slots or 0 end,
     GetContainerItemInfo = function(b, s) return b == 0 and slots[s] or nil end }
@@ -2590,6 +2593,51 @@ do
     check(panel.bags.frame:IsShown() and not panel.list:IsShown(), "Bags tab not shown")
     local R = A.SellAdvisor.state.result
     check(R and #R.groups == 2 and R.groups[1].action == "ah" and R.groups[2].action == "vendor", "bag list groups")
+    do -- Bags are split by item type inside a sell-way group: sub-header rows, subtotal desc, items by value desc
+      local ag, vg = R.groups[1], R.groups[2]
+      check(#ag.items > A.SellAdvisor.TYPE_MIN and #ag.types == 3, "AH group should hold three types, got " .. #ag.types)
+      local keys = {}
+      for _, t in ipairs(ag.types) do keys[#keys + 1] = t.key end
+      table.sort(keys)
+      check(table.concat(keys, ",") == "0:1,7:5,7:9", "bag types: " .. table.concat(keys, ","))
+      local sum, units = 0, 0
+      for i, t in ipairs(ag.types) do
+        sum, units = sum + t.total, units + t.count
+        if i > 1 then check(ag.types[i - 1].total >= t.total, "bag types not by subtotal desc") end
+        for j = 2, #t.items do check(t.items[j - 1].total >= t.items[j].total, "bag items not by value desc inside " .. t.label) end
+      end
+      check(sum == ag.total and units == ag.count, "the type subtotals do not add up to the group total")
+      check(R.total == ag.total + vg.total, "bag total changed by the types")
+      panel.bags:Render()
+      local ent = panel.bags:Entries()
+      check(ent[1].g == ag, "first entry is the AH group header")
+      local at, subs = 2, {}
+      for i, t in ipairs(ag.types) do
+        check(ent[at] and ent[at].sub == t, "entry " .. at .. " should be the sub-header of " .. t.label)
+        subs[#subs + 1] = t.label .. " " .. A.Util.CoinsShort(t.total)
+        at = at + 1
+        for _, it in ipairs(t.items) do
+          check(ent[at] and ent[at].it == it, "item " .. it.itemID .. " not under its type " .. t.label)
+          at = at + 1
+        end
+      end
+      check(ent[at] and ent[at].g == vg and ent[at + 1] and ent[at + 1].it and not ent[at + 1].sub, "a one-item vendor group has no sub-header")
+      local r2 = panel.bags.rows[2]
+      local t1 = ag.types[1]
+      check(r2 and r2:IsShown() and r2.e.sub == t1 and r2.name:GetText():find(t1.label, 1, true)
+        and r2.amount:GetText():find(A.Util.CoinsShort(t1.total), 1, true), "sub-header row lacks the type name or subtotal")
+      check(panel.bags.rows[3].e.indent == 10 and panel.bags.rows[1].e.indent == nil, "type items should be indented under their sub-header")
+      do -- geometry: header text at 6, sub-header text and the items' icons 10 further in, no row overlaps the next
+        local rows = panel.bags.rows
+        local function dx(r, part) return part:GetLeft() - r:GetLeft() end
+        check(dx(rows[1], rows[1].name) == 6, "group header text should start 6 in, got " .. dx(rows[1], rows[1].name))
+        check(dx(rows[2], rows[2].name) == 16, "sub-header text should start 16 in, got " .. dx(rows[2], rows[2].name))
+        check(dx(rows[3], rows[3].icon) == 16, "an item under a sub-header should start 16 in, got " .. dx(rows[3], rows[3].icon))
+        check(rows[3].name:GetLeft() > rows[3].icon:GetRight() and rows[3].name:GetRight() <= rows[3].amount:GetLeft(), "type item name overlaps its icon or amount")
+        check(rows[2].name:GetRight() <= rows[2].amount:GetLeft(), "sub-header name overlaps its subtotal")
+        check(rows[2]:GetBottom() >= rows[3]:GetTop() - 0.5, "sub-header row overlaps the first item row")
+      end
+    end
     check(R and R.skipped.soulbound == 1 and R.skipped.openable == 1, "bound and openable bag items not skipped")
     do -- AHL-72: Linen Cloth's bag link has no exact data: marker on its row, reason in the hover
       local linen
@@ -2616,7 +2664,7 @@ do
       gm.bags:Render(); panel.bags:Render()
       local a, b = panel.bags:Entries(), gm.bags:Entries()
       check(#a > 0 and #a == #b, "AH panel Bags and Goldmaking > Bags list a different number of entries")
-      for i = 1, math.min(#a, #b) do check(a[i].g == b[i].g and a[i].it == b[i].it, "bags entry " .. i .. " differs between the two hosts") end
+      for i = 1, math.min(#a, #b) do check(a[i].g == b[i].g and a[i].it == b[i].it and a[i].sub == b[i].sub, "bags entry " .. i .. " differs between the two hosts") end
       check(panel.bags.total:GetText() == gm.bags.total:GetText(), "bags total text differs between the two hosts")
     end
     for _ = 1, 20 do PG.fireEvent("BAG_UPDATE", 0) end
