@@ -11,16 +11,17 @@ local U = A.Util
 local O = {}
 A.Other = O
 
+-- chip: the Activity filter chip the kind shows under (default: its own); the row keeps its own type badge.
 O.KINDS = {
   { key = "quest", label = "Questing", color = "gold" },
   { key = "loot", label = "Looting", color = "orange" },
-  { key = "mail", label = "Mail", color = "blue" },
+  { key = "mail", label = "Mail", color = "blue", chip = "other" },
   { key = "trade", label = "Trades", color = "grey" },
   { key = "vendor", label = "Vendors", color = "green" },
   { key = "repair", label = "Repairs", color = "orange" },
-  { key = "taxi", label = "Taxis", color = "accent" },
+  { key = "taxi", label = "Taxis", color = "accent", chip = "other" },
   { key = "trainer", label = "Trainers", color = "red" },
-  { key = "respec", label = "Respecs", color = "red" },
+  { key = "respec", label = "Respecs", color = "red", chip = "other" },
   { key = "transfer", label = "Transfers", color = "grey" },
   { key = "other", label = "Other", color = "grey" },
 }
