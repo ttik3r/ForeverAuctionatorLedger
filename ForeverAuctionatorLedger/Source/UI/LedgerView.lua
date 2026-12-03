@@ -223,7 +223,7 @@ function UI.CreateLedgerView(parent, opts)
   end)
   view.filters = filters
 
-  -- The global range buttons fold into More when the nav runs out of room.
+  -- Ledger mode: the global range buttons fold into More when the nav runs out of room.
   local rangeBar = CreateFrame("Frame", nil, nav)
   rangeBar:SetHeight(24)
   local rangeFlow = S.Flow(rangeBar, { gap = 3, maxLines = 1 })
@@ -246,10 +246,42 @@ function UI.CreateLedgerView(parent, opts)
   end
   rangeFlow:Set(rangeItems)
   view.moreRange = rangeFlow.more
+  -- Goblinomics: one dropdown named after the current range lists every range. It is as wide as the longest name, so a
+  -- pick never reflows the nav.
+  local function rangeLabel(key)
+    for _, r in ipairs(A.Market.RANGES) do if r.key == key then return r.label, r.full or r.label end end
+  end
+  local rangeDrop = S.Button(nav, "", 54, nil, function(self)
+    UI.OpenMenu(self, function(_, root)
+      for _, r in ipairs(A.Market.RANGES) do
+        root:CreateRadio(r.full or r.label, function() return UI.Range() == r.key end, pickRange(r))
+      end
+    end)
+  end)
+  rangeDrop:HookScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Time range", 1, 1, 1)
+    GameTooltip:AddLine(select(2, rangeLabel(UI.Range())), 0.8, 0.8, 0.8)
+    GameTooltip:Show()
+  end)
+  local function fitRangeDrop()
+    local fs, cur, w = rangeDrop.fs, rangeDrop:GetText(), 0
+    for _, r in ipairs(A.Market.RANGES) do
+      fs:SetText(r.label)
+      w = math.max(w, fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() or 0)
+    end
+    rangeDrop:SetText(cur)
+    rangeDrop:SetWidth(math.ceil(w) + 16)
+  end
+  S.OnTextSize(fitRangeDrop)
+  fitRangeDrop()
+  rangeDrop:Hide()
+  view.rangeDrop = rangeDrop
   local fitNav
   local function gearDocked() return dockGear end
 
-  -- The range buttons and Filters the current destination uses. Ledger mode always shows both.
+  -- The range control and Filters the current destination uses. Ledger mode always shows both.
   local function usesControls()
     if not A.Mode.Pro() then return true, true end
     if view.trade then return USES_RANGE[view.trade] or false, USES_FILTERS[view.trade] or false end
@@ -257,7 +289,7 @@ function UI.CreateLedgerView(parent, opts)
     return reports, reports
   end
 
-  -- Gear, Goblinomics switch (the two only while they are in the nav), Filters and the range buttons hang off the nav's
+  -- Gear, Goblinomics switch (the two only while they are in the nav), Filters and the range control hang off the nav's
   -- right edge, each left of the one before; what the destination does not use is hidden.
   local function arrangeRight(barNav)
     local showRange, showFilters = usesControls()
@@ -276,11 +308,14 @@ function UI.CreateLedgerView(parent, opts)
     filters:ClearAllPoints()
     if edge then filters:SetPoint("RIGHT", edge, "LEFT", -6, 0)
     else filters:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
-    rangeBar:SetShown(showRange)
-    rangeBar:ClearAllPoints()
-    if showFilters then rangeBar:SetPoint("RIGHT", filters, "LEFT", -14, 0)
-    elseif edge then rangeBar:SetPoint("RIGHT", edge, "LEFT", -6, 0)
-    else rangeBar:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
+    local pro = A.Mode.Pro()
+    rangeBar:SetShown(showRange and not pro)
+    rangeDrop:SetShown(showRange and pro)
+    local range = pro and rangeDrop or rangeBar
+    range:ClearAllPoints()
+    if showFilters then range:SetPoint("RIGHT", filters, "LEFT", -14, 0)
+    elseif edge then range:SetPoint("RIGHT", edge, "LEFT", -6, 0)
+    else range:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
   end
 
   -- Re-anchor and recolour what depends on the theme's nav style and the mode. Runs once now, after each skin change
@@ -326,30 +361,19 @@ function UI.CreateLedgerView(parent, opts)
       rangeBar:SetHeight(rangeFlow:Fit(room, { align = "right", extra = rangeExtra }))
       return
     end
-    -- Goblinomics: the trading row takes the width the controls on its right leave. The range buttons fold into More
-    -- before the destinations do, but never below the More button.
+    -- Goblinomics: the trading row takes the width the controls on its right leave.
     local right = (barNav and 6 or 0) + 6 + (gearDocked() and 0 or gear:GetWidth()) + (gobInNav and gob:GetWidth() + 8 or 0)
-    local showRange, showFilters = rangeBar:IsShown(), filters:IsShown()
-    if showFilters then right = right + filters:GetWidth() + 6 end
-    if showRange then right = right + 14 end
-    local moreW = rangeFlow.more:GetWidth()
+    if filters:IsShown() then right = right + filters:GetWidth() + 6 end
+    if rangeDrop:IsShown() then right = right + rangeDrop:GetWidth() + 14 end
     local full = 0
     for _, it in ipairs(tradeFlow.items) do full = full + it.b:GetWidth() + tradeFlow.gap end
     full = math.max(0, full - tradeFlow.gap)
     local avail = w > 0 and w - (barNav and 6 or 0) - (view.navInset or 0) - 12 - right or 0
-    local tabsW, rangeW
-    if avail > 0 then
-      tabsW = math.min(full + 1, math.max(1, avail - (showRange and moreW or 0)))
-      rangeW = math.max(moreW, avail - tabsW)
-    end
+    local tabsW = avail > 0 and math.min(full + 1, math.max(1, avail)) or nil
     local rowH = tradeFlow.more:GetHeight()
     for _, it in ipairs(tradeFlow.items) do rowH = math.max(rowH, it.b:GetHeight()) end
     -- the row sits on the nav's bottom edge like the tabs
     tradeFlow:Fit(tabsW or 0, { x = (barNav and 6 or 0) + (view.navInset or 0), y = math.max(0, nav:GetHeight() - (barNav and 4 or 1) - rowH) })
-    if showRange then
-      rangeBar:SetWidth(rangeW or 1000)
-      rangeBar:SetHeight(rangeFlow:Fit(rangeW or 0, { align = "right", extra = rangeExtra }))
-    end
   end
   function view:SetNavInset(px)
     if self.navInset == px then return end
@@ -467,6 +491,7 @@ function UI.CreateLedgerView(parent, opts)
     local button = self.rangeButtons[range]
     for key, b in pairs(self.rangeButtons) do b:SetSelected(key == range) end
     self.moreRange:SetSelected(not button or not button:IsShown())
+    rangeDrop:SetText((rangeLabel(range)))
     if #Q.Houses(db) <= 1 then UI.state.house = nil end
     if not Q.AHs(db).blackwater then UI.state.ah = nil end
     if UI.state.tag and not A.Tags.Find(db, UI.state.tag) then UI.state.tag = nil end
