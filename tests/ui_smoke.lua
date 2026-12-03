@@ -3745,6 +3745,8 @@ do
     if mv:Layout() == "wide" then
       local l = { mv.searchBox, mv.groupList, mv.buttons.new, mv.buttons.rename, mv.buttons.delete, mv.buttons.category, mv.buttons.owned, mv.buttons.sold }
       group("filters pane", l, mv.filters)
+      local ot, st = mv.buttons.owned:GetTop(), mv.buttons.sold:GetTop()
+      check(ot and st and math.abs(ot - st) < 1, "market " .. where .. ": the Owned and Sold before checks are not on one line")
     else
       group("results strip", { mv.searchBox, mv.filtersButton }, res.frame)
     end
