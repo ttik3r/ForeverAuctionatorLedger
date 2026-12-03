@@ -664,7 +664,11 @@ do
   for _, k in ipairs(otherChips) do check(visibleButton(k), "missing chip " .. k) end
   check(ap.other.chips.other and not ap.other.chips.mail and not ap.other.chips.taxi and not ap.other.chips.respec,
     "Mail, Taxis and Respecs should show under the Other chip")
+  -- with Group by beside Sessions and Add entry the default width wraps the last chips; a wide window keeps one row
+  local wOld, hOld = win:GetSize()
+  win:SetSize(1200, hOld); tickSeconds(0.3)
   check(ap.other.flow.lines == 1, "the Other view's chips should fit one row at " .. math.floor(win:GetWidth()) .. " wide")
+  win:SetSize(wOld, hOld); tickSeconds(0.3)
   click(visibleButton("Looting"), "Looting chip")
   local m = #ap.other:Rows()
   check(m < n and ap.other.kinds.loot == false, "Looting chip did not filter the other view")
@@ -782,6 +786,48 @@ do
       end
     end
   end
+  -- the type chips (Flips included) share one row whenever they fit between the search and the right-hand buttons
+  Sk.ApplyTextSize(0)
+  for _, size in ipairs({ { 960, 588 }, { 1200, 640 }, { 1560, 700 } }) do
+    for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+      Sk.SetTheme(skin); win:SetSize(size[1], size[2])
+      for _, pro in ipairs({ true, false }) do
+        A.Mode.Set(pro); A.UI.OpenPage("activity"); ap:SetView("ah"); tickSeconds(0.3)
+        local where = string.format("activity %s %dx%d %s", skin, size[1], size[2], pro and "goblinomics" or "ledger")
+        -- the search box gives way to the chips, never below 140 px; if the chips fit one line at that width they share one
+        local chipsW, n = 0, 0
+        for _, it in ipairs(ap.chipFlow.items) do chipsW = chipsW + it.b:GetWidth(); n = n + 1 end
+        chipsW = chipsW + 4 * (n - 1)
+        local left = ap.viewButtons.ah:GetWidth() + 4 + ap.viewButtons.other:GetWidth() + 14
+        local room = ap.bar:GetWidth() - left - 140 - 12 - (ap.groupButton:GetWidth() + 4 + ap.addButton:GetWidth() + 4)
+        local sw = ap.searchBox:GetWidth()
+        check(sw >= 139.5 and sw <= 150.5, where .. ": the search box is " .. sw .. " px wide, outside 140..150")
+        if chipsW <= room then
+          local gl, last = rect(ap.groupButton), rect(pro and ap.flipChip or ap.kindChips.cancelled)
+          check(ap.chipFlow.lines == 1 and last[3] <= gl[1] - 4, where .. ": the chips fit at the minimum search width, so they should share one row left of Group by")
+        end
+      end
+    end
+  end
+  -- Other view: Group by works there too (same control and group list as the Auction House view); Sessions has none
+  A.Mode.Set(false); win:SetSize(960, 588); ap:SetView("other"); tickSeconds(0.3)
+  local oRows = ap.other:Rows()
+  check(#oRows > 0, "no Other rows to group")
+  check(visible(ap.groupButton) and not visible(ap.chipFlow.items[1].b), "Group by should show in the Other view")
+  for _, g in ipairs({ "type", "char", "day", "month" }) do
+    ap:SetGroup(g); tickSeconds(0.2); checkNoErrors("other group " .. g)
+    local grows = ap.groups.rows
+    check(visible(ap.groups.frame) and not visible(ap.other.list.frame) and #grows > 0, "Other grouped by " .. g .. " should show the group list")
+    local inn, out, cnt = 0, 0, 0
+    for _, r in ipairs(grows) do inn = inn + r.inn; out = out + r.out; cnt = cnt + r.count end
+    local t = A.Other.Totals(oRows)
+    check(inn == t.inn and out == t.out and cnt == t.count, "Other groups by " .. g .. " should add up to the footer totals")
+    check(ap:Export() and ap:Export():find("^Group,Events,In,Out,Net\n"), "Other grouped export by " .. g)
+  end
+  ap.other:SetSessions(true); tickSeconds(0.2)
+  check(not visible(ap.groupButton) and not visible(ap.groups.frame) and visible(ap.other.sessions.frame), "Sessions has no Group by")
+  ap.other:SetSessions(false); ap:SetGroup("none"); tickSeconds(0.2)
+  check(visible(ap.other.list.frame) and not visible(ap.groups.frame), "Group by None should bring the Other list back")
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
   A.Mode.Set(false); ap:SetView("ah"); tickSeconds(0.3)
   goTo("Activity", "activity")

@@ -635,8 +635,8 @@ function Q.FilterKinds(events, kinds)
 end
 
 -- mode: "type" | "char" | "day" | "month". Rows { key, name, kind (type mode), count, inn, out, net }:
--- types in feed order, characters by name, days and months newest first.
-function Q.GroupEvents(events, mode)
+-- types in `kinds` order (default: the feed's), characters by name, days and months newest first.
+function Q.GroupEvents(events, mode, kinds)
   local buckets, order = {}, {}
   for _, e in ipairs(events) do
     local k
@@ -652,9 +652,9 @@ function Q.GroupEvents(events, mode)
   end
   for _, b in ipairs(order) do b.net = b.inn - b.out end
   local rank = {}
-  for i, k in ipairs(Q.KINDS) do rank[k] = i end
+  for i, k in ipairs(kinds or Q.KINDS) do rank[k] = i end
   table.sort(order, function(a, b)
-    if mode == "type" then return rank[a.key] < rank[b.key] end
+    if mode == "type" then return (rank[a.key] or 99) < (rank[b.key] or 99) end
     if mode == "char" then return a.name:lower() < b.name:lower() end
     return a.name > b.name
   end)
@@ -676,7 +676,7 @@ end
 function Q.GroupCSV(groups)
   local lines = {}
   for _, g in ipairs(groups) do
-    lines[#lines + 1] = { g.kind and KIND_LABEL[g.kind] or g.name, g.count, g.inn, g.out, g.net }
+    lines[#lines + 1] = { g.kind and (KIND_LABEL[g.kind] or A.Other.KIND_LABEL[g.kind]) or g.name, g.count, g.inn, g.out, g.net }
   end
   return Q.CSV({ "Group", "Events", "In", "Out", "Net" }, lines)
 end
