@@ -30,7 +30,7 @@ return function(A, eq, fresh, NOW)
   eq(#A.Market.WatchItems(AHLEDGER_DB.settings), 0, "fresh save watches nothing")
 
   -- v1 saves: on only when they already use goldmaking
-  local db, before = loadV1({ skin = "midnight" }, { sniper = { { itemID = 100, mode = "pct", pct = 0.7 } } })
+  local db, before = loadV1({ skin = "blizzard" }, { sniper = { { itemID = 100, mode = "pct", pct = 0.7 } } })
   eq(Mode.Pro(), true, "v1 save with a snipe list starts in Goblinomics")
   eq(db.version, DB.VERSION, "v1 save migrated")
   local after = DB.Counts(db)

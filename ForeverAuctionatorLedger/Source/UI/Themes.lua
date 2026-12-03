@@ -33,7 +33,7 @@
 local A = AHLedger
 local UI = A.UI
 
-local T = { order = { "stone", "blizzard", "midnight", "terminal" } }
+local T = { order = { "stone", "blizzard", "terminal" } }
 UI.Themes = T
 
 local function hex(s, a)
@@ -69,32 +69,6 @@ T.stone = {
   plaque = {
     fill = { hex("3a3f48"), hex("1a1c20") }, tex = { paths = { ROCK, DARK }, tint = { 0.6, 0.62, 0.7, 0.25 } },
     edge = "bevel", light = hex("c4a257"), dark = hex("1c150a"), trim = hex("5e5238", 0.9), text = hex("f0c24a"), h = 28,
-  },
-}
-
--- Midnight: the previous look, near-black translucent panels with a 1 px muted-gold border.
-T.midnight = {
-  name = "midnight", label = "Midnight",
-  c = {
-    bg = { 0, 0, 0, 0 }, panel = { 0.035, 0.045, 0.065, 0.86 }, border = { 0.50, 0.42, 0.22, 0.85 },
-    gold = { 0.93, 0.76, 0.33 }, text = { 1, 1, 1 }, muted = { 0.56, 0.59, 0.65 }, dim = { 0.38, 0.40, 0.45 },
-    green = { 0.31, 0.84, 0.47 }, red = { 0.96, 0.40, 0.40 }, blue = { 0.40, 0.66, 1.00 },
-    orange = { 1.00, 0.63, 0.26 }, grey = { 0.62, 0.64, 0.68 },
-    label = { 0.56, 0.59, 0.65 }, num = { 1, 1, 1 },
-    line = { 0.93, 0.76, 0.33 }, area = { 0.93, 0.76, 0.33, 0 }, grid = { 1, 1, 1, 0.08 }, hi = { 1, 0.9, 0.6, 0.07 },
-    rowline = { 1, 1, 1, 0.05 },
-    btnBg = { 1, 1, 1, 0.04 }, btnSelBg = { 0.93, 0.76, 0.33, 0.20 }, btnFg = { 0.56, 0.59, 0.65 }, btnSelFg = { 1, 1, 1 },
-    btnLight = { 1, 1, 1, 0.14 }, btnDark = { 1, 1, 1, 0.14 }, navBg = { 0, 0, 0, 0 }, badgeBg = { 0, 0, 0, 0 },
-    field = { 1, 1, 1, 0.05 }, fieldEdge = { 1, 1, 1, 0.14 },
-  },
-  panel = { kind = "flat", w = 1 },
-  tex = {},
-  btn = "flat", btnH = 22, nav = "underline", badge = "fill", kpiAccent = true, shadow = false, rowSel = "flat",
-  chrome = {},
-  -- slim flat tab, translucent near-black with the muted-gold hairline (not shown: this skin has no plaque chrome)
-  plaque = {
-    fill = { { 0.07, 0.09, 0.13, 0.96 }, { 0.03, 0.04, 0.06, 0.96 } }, edge = "line", w = 1,
-    border = { 0.50, 0.42, 0.22, 0.85 }, text = { 0.93, 0.76, 0.33 }, h = 24,
   },
 }
 

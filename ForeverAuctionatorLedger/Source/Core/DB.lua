@@ -52,7 +52,7 @@ local PAGE_MAP = { summary = "ledger", desk = "ledger", sales = "activity", purc
   failures = "activity", items = "stats", deals = "goldmaking", sniper = "goldmaking" }
 
 -- Skins (UI/Themes.lua): settings.skin names one; missing or unknown becomes the default.
-DB.SKIN_KEYS = { "stone", "blizzard", "midnight", "terminal" } -- Tri-tone was removed: a saved "tritone" becomes stone
+DB.SKIN_KEYS = { "stone", "blizzard", "terminal" } -- Removed skins: a saved "tritone" or "midnight" becomes stone
 DB.DEFAULT_SKIN = "stone"
 
 -- The watchlist lives in groups (settings.watchGroups = { {id, name, items} }); "ungrouped" always exists.

@@ -1754,10 +1754,10 @@ do -- skins: theme lookup and the settings.skin migration
     eq(th.btn ~= nil and th.nav ~= nil and th.panel ~= nil and th.chrome ~= nil, true, "theme " .. k .. " style fields")
   end
   eq(T.Get(nil).name, "stone", "no name gives stone"); eq(T.Get("bogus").name, "stone", "unknown name gives stone")
-  eq(T.Get("order").name, "stone", "non-theme key gives stone"); eq(T.Get("midnight").name, "midnight", "midnight lookup")
+  eq(T.Get("order").name, "stone", "non-theme key gives stone"); eq(T.Get("midnight").name, "stone", "removed skin gives stone")
   eq(#T.order, #A.DB.SKIN_KEYS, "theme order matches the skin keys")
   local S3 = {}; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "missing skin becomes stone")
-  S3 = { skin = "midnight" }; A.DB.MigrateSettings(S3); eq(S3.skin, "midnight", "valid skin kept")
+  S3 = { skin = "midnight" }; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "removed midnight skin becomes stone")
   S3 = { skin = "blizzard" }; A.DB.MigrateSettings(S3); eq(S3.skin, "blizzard", "blizzard kept")
   S3 = { skin = "tritone" }; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "removed tritone becomes stone")
   eq(T.order[1], "stone", "stone first"); eq(T.order[2], "blizzard", "Classic second"); eq(T.Get("blizzard").label, "Classic", "Classic label")
@@ -1905,7 +1905,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
 
   fresh()
   local st = AHLEDGER_DB.settings
-  st.skin = "midnight"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.minimap = { hide = true }
+  st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.minimap = { hide = true }
   st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
   st.settingsSection = "tooltips"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
