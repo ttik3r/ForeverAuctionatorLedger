@@ -412,6 +412,17 @@ local function buildSections(add)
       g:check("Mouse wheel over the results buys (up) or skips (down)",
         function() return st().sniperWheel ~= false end,
         function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
+      local reserves, have = { { value = 0, text = "Nothing" } }, A.Plan.Reserve(st())
+      local picks = { 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000 }
+      for _, gold in ipairs(picks) do reserves[#reserves + 1] = { value = gold * 10000, text = gold .. "g" } end
+      local listed = false
+      for _, r in ipairs(reserves) do if r.value == have then listed = true end end
+      if not listed then -- a reserve typed in an older version stays choosable
+        reserves[#reserves + 1] = { value = have, text = A.Util.CoinsShort(have) }
+        table.sort(reserves, function(a, b) return a.value < b.value end)
+      end
+      g:dropdown("Gold to keep back (Plan starts at your gold less this)", reserves, function() return A.Plan.Reserve(st()) end,
+        function(v) st().planReserve = v > 0 and v or nil; A.Data.Changed() end)
     end)
 
     tab("restock", function(g)
