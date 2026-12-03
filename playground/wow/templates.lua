@@ -62,6 +62,7 @@ local function portrait(f)
   local ns = CreateFrame("Frame", nil, f)
   ns:SetAllPoints(pc); ns:SetFrameLevel(f:GetFrameLevel() + 5)
   local ring = ns:CreateTexture(nil, "OVERLAY"); ring:SetAllPoints(); ring:SetAtlas("PG_RING")
+  ns.TopLeftCorner = ring -- the client's ring art is the NineSlice's top-left corner piece
   f.NineSlice = ns
   ns:Hide()
   function f:SetPortraitToAsset(a) ic:SetTexture(a) end

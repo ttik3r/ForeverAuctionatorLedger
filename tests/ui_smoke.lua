@@ -1483,10 +1483,14 @@ do
   dp:SetMode("restock"); checkNoErrors("vendor large text end")
 end
 
--- The goblin ring is lit (a visible ring segment in the gold token) only while Goblinomics is on (in the medallion:
--- additive gold segments on the frame's ring).
+-- The goblin ring is lit only while Goblinomics is on: in the medallion the frame's own ring texture tinted the gold
+-- token, elsewhere a visible ring segment in the gold token.
 local function ringLit(sw)
   local gold = A.UI.Skin.C.gold
+  if sw.portrait and sw.ring then
+    local r, g, b = sw.ring:GetVertexColor()
+    return r == gold[1] and g == gold[2] and b == gold[3]
+  end
   for _, r in ipairs(sw._regions) do
     local c = r._color
     if r:GetObjectType() == "Line" and r:IsShown() and c and c[1] == gold[1] and c[2] == gold[2] and c[3] == gold[3] then return true end
