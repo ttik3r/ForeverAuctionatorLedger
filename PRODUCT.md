@@ -34,7 +34,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 - Interface 16001 (WoW: Forever). Auctionator is required and is the only price source; call it only through `Auctionator.API.v1`. Never copy Auctionator code.
 - One purchase per hardware event: no auto-buy, no unattended scan. No posting, cancel, mail or vendor automation.
 - Store the AH cut and deposit from game data, never hardcoded percentages.
-- Looks like Classic WoW and Auctionator: Blizzard frame outside, the addon's own skin inside. Skins are live (Blizzard, Stone, Midnight, Classic, Terminal).
+- Looks like Classic WoW and Auctionator: Blizzard frame outside, the addon's own skin inside. Skins are live (Stone, Classic, Terminal).
 - The player's text size scales all UI; layouts must hold at the minimum window size and the largest text size.
 - Iterate in the browser playground before deploying. The HTML/CSS detector and live element picking do not apply: the playground draws the Lua UI on a canvas.
 - Terminology: Ledger, Goblinomics (name is fixed), Home (the daily plan and the money tiles), Desk-style Ledger page, Activity, Market, Stats, Sniper, Restock, Crafts, Disenchant, Vendor, Bags, Blackwater (the 15% neutral AH).
