@@ -96,6 +96,48 @@ return function(A, eq, fresh, NOW)
   issecretvalue = nil
   eq(next(SA.TooltipFlags(nil)), nil, "no data no flags")
 
+  -- ## Item types inside a sell-way group
+  A.StatsMore.ResetCache()
+  local function typeKey(c, sc) return (SA.TypeOf(c, sc)) end
+  eq(typeKey(7, 5), "7:5", "trade goods split by subclass"); eq(typeKey(7, 9), "7:9", "herbs apart from cloth")
+  eq(typeKey(7, 11), "7", "other trade goods: the class"); eq(typeKey(7, nil), "7", "trade goods, no subclass")
+  eq(typeKey(0, 1), "0:1", "potions"); eq(typeKey(0, 5), "0:5", "food and drink"); eq(typeKey(0, 7), "0", "bandages: consumable")
+  eq(typeKey(9, 3), "9", "recipes merge across professions"); eq(typeKey(2, 7), "2", "weapons merge across kinds")
+  eq(typeKey(4, 1), typeKey(4, 4), "armor merges across kinds")
+  eq(typeKey(12, 0), "other", "quest items: Other"); eq(typeKey(15, 2), "other", "miscellaneous: Other")
+  eq(typeKey(nil, nil), "other", "unknown class: Other")
+  eq(select(2, SA.TypeOf(7, 7)), "Metal & Stone", "English fallback name"); eq(select(2, SA.TypeOf(9)), "Recipe", "class name fallback")
+  do
+    local oldG, oldS = GetItemClassInfo, GetItemSubClassInfo
+    A.StatsMore.ResetCache()
+    GetItemClassInfo = function(c) return "Class" .. c end
+    GetItemSubClassInfo = function(c, s) return "Sub" .. c .. ":" .. s end
+    eq(select(2, SA.TypeOf(7, 5)), "Sub7:5", "the client's subclass name wins")
+    eq(select(2, SA.TypeOf(4, 1)), "Class4", "the client's class name wins")
+    GetItemClassInfo, GetItemSubClassInfo = oldG, oldS
+    A.StatsMore.ResetCache()
+  end
+  local function bagItem(id, count, net, c, sc) return { itemID = id, count = count, classID = c, subClassID = sc, verdict = { best = "ah", net = net } } end
+  local tg = SA.Group({
+    bagItem(1, 10, 10, 7, 5), bagItem(2, 1, 500, 4, 1), bagItem(3, 5, 30, 7, 9), bagItem(4, 2, 40, 7, 5),
+    bagItem(5, 1, 300, 0, 1), bagItem(6, 1, 20, nil, nil), bagItem(7, 4, 25, 7, 9),
+  })
+  local tgg = tg.groups[1]
+  local tord = {}
+  for _, t in ipairs(tgg.types) do
+    local ids = {}
+    for _, it in ipairs(t.items) do ids[#ids + 1] = it.itemID end
+    tord[#tord + 1] = t.key .. "=" .. t.total .. "/" .. t.count .. ":" .. table.concat(ids, ",")
+  end
+  eq(table.concat(tord, " "), "4=500/1:2 0:1=300/1:5 7:9=250/9:3,7 7:5=180/12:1,4 other=20/1:6",
+    "types by subtotal desc, items by value desc inside, units counted")
+  eq(tg.total, 1250, "the grand total does not depend on the types"); eq(tgg.total, 1250, "the group total does not either")
+  eq(SA.Types(tgg), tgg.types, "7 items in 5 types: sub-headers")
+  local few = SA.Group({ bagItem(1, 1, 10, 7, 5), bagItem(2, 1, 20, 4, 1), bagItem(3, 1, 30, 7, 9), bagItem(4, 1, 40, 0, 1), bagItem(5, 1, 50, nil, nil) })
+  eq(SA.Types(few.groups[1]), nil, "5 items or fewer: no sub-headers")
+  local one = SA.Group({ bagItem(1, 1, 10, 7, 5), bagItem(2, 1, 20, 7, 5), bagItem(3, 1, 30, 7, 5), bagItem(4, 1, 40, 7, 5), bagItem(5, 1, 50, 7, 5), bagItem(6, 1, 60, 7, 5) })
+  eq(SA.Types(one.groups[1]), nil, "one type only: the group header says it")
+
   -- ## Who can disenchant
   eq(SA.CanDisenchant({}), nil, "nothing known")
   eq(SA.CanDisenchant({ canDE = { a = false }, inv = { a = {}, b = {} } }), nil, "an alt not checked: unknown")
