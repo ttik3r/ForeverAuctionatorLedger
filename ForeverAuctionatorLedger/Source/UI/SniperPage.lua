@@ -99,7 +99,7 @@ function UI.CreateSniperPage(parent, ctx)
     help:ClearAllPoints()
     help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top)
     info:ClearAllPoints()
-    info:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, top)
+    info:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, top) -- the page edge is the window's border: keep the text off it
     info:SetPoint("TOPRIGHT", help, "TOPLEFT", -6, 0)
     info:SetHeight(ih)
     if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end
@@ -1089,11 +1089,7 @@ function UI.CreateSniperPage(parent, ctx)
     local w = f:GetWidth() or 0
     local style = (w > 0 and w < PLAN_WIDE) and "value" or "dense"
     for _, t in ipairs(homeTiles) do t:SetStyle(style) end
-    local today = style == "value" and 1.8 or 1 -- the value-only row gives Today's silver and copper room
-    if homeWeights[1] ~= today then
-      homeWeights[1] = today
-      homeRow:GetScript("OnSizeChanged")(homeRow)
-    end
+    -- the row (S.SplitH) gives each tile the width its value needs, so Today's silver and copper get room by themselves
     local h = S.KpiHeight(style)
     homeRow:SetHeight(h)
     homeRow:SetShown(on)
@@ -1141,8 +1137,8 @@ function UI.CreateSniperPage(parent, ctx)
     placeHome(true)
     fitPlanColumns()
     planTotals:ClearAllPoints()
-    planTotals:SetPoint("BOTTOMLEFT", pl, "BOTTOMLEFT", 2, 0)
-    planTotals:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", -2, 0)
+    planTotals:SetPoint("BOTTOMLEFT", pl, "BOTTOMLEFT", 8, 0)
+    planTotals:SetPoint("BOTTOMRIGHT", pl, "BOTTOMRIGHT", -8, 0)
     planTotals:SetHeight(2 * sf)
     for _, r in ipairs({ rail, insp, resLabel, reserveBox, minLabel, minutesBox, planNote, plist.frame }) do
       r:ClearAllPoints()
