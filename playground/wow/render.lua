@@ -280,7 +280,7 @@ function PG.drawList()
     if not (x1 and x2) then return end
     local c = t._color or { 1, 1, 1, 1 }
     add(sk, lv, PG.LAYER[t._layer], t._sub or 0, { k = "l", x1 = x1, y1 = SH - y1, x2 = x2, y2 = SH - y2,
-      th = t._thick or 1, c = hex(c), a = a * c[4] * (t._alpha or 1), clip = scr(clip) })
+      th = t._thick or 1, c = hex(c), a = a * c[4] * (t._alpha or 1), add = t._add or nil, clip = scr(clip) })
   end
 
   local function walk(f, inh, alpha, clip)

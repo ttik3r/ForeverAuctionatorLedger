@@ -1364,7 +1364,8 @@ do
   dp:SetMode("restock"); checkNoErrors("vendor large text end")
 end
 
--- The goblin ring is lit (a visible ring segment in the gold token) only while Goblinomics is on.
+-- The goblin ring is lit (a visible ring segment in the gold token) only while Goblinomics is on (in the medallion:
+-- additive gold segments on the frame's ring).
 local function ringLit(sw)
   local gold = A.UI.Skin.C.gold
   for _, r in ipairs(sw._regions) do
@@ -1387,7 +1388,16 @@ local function titleBarChecks(win, where)
   local pc = win.PortraitContainer
   if pc and pc:IsShown() then
     local pt = pc.portrait
-    check(pt:IsShown() and pt:GetAlpha() == 1 and pt:GetTexture() and pt:GetWidth() >= sw.tex:GetWidth(), "title bar " .. where .. ": the medallion's hole is not filled under the goblin (the window corner shows)")
+    local gt = sw.tex
+    check(pt:IsShown() and pt:GetAlpha() == 1 and pt:GetTexture() and pt:GetWidth() >= gt:GetWidth(), "title bar " .. where .. ": the medallion's hole is not filled under the goblin (the window corner shows)")
+    check(gt:GetParent() == pc and gt:IsShown(), "title bar " .. where .. ": the goblin is not a texture of the PortraitContainer")
+    local gl, gb, gw, gh = gt:GetRect()
+    local pl, pb, pw, ph = pt:GetRect()
+    check(gl and pl and math.abs((gl + gw / 2) - (pl + pw / 2)) < 0.6 and math.abs((gb + gh / 2) - (pb + ph / 2)) < 0.6, "title bar " .. where .. ": the goblin is not centred on the portrait")
+    check(gw >= 0.85 * pw, string.format("title bar %s: the goblin (%.0f) is under 85%% of the portrait (%.0f)", where, gw, pw))
+    check(sw:GetWidth() == pw and sw:GetFrameLevel() > (win.NineSlice and win.NineSlice:GetFrameLevel() or 0), "title bar " .. where .. ": the click target does not cover the portrait above the frame")
+  else
+    check(sw.tex:GetParent() == sw, "title bar " .. where .. ": the plain goblin is not on its button")
   end
   check(swL <= win:GetLeft() + 12 and swR > win:GetLeft() + 16, string.format("title bar %s: the goblin logo (%.0f..%.0f) is not at the left edge", where, swL, swR))
   check(g:GetParent() == win and g:IsShown() and gL + g:GetWidth() <= close:GetLeft() + 1 and gL >= swR, "title bar " .. where .. ": the cog is not left of close and right of the logo")

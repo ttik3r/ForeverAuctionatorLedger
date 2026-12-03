@@ -69,7 +69,8 @@ function fitTitle(f)
   if plaque then plaque:SetWidth(math.max(1, math.min(plaque:GetWidth(), room))) end
 end
 
--- The logo is the Goblinomics switch: the portrait medallion (portrait skins), the circle at the left of the flat
+-- The logo is the Goblinomics switch: the portrait medallion (portrait skins: the head is part of the window's
+-- PortraitContainer under the frame's ring, the button only sits over it), the circle at the left of the flat
 -- title bar, or a small one at the left of a plain title bar. The title starts after it. At the right, the settings
 -- cog sits left of close, so the nav row is left to the tabs and range buttons. Runs at build, after a skin change and
 -- on every mode switch (the window keeps its size).
@@ -94,9 +95,12 @@ local function dock(f)
     f.flatTitle:ClearAllPoints()
     f.flatTitle:SetPoint("LEFT", gob, "RIGHT", 6, 0)
   elseif UI.Skin.theme.chrome.portrait then
-    gob:SetDiameter(56, true)
-    if f.PortraitContainer then gob:SetPoint("CENTER", f.PortraitContainer, "CENTER", 0, 0)
-    else gob:SetPoint("CENTER", f, "TOPLEFT", 24, -22) end
+    local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
+    if pt then gob:SetPortrait(pt:GetParent(), pt) -- older templates keep the portrait on the frame itself
+    else
+      gob:SetDiameter(56)
+      gob:SetPoint("CENTER", f, "TOPLEFT", 24, -22)
+    end
   else
     gob:SetDiameter(22)
     gob:SetPoint("LEFT", f, "TOPLEFT", 10, -12)
