@@ -28,7 +28,7 @@ function UI.KpiRow(parent, weights, gap)
   local row = CreateFrame("Frame", nil, parent)
   local tiles = {}
   for i = 1, #weights do tiles[i] = S.Kpi(row) end
-  S.SplitH(row, tiles, weights, gap)
+  S.SplitH(row, tiles, weights, gap, function(i) return tiles[i]:MinWidth() end)
   return row, tiles
 end
 
@@ -262,6 +262,15 @@ function UI.CreateLedgerPage(parent, ctx)
 
   chartPanel.total = S.Text(chartPanel, S.FONT, "RIGHT")
   chartPanel.total:SetPoint("TOPRIGHT", chartPanel, "TOPRIGHT", -10, -7)
+  -- The title gives up its range ("- 30 days") when the panel is too narrow to show it beside the total.
+  local chartRangeName = ""
+  local function textW(fs) return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0 end
+  local function fitChartTitle()
+    local title, total = chartPanel.title, chartPanel.total
+    title:SetText(("PROFIT CURVE  -  " .. chartRangeName):upper())
+    local room = (chartPanel:GetWidth() or 0) - 19 - 8 - textW(total)
+    if textW(title) > room then title:SetText("PROFIT CURVE") end
+  end
   local chart = A.Chart.Create(chartPanel, { flat = true })
   chart.frame:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 2, -26)
   chart.frame:SetPoint("BOTTOMRIGHT", chartPanel, "BOTTOMRIGHT", -2, 2)
@@ -363,6 +372,13 @@ function UI.CreateLedgerPage(parent, ctx)
     placeRows(wrows, worthPanel, 26, wh)
     wlBox:SetHeight(16 + WL_ROWS * lh)
     for c = 1, 2 do placeRows(wlRows[c], wlCol[c], 16, lh, 0) end
+    fitChartTitle()
+    local colW = (rest - chartW - GAP - 20 - 12) / 2 -- "Top winners" / "Top losers" shorten to "Winners" / "Losers" when the column is narrow
+    for c = 1, 2 do
+      local head = wlCol[c].head
+      head:SetText((c == 1 and "Top winners" or "Top losers"):upper())
+      if textW(head) > colW then head:SetText((c == 1 and "Winners" or "Losers"):upper()) end
+    end
     -- cooldowns: as many rows as the side panel has room for below the winners and losers
     cdShown = #cdList > 0 and math.max(0, math.min(#cdList, CD_ROWS, math.floor((midH - cdTop - 16 - 4) / lh))) or 0
     cdHead:ClearAllPoints()
@@ -429,8 +445,9 @@ function UI.CreateLedgerPage(parent, ctx)
     local cum = series[#series] and series[#series].cum or 0
     if spec.price then spec.price.lineKey = DD.Verdict(cum) end -- green when the period ended up
     chart:SetData(spec)
-    chartPanel.title:SetText(("PROFIT CURVE  -  " .. rname):upper())
+    chartRangeName = rname
     chartPanel.total:SetText(#series > 0 and S.Signed(cum) or "")
+    fitChartTitle()
 
     -- Net worth per character
     worthData = A.Wallet.PerChar(db, char, now)
