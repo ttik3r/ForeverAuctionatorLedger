@@ -394,13 +394,11 @@ function UI.CreateMarketView(parent, ctx)
   local function typing()
     return GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil
   end
-  f:EnableKeyboard(true)
-  pcall(f.SetPropagateKeyboardInput, f, true)
+  UI.SetKeyboard(f, true)
   f:SetScript("OnKeyDown", function(self, key)
     local move = (key == "UP" and -1) or (key == "DOWN" and 1) or nil
     local handled = (move or key == "ENTER") and not typing() and self:IsMouseOver() and mv.sel ~= nil
-    pcall(self.SetPropagateKeyboardInput, self, not handled)
-    if not handled then return end
+    if not UI.SetPropagate(self, not handled) or not handled then return end
     if move then
       local nxt = res:Neighbor(move)
       if nxt and nxt ~= mv.sel then mv:Select(nxt) end
