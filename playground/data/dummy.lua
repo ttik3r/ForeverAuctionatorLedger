@@ -131,6 +131,29 @@ for _, g in ipairs(X_GEAR) do
   byId[g[2]] = { id = g[2], name = g[3], quality = g[4], base = g[5], gear = true, ilvl = g[6], classID = g[7], vendor = g[8], key = g[1] }
 end
 for _, g in ipairs(GEAR) do byId[g[2]].key = g[1] end
+-- Item subclass (GetItemInfo's 13th value, GetItemInfoInstant's 7th): trade goods by kind (5 cloth, 6 leather, 7 metal and
+-- stone, 8 cooking, 9 herb, 10 elemental, 12 enchanting, 1 parts, 2 explosives), consumables by kind (1 potion, 2 elixir,
+-- 3 flask, 5 food and drink); everything else 0.
+local function subClassOf(name, classID)
+  if classID == 0 then
+    if name:find("Potion") then return 1 end
+    if name:find("Flask") then return 3 end
+    if name:find("Elixir") then return 2 end
+    if name:find("Steak") or name:find("Squid") or name:find("Rum") then return 5 end
+  elseif classID == 7 then
+    if name:find("Dynamite") or name:find("Grenade") then return 2 end
+    if name:find("Vial") or name:find("Salt") then return 1 end
+    if name:find("Elemental") or name:find("Heart of Fire") or name:find("Breath of Wind") or name:find("Core of Earth") then return 10 end
+    if name:find("Dust") or name:find("Essence") or name:find("Shard") or name:find("Nexus Crystal") then return 12 end
+    if name:find("Leather") or name:find("Scale") or name:find("Dragonscale") or name:find("Armor Kit") then return 6 end
+    if name:find("Meat") then return 8 end
+    if name:find("Cloth") or name:find("Thread") or name:find("Felcloth") or name:find("Mooncloth") then return 5 end
+    if name:find("Ore$") or name:find("Bar$") or name:find("Stone$") or name:find("Coal") or name:find("Arcane Crystal") then return 7 end
+    return 9 -- what is left of the trade goods are the herbs
+  end
+  return 0
+end
+for _, it in pairs(byId) do it.subClassID = subClassOf(it.name, it.classID) end
 D.DIPS = { -- item id -> today's price / its usual price
   [4306] = 0.78, [4338] = 0.8, [2447] = 0.72, [785] = 0.8, [3356] = 0.76, [929] = 0.78, [2997] = 0.76,
   [14048] = 0.8, [4305] = 0.77, [8836] = 0.74, [13466] = 0.82, [13464] = 0.8, [13446] = 0.84, [3928] = 0.8, [12359] = 0.82,
@@ -155,7 +178,24 @@ C_Item = {
   GetItemInfo = function(id)
     if type(id) == "string" then id = tonumber(id:match("item:(%d+)")) end
     local i = byId[id]; if not i then return nil end
-    return i.name, linkOf(i), i.quality, i.ilvl, nil, nil, nil, nil, nil, nil, i.vendor, i.classID
+    return i.name, linkOf(i), i.quality, i.ilvl, nil, nil, nil, nil, nil, nil, i.vendor, i.classID, i.subClassID
+  end,
+  -- Real client: itemID, type, subtype, equip slot, icon, classID, subClassID of an id, link or name (works before the item is cached).
+  GetItemInfoInstant = function(x)
+    local id = C_Item.GetItemIDForItemInfo(x)
+    local i = id and byId[id]
+    if not i then return nil end
+    return i.id, nil, nil, nil, 130000 + (i.id * 37) % 9000, i.classID, i.subClassID
+  end,
+  GetItemClassInfo = function(c)
+    return ({ [0] = "Consumable", "Container", "Weapon", "Gem", "Armor", "Reagent", "Projectile", "Trade Goods", "Item Enhancement",
+      "Recipe", "Money", "Quiver", "Quest", "Key", "Permanent", "Miscellaneous", "Glyph" })[c]
+  end,
+  GetItemSubClassInfo = function(c, s)
+    local t = ({ [0] = { [1] = "Potion", [2] = "Elixir", [3] = "Flask", [4] = "Scroll", [5] = "Food & Drink" },
+      [7] = { [1] = "Parts", [2] = "Explosives", [5] = "Cloth", [6] = "Leather", [7] = "Metal & Stone", [8] = "Cooking", [9] = "Herb",
+        [10] = "Elemental", [12] = "Enchanting" } })[c]
+    return t and t[s]
   end,
   -- Real client: file data id of the item's icon (accepts id, link or name); nil for unknown items.
   GetItemIconByID = function(x)
