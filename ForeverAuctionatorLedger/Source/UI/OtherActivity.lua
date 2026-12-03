@@ -37,7 +37,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
       S.ChipClick(keys, ov.kinds, ov.chips, k.key)
       page:Refresh()
     end), 62)
-    S.ChipTip(b, under[k.key] and (k.label .. " (with " .. table.concat(under[k.key], ", ") .. ")") or k.label)
+    S.ChipTip(b, under[k.key] and ("With " .. table.concat(under[k.key], ", ")) or nil)
     b:SetAccent(k.color)
     b:SetSelected(true)
     ov.chips[k.key] = b

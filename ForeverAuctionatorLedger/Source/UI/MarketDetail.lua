@@ -123,12 +123,10 @@ function UI.CreateMarketDetail(parent, mv)
     end), t.key == "ref" and 84 or 64)
     b:HookScript("OnEnter", function(self)
       GameTooltip:SetOwner(self, "ANCHOR_TOP")
-      GameTooltip:SetText(t.label, 1, 0.82, 0)
-      GameTooltip:AddLine(t.tip, 1, 1, 1, true)
+      GameTooltip:SetText(t.tip, 1, 1, 1, 1, true)
       if t.days and self.haveDays and self.haveDays < t.days then
         GameTooltip:AddLine(string.format("Needs %d days of prices; this item has %d, so nothing is drawn yet.", t.days, self.haveDays), 1, 0.4, 0.4, true)
       end
-      GameTooltip:AddLine(self.selected and "On" or "Off", 0.6, 0.6, 0.6)
       S.ChipHelp(GameTooltip, "line")
       GameTooltip:Show()
     end)

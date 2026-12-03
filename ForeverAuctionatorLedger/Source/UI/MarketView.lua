@@ -182,8 +182,6 @@ function UI.CreateMarketView(parent, ctx)
     b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end
   hintOn(ownedCheck, "Owned", "Only items you hold (bags, bank, mail or listed on the AH, any character).")
-  hintOn(soldCheck, "Sold before", "Only items you have sold at least once.")
-  hintOn(newBtn, "New group", "A new watch group.")
 
   local function categoryLabel()
     for _, c in ipairs(R.CATEGORIES) do if c[1] == mv.cat then return c[2] end end
