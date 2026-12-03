@@ -443,16 +443,6 @@ function UI.AHPanelSelect(itemID, link)
   if panel and panel:IsShown() then UI.RefreshAHPanel() end
 end
 
--- Bags tab with itemID scrolled into view (Daily plan rows). False when the panel is not shown (AH closed).
-function UI.AHPanelShowBags(itemID)
-  if not (panel and panel:IsShown() and A.Mode.Pro() and A.Modules.On("bags")) then return false end
-  tab = "bags"
-  panel.bags:Focus(itemID)
-  A.SellAdvisor.Scan()
-  UI.RefreshAHPanel()
-  return true
-end
-
 -- Selection sources, each feature-detected: Auctionator's Selling tab (event bus, BagItemClicked)
 -- and the Blizzard sell frame (AuctionHouseFrame:SetPostItem(itemLocation)).
 local hookedA, hookedB = false, false

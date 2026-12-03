@@ -3,7 +3,7 @@
 --   AHLEDGER_DB.mailExpiry[char] = { t, mails = { { s = subject, f = sender, n = attachments, m = copper, x = expiry,
 --                                                   k = AH mail kind, i = item name } } }
 --   s and f are cut to 40 bytes for display; k and i (Mail.ParseSubject of the full subject, AH mail only)
---   keep the whole item name so the Daily plan can match an expired auction to its relist action.
+--   keep the whole item name so the Ledger tools card's To do line can match an expired auction to its relist.
 -- A full read replaces the character's snapshot (no mail left = no snapshot). At login one chat line
 -- per character with such mail expiring within settings.mailExpiryDays (default 3) days; already
 -- expired mail is skipped. The Expiring mail alerts module (A.Modules, "mailexpiry") gates everything here: off, no

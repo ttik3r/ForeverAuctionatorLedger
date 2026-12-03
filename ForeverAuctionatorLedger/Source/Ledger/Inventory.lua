@@ -40,7 +40,7 @@ function I.Set(db, char, loc, counts, t)
   c.t[loc] = t
 end
 
--- Free general bag slots of a character at time t (Recorder/Inventory.R.FreeSlots); the Daily plan's bag cap.
+-- Free general bag slots of a character at time t (Recorder/Inventory.R.FreeSlots); the Plan's bag cap.
 function I.SetFree(db, char, free, t)
   if not (db and char and type(free) == "number") then return end
   db.inv = db.inv or {}
