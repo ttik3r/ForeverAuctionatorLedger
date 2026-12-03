@@ -12,6 +12,39 @@ function UI.LogOnce(key, msg)
   A.Print(msg)
 end
 
+-- Keyboard capture (a frame with EnableKeyboard takes every key unless it propagates them). SetPropagateKeyboardInput
+-- is protected in combat: a blocked call leaves propagation off, and a shown keyboard frame then eats the whole
+-- keyboard until combat ends (and the blocked call raises "Interface action failed because of an AddOn"). So a frame
+-- never has the keyboard in combat: UI.SetKeyboard turns it on only out of combat, after propagation is on, and off
+-- again on PLAYER_REGEN_DISABLED; it comes back on PLAYER_REGEN_ENABLED.
+local keyFrames = setmetatable({}, { __mode = "k" }) -- frame -> true while the frame wants the keyboard
+local function inCombat() return InCombatLockdown and InCombatLockdown() end
+
+local function applyKeyboard(f)
+  if keyFrames[f] and not inCombat() then
+    f:SetPropagateKeyboardInput(true)
+    f:EnableKeyboard(true)
+  else
+    f:EnableKeyboard(false)
+  end
+end
+
+-- Want (or stop wanting) key presses on f; its OnKeyDown decides per key with UI.SetPropagate.
+function UI.SetKeyboard(f, on)
+  keyFrames[f] = on or nil
+  applyKeyboard(f)
+end
+
+-- SetPropagateKeyboardInput from a key handler; false (and no call) in combat.
+function UI.SetPropagate(f, propagate)
+  if inCombat() then return false end
+  f:SetPropagateKeyboardInput(propagate)
+  return true
+end
+
+A.Events.Register("PLAYER_REGEN_DISABLED", function() for f in pairs(keyFrames) do applyKeyboard(f) end end)
+A.Events.Register("PLAYER_REGEN_ENABLED", function() for f in pairs(keyFrames) do applyKeyboard(f) end end)
+
 function UI.Settings()
   local db = A.DB.Get()
   db.settings = db.settings or {}

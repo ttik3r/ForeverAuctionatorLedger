@@ -154,8 +154,7 @@ function UI.CreateActivityPage(parent, ctx)
     if self.other then self.other.list:RefreshSelection() end
     self:SetFooter(self.footRows, self.footText)
     -- Esc clears the selection while there is one; every other key goes on to the game.
-    pcall(f.SetPropagateKeyboardInput, f, true)
-    pcall(f.EnableKeyboard, f, n > 0)
+    UI.SetKeyboard(f, n > 0)
   end
 
   function page:ClearSelection()
@@ -180,10 +179,10 @@ function UI.CreateActivityPage(parent, ctx)
 
   f:SetScript("OnKeyDown", function(self, key)
     if key == "ESCAPE" and page:SelCount() > 0 then
-      pcall(self.SetPropagateKeyboardInput, self, false)
+      UI.SetPropagate(self, false)
       page:ClearSelection()
     else
-      pcall(self.SetPropagateKeyboardInput, self, true)
+      UI.SetPropagate(self, true)
     end
   end)
 

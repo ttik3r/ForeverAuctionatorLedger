@@ -9,6 +9,7 @@ Auctionator plugin for WoW: Forever (Interface 16001). Tracks what you actually 
 - UI looks like Classic WoW and Auctionator: Blizzard frame templates, Auctionator-style result lists.
 - A tooltip adds what the control does not show (a total's breakdown, an item, what a click does when it is not obvious). No tooltip that repeats the label or the control's current value.
 - Store the AH cut and deposit from game data, never hardcoded percentages.
+- No frame holds the keyboard in combat (`UI.SetKeyboard` / `UI.SetPropagate` in `UI/Common.lua`): `SetPropagateKeyboardInput` is protected in combat and a blocked call would leave a shown keyboard frame eating every key until combat ends. A frame gets `EnableKeyboard` only out of combat, with propagation on, loses it on `PLAYER_REGEN_DISABLED` and gets it back on `PLAYER_REGEN_ENABLED`; the key-binding capture button stops capturing when combat starts. Every `EditBox` is created with `SetAutoFocus(false)` and takes focus only from a click or an explicit open.
 
 ## Features
 
