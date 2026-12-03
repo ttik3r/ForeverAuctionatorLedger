@@ -13,15 +13,14 @@ M.WALLET_KEY = "__wallet"   -- gold held over time, per character or account ("Y
 M.WORTH_KEY = "__worth"     -- gold plus the value of holdings, over time
 function M.IsSpecialKey(key) return key == M.GOLD_KEY or key == M.WALLET_KEY or key == M.WORTH_KEY end
 M.FALLBACK_DAY0 = 1577836800 -- 2020-01-01 UTC; the adapter supplies Auctionator's real value
--- Shortest to longest (the More menu keeps this order). more = true: listed in the "More" menu of the range bar
--- instead of getting a button (full = menu text).
-M.RANGES = { { key = "session", label = "Session", full = "This session", more = true },
-  { key = "today", label = "Today", more = true },
+-- Shortest to longest (the range dropdown keeps this order). label: the dropdown's own text; full: the menu entry.
+M.RANGES = { { key = "session", label = "Session", full = "This session" },
+  { key = "today", label = "Today" },
   { key = "1d", label = "1d", full = "24 hours" },
-  { key = "reset", label = "Reset", full = "Since weekly reset", more = true },
+  { key = "reset", label = "Reset", full = "Since weekly reset" },
   { key = "7d", label = "7d", full = "7 days", days = 7 },
-  { key = "30d", label = "30d", full = "30 days", days = 30, more = true },
-  { key = "90d", label = "90d", full = "90 days", days = 90, more = true },
+  { key = "30d", label = "30d", full = "30 days", days = 30 },
+  { key = "90d", label = "90d", full = "90 days", days = 90 },
   { key = "all", label = "All", full = "All time" } }
 
 function M.Day0()
