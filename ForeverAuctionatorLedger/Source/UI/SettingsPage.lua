@@ -254,11 +254,11 @@ local function buildSections(add)
   end)
 
   -- General (both modes) -------------------------------------------------------------
-  -- "Opens on" belongs to Ledger mode (Goblinomics always opens on Home): it is a group of its own that is
+  -- "Opens on" belongs to Ledger mode (Goblinomics always opens on the Ledger page): it is a group of its own that is
   -- hidden in Goblinomics mode, and the rows below move up under it, so no gap is left.
   add("general", function(b, sec)
     local top, topFrame = b:group()
-    -- the ledger pages: Goblinomics always opens on Home, so this is the page Ledger mode opens on
+    -- the ledger pages: Goblinomics always opens on the Ledger page, so this is the page Ledger mode opens on
     local function pages()
       local list = {}
       for _, t in ipairs(UI.PAGES) do

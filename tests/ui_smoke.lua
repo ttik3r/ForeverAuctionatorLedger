@@ -115,7 +115,7 @@ end
 local function goTo(label, key)
   if key == "goldmaking" then
     if not A.Mode.Pro() then click(view.gob, "enter trading workspace") end
-    if label == "Goldmaking" then label = "Home" end
+    if label == "Goldmaking" then label = "Plan" end
   elseif key ~= "market" and A.Mode.Pro() then
     click(view.gob, "return to Ledger")
   end
@@ -1577,7 +1577,7 @@ do
   db.mailExpiry[char] = { t = now, mails = { { s = "Auction successful: Wool Cloth", m = 250000, x = now + 86400 } } }
   A.Inventory.SetFree(db, char, 14, now)
   goTo("Goldmaking", "goldmaking")
-  click(visibleButton("Home"), "Home")
+  click(visibleButton("Plan"), "Plan")
   tickSeconds(0.4); checkNoErrors("plan mode")
   check(db.settings.goldTab == "plan", "plan mode not saved")
   check(dp.plan:IsShown() and not dp.list.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.snipe:IsShown(),
@@ -1681,7 +1681,7 @@ do
     else check(view.page == "market", "the inspector button did not open Market") end
   end
   goTo("Goldmaking", "goldmaking")
-  click(visibleButton("Home"), "Home back")
+  click(visibleButton("Plan"), "Plan back")
   check(dp.plan:IsShown(), "plan mode kept when the page comes back")
   click(visibleButton("Restock"), "Restock mode (after plan)")
   check(db.settings.goldTab == "restock" and dp.list.frame:IsShown() and not dp.plan:IsShown(), "restock list should come back after plan")
@@ -1701,8 +1701,8 @@ do
   end
   A.Mode.Set(true); tickSeconds(0.2)
   goTo("Goldmaking", "goldmaking")
-  click(visibleButton("Home"), "Home tab"); tickSeconds(0.4); checkNoErrors("home tab")
-  check((win.titleFS:GetText() or ""):find("Home", 1, true), "the window title should name Home, got " .. tostring(win.titleFS:GetText()))
+  click(visibleButton("Plan"), "Plan tab"); tickSeconds(0.4); checkNoErrors("plan tab")
+  check((win.titleFS:GetText() or ""):find("Plan", 1, true), "the window title should name Plan, got " .. tostring(win.titleFS:GetText()))
   -- tiles: the Ledger page's numbers and sub lines
   local lp = view.pages.ledger
   dp.planSel = nil -- the Plan block above left an action selected
@@ -1739,12 +1739,12 @@ do
   -- "All activity >" and a recent row open the Activity tab
   click(dp.recentLink, "All activity link"); tickSeconds(0.3); checkNoErrors("all activity link")
   check(view.page == "activity", "All activity > should open the Activity page")
-  goTo("Home", "goldmaking")
+  goTo("Plan", "goldmaking")
   click(dp.recentRows[1], "recent row"); tickSeconds(0.3)
   check(view.page == "activity", "a recent row should open the Activity page")
   -- Activity and Stats are tabs here, with the range dropdown and Filters
   for _, case in ipairs({ { "Activity", "activity" }, { "Stats", "stats" }, { "Market", "market" } }) do
-    click(visibleButton("Home"), "Home"); tickSeconds(0.2)
+    click(visibleButton("Plan"), "Plan"); tickSeconds(0.2)
     click(visibleButton(case[1]), case[1] .. " tab"); tickSeconds(0.4); checkNoErrors(case[1] .. " tab")
     check(A.Mode.Pro() and view.page == case[2] and view.pages[case[2]].frame:IsShown(), case[1] .. " tab did not open its page in Goblinomics")
     check(visible(view.filters), case[1] .. " tab: Filters should be shown")
@@ -1767,12 +1767,12 @@ do
     sset.range = savedRange; view:Refresh()
   end
   check(not view.tabs.ledger or not visible(view.tabs.ledger), "the Ledger tab must not show in Goblinomics")
-  -- switching off lands on a Ledger-mode page and back on lands on Home
+  -- switching off lands on a Ledger-mode page and back on lands on the Ledger page, the Ledger tab of the trading row
   click(visibleButton("Activity"), "Activity tab"); tickSeconds(0.3)
   A.Mode.Set(false); tickSeconds(0.3)
   check(view.page == "activity" and visible(view.tabs.activity), "turning Goblinomics off keeps the Activity page")
   A.Mode.Set(true); tickSeconds(0.3)
-  check(view.page == "goldmaking" and A.UI.GoldMode() == "plan", "turning Goblinomics on should land on Home")
+  check(view.page == "ledger" and view.trade == "ledger" and view.tradeTabs.ledger.selected == true, "turning Goblinomics on should land on the Ledger page")
 
   -- no overlaps: wide and narrow, normal and large text, three skins, tiles dense or value-only
   local w0, h0 = win:GetSize()
@@ -1858,7 +1858,7 @@ do
           for i, t in ipairs(lp.tiles) do check(lrow[i][3] >= t:MinWidth() - 1, "ledger " .. where .. ": tile " .. i .. " is narrower than its value needs") end
         end
         A.Mode.Set(true); tickSeconds(0.3)
-        check(view.page == "goldmaking" and A.UI.GoldMode() == "plan", "home " .. where .. ": the mode switch should land on Home")
+        check(view.page == "ledger" and view.trade == "ledger", "ledger " .. where .. ": the mode switch should land on the Ledger page")
       end
     end
   end
@@ -3208,11 +3208,11 @@ do
   goTo("Stats", "stats")
   click(view.gob, "enter Goblinomics from Stats"); tickSeconds(0.2)
   check(view.gob:GetChecked() and visible(view.tradeTabs.snipe) and not visible(view.tabs.ledger), "workspace nav was not replaced")
-  check(view.page == "goldmaking" and A.UI.GoldMode() == "plan", "entering Goblinomics must land on Home")
+  check(view.page == "ledger" and view.trade == "ledger", "entering Goblinomics must land on the Ledger page")
   do
     local restored = A.UI.CreateLedgerView(UIParent, {})
-    check(restored.page == "goldmaking" and restored.pages.goldmaking.plan:IsShown(),
-      "rebuilding the window with Goblinomics saved should start on Home")
+    check(restored.page == "ledger" and restored.trade == "ledger",
+      "rebuilding the window with Goblinomics saved should start on the Ledger page")
     restored.frame:Hide(); table.remove(A.UI.views)
   end
   goTo("Sniper", "goldmaking")
@@ -3573,7 +3573,7 @@ do
   local gm = view.pages.goldmaking
   goTo("Goldmaking", "goldmaking")
   check(not visible(view.tabs.ledger) and not visibleButton("Goldmaking"), "trading must replace the Ledger nav, not add a tab")
-  local order = { "Home", "Sniper", "Restock", "Crafts", "Disenchant", "Vendor" } -- the Goldmaking tools; Bags is a page of its own
+  local order = { "Plan", "Sniper", "Restock", "Crafts", "Disenchant", "Vendor" } -- the Goldmaking tools; Bags is a page of its own
   local last = -1
   for _, label in ipairs(order) do
     local b = visibleButton(label)
@@ -3582,9 +3582,9 @@ do
     check(l and l > last, "Goldmaking sub-tab " .. label .. " is out of order")
     last = l or last
   end
-  -- the whole Goblinomics row: Home, Market, Activity, the tools, Stats; the Ledger page has no tab here
+  -- the whole Goblinomics row: Ledger, Plan, Market, Activity, the tools, Bags, Stats
   do
-    local full = { "Home", "Market", "Activity", "Sniper", "Restock", "Crafts", "Disenchant", "Vendor", "Bags", "Stats" }
+    local full = { "Ledger", "Plan", "Market", "Activity", "Sniper", "Restock", "Crafts", "Disenchant", "Vendor", "Bags", "Stats" }
     local prev = -1
     for _, label in ipairs(full) do
       local b = visibleButton(label)
@@ -3593,9 +3593,9 @@ do
       check(l and l > prev, "Goblinomics tab " .. label .. " is out of order")
       prev = l or prev
     end
-    check(view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market and not view.tradeTabs.ledger, "trade tabs should be Home..Stats without Ledger")
+    check(view.tradeTabs.ledger and view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
   end
-  local want = { Home = "plan", Sniper = "sniper", Restock = "restock", Crafts = "crafts", Disenchant = "de", Vendor = "vendor" }
+  local want = { Plan = "plan", Sniper = "sniper", Restock = "restock", Crafts = "crafts", Disenchant = "de", Vendor = "vendor" }
   local shown = { plan = gm.plan, sniper = gm.snipe, restock = gm.list.frame, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame }
   for _, label in ipairs(order) do
     click(visibleButton(label), "sub-tab " .. label); tickSeconds(0.4); checkNoErrors("sub-tab " .. label)
@@ -3615,15 +3615,15 @@ do
     check(#bp.columns.cols == 3 and bp.columns.cols[1].frame:IsVisible(), "the Bags page shows no columns in Goblinomics")
     click(view.gear, "Bags settings"); click(view.gear, "back to Bags")
     check(view.page == "bags", "returning from Settings lost the Bags page")
-    -- Bags is a tab in both modes: leaving Goblinomics stays on it, entering lands on Home
+    -- Bags is a tab in both modes: leaving Goblinomics stays on it, entering lands on the Ledger page
     A.Mode.Set(false); tickSeconds(0.3)
     check(view.page == "bags" and visible(view.tabs.bags) and view.tabs.bags.selected == true and view.pages.bags == bp, "turning Goblinomics off should keep the Bags page")
     A.Mode.Set(true); tickSeconds(0.3)
-    check(view.page == "goldmaking" and view.pages.goldmaking.mode == "plan", "turning Goblinomics on should land on Home")
+    check(view.page == "ledger" and view.trade == "ledger", "turning Goblinomics on should land on the Ledger page")
     click(visibleButton("Bags"), "Bags trading tab (again)"); tickSeconds(0.3)
     check(view.page == "bags", "the Bags trading tab did not come back")
   end
-  click(visibleButton("Home"), "Home sub-tab")
+  click(visibleButton("Plan"), "Plan sub-tab")
   -- slash names: open in Goblinomics, hint when off
   for _, k in ipairs({ "goldmaking", "sniper" }) do
     goTo("Market", "market"); PG.slash("/ahl " .. k); tickSeconds(0.2)
@@ -4077,7 +4077,7 @@ do
   end
   local function offLine(label) return label .. " is off. Turn it on in Settings > Modules." end
   A.Mode.Set(true); tickSeconds(0.2)
-  goTo("Home", "goldmaking")
+  goTo("Plan", "goldmaking")
 
   -- every trading tab follows its module, and comes back
   local TRADE = { { "market", "market" }, { "bags", "bags" }, { "stats", "stats" }, { "sniper", "snipe" }, { "restock", "restock" },
@@ -4086,7 +4086,7 @@ do
     check(visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " should show with its module on")
     M.Set(t[1], false); tickSeconds(0.2)
     check(not visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " still shown with " .. t[1] .. " off")
-    check(visible(view.tradeTabs.plan) and visible(view.tradeTabs.activity), "Home and Activity are core: they stay with " .. t[1] .. " off")
+    check(visible(view.tradeTabs.ledger) and visible(view.tradeTabs.plan) and visible(view.tradeTabs.activity), "Ledger, Plan and Activity are core: they stay with " .. t[1] .. " off")
     M.Set(t[1], true); tickSeconds(0.2)
     check(visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " did not return with " .. t[1] .. " on")
   end
@@ -4161,16 +4161,46 @@ do
   view:SetTrade("market"); tickSeconds(0.2)
   check(view.page == "market", "could not open Market from the trading row")
   M.Set("market", false); tickSeconds(0.3)
-  check(view.page == "goldmaking" and view.trade == "plan", "Market off while open should land on Home, got " .. tostring(view.page) .. "/" .. tostring(view.trade))
+  check(view.page == "ledger" and view.trade == "ledger", "Market off while open should land on the Ledger page, got " .. tostring(view.page) .. "/" .. tostring(view.trade))
   M.Set("market", true)
   view:SetTrade("restock"); tickSeconds(0.2)
   check(view.trade == "restock", "could not open Restock")
   M.Set("restock", false); tickSeconds(0.3)
-  check(view.page == "goldmaking" and view.trade == "plan" and A.UI.GoldMode(view.pages.goldmaking) == "plan", "Restock off while open should show Home")
+  check(view.page == "ledger" and view.trade == "ledger" and A.UI.GoldMode(view.pages.goldmaking) == nil, "Restock off while open should show the Ledger page")
   check(sset.goldTab == "restock", "the saved tool is kept for when the module is switched on")
   M.Set("restock", true); tickSeconds(0.3)
   check(A.UI.GoldMode(view.pages.goldmaking) == "restock", "Restock on again shows the saved tool")
   view:SetTrade("plan")
+
+  -- the Ledger page's From your tools card: Goblinomics only, a line per module that is on, removed live, each line opens its tool
+  do
+    local lp = view.pages.ledger
+    local function cardKeys()
+      local t = {}
+      for _, r in ipairs(lp.cardRows) do if visible(r) and r.line then t[r.line.key] = r end end
+      return t
+    end
+    view:SetTrade("ledger"); tickSeconds(0.3); checkNoErrors("tools card")
+    check(view.page == "ledger" and visible(lp.card) and cardKeys().sniper, "Goblinomics Ledger page should show the card with a Sniper line")
+    check(lp.card:GetTop() <= lp.waterfall:GetBottom() + 1, "the card sits under the summary line")
+    M.Set("sniper", false); tickSeconds(0.3)
+    check(view.page == "ledger" and not cardKeys().sniper, "Sniper off should remove its line from the card live")
+    M.Set("sniper", true); tickSeconds(0.3)
+    check(cardKeys().sniper, "Sniper on should bring its line back")
+    click(cardKeys().sniper, "Sniper card line"); tickSeconds(0.3)
+    check(view.page == "goldmaking" and view.trade == "snipe", "the Sniper line should open the Sniper tool")
+    M.Set("sniper", false); tickSeconds(0.3)
+    check(view.page == "ledger" and view.trade == "ledger" and A.UI.GoldMode(view.pages.goldmaking) == nil, "Sniper off while open should show the Ledger page")
+    M.Set("sniper", true); tickSeconds(0.3)
+    for _, m in ipairs({ "sniper", "restock", "crafts", "disenchant", "vendor", "bags", "market", "mailexpiry" }) do M.Set(m, false) end
+    tickSeconds(0.3)
+    check(not visible(lp.card), "with every module off the card hides")
+    for _, m in ipairs({ "sniper", "restock", "crafts", "disenchant", "vendor", "bags", "market", "mailexpiry" }) do M.Set(m, true) end
+    tickSeconds(0.3)
+    A.Mode.Set(false); tickSeconds(0.3); goTo("Ledger", "ledger")
+    check(not visible(lp.card), "Ledger mode never shows the card")
+    A.Mode.Set(true); tickSeconds(0.2)
+  end
 
   -- saved tabs that point at an off module fall back
   A.Mode.Set(false); tickSeconds(0.2)
