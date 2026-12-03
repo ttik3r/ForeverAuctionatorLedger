@@ -106,8 +106,8 @@ function O.Build(panel)
     show()
   end)
   key:SetScript("OnKeyDown", function(self, k)
-    if not capturing then self:SetPropagateKeyboardInput(true); return end
-    self:SetPropagateKeyboardInput(false)
+    if not capturing then UI.SetPropagate(self, true); return end
+    UI.SetPropagate(self, false)
     if k == "ESCAPE" then return stop() end
     local str = SE.KeyString(k, IsShiftKeyDown(), IsControlKeyDown(), IsAltKeyDown())
     if not str then return end -- a modifier on its own: wait for the key
@@ -123,6 +123,7 @@ function O.Build(panel)
     stop()
   end)
   panel:SetScript("OnHide", function() if capturing then stop() end end)
+  A.Events.Register("PLAYER_REGEN_DISABLED", function() if capturing then stop() end end) -- no key capture in combat
 
   panel:SetScript("OnShow", function()
     cb:SetChecked(not (UI.Settings().minimap and UI.Settings().minimap.hide))
