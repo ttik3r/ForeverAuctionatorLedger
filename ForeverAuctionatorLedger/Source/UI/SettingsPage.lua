@@ -220,6 +220,16 @@ end
 
 function Body:gap(n) self.y = self.y - n end
 
+-- A child frame at the current row that the rows after it build into (the returned body), so the block can
+-- be shown, hidden or moved as one. The parent's row position does not advance: add the block's height to
+-- the parent's y once it is built.
+function Body:group()
+  local g = CreateFrame("Frame", nil, self.f)
+  g:SetSize(CONTENT_W, 1)
+  g:SetPoint("TOPLEFT", self.f, "TOPLEFT", 0, self.y)
+  return setmetatable({ f = g, y = 0, page = self.page, reg = self.reg, refresh = self.refresh }, Body), g
+end
+
 -- ## Sections -------------------------------------------------------------------
 
 local function buildSections(add)
@@ -247,11 +257,11 @@ local function buildSections(add)
     end)
   end)
 
-  -- General ---------------------------------------------------------------------
-  add("general", function(b)
-    local mode = b:check("Goblinomics mode: opens the trading workspace on Home, adds the Bags tab and price advice in the Auction House panel, and Level up in the profession window. Off keeps the ledger on its own, on the page you left; records and settings stay.",
-      function() return A.Mode.Pro() end, function(v) A.Mode.Set(v) end)
-    mode.isModeCheck = true
+  -- General (both modes) -------------------------------------------------------------
+  -- "Opens on" belongs to Ledger mode (Goblinomics always opens on Home): it is a group of its own that is
+  -- hidden in Goblinomics mode, and the rows below move up under it, so no gap is left.
+  add("general", function(b, sec)
+    local top, topFrame = b:group()
     -- the ledger pages: Goblinomics always opens on Home, so this is the page Ledger mode opens on
     local function pages()
       local list = {}
@@ -260,7 +270,7 @@ local function buildSections(add)
       end
       return list
     end
-    local opens = b:dropdown("Opens on (Ledger mode)", pages, function()
+    local opens = top:dropdown("Opens on (Ledger mode)", pages, function()
       local v = st().defaultTab
       for _, t in ipairs(UI.PAGES) do
         if not t.pro and t.name == UI.PageKey(v or "") then return v end
@@ -268,62 +278,41 @@ local function buildSections(add)
       return "ledger"
     end, function(v) st().defaultTab = v end)
     opens.frame.isOpensOn = true
+    local topH = -top.y
+    b.y = b.y - topH
+    local rest, restFrame = b:group()
     local ranges = {}
     for _, r in ipairs(M.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.full or r.label } end
-    b:dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
-    local goalNote = b:text("", S.FONT_SMALL, 2, CONTENT_W - 4, C.muted)
-    b.reg(function()
+    rest:dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
+    local goalNote = rest:text("", S.FONT_SMALL, 2, CONTENT_W - 4, C.muted)
+    rest.reg(function()
       local g = st().goldGoal
       goalNote:SetText("Gold goal on the Ledger page: " .. (g and A.Util.Money(g) or "not set") .. ". Also /ahl goal <gold|clear>.")
     end)
-    b.y = b.y - 30
-    b:button("Set gold goal...", function() StaticPopup_Show("AHLEDGER_SET_GOAL") end)
-    local belows = {}
-    for _, v in ipairs(A.Restock.BELOW_CHOICES) do belows[#belows + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
-    b:dropdown("Restock: buy at or below (% of market value)", belows, function() return A.Restock.Below(st()) end,
-      function(v) st().restockBelow = v; A.Data.Changed() end)
-    local levels = {}
-    for _, n in ipairs(A.Restock.LEVEL_CHOICES) do levels[#levels + 1] = { value = n, text = tostring(n) } end
-    b:dropdown("Restock level (units)", levels, function() return A.Restock.Level(st()) end,
-      function(v) st().restockLevel = v; A.Data.Changed() end)
-    local snipePcts = {}
-    for _, v in ipairs(UI.SNIPER_PCT_CHOICES) do snipePcts[#snipePcts + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
-    b:dropdown("Sniper: default buy price (% of market value)", snipePcts, function() return A.Sniper.DefaultPct() end,
-      function(v) st().sniperDefaultPct = v; A.Data.Changed() end)
-    b:check("Sniper: show low-trust (risky) listings",
-      function() return A.Trust.ShowRisky(st()) end, function(v) st().sniperShowRisky = v or nil; A.Data.Changed() end)
-    local budgets = { { value = 0, text = "Gold on hand" } }
-    for _, g in ipairs({ 100, 500, 1000, 5000, 10000, 50000 }) do budgets[#budgets + 1] = { value = g * 10000, text = g .. "g" } end
-    b:dropdown("Sniper: buy list budget", budgets, function() return st().sniperBudget or 0 end,
-      function(v) st().sniperBudget = v > 0 and v or nil; A.Data.Changed() end)
-    local ages = { { value = 0, text = "Never" } }
-    for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = d .. (d == 1 and " day" or " days") } end
-    b:dropdown("Sniper: skip items whose Auctionator price is older than", ages, function() return A.Sniper.MaxAgeDays() end,
-      function(v) st().sniperMaxAgeDays = v; A.Data.Changed() end)
-    local margins = {}
-    for _, v in ipairs(A.VendorDeals.MARGIN_CHOICES) do margins[#margins + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
-    b:dropdown("Vendor deals: use-then-vendor margin (over the vendor price)", margins, function() return A.VendorDeals.Margin() end,
-      function(v) st().vendorMargin = v; A.Data.Changed() end)
-    b:check("Vendor deals: list gear to use then vendor", function() return A.VendorDeals.GearOn() end,
-      function(v) st().vendorGear = v and true or false; A.Data.Changed() end)
-    b:check("Sniper: mouse wheel over the results buys (up) or skips (down)",
-      function() return st().sniperWheel ~= false end,
-      function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
-    local batches = {}
-    for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
-    b:dropdown("Crafts per shopping list", batches, function() return A.Crafting.Batch(st()) end,
-      function(v) st().craftBatch = v; A.Data.Changed() end)
-    b:check("Minimap button",
+    rest.y = rest.y - 30
+    rest:button("Set gold goal...", function() StaticPopup_Show("AHLEDGER_SET_GOAL") end)
+    rest:check("Minimap button",
       function() return not UI.MinimapHidden() end,
       function(v) UI.SetMinimapShown(v) end)
-    b:check("Include transfers between my characters in gold totals",
-      function() return st().includeTransfers == true end, function(v) st().includeTransfers = v and true or nil; A.Data.Changed() end)
-    b:check("Flips: match a sale only to purchases by the same character",
-      function() return st().flipsSameChar == true end, function(v) st().flipsSameChar = v and true or nil; A.Data.Changed() end)
-    b:check("Ledger panel beside the Auction House",
+    rest:check("Ledger panel beside the Auction House",
       function() return st().ahPanel ~= false end, function(v) st().ahPanel = v; UI.UpdateAHPanel() end)
-    b:check("Post hint: price points from your own outcomes (sell chance and expected net per posting)",
-      function() return st().priceAdvice ~= false end, function(v) st().priceAdvice = v and true or false; UI.RefreshAHPanel() end)
+    rest:check("Include transfers between my characters in gold totals",
+      function() return st().includeTransfers == true end, function(v) st().includeTransfers = v and true or nil; A.Data.Changed() end)
+    rest:check("Flips: match a sale only to purchases by the same character",
+      function() return st().flipsSameChar == true end, function(v) st().flipsSameChar = v and true or nil; A.Data.Changed() end)
+    local restH = -rest.y
+    b.y = b.y - restH
+    b.reg(function()
+      local ledger = not A.Mode.Pro()
+      topFrame:SetShown(ledger)
+      restFrame:ClearAllPoints()
+      restFrame:SetPoint("TOPLEFT", b.f, "TOPLEFT", 0, ledger and -topH or 0)
+      sec.setHeight(restH + (ledger and topH or 0) + 4)
+    end)
+  end)
+
+  -- Alerts (both modes) ---------------------------------------------------------------
+  add("alerts", function(b)
     local ME = A.MailExpiry
     b:check("Warn about mail with items or gold about to expire (at login and on the minimap button)",
       function() return ME.Enabled(st()) end, function(v) st().mailExpiryWarn = v end)
@@ -331,13 +320,82 @@ local function buildSections(add)
     for _, n in ipairs(ME.DAYS_CHOICES) do mailDays[#mailDays + 1] = { value = n, text = n == 1 and "1 day" or (n .. " days") } end
     b:dropdown("Mail warning: expiring within", mailDays, function() return ME.Days(st()) end,
       function(v) st().mailExpiryDays = v end)
-    b:check("Debug messages in chat (off keeps chat quiet; /ahl log lists the debug log either way)",
-      function() return st().debug == true end, function(v) st().debug = v and true or false end)
-    b:check("Answer !pc price checks in chat (whispers, party and raid; /ahl pc on | off)",
-      function() return A.PriceCheck.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
     b:check("Tell me when a profession cooldown is ready (once at login)",
       function() return A.Cooldowns.NoticeOn(st()) end,
       function(v) if v then st().cooldownNotice = nil else st().cooldownNotice = false end end)
+    b:check("Answer !pc price checks in chat (whispers, party and raid; /ahl pc on | off)",
+      function() return A.PriceCheck.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
+    b:check("Debug messages in chat (off keeps chat quiet; /ahl log lists the debug log either way)",
+      function() return st().debug == true end, function(v) st().debug = v and true or false end)
+  end)
+
+  -- Goblinomics (listed only in Goblinomics mode): three sub-tabs, one group of rows each ---------
+  add("goblinomics", function(b, sec)
+    local tabs = {}
+    for _, t in ipairs(SE.GOBLIN_TABS) do tabs[#tabs + 1] = { key = t.key, label = t.label } end
+    b:segments(nil, tabs, function() return SE.GoblinTab(st().settingsGoblinTab) end,
+      function(key) st().settingsGoblinTab = key end)
+    local groups, heights = {}, {}
+    local function tab(key, fill)
+      local g, frame = b:group()
+      fill(g)
+      groups[key], heights[key] = frame, -g.y
+    end
+
+    tab("sniper", function(g)
+      local snipePcts = {}
+      for _, v in ipairs(UI.SNIPER_PCT_CHOICES) do snipePcts[#snipePcts + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
+      g:dropdown("Default buy price (% of market value)", snipePcts, function() return A.Sniper.DefaultPct() end,
+        function(v) st().sniperDefaultPct = v; A.Data.Changed() end)
+      local budgets = { { value = 0, text = "Gold on hand" } }
+      for _, gold in ipairs({ 100, 500, 1000, 5000, 10000, 50000 }) do budgets[#budgets + 1] = { value = gold * 10000, text = gold .. "g" } end
+      g:dropdown("Buy list budget", budgets, function() return st().sniperBudget or 0 end,
+        function(v) st().sniperBudget = v > 0 and v or nil; A.Data.Changed() end)
+      local ages = { { value = 0, text = "Never" } }
+      for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = d .. (d == 1 and " day" or " days") } end
+      g:dropdown("Max Auctionator price age", ages, function() return A.Sniper.MaxAgeDays() end,
+        function(v) st().sniperMaxAgeDays = v; A.Data.Changed() end)
+      g:check("Show low-trust (risky) listings",
+        function() return A.Trust.ShowRisky(st()) end, function(v) st().sniperShowRisky = v or nil; A.Data.Changed() end)
+      g:check("Mouse wheel over the results buys (up) or skips (down)",
+        function() return st().sniperWheel ~= false end,
+        function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
+    end)
+
+    tab("restock", function(g)
+      local belows = {}
+      for _, v in ipairs(A.Restock.BELOW_CHOICES) do belows[#belows + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
+      g:dropdown("Restock below (% of market value)", belows, function() return A.Restock.Below(st()) end,
+        function(v) st().restockBelow = v; A.Data.Changed() end)
+      local levels = {}
+      for _, n in ipairs(A.Restock.LEVEL_CHOICES) do levels[#levels + 1] = { value = n, text = tostring(n) } end
+      g:dropdown("Restock level (units)", levels, function() return A.Restock.Level(st()) end,
+        function(v) st().restockLevel = v; A.Data.Changed() end)
+      local batches = {}
+      for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
+      g:dropdown("Crafts per shopping list", batches, function() return A.Crafting.Batch(st()) end,
+        function(v) st().craftBatch = v; A.Data.Changed() end)
+    end)
+
+    tab("vendor", function(g)
+      local margins = {}
+      for _, v in ipairs(A.VendorDeals.MARGIN_CHOICES) do margins[#margins + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
+      g:dropdown("Use-then-vendor margin", margins, function() return A.VendorDeals.Margin() end,
+        function(v) st().vendorMargin = v; A.Data.Changed() end)
+      g:check("List gear to use then vendor", function() return A.VendorDeals.GearOn() end,
+        function(v) st().vendorGear = v and true or false; A.Data.Changed() end)
+      g:check("Post hint: price points from your own outcomes (sell chance and expected net per posting)",
+        function() return st().priceAdvice ~= false end, function(v) st().priceAdvice = v and true or false; UI.RefreshAHPanel() end)
+    end)
+
+    local tabsH, tallest = -b.y, 0
+    for _, h in pairs(heights) do tallest = math.max(tallest, h) end
+    b.y = b.y - tallest
+    b.reg(function()
+      local cur = SE.GoblinTab(st().settingsGoblinTab)
+      for key, frame in pairs(groups) do frame:SetShown(key == cur) end
+      sec.setHeight(tabsH + heights[cur] + 4)
+    end)
   end)
 
   -- Integrations ----------------------------------------------------------------
@@ -673,18 +731,18 @@ function UI.CreateSettingsPage(parent, ctx)
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
   UI.settingsPages[#UI.settingsPages + 1] = page
-  A.Mode.Subscribe(function() page.refresh() end) -- the box and "Opens on" follow the other switches
+  A.Mode.Subscribe(function() if f:IsVisible() then page:Refresh() end end) -- the list and General follow the mode; a hidden page catches up when shown
 
   -- left: section list
   local left = S.Panel(f, { role = "side" })
   left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
   left:SetWidth(LEFT_W)
-  for i, d in ipairs(SE.SECTIONS) do
+  for _, d in ipairs(SE.SECTIONS) do
     local row = CreateFrame("Button", nil, left)
     row:SetHeight(LIST_ROW)
-    row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -(4 + (i - 1) * LIST_ROW))
-    row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -(4 + (i - 1) * LIST_ROW))
+    row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, 0)
+    row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, 0)
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
@@ -714,6 +772,21 @@ function UI.CreateSettingsPage(parent, ctx)
     S.SetColor(sep, C.rowline)
     page.rows[d.key] = row
   end
+
+  -- The list shows the sections of the current mode, packed from the top.
+  local function layoutList()
+    local shown = {}
+    for i, d in ipairs(SE.VisibleSections()) do
+      local row = page.rows[d.key]
+      shown[d.key] = true
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -(4 + (i - 1) * LIST_ROW))
+      row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -(4 + (i - 1) * LIST_ROW))
+      row:Show()
+    end
+    for k, row in pairs(page.rows) do if not shown[k] then row:Hide() end end
+  end
+  layoutList()
 
   -- right: heading, scrolling controls, reset buttons
   local right = S.Panel(f, { role = "main" })
@@ -779,6 +852,7 @@ function UI.CreateSettingsPage(parent, ctx)
     key = SE.SectionKey(key)
     self.section = key
     st().settingsSection = key
+    layoutList()
     for k, row in pairs(self.rows) do
       local on = k == key
       row.sel:SetShown(on)
