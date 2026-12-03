@@ -127,27 +127,24 @@ return function(A, eq, fresh, NOW)
   M.Set("disenchant", true)
   H.VendorPrice, A.ItemStats.Destroy = realVP, realDestroy
 
-  -- ## Home plan: an off module's inputs are not computed and its rows are gone
+  -- ## Plan: an off module's inputs are not computed and its rows are gone
   fresh()
   local db, P = DB.Get(), A.Plan
   local char = A.Util.Char()
-  db.mailExpiry = { [char] = { t = NOW, mails = { { n = 1, x = NOW + 3600, s = "Ore" } } } }
   local asked = {}
   local function plan()
     asked = {}
     return P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d",
-      bags = function() asked.bags = true; return {} end, restock = function() asked.restock = true; return {} end,
+      restock = function() asked.restock = true; return {} end,
       crafts = function() asked.crafts = true; return {} end, buys = function() asked.buys = true; return {} end })
   end
-  local R = plan()
-  eq(asked.bags and asked.restock and asked.crafts and asked.buys, true, "every module on: every input is computed")
-  eq(R.inputs.mails ~= nil, true, "Mail alerts on: the plan reads the mail snapshot")
-  for _, k in ipairs({ "bags", "restock", "crafts", "sniper", "mailexpiry" }) do M.Set(k, false) end
-  R = plan()
-  eq(asked.bags, nil, "Bags off: the bag items are not read"); eq(asked.restock, nil, "Restock off: no candidates")
+  plan()
+  eq(asked.restock and asked.crafts and asked.buys, true, "every module on: every input is computed")
+  for _, k in ipairs({ "restock", "crafts", "sniper" }) do M.Set(k, false) end
+  plan()
+  eq(asked.restock, nil, "Restock off: no candidates")
   eq(asked.crafts, nil, "Crafts off: no craft rows"); eq(asked.buys, nil, "Sniper off: no buy list")
-  eq(R.inputs.mails, nil, "Mail alerts off: the plan ignores the mail snapshot")
-  for _, k in ipairs({ "bags", "restock", "crafts", "sniper", "mailexpiry" }) do M.Set(k, true) end
+  for _, k in ipairs({ "restock", "crafts", "sniper" }) do M.Set(k, true) end
 
   -- ## Sniper off: the engine refuses, and a scan in flight stops
   fresh()

@@ -253,9 +253,8 @@ bench("COMPOSITE Desk.Refresh range=30d (cold, as after a record)", function()
   M.NetSeries(Q.Scoped(db, nil, now, extra), M.StartT("30d", now), now, M.Day0())
   local pc = A.Wallet.PerChar(db, nil, now); DD.Movers(db, "30d", nil, now, extra, 3); DD.Goal(db, 1e9, now, extra)
   Q.Activity(db, "all", nil, now, extra, 100) end, 3)
--- Daily plan (Ledger/Plan.lua) as the Sniper page's Plan mode runs it: synthetic recipes, crafts, AH visits,
--- expiring mail and 100 bag items on top of the year. Cold = after a record (every input rebuilt); warm = a new
--- minutes value (cached inputs, only buys, mail, rank and fill).
+-- Plan (Ledger/Plan.lua) as the Plan page runs it: synthetic recipes and crafts on top of the year. Cold = after a
+-- record (every input rebuilt); warm = a new invest amount (cached inputs, only buys, rank and fill).
 do
   local P, SA, CR = A.Plan, A.SellAdvisor, A.Crafting
   local char = A.Util.Char()
@@ -270,16 +269,8 @@ do
   db.inv = { [char] = { bags = {}, mail = {}, free = 20, t = { bags = now, mail = now, free = now } } }
   for i = 1, 60 do db.inv[char].mail[1000 + i] = 5 end
   A.Data.Changed()
-  local saCtx = SA.Context(db, now)
-  local bags = {}
-  for i = 1, 100 do
-    local it = { itemID = 1000 + i * 3, count = 5, slots = 1 }
-    local ok, v = pcall(SA.Evaluate, it, saCtx); it.verdict = ok and v or nil
-    bags[#bags + 1] = it
-  end
   local function nameOf(id) return "Item " .. id end
   local opts = { char = char, range = "30d", settings = db.settings, gold = 5e7, bagsT = now, nameOf = nameOf,
-    bags = function() return bags end,
     restock = function() -- as page:Candidates
       local rows = Q.Items(db, "30d", nil, now, extra, "net", false)
       local c = R.Candidates(rows, function(r) return M.FairPrice(r.itemID, now) end, function(r) return A.History.Current(r.itemID) end,
@@ -292,14 +283,14 @@ do
       return CR.Rows(db, CR.PriceChain(src), Q.Items(db, "all", nil, now, extra, "net", false), function() return 0 end, nameOf,
         CR.PriceChain(src, CR.SELL_ORDER))
     end,
-    buys = function(budget) return S.BuyList({ budget = budget }).rows end }
+    buys = function(hours) return S.BuyList({ budget = math.huge, hours = hours }).rows end }
   local res = P.Refresh(db, now, opts)
   print(string.format("Plan: %d actions, %d picked", #res.actions, #res.steps))
   bench("Plan.Refresh (cold, as after a record)", function() A.Data.Changed(); P.Refresh(db, now, opts) end, 3)
   local m = 30
-  limit("Plan.Refresh (warm, new minutes)", 100, bench("Plan.Refresh (warm, new minutes)", function()
-    m = m % 90 + 5; db.settings.planMinutes = m; P.Refresh(db, now, opts) end, 5))
-  db.settings.planMinutes = nil
+  limit("Plan.Refresh (warm, new amount)", 100, bench("Plan.Refresh (warm, new amount)", function()
+    m = m % 90 + 5; db.settings.planInvest = m * 10000; P.Refresh(db, now, opts) end, 5))
+  db.settings.planInvest = nil
 end
 if misses > 0 then print(misses .. " limit(s) missed"); os.exit(1) end
 print("all limits met")

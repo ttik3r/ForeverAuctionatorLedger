@@ -365,7 +365,7 @@ end
 -- ## Everything ---------------------------------------------------------------------------------------------
 
 -- True when a Query.Items row belongs on Stop posting: the stop-posting flag (Rate.Flags) or a lost-deposit rate of
--- RS.HIGH_LOST_RATE or more over Rate.STOP_MIN_UNITS closed units. Also the Daily plan's stop list (Ledger/Plan.lua).
+-- RS.HIGH_LOST_RATE or more over Rate.STOP_MIN_UNITS closed units. Also the Plan's stop list (Ledger/Plan.lua).
 function RS.IsStop(it)
   if it.stop then return true end
   local closed = (it.soldQty or 0) + (it.expiredQty or 0)
