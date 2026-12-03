@@ -90,6 +90,7 @@ end
 -- ITEM_DATA_LOAD_RESULT (DD.ItemLoaded) or DD.REQUEST_RETRY seconds later. Cached per session; tests
 -- replace DD.ItemInfo.
 DD.REQUEST_RETRY = 600
+local keyCache = { byKey = {} } -- Compute's per-key results (DD.KeyCacheFor)
 local infoCache = {}
 local NOT_GEAR = {}
 local requested = {} -- [itemID] = when GetItemInfo came back empty (the client asked the server for it)
@@ -120,7 +121,7 @@ function DD.ItemInfo(itemID)
   infoCache[itemID] = info
   return info
 end
-function DD.ResetCache() infoCache, requested = {}, {} end -- test hook
+function DD.ResetCache() infoCache, requested, keyCache = {}, {}, DD.NewKeyCache() end -- test hook
 
 -- An item arrived from the server (success false: no such item). True when it was one DD.ItemInfo asked for.
 function DD.ItemLoaded(itemID, success)
@@ -146,10 +147,11 @@ end
 
 -- Yield of one disenchant: the player's measured casts of this quality and item level band from
 -- Destroy.MIN_CASTS on, else the static table. { source = "measured"|"estimate", n (casts measured),
--- mats = { { id, chance, qty } } } or nil when neither is known.
-function DD.Yield(db, quality, ilvl, classID)
+-- mats = { { id, chance, qty } } } or nil when neither is known. measuredOf(db, key) replaces
+-- Destroy.Measured (a caller with many items reads the casts once, Destroy.MeasuredAll).
+function DD.Yield(db, quality, ilvl, classID, measuredOf)
   local D = A.Destroy
-  local m = D.Measured(db, D.KeyOf("de", nil, quality, ilvl))
+  local m = (measuredOf or D.Measured)(db, D.KeyOf("de", nil, quality, ilvl))
   if m and m.n >= D.MIN_CASTS then
     local ids = {}
     for id in pairs(m.per) do ids[#ids + 1] = id end
@@ -222,7 +224,7 @@ function DD.CandidateKeys(db, now, keys)
   if keys == nil then keys = A.History.Keys() end
   if type(keys) == "function" then for k in keys do add(k) end
   elseif type(keys) == "table" then for _, k in ipairs(keys) do add(k) end end
-  local ok, _, order = pcall(A.Market.OurItems, db, now)
+  local ok, _, order = pcall(A.Market.OurItems, db, now - now % 3600) -- only the keys are used: one build per hour, not per second
   if ok and type(order) == "table" then for _, it in ipairs(order) do add(it.key) end end
   if A.Sniper then for _, h in ipairs(A.Sniper.Hits()) do add(tostring(h.itemID)) end end
   return out
@@ -230,6 +232,34 @@ end
 
 -- Days after which a price counts as stale: the Sniper's setting (settings.sniperMaxAgeDays, 0 = never).
 function DD.MaxAge() return A.Sniper.MaxAgeDays() end
+
+-- The yield and value of a row come from one table per quality, item level and class, and per AH: the rows of a
+-- Compute share them (ctx.yields, ctx.values and ctx.measuredOf; a ctx without them computes each time).
+-- The materials of a row are shared with the rows of the same yield: read-only.
+local function yieldFor(ctx, quality, ilvl, classID)
+  local memoY = ctx.yields
+  if not memoY then return DD.Yield(ctx.db, quality, ilvl, classID) end
+  local k = quality .. ":" .. ilvl .. ":" .. tostring(classID)
+  local y = memoY[k]
+  if y == nil then y = DD.Yield(ctx.db, quality, ilvl, classID, ctx.measuredOf) or false; memoY[k] = y end
+  return y or nil
+end
+local function valueFor(ctx, y, ah)
+  local memoV = ctx.values
+  if not memoV then
+    local de, mats, unpriced, age = DD.Value(y, ah, ctx.priceOf)
+    return { de = de, mats = mats, unpriced = unpriced, age = age }
+  end
+  local per = memoV[y]
+  if not per then per = {}; memoV[y] = per end
+  local v = per[ah]
+  if not v then
+    local de, mats, unpriced, age = DD.Value(y, ah, ctx.priceOf)
+    v = { de = de, mats = mats, unpriced = unpriced, age = age }
+    per[ah] = v
+  end
+  return v
+end
 
 -- One row for an item key, or nil (not gear, not disenchantable, no yield, no AH price or no DE value);
 -- nil, "loading" while the client has not loaded the item. ctx: { db, now, ah, infoOf, priceOf, maxAge }.
@@ -242,14 +272,15 @@ function DD.Evaluate(key, ctx)
   if not DD.Disenchantable(info) then return nil end
   local ilvl = (d.variantKind == "g" and tonumber(d.variant)) or info.ilvl
   if type(ilvl) ~= "number" then return nil end
-  local y = DD.Yield(ctx.db, info.quality, ilvl, info.classID)
+  local y = yieldFor(ctx, info.quality, ilvl, info.classID)
   if not y then return nil end
   local price, priceAge = ctx.priceOf(key, ctx.ah)
   if not (price and price > 0) then return nil end
-  local de, mats, unpriced, matAge = DD.Value(y, ctx.ah, ctx.priceOf)
+  local v = valueFor(ctx, y, ctx.ah)
+  local de, mats, unpriced, matAge = v.de, v.mats, v.unpriced, v.age
   if not de then return nil end
-  local fv = DD.Value(y, "faction", ctx.priceOf)
-  local bv = DD.Value(y, "blackwater", ctx.priceOf)
+  local fv = valueFor(ctx, y, "faction").de
+  local bv = valueFor(ctx, y, "blackwater").de
   local profit = de - price
   local maxAge = ctx.maxAge or 0
   local staleItem = maxAge > 0 and priceAge ~= nil and priceAge > maxAge
@@ -290,25 +321,47 @@ end)
 -- Auctionator's database stamp and whether it moves (shared with Ledger/VendorDeals.lua's memo).
 function DD.DBStamp() return dbStamp, followsDB end
 
+-- Results of Evaluate per item key, kept across Computes (DE and vendor each own one): { byKey = { [key] = row,
+-- or false for a key without a row } }. KeyCacheFor(cache, base, now) hands back the table while `base` (every
+-- input a result has except which items are loaded) is unchanged and, with no Auctionator update stamp to
+-- follow, for DD.TTL seconds. Items that arrive from the server then re-evaluate only the keys that were still
+-- loading; keys that were loading are never stored.
+function DD.NewKeyCache() return { byKey = {} } end
+function DD.KeyCacheFor(cache, base, now)
+  if cache.base ~= base or not (followsDB or now - cache.t < DD.TTL) then cache.base, cache.t, cache.byKey = base, now, {} end
+  return cache.byKey
+end
+
 function DD.Compute(opts)
   opts = opts or {}
   local shared = not (opts.db or opts.now or opts.keys or opts.infoOf or opts.priceOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
+  local measuredAll
   local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction", infoOf = opts.infoOf or DD.ItemInfo,
     priceOf = opts.priceOf or function(key, ah) return DD.PriceAt(key, ah, db, now) end,
-    maxAge = opts.maxAge or DD.MaxAge() }
+    maxAge = opts.maxAge or DD.MaxAge(), yields = {}, values = {},
+    measuredOf = function(_, key) measuredAll = measuredAll or A.Destroy.MeasuredAll(db); return measuredAll[key] end }
   local limit = opts.limit or DD.LIMIT
-  local sig
+  local sig, byKey
   if shared then
+    local hour = math.floor(now / 3600)
     sig = table.concat({ A.Data.version, db.nextId or 0, ctx.ah, ctx.maxAge, limit, dbStamp, infoVersion,
-      A.Sniper.HitsVersion(), math.floor(now / 3600) }, ":")
+      A.Sniper.HitsVersion(), hour }, ":")
     if memo and memo.sig == sig and (followsDB or now - memo.t < DD.TTL) then return memo.rows, memo.st end
+    byKey = DD.KeyCacheFor(keyCache, table.concat({ A.Data.version, db.nextId or 0, ctx.ah, ctx.maxAge, dbStamp, hour }, ":"), now)
   end
   local keys = DD.CandidateKeys(db, now, opts.keys)
   local rows, done, loading = {}, {}, {}
   local st = { seen = #keys, profitable = 0, measured = 0, loading = 0 }
   for _, key in ipairs(keys) do
-    local r, why = DD.Evaluate(key, ctx)
+    local r, why
+    local c = byKey and byKey[key]
+    if c ~= nil then
+      r = c or nil
+    else
+      r, why = DD.Evaluate(key, ctx)
+      if byKey and why ~= "loading" then byKey[key] = r or false end
+    end
     -- one row per item and level (a plain key and its "g:" key at the same level are one item)
     local id = r and (r.itemID .. ":" .. r.ilvl .. ":" .. (key:match("^gr:%d+:(.+)$") or ""))
     if r and not done[id] then
