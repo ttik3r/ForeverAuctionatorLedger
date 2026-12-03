@@ -42,5 +42,5 @@ end
 
 -- Printed by /ahl goldmaking and /ahl sniper while Goblinomics is off. Never turns it on.
 function Mode.OffHint()
-  return "Goldmaking is part of Goblinomics mode, which is off. Turn it on with /ahl pro on, the Goblinomics box at the top right of the window, or Settings > General."
+  return "Goldmaking is part of Goblinomics mode, which is off. Turn it on with /ahl pro on, or the goblin logo of the window."
 end
