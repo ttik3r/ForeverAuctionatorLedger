@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Ledger tools A: one card</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../bag-views/bag.css">
+<link rel="stylesheet" href="ledger.css">
+</head>
+<body>
+<header class="top" id="chrome"></header>
+<div class="stage"><div class="slot-box"><div id="root"></div></div></div>
+<section class="cap">
+  <p class="metrics" id="metrics"></p>
+  <p><b>Optimises for:</b> Keeping the Ledger page the Ledger page. One full-width "From your tools" card sits right under the summary line, before Net worth, because it is the "what should I do next" strip: you read the numbers, then the actions, then the history. Full width means each line has room for its sentence and amount without truncating, and it does not squeeze the three existing cards. Lines read in two columns, so seven modules cost four rows. Each line is a button that opens its tab.</p>
+  <p><b>Main cost:</b> Only one number per module, so no item names beyond Crafts and Market. It still takes about 118px of height from Recent activity (7 of 12 rows stay visible; see the measure above), and it shrinks as modules go off (two modules: one row).</p>
+  <p>Item names and amounts are illustrative. Use the toggles above the window to turn modules off; a module that is off also drops its tab in this mockup (an assumption, not yet decided). Hover a line for its hover state; the Sniper and Market lines have a tooltip with the extra detail.</p>
+</section>
+<script src="ledger.js"></script>
+<script src="variants.js"></script>
+<script>LT.start({ id: 'a', title: 'A: one card, a line per module', tools: LTV.a });</script>
+</body>
+</html>

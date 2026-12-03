@@ -59,6 +59,24 @@ const mockups = [
     done: true,
     chosen: 'Variant A (one column per sell way), 2026-12-03, AHL-129. Bags also joins the Ledger nav right of Market.',
   },
+  {
+    slug: 'ledger-tools',
+    created: '2026-12-03',
+    title: 'Goblinomics Ledger: module info, one card vs a card per module',
+    desc: 'The Goblinomics Ledger page with info from each module that is on: one "From your tools" card with a line per module, or one compact card per module. Both on the full page (Stone, 1100x640) with the new nav and toggles to turn modules off.',
+    tags: ['ledger', 'goblinomics', 'decided'],
+    done: true,
+    chosen: 'Variant A (one "From your tools" card, a line per module), 2026-12-03, AHL-105.',
+  },
+  {
+    slug: 'plan-invest',
+    created: '2026-12-03',
+    title: 'Goblinomics Plan: what to do with my gold',
+    desc: 'The Plan tab: invest an amount over 2 days or a week and get ranked buys, restocks and crafts that fit it, with a detail panel and empty states. Plus two options for the old Home chores: a To do line on the Ledger tools card, or a Chores section in Plan.',
+    tags: ['plan', 'goblinomics', 'decided'],
+    done: true,
+    chosen: 'Plan page as mocked (Invest amount, Quick / Week, ranked buys, restocks and crafts); chores as option A, a To do line on the Ledger tools card. 2026-12-03, AHL-105.',
+  },
 ];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 document.getElementById('cards').innerHTML = mockups.map(m => `

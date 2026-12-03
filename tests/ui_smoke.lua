@@ -1508,8 +1508,9 @@ end
 local function ringLit(sw)
   local gold = A.UI.Skin.C.gold
   if sw.portrait and sw.ring then
+    local rg = A.UI.Skin.RING_GOLD
     local r, g, b = sw.ring:GetVertexColor()
-    return r == gold[1] and g == gold[2] and b == gold[3]
+    return r == rg[1] and g == rg[2] and b == rg[3] and sw.ring.ahlGlow ~= nil and sw.ring.ahlGlow:IsShown()
   end
   for _, r in ipairs(sw._regions) do
     local c = r._color

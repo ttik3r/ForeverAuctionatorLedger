@@ -60,6 +60,7 @@ end
 -- row built 28 px tall elsewhere). Read through S.Compact; rows still go through S.RowH, which keeps them above the
 -- text height.
 S.COMPACT = { barH = 26, btnH = 22, gap = 3, rowH = 24 }
+S.RING_GOLD = { 1, 0.8, 0.45 } -- the portrait ring's tint while Goblinomics is on (S.GoblinSwitch)
 function S.Compact(key)
   local l = S.theme.compact
   local v = l and l[key]
@@ -1363,10 +1364,25 @@ function S.GoblinSwitch(parent, diameter)
   b.btex:SetTexture(UI.GOBLIN)
   b.tex = b.btex -- the head being drawn (the portrait's own texture while docked in the medallion)
   local halo, core = newRing(b), newRing(b)
-  -- The frame's own ring art in the mode's colour: desaturated and tinted `gold` on, the client's own colours off.
+  -- The frame's own ring art in the mode's colour. On: desaturated and tinted S.RING_GOLD, a warm gold with some blue in
+  -- it (pure `gold` has none, which turns the art's dark shading olive), with an additive copy of the art on top so the
+  -- ring reads bright. Off: the client's own colours.
   local function tintRing(t, on)
     if t.SetDesaturated then t:SetDesaturated(on and true or false) end
-    if on then t:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1) else t:SetVertexColor(1, 1, 1, 1) end
+    local g = S.RING_GOLD
+    if on then t:SetVertexColor(g[1], g[2], g[3], 1) else t:SetVertexColor(1, 1, 1, 1) end
+    local glow = t.ahlGlow
+    if on and not glow and t.GetParent then
+      glow = t:GetParent():CreateTexture(nil, "OVERLAY")
+      local atlas = t.GetAtlas and t:GetAtlas()
+      if atlas then glow:SetAtlas(atlas) else glow:SetTexture(t:GetTexture()); glow:SetTexCoord(t:GetTexCoord()) end
+      glow:SetAllPoints(t)
+      glow:SetBlendMode("ADD")
+      if glow.SetDesaturated then glow:SetDesaturated(true) end
+      glow:SetVertexColor(g[1], g[2], g[3], 0.45)
+      t.ahlGlow = glow
+    end
+    if glow then glow:SetShown(on and true or false) end
   end
   function b:Restyle()
     local on, hover = self.checked, self.hover
