@@ -262,7 +262,6 @@ if StaticPopupDialogs then
       local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
       local new, why = A.Tags.Rename(A.DB.Get(), data, box and box:GetText() or "")
       if not new then A.Print(why); return end
-      if A.UI and A.UI.state.tag == data then A.UI.state.tag = new end
       A.Data.Changed()
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,

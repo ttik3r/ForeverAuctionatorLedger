@@ -189,7 +189,7 @@ local function visitPasses(v, char, extra, ig)
   if char then if v.char ~= char then return false end
   elseif ig and v.char and Q.IsIgnored(v.char) then return false end
   if extra then
-    if extra.house and v.house ~= extra.house then return false end
+    if extra.realm and v.house and Q.RealmOf(v.house) ~= extra.realm then return false end
     if extra.ah and v.ah ~= extra.ah then return false end
   end
   return true
@@ -506,7 +506,7 @@ end
 -- Compute for the UI, cached per data version, filters, inventory stamp and hour (shared and read-only).
 function RS.Cached(db, range, char, now, extra)
   local key = table.concat({ "rs", tostring(type(range) == "table" and range.start or range), tostring(char),
-    tostring(extra and extra.search), tostring(extra and extra.house), tostring(extra and extra.ah),
+    tostring(extra and extra.search), tostring(extra and extra.realm), tostring(extra and extra.ah),
     tostring(extra and extra.tagMatch), tostring(A.Inventory.Stamp()), tostring(math.floor(now / 3600)) }, "|")
   return A.Data.Memo(db, key, function() return RS.Compute(db, range, char, now, extra) end)
 end

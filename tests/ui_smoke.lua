@@ -534,12 +534,25 @@ check(visibleTexts():find("Net worth", 1, true) and visibleTexts():find("ITEMS",
 mv:Select(A.Market.WALLET_KEY); tickSeconds(0.3)
 do
   local fe = openMenu(view.filters, "Filters (wallet)")
-  click(menuEntry(fe, "Aldric-Stormrage"), "filter one character")
+  click(menuEntry(fe, "Aldric-Normal"), "filter one character")
   tickSeconds(0.3); checkNoErrors("wallet one character")
   check(#A.Wallet.Chars(A.DB.Get(), A.UI.state.char) == 1, "wallet per character should cover one character")
   fe = openMenu(view.filters, "Filters (wallet again)")
   click(menuEntry(fe, "All characters"), "filter all characters")
   tickSeconds(0.3)
+  -- Filters hold characters and auction houses only, and only the current realm's characters: a record on another
+  -- realm (ruleset) lists no character and counts nowhere
+  local db = A.DB.Get()
+  local before = A.Query.Totals(db, "all", nil, time(), A.UI.Extra()).gross
+  db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = time() - 60, itemName = "Other realm item", qty = 1, gross = 99999,
+    cut = 0, depositBack = 0, char = "Grisk-PvP", house = "PvP-Horde", ah = "faction" }
+  A.Data.Changed(); tickSeconds(0.2)
+  fe = openMenu(view.filters, "Filters (realm)")
+  check(menuEntry(fe, "Aldric-Normal") and not menuEntry(fe, "Grisk-PvP"), "Filters should list only the current realm's characters")
+  check(not menuEntry(fe, "All items") and not menuEntry(fe, "All realms"), "Filters should hold characters and auction houses only")
+  if PG.menu then PG.menu:Hide() end
+  check(A.Query.Totals(db, "all", nil, time(), A.UI.Extra()).gross == before, "a record on another realm should not count")
+  table.remove(db.sales); A.Data.Changed(); tickSeconds(0.2)
 end
 -- time filters: 1d, 7d and All are buttons; the More menu has no title row and lists the rest shortest first
 check(visibleButton("1d") and visibleButton("7d") and visibleButton("All") and not visibleButton("90d"), "range buttons should be 1d, 7d, All")
@@ -1051,28 +1064,17 @@ if irow then
       check(A.Tags.Has(db, "Smoke tag", { itemID = d.itemID, itemName = d.itemName }), "menu click did not tag the item")
     end
     if PG.menu then PG.menu:Hide() end
-    local all = #ilist.rows
-    local fe = openMenu(view.filters, "Filters (tag)")
-    click(menuEntry(fe, "Smoke tag"), "filter by tag")
-    tickSeconds(0.3); checkNoErrors("tag filter")
-    check(A.UI.state.tag == "Smoke tag" and #ilist.rows == 1 and ilist.rows[1].itemName == d.itemName,
-      "tag filter should leave only the tagged item on the Items page (" .. #ilist.rows .. " of " .. all .. ")")
-    check(view.filters:GetText() == "Filters (1)", "Filters button should count the tag")
     click(view.pages.stats.rows.tags, "stats Tags section")
     tickSeconds(0.3); checkNoErrors("stats tags")
     check(visibleTexts():find("Smoke tag", 1, true), "Stats tags section does not list the tag")
     goItems()
-    fe = openMenu(view.filters, "Filters (tag clear)")
-    click(menuEntry(fe, "All items"), "clear tag filter")
-    check(A.UI.state.tag == nil and #ilist.rows == all, "clearing the tag filter should restore the rows")
     -- popups: new tag with an item, rename, delete
     local function box(text) return { editBox = { GetText = function() return text end } } end
     local item = { itemID = d.itemID, itemName = d.itemName }
     StaticPopupDialogs["AHLEDGER_NEW_TAG"].OnAccept(box("Popup tag"), item)
     check(A.Tags.Find(db, "Popup tag") and A.Tags.Has(db, "Popup tag", item), "new tag popup did not create and tag")
-    A.UI.state.tag = "Popup tag"
     StaticPopupDialogs["AHLEDGER_RENAME_TAG"].OnAccept(box("Renamed tag"), "Popup tag")
-    check(A.Tags.Find(db, "Renamed tag") and not A.Tags.Find(db, "Popup tag") and A.UI.state.tag == "Renamed tag", "rename popup did not rename")
+    check(A.Tags.Find(db, "Renamed tag") and not A.Tags.Find(db, "Popup tag"), "rename popup did not rename")
     click(view.gear, "cog (tags)"); tickSeconds(0.2)
     click(view.pages.settings.rows.tags, "settings Tags"); tickSeconds(0.3); checkNoErrors("settings tags")
     check(visibleTexts():find("Renamed tag", 1, true), "settings Tags section does not list the tag")
@@ -1080,7 +1082,6 @@ if irow then
     StaticPopupDialogs["AHLEDGER_DELETE_TAG"].OnAccept(nil, "Renamed tag")
     check(not A.Tags.Find(db, "Renamed tag"), "delete popup did not delete")
     tickSeconds(0.3); checkNoErrors("tag popups")
-    check(A.UI.state.tag == nil or A.UI.TagMatcher() == nil, "filter on a deleted tag should clear itself")
     A.Tags.Delete(db, "Smoke tag"); A.Data.Changed(); tickSeconds(0.2)
   end
   click(irow, "items row"); check(view.page == "market", "items row click did not open Market")

@@ -3,7 +3,7 @@ local A = AHLedger
 local UI = {}
 A.UI = UI
 
-UI.state = { char = nil, house = nil, tag = nil }   -- filters shared by every page; range lives in settings
+UI.state = { char = nil, ah = nil }   -- filters shared by every page; range lives in settings, the realm is the current one
 
 local logged = {}
 function UI.LogOnce(key, msg)
@@ -60,14 +60,8 @@ end
 
 function UI.SetRange(key) UI.Settings().range = key end
 
--- Predicate for the tag filter (nil without one); a tag that no longer exists clears the filter.
-function UI.TagMatcher()
-  local tag = UI.state.tag
-  if not tag then return nil end
-  local m = A.Tags.Matcher(A.DB.Get(), tag)
-  if not m then UI.state.tag = nil end
-  return m
-end
+-- The Query filter every page uses: the current realm (Forever's ruleset), and the auction house picked in Filters.
+function UI.Extra() return { realm = A.Util.Ruleset(), ah = UI.state.ah } end
 
 -- Context menu at owner (modern MenuUtil). gen(owner, root) adds entries with root:CreateRadio,
 -- CreateButton, CreateTitle, CreateDivider.

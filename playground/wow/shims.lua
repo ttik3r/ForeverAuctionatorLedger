@@ -149,7 +149,7 @@ ChatFrame1 = DEFAULT_CHAT_FRAME
 
 -- ## misc client globals
 GetLocale = function() return "enUS" end
-GetRealmName = function() return "Stormrage" end
+GetRealmName = function() return "Normal" end
 UnitName = function() return "Aldric" end
 UnitFactionGroup = function() return "Alliance" end
 GetMoney = function() return 5200000 end

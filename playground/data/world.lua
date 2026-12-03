@@ -8,7 +8,7 @@ local D = PG.data
 local DAY, HOUR = 86400, 3600
 
 local MAIN = D.CHARS
-local ALTS = { "Cassiel-Stormrage", "Dunmar-Stormrage", "Elowen-Stormrage" }
+local ALTS = { "Cassiel-Normal", "Dunmar-Normal", "Elowen-Normal" }
 D.ALTS = ALTS
 
 -- ## client mocks the extra pages read -----------------------------------------------------------
@@ -170,17 +170,19 @@ function D.extend(db, c)
   for _, p in ipairs(plist) do
     if xr() < 0.32 then p.char = altPick() end
     postChar[p.id] = p.char
-    p.ah = p.house == "Stormrage-Neutral" and "blackwater" or "faction"
+    p.ah = p.ah or "faction"
     nameToId[p.itemName] = p.itemID
   end
+  local postAh = {}
+  for _, p in ipairs(plist) do postAh[p.id] = p.ah end
   for _, s in ipairs(db.sales) do
     s.char = postChar[s.postingId] or s.char
-    s.ah = s.house == "Stormrage-Neutral" and "blackwater" or "faction"
+    s.ah = postAh[s.postingId] or "faction"
     if s.ah == "blackwater" then s.cut = math.floor(s.gross * 0.15 + 0.5) end
   end
   for _, f in ipairs(db.failures) do
     f.char = postChar[f.postingId] or f.char
-    f.ah = f.house == "Stormrage-Neutral" and "blackwater" or "faction"
+    f.ah = postAh[f.postingId] or "faction"
   end
   for _, p in ipairs(db.purchases) do
     if xr() < 0.28 then p.char = altPick() end
@@ -209,7 +211,7 @@ function D.extend(db, c)
     o = o or {}
     local base = hp(it, ago)
     local bw = xr() >= 0.86
-    local house = bw and "Stormrage-Neutral" or "Stormrage-Alliance"
+    local house = "Normal-Alliance"
     local unit = math.max(1, math.floor(base * (bw and 1.04 + xr() * 0.14 or 1) * (0.94 + xr() * 0.18)))
     local stack = it.base > 60000 and 1 or it.base > 5000 and pick({ 1, 2, 3 }) or pick({ 5, 10, 20 })
     stack = o.stack or stack
@@ -272,7 +274,7 @@ function D.extend(db, c)
           profit = math.floor(mkt * 0.95 - unit), cut = 0.05, ah = "faction", unit = unit }
       end
       local t = ago == 0 and NOW - xr() * 3600 * (k == 1 and 3 or 7) or NOW - ago * DAY - xr() * 14 * HOUR
-      db.purchases[#db.purchases + 1] = stamp(rec, t, "Stormrage-Alliance")
+      db.purchases[#db.purchases + 1] = stamp(rec, t, "Normal-Alliance")
     end
   end
   -- a few quick sales (and the stock bought for them earlier) in the last hours: Today and the session show sales
@@ -282,7 +284,7 @@ function D.extend(db, c)
     local mkt = hp(it, 4)
     local unit = math.floor(mkt * (0.8 + xr() * 0.1))
     db.purchases[#db.purchases + 1] = stamp({ itemName = it.name, itemID = it.id, link = linkOf(it), qty = 10, price = unit * 10,
-      unit = unit, seller = pick(D.BUYERS), char = MAIN[1] }, NOW - (3 + k) * DAY - xr() * 6 * HOUR, "Stormrage-Alliance")
+      unit = unit, seller = pick(D.BUYERS), char = MAIN[1] }, NOW - (3 + k) * DAY - xr() * 6 * HOUR, "Normal-Alliance")
     addPosting(it, 0, t, { force = true, stack = 5 })
   end
   table.sort(db.sales, function(a, b) return a.t < b.t end)
@@ -314,19 +316,19 @@ function D.extend(db, c)
     end
     for _ = 1, between(3, 8) do
       db.other[#db.other + 1] = stamp({ char = char, kind = "loot", amount = between(12, 950), source = spick(MOBS) },
-        startT + sr() * span, "Stormrage-Alliance")
+        startT + sr() * span, "Normal-Alliance")
     end
     for _ = 1, between(0, 3) do
       db.other[#db.other + 1] = stamp({ char = char, kind = "quest", amount = between(40, 950) * 10 + between(0, 99), source = spick(QUESTS) },
-        startT + sr() * span, "Stormrage-Alliance")
+        startT + sr() * span, "Normal-Alliance")
     end
     if sr() < 0.7 then
       db.other[#db.other + 1] = stamp({ char = char, kind = "vendor", amount = between(60, 2800), source = "Ruined Leather Scraps \195\151 " .. between(5, 40) },
-        startT + sr() * span, "Stormrage-Alliance")
+        startT + sr() * span, "Normal-Alliance")
     end
     if sr() < 0.55 then
       db.other[#db.other + 1] = stamp({ char = char, kind = "repair", amount = -between(250, 2800), source = "Repair" },
-        stopT - sr() * 120, "Stormrage-Alliance")
+        stopT - sr() * 120, "Normal-Alliance")
     end
     return s
   end
@@ -351,7 +353,7 @@ function D.extend(db, c)
   local FLIGHTS = { "Ironforge, Dun Morogh", "Menethil Harbor, Wetlands", "Southshore, Hillsbrad", "Gadgetzan, Tanaris", "Everlook, Winterspring" }
   local TRAINING = { "Artisan Alchemy", "Journeyman Mining", "Heavy Leather", "Expert Tailoring", "Mountain Silversage lore", "Apprentice Cooking" }
   local PLAYERS = { "Tharok", "Mirelle", "Gorund", "Ysolda", "Pippin", "Kaelen" }
-  local function addOther(r, t) db.other[#db.other + 1] = stamp(r, t, "Stormrage-Alliance") end
+  local function addOther(r, t) db.other[#db.other + 1] = stamp(r, t, "Normal-Alliance") end
   local ALLCH = { MAIN[1], MAIN[2], ALTS[1], ALTS[2], ALTS[3] }
   local function bare(ch) return (ch:gsub("%-.*$", "")) end
   for _ = 1, 150 do

@@ -228,7 +228,7 @@ end
 
 local function passes(rec, extra)
   if not extra or not rec then return true end
-  if extra.house and rec.house ~= extra.house then return false end
+  if extra.realm and rec.house and Q.RealmOf(rec.house) ~= extra.realm then return false end
   if extra.tagMatch and not extra.tagMatch(rec) then return false end
   if extra.search and extra.search ~= "" and
     not (rec.itemName or ""):lower():find(extra.search:lower(), 1, true) then return false end
@@ -238,7 +238,7 @@ end
 -- Flips, open positions and a summary.
 --   range  key or { start, stop } as Query.Filter; flips are the ones SOLD in the range
 --   char   nil = every character; else flips sold by it and positions bought by it
---   opts   { sameChar = bool (default: settings.flipsSameChar), extra = Query filter table (house, tagMatch,
+--   opts   { sameChar = bool (default: settings.flipsSameChar), extra = Query filter table (realm, tagMatch,
 --            search), valueOf = fn(itemID) -> copper per unit (tests) }
 -- flips: newest sale first. open: oldest first, { itemID, itemName, link, qty, buyUnit, deposits, cost, t, age,
 -- char, value (unit, nil unknown), unrealised (nil unknown) }.

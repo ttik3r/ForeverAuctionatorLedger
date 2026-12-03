@@ -329,19 +329,30 @@ do -- events add up to the totals; every grouping does too
   eq(csv:find(",Sold,Swiftthistle,3,830,2368,Jandro%-Realm$") ~= nil, true, "activity csv row")
   eq(Q.GroupCSV(bt):find("^Group,Events,In,Out,Net\nSold,3,"), 1, "group csv")
 end
--- search, house, postings
+-- search, realm, postings
 eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { search = "silk" }), 3, "search events")
 eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { search = "zzz" }), 0, "search none")
 T = Q.Totals(AHLEDGER_DB, "all", nil, NOW, { search = "swift" })
 eq(T.gross, 2490, "search totals gross"); eq(T.depositPaid, 2, "search totals deposit")
-eq(#Q.Houses(AHLEDGER_DB), 2, "houses"); eq(Q.Houses(AHLEDGER_DB)[1], "Realm-Alliance", "houses sorted")
-T = Q.Totals(AHLEDGER_DB, "all", nil, NOW, { house = "Realm-Horde" })
-eq(T.depositPaid, 4, "house filter"); eq(T.gross, 0, "house filter gross")
+eq(Q.RealmOf("Normal-Alliance"), "Normal", "realm of house"); eq(Q.RealmOf("RPPvP-Horde"), "RPPvP", "realm of house rp-pvp")
+eq(Q.RealmOf(nil), nil, "realm of no house")
+do -- realm scope: records on another realm drop out with their characters; records without a house stay
+  local rdb = { sales = {
+    { id = 1, t = NOW - 60, itemName = "A", qty = 1, gross = 100, cut = 5, depositBack = 0, char = "Ann-Normal", house = "Normal-Alliance" },
+    { id = 2, t = NOW - 60, itemName = "B", qty = 1, gross = 200, cut = 10, depositBack = 0, char = "Bo-Normal", house = "Normal-Horde" },
+    { id = 3, t = NOW - 60, itemName = "C", qty = 1, gross = 400, cut = 20, depositBack = 0, char = "Cy-PvP", house = "PvP-Horde" },
+    { id = 4, t = NOW - 60, itemName = "D", qty = 1, gross = 800, cut = 40, depositBack = 0, char = "Di-Normal" },
+  }, purchases = {}, failures = {}, postings = {} }
+  eq(Q.Totals(rdb, "all", nil, NOW, { realm = "Normal" }).gross, 1100, "realm filter: both factions and houseless records")
+  eq(Q.Totals(rdb, "all", nil, NOW, { realm = "PvP" }).gross, 1200, "realm filter: the other realm's records")
+  eq(#Q.Activity(rdb, "all", nil, NOW, { realm = "Normal" }), 3, "realm filter events")
+  eq(table.concat(Q.Chars(rdb, "Normal"), ","), "Ann-Normal,Bo-Normal,Di-Normal", "chars on the realm")
+  eq(table.concat(Q.Chars(rdb, "PvP"), ","), "Cy-PvP,Di-Normal", "chars on another realm (houseless records stay)")
+end
 local posted = Q.FilterKinds(Q.Activity(AHLEDGER_DB, "all", nil, NOW), { posted = true })
 eq(#posted, 4, "posting events (pending left out)"); eq(posted[1].itemName, "Swiftthistle", "posting newest first")
 eq(posted[1].out, 2, "posting deposit"); eq(posted[1].amount, -2, "posting amount")
 eq(#Q.Activity(AHLEDGER_DB, "7d", "Other-Realm", NOW), 2, "events char/range")
-eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { house = "Realm-Horde" }), 1, "events house")
 eq(Q.Chars(AHLEDGER_DB)[1], "Jandro-Realm", "chars still sorted")
 eq(Q.RangeStart("1d", NOW), NOW - D, "1d covers the last 24 hours")
 eq(Q.RangeStart("90d", NOW), NOW - 90 * D, "90d")
