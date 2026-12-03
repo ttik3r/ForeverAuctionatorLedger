@@ -152,7 +152,7 @@ function UI.CreateMarketView(parent, ctx)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
 
   -- The block under the list: the group buttons, the category dropdown on a line of its own (full width, names
-  -- the chosen category), then the Owned and Sold before checks.
+  -- the chosen category), then the Owned and Sold before checks on one line (the pane widens to fit them).
   local block = CreateFrame("Frame", nil, left)
   block:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 8, 8)
   block:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 8)
@@ -168,8 +168,13 @@ function UI.CreateMarketView(parent, ctx)
   end)
   local groupFlow = S.Flow(block, { gap = 4, wrap = true })
   groupFlow:Set({ { b = newBtn }, { b = renBtn }, { b = delBtn } })
-  local checkFlow = S.Flow(block, { gap = 8, wrap = true })
+  local CHECK_GAP = 8
+  local checkFlow = S.Flow(block, { gap = CHECK_GAP, wrap = true })
   checkFlow:Set({ { b = ownedCheck }, { b = soldCheck } })
+  -- The filters pane's width: FILTERS_W, wider when the text size needs it for both checks on one line.
+  local function filtersW()
+    return math.max(FILTERS_W, math.ceil(ownedCheck:GetWidth() + CHECK_GAP + soldCheck:GetWidth()) + 16)
+  end
   mv.buttons = { new = newBtn, rename = renBtn, delete = delBtn, category = catBtn, owned = ownedCheck, sold = soldCheck }
   local function hintOn(b, title, text)
     b:HookScript("OnEnter", function(self)
@@ -340,15 +345,17 @@ function UI.CreateMarketView(parent, ctx)
     local w = f:GetWidth() or 0
     if w <= 0 then return end
     local pro = A.Mode.Pro()
+    local fw = filtersW()
     local layout = "ledger"
-    if pro then layout = w >= FILTERS_W + MIN_RESULTS + MIN_DETAIL + 2 * GAP and "wide" or "narrow" end
+    if pro then layout = w >= fw + MIN_RESULTS + MIN_DETAIL + 2 * GAP and "wide" or "narrow" end
     local resW
     if layout == "ledger" then resW = LEFT_W
-    elseif layout == "wide" then resW = math.min(460, math.max(MIN_RESULTS, w - FILTERS_W - MIN_DETAIL - 2 * GAP))
+    elseif layout == "wide" then resW = math.min(460, math.max(MIN_RESULTS, w - fw - MIN_DETAIL - 2 * GAP))
     else resW = math.min(460, math.max(300, math.floor(w * 0.46))) end
     self.layout = layout
+    left:SetWidth(fw)
     left:SetShown(layout == "wide")
-    local x = layout == "wide" and (FILTERS_W + GAP) or 0
+    local x = layout == "wide" and (fw + GAP) or 0
     local rf = res.frame
     rf:ClearAllPoints()
     rf:SetPoint("TOPLEFT", f, "TOPLEFT", x, 0)
