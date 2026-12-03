@@ -3633,7 +3633,7 @@ do
   -- category and quick filters
   local all = #items()
   local ce = openMenu(mv.buttons.category, "Category dropdown")
-  check(ce[1] and ce[1].txt:GetText() == "All categories", "Category should open with a choice, not a title")
+  check(ce[1] and ce[1].txt:GetText() == "All Categories", "Category should open with a choice, not a title")
   check(PG.menu:GetBottom() >= 0 and PG.menu:GetTop() <= UIParent:GetHeight(), "Category menu must stay on-screen")
   click(menuEntry(ce, "Consumables"), "Consumables category"); tickSeconds(0.2)
   local cons = items()

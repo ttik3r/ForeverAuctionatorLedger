@@ -159,7 +159,7 @@ function UI.CreateMarketView(parent, ctx)
   local newBtn = S.FitWidth(S.Button(block, "New", 40, nil, function() mv:NewGroup() end), 40, 14)
   local renBtn = S.FitWidth(S.Button(block, "Rename", 50, nil, function() mv:RenameGroup() end), 50, 14)
   local delBtn = S.FitWidth(S.Button(block, "Delete", 46, nil, function() mv:DeleteGroup() end), 46, 14)
-  local catBtn = S.Button(block, "All categories v", 80, nil, function(self) mv:CategoryMenu(self) end)
+  local catBtn = S.Button(block, "All Categories", 80, nil, function(self) mv:CategoryMenu(self) end)
   local ownedCheck = S.Check(block, "Owned", function(self)
     self:SetChecked(not self:GetChecked()); mv:SetFilter("fOwned", self:GetChecked())
   end)
@@ -200,7 +200,7 @@ function UI.CreateMarketView(parent, ctx)
     searchBox:SetHeight(sh)
     groupsLabel:ClearAllPoints()
     groupsLabel:SetPoint("TOPLEFT", left, "TOPLEFT", 10, -(8 + sh + 10))
-    catBtn:SetLabel((categoryLabel() or "All categories") .. " v")
+    catBtn:SetLabel(categoryLabel() or "All Categories")
     renBtn:SetEnabled(self:EditableGroup() ~= nil)
     delBtn:SetEnabled(self:EditableGroup() ~= nil)
     local gap = 6
@@ -283,7 +283,7 @@ function UI.CreateMarketView(parent, ctx)
   -- ## Menus -----------------------------------------------------------------------
   function mv:CategoryMenu(owner)
     UI.OpenMenu(owner, function(_, root)
-      root:CreateRadio("All categories", function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
+      root:CreateRadio("All Categories", function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
       for _, c in ipairs(R.CATEGORIES) do
         root:CreateRadio(c[2], function() return self.cat == c[1] end, function() self:SetFilter("cat", c[1]) end)
       end
@@ -303,7 +303,7 @@ function UI.CreateMarketView(parent, ctx)
         root:CreateButton("Delete group...", function() self:DeleteGroup() end)
       end
       root:CreateDivider()
-      root:CreateRadio("All categories", function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
+      root:CreateRadio("All Categories", function() return self.cat == nil end, function() self:SetFilter("cat", nil) end)
       for _, c in ipairs(R.CATEGORIES) do
         root:CreateRadio(c[2], function() return self.cat == c[1] end, function() self:SetFilter("cat", c[1]) end)
       end
