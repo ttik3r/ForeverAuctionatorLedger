@@ -1355,20 +1355,31 @@ do
   dp:SetMode("restock"); checkNoErrors("vendor large text end")
 end
 
--- Title bar: [logo/portrait] [goblin switch] ...title... [cog] [close]. The switch starts right of the logo (outside the
--- portrait ring), the title text lies between the switch and the cog, the cog is left of close.
+-- The goblin ring is lit (a visible ring segment in the gold token) only while Goblinomics is on.
+local function ringLit(sw)
+  local gold = A.UI.Skin.C.gold
+  for _, r in ipairs(sw._regions) do
+    local c = r._color
+    if r:GetObjectType() == "Line" and r:IsShown() and c and c[1] == gold[1] and c[2] == gold[2] and c[3] == gold[3] then return true end
+  end
+  return false
+end
+
+-- Title bar: [logo = goblin switch] ...title... [cog] [close]. The goblin is the logo (the medallion, or the circle in the
+-- flat bar; no second one beside it), the title text lies between it and the cog, the cog is left of close.
 local function titleBarChecks(win, where)
   local close = (win.flatChrome and win.flatChrome.close:IsShown() and win.flatChrome.close) or win.CloseButton
   local g, sw = win.gear, win.gob
-  local logoR = (win.flatChrome and win.flatChrome.close:IsShown() and win.flatChrome.logo:GetRight()) or (win:GetLeft() + 56)
   local swL, swR, gL = sw:GetLeft(), sw:GetLeft() + sw:GetWidth(), g:GetLeft()
-  check(swL >= logoR + 3, string.format("title bar %s: the switch (%.0f) is not right of the logo (%.0f)", where, swL, logoR))
-  check(g:GetParent() == win and g:IsShown() and gL + g:GetWidth() <= close:GetLeft() + 1 and gL >= swR, "title bar " .. where .. ": the cog is not left of close and right of the switch")
+  check(sw:GetParent() == win and sw:IsShown() and sw.tex:GetTexture() == A.UI.GOBLIN and not sw.tex:IsDesaturated(), "title bar " .. where .. ": the logo is not the goblin in colour")
+  check(not (win.flatChrome and win.flatChrome.logo), "title bar " .. where .. ": a second logo beside the goblin")
+  check(swL <= win:GetLeft() + 12 and swR > win:GetLeft() + 16, string.format("title bar %s: the goblin logo (%.0f..%.0f) is not at the left edge", where, swL, swR))
+  check(g:GetParent() == win and g:IsShown() and gL + g:GetWidth() <= close:GetLeft() + 1 and gL >= swR, "title bar " .. where .. ": the cog is not left of close and right of the logo")
   local ts = win.titleFS
   local tw = ts:GetText() ~= "" and ts:GetStringWidth() or 0
   local host = win.plaque and win.plaque:IsShown() and win or win.TitleContainer or win
   local tl = win.titleFlat and ts:GetLeft() or (host:GetLeft() + host:GetWidth() / 2 - tw / 2)
-  check(tw == 0 or (tl >= swR - 1 and tl + tw <= gL + 1), string.format("title bar %s: the title (%.0f..%.0f) is not between the switch (%.0f) and the cog (%.0f)", where, tl, tl + tw, swR, gL))
+  check(tw == 0 or (tl >= swR - 1 and tl + tw <= gL + 1), string.format("title bar %s: the title (%.0f..%.0f) is not between the logo (%.0f) and the cog (%.0f)", where, tl, tl + tw, swR, gL))
 end
 
 -- Plan mode (AHL-81), shown as Home: ranked actions within gold, bag slots and minutes; read-only, a row click goes to the item
@@ -2992,7 +3003,10 @@ do
         end
         local nav = rect(pro and view.tradeTabs.plan:GetParent() or view.tabs.ledger:GetParent())
         local gob = rect(view.gob)
-        check(gob and gob[2] >= nav[4] - 1, "workspace toggle should be above the navigation: " .. where)
+        for _, f in ipairs(frames) do
+          local r = rect(f)
+          check(not (gob and r and overlaps(gob, r)), "the goblin logo covers " .. tostring(textOf(f) or "a button") .. ": " .. where)
+        end
         for i, f in ipairs(frames) do
           local r = rect(f)
           check(r and r[1] >= nav[1] - 1 and r[3] <= nav[3] + 1, "nav " .. where .. ": " .. tostring(textOf(f) or "a button") .. " leaves the nav")
@@ -3002,7 +3016,7 @@ do
           end
         end
         check(view.gob:GetChecked() == pro, "nav switch state " .. where)
-        check(view.gob.tex:IsDesaturated() == not pro, "nav switch icon look " .. where .. ": colour only while Goblinomics is on")
+        check(not view.gob.tex:IsDesaturated() and ringLit(view.gob) == pro, "goblin ring " .. where .. ": lit only while Goblinomics is on, the goblin always in colour")
       end
     end
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24)

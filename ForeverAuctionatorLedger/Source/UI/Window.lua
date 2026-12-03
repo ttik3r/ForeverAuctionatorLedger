@@ -37,7 +37,7 @@ local function setTitle(f, text)
   fitTitle(f)
 end
 
--- The title must fit between the Goblinomics switch (left, right of the logo/portrait) and the cog (right): the title
+-- The title must fit between the logo (the Goblinomics switch, left) and the cog (right): the title
 -- text is the longest of the full title, the title without the addon name and the page name alone that fits (centered
 -- plaque: twice the smaller side room around its centre; flat title: from its left edge to the cog), or none at all.
 function fitTitle(f)
@@ -50,7 +50,7 @@ function fitTitle(f)
   local gob, gear = f.gob, f.gear
   local fl, gearL = f:GetLeft(), gear and gear:GetLeft()
   if not fl or not gearL then return end
-  local gobR = gob and gob:GetLeft() and gob:GetLeft() + gob:GetWidth() or fl
+  local gobR = gob and gob:GetLeft() and gob:GetLeft() + gob:GetWidth() or fl -- the logo's right edge
   local host = (not plaque and not flat and f.TitleContainer) or f
   local center = (host:GetLeft() or fl) + host:GetWidth() / 2
   local room
@@ -68,9 +68,10 @@ function fitTitle(f)
   if plaque then plaque:SetWidth(math.max(1, math.min(plaque:GetWidth(), room))) end
 end
 
--- The title bar holds the Goblinomics switch at the left (right of the portrait, or between the logo and the flat
--- title) and, at the right, the settings cog left of close, so the nav row is left to the tabs and range buttons. Runs
--- at build, after a skin change and on every mode switch (the window keeps its size).
+-- The logo is the Goblinomics switch: the portrait medallion (portrait skins), the circle at the left of the flat
+-- title bar, or a small one at the left of a plain title bar. The title starts after it. At the right, the settings
+-- cog sits left of close, so the nav row is left to the tabs and range buttons. Runs at build, after a skin change and
+-- on every mode switch (the window keeps its size).
 local PORTRAIT_RIGHT = 56 -- the medallion's right edge, from the window's left edge
 local function dock(f)
   local gob = f.gob
@@ -87,11 +88,17 @@ local function dock(f)
   gob:SetFrameLevel(lvl + 5)
   gob:ClearAllPoints()
   if flat then
-    gob:SetPoint("LEFT", fc.logo, "RIGHT", 6, 0)
+    gob:SetDiameter(20)
+    gob:SetPoint("LEFT", fc.bar, "LEFT", 6, 0)
     f.flatTitle:ClearAllPoints()
     f.flatTitle:SetPoint("LEFT", gob, "RIGHT", 6, 0)
+  elseif UI.Skin.theme.chrome.portrait then
+    gob:SetDiameter(56, true)
+    if f.PortraitContainer then gob:SetPoint("CENTER", f.PortraitContainer, "CENTER", 0, 0)
+    else gob:SetPoint("CENTER", f, "TOPLEFT", 24, -22) end
   else
-    gob:SetPoint("LEFT", f, "TOPLEFT", UI.Skin.theme.chrome.portrait and PORTRAIT_RIGHT + 5 or 10, -12)
+    gob:SetDiameter(22)
+    gob:SetPoint("LEFT", f, "TOPLEFT", 10, -12)
   end
   local gear = f.gear
   if gear then

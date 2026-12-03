@@ -7,7 +7,7 @@
 ## Category: Auctions
 ## OptionalDeps: Journalator, Mastercraft, MastercraftForever, Mastercraft-Forever
 ## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
-## IconTexture: Interface\Icons\INV_Misc_Coin_01
+## IconTexture: Interface\AddOns\ForeverAuctionatorLedger\Media\Goblinomics
 
 Source/Core/Init.lua
 Source/Core/Util.lua
