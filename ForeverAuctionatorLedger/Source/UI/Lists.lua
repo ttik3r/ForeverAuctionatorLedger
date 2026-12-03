@@ -17,6 +17,15 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- badge(row) -> kind key, values(row) -> numbers, value(row) -> 0..1 (bar),
 -- button: label(row) -> text (nil hides it), click(row, button), enabled(row) -> bool;
 -- edit: value(row) -> text, commit(row, text) after Enter or focus loss, placeholder.
+-- A bar cell: the percentage takes the width it needs at this text size (34 px at the stock size), the bar (56 px at
+-- most) what is left of the cell.
+local function fitBar(cell)
+  local fs = cell.fs
+  local tw = math.max(34, math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) + 2)
+  fs:SetWidth(tw)
+  cell.bar:SetWidth(math.max(0, math.min(56, (cell.frame:GetWidth() or 0) - tw - 4)))
+end
+
 local function relayout(list, row)
   if not row.cells then return end
   local h = list.rowH
@@ -28,6 +37,7 @@ local function relayout(list, row)
     cell.frame:SetPoint("LEFT", row, "LEFT", x + (col.align == "RIGHT" and 0 or PAD / 2), 0)
     cell.frame:SetSize(math.max(0, w - (col.align == "RIGHT" and 0 or PAD / 2)), h)
     if cell.icon then cell.icon:SetSize(h - 8, h - 8) end
+    if cell.bar then fitBar(cell) end
     if cell.spark then cell.spark:SetHeight(h - 10) end
     if cell.btn then cell.btn:SetHeight(math.min(22, h - 2)) end
     if cell.edit then cell.edit:SetHeight(math.min(cell.edit._skinH or 24, h - 2)) end
@@ -53,10 +63,10 @@ local function makeCell(list, row, col)
     cell.spark:SetPoint("LEFT", f, "LEFT", 0, 0)
   elseif kind == "bar" then
     cell.bar = S.Bar(f, 56, 6)
-    cell.bar:SetPoint("LEFT", f, "LEFT", 0, 0)
     cell.fs = S.Text(f, S.FONT_SMALL, "RIGHT")
     cell.fs:SetPoint("RIGHT", f, "RIGHT", 0, 0)
     cell.fs:SetWidth(34)
+    cell.bar:SetPoint("LEFT", f, "LEFT", 0, 0)
   elseif kind == "button" then
     cell.btn = S.Button(f, "", 60, math.min(22, list.rowH - 2), function(b)
       if row.data and col.click then col.click(row.data, b) end
@@ -108,6 +118,7 @@ local function fillCell(cell, col, data)
     cell.bar:SetShown(v ~= nil)
     if v then cell.bar:SetValue(v) end
     cell.fs:SetText(v and string.format("%.0f%%", v * 100) or S.Color("-", "dim"))
+    fitBar(cell)
   else
     cell.fs:SetText(col.text(data) or "")
   end
@@ -364,7 +375,9 @@ function UI.CreateList(parent, columns, opts)
   list.scrollBox = scrollBox
 
   local empty = S.Text(f, S.FONT_DISABLE, "CENTER")
-  empty:SetPoint("CENTER", scrollBox, "CENTER")
+  empty:SetPoint("LEFT", scrollBox, "LEFT", 12, 0) -- a long message wraps inside the list instead of running past its edges
+  empty:SetPoint("RIGHT", scrollBox, "RIGHT", -12, 0)
+  empty:SetWordWrap(true)
   empty:SetText(opts.emptyText or "No records for this filter")
   empty:Hide()
   list.empty = empty

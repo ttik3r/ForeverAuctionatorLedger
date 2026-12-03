@@ -1573,6 +1573,10 @@ do
         local hint = box(dp.info)
         check(within(hint, page), "home " .. where .. ": the hint line leaves the page")
         for i, tr in ipairs(items) do check(apart(tr, hint), "home " .. where .. ": tile " .. i .. " overlaps the hint line") end
+        check(hint[1] - page[1] >= 6, "home " .. where .. ": the hint line is flush against the page's left border")
+        for i, t in ipairs(dp.homeTiles) do
+          check(math.ceil(t.value:GetUnboundedStringWidth()) <= items[i][3] - 20 + 1, "home " .. where .. ": tile " .. i .. " cuts its value (" .. t.value:GetText() .. ")")
+        end
         for name, f in pairs(parts) do
           check(within(box(f), page), "home " .. where .. ": the " .. name .. " leaves the page")
           for i, tr in ipairs(items) do check(apart(tr, box(f)), "home " .. where .. ": tile " .. i .. " overlaps the " .. name) end
@@ -1612,6 +1616,16 @@ do
         for i = 1, #lrow do
           check(within(lrow[i], box(lp.frame)), "ledger " .. where .. ": tile " .. i .. " leaves the page")
           if i > 1 then check(apart(lrow[i - 1], lrow[i]), "ledger " .. where .. ": tiles overlap") end
+        end
+        -- the profit curve's title never runs into its total; a tile row that fits gives every tile its value's width
+        local cp = lp.panels[2]
+        if (cp.total:GetText() or "") ~= "" then
+          check(box(cp.title)[3] <= box(cp.total)[1] + 1, "ledger " .. where .. ": the profit curve title runs into its total")
+        end
+        local need, avail = 0, lrow[#lrow][3] - lrow[1][1] - (lrow[2][1] - lrow[1][3]) * (#lrow - 1)
+        for _, t in ipairs(lp.tiles) do need = need + t:MinWidth() end
+        if need <= avail then
+          for i, t in ipairs(lp.tiles) do check(lrow[i][3] >= t:MinWidth() - 1, "ledger " .. where .. ": tile " .. i .. " is narrower than its value needs") end
         end
         A.Mode.Set(true); tickSeconds(0.3)
         check(view.page == "goldmaking" and A.UI.GoldMode() == "plan", "home " .. where .. ": the mode switch should land on Home")
@@ -3610,6 +3624,19 @@ do
   end
   check(inside(d.edit:GetParent()), "bug report text box is outside the dialog")
   Sk.ApplyTextSize(0)
+end
+-- A list's empty-state message wraps inside the list (AHL-107): a long one never runs past its edges
+do
+  local function box(f) local l, b, w, h = f:GetRect(); return { l, b, l + w, b + h } end
+  local function within(a, b) return a[1] >= b[1] - 1 and a[2] >= b[2] - 1 and a[3] <= b[3] + 1 and a[4] <= b[4] + 1 end
+  local host = CreateFrame("Frame", nil, win)
+  host:SetSize(260, 200); host:SetPoint("CENTER", win, "CENTER", 0, 0)
+  local l = A.UI.CreateList(host, { { key = "a", title = "A", weight = 1, text = function() return "" end } },
+    { emptyText = "Nothing below market value right now: items need a 50% sale rate, 3 or more sold in this range and a price." })
+  l.frame:SetAllPoints(host)
+  l:SetRows({}); tickSeconds(0.2)
+  check(within(box(l.empty), box(l.frame)), "a long empty-state message leaves its list")
+  host:Hide()
 end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
