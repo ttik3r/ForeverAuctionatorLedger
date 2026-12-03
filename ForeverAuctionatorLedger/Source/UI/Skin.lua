@@ -566,19 +566,45 @@ local function applySelectFill(tex)
 end
 function S.SelectFill(tex) S.Track(tex, applySelectFill) end
 
--- Lay frames out left to right inside parent (full height) by weight, re-run on resize.
-function S.SplitH(parent, frames, weights, gap)
+-- Lay frames out left to right inside parent (full height) by weight, re-run on resize. minW(i), when given, is the
+-- least width frame i needs (px): a frame whose weighted share is narrower than that gets its minimum and the others
+-- share what is left; when the minimums alone do not fit, every frame gets a part of the width in proportion to its
+-- minimum. parent.Relayout() re-runs the layout (after the content changed); a text size change runs it too.
+function S.SplitH(parent, frames, weights, gap, minW)
   gap = gap or 6
+  local n = #frames
   local function layout()
     local w = parent:GetWidth()
     if not w or w <= 0 then return end
-    local total = 0
-    for i = 1, #frames do total = total + (weights[i] or 1) end
-    local avail = w - gap * (#frames - 1)
+    local avail = w - gap * (n - 1)
+    local fixed, need = {}, {}
+    if minW then
+      local sumNeed = 0
+      for i = 1, n do need[i] = minW(i); sumNeed = sumNeed + need[i] end
+      if sumNeed > avail then
+        for i = 1, n do fixed[i] = math.floor(avail * need[i] / sumNeed) end
+      else
+        local changed = true
+        while changed do
+          changed = false
+          local free, total = avail, 0
+          for i = 1, n do
+            if fixed[i] then free = free - fixed[i] else total = total + (weights[i] or 1) end
+          end
+          for i = 1, n do
+            if not fixed[i] and free * (weights[i] or 1) / total < need[i] then fixed[i], changed = need[i], true end
+          end
+        end
+      end
+    end
+    local free, total = avail, 0
+    for i = 1, n do
+      if fixed[i] then free = free - fixed[i] else total = total + (weights[i] or 1) end
+    end
     local x = 0
     for i, fr in ipairs(frames) do
-      local fw = math.floor(avail * (weights[i] or 1) / total)
-      if i == #frames then fw = w - x end
+      local fw = fixed[i] or math.floor(free * (weights[i] or 1) / total)
+      if i == n then fw = w - x end
       fr:ClearAllPoints()
       fr:SetPoint("TOPLEFT", parent, "TOPLEFT", x, 0)
       fr:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, 0)
@@ -587,6 +613,8 @@ function S.SplitH(parent, frames, weights, gap)
     end
   end
   parent:SetScript("OnSizeChanged", layout)
+  parent.Relayout = layout
+  if minW then S.OnTextSize(layout) end
   layout()
 end
 
@@ -665,6 +693,13 @@ function S.Kpi(parent)
     self.sub:SetText(sub or "")
     self._accent = accent
     setColor(self.accent, C[accent] or C.gold, 0.85)
+    local row = self:GetParent()
+    if row and row.Relayout then row.Relayout() end -- the row gives this tile the width its text needs
+  end
+  -- Width that shows the label and the value whole (the tile's insets, 12 left and 8 right, included).
+  function t:MinWidth()
+    local function natural(fs) return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0 end
+    return math.ceil(math.max(natural(self.label), natural(self.value))) + 21
   end
   S.Track(t.accent, function() applyKpi(t) end)
   return t
