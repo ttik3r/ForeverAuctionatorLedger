@@ -136,8 +136,14 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     self.title:SetPoint("LEFT", self.back, "RIGHT", 12, 0)
     self.title:SetPoint("RIGHT", self.market, "LEFT", -12, 0)
     y = y + headH + 6
-    -- tiles
-    local tileH = fh("label") + fh("normal") + 10
+    -- tiles: as tall as the tallest label and value measure (coin icons run taller than the font), 5 px above and
+    -- below, 4 px between
+    local labelH, valueH = fh("label"), fh("normal")
+    for _, t in pairs(self.tiles) do
+      labelH = math.max(labelH, math.ceil(t.label:GetStringHeight() or 0))
+      valueH = math.max(valueH, math.ceil(t.value:GetStringHeight() or 0))
+    end
+    local tileH = labelH + valueH + 14
     local tw = math.floor((inner - 3 * ARROW) / 4)
     for i, key in ipairs({ "cost", "sell", "cut", "profit" }) do
       local t = self.tiles[key]
@@ -145,11 +151,11 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
       t:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + (i - 1) * (tw + ARROW), -y)
       t:SetSize(tw, tileH)
       t.label:ClearAllPoints()
-      t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 8, -4)
-      t.label:SetPoint("TOPRIGHT", t, "TOPRIGHT", -8, -4)
+      t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 8, -5)
+      t.label:SetPoint("TOPRIGHT", t, "TOPRIGHT", -8, -5)
       t.value:ClearAllPoints()
-      t.value:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 8, 4)
-      t.value:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -8, 4)
+      t.value:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 8, 5)
+      t.value:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", -8, 5)
       if self.arrows[i] then
         self.arrows[i]:ClearAllPoints()
         self.arrows[i]:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + i * tw + (i - 1) * ARROW, -y)
