@@ -40,12 +40,12 @@ function R.ChangeText(change)
 end
 
 -- Columns left to right. prio: the order they are kept in when the pane is narrow; ledger: also shown in
--- Ledger mode; tip: header tooltip.
+-- Ledger mode; tip: header tooltip, only where the header alone does not say it.
 local COLS = {
-  { key = "price", title = "Price", w = 62, prio = 1, ledger = true, tip = "Current Auctionator price" },
-  { key = "change24", title = "24h", w = 46, prio = 5, ledger = true, tip = "Price change over the last 24 hours" },
+  { key = "price", title = "Price", w = 62, prio = 1, ledger = true },
+  { key = "change24", title = "24h", w = 46, prio = 5, ledger = true },
   { key = "change", title = "Trend", w = 46, prio = 2, ledger = true, tip = "Price change over the chosen time range" },
-  { key = "sold", title = "Sold", w = 40, prio = 4, tip = "Units you sold in the chosen range" },
+  { key = "sold", title = "Sold", w = 40, prio = 4 },
   { key = "net", title = "Net", w = 62, prio = 3, tip = "Your net on it in the chosen range: sales minus the AH cut and lost deposits" },
 }
 R.COLS = COLS
@@ -110,7 +110,6 @@ function UI.CreateMarketResults(parent, mv)
   res.frame = panel
   local function settings() return UI.Settings() end
   local function range() return UI.Range() end
-  local function scoped(db, now) return Q.Scoped(db, UI.state.char, now, mv.Extra and mv.Extra() or nil) end
 
   -- Top strip (search box and the Filters button in the two-pane layouts; mv places them).
   local toolbar = CreateFrame("Frame", nil, panel)
@@ -140,19 +139,19 @@ function UI.CreateMarketResults(parent, mv)
     local hl = b:GetHighlightTexture()
     if hl then hl:SetVertexColor(1, 1, 1, 0.06) end
     b:SetScript("OnClick", function() mv:Sort(key) end)
-    b:SetScript("OnEnter", function(self)
-      if not GameTooltip then return end
-      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-      GameTooltip:SetText(title, 1, 0.82, 0)
-      GameTooltip:AddLine(tip, 1, 1, 1, true)
-      GameTooltip:AddLine("Click to sort; click again to reverse, once more for the list order", 0.7, 0.7, 0.7, true)
-      GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    if tip then
+      b:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(tip, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+      end)
+      b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    end
     hdr.buttons[key] = b
     return b
   end
-  headerButton("name", "Item", "Item name", "LEFT")
+  headerButton("name", "Item", nil, "LEFT")
   for _, c in ipairs(COLS) do headerButton(c.key, c.title, c.tip, "RIGHT") end
   local hline = hdr:CreateTexture(nil, "ARTWORK")
   hline:SetHeight(1)
@@ -286,7 +285,6 @@ function UI.CreateMarketResults(parent, mv)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local shown = d.itemID and pcall(GameTooltip.SetItemByID, GameTooltip, d.itemID)
         if not shown then GameTooltip:SetText(d.displayName or d.key) end
-        GameTooltip:AddLine("Columns: price, 24h change, change over the chosen range", 0.7, 0.7, 0.7)
         GameTooltip:AddLine(d.pinned and "Right-click: move to a group or unwatch" or "Right-click: pin to the watchlist", 0.7, 0.7, 0.7)
         GameTooltip:Show()
       end)
@@ -307,12 +305,6 @@ function UI.CreateMarketResults(parent, mv)
     row.star:SetShown(data.kind == "item" and data.pinned == true)
     if isHeader then
       row.head:SetText(data.text:upper())
-    elseif data.kind == "gold" then
-      row.icon.tex:SetTexture(data.icon)
-      row.name:SetText(S.Color(data.label, "gold"))
-      local v = data.price
-      row.price:SetText(v and (data.key == M.GOLD_KEY and S.Signed(v) or U.CoinsShort(v)) or "")
-      for _, k in ipairs({ "change24", "change", "sold", "net" }) do row[k]:SetText("") end
     else
       row.icon:Set(data.itemID or data.link, data.name or data.displayName)
       row.name:SetText(R.ColoredName(data, data.displayName))
@@ -461,16 +453,7 @@ function UI.CreateMarketResults(parent, mv)
     end
     local keep = pro and filterOf(db, now) or nil
 
-    local gold = { kind = "gold", key = M.GOLD_KEY, label = "AH Gold Gains", icon = "Interface\\Icons\\INV_Misc_Coin_01" }
-    local net = M.NetSeries(scoped(db, now), startT, now, M.Day0())
-    gold.price = net[#net] and net[#net].cum or nil
-    local wallet = { kind = "gold", key = M.WALLET_KEY, label = "Your gold", icon = "Interface\\Icons\\INV_Misc_Bag_08" }
-    local ws = A.Wallet.Series(db, UI.state.char, nil, now)
-    wallet.price = ws[#ws] and ws[#ws].value or nil
-    local worth = { kind = "gold", key = M.WORTH_KEY, label = "Net worth", icon = "Interface\\Icons\\INV_Misc_Gem_Variety_01" }
-    local wn = A.Wallet.NetWorth(db, UI.state.char, nil, now)
-    worth.price = wn[#wn] and wn[#wn].value or nil
-    local rows = { gold, wallet, worth }
+    local rows = {}
 
     local items = {}
     local function add(item)
