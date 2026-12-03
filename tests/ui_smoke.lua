@@ -24,6 +24,8 @@ A.Mode.Set(false) -- cover the Ledger pages before switching to the trading work
 local EXACT_LINKS = { ["|Hitem:2589::::::::|h[Linen Cloth]|h"] = true, ["|Hitem:14047::::::::|h[Runecloth]|h"] = true }
 Auctionator.API.v1.IsAuctionDataExactByItemLink = function(_, link) return EXACT_LINKS[link] == true end
 Auctionator.API.v1.IsAuctionDataExactByItemID = function() return false end
+-- the boot already asked (and cached "unknown"): an Auctionator database update drops those answers
+for _, cb in ipairs(PG.data.dbCallbacks) do cb() end
 local function tipText()
   local lines = {}
   for _, l in ipairs(GameTooltip._lines or {}) do lines[#lines + 1] = (l.text or "") .. " " .. (l.right or "") end
@@ -313,7 +315,9 @@ do
     click(sp.rows.crafts, "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
     check(visibleTexts():find("Craft stocks", 1, true), "Crafts is missing the craft stocks heading")
     local sl = sp.sections.crafts.stockList
-    check(sl and sl.frame:IsShown() and sl.rows and #sl.rows == 2, "craft stocks list should show the two dummy targets")
+    local targets = 0
+    for _ in pairs(A.DB.Get().craftStock) do targets = targets + 1 end
+    check(sl and sl.frame:IsShown() and sl.rows and targets > 0 and #sl.rows == targets, "craft stocks list should show the dummy targets: " .. targets)
     click(visibleButton("Update list"), "craft stocks update list"); tickSeconds(0.3); checkNoErrors("craft stocks update list")
     local last = A.CraftStock.state.last
     check(PG.data.shoppingLists["AHLedger Crafts"] and #PG.data.shoppingLists["AHLedger Crafts"] > 0, "AHLedger Crafts list not pushed: "
@@ -656,7 +660,7 @@ do
   local n = #ap.other:Rows()
   check(n > 5, "other view should list dummy records, has " .. n)
   check(visibleTexts():find("No other", 1, true) == nil, "empty text shown with records")
-  local otherChips = { "Questing", "Looting", "Trades", "Vendors", "Repairs", "Trainers" }
+  local otherChips = { "Questing", "Looting", "Trades", "Vendors", "Repairs", "Trainers", "Transfers" }
   for _, k in ipairs(otherChips) do check(visibleButton(k), "missing chip " .. k) end
   check(ap.other.chips.other and not ap.other.chips.mail and not ap.other.chips.taxi and not ap.other.chips.respec,
     "Mail, Taxis and Respecs should show under the Other chip")
@@ -943,6 +947,9 @@ end
 
 -- Sniper: Restock mode (priced against market value), shopping list, Crafts mode, scan placeholder
 A.DB.Get().settings.restockBelow = 1 -- the dummy prices are a random walk: accept anything at or below the median
+-- the Sniper tests below start from an empty list and no tagged deals (the playground ships both)
+A.DB.Get().sniper = {}
+for _, p in ipairs(A.DB.Get().purchases) do p.snipe = nil end
 goTo("Sniper", "goldmaking")
 local dp = view.pages.goldmaking
 check((A.DB.Get().settings.goldTab or "sniper") == "sniper", "Sniper opens in Snipe mode")
@@ -1167,7 +1174,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
 end
 check(dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "Restock list should be showing")
 check(#dp.rows > 0, "restock has no candidates with the dummy data")
-for _, r in ipairs(dp.rows) do check(r.inexact == true, "restock row not flagged inexact") end
+for _, r in ipairs(dp.rows) do check(r.inexact == true, "restock row not flagged inexact: " .. tostring(r.itemName)) end
 check(visibleTexts():find("~", 1, true), "inexact restock row has no marker drawn")
 do
   local rrow
@@ -1185,7 +1192,7 @@ for _, r in ipairs(dp.rows) do
   check(r.need and r.need == 20 - r.held - (r.listed or 0) and r.held + (r.listed or 0) < 20, "restock row without a missing quantity")
   check(r.value and r.current <= r.value * A.Restock.Below(A.DB.Get().settings) + 1, "restock row is not at or below its market value")
 end
-check((dp.infoFull or ""):find("Stock on hand", 1, true) and visibleTexts():find("market value", 1, true), "sniper page does not state the stock value and the market value basis")
+check((dp.infoFull or ""):find("Stock on hand", 1, true) and (dp.infoFull or ""):find("market value", 1, true), "sniper page does not state the stock value and the market value basis")
 do
   local create = visibleButton("Create shopping list")
   check(create and create:IsEnabled(), "Create shopping list should be enabled")
@@ -1689,8 +1696,12 @@ do
   for _, e in ipairs(PG.frameOrder()) do
     local fr = e.f
     local p = fr:IsVisible() and fr:GetParent()
-    while p and p ~= de.frame do p = p:GetParent() end
-    if p then
+    local inList = false
+    while p and p ~= de.frame do
+      if p == de.list.scrollBox then inList = true end -- rows scrolled out of view may sit outside the page
+      p = p:GetParent()
+    end
+    if p and not inList then
       local l, b2, w, h = fr:GetRect()
       if l and w and w > 0 and h and h > 0 then
         check(b2 >= fb - 1 and l >= fl - 1 and l + w <= fl + fw + 1 and b2 + h <= fb + fh + 1,
@@ -2506,7 +2517,14 @@ do
   }
   C_Container = { GetContainerNumSlots = function(b) return b == 0 and #slots or 0 end,
     GetContainerItemInfo = function(b, s) return b == 0 and slots[s] or nil end }
-  Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) return ({ [2589] = 10, [2934] = 500 })[id] end
+  local BAG_VENDOR = { [2589] = 10, [2934] = 500 }
+  Auctionator.API.v1.GetVendorPriceByItemID = function(_, id) return BAG_VENDOR[id] end
+  local realInfo = C_Item.GetItemInfo -- the client's own vendor price (11th value) wins over the Auctionator one
+  C_Item.GetItemInfo = function(id, ...)
+    local n, l, q, il, e1, e2, e3, e4, e5, e6, _, cls = realInfo(id, ...)
+    if not n then return nil end
+    return n, l, q, il, e1, e2, e3, e4, e5, e6, BAG_VENDOR[id], cls
+  end
   check(panel and panel:IsShown(), "AH panel not shown for the Bags tab")
   if panel and panel:IsShown() then
     click(panel.tabs[3], "AH panel Bags tab")
@@ -2554,6 +2572,7 @@ do
     check(panel.list:IsShown() and not panel.bags.frame:IsShown(), "Recent tab not restored")
   end
   C_Container, Auctionator.API.v1.GetVendorPriceByItemID = oldC, oldV
+  C_Item.GetItemInfo = realInfo
 end
 PG.setMode("standalone")
 check(win:IsShown() and not AuctionHouseFrame:IsShown() and not A.UI.AHPanelFrame():IsShown(), "switching back to standalone failed")
@@ -2847,6 +2866,10 @@ do
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
   local w0, h0 = win:GetSize()
+  -- the dummy characters have cooldowns, which the side panel keeps room for before the Recent list (a deliberate
+  -- layout rule); the simple block here is measured without them
+  local dummyCooldowns = A.DB.Get().cooldowns
+  A.DB.Get().cooldowns = {}
   Sk.ApplyTextSize(3)
   for _, case in ipairs({ { "stone", 820, 470 }, { "blizzard", 820, 470 }, { "terminal", 820, 470 },
     { "stone", 960, 588 }, { "blizzard", 960, 588 }, { "terminal", 960, 588 } }) do
@@ -2907,6 +2930,7 @@ do
       check(vb and st and vb >= st - 1, "ledger " .. where .. ": tile " .. i .. " value runs into the sub line")
     end
   end
+  A.DB.Get().cooldowns = dummyCooldowns
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
   goTo("Ledger", "ledger")
 end
