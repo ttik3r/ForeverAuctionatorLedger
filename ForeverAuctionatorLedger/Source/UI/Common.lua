@@ -60,8 +60,13 @@ end
 
 function UI.SetRange(key) UI.Settings().range = key end
 
--- The Query filter every page uses: the current realm (Forever's ruleset), and the auction house picked in Filters.
-function UI.Extra() return { realm = A.Util.Ruleset(), ah = UI.state.ah } end
+-- The Query filter every page uses: the current realm (Forever's ruleset) and the auction house picked in Filters
+-- (UI.state.ah: "Alliance" or "Horde" = that faction's AH, "blackwater" = the neutral one, nil = all).
+function UI.Extra()
+  local ah = UI.state.ah
+  return { realm = A.Util.Ruleset(), ah = ah and (ah == "blackwater" and "blackwater" or "faction") or nil,
+    faction = ah ~= "blackwater" and ah or nil }
+end
 
 -- Context menu at owner (modern MenuUtil). gen(owner, root) adds entries with root:CreateRadio,
 -- CreateButton, CreateTitle, CreateDivider.
