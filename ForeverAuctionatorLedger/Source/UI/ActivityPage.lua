@@ -300,7 +300,7 @@ function UI.CreateActivityPage(parent, ctx)
       if not A.Mode.Pro() then flipChip:Hide() end
       ahFlow:Set(items)
       h = ahFlow:Fit(w > 0 and math.max(1, w - ox) or 0, { x = ox, y = 1,
-        reserve = groupBtn:GetWidth() + 4 + addBtn:GetWidth() + 8 }) + 1
+        reserve = groupBtn:GetWidth() + 4 + addBtn:GetWidth() + 4 }) + 1
     end
     h = math.max(BAR_H, h)
     if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end

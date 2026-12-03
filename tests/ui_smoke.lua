@@ -782,6 +782,17 @@ do
       end
     end
   end
+  -- the type chips (Flips included) share one row whenever they fit between the search and the right-hand buttons
+  Sk.ApplyTextSize(0)
+  for _, size in ipairs({ { 960, 588 }, { 1200, 640 }, { 1560, 700 } }) do
+    for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+      Sk.SetTheme(skin); win:SetSize(size[1], size[2])
+      A.Mode.Set(true); A.UI.OpenPage("activity"); ap:SetView("ah"); tickSeconds(0.3)
+      local where = string.format("activity %s %dx%d goblinomics", skin, size[1], size[2])
+      local gl, fl = rect(ap.groupButton), rect(ap.flipChip)
+      check(ap.chipFlow.lines == 1 and visible(ap.flipChip) and fl[3] <= gl[1] - 4, where .. ": the chips (Flips too) should share one row left of Group by")
+    end
+  end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
   A.Mode.Set(false); ap:SetView("ah"); tickSeconds(0.3)
   goTo("Activity", "activity")
