@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/CraftStats", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/MailExpiry", "Recorder/OtherGold", "Recorder/Capture", "Recorder/Destroy", "Ledger/PriceCheck", "Ledger/Cooldowns", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1897,15 +1897,15 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(#SE.SECTIONS, 11, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  eq(#SE.SECTIONS, 10, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "display,general,alerts,tooltips,recorder,characters,tags,professions,data,integrations", "Ledger mode lists no Goblinomics section")
+    eq(keys(SE.VisibleSections()), "display,general,alerts,tooltips,recorder,characters,tags,data,integrations", "Ledger mode lists no Goblinomics section")
     eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "display,general,alerts,goblinomics,tooltips,recorder,characters,tags,professions,data,integrations", "Goblinomics mode lists Goblinomics after Alerts")
+    eq(keys(SE.VisibleSections()), "display,general,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations", "Goblinomics mode lists Goblinomics after Alerts")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
     eq(SE.GoblinTab("restock"), "restock", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
@@ -2257,38 +2257,6 @@ do -- .toc order: a file that captures A.X at load must load after the file defi
     end
   end
   eq(true, ok, "toc load order satisfies module captures")
-end
-
-do -- CraftStats: profit, tag rules, missing data, garbage
-  local CS = A.CraftStats
-  fresh()
-  local db = AHLEDGER_DB
-  local recipe = { q = 1, r = { { 5, 2 } } }
-  eq(CS.Compute(db, 100, recipe, NOW).tagKey, "none", "cs no sales tag")
-  eq(CS.Compute(db, 100, recipe, NOW).tag, "No sales yet", "cs no sales text")
-  eq(#CS.Rows(CS.Compute(db, 100, recipe, NOW)), 0, "cs no sales no rows")
-  eq(CS.Compute(db, "x", recipe, NOW), nil, "cs garbage item id")
-  eq(CS.Compute(nil, 100, recipe, NOW), nil, "cs garbage db")
-  eq(CS.Compute(db, 100, "junk", NOW, "junk").tagKey, "none", "cs garbage recipe and opts")
-  db.sales[1] = { id = 1, t = NOW - 100, qty = 4, gross = 8000, cut = 400, itemID = 100, itemName = "Foo", char = "A-R" }
-  db.failures[1] = { id = 2, t = NOW - 90, kind = "expired", qty = 1, depositLost = 200, itemID = 100, itemName = "Foo", char = "A-R" }
-  local function price(p) return function() return p end end
-  local st = CS.Compute(db, 100, recipe, NOW, { priceOf = price(500), market = 2500, listed = 3 })
-  eq(st.sold7, 4, "cs sold7"); eq(st.netUnit, 1850, "cs net per unit after cut and lost deposits")
-  eq(st.matCost, 1000, "cs mats"); eq(st.profit, 850, "cs profit"); eq(st.tagKey, "good", "cs worth crafting")
-  eq(st.market, 2500, "cs market"); eq(st.listed, 3, "cs listed")
-  eq(table.concat(CS.Rows(st), ","), "sold,last,profit,market,listed", "cs rows")
-  eq(CS.ShowMats(st, false), true, "cs shows mats without Mastercraft")
-  eq(CS.ShowMats(st, true), false, "cs hides mats with Mastercraft")
-  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = price(1000) }).tagKey, "loss", "cs losing money")
-  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = function() return nil end }).tagKey, "unknown", "cs unpriced mats")
-  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = function() error("boom") end }).profit, nil, "cs price error swallowed")
-  eq(CS.Compute(db, 100, nil, NOW).tagKey, "unknown", "cs no recipe")
-  db.sales[1].t = NOW - 20 * 86400 -- sold, but not in the last 7 days
-  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = price(500) }).tagKey, "slow", "cs slow seller")
-  eq(CS.TagKey(nil), "none", "cs tag nil")
-  eq(CS.TagKey({ everSold = true, sold7 = 5, rate = 0.2, profit = 9 }), "slow", "cs low rate")
-  eq(CS.TagKey({ everSold = true, sold7 = 0 / 0 }), "slow", "cs nan")
 end
 
 do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/OtherGold.lua)

@@ -813,7 +813,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       text = function(r) return r.profit and S.Signed(r.profit) or "-" end },
     { key = "status", title = "On list", width = 150, nosort = true, text = function(r) return r.status end },
   }, { sortKey = "none", rowH = 24, onItemOpen = cfOpen, onClick = cfOpen,
-    emptyText = "No targets: use Keep in the profession window or /ahl keep <item> <n>",
+    emptyText = "No targets: use /ahl keep <item> <n>",
     onTooltip = function(r, t)
       t:AddLine(" ")
       t:AddDoubleLine("Stock", r.held .. " held, " .. r.listed .. " on the AH", 0.75, 0.75, 0.75, 1, 1, 1)

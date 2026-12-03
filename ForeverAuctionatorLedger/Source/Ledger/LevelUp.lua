@@ -416,5 +416,4 @@ function LU.Slash(arg)
   elseif #res.buy > 0 then
     A.Print("/ahl levelup " .. res.to .. " list puts the reagents on \"" .. LU.LIST_NAME .. "\"")
   end
-  if A.UI and A.UI.LevelUp and A.UI.LevelUp.SetTarget then A.UI.LevelUp.SetTarget(res.target) end
 end

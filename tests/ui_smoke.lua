@@ -2125,8 +2125,6 @@ do
   end
   check(totalChecks >= 5, "too few settings check boxes clicked: " .. totalChecks)
   -- integrations: statuses (none of the optional addons in the mock), imports, no import buttons left in Data
-  click(sp.rows.professions, "settings Professions Window")
-  check(visibleTexts():find("Show Ledger in profession window", 1, true), "Professions Window section missing its toggle")
   click(sp.rows.integrations, "settings Integrations")
   do
     local t3 = visibleTexts()
@@ -2136,7 +2134,6 @@ do
     check(visibleButton("Import Journalator history") and visibleButton("Import TSM Accounting CSV...") and visibleButton("Undo last import"),
       "Integrations import buttons missing")
     check(t3:find("Use Mastercraft data", 1, true), "Integrations: Use Mastercraft data missing")
-    check(not t3:find("Show Ledger in profession window", 1, true), "profession window block belongs in its own section, not Integrations")
     local apb = visibleButton("Import posting history")
     check(apb, "Integrations: Auctionator Import posting history button missing")
     check(apb and not apb:IsEnabled(), "Import posting history should be disabled without Auctionator's table")
@@ -2824,136 +2821,6 @@ do
   check(S.C.side[1] == S.C.panel[1] and S.C.accent[1] == S.C.blue[1], "stone: optional tokens should fall back")
 end
 
--- profession window helper against a stubbed ProfessionsFrame
-do
-  local PH = A.UI.ProfHelper
-  check(PH, "ProfHelper missing")
-  PH.Reset()
-  check(PH.Install() == false, "helper installs nothing without a ProfessionsFrame")
-  local pf = CreateFrame("Frame", "ProfessionsFrame", UIParent)
-  pf:SetSize(600, 500)
-  pf.CloseButton = CreateFrame("Button", nil, pf)
-  pf.CraftingPage = CreateFrame("Frame", nil, pf)
-  local form = CreateFrame("Frame", nil, pf.CraftingPage)
-  form:SetSize(400, 300)
-  form.Init = function() end
-  pf.CraftingPage.SchematicForm = form
-  C_TradeSkillUI = { GetRecipeSchematic = function(id)
-    if id == 7 then return { outputItemID = 2453, quantityMin = 1, quantityMax = 1,
-      reagentSlotSchematics = { { reagents = { { itemID = 2447 } }, quantityRequired = 2, reagentType = 1 } } } end
-    if id == 8 then return { outputItemID = 2454, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = {} } end
-    error("no such recipe")
-  end }
-  check(PH.Install() == true, "helper did not install against the stub")
-  form:Init({ recipeID = 7 })
-  tickSeconds(1)
-  checkNoErrors("profession helper select")
-  check(visibleTexts():find("Ledger", 1, true), "profession helper section/button not drawn")
-  do -- the line sits on the Track Recipe row, left of the checkbox
-    A.Mode.Set(true)
-    form:ClearAllPoints(); form:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 100, 100)
-    local track = CreateFrame("CheckButton", nil, form)
-    track:SetSize(24, 24); track:SetPoint("BOTTOMLEFT", form, "BOTTOMLEFT", 300, 6)
-    form.TrackRecipeCheckbox = track
-    local y, right = PH.Spot(form)
-    check(math.abs(y - 9) < 0.01 and math.abs(right - 292) < 0.01, "helper spot not left of Track Recipe: " .. tostring(y) .. "," .. tostring(right))
-    form.TrackRecipeCheckbox = nil
-    local y2, right2 = PH.Spot(form)
-    check(y2 == 8 and right2 == 270, "helper spot fallback without the checkbox: " .. tostring(y2) .. "," .. tostring(right2))
-  end
-  do -- craft stock controls (AHL-66): Keep menu, x1 onto "AHLedger Crafts"
-    local CS, db = A.CraftStock, A.DB.Get()
-    local winShown = win:IsShown()
-    win:Hide() -- the Ledger window would cover the stub profession window
-    PH.Refresh(); tickSeconds(0.2)
-    check(visibleButton("Keep") and visibleButton("x1") and visibleButton("x5"), "craft stock controls not drawn")
-    local entries = openMenu(visibleButton("Keep"), "keep menu")
-    click(menuEntry(entries, "20"), "keep 20"); tickSeconds(0.2); checkNoErrors("keep 20")
-    check(CS.Entries(db)[2453] and CS.Entries(db)[2453].keep == 20 and CS.Entries(db)[2453].recipe == 7, "Keep menu did not set the target")
-    check(db.recipes[7] and db.recipes[7].o == 2453, "selected recipe not cached for the target")
-    check(visibleButton("Keep 20"), "Keep button does not show the target")
-    click(visibleButton("x1"), "craft stock x1"); tickSeconds(0.3); checkNoErrors("craft stock x1")
-    check((CS.Entries(db)[2453] or {}).extra == 1, "x1 did not add a craft")
-    entries = openMenu(visibleButton("Keep 20"), "keep menu (set)")
-    click(menuEntry(entries, "Clear target"), "clear target"); tickSeconds(0.2)
-    CS.ClearExtras(db); tickSeconds(0.3); checkNoErrors("craft stock cleared")
-    check(CS.Entries(db)[2453] == nil, "target not cleared")
-    -- x1 on a recipe that cannot be cached (no basic reagents): nothing stored, no success message
-    local oldPrint, said = A.Print, {}
-    A.Print = function(...) said[#said + 1] = table.concat({ ... }, " ") end
-    form:Init({ recipeID = 8 }); tickSeconds(0.3)
-    click(visibleButton("x1"), "craft stock x1 without a recipe"); tickSeconds(0.3)
-    A.Print = oldPrint
-    checkNoErrors("craft stock x1 without a recipe")
-    check(CS.Entries(db)[2454] == nil, "x1 stored crafts for an uncached recipe")
-    check((said[#said] or ""):find("no recipe cached", 1, true), "x1 without a recipe printed: " .. tostring(said[#said]))
-    form:Init({ recipeID = 7 }); tickSeconds(0.3)
-    if winShown then win:Show() end
-  end
-  do -- level up planner (AHL-65): "Level up" opens the panel, steps render, "Shopping list" pushes the list
-    local db, LP = A.DB.Get(), A.UI.LevelUp
-    local winShown = win:IsShown()
-    win:Hide()
-    C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionName = "Alchemy", skillLevel = 50, maxSkillLevel = 75 } end
-    db.recipes[9001] = { n = "Smoke Elixir", p = "Alchemy", o = 2453, q = 1, r = { { 2447, 2 }, { 765, 1 } },
-      d = { orange = { 1, 60 }, yellow = { 61, 70 }, grey = { 80, 80 } } }
-    db.recipes[9002] = { n = "Smoke Tonic", p = "Alchemy", o = 2449, q = 1, r = { { 785, 3 } }, d = { yellow = { 40, 90 } } }
-    PH.Refresh(); tickSeconds(0.2)
-    click(visibleButton("Level up"), "level up button"); tickSeconds(0.3); checkNoErrors("level up open")
-    check(LP.IsShown(), "level up panel did not open")
-    local t = visibleTexts()
-    check(t:find("LEVEL UP", 1, true) and t:find("Alchemy 50 / 75", 1, true), "level up panel header missing")
-    check(t:find("Smoke Elixir", 1, true), "level up steps not drawn")
-    click(visibleButton("Shopping list"), "level up shopping list"); tickSeconds(0.3); checkNoErrors("level up shopping list")
-    local list = PG.data.shoppingLists[A.LevelUp.LIST_NAME]
-    check(list and #list > 0, "AHLedger Level up list not pushed")
-    LP.SetTarget(52); tickSeconds(0.2); checkNoErrors("level up target")
-    check(visibleTexts():find("Alchemy 50 to 52", 1, true), "level up target not applied")
-    LP.SetTarget(40); tickSeconds(0.2); checkNoErrors("level up target reached")
-    check(visibleTexts():find("already at 50", 1, true), "target below the skill not reported")
-    click(visibleButton("Level up"), "level up toggle"); tickSeconds(0.2)
-    check(not LP.IsShown(), "level up panel did not close")
-    -- Ledger mode hides the button; turning Goblinomics back on shows it again
-    A.Mode.Set(false); tickSeconds(0.1)
-    check(not visibleButton("Level up"), "Level up button should be hidden in Ledger mode")
-    A.Mode.Set(true); tickSeconds(0.1)
-    check(visibleButton("Level up"), "Level up button should come back with Goblinomics")
-    db.recipes[9001], db.recipes[9002] = nil, nil
-    C_TradeSkillUI.GetBaseProfessionInfo = nil
-    if winShown then win:Show() end
-  end
-  form:Init({ recipeID = 999 }) -- unknown recipe: hides, no error
-  form:Init("garbage"); form.Init(form)
-  PH.Refresh()
-  checkNoErrors("profession helper garbage")
-  A.UI.Settings().profHelper = false
-  PH.Refresh()
-  checkNoErrors("profession helper disabled")
-  A.UI.Settings().profHelper = nil
-  -- line toggles
-  local st = { everSold = true, sold7 = 5, rate = 0.5, lastSoldT = time() - 60, lastSoldUnit = 1000,
-    profit = 500, matCost = 100, market = 2000, listed = 3 }
-  local function texts(lines) local o = {} for _, l in ipairs(PH.Format(st, false, lines)) do o[#o + 1] = l[1] end return table.concat(o, "|") end
-  local L = PH.Lines({})
-  check(L.profit == false and L.sales and L.last and L.market and L.listed and L.tag, "profLines defaults")
-  check(not texts(L):find("Real profit"), "profit shown by default")
-  check(texts(L):find("Sold 7 days") and texts(L):find("Last sold") and texts(L):find("Market value") and texts(L):find("Listed"), "default lines missing")
-  L = PH.Lines({ profLines = { profit = true } })
-  check(texts(L):find("Real profit"), "profit not shown when enabled")
-  for _, key in ipairs({ "sales", "last", "market", "listed" }) do
-    local l = PH.Lines({ profLines = { [key] = false } })
-    check(#PH.Format(st, false, l) == 3, "line toggle ignored: " .. key)
-  end
-  check(PH.Lines({ profLines = { sales = "x" } }).sales == true, "non-boolean profLines value used")
-  check(#PH.Format({}, false, PH.Lines(nil)) == 0, "format of empty stats not empty")
-  A.UI.Settings().profLines = { sales = false, last = false, market = false, listed = false, tag = false }
-  PH.Refresh()
-  checkNoErrors("profession helper all lines off")
-  A.UI.Settings().profLines = nil
-  PH.Reset(); C_TradeSkillUI = nil
-  pf:Hide(); ProfessionsFrame = nil
-end
-
 -- Ledger search opens Market; the layout also fits at text size 15 in an 820x470 window.
 do
   local Sk = A.UI.Skin
@@ -3141,8 +3008,8 @@ do
     if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
     check(view.page == "settings", "could not show the Settings page")
   end
-  local ledgerListed = "display,general,alerts,tooltips,recorder,characters,tags,professions,data,integrations"
-  local proListed = "display,general,alerts,goblinomics,tooltips,recorder,characters,tags,professions,data,integrations"
+  local ledgerListed = "display,general,alerts,tooltips,recorder,characters,tags,data,integrations"
+  local proListed = "display,general,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations"
 
   -- Ledger mode: no Goblinomics section, Opens on present, no mode checkbox
   check(listed() == ledgerListed, "Ledger mode section list, got " .. listed())
