@@ -247,7 +247,7 @@ end
 -- a chat edit box is open, since the link goes into it then. A post-hook: the client's own handling runs first.
 local function onItemClick(link)
   if not (window and window:IsShown() and window.view) then return end
-  if not (IsShiftKeyDown and IsShiftKeyDown()) or UI.ChatBoxActive() then return end
+  if not (IsShiftKeyDown and IsShiftKeyDown()) or UI.ChatBoxActive() or not A.Modules.On("market") then return end
   local id = type(link) == "string" and A.Util.ItemIDFromLink(link)
   if id then window.view:SetPage("market", tostring(id)) end
 end
@@ -264,6 +264,8 @@ end
 
 -- Open the standalone window on one of the nav pages (UI.PAGES keys). Returns false for an unknown page.
 function UI.OpenPage(key)
+  local mod = key == "sniper" and "sniper" or A.Modules.ForPage(UI.PageKey(key))
+  if mod and not A.Modules.On(mod) then A.Modules.Tell(mod); return true end
   key = UI.PageKey(key)
   local f = UI.GetWindow()
   if not (f and f.view and f.view.pages[key]) then return false end
@@ -274,6 +276,7 @@ end
 
 -- Open the window on an item (Market view). The Bags, Stats and AH panel rows call this.
 function UI.OpenItem(itemID)
+  if not A.Modules.On("market") then return A.Modules.Tell("market") end
   local f = UI.GetWindow()
   if not (f and f.view) then return end
   f:Show()

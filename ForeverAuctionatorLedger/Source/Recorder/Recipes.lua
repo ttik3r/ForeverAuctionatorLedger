@@ -115,7 +115,7 @@ function R.CaptureClassic()
         left = okC and tonumber(secs) or 0
         cd = left > 0
       end
-      A.Cooldowns.Record(db, char, id or name, name, left, time())
+      if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, id or name, name, left, time()) end
       if rec and A.LevelUp.Capture(rec, { skillType = skillType }, skill, cd) then seen = seen + 1 end
     end
   end
@@ -125,6 +125,8 @@ end
 -- Scan every recipe the open profession window offers, in batches across frames.
 function R.Scan()
   if not A.DB.ready then return false, "not ready" end
+  -- The recipe cache is shared: Crafts and the cooldown alerts both read it, so it is kept while either is on.
+  if not A.Modules.AnyOn("crafts", "cooldowns") then return false, "Crafts and Profession cooldown alerts are off" end
   local TS = C_TradeSkillUI
   if not (TS and TS.GetAllRecipeIDs and TS.GetRecipeSchematic) then return false, "profession API missing" end
   if R.state.running then R.state.pending = true; return true end
@@ -140,6 +142,7 @@ function R.Scan()
   st.running, st.lastAdded, st.lastSeen = true, 0, #ids
   local i = 1
   local function step()
+    if not A.Modules.AnyOn("crafts", "cooldowns") then st.running, st.pending = false, false; return end
     local last = math.min(i + R.BATCH - 1, #ids)
     for j = i, last do
       local rec, info = R.Read(ids[j], TS.GetRecipeSchematic, TS.GetRecipeInfo, prof)
@@ -148,7 +151,7 @@ function R.Scan()
       if stored then
         local cdOn, left = R.Cooldown(ids[j])
         A.LevelUp.Capture(stored, info, skill, cdOn)
-        A.Cooldowns.Record(db, char, ids[j], stored.n or (info and info.name), left, time())
+        if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, ids[j], stored.n or (info and info.name), left, time()) end
       end
     end
     i = last + 1
@@ -166,10 +169,12 @@ end
 
 -- Window events come in bursts: scan once after they stop.
 function R.OnWindow()
+  if not A.Modules.AnyOn("crafts", "cooldowns") then return end
   if R.state.timer then return end
   R.state.timer = true
   R.after(R.DEBOUNCE, function()
     R.state.timer = false
+    if not A.Modules.AnyOn("crafts", "cooldowns") then return end
     pcall(R.Scan)
     pcall(R.CaptureClassic)
   end)

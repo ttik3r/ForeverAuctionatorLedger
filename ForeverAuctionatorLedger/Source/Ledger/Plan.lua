@@ -491,7 +491,8 @@ function P.Inputs(db, now, opts)
     local ok, v = pcall(SA.Evaluate, { itemID = r.itemID, name = name }, saCtx)
     relist[#relist + 1] = { itemID = r.itemID, qty = r.qty, name = name, verdict = ok and v or nil }
   end
-  local okL, loop = pcall(A.CraftLoop.Compute, db, range, nil, now)
+  local okL, loop = false, nil
+  if A.Modules.On("crafts") then okL, loop = pcall(A.CraftLoop.Compute, db, range, nil, now) end
   local ahm = P.AHMinutes(db, now)
   return {
     bags = opts.bags, relist = relist, restock = opts.restock, crafts = opts.crafts, stop = stop, advise = advise,
@@ -500,7 +501,8 @@ function P.Inputs(db, now, opts)
   }
 end
 
--- One plan refresh. opts: P.Inputs' opts with bags, restock and crafts as functions (called only to rebuild the
+-- One plan refresh. A module that is off adds no rows and its inputs are not computed: bags (Bags), restock, crafts,
+-- buys (Sniper) and mails (Expiring mail alerts). opts: P.Inputs' opts with bags, restock and crafts as functions (called only to rebuild the
 -- cache), plus gold (copper on hand; nil unknown), buys(budget) -> Sniper.BuyList rows, bagsT (time of the bag
 -- pass the bags come from) and key (the caller's own filters). The slow inputs and actions are cached per data
 -- version (A.Data.Memo) and per character, range, hour, bag pass, craft batch, restock settings and key; gold,
@@ -511,10 +513,12 @@ function P.Refresh(db, now, opts)
   local range = opts.range or "30d"
   local key = table.concat({ "plan", char, tostring(type(range) == "table" and range.start or range),
     tostring(math.floor(now / 3600)), tostring(opts.bagsT), tostring(A.Crafting.Batch(s)), tostring(s.restockBelow),
-    tostring(s.restockLevel), tostring(opts.key) }, "|")
+    tostring(s.restockLevel), tostring(opts.key), A.Modules.Sig() }, "|")
   local base = A.Data.Memo(db, key, function()
+    local M = A.Modules
     local inp = P.Inputs(db, now, { char = char, range = range, settings = s, nameOf = opts.nameOf,
-      bags = opts.bags and opts.bags(), restock = opts.restock and opts.restock(), crafts = opts.crafts and opts.crafts() })
+      bags = M.On("bags") and opts.bags and opts.bags() or nil, restock = M.On("restock") and opts.restock and opts.restock() or nil,
+      crafts = M.On("crafts") and opts.crafts and opts.crafts() or nil })
     return { inp = inp, slow = P.Slow(inp) }
   end)
   local inp = {}
@@ -522,8 +526,9 @@ function P.Refresh(db, now, opts)
   local me = db.mailExpiry and db.mailExpiry[char]
   inp.now, inp.reserve = now, P.Reserve(s)
   inp.gold, inp.slots, inp.minutes = P.Budget(opts.gold, inp.reserve), P.FreeSlots(db, char), P.Minutes(s)
-  inp.mails, inp.mailDays = me and me.mails, A.MailExpiry and A.MailExpiry.Days(s) or 3
-  inp.buys = opts.buys and opts.buys(inp.gold)
+  inp.mails = A.Modules.On("mailexpiry") and me and me.mails or nil
+  inp.mailDays = A.MailExpiry and A.MailExpiry.Days(s) or 3
+  inp.buys = A.Modules.On("sniper") and opts.buys and opts.buys(inp.gold) or nil
   local R = P.Finish(base.slow, inp)
   R.inputs = inp
   return R

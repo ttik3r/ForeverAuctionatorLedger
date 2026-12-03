@@ -2428,13 +2428,13 @@ do
   local ncandles = 0
   for _ in pairs(A.DB.Get().candles) do ncandles = ncandles + 1 end
   local nsales = #A.DB.Get().sales
-  SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "stats"; sset.minimap = { hide = false, angle = 100 }
+  SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "stats"; sset.minimap = { angle = 100 }; sset.modules = { stats = false }
   A.Tooltip.Config().show = "always"; A.Query.SetIgnored(sset, "Someone-Realm", true)
   click(sp.rows.tooltips, "settings Tooltips again")
   click(visibleButton("Reset to defaults"), "Reset to defaults")
   tickSeconds(0.3); checkNoErrors("reset defaults")
   check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil, "Reset to defaults left settings behind")
-  check(not (sset.minimap and (sset.minimap.angle or sset.minimap.hide)), "Reset to defaults left the minimap button settings")
+  check(not (sset.minimap and sset.minimap.angle) and sset.modules == nil, "Reset to defaults left the minimap button or module settings")
   check(A.Tooltip.Config().show == A.Tooltip.Defaults().show and sset.skin == "stone", "Reset to defaults left tooltip/skin behind")
   check(not (sset.ignoredChars and next(sset.ignoredChars)), "Reset to defaults left ignored characters")
   check(view.page == "settings" and sset.settingsSection == "tooltips", "Reset to defaults should keep the page and section")
@@ -2503,12 +2503,10 @@ PG.data.fireScan()
 tickSeconds(2)
 checkNoErrors("scan + slash")
 local mm = AHLedgerMinimapButton
-do -- one checkbox, one icon: ticked shows the button, unticked hides it
-  local mset = A.UI.Settings(); local saved = mset.minimap
-  mset.minimap = {}; A.UI.UpdateMinimap(); check(mm and mm:IsShown(), "minimap button shown by default")
-  A.UI.SetMinimapShown(false); check(mm and not mm:IsShown(), "unticked hides the only icon")
-  A.UI.SetMinimapShown(true); check(mm and mm:IsShown(), "ticked shows it again")
-  mset.minimap = saved; A.UI.UpdateMinimap()
+do -- the Minimap button module: off hides the only icon live, on shows it again
+  check(mm and mm:IsShown(), "minimap button shown by default")
+  A.Modules.Set("minimap", false); check(mm and not mm:IsShown(), "module off hides the only icon")
+  A.Modules.Set("minimap", true); check(mm and mm:IsShown(), "module on shows it again")
 end
 check(mm and mm:IsShown(), "minimap button missing")
 if mm then click(mm, "minimap button"); check(not win:IsShown(), "minimap click should toggle the window off"); click(mm, "minimap button"); check(win:IsShown(), "minimap click should toggle the window on") end
@@ -2534,17 +2532,12 @@ do
     p:SetSize(600, 400); p:SetPoint("CENTER"); p:SetFrameStrata("FULLSCREEN_DIALOG"); p:Show()
     tickSeconds(0.3); checkNoErrors("options page")
     local ot = visibleTexts()
-    for _, label in ipairs({ "Forever Auctionator Ledger", "Version 0.1.0", "or type /ahl", "Minimap button", "Key binding" }) do
+    for _, label in ipairs({ "Forever Auctionator Ledger", "Version 0.1.0", "or type /ahl", "Key binding" }) do
       check(ot:find(label, 1, true), "options page is missing " .. label)
     end
     local open, keyb, clear = visibleButton("Open the window"), visibleButton("Not Bound"), visibleButton("Clear")
     check(open and keyb and clear, "options page buttons missing")
     local O = A.Options
-    -- minimap checkbox
-    local before = A.DB.Get().settings.minimap and A.DB.Get().settings.minimap.hide
-    click(O.minimapCheck, "options minimap checkbox")
-    check((A.DB.Get().settings.minimap and A.DB.Get().settings.minimap.hide) ~= before, "options minimap checkbox did not toggle the button")
-    click(O.minimapCheck, "options minimap checkbox again")
     -- key capture
     local onKey = keyb:GetScript("OnKeyDown")
     check(onKey, "key button has no OnKeyDown")
@@ -2725,14 +2718,12 @@ do
     ah:Show(); tickSeconds(0.2)
     check(panel:IsShown(), "panel did not return on the next AH visit")
     -- setting off: hidden live, stays hidden on the next visit
-    A.DB.Get().settings.ahPanel = false
-    A.UI.UpdateAHPanel()
-    check(not panel:IsShown(), "turning the setting off did not hide the panel")
+    A.Modules.Set("ahpanel", false)
+    check(not panel:IsShown(), "turning the module off did not hide the panel")
     ah:Hide(); tickSeconds(0.2); ah:Show(); tickSeconds(0.2)
-    check(not panel:IsShown(), "panel shown with the setting off")
-    A.DB.Get().settings.ahPanel = nil
-    A.UI.UpdateAHPanel()
-    check(panel:IsShown(), "turning the setting on did not show the panel")
+    check(not panel:IsShown(), "panel shown with the module off")
+    A.Modules.Set("ahpanel", true)
+    check(panel:IsShown(), "turning the module on did not show the panel")
     -- closing the AH hides it
     ah:Hide(); tickSeconds(0.2)
     check(not panel:IsShown(), "panel stayed after the AH closed")
@@ -2741,9 +2732,9 @@ do
     -- migration of the old tab setting
     local st = { showTab = false }
     A.DB.MigrateSettings(st)
-    check(st.ahPanel == false and st.showTab == nil, "showTab=false not migrated to ahPanel")
+    check(st.ahPanel == nil and st.showTab == nil and st.modules and st.modules.ahpanel == false, "showTab=false not migrated to the AH panel module")
     st = { showTab = true }; A.DB.MigrateSettings(st)
-    check(st.ahPanel == nil and st.showTab == nil, "showTab=true not dropped")
+    check(st.modules == nil and st.showTab == nil, "showTab=true not dropped")
   end
 end
 
@@ -2951,6 +2942,23 @@ do
     checkNoErrors("ah panel bags rebuild")
     click(panel.tabs[1], "AH panel Recent tab")
     check(panel.list:IsShown() and not panel.bags.frame:IsShown(), "Recent tab not restored")
+    do -- the Bags module off: the panel's Bags tab goes with it and no bag pass runs anywhere
+      click(panel.tabs[3], "AH panel Bags tab (module)"); tickSeconds(0.5)
+      check(panel.bags.frame:IsShown(), "the Bags tab should open with the module on")
+      local scans, realScan = 0, A.SellAdvisor.Scan
+      A.SellAdvisor.Scan = function(...) scans = scans + 1; return realScan(...) end
+      A.Modules.Set("bags", false); tickSeconds(0.5)
+      check(not panel.tabs[3]:IsShown() and panel.list:IsShown() and not panel.bags.frame:IsShown(), "Bags off: the tab goes and the panel falls back to Recent")
+      check(not A.UI.AHPanelShowBags(2589), "Bags off: a Home row cannot open the panel's Bags tab")
+      scans = 0
+      A.Data.Changed(); AuctionHouseFrame:Hide(); tickSeconds(0.3); AuctionHouseFrame:Show(); tickSeconds(0.5)
+      view:SetPage("goldmaking"); tickSeconds(0.5); view:SetPage("ledger"); tickSeconds(0.3)
+      check(scans == 0, "Bags off: SellAdvisor.Scan was called " .. scans .. " times")
+      checkNoErrors("ah panel bags off")
+      A.Modules.Set("bags", true); tickSeconds(0.5)
+      check(panel.tabs[3]:IsShown(), "Bags on again: the tab returns")
+      A.SellAdvisor.Scan = realScan
+    end
   end
   C_Container, Auctionator.API.v1.GetVendorPriceByItemID = oldC, oldV
   C_Item.GetItemInfo = realInfo
@@ -3255,8 +3263,8 @@ do
     if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
     check(view.page == "settings", "could not show the Settings page")
   end
-  local ledgerListed = "display,general,alerts,tooltips,recorder,characters,tags,data,integrations"
-  local proListed = "display,general,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations"
+  local ledgerListed = "display,general,modules,alerts,tooltips,recorder,characters,tags,data,integrations"
+  local proListed = "display,general,modules,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations"
 
   -- Ledger mode: no Goblinomics section, Opens on present, no mode checkbox
   check(listed() == ledgerListed, "Ledger mode section list, got " .. listed())
@@ -3294,7 +3302,7 @@ do
   click(sp.rows.alerts, "settings Alerts"); tickSeconds(0.2)
   do
     local t = visibleTexts()
-    for _, w in ipairs({ "Warn about mail", "Mail warning", "profession cooldown", "!pc price checks", "Debug messages" }) do
+    for _, w in ipairs({ "Mail warning", "!pc price checks", "Debug messages" }) do
       check(t:find(w, 1, true), "Alerts is missing " .. w)
     end
     check(not t:find("Include transfers", 1, true), "Alerts should not hold General settings")
@@ -4050,6 +4058,191 @@ do
   win:SetSize(w0, h0)
   goTo("Ledger", "ledger")
   A.Mode.Set(true)
+end
+
+-- Modules (Settings > Modules): each switch takes its tab or surface away live in both modes, a way in to a module that is
+-- off prints one line and stays put, saved tabs fall back, and the section's notes say what a dependent loses.
+do
+  local M = A.Modules
+  local sset = A.DB.Get().settings
+  local function lines(fn)
+    local n0 = #PG.chat
+    fn()
+    local out = {}
+    for i = n0 + 1, #PG.chat do if not PG.chat[i]:find("|cffaaaaaa>", 1, true) then out[#out + 1] = PG.chat[i] end end -- the echoed command is not a reply
+    return out
+  end
+  local function count(list, needle)
+    local n = 0
+    for _, l in ipairs(list) do if l:find(needle, 1, true) then n = n + 1 end end
+    return n
+  end
+  local function offLine(label) return label .. " is off. Turn it on in Settings > Modules." end
+  A.Mode.Set(true); tickSeconds(0.2)
+  goTo("Home", "goldmaking")
+
+  -- every trading tab follows its module, and comes back
+  local TRADE = { { "market", "market" }, { "bags", "bags" }, { "stats", "stats" }, { "sniper", "snipe" }, { "restock", "restock" },
+    { "crafts", "crafts" }, { "disenchant", "de" }, { "vendor", "vendor" } }
+  for _, t in ipairs(TRADE) do
+    check(visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " should show with its module on")
+    M.Set(t[1], false); tickSeconds(0.2)
+    check(not visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " still shown with " .. t[1] .. " off")
+    check(visible(view.tradeTabs.plan) and visible(view.tradeTabs.activity), "Home and Activity are core: they stay with " .. t[1] .. " off")
+    M.Set(t[1], true); tickSeconds(0.2)
+    check(visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " did not return with " .. t[1] .. " on")
+  end
+  checkNoErrors("modules trading tabs")
+
+  -- Ledger mode: the page tabs follow Market, Bags and Stats; Ledger and Activity stay
+  A.Mode.Set(false); tickSeconds(0.2); goTo("Ledger", "ledger")
+  for _, k in ipairs({ "market", "bags", "stats" }) do
+    check(visible(view.tabs[k]), "nav tab " .. k .. " should show with its module on")
+    M.Set(k, false); tickSeconds(0.2)
+    check(not visible(view.tabs[k]), "nav tab " .. k .. " still shown with the module off")
+    check(visible(view.tabs.ledger) and visible(view.tabs.activity), "Ledger and Activity stay with " .. k .. " off")
+    local row = visibleButton(M.Label(k))
+    check(row == nil, "a nav button named " .. k .. " is still drawn")
+    M.Set(k, true); tickSeconds(0.2)
+    check(visible(view.tabs[k]), "nav tab " .. k .. " did not return")
+  end
+
+  -- a way in to a page that is off: one chat line, the window stays where it is
+  for _, k in ipairs({ "market", "bags", "stats" }) do
+    M.Set(k, false)
+    local label = M.Label(k)
+    local out = lines(function() PG.slash("/ahl " .. k); tickSeconds(0.1) end)
+    check(count(out, offLine(label)) == 1 and #out == 1, "/ahl " .. k .. " with the module off should print one line, got " .. #out .. ": " .. tostring(out[1]))
+    check(view.page == "ledger", "/ahl " .. k .. " with the module off moved the window to " .. tostring(view.page))
+    out = lines(function() view:SetPage(k) end)
+    check(count(out, offLine(label)) == 1 and view.page == "ledger", "SetPage(" .. k .. ") with the module off")
+    M.Set(k, true)
+    out = lines(function() PG.slash("/ahl " .. k); tickSeconds(0.2) end)
+    check(#out == 0 and view.page == k, "/ahl " .. k .. " with the module on opens it quietly, page=" .. tostring(view.page))
+    goTo("Ledger", "ledger")
+  end
+  do -- an item link, a Ledger search and a Home row all lead to Market
+    M.Set("market", false)
+    local out = lines(function() A.UI.OpenItem(2589); tickSeconds(0.1) end)
+    check(count(out, offLine("Market")) == 1 and view.page == "ledger", "OpenItem with Market off prints one line and stays")
+    local box = view.pages.ledger.searchBox
+    check(not visible(box), "the Ledger page's search box should go with Market")
+    M.Set("market", true); tickSeconds(0.2)
+    check(visible(view.pages.ledger.searchBox), "the search box did not return")
+  end
+  do -- /ahl sniper and the tool keys with Sniper off
+    A.Mode.Set(true); tickSeconds(0.2)
+    M.Set("sniper", false)
+    view:SetTrade("activity"); tickSeconds(0.2)
+    local out = lines(function() PG.slash("/ahl sniper"); tickSeconds(0.2) end)
+    check(#out == 1 and count(out, offLine("Sniper")) == 1, "/ahl sniper with Sniper off should print one line")
+    check(view.page == "activity", "/ahl sniper with Sniper off must leave the page unchanged")
+    out = lines(function() AHLedger_SnipeScan(); AHLedger_SnipeBuy() end)
+    check(#out == 0, "the Sniper keys are silent with Sniper off")
+    M.Set("sniper", true)
+    A.Mode.Set(false); tickSeconds(0.2)
+  end
+  do -- other commands
+    M.Set("cooldowns", false)
+    local out = lines(function() PG.slash("/ahl cd") end)
+    check(count(out, offLine("Profession cooldown alerts")) == 1, "/ahl cd with the alerts off")
+    M.Set("cooldowns", true)
+    M.Set("crafts", false)
+    for _, c in ipairs({ "keep", "craftlist", "levelup" }) do
+      out = lines(function() PG.slash("/ahl " .. c) end)
+      check(count(out, offLine("Crafts")) == 1, "/ahl " .. c .. " with Crafts off")
+    end
+    M.Set("crafts", true)
+  end
+
+  -- the page that is open goes off: the window falls back at once
+  goTo("Stats", "stats"); M.Set("stats", false); tickSeconds(0.3)
+  check(view.page == "ledger" and win:IsShown(), "Stats off while open should fall back to the default page, got " .. tostring(view.page))
+  M.Set("stats", true)
+  A.Mode.Set(true); tickSeconds(0.2)
+  view:SetTrade("market"); tickSeconds(0.2)
+  check(view.page == "market", "could not open Market from the trading row")
+  M.Set("market", false); tickSeconds(0.3)
+  check(view.page == "goldmaking" and view.trade == "plan", "Market off while open should land on Home, got " .. tostring(view.page) .. "/" .. tostring(view.trade))
+  M.Set("market", true)
+  view:SetTrade("restock"); tickSeconds(0.2)
+  check(view.trade == "restock", "could not open Restock")
+  M.Set("restock", false); tickSeconds(0.3)
+  check(view.page == "goldmaking" and view.trade == "plan" and A.UI.GoldMode(view.pages.goldmaking) == "plan", "Restock off while open should show Home")
+  check(sset.goldTab == "restock", "the saved tool is kept for when the module is switched on")
+  M.Set("restock", true); tickSeconds(0.3)
+  check(A.UI.GoldMode(view.pages.goldmaking) == "restock", "Restock on again shows the saved tool")
+  view:SetTrade("plan")
+
+  -- saved tabs that point at an off module fall back
+  A.Mode.Set(false); tickSeconds(0.2)
+  sset.defaultTab = "stats"; M.Set("stats", false)
+  do
+    local fresh = A.UI.CreateLedgerView(UIParent, {})
+    check(fresh.page == "ledger", "a saved defaultTab on an off page should open the Ledger page, got " .. tostring(fresh.page))
+    fresh.frame:Hide(); table.remove(A.UI.views)
+  end
+  M.Set("stats", true); sset.defaultTab = nil
+
+  -- Settings > Modules: groups, switches, notes, live effect
+  goTo("Ledger", "ledger")
+  click(view.gear, "settings cog"); tickSeconds(0.3)
+  local sp = view.pages.settings
+  click(sp.rows.modules, "settings Modules"); tickSeconds(0.3)
+  check(sp.section == "modules" and sset.settingsSection == "modules", "the Modules section did not open")
+  local t = visibleTexts()
+  for _, g in ipairs(M.GROUPS) do check(t:find(g.label, 1, true), "Modules is missing the heading " .. g.label) end
+  for _, m in ipairs(M.LIST) do
+    check(t:find(m.label, 1, true), "Modules is missing the switch " .. m.label)
+    check(t:find(m.note, 1, true), "Modules is missing the note of " .. m.label)
+  end
+  check(not visibleButton("Activity") or visibleButton("Activity") == view.tabs.activity, "Activity is core, not a switch")
+  check(sp.scroll:GetVerticalScrollRange() > 0, "the Modules section should scroll to reach its last switch")
+  -- General and Alerts no longer hold the old switches
+  click(sp.rows.general, "settings General"); tickSeconds(0.2)
+  t = visibleTexts()
+  check(not t:find("Ledger panel beside", 1, true) and not t:find("Minimap button", 1, true), "General still holds a switch that became a module")
+  click(sp.rows.alerts, "settings Alerts"); tickSeconds(0.2)
+  t = visibleTexts()
+  check(not t:find("Warn about mail", 1, true) and not t:find("cooldown notice", 1, true), "Alerts still holds a switch that became a module")
+  click(sp.rows.tooltips, "settings Tooltips"); tickSeconds(0.2)
+  check(not visibleTexts():find("Show Ledger lines on item tooltips", 1, true), "Tooltips still holds its old on/off switch")
+  click(sp.rows.modules, "settings Modules again"); tickSeconds(0.2)
+  -- a switch: click the check; the nav, the note and the saved table follow
+  click(visibleButton("Bags"), "Bags switch"); tickSeconds(0.3)
+  check(M.On("bags") == false and sset.modules and sset.modules.bags == false, "the Bags switch did not turn the module off")
+  check(not visible(view.tabs.bags), "the Bags tab should be gone at once")
+  t = visibleTexts()
+  check(t:find("Bags is off: no Bags tab", 1, true), "the Auction House panel's note should say it lost the Bags tab")
+  check(t:find("Auction House panel: no Bags tab", 1, true), "the Bags note should say what the panel loses")
+  click(visibleButton("Bags"), "Bags switch again"); tickSeconds(0.3)
+  check(M.On("bags") and (not sset.modules or sset.modules.bags == nil), "the Bags switch did not turn the module back on")
+  check(visible(view.tabs.bags), "the Bags tab did not return")
+  check(not visibleTexts():find("Bags is off", 1, true), "the lost-note should be gone with Bags on")
+  -- Opens on lists only the pages that are on
+  M.Set("market", false); click(sp.rows.general, "settings General"); tickSeconds(0.2)
+  local opens
+  for _, e in ipairs(PG.frameOrder()) do if e.f.isOpensOn and visible(e.f) then opens = e.f end end
+  if opens then
+    local names = {}
+    for _, r in ipairs(openMenu(opens, "Opens on")) do names[#names + 1] = r.txt:GetText() end
+    click(opens, "close Opens on"); tickSeconds(0.1)
+    check(table.concat(names, ",") == "Ledger,Activity,Bags,Stats", "Opens on should drop Market, got " .. table.concat(names, ","))
+  end
+  M.Set("market", true)
+  click(sp.rows.modules, "settings Modules last"); tickSeconds(0.2)
+  click(view.gear, "close settings"); tickSeconds(0.3)
+  checkNoErrors("modules settings")
+
+  -- the Vendor way off: the Bags page says so
+  goTo("Bags", "bags")
+  M.Set("vendor", false); tickSeconds(0.5)
+  check(visibleTexts():find("Vendor is off (Settings > Modules)", 1, true), "the Bags page's vendor column should say Vendor is off")
+  M.Set("vendor", true); tickSeconds(0.5)
+  check(not visibleTexts():find("Vendor is off", 1, true), "the vendor column's note should go with Vendor on")
+  goTo("Ledger", "ledger")
+  A.Mode.Set(true); tickSeconds(0.2)
+  checkNoErrors("modules")
 end
 
 -- report

@@ -58,6 +58,7 @@ end
 local function handler(msg)
   local cmd, arg = (msg or ""):match("^(%S*)%s*(.-)%s*$")
   if not A.DB.ready then return A.Print("not loaded yet") end
+  if cmd == "sniper" and not A.Modules.On("sniper") then return A.Modules.Tell("sniper") end
   if cmd == "" then
     if A.UI and A.UI.Toggle then A.UI.Toggle() else A.Print("window not available") end
   elseif cmd == "desk" or cmd == "ledger" or cmd == "activity" or cmd == "market" or cmd == "stats" or cmd == "bags"
@@ -84,6 +85,7 @@ local function handler(msg)
     elseif arg ~= "" then return A.Print("/ahl pc on | off (empty shows the state)") end
     A.Print("!pc price checks in chat are " .. (A.PriceCheck.Enabled(s) and "on" or "off") .. ".")
   elseif cmd == "cd" then
+    if not A.Modules.On("cooldowns") then return A.Modules.Tell("cooldowns") end
     local lines = A.Cooldowns.Lines(A.DB.Get(), time())
     if #lines == 0 then return A.Print("no profession cooldowns recorded (open a profession window to record them)") end
     for _, line in ipairs(lines) do A.Print(line) end
@@ -145,9 +147,11 @@ local function handler(msg)
       A.Print(string.format("%d recipes cached%s. /ahl craft scan (profession window open) | probe (Mastercraft data)",
         A.Crafting.Count(A.DB.Get()), A.Mastercraft.Loaded() and ", Mastercraft loaded" or ", Mastercraft not loaded"))
     end
-  elseif cmd == "keep" then A.CraftStock.SlashKeep(arg)
-  elseif cmd == "craftlist" then A.CraftStock.SlashList(arg)
-  elseif cmd == "levelup" then A.LevelUp.Slash(arg)
+  elseif cmd == "keep" or cmd == "craftlist" or cmd == "levelup" then
+    if not A.Modules.On("crafts") then return A.Modules.Tell("crafts") end
+    if cmd == "keep" then A.CraftStock.SlashKeep(arg)
+    elseif cmd == "craftlist" then A.CraftStock.SlashList(arg)
+    else A.LevelUp.Slash(arg) end
   elseif cmd == "cost" then
     local item, value = A.Cost.ParseCommand(arg)
     if not item then return A.Print("/ahl cost <item link or name> <gold, e.g. 12g 5s | clear>") end

@@ -136,8 +136,10 @@ function SA.Evaluate(item, ctx)
     local c = A.SellChance.Chance(id, { db = ctx.db, now = ctx.now, hours = V.DURATION_HOURS[duration], ah = ctx.ah })
     if c.confidence ~= "inferred" then chance = c.chance end
   end
-  local d = A.ItemStats.Destroy({ itemID = id, link = item.link, name = item.name }, ctx.now)
-  local r = V.Compute({ market = value and value.value, vendor = vendor, de = d and d.de, canDE = ctx.canDE,
+  local M = A.Modules
+  -- the Vendor and Disenchant ways are those modules' work: with one off, the item is not priced that way
+  local d = M.On("disenchant") and A.ItemStats.Destroy({ itemID = id, link = item.link, name = item.name }, ctx.now) or nil
+  local r = V.Compute({ market = value and value.value, vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = ctx.canDE,
     deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = chance, cut = ctx.cut })
   if r then
     r.canDE, r.duration = ctx.canDE, duration
@@ -324,7 +326,7 @@ function SA.Subscribe(fn) SA.listeners[#SA.listeners + 1] = fn end
 -- skipped = { count, soulbound, quest, openable }, t, ah. Returns false when it cannot run.
 function SA.Scan()
   local st = SA.state
-  if not A.DB.ready then return false end
+  if not A.DB.ready or not A.Modules.On("bags") then return false end -- the bag list belongs to Bags: off, nothing reads the bags
   if st.running then st.pending = true; return true end
   local api = containerApi()
   if not api then return false end
@@ -347,6 +349,7 @@ function SA.Scan()
     if st.pending then st.pending = false; SA.Scan() end
   end
   local function step()
+    if not A.Modules.On("bags") then st.running, st.pending = false, false; return end
     local n = 0
     while n < SA.BATCH and i <= #slots do
       local e = SA.ReadSlot(api, slots[i][1], slots[i][2])
@@ -382,10 +385,12 @@ end
 -- Debounced rebuild: one pass SA.DEBOUNCE seconds after the last request of a burst.
 function SA.Request()
   local st = SA.state
+  if not A.Modules.On("bags") then return end
   st.dirty = true
   if st.timer then return end
   st.timer = true
   local function fire()
+    if not A.Modules.On("bags") then st.timer, st.dirty = false, false; return end
     if st.dirty then
       st.dirty = false
       SA.after(SA.DEBOUNCE, fire)
@@ -402,3 +407,7 @@ A.Events.Register("PLAYER_LOGIN", function() SA.RecordAbility() end)
 A.Events.Register("SPELLS_CHANGED", function() SA.RecordAbility() end)
 A.Events.Register("SKILL_LINES_CHANGED", function() SA.RecordAbility() end)
 A.OnReady(SA.RecordAbility)
+
+A.Modules.Subscribe(function(key)
+  if key == nil or key == "bags" or key == "vendor" or key == "disenchant" then SA.Request() end
+end)
