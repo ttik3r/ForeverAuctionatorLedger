@@ -42,7 +42,7 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 ## Brand Commitments
 
 - Name: Forever Auctionator Ledger. Mode name: Goblinomics.
-- Assets: `ForeverAuctionatorLedger/Media/Logo.tga` (round emblem, gold rising arrow over coin stacks), `Media/Cog.tga`, `Media/Goblinomics.tga` (goblin in a jewelled top hat; the Goblinomics switch, in colour when on, black and white when off).
+- Assets: `ForeverAuctionatorLedger/Media/Goblinomics.tga` (goblin in a jewelled top hat; the logo and the Goblinomics switch, always in colour, its ring lit when the mode is on), `Media/Cog.tga`.
 - Voice: plain, short, factual player-facing text.
 
 ## Evidence on Hand

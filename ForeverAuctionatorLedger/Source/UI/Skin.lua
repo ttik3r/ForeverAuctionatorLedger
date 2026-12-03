@@ -10,11 +10,9 @@ UI.Skin = S
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
-local ICON = "Interface\\AddOns\\" .. A.name .. "\\Media\\Logo" -- round emblem on a dark disc
-UI.LOGO = ICON
-UI.MINIMAP_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- minimap button and AddOns list (.toc IconTexture)
+UI.GOBLIN = "Interface\\AddOns\\" .. A.name .. "\\Media\\Goblinomics" -- goblin head with a top hat: the addon's logo and the Goblinomics switch
+UI.MINIMAP_ICON = UI.GOBLIN -- minimap button and AddOns list (.toc IconTexture)
 UI.COG = "Interface\\AddOns\\" .. A.name .. "\\Media\\Cog"
-UI.GOBLIN = "Interface\\AddOns\\" .. A.name .. "\\Media\\Goblinomics" -- goblin head with a top hat: the Goblinomics switch
 
 -- Colour tokens (S.C.gold, ...) come from the active theme (UI/Themes.lua). Applying a theme
 -- copies the values into these same tables, so pages may capture S.C and its entries once.
@@ -1237,36 +1235,95 @@ local function applyFlatChrome(f, on)
     fc.rule:SetHeight(1)
     S.SetColor(fc.rule, C.border)
     fc.edge = S.Border(f, C.border, "OVERLAY")
-    fc.logo = f:CreateTexture(nil, "ARTWORK")
-    fc.logo:SetTexture(ICON)
-    fc.logo:SetSize(14, 14)
-    fc.logo:SetPoint("LEFT", fc.bar, "LEFT", 7, 0)
     f.flatTitle = S.Text(f, S.FONT_NORMAL, "LEFT", C.text)
-    f.flatTitle:SetPoint("LEFT", fc.logo, "RIGHT", 6, 0)
+    f.flatTitle:SetPoint("LEFT", fc.bar, "LEFT", 32, 0) -- the window re-anchors it right of the logo (Window dock)
     fc.close = S.Button(f, "x", 20, 16, function() f:Hide() end)
     fc.close:SetPoint("RIGHT", fc.bar, "RIGHT", -4, 0)
     f.flatChrome = fc
   end
   for _, r in ipairs(fc.faded) do r:SetAlpha(on and 0 or 1) end
   fc.bar:SetHeight(S.Metric("titleH"))
-  for _, r in ipairs({ fc.bg, fc.bar, fc.rule, fc.logo, f.flatTitle, fc.close }) do r:SetShown(on) end
+  for _, r in ipairs({ fc.bg, fc.bar, fc.rule, f.flatTitle, fc.close }) do r:SetShown(on) end
   fc.edge.SetShown(on)
   if f.CloseButton then f.CloseButton:SetShown(not on) end
 end
 
--- Portrait medallion with the addon icon and a title plaque on the top edge, per the theme's `chrome`
--- (or the flat chrome above). Safe to call again after a theme change (the plaque is built once, then shown or
--- hidden). Returns true when the portrait is shown (the caller leaves room below it).
+-- ## Goblinomics switch ---------------------------------------------------------
+-- The addon's logo and the Goblinomics switch: the goblin head, always in colour, inside a ring. A ring has no texture
+-- of its own (no masks, no atlas), so it is drawn from CreateLine segments in theme colours. On: the ring is C.gold,
+-- with a soft halo when `baked` (the window medallion, whose own dim ring sits under it). Off: a dim ring, none at all
+-- when baked. Hover brightens the head. The owner sets the state (SetChecked), the hover flag and the click/tooltip.
+local RING_SEGMENTS = 40
+local function newRing(f)
+  local lines, ring = {}, {}
+  for i = 1, RING_SEGMENTS do lines[i] = f:CreateLine(nil, "OVERLAY") end
+  function ring.Layout(radius, width)
+    for i, l in ipairs(lines) do
+      local a, b = (i - 1) / RING_SEGMENTS * 2 * math.pi, i / RING_SEGMENTS * 2 * math.pi
+      l:SetThickness(width)
+      l:SetStartPoint("CENTER", f, math.cos(a) * radius, math.sin(a) * radius)
+      l:SetEndPoint("CENTER", f, math.cos(b) * radius, math.sin(b) * radius)
+    end
+  end
+  function ring.SetColor(c, a)
+    for _, l in ipairs(lines) do l:SetColorTexture(c[1], c[2], c[3], a * (c[4] or 1)) end
+  end
+  function ring.SetShown(on)
+    for _, l in ipairs(lines) do l:SetShown(on and true or false) end
+  end
+  return ring
+end
+
+function S.GoblinSwitch(parent, diameter)
+  local b = CreateFrame("Button", nil, parent)
+  b.tex = b:CreateTexture(nil, "ARTWORK")
+  b.tex:SetPoint("CENTER")
+  b.tex:SetTexture(UI.GOBLIN)
+  local halo, core = newRing(b), newRing(b)
+  function b:Restyle()
+    local on, hover = self.checked, self.hover
+    local v = hover and 1 or 0.88
+    self.tex:SetVertexColor(v, v, v)
+    halo.SetShown(on and self.baked)
+    core.SetShown(on or not self.baked)
+    if on then
+      core.SetColor(C.gold, 1)
+      halo.SetColor(C.gold, hover and 0.45 or 0.3)
+    else
+      core.SetColor(hover and C.muted or C.dim, 1)
+    end
+  end
+  -- Size of the whole switch; baked = a ring of the window's own chrome surrounds it (the portrait medallion).
+  function b:SetDiameter(d, baked)
+    baked = baked and true or false
+    if self.diameter == d and self.baked == baked then return end
+    self.diameter, self.baked = d, baked
+    self:SetSize(d, d)
+    local s = math.floor(d * 0.78 + 0.5)
+    self.tex:SetSize(s, s)
+    local r = d / 2 - (baked and 1 or 0.5)
+    core.Layout(r, baked and 2 or 1)
+    halo.Layout(r + 1.5, 3)
+    self:Restyle()
+  end
+  function b:SetChecked(on) self.checked = on and true or false; self:Restyle() end
+  function b:GetChecked() return self.checked and true or false end
+  S.Track(b, b.Restyle)
+  b:SetDiameter(diameter)
+  return b
+end
+
+-- Flat chrome or the portrait medallion per the theme's `chrome`, and a title plaque on the top edge. The medallion
+-- itself is the Goblinomics switch (S.GoblinSwitch, docked by the window); the template's own portrait picture is
+-- hidden. Safe to call again after a theme change (the plaque is built once, then shown or hidden). Returns true when
+-- the portrait is shown (the caller leaves room below it).
 function S.DecorateWindow(f)
   local ch = S.theme.chrome
   applyFlatChrome(f, ch.flat and true or false)
   if ch.portrait then
     pcall(ButtonFrameTemplate_ShowPortrait, f)
-    local ok = f.SetPortraitToAsset and pcall(f.SetPortraitToAsset, f, ICON)
-    if not ok then
-      local pc = f.PortraitContainer
-      if pc and pc.portrait then pc.portrait:SetTexture(ICON) end
-    end
+    local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
+    if pt and pt.SetAlpha then pt:SetAlpha(0) end
   else
     pcall(ButtonFrameTemplate_HidePortrait, f)
   end
