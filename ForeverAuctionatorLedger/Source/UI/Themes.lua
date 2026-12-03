@@ -9,7 +9,9 @@
 --   panel    { kind = "inset" | "flat", w = px, light, dark }   border look
 --   tex      Blizzard tiled textures; first path that loads wins, flat colour otherwise:
 --            panel (noise over the panel fill) and view (backdrop behind the pages), each { paths, tint }
---   btn      "raised" (bevelled bronze) | "flat" | "native" (UIPanelButtonTemplate); btnH = height
+--   btn      "raised" (bevelled bronze) | "flat" | "native" (UIPanelButtonTemplate); btnH = height. One style for every
+--            button: a primary action (Skin.ActionButton) is that style highlighted (raised: selected fill, gold text;
+--            flat: accent fill; native: the stock button), so a theme never shows another theme's button
 --   nav      "raised" (buttons in an inset bar) | "underline"
 --   badge    "outline" | "fill"
 --   kpiAccent  coloured bar on the left of KPI tiles
@@ -19,7 +21,7 @@
 --   "side"), head (section headings), accent (sub-headings), zebra (fill on every other list row).
 --   panel.kind "thin": 1 px dark line plus a faint lighter inner line (panel.light).
 --   iconQuality  item icons get a quality-coloured border
---   chrome   standalone window: portrait medallion, title plaque, red action buttons; flat = the template's border
+--   chrome   standalone window: portrait medallion, title plaque; flat = the template's border
 --            and title bar give way to a flat panel with a slim title bar of our own (layout.titleH)
 --   layout   optional size metrics, read through Skin.Metric; missing keys keep the stock layout (Skin.LAYOUT):
 --            winTop/winPad/winBottom (view inset in the window), titleH (flat title bar), navH/navGap/tabPad (nav bar),
@@ -64,7 +66,7 @@ T.stone = {
     view = { paths = { ROCK, DARK }, tint = { 0.50, 0.52, 0.60, 0.35 } },
   },
   btn = "raised", btnH = 24, nav = "raised", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
-  chrome = { portrait = true, plaque = true, redActions = true },
+  chrome = { portrait = true, plaque = true },
   -- bronze-bevelled slate tab with a rock grain and a gold hairline
   plaque = {
     fill = { hex("3a3f48"), hex("1a1c20") }, tex = { paths = { ROCK, DARK }, tint = { 0.6, 0.62, 0.7, 0.25 } },
@@ -89,7 +91,7 @@ T.blizzard = {
   panel = { kind = "flat", w = 1 },
   tex = { view = { paths = { MARBLE, ROCK }, tint = { 0.82, 0.82, 0.82, 1 } } },
   btn = "native", btnH = 22, nav = "underline", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
-  chrome = { portrait = true, plaque = true, redActions = true },
+  chrome = { portrait = true, plaque = true },
   -- compact near-black tab in the stock grey studded tooltip border, gold title (the classic dialog look)
   plaque = {
     fill = { hex("1c1d22"), hex("0b0b0e") }, edge = "tooltip", border = { 0.62, 0.62, 0.64, 1 },

@@ -1,7 +1,8 @@
 -- The addon's own skin, drawn inside the Blizzard window chrome: near-black panels
 -- with a 1 px muted-gold border, KPI tiles, type badges, flat nav tabs and chips,
--- sparklines, progress bars and item icons. Textures and font strings only; no
--- Blizzard templates, so the look is the same in the window and the Auction House panel.
+-- sparklines, progress bars and item icons. Textures and font strings only, apart from the stock
+-- button template that backs S.Button for the Classic theme, so the look is the same in the window
+-- and the Auction House panel.
 local A = AHLedger
 local UI = A.UI
 local U = A.Util
@@ -816,12 +817,13 @@ end
 
 -- Small button; doubles as a chip (SetSelected). One frame serves every theme: it is built from the stock
 -- red template when the client has it (UIPanelButtonTemplate) and carries its own bevel/flat regions on
--- top. The theme picks which set shows: "native" (the template's textures), "raised" (bevelled bronze) or
--- "flat". Primary actions (S.ActionButton) take the stock look where the theme asks for it (chrome.redActions)
--- and are drawn as selected chips elsewhere.
+-- top. The theme's `btn` picks which set shows, for every button alike: "native" (the template's textures),
+-- "raised" (bevelled bronze) or "flat". A primary action (S.ActionButton) is the same button drawn highlighted in
+-- the theme's own style (raised: selected fill and gold text on a raised bevel; flat: accent fill; native: stock),
+-- never another theme's look.
 local function buttonLook(b)
   local th = S.theme
-  local native = b.native and (th.btn == "native" or (b.action and th.chrome.redActions)) and true or false
+  local native = b.native and th.btn == "native" and true or false
   b.mode = native and "native" or (th.btn == "flat" and "flat" or "raised")
   for _, r in ipairs(b.nativeRegions) do r:SetAlpha(native and 1 or 0) end
   b.bg:SetShown(not native)
@@ -867,7 +869,7 @@ local function newButton(parent, text, w, h, onClick, action)
     if m == "native" then
       if self.selected then self:LockHighlight() else self:UnlockHighlight() end
       if self.selected ~= nil and self.fs and self:IsEnabled() then -- a chip: off reads grey, on bright gold
-        if self.selected then self.fs:SetTextColor(1, 0.82, 0) else self.fs:SetTextColor(0.55, 0.55, 0.55) end
+        if self.selected then self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) else self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3]) end
       end
       return
     end
@@ -875,13 +877,13 @@ local function newButton(parent, text, w, h, onClick, action)
     local c = C[self.accent] or C.gold
     local sel = self.selected or self.action
     if m == "raised" then
-      local on = sel or self.down
+      local pressed = self.selected or self.down -- a chip that is on, or any button under the mouse, sits in
       if not self:IsEnabled() then
         setColor(self.bg, C.btnBg, 0.6); self.edge.SetColors(C.btnDark, C.btnDark)
         self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
       else
-        setColor(self.bg, on and C.btnSelBg or C.btnBg)
-        if on then self.edge.SetColors(C.btnDark, C.btnLight) else self.edge.SetColors(C.btnLight, C.btnDark) end
+        setColor(self.bg, (sel or self.down) and C.btnSelBg or C.btnBg)
+        if pressed then self.edge.SetColors(C.btnDark, C.btnLight) else self.edge.SetColors(C.btnLight, C.btnDark) end
         local f = sel and C.btnSelFg or C.btnFg
         self.fs:SetTextColor(f[1], f[2], f[3])
       end
@@ -890,7 +892,7 @@ local function newButton(parent, text, w, h, onClick, action)
       self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
     elseif sel then
       setColor(self.bg, c, 0.20); self.edge.SetColor(c)
-      self.fs:SetTextColor(1, 1, 1)
+      self.fs:SetTextColor(C.btnSelFg[1], C.btnSelFg[2], C.btnSelFg[3])
     else
       setColor(self.bg, C.btnBg); self.edge.SetColor(C.btnLight)
       self.fs:SetTextColor(C.btnFg[1], C.btnFg[2], C.btnFg[3])
@@ -910,7 +912,7 @@ end
 
 function S.Button(parent, text, w, h, onClick) return newButton(parent, text, w, h, onClick, false) end
 
--- Primary action: the stock red button where the theme asks for it, else a selected chip.
+-- Primary action: a highlighted button in the theme's own button style (see newButton).
 function S.ActionButton(parent, text, w, h, onClick) return newButton(parent, text, w, h, onClick, true) end
 
 -- Button width that follows its label: at least minW (the width it was designed at, so the normal text size
@@ -926,6 +928,49 @@ function S.FitWidth(b, minW, pad)
   S.OnTextSize(b.fit)
   b.fit()
   return b
+end
+
+-- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu.
+-- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value). dd.frame is the button and
+-- dd.Update() redraws its label (call it when the value changed elsewhere).
+function S.Dropdown(parent, opts)
+  local dd = {}
+  local b = S.Button(parent, "", opts.width, nil, function(self)
+    UI.OpenMenu(self, function(_, root)
+      for _, it in ipairs(opts.items()) do
+        root:CreateRadio(it.text, function() return opts.get() == it.value end, function() opts.set(it.value) end)
+      end
+    end)
+  end)
+  dd.frame = b
+  b.dropdown = dd
+  function dd.Update()
+    local cur = opts.get()
+    for _, it in ipairs(opts.items()) do
+      if it.value == cur then b:SetText(it.text); return end
+    end
+    b:SetText("")
+  end
+  dd.Update()
+  return dd
+end
+
+-- Standalone dialog in the skin: a panel with a title (d:SetTitle) and a Close button over everything; Esc closes it
+-- when it has a name. Content anchors to d below the 30 px title row.
+function S.Dialog(name, w, h, title)
+  local d = CreateFrame("Frame", name, UIParent)
+  d:SetSize(w, h)
+  d:SetPoint("CENTER")
+  d:SetFrameStrata("FULLSCREEN_DIALOG")
+  d:EnableMouse(true)
+  S.SkinRoot(d)
+  d.panel = S.Panel(d, { title = title or "" })
+  d.panel:SetAllPoints(d)
+  d.closeButton = S.Button(d, "Close", 70, 22, function() d:Hide() end)
+  d.closeButton:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -6)
+  function d:SetTitle(t) self.panel.title:SetText((t or ""):upper()) end
+  if name then table.insert(UISpecialFrames, name) end
+  return d
 end
 
 -- Flow toolbar: the one layout for a row of buttons that may not fit its width (Goldmaking's sub-tabs, the nav's
@@ -1055,10 +1100,11 @@ function S.Flow(host, opts)
   return flow
 end
 
--- Check button for toolbars and headers: a small box (field colours, the gold token as the tick) and a label
--- that fits it. b:SetChecked(on) / b:GetChecked() only draw; onClick(b) decides what a click means. The width
--- follows the label through text size and skin changes; font defaults to S.Fonts.base.
-function S.Check(parent, text, onClick, font)
+-- Check button for toolbars, headers and the Settings page: a small box (field colours, the gold token as the tick)
+-- and a label that fits it. b:SetChecked(on) / b:GetChecked() only draw; onClick(b) decides what a click means. The
+-- width follows the label through text size and skin changes; font defaults to S.Fonts.base. wrapW: the button is
+-- that wide and the label wraps inside it (the height follows the lines).
+function S.Check(parent, text, onClick, font, wrapW)
   local b = CreateFrame("Button", nil, parent)
   b._ahlOwnText = true
   font = font or S.Fonts.base
@@ -1077,15 +1123,28 @@ function S.Check(parent, text, onClick, font)
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b.box, "RIGHT", 5, 0)
   b.fs:SetJustifyH("LEFT")
+  if wrapW then
+    b.box:ClearAllPoints()
+    b.box:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -4)
+    b.fs:ClearAllPoints()
+    b.fs:SetPoint("TOPLEFT", b, "TOPLEFT", 22, -4)
+    b.fs:SetWidth(wrapW - 26)
+    b.fs:SetWordWrap(true)
+  end
   lit(b)
   local function look()
     b.tick:SetShown(b.checked and true or false)
     local c = b.checked and C.text or C.muted
     b.fs:SetTextColor(c[1], c[2], c[3])
-    followHeight(b, S.theme.btnH)
+    if not wrapW then followHeight(b, S.theme.btnH) end
   end
   local function fit()
     local fs = b.fs
+    if wrapW then
+      b:SetWidth(wrapW)
+      b:SetHeight(math.max(S.theme.btnH, math.ceil(fs:GetStringHeight() or 0) + 8))
+      return
+    end
     local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
     b:SetWidth(3 + 14 + 5 + math.ceil(w or 0) + 6)
   end

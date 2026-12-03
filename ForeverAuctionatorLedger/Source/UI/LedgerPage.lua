@@ -123,7 +123,7 @@ function UI.CreateLedgerPage(parent, ctx)
   more:SetSize(more.fs:GetStringWidth() + 8, 16)
   more:SetPoint("TOPRIGHT", recent, "TOPRIGHT", -6, -6)
   more:SetScript("OnClick", function() ctx.Go("activity") end)
-  more:SetScript("OnEnter", function(self) self.fs:SetTextColor(1, 1, 1) end)
+  more:SetScript("OnEnter", function(self) self.fs:SetTextColor(C.num[1], C.num[2], C.num[3]) end)
   more:SetScript("OnLeave", function(self) self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) end)
   more.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
   page.allActivity = more

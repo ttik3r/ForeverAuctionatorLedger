@@ -7,18 +7,7 @@ local W, H = 780, 440
 local dialog
 
 local function build()
-  local d = CreateFrame("Frame", "AHLedgerBugReport", UIParent)
-  d:SetSize(W, H)
-  d:SetPoint("CENTER")
-  d:SetFrameStrata("FULLSCREEN_DIALOG")
-  d:EnableMouse(true)
-  S.SkinRoot(d)
-
-  local panel = S.Panel(d, { title = "Bug report: select all, copy, paste into a GitHub issue" })
-  panel:SetAllPoints(d)
-
-  local close = S.Button(d, "Close", 80, 22, function() d:Hide() end)
-  close:SetPoint("TOPRIGHT", d, "TOPRIGHT", -10, -8)
+  local d = S.Dialog("AHLedgerBugReport", W, H, "Bug report: select all, copy, paste into a GitHub issue")
 
   local sf = CreateFrame("ScrollFrame", nil, d, "UIPanelScrollFrameTemplate")
   sf:SetPoint("TOPLEFT", d, "TOPLEFT", 12, -38)
@@ -46,7 +35,6 @@ local function build()
   end)
   selectAll:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 12, 12)
 
-  table.insert(UISpecialFrames, "AHLedgerBugReport")
   dialog = d
   return d
 end
