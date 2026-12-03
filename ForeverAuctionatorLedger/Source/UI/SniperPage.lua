@@ -949,7 +949,7 @@ function UI.CreateSniperPage(parent, ctx)
   local recLink = CreateFrame("Button", nil, insp)
   recLink.fs = S.ButtonText(recLink, S.Fonts.label, "All activity >")
   recLink:SetScript("OnClick", function() ctx.Go("activity") end)
-  recLink:SetScript("OnEnter", function(self) self.fs:SetTextColor(1, 1, 1) end)
+  recLink:SetScript("OnEnter", function(self) self.fs:SetTextColor(C.num[1], C.num[2], C.num[3]) end)
   recLink:SetScript("OnLeave", function(self) self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) end)
   local recRows = {}
   local function recRow(i)
