@@ -1,5 +1,5 @@
 -- Tiny draggable minimap button (no libraries), the addon's only minimap icon (no Addon
--- Compartment entry). Angle and visibility live in AHLEDGER_DB.settings.minimap.
+-- Compartment entry). The angle lives in AHLEDGER_DB.settings.minimap; whether it shows is the Minimap button module.
 local A = AHLedger
 local UI = A.UI
 
@@ -64,7 +64,7 @@ local function create()
       end
       -- mail with items or gold about to expire, per character (Recorder/MailExpiry)
       local ME = A.MailExpiry
-      if ME.Enabled(db.settings) then
+      if A.Modules.On("mailexpiry") then
         local ok, due = pcall(ME.Due, db, now, ME.Days(db.settings))
         for _, d in ipairs(ok and due or {}) do
           GameTooltip:AddDoubleLine(ME.Name(d.char) .. ": " .. ME.What(d), (d.count == 1 and "expires in " or "first in ") .. ME.Left(d.first), 1, 1, 1, 1, 0.6, 0.2)
@@ -81,26 +81,19 @@ local function create()
   return b
 end
 
-function UI.MinimapHidden()
-  return settings().hide == true
-end
-
-function UI.SetMinimapShown(shown)
-  settings().hide = not shown
-  UI.UpdateMinimap()
-end
-
 function UI.UpdateMinimap()
   if not button then return end
-  if UI.MinimapHidden() then button:Hide() else button:Show(); place() end
+  if A.Modules.On("minimap") then button:Show(); place() else button:Hide() end
 end
 
 function UI.ToggleMinimap()
-  UI.SetMinimapShown(UI.MinimapHidden())
-  A.Print(UI.MinimapHidden() and "minimap button hidden" or "minimap button shown")
+  local on = not A.Modules.On("minimap")
+  A.Modules.Set("minimap", on)
+  A.Print(on and "minimap button shown" or "minimap button hidden")
 end
 
 A.OnReady(function()
   button = create()
   UI.UpdateMinimap()
 end)
+A.Modules.Subscribe(function() UI.UpdateMinimap() end)

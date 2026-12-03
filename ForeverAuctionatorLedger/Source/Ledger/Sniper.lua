@@ -128,13 +128,17 @@ end
 
 -- ## AH state
 
+-- The Auction House is open and the Sniper module (A.Modules, "sniper") is on: whether the addon may search it. Callers
+-- that offer an AH search (the Disenchant and Vendor deal rows) fall back to the shopping list when this is false.
 function S.Ready()
+  if not A.Modules.On("sniper") then return false end
   if open then return true end
   local ok, shown = pcall(function() return AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
   return ok and shown == true
 end
 
 local function guard()
+  if not A.Modules.On("sniper") then return false, "Sniper is off" end
   if not S.Ready() then return false, "Auction House is closed" end
   return true
 end
@@ -897,4 +901,12 @@ end)
 A.Events.Register("BID_PLACED", function(_, auctionID)
   removeHit(function(h) return h.auctionID == auctionID and not h.commodity end)
   fire("bought")
+end)
+
+-- Turning the module off stops a running scan and drops a pending purchase (nothing is bought after the switch).
+A.Modules.Subscribe(function()
+  if A.Modules.On("sniper") then return end
+  S.CancelPurchase()
+  S.Stop()
+  reset()
 end)

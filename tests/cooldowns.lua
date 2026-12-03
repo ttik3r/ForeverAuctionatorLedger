@@ -40,11 +40,11 @@ return function(A, eq, fresh, NOW)
   eq(CD.Login(ld, NOW), nil, "the notice shows once per load")
 
   CD.shown = false
-  ld.settings.cooldownNotice = false
-  eq(CD.Login(ld, NOW), nil, "the setting off suppresses the notice")
+  A.Modules.Set("cooldowns", false)
+  eq(CD.Login(ld, NOW), nil, "the module off suppresses the notice")
 
   CD.shown = false
-  ld.settings.cooldownNotice = nil
+  A.Modules.Set("cooldowns", true)
   ld.cooldowns["Ann-Realm"][5001].readyAt = NOW + 100
   eq(CD.Login(ld, NOW), nil, "nothing ready means no notice")
   CD.shown = false

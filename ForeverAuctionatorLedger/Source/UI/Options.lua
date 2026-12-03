@@ -56,22 +56,9 @@ function O.Build(panel)
   hint:SetPoint("LEFT", open, "RIGHT", 10, 0)
   hint:SetText("or type /ahl")
 
-  local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-  cb:SetSize(26, 26)
-  cb:SetPoint("TOPLEFT", 12, -106)
-  local cbl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  cbl:SetPoint("LEFT", cb, "RIGHT", 4, 0)
-  cbl:SetText("Minimap button")
-  cb:SetScript("OnClick", function(self)
-    local s = UI.Settings()
-    s.minimap = s.minimap or {}
-    s.minimap.hide = not self:GetChecked()
-    UI.UpdateMinimap()
-  end)
-
   local gcb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
   gcb:SetSize(26, 26)
-  gcb:SetPoint("TOPLEFT", 12, -132)
+  gcb:SetPoint("TOPLEFT", 12, -106)
   local gcl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   gcl:SetPoint("LEFT", gcb, "RIGHT", 4, 0)
   gcl:SetText("Goblinomics mode (Goldmaking page, Bags tab and price advice)")
@@ -79,7 +66,7 @@ function O.Build(panel)
   A.Mode.Subscribe(function(pro) gcb:SetChecked(pro) end)
 
   local kl = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  kl:SetPoint("TOPLEFT", 16, -176)
+  kl:SetPoint("TOPLEFT", 16, -150)
   kl:SetText("Key binding")
   local key = redButton(panel, "Not Bound", 170)
   key:SetPoint("LEFT", kl, "RIGHT", 16, 0)
@@ -126,14 +113,12 @@ function O.Build(panel)
   A.Events.Register("PLAYER_REGEN_DISABLED", function() if capturing then stop() end end) -- no key capture in combat
 
   panel:SetScript("OnShow", function()
-    cb:SetChecked(not (UI.Settings().minimap and UI.Settings().minimap.hide))
     gcb:SetChecked(A.Mode.Pro())
     show()
   end)
-  cb:SetChecked(not (UI.Settings().minimap and UI.Settings().minimap.hide))
   gcb:SetChecked(A.Mode.Pro())
   show()
-  O.keyButton, O.clearButton, O.openButton, O.minimapCheck, O.modeCheck = key, clear, open, cb, gcb
+  O.keyButton, O.clearButton, O.openButton, O.modeCheck = key, clear, open, gcb
 end
 
 function O.Register()

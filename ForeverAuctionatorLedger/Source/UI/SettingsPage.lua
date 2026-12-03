@@ -262,14 +262,14 @@ local function buildSections(add)
     local function pages()
       local list = {}
       for _, t in ipairs(UI.PAGES) do
-        if not t.pro then list[#list + 1] = { value = t.name, text = t.label } end
+        if not t.pro and A.Modules.PageOn(t.key) then list[#list + 1] = { value = t.name, text = t.label } end
       end
       return list
     end
     local opens = top:dropdown("Opens on (Ledger mode)", pages, function()
       local v = st().defaultTab
       for _, t in ipairs(UI.PAGES) do
-        if not t.pro and t.name == UI.PageKey(v or "") then return v end
+        if not t.pro and A.Modules.PageOn(t.key) and t.name == UI.PageKey(v or "") then return v end
       end
       return "ledger"
     end, function(v) st().defaultTab = v end)
@@ -287,11 +287,6 @@ local function buildSections(add)
     end)
     rest.y = rest.y - 30
     rest:button("Set gold goal...", function() StaticPopup_Show("AHLEDGER_SET_GOAL") end)
-    rest:check("Minimap button",
-      function() return not UI.MinimapHidden() end,
-      function(v) UI.SetMinimapShown(v) end)
-    rest:check("Ledger panel beside the Auction House",
-      function() return st().ahPanel ~= false end, function(v) st().ahPanel = v; UI.UpdateAHPanel() end)
     rest:check("Include transfers between my characters in gold totals",
       function() return st().includeTransfers == true end, function(v) st().includeTransfers = v and true or nil; A.Data.Changed() end)
     rest:check("Flips: match a sale only to purchases by the same character",
@@ -307,18 +302,79 @@ local function buildSections(add)
     end)
   end)
 
+  -- Modules (both modes) --------------------------------------------------------------
+  -- One switch per module (A.Modules.LIST) in three groups, each with a dim note under it: what the module is and what
+  -- relies on it. A module that is on and uses one that is off adds what it loses (A.Modules.Lost), in orange; the
+  -- module that is off lists what the modules on lose to it (A.Modules.Effects). Every switch is live: nothing needs
+  -- a /reload. The rows are stacked again after every change because the notes change height.
+  add("modules", function(b, sec)
+    local Mod = A.Modules
+    local NOTE_X = 22 -- the note lines up with the switch's label
+    local rows = {}
+    for _, g in ipairs(Mod.GROUPS) do
+      local head = S.Text(b.f, S.FONT_NORMAL, "LEFT", C.accent)
+      head:SetText(g.label)
+      local row = { head = head }
+      if g.key == "tools" then
+        row.hint = S.Text(b.f, S.FONT_SMALL, "LEFT", C.muted)
+        row.hint:SetWordWrap(true)
+        row.hint:SetWidth(CONTENT_W - 4)
+        row.hint:SetText("Goblinomics mode is off. These tools show in its trading row once it is on.")
+      end
+      rows[#rows + 1] = row
+      for _, m in ipairs(Mod.LIST) do
+        if m.group == g.key then
+          local cb = S.Check(b.f, m.label, function(c)
+            Mod.Set(m.key, not Mod.On(m.key))
+            b.refresh()
+          end, S.FONT, CONTENT_W)
+          local note = S.Text(b.f, S.FONT_SMALL, "LEFT", C.muted)
+          note:SetWordWrap(true)
+          note:SetWidth(CONTENT_W - NOTE_X - 4)
+          rows[#rows + 1] = { m = m, cb = cb, note = note }
+        end
+      end
+    end
+    b.reg(function()
+      local y, pro = 0, A.Mode.Pro()
+      for _, r in ipairs(rows) do
+        if r.head then
+          if y < 0 then y = y - 8 end
+          r.head:ClearAllPoints()
+          r.head:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y)
+          y = y - 24
+          if r.hint then
+            r.hint:SetShown(not pro)
+            if not pro then
+              r.hint:ClearAllPoints()
+              r.hint:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y)
+              y = y - (r.hint:GetStringHeight() + 6)
+            end
+          end
+        else
+          local on = Mod.On(r.m.key)
+          r.cb:SetChecked(on)
+          r.cb:ClearAllPoints()
+          r.cb:SetPoint("TOPLEFT", b.f, "TOPLEFT", 0, y)
+          y = y - r.cb:GetHeight()
+          local extra = Mod.Lost(r.m.key) or Mod.Effects(r.m.key)
+          r.note:SetText(extra and (r.m.note .. "\n" .. S.Color(extra, "orange")) or r.m.note)
+          r.note:ClearAllPoints()
+          r.note:SetPoint("TOPLEFT", b.f, "TOPLEFT", NOTE_X, y)
+          y = y - (r.note:GetStringHeight() + 10)
+        end
+      end
+      sec.setHeight(-y + 4)
+    end)
+  end)
+
   -- Alerts (both modes) ---------------------------------------------------------------
   add("alerts", function(b)
     local ME = A.MailExpiry
-    b:check("Warn about mail with items or gold about to expire (at login and on the minimap button)",
-      function() return ME.Enabled(st()) end, function(v) st().mailExpiryWarn = v end)
     local mailDays = {}
     for _, n in ipairs(ME.DAYS_CHOICES) do mailDays[#mailDays + 1] = { value = n, text = n == 1 and "1 day" or (n .. " days") } end
     b:dropdown("Mail warning: expiring within", mailDays, function() return ME.Days(st()) end,
       function(v) st().mailExpiryDays = v end)
-    b:check("Tell me when a profession cooldown is ready (once at login)",
-      function() return A.Cooldowns.NoticeOn(st()) end,
-      function(v) if v then st().cooldownNotice = nil else st().cooldownNotice = false end end)
     b:check("Answer !pc price checks in chat (whispers, party and raid; /ahl pc on | off)",
       function() return A.PriceCheck.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
     b:check("Debug messages in chat (off keeps chat quiet; /ahl log lists the debug log either way)",
@@ -461,8 +517,7 @@ local function buildSections(add)
   -- Tooltips --------------------------------------------------------------------
   add("tooltips", function(b)
     local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
-    b:check("Show Ledger lines on item tooltips", function() return T.Config().enabled end,
-      tipSet(function(cfg, v) cfg.enabled = v end))
+    b:note("The Ledger lines show while Item tooltip lines is on in Settings > Modules.")
     b:dropdown("Show the Ledger block", {
       { value = "shift", text = "Only while holding Shift" },
       { value = "always", text = "Always" },
@@ -701,6 +756,7 @@ function UI.CreateSettingsPage(parent, ctx)
   page.frame = f
   UI.settingsPages[#UI.settingsPages + 1] = page
   A.Mode.Subscribe(function() if f:IsVisible() then page:Refresh() end end) -- the list and General follow the mode; a hidden page catches up when shown
+  A.Modules.Subscribe(function() if f:IsVisible() then page.refresh() end end)
 
   -- left: section list
   local left = S.Panel(f, { role = "side" })
@@ -892,11 +948,11 @@ function UI.ApplyAll()
   local s = UI.Settings()
   S.ApplyTextSize(SE.TextOffset(s))
   UI.ApplyScale()
-  UI.UpdateMinimap()
   UI.ResetWindow()
   local skin = UI.Themes.Get(s.skin or A.DB.DEFAULT_SKIN).name
   if S.theme.name ~= skin then S.SetTheme(skin) end
   UI.RebuildSettings()
   A.Mode.Notify() -- the reset cleared goblinomics: every switch and page follows
+  A.Modules.Notify() -- the reset cleared the modules: the minimap button, the nav and the Auction House panel follow
   for _, v in ipairs(UI.views or {}) do v:Refresh() end
 end

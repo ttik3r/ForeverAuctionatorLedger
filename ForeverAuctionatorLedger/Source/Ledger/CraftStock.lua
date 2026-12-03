@@ -282,6 +282,7 @@ end
 -- skipped (reagents whose name the client has not loaded yet).
 function CS.Refresh(force)
   if not (A.DB and A.DB.ready) then return nil, "not ready" end
+  if not A.Modules.On("crafts") then return nil, "Crafts is off" end
   local db, st = A.DB.Get(), CS.state
   if next(CS.Entries(db)) == nil and not force and (st.lastSig == nil or st.lastSig == "") then return 0 end
   local res = CS.Compute(db, time())
@@ -298,8 +299,9 @@ function CS.Refresh(force)
   return n, err, stats, skipped
 end
 
--- Debounced refresh: one push CS.DEBOUNCE seconds after the last trigger.
+-- Debounced refresh: one push CS.DEBOUNCE seconds after the last trigger. The Crafts module (A.Modules) off: no push.
 function CS.Schedule()
+  if not A.Modules.On("crafts") then return end
   local st = CS.state
   st.gen = st.gen + 1
   local g = st.gen
