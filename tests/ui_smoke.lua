@@ -1987,7 +1987,7 @@ do
   local sp = view.pages.settings
   local t2 = visibleTexts()
   for _, d in ipairs(SE.SECTIONS) do check(t2:find(d.label, 1, true), "settings page is missing the section " .. d.label) end
-  check(visibleButton("Reset position") and visibleButton("Reset to defaults"), "settings bottom buttons missing")
+  check(visibleButton("Reset window") and visibleButton("Reset to defaults"), "settings bottom buttons missing")
   check(win.plaque and win.plaque.text:GetText():find("Settings", 1, true), "window title should say Settings")
   local totalChecks = 0
   for _, d in ipairs(SE.SECTIONS) do
@@ -2136,13 +2136,38 @@ do
     check(view.page == "settings" and visibleButton("Reset to defaults") and sp.section == "display", "settings page lost after text size " .. p[1])
   end
   check(sset.textSize == nil, "Normal text size should store nothing")
-  -- reset position
+  -- resize grip (AHL-112): dragging keeps the top-left corner, stops at the 840 x 498 minimum, saves the size
+  do
+    win:SetSize(960, 588); win:ClearAllPoints(); win:SetPoint("CENTER"); tickSeconds(0.1)
+    local l0, t0 = win:GetLeft(), win:GetTop()
+    local function drag(dx, dy) -- dy > 0 drags down
+      local gx, gy = win.grip:GetCenter()
+      PG.mouseDown(gx, PG.SH - gy, 1); PG.mouseMove(gx + dx / 2, PG.SH - gy + dy / 2); PG.mouseMove(gx + dx, PG.SH - gy + dy)
+      PG.mouseUp(gx + dx, PG.SH - gy + dy, 1); tickSeconds(0.2)
+    end
+    drag(-400, -300)
+    local w, h = win:GetSize()
+    check(w == 840 and h == 498, "resizing below the minimum should stop at 840 x 498, got " .. w .. " x " .. h)
+    check(math.abs(win:GetLeft() - l0) < 1 and math.abs(win:GetTop() - t0) < 1, "resizing moved the window's top-left corner")
+    check(sset.windowSize and sset.windowSize.w == 840 and sset.windowSize.h == 498, "the resized window's size was not saved")
+    drag(60, 40)
+    w, h = win:GetSize()
+    check(w == 900 and h == 538 and sset.windowSize.w == 900 and sset.windowSize.h == 538, "resizing up should give 900 x 538, got " .. w .. " x " .. h)
+    A.UI.Skin.SetTheme("terminal"); tickSeconds(0.2)
+    w, h = win:GetSize()
+    check(w == 900 and h == 538, "a skin change should keep the dragged size, got " .. w .. " x " .. h)
+    A.UI.Skin.SetTheme("stone"); tickSeconds(0.2)
+    checkNoErrors("resize grip")
+  end
+  -- reset window: back to the default size, centred
   win:ClearAllPoints(); win:SetPoint("CENTER", 120, 90); sset.window = { point = "CENTER", x = 120, y = 90 }
-  click(visibleButton("Reset position"), "Reset position")
+  click(visibleButton("Reset window"), "Reset window")
   do
     local cx, cy = win:GetCenter()
-    check(math.abs(cx - PG.SW / 2) < 1 and math.abs(cy - PG.SH / 2) < 1, "Reset position did not centre the window")
-    check(sset.window == nil, "Reset position did not clear the saved position")
+    local w, h = win:GetSize()
+    check(math.abs(cx - PG.SW / 2) < 1 and math.abs(cy - PG.SH / 2) < 1, "Reset window did not centre the window")
+    check(sset.window == nil and sset.windowSize == nil, "Reset window did not clear the saved position and size")
+    check(w == 960 and h == 560 + (A.UI.Skin.Metric("winTop") or 28), "Reset window did not restore the default size, got " .. w .. " x " .. h)
   end
   -- reset to defaults (popup auto-accepts): settings go, records and candles stay
   local ncandles = 0

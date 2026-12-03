@@ -81,7 +81,7 @@ for _, n in ipairs({ "SetClampedToScreen", "SetShadowOffset", "SetShadowColor", 
   "SetIndentedWordWrap", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetToplevel", "SetFlattensRenderLayers",
   "SetIgnoreParentAlpha", "SetIgnoreParentScale", "SetDontSavePosition", "SetUserPlaced", "SetResizable",
   "SetHitRectInsets", "SetClampRectInsets", "SetPropagateKeyboardInput", "EnableKeyboard",
-  "SetHorizTile", "SetVertTile", "SetBlockingLoadsAllowed", "SetResizeBounds", "SetMinResize",
+  "SetHorizTile", "SetVertTile", "SetBlockingLoadsAllowed",
   "SetMaxResize", "SetFixedFrameStrata", "SetFixedFrameLevel", "SetClampRectInsets", "SetWindow", "SetMouseMotionEnabled",
   "SetMouseClickEnabled", "RegisterForClicksNoop", "SetHighlightFontObject_", "SetTextInsets" }) do
   Region[n] = noop
@@ -311,7 +311,17 @@ function Frame:StartMoving()
   local l, b = rect(self)
   if l then PG.moving = { f = self, ox = PG.mx - l, oy = PG.my - b } end
 end
-function Frame:StopMovingOrSizing() PG.moving = nil end
+function Frame:StopMovingOrSizing() PG.moving, PG.sizing = nil, nil end
+-- Resizing: SetResizeBounds/SetMinResize keep the minimum; StartSizing("BOTTOMRIGHT") keeps the top-left corner where it
+-- is while the mouse moves (input.lua), clamped to the minimum.
+function Frame:SetResizeBounds(minW, minH, maxW, maxH) self._resize = { minW or 0, minH or 0, maxW, maxH } end
+function Frame:GetResizeBounds() local r = self._resize or {}; return r[1] or 0, r[2] or 0, r[3] or 0, r[4] or 0 end
+function Frame:SetMinResize(w, h) local r = self._resize or {}; self._resize = { w or 0, h or 0, r[3], r[4] } end
+function Frame:StartSizing()
+  local l, b, w, h = rect(self)
+  local from = PG.down or { x = PG.mx, y = PG.my } -- from a drag: measured from where the press started
+  if l then PG.sizing = { f = self, l = l, top = b + h, w = self:GetWidth(), h = self:GetHeight(), mx = from.x, my = from.y } end
+end
 function Frame:SetBackdrop() end
 function Frame:SetBackdropColor() end
 function Frame:SetBackdropBorderColor() end
