@@ -654,7 +654,11 @@ do
   local n = #ap.other:Rows()
   check(n > 5, "other view should list dummy records, has " .. n)
   check(visibleTexts():find("No other", 1, true) == nil, "empty text shown with records")
-  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Repairs", "Taxis", "Trainers" }) do check(visibleButton(k), "missing chip " .. k) end
+  local otherChips = { "Questing", "Looting", "Trades", "Vendors", "Repairs", "Trainers" }
+  for _, k in ipairs(otherChips) do check(visibleButton(k), "missing chip " .. k) end
+  check(ap.other.chips.other and not ap.other.chips.mail and not ap.other.chips.taxi and not ap.other.chips.respec,
+    "Mail, Taxis and Respecs should show under the Other chip")
+  check(ap.other.flow.lines == 1, "the Other view's chips should fit one row at " .. math.floor(win:GetWidth()) .. " wide")
   click(visibleButton("Looting"), "Looting chip")
   local m = #ap.other:Rows()
   check(m < n and ap.other.kinds.loot == false, "Looting chip did not filter the other view")
@@ -662,30 +666,39 @@ do
   check(#ap.other:Rows() == n, "Looting chip did not restore the other view")
   local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
   IsControlKeyDown = function() return true end
-  click(visibleButton("Mail"), "Mail chip ctrl")
+  click(visibleButton("Trades"), "Trades chip ctrl")
   local solo = true
-  for k, on in pairs(ap.other.kinds) do if on ~= (k == "mail") then solo = false end end
-  check(solo and ap.other.chips.mail.selected and ap.other.chips.loot.selected == false, "ctrl-click did not select only Mail")
+  for k, on in pairs(ap.other.kinds) do if on ~= (k == "trade") then solo = false end end
+  check(solo and ap.other.chips.trade.selected and ap.other.chips.loot.selected == false, "ctrl-click did not select only Trades")
+  click(ap.other.chips.other, "Other chip ctrl")
+  local grouped, mails = true, 0
+  for _, r in ipairs(ap.other:Rows()) do
+    if r.kind == "mail" then mails = mails + 1 end
+    if not (r.kind == "mail" or r.kind == "taxi" or r.kind == "respec" or r.kind == "other") then grouped = false end
+  end
+  check(grouped and mails > 0, "the Other chip should show the mail, taxi, respec and unexplained rows only")
   IsControlKeyDown = function() return false end
   IsShiftKeyDown = function() return true end
   click(visibleButton("Looting"), "Looting chip shift")
   for _, on in pairs(ap.other.kinds) do check(on, "shift-click did not bring every type back") end
   IsShiftKeyDown = function() return false end
   IsAltKeyDown = function() return true end
-  ap.other.kinds.taxi = false
-  click(visibleButton("Mail"), "Mail chip alt")
-  check(ap.other.kinds.mail and ap.other.kinds.taxi and not ap.other.kinds.loot and not ap.other.kinds.quest, "alt-click did not flip the other types")
-  click(visibleButton("Mail"), "Mail chip alt again")
-  for k, on in pairs(ap.other.kinds) do check(on == (k ~= "taxi"), "alt-click twice did not flip back " .. k) end
+  ap.other.kinds.repair = false
+  click(visibleButton("Trades"), "Trades chip alt")
+  check(ap.other.kinds.trade and ap.other.kinds.repair and not ap.other.kinds.loot and not ap.other.kinds.quest, "alt-click did not flip the other types")
+  click(visibleButton("Trades"), "Trades chip alt again")
+  for k, on in pairs(ap.other.kinds) do check(on == (k ~= "repair"), "alt-click twice did not flip back " .. k) end
   IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = oldShift, oldCtrl, oldAlt
-  ap.other.kinds.taxi = true; ap.other.chips.taxi:SetSelected(true)
+  ap.other.kinds.repair = true; ap.other.chips.repair:SetSelected(true)
   check(visibleTexts():find("events", 1, true) and visibleTexts():find("Net", 1, true), "other totals line not drawn")
   local csv = ap:Export()
   check(csv and csv:find("Time,Type,Source,Amount,Character", 1, true) == 1 and csv:find("\n", 1, true), "other CSV export empty")
-  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Repairs", "Taxis", "Trainers" }) do click(visibleButton(k), k .. " chip off") end
+  for _, k in ipairs(otherChips) do click(visibleButton(k), k .. " chip off") end
+  click(ap.other.chips.other, "Other chip off")
   tickSeconds(0.3); checkNoErrors("other empty")
   check(#ap.other:Rows() == 0 and visibleTexts():find("No other activity", 1, true), "other empty state not drawn")
-  for _, k in ipairs({ "Questing", "Looting", "Mail", "Trades", "Vendors", "Repairs", "Taxis", "Trainers" }) do click(visibleButton(k), k .. " chip on") end
+  for _, k in ipairs(otherChips) do click(visibleButton(k), k .. " chip on") end
+  click(ap.other.chips.other, "Other chip on")
   -- Sessions: the last play sessions with gold per hour
   local sdb = A.DB.Get()
   local sT = time() - 7200
@@ -1525,16 +1538,29 @@ do
   goTo("Home", "goldmaking")
   click(dp.recentRows[1], "recent row"); tickSeconds(0.3)
   check(view.page == "activity", "a recent row should open the Activity page")
-  -- Activity and Stats are tabs here, with the range buttons and Filters
+  -- Activity and Stats are tabs here, with the range dropdown and Filters
   for _, case in ipairs({ { "Activity", "activity" }, { "Stats", "stats" }, { "Market", "market" } }) do
     click(visibleButton("Home"), "Home"); tickSeconds(0.2)
     click(visibleButton(case[1]), case[1] .. " tab"); tickSeconds(0.4); checkNoErrors(case[1] .. " tab")
     check(A.Mode.Pro() and view.page == case[2] and view.pages[case[2]].frame:IsShown(), case[1] .. " tab did not open its page in Goblinomics")
     check(visible(view.filters), case[1] .. " tab: Filters should be shown")
-    local ranges = 0
-    for _, b in pairs(view.rangeButtons) do if visible(b) then ranges = ranges + 1 end end
-    check(ranges > 0 or visible(view.moreRange), case[1] .. " tab: the range buttons should be shown")
+    check(visible(view.rangeDrop) and not visible(view.moreRange), case[1] .. " tab: the range dropdown should be shown")
     check((win.titleFS:GetText() or ""):find(case[1], 1, true), case[1] .. " tab: the window title should name it")
+  end
+  -- the range is one dropdown named after it: every range in order, the pick is saved, never picked reads 7 days
+  do
+    local sset = A.DB.Get().settings
+    local savedRange = sset.range
+    sset.range = nil; view:Refresh()
+    check(A.UI.Range() == "7d" and view.rangeDrop:GetText() == "7d", "a range never picked should read 7d in Goblinomics")
+    local entries = openMenu(view.rangeDrop, "range dropdown")
+    local got = {}
+    for _, e in ipairs(entries) do got[#got + 1] = e.txt:GetText() end
+    check(table.concat(got, ",") == "This session,Today,24 hours,Since weekly reset,7 days,30 days,90 days,All time",
+      "range dropdown entries: " .. table.concat(got, ","))
+    click(menuEntry(entries, "90 days"), "range dropdown 90 days"); tickSeconds(0.3); checkNoErrors("range dropdown 90 days")
+    check(sset.range == "90d" and view.rangeDrop:GetText() == "90d", "the dropdown pick should be saved and shown")
+    sset.range = savedRange; view:Refresh()
   end
   check(not view.tabs.ledger or not visible(view.tabs.ledger), "the Ledger tab must not show in Goblinomics")
   -- switching off lands on a Ledger-mode page and back on lands on Home
@@ -2910,7 +2936,7 @@ do
       for _, pro in ipairs({ false, true }) do
         A.Mode.Set(pro); tickSeconds(0.3)
         local frames = {}
-        for _, b in ipairs({view.gear, view.filters, view.moreRange}) do
+        for _, b in ipairs({view.gear, view.filters, view.moreRange, view.rangeDrop}) do
           if visible(b) and b:GetParent() ~= win then frames[#frames + 1] = b end
         end
         if pro and visible(view.tradeFlow.more) then frames[#frames + 1] = view.tradeFlow.more end
