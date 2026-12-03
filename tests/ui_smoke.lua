@@ -1378,9 +1378,8 @@ end
 -- Title bar: [logo = goblin switch] ...title... [cog] [close]. The goblin is the logo (the portrait medallion, or the
 -- flat chrome's corner medallion; no second one beside it), the title text lies between it and the cog, the cog is
 -- left of close, the first nav tab clears the medallion. Portrait skins: the portrait texture stays drawn and opaque
--- under the goblin, filling the ring's hole, and the opaque base ring (frame metal #685B31, shown on and off) reaches
--- past the frame's square top-left corner point, so that corner never shows outside the round medallion. Flat
--- chrome: an opaque disc under the goblin with the window's top-left corner point inside its ring.
+-- under the goblin, filling the hole of the frame's own ring (the medallion's border; no ring of ours while off).
+-- Flat chrome: an opaque disc under the goblin with the window's top-left corner point inside its ring.
 local function titleBarChecks(win, where)
   local close = (win.flatChrome and win.flatChrome.close:IsShown() and win.flatChrome.close) or win.CloseButton
   local g, sw = win.gear, win.gob
@@ -1398,23 +1397,13 @@ local function titleBarChecks(win, where)
     check(gl and pl and math.abs((gl + gw / 2) - (pl + pw / 2)) < 0.6 and math.abs((gb + gh / 2) - (pb + ph / 2)) < 0.6, "title bar " .. where .. ": the goblin is not centred on the portrait")
     check(gw >= 0.85 * pw, string.format("title bar %s: the goblin (%.0f) is under 85%% of the portrait (%.0f)", where, gw, pw))
     check(sw:GetWidth() == pw and sw:GetFrameLevel() > (win.NineSlice and win.NineSlice:GetFrameLevel() or 0), "title bar " .. where .. ": the click target does not cover the portrait above the frame")
-    -- the base ring: opaque frame metal, shown while off and on, out past the frame's corner point
-    local metal, inner = 0, 0
+    local metal = 0
     for _, r in ipairs(sw._regions) do
-      local c = r._color
-      if r:GetObjectType() == "Line" and r:IsShown() and c and math.abs(c[4] - 1) < 0.001 and not r._add then
-        if math.abs(c[1] - 0x68 / 255) < 0.002 and math.abs(c[2] - 0x5B / 255) < 0.002 and math.abs(c[3] - 0x31 / 255) < 0.002 then metal = metal + 1 end
-        if math.abs(c[1] - 0x50 / 255) < 0.002 and math.abs(c[2] - 0x46 / 255) < 0.002 and math.abs(c[3] - 0x28 / 255) < 0.002 then inner = inner + 1 end
-      end
+      if r:GetObjectType() == "Line" and r:IsShown() and not r._add then metal = metal + 1 end
     end
-    check(metal >= 40 and inner >= 40, "title bar " .. where .. ": the opaque base ring is not shown (" .. metal .. " metal, " .. inner .. " inner lines)")
-    local cx, cy = pl + pw / 2, pb + ph / 2
-    local corner = math.sqrt((win:GetLeft() - cx) ^ 2 + (win:GetTop() - cy) ^ 2) -- the window's square corner point
-    check(sw.ringOuter and sw.ringOuter >= corner + 1, string.format("title bar %s: the base ring (outer %.1f) does not reach past the window's corner point (%.1f)", where, sw.ringOuter or 0, corner))
-    check(sw.ringOuter and sw.ringOuter - pw / 2 < 12, string.format("title bar %s: the base ring (%.1f..%.1f) is no longer a clean band", where, pw / 2, sw.ringOuter or 0))
+    check(metal == 0, "title bar " .. where .. ": a ring of ours is drawn over the frame's own border (" .. metal .. " lines)")
     local tab = A.Mode.Pro() and win.view.tradeTabs.plan or win.view.tabs.ledger
-    local tl, tb, _, th = tab:GetRect()
-    check(math.sqrt((tl - cx) ^ 2 + (tb + th - cy) ^ 2) >= (sw.ringOuter or 0), "title bar " .. where .. ": the first nav tab reaches into the medallion's ring")
+    check(tab:GetLeft() >= pl + pw, "title bar " .. where .. ": the first nav tab reaches into the portrait")
   elseif win.flatChrome and win.flatChrome.bar:IsShown() then
     local w = sw:GetWidth()
     local cx, cy = swL + w / 2, sw:GetTop() - w / 2

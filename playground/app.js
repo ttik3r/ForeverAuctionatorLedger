@@ -204,7 +204,7 @@ function drawStyled(p) {
     }
     case 'slate': drawSlate(p); break;
     case 'circle': ctx.fillStyle = 'rgba(30,40,30,.9)'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.strokeStyle = '#6b5a2a'; ctx.lineWidth = 3; ctx.stroke(); break;
-    case 'ringframe': ctx.strokeStyle = '#685b31'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 2.5, 0, 7); ctx.stroke(); break; // portrait ring: hollow
+    case 'ringframe': ctx.strokeStyle = '#6b5a2a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 1.5, 0, 7); ctx.stroke(); break; // portrait ring: hollow
     case 'disc': ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); break; // white disc, tinted
     case 'magnifier': ctx.lineWidth = 1.5; ctx.strokeStyle = '#9a9a9a'; ctx.beginPath(); ctx.arc(x + w * 0.4, y + h * 0.4, w * 0.3, 0, 7); ctx.moveTo(x + w * 0.62, y + h * 0.62); ctx.lineTo(x + w * 0.95, y + h * 0.95); ctx.stroke(); break;
     case 'glow': { const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 0, x + w / 2, y + h / 2, w / 2); g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); break; }

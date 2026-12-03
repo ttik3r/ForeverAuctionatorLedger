@@ -70,25 +70,13 @@ function fitTitle(f)
 end
 
 -- The logo is the Goblinomics switch: the portrait medallion (portrait skins: the head is part of the window's
--- PortraitContainer, the button sits over it and draws the base ring that hides the frame's square corner), the corner
--- medallion of the flat chrome (a disc over the window's top-left corner), or a small circle at the left of a plain
--- title bar. The title starts after it, and the nav tabs start right of it (the view's nav inset). At the right, the
--- settings cog sits left of close, so the nav row is left to the tabs and range buttons. Runs at build, after a skin
--- change, on every mode switch and when the window is shown (the window keeps its size).
-local PORTRAIT_RIGHT = 56 -- the least room the portrait medallion leaves at the nav's left, from the window's left edge
-local NAV_GAP = 2 -- between the medallion's right edge and the first tab
-
--- Room the nav leaves at its left for the medallion: the right edge of its base ring at the nav's top row (the ring
--- is widest at the portrait's centre line, above the nav), never under PORTRAIT_RIGHT.
-local function portraitRight(f, pt, gob)
-  local ro = gob.ringOuter
-  local fl, ft, pl, pb, pw, ph = f:GetLeft(), f:GetTop(), pt:GetRect()
-  if not (ro and fl and ft and pl and pw) then return PORTRAIT_RIGHT end
-  local cx, depth = pl + pw / 2 - fl, ft - (pb + ph / 2) -- the centre, from the window's left and top
-  local dy = math.max(0, (UI.Skin.Metric("winTop") or 28) - depth)
-  if dy >= ro then return PORTRAIT_RIGHT end
-  return math.max(PORTRAIT_RIGHT, math.ceil(cx + math.sqrt(ro * ro - dy * dy)) + NAV_GAP)
-end
+-- PortraitContainer under the frame's own ring, the button only sits over it), the corner medallion of the flat
+-- chrome (a disc over the window's top-left corner), or a small circle at the left of a plain title bar. The title
+-- starts after it, and the nav tabs start right of it (the view's nav inset). At the right, the settings cog sits
+-- left of close, so the nav row is left to the tabs and range buttons. Runs at build, after a skin change and on
+-- every mode switch (the window keeps its size).
+local PORTRAIT_RIGHT = 56 -- the portrait medallion's right edge, from the window's left edge
+local NAV_GAP = 2 -- between the flat corner medallion's right edge and the first tab
 
 local function dock(f)
   local gob = f.gob
@@ -116,9 +104,8 @@ local function dock(f)
     f.flatTitle:SetPoint("LEFT", gob, "RIGHT", 6, 0)
   elseif S.theme.chrome.portrait then
     local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
-    if pt then -- older templates keep the portrait on the frame itself
-      gob:SetPortrait(pt:GetParent(), pt, f.NineSlice or f)
-      right = portraitRight(f, pt, gob)
+    if pt then gob:SetPortrait(pt:GetParent(), pt) -- older templates keep the portrait on the frame itself
+      right = PORTRAIT_RIGHT
     else
       gob:SetDiameter(56)
       gob:SetPoint("CENTER", f, "TOPLEFT", 24, -22)
@@ -236,7 +223,6 @@ local function create()
   UI.Skin.OnSkin(function() layout(f) end)
   UI.Skin.OnTextSize(function() setTitle(f, f.titleText) end) -- the title is measured again at the new size
   f:HookScript("OnSizeChanged", function() fitTitle(f) end)
-  f:HookScript("OnShow", function() dock(f) end) -- the portrait ring is sized from rectangles a hidden window lacks
   A.Mode.Subscribe(function() dock(f) end) -- after the view's own subscriber, which moves the gear
   f:Hide()
   table.insert(UISpecialFrames, FRAME_NAME)
