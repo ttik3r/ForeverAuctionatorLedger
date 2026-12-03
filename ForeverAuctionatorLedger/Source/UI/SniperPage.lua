@@ -50,10 +50,12 @@ UI.SNIPER_PCT_CHOICES = PCT_CHOICES
 local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 
 -- The sub-mode a Goldmaking page shows: the page's own pick (page.mode, set by its view), else the saved
--- settings.goldTab ("sniper" is the Snipe mode; the others keep their names). Without a page, the saved one.
+-- settings.goldTab ("sniper" is the Snipe mode; the others keep their names). Without a page, the saved one. A tool
+-- whose module is off (A.Modules) is never shown: Home stands in, the saved pick is kept for when it is switched on.
 function UI.GoldMode(page)
   local m = page and page.mode or UI.Settings().goldTab
-  return (m == "restock" or m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
+  m = (m == "restock" or m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
+  return A.Modules.ToolOn(m) and m or "plan"
 end
 
 function UI.CreateSniperPage(parent, ctx)
@@ -1230,7 +1232,7 @@ function UI.CreateSniperPage(parent, ctx)
   function page:RefreshPlan()
     local SA, s = A.SellAdvisor, UI.Settings()
     local last = SA.state.result
-    if not SA.state.running and (not last or (last.t or 0) < time() - 60) then SA.Scan() end
+    if A.Modules.On("bags") and not SA.state.running and (not last or (last.t or 0) < time() - 60) then SA.Scan() end
     local rows = Q.Sort(self:PlanRows(), plist.sortKey, plist.sortAsc)
     self.rows = rows
     plist:SetRows(rows)
@@ -1529,6 +1531,7 @@ local function keyPress(method, engine)
   local ok, why = engine()
   if not ok then A.Print(tostring(why)) end
 end
--- Ledger mode hides Goldmaking, so its keys do nothing there.
-function AHLedger_SnipeScan() if A.Mode.Pro() then keyPress("ScanClick", function() return A.Sniper.ScanPress() end) end end
-function AHLedger_SnipeBuy() if A.Mode.Pro() then keyPress("BuyNext", function() return A.Sniper.BuyPress() end) end end
+-- Ledger mode hides Goldmaking and the Sniper module off removes the tool, so its keys do nothing there. Bindings.xml
+-- cannot drop a binding, so the keys stay bound and are silent.
+function AHLedger_SnipeScan() if A.Mode.Pro() and A.Modules.On("sniper") then keyPress("ScanClick", function() return A.Sniper.ScanPress() end) end end
+function AHLedger_SnipeBuy() if A.Mode.Pro() and A.Modules.On("sniper") then keyPress("BuyNext", function() return A.Sniper.BuyPress() end) end end

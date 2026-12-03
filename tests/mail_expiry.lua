@@ -49,10 +49,14 @@ return function(A, eq, fresh, NOW)
   eq(printed[1], "Jandro has 1 mail with gold expiring in 12h 0m.", "only the gold mail left")
   eq(warn(NOW + 3 * DAY), 0, "everything expired: no line")
 
-  -- ## Setting off: no line
-  db.settings.mailExpiryWarn = false
-  eq(warn(NOW), 0, "setting off: nothing printed"); eq(#printed, 0, "setting off: no chat line")
-  db.settings.mailExpiryWarn = nil
+  -- ## Module off: no line, no snapshot, and the stored snapshots go
+  A.Modules.Set("mailexpiry", false)
+  eq(warn(NOW), 0, "module off: nothing printed"); eq(#printed, 0, "module off: no chat line")
+  eq(db.mailExpiry, nil, "module off: the stored snapshots are dropped")
+  ME.Snapshot("MAIL_INBOX_UPDATE")
+  eq(db.mailExpiry, nil, "module off: no snapshot is taken")
+  A.Modules.Set("mailexpiry", true)
+  ME.Snapshot("MAIL_INBOX_UPDATE")
 
   -- ## Snapshot replaced, not appended; other characters kept
   db.mailExpiry["Alt-Realm"] = { t = NOW - DAY, mails = { { n = 1, x = NOW + 3600 } } }

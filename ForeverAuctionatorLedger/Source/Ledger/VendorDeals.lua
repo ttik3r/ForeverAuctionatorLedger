@@ -126,6 +126,7 @@ VD.TTL = 60
 local memo
 function VD.Compute(opts)
   opts = opts or {}
+  if not A.Modules.On("vendor") then return {}, { seen = 0, under = 0, use = 0, loading = 0 } end
   local shared = not (opts.db or opts.now or opts.keys or opts.infoOf or opts.priceOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local DD = A.DEDeals
@@ -251,6 +252,7 @@ end
 local craftMemo
 function VD.CraftCompute(opts)
   opts = opts or {}
+  if not (A.Modules.On("vendor") and A.Modules.On("crafts")) then return {}, { seen = 0, rows = 0, loading = 0 } end
   local C = A.Crafting
   local shared = not (opts.db or opts.now or opts.recipes or opts.infoOf or opts.buyOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()

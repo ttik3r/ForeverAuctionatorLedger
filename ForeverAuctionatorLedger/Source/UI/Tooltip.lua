@@ -39,7 +39,7 @@ local C_UP, C_DOWN, C_LOW, C_END = "|cff20ff20", "|cffff3030", "|cffff9919", "|r
 function T.Defaults()
   local lines = {}
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
-  return { enabled = true, show = "shift", period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lines = lines }
+  return { show = "shift", period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lines = lines }
 end
 
 local function validMode(m)
@@ -53,7 +53,6 @@ function T.Config(settings)
   local d = T.Defaults()
   local c = settings.tooltip
   if type(c) ~= "table" then c = {}; settings.tooltip = c end
-  if type(c.enabled) ~= "boolean" then c.enabled = d.enabled end
   if type(c.hint) ~= "boolean" then c.hint = d.hint end
   if c.show ~= "always" and c.show ~= "shift" then c.show = d.show end
   local okPeriod = false
@@ -436,8 +435,8 @@ end
 
 local function process(tooltip, data)
   if not A.DB.ready then return end
+  if not A.Modules.On("tooltip") then return end
   local cfg = T.Config()
-  if not cfg.enabled then return end
   if tooltip.IsForbidden and tooltip:IsForbidden() then return end
   if done[tooltip] then return end
   if cfg.show == "shift" and not (IsShiftKeyDown and IsShiftKeyDown()) then return end
@@ -499,8 +498,7 @@ end
 local function onModifier(_, key)
   if not A.DB.ready or not GameTooltip or not GameTooltip.IsShown or not GameTooltip:IsShown() then return end
   if key and key ~= "LSHIFT" and key ~= "RSHIFT" then return end
-  local cfg = T.Config()
-  if not cfg.enabled then return end
+  if not A.Modules.On("tooltip") then return end
   local isItem = false
   pcall(function() isItem = GameTooltip.GetItem and GameTooltip:GetItem() ~= nil end)
   if not isItem then return end

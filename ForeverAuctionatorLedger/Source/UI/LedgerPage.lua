@@ -87,7 +87,7 @@ function UI.CreateLedgerPage(parent, ctx)
       GameTooltip:AddDoubleLine(i .. ". " .. UI.ResultsChangeText(c), A.Results.ImpactText(c), 1, 1, 1, 1, 1, 1)
       GameTooltip:AddLine(c.reason, C.muted[1], C.muted[2], C.muted[3], true)
     end
-    GameTooltip:AddLine("Click for Stats > Results.", C.muted[1], C.muted[2], C.muted[3], true)
+    if A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Results.", C.muted[1], C.muted[2], C.muted[3], true) end
     GameTooltip:Show()
   end)
   change:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -109,7 +109,7 @@ function UI.CreateLedgerPage(parent, ctx)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Profit waterfall", 1, 0.82, 0)
-    GameTooltip:AddLine("Deposits are paid minus refunded, so the line adds up to the net. Click for Stats > Money.", 0.7, 0.7, 0.7, true)
+    GameTooltip:AddLine("Deposits are paid minus refunded, so the line adds up to the net." .. (A.Modules.On("stats") and " Click for Stats > Money." or ""), 0.7, 0.7, 0.7, true)
     GameTooltip:Show()
   end)
   wf:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -235,7 +235,7 @@ function UI.CreateLedgerPage(parent, ctx)
     GameTooltip:AddDoubleLine("Unrealised P/L", S.Signed(R.unrealised), 0.8, 0.8, 0.8, 1, 1, 1)
     if R.underwater > 0 then GameTooltip:AddDoubleLine("Underwater", R.underwater .. " items, " .. U.CoinsShort(R.atRisk) .. " at risk", 0.8, 0.8, 0.8, 1, 0.4, 0.4) end
     GameTooltip:AddLine("Days to turn: held units over your own sale rate, weighted by gold.", 0.7, 0.7, 0.7, true)
-    GameTooltip:AddLine("Click for Stats > Capital.", 0.7, 0.7, 0.7)
+    if A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Capital.", 0.7, 0.7, 0.7) end
     GameTooltip:Show()
   end)
   stock:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -342,10 +342,13 @@ function UI.CreateLedgerPage(parent, ctx)
     local kpiH = S.KpiHeight()
     local rh, wh = S.RowH(RECENT_ROW_H, S.Fonts.small), S.RowH(WORTH_ROW_H, S.Fonts.small)
     local lh = S.RowH(WL_ROW_H, S.Fonts.small)
-    local searchH = searchBox:GetHeight() or 24
+    local searchOn = A.Modules.On("market") -- the search opens Market: without it the box is gone and the tiles move up
+    searchBox:SetShown(searchOn)
+    goBtn:SetShown(searchOn)
+    local searchH = searchOn and (searchBox:GetHeight() or 24) or 0
     place(goBtn, W - goBtn:GetWidth(), 0, goBtn:GetWidth(), searchH)
     place(searchBox, 0, 0, W - goBtn:GetWidth() - GAP, searchH)
-    local y = searchH + GAP
+    local y = searchOn and (searchH + GAP) or 0
     place(kpiRow, 0, y, W, kpiH)
     y = y + kpiH + GAP
     place(wf, 0, y, W, WATERFALL_H)
@@ -408,6 +411,7 @@ function UI.CreateLedgerPage(parent, ctx)
     renderRecent()
   end
   f:SetScript("OnSizeChanged", arrange)
+  A.Modules.Subscribe(function() if f:IsVisible() then arrange() end end)
   S.OnRelayout(arrange)
 
   function page:Refresh()
@@ -510,7 +514,7 @@ function UI.CreateLedgerPage(parent, ctx)
 
     -- Profession cooldowns (AHL-68): ready first, then the soonest; every character
     local had = #cdList > 0
-    cdList = A.Cooldowns.List(db, now)
+    cdList = A.Cooldowns.Enabled() and A.Cooldowns.List(db, now) or {}
     for i, r in ipairs(cdRows) do
       local d = cdList[i]
       if d then

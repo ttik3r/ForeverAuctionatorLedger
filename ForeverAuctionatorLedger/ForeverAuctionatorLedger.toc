@@ -15,6 +15,7 @@ Source/Core/Data.lua
 Source/Core/DB.lua
 Source/Core/Settings.lua
 Source/Core/Mode.lua
+Source/Core/Modules.lua
 Source/Core/BugReport.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua

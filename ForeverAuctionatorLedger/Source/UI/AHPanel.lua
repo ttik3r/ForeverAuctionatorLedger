@@ -1,8 +1,8 @@
 -- Side panel docked to the right edge of the Auction House window: today's net, open postings and
 -- the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
 -- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
--- Closed with its X until the next AH visit; switched off with
--- settings.ahPanel. Two extras: a post price hint under the headline while an item is selected on
+-- Closed with its X until the next AH visit; switched off with the Auction House panel module (Settings > Modules).
+-- Two extras: a post price hint under the headline while an item is selected on
 -- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
 -- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua. Under the
 -- hint, price points from your own outcomes (Ledger/PriceCurve.lua; settings.priceAdvice): market, one
@@ -214,13 +214,15 @@ end
 local nameOf = UI.RecordItemName
 
 -- Ledger mode has no Bags tab and no price-advice bands; a selected Bags tab falls back to Recent.
+-- The Bags module off removes the Bags tab too.
 local function applyMode(f)
   local pro = A.Mode.Pro()
-  if tab == "bags" and not pro then tab = "recent" end
+  local bagsTab = pro and A.Modules.On("bags")
+  if tab == "bags" and not bagsTab then tab = "recent" end
   f.gob:SetChecked(pro)
   local items = {}
   for i, b in ipairs(f.tabs) do
-    if i < 3 or pro then items[#items + 1] = { b = b, label = b.text } else b:Hide() end
+    if i < 3 or bagsTab then items[#items + 1] = { b = b, label = b.text } else b:Hide() end
   end
   f.flow:Set(items)
   local h = f.flow:Fit(f.tabBar:GetWidth() or 0)
@@ -397,7 +399,7 @@ end
 -- Show or hide to match the AH window, the setting and the X.
 function UI.UpdateAHPanel()
   local ah = ahFrame()
-  local want = ah ~= nil and ah:IsShown() and not dismissed and UI.Settings().ahPanel ~= false
+  local want = ah ~= nil and ah:IsShown() and not dismissed and A.Modules.On("ahpanel")
   if not want then
     if panel then panel:Hide() end
     return
@@ -435,6 +437,7 @@ function UI.AHPanelFrame() return panel end
 
 -- The item being posted (nil clears the hint).
 function UI.AHPanelSelect(itemID, link)
+  if not A.Modules.On("ahpanel") then return end
   if type(itemID) ~= "number" then itemID = link and U.ItemIDFromLink(link) or nil end
   selected = itemID and { itemID = itemID, link = link } or nil
   if panel and panel:IsShown() then UI.RefreshAHPanel() end
@@ -442,7 +445,7 @@ end
 
 -- Bags tab with itemID scrolled into view (Daily plan rows). False when the panel is not shown (AH closed).
 function UI.AHPanelShowBags(itemID)
-  if not (panel and panel:IsShown() and A.Mode.Pro()) then return false end
+  if not (panel and panel:IsShown() and A.Mode.Pro() and A.Modules.On("bags")) then return false end
   tab = "bags"
   panel.bags:Focus(itemID)
   A.SellAdvisor.Scan()
@@ -503,3 +506,6 @@ A.OnReady(function()
   A.Events.Register("GET_ITEM_INFO_RECEIVED", throttled)
   A.Data.Subscribe(throttled)
 end)
+
+-- The module switched: the panel hides or shows at once, and its Bags tab follows Bags.
+A.Modules.Subscribe(function() UI.UpdateAHPanel() end)
