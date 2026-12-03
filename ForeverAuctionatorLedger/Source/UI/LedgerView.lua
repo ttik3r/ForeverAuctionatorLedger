@@ -197,24 +197,24 @@ function UI.CreateLedgerView(parent, opts)
   end
 
   -- Filters: character and auction house in one menu, the sections split by a divider. Only the current realm's
-  -- characters are listed: every page shows the realm (ruleset) you are logged in to.
+  -- characters are listed (every page shows the realm, or ruleset, you are logged in to), and only the auction
+  -- houses within reach: the factions' own AHs (just the picked character's) and Blackwater.
+  local AH_LABEL = { Alliance = "Alliance", Horde = "Horde", blackwater = "Blackwater" }
   local filters = S.Button(nav, "Filters", 70, nil, function(self)
     UI.OpenMenu(self, function(_, root)
-      local db = A.DB.Get()
+      local db, realm = A.DB.Get(), A.Util.Ruleset()
       root:CreateRadio("All characters", function() return not UI.state.char end,
         function() UI.state.char = nil; A.Data.Changed() end)
-      for _, c in ipairs(Q.Chars(db, A.Util.Ruleset())) do
+      for _, c in ipairs(Q.Chars(db, realm)) do
         root:CreateRadio(c, function() return UI.state.char == c end,
           function() UI.state.char = c; A.Data.Changed() end)
       end
-      if Q.AHs(db).blackwater then
-        root:CreateDivider()
-        root:CreateRadio("All auction houses", function() return not UI.state.ah end,
-          function() UI.state.ah = nil; A.Data.Changed() end)
-        for _, k in ipairs({ { "faction", "Faction" }, { "blackwater", "Blackwater" } }) do
-          root:CreateRadio(k[2], function() return UI.state.ah == k[1] end,
-            function() UI.state.ah = k[1]; A.Data.Changed() end)
-        end
+      root:CreateDivider()
+      root:CreateRadio("All available", function() return not UI.state.ah end,
+        function() UI.state.ah = nil; A.Data.Changed() end)
+      for _, k in ipairs(Q.AuctionHouses(db, realm, UI.state.char)) do
+        root:CreateRadio(AH_LABEL[k], function() return UI.state.ah == k end,
+          function() UI.state.ah = k; A.Data.Changed() end)
       end
     end)
   end)
@@ -487,7 +487,11 @@ function UI.CreateLedgerView(parent, opts)
     for key, b in pairs(self.rangeButtons) do b:SetSelected(key == range) end
     self.moreRange:SetSelected(not button or not button:IsShown())
     rangeDrop:SetText((rangeLabel(range)))
-    if not Q.AHs(db).blackwater then UI.state.ah = nil end
+    if UI.state.ah then -- an auction house the picked character cannot reach is dropped
+      local reach = false
+      for _, k in ipairs(Q.AuctionHouses(db, A.Util.Ruleset(), UI.state.char)) do reach = reach or k == UI.state.ah end
+      if not reach then UI.state.ah = nil end
+    end
     local n = (UI.state.char and 1 or 0) + (UI.state.ah and 1 or 0)
     filters:SetText(n > 0 and ("Filters (" .. n .. ")") or "Filters")
     filters:SetSelected(n > 0)
