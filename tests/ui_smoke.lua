@@ -1288,6 +1288,11 @@ do
           check(not (a.r and b.r and overlaps(a.r, b.r)), "craft detail " .. where .. ": " .. tostring(textOf(a.f) or "a box") .. " overlaps " .. tostring(textOf(b.f) or "a box"))
         end
       end
+      -- each tile's label sits above its value (AHL-111: coin icons made the value taller than its font)
+      for key, tile in pairs(cd.tiles) do
+        local l, v = rect(tile.label), rect(tile.value)
+        check(l and v and l[2] >= v[4] - 1 and inside(l, rect(tile), 1) and inside(v, rect(tile), 1), "craft detail " .. where .. ": the " .. key .. " tile's label overlaps its value or leaves the tile")
+      end
       local t = visibleTexts()
       if c[3].profit then check(not t:find("Profit unknown", 1, true), "craft detail " .. where .. ": no notice expected")
       else check(t:find("Profit unknown: no price for 1 material", 1, true), "craft detail " .. where .. ": the missing-price notice is not shown") end
