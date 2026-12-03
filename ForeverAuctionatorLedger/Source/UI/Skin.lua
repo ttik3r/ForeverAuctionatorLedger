@@ -1314,16 +1314,23 @@ function S.GoblinSwitch(parent, diameter)
 end
 
 -- Flat chrome or the portrait medallion per the theme's `chrome`, and a title plaque on the top edge. The medallion
--- itself is the Goblinomics switch (S.GoblinSwitch, docked by the window); the template's own portrait picture is
--- hidden. Safe to call again after a theme change (the plaque is built once, then shown or hidden). Returns true when
--- the portrait is shown (the caller leaves room below it).
+-- itself is the Goblinomics switch (S.GoblinSwitch, docked by the window); the template's own portrait picture becomes
+-- a dark disc that fills the ring's hole, so the window's square corner behind it never shows around the goblin. Safe to
+-- call again after a theme change (the plaque is built once, then shown or hidden). Returns true when the portrait is
+-- shown (the caller leaves room below it).
+local PORTRAIT_DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- the client's white portrait disc, tinted
 function S.DecorateWindow(f)
   local ch = S.theme.chrome
   applyFlatChrome(f, ch.flat and true or false)
   if ch.portrait then
     pcall(ButtonFrameTemplate_ShowPortrait, f)
     local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
-    if pt and pt.SetAlpha then pt:SetAlpha(0) end
+    if pt then
+      pt:SetTexture(PORTRAIT_DISC)
+      pt:SetTexCoord(0, 1, 0, 1)
+      pt:SetVertexColor(0.07, 0.07, 0.08) -- the near-black ground of a portrait
+      pt:SetAlpha(1)
+    end
   else
     pcall(ButtonFrameTemplate_HidePortrait, f)
   end
