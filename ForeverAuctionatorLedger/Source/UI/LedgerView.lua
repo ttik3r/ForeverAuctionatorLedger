@@ -222,32 +222,10 @@ function UI.CreateLedgerView(parent, opts)
   end)
   view.filters = filters
 
-  -- Ledger mode: the global range buttons fold into More when the nav runs out of room.
-  local rangeBar = CreateFrame("Frame", nil, nav)
-  rangeBar:SetHeight(24)
-  local rangeFlow = S.Flow(rangeBar, { gap = 3, maxLines = 1 })
+  -- The global range: one dropdown named after the current range lists every range, in both modes. It is as wide as
+  -- the longest name, so a pick never reflows the nav.
   local function pickRange(r) return function() UI.SetRange(r.key); A.Data.Changed() end end
-  local function rangeEntry(r, i)
-    return { label = r.full or r.label, order = i, selected = function() return UI.Range() == r.key end, pick = pickRange(r) }
-  end
-  view.rangeButtons = {}
-  local rangeItems, rangeExtra = {}, {}
-  for i, r in ipairs(A.Market.RANGES) do
-    if r.more then
-      rangeExtra[#rangeExtra + 1] = rangeEntry(r, i)
-    else
-      local b = S.FitWidth(S.Button(rangeBar, r.label, 38, nil, pickRange(r)), 38)
-      view.rangeButtons[r.key] = b
-      local e = rangeEntry(r, i)
-      e.b = b
-      rangeItems[#rangeItems + 1] = e
-    end
-  end
-  rangeFlow:Set(rangeItems)
-  view.moreRange = rangeFlow.more
   local RANGE_DROP_GAP = 4 -- the dropdown sits right beside Filters: the two read as one pair of controls
-  -- Goblinomics: one dropdown named after the current range lists every range. It is as wide as the longest name, so a
-  -- pick never reflows the nav.
   local function rangeLabel(key)
     for _, r in ipairs(A.Market.RANGES) do if r.key == key then return r.label end end
   end
@@ -304,14 +282,11 @@ function UI.CreateLedgerView(parent, opts)
     filters:ClearAllPoints()
     if edge then filters:SetPoint("RIGHT", edge, "LEFT", -6, 0)
     else filters:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
-    local pro = A.Mode.Pro()
-    rangeBar:SetShown(showRange and not pro)
-    rangeDrop:SetShown(showRange and pro)
-    local range = pro and rangeDrop or rangeBar
-    range:ClearAllPoints()
-    if showFilters then range:SetPoint("RIGHT", filters, "LEFT", pro and -RANGE_DROP_GAP or -14, 0) -- the dropdown pairs with Filters
-    elseif edge then range:SetPoint("RIGHT", edge, "LEFT", -6, 0)
-    else range:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
+    rangeDrop:SetShown(showRange)
+    rangeDrop:ClearAllPoints()
+    if showFilters then rangeDrop:SetPoint("RIGHT", filters, "LEFT", -RANGE_DROP_GAP, 0)
+    elseif edge then rangeDrop:SetPoint("RIGHT", edge, "LEFT", -6, 0)
+    else rangeDrop:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5) end
   end
 
   -- Re-anchor and recolour what depends on the theme's nav style and the mode. Runs once now, after each skin change
@@ -343,20 +318,9 @@ function UI.CreateLedgerView(parent, opts)
     fitNav()
   end
   function fitNav()
+    if not A.Mode.Pro() then return end -- the Ledger tabs never fold
     local barNav = S.theme.nav == "raised"
     local w = nav:GetWidth() or 0
-    if not A.Mode.Pro() then
-      local need = (barNav and 6 or 0) + (view.navInset or 0) + 12
-      for _, e in ipairs(tabOrder) do
-        if e.tab:IsShown() then need = need + e.tab:GetWidth() + (barNav and 3 or 2) end
-      end
-      need = need + (gearDocked() and 0 or gear:GetWidth() + (barNav and 6 or 0) + 6) + (gobInNav and gob:GetWidth() + 8 or 0)
-        + filters:GetWidth() + 14
-      local room = w > 0 and math.max(0, w - need) or 0
-      rangeBar:SetWidth(room > 0 and room or 1000)
-      rangeBar:SetHeight(rangeFlow:Fit(room, { align = "right", extra = rangeExtra }))
-      return
-    end
     -- Goblinomics: the trading row takes the width the controls on its right leave.
     local right = (barNav and 6 or 0) + 6 + (gearDocked() and 0 or gear:GetWidth()) + (gobInNav and gob:GetWidth() + 8 or 0)
     if filters:IsShown() then right = right + filters:GetWidth() + 6 end
@@ -492,9 +456,6 @@ function UI.CreateLedgerView(parent, opts)
     if not A.DB.ready then return end
     local db = A.DB.Get()
     local range = UI.Range()
-    local button = self.rangeButtons[range]
-    for key, b in pairs(self.rangeButtons) do b:SetSelected(key == range) end
-    self.moreRange:SetSelected(not button or not button:IsShown())
     rangeDrop:SetText((rangeLabel(range)))
     if UI.state.ah then -- an auction house the picked character cannot reach is dropped
       local reach = false

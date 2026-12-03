@@ -186,12 +186,12 @@ do
     check(l and l > prev, "Ledger nav tab " .. label .. " is out of order")
     prev = l or prev
   end
-  check(visible(view.filters) and visibleButton("1d"), "the Ledger page should show Filters and the range buttons")
+  check(visible(view.filters) and visible(view.rangeDrop), "the Ledger page should show Filters and the range dropdown")
   click(visibleButton("Bags"), "Ledger nav Bags"); tickSeconds(0.5); checkNoErrors("ledger nav bags")
   check(view.page == "bags" and view.pages.bags.columns.frame:IsVisible() and not visible(view.pages.ledger.frame), "the Bags tab should open the Bags page")
-  check(not visible(view.filters) and not visibleButton("1d"), "Bags has neither Filters nor range buttons")
+  check(not visible(view.filters) and not visible(view.rangeDrop), "Bags has neither Filters nor a range")
   goTo("Market", "market")
-  check(visible(view.filters) and visibleButton("1d"), "Filters and the range buttons should come back after Bags")
+  check(visible(view.filters) and visible(view.rangeDrop), "Filters and the range dropdown should come back after Bags")
   PG.slash("/ahl bags"); tickSeconds(0.3)
   check(view.page == "bags" and win:IsShown(), "/ahl bags did not open the Bags page")
   goTo("Ledger", "ledger")
@@ -243,8 +243,9 @@ local function statsChecks(where)
   click(sp.rows.money, where .. " stats section Money")
 end
 statsChecks("standalone")
-for _, r in ipairs({ "7d", "All" }) do click(visibleButton(r), "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r) end
-click(menuEntry(openMenu(view.moreRange, "Stats More range menu"), "30 days"), "stats range 30 days")
+for _, r in ipairs({ "7 days", "All time", "30 days" }) do
+  click(menuEntry(openMenu(view.rangeDrop, "stats range menu"), r), "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r)
+end
 tickSeconds(0.3); checkNoErrors("stats range 30 days")
 check(view.pages.stats.Export and #view.pages.stats:Export() > 100, "stats export is empty")
 -- Stats extra sections: overview grid jumps, every new section across ranges, and the empty case
@@ -270,9 +271,8 @@ do
   click(visibleButton("Sale rate by posting time"), "timing rate switch"); tickSeconds(0.2); checkNoErrors("timing rate mode")
   check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
   local keys = { "overview", "results", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "capital", "crafts", "blackwater", "phases" }
-  for _, r in ipairs({ "7d", "All", "30d" }) do
-    local control = r == "30d" and menuEntry(openMenu(view.moreRange, "Stats extra More menu"), "30 days") or visibleButton(r)
-    click(control, "stats extra range " .. r); tickSeconds(0.3)
+  for _, r in ipairs({ "7 days", "All time", "30 days" }) do
+    click(menuEntry(openMenu(view.rangeDrop, "stats extra range menu"), r), "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do
       click(sp.rows[k], "stats extra " .. k .. " " .. r); tickSeconds(0.2); checkNoErrors("stats extra " .. k .. " " .. r)
       check(sp.section == k and sp.sections[k]:IsShown(), "stats section " .. k .. " not shown")
@@ -367,14 +367,11 @@ end
 goTo("Ledger", "ledger")
 
 -- global range buttons: one setting for every page
-for _, r in ipairs({ "1d", "7d", "All" }) do
-  click(visibleButton(r), "range " .. r)
-  local want = r == "All" and "all" or r
-  check(A.UI.Range() == want, "range button " .. r .. " did not set the global range")
-  tickSeconds(0.25); checkNoErrors("range " .. r)
+for _, r in ipairs({ { "24 hours", "1d" }, { "7 days", "7d" }, { "All time", "all" }, { "30 days", "30d" } }) do
+  click(menuEntry(openMenu(view.rangeDrop, "Ledger range menu"), r[1]), "range " .. r[1])
+  check(A.UI.Range() == r[2], "range " .. r[1] .. " did not set the global range")
+  tickSeconds(0.25); checkNoErrors("range " .. r[2])
 end
-click(menuEntry(openMenu(view.moreRange, "Ledger More menu"), "30 days"), "range 30 days")
-check(A.UI.Range() == "30d", "More menu did not set the global range")
 check(A.DB.Get().settings.marketRange == nil, "marketRange setting should not exist")
 
 -- Ledger: waterfall click opens Stats > Money, recent activity click opens Activity
@@ -554,28 +551,28 @@ do
   check(A.Query.Totals(db, "all", nil, time(), A.UI.Extra()).gross == before, "a record on another realm should not count")
   table.remove(db.sales); A.Data.Changed(); tickSeconds(0.2)
 end
--- time filters: 1d, 7d and All are buttons; the More menu has no title row and lists the rest shortest first
-check(visibleButton("1d") and visibleButton("7d") and visibleButton("All") and not visibleButton("90d"), "range buttons should be 1d, 7d, All")
+-- time filters: one dropdown named after the range lists every range shortest first; never picked reads 30 days
 do
-  local entries = openMenu(view.moreRange, "More range menu (order)")
+  local sset = A.DB.Get().settings
+  sset.range = nil; view:Refresh()
+  check(A.UI.Range() == "30d" and view.rangeDrop:GetText() == "30d", "a range never picked should read 30d in Ledger mode")
+  local entries = openMenu(view.rangeDrop, "range menu (order)")
   local got = {}
   for _, r in ipairs(entries) do got[#got + 1] = r.txt:GetText() end
-  check(table.concat(got, ",") == "This session,Today,Since weekly reset,30 days,90 days", "More menu entries: " .. table.concat(got, ","))
+  check(table.concat(got, ",") == "This session,Today,24 hours,Since weekly reset,7 days,30 days,90 days,All time",
+    "range menu entries: " .. table.concat(got, ","))
   click(menuEntry(entries, "30 days"), "range 30 days")
 end
-for _, r in ipairs({ { "This session", "session" }, { "Today", "today" }, { "Since weekly reset", "reset" }, { "90 days", "90d" } }) do
-  local entries = openMenu(view.moreRange, "More range menu")
-  click(menuEntry(entries, r[1]), "range " .. r[1])
+for _, r in ipairs({ { "This session", "session", "Session" }, { "Today", "today", "Today" }, { "Since weekly reset", "reset", "Reset" }, { "90 days", "90d", "90d" } }) do
+  click(menuEntry(openMenu(view.rangeDrop, "range menu"), r[1]), "range " .. r[1])
   check(A.UI.Range() == r[2], "range " .. r[2] .. " not set")
-  check(view.moreRange:GetText() == "More", "the More button should keep its label")
+  check(view.rangeDrop:GetText() == r[3], "the range dropdown should read " .. r[3])
   for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Goldmaking", "goldmaking" }, { "Stats", "stats" } }) do
     goTo(p[1], p[2]); checkNoErrors("range " .. r[2] .. " " .. p[2])
   end
   goTo("Market", "market")
 end
-click(visibleButton("1d"), "range 1d")
-check(A.UI.Range() == "1d", "1d should select the last 24 hours")
-click(menuEntry(openMenu(view.moreRange, "More range menu (back)"), "30 days"), "range 30 days again")
+click(menuEntry(openMenu(view.rangeDrop, "range menu (back)"), "30 days"), "range 30 days again")
 check(A.UI.Range() == "30d", "range 30d not restored")
 click(itemRow, "market item row (again)")
 local search = visibleSearch()
@@ -1750,7 +1747,7 @@ do
     click(visibleButton(case[1]), case[1] .. " tab"); tickSeconds(0.4); checkNoErrors(case[1] .. " tab")
     check(A.Mode.Pro() and view.page == case[2] and view.pages[case[2]].frame:IsShown(), case[1] .. " tab did not open its page in Goblinomics")
     check(visible(view.filters), case[1] .. " tab: Filters should be shown")
-    check(visible(view.rangeDrop) and not visible(view.moreRange), case[1] .. " tab: the range dropdown should be shown")
+    check(visible(view.rangeDrop), case[1] .. " tab: the range dropdown should be shown")
     check((win.titleFS:GetText() or ""):find(case[1], 1, true), case[1] .. " tab: the window title should name it")
   end
   -- the range is one dropdown named after it: every range in order, the pick is saved, never picked reads 7 days
@@ -3361,11 +3358,10 @@ do
       for _, pro in ipairs({ false, true }) do
         A.Mode.Set(pro); tickSeconds(0.3)
         local frames = {}
-        for _, b in ipairs({view.gear, view.filters, view.moreRange, view.rangeDrop}) do
+        for _, b in ipairs({view.gear, view.filters, view.rangeDrop}) do
           if visible(b) and b:GetParent() ~= win then frames[#frames + 1] = b end
         end
         if pro and visible(view.tradeFlow.more) then frames[#frames + 1] = view.tradeFlow.more end
-        for _, b in pairs(view.rangeButtons) do if visible(b) then frames[#frames + 1] = b end end
         for _, t in pairs(pro and view.tradeTabs or view.tabs) do if visible(t) then frames[#frames + 1] = t end end
         local where = skin .. (pro and " on" or " off")
         if os.getenv("NAVDBG") then
