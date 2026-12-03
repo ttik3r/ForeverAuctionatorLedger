@@ -58,6 +58,7 @@ Source/Ledger/Results.lua
 Source/Ledger/PriceCurve.lua
 Source/Ledger/Capital.lua
 Source/Ledger/Plan.lua
+Source/Ledger/ToolsCard.lua
 Source/Ledger/DEDeals.lua
 Source/Ledger/Convert.lua
 Source/Ledger/VendorDeals.lua

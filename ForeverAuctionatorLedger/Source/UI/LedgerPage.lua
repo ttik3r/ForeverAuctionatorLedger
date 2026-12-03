@@ -1,7 +1,8 @@
 -- Ledger page (the default page): a search box that opens Market, five tiles (Today, This week, the range net,
 -- On the AH, Change this week), the profit waterfall line, three panels side by side (net worth, profit curve,
 -- since last login with the gold goal, winners, losers and profession cooldowns) and the most recent events,
--- as many as the page has room for.
+-- as many as the page has room for. In Goblinomics a "From your tools" card (Ledger/ToolsCard.lua) sits under the
+-- profit waterfall line: a line per module that is on and has something to say, two columns, each opening its tool.
 -- Numbers come from Ledger/DeskData.lua and Query.Totals; nothing is computed here.
 -- See docs/design.md, "UI v2: Trading desk" and docs/plan-modes.md.
 local A = AHLedger
@@ -23,7 +24,7 @@ local RANGE_NAME = { session = "this session", today = "today", ["1d"] = "last 2
   ["30d"] = "30 days", ["90d"] = "90 days", reset = "since weekly reset", all = "all time" }
 UI.RANGE_NAME = RANGE_NAME
 
--- Tiles in one row, laid out by weight: the Ledger page's five, Goblinomics Home's four.
+-- Tiles in one row, laid out by weight: the Ledger page's five, the Plan page's four.
 function UI.KpiRow(parent, weights, gap)
   local row = CreateFrame("Frame", nil, parent)
   local tiles = {}
@@ -114,6 +115,57 @@ function UI.CreateLedgerPage(parent, ctx)
   end)
   wf:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.waterfall = wf
+
+  -- From your tools (Goblinomics only): lines of ToolsCard.Lines, drawn column by column, built on demand.
+  local card = S.Panel(f, { title = "From your tools" })
+  card:Hide()
+  page.card = card
+  local CARD_HEAD, CARD_PAD, CARD_COL_GAP, CARD_LABEL_W = 26, 4, 8, 84
+  local cardLines, cardRows = {}, {}
+  page.cardRows = cardRows
+  local function openLine(line)
+    local t = line.target
+    if t.tool then ctx.Trade(t.tool) else ctx.Go(t.page, t.arg) end
+  end
+  local function cardRow(i)
+    if cardRows[i] then return cardRows[i] end
+    local r = CreateFrame("Button", nil, card)
+    r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+    S.SetColor(r:GetHighlightTexture(), C.hi)
+    r.label = S.Text(r, S.FONT_SMALL, "LEFT", C.gold)
+    r.label:SetPoint("LEFT", r, "LEFT", 6, 0)
+    r.label:SetWidth(CARD_LABEL_W)
+    r.go = S.Text(r, S.FONT_SMALL, "RIGHT", C.muted)
+    r.go:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+    r.go:SetText(">")
+    r.value = S.Text(r, S.FONT_SMALL, "RIGHT")
+    r.value:SetPoint("RIGHT", r.go, "LEFT", -8, 0)
+    r.text = S.Text(r, S.FONT_SMALL)
+    r.text:SetPoint("LEFT", r.label, "RIGHT", 8, 0)
+    r.text:SetPoint("RIGHT", r.value, "LEFT", -8, 0)
+    r:SetScript("OnClick", function(self) if self.line then openLine(self.line) end end)
+    cardRows[i] = r
+    return r
+  end
+  local function cardValue(l)
+    local v = l.value
+    if v == nil then return "" end
+    local s = type(v) == "number" and (l.signed and S.Signed(v) or U.CoinsShort(v)) or tostring(v)
+    return (l.prefix and S.Color(l.prefix, "muted") or "") .. s .. (l.suffix and S.Color(l.suffix, "muted") or "")
+  end
+  local function cardRowH() return S.RowH(20, S.Fonts.small) end
+  -- The lines' texts, and the rows beyond them hidden.
+  local function fillCard()
+    for i, line in ipairs(cardLines) do
+      local r = cardRow(i)
+      r.line = line
+      r.label:SetText(line.label)
+      r.text:SetText(line.text)
+      r.value:SetText(cardValue(line))
+      r:Show()
+    end
+    for i = #cardLines + 1, #cardRows do cardRows[i]:Hide() end
+  end
 
   -- Recent activity: the newest events; "All activity >" opens the Activity page
   local recent = S.Panel(f, { title = "Recent activity" })
@@ -335,6 +387,27 @@ function UI.CreateLedgerPage(parent, ctx)
   end
   -- Top to bottom: search, tiles, waterfall, the three panels, then the recent list down to the bottom edge.
   -- The recent list wants RECENT_WANT rows; the panels take the rest, never less than their content needs.
+  -- The card under the waterfall: its lines fill the left column first, then the right one. Returns the height it takes.
+  local function placeCard(y, W)
+    local n = #cardLines
+    card:SetShown(n > 0)
+    if n == 0 then return 0 end
+    local lh = cardRowH()
+    local h = CARD_HEAD + math.ceil(n / 2) * lh + CARD_PAD
+    local perCol = math.ceil(n / 2)
+    local colW = math.max(1, (W - 2 * CARD_PAD - CARD_COL_GAP) / 2)
+    place(card, 0, y, W, h)
+    fillCard()
+    for i = 1, n do
+      local r = cardRows[i]
+      local col, row = i > perCol and 1 or 0, (i - 1) % perCol
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", card, "TOPLEFT", CARD_PAD + col * (colW + CARD_COL_GAP), -(CARD_HEAD + row * lh))
+      r:SetSize(colW, lh)
+    end
+    return h + GAP
+  end
+
   local RECENT_WANT, RECENT_MIN = 8, 3
   local function arrange()
     local W, H = f:GetWidth() or 0, f:GetHeight() or 0
@@ -353,6 +426,7 @@ function UI.CreateLedgerPage(parent, ctx)
     y = y + kpiH + GAP
     place(wf, 0, y, W, WATERFALL_H)
     y = y + WATERFALL_H + GAP
+    y = y + placeCard(y, W)
 
     local headH, padB = 26, 4
     local wlTop = 86 + 16 + WL_ROWS * lh -- the side panel: login, goal, bar, then winners and losers
@@ -411,7 +485,40 @@ function UI.CreateLedgerPage(parent, ctx)
     renderRecent()
   end
   f:SetScript("OnSizeChanged", arrange)
-  A.Modules.Subscribe(function() if f:IsVisible() then arrange() end end)
+  A.Modules.Subscribe(function() if f:IsVisible() then arrange(); page:RefreshCard() end end) -- the search box, the card's lines
+  A.Mode.Subscribe(function() if f:IsVisible() then page:RefreshCard() end end)
+  A.SellAdvisor.Subscribe(function() if f:IsVisible() then page:RefreshCard() end end)
+
+  -- The card's lines (Goblinomics only), with the tools' own cached rows as sources. The page re-arranges when the
+  -- number of lines changed, since what is below moves.
+  local function cardSources()
+    local Sn, SA = A.Sniper, A.SellAdvisor
+    local db, now = A.DB.Get(), time()
+    local tools = ctx.Page("goldmaking")
+    local last = SA.state.result
+    if A.Modules.On("bags") and not SA.state.running and (not last or (last.t or 0) < now - 60) then SA.Scan() end
+    local ours
+    return {
+      char = UI.state.char or U.Char(), range = UI.Range(), settings = UI.Settings(),
+      key = table.concat({ tostring(UI.state.char), tostring(UI.state.ah), tostring(last and last.t), tostring(Sn.HitsVersion()) }, "|"),
+      sniper = function() return { scanned = Sn.Status().total > 0, rows = Sn.BuyList().rows } end,
+      restock = function() return tools and tools:Candidates() or {} end,
+      crafts = function() return tools and tools:CraftRows() or {} end,
+      bags = function() return SA.state.result end,
+      nameOf = function(key)
+        ours = ours or (M.OurItems(db, now))
+        local item = M.Resolve(key, ours)
+        return item and item.displayName or tostring(key)
+      end,
+    }
+  end
+  function page:RefreshCard()
+    local lines = {}
+    if A.Mode.Pro() and A.DB.ready then lines = A.ToolsCard.Lines(A.DB.Get(), time(), cardSources()) end
+    local changed = #lines ~= #cardLines
+    cardLines = lines
+    if changed then arrange() else fillCard() end
+  end
   S.OnRelayout(arrange)
 
   function page:Refresh()
@@ -434,6 +541,7 @@ function UI.CreateLedgerPage(parent, ctx)
       changeTile:Set("Change this week", S.Color("-", "dim"), S.Color("nothing to fix in this range", "muted"), "accent")
     end
     self:RefreshPanels(db, now, range, char, extra, rname)
+    self:RefreshCard()
 
     -- Recent activity (newest first): the most the list can hold, so a taller page needs no new query
     events = Q.Activity(db, "all", char, now, extra, RECENT_MAX)
