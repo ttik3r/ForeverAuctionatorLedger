@@ -112,8 +112,7 @@ function UI.CreateActivityPage(parent, ctx)
     end)
   end), 130)
   groupBtn:SetPoint("RIGHT", addBtn, "LEFT", -4, 0)
-  page.groupButton = groupBtn
-  ahControls[#ahControls + 1] = groupBtn
+  page.groupButton = groupBtn -- shown by page:Layout: the AH view and the Other list (not Sessions)
 
   -- Footer line
   local footer = S.Text(f, S.FONT, "LEFT")
@@ -293,8 +292,11 @@ function UI.CreateActivityPage(parent, ctx)
     local ox = viewAH:GetWidth() + 4 + viewOther:GetWidth()
     local h
     if self.view == "other" then
-      h = other:Fit(w, ox + 12, addBtn:GetWidth() + 6)
+      local sessions = other.sessionsOn
+      groupBtn:SetShown(not sessions)
+      h = other:Fit(w, ox + 12, addBtn:GetWidth() + 6 + (sessions and 0 or groupBtn:GetWidth() + 4))
     else
+      groupBtn:Show()
       ox = ox + 14 + search:GetWidth() + 12
       local items = A.Mode.Pro() and proItems or kindItems
       if not A.Mode.Pro() then flipChip:Hide() end
@@ -316,21 +318,29 @@ function UI.CreateActivityPage(parent, ctx)
     if not noSave then UI.Settings().activityView = view ~= "ah" and view or nil end
     local ah = view == "ah"
     for _, c in ipairs(ahControls) do c:SetShown(ah) end
-    feed.frame:SetShown(ah and self.group == "none")
-    groups.frame:SetShown(ah and self.group ~= "none")
     other:SetShown(not ah)
+    self:SyncLists()
     viewAH:SetSelected(ah)
     viewOther:SetSelected(not ah)
     self:Layout()
     self:Refresh()
   end
 
+  -- Which list is up: the feed or the Other list when ungrouped, the group list when grouped (both views), Sessions.
+  function page:SyncLists()
+    local ah, grouped = self.view ~= "other", self.group ~= "none"
+    local sessions = not ah and other.sessionsOn
+    feed.frame:SetShown(ah and not grouped)
+    groups.frame:SetShown(grouped and not sessions)
+    other.list.frame:SetShown(not ah and not grouped and not sessions)
+    other.sessions.frame:SetShown(sessions and true or false)
+  end
+
   function page:SetGroup(key)
     self.group = key
     self:ClearSelection()
     groupBtn:SetLabel("Group by: " .. groupLabel(key))
-    feed.frame:SetShown(self.view ~= "other" and key == "none")
-    groups.frame:SetShown(self.view ~= "other" and key ~= "none")
+    self:SyncLists()
     groups:SetSort(NATURAL, true) -- types in feed order, characters A-Z, days and months newest first
     self:Refresh()
   end
@@ -370,14 +380,19 @@ function UI.CreateActivityPage(parent, ctx)
     if f:IsVisible() then self:Refresh() end
   end
 
+  -- Events or Other rows grouped by self.group, in the group list's sort; kinds = the Type groups' order (AH feed's default).
+  function page:GroupRows(events, kinds)
+    local rows = Q.GroupEvents(events, self.group, kinds)
+    if groups.sortKey ~= NATURAL then Q.Sort(rows, groups.sortKey, groups.sortAsc) end
+    return rows
+  end
+
   function page:Rows()
     local events = self:Events()
     if self.group == "none" then
       return Q.Sort(events, feed.sortKey, feed.sortAsc), events
     end
-    local rows = Q.GroupEvents(events, self.group)
-    if groups.sortKey ~= NATURAL then Q.Sort(rows, groups.sortKey, groups.sortAsc) end
-    return rows, events
+    return self:GroupRows(events), events
   end
 
   function page:Refresh()
