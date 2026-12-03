@@ -1897,7 +1897,19 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(#SE.SECTIONS, 9, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  eq(#SE.SECTIONS, 11, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  do
+    local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
+    fresh()
+    eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
+    eq(keys(SE.VisibleSections()), "display,general,alerts,tooltips,recorder,characters,tags,professions,data,integrations", "Ledger mode lists no Goblinomics section")
+    eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
+    A.Mode.Set(true)
+    eq(keys(SE.VisibleSections()), "display,general,alerts,goblinomics,tooltips,recorder,characters,tags,professions,data,integrations", "Goblinomics mode lists Goblinomics after Alerts")
+    eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
+    A.Mode.Set(false)
+    eq(SE.GoblinTab("restock"), "restock", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
+  end
   eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "display", "unknown settings section is display")
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
   local old = { settingsOpen = true, settingsSections = { a = true } }; A.DB.MigrateSettings(old)
@@ -1907,7 +1919,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   local st = AHLEDGER_DB.settings
   st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.minimap = { hide = true }
   st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
-  st.settingsSection = "tooltips"
+  st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
   local same = st
   SE.Reset(st)
@@ -1916,6 +1928,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(st.range, nil, "reset range"); eq(st.minimap, nil, "reset minimap"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
   eq(#A.Market.WatchItems(st), 0, "reset watchlist"); eq(#st.watchGroups, 1, "reset leaves only Ungrouped"); eq(st.window, nil, "reset window")
   eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
+  eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
   eq(A.Tooltip.Config().show, A.Tooltip.Defaults().show, "tooltip config falls back to defaults after reset")
 

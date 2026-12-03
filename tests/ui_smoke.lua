@@ -1996,7 +1996,7 @@ local function toggleChecks(sp, where)
   local cy, ch = select(2, sp.scroll:GetCenter()), sp.scroll:GetHeight()
   for _, e in ipairs(PG.frameOrder()) do
     local f = e.f
-    if f._isCheck and not f.isModeCheck and visible(f) and f:IsShown() then
+    if f._isCheck and visible(f) and f:IsShown() then
       local _, y = f:GetCenter()
       if y and y < cy + ch / 2 - 10 and y > cy - ch / 2 + 10 then
         n = n + 1
@@ -2017,11 +2017,11 @@ check(not view.pages.ledger.frame:IsShown(), "Settings page should replace the c
 do
   local sp = view.pages.settings
   local t2 = visibleTexts()
-  for _, d in ipairs(SE.SECTIONS) do check(t2:find(d.label, 1, true), "settings page is missing the section " .. d.label) end
+  for _, d in ipairs(SE.VisibleSections()) do check(t2:find(d.label, 1, true), "settings page is missing the section " .. d.label) end
   check(visibleButton("Reset window") and visibleButton("Reset to defaults"), "settings bottom buttons missing")
   check(win.plaque and win.plaque.text:GetText():find("Settings", 1, true), "window title should say Settings")
   local totalChecks = 0
-  for _, d in ipairs(SE.SECTIONS) do
+  for _, d in ipairs(SE.VisibleSections()) do
     click(sp.rows[d.key], "settings section " .. d.label)
     tickSeconds(0.3); checkNoErrors("settings section " .. d.key)
     check(sp.section == d.key and sset.settingsSection == d.key, "section " .. d.key .. " not selected or saved")
@@ -2953,7 +2953,7 @@ do
   goTo("Ledger", "ledger")
 end
 
--- Goblinomics mode (AHL-85): the nav switch, the Settings checkbox and the AH panel switch flip each other;
+-- Goblinomics mode (AHL-85): the logo switch and the AH panel switch flip each other, and Settings follows;
 -- Ledger mode hides the Sniper tab, the AH Bags tab and the price advice; off on Sniper lands on the Ledger page.
 do
   local Sk = A.UI.Skin
@@ -2983,36 +2983,128 @@ do
   -- the old and the new page names
   A.UI.OpenPage("goldmaking"); check(view.page == "stats", "goldmaking must not open in Ledger mode")
   A.UI.OpenPage("ledger"); check(view.page == "ledger", "ledger opens the Ledger page")
-  -- settings: the checkbox follows the nav; its own click flips the nav
+  -- settings: no mode checkbox (the logo is the switch); the section list and General follow the mode
   click(view.gear, "settings cog"); tickSeconds(0.2)
   local sp = view.pages.settings
-  click(sp.rows.general, "settings General"); tickSeconds(0.2)
-  local function tagged(tag)
-    for _, e in ipairs(PG.frameOrder()) do if e.f[tag] and visible(e.f) then return e.f end end
+  local function inBody(f, body)
+    local p = f:GetParent()
+    while p and p ~= body do p = p:GetParent() end
+    return p == body
   end
-  local box, opens = tagged("isModeCheck"), tagged("isOpensOn")
-  check(box and opens, "Settings > General lacks the Goblinomics checkbox or Opens on")
-  if box and opens then
-    check(not box:GetChecked(), "the Settings checkbox should be off in Ledger mode")
-    local function pages()
-      local names = {}
-      for _, r in ipairs(openMenu(opens, "Opens on")) do names[#names + 1] = r.txt:GetText() end
-      click(opens, "close Opens on"); tickSeconds(0.1)
-      return table.concat(names, ",")
+  local function listed()
+    local names = {}
+    for _, d in ipairs(SE.SECTIONS) do if visible(sp.rows[d.key]) then names[#names + 1] = d.key end end
+    return table.concat(names, ",")
+  end
+  local function opensOn()
+    for _, e in ipairs(PG.frameOrder()) do if e.f.isOpensOn and visible(e.f) then return e.f end end
+  end
+  -- gap between the top of a section's body and its first visible control: hidden rows leave none
+  local function topGap(sec)
+    local _, bb, _, bh = sec.body:GetRect()
+    local best
+    for _, e in ipairs(PG.frameOrder()) do
+      local f = e.f
+      if f ~= sec.body and visible(f) and inBody(f, sec.body) then
+        local _, b2, w, h = f:GetRect()
+        if b2 and w > 1 and h > 1 then
+          local d = (bb + bh) - (b2 + h)
+          if not best or d < best then best = d end
+        end
+      end
     end
-    check(pages() == "Ledger,Activity,Market,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. pages())
-    click(box, "Settings Goblinomics checkbox"); tickSeconds(0.2); checkNoErrors("settings mode on")
-    check(A.Mode.Pro() and view.gob:GetChecked() and visible(view.tradeTabs.plan), "the Settings checkbox did not activate trading navigation")
-    check(view.page == "goldmaking" and A.UI.GoldMode() == "plan", "switching into trading from Settings should open Home")
-    sset.defaultTab = "goldmaking"
-    A.Mode.Set(false); tickSeconds(0.1)
-    check(not box:GetChecked(), "the nav-side change did not reach the Settings checkbox")
-    check(sset.defaultTab == "goldmaking", "turning the mode off must not rewrite the saved opening page")
-    sset.defaultTab = nil
-    click(view.gob, "nav Goblinomics switch on"); tickSeconds(0.2)
-    check(view.gob:GetChecked() and A.Mode.Pro(), "the workspace switch did not reactivate Goblinomics")
-    A.Mode.Set(false); tickSeconds(0.1)
+    return best
   end
+  local function onSettings()
+    if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
+    check(view.page == "settings", "could not show the Settings page")
+  end
+  local ledgerListed = "display,general,alerts,tooltips,recorder,characters,tags,professions,data,integrations"
+  local proListed = "display,general,alerts,goblinomics,tooltips,recorder,characters,tags,professions,data,integrations"
+
+  -- Ledger mode: no Goblinomics section, Opens on present, no mode checkbox
+  check(listed() == ledgerListed, "Ledger mode section list, got " .. listed())
+  click(sp.rows.general, "settings General"); tickSeconds(0.2)
+  local opens = opensOn()
+  check(opens, "Opens on is missing from General in Ledger mode")
+  check(not visibleTexts():find("Goblinomics mode", 1, true), "General still has the Goblinomics mode checkbox")
+  check(sp.scroll:GetVerticalScrollRange() == 0, "General should fit without scrolling in Ledger mode")
+  local ledgerGap, ledgerH = topGap(sp.secs.general), sp.secs.general.height
+  check(ledgerGap and ledgerGap < 8, "General's first row should sit at the top in Ledger mode")
+  do
+    local names = {}
+    for _, r in ipairs(openMenu(opens, "Opens on")) do names[#names + 1] = r.txt:GetText() end
+    click(opens, "close Opens on"); tickSeconds(0.1)
+    check(table.concat(names, ",") == "Ledger,Activity,Market,Stats", "Opens on in Ledger mode lists only the shown pages, got " .. table.concat(names, ","))
+  end
+  -- a stored Goblinomics section falls back to General in Ledger mode
+  sset.settingsSection = "goblinomics"; sp:Refresh(); tickSeconds(0.1)
+  check(sp.section == "general" and sset.settingsSection == "general", "a stored Goblinomics section should fall back to General in Ledger mode")
+
+  -- Goblinomics mode: the section appears after Alerts, Opens on goes and General closes up
+  sset.settingsGoblinTab = nil
+  A.Mode.Set(true); tickSeconds(0.2); checkNoErrors("settings mode on")
+  check(A.Mode.Pro() and view.gob:GetChecked() and visible(view.tradeTabs.plan), "the logo switch did not follow Mode.Set")
+  onSettings()
+  check(listed() == proListed, "Goblinomics mode section list, got " .. listed())
+  click(sp.rows.general, "settings General (Goblinomics)"); tickSeconds(0.2)
+  check(not opensOn(), "Opens on must be hidden in Goblinomics mode")
+  check(not visibleTexts():find("Opens on", 1, true), "Opens on label still drawn in Goblinomics mode")
+  check(not visibleTexts():find("Goblinomics mode", 1, true), "General still has the Goblinomics mode checkbox")
+  check(sp.scroll:GetVerticalScrollRange() == 0, "General should fit without scrolling in Goblinomics mode")
+  local proGap = topGap(sp.secs.general)
+  check(proGap and proGap < 8, "General leaves a gap where Opens on was")
+  check(sp.secs.general.height < ledgerH, "General should be shorter without Opens on")
+  click(sp.rows.alerts, "settings Alerts"); tickSeconds(0.2)
+  do
+    local t = visibleTexts()
+    for _, w in ipairs({ "Warn about mail", "Mail warning", "profession cooldown", "!pc price checks", "Debug messages" }) do
+      check(t:find(w, 1, true), "Alerts is missing " .. w)
+    end
+    check(not t:find("Include transfers", 1, true), "Alerts should not hold General settings")
+  end
+  -- the sub-tabs: one group of controls each, the choice saved
+  click(sp.rows.goblinomics, "settings Goblinomics"); tickSeconds(0.2)
+  check(sp.section == "goblinomics" and sset.settingsSection == "goblinomics", "Goblinomics section not selected")
+  local tabs = {
+    { "Sniper", { "Default buy price", "Buy list budget", "Max Auctionator price age", "low-trust", "Mouse wheel" }, "sniper" },
+    { "Restock & Crafts", { "Restock below", "Restock level", "Crafts per shopping list" }, "restock" },
+    { "Vendor & Selling", { "use-then-vendor margin", "List gear to use then vendor", "Post hint" }, "vendor" },
+  }
+  for _, tab in ipairs(tabs) do
+    local btn = visibleButton(tab[1])
+    check(btn, "sub-tab " .. tab[1] .. " missing")
+    if btn then
+      click(btn, "sub-tab " .. tab[1]); tickSeconds(0.2); checkNoErrors("sub-tab " .. tab[1])
+      check(sset.settingsGoblinTab == tab[3], "sub-tab " .. tab[1] .. " not saved")
+      local t = visibleTexts():lower()
+      for _, other in ipairs(tabs) do
+        for _, w in ipairs(other[2]) do
+          check(t:find(w:lower(), 1, true) ~= nil == (other == tab), "control '" .. w .. "' visibility on sub-tab " .. tab[1])
+        end
+      end
+      check(sp.scroll:GetVerticalScrollRange() == 0, "sub-tab " .. tab[1] .. " should fit without scrolling")
+      local gap = topGap(sp.secs.goblinomics)
+      check(gap and gap < 8, "sub-tab " .. tab[1] .. ": first row should be the tab strip")
+    end
+  end
+  -- the chosen sub-tab survives leaving the section
+  click(sp.rows.general, "settings General again"); click(sp.rows.goblinomics, "settings Goblinomics again"); tickSeconds(0.2)
+  check(visibleTexts():find("use-then-vendor margin", 1, true) == nil and visibleTexts():find("Post hint", 1, true), "the Goblinomics sub-tab was not kept")
+  -- turning the mode off while Goblinomics is selected selects General and unlists the section
+  A.Mode.Set(false); tickSeconds(0.2); checkNoErrors("settings mode off")
+  onSettings()
+  check(sp.section == "general" and sset.settingsSection == "general", "Goblinomics section should give way to General when the mode turns off")
+  check(listed() == ledgerListed, "Ledger mode section list after switching off, got " .. listed())
+  check(opensOn(), "Opens on should return in Ledger mode")
+  local back = topGap(sp.secs.general)
+  check(back and back < 8 and sp.secs.general.height == ledgerH, "General did not return to its Ledger-mode layout")
+  -- the AH panel and the logo still flip the mode
+  click(view.gob, "nav Goblinomics switch on"); tickSeconds(0.2)
+  check(view.gob:GetChecked() and A.Mode.Pro(), "the logo switch did not reactivate Goblinomics")
+  onSettings()
+  check(listed() == proListed, "the section list did not follow the logo switch, got " .. listed())
+  A.Mode.Set(false); tickSeconds(0.1)
   if view.page == "settings" then click(view.gear, "settings cog off"); tickSeconds(0.2) end
   check(view.page ~= "settings", "the cog should leave Settings")
 
