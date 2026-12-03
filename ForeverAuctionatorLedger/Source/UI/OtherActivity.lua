@@ -13,22 +13,31 @@ for _, k in ipairs(O.KINDS) do S.KINDS[k.key] = { label = k.label, color = k.col
 -- Returns { bar, list, kinds, Rows(), Refresh(), Export(), SetShown(on), Fit(width, x, rightW) }. The chips are a Skin.Flow
 -- on the toolbar line right of the view switch: Fit lays them out from x, wrapping onto a second line and then folding into
 -- More, and keeps the Sessions button and the page's Add entry button (`rightW` px at the right edge) free.
+-- One chip per kind without a `chip` (O.KINDS); Mail, Taxis and Respecs show under Other. kinds is keyed by chip.
 function UI.CreateOtherView(page, f, bar, footer, ctx)
   local ov = { kinds = {} }
-  for _, k in ipairs(O.KINDS) do ov.kinds[k.key] = true end
+  local keys, under = {}, {}
+  for _, k in ipairs(O.KINDS) do
+    if k.chip then
+      under[k.chip] = under[k.chip] or {}
+      under[k.chip][#under[k.chip] + 1] = k.label
+    else
+      keys[#keys + 1] = k.key
+      ov.kinds[k.key] = true
+    end
+  end
 
   ov.bar = CreateFrame("Frame", nil, bar) -- the whole toolbar: its children are placed by ov:Fit
   ov.bar:SetAllPoints(bar)
   ov.flow = S.Flow(ov.bar, { gap = 4, rowGap = 4, maxLines = 2, btnH = 22 })
   ov.chips = {}
-  local keys, items = {}, {}
-  for _, k in ipairs(O.KINDS) do keys[#keys + 1] = k.key end
-  for _, k in ipairs(O.KINDS) do
+  local items = {}
+  for _, k in ipairs(O.KINDS) do if not k.chip then
     local b = S.FitWidth(S.Button(ov.bar, k.label, 62, 22, function()
       S.ChipClick(keys, ov.kinds, ov.chips, k.key)
       page:Refresh()
     end), 62)
-    S.ChipTip(b, k.label)
+    S.ChipTip(b, under[k.key] and (k.label .. " (with " .. table.concat(under[k.key], ", ") .. ")") or k.label)
     b:SetAccent(k.color)
     b:SetSelected(true)
     ov.chips[k.key] = b
@@ -38,7 +47,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
         b:SetSelected(ov.kinds[k.key])
         page:Refresh()
       end }
-  end
+  end end
   ov.flow:Set(items)
   ov.sessionsOn = false
   ov.toggle = S.FitWidth(S.Button(ov.bar, "Sessions", 72, 22, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end), 72)
@@ -134,8 +143,15 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     self.sessions.frame:SetShown(self.sessionsOn and self.shown ~= false)
   end
 
+  -- The chip filter for every kind: a kind shown under another chip follows that chip.
+  function ov:KindFilter()
+    local on = {}
+    for _, k in ipairs(O.KINDS) do on[k.key] = self.kinds[k.chip or k.key] end
+    return on
+  end
+
   function ov:Rows()
-    local rows = O.Rows(A.DB.Get(), UI.Range(), UI.state.char, time(), self.kinds)
+    local rows = O.Rows(A.DB.Get(), UI.Range(), UI.state.char, time(), self:KindFilter())
     return A.Query.Sort(rows, self.list.sortKey, self.list.sortAsc)
   end
 
