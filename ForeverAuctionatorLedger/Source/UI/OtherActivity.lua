@@ -140,7 +140,6 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     self.sessionsOn = on and true or false
     self.toggle:SetSelected(self.sessionsOn)
     page:Layout()
-    page:SyncLists()
   end
 
   -- The chip filter for every kind: a kind shown under another chip follows that chip.

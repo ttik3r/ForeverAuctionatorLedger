@@ -286,8 +286,10 @@ function UI.CreateActivityPage(parent, ctx)
   page.other = other
 
   -- Lays the toolbar out for the view and mode: the chips start right of the search (the view switch in Other) and keep
-  -- the right-hand buttons' room free; the bar is as tall as the chip lines, the list below moves with it.
+  -- the right-hand buttons' room free; the bar is as tall as the chip lines, the list below moves with it. Which list
+  -- is up is re-derived from the view and group every time (SyncLists), never left to the last transition.
   function page:Layout()
+    self:SyncLists()
     local w = bar:GetWidth() or 0
     local ox = viewAH:GetWidth() + 4 + viewOther:GetWidth()
     local h
@@ -327,7 +329,6 @@ function UI.CreateActivityPage(parent, ctx)
     local ah = view == "ah"
     for _, c in ipairs(ahControls) do c:SetShown(ah) end
     other:SetShown(not ah)
-    self:SyncLists()
     viewAH:SetSelected(ah)
     viewOther:SetSelected(not ah)
     self:Layout()
@@ -348,7 +349,7 @@ function UI.CreateActivityPage(parent, ctx)
     self.group = key
     self:ClearSelection()
     groupBtn:SetLabel("Group by: " .. groupLabel(key))
-    self:SyncLists()
+    self:Layout()
     groups:SetSort(NATURAL, true) -- types in feed order, characters A-Z, days and months newest first
     self:Refresh()
   end

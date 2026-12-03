@@ -833,6 +833,79 @@ do
   goTo("Activity", "activity")
 end
 
+-- Activity list: in every view, group, mode, skin and size the page is in, exactly the list its state calls for is up -
+-- shown, below the toolbar, with room, its headers placed and its rows drawn. Which list that is comes from the state on
+-- every layout (mode switch, resize, skin or text size change), so a transition that was cut short - the list hidden
+-- behind the page's back - is repaired by the next one instead of leaving a toolbar and a footer with nothing between.
+do
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  local lists = { feed = ap.feed, groups = ap.groups, other = ap.other.list, sessions = ap.other.sessions }
+  local titleOf = { feed = "ITEM", groups = "EVENTS", other = "SOURCE", sessions = "ZONES" }
+  local function wanted()
+    if ap.view == "other" and ap.other.sessionsOn then return "sessions" end
+    if ap.group ~= "none" then return "groups" end
+    return ap.view == "other" and "other" or "feed"
+  end
+  local function listUp(where)
+    check(view.page == "activity", where .. ": not on the Activity page")
+    local want = wanted()
+    for name, l in pairs(lists) do
+      check(l.frame:IsShown() == (name == want), where .. ": the " .. name .. " list is " .. (name == want and "hidden" or "shown"))
+    end
+    local l = lists[want]
+    local _, bottom, w, h = l.frame:GetRect()
+    local _, barBottom = ap.bar:GetRect()
+    check(visible(l.frame) and h and h > 100 and w and w > 300 and bottom and barBottom and bottom + h <= barBottom,
+      where .. ": the " .. want .. " list has no room below the toolbar (" .. tostring(h) .. " high)")
+    check(l.headers[1]:GetNumPoints() > 0 and visibleTexts():find(titleOf[want], 1, true), where .. ": the " .. want .. " list draws no headers")
+    check(#(l.rows or {}) > 0, where .. ": the " .. want .. " list has no rows")
+    local hit = false
+    l.scrollBox:ForEachFrame(function(row) hit = hit or (row:IsVisible() and row.data ~= nil) end)
+    check(hit, where .. ": the " .. want .. " list draws no rows")
+  end
+  local wrapped = false
+  for _, skin in ipairs({ "stone", "terminal" }) do
+    Sk.SetTheme(skin)
+    for _, w in ipairs({ 960, 780, 700 }) do
+      win:SetSize(w, 588)
+      local at = string.format("activity %s %d wide", skin, w)
+      -- Goblinomics Activity (the chips may wrap onto a second line) -> Ledger with Activity shown
+      A.Mode.Set(true); A.UI.OpenPage("activity"); ap:SetView("ah"); ap:SetGroup("none"); tickSeconds(0.3)
+      wrapped = wrapped or ap.chipFlow.lines > 1
+      listUp(at .. " goblinomics")
+      A.Mode.Set(false); tickSeconds(0.3); checkNoErrors(at .. " to ledger")
+      listUp(at .. " goblinomics -> ledger")
+      -- Goblinomics Activity -> Other -> Auction House -> mode switch
+      A.Mode.Set(true); A.UI.OpenPage("activity"); tickSeconds(0.3)
+      ap:SetView("other"); tickSeconds(0.3); listUp(at .. " other")
+      ap:SetView("ah"); tickSeconds(0.3); listUp(at .. " other -> ah")
+      A.Mode.Set(false); tickSeconds(0.3); checkNoErrors(at .. " ah to ledger")
+      listUp(at .. " other -> ah -> ledger")
+      -- a mode switch on another tab, then Activity
+      A.UI.OpenPage("ledger"); A.Mode.Set(true); tickSeconds(0.3); A.Mode.Set(false); tickSeconds(0.3)
+      A.UI.OpenPage("activity"); tickSeconds(0.3); checkNoErrors(at .. " via ledger")
+      listUp(at .. " via ledger")
+      A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3); A.Mode.Set(false); tickSeconds(0.3)
+      A.UI.OpenPage("activity"); tickSeconds(0.3); listUp(at .. " via stats")
+      -- the list hidden behind the page's back (a cut-short transition): a mode switch, a resize and a skin change each repair it
+      for _, repair in ipairs({
+        { "mode switch", function() A.Mode.Set(not A.Mode.Pro()); tickSeconds(0.3); A.UI.OpenPage("activity") end },
+        { "resize", function() win:SetSize(w + 40, 588) end },
+        { "skin change", function() Sk.SetTheme(skin == "stone" and "terminal" or "stone") end },
+      }) do
+        ap.feed.frame:Hide(); ap.groups.frame:Show()
+        repair[2](); tickSeconds(0.3); checkNoErrors(at .. " " .. repair[1])
+        listUp(at .. " after a " .. repair[1])
+        win:SetSize(w, 588); Sk.SetTheme(skin); A.Mode.Set(false); A.UI.OpenPage("activity"); tickSeconds(0.3)
+      end
+    end
+  end
+  check(wrapped, "no width wrapped the Goblinomics chips onto a second line")
+  Sk.SetTheme("stone"); win:SetSize(w0, h0); A.Mode.Set(false); ap:SetView("ah"); ap:SetGroup("none"); tickSeconds(0.3)
+  goTo("Activity", "activity")
+end
+
 -- an activity row opens Market
 local arow = rowWhere(function(d) return d.itemName ~= nil end)
 check(arow, "no activity row")
