@@ -5,7 +5,7 @@
 set -euo pipefail
 host=${1:-test-pc}
 root=$(cd "$(dirname "$0")/.." && pwd)
-tarball=$(mktemp --suffix=.tar)
+tarball=$(mktemp "${TMPDIR:-/tmp}/ahl-deploy.XXXXXX") # template form: BSD (macOS) mktemp has no --suffix
 trap 'rm -f "$tarball"' EXIT
 tar -C "$root" -cf "$tarball" ForeverAuctionatorLedger AHLedgerProbe
 scp -q "$tarball" "$host:ahl-deploy.tar"
