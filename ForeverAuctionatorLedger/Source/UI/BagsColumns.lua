@@ -97,7 +97,7 @@ function UI.CreateBagsColumns(parent)
         bc.collapsed[self.key] = not bc.collapsed[self.key] or nil
         bc:Render()
       elseif e and e.it and e.it.itemID then
-        UI.OpenItem(e.it.itemID)
+        UI.ShowItem(e.it.itemID)
       end
     end)
     r:SetScript("OnEnter", function(self)

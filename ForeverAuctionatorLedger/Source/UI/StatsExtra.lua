@@ -874,7 +874,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   cfSummary:SetJustifyV("TOP")
   cfSummary:SetHeight(60)
   H.subheading(cf, "By crafted item", 0, -68)
-  local function cfOpen(d) if d.itemID then UI.OpenItem(d.itemID) end end
+  local function cfOpen(d) if d.itemID then UI.ShowItem(d.itemID) end end
   local cfList = UI.CreateList(cf, {
     { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
     { key = "made", title = "Made", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.made) end },
@@ -1012,7 +1012,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       box:SetPoint("BOTTOMRIGHT", bw, "BOTTOM", -6, 40)
     end
     H.subheading(box, titleText, 0, 0)
-    local function open(d) if d.itemID then UI.OpenItem(d.itemID) end end
+    local function open(d) if d.itemID then UI.ShowItem(d.itemID) end end
     local list = UI.CreateList(box, {
       { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
       { key = "buy", title = "Buy", width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.buy) end },
