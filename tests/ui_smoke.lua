@@ -3427,6 +3427,59 @@ do
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); tickSeconds(0.2)
   checkNoErrors("flow toolbar")
 end
+-- Skin.Flow lead and rule: the extra gap and its divider sit before a button only while it follows another on its
+-- line; a button that wraps starts its line flush with no divider, and one that fits only without its gap folds
+-- (three 60 px buttons, 4 px gaps, the third with lead 8).
+do
+  local Sk = A.UI.Skin
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function build(maxLines)
+    local host = CreateFrame("Frame", nil, UIParent)
+    host:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    host:SetFrameStrata("TOOLTIP")
+    host:SetHeight(60)
+    local flow = Sk.Flow(host, { gap = 4, rowGap = 3, maxLines = maxLines, btnH = 22 })
+    local items = {}
+    for i = 1, 3 do
+      local b = Sk.Button(host, "L" .. i, 60, 22, function() end)
+      b.fit = nil
+      items[i] = { b = b, label = "Lead " .. i, pick = function() end }
+    end
+    local rule = Sk.Divider(items[3].b, Sk.C.border, 0.9)
+    rule:SetSize(1, 14)
+    items[3].lead, items[3].rule = 8, rule
+    flow:Set(items)
+    return host, flow, items, rule
+  end
+  local function fit(host, flow, items, width)
+    host:SetWidth(width)
+    for _, it in ipairs(items) do it.b:SetWidth(60) end
+    flow:Fit(width)
+    tickSeconds(0.05)
+  end
+  local host, flow, items, rule = build(2)
+  fit(host, flow, items, 200)
+  local r2, r3 = rect(items[2].b), rect(items[3].b)
+  check(flow.lines == 1 and math.abs(r3[1] - r2[3] - 12) < 0.5, "flow lead: the third button should sit 12 px past the second on one line")
+  local rr = rule:IsVisible() and rect(rule)
+  check(rr and math.abs((rr[1] + rr[3]) / 2 - (r2[3] + r3[1]) / 2) < 0.5, "flow lead: the divider should stand centred in the gap")
+  fit(host, flow, items, 140)
+  r3 = rect(items[3].b)
+  check(flow.lines == 2 and math.abs(r3[1] - rect(host)[1]) < 0.5, "flow lead: a wrapped button should start its line flush, without its lead")
+  check(not rule:IsVisible(), "flow lead: the divider shows before a button that starts its line")
+  host:Hide()
+  -- one line of 190 px: the third button fits without its gap and lead (184) but not with them (196), so it folds
+  local host1, flow1, items1, rule1 = build(1)
+  fit(host1, flow1, items1, 190)
+  check(not items1[3].b:IsShown() and flow1.hidden[#flow1.hidden] == items1[3], "flow lead: a button that fits only without its lead should fold")
+  check(not rule1:IsVisible(), "flow lead: the divider of a folded button shows")
+  local hr = rect(host1)
+  for _, b in ipairs({ items1[1].b, items1[2].b, items1[3].b, flow1.more }) do
+    if b:IsShown() then check(rect(b)[3] <= hr[3] + 0.5, "flow lead: a button leaves the bar") end
+  end
+  host1:Hide()
+  checkNoErrors("flow lead")
+end
 -- Auction House panel at its smallest (a short AH window, Goblinomics on, a post hint showing) and text 15: the
 -- header, the tabs and the texts stay inside the panel and never overlap or clip, in every skin.
 do
