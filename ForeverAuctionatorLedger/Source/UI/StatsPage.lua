@@ -176,9 +176,9 @@ function UI.CreateStatsPage(parent, ctx)
     S.SetColor(sep, C.rowline)
   end end
 
-  -- Row height follows the room: section rows shrink (to MIN_LIST_ROW, then down to the text height + 6 when
-  -- the list still overflows) so the headers and every section fit. In rail mode the headers are a thin gap
-  -- with the divider only.
+  -- Row height follows the room: section rows shrink (to MIN_LIST_ROW, then down to the text height + 3 when
+  -- the list still overflows) so the headers and every section fit, down to the minimum window at the largest
+  -- text size. In rail mode the headers are a thin gap with the divider only.
   local function layoutRows()
     local h = left:GetHeight()
     -- a compact theme (Skin.RowH) lowers the floors so a small window still fits every section; its group
@@ -190,7 +190,7 @@ function UI.CreateStatsPage(parent, ctx)
     end
     local rh, labels = LIST_ROW, not page.rail
     if h and h > 0 then
-      local floor = math.min(S.RowH(MIN_LIST_ROW), math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 6)
+      local floor = math.min(S.RowH(MIN_LIST_ROW), math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 3)
       -- still too short at the floor: the group headers collapse to their divider, as in the rail
       if labels and h - 8 - #page.headers * hh < floor * #ST.SECTIONS then hh, labels = 8, false end
       rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / #ST.SECTIONS)))
