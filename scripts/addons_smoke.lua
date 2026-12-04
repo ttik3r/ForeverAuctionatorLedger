@@ -345,7 +345,7 @@ if craftsWaits then
 end
 
 -- ## Lua 5.4: the browser runs wasmoon (Lua 5.4); a 5.1 run reruns this file under a 5.4 interpreter ($LUA54, lua5.4,
--- or lua when it is 5.4). Lua 5.5 is no stand-in: it rejects assigning to a for-loop variable, which 5.4 allows.
+-- or lua when it is 5.4).
 local lua54
 if not realRun and _VERSION == "Lua 5.1" then
   for _, cand in ipairs({ os.getenv("LUA54") or false, "lua5.4", "lua" }) do
