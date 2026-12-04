@@ -991,7 +991,11 @@ end
 -- an activity row opens Market
 local arow = rowWhere(function(d) return d.itemName ~= nil end)
 check(arow, "no activity row")
-if arow then click(arow, "activity row"); check(view.page == "market", "activity row click did not open Market") end
+if arow then
+  click(arow, "activity row")
+  check(view.page == "activity" and win.peek and win.peek.frame:IsVisible(), "activity row click did not peek at the item")
+  if win.peek then win.peek:Close() end
+end
 
 -- Shift-click an activity row opens Market too (no chat box open)
 if arow then
@@ -1131,7 +1135,9 @@ if irow then
     tickSeconds(0.3); checkNoErrors("tag popups")
     A.Tags.Delete(db, "Smoke tag"); A.Data.Changed(); tickSeconds(0.2)
   end
-  click(irow, "items row"); check(view.page == "market", "items row click did not open Market")
+  click(irow, "items row")
+  check(view.page == "stats" and win.peek and win.peek:Key() ~= nil, "items row click did not peek at the item")
+  if win.peek then win.peek:Close() end
 end
 
 -- Sniper: Restock mode (priced against market value), shopping list, Crafts mode, scan placeholder
@@ -1393,7 +1399,11 @@ do
 end
 check(dp:Export() and dp:Export():find("Market value", 1, true), "restock export empty")
 local drow = rowWhere(function(d) return d.target ~= nil end)
-if drow then click(drow, "sniper row"); check(view.page == "market", "sniper row click did not open Market") end
+if drow then
+  click(drow, "sniper row")
+  check(view.page ~= "market" and win.peek and win.peek:Key() == tostring(drow.data.itemID), "sniper row click did not peek at the item")
+  win.peek:Close()
+end
 
 -- Crafts mode: cached recipes by profit, missing materials into a shopping list
 do
@@ -2882,8 +2892,66 @@ do
         linenRow:GetScript("OnEnter")(linenRow)
         check(tipText():find("Price from another version", 1, true), "the Bags page hover lacks the reason")
         GameTooltip:Hide()
+        -- AHL-150: a plain click peeks at the item beside the window and the page stays
+        local pw, ph = win:GetSize()
+        local pt = { win:GetPoint(1) }
         click(linenRow, "Bags page item row"); tickSeconds(0.3)
-        check(view.page == "market", "a Bags page item click should open the item in Market")
+        local peek = win.peek
+        check(view.page == "bags" and peek and peek.frame:IsVisible() and peek:Key() == "2589",
+          "a Bags page item click should peek at the item and keep the page")
+        check(peek and peek.detail.pinButton:IsVisible() and peek.detail.chart.frame:IsVisible(), "the peek lacks the item's detail")
+        local other
+        for _, r in ipairs(cols[1].rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID ~= 2589 then other = r end end
+        if other and peek then
+          click(other, "another Bags page item row"); tickSeconds(0.2)
+          check(view.page == "bags" and peek:Key() == tostring(other.e.it.itemID), "a second item click should swap the peek's item")
+        end
+        checkNoErrors("item peek")
+        if peek then
+          -- docks right, else left, else over the window's right side
+          local function placeAt(point, w)
+            win:ClearAllPoints(); win:SetPoint(point, UIParent, point, 0, 0); win:SetSize(w, ph); tickSeconds(0.1)
+            peek:Place(); PG.tick(0)
+          end
+          placeAt("LEFT", 840)
+          check(peek.side == "right" and peek.frame:GetLeft() >= win:GetRight(), "the peek should dock right with room there, side " .. tostring(peek.side))
+          placeAt("RIGHT", 840)
+          check(peek.side == "left" and peek.frame:GetRight() <= win:GetLeft(), "the peek should dock left with room only there, side " .. tostring(peek.side))
+          placeAt("CENTER", 960)
+          check(peek.side == "inside" and peek.frame:GetRight() <= win:GetRight() and peek.frame:GetLeft() > win:GetLeft(),
+            "the peek should sit inside the window with no room either side, side " .. tostring(peek.side))
+          -- over the page, Close is the peek's own button
+          click(peek.closeButton, "peek Close"); tickSeconds(0.1)
+          check(not peek.frame:IsShown() and view.page == "bags", "Close should hide the peek and keep the page")
+          win:ClearAllPoints(); win:SetPoint(unpack(pt)); win:SetSize(pw, ph); tickSeconds(0.3)
+          -- Escape closes it, other keys go on to the game
+          click(linenRow, "Bags page item row (peek again)"); tickSeconds(0.1)
+          peek.frame:GetScript("OnKeyDown")(peek.frame, "B")
+          check(peek.frame:IsShown(), "a key other than Escape closed the peek")
+          peek.frame:GetScript("OnKeyDown")(peek.frame, "ESCAPE")
+          check(not peek.frame:IsShown() and win:IsShown(), "Escape should close the peek and leave the window")
+          -- hiding the window closes it
+          click(linenRow, "Bags page item row (peek, then hide)"); tickSeconds(0.1)
+          win:Hide(); win:Show(); tickSeconds(0.2)
+          check(not peek.frame:IsShown(), "the peek should not come back when the window opens again")
+          -- Open in Market opens the Market page on the item and closes the peek
+          view:SetPage("bags"); tickSeconds(0.2)
+          click(linenRow, "Bags page item row (peek, then Market)"); tickSeconds(0.1)
+          click(peek.openButton, "peek Open in Market"); tickSeconds(0.2)
+          check(view.page == "market" and view.pages.market.sel == "2589" and not peek.frame:IsShown(), "Open in Market should open Market on the item")
+          -- on the Market page a peek selects the item there
+          A.UI.PeekItem(2592); tickSeconds(0.2)
+          check(view.page == "market" and view.pages.market.sel == "2592" and not peek.frame:IsShown(), "a peek on the Market page should select the item there")
+          -- Shift-click opens Market straight away
+          view:SetPage("bags"); tickSeconds(0.2)
+          local oldShift = IsShiftKeyDown
+          IsShiftKeyDown = function() return true end
+          click(linenRow, "Bags page item row (shift)"); tickSeconds(0.2)
+          IsShiftKeyDown = oldShift
+          check(view.page == "market" and view.pages.market.sel == "2589" and not peek.frame:IsShown(), "Shift-click on a Bags item should open Market")
+          checkNoErrors("item peek actions")
+        end
+        win:ClearAllPoints(); win:SetPoint(unpack(pt)); win:SetSize(pw, ph)
         view:SetPage("bags"); tickSeconds(0.3)
       end
       -- each column scrolls on its own; Focus scrolls an item into view and opens its group

@@ -222,7 +222,7 @@ function UI.CreateActivityPage(parent, ctx)
 
   local function goMarket(d)
     local key = d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)
-    ctx.Go("market", key)
+    UI.ShowItem(key)
   end
 
   -- Right-click menu: edit quantity / amount of any record, delete a manual entry.

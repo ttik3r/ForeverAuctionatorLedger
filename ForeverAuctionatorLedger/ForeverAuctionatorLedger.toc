@@ -93,6 +93,7 @@ Source/UI/PlanView.lua
 Source/UI/MarketResults.lua
 Source/UI/MarketDetail.lua
 Source/UI/MarketView.lua
+Source/UI/ItemPeek.lua
 Source/UI/OtherActivity.lua
 Source/UI/ManualEntry.lua
 Source/UI/ActivityPage.lua
