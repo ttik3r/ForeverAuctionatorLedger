@@ -2713,6 +2713,23 @@ do
   eq(AHLEDGER_DB.lastChar, "Aldric Stonehand-PvP", "bogus key not persisted")
   U.ResetCharCache(); nm, rl = "Aldric", "Stonehand"
   eq(U.Char(), "Aldric Stonehand-PvP", "surname as realm after reload uses saved key")
+  -- lastChar is another character: the recorded "First Surname" key still wins over "First-Surname"
+  U.ResetCharCache(); AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm = "Brynna Vale-PvP", "PvP"
+  AHLEDGER_DB.gold = { ["Aldric Stonehand-PvP"] = { [1] = 5 } }; nm, rl = "Aldric", "Stonehand"
+  eq(U.Char(), "Aldric Stonehand-PvP", "surname as realm, other lastChar: the recorded full key")
+  eq(AHLEDGER_DB.lastChar, "Aldric Stonehand-PvP", "and it is saved for the next load")
+  -- several recorded realms: this client's ruleset first, else the only real one ("Unknown" is not one)
+  U.ResetCharCache(); AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm, AHLEDGER_DB.lastRuleset = "Brynna Vale-PvP", "PvP", "PvP"
+  AHLEDGER_DB.gold = { ["Aldric Stonehand-Hardcore"] = { [1] = 1 }, ["Aldric Stonehand-Unknown"] = { [1] = 1 } }
+  AHLEDGER_DB.inv = { ["Aldric Stonehand-PvP"] = { t = {} } }
+  eq(U.Char(), "Aldric Stonehand-PvP", "several recorded realms: this client's ruleset")
+  U.ResetCharCache(); AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm = "Brynna Vale-PvP", "PvP"; AHLEDGER_DB.inv = {}
+  eq(U.Char(), "Aldric Stonehand-Hardcore", "one real realm recorded (Unknown skipped): that one")
+  U.ResetCharCache(); AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm = "Brynna Vale-PvP", "PvP"
+  AHLEDGER_DB.gold = { ["Aldric Stonehand-Hardcore"] = { [1] = 1 }, ["Aldric Stonehand-RP"] = { [1] = 1 } }
+  eq(U.Char(), "Aldric-Stonehand", "two other realms recorded: no guess")
+  U.ResetCharCache(); AHLEDGER_DB.gold = {}; AHLEDGER_DB.lastChar = nil
+  eq(U.Char(), "Aldric-Stonehand", "no record of the full name: the client's answer")
   U.ResetCharCache(); nm, rl = "Other Guy", ""
   eq(U.Char():sub(-1) ~= "-" and U.Char() ~= "Aldric Stonehand-PvP", true, "saved key ignored for another character")
   UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull
@@ -2780,6 +2797,41 @@ do
   db = { gold = { ["Ann-Realm"] = { [1] = 1 }, ["Bob Smith-PvP"] = { [1] = 1 } } }
   A.DB.RepairKeys(db)
   eq(db.gold["Ann-Realm"][1], 1, "plain key untouched")
+  -- surname as the house realm; the newer net worth breakdown; skills, cooldowns and recipe knowers follow the key
+  db = { sales = { { char = "Aldric-Stonehand", house = "Stonehand-Alliance" }, { char = "Aldric Stonehand-PvP", house = "PvP-Alliance" },
+      { char = "Brynna Vale-PvP", house = "Vale-Horde" } },
+    inv = { ["Aldric-Stonehand"] = { t = {}, worth = { t = 20, mat = 5 } }, ["Aldric Stonehand-PvP"] = { t = {}, worth = { t = 10, mat = 1 } } },
+    profSkill = { ["Aldric-Stonehand"] = { Cooking = { cur = 20, t = 20 }, Mining = { cur = 5, t = 1, kb = true } },
+      ["Aldric Stonehand-PvP"] = { Cooking = { cur = 10, t = 10, kb = true }, Mining = { cur = 9, t = 9 } } },
+    cooldowns = { ["Aldric-Stonehand"] = { [7] = { name = "X", readyAt = 500 } },
+      ["Aldric Stonehand-PvP"] = { [7] = { name = "X", readyAt = 300 }, [8] = { name = "Y", readyAt = 100 } } },
+    recipes = { [50] = { kb = { ["Aldric-Stonehand"] = true } } } }
+  A.DB.RepairKeys(db)
+  eq(db.sales[1].house, "PvP-Alliance", "surname house: the realm of its character")
+  eq(db.sales[3].house, "PvP-Horde", "surname house of another character")
+  eq(db.inv["Aldric Stonehand-PvP"].worth.mat, 5, "the newer net worth breakdown kept")
+  local sk = db.profSkill["Aldric Stonehand-PvP"]
+  eq(db.profSkill["Aldric-Stonehand"], nil, "split skill key gone")
+  eq(sk.Cooking.cur, 20, "newer skill reading kept"); eq(sk.Cooking.kb, true, "and the other key's scan mark")
+  eq(sk.Mining.cur, 9, "newer skill reading kept"); eq(sk.Mining.kb, true, "scan mark from the older reading")
+  eq(db.cooldowns["Aldric Stonehand-PvP"][7].readyAt, 500, "the later cooldown kept")
+  eq(db.cooldowns["Aldric Stonehand-PvP"][8].readyAt, 100, "other cooldowns kept")
+  eq(db.recipes[50].kb["Aldric Stonehand-PvP"], true, "recipe knower moved"); eq(db.recipes[50].kb["Aldric-Stonehand"], nil, "split knower gone")
+  eq(next(A.DB.RepairKeys(db)), nil, "second run changes nothing")
+  -- a real character on a realm named like a surname keeps its house; a record without a character is mapped
+  -- only when no real character is on that realm
+  db = { sales = { { char = "Bob-Stonehand", house = "Stonehand-Alliance" }, { char = "Aldric Stonehand-PvP", house = "PvP-Alliance" },
+    { house = "Stonehand-Alliance" }, { char = "Brynna Vale-PvP", house = "PvP-Horde" }, { house = "Vale-Horde" } } }
+  A.DB.RepairKeys(db)
+  eq(db.sales[1].house, "Stonehand-Alliance", "a house on its own character's realm stays")
+  eq(db.sales[3].house, "Stonehand-Alliance", "no character, a real character on that realm: stays")
+  eq(db.sales[5].house, "PvP-Horde", "no character, one character with that surname: its realm")
+  -- a split key matching two full keys stays (no pick by hash order)
+  db = { gold = { ["Ann-Stonehand"] = { [1] = 1 }, ["Ann Stonehand-PvP"] = { [2] = 2 }, ["Ann Stonehand-Hardcore"] = { [3] = 3 } },
+    sales = { { char = "Ann-Stonehand", house = "Stonehand-Alliance" } }, recipes = { [50] = { kb = { ["Ann-Stonehand"] = true } } } }
+  A.DB.RepairKeys(db)
+  eq(db.gold["Ann-Stonehand"][1], 1, "two full keys: the split key stays"); eq(db.sales[1].char, "Ann-Stonehand", "and its records")
+  eq(db.sales[1].house, "Stonehand-Alliance", "and their house"); eq(db.recipes[50].kb["Ann-Stonehand"], true, "and its recipe knowers")
   -- old repair lines (vendor kind, source "Repair") move to the repair kind on load
   AHLEDGER_DB = { other = { { kind = "vendor", source = "Repair", amount = -5 }, { kind = "vendor", source = "Junk", amount = 3 } } }
   A.DB.Init()

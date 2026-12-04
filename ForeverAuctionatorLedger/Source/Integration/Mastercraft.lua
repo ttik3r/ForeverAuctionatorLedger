@@ -244,6 +244,55 @@ function MC.Recipes()
   return out
 end
 
+-- One character's professions and learned recipes, as Mastercraft keeps them per character GUID (layout seen
+-- in its saved variables, unverified beyond that): chars[guid] = { name, surname, professions = { { name,
+-- skill } } }, recipes[guid][profession] = { list = { { id, learned } } }. char: our key "First Surname-Realm";
+-- the logged-in character is found by UnitGUID, any other by its name (one match only). Returns { skills =
+-- { [profession] = skill }, known = { [profession] = { [recipeID] = true } } (only professions with a list) },
+-- or nil when Mastercraft has no such character.
+function MC.CharData(char)
+  if type(char) ~= "string" or not MC.Loaded() then return nil end
+  local ok, v = pcall(function()
+    local _, db = MC.Global()
+    if not (db and type(db.chars) == "table") then return nil end
+    local guid
+    if UnitGUID and char == A.Util.Char() then
+      local okG, g = pcall(UnitGUID, "player")
+      if okG and type(db.chars[g]) == "table" then guid = g end
+    end
+    if not guid then
+      local name = char:match("^(.*)%-[^%-]*$") or char
+      for g, c in pairs(db.chars) do
+        if type(c) == "table" and type(c.name) == "string" then
+          local full = c.name .. ((type(c.surname) == "string" and c.surname ~= "") and (" " .. c.surname) or "")
+          if full == name then
+            if guid then return nil end -- two characters of that name: not ours to pick
+            guid = g
+          end
+        end
+      end
+    end
+    if not guid then return nil end
+    local out = { skills = {}, known = {} }
+    for _, p in ipairs(type(db.chars[guid].professions) == "table" and db.chars[guid].professions or {}) do
+      if type(p) == "table" and type(p.name) == "string" and type(p.skill) == "number" then out.skills[p.name] = p.skill end
+    end
+    local rec = type(db.recipes) == "table" and db.recipes[guid]
+    for prof, t in pairs(type(rec) == "table" and rec or {}) do
+      if type(prof) == "string" and type(t) == "table" and type(t.list) == "table" then
+        local set = {}
+        for _, e in ipairs(t.list) do
+          if type(e) == "table" and type(e.id) == "number" and e.learned ~= false then set[e.id] = true end
+        end
+        out.known[prof] = set
+      end
+    end
+    return out
+  end)
+  if ok then return v end
+  return nil
+end
+
 -- Short text for a value in the probe: type, and a clipped value for scalars.
 local function shape(v)
   local t = type(v)

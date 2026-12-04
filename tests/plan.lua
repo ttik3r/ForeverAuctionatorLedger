@@ -18,7 +18,7 @@ return function(A, eq, fresh, NOW)
   local kinds = {}
   for k in pairs(P.KINDS) do kinds[#kinds + 1] = k end
   table.sort(kinds)
-  eq(table.concat(kinds, ","), "buy,craft,restock", "only buy, restock and craft are plan kinds")
+  eq(table.concat(kinds, ","), "buy,craft,de,restock", "buy, restock, craft and disenchant are the plan kinds")
 
   -- ## Buy list rows
   local ctx = { stop = { [104] = true }, cut = 0.05, hours = 48 }
@@ -37,6 +37,8 @@ return function(A, eq, fresh, NOW)
   eq(buys[2].qty, 2, "outside the budget the whole listing"); eq(buys[2].gold, 1000, "single auction cost = buyout")
   near(buys[1].cut + buys[1].profit + buys[1].cost, buys[1].sale, "sale = cost + profit + cut")
   eq(math.abs(buys[1].cut / buys[1].sale - 0.05) < 0.002, true, "cut is 5% of the sale (rounded to copper)")
+  local never = P.FromBuys({ { itemID = 205, unitPrice = 100, qty = 1, score = 30, estProfitUnit = 60, chance = 0.98, confidence = "inferred" } }, ctx)
+  eq(never[1].chance, A.Verdict.PRIOR, "a hit on an item never posted: the prior, as every other plan row")
 
   -- ## Restock (items with a buy row left out)
   local cctx = { stop = {}, skip = { [201] = true }, cut = 0.05,
@@ -67,6 +69,48 @@ return function(A, eq, fresh, NOW)
   eq(crafts[403].gold, 0, "materials on hand: no gold"); eq(crafts[403].cost, 400, "but the materials still count as the cost")
   eq(crafts[403].confidence, "high", "profitable loop: chance confidence")
   eq(crafts[403].target.recipeID, 3, "craft targets its recipe")
+  local known = {}
+  cctx.knows = function(id) return id ~= 3 end
+  for _, a in ipairs(P.FromCrafts({
+    { recipeID = 3, itemID = 403, itemName = "Winner", cost = 100, profit = 60, canCraft = 9 },
+    { recipeID = 6, itemID = 406, itemName = "Mine", cost = 100, profit = 60, canCraft = 9 },
+  }, cctx)) do known[a.itemID] = true end
+  eq(known[403], nil, "a recipe the character does not know: left out"); eq(known[406], true, "a known recipe stays")
+  cctx.knows = nil
+
+  -- ## Buy to disenchant (Disenchant deals within the Enchanting skill)
+  local DD = A.DEDeals
+  eq(DD.SkillNeeded(20), 1, "ilvl 20: any skill"); eq(DD.SkillNeeded(21), 25, "ilvl 21: 25")
+  eq(DD.SkillNeeded(25), 25, "ilvl 25: 25"); eq(DD.SkillNeeded(26), 50, "ilvl 26: 50")
+  eq(DD.SkillNeeded(200), 300, "capped at 300"); eq(DD.SkillNeeded(nil), nil, "no level: unknown")
+  local deRows = {
+    { key = "a", itemID = 601, itemName = "Wand", ilvl = 23, price = 300, de = 1288, profit = 988, source = "estimate",
+      mats = { { id = 10, chance = 1, qty = 1, price = 1000 }, { id = 11, chance = 0.5, qty = 1, price = 200 } } },
+    { key = "b", itemID = 602, ilvl = 40, price = 100, de = 500, profit = 400, source = "estimate", mats = {} },
+    { key = "c", itemID = 603, ilvl = 10, price = 100, de = 50, profit = -50, mats = {} },
+    { key = "d", itemID = 604, ilvl = 10, price = 100, de = 500, profit = 400, stale = true, mats = {} },
+    { key = "e", itemID = 605, ilvl = 10, price = 100, de = 500, profit = 400, source = "measured", n = 6,
+      mats = { { id = 10, chance = 1, qty = 1, price = 500 } } },
+  }
+  local dctx = { skill = 27, cut = 0.05, hours = 48,
+    chanceOf = function(id) return { chance = id == 10 and 0.8 or 0.4, confidence = "high" } end }
+  local des = P.FromDE(deRows, dctx)
+  eq(#des, 2, "over the skill, no profit and stale prices left out")
+  eq(des[1].itemID, 601, "ilvl 23 within skill 27"); eq(des[1].kind, "de", "disenchant kind")
+  eq(des[1].gold, 300, "gold = the item's price"); eq(des[1].profit, 988, "profit = DE value after the cut - price")
+  near(des[1].chance, (1000 * 0.8 + 100 * 0.4) / 1100, "chance = materials' chances weighted by their value")
+  eq(des[1].confidence, "low", "an estimated yield: low"); eq(des[2].confidence, "high", "a measured yield: the main material's")
+  eq(des[1].target.kind, "de", "targets the Disenchant row"); eq(des[1].target.key, "a", "by its key")
+  eq(#P.FromDE(deRows, { chanceOf = dctx.chanceOf }), 0, "no Enchanting skill: nothing to disenchant")
+  local many = {}
+  for i = 1, P.DE_LIMIT + 5 do many[i] = { key = "m" .. i, itemID = 700 + i, ilvl = 5, price = 100, de = 500, profit = 400, mats = {} } end
+  eq(#P.FromDE(many, dctx), P.DE_LIMIT, "at most DE_LIMIT disenchants")
+  eq(P.FromDE(many, dctx)[1].chance, A.Verdict.PRIOR, "no priced materials: the prior")
+  local fin = P.Finish({ actions = {} }, { buys = { { itemID = 601, unitPrice = 300, qty = 1, score = 30, estProfitUnit = 988,
+    chance = 0.5, confidence = "high" } }, de = deRows, deSkill = 27, chanceOf = dctx.chanceOf, hours = 48, cut = 0.05, gold = 100000, slots = 10 })
+  local of601 = {}
+  for _, a in ipairs(fin.actions) do if a.itemID == 601 then of601[#of601 + 1] = a.kind end end
+  eq(table.concat(of601, ","), "buy", "a Sniper hit also on the Disenchant list: one purchase, funded once")
 
   -- ## Relist from mail
   fresh()
@@ -132,6 +176,13 @@ return function(A, eq, fresh, NOW)
       restock = function() return { { itemID = 301, itemName = "Short", current = 100, value = 200, profit = 80, need = 5 } } end,
       crafts = function() return {} end, buys = function() return {} end })
   end
+  -- item 301 was posted once and expired, so its chance is its own (a never posted item takes the flat prior)
+  local pid = A.DB.NextId()
+  db.postings[pid] = { id = pid, t = NOW - 2 * DAY, itemID = 301, itemName = "Short", qty = 1, unit = 100, duration = 3,
+    state = "expired", char = char, house = "R-A" }
+  A.Data.Changed()
+  eq(P.Inputs(db, NOW, { char = char }).chanceOf(999).chance, A.Verdict.PRIOR, "never posted: Verdict.PRIOR")
+  eq(P.Inputs(db, NOW, { char = char, horizon = "week" }).chanceOf(999).chance, A.Verdict.PRIOR, "whatever the horizon")
   local q = plan({ planHorizon = nil })
   local quickChance = q.actions[1].chance
   local wk = plan({ planHorizon = "week" })
@@ -160,4 +211,56 @@ return function(A, eq, fresh, NOW)
   A.Inventory.SetFree(db, char, 7, NOW)
   eq(P.FreeSlots(db, char), 7, "free slots from the snapshot"); eq(db.inv[char].t.free, NOW, "snapshot time")
   eq(P.FreeSlots(db, "Nobody-Realm"), nil, "no snapshot: unknown")
+
+  -- ## Crafts for this character: who knows a recipe, its skill, and the product at today's price when lower
+  fresh()
+  db = A.DB.Get()
+  local Cr = A.Crafting
+  Cr.Add(db, 50, { o = 800, r = { { 1, 1 } }, p = "Cooking" }, "Ann-PvP")
+  Cr.Add(db, 50, { o = 800, r = { { 1, 1 } }, p = "Cooking" }, "Bob-PvP")
+  Cr.Add(db, 50, { o = 800, r = { { 1, 2 } }, p = "Cooking" })
+  eq(db.recipes[50].kb["Ann-PvP"] and db.recipes[50].kb["Bob-PvP"], true, "knowers add up and survive a rescan")
+  eq(db.recipes[50].r[1][2], 2, "the rescan still updates the recipe")
+  Cr.Add(db, 51, { o = 801, r = { { 1, 1 } }, p = "Cooking" })
+  Cr.Add(db, 52, { o = 802, r = { { 1, 1 } }, p = "Blacksmithing" })
+  Cr.Add(db, 53, { o = 803, r = { { 1, 1 } }, p = "Enchanting" })
+  Cr.Add(db, 54, { o = 804, r = { { 1, 1 } } })
+  MastercraftDB = {
+    chars = { g1 = { name = "Ann", surname = "Lee", professions = { { name = "Enchanting", skill = 27 }, { name = "Cooking", skill = 1 } } },
+      g2 = { name = "Twin", professions = {} }, g3 = { name = "Twin", professions = {} } },
+    recipes = { g1 = { Enchanting = { list = { { id = 53, learned = true }, { id = 55, learned = false } } } } },
+  }
+  local MC = A.Mastercraft
+  local cd = MC.CharData("Ann Lee-PvP")
+  eq(cd and cd.skills.Enchanting, 27, "Mastercraft skill by First Surname"); eq(cd.known.Enchanting[53], true, "learned recipe")
+  eq(cd.known.Enchanting[55], nil, "unlearned recipe left out"); eq(MC.CharData("Twin-PvP"), nil, "two of that name: none")
+  eq(MC.CharData("Nobody-PvP"), nil, "unknown character: none")
+  local k = Cr.Knower(db, "Ann Lee-PvP")
+  eq(k(53, db.recipes[53]), true, "in Mastercraft's list"); eq(k(55, { p = "Enchanting" }), false, "not in the list")
+  eq(k(51, db.recipes[51]), true, "no list, but a profession the character has")
+  eq(k(52, db.recipes[52]), false, "a profession the character does not have")
+  eq(k(54, db.recipes[54]), true, "no profession on the recipe: stays")
+  eq(Cr.Knower(db, "Bob-PvP")(50, db.recipes[50]), true, "seen knowing it")
+  eq(Cr.Knower(db, "Cara-PvP")(52, db.recipes[52]), true, "professions unknown: stays")
+  db.profSkill = { ["Cara-PvP"] = { Mining = { cur = 50, max = 75 } } }
+  eq(Cr.Knower(db, "Cara-PvP")(52, db.recipes[52]), false, "our own skill readings name the professions")
+  -- a whole scan of Cara's Cooking window: Cooking recipes that do not name her are not hers
+  A.LevelUp.RecordSkill(db, "Cara-PvP", "Cooking", 10, 75, NOW); A.LevelUp.MarkScanned(db, "Cara-PvP", "Cooking")
+  A.LevelUp.RecordSkill(db, "Cara-PvP", "Cooking", 11, 75, NOW)
+  eq(db.profSkill["Cara-PvP"].Cooking.kb, true, "a new skill reading keeps the scan mark")
+  eq(Cr.Knower(db, "Cara-PvP")(51, db.recipes[51]), false, "scanned profession: a recipe not naming her is out")
+  Cr.Add(db, 51, { o = 801, r = { { 1, 1 } }, p = "Cooking" }, "Cara-PvP")
+  eq(Cr.Knower(db, "Cara-PvP")(51, db.recipes[51]), true, "scanned profession: a recipe naming her is in")
+  eq(Cr.Knower(db, "Ann Lee-PvP")(51, db.recipes[51]), true, "another character's scan mark changes nothing")
+  eq(Cr.Skill(db, "Ann Lee-PvP", "Enchanting"), 27, "skill from Mastercraft")
+  db.profSkill["Ann Lee-PvP"] = { Enchanting = { cur = 40, max = 75 } }
+  eq(Cr.Skill(db, "Ann Lee-PvP", "Enchanting"), 40, "our own reading wins")
+  eq(Cr.Skill(db, "Cara-PvP", "Enchanting"), nil, "no reading: unknown")
+  MastercraftDB = nil
+  local sell = Cr.SellChain({ market = function(id) return id == 1 and 344 or 100 end,
+    auctionator = function(id) return id == 1 and 153 or 200 end })
+  local p, src = sell(1)
+  eq(p, 153, "today's price below the median: sells at today's price"); eq(src, "auctionator", "and says so")
+  p, src = sell(2)
+  eq(p, 100, "today's price above the median: the median"); eq(src, "market", "market value")
 end
