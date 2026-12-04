@@ -53,7 +53,7 @@ Built from the existing plan engine (`Ledger/Plan.lua`); the page UI moves out o
 
 ### Candidates
 
-Only actions that spend gold and bring more back: **Buy to resell** (Sniper's buy list), **Restock**, **Craft and sell**. Post, Relist, Mail, Vendor and Disenchant are no longer Plan kinds; they live on the Ledger card (To do, Disenchant, Vendor, Bags).
+Only actions that spend gold and bring more back: **Buy to resell** (Sniper's buy list), **Restock**, **Craft and sell** (recipes the character knows), **Buy to disenchant** (Disenchant deals the character's Enchanting skill can disenchant). Post, Relist, Mail, Vendor and disenchanting what you hold are not Plan kinds; they live on the Ledger card (To do, Disenchant, Vendor, Bags).
 
 - The horizon sets the sell-chance window: 48 h for Quick, 168 h for Week (`SellChance.Chance` `hours`, `SellChance.BuyList` `hours`). Prices are the same in both.
 - Stop-posting items stay excluded, as today.

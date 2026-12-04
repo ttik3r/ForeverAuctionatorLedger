@@ -89,6 +89,30 @@ local function fromSaved(name)
   end
 end
 
+-- A saved "First Surname-Realm" key (gold or inventory records) for a client answer of first name plus the
+-- surname as the realm: the key on this client's ruleset first, else the only such key on a real realm (not ""
+-- or "Unknown"). Returns the key and its realm, or nil.
+local function knownFull(name, surname)
+  local db = AHLEDGER_DB
+  if type(db) ~= "table" then return nil end
+  local prefix = name .. " " .. surname .. "-"
+  local found, n = {}, 0
+  for _, t in ipairs({ db.gold, db.inv }) do
+    if type(t) == "table" then
+      for k in pairs(t) do
+        local r = type(k) == "string" and k:sub(1, #prefix) == prefix and k:sub(#prefix + 1)
+        if r and r ~= "" and r ~= "Unknown" and not found[r] then found[r], n = true, n + 1 end
+      end
+    end
+  end
+  local ruleset = U.Ruleset()
+  if found[ruleset] then return prefix .. ruleset, ruleset end
+  if n == 1 then
+    local r = next(found)
+    return prefix .. r, r
+  end
+end
+
 -- ## Ruleset
 -- On Forever the realm string is the ruleset, and it can be empty. Canonical names: Normal, PvP, RP, RPPvP,
 -- Hardcore. Realm strings are matched EXACTLY against the known names (never by substring: "PvP" sits
@@ -150,6 +174,12 @@ function U.Refresh()
     if ok and filled(r) then realm = r end
   end
   if filled(realm) then realm = U.RulesetName(realm) or realm end -- "PvE" and "Normal" are one realm
+  -- "Jhaker" / "Spiritwolf" (the surname as realm, lastChar another character's): a recorded "Jhaker Spiritwolf-PvP"
+  -- is this character.
+  if filled(name) and filled(realm) and not name:find(" ", 1, true) and not U.RulesetName(realm) then
+    local full, r = knownFull(name, realm)
+    if full then name, realm = full:sub(1, #full - #r - 1), r end
+  end
   if not good.char then fromSaved(name) end
   if filled(name) and filled(realm) then
     local cached = good.char and good.realm and good.char:sub(1, #good.char - #good.realm - 1)

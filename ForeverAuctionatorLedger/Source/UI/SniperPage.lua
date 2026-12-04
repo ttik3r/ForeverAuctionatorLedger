@@ -17,8 +17,8 @@
 --   * Crafts: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
 --     materials. Temporary here: it moves to the profession window later;
 --   * Plan (the plan tool, key "plan"): what to do with an amount of gold (UI/PlanView.lua, Ledger/Plan.lua): buys from
---     the last Sniper scan, restocks and crafts ranked by return and filled within the amount. Read-only: the detail
---     panel's button goes to the Sniper hit, the Restock row or the craft row.
+--     the last Sniper scan, restocks, crafts and gear to disenchant ranked by return and filled within the amount.
+--     Read-only: the detail panel's button goes to the Sniper hit, the Restock row, the craft row or the Disenchant row.
 --   * Disenchant: gear by profit if disenchanted (Ledger/DEDeals.lua, UI/DEDealsList.lua); a row click
 --     searches the item (AH open, as a one-item Snipe scan) or puts it on a shopping list (AH closed).
 --   * Vendor: items under the vendor price and armor or weapons up to a margin over it (Ledger/VendorDeals.lua,
@@ -833,6 +833,7 @@ function UI.CreateSniperPage(parent, ctx)
     restock = function() return page:Candidates() end,
     crafts = function() return page:CraftRows() end,
     buys = function(hours) return Sn.BuyList({ budget = math.huge, hours = hours }).rows end,
+    de = function() return (A.DEDeals.Compute({})) end,
     scanned = function() return #Sn.Hits() > 0 end,
     go = function(a) page:PlanGo(a) end,
     openSniper = function() page:SetMode("snipe") end })
@@ -840,8 +841,8 @@ function UI.CreateSniperPage(parent, ctx)
   planView.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   page.planView, page.plan = planView, planView.frame
 
-  -- The selected action's tool: the Sniper hit, the Restock row or the craft row (nothing is bought, crafted or posted
-  -- from here).
+  -- The selected action's tool: the Sniper hit, the Restock row, the craft row or the Disenchant row (nothing is
+  -- bought, crafted or posted from here).
   function page:PlanGo(a)
     local t = a and a.target
     if not t then return end
@@ -858,13 +859,16 @@ function UI.CreateSniperPage(parent, ctx)
     elseif t.kind == "restock" then
       self:SetMode("restock")
       self.list:ScrollTo(function(r) return r.itemID == t.itemID end)
+    elseif t.kind == "de" then
+      self:SetMode("de")
+      de.list:ScrollTo(function(r) return r.key == t.key end)
     end
   end
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, restocks and crafts, ranked by profit per gold times the chance to sell, and filled in that order until the amount is used. Type the amount in Invest (empty starts at your gold less the reserve in Settings > Goblinomics) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
-      "Buys, restocks and crafts ranked by return on the gold you invest.")
+    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, restocks, crafts and gear to disenchant, ranked by profit per gold times the chance to sell, and filled in that order until the amount is used. Type the amount in Invest (empty starts at your gold less the reserve in Settings > Goblinomics) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
+      "Buys, restocks, crafts and disenchants ranked by return on the gold you invest.")
   end
 
   local function mode() return UI.GoldMode(page) end

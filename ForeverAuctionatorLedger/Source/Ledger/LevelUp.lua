@@ -9,7 +9,8 @@
 --   th = { orange, yellow, green, grey }: numeric thresholds, when the client exposes them
 --   su = skill points one orange craft gives (only stored when above 1)
 --   cd = true: the recipe has a cooldown (transmutes); never planned
--- The last seen skill per character and profession: AHLEDGER_DB.profSkill[char][profession] = { cur, max, t }.
+-- The last seen skill per character and profession: AHLEDGER_DB.profSkill[char][profession] = { cur, max, t, kb }
+-- (kb = true once a whole recipe scan of that window marked its recipes with the character, Crafting.Knower).
 --
 -- Expected skill points per craft: orange 1, yellow 0.75, green 0.25, grey 0; with thresholds the standard
 -- formula (grey - skill) / (grey - yellow), 1 below yellow and 0 from grey. Without thresholds a recipe keeps
@@ -130,15 +131,23 @@ function LU.Capture(rec, info, skill, cooldown)
   return colour
 end
 
--- Last seen skill of a character's profession.
+-- Last seen skill of a character's profession (a scan's kb mark stays).
 function LU.RecordSkill(db, char, prof, cur, max, now)
   cur = skillNum(cur)
   if type(char) ~= "string" or type(prof) ~= "string" or not cur then return false end
   if type(db.profSkill) ~= "table" then db.profSkill = {} end
   local c = db.profSkill[char]
   if type(c) ~= "table" then c = {}; db.profSkill[char] = c end
-  c[prof] = { cur = cur, max = skillNum(max), t = now or time() }
+  local old = c[prof]
+  c[prof] = { cur = cur, max = skillNum(max), t = now or time(), kb = type(old) == "table" and old.kb or nil }
   return true
+end
+
+-- After a whole recipe scan: char's recipes of prof all carry kb[char], so the rest are not char's.
+function LU.MarkScanned(db, char, prof)
+  local c = type(db.profSkill) == "table" and db.profSkill[char]
+  local e = type(c) == "table" and c[prof]
+  if type(e) == "table" then e.kb = true end
 end
 
 -- The character's profession seen last (prof given: that one): prof, { cur, max, t } or nil.

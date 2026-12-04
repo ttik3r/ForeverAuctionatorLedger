@@ -6,6 +6,7 @@
 -- builds the shopping list.
 --   AHLEDGER_DB.recipes[recipeID] = { n = name, o = output itemID, q = units per craft,
 --                                      r = { { itemID, count }, ... }, p = profession name,
+--                                      kb = { [char] = true }: the characters seen knowing it,
 --                                      d, th, su, cd = skill-up data, see Ledger/LevelUp.lua }
 -- Filled by Recorder/Recipes.lua when a profession window opens. With Mastercraft loaded, its known
 -- recipes (all characters) fill the gaps, so no profession window needs opening first.
@@ -19,8 +20,9 @@ C.DEFAULT_BATCH = 5
 C.MAX_LIST = 15            -- recipes that go into one shopping list
 C.SOURCE_LABEL = { mastercraft = "Mastercraft", auctionator = "Auctionator", market = "market value", cost = "your cost",
   candle = "your history", vendor = "vendor price" }
--- Materials are priced at what you would pay now (current price first); the product at its market
--- value (a robust 14-day median) so one cheap or dear listing does not decide the profit.
+-- Materials are priced at what you would pay now (current price first); the product at the lower of its
+-- market value (a robust 14-day median, so one dear listing does not decide the profit) and Auctionator's
+-- current price (what it sells for today when the market has dropped), see C.SellChain.
 C.BUY_ORDER = { "mastercraft", "auctionator", "market", "cost", "candle", "vendor" }
 C.SELL_ORDER = { "market", "mastercraft", "auctionator", "cost", "candle" }
 
@@ -54,8 +56,9 @@ function C.Count(db)
   return n
 end
 
--- Store one recipe. rec needs an output item and at least one reagent. Returns true when stored.
-function C.Add(db, recipeID, rec)
+-- Store one recipe. rec needs an output item and at least one reagent. char (optional): the character that
+-- knows it, added to rec.kb. Returns true when stored.
+function C.Add(db, recipeID, rec, char)
   if type(recipeID) ~= "number" or type(rec) ~= "table" then return false end
   if type(rec.o) ~= "number" or type(rec.r) ~= "table" or #rec.r == 0 then return false end
   local clean = {}
@@ -65,10 +68,45 @@ function C.Add(db, recipeID, rec)
   if #clean == 0 then return false end
   db.recipes = db.recipes or {}
   local old = db.recipes[recipeID]
-  local keep = type(old) == "table" and old or {} -- skill-up data (Ledger/LevelUp.lua) survives a rescan
+  local keep = type(old) == "table" and old or {} -- skill-up data (Ledger/LevelUp.lua) and knowers survive a rescan
+  local kb = type(keep.kb) == "table" and keep.kb or nil
+  if type(char) == "string" then kb = kb or {}; kb[char] = true end
   db.recipes[recipeID] = { n = rec.n, o = rec.o, q = (type(rec.q) == "number" and rec.q > 0) and rec.q or 1,
-    r = clean, p = rec.p, d = keep.d, th = keep.th, su = keep.su, cd = keep.cd }
+    r = clean, p = rec.p, kb = kb, d = keep.d, th = keep.th, su = keep.su, cd = keep.cd }
   return true
+end
+
+-- Skill of char in a profession: our last reading (LevelUp.Skill, from the profession window), else
+-- Mastercraft's; nil when neither has one.
+function C.Skill(db, char, prof)
+  local _, e = A.LevelUp.Skill(db, char, prof)
+  if e then return e.cur end
+  local mc = A.Mastercraft and A.Mastercraft.CharData(char)
+  return mc and mc.skills[prof] or nil
+end
+
+-- Which recipes char can craft: fn(recipeID, rec) -> boolean. Known when rec.kb names char, or Mastercraft's
+-- list of char's recipes in that profession has it. Without such a list, a profession whose window char had
+-- scanned whole (db.profSkill[char][prof].kb, LevelUp.MarkScanned) trusts rec.kb: not named, not known. Else
+-- the profession decides: char's professions from Mastercraft and our skill readings (db.profSkill); a recipe
+-- of a profession char does not have is out. A recipe with no profession, or a char whose professions are
+-- unknown, stays in.
+function C.Knower(db, char)
+  local mc = A.Mastercraft and A.Mastercraft.CharData(char)
+  local profs, anyProf = {}, false
+  for p in pairs(mc and mc.skills or {}) do profs[p], anyProf = true, true end
+  local own = type(db.profSkill) == "table" and db.profSkill[char]
+  own = type(own) == "table" and own or {}
+  for p in pairs(own) do profs[p], anyProf = true, true end
+  return function(id, rec)
+    if type(rec.kb) == "table" and rec.kb[char] then return true end
+    local list = mc and rec.p and mc.known[rec.p]
+    if list then return list[id] == true end
+    local scanned = rec.p and own[rec.p]
+    if type(scanned) == "table" and scanned.kb then return false end
+    if anyProf and rec.p then return profs[rec.p] == true end
+    return true
+  end
 end
 
 -- Reads one recipe from a schematic table in the shape of C_TradeSkillUI.GetRecipeSchematic:
@@ -130,10 +168,24 @@ function C.DefaultSources(db)
   }
 end
 
--- The materials chain (BUY_ORDER) and the product chain (SELL_ORDER) over the real sources: priceOf, sellOf.
+-- The product chain: SELL_ORDER over sources, but when it lands on the market value and the current price
+-- (sources.auctionator) is lower, the current price ("auctionator"). Returns function(itemID) -> copper, source.
+function C.SellChain(sources)
+  local chain, current = C.PriceChain(sources, C.SELL_ORDER), sources.auctionator
+  return function(itemID)
+    local p, src = chain(itemID)
+    if src == "market" and current then
+      local ok, c = pcall(current, itemID)
+      if ok and type(c) == "number" and c > 0 and c < p then return c, "auctionator" end
+    end
+    return p, src
+  end
+end
+
+-- The materials chain (BUY_ORDER) and the product chain (C.SellChain) over the real sources: priceOf, sellOf.
 function C.Chains(db)
   local src = C.DefaultSources(db)
-  return C.PriceChain(src), C.PriceChain(src, C.SELL_ORDER)
+  return C.PriceChain(src), C.SellChain(src)
 end
 
 -- ## Profit ---------------------------------------------------------------------

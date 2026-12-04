@@ -71,6 +71,12 @@ return function(A, eq, fresh, NOW)
   eq(SC.Chance(nil, { db = db, now = NOW }).confidence, "inferred", "nil item id")
   local emptyB = SC.Build({ sales = {}, failures = {}, postings = {} }, NOW)
   eq(emptyB.lambda0, SC.DEFAULT_RATE, "no exposure anywhere: default class rate")
+  -- the prior stands for one sale at most: a fast class (7.2 units a day) no longer reads 10 unsold unit-days as sure
+  local b0 = 1 / 7.2
+  near(SC.FromCounts(0, 10, 7.2, 48, SC.PRIOR_SALES).point, 1 - (10 + b0) / (10 + b0 + 2), 1e-9, "fast class, 10 unsold unit-days: about 16%")
+  eq(SC.FromCounts(0, 10, 7.2, 48, SC.PRIOR_SALES).chance < 0.2, true, "and the reported chance is low")
+  near(SC.FromCounts(2, 3, 0.25, 48, SC.PRIOR_SALES).point, 1 - (7 / 9) ^ 3, 1e-9, "a slow class (4 days worth one sale) is unchanged")
+  near(SC.FromCounts(0, 0, 2, 48).point, 1 - (4 / 6) ^ 8, 1e-9, "no cap asked (price advice): the full 4 days of prior")
 
   -- ## Buy list --------------------------------------------------------------------------
   local build = { byItem = { [1] = { sold = 20, unitDays = 10, hours = 240, posts = 10, lastT = NOW },
