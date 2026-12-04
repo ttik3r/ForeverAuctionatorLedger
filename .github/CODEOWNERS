@@ -1,0 +1,18 @@
+# Who is asked to review a pull request, by the files it changes. The last
+# matching line wins. Every pull request is read in full by the maintainer
+# (CONTRIBUTING.md, "How a pull request is reviewed"); the lines below name
+# the paths that review is strictest on.
+
+*                           @ttik3r
+
+# Code that runs in the game or on the maintainer's machine.
+/ForeverAuctionatorLedger/  @ttik3r
+/AHLedgerProbe/             @ttik3r
+/scripts/                   @ttik3r
+/tests/                     @ttik3r
+
+# Automation, repository rules and the rules agents follow.
+/.github/                   @ttik3r
+/AGENTS.md                  @ttik3r
+/skills/                    @ttik3r
+/SECURITY.md                @ttik3r

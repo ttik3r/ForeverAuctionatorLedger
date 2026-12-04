@@ -1,7 +1,8 @@
 -- The addon's own skin, drawn inside the Blizzard window chrome: near-black panels
 -- with a 1 px muted-gold border, KPI tiles, type badges, flat nav tabs and chips,
--- sparklines, progress bars and item icons. Textures and font strings only; no
--- Blizzard templates, so the look is the same in the window and the Auction House panel.
+-- sparklines, progress bars and item icons. Textures and font strings only, apart from the stock
+-- button template that backs S.Button for the Classic theme, so the look is the same in the window
+-- and the Auction House panel.
 local A = AHLedger
 local UI = A.UI
 local U = A.Util
@@ -10,9 +11,8 @@ UI.Skin = S
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
-local ICON = "Interface\\AddOns\\" .. A.name .. "\\Media\\Logo" -- round emblem on a dark disc
-UI.LOGO = ICON
-UI.MINIMAP_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- minimap button and AddOns list (.toc IconTexture)
+UI.GOBLIN = "Interface\\AddOns\\" .. A.name .. "\\Media\\Goblinomics" -- goblin head with a top hat: the addon's logo and the Goblinomics switch
+UI.MINIMAP_ICON = UI.GOBLIN -- minimap button and AddOns list (.toc IconTexture)
 UI.COG = "Interface\\AddOns\\" .. A.name .. "\\Media\\Cog"
 
 -- Colour tokens (S.C.gold, ...) come from the active theme (UI/Themes.lua). Applying a theme
@@ -29,15 +29,53 @@ function S.Apply(name)
     if not t then t = {}; C[k] = t end
     for i = 1, 4 do t[i] = v[i] end
   end
-  -- optional tokens fall back to a base token
-  for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue" }) do
+  -- optional tokens fall back to a base token (or a fixed colour)
+  for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue", zebra = { 0, 0, 0, 0 } }) do
     if not th.c[k] then
-      local t, v = C[k] or {}, th.c[base]
+      local t, v = C[k] or {}, type(base) == "table" and base or th.c[base]
       C[k] = t
       for i = 1, 4 do t[i] = v[i] end
     end
   end
   return th
+end
+
+-- ## Layout metrics -------------------------------------------------------------
+-- The stock sizes; a theme's `layout` table overrides any of them (UI/Themes.lua). winTop nil: the view starts
+-- right under the title bar (the nav tabs step right of the portrait when the theme shows one). rowH nil: list
+-- rows keep their own heights.
+S.LAYOUT = {
+  winPad = 6, winBottom = 6, titleH = 24, navH = 32, navGap = 6, tabPad = 20, -- 20: Goblinomics' 11 tabs fit at 960 px
+  headerH = 24, kpiH = 74,
+}
+
+function S.Metric(key)
+  local l = S.theme.layout
+  local v = l and l[key]
+  if v == nil then v = S.LAYOUT[key] end
+  return v
+end
+
+-- The denser sizes the Goldmaking pages use (a toolbar row, its buttons, the gap between stacked blocks, a list
+-- row built 28 px tall elsewhere). Read through S.Compact; rows still go through S.RowH, which keeps them above the
+-- text height.
+S.COMPACT = { barH = 26, btnH = 22, gap = 3, rowH = 24 }
+S.RING_GOLD = { 1, 0.8, 0.45 } -- the portrait ring's tint while Goblinomics is on (S.GoblinSwitch)
+function S.Compact(key)
+  local l = S.theme.compact
+  local v = l and l[key]
+  if v == nil then v = S.COMPACT[key] end
+  return v
+end
+
+-- Row height for a row built `base` px tall (lists use 28). A theme with layout.rowH scales it (rowH per 28 px)
+-- but never below the text height plus 6 px, so a bigger text size grows the rows instead of clipping them.
+-- font: the row's font object (default S.Fonts.base). Other themes get `base` unchanged.
+function S.RowH(base, font)
+  local r = S.theme.layout and S.theme.layout.rowH
+  if not r then return base end
+  local _, size = (font or S.Fonts.base):GetFont()
+  return math.max(math.floor(base * r / 28 + 0.5), math.ceil(size or 12) + 6)
 end
 
 -- ## Live re-skin --------------------------------------------------------------
@@ -144,12 +182,12 @@ function S.ChipHelp(tip, what)
   tip:AddLine("Alt-click: flip every other " .. what .. ".", 0.8, 0.8, 0.8)
 end
 
--- Hover help for a filter chip: its name and the click shortcuts.
-function S.ChipTip(b, label)
+-- Hover help for a filter chip: the click shortcuts, after an optional note (what else the chip covers).
+function S.ChipTip(b, note)
   b:HookScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText(label, 1, 1, 1)
+    if note then GameTooltip:SetText(note, 1, 1, 1, 1, true) end
     S.ChipHelp(GameTooltip)
     GameTooltip:Show()
   end)
@@ -181,6 +219,8 @@ end
 local textCallbacks = {}
 -- fn() runs after the text size changes (for widgets sized from their text).
 function S.OnTextSize(fn) textCallbacks[#textCallbacks + 1] = fn end
+-- fn() runs after a theme change and after a text size change: for layouts sized from S.Metric / S.RowH.
+function S.OnRelayout(fn) S.OnSkin(fn); S.OnTextSize(fn) end
 
 -- Every addon font = its Blizzard base plus `offset` points (live: font objects update their users).
 function S.ApplyTextSize(offset)
@@ -214,6 +254,13 @@ end
 
 -- Text wrapped in a skin colour name ("green", "muted", ...).
 function S.Color(text, name) return "|c" .. S.Hex(C[name] or C.text) .. text .. "|r" end
+
+-- Marker for a price that is not for the exact item version (History.IsExact == false): an orange "~" in
+-- front of the price, with the reason for the row's hover (S.INEXACT_REASON). Plain ASCII: the client fonts
+-- have no "≈".
+S.INEXACT_REASON = "~ Price from another version: Auctionator has no data for this exact suffix, so the market value is from another suffix or the base item."
+function S.InexactMark() return S.Color("~", "orange") end
+function S.InexactText(text, inexact) return inexact and (S.InexactMark() .. text) or text end
 
 function S.Money(v, name)
   local t = U.CoinsShort(v)
@@ -510,23 +557,54 @@ local function applySelectFill(tex)
     local ok = pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(c[1], c[2], c[3], 0.34), CreateColor(c[1], c[2], c[3], 0.02))
     if ok then return end
   end
+  if tex.SetGradient and CreateColor then -- a flat gradient also replaces one left by a previous skin
+    tex:SetColorTexture(1, 1, 1, 1)
+    local flat = CreateColor(c[1], c[2], c[3], 0.14)
+    if pcall(tex.SetGradient, tex, "HORIZONTAL", flat, flat) then return end
+  end
   setColor(tex, c, 0.14)
 end
 function S.SelectFill(tex) S.Track(tex, applySelectFill) end
 
--- Lay frames out left to right inside parent (full height) by weight, re-run on resize.
-function S.SplitH(parent, frames, weights, gap)
+-- Lay frames out left to right inside parent (full height) by weight, re-run on resize. minW(i), when given, is the
+-- least width frame i needs (px): a frame whose weighted share is narrower than that gets its minimum and the others
+-- share what is left; when the minimums alone do not fit, every frame gets a part of the width in proportion to its
+-- minimum. parent.Relayout() re-runs the layout (after the content changed); a text size change runs it too.
+function S.SplitH(parent, frames, weights, gap, minW)
   gap = gap or 6
+  local n = #frames
   local function layout()
     local w = parent:GetWidth()
     if not w or w <= 0 then return end
-    local total = 0
-    for i = 1, #frames do total = total + (weights[i] or 1) end
-    local avail = w - gap * (#frames - 1)
+    local avail = w - gap * (n - 1)
+    local fixed, need = {}, {}
+    if minW then
+      local sumNeed = 0
+      for i = 1, n do need[i] = minW(i); sumNeed = sumNeed + need[i] end
+      if sumNeed > avail then
+        for i = 1, n do fixed[i] = math.floor(avail * need[i] / sumNeed) end
+      else
+        local changed = true
+        while changed do
+          changed = false
+          local free, total = avail, 0
+          for i = 1, n do
+            if fixed[i] then free = free - fixed[i] else total = total + (weights[i] or 1) end
+          end
+          for i = 1, n do
+            if not fixed[i] and free * (weights[i] or 1) / total < need[i] then fixed[i], changed = need[i], true end
+          end
+        end
+      end
+    end
+    local free, total = avail, 0
+    for i = 1, n do
+      if fixed[i] then free = free - fixed[i] else total = total + (weights[i] or 1) end
+    end
     local x = 0
     for i, fr in ipairs(frames) do
-      local fw = math.floor(avail * (weights[i] or 1) / total)
-      if i == #frames then fw = w - x end
+      local fw = fixed[i] or math.floor(free * (weights[i] or 1) / total)
+      if i == n then fw = w - x end
       fr:ClearAllPoints()
       fr:SetPoint("TOPLEFT", parent, "TOPLEFT", x, 0)
       fr:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", x, 0)
@@ -535,6 +613,8 @@ function S.SplitH(parent, frames, weights, gap)
     end
   end
   parent:SetScript("OnSizeChanged", layout)
+  parent.Relayout = layout
+  if minW then S.OnTextSize(layout) end
   layout()
 end
 
@@ -548,6 +628,33 @@ local function applyKpi(t)
 end
 
 -- tile:Set(label, valueText, subText, accentColourName)
+-- Line height of a font object (the engine's 1.2 line spacing of its size).
+local function lineH(font)
+  local _, size = font:GetFont()
+  return math.ceil((size or 12) * 1.2)
+end
+
+-- Label, value and sub line stack top to bottom: KPI_PAD (top, bottom, gap) for a stock tile, a short one and a
+-- value-only one. Tile styles (tile:SetStyle): nil is the stock tile, "dense" the same lines with the short insets
+-- whatever the height (the Home row), "value" a label and a value without the sub line (Home in a narrow window).
+local KPI_PAD = { full = { 8, 8, 2 }, short = { 6, 5, 1 }, value = { 5, 5, 1 } }
+local function kpiNeed(pad, noSub)
+  return pad[1] + lineH(S.Fonts.label) + pad[3] + lineH(S.Fonts.big) + pad[2] + (noSub and 0 or pad[3] + lineH(S.Fonts.label))
+end
+
+-- Tile height that fits the text at the current text size: the theme's kpiH, taller when a bigger text size needs it.
+-- style: see above; the dense and value styles are exactly as tall as their lines.
+function S.KpiHeight(style)
+  if style == "dense" then return kpiNeed(KPI_PAD.short) end
+  if style == "value" then return kpiNeed(KPI_PAD.value, true) end
+  local base = S.Metric("kpiH")
+  if base < 70 then
+    local need = kpiNeed(KPI_PAD.short)
+    if need < 70 then return math.max(base, need) end
+  end
+  return math.max(base, kpiNeed(KPI_PAD.full))
+end
+
 function S.Kpi(parent)
   local t = S.Panel(parent)
   t.accent = t:CreateTexture(nil, "ARTWORK")
@@ -555,21 +662,44 @@ function S.Kpi(parent)
   t.accent:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 1, 1)
   t.accent:SetWidth(2)
   t.label = S.Label(t, "")
-  t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -8)
-  t.label:SetPoint("RIGHT", t, "RIGHT", -8, 0)
   t.value = S.Text(t, S.FONT_BIG, "LEFT", C.num)
   shadow(t.value)
-  t.value:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -22)
-  t.value:SetPoint("RIGHT", t, "RIGHT", -8, 0)
   t.sub = S.Text(t, S.FONT_LABEL, "LEFT", C.muted)
-  t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 12, 8)
-  t.sub:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+  local function place() -- tighter insets on a short tile (layout.kpiH)
+    local short = (t:GetHeight() or 0) > 0 and t:GetHeight() < 70
+    local pad = t.style == "value" and KPI_PAD.value or (t.style == "dense" or short) and KPI_PAD.short or KPI_PAD.full
+    local top, bottom, gap = unpack(pad)
+    t.label:ClearAllPoints()
+    t.label:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -top)
+    t.label:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+    t.value:ClearAllPoints()
+    t.value:SetPoint("TOPLEFT", t, "TOPLEFT", 12, -(top + lineH(S.Fonts.label) + gap))
+    t.value:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+    t.sub:ClearAllPoints()
+    t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 12, bottom)
+    t.sub:SetPoint("RIGHT", t, "RIGHT", -8, 0)
+    t.sub:SetShown(t.style ~= "value")
+  end
+  place()
+  t:SetScript("OnSizeChanged", place)
+  function t:SetStyle(style)
+    if self.style == style then return end
+    self.style = style
+    place()
+  end
   function t:Set(label, value, sub, accent)
     self.label:SetText((label or ""):upper())
     self.value:SetText(value or "")
     self.sub:SetText(sub or "")
     self._accent = accent
     setColor(self.accent, C[accent] or C.gold, 0.85)
+    local row = self:GetParent()
+    if row and row.Relayout then row.Relayout() end -- the row gives this tile the width its text needs
+  end
+  -- Width that shows the label and the value whole (the tile's insets, 12 left and 8 right, included).
+  function t:MinWidth()
+    local function natural(fs) return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0 end
+    return math.ceil(math.max(natural(self.label), natural(self.value))) + 21
   end
   S.Track(t.accent, function() applyKpi(t) end)
   return t
@@ -648,8 +778,8 @@ local function navLook(b)
   else
     b.fs:SetShadowOffset(0, 0)
   end
-  b:SetWidth(math.max(54, b.fs:GetStringWidth() + 28))
-  b:SetHeight(raised and th.btnH or 30)
+  b:SetWidth(math.max(54, b.fs:GetStringWidth() + S.Metric("tabPad")))
+  b:SetHeight(raised and th.btnH or (S.Metric("navH") - 2))
   b.bg:SetShown(raised)
   b.edge.SetShown(raised)
   local sel = b.selected
@@ -680,7 +810,7 @@ function S.NavTab(parent, text, onClick)
   b.under:SetHeight(2)
   lit(b)
   function b:SetSelected(sel) self.selected = sel and true or false; navLook(self) end
-  S.OnTextSize(function() b:SetWidth(math.max(54, b.fs:GetStringWidth() + 28)) end)
+  S.OnTextSize(function() b:SetWidth(math.max(54, b.fs:GetStringWidth() + S.Metric("tabPad"))) end)
   S.Track(b, navLook)
   b:SetScript("OnClick", function(self) if onClick then onClick(self) end end)
   return b
@@ -688,12 +818,13 @@ end
 
 -- Small button; doubles as a chip (SetSelected). One frame serves every theme: it is built from the stock
 -- red template when the client has it (UIPanelButtonTemplate) and carries its own bevel/flat regions on
--- top. The theme picks which set shows: "native" (the template's textures), "raised" (bevelled bronze) or
--- "flat". Primary actions (S.ActionButton) take the stock look where the theme asks for it (chrome.redActions)
--- and are drawn as selected chips elsewhere.
+-- top. The theme's `btn` picks which set shows, for every button alike: "native" (the template's textures),
+-- "raised" (bevelled bronze) or "flat". A primary action (S.ActionButton) is the same button drawn highlighted in
+-- the theme's own style (raised: selected fill and gold text on a raised bevel; flat: accent fill; native: stock),
+-- never another theme's look.
 local function buttonLook(b)
   local th = S.theme
-  local native = b.native and (th.btn == "native" or (b.action and th.chrome.redActions)) and true or false
+  local native = b.native and th.btn == "native" and true or false
   b.mode = native and "native" or (th.btn == "flat" and "flat" or "raised")
   for _, r in ipairs(b.nativeRegions) do r:SetAlpha(native and 1 or 0) end
   b.bg:SetShown(not native)
@@ -709,6 +840,7 @@ local function buttonLook(b)
   b.fs:SetPoint("RIGHT", b, "RIGHT", -6, 0)
   b.fs:SetJustifyH("CENTER")
   if b.autoH then followHeight(b, th.btnH) end
+  if b.fit then b.fit() end -- the theme may swap the label font
   b:Restyle()
 end
 
@@ -738,7 +870,7 @@ local function newButton(parent, text, w, h, onClick, action)
     if m == "native" then
       if self.selected then self:LockHighlight() else self:UnlockHighlight() end
       if self.selected ~= nil and self.fs and self:IsEnabled() then -- a chip: off reads grey, on bright gold
-        if self.selected then self.fs:SetTextColor(1, 0.82, 0) else self.fs:SetTextColor(0.55, 0.55, 0.55) end
+        if self.selected then self.fs:SetTextColor(C.gold[1], C.gold[2], C.gold[3]) else self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3]) end
       end
       return
     end
@@ -746,13 +878,13 @@ local function newButton(parent, text, w, h, onClick, action)
     local c = C[self.accent] or C.gold
     local sel = self.selected or self.action
     if m == "raised" then
-      local on = sel or self.down
+      local pressed = self.selected or self.down -- a chip that is on, or any button under the mouse, sits in
       if not self:IsEnabled() then
         setColor(self.bg, C.btnBg, 0.6); self.edge.SetColors(C.btnDark, C.btnDark)
         self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
       else
-        setColor(self.bg, on and C.btnSelBg or C.btnBg)
-        if on then self.edge.SetColors(C.btnDark, C.btnLight) else self.edge.SetColors(C.btnLight, C.btnDark) end
+        setColor(self.bg, (sel or self.down) and C.btnSelBg or C.btnBg)
+        if pressed then self.edge.SetColors(C.btnDark, C.btnLight) else self.edge.SetColors(C.btnLight, C.btnDark) end
         local f = sel and C.btnSelFg or C.btnFg
         self.fs:SetTextColor(f[1], f[2], f[3])
       end
@@ -761,7 +893,7 @@ local function newButton(parent, text, w, h, onClick, action)
       self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
     elseif sel then
       setColor(self.bg, c, 0.20); self.edge.SetColor(c)
-      self.fs:SetTextColor(1, 1, 1)
+      self.fs:SetTextColor(C.btnSelFg[1], C.btnSelFg[2], C.btnSelFg[3])
     else
       setColor(self.bg, C.btnBg); self.edge.SetColor(C.btnLight)
       self.fs:SetTextColor(C.btnFg[1], C.btnFg[2], C.btnFg[3])
@@ -769,7 +901,7 @@ local function newButton(parent, text, w, h, onClick, action)
   end
   function b:SetSelected(sel) self.selected = sel and true or false; self:Restyle() end
   function b:SetAccent(name) self.accent = name; self:Restyle() end
-  function b:SetLabel(t) self:SetText(t) end
+  function b:SetLabel(t) self:SetText(t); if self.fit then self.fit() end end
   local setEnabled = b.SetEnabled
   function b:SetEnabled(on) setEnabled(self, on); self:Restyle() end
   b:HookScript("OnMouseDown", function(self) self.down = true; if self.mode == "raised" then self:Restyle() end end)
@@ -781,8 +913,250 @@ end
 
 function S.Button(parent, text, w, h, onClick) return newButton(parent, text, w, h, onClick, false) end
 
--- Primary action: the stock red button where the theme asks for it, else a selected chip.
+-- Primary action: a highlighted button in the theme's own button style (see newButton).
 function S.ActionButton(parent, text, w, h, onClick) return newButton(parent, text, w, h, onClick, true) end
+
+-- Button width that follows its label: at least minW (the width it was designed at, so the normal text size
+-- keeps it), wider when the label needs it (a bigger text size, a longer SetLabel). Re-fits after a text size
+-- or theme change. Returns the button.
+function S.FitWidth(b, minW, pad)
+  pad = pad or 16
+  function b.fit()
+    local fs = b.fs
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+    b:SetWidth(math.max(minW, math.ceil(w or 0) + pad))
+  end
+  S.OnTextSize(b.fit)
+  b.fit()
+  return b
+end
+
+-- Dropdown in the skin's button style: a button labelled with the picked entry that opens a radio menu.
+-- opts: width, items() -> { { value, text }, ... }, get() -> current value, set(value). dd.frame is the button and
+-- dd.Update() redraws its label (call it when the value changed elsewhere).
+function S.Dropdown(parent, opts)
+  local dd = {}
+  local b = S.Button(parent, "", opts.width, nil, function(self)
+    UI.OpenMenu(self, function(_, root)
+      for _, it in ipairs(opts.items()) do
+        root:CreateRadio(it.text, function() return opts.get() == it.value end, function() opts.set(it.value) end)
+      end
+    end)
+  end)
+  dd.frame = b
+  b.dropdown = dd
+  function dd.Update()
+    local cur = opts.get()
+    for _, it in ipairs(opts.items()) do
+      if it.value == cur then b:SetText(it.text); return end
+    end
+    b:SetText("")
+  end
+  dd.Update()
+  return dd
+end
+
+-- Standalone dialog in the skin: a panel with a title (d:SetTitle) and a Close button over everything; Esc closes it
+-- when it has a name. Content anchors to d below the 30 px title row.
+function S.Dialog(name, w, h, title)
+  local d = CreateFrame("Frame", name, UIParent)
+  d:SetSize(w, h)
+  d:SetPoint("CENTER")
+  d:SetFrameStrata("FULLSCREEN_DIALOG")
+  d:EnableMouse(true)
+  S.SkinRoot(d)
+  d.panel = S.Panel(d, { title = title or "" })
+  d.panel:SetAllPoints(d)
+  d.closeButton = S.Button(d, "Close", 70, 22, function() d:Hide() end)
+  d.closeButton:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -6)
+  function d:SetTitle(t) self.panel.title:SetText((t or ""):upper()) end
+  if name then table.insert(UISpecialFrames, name) end
+  return d
+end
+
+-- Flow toolbar: the one layout for a row of buttons that may not fit its width (Goldmaking's sub-tabs, the nav's
+-- time range, the Auction House panel's tabs, the Market filter block). Its More menu has no title row.
+--   flow = S.Flow(host, { gap = 4, rowGap = 4, maxLines = 2, moreLabel = "More" })
+--   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Home", selected = fn() -> bool
+--                         (a radio entry in the menu) , pick = fn() (the menu entry's action), order = number (optional:
+--                         the menu lists entries by it, folded and extra together) }
+--   flow:Fit(width, o)    lays the buttons out from the host's top left (o.x, o.y; o.align = "right" to end at the
+--                         right edge) and returns the height used. Buttons that do not fit wrap onto the next line, up
+--                         to maxLines; what does not fit even then folds into the flow.more button, whose menu lists
+--                         it (flow.hidden), then o.extra (entries that are always in the menu, same shape as items
+--                         without b; they keep the button up). o.reserve keeps that much of the first line's right end free (a
+--                         primary action beside the buttons).
+--   flow.lines, flow.hidden (folded items), flow.more (the button; selected while a folded or extra entry is)
+function S.Flow(host, opts)
+  opts = opts or {}
+  local flow = { host = host, gap = opts.gap or 4, rowGap = opts.rowGap or 4, maxLines = opts.maxLines or 2, items = {},
+    hidden = {}, extra = {}, lines = 0 }
+  if opts.wrap then
+    -- wrap only: any number of lines, no More button, nothing folds; a button (or check) wider than the line is cut
+    -- to it. Visibility stays the caller's (hidden buttons take no room). Items need only `b`.
+    flow.maxLines = math.huge
+    flow.more = CreateFrame("Frame", nil, host)
+    flow.more:Hide()
+    function flow.more:SetSelected() end
+  else
+    flow.more = S.FitWidth(S.Button(host, opts.moreLabel or "More", 54, opts.btnH, function(self) flow:OpenMenu(self) end), 54)
+    flow.more:Hide()
+  end
+  function flow:Set(items) self.items = items end
+
+  function flow:OpenMenu(owner)
+    local list = {}
+    for _, e in ipairs(self.hidden) do list[#list + 1] = e end
+    for _, e in ipairs(self.extra) do list[#list + 1] = e end
+    if list[1] and list[1].order then table.sort(list, function(a, b) return a.order < b.order end) end
+    UI.OpenMenu(owner, function(_, root)
+      for _, e in ipairs(list) do
+        if e.selected then root:CreateRadio(e.label, e.selected, e.pick) else root:CreateButton(e.label, e.pick) end
+      end
+    end)
+  end
+
+  function flow:Fit(width, o)
+    o = o or {}
+    if not width or width <= 0 then width = math.huge end -- not laid out yet: one wide line, fitted again on resize
+    local gap, rowGap, maxLines = self.gap, self.rowGap, self.maxLines
+    local items = self.items
+    if opts.wrap then
+      items = {}
+      for _, it in ipairs(self.items) do
+        if it.b:IsShown() then
+          if it.b:GetWidth() > width then it.b:SetWidth(width) end
+          items[#items + 1] = it
+        end
+      end
+    end
+    local more = self.more
+    local moreW = more:GetWidth()
+    self.extra = o.extra or {}
+    local function try(reserveMore)
+      local lines, cur, x, hiddenFrom = {}, {}, 0, nil
+      local function limit(n)
+        local lim = width
+        if n == 1 then lim = lim - (o.reserve or 0) end
+        if reserveMore and n == maxLines then lim = lim - moreW - gap end
+        return lim
+      end
+      for i, it in ipairs(items) do
+        local w = it.b:GetWidth()
+        local n = #lines + 1
+        if x + (#cur > 0 and gap or 0) + w > limit(n) then
+          if #cur > 0 and n < maxLines then
+            lines[n] = cur
+            cur, x, n = {}, 0, n + 1
+          end
+          if x + w > limit(n) then hiddenFrom = i; break end -- not even alone on a fresh line, or no line left: fold
+        end
+        x = x + (#cur > 0 and gap or 0) + w
+        cur[#cur + 1] = it
+      end
+      if #cur > 0 or hiddenFrom then lines[#lines + 1] = cur end -- an empty last line still carries the More button
+      return lines, hiddenFrom
+    end
+    local needMore = #self.extra > 0
+    local lines, hiddenFrom = try(needMore)
+    if hiddenFrom and not needMore then lines, hiddenFrom = try(true) end
+    self.hidden = {}
+    for i, it in ipairs(items) do
+      local folded = hiddenFrom ~= nil and i >= hiddenFrom
+      it.b:SetShown(not folded)
+      if folded then self.hidden[#self.hidden + 1] = it end
+    end
+    local showMore = hiddenFrom ~= nil or needMore
+    local rowH = showMore and more:GetHeight() or 0
+    for _, it in ipairs(items) do rowH = math.max(rowH, it.b:GetHeight()) end
+    local selectedHidden = false
+    for _, list in ipairs({ self.hidden, self.extra }) do
+      for _, it in ipairs(list) do if it.selected and it.selected() then selectedHidden = true end end
+    end
+    more:SetSelected(selectedHidden)
+    more:SetShown(showMore)
+    if #lines == 0 then lines[1] = {} end
+    local ox, oy = o.x or 0, o.y or 0
+    for n, line in ipairs(lines) do
+      local y = oy + (n - 1) * (rowH + rowGap)
+      local lineW = 0
+      for _, it in ipairs(line) do lineW = lineW + it.b:GetWidth() + gap end
+      if showMore and n == #lines then lineW = lineW + moreW + gap end
+      lineW = math.max(0, lineW - gap)
+      local x = o.align == "right" and (ox + math.max(0, width - lineW)) or ox
+      if width == math.huge and o.align == "right" then x = ox end
+      local function put(b)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", host, "TOPLEFT", x, -(y + math.floor((rowH - b:GetHeight()) / 2)))
+        x = x + b:GetWidth() + gap
+      end
+      for _, it in ipairs(line) do put(it.b) end
+      if showMore and n == #lines then put(more) end
+    end
+    self.lines = #lines
+    self.rowH = rowH
+    return #lines * rowH + (#lines - 1) * rowGap
+  end
+
+  return flow
+end
+
+-- Check button for toolbars, headers and the Settings page: a small box (field colours, the gold token as the tick)
+-- and a label that fits it. b:SetChecked(on) / b:GetChecked() only draw; onClick(b) decides what a click means. The
+-- width follows the label through text size and skin changes; font defaults to S.Fonts.base. wrapW: the button is
+-- that wide and the label wraps inside it (the height follows the lines).
+function S.Check(parent, text, onClick, font, wrapW)
+  local b = CreateFrame("Button", nil, parent)
+  b._ahlOwnText = true
+  font = font or S.Fonts.base
+  b.fs = S.ButtonText(b, font, text)
+  b.box = CreateFrame("Frame", nil, b)
+  b.box:SetSize(14, 14)
+  b.box:SetPoint("LEFT", b, "LEFT", 3, 0)
+  b.box.bg = b.box:CreateTexture(nil, "BACKGROUND")
+  b.box.bg:SetAllPoints()
+  S.SetColor(b.box.bg, C.field)
+  b.box.edge = S.Border(b.box, C.fieldEdge)
+  b.tick = b.box:CreateTexture(nil, "ARTWORK")
+  b.tick:SetPoint("TOPLEFT", b.box, "TOPLEFT", 3, -3)
+  b.tick:SetPoint("BOTTOMRIGHT", b.box, "BOTTOMRIGHT", -3, 3)
+  S.SetColor(b.tick, C.gold)
+  b.fs:ClearAllPoints()
+  b.fs:SetPoint("LEFT", b.box, "RIGHT", 5, 0)
+  b.fs:SetJustifyH("LEFT")
+  if wrapW then
+    b.box:ClearAllPoints()
+    b.box:SetPoint("TOPLEFT", b, "TOPLEFT", 3, -4)
+    b.fs:ClearAllPoints()
+    b.fs:SetPoint("TOPLEFT", b, "TOPLEFT", 22, -4)
+    b.fs:SetWidth(wrapW - 26)
+    b.fs:SetWordWrap(true)
+  end
+  lit(b)
+  local function look()
+    b.tick:SetShown(b.checked and true or false)
+    local c = b.checked and C.text or C.muted
+    b.fs:SetTextColor(c[1], c[2], c[3])
+    if not wrapW then followHeight(b, S.theme.btnH) end
+  end
+  local function fit()
+    local fs = b.fs
+    if wrapW then
+      b:SetWidth(wrapW)
+      b:SetHeight(math.max(S.theme.btnH, math.ceil(fs:GetStringHeight() or 0) + 8))
+      return
+    end
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+    b:SetWidth(3 + 14 + 5 + math.ceil(w or 0) + 6)
+  end
+  function b:SetChecked(on) self.checked = on and true or false; look() end
+  function b:GetChecked() return self.checked and true or false end
+  function b:SetLabel(t) self:SetText(t); fit() end
+  S.OnTextSize(fit)
+  S.Track(b, function() look(); fit() end)
+  b:SetScript("OnClick", function(self) if onClick then onClick(self) end end)
+  return b
+end
 
 -- Search box: dark field with a placeholder. box:SetText/GetText; box.edit is the EditBox.
 function S.SearchBox(parent, placeholder, onChange)
@@ -893,17 +1267,237 @@ function S.Plaque(f, minWidth)
   return p
 end
 
--- Portrait medallion with the addon icon and a title plaque on the top edge, per the theme's `chrome`.
--- Safe to call again after a theme change (the plaque is built once, then shown or hidden). Returns
--- true when the portrait is shown (the caller leaves room below it).
+-- Flat chrome (theme.chrome.flat): the template's own textures and chrome frames (border, backgrounds, title
+-- bar, close button) fade out, and the window gets a flat fill, a 1 px edge and a slim title bar (layout.titleH)
+-- with the logo (the corner medallion over the window's top-left corner, docked by the window), a left-aligned title
+-- (f.flatTitle) and a flat close button. Built on first use, then shown or hidden; the faded regions come back when
+-- the theme has no flat chrome.
+local function applyFlatChrome(f, on)
+  local fc = f.flatChrome
+  if not fc then
+    if not on then return end
+    fc = { faded = {} }
+    for _, r in ipairs({ f:GetRegions() }) do
+      if r:GetObjectType() == "Texture" then fc.faded[#fc.faded + 1] = r end
+    end
+    for _, k in ipairs({ "NineSlice", "Bg", "TitleBg", "TopTileStreaks", "TitleContainer", "PortraitContainer" }) do
+      if f[k] and f[k].SetAlpha then fc.faded[#fc.faded + 1] = f[k] end
+    end
+    fc.bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    fc.bg:SetAllPoints()
+    S.SetColor(fc.bg, C.bg)
+    fc.bar = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    fc.bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    fc.bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+    S.SetColor(fc.bar, C.navBg)
+    fc.rule = f:CreateTexture(nil, "BORDER")
+    fc.rule:SetPoint("TOPLEFT", fc.bar, "BOTTOMLEFT", 0, 0)
+    fc.rule:SetPoint("TOPRIGHT", fc.bar, "BOTTOMRIGHT", 0, 0)
+    fc.rule:SetHeight(1)
+    S.SetColor(fc.rule, C.border)
+    fc.edge = S.Border(f, C.border, "OVERLAY")
+    f.flatTitle = S.Text(f, S.FONT_NORMAL, "LEFT", C.text)
+    f.flatTitle:SetPoint("LEFT", fc.bar, "LEFT", 32, 0) -- the window re-anchors it right of the logo (Window dock)
+    fc.close = S.Button(f, "x", 20, 16, function() f:Hide() end)
+    fc.close:SetPoint("RIGHT", fc.bar, "RIGHT", -4, 0)
+    f.flatChrome = fc
+  end
+  for _, r in ipairs(fc.faded) do r:SetAlpha(on and 0 or 1) end
+  fc.bar:SetHeight(S.Metric("titleH"))
+  for _, r in ipairs({ fc.bg, fc.bar, fc.rule, f.flatTitle, fc.close }) do r:SetShown(on) end
+  fc.edge.SetShown(on)
+  if f.CloseButton then f.CloseButton:SetShown(not on) end
+end
+
+-- ## Goblinomics switch ---------------------------------------------------------
+-- The addon's logo and the Goblinomics switch: the goblin head, always in colour. A ring has no texture of its own (no
+-- masks, no atlas), so a ring is drawn from CreateLine segments in theme colours. Three shapes:
+--  * SetDiameter(d): a Button with the head inside a 1 px ring (dim off, C.gold on) - the plain bar and the nav.
+--  * SetPortrait(pc, pt): the portrait medallion of a portrait skin. The head is a texture of the window's
+--    PortraitContainer (above the dark disc `pt`, below the frame's own ring art, which is the medallion's border),
+--    sized and centred from `pt`. The Button is only the click/hover target over `pt` and holds the on-state light:
+--    additive gold segments on the frame's ring, none while off.
+--  * SetCorner(h): the flat chrome's corner medallion (CornerGeometry): an opaque disc in the title bar's colour with
+--    the head on it and a 2 px ring (border colour off, C.gold on), centred so the window's top-left corner lies inside.
+-- Hover brightens the head. The owner sets the state (SetChecked), the hover flag and the click/tooltip.
+local RING_SEGMENTS = 40
+local GOBLIN_FILL = 0.94 -- the head's size in the portrait hole, 1 = the hole's size (the ring overlaps the rim)
+local PORTRAIT_DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- the client's white portrait disc, tinted
+local CORNER_RING = 2 -- the flat corner medallion's ring width
+local CORNER_INSIDE = 4 -- disc left between the window's corner point and the flat medallion's ring
+
+-- The flat chrome's corner medallion for a title bar `h` tall: its centre on the bar's midline and as far in from the
+-- window's left edge as down from its top, so the window's corner point lies on the 45 degree diagonal, CORNER_INSIDE
+-- inside the ring. Returns the diameter and the centre's offset from the window's top-left corner.
+function S.CornerGeometry(h)
+  local c = h / 2
+  return 2 * math.ceil(c * math.sqrt(2) + CORNER_RING + CORNER_INSIDE), c
+end
+
+local function newRing(f)
+  local lines, ring = {}, {}
+  for i = 1, RING_SEGMENTS do lines[i] = f:CreateLine(nil, "OVERLAY") end
+  function ring.Layout(radius, width)
+    for i, l in ipairs(lines) do
+      local a, b = (i - 1) / RING_SEGMENTS * 2 * math.pi, i / RING_SEGMENTS * 2 * math.pi
+      l:SetThickness(width)
+      l:SetStartPoint("CENTER", f, math.cos(a) * radius, math.sin(a) * radius)
+      l:SetEndPoint("CENTER", f, math.cos(b) * radius, math.sin(b) * radius)
+    end
+  end
+  function ring.SetColor(c, a)
+    for _, l in ipairs(lines) do l:SetColorTexture(c[1], c[2], c[3], a * (c[4] or 1)) end
+  end
+  function ring.SetShown(on)
+    for _, l in ipairs(lines) do l:SetShown(on and true or false) end
+  end
+  function ring.SetAdditive(on)
+    for _, l in ipairs(lines) do if l.SetBlendMode then l:SetBlendMode(on and "ADD" or "BLEND") end end
+  end
+  return ring
+end
+
+function S.GoblinSwitch(parent, diameter)
+  local b = CreateFrame("Button", nil, parent)
+  b.btex = b:CreateTexture(nil, "ARTWORK", nil, 1)
+  b.btex:SetPoint("CENTER")
+  b.btex:SetTexture(UI.GOBLIN)
+  b.tex = b.btex -- the head being drawn (the portrait's own texture while docked in the medallion)
+  local halo, core = newRing(b), newRing(b)
+  -- The frame's own ring art in the mode's colour. On: desaturated and tinted S.RING_GOLD, a warm gold with some blue in
+  -- it (pure `gold` has none, which turns the art's dark shading olive), with an additive copy of the art on top so the
+  -- ring reads bright. Off: the client's own colours.
+  local function tintRing(t, on)
+    if t.SetDesaturated then t:SetDesaturated(on and true or false) end
+    local g = S.RING_GOLD
+    if on then t:SetVertexColor(g[1], g[2], g[3], 1) else t:SetVertexColor(1, 1, 1, 1) end
+    local glow = t.ahlGlow
+    if on and not glow and t.GetParent then
+      glow = t:GetParent():CreateTexture(nil, "OVERLAY")
+      local atlas = t.GetAtlas and t:GetAtlas()
+      if atlas then glow:SetAtlas(atlas) else glow:SetTexture(t:GetTexture()); glow:SetTexCoord(t:GetTexCoord()) end
+      glow:SetAllPoints(t)
+      glow:SetBlendMode("ADD")
+      if glow.SetDesaturated then glow:SetDesaturated(true) end
+      glow:SetVertexColor(g[1], g[2], g[3], 0.45)
+      t.ahlGlow = glow
+    end
+    if glow then glow:SetShown(on and true or false) end
+  end
+  function b:Restyle()
+    local on, hover = self.checked, self.hover
+    local v = hover and 1 or 0.88
+    self.tex:SetVertexColor(v, v, v)
+    if self.portrait then
+      local lines = on and not self.ring -- a client without the ring texture: light segments on the ring instead
+      halo.SetShown(lines); core.SetShown(lines)
+      if lines then
+        core.SetColor(C.gold, hover and 0.9 or 0.7)
+        halo.SetColor(C.gold, hover and 0.4 or 0.25)
+      end
+      if self.ring then tintRing(self.ring, on) end
+    else
+      halo.SetShown(false); core.SetShown(true)
+      if self.corner then
+        core.SetColor(on and C.gold or (hover and C.dim or C.border), 1)
+        self.disc:SetVertexColor(C.navBg[1], C.navBg[2], C.navBg[3], 1)
+      else
+        core.SetColor(on and C.gold or (hover and C.muted or C.dim), 1)
+      end
+    end
+  end
+  -- Back to a plain button: no medallion pieces.
+  local function plain(self)
+    if self.ring then tintRing(self.ring, false) end
+    self.portrait, self.corner, self.ring = false, false, nil
+    if self.ptex then self.ptex:Hide() end
+    if self.disc then self.disc:Hide() end
+    self.tex = self.btex
+    self.btex:Show()
+    halo.SetAdditive(false); core.SetAdditive(false)
+  end
+  -- A plain ringed button of diameter d.
+  function b:SetDiameter(d)
+    if self.diameter == d and not self.portrait and not self.corner then return end
+    self.diameter = d
+    plain(self)
+    self:SetSize(d, d)
+    local s = math.floor(d * 0.78 + 0.5)
+    self.btex:SetSize(s, s)
+    core.Layout(d / 2 - 0.5, 1)
+    self:Restyle()
+  end
+  -- The flat chrome's corner medallion for a title bar h tall (S.CornerGeometry); the owner centres it.
+  function b:SetCorner(h)
+    local d = S.CornerGeometry(h)
+    if self.diameter == d and self.corner then return end
+    plain(self)
+    self.diameter, self.corner = d, true
+    if not self.disc then
+      self.disc = self:CreateTexture(nil, "ARTWORK", nil, 0)
+      self.disc:SetAllPoints()
+      self.disc:SetTexture(PORTRAIT_DISC)
+    end
+    self.disc:Show()
+    self:SetSize(d, d)
+    local s = math.floor((d - 2 * CORNER_RING) * GOBLIN_FILL + 0.5)
+    self.btex:SetSize(s, s)
+    core.Layout(d / 2 - CORNER_RING / 2, CORNER_RING)
+    self:Restyle()
+  end
+  -- The medallion: the head in `pc` over the disc `pt`, the button over `pt`; `ring` is the frame's ring texture
+  -- (the NineSlice's TopLeftCorner), coloured by the mode.
+  function b:SetPortrait(pc, pt, ring)
+    local w, h = pt:GetWidth(), pt:GetHeight()
+    if not w or w <= 0 then w, h = 56, 56 end
+    if not self.ptex then
+      local layer, sub = "ARTWORK", 0
+      if pt.GetDrawLayer then layer, sub = pt:GetDrawLayer() end
+      self.ptex = pc:CreateTexture(nil, layer or "ARTWORK", nil, math.min((sub or 0) + 1, 7))
+      self.ptex:SetTexture(UI.GOBLIN)
+    end
+    self.ptex:ClearAllPoints()
+    self.ptex:SetPoint("CENTER", pt, "CENTER", 0, 0)
+    self.ptex:SetSize(w * GOBLIN_FILL, h * GOBLIN_FILL)
+    self.ptex:Show()
+    self.btex:Hide()
+    if self.disc then self.disc:Hide() end
+    self.tex = self.ptex
+    self:SetAllPoints(pt)
+    if not self.portrait or self.ringW ~= w then
+      self.ringW = w
+      local r = w / 2 + 1 -- on the frame's ring, just over the hole's edge
+      core.Layout(r, 3)
+      halo.Layout(r + 2.5, 3)
+    end
+    if self.ring and self.ring ~= ring then tintRing(self.ring, false) end
+    self.portrait, self.corner, self.ring = true, false, ring
+    halo.SetAdditive(true); core.SetAdditive(true)
+    self:Restyle()
+  end
+  function b:SetChecked(on) self.checked = on and true or false; self:Restyle() end
+  function b:GetChecked() return self.checked and true or false end
+  S.Track(b, b.Restyle)
+  b:SetDiameter(diameter)
+  return b
+end
+
+-- Flat chrome or the portrait medallion per the theme's `chrome`, and a title plaque on the top edge. The medallion
+-- itself is the Goblinomics switch (S.GoblinSwitch:SetPortrait, docked by the window); the template's own portrait picture
+-- becomes a dark disc that fills the ring's hole, so the window's square corner behind it never shows around the goblin. Safe to
+-- call again after a theme change (the plaque is built once, then shown or hidden). Returns true when the portrait is
+-- shown (the caller leaves room below it).
 function S.DecorateWindow(f)
   local ch = S.theme.chrome
+  applyFlatChrome(f, ch.flat and true or false)
   if ch.portrait then
     pcall(ButtonFrameTemplate_ShowPortrait, f)
-    local ok = f.SetPortraitToAsset and pcall(f.SetPortraitToAsset, f, ICON)
-    if not ok then
-      local pc = f.PortraitContainer
-      if pc and pc.portrait then pc.portrait:SetTexture(ICON) end
+    local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
+    if pt then
+      pt:SetTexture(PORTRAIT_DISC)
+      pt:SetTexCoord(0, 1, 0, 1)
+      pt:SetVertexColor(0.07, 0.07, 0.08) -- the near-black ground of a portrait
+      pt:SetAlpha(1)
     end
   else
     pcall(ButtonFrameTemplate_HidePortrait, f)

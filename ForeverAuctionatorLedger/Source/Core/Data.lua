@@ -34,6 +34,6 @@ function D.Changed()
   D.version = D.version + 1
   for _, fn in ipairs(listeners) do
     local ok, err = pcall(fn)
-    if not ok and A.debug then print("|cffff5555AHLedger view error:|r " .. tostring(err)) end
+    if not ok then A.Debug("view error: " .. tostring(err)) end
   end
 end

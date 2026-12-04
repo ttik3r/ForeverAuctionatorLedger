@@ -1,0 +1,262 @@
+-- Sniper page, Vendor mode (AHL-74): items the AH sells under the price a vendor pays (profit = vendor price
+-- - AH price), and armor and weapons priced up to a margin over that vendor price (loss = AH price - vendor
+-- price, the cost of using the item and then selling it to a vendor). Ledger/VendorDeals.lua has the rules.
+-- One click on a row: AH open, a one-item Sniper search with VendorDeals.Max as the maximum (the page switches
+-- to Snipe to show the hits); AH closed, the item goes on the Auctionator shopping list "Ledger Vendor".
+-- A second section, Craft for vendor (AHL-67): recipes whose product a vendor pays more for than the
+-- materials cost on the AH, with the materials to buy and the most to pay for each. A click puts that
+-- recipe's materials on the shopping list "Ledger Craft Vendor". settings.vendorView picks the section.
+local A = AHLedger
+local UI = A.UI
+local S = UI.Skin
+local U, Q = A.Util, A.Query
+
+-- parent: the page frame; anchor: the frame the list sits under; onSearch(): called after a click started
+-- a search. Returns { list, craftList, frame, rows (the under-vendor rows), craftRows, Craft() (is the Craft
+-- section up), Refresh() -> info text, Export() -> csv, Specs() and ListName() (what the page's Create
+-- shopping list button puts) }.
+function UI.CreateVendorDealsList(parent, anchor, onSearch)
+  local VD = A.VendorDeals
+  local obj = { rows = {}, craftRows = {} }
+  local box = CreateFrame("Frame", nil, parent)
+  box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
+  box:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
+  box:Hide()
+  local function craftOn() return UI.Settings().vendorView == "craft" and A.Modules.On("crafts") end -- the section is the Crafts module's recipes
+  function obj:Craft() return craftOn() end
+  local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
+  local function ageText(r)
+    if r.age == nil then return S.Color("-", "dim") end
+    local t = r.age < 1 and "today" or string.format("%dd", r.age)
+    return r.stale and S.Color(t .. " !", "orange") or t
+  end
+  local function kindText(r)
+    return r.kind == "under" and S.Color("under vendor", "green") or S.Color("use, then vendor", "orange")
+  end
+  local cols = {
+    { key = "itemName", title = "Item", weight = 30, firstAsc = true, kind = "item" },
+    { key = "price", title = "AH price", width = 84, align = "RIGHT", text = function(r) return money(r.price) end },
+    { key = "vendor", title = "Vendor", width = 84, align = "RIGHT", text = function(r) return money(r.vendor) end },
+    { key = "profit", title = "Profit", width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
+    { key = "margin", title = "Margin", width = 60, align = "RIGHT",
+      text = function(r) return S.Color(string.format("%+.0f%%", r.margin * 100), r.profit >= 0 and "green" or "red") end },
+    { key = "kind", title = "Kind", width = 120, text = kindText },
+    { key = "age", title = "Price age", width = 64, align = "RIGHT", text = ageText },
+  }
+  local msg -- result of the last click, shown in the info line until the next refresh of the mode
+  local list = UI.CreateList(box, cols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
+    onClick = function(r) obj:Click(r) end,
+    onTooltip = function(r, tip)
+      tip:AddLine(" ")
+      tip:AddLine(string.format("Vendor pays %s for it", U.Coins(r.vendor, true)), 1, 0.82, 0)
+      if r.kind == "under" then
+        tip:AddLine(string.format("Bought at %s, sold to a vendor: %s profit per unit, no AH cut",
+          U.Coins(r.price, true), U.Coins(r.profit, true)), 0.8, 0.8, 0.8, true)
+      else
+        tip:AddLine(string.format("Within %.0f%% of the vendor price: using it then selling loses %s per unit",
+          VD.Margin() * 100, U.Coins(-r.profit, true)), 0.8, 0.8, 0.8, true)
+      end
+      if r.stale then
+        tip:AddLine(string.format("Stale: the item price is older than %d days", A.Sniper.MaxAgeDays()), 1, 0.5, 0.25, true)
+      end
+      tip:AddLine(A.Sniper.Ready() and "Click: search the Auction House for it (listings up to " .. (r.kind == "under" and "the vendor price" or "the price shown") .. ")"
+        or ("Click: put it on the Auctionator shopping list \"" .. VD.LIST_NAME .. "\""), 0.5, 0.8, 1, true)
+    end,
+    emptyText = "No vendor deals: Auctionator needs prices for the items (scan or search them); vendor prices come from the client once it loads each item" })
+  obj.list, obj.frame = list, box
+
+  -- Craft for vendor: the product, what the materials cost, what the vendor pays, the profit and the buy list.
+  local function nameOf(id) return A.Market.NameOf(id) or ("item " .. id) end
+  local function buyText(r)
+    local parts = {}
+    for _, m in ipairs(r.materials) do
+      parts[#parts + 1] = string.format("%d x %s (max %s)", m.qty, nameOf(m.itemID), U.CoinsShort(m.maxUnit))
+    end
+    return table.concat(parts, ", ")
+  end
+  local ccols = {
+    { key = "itemName", title = "Craft", weight = 24, firstAsc = true, kind = "item" },
+    { key = "cost", title = "Materials", width = 84, align = "RIGHT", text = function(r) return money(r.cost) end },
+    { key = "revenue", title = "Vendor pays", width = 90, align = "RIGHT", text = function(r) return money(r.revenue) end },
+    { key = "profit", title = "Profit", width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
+    { key = "margin", title = "Margin", width = 60, align = "RIGHT",
+      text = function(r) return S.Color(string.format("%+.0f%%", r.margin * 100), "green") end },
+    { key = "buy", title = "Buy, up to (each)", weight = 40, nosort = true, text = buyText },
+  }
+  local clist = UI.CreateList(box, ccols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:SortCraft() end,
+    onClick = function(r) obj:ClickCraft(r) end,
+    onTooltip = function(r, tip)
+      tip:AddLine(" ")
+      tip:AddLine(string.format("%s%s: %d per craft, the vendor pays %s each (%s), no AH cut", r.profession and (r.profession .. ": ") or "",
+        r.itemName, r.q, U.Coins(r.vendor, true), U.Coins(r.revenue, true)), 1, 0.82, 0, true)
+      for _, m in ipairs(r.materials) do
+        tip:AddLine(string.format("%d x %s: %s each now (%s), break-even at %s", m.qty, nameOf(m.itemID), U.Coins(m.unit, true),
+          A.Crafting.SOURCE_LABEL[m.source] or m.source, U.Coins(m.maxUnit, true)), 0.8, 0.8, 0.8, true)
+      end
+      tip:AddLine("Max price: the most one unit may cost with the other materials as priced. Click: put the materials on the shopping list \"" .. VD.CRAFT_LIST_NAME .. "\"", 0.5, 0.8, 1, true)
+    end,
+    emptyText = "No craft pays off at a vendor: recipes are cached when a profession window opens, and the materials need Auctionator prices" })
+  obj.craftList = clist
+
+  -- The section chips on top; the lists fill the rest of the box.
+  local chips = {}
+  local function layout()
+    local h = chips.deals:GetHeight()
+    for _, l in ipairs({ list, clist }) do
+      l.frame:ClearAllPoints()
+      l.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -(h + 6))
+      l.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
+    end
+  end
+  local function showSection()
+    local craft = craftOn()
+    chips.deals:SetSelected(not craft)
+    chips.craft:SetShown(A.Modules.On("crafts"))
+    chips.craft:SetSelected(craft)
+    list.frame:SetShown(not craft)
+    clist.frame:SetShown(craft)
+    layout()
+  end
+  chips.deals = S.FitWidth(S.Button(box, "Under the vendor price", 150, 24, function() obj:SetSection("deals") end), 150)
+  chips.craft = S.FitWidth(S.Button(box, "Craft for vendor", 110, 24, function() obj:SetSection("craft") end), 110)
+  chips.deals:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
+  chips.craft:SetPoint("LEFT", chips.deals, "RIGHT", 6, 0)
+  obj.chips = chips
+  box:SetScript("OnShow", showSection)
+
+  function obj:SetSection(which)
+    UI.Settings().vendorView = which == "craft" and "craft" or nil
+    showSection()
+    if self.onSection then self.onSection() end
+  end
+
+  function obj:Sort()
+    Q.Sort(self.rows, list.sortKey, list.sortAsc)
+    list:SetRows(self.rows)
+  end
+
+  function obj:SortCraft()
+    Q.Sort(self.craftRows, clist.sortKey, clist.sortAsc)
+    clist:SetRows(self.craftRows)
+  end
+
+  -- A craft row: its materials, for one Crafting batch of crafts, up to their break-even prices, onto the list.
+  function obj:ClickCraft(r)
+    local specs, skipped = VD.CraftSpecs({ r }, A.Crafting.Batch(UI.Settings()), function(id) return A.Market.NameOf(id) end)
+    local H = A.History
+    local text
+    if #specs == 0 then
+      text = S.Color("Not added: the material names are not loaded yet, try again in a moment.", "orange")
+    else
+      local err
+      for _, spec in ipairs(specs) do
+        local n, e = H.AddToShoppingList(VD.CRAFT_LIST_NAME, spec)
+        if not n then err = e; break end
+      end
+      if err then text = S.Color("Not added: " .. tostring(err), "orange")
+      else
+        A.Print(string.format("%s: %d materials added to the Auctionator shopping list \"%s\"", r.itemName, #specs, VD.CRAFT_LIST_NAME))
+        text = S.Color(string.format("Added the materials of %s (%d crafts) to the shopping list \"%s\", each up to its break-even price%s.",
+          r.itemName, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME, skipped > 0 and (", " .. skipped .. " skipped (name not loaded)") or ""), "green")
+      end
+    end
+    if self.onMessage then self.onMessage(text) end
+  end
+
+  -- What the page's Create shopping list button puts, and where.
+  function obj:ListName() return craftOn() and VD.CRAFT_LIST_NAME or VD.LIST_NAME end
+  function obj:Specs()
+    if not craftOn() then return VD.Specs(self.rows) end
+    local top = {}
+    for i = 1, math.min(#self.craftRows, A.Crafting.MAX_LIST) do top[i] = self.craftRows[i] end
+    return (VD.CraftSpecs(top, A.Crafting.Batch(UI.Settings()), function(id) return A.Market.NameOf(id) end))
+  end
+
+  function obj:Click(r)
+    local kind, why = VD.Act(r)
+    if kind == "search" then
+      msg = nil
+      if onSearch then onSearch(r) end
+      return
+    end
+    if kind == "list" then
+      A.Print(string.format("%s added to the Auctionator shopping list \"%s\" (max %s)", r.itemName, VD.LIST_NAME, U.CoinsShort(VD.Max(r))))
+      msg = S.Color(string.format("Added %s to the shopping list \"%s\", up to %s.", r.itemName, VD.LIST_NAME, U.CoinsShort(VD.Max(r))), "green")
+    else
+      msg = S.Color((A.Sniper.Ready() and "Not searched: " or "Not added: ") .. tostring(why), "orange")
+    end
+    if self.onMessage then self.onMessage(msg) end
+  end
+
+  -- Recomputes the rows (VD.Compute reuses them while nothing they depend on changed); returns the info line.
+  function obj:Refresh()
+    if craftOn() then return self:RefreshCraft() end
+    local rows, st = VD.Compute({})
+    self.rows, self.stats, self.infoVersion = rows, st, VD.InfoVersion()
+    self:Sort()
+    local text = string.format("Items the AH sells under the vendor price (profit = vendor price - AH price, no AH cut), and armor or weapons up to %.0f%% over it (use, then vendor: the loss). %d under the vendor, %d to use then vendor. Click: %s.",
+      VD.Margin() * 100, st.under, st.use, A.Sniper.Ready() and "search the AH" or "add to a shopping list")
+    local short = string.format("Items under the vendor price (%d) and gear to use, then vendor (%d). Click: %s.", st.under, st.use,
+      A.Sniper.Ready() and "search the AH" or "add to a shopping list")
+    if (st.loading or 0) > 0 then
+      local more = string.format(" %d more %s loading.", st.loading, st.loading == 1 and "item is" or "items are")
+      text, short = text .. more, short .. more
+    end
+    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
+    return text, short
+  end
+
+  function obj:RefreshCraft()
+    local rows, st = VD.CraftCompute({})
+    self.craftRows, self.craftStats, self.infoVersion = rows, st, VD.InfoVersion()
+    self:SortCraft()
+    local text = string.format("Recipes (yours and your alts', as cached) whose product a vendor pays more for than the materials cost on the AH (no AH cut on a vendor sale). %d of %d recipes pay off. Click a row: its materials, for %d crafts, up to the break-even price, on the shopping list \"%s\".",
+      st.rows, st.seen, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME)
+    local short = string.format("%d of %d recipes pay off at a vendor. Click a row: its materials on the shopping list.", st.rows, st.seen)
+    if (st.loading or 0) > 0 then
+      local more = string.format(" %d more %s loading.", st.loading, st.loading == 1 and "product is" or "products are")
+      text, short = text .. more, short .. more
+    end
+    if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
+    return text, short
+  end
+
+  -- Items the list asked the server for arrive in bursts: one refresh REFRESH_DELAY after the first, while
+  -- the list is visible and one of them was an item it waits for (VD.InfoVersion moved).
+  local refreshPending = false
+  local function onItemData()
+    if refreshPending or not obj.frame:IsVisible() then return end
+    refreshPending = true
+    local function go()
+      refreshPending = false
+      if obj.frame:IsVisible() and VD.InfoVersion() ~= obj.infoVersion then
+        local text, short = obj:Refresh()
+        if obj.onMessage then obj.onMessage(text, short) end
+      end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(obj.REFRESH_DELAY, go) else go() end
+  end
+  obj.REFRESH_DELAY = 0.5
+  A.Events.Register("GET_ITEM_INFO_RECEIVED", onItemData)
+  A.Events.Register("ITEM_DATA_LOAD_RESULT", onItemData)
+
+  function obj:Export()
+    if craftOn() then
+      local out = {}
+      for _, r in ipairs(self.craftRows) do
+        local buy = {}
+        for _, m in ipairs(r.materials) do buy[#buy + 1] = string.format("%d x %s up to %d", m.qty, nameOf(m.itemID), m.maxUnit) end
+        out[#out + 1] = { r.itemName, r.profession or "", r.q, r.cost, r.revenue, r.profit, string.format("%.1f", r.margin * 100), table.concat(buy, "; ") }
+      end
+      return Q.CSV({ "Craft", "Profession", "Units per craft", "Materials", "Vendor pays", "Profit", "Margin %", "Buy up to (each)" }, out)
+    end
+    local lines = {}
+    for _, r in ipairs(self.rows) do
+      lines[#lines + 1] = { r.itemName, r.ilvl or "", r.price, r.vendor, r.profit, string.format("%.1f", r.margin * 100),
+        r.kind == "under" and "under vendor" or "use then vendor", r.age or "", r.stale and "stale" or "" }
+    end
+    return Q.CSV({ "Item", "Item level", "AH price", "Vendor price", "Profit", "Margin %", "Kind", "Price age days", "Stale" }, lines)
+  end
+
+  return obj
+end

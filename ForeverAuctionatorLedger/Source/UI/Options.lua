@@ -11,8 +11,8 @@ local NAME = "Forever Auctionator Ledger"
 -- Strings the key binding screen reads (Bindings.xml).
 BINDING_HEADER_AHLEDGER = NAME
 BINDING_NAME_AHLEDGER_TOGGLE = "Open or close the ledger window"
-BINDING_NAME_AHLEDGER_SNIPE_SCAN = "Sniper: scan the next item"
-BINDING_NAME_AHLEDGER_SNIPE_BUY = "Sniper: buy next (press again to confirm)"
+BINDING_NAME_AHLEDGER_SNIPE_SCAN = "Goldmaking > Sniper: scan the next item"
+BINDING_NAME_AHLEDGER_SNIPE_BUY = "Goldmaking > Sniper: buy next (press again to confirm)"
 
 local function version()
   local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
@@ -56,21 +56,17 @@ function O.Build(panel)
   hint:SetPoint("LEFT", open, "RIGHT", 10, 0)
   hint:SetText("or type /ahl")
 
-  local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-  cb:SetSize(26, 26)
-  cb:SetPoint("TOPLEFT", 12, -106)
-  local cbl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  cbl:SetPoint("LEFT", cb, "RIGHT", 4, 0)
-  cbl:SetText("Minimap button")
-  cb:SetScript("OnClick", function(self)
-    local s = UI.Settings()
-    s.minimap = s.minimap or {}
-    s.minimap.hide = not self:GetChecked()
-    UI.UpdateMinimap()
-  end)
+  local gcb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+  gcb:SetSize(26, 26)
+  gcb:SetPoint("TOPLEFT", 12, -106)
+  local gcl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  gcl:SetPoint("LEFT", gcb, "RIGHT", 4, 0)
+  gcl:SetText("Goblinomics mode (Goldmaking page, Bags tab and price advice)")
+  gcb:SetScript("OnClick", function(self) A.Mode.Set(self:GetChecked() and true or false) end)
+  A.Mode.Subscribe(function(pro) gcb:SetChecked(pro) end)
 
   local kl = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  kl:SetPoint("TOPLEFT", 16, -154)
+  kl:SetPoint("TOPLEFT", 16, -150)
   kl:SetText("Key binding")
   local key = redButton(panel, "Not Bound", 170)
   key:SetPoint("LEFT", kl, "RIGHT", 16, 0)
@@ -97,8 +93,8 @@ function O.Build(panel)
     show()
   end)
   key:SetScript("OnKeyDown", function(self, k)
-    if not capturing then self:SetPropagateKeyboardInput(true); return end
-    self:SetPropagateKeyboardInput(false)
+    if not capturing then UI.SetPropagate(self, true); return end
+    UI.SetPropagate(self, false)
     if k == "ESCAPE" then return stop() end
     local str = SE.KeyString(k, IsShiftKeyDown(), IsControlKeyDown(), IsAltKeyDown())
     if not str then return end -- a modifier on its own: wait for the key
@@ -114,14 +110,15 @@ function O.Build(panel)
     stop()
   end)
   panel:SetScript("OnHide", function() if capturing then stop() end end)
+  A.Events.Register("PLAYER_REGEN_DISABLED", function() if capturing then stop() end end) -- no key capture in combat
 
   panel:SetScript("OnShow", function()
-    cb:SetChecked(not (UI.Settings().minimap and UI.Settings().minimap.hide))
+    gcb:SetChecked(A.Mode.Pro())
     show()
   end)
-  cb:SetChecked(not (UI.Settings().minimap and UI.Settings().minimap.hide))
+  gcb:SetChecked(A.Mode.Pro())
   show()
-  O.keyButton, O.clearButton, O.openButton, O.minimapCheck = key, clear, open, cb
+  O.keyButton, O.clearButton, O.openButton, O.modeCheck = key, clear, open, gcb
 end
 
 function O.Register()

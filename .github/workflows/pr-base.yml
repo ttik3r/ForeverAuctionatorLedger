@@ -1,0 +1,109 @@
+name: PR base
+
+# Every pull request goes to `next`. `main` is never a base: it moves only when a release is made. The
+# maintainer's `release/<version>` (a release being tested, cut from next), `hotfix/<version>` (an urgent
+# fix, cut from the live release's tag) and `feature/<name>` (a large feature not ready for next yet) are
+# bases too. See CONTRIBUTING.md, "Branches", and docs/RELEASING.md.
+#
+# This runs on pull_request_target so it also reports on pull requests from forks. It never checks out or
+# runs the pull request's code: the commit authors are read through the API.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+# Each job asks for what it reads.
+permissions: {}
+
+concurrency:
+  group: pr-base-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  base:
+    name: Base branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    env:
+      BASE: ${{ github.event.pull_request.base.ref }}
+    steps:
+      # The maintainer's commits carry a GitHub noreply address (<id>+<login>@users.noreply.github.com, or
+      # noreply@github.com for a commit GitHub makes on the website): a pushed commit's email is public for
+      # good. A commit side (author or committer) is the maintainer's when GitHub links it to the repository
+      # owner's account or its name is the owner's login. Contributors' own addresses are theirs to choose and
+      # are not checked. A failure names the commit and the side, never the address. Fields are split on the
+      # unit separator so an empty field (a commit GitHub links to no account) keeps its place.
+      - name: Commit emails
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          list=$RUNNER_TEMP/commits.txt
+          gh api --paginate "repos/$REPO/pulls/$PR/commits" \
+            --jq '.[] | [.sha[0:12], (.author.login // ""), (.commit.author.name // ""), (.commit.author.email // ""), (.committer.login // ""), (.commit.committer.name // ""), (.commit.committer.email // "")] | join("\u001f")' > "$list"
+          bad=
+          while IFS=$'\x1f' read -r sha alogin aname aemail clogin cname cemail; do
+            for side in author committer; do
+              if [ "$side" = author ]; then login=$alogin name=$aname email=$aemail; else login=$clogin name=$cname email=$cemail; fi
+              email=${email,,}
+              if [ "${login,,}" = "${OWNER,,}" ] || [ "${name,,}" = "${OWNER,,}" ]; then
+                [[ "$email" == *@users.noreply.github.com ]] || [ "$email" = noreply@github.com ] || bad+="$sha $side"$'\n'
+              fi
+            done
+          done < "$list"
+          bad=${bad%$'\n'}
+          if [ -n "$bad" ]; then
+            msg="A commit made as the maintainer's account carries an address other than a GitHub noreply one. Set git config user.email to the noreply address, rewrite the branch's commits (git rebase --exec 'git commit --amend --no-edit --reset-author' next) and force-push."
+            while read -r sha side; do echo "::error::Commit $sha: the $side email is not a GitHub noreply address."; done <<< "$bad"
+            echo "::error::$msg"
+            {
+              echo '## Commit emails'
+              echo
+              echo "$msg"
+              echo
+              sed 's/^/- /' <<< "$bad"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          {
+            echo '## Commit emails'
+            echo
+            echo "None of the $(wc -l < "$list") commit(s) carries a private address of the maintainer's account."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Not main
+        if: github.event.pull_request.base.ref == 'main'
+        run: |
+          msg="Pull requests never go to main, which moves only when a release is made. Change the base to next (CONTRIBUTING.md, \"Branches\")."
+          echo "::error::$msg"
+          {
+            echo '## Base branch: main'
+            echo
+            echo "$msg"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+      - name: Not something else
+        if: github.event.pull_request.base.ref != 'main' && github.event.pull_request.base.ref != 'next' && !startsWith(github.event.pull_request.base.ref, 'release/') && !startsWith(github.event.pull_request.base.ref, 'hotfix/') && !startsWith(github.event.pull_request.base.ref, 'feature/')
+        run: |
+          msg="Pull requests go to next. Change the base to next (CONTRIBUTING.md, \"Branches\")."
+          echo "::error::$msg"
+          {
+            echo "## Base branch: $BASE"
+            echo
+            echo "$msg"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+      - name: Next, a release, hotfix or feature branch
+        if: github.event.pull_request.base.ref == 'next' || startsWith(github.event.pull_request.base.ref, 'release/') || startsWith(github.event.pull_request.base.ref, 'hotfix/') || startsWith(github.event.pull_request.base.ref, 'feature/')
+        run: |
+          {
+            echo "## Base branch: $BASE"
+            echo
+            echo "Nothing to check for this base."
+          } >> "$GITHUB_STEP_SUMMARY"

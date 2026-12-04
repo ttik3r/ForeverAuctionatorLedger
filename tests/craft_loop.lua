@@ -55,6 +55,9 @@ return function(A, eq, fresh, NOW)
   eq(R.perHour, math.floor(R.profit / (11 / 60) + 0.5), "profit per craft hour")
   near(a.hours, 9 / 60, "item 40 hours: session 1 only"); near(b.hours, 2 / 60, "item 41 hours: session 2 only")
   eq(a.perHour, math.floor(a.profit / (9 / 60) + 0.5), "per-item profit per hour")
+  near(CL.UnitsPerHour(db, 40, NOW), 100, "units per craft hour: 15 units in a 9 minute session")
+  near(CL.UnitsPerHour(db, 41, NOW), 60, "units per craft hour of the second item: 2 units in a 2 minute session")
+  eq(CL.UnitsPerHour(db, 999, NOW), nil, "no craft on record: no pace")
 
   -- A gap under 10 minutes joins a session; exactly 10 minutes splits.
   fresh(); db = A.DB.Get()

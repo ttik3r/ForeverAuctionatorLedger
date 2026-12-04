@@ -77,6 +77,12 @@ return function(A, eq, fresh, NOW)
     local w = DD.Waterfall(t)
     eq(w.gross - w.cut - w.deposits - w.bought, t.net, "waterfall sums, range " .. r)
   end
+  -- the Ledger page shows the waterfall net and the range tile side by side: both are Query.Totals' net
+  for _, r in ipairs({ "today", "7d", "30d", "all" }) do
+    local t = Q.Totals(db, r, nil, now)
+    eq(DD.Waterfall(t).net, t.net, "waterfall net is Totals net, range " .. r)
+    eq(DD.Tiles(db, r, nil, now).range.net, t.net, "range tile net is Totals net, range " .. r)
+  end
   eq(DD.WaterfallText(W, tostring), "Gross 3500 - Cut 175 - Deposits 70 - Bought 100 = Net 3155", "waterfall text")
 
   -- ## Chart verdict

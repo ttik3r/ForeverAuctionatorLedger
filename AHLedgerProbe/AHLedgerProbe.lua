@@ -1,11 +1,27 @@
--- AHLedgerProbe: one-off probes. Everything goes to AHLEDGER_PROBE.log and chat.
+-- AHLedgerProbe: one-off probes. Everything goes to AHLEDGER_PROBE.log; chat echo only with /ahlprobe chat on.
 local ADDON = "AHLedgerProbe"
 local f = CreateFrame("Frame")
 
+local LOG_CAP = 2000 -- newest entries kept in SavedVariables
+local trimmed = false
+
 local function db()
+  local loaded = AHLEDGER_PROBE ~= nil
   AHLEDGER_PROBE = AHLEDGER_PROBE or {}
-  AHLEDGER_PROBE.log = AHLEDGER_PROBE.log or {}
-  return AHLEDGER_PROBE
+  local p = AHLEDGER_PROBE
+  p.log = p.log or {}
+  if p.chat == nil then p.chat = false end
+  if loaded and not trimmed then
+    -- one pass over the loaded save: an oversized log keeps only its newest LOG_CAP entries
+    trimmed = true
+    local old, n = p.log, #p.log
+    if n > LOG_CAP then
+      local keep = {}
+      for i = n - LOG_CAP + 1, n do keep[#keep + 1] = old[i] end
+      p.log = keep
+    end
+  end
+  return p
 end
 
 -- Make values safe for SavedVariables (no functions/userdata), depth-limited.
@@ -48,11 +64,12 @@ local function short(v)
   return tostring(v)
 end
 
-local function log(kind, data)
-  local l = db().log
-  local c = clean(data)
-  l[#l + 1] = { t = time(), kind = kind, data = c }
-  print("|cff66ccffAHLP|r " .. kind .. ": " .. short(c))
+local function log(kind, data, nochat)
+  local p = db()
+  local l = p.log
+  l[#l + 1] = { t = time(), kind = kind, data = clean(data) }
+  if #l > LOG_CAP then table.remove(l, 1) end
+  if p.chat and not nochat then print("|cff66ccffAHLP|r " .. kind .. ": " .. short(l[#l].data)) end
 end
 
 local function pack(...) return { n = select("#", ...), ... } end
@@ -306,17 +323,32 @@ local function schematicSummary(spellID)
   return out
 end
 
+-- Profession casts only: a known recipe, disenchant / mill / prospect, or any cast with reagents. 836 is the login effect.
+local PROFESSION_NAMES = { Disenchant = true, Milling = true, Prospecting = true }
+local function isProfessionCast(spellID)
+  if spellID == 836 then return false end
+  if PROFESSION_NAMES[(try(GetSpellInfo, spellID) or {})[1]] then return true end
+  local ts = C_TradeSkillUI
+  local info = ts and ts.GetRecipeInfo and try(ts.GetRecipeInfo, spellID)
+  if info and type(info[1]) == "table" then return true end
+  local sch = schematicSummary(spellID)
+  return sch.reagents ~= nil and #sch.reagents > 0
+end
+
+-- SENT snapshots the bags; SUCCEEDED diffs against that snapshot (never against an empty one).
 local function castSent(spellID)
-  casts[spellID] = { before = bagCounts(), t = time() }
+  casts[spellID] = { before = bagCounts() }
 end
 
 local function castDone(spellID)
-  local c = casts[spellID] or { before = {} }
+  local c = casts[spellID]
   casts[spellID] = nil
+  if not c then return end
   log("cast_schematic", { spellID = spellID, schematic = schematicSummary(spellID), spellName = try(GetSpellInfo, spellID) })
   if C_Timer and C_Timer.After then
     C_Timer.After(2, function()
-      log("cast_bag_delta", { spellID = spellID, delta = bagDiff(c.before, bagCounts()) })
+      local delta = bagDiff(c.before, bagCounts())
+      if next(delta) then log("cast_bag_delta", { spellID = spellID, delta = delta }) end
     end)
   end
 end
@@ -418,16 +450,68 @@ local function mastercraftProbe()
   log("mastercraft", r)
 end
 
+-- Tradeskill (open a profession window first): what the client gives the level up planner (AHL-65):
+-- skill levels, the skill-up colour of each recipe (relativeDifficulty / skillType), any numeric thresholds
+-- in the recipe info, numSkillUps and cooldowns, through C_TradeSkillUI and the classic GetTradeSkill* API.
+local function tradeskillProbe()
+  local TS = C_TradeSkillUI
+  local r = { enum = Enum and Enum.TradeskillRelativeDifficulty }
+  if type(TS) == "table" then
+    local fns = {}
+    for k, v in pairs(TS) do if type(v) == "function" then fns[#fns + 1] = tostring(k) end end
+    table.sort(fns)
+    r.functions = table.concat(fns, " ")
+    r.base = try(TS.GetBaseProfessionInfo)
+    r.child = try(TS.GetChildProfessionInfo)
+  else
+    r.functions = type(TS)
+  end
+  r.classicLine = try(GetTradeSkillLine)
+  r.classicCount = try(GetNumTradeSkills)
+  r.spellBaseCooldown = type(GetSpellBaseCooldown)
+  log("tradeskill", r)
+  local ids = type(TS) == "table" and try(TS.GetAllRecipeIDs)
+  ids = ids and ids[1]
+  if type(ids) == "table" then
+    local keys, colours, shown, transmute = {}, {}, 0, false
+    for _, id in ipairs(ids) do
+      local res = try(TS.GetRecipeInfo, id)
+      local info = res and res[1]
+      if type(info) == "table" and info.learned ~= false then
+        for k, v in pairs(info) do
+          local key = tostring(k)
+          keys[key] = keys[key] or (type(v) == "number" and ("number e.g. " .. v) or type(v))
+        end
+        local c = tostring(info.relativeDifficulty)
+        colours[c] = (colours[c] or 0) + 1
+        local isTransmute = type(info.name) == "string" and info.name:find("Transmute") ~= nil
+        if shown < 5 or (isTransmute and not transmute) then
+          shown = shown + 1
+          transmute = transmute or isTransmute
+          log("tradeskill_recipe", { id = id, info = info, cooldown = try(TS.GetRecipeCooldown, id),
+            baseCooldown = try(GetSpellBaseCooldown, id) })
+        end
+      end
+    end
+    log("tradeskill_info_keys", { recipes = #ids, keys = keys, relativeDifficulty = colours })
+  end
+  local num = r.classicCount and tonumber(r.classicCount[1]) or 0
+  for i = 1, math.min(num, 8) do
+    log("tradeskill_classic", { i = i, info = try(GetTradeSkillInfo, i), link = try(GetTradeSkillRecipeLink, i),
+      cooldown = try(GetTradeSkillCooldown, i) })
+  end
+end
+
 -- Events (full args logged).
 local plain = {
-  "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "CHAT_MSG_CURRENCY",
-  "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED",
+  "CHAT_MSG_MONEY", "CHAT_MSG_CURRENCY",
+  "LOOT_OPENED",
   "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_CRAFT_BEGIN", "TRADE_SKILL_CRAFT_RESULT",
   "TRADE_SKILL_ITEM_CRAFTED_RESULT", "TRADE_SKILL_CURRENCY_REWARD_RESULT", "TRADE_SKILL_DATA_SOURCE_CHANGED",
   "ITEM_PURCHASED", "COMMODITY_PURCHASE_SUCCEEDED", "COMMODITY_PURCHASE_FAILED",
   "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_SHOW", "AUCTION_CANCELED", "OWNED_AUCTIONS_UPDATED",
   "TIME_PLAYED_MSG", "GUILDBANK_UPDATE_MONEY", "GUILDBANKFRAME_OPENED",
-  "ADDON_RESTRICTION_STATE_CHANGED", "ADDON_ACTION_FORBIDDEN", "CONFIRM_TALENT_WIPE",
+  "ADDON_RESTRICTION_STATE_CHANGED", "ADDON_ACTION_FORBIDDEN", "ADDON_ACTION_BLOCKED", "CONFIRM_TALENT_WIPE",
   "CHAT_MSG_SYSTEM", "PLAYER_MONEY", "MAIL_INBOX_UPDATE", "MAIL_SHOW", "MAIL_CLOSED", "PLAYER_LOGIN",
 }
 local unitEvents = { "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED" }
@@ -450,10 +534,13 @@ f:SetScript("OnEvent", function(_, e, ...)
     hookPost("PostCommodity", "CalculateCommodityDeposit")
     hookCancel()
     hookCommodity()
-    local missing = {}
-    for k, ok in pairs(events) do if not ok then missing[#missing + 1] = k end end
+    local missing, count = {}, 0
+    for k, ok in pairs(events) do
+      if ok then count = count + 1 else missing[#missing + 1] = k end
+    end
     table.sort(missing)
-    log("loaded", { registered = events, unregistered = missing })
+    log("loaded", { events = count, unregistered = missing }, true)
+    if db().chat then print("|cff66ccffAHLP:|r logging " .. count .. " events, /ahlprobe chat on|off") end
     return
   elseif e == "PLAYER_MONEY" then
     onMoney()
@@ -479,10 +566,23 @@ f:SetScript("OnEvent", function(_, e, ...)
     return
   end
 
-  local d = { args = pack(...), secret = secretMask(...) }
   if e:find("^UNIT_SPELLCAST_") then
-    d.spellID = spellOf(e, ...)
-  elseif e == "OWNED_AUCTIONS_UPDATED" then
+    -- Profession casts only: SENT decides (and snapshots the bags); START and SUCCEEDED follow it.
+    local spellID = spellOf(e, ...)
+    if not spellID then return end
+    if e == "UNIT_SPELLCAST_SENT" then
+      if not isProfessionCast(spellID) then casts[spellID] = nil; return end
+      castSent(spellID)
+    elseif not casts[spellID] then
+      return
+    end
+    log(e, { args = pack(...), secret = secretMask(...), spellID = spellID })
+    if e == "UNIT_SPELLCAST_SUCCEEDED" then castDone(spellID) end
+    return
+  end
+
+  local d = { args = pack(...), secret = secretMask(...) }
+  if e == "OWNED_AUCTIONS_UPDATED" then
     pcall(function() d.owned = C_AuctionHouse.GetNumOwnedAuctions() end)
   elseif e == "GUILDBANK_UPDATE_MONEY" or e == "GUILDBANKFRAME_OPENED" then
     d.guildMoney = try(GetGuildBankMoney)
@@ -491,10 +591,6 @@ f:SetScript("OnEvent", function(_, e, ...)
 
   if e == "LOOT_OPENED" then
     lootProbe()
-  elseif e == "UNIT_SPELLCAST_SENT" and d.spellID then
-    castSent(d.spellID)
-  elseif e == "UNIT_SPELLCAST_SUCCEEDED" and d.spellID then
-    castDone(d.spellID)
   elseif e == "AUCTION_HOUSE_SHOW" then
     ahShowProbe()
   elseif e == "OWNED_AUCTIONS_UPDATED" and lastPost and time() - lastPost.t < 15 then
@@ -514,6 +610,7 @@ local topics = {
   guildbank = guildBankProbe,
   loot = lootProbe,
   played = function() if RequestTimePlayed then RequestTimePlayed() else print("AHLP: no RequestTimePlayed") end end,
+  tradeskill = tradeskillProbe,
 }
 local ALL = { "api", "rules", "zone", "mastercraft", "guildbank", "owned", "mail" }
 
@@ -524,12 +621,19 @@ end
 
 SLASH_AHLPROBE1 = "/ahlprobe"
 SlashCmdList.AHLPROBE = function(msg)
-  msg = (msg or ""):lower():match("^%s*(%S*)")
-  if msg == "all" then
+  local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(%S*)")
+  if cmd == "all" then
     for _, t in ipairs(ALL) do runTopic(t) end
-  elseif topics[msg] then
-    runTopic(msg)
-  elseif msg == "events" then
+  elseif topics[cmd] then
+    runTopic(cmd)
+  elseif cmd == "chat" then
+    if arg == "on" or arg == "off" then
+      db().chat = arg == "on"
+      print("AHLP: chat echo " .. arg)
+    else
+      print("AHLP: chat echo is " .. (db().chat and "on" or "off") .. " (/ahlprobe chat on|off)")
+    end
+  elseif cmd == "events" then
     local on, off = {}, {}
     for k, ok in pairs(events) do
       local list = ok and on or off
@@ -538,15 +642,15 @@ SlashCmdList.AHLPROBE = function(msg)
     table.sort(on); table.sort(off)
     print("AHLP registered: " .. table.concat(on, " "))
     print("AHLP not available: " .. table.concat(off, " "))
-  elseif msg == "dump" then
+  elseif cmd == "dump" then
     local l = db().log
     for i = math.max(1, #l - 19), #l do
       print(i, date("%H:%M:%S", l[i].t), l[i].kind, short(l[i].data))
     end
-  elseif msg == "clear" then
+  elseif cmd == "clear" then
     db().log = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | events | dump | clear")
+    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | events | dump | clear | chat on|off")
   end
 end
