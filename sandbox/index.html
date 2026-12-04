@@ -77,6 +77,13 @@ const mockups = [
     done: true,
     chosen: 'Plan page as mocked (Invest amount, Quick / Week, ranked buys, restocks and crafts); chores as option A, a To do line on the Ledger tools card. 2026-12-03, AHL-105.',
   },
+  {
+    slug: 'goblin-ring',
+    created: '2026-12-04',
+    title: 'Goblinomics ring colour + one-time "click me" hint',
+    desc: 'The ring tint does not show in game. Five ways to make the medallion (and border) change colour with the mode, Off vs On: bright gold, gold glow, goblin green, ring + window border, inner rim. Plus a one-time "click me for Goblinator mode" pointer in two styles (help tip, arrow text).',
+    tags: ['ui', 'goblinomics', 'for approval'],
+  },
 ];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 document.getElementById('cards').innerHTML = mockups.map(m => `

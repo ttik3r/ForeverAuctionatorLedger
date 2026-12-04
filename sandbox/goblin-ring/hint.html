@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Goblinomics: one-time "click me" hint</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="ring.css">
+<style>.grid { grid-template-columns: repeat(auto-fill, minmax(540px, 1fr)); }</style>
+</head>
+<body>
+<div class="top">
+  <a class="back" href="./">&larr; goblin-ring</a>
+  <h1>One-time hint: click me</h1>
+  <div class="tools">
+    <label>Ring <select id="ring"><option value="a">A gold</option><option value="b">B glow</option><option value="c">C green</option><option value="d">D ring + border</option><option value="e">E inner rim</option><option value="0">0 today</option></select></label>
+    <label>Mode name <select id="word"><option>Goblinator</option><option>Goblinomics</option></select></label>
+    <button type="button" id="reset">Reset (first run again)</button>
+  </div>
+</div>
+<div class="intro">
+  <p>The hint shows the first time the window opens, next to the medallion. <b>Click the medallion</b> (or the hint itself) and Goblinomics turns on and the hint is gone for good. The <b>x</b> on H1 dismisses it without switching. The "seen" flag is kept per card here (localStorage, like a saved flag in AHLEDGER_DB), so reload and it stays gone; <b>Reset</b> brings it back.</p>
+</div>
+<div class="grid" id="grid"></div>
+<script src="ring.js"></script>
+<script>
+const H = [
+  { id: 'tip', name: 'H1: Help tip', desc: 'The client\'s tutorial pointer: black box, glowing gold edge, arrow at the medallion, a close x. Looks like a native WoW tip, so it reads as "the game is showing you something", and it can be closed without switching.',
+    how: '<b>How:</b> the client\'s <code>HelpTip</code> (right edge, close button) where the client has it, else our own frame in the same look.',
+    text: w => `Click me for ${w} mode` },
+  { id: 'text', name: 'H2: Arrow text', desc: 'Just the words, in gold game font with a black outline, nudging toward the medallion. Lighter and more playful; nothing to close, it goes when the medallion is clicked.',
+    how: '<b>How:</b> one FontString on the window\'s top layer, a 1.4 s left/right nudge (static with reduced motion).',
+    text: w => `<--- click me for ${w} mode` },
+];
+const KEY = id => `gob-ring-hint-${id}`;
+const grid = document.getElementById('grid'), ring = document.getElementById('ring'), word = document.getElementById('word');
+function build() {
+  grid.textContent = '';
+  for (const h of H) {
+    const c = document.createElement('section');
+    c.className = 'card';
+    c.innerHTML = `<h2><span class="k">${h.id === 'tip' ? 'H1' : 'H2'}</span>${h.name.slice(4)}<span class="state"></span></h2><div class="pair" style="grid-template-columns:1fr"></div><p>${h.desc}</p><p class="how">${h.how}</p>`;
+    const s = scene(ring.value, false, { wide: true });
+    const tip = document.createElement('div');
+    tip.className = `hint ${h.id}` + (localStorage.getItem(KEY(h.id)) ? ' gone' : '');
+    tip.setAttribute('role', 'button');
+    tip.tabIndex = 0;
+    tip.textContent = h.text(word.value);
+    if (h.id === 'tip') {
+      const x = document.createElement('button');
+      x.type = 'button'; x.className = 'x'; x.textContent = 'x'; x.setAttribute('aria-label', 'Dismiss');
+      x.onclick = e => { e.stopPropagation(); dismiss(); };
+      tip.appendChild(x);
+    }
+    const med = s.querySelector('.med'), state = c.querySelector('.state');
+    const dismiss = () => { tip.classList.add('gone'); localStorage.setItem(KEY(h.id), '1'); show(); };
+    const show = () => {
+      const on = med.classList.contains('on'), seen = !!localStorage.getItem(KEY(h.id));
+      state.textContent = `Goblinomics ${on ? 'on' : 'off'} · hint ${seen ? 'seen, never again' : 'showing'}`;
+      state.classList.toggle('on', on);
+    };
+    med.addEventListener('click', () => { if (!tip.classList.contains('gone')) dismiss(); else show(); });
+    tip.onclick = () => med.click();
+    tip.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); med.click(); } };
+    s.appendChild(tip);
+    c.querySelector('.pair').appendChild(s);
+    grid.appendChild(c);
+    show();
+  }
+}
+ring.onchange = word.onchange = build;
+document.getElementById('reset').onclick = () => { H.forEach(h => localStorage.removeItem(KEY(h.id))); build(); };
+build();
+</script>
+</body>
+</html>

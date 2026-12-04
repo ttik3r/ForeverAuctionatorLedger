@@ -979,7 +979,9 @@ end
 --   flow = S.Flow(host, { gap = 4, rowGap = 4, maxLines = 2, moreLabel = "More" })
 --   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Home", selected = fn() -> bool
 --                         (a radio entry in the menu) , pick = fn() (the menu entry's action), order = number (optional:
---                         the menu lists entries by it, folded and extra together) }
+--                         the menu lists entries by it, folded and extra together), lead = number (optional: extra gap
+--                         before the button when it is not first on its line, to set a different kind of button apart),
+--                         rule = texture (optional: a divider centred in that gap, shown only while the gap is) }
 --   flow:Fit(width, o)    lays the buttons out from the host's top left (o.x, o.y; o.align = "right" to end at the
 --                         right edge) and returns the height used. Buttons that do not fit wrap onto the next line, up
 --                         to maxLines; what does not fit even then folds into the flow.more button, whose menu lists
@@ -1044,14 +1046,14 @@ function S.Flow(host, opts)
       for i, it in ipairs(items) do
         local w = it.b:GetWidth()
         local n = #lines + 1
-        if x + (#cur > 0 and gap or 0) + w > limit(n) then
+        if x + (#cur > 0 and gap + (it.lead or 0) or 0) + w > limit(n) then
           if #cur > 0 and n < maxLines then
             lines[n] = cur
             cur, x, n = {}, 0, n + 1
           end
-          if x + w > limit(n) then hiddenFrom = i; break end -- not even alone on a fresh line, or no line left: fold
+          if x + (#cur > 0 and gap + (it.lead or 0) or 0) + w > limit(n) then hiddenFrom = i; break end -- not even alone on a fresh line, or no line left: fold
         end
-        x = x + (#cur > 0 and gap or 0) + w
+        x = x + (#cur > 0 and gap + (it.lead or 0) or 0) + w
         cur[#cur + 1] = it
       end
       if #cur > 0 or hiddenFrom then lines[#lines + 1] = cur end -- an empty last line still carries the More button
@@ -1080,7 +1082,7 @@ function S.Flow(host, opts)
     for n, line in ipairs(lines) do
       local y = oy + (n - 1) * (rowH + rowGap)
       local lineW = 0
-      for _, it in ipairs(line) do lineW = lineW + it.b:GetWidth() + gap end
+      for k, it in ipairs(line) do lineW = lineW + it.b:GetWidth() + gap + (k > 1 and it.lead or 0) end
       if showMore and n == #lines then lineW = lineW + moreW + gap end
       lineW = math.max(0, lineW - gap)
       local x = o.align == "right" and (ox + math.max(0, width - lineW)) or ox
@@ -1090,7 +1092,15 @@ function S.Flow(host, opts)
         b:SetPoint("TOPLEFT", host, "TOPLEFT", x, -(y + math.floor((rowH - b:GetHeight()) / 2)))
         x = x + b:GetWidth() + gap
       end
-      for _, it in ipairs(line) do put(it.b) end
+      for k, it in ipairs(line) do
+        if k > 1 then x = x + (it.lead or 0) end
+        put(it.b)
+        if it.rule then
+          it.rule:ClearAllPoints()
+          it.rule:SetPoint("CENTER", it.b, "LEFT", -(gap + (it.lead or 0)) / 2, 0)
+          it.rule:SetShown(k > 1)
+        end
+      end
       if showMore and n == #lines then put(more) end
     end
     self.lines = #lines
