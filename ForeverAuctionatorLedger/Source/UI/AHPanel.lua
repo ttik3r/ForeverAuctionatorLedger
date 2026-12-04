@@ -14,8 +14,11 @@
 -- Goblinomics mode adds a tab per Goldmaking tool (UI.GOLD_MODES, each with its module on): Plan, Sniper, Restock,
 -- Crafts, Disenchant and Vendor list the rows of the window's Goldmaking page (UI.sniperPage, built hidden when
 -- needed), with a button that puts them on the tool's Auctionator shopping list (Sniper and Plan also get Scan).
--- Row clicks: search the item on the AH (Auctionator's Shopping tab; a craft searches its materials), shift-click
--- puts it on the tab's shopping list, ctrl-click opens it in the window (Market).
+-- Row clicks: search the item on the AH (Auctionator's Shopping tab; a craft searches its materials; an expired or
+-- cancelled posting or an Undercut auction with the item in the bags goes to Auctionator's Selling tab instead, Alt-click
+-- searches), shift-click puts it on the tab's shopping list, ctrl-click opens it in the window (Market). The Bags tab's
+-- click puts the item up for sale (UI/BagsList.lua). The panel is for buying, selling and shopping lists; the window is
+-- always the secondary action.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -151,16 +154,35 @@ local function addToList(e)
     e.specs and string.format("%d materials of %s", n, name or "?") or (name or "?"), list))
 end
 
--- Click: search the row's item (a craft: its materials) on the AH; without Auctionator's search, the window.
+-- Sell-side rows: an expired or cancelled posting on Recent, an Undercut auction. Their item is wanted back on the AH, so
+-- while some of it is in the bags a click puts it up for sale (Auctionator's Selling tab) instead of searching.
+local function sellsOnClick(e)
+  if not e.itemID then return false end
+  if not (tab == "undercut" or (tab == "recent" and (e.kind == "expired" or e.kind == "cancelled"))) then return false end
+  return A.History.InBags(e.itemID)
+end
+
+-- Click: a sell-side row with the item in the bags puts it up for sale (Alt-click: search instead); every other row searches
+-- the item (a craft: its materials) on the AH. Shift-click: the shopping list; Ctrl-click: the Ledger window. A click that
+-- cannot do its job says why in the chat; it never opens the window.
 local function rowClick(self)
   local e = self.e
   if not e then return end
-  local function open() if e.itemID then UI.OpenItem(e.itemID) else UI.OpenPage("activity") end end
-  if IsControlKeyDown and IsControlKeyDown() then return open() end
+  if IsControlKeyDown and IsControlKeyDown() then
+    if e.itemID then UI.OpenItem(e.itemID) else UI.OpenPage("activity") end
+    return
+  end
   if IsShiftKeyDown and IsShiftKeyDown() then return addToList(e) end
+  if not (IsAltKeyDown and IsAltKeyDown()) and sellsOnClick(e) then
+    local ok, why = A.History.SellItem(e.itemID)
+    if not ok then A.Print("can't put it up for sale: " .. tostring(why)) end
+    return
+  end
   local name = nameOf(e)
   local names = e.search or (name and { name })
-  if not (names and #names > 0 and A.History.SearchExact(names)) then open() end
+  if not (names and #names > 0) then return A.Print("nothing to search for yet: the item name is not loaded") end
+  local ok, why = A.History.SearchExact(names)
+  if not ok then A.Print("can't search the Auction House: " .. tostring(why)) end
 end
 
 local function rowEnter(self)
@@ -169,7 +191,13 @@ local function rowEnter(self)
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
   local shown = e.link and pcall(GameTooltip.SetHyperlink, GameTooltip, e.link)
   if not shown then GameTooltip:SetText(nameOf(e) or "?") end
-  GameTooltip:AddLine(e.search and "Click: search the Auction House for its materials" or "Click: search the Auction House", 0.7, 0.7, 0.7)
+  local search = e.search and "search the Auction House for its materials" or "search the Auction House"
+  if sellsOnClick(e) then
+    GameTooltip:AddLine("Click: put it up for sale in Auctionator", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Alt-click: " .. search, 0.7, 0.7, 0.7)
+  else
+    GameTooltip:AddLine("Click: " .. search, 0.7, 0.7, 0.7)
+  end
   if e.specs or e.spec or not TOOLS[tab] then
     GameTooltip:AddLine("Shift-click: add " .. (e.specs and "its missing materials" or "it") .. " to the shopping list \"" .. listOf() .. "\"", 0.7, 0.7, 0.7)
   end
