@@ -278,9 +278,11 @@ local function signature(specs)
 end
 
 -- Bring "AHLedger Crafts" up to date in place: needed reagents get their count, the rest are removed.
--- Skipped when nothing changed since the last push (force pushes anyway). Returns items, err, stats,
--- skipped (reagents whose name the client has not loaded yet).
-function CS.Refresh(force)
+-- Skipped when nothing changed since the last push (force pushes anyway). background: a push the player did
+-- not ask for, which never creates the list while the AH is open (H.UpdateShoppingList opts.background); it
+-- returns nil, H.WAIT_AH then and runs again when the AH closes. Returns items, err, stats, skipped (reagents
+-- whose name the client has not loaded yet).
+function CS.Refresh(force, background)
   if not (A.DB and A.DB.ready) then return nil, "not ready" end
   if not A.Modules.On("crafts") then return nil, "Crafts is off" end
   local db, st = A.DB.Get(), CS.state
@@ -293,19 +295,20 @@ function CS.Refresh(force)
   if not force and sig == st.lastSig then return #specs, nil, nil, skipped end
   local H = A.History
   if not H.CanCreateShoppingList() then return nil, "Auctionator shopping lists are not available" end
-  local n, err, stats = H.UpdateShoppingList(CS.LIST_NAME, specs, { remove = true })
+  local n, err, stats = H.UpdateShoppingList(CS.LIST_NAME, specs, { remove = true, background = background })
   if n then st.lastSig = sig end
   st.last = { t = time(), n = n, err = err, stats = stats, skipped = skipped }
   return n, err, stats, skipped
 end
 
--- Debounced refresh: one push CS.DEBOUNCE seconds after the last trigger. The Crafts module (A.Modules) off: no push.
+-- Debounced background refresh: one push CS.DEBOUNCE seconds after the last trigger. The Crafts module
+-- (A.Modules) off: no push.
 function CS.Schedule()
   if not A.Modules.On("crafts") then return end
   local st = CS.state
   st.gen = st.gen + 1
   local g = st.gen
-  CS.after(CS.DEBOUNCE, function() if g == st.gen then pcall(CS.Refresh) end end)
+  CS.after(CS.DEBOUNCE, function() if g == st.gen then pcall(CS.Refresh, false, true) end end)
 end
 
 -- ## Slash commands ---------------------------------------------------------------------------------------
@@ -393,8 +396,8 @@ function CS.SlashList(arg)
     (skipped or 0) > 0 and string.format(" (%d names still loading)", skipped) or ""))
 end
 
--- ## Triggers: record changes (sales, target edits) and inventory snapshots ------------------------------
+-- ## Triggers: record changes (sales, target edits), inventory snapshots, the AH closing (a waiting push) ---
 A.Data.Subscribe(function() if A.DB.ready then CS.Schedule() end end)
-for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "BANKFRAME_CLOSED", "MAIL_CLOSED" }) do
+for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "BANKFRAME_CLOSED", "MAIL_CLOSED", "AUCTION_HOUSE_CLOSED" }) do
   A.Events.Register(ev, function() if A.DB.ready then CS.Schedule() end end)
 end

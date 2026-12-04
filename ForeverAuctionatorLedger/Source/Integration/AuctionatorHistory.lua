@@ -401,6 +401,15 @@ function H.CanRemoveShoppingListItem()
   return ok and v == true
 end
 
+-- Is the Auction House window open?
+local function ahOpen()
+  local ok, v = pcall(function() return AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
+  return ok and v == true
+end
+
+-- UpdateShoppingList's reason when a background push waits for the Auction House to close.
+H.WAIT_AH = "waiting for the Auction House to close"
+
 -- Brings the named list up to date in place: an entry for the same item gets its search string altered
 -- (new max price and quantity); entries for items no longer wanted are reused for new items; the list
 -- is created only when it does not exist yet or the alter API is missing. The API has no "add entry"
@@ -408,11 +417,15 @@ end
 -- (when DeleteShoppingList exists), else the extra items are counted in `skipped`.
 -- opts.remove: entries no longer wanted are deleted (DeleteShoppingListItem, when it exists) instead of
 -- left alone, and an empty specs list empties the list.
+-- opts.background: a push the player did not ask for. While the Auction House is open it never creates or
+-- recreates the list: Auctionator's Shopping tab opens and searches every list CreateShoppingList makes,
+-- replacing what the player is looking at. It changes nothing then and returns nil, H.WAIT_AH.
 -- specs as CreateShoppingList. Returns count of wanted items, nil, { altered, reused, created, left,
 -- removed, skipped, recreated } (left = old entries no longer wanted, neither reused nor removed), or nil
 -- and a reason.
 function H.UpdateShoppingList(listName, specs, opts)
   local remove = type(opts) == "table" and opts.remove
+  local background = type(opts) == "table" and opts.background
   local strings, terms = {}, {}
   for _, spec in ipairs(specs) do
     local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
@@ -426,29 +439,41 @@ function H.UpdateShoppingList(listName, specs, opts)
   end
   if not existing then
     if #strings == 0 then return 0, nil, { altered = 0, reused = 0, created = 0, left = 0, removed = 0, skipped = 0 } end
+    if background and ahOpen() then return nil, H.WAIT_AH end
     local n, err = H.CreateShoppingList(listName, specs)
     if not n then return nil, err end
     return n, nil, { altered = 0, reused = 0, created = n, left = 0, removed = 0, skipped = 0 }
   end
-  local stats = { altered = 0, reused = 0, created = 0, left = 0, removed = 0, skipped = 0 }
-  local byTerm, used = {}, {}
+  -- Plan first: each wanted item keeps its own entry (match) or takes a free one; too few free entries means
+  -- the list is recreated, before anything is altered.
+  local byTerm, used, match, pending = {}, {}, {}, {}
   for i, old in ipairs(existing) do
     local t = termOf(old)
     if t and not byTerm[t] then byTerm[t] = i end
   end
+  for k, str in ipairs(strings) do
+    local i = terms[k] and byTerm[terms[k]]
+    if i and not used[i] then used[i] = true; match[k] = i else pending[#pending + 1] = str end
+  end
+  local free = 0
+  for i in ipairs(existing) do if not used[i] then free = free + 1 end end
+  if #pending > free and type(Auctionator.API.v1.DeleteShoppingList) == "function" then
+    if background and ahOpen() then return nil, H.WAIT_AH end
+    local ok = pcall(function() Auctionator.API.v1.DeleteShoppingList(CALLER, listName) end)
+    if ok then
+      local n, err = H.CreateShoppingList(listName, specs)
+      if not n then return nil, err end
+      return n, nil, { altered = 0, reused = 0, created = n, left = 0, skipped = 0, recreated = true }
+    end
+  end
+  local stats = { altered = 0, reused = 0, created = 0, left = 0, removed = 0, skipped = 0 }
   local function alter(i, new)
     local ok = pcall(function() Auctionator.API.v1.AlterShoppingListItem(CALLER, listName, existing[i], new) end)
     return ok
   end
-  local pending = {}
   for k, str in ipairs(strings) do
-    local i = terms[k] and byTerm[terms[k]]
-    if i and not used[i] then
-      used[i] = true
-      if existing[i] ~= str and alter(i, str) then stats.altered = stats.altered + 1 end
-    else
-      pending[#pending + 1] = str
-    end
+    local i = match[k]
+    if i and existing[i] ~= str and alter(i, str) then stats.altered = stats.altered + 1 end
   end
   local slot = 1
   for _, str in ipairs(pending) do
@@ -458,14 +483,6 @@ function H.UpdateShoppingList(listName, specs, opts)
       if alter(slot, str) then stats.reused = stats.reused + 1 end
     else
       stats.skipped = stats.skipped + 1
-    end
-  end
-  if stats.skipped > 0 then
-    local ok = pcall(function() Auctionator.API.v1.DeleteShoppingList(CALLER, listName) end)
-    if ok then
-      local n, err = H.CreateShoppingList(listName, specs)
-      if not n then return nil, err end
-      return n, nil, { altered = 0, reused = 0, created = n, left = 0, skipped = 0, recreated = true }
     end
   end
   local canRemove = remove and H.CanRemoveShoppingListItem()
