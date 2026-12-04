@@ -1587,6 +1587,29 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.trendVol, "always", "config default always")
   eq(T.Config({ tooltip = { period = "all" } }).period, "all", "config keeps valid period")
 
+  -- hide the vendor sell price
+  eq(T.Config({}).hideSellPrice, false, "sell price shown by default")
+  eq(T.Config({ tooltip = { hideSellPrice = true } }).hideSellPrice, true, "config keeps hide sell price")
+  do
+    local function fs(t) return { t = t, GetObjectType = function() return "FontString" end,
+      GetText = function(s) return s.t end, SetText = function(s, v) s.t = v end } end
+    local name, price, secret = fs("Bruiseweed"), fs("Sell Price: 12s"), fs("Sell Price: secret")
+    local shown = { true, true }
+    for i, prefix in ipairs({ "Sell Price:", "Repair Cost:" }) do
+      _G["TipMoneyFrame" .. i] = { IsShown = function() return shown[i] end, Hide = function() shown[i] = false end }
+      _G["TipMoneyFrame" .. i .. "PrefixText"] = fs(prefix)
+    end
+    local tip = { shownMoneyFrames = 2, GetName = function() return "Tip" end,
+      GetRegions = function() return name, price, secret, { GetObjectType = function() return "Texture" end } end }
+    issecretvalue = function(v) return v == "Sell Price: secret" end
+    eq(T.StripSellPrice(tip), 2, "sell price text line and money frame removed")
+    issecretvalue = nil
+    eq(name.t, "Bruiseweed", "other tooltip lines kept"); eq(price.t, "", "sell price text blanked")
+    eq(secret.t, "Sell Price: secret", "secret text left alone")
+    eq(shown[1], false, "sell price money frame hidden"); eq(shown[2], true, "other money frame kept")
+    for i = 1, 2 do _G["TipMoneyFrame" .. i] = nil; _G["TipMoneyFrame" .. i .. "PrefixText"] = nil end
+  end
+
   -- ignored characters
   fresh(); db = AHLEDGER_DB
   db.sales[1] = { id = 1, t = NOW - 5, qty = 1, gross = 10, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
