@@ -60,6 +60,22 @@ return function(A, eq, fresh, NOW)
   eq(st.left, 1, "unwanted entry left alone"); eq(#lists.L, 2, "list keeps its entries")
   n, err, st = H.UpdateShoppingList("L", { spec("C", 5, 1), spec("D", 5, 1), spec("E", 5, 1) })
   eq(st.recreated, true, "more items than entries: recreated through delete"); eq(calls.delete, 1, "delete used"); eq(#lists.L, 3, "all items present")
+  -- a background push with the AH open never creates or recreates the list (Auctionator would open and search it)
+  local oldAH = AuctionHouseFrame
+  AuctionHouseFrame = { IsShown = function() return true end }
+  local before = { create = calls.create, alter = calls.alter, delete = calls.delete }
+  local bg = { background = true }
+  n, err = H.UpdateShoppingList("New", { spec("A", 1, 1) }, bg)
+  eq(n, nil, "AH open: no new list"); eq(err, H.WAIT_AH, "AH open: waits for it to close"); eq(lists.New, nil, "nothing created")
+  n, err = H.UpdateShoppingList("L", { spec("C", 5, 1), spec("D", 6, 1), spec("E", 5, 1), spec("F", 5, 1) }, bg)
+  eq(err, H.WAIT_AH, "AH open: no recreate"); eq(lists.L[2], '"D";;5;1', "nothing altered before the wait")
+  eq(calls.create + calls.alter + calls.delete, before.create + before.alter + before.delete, "no list calls while waiting")
+  n, err, st = H.UpdateShoppingList("L", { spec("C", 5, 1), spec("D", 6, 1), spec("E", 5, 1) }, bg)
+  eq(n, 3, "AH open: an in-place update still goes through"); eq(st.altered, 1, "D altered"); eq(lists.L[2], '"D";;6;1', "D updated")
+  AuctionHouseFrame = { IsShown = function() return false end }
+  n, err, st = H.UpdateShoppingList("New", { spec("A", 1, 1) }, bg)
+  eq(n, 1, "AH closed: the background push creates the list"); eq(st.created, 1, "created stat")
+  AuctionHouseFrame = oldAH
   api.AlterShoppingListItem = nil
   eq(H.CanAlterShoppingList(), false, "alter API missing detected")
   n, err, st = H.UpdateShoppingList("L2", { spec("A", 1, 1) })
