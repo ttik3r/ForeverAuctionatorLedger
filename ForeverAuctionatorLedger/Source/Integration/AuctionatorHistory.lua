@@ -270,6 +270,18 @@ function H.CanCreateShoppingList()
   return ok and v == true
 end
 
+-- Searches the AH for the items by exact name on Auctionator's Shopping tab (MultiSearchExact; the AH must be
+-- open). Returns true, or nil and a reason.
+function H.SearchExact(names)
+  local ok, err = pcall(function()
+    local fn = Auctionator.API.v1.MultiSearchExact
+    if type(fn) ~= "function" then error("Auctionator search is not available") end
+    fn(CALLER, names)
+  end)
+  if not ok then return nil, tostring(err) end
+  return true
+end
+
 -- Search term of a shopping list entry (the quoted or bare first field), lower case, or nil.
 local function termOf(str)
   if type(str) ~= "string" then return nil end
