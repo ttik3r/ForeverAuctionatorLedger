@@ -268,7 +268,7 @@ function UI.CreateStatsPage(parent, ctx)
   end
 
   -- Extra sections (Overview, Time to sell, Timing, Vs market, Fees, Categories, Characters, Items per day).
-  local function openMarketItem(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. (d.itemName or d.name))) end
+  local function openMarketItem(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. (d.itemName or d.name))) end
   UI.BuildStatsExtra(page, ctx, section, { tint = tint, inn = inn, out = out, dash = dash, plural = plural, duration = duration,
     rateColor = rateColor, span = span, separator = separator, subheading = subheading, openMarket = openMarketItem })
 
@@ -848,7 +848,7 @@ function UI.CreateStatsPage(parent, ctx)
     { key = "profit", title = "Profit", width = 70, align = "RIGHT", text = profit },
     { key = "profitPct", title = "Profit %", width = 48, align = "RIGHT", text = profitPct },
   }
-  local function openMarket(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
+  local function openMarket(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
   local ilist = UI.CreateList(its, icols, { sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
     onItemOpen = openMarket,
     onClick = function(d, button)

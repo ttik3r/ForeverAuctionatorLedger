@@ -66,6 +66,7 @@ local USES_FILTERS = { ledger = true, plan = true, restock = true, crafts = true
 -- opts.onTitle(text): called with the title for the current page. opts.placeMode(check): takes the Goblinomics
 -- switch out of the nav and places it (re-parenting is up to the caller). opts.placeGear(gear): the caller docks the
 -- cog in its title bar; the view parents it to its parent. Without it the cog stays at the right of the nav.
+-- opts.onPage(key): called after every page switch.
 function UI.CreateLedgerView(parent, opts)
   opts = opts or {}
   S.Activate()
@@ -422,6 +423,7 @@ function UI.CreateLedgerView(parent, opts)
       if not A.Mode.Pro() then self.accounting = key end -- where leaving Goblinomics goes back to
     end
     self.page = key
+    if opts.onPage then opts.onPage(key) end
     for k, page in pairs(self.pages) do page.frame:SetShown(k == key) end
     for k, tab in pairs(self.tabs) do tab:SetSelected(k == key) end
     gear:SetSelected(key == "settings")
