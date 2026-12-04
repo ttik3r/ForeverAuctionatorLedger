@@ -4,22 +4,18 @@
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
+local C = S.C
 
 local dialog
 
 local KINDS = { { key = "sale", label = "Sale" }, { key = "purchase", label = "Purchase" }, { key = "other", label = "Other" } }
 
 local function build()
-  local ok, d = pcall(CreateFrame, "Frame", "AHLedgerEntryFrame", UIParent, "BasicFrameTemplateWithInset")
-  if not ok then d = CreateFrame("Frame", "AHLedgerEntryFrame", UIParent) end
-  d:SetSize(380, 236)
-  d:SetPoint("CENTER")
-  d:SetFrameStrata("FULLSCREEN_DIALOG")
-  d:EnableMouse(true)
+  local d = S.Dialog("AHLedgerEntryFrame", 380, 236, "Add entry")
   d.kind = "sale"
 
   local function label(text, y)
-    local fs = d:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    local fs = S.Text(d, S.FONT_SMALL, "LEFT", C.muted)
     fs:SetPoint("TOPLEFT", d, "TOPLEFT", 16, y)
     fs:SetText(text)
     return fs
@@ -47,10 +43,10 @@ local function build()
   d.gold = S.SearchBox(d, "12g 5s")
   d.gold:SetPoint("TOPLEFT", d, "TOPLEFT", 132, -144)
   d.gold:SetWidth(232)
-  d.status = d:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  d.status = S.Text(d, S.FONT_SMALL, "LEFT")
+  d.status:SetWordWrap(true)
   d.status:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 16, 44)
   d.status:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 44)
-  d.status:SetJustifyH("LEFT")
   d.ok = S.ActionButton(d, "Save", 90, 22, function() d:Submit() end)
   d.ok:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 14)
   d.cancel = S.Button(d, "Cancel", 90, 22, function() d:Hide() end)
@@ -91,7 +87,6 @@ local function build()
     self:Hide()
   end
 
-  table.insert(UISpecialFrames, "AHLedgerEntryFrame")
   return d
 end
 
@@ -102,12 +97,7 @@ function UI.ShowEntryDialog(recordId)
   local d = dialog
   d.status:SetText("")
   d.editId = nil
-  local title = recordId and "Edit entry" or "Add entry"
-  if d.SetTitle then d:SetTitle(title)
-  else
-    local t = d.TitleText or (d.TitleContainer and d.TitleContainer.TitleText)
-    if t then t:SetText(title) end
-  end
+  d:SetTitle(recordId and "Edit entry" or "Add entry")
   if recordId then
     local e = A.Manual.Editable(A.DB.Get(), recordId)
     if not e then return end

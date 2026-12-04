@@ -74,6 +74,7 @@ function Texture:SetTexCoord(a, b, c, d, ...)
   self._tc = select("#", ...) == 0 and type(a) == "number" and type(d) == "number" and { a, b, c, d } or nil -- left, right, top, bottom
   PG.touch()
 end
+function Texture:GetDrawLayer() return self._layer, self._sub or 0 end
 function Texture:SetBlendMode(m) self._add = (m == "ADD"); PG.touch() end
 function Texture:GetVertexColor() local c = self._vc or { 1, 1, 1, 1 }; return c[1], c[2], c[3], c[4] end
 function Texture:SetGradient(dir, lo, hi)
@@ -314,6 +315,12 @@ function ScrollBox:_total() return (self._dp and self._dp:GetSize() or 0) * (sel
 function ScrollBox:_maxOff() return math.max(0, self:_total() - self:GetHeight()) end
 function ScrollBox:GetScrollPercentage() local m = self:_maxOff(); return m > 0 and self._off / m or 0 end
 function ScrollBox:SetScrollPercentage(p) self._off = math.max(0, math.min(1, p)) * self:_maxOff(); self:_sync() end
+function ScrollBox:ScrollToElementDataIndex(i)
+  local ext = self._view and self._view._extent or 20
+  local top, bottom = (i - 1) * ext, i * ext
+  if top < self._off then self._off = top elseif bottom > self._off + self:GetHeight() then self._off = bottom - self:GetHeight() end
+  self:_sync()
+end
 function ScrollBox:ScrollToBegin() self._off = 0; self:_sync() end
 function ScrollBox:ScrollToEnd() self._off = self:_maxOff(); self:_sync() end
 function ScrollBox:HasScrollableExtent() return self:_maxOff() > 0 end
@@ -390,8 +397,18 @@ local Dropdown = PG.mkclass("DropdownButton", Button)
 function Dropdown:SetupMenu(gen) self._gen = gen; self:GenerateMenu() end
 function Dropdown:_build()
   local entries = {}
+  -- An entry can hold sub entries (root:CreateButton("Move to group"):CreateRadio(...)); the mock lists them
+  -- flat, right after their parent, which is marked as a submenu.
+  local function mk(kind, text, isSel, setSel, data)
+    local e = { kind = kind, text = text, isSel = isSel, set = setSel, data = data, kids = {} }
+    local function kid(k) return function(_, t, a, b, d) local c = mk(k, t, a, b, d); e.kids[#e.kids + 1] = c; return c end end
+    e.CreateRadio, e.CreateCheckbox, e.CreateButton = kid("radio"), kid("check"), kid("button")
+    e.CreateTitle = function(_, t) local c = mk("title", t); e.kids[#e.kids + 1] = c; return c end
+    e.CreateDivider = function() e.kids[#e.kids + 1] = mk("divider") end
+    return e
+  end
   local root = {}
-  local function add(kind, text, isSel, setSel, data) entries[#entries + 1] = { kind = kind, text = text, isSel = isSel, set = setSel, data = data }; return entries[#entries] end
+  local function add(...) local e = mk(...); entries[#entries + 1] = e; return e end
   function root:CreateRadio(text, isSel, setSel, data) return add("radio", text, isSel, setSel, data) end
   function root:CreateCheckbox(text, isSel, setSel, data) return add("check", text, isSel, setSel, data) end
   function root:CreateButton(text, fn) return add("button", text, nil, fn) end
@@ -399,7 +416,16 @@ function Dropdown:_build()
   function root:CreateDivider() add("divider") end
   function root:SetScrollMode() end
   if self._gen then PG.safecall(self._gen, self, root) end
-  return entries
+  local flat = {}
+  local function walk(list)
+    for _, e in ipairs(list) do
+      if #e.kids > 0 then e.submenu = true end
+      flat[#flat + 1] = e
+      walk(e.kids)
+    end
+  end
+  walk(entries)
+  return flat
 end
 function Dropdown:GenerateMenu()
   local label
@@ -443,7 +469,7 @@ function PG.openMenu(owner, entries, afterPick)
     r:SetPoint("TOPLEFT", m, "TOPLEFT", 3, -3 - (i - 1) * rowH); r:SetPoint("TOPRIGHT", m, "TOPRIGHT", -3, -3 - (i - 1) * rowH)
     r.txt:SetText(e.kind == "divider" and "------------" or (e.text or ""))
     local sel = e.isSel and e.isSel(e.data)
-    r.mark:SetText(sel and (e.kind == "radio" and "\226\151\143" or "x") or "")
+    r.mark:SetText(e.submenu and ">" or (sel and (e.kind == "radio" and "\226\151\143" or "x") or ""))
     r.txt:SetFontObject(e.kind == "title" and "GameFontNormal" or "GameFontHighlight")
     r:SetScript("OnClick", function()
       PG.closeMenu()
@@ -453,10 +479,13 @@ function PG.openMenu(owner, entries, afterPick)
     maxW = math.max(maxW, r.txt:GetStringWidth() + 34)
   end
   for i = #entries + 1, #m._rows do m._rows[i]:Hide() end
-  m:SetSize(maxW + 6, #entries * rowH + 6)
+  local w, h = maxW + 6, #entries * rowH + 6
+  m:SetSize(w, h)
   m:ClearAllPoints()
-  local l, b = rect(self)
-  m:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, b)
+  local l, b, _, ownerH = rect(self)
+  local x = math.max(0, math.min(l, UIParent:GetWidth() - w))
+  local y = b >= h and b or b + ownerH + h -- open above near the bottom edge
+  m:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, math.min(y, UIParent:GetHeight()))
   m:Show()
 end
 
@@ -584,8 +613,8 @@ function PanelTemplates_TabResize(tab, padding, absoluteSize, minWidth, maxWidth
   tab:SetWidth(w)
 end
 function PanelTemplates_UpdateTabs() end
-function ButtonFrameTemplate_HidePortrait(f) if f and f.PortraitContainer then f.PortraitContainer:Hide() end end
-function ButtonFrameTemplate_ShowPortrait(f) if f and f.PortraitContainer then f.PortraitContainer:Show() end end
+function ButtonFrameTemplate_HidePortrait(f) if f and f.PortraitContainer then f.PortraitContainer:Hide(); f.NineSlice:Hide() end end
+function ButtonFrameTemplate_ShowPortrait(f) if f and f.PortraitContainer then f.PortraitContainer:Show(); f.NineSlice:Show() end end
 function ButtonFrameTemplate_HideButtonBar() end
 function ButtonFrameTemplate_ShowButtonBar() end
 

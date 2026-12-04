@@ -192,6 +192,28 @@ function IS.Stats(db, item, period, now)
   end)
 end
 
+-- Newest sale and newest purchase of the item, all time, as unit prices:
+-- { soldT, soldUnit, boughtT, boughtUnit }, nil without either. One pass over the records and no
+-- per-record tables: it runs on every item tooltip.
+function IS.LastTrades(db, item, now)
+  return IS.Cached("l|" .. IS.ItemKey(item), now, function()
+    db = A.Archive.View(db, nil)
+    local function newest(list)
+      local best
+      for _, r in ipairs(list or {}) do
+        if M.RecMatches(r, item, item.name) and not A.Query.IsIgnored(r.char) and newer(r, best) then best = r end
+      end
+      return best
+    end
+    local sale, buy = newest(db.sales), newest(db.purchases)
+    if not (sale or buy) then return false end
+    return {
+      soldT = sale and sale.t, soldUnit = sale and unit(sale.gross, sale.qty),
+      boughtT = buy and buy.t, boughtUnit = buy and unit(buy.price, buy.qty),
+    }
+  end) or nil
+end
+
 -- Market side; nil when the item has no history at all (not in Auctionator's database).
 function IS.MarketFor(dbKey, period, cfg, now)
   if not dbKey then return nil end
@@ -350,40 +372,6 @@ function IS.Destroy(item, now)
     return { de = de, deN = deN, yield = yield }
   end)
   return v or nil
-end
-
--- The deposit the item was last posted with: per unit, with its duration index, from the newest sale or
--- expiry of the item whose posting is still live (items are indexed: no scan of all records). nil when
--- there is none.
-function IS.RecordedDeposit(db, item, now)
-  local v = IS.Cached("rd|" .. IS.ItemKey(item), now, function()
-    local recs = M.ItemRecords(db, item, nil, item.name)
-    local best
-    for _, list in ipairs({ recs.sales, recs.failures }) do
-      for _, r in ipairs(list) do
-        local p = r.postingId and db.postings and db.postings[r.postingId]
-        if p and (p.deposit or 0) > 0 and (p.qty or 0) > 0 and newer(r, best and best.r) then
-          best = { r = r, deposit = p.deposit / p.qty, duration = p.duration }
-        end
-      end
-    end
-    return best and { deposit = best.deposit, duration = best.duration } or false
-  end)
-  return v or nil
-end
-
--- Auction-or-vendor verdict for the tooltip (Verdict.Compute): vendor price, home market value, the
--- item's recorded deposit, its sale rate from S (IS.Stats). Cached helpers only. nil without both prices.
-function IS.Verdict(db, item, S, key, now)
-  local vendor = IS.Cached("vp|" .. IS.ItemKey(item), now, function()
-    return A.History and A.History.VendorPrice(item.itemID, item.link) or false
-  end)
-  if not vendor then return nil end
-  local value = key and A.Market.ValueOf(key, now)
-  local rd = IS.RecordedDeposit(db, item, now)
-  return A.Verdict.Compute({ market = value and value.value, vendor = vendor,
-    deposit = rd and rd.deposit, duration = rd and rd.duration, rate = S.rate,
-    samples = (S.soldQty or 0) + (S.lostQty or 0) })
 end
 
 A.Data.Subscribe(IS.Invalidate)

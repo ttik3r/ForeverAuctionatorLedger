@@ -17,7 +17,7 @@ local ITEMS = {
   { 2770, "Copper Ore", 1, 70, 0 }, { 2771, "Tin Ore", 1, 180, 0 }, { 2772, "Iron Ore", 1, 650, 1 },
   { 3858, "Mithril Ore", 1, 1900, 1 }, { 10620, "Thorium Ore", 1, 3300, 1 }, { 2840, "Copper Bar", 1, 150, 0 },
   { 2841, "Bronze Bar", 1, 420, 1 }, { 3575, "Iron Bar", 1, 1100, 1 }, { 3859, "Steel Bar", 1, 2100, 0 },
-  { 3860, "Mithril Bar", 1, 4400, 1 }, { 12359, "Thorium Bar", 1, 9800, 1 },
+  { 3860, "Mithril Bar", 1, 2700, 1 }, { 12359, "Thorium Bar", 1, 4600, 1 },
   { 2318, "Light Leather", 1, 90, 0 }, { 2319, "Medium Leather", 1, 320, 1 }, { 4304, "Thick Leather", 1, 880, 1 },
   { 8170, "Rugged Leather", 1, 1700, 1 }, { 2934, "Ruined Leather Scraps", 0, 25, 0 },
   { 858, "Lesser Healing Potion", 1, 700, 0 }, { 929, "Healing Potion", 1, 1900, 1 }, { 1710, "Greater Healing Potion", 1, 3800, 1 },
@@ -30,10 +30,134 @@ local GEAR = {   -- Auctionator db keys without an item id price API
   { "g:14551:61", 14551, "Edgemaster's Handguards", 3, 520000 },
   { "gr:12784:7", 12784, "Arcanite Reaper", 4, 9800000 },
 }
+-- Disenchanting (AHL-64): item level and class of the gear above (GetItemInfo returns them), plus
+-- disenchant materials and a cheap green weapon, priced after the rest so the other walks are unchanged.
+local GEAR_INFO = { [6731] = { 20, 4 }, [12640] = { 63, 4 }, [14551] = { 61, 4 }, [12784] = { 63, 2 } }
+local DE_EXTRA = { -- key, id, name, quality, base, gear item level, class
+  { "10940", 10940, "Strange Dust", 1, 120 }, { "10998", 10998, "Lesser Astral Essence", 2, 2400 },
+  { "10978", 10978, "Small Glimmering Shard", 2, 700 }, { "14344", 14344, "Large Brilliant Shard", 3, 60000 },
+  { "20725", 20725, "Nexus Crystal", 4, 900000 }, { "15210", 15210, "Raider Shortsword", 2, 900, 21, 2 },
+}
+-- ## More catalog (every tab needs real content): materials, crafted goods, consumables, enchanting materials, DE gear.
+-- Walked after DE_EXTRA so the history of the items above does not change. id, name, quality, base price (copper),
+-- sold-by-us flag (the extra generator in world.lua posts these), vendor sell price (nil = no vendor buys it), class.
+local X_ITEMS = {
+  { 2996, "Bolt of Linen Cloth", 1, 95, 0, 30 }, { 2997, "Bolt of Woolen Cloth", 1, 420, 1, 100 }, { 4305, "Bolt of Silk Cloth", 1, 1450, 1, 300 },
+  { 4339, "Bolt of Mageweave", 1, 2400, 1, 500 }, { 14048, "Bolt of Runecloth", 1, 3900, 1, 600 }, { 14341, "Rune Thread", 1, 2000, 0, 500 },
+  { 4291, "Silken Thread", 1, 160, 0, 40 }, { 14256, "Felcloth", 1, 27000, 1, nil }, { 14342, "Mooncloth", 2, 165000, 1, nil },
+  { 14046, "Runecloth Bag", 2, 46000, 1, 6000 }, { 4041, "Mageweave Bag", 2, 9500, 1, 2000 },
+  { 13466, "Plaguebloom", 1, 9000, 1, nil }, { 13464, "Golden Sansam", 1, 6500, 1, nil }, { 8845, "Ghost Mushroom", 1, 4500, 0, nil },
+  { 8836, "Arthas' Tears", 1, 2800, 1, nil }, { 8839, "Blindweed", 1, 2400, 0, nil }, { 8831, "Purple Lotus", 1, 3600, 1, nil },
+  { 4625, "Firebloom", 1, 3200, 0, nil }, { 13467, "Icecap", 1, 11000, 1, nil }, { 13468, "Black Lotus", 1, 1500000, 1, nil },
+  { 3369, "Grave Moss", 1, 2500, 0, nil }, { 8153, "Wildvine", 1, 4000, 0, nil },
+  { 3857, "Coal", 1, 600, 0, 250 }, { 7911, "Truesilver Ore", 1, 8000, 1, 700 }, { 6037, "Truesilver Bar", 1, 11500, 1, 1500 },
+  { 12363, "Arcane Crystal", 2, 150000, 1, nil }, { 12360, "Arcanite Bar", 2, 390000, 1, nil }, { 11370, "Dark Iron Ore", 1, 38000, 0, nil },
+  { 3577, "Gold Bar", 1, 2500, 1, 200 }, { 2838, "Heavy Stone", 1, 26, 0, 45 }, { 2836, "Coarse Stone", 1, 10, 0, 20 },
+  { 7912, "Solid Stone", 1, 120, 0, 160 }, { 12365, "Dense Stone", 1, 2000, 0, 1000 },
+  { 1206, "Moss Agate", 2, 1100, 0, 450 }, { 818, "Tigerseye", 2, 800, 0, 500 }, { 1529, "Jade", 2, 9000, 1, 1200 },
+  { 3864, "Citrine", 2, 38000, 1, 1500 }, { 7909, "Aquamarine", 2, 33000, 1, 1800 }, { 7910, "Star Ruby", 2, 46000, 1, 1500 },
+  { 7971, "Black Pearl", 2, 6500, 1, 4000 },
+  { 4234, "Heavy Leather", 1, 480, 1, 120 }, { 8154, "Scorpid Scale", 1, 2200, 0, 400 }, { 15417, "Devilsaur Leather", 1, 120000, 1, nil },
+  { 17012, "Core Leather", 1, 98000, 1, nil }, { 15416, "Black Dragonscale", 1, 52000, 1, nil }, { 15564, "Rugged Armor Kit", 1, 12500, 1, 800 },
+  { 12208, "Tender Wolf Meat", 1, 600, 0, 80 }, { 18045, "Tender Wolf Steak", 1, 2500, 1, nil }, { 13928, "Grilled Squid", 1, 4500, 1, nil },
+  { 21151, "Rumsey Rum Black Label", 1, 5500, 1, nil },
+  { 13444, "Major Mana Potion", 1, 18000, 1, nil }, { 13443, "Superior Mana Potion", 1, 6500, 1, nil }, { 6149, "Greater Mana Potion", 1, 3200, 1, nil },
+  { 13442, "Mighty Rage Potion", 1, 24000, 1, nil }, { 5634, "Free Action Potion", 1, 11000, 1, nil },
+  { 13457, "Greater Fire Protection Potion", 1, 52000, 1, nil }, { 13458, "Greater Nature Protection Potion", 1, 38000, 1, nil },
+  { 13459, "Greater Shadow Protection Potion", 1, 41000, 1, nil },
+  { 9206, "Elixir of Giants", 1, 9000, 1, nil }, { 13454, "Greater Arcane Elixir", 1, 35000, 1, nil }, { 13453, "Elixir of Brute Force", 1, 22000, 1, nil },
+  { 13445, "Elixir of Superior Defense", 1, 14000, 1, nil }, { 3825, "Elixir of Fortitude", 1, 2800, 1, nil }, { 9187, "Elixir of Greater Agility", 1, 4200, 1, nil },
+  { 13510, "Flask of the Titans", 1, 600000, 1, nil }, { 13511, "Flask of Distilled Wisdom", 1, 480000, 1, nil }, { 13512, "Flask of Supreme Power", 1, 520000, 1, nil },
+  { 20079, "Spirit of Zanza", 1, 30000, 1, nil }, { 12451, "Juju Power", 1, 24000, 1, nil },
+  { 3371, "Leaded Vial", 1, 60, 0, 4 }, { 3372, "Crystal Vial", 1, 150, 0, 20 }, { 18256, "Imbued Vial", 1, 2000, 0, 500 },
+  { 7068, "Elemental Fire", 1, 9000, 0, nil }, { 7077, "Heart of Fire", 1, 28000, 0, nil }, { 7081, "Breath of Wind", 1, 22000, 0, nil },
+  { 7075, "Core of Earth", 1, 25000, 0, nil }, { 8150, "Deeprock Salt", 1, 3200, 0, 100 },
+  -- enchanting materials (the DE yield tables in Ledger/DEDeals.lua read these ids)
+  { 10938, "Lesser Magic Essence", 1, 650, 0, nil }, { 10939, "Greater Magic Essence", 1, 1900, 0, nil }, { 11082, "Greater Astral Essence", 2, 4200, 0, nil },
+  { 11083, "Soul Dust", 1, 1500, 0, nil }, { 11084, "Large Glimmering Shard", 2, 2200, 0, nil }, { 11134, "Lesser Mystic Essence", 2, 2800, 0, nil },
+  { 11135, "Greater Mystic Essence", 2, 7500, 0, nil }, { 11137, "Vision Dust", 1, 3800, 0, nil }, { 11138, "Small Glowing Shard", 2, 900, 0, nil },
+  { 11139, "Large Glowing Shard", 2, 3200, 0, nil }, { 11174, "Lesser Nether Essence", 2, 5200, 0, nil }, { 11175, "Greater Nether Essence", 2, 11000, 0, nil },
+  { 11176, "Dream Dust", 1, 2600, 0, nil }, { 11177, "Small Radiant Shard", 2, 5500, 0, nil }, { 11178, "Large Radiant Shard", 3, 38000, 0, nil },
+  { 14343, "Small Brilliant Shard", 3, 22000, 0, nil }, { 16202, "Lesser Eternal Essence", 2, 22000, 0, nil }, { 16203, "Greater Eternal Essence", 2, 38000, 0, nil },
+  { 16204, "Illusion Dust", 1, 14000, 0, nil },
+  { 4365, "Coarse Dynamite", 1, 160, 1, 120 }, { 4390, "Iron Grenade", 1, 520, 1, 380 }, { 10507, "Solid Dynamite", 1, 1100, 1, 700 },
+}
+-- Gear for the Disenchant and Vendor tabs: key, id, name, quality, base, item level, class (4 armor, 2 weapon), vendor price.
+-- Some sit under the disenchant value (profit), some far above it, a few within a margin of the vendor price.
+local X_GEAR = {
+  { "gr:15215:21", 15215, "Veteran Boots of the Monkey", 2, 1300, 24, 4, 700 }, { "gr:15234:8", 15234, "Brigand Gloves of the Owl", 2, 2600, 26, 4, 1000 },
+  { "gr:15401:9", 15401, "Barbaric Belt of the Bear", 2, 1900, 28, 4, 900 }, { "gr:15422:12", 15422, "Sentinel Cloak of the Eagle", 2, 2600, 30, 4, 1400 },
+  { "gr:15503:3", 15503, "Pathfinder Hat of Intellect", 2, 6900, 34, 4, 3500 }, { "gr:15547:15", 15547, "Rageclaw Gauntlets of the Boar", 2, 4700, 36, 4, 2600 },
+  { "gr:15610:4", 15610, "Insignia Bracers of the Tiger", 2, 5800, 38, 4, 3000 }, { "gr:15690:6", 15690, "Defender Chestguard of the Bear", 2, 14000, 41, 4, 6500 },
+  { "gr:15722:2", 15722, "Mercurial Pants of Stamina", 2, 22000, 45, 4, 9000 }, { "gr:15811:10", 15811, "Imperial Plate Boots of Power", 2, 52000, 52, 4, 23000 },
+  { "gr:15877:5", 15877, "Warbringer Shoulders of the Whale", 2, 19000, 56, 4, 8000 }, { "gr:15945:7", 15945, "Stormcaller Robe of Wisdom", 2, 31000, 58, 4, 11000 },
+  { "gr:16012:3", 16012, "Devout Cowl of the Falcon", 2, 24000, 60, 4, 10500 },
+  { "gr:15291:16", 15291, "Skullsplitter Axe of the Wolf", 2, 3000, 33, 2, 1400 }, { "gr:15380:11", 15380, "Deadly Dirk of the Tiger", 2, 8200, 40, 2, 3300 },
+  { "gr:15466:9", 15466, "Foreman's Mace of the Monkey", 2, 1500, 27, 2, 1300 }, { "gr:15650:5", 15650, "Legionnaire's Sword of Agility", 2, 20000, 47, 2, 8500 },
+  { "gr:15760:6", 15760, "Warlord's Halberd", 3, 98000, 54, 2, 34000 }, { "gr:15825:4", 15825, "Blackforge Cleaver", 3, 180000, 58, 2, 56000 },
+  { "gr:15905:1", 15905, "Runed Staff of the Owl", 3, 70000, 55, 2, 22000 },
+  { "gr:15118:19", 15118, "Gnarled Branch", 2, 320, 12, 2, 330 }, { "gr:15127:20", 15127, "Rawhide Tunic", 2, 480, 14, 4, 450 },
+  { "gr:15150:2", 15150, "Padded Gloves of Fortitude", 2, 640, 17, 4, 600 },
+}
 
 local byId = {}
 for _, it in ipairs(ITEMS) do byId[it[1]] = { id = it[1], name = it[2], quality = it[3], base = it[4], sold = it[5] == 1 } end
 for _, g in ipairs(GEAR) do byId[g[2]] = byId[g[2]] or { id = g[2], name = g[3], quality = g[4], base = g[5], gear = true } end
+for id, gi in pairs(GEAR_INFO) do byId[id].ilvl, byId[id].classID = gi[1], gi[2] end
+for _, e in ipairs(DE_EXTRA) do byId[e[2]] = { id = e[2], name = e[3], quality = e[4], base = e[5], gear = e[6] ~= nil, ilvl = e[6], classID = e[7] } end
+local function classOf(name) -- consumables 0, trade goods 7, gems 3 (gear has its own)
+  if name:find("Potion") or name:find("Elixir") or name:find("Flask") or name:find("Spirit of") or name:find("Juju") then return 0 end
+  if name:find("Steak") or name:find("Squid") or name:find("Rum") then return 0 end
+  if name:find("Bag$") then return 1 end
+  if name:find("Moss Agate") or name:find("Tigerseye") or name:find("^Jade") or name:find("Citrine") or name:find("Aquamarine")
+    or name:find("Star Ruby") or name:find("Black Pearl") then return 3 end
+  if name:find("Armor Kit") or name:find("Dynamite") or name:find("Grenade") then return 7 end
+  return 7
+end
+for _, it in ipairs(ITEMS) do byId[it[1]].classID = classOf(it[2]) end
+-- Vendor sell prices of the first catalog (copper); the extras carry their own. nil: no vendor buys it.
+local VENDOR_OLD = { [2589] = 13, [2592] = 41, [4306] = 100, [4338] = 150, [14047] = 250, [2447] = 35, [765] = 40, [2449] = 55,
+  [785] = 80, [2450] = 105, [2453] = 130, [2770] = 25, [2771] = 90, [2772] = 200, [3858] = 700, [10620] = 1500, [2840] = 50,
+  [2841] = 200, [3575] = 450, [3859] = 800, [3860] = 1700, [12359] = 2800, [2318] = 26, [2319] = 78, [4304] = 210, [8170] = 500,
+  [2934] = 12, [858] = 100, [929] = 300, [1710] = 700, [3928] = 1500, [13446] = 2500,
+  [6731] = 6200, [12640] = 52000, [14551] = 21000, [12784] = 180000, [15210] = 1150 }
+for id, v in pairs(VENDOR_OLD) do byId[id].vendor = v end
+for _, it in ipairs(X_ITEMS) do
+  assert(not byId[it[1]], "duplicate item id " .. it[1])
+  byId[it[1]] = { id = it[1], name = it[2], quality = it[3], base = it[4], sold = it[5] == 1, vendor = it[6], classID = classOf(it[2]) }
+end
+for _, g in ipairs(X_GEAR) do
+  assert(not byId[g[2]], "duplicate gear id " .. g[2])
+  byId[g[2]] = { id = g[2], name = g[3], quality = g[4], base = g[5], gear = true, ilvl = g[6], classID = g[7], vendor = g[8], key = g[1] }
+end
+for _, g in ipairs(GEAR) do byId[g[2]].key = g[1] end
+-- Item subclass (GetItemInfo's 13th value, GetItemInfoInstant's 7th): trade goods by kind (5 cloth, 6 leather, 7 metal and
+-- stone, 8 cooking, 9 herb, 10 elemental, 12 enchanting, 1 parts, 2 explosives), consumables by kind (1 potion, 2 elixir,
+-- 3 flask, 5 food and drink); everything else 0.
+local function subClassOf(name, classID)
+  if classID == 0 then
+    if name:find("Potion") then return 1 end
+    if name:find("Flask") then return 3 end
+    if name:find("Elixir") then return 2 end
+    if name:find("Steak") or name:find("Squid") or name:find("Rum") then return 5 end
+  elseif classID == 7 then
+    if name:find("Dynamite") or name:find("Grenade") then return 2 end
+    if name:find("Vial") or name:find("Salt") then return 1 end
+    if name:find("Elemental") or name:find("Heart of Fire") or name:find("Breath of Wind") or name:find("Core of Earth") then return 10 end
+    if name:find("Dust") or name:find("Essence") or name:find("Shard") or name:find("Nexus Crystal") then return 12 end
+    if name:find("Leather") or name:find("Scale") or name:find("Dragonscale") or name:find("Armor Kit") then return 6 end
+    if name:find("Meat") then return 8 end
+    if name:find("[Cc]loth") or name:find("Thread") then return 5 end
+    if name:find("Ore$") or name:find("Bar$") or name:find("Stone$") or name:find("Coal") or name:find("Arcane Crystal") then return 7 end
+    return 9 -- what is left of the trade goods are the herbs
+  end
+  return 0
+end
+for _, it in pairs(byId) do it.subClassID = subClassOf(it.name, it.classID) end
+D.DIPS = { -- item id -> today's price / its usual price
+  [4306] = 0.78, [4338] = 0.8, [2447] = 0.72, [785] = 0.8, [3356] = 0.76, [929] = 0.78, [2997] = 0.76,
+  [14048] = 0.8, [4305] = 0.77, [8836] = 0.74, [13466] = 0.82, [13464] = 0.8, [13446] = 0.84, [3928] = 0.8, [12359] = 0.82,
+}
 function PG.itemInfo(id) return byId[id] end
 local function linkOf(it)
   local c = ITEM_QUALITY_COLORS[it.quality].hex
@@ -54,7 +178,24 @@ C_Item = {
   GetItemInfo = function(id)
     if type(id) == "string" then id = tonumber(id:match("item:(%d+)")) end
     local i = byId[id]; if not i then return nil end
-    return i.name, linkOf(i), i.quality
+    return i.name, linkOf(i), i.quality, i.ilvl, nil, nil, nil, nil, nil, nil, i.vendor, i.classID, i.subClassID
+  end,
+  -- Real client: itemID, type, subtype, equip slot, icon, classID, subClassID of an id, link or name (works before the item is cached).
+  GetItemInfoInstant = function(x)
+    local id = C_Item.GetItemIDForItemInfo(x)
+    local i = id and byId[id]
+    if not i then return nil end
+    return i.id, nil, nil, nil, 130000 + (i.id * 37) % 9000, i.classID, i.subClassID
+  end,
+  GetItemClassInfo = function(c)
+    return ({ [0] = "Consumable", "Container", "Weapon", "Gem", "Armor", "Reagent", "Projectile", "Trade Goods", "Item Enhancement",
+      "Recipe", "Money", "Quiver", "Quest", "Key", "Permanent", "Miscellaneous", "Glyph" })[c]
+  end,
+  GetItemSubClassInfo = function(c, s)
+    local t = ({ [0] = { [1] = "Potion", [2] = "Elixir", [3] = "Flask", [4] = "Scroll", [5] = "Food & Drink" },
+      [7] = { [1] = "Parts", [2] = "Explosives", [5] = "Cloth", [6] = "Leather", [7] = "Metal & Stone", [8] = "Cooking", [9] = "Herb",
+        [10] = "Elemental", [12] = "Enchanting" } })[c]
+    return t and t[s]
   end,
   -- Real client: file data id of the item's icon (accepts id, link or name); nil for unknown items.
   GetItemIconByID = function(x)
@@ -147,6 +288,18 @@ function D.buildAuctionator(seed)
   end
   for _, it in ipairs(ITEMS) do walk(tostring(it[1]), it[4]) end
   for _, g in ipairs(GEAR) do walk(g[1], g[5]) end
+  for _, e in ipairs(DE_EXTRA) do walk(e[1], e[5]) end
+  for _, it in ipairs(X_ITEMS) do walk(tostring(it[1]), it[4]) end
+  for _, g in ipairs(X_GEAR) do walk(g[1], g[5]) end
+  -- Prices that sit well under their 14-day value today: Restock, Sniper and the Plan have something to buy.
+  for id, f in pairs(D.DIPS) do
+    local k = tostring(id)
+    if cur[k] then
+      local h = hist[k]
+      cur[k] = math.max(1, math.floor(cur[k] * f))
+      h[#h].minSeen = math.min(h[#h].minSeen, cur[k])
+    end
+  end
   D.hist, D.cur, D.keys, D.dbCallbacks, D.scanCount = hist, cur, keys, {}, 0
 
   local db = {}
@@ -164,7 +317,7 @@ function D.buildAuctionator(seed)
       GetAuctionPriceByItemID = function(caller, id) return cur[tostring(id)] end,
       RegisterForDBUpdate = function(caller, fn) D.dbCallbacks[#D.dbCallbacks + 1] = fn end,
       GetAuctionAgeByItemID = function() return 0 end,
-      GetVendorPriceByItemID = function() return nil end,
+      GetVendorPriceByItemID = function(caller, id) local i = byId[id]; return i and i.vendor end,
       ShowAuctionatorSellingTab = PG.noop,
       -- Search string for one item (the real format differs; the mock keeps the fields readable).
       ConvertToSearchString = function(caller, term)
@@ -188,6 +341,12 @@ function D.buildAuctionator(seed)
         assert(list, "AlterShoppingListItem: no list " .. tostring(name))
         for i, v in ipairs(list) do if v == old then list[i] = new; return end end
         error("AlterShoppingListItem: no such entry")
+      end,
+      DeleteShoppingListItem = function(caller, name, item)
+        local list = D.shoppingLists[name]
+        assert(list, "DeleteShoppingListItem: no list " .. tostring(name))
+        for i, v in ipairs(list) do if v == item then table.remove(list, i); return end end
+        error("DeleteShoppingListItem: no such entry")
       end,
     } },
     Database = Database,
@@ -223,8 +382,9 @@ function D.fireScan()
 end
 
 -- ## generated AHLEDGER_DB
-local CHARS = { "Aldric-Stormrage", "Brynna-Stormrage" }
+local CHARS = { "Aldric-Normal", "Brynna-Normal" }
 local BUYERS = { "Tharok", "Mirelle", "Gorund", "Ysolda", "Pippin", "Kaelen", "Doran", "Sylvie", "Halric", "Nym" }
+D.byId, D.linkOf, D.BUYERS, D.CHARS, D.X_ITEMS, D.X_GEAR = byId, linkOf, BUYERS, CHARS, X_ITEMS, X_GEAR
 
 function D.buildLedger(seed)
   local rnd = newRng(seed)
@@ -261,11 +421,12 @@ function D.buildLedger(seed)
       local unit = math.max(1, math.floor(histPrice(it, ago) * (0.94 + rnd() * 0.18)))
       local t = ago == 0 and NOW - rnd() * 20 * 3600 or base - rnd() * 14 * 3600
       local char = rnd() < 0.78 and CHARS[1] or CHARS[2]
-      local house = rnd() < 0.9 and "Stormrage-Alliance" or "Stormrage-Neutral"
+      local house, bw = "Normal-Alliance", rnd() >= 0.9
       local deposit = math.max(1, math.floor(unit * stack * 0.04))
-      local ah = (id + 1) % 11 == 0 and "blackwater" or "faction" -- every 11th record went through Blackwater
+      local ah = bw and "blackwater" or "faction" -- about one record in ten went through Blackwater
       local p = stamp({ itemID = it.id, link = linkOf(it), itemName = it.name, qty = stack, unit = unit, duration = 2,
-        deposit = deposit, state = "open", remaining = stack, char = char, auctionID = 100000 + id, ah = ah }, t, house)
+        deposit = deposit, state = "open", remaining = stack, char = char, auctionID = 100000 + id,
+        mkt = math.floor(histPrice(it, ago)), ah = ah }, t, house)
       db.postings[p.id] = p
       local roll = rnd()
       local resolveT = t + (1 + rnd() * 19) * 3600
@@ -299,7 +460,7 @@ function D.buildLedger(seed)
       local unit = math.max(1, math.floor(histPrice(it, ago) * (0.88 + rnd() * 0.16)))
       db.purchases[#db.purchases + 1] = stamp({ itemName = it.name, qty = qty, price = unit * qty, unit = unit,
         seller = pick(BUYERS), char = rnd() < 0.8 and CHARS[1] or CHARS[2], ah = (id + 1) % 11 == 0 and "blackwater" or "faction" },
-        ago == 0 and NOW - rnd() * 20 * 3600 or base - rnd() * 14 * 3600, "Stormrage-Alliance")
+        ago == 0 and NOW - rnd() * 20 * 3600 or base - rnd() * 14 * 3600, "Normal-Alliance")
     end
   end
   db.nextId = id + 1
@@ -327,7 +488,7 @@ function D.buildLedger(seed)
         r.amount = (orng() < 0.5 and 1 or -1) * (2 + math.floor(orng() * 40)) * 10000
       end
       id = id + 1
-      r.id, r.t, r.house = id, math.floor(NOW - ago), "Stormrage-Alliance"
+      r.id, r.t, r.house = id, math.floor(NOW - ago), "Normal-Alliance"
       db.other[#db.other + 1] = r
     end
     -- vendors, taxis, trainers (own rng again, so the records above stay the same)
@@ -344,7 +505,7 @@ function D.buildLedger(seed)
       elseif roll < 0.88 then r.kind, r.amount, r.source = "taxi", -(150 + math.floor(vrng() * 2000)), vpick(FLIGHTS)
       else r.kind, r.amount, r.source = "trainer", -(100 + math.floor(vrng() * 9000)), vpick(TRAINING) end
       id = id + 1
-      r.id, r.t, r.house = id, math.floor(NOW - vrng() * 30 * 86400), "Stormrage-Alliance"
+      r.id, r.t, r.house = id, math.floor(NOW - vrng() * 30 * 86400), "Normal-Alliance"
       db.other[#db.other + 1] = r
     end
     db.nextId = id + 1
@@ -363,12 +524,7 @@ function D.buildLedger(seed)
     end
     db.candles[key] = byDay
   end
-  -- a few cached recipes: one traded item made of two cheap ones
-  for k = 1, math.min(8, #sold) do
-    local a, b = bought[(k - 1) % #bought + 1], bought[k % #bought + 1]
-    db.recipes[1000 + k] = { n = sold[k].name, o = sold[k].id, q = 1, p = "Alchemy",
-      r = { { a.id, 2 + k % 3 }, { b.id, 1 + k % 2 } } }
-  end
+  -- (recipes, craft stock and the rest of the cached data: D.extend)
   -- gold held per character, one snapshot per day for 90 days (random walk with a drift)
   local unixToday = math.floor(NOW / DAY)
   for ci, c in ipairs(CHARS) do
@@ -394,6 +550,9 @@ function D.buildLedger(seed)
     end
     db.worth[c] = wdays
   end
+  -- the rest of the fake world: more characters, items, sessions, loot, crafts, bags... (data/world.lua)
+  D.extend(db, { seed = seed, NOW = NOW, histPrice = histPrice, nextId = function() id = id + 1; return id end, sold = sold })
+  db.nextId = id + 1
   return db
 end
 

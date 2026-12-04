@@ -5,7 +5,7 @@
 
 - art/icons/<name>.jpg      item and spell icons named in the addon source and in data/icons.lua (wow.zamimg.com, 56 px)
 - art/tex/<path>.png        the tiled backgrounds (Gethe/wow-ui-textures), lowercase path under Interface
-- art/addon/cog.png, logo.png   the addon's own Media/*.tga converted (needs Pillow)
+- art/addon/cog.png         the addon's own Media/Cog.tga converted (needs Pillow)
 
 app.js falls back to its drawn stand-ins for anything that is missing.
 """
@@ -59,12 +59,12 @@ def main():
         ok += fetch(ICON_URL.format(n), ART / "icons" / (n + ".jpg"))
     try:
         from PIL import Image
-        for n in ("Cog", "Logo"):
+        for n in ("Cog",):
             dest = ART / "addon" / (n.lower() + ".png")
             dest.parent.mkdir(parents=True, exist_ok=True)
             Image.open(ADDON / "Media" / (n + ".tga")).save(dest)
     except ImportError:
-        print("  Pillow missing: Cog and Logo keep their stand-ins (pip install pillow)")
+        print("  Pillow missing: Cog keeps its stand-in (pip install pillow)")
     print(f"{ok}/{total} downloaded or present in {ART}")
     return 0 if ok == total else 1
 
