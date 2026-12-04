@@ -13,7 +13,6 @@ return function(A, eq, fresh, NOW)
   local function ctxFor(over)
     local c = { char = char, range = "30d", key = tostring(over and over.key or "k"), settings = A.DB.Get().settings,
       sniper = function() return { scanned = true, rows = { { inBudget = true, estProfitUnit = 42000 }, { inBudget = true, estProfitUnit = 100 }, { inBudget = false } } } end,
-      restock = function() return { { current = 1000, need = 4 }, { current = 500, need = 2 } } end,
       crafts = function() return { { itemID = 10, itemName = "Small", profit = 100, cost = 5 }, { itemID = 11, itemName = "Big Potion", profit = 11000, cost = 5 },
         { itemID = 12, itemName = "Loss", profit = -5, cost = 5 } } end,
       loop = {},
@@ -45,9 +44,8 @@ return function(A, eq, fresh, NOW)
   -- A line per module that is on, in the card's order
   local L = TC.Lines(db, NOW, ctxFor({ key = 1 }))
   local m = byKey(L)
-  eq(table.concat(m, ","), "todo,sniper,restock,crafts,de,vendor,bags,market", "lines in the card's order")
+  eq(table.concat(m, ","), "todo,sniper,crafts,de,vendor,bags,market", "lines in the card's order")
   eq(m.sniper.text, "2 buys from the last scan", "sniper counts the buys within budget"); eq(m.sniper.value, 42000, "sniper value is the best profit")
-  eq(m.restock.text, "2 items below stock", "restock counts the short rows"); eq(m.restock.value, 5000, "restock value is the cost to refill")
   eq(m.crafts.text, "Big Potion", "crafts names the most profitable craft"); eq(m.crafts.value, 11000, "crafts value is the profit each")
   eq(m.de.text, "1 bag item worth more as dust", "disenchant counts bag items"); eq(m.de.value, 600, "disenchant value is the gain over the next way")
   eq(m.vendor.value, 3 * 200 + 50, "vendor value sums the gain"); eq(m.vendor.target.tool, "vendor", "vendor opens Vendor")
@@ -65,12 +63,15 @@ return function(A, eq, fresh, NOW)
   eq(m.sniper, nil, "Sniper off: no line"); eq(m.market, nil, "Market off: no line")
   eq(m.bags == nil and m.de == nil and m.vendor == nil, true, "Bags off: no bag lines")
   eq(called.sniper == nil and called.bags == nil, true, "a module that is off is not asked for its data")
-  eq(m.restock ~= nil and m.crafts ~= nil, true, "the others stay")
+  eq(m.crafts ~= nil, true, "the others stay")
   db.settings.modules = nil
 
   -- Sniper with no scan
   m = byKey(TC.Lines(db, NOW, ctxFor({ key = 3, sniper = function() return { scanned = false, rows = {} } end })))
   eq(m.sniper.text, "No scan yet", "Sniper without a scan says so"); eq(m.sniper.value, nil, "and has no number")
+  m = byKey(TC.Lines(db, NOW, ctxFor({ key = 31, sniper = function() return { scanned = false, rows = {}, picks = 7, pickBest = 25000.6 } end })))
+  eq(m.sniper.text, "7 deals recommended", "before a scan the Sniper line counts the recommendations")
+  eq(m.sniper.value, 25000, "and shows the best one's profit per unit"); eq(m.sniper.target.tool, "snipe", "it opens the Sniper")
   m = byKey(TC.Lines(db, NOW, ctxFor({ key = 4, sniper = function() return { scanned = true, rows = { { inBudget = false } } } end })))
   eq(m.sniper, nil, "a scan with no buys has nothing to say")
 
@@ -104,7 +105,7 @@ return function(A, eq, fresh, NOW)
   eq(TC.Lines(db, NOW, ctxFor({ key = 9 }))[1] ~= nil and TC.Lines(db, NOW, ctxFor({ key = 9 }))[1].key == "todo", false, "no parts with a count: no To do")
 
   -- Nothing to say: no card
-  db.settings.modules = { sniper = false, restock = false, crafts = false, disenchant = false, vendor = false, bags = false, market = false, mailexpiry = false }
+  db.settings.modules = { sniper = false, crafts = false, disenchant = false, vendor = false, bags = false, market = false, mailexpiry = false }
   A.Data.Changed()
   eq(#TC.Lines(db, NOW, ctxFor({ key = 10 })), 0, "every module off: no lines")
   db.settings.modules = nil

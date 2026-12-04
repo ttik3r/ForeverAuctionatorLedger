@@ -1,8 +1,10 @@
--- Goldmaking page (UI.CreateSniperPage), six tools in this order: Plan, Sniper, Restock, Crafts, Disenchant,
+-- Goldmaking page (UI.CreateSniperPage), five tools in this order: Plan, Sniper, Crafts, Disenchant,
 -- Vendor. The workspace's top row (UI/LedgerView.lua) picks the tool; page.mode is the view's pick and
 -- settings.goldTab the last one chosen.
---   * Sniper (the default tab): the snipe list editor plus the listings scan (Ledger/Sniper.lua). One click on the
---     Scan button searches one item at the Auction House; listings priced at or below the threshold
+--   * Sniper (the default tab): two views on top (settings.sniperView): Recommended, the deals found in Auctionator's
+--     prices for every item (Ledger/SniperPicks.lua), and My list, the snipe list editor. Below them the listings
+--     scan (Ledger/Sniper.lua): one click on the Scan button searches one item at the Auction House, My list first,
+--     then the top recommendations; listings priced at or below the threshold
 --     (a share of market value, or a fixed maximum) appear in the results table with a Buy button
 --     (a second press confirms the quoted price, after the listing was searched again). Results are
 --     ranked by profit x sell chance within a budget (Ledger/SellChance.lua). The Scan and Buy next key
@@ -12,13 +14,11 @@
 --     reasons on hover); low-trust hits are hidden and kept off the buy list unless "Show risky" is on
 --     (settings.sniperShowRisky). Below the scan panel, the deals you bought through the Sniper and how
 --     they resold, per trust level of the hit (Ledger/Outcomes.lua calibration; top items on hover);
---   * Restock: items you sell well that are short of the stock level and priced at or below a
---     share of their market value (Ledger/Restock.lua), as an Auctionator shopping list;
 --   * Crafts: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
 --     materials. Temporary here: it moves to the profession window later;
 --   * Plan (the plan tool, key "plan"): what to do with an amount of gold (UI/PlanView.lua, Ledger/Plan.lua): buys from
---     the last Sniper scan, restocks, crafts and gear to disenchant ranked by return and filled within the amount.
---     Read-only: the detail panel's button goes to the Sniper hit, the Restock row, the craft row or the Disenchant row.
+--     the last Sniper scan, crafts and gear to disenchant ranked by return and filled within the amount.
+--     Read-only: the detail panel's button goes to the Sniper hit, the craft row or the Disenchant row.
 --   * Disenchant: gear by profit if disenchanted (Ledger/DEDeals.lua, UI/DEDealsList.lua); a row click
 --     searches the item (AH open, as a one-item Snipe scan) or puts it on a shopping list (AH closed).
 --   * Vendor: items under the vendor price and armor or weapons up to a margin over it (Ledger/VendorDeals.lua,
@@ -30,14 +30,14 @@ local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
-local Q, U, R, M = A.Query, A.Util, A.Restock, A.Market
+local Q, U, M = A.Query, A.Util, A.Market
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
 local BAR_H = 30
 local INFO_MIN = 320 -- least width for the help text beside the buttons; narrower, it goes below them
 -- The sub-tabs, in order: key, label. "snipe" is the Sniper tab (saved as goldTab "sniper"). The workspace's trading row
 -- (UI/LedgerView.lua) draws one button per entry; this page has no selector of its own.
-local MODES = { { "plan", "Plan" }, { "snipe", "Sniper" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "de", "Disenchant" },
+local MODES = { { "plan", "Plan" }, { "snipe", "Sniper" }, { "crafts", "Crafts" }, { "de", "Disenchant" },
   { "vendor", "Vendor" } }
 UI.GOLD_MODES = MODES
 local EDITOR_H = 158
@@ -54,7 +54,7 @@ local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 -- it is switched on.
 function UI.GoldMode(page)
   local m = page and page.mode or UI.Settings().goldTab
-  m = (m == "restock" or m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
+  m = (m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
   return A.Modules.ToolOn(m) and m or nil
 end
 
@@ -65,7 +65,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.frame = f
 
   -- Toolbar: one line saying what the tool is (the (?) beside it holds the full text) and, on the right, Create shopping
-  -- list (Restock, Crafts, Vendor). The trading destinations are the workspace's top row, not repeated here. Sizes
+  -- list (Crafts, Vendor). The trading destinations are the workspace's top row, not repeated here. Sizes
   -- come from the compact tokens (Skin.Compact).
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
@@ -146,38 +146,6 @@ function UI.CreateSniperPage(parent, ctx)
   local function perDay(r)
     return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or S.Color("-", "dim")
   end
-  local function dim(v) return v and v > 0 and tostring(v) or S.Color("-", "dim") end
-  local function openMarket(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
-
-  local cols = {
-    { key = "itemName", title = "Item", weight = 30, firstAsc = true, kind = "item" },
-    { key = "value", title = "Market value", width = 92, align = "RIGHT",
-      text = function(r) return S.InexactText(money(r.value), r.inexact) end },
-    { key = "current", title = "Current price", width = 84, align = "RIGHT", text = function(r) return money(r.current) end },
-    { key = "vsValue", title = "vs value", width = 60, align = "RIGHT",
-      text = function(r) return S.Color(string.format("%+.0f%%", (r.current / r.value - 1) * 100), "green") end },
-    { key = "target", title = "Target buy", width = 84, align = "RIGHT",
-      text = function(r) return S.Color(U.CoinsShort(r.target), "gold") end },
-    { key = "profit", title = "Profit / unit", width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
-    { key = "held", title = "Held", width = 50, align = "RIGHT", text = function(r) return r.held and tostring(r.held) or S.Color("-", "dim") end },
-    { key = "listed", title = "Listed", width = 50, align = "RIGHT", text = function(r) return dim(r.listed) end },
-    { key = "need", title = "Need", width = 50, align = "RIGHT",
-      text = function(r) return r.need and S.Color(tostring(r.need), "gold") or S.Color("-", "dim") end },
-    { key = "saleRate", title = "Sale rate", width = 100, kind = "bar", value = function(r) return r.saleRate end },
-    { key = "perDay", title = "/day", width = 46, align = "RIGHT", text = perDay },
-  }
-  local list = UI.CreateList(f, cols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
-    onClick = openMarket, onItemOpen = openMarket,
-    onTooltip = function(d, tip)
-      tip:AddLine(" ")
-      tip:AddLine(string.format("Market value %s. After the AH cut you get %s per unit; the list buys at up to %s (%.0f%% of value).",
-        U.Coins(d.value, true), U.Coins(d.afterCut, true), U.Coins(d.target, true), d.below * 100), 0.8, 0.8, 0.8, true)
-      if d.inexact then tip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
-    end,
-    emptyText = "Nothing below market value right now: items need a 50% sale rate, 3 or more sold in this range and a price history" })
-  list.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -S.Compact("gap"))
-  list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
-  page.list = list
 
   -- Crafts: one row per cached recipe with a known price for its materials and product.
   local function pct(v) return v and string.format("%+.0f%%", v * 100) or S.Color("-", "dim") end
@@ -237,10 +205,28 @@ function UI.CreateSniperPage(parent, ctx)
     fs:SetText(text and S.Color(text, color or "muted") or "")
   end
 
+  -- The two views share the top of the page: Recommended (the default) and My list. The scan panel, calibration
+  -- and results below are the same for both.
+  local Picks = A.SniperPicks
+  local function listView() return UI.Settings().sniperView == "list" end
+  local viewBar = CreateFrame("Frame", nil, sn)
+  viewBar:SetPoint("TOPLEFT", sn, "TOPLEFT", 0, 0)
+  viewBar:SetPoint("TOPRIGHT", sn, "TOPRIGHT", 0, 0)
+  viewBar:SetHeight(26)
+  local picksChip = S.FitWidth(S.Button(viewBar, "Recommended", 130, 24, function() page:SetView("picks") end), 130)
+  local listChip = S.FitWidth(S.Button(viewBar, "My list", 90, 24, function() page:SetView("list") end), 90)
+  picksChip:SetPoint("LEFT", viewBar, "LEFT", 0, 0)
+  listChip:SetPoint("LEFT", picksChip, "RIGHT", 6, 0)
+  page.picksChip, page.listChip = picksChip, listChip
+  local slot = CreateFrame("Frame", nil, sn) -- the view's area: My list's add row and editor, or the Recommended list
+  slot:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -6)
+  slot:SetPoint("TOPRIGHT", viewBar, "BOTTOMRIGHT", 0, -6)
+  slot:SetHeight(26 + 6 + EDITOR_H)
+
   -- Add row: item box (name, id or shift-clicked link), Add, and the two seeds (each reads "Undo add" after it adds).
   local addBar = CreateFrame("Frame", nil, sn)
-  addBar:SetPoint("TOPLEFT", sn, "TOPLEFT", 0, 0)
-  addBar:SetPoint("TOPRIGHT", sn, "TOPRIGHT", 0, 0)
+  addBar:SetPoint("TOPLEFT", slot, "TOPLEFT", 0, 0)
+  addBar:SetPoint("TOPRIGHT", slot, "TOPRIGHT", 0, 0)
   addBar:SetHeight(26)
   local pickedID, settingText -- item id behind a shift-clicked link, valid while the box still shows its name
   local itemBox = S.SearchBox(addBar, "Item name, id or shift-click an item", function()
@@ -353,15 +339,9 @@ function UI.CreateSniperPage(parent, ctx)
   itemBox.edit:HookScript("OnEnterPressed", function() page:AddItem() end)
   local wlBtn = bulkButton("Add watchlist", 100, function() return Sn.FromWatchlist() end, "pinned on the Market page")
   wlBtn:SetPoint("LEFT", addBtn, "RIGHT", 6, 0)
-  local rsBtn = bulkButton("Add restock items", 130, function()
-    local ids = {}
-    for _, e in ipairs(Sn.RestockCandidates()) do ids[#ids + 1] = e.itemID end
-    return ids
-  end, "to restock: no item you sell often is missing from your stock")
-  rsBtn:SetPoint("LEFT", wlBtn, "RIGHT", 6, 0)
-  addMsg:SetPoint("LEFT", rsBtn, "RIGHT", 12, 0)
+  addMsg:SetPoint("LEFT", wlBtn, "RIGHT", 12, 0)
   addMsg:SetPoint("RIGHT", addBar, "RIGHT", 0, 0)
-  page.addButton, page.watchlistButton, page.restockButton = addBtn, wlBtn, rsBtn
+  page.addButton, page.watchlistButton = addBtn, wlBtn
 
   -- Snipe list editor.
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
@@ -421,11 +401,78 @@ function UI.CreateSniperPage(parent, ctx)
         tip:AddLine("No market value yet: the scan skips this item until a price history exists, unless it has a fixed maximum.", 0.8, 0.8, 0.8, true)
       end
     end,
-    emptyText = "Your snipe list is empty. Type an item name or shift-click an item into the box above, or add your watchlist or restock items." })
+    emptyText = "My list is empty. Type an item name or shift-click an item into the box above, or add your watchlist." })
   elist.frame:SetPoint("TOPLEFT", addBar, "BOTTOMLEFT", 0, -6)
   elist.frame:SetPoint("TOPRIGHT", addBar, "BOTTOMRIGHT", 0, -6)
   elist.frame:SetHeight(EDITOR_H)
   page.elist = elist
+
+  -- Recommended: SniperPicks rows, best first. Click shows the item, shift-click opens it on the Market page.
+  local function tagsText(r)
+    local t = {}
+    if r.flips and r.flips > 0 and r.flipROI then
+      t[#t + 1] = S.Color(string.format("flipped %d, %+.0f%%", r.flips, r.flipROI * 100), r.flipROI > 0 and "green" or "orange")
+    end
+    if r.held > 0 then t[#t + 1] = S.Color("hold " .. r.held, "muted") end
+    if inList(r.itemID) then t[#t + 1] = S.Color("on My list", "gold") end
+    return #t > 0 and table.concat(t, ", ") or S.Color("-", "dim")
+  end
+  local pcols = {
+    { key = "itemName", title = "Item", weight = 26, firstAsc = true, kind = "item" },
+    { key = "current", title = "Price now", width = 84, align = "RIGHT", firstAsc = true, text = function(r) return money(r.current) end },
+    { key = "value", title = "Usual", width = 84, align = "RIGHT", text = function(r) return money(r.value) end },
+    { key = "pct", title = "% of usual", width = 72, align = "RIGHT", firstAsc = true,
+      text = function(r) return S.Color(string.format("%.0f%%", r.pct * 100), "green") end },
+    { key = "profit", title = "Profit / unit", width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
+    { key = "volume", title = "Listed / day", width = 76, align = "RIGHT", text = function(r) return string.format("%.0f", r.volume) end },
+    { key = "tags", title = "", weight = 18, nosort = true, text = tagsText },
+  }
+  local plist = UI.CreateList(sn, pcols, { sortKey = "score", sortAsc = false, rowH = S.Compact("rowH"),
+    onSort = function() page:RefreshSnipe() end,
+    onClick = function(r) UI.ShowItem(r.itemID) end,
+    onItemOpen = function(r) ctx.Go("market", tostring(r.itemID)) end,
+    onTooltip = function(r, tip)
+      tip:AddLine(" ")
+      tip:AddLine(string.format("Auctionator saw it today at %s, %.0f%% of its usual %s (median of %d days of prices).",
+        U.Coins(r.current, true), r.pct * 100, U.Coins(r.value, true), r.days), 0.8, 0.8, 0.8, true)
+      tip:AddLine(string.format("About %.0f listed per day. Sold at the usual price, after the %.0f%% AH cut: %s profit per unit.",
+        r.volume, Sn.Cut() * 100, U.Coins(r.profit, true)), 0.8, 0.8, 0.8, true)
+      if r.flips and r.flips > 0 and r.flipROI then
+        tip:AddLine(string.format("You flipped it %d %s, average return %+.0f%%%s.", r.flips, r.flips == 1 and "time" or "times",
+          r.flipROI * 100, r.score > r.profit and ": it ranks higher" or ""), 0.8, 0.8, 0.8, true)
+      end
+      local cap = Picks.StockCap(UI.Settings())
+      tip:AddLine(string.format("You hold %d%s.", r.held, cap > 0 and string.format("; the buy list stops at %d", cap) or ""), 0.8, 0.8, 0.8, true)
+      tip:AddLine("The listing may be gone already: Scan searches the top recommendations live, one per click.", 0.5, 0.8, 1, true)
+    end,
+    emptyText = "" })
+  plist.frame:SetPoint("TOPLEFT", slot, "TOPLEFT", 0, 0)
+  plist.frame:SetPoint("BOTTOMRIGHT", slot, "BOTTOMRIGHT", 0, 0)
+  page.plist = plist
+
+  -- Why nothing is recommended: the counts of what each rule left out (SniperPicks st).
+  local function picksEmpty(st)
+    if st.seen == 0 then
+      return "No Auctionator prices yet. Run a scan in Auctionator and the deals it finds show here."
+    end
+    local s = UI.Settings()
+    local parts = {}
+    local function add(n, text) if n > 0 then parts[#parts + 1] = string.format(text, n) end end
+    add(st.noPrice, "%d without a price")
+    add(st.stale, "%d not seen today (run an Auctionator scan)")
+    add(st.noHistory, "%d with under " .. Picks.MIN_DAYS .. " days of prices")
+    add(st.lowVolume, "%d under " .. Picks.MinVolume(s) .. " listed per day")
+    add(st.notCheap, "%d above " .. string.format("%.0f", Sn.DefaultPct() * 100) .. "%% of the usual price")
+    add(st.lowProfit, "%d under " .. U.CoinsShort(Picks.MinProfit(s)) .. " profit per unit")
+    add(st.held, "%d you hold " .. Picks.StockCap(s) .. " or more of")
+    return string.format("No deals right now. Looked at %d items: %s. The limits are in Settings > Goblinomics > Recommended (the buy share under Sniper).",
+      st.seen, table.concat(parts, ", "))
+  end
+
+  function page:SetView(which)
+    UI.Settings().sniperView = which == "list" and "list" or nil
+    self:RefreshSnipe()
+  end
 
   -- Scan panel: the big Scan button, progress and messages.
   local scan = S.Panel(sn)
@@ -693,7 +740,10 @@ function UI.CreateSniperPage(parent, ctx)
       if h.flipN and h.flipN > 0 and h.flipROI then
         tip:AddLine(string.format("Your flips of this item: %d, average ROI %+.0f%%.", h.flipN, h.flipROI * 100), 0.8, 0.8, 0.8, true)
       end
-      if not h.inBudget then tip:AddLine("Outside the budget or no profit after the cut: not on the buy list.", 0.8, 0.6, 0.3, true) end
+      if h.capped then
+        tip:AddLine(string.format("You hold %d and the stock cap is %d (Settings > Goblinomics > Recommended): %s.", Picks.Held(h.itemID),
+          Picks.StockCap(UI.Settings()), h.inBudget and string.format("only %d of these fit", h.units) or "not on the buy list"), 0.8, 0.6, 0.3, true)
+      elseif not h.inBudget then tip:AddLine("Outside the budget or no profit after the cut: not on the buy list.", 0.8, 0.6, 0.3, true) end
       tip:AddLine(h.commodity and "Commodity: Buy quotes the price, a second press confirms it."
         or "Single auction: Buy searches it again, a second press pays the buyout.", 0.6, 0.6, 0.6, true)
     end,
@@ -703,20 +753,22 @@ function UI.CreateSniperPage(parent, ctx)
   page.rlist = rlist
 
   -- Snipe mode fits its height and width: the item box gives up width (down to 140 px) so the add message
-  -- keeps 160 px, the scan panel grows for two lines of a bigger text, and the editor gives up rows (down to
-  -- two) so the results keep their header and three rows.
+  -- keeps 160 px, the scan panel grows for two lines of a bigger text, and the editor (and the Recommended
+  -- list in its place) gives up rows (down to two) so the results keep their header and three rows.
   function page:ArrangeSnipe()
     local W, Hgt = sn:GetWidth() or 0, sn:GetHeight() or 0
     if W <= 0 or Hgt <= 0 then return end
-    local btns = addBtn:GetWidth() + wlBtn:GetWidth() + rsBtn:GetWidth() + 18
+    local btns = addBtn:GetWidth() + wlBtn:GetWidth() + 12
     itemBox:SetWidth(math.max(140, math.min(270, W - btns - 12 - 160)))
     local _, size = S.Fonts.small:GetFont()
     local scanH = math.max(SCAN_H, 2 * math.ceil((size or 10) * 1.25) + 20)
     scan:SetHeight(scanH)
-    local others = 26 + 6 + 8 + scanH + 4 + CALIB_H + 2
+    local others = 26 + 6 + 26 + 6 + 8 + scanH + 4 + CALIB_H + 2
     local resultsMin = rlist.headerH + 3 * rlist.rowH + 8
     local editorMin = elist.headerH + 2 * elist.rowH + 8
-    elist.frame:SetHeight(math.max(editorMin, math.min(EDITOR_H, Hgt - others - resultsMin)))
+    local h = math.max(editorMin, math.min(EDITOR_H, Hgt - others - resultsMin))
+    elist.frame:SetHeight(h)
+    slot:SetHeight(26 + 6 + h)
   end
   sn:SetScript("OnSizeChanged", function() page:ArrangeSnipe() end)
   S.OnRelayout(function() page:ArrangeSnipe() end)
@@ -736,9 +788,9 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:ScanState()
     local st = Sn.Status()
-    local n = #Sn.List()
+    local n = #Sn.List() + #(Picks.Compute())
     if not st.open then return "Open the Auction House", false end
-    if n == 0 then return "Scan", false end
+    if n == 0 and not st.running then return "Scan", false end
     if st.running then
       if st.throttled then return "Throttled", true end
       if st.awaiting then return "Waiting...", true end
@@ -756,7 +808,7 @@ function UI.CreateSniperPage(parent, ctx)
     elseif why == "done" then say(scanMsg, "Scan finished.", "muted")
     elseif why == "throttled" then say(scanMsg, "The Auction House is busy, click again in a moment.", "orange")
     elseif why == "waiting for results" then say(scanMsg, "Still waiting for the last search, click again in a moment.", "orange")
-    elseif why == "nothing to scan" then say(scanMsg, "Add items to the snipe list first.", "orange")
+    elseif why == "nothing to scan" then say(scanMsg, "Nothing to scan: no deals recommended right now and My list is empty.", "orange")
     else say(scanMsg, tostring(why), "red") end
     self:RefreshScan()
   end
@@ -778,7 +830,8 @@ function UI.CreateSniperPage(parent, ctx)
     self.hits, self.hiddenRisky = hits, hidden
     rlist:SetRows(hits)
     if st.total > 0 then
-      scanSummary:SetText(string.format("%d of %d items searched, %d %s%s%s%s", st.scanned + st.failed, st.total, #hits,
+      scanSummary:SetText(string.format("%d of %d items searched%s, %d %s%s%s%s", st.scanned + st.failed, st.total,
+        st.recommended > 0 and string.format(" (%d from My list, %d recommended)", st.watched, st.recommended) or "", #hits,
         #hits == 1 and "listing" or "listings",
         hidden > 0 and (", " .. hidden .. " low trust hidden") or "",
         st.skipped > 0 and (", " .. st.skipped .. " skipped (no market value)") or "",
@@ -787,12 +840,13 @@ function UI.CreateSniperPage(parent, ctx)
         .. (list2.picked > 0 and string.format(". Buy list: %d within budget, cost %s, expected profit %s.", list2.picked,
           U.CoinsShort(list2.spent), U.CoinsShort(math.floor(list2.expected))) or ""))
     else
-      scanSummary:SetText("Each click searches one item on the list. Hits show below.")
+      scanSummary:SetText(string.format("Each click searches one item: My list first, then the top %d recommendations. Hits show below.",
+        Picks.ScanTop(UI.Settings())))
     end
     local empty
-    if not st.open then empty = "Open the Auction House to scan. The snipe list can be edited anywhere."
-    elseif #Sn.List() == 0 then empty = "Add items to the snipe list first."
-    elseif st.total == 0 then empty = "Click Scan: each click searches one item from the list."
+    if not st.open then empty = "Open the Auction House to scan. Recommendations and My list can be looked at anywhere."
+    elseif st.total == 0 and #Sn.List() + #(Picks.Compute()) == 0 then empty = "Nothing to scan: no deals recommended right now and My list is empty."
+    elseif st.total == 0 then empty = "Click Scan: each click searches one item, My list first, then the recommendations."
     elseif st.done then
       empty = hidden > 0 and (hidden .. " low-trust " .. (hidden == 1 and "listing" or "listings") .. " hidden. Click Show risky to see them.")
         or "No listings at or below your thresholds. Click Scan to search again."
@@ -813,11 +867,39 @@ function UI.CreateSniperPage(parent, ctx)
     return Q.Sort(rows, elist.sortKey, elist.sortAsc)
   end
 
+  -- Recommended rows: a copy of SniperPicks.Compute (its memo keeps the rank order ScanIDs reads), sorted by the header.
+  function page:PickRows()
+    local all, st = Picks.Compute()
+    local rows = {}
+    for i, r in ipairs(all) do
+      r.itemName = M.NameOf(r.itemID)
+      if not r.itemName then M.RequestName(r.itemID); r.itemName = "Item " .. r.itemID end
+      r.link = linkOf(r.itemID)
+      rows[i] = r
+    end
+    return Q.Sort(rows, plist.sortKey, plist.sortAsc), st
+  end
+
   function page:RefreshSnipe()
     if not A.DB.ready then return end
+    local lv = listView()
+    addBar:SetShown(lv)
+    elist.frame:SetShown(lv)
+    plist.frame:SetShown(not lv)
+    picksChip:SetSelected(not lv)
+    listChip:SetSelected(lv)
     local rows = self:EditorRows()
     self.entries = rows
-    elist:SetRows(rows)
+    local picks, st = self:PickRows()
+    self.picks = picks
+    picksChip:SetLabel(string.format("Recommended (%d)", st.picked))
+    listChip:SetLabel(string.format("My list (%d)", #rows))
+    picksChip.fit(); listChip.fit()
+    if lv then elist:SetRows(rows) else
+      plist:SetRows(picks)
+      plist:SetEmptyText(picksEmpty(st))
+      plist.empty:SetShown(#picks == 0)
+    end
     self:RefreshCalibration()
     self:RefreshScan()
   end
@@ -852,11 +934,10 @@ function UI.CreateSniperPage(parent, ctx)
   A.Events.Register("ITEM_DATA_LOAD_RESULT", function() if f:IsShown() and M.waiting then M.waiting = false; page:RefreshSnipe() end end)
 
   -- ## Plan mode (AHL-81, AHL-105) --------------------------
-  -- The Plan page itself is UI/PlanView.lua; this page feeds it the restock and craft rows, the Sniper's buy list and
+  -- The Plan page itself is UI/PlanView.lua; this page feeds it the craft rows, the Sniper's buy list and
   -- opens the tool of the selected action.
   local P = A.Plan
   local planView = UI.CreatePlanView(f, ctx, {
-    restock = function() return page:Candidates() end,
     crafts = function() return page:CraftRows() end,
     buys = function(hours) return Sn.BuyList({ budget = math.huge, hours = hours }).rows end,
     de = function() return (A.DEDeals.Compute({})) end,
@@ -867,7 +948,7 @@ function UI.CreateSniperPage(parent, ctx)
   planView.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   page.planView, page.plan = planView, planView.frame
 
-  -- The selected action's tool: the Sniper hit, the Restock row, the craft row or the Disenchant row (nothing is
+  -- The selected action's tool: the Sniper hit, the craft row or the Disenchant row (nothing is
   -- bought, crafted or posted from here).
   function page:PlanGo(a)
     local t = a and a.target
@@ -882,9 +963,6 @@ function UI.CreateSniperPage(parent, ctx)
       self.focus = function(r) return r.recipeID == t.recipeID end
       clist:RefreshSelection()
       clist:ScrollTo(self.focus)
-    elseif t.kind == "restock" then
-      self:SetMode("restock")
-      self.list:ScrollTo(function(r) return r.itemID == t.itemID end)
     elseif t.kind == "de" then
       self:SetMode("de")
       de.list:ScrollTo(function(r) return r.key == t.key end)
@@ -893,8 +971,8 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, restocks, crafts and gear to disenchant, ranked by profit per gold times the chance to sell, and filled in that order until the amount is used. Type the amount in Invest (empty starts at your gold less the reserve in Settings > Goblinomics) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
-      "Buys, restocks, crafts and disenchants ranked by return on the gold you invest.")
+    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, crafts and gear to disenchant, ranked by profit per gold times the chance to sell, and filled in that order until the amount is used. Type the amount in Invest (empty starts at your gold less the reserve in Settings > Goblinomics) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
+      "Buys, crafts and disenchants ranked by return on the gold you invest.")
   end
 
   local function mode() return UI.GoldMode(page) end
@@ -910,42 +988,6 @@ function UI.CreateSniperPage(parent, ctx)
     self:Pick(m)
     ctx.ToolChanged() -- the view's trading row, controls and title follow
     self:Refresh()
-  end
-
-  local function held(r)
-    if not (r.itemID and C_Item and C_Item.GetItemCount) then return nil end
-    local ok, n = pcall(C_Item.GetItemCount, r.itemID, true) -- bags and bank
-    return ok and n or nil
-  end
-
-  local function currentOf(id) return id and H.HomePrice(id) or nil end
-
-  function page:Candidates()
-    local db, now = A.DB.Get(), time()
-    local rows = Q.Items(db, UI.Range(), UI.state.char, now, ctx.Extra(), "net", false)
-    local nameToID = {}
-    for _, it in ipairs(select(2, M.OurItems(db, now))) do
-      if it.itemID and it.name then nameToID[it.name] = it.itemID end
-    end
-    for _, r in ipairs(rows) do r.itemID = r.itemID or nameToID[r.itemName] end
-    local cands = R.Candidates(rows, function(r) return M.FairPrice(r.itemID, now) end,
-      function(r) return currentOf(r.itemID) end, { below = R.Below(UI.Settings()),
-        exactOf = function(r) return H.IsExact(r.link or r.itemID) end })
-    -- Units still listed on the AH count as stock: an item you just posted is not "out".
-    local listed = Q.ListedQty(db, now, UI.state.char, ctx.Extra())
-    local function listedOf(r) return (r.itemID and listed.byID[r.itemID]) or listed.byName[r.itemName] or 0 end
-    cands = R.Short(cands, function(c) return (held(c) or 0) + listedOf(c) end, R.Level(UI.Settings()))
-    for _, c in ipairs(cands) do c.listed = listedOf(c); c.held = math.max(0, c.held - c.listed) end
-    return Q.Sort(cands, list.sortKey, list.sortAsc)
-  end
-
-  -- "worth 12g in 8 items" for everything we trade that is in bags or bank, at market value.
-  function page:StockText()
-    local db, now = A.DB.Get(), time()
-    local items = select(2, M.OurItems(db, now))
-    local S2 = R.StockValue(items, held, function(it) return M.FairPrice(it.itemID, now) end)
-    if S2.items == 0 then return "none" end
-    return string.format("worth %s in %d %s", U.CoinsShort(S2.value), S2.items, S2.items == 1 and "item" or "items")
   end
 
   local function heldOfID(id)
@@ -1006,25 +1048,11 @@ function UI.CreateSniperPage(parent, ctx)
         #self.rows, self.craftTotal or #self.rows, at)
   end
 
-  -- Break-even nudge text: held stock whose market value after the AH cut now beats its cost.
-  function page:BreakEvenText()
-    local db, now = A.DB.Get(), time()
-    local rows, total = R.BreakEven(db, now, function(id) return (A.Cost.Basis(db, { itemID = id })) end,
-      R.OpenPositions(db, now), function(id) return M.FairPrice(id, now) end, function(id) return M.NameOf(id) end)
-    self.breakEven = rows
-    if #rows == 0 then return nil end
-    local names = {}
-    for i = 1, math.min(3, #rows) do names[i] = string.format("%s x%d (+%s each)", rows[i].name, rows[i].held, U.CoinsShort(rows[i].profitUnit)) end
-    return string.format("Break-even: %d held %s now sell above cost, fees included, for %s in all: %s%s.", #rows,
-      #rows == 1 and "item" or "items", U.CoinsShort(total), table.concat(names, ", "), #rows > 3 and ", ..." or "")
-  end
-
   function page:Refresh()
     if not A.DB.ready then return end
     local m = mode()
     local crafts = m == "crafts"
     sn:SetShown(m == "snipe")
-    list.frame:SetShown(m == "restock")
     if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
     de.frame:SetShown(m == "de")
     vd.frame:SetShown(m == "vendor")
@@ -1034,8 +1062,8 @@ function UI.CreateSniperPage(parent, ctx)
     self:ArrangeBar()
     if not m then return end -- the tool's module is off: the view shows the Ledger page instead
     if m == "snipe" then
-      self:SetInfo("Searches the Auction House for each item on the list, one click or key press per item, and ranks listings at or below your price (a share of the market value or a fixed maximum) by profit x chance to sell, within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing.",
-        "Searches the AH for each item on the list and ranks listings at or below your price by profit x chance to sell.")
+      self:SetInfo("Recommends deals from Auctionator's prices for every item: seen today at or below your share of the usual price, listed often, worth the profit after the AH cut, and you hold few of them. Scan searches My list first, then the top recommendations, one click or key press per item, and ranks the listings by profit x chance to sell within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing.",
+        "Recommends deals from Auctionator's prices. Scan searches My list, then the top recommendations, one item per click.")
       self:RefreshSnipe()
       return
     end
@@ -1065,14 +1093,6 @@ function UI.CreateSniperPage(parent, ctx)
       create:SetEnabled(#missing > 0 and H.CanCreateShoppingList())
       return
     end
-    self.rows = self:Candidates()
-    list:SetRows(self.rows)
-    local below, level = R.Below(UI.Settings()) * 100, R.Level(UI.Settings())
-    local be = self:BreakEvenText()
-    self:SetInfo(string.format("Items you sell well, priced at or below %.0f%% of market value (14-day median), with fewer than %d on hand (bags, bank, listed). The list asks for the missing amount. Stock on hand: %s.",
-      below, level, self:StockText()) .. (be and ("\n" .. be) or ""),
-      be or string.format("Items you sell well at or below %.0f%% of market value, with fewer than %d on hand.", below, level))
-    create:SetEnabled(#self.rows > 0 and H.CanCreateShoppingList())
   end
 
   function page:CreateCraftList()
@@ -1111,10 +1131,6 @@ function UI.CreateSniperPage(parent, ctx)
     if mode() == "snipe" then return end
     if mode() == "crafts" then return self:CreateCraftList() end
     if mode() == "vendor" then return self:PutList(vd:ListName(), vd:Specs()) end
-    if #self.rows == 0 then return end
-    local specs = {}
-    for _, c in ipairs(self.rows) do specs[#specs + 1] = R.Spec(c) end
-    return self:PutList(R.LIST_NAME, specs)
   end
 
   function page:Export()
@@ -1148,11 +1164,6 @@ function UI.CreateSniperPage(parent, ctx)
       end
       return Q.CSV({ "Product", "Materials", "Sells for", "Profit", "Margin %", "Can make", "Sale rate %", "Per day" }, lines)
     end
-    for _, c in ipairs(self:Candidates()) do
-      lines[#lines + 1] = { c.itemName, c.value, c.current, c.target, c.profit, c.held, c.listed, c.need,
-        string.format("%.1f", c.saleRate * 100), c.perDay and string.format("%.2f", c.perDay) or "", c.soldQty }
-    end
-    return Q.CSV({ "Item", "Market value", "Current price", "Target buy", "Profit per unit", "Held", "Listed", "Need", "Sale rate %", "Per day", "Sold" }, lines)
   end
 
   UI.sniperPage = page

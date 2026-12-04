@@ -14,15 +14,16 @@
 --   List() / Add(id, opts) / Remove(id) / Set(id, opts) / Threshold(id)
 --       list entry { itemID, mode = "pct"|"max", pct = 0.7, max = copper }; default pct = settings.sniperDefaultPct
 --   FromWatchlist()                      itemIDs pinned on the Market page
---   RestockCandidates(opts)              entries for items you sell often and hold none of
 --   SetValueProvider(fn|nil)             fn(itemID) -> copper|nil; default Market.FairPrice (14d median), else Auctionator
---   Start(list, opts) / Step() / Stop()  scan: Step = one search per click; opts.valueOf overrides the
+--   Start(list, opts) / Step() / Stop()  scan: Step = one search per click; list nil = the snipe list, then the top
+--                                        recommendations not on it (SniperPicks.ScanIDs); opts.valueOf overrides the
 --                                        value provider, opts.purpose = "de" marks a disenchant-deal scan
 --                                        (Ledger/DEDeals.lua), opts.purpose = "vendor" a vendor-deal scan
 --                                        (Ledger/VendorDeals.lua): its hits carry the purpose and are judged on
 --                                        the DE value or the vendor price (Trust.Assess opts), their tags too
 --   HitsVersion()                        bumped whenever the scan's hits change (caches key on it)
---   Status() / Hits()                    progress and hits (sorted by pctOfValue ascending)
+--   Status() / Hits()                    progress and hits (sorted by pctOfValue ascending); Status().watched and
+--                                        .recommended split the queue into snipe-list items and recommendations
 --   Buy(hit, qty) / Confirm() / CancelPurchase() / Pending()   buying (start, then confirm)
 --   SnipeTag(hit)                        the context a Sniper purchase stashes: { score, level, why =
 --                                        { [check] = points } (non-zero ones), resell (unit value the
@@ -31,7 +32,9 @@
 --                                        set at the confirm; Recorder/Purchase matches the mail on it) }
 --   ScanPress()                          Start (when no scan runs) + Step: the Scan key and button
 --   BuyList(opts) / Queue() / Skip(hit)  budget-ranked listings (SellChance.BuyList); the top one is next;
---                                        low-trust hits stay off unless settings.sniperShowRisky (Trust.Filter)
+--                                        low-trust hits stay off unless settings.sniperShowRisky (Trust.Filter);
+--                                        no more units of an item than the stock cap leaves (SniperPicks.StockCap,
+--                                        units held from SniperPicks.Held; 0 = no cap)
 --   BuyPress() / WheelPress(delta)       "Buy next": start on the first press, confirm on the next;
 --                                        wheel up = BuyPress, wheel down = Skip the top listing
 --   SetAgeProvider(fn|nil)               fn(itemID) -> days since Auctionator saw the price; default History.AuctionAge
@@ -110,7 +113,8 @@ local function copyStatus()
     total = st and #st.queue or 0, index = st and st.idx or 0, scanned = st and st.scanned or 0,
     skipped = st and st.skipped or 0, stale = st and st.stale or 0, failed = st and st.failed or 0, hits = st and #st.hits or 0,
     awaiting = st ~= nil and st.awaiting ~= nil, throttled = st ~= nil and st.throttled or false,
-    current = st and st.awaiting and st.awaiting.itemID or nil, open = S.Ready() }
+    current = st and st.awaiting and st.awaiting.itemID or nil, open = S.Ready(),
+    watched = st and st.watched or 0, recommended = st and st.queue and (#st.queue - (st.watched or 0)) or 0 }
   return out
 end
 
@@ -277,47 +281,6 @@ function S.FromWatchlist()
   return out
 end
 
-S.RESTOCK_MIN_RATE = 0.5
-S.RESTOCK_MIN_SOLD = 3
-S.RESTOCK_LIMIT = 50
-
--- Items you sell often (30 days: sale rate and units sold) with nothing in bags, bank, mail or on
--- the AH. Entries use the default percentage, best sellers first. opts: { minRate, minSold, limit }.
-function S.RestockCandidates(opts)
-  opts = type(opts) == "table" and opts or {}
-  local db = A.DB and A.DB.ready and A.DB.Get()
-  if not (db and A.Market and A.ItemStats and A.Inventory) then return {} end
-  local t = time()
-  local minRate, minSold = opts.minRate or S.RESTOCK_MIN_RATE, opts.minSold or S.RESTOCK_MIN_SOLD
-  local ok, _, order = pcall(A.Market.OurItems, db, t)
-  if not ok or type(order) ~= "table" then return {} end
-  local startT = A.ItemStats.StartT("30d", t)
-  local okAgg, agg = pcall(A.ItemStats.SoldLostByItem, db, startT)
-  if not okAgg then return {} end
-  local rows = {}
-  for _, it in ipairs(order) do
-    if isID(it.itemID) then
-      local sold, lost = agg.sold(it.itemID, it.name), agg.lost(it.itemID, it.name)
-      local posted = sold + lost
-      local rate = posted > 0 and sold / posted or nil
-      if rate and rate >= minRate and sold >= minSold
-        and not A.Inventory.Owned(db, it.itemID, t, A.Util.Char()) then
-        rows[#rows + 1] = { itemID = it.itemID, soldQty = sold, rate = rate }
-      end
-    end
-  end
-  table.sort(rows, function(a, b)
-    if a.soldQty ~= b.soldQty then return a.soldQty > b.soldQty end
-    return a.itemID < b.itemID
-  end)
-  local out = {}
-  for i = 1, math.min(opts.limit or S.RESTOCK_LIMIT, #rows) do
-    local r = rows[i]
-    out[i] = { itemID = r.itemID, mode = "pct", pct = S.DefaultPct(), soldQty = r.soldQty, rate = r.rate }
-  end
-  return out
-end
-
 -- ## Scan
 
 local function sortHits(hits)
@@ -354,18 +317,28 @@ function S.HitsVersion() return hitsVersion end
 -- The tag of a purchase that ends here unbought is dropped (Recorder/Purchase); a sent one may still buy.
 local function unstash(p) if p and p.snipe and A.Purchase then A.Purchase.DropSnipe(p.itemID, p.snipe) end end
 
--- list: entries or item ids (default: the saved snipe list). opts: { valueOf, purpose = "de" | "vendor" }.
+-- list: entries or item ids (default: the saved snipe list, then the top recommendations that are not on it).
+-- opts: { valueOf, purpose = "de" | "vendor" }.
 function S.Start(list, opts)
   local ok, why = guard()
   if not ok then return false, why end
-  if list == nil then list = S.List() end
+  local watched
+  if list == nil then
+    list = S.List()
+    watched = #list
+    if A.SniperPicks then
+      local skip = {}
+      for _, e in ipairs(list) do skip[e.itemID] = true end
+      for _, id in ipairs(A.SniperPicks.ScanIDs(skip)) do list[#list + 1] = id end
+    end
+  end
   local queue = normalizeQueue(list)
   if #queue == 0 then return false, "nothing to scan" end
   opts = type(opts) == "table" and opts or {}
   if pending and pending.status ~= "sent" then unstash(pending) end
   pending = nil
   scan = { queue = queue, idx = 0, hits = {}, scanned = 0, skipped = 0, stale = 0, failed = 0, done = false,
-    valueOf = type(opts.valueOf) == "function" and opts.valueOf or nil,
+    valueOf = type(opts.valueOf) == "function" and opts.valueOf or nil, watched = watched or #queue,
     purpose = (opts.purpose == "de" or opts.purpose == "vendor") and opts.purpose or nil }
   hitsVersion = hitsVersion + 1
   fire("progress")
@@ -682,8 +655,9 @@ function S.Budget()
 end
 
 -- The scan's hits ranked by (after-cut profit - cost) x sell chance at the open AH within the budget:
--- SellChance.BuyList plus the realised flip ROI of each item (Flips.ItemROI) as the tie-break. Low-trust
--- hits are left out unless Show risky is on; result.hidden = how many. opts: { budget, hours, now }.
+-- SellChance.BuyList plus the realised flip ROI of each item (Flips.ItemROI) as the tie-break, and no more units of
+-- an item than the stock cap leaves. Low-trust hits are left out unless Show risky is on; result.hidden = how many.
+-- opts: { budget, hours, now }.
 function S.BuyList(opts)
   opts = opts or {}
   local SC = A.SellChance
@@ -694,7 +668,11 @@ function S.BuyList(opts)
   if A.Flips and A.Flips.ItemROI then roi = function(id) return A.Flips.ItemROI(id) end end
   local budget = opts.budget
   if budget == nil then budget = S.Budget() end
-  local r = SC.BuyList(hits, { budget = budget, hours = opts.hours, now = opts.now, roi = roi, ah = A.Util.AH() })
+  local room
+  local P = A.SniperPicks
+  local cap = P and P.StockCap(settings()) or 0
+  if cap > 0 then room = function(id) return cap - P.Held(id) end end
+  local r = SC.BuyList(hits, { budget = budget, hours = opts.hours, now = opts.now, roi = roi, ah = A.Util.AH(), room = room })
   r.hidden = hidden
   return r
 end

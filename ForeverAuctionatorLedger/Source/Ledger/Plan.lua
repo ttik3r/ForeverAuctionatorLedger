@@ -1,4 +1,4 @@
--- Plan (AHL-81, AHL-105): what to do with an amount of gold. Buys, restocks, crafts and gear to disenchant ranked by
+-- Plan (AHL-81, AHL-105): what to do with an amount of gold. Buys, crafts and gear to disenchant ranked by
 -- return on the gold and filled within the amount. Suggestions only: nothing here buys, crafts or sells, and nothing
 -- scans the AH. Pure Lua except P.Inputs, which gathers the game-side inputs.
 -- Candidates (each { kind, itemID, itemName, link, qty, gold (copper needed now), cost (all the gold the action
@@ -8,8 +8,6 @@
 -- P.Decorate), target (where a click goes) }):
 --   buy      the last Sniper scan's buy list (SellChance.BuyList after Trust.Filter): profit after the cut x units;
 --            gold = the listing's cost
---   restock  Restock candidates (short of the stock level, at or below the share of market value): profit per unit x
---            need; items with a buy row are left out
 --   craft    profitable Crafting rows (every material priced) of recipes the character knows (Crafting.Knower) whose
 --            craft loop (CraftLoop) shows no loss: profit per craft x batch; materials on hand need no gold
 --   de       Disenchant deals (DEDeals.Compute) with a profit, a fresh price and an item level the character's
@@ -18,7 +16,7 @@
 -- Chances are for the horizon: quick (48 h) or week (168 h), settings.planHorizon; prices are the same in both. An
 -- item you never posted (SellChance confidence "inferred") takes Verdict.PRIOR. A disenchant's chance is its
 -- materials' chances weighted by their share of the DE value.
--- Items flagged by Results' stop posting are never bought, restocked or crafted.
+-- Items flagged by Results' stop posting are never bought or crafted.
 -- Rank: actions that need no gold first, by net; then net per gold, ties by net. Fill: in rank order within the amount
 -- (settings.planInvest, else the gold on hand less the reserve) and the free bag slots (unknown = no cap); an action
 -- that does not fit is skipped and a cheaper one after it may still fill.
@@ -34,7 +32,6 @@ P.DEFAULT_HORIZON = "quick"
 
 P.KINDS = {
   buy = { label = "Buy to resell", color = "green", order = 1, tool = "Sniper" },
-  restock = { label = "Restock", color = "green", order = 2, tool = "Restock" },
   craft = { label = "Craft and sell", color = "orange", order = 3, tool = "Crafts" },
   de = { label = "Buy to disenchant", color = "green", order = 4, tool = "Disenchant" },
 }
@@ -112,11 +109,12 @@ local function action(a, ctx)
 end
 
 -- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut }. A hit on an item you never
--- posted (confidence "inferred") takes Verdict.PRIOR, as every other plan row.
+-- posted (confidence "inferred") takes Verdict.PRIOR, as every other plan row. A row the buy list gave no units (the
+-- Sniper's stock cap) is left out.
 function P.FromBuys(rows, ctx)
   local out, stop, hours = {}, ctx.stop or {}, ctx.hours or P.Hours()
   for _, r in ipairs(rows or {}) do
-    if r.itemID and (r.score or 0) > 0 and r.unitPrice and not stop[r.itemID] then
+    if r.itemID and (r.score or 0) > 0 and r.unitPrice and not stop[r.itemID] and not (num(r.units) and r.units < 1) then
       local units = (num(r.units) and r.units > 0) and r.units or (num(r.qty) or 1)
       local cost = (r.commodity or not r.buyout) and r.unitPrice * units or r.buyout
       local trust = r.trustLevel or (r.trust and r.trust.level)
@@ -129,28 +127,6 @@ function P.FromBuys(rows, ctx)
         why = string.format("%d%% of value, +%s per unit after the cut, %d%% sells within %s%s", pct(r.pctOfValue),
           U.CoinsShort(math.floor((r.estProfitUnit or 0) + 0.5)), pct(chance), hoursText(hours),
           trust and (", trust " .. trust .. (r.trustScore and (" " .. r.trustScore) or "")) or "") }, ctx)
-    end
-  end
-  return out
-end
-
--- Restock candidates (Restock.Short: itemID, itemName, current, value, profit, need). ctx: { stop, skip
--- (items with a buy action), chanceOf(itemID) -> { chance, confidence }, hours, cut }.
-function P.FromRestock(cands, ctx)
-  local out, stop, skip, hours = {}, ctx.stop or {}, ctx.skip or {}, ctx.hours or P.Hours()
-  for _, c in ipairs(cands or {}) do
-    local need, profit, current = num(c.need) or 0, num(c.profit) or 0, num(c.current)
-    if c.itemID and need > 0 and profit > 0 and current and not stop[c.itemID] and not skip[c.itemID] then
-      local ch = ctx.chanceOf and ctx.chanceOf(c.itemID) or { chance = A.Verdict.PRIOR }
-      if profit * need * ch.chance > 0 then
-        out[#out + 1] = action({ kind = "restock", itemID = c.itemID, link = c.link, itemName = c.itemName, qty = need,
-          gold = current * need, cost = current * need, profit = profit * need, chance = ch.chance, slots = 1,
-          source = "restock", confidence = P.Level(ch.confidence),
-          parts = { { string.format("%d at %s", need, U.CoinsShort(current)), current * need } },
-          target = { kind = "restock", itemID = c.itemID },
-          why = string.format("%d%% of value, +%s per unit, %d%% sells within %s", pct(c.value and current / c.value),
-            U.CoinsShort(math.floor(profit + 0.5)), pct(ch.chance), hoursText(hours)) }, ctx)
-      end
     end
   end
   return out
@@ -291,19 +267,18 @@ function P.Fill(ranked, caps)
   return { steps = steps, rest = rest, totals = T, left = { gold = gold, slots = slots }, cheapest = cheapest }
 end
 
--- The actions that depend only on the records and the settings (P.Refresh caches them): restock and crafts.
+-- The actions that depend only on the records and the settings (P.Refresh caches them): crafts.
 -- Returns { actions (unranked) }.
 function P.Slow(inp)
   local ctx = { stop = inp.stop or {}, chanceOf = inp.chanceOf, loop = inp.loop, batch = inp.batch, cut = inp.cut,
     hours = inp.hours, knows = inp.knows }
   local actions = {}
   local function add(list) for _, a in ipairs(list) do actions[#actions + 1] = a end end
-  add(P.FromRestock(inp.restock, ctx))
   add(P.FromCrafts(inp.crafts, ctx))
   return { actions = actions }
 end
 
--- Adds the buy and disenchant actions (they change without a new record), drops restock and disenchant actions of an
+-- Adds the buy and disenchant actions (they change without a new record), drops disenchant actions of an
 -- item a buy covers (a Sniper hit bought to disenchant is one purchase), ranks and fills. slow: P.Slow result (not
 -- changed). Returns P.Fill's result plus actions (ranked) and caps.
 function P.Finish(slow, inp)
@@ -311,9 +286,7 @@ function P.Finish(slow, inp)
   local bought = {}
   for _, a in ipairs(buys) do bought[a.itemID] = true end
   local actions = {}
-  for _, a in ipairs(slow.actions) do
-    if not (a.kind == "restock" and bought[a.itemID]) then actions[#actions + 1] = a end
-  end
+  for _, a in ipairs(slow.actions) do actions[#actions + 1] = a end
   for _, a in ipairs(buys) do actions[#actions + 1] = a end
   for _, a in ipairs(P.FromDE(inp.de, { skill = inp.deSkill, chanceOf = inp.chanceOf, hours = inp.hours, cut = inp.cut })) do
     if not bought[a.itemID] then actions[#actions + 1] = a end
@@ -325,7 +298,7 @@ function P.Finish(slow, inp)
   return R
 end
 
--- Everything at once. inp: { buys, restock, crafts, de, stop, chanceOf, knows, deSkill, loop, batch, cut, hours, gold,
+-- Everything at once. inp: { buys, crafts, de, stop, chanceOf, knows, deSkill, loop, batch, cut, hours, gold,
 -- slots }.
 function P.Build(inp)
   inp = inp or {}
@@ -335,7 +308,7 @@ end
 -- ## Game-side inputs -------------------------------------------------------------------------------------------
 
 -- The slow inputs of P.Slow from the saved data and the game. opts: { char, range (stop posting and the craft
--- loop), settings, horizon (P.HORIZONS key), restock (Restock.Short rows), crafts (Crafting.Rows) }.
+-- loop), settings, horizon (P.HORIZONS key), crafts (Crafting.Rows) }.
 -- Stop posting = Results' rule (Results.IsStop) over Query.Items of the range, all characters. Also char's recipe
 -- filter (Crafting.Knower) and Enchanting skill (Crafting.Skill; 1 when only known able to disenchant, nil when
 -- not able).
@@ -365,17 +338,17 @@ function P.Inputs(db, now, opts)
   local canDE = type(db.canDE) == "table" and db.canDE[char]
   local deSkill = canDE ~= false and (A.Crafting.Skill(db, char, A.DEDeals.PROFESSION) or (canDE and 1)) or nil
   return {
-    restock = opts.restock, crafts = opts.crafts, stop = stop, chanceOf = chanceOf, hours = hours,
+    crafts = opts.crafts, stop = stop, chanceOf = chanceOf, hours = hours,
     loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = A.SellAdvisor.Context(db, now).cut,
     knows = A.Crafting.Knower(db, char), deSkill = deSkill,
   }
 end
 
--- One plan refresh. A module that is off adds no rows and its inputs are not computed: restock, crafts, buys
--- (Sniper) and disenchant. opts: P.Inputs' opts with restock and crafts as functions (called only to rebuild the
+-- One plan refresh. A module that is off adds no rows and its inputs are not computed: crafts, buys
+-- (Sniper) and disenchant. opts: P.Inputs' opts with crafts as a function (called only to rebuild the
 -- cache), plus gold (copper on hand; nil unknown), buys(hours) -> Sniper.BuyList rows, de() -> DEDeals.Compute rows
 -- and key (the caller's own filters). The slow inputs and actions are cached per data version (A.Data.Memo) and per
--- character, range, hour, horizon, craft batch, restock settings and key; gold, the amount, reserve, free slots, the
+-- character, range, hour, horizon, craft batch and key; gold, the amount, reserve, free slots, the
 -- buy list and the disenchant deals are read on every refresh, so a new amount only re-ranks. Returns P.Finish's
 -- result plus inputs (this refresh's inputs: caps, hours) and amount (copper the plan may spend; nil = unknown),
 -- horizon.
@@ -383,12 +356,11 @@ function P.Refresh(db, now, opts)
   local s, char = opts.settings or db.settings or {}, opts.char or U.Char()
   local range, horizon = opts.range or "30d", P.Horizon(s)
   local key = table.concat({ "plan", char, tostring(type(range) == "table" and range.start or range), horizon,
-    tostring(math.floor(now / 3600)), tostring(A.Crafting.Batch(s)), tostring(s.restockBelow),
-    tostring(s.restockLevel), tostring(opts.key), A.Modules.Sig() }, "|")
+    tostring(math.floor(now / 3600)), tostring(A.Crafting.Batch(s)),
+    tostring(opts.key), A.Modules.Sig() }, "|")
   local base = A.Data.Memo(db, key, function()
     local M = A.Modules
     local inp = P.Inputs(db, now, { char = char, range = range, settings = s, horizon = horizon,
-      restock = M.On("restock") and opts.restock and opts.restock() or nil,
       crafts = M.On("crafts") and opts.crafts and opts.crafts() or nil })
     return { inp = inp, slow = P.Slow(inp) }
   end)

@@ -33,7 +33,6 @@ Source/Ledger/Inventory.lua
 Source/Ledger/Tags.lua
 Source/Ledger/Crafting.lua
 Source/Ledger/Indicators.lua
-Source/Ledger/Restock.lua
 Source/Ledger/Destroy.lua
 Source/Integration/AuctionatorHistory.lua
 Source/Integration/Mastercraft.lua
@@ -48,6 +47,7 @@ Source/Ledger/DeskData.lua
 Source/Ledger/Blackwater.lua
 Source/Ledger/Flips.lua
 Source/Ledger/Outcomes.lua
+Source/Ledger/SniperPicks.lua
 Source/Ledger/PanelHints.lua
 Source/Ledger/Phases.lua
 Source/Ledger/PriceCheck.lua

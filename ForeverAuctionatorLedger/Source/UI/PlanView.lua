@@ -1,5 +1,5 @@
 -- The Plan page of Goblinomics (AHL-105): "I have this much gold, what do I do with it?" Mounted by the Goldmaking page as
--- its `plan` tool. Reads Ledger/Plan.lua (A.Plan.Refresh): buys, restocks, crafts and gear to disenchant ranked by return
+-- its `plan` tool. Reads Ledger/Plan.lua (A.Plan.Refresh): buys, crafts and gear to disenchant ranked by return
 -- on the gold and filled within the amount you type in Invest (settings.planInvest, copper; empty = your gold less the
 -- reserve) for the horizon Quick (2 days) or Week (7 days) (settings.planHorizon). Nothing is bought, crafted or posted
 -- from here: a row click only selects it, the detail panel's button opens the tool (opts.go).
@@ -36,7 +36,7 @@ end
 local function pct(v) return string.format("%d%%", math.floor((v or 0) * 100 + 0.5)) end
 local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
--- parent: the Goldmaking page frame; the caller anchors view.frame. opts: { restock() -> Restock candidates, crafts() ->
+-- parent: the Goldmaking page frame; the caller anchors view.frame. opts: { crafts() ->
 -- Crafting rows, buys(hours) -> Sniper buy list rows, de() -> Disenchant deal rows, scanned() -> true when the Sniper has
 -- a scan, go(action) opens the action's tool, openSniper() }.
 function UI.CreatePlanView(parent, ctx, opts)
@@ -288,12 +288,12 @@ function UI.CreatePlanView(parent, ctx, opts)
     local horizon = P.Horizon(s)
     self.horizon = horizon
     local res = P.Refresh(db, now, { char = U.Char(), range = UI.Range(), settings = s, gold = gold,
-      restock = opts.restock, crafts = opts.crafts, buys = opts.buys, de = opts.de,
+      crafts = opts.crafts, buys = opts.buys, de = opts.de,
       key = table.concat({ tostring(UI.state.char), tostring(UI.state.ah) }, "|") })
     self.result = res
     local rows = build(res)
     self.rows = rows
-    local any = M.On("sniper") or M.On("restock") or M.On("crafts") or M.On("disenchant")
+    local any = M.On("sniper") or M.On("crafts") or M.On("disenchant")
     local noScan = M.On("sniper") and opts.scanned and not opts.scanned()
     banner:SetShown(any and noScan or false)
     layout()
@@ -311,14 +311,14 @@ function UI.CreatePlanView(parent, ctx, opts)
     local amount, T = res.amount, res.totals
     local msg, listMsg
     if not any then
-      msg = "Plan uses Sniper, Restock, Crafts and Disenchant. Turn one on in Settings > Modules."
+      msg = "Plan uses Sniper, Crafts and Disenchant. Turn one on in Settings > Modules."
       listMsg = msg
     elseif amount and amount <= 0 then
       msg, listMsg = "Type how much gold to invest.", "Type how much gold to invest."
     elseif #res.steps == 0 and #res.rest > 0 then
       msg = string.format("Nothing fits %s. The cheapest action costs %s.", money(amount or 0), money(res.cheapest or 0))
     elseif #res.steps == 0 then
-      msg = "Nothing to invest in right now. Scan in Sniper, or check Restock and Crafts."
+      msg = "Nothing to invest in right now. Scan in Sniper, or check Crafts."
       listMsg = msg
     end
     if msg then
