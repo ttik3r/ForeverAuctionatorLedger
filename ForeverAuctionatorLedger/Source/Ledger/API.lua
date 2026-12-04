@@ -8,7 +8,7 @@ local IS, Q = A.ItemStats, A.Query
 local V1 = {}
 A.API = { v1 = V1 }
 
-local PERIODS = { ["7d"] = true, ["30d"] = true, ["90d"] = true, all = true }
+local PERIODS = { ["1d"] = true, ["7d"] = true, ["30d"] = true, ["90d"] = true, all = true }
 
 -- item: itemID (number), item link, or item name -> { itemID?, name? }; nil when unusable.
 local function resolve(item)
@@ -37,7 +37,7 @@ end
 
 function V1.GetVersion() return 1 end
 
--- Per-item numbers over a period ("7d" | "30d" | "90d" | "all", default "all"), or nil.
+-- Per-item numbers over a period ("1d" | "7d" | "30d" | "90d" | "all", default "all"), or nil.
 -- Fields (nil when unknown): soldQty, gross, cut, avgSell, minSell, maxSell, expired, cancelled,
 -- depositLost, saleRate (0..1), boughtQty, spent, avgBuy, lastSoldT, lastSoldUnit, lastBoughtT,
 -- lastBoughtUnit, sellChance (exposure model, 0..1), confidence ("low confidence"/"stale"), sellThrough, lostDepositRate,
