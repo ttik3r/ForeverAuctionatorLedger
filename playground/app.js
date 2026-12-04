@@ -122,9 +122,44 @@ function drawStar(x, y, w, h) {
   ctx.closePath(); ctx.fill();
 }
 function hashStr(str) { let h = 7; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0; return h; }
-// Stand-in for an item icon: a rounded gradient tile whose hue comes from the file id.
+// Optional real art, downloaded by playground/fetch_art.py into playground/art/ (git-ignored). Until an image has
+// loaded (or when it is missing) the stand-ins below draw instead.
+const art = new Map();
+function getArt(url) {
+  if (!art.has(url)) {
+    art.set(url, null);
+    const img = new Image();
+    img.onload = () => { art.set(url, img); force = true; };
+    img.src = url;
+  }
+  return art.get(url);
+}
+const tintCache = {};
+function tinted(url, c) { // the image multiplied by the vertex colour hex c, alpha kept; null while unavailable
+  const img = getArt(url);
+  if (!img) return null;
+  const key = url + c;
+  let cv = tintCache[key];
+  if (!cv) {
+    cv = tintCache[key] = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    const g = cv.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'multiply'; g.fillStyle = '#' + c; g.fillRect(0, 0, cv.width, cv.height);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(img, 0, 0);
+  }
+  return cv;
+}
+const texKey = (f) => f.toLowerCase().replace(/^interface[\\/]+/, '').replace(/\\/g, '/');
+// Item icon: art/icons/<name>.jpg, cropped by SetTexCoord; else a rounded gradient tile whose hue comes from the file id.
 function drawItemIcon(p) {
   const { x, y, w, h } = p, id = String(p.id || '');
+  const m = id.match(/interface\\icons\\([^\\]+)$/i), img = m && getArt(`art/icons/${m[1].toLowerCase()}.jpg`);
+  if (img) {
+    const [l, r, t, b] = p.tc || [0, 1, 0, 1];
+    ctx.drawImage(img, l * img.width, t * img.height, (r - l) * img.width, (b - t) * img.height, x, y, w, h);
+    return;
+  }
   if (id.toLowerCase().includes('questionmark')) {
     ctx.fillStyle = '#2a2d36'; ctx.fillRect(x, y, w, h);
     ctx.fillStyle = '#c9a548'; ctx.font = `bold ${Math.round(h * 0.7)}px sans-serif`; ctx.textAlign = 'center';
@@ -136,9 +171,18 @@ function drawItemIcon(p) {
   ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
   ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(x, y, w, Math.max(1, h * 0.28));
 }
+// Tiled Blizzard backgrounds: the real texture (art/tex/...) multiplied by the vertex colour, else the noise stand-in.
+const slatePatterns = {};
+function drawSlate(p) {
+  const url = p.f && `art/tex/${texKey(p.f)}.png`, cv = url && tinted(url, p.c);
+  if (!cv) return drawSlateStandIn(p);
+  const key = url + p.c;
+  ctx.fillStyle = slatePatterns[key] || (slatePatterns[key] = ctx.createPattern(cv, 'repeat'));
+  ctx.fillRect(p.x, p.y, p.w, p.h);
+}
 // Stand-in for Blizzard's tiled rock backgrounds: 128px grey-brown noise multiplied by the vertex colour.
 const slateTiles = {};
-function drawSlate(p) {
+function drawSlateStandIn(p) {
   const key = p.c;
   let pat = slateTiles[key];
   if (!pat) {
@@ -193,7 +237,9 @@ function drawStyled(p) {
     case 'ring': ctx.strokeStyle = '#c9a548'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2 - 1, 0, 7); ctx.stroke(); break;
     case 'coin': ctx.fillStyle = '#d9a82c'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, 7); ctx.fill(); ctx.fillStyle = '#8a6514'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 4, 0, 7); ctx.fill(); break;
     case 'icon': drawItemIcon(p); break;
-    case 'cog': { // stand-in for Media/Cog.tga (white cog, alpha), tinted by the vertex colour
+    case 'cog': { // Media/Cog.tga (white cog, alpha) tinted by the vertex colour (art/addon/cog.png); else a drawn stand-in
+      const im = tinted('art/addon/cog.png', p.c);
+      if (im) { ctx.drawImage(im, x, y, w, h); break; }
       const cx = x + w / 2, cy = y + h / 2, R = Math.min(w, h) / 2, teeth = 8;
       ctx.beginPath();
       for (let i = 0; i < teeth * 2; i++) {

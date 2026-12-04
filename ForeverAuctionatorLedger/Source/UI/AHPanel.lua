@@ -72,6 +72,49 @@ local function newFrame()
   return f, inset
 end
 
+-- "Open Ledger": a tab hanging under the panel in the row of the AH's own tabs (Buy, Sell, Auctionator...),
+-- in the AH tab template; a plain button inside the panel's bottom edge when no tab template exists.
+local TAB_W = PANEL_W - 12
+local function newOpenTab(f)
+  for _, tpl in ipairs({ "AuctionHouseFrameDisplayModeTabTemplate", "PanelTabButtonTemplate" }) do
+    local ok, t = pcall(CreateFrame, "Button", nil, f, tpl)
+    if ok and t then
+      t.isTab = true
+      t:SetText("Open Ledger")
+      local function size(self)
+        if PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, self, 0, TAB_W) else self:SetWidth(TAB_W) end
+        if PanelTemplates_DeselectTab then pcall(PanelTemplates_DeselectTab, self) end
+      end
+      t:SetScript("OnClick", function() UI.Toggle() end)
+      t:HookScript("OnShow", size)
+      size(t)
+      return t
+    end
+  end
+  local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  b:SetHeight(BTN_H)
+  b:SetText("Open Ledger")
+  b:SetScript("OnClick", function() UI.Toggle() end)
+  return b
+end
+
+-- Tab tops line up with the AH's first tab (its offset under the AH frame), else just under the panel.
+local function placeOpenTab(f, ah)
+  local t = f.open
+  t:ClearAllPoints()
+  if not t.isTab then
+    t:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 6, 4)
+    t:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 4)
+    return
+  end
+  local dy = 1
+  local first = ah and ((ah.Tabs and ah.Tabs[1]) or _G[(ah.GetName and ah:GetName() or "") .. "Tab1"])
+  if first and first.GetTop and first:GetTop() and ah:GetBottom() then
+    dy = (first:GetTop() * first:GetEffectiveScale() - ah:GetBottom() * ah:GetEffectiveScale()) / t:GetEffectiveScale()
+  end
+  t:SetPoint("TOP", f, "BOTTOM", 0, dy)
+end
+
 local function build()
   local f, inset = newFrame()
   f:SetWidth(PANEL_W)
@@ -144,13 +187,9 @@ local function build()
   end)
   f.gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
-  local open = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  open:SetHeight(BTN_H)
-  open:SetText("Open Ledger")
-  open:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 6, 4)
-  open:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 4)
-  open:SetScript("OnClick", function() UI.Toggle() end)
-  f.open = open
+  f.open = newOpenTab(f)
+  -- The tab hangs outside the frame, so the list runs down to the bottom edge.
+  if f.open.isTab and inset ~= f then inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 6) end
 
   f.list = CreateFrame("Frame", nil, f)
   f.list:SetPoint("TOPLEFT", tabBar, "BOTTOMLEFT", 0, -2)
@@ -426,6 +465,7 @@ function UI.UpdateAHPanel()
   panel:SetPoint("TOPLEFT", ah, "TOPRIGHT", GAP, 0)
   panel:SetPoint("BOTTOMLEFT", ah, "BOTTOMRIGHT", GAP, 0)
   panel:Show()
+  placeOpenTab(panel, ah)
   UI.RefreshAHPanel()
 end
 
