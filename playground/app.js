@@ -8,7 +8,10 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('screen');
 const ctx = canvas.getContext('2d');
 const mctx = document.createElement('canvas').getContext('2d');
-const state = { seed: Number(localStorage.getItem('pg.seed')) || 1, mode: 'standalone', lua: null, fns: null, errors: 0, warns: 0 };
+const params = new URLSearchParams(location.search);
+// ?data=real: the player's own saves (playground/data/real/, git-ignored; scripts/fetch-saves.sh) instead of generated data
+const state = { seed: Number(localStorage.getItem('pg.seed')) || 1, mode: 'standalone', lua: null, fns: null, errors: 0, warns: 0,
+  wantReal: params.get('data') === 'real', real: false };
 
 // ---------- text measuring (called from Lua) ----------
 function measure(s, size) { mctx.font = `${size}px ${FONT}`; return mctx.measureText(s).width; }
@@ -85,15 +88,55 @@ async function loadFiles() {
   await Promise.all([...mock, ...addon].map(get));
   return files;
 }
+// The save files as bytes (Auctionator.lua holds binary strings, so not text). Returns { files: Map(name -> Uint8Array) }, or
+// { missing: reason } when the ledger or the price database is not there.
+const REAL_FILES = ['ForeverAuctionatorLedger.lua', 'Auctionator.lua', 'Mastercraft.lua', 'Journalator.lua', 'Journalator_Statistics.lua'];
+const REAL_REQUIRED = ['ForeverAuctionatorLedger.lua', 'Auctionator.lua'];
+async function fetchReal() {
+  const files = new Map();
+  await Promise.all(REAL_FILES.map(async (n) => {
+    try {
+      const r = await fetch(`../playground/data/real/${n}?t=${Date.now()}`, { cache: 'no-store' });
+      if (r.ok) files.set(n, new Uint8Array(await r.arrayBuffer()));
+    } catch { /* missing */ }
+  }));
+  const absent = REAL_REQUIRED.filter((n) => !files.has(n));
+  if (absent.length) return { missing: `playground/data/real/ has no ${absent.join(' or ')}` };
+  return { files };
+}
+function notice(text) {
+  const n = $('notice');
+  n.textContent = text || '';
+  n.hidden = !text;
+}
+
+// The seed label and Randomize follow what is loaded: real data has no seed.
+function showDataSource() {
+  $('seed').textContent = state.real ? 'real data' : 'seed ' + state.seed;
+  $('randomize').disabled = state.real;
+  $('randomize').title = state.real ? 'Real data has no seed; open the playground without ?data=real for generated data' : '';
+}
 
 let factory = null;
 async function start() {
   $('status').textContent = 'Loading files...';
   resetPanes();
-  $('seed').textContent = 'seed ' + state.seed;
+  notice('');
   const files = await loadFiles();
+  state.real = false;
+  let real = null;
+  if (state.wantReal) {
+    $('status').textContent = 'Loading real saves...';
+    real = await fetchReal();
+    if (real.missing) {
+      notice(`${real.missing}. Run scripts/fetch-saves.sh to copy your saves from the PC, or scripts/fetch-saves.sh --link if you already have a snapshot. Showing generated data.`);
+      real = null;
+    } else state.real = true;
+  }
+  showDataSource();
   if (state.lua) { try { state.lua.global.close(); } catch {} }
   factory = factory || new window.wasmoon.LuaFactory(WASM);
+  if (real) for (const [n, bytes] of real.files) await factory.mountFile('/real/' + n, bytes);
   const lua = await factory.createEngine();
   state.lua = lua;
   lua.global.set('__read', (p) => files.get(p) ?? undefined);
@@ -104,8 +147,10 @@ async function start() {
     const g = (n) => lua.global.get(n);
     state.fns = { frame: g('pg_frame'), move: g('pg_mouse_move'), down: g('pg_mouse_down'), up: g('pg_mouse_up'), wheel: g('pg_wheel'),
       char: g('pg_char'), key: g('pg_key'), slash: g('pg_slash'), mode: g('pg_mode'), scan: g('pg_scan'), boot: g('pg_boot'), cursor: g('pg_cursor') };
-    state.fns.boot(state.seed, state.mode, new URLSearchParams(location.search).get("skin") || undefined);
-    $('status').textContent = `Running (Lua 5.4, seed ${state.seed}).`;
+    state.fns.boot(state.seed, state.mode, params.get("skin") || undefined, state.real);
+    const realError = lua.global.get('pg_real_error')();
+    if (realError) { state.real = false; showDataSource(); notice(`Real data not loaded: ${realError}. Showing generated data.`); }
+    $('status').textContent = state.real ? 'Running (Lua 5.4, real data).' : `Running (Lua 5.4, seed ${state.seed}).`;
   } catch (e) {
     addError('Failed to start: ' + (e && e.message || e), e && e.stack);
     $('status').textContent = 'Startup failed, see errors.';

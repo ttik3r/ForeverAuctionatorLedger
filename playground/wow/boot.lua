@@ -102,9 +102,20 @@ function PG.setMode(mode)
   PG.tick(0)
 end
 
+-- opts.real: load the player's saves (PG.realDir) instead of generating data; a failure is reported in the chat and
+-- falls back to the generated data (PG.realError holds the reason).
 function PG.boot(opts)
   opts = opts or {}
-  PG.data.generate(opts.seed or 1)
+  PG.realError = nil
+  if opts.real then
+    local called, ok, err = pcall(PG.real.setup)
+    if not called then ok, err = false, ok end
+    if not ok then PG.realError = err; PG.addChat("|cffff5555[playground] real data not loaded: " .. tostring(err) .. "; using generated data|r") end
+    PG.realLoaded = ok
+  else
+    PG.realLoaded = false
+  end
+  if not PG.realLoaded then PG.data.generate(opts.seed or 1) end
   PG.loadAddon(PG.addonName)
   PG.fireEvent("ADDON_LOADED", PG.addonName)
   if opts.skin and AHLEDGER_DB then AHLEDGER_DB.settings.skin = opts.skin end
@@ -126,5 +137,6 @@ function pg_key(k) PG.key(k) end
 function pg_slash(s) PG.slash(s) end
 function pg_mode(m) PG.setMode(m) end
 function pg_scan() PG.data.fireScan() end
-function pg_boot(seed, mode, skin) PG.boot({ seed = seed, mode = mode, skin = skin }) end
+function pg_boot(seed, mode, skin, real) PG.realDir = "/real/"; PG.boot({ seed = seed, mode = mode, skin = skin, real = real == true }) end
+function pg_real_error() return PG.realError end
 function pg_cursor() return PG.hover and (PG.hover._cname == "EditBox" and "text" or (PG.hover._cname == "Button" or PG.hover._cname == "DropdownButton") and "pointer" or "default") or "default" end

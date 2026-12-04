@@ -222,18 +222,19 @@ C_Item = {
   GetItemLink = function() end, GetItemID = function() end,
 }
 
--- ## mock Auction House search/buy API (Sniper): listings per item, some far below the item's base price
-do
+-- ## mock Auction House search/buy API (Sniper): listings per item, some far below the item's base price.
+-- itemOf(id) -> { base = copper, gear = bool, link = optional item link } or nil.
+function D.installAH(itemOf)
   local AH = C_AuctionHouse
   local FRACS = { 0.42, 0.58, 0.66, 0.95, 1.05, 1.2 }
   local function listings(id)
-    local it = byId[id]
+    local it = itemOf(id)
     local out = {}
     if not it then return out end
     for i, fr in ipairs(FRACS) do
       local unit = math.max(1, math.floor(it.base * fr * (1 + ((id * i) % 7 - 3) / 100)))
       local qty = it.gear and 1 or (3 + (id * i) % 18)
-      out[i] = { auctionID = id * 100 + i, quantity = qty, unitPrice = unit, buyoutAmount = unit * qty, itemLink = linkOf(it) }
+      out[i] = { auctionID = id * 100 + i, quantity = qty, unitPrice = unit, buyoutAmount = unit * qty, itemLink = it.link or linkOf(it) }
     end
     return out
   end
@@ -241,7 +242,7 @@ do
   AH.MakeItemKey = function(id) return { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } end
   AH.IsThrottledMessageSystemReady = function() return true end
   AH.SendSearchQuery = function(key)
-    local it = byId[key.itemID]
+    local it = itemOf(key.itemID)
     if it and it.gear then later(0.5, "ITEM_SEARCH_RESULTS_UPDATED", key) else later(0.5, "COMMODITY_SEARCH_RESULTS_UPDATED", key.itemID) end
   end
   AH.GetNumCommoditySearchResults = function(id) return #listings(id) end
@@ -260,6 +261,7 @@ do
   AH.CancelCommoditiesPurchase = function() end
   AH.PlaceBid = function(auctionID) later(0.3, "BID_PLACED", auctionID) end
 end
+D.installAH(function(id) return byId[id] end)
 
 -- ## mock Auctionator
 local DAY = 86400
@@ -300,24 +302,38 @@ function D.buildAuctionator(seed)
       h[#h].minSeen = math.min(h[#h].minSeen, cur[k])
     end
   end
-  D.hist, D.cur, D.keys, D.dbCallbacks, D.scanCount = hist, cur, keys, {}, 0
+  D.hist, D.cur, D.keys, D.scanCount = hist, cur, keys, 0
 
   local db = {}
   for _, k in ipairs(keys) do db[k] = { m = cur[k] } end
-  local Database = { db = db }
-  function Database:GetPriceHistory(key)
-    local h = hist[key]; if not h then return {} end
-    local out = {}
-    for i = #h, 1, -1 do local e = h[i]; out[#out + 1] = { rawDay = e.rawDay, minSeen = e.minSeen, maxSeen = e.maxSeen, available = e.available } end
-    return out
-  end
-  function Database:GetPrice(key) return cur[key] end
+  D.installAuctionator({
+    db = db, day0 = D.day0(),
+    price = function(key) return cur[key] end,
+    vendor = function(id) local i = byId[id]; return i and i.vendor end,
+    history = function(key)
+      local h = hist[key]; if not h then return {} end
+      local out = {}
+      for i = #h, 1, -1 do local e = h[i]; out[#out + 1] = { rawDay = e.rawDay, minSeen = e.minSeen, maxSeen = e.maxSeen, available = e.available } end
+      return out
+    end,
+  })
+end
+
+-- Installs the mock Auctionator over a price source. o: db (the table Auctionator.Database.db exposes), day0 (unix time of
+-- its day 0), price(dbKey) -> current copper, history(dbKey) -> { rawDay, minSeen, maxSeen, available } newest first,
+-- vendor(itemID) -> vendor sell price, optional age(itemID) -> days since the last scan and historyDays (default 90).
+-- The playground's real-data mode (data/real.lua) calls this with the price database of a save.
+function D.installAuctionator(o)
+  D.dbCallbacks = {}
+  local Database = { db = o.db }
+  function Database:GetPriceHistory(key) return o.history(key) end
+  function Database:GetPrice(key) return o.price(key) end
   Auctionator = {
     API = { v1 = {
-      GetAuctionPriceByItemID = function(caller, id) return cur[tostring(id)] end,
+      GetAuctionPriceByItemID = function(caller, id) return o.price(tostring(id)) end,
       RegisterForDBUpdate = function(caller, fn) D.dbCallbacks[#D.dbCallbacks + 1] = fn end,
-      GetAuctionAgeByItemID = function() return 0 end,
-      GetVendorPriceByItemID = function(caller, id) local i = byId[id]; return i and i.vendor end,
+      GetAuctionAgeByItemID = function(caller, id) return o.age and o.age(id) or 0 end,
+      GetVendorPriceByItemID = function(caller, id) return o.vendor(id) end,
       ShowAuctionatorSellingTab = PG.noop,
       -- Search string for one item (the real format differs; the mock keeps the fields readable).
       ConvertToSearchString = function(caller, term)
@@ -350,8 +366,8 @@ function D.buildAuctionator(seed)
       end,
     } },
     Database = Database,
-    Constants = { SCAN_DAY_0 = D.day0() },
-    Config = { Options = { PRICE_HISTORY_DAYS = "price_history_days" }, Get = function() return 90 end },
+    Constants = { SCAN_DAY_0 = o.day0 },
+    Config = { Options = { PRICE_HISTORY_DAYS = "price_history_days" }, Get = function() return o.historyDays or 90 end },
     Utilities = { BasicDBKeyFromLink = function(link) return link and link:match("item:(%d+)") end },
     Tabs = { registered = {}, Register = function(spec) table.insert(Auctionator.Tabs.registered, spec) end },
     -- Selling tab selection: the event bus the AH panel's post hint listens on
