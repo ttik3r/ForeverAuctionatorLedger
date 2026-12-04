@@ -3,13 +3,13 @@
 -- draws the lines.
 --
 -- TC.Lines(db, now, ctx) -> { { key, label, text, value, target, signed, prefix, suffix } } in this order: To do,
--- Sniper, Restock, Crafts, Disenchant, Vendor, Bags, Market. value is copper (signed: shown with a sign), a
+-- Sniper, Crafts, Disenchant, Vendor, Bags, Market. value is copper (signed: shown with a sign), a
 -- ready string (Market), or nil. prefix and suffix go around the value ("best +4.2g", "+1.1g each").
--- target: { page = "bags" | "market", arg = market key } opens a page, { tool = "snipe" | "restock" | ... } a
+-- target: { page = "bags" | "market", arg = market key } opens a page, { tool = "snipe" | "crafts" | ... } a
 -- Goblinomics tool.
 -- ctx: { char, range (a Ledger range key), key (the caller's own filters, part of the cache key), settings,
 --   sniper() -> { scanned, rows (Sniper.BuyList rows after Trust.Filter) },
---   restock() -> Restock.Short rows, crafts() -> Crafting.Rows, bags() -> SellAdvisor.state.result | nil,
+--   crafts() -> Crafting.Rows, bags() -> SellAdvisor.state.result | nil,
 --   verdict(itemID) -> Verdict.Compute result for a relist (default SellAdvisor.Evaluate), nameOf(key) -> market name }.
 -- A source is only called when its module is on. The slow part is cached per data version (A.Data.Memo).
 local A = AHLedger
@@ -83,18 +83,6 @@ local function sniperLine(ctx)
     value = top.estProfitUnit and math.floor(top.estProfitUnit) or nil, signed = true, prefix = "best " }
 end
 
-local function restockLine(ctx)
-  local n, refill = 0, 0
-  for _, c in ipairs(ctx.restock() or {}) do
-    n = n + 1
-    refill = refill + (num(c.current) or num(c.target) or 0) * (num(c.need) or 1)
-  end
-  if n == 0 then return nil end
-  return { key = "restock", label = "Restock", target = { tool = "restock" },
-    text = string.format("%d %s below stock", n, plural(n, "item", "items")),
-    value = refill > 0 and math.floor(refill) or nil, prefix = "to refill " }
-end
-
 local function craftsLine(db, now, ctx)
   local loop
   if ctx.loop ~= nil then loop = ctx.loop
@@ -149,7 +137,6 @@ local function slow(db, now, ctx)
   local r = { lines = {} }
   local function add(l) if l then r.lines[#r.lines + 1] = l end end
   add(M.On("sniper") and ctx.sniper and sniperLine(ctx) or nil)
-  add(M.On("restock") and ctx.restock and restockLine(ctx) or nil)
   add(M.On("crafts") and ctx.crafts and craftsLine(db, now, ctx) or nil)
   r.relists, r.posts = 0, 0
   local R = M.On("bags") and ctx.bags and ctx.bags() or nil

@@ -18,7 +18,7 @@ return function(A, eq, fresh, NOW)
   local kinds = {}
   for k in pairs(P.KINDS) do kinds[#kinds + 1] = k end
   table.sort(kinds)
-  eq(table.concat(kinds, ","), "buy,craft,de,restock", "buy, restock, craft and disenchant are the plan kinds")
+  eq(table.concat(kinds, ","), "buy,craft,de", "buy, craft and disenchant are the plan kinds")
 
   -- ## Buy list rows
   local ctx = { stop = { [104] = true }, cut = 0.05, hours = 48 }
@@ -40,16 +40,8 @@ return function(A, eq, fresh, NOW)
   local never = P.FromBuys({ { itemID = 205, unitPrice = 100, qty = 1, score = 30, estProfitUnit = 60, chance = 0.98, confidence = "inferred" } }, ctx)
   eq(never[1].chance, A.Verdict.PRIOR, "a hit on an item never posted: the prior, as every other plan row")
 
-  -- ## Restock (items with a buy row left out)
   local cctx = { stop = {}, skip = { [201] = true }, cut = 0.05,
     chanceOf = function(id) return { chance = id == 301 and 0.5 or 0.25, confidence = "high" } end }
-  local rs = P.FromRestock({
-    { itemID = 301, itemName = "Short", current = 100, value = 200, profit = 80, need = 5 },
-    { itemID = 201, itemName = "Also a hit", current = 100, value = 200, profit = 80, need = 5 },
-    { itemID = 302, itemName = "Stocked", current = 100, value = 200, profit = 80, need = 0 },
-  }, cctx)
-  eq(#rs, 1, "restock: buy rows and stocked items left out"); eq(rs[1].profit, 400, "restock profit = profit per unit x need")
-  eq(rs[1].net, 80 * 5 * 0.5, "restock net = profit x need x chance"); eq(rs[1].gold, 500, "restock gold = price x need")
 
   -- ## Crafts (craft loop losses left out; materials on hand need no gold)
   cctx.batch = 4
@@ -134,7 +126,7 @@ return function(A, eq, fresh, NOW)
   local function act(kind, net, gold, slots, id, profit)
     return { kind = kind, net = net, gold = gold, cost = gold, profit = profit or net, slots = slots or 1, itemID = id }
   end
-  local r = P.Rank({ act("buy", 300, 100, 1, 1), act("buy", 200, 0, 1, 2), act("restock", 100, 10, 1, 3), act("buy", 500, 500, 1, 4),
+  local r = P.Rank({ act("buy", 300, 100, 1, 1), act("buy", 200, 0, 1, 2), act("craft", 100, 10, 1, 3), act("buy", 500, 500, 1, 4),
     act("craft", 900, 0, 1, 5), act("buy", 300, 100, 1, 6) })
   local order = {}
   for _, a in ipairs(r) do order[#order + 1] = a.itemID end
@@ -149,7 +141,7 @@ return function(A, eq, fresh, NOW)
   eq(f.rest[1].itemID, 2, "the one that did not fit is over budget"); eq(f.rest[1].blocked, "gold", "blocked by gold")
   eq(f.left.gold, 0, "gold left"); eq(f.totals.gold, 600, "gold used"); eq(f.totals.net, 920, "expected net of the funded rows")
   eq(f.cheapest, 400, "cheapest unfunded cost")
-  f = P.Fill(P.Rank({ act("restock", 300, 0, 2, 1), act("restock", 100, 0, 1, 2) }), { slots = 1 })
+  f = P.Fill(P.Rank({ act("buy", 300, 0, 2, 1), act("buy", 100, 0, 1, 2) }), { slots = 1 })
   eq(#f.steps, 1, "bag slots cap"); eq(f.steps[1].itemID, 2, "the row that needs two slots is skipped, the one slot row funds")
   eq(f.rest[1].blocked, "slots", "no bag space"); eq(f.left.slots, 0, "slots left")
   f = P.Fill(P.Rank({ act("buy", 300, 500, 3, 1) }), {})
@@ -157,15 +149,14 @@ return function(A, eq, fresh, NOW)
   f = P.Fill(P.Rank({ act("buy", 300, 500, 1, 1) }), { gold = 0 })
   eq(#f.steps, 0, "no gold: nothing funded"); eq(f.cheapest, 500, "cheapest to fund")
 
-  -- ## Build: empty inputs, restock skips items with a buy, stop posting, amount
+  -- ## Build: empty inputs, stop posting, amount
   local empty = P.Build({ now = NOW, gold = 1000 })
   eq(#empty.actions, 0, "no inputs: no actions"); eq(#empty.steps, 0, "no inputs: empty plan")
   local B = P.Build({ now = NOW, cut = 0.05, gold = 10000, slots = 5, stop = { [501] = true }, hours = 48,
     chanceOf = function() return { chance = 0.5, confidence = "medium" } end,
     buys = { { itemID = 201, unitPrice = 100, qty = 1, score = 30, estProfitUnit = 60, chance = 0.5, confidence = "high", trustLevel = "high" } },
-    restock = { { itemID = 201, current = 100, value = 200, profit = 80, need = 5 },
-      { itemID = 501, current = 100, value = 200, profit = 80, need = 5 } } })
-  eq(#B.actions, 1, "restock of a bought or stop-posting item left out"); eq(B.steps[1].kind, "buy", "the buy stays")
+    crafts = { { recipeID = 9, itemID = 501, itemName = "Stopped", cost = 100, profit = 80, canCraft = 0 } } })
+  eq(#B.actions, 1, "a stop-posting craft is left out"); eq(B.steps[1].kind, "buy", "the buy stays")
 
   -- ## Week raises the chances: same prices, longer window
   fresh()
@@ -173,8 +164,7 @@ return function(A, eq, fresh, NOW)
   local function plan(settings)
     for k, v in pairs(settings) do db.settings[k] = v end
     return P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
-      restock = function() return { { itemID = 301, itemName = "Short", current = 100, value = 200, profit = 80, need = 5 } } end,
-      crafts = function() return {} end, buys = function() return {} end })
+      crafts = function() return { { recipeID = 9, itemID = 301, itemName = "Short", cost = 100, profit = 80, canCraft = 0 } } end, buys = function() return {} end })
   end
   -- item 301 was posted once and expired, so its chance is its own (a never posted item takes the flat prior)
   local pid = A.DB.NextId()
@@ -196,7 +186,7 @@ return function(A, eq, fresh, NOW)
   local rv = plan({ planInvest = nil })
   eq(rv.amount, 4000000, "default amount = gold on hand less the reserve"); eq(rv.caps.gold, 4000000, "and it is the gold cap")
   local iv = plan({ planInvest = 300 })
-  eq(iv.amount, 300, "a typed amount replaces it"); eq(#iv.steps, 0, "500 of restock does not fit 300"); eq(#iv.rest, 1, "so it is over budget")
+  eq(iv.amount, 300, "a typed amount replaces it"); eq(#iv.steps, 0, "the craft materials do not fit 300"); eq(#iv.rest, 1, "so it is over budget")
   eq(iv.cheapest, 500, "cheapest unfunded cost")
   db.settings.planReserve, db.settings.planInvest = nil, nil
 

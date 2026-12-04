@@ -371,11 +371,10 @@ do
   bench("Stats.Compute all", function() A.Stats.Compute(db, "all", nil, now, extra) end)
   bench("Market.OurItems", function() M.OurItems(db, now) end)
   bench("Market.NetSeries all", function() M.NetSeries(Q.Scoped(db, nil, now, extra), nil, now, M.Day0()) end)
-  bench("Sniper.RestockCandidates", function() A.Sniper.RestockCandidates() end, 1)
   bench("RefreshAHPanel parts (Totals today, OpenListings, Activity)", function()
     Q.Totals(db, "today", nil, now, extra); Q.OpenListings(db, now, nil, extra); Q.Activity(db, "all", nil, now, extra, 30)
   end)
-  for _, key in ipairs({ "plan", "restock", "de" }) do
+  for _, key in ipairs({ "plan", "snipe", "de" }) do
     bench("Goldmaking " .. key .. " page refresh", function() A.Data.Changed(); view:SetTrade(key); tick(1) end, 2)
   end
 end

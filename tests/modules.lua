@@ -135,16 +135,14 @@ return function(A, eq, fresh, NOW)
   local function plan()
     asked = {}
     return P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d",
-      restock = function() asked.restock = true; return {} end,
       crafts = function() asked.crafts = true; return {} end, buys = function() asked.buys = true; return {} end })
   end
   plan()
-  eq(asked.restock and asked.crafts and asked.buys, true, "every module on: every input is computed")
-  for _, k in ipairs({ "restock", "crafts", "sniper" }) do M.Set(k, false) end
+  eq(asked.crafts and asked.buys, true, "every module on: every input is computed")
+  for _, k in ipairs({ "crafts", "sniper" }) do M.Set(k, false) end
   plan()
-  eq(asked.restock, nil, "Restock off: no candidates")
   eq(asked.crafts, nil, "Crafts off: no craft rows"); eq(asked.buys, nil, "Sniper off: no buy list")
-  for _, k in ipairs({ "restock", "crafts", "sniper" }) do M.Set(k, true) end
+  for _, k in ipairs({ "crafts", "sniper" }) do M.Set(k, true) end
 
   -- ## Sniper off: the engine refuses, and a scan in flight stops
   fresh()
@@ -190,12 +188,34 @@ return function(A, eq, fresh, NOW)
   eq(#vrows, 0, "Vendor off: no deal rows"); eq(vst.seen, 0, "Vendor off: nothing evaluated")
   M.Set("disenchant", true); M.Set("vendor", true)
 
+  -- ## The removed Restock tool: saved settings move on, records stay
+  local S = { goldTab = "restock", settingsGoblinTab = "restock", restockBelow = 0.8, restockLevel = 40,
+    modules = { restock = false, bags = false } }
+  DB.MigrateSettings(S)
+  eq(S.goldTab, "sniper", "the saved Restock tool opens Sniper"); eq(S.settingsGoblinTab, "crafts", "the Restock settings tab is Crafts")
+  eq(S.restockBelow, nil, "restockBelow dropped"); eq(S.restockLevel, nil, "restockLevel dropped")
+  eq(S.modules.restock, nil, "the Restock module switch dropped"); eq(S.modules.bags, false, "other switches stay")
+  S = { modules = { restock = false } }; DB.MigrateSettings(S)
+  eq(S.modules, nil, "an emptied modules table is gone")
+  S = { goldTab = "crafts", settingsGoblinTab = "vendor" }; DB.MigrateSettings(S)
+  eq(S.goldTab == "crafts" and S.settingsGoblinTab == "vendor", true, "other tabs stay")
+  S = { goldTab = "restock" }; DB.MigrateSettings(S); DB.MigrateSettings(S)
+  eq(S.goldTab, "sniper", "the migration is idempotent")
+  fresh()
+  local db0 = DB.Get()
+  db0.sales[#db0.sales + 1] = { itemID = 1, itemName = "Kept", qty = 1, gross = 10, cut = 1, t = NOW, id = 1, char = "A-B" }
+  db0.settings.goldTab, db0.settings.restockBelow = "restock", 0.8
+  DB.Init()
+  eq(DB.Get().settings.goldTab, "sniper", "Init migrates the saved tool"); eq(DB.Get().settings.restockBelow, nil, "Init drops the old setting")
+  eq(#DB.Get().sales, 1, "records are untouched")
+  fresh()
+
   -- ## The chat line for a way in
   local lines = {}
   local realPrint = A.Print
   A.Print = function(...) lines[#lines + 1] = table.concat({ ... }, " ") end
-  M.Tell("restock")
+  M.Tell("crafts")
   A.Print = realPrint
-  eq(lines[1], "Restock is off. Turn it on in Settings > Modules.", "the one line names the module and where to turn it on")
+  eq(lines[1], "Crafts is off. Turn it on in Settings > Modules.", "the one line names the module and where to turn it on")
   fresh()
 end

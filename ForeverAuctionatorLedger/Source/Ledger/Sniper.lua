@@ -14,7 +14,6 @@
 --   List() / Add(id, opts) / Remove(id) / Set(id, opts) / Threshold(id)
 --       list entry { itemID, mode = "pct"|"max", pct = 0.7, max = copper }; default pct = settings.sniperDefaultPct
 --   FromWatchlist()                      itemIDs pinned on the Market page
---   RestockCandidates(opts)              entries for items you sell often and hold none of
 --   SetValueProvider(fn|nil)             fn(itemID) -> copper|nil; default Market.FairPrice (14d median), else Auctionator
 --   Start(list, opts) / Step() / Stop()  scan: Step = one search per click; opts.valueOf overrides the
 --                                        value provider, opts.purpose = "de" marks a disenchant-deal scan
@@ -273,47 +272,6 @@ function S.FromWatchlist()
       id = tonumber(tostring(key):match("^(%d+)$"))
     end
     if isID(id) and not seen[id] then seen[id] = true; out[#out + 1] = id end
-  end
-  return out
-end
-
-S.RESTOCK_MIN_RATE = 0.5
-S.RESTOCK_MIN_SOLD = 3
-S.RESTOCK_LIMIT = 50
-
--- Items you sell often (30 days: sale rate and units sold) with nothing in bags, bank, mail or on
--- the AH. Entries use the default percentage, best sellers first. opts: { minRate, minSold, limit }.
-function S.RestockCandidates(opts)
-  opts = type(opts) == "table" and opts or {}
-  local db = A.DB and A.DB.ready and A.DB.Get()
-  if not (db and A.Market and A.ItemStats and A.Inventory) then return {} end
-  local t = time()
-  local minRate, minSold = opts.minRate or S.RESTOCK_MIN_RATE, opts.minSold or S.RESTOCK_MIN_SOLD
-  local ok, _, order = pcall(A.Market.OurItems, db, t)
-  if not ok or type(order) ~= "table" then return {} end
-  local startT = A.ItemStats.StartT("30d", t)
-  local okAgg, agg = pcall(A.ItemStats.SoldLostByItem, db, startT)
-  if not okAgg then return {} end
-  local rows = {}
-  for _, it in ipairs(order) do
-    if isID(it.itemID) then
-      local sold, lost = agg.sold(it.itemID, it.name), agg.lost(it.itemID, it.name)
-      local posted = sold + lost
-      local rate = posted > 0 and sold / posted or nil
-      if rate and rate >= minRate and sold >= minSold
-        and not A.Inventory.Owned(db, it.itemID, t, A.Util.Char()) then
-        rows[#rows + 1] = { itemID = it.itemID, soldQty = sold, rate = rate }
-      end
-    end
-  end
-  table.sort(rows, function(a, b)
-    if a.soldQty ~= b.soldQty then return a.soldQty > b.soldQty end
-    return a.itemID < b.itemID
-  end)
-  local out = {}
-  for i = 1, math.min(opts.limit or S.RESTOCK_LIMIT, #rows) do
-    local r = rows[i]
-    out[i] = { itemID = r.itemID, mode = "pct", pct = S.DefaultPct(), soldQty = r.soldQty, rate = r.rate }
   end
   return out
 end

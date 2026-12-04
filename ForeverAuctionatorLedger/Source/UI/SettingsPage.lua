@@ -425,15 +425,7 @@ local function buildSections(add)
         function(v) st().planReserve = v > 0 and v or nil; A.Data.Changed() end)
     end)
 
-    tab("restock", function(g)
-      local belows = {}
-      for _, v in ipairs(A.Restock.BELOW_CHOICES) do belows[#belows + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
-      g:dropdown("Restock below (% of market value)", belows, function() return A.Restock.Below(st()) end,
-        function(v) st().restockBelow = v; A.Data.Changed() end)
-      local levels = {}
-      for _, n in ipairs(A.Restock.LEVEL_CHOICES) do levels[#levels + 1] = { value = n, text = tostring(n) } end
-      g:dropdown("Restock level (units)", levels, function() return A.Restock.Level(st()) end,
-        function(v) st().restockLevel = v; A.Data.Changed() end)
+    tab("crafts", function(g)
       local batches = {}
       for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
       g:dropdown("Crafts per shopping list", batches, function() return A.Crafting.Batch(st()) end,
