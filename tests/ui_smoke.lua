@@ -2652,7 +2652,7 @@ do
     local T = A.Query.Totals(db, "today", nil, time(), { house = nil })
     check(panel.today:GetText():find(A.Util.CoinsShort(math.abs(T.net)), 1, true), "AH panel Today is not the Ledger page's net for today")
     -- row click searches the item on the AH (Auctionator's Shopping tab); ctrl-click opens it in the window (Market);
-    -- shift-click puts it on the "Ledger" shopping list; without Auctionator's search a click opens the window
+    -- shift-click puts it on the "Ledger" shopping list; without Auctionator's search a click says so in the chat
     local first = panel.rows[1]
     if first and first.e and first.e.itemID then
       local api = Auctionator.API.v1
@@ -2675,9 +2675,10 @@ do
       local l = PG.data.shoppingLists["Ledger"]
       check(l and #l == 1 and l[1]:find(name, 1, true), "shift-click did not put the item on the Ledger shopping list")
       api.MultiSearchExact = nil
+      local before = #PG.chat
       click(first, "AH panel row, no Auctionator search")
-      check(win:IsShown() and win.view.page == "market", "without Auctionator's search a row click did not open the window")
-      win:Hide()
+      check(not win:IsShown() and #PG.chat == before + 1 and PG.chat[#PG.chat]:find("can't search the Auction House", 1, true),
+        "without Auctionator's search a row click should say so and leave the window closed")
       api.MultiSearchExact = oldSearch
     end
     -- Open Ledger
@@ -2761,7 +2762,7 @@ do
       A.UI.AHPanelSelect(nil)
     end
     -- Undercut tab
-    click(panel.tabs[2], "Undercut tab")
+    click(panel.tabs[3], "Undercut tab")
     check(panel.events ~= nil, "undercut tab has no event list")
     local ownedChar = A.Util.Char()
     A.DB.Get().owned[ownedChar] = { t = time(), list = { { auctionID = 1, itemID = hid, qty = 1, buyout = 9999999, timeLeftSeconds = 3600 } } }
@@ -2836,7 +2837,7 @@ do
   end
   check(panel and panel:IsShown(), "AH panel not shown for the Bags tab")
   if panel and panel:IsShown() then
-    click(panel.tabs[3], "AH panel Bags tab")
+    click(panel.tabs[2], "AH panel Bags tab")
     tickSeconds(1)
     checkNoErrors("ah panel bags")
     check(panel.bags.frame:IsShown() and not panel.list:IsShown(), "Bags tab not shown")
@@ -2908,6 +2909,142 @@ do
       if r:IsShown() and R and r.amount:GetText():find(A.Util.CoinsShort(R.groups[2].total), 1, true) then drawn = true end
     end
     check(drawn, "vendor group total not drawn")
+    do -- AHL-155: a plain click puts the item up for sale on Auctionator's Selling tab (the player presses Post), Ctrl-click opens the Ledger
+      local H = A.History
+      local fired, tabClicks, posted = {}, 0, 0
+      local saved = { tab = AuctionatorTabs_Selling, cache = AuctionatorBagCacheFrame, loc = ItemLocation, cah = C_AuctionHouse,
+        link = C_Item.GetItemLink, groups = Auctionator.Groups, chat = IsControlKeyDown, alt = IsAltKeyDown }
+      local valid = true
+      AuctionatorTabs_Selling = { Click = function() tabClicks = tabClicks + 1 end }
+      AuctionatorBagCacheFrame = {
+        CacheLinkInfo = function(_, link, cb) cb() end,
+        GetByLinkInstant = function(_, link)
+          local id = tonumber(link:match("item:(%d+)"))
+          return { locations = {}, itemCount = 0, itemLink = link, itemID = id, itemName = "x", quality = 1, classID = 7, sortKey = "k" .. id }
+        end }
+      Auctionator.Groups = { Utilities = { ToPostingItem = function(i)
+        return { itemLink = i.itemLink, itemID = i.itemID, count = i.itemCount, location = i.locations[1], auctionable = true } end } }
+      ItemLocation = { CreateFromBagAndSlot = function(_, b, s) return { bag = b, slot = s, IsValid = function() return true end } end }
+      C_AuctionHouse = { IsSellItemValid = function() return valid end, GetAvailablePostCount = function(loc) return 20 end,
+        PostItem = function() posted = posted + 1 end, PostCommodity = function() posted = posted + 1 end,
+        ConfirmCommoditiesPurchase = function() posted = posted + 1 end, CancelAuction = function() posted = posted + 1 end }
+      C_Item.GetItemLink = function(loc) return "|Hitem:" .. tostring(slots[loc.slot].itemID) .. "::::::::|h[x]|h" end
+      local listener = { ReceiveEvent = function(_, ev, info) fired[#fired + 1] = { ev = ev, info = info } end }
+      Auctionator.EventBus:Register(listener, { Auctionator.Selling.Events.BagItemClicked })
+      local function chatSince(n)
+        local out = {}
+        for i = n + 1, #PG.chat do out[#out + 1] = PG.chat[i] end
+        PG.chatSeen = PG.chatSeen or {}
+        for _, l in ipairs(out) do PG.chatSeen[l] = true end -- expected messages, not errors
+        return table.concat(out, "\n")
+      end
+      check(H.CanSell(), "the mock Selling path should be complete")
+      panel.bags:Render()
+      local linen
+      for _, g in ipairs(R.groups) do for _, it in ipairs(g.items) do if it.itemID == 2589 then linen = it end end end
+      local function bagRow()
+        for _, r in ipairs(panel.bags.rows) do if r:IsShown() and r.e and r.e.it == linen then return r end end
+      end
+      local row = bagRow()
+      check(row and linen and linen.bag == 0 and linen.slot == 1, "the Linen Cloth bag row is missing")
+      if row then
+        row:GetScript("OnEnter")(row)
+        local tip = tipText()
+        check(tip:find("Click: put it up for sale in Auctionator", 1, true) and tip:find("Ctrl-click: open it in the Ledger", 1, true), "bag row hover lacks the click lines")
+        GameTooltip:Hide()
+        win:Hide()
+        click(row, "AH panel bag row")
+        check(#fired == 1 and fired[1].info.itemID == 2589 and fired[1].info.location.bag == 0 and fired[1].info.location.slot == 1
+          and fired[1].info.count == 20 and fired[1].info.itemLink:find("item:2589", 1, true), "a bag row click did not hand the item to the Selling tab")
+        check(tabClicks == 1 and not win:IsShown() and posted == 0, "a bag row click should open the Selling tab only: no window, nothing posted")
+        -- the slot hint may be stale: the item is looked up again
+        linen.bag, linen.slot = 0, 9
+        click(row, "AH panel bag row, stale slot")
+        check(#fired == 2 and fired[2].info.location.slot == 1, "a stale slot hint should fall back to the slot that holds the item")
+        linen.bag, linen.slot = 0, 1
+        -- Ctrl-click: the Ledger
+        IsControlKeyDown = function() return true end
+        click(row, "AH panel bag row, ctrl")
+        IsControlKeyDown = saved.chat
+        check(#fired == 2 and win:IsShown() and win.view.page == "market", "ctrl-click on a bag row did not open the item in the Ledger")
+        win:Hide()
+        -- an item the AH refuses, and a client without Auctionator's Selling tab: a message, no error, no window
+        local n = #PG.chat
+        valid = false
+        click(row, "AH panel bag row, not sellable")
+        valid = true
+        check(#fired == 2 and not win:IsShown() and chatSince(n):find("can't put it up for sale", 1, true), "an item the AH refuses should say so")
+        n = #PG.chat
+        AuctionatorTabs_Selling = nil
+        click(row, "AH panel bag row, no Selling tab")
+        check(#fired == 2 and not win:IsShown() and chatSince(n):find("Selling tab is not available", 1, true), "without Auctionator's Selling tab a click should say so")
+        AuctionatorTabs_Selling = { Click = function() tabClicks = tabClicks + 1 end }
+        -- the AH closed: the row keeps opening the Ledger
+        local ahShown = AuctionHouseFrame.IsShown
+        AuctionHouseFrame.IsShown = function() return false end
+        row:GetScript("OnClick")(row)
+        AuctionHouseFrame.IsShown = ahShown
+        check(#fired == 2 and win:IsShown() and win.view.page == "market", "with the AH closed a bag row click should open the Ledger")
+        win:Hide()
+        -- Ledger mode keeps the Bags tab, selected, and its click still sells
+        local wasPro = A.Mode.Pro()
+        A.Mode.Set(false); tickSeconds(0.5)
+        check(panel.tabs[2]:IsShown() and panel.bags.frame:IsShown(), "Ledger mode: the Bags tab should stay shown and selected")
+        row = bagRow()
+        check(row ~= nil, "Ledger mode: the Linen Cloth bag row is missing")
+        if row then
+          click(row, "AH panel bag row, Ledger mode")
+          check(#fired == 3 and fired[3].info.itemID == 2589 and not win:IsShown(), "Ledger mode: a bag row click did not put the item up for sale")
+        end
+        A.Mode.Set(wasPro); tickSeconds(0.3)
+      end
+      -- the other tabs' rows: sell-side rows with the item in the bags sell, everything else keeps its action
+      click(panel.tabs[1], "AH panel Recent tab")
+      local r1 = panel.rows[1]
+      local function rowOf(e)
+        r1.e = e
+        return r1:GetScript("OnClick")
+      end
+      local search, searched = Auctionator.API.v1.MultiSearchExact, nil
+      Auctionator.API.v1.MultiSearchExact = function(_, names) searched = names end
+      local function press(e, alt)
+        fired, searched = {}, nil
+        IsAltKeyDown = function() return alt == true end
+        rowOf(e)(r1)
+        IsAltKeyDown = saved.alt
+      end
+      press({ itemID = 2589, kind = "expired", itemName = "Linen Cloth" })
+      check(#fired == 1 and fired[1].info.itemID == 2589 and not searched, "an expired posting with the item in the bags should go to the Selling tab")
+      press({ itemID = 2589, kind = "cancelled", itemName = "Linen Cloth" })
+      check(#fired == 1 and not searched, "a cancelled posting with the item in the bags should go to the Selling tab")
+      press({ itemID = 2589, kind = "expired", itemName = "Linen Cloth" }, true)
+      check(#fired == 0 and searched and searched[1] == "Linen Cloth", "Alt-click should search instead")
+      press({ itemID = 2589, kind = "sold", itemName = "Linen Cloth" })
+      check(#fired == 0 and searched and searched[1] == "Linen Cloth", "a sold row should search")
+      press({ itemID = 2589, kind = "bought", itemName = "Linen Cloth" })
+      check(#fired == 0 and searched, "a bought row should search")
+      press({ itemID = 12345, kind = "expired", itemName = "Not In Bags" })
+      check(#fired == 0 and searched and searched[1] == "Not In Bags", "an expired posting whose item is not in the bags should search")
+      r1.e = { itemID = 2589, kind = "expired", itemName = "Linen Cloth" }
+      r1:GetScript("OnEnter")(r1)
+      check(tipText():find("Click: put it up for sale in Auctionator", 1, true) and tipText():find("Alt-click: search the Auction House", 1, true), "a sell-side row hover lacks its click lines")
+      GameTooltip:Hide()
+      r1.e = { itemID = 2589, kind = "sold", itemName = "Linen Cloth" }
+      r1:GetScript("OnEnter")(r1)
+      check(tipText():find("Click: search the Auction House", 1, true) and not tipText():find("put it up for sale", 1, true), "a sold row hover should offer the search")
+      GameTooltip:Hide()
+      click(panel.tabs[3], "AH panel Undercut tab")
+      press({ itemID = 2589, itemName = "Linen Cloth", qty = 3 })
+      check(#fired == 1, "an Undercut row with the item in the bags should go to the Selling tab")
+      click(panel.tabs[1], "AH panel Recent tab again")
+      Auctionator.API.v1.MultiSearchExact = search
+      check(posted == 0, "nothing may be posted, bought or cancelled from a click")
+      for _, i in ipairs(Auctionator.EventBus.listeners) do if i == listener then table.remove(Auctionator.EventBus.listeners, _) break end end
+      AuctionatorTabs_Selling, AuctionatorBagCacheFrame, ItemLocation, C_AuctionHouse = saved.tab, saved.cache, saved.loc, saved.cah
+      C_Item.GetItemLink, Auctionator.Groups = saved.link, saved.groups
+      click(panel.tabs[2], "AH panel Bags tab again"); tickSeconds(0.3)
+      checkNoErrors("ah panel bag clicks")
+    end
     do -- the window's Bags page: one column per sell way over the same data (UI/BagsColumns.lua)
       local prevPage, w0, h0, wasShown = view.page, win:GetSize(), win:IsShown()
       win:Show(); view:SetPage("bags"); tickSeconds(1)
@@ -3107,19 +3244,19 @@ do
     click(panel.tabs[1], "AH panel Recent tab")
     check(panel.list:IsShown() and not panel.bags.frame:IsShown(), "Recent tab not restored")
     do -- the Bags module off: the panel's Bags tab goes with it and no bag pass runs anywhere
-      click(panel.tabs[3], "AH panel Bags tab (module)"); tickSeconds(0.5)
+      click(panel.tabs[2], "AH panel Bags tab (module)"); tickSeconds(0.5)
       check(panel.bags.frame:IsShown(), "the Bags tab should open with the module on")
       local scans, realScan = 0, A.SellAdvisor.Scan
       A.SellAdvisor.Scan = function(...) scans = scans + 1; return realScan(...) end
       A.Modules.Set("bags", false); tickSeconds(0.5)
-      check(not panel.tabs[3]:IsShown() and panel.list:IsShown() and not panel.bags.frame:IsShown(), "Bags off: the tab goes and the panel falls back to Recent")
+      check(not panel.tabs[2]:IsShown() and panel.list:IsShown() and not panel.bags.frame:IsShown(), "Bags off: the tab goes and the panel falls back to Recent")
       scans = 0
       A.Data.Changed(); AuctionHouseFrame:Hide(); tickSeconds(0.3); AuctionHouseFrame:Show(); tickSeconds(0.5)
       view:SetPage("goldmaking"); tickSeconds(0.5); view:SetPage("ledger"); tickSeconds(0.3)
       check(scans == 0, "Bags off: SellAdvisor.Scan was called " .. scans .. " times")
       checkNoErrors("ah panel bags off")
       A.Modules.Set("bags", true); tickSeconds(0.5)
-      check(panel.tabs[3]:IsShown(), "Bags on again: the tab returns")
+      check(panel.tabs[2]:IsShown(), "Bags on again: the tab returns")
       A.SellAdvisor.Scan = realScan
     end
   end
@@ -3644,7 +3781,7 @@ do
     checkNoErrors("goblinomics hint")
   end
 
-  -- Auction House panel: the header switch, no Bags tab and no advice in Ledger mode
+  -- Auction House panel: the header switch, the Bags tab in both modes and no advice in Ledger mode
   do
     local U_ = A.UI
     PG.setMode("ah"); tickSeconds(1)
@@ -3652,16 +3789,25 @@ do
     check(panel and panel:IsShown(), "AH panel not shown for the mode checks")
     if panel then
       A.Mode.Set(true); tickSeconds(0.2)
-      check(panel.gob:GetChecked() and panel.tabs[3]:IsShown(), "AH panel: Goblinomics on shows the switch checked and the Bags tab")
-      click(panel.tabs[3], "AH Bags tab"); tickSeconds(0.3)
+      check(panel.gob:GetChecked() and panel.tabs[2]:IsShown(), "AH panel: Goblinomics on shows the switch checked and the Bags tab")
+      click(panel.tabs[2], "AH Bags tab"); tickSeconds(0.3)
       check(panel.bags.frame:IsShown(), "AH panel: the Bags tab did not open with Goblinomics on")
       click(panel.gob, "AH panel Goblinomics switch"); tickSeconds(0.3); checkNoErrors("ah panel mode off")
       check(not A.Mode.Pro() and not view.gob:GetChecked(), "the AH panel switch did not turn Goblinomics off in the nav")
-      check(not panel.tabs[3]:IsShown(), "AH panel: the Bags tab should be hidden in Ledger mode")
-      check(panel.list:IsShown() and not panel.bags.frame:IsShown(), "AH panel: a selected Bags tab should fall back to Recent")
+      check(panel.tabs[2]:IsShown(), "AH panel: the Bags tab should stay in Ledger mode")
+      do -- top to bottom: Recent, Bags, Undercut
+        local _, yr = panel.tabs[1]:GetRect()
+        local _, yb = panel.tabs[2]:GetRect()
+        local _, yu = panel.tabs[3]:GetRect()
+        check(panel.tabs[2].key == "bags" and panel.tabs[3].key == "undercut" and panel.tabs[3]:IsShown() and yr > yb and yb > yu,
+          "AH panel: Ledger mode tabs should read Recent, Bags, Undercut from the top")
+      end
+      check(panel.bags.frame:IsShown() and not panel.list:IsShown(), "AH panel: a selected Bags tab should stay selected in Ledger mode")
+      for i = 4, #panel.tabs do check(not panel.tabs[i]:IsShown(), "AH panel: tool tab " .. panel.tabs[i].text .. " shown in Ledger mode") end
+      click(panel.tabs[1], "AH Recent tab"); tickSeconds(0.3)
       win:Show(); tickSeconds(0.1)
       click(view.gob, "nav Goblinomics switch on from the AH"); tickSeconds(0.3)
-      check(panel.gob:GetChecked() and panel.tabs[3]:IsShown(), "the nav switch did not reach the AH panel")
+      check(panel.gob:GetChecked() and panel.tabs[2]:IsShown(), "the nav switch did not reach the AH panel")
       A.Mode.Set(false); tickSeconds(0.2)
     end
     PG.setMode("normal"); tickSeconds(0.5)
@@ -3818,7 +3964,7 @@ do
         checkNoErrors(where)
         local pr = rect(panel)
         local boxes = { { "Goblinomics", panel.gob }, { "today", panel.today }, { "on the AH", panel.onAH }, { "rule", panel.rule },
-          { "tab bar", panel.tabBar } }
+          { "section", panel.section } }
         if panel.open.isTab then
           -- Open Ledger hangs under the panel in the AH's tab row: inside the panel's width, below its bottom edge.
           local r = rect(panel.open)
@@ -3827,7 +3973,17 @@ do
           boxes[#boxes + 1] = { "open button", panel.open }
         end
         if panel.TitleText then table.insert(boxes, 1, { "title", panel.TitleText }) end
-        for _, t in ipairs(panel.tabs) do if t:IsShown() then boxes[#boxes + 1] = { "tab " .. t.text, t } end end
+        -- the tabs hang off the right edge, top to bottom within the panel's height, apart from each other
+        local tabRects = {}
+        for _, t in ipairs(panel.tabs) do
+          if t:IsShown() then
+            local r = rect(t)
+            check(r and r[1] >= pr[3] - 2 and r[2] >= pr[2] - 1 and r[4] <= pr[4] + 1, where .. ": tab " .. t.text .. " does not hang off the right edge")
+            for _, o in ipairs(tabRects) do check(not overlaps(r, o), where .. ": tab " .. t.text .. " overlaps another tab") end
+            tabRects[#tabRects + 1] = r
+          end
+        end
+        check(panel.section.name:GetText() == panel.tabs[tabKey].text, where .. ": the header does not name the selected tab")
         if panel.hint:IsShown() then boxes[#boxes + 1] = { "hint", panel.hint } end
         if panel.advice:IsShown() then boxes[#boxes + 1] = { "advice", panel.advice } end
         if panel.list:IsShown() then boxes[#boxes + 1] = { "list", panel.list } end
@@ -3842,18 +3998,16 @@ do
         for i = 1, #shown do
           for j = i + 1, #shown do
             local a, b = shown[i], shown[j]
-            -- the tab bar holds the tabs and the list sits below it; the rule is a hairline between texts
-            local nested = (a[1] == "tab bar" and b[1]:find("^tab ")) or (b[1] == "tab bar" and a[1]:find("^tab "))
-            check(nested or not (a[2] and b[2] and overlaps(a[2], b[2])), where .. ": " .. a[1] .. " overlaps " .. b[1])
+            -- the rule is a hairline between texts
+            check(not (a[2] and b[2] and overlaps(a[2], b[2])), where .. ": " .. a[1] .. " overlaps " .. b[1])
           end
         end
         for _, fsName in ipairs({ "today", "onAH" }) do
           local fs = panel[fsName]
           check(fs:GetStringWidth() <= fs:GetWidth() + 0.5, where .. ": " .. fsName .. " text is clipped")
         end
-        for _, t in ipairs(panel.tabs) do
-          if t:IsShown() then check(t.label:GetStringWidth() <= t:GetWidth() - 4, where .. ": tab " .. t.text .. " label is clipped") end
-        end
+        local sec = panel.section
+        check(sec.name:GetStringWidth() + 6 + sec.desc:GetStringWidth() <= sec:GetWidth() + 0.5, where .. ": the header text is clipped")
         check(panel.gob.fs:GetStringWidth() + 24 <= panel.gob:GetWidth() + 1, where .. ": the Goblinomics label is clipped")
         check(panel.gob:GetHeight() >= math.ceil(select(2, panel.gob.fs:GetFont()) or 11), where .. ": the Goblinomics switch is too short for its text")
       end
@@ -3896,6 +4050,13 @@ do
           local _, bb, _, bh = panel.toolBar:GetRect()
           check(rb >= bb + bh - 0.5, where .. ": the rows run under the buttons")
         end
+        if m[1] == "crafts" and #panel.events > 0 and r:IsShown() then
+          -- the second line lists the materials, not a bare "Craft"
+          local mat = panel.toolRows[1].recipe.r[1]
+          local nm = A.Market.NameOf(mat[1]) or ("Item " .. mat[1])
+          check((r.kind:GetText() or ""):find(nm, 1, true) and not (r.kind:GetText() or ""):find("Craft", 1, true),
+            where .. ": the row's second line should list its materials, got " .. tostring(r.kind:GetText()))
+        end
         local L = panel.listBtn.listName
         check(L and L ~= "", where .. ": the list button names no list")
         -- shift-click on a tool row without its own entry (an unfunded or craft step, a use-then-vendor row) adds nothing:
@@ -3935,6 +4096,24 @@ do
       end
     end
     check(listed >= 1, "no AH panel tool tab put anything on a shopping list")
+    -- Vendor and Disenchant: one row per item, its best level first, however many levels the tool found
+    for _, t in ipairs({ { "vendor", A.VendorDeals, { kind = "under", vendor = 50 } }, { "de", A.DEDeals, { de = 50 } } }) do
+      local mod, real = t[2], t[2].Compute
+      mod.Compute = function()
+        local rows = {}
+        for i, p in ipairs({ { 6948, 20 }, { 6948, 22 }, { 6948, 24 }, { 2589, 30 } }) do
+          local row = { itemID = p[1], itemName = "Item " .. p[1], name = "Item " .. p[1], price = p[2], profit = 50 - p[2] - i }
+          for k, v in pairs(t[3]) do row[k] = v end
+          rows[i] = row
+        end
+        return rows, {}
+      end
+      click(byKey[t[1]], "AH panel " .. t[1] .. " tab, duplicates"); tickSeconds(0.3)
+      local where = "AH panel " .. t[1] .. " tab"
+      check(#panel.events == 2 and panel.events[1].itemID == 6948 and panel.events[2].itemID == 2589, where .. ": an item shows more than once")
+      check(panel.rows[1].ago:GetText():find("20", 1, true), where .. ": the item's row is not its best level")
+      mod.Compute = real
+    end
     A.Modules.Set("restock", false); tickSeconds(0.2)
     check(not byKey.restock:IsShown(), "the Restock tab stayed with its module off")
     A.Modules.Set("restock", true); tickSeconds(0.2)

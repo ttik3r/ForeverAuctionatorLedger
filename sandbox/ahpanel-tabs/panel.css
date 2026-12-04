@@ -1,0 +1,129 @@
+/* AH side panel tab layouts: page chrome + the right edge of the Auction House window + the Ledger panel.
+   Sizes are WoW UI units drawn at the zoom set on .scene. No external assets. */
+* { box-sizing: border-box; }
+body { margin: 0; background: #0c0d10; color: #d8d8de; font: 14px/1.45 system-ui, sans-serif; }
+a { color: inherit; }
+
+/* ===== page chrome ===== */
+.top { padding: 12px 20px 10px; background: #14151a; border-bottom: 1px solid #272a33; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.top h1 { margin: 0; font-size: 17px; font-weight: 600; }
+.back { color: #8d93a3; font-size: 12px; text-decoration: none; }
+.back:hover { color: #e2b84a; }
+.seg { display: flex; align-items: center; }
+.seg b { font-weight: 400; font-size: 11px; color: #8d93a3; margin-right: 8px; text-transform: uppercase; letter-spacing: .06em; }
+.seg button { font: inherit; font-size: 12px; color: #c8cad2; padding: 2px 10px; border: 1px solid #2d313c; background: #1a1c23; cursor: pointer; }
+.seg button + button { margin-left: -1px; }
+.seg button:first-of-type { border-radius: 3px 0 0 3px; } .seg button:last-of-type { border-radius: 0 3px 3px 0; }
+.seg button:hover { border-color: #6b7080; position: relative; }
+.seg button.on { background: #e2b84a; color: #15120a; border-color: #e2b84a; }
+.top :focus-visible { outline: 2px solid #ffd24a; outline-offset: 2px; }
+.stage { padding: 30px 20px 60px; display: flex; justify-content: center; overflow-x: auto;
+  background: radial-gradient(ellipse 80% 50% at 50% 0, #2b3342 0, transparent 70%), linear-gradient(#171b24, #0e1218 60%, #0b0e12); }
+.scene { position: relative; display: flex; align-items: flex-start; zoom: 1.5; padding-bottom: 60px; padding-right: 50px; }
+.cap { max-width: 900px; margin: 0 auto; padding: 18px 20px 48px; color: #9aa0ae; font-size: 13.5px; }
+.cap p { margin: 0 0 8px; max-width: 78ch; }
+.cap b { color: #e6e6ea; }
+
+/* ===== Classic tokens: the panel is Blizzard's ButtonFrameTemplate with Blizzard fonts, like the AH, whatever the addon skin ===== */
+.scene { --fs: 10px; --fs-title: 12px; --row-h: 30px;
+  --pos: #40ff40; --neg: #ff4040; --grey: #9d9d9d; --yellow: #ffd100; --orange: #ff8040; --blue: #69ccf0; --white: #fff; }
+.scene[data-text="2"] { --fs: 12px; --fs-title: 14px; --row-h: 34px; }
+.scene[data-skin=classic] { --frame-bg: linear-gradient(#3b3a37, #2a2926); --frame-bd: #8a7646; --inset: #0b0b0c; --inset-bd: #3d3628;
+  --title-fg: #ffd100; --text: #fff; --muted: #9d9d9d; --gold: #ffd100; --hl: rgba(255, 209, 0, .16);
+  --tab-bg: linear-gradient(#5a1b14, #3a100b); --tab-bd: #8c6b2c; --tab-fg: #ffd100; --tab-on-bg: linear-gradient(#7b2a1c, #50170f); --tab-on-fg: #fff;
+  --btn-bg: linear-gradient(#8c1d14, #5a0f0a); --btn-bd: #b68a2e; --btn-fg: #ffd100; --side-bd: #a8832f; }
+
+/* ===== Auction House window (its right part) ===== */
+.ah { position: relative; width: 300px; height: 540px; background: linear-gradient(#3b3a37, #2a2926); border: 2px solid #8a7646; border-right-width: 1px;
+  box-shadow: 0 0 0 1px #000; font: var(--fs)/1.25 "Friz Quadrata TT", "Palatino Linotype", Palatino, Georgia, serif; }
+.ah .ahin { position: absolute; inset: 26px 6px 28px 4px; background: #0b0b0c; border: 1px solid #3d3628; padding: 10px; color: #6b6b6b; }
+.ah .ahin .sellslot { width: 120px; height: 46px; border: 1px dashed #4b4b4b; display: grid; place-items: center; margin-bottom: 8px; }
+.ah .ahin .line { height: 14px; margin: 7px 0; background: #161617; }
+.ah .ahtitle { position: absolute; top: 4px; left: 0; right: 0; text-align: center; color: #ffd100; font-size: 12px; }
+.ahtabs { position: absolute; top: 100%; left: 2px; display: flex; margin-top: -1px; }
+.btab { height: 26px; padding: 0 12px; margin-right: -6px; display: flex; align-items: center; justify-content: center; white-space: nowrap; color: #ffd100; font-size: var(--fs);
+  background: linear-gradient(#3a100b, #250805); border: 1px solid #8c6b2c; border-top: 0; border-radius: 0 0 7px 7px; cursor: pointer; position: relative; }
+.btab.on { background: linear-gradient(#5a1b14, #3a100b); color: #fff; z-index: 2; height: 29px; }
+
+/* ===== the panel ===== */
+.panel { position: relative; width: 250px; height: 540px; background: var(--frame-bg); border: 2px solid var(--frame-bd); border-left-width: 1px;
+  box-shadow: 0 0 0 1px #000; color: var(--text); font: var(--fs)/1.25 "Friz Quadrata TT", "Palatino Linotype", Palatino, Georgia, serif; }
+.p-title { position: absolute; top: 4px; left: 0; right: 0; text-align: center; color: var(--title-fg); font-size: var(--fs-title); pointer-events: none; }
+.gob { position: absolute; top: 4px; left: 6px; display: flex; align-items: center; gap: 3px; color: var(--text); cursor: pointer; z-index: 3; font-size: var(--fs); }
+.gob i { width: 12px; height: 12px; border: 1px solid #8a7646; background: #111; display: grid; place-items: center; font: 700 10px/1 Arial, sans-serif; color: #ffd100; font-style: normal; }
+.xbtn { position: absolute; top: 3px; right: 4px; width: 17px; height: 17px; border: 1px solid #c79a2c; background: #8f1d1d; color: #fff; font: 700 10px/15px Arial, sans-serif; text-align: center; }
+.inset { position: absolute; inset: 26px 6px 28px 4px; background: var(--inset); border: 1px solid var(--inset-bd); display: flex; flex-direction: column; overflow: hidden; }
+.panel.hangs .inset { bottom: 6px; }
+.head { padding: 7px 8px 0; flex: none; }
+.head div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+.rule { height: 1px; background: rgba(255, 209, 0, .35); margin: 2px 4px 2px; flex: none; }
+.k-gold { color: var(--yellow); } .k-grey { color: var(--grey); } .k-pos { color: var(--pos); } .k-neg { color: var(--neg); } .k-orange { color: var(--orange); } .k-blue { color: var(--blue); } .k-white { color: var(--white); }
+
+/* flat tabs (today's flow at the top, the bottom grid, the right strip) */
+.ftabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 2px; flex: none; }
+.ftab { height: 18px; padding: 0 6px; min-width: 36px; display: grid; place-items: center; color: var(--yellow); cursor: pointer; white-space: nowrap; }
+.ftab:hover { background: var(--hl); }
+.ftab.on { color: #fff; }
+
+.listwrap { flex: 1 1 0; min-height: 0; display: flex; }
+.list { flex: 1 1 0; min-width: 0; overflow: hidden; position: relative; }
+.row { height: var(--row-h); display: grid; grid-template-columns: 24px 1fr auto; grid-template-rows: 1fr 1fr; column-gap: 6px; padding: 3px 6px; cursor: pointer; }
+.row:hover { background: var(--hl); }
+.row .ic { grid-row: 1 / 3; width: 24px; height: 24px; align-self: center; border: 1px solid #000; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+.row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .ago { color: var(--grey); text-align: right; white-space: nowrap; }
+.row .kd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .am { text-align: right; white-space: nowrap; }
+.q1 { color: #fff; } .q2 { color: #1eff00; } .q3 { color: #0070dd; } .q4 { color: #a335ee; }
+.empty { text-align: center; color: var(--grey); padding-top: 24px; }
+.toolbar { flex: none; display: flex; justify-content: space-between; padding: 4px; }
+.btn { height: 22px; padding: 0 10px; display: grid; place-items: center; background: var(--btn-bg); border: 1px solid var(--btn-bd); color: var(--btn-fg); border-radius: 3px; white-space: nowrap; cursor: pointer; }
+.btn.w { width: 110px; } .btn.s { width: 80px; }
+.sechead { flex: none; padding: 3px 8px 2px; color: var(--gold); display: flex; justify-content: space-between; }
+.sechead span:last-child { color: var(--grey); }
+
+/* bags list rows */
+.brow { height: calc(var(--row-h) * .66); display: flex; align-items: center; gap: 4px; padding: 0 6px; cursor: pointer; }
+.brow:hover { background: var(--hl); }
+.brow .ic { width: 16px; height: 16px; border: 1px solid #000; flex: none; }
+.brow .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brow.g { color: var(--yellow); cursor: default; } .brow.g:hover { background: none; }
+.brow.sub { padding-left: 16px; color: var(--grey); cursor: default; } .brow.sub:hover { background: none; }
+.brow.it { padding-left: 16px; }
+.btot { padding: 4px 6px; }
+
+/* Open Ledger tab hanging under the panel (today, B1, B2) */
+.opentab { position: absolute; top: 100%; left: 6px; right: 6px; margin-top: -1px; }
+.opentab .btab { width: 100%; }
+
+/* A1: Blizzard tabs hanging under the panel, in the AH's tab row */
+.htabs { position: absolute; top: 100%; left: 4px; right: 0; display: flex; margin-top: -1px; }
+.htabs .btab { padding: 0 9px; }
+.htabs .btab .car { display: inline-block; margin-left: 5px; border: 3px solid transparent; border-top: 4px solid currentColor; border-bottom-width: 0; vertical-align: 1px; }
+.menu { position: absolute; z-index: 30; background: #17140e; border: 1px solid #8a7646; box-shadow: 0 6px 14px rgba(0, 0, 0, .6); padding: 3px; min-width: 110px; }
+.menu div { padding: 4px 10px 4px 18px; cursor: pointer; white-space: nowrap; position: relative; color: #e6e0cc; }
+.menu div:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.menu div.on::before { content: ""; position: absolute; left: 6px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #ffd100; }
+.menu .mh { color: #9d9d9d; padding-left: 8px; cursor: default; font-size: calc(var(--fs) - 1px); }
+.menu .mh:hover { background: none; color: #9d9d9d; }
+
+/* A2: grid of tabs at the bottom of the inset */
+.gtabs { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px 3px 3px; border-top: 1px solid var(--inset-bd); }
+.gtabs .ftab { min-width: 0; padding: 0 2px; border: 1px solid var(--tab-bd); background: var(--tab-bg); color: var(--tab-fg); height: 20px; }
+.gtabs .ftab.on { background: var(--tab-on-bg); color: var(--tab-on-fg); border-color: var(--gold); }
+.gtabs.two { grid-template-columns: repeat(2, 1fr); }
+
+/* B1: icon tabs hanging off the right edge (spellbook side tabs) */
+.stabs { position: absolute; left: 100%; top: 44px; display: flex; flex-direction: column; gap: 6px; margin-left: -1px; }
+.stab { width: 34px; height: 34px; padding: 3px; background: #0d0c0a; border: 1px solid var(--side-bd); border-left: 0; border-radius: 0 4px 4px 0; cursor: pointer; position: relative; box-shadow: 2px 2px 4px rgba(0, 0, 0, .5); }
+.stab svg { display: block; width: 100%; height: 100%; border: 1px solid #000; }
+.stab.on { box-shadow: 0 0 0 1px #ffd100, 0 0 8px 2px rgba(255, 209, 0, .45); }
+.stab:hover svg { filter: brightness(1.25); }
+.stip { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 6px; background: #0b0b14; border: 1px solid #5a5a6a; padding: 3px 7px; color: #fff; white-space: nowrap; pointer-events: none; z-index: 40; border-radius: 3px; }
+.stip small { display: block; color: #9d9d9d; font-size: calc(var(--fs) - 1px); }
+
+/* B2: text strip inside the right edge */
+.vtabs { flex: none; width: 70px; border-left: 1px solid var(--inset-bd); display: flex; flex-direction: column; gap: 1px; padding: 2px 0; }
+.vtabs .ftab { place-items: center start; padding: 0 6px; height: calc(var(--row-h) * .7); border-left: 2px solid transparent; min-width: 0; }
+.vtabs .ftab.on { border-left-color: var(--gold); background: var(--hl); }
+.vtabs .sep { height: 1px; background: var(--inset-bd); margin: 3px 6px; }

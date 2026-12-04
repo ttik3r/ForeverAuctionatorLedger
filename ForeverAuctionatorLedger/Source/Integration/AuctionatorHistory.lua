@@ -282,6 +282,105 @@ function H.SearchExact(names)
   return true
 end
 
+-- Puts a bag item up for sale on Auctionator's Selling tab: the item in the sell slot, the prices Auctionator's own.
+-- The same steps as Auctionator's bag-click hook (Source_ModernAH/Selling/Hooks.lua SelectOwnItem): open the tab
+-- (AuctionatorTabs_Selling:Click(), as its MultiSearch API does for Shopping), then fire BagItemClicked on its event
+-- bus with the posting info of the item. Nothing is posted: the player presses Auctionator's Post button.
+local SELL_SOURCE = {}
+
+local function isFn(t, k) return type(t) == "table" and type(t[k]) == "function" end
+
+-- Is Auctionator's Selling path all there (tab, event bus, bag cache, posting info, item location)?
+function H.CanSell()
+  local ok, v = pcall(function()
+    return isFn(AuctionatorTabs_Selling, "Click")
+      and isFn(Auctionator.EventBus, "Fire") and isFn(Auctionator.EventBus, "RegisterSource")
+      and type(Auctionator.Selling.Events.BagItemClicked) == "string"
+      and isFn(AuctionatorBagCacheFrame, "CacheLinkInfo") and isFn(AuctionatorBagCacheFrame, "GetByLinkInstant")
+      and isFn(Auctionator.Groups.Utilities, "ToPostingItem")
+      and isFn(ItemLocation, "CreateFromBagAndSlot")
+      and isFn(C_Item, "GetItemLink")
+      and isFn(C_AuctionHouse, "IsSellItemValid") and isFn(C_AuctionHouse, "GetAvailablePostCount")
+  end)
+  return ok and v == true
+end
+
+-- The bag slot holding itemID: the hinted slot while it still holds it, else the first stack the AH takes.
+local function sellLocation(itemID, bag, slot)
+  if not (isFn(C_Container, "GetContainerNumSlots") and isFn(C_Container, "GetContainerItemInfo")) then return nil end
+  local first
+  local function try(b, s)
+    local ok, info = pcall(C_Container.GetContainerItemInfo, b, s)
+    if not (ok and type(info) == "table" and info.itemID == itemID) then return nil end
+    local loc = ItemLocation:CreateFromBagAndSlot(b, s)
+    first = first or loc
+    local okv, valid = pcall(function() return loc:IsValid() and C_AuctionHouse.IsSellItemValid(loc) end)
+    if okv and valid then return loc end
+  end
+  if type(bag) == "number" and type(slot) == "number" then
+    local loc = try(bag, slot)
+    if loc then return loc end
+  end
+  local ids = A.InventoryRecorder and A.InventoryRecorder.BagIDs() or { 0, 1, 2, 3, 4 }
+  for _, b in ipairs(ids) do
+    local okn, n = pcall(C_Container.GetContainerNumSlots, b)
+    if okn and type(n) == "number" then
+      for s = 1, n do
+        local loc = try(b, s)
+        if loc then return loc end
+      end
+    end
+  end
+  return nil, first
+end
+
+-- Is the item in the bags and sellable at the AH? (False without the container API.)
+function H.InBags(itemID)
+  if type(itemID) ~= "number" or not H.CanSell() then return false end
+  local ok, loc = pcall(sellLocation, itemID)
+  return ok and loc ~= nil
+end
+
+-- Selling tab for the bag item itemID (bag and slot are a hint, the slot is checked). Returns true, or nil and a
+-- short reason. The AH must be open. The item loads asynchronously, so a late failure is printed, not returned.
+function H.SellItem(itemID, bag, slot)
+  if type(itemID) ~= "number" then return nil, "no item" end
+  if not H.CanSell() then return nil, "Auctionator's Selling tab is not available" end
+  local open = false
+  pcall(function() open = AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
+  if not open then return nil, "the Auction House is not open" end
+  local okl, loc, blocked = pcall(sellLocation, itemID, bag, slot)
+  if not okl then return nil, "bags not readable" end
+  if not loc then
+    if blocked then
+      pcall(function() -- Auctionator's own reason ("cannot be auctioned") on the error line
+        if isFn(Auctionator.Selling, "ShowCannotSellReason") then Auctionator.Selling.ShowCannotSellReason(blocked)
+        else C_AuctionHouse.IsSellItemValid(blocked, true) end
+      end)
+      return nil, "the Auction House does not take that item"
+    end
+    return nil, "none in your bags"
+  end
+  local ok, err = pcall(function()
+    local link = C_Item.GetItemLink(loc)
+    if type(link) ~= "string" then error("item not loaded yet") end
+    AuctionatorTabs_Selling:Click()
+    AuctionatorBagCacheFrame:CacheLinkInfo(link, function()
+      local fired, why = pcall(function()
+        local info = Auctionator.Groups.Utilities.ToPostingItem(AuctionatorBagCacheFrame:GetByLinkInstant(link, true))
+        info.itemLink = link
+        info.location = loc
+        info.count = C_AuctionHouse.GetAvailablePostCount(loc)
+        Auctionator.EventBus:RegisterSource(SELL_SOURCE, "ForeverAuctionatorLedger")
+        Auctionator.EventBus:Fire(SELL_SOURCE, Auctionator.Selling.Events.BagItemClicked, info)
+      end)
+      if not fired then A.Print("could not put it up for sale: " .. tostring(why)) end
+    end)
+  end)
+  if not ok then return nil, tostring(err) end
+  return true
+end
+
 -- Search term of a shopping list entry (the quoted or bare first field), lower case, or nil.
 local function termOf(str)
   if type(str) ~= "string" then return nil end
