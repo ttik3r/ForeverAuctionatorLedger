@@ -1193,6 +1193,29 @@ do
   local before = #Sn.List()
   click(visibleButton("Remove"), "Remove"); tickSeconds(0.2)
   check(#Sn.List() == before - 1, "remove did not shrink the list")
+  -- a bulk add turns its button into Undo; Undo takes back only what that click added and keeps what was already on the list
+  do
+    local realCands, kept = Sn.RestockCandidates, Sn.List()[1].itemID
+    Sn.RestockCandidates = function() return { { itemID = kept }, { itemID = 2772 }, { itemID = 2775 } } end
+    local n0 = #Sn.List()
+    local function label() return textOf(dp.restockButton) end
+    click(dp.restockButton, "Add restock items"); tickSeconds(0.2); checkNoErrors("add restock items")
+    check(#Sn.List() == n0 + 2 and label() == "Undo add", "restock add should add the 2 new items and offer Undo, label " .. tostring(label()))
+    check(textOf(dp.watchlistButton) == "Add watchlist", "only the button that added should offer Undo")
+    click(dp.restockButton, "Undo add"); tickSeconds(0.2); checkNoErrors("undo bulk add")
+    local ids = {}
+    for _, e in ipairs(Sn.List()) do ids[e.itemID] = true end
+    check(#Sn.List() == n0 and ids[kept] and not ids[2772] and not ids[2775], "Undo should remove only the items the click added")
+    check(label() == "Add restock items" and visibleTexts():find("Removed the 2 items just added", 1, true), "Undo should report and restore the label")
+    click(dp.restockButton, "Add restock items again"); tickSeconds(0.2)
+    addText("Zzzz Nothing")
+    check(label() == "Add restock items", "a later add message should drop Undo")
+    Sn.RestockCandidates = function() return { { itemID = kept } } end
+    click(dp.restockButton, "Add restock items, nothing new"); tickSeconds(0.2)
+    check(label() == "Add restock items", "a bulk add that added nothing should not offer Undo")
+    Sn.Remove(2772); Sn.Remove(2775); dp:RefreshSnipe()
+    Sn.RestockCandidates = realCands
+  end
   A.Settings = A.Settings
   A.DB.Get().sniper = {}; Sn.Add(2589, { pct = 0.7 }); Sn.Add(14047, { pct = 0.9 }); Sn.Add(6731, { pct = 0.9 }); Sn.Add(858, { max = 1, mode = "max" })
   dp:RefreshSnipe()
