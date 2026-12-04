@@ -47,7 +47,11 @@ Phase 1 (recorder + saved data, no windows yet).
 - Price candles older than the day limit (Settings > Recorder, 365) roll up into weekly candles kept for the week limit (156 weeks); the Market chart shows them for long ranges.
 - `/ahl restore [previous|safety]` describes that copy; add `confirm` to replace all records and settings with it. Price history, inventory and gold are kept.
 - Reporting a bug: run `/ahl bug`. A dialog opens with a plain-text report (addon and game version, locale, Auctionator, Goblinomics, skin, text size, open page, record counts, the last debug and error lines). Nothing is sent. Select all, copy it, and paste it into a GitHub issue. Names, realms and gold amounts are left out, but review it before posting.
-- Offline tests: `lua5.1 tests/run.lua` from the repo root.
+- Offline tests: `scripts/test.sh` from the repo root runs every `tests/*.lua` file under Lua 5.1 (`LUA=luajit scripts/test.sh` works too).
+
+## Contributing
+
+Pull requests go to `next`; `main` holds releases only. Branches, checks, changelog fragments and review: [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md). Release notes: [CHANGELOG.md](CHANGELOG.md).
 
 ## Release build
 
@@ -58,11 +62,7 @@ Phase 1 (recorder + saved data, no windows yet).
 - The zip holds one `ForeverAuctionatorLedger/` folder: the addon folder plus LICENSE and README. Tests, docs, playground, sandbox, scripts, AHLedgerProbe and dotfiles stay out.
 - Verifies that every .toc entry is in the zip and that `luac5.1 -p` passes on every .lua.
 
-Manual GitHub release (not run by the script):
-
-```
-gh release create vX.Y.Z dist/ForeverAuctionatorLedger-vX.Y.Z-forever.zip --title vX.Y.Z --notes "..."
-```
+Release steps (release branch, in-game test, changelog, tag, GitHub release): [docs/RELEASING.md](docs/RELEASING.md).
 
 ## License
 
