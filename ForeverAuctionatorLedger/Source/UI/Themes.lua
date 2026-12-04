@@ -9,24 +9,33 @@
 --   panel    { kind = "inset" | "flat", w = px, light, dark }   border look
 --   tex      Blizzard tiled textures; first path that loads wins, flat colour otherwise:
 --            panel (noise over the panel fill) and view (backdrop behind the pages), each { paths, tint }
---   btn      "raised" (bevelled bronze) | "flat" | "native" (UIPanelButtonTemplate); btnH = height
+--   btn      "raised" (bevelled bronze) | "flat" | "native" (UIPanelButtonTemplate); btnH = height. One style for every
+--            button: a primary action (Skin.ActionButton) is that style highlighted (raised: selected fill, gold text;
+--            flat: accent fill; native: the stock button), so a theme never shows another theme's button
 --   nav      "raised" (buttons in an inset bar) | "underline"
 --   badge    "outline" | "fill"
 --   kpiAccent  coloured bar on the left of KPI tiles
 --   shadow   dark text shadow on headings
 --   rowSel   "gradient" | "flat" selected-row fill
---   Optional tokens (fall back to the main panel / border / text / blue): side + sideBorder (list panels, role
---   "side"), head (section headings), accent (sub-headings).
+--   Optional tokens (fall back to the main panel / border / text / blue / clear): side + sideBorder (list panels, role
+--   "side"), head (section headings), accent (sub-headings), zebra (fill on every other list row).
 --   panel.kind "thin": 1 px dark line plus a faint lighter inner line (panel.light).
 --   iconQuality  item icons get a quality-coloured border
---   chrome   standalone window: portrait medallion, title plaque, red action buttons
+--   chrome   standalone window: portrait medallion, title plaque; flat = the template's border
+--            and title bar give way to a flat panel with a slim title bar of our own (layout.titleH)
+--   layout   optional size metrics, read through Skin.Metric; missing keys keep the stock layout (Skin.LAYOUT):
+--            winTop/winPad/winBottom (view inset in the window), titleH (flat title bar), navH/navGap/tabPad (nav bar),
+--            headerH (list header), kpiH (KPI tiles),
+--            rowH (list row height for a stock 28 px row: other rows scale with it, never below the text height),
+--   compact  optional dense sizes for the Goldmaking pages, read through Skin.Compact; missing keys keep Skin.COMPACT:
+--            barH (toolbar row), btnH (its buttons), gap (between stacked blocks), rowH (list row for a stock 28 px row)
 --   plaque   title plaque style (used when chrome.plaque): fill = { top, bottom } gradient, tex = { paths, tint }
 --            overlay, edge = "bevel" (light, dark, w) | "line" (border, w), trim = inner hairline colour,
 --            text = title colour, h = height
 local A = AHLedger
 local UI = A.UI
 
-local T = { order = { "stone", "blizzard", "midnight" } }
+local T = { order = { "stone", "blizzard", "terminal" } }
 UI.Themes = T
 
 local function hex(s, a)
@@ -57,37 +66,11 @@ T.stone = {
     view = { paths = { ROCK, DARK }, tint = { 0.50, 0.52, 0.60, 0.35 } },
   },
   btn = "raised", btnH = 24, nav = "raised", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
-  chrome = { portrait = true, plaque = true, redActions = true },
+  chrome = { portrait = true, plaque = true },
   -- bronze-bevelled slate tab with a rock grain and a gold hairline
   plaque = {
     fill = { hex("3a3f48"), hex("1a1c20") }, tex = { paths = { ROCK, DARK }, tint = { 0.6, 0.62, 0.7, 0.25 } },
     edge = "bevel", light = hex("c4a257"), dark = hex("1c150a"), trim = hex("5e5238", 0.9), text = hex("f0c24a"), h = 28,
-  },
-}
-
--- Midnight: the previous look, near-black translucent panels with a 1 px muted-gold border.
-T.midnight = {
-  name = "midnight", label = "Midnight",
-  c = {
-    bg = { 0, 0, 0, 0 }, panel = { 0.035, 0.045, 0.065, 0.86 }, border = { 0.50, 0.42, 0.22, 0.85 },
-    gold = { 0.93, 0.76, 0.33 }, text = { 1, 1, 1 }, muted = { 0.56, 0.59, 0.65 }, dim = { 0.38, 0.40, 0.45 },
-    green = { 0.31, 0.84, 0.47 }, red = { 0.96, 0.40, 0.40 }, blue = { 0.40, 0.66, 1.00 },
-    orange = { 1.00, 0.63, 0.26 }, grey = { 0.62, 0.64, 0.68 },
-    label = { 0.56, 0.59, 0.65 }, num = { 1, 1, 1 },
-    line = { 0.93, 0.76, 0.33 }, area = { 0.93, 0.76, 0.33, 0 }, grid = { 1, 1, 1, 0.08 }, hi = { 1, 0.9, 0.6, 0.07 },
-    rowline = { 1, 1, 1, 0.05 },
-    btnBg = { 1, 1, 1, 0.04 }, btnSelBg = { 0.93, 0.76, 0.33, 0.20 }, btnFg = { 0.56, 0.59, 0.65 }, btnSelFg = { 1, 1, 1 },
-    btnLight = { 1, 1, 1, 0.14 }, btnDark = { 1, 1, 1, 0.14 }, navBg = { 0, 0, 0, 0 }, badgeBg = { 0, 0, 0, 0 },
-    field = { 1, 1, 1, 0.05 }, fieldEdge = { 1, 1, 1, 0.14 },
-  },
-  panel = { kind = "flat", w = 1 },
-  tex = {},
-  btn = "flat", btnH = 22, nav = "underline", badge = "fill", kpiAccent = true, shadow = false, rowSel = "flat",
-  chrome = {},
-  -- slim flat tab, translucent near-black with the muted-gold hairline (not shown: this skin has no plaque chrome)
-  plaque = {
-    fill = { { 0.07, 0.09, 0.13, 0.96 }, { 0.03, 0.04, 0.06, 0.96 } }, edge = "line", w = 1,
-    border = { 0.50, 0.42, 0.22, 0.85 }, text = { 0.93, 0.76, 0.33 }, h = 24,
   },
 }
 
@@ -108,12 +91,42 @@ T.blizzard = {
   panel = { kind = "flat", w = 1 },
   tex = { view = { paths = { MARBLE, ROCK }, tint = { 0.82, 0.82, 0.82, 1 } } },
   btn = "native", btnH = 22, nav = "underline", badge = "outline", kpiAccent = false, shadow = true, rowSel = "gradient",
-  chrome = { portrait = true, plaque = true, redActions = true },
+  chrome = { portrait = true, plaque = true },
   -- compact near-black tab in the stock grey studded tooltip border, gold title (the classic dialog look)
   plaque = {
     fill = { hex("1c1d22"), hex("0b0b0e") }, edge = "tooltip", border = { 0.62, 0.62, 0.64, 1 },
     text = { 1, 0.82, 0 }, h = 26, minW = 170, pad = 40, y = 13,
   },
+}
+
+-- Terminal: dense and flat. Near-black blue-grey panels, 1 px low-contrast lines, one cyan accent (selected tab,
+-- chips, headings, chart), compact rows with a faint zebra, a slim title bar and no textures.
+local CYAN = "36bcd8"
+T.terminal = {
+  name = "terminal", label = "Terminal",
+  c = {
+    bg = hex("111116"), panel = hex("17171e"), border = hex("2a2b37"),
+    gold = hex(CYAN), text = hex("dcdee6"), muted = hex("8b8fa2"), dim = hex("606478"),
+    green = hex("4fd77c"), red = hex("ee5d55"), blue = hex("8e9cff"), orange = hex("f0a348"), grey = hex("8d909e"),
+    label = hex(CYAN), num = hex("f2f3f7"),
+    line = hex(CYAN), area = hex(CYAN, 0.10), grid = { 1, 1, 1, 0.05 }, hi = { 1, 1, 1, 0.05 },
+    rowline = { 1, 1, 1, 0.035 }, zebra = { 1, 1, 1, 0.022 },
+    btnBg = hex("1f2029"), btnSelBg = hex(CYAN, 0.22), btnFg = hex("b6b9c8"), btnSelFg = { 1, 1, 1 },
+    btnLight = hex("30323f"), btnDark = hex("30323f"), navBg = hex("14141a"), badgeBg = { 0, 0, 0, 0 },
+    field = hex("0e0e13"), fieldEdge = hex("2d2f3c"),
+    side = hex("1a1a23"), sideBorder = hex("2a2b37"), head = hex("f2f3f7"), accent = hex(CYAN),
+  },
+  panel = { kind = "flat", w = 1 },
+  tex = {},
+  btn = "flat", btnH = 20, nav = "underline", badge = "fill", kpiAccent = true, shadow = false, rowSel = "flat",
+  chrome = { flat = true },
+  layout = {
+    winTop = 26, winPad = 6, winBottom = 6, titleH = 22, navH = 26, navGap = 4,
+    headerH = 20, kpiH = 62, rowH = 20,
+  },
+  compact = { barH = 24, btnH = 20, gap = 2, rowH = 20 },
+  -- not shown (no plaque chrome); kept so code that reads theme.plaque always finds one
+  plaque = { fill = { hex("17171e"), hex("111116") }, edge = "line", w = 1, border = hex("2a2b37"), text = hex(CYAN), h = 22 },
 }
 
 -- Theme by name; unknown or missing names give the default.

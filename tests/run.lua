@@ -18,8 +18,8 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
-  "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/OtherGold", "Recorder/Capture", "Recorder/Destroy", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+  "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/MailExpiry", "Recorder/OtherGold", "Recorder/Capture", "Recorder/Destroy", "Ledger/PriceCheck", "Ledger/Cooldowns", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 
@@ -329,21 +329,33 @@ do -- events add up to the totals; every grouping does too
   eq(csv:find(",Sold,Swiftthistle,3,830,2368,Jandro%-Realm$") ~= nil, true, "activity csv row")
   eq(Q.GroupCSV(bt):find("^Group,Events,In,Out,Net\nSold,3,"), 1, "group csv")
 end
--- search, house, postings
+-- search, realm, postings
 eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { search = "silk" }), 3, "search events")
 eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { search = "zzz" }), 0, "search none")
 T = Q.Totals(AHLEDGER_DB, "all", nil, NOW, { search = "swift" })
 eq(T.gross, 2490, "search totals gross"); eq(T.depositPaid, 2, "search totals deposit")
-eq(#Q.Houses(AHLEDGER_DB), 2, "houses"); eq(Q.Houses(AHLEDGER_DB)[1], "Realm-Alliance", "houses sorted")
-T = Q.Totals(AHLEDGER_DB, "all", nil, NOW, { house = "Realm-Horde" })
-eq(T.depositPaid, 4, "house filter"); eq(T.gross, 0, "house filter gross")
+eq(Q.RealmOf("Normal-Alliance"), "Normal", "realm of house"); eq(Q.RealmOf("RPPvP-Horde"), "RPPvP", "realm of house rp-pvp")
+eq(Q.RealmOf(nil), nil, "realm of no house")
+do -- realm scope: records on another realm drop out with their characters; records without a house stay
+  local rdb = { sales = {
+    { id = 1, t = NOW - 60, itemName = "A", qty = 1, gross = 100, cut = 5, depositBack = 0, char = "Ann-Normal", house = "Normal-Alliance" },
+    { id = 2, t = NOW - 60, itemName = "B", qty = 1, gross = 200, cut = 10, depositBack = 0, char = "Bo-Normal", house = "Normal-Horde" },
+    { id = 3, t = NOW - 60, itemName = "C", qty = 1, gross = 400, cut = 20, depositBack = 0, char = "Cy-PvP", house = "PvP-Horde" },
+    { id = 4, t = NOW - 60, itemName = "D", qty = 1, gross = 800, cut = 40, depositBack = 0, char = "Di-Normal" },
+  }, purchases = {}, failures = {}, postings = {} }
+  eq(Q.Totals(rdb, "all", nil, NOW, { realm = "Normal" }).gross, 1100, "realm filter: both factions and houseless records")
+  eq(Q.Totals(rdb, "all", nil, NOW, { realm = "PvP" }).gross, 1200, "realm filter: the other realm's records")
+  eq(#Q.Activity(rdb, "all", nil, NOW, { realm = "Normal" }), 3, "realm filter events")
+  eq(table.concat(Q.Chars(rdb, "Normal"), ","), "Ann-Normal,Bo-Normal,Di-Normal", "chars on the realm")
+  eq(table.concat(Q.Chars(rdb, "PvP"), ","), "Cy-PvP,Di-Normal", "chars on another realm (houseless records stay)")
+end
 local posted = Q.FilterKinds(Q.Activity(AHLEDGER_DB, "all", nil, NOW), { posted = true })
 eq(#posted, 4, "posting events (pending left out)"); eq(posted[1].itemName, "Swiftthistle", "posting newest first")
 eq(posted[1].out, 2, "posting deposit"); eq(posted[1].amount, -2, "posting amount")
 eq(#Q.Activity(AHLEDGER_DB, "7d", "Other-Realm", NOW), 2, "events char/range")
-eq(#Q.Activity(AHLEDGER_DB, "all", nil, NOW, { house = "Realm-Horde" }), 1, "events house")
 eq(Q.Chars(AHLEDGER_DB)[1], "Jandro-Realm", "chars still sorted")
-eq(#Q.RANGES, 8, "ranges"); eq(Q.RangeStart("1d", NOW), NOW - D, "1d"); eq(Q.RangeStart("90d", NOW), NOW - 90 * D, "90d")
+eq(Q.RangeStart("1d", NOW), NOW - D, "1d covers the last 24 hours")
+eq(Q.RangeStart("90d", NOW), NOW - 90 * D, "90d")
 -- items
 local items = Q.Items(AHLEDGER_DB, "all", nil, NOW, nil, "itemName", true)
 local byName = {}
@@ -894,8 +906,8 @@ do
   local map = M.OurItems(db, NOW); eq(map["11"].sold30, 8, "our items sold30"); eq(map["11"].name, "Rose", "our items name")
   local settings = {}
   eq(select(2, M.Watchlist(settings, db, NOW)), true, "wl default flag")
-  eq(M.TogglePin(settings, "99", db, NOW), true, "pin"); eq(#settings.watchlist, 4, "pin seeds defaults")
-  eq(M.TogglePin(settings, "22", db, NOW), false, "unpin"); eq(M.IsPinned(settings.watchlist, "22"), false, "unpinned")
+  eq(M.TogglePin(settings, "99", db, NOW), true, "pin"); eq(#M.WatchItems(settings), 4, "pin seeds defaults")
+  eq(M.TogglePin(settings, "22", db, NOW), false, "unpin"); eq(M.IsPinned(M.WatchItems(settings), "22"), false, "unpinned")
   eq(select(2, M.Watchlist(settings, db, NOW)), false, "wl saved flag")
 
   -- records of an item (id match, then name match for id-less records)
@@ -952,7 +964,7 @@ do -- own price recorder
   fresh()
   local db = AHLEDGER_DB
   db.sales[1] = { itemID = 100, itemName = "A", t = NOW, qty = 1, gross = 1 }
-  db.settings.watchlist = { "gr:200:5", "100", "n:Foo" }
+  db.settings.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "gr:200:5", "100", "n:Foo" } } }
   local keys = P.TrackedKeys(db, db.settings, NOW)
   eq(#keys, 2, "tracked: ours + pins, deduped, no name keys"); eq(keys[1], "100", "tracked ours first")
   eq(#P.TrackedKeys(db, db.settings, NOW, (function() local l = { "100", "300" }; local i = 0; return function() i = i + 1; return l[i] end end)()), 3, "tracked all adds keys")
@@ -1233,6 +1245,45 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(rows[2].itemName, "Other", "name falls back to the recipe name"); eq(rows[2].profit, 855 - 1000, "row profit uses the default cut")
     local rows2 = Cr.Rows(d7, po, items, function(id) return 100 end, nil)
     eq(rows2[1].canCraft >= 1, true, "can make with enough held")
+    -- Breakdown (AHL-89): the one cost path behind the list rows and the craft detail
+    do
+      local rec = d7.recipes[1] -- 2 x Potion from 3 x item 10 and 1 x item 11
+      local bd = Cr.Breakdown(rec, po, 0.05, nil, { heldOf = function(id) return id == 10 and 7 or 2 end, depositOf = function(id) return 30 end })
+      eq(#bd.reagents, 2, "breakdown lists every reagent"); eq(bd.reagents[1].itemID, 10, "breakdown reagent order")
+      eq(bd.reagents[1].qty, 3, "reagent qty"); eq(bd.reagents[1].unit, 100, "reagent unit price"); eq(bd.reagents[1].source, "auctionator", "reagent source")
+      eq(bd.reagents[1].cost, 300, "line cost is qty x unit"); eq(bd.reagents[2].cost, 50, "second line cost"); eq(bd.reagents[1].held, 7, "units held")
+      eq(bd.cost, bd.reagents[1].cost + bd.reagents[2].cost, "total cost is the sum of the lines"); eq(#bd.missing, 0, "nothing missing")
+      eq(bd.outQty, 2, "output units per craft"); eq(bd.unitSell, 1000, "sale price per unit"); eq(bd.gross, 2000, "gross = unit x output")
+      eq(bd.cutAmt, 100, "the cut is 5% of the sale"); eq(bd.net, bd.gross - bd.cutAmt, "net = gross - cut"); eq(bd.deposit, 60, "deposit per product unit x output")
+      eq(bd.profit, bd.gross - bd.cutAmt - bd.cost, "profit = sale - cut - materials"); eq(bd.profit, 1550, "profit value")
+      eq(math.abs(bd.margin - bd.profit / bd.cost) < 1e-9, true, "margin = profit / cost"); eq(bd.reason, nil, "no reason when priced")
+      eq(Cr.Breakdown(rec, po, 0.15).cutAmt, 300, "a 15% AH cuts 15% of the sale")
+      eq(bd.perHour, nil, "no pace: no per-hour profit"); eq(bd.craftsPerHour, nil, "no pace: no crafts per hour")
+      local paced = Cr.Breakdown(rec, po, 0.05, nil, { unitsPerHour = 20 })
+      eq(paced.craftsPerHour, 10, "20 units an hour of a 2-unit craft is 10 crafts an hour"); eq(paced.perHour, 15500, "per hour = profit per craft x crafts an hour")
+      -- a missing price: no cost and no profit, with the reason; the priced lines stay
+      prices[11] = nil
+      bd = Cr.Breakdown(rec, po, 0.05)
+      eq(Cr.Breakdown(rec, po, 0.05, nil, { unitsPerHour = 20 }).perHour, nil, "no per-hour profit without a profit")
+      eq(bd.profit, nil, "no fake profit with a missing price"); eq(bd.cost, nil, "no total cost with a missing price"); eq(bd.margin, nil, "no margin without profit")
+      eq(#bd.missing, 1, "one missing price"); eq(bd.missing[1], 11, "the unpriced reagent is listed"); eq(bd.reason, "no price for 1 material", "missing price reason")
+      eq(bd.reagents[2].unit, nil, "unpriced line has no unit price"); eq(bd.reagents[1].cost, 300, "priced lines keep their cost"); eq(bd.net, 1900, "sale side still computed")
+      prices[11] = 50; prices[100] = nil
+      bd = Cr.Breakdown(rec, po, 0.05)
+      eq(bd.profit, nil, "no profit without a sale price"); eq(bd.reason, "no sale price", "sale price reason"); eq(bd.gross, nil, "no gross without a sale price"); eq(bd.cost, 350, "cost still known")
+      prices[100] = 1000
+      -- a vendor-sourced reagent is priced at the vendor price, after the other sources
+      local chain = Cr.PriceChain({ auctionator = function(id) return id == 10 and 100 or id == 100 and 1000 or nil end,
+        vendor = function(id) return id == 11 and 40 or nil end })
+      bd = Cr.Breakdown(rec, chain, 0.05)
+      eq(bd.reagents[2].source, "vendor", "vendor source"); eq(bd.reagents[2].unit, 40, "vendor reagent uses the vendor price"); eq(bd.cost, 340, "cost with a vendor price")
+      -- the Crafts list and the breakdown are one computation
+      for _, r in ipairs(rows) do
+        local b = Cr.Breakdown(r.recipe, po, r.cutRatio)
+        eq(r.profit, b.profit, "list profit equals the breakdown profit: " .. r.itemName); eq(r.cost, b.cost, "list cost equals the breakdown cost: " .. r.itemName)
+        eq(r.sell, b.net, "list sell equals the breakdown net: " .. r.itemName); eq(r.margin, b.margin, "list margin equals the breakdown margin: " .. r.itemName)
+      end
+    end
     -- missing materials for a batch
     local miss, used = Cr.Missing(rows, 5, function(id) return id == 10 and 20 or 0 end)
     eq(used, 1, "only profitable recipes counted (other loses money)")
@@ -1337,7 +1388,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(#stv.tags, 2, "stats carry tags"); eq(select(1, A.Stats.Headline("tags", stv)), "2", "stats tags headline")
     eq(A.Stats.CSV(stv):find("By tag", 1, true) ~= nil, true, "stats csv has tags")
     -- tags survive erasing records
+    AHLEDGER_DB.craftStock = { [100] = { keep = 5, recipe = 500 } }
     A.DB.EraseRecords(); eq(AHLEDGER_DB.tags.Mats ~= nil, true, "tags survive erase records")
+    eq((AHLEDGER_DB.craftStock[100] or {}).keep, 5, "craft stock targets survive erase records")
     fresh()
   end
 
@@ -1533,6 +1586,30 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(cc.lines.net, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
   eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.trendVol, "always", "config default always")
   eq(T.Config({ tooltip = { period = "all" } }).period, "all", "config keeps valid period")
+  eq(T.Config({}).lastTrades, true, "last trades lines on by default")
+  eq(T.Config({ tooltip = { lastTrades = false } }).lastTrades, false, "config keeps last trades off")
+  eq(T.Config({ tooltip = { lastTrades = "yes" } }).lastTrades, true, "config repairs last trades")
+
+  -- last sold / last bought lines: newest record of all time, unit prices, ignored characters left out
+  fresh(); db = AHLEDGER_DB; IS.Invalidate()
+  db.sales[1] = { id = 1, t = NOW - 50 * 86400, qty = 1, gross = 999, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.sales[2] = { id = 2, t = NOW - 40 * 86400, qty = 2, gross = 300, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.sales[3] = { id = 3, t = NOW - 60, qty = 1, gross = 5, cut = 0, itemID = 100, itemName = "Foo", char = "B-R" }
+  db.purchases[1] = { id = 1, t = NOW - 3 * 3600, qty = 4, price = 240, itemID = 100, itemName = "Foo", char = "A-R" }
+  local lt = IS.LastTrades(db, { itemID = 100, name = "Foo" }, NOW)
+  eq(lt.soldT, NOW - 60, "last trades newest sale"); eq(lt.soldUnit, 5, "last trades sale unit price")
+  eq(lt.boughtT, NOW - 3 * 3600, "last trades newest purchase"); eq(lt.boughtUnit, 60, "last trades purchase unit price")
+  Q.SetIgnored(db.settings, "B-R", true); IS.Invalidate()
+  lt = IS.LastTrades(db, { itemID = 100, name = "Foo" }, NOW)
+  eq(lt.soldT, NOW - 40 * 86400, "last trades reach past the tooltip period"); eq(lt.soldUnit, 150, "last trades skip ignored characters")
+  eq(IS.LastTrades(db, { itemID = 999, name = "Nope" }, NOW), nil, "last trades none for an unknown item")
+  local rows = T.LastTradeLines(lt, NOW)
+  eq(#rows, 2, "last trade rows"); eq(rows[1].text, "Last sold 40d", "last sold text"); eq(rows[1].price, 150, "last sold price")
+  eq(rows[2].text, "Last bought 3h", "last bought text"); eq(rows[2].price, 60, "last bought price")
+  rows = T.LastTradeLines({ boughtT = NOW - 30, boughtUnit = 7 }, NOW)
+  eq(#rows, 1, "only the line with data"); eq(rows[1].text, "Last bought 1m", "line without a sale")
+  eq(#T.LastTradeLines(nil, NOW), 0, "no rows without trades")
+  Q.SetIgnored(db.settings, "B-R", false); IS.Invalidate()
 
   -- ignored characters
   fresh(); db = AHLEDGER_DB
@@ -1549,9 +1626,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(#Q.Filter(db.sales, "all", nil, NOW), 2, "unignore")
 
   -- erase keeps settings and candles
-  db.settings.minimap = { hide = true }; db.candles["100"] = { [1] = { n = 1 } }
+  db.settings.modules = { minimap = false }; db.candles["100"] = { [1] = { n = 1 } }
   A.DB.EraseRecords()
-  eq(#AHLEDGER_DB.sales, 0, "erase records"); eq(AHLEDGER_DB.settings.minimap.hide, true, "erase keeps settings")
+  eq(#AHLEDGER_DB.sales, 0, "erase records"); eq(AHLEDGER_DB.settings.modules.minimap, false, "erase keeps settings")
   eq(AHLEDGER_DB.candles["100"] ~= nil, true, "erase keeps candles")
 
   -- recorder switch
@@ -1675,7 +1752,10 @@ do -- movers, restock, settings migration
   eq(S2.range, "90d", "unknown range falls back to the old marketRange"); local S3 = { range = "today" }; A.DB.MigrateSettings(S3); eq(S3.range, "today", "today is a valid range"); eq(S2.marketRange, nil, "marketRange removed"); eq(S2.defaultTab, "activity", "sales tab maps to activity")
   S2 = { marketRange = "90d", defaultTab = "summary" }
   A.DB.MigrateSettings(S2)
-  eq(S2.range, "90d", "market range adopted when no ledger range"); eq(S2.defaultTab, "desk", "summary maps to desk")
+  eq(S2.range, "90d", "market range adopted when no ledger range"); eq(S2.defaultTab, "ledger", "summary maps to ledger")
+  for saved, want in pairs({ desk = "ledger", ledger = "ledger", activity = "activity", sales = "activity", market = "market", sniper = "goldmaking" }) do
+    local S4 = { defaultTab = saved }; A.DB.MigrateSettings(S4); eq(S4.defaultTab, want, "defaultTab " .. saved .. " -> " .. want)
+  end
   S2 = { range = "all", marketRange = "7d", defaultTab = "market" }
   A.DB.MigrateSettings(S2)
   eq(S2.range, "all", "ledger range wins"); eq(S2.defaultTab, "market", "market stays")
@@ -1684,9 +1764,9 @@ do -- movers, restock, settings migration
   end
   S2 = { defaultTab = "items", range = "30d" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, "stats", "items maps to stats"); eq(S2.statsSection, "items", "items opens Stats > By item"); eq(S2.range, "30d", "30d stays")
   S2 = { defaultTab = "deals", dealsMode = "crafts", flipMargin = 0.2 }; A.DB.MigrateSettings(S2)
-  eq(S2.defaultTab, "sniper", "deals maps to sniper"); eq(S2.sniperMode, "crafts", "crafts mode carried over"); eq(S2.dealsMode, nil, "dealsMode removed"); eq(S2.flipMargin, nil, "flipMargin removed")
-  S2 = { dealsMode = "restock" }; A.DB.MigrateSettings(S2); eq(S2.sniperMode, nil, "restock is the default mode"); eq(S2.dealsMode, nil, "dealsMode removed")
-  for _, k in ipairs({ "desk", "activity", "market", "sniper", "stats" }) do
+  eq(S2.defaultTab, "goldmaking", "deals maps to goldmaking"); eq(S2.goldTab, "crafts", "crafts mode carried over"); eq(S2.dealsMode, nil, "dealsMode removed"); eq(S2.flipMargin, nil, "flipMargin removed")
+  S2 = { dealsMode = "restock" }; A.DB.MigrateSettings(S2); eq(S2.goldTab, nil, "restock is the default mode"); eq(S2.dealsMode, nil, "dealsMode removed")
+  for _, k in ipairs({ "ledger", "activity", "market", "goldmaking", "stats" }) do
     S2 = { defaultTab = k }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, k, k .. " is a valid page")
   end
   S2 = { defaultTab = "bogus", range = "bogus" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, nil, "unknown page dropped"); eq(S2.range, nil, "unknown range dropped")
@@ -1709,10 +1789,10 @@ do -- skins: theme lookup and the settings.skin migration
     eq(th.btn ~= nil and th.nav ~= nil and th.panel ~= nil and th.chrome ~= nil, true, "theme " .. k .. " style fields")
   end
   eq(T.Get(nil).name, "stone", "no name gives stone"); eq(T.Get("bogus").name, "stone", "unknown name gives stone")
-  eq(T.Get("order").name, "stone", "non-theme key gives stone"); eq(T.Get("midnight").name, "midnight", "midnight lookup")
+  eq(T.Get("order").name, "stone", "non-theme key gives stone"); eq(T.Get("midnight").name, "stone", "removed skin gives stone")
   eq(#T.order, #A.DB.SKIN_KEYS, "theme order matches the skin keys")
   local S3 = {}; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "missing skin becomes stone")
-  S3 = { skin = "midnight" }; A.DB.MigrateSettings(S3); eq(S3.skin, "midnight", "valid skin kept")
+  S3 = { skin = "midnight" }; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "removed midnight skin becomes stone")
   S3 = { skin = "blizzard" }; A.DB.MigrateSettings(S3); eq(S3.skin, "blizzard", "blizzard kept")
   S3 = { skin = "tritone" }; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "removed tritone becomes stone")
   eq(T.order[1], "stone", "stone first"); eq(T.order[2], "blizzard", "Classic second"); eq(T.Get("blizzard").label, "Classic", "Classic label")
@@ -1798,14 +1878,14 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(st.empty, false, "stats not empty")
 
   -- section list, headlines, waterfall
-  eq(#A.Stats.SECTIONS, 20, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
+  eq(#A.Stats.SECTIONS, 22, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
   for _, old in ipairs({ "weekday", "hour", "besttimes" }) do eq(A.Stats.SectionKey(old), "timing", "old stats key " .. old .. " opens timing") end
   do
     local order, headers = {}, {}
     for _, e in ipairs(A.Stats.ListEntries()) do
       if e.header then headers[#headers + 1] = e.header; order[#order + 1] = "#" .. e.header else order[#order + 1] = e.section.key end
     end
-    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,listings,tts,durations,timing,#Items,items,perday,flips,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
+    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,results,listings,tts,durations,timing,#Items,items,perday,flips,capital,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
     eq(table.concat(headers, ","), "Money,Selling,Items,More", "stats group headers")
   end
   eq(A.Stats.SectionKey("nope"), "overview", "unknown stats section becomes overview"); eq(A.Stats.SectionKey(nil), "overview", "no stats section is overview")
@@ -1860,7 +1940,19 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(#SE.SECTIONS, 8, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  eq(#SE.SECTIONS, 11, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  do
+    local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
+    fresh()
+    eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
+    eq(keys(SE.VisibleSections()), "display,general,modules,alerts,tooltips,recorder,characters,tags,data,integrations", "Ledger mode lists no Goblinomics section")
+    eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
+    A.Mode.Set(true)
+    eq(keys(SE.VisibleSections()), "display,general,modules,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations", "Goblinomics mode lists Goblinomics after Alerts")
+    eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
+    A.Mode.Set(false)
+    eq(SE.GoblinTab("restock"), "restock", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
+  end
   eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "display", "unknown settings section is display")
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
   local old = { settingsOpen = true, settingsSections = { a = true } }; A.DB.MigrateSettings(old)
@@ -1868,17 +1960,18 @@ do -- settings logic: scale, text size, sections, reset, key strings
 
   fresh()
   local st = AHLEDGER_DB.settings
-  st.skin = "midnight"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.minimap = { hide = true }
-  st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchlist = { "x" }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
-  st.settingsSection = "tooltips"
+  st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
+  st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
+  st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
   local same = st
   SE.Reset(st)
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
-  eq(st.range, nil, "reset range"); eq(st.minimap, nil, "reset minimap"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
-  eq(st.watchlist, nil, "reset watchlist"); eq(st.window, nil, "reset window")
+  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
+  eq(#A.Market.WatchItems(st), 0, "reset watchlist"); eq(#st.watchGroups, 1, "reset leaves only Ungrouped"); eq(st.window, nil, "reset window")
   eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
+  eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
   eq(A.Tooltip.Config().show, A.Tooltip.Defaults().show, "tooltip config falls back to defaults after reset")
 
@@ -2097,11 +2190,11 @@ do -- Sniper engine
 
   -- seeds
   reset(); open()
-  AHLEDGER_DB.settings.watchlist = { "100", "gr:200:5", "n:Some Name", "p:9", "100", 300 }
+  AHLEDGER_DB.settings.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "100", "gr:200:5", "n:Some Name" } }, { id = "g2", name = "G2", items = { "p:9", "100", 300 } } }
   local wl = SN.FromWatchlist()
   eq(#wl, 3, "watchlist: items and gear kept, dupes/names/pets dropped"); eq(wl[1], 100, "wl 1"); eq(wl[2], 200, "wl 2"); eq(wl[3], 300, "wl 3")
-  AHLEDGER_DB.settings.watchlist = nil; eq(#SN.FromWatchlist(), 0, "no watchlist")
-  AHLEDGER_DB.settings.watchlist = "junk"; eq(#SN.FromWatchlist(), 0, "garbage watchlist")
+  AHLEDGER_DB.settings.watchGroups = nil; eq(#SN.FromWatchlist(), 0, "no watchlist")
+  AHLEDGER_DB.settings.watchGroups = "junk"; eq(#SN.FromWatchlist(), 0, "garbage watchlist")
 
   -- restock candidates: sells often, holds none
   reset()
@@ -2134,6 +2227,7 @@ do -- Sniper engine
 end
 dofile("tests/stats_more.lua")(A, eq, fresh, NOW)
 dofile("tests/buyers_durations.lua")(A, eq, fresh, NOW)
+dofile("tests/quiet_chat.lua")(A, eq, fresh, NOW)
 dofile("tests/desk_v2.lua")(A, eq, fresh, NOW)
 dofile("tests/restock_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/hygiene.lua")(A, eq, fresh, NOW)
@@ -2144,6 +2238,9 @@ dofile("tests/candle_rollup.lua")(A, eq, fresh, NOW)
 dofile("tests/saved_data.lua")(A, eq, fresh, NOW)
 dofile("tests/export.lua")(A, eq, fresh, NOW)
 dofile("tests/auctionator_posts.lua")(A, eq, fresh, NOW)
+dofile("tests/sniper_trust.lua")(A, eq, fresh, NOW)
+dofile("tests/sell_advisor.lua")(A, eq, fresh, NOW)
+dofile("tests/mail_expiry.lua")(A, eq, fresh, NOW)
 dofile("tests/robustness.lua")(A, eq, fresh, NOW)
 dofile("tests/ah_tag.lua")(A, eq, fresh, NOW)
 dofile("tests/ruleset.lua")(A, eq, fresh, NOW)
@@ -2161,6 +2258,26 @@ dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/cost_rate.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_loop.lua")(A, eq, fresh, NOW)
+dofile("tests/results.lua")(A, eq, fresh, NOW)
+dofile("tests/flip_outcomes.lua")(A, eq, fresh, NOW)
+dofile("tests/ledger_edge_cases.lua")(A, eq, fresh, NOW)
+dofile("tests/price_curve.lua")(A, eq, fresh, NOW)
+dofile("tests/capital.lua")(A, eq, fresh, NOW)
+dofile("tests/plan.lua")(A, eq, fresh, NOW)
+dofile("tests/tools_card.lua")(A, eq, fresh, NOW)
+dofile("tests/de_deals.lua")(A, eq, fresh, NOW)
+dofile("tests/vendor_deals.lua")(A, eq, fresh, NOW)
+dofile("tests/convert_deals.lua")(A, eq, fresh, NOW)
+dofile("tests/craft_stock.lua")(A, eq, fresh, NOW)
+dofile("tests/level_up.lua")(A, eq, fresh, NOW)
+dofile("tests/exact_price.lua")(A, eq, fresh, NOW)
+dofile("tests/modes.lua")(A, eq, fresh, NOW)
+dofile("tests/watch_groups.lua")(A, eq, fresh, NOW)
+dofile("tests/price_check.lua")(A, eq, fresh, NOW)
+dofile("tests/cooldowns.lua")(A, eq, fresh, NOW)
+dofile("tests/modules.lua")(A, eq, fresh, NOW)
+dofile("tests/bug_report.lua")(A, eq, fresh, NOW)
+dofile("tests/keyboard.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
@@ -2550,8 +2667,8 @@ do
       pendingPurchase = { { char = "Aldric-" } },
       postings = { [7] = { id = 7, char = "Aldric-", house = "-Alliance", state = "open" } },
       archive = { ["2026-01"] = { sales = { { char = "Aldric-" } }, purchases = {}, failures = {}, postings = {} } },
-      inv = { ["Aldric-"] = { bags = { [1] = 5 }, t = { bags = 200 } },
-              ["Aldric Stonehand-PvP"] = { bags = { [1] = 1 }, mail = { [2] = 2 }, t = { bags = 100, mail = 100 } } },
+      inv = { ["Aldric-"] = { bags = { [1] = 5 }, free = 7, t = { bags = 200, free = 200 } },
+              ["Aldric Stonehand-PvP"] = { bags = { [1] = 1 }, mail = { [2] = 2 }, free = 3, t = { bags = 100, mail = 100, free = 100 } } },
       worth = { ["Aldric-"] = { [10] = 50, [11] = 70 }, ["Aldric Stonehand-PvP"] = { [10] = 60, [12] = 5 } },
       gold = { ["Aldric-"] = { [10] = 9 } },
       settings = { ignoredChars = { ["Aldric-"] = true } },
@@ -2572,6 +2689,8 @@ do
   eq(db.inv["Aldric-"], nil, "inv bad key gone")
   eq(db.inv["Aldric Stonehand-PvP"].bags[1], 5, "inv keeps newer bags")
   eq(db.inv["Aldric Stonehand-PvP"].mail[2], 2, "inv keeps other locations")
+  eq(db.inv["Aldric Stonehand-PvP"].free, 7, "inv keeps the newer free-slot count")
+  eq(db.inv["Aldric Stonehand-PvP"].t.free, 200, "inv keeps the free-slot time")
   eq(db.worth["Aldric Stonehand-PvP"][10], 60, "worth keeps max per day")
   eq(db.worth["Aldric Stonehand-PvP"][11], 70, "worth adds missing day")
   eq(db.gold["Aldric Stonehand-PvP"][10], 9, "gold moved")

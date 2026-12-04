@@ -1,0 +1,19 @@
+name: Feature request
+description: An idea for the Ledger.
+title: "Feature: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What should the addon do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What it helps you do at the auction house, and how you do it today.
+    validations:
+      required: true

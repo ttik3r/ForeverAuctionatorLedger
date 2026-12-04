@@ -1,0 +1,142 @@
+-- Tests for AHL-67: convert-first verdicts (Ledger/Convert.lua) and craft-for-vendor deals
+-- (VendorDeals.CraftCompute). Loaded by tests/run.lua.
+return function(A, eq, fresh, NOW)
+  local CV, VD, C = A.Convert, A.VendorDeals, A.Crafting
+
+  -- ## Convert first: cloth (10) to a bolt (100), two cloth a craft, 5% cut
+  local function rec(o, q, r, n) return { o = o, q = q, r = r, n = n or ("Item " .. o), p = "Tailoring" } end
+  local prices = { [10] = 100, [100] = 260, [11] = 50 }
+  local function sellOf(id) return prices[id], "market" end
+  local recipes = {
+    [1] = rec(100, 1, { { 10, 2 } }, "Bolt"),
+    [2] = rec(101, 1, { { 10, 1 }, { 11, 1 } }),         -- two different reagents: skipped
+    [3] = rec(10, 1, { { 10, 3 } }),                      -- output is the reagent: skipped
+  }
+  local function ctx(r, cut) return { index = CV.Index(r), sellOf = sellOf, cutRatio = cut or 0.05 } end
+  local v = CV.Verdict(10, ctx(recipes))
+  eq(v ~= nil, true, "cloth is worth more as a bolt")
+  eq(v.rawNet, 95, "raw cloth nets its price after the 5% cut")
+  eq(v.craftNet, 247, "a bolt nets 260 less the cut")
+  eq(v.gainCraft, 247 - 2 * 95, "gain per craft = bolt net - 2 cloth sold raw")
+  eq(v.gain, 28, "gain per raw unit, rounded down")
+  eq(v.outputID, 100, "verdict names the product"); eq(v.qty, 2, "raw units per craft")
+  eq(CV.Verdict(11, ctx(recipes)), nil, "a reagent of only a mixed recipe has no verdict")
+  eq(CV.Verdict(100, ctx(recipes)), nil, "an item that is no reagent has none")
+
+  -- a loss: no verdict, not a negative one
+  prices[100] = 190 -- nets 180 < 2 x 95
+  eq(CV.Verdict(10, ctx(recipes)), nil, "selling the cloth raw is better: no verdict")
+  prices[100] = 200 -- nets 190 = 2 x 95: even
+  eq(CV.Verdict(10, ctx(recipes)), nil, "a tie is no verdict")
+  -- a bigger cut shrinks both nets
+  prices[100] = 260
+  eq(CV.Verdict(10, ctx(recipes, 0.15)).gain, 25, "a 15% cut: (221 - 2 x 85) / 2")
+
+  -- missing prices: never a verdict
+  prices[100] = nil
+  eq(CV.Verdict(10, ctx(recipes)), nil, "no product price: no verdict")
+  prices[100], prices[10] = 260, nil
+  eq(CV.Verdict(10, ctx(recipes)), nil, "no raw price: no verdict")
+  prices[10] = 100
+
+  -- the best of several recipes wins
+  local two = { [1] = recipes[1], [4] = rec(102, 1, { { 10, 5 } }, "Roll") }
+  prices[102] = 1000 -- nets 950 for 5 cloth: 190 a unit, against 123.5 for the bolt
+  v = CV.Verdict(10, ctx(two))
+  eq(v.outputID, 102, "the more valuable conversion is the verdict"); eq(v.gain, 95, "its gain per raw unit (190 - 95)")
+  prices[102] = nil
+
+  -- alts' recipes and Mastercraft's are in the index (Crafting.AllRecipes)
+  fresh()
+  local db = A.DB.Get()
+  db.recipes = { [7] = rec(100, 1, { { 10, 2 } }, "Alt bolt") } -- cached while an alt had the profession open
+  local MC, savedRecipes = A.Mastercraft, A.Mastercraft and A.Mastercraft.Recipes
+  A.Mastercraft.Recipes = function() return { [8] = rec(103, 1, { { 10, 4 } }, "MC roll") } end
+  local all = CV.Index(C.AllRecipes(db))
+  A.Mastercraft.Recipes = savedRecipes
+  eq(#all[10], 2, "the cached recipe and Mastercraft's both convert the cloth")
+
+  -- tooltip text
+  eq(A.Tooltip.ConvertText(nil), nil, "no verdict, no line")
+  local text = A.Tooltip.ConvertText({ itemID = 10, outputID = 100, name = "Bolt", gain = 28 })
+  eq(text:find("Worth more as", 1, true) ~= nil and text:find("28", 1, true) ~= nil, true, "tooltip line names the gain per unit")
+  eq(A.Tooltip.Defaults().lines.convert, "shift", "the convert line has its own toggle, shift by default")
+  local Sx, Mx = A.Tooltip.Sample(NOW)
+  Sx.convert = { itemID = 10, outputID = 100, name = "Bolt", gain = 28 }
+  local cfg = A.Tooltip.Defaults()
+  local function has(shift)
+    for _, l in ipairs(A.Tooltip.BuildLines(Sx, Mx, cfg, shift, NOW)) do if l.key == "convert" then return true end end
+    return false
+  end
+  eq(has(false), false, "convert line hidden without shift by default"); eq(has(true), true, "convert line shows with shift")
+  cfg.lines.convert = "off"; eq(has(true), false, "convert line off")
+  cfg.lines.convert = "always"; eq(has(false), true, "convert line always")
+
+  -- ## Craft for vendor
+  fresh(); VD.ResetCache()
+  db = A.DB.Get()
+  local buy = { [10] = 100, [11] = 40, [12] = 300 }
+  local function buyOf(id) return buy[id], "auctionator" end
+  local vend = { [100] = 500, [101] = 0, [102] = 700, [103] = 100 }
+  local function infoOf(id) return { name = "P" .. id, vendor = vend[id] or 0 } end
+  local crafts = {
+    [1] = rec(100, 1, { { 10, 4 } }, "Bolt"),                  -- cost 400, vendor 500: +100
+    [2] = rec(101, 1, { { 10, 1 } }),                          -- no vendor buys it
+    [3] = rec(102, 2, { { 10, 3 }, { 11, 5 } }, "Pair"),       -- cost 500, vendor 2 x 700 = 1400: +900
+    [4] = rec(103, 1, { { 10, 2 } }),                          -- cost 200 > vendor 100: a loss
+    [5] = rec(100, 1, { { 13, 1 } }),                          -- 13 has no price
+  }
+  local rows, st = VD.CraftCompute({ db = db, now = NOW, recipes = crafts, buyOf = buyOf, infoOf = infoOf })
+  eq(#rows, 2, "two recipes pay off at a vendor")
+  eq(rows[1].recipeID, 3, "ranked by profit: the pair first"); eq(rows[2].recipeID, 1, "then the bolt")
+  eq(rows[1].cost, 500, "materials cost"); eq(rows[1].revenue, 1400, "vendor revenue is price x units, no AH cut")
+  eq(rows[1].profit, 900, "profit per craft"); eq(rows[2].profit, 100, "bolt profit")
+  eq(math.abs(rows[2].margin - 0.25) < 1e-9, true, "margin = profit / cost")
+  eq(st.seen, 5, "all recipes seen"); eq(st.rows, 2, "two rows")
+  -- max price per unit: the other materials as priced, break-even for the craft
+  local m = rows[2].materials[1]
+  eq(m.maxUnit, 125, "bolt: 4 x 125 = the 500 the vendor pays")
+  local pair = rows[1].materials
+  eq(pair[1].maxUnit, 100 + 900 / 3, "pair: 3 x cloth up to 400 -> 400 + 100 spare / 3")
+  eq(pair[1].qty * pair[1].maxUnit + pair[2].qty * pair[2].unit, 1400, "paying a material's max leaves the craft at break-even")
+  eq(pair[2].maxUnit, 40 + 900 / 5, "second material's max, the first as priced")
+  -- a material price drives the row away
+  buy[10] = 125
+  rows = VD.CraftCompute({ db = db, now = NOW, recipes = crafts, buyOf = buyOf, infoOf = infoOf })
+  eq(#rows, 1, "at the break-even price the bolt is no deal (profit 0)")
+  buy[10] = 100
+
+  -- alts' and Mastercraft's recipes come through Crafting.AllRecipes
+  db.recipes = { [20] = rec(100, 1, { { 10, 4 } }, "Alt bolt") }
+  A.Mastercraft.Recipes = function() return { [21] = rec(102, 2, { { 10, 3 }, { 11, 5 } }, "MC pair") } end
+  rows = VD.CraftCompute({ db = db, now = NOW, buyOf = buyOf, infoOf = infoOf })
+  A.Mastercraft.Recipes = savedRecipes
+  eq(#rows, 2, "the cached alt recipe and Mastercraft's are both craft deals")
+
+  -- client requests stay within VD.REQUEST_BUDGET; unpriced recipes ask for nothing
+  VD.ResetCache()
+  local asked = 0
+  local savedC, savedGII = C_Item, GetItemInfo
+  C_Item = nil
+  GetItemInfo = function() asked = asked + 1; return nil end
+  local many, unpriced = {}, {}
+  for i = 1, 3 * VD.REQUEST_BUDGET do many[i] = rec(1000 + i, 1, { { 10, 1 } }) end
+  for i = 1, 20 do unpriced[i] = rec(2000 + i, 1, { { 99, 1 } }) end
+  VD.CraftCompute({ db = db, now = NOW, recipes = unpriced, buyOf = buyOf })
+  eq(asked, 0, "recipes with an unpriced material request no items")
+  local _, st2 = VD.CraftCompute({ db = db, now = NOW, recipes = many, buyOf = buyOf })
+  eq(asked, VD.REQUEST_BUDGET, "item requests stop at the budget")
+  eq(st2.loading, #many, "every product still unloaded is reported loading, asked or not")
+  C_Item, GetItemInfo = savedC, savedGII
+  VD.ResetCache()
+
+  -- shopping list specs: quantities add over the batch, the lowest max wins, nameless items are skipped
+  local specRows = { { materials = { { itemID = 10, qty = 4, maxUnit = 125 }, { itemID = 11, qty = 1, maxUnit = 60 } } },
+    { materials = { { itemID = 10, qty = 3, maxUnit = 133 }, { itemID = 12, qty = 2, maxUnit = 9 } } } }
+  local names = { [10] = "Cloth", [11] = "Thread" }
+  local specs, skipped = VD.CraftSpecs(specRows, 5, function(id) return names[id] end)
+  eq(#specs, 2, "two named materials"); eq(skipped, 1, "one without a name")
+  eq(specs[1].searchString, "Cloth", "name"); eq(specs[1].quantity, 35, "(4 + 3) x 5 crafts")
+  eq(specs[1].maxPrice, 125, "the lowest break-even price")
+  eq(specs[2].quantity, 5, "single use quantity")
+end

@@ -27,9 +27,10 @@ function R.Level(settings)
 end
 
 -- rows: Query.Items rows. valueOf(row) -> market value (copper) or nil; priceOf(row) -> current
--- Auctionator price or nil. cfg: { below, minRate, minSold }. Items that sell (rate and units) and
+-- Auctionator price or nil. cfg: { below, minRate, minSold, exactOf }. exactOf(row) -> true / false / nil
+-- (History.IsExact of the row's link or id): false marks the candidate `inexact`. Items that sell (rate and units) and
 -- whose current price is at or below `below` of their market value, best profit per unit first:
--- { itemName, link, itemID, current, value, afterCut, target, profit, below, saleRate, soldQty, perDay }
+-- { itemName, link, itemID, current, value, afterCut, target, profit, below, saleRate, soldQty, perDay, inexact }
 -- afterCut = market value minus the cut of the AH the item sells through (cfg.ah, else the row's `ah`, else
 -- the faction AH: Util.Cut, 5% or 15% at Blackwater); target = value * below (the
 -- max price of the shopping list); profit = afterCut - current (what a unit earns bought now).
@@ -46,7 +47,8 @@ function R.Candidates(rows, valueOf, priceOf, cfg)
         local afterCut = math.floor(value * (1 - cutRatio))
         out[#out + 1] = { itemName = r.itemName, link = r.link, itemID = r.itemID, current = current,
           value = value, afterCut = afterCut, target = math.floor(value * below), profit = afterCut - current,
-          below = below, saleRate = r.saleRate, soldQty = r.soldQty, perDay = r.perDay }
+          below = below, saleRate = r.saleRate, soldQty = r.soldQty, perDay = r.perDay,
+          inexact = cfg.exactOf and cfg.exactOf(r) == false or nil }
       end
     end
   end

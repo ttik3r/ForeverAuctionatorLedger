@@ -22,7 +22,7 @@ local function st() return A.DB.Get().settings end
 
 local Body = {}
 Body.__index = Body
-local function newBody(frame, page) return setmetatable({ f = frame, y = 0, reg = page.reg, refresh = page.refresh }, Body) end
+local function newBody(frame, page) return setmetatable({ f = frame, y = 0, page = page, reg = page.reg, refresh = page.refresh }, Body) end
 
 -- Wrapped text at the current row. Returns the font string; the row grows by its height.
 function Body:text(str, font, x, w, color)
@@ -51,32 +51,29 @@ function Body:label(str, h)
 end
 
 function Body:check(label, get, set, enabled, indent)
-  local cb = CreateFrame("CheckButton", nil, self.f, "UICheckButtonTemplate")
-  cb:SetSize(24, 24)
   indent = indent or 0
-  cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", -2 + indent, self.y)
-  cb:SetHitRectInsets(0, -(CONTENT_W - 24 - indent), 0, 0)
-  local fs = S.Text(self.f, S.FONT, "LEFT")
-  fs:SetWordWrap(true)
-  fs:SetWidth(CONTENT_W - 30)
-  fs:SetPoint("TOPLEFT", self.f, "TOPLEFT", 26 + indent, self.y - 5)
-  fs:SetText(label)
-  cb:SetScript("OnClick", function(self2) set(self2:GetChecked() and true or false); self.refresh() end)
+  local cb = S.Check(self.f, label, function(c)
+    c:SetChecked(not c:GetChecked())
+    set(c:GetChecked())
+    self.refresh()
+  end, S.FONT, CONTENT_W - indent)
+  cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", indent, self.y)
   self.reg(function()
     cb:SetChecked(get() and true or false)
     if enabled then
       local on = enabled() and true or false
-      cb:SetEnabled(on); cb:SetAlpha(on and 1 or 0.45); fs:SetAlpha(on and 1 or 0.45)
+      cb:SetEnabled(on); cb:SetAlpha(on and 1 or 0.45)
     end
   end)
-  self.y = self.y - math.max(28, fs:GetStringHeight() + 12)
+  self.y = self.y - math.max(28, cb:GetHeight() + 6)
   return cb
 end
 
--- Label on the left, Blizzard dropdown in the control column.
+-- Label on the left, skin dropdown (a button that opens the menu) in the control column.
 function Body:dropdown(label, items, get, set)
   local lbl = self:label(label, 26)
-  local dd = UI.CreateDropdown(self.f, { width = CONTROL_W - 20, items = function() return items end, get = get,
+  local list = type(items) == "function" and items or function() return items end
+  local dd = S.Dropdown(self.f, { width = CONTROL_W - 20, items = list, get = get,
     set = function(v) set(v); self.refresh() end })
   dd.frame:SetPoint("TOPLEFT", self.f, "TOPLEFT", LABEL_W - 4, self.y)
   self.reg(dd.Update)
@@ -142,6 +139,74 @@ function Body:segments(label, options, get, set)
   self.y = self.y - math.max(32, lbl and (lbl:GetStringHeight() + 12) or 0)
 end
 
+-- One button per row that cycles through the options: a click goes to the next, a right-click to the previous,
+-- both wrap. The button shows the current option and is as wide as the widest label, so the column lines up;
+-- the row label sits on the left (bright when the option is on, dim when it is off: offKey) and the button
+-- in a right-aligned column, with a thin rule under the row.
+-- options = { {key=, label=}, ... }. Returns the button.
+function Body:cycle(label, options, get, set, offKey)
+  local rh = S.RowH(24)
+  local n = #options
+  local function index()
+    local cur = get()
+    for i, o in ipairs(options) do if o.key == cur then return i end end
+    return 1
+  end
+  local btn
+  btn = S.Button(self.f, options[1].label, 60, rh, function(_, mouse)
+    local i = index() + (mouse == "RightButton" and -1 or 1)
+    set(options[(i - 1) % n + 1].key)
+    self.refresh()
+  end)
+  btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  local function fit()
+    local w = 0
+    for _, o in ipairs(options) do
+      btn.fs:SetText(o.label)
+      w = math.max(w, (btn.fs.GetUnboundedStringWidth and btn.fs:GetUnboundedStringWidth() or btn.fs:GetStringWidth() or 0))
+    end
+    btn:SetWidth(math.ceil(w) + 24)
+    btn:SetText(options[index()].label)
+  end
+  fit()
+  S.OnTextSize(fit)
+  btn:SetPoint("TOPRIGHT", self.f, "TOPRIGHT", 0, self.y)
+  local lbl = S.Text(self.f, S.FONT, "LEFT")
+  lbl:SetWordWrap(false)
+  lbl:SetPoint("LEFT", self.f, "LEFT", 0, 0)
+  lbl:SetPoint("RIGHT", btn, "LEFT", -10, 0)
+  lbl:SetPoint("TOP", btn, "TOP", 0, 0)
+  lbl:SetPoint("BOTTOM", btn, "BOTTOM", 0, 0)
+  local rule = S.Divider(self.f, C.dim, 0.35)
+  rule:SetPoint("TOPLEFT", self.f, "TOPLEFT", 0, self.y - rh - 4)
+  rule:SetPoint("TOPRIGHT", self.f, "TOPRIGHT", 0, self.y - rh - 4)
+  lbl:SetText(label)
+  btn:SetScript("OnEnter", function(self_)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self_, "ANCHOR_RIGHT")
+    GameTooltip:SetText(label)
+    local cur = index()
+    for i, o in ipairs(options) do
+      if i == cur then GameTooltip:AddLine("> " .. o.label, C.gold[1], C.gold[2], C.gold[3])
+      else GameTooltip:AddLine("   " .. o.label, 0.8, 0.8, 0.8) end
+    end
+    GameTooltip:AddLine("Click: next. Right-click: previous.", 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+  end)
+  btn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  local function look()
+    local on = options[index()].key ~= offKey
+    btn:SetText(options[index()].label)
+    btn:SetSelected(on)
+    local c = on and C.text or C.dim
+    lbl:SetTextColor(c[1], c[2], c[3])
+  end
+  self.reg(look)
+  S.OnSkin(look)
+  self.y = self.y - rh - 9
+  return btn
+end
+
 function Body:button(label, onClick)
   local b = S.Button(self.f, label, CONTROL_W + 40, 24, onClick)
   b:SetPoint("TOPLEFT", self.f, "TOPLEFT", 0, self.y)
@@ -150,6 +215,16 @@ function Body:button(label, onClick)
 end
 
 function Body:gap(n) self.y = self.y - n end
+
+-- A child frame at the current row that the rows after it build into (the returned body), so the block can
+-- be shown, hidden or moved as one. The parent's row position does not advance: add the block's height to
+-- the parent's y once it is built.
+function Body:group()
+  local g = CreateFrame("Frame", nil, self.f)
+  g:SetSize(CONTENT_W, 1)
+  g:SetPoint("TOPLEFT", self.f, "TOPLEFT", 0, self.y)
+  return setmetatable({ f = g, y = 0, page = self.page, reg = self.reg, refresh = self.refresh }, Body), g
+end
 
 -- ## Sections -------------------------------------------------------------------
 
@@ -178,57 +253,212 @@ local function buildSections(add)
     end)
   end)
 
-  -- General ---------------------------------------------------------------------
-  add("general", function(b)
-    local pages = {}
-    for _, t in ipairs(UI.PAGES) do pages[#pages + 1] = { value = t.key, text = t.label } end
-    b:dropdown("Opens on", pages, function() return st().defaultTab or "desk" end, function(v) st().defaultTab = v end)
+  -- General (both modes) -------------------------------------------------------------
+  -- "Opens on" belongs to Ledger mode (Goblinomics always opens on the Ledger page): it is a group of its own that is
+  -- hidden in Goblinomics mode, and the rows below move up under it, so no gap is left.
+  add("general", function(b, sec)
+    local top, topFrame = b:group()
+    -- the ledger pages: Goblinomics always opens on the Ledger page, so this is the page Ledger mode opens on
+    local function pages()
+      local list = {}
+      for _, t in ipairs(UI.PAGES) do
+        if not t.pro and A.Modules.PageOn(t.key) then list[#list + 1] = { value = t.name, text = t.label } end
+      end
+      return list
+    end
+    local opens = top:dropdown("Opens on (Ledger mode)", pages, function()
+      local v = st().defaultTab
+      for _, t in ipairs(UI.PAGES) do
+        if not t.pro and A.Modules.PageOn(t.key) and t.name == UI.PageKey(v or "") then return v end
+      end
+      return "ledger"
+    end, function(v) st().defaultTab = v end)
+    opens.frame.isOpensOn = true
+    local topH = -top.y
+    b.y = b.y - topH
+    local rest, restFrame = b:group()
     local ranges = {}
     for _, r in ipairs(M.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.full or r.label } end
-    b:dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
-    local goalNote = b:text("", S.FONT_SMALL, 2, CONTENT_W - 4, C.muted)
-    b.reg(function()
+    rest:dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
+    local goalNote = rest:text("", S.FONT_SMALL, 2, CONTENT_W - 4, C.muted)
+    rest.reg(function()
       local g = st().goldGoal
-      goalNote:SetText("Gold goal on the Desk: " .. (g and A.Util.Money(g) or "not set") .. ". Also /ahl goal <gold|clear>.")
+      goalNote:SetText("Gold goal on the Ledger page: " .. (g and A.Util.Money(g) or "not set") .. ". Also /ahl goal <gold|clear>.")
     end)
-    b.y = b.y - 30
-    b:button("Set gold goal...", function() StaticPopup_Show("AHLEDGER_SET_GOAL") end)
-    local belows = {}
-    for _, v in ipairs(A.Restock.BELOW_CHOICES) do belows[#belows + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
-    b:dropdown("Restock: buy at or below (% of market value)", belows, function() return A.Restock.Below(st()) end,
-      function(v) st().restockBelow = v; A.Data.Changed() end)
-    local levels = {}
-    for _, n in ipairs(A.Restock.LEVEL_CHOICES) do levels[#levels + 1] = { value = n, text = tostring(n) } end
-    b:dropdown("Restock level (units)", levels, function() return A.Restock.Level(st()) end,
-      function(v) st().restockLevel = v; A.Data.Changed() end)
-    local snipePcts = {}
-    for _, v in ipairs(UI.SNIPER_PCT_CHOICES) do snipePcts[#snipePcts + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
-    b:dropdown("Sniper: default buy price (% of market value)", snipePcts, function() return A.Sniper.DefaultPct() end,
-      function(v) st().sniperDefaultPct = v; A.Data.Changed() end)
-    local budgets = { { value = 0, text = "Gold on hand" } }
-    for _, g in ipairs({ 100, 500, 1000, 5000, 10000, 50000 }) do budgets[#budgets + 1] = { value = g * 10000, text = g .. "g" } end
-    b:dropdown("Sniper: buy list budget", budgets, function() return st().sniperBudget or 0 end,
-      function(v) st().sniperBudget = v > 0 and v or nil; A.Data.Changed() end)
-    local ages = { { value = 0, text = "Never" } }
-    for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = d .. (d == 1 and " day" or " days") } end
-    b:dropdown("Sniper: skip items whose Auctionator price is older than", ages, function() return A.Sniper.MaxAgeDays() end,
-      function(v) st().sniperMaxAgeDays = v; A.Data.Changed() end)
-    b:check("Sniper: mouse wheel over the results buys (up) or skips (down)",
-      function() return st().sniperWheel ~= false end,
-      function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
-    local batches = {}
-    for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
-    b:dropdown("Crafts per shopping list", batches, function() return A.Crafting.Batch(st()) end,
-      function(v) st().craftBatch = v; A.Data.Changed() end)
-    b:check("Minimap button",
-      function() return not UI.MinimapHidden() end,
-      function(v) UI.SetMinimapShown(v) end)
-    b:check("Include transfers between my characters in gold totals",
+    rest.y = rest.y - 30
+    rest:button("Set gold goal...", function() StaticPopup_Show("AHLEDGER_SET_GOAL") end)
+    rest:check("Include transfers between my characters in gold totals",
       function() return st().includeTransfers == true end, function(v) st().includeTransfers = v and true or nil; A.Data.Changed() end)
-    b:check("Flips: match a sale only to purchases by the same character",
+    rest:check("Flips: match a sale only to purchases by the same character",
       function() return st().flipsSameChar == true end, function(v) st().flipsSameChar = v and true or nil; A.Data.Changed() end)
-    b:check("Ledger panel beside the Auction House",
-      function() return st().ahPanel ~= false end, function(v) st().ahPanel = v; UI.UpdateAHPanel() end)
+    local restH = -rest.y
+    b.y = b.y - restH
+    b.reg(function()
+      local ledger = not A.Mode.Pro()
+      topFrame:SetShown(ledger)
+      restFrame:ClearAllPoints()
+      restFrame:SetPoint("TOPLEFT", b.f, "TOPLEFT", 0, ledger and -topH or 0)
+      sec.setHeight(restH + (ledger and topH or 0) + 4)
+    end)
+  end)
+
+  -- Modules (both modes) --------------------------------------------------------------
+  -- One switch per module (A.Modules.LIST) in three groups, each with a dim note under it: what the module is and what
+  -- relies on it. A module that is on and uses one that is off adds what it loses (A.Modules.Lost), in orange; the
+  -- module that is off lists what the modules on lose to it (A.Modules.Effects). Every switch is live: nothing needs
+  -- a /reload. The rows are stacked again after every change because the notes change height.
+  add("modules", function(b, sec)
+    local Mod = A.Modules
+    local NOTE_X = 22 -- the note lines up with the switch's label
+    local rows = {}
+    for _, g in ipairs(Mod.GROUPS) do
+      local head = S.Text(b.f, S.FONT_NORMAL, "LEFT", C.accent)
+      head:SetText(g.label)
+      local row = { head = head }
+      if g.key == "tools" then
+        row.hint = S.Text(b.f, S.FONT_SMALL, "LEFT", C.muted)
+        row.hint:SetWordWrap(true)
+        row.hint:SetWidth(CONTENT_W - 4)
+        row.hint:SetText("Goblinomics mode is off. These tools show in its trading row once it is on.")
+      end
+      rows[#rows + 1] = row
+      for _, m in ipairs(Mod.LIST) do
+        if m.group == g.key then
+          local cb = S.Check(b.f, m.label, function(c)
+            Mod.Set(m.key, not Mod.On(m.key))
+            b.refresh()
+          end, S.FONT, CONTENT_W)
+          local note = S.Text(b.f, S.FONT_SMALL, "LEFT", C.muted)
+          note:SetWordWrap(true)
+          note:SetWidth(CONTENT_W - NOTE_X - 4)
+          rows[#rows + 1] = { m = m, cb = cb, note = note }
+        end
+      end
+    end
+    b.reg(function()
+      local y, pro = 0, A.Mode.Pro()
+      for _, r in ipairs(rows) do
+        if r.head then
+          if y < 0 then y = y - 8 end
+          r.head:ClearAllPoints()
+          r.head:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y)
+          y = y - 24
+          if r.hint then
+            r.hint:SetShown(not pro)
+            if not pro then
+              r.hint:ClearAllPoints()
+              r.hint:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y)
+              y = y - (r.hint:GetStringHeight() + 6)
+            end
+          end
+        else
+          local on = Mod.On(r.m.key)
+          r.cb:SetChecked(on)
+          r.cb:ClearAllPoints()
+          r.cb:SetPoint("TOPLEFT", b.f, "TOPLEFT", 0, y)
+          y = y - r.cb:GetHeight()
+          local extra = Mod.Lost(r.m.key) or Mod.Effects(r.m.key)
+          r.note:SetText(extra and (r.m.note .. "\n" .. S.Color(extra, "orange")) or r.m.note)
+          r.note:ClearAllPoints()
+          r.note:SetPoint("TOPLEFT", b.f, "TOPLEFT", NOTE_X, y)
+          y = y - (r.note:GetStringHeight() + 10)
+        end
+      end
+      sec.setHeight(-y + 4)
+    end)
+  end)
+
+  -- Alerts (both modes) ---------------------------------------------------------------
+  add("alerts", function(b)
+    local ME = A.MailExpiry
+    local mailDays = {}
+    for _, n in ipairs(ME.DAYS_CHOICES) do mailDays[#mailDays + 1] = { value = n, text = n == 1 and "1 day" or (n .. " days") } end
+    b:dropdown("Mail warning: expiring within", mailDays, function() return ME.Days(st()) end,
+      function(v) st().mailExpiryDays = v end)
+    b:check("Answer !pc price checks in chat (whispers, party and raid; /ahl pc on | off)",
+      function() return A.PriceCheck.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
+    b:check("Debug messages in chat (off keeps chat quiet; /ahl log lists the debug log either way)",
+      function() return st().debug == true end, function(v) st().debug = v and true or false end)
+  end)
+
+  -- Goblinomics (listed only in Goblinomics mode): three sub-tabs, one group of rows each ---------
+  add("goblinomics", function(b, sec)
+    local tabs = {}
+    for _, t in ipairs(SE.GOBLIN_TABS) do tabs[#tabs + 1] = { key = t.key, label = t.label } end
+    b:segments(nil, tabs, function() return SE.GoblinTab(st().settingsGoblinTab) end,
+      function(key) st().settingsGoblinTab = key end)
+    local groups, heights = {}, {}
+    local function tab(key, fill)
+      local g, frame = b:group()
+      fill(g)
+      groups[key], heights[key] = frame, -g.y
+    end
+
+    tab("sniper", function(g)
+      local snipePcts = {}
+      for _, v in ipairs(UI.SNIPER_PCT_CHOICES) do snipePcts[#snipePcts + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
+      g:dropdown("Default buy price (% of market value)", snipePcts, function() return A.Sniper.DefaultPct() end,
+        function(v) st().sniperDefaultPct = v; A.Data.Changed() end)
+      local budgets = { { value = 0, text = "Gold on hand" } }
+      for _, gold in ipairs({ 100, 500, 1000, 5000, 10000, 50000 }) do budgets[#budgets + 1] = { value = gold * 10000, text = gold .. "g" } end
+      g:dropdown("Buy list budget", budgets, function() return st().sniperBudget or 0 end,
+        function(v) st().sniperBudget = v > 0 and v or nil; A.Data.Changed() end)
+      local ages = { { value = 0, text = "Never" } }
+      for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = d .. (d == 1 and " day" or " days") } end
+      g:dropdown("Max Auctionator price age", ages, function() return A.Sniper.MaxAgeDays() end,
+        function(v) st().sniperMaxAgeDays = v; A.Data.Changed() end)
+      g:check("Show low-trust (risky) listings",
+        function() return A.Trust.ShowRisky(st()) end, function(v) st().sniperShowRisky = v or nil; A.Data.Changed() end)
+      g:check("Mouse wheel over the results buys (up) or skips (down)",
+        function() return st().sniperWheel ~= false end,
+        function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
+      local reserves, have = { { value = 0, text = "Nothing" } }, A.Plan.Reserve(st())
+      local picks = { 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000 }
+      for _, gold in ipairs(picks) do reserves[#reserves + 1] = { value = gold * 10000, text = gold .. "g" } end
+      local listed = false
+      for _, r in ipairs(reserves) do if r.value == have then listed = true end end
+      if not listed then -- a reserve typed in an older version stays choosable
+        reserves[#reserves + 1] = { value = have, text = A.Util.CoinsShort(have) }
+        table.sort(reserves, function(a, b) return a.value < b.value end)
+      end
+      g:dropdown("Gold to keep back (Plan starts at your gold less this)", reserves, function() return A.Plan.Reserve(st()) end,
+        function(v) st().planReserve = v > 0 and v or nil; A.Data.Changed() end)
+    end)
+
+    tab("restock", function(g)
+      local belows = {}
+      for _, v in ipairs(A.Restock.BELOW_CHOICES) do belows[#belows + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
+      g:dropdown("Restock below (% of market value)", belows, function() return A.Restock.Below(st()) end,
+        function(v) st().restockBelow = v; A.Data.Changed() end)
+      local levels = {}
+      for _, n in ipairs(A.Restock.LEVEL_CHOICES) do levels[#levels + 1] = { value = n, text = tostring(n) } end
+      g:dropdown("Restock level (units)", levels, function() return A.Restock.Level(st()) end,
+        function(v) st().restockLevel = v; A.Data.Changed() end)
+      local batches = {}
+      for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
+      g:dropdown("Crafts per shopping list", batches, function() return A.Crafting.Batch(st()) end,
+        function(v) st().craftBatch = v; A.Data.Changed() end)
+    end)
+
+    tab("vendor", function(g)
+      local margins = {}
+      for _, v in ipairs(A.VendorDeals.MARGIN_CHOICES) do margins[#margins + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
+      g:dropdown("Use-then-vendor margin", margins, function() return A.VendorDeals.Margin() end,
+        function(v) st().vendorMargin = v; A.Data.Changed() end)
+      g:check("List gear to use then vendor", function() return A.VendorDeals.GearOn() end,
+        function(v) st().vendorGear = v and true or false; A.Data.Changed() end)
+      g:check("Post hint: price points from your own outcomes (sell chance and expected net per posting)",
+        function() return st().priceAdvice ~= false end, function(v) st().priceAdvice = v and true or false; UI.RefreshAHPanel() end)
+    end)
+
+    local tabsH, tallest = -b.y, 0
+    for _, h in pairs(heights) do tallest = math.max(tallest, h) end
+    b.y = b.y - tallest
+    b.reg(function()
+      local cur = SE.GoblinTab(st().settingsGoblinTab)
+      for key, frame in pairs(groups) do frame:SetShown(key == cur) end
+      sec.setHeight(tabsH + heights[cur] + 4)
+    end)
   end)
 
   -- Integrations ----------------------------------------------------------------
@@ -298,8 +528,9 @@ local function buildSections(add)
   -- Tooltips --------------------------------------------------------------------
   add("tooltips", function(b)
     local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
-    b:check("Show Ledger lines on item tooltips", function() return T.Config().enabled end,
-      tipSet(function(cfg, v) cfg.enabled = v end))
+    b:note("The Ledger lines show while Item tooltip lines is on in Settings > Modules.")
+    b:check("Last sold and last bought under Auctionator's prices", function() return T.Config().lastTrades end,
+      tipSet(function(cfg, v) cfg.lastTrades = v end))
     b:dropdown("Show the Ledger block", {
       { value = "shift", text = "Only while holding Shift" },
       { value = "always", text = "Always" },
@@ -320,11 +551,12 @@ local function buildSections(add)
     b.y = b.y - 24
     local modes = {}
     for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
+    b.page.tipLines = {} -- the line buttons by key
     for _, line in ipairs(T.LINES) do
-      b:segments(line.label, modes, function() return T.Config().lines[line.key] end, function(mode)
+      b.page.tipLines[line.key] = b:cycle(line.label, modes, function() return T.Config().lines[line.key] end, function(mode)
         T.Config().lines[line.key] = mode
         IS.Invalidate()
-      end)
+      end, "off")
     end
   end)
 
@@ -365,17 +597,13 @@ local function buildSections(add)
     local top = b.y
     local boxes = {}
     for i = 1, MAX do
-      local cb = CreateFrame("CheckButton", nil, b.f, "UICheckButtonTemplate")
-      cb:SetSize(24, 24)
-      cb:SetPoint("TOPLEFT", b.f, "TOPLEFT", -2, top - (i - 1) * 24)
-      cb:SetHitRectInsets(0, -(CONTENT_W - 24), 0, 0)
-      cb.label = S.Text(b.f, S.FONT, "LEFT")
-      cb.label:SetPoint("TOPLEFT", b.f, "TOPLEFT", 26, top - (i - 1) * 24 - 5)
-      cb.label:SetWidth(CONTENT_W - 28)
-      cb:SetScript("OnClick", function(self2)
-        Q.SetIgnored(st(), self2.char, self2:GetChecked())
+      local cb = S.Check(b.f, "", function(self2)
+        local on = not self2:GetChecked()
+        self2:SetChecked(on)
+        Q.SetIgnored(st(), self2.char, on)
         A.Data.Changed()
-      end)
+      end, S.FONT, CONTENT_W - 2)
+      cb:SetPoint("TOPLEFT", b.f, "TOPLEFT", 0, top - (i - 1) * 24)
       cb:Hide()
       boxes[i] = cb
     end
@@ -387,7 +615,7 @@ local function buildSections(add)
       for i, cb in ipairs(boxes) do
         local ch = chars[i]
         cb:SetShown(ch ~= nil)
-        cb.label:SetText(ch or "")
+        cb:SetLabel(ch or "")
         cb.char = ch
         if ch then cb:SetChecked(Q.IsIgnored(ch)) end
       end
@@ -540,17 +768,19 @@ function UI.CreateSettingsPage(parent, ctx)
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
   UI.settingsPages[#UI.settingsPages + 1] = page
+  A.Mode.Subscribe(function() if f:IsVisible() then page:Refresh() end end) -- the list and General follow the mode; a hidden page catches up when shown
+  A.Modules.Subscribe(function() if f:IsVisible() then page.refresh() end end)
 
   -- left: section list
   local left = S.Panel(f, { role = "side" })
   left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
   left:SetWidth(LEFT_W)
-  for i, d in ipairs(SE.SECTIONS) do
+  for _, d in ipairs(SE.SECTIONS) do
     local row = CreateFrame("Button", nil, left)
     row:SetHeight(LIST_ROW)
-    row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -(4 + (i - 1) * LIST_ROW))
-    row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -(4 + (i - 1) * LIST_ROW))
+    row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, 0)
+    row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, 0)
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
@@ -564,7 +794,7 @@ function UI.CreateSettingsPage(parent, ctx)
     row.selBar:Hide()
     row:SetHighlightTexture(WHITE, "ADD")
     local hl = row:GetHighlightTexture()
-    if hl then hl:SetVertexColor(C.hi[1], C.hi[2], C.hi[3], C.hi[4]) end
+    if hl then S.SetColor(hl, C.hi) end
     row.icon = S.Icon(row, 26)
     row.icon:SetPoint("LEFT", row, "LEFT", 8, 0)
     row.icon:SetPath(d.icon)
@@ -580,6 +810,21 @@ function UI.CreateSettingsPage(parent, ctx)
     S.SetColor(sep, C.rowline)
     page.rows[d.key] = row
   end
+
+  -- The list shows the sections of the current mode, packed from the top.
+  local function layoutList()
+    local shown = {}
+    for i, d in ipairs(SE.VisibleSections()) do
+      local row = page.rows[d.key]
+      shown[d.key] = true
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -(4 + (i - 1) * LIST_ROW))
+      row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -(4 + (i - 1) * LIST_ROW))
+      row:Show()
+    end
+    for k, row in pairs(page.rows) do if not shown[k] then row:Hide() end end
+  end
+  layoutList()
 
   -- right: heading, scrolling controls, reset buttons
   local right = S.Panel(f, { role = "main" })
@@ -602,9 +847,9 @@ function UI.CreateSettingsPage(parent, ctx)
   brule:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -PAD, 46)
   local defaults = S.ActionButton(right, "Reset to defaults", 160, 24, function() StaticPopup_Show("AHLEDGER_RESET_DEFAULTS") end)
   defaults:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -PAD, 12)
-  local reset = S.ActionButton(right, "Reset position", 140, 24, function() UI.ResetPosition() end)
+  local reset = S.ActionButton(right, "Reset window", 140, 24, function() UI.ResetWindow() end)
   reset:SetPoint("RIGHT", defaults, "LEFT", -8, 0)
-  page.resetPosition, page.resetDefaults, page.scroll = reset, defaults, scroll
+  page.resetWindow, page.resetDefaults, page.scroll = reset, defaults, scroll
 
   local content, sync
   local function sizeContent()
@@ -645,6 +890,7 @@ function UI.CreateSettingsPage(parent, ctx)
     key = SE.SectionKey(key)
     self.section = key
     st().settingsSection = key
+    layoutList()
     for k, row in pairs(self.rows) do
       local on = k == key
       row.sel:SetShown(on)
@@ -715,10 +961,11 @@ function UI.ApplyAll()
   local s = UI.Settings()
   S.ApplyTextSize(SE.TextOffset(s))
   UI.ApplyScale()
-  UI.UpdateMinimap()
-  UI.ResetPosition()
+  UI.ResetWindow()
   local skin = UI.Themes.Get(s.skin or A.DB.DEFAULT_SKIN).name
   if S.theme.name ~= skin then S.SetTheme(skin) end
   UI.RebuildSettings()
+  A.Mode.Notify() -- the reset cleared goblinomics: every switch and page follows
+  A.Modules.Notify() -- the reset cleared the modules: the minimap button, the nav and the Auction House panel follow
   for _, v in ipairs(UI.views or {}) do v:Refresh() end
 end

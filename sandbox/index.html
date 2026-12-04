@@ -41,6 +41,42 @@ const mockups = [
     done: true,
     chosen: 'Stone + Classic (2026-11-29), one skin for both the window and the AH tab. Being built into Skin.lua.',
   },
+  {
+    slug: 'goblinomics-layout',
+    created: '2026-12-02',
+    title: 'Goblinomics + Ledger pages — nav layout',
+    desc: 'Four ways to put Ledger, Activity, Market and Stats into the Goblinomics window: one row with two groups, a Trade/Ledger section switch, a sidebar, and a Home dashboard. All clickable, each with a narrow (520x470) view.',
+    tags: ['ui', 'decided'],
+    done: true,
+    chosen: 'Variant D (Home dashboard), with Activity as the third tab: Home, Market, Activity, Sniper, Restock, Crafts, Disenchant, Vendor, Bags, Stats. Goblin switch next to the logo, outside its circle; cog left of close. Live in the addon (2026-12-03, AHL-101). Follow-ups: Home polish (AHL-105), Goblinomics Stats sections (AHL-106).',
+  },
+  {
+    slug: 'bag-views',
+    created: '2026-12-03',
+    title: 'Bags page — new views',
+    desc: 'Four layouts for the Bags page (best way to sell each bag item): one column per sell way, a sortable table with filters, an icon grid like the bag, and a summary-first list. Clickable, in Stone / Classic / Terminal, with the Ledger nav (Bags right of Market) and the Goblinomics nav, and a narrow (520x470) view each.',
+    tags: ['ui', 'decided'],
+    done: true,
+    chosen: 'Variant A (one column per sell way), 2026-12-03, AHL-129. Bags also joins the Ledger nav right of Market.',
+  },
+  {
+    slug: 'ledger-tools',
+    created: '2026-12-03',
+    title: 'Goblinomics Ledger: module info, one card vs a card per module',
+    desc: 'The Goblinomics Ledger page with info from each module that is on: one "From your tools" card with a line per module, or one compact card per module. Both on the full page (Stone, 1100x640) with the new nav and toggles to turn modules off.',
+    tags: ['ledger', 'goblinomics', 'decided'],
+    done: true,
+    chosen: 'Variant A (one "From your tools" card, a line per module), 2026-12-03, AHL-105.',
+  },
+  {
+    slug: 'plan-invest',
+    created: '2026-12-03',
+    title: 'Goblinomics Plan: what to do with my gold',
+    desc: 'The Plan tab: invest an amount over 2 days or a week and get ranked buys, restocks and crafts that fit it, with a detail panel and empty states. Plus two options for the old Home chores: a To do line on the Ledger tools card, or a Chores section in Plan.',
+    tags: ['plan', 'goblinomics', 'decided'],
+    done: true,
+    chosen: 'Plan page as mocked (Invest amount, Quick / Week, ranked buys, restocks and crafts); chores as option A, a To do line on the Ledger tools card. 2026-12-03, AHL-105.',
+  },
 ];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 document.getElementById('cards').innerHTML = mockups.map(m => `

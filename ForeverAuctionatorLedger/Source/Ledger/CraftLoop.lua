@@ -162,3 +162,11 @@ function CL.Compute(db, range, char, now, extra, opts)
   end)
   return R
 end
+
+-- Units of itemID you craft per hour of crafting, from your own craft sessions (all time): units made / session hours.
+-- nil without a craft of it on record.
+function CL.UnitsPerHour(db, itemID, now)
+  local it = CL.Compute(db, "all", nil, now).byID[itemID]
+  if it and it.hours > 0 and it.made > 0 then return it.made / it.hours end
+  return nil
+end
