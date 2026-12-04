@@ -30,6 +30,24 @@ function C.Batch(settings)
   return C.DEFAULT_BATCH
 end
 
+-- Minimum profit per craft (copper) a recipe needs for the Crafts list, its shopping list, the Plan and Home.
+-- 0 keeps every priced recipe, losses included.
+C.MIN_PROFITS = { 0, 100, 500, 1000, 5000, 10000 }
+
+function C.MinProfit(settings)
+  local v = settings and settings.craftMinProfit
+  for _, m in ipairs(C.MIN_PROFITS) do if m == v then return v end end
+  return 0
+end
+
+-- Rows whose profit per craft is at least min (C.Rows rows); min 0 returns rows itself.
+function C.AtLeast(rows, min)
+  if not min or min <= 0 then return rows end
+  local out = {}
+  for _, r in ipairs(rows) do if r.profit and r.profit >= min then out[#out + 1] = r end end
+  return out
+end
+
 function C.Count(db)
   local n = 0
   for _ in pairs(C.AllRecipes(db)) do n = n + 1 end
