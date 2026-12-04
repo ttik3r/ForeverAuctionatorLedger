@@ -17,6 +17,8 @@ local GROUPS = {
 UI.ACTIVITY_GROUPS = GROUPS
 
 local NATURAL = "_natural"
+local BAR_H = 24
+local SEARCH_W, SEARCH_MIN = 150, 140 -- the search box's width, and the least it gives way to the chips
 
 local function groupLabel(key)
   for _, g in ipairs(GROUPS) do if g.key == key then return g.label end end
@@ -29,16 +31,19 @@ function UI.CreateActivityPage(parent, ctx)
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
-  -- Toolbar: search, type chips, group by
+  -- Toolbar: view switch, search, type chips, group by, Add entry. The chips are a Skin.Flow on the line right of the
+  -- search: they wrap onto a second line (the list moves down) and then fold into More, never running under the
+  -- buttons at the right (page:Layout).
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
-  bar:SetHeight(24)
+  bar:SetHeight(BAR_H)
+  page.bar = bar
 
   -- View switch: Auction House (default) or Other (quests, loot, mail, trades; UI/OtherActivity.lua).
-  local viewAH = S.Button(bar, "Auction House", 104, 22, function() page:SetView("ah") end)
-  viewAH:SetPoint("LEFT", bar, "LEFT", 0, 0)
-  local viewOther = S.Button(bar, "Other", 56, 22, function() page:SetView("other") end)
+  local viewAH = S.FitWidth(S.Button(bar, "Auction House", 104, 22, function() page:SetView("ah") end), 104)
+  viewAH:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -1)
+  local viewOther = S.FitWidth(S.Button(bar, "Other", 56, 22, function() page:SetView("other") end), 56)
   viewOther:SetPoint("LEFT", viewAH, "RIGHT", 4, 0)
   page.viewButtons = { ah = viewAH, other = viewOther }
   local ahControls = {}
@@ -47,53 +52,68 @@ function UI.CreateActivityPage(parent, ctx)
     if t ~= page.search then page.search = t; page:Refresh() end
   end)
   search:SetPoint("LEFT", viewOther, "RIGHT", 14, 0)
-  search:SetWidth(150)
+  search:SetWidth(SEARCH_W)
   ahControls[#ahControls + 1] = search
   page.searchBox = search
 
-  local chips, prev = {}, search
+  -- The chips live on ahBar (the whole toolbar), so the view switch hides them with one call.
+  local ahBar = CreateFrame("Frame", nil, bar)
+  ahBar:SetAllPoints(bar)
+  ahControls[#ahControls + 1] = ahBar
+  local ahFlow = S.Flow(ahBar, { gap = 4, rowGap = 4, maxLines = 2, btnH = 22 })
+  local chips, kindItems = {}, {}
+  page.kindChips, page.chipFlow = chips, ahFlow
   for _, k in ipairs(Q.KINDS) do
     local kind = S.KINDS[k]
-    local b = S.Button(bar, kind.label, k == "cancelled" and 74 or 62, 22, function()
+    local b = S.FitWidth(S.Button(ahBar, kind.label, k == "cancelled" and 74 or 62, 22, function()
       S.ChipClick(Q.KINDS, page.kinds, chips, k)
       page:Refresh()
-    end)
-    S.ChipTip(b, kind.label)
+    end), k == "cancelled" and 74 or 62)
+    S.ChipTip(b)
     b:SetAccent(kind.color)
     b:SetSelected(true)
-    b:SetPoint("LEFT", prev, "RIGHT", prev == search and 12 or 4, 0)
-    ahControls[#ahControls + 1] = b
     chips[k] = b
-    prev = b
+    kindItems[#kindItems + 1] = { b = b, label = kind.label, selected = function() return page.kinds[k] end,
+      pick = function()
+        page.kinds[k] = not page.kinds[k]
+        b:SetSelected(page.kinds[k])
+        page:Refresh()
+      end }
   end
 
-  -- "Flips" chip: only sold rows that resell purchased stock (Ledger/Flips.lua).
-  local flipChip = S.Button(bar, "Flips", 52, 22, function(self)
+  -- "Flips" chip (Goblinomics only): only sold rows that resell purchased stock (Ledger/Flips.lua).
+  local function toggleFlips()
     page.flipsOnly = not page.flipsOnly
-    self:SetSelected(page.flipsOnly)
+    page.flipChip:SetSelected(page.flipsOnly)
     page:Refresh()
-  end)
-  flipChip:SetPoint("LEFT", prev, "RIGHT", 4, 0)
-  ahControls[#ahControls + 1] = flipChip
+  end
+  local flipChip = S.FitWidth(S.Button(ahBar, "Flips", 52, 22, toggleFlips), 52)
   page.flipChip = flipChip
+  local flipItem = { b = flipChip, label = "Flips", selected = function() return page.flipsOnly == true end, pick = toggleFlips }
+  local proItems = { unpack(kindItems) }
+  proItems[#proItems + 1] = flipItem
 
-  local addBtn = S.Button(bar, "Add entry", 76, 22, function() UI.ShowEntryDialog() end)
-  addBtn:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
-  S.ChipTip(addBtn, "Add a manual entry (also /ahl add sale|purchase|other <item or text> <qty> <gold>)")
+  local addBtn = S.FitWidth(S.Button(bar, "Add entry", 76, 22, function() UI.ShowEntryDialog() end), 76)
+  addBtn:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -1)
+  addBtn:HookScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("Also /ahl add sale|purchase|other <item or text> <qty> <gold>", 1, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  addBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.addButton = addBtn
 
-  local groupBtn = S.Button(bar, "", 130, 22, function(self)
+  local groupBtn = S.FitWidth(S.Button(bar, "", 130, 22, function(self)
     UI.OpenMenu(self, function(_, root)
-      root:CreateTitle("Group by")
       for _, g in ipairs(GROUPS) do
         root:CreateRadio(g.label, function() return page.group == g.key end,
           function() page:SetGroup(g.key) end)
       end
     end)
-  end)
+  end), 130)
   groupBtn:SetPoint("RIGHT", addBtn, "LEFT", -4, 0)
-  page.groupButton = groupBtn
-  ahControls[#ahControls + 1] = groupBtn
+  page.groupButton = groupBtn -- shown by page:Layout: the AH view and the Other list (not Sessions)
 
   -- Footer line
   local footer = S.Text(f, S.FONT, "LEFT")
@@ -134,8 +154,7 @@ function UI.CreateActivityPage(parent, ctx)
     if self.other then self.other.list:RefreshSelection() end
     self:SetFooter(self.footRows, self.footText)
     -- Esc clears the selection while there is one; every other key goes on to the game.
-    pcall(f.SetPropagateKeyboardInput, f, true)
-    pcall(f.EnableKeyboard, f, n > 0)
+    UI.SetKeyboard(f, n > 0)
   end
 
   function page:ClearSelection()
@@ -160,10 +179,10 @@ function UI.CreateActivityPage(parent, ctx)
 
   f:SetScript("OnKeyDown", function(self, key)
     if key == "ESCAPE" and page:SelCount() > 0 then
-      pcall(self.SetPropagateKeyboardInput, self, false)
+      UI.SetPropagate(self, false)
       page:ClearSelection()
     else
-      pcall(self.SetPropagateKeyboardInput, self, true)
+      UI.SetPropagate(self, true)
     end
   end)
 
@@ -171,7 +190,7 @@ function UI.CreateActivityPage(parent, ctx)
   local function rowTip(d, tip)
     if d.t then tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.t), 0.8, 0.8, 0.8) end
     if d.kind == "sold" then
-      local fl = d.flip
+      local fl = d.flip -- only in Goblinomics (page:Events)
       if fl then
         tip:AddLine(string.format("Flip: %d of %d units bought on the AH, %s, held %s%s", fl.qty, fl.saleQty,
           (fl.net >= 0 and "+" or "-") .. U.Coins(math.abs(fl.net), true), U.Elapsed(fl.hold),
@@ -234,7 +253,7 @@ function UI.CreateActivityPage(parent, ctx)
     { key = "unit", title = "Unit", width = 104, align = "RIGHT",
       text = function(r) return r.unit and U.CoinsShort(r.unit) or "" end },
     { key = "amount", title = "Amount", width = 124, align = "RIGHT", text = amount },
-    { key = "flipNet", title = "Flip", width = 130, align = "RIGHT", text = flipText },
+    { key = "flipNet", title = "Flip", width = 130, align = "RIGHT", text = flipText, shown = function() return A.Mode.Pro() end },
     { key = "char", title = "Character", weight = 22, firstAsc = true,
       text = function(r) return S.Color(r.char or "", "muted") end },
   }
@@ -263,8 +282,43 @@ function UI.CreateActivityPage(parent, ctx)
   groups.frame:Hide()
   page.feed, page.groups = feed, groups
 
-  local other = UI.CreateOtherView(page, f, bar, footer, viewOther, ctx)
+  local other = UI.CreateOtherView(page, f, bar, footer, ctx)
   page.other = other
+
+  -- Lays the toolbar out for the view and mode: the chips start right of the search (the view switch in Other) and keep
+  -- the right-hand buttons' room free; the bar is as tall as the chip lines, the list below moves with it. Which list
+  -- is up is re-derived from the view and group every time (SyncLists), never left to the last transition.
+  function page:Layout()
+    self:SyncLists()
+    local w = bar:GetWidth() or 0
+    local ox = viewAH:GetWidth() + 4 + viewOther:GetWidth()
+    local h
+    if self.view == "other" then
+      local sessions = other.sessionsOn
+      groupBtn:SetShown(not sessions)
+      h = other:Fit(w, ox + 12, addBtn:GetWidth() + 6 + (sessions and 0 or groupBtn:GetWidth() + 4))
+    else
+      groupBtn:Show()
+      local items = A.Mode.Pro() and proItems or kindItems
+      if not A.Mode.Pro() then flipChip:Hide() end
+      -- The search box gives up width (SEARCH_W down to SEARCH_MIN) before the chips wrap: it takes what is left
+      -- after the chips on one line and the right-hand buttons.
+      local need = 0
+      for _, it in ipairs(items) do need = need + it.b:GetWidth() + 4 end
+      local reserve = groupBtn:GetWidth() + 4 + addBtn:GetWidth() + 4
+      local left = ox + 14
+      local sw = SEARCH_W
+      if w > 0 then sw = math.max(SEARCH_MIN, math.min(SEARCH_W, w - left - 12 - need - reserve + 4)) end
+      search:SetWidth(sw)
+      ox = left + sw + 12
+      ahFlow:Set(items)
+      h = ahFlow:Fit(w > 0 and math.max(1, w - ox) or 0, { x = ox, y = 1, reserve = reserve }) + 1
+    end
+    h = math.max(BAR_H, h)
+    if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end
+  end
+  bar:SetScript("OnSizeChanged", function() page:Layout() end)
+  S.OnRelayout(function() page:Layout() end) -- after every button's own text size / skin refit
 
   -- "ah" | "other"; the choice is remembered in settings.activityView.
   function page:SetView(view, noSave)
@@ -274,20 +328,28 @@ function UI.CreateActivityPage(parent, ctx)
     if not noSave then UI.Settings().activityView = view ~= "ah" and view or nil end
     local ah = view == "ah"
     for _, c in ipairs(ahControls) do c:SetShown(ah) end
-    feed.frame:SetShown(ah and self.group == "none")
-    groups.frame:SetShown(ah and self.group ~= "none")
     other:SetShown(not ah)
     viewAH:SetSelected(ah)
     viewOther:SetSelected(not ah)
+    self:Layout()
     self:Refresh()
+  end
+
+  -- Which list is up: the feed or the Other list when ungrouped, the group list when grouped (both views), Sessions.
+  function page:SyncLists()
+    local ah, grouped = self.view ~= "other", self.group ~= "none"
+    local sessions = not ah and other.sessionsOn
+    feed.frame:SetShown(ah and not grouped)
+    groups.frame:SetShown(grouped and not sessions)
+    other.list.frame:SetShown(not ah and not grouped and not sessions)
+    other.sessions.frame:SetShown(sessions and true or false)
   end
 
   function page:SetGroup(key)
     self.group = key
     self:ClearSelection()
-    groupBtn:SetText("Group by: " .. groupLabel(key))
-    feed.frame:SetShown(self.view ~= "other" and key == "none")
-    groups.frame:SetShown(self.view ~= "other" and key ~= "none")
+    groupBtn:SetLabel("Group by: " .. groupLabel(key))
+    self:Layout()
     groups:SetSort(NATURAL, true) -- types in feed order, characters A-Z, days and months newest first
     self:Refresh()
   end
@@ -297,14 +359,17 @@ function UI.CreateActivityPage(parent, ctx)
     local extra = ctx.Extra()
     extra.search = self.search
     local events = Q.Activity(db, UI.Range(), UI.state.char, now, extra)
-    for _, e in ipairs(events) do
-      if e.kind == "sold" then
-        e.flip = A.Flips.SaleFlip(e.id, db)
-        e.flipNet = e.flip and e.flip.net or nil
+    local pro = A.Mode.Pro() -- flips are a Goblinomics feature
+    if pro then
+      for _, e in ipairs(events) do
+        if e.kind == "sold" then
+          e.flip = A.Flips.SaleFlip(e.id, db)
+          e.flipNet = e.flip and e.flip.net or nil
+        end
       end
     end
     events = Q.FilterKinds(events, self.kinds)
-    if self.flipsOnly then
+    if self.flipsOnly and pro then
       local out = {}
       for _, e in ipairs(events) do if e.flip then out[#out + 1] = e end end
       events = out
@@ -312,14 +377,31 @@ function UI.CreateActivityPage(parent, ctx)
     return events
   end
 
+  -- Ledger mode drops the Flips chip, the Flip column and the flips-only filter; Goblinomics brings them back.
+  function page:ApplyMode()
+    if not A.Mode.Pro() then
+      self.flipsOnly = false
+      flipChip:SetSelected(false)
+      if feed.sortKey == "flipNet" then feed:SetSort("t", false) end
+    end
+    feed:Reflow()
+    self:Layout()
+    if f:IsVisible() then self:Refresh() end
+  end
+
+  -- Events or Other rows grouped by self.group, in the group list's sort; kinds = the Type groups' order (AH feed's default).
+  function page:GroupRows(events, kinds)
+    local rows = Q.GroupEvents(events, self.group, kinds)
+    if groups.sortKey ~= NATURAL then Q.Sort(rows, groups.sortKey, groups.sortAsc) end
+    return rows
+  end
+
   function page:Rows()
     local events = self:Events()
     if self.group == "none" then
       return Q.Sort(events, feed.sortKey, feed.sortAsc), events
     end
-    local rows = Q.GroupEvents(events, self.group)
-    if groups.sortKey ~= NATURAL then Q.Sort(rows, groups.sortKey, groups.sortAsc) end
-    return rows, events
+    return self:GroupRows(events), events
   end
 
   function page:Refresh()
@@ -334,7 +416,8 @@ function UI.CreateActivityPage(parent, ctx)
     for _, e in ipairs(events) do inn = inn + e.inn; out = out + e.out end
     self:SetFooter(events, string.format("%d events    In %s    Out %s    Net %s", #events,
       S.Color(U.CoinsShort(inn), "green"), S.Color(U.CoinsShort(out), "red"), S.Signed(inn - out)))
-    groupBtn:SetText("Group by: " .. groupLabel(self.group))
+    groupBtn:SetLabel("Group by: " .. groupLabel(self.group))
+    self:Layout()
   end
 
   function page:Export()
@@ -345,8 +428,10 @@ function UI.CreateActivityPage(parent, ctx)
     return Q.GroupCSV(rows)
   end
 
-  groupBtn:SetText("Group by: None")
+  groupBtn:SetLabel("Group by: None")
   page.view = "ah"
   viewAH:SetSelected(true)
+  page:ApplyMode()
+  A.Mode.Subscribe(function() page:ApplyMode() end)
   return page
 end

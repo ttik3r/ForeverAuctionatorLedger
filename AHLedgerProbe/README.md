@@ -1,6 +1,6 @@
 # AHLedgerProbe
 
-One-off in-game probes for WoW: Forever (Interface 16001). Settles open questions before the real AH Ledger addon is built. Every result goes to chat and to the SavedVariables file.
+One-off in-game probes for WoW: Forever (Interface 16001). Settles open questions before the real AH Ledger addon is built. Every result goes to the SavedVariables file; chat echo is off by default (`/ahlprobe chat on`).
 
 ## Install
 
@@ -31,10 +31,12 @@ Copy the `AHLedgerProbe` folder into the Forever client's Interface/AddOns folde
 | `mail` | per letter: header, subject, text, `GetInboxItemLink(i, 1)`, all 12 `GetInboxInvoiceInfo` returns |
 | `loot` | every slot of the open loot window |
 | `played` | calls `RequestTimePlayed` (the answer arrives as `TIME_PLAYED_MSG`) |
+| `tradeskill` | with a profession window open: `C_TradeSkillUI` function names, base/child profession info (skill, max), `Enum.TradeskillRelativeDifficulty`, every key of `GetRecipeInfo` across known recipes (numeric thresholds?) with the `relativeDifficulty` tally, 5 sample recipes plus one transmute with `GetRecipeCooldown` and `GetSpellBaseCooldown`, and the classic `GetTradeSkillLine` / `GetTradeSkillInfo` / `GetTradeSkillRecipeLink` / `GetTradeSkillCooldown` returns |
 | `events` | which events registered on this client |
 | `dump`, `clear` | last 20 log lines; wipe the log |
+| `chat on/off` | echo each logged entry to chat. Off by default; when on, login prints one line with the number of registered events |
 
-Always on, no command: full-argument logging of `CHAT_MSG_LOOT / MONEY / CURRENCY`, `LOOT_READY / OPENED / CLOSED`, player `UNIT_SPELLCAST_SENT / START / SUCCEEDED`, `TRADE_SKILL_*`, `ITEM_PURCHASED`, `COMMODITY_PURCHASE_SUCCEEDED / FAILED`, `AUCTION_HOUSE_AUCTION_CREATED`, `OWNED_AUCTIONS_UPDATED`, `TIME_PLAYED_MSG`, `GUILDBANK_UPDATE_MONEY`, `ADDON_RESTRICTION_STATE_CHANGED`, `ADDON_ACTION_FORBIDDEN`, `CONFIRM_TALENT_WIPE`, and `CHAT_MSG_SYSTEM` lines that match an `ERR_AUCTION_*` string (the key is logged). Secret values are saved as `<secret>` and the secret argument positions are listed in `secret`. Extra dumps fire automatically: loot slots on `LOOT_OPENED`, schematic and bag counts before/after on a player cast, npc faction and map id on `AUCTION_HOUSE_SHOW`, own auctions after a post, args of `StartCommoditiesPurchase` / `ConfirmCommoditiesPurchase` / `PlaceBid`.
+Always on, no command: full-argument logging of `CHAT_MSG_MONEY / CURRENCY`, `LOOT_OPENED`, player `UNIT_SPELLCAST_SENT / START / SUCCEEDED` for profession casts only (a known recipe, disenchant, mill, prospect, or any cast with reagents; combat and other spells are never logged), `TRADE_SKILL_*`, `ITEM_PURCHASED`, `COMMODITY_PURCHASE_SUCCEEDED / FAILED`, `AUCTION_HOUSE_AUCTION_CREATED`, `OWNED_AUCTIONS_UPDATED`, `TIME_PLAYED_MSG`, `GUILDBANK_UPDATE_MONEY`, `ADDON_RESTRICTION_STATE_CHANGED`, `ADDON_ACTION_FORBIDDEN`, `ADDON_ACTION_BLOCKED`, `CONFIRM_TALENT_WIPE`, and `CHAT_MSG_SYSTEM` lines that match an `ERR_AUCTION_*` string (the key is logged). Secret values are saved as `<secret>` and the secret argument positions are listed in `secret`. Extra dumps fire automatically: loot slots on `LOOT_OPENED`, schematic and the bag items that changed (not the whole bag) after a profession cast, npc faction and map id on `AUCTION_HOUSE_SHOW`, own auctions after a post, args of `StartCommoditiesPurchase` / `ConfirmCommoditiesPurchase` / `PlaceBid`. The saved log keeps the newest 2000 entries.
 
 ## What to run and paste back
 
