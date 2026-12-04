@@ -24,7 +24,7 @@ a { color: inherit; }
 .cap p { margin: 0 0 8px; max-width: 78ch; }
 .cap b { color: #e6e6ea; }
 
-/* ===== skin tokens ===== */
+/* ===== Classic tokens: the panel is Blizzard's ButtonFrameTemplate with Blizzard fonts, like the AH, whatever the addon skin ===== */
 .scene { --fs: 10px; --fs-title: 12px; --row-h: 30px;
   --pos: #40ff40; --neg: #ff4040; --grey: #9d9d9d; --yellow: #ffd100; --orange: #ff8040; --blue: #69ccf0; --white: #fff; }
 .scene[data-text="2"] { --fs: 12px; --fs-title: 14px; --row-h: 34px; }
@@ -32,14 +32,6 @@ a { color: inherit; }
   --title-fg: #ffd100; --text: #fff; --muted: #9d9d9d; --gold: #ffd100; --hl: rgba(255, 209, 0, .16);
   --tab-bg: linear-gradient(#5a1b14, #3a100b); --tab-bd: #8c6b2c; --tab-fg: #ffd100; --tab-on-bg: linear-gradient(#7b2a1c, #50170f); --tab-on-fg: #fff;
   --btn-bg: linear-gradient(#8c1d14, #5a0f0a); --btn-bd: #b68a2e; --btn-fg: #ffd100; --side-bd: #a8832f; }
-.scene[data-skin=stone] { --frame-bg: #2a2d33; --frame-bd: #a8832f; --inset: #1b1d21; --inset-bd: #5e5238;
-  --title-fg: #f0c24a; --text: #ebe3cf; --muted: #a39b88; --gold: #f0c24a; --hl: rgba(255, 230, 160, .09);
-  --tab-bg: #2a2418; --tab-bd: #8a7444; --tab-fg: #e6d8b0; --tab-on-bg: #41361d; --tab-on-fg: #ffd24a;
-  --btn-bg: #2a2418; --btn-bd: #8a7444; --btn-fg: #e6d8b0; --side-bd: #a8832f; }
-.scene[data-skin=terminal] { --frame-bg: #111116; --frame-bd: #2a2b37; --inset: #17171e; --inset-bd: #2a2b37;
-  --title-fg: #dcdee6; --text: #dcdee6; --muted: #959ab0; --gold: #36bcd8; --hl: rgba(255, 255, 255, .06);
-  --tab-bg: #1f2029; --tab-bd: #30323f; --tab-fg: #b6b9c8; --tab-on-bg: rgba(54, 188, 216, .22); --tab-on-fg: #fff;
-  --btn-bg: #1f2029; --btn-bd: #30323f; --btn-fg: #b6b9c8; --side-bd: #2a2b37; }
 
 /* ===== Auction House window (its right part) ===== */
 .ah { position: relative; width: 300px; height: 540px; background: linear-gradient(#3b3a37, #2a2926); border: 2px solid #8a7646; border-right-width: 1px;
@@ -56,28 +48,22 @@ a { color: inherit; }
 /* ===== the panel ===== */
 .panel { position: relative; width: 250px; height: 540px; background: var(--frame-bg); border: 2px solid var(--frame-bd); border-left-width: 1px;
   box-shadow: 0 0 0 1px #000; color: var(--text); font: var(--fs)/1.25 "Friz Quadrata TT", "Palatino Linotype", Palatino, Georgia, serif; }
-.scene[data-skin=terminal] .panel { border-width: 1px; font-family: system-ui, sans-serif; }
-.scene[data-skin=terminal] .ah { border-width: 1px; }
 .p-title { position: absolute; top: 4px; left: 0; right: 0; text-align: center; color: var(--title-fg); font-size: var(--fs-title); pointer-events: none; }
 .gob { position: absolute; top: 4px; left: 6px; display: flex; align-items: center; gap: 3px; color: var(--text); cursor: pointer; z-index: 3; font-size: var(--fs); }
 .gob i { width: 12px; height: 12px; border: 1px solid #8a7646; background: #111; display: grid; place-items: center; font: 700 10px/1 Arial, sans-serif; color: #ffd100; font-style: normal; }
 .xbtn { position: absolute; top: 3px; right: 4px; width: 17px; height: 17px; border: 1px solid #c79a2c; background: #8f1d1d; color: #fff; font: 700 10px/15px Arial, sans-serif; text-align: center; }
-.scene[data-skin=terminal] .xbtn { border: 0; background: none; color: var(--muted); }
 .inset { position: absolute; inset: 26px 6px 28px 4px; background: var(--inset); border: 1px solid var(--inset-bd); display: flex; flex-direction: column; overflow: hidden; }
 .panel.hangs .inset { bottom: 6px; }
 .head { padding: 7px 8px 0; flex: none; }
 .head div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
 .rule { height: 1px; background: rgba(255, 209, 0, .35); margin: 2px 4px 2px; flex: none; }
-.scene[data-skin=terminal] .rule { background: var(--gold); opacity: .4; }
 .k-gold { color: var(--yellow); } .k-grey { color: var(--grey); } .k-pos { color: var(--pos); } .k-neg { color: var(--neg); } .k-orange { color: var(--orange); } .k-blue { color: var(--blue); } .k-white { color: var(--white); }
-.scene[data-skin=terminal] .k-gold { color: var(--gold); }
 
 /* flat tabs (today's flow at the top, the bottom grid, the right strip) */
 .ftabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 2px; flex: none; }
 .ftab { height: 18px; padding: 0 6px; min-width: 36px; display: grid; place-items: center; color: var(--yellow); cursor: pointer; white-space: nowrap; }
 .ftab:hover { background: var(--hl); }
 .ftab.on { color: #fff; }
-.scene[data-skin=terminal] .ftab { color: var(--tab-fg); } .scene[data-skin=terminal] .ftab.on { color: #fff; }
 
 .listwrap { flex: 1 1 0; min-height: 0; display: flex; }
 .list { flex: 1 1 0; min-width: 0; overflow: hidden; position: relative; }
@@ -92,7 +78,6 @@ a { color: inherit; }
 .empty { text-align: center; color: var(--grey); padding-top: 24px; }
 .toolbar { flex: none; display: flex; justify-content: space-between; padding: 4px; }
 .btn { height: 22px; padding: 0 10px; display: grid; place-items: center; background: var(--btn-bg); border: 1px solid var(--btn-bd); color: var(--btn-fg); border-radius: 3px; white-space: nowrap; cursor: pointer; }
-.scene[data-skin=terminal] .btn { border-radius: 0; }
 .btn.w { width: 110px; } .btn.s { width: 80px; }
 .sechead { flex: none; padding: 3px 8px 2px; color: var(--gold); display: flex; justify-content: space-between; }
 .sechead span:last-child { color: var(--grey); }
@@ -116,7 +101,6 @@ a { color: inherit; }
 .htabs .btab { padding: 0 9px; }
 .htabs .btab .car { display: inline-block; margin-left: 5px; border: 3px solid transparent; border-top: 4px solid currentColor; border-bottom-width: 0; vertical-align: 1px; }
 .menu { position: absolute; z-index: 30; background: #17140e; border: 1px solid #8a7646; box-shadow: 0 6px 14px rgba(0, 0, 0, .6); padding: 3px; min-width: 110px; }
-.scene[data-skin=terminal] .menu { background: #1a1a23; border-color: #30323f; }
 .menu div { padding: 4px 10px 4px 18px; cursor: pointer; white-space: nowrap; position: relative; color: #e6e0cc; }
 .menu div:hover { background: rgba(255, 255, 255, .1); color: #fff; }
 .menu div.on::before { content: ""; position: absolute; left: 6px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #ffd100; }

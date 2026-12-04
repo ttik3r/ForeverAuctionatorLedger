@@ -1,9 +1,9 @@
 // AH side panel tab layouts (AHL-154). Item names and amounts are illustrative, not market data. Amounts are copper.
-// URL: panel.html?v=0|a1|a2|b1|b2&mode=gob|ledger&skin=classic|stone|terminal&text=0|2&tab=<key>
+// URL: panel.html?v=0|a1|a2|b1|b2&mode=gob|ledger&text=0|2&tab=<key>. The panel is always Blizzard-styled (Classic), like the AH.
 (() => {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const P = new URLSearchParams(location.search);
-  const st = { v: P.get('v') || 'a1', mode: P.get('mode') || 'gob', skin: P.get('skin') || 'classic', text: P.get('text') || '0', tab: P.get('tab') || 'recent', menu: false, tip: null };
+  const st = { v: P.get('v') || 'a1', mode: P.get('mode') || 'gob', text: P.get('text') || '0', tab: P.get('tab') || 'recent', menu: false, tip: null };
 
   const TABS = [
     ['recent', 'Recent'], ['undercut', 'Undercut'], ['bags', 'Bags'],
@@ -150,15 +150,14 @@
   }
   function draw() {
     if (!shown().some(([k]) => k === st.tab)) st.tab = 'recent';
-    const q = new URLSearchParams({ v: st.v, mode: st.mode, skin: st.skin, text: st.text, tab: st.tab });
+    const q = new URLSearchParams({ v: st.v, mode: st.mode, text: st.text, tab: st.tab });
     history.replaceState(null, '', '?' + q);
     document.getElementById('chrome').innerHTML = `<a class="back" href="./">&larr; AH panel tabs</a><h1>${CAP[st.v][0]}</h1>
       ${seg('Variant', 'v', [['0', 'Today'], ['a1', 'A1'], ['a2', 'A2'], ['b1', 'B1'], ['b2', 'B2']])}
       ${seg('Mode', 'mode', [['ledger', 'Ledger'], ['gob', 'Goblinomics']])}
-      ${seg('Skin', 'skin', [['classic', 'Classic'], ['stone', 'Stone'], ['terminal', 'Terminal']])}
       ${seg('Text', 'text', [['0', '+0'], ['2', '+2']])}`;
     const sc = document.getElementById('scene');
-    sc.dataset.skin = st.skin; sc.dataset.text = st.text;
+    sc.dataset.skin = 'classic'; sc.dataset.text = st.text;
     sc.innerHTML = ah() + panel();
     document.getElementById('cap').innerHTML = `<p>${CAP[st.v][1]}</p><p>Click the tabs; hover the side icons in B1. Rows, names and amounts are illustrative. The panel is drawn at 1.5x.</p>`;
   }
