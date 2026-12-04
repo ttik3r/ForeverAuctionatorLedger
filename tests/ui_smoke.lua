@@ -2568,6 +2568,12 @@ do
         local _, rb, _, rh = r:GetRect()
         local _, lb = panel.list:GetRect()
         check(rb >= lb - 0.5, "AH panel row leaves the list area")
+        -- the time text stays on one line above the amount (it once wrapped "36m ago" onto it): one line even in a box
+        -- narrower than its text, as the game's wider font gave it
+        check(#PG.textLayout(r.ago, r.ago:GetStringWidth() / 2).lines == 1, "AH panel time text wraps: " .. tostring(r.ago:GetText()))
+        local _, tb, _, th = r.ago:GetRect()
+        local _, mb, _, mh = r.amount:GetRect()
+        check(tb and mb and tb + th / 2 > mb + mh, "AH panel time text sits on the amount line: " .. tostring(r.ago:GetText()))
       end
     end
     check(rows >= 3 and rows == math.min(#panel.events, rows), "AH panel drew too few rows: " .. rows)
@@ -2575,13 +2581,34 @@ do
     local db = A.DB.Get()
     local T = A.Query.Totals(db, "today", nil, time(), { house = nil })
     check(panel.today:GetText():find(A.Util.CoinsShort(math.abs(T.net)), 1, true), "AH panel Today is not the Ledger page's net for today")
-    -- row click opens the Market view on the item
+    -- row click searches the item on the AH (Auctionator's Shopping tab); ctrl-click opens it in the window (Market);
+    -- shift-click puts it on the "Ledger" shopping list; without Auctionator's search a click opens the window
     local first = panel.rows[1]
     if first and first.e and first.e.itemID then
+      local api = Auctionator.API.v1
+      local oldSearch, searched = api.MultiSearchExact, nil
+      api.MultiSearchExact = function(_, names) searched = names end
+      local name = A.UI.RecordItemName(first.e)
       win:Hide()
       click(first, "AH panel row")
-      check(win:IsShown() and win.view.page == "market", "row click did not open the window on the item")
+      check(searched and searched[1] == name and not win:IsShown(), "row click did not search the item on the AH")
+      local oldCtrl, oldShift = IsControlKeyDown, IsShiftKeyDown
+      IsControlKeyDown = function() return true end
+      click(first, "AH panel row, ctrl")
+      IsControlKeyDown = oldCtrl
+      check(win:IsShown() and win.view.page == "market", "ctrl-click did not open the window on the item")
       win:Hide()
+      PG.data.shoppingLists["Ledger"] = nil
+      IsShiftKeyDown = function() return true end
+      click(first, "AH panel row, shift")
+      IsShiftKeyDown = oldShift
+      local l = PG.data.shoppingLists["Ledger"]
+      check(l and #l == 1 and l[1]:find(name, 1, true), "shift-click did not put the item on the Ledger shopping list")
+      api.MultiSearchExact = nil
+      click(first, "AH panel row, no Auctionator search")
+      check(win:IsShown() and win.view.page == "market", "without Auctionator's search a row click did not open the window")
+      win:Hide()
+      api.MultiSearchExact = oldSearch
     end
     -- Open Ledger
     win:Hide()
@@ -2675,11 +2702,21 @@ do
     A.DB.Get().owned[ownedChar] = nil
     click(panel.tabs[1], "Recent tab")
     A.Data.Changed(); tickSeconds(0.5)
-    -- X hides it until the next visit
+    -- X hides it until the next visit; the Ledger button on the AH edge and /ahl panel bring it back
     click(panel.CloseButton, "AH panel X")
     check(not panel:IsShown() and ah:IsShown(), "X did not hide only the panel")
     A.UI.UpdateAHPanel()
     check(not panel:IsShown(), "panel came back without a new AH visit")
+    local back = visibleButton("Ledger")
+    check(back ~= nil, "no Ledger button on the AH edge after the panel's X")
+    if back then
+      click(back, "Ledger button on the AH edge")
+      check(panel:IsShown() and not visible(back), "the Ledger button did not bring the panel back")
+    end
+    click(panel.CloseButton, "AH panel X again")
+    A.SlashHandler("panel")
+    check(panel:IsShown() and not visibleButton("Ledger"), "/ahl panel did not bring the panel back")
+    click(panel.CloseButton, "AH panel X a third time")
     ah:Hide(); tickSeconds(0.2)
     ah:Show(); tickSeconds(0.2)
     check(panel:IsShown(), "panel did not return on the next AH visit")
@@ -3539,7 +3576,9 @@ do
     A.UI.AHPanelSelect(item and item.id or 6948)
     for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin); tickSeconds(0.3)
-      for _, tabKey in ipairs({ 1, 2, 3 }) do
+      local tabIdx = {}
+      for i, t in ipairs(panel.tabs) do if t:IsShown() then tabIdx[#tabIdx + 1] = i end end
+      for _, tabKey in ipairs(tabIdx) do
         click(panel.tabs[tabKey], "AH panel tab " .. tabKey); tickSeconds(0.3)
         local where = "AH panel " .. skin .. " tab " .. tabKey
         checkNoErrors(where)
@@ -3558,6 +3597,7 @@ do
         if panel.hint:IsShown() then boxes[#boxes + 1] = { "hint", panel.hint } end
         if panel.advice:IsShown() then boxes[#boxes + 1] = { "advice", panel.advice } end
         if panel.list:IsShown() then boxes[#boxes + 1] = { "list", panel.list } end
+        if panel.toolBar:IsShown() then boxes[#boxes + 1] = { "tool buttons", panel.toolBar } end
         local shown = {}
         for _, b in ipairs(boxes) do
           local r = rect(b[2])
@@ -3586,6 +3626,59 @@ do
     end
     click(panel.tabs[1], "AH panel Recent"); A.UI.AHPanelSelect(nil)
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); ahf:SetHeight(h0); tickSeconds(0.3)
+  end
+  PG.setMode("normal"); tickSeconds(0.5)
+  A.Mode.Set(bootPro); tickSeconds(0.1)
+end
+-- AH panel Goldmaking tool tabs (Goblinomics): each lists its tool's rows, a row click searches the AH, the button fills
+-- the tool's shopping list; a tool whose module is off has no tab.
+do
+  A.Mode.Set(true); tickSeconds(0.2)
+  PG.setMode("ah"); tickSeconds(1)
+  local panel = A.UI.AHPanelFrame()
+  check(panel and panel:IsShown(), "AH panel not shown for the tool tabs")
+  if panel then
+    local api = Auctionator.API.v1
+    local oldSearch, oldPrint, searched, printed = api.MultiSearchExact, A.Print, nil, {}
+    api.MultiSearchExact = function(_, names) searched = names end
+    A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+    local byKey = {}
+    for _, b in ipairs(panel.tabs) do byKey[b.key] = b end
+    local listed = 0
+    for _, m in ipairs(A.UI.GOLD_MODES) do
+      local b, where = byKey[m[1]], "AH panel " .. m[2] .. " tab"
+      check(b and b:IsShown(), where .. " missing")
+      if b and b:IsShown() then
+        click(b, where); tickSeconds(0.3)
+        checkNoErrors(where)
+        check(panel.toolBar:IsShown() and panel.listBtn:IsShown(), where .. ": no shopping list button")
+        check(#panel.events > 0 or panel.empty:IsShown(), where .. ": neither rows nor the empty text")
+        local r = panel.rows[1]
+        if #panel.events > 0 and r:IsShown() then
+          searched = nil
+          click(r, where .. " row")
+          check(searched and #searched > 0 and searched[1] ~= "", where .. ": row click did not search the AH")
+          local _, rb = panel.list:GetRect()
+          local _, bb, _, bh = panel.toolBar:GetRect()
+          check(rb >= bb + bh - 0.5, where .. ": the rows run under the buttons")
+        end
+        if panel.listBtn:IsEnabled() then
+          printed = {}
+          click(panel.listBtn, where .. " Shopping list")
+          local msg = printed[1] or ""
+          check(msg:find("on the Auctionator shopping list", 1, true) or msg:find("nothing to put", 1, true), where .. ": list button said " .. msg)
+          if msg:find("on the Auctionator shopping list", 1, true) then listed = listed + 1 end
+        end
+      end
+    end
+    check(listed >= 1, "no AH panel tool tab put anything on a shopping list")
+    A.Modules.Set("restock", false); tickSeconds(0.2)
+    check(not byKey.restock:IsShown(), "the Restock tab stayed with its module off")
+    A.Modules.Set("restock", true); tickSeconds(0.2)
+    check(byKey.restock:IsShown(), "the Restock tab did not come back with its module on")
+    api.MultiSearchExact, A.Print = oldSearch, oldPrint
+    click(panel.tabs[1], "AH panel Recent")
+    check(not panel.toolBar:IsShown(), "tool buttons stayed on the Recent tab")
   end
   PG.setMode("normal"); tickSeconds(0.5)
   A.Mode.Set(bootPro); tickSeconds(0.1)

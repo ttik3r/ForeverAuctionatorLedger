@@ -1,7 +1,8 @@
 -- Side panel docked to the right edge of the Auction House window: today's net, open postings and
 -- the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
 -- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
--- Closed with its X until the next AH visit; switched off with the Auction House panel module (Settings > Modules).
+-- Closed with its X: a small Ledger button on the AH window's right edge (or /ahl panel) brings it back; switched off
+-- with the Auction House panel module (Settings > Modules).
 -- Two extras: a post price hint under the headline while an item is selected on
 -- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
 -- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua. Under the
@@ -10,6 +11,11 @@
 -- tab lists the bag sell advisor (Ledger/SellAdvisor.lua: each bag item grouped by its best way to sell,
 -- AH, vendor or disenchant, with totals; built in batches, rebuilt debounced on bag changes while shown; the
 -- list itself is UI/BagsList.lua; the window's Bags page, UI/BagsColumns.lua, draws the same data as columns).
+-- Goblinomics mode adds a tab per Goldmaking tool (UI.GOLD_MODES, each with its module on): Plan, Sniper, Restock,
+-- Crafts, Disenchant and Vendor list the rows of the window's Goldmaking page (UI.sniperPage, built hidden when
+-- needed), with a button that puts them on the tool's Auctionator shopping list (Sniper and Plan also get Scan).
+-- Row clicks: search the item on the AH (Auctionator's Shopping tab; a craft searches its materials), shift-click
+-- puts it on the tab's shopping list, ctrl-click opens it in the window (Market).
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -19,6 +25,7 @@ local Q, U = A.Query, A.Util
 local PANEL_W, GAP = 250, 0
 local MAX_ROWS, ROW_H = 30, 30
 local BTN_H = 22
+local LIST_NAME = "Ledger" -- shopping list of the Recent and Undercut rows shift-clicked
 
 -- Blizzard-style colours, fixed so the panel reads like the Auction House whatever the addon skin.
 local KIND = {
@@ -26,11 +33,13 @@ local KIND = {
   expired = { "Expired", "|cff9d9d9d" }, cancelled = { "Cancelled", "|cffff6060" },
 }
 local GREEN, RED, GREY, WHITE = "|cff40ff40", "|cffff4040", "|cff9d9d9d", "|cffffffff"
+local YELLOW, ORANGE, PURPLE = "|cffffd100", "|cffff8040", "|cffa335ee"
 
 local panel, failed
 local dismissed, hooked = false, false
 local selected -- { itemID, link } of the item being posted
-local tab = "recent" -- "recent" | "undercut" | "bags"
+local tab = "recent" -- "recent" | "undercut" | "bags" | a Goldmaking tool key (UI.GOLD_MODES: "plan", "snipe", ...)
+local TOOLS -- Goldmaking tool tabs by key, below
 
 local function ahFrame() return type(AuctionHouseFrame) == "table" and AuctionHouseFrame or nil end
 
@@ -56,7 +65,7 @@ local function newFrame()
       inset = f
     end
     if f.CloseButton then
-      f.CloseButton:SetScript("OnClick", function() dismissed = true; f:Hide() end)
+      f.CloseButton:SetScript("OnClick", function() dismissed = true; UI.UpdateAHPanel() end)
     end
     return f, inset
   end
@@ -67,7 +76,7 @@ local function newFrame()
   local okc, close = pcall(CreateFrame, "Button", nil, f, "UIPanelCloseButton")
   if not okc then close = S.Button(f, "x", 22, 20) end
   close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
-  close:SetScript("OnClick", function() dismissed = true; f:Hide() end)
+  close:SetScript("OnClick", function() dismissed = true; UI.UpdateAHPanel() end)
   f.CloseButton = close
   return f, inset
 end
@@ -115,8 +124,59 @@ local function placeOpenTab(f, ah)
   t:SetPoint("TOP", f, "BOTTOM", 0, dy)
 end
 
+local function pickTab(key)
+  tab = key
+  if key == "bags" then A.SellAdvisor.Scan() end
+  UI.RefreshAHPanel()
+end
+
+local nameOf = UI.RecordItemName
+local function listOf() return (TOOLS[tab] and TOOLS[tab].list) or LIST_NAME end
+
+-- Shift-click: the row's shopping list entries (a craft: its missing materials) onto the tab's list.
+local function addToList(e)
+  local H = A.History
+  if not H.CanCreateShoppingList() then return A.Print("Auctionator shopping lists are not available") end
+  local name = nameOf(e)
+  local specs = e.specs or { e.spec or (name and { searchString = name, isExact = true }) or nil }
+  if #specs == 0 then return A.Print("nothing to put on a shopping list for " .. (name or "this row")) end
+  local list, n, err = listOf(), 0, nil
+  for _, spec in ipairs(specs) do
+    local ok, why = H.AddToShoppingList(list, spec)
+    if ok then n = n + 1 else err = why end
+  end
+  if n == 0 then return A.Print("shopping list not saved: " .. tostring(err)) end
+  A.Print(string.format("%s on the Auctionator shopping list \"%s\"",
+    e.specs and string.format("%d materials of %s", n, name or "?") or (name or "?"), list))
+end
+
+-- Click: search the row's item (a craft: its materials) on the AH; without Auctionator's search, the window.
+local function rowClick(self)
+  local e = self.e
+  if not e then return end
+  local function open() if e.itemID then UI.OpenItem(e.itemID) else UI.OpenPage("activity") end end
+  if IsControlKeyDown and IsControlKeyDown() then return open() end
+  if IsShiftKeyDown and IsShiftKeyDown() then return addToList(e) end
+  local name = nameOf(e)
+  local names = e.search or (name and { name })
+  if not (names and #names > 0 and A.History.SearchExact(names)) then open() end
+end
+
+local function rowEnter(self)
+  local e = self.e
+  if not (e and GameTooltip) then return end
+  GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+  local shown = e.link and pcall(GameTooltip.SetHyperlink, GameTooltip, e.link)
+  if not shown then GameTooltip:SetText(nameOf(e) or "?") end
+  GameTooltip:AddLine(e.search and "Click: search the Auction House for its materials" or "Click: search the Auction House", 0.7, 0.7, 0.7)
+  GameTooltip:AddLine("Shift-click: add " .. (e.specs and "its missing materials" or "it") .. " to the shopping list \"" .. listOf() .. "\"", 0.7, 0.7, 0.7)
+  GameTooltip:AddLine("Ctrl-click: open it in the Ledger", 0.7, 0.7, 0.7)
+  GameTooltip:Show()
+end
+
 local function build()
   local f, inset = newFrame()
+  f.inset = inset
   f:SetWidth(PANEL_W)
   f:SetFrameStrata("HIGH")
   f:EnableMouse(true)
@@ -155,21 +215,21 @@ local function build()
   f.tabBar = tabBar
   -- The tabs are a Skin.Flow: each as wide as its label (Blizzard small font, so the panel reads like the AH), wrapping
   -- onto a second line before they would clip.
-  f.flow = S.Flow(tabBar, { gap = 2, rowGap = 2, maxLines = 2, btnH = 18 })
-  for i, d in ipairs({ { "recent", "Recent" }, { "undercut", "Undercut" }, { "bags", "Bags" } }) do
+  f.flow = S.Flow(tabBar, { gap = 2, rowGap = 2, maxLines = 3, btnH = 18 })
+  local defs = { { "recent", "Recent" }, { "undercut", "Undercut" }, { "bags", "Bags" } }
+  for _, m in ipairs(UI.GOLD_MODES or {}) do defs[#defs + 1] = m end
+  for i, d in ipairs(defs) do
     local b = CreateFrame("Button", nil, tabBar)
     b:SetHeight(18)
     b.label = fs(b, "GameFontNormalSmall", "CENTER")
     b.label:SetAllPoints(b)
     b.label:SetText(d[2])
-    b:SetWidth(math.max(60, math.ceil(b.label:GetStringWidth() or 0) + 16))
+    b:SetWidth(math.max(36, math.ceil(b.label:GetStringWidth() or 0) + 12))
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     b.key, b.text = d[1], d[2]
-    b:SetScript("OnClick", function(self)
-      tab = self.key
-      if tab == "bags" then A.SellAdvisor.Scan() end
-      UI.RefreshAHPanel()
-    end)
+    b:SetScript("OnClick", function(self) pickTab(self.key) end)
+    -- its Flow item; pick and selected serve the More menu when the tab folds
+    b.item = { b = b, label = d[2], pick = function() pickTab(b.key) end, selected = function() return tab == b.key end }
     f.tabs[i] = b
   end
 
@@ -182,7 +242,7 @@ local function build()
   f.gob:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("On: adds the Bags tab and the price advice under the post hint.", 1, 1, 1, 1, true)
+    GameTooltip:SetText("On: adds the Bags and Goldmaking tool tabs and the price advice under the post hint.", 1, 1, 1, 1, true)
     GameTooltip:Show()
   end)
   f.gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -203,29 +263,19 @@ local function build()
     r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
     r.ago = fs(r, "GameFontDisableSmall", "RIGHT")
     r.ago:SetPoint("TOPRIGHT", r, "TOPRIGHT", -6, -4)
-    r.ago:SetWidth(44)
+    r.ago:SetWordWrap(false) -- as wide as its text on one line: "36m ago" never wraps onto the amount below
     r.name = fs(r, "GameFontHighlightSmall", "LEFT")
     r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 6, -1)
     r.name:SetPoint("RIGHT", r.ago, "LEFT", -4, 0)
     r.name:SetWordWrap(false)
     r.kind = fs(r, "GameFontNormalSmall", "LEFT")
     r.kind:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 6, 0)
+    r.kind:SetWordWrap(false)
     r.amount = fs(r, "GameFontHighlightSmall", "RIGHT")
     r.amount:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -6, 3)
-    r:SetScript("OnClick", function(self)
-      local e = self.e
-      if not e then return end
-      if e.itemID then UI.OpenItem(e.itemID) else UI.OpenPage("activity") end
-    end)
-    r:SetScript("OnEnter", function(self)
-      local e = self.e
-      if not (e and GameTooltip) then return end
-      GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-      local shown = e.link and pcall(GameTooltip.SetHyperlink, GameTooltip, e.link)
-      if not shown then GameTooltip:SetText(e.itemName or "?") end
-      GameTooltip:AddLine("Click to open in the Ledger", 0.7, 0.7, 0.7)
-      GameTooltip:Show()
-    end)
+    r.amount:SetWordWrap(false)
+    r:SetScript("OnClick", rowClick)
+    r:SetScript("OnEnter", rowEnter)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     r:Hide()
     f.rows[i] = r
@@ -235,6 +285,24 @@ local function build()
   f.empty:SetWidth(PANEL_W - 40)
   f.empty:SetWordWrap(true)
   f.empty:SetText("No activity recorded yet")
+
+  -- Goldmaking tool tabs: Scan (Sniper, Plan) and the tool's shopping list under the rows.
+  local bar = CreateFrame("Frame", nil, f)
+  bar:SetHeight(BTN_H)
+  bar:SetPoint("BOTTOMLEFT", inset, "BOTTOMLEFT", 4, 4)
+  bar:SetPoint("BOTTOMRIGHT", inset, "BOTTOMRIGHT", -4, 4)
+  bar:Hide()
+  f.toolBar = bar
+  f.listBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+  f.listBtn:SetSize(110, BTN_H)
+  f.listBtn:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
+  f.listBtn:SetText("Shopping list")
+  f.listBtn:SetScript("OnClick", function() UI.AHPanelPutList() end)
+  f.scanBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+  f.scanBtn:SetSize(80, BTN_H)
+  f.scanBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
+  f.scanBtn:SetText("Scan")
+  f.scanBtn:SetScript("OnClick", function() if AHLedger_SnipeScan then AHLedger_SnipeScan() end end)
 
   -- Bags tab: the narrow bags list (UI/BagsList.lua) in the panel's Blizzard fonts.
   local bags = UI.CreateBagsList(f, { font = "GameFontHighlightSmall", dimFont = "GameFontDisableSmall" })
@@ -250,18 +318,22 @@ local function money(v)
   return RED .. U.CoinsShort(v) .. "|r"
 end
 
-local nameOf = UI.RecordItemName
+-- Recent and Undercut always; Goblinomics adds Bags (with its module) and each Goldmaking tool whose module is on. A
+-- selected tab that goes away falls back to Recent.
+local function tabShown(key, pro)
+  if key == "recent" or key == "undercut" then return true end
+  if not pro then return false end
+  if key == "bags" then return A.Modules.On("bags") end
+  return A.Modules.ToolOn(key)
+end
 
--- Ledger mode has no Bags tab and no price-advice bands; a selected Bags tab falls back to Recent.
--- The Bags module off removes the Bags tab too.
 local function applyMode(f)
   local pro = A.Mode.Pro()
-  local bagsTab = pro and A.Modules.On("bags")
-  if tab == "bags" and not bagsTab then tab = "recent" end
+  if not tabShown(tab, pro) then tab = "recent" end
   f.gob:SetChecked(pro)
   local items = {}
-  for i, b in ipairs(f.tabs) do
-    if i < 3 or bagsTab then items[#items + 1] = { b = b, label = b.text } else b:Hide() end
+  for _, b in ipairs(f.tabs) do
+    if tabShown(b.key, pro) then items[#items + 1] = b.item else b:Hide() end
   end
   f.flow:Set(items)
   local h = f.flow:Fit(f.tabBar:GetWidth() or 0)
@@ -271,7 +343,21 @@ end
 local function render(f)
   f.list:SetShown(tab ~= "bags")
   f.bags.frame:SetShown(tab == "bags")
+  local tool = TOOLS[tab]
+  f.toolBar:SetShown(tool ~= nil)
+  if f.listAbove ~= (tool ~= nil) then -- a tool tab's rows end above its buttons
+    f.listAbove = tool ~= nil
+    if tool then f.list:SetPoint("BOTTOMRIGHT", f.toolBar, "TOPRIGHT", 2, 2)
+    else f.list:SetPoint("BOTTOMRIGHT", f.inset, "BOTTOMRIGHT", -2, 2) end
+  end
   if tab == "bags" then return f.bags:Render() end
+  if tool then
+    local scan = (tab == "snipe" or tab == "plan") and A.Modules.On("sniper")
+    f.scanBtn:SetShown(scan)
+    local st = scan and A.Sniper.Status()
+    f.scanBtn:SetText(st and st.running and (st.total or 0) > 0 and string.format("Scan %d/%d", st.scanned or 0, st.total) or "Scan")
+    f.listBtn:SetEnabled(#f.events > 0 and A.History.CanCreateShoppingList())
+  end
   local now = time()
   -- two-line rows: the theme may compact them (Skin.RowH) but not below two lines of small text
   local h = math.max(S.RowH(ROW_H), 26)
@@ -305,7 +391,7 @@ local function render(f)
       r.amount:SetText(e.amountText or (e.amount and money(e.amount) or (GREY .. "-|r")))
     end
   end
-  f.empty:SetText(tab == "undercut" and "No open auctions recorded" or "No activity recorded yet")
+  f.empty:SetText(tool and tool.empty or tab == "undercut" and "No open auctions recorded" or "No activity recorded yet")
   f.empty:SetShown(#f.events == 0)
 end
 
@@ -414,6 +500,154 @@ local function undercutEvents(db, now, char)
   return out
 end
 
+local function coins(v) return v and U.CoinsShort(math.floor(v + 0.5)) or "?" end
+local function qtyText(n) return (n or 1) > 1 and (GREY .. " x" .. n .. "|r") or "" end
+local function itemName(id) return id and A.Market.NameOf(id) or nil end
+
+-- The window's Goldmaking page (built hidden when needed): the source of the Restock, Crafts and Plan rows.
+local function goldPage()
+  if not UI.sniperPage and UI.GetWindow then UI.GetWindow() end
+  return UI.sniperPage
+end
+
+local function heldOfID(id)
+  if not (C_Item and C_Item.GetItemCount) then return 0 end
+  local ok, n = pcall(C_Item.GetItemCount, id, true)
+  return ok and n or 0
+end
+
+-- Shopping list specs of the shown rows, one per item (the first, best row wins).
+local function rowSpecs(entries)
+  local specs, seen = {}, {}
+  for _, e in ipairs(entries) do
+    for _, s in ipairs(e.specs or { e.spec }) do
+      if s.searchString and not seen[s.searchString] then seen[s.searchString] = true; specs[#specs + 1] = s end
+    end
+  end
+  return specs
+end
+
+-- Goldmaking tool tabs. rows(): the tool's rows, best first; entry(row): one panel row (agoText top right, kindText
+-- and amountText the second line; spec or specs: its shopping list entries; search: the names a click searches,
+-- default its own). list: the tool's Auctionator shopping list; listSpecs(rows): what the list button puts there
+-- (default: the shown rows' specs); replace: the button replaces the list, as the Crafts page does.
+TOOLS = {
+  plan = {
+    list = "Ledger Plan",
+    empty = "Nothing to invest in right now. Scan in Sniper, or check Restock and Crafts.",
+    rows = function()
+      local page = goldPage()
+      if not (page and page.planView) then return {} end
+      page.planView:Refresh()
+      local out = {}
+      for _, a in ipairs(page.planView.rows or {}) do if not a.divider then out[#out + 1] = a end end
+      return out
+    end,
+    entry = function(a)
+      local K = A.Plan.KINDS[a.kind] or { label = tostring(a.kind) }
+      local e = { itemID = a.itemID, link = a.link, itemName = a.itemName, agoText = GREY .. coins(a.gold) .. "|r",
+        kindText = (a.step and (WHITE .. a.step .. ".|r " .. YELLOW) or GREY) .. K.label .. "|r" .. qtyText(a.qty),
+        amountText = money(math.floor((a.profit or 0) + 0.5)) }
+      -- funded buys and restocks go on the list; a craft's row searches its product
+      if a.kind ~= "craft" and a.step and a.itemName then
+        e.spec = { searchString = a.itemName, isExact = true, quantity = a.qty,
+          maxPrice = a.gold and a.qty and a.qty > 0 and math.floor(a.gold / a.qty) or nil }
+      end
+      return e
+    end,
+  },
+  snipe = {
+    list = "Ledger Sniper",
+    empty = "No Sniper hits. Scan searches your Sniper items, one search per click.",
+    rows = function() return A.Sniper.BuyList().rows end,
+    entry = function(h)
+      local name = itemName(h.itemID)
+      return { itemID = h.itemID, link = h.link, itemName = name, agoText = GREY .. coins(h.unitPrice) .. "|r",
+        kindText = (h.inBudget == false and GREY or GREEN) .. "Buy|r" .. qtyText(h.qty)
+          .. (h.pctOfValue and string.format("%s  %d%% of value|r", GREY, math.floor(h.pctOfValue * 100 + 0.5)) or ""),
+        amountText = money(math.floor((h.estProfit or 0) + 0.5)),
+        spec = name and { searchString = name, isExact = true, maxPrice = h.unitPrice, quantity = h.qty } or nil }
+    end,
+  },
+  restock = {
+    list = A.Restock.LIST_NAME,
+    empty = "Nothing to restock: the items you sell are in stock.",
+    rows = function() local page = goldPage(); return page and page:Candidates() or {} end,
+    entry = function(c)
+      return { itemID = c.itemID, link = c.link, itemName = c.itemName, agoText = GREY .. "max " .. coins(c.target) .. "|r",
+        kindText = YELLOW .. "Restock|r" .. qtyText(c.need), amountText = money(math.floor((c.profit or 0) * (c.need or 1) + 0.5)),
+        spec = A.Restock.Spec(c) }
+    end,
+  },
+  crafts = {
+    list = A.Crafting.LIST_NAME,
+    replace = true,
+    empty = "No crafts: open a profession window to read its recipes.",
+    rows = function() local page = goldPage(); return page and page:CraftRows() or {} end,
+    entry = function(r)
+      local Cr = A.Crafting
+      local mats = {}
+      for _, m in ipairs(r.recipe and r.recipe.r or {}) do mats[#mats + 1] = itemName(m[1]) end
+      local specs = r.recipe and Cr.ShoppingSpecs(Cr.Missing({ { profit = 1, recipe = r.recipe } }, Cr.Batch(UI.Settings()), heldOfID), itemName)
+      return { itemID = r.itemID, itemName = r.itemName, agoText = GREY .. coins(r.cost) .. "|r",
+        kindText = ORANGE .. "Craft|r" .. ((r.canCraft or 0) > 0 and (GREY .. " can make " .. r.canCraft .. "|r") or ""),
+        amountText = money(math.floor((r.profit or 0) + 0.5)), search = #mats > 0 and mats or nil, specs = specs }
+    end,
+    listSpecs = function(rows)
+      local Cr = A.Crafting
+      return (Cr.ShoppingSpecs(Cr.Missing(rows, Cr.Batch(UI.Settings()), heldOfID), itemName))
+    end,
+  },
+  de = {
+    list = A.DEDeals.LIST_NAME,
+    empty = "No items in the price data sell under their disenchant value.",
+    rows = function() return (A.DEDeals.Compute({})) end,
+    entry = function(r)
+      return { itemID = r.itemID, link = r.link, itemName = r.itemName, agoText = GREY .. coins(r.price) .. "|r",
+        kindText = PURPLE .. "Disenchant|r" .. GREY .. " for " .. coins(r.de) .. "|r",
+        amountText = money(math.floor((r.profit or 0) + 0.5)), spec = A.DEDeals.Spec(r) }
+    end,
+  },
+  vendor = {
+    list = A.VendorDeals.LIST_NAME,
+    empty = "No items in the price data sell under the vendor price.",
+    rows = function() return (A.VendorDeals.Compute({})) end,
+    entry = function(r)
+      local under = r.kind == "under"
+      return { itemID = r.itemID, link = r.link, itemName = r.itemName, agoText = GREY .. coins(r.price) .. "|r",
+        kindText = under and (GREEN .. "Vendor|r" .. GREY .. " pays " .. coins(r.vendor) .. "|r") or (ORANGE .. "Use, then vendor|r"),
+        amountText = money(math.floor((r.profit or 0) + 0.5)), spec = under and A.VendorDeals.Spec(r) or nil }
+    end,
+    listSpecs = function(rows) return A.VendorDeals.Specs(rows) end,
+  },
+}
+
+local function toolEvents(f, tool)
+  local ok, rows = pcall(tool.rows)
+  if not ok then
+    UI.LogOnce("ahpanel-" .. tab, "AH panel " .. tab .. " rows: " .. tostring(rows))
+    rows = {}
+  end
+  local out = {}
+  for i = 1, math.min(#rows, MAX_ROWS) do out[i] = tool.entry(rows[i]) end
+  f.toolRows = rows
+  return out
+end
+
+-- The shown tool tab's rows onto its Auctionator shopping list (its list button).
+function UI.AHPanelPutList()
+  local f, tool = panel, TOOLS[tab]
+  if not (f and tool) then return end
+  local H = A.History
+  if not H.CanCreateShoppingList() then return A.Print("Auctionator shopping lists are not available") end
+  local specs = tool.listSpecs and tool.listSpecs(f.toolRows or {}) or rowSpecs(f.events)
+  if #specs == 0 then return A.Print("nothing to put on the shopping list \"" .. tool.list .. "\"") end
+  local n, err
+  if tool.replace then n, err = H.CreateShoppingList(tool.list, specs) else n, err = H.UpdateShoppingList(tool.list, specs) end
+  if not n then return A.Print("shopping list not saved: " .. tostring(err)) end
+  A.Print(string.format("%d %s on the Auctionator shopping list \"%s\"", n, n == 1 and "item" or "items", tool.list))
+end
+
 function UI.RefreshAHPanel()
   local f = panel
   if not (f and f:IsShown() and A.DB.ready) then return end
@@ -431,15 +665,44 @@ function UI.RefreshAHPanel()
     b.label:SetText((b.key == tab and "|cffffffff" or "|cffffd100") .. b.text .. "|r")
   end
   if tab == "undercut" then f.events = undercutEvents(db, now, char)
-  elseif tab == "recent" then f.events = Q.Activity(db, "all", char, now, extra, MAX_ROWS) end
+  elseif tab == "recent" then f.events = Q.Activity(db, "all", char, now, extra, MAX_ROWS)
+  elseif TOOLS[tab] then f.events = toolEvents(f, TOOLS[tab]) end
   render(f)
+end
+
+-- Ledger button on the AH window's right edge while the panel is closed with its X: shows it again.
+local reopen
+local function placeReopen(ah, show)
+  if not show then
+    if reopen then reopen:Hide() end
+    return
+  end
+  if not reopen then
+    reopen = CreateFrame("Button", nil, UIParent, "UIPanelButtonTemplate")
+    reopen:SetSize(64, BTN_H)
+    reopen:SetText("Ledger")
+    reopen:SetScript("OnClick", function() UI.ShowAHPanel() end)
+    reopen:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText("Show the Ledger panel", 1, 1, 1)
+      GameTooltip:Show()
+    end)
+    reopen:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  end
+  reopen:SetScale(A.Settings.Scale(UI.Settings()))
+  reopen:SetFrameStrata(ah:GetFrameStrata())
+  reopen:ClearAllPoints()
+  reopen:SetPoint("TOPLEFT", ah, "TOPRIGHT", 2, -28)
+  reopen:Show()
 end
 
 -- Show or hide to match the AH window, the setting and the X.
 function UI.UpdateAHPanel()
   local ah = ahFrame()
-  local want = ah ~= nil and ah:IsShown() and not dismissed and A.Modules.On("ahpanel")
-  if not want then
+  local on = ah ~= nil and ah:IsShown() and A.Modules.On("ahpanel")
+  placeReopen(ah, on and dismissed)
+  if not (on and not dismissed) then
     if panel then panel:Hide() end
     return
   end
@@ -467,6 +730,15 @@ function UI.UpdateAHPanel()
   panel:Show()
   placeOpenTab(panel, ah)
   UI.RefreshAHPanel()
+end
+
+-- Back after its X (the edge button, /ahl panel). false while the AH window is closed.
+function UI.ShowAHPanel()
+  local ah = ahFrame()
+  if not (ah and ah:IsShown()) then return false end
+  dismissed = false
+  UI.UpdateAHPanel()
+  return panel ~= nil and panel:IsShown()
 end
 
 function UI.ApplyAHPanelScale()
@@ -535,6 +807,7 @@ A.OnReady(function()
   end
   A.Events.Register("GET_ITEM_INFO_RECEIVED", throttled)
   A.Data.Subscribe(throttled)
+  A.Sniper.OnUpdate(function() if tab == "snipe" or tab == "plan" then throttled() end end)
 end)
 
 -- The module switched: the panel hides or shows at once, and its Bags tab follows Bags.
