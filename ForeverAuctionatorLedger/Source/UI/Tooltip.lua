@@ -1,5 +1,7 @@
--- Item tooltip block: "Ledger" header plus lines of market data and our own
--- trade stats. Each line is Always / Shift / Off (settings.tooltip.lines).
+-- Item tooltips. Two parts: "Last sold" / "Last bought" double lines right under
+-- Auctionator's own price lines (settings.tooltip.lastTrades), then the "Ledger"
+-- block with lines of market data and our own trade stats. Each Ledger line is
+-- Always / Shift / Off (settings.tooltip.lines).
 -- Line building and the sparkline are pure (tested offline); hooks at the bottom.
 -- Idea and the post-call hook follow Auctionator Price History & Trends
 -- (Apache-2.0, Anahkas); no code is copied.
@@ -11,24 +13,26 @@ A.Tooltip = T
 
 T.LINES = {
   { key = "trendVol", label = "Trend and volume", def = "always" },
-  { key = "rate", label = "Success rate and last sold", def = "always" },
+  { key = "rate", label = "Success rate", def = "always" },
   { key = "market", label = "Market value, volatility, daily volume (14 days)", def = "shift" },
+  { key = "exact", label = "Price from another version (random-suffix gear)", def = "always" },
   { key = "sparks", label = "Price and volume sparklines", def = "shift" },
   { key = "sold", label = "Sales: units, gold, avg, min-max", def = "shift" },
   { key = "failed", label = "Expired, cancelled, deposits lost", def = "shift" },
-  { key = "bought", label = "Purchases: units, avg, last", def = "shift" },
+  { key = "bought", label = "Purchases: units, avg", def = "shift" },
   { key = "net", label = "Net per unit", def = "shift" },
   { key = "paid", label = "Paid and profit per unit", def = "shift" },
   { key = "flips", label = "Flips: count, average ROI and hold time", def = "shift" },
   { key = "postHint", label = "Post price hint (90 days)", def = "shift" },
   { key = "owned", label = "Owned by your characters", def = "shift" },
   { key = "destroy", label = "Destroy value: disenchant, mill, prospect", def = "shift" },
-  { key = "verdict", label = "Auction or vendor verdict (after cut and deposit risk)", def = "shift" },
+  { key = "verdict", label = "Sell verdict: AH, vendor or disenchant (after cut and deposit risk)", def = "shift" },
+  { key = "convert", label = "Convert first: worth more as another item (a recipe made of just this)", def = "shift" },
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
 
-local C_GOLD, C_GREY = "|cffffd100", "|cff9d9d9d"
+local C_GOLD, C_GREY, C_WHITE = "|cffffd100", "|cff9d9d9d", "|cffffffff"
 local C_BRAND = "|cff66ccff" -- the addon's blue (same as its chat prefix), for the tooltip header
 local C_UP, C_DOWN, C_LOW, C_END = "|cff20ff20", "|cffff3030", "|cffff9919", "|r"
 
@@ -37,7 +41,8 @@ local C_UP, C_DOWN, C_LOW, C_END = "|cff20ff20", "|cffff3030", "|cffff9919", "|r
 function T.Defaults()
   local lines = {}
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
-  return { enabled = true, show = "shift", period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lines = lines }
+  return { show = "shift", period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lastTrades = true,
+    lines = lines }
 end
 
 local function validMode(m)
@@ -51,8 +56,8 @@ function T.Config(settings)
   local d = T.Defaults()
   local c = settings.tooltip
   if type(c) ~= "table" then c = {}; settings.tooltip = c end
-  if type(c.enabled) ~= "boolean" then c.enabled = d.enabled end
   if type(c.hint) ~= "boolean" then c.hint = d.hint end
+  if type(c.lastTrades) ~= "boolean" then c.lastTrades = d.lastTrades end
   if c.show ~= "always" and c.show ~= "shift" then c.show = d.show end
   local okPeriod = false
   for _, p in ipairs(IS.PERIODS) do if p.key == c.period then okPeriod = true end end
@@ -137,7 +142,7 @@ function builders.trendVol(S, Mk, cfg, now)
   return join(parts)
 end
 
-function builders.rate(S, Mk, cfg, now)
+function builders.rate(S)
   local parts = {}
   if S.sellChance then
     parts[#parts + 1] = string.format("%sSell chance%s %d%% in %dd%s", C_GREY, C_END, U.Round(S.sellChance * 100),
@@ -147,10 +152,6 @@ function builders.rate(S, Mk, cfg, now)
       S.soldQty, S.soldQty + S.lostQty)
   end
   if S.stop then parts[#parts + 1] = C_DOWN .. "Stop posting" .. C_END .. " " .. C_GREY .. "(" .. S.stop .. ")" .. C_END end
-  if S.lastSoldT then
-    parts[#parts + 1] = string.format("%sLast sold%s %s ago at %s", C_GREY, C_END, ago(now, S.lastSoldT),
-      money(S.lastSoldUnit))
-  end
   return join(parts)
 end
 
@@ -171,6 +172,16 @@ function T.MarketText(v)
 end
 
 function builders.market(S) return T.MarketText(S.value) end
+
+-- "~ Price from another version" when Auctionator has no data for this exact link (S.exact == false,
+-- History.IsExact); unknown (nil) and exact show nothing.
+T.EXACT_TEXT = "~ Price from another version"
+function T.ExactText(exact)
+  if exact ~= false then return nil end
+  return C_LOW .. T.EXACT_TEXT .. C_END .. " " .. C_GREY .. "(no Auctionator data for this suffix)" .. C_END
+end
+
+function builders.exact(S) return T.ExactText(S.exact) end
 
 function builders.sparks(S, Mk)
   if not Mk or not Mk.enough then return nil end
@@ -204,14 +215,10 @@ function builders.failed(S)
   return join(parts)
 end
 
-function builders.bought(S, Mk, cfg, now)
+function builders.bought(S)
   if S.boughtQty <= 0 then return nil end
-  local v = string.format("%sBought%s %d for %s   %sAvg%s %s", C_GREY, C_END, S.boughtQty, money(S.spent), C_GREY,
+  return string.format("%sBought%s %d for %s   %sAvg%s %s", C_GREY, C_END, S.boughtQty, money(S.spent), C_GREY,
     C_END, money(S.avgBuy))
-  if S.lastBoughtT then
-    v = v .. string.format("   %sLast%s %s ago at %s", C_GREY, C_END, ago(now, S.lastBoughtT), money(S.lastBoughtUnit))
-  end
-  return v
 end
 
 function builders.net(S)
@@ -306,18 +313,32 @@ end
 
 function builders.destroy(S) return T.DestroyText(S.destroy) end
 
--- "AH +12s over vendor" or "Vendor it (AH -3s after cut and deposit risk)". v = Verdict.Compute result.
+-- "AH +12s over vendor", "Vendor it (AH -3s after cut and deposit risk)", "Disenchant +5s over AH".
+-- v = Verdict.Compute result; nil without a runner-up (nothing to compare).
+local VS = { ah = "AH", vendor = "vendor", de = "disenchant" }
 function T.VerdictText(v)
-  if not v then return nil end
-  if v.ah then
-    return string.format("%sAH%s %s+%s%s over vendor", C_GREY, C_END, C_UP, money(v.diff), C_END)
+  if not (v and v.runner) then return nil end
+  local m = money(v.margin)
+  if v.best == "vendor" then
+    if v.runner == "ah" then
+      return string.format("%sVendor it%s %s(AH %s%s after cut and deposit risk)%s", C_LOW, C_END, C_GREY,
+        v.margin > 0 and "-" or "", m, C_END)
+    end
+    return string.format("%sVendor it%s %s(+%s over disenchant)%s", C_LOW, C_END, C_GREY, m, C_END)
   end
-  local d = -v.diff
-  return string.format("%sVendor it%s %s(AH %s%s%s after cut and deposit risk)%s", C_LOW, C_END, C_GREY,
-    d > 0 and "-" or "", money(math.abs(d)), "", C_END)
+  return string.format("%s%s%s %s+%s%s over %s", C_GREY, v.best == "ah" and "AH" or "Disenchant", C_END, C_UP, m, C_END, VS[v.runner])
 end
 
 function builders.verdict(S) return T.VerdictText(S.verdict) end
+
+-- "Worth more as Linen Bolt (+12s each after the cut)"; v = Convert.Verdict result, nil when none.
+function T.ConvertText(v)
+  if not v then return nil end
+  local name = (A.Market.NameOf and A.Market.NameOf(v.outputID)) or v.name or ("item " .. v.outputID)
+  return string.format("Worth more as %s %s(%s+%s%s each after the cut)%s", name, C_GREY, C_UP, money(v.gain), C_GREY, C_END)
+end
+
+function builders.convert(S) return T.ConvertText(S.convert) end
 
 -- Is a line with this mode shown while shift is (not) held?
 function T.Visible(mode, shift)
@@ -346,7 +367,7 @@ function T.BuildLines(S, Mk, cfg, shift, now)
 end
 
 -- Output of the stats for an item in the shape the tooltip needs.
--- item = { itemID, name }, dbKey for the market side (nil = no market data).
+-- item = { itemID, name, link, flags (SellAdvisor.TooltipFlags) }, dbKey for the market side (nil = no market data).
 function T.Gather(item, dbKey, cfg, now)
   now = now or time()
   local S = IS.Stats(A.DB.Get(), item, cfg.period, now)
@@ -362,9 +383,9 @@ function T.Gather(item, dbKey, cfg, now)
     local key = dbKey or (item.itemID and tostring(item.itemID))
     if key then extra.value = A.Market.ValueOf(key, now) end
   end
-  if cfg.lines.verdict ~= "off" then
-    extra.verdict = IS.Verdict(A.DB.Get(), item, S, dbKey or (item.itemID and tostring(item.itemID)), now)
-  end
+  if cfg.lines.exact ~= "off" and A.History then extra.exact = A.History.IsExact(item.link or item.itemID) end
+  if cfg.lines.verdict ~= "off" then extra.verdict = A.SellAdvisor.ForItem(item, now) end
+  if cfg.lines.convert ~= "off" and A.Convert then extra.convert = A.Convert.ForItem(item.itemID, now) end
   if next(extra) then S = setmetatable(extra, { __index = S }) end
   return S, Mk
 end
@@ -373,13 +394,12 @@ end
 function T.Sample(now)
   local S = { soldQty = 12, gross = 1440000, cut = 72000, expired = 3, cancelled = 1, lostQty = 4, depositLost = 1800,
     boughtQty = 5, spent = 400000, avgSell = 120000, minSell = 100000, maxSell = 140000, avgBuy = 80000,
-    rate = 0.75, perDay = 1.7, lastSoldT = now - 7200, lastSoldUnit = 125000, lastBoughtT = now - 3 * 86400,
-    lastBoughtUnit = 78000, netPerUnit = 34000, cost = 80000, costSource = "purchases",
+    rate = 0.75, perDay = 1.7, netPerUnit = 34000, cost = 80000, costSource = "purchases",
     profitPerUnit = 34000, profitPct = 42.5, hasTrades = true,
     flips = { flips = 4, qty = 9, profit = 150000, roi = 18.4, avgROI = 17.6, avgHold = 2 * 86400 },
     destroy = { de = 40000, yield = { kind = "prospect", perUnit = 70000, batch = 5, verify = true } },
     owned = { total = 14, chars = { { char = "Aldric-Realm", total = 6 }, { char = "Brynna-Realm", total = 8 } } },
-    verdict = { ah = true, diff = 1200, ahNet = 51200, vendor = 50000 },
+    verdict = { best = "ah", net = 51200, runner = "vendor", runnerNet = 50000, margin = 1200 },
     value = { value = 118000, source = "median", days = 12, volatility = 6.4, volume = 340 },
     hint = { price = 125000, low = 100000, high = 140000, n = 12, hours = 6, atOrBelow = { rate = 0.9, units = 20 }, above = { rate = 0.4, units = 10 } } }
   local Mk = { enough = true, n = 7, pct = 12.3, dir = "up", prices = { 100, 104, 103, 109, 111, 108, 115 },
@@ -399,55 +419,125 @@ function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
   return true
 end
 
+-- Rows for the last sold / last bought lines: { text = "Last sold 2h", price = unit copper }, sold first.
+-- last = ItemStats.LastTrades result or nil.
+function T.LastTradeLines(last, now)
+  local out = {}
+  if not last then return out end
+  local function add(word, t, price)
+    if not t then return end
+    out[#out + 1] = { text = word .. " " .. ago(now, t), price = price }
+  end
+  add("Last sold", last.soldT, last.soldUnit)
+  add("Last bought", last.boughtT, last.boughtUnit)
+  return out
+end
+
 -- ## Hooks (game only) --------------------------------------------------------
 
-local done = setmetatable({}, { __mode = "k" })
+local done = setmetatable({}, { __mode = "k" }) -- tooltips that got the Ledger block
+local lastDone = setmetatable({}, { __mode = "k" }) -- tooltips that got the last sold / bought lines
 local hooked = setmetatable({}, { __mode = "k" })
 
 local function readable(v)
   return not issecretvalue or not issecretvalue(v)
 end
 
-local function process(tooltip, data)
-  if not A.DB.ready then return end
-  local cfg = T.Config()
-  if not cfg.enabled then return end
-  if tooltip.IsForbidden and tooltip:IsForbidden() then return end
-  if done[tooltip] then return end
-  if cfg.show == "shift" and not (IsShiftKeyDown and IsShiftKeyDown()) then return end
+-- { itemID, name, link } of the item a tooltip shows, or nil. data: the tooltip data when the caller has it.
+local function identify(tooltip, data)
   local id, link = data and data.id, data and data.hyperlink
   if not link and tooltip.GetItem then
     local _, l = tooltip:GetItem()
     link = l
   end
-  if not readable(id) or not readable(link) then return end
+  if not readable(id) or not readable(link) then return nil end
   if type(link) ~= "string" then link = nil end
   if type(id) ~= "number" then id = link and U.ItemIDFromLink(link) or nil end
-  if not id and not link then return end
+  if not id and not link then return nil end
   local name = link and U.NameFromLink(link)
   if not name and id and C_Item and C_Item.GetItemNameByID then name = C_Item.GetItemNameByID(id) end
-  local dbKey = A.History and A.History.DBKeyForItem(link or id)
-  local shift = IsShiftKeyDown and IsShiftKeyDown() or false
-  local now = time()
-  local S, Mk = T.Gather({ itemID = id, name = name, link = link }, dbKey, cfg, now)
-  if T.AddBlock(tooltip, S, Mk, cfg, shift, now) then
-    done[tooltip] = true
-    if tooltip.Show then tooltip:Show() end
-  end
-end
-
-local function safeProcess(tooltip, data)
-  local ok, err = pcall(process, tooltip, data)
-  if not ok and A.debug then print("|cffff5555AHLedger tooltip error:|r " .. tostring(err)) end
+  return { itemID = id, name = name, link = link }
 end
 
 local function trackLifecycle(tooltip)
   if hooked[tooltip] or not tooltip.HookScript then return end
   hooked[tooltip] = true
-  pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil end)
+  pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil; lastDone[self] = nil end)
+end
+
+-- Money as Auctionator writes its own price lines (coin icons, padded to line up).
+local function priceText(copper)
+  local fmt = Auctionator and Auctionator.Utilities and Auctionator.Utilities.CreatePaddedMoneyString
+  return fmt and fmt(copper) or U.Coins(copper, true)
+end
+
+-- Last sold / last bought, once per tooltip. The left text keeps AddDoubleLine's default colour, which is
+-- what Auctionator's own lines use; the price is white like theirs. Returns true when a line was added.
+local function addLastTrades(tooltip, item, cfg)
+  if lastDone[tooltip] or not cfg.lastTrades then return false end
+  lastDone[tooltip] = true
+  local now = time()
+  local rows = T.LastTradeLines(IS.LastTrades(A.DB.Get(), item, now), now)
+  for _, row in ipairs(rows) do
+    tooltip:AddDoubleLine(row.text, C_WHITE .. priceText(row.price) .. C_END)
+  end
+  return #rows > 0
+end
+
+local function process(tooltip, data)
+  if not A.DB.ready then return end
+  if not A.Modules.On("tooltip") then return end
+  local cfg = T.Config()
+  if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+  local item = identify(tooltip, data)
+  if not item then return end
+  local now = time()
+  -- Auctionator's hook normally added the last sold / bought lines already; this covers the items it
+  -- does not price (and a missing Auctionator).
+  local added = addLastTrades(tooltip, item, cfg)
+  local shift = IsShiftKeyDown and IsShiftKeyDown() or false
+  if not done[tooltip] and (cfg.show ~= "shift" or shift) then
+    local dbKey = A.History and A.History.DBKeyForItem(item.link or item.itemID)
+    item.flags = A.SellAdvisor.TooltipFlags(data)
+    local S, Mk = T.Gather(item, dbKey, cfg, now)
+    if T.AddBlock(tooltip, S, Mk, cfg, shift, now) then
+      done[tooltip] = true
+      added = true
+    end
+  end
+  if added and tooltip.Show then tooltip:Show() end
+end
+
+-- Right after Auctionator wrote its Auction line (AddAuctionTip).
+local function onAuctionTip(tooltip)
+  if not A.DB.ready or lastDone[tooltip] or not A.Modules.On("tooltip") then return end
+  if tooltip.IsForbidden and tooltip:IsForbidden() then return end
+  trackLifecycle(tooltip)
+  local item = identify(tooltip)
+  if item then addLastTrades(tooltip, item, T.Config()) end
+end
+
+local function guarded(fn)
+  return function(...)
+    local ok, err = pcall(fn, ...)
+    if not ok then A.Debug("tooltip error: " .. tostring(err)) end
+  end
+end
+
+local safeProcess, safeAuctionTip = guarded(process), guarded(onAuctionTip)
+
+-- Auctionator registers its own item post call at load (it is a dependency), so its price lines are
+-- on the tooltip before ours runs; hooking AddAuctionTip puts ours between its Auction line and the
+-- lines other addons add after it.
+local function hookAuctionator()
+  local tip = Auctionator and Auctionator.Tooltip
+  if type(tip) == "table" and type(tip.AddAuctionTip) == "function" then
+    hooksecurefunc(tip, "AddAuctionTip", safeAuctionTip)
+  end
 end
 
 function T.Install()
+  pcall(hookAuctionator)
   local ok = pcall(function()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
       TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
@@ -473,8 +563,7 @@ end
 local function onModifier(_, key)
   if not A.DB.ready or not GameTooltip or not GameTooltip.IsShown or not GameTooltip:IsShown() then return end
   if key and key ~= "LSHIFT" and key ~= "RSHIFT" then return end
-  local cfg = T.Config()
-  if not cfg.enabled then return end
+  if not A.Modules.On("tooltip") then return end
   local isItem = false
   pcall(function() isItem = GameTooltip.GetItem and GameTooltip:GetItem() ~= nil end)
   if not isItem then return end

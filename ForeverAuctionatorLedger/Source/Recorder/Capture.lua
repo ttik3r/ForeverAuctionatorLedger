@@ -1,4 +1,4 @@
--- Extra capture (unverified on Forever, so every call is guarded): loot items, play sessions, crafts and the
+-- Extra capture (unverified on Forever, so every call is guarded): loot items, play sessions, crafts, AH visits and the
 -- own-auction snapshot. Pure logic lives in Ledger/Capture.lua. Nothing here may raise: A.Events pcalls handlers
 -- and every Blizzard function goes through safe().
 local A = AHLedger
@@ -75,8 +75,11 @@ local function onZone()
   touch()
 end
 
+local visit -- the open AH visit (Ledger/Capture.lua AHVisits)
+
 local function onLogout()
   if db() and session then A.Sessions.Stop(session, time()) end
+  if visit then A.AHVisits.Close(visit, time()); visit = nil end
 end
 
 local function onTimePlayed(_, total, level)
@@ -239,6 +242,18 @@ local function onOwnedUpdated()
   if type(owned) == "table" then A.Owned.Store(d, U.Char(), owned, time()) end
 end
 
+-- ## AH visits ----------------------------------------------------------------------------------
+
+local function onAHShow()
+  local d = db()
+  if not d or (visit and not visit.stop) then return end
+  visit = A.AHVisits.Open(d, U.Char(), time(), U.House(), U.AH())
+end
+
+local function onAHClosed()
+  if visit then A.AHVisits.Close(visit, time()); visit = nil end
+end
+
 -- ## Events -------------------------------------------------------------------------------------
 
 A.Events.Register("PLAYER_ENTERING_WORLD", onEnterWorld)
@@ -257,12 +272,15 @@ A.Events.Register("UNIT_SPELLCAST_SENT", onCastStart)
 A.Events.Register("UNIT_SPELLCAST_SUCCEEDED", onCastSucceeded)
 A.Events.Register("BAG_UPDATE_DELAYED", onBagsSettled)
 A.Events.Register("OWNED_AUCTIONS_UPDATED", onOwnedUpdated)
+A.Events.Register("AUCTION_HOUSE_SHOW", onAHShow)
+A.Events.Register("AUCTION_HOUSE_CLOSED", onAHClosed)
 
 A.OnReady(function()
   local d = db()
-  if d then A.Loot.Prune(d, time()) end
+  if d then A.Loot.Prune(d, time()); A.AHVisits.CloseStale(d) end
 end)
 
 -- test hooks
-function R.Reset() session, playedAsked, playedFrames, slots, before, pendingDiff, tradeSkillOpen = nil, nil, nil, {}, nil, nil, false end
+function R.Reset() session, playedAsked, playedFrames, slots, before, pendingDiff, tradeSkillOpen, visit = nil, nil, nil, {}, nil, nil, false, nil end
 function R.Session() return session end
+function R.Visit() return visit end

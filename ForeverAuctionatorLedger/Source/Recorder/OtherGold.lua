@@ -376,9 +376,11 @@ local function onRestriction(_, restrictionType, state)
   if on ~= nil then R.SetRestricted(on) end
 end
 
-local function onActionForbidden(_, addon, func)
+-- ADDON_ACTION_FORBIDDEN / ADDON_ACTION_BLOCKED(addon, func): a protected call refused for our addon. BLOCKED is the
+-- one behind "Interface action failed because of an AddOn"; the log names the function.
+local function onActionRefused(event, addon, func)
   if not A.Util.Readable(addon) or addon ~= A.name then return end
-  A.Util.DebugLog("forbidden-" .. tostring(func), "ADDON_ACTION_FORBIDDEN: " .. tostring(func) .. " was blocked for " .. tostring(addon))
+  A.Util.DebugLog(event .. "-" .. tostring(func), event .. ": " .. tostring(func) .. " was blocked for " .. tostring(addon))
 end
 
 function R.InstallHooks()
@@ -413,7 +415,8 @@ A.Events.Register("PLAYER_MONEY", onPlayerMoney)
 A.Events.Register("PLAYER_LOGIN", function() lastMoney = safe(GetMoney) end)
 A.Events.Register("CHAT_MSG_MONEY", onChatMoney)
 A.Events.Register("ADDON_RESTRICTION_STATE_CHANGED", onRestriction)
-A.Events.Register("ADDON_ACTION_FORBIDDEN", onActionForbidden)
+A.Events.Register("ADDON_ACTION_FORBIDDEN", onActionRefused)
+A.Events.Register("ADDON_ACTION_BLOCKED", onActionRefused)
 A.Events.Register("LOOT_OPENED", onLootOpened)
 A.Events.Register("LOOT_SLOT_CLEARED", onLootSlotCleared)
 A.Events.Register("CONFIRM_TALENT_WIPE", onTalentWipe)

@@ -1,43 +1,105 @@
--- Auction-or-vendor verdict for the item tooltip (AHL-5). Pure: every input is passed in, so it runs
--- offline in tests. AH proceeds per unit = market x (1 - cut) - deposit x (1 - sell chance); the
--- verdict compares that with the vendor price. The deposit is the recorded one for the item when known,
--- else the Forever formula; the sell chance is the item's own sale rate, else a prior.
+-- Sell verdict (AHL-5, AHL-63): the best way to get rid of an item, post it on the AH, sell it to a
+-- vendor or disenchant it, in net copper per unit. Pure: every input is passed in, so it runs offline
+-- in tests (Ledger/SellAdvisor.lua gathers the inputs for the tooltip and the bag list).
+--   AH net     = market - floor(market x cut) - round(deposit x (1 - sell chance))
+--   Vendor net = the vendor price
+--   DE net     = the disenchant value (gross material prices) after the cut of the AH the mats sell on,
+--                floor(de x (1 - cut)) as DEDeals.Value; a candidate only when a character is known to disenchant
+-- Deposit: your own, learned from your newest posting of the item, else the Forever formula from the
+-- vendor price. Sell chance: your own (SellChance), else V.PRIOR. Equal nets: vendor, then AH, then DE.
 local A = AHLedger
 local V = {}
 A.Verdict = V
 
-V.DEPOSIT_RATE = 0.05 -- of the vendor price, per 2 hours, at the faction AH
+-- Deposit per unit as a share of the vendor price per 2 hours (docs/research-next.md): 5% at the
+-- faction AH, 25% at Blackwater.
+V.DEPOSIT_RATE = { faction = 0.05, blackwater = 0.25 }
 V.DURATION_MULT = { [1] = 1, [2] = 4, [3] = 12 } -- 2 h, 8 h, 24 h
+V.DURATION_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 V.DEFAULT_DURATION = 3
-V.PRIOR = 0.5 -- sell chance for an item without enough posted units of its own
-V.MIN_SAMPLES = 3 -- units sold + lost needed before the item's own rate is trusted
+V.PRIOR = 0.5 -- sell chance for an item you have not posted
+local TIE = { "vendor", "ah", "de" } -- equal nets: the instant, risk-free way first
 
--- Estimated deposit per unit (copper, at least 1) from the vendor price and a duration index (1/2/3).
-function V.FormulaDeposit(vendor, duration)
+local function rate(ah) return V.DEPOSIT_RATE[ah] or V.DEPOSIT_RATE.faction end
+local function mult(duration) return V.DURATION_MULT[duration] or V.DURATION_MULT[V.DEFAULT_DURATION] end
+
+-- Estimated deposit per unit (copper, at least 1) from the vendor price, a duration index (1/2/3) and
+-- the AH kind (nil = faction).
+function V.FormulaDeposit(vendor, duration, ah)
   if type(vendor) ~= "number" or vendor <= 0 then return nil end
-  local mult = V.DURATION_MULT[duration] or V.DURATION_MULT[V.DEFAULT_DURATION]
-  return math.max(1, math.floor(vendor * V.DEPOSIT_RATE * mult))
+  return math.max(1, math.floor(vendor * rate(ah) * mult(duration)))
 end
 
--- inp: { market, vendor (per unit, copper), deposit (recorded, per unit) | nil, duration (index, for the
--- formula) | nil, rate, samples (units sold + lost), cut (fraction; default the home AH's) }.
--- Returns nil without a market value or vendor price, else { ahNet, vendor, diff, deposit, depositSource,
--- chance, chanceSource, lossExpected, ah = true when the AH wins }.
-function V.Compute(inp)
-  local market, vendor = inp.market, inp.vendor
-  if type(market) ~= "number" or market <= 0 or type(vendor) ~= "number" or vendor <= 0 then return nil end
-  local cut = inp.cut or A.Util.Cut("faction")
-  local deposit, dsrc = inp.deposit, "recorded"
-  if type(deposit) ~= "number" or deposit < 0 then
-    deposit, dsrc = V.FormulaDeposit(vendor, inp.duration), "formula"
+-- Newest own posting of each item with a deposit: { [itemID] = { base, duration } }, base = deposit per
+-- unit normalised to a 2 h faction post. postings: any array or map of posting records.
+function V.LearnedDeposits(postings)
+  local out, at = {}, {}
+  for _, p in pairs(postings or {}) do
+    local m = V.DURATION_MULT[p.duration]
+    if p.itemID and m and (p.deposit or 0) > 0 and (p.qty or 0) > 0 and (p.t or 0) >= (at[p.itemID] or -1) then
+      out[p.itemID] = { base = p.deposit / p.qty / m / (rate(p.ah) / V.DEPOSIT_RATE.faction), duration = p.duration }
+      at[p.itemID] = p.t or 0
+    end
   end
+  return out
+end
+
+-- Deposit per unit for a post of `duration` at `ah`: the learned one ({ base }) scaled, else the
+-- formula. Returns copper, source ("recorded" | "formula"), or nil without either.
+function V.Deposit(learned, vendor, duration, ah)
+  if learned and learned.base then return learned.base * mult(duration) * rate(ah) / V.DEPOSIT_RATE.faction, "recorded" end
+  local f = V.FormulaDeposit(vendor, duration, ah)
+  if f then return f, "formula" end
+  return nil
+end
+
+-- Expected net per unit of one posting at `price` (Ledger/PriceCurve.lua, AHL-79): it sells within the
+-- duration with `chance` and nets the price after the cut, or it does not and loses the deposit:
+--   chance x (price - floor(price x cut)) - (1 - chance) x deposit
+-- Unlike the AH net of Compute, an unsold unit earns nothing here (Compute assumes it sells after relists).
+-- cut: fraction (default the faction AH's); deposit: per unit (nil = 0). Returns net, cut copper.
+function V.PostingNet(price, chance, deposit, cut)
+  local c = math.floor(price * (cut or A.Util.Cut("faction")))
+  return chance * (price - c) - (1 - chance) * (deposit or 0), c
+end
+
+-- inp: { market, vendor, de (per unit, copper), canDE (true = DE is a candidate), deposit (per unit) | nil
+-- (nil: the formula from vendor and duration), depositSource, duration (index), ah, chance (0-1) | nil
+-- (nil: the prior), cut (fraction; default the faction AH's) }. Returns nil when no way applies, else
+-- { best ("ah" | "vendor" | "de"), net, runner, runnerNet, margin (best - runner), deposit, depositSource,
+--   chance, chanceSource ("own" | "prior"), lossExpected,
+--   options = { ah = { net, price, cut, deposit, depositLoss, chance }, vendor = { net }, de = { net, eligible } } }.
+function V.Compute(inp)
+  local opts = {}
   local chance, csrc = V.PRIOR, "prior"
-  if type(inp.rate) == "number" and (inp.samples or 0) >= V.MIN_SAMPLES then
-    chance, csrc = math.max(0, math.min(1, inp.rate)), "own"
+  if type(inp.chance) == "number" then chance, csrc = math.max(0, math.min(1, inp.chance)), "own" end
+  local deposit, dsrc = inp.deposit, inp.depositSource or "recorded"
+  if type(deposit) ~= "number" or deposit < 0 then
+    deposit, dsrc = V.FormulaDeposit(inp.vendor, inp.duration, inp.ah), "formula"
+    if not deposit then deposit, dsrc = 0, "none" end
   end
   local loss = deposit * (1 - chance)
-  local ahNet = market * (1 - cut) - loss
-  local diff = math.floor(ahNet - vendor + 0.5)
-  return { ahNet = ahNet, vendor = vendor, diff = diff, deposit = deposit, depositSource = dsrc,
-    chance = chance, chanceSource = csrc, lossExpected = loss, ah = diff > 0 }
+  local market = inp.market
+  if type(market) == "number" and market > 0 then
+    local cut = math.floor(market * (inp.cut or A.Util.Cut("faction")))
+    local lost = math.floor(loss + 0.5)
+    opts.ah = { action = "ah", eligible = true, net = market - cut - lost, price = market, cut = cut,
+      deposit = deposit, depositLoss = lost, chance = chance }
+  end
+  if type(inp.vendor) == "number" and inp.vendor > 0 then opts.vendor = { action = "vendor", eligible = true, net = inp.vendor } end
+  if type(inp.de) == "number" and inp.de > 0 then
+    opts.de = { action = "de", eligible = inp.canDE == true, net = math.floor(inp.de * (1 - (inp.cut or A.Util.Cut("faction")))) }
+  end
+  local best, second
+  for _, a in ipairs(TIE) do
+    local x = opts[a]
+    if x and x.eligible then
+      if not best or x.net > best.net then second = best; best = x
+      elseif not second or x.net > second.net then second = x end
+    end
+  end
+  if not best then return nil end
+  return { best = best.action, net = best.net, runner = second and second.action, runnerNet = second and second.net,
+    margin = second and best.net - second.net or nil, deposit = deposit, depositSource = dsrc, chance = chance,
+    chanceSource = csrc, lossExpected = loss, options = opts }
 end
