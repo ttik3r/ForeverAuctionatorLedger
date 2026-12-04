@@ -4,7 +4,10 @@
 -- results arrive through AH events. The client allows one purchase per hardware event, so a buy is always
 -- two presses and never chained: Buy() starts it (a commodity quote, or a fresh search of the item that
 -- re-checks the listing), the AH answers, then Confirm() sends PlaceBid / ConfirmCommoditiesPurchase.
--- The ledger's purchase record comes from the buyer mail (Recorder/Purchase), nothing is recorded here.
+-- The ledger's purchase record comes from the buyer mail (Recorder/Purchase), nothing is recorded here;
+-- a purchase started here stashes the hit's context (SnipeTag) with Recorder/Purchase, which puts it on
+-- the purchase record as `snipe` (Ledger/Outcomes learns from it). A purchase that ends without buying
+-- drops its stash.
 --
 -- API (every action returns ok, reason; false, reason when the AH is closed or the call is invalid)
 --   Ready()                              AH open?
@@ -13,17 +16,31 @@
 --   FromWatchlist()                      itemIDs pinned on the Market page
 --   RestockCandidates(opts)              entries for items you sell often and hold none of
 --   SetValueProvider(fn|nil)             fn(itemID) -> copper|nil; default Market.FairPrice (14d median), else Auctionator
---   Start(list, opts) / Step() / Stop()  scan: Step = one search per click
+--   Start(list, opts) / Step() / Stop()  scan: Step = one search per click; opts.valueOf overrides the
+--                                        value provider, opts.purpose = "de" marks a disenchant-deal scan
+--                                        (Ledger/DEDeals.lua), opts.purpose = "vendor" a vendor-deal scan
+--                                        (Ledger/VendorDeals.lua): its hits carry the purpose and are judged on
+--                                        the DE value or the vendor price (Trust.Assess opts), their tags too
+--   HitsVersion()                        bumped whenever the scan's hits change (caches key on it)
 --   Status() / Hits()                    progress and hits (sorted by pctOfValue ascending)
 --   Buy(hit, qty) / Confirm() / CancelPurchase() / Pending()   buying (start, then confirm)
+--   SnipeTag(hit)                        the context a Sniper purchase stashes: { score, level, why =
+--                                        { [check] = points } (non-zero ones), resell (unit value the
+--                                        profit is estimated at), profit (per unit after the cut), cut, ah,
+--                                        purpose ("de", "vendor" or nil), unit (item purchases: the unit price paid,
+--                                        set at the confirm; Recorder/Purchase matches the mail on it) }
 --   ScanPress()                          Start (when no scan runs) + Step: the Scan key and button
---   BuyList(opts) / Queue() / Skip(hit)  budget-ranked listings (SellChance.BuyList); the top one is next
+--   BuyList(opts) / Queue() / Skip(hit)  budget-ranked listings (SellChance.BuyList); the top one is next;
+--                                        low-trust hits stay off unless settings.sniperShowRisky (Trust.Filter)
 --   BuyPress() / WheelPress(delta)       "Buy next": start on the first press, confirm on the next;
 --                                        wheel up = BuyPress, wheel down = Skip the top listing
 --   SetAgeProvider(fn|nil)               fn(itemID) -> days since Auctionator saw the price; default History.AuctionAge
 --   OnUpdate(fn)                         fn(kind, status); returns a function that removes it
--- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, estProfitUnit, estProfit,
---        auctionID, buyout, commodity }
+-- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, cut (AH cut fraction of the open AH),
+--        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
+--        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore, purpose ("de", "vendor" or nil),
+--        inexact (true when Auctionator's price is not for this exact item version: History.IsExact == false;
+--        never set on a disenchant or vendor purpose hit; adds the Trust "exact" note) }
 local A = AHLedger
 local S = {}
 A.Sniper = S
@@ -42,6 +59,8 @@ local scan                    -- running scan or nil
 local pending                 -- purchase waiting for a quote / re-check or for its confirm
 local ageProvider
 local lastReject              -- why the last item purchase was dropped: { itemID, reason }
+local sentBid                 -- item purchase sent (PlaceBid) and not yet bought: { itemID, snipe, t }
+local hitsVersion = 0
 
 local function now() return (GetTime or time)() end
 local function cah() return type(C_AuctionHouse) == "table" and C_AuctionHouse or nil end
@@ -109,13 +128,17 @@ end
 
 -- ## AH state
 
+-- The Auction House is open and the Sniper module (A.Modules, "sniper") is on: whether the addon may search it. Callers
+-- that offer an AH search (the Disenchant and Vendor deal rows) fall back to the shopping list when this is false.
 function S.Ready()
+  if not A.Modules.On("sniper") then return false end
   if open then return true end
   local ok, shown = pcall(function() return AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
   return ok and shown == true
 end
 
 local function guard()
+  if not A.Modules.On("sniper") then return false, "Sniper is off" end
   if not S.Ready() then return false, "Auction House is closed" end
   return true
 end
@@ -238,12 +261,10 @@ end
 
 -- ## Seeds
 
--- Item ids pinned on the Market page (settings.watchlist holds item keys); empty when nothing is pinned.
+-- Item ids pinned on the Market page (the union of the watch groups' item keys); empty when nothing is pinned.
 function S.FromWatchlist()
-  local w = settings().watchlist
   local out, seen = {}, {}
-  if type(w) ~= "table" then return out end
-  for _, key in ipairs(w) do
+  for _, key in ipairs(A.Market.WatchItems(settings())) do
     local id
     if A.Market and A.Market.ParseKey then
       local ok, d = pcall(A.Market.ParseKey, key)
@@ -328,16 +349,25 @@ local function normalizeQueue(list)
   return queue
 end
 
--- list: entries or item ids (default: the saved snipe list). opts.valueOf overrides the provider.
+function S.HitsVersion() return hitsVersion end
+
+-- The tag of a purchase that ends here unbought is dropped (Recorder/Purchase); a sent one may still buy.
+local function unstash(p) if p and p.snipe and A.Purchase then A.Purchase.DropSnipe(p.itemID, p.snipe) end end
+
+-- list: entries or item ids (default: the saved snipe list). opts: { valueOf, purpose = "de" | "vendor" }.
 function S.Start(list, opts)
   local ok, why = guard()
   if not ok then return false, why end
   if list == nil then list = S.List() end
   local queue = normalizeQueue(list)
   if #queue == 0 then return false, "nothing to scan" end
+  opts = type(opts) == "table" and opts or {}
+  if pending and pending.status ~= "sent" then unstash(pending) end
   pending = nil
   scan = { queue = queue, idx = 0, hits = {}, scanned = 0, skipped = 0, stale = 0, failed = 0, done = false,
-    valueOf = type(opts) == "table" and type(opts.valueOf) == "function" and opts.valueOf or nil }
+    valueOf = type(opts.valueOf) == "function" and opts.valueOf or nil,
+    purpose = (opts.purpose == "de" or opts.purpose == "vendor") and opts.purpose or nil }
+  hitsVersion = hitsVersion + 1
   fire("progress")
   return true
 end
@@ -437,14 +467,26 @@ function S.Step()
   return false, "done"
 end
 
-local function addHit(st, h) st.hits[#st.hits + 1] = h end
+local function addHit(st, h) st.hits[#st.hits + 1] = h; hitsVersion = hitsVersion + 1 end
 
-local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link)
-  local cut = S.Cut()
-  local profitUnit = math.floor(aw.value * (1 - cut)) - unit
+-- purpose "de": the value is the DE value before the cut, so the after-cut value is what disenchanting
+-- fetches. purpose "vendor": the vendor price, paid in full (no AH cut). Trust judges the margin against it.
+local function makeHit(aw, unit, qty, auctionID, buyout, commodity, link, trustCtx, purpose)
+  local cut = purpose == "vendor" and 0 or S.Cut()
+  local keep = math.floor(aw.value * (1 - cut))
+  local profitUnit = keep - unit
+  local inexact = not purpose and A.History and A.History.IsExact(link or aw.itemID) == false or nil
+  local trust
+  if A.Trust and trustCtx then
+    local opts = purpose and { purpose = purpose, deValue = keep } or (inexact and { exact = false }) or nil
+    local ok, v = pcall(A.Trust.Assess, trustCtx, unit, cut, opts)
+    trust = ok and v or nil
+  end
   return { cut = cut, itemID = aw.itemID, link = link, unitPrice = unit, qty = qty, value = aw.value,
     threshold = aw.threshold, pctOfValue = unit / aw.value, estProfitUnit = profitUnit,
-    estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity }
+    estProfit = profitUnit * qty, auctionID = auctionID, buyout = buyout, commodity = commodity,
+    trust = trust, trustLevel = trust and trust.level, trustScore = trust and trust.score, purpose = purpose,
+    inexact = inexact }
 end
 
 local function results(itemID, commodity, itemKey)
@@ -461,22 +503,43 @@ local function results(itemID, commodity, itemKey)
     n = ok and tonumber(num) or 0
     getter = function(i) local ok2, r = callApi("GetItemSearchResultInfo", itemKey, i); return ok2 and r or nil end
   end
+  -- every listing (own ones too) is market depth for the trust score: units on offer, price per unit
+  local list, listed, depth = {}, 0, {}
   for i = 1, math.min(n, S.MAX_ROWS) do
     local r = getter(i)
-    if type(r) == "table" and not r.containsOwnerItem then
+    if type(r) == "table" then
+      list[#list + 1] = r
+      local q = tonumber(r.quantity) or 1
+      if q < 1 then q = 1 end
+      listed = listed + q
+      local u = commodity and tonumber(r.unitPrice) or (tonumber(r.buyoutAmount) and math.floor(r.buyoutAmount / q))
+      if u and u > 0 then depth[#depth + 1] = { unit = u, qty = q } end
+    end
+  end
+  local trustCtx
+  if A.Trust and #list > 0 then
+    if st.purpose then
+      trustCtx = { search = { listed = listed, listings = depth } } -- judged on the DE value: no resale context
+    else
+      local ok, ctx = pcall(A.Trust.Context, itemID, time(), { listed = listed, listings = depth })
+      trustCtx = ok and ctx or nil
+    end
+  end
+  for _, r in ipairs(list) do
+    if not r.containsOwnerItem then
       local qty = tonumber(r.quantity) or 1
       if qty < 1 then qty = 1 end
       if commodity then
         local unit = tonumber(r.unitPrice)
         if unit and unit > 0 and unit <= aw.threshold and r.auctionID then
-          addHit(st, makeHit(aw, unit, qty, r.auctionID, nil, true, r.itemLink))
+          addHit(st, makeHit(aw, unit, qty, r.auctionID, nil, true, r.itemLink, trustCtx, st.purpose))
         end
       else
         local buyout = tonumber(r.buyoutAmount)
         if buyout and buyout > 0 and r.auctionID then
           local unit = math.floor(buyout / qty)
           if unit <= aw.threshold then
-            addHit(st, makeHit(aw, unit, qty, r.auctionID, buyout, false, r.itemLink))
+            addHit(st, makeHit(aw, unit, qty, r.auctionID, buyout, false, r.itemLink, trustCtx, st.purpose))
           end
         end
       end
@@ -490,10 +553,23 @@ end
 
 -- ## Buying
 
+function S.SnipeTag(hit)
+  local t = hit.trust
+  local why
+  for _, c in ipairs(t and t.checks or {}) do
+    if c.points ~= 0 then why = why or {}; why[c.check] = c.points end
+  end
+  return { score = t and t.score, level = t and t.level or "unknown", why = why, resell = hit.value,
+    profit = hit.estProfitUnit, cut = hit.cut, ah = A.Util.AH(), purpose = hit.purpose }
+end
+
+-- The pending purchase's tag with Recorder/Purchase (again at the confirm: the time is the latest press).
+local function stash(p) if p and p.snipe and A.Purchase then A.Purchase.StashSnipe(p.itemID, p.snipe) end end
+
 local function removeHit(match)
   if not scan then return end
   for i = #scan.hits, 1, -1 do
-    if match(scan.hits[i]) then table.remove(scan.hits, i) end
+    if match(scan.hits[i]) then table.remove(scan.hits, i); hitsVersion = hitsVersion + 1 end
   end
 end
 
@@ -515,14 +591,16 @@ function S.Buy(hit, qty)
     if qty > maxQty then qty = maxQty end
     local sok = callApi("StartCommoditiesPurchase", hit.itemID, qty)
     if not sok then return false, "purchase API unavailable" end
-    pending = { kind = "commodity", itemID = hit.itemID, qty = qty, threshold = thr, status = "waiting", hit = hit, t = now() }
+    pending = { kind = "commodity", itemID = hit.itemID, qty = qty, threshold = thr, status = "waiting", hit = hit, t = now(),
+      snipe = S.SnipeTag(hit) }
+    stash(pending)
     fire("purchase")
     return true, "waiting for the price"
   end
   if not (hit.auctionID and isMoney(hit.buyout)) then return false, "listing has no buyout" end
   if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, "price is above the threshold" end
   if pending then
-    if pending.kind == "item" then pending = nil else return false, "a purchase is already pending" end
+    if pending.kind == "item" then unstash(pending); pending = nil else return false, "a purchase is already pending" end
   end
   if not (hasApi("MakeItemKey") and hasApi("SendSearchQuery")) then return false, "search API unavailable" end
   if throttled() then return false, "throttled" end
@@ -530,7 +608,8 @@ function S.Buy(hit, qty)
   if not (kok and key) then return false, "search API unavailable" end
   if not callApi("SendSearchQuery", key, sorts(), false) then return false, "search API unavailable" end
   pending = { kind = "item", itemID = hit.itemID, qty = isMoney(hit.qty) and hit.qty or 1, threshold = thr,
-    status = "waiting", hit = hit, auctionID = hit.auctionID, key = key, t = now() }
+    status = "waiting", hit = hit, auctionID = hit.auctionID, key = key, t = now(), snipe = S.SnipeTag(hit) }
+  stash(pending)
   fire("purchase")
   return true, "checking the listing"
 end
@@ -542,6 +621,7 @@ local function expireItemPending()
   local limit = p.status == "waiting" and S.SEARCH_TIMEOUT or S.CONFIRM_TIMEOUT
   if now() - p.t >= limit then
     pending = nil
+    unstash(p)
     fire("purchase")
     return p.status == "waiting" and "no answer from the Auction House" or "quote expired"
   end
@@ -561,11 +641,14 @@ function S.Confirm()
     p.status = "refused"
     return false, "price too high"
   end
+  if p.kind == "item" and p.snipe then p.snipe.unit = p.unitPrice end
+  stash(p)
   if p.kind == "item" then
     local bok = callApi("PlaceBid", p.auctionID, p.buyout)
     pending = nil
     fire("purchase")
-    if not bok then return false, "purchase API unavailable" end
+    if not bok then unstash(p); return false, "purchase API unavailable" end
+    sentBid = { itemID = p.itemID, snipe = p.snipe, t = now() }
     return true, "bid placed"
   end
   local cok = callApi("ConfirmCommoditiesPurchase", p.itemID, p.qty)
@@ -579,6 +662,7 @@ function S.CancelPurchase()
   local p = pending
   if not p then return false, "nothing pending" end
   pending = nil
+  unstash(p)
   if p.kind ~= "item" then callApi("CancelCommoditiesPurchase") end
   fire("purchase")
   return true
@@ -597,18 +681,22 @@ function S.Budget()
   return nil
 end
 
--- The scan's hits ranked by (after-cut profit - cost) x sell chance within the budget: SellChance.BuyList
--- plus the realised flip ROI of each item (Flips.ItemROI) as the tie-break. opts: { budget, hours, now }.
+-- The scan's hits ranked by (after-cut profit - cost) x sell chance at the open AH within the budget:
+-- SellChance.BuyList plus the realised flip ROI of each item (Flips.ItemROI) as the tie-break. Low-trust
+-- hits are left out unless Show risky is on; result.hidden = how many. opts: { budget, hours, now }.
 function S.BuyList(opts)
   opts = opts or {}
   local SC = A.SellChance
-  local hits = S.Hits()
-  if not SC then return { rows = hits, picked = 0, spent = 0, expected = 0 } end
+  local hits, hidden = S.Hits(), 0
+  if A.Trust then hits, hidden = A.Trust.Filter(hits, A.Trust.ShowRisky(settings())) end
+  if not SC then return { rows = hits, picked = 0, spent = 0, expected = 0, hidden = hidden } end
   local roi
   if A.Flips and A.Flips.ItemROI then roi = function(id) return A.Flips.ItemROI(id) end end
   local budget = opts.budget
   if budget == nil then budget = S.Budget() end
-  return SC.BuyList(hits, { budget = budget, hours = opts.hours, now = opts.now, roi = roi })
+  local r = SC.BuyList(hits, { budget = budget, hours = opts.hours, now = opts.now, roi = roi, ah = A.Util.AH() })
+  r.hidden = hidden
+  return r
 end
 
 -- Listings that fit the budget, best first; the first is "the top hit".
@@ -697,6 +785,8 @@ function S.LastReject() return lastReject end
 -- ## Events
 
 local function reset()
+  if pending and pending.status ~= "sent" then unstash(pending) end
+  if scan then hitsVersion = hitsVersion + 1 end
   scan, pending = nil, nil
 end
 
@@ -733,6 +823,7 @@ local function revalidate(p, itemKey)
   if reason then
     lastReject = { itemID = p.itemID, reason = reason }
     pending = nil
+    unstash(p)
     removeHit(function(h) return not h.commodity and h.auctionID == p.auctionID end)
     fire("rejected")
     return
@@ -768,7 +859,7 @@ A.Events.Register("COMMODITY_PRICE_UPDATED", function(_, unitPrice, totalPrice)
   local p = pending
   if not (p and p.kind == "commodity" and p.status == "waiting") then return end
   p.unitPrice, p.totalPrice = tonumber(unitPrice), tonumber(totalPrice)
-  if not (p.unitPrice and p.totalPrice) then pending = nil; callApi("CancelCommoditiesPurchase"); fire("purchase"); return end
+  if not (p.unitPrice and p.totalPrice) then pending = nil; unstash(p); callApi("CancelCommoditiesPurchase"); fire("purchase"); return end
   if p.unitPrice > p.threshold or p.totalPrice / p.qty > p.threshold then
     p.status = "refused" -- the price rose above the threshold since the scan: no confirm possible
     callApi("CancelCommoditiesPurchase")
@@ -779,7 +870,7 @@ A.Events.Register("COMMODITY_PRICE_UPDATED", function(_, unitPrice, totalPrice)
 end)
 
 A.Events.Register("COMMODITY_PRICE_UNAVAILABLE", function()
-  if pending and pending.kind == "commodity" then pending = nil; fire("purchase") end
+  if pending and pending.kind == "commodity" then unstash(pending); pending = nil; fire("purchase") end
 end)
 
 A.Events.Register("COMMODITY_PURCHASE_SUCCEEDED", function()
@@ -791,10 +882,31 @@ A.Events.Register("COMMODITY_PURCHASE_SUCCEEDED", function()
 end)
 
 A.Events.Register("COMMODITY_PURCHASE_FAILED", function()
-  if pending and pending.kind == "commodity" then pending = nil; fire("purchase") end
+  if pending and pending.kind == "commodity" then unstash(pending); pending = nil; fire("purchase") end
+end)
+
+-- The server refused a sent bid (AUCTION_HOUSE_SHOW_ERROR: not enough money, already sold, ...): nothing
+-- was bought, so its tag must not go to a manual buy of the item. An error later than SEARCH_TIMEOUT after
+-- the bid is not about it.
+A.Events.Register("AUCTION_HOUSE_SHOW_ERROR", function()
+  local b = sentBid
+  sentBid = nil
+  if b and now() - b.t <= S.SEARCH_TIMEOUT then unstash(b) end
+end)
+
+A.Events.Register("ITEM_PURCHASED", function(_, itemID)
+  if sentBid and sentBid.itemID == itemID then sentBid = nil end
 end)
 
 A.Events.Register("BID_PLACED", function(_, auctionID)
   removeHit(function(h) return h.auctionID == auctionID and not h.commodity end)
   fire("bought")
+end)
+
+-- Turning the module off stops a running scan and drops a pending purchase (nothing is bought after the switch).
+A.Modules.Subscribe(function()
+  if A.Modules.On("sniper") then return end
+  S.CancelPurchase()
+  S.Stop()
+  reset()
 end)

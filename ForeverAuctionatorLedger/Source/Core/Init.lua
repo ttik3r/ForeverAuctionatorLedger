@@ -9,12 +9,22 @@ A.Events = {}
 local handlers = {}
 local frame
 
+-- Errors the dispatch and installer pcalls caught (newest last, capped at 20): {t, event, msg}, read by /ahl bug.
+A.ErrorLog = {}
+local function recordError(event, err)
+  local log = A.ErrorLog
+  log[#log + 1] = { t = time and time() or 0, event = event, msg = tostring(err) }
+  if #log > 20 then table.remove(log, 1) end
+end
 local function dispatch(_, event, ...)
   local list = handlers[event]
   if not list then return end
   for _, fn in ipairs(list) do
     local ok, err = pcall(fn, event, ...)
-    if not ok and A.debug then print("|cffff5555AHLedger error (" .. event .. "):|r " .. tostring(err)) end
+    if not ok then
+      recordError(event, err)
+      A.Debug("error (" .. event .. "): " .. tostring(err))
+    end
   end
 end
 
@@ -37,6 +47,11 @@ function A.Print(...)
   print("|cff66ccffAHLedger:|r", ...)
 end
 
+-- Chat output only while settings.debug is on (Settings > Alerts, or /ahl debug on).
+function A.Debug(...)
+  if A.DB and A.DB.ready and A.DB.Get().settings.debug then A.Print(...) end
+end
+
 -- Modules add Install functions here; run once the DB is ready.
 A.installers = {}
 function A.OnReady(fn) table.insert(A.installers, fn) end
@@ -46,6 +61,9 @@ A.Events.Register("ADDON_LOADED", function(_, addon)
   A.DB.Init()
   for _, fn in ipairs(A.installers) do
     local ok, err = pcall(fn)
-    if not ok then print("|cffff5555AHLedger install error:|r " .. tostring(err)) end
+    if not ok then
+      recordError("install", err)
+      print("|cffff5555AHLedger install error:|r " .. tostring(err))
+    end
   end
 end)

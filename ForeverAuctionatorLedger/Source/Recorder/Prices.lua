@@ -163,7 +163,7 @@ function P.TrackedKeys(db, set, now, allIter)
   end
   local _, order = M.OurItems(db, now)
   for _, it in ipairs(order) do add(it.key) end
-  if type(set.watchlist) == "table" then for _, k in ipairs(set.watchlist) do add(tostring(k)) end end
+  for _, k in ipairs(M.WatchItems(set)) do add(tostring(k)) end
   if allIter then for k in allIter do add(k) end end
   return out
 end

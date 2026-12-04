@@ -70,6 +70,18 @@ function PG.mouseMove(sx, sy)
     f:ClearAllPoints()
     f:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", PG.mx - mv.ox, PG.my - mv.oy)
   end
+  local sz = PG.sizing
+  if sz then
+    local f = sz.f
+    local minW, minH, maxW, maxH = f:GetResizeBounds()
+    local w = math.max(minW, sz.w + PG.mx - sz.mx)
+    local h = math.max(minH, sz.h - (PG.my - sz.my))
+    if maxW and maxW > 0 then w = math.min(w, maxW) end
+    if maxH and maxH > 0 then h = math.min(h, maxH) end
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", sz.l, sz.top)
+    f:SetSize(w, h)
+  end
   if PG.captured and PG.captured._pgDrag then PG.captured:_pgDrag(PG.mx, PG.my) end
   local d = PG.down
   if d and d.f and not d.dragging and d.f._drag and (math.abs(PG.mx - d.x) > 4 or math.abs(PG.my - d.y) > 4) then
@@ -106,7 +118,7 @@ function PG.mouseUp(sx, sy, button)
   local d = PG.down
   PG.down, PG.captured, PG.pressed = nil, nil, nil
   PG.touch()
-  if d and d.dragging then PG.fire(d.f, "OnDragStop"); PG.moving = nil; return end
+  if d and d.dragging then PG.fire(d.f, "OnDragStop"); PG.moving, PG.sizing = nil, nil; return end
   local t = PG.hover
   if not t then return end
   PG.fire(t, "OnMouseUp", bname)

@@ -163,10 +163,10 @@ function CL.Compute(db, range, char, now, extra, opts)
   return R
 end
 
--- "Made 40 · sold 31 · 12g/h" for the profession window; nil when the item has no craft.
-function CL.Hint(item)
-  if type(item) ~= "table" then return nil end
-  local s = "Made " .. item.made .. " · sold " .. item.sold
-  if item.perHour then s = s .. " · " .. U.CoinsShort(item.perHour) .. "/h" end
-  return s
+-- Units of itemID you craft per hour of crafting, from your own craft sessions (all time): units made / session hours.
+-- nil without a craft of it on record.
+function CL.UnitsPerHour(db, itemID, now)
+  local it = CL.Compute(db, "all", nil, now).byID[itemID]
+  if it and it.hours > 0 and it.made > 0 then return it.made / it.hours end
+  return nil
 end

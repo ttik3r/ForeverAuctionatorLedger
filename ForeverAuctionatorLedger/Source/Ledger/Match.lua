@@ -98,6 +98,7 @@ function M.RecordSale(info)
   }
   A.DB.Stamp(rec)
   table.insert(db.sales, rec)
+  A.Debug("sale recorded: " .. tostring(rec.itemName) .. " x" .. tostring(rec.qty))
   A.Data.Changed()
   return rec
 end
