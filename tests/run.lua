@@ -1895,7 +1895,15 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   t1, c1 = head("losses"); eq(t1, A.Util.CoinsShort(85), "losses headline is deposits lost"); eq(c1, "red", "losses headline colour")
   eq((head("records")), A.Util.CoinsShort(10000), "records headline is the biggest sale")
   eq((head("timing")), "09:00", "timing headline falls back to the peak sale hour")
-  eq((head("chars")), "2", "characters headline is the count")
+  eq((head("chars")), "-", "characters headline without net worth data")
+  do
+    local g = A.DB.Get()
+    A.Wallet.Record(g, "Alpha-R", 30000, NOW - 60); A.Wallet.Record(g, "Beta-R", 12000, NOW - 60)
+    local sum = 0
+    for _, d in ipairs(A.Wallet.PerChar(g, nil, time())) do sum = sum + d.value end
+    eq(sum >= 42000, true, "net worth covers both characters")
+    local t2, c2 = head("chars"); eq(t2, A.Util.CoinsShort(sum), "characters headline is the net worth total"); eq(c2, "gold", "characters headline colour")
+  end
   eq(A.Stats.PeakIndex(st.weekday), 2, "peak weekday index"); eq(A.Stats.PeakIndex({ { gold = 0 } }), nil, "no peak without gold")
   local wf = A.Stats.Waterfall(st.money)
   eq(#wf, 5, "waterfall steps"); eq(wf[1].value, st.money.gross, "waterfall starts at gross"); eq(wf[5].kind, "total", "waterfall ends in the total")
