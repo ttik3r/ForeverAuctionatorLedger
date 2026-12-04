@@ -54,7 +54,7 @@ local function create()
     -- AH profit (net cash flow, as the Ledger page shows it) over the same ranges as the range chips
     if A.DB.ready then
       local db, now = A.DB.Get(), time()
-      for _, r in ipairs({ { "today", "Today" }, { "7d", "Last 7 days" }, { "30d", "Last 30 days" } }) do
+      for _, r in ipairs({ { "today", "Today" }, { "1d", "Last 24 hours" }, { "7d", "Last 7 days" }, { "30d", "Last 30 days" } }) do
         local ok, T = pcall(A.Query.Totals, db, r[1], nil, now)
         local net = ok and T and T.net
         if net then
