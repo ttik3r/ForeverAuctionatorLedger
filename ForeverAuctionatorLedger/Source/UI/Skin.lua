@@ -1051,7 +1051,7 @@ function S.Flow(host, opts)
             lines[n] = cur
             cur, x, n = {}, 0, n + 1
           end
-          if x + w > limit(n) then hiddenFrom = i; break end -- not even alone on a fresh line, or no line left: fold
+          if x + (#cur > 0 and gap + (it.lead or 0) or 0) + w > limit(n) then hiddenFrom = i; break end -- not even alone on a fresh line, or no line left: fold
         end
         x = x + (#cur > 0 and gap + (it.lead or 0) or 0) + w
         cur[#cur + 1] = it
