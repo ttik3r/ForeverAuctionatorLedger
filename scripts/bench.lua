@@ -2,7 +2,7 @@
 -- records, candles for 2,000 items x 365 days): builds the data, reports the saved-file size and times
 -- the hot paths. Run from the repo root: lua5.1 scripts/bench.lua [archiveMonths]
 -- PART2=1 skips the query benches (build, size and load only the rest). Exits 1 when a full-size limit is missed:
---   RefreshAHPanel < 100 ms, Q.Items all < 1 s, Sniper.RestockCandidates < 2 s.
+--   RefreshAHPanel < 100 ms, Q.Items all < 1 s.
 -- The regression check that runs with the normal tests is tests/perf.lua (scaled data, call counters).
 io.stdout:setvbuf("no")
 local NOW = 1800000000
@@ -14,11 +14,11 @@ function UnitName() return "Char1" end
 function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end
 function GetInboxNumItems() return 0 end
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 local A = AHLedger
-local Q, M, ST, SM, R, S = A.Query, A.Market, A.Stats, A.StatsMore, A.Restock, A.Sniper
+local Q, M, ST, SM, S = A.Query, A.Market, A.Stats, A.StatsMore, A.Sniper
 local ARCH = tonumber(arg and arg[1]) or 0
 math.randomseed(42)
 local rnd = math.random
@@ -220,10 +220,6 @@ bench("Market.Series 1 item all (cands+recs)", function()
   local recs = M.ItemRecords(db, { itemID = 1005, name = "Item 5" }, nil)
   M.Series(A.History.History("1005"), recs, nil, nil, db.candles["1005"]) end)
 bench("Cost.Basis x300 items", function() for i = 1, 300 do A.Cost.Basis(db, { itemID = 1000 + i, name = "Item " .. i }) end end, 3)
-limit("Sniper.RestockCandidates", 2000, bench("Sniper.RestockCandidates", function() S.RestockCandidates() end, 1))
-bench("Restock.Candidates (Q.Items 30d+FairPrice)", function()
-  local rows = Q.Items(db, "30d", nil, now, extra, "net", false)
-  R.Candidates(rows, function(r) return M.FairPrice(r.itemID, now) end, function(r) return A.History.Current(r.itemID) end, {}) end, 1)
 bench("Wallet.PerChar", function() A.Wallet.PerChar(db, nil, now) end)
 bench("Wallet.NetWorth all", function() A.Wallet.NetWorth(db, nil, nil, now) end)
 bench("Other.Rows all", function() A.Other.Rows(db, "all", nil, now) end)
@@ -271,13 +267,6 @@ do
   A.Data.Changed()
   local function nameOf(id) return "Item " .. id end
   local opts = { char = char, range = "30d", settings = db.settings, gold = 5e7, bagsT = now, nameOf = nameOf,
-    restock = function() -- as page:Candidates
-      local rows = Q.Items(db, "30d", nil, now, extra, "net", false)
-      local c = R.Candidates(rows, function(r) return M.FairPrice(r.itemID, now) end, function(r) return A.History.Current(r.itemID) end,
-        { below = R.Below(db.settings) })
-      local listed = Q.ListedQty(db, now, nil, extra)
-      return R.Short(c, function(x) return listed.byID[x.itemID] or 0 end, R.Level(db.settings))
-    end,
     crafts = function() -- as page:CraftRows
       local src = CR.DefaultSources(db)
       return CR.Rows(db, CR.PriceChain(src), Q.Items(db, "all", nil, now, extra, "net", false), function() return 0 end, nameOf,

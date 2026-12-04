@@ -1,6 +1,6 @@
 -- The shell of the standalone window, in two layouts. Ledger mode: a top nav bar (Ledger, Activity, Market, Bags,
 -- Stats), the global range buttons, a Filters menu and a settings cog, with the current page below. Goblinomics mode
--- (A.Mode): the nav is one row of trading destinations (view.tradeTabs: Ledger, Plan, Market, Activity, Sniper, Restock,
+-- (A.Mode): the nav is one row of trading destinations (view.tradeTabs: Ledger, Plan, Market, Activity, Sniper,
 -- Crafts, Disenchant, Vendor, Bags, Stats), with the range buttons and Filters only where the destination uses them.
 -- Switching the mode on lands on the Ledger page (with its From your tools card); switching it off returns to the
 -- ledger page that was open. A goldmaking tool whose module is off shows the Ledger page. Activity, Stats and Bags
@@ -60,8 +60,8 @@ local function tradeDestinations()
   return list
 end
 -- Which of the nav's global controls a trading destination uses (Ledger mode always shows both).
-local USES_RANGE = { ledger = true, plan = true, restock = true, market = true, activity = true, stats = true }
-local USES_FILTERS = { ledger = true, plan = true, restock = true, crafts = true, market = true, activity = true, stats = true }
+local USES_RANGE = { ledger = true, plan = true, market = true, activity = true, stats = true }
+local USES_FILTERS = { ledger = true, plan = true, crafts = true, market = true, activity = true, stats = true }
 
 -- opts.onTitle(text): called with the title for the current page. opts.placeMode(check): takes the Goblinomics
 -- switch out of the nav and places it (re-parenting is up to the caller). opts.placeGear(gear): the caller docks the

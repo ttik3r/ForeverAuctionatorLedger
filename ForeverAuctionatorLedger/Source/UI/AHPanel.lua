@@ -11,7 +11,7 @@
 -- with the Bags module) lists the bag sell advisor (Ledger/SellAdvisor.lua: each bag item grouped by its best way to
 -- sell, AH, vendor or disenchant, with totals; built in batches, rebuilt debounced on bag changes while shown; the
 -- list itself is UI/BagsList.lua; the window's Bags page, UI/BagsColumns.lua, draws the same data as columns).
--- Goblinomics mode adds a tab per Goldmaking tool (UI.GOLD_MODES, each with its module on): Plan, Sniper, Restock,
+-- Goblinomics mode adds a tab per Goldmaking tool (UI.GOLD_MODES, each with its module on): Plan, Sniper,
 -- Crafts, Disenchant and Vendor list the rows of the window's Goldmaking page (UI.sniperPage, built hidden when
 -- needed), with a button that puts them on the tool's Auctionator shopping list (Sniper and Plan also get Scan).
 -- The tabs are icon tabs down the panel's right edge (spellbook-style, named on hover); the header over the list names
@@ -144,7 +144,6 @@ local TAB_INFO = {
   bags = { "Interface\\Icons\\INV_Misc_Bag_08", "The best way to sell each bag item" },
   plan = { "Interface\\Icons\\INV_Scroll_03", "What to do with your gold" },
   snipe = { "Interface\\Icons\\Ability_Hunter_SniperShot", "Deals below the market price" },
-  restock = { "Interface\\Icons\\INV_Misc_Bag_10", "What you run low on" },
   crafts = { "Interface\\Icons\\Trade_BlackSmithing", "Crafts that pay" },
   de = { "Interface\\Icons\\Spell_Holy_RemoveCurse", "Gear worth more disenchanted" },
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", "AH items a vendor pays more for" },
@@ -588,7 +587,7 @@ local function coins(v) return v and U.CoinsShort(math.floor(v + 0.5)) or "?" en
 local function qtyText(n) return (n or 1) > 1 and (GREY .. " x" .. n .. "|r") or "" end
 local function itemName(id) return id and A.Market.NameOf(id) or nil end
 
--- The window's Goldmaking page (built hidden when needed): the source of the Restock, Crafts and Plan rows.
+-- The window's Goldmaking page (built hidden when needed): the source of the Crafts and Plan rows.
 local function goldPage()
   if not UI.sniperPage and UI.GetWindow then UI.GetWindow() end
   return UI.sniperPage
@@ -619,7 +618,7 @@ TOOLS = {
   plan = {
     list = "Ledger Plan", -- panel-only: the button replaces it, so it never keeps stale buys
     replace = true,
-    empty = "Nothing to invest in right now. Scan in Sniper, or check Restock and Crafts.",
+    empty = "Nothing to invest in right now. Scan in Sniper, or check Crafts.",
     rows = function()
       local page = goldPage()
       if not (page and page.planView) then return {} end
@@ -633,7 +632,7 @@ TOOLS = {
       local e = { itemID = a.itemID, link = a.link, itemName = a.itemName, agoText = GREY .. coins(a.gold) .. "|r",
         kindText = (a.step and (WHITE .. a.step .. ".|r " .. YELLOW) or GREY) .. K.label .. "|r" .. qtyText(a.qty),
         amountText = money(math.floor((a.profit or 0) + 0.5)) }
-      -- funded buys and restocks go on the list; a craft's row searches its product
+      -- funded buys go on the list; a craft's row searches its product
       if a.kind ~= "craft" and a.step and a.itemName then
         e.spec = { searchString = a.itemName, isExact = true, quantity = a.qty,
           maxPrice = a.gold and a.qty and a.qty > 0 and math.floor(a.gold / a.qty) or nil }
@@ -653,16 +652,6 @@ TOOLS = {
           .. (h.pctOfValue and string.format("%s  %d%% of value|r", GREY, math.floor(h.pctOfValue * 100 + 0.5)) or ""),
         amountText = money(math.floor((h.estProfit or 0) + 0.5)),
         spec = name and { searchString = name, isExact = true, maxPrice = h.unitPrice, quantity = h.qty } or nil }
-    end,
-  },
-  restock = {
-    list = A.Restock.LIST_NAME,
-    empty = "Nothing to restock: the items you sell are in stock.",
-    rows = function() local page = goldPage(); return page and page:Candidates() or {} end,
-    entry = function(c)
-      return { itemID = c.itemID, link = c.link, itemName = c.itemName, agoText = GREY .. "max " .. coins(c.target) .. "|r",
-        kindText = YELLOW .. "Restock|r" .. qtyText(c.need), amountText = money(math.floor((c.profit or 0) * (c.need or 1) + 0.5)),
-        spec = A.Restock.Spec(c) }
     end,
   },
   crafts = {

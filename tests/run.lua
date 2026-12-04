@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/SniperPicks", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/MailExpiry", "Recorder/OtherGold", "Recorder/Capture", "Recorder/Destroy", "Ledger/PriceCheck", "Ledger/Cooldowns", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1734,8 +1734,8 @@ do -- UI v2 helpers: ago text, previous period, open listings, scoped db
   eq(Q.DURATION_HOURS[1], 2, "2h"); eq(Q.DURATION_HOURS[2], 8, "8h"); eq(Q.DURATION_HOURS[3], 24, "24h")
 end
 
-do -- movers, restock, settings migration
-  local M, Rs = A.Market, A.Restock
+do -- movers, settings migration
+  local M = A.Market
   local function hist(...) local h = {} for i, v in ipairs({ ... }) do h[i] = { t = NOW - (10 - i) * D, low = v } end return h end
   local mv = M.Movers({ { key = "1", history = hist(100, 110, 120) }, { key = "2", history = hist(100, 50) },
     { key = "3", history = hist(100) }, { key = "4", history = hist(100, 101) } }, nil, 2)
@@ -1744,14 +1744,6 @@ do -- movers, restock, settings migration
   eq(#M.Movers({ { key = "3", history = hist(100) } }, nil, 5), 0, "one point is no move")
   eq(#M.Movers({ { key = "1", history = hist(100, 110, 120) } }, NOW - 7 * D - 1, 5), 0, "range cuts history")
 
-  local rows = {
-    { itemName = "Good", itemID = 1, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.8, soldQty = 4 },
-    { itemName = "Cheap", itemID = 2, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.8, soldQty = 4 },
-    { itemName = "Slow", itemID = 3, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.4, soldQty = 4 },
-    { itemName = "Rare", itemID = 4, avgPrice = 1000, gross = 2000, cut = 100, saleRate = 1, soldQty = 2 },
-    { itemName = "Unpriced", itemID = 5, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.9, soldQty = 5 },
-    { itemName = "Better", itemID = 6, avgPrice = 2000, gross = 8000, cut = 400, saleRate = 0.9, soldQty = 4 },
-  }
   -- market value: median of daily closes over 14 days, own candles beat Auctionator's daily low
   do
     local day0, now = 0, 100 * 86400 + 3600
@@ -1777,39 +1769,6 @@ do -- movers, restock, settings migration
     eq(A.Tooltip.MarketText({ days = 0 }), nil, "no market line without a value")
   end
 
-  -- restock candidates: market value decides, not your own average sell
-  local value = { [1] = 1000, [2] = 1000, [3] = 1000, [4] = 1000, [6] = 2000 } -- 5 has no market value
-  local price = { [1] = 700, [2] = 960, [3] = 100, [4] = 100, [5] = 100, [6] = 1000 }
-  local function vOf(r) return value[r.itemID] end
-  local function pOf(r) return price[r.itemID] end
-  local c = Rs.Candidates(rows, vOf, pOf, { below = 0.90 })
-  eq(#c, 2, "candidates: rate, sold count, value known and price at or below 90% of it")
-  eq(c[1].itemName, "Better", "best profit first")
-  eq(c[1].afterCut, 1900, "after the recorded 5% cut of the market value"); eq(c[1].profit, 900, "profit per unit at current price")
-  eq(c[1].target, 1800, "target = market value * below"); eq(c[2].itemName, "Good", "second candidate")
-  eq(c[2].target, 900, "target Good"); eq(c[2].value, 1000, "value carried")
-  eq(#Rs.Candidates(rows, vOf, function() return 2000 end, { below = 0.9 }), 0, "nothing below market value")
-  eq(#Rs.Candidates(rows, vOf, function() return 1000 end, { below = 1 }), 3, "at the value counts with below = 100%")
-  eq(#Rs.Candidates(rows, function() return nil end, pOf, {}), 0, "no market value, no candidate")
-  local nocut = Rs.Candidates({ { itemName = "N", gross = 0, cut = 0, saleRate = 1, soldQty = 3 } }, function() return 1000 end, function() return 500 end, {})
-  eq(nocut[1].afterCut, 950, "fallback cut 5%")
-  eq(Rs.Below({}), 0.90, "default below"); eq(Rs.Below({ restockBelow = 0.8 }), 0.8, "below setting"); eq(Rs.Below({ restockBelow = 5 }), 0.90, "bad below")
-
-  -- short of the level: need = level - held, copies
-  local held = { Better = 5, Good = 20 }
-  local rs = Rs.Short(c, function(x) return held[x.itemName] end, 20)
-  eq(#rs, 1, "restock keeps items below the level"); eq(rs[1].itemName, "Better", "restock item"); eq(rs[1].held, 5, "restock held"); eq(rs[1].need, 15, "restock need")
-  eq(c[1].need, nil, "restock does not touch the candidates")
-  eq(#Rs.Short(c, function() return nil end, 20), 2, "unknown stock counts as zero"); eq(Rs.Short(c, function() return 3 end, 20)[1].need, 17, "need from level")
-  eq(#Rs.Short(c, function() return 99 end, 20), 0, "well stocked")
-  local spec = Rs.Spec(rs[1])
-  eq(spec.searchString, "Better", "spec name"); eq(spec.isExact, true, "spec exact"); eq(spec.quantity, 15, "spec quantity"); eq(spec.maxPrice, rs[1].target, "spec max price")
-  eq(Rs.Level({}), 20, "default restock level"); eq(Rs.Level({ restockLevel = 40 }), 40, "restock level setting")
-  eq(Rs.Level({ restockLevel = 0 }), 20, "bad restock level")
-  local sv = Rs.StockValue({ { id = 1 }, { id = 2 }, { id = 3 }, { id = 4 } },
-    function(it) return ({ 3, 0, 2, 5 })[it.id] end, function(it) return ({ 100, 50, nil, 10 })[it.id] end)
-  eq(sv.value, 350, "stock value"); eq(sv.items, 3, "stock items"); eq(sv.unpriced, 1, "stock unpriced")
-
   local S2 = { range = "weird", marketRange = "90d", defaultTab = "sales" }
   A.DB.MigrateSettings(S2)
   eq(S2.range, "90d", "unknown range falls back to the old marketRange"); local S3 = { range = "today" }; A.DB.MigrateSettings(S3); eq(S3.range, "today", "today is a valid range"); eq(S2.marketRange, nil, "marketRange removed"); eq(S2.defaultTab, "activity", "sales tab maps to activity")
@@ -1828,7 +1787,7 @@ do -- movers, restock, settings migration
   S2 = { defaultTab = "items", range = "30d" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, "stats", "items maps to stats"); eq(S2.statsSection, "items", "items opens Stats > By item"); eq(S2.range, "30d", "30d stays")
   S2 = { defaultTab = "deals", dealsMode = "crafts", flipMargin = 0.2 }; A.DB.MigrateSettings(S2)
   eq(S2.defaultTab, "goldmaking", "deals maps to goldmaking"); eq(S2.goldTab, "crafts", "crafts mode carried over"); eq(S2.dealsMode, nil, "dealsMode removed"); eq(S2.flipMargin, nil, "flipMargin removed")
-  S2 = { dealsMode = "restock" }; A.DB.MigrateSettings(S2); eq(S2.goldTab, nil, "restock is the default mode"); eq(S2.dealsMode, nil, "dealsMode removed")
+  S2 = { dealsMode = "restock" }; A.DB.MigrateSettings(S2); eq(S2.goldTab, nil, "an old restock deals mode sets no tab"); eq(S2.dealsMode, nil, "dealsMode removed")
   for _, k in ipairs({ "ledger", "activity", "market", "goldmaking", "stats" }) do
     S2 = { defaultTab = k }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, k, k .. " is a valid page")
   end
@@ -2014,7 +1973,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     eq(keys(SE.VisibleSections()), "display,general,modules,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations", "Goblinomics mode lists Goblinomics after Alerts")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
-    eq(SE.GoblinTab("restock"), "restock", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
+    eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
   end
   eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "display", "unknown settings section is display")
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
@@ -2259,20 +2218,6 @@ do -- Sniper engine
   AHLEDGER_DB.settings.watchGroups = nil; eq(#SN.FromWatchlist(), 0, "no watchlist")
   AHLEDGER_DB.settings.watchGroups = "junk"; eq(#SN.FromWatchlist(), 0, "garbage watchlist")
 
-  -- restock candidates: sells often, holds none
-  reset()
-  local function sale(id, name, qty, t)
-    table.insert(AHLEDGER_DB.sales, { itemID = id, itemName = name, qty = qty, gross = qty * 1000, cut = qty * 50,
-      t = t, id = #AHLEDGER_DB.sales + 1, char = "Jandro-Realm" })
-  end
-  for i = 1, 4 do sale(1001, "Alpha", 2, NOW - i * 3600) end   -- sells often, none held
-  for i = 1, 4 do sale(1002, "Beta", 2, NOW - i * 3600) end    -- sells often, held in bags
-  sale(1003, "Gamma", 1, NOW - 3600)                           -- too few sales
-  AHLEDGER_DB.inv["Jandro-Realm"] = { bags = { [1002] = 3 }, t = {} }
-  local cands = SN.RestockCandidates()
-  eq(#cands, 1, "one restock candidate"); eq(cands[1] and cands[1].itemID, 1001, "Alpha restock")
-  eq(cands[1] and cands[1].mode, "pct", "restock entries are pct"); eq(cands[1] and cands[1].pct, 0.7, "restock default pct")
-
   -- garbage into Start and the events
   reset(); open()
   eq((SN.Start(nil)), false, "start without list"); eq((SN.Start("junk")), false, "start junk")
@@ -2292,7 +2237,6 @@ dofile("tests/stats_more.lua")(A, eq, fresh, NOW)
 dofile("tests/buyers_durations.lua")(A, eq, fresh, NOW)
 dofile("tests/quiet_chat.lua")(A, eq, fresh, NOW)
 dofile("tests/desk_v2.lua")(A, eq, fresh, NOW)
-dofile("tests/restock_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/hygiene.lua")(A, eq, fresh, NOW)
 dofile("tests/flips.lua")(A, eq, fresh, NOW)
 dofile("tests/transfers.lua")(A, eq, fresh, NOW)
@@ -2319,6 +2263,7 @@ dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
 dofile("tests/mastercraft_layout.lua")(A, eq, fresh, NOW)
 dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
+dofile("tests/sniper_picks.lua")(A, eq, fresh, NOW)
 dofile("tests/cost_rate.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_loop.lua")(A, eq, fresh, NOW)
 dofile("tests/results.lua")(A, eq, fresh, NOW)

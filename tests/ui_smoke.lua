@@ -1158,8 +1158,7 @@ if irow then
   if win.peek then win.peek:Close() end
 end
 
--- Sniper: Restock mode (priced against market value), shopping list, Crafts mode, scan placeholder
-A.DB.Get().settings.restockBelow = 1 -- the dummy prices are a random walk: accept anything at or below the median
+-- Sniper: snipe list, shopping list, Crafts mode, scan placeholder
 -- the Sniper tests below start from an empty list and no tagged deals (the playground ships both)
 A.DB.Get().sniper = {}
 for _, p in ipairs(A.DB.Get().purchases) do p.snipe = nil end
@@ -1168,10 +1167,16 @@ local dp = view.pages.goldmaking
 check((A.DB.Get().settings.goldTab or "sniper") == "sniper", "Sniper opens in Snipe mode")
 do
   local Sn = A.Sniper
-  check(dp.snipe:IsShown() and not dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "only the Snipe panel should show")
+  check(dp.snipe:IsShown() and not dp.clist.frame:IsShown(), "only the Snipe panel should show")
   check(dp.scanButton:IsShown() and not dp.scanButton:IsEnabled(), "scan button should be disabled while the AH is closed")
   check(visibleTexts():find("Open the Auction House", 1, true), "closed AH state not shown on the scan button")
-  check(visibleTexts():find("Your snipe list is empty", 1, true), "empty snipe list text missing")
+  check(dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(), "the Sniper should open on Recommended")
+  check(textOf(dp.picksChip):find("Recommended (", 1, true), "the Recommended chip should show its count")
+  check(#dp.picks > 0 or visibleTexts():find("Looked at", 1, true) or visibleTexts():find("No Auctionator prices", 1, true),
+    "Recommended shows neither deals nor why there are none")
+  click(dp.listChip, "My list"); tickSeconds(0.2); checkNoErrors("sniper view switch")
+  check(A.DB.Get().settings.sniperView == "list" and dp.elist.frame:IsShown() and not dp.plist.frame:IsShown(), "My list chip did not switch the view")
+  check(visibleTexts():find("My list is empty", 1, true), "empty snipe list text missing")
   -- add by name, by id, by link; duplicates and unknown names are refused with a message
   local function addText(t) dp.itemBox:SetText(t); click(dp.addButton, "Add"); tickSeconds(0.3); checkNoErrors("snipe add") end
   addText("Wool Cloth"); addText("14047"); addText("|cffffffff|Hitem:3858::::::::|h[Mithril Ore]|h|r")
@@ -1195,26 +1200,26 @@ do
   check(#Sn.List() == before - 1, "remove did not shrink the list")
   -- a bulk add turns its button into Undo; Undo takes back only what that click added and keeps what was already on the list
   do
-    local realCands, kept = Sn.RestockCandidates, Sn.List()[1].itemID
-    Sn.RestockCandidates = function() return { { itemID = kept }, { itemID = 2772 }, { itemID = 2775 } } end
+    local realWl, kept = Sn.FromWatchlist, Sn.List()[1].itemID
+    Sn.FromWatchlist = function() return { kept, 2772, 2775 } end
     local n0 = #Sn.List()
-    local function label() return textOf(dp.restockButton) end
-    click(dp.restockButton, "Add restock items"); tickSeconds(0.2); checkNoErrors("add restock items")
-    check(#Sn.List() == n0 + 2 and label() == "Undo add", "restock add should add the 2 new items and offer Undo, label " .. tostring(label()))
-    check(textOf(dp.watchlistButton) == "Add watchlist", "only the button that added should offer Undo")
-    click(dp.restockButton, "Undo add"); tickSeconds(0.2); checkNoErrors("undo bulk add")
+    local function label() return textOf(dp.watchlistButton) end
+    click(dp.watchlistButton, "Add watchlist"); tickSeconds(0.2); checkNoErrors("add watchlist")
+    check(#Sn.List() == n0 + 2 and label() == "Undo add", "watchlist add should add the 2 new items and offer Undo, label " .. tostring(label()))
+    check(textOf(dp.addButton) == "Add", "only the button that added should offer Undo")
+    click(dp.watchlistButton, "Undo add"); tickSeconds(0.2); checkNoErrors("undo bulk add")
     local ids = {}
     for _, e in ipairs(Sn.List()) do ids[e.itemID] = true end
     check(#Sn.List() == n0 and ids[kept] and not ids[2772] and not ids[2775], "Undo should remove only the items the click added")
-    check(label() == "Add restock items" and visibleTexts():find("Removed the 2 items just added", 1, true), "Undo should report and restore the label")
-    click(dp.restockButton, "Add restock items again"); tickSeconds(0.2)
+    check(label() == "Add watchlist" and visibleTexts():find("Removed the 2 items just added", 1, true), "Undo should report and restore the label")
+    click(dp.watchlistButton, "Add watchlist again"); tickSeconds(0.2)
     addText("Zzzz Nothing")
-    check(label() == "Add restock items", "a later add message should drop Undo")
-    Sn.RestockCandidates = function() return { { itemID = kept } } end
-    click(dp.restockButton, "Add restock items, nothing new"); tickSeconds(0.2)
-    check(label() == "Add restock items", "a bulk add that added nothing should not offer Undo")
+    check(label() == "Add watchlist", "a later add message should drop Undo")
+    Sn.FromWatchlist = function() return { kept } end
+    click(dp.watchlistButton, "Add watchlist, nothing new"); tickSeconds(0.2)
+    check(label() == "Add watchlist", "a bulk add that added nothing should not offer Undo")
     Sn.Remove(2772); Sn.Remove(2775); dp:RefreshSnipe()
-    Sn.RestockCandidates = realCands
+    Sn.FromWatchlist = realWl
   end
   A.Settings = A.Settings
   A.DB.Get().sniper = {}; Sn.Add(2589, { pct = 0.7 }); Sn.Add(14047, { pct = 0.9 }); Sn.Add(6731, { pct = 0.9 }); Sn.Add(858, { max = 1, mode = "max" })
@@ -1381,6 +1386,9 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   PG.fireEvent("COMMODITY_PURCHASE_SUCCEEDED"); tickSeconds(0.2); checkNoErrors("bought")
   check(#dp.hits == 1, "bought commodity should leave the results")
   -- Buy next key and the wheel over the results: the key starts the top listing, the wheel drops it again
+  -- the stock cap keeps an item you hold plenty of off the buy list (the playground holds 100+ of it)
+  check(Sn.Queue()[1] == nil, "the stock cap should keep an item held over the cap off the buy list")
+  A.DB.Get().settings.sniperStockCap = 0
   local startedBefore = calls.start
   AHLedger_SnipeBuy(); tickSeconds(0.2); checkNoErrors("buy key")
   check(calls.start == startedBefore + 1 and calls.confirm == 1, "Buy next key must start the top listing and never confirm in the same press")
@@ -1405,45 +1413,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   Sn.SetValueProvider(nil)
   for k, v in pairs(old) do api[k] = v end
   A.DB.Get().sniper = {}
-  click(visibleButton("Restock"), "Restock mode")
-  tickSeconds(0.3); checkNoErrors("restock mode")
-end
-check(dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "Restock list should be showing")
-check(#dp.rows > 0, "restock has no candidates with the dummy data")
-for _, r in ipairs(dp.rows) do check(r.inexact == true, "restock row not flagged inexact: " .. tostring(r.itemName)) end
-check(visibleTexts():find("~", 1, true), "inexact restock row has no marker drawn")
-do
-  local rrow
-  for _, e in ipairs(PG.frameOrder()) do
-    if e.f.data == dp.rows[1] and visible(e.f) and e.f:GetScript("OnEnter") then rrow = e.f end
-  end
-  check(rrow, "no row frame for the first restock row")
-  if rrow then
-    rrow:GetScript("OnEnter")(rrow)
-    check(tipText():find("Price from another version", 1, true), "restock row hover lacks the reason")
-    GameTooltip:Hide()
-  end
-end
-for _, r in ipairs(dp.rows) do
-  check(r.need and r.need == 20 - r.held - (r.listed or 0) and r.held + (r.listed or 0) < 20, "restock row without a missing quantity")
-  check(r.value and r.current <= r.value * A.Restock.Below(A.DB.Get().settings) + 1, "restock row is not at or below its market value")
-end
-check((dp.infoFull or ""):find("Stock on hand", 1, true) and (dp.infoFull or ""):find("market value", 1, true), "sniper page does not state the stock value and the market value basis")
-do
-  local create = visibleButton("Create shopping list")
-  check(create and create:IsEnabled(), "Create shopping list should be enabled")
-  click(create, "Create restock list")
-  local rl = PG.data.shoppingLists["Ledger Restock"]
-  check(rl and #rl == #dp.rows, "restock list not created with one entry per row")
-  check(rl and rl[1] and rl[1]:find(";" .. dp.rows[1].need .. "$"), "restock search string does not carry the quantity")
-  tickSeconds(0.3); checkNoErrors("restock list")
-end
-check(dp:Export() and dp:Export():find("Market value", 1, true), "restock export empty")
-local drow = rowWhere(function(d) return d.target ~= nil end)
-if drow then
-  click(drow, "sniper row")
-  check(view.page ~= "market" and win.peek and win.peek:Key() == tostring(drow.data.itemID), "sniper row click did not peek at the item")
-  win.peek:Close()
+  A.DB.Get().settings.sniperStockCap = nil
 end
 
 -- Crafts mode: cached recipes by profit, missing materials into a shopping list
@@ -1452,7 +1422,7 @@ do
   click(visibleButton("Crafts"), "Crafts mode")
   tickSeconds(0.4); checkNoErrors("crafts mode")
   check(A.DB.Get().settings.goldTab == "crafts", "crafts mode not saved")
-  check(dp.clist.frame:IsShown() and not dp.list.frame:IsShown(), "crafts list should replace the restock list")
+  check(dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "crafts list should replace the Sniper panel")
   check(#dp.rows > 0, "crafts mode has no rows from the dummy recipes")
   check(visibleTexts():find("MATERIALS", 1, true) and visibleTexts():find("MAKE", 1, true), "crafts headers not drawn")
   -- Min profit hides recipes under it; off brings every row back (losses too)
@@ -1493,9 +1463,8 @@ do
     check(PG.data.shoppingLists["Ledger Crafts"] and #PG.data.shoppingLists["Ledger Crafts"] > 0, "crafts shopping list not created")
   end
   check(dp:Export() and dp:Export():find("Materials", 1, true), "crafts export empty")
-  A.DB.Get().settings.restockBelow = nil
-  click(visibleButton("Restock"), "Restock mode (after crafts)")
-  check(A.DB.Get().settings.goldTab == "restock" and dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "restock list should come back")
+  click(visibleButton("Sniper"), "Sniper mode (after crafts)")
+  check(A.DB.Get().settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.clist.frame:IsShown(), "the Sniper should come back")
   check(not dp.minProfitButton:IsShown(), "Min profit button should hide outside Crafts")
 end
 
@@ -1613,7 +1582,7 @@ do
   C_Item.GetItemInfo = realInfo
   A.VendorDeals.ResetCache(); A.Data.Changed()
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
-  dp:SetMode("restock"); checkNoErrors("vendor large text end")
+  dp:SetMode("snipe"); checkNoErrors("vendor large text end")
 end
 
 -- The goblin ring is lit only while Goblinomics is on: in the medallion the frame's own ring texture tinted goblin
@@ -1682,7 +1651,7 @@ local function titleBarChecks(win, where)
   check(tw == 0 or (tl >= swR - 1 and tl + tw <= gL + 1), string.format("title bar %s: the title (%.0f..%.0f) is not between the logo (%.0f) and the cog (%.0f)", where, tl, tl + tw, swR, gL))
 end
 
--- Plan (AHL-105): buys, restocks and crafts ranked by return and filled within the gold to invest; read-only, the detail
+-- Plan (AHL-105): buys and crafts ranked by return and filled within the gold to invest; read-only, the detail
 -- panel's button opens the tool
 do
   local db, M = A.DB.Get(), A.Modules
@@ -1698,7 +1667,7 @@ do
   click(visibleButton("Plan"), "Plan")
   tickSeconds(0.4); checkNoErrors("plan mode")
   check(db.settings.goldTab == "plan", "plan mode not saved")
-  check(dp.plan:IsShown() and not dp.list.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "plan should replace the other lists")
+  check(dp.plan:IsShown() and not dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "plan should replace the other lists")
   check(not visibleButton("Create shopping list"), "plan mode should not offer a shopping list")
   check(#pv.rows > 0 and pv.result and #pv.result.steps > 0, "plan picked no action from the dummy data")
   local texts = visibleTexts()
@@ -1758,10 +1727,10 @@ do
     check(dp.mode == "de" and dp.de.frame:IsShown(), "a disenchant action should open the Disenchant tool")
     dp:SetMode("plan"); tickSeconds(0.2)
   end
-  for _, k in ipairs({ "sniper", "restock", "crafts", "disenchant" }) do M.Set(k, false) end
+  for _, k in ipairs({ "sniper", "crafts", "disenchant" }) do M.Set(k, false) end
   dp:RefreshPlan(); tickSeconds(0.2)
-  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Restock, Crafts and Disenchant. Turn one on in Settings > Modules.", "all tools off: got " .. plain(pv.summary:GetText()))
-  for _, k in ipairs({ "sniper", "restock", "crafts", "disenchant" }) do M.Set(k, true) end
+  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts and Disenchant. Turn one on in Settings > Modules.", "all tools off: got " .. plain(pv.summary:GetText()))
+  for _, k in ipairs({ "sniper", "crafts", "disenchant" }) do M.Set(k, true) end
   dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows > 0, "plan rows should come back with the tools")
   -- no scan: the banner's button opens Sniper
@@ -1796,7 +1765,7 @@ do
   Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
   -- a row click only selects (the detail fills, the tool stays closed); only the detail's button opens it; a second click clears
   check(not pv.go:IsEnabled(), "nothing selected: the detail button should be disabled")
-  local want = { hit = "sniper", craft = "crafts", restock = "restock" }
+  local want = { hit = "sniper", craft = "crafts" }
   local prow = rowWhere(function(d) return d.kind ~= nil and d.target ~= nil end)
   check(prow, "plan has no action row to select")
   if prow then
@@ -1819,8 +1788,8 @@ do
   goTo("Goldmaking", "goldmaking")
   click(visibleButton("Plan"), "Plan back")
   check(dp.plan:IsShown(), "plan mode kept when the page comes back")
-  click(visibleButton("Restock"), "Restock mode (after plan)")
-  check(db.settings.goldTab == "restock" and dp.list.frame:IsShown() and not dp.plan:IsShown(), "restock list should come back after plan")
+  click(visibleButton("Sniper"), "Sniper mode (after plan)")
+  check(db.settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.plan:IsShown(), "the Sniper should come back after plan")
 end
 
 -- Goblinomics tab bar (AHL-101): Activity, Stats and Market as real tabs next to Plan, and the Ledger page's tiles fit
@@ -1900,7 +1869,7 @@ do
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
-  click(visibleButton("Restock"), "Restock after Plan"); tickSeconds(0.2)
+  click(visibleButton("Sniper"), "Sniper after Plan"); tickSeconds(0.2)
 end
 
 -- Sniper > Disenchant (AHL-64): gear by profit if disenchanted; a row click searches (AH open) or lists it
@@ -1910,7 +1879,7 @@ do
   tickSeconds(0.4); checkNoErrors("disenchant mode")
   local de = dp.de
   check(A.DB.Get().settings.goldTab == "de", "disenchant mode not saved")
-  check(de.frame:IsShown() and not dp.list.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "only the disenchant list should show")
+  check(de.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.snipe:IsShown(), "only the disenchant list should show")
   check(#de.rows >= 3, "disenchant mode has too few rows from the dummy gear: " .. #de.rows)
   local sword
   for _, r in ipairs(de.rows) do if r.itemID == 15210 then sword = r end end
@@ -1985,7 +1954,7 @@ do
   PG.fireEvent("GET_ITEM_INFO_RECEIVED", 15210, true); tickSeconds(0.75); checkNoErrors("disenchant item arrived")
   check(hasSword(), "the disenchant list should refresh when the item arrives")
   check(visibleTexts():find("Raider Shortsword", 1, true) and not (dp.info:GetText() or ""):find("loading", 1, true), "the arrived item is not drawn")
-  click(visibleButton("Restock"), "Restock mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("restock after disenchant")
+  click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
 end
 
 -- Sniper > Vendor (AHL-74): items under the vendor price; the vendor price is stubbed on every item (the
@@ -2005,7 +1974,7 @@ do
   tickSeconds(0.4); checkNoErrors("vendor mode")
   local vd = dp.vd
   check(A.DB.Get().settings.goldTab == "vendor", "vendor mode not saved")
-  check(vd.frame:IsShown() and not dp.de.frame:IsShown() and not dp.list.frame:IsShown() and not dp.snipe:IsShown(), "only the vendor list should show")
+  check(vd.frame:IsShown() and not dp.de.frame:IsShown() and not dp.snipe:IsShown(), "only the vendor list should show")
   check(#vd.rows >= 1, "vendor mode has no rows from the dummy items")
   check(vd.rows[1].profit >= vd.rows[#vd.rows].profit, "vendor rows not ranked by profit")
   check(visible(dp.createButton), "the create button should show in vendor mode")
@@ -2051,7 +2020,7 @@ do
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
   C_Item.GetItemInfo = realInfo
   VD.ResetCache(); A.Data.Changed()
-  click(visibleButton("Restock"), "Restock mode (after vendor)"); tickSeconds(0.2); checkNoErrors("restock after vendor")
+  click(visibleButton("Sniper"), "Sniper mode (after vendor)"); tickSeconds(0.2); checkNoErrors("sniper after vendor")
 end
 
 -- At large text in a small window, tool controls must stay inside the page without overlapping.
@@ -2068,11 +2037,11 @@ do
     for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin) -- sizes the window for the skin, so the small size comes after it
       win:SetSize(size[1], size[2])
-      for _, mode in ipairs({ "snipe", "restock", "crafts", "plan", "de", "vendor" }) do
+      for _, mode in ipairs({ "snipe", "crafts", "plan", "de", "vendor" }) do
         dp:SetMode(mode); tickSeconds(0.3)
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
-        local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.restockButton, dp.itemBox,
+        local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
           dp.scanButton, dp.riskyButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.scanMsg, dp.scanSummary }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
@@ -2106,16 +2075,16 @@ do
     end
   end
   -- The workspace's top-level navigation overflows as one row on a small window.
-  win:SetSize(330, 470); dp:SetMode("restock"); tickSeconds(0.3)
+  win:SetSize(330, 470); dp:SetMode("snipe"); tickSeconds(0.3)
   local flow = view.tradeFlow
   check(flow.more:IsShown() and #flow.hidden > 0, "narrow trading workflow destinations should fold into More")
   local folded = flow.hidden[#flow.hidden]
   check(not folded.b:IsShown(), "a folded mode button is still shown")
   local entries = openMenu(flow.more, "trading workflow More menu")
   click(menuEntry(entries, folded.label), "More menu " .. folded.label); tickSeconds(0.2)
-  check(view.page == folded.page and (view.page ~= "goldmaking" or A.DB.Get().settings.goldTab ~= "restock"), "the More menu did not switch the tab")
-  view:SetTrade("restock"); tickSeconds(0.2)
-  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); dp:SetMode("restock"); tickSeconds(0.3)
+  check(view.page == folded.page and (view.page ~= "goldmaking" or A.DB.Get().settings.goldTab ~= "sniper"), "the More menu did not switch the tab")
+  view:SetTrade("snipe"); tickSeconds(0.2)
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); dp:SetMode("snipe"); tickSeconds(0.3)
   check(view.tradeTabs.snipe:IsShown() and not flow.more:IsShown(), "trading destinations should return at normal width")
   checkNoErrors("sniper large text restore")
 end
@@ -2218,7 +2187,6 @@ if charEntry then
 end
 
 -- CSV: no toolbar button for now; view:Export still exports the current page
-A.DB.Get().settings.restockBelow = 1
 for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Bags", "bags" }, { "Goldmaking", "goldmaking" }, { "Stats", "stats" } }) do
   goTo(p[1], p[2])
   check(not visibleButton("CSV"), "the CSV button should be hidden on " .. p[1])
@@ -2228,7 +2196,6 @@ for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Mark
   check(#csv > 20 and csv:find(",") and csv:find("\n"), "export for " .. p[1] .. " is empty")
   if AHLedgerExportFrame then AHLedgerExportFrame:Hide() end
 end
-A.DB.Get().settings.restockBelow = nil
 
 -- Settings page: opened by the cog, sections, controls, resets
 WOW_MOCK_AUTO_ACCEPT = true
@@ -3612,7 +3579,8 @@ do
   check(sp.section == "goblinomics" and sset.settingsSection == "goblinomics", "Goblinomics section not selected")
   local tabs = {
     { "Sniper", { "Default buy price", "Buy list budget", "Max Auctionator price age", "low-trust", "Mouse wheel" }, "sniper" },
-    { "Restock & Crafts", { "Restock below", "Restock level", "Crafts per shopping list" }, "restock" },
+    { "Recommended", { "Min listed per day", "Min profit per unit", "Don't buy above", "Recommendations searched" }, "picks" },
+    { "Crafts", { "Crafts per shopping list" }, "crafts" },
     { "Vendor & Selling", { "use-then-vendor margin", "List gear to use then vendor", "Post hint" }, "vendor" },
   }
   for _, tab in ipairs(tabs) do
@@ -4114,10 +4082,10 @@ do
       check(panel.rows[1].ago:GetText():find("20", 1, true), where .. ": the item's row is not its best level")
       mod.Compute = real
     end
-    A.Modules.Set("restock", false); tickSeconds(0.2)
-    check(not byKey.restock:IsShown(), "the Restock tab stayed with its module off")
-    A.Modules.Set("restock", true); tickSeconds(0.2)
-    check(byKey.restock:IsShown(), "the Restock tab did not come back with its module on")
+    A.Modules.Set("crafts", false); tickSeconds(0.2)
+    check(not byKey.crafts:IsShown(), "the Crafts tab stayed with its module off")
+    A.Modules.Set("crafts", true); tickSeconds(0.2)
+    check(byKey.crafts:IsShown(), "the Crafts tab did not come back with its module on")
     api.MultiSearchExact, A.Print = oldSearch, oldPrint
     click(panel.tabs[1], "AH panel Recent")
     check(not panel.toolBar:IsShown(), "tool buttons stayed on the Recent tab")
@@ -4133,7 +4101,7 @@ do
   local gm = view.pages.goldmaking
   goTo("Goldmaking", "goldmaking")
   check(not visible(view.tabs.ledger) and not visibleButton("Goldmaking"), "trading must replace the Ledger nav, not add a tab")
-  local order = { "Plan", "Sniper", "Restock", "Crafts", "Disenchant", "Vendor" } -- the Goldmaking tools; Bags is a page of its own
+  local order = { "Plan", "Sniper", "Crafts", "Disenchant", "Vendor" } -- the Goldmaking tools; Bags is a page of its own
   local last = -1
   for _, label in ipairs(order) do
     local b = visibleButton(label)
@@ -4144,7 +4112,7 @@ do
   end
   -- the whole Goblinomics row: Ledger, Plan, Market, Activity, the tools, Bags, Stats
   do
-    local full = { "Ledger", "Plan", "Market", "Activity", "Sniper", "Restock", "Crafts", "Disenchant", "Vendor", "Bags", "Stats" }
+    local full = { "Ledger", "Plan", "Market", "Activity", "Sniper", "Crafts", "Disenchant", "Vendor", "Bags", "Stats" }
     local prev = -1
     for _, label in ipairs(full) do
       local b = visibleButton(label)
@@ -4155,8 +4123,8 @@ do
     end
     check(view.tradeTabs.ledger and view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
   end
-  local want = { Plan = "plan", Sniper = "sniper", Restock = "restock", Crafts = "crafts", Disenchant = "de", Vendor = "vendor" }
-  local shown = { plan = gm.plan, sniper = gm.snipe, restock = gm.list.frame, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame }
+  local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor" }
+  local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame }
   for _, label in ipairs(order) do
     click(visibleButton(label), "sub-tab " .. label); tickSeconds(0.4); checkNoErrors("sub-tab " .. label)
     check(sset.goldTab == want[label], label .. " did not save goldTab, got " .. tostring(sset.goldTab))
@@ -4640,7 +4608,7 @@ do
   goTo("Plan", "goldmaking")
 
   -- every trading tab follows its module, and comes back
-  local TRADE = { { "market", "market" }, { "bags", "bags" }, { "stats", "stats" }, { "sniper", "snipe" }, { "restock", "restock" },
+  local TRADE = { { "market", "market" }, { "bags", "bags" }, { "stats", "stats" }, { "sniper", "snipe" },
     { "crafts", "crafts" }, { "disenchant", "de" }, { "vendor", "vendor" } }
   for _, t in ipairs(TRADE) do
     check(visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " should show with its module on")
@@ -4723,13 +4691,13 @@ do
   M.Set("market", false); tickSeconds(0.3)
   check(view.page == "ledger" and view.trade == "ledger", "Market off while open should land on the Ledger page, got " .. tostring(view.page) .. "/" .. tostring(view.trade))
   M.Set("market", true)
-  view:SetTrade("restock"); tickSeconds(0.2)
-  check(view.trade == "restock", "could not open Restock")
-  M.Set("restock", false); tickSeconds(0.3)
-  check(view.page == "ledger" and view.trade == "ledger" and A.UI.GoldMode(view.pages.goldmaking) == nil, "Restock off while open should show the Ledger page")
-  check(sset.goldTab == "restock", "the saved tool is kept for when the module is switched on")
-  M.Set("restock", true); tickSeconds(0.3)
-  check(A.UI.GoldMode(view.pages.goldmaking) == "restock", "Restock on again shows the saved tool")
+  view:SetTrade("crafts"); tickSeconds(0.2)
+  check(view.trade == "crafts", "could not open Crafts")
+  M.Set("crafts", false); tickSeconds(0.3)
+  check(view.page == "ledger" and view.trade == "ledger" and A.UI.GoldMode(view.pages.goldmaking) == nil, "Crafts off while open should show the Ledger page")
+  check(sset.goldTab == "crafts", "the saved tool is kept for when the module is switched on")
+  M.Set("crafts", true); tickSeconds(0.3)
+  check(A.UI.GoldMode(view.pages.goldmaking) == "crafts", "Crafts on again shows the saved tool")
   view:SetTrade("plan")
 
   -- the Ledger page's From your tools card: Goblinomics only, a line per module that is on, removed live, each line opens its tool
@@ -4752,10 +4720,10 @@ do
     M.Set("sniper", false); tickSeconds(0.3)
     check(view.page == "ledger" and view.trade == "ledger" and A.UI.GoldMode(view.pages.goldmaking) == nil, "Sniper off while open should show the Ledger page")
     M.Set("sniper", true); tickSeconds(0.3)
-    for _, m in ipairs({ "sniper", "restock", "crafts", "disenchant", "vendor", "bags", "market", "mailexpiry" }) do M.Set(m, false) end
+    for _, m in ipairs({ "sniper", "crafts", "disenchant", "vendor", "bags", "market", "mailexpiry" }) do M.Set(m, false) end
     tickSeconds(0.3)
     check(not visible(lp.card), "with every module off the card hides")
-    for _, m in ipairs({ "sniper", "restock", "crafts", "disenchant", "vendor", "bags", "market", "mailexpiry" }) do M.Set(m, true) end
+    for _, m in ipairs({ "sniper", "crafts", "disenchant", "vendor", "bags", "market", "mailexpiry" }) do M.Set(m, true) end
     tickSeconds(0.3)
     A.Mode.Set(false); tickSeconds(0.3); goTo("Ledger", "ledger")
     check(not visible(lp.card), "Ledger mode never shows the card")

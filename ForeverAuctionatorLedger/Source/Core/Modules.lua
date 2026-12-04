@@ -32,8 +32,6 @@ M.LIST = {
 
   { key = "sniper", group = "tools", label = "Sniper", tool = "snipe",
     note = "The Sniper tab, its Scan and Buy keys and the buy rows on Home. Disenchant and Vendor use it to search the Auction House." },
-  { key = "restock", group = "tools", label = "Restock", tool = "restock",
-    note = "The Restock tab and the restock rows on Home." },
   { key = "crafts", group = "tools", label = "Crafts", tool = "crafts",
     note = "The Crafts tab, the craft rows on Home, the Crafts shopping list and the \"worth more as\" tooltip line. Vendor's craft list needs it." },
   { key = "disenchant", group = "tools", label = "Disenchant", tool = "de",
