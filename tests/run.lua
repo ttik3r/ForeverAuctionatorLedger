@@ -1613,10 +1613,11 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(lt.soldT, NOW - 40 * 86400, "last trades reach past the tooltip period"); eq(lt.soldUnit, 150, "last trades skip ignored characters")
   eq(IS.LastTrades(db, { itemID = 999, name = "Nope" }, NOW), nil, "last trades none for an unknown item")
   local rows = T.LastTradeLines(lt, NOW)
-  eq(#rows, 2, "last trade rows"); eq(rows[1].text, "Last sold 40d", "last sold text"); eq(rows[1].price, 150, "last sold price")
-  eq(rows[2].text, "Last bought 3h", "last bought text"); eq(rows[2].price, 60, "last bought price")
+  local G, E = "|cff9d9d9d", "|r" -- the age is grey
+  eq(#rows, 2, "last trade rows"); eq(rows[1].text, "Last sold " .. G .. "40d" .. E, "last sold text"); eq(rows[1].price, 150, "last sold price")
+  eq(rows[2].text, "Last bought " .. G .. "3h" .. E, "last bought text"); eq(rows[2].price, 60, "last bought price")
   rows = T.LastTradeLines({ boughtT = NOW - 30, boughtUnit = 7 }, NOW)
-  eq(#rows, 1, "only the line with data"); eq(rows[1].text, "Last bought 1m", "line without a sale")
+  eq(#rows, 1, "only the line with data"); eq(rows[1].text, "Last bought " .. G .. "1m" .. E, "line without a sale")
   eq(#T.LastTradeLines(nil, NOW), 0, "no rows without trades")
   Q.SetIgnored(db.settings, "B-R", false); IS.Invalidate()
 
