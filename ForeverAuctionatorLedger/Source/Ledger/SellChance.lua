@@ -190,7 +190,7 @@ end
 --   roi = fn(itemID) -> { avgROI, flips } | nil,
 --   room = fn(itemID) -> units you may still buy (the Sniper's stock cap) | nil (no cap). A commodity takes at most
 --   the room left, a single auction only when its whole quantity fits; rows filled earlier use the room up.
---   Disenchant and vendor hits (h.purpose) are never capped. }
+--   Disenchant and vendor hits (h.purpose) are never capped; a row the room cut short gets capped = true. }
 function SC.BuyList(hits, opts)
   opts = opts or {}
   local now = opts.now or time()
@@ -237,9 +237,11 @@ function SC.BuyList(hits, opts)
   local out = {}
   for _, r in ipairs(rows) do
     local units = 0
+    r.capped = nil
     if r.score > 0 then
       local qty = r.qty or 1
       local room = roomOf(r)
+      if room < qty then r.capped = true end -- the stock cap, not the budget, keeps units out
       if r.commodity then
         units = math.min(qty, room, math.floor(remaining / r.unitPrice))
       elseif qty <= room and (r.buyout or r.unitPrice * qty) <= remaining then

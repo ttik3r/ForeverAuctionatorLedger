@@ -465,7 +465,7 @@ function UI.CreateSniperPage(parent, ctx)
     add(st.notCheap, "%d above " .. string.format("%.0f", Sn.DefaultPct() * 100) .. "%% of the usual price")
     add(st.lowProfit, "%d under " .. U.CoinsShort(Picks.MinProfit(s)) .. " profit per unit")
     add(st.held, "%d you hold " .. Picks.StockCap(s) .. " or more of")
-    return string.format("No deals right now. Looked at %d items: %s. The limits are in Settings > Goblinomics > Sniper.",
+    return string.format("No deals right now. Looked at %d items: %s. The limits are in Settings > Goblinomics > Recommended (the buy share under Sniper).",
       st.seen, table.concat(parts, ", "))
   end
 
@@ -740,7 +740,10 @@ function UI.CreateSniperPage(parent, ctx)
       if h.flipN and h.flipN > 0 and h.flipROI then
         tip:AddLine(string.format("Your flips of this item: %d, average ROI %+.0f%%.", h.flipN, h.flipROI * 100), 0.8, 0.8, 0.8, true)
       end
-      if not h.inBudget then tip:AddLine("Outside the budget or no profit after the cut: not on the buy list.", 0.8, 0.6, 0.3, true) end
+      if h.capped then
+        tip:AddLine(string.format("You hold %d and the stock cap is %d (Settings > Goblinomics > Recommended): %s.", Picks.Held(h.itemID),
+          Picks.StockCap(UI.Settings()), h.inBudget and string.format("only %d of these fit", h.units) or "not on the buy list"), 0.8, 0.6, 0.3, true)
+      elseif not h.inBudget then tip:AddLine("Outside the budget or no profit after the cut: not on the buy list.", 0.8, 0.6, 0.3, true) end
       tip:AddLine(h.commodity and "Commodity: Buy quotes the price, a second press confirms it."
         or "Single auction: Buy searches it again, a second press pays the buyout.", 0.6, 0.6, 0.6, true)
     end,

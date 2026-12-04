@@ -39,6 +39,9 @@ return function(A, eq, fresh, NOW)
   eq(math.abs(buys[1].cut / buys[1].sale - 0.05) < 0.002, true, "cut is 5% of the sale (rounded to copper)")
   local never = P.FromBuys({ { itemID = 205, unitPrice = 100, qty = 1, score = 30, estProfitUnit = 60, chance = 0.98, confidence = "inferred" } }, ctx)
   eq(never[1].chance, A.Verdict.PRIOR, "a hit on an item never posted: the prior, as every other plan row")
+  local capped = P.FromBuys({ { itemID = 206, unitPrice = 100, qty = 5, units = 0, commodity = true, score = 30, estProfitUnit = 60,
+    chance = 0.5, confidence = "high", capped = true } }, ctx)
+  eq(#capped, 0, "a buy the stock cap gave no units is not funded")
 
   local cctx = { stop = {}, skip = { [201] = true }, cut = 0.05,
     chanceOf = function(id) return { chance = id == 301 and 0.5 or 0.25, confidence = "high" } end }
