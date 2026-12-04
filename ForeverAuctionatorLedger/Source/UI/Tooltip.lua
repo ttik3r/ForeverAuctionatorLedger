@@ -555,7 +555,9 @@ function T.Install()
         safeProcess(tooltip, data)
       end)
       T.hooked = "processor"
-      TooltipDataProcessor.AddLinePreCall(Enum.TooltipDataLineType.SellPrice, T.HideSellPrice)
+      if Enum.TooltipDataLineType and Enum.TooltipDataLineType.SellPrice then
+        TooltipDataProcessor.AddLinePreCall(Enum.TooltipDataLineType.SellPrice, T.HideSellPrice)
+      end
     else
       for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
         if tip and tip.HasScript and tip:HasScript("OnTooltipSetItem") then
