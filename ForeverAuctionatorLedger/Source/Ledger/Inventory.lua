@@ -1,6 +1,7 @@
 -- Per-character holdings and net worth. Pure Lua (offline tests); Recorder/Inventory.lua fills it.
 -- Saved data stays small: counts by itemID only.
---   AHLEDGER_DB.inv[char]   = { bags = {[itemID]=n}, bank = {...}, mail = {...}, t = { bags=, bank=, mail= } }
+--   AHLEDGER_DB.inv[char]   = { bags = {[itemID]=n}, bank = {...}, mail = {...}, free = n (free general bag
+--                             slots), t = { bags=, bank=, mail=, free= } }
 --   AHLEDGER_DB.worth[char] = { [unixDay] = copper }  value of those holdings (and of the open
 --                             auctions) at Auctionator's price when it was last computed that day
 -- Owned auctions are not stored: they come from the open postings the ledger already keeps.
@@ -10,6 +11,18 @@ A.Inventory = I
 
 I.LOCS = { "bags", "bank", "mail" }
 I.LOC_LABEL = { bags = "bags", bank = "bank", mail = "mail", ah = "AH" }
+
+-- Inventory stamp: bumped when a snapshot's counts or free slots actually change (not when an identical
+-- snapshot is taken again). Caches that read db.inv key on I.Stamp() next to the data version.
+I.rev = 0
+function I.Stamp() return I.rev end
+
+local function same(a, b)
+  if type(a) ~= "table" then return false end
+  for id, n in pairs(a) do if b[id] ~= n then return false end end
+  for id in pairs(b) do if a[id] == nil then return false end end
+  return true
+end
 
 -- Replace one location's counts for a character ({[itemID] = n}, zero counts dropped).
 function I.Set(db, char, loc, counts, t)
@@ -22,8 +35,21 @@ function I.Set(db, char, loc, counts, t)
   for id, n in pairs(counts or {}) do
     if type(id) == "number" and type(n) == "number" and n > 0 then clean[id] = n end
   end
+  if not same(c[loc], clean) then I.rev = I.rev + 1 end
   c[loc] = clean
   c.t[loc] = t
+end
+
+-- Free general bag slots of a character at time t (Recorder/Inventory.R.FreeSlots); the Plan's bag cap.
+function I.SetFree(db, char, free, t)
+  if not (db and char and type(free) == "number") then return end
+  db.inv = db.inv or {}
+  local c = db.inv[char] or { t = {} }
+  db.inv[char] = c
+  c.t = c.t or {}
+  free = math.max(0, math.floor(free))
+  if c.free ~= free then I.rev = I.rev + 1 end
+  c.free, c.t.free = free, t
 end
 
 -- Units on the AH per character: { [char] = { [itemID] = n } } from open, unexpired postings.

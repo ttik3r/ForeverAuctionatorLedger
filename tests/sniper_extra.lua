@@ -314,8 +314,10 @@ return function(A, eq, fresh, NOW)
 
   -- ## Bindings and strings ------------------------------------------------------------------
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
-  eq(x:find('<Binding name="AHLEDGER_SNIPE_SCAN" header="AHLEDGER" category="ADDONS">AHLedger_SnipeScan()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Snipe scan")
-  eq(x:find('<Binding name="AHLEDGER_SNIPE_BUY" header="AHLEDGER" category="ADDONS">AHLedger_SnipeBuy()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Buy next")
+  eq(x:find('<Binding name="AHLEDGER_SNIPE_SCAN" category="ADDONS">AHLedger_SnipeScan()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Snipe scan")
+  eq(x:find('<Binding name="AHLEDGER_SNIPE_BUY" category="ADDONS">AHLedger_SnipeBuy()</Binding>', 1, true) ~= nil, true, "bindings.xml declares Buy next")
+  local _, headers = x:gsub('header="AHLEDGER"', "")
+  eq(headers, 1, "the AHLEDGER binding header is declared once (the client errors on a repeat)")
   local page = io.open("ForeverAuctionatorLedger/Source/UI/SniperPage.lua"):read("*a")
   eq(page:find("\nfunction AHLedger_SnipeScan()", 1, true) ~= nil, true, "scan key global defined")
   eq(page:find("\nfunction AHLedger_SnipeBuy()", 1, true) ~= nil, true, "buy key global defined")

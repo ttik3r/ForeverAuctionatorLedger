@@ -1,2 +1,7 @@
 dist/
 .claude/
+
+# Personal agent instructions. A committed CLAUDE.md would stop Claude Code
+# reading AGENTS.md; a personal one starts with @AGENTS.md.
+/CLAUDE.md
+/CLAUDE.local.md

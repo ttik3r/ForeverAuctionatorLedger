@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<title>Chores A: on the Ledger page</title>
+<link rel="stylesheet" href="../bag-views/bag.css">
+<link rel="stylesheet" href="../ledger-tools/ledger.css">
+<link rel="stylesheet" href="plan.css">
+</head>
+<body>
+<header class="top" id="chrome"></header>
+<div class="stage"><div class="slot-box"><div id="root"></div></div></div>
+<section class="cap">
+  <p class="metrics" id="metrics"></p>
+  <p><b>Optimises for:</b> Chores where you already look first. The "From your tools" card of Ledger variant A gets one line on top: "To do: collect 2 mails, relist 3, post 22". It only shows when there is something to do, and clicking it opens Bags. Plan stays purely about investing.</p>
+  <p><b>Main cost:</b> One more line (22px) on the Ledger page, and the line is a summary: counts and one gold figure, no per-chore detail. Use "Something to do" above the window to hide it. Module toggles work as in ledger-tools.</p>
+</section>
+<script src="../ledger-tools/ledger.js"></script>
+<script src="../ledger-tools/variants.js"></script>
+<script>
+let todo = true;
+const todoLine = '<button class="tl-line todo" data-tab="bags"><span class="mname">To do</span><span class="tx">collect 2 mails (' + LT.gain(LT.g(3.5)).replace(/<\/?span[^>]*>/g, '') + ', <em>1 expires in 1d</em>) &middot; relist 3 &middot; post 22</span><span class="rt"></span><i class="go"></i></button>';
+const tools = mods => {
+  if (!todo) return LTV.a(mods);
+  if (!mods.length) return { top: '<div class="pn tools-a" data-tools><div class="ph">From your tools</div>' + todoLine + '</div>' };
+  const r = LTV.a(mods); return { top: r.top.replace('<div class="pb"', todoLine + '<div class="pb"') };
+};
+LT.start({ id: 'a', title: 'Chores A: on the Ledger page', tools });
+const chrome = document.getElementById('chrome');
+chrome.querySelector('.back').innerHTML = '&larr; plan-invest'; chrome.querySelector('.back').setAttribute('href', './');
+chrome.querySelector('.sw').innerHTML = '<a href="plan.html">Plan</a><a href="chores-a-ledger.html" class="on">Chores A</a><a href="chores-c-plan.html">Chores C</a>';
+chrome.querySelector('.chrome-mods').insertAdjacentHTML('beforeend', '<label class="tog"><input type="checkbox" id="t-todo" checked> Something to do</label>');
+chrome.querySelector('#t-todo').addEventListener('change', e => { todo = e.target.checked; document.querySelector('.win .tab.on').click(); });
+</script>
+</body>
+</html>

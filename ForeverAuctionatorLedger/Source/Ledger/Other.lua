@@ -11,18 +11,19 @@ local U = A.Util
 local O = {}
 A.Other = O
 
+-- chip: the Activity filter chip the kind shows under (default: its own); the row keeps its own type badge.
 O.KINDS = {
   { key = "quest", label = "Questing", color = "gold" },
   { key = "loot", label = "Looting", color = "orange" },
-  { key = "mail", label = "Mail", color = "blue" },
+  { key = "mail", label = "Mail", color = "blue", chip = "other" },
   { key = "trade", label = "Trades", color = "grey" },
   { key = "vendor", label = "Vendors", color = "green" },
   { key = "repair", label = "Repairs", color = "orange" },
-  { key = "taxi", label = "Taxis", color = "accent" },
+  { key = "taxi", label = "Taxis", color = "accent", chip = "other" },
   { key = "trainer", label = "Trainers", color = "red" },
-  { key = "respec", label = "Respecs", color = "red", more = true },
-  { key = "transfer", label = "Transfers", color = "grey", more = true },
-  { key = "other", label = "Other", color = "grey", more = true },
+  { key = "respec", label = "Respecs", color = "red", chip = "other" },
+  { key = "transfer", label = "Transfers", color = "grey" },
+  { key = "other", label = "Other", color = "grey" },
 }
 O.KIND_LABEL = {}
 for _, k in ipairs(O.KINDS) do O.KIND_LABEL[k.key] = k.label end
@@ -375,9 +376,37 @@ local function pick(list, cands, amount)
   return table.remove(list, cands[1]) -- several, none matching: the oldest
 end
 
+-- Several declared actions confirmed by one money change: quick sales can arrive as one PLAYER_MONEY
+-- (GetMoney already holds both when the first event is handled). Takes the oldest run of two or more
+-- candidates whose expected amounts add up to the change; nil when none does or one matches alone.
+local function takeRun(list, cands, amount)
+  for _, i in ipairs(cands) do
+    if list[i].expected == amount then return nil end
+  end
+  local sum = 0
+  for n, i in ipairs(cands) do
+    local e = list[i].expected
+    if not e then return nil end
+    sum = sum + e
+    if sum > amount then return nil end
+    if sum == amount then
+      if n < 2 then return nil end
+      local run = {}
+      for k = n, 1, -1 do table.insert(run, 1, table.remove(list, cands[k])) end
+      return run
+    end
+  end
+end
+
+local function vendorRecord(p, amount)
+  if p.what == "repair" then return { kind = "repair", amount = amount, source = p.source or "Repair" } end
+  return { kind = "vendor", amount = amount, source = p.source or "Vendor" }
+end
+
 -- Merchant window: actions are declared by the hooks (what was sold/bought/repaired) and confirmed by the
--- PLAYER_MONEY change that follows; the recorded amount is the real change. Money changes inside the
--- window that no action explains are recorded as a generic "Vendor" line. Money() returns a list or nil.
+-- PLAYER_MONEY change that follows; the recorded amount is the real change. A change that is the sum of
+-- several declared actions records one line per action, each at its expected amount. Money changes inside
+-- the window that no action explains are recorded as a generic "Vendor" line. Money() returns a list or nil.
 function O.NewVendorTracker()
   local v = { open = false, closedAt = nil, pending = {} }
   function v:Open(now) self.open, self.closedAt = true, nil end
@@ -401,9 +430,13 @@ function O.NewVendorTracker()
     local sign, cands = delta > 0 and 1 or -1, {}
     for i, p in ipairs(self.pending) do if p.sign == sign then cands[#cands + 1] = i end end
     if #cands > 0 then
-      local p = pick(self.pending, cands, math.abs(delta))
-      if p.what == "repair" then return { { kind = "repair", amount = delta, source = p.source or "Repair" } } end
-      return { { kind = "vendor", amount = delta, source = p.source or "Vendor" } }
+      local run = takeRun(self.pending, cands, math.abs(delta))
+      if run then
+        local out = {}
+        for k, p in ipairs(run) do out[k] = vendorRecord(p, sign * p.expected) end
+        return out
+      end
+      return { vendorRecord(pick(self.pending, cands, math.abs(delta)), delta) }
     end
     if self:Active(now) then return { { kind = "vendor", amount = delta, source = "Vendor" } } end
     return nil
