@@ -5,7 +5,8 @@
 -- the profession window; this table adds your own sale rate and history across professions and
 -- builds the shopping list.
 --   AHLEDGER_DB.recipes[recipeID] = { n = name, o = output itemID, q = units per craft,
---                                      r = { { itemID, count }, ... }, p = profession name }
+--                                      r = { { itemID, count }, ... }, p = profession name,
+--                                      d, th, su, cd = skill-up data, see Ledger/LevelUp.lua }
 -- Filled by Recorder/Recipes.lua when a profession window opens. With Mastercraft loaded, its known
 -- recipes (all characters) fill the gaps, so no profession window needs opening first.
 local A = AHLedger
@@ -17,10 +18,10 @@ C.BATCHES = { 1, 5, 10, 20 }
 C.DEFAULT_BATCH = 5
 C.MAX_LIST = 15            -- recipes that go into one shopping list
 C.SOURCE_LABEL = { mastercraft = "Mastercraft", auctionator = "Auctionator", market = "market value", cost = "your cost",
-  candle = "your history" }
+  candle = "your history", vendor = "vendor price" }
 -- Materials are priced at what you would pay now (current price first); the product at its market
 -- value (a robust 14-day median) so one cheap or dear listing does not decide the profit.
-C.BUY_ORDER = { "mastercraft", "auctionator", "market", "cost", "candle" }
+C.BUY_ORDER = { "mastercraft", "auctionator", "market", "cost", "candle", "vendor" }
 C.SELL_ORDER = { "market", "mastercraft", "auctionator", "cost", "candle" }
 
 function C.Batch(settings)
@@ -45,8 +46,10 @@ function C.Add(db, recipeID, rec)
   end
   if #clean == 0 then return false end
   db.recipes = db.recipes or {}
+  local old = db.recipes[recipeID]
+  local keep = type(old) == "table" and old or {} -- skill-up data (Ledger/LevelUp.lua) survives a rescan
   db.recipes[recipeID] = { n = rec.n, o = rec.o, q = (type(rec.q) == "number" and rec.q > 0) and rec.q or 1,
-    r = clean, p = rec.p }
+    r = clean, p = rec.p, d = keep.d, th = keep.th, su = keep.su, cd = keep.cd }
   return true
 end
 
@@ -74,7 +77,8 @@ end
 -- ## Prices ---------------------------------------------------------------------
 
 -- Price lookup following the source order. sources = { mastercraft = fn(id), auctionator = fn(id),
--- market = fn(id), cost = fn(id), candle = fn(id) } (any may be missing). order: C.BUY_ORDER (default)
+-- market = fn(id), cost = fn(id), candle = fn(id), vendor = fn(id) } (any may be missing; vendor is the last
+-- resort for materials a vendor sells, not part of C.DefaultSources). order: C.BUY_ORDER (default)
 -- or C.SELL_ORDER. Returns function(itemID) -> copper, source.
 function C.PriceChain(sources, order)
   order = order or C.BUY_ORDER
@@ -108,33 +112,82 @@ function C.DefaultSources(db)
   }
 end
 
+-- The materials chain (BUY_ORDER) and the product chain (SELL_ORDER) over the real sources: priceOf, sellOf.
+function C.Chains(db)
+  local src = C.DefaultSources(db)
+  return C.PriceChain(src), C.PriceChain(src, C.SELL_ORDER)
+end
+
 -- ## Profit ---------------------------------------------------------------------
 
--- recipe: stored recipe. priceOf: C.PriceChain result for the materials; sellOf (default priceOf) prices
--- the product. cutRatio: AH cut as a fraction (default Util.Cut(): the faction AH).
--- Returns { cost, unpriced, sell, sellSource, profit, margin, sources } where cost is the material
--- cost of one craft (nil when any reagent has no price), sell the value of its output after the cut
--- (nil when the output has no price), profit = sell - cost, margin = profit / cost.
-function C.Profit(recipe, priceOf, cutRatio, sellOf)
+-- The one cost/profit computation of a craft; the Crafts list (C.Profit, C.Rows) and the detail panel read it.
+-- recipe: stored recipe. priceOf: C.PriceChain result for the materials; sellOf (default priceOf) prices the
+-- product. cutRatio: AH cut as a fraction (default Util.Cut(): the faction AH). opts (all optional):
+-- heldOf(itemID) -> units on hand (shown, never changes the cost: materials you own are costed at what they
+-- are worth now); depositOf(itemID) -> deposit per unit when known (shown, not deducted: it comes back when
+-- the product sells).
+-- Returns {
+--   reagents = { { itemID, qty, unit, source, cost, held } },  unit, source and cost are nil without a price
+--   missing  = { itemID, ... }                                 reagents with no price
+--   cost     = total material cost of one craft, nil when any reagent has no price
+--   outQty, unitSell, sellSource                               product units per craft, price per unit (nil = none)
+--   gross = unitSell x outQty, cutRatio, cutAmt = gross - net, net = floor(gross x (1 - cutRatio))
+--   deposit = deposit per unit x outQty (nil when unknown)
+--   profit = net - cost, margin = profit / cost            nil with the reason in `reason` ("no price for 2
+--                                                          materials", "no sale price") when a price is missing
+--   craftsPerHour, perHour = profit x craftsPerHour        only with opts.unitsPerHour (CraftLoop.UnitsPerHour: your own
+--                                                          craft sessions) and a profit; nil otherwise, never estimated
+--   sources = { [sourceKey] = true } }
+function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
   cutRatio = cutRatio or A.Util.Cut()
-  local R = { unpriced = 0, sources = {} }
+  opts = opts or {}
+  local R = { reagents = {}, missing = {}, sources = {}, outQty = recipe.q, cutRatio = cutRatio }
   local cost = 0
   for _, e in ipairs(recipe.r) do
     local p, src = priceOf(e[1])
-    if p then cost = cost + p * e[2]; R.sources[src] = true else R.unpriced = R.unpriced + 1 end
+    local line = { itemID = e[1], qty = e[2], held = opts.heldOf and (opts.heldOf(e[1]) or 0) or nil }
+    if p then
+      line.unit, line.source, line.cost = p, src, p * e[2]
+      cost = cost + line.cost
+      R.sources[src] = true
+    else
+      R.missing[#R.missing + 1] = e[1]
+    end
+    R.reagents[#R.reagents + 1] = line
   end
-  if R.unpriced == 0 then R.cost = cost end
+  if #R.missing == 0 then R.cost = cost end
   local out, src = (sellOf or priceOf)(recipe.o)
   if out then
-    R.sell = math.floor(out * recipe.q * (1 - cutRatio))
-    R.sellSource = src
+    R.unitSell, R.sellSource = out, src
+    R.gross = out * recipe.q
+    R.net = math.floor(R.gross * (1 - cutRatio))
+    R.cutAmt = R.gross - R.net
     R.sources[src] = true
+    local dep = opts.depositOf and opts.depositOf(recipe.o)
+    if dep then R.deposit = dep * recipe.q end
   end
-  if R.cost and R.sell then
-    R.profit = R.sell - R.cost
+  if R.cost and R.net then
+    R.profit = R.net - R.cost
     R.margin = R.cost > 0 and R.profit / R.cost or nil
+    -- per hour: the profit of a craft x how many crafts an hour you actually make (opts.unitsPerHour, from CraftLoop)
+    if opts.unitsPerHour and recipe.q > 0 then
+      R.craftsPerHour = opts.unitsPerHour / recipe.q
+      R.perHour = math.floor(R.profit * R.craftsPerHour + 0.5)
+    end
+  elseif #R.missing > 0 then
+    R.reason = "no price for " .. #R.missing .. (#R.missing == 1 and " material" or " materials")
+  else
+    R.reason = "no sale price"
   end
   return R
+end
+
+-- Cost and profit of a craft as the list shows them: { cost, unpriced, sell (after the cut), sellSource,
+-- profit, margin, sources }. A view of C.Breakdown.
+function C.Profit(recipe, priceOf, cutRatio, sellOf)
+  local B = C.Breakdown(recipe, priceOf, cutRatio, sellOf)
+  return { cost = B.cost, unpriced = #B.missing, sell = B.net, sellSource = B.sellSource, profit = B.profit,
+    margin = B.margin, sources = B.sources }
 end
 
 -- Rows for the Sniper page's Crafts mode, most profitable first. items: Query.Items rows (own sale rate and
@@ -150,8 +203,9 @@ function C.AllRecipes(db)
   return all
 end
 
--- Row: { recipeID, itemName, itemID, recipe, cost, sell, profit, margin, saleRate, perDay, soldQty,
--- canCraft (crafts the materials on hand allow), sources }.
+-- Row: { recipeID, itemName, itemID, recipe, cost, sell, profit, margin, cutRatio, saleRate, perDay, soldQty,
+-- canCraft (crafts the materials on hand allow), sources }. cutRatio is what the profit used: pass it to
+-- C.Breakdown for the detail of the same craft.
 function C.Rows(db, priceOf, items, heldOf, nameOf, sellOf)
   local byID, byName = {}, {}
   for _, it in ipairs(items or {}) do
@@ -174,7 +228,7 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, sellOf)
       for s in pairs(R.sources) do sources[#sources + 1] = s end
       table.sort(sources)
       rows[#rows + 1] = { recipeID = id, recipe = rec, itemName = name or ("Item " .. rec.o), itemID = rec.o,
-        cost = R.cost, sell = R.sell, profit = R.profit, margin = R.margin,
+        cost = R.cost, sell = R.sell, profit = R.profit, margin = R.margin, cutRatio = cutRatio,
         saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil, soldQty = own and own.soldQty or 0,
         canCraft = can or 0, sources = sources, id = id }
     end

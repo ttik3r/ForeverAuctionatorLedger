@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Goblinomics layout B: Section switch</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="gob.css">
+</head>
+<body>
+<header class="top">
+  <a class="back" href="./">&larr; goblinomics-layout</a>
+  <h1>B &middot; Section switch</h1>
+  <label class="tog"><input type="checkbox" id="narrow"> Narrow (520x470)</label>
+  <nav class="sw"><a href="a-one-row.html">A</a><a href="b-section-switch.html" class=on>B</a><a href="c-sidebar.html">C</a><a href="d-home.html">D</a></nav>
+</header>
+<div class="stage"><div class="slot"><div id="root"></div></div></div>
+<section class="cap">
+  <p><b>Optimises for:</b> A [Trade | Ledger] segmented control starts the nav row; the tabs after it belong to that section (Market lives under Trade). Each section remembers its last tab, shown in the line below the window.</p>
+  <p><b>Main cost:</b> Ledger pages cost one extra click to reach from Trade, and the control uses about 110 px of the row; the user has to learn which section holds what.</p>
+  <p class="narrow-note" data-narrow-note><b>Narrow:</b> The switch stays (it is short); Trade tabs overflow into More after the first three, the Ledger section (three tabs) still fits whole. Range collapses to More + Filters.</p>
+  <p id="memo" style="color:#7e8594;font-size:12.5px"></p>
+</section>
+<script src="gob.js"></script>
+<script src="variants.js"></script>
+<script>GobVariants.B(document.getElementById('root'));</script>
+</body>
+</html>
