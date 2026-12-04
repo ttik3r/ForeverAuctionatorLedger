@@ -838,8 +838,14 @@ do
           local gl, last = rect(ap.groupButton), rect(pro and ap.flipChip or ap.kindChips.cancelled)
           check(ap.chipFlow.lines == 1 and last[3] <= gl[1] - 4, where .. ": the chips fit at the minimum search width, so they should share one row left of Group by")
           if pro then
-            local gap = rect(ap.flipChip)[1] - rect(ap.kindChips.cancelled)[3]
+            local cr, fr = rect(ap.kindChips.cancelled), rect(ap.flipChip)
+            local gap = fr[1] - cr[3]
             check(math.abs(gap - 12) < 0.5, where .. ": Flips should sit 12 px past Cancelled (a different kind of filter), got " .. gap)
+            local rr = visible(ap.flipRule) and rect(ap.flipRule)
+            check(rr and math.abs((rr[1] + rr[3]) / 2 - (cr[3] + fr[1]) / 2) < 0.5 and rr[2] >= fr[2] and rr[4] <= fr[4],
+              where .. ": the divider should stand centred in the gap between Cancelled and Flips")
+          else
+            check(not visible(ap.flipRule), where .. ": Ledger mode shows the Flips divider")
           end
         end
       end

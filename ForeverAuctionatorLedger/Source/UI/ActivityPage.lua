@@ -89,8 +89,13 @@ function UI.CreateActivityPage(parent, ctx)
   end
   local flipChip = S.FitWidth(S.Button(ahBar, "Flips", 52, 22, toggleFlips), 52)
   page.flipChip = flipChip
-  -- lead: a wider gap sets it apart from the kind chips (a different kind of filter).
-  local flipItem = { b = flipChip, label = "Flips", lead = 8, selected = function() return page.flipsOnly == true end, pick = toggleFlips }
+  -- lead + rule: a wider gap with a divider sets it apart from the kind chips (a different kind of filter). The rule
+  -- is the chip's own texture, so it hides with the chip (Ledger mode, folded into More).
+  local flipRule = S.Divider(flipChip, C.border, 0.9)
+  flipRule:SetSize(1, 14)
+  page.flipRule = flipRule
+  local flipItem = { b = flipChip, label = "Flips", lead = 8, rule = flipRule,
+    selected = function() return page.flipsOnly == true end, pick = toggleFlips }
   local proItems = { unpack(kindItems) }
   proItems[#proItems + 1] = flipItem
 
