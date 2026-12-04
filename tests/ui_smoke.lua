@@ -149,6 +149,46 @@ for _, label in ipairs({ "TODAY", "THIS WEEK", "NET (30D)", "ON THE AH", "CHANGE
 end
 check(not visibleButton("v Details") and not visibleButton("^ Details"), "ledger still has a Details toggle")
 check(not t:find("Open your bags to record net worth", 1, true), "ledger net worth box should list characters when data exists")
+do -- net worth columns: cash, the four categories ("?" until a character has a breakdown) and the total, per character and summed
+  local tx = visibleTexts()
+  for _, h in ipairs({ "CASH", "MATS", "GEAR", "CONS", "OTHER" }) do check(tx:find(h, 1, true), "net worth panel lacks the column " .. h) end
+  local function worthRow(char)
+    for _, e in ipairs(PG.frameOrder()) do
+      local d = e.f.d
+      if type(d) == "table" and d.char and d.gold and e.f.cells and visible(e.f) and (not char or d.char == char) then return e.f end
+    end
+  end
+  local row = worthRow()
+  check(row, "no net worth row")
+  if row then
+    local db, c = A.DB.Get(), row.d.char
+    check(row.cells[2]:GetText():find("?", 1, true), "a character without a breakdown should show ? under MATS")
+    local newest = 0
+    for d in pairs(db.worth[c] or {}) do if d > newest then newest = d end end
+    db.inv[c].worth = { t = newest * 86400, mat = 6000000, gear = 3000000, cons = 0, other = 1000000 }
+    A.Data.Changed(); tickSeconds(0.5)
+    row = worthRow(c)
+    check(row.cells[2]:GetText():find("600", 1, true) and row.cells[3]:GetText():find("300", 1, true), "net worth row lacks its MATS and GEAR values")
+    check(row.cells[4]:GetText():find("-", 1, true), "an empty category should show -")
+    check(visibleTexts():find("TOTAL", 1, true), "net worth panel lacks the total row")
+    -- six-figure gold fits its cell, per character and in the account total; partial category sums are dimmed
+    for d in pairs(db.gold[c]) do db.gold[c][d] = 1234567890 end
+    A.Data.Changed(); tickSeconds(0.5)
+    local total
+    for _, e in ipairs(PG.frameOrder()) do
+      if e.f.cells and visible(e.f) then
+        if not e.f.d and e.f.cells[1]:GetText() ~= "CASH" then total = e.f end
+        for j, fs in ipairs(e.f.cells) do
+          if fs:IsShown() and fs:GetText() ~= "" then
+            check(fs:GetStringWidth() <= fs:GetWidth() + 1, "net worth cell " .. j .. " is cut off: " .. fs:GetText())
+          end
+        end
+      end
+    end
+    check(total and total.cells[1]:GetText():find("k", 1, true), "account CASH should shorten six-figure gold")
+    check(total and total.cells[2]:GetText():find("^|c"), "account MATS should be dimmed while some characters lack a breakdown")
+  end
+end
 do
   local lines = 0
   for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end end

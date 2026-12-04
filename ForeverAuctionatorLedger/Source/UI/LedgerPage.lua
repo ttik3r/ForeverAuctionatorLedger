@@ -17,7 +17,13 @@ local RECENT_MAX, RECENT_ROW_H = 40, 17 -- the newest events shown, as many as t
 local WATERFALL_H = 22
 local WL_ROWS, WL_ROW_H = 3, 16 -- winners and losers
 local CD_ROWS = 4 -- profession cooldowns shown in the side panel
-local WORTH_W, WORTH_ROW_H, WORTH_STALE = 180, 20, 7 * 86400
+local WORTH_W, WORTH_W_MAX, WORTH_ROW_H, WORTH_STALE = 180, 380, 20, 7 * 86400
+-- Net worth columns: cash, the holdings by category (Inventory.CATS), the total. A narrow panel keeps cash and the total.
+local WORTH_COL_W, WORTH_NAME_MIN, WORTH_HEAD_H = 46, 56, 14
+local WORTH_FULL_W = 8 + 12 + WORTH_NAME_MIN + 6 * WORTH_COL_W -- the panel width that fits every column
+local WORTH_COLS = { { key = "gold", title = "CASH" }, { key = "mat", title = "MATS" }, { key = "gear", title = "GEAR" },
+  { key = "cons", title = "CONS" }, { key = "other", title = "OTHER" }, { key = "value", title = "TOTAL" } }
+local WORTH_COLS_NARROW = { WORTH_COLS[1], WORTH_COLS[6] }
 local GAP = 6
 
 local RANGE_NAME = { session = "this session", today = "today", ["1d"] = "last 24 hours", ["7d"] = "7 days",
@@ -218,18 +224,21 @@ function UI.CreateLedgerPage(parent, ctx)
   local chartPanel = S.Panel(f, { title = "Profit curve" })
   local side = S.Panel(f, { title = "Since last login" })
 
-  -- Net worth per character (Wallet.PerChar: the last point of the Market "Net worth" series).
-  local wrows, worthData = {}, {}
+  -- Net worth per character (Wallet.PerChar: the last point of the Market "Net worth" series), one column per part.
+  local wrows, worthData, worthAcc = {}, {}, nil
+  local function cells(parent, color)
+    local t = {}
+    for i = 1, #WORTH_COLS do t[i] = S.Text(parent, S.FONT_SMALL, "RIGHT", color) end
+    return t
+  end
   local WROWS = 12
   for i = 1, WROWS do
     local r = CreateFrame("Button", nil, worthPanel)
     r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
     S.SetColor(r:GetHighlightTexture(), C.hi)
-    r.val = S.Text(r, S.FONT_SMALL, "RIGHT")
-    r.val:SetPoint("RIGHT", r, "RIGHT", -6, 0)
+    r.cells = cells(r)
     r.name = S.Text(r, S.FONT_SMALL)
     r.name:SetPoint("LEFT", r, "LEFT", 6, 0)
-    r.name:SetPoint("RIGHT", r.val, "LEFT", -6, 0)
     r:SetScript("OnClick", function(self)
       if not self.char then return end
       UI.state.char = self.char
@@ -242,8 +251,9 @@ function UI.CreateLedgerPage(parent, ctx)
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(d.char, 1, 0.82, 0)
       GameTooltip:AddDoubleLine("Net worth", U.Coins(d.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
-      GameTooltip:AddDoubleLine("Gold", U.Coins(d.gold, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      GameTooltip:AddDoubleLine("Cash", U.Coins(d.gold, true), 0.6, 0.6, 0.6, 1, 1, 1)
       GameTooltip:AddDoubleLine("Items and auctions", U.Coins(d.items, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      if not d.parts then GameTooltip:AddLine("Categories show after this character's next login", 0.7, 0.7, 0.7) end
       GameTooltip:AddLine("Updated " .. U.Ago(math.max(0, time() - d.t)), 0.7, 0.7, 0.7)
       GameTooltip:AddLine("Click for the Net worth chart", 0.7, 0.7, 0.7)
       GameTooltip:Show()
@@ -251,6 +261,11 @@ function UI.CreateLedgerPage(parent, ctx)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     wrows[i] = r
   end
+  local worthHead = CreateFrame("Frame", nil, worthPanel)
+  worthHead:SetPoint("TOPLEFT", worthPanel, "TOPLEFT", 4, -24)
+  worthHead:SetPoint("TOPRIGHT", worthPanel, "TOPRIGHT", -4, -24)
+  worthHead:SetHeight(WORTH_HEAD_H)
+  worthHead.cells = cells(worthHead, C.muted)
   worthPanel.rule = worthPanel:CreateTexture(nil, "ARTWORK")
   worthPanel.rule:SetHeight(1)
   worthPanel.rule:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 8, 26)
@@ -258,11 +273,14 @@ function UI.CreateLedgerPage(parent, ctx)
   S.SetColor(worthPanel.rule, C.border)
   worthPanel.totalLabel = S.Text(worthPanel, S.FONT_SMALL, "LEFT", C.muted)
   worthPanel.totalLabel:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 10, 8)
-  worthPanel.total = S.Text(worthPanel, S.FONT_SMALL, "RIGHT")
-  worthPanel.total:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -10, 8)
+  local worthTotal = CreateFrame("Frame", nil, worthPanel)
+  worthTotal:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 4, 4)
+  worthTotal:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -4, 4)
+  worthTotal:SetHeight(20)
+  worthTotal.cells = cells(worthTotal)
   local worthEmpty = S.Text(worthPanel, S.FONT_DISABLE, "CENTER")
-  worthEmpty:SetPoint("CENTER", worthPanel, "CENTER", 0, -8)
-  worthEmpty:SetWidth(WORTH_W - 24)
+  worthEmpty:SetPoint("LEFT", worthPanel, "LEFT", 12, -8)
+  worthEmpty:SetPoint("RIGHT", worthPanel, "RIGHT", -12, -8)
   worthEmpty:SetHeight(32)
   worthEmpty:SetWordWrap(true)
   worthEmpty:SetText("Open your bags to record net worth")
@@ -297,15 +315,52 @@ function UI.CreateLedgerPage(parent, ctx)
     return 2 * (math.ceil(select(2, S.Fonts.small:GetFont()) or 10) + 1) + 4
   end
 
+  -- A cell: "-" for nothing, "?" when the character has no category breakdown yet; under 1g drops the copper,
+  -- from 100,000g on "123k" / "1.2M" so it fits the column.
+  local function worthText(d, key)
+    local v = (key == "gold" or key == "value") and d[key] or (d.parts and d.parts[key])
+    if v == nil then return S.Color("?", "dim") end
+    if v <= 0 then return S.Color("-", "dim") end
+    if v < 10000 then return U.Coins(v >= 100 and v - v % 100 or v) end
+    return U.CoinsCompact(v)
+  end
+  local function placeCells(list, parent, cols)
+    for i, fs in ipairs(list) do
+      fs:SetShown(cols[i] ~= nil)
+      if cols[i] then
+        fs:ClearAllPoints()
+        fs:SetPoint("RIGHT", parent, "RIGHT", -6 - (#cols - i) * WORTH_COL_W, 0)
+        fs:SetWidth(WORTH_COL_W - 4)
+      end
+    end
+  end
+
   local function layoutWorth()
     local h = worthPanel:GetHeight() or 0
     local sh = stockH()
     stock:SetHeight(math.max(1, sh))
-    local fit = h > 0 and math.max(1, math.floor((h - 62 - sh) / S.RowH(WORTH_ROW_H, S.Fonts.small))) or WROWS
+    local fit = h > 0 and math.max(1, math.floor((h - 62 - WORTH_HEAD_H - sh) / S.RowH(WORTH_ROW_H, S.Fonts.small))) or WROWS
     local shown = math.min(#worthData, fit, WROWS)
+    local cols = (worthPanel:GetWidth() or 0) >= WORTH_FULL_W and WORTH_COLS or WORTH_COLS_NARROW
     for i, r in ipairs(wrows) do
       local d = worthData[i]
       r:SetShown(d ~= nil and i <= shown)
+      placeCells(r.cells, r, cols)
+      r.name:SetPoint("RIGHT", r, "RIGHT", -6 - #cols * WORTH_COL_W, 0)
+      if d then
+        for j, col in ipairs(cols) do r.cells[j]:SetText(worthText(d, col.key)) end
+      end
+    end
+    worthHead:SetShown(#worthData > 0)
+    placeCells(worthHead.cells, worthHead, cols)
+    for j, col in ipairs(cols) do worthHead.cells[j]:SetText(col.title) end
+    placeCells(worthTotal.cells, worthTotal, cols)
+    -- account categories sum only the characters with a breakdown: dimmed until every character has one
+    for j, col in ipairs(cols) do
+      local txt = worthAcc and worthText(worthAcc, col.key) or ""
+      if worthAcc and col.key == "value" then txt = S.Color(U.CoinsCompact(worthAcc.value), "gold")
+      elseif worthAcc and worthAcc.partial and col.key ~= "gold" then txt = S.Color(txt, "dim") end
+      worthTotal.cells[j]:SetText(txt)
     end
     local hidden = #worthData - shown
     worthPanel.totalLabel:SetText(hidden > 0 and ("TOTAL  +" .. hidden .. " more") or (#worthData > 0 and "TOTAL" or ""))
@@ -441,12 +496,15 @@ function UI.CreateLedgerPage(parent, ctx)
     recentH = math.max(recentH, headH + rh + padB)
     local midH = math.max(1, avail - GAP - recentH)
 
-    local rest = W - WORTH_W - GAP
-    local chartW = math.floor((rest - GAP) * 0.55)
-    place(worthPanel, 0, y, WORTH_W, midH)
-    place(chartPanel, WORTH_W + GAP, y, chartW, midH)
-    place(side, WORTH_W + chartW + 2 * GAP, y, rest - chartW - GAP, midH)
-    placeRows(wrows, worthPanel, 26, wh)
+    -- the panel widens to fit the category columns when 40% of the page holds them; else cash and total only
+    local wide = W * 0.4 >= WORTH_FULL_W
+    local worthW = wide and math.floor(math.min(WORTH_W_MAX, W * 0.4)) or WORTH_W
+    local rest = W - worthW - GAP
+    local chartW = math.floor((rest - GAP) * (wide and 0.5 or 0.55))
+    place(worthPanel, 0, y, worthW, midH)
+    place(chartPanel, worthW + GAP, y, chartW, midH)
+    place(side, worthW + chartW + 2 * GAP, y, rest - chartW - GAP, midH)
+    placeRows(wrows, worthPanel, 26 + WORTH_HEAD_H, wh)
     wlBox:SetHeight(16 + WL_ROWS * lh)
     for c = 1, 2 do placeRows(wlRows[c], wlCol[c], 16, lh, 0) end
     fitChartTitle()
@@ -563,7 +621,6 @@ function UI.CreateLedgerPage(parent, ctx)
 
     -- Net worth per character
     worthData = A.Wallet.PerChar(db, char, now)
-    local sum = 0
     for i, r in ipairs(wrows) do
       local d = worthData[i]
       r.d, r.char = d, d and d.char
@@ -571,14 +628,25 @@ function UI.CreateLedgerPage(parent, ctx)
         local names = {}
         for _, w in ipairs(worthData) do names[#names + 1] = w.char end
         r.name:SetText(A.Inventory.ShortName(d.char, names):match("^[^%-]+") or d.char)
-        r.val:SetText(U.CoinsShort(d.value))
         local stale = now - d.t > WORTH_STALE
         r:SetAlpha(stale and 0.5 or 1)
       end
     end
-    for _, d in ipairs(worthData) do sum = sum + d.value end
+    -- the total row: category sums cover the characters that have them
+    worthAcc = nil
+    if #worthData > 0 then
+      worthAcc = { value = 0, gold = 0 }
+      for _, d in ipairs(worthData) do
+        worthAcc.value, worthAcc.gold = worthAcc.value + d.value, worthAcc.gold + d.gold
+        if d.parts then
+          worthAcc.parts = worthAcc.parts or {}
+          for _, k in ipairs(A.Inventory.CATS) do worthAcc.parts[k] = (worthAcc.parts[k] or 0) + (d.parts[k] or 0) end
+        else
+          worthAcc.partial = true
+        end
+      end
+    end
     worthEmpty:SetShown(#worthData == 0)
-    worthPanel.total:SetText(#worthData > 0 and S.Color(U.CoinsShort(sum), "gold") or "")
     -- Stock line (Ledger/Capital.lua): market after the cut, cost, days to turn
     local CPR = A.Capital.Cached(db, char, now, extra)
     local line = A.Capital.Summary(CPR)
