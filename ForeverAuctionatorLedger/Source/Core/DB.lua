@@ -2,8 +2,8 @@ local A = AHLedger
 local DB = { ready = false }
 A.DB = DB
 
-local VERSION = 2
-DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups
+local VERSION = 3
+DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups; 3 dropped 0 gold snapshots
 
 local function defaults()
   return {
@@ -413,6 +413,12 @@ local function migrate(db, from)
   from = from or db.version or VERSION
   if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
     if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
+  end
+  if from < 3 then -- v3: builds before #32 wrote 0 gold snapshots while loading or logging out; drop them
+    for c, days in pairs(type(db.gold) == "table" and db.gold or {}) do
+      for d, v in pairs(days) do if v == 0 then days[d] = nil end end
+      if next(days) == nil then db.gold[c] = nil end
+    end
   end
   DB.MigrateSettings(db.settings)
   DB.RepairKeys(db)
