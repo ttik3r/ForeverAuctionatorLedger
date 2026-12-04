@@ -1,14 +1,9 @@
--- Shared UI helpers: filter state, the global range, dropdown factory (settings page), export box.
+-- Shared UI helpers: filter state, the global range, context menus, the export and import dialogs (skin dialogs).
 local A = AHLedger
 local UI = {}
 A.UI = UI
 
--- Filters shared by every page; range lives in settings.
--- ahSelect (the Auction house filter): "home" (default: every record that is not Blackwater) | "blackwater" | "all".
-UI.state = { char = nil, house = nil, tag = nil, ahSelect = "home" }
-
--- The Query `extra.ah` value for the current AHSelect (nil = no AH filter).
-function UI.AHFilter() return UI.state.ahSelect ~= "all" and UI.state.ahSelect or nil end
+UI.state = { char = nil, ah = nil }   -- filters shared by every page; range lives in settings, the realm is the current one
 
 local logged = {}
 function UI.LogOnce(key, msg)
@@ -17,28 +12,60 @@ function UI.LogOnce(key, msg)
   A.Print(msg)
 end
 
+-- Keyboard capture (a frame with EnableKeyboard takes every key unless it propagates them). SetPropagateKeyboardInput
+-- is protected in combat: a blocked call leaves propagation off, and a shown keyboard frame then eats the whole
+-- keyboard until combat ends (and the blocked call raises "Interface action failed because of an AddOn"). So a frame
+-- never has the keyboard in combat: UI.SetKeyboard turns it on only out of combat, after propagation is on, and off
+-- again on PLAYER_REGEN_DISABLED; it comes back on PLAYER_REGEN_ENABLED.
+local keyFrames = setmetatable({}, { __mode = "k" }) -- frame -> true while the frame wants the keyboard
+local function inCombat() return InCombatLockdown and InCombatLockdown() end
+
+local function applyKeyboard(f)
+  if keyFrames[f] and not inCombat() then
+    f:SetPropagateKeyboardInput(true)
+    f:EnableKeyboard(true)
+  else
+    f:EnableKeyboard(false)
+  end
+end
+
+-- Want (or stop wanting) key presses on f; its OnKeyDown decides per key with UI.SetPropagate.
+function UI.SetKeyboard(f, on)
+  keyFrames[f] = on or nil
+  applyKeyboard(f)
+end
+
+-- SetPropagateKeyboardInput from a key handler; false (and no call) in combat.
+function UI.SetPropagate(f, propagate)
+  if inCombat() then return false end
+  f:SetPropagateKeyboardInput(propagate)
+  return true
+end
+
+A.Events.Register("PLAYER_REGEN_DISABLED", function() for f in pairs(keyFrames) do applyKeyboard(f) end end)
+A.Events.Register("PLAYER_REGEN_ENABLED", function() for f in pairs(keyFrames) do applyKeyboard(f) end end)
+
 function UI.Settings()
   local db = A.DB.Get()
   db.settings = db.settings or {}
   return db.settings
 end
 
--- The one range every page uses: "1d" | "7d" | "30d" | "90d" | "all" (Market.RANGES).
+-- The one range every page uses (Market.RANGES). Never picked: 7 days in Goblinomics, 30 days in Ledger mode.
 function UI.Range()
   local r = UI.Settings().range
   for _, v in ipairs(A.Market.RANGES) do if v.key == r then return r end end
-  return "30d"
+  return A.Mode.Pro() and "7d" or "30d"
 end
 
 function UI.SetRange(key) UI.Settings().range = key end
 
--- Predicate for the tag filter (nil without one); a tag that no longer exists clears the filter.
-function UI.TagMatcher()
-  local tag = UI.state.tag
-  if not tag then return nil end
-  local m = A.Tags.Matcher(A.DB.Get(), tag)
-  if not m then UI.state.tag = nil end
-  return m
+-- The Query filter every page uses: the current realm (Forever's ruleset) and the auction house picked in Filters
+-- (UI.state.ah: "Alliance" or "Horde" = that faction's AH, "blackwater" = the neutral one, nil = all).
+function UI.Extra()
+  local ah = UI.state.ah
+  return { realm = A.Util.Ruleset(), ah = ah and (ah == "blackwater" and "blackwater" or "faction") or nil,
+    faction = ah ~= "blackwater" and ah or nil }
 end
 
 -- Context menu at owner (modern MenuUtil). gen(owner, root) adds entries with root:CreateRadio,
@@ -47,60 +74,11 @@ function UI.OpenMenu(owner, gen)
   if MenuUtil and MenuUtil.CreateContextMenu then MenuUtil.CreateContextMenu(owner, gen) end
 end
 
--- Dropdown with Update(). opts: width, items() -> { {value=, text=}, ... },
--- get() -> current value, set(value).
--- Uses the modern DropdownButton + MenuUtil when present, else UIDropDownMenu.
-local counter = 0
-function UI.CreateDropdown(parent, opts)
-  local dd = {}
-  local ok, frame = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
-  if ok and frame and frame.SetupMenu then
-    dd.frame = frame
-    frame:SetWidth(opts.width)
-    frame:SetupMenu(function(_, root)
-      for _, it in ipairs(opts.items()) do
-        root:CreateRadio(it.text,
-          function() return opts.get() == it.value end,
-          function() opts.set(it.value) end)
-      end
-    end)
-    function dd.Update() frame:GenerateMenu() end
-    return dd
-  end
-
-  counter = counter + 1
-  frame = CreateFrame("Frame", "AHLedgerDropDown" .. counter, parent, "UIDropDownMenuTemplate")
-  dd.frame = frame
-  UIDropDownMenu_SetWidth(frame, opts.width - 30)
-  UIDropDownMenu_Initialize(frame, function()
-    for _, it in ipairs(opts.items()) do
-      local info = UIDropDownMenu_CreateInfo()
-      info.text = it.text
-      info.checked = opts.get() == it.value
-      info.func = function() opts.set(it.value) end
-      UIDropDownMenu_AddButton(info)
-    end
-  end)
-  function dd.Update()
-    local cur = opts.get()
-    for _, it in ipairs(opts.items()) do
-      if it.value == cur then UIDropDownMenu_SetText(frame, it.text) end
-    end
-  end
-  return dd
-end
-
 -- Scrollable, selectable text box with the CSV .
 local exportFrame
 function UI.ShowExport(text, caption)
   if not exportFrame then
-    local ok, d = pcall(CreateFrame, "Frame", "AHLedgerExportFrame", UIParent, "BasicFrameTemplateWithInset")
-    if not ok then d = CreateFrame("Frame", "AHLedgerExportFrame", UIParent) end
-    d:SetSize(520, 320)
-    d:SetPoint("CENTER")
-    d:SetFrameStrata("FULLSCREEN_DIALOG")
-    d:EnableMouse(true)
-    d.title = d.TitleText or (d.TitleContainer and d.TitleContainer.TitleText)
+    local d = UI.Skin.Dialog("AHLedgerExportFrame", 520, 320)
     local sf = CreateFrame("ScrollFrame", nil, d, "UIPanelScrollFrameTemplate")
     sf:SetPoint("TOPLEFT", d, "TOPLEFT", 14, -34)
     sf:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -34, 14)
@@ -112,12 +90,9 @@ function UI.ShowExport(text, caption)
     eb:SetScript("OnEscapePressed", function() d:Hide() end)
     sf:SetScrollChild(eb)
     d.edit = eb
-    table.insert(UISpecialFrames, "AHLedgerExportFrame")
     exportFrame = d
   end
-  caption = caption or "Export Results (Ctrl+C to copy)"
-  if exportFrame.SetTitle then exportFrame:SetTitle(caption)
-  elseif exportFrame.title then exportFrame.title:SetText(caption) end
+  exportFrame:SetTitle(caption or "Export Results (Ctrl+C to copy)")
   exportFrame:Show()
   exportFrame.edit:SetText(text)
   exportFrame.edit:SetFocus()
@@ -128,32 +103,19 @@ end
 local importFrame
 function UI.ShowTSMImport()
   if not importFrame then
-    local ok, d = pcall(CreateFrame, "Frame", "AHLedgerImportFrame", UIParent, "BasicFrameTemplateWithInset")
-    if not ok then d = CreateFrame("Frame", "AHLedgerImportFrame", UIParent) end
-    d:SetSize(560, 400)
-    d:SetPoint("CENTER")
-    d:SetFrameStrata("FULLSCREEN_DIALOG")
-    d:EnableMouse(true)
-    local title = d.TitleText or (d.TitleContainer and d.TitleContainer.TitleText)
-    local caption = "Import TSM Accounting CSV"
-    if d.SetTitle then d:SetTitle(caption) elseif title then title:SetText(caption) end
-    local function button(text, w)
-      local okb, b = pcall(CreateFrame, "Button", nil, d, "UIPanelButtonTemplate")
-      if not okb then b = CreateFrame("Button", nil, d) end
-      b:SetSize(w, 22)
-      if b.SetText then b:SetText(text) end
-      return b
-    end
-    local help = d:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local S = UI.Skin
+    local d = S.Dialog("AHLedgerImportFrame", 560, 400, "Import TSM Accounting CSV")
+    local function button(text, w) return S.Button(d, text, w, 22) end
+    local help = S.Text(d, S.FONT_SMALL, "LEFT")
+    help:SetWordWrap(true)
     help:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -32)
     help:SetPoint("TOPRIGHT", d, "TOPRIGHT", -16, -32)
-    help:SetJustifyH("LEFT")
     help:SetText("Paste the CSV text below (Ctrl+V). Rows without a Type column are imported as:")
     d.kind = "sale"
     local sales, buys = button("Sales", 90), button("Purchases", 90)
     sales:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -52)
     buys:SetPoint("LEFT", sales, "RIGHT", 6, 0)
-    local current = d:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    local current = S.Text(d, S.FONT_SMALL, "LEFT", S.C.gold)
     current:SetPoint("LEFT", buys, "RIGHT", 10, 0)
     local function setKind(k)
       d.kind = k
@@ -175,10 +137,10 @@ function UI.ShowTSMImport()
     eb:SetScript("OnTextChanged", function() if d.Preview then d:Preview() end end)
     sf:SetScrollChild(eb)
     d.edit = eb
-    local status = d:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    local status = S.Text(d, S.FONT, "LEFT")
+    status:SetWordWrap(true)
     status:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 16, 44)
     status:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 44)
-    status:SetJustifyH("LEFT")
     d.status = status
     local import = button("Import", 100)
     import:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 14)
@@ -205,7 +167,6 @@ function UI.ShowTSMImport()
     undo:SetScript("OnClick", function()
       A.ImportLog.RequestUndo(function() d:Preview(); d:RefreshUndo() end)
     end)
-    table.insert(UISpecialFrames, "AHLedgerImportFrame")
     importFrame = d
     setKind("sale")
   end
@@ -219,26 +180,13 @@ end
 local dataFrame
 function UI.ShowDataImport()
   if not dataFrame then
-    local ok, d = pcall(CreateFrame, "Frame", "AHLedgerDataImportFrame", UIParent, "BasicFrameTemplateWithInset")
-    if not ok then d = CreateFrame("Frame", "AHLedgerDataImportFrame", UIParent) end
-    d:SetSize(520, 340)
-    d:SetPoint("CENTER")
-    d:SetFrameStrata("FULLSCREEN_DIALOG")
-    d:EnableMouse(true)
-    local title = d.TitleText or (d.TitleContainer and d.TitleContainer.TitleText)
-    local caption = "Import export string"
-    if d.SetTitle then d:SetTitle(caption) elseif title then title:SetText(caption) end
-    local function button(text, w)
-      local okb, b = pcall(CreateFrame, "Button", nil, d, "UIPanelButtonTemplate")
-      if not okb then b = CreateFrame("Button", nil, d) end
-      b:SetSize(w, 22)
-      if b.SetText then b:SetText(text) end
-      return b
-    end
-    local help = d:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    local S = UI.Skin
+    local d = S.Dialog("AHLedgerDataImportFrame", 520, 340, "Import export string")
+    local function button(text, w) return S.Button(d, text, w, 22) end
+    local help = S.Text(d, S.FONT_SMALL, "LEFT")
+    help:SetWordWrap(true)
     help:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -32)
     help:SetPoint("TOPRIGHT", d, "TOPRIGHT", -16, -32)
-    help:SetJustifyH("LEFT")
     help:SetText("Paste an export string below (Ctrl+V). A safety copy is kept first (/ahl restore safety).")
     local sf = CreateFrame("ScrollFrame", nil, d, "UIPanelScrollFrameTemplate")
     sf:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -56)
@@ -252,10 +200,10 @@ function UI.ShowDataImport()
     eb:SetScript("OnEscapePressed", function() d:Hide() end)
     sf:SetScrollChild(eb)
     d.edit = eb
-    local status = d:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    local status = S.Text(d, S.FONT, "LEFT")
+    status:SetWordWrap(true)
     status:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 16, 44)
     status:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 44)
-    status:SetJustifyH("LEFT")
     d.status = status
     local merge, replace = button("Merge", 110), button("Replace all records", 150)
     replace:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 14)
@@ -267,14 +215,14 @@ function UI.ShowDataImport()
       local text = self.edit:GetText() or ""
       if not text:find("%S") then self.status:SetText(""); self.merge:SetEnabled(false); self.replace:SetEnabled(false); return end
       local p, why = A.Export.Parse(text)
-      if not p then self.status:SetText("|cffff6060" .. why .. "|r"); self.merge:SetEnabled(false); self.replace:SetEnabled(false); return end
+      if not p then self.status:SetText(S.Color(why, "red")); self.merge:SetEnabled(false); self.replace:SetEnabled(false); return end
       self.status:SetText(string.format("Valid string: %d records, made %s", (p.counts or {}).total or 0, date("%Y-%m-%d %H:%M", p.t or 0)))
       self.merge:SetEnabled(true); self.replace:SetEnabled(true)
     end
     eb:SetScript("OnTextChanged", function() d:Check() end)
     local function run(mode)
       local res, why = A.Export.Import(d.edit:GetText() or "", mode)
-      if not res then d.status:SetText("|cffff6060" .. tostring(why) .. "|r"); return end
+      if not res then d.status:SetText(S.Color(tostring(why), "red")); return end
       local msg = A.Export.Describe(res)
       A.Print("import: " .. msg)
       d.edit:SetText("")
@@ -289,7 +237,6 @@ function UI.ShowDataImport()
       end
       run("replace")
     end)
-    table.insert(UISpecialFrames, "AHLedgerDataImportFrame")
     dataFrame = d
   end
   dataFrame:Show()

@@ -48,12 +48,16 @@ return function(A, eq, fresh, NOW)
   eq(f2.ah, p2.ah, "failure inherits posting ah when matched")
 
   -- ## Query filter
-  local list = { { t = NOW, ah = "blackwater" }, { t = NOW, ah = "faction" }, { t = NOW } }
-  eq(#Q.Filter(list, "all", nil, NOW), 3, "all includes unknown")
+  local list = { { t = NOW, ah = "blackwater", house = "Normal-Horde" }, { t = NOW, ah = "faction", house = "Normal-Alliance", char = "A-Normal" },
+    { t = NOW, ah = "faction", house = "Normal-Horde", char = "H-Normal" }, { t = NOW } }
+  eq(#Q.Filter(list, "all", nil, NOW), 4, "all includes unknown")
   eq(#Q.Filter(list, "all", nil, NOW, { ah = "blackwater" }), 1, "blackwater filter")
-  eq(#Q.Filter(list, "all", nil, NOW, { ah = "faction" }), 1, "faction filter")
-  eq(#Q.Filter(list, "all", nil, NOW, { ah = "home" }), 2, "home filter drops only blackwater, keeps untagged")
-  eq(Q.AHs({ sales = list, purchases = {}, failures = {}, postings = {} }).blackwater, true, "AHs lists kinds")
+  eq(#Q.Filter(list, "all", nil, NOW, { ah = "faction" }), 2, "faction filter")
+  eq(#Q.Filter(list, "all", nil, NOW, { ah = "faction", faction = "Horde" }), 1, "Horde AH filter")
+  local adb = { sales = list, purchases = {}, failures = {}, postings = {} }
+  eq(table.concat(Q.AuctionHouses(adb, "Normal"), ","), "Alliance,Horde,blackwater", "every faction AH in reach")
+  eq(table.concat(Q.AuctionHouses(adb, "Normal", "A-Normal"), ","), "Alliance,blackwater", "an Alliance character never reaches the Horde AH")
+  eq(table.concat(Q.AuctionHouses(adb, "PvP"), ","), "blackwater", "other realm's factions left out")
 
   -- ## Migration
   fresh()

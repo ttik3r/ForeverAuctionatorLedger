@@ -1,0 +1,453 @@
+-- Market page, right pane: the selected item (or the AH profit curve, your gold, net worth): header with price and
+-- change, indicator toggles, price chart with volume bars and the stats footer. Reads the page state
+-- (selection, item list) from MarketView; nothing here changes it except the Pin button. See docs/design.md.
+local A = AHLedger
+local UI = A.UI
+local S = UI.Skin
+local C = S.C
+local M = A.Market
+local Q = A.Query
+local U = A.Util
+local R = UI.MarketRow
+-- Looked up per call: AuctionatorHistory.lua may load after this file.
+local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
+
+local HINT = "Not enough history \226\128\148 raise Auctionator's price history days"
+local coloredName, changeText, signedColor = R.ColoredName, R.ChangeText, R.SignedColor
+local WIDE = 470 -- from this width the footer is one row of six cells, else two rows of three
+
+function UI.CreateMarketDetail(parent, mv)
+  local det = {}
+  local right = CreateFrame("Frame", nil, parent)
+  det.frame = right
+  local function settings() return UI.Settings() end
+  local function range() return UI.Range() end
+  local function mode() return settings().marketMode == "candles" and "candles" or "line" end
+  local function scoped(db, now) return Q.Scoped(db, UI.state.char, now, mv.Extra()) end
+  local function nameOf(id) return M.NameOf(id) end
+  local resolve = M.Resolve
+  local function price(item)
+    return H.HomePrice(item.itemID and item.kind == "item" and item.itemID or nil, item.key)
+  end
+
+  local head = S.Panel(right)
+  head:SetPoint("TOPLEFT", right, "TOPLEFT", 0, 0)
+  head:SetPoint("TOPRIGHT", right, "TOPRIGHT", 0, 0)
+  head:SetHeight(96)
+  -- Line height of a font object at the current text size.
+  local function lineH(key) local _, size = S.Fonts[key]:GetFont(); return math.ceil(size or 12) + 4 end
+  local hicon = S.Icon(head, 34)
+  hicon:SetPoint("LEFT", head, "LEFT", 10, 0)
+  local nameFS = S.Text(head, S.FONT_TITLE)
+  local priceFS = S.Text(head, S.FONT_BIG)
+  local changeFS = S.Text(head, S.FONT)
+  changeFS:SetPoint("LEFT", priceFS, "RIGHT", 14, 0)
+  -- Market value line: 14-day median of daily closes, volatility and typical daily volume.
+  local valueFS = S.Text(head, S.FONT_SMALL, "LEFT")
+  valueFS:SetJustifyH("LEFT")
+  -- Range stats on the bottom line of the header: High, Low, Avg supply, Sold/day.
+  local statFS = S.Text(head, S.FONT_SMALL, "LEFT")
+  statFS:SetJustifyH("LEFT")
+
+  local modeButton = S.FitWidth(S.Button(head, "Line", 76, 22, function()
+    settings().marketMode = mode() == "line" and "candles" or "line"
+    mv:Refresh()
+  end), 76)
+  modeButton:SetPoint("TOPRIGHT", head, "TOPRIGHT", -10, -8)
+  local pinButton = S.FitWidth(S.Button(head, "Pin", 56, 22, function()
+    if mv.sel and not M.IsSpecialKey(mv.sel) then mv:TogglePin(mv.sel) end
+  end), 56)
+  pinButton:SetPoint("RIGHT", modeButton, "LEFT", -4, 0)
+  det.modeButton, det.pinButton = modeButton, pinButton
+  -- Name, price, market value and range stats stack by their font heights, so a bigger text size grows the head.
+  local function layoutHead()
+    local y = 8
+    nameFS:ClearAllPoints()
+    nameFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -y)
+    nameFS:SetPoint("RIGHT", pinButton, "LEFT", -8, 0)
+    y = y + lineH("title")
+    priceFS:ClearAllPoints(); priceFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -y)
+    y = y + lineH("big")
+    valueFS:ClearAllPoints()
+    valueFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -y); valueFS:SetPoint("RIGHT", head, "RIGHT", -10, 0)
+    y = y + lineH("small")
+    statFS:ClearAllPoints()
+    statFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -y); statFS:SetPoint("RIGHT", head, "RIGHT", -10, 0)
+    head:SetHeight(math.max(96, y + lineH("small") + 6))
+  end
+  layoutHead()
+  S.OnRelayout(layoutHead)
+
+  -- Stats strip: six label / value pairs, one row, or two rows of three in a narrow pane.
+  local footer = S.Panel(right)
+  footer:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 0, 0)
+  footer:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", 0, 0)
+  footer:SetHeight(46)
+  det.footer = footer
+  local cells = {}
+  for i = 1, 6 do
+    cells[i] = { label = S.Label(footer, ""), value = S.Text(footer, S.FONT) }
+  end
+  local function layoutFooter()
+    local w = footer:GetWidth() or 0
+    if w <= 0 then return end
+    local per = w >= WIDE and 6 or 3
+    local rowsN = 6 / per
+    local cw = math.floor((w - 12) / per)
+    local labelH = lineH("label")
+    local rowH = math.max(S.RowH(37), labelH + lineH("base") + 6)
+    local h = rowsN * rowH + 9
+    if math.abs((footer:GetHeight() or 0) - h) > 0.5 then footer:SetHeight(h) end
+    for i, c in ipairs(cells) do
+      local col, row = (i - 1) % per, math.floor((i - 1) / per)
+      local x, y = 12 + col * cw, 9 + row * rowH
+      c.label:ClearAllPoints(); c.label:SetPoint("TOPLEFT", footer, "TOPLEFT", x, -y); c.label:SetWidth(cw - 6)
+      c.value:ClearAllPoints(); c.value:SetPoint("TOPLEFT", footer, "TOPLEFT", x, -(y + labelH)); c.value:SetWidth(cw - 6)
+    end
+  end
+  footer:SetScript("OnSizeChanged", layoutFooter)
+  S.OnRelayout(layoutFooter)
+
+  -- Indicator toggles above the chart (item charts only). Buttons size to their labels and wrap onto a
+  -- second line when the pane is narrow.
+  local tools = CreateFrame("Frame", nil, right)
+  tools:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
+  tools:SetPoint("TOPRIGHT", head, "BOTTOMRIGHT", 0, -6)
+  tools:SetHeight(22)
+  local toggles, toggleKeys, toolOrder = {}, {}, {}
+  for _, t in ipairs(A.Indicators.TOGGLES) do toggleKeys[#toggleKeys + 1] = t.key end
+  for _, t in ipairs(A.Indicators.TOGGLES) do
+    local b = S.FitWidth(S.Button(tools, t.label, t.key == "ref" and 84 or 64, 22, function()
+      S.ChipClick(toggleKeys, A.Indicators.Config(settings()), toggles, t.key)
+      det:Refresh()
+    end), t.key == "ref" and 84 or 64)
+    b:HookScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText(t.tip, 1, 1, 1, 1, true)
+      if t.days and self.haveDays and self.haveDays < t.days then
+        GameTooltip:AddLine(string.format("Needs %d days of prices; this item has %d, so nothing is drawn yet.", t.days, self.haveDays), 1, 0.4, 0.4, true)
+      end
+      S.ChipHelp(GameTooltip, "line")
+      GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    toggles[t.key] = b
+    toolOrder[#toolOrder + 1] = b
+  end
+  det.toggles = toggles
+  local chart = A.Chart.Create(right)
+  det.chart = chart
+  local toolsOn = true
+  local function anchorChart(withTools)
+    toolsOn = withTools
+    chart.frame:ClearAllPoints()
+    if withTools then chart.frame:SetPoint("TOPLEFT", tools, "BOTTOMLEFT", 0, -4)
+    else chart.frame:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6) end
+    chart.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 0, 6)
+  end
+  local function layoutTools()
+    local w = tools:GetWidth() or 0
+    if w <= 0 then w = math.huge end
+    local x, y, rowTall = 0, 0, 22
+    for _, b in ipairs(toolOrder) do
+      local bw = b:GetWidth()
+      if x > 0 and x + bw > w then x = 0; y = y + rowTall + 4 end
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", tools, "TOPLEFT", x, -y)
+      x = x + bw + 4
+    end
+    local h = y + rowTall
+    if math.abs((tools:GetHeight() or 0) - h) > 0.5 then tools:SetHeight(h) end
+  end
+  tools:SetScript("OnSizeChanged", layoutTools)
+  S.OnTextSize(layoutTools)
+  layoutTools()
+  anchorChart(true)
+
+  -- ## Data -------------------------------------------------------------------
+  local function dayText(day) return date("%m/%d", M.DayStart(day)) end
+
+  local function salesLines(tip, label, list, r, g, b)
+    for _, s in ipairs(list) do
+      tip:AddLine(string.format("%s %dx @ %s", label, s.qty, U.Coins(s.unit, true)), r, g, b)
+    end
+  end
+
+  -- Chart spec for an item.
+  function det:ItemSpec(db, now, item, startT)
+    local base = M.DisplayName({ itemID = item.itemID, name = item.name, kind = "item" }, nameOf)
+    local recs = M.ItemRecords(db, item, startT, base)
+    local day0 = M.Day0()
+    local points, priced = M.Series(H.History(item.key), recs, startT, day0, (db.candles or {})[item.key],
+      (db.weeks or {})[item.key])
+    local phaseMarks = A.Phases.Markers(settings())
+    local spec = { points = points, formatX = dayText, tooltip = function(p, tip)
+      tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
+      if p.low then
+        tip:AddLine("Low: " .. U.Coins(p.low, true), 1, 0.82, 0)
+        tip:AddLine("High: " .. U.Coins(p.high or p.low, true), 1, 0.82, 0)
+      end
+      if p.open then
+        tip:AddLine("Open: " .. U.Coins(p.open, true) .. "   Close: " .. U.Coins(p.close, true), 1, 0.82, 0)
+      end
+      if p.weekly then tip:AddLine("Week of " .. dayText(p.day) .. " (rolled up)", 0.8, 0.8, 0.8) end
+      if p.samples then tip:AddLine("Samples: " .. p.samples, 0.8, 0.8, 0.8) end
+      if p.available then tip:AddLine("Available: " .. p.available, 0.8, 0.8, 0.8) end
+      salesLines(tip, "Sold", p.sells, 1, 0.3, 0.3)
+      salesLines(tip, "Bought", p.buys, 0.3, 1, 0.3)
+      if p.lostQty > 0 then tip:AddLine("Expired/cancelled: " .. p.lostQty, 0.6, 0.6, 0.6) end
+      for _, m in ipairs(phaseMarks) do
+        if M.DayOf(m.t, day0) == p.day then tip:AddLine("Phase: " .. m.label, 1, 0.5, 0.1) end
+      end
+    end }
+    if #points > 0 then spec.xmin, spec.xmax = points[1].day, points[#points].day end
+
+    local maxVol, maxAvail = 0, 0
+    for _, p in ipairs(points) do
+      maxVol = math.max(maxVol, p.soldQty + p.lostQty)
+      maxAvail = math.max(maxAvail, p.available or 0)
+    end
+    local pts = {}
+    for i, p in ipairs(points) do
+      pts[i] = { day = p.day, a = p.soldQty, b = p.lostQty,
+        line = (p.available and maxAvail > 0) and p.available / maxAvail or nil }
+    end
+    spec.bars = { mode = "stack", ymin = 0, ymax = math.max(1, maxVol), pts = pts,
+      labels = { tostring(math.max(1, maxVol)), "0" } }
+
+    if priced < 2 then
+      spec.message = H.Available() and HINT or "Auctionator price history is not available"
+      if H.Available() then
+        local days = H.HistoryDays()
+        if days then spec.message = spec.message .. " (now " .. days .. ")" end
+      end
+    else
+      local candles = mode() == "candles"
+      local lo, hi
+      local pp, prevVal = {}, nil
+      for _, p in ipairs(points) do
+        if p.low then
+          local top = candles and p.high or p.value
+          local bottom = candles and p.low or p.value
+          lo = math.min(lo or bottom, bottom); hi = math.max(hi or top, top)
+          local up = prevVal and (p.value >= prevVal) or nil
+          if p.open then up = p.close >= p.open end
+          pp[#pp + 1] = { day = p.day, lo = p.low, hi = p.high, open = p.open, close = p.close, val = p.value, up = up }
+          prevVal = p.value
+        end
+      end
+      local ind = A.Indicators.Config(settings())
+      local I = A.Indicators
+      local vals = {}
+      for i, p in ipairs(pp) do vals[i] = p.val end
+      for _, b in pairs(det.toggles or {}) do b.haveDays = #vals end -- for the "needs N days" tooltip
+      local band, ilines, refs = nil, {}, {}
+      local function extend(v) lo = math.min(lo, v); hi = math.max(hi, v) end
+      local function series(arr)
+        local out = {}
+        for i, v in pairs(arr) do out[#out + 1] = { day = pp[i].day, v = v } end
+        table.sort(out, function(a, b) return a.day < b.day end)
+        return out
+      end
+      if ind.bb and #vals >= I.BB_PERIOD then
+        local bb = I.Bollinger(vals)
+        band = {}
+        for i = I.BB_PERIOD, #vals do
+          band[#band + 1] = { day = pp[i].day, lo = bb.lower[i], hi = bb.upper[i] }
+          extend(bb.lower[i]); extend(bb.upper[i])
+        end
+      end
+      if ind.sma and #vals >= I.SMA_PERIOD then
+        ilines[#ilines + 1] = { key = "orange", pts = series(I.SMA(vals, I.SMA_PERIOD)) }
+      end
+      if ind.ema and #vals >= 2 then
+        ilines[#ilines + 1] = { key = "text", pts = series(I.EMA(vals, I.EMA_PERIOD)) }
+      end
+      if ind.ref then
+        local hist = M.ItemStats(M.ItemRecords(db, item, nil, base)).avgSell
+        if hist then refs[#refs + 1] = { label = "Hist", v = hist, key = "green" }; extend(hist) end
+        local okV, mv14 = pcall(M.ValueOf, item.key)
+        local mkt = okV and mv14 and mv14.value or price(item) -- market value (14-day median)
+        if mkt then refs[#refs + 1] = { label = "Mkt", v = mkt, key = "gold" }; extend(mkt) end
+      end
+      local ymin, ymax, ticks = M.Scale(lo, hi, 4)
+      local markers = {}
+      for _, p in ipairs(points) do
+        for _, s in ipairs(p.sells) do markers[#markers + 1] = { day = p.day, y = s.unit, kind = "sell" } end
+        for _, s in ipairs(p.buys) do markers[#markers + 1] = { day = p.day, y = s.unit, kind = "buy" } end
+      end
+      local vlines = {}
+      for _, m in ipairs(phaseMarks) do
+        local day = M.DayOf(m.t, day0)
+        if spec.xmin and day >= spec.xmin and day <= spec.xmax then
+          vlines[#vlines + 1] = { day = day, label = A.Phases.Short(m) }
+        end
+      end
+      spec.price = { mode = candles and "candles" or "line", ymin = ymin, ymax = ymax, ticks = ticks,
+        format = U.CoinsShort, pts = pp, markers = markers,
+        band = band, lines = ilines, refs = refs, vlines = vlines }
+      -- Supply bars: listed quantity per day, green on up days and red on down days.
+      if I.Config(settings()).supply and maxAvail > 0 then
+        local upByDay = {}
+        for _, p in ipairs(pp) do upByDay[p.day] = p.up end
+        local sp, latest = {}, nil
+        for i, p in ipairs(points) do
+          sp[i] = { day = p.day, a = p.available, up = upByDay[p.day] }
+          if p.available then latest = p.available end
+        end
+        spec.bars = { mode = "supply", ymin = 0, ymax = maxAvail, pts = sp,
+          labels = { tostring(maxAvail), "0" }, title = latest and ("Supply: " .. latest) or nil }
+      end
+    end
+    return spec, points, recs
+  end
+
+  local function valueText(v, minDays)
+    if not v or not v.value then return S.Color("Market value", "muted") .. " " .. S.Color("not enough price data", "dim") end
+    local parts = { S.Color("Market value", "muted") .. " " .. S.Color(U.CoinsShort(v.value), "gold")
+      .. (v.source == "median" and "" or S.Color(string.format(" (current price, %d/%d days of history)", v.days, minDays), "dim")) }
+    if v.volatility then
+      local word, col = M.VolatilityLabel(v.volatility)
+      parts[#parts + 1] = S.Color("Volatility", "muted") .. " " .. S.Color(string.format("%.0f%% %s", v.volatility, word), col)
+    end
+    if v.volume then parts[#parts + 1] = S.Color("Volume", "muted") .. " " .. string.format("%.0f/day", v.volume) end
+    return table.concat(parts, "   ")
+  end
+
+  local function cell(i, label, value)
+    cells[i].label:SetText(label:upper())
+    cells[i].value:SetText(value or S.Color("-", "dim"))
+  end
+
+  function det:Refresh()
+    if not A.DB.ready then return end
+    local db, now = A.DB.Get(), time()
+    local startT = M.StartT(range(), now)
+    local sel = mv.sel
+    if sel == M.WALLET_KEY or sel == M.WORTH_KEY then
+      local worth = sel == M.WORTH_KEY
+      local spec, series = A.Chart.WalletSpec(db, UI.state.char, startT, now, worth)
+      chart:SetData(spec)
+      nameFS:SetText(S.Color(worth and "Net worth" or "Your gold", "gold"))
+      hicon.tex:SetTexture(worth and "Interface\\Icons\\INV_Misc_Gem_Variety_01" or "Interface\\Icons\\INV_Misc_Bag_08")
+      local R = A.Wallet.Summary(series)
+      priceFS:SetText(R and U.CoinsShort(R.last) or S.Color("no data", "dim"))
+      if R and R.diff ~= 0 then
+        changeFS:SetText(S.Signed(R.diff) .. (R.pct and ("  " .. S.Color(M.PctText(R.pct), R.diff > 0 and "green" or "red")) or ""))
+      else
+        changeFS:SetText("")
+      end
+      local chars = A.Wallet.Chars(db, UI.state.char)
+      local lastP = series[#series]
+      cell(1, "Now", R and U.CoinsShort(R.last))
+      cell(2, "Change", R and S.Signed(R.diff))
+      cell(3, "High", R and U.CoinsShort(R.high))
+      cell(4, "Low", R and U.CoinsShort(R.low))
+      if worth then
+        cell(5, "Gold", lastP and U.CoinsShort(lastP.gold))
+        cell(6, "Items", lastP and U.CoinsShort(lastP.items))
+      else
+        cell(5, "Characters", tostring(#chars))
+        cell(6, "Since", series[1] and date("%m/%d", series[1].t))
+      end
+      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText(""); valueFS:SetText("")
+      anchorChart(false)
+      return
+    end
+    if sel == M.GOLD_KEY then
+      local spec, series = A.Chart.GoldSpec(scoped(db, now), startT, now)
+      chart:SetData(spec)
+      nameFS:SetText(S.Color("AH Gold Gains", "gold"))
+      hicon.tex:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
+      local cum = series[#series] and series[#series].cum or 0
+      priceFS:SetText(S.Signed(cum))
+      local T = Q.Totals(db, range(), UI.state.char, now, mv.Extra())
+      changeFS:SetText(string.format("In %s   Out %s", S.Color(U.CoinsShort(T.inflow), "green"), S.Color(U.CoinsShort(T.outflow), "red")))
+      cell(1, "Sold", tostring(T.soldQty))
+      cell(2, "Sale rate", T.saleRate and string.format("%.0f%%", T.saleRate * 100))
+      cell(3, "Posts", tostring(T.postCount))
+      cell(4, "AH cut", S.Color(U.CoinsShort(T.cut), "red"))
+      cell(5, "Purchases", S.Color(U.CoinsShort(T.spent), "red"))
+      cell(6, "Net", S.Signed(T.net))
+      modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText(""); valueFS:SetText("")
+      anchorChart(false)
+      return
+    end
+    modeButton:Show(); pinButton:Show(); tools:Show()
+    anchorChart(true)
+    local ind = A.Indicators.Config(settings())
+    for key, b in pairs(toggles) do b:SetSelected(ind[key]) end
+    modeButton:SetLabel(mode() == "candles" and "Candles" or "Line")
+    local item = resolve(sel, mv.ours or {})
+    local spec, points, recs = self:ItemSpec(db, now, item, startT)
+    chart:SetData(spec)
+    nameFS:SetText(coloredName(item, item.displayName))
+    hicon:Set(item.itemID or item.link, item.name or item.displayName)
+    pinButton:SetLabel(M.IsPinned((M.Watchlist(settings(), db, now)), sel) and "Unpin" or "Pin")
+    local cur = price(item)
+    local change = M.Change(points)
+    priceFS:SetText(cur and U.CoinsShort(cur) or (change and U.CoinsShort(change.last)) or S.Color("no price", "dim"))
+    if change then
+      local col = signedColor(change.diff)
+      local diff = col and S.Color((change.diff < 0 and "-" or "+") .. U.CoinsShort(math.abs(change.diff)), col) or ""
+      changeFS:SetText(diff .. "  " .. changeText(change))
+    else
+      changeFS:SetText("")
+    end
+    valueFS:SetText(valueText(M.ValueOf(sel, now, db), M.VALUE_MIN_DAYS))
+    local R = M.RangeStats(points, startT, now)
+    local function stat(label, v) return S.Color(label, "muted") .. " " .. (v or S.Color("-", "dim")) end
+    statFS:SetText(table.concat({
+      stat("High", R.high and U.CoinsShort(R.high)), stat("Low", R.low and U.CoinsShort(R.low)),
+      stat("Supply", R.avgSupply and string.format("%.0f", R.avgSupply)),
+      stat("Sold/day", R.soldPerDay and string.format("%.1f", R.soldPerDay)) }, "   "))
+    local St = M.ItemStats(recs)
+    local held
+    if item.itemID and C_Item and C_Item.GetItemCount then
+      local ok, n = pcall(C_Item.GetItemCount, item.itemID, true)
+      if ok and n then held = tostring(n) end
+    end
+    cell(1, "Held", held)
+    cell(2, "Avg buy", St.avgBuy and U.CoinsShort(St.avgBuy))
+    cell(3, "Avg sell", St.avgSell and U.CoinsShort(St.avgSell))
+    local IX = A.ItemStats.Stats(db, item, "all", now)
+    local chance = IX.sellChance and (string.format("%.0f%%", IX.sellChance * 100) .. (IX.confidence and (" (" .. IX.confidence .. ")") or ""))
+    if chance and IX.stop then chance = chance .. " " .. S.Color("Stop posting", "red") end
+    cell(4, "Sell chance", chance)
+    cell(5, "Net profit", St.hasTrades and S.Signed(St.net))
+    cell(6, "Last sold", St.lastT and U.Ago(now - St.lastT))
+  end
+
+  function det:Export()
+    if not A.DB.ready or not mv.sel then return end
+    local db, now = A.DB.Get(), time()
+    local startT = M.StartT(range(), now)
+    local lines = {}
+    if mv.sel == M.WALLET_KEY then
+      for _, p in ipairs(A.Wallet.Series(db, UI.state.char, startT, now)) do
+        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.value, p.change }
+      end
+      return Q.CSV({ "Date", "Gold", "Change" }, lines)
+    end
+    if mv.sel == M.WORTH_KEY then
+      for _, p in ipairs(A.Wallet.NetWorth(db, UI.state.char, startT, now)) do
+        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.value, p.gold, p.items, p.change }
+      end
+      return Q.CSV({ "Date", "Net worth", "Gold", "Items and auctions", "Change" }, lines)
+    end
+    if mv.sel == M.GOLD_KEY then
+      for _, p in ipairs(M.NetSeries(scoped(db, now), startT, now, M.Day0())) do
+        lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.inn, p.out, p.net, p.cum }
+      end
+      return Q.CSV({ "Date", "In", "Out", "Net", "Cumulative" }, lines)
+    end
+    local item = resolve(mv.sel, mv.ours or {})
+    local _, points = self:ItemSpec(db, now, item, startT)
+    for _, p in ipairs(points) do
+      lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.low, p.high, p.available, p.soldQty, p.boughtQty, p.lostQty }
+    end
+    return Q.CSV({ "Date", "Low", "High", "Available", "Sold", "Bought", "Expired/cancelled" }, lines)
+  end
+
+  return det
+end
