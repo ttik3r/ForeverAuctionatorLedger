@@ -32,7 +32,7 @@ SE.SECTIONS = {
   { key = "goblinomics", label = "Goblinomics", icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
     desc = "Sniper, Restock, Crafts, vendor deal and posting settings." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
-    desc = "The Ledger block on item tooltips: when it shows and which lines it has." },
+    desc = "The Ledger block on item tooltips: when it shows and which lines it has. Hide the vendor sell price." },
   { key = "recorder", label = "Price recorder", icon = "Interface\\Icons\\INV_Misc_Book_09",
     desc = "Price history kept after each Auctionator scan." },
   { key = "characters", label = "Characters", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",

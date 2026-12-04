@@ -1131,6 +1131,16 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local ne = IS.Market(hist({ 100 }), nil, cfg)
   eq(ne.enough, false, "not enough history"); eq(ne.n, 1, "history n"); eq(ne.need, 2, "history need")
   eq(IS.Market(hist({ 100, 120, 130 }), NOW - 1, cfg).enough, false, "period limits points")
+  -- 1d: Auctionator's points sit at day starts, one per day; 1d compares today's with yesterday's
+  do
+    local daily = {}
+    for i, p in ipairs({ 80, 100, 110 }) do daily[i] = { t = NOW - 3600 - (3 - i) * 86400, low = p } end
+    local m1 = IS.Market(daily, IS.MarketStartT("1d", NOW), cfg)
+    eq(m1.enough, true, "1d market has two daily points"); eq(m1.n, 2, "1d market leaves out the day before yesterday")
+    eq(math.abs(m1.pct - 10) < 1e-9, true, "1d trend is today against yesterday")
+  end
+  eq(IS.MarketStartT("7d", NOW), IS.StartT("7d", NOW), "7d market window unchanged")
+  eq(IS.MarketStartT("all", NOW), nil, "all-time market window unbounded")
   eq(#IS.Downsample({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 5), 5, "downsample")
   eq(IS.Downsample({ 1, 3 }, 5)[2], 3, "downsample short list untouched")
 
@@ -1587,13 +1597,18 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,hint", "compact lines and hint")
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy,verdict", "shift shows every line")
+  local shiftAll = T.BuildLines(Sx, Mx, c, true, NOW)
+  eq(keys(shiftAll), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy", "shift shows every line")
+  eq(shiftAll.header and shiftAll.header.key, "verdict", "verdict on the header line by default")
   c.hint = false
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate", "hint setting off")
   c.hint = true; c.lines.rate = "off"; c.lines.net = "always"
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,net,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy,verdict", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy", "all always, no hint")
+  c.verdictAt = "line"
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy,verdict", "verdict as its own line")
+  c.verdictAt = "header"
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
   eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 14, true, "shift block within 15 lines with header")
@@ -1624,12 +1639,30 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(lt.soldT, NOW - 40 * 86400, "last trades reach past the tooltip period"); eq(lt.soldUnit, 150, "last trades skip ignored characters")
   eq(IS.LastTrades(db, { itemID = 999, name = "Nope" }, NOW), nil, "last trades none for an unknown item")
   local rows = T.LastTradeLines(lt, NOW)
-  eq(#rows, 2, "last trade rows"); eq(rows[1].text, "Last sold 40d", "last sold text"); eq(rows[1].price, 150, "last sold price")
-  eq(rows[2].text, "Last bought 3h", "last bought text"); eq(rows[2].price, 60, "last bought price")
+  local G, E = "|cff9d9d9d", "|r" -- the age is grey
+  eq(#rows, 2, "last trade rows"); eq(rows[1].text, "Last sold " .. G .. "40d" .. E, "last sold text"); eq(rows[1].price, 150, "last sold price")
+  eq(rows[2].text, "Last bought " .. G .. "3h" .. E, "last bought text"); eq(rows[2].price, 60, "last bought price")
   rows = T.LastTradeLines({ boughtT = NOW - 30, boughtUnit = 7 }, NOW)
-  eq(#rows, 1, "only the line with data"); eq(rows[1].text, "Last bought 1m", "line without a sale")
+  eq(#rows, 1, "only the line with data"); eq(rows[1].text, "Last bought " .. G .. "1m" .. E, "line without a sale")
   eq(#T.LastTradeLines(nil, NOW), 0, "no rows without trades")
   Q.SetIgnored(db.settings, "B-R", false); IS.Invalidate()
+
+  -- hide the vendor sell price
+  eq(T.Config({}).hideSellPrice, false, "sell price shown by default")
+  eq(T.Config({ tooltip = { hideSellPrice = true } }).hideSellPrice, true, "config keeps hide sell price")
+  do
+    local ready = A.DB.ready
+    A.DB.ready = true
+    T.Config().hideSellPrice = true
+    eq(T.HideSellPrice(), true, "sell price line consumed when the setting is on")
+    T.Config().hideSellPrice = false
+    eq(T.HideSellPrice(), false, "sell price line kept when the setting is off")
+    T.Config().hideSellPrice = true
+    A.DB.ready = false
+    eq(T.HideSellPrice(), false, "sell price line kept before the saved variables load")
+    A.DB.ready = ready
+    T.Config().hideSellPrice = false
+  end
 
   -- ignored characters
   fresh(); db = AHLEDGER_DB

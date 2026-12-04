@@ -35,17 +35,31 @@ return function(A, eq, fresh, NOW)
   eq(dn:find("Vendor it", 1, true) ~= nil and dn:find("-3", 1, true) ~= nil
     and dn:find("after cut and deposit risk", 1, true) ~= nil, true, "vendor text: " .. dn)
   eq(T.VerdictText(nil), nil, "no verdict, no line")
+  eq(T.VerdictWord({ best = "vendor", runner = "ah", margin = 300 }):find("VENDOR", 1, true) ~= nil, true, "header word vendor")
+  eq(T.VerdictWord({ best = "de", runner = "ah", margin = 300 }):find("DISENCHANT", 1, true) ~= nil, true, "header word DE")
+  eq(T.VerdictWord({ best = "ah", net = 5 }), nil, "no runner-up, no header word")
 
   -- ## Tooltip line: option, default Shift, shown with Shift
   local def = T.Defaults()
-  eq(def.lines.verdict, "shift", "verdict default Shift")
+  eq(def.lines.verdict, "shift", "verdict default Shift"); eq(def.verdictAt, "header", "verdict on the header by default")
+  eq(T.Config({ tooltip = { verdictAt = "bogus" } }).verdictAt, "header", "config repairs verdict placement")
   local cfg = T.Config({})
   local S = { verdict = { best = "ah", runner = "vendor", margin = 1200 }, soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }
   local function has(lines) for _, l in ipairs(lines) do if l.key == "verdict" then return true end end return false end
-  eq(has(T.BuildLines(S, nil, cfg, false, NOW)), false, "hidden without Shift")
-  eq(has(T.BuildLines(S, nil, cfg, true, NOW)), true, "shown with Shift")
+  eq(T.BuildLines(S, nil, cfg, false, NOW).header, nil, "header: hidden without Shift")
+  local hl = T.BuildLines(S, nil, cfg, true, NOW)
+  eq(hl.header and hl.header.text:find("AH", 1, true) ~= nil, true, "header: shown with Shift"); eq(has(hl), false, "header: no own line")
+  local added = {}
+  local tip = { AddLine = function(_, l) added[#added + 1] = l end, AddDoubleLine = function(_, l, r) added[#added + 1] = l .. "|" .. r end }
+  eq(T.AddBlock(tip, S, nil, cfg, true, NOW), true, "header-only block is added")
+  eq(#added == 1 and added[1]:find("Ledger", 1, true) ~= nil and added[1]:find("AH", 1, true) ~= nil, true, "Ledger and verdict share the line")
+  cfg.verdictAt = "line"
+  eq(has(T.BuildLines(S, nil, cfg, false, NOW)), false, "line: hidden without Shift")
+  eq(has(T.BuildLines(S, nil, cfg, true, NOW)), true, "line: shown with Shift")
   cfg.lines.verdict = "off"
   eq(has(T.BuildLines(S, nil, cfg, true, NOW)), false, "off hides it")
+  cfg.verdictAt = "header"
+  eq(T.BuildLines(S, nil, cfg, true, NOW).header, nil, "off hides the header word")
 
   -- ## Vendor price wrapper: the client's sellPrice when known, else Auctionator
   local H = A.History

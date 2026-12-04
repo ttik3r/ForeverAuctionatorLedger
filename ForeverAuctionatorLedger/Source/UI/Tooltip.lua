@@ -31,6 +31,8 @@ T.LINES = {
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
+-- Where the sell verdict goes: right side of the "Ledger" header, or a line of its own.
+T.VERDICT_AT = { { value = "header", text = "On the Ledger header line" }, { value = "line", text = "On its own line" } }
 
 local C_GOLD, C_GREY, C_WHITE = "|cffffd100", "|cff9d9d9d", "|cffffffff"
 local C_BRAND = "|cff66ccff" -- the addon's blue (same as its chat prefix), for the tooltip header
@@ -42,6 +44,7 @@ function T.Defaults()
   local lines = {}
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
   return { show = "shift", period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lastTrades = true,
+    verdictAt = "header", hideSellPrice = false,
     lines = lines }
 end
 
@@ -58,7 +61,9 @@ function T.Config(settings)
   if type(c) ~= "table" then c = {}; settings.tooltip = c end
   if type(c.hint) ~= "boolean" then c.hint = d.hint end
   if type(c.lastTrades) ~= "boolean" then c.lastTrades = d.lastTrades end
+  if type(c.hideSellPrice) ~= "boolean" then c.hideSellPrice = d.hideSellPrice end
   if c.show ~= "always" and c.show ~= "shift" then c.show = d.show end
+  if c.verdictAt ~= "header" and c.verdictAt ~= "line" then c.verdictAt = d.verdictAt end
   local okPeriod = false
   for _, p in ipairs(IS.PERIODS) do if p.key == c.period then okPeriod = true end end
   if not okPeriod then c.period = d.period end
@@ -329,7 +334,17 @@ function T.VerdictText(v)
   return string.format("%s%s%s %s+%s%s over %s", C_GREY, v.best == "ah" and "AH" or "Disenchant", C_END, C_UP, m, C_END, VS[v.runner])
 end
 
-function builders.verdict(S) return T.VerdictText(S.verdict) end
+-- Header form: one coloured word, "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up, like the line.
+local VERDICT_WORD = { ah = C_UP .. "AH", vendor = C_LOW .. "VENDOR", de = "|cffa335eeDISENCHANT" }
+function T.VerdictWord(v)
+  if not (v and v.runner) then return nil end
+  return VERDICT_WORD[v.best] .. C_END
+end
+
+function builders.verdict(S, Mk, cfg)
+  if cfg.verdictAt == "header" then return T.VerdictWord(S.verdict) end
+  return T.VerdictText(S.verdict)
+end
 
 -- "Worth more as Linen Bolt (+12s each after the cut)"; v = Convert.Verdict result, nil when none.
 function T.ConvertText(v)
@@ -347,6 +362,7 @@ end
 
 -- Returns an array of { key, text } for the lines to show, in T.LINES order, then the
 -- grey "Hold Shift for more" hint when shift-only lines with content are hidden.
+-- With verdictAt = "header" a shown verdict is `header` = { key, text } instead of an array entry.
 -- S: ItemStats.Compute result, Mk: ItemStats.Market result or nil.
 function T.BuildLines(S, Mk, cfg, shift, now)
   local out, hidden = {}, 0
@@ -355,8 +371,9 @@ function T.BuildLines(S, Mk, cfg, shift, now)
     if mode ~= "off" then
       local text = builders[l.key](S, Mk, cfg, now)
       if text then
-        if T.Visible(mode, shift) then out[#out + 1] = { key = l.key, text = text }
-        else hidden = hidden + 1 end
+        if not T.Visible(mode, shift) then hidden = hidden + 1
+        elseif l.key == "verdict" and cfg.verdictAt == "header" then out.header = { key = l.key, text = text }
+        else out[#out + 1] = { key = l.key, text = text } end
       end
     end
   end
@@ -410,8 +427,9 @@ end
 -- Add the block to a tooltip. Returns true when something was added.
 function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
   local lines = T.BuildLines(S, Mk, cfg, shift, now)
-  if #lines == 0 then return false end
-  tooltip:AddLine(C_BRAND .. "Ledger" .. C_END)
+  if #lines == 0 and not lines.header then return false end
+  if lines.header then tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, lines.header.text)
+  else tooltip:AddLine(C_BRAND .. "Ledger" .. C_END) end
   for _, l in ipairs(lines) do
     if l.grey then tooltip:AddLine(l.text, 0.55, 0.55, 0.55)
     else tooltip:AddLine(l.text, 1, 1, 1, false) end
@@ -419,14 +437,14 @@ function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
   return true
 end
 
--- Rows for the last sold / last bought lines: { text = "Last sold 2h", price = unit copper }, sold first.
+-- Rows for the last sold / last bought lines: { text = "Last sold <grey>2h</grey>", price = unit copper }, sold first.
 -- last = ItemStats.LastTrades result or nil.
 function T.LastTradeLines(last, now)
   local out = {}
   if not last then return out end
   local function add(word, t, price)
     if not t then return end
-    out[#out + 1] = { text = word .. " " .. ago(now, t), price = price }
+    out[#out + 1] = { text = word .. " " .. C_GREY .. ago(now, t) .. C_END, price = price }
   end
   add("Last sold", last.soldT, last.soldUnit)
   add("Last bought", last.boughtT, last.boughtUnit)
@@ -441,6 +459,20 @@ local hooked = setmetatable({}, { __mode = "k" })
 
 local function readable(v)
   return not issecretvalue or not issecretvalue(v)
+end
+
+-- ## Vendor sell price ----------------------------------------------------------
+-- settings.tooltip.hideSellPrice drops the client's Sell Price line from item tooltips, for players whose
+-- other addons already show vendor value. T.HideSellPrice is a SellPrice line pre-call: returning true
+-- consumes the line before the client adds its text and money (min and max included).
+function T.HideSellPrice()
+  return A.DB.ready and T.Config().hideSellPrice or false
+end
+
+local function trackLifecycle(tooltip)
+  if hooked[tooltip] or not tooltip.HookScript then return end
+  hooked[tooltip] = true
+  pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil; lastDone[self] = nil end)
 end
 
 -- { itemID, name, link } of the item a tooltip shows, or nil. data: the tooltip data when the caller has it.
@@ -459,20 +491,14 @@ local function identify(tooltip, data)
   return { itemID = id, name = name, link = link }
 end
 
-local function trackLifecycle(tooltip)
-  if hooked[tooltip] or not tooltip.HookScript then return end
-  hooked[tooltip] = true
-  pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil; lastDone[self] = nil end)
-end
-
 -- Money as Auctionator writes its own price lines (coin icons, padded to line up).
 local function priceText(copper)
   local fmt = Auctionator and Auctionator.Utilities and Auctionator.Utilities.CreatePaddedMoneyString
   return fmt and fmt(copper) or U.Coins(copper, true)
 end
 
--- Last sold / last bought, once per tooltip. The left text keeps AddDoubleLine's default colour, which is
--- what Auctionator's own lines use; the price is white like theirs. Returns true when a line was added.
+-- Last sold / last bought, once per tooltip. The label keeps AddDoubleLine's default colour, which is
+-- what Auctionator's own lines use, and the age is grey; the price is white like theirs. Returns true when a line was added.
 local function addLastTrades(tooltip, item, cfg)
   if lastDone[tooltip] or not cfg.lastTrades then return false end
   lastDone[tooltip] = true
@@ -545,6 +571,9 @@ function T.Install()
         safeProcess(tooltip, data)
       end)
       T.hooked = "processor"
+      if Enum.TooltipDataLineType and Enum.TooltipDataLineType.SellPrice then
+        TooltipDataProcessor.AddLinePreCall(Enum.TooltipDataLineType.SellPrice, T.HideSellPrice)
+      end
     else
       for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
         if tip and tip.HasScript and tip:HasScript("OnTooltipSetItem") then

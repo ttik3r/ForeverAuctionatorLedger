@@ -544,6 +544,10 @@ local function buildSections(add)
       tipSet(function(cfg, v) cfg.lowSupply = v end))
     b:check("Show \"Hold Shift for more\" hint", function() return T.Config().hint end,
       tipSet(function(cfg, v) cfg.hint = v end))
+    b:dropdown("Sell verdict", T.VERDICT_AT, function() return T.Config().verdictAt end,
+      tipSet(function(cfg, v) cfg.verdictAt = v end))
+    b:check("Hide the vendor sell price line", function() return T.Config().hideSellPrice end,
+      function(v) T.Config().hideSellPrice = v end)
     b:gap(4)
     local lbl = S.Text(b.f, S.FONT_NORMAL, "LEFT", C.accent)
     lbl:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, b.y)
