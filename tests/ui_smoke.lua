@@ -373,6 +373,24 @@ do
       end
     end
   end
+  do -- Characters: net worth now (cash, items, categories) per character, then the AH in the range below it
+    click(sp.rows.chars, "stats characters"); tickSeconds(0.2); checkNoErrors("stats characters")
+    local t = visibleTexts()
+    for _, h in ipairs({ "NET WORTH", "CASH", "ITEMS", "MATERIALS", "CONSUMABLES", "By character", "Where it came from: auction house", "UNITS SOLD", "SHARE" }) do
+      check(t:find(h, 1, true), "Characters is missing " .. h)
+    end
+    local ch = sp.sections.chars
+    local pc = A.Wallet.PerChar(A.DB.Get(), A.UI.state.char, time())
+    local sum = 0
+    for _, d in ipairs(pc) do sum = sum + d.value end
+    check(#pc > 0 and ch.worthRows and #ch.worthRows == #pc, "Characters net worth list not filled")
+    check(ch.kpis[1].value:GetText():find(A.Util.CoinsShort(sum), 1, true), "Characters net worth tile is not the sum of the characters")
+    check(ch.worthList.frame:GetHeight() >= ch.worthList.headerH + #pc * ch.worthList.rowH, string.format("Characters net worth list cuts off characters: %d chars, list %.0f, section %.0f",
+      #pc, ch.worthList.frame:GetHeight(), ch:GetHeight() or -1))
+    local _, wb = ch.worthList.frame:GetRect()
+    local _, cb = ch:GetRect()
+    check(wb and cb and wb - cb >= 100, "Characters net worth list leaves no room for the AH list")
+  end
   do -- Crafts: the craft stocks list (AHL-66) from the dummy targets
     click(sp.rows.crafts, "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
     check(visibleTexts():find("Craft stocks", 1, true), "Crafts is missing the craft stocks heading")
