@@ -1586,6 +1586,30 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(cc.lines.net, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
   eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.trendVol, "always", "config default always")
   eq(T.Config({ tooltip = { period = "all" } }).period, "all", "config keeps valid period")
+  eq(T.Config({}).lastTrades, true, "last trades lines on by default")
+  eq(T.Config({ tooltip = { lastTrades = false } }).lastTrades, false, "config keeps last trades off")
+  eq(T.Config({ tooltip = { lastTrades = "yes" } }).lastTrades, true, "config repairs last trades")
+
+  -- last sold / last bought lines: newest record of all time, unit prices, ignored characters left out
+  fresh(); db = AHLEDGER_DB; IS.Invalidate()
+  db.sales[1] = { id = 1, t = NOW - 50 * 86400, qty = 1, gross = 999, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.sales[2] = { id = 2, t = NOW - 40 * 86400, qty = 2, gross = 300, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.sales[3] = { id = 3, t = NOW - 60, qty = 1, gross = 5, cut = 0, itemID = 100, itemName = "Foo", char = "B-R" }
+  db.purchases[1] = { id = 1, t = NOW - 3 * 3600, qty = 4, price = 240, itemID = 100, itemName = "Foo", char = "A-R" }
+  local lt = IS.LastTrades(db, { itemID = 100, name = "Foo" }, NOW)
+  eq(lt.soldT, NOW - 60, "last trades newest sale"); eq(lt.soldUnit, 5, "last trades sale unit price")
+  eq(lt.boughtT, NOW - 3 * 3600, "last trades newest purchase"); eq(lt.boughtUnit, 60, "last trades purchase unit price")
+  Q.SetIgnored(db.settings, "B-R", true); IS.Invalidate()
+  lt = IS.LastTrades(db, { itemID = 100, name = "Foo" }, NOW)
+  eq(lt.soldT, NOW - 40 * 86400, "last trades reach past the tooltip period"); eq(lt.soldUnit, 150, "last trades skip ignored characters")
+  eq(IS.LastTrades(db, { itemID = 999, name = "Nope" }, NOW), nil, "last trades none for an unknown item")
+  local rows = T.LastTradeLines(lt, NOW)
+  eq(#rows, 2, "last trade rows"); eq(rows[1].text, "Last sold 40d", "last sold text"); eq(rows[1].price, 150, "last sold price")
+  eq(rows[2].text, "Last bought 3h", "last bought text"); eq(rows[2].price, 60, "last bought price")
+  rows = T.LastTradeLines({ boughtT = NOW - 30, boughtUnit = 7 }, NOW)
+  eq(#rows, 1, "only the line with data"); eq(rows[1].text, "Last bought 1m", "line without a sale")
+  eq(#T.LastTradeLines(nil, NOW), 0, "no rows without trades")
+  Q.SetIgnored(db.settings, "B-R", false); IS.Invalidate()
 
   -- ignored characters
   fresh(); db = AHLEDGER_DB
