@@ -108,7 +108,8 @@ function PG.boot(opts)
   opts = opts or {}
   PG.realError = nil
   if opts.real then
-    local ok, err = PG.real.setup()
+    local called, ok, err = pcall(PG.real.setup)
+    if not called then ok, err = false, ok end
     if not ok then PG.realError = err; PG.addChat("|cffff5555[playground] real data not loaded: " .. tostring(err) .. "; using generated data|r") end
     PG.realLoaded = ok
   else

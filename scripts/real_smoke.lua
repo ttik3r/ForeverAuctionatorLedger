@@ -2,12 +2,16 @@
 --   lua5.1 scripts/real_smoke.lua [saves dir] [--generated]
 -- Loads the WoW UI mock, the saves from the folder (default: $FAL_SAVES, else playground/data/real) and the addon, then
 -- opens every page, Stats and Settings section, Goldmaking tool, Activity view, Market selection and AH panel tab, in
--- both modes, and again across skins and window sizes. It fails on a Lua error, an addon error message, "nil"/"NaN"/"inf"/
--- "table:" in drawn text or tooltips, a control that leaves the window, and two controls drawn over each other. It also times the
--- heavy refreshes for scripts/bench.lua to be compared with.
+-- both modes, and again across skins and the smallest window with the largest text size a player can pick. It reports a
+-- Lua error, an addon error message, "nil"/"NaN"/"inf"/"table:" in drawn text or tooltips, a control that leaves the
+-- window, and two labelled controls drawn over each other. It also times the heavy refreshes for scripts/bench.lua to be
+-- compared with.
+-- The exit code means "your data broke something": it runs itself again with --generated and fails (exit 1) only on
+-- problems the generated data does not show too; those are printed as "also on generated data" notes, being bugs of the
+-- UI itself. --generated alone runs the same checks on the playground's generated data and fails on every problem.
 -- Without saves it prints a note and exits 0 (so nothing breaks where the folder does not exist); a folder you name
--- that has none exits 2. --generated runs the same checks on the playground's generated data: the baseline for what
--- the checks themselves report.
+-- that has none exits 2.
+-- The problem lines can contain text from the saves (a chat message, a tooltip): do not paste them into issues or PRs.
 -- This is a developer tool on purpose, not part of scripts/test.sh: the saves are personal data and are never in the repo.
 local say = print
 io.stdout:setvbuf("no")
@@ -16,8 +20,13 @@ __read = function(path)
   if not f then return nil end
   local s = f:read("*a"); f:close(); return s
 end
-local generated, dir = false, nil
-for _, a in ipairs(arg or {}) do if a == "--generated" then generated = true else dir = a end end
+local generated, quiet, dir = false, false, nil
+for _, a in ipairs(arg or {}) do
+  if a == "--generated" then generated = true
+  elseif a == "--print-problems" then quiet = true -- for the parent run: only PROBLEM lines on stdout
+  else dir = a end
+end
+if quiet then say = function() end end
 local named = dir ~= nil or os.getenv("FAL_SAVES") ~= nil
 dir = dir or os.getenv("FAL_SAVES") or "playground/data/real"
 
@@ -34,11 +43,11 @@ end
 local clock = os.clock
 local failures, seenFail = {}, {}
 local function fail(where, msg)
-  local key = msg
+  msg = msg:gsub("[\t\r\n]+", " ")
+  local key = where .. "\0" .. msg
   if seenFail[key] then seenFail[key].n = seenFail[key].n + 1; return end
-  seenFail[key] = { where = where, msg = msg, n = 1 }
+  seenFail[key] = { where = where, msg = msg, n = 1, key = key }
   failures[#failures + 1] = seenFail[key]
-  say("FAIL [" .. where .. "]: " .. msg)
 end
 local timings = {}
 local function timed(name, fn, ...)
@@ -64,7 +73,6 @@ if not generated then
 end
 
 local A = AHLedger
-local function stage(where) return where end
 local function drain(where)
   for _, e in ipairs(PG.errors) do
     if not e.reported then
@@ -304,7 +312,6 @@ local function ahPass(tag)
 end
 
 local Sk = A.UI.Skin
-local savedSkin = A.UI.Settings().skin
 local function theme(name) Sk.SetTheme(name); tick(1) end
 
 local t0 = clock()
@@ -316,7 +323,9 @@ end
 ahPass("ah")
 -- skins and window sizes: the pages of both modes at the default size, then the smallest the window allows (Window.lua
 -- MIN_W x MIN_H) with the largest text
-local SIZES = { { 960, 588, 0, "960x588" }, { 840, 498, 4, "840x498 +4" } }
+local maxText = 0
+for _, t in ipairs(A.Settings.TEXT_SIZES) do maxText = math.max(maxText, t.offset) end
+local SIZES = { { 960, 588, 0, "960x588" }, { 840, 498, maxText, "840x498 +" .. maxText } }
 for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
   theme(skin)
   for _, sz in ipairs(SIZES) do
@@ -380,9 +389,37 @@ local pages = {}
 for _, t in ipairs(timings) do if not t[1]:find("^cold ") then pages[#pages + 1] = t end end
 table.sort(pages, function(a, b) return a[2] > b[2] end)
 for i = 1, math.min(#pages, 8) do say(string.format("  %8.1f  %s", pages[i][2], pages[i][1])) end
-if #failures > 0 then
-  say(string.format("\nreal_smoke: %d distinct problem(s):", #failures))
-  for _, f in ipairs(failures) do say(string.format("  [%s] %s%s", f.where, f.msg, f.n > 1 and (" (x" .. f.n .. ")") or "")) end
+if quiet then
+  for _, f in ipairs(failures) do io.stdout:write(string.format("PROBLEM\t%s\t%s\n", f.where, f.msg)) end
+  os.exit(0)
+end
+-- what the generated data reports too is the UI's own, not the saves'
+local shared = {}
+if not generated and #failures > 0 then
+  local interp, script = arg and arg[-1], arg and arg[0]
+  local pipe = interp and script and io.popen(string.format("'%s' '%s' --generated --print-problems", interp, script), "r")
+  if pipe then
+    for line in pipe:lines() do
+      local where, msg = line:match("^PROBLEM\t([^\t]*)\t(.*)$")
+      if where then shared[where .. "\0" .. msg] = true end
+    end
+    pipe:close()
+  else
+    say("real_smoke: could not run the generated-data baseline; every problem counts")
+  end
+end
+local own, also = {}, {}
+for _, f in ipairs(failures) do table.insert(shared[f.key] and also or own, f) end
+local function show(list)
+  for _, f in ipairs(list) do say(string.format("  [%s] %s%s", f.where, f.msg, f.n > 1 and (" (x" .. f.n .. ")") or "")) end
+end
+if #also > 0 then
+  say(string.format("\nalso on generated data (%d, the UI's own, not the saves'):", #also))
+  show(also)
+end
+if #own > 0 then
+  say(string.format("\nreal_smoke: %d problem(s)%s:", #own, generated and "" or " the generated data does not show"))
+  show(own)
   os.exit(1)
 end
 say("real_smoke: OK")
