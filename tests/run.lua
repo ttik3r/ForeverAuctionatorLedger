@@ -1190,6 +1190,15 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(AHLEDGER_DB.sessionStart, NOW, "login starts a session")
     AHLEDGER_DB.sessionStart = NOW - 99; A.Gold.OnLogin("PLAYER_LOGIN", false, true)
     eq(AHLEDGER_DB.sessionStart, NOW - 99, "reload keeps the session")
+    -- a 0 read while loading or logging out keeps the day's real balance; PLAYER_MONEY's 0 is real
+    local today = math.floor(NOW / 86400)
+    GetMoney = function() return 0 end
+    A.Gold.OnLogin("PLAYER_LOGIN", false, true); A.Events.Dispatch("PLAYER_ENTERING_WORLD"); A.Events.Dispatch("PLAYER_LOGOUT")
+    eq(AHLEDGER_DB.gold["Jandro-Realm"][today], 4242, "a 0 read at login, entering the world or logout is not written")
+    A.Events.Dispatch("PLAYER_MONEY")
+    eq(AHLEDGER_DB.gold["Jandro-Realm"][today], 0, "PLAYER_MONEY writes a real 0")
+    GetMoney = function() return 777 end; A.Events.Dispatch("PLAYER_ENTERING_WORLD")
+    eq(AHLEDGER_DB.gold["Jandro-Realm"][today], 777, "entering the world writes the balance")
     GetMoney = nil; fresh()
   end
 
@@ -1918,7 +1927,15 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   t1, c1 = head("losses"); eq(t1, A.Util.CoinsShort(85), "losses headline is deposits lost"); eq(c1, "red", "losses headline colour")
   eq((head("records")), A.Util.CoinsShort(10000), "records headline is the biggest sale")
   eq((head("timing")), "09:00", "timing headline falls back to the peak sale hour")
-  eq((head("chars")), "2", "characters headline is the count")
+  eq((head("chars")), "-", "characters headline without net worth data")
+  do
+    local g = A.DB.Get()
+    A.Wallet.Record(g, "Alpha-R", 30000, NOW - 60); A.Wallet.Record(g, "Beta-R", 12000, NOW - 60)
+    local sum = 0
+    for _, d in ipairs(A.Wallet.PerChar(g, nil, time())) do sum = sum + d.value end
+    eq(sum >= 42000, true, "net worth covers both characters")
+    local t2, c2 = head("chars"); eq(t2, A.Util.CoinsShort(sum), "characters headline is the net worth total"); eq(c2, "gold", "characters headline colour")
+  end
   eq(A.Stats.PeakIndex(st.weekday), 2, "peak weekday index"); eq(A.Stats.PeakIndex({ { gold = 0 } }), nil, "no peak without gold")
   local wf = A.Stats.Waterfall(st.money)
   eq(#wf, 5, "waterfall steps"); eq(wf[1].value, st.money.gross, "waterfall starts at gross"); eq(wf[5].kind, "total", "waterfall ends in the total")
