@@ -287,7 +287,7 @@ local function build()
   -- Side tabs down the panel's right edge, one per shown tab (laid out in applyMode); the header over the list names
   -- the selected one.
   f.tabs = {}
-  local defs = { { "recent", "Recent" }, { "undercut", "Undercut" }, { "bags", "Bags" } }
+  local defs = { { "recent", "Recent" }, { "bags", "Bags" }, { "undercut", "Undercut" } }
   for _, m in ipairs(UI.GOLD_MODES or {}) do defs[#defs + 1] = m end
   for i, d in ipairs(defs) do f.tabs[i] = newSideTab(f, d[1], d[2]) end
   f:SetClampRectInsets(0, SIDE_TAB, 0, 0) -- the clamp covers the tabs too
@@ -345,6 +345,7 @@ local function build()
     r.amount = fs(r, "GameFontHighlightSmall", "RIGHT")
     r.amount:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -6, 3)
     r.amount:SetWordWrap(false)
+    r.kind:SetPoint("RIGHT", r.amount, "LEFT", -4, 0) -- a long second line (a craft's materials) truncates before the amount
     r:SetScript("OnClick", rowClick)
     r:SetScript("OnEnter", rowEnter)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -382,8 +383,8 @@ local function build()
   f.scanBtn:SetText("Scan")
   f.scanBtn:SetScript("OnClick", function() if AHLedger_SnipeScan then AHLedger_SnipeScan() end end)
 
-  -- Bags tab: the narrow bags list (UI/BagsList.lua) in the panel's Blizzard fonts.
-  local bags = UI.CreateBagsList(f, { font = "GameFontHighlightSmall", dimFont = "GameFontDisableSmall" })
+  -- Bags tab: the narrow bags list (UI/BagsList.lua) in the panel's Blizzard fonts; its total sits in the header.
+  local bags = UI.CreateBagsList(f, { font = "GameFontHighlightSmall", dimFont = "GameFontDisableSmall", total = f.section.desc })
   bags.frame:SetAllPoints(f.list)
   bags.frame:Hide()
   f.bags = bags
@@ -396,7 +397,7 @@ local function money(v)
   return RED .. U.CoinsShort(v) .. "|r"
 end
 
--- Recent, Undercut and Bags (with its module) always; Goblinomics adds each Goldmaking tool whose module is on. A
+-- Recent, Bags (with its module) and Undercut always; Goblinomics adds each Goldmaking tool whose module is on. A
 -- selected tab that goes away falls back to Recent.
 local function tabShown(key, pro)
   if key == "recent" or key == "undercut" then return true end
@@ -671,11 +672,17 @@ TOOLS = {
     rows = function() local page = goldPage(); return page and page:CraftRows() or {} end,
     entry = function(r)
       local Cr = A.Crafting
-      local mats = {}
-      for _, m in ipairs(r.recipe and r.recipe.r or {}) do mats[#mats + 1] = itemName(m[1]) end
+      local mats, parts = {}, {}
+      for _, m in ipairs(r.recipe and r.recipe.r or {}) do
+        local name = itemName(m[1])
+        mats[#mats + 1] = name
+        parts[#parts + 1] = (name or ("Item " .. m[1])) .. ((m[2] or 1) > 1 and (" x" .. m[2]) or "")
+      end
       local specs = r.recipe and Cr.ShoppingSpecs(Cr.Missing({ { profit = 1, recipe = r.recipe } }, Cr.Batch(UI.Settings()), heldOfID), itemName)
+      -- the second line is what it takes: the materials (a click searches them, shift-click lists the missing ones)
       return { itemID = r.itemID, itemName = r.itemName, agoText = GREY .. coins(r.cost) .. "|r",
-        kindText = ORANGE .. "Craft|r" .. ((r.canCraft or 0) > 0 and (GREY .. " can make " .. r.canCraft .. "|r") or ""),
+        kindText = ((r.canCraft or 0) > 0 and (GREEN .. "can make " .. r.canCraft .. "|r" .. GREY .. " · |r") or "")
+          .. GREY .. table.concat(parts, ", ") .. "|r",
         amountText = money(math.floor((r.profit or 0) + 0.5)), search = #mats > 0 and mats or nil, specs = specs }
     end,
     listSpecs = function(rows)
@@ -684,6 +691,7 @@ TOOLS = {
     end,
   },
   de = {
+    onePerItem = true, -- one row per item: the levels of a piece of gear are one search
     list = A.DEDeals.LIST_NAME,
     empty = "No items in the price data sell under their disenchant value.",
     rows = function() return (A.DEDeals.Compute({})) end,
@@ -694,6 +702,7 @@ TOOLS = {
     end,
   },
   vendor = {
+    onePerItem = true,
     list = A.VendorDeals.LIST_NAME,
     empty = "No items in the price data sell under the vendor price.",
     rows = function() return (A.VendorDeals.Compute({})) end,
@@ -713,8 +722,15 @@ local function toolEvents(f, tool)
     UI.LogOnce("ahpanel-" .. tab, "AH panel " .. tab .. " rows: " .. tostring(rows))
     rows = {}
   end
-  local out = {}
-  for i = 1, math.min(#rows, MAX_ROWS) do out[i] = tool.entry(rows[i]) end
+  local out, seen = {}, {}
+  for _, row in ipairs(rows) do
+    if #out >= MAX_ROWS then break end
+    -- best first, so the first row of an item is its best; a click or search covers every level of it
+    if not (tool.onePerItem and seen[row.itemID]) then
+      seen[row.itemID] = true
+      out[#out + 1] = tool.entry(row)
+    end
+  end
   f.toolRows = rows
   return out
 end
