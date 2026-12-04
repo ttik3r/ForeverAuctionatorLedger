@@ -198,6 +198,22 @@ return function(A, eq, fresh, NOW)
   eq(seen[#seen], true, "Notify reports the stored mode")
   db.settings.goblinomics = nil
 
+  -- Mode.Used (the window's first-run pointer): set by turning it on with no window, kept by Reset settings
+  fresh()
+  db = AHLEDGER_DB
+  eq(Mode.Used(), false, "a fresh save has not used Goblinomics")
+  Mode.Set(true); Mode.Set(false)
+  eq(db.settings.goblinHintSeen, true, "turning it on marks it used, with no window open")
+  eq(Mode.Used(), true, "used after on, then off")
+  A.Settings.Reset(db.settings)
+  eq(db.settings.goblinHintSeen, true, "Reset settings keeps it used")
+  fresh()
+  AHLEDGER_DB.settings.goldTab = "sniper"
+  eq(Mode.Used(), true, "a Goldmaking tool pick counts as used")
+  fresh()
+  AHLEDGER_DB.settings.settingsGoblinTab = "sniper"
+  eq(Mode.Used(), true, "a Goblinomics settings tab counts as used")
+
   -- slash: /ahl pro
   fresh()
   local out = {}

@@ -109,8 +109,8 @@ function SE.SectionKey(key)
   return SE.DEFAULT_SECTION
 end
 
--- Page state that survives "Reset to defaults".
-local KEEP = { settingsSection = true, settingsGoblinTab = true }
+-- Page state that survives "Reset to defaults", and the first-run pointer's flag (Mode.Used).
+local KEEP = { settingsSection = true, settingsGoblinTab = true, goblinHintSeen = true }
 
 function SE.Scale(s)
   local v = tonumber(s and s.scale)
