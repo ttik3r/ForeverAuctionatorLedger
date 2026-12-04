@@ -205,7 +205,10 @@ C_Item = {
       x = id
     end
     local i = type(x) == "number" and byId[x]
-    return i and (130000 + (i.id * 37) % 9000) or nil
+    if not i then return nil end
+    local fid = 130000 + (i.id * 37) % 9000
+    PG.iconFile[fid] = PG.iconNames[i.id]
+    return fid
   end,
   GetItemCount = function(id) return (id * 7) % 41 end,
   GetItemIDForItemInfo = function(x)
@@ -411,52 +414,53 @@ function D.buildLedger(seed)
     local base = NOW - ago * DAY
     -- postings
     local n = math.floor(rnd() * 3.2)
-    if ago == 0 then n = math.max(n, 3) end
+    if ago == 0 then n = math.max(n, 6) end
     for _ = 1, n do
       local it = sold[math.floor(rnd() ^ 1.6 * #sold) + 1]
       local stack = it.base > 5000 and pick({ 1, 2, 3 }) or pick({ 5, 10, 20, 20 })
       local unit = math.max(1, math.floor(histPrice(it, ago) * (0.94 + rnd() * 0.18)))
-      local t = ago == 0 and NOW - rnd() * 3 * 3600 or base - rnd() * 14 * 3600
+      local t = ago == 0 and NOW - rnd() * 20 * 3600 or base - rnd() * 14 * 3600
       local char = rnd() < 0.78 and CHARS[1] or CHARS[2]
       local house, bw = "Normal-Alliance", rnd() >= 0.9
       local deposit = math.max(1, math.floor(unit * stack * 0.04))
+      local ah = bw and "blackwater" or "faction" -- about one record in ten went through Blackwater
       local p = stamp({ itemID = it.id, link = linkOf(it), itemName = it.name, qty = stack, unit = unit, duration = 2,
         deposit = deposit, state = "open", remaining = stack, char = char, auctionID = 100000 + id,
-        mkt = math.floor(histPrice(it, ago)), ah = bw and "blackwater" or "faction" }, t, house)
+        mkt = math.floor(histPrice(it, ago)), ah = ah }, t, house)
       db.postings[p.id] = p
       local roll = rnd()
       local resolveT = t + (1 + rnd() * 19) * 3600
-      if ago == 0 then resolveT = math.max(resolveT, NOW + 1800) end -- today's postings are still on the AH
+      if ago == 0 and t > NOW - 6 * 3600 then resolveT = math.max(resolveT, NOW + 1800) end -- postings under 6 h old are still on the AH
       if resolveT > NOW then
         p.state = "open"
       elseif roll < 0.64 then
         p.state, p.remaining = "sold", 0
         local gross = unit * stack
         db.sales[#db.sales + 1] = stamp({ itemName = it.name, itemID = it.id, link = p.link, qty = stack, gross = gross,
-          cut = math.floor(gross * 0.05 + 0.5), depositBack = deposit, buyer = pick(BUYERS), postingId = p.id,
-          char = char }, resolveT, house)
+          cut = math.floor(gross * (ah == "blackwater" and 0.15 or 0.05) + 0.5), depositBack = deposit, buyer = pick(BUYERS), postingId = p.id,
+          char = char, ah = ah }, resolveT, house)
       elseif roll < 0.84 then
         local t2 = math.min(NOW, t + 24 * 3600)
         p.state, p.remaining = "expired", 0
         db.failures[#db.failures + 1] = stamp({ itemName = it.name, itemID = it.id, link = p.link, qty = stack,
-          kind = "expired", depositLost = deposit, postingId = p.id, char = char }, t2, house)
+          kind = "expired", depositLost = deposit, postingId = p.id, char = char, ah = ah }, t2, house)
       elseif roll < 0.95 then
         p.state, p.remaining = "cancelled", 0
         db.failures[#db.failures + 1] = stamp({ itemName = it.name, itemID = it.id, link = p.link, qty = stack,
-          kind = "cancelled", depositLost = deposit, postingId = p.id, char = char }, math.min(NOW, t + rnd() * 6 * 3600), house)
+          kind = "cancelled", depositLost = deposit, postingId = p.id, char = char, ah = ah }, math.min(NOW, t + rnd() * 6 * 3600), house)
       else
         p.state = "open"
       end
       p.char = char
     end
     -- purchases
-    if rnd() < 0.55 then
+    if ago == 0 or rnd() < 0.55 then
       local it = pick(bought)
       local qty = pick({ 5, 10, 20, 40 })
       local unit = math.max(1, math.floor(histPrice(it, ago) * (0.88 + rnd() * 0.16)))
       db.purchases[#db.purchases + 1] = stamp({ itemName = it.name, qty = qty, price = unit * qty, unit = unit,
-        seller = pick(BUYERS), char = rnd() < 0.8 and CHARS[1] or CHARS[2] },
-        ago == 0 and NOW - rnd() * 3600 or base - rnd() * 14 * 3600, "Normal-Alliance")
+        seller = pick(BUYERS), char = rnd() < 0.8 and CHARS[1] or CHARS[2], ah = (id + 1) % 11 == 0 and "blackwater" or "faction" },
+        ago == 0 and NOW - rnd() * 20 * 3600 or base - rnd() * 14 * 3600, "Normal-Alliance")
     end
   end
   db.nextId = id + 1
