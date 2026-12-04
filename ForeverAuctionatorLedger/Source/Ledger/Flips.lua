@@ -84,7 +84,8 @@ local function match(db, sameChar)
         if qty > 0 then
           local lot = { rec = r, key = key, itemID = type(key) == "number" and key or nil,
             itemName = r.itemName or U.NameFromLink(r.link), link = r.link, qty = qty, rem = qty,
-            unit = (r.price or 0) / qty, dep = 0, t = e.t, char = r.char }
+            unit = (r.price or 0) / qty, dep = 0, t = e.t, char = r.char,
+            sold = 0, net = 0, holdSum = 0, depSold = 0 }
           g.lots[#g.lots + 1] = lot
           g.remaining = g.remaining + qty
           R.lots[#R.lots + 1] = lot
@@ -124,6 +125,7 @@ local function match(db, sameChar)
             agg.holdSum = agg.holdSum + hold * take
             lot.dep = lot.dep - dep
             lot.rem = lot.rem - take
+            lot.sold, lot.net, lot.holdSum, lot.depSold = lot.sold + take, lot.net + net, lot.holdSum + hold * take, lot.depSold + dep
             g.remaining = g.remaining - take
             left = left - take
             if lot.rem <= 0 then g.head = g.head + 1 end
@@ -184,6 +186,15 @@ local function matched(db, sameChar)
   return R
 end
 
+-- The matching of all history (cached): { lots, flips, byItem, bySale, unmatchedQty }. A lot: { rec (the
+-- purchase record), key, itemID, itemName, link, qty, rem (units still held), unit, dep (deposits lost
+-- on the units still held), t, char, sold (units resold), net (realised net of those units), holdSum
+-- (hold seconds x units resold), depSold (deposits lost on the resold units) }. For Ledger/Outcomes.
+function F.Matched(db)
+  db = db or A.DB.Get()
+  return matched(db, F.SameChar(db))
+end
+
 -- ## Queries ---------------------------------------------------------------------------------------
 
 -- Realised flip numbers of one item over all history: { flips, qty, profit, roi (profit over invested),
@@ -217,7 +228,7 @@ end
 
 local function passes(rec, extra)
   if not extra or not rec then return true end
-  if extra.house and rec.house ~= extra.house then return false end
+  if extra.realm and rec.house and Q.RealmOf(rec.house) ~= extra.realm then return false end
   if extra.tagMatch and not extra.tagMatch(rec) then return false end
   if extra.search and extra.search ~= "" and
     not (rec.itemName or ""):lower():find(extra.search:lower(), 1, true) then return false end
@@ -227,7 +238,7 @@ end
 -- Flips, open positions and a summary.
 --   range  key or { start, stop } as Query.Filter; flips are the ones SOLD in the range
 --   char   nil = every character; else flips sold by it and positions bought by it
---   opts   { sameChar = bool (default: settings.flipsSameChar), extra = Query filter table (house, tagMatch,
+--   opts   { sameChar = bool (default: settings.flipsSameChar), extra = Query filter table (realm, tagMatch,
 --            search), valueOf = fn(itemID) -> copper per unit (tests) }
 -- flips: newest sale first. open: oldest first, { itemID, itemName, link, qty, buyUnit, deposits, cost, t, age,
 -- char, value (unit, nil unknown), unrealised (nil unknown) }.

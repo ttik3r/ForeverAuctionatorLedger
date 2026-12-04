@@ -70,6 +70,58 @@ function H.AuctionAge(itemID)
   return nil
 end
 
+-- Is Auctionator's price for this exact item version real data? linkOrID = an item link (preferred:
+-- IsAuctionDataExactByItemLink) or an item id (IsAuctionDataExactByItemID). Random-suffix gear without
+-- data of its own is priced from another suffix or the base item; that answers false. nil = unknown (an
+-- API call missing, failing or not answering true / false; a secret link): never a reason to show a flag.
+-- The link variant is used whenever it exists; the id variant only stands in when it is missing or errors.
+-- Answers (nil too) are cached per link or id until Auctionator's database updates (RegisterForDBUpdate);
+-- when that cannot be registered the cache expires after H.EXACT_TTL seconds. The only Auctionator access
+-- for this question; rows and tooltips may call it freely.
+H.EXACT_TTL = 60
+local EXACT_MAX = 2000
+local exactCache, exactCount, exactFollows, exactAPI = {}, 0, false, nil
+
+local function exactBump() exactCache, exactCount = {}, 0 end
+
+local function tryExact(name, arg)
+  local ok, called, v = pcall(function()
+    local fn = Auctionator.API.v1[name]
+    if type(fn) ~= "function" then return false end
+    return true, fn(CALLER, arg)
+  end)
+  if ok and called then return true, v end
+  return false
+end
+
+function H.IsExact(linkOrID)
+  local link, id
+  if type(linkOrID) == "string" then
+    if issecretvalue and issecretvalue(linkOrID) then return nil end
+    link, id = linkOrID, tonumber(linkOrID:match("item:(%d+)"))
+  elseif type(linkOrID) == "number" then
+    id = linkOrID
+  end
+  local key = link or id
+  if not key then return nil end
+  local okA, api = pcall(function() return Auctionator.API.v1 end)
+  if not okA then api = nil end
+  if api ~= exactAPI then exactBump(); exactFollows, exactAPI = false, api end
+  local now = time()
+  local e = exactCache[key]
+  if e and (exactFollows or now - e.t < H.EXACT_TTL) then return e.v end
+  if not exactFollows then exactFollows = H.RegisterForDBUpdate(exactBump) == true end
+  local v
+  local called, r = false, nil
+  if link then called, r = tryExact("IsAuctionDataExactByItemLink", link) end
+  if not called and id then called, r = tryExact("IsAuctionDataExactByItemID", id) end
+  if called and type(r) == "boolean" then v = r end
+  if exactCount >= EXACT_MAX then exactBump() end
+  exactCache[key] = { v = v, t = now }
+  exactCount = exactCount + 1
+  return v
+end
+
 -- Close of the latest home candle (db.candles is home data) for a price key, or nil.
 function H.HomeClose(key)
   local ok, byDay = pcall(function() return A.DB.Get().candles[tostring(key)] end)
@@ -108,21 +160,21 @@ function H.DisenchantPrice(link, itemID)
   return nil
 end
 
--- Vendor sell price (copper, per unit) of an item: Auctionator's GetVendorPriceByItemID, else the
--- sellPrice GetItemInfo reports (11th return). nil when unknown or zero.
+-- Vendor sell price (copper, per unit): what a vendor pays for the item. The client's sellPrice
+-- (GetItemInfo, 11th return) decides whenever it is known, and 0 there means the item has no sell
+-- value (Blinding Powder and other vendor-bought reagents), whatever else says otherwise.
+-- Auctionator's GetVendorPriceByItemID only fills in when the client has no sell price yet.
+-- nil when unknown or zero.
 function H.VendorPrice(itemID, link)
-  local v
-  if type(itemID) == "number" then
-    local ok, r = pcall(function() return Auctionator.API.v1.GetVendorPriceByItemID(CALLER, itemID) end)
-    if ok then v = r end
-  end
-  if type(v) ~= "number" or v <= 0 then
-    local ok, r = pcall(function()
-      local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-      local _, _, _, _, _, _, _, _, _, _, sell = get(link or itemID)
-      return sell
-    end)
-    v = ok and r or nil
+  local ok, sell = pcall(function()
+    local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local _, _, _, _, _, _, _, _, _, _, s = get(link or itemID)
+    return s
+  end)
+  local v = ok and type(sell) == "number" and sell or nil
+  if v == nil and type(itemID) == "number" then
+    local okA, r = pcall(function() return Auctionator.API.v1.GetVendorPriceByItemID(CALLER, itemID) end)
+    if okA then v = r end
   end
   if type(v) == "number" and v > 0 then return v end
   return nil
@@ -233,31 +285,41 @@ function H.CanAlterShoppingList()
   return ok and v == true
 end
 
+function H.CanRemoveShoppingListItem()
+  local ok, v = pcall(function() return type(Auctionator.API.v1.DeleteShoppingListItem) == "function" end)
+  return ok and v == true
+end
+
 -- Brings the named list up to date in place: an entry for the same item gets its search string altered
 -- (new max price and quantity); entries for items no longer wanted are reused for new items; the list
 -- is created only when it does not exist yet or the alter API is missing. The API has no "add entry"
 -- call, so when more items are wanted than the list has entries the list is deleted and created again
 -- (when DeleteShoppingList exists), else the extra items are counted in `skipped`.
+-- opts.remove: entries no longer wanted are deleted (DeleteShoppingListItem, when it exists) instead of
+-- left alone, and an empty specs list empties the list.
 -- specs as CreateShoppingList. Returns count of wanted items, nil, { altered, reused, created, left,
--- skipped, recreated } (left = old entries no longer wanted and not reused), or nil and a reason.
-function H.UpdateShoppingList(listName, specs)
+-- removed, skipped, recreated } (left = old entries no longer wanted, neither reused nor removed), or nil
+-- and a reason.
+function H.UpdateShoppingList(listName, specs, opts)
+  local remove = type(opts) == "table" and opts.remove
   local strings, terms = {}, {}
   for _, spec in ipairs(specs) do
     local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
     if ok and type(str) == "string" then strings[#strings + 1] = str; terms[#terms + 1] = termOf(str) end
   end
-  if #strings == 0 then return nil, "Auctionator could not build any search strings" end
+  if #strings == 0 and not (remove and #specs == 0) then return nil, "Auctionator could not build any search strings" end
   local existing
   if H.CanAlterShoppingList() then
     local ok, items = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
     if ok and type(items) == "table" then existing = items end
   end
   if not existing then
+    if #strings == 0 then return 0, nil, { altered = 0, reused = 0, created = 0, left = 0, removed = 0, skipped = 0 } end
     local n, err = H.CreateShoppingList(listName, specs)
     if not n then return nil, err end
-    return n, nil, { altered = 0, reused = 0, created = n, left = 0, skipped = 0 }
+    return n, nil, { altered = 0, reused = 0, created = n, left = 0, removed = 0, skipped = 0 }
   end
-  local stats = { altered = 0, reused = 0, created = 0, left = 0, skipped = 0 }
+  local stats = { altered = 0, reused = 0, created = 0, left = 0, removed = 0, skipped = 0 }
   local byTerm, used = {}, {}
   for i, old in ipairs(existing) do
     local t = termOf(old)
@@ -295,6 +357,67 @@ function H.UpdateShoppingList(listName, specs)
       return n, nil, { altered = 0, reused = 0, created = n, left = 0, skipped = 0, recreated = true }
     end
   end
-  for i in ipairs(existing) do if not used[i] then stats.left = stats.left + 1 end end
+  local canRemove = remove and H.CanRemoveShoppingListItem()
+  for i in ipairs(existing) do
+    if not used[i] then
+      local ok = canRemove and pcall(function() Auctionator.API.v1.DeleteShoppingListItem(CALLER, listName, existing[i]) end)
+      if ok then stats.removed = stats.removed + 1 else stats.left = stats.left + 1 end
+    end
+  end
   return #strings, nil, stats
+end
+
+-- Does Auctionator have a shopping list of that name? true / false from its list names when the API offers
+-- them (GetAllShoppingListNames, feature-detected), else nil: cannot tell.
+local function listExists(listName)
+  local ok, names = pcall(function()
+    local fn = Auctionator.API.v1.GetAllShoppingListNames
+    if type(fn) == "function" then return fn(CALLER) end
+  end)
+  if not (ok and type(names) == "table") then return nil end
+  for _, n in ipairs(names) do if n == listName then return true end end
+  return false
+end
+
+-- A GetShoppingListItems error that says there is no such list (Auctionator raises one for an unknown name).
+local function missingListError(err)
+  local e = tostring(err):lower()
+  for _, part in ipairs({ "exist", "not found", "no list", "no such", "unknown" }) do
+    if e:find(part, 1, true) then return true end
+  end
+  return false
+end
+
+-- Puts one entry on the named list and keeps the others: an entry for the same item is altered in place,
+-- a new item is added by creating the list again (CreateShoppingList replaces a list) with the old
+-- entries plus the new one. The list is created with the one entry only when it does not exist (its name
+-- is not among Auctionator's list names, or, without that API, reading it failed with a "no such list"
+-- error); a list that exists but cannot be read is left alone (nil and the reason), never recreated.
+-- spec as CreateShoppingList. Returns the list's entry count, or nil and a reason.
+function H.AddToShoppingList(listName, spec)
+  local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
+  if not ok or type(str) ~= "string" then return nil, "Auctionator could not build the search string" end
+  local okL, existing = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
+  if not (okL and type(existing) == "table") then
+    local exists = listExists(listName)
+    if exists == nil then exists = not (not okL and missingListError(existing)) end
+    if exists then
+      return nil, "Auctionator could not read the shopping list \"" .. listName .. "\"" .. (okL and "" or (": " .. tostring(existing)))
+    end
+    existing = nil
+  end
+  local strings, term = {}, termOf(str)
+  for _, old in ipairs(existing or {}) do
+    if term and termOf(old) == term then
+      if old == str then return #existing end
+      local okA = pcall(function() Auctionator.API.v1.AlterShoppingListItem(CALLER, listName, old, str) end)
+      if okA then return #existing end
+    else
+      strings[#strings + 1] = old
+    end
+  end
+  strings[#strings + 1] = str
+  local okC, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, strings) end)
+  if not okC then return nil, tostring(err) end
+  return #strings
 end

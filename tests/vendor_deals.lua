@@ -1,0 +1,213 @@
+-- Tests for AHL-74: AH vendor deals (Ledger/VendorDeals.lua). Loaded by tests/run.lua.
+return function(A, eq, fresh, NOW)
+  local VD, DD, U = A.VendorDeals, A.DEDeals, A.Util
+  local function near(got, want, label) eq(got ~= nil and math.abs(got - want) < 1e-6, true, label .. " (got " .. tostring(got) .. ")") end
+
+  -- ## Classification: under the vendor price (any item), gear up to the margin over it, nothing else
+  local function info(class, vendor, extra)
+    local t = { name = "Item " .. class .. ":" .. tostring(vendor), quality = 2, ilvl = 20, classID = class, vendor = vendor }
+    for k, v in pairs(extra or {}) do t[k] = v end
+    return t
+  end
+  local items = {
+    [200] = info(0, 100),                 -- consumable, vendor 100
+    [201] = info(0, 0),                   -- no vendor buys it
+    [202] = info(4, 100),                 -- armor, vendor 100
+    [203] = info(2, 100),                 -- weapon, vendor 100
+    [204] = info(4, 100),                 -- armor, vendor 100
+    [205] = info(0, 100),                 -- consumable, vendor 100
+  }
+  local prices, ages = {}, {}
+  local function set(id, p, age) prices[tostring(id)] = p; ages[tostring(id)] = age or 0 end
+  set(200, 60); set(201, 50); set(202, 110); set(203, 130); set(204, 40); set(205, 110)
+  local function priceOf(key) return prices[key], ages[key] end
+  local keys = { "200", "201", "202", "203", "204", "205" }
+  local db = A.DB.Get()
+  local function run(extra)
+    local o = { db = db, now = NOW, ah = "faction", keys = keys, infoOf = function(id) return items[id] end, priceOf = priceOf, maxAge = 3 }
+    for k, v in pairs(extra or {}) do o[k] = v end
+    local rows, st = VD.Compute(o)
+    local by = {}
+    for _, r in ipairs(rows) do by[r.itemID] = r end
+    return rows, by, st
+  end
+
+  fresh()
+  db = A.DB.Get()
+  local rows, by, st = run()
+  eq(#rows, 3, "three vendor rows: two under, one gear used then vendor")
+  eq(by[200].kind, "under", "consumable under the vendor is an under row")
+  eq(by[200].profit, 40, "under profit = vendor - AH price, no AH cut")
+  eq(by[204].kind, "under", "gear under the vendor is an under row")
+  eq(by[202].kind, "use", "armor within the margin is a use row")
+  eq(by[202].profit, -10, "use row: a loss of price - vendor, shown negative")
+  near(by[202].margin, -10 / 110, "use row margin")
+  eq(by[201], nil, "no vendor price: no deal")
+  eq(by[203], nil, "weapon 30% over the vendor price is beyond the 20% margin")
+  eq(by[205], nil, "a consumable over the vendor price is no deal")
+  eq(st.under, 2, "stats: two under"); eq(st.use, 1, "stats: one use")
+  eq(rows[1].itemID, 204, "ranked by profit: the 60 profit is first")
+  eq(rows[#rows].itemID, 202, "the use row (a loss) ranks last")
+  eq(VD.Max(by[200]), 100, "an under row is bought up to the vendor price")
+  eq(VD.Max(by[202]), 110, "a use row is bought only at the price shown")
+  eq(VD.Spec({ kind = "under", vendor = 100, price = 60 }), nil, "no shopping list spec without a name")
+
+  -- ## Settings: gear toggle and margin
+  rows, by = run({ gear = false })
+  eq(by[202], nil, "gear off: the use row is gone"); eq(by[200] ~= nil, true, "gear off: under rows stay")
+  rows, by = run({ margin = 0.30 })
+  eq(by[203] ~= nil and by[203].kind == "use", true, "a 30% margin admits the weapon at 130")
+  rows, by = run({ margin = 0.05 })
+  eq(by[202], nil, "a 5% margin rejects the armor at 110")
+  eq(VD.Margin(), VD.MARGIN_DEFAULT, "default margin"); eq(VD.GearOn(), true, "gear on by default")
+  db.settings.vendorMargin = 0.5; db.settings.vendorGear = false
+  eq(VD.Margin(), 0.5, "margin read from settings"); eq(VD.GearOn(), false, "gear read from settings")
+  db.settings.vendorMargin, db.settings.vendorGear = nil, nil
+
+  -- ## Stale prices flag the row (the Sniper's max age)
+  ages["200"] = 5
+  rows, by = run()
+  eq(by[200].stale, true, "old price is stale"); ages["200"] = 0
+
+  -- ## Rank: profit first, then margin, then name
+  local tie = VD.Rank({ { itemName = "b", profit = 10, margin = 0.1 }, { itemName = "a", profit = 10, margin = 0.5 }, { itemName = "c", profit = 50, margin = 0.01 } })
+  eq(tie[1].itemName, "c", "rank: profit"); eq(tie[2].itemName, "a", "rank: tie by margin")
+
+  -- ## The page's Compute: reused while nothing changed; an unloaded item is asked for once and its row
+  -- appears once it arrives
+  fresh(); VD.ResetCache()
+  db = A.DB.Get()
+  local savedKeys, savedC, savedGII = A.History.Keys, C_Item, GetItemInfo
+  local savedCur, savedKey, savedAge = A.History.Current, A.History.PriceByKey, A.History.AuctionAge
+  local walks, asked, loaded = 0, 0, false
+  A.History.Keys = function()
+    walks = walks + 1
+    local ks, i = { "500", "501" }, 0
+    return function() i = i + 1; return ks[i] end
+  end
+  C_Item = nil
+  GetItemInfo = function(id)
+    if id == 501 then return "Settled", nil, 1, 1, nil, nil, nil, nil, nil, nil, 0, 7, 0 end -- loaded, no vendor price
+    asked = asked + 1
+    if not loaded then return nil end
+    return "Late Gear", nil, 2, 23, nil, nil, nil, nil, "INVTYPE_CHEST", nil, 100, 4, 1
+  end
+  local cur = { [500] = 50, [501] = 50 }
+  A.History.Current = function(id) return cur[id] end
+  A.History.PriceByKey = function() return nil end
+  A.History.AuctionAge = function() return 0 end
+  local rows1, st1 = VD.Compute({})
+  eq(#rows1, 0, "unloaded item: no row yet"); eq(st1.loading, 1, "one item still loading")
+  local rows2 = VD.Compute({})
+  eq(rows2, rows1, "an unchanged refresh reuses the rows"); eq(walks, 1, "Auctionator's keys walked once")
+  eq(asked, 1, "the unloaded item is requested once")
+  VD.Compute({})
+  eq(asked, 1, "a second refresh within the window does not ask again")
+  loaded = true
+  A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 500, true)
+  local evaluated, realEval = 0, VD.Evaluate
+  VD.Evaluate = function(...) evaluated = evaluated + 1; return realEval(...) end
+  local rows3, st3 = VD.Compute({})
+  VD.Evaluate = realEval
+  eq(evaluated, 1, "an arriving item re-evaluates only the key that was loading, not every key")
+  eq(#rows3 == 1 and rows3[1].name == "Late Gear", true, "the item arrived: its row shows"); eq(st3.loading, 0, "nothing loading")
+  eq(rows3[1].kind, "under", "the arrived item is under its vendor price")
+  A.History.Keys, C_Item, GetItemInfo = savedKeys, savedC, savedGII
+  A.History.Current, A.History.PriceByKey, A.History.AuctionAge = savedCur, savedKey, savedAge
+  VD.ResetCache()
+
+  -- ## Click: AH closed -> shopping list; AH open -> one-item Sniper search at the max, tagged "vendor"
+  fresh(); db = A.DB.Get()
+  local lists = {}
+  local savedAuc = Auctionator
+  Auctionator = { API = { v1 = {} } }
+  Auctionator.API.v1.ConvertToSearchString = function(_, s) return string.format('"%s";;;;;;;;;%d', s.searchString, s.maxPrice or 0) end
+  Auctionator.API.v1.CreateShoppingList = function(_, name, strings) lists[name] = strings end
+  Auctionator.API.v1.GetShoppingListItems = function(_, name) assert(lists[name], "no list"); local o = {}; for i, v in ipairs(lists[name]) do o[i] = v end; return o end
+  Auctionator.API.v1.AlterShoppingListItem = function(_, name, old, new)
+    for i, v in ipairs(lists[name]) do if v == old then lists[name][i] = new; return end end
+    error("no entry")
+  end
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+  local kind, n = VD.Act({ itemID = 200, name = "Potion", itemName = "Potion", vendor = 100, price = 60, kind = "under" })
+  eq(kind, "list", "AH closed: shopping list"); eq(n, 1, "list created with the item")
+  eq(lists[VD.LIST_NAME][1], '"Potion";;;;;;;;;100', "under rows list up to the vendor price")
+  kind = VD.Act({ itemID = 202, name = "Armor", itemName = "Armor", vendor = 100, price = 110, kind = "use" })
+  eq(kind, "list", "a use row is listed too"); eq(#lists[VD.LIST_NAME], 2, "both rows on the list")
+  eq(lists[VD.LIST_NAME][2], '"Armor";;;;;;;;;110', "use row listed at the price shown")
+  local why
+  kind, why = VD.Act({ itemID = 206, name = nil, itemName = "Item 206", vendor = 10, price = 5, kind = "under" })
+  eq(kind, nil, "unnamed row not listed"); eq(why, "name not loaded yet", "unnamed row reason")
+
+  local sent = {}
+  local savedCAH, savedEnum = C_AuctionHouse, Enum
+  C_AuctionHouse = { MakeItemKey = function(id) return { itemID = id } end,
+    SendSearchQuery = function(key) sent[#sent + 1] = key.itemID end, IsThrottledMessageSystemReady = function() return true end }
+  A.Events.Dispatch("AUCTION_HOUSE_SHOW")
+  local day = A.Market.DayOf(NOW)
+  db.candles["300"] = {}
+  for i = 0, 19 do db.candles["300"][day - i] = { c = 5000, a = 5 } end
+  kind = VD.Act({ itemID = 300, name = "Gear", itemName = "Gear", vendor = 1000, price = 800, kind = "under" })
+  eq(kind, "search", "AH open: Sniper search"); eq(sent[1], 300, "the item is searched")
+  eq(#sent, 1, "one search for one click")
+  C_AuctionHouse.GetNumItemSearchResults = function() return 2 end
+  C_AuctionHouse.GetItemSearchResultInfo = function(_, i)
+    return ({ { auctionID = 1, quantity = 1, buyoutAmount = 800 }, { auctionID = 2, quantity = 1, buyoutAmount = 1500 } })[i]
+  end
+  A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 300 })
+  local hits = A.Sniper.Hits()
+  eq(#hits, 1, "only the listing at or under the vendor price is a hit")
+  eq(hits[1] and hits[1].estProfitUnit, 200, "vendor hit profit = vendor - price, no AH cut")
+  eq(hits[1] and hits[1].purpose, "vendor", "the hit carries the vendor purpose")
+  eq(A.Sniper.SnipeTag(hits[1]).purpose, "vendor", "a vendor buy is tagged with its purpose")
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+  C_AuctionHouse, Enum = savedCAH, savedEnum
+  Auctionator = savedAuc
+  db.candles["300"] = nil
+  -- ## Request budget: 200 uncached keys, at most VD.REQUEST_BUDGET client requests per Compute -----------
+  do
+    local loaded, asked = {}, {}
+    local realItem = C_Item
+    C_Item = { GetItemInfo = function(id)
+      if not loaded[id] then asked[#asked + 1] = id; return nil end -- the client asks the server
+      return "Item " .. id, "|cffffffff|Hitem:" .. id .. "|r", 1, 1, nil, nil, nil, nil, "", nil, 100, 0
+    end }
+    local keys = {}
+    for i = 1, 200 do keys[i] = tostring(1000 + i) end
+    local opts = { db = A.DB.Get(), now = NOW, ah = "faction", keys = keys, priceOf = function() return 60, 0 end, maxAge = 3 }
+    VD.ResetCache()
+    local rows1, st1 = VD.Compute(opts)
+    eq(#asked, VD.REQUEST_BUDGET, "first Compute requests the budget and no more")
+    eq(asked[1], 1001, "first batch is the first keys"); eq(asked[#asked], 1000 + VD.REQUEST_BUDGET, "batch end")
+    eq(#rows1, 0, "nothing loaded yet"); eq(st1.loading, 200, "every uncached key is loading")
+    for i = 1, VD.REQUEST_BUDGET do loaded[1000 + i] = true; A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 1000 + i, true) end
+    asked = {}
+    local rows2 = VD.Compute(opts)
+    eq(#asked, VD.REQUEST_BUDGET, "next Compute after the arrivals requests the next batch")
+    eq(asked[1], 1001 + VD.REQUEST_BUDGET, "the arrived items cost no request")
+    eq(#rows2, VD.REQUEST_BUDGET, "the arrived items evaluate from the cache")
+    C_Item = realItem
+    VD.ResetCache()
+  end
+
+  -- ## Vendor buys are not resale stock: no Outcomes item, class record or stuck count after 7 days -------
+  do
+    fresh()
+    local db = A.DB.Get()
+    local classes = { [1] = { 7, 9 }, [2] = { 7, 9 } }
+    local opts = { classOf = function(id) local c = classes[id]; if c then return c[1], c[2] end end }
+    local function buy(id, t, qty, price, snipe)
+      db.purchases[#db.purchases + 1] = { id = A.DB.NextId(), t = t, itemID = id, itemName = "Item" .. id, qty = qty, price = price,
+        unit = math.floor(price / qty), char = "Jandro-Realm", house = "R-A", snipe = snipe }
+    end
+    buy(1, NOW - 30 * 86400, 1, 100)                                                 -- a plain lot: stuck
+    buy(2, NOW - 30 * 86400, 2, 400, { level = "medium", profit = 50, purpose = "vendor" })
+    A.Data.Changed()
+    local out = A.Outcomes.Get(db, NOW, opts)
+    eq(out.items[2], nil, "vendor buy: no item record")
+    eq(out.classes["7:9"].lots, 1, "vendor buy: not in the subclass record")
+    eq(out.classes["7"].stuck, 1, "vendor buy: not stuck after 7 days")
+    eq(out.items[1].stuck, 1, "the plain lot is stuck, so the stuck count is live")
+  end
+  VD.ResetCache()
+end
