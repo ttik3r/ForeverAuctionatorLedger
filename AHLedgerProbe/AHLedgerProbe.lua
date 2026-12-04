@@ -566,10 +566,27 @@ local function scanConfig()
 end
 
 -- Read the replicate list as it stands, REPL_BATCH rows per frame: counts, time-left bands, cost.
-local function readReplicate(trigger)
+-- One read at a time: triggers during a read are counted (coalesced) and cause one re-read after it.
+local reading, rereadTrigger, coalesced = false, nil, 0
+local readReplicate
+local function finishRead(r)
+  r.coalesced = coalesced
+  reading, coalesced = false, 0
+  scanRun("replicate", r)
+  local again = rereadTrigger
+  rereadTrigger = nil
+  if again then readReplicate(again .. "_reread") end
+end
+
+function readReplicate(trigger)
+  if reading then
+    coalesced, rereadTrigger = coalesced + 1, trigger
+    return
+  end
+  reading = true
   local AH = C_AuctionHouse
   if not (AH and AH.GetNumReplicateItems and AH.GetReplicateItemInfo) then
-    scanRun("replicate", { trigger = trigger, error = "no replicate API" })
+    finishRead({ trigger = trigger, error = "no replicate API" })
     return
   end
   local okN, n = pcall(AH.GetNumReplicateItems)
@@ -606,16 +623,16 @@ local function readReplicate(trigger)
     if i < n then
       C_Timer.After(0, function()
         local ok, err = pcall(step)
-        if not ok then r.error = tostring(err); scanRun("replicate", r) end
+        if not ok then r.error = tostring(err); finishRead(r) end
       end)
     else
       r.wallMs, r.totalMs, r.maxBatchMs = round(ms() - t0), round(r.totalMs), round(r.maxBatchMs)
-      scanRun("replicate", r)
+      finishRead(r)
     end
   end
-  if n <= 0 then scanRun("replicate", r); return end
+  if n <= 0 then finishRead(r); return end
   local ok, err = pcall(step)
-  if not ok then r.error = tostring(err); scanRun("replicate", r) end
+  if not ok then r.error = tostring(err); finishRead(r) end
 end
 
 -- Auctionator's scan events (EventBus): what each ScanComplete hands its listeners
