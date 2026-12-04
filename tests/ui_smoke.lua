@@ -828,7 +828,7 @@ do
         local where = string.format("activity %s %dx%d %s", skin, size[1], size[2], pro and "goblinomics" or "ledger")
         -- the search box gives way to the chips, never below 140 px; if the chips fit one line at that width they share one
         local chipsW, n = 0, 0
-        for _, it in ipairs(ap.chipFlow.items) do chipsW = chipsW + it.b:GetWidth(); n = n + 1 end
+        for _, it in ipairs(ap.chipFlow.items) do chipsW = chipsW + it.b:GetWidth() + (it.lead or 0); n = n + 1 end
         chipsW = chipsW + 4 * (n - 1)
         local left = ap.viewButtons.ah:GetWidth() + 4 + ap.viewButtons.other:GetWidth() + 14
         local room = ap.bar:GetWidth() - left - 140 - 12 - (ap.groupButton:GetWidth() + 4 + ap.addButton:GetWidth() + 4)
@@ -837,6 +837,10 @@ do
         if chipsW <= room then
           local gl, last = rect(ap.groupButton), rect(pro and ap.flipChip or ap.kindChips.cancelled)
           check(ap.chipFlow.lines == 1 and last[3] <= gl[1] - 4, where .. ": the chips fit at the minimum search width, so they should share one row left of Group by")
+          if pro then
+            local gap = rect(ap.flipChip)[1] - rect(ap.kindChips.cancelled)[3]
+            check(math.abs(gap - 12) < 0.5, where .. ": Flips should sit 12 px past Cancelled (a different kind of filter), got " .. gap)
+          end
         end
       end
     end
