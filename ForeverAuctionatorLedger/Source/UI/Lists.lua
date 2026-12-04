@@ -234,12 +234,12 @@ local function fitHeader(list, b, w)
   local function try()
     local text, wrap = {}, true
     for word in title:gmatch("%S+") do
-      local w = word
-      if not fits(w) then
-        for part in w:gmatch("[^%-]+%-?") do wrap = wrap and fits(part) end
-        w = w:gsub("%-", "-\n")
+      local piece = word
+      if not fits(piece) then
+        for part in piece:gmatch("[^%-]+%-?") do wrap = wrap and fits(part) end
+        piece = piece:gsub("%-", "-\n")
       end
-      text[#text + 1] = w
+      text[#text + 1] = piece
     end
     return wrap and (table.concat(text, " "):gsub("\n ", "\n")) or nil
   end
