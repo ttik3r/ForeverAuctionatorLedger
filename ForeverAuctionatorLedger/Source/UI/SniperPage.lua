@@ -89,6 +89,20 @@ function UI.CreateSniperPage(parent, ctx)
   help:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.helpButton = help
 
+  -- Crafts only: the minimum profit per craft (Crafting.MinProfit). Recipes under it leave the list, its shopping
+  -- list, the Plan and Home.
+  local minProfit = S.FitWidth(S.Button(bar, "", 90, BTN_H - 4, function(self)
+    UI.OpenMenu(self, function(_, root)
+      for _, v in ipairs(A.Crafting.MIN_PROFITS) do
+        root:CreateRadio(v > 0 and (U.CoinsShort(v) .. " or more") or "Any (losses too)",
+          function() return A.Crafting.MinProfit(UI.Settings()) == v end,
+          function() UI.Settings().craftMinProfit = v > 0 and v or nil; A.Data.Changed() end)
+      end
+    end)
+  end), 90)
+  minProfit:Hide()
+  page.minProfitButton = minProfit
+
   function page:ArrangeBar()
     if self.arranging then return end
     self.arranging = true
@@ -100,7 +114,10 @@ function UI.CreateSniperPage(parent, ctx)
     help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top)
     info:ClearAllPoints()
     info:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, top) -- the page edge is the window's border: keep the text off it
-    info:SetPoint("TOPRIGHT", help, "TOPLEFT", -6, 0)
+    minProfit:ClearAllPoints()
+    if help:IsShown() then minProfit:SetPoint("TOPRIGHT", help, "TOPLEFT", -6, 0)
+    else minProfit:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top) end
+    info:SetPoint("TOPRIGHT", minProfit:IsShown() and minProfit or help, "TOPLEFT", -6, 0)
     info:SetHeight(ih)
     if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end
     self.arranging = false
@@ -909,12 +926,14 @@ function UI.CreateSniperPage(parent, ctx)
 
   local craftChains = A.Crafting.Chains
 
+  -- Crafts rows at or above the minimum profit per craft, sorted; second value: every priced recipe.
   function page:CraftRows()
     local db, now = A.DB.Get(), time()
     local items = Q.Items(db, "all", UI.state.char, now, ctx.Extra(), "net", false)
     local buy, sell = craftChains(db)
-    local rows = A.Crafting.Rows(db, buy, items, heldOfID, function(id) return M.NameOf(id) end, sell)
-    return Q.Sort(rows, clist.sortKey, clist.sortAsc)
+    local all = A.Crafting.Rows(db, buy, items, heldOfID, function(id) return M.NameOf(id) end, sell)
+    local rows = A.Crafting.AtLeast(all, A.Crafting.MinProfit(UI.Settings()))
+    return Q.Sort(rows, clist.sortKey, clist.sortAsc), #all
   end
 
   -- The Breakdown of a Crafts row: the same prices and cut as the row's profit, plus units held and the
@@ -944,11 +963,17 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:CraftInfo()
     local n = A.Crafting.Count(A.DB.Get())
+    local min = A.Crafting.MinProfit(UI.Settings())
     local loaded = A.Mastercraft.Loaded()
     local where = loaded and "known recipes from Mastercraft plus any profession window you open"
       or "open each profession window to add more"
-    return string.format("%d recipes (%s). Materials at the current price, the product at market value. The list asks for %d crafts of the top profitable recipes.",
-      n, where, A.Crafting.Batch(UI.Settings())), string.format("%d recipes by profit: materials at the current price, the product at market value.", n)
+    local full = string.format("%d recipes (%s). Materials at the current price, the product at market value. The list asks for %d crafts of the top profitable recipes.",
+      n, where, A.Crafting.Batch(UI.Settings()))
+    if min == 0 then return full, string.format("%d recipes by profit: materials at the current price, the product at market value.", n) end
+    local at = U.CoinsShort(min)
+    return full .. string.format(" Recipes under %s profit per craft are hidden (Min profit).", at),
+      string.format("%d of %d priced recipes make %s or more per craft: materials at the current price, the product at market value.",
+        #self.rows, self.craftTotal or #self.rows, at)
   end
 
   -- Break-even nudge text: held stock whose market value after the AH cut now beats its cost.
@@ -974,7 +999,9 @@ function UI.CreateSniperPage(parent, ctx)
     de.frame:SetShown(m == "de")
     vd.frame:SetShown(m == "vendor")
     create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de")
+    minProfit:SetShown(crafts)
     self.plan:SetShown(m == "plan")
+    self:ArrangeBar()
     if not m then return end -- the tool's module is off: the view shows the Ledger page instead
     if m == "snipe" then
       self:SetInfo("Searches the Auction House for each item on the list, one click or key press per item, and ranks listings at or below your price (a share of the market value or a fixed maximum) by profit x chance to sell, within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing.",
@@ -993,11 +1020,14 @@ function UI.CreateSniperPage(parent, ctx)
       return
     end
     if crafts then
-      self.rows = self:CraftRows()
+      self.rows, self.craftTotal = self:CraftRows()
+      local min = A.Crafting.MinProfit(UI.Settings())
+      minProfit:SetLabel("Min profit: " .. (min > 0 and U.CoinsShort(min) or "any"))
+      minProfit:SetSelected(min > 0)
       clist:SetRows(self.rows)
       local open
       for _, r in ipairs(self.rows) do if r.recipeID == self.craftRecipe then open = r end end
-      if self.craftRecipe and not open then self.craftRecipe = nil end -- no longer priced: back to the list
+      if self.craftRecipe and not open then self.craftRecipe = nil end -- no longer priced or under the minimum: back to the list
       clist.frame:SetShown(not open)
       if open then cdetail:Show(open, self:CraftBreakdown(open)) else cdetail:Hide() end
       self:SetInfo(self:CraftInfo())
