@@ -3442,7 +3442,14 @@ do
         checkNoErrors(where)
         local pr = rect(panel)
         local boxes = { { "Goblinomics", panel.gob }, { "today", panel.today }, { "on the AH", panel.onAH }, { "rule", panel.rule },
-          { "open button", panel.open }, { "tab bar", panel.tabBar } }
+          { "tab bar", panel.tabBar } }
+        if panel.open.isTab then
+          -- Open Ledger hangs under the panel in the AH's tab row: inside the panel's width, below its bottom edge.
+          local r = rect(panel.open)
+          check(r and r[1] >= pr[1] - 1 and r[3] <= pr[3] + 1 and r[2] < pr[2], where .. ": the Open Ledger tab does not hang under the panel")
+        else
+          boxes[#boxes + 1] = { "open button", panel.open }
+        end
         if panel.TitleText then table.insert(boxes, 1, { "title", panel.TitleText }) end
         for _, t in ipairs(panel.tabs) do if t:IsShown() then boxes[#boxes + 1] = { "tab " .. t.text, t } end end
         if panel.hint:IsShown() then boxes[#boxes + 1] = { "hint", panel.hint } end
