@@ -72,7 +72,6 @@ end
 local FRAME_TAGS = { Frame = true, Button = true, EditBox = true, ScrollFrame = true, CheckButton = true,
   Slider = true, StatusBar = true, GameTooltip = true, EventFrame = true, DropdownButton = true, MessageFrame = true,
   Cooldown = true, Model = true, SimpleHTML = true, ColorSelect = true }
-PG.xml.FRAME_TAGS = FRAME_TAGS
 
 local function kid(node, tag) for _, k in ipairs(node.kids) do if k.tag == tag then return k end end end
 local function kids(node, tag) local out = {} for _, k in ipairs(node.kids) do if k.tag == tag then out[#out + 1] = k end end return out end
@@ -99,7 +98,6 @@ local function expandName(name, parent)
   if name:find("$parent", 1, true) then return (name:gsub("%$[pP]arent", function() return parentName(parent) end)) end
   return name
 end
-PG.xml.expandName = expandName
 
 -- relativeKey="$parent.$parent.Foo"; relativeTo="$parentFoo" or a global name.
 local function resolveKey(obj, key)

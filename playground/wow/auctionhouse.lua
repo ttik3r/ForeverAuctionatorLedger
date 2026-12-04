@@ -8,7 +8,6 @@ local noop = PG.noop
 local AH = C_AuctionHouse
 local REPLY = 0.3
 
-PG.loaded["Blizzard_AuctionHouseUI"] = true
 NUM_BAG_SLOTS = NUM_BAG_SLOTS or 4
 NUM_TOTAL_EQUIPPED_BAG_SLOTS = NUM_TOTAL_EQUIPPED_BAG_SLOTS or 5
 NUM_BANKBAGSLOTS = NUM_BANKBAGSLOTS or 7
@@ -225,7 +224,6 @@ local function query(reply)
     if busy == 0 then PG.fireEvent("AUCTION_HOUSE_THROTTLED_SYSTEM_READY") end
   end)
 end
-PG.ahThrottle = function() return busy end
 
 -- ## searches
 local rawSearch = AH.SendSearchQuery
@@ -358,7 +356,6 @@ AH.GetAvailablePostCount = function(loc)
 end
 
 local owned, nextAuction = {}, 9000001
-PG.ahOwned = owned
 local function addOwned(id, link, qty, buyout, bid, hours)
   local a = { auctionID = nextAuction, itemKey = keyOf(id), itemLink = link, status = Enum.AuctionStatus.Active,
     quantity = qty, timeLeftSeconds = hours * 3600, timeLeft = hours >= 48 and 3 or 2, bidAmount = bid,
@@ -726,5 +723,12 @@ local function buildAH()
   function mp:Refresh(done, total) bar.Text:SetText((done or 0) .. " / " .. (total or self.total or 0)) end
   return f
 end
-buildAH()
-function PG.ensureAH() return AuctionHouseFrame end
+-- Blizzard_AuctionHouseUI is load-on-demand in the client: the frame appears the first time the auctioneer opens,
+-- after every add-on loaded, and add-ons hook it from its ADDON_LOADED or their first AUCTION_HOUSE_SHOW.
+function PG.ensureAH()
+  if AuctionHouseFrame then return AuctionHouseFrame end
+  local f = buildAH()
+  PG.loaded["Blizzard_AuctionHouseUI"] = true
+  PG.fireEvent("ADDON_LOADED", "Blizzard_AuctionHouseUI")
+  return f
+end

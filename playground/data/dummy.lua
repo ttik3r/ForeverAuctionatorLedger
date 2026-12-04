@@ -316,14 +316,15 @@ function D.buildAuctionator(seed)
       for i = #h, 1, -1 do local e = h[i]; out[#out + 1] = { rawDay = e.rawDay, minSeen = e.minSeen, maxSeen = e.maxSeen, available = e.available } end
       return out
     end,
-    -- The same prices as Auctionator's saved price database (realm "<realm> <faction>", days since its SCAN_DAY_0).
+    -- The same prices as Auctionator's saved price database (realm "<realm> <faction>", days since its SCAN_DAY_0, as
+    -- string keys: Auctionator's own scans write tostring(day) and sort the keys together).
     saves = function()
       local shift = math.floor((D.day0() - time({ year = 2020, month = 1, day = 1, hour = 0 })) / DAY)
       local realm = { version = 2, suffixes = true }
       for _, k in ipairs(keys) do
         local e = { m = cur[k], h = {}, l = {}, a = {} }
         for _, x in ipairs(hist[k]) do
-          local d = x.rawDay + shift
+          local d = tostring(x.rawDay + shift)
           e.h[d], e.l[d], e.a[d] = x.maxSeen, x.minSeen, x.available
         end
         realm[k] = e

@@ -219,9 +219,9 @@ end
 -- Bridge for the page (plain globals are the easiest thing to call from wasmoon).
 function pg_frame(dt, force) return PG.frame(dt, force) end
 function pg_mouse_move(x, y) PG.mouseMove(x, y) end
--- shift, ctrl, alt: the modifier keys held during the click (IsShiftKeyDown and friends read them)
+-- shift, ctrl, alt: the modifier keys held during the click (IsShiftKeyDown and friends read them); released after it
 function pg_mouse_down(x, y, b, shift, ctrl, alt) PG.setMods(shift, ctrl, alt); PG.mouseDown(x, y, b) end
-function pg_mouse_up(x, y, b, shift, ctrl, alt) PG.setMods(shift, ctrl, alt); PG.mouseUp(x, y, b) end
+function pg_mouse_up(x, y, b, shift, ctrl, alt) PG.setMods(shift, ctrl, alt); PG.mouseUp(x, y, b); PG.setMods() end
 function pg_wheel(x, y, d) PG.wheel(x, y, d) end
 function pg_char(c) PG.char(c) end
 function pg_key(k) PG.key(k) end

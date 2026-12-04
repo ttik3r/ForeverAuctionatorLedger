@@ -363,6 +363,7 @@ local function build(dir)
     if not p then return nil end
     return { base = p, gear = false, link = itemLink(items[id], id) }
   end
+  m.itemInfo = function(id) return items[id] end -- { id, name, quality }: the items the saves name
   local nItems, nShops = 0, 0
   for _ in pairs(items) do nItems = nItems + 1 end
   for _ in pairs(m.shoppingLists) do nShops = nShops + 1 end
@@ -394,6 +395,7 @@ local function install(m)
   local cfg = m.cfg
   D.shoppingLists = m.shoppingLists
   D.installAH(m.itemOf)
+  PG.itemInfo = m.itemInfo -- the AH mock and item tooltips (wow/) read item info through it
   D.scanCount = 0
   D.afterLogin = nil -- the generated data's "played 3.5 hours" fix-up; a real save has its own sessions
   -- The real Auctionator reads the save's AUCTIONATOR_* globals itself; Fire Auctionator scan hands it the save's
@@ -427,7 +429,6 @@ local function install(m)
     PG.addChat("|cff999999[playground] fired Auctionator scan callbacks (" .. #D.dbCallbacks .. "); prices are the save's|r")
     PG.touch()
   end
-  D.afterLogin = nil -- the generated data's "played 3.5 hours" fix-up; a real save has its own sessions
 end
 
 -- Loads the saves and installs the mocks (before the addon loads, where D.generate would have run). Returns true, or
