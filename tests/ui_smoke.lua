@@ -2652,7 +2652,7 @@ do
     local T = A.Query.Totals(db, "today", nil, time(), { house = nil })
     check(panel.today:GetText():find(A.Util.CoinsShort(math.abs(T.net)), 1, true), "AH panel Today is not the Ledger page's net for today")
     -- row click searches the item on the AH (Auctionator's Shopping tab); ctrl-click opens it in the window (Market);
-    -- shift-click puts it on the "Ledger" shopping list; without Auctionator's search a click opens the window
+    -- shift-click puts it on the "Ledger" shopping list; without Auctionator's search a click says so in the chat
     local first = panel.rows[1]
     if first and first.e and first.e.itemID then
       local api = Auctionator.API.v1
@@ -2675,9 +2675,10 @@ do
       local l = PG.data.shoppingLists["Ledger"]
       check(l and #l == 1 and l[1]:find(name, 1, true), "shift-click did not put the item on the Ledger shopping list")
       api.MultiSearchExact = nil
+      local before = #PG.chat
       click(first, "AH panel row, no Auctionator search")
-      check(win:IsShown() and win.view.page == "market", "without Auctionator's search a row click did not open the window")
-      win:Hide()
+      check(not win:IsShown() and #PG.chat == before + 1 and PG.chat[#PG.chat]:find("can't search the Auction House", 1, true),
+        "without Auctionator's search a row click should say so and leave the window closed")
       api.MultiSearchExact = oldSearch
     end
     -- Open Ledger
@@ -2908,6 +2909,131 @@ do
       if r:IsShown() and R and r.amount:GetText():find(A.Util.CoinsShort(R.groups[2].total), 1, true) then drawn = true end
     end
     check(drawn, "vendor group total not drawn")
+    do -- AHL-155: a plain click puts the item up for sale on Auctionator's Selling tab (the player presses Post), Ctrl-click opens the Ledger
+      local H = A.History
+      local fired, tabClicks, posted = {}, 0, 0
+      local saved = { tab = AuctionatorTabs_Selling, cache = AuctionatorBagCacheFrame, loc = ItemLocation, cah = C_AuctionHouse,
+        link = C_Item.GetItemLink, groups = Auctionator.Groups, chat = IsControlKeyDown, alt = IsAltKeyDown }
+      local valid = true
+      AuctionatorTabs_Selling = { Click = function() tabClicks = tabClicks + 1 end }
+      AuctionatorBagCacheFrame = {
+        CacheLinkInfo = function(_, link, cb) cb() end,
+        GetByLinkInstant = function(_, link)
+          local id = tonumber(link:match("item:(%d+)"))
+          return { locations = {}, itemCount = 0, itemLink = link, itemID = id, itemName = "x", quality = 1, classID = 7, sortKey = "k" .. id }
+        end }
+      Auctionator.Groups = { Utilities = { ToPostingItem = function(i)
+        return { itemLink = i.itemLink, itemID = i.itemID, count = i.itemCount, location = i.locations[1], auctionable = true } end } }
+      ItemLocation = { CreateFromBagAndSlot = function(_, b, s) return { bag = b, slot = s, IsValid = function() return true end } end }
+      C_AuctionHouse = { IsSellItemValid = function() return valid end, GetAvailablePostCount = function(loc) return 20 end,
+        PostItem = function() posted = posted + 1 end, PostCommodity = function() posted = posted + 1 end,
+        ConfirmCommoditiesPurchase = function() posted = posted + 1 end, CancelAuction = function() posted = posted + 1 end }
+      C_Item.GetItemLink = function(loc) return "|Hitem:" .. tostring(slots[loc.slot].itemID) .. "::::::::|h[x]|h" end
+      local listener = { ReceiveEvent = function(_, ev, info) fired[#fired + 1] = { ev = ev, info = info } end }
+      Auctionator.EventBus:Register(listener, { Auctionator.Selling.Events.BagItemClicked })
+      local function chatSince(n)
+        local out = {}
+        for i = n + 1, #PG.chat do out[#out + 1] = PG.chat[i] end
+        PG.chatSeen = PG.chatSeen or {}
+        for _, l in ipairs(out) do PG.chatSeen[l] = true end -- expected messages, not errors
+        return table.concat(out, "\n")
+      end
+      check(H.CanSell(), "the mock Selling path should be complete")
+      panel.bags:Render()
+      local linen
+      for _, g in ipairs(R.groups) do for _, it in ipairs(g.items) do if it.itemID == 2589 then linen = it end end end
+      local function bagRow()
+        for _, r in ipairs(panel.bags.rows) do if r:IsShown() and r.e and r.e.it == linen then return r end end
+      end
+      local row = bagRow()
+      check(row and linen and linen.bag == 0 and linen.slot == 1, "the Linen Cloth bag row is missing")
+      if row then
+        row:GetScript("OnEnter")(row)
+        local tip = tipText()
+        check(tip:find("Click: put it up for sale in Auctionator", 1, true) and tip:find("Ctrl-click: open it in the Ledger", 1, true), "bag row hover lacks the click lines")
+        GameTooltip:Hide()
+        win:Hide()
+        click(row, "AH panel bag row")
+        check(#fired == 1 and fired[1].info.itemID == 2589 and fired[1].info.location.bag == 0 and fired[1].info.location.slot == 1
+          and fired[1].info.count == 20 and fired[1].info.itemLink:find("item:2589", 1, true), "a bag row click did not hand the item to the Selling tab")
+        check(tabClicks == 1 and not win:IsShown() and posted == 0, "a bag row click should open the Selling tab only: no window, nothing posted")
+        -- the slot hint may be stale: the item is looked up again
+        linen.bag, linen.slot = 0, 9
+        click(row, "AH panel bag row, stale slot")
+        check(#fired == 2 and fired[2].info.location.slot == 1, "a stale slot hint should fall back to the slot that holds the item")
+        linen.bag, linen.slot = 0, 1
+        -- Ctrl-click: the Ledger
+        IsControlKeyDown = function() return true end
+        click(row, "AH panel bag row, ctrl")
+        IsControlKeyDown = saved.chat
+        check(#fired == 2 and win:IsShown() and win.view.page == "market", "ctrl-click on a bag row did not open the item in the Ledger")
+        win:Hide()
+        -- an item the AH refuses, and a client without Auctionator's Selling tab: a message, no error, no window
+        local n = #PG.chat
+        valid = false
+        click(row, "AH panel bag row, not sellable")
+        valid = true
+        check(#fired == 2 and not win:IsShown() and chatSince(n):find("can't put it up for sale", 1, true), "an item the AH refuses should say so")
+        n = #PG.chat
+        AuctionatorTabs_Selling = nil
+        click(row, "AH panel bag row, no Selling tab")
+        check(#fired == 2 and not win:IsShown() and chatSince(n):find("Selling tab is not available", 1, true), "without Auctionator's Selling tab a click should say so")
+        AuctionatorTabs_Selling = { Click = function() tabClicks = tabClicks + 1 end }
+        -- the AH closed: the row keeps opening the Ledger
+        local ahShown = AuctionHouseFrame.IsShown
+        AuctionHouseFrame.IsShown = function() return false end
+        row:GetScript("OnClick")(row)
+        AuctionHouseFrame.IsShown = ahShown
+        check(#fired == 2 and win:IsShown() and win.view.page == "market", "with the AH closed a bag row click should open the Ledger")
+        win:Hide()
+      end
+      -- the other tabs' rows: sell-side rows with the item in the bags sell, everything else keeps its action
+      click(panel.tabs[1], "AH panel Recent tab")
+      local r1 = panel.rows[1]
+      local function rowOf(e)
+        r1.e = e
+        return r1:GetScript("OnClick")
+      end
+      local search, searched = Auctionator.API.v1.MultiSearchExact, nil
+      Auctionator.API.v1.MultiSearchExact = function(_, names) searched = names end
+      local function press(e, alt)
+        fired, searched = {}, nil
+        IsAltKeyDown = function() return alt == true end
+        rowOf(e)(r1)
+        IsAltKeyDown = saved.alt
+      end
+      press({ itemID = 2589, kind = "expired", itemName = "Linen Cloth" })
+      check(#fired == 1 and fired[1].info.itemID == 2589 and not searched, "an expired posting with the item in the bags should go to the Selling tab")
+      press({ itemID = 2589, kind = "cancelled", itemName = "Linen Cloth" })
+      check(#fired == 1 and not searched, "a cancelled posting with the item in the bags should go to the Selling tab")
+      press({ itemID = 2589, kind = "expired", itemName = "Linen Cloth" }, true)
+      check(#fired == 0 and searched and searched[1] == "Linen Cloth", "Alt-click should search instead")
+      press({ itemID = 2589, kind = "sold", itemName = "Linen Cloth" })
+      check(#fired == 0 and searched and searched[1] == "Linen Cloth", "a sold row should search")
+      press({ itemID = 2589, kind = "bought", itemName = "Linen Cloth" })
+      check(#fired == 0 and searched, "a bought row should search")
+      press({ itemID = 12345, kind = "expired", itemName = "Not In Bags" })
+      check(#fired == 0 and searched and searched[1] == "Not In Bags", "an expired posting whose item is not in the bags should search")
+      r1.e = { itemID = 2589, kind = "expired", itemName = "Linen Cloth" }
+      r1:GetScript("OnEnter")(r1)
+      check(tipText():find("Click: put it up for sale in Auctionator", 1, true) and tipText():find("Alt-click: search the Auction House", 1, true), "a sell-side row hover lacks its click lines")
+      GameTooltip:Hide()
+      r1.e = { itemID = 2589, kind = "sold", itemName = "Linen Cloth" }
+      r1:GetScript("OnEnter")(r1)
+      check(tipText():find("Click: search the Auction House", 1, true) and not tipText():find("put it up for sale", 1, true), "a sold row hover should offer the search")
+      GameTooltip:Hide()
+      click(panel.tabs[2], "AH panel Undercut tab")
+      press({ itemID = 2589, itemName = "Linen Cloth", qty = 3 })
+      check(#fired == 1, "an Undercut row with the item in the bags should go to the Selling tab")
+      click(panel.tabs[1], "AH panel Recent tab again")
+      Auctionator.API.v1.MultiSearchExact = search
+      check(posted == 0, "nothing may be posted, bought or cancelled from a click")
+      for _, i in ipairs(Auctionator.EventBus.listeners) do if i == listener then table.remove(Auctionator.EventBus.listeners, _) break end end
+      AuctionatorTabs_Selling, AuctionatorBagCacheFrame, ItemLocation, C_AuctionHouse = saved.tab, saved.cache, saved.loc, saved.cah
+      C_Item.GetItemLink, Auctionator.Groups = saved.link, saved.groups
+      click(panel.tabs[3], "AH panel Bags tab again"); tickSeconds(0.3)
+      checkNoErrors("ah panel bag clicks")
+    end
     do -- the window's Bags page: one column per sell way over the same data (UI/BagsColumns.lua)
       local prevPage, w0, h0, wasShown = view.page, win:GetSize(), win:IsShown()
       win:Show(); view:SetPage("bags"); tickSeconds(1)
