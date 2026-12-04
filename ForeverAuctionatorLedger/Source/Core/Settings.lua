@@ -24,7 +24,13 @@ SE.SECTIONS = {
   { key = "display", label = "Display", icon = "Interface\\Icons\\INV_Misc_Eye_01",
     desc = "Skin, window scale and text size." },
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
-    desc = "What opens first, the default range, the minimap button and the Auction House panel." },
+    desc = "What opens first, the time range, gold goal and how gold is counted." },
+  { key = "modules", label = "Modules", icon = "Interface\\Icons\\INV_Misc_Rune_01",
+    desc = "Turn pages, Goblinomics tools and the add-ons around the game on or off." },
+  { key = "alerts", label = "Alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
+    desc = "Mail expiry days, price check notices and debug messages in chat." },
+  { key = "goblinomics", label = "Goblinomics", icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
+    desc = "Sniper, Restock, Crafts, vendor deal and posting settings." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
     desc = "The Ledger block on item tooltips: when it shows and which lines it has." },
   { key = "recorder", label = "Price recorder", icon = "Interface\\Icons\\INV_Misc_Book_09",
@@ -39,6 +45,29 @@ SE.SECTIONS = {
     desc = "The addons the Ledger works with: what is loaded, what it uses and the imports." },
 }
 SE.DEFAULT_SECTION = "display"
+
+-- Sub-tabs of the Goblinomics section, in order; the chosen one is settings.settingsGoblinTab.
+SE.GOBLIN_TABS = {
+  { key = "sniper", label = "Sniper" },
+  { key = "restock", label = "Restock & Crafts" },
+  { key = "vendor", label = "Vendor & Selling" },
+}
+SE.DEFAULT_GOBLIN_TAB = "sniper"
+
+function SE.GoblinTab(key)
+  for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == key then return key end end
+  return SE.DEFAULT_GOBLIN_TAB
+end
+
+-- Sections shown in the list now: the Goblinomics one only while that mode is on.
+function SE.VisibleSections()
+  local pro = A.Mode and A.Mode.Pro()
+  local list = {}
+  for _, d in ipairs(SE.SECTIONS) do
+    if pro or not d.pro then list[#list + 1] = d end
+  end
+  return list
+end
 
 -- Install state of an addon by folder name, guarded for clients with either addon API.
 -- Returns "loaded" | "installed" | "missing", and the Version field when loaded.
@@ -73,14 +102,15 @@ function SE.AddonStatus(name, loadedExtra)
   return "missing"
 end
 
--- Valid section key for a stored value.
+-- Valid, shown section key for a stored value. A mode-only section that is hidden falls back to General.
 function SE.SectionKey(key)
-  for _, d in ipairs(SE.SECTIONS) do if d.key == key then return key end end
+  for _, d in ipairs(SE.VisibleSections()) do if d.key == key then return key end end
+  for _, d in ipairs(SE.SECTIONS) do if d.key == key then return "general" end end
   return SE.DEFAULT_SECTION
 end
 
 -- Page state that survives "Reset to defaults".
-local KEEP = { settingsSection = true }
+local KEEP = { settingsSection = true, settingsGoblinTab = true }
 
 function SE.Scale(s)
   local v = tonumber(s and s.scale)
@@ -190,7 +220,7 @@ if StaticPopupDialogs then
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
 
-  -- Gold goal for the Desk bar. Empty text or "clear" removes it.
+  -- Gold goal line of the Ledger page (Since last login panel). Empty text or "clear" removes it.
   StaticPopupDialogs["AHLEDGER_SET_GOAL"] = {
     text = "Gold goal (for example 500000 for 500,000 gold, or 12g 5s). Leave empty to clear it.",
     button1 = ACCEPT or "Accept",
@@ -234,7 +264,6 @@ if StaticPopupDialogs then
       local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
       local new, why = A.Tags.Rename(A.DB.Get(), data, box and box:GetText() or "")
       if not new then A.Print(why); return end
-      if A.UI and A.UI.state.tag == data then A.UI.state.tag = new end
       A.Data.Changed()
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,

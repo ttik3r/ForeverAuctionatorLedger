@@ -1,0 +1,419 @@
+-- Level up planner (AHL-65): from the current profession skill to a target, the recipe to craft for each
+-- skill point, what it costs and what the crafted items are worth to you. Pure Lua (offline tests) apart
+-- from PushList, which puts the reagents on an Auctionator list through the adapter.
+--
+-- Skill-up data, recorded by Recorder/Recipes.lua while the profession window is open, lives in the
+-- recipe cache (AHLEDGER_DB.recipes[recipeID], see Ledger/Crafting.lua):
+--   d  = { orange = { lo, hi }, yellow = { lo, hi }, green = ..., grey = ... }: the skill levels at which
+--        the recipe was seen with that colour (lowest, highest)
+--   th = { orange, yellow, green, grey }: numeric thresholds, when the client exposes them
+--   su = skill points one orange craft gives (only stored when above 1)
+--   cd = true: the recipe has a cooldown (transmutes); never planned
+-- The last seen skill per character and profession: AHLEDGER_DB.profSkill[char][profession] = { cur, max, t }.
+--
+-- Expected skill points per craft: orange 1, yellow 0.75, green 0.25, grey 0; with thresholds the standard
+-- formula (grey - skill) / (grey - yellow), 1 below yellow and 0 from grey. Without thresholds a recipe keeps
+-- the colour of its last observation below the skill (or the first above) until the next observation; such
+-- steps are marked as estimates.
+-- Cost of a craft (gross) = reagents at your cost basis, else market value. Resale credit = the product's
+-- market value after the AH cut x your own sell chance (0 when you have never posted it). Net = gross - credit.
+-- Each skill point takes the recipe with the lowest expected net cost per point; consecutive points on the
+-- same recipe make one step.
+local A = AHLedger
+local LU = {}
+A.LevelUp = LU
+
+LU.LIST_NAME = "AHLedger Level up"
+LU.COLOURS = { "orange", "yellow", "green", "grey" }
+LU.SKILL_UPS = { orange = 1, yellow = 0.75, green = 0.25, grey = 0 }
+local RANK = { orange = 1, yellow = 2, green = 3, grey = 4 }
+
+-- Field names a client may use for numeric thresholds in a recipe info table (the SkillLineAbility
+-- columns, then plain names). The probe topic "tradeskill" dumps the real keys.
+LU.THRESHOLD_FIELDS = {
+  orange = { "minSkillLineRank", "skillOrange", "orange" },
+  yellow = { "trivialSkillLineRankLow", "skillYellow", "yellow" },
+  green = { "skillGreen", "green" },
+  grey = { "trivialSkillLineRankHigh", "skillGrey", "grey", "gray" },
+}
+
+local function skillNum(v)
+  v = tonumber(v)
+  if v and v == v and v >= 0 and v < 10000 then return math.floor(v) end
+end
+
+-- ## Capture --------------------------------------------------------------------------------------------
+
+local BY_TYPE = { optimal = "orange", medium = "yellow", easy = "green", trivial = "grey" }
+local BY_ENUM = { [0] = "orange", [1] = "yellow", [2] = "green", [3] = "grey" }
+
+-- Colour from what the client returns: a classic skillType ("optimal", "medium", "easy", "trivial"), an
+-- Enum.TradeskillRelativeDifficulty value, or a colour name. nil for anything else ("header", "difficult").
+function LU.Colour(v)
+  if type(v) == "string" then
+    v = v:lower()
+    return BY_TYPE[v] or (RANK[v] and v) or (v == "gray" and "grey") or nil
+  end
+  if type(v) == "number" then
+    local E = Enum and Enum.TradeskillRelativeDifficulty
+    if type(E) == "table" and E.Optimal ~= nil then
+      if v == E.Optimal then return "orange" elseif v == E.Medium then return "yellow"
+      elseif v == E.Easy then return "green" elseif v == E.Trivial then return "grey" end
+      return nil
+    end
+    return BY_ENUM[v]
+  end
+end
+
+-- Record that rec shows `colour` at `skill`. Colours only get easier as skill rises, so ranges of other
+-- colours that contradict the observation are trimmed. Returns true when stored.
+function LU.Observe(rec, skill, colour)
+  skill = skillNum(skill)
+  local k = RANK[colour]
+  if type(rec) ~= "table" or not skill or not k then return false end
+  local d = type(rec.d) == "table" and rec.d or {}
+  for c, r in pairs(d) do
+    local j = RANK[c]
+    if not j or type(r) ~= "table" or type(r[1]) ~= "number" or type(r[2]) ~= "number" then
+      d[c] = nil
+    elseif j < k and r[2] >= skill then -- a harder colour seen at or above this skill
+      if r[1] >= skill then d[c] = nil else r[2] = skill - 1 end
+    elseif j > k and r[1] <= skill then -- an easier colour seen at or below this skill
+      if r[2] <= skill then d[c] = nil else r[1] = skill + 1 end
+    end
+  end
+  local r = d[colour]
+  if r then r[1], r[2] = math.min(r[1], skill), math.max(r[2], skill) else d[colour] = { skill, skill } end
+  rec.d = d
+  return true
+end
+
+-- Thresholds table { orange, yellow, green, grey } cleaned: yellow and grey required, yellow < grey; green
+-- defaults to their midpoint (the classic rule); orange is dropped when above yellow. nil when unusable.
+function LU.CleanThresholds(t)
+  if type(t) ~= "table" then return nil end
+  local y, gr = skillNum(t.yellow), skillNum(t.grey)
+  if not (y and gr and y < gr) then return nil end
+  local g = skillNum(t.green)
+  if not (g and g >= y and g <= gr) then g = math.floor((y + gr) / 2) end
+  local o = skillNum(t.orange)
+  if o and o > y then o = nil end
+  return { orange = o, yellow = y, green = g, grey = gr }
+end
+
+-- Numeric thresholds from a recipe info table (LU.THRESHOLD_FIELDS), or nil.
+function LU.ReadThresholds(info)
+  if type(info) ~= "table" then return nil end
+  local t = {}
+  for c, names in pairs(LU.THRESHOLD_FIELDS) do
+    for _, n in ipairs(names) do
+      local v = skillNum(info[n])
+      if v then t[c] = v; break end
+    end
+  end
+  return LU.CleanThresholds(t)
+end
+
+-- Store what one recipe info table (C_TradeSkillUI.GetRecipeInfo shape, or { skillType } from the classic
+-- GetTradeSkillInfo) says at `skill`: colour, thresholds, skill points per orange craft. cooldown: true when
+-- the client reports a cooldown for the recipe. Returns the colour seen, or nil.
+function LU.Capture(rec, info, skill, cooldown)
+  if type(rec) ~= "table" then return nil end
+  if cooldown then rec.cd = true end
+  if type(info) ~= "table" then return nil end
+  local colour = LU.Colour(info.relativeDifficulty) or LU.Colour(info.difficulty) or LU.Colour(info.skillType)
+  if colour then LU.Observe(rec, skill, colour) end
+  local th = LU.ReadThresholds(info)
+  if th then rec.th = th end
+  local su = tonumber(info.numSkillUps)
+  if colour == "orange" and su and su >= 1 and su <= 10 then rec.su = su > 1 and math.floor(su) or nil end
+  return colour
+end
+
+-- Last seen skill of a character's profession.
+function LU.RecordSkill(db, char, prof, cur, max, now)
+  cur = skillNum(cur)
+  if type(char) ~= "string" or type(prof) ~= "string" or not cur then return false end
+  if type(db.profSkill) ~= "table" then db.profSkill = {} end
+  local c = db.profSkill[char]
+  if type(c) ~= "table" then c = {}; db.profSkill[char] = c end
+  c[prof] = { cur = cur, max = skillNum(max), t = now or time() }
+  return true
+end
+
+-- The character's profession seen last (prof given: that one): prof, { cur, max, t } or nil.
+function LU.Skill(db, char, prof)
+  local c = type(db.profSkill) == "table" and db.profSkill[char]
+  if type(c) ~= "table" then return nil end
+  if prof then
+    local e = c[prof]
+    if type(e) == "table" and skillNum(e.cur) then return prof, e end
+    return nil
+  end
+  local best, bestE
+  for p, e in pairs(c) do
+    if type(p) == "string" and type(e) == "table" and skillNum(e.cur)
+      and (not bestE or (tonumber(e.t) or 0) > (tonumber(bestE.t) or 0) or ((e.t or 0) == (bestE.t or 0) and p < best)) then
+      best, bestE = p, e
+    end
+  end
+  return best, bestE
+end
+
+-- ## Skill-ups ------------------------------------------------------------------------------------------
+
+-- Colour of rec at skill s and whether it is an estimate (not observed at s and no thresholds), or nil.
+function LU.ColourAt(rec, s)
+  local th = LU.CleanThresholds(rec.th)
+  if th then
+    if s >= th.grey then return "grey", false end
+    if s >= th.green then return "green", false end
+    if s >= th.yellow then return "yellow", false end
+    return "orange", false
+  end
+  if type(rec.d) ~= "table" then return nil end
+  local below, belowHi, above, aboveLo
+  for c, r in pairs(rec.d) do
+    if RANK[c] and type(r) == "table" and type(r[1]) == "number" and type(r[2]) == "number" then
+      if s >= r[1] and s <= r[2] then return c, false end
+      if r[2] < s and (not belowHi or r[2] > belowHi) then below, belowHi = c, r[2] end
+      if r[1] > s and (not aboveLo or r[1] < aboveLo) then above, aboveLo = c, r[1] end
+    end
+  end
+  if below then return below, true end
+  if above then return above, true end
+end
+
+-- Expected skill points of one craft at skill s: points, colour, estimate; nil without colour data.
+function LU.SkillUps(rec, s)
+  local colour, est = LU.ColourAt(rec, s)
+  if not colour then return nil end
+  local th = LU.CleanThresholds(rec.th)
+  local p
+  if th then
+    if s < th.yellow then p = 1 elseif s >= th.grey then p = 0 else p = (th.grey - s) / (th.grey - th.yellow) end
+  else
+    p = LU.SKILL_UPS[colour]
+  end
+  local su = tonumber(rec.su)
+  if colour == "orange" and su and su > 1 then p = p * su end
+  return p, colour, est
+end
+
+-- Cooldown recipes (transmutes) are never planned: one craft a day cannot level a profession.
+function LU.OnCooldown(rec)
+  return rec.cd == true or (type(rec.n) == "string" and rec.n:find("^Transmute") ~= nil)
+end
+
+-- ## Costs ----------------------------------------------------------------------------------------------
+
+local function price(fn, id, allowZero)
+  if not fn then return nil end
+  local ok, p = pcall(fn, id)
+  if ok and type(p) == "number" and p == p and (p > 0 or (allowZero and p == 0)) then return p end
+end
+
+-- One craft: { gross, credit, net, fromCost (reagents priced at your cost basis), market, chance }, or nil when
+-- a reagent has no price. src: { costOf(id), marketOf(id), chanceOf(id) (own sell chance 0..1 or nil), cut }.
+function LU.CraftValue(rec, src)
+  local gross, fromCost = 0, 0
+  for _, e in ipairs(rec.r or {}) do
+    local p = price(src.costOf, e[1], true)
+    if p then fromCost = fromCost + 1 else p = price(src.marketOf, e[1]) end
+    if not p then return nil end
+    gross = gross + p * e[2]
+  end
+  gross = math.floor(gross + 0.5)
+  local q = tonumber(rec.q) or 1
+  local market = price(src.marketOf, rec.o)
+  local chance = price(src.chanceOf, rec.o)
+  local credit = 0
+  if market and chance then
+    credit = math.floor(market * q * (1 - (src.cut or A.Util.Cut())) * math.min(chance, 1) + 0.5)
+  end
+  return { gross = gross, credit = credit, net = gross - credit, fromCost = fromCost, market = market, chance = chance }
+end
+
+-- The real sources: cost basis, market value (Auctionator through Market.FairPrice), own sell chance
+-- (none for items you have never posted), the faction AH cut.
+function LU.Sources(db, now)
+  now = now or time()
+  return {
+    costOf = function(id) return (A.Cost.Basis(db, { itemID = id })) end,
+    marketOf = function(id) return A.Market.FairPrice(id, now) end,
+    chanceOf = function(id)
+      local r = A.SellChance.Chance(id, { db = db, now = now })
+      if r and r.confidence ~= "inferred" then return r.chance end
+    end,
+    cut = A.Util.Cut(),
+  }
+end
+
+-- ## Plan -----------------------------------------------------------------------------------------------
+
+local function heldMap(db, now)
+  if A.CraftStock and A.CraftStock.Holdings then
+    local ok, inv = pcall(A.CraftStock.Holdings, db, now)
+    if ok and type(inv) == "table" then return inv end
+  end
+  return {}
+end
+
+-- opts: { prof (profession name; nil = every recipe), current, target, max (trainer cap), recipes (default
+-- Crafting.AllRecipes), held (itemID -> units; default bags, bank and mail of every character), now,
+-- costOf, marketOf, chanceOf, cut (default LU.Sources) }.
+-- Returns { prof, from, to (skill the plan reaches), target, capped (max when the target was above it),
+--   reached (already at the target), stuckAt (no recipe gives skill-ups there), why ("no skill", "no recipes"),
+--   steps = { { recipeID, name, itemID, colour (at the step's start), from, to, crafts, gross, credit, net,
+--     perCraft (CraftValue), estimate } }, gross, credit, net, estimate,
+--   reagents = { { itemID, want, held, need } } by id (every reagent), buy = the ones with need > 0,
+--   skipped = { cooldown, noColour, noPrice } (recipe counts) }.
+function LU.Plan(db, opts)
+  opts = opts or {}
+  local now = opts.now or time()
+  local R = { prof = opts.prof, target = skillNum(opts.target), steps = {}, gross = 0, credit = 0, net = 0,
+    reagents = {}, buy = {}, estimate = false, skipped = { cooldown = 0, noColour = 0, noPrice = 0 } }
+  local s = skillNum(opts.current)
+  R.from, R.to = s, s
+  if not (s and R.target) then R.why = "no skill"; return R end
+  local goal, max = R.target, skillNum(opts.max)
+  if max and max > 0 and goal > max then goal, R.capped = max, max end
+  if s >= goal then R.reached = true; return R end
+
+  local def = LU.Sources(db, now)
+  local src = { costOf = opts.costOf or def.costOf, marketOf = opts.marketOf or def.marketOf,
+    chanceOf = opts.chanceOf or def.chanceOf, cut = opts.cut or def.cut }
+  local cands = {}
+  for id, rec in pairs(opts.recipes or A.Crafting.AllRecipes(db)) do
+    if type(rec) == "table" and (not R.prof or rec.p == R.prof) and type(rec.r) == "table" and #rec.r > 0 then
+      if LU.OnCooldown(rec) then
+        R.skipped.cooldown = R.skipped.cooldown + 1
+      elseif not (LU.CleanThresholds(rec.th) or (type(rec.d) == "table" and next(rec.d))) then
+        R.skipped.noColour = R.skipped.noColour + 1
+      else
+        local v = LU.CraftValue(rec, src)
+        if v then cands[#cands + 1] = { id = id, rec = rec, v = v } else R.skipped.noPrice = R.skipped.noPrice + 1 end
+      end
+    end
+  end
+  if #cands == 0 then R.why = "no recipes"; R.stuckAt = s; return R end
+  table.sort(cands, function(a, b) return tostring(a.id) < tostring(b.id) end)
+
+  local step
+  while s < goal do
+    local best, bestPer, bestUp, bestColour, bestEst
+    for _, c in ipairs(cands) do
+      local up, colour, est = LU.SkillUps(c.rec, s)
+      if up and up > 0 then
+        local per = c.v.net / up
+        if not best or per < bestPer - 1e-9 or (math.abs(per - bestPer) <= 1e-9 and up > bestUp) then
+          best, bestPer, bestUp, bestColour, bestEst = c, per, up, colour, est
+        end
+      end
+    end
+    if not best then R.stuckAt = s; break end
+    if not (step and step.recipeID == best.id) then
+      step = { recipeID = best.id, rec = best.rec, perCraft = best.v, itemID = best.rec.o, colour = bestColour,
+        from = s, exp = 0, estimate = false }
+      step.name = best.rec.n or A.Market.NameOf(best.rec.o) or ("Recipe " .. tostring(best.id))
+      R.steps[#R.steps + 1] = step
+    end
+    step.exp = step.exp + 1 / bestUp
+    step.estimate = step.estimate or bestEst
+    s = s + 1
+    step.to = s
+  end
+  R.to = s
+
+  local want, order = {}, {}
+  for _, st in ipairs(R.steps) do
+    st.crafts = math.ceil(st.exp - 1e-9)
+    st.gross, st.credit = st.crafts * st.perCraft.gross, st.crafts * st.perCraft.credit
+    st.net = st.gross - st.credit
+    R.gross, R.credit, R.net = R.gross + st.gross, R.credit + st.credit, R.net + st.net
+    R.estimate = R.estimate or st.estimate
+    for _, e in ipairs(st.rec.r) do
+      if not want[e[1]] then want[e[1]] = 0; order[#order + 1] = e[1] end
+      want[e[1]] = want[e[1]] + e[2] * st.crafts
+    end
+    st.exp, st.rec = nil, nil
+  end
+  local held = opts.held or heldMap(db, now)
+  for _, id in ipairs(order) do
+    local h = tonumber(held[id]) or 0
+    local g = { itemID = id, want = want[id], held = h, need = math.max(0, want[id] - h) }
+    R.reagents[#R.reagents + 1] = g
+    if g.need > 0 then R.buy[#R.buy + 1] = g end
+  end
+  table.sort(R.reagents, function(a, b) return a.itemID < b.itemID end)
+  table.sort(R.buy, function(a, b) return a.itemID < b.itemID end)
+  return R
+end
+
+-- The plan for this character's last seen profession (prof: that one) up to target (default its cap).
+-- Returns the Plan result, or nil and a reason.
+function LU.ForChar(db, target, prof, now)
+  local p, e = LU.Skill(db, A.Util.Char(), prof)
+  if not p then return nil, "no profession skill seen yet: open the profession window once" end
+  target = skillNum(target) or skillNum(e.max)
+  if not target then return nil, "no target skill" end
+  return LU.Plan(db, { prof = p, current = e.cur, max = e.max, target = target, now = now })
+end
+
+-- ## Shopping list ---------------------------------------------------------------------------------------
+
+-- Put the plan's reagents to buy (minus those held) on "AHLedger Level up", updated in place.
+-- Returns items, err, stats, skipped (names not loaded yet).
+function LU.PushList(res)
+  local H = A.History
+  if not (H and H.CanCreateShoppingList()) then return nil, "Auctionator shopping lists are not available" end
+  local nameOf = A.Market.NameOf
+  local specs, skipped = A.Crafting.ShoppingSpecs(res.buy or {}, nameOf)
+  if skipped > 0 then for _, g in ipairs(res.buy) do if not nameOf(g.itemID) then A.Market.RequestName(g.itemID) end end end
+  local n, err, stats = H.UpdateShoppingList(LU.LIST_NAME, specs, { remove = true })
+  return n, err, stats, skipped
+end
+
+-- ## Text -----------------------------------------------------------------------------------------------
+
+LU.WHY_TEXT = { ["no skill"] = "no profession skill seen yet: open the profession window once",
+  ["no recipes"] = "no recipe with skill-up colours and prices: open the profession window to record them" }
+
+function LU.StepText(st)
+  local C = A.Util.CoinsShort
+  return string.format("%s: %d craft%s, %d-%d (%s%s), cost %s, resale %s, net %s", st.name, st.crafts,
+    st.crafts == 1 and "" or "s", st.from, st.to, st.colour, st.estimate and ", estimate" or "", C(st.gross), C(st.credit), C(st.net))
+end
+
+function LU.SummaryText(r)
+  if r.why then return LU.WHY_TEXT[r.why] or r.why end
+  if r.reached then return string.format("%s is already at %d", r.prof or "profession", r.from) end
+  local C = A.Util.CoinsShort
+  local out = string.format("%s %d to %d: cost %s, resale %s, net %s%s", r.prof or "profession", r.from, r.to,
+    C(r.gross), C(r.credit), C(r.net), r.estimate and " (estimate)" or "")
+  if r.stuckAt then out = out .. string.format("; no recipe gives skill-ups at %d", r.stuckAt) end
+  if r.capped then out = out .. string.format("; capped at %d (train for more)", r.capped) end
+  return out
+end
+
+-- /ahl levelup [<target>] [list]: the plan in chat; "list" also pushes the shopping list.
+function LU.Slash(arg)
+  arg = A.Util.ReadableString(arg, "slash") or ""
+  local db = A.DB.Get()
+  local target = arg:match("(%d+)")
+  local res, err = LU.ForChar(db, target)
+  if not res then A.Print("level up: " .. err); return end
+  A.Print("Level up " .. LU.SummaryText(res))
+  for _, st in ipairs(res.steps) do A.Print("  " .. LU.StepText(st)) end
+  if arg:find("list") then
+    local n, perr, _, skipped = LU.PushList(res)
+    if n then
+      A.Print(string.format("\"%s\": %d reagents to buy%s", LU.LIST_NAME, n,
+        (skipped or 0) > 0 and string.format(" (%d names still loading)", skipped) or ""))
+    else
+      A.Print("shopping list not updated: " .. tostring(perr))
+    end
+  elseif #res.buy > 0 then
+    A.Print("/ahl levelup " .. res.to .. " list puts the reagents on \"" .. LU.LIST_NAME .. "\"")
+  end
+end

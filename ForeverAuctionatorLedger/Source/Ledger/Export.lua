@@ -1,8 +1,9 @@
 -- Export / import strings and the saved-data size estimate. Pure Lua, offline testable.
 --   AHLX1:<adler32 hex>:<payload length>:<base64 payload>
 -- The payload is a compact text serialisation of the record lists, archive, settings, tags, sniper list,
--- cost overrides and import keys (not candles, inventory, gold or recipes). Repeated strings (field names,
--- item names, characters) go into a dictionary once. Parsing is hand written: a pasted string is never run as code.
+-- craft stock targets, AH visits, cost overrides and import keys (not candles, inventory, gold or recipes).
+-- Repeated strings (field names, item names, characters) go into a dictionary once. Parsing is hand written:
+-- a pasted string is never run as code.
 local A = AHLedger
 local X = {}
 A.Export = X
@@ -10,7 +11,7 @@ A.Export = X
 X.VERSION = 1
 X.PREFIX = "AHLX"
 X.KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "archive",
-  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports" }
+  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "craftStock", "ahVisits", "version" }
 local LISTS = { "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" } -- time-ordered record lists
 
 -- ## Serialisation ----------------------------------------------------------------
@@ -280,7 +281,9 @@ end
 
 -- Merge imported data into the live db. A record already present (same fields apart from its local id and
 -- links) is skipped; the rest are added with fresh ids when theirs are taken, and posting links follow.
--- Settings, cost overrides, tags, sniper entries and import keys only add what is missing.
+-- Settings, cost overrides, tags, sniper entries and import keys only add what is missing. Craft stock
+-- targets merge per item, the newer entry (t) winning; AH visits merge by start time and character,
+-- deduplicated and capped at AHVisits.MAX_KEEP (newest kept).
 -- Returns { added = { [list] = n }, skipped = n, total = n }.
 function X.Merge(db, data)
   local res = { added = {}, skipped = 0, total = 0 }
@@ -391,12 +394,18 @@ function X.Merge(db, data)
   end
 
   -- keyed extras: only what is missing
-  local function fill(name)
+  local function fill(name, skip)
     if type(data[name]) ~= "table" then return end
     db[name] = db[name] or {}
-    for k, v in pairs(data[name]) do if db[name][k] == nil then db[name][k] = v end end
+    for k, v in pairs(data[name]) do if db[name][k] == nil and k ~= skip then db[name][k] = v end end
   end
-  fill("settings"); fill("costOverrides"); fill("importedKeys")
+  -- watch groups union by name (A.Watch.Merge), so they are not filled as a keyed extra
+  local incomingGroups = type(data.settings) == "table" and data.settings.watchGroups
+  fill("settings", "watchGroups"); fill("costOverrides"); fill("importedKeys")
+  if type(db.settings) == "table" then
+    if type(incomingGroups) == "table" then A.Watch.Merge(db.settings, incomingGroups) end
+    A.DB.MigrateSettings(db.settings) -- keys of an older export string (watchlist, sniperMode, desk/sniper pages)
+  end
   if type(data.tags) == "table" then
     db.tags = db.tags or {}
     for tag, items in pairs(data.tags) do
@@ -413,6 +422,31 @@ function X.Merge(db, data)
     for _, e in ipairs(data.sniper) do
       local k = type(e) == "table" and (tostring(e.itemID) .. "|" .. tostring(e.mode))
       if k and not seen[k] then seen[k] = true; db.sniper[#db.sniper + 1] = e end
+    end
+  end
+  if type(data.craftStock) == "table" then
+    db.craftStock = type(db.craftStock) == "table" and db.craftStock or {}
+    for id, e in pairs(data.craftStock) do
+      local have = db.craftStock[id]
+      if type(e) == "table" and (type(have) ~= "table" or (tonumber(e.t) or 0) > (tonumber(have.t) or 0)) then
+        db.craftStock[id] = e
+      end
+    end
+  end
+  if type(data.ahVisits) == "table" then
+    db.ahVisits = type(db.ahVisits) == "table" and db.ahVisits or {}
+    local list, seen, n = db.ahVisits, {}, 0
+    for _, v in ipairs(list) do seen[tostring(v.t) .. "|" .. tostring(v.char)] = true end
+    for _, v in ipairs(data.ahVisits) do
+      local k = type(v) == "table" and type(v.t) == "number" and (v.t .. "|" .. tostring(v.char))
+      if k and not seen[k] then seen[k] = true; list[#list + 1] = v; n = n + 1
+      elseif k then res.skipped = res.skipped + 1 end
+    end
+    if n > 0 then
+      table.sort(list, function(a, b) return (tonumber(a.t) or 0) < (tonumber(b.t) or 0) end)
+      tally("ahVisits", n)
+      local cap = A.AHVisits and A.AHVisits.MAX_KEEP or 1000
+      while #list > cap do table.remove(list, 1) end
     end
   end
   return res

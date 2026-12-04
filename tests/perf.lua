@@ -295,5 +295,31 @@ return function(A, eq, fresh, NOW)
     local sp = A.Blackwater.Spread("777", NOW, nil, db)
     eq(sp and sp.home, 1000, "spread home price from compact candles"); eq(sp and sp.bw, 1500, "spread Blackwater price from compact candles")
   end
+  -- ## Plan: a new amount (invest, reserve, gold) re-ranks the cached actions without reading a record
+  do
+    local db = build(60, 30)
+    local P, builds = A.Plan, 0
+    local opts = { char = "Hero-Realm", range = "30d", settings = db.settings, gold = 1e6, bagsT = 1,
+      restock = function() builds = builds + 1; return {} end, crafts = function() return {} end }
+    local first
+    local cold = measure(function() first = P.Refresh(db, NOW, opts) end)
+    eq(cold > 0 and builds == 1, true, "first plan refresh reads the records (" .. cold .. ")")
+    db.settings.planInvest = 5000
+    opts.gold = 2e6
+    local again
+    eq(measure(function() again = P.Refresh(db, NOW, opts) end), 0, "new amount and gold: no record read")
+    eq(builds, 1, "new caps: the restock rows are not rebuilt")
+    eq(again.caps.gold, 5000, "the typed amount reaches the caps")
+    db.settings.planInvest = nil
+    again = P.Refresh(db, NOW, opts)
+    eq(again.caps.gold, P.Budget(2e6, P.Reserve(db.settings)), "new gold reaches the caps")
+    eq(#again.actions, #first.actions, "same candidates after a re-rank")
+    A.Data.Changed()
+    eq(measure(function() P.Refresh(db, NOW, opts) end) > 0 and builds == 2, true, "a new record rebuilds the plan inputs")
+    db.settings.planHorizon = "week"
+    P.Refresh(db, NOW, opts)
+    eq(builds, 3, "a new horizon rebuilds the chances")
+    db.settings.planHorizon = nil
+  end
   fresh()
 end

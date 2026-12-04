@@ -58,10 +58,43 @@ end
 local function handler(msg)
   local cmd, arg = (msg or ""):match("^(%S*)%s*(.-)%s*$")
   if not A.DB.ready then return A.Print("not loaded yet") end
+  if cmd == "sniper" and not A.Modules.On("sniper") then return A.Modules.Tell("sniper") end
   if cmd == "" then
     if A.UI and A.UI.Toggle then A.UI.Toggle() else A.Print("window not available") end
-  elseif cmd == "desk" or cmd == "activity" or cmd == "market" or cmd == "sniper" or cmd == "stats" then
+  elseif cmd == "desk" or cmd == "ledger" or cmd == "activity" or cmd == "market" or cmd == "stats" or cmd == "bags"
+    or ((cmd == "sniper" or cmd == "goldmaking") and A.Mode.Pro()) then
     if not (A.UI and A.UI.OpenPage and A.UI.OpenPage(cmd)) then A.Print("window not available") end
+  elseif cmd == "plan" and A.Mode.Pro() then
+    local page = A.UI and A.UI.OpenPage and A.UI.OpenPage("goldmaking") and A.UI.sniperPage
+    if page then page:SetMode("plan") else A.Print("window not available") end
+  elseif cmd == "sniper" or cmd == "goldmaking" or cmd == "plan" then
+    A.Print(A.Mode.OffHint()) -- never flips the mode silently
+  elseif cmd == "pro" then
+    local want
+    if arg == "on" then want = true elseif arg == "off" then want = false
+    elseif arg == "" then want = not A.Mode.Pro()
+    else return A.Print("/ahl pro on | off (empty toggles)") end
+    A.Mode.Set(want)
+    A.Print(want and "Goblinomics mode on: the trading workspace opens on the Ledger, with price advice in the Auction House panel, its Bags tab, and Level up."
+      or "Goblinomics mode off: Ledger mode shows the ledger pages only, back on the page you left. Your records and settings are kept.")
+  elseif cmd == "debug" then
+    local s = A.DB.Get().settings
+    if arg == "on" then s.debug = true elseif arg == "off" then s.debug = false
+    elseif arg ~= "" then return A.Print("/ahl debug on | off (empty shows the state)") end
+    A.Print("debug messages in chat are " .. (s.debug and "on" or "off") .. "; /ahl log lists the debug log either way.")
+  elseif cmd == "pc" then
+    local s = A.DB.Get().settings
+    if arg == "on" then s.priceCheck = true elseif arg == "off" then s.priceCheck = nil
+    elseif arg ~= "" then return A.Print("/ahl pc on | off (empty shows the state)") end
+    A.Print("!pc price checks in chat are " .. (A.PriceCheck.Enabled(s) and "on" or "off") .. ".")
+  elseif cmd == "cd" then
+    if not A.Modules.On("cooldowns") then return A.Modules.Tell("cooldowns") end
+    local lines = A.Cooldowns.Lines(A.DB.Get(), time())
+    if #lines == 0 then return A.Print("no profession cooldowns recorded (open a profession window to record them)") end
+    for _, line in ipairs(lines) do A.Print(line) end
+  elseif cmd == "bug" then
+    A.UI.ShowBugReport(A.BugReport.Build(A.DB.Get(), A.BugReport.Env()))
+    A.Print("bug report ready: select all in the box and copy it into your GitHub issue.")
   elseif cmd == "log" then
     A.Print(string.format("debug log: %d lines, %d secret values skipped", #A.debugLog, A.skipped))
     for _, line in ipairs(A.debugLog) do A.Print(line) end
@@ -117,6 +150,11 @@ local function handler(msg)
       A.Print(string.format("%d recipes cached%s. /ahl craft scan (profession window open) | probe (Mastercraft data)",
         A.Crafting.Count(A.DB.Get()), A.Mastercraft.Loaded() and ", Mastercraft loaded" or ", Mastercraft not loaded"))
     end
+  elseif cmd == "keep" or cmd == "craftlist" or cmd == "levelup" then
+    if not A.Modules.On("crafts") then return A.Modules.Tell("crafts") end
+    if cmd == "keep" then A.CraftStock.SlashKeep(arg)
+    elseif cmd == "craftlist" then A.CraftStock.SlashList(arg)
+    else A.LevelUp.Slash(arg) end
   elseif cmd == "cost" then
     local item, value = A.Cost.ParseCommand(arg)
     if not item then return A.Print("/ahl cost <item link or name> <gold, e.g. 12g 5s | clear>") end
@@ -183,6 +221,51 @@ local function handler(msg)
       end
       A.Print(string.format("raid prep: cost to fill %s. /ahl phase add|del|target|watch|list", A.Util.CoinsShort(T.cost)))
     end
+  elseif cmd == "group" then
+    local W, st = A.Watch, A.DB.Get().settings
+    local sub, rest = arg:match("^(%S*)%s*(.-)$")
+    -- the group named at the start of the text (longest name wins, case-insensitive) and the text after it
+    local function prefixGroup(text)
+      local lo, best, tail = text:lower(), nil, nil
+      for _, g in ipairs(W.Groups(st)) do
+        local n = g.name:lower()
+        if lo:sub(1, #n) == n and (#lo == #n or lo:sub(#n + 1, #n + 1) == " ") and (not best or #n > #best.name) then
+          best, tail = g, text:sub(#n + 1):match("^%s*(.-)$")
+        end
+      end
+      return best, tail
+    end
+    if sub == "" or sub == "list" then
+      local parts = {}
+      for _, g in ipairs(W.Groups(st)) do parts[#parts + 1] = string.format("%s %d", g.name, #g.items) end
+      A.Print("watch groups: " .. table.concat(parts, ", "))
+    elseif sub == "new" then
+      local id, err = W.Create(st, rest)
+      if id then A.Data.Changed(); A.Print("watch group " .. rest .. " created")
+      else A.Print("/ahl group new <name>: " .. err) end
+    elseif sub == "rename" then
+      local g, new = prefixGroup(rest)
+      if not g or new == "" then return A.Print("/ahl group rename <name> <new name>") end
+      local ok, err = W.Rename(st, g.id, new)
+      if ok then A.Data.Changed(); A.Print("watch group " .. g.name .. " renamed to " .. new)
+      else A.Print("/ahl group rename: " .. err) end
+    elseif sub == "delete" then
+      local id = W.Find(st, rest)
+      if not id then return A.Print("no watch group named " .. rest) end
+      local ok, err = W.Delete(st, id)
+      if ok then A.Data.Changed(); A.Print("watch group " .. rest .. " deleted; its items are in Ungrouped")
+      else A.Print("/ahl group delete: " .. err) end
+    elseif sub == "move" then
+      local item, group = rest:match("|Hitem:(%d+)[^|]*|h%[[^%]]*%]|h|r%s*(.*)$")
+      if not item then item, group = rest:match("^(%d+)%s+(.+)$") end
+      local id = group and W.Find(st, group)
+      if not id then return A.Print("/ahl group move <item link or itemID> <group>") end
+      local ok, err = W.Move(st, item, id)
+      if ok then A.Data.Changed(); A.Print("item " .. item .. " moved to " .. group)
+      else A.Print("/ahl group move: " .. err) end
+    else
+      A.Print("/ahl group [list|new|rename|delete|move]")
+    end
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased (a safety copy is kept: /ahl restore safety)")
     else A.Print("this erases all records. Type /ahl reset confirm") end
@@ -200,7 +283,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | desk | activity | market | sniper | stats (open that page) | other (Activity, Other view) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | group [list|new|rename|delete|move] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler
