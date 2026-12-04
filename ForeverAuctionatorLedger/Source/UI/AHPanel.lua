@@ -140,7 +140,7 @@ end
 local SIDE_TAB, SIDE_GAP, SIDE_TOP = 32, 6, 36
 local TAB_INFO = {
   recent = { "Interface\\Icons\\INV_Misc_PocketWatch_01", "Your latest sales, buys and postings" },
-  undercut = { "Interface\\Icons\\Spell_ChargeNegative", "Your auctions, undercut ones first" },
+  undercut = { "Interface\\Icons\\Misc_ArrowDown", "Your auctions, undercut ones first" },
   bags = { "Interface\\Icons\\INV_Misc_Bag_08", "The best way to sell each bag item" },
   plan = { "Interface\\Icons\\INV_Scroll_03", "What to do with your gold" },
   snipe = { "Interface\\Icons\\Ability_Hunter_SniperShot", "Deals below the market price" },
