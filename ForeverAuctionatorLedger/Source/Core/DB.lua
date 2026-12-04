@@ -414,12 +414,6 @@ local function migrate(db, from)
   if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
     if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
   end
-  if from < 3 then -- v3: builds before #32 wrote 0 gold snapshots while loading or logging out; drop them
-    for c, days in pairs(type(db.gold) == "table" and db.gold or {}) do
-      for d, v in pairs(days) do if v == 0 then days[d] = nil end end
-      if next(days) == nil then db.gold[c] = nil end
-    end
-  end
   DB.MigrateSettings(db.settings)
   DB.RepairKeys(db)
   DB.MigrateRuleset(db)
@@ -566,6 +560,19 @@ local function checkBlank()
   end
 end
 
+-- v3: builds before #32 wrote 0 gold snapshots while loading or logging out. Drop the 0 days of a character
+-- that has real gold on another day; an all-0 history (an item mule) stays. Runs once per save, from Init
+-- only: restores and imports go through migrate on the live db.gold, whose 0s are real by then.
+local function dropZeroGold(db)
+  for _, days in pairs(type(db.gold) == "table" and db.gold or {}) do
+    local real = false
+    for _, v in pairs(days) do if v ~= 0 then real = true; break end end
+    if real then
+      for d, v in pairs(days) do if v == 0 then days[d] = nil end end
+    end
+  end
+end
+
 function DB.Init()
   DB.blank, DB.notice = nil, nil
   checkBlank()
@@ -580,6 +587,7 @@ function DB.Init()
   for k, v in pairs(defaults()) do
     if AHLEDGER_DB[k] == nil then AHLEDGER_DB[k] = v end
   end
+  if (from or VERSION) < 3 then dropZeroGold(AHLEDGER_DB) end
   migrate(AHLEDGER_DB, from or VERSION)
   DB.ready = true
   DB.SaveMeta()
