@@ -91,7 +91,6 @@ local function cborDecode(s)
   end
   return read()
 end
-R.cbor = cborDecode
 
 -- ## loading the saves --------------------------------------------------------------------------------------------
 local function timed(name, fn, ...)
@@ -105,9 +104,7 @@ end
 -- a message (a missing folder or ledger save, a file that does not parse).
 function R.load(dir)
   dir = dirOf(dir)
-  R.dir = dir
   if not R.available(dir) then return false, "no ForeverAuctionatorLedger.lua in " .. (dir ~= "" and dir or "the current folder") end
-  R.loaded = {}
   for _, name in ipairs(R.FILES) do
     local src = readFile(dir .. name)
     if not src then
@@ -117,7 +114,6 @@ function R.load(dir)
       if not fn then return false, name .. " does not parse: " .. tostring(err) end
       local ok, e = pcall(timed, "run " .. name, fn)
       if not ok then return false, name .. " failed to run: " .. tostring(e) end
-      R.loaded[#R.loaded + 1] = name
     end
   end
   if type(AHLEDGER_DB) ~= "table" then return false, "ForeverAuctionatorLedger.lua holds no AHLEDGER_DB" end
@@ -245,13 +241,12 @@ local function itemLink(it, id)
   return hex .. "|Hitem:" .. id .. "::::::::|h[" .. (it and it.name or ("Item " .. id)) .. "]|h|r"
 end
 
-local function installItems(items, byName, vendorOf)
+local function itemsMock(items, byName, vendorOf)
   local function idOf(x)
     if type(x) == "number" then return x end
     if type(x) == "string" then return tonumber(x:match("item:(%d+)")) or byName[x] or tonumber(x) end
   end
-  local base = C_Item
-  C_Item = setmetatable({
+  return setmetatable({
     GetItemNameByID = function(id) local it = items[idOf(id)]; return it and it.name end,
     GetItemQualityByID = function(id) local it = items[idOf(id)]; return it and it.quality end,
     GetItemInfo = function(x)
@@ -273,11 +268,12 @@ local function installItems(items, byName, vendorOf)
       return fid
     end,
     GetItemIDForItemInfo = idOf,
-  }, { __index = base })
+  }, { __index = C_Item })
 end
 
--- The current character's bags and bank come from the ledger's last inventory snapshot of it.
-local function installBags(inv, items)
+-- The current character's bags and bank come from the ledger's last inventory snapshot of it. Returns the C_Container
+-- mock and C_Item.GetItemCount.
+local function bagsMock(inv, items)
   inv = inv or {}
   local ids = {}
   for id, n in pairs(inv.bags or {}) do if type(id) == "number" and n > 0 then ids[#ids + 1] = id end end
@@ -303,7 +299,7 @@ local function installBags(inv, items)
       if st then slots[b][s] = st; at = at + 1 end
     end
   end
-  C_Container = {
+  local container = {
     GetContainerNumSlots = function(bag) return sizes[bag] or 0 end,
     GetContainerItemInfo = function(bag, slot)
       local st = slots[bag] and slots[bag][slot]
@@ -318,28 +314,27 @@ local function installBags(inv, items)
       return (sizes[bag] or 0) - used, 0
     end,
   }
-  C_Item.GetItemCount = function(id, includeBank)
+  local function count(id, includeBank)
     local n = inv.bags and inv.bags[id] or 0
     if includeBank and inv.bank then n = n + (inv.bank[id] or 0) end
     return n
   end
+  return container, count
 end
 
 -- ## setup --------------------------------------------------------------------------------------------------------
--- Loads the saves and installs the mocks (before the addon loads, where D.generate would have run). Returns true, or
--- false and a message. R.info (counts, no names) and R.timings describe what was loaded.
-function R.setup(dir)
+-- Everything the mocks hold is read and decoded first (build); only when all of that worked are the client globals and the
+-- playground's data hooks replaced (install). A failure in either leaves the globals as they were, and the globals the
+-- save files defined are removed again, so the caller can fall back to the generated data.
+local REPLACED = { "UnitName", "GetRealmName", "UnitFactionGroup", "GetMoney", "C_Item", "C_Container", "Auctionator" }
+local HOOKS = { "shoppingLists", "fireScan", "afterLogin", "scanCount", "dbCallbacks" }
+
+local function build(dir)
   local ok, err = R.load(dir)
-  if not ok then return false, err end
+  if not ok then error(err, 0) end
   local db = AHLEDGER_DB
   local char, name, realm, faction = identity(db)
-  R.char = char -- the logged-in character; never printed by the playground itself
-  PG.BASE = savedAt(db) + 600
-  UnitName = function() return name end
-  GetRealmName = function() return realm end
-  UnitFactionGroup = function() return faction end
-  local gold = latestGold(db, char)
-  GetMoney = function() return gold end
+  local m = { name = name, realm = realm, faction = faction, base = savedAt(db) + 600, gold = latestGold(db, char) }
 
   local items, byName = timed("item names", harvestNames, { db, rawget(_G, "MastercraftDB") })
   local vendorCache = type(AUCTIONATOR_VENDOR_PRICE_CACHE) == "table" and AUCTIONATOR_VENDOR_PRICE_CACHE or {}
@@ -347,13 +342,46 @@ function R.setup(dir)
     local v = vendorCache[id] or vendorCache[tostring(id)]
     return type(v) == "number" and v or nil
   end
-  installItems(items, byName, vendorOf)
-  installBags(db.inv and db.inv[char], items)
+  m.items = itemsMock(items, byName, vendorOf)
+  m.container, m.count = bagsMock(db.inv and db.inv[char], items)
 
-  local realmT, realmKey = realmTable(realm, faction)
-  local prices = timed("decode price database", decodePrices, realmT)
+  local prices = timed("decode price database", decodePrices, (realmTable(realm, faction)))
   local nPrices = 0
   for _ in pairs(prices) do nPrices = nPrices + 1 end
+  m.prices, m.vendorOf = prices, vendorOf
+  m.cfg = type(AUCTIONATOR_CONFIG) == "table" and AUCTIONATOR_CONFIG or {}
+  m.shoppingLists = {}
+  for _, list in ipairs(type(AUCTIONATOR_SHOPPING_LISTS) == "table" and AUCTIONATOR_SHOPPING_LISTS or {}) do
+    if type(list) == "table" and type(list.name) == "string" and type(list.items) == "table" then
+      local copy = {}
+      for i, v in ipairs(list.items) do copy[i] = v end
+      m.shoppingLists[list.name] = copy
+    end
+  end
+  m.itemOf = function(id)
+    local p = prices[tostring(id)] and prices[tostring(id)].m
+    if not p then return nil end
+    return { base = p, gear = false, link = itemLink(items[id], id) }
+  end
+  local nItems, nShops = 0, 0
+  for _ in pairs(items) do nItems = nItems + 1 end
+  for _ in pairs(m.shoppingLists) do nShops = nShops + 1 end
+  m.info = { prices = nPrices, namedItems = nItems, shoppingLists = nShops }
+  return m
+end
+
+local function install(m)
+  PG.BASE = m.base
+  local name, realm, faction, gold = m.name, m.realm, m.faction, m.gold
+  UnitName = function() return name end
+  GetRealmName = function() return realm end
+  UnitFactionGroup = function() return faction end
+  GetMoney = function() return gold end
+  C_Item = m.items
+  C_Item.GetItemCount = m.count
+  C_Container = m.container
+
+  local prices, vendorOf = m.prices, m.vendorOf
   local function priceOf(key) local e = prices[key]; return e and e.m end
   local function ageOf(id)
     local e = prices[tostring(id)]
@@ -363,15 +391,8 @@ function R.setup(dir)
     if last < 0 then return nil end
     return math.max(0, math.floor((PG.BASE - R.DAY0) / 86400) - last)
   end
-  local cfg = type(AUCTIONATOR_CONFIG) == "table" and AUCTIONATOR_CONFIG or {}
-  D.shoppingLists = {}
-  for _, list in ipairs(type(AUCTIONATOR_SHOPPING_LISTS) == "table" and AUCTIONATOR_SHOPPING_LISTS or {}) do
-    if type(list) == "table" and type(list.name) == "string" and type(list.items) == "table" then
-      local copy = {}
-      for i, v in ipairs(list.items) do copy[i] = v end
-      D.shoppingLists[list.name] = copy
-    end
-  end
+  local cfg = m.cfg
+  D.shoppingLists = m.shoppingLists
   D.installAuctionator({
     db = prices, day0 = R.DAY0, price = priceOf, vendor = vendorOf, age = ageOf,
     historyDays = type(cfg.price_history_days) == "number" and cfg.price_history_days or nil,
@@ -385,11 +406,7 @@ function R.setup(dir)
     return out
   end
   v1.DeleteShoppingList = function(_, n) assert(D.shoppingLists[n], "DeleteShoppingList: no list " .. tostring(n)); D.shoppingLists[n] = nil end
-  D.installAH(function(id)
-    local p = priceOf(tostring(id))
-    if not p then return nil end
-    return { base = p, gear = false, link = itemLink(items[id], id) }
-  end)
+  D.installAH(m.itemOf)
   D.scanCount = 0
   -- The mock has no AH to scan: the button only tells the addon the database changed.
   D.fireScan = function()
@@ -399,11 +416,29 @@ function R.setup(dir)
     PG.touch()
   end
   D.afterLogin = nil -- the generated data's "played 3.5 hours" fix-up; a real save has its own sessions
+end
 
-  local nItems, nShops = 0, 0
-  for _ in pairs(items) do nItems = nItems + 1 end
-  for _ in pairs(D.shoppingLists) do nShops = nShops + 1 end
-  R.info = { files = R.loaded, priceRealm = realmKey, prices = nPrices, namedItems = nItems, shoppingLists = nShops }
-  PG.addChat(string.format("|cff999999[playground] real data: %d price entries, %d named items, %d shopping lists|r", nPrices, nItems, nShops))
+-- Loads the saves and installs the mocks (before the addon loads, where D.generate would have run). Returns true, or
+-- false and a message. R.info (counts, no names) and R.timings describe what was loaded.
+function R.setup(dir)
+  local before = {}
+  for k in pairs(_G) do before[k] = true end
+  local savedG, savedD, savedBase = {}, {}, PG.BASE
+  for _, k in ipairs(REPLACED) do savedG[k] = _G[k] end
+  for _, k in ipairs(HOOKS) do savedD[k] = D[k] end
+  local ok, m = pcall(build, dir)
+  if ok then ok, m = pcall(function() install(m); return m end) end
+  if not ok then
+    for _, k in ipairs(REPLACED) do _G[k] = savedG[k] end
+    for _, k in ipairs(HOOKS) do D[k] = savedD[k] end
+    PG.BASE = savedBase
+    local added = {}
+    for k in pairs(_G) do if not before[k] then added[#added + 1] = k end end
+    for _, k in ipairs(added) do _G[k] = nil end
+    return false, tostring(m)
+  end
+  R.info = m.info
+  PG.addChat(string.format("|cff999999[playground] real data: %d price entries, %d named items, %d shopping lists|r",
+    m.info.prices, m.info.namedItems, m.info.shoppingLists))
   return true
 end

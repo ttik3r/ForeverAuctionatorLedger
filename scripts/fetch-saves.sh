@@ -28,7 +28,7 @@ link_latest() {
   [[ -e "$dest/latest/ForeverAuctionatorLedger.lua" ]] || { echo "nothing to link: $dest/latest has no saves (run scripts/fetch-saves.sh)" >&2; exit 1; }
   if [[ -e "$link" && ! -L "$link" ]]; then echo "$link exists and is not a link; not touching it" >&2; exit 1; fi
   git -C "$root" check-ignore -q playground/data/real || { echo "playground/data/real is not git-ignored; refusing to link personal data into the checkout" >&2; exit 1; }
-  ln -sfn "$(cd "$dest/latest" && pwd -P)" "$link"
+  ln -sfn "$(cd "$dest" && pwd)/latest" "$link"
   echo "linked playground/data/real -> $(readlink "$link")"
 }
 

@@ -110,6 +110,13 @@ function notice(text) {
   n.hidden = !text;
 }
 
+// The seed label and Randomize follow what is loaded: real data has no seed.
+function showDataSource() {
+  $('seed').textContent = state.real ? 'real data' : 'seed ' + state.seed;
+  $('randomize').disabled = state.real;
+  $('randomize').title = state.real ? 'Real data has no seed; open the playground without ?data=real for generated data' : '';
+}
+
 let factory = null;
 async function start() {
   $('status').textContent = 'Loading files...';
@@ -126,9 +133,7 @@ async function start() {
       real = null;
     } else state.real = true;
   }
-  $('seed').textContent = state.real ? 'real data' : 'seed ' + state.seed;
-  $('randomize').disabled = state.real;
-  $('randomize').title = state.real ? 'Real data has no seed; open the playground without ?data=real for generated data' : '';
+  showDataSource();
   if (state.lua) { try { state.lua.global.close(); } catch {} }
   factory = factory || new window.wasmoon.LuaFactory(WASM);
   if (real) for (const [n, bytes] of real.files) await factory.mountFile('/real/' + n, bytes);
@@ -144,7 +149,7 @@ async function start() {
       char: g('pg_char'), key: g('pg_key'), slash: g('pg_slash'), mode: g('pg_mode'), scan: g('pg_scan'), boot: g('pg_boot'), cursor: g('pg_cursor') };
     state.fns.boot(state.seed, state.mode, params.get("skin") || undefined, state.real);
     const realError = lua.global.get('pg_real_error')();
-    if (realError) { state.real = false; notice(`Real data not loaded: ${realError}. Showing generated data.`); }
+    if (realError) { state.real = false; showDataSource(); notice(`Real data not loaded: ${realError}. Showing generated data.`); }
     $('status').textContent = state.real ? 'Running (Lua 5.4, real data).' : `Running (Lua 5.4, seed ${state.seed}).`;
   } catch (e) {
     addError('Failed to start: ' + (e && e.message || e), e && e.stack);
