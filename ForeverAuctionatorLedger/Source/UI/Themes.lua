@@ -121,7 +121,7 @@ T.terminal = {
   btn = "flat", btnH = 20, nav = "underline", badge = "fill", kpiAccent = true, shadow = false, rowSel = "flat",
   chrome = { flat = true },
   layout = {
-    winTop = 26, winPad = 6, winBottom = 6, titleH = 22, navH = 26, navGap = 4, tabPad = 20,
+    winTop = 26, winPad = 6, winBottom = 6, titleH = 22, navH = 26, navGap = 4,
     headerH = 20, kpiH = 62, rowH = 20,
   },
   compact = { barH = 24, btnH = 20, gap = 2, rowH = 20 },

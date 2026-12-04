@@ -161,7 +161,7 @@ local function slow(db, now, ctx)
     add({ key = "bags", label = "Bags", text = "In bags at the best way each", value = W.total > 0 and math.floor(W.total) or nil,
       target = { page = "bags" } })
   end
-  if A.Plan and A.Plan.Relists then r.relists = relistCount(db, char, now, ctx) end
+  if R and A.Plan and A.Plan.Relists then r.relists = relistCount(db, char, now, ctx) end -- relist advice is the Bags module's
   add(M.On("market") and ctx.settings and marketLine(now, ctx) or nil)
   return r
 end

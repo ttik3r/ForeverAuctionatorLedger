@@ -503,8 +503,9 @@ function UI.CreateLedgerView(parent, opts)
     elseif view.page == "goldmaking" or view.page == "market" then
       local back = view.accounting
       view:SetPage(back and view.pages[back] and UI.PageShown(back) and back or defaultPage())
-    elseif view.prev and not UI.PageShown(view.prev) then
-      view.prev = nil -- Settings: its back button goes to the ledger page
+    else
+      if view.prev and not UI.PageShown(view.prev) then view.prev = nil end -- Settings: its back button goes to the ledger page
+      if view.page then view:Refresh() end -- the page stays: the mode's default range and the Ledger tools card follow
     end
     view:SyncChrome()
   end

@@ -45,7 +45,7 @@ end
 -- right under the title bar (the nav tabs step right of the portrait when the theme shows one). rowH nil: list
 -- rows keep their own heights.
 S.LAYOUT = {
-  winPad = 6, winBottom = 6, titleH = 24, navH = 32, navGap = 6, tabPad = 28,
+  winPad = 6, winBottom = 6, titleH = 24, navH = 32, navGap = 6, tabPad = 20, -- 20: Goblinomics' 11 tabs fit at 960 px
   headerH = 24, kpiH = 74,
 }
 
