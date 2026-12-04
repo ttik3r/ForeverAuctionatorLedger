@@ -109,11 +109,12 @@ local function action(a, ctx)
 end
 
 -- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut }. A hit on an item you never
--- posted (confidence "inferred") takes Verdict.PRIOR, as every other plan row.
+-- posted (confidence "inferred") takes Verdict.PRIOR, as every other plan row. A row the buy list gave no units (the
+-- Sniper's stock cap) is left out.
 function P.FromBuys(rows, ctx)
   local out, stop, hours = {}, ctx.stop or {}, ctx.hours or P.Hours()
   for _, r in ipairs(rows or {}) do
-    if r.itemID and (r.score or 0) > 0 and r.unitPrice and not stop[r.itemID] then
+    if r.itemID and (r.score or 0) > 0 and r.unitPrice and not stop[r.itemID] and not (num(r.units) and r.units < 1) then
       local units = (num(r.units) and r.units > 0) and r.units or (num(r.qty) or 1)
       local cost = (r.commodity or not r.buyout) and r.unitPrice * units or r.buyout
       local trust = r.trustLevel or (r.trust and r.trust.level)
