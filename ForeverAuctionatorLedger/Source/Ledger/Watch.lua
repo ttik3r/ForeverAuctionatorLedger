@@ -187,12 +187,12 @@ function W.Merge(s, incoming)
     if type(src) == "table" then
       local dest
       if src.id == UNGROUPED then
-        _, dest = find(groups, UNGROUPED)
+        dest = select(2, find(groups, UNGROUPED))
       else
         local n = cleanName(src.name)
         if n then
           local id = W.Find(s, n)
-          if id then _, dest = find(groups, id) end
+          if id then dest = select(2, find(groups, id)) end
           if not dest then
             groups[#groups + 1] = { id = nextId(groups), name = n, items = {} }
             dest = groups[#groups]
