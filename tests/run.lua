@@ -1131,6 +1131,16 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local ne = IS.Market(hist({ 100 }), nil, cfg)
   eq(ne.enough, false, "not enough history"); eq(ne.n, 1, "history n"); eq(ne.need, 2, "history need")
   eq(IS.Market(hist({ 100, 120, 130 }), NOW - 1, cfg).enough, false, "period limits points")
+  -- 1d: Auctionator's points sit at day starts, one per day; 1d compares today's with yesterday's
+  do
+    local daily = {}
+    for i, p in ipairs({ 80, 100, 110 }) do daily[i] = { t = NOW - 3600 - (3 - i) * 86400, low = p } end
+    local m1 = IS.Market(daily, IS.MarketStartT("1d", NOW), cfg)
+    eq(m1.enough, true, "1d market has two daily points"); eq(m1.n, 2, "1d market leaves out the day before yesterday")
+    eq(math.abs(m1.pct - 10) < 1e-9, true, "1d trend is today against yesterday")
+  end
+  eq(IS.MarketStartT("7d", NOW), IS.StartT("7d", NOW), "7d market window unchanged")
+  eq(IS.MarketStartT("all", NOW), nil, "all-time market window unbounded")
   eq(#IS.Downsample({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 5), 5, "downsample")
   eq(IS.Downsample({ 1, 3 }, 5)[2], 3, "downsample short list untouched")
 
@@ -1190,6 +1200,15 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(AHLEDGER_DB.sessionStart, NOW, "login starts a session")
     AHLEDGER_DB.sessionStart = NOW - 99; A.Gold.OnLogin("PLAYER_LOGIN", false, true)
     eq(AHLEDGER_DB.sessionStart, NOW - 99, "reload keeps the session")
+    -- a 0 read while loading or logging out keeps the day's real balance; PLAYER_MONEY's 0 is real
+    local today = math.floor(NOW / 86400)
+    GetMoney = function() return 0 end
+    A.Gold.OnLogin("PLAYER_LOGIN", false, true); A.Events.Dispatch("PLAYER_ENTERING_WORLD"); A.Events.Dispatch("PLAYER_LOGOUT")
+    eq(AHLEDGER_DB.gold["Jandro-Realm"][today], 4242, "a 0 read at login, entering the world or logout is not written")
+    A.Events.Dispatch("PLAYER_MONEY")
+    eq(AHLEDGER_DB.gold["Jandro-Realm"][today], 0, "PLAYER_MONEY writes a real 0")
+    GetMoney = function() return 777 end; A.Events.Dispatch("PLAYER_ENTERING_WORLD")
+    eq(AHLEDGER_DB.gold["Jandro-Realm"][today], 777, "entering the world writes the balance")
     GetMoney = nil; fresh()
   end
 
@@ -1591,6 +1610,31 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(cc.lines.net, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
   eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.trendVol, "always", "config default always")
   eq(T.Config({ tooltip = { period = "all" } }).period, "all", "config keeps valid period")
+  eq(T.Config({}).lastTrades, true, "last trades lines on by default")
+  eq(T.Config({ tooltip = { lastTrades = false } }).lastTrades, false, "config keeps last trades off")
+  eq(T.Config({ tooltip = { lastTrades = "yes" } }).lastTrades, true, "config repairs last trades")
+
+  -- last sold / last bought lines: newest record of all time, unit prices, ignored characters left out
+  fresh(); db = AHLEDGER_DB; IS.Invalidate()
+  db.sales[1] = { id = 1, t = NOW - 50 * 86400, qty = 1, gross = 999, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.sales[2] = { id = 2, t = NOW - 40 * 86400, qty = 2, gross = 300, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.sales[3] = { id = 3, t = NOW - 60, qty = 1, gross = 5, cut = 0, itemID = 100, itemName = "Foo", char = "B-R" }
+  db.purchases[1] = { id = 1, t = NOW - 3 * 3600, qty = 4, price = 240, itemID = 100, itemName = "Foo", char = "A-R" }
+  local lt = IS.LastTrades(db, { itemID = 100, name = "Foo" }, NOW)
+  eq(lt.soldT, NOW - 60, "last trades newest sale"); eq(lt.soldUnit, 5, "last trades sale unit price")
+  eq(lt.boughtT, NOW - 3 * 3600, "last trades newest purchase"); eq(lt.boughtUnit, 60, "last trades purchase unit price")
+  Q.SetIgnored(db.settings, "B-R", true); IS.Invalidate()
+  lt = IS.LastTrades(db, { itemID = 100, name = "Foo" }, NOW)
+  eq(lt.soldT, NOW - 40 * 86400, "last trades reach past the tooltip period"); eq(lt.soldUnit, 150, "last trades skip ignored characters")
+  eq(IS.LastTrades(db, { itemID = 999, name = "Nope" }, NOW), nil, "last trades none for an unknown item")
+  local rows = T.LastTradeLines(lt, NOW)
+  local G, E = "|cff9d9d9d", "|r" -- the age is grey
+  eq(#rows, 2, "last trade rows"); eq(rows[1].text, "Last sold " .. G .. "40d" .. E, "last sold text"); eq(rows[1].price, 150, "last sold price")
+  eq(rows[2].text, "Last bought " .. G .. "3h" .. E, "last bought text"); eq(rows[2].price, 60, "last bought price")
+  rows = T.LastTradeLines({ boughtT = NOW - 30, boughtUnit = 7 }, NOW)
+  eq(#rows, 1, "only the line with data"); eq(rows[1].text, "Last bought " .. G .. "1m" .. E, "line without a sale")
+  eq(#T.LastTradeLines(nil, NOW), 0, "no rows without trades")
+  Q.SetIgnored(db.settings, "B-R", false); IS.Invalidate()
 
   -- ignored characters
   fresh(); db = AHLEDGER_DB
@@ -1876,7 +1920,15 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   t1, c1 = head("losses"); eq(t1, A.Util.CoinsShort(85), "losses headline is deposits lost"); eq(c1, "red", "losses headline colour")
   eq((head("records")), A.Util.CoinsShort(10000), "records headline is the biggest sale")
   eq((head("timing")), "09:00", "timing headline falls back to the peak sale hour")
-  eq((head("chars")), "2", "characters headline is the count")
+  eq((head("chars")), "-", "characters headline without net worth data")
+  do
+    local g = A.DB.Get()
+    A.Wallet.Record(g, "Alpha-R", 30000, NOW - 60); A.Wallet.Record(g, "Beta-R", 12000, NOW - 60)
+    local sum = 0
+    for _, d in ipairs(A.Wallet.PerChar(g, nil, time())) do sum = sum + d.value end
+    eq(sum >= 42000, true, "net worth covers both characters")
+    local t2, c2 = head("chars"); eq(t2, A.Util.CoinsShort(sum), "characters headline is the net worth total"); eq(c2, "gold", "characters headline colour")
+  end
   eq(A.Stats.PeakIndex(st.weekday), 2, "peak weekday index"); eq(A.Stats.PeakIndex({ { gold = 0 } }), nil, "no peak without gold")
   local wf = A.Stats.Waterfall(st.money)
   eq(#wf, 5, "waterfall steps"); eq(wf[1].value, st.money.gross, "waterfall starts at gross"); eq(wf[5].kind, "total", "waterfall ends in the total")

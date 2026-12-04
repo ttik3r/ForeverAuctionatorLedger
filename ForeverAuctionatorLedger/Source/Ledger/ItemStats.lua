@@ -10,7 +10,8 @@ A.ItemStats = IS
 
 IS.TTL = 5 -- seconds a cached result stays valid
 IS.MIN_POINTS = 2 -- history points needed for a trend
-IS.PERIODS = { { key = "7d", label = "7d" }, { key = "30d", label = "30d" }, { key = "all", label = "All" } }
+IS.MARKET_MIN_SPAN = 2 * 86400 -- Auctionator keeps one price point per day: the market window spans 2 days at least
+IS.PERIODS = { { key = "1d", label = "1d" }, { key = "7d", label = "7d" }, { key = "30d", label = "30d" }, { key = "all", label = "All" } }
 
 function IS.StartT(period, now) return M.StartT(period, now) end
 
@@ -192,6 +193,35 @@ function IS.Stats(db, item, period, now)
   end)
 end
 
+-- Newest sale and newest purchase of the item, all time, as unit prices:
+-- { soldT, soldUnit, boughtT, boughtUnit }, nil without either. One pass over the records and no
+-- per-record tables: it runs on every item tooltip.
+function IS.LastTrades(db, item, now)
+  return IS.Cached("l|" .. IS.ItemKey(item), now, function()
+    db = A.Archive.View(db, nil)
+    local function newest(list)
+      local best
+      for _, r in ipairs(list or {}) do
+        if M.RecMatches(r, item, item.name) and not A.Query.IsIgnored(r.char) and newer(r, best) then best = r end
+      end
+      return best
+    end
+    local sale, buy = newest(db.sales), newest(db.purchases)
+    if not (sale or buy) then return false end
+    return {
+      soldT = sale and sale.t, soldUnit = sale and unit(sale.gross, sale.qty),
+      boughtT = buy and buy.t, boughtUnit = buy and unit(buy.price, buy.qty),
+    }
+  end) or nil
+end
+
+-- Market start time for a period: the period's start, reaching back IS.MARKET_MIN_SPAN at least, so 1d
+-- compares today's point with yesterday's. nil = all history.
+function IS.MarketStartT(period, now)
+  local startT = IS.StartT(period, now)
+  return startT and math.min(startT, now - IS.MARKET_MIN_SPAN)
+end
+
 -- Market side; nil when the item has no history at all (not in Auctionator's database).
 function IS.MarketFor(dbKey, period, cfg, now)
   if not dbKey then return nil end
@@ -199,7 +229,7 @@ function IS.MarketFor(dbKey, period, cfg, now)
   return IS.Cached(key, now, function()
     local hist = A.History and A.History.History(dbKey) or {}
     if #hist == 0 then return false end
-    return IS.Market(hist, IS.StartT(period, now), cfg)
+    return IS.Market(hist, IS.MarketStartT(period, now), cfg)
   end) or nil
 end
 

@@ -370,7 +370,7 @@ function Q.Totals(db, range, char, now, extra)
   return T
 end
 
--- The period of equal length right before a range key ("7d" | "30d" | "90d"), or nil for "all".
+-- The period of equal length right before a range key ("1d" | "7d" | "30d" | "90d"), or nil for "all".
 function Q.PrevRange(range, now)
   local start = Q.RangeStart(range, now)
   if not start then return nil end
