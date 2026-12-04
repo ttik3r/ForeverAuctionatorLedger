@@ -1,5 +1,6 @@
 -- Bags list: what the bag sell advisor (Ledger/SellAdvisor.lua) found, each bag item grouped by its best way to
--- sell (AH, vendor or disenchant) with the group totals, the grand total on top and what was skipped below.
+-- sell (AH, vendor or disenchant) with the group totals; the grand total goes to opts.total (the panel header's
+-- right-hand text) and what was skipped below.
 -- A group with more than SellAdvisor.TYPE_MIN items and two or more item types is split by type (Cloth, Herb,
 -- Potion, Weapon ...), each with a sub-header holding its unit count and subtotal, biggest subtotal first.
 -- This is the narrow single list of the Auction House panel's Bags tab (Blizzard fonts). The standalone window's
@@ -20,7 +21,7 @@ local UI = A.UI
 local S = UI.Skin
 local U = A.Util
 
-local ROW_H, TOP, BOTTOM, MAX_ROWS = 20, 20, 30, 40
+local ROW_H, TOP, BOTTOM, MAX_ROWS = 20, 2, 30, 40
 local INDENT = 10 -- sub-headers and the items under them sit this far in from the group header
 local GREEN, RED, GREY = "|cff40ff40", "|cffff4040", "|cff9d9d9d"
 local SKIP_LABEL = { soulbound = "soulbound", quest = "quest", openable = "openable" }
@@ -110,9 +111,7 @@ function UI.CreateBagsList(parent, opts)
     bl.offset = math.max(0, bl.offset - delta * 3)
     bl:Render()
   end)
-  bl.total = fs(f, font, "LEFT")
-  bl.total:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -4)
-  bl.total:SetPoint("RIGHT", f, "RIGHT", -6, 0)
+  bl.total = opts.total
   bl.note = fs(f, dimFont, "LEFT")
   bl.note:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 6, 2)
   bl.note:SetPoint("RIGHT", f, "RIGHT", -6, 0)
@@ -237,8 +236,7 @@ function UI.CreateBagsList(parent, opts)
     elseif not R then
       self.total:SetText(GREY .. "Bags not read yet|r")
     else
-      self.total:SetText(string.format("|cffffd100Bags|r  %s  %sat the best way each%s|r", U.CoinsShort(R.total), GREY,
-        R.ah == "blackwater" and ", Blackwater cut" or ""))
+      self.total:SetText(string.format("%s %sin all%s|r", U.CoinsShort(R.total), GREY, R.ah == "blackwater" and ", Blackwater cut" or ""))
     end
     local parts = {}
     if R then
