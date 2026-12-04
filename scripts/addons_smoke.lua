@@ -2,7 +2,8 @@
 -- Needs playground/addons/Auctionator (scripts/link-addons.sh links your installed copy); without it, prints a note and
 -- exits 0. Boots the playground with Auctionator, opens the Auction House and drives both add-ons through the mock's
 -- hit-test/click path: Auctionator's tabs, the ledger's AH panel tabs, a panel row searching Auctionator's Shopping tab,
--- shopping lists written through Auctionator's API, a Selling tab bag click reaching the post hint, and a price scan.
+-- a background Crafts list push leaving that search alone until the AH closes, shopping lists written through
+-- Auctionator's API, a Selling tab bag click reaching the post hint, and a price scan.
 -- Fails (exit 1) on any Lua error, ledger error message or failed check.
 -- Then, when saves exist ($FAL_SAVES, else playground/data/real), boots once more on them (in a child run, --real) and
 -- reports only counts: it never prints anything taken from the saves.
@@ -165,7 +166,15 @@ local shop = AuctionatorShoppingFrame
 local function itemRow()
   for _, r in ipairs(panel.rows) do if r:IsShown() and r.e and r.e.itemID then return r end end
 end
-local rowTab
+local function resultsHave(name)
+  local dp = shop.DataProvider
+  for i = 1, dp and dp:GetCount() or 0 do
+    local e = dp:GetEntryAt(i)
+    if e and e.itemKey and C_Item.GetItemNameByID(e.itemKey.itemID) == name then return true end
+  end
+  return false
+end
+local rowTab, searched
 if panel then
   for _, b in ipairs(panel.tabs) do
     if b:IsShown() and not rowTab then
@@ -180,23 +189,39 @@ if panel then
     click(row, "ledger panel row"); tickSeconds(3)
     checkNoErrors("panel row search")
     check(shop:IsVisible(), "row click did not switch to the Shopping tab")
-    local dp = shop.DataProvider
-    check(dp and dp:GetCount() > 0, "Shopping search found nothing")
-    local found = false
-    for i = 1, dp and dp:GetCount() or 0 do
-      local e = dp:GetEntryAt(i)
-      if e and e.itemKey and C_Item.GetItemNameByID(e.itemKey.itemID) == name then found = true end
-    end
-    check(found, "Shopping results lack the clicked item")
+    check(shop.DataProvider and shop.DataProvider:GetCount() > 0, "Shopping search found nothing")
+    if check(resultsHave(name), "Shopping results lack the clicked item") then searched = name end
     check(realRun or hasText(textsUnder(shop), name), "Shopping results do not draw the item")
     check(not (win and win:IsShown()), "row click opened the ledger window")
   end
 end
 
--- ## shopping lists through Auctionator's API: shift-click, a tool tab's list button
+-- ## a background Crafts list push (a data change, 2 s later) while the AH is open leaves that search alone:
+-- a new list would make Auctionator open and search it, so the push waits for the AH to close (checked at the end)
+local CS, H = A.CraftStock, A.History
+local craftsWaits = false
 local function listNamed(n)
   for _, l in ipairs(AUCTIONATOR_SHOPPING_LISTS or {}) do if l.name == n then return l end end
 end
+if searched then
+  -- (Auctionator's API has no list delete: its list manager drops it, as its Delete button does)
+  if listNamed(CS.LIST_NAME) then Auctionator.Shopping.ListManager:Delete(CS.LIST_NAME) end
+  if not A.Modules.On("crafts") or #CS.Compute(A.DB.Get(), time()).reagents == 0 then
+    say("  note: Crafts push check skipped: Crafts off or no craft reagents to buy")
+  else
+    local lc, shown = shop.ListsContainer, shop.ListsContainer:GetExpandedList() -- the row search's temporary list
+    CS.state.lastSig = nil
+    A.Data.Changed(); tickSeconds(CS.DEBOUNCE + 1)
+    checkNoErrors("background Crafts push")
+    check(not listNamed(CS.LIST_NAME), "background Crafts push created its list while the AH was open")
+    check(CS.state.last and CS.state.last.err == H.WAIT_AH, "background Crafts push did not wait for the AH to close")
+    check(lc:GetExpandedList() == shown, "background Crafts push opened another list on the Shopping tab")
+    check(resultsHave(searched), "background Crafts push replaced the Shopping search")
+    craftsWaits = true
+  end
+end
+
+-- ## shopping lists through Auctionator's API: shift-click, a tool tab's list button
 if panel then
   if rowTab then click(rowTab, "ledger panel tab " .. tostring(rowTab.text)); tickSeconds(0.3) end
   local row = itemRow()
@@ -310,6 +335,14 @@ end
 PG.data.fireScan(); tickSeconds(3)
 checkNoErrors("scan")
 check(A.Prices and A.Prices.state.passes > scanPasses, "Auctionator scan did not run the ledger's price recorder")
+
+-- ## the Crafts push that waited lands once the AH closes
+if craftsWaits then
+  PG.setMode("standalone"); tickSeconds(CS.DEBOUNCE + 1)
+  checkNoErrors("Crafts push after the AH closed")
+  local l = listNamed(CS.LIST_NAME)
+  check(l and #l.items >= 1, "Crafts push did not land after the AH closed")
+end
 
 -- ## Lua 5.4: the browser runs wasmoon (Lua 5.4); a 5.1 run reruns this file under a 5.4 interpreter ($LUA54, lua5.4,
 -- or lua when it is 5.4). Lua 5.5 is no stand-in: it rejects assigning to a for-loop variable, which 5.4 allows.
