@@ -341,3 +341,15 @@ function U.CoinsShort(copper)
   end
   return (neg and "-" or "") .. out
 end
+
+-- CoinsShort for narrow columns: from 100,000g on, thousands and millions of gold ("123k", "1.2M", "12M").
+function U.CoinsCompact(copper)
+  copper = math.floor(copper or 0)
+  local g = math.floor(math.abs(copper) / 10000)
+  if g < 100000 then return U.CoinsShort(copper) end
+  local out
+  if g >= 10000000 then out = math.floor(g / 1000000) .. "M"
+  elseif g >= 1000000 then out = string.format("%.1fM", math.floor(g / 100000) / 10)
+  else out = math.floor(g / 1000) .. "k" end
+  return (copper < 0 and "-" or "") .. out .. ICON:format("Gold")
+end

@@ -103,8 +103,8 @@ function R.Worth(force)
   if not force and now - R.state.lastWorthT < R.WORTH_EVERY then return end
   R.state.lastWorthT = now
   local db, char = A.DB.Get(), A.Util.Char()
-  local value = A.Inventory.Value(db, char, priceOf, now)
-  A.Inventory.RecordWorth(db, char, value, now)
+  local value, _, parts = A.Inventory.Value(db, char, priceOf, now)
+  A.Inventory.RecordWorth(db, char, value, now, parts)
 end
 
 function R.ScanBags()
