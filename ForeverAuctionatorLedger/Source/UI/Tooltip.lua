@@ -419,14 +419,14 @@ function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
   return true
 end
 
--- Rows for the last sold / last bought lines: { text = "Last sold 2h", price = unit copper }, sold first.
+-- Rows for the last sold / last bought lines: { text = "Last sold <grey>2h</grey>", price = unit copper }, sold first.
 -- last = ItemStats.LastTrades result or nil.
 function T.LastTradeLines(last, now)
   local out = {}
   if not last then return out end
   local function add(word, t, price)
     if not t then return end
-    out[#out + 1] = { text = word .. " " .. ago(now, t), price = price }
+    out[#out + 1] = { text = word .. " " .. C_GREY .. ago(now, t) .. C_END, price = price }
   end
   add("Last sold", last.soldT, last.soldUnit)
   add("Last bought", last.boughtT, last.boughtUnit)
@@ -471,8 +471,8 @@ local function priceText(copper)
   return fmt and fmt(copper) or U.Coins(copper, true)
 end
 
--- Last sold / last bought, once per tooltip. The left text keeps AddDoubleLine's default colour, which is
--- what Auctionator's own lines use; the price is white like theirs. Returns true when a line was added.
+-- Last sold / last bought, once per tooltip. The label keeps AddDoubleLine's default colour, which is
+-- what Auctionator's own lines use, and the age is grey; the price is white like theirs. Returns true when a line was added.
 local function addLastTrades(tooltip, item, cfg)
   if lastDone[tooltip] or not cfg.lastTrades then return false end
   lastDone[tooltip] = true
