@@ -3662,12 +3662,41 @@ do
           local _, bb, _, bh = panel.toolBar:GetRect()
           check(rb >= bb + bh - 0.5, where .. ": the rows run under the buttons")
         end
+        local L = panel.listBtn.listName
+        check(L and L ~= "", where .. ": the list button names no list")
+        -- shift-click on a tool row without its own entry (an unfunded or craft step, a use-then-vendor row) adds nothing:
+        -- no name-only entry without a max price
+        for _, row in ipairs(panel.rows) do
+          local e = row:IsShown() and row.e
+          if e and not (e.spec or e.specs) then
+            local before = PG.data.shoppingLists[L] and #PG.data.shoppingLists[L] or 0
+            local oldShift = IsShiftKeyDown
+            IsShiftKeyDown = function() return true end
+            click(row, where .. " row without a list entry, shift")
+            IsShiftKeyDown = oldShift
+            check((PG.data.shoppingLists[L] and #PG.data.shoppingLists[L] or 0) == before, where .. ": shift-click listed a row without a max price")
+            break
+          end
+        end
         if panel.listBtn:IsEnabled() then
+          -- an existing one-entry list: a panel-only list is replaced; a list shared with the window is updated in place,
+          -- and what cannot fit (no DeleteShoppingList) is reported, not counted
+          PG.data.shoppingLists[L] = { api.ConvertToSearchString("test", { searchString = "Stale Seed", isExact = true }) }
           printed = {}
           click(panel.listBtn, where .. " Shopping list")
           local msg = printed[1] or ""
-          check(msg:find("on the Auctionator shopping list", 1, true) or msg:find("nothing to put", 1, true), where .. ": list button said " .. msg)
-          if msg:find("on the Auctionator shopping list", 1, true) then listed = listed + 1 end
+          local got = PG.data.shoppingLists[L]
+          local said = tonumber(msg:match("^(%d+) items? on the Auctionator shopping list"))
+          check(said or msg:find("nothing to put", 1, true), where .. ": list button said " .. msg)
+          if said then
+            listed = listed + 1
+            check(#got == said, string.format("%s: said %d items, the list has %d", where, said, #got))
+            local stale = false
+            for _, s in ipairs(got) do if s:find("Stale Seed", 1, true) then stale = true end end
+            local replaced = m[1] == "plan" or m[1] == "snipe" or m[1] == "crafts"
+            check(not (replaced and stale), where .. ": the panel-only list kept an old entry")
+            check(replaced or #got > 1 or not stale, where .. ": the shared list kept the old entry")
+          end
         end
       end
     end
