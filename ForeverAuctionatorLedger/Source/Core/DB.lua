@@ -131,6 +131,7 @@ function DB.MigrateSettings(s)
   end
   if s.goldTab == nil and s.dealsMode == "crafts" then s.goldTab = "crafts" end
   if s.goldTab == "bags" then s.goldTab = nil end -- Bags is a page of its own now, not a Goldmaking tool
+  if s.goblinomics == true then s.goblinHintSeen = true end -- already in Goblinomics: no first-run pointer (Mode.Used)
   s.dealsMode, s.flipMargin = nil, nil
   s.planMinutes = nil -- Plan has no minutes cap any more
   if s.planHorizon ~= "week" then s.planHorizon = nil end

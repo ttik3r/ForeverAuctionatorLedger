@@ -213,6 +213,18 @@ return function(A, eq, fresh, NOW)
   fresh()
   AHLEDGER_DB.settings.settingsGoblinTab = "sniper"
   eq(Mode.Used(), true, "a Goblinomics settings tab counts as used")
+  -- a save already in Goblinomics from before the flag: login marks it used, so neither turning it off nor Reset
+  -- settings (which clears goblinomics without Mode.Set) shows the pointer
+  for _, path in ipairs({ "off", "reset" }) do
+    fresh()
+    AHLEDGER_DB.settings.goblinomics, AHLEDGER_DB.settings.goblinHintSeen = true, nil
+    DB.Init()
+    eq(AHLEDGER_DB.settings.goblinHintSeen, true, "login in Goblinomics marks it used (" .. path .. ")")
+    if path == "off" then Mode.Set(false) else A.Settings.Reset(AHLEDGER_DB.settings) end
+    eq(Mode.Pro() == false and Mode.Used(), true, "still used after " .. path)
+  end
+  local migrated = loadV1({}, { sniper = { { itemID = 100, mode = "pct", pct = 0.7 } } })
+  eq(migrated.settings.goblinomics == true and migrated.settings.goblinHintSeen, true, "a v1 Goldmaking save migrates into Goblinomics, used")
 
   -- slash: /ahl pro
   fresh()
