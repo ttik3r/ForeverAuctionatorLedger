@@ -137,6 +137,9 @@ function Region:GetPoint(i)
   return p.point, p.rel or self._parent or UIParent, p.rp, p.x, p.y
 end
 function Region:GetNumPoints() return #self._points end
+function Region:GetPointByName(point)
+  for i, p in ipairs(self._points) do if p.point == point then return self:GetPoint(i) end end
+end
 function Region:ClearPoint(point)
   for i, p in ipairs(self._points) do if p.point == point then table.remove(self._points, i); break end end
   PG.touchLayout()
@@ -360,7 +363,12 @@ local typeToClass = { Frame = "Frame", Button = "Button", CheckButton = "Button"
   ScrollFrame = "ScrollFrame", EventFrame = "EventFrame", DropdownButton = "DropdownButton",
   GameTooltip = "Tooltip", Slider = "Frame", StatusBar = "Frame", Cooldown = "Frame", Model = "Frame",
   MessageFrame = "Frame", SimpleHTML = "Frame", ColorSelect = "Frame" }
+PG.typeToClass = typeToClass
+local typeByLower = {} -- frame types are case-insensitive: CreateFrame("FRAME")
+for t in pairs(typeToClass) do typeByLower[t:lower()] = t end
+function PG.frameType(ftype) return type(ftype) == "string" and typeByLower[ftype:lower()] or nil end
 function PG.newFrame(ftype, name, parent)
+  ftype = PG.frameType(ftype) or ftype
   local cname = typeToClass[ftype]
   if not cname or not classes[cname] then error("CreateFrame: Unknown frame type '" .. tostring(ftype) .. "'", 3) end
   local f = newObj(classes[cname], ftype)
@@ -375,42 +383,37 @@ function PG.newFrame(ftype, name, parent)
   return f
 end
 
+-- Templates (inherited ones first) and, from XML, the frame's own node: see xml.lua.
 function CreateFrame(ftype, name, parent, template, id)
-  if type(parent) == "string" then parent = _G[parent] end
-  parent = parent or UIParent
-  local list = {}
-  if template and template ~= "" then
-    for t in template:gmatch("[^,%s]+") do
-      if not PG.templates[t] then
-        PG.warn("missing template: " .. t)
-        error("CreateFrame: Couldn't find inherited node \"" .. t .. "\"", 2)
-      end
-      list[#list + 1] = t
-    end
-  end
-  local f = PG.newFrame(ftype, name, parent)
-  if id then f._id = id end
-  PG.applyTemplates(f, list)
-  PG.touchLayout()
+  local f = PG.xml.createFrame(ftype, name, parent, template, nil, id)
   return f
 end
 
--- Applies templates (inherited ones first), then fires their OnLoad handlers.
-function PG.applyTemplates(f, list)
-  local loads, seen = {}, {}
+-- Applies a template chain: every template's pre step (mixins, KeyValues) first, then each one's body; own is the
+-- frame's own XML node, applied last.
+function PG.applyTemplates(f, list, own)
+  local chain, seen = {}, {}
   local function walk(names)
     for _, t in ipairs(names) do
       local tpl = PG.templates[t]
       if tpl and not seen[t] then
         seen[t] = true
         if tpl.inherits then walk(tpl.inherits) end
-        if tpl.apply then tpl.apply(f) end
-        if tpl.onload then loads[#loads + 1] = tpl.onload end
+        chain[#chain + 1] = tpl
       end
     end
   end
   walk(list)
-  for _, fn in ipairs(loads) do fn(f) end
+  if own then chain[#chain + 1] = own end
+  for _, tpl in ipairs(chain) do if tpl.pre then tpl.pre(f) end end
+  for _, tpl in ipairs(chain) do if tpl.apply then tpl.apply(f) end end
+end
+
+-- A new frame's OnLoad runs once its templates are applied, then OnShow when it is visible.
+function PG.finishFrame(f)
+  local s = f._scripts.OnLoad
+  if s then PG.safecall(s, f) end
+  if f._scripts.OnShow and visible(f) then PG.fire(f, "OnShow") end
 end
 
 -- ## UIParent and world

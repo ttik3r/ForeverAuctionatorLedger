@@ -10,8 +10,9 @@ const ctx = canvas.getContext('2d');
 const mctx = document.createElement('canvas').getContext('2d');
 const params = new URLSearchParams(location.search);
 // ?data=real: the player's own saves (playground/data/real/, git-ignored; scripts/fetch-saves.sh) instead of generated data
+// ?addons=Auctionator: other add-ons run next to the ledger (playground/addons/, git-ignored links; scripts/link-addons.sh)
 const state = { seed: Number(localStorage.getItem('pg.seed')) || 1, mode: 'standalone', lua: null, fns: null, errors: 0, warns: 0,
-  wantReal: params.get('data') === 'real', real: false };
+  wantReal: params.get('data') === 'real', real: false, addons: params.get('addons') || '', running: '' };
 
 // ---------- text measuring (called from Lua) ----------
 function measure(s, size) { mctx.font = `${size}px ${FONT}`; return mctx.measureText(s).width; }
@@ -144,13 +145,27 @@ async function start() {
   lua.global.set('__measure', measure);
   try {
     await lua.doString(files.get('playground/wow/load.lua'));
+    // The add-ons' files: the Lua side walks their .toc and XML includes and names what it still lacks, until nothing new.
+    if (state.addons) {
+      $('status').textContent = 'Loading add-ons...';
+      const needs = lua.global.get('pg_addon_needs'), tried = new Set();
+      for (;;) {
+        const need = (needs(state.addons) || '').split('\n').filter((p) => p && !tried.has(p));
+        if (!need.length) break;
+        need.forEach((p) => tried.add(p));
+        await Promise.all(need.map(async (p) => files.set(p, await fetchText(p))));
+      }
+    }
     const g = (n) => lua.global.get(n);
     state.fns = { frame: g('pg_frame'), move: g('pg_mouse_move'), down: g('pg_mouse_down'), up: g('pg_mouse_up'), wheel: g('pg_wheel'),
       char: g('pg_char'), key: g('pg_key'), slash: g('pg_slash'), mode: g('pg_mode'), scan: g('pg_scan'), boot: g('pg_boot'), cursor: g('pg_cursor') };
-    state.fns.boot(state.seed, state.mode, params.get("skin") || undefined, state.real);
+    state.fns.boot(state.seed, state.mode, params.get("skin") || undefined, state.real, state.addons);
     const realError = lua.global.get('pg_real_error')();
     if (realError) { state.real = false; showDataSource(); notice(`Real data not loaded: ${realError}. Showing generated data.`); }
-    $('status').textContent = state.real ? 'Running (Lua 5.4, real data).' : `Running (Lua 5.4, seed ${state.seed}).`;
+    state.running = await lua.doString('local t = {} for n in pairs(PG.withAddon) do t[#t + 1] = n end table.sort(t) return table.concat(t, ", ")');
+    if (state.addons && !state.running) notice(`None of ${state.addons} is in playground/addons/. Run scripts/link-addons.sh to link it from your WoW install.`);
+    const extra = state.running ? ` + ${state.running}` : '';
+    $('status').textContent = state.real ? `Running (Lua 5.4, real data${extra}).` : `Running (Lua 5.4, seed ${state.seed}${extra}).`;
   } catch (e) {
     addError('Failed to start: ' + (e && e.message || e), e && e.stack);
     $('status').textContent = 'Startup failed, see errors.';
@@ -379,8 +394,10 @@ function pos(ev) {
 }
 const guard = (fn) => (...a) => { if (!state.fns) return; try { fn(...a); } catch (e) { addError('Input error: ' + (e && e.message || e), e && e.stack); } };
 canvas.addEventListener('mousemove', guard((e) => { const [x, y] = pos(e); state.fns.move(x, y); canvas.style.cursor = state.fns.cursor() === 'default' ? 'default' : state.fns.cursor(); }));
-canvas.addEventListener('mousedown', guard((e) => { canvas.focus(); const [x, y] = pos(e); state.fns.down(x, y, e.button === 2 ? 2 : 1); e.preventDefault(); }));
-window.addEventListener('mouseup', guard((e) => { const [x, y] = pos(e); state.fns.up(x, y, e.button === 2 ? 2 : 1); }));
+// Modifiers travel with the click (shift-click, ctrl-click; Cmd counts as Ctrl on a Mac).
+const mods = (e) => [e.shiftKey, e.ctrlKey || e.metaKey, e.altKey];
+canvas.addEventListener('mousedown', guard((e) => { canvas.focus(); const [x, y] = pos(e); state.fns.down(x, y, e.button === 2 ? 2 : 1, ...mods(e)); e.preventDefault(); }));
+window.addEventListener('mouseup', guard((e) => { const [x, y] = pos(e); state.fns.up(x, y, e.button === 2 ? 2 : 1, ...mods(e)); }));
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', guard((e) => { const [x, y] = pos(e); state.fns.wheel(x, y, e.deltaY < 0 ? 1 : -1); e.preventDefault(); }), { passive: false });
 canvas.addEventListener('keydown', guard((e) => {
@@ -394,6 +411,16 @@ $('reload').onclick = () => start();
 $('randomize').onclick = () => { state.seed = Math.floor(Math.random() * 1e6) + 1; localStorage.setItem('pg.seed', state.seed); start(); };
 $('scan').onclick = guard(() => state.fns.scan());
 document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', guard(() => { state.mode = r.value; if (r.checked) state.fns.mode(r.value); })));
+// Run the real Auctionator: kept in the URL (?addons=Auctionator) so a reload keeps it.
+const withAuctionator = $('withAuctionator');
+withAuctionator.checked = state.addons.split(',').includes('Auctionator');
+withAuctionator.onchange = () => {
+  const rest = state.addons.split(',').filter((n) => n && n !== 'Auctionator');
+  state.addons = (withAuctionator.checked ? ['Auctionator', ...rest] : rest).join(',');
+  if (state.addons) params.set('addons', state.addons); else params.delete('addons');
+  window.history.replaceState(null, '', '?' + params.toString());
+  start();
+};
 const slash = $('slash');
 const history = []; let hi = 0;
 function runSlash() { const t = slash.value.trim(); if (!t) return; history.push(t); hi = history.length; slash.value = ''; if (state.fns) guard(() => state.fns.slash(t))(); }

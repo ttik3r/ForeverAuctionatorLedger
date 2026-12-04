@@ -8,3 +8,6 @@ dist/
 
 # your own SavedVariables for the playground and scripts/real_smoke.lua (scripts/fetch-saves.sh): personal data, never commit
 /playground/data/real
+
+# other add-ons linked from a WoW install for the playground (scripts/link-addons.sh): third-party code, never commit
+/playground/addons
