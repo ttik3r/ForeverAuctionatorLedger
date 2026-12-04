@@ -116,7 +116,11 @@ function R.CaptureClassic()
         cd = left > 0
       end
       if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, id or name, name, left, time()) end
-      if rec and A.LevelUp.Capture(rec, { skillType = skillType }, skill, cd) then seen = seen + 1 end
+      if rec then
+        if type(rec.kb) ~= "table" then rec.kb = {} end
+        rec.kb[char] = true -- listed in this character's profession window: it knows the recipe
+        if A.LevelUp.Capture(rec, { skillType = skillType }, skill, cd) then seen = seen + 1 end
+      end
     end
   end
   return seen
@@ -146,7 +150,7 @@ function R.Scan()
     local last = math.min(i + R.BATCH - 1, #ids)
     for j = i, last do
       local rec, info = R.Read(ids[j], TS.GetRecipeSchematic, TS.GetRecipeInfo, prof)
-      if rec and A.Crafting.Add(db, ids[j], rec) then st.lastAdded = st.lastAdded + 1 end
+      if rec and A.Crafting.Add(db, ids[j], rec, char) then st.lastAdded = st.lastAdded + 1 end
       local stored = rec and db.recipes[ids[j]]
       if stored then
         local cdOn, left = R.Cooldown(ids[j])

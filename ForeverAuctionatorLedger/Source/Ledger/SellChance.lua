@@ -6,9 +6,12 @@
 --     failure), ran out (the full duration) or now (still open);
 --   S = units sold from those postings; a sale without a posting (imports, manual) counts nowhere.
 --   lambda0 = median S/H over the items with exposure (class median), else DEFAULT_RATE per day;
---   prior = PRIOR_DAYS days at lambda0, so shape alpha = S + PRIOR_DAYS x lambda0 (at least 0.5), rate
---   beta = H + PRIOR_DAYS, shrunk rate lambda = alpha / beta;
+--   prior = PRIOR_DAYS days at lambda0, worth at most PRIOR_SALES sales: a0 = min(PRIOR_DAYS x lambda0,
+--   PRIOR_SALES), b0 = a0 / lambda0 (PRIOR_DAYS when lambda0 is 0), so shape alpha = S + a0 (at least 0.5),
+--   rate beta = H + b0, shrunk rate lambda = alpha / beta;
 --   chance(T hours) = 1 - (beta / (beta + T/24)) ^ alpha.
+-- The cap keeps a fast-selling class (2 h postings that sell out give lambda0 of several units a day) from
+-- reading every item with little or no exposure of its own as a sure sale.
 -- A sample under SMALL_SAMPLE sold units uses the lower 80% bound of the rate (10th percentile of the
 -- gamma, Wilson-Hilferty approximation): chance = 1 - exp(-lambdaLow x T/24). Posting price tiers and
 -- the queue ahead of a listing are not modelled (the AH scan data they need is not recorded).
@@ -20,6 +23,7 @@ A.SellChance = SC
 
 SC.WINDOW_DAYS = 30
 SC.PRIOR_DAYS = 4
+SC.PRIOR_SALES = 1         -- the most sales the prior may stand for
 SC.DEFAULT_RATE = 0.25      -- units per unit-day when no item has exposure yet
 SC.TARGET_HOURS = 48        -- the chance asked for: sells within this long
 SC.SMALL_SAMPLE = 10
@@ -139,8 +143,9 @@ end
 -- { chance (the lower bound under SMALL_SAMPLE sold), point, lambda, lambdaLow, small }.
 function SC.FromCounts(S, H, lambda0, hours)
   local T = (hours or SC.TARGET_HOURS) / 24
-  local alpha = math.max(0.5, S + SC.PRIOR_DAYS * lambda0)
-  local beta = H + SC.PRIOR_DAYS
+  local a0 = math.min(SC.PRIOR_DAYS * lambda0, SC.PRIOR_SALES)
+  local alpha = math.max(0.5, S + a0)
+  local beta = H + (lambda0 > 0 and a0 / lambda0 or SC.PRIOR_DAYS)
   local point = 1 - (beta / (beta + T)) ^ alpha
   local lambdaLow = gammaLow(alpha, beta)
   local small = S < SC.SMALL_SAMPLE
