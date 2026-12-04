@@ -1404,6 +1404,17 @@ do
   check(dp.clist.frame:IsShown() and not dp.list.frame:IsShown(), "crafts list should replace the restock list")
   check(#dp.rows > 0, "crafts mode has no rows from the dummy recipes")
   check(visibleTexts():find("MATERIALS", 1, true) and visibleTexts():find("MAKE", 1, true), "crafts headers not drawn")
+  -- Min profit hides recipes under it; off brings every row back (losses too)
+  do
+    local before, st, below = #dp.rows, A.DB.Get().settings, 0
+    for _, r in ipairs(dp.rows) do if r.profit < 100 then below = below + 1 end end
+    check(dp.minProfitButton:IsShown(), "Min profit button not shown in Crafts mode")
+    st.craftMinProfit = 100; dp:Refresh(); checkNoErrors("crafts min profit")
+    check(#dp.rows == before - below, "Min profit 1s should hide exactly the recipes under 1s")
+    check(dp.minProfitButton:GetText():find("Min profit", 1, true), "Min profit button label")
+    st.craftMinProfit = nil; dp:Refresh()
+    check(#dp.rows == before, "Min profit off should bring every recipe back")
+  end
   local crow = rowWhere(function(d) return d.recipe ~= nil end)
   if crow then
     -- a row opens its cost/profit detail over the list (AHL-89); Back returns, Open in Market goes to Market
@@ -1434,6 +1445,7 @@ do
   A.DB.Get().settings.restockBelow = nil
   click(visibleButton("Restock"), "Restock mode (after crafts)")
   check(A.DB.Get().settings.goldTab == "restock" and dp.list.frame:IsShown() and not dp.clist.frame:IsShown(), "restock list should come back")
+  check(not dp.minProfitButton:IsShown(), "Min profit button should hide outside Crafts")
 end
 
 -- Craft detail (AHL-89) at text 15 (+3) in 820x470, Stone and Terminal: no overlaps or overflow, also with a missing
