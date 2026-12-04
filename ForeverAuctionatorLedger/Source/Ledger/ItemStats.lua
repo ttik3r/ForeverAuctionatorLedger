@@ -10,7 +10,7 @@ A.ItemStats = IS
 
 IS.TTL = 5 -- seconds a cached result stays valid
 IS.MIN_POINTS = 2 -- history points needed for a trend
-IS.PERIODS = { { key = "7d", label = "7d" }, { key = "30d", label = "30d" }, { key = "all", label = "All" } }
+IS.PERIODS = { { key = "1d", label = "1d" }, { key = "7d", label = "7d" }, { key = "30d", label = "30d" }, { key = "all", label = "All" } }
 
 function IS.StartT(period, now) return M.StartT(period, now) end
 
