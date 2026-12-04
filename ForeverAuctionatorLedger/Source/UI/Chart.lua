@@ -43,6 +43,24 @@ local function newPool(create)
   return pool
 end
 
+-- Vertical positions for tags that are placed at ys (in any order): none closer than gap to the one above.
+-- The lowest tag stays above hi; the others move up for it. Returns the new ys in the order given.
+local function spreadTags(ys, gap, hi)
+  local order = {}
+  for i = 1, #ys do order[i] = i end
+  table.sort(order, function(a, b) if ys[a] ~= ys[b] then return ys[a] < ys[b] end return a < b end)
+  local out = {}
+  for i, k in ipairs(order) do
+    out[k] = i > 1 and math.max(ys[k], out[order[i - 1]] + gap) or ys[k]
+  end
+  for i = #order, 1, -1 do
+    local k = order[i]
+    local limit = i == #order and hi or out[order[i + 1]] - gap
+    if out[k] > limit then out[k] = limit end
+  end
+  return out
+end
+
 function C.Create(parent, opts)
   local chart = { spec = {} }
   local f = CreateFrame("Frame", nil, parent)
@@ -57,6 +75,7 @@ function C.Create(parent, opts)
   end
   local canvas = CreateFrame("Frame", nil, f)
   canvas:SetAllPoints(f)
+  chart.canvas = canvas
   canvas:SetFrameLevel((panel or f):GetFrameLevel() + 1)
   chart.panel = panel
 
@@ -184,13 +203,16 @@ function C.Create(parent, opts)
         v = math.max(price.ymin, math.min(price.ymax, v))
         return TM + (price.ymax - v) / range * priceH
       end
+      -- The tags on the right axis keep one text line apart; the dashed lines stay at their values.
       local refYs = {}
       for _, r in ipairs(price.refs or {}) do refYs[#refYs + 1] = yOf(r.v) end
+      local _, labelSize = UI.Skin.Fonts.label:GetFont()
+      local tagYs = spreadTags(refYs, math.ceil(labelSize or 11) + 2, TM + priceH)
       for _, tv in ipairs(price.ticks or {}) do
         local y = yOf(tv)
         rect(grid, LM, y, plotW, 1, GRID, GRID[4])
         local clash = false -- a reference tag sits on the same spot of the right axis
-        for _, ry in ipairs(refYs) do if math.abs(ry - y) < 11 then clash = true end end
+        for _, ry in ipairs(tagYs) do if math.abs(ry - y) < 11 then clash = true end end
         if not clash then label((price.format or tostring)(tv), LM + plotW + 4, y, "LEFT", rm - 6) end
       end
       local function token(key) return SK[key] or GOLD end
@@ -257,14 +279,14 @@ function C.Create(parent, opts)
         end
       end
       -- Reference lines: dashes across the plot and a coloured tag on the right axis.
-      for _, r in ipairs(price.refs or {}) do
+      for i, r in ipairs(price.refs or {}) do
         local y, col = yOf(r.v), token(r.key)
         local x = LM
         while x < LM + plotW do
           rect(grid, x, y, math.min(6, LM + plotW - x), 1, col, 0.8)
           x = x + 10
         end
-        label(r.label .. " " .. (price.format or tostring)(r.v), LM + plotW + 4, y, "LEFT", rm - 6, col)
+        label(r.label .. " " .. (price.format or tostring)(r.v), LM + plotW + 4, tagYs[i], "LEFT", rm - 6, col)
       end
       -- Phase markers: a dashed vertical line at the start of the day, labelled at the top.
       for _, v in ipairs(price.vlines or {}) do
