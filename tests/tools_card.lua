@@ -69,6 +69,9 @@ return function(A, eq, fresh, NOW)
   -- Sniper with no scan
   m = byKey(TC.Lines(db, NOW, ctxFor({ key = 3, sniper = function() return { scanned = false, rows = {} } end })))
   eq(m.sniper.text, "No scan yet", "Sniper without a scan says so"); eq(m.sniper.value, nil, "and has no number")
+  m = byKey(TC.Lines(db, NOW, ctxFor({ key = 31, sniper = function() return { scanned = false, rows = {}, picks = 7, pickBest = 25000.6 } end })))
+  eq(m.sniper.text, "7 deals recommended", "before a scan the Sniper line counts the recommendations")
+  eq(m.sniper.value, 25000, "and shows the best one's profit per unit"); eq(m.sniper.target.tool, "snipe", "it opens the Sniper")
   m = byKey(TC.Lines(db, NOW, ctxFor({ key = 4, sniper = function() return { scanned = true, rows = { { inBudget = false } } } end })))
   eq(m.sniper, nil, "a scan with no buys has nothing to say")
 

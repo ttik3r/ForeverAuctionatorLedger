@@ -49,6 +49,7 @@ SE.DEFAULT_SECTION = "display"
 -- Sub-tabs of the Goblinomics section, in order; the chosen one is settings.settingsGoblinTab.
 SE.GOBLIN_TABS = {
   { key = "sniper", label = "Sniper" },
+  { key = "picks", label = "Recommended" },
   { key = "crafts", label = "Crafts" },
   { key = "vendor", label = "Vendor & Selling" },
 }
