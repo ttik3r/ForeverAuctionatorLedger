@@ -215,9 +215,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         if not o then return end
         local title, lines
         if d[4] then title, lines = d[4](o) end
-        lines = lines or {}
-        lines[#lines + 1] = tint("Click for details", "dim")
-        tip(self, title or FULL[d[1]] or d[1], lines)
+        title = title or FULL[d[1]]
+        if not title then return end -- the label says it all: no tooltip
+        tip(self, title, lines)
       end)
       cell:SetScript("OnLeave", hideTip)
       cells[ci] = cell
@@ -462,6 +462,12 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local mkExplain = note(mk, 640)
   mkExplain:SetPoint("TOPLEFT", mkNote, "BOTTOMLEFT", 0, -10)
   mkExplain:SetText("Each sale and each expired or cancelled listing is compared with the market value on that day (your own recorded daily close). Sale rate = units sold / (units sold + units that failed to sell) in that price band.")
+  -- Undercut regret (PriceCurve.Regret): only with enough resolved postings on both sides.
+  local mkRegret = S.Text(mk, S.FONT, "LEFT", C.text)
+  mkRegret:SetWidth(640)
+  mkRegret:SetWordWrap(true)
+  mkRegret:SetPoint("TOPLEFT", mkExplain, "BOTTOMLEFT", 0, -12)
+  mk.regret = mkRegret
 
   function mk.Refresh()
     local d = data("VsMarket")
@@ -471,6 +477,16 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     else
       mkNote:SetText(tint(pctText(d.coverage or 0) .. " of sales", d.coverage and d.coverage >= 0.8 and "green" or "orange")
         .. " have a market value to compare with (" .. d.priced .. " of " .. (d.priced + d.unpriced) .. "). The rest are left out.")
+    end
+    local c = page.cache
+    if c.Regret == nil then c.Regret = A.PriceCurve.Regret(args()) end
+    local r = c.Regret
+    if r.enough then
+      mkRegret:SetText(string.format("Undercut regret: posting under the market price at post time sold %s vs %s at or above. You gave up ~%s in price for %s that would likely have sold anyway.",
+        tint(pctText(r.under.sellThrough or 0), "gold"), tint(pctText(r.above.sellThrough or 0), "gold"),
+        tint(U.CoinsShort(r.givenUp), r.givenUp > 0 and "red" or "dim"), plural(r.likely, "sale", "sales")))
+    else
+      mkRegret:SetText("")
     end
   end
 
@@ -741,6 +757,119 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     flWorst:SetRows(rows(sm.worst))
   end
 
+  -- ## Crafts -------------------------------------------------------------------------------------------
+  -- Crafts made vs sold and held, realised profit and profit per craft hour (Ledger/CraftLoop.lua).
+  local cf = section("crafts")
+  local function craftData()
+    local c = page.cache
+    if c.Crafts == nil then
+      local db, range, char, now, extra = args()
+      c.Crafts = A.CraftLoop.Compute(db, range, char, now, extra)
+    end
+    return c.Crafts
+  end
+  local cfSummary = S.Text(cf, S.FONT, "LEFT")
+  cfSummary:SetWidth(640)
+  cfSummary:SetWordWrap(true)
+  cfSummary:SetPoint("TOPLEFT", cf, "TOPLEFT", 2, 0)
+  cfSummary:SetJustifyV("TOP")
+  cfSummary:SetHeight(60)
+  H.subheading(cf, "By crafted item", 0, -68)
+  local function cfOpen(d) if d.itemID then UI.OpenItem(d.itemID) end end
+  local cfList = UI.CreateList(cf, {
+    { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
+    { key = "made", title = "Made", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.made) end },
+    { key = "sold", title = "Sold", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.sold) end },
+    { key = "held", title = "Held", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.held) end },
+    { key = "profit", title = "Profit", width = 90, align = "RIGHT", nosort = true, text = function(r) return r.profit and S.Signed(r.profit) or "-" end },
+    { key = "perHour", title = "Per hour", width = 80, align = "RIGHT", nosort = true, text = function(r) return r.perHour and S.Signed(r.perHour) or "-" end },
+  }, { sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = "No crafts in this range" })
+  cfList.frame:SetPoint("TOPLEFT", cf, "TOPLEFT", 0, -92)
+  cf.list = cfList
+
+  -- Craft stocks (AHL-66, Ledger/CraftStock.lua): targets, stock, missing, profit per craft, on the list or why not.
+  -- Not range bound: stock is what you hold now.
+  local stBox = CreateFrame("Frame", nil, cf)
+  stBox:SetPoint("BOTTOMLEFT", cf, "BOTTOMLEFT", 0, 40)
+  stBox:SetPoint("BOTTOMRIGHT", cf, "BOTTOMRIGHT", 0, 40)
+  H.subheading(stBox, "Craft stocks", 0, 0)
+  local stPush = S.Button(stBox, "Update list", 90, nil, function() A.CraftStock.SlashList("") end)
+  stPush:SetPoint("TOPRIGHT", stBox, "TOPRIGHT", 0, 2)
+  local stInfo = S.Text(stBox, S.FONT_SMALL, "LEFT", C.dim)
+  stInfo:SetPoint("LEFT", stBox, "TOPLEFT", 100, -8)
+  stInfo:SetPoint("RIGHT", stPush, "LEFT", -8, 0)
+  if stInfo.SetWordWrap then stInfo:SetWordWrap(false) end
+  local function stockData()
+    local c = page.cache
+    if c.CraftStock == nil then c.CraftStock = A.CraftStock.Compute(A.DB.Get(), time()) end
+    return c.CraftStock
+  end
+  local stList = UI.CreateList(stBox, {
+    { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
+    { key = "keep", title = "Keep", width = 48, align = "RIGHT", nosort = true, text = function(r) return r.keep and tostring(r.keep) or "-" end },
+    { key = "stock", title = "Stock", width = 52, align = "RIGHT", nosort = true, text = function(r) return tostring(r.stock) end },
+    { key = "missing", title = "Missing", width = 56, align = "RIGHT", nosort = true, text = function(r) return tostring(r.missing) end },
+    { key = "profit", title = "Per craft", width = 80, align = "RIGHT", nosort = true,
+      text = function(r) return r.profit and S.Signed(r.profit) or "-" end },
+    { key = "status", title = "On list", width = 150, nosort = true, text = function(r) return r.status end },
+  }, { sortKey = "none", rowH = 24, onItemOpen = cfOpen, onClick = cfOpen,
+    emptyText = "No targets: use /ahl keep <item> <n>",
+    onTooltip = function(r, t)
+      t:AddLine(" ")
+      t:AddDoubleLine("Stock", r.held .. " held, " .. r.listed .. " on the AH", 0.75, 0.75, 0.75, 1, 1, 1)
+      if r.crafts > 0 then t:AddDoubleLine("Crafts to refill", tostring(r.crafts), 0.75, 0.75, 0.75, 1, 1, 1) end
+      if r.extra > 0 then t:AddDoubleLine("Extra crafts asked for", tostring(r.extra), 0.75, 0.75, 0.75, 1, 1, 1) end
+      t:AddDoubleLine("Profit per craft", r.profit and ((r.source == "realised" and "realised from your sales" or "market after the cut - reagents")) or "unknown", 0.75, 0.75, 0.75, 1, 1, 1)
+    end })
+  stList.frame:SetPoint("TOPLEFT", stBox, "TOPLEFT", 0, -24)
+  stList.frame:SetPoint("TOPRIGHT", stBox, "TOPRIGHT", 0, -24)
+  cf.stockList = stList
+  local function cfPlace()
+    local h = stList.headerH + 4 * stList.rowH + 6 -- four whole rows at the theme's heights (Skin.RowH), the rest scrolls
+    stList.frame:SetHeight(h)
+    stBox:SetHeight(h + 24)
+    cfList.frame:SetPoint("BOTTOMRIGHT", stBox, "TOPRIGHT", 0, 10)
+  end
+  cfPlace()
+  S.OnRelayout(cfPlace)
+  local cfNote = note(cf, 640)
+  cfNote:SetPoint("BOTTOMLEFT", cf, "BOTTOMLEFT", 2, 0)
+  cfNote:SetText("Sold = units of the item sold after its first craft; held = bags, bank, mail and open auctions of every character. Profit = sales minus the AH cut minus the reagent cost of the crafted units (sold units beyond what you crafted are not counted). Per hour = profit over the time spent crafting: crafts less than 10 minutes apart form one session of last craft - first craft + 1 minute.")
+  local function stockRefresh()
+    local d = stockData()
+    local rows, onList = {}, 0
+    for i, r in ipairs(d.rows) do
+      local status = A.CraftStock.Status(r)
+      if r.onList then onList = onList + 1 end
+      rows[i] = { itemName = r.name, itemID = r.itemID, keep = r.keep, stock = r.stock, held = r.held, listed = r.listed,
+        missing = r.missing, crafts = r.crafts, extra = r.extra, profit = r.profit, source = r.source, status = status }
+    end
+    stList:SetRows(rows)
+    stInfo:SetText(#rows > 0 and (plural(onList, "item", "items") .. " on \"" .. A.CraftStock.LIST_NAME .. "\", "
+      .. plural(#d.reagents, "reagent", "reagents") .. " to buy") or "")
+  end
+  function cf.Refresh()
+    stockRefresh()
+    local d = craftData()
+    if #d.items == 0 then
+      cfSummary:SetText(tint("No crafts in this range. Crafts are recorded while a profession window is open.", "dim"))
+      cfList:SetRows({})
+      return
+    end
+    local lines = {}
+    lines[1] = "Made " .. tint(tostring(d.made), "text") .. "    Sold " .. tint(tostring(d.sold), "text") .. "    Held " .. tint(tostring(d.held), "text")
+    lines[2] = "Realised profit " .. S.Signed(d.profit) .. "    Per craft hour " .. (d.perHour and S.Signed(d.perHour) or tint("-", "dim"))
+    lines[3] = tint(plural(#d.sessions, "crafting session", "crafting sessions") .. ", " .. string.format("%.1f", d.hours) .. " h", "dim")
+    cfSummary:SetText(table.concat(lines, "\n"))
+    local rows = {}
+    for i, r in ipairs(d.items) do
+      local name = GetItemInfo and GetItemInfo(r.itemID)
+      rows[i] = { itemName = name or ("item " .. r.itemID), itemID = r.itemID, made = r.made, sold = r.sold, held = r.held,
+        profit = r.profit, perHour = r.perHour }
+    end
+    cfList:SetRows(rows)
+  end
+
   -- ## Blackwater ----------------------------------------------------------------------------------------
   -- Per-AH profit, the Blackwater premium and the best buy-and-resell candidates both ways (Ledger/Blackwater.lua).
   local bw = section("blackwater")
@@ -861,6 +990,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       local sm = flipData().summary
       if sm.count == 0 then return "-", "dim" end
       return (sm.profit > 0 and "+" or "") .. U.CoinsShort(sm.profit), sm.profit > 0 and "green" or sm.profit < 0 and "red" or "muted"
+    elseif key == "crafts" then
+      local d = craftData()
+      if #d.items == 0 then return "-", "dim" end
+      return d.perHour and ((d.perHour > 0 and "+" or "") .. U.CoinsShort(d.perHour) .. "/h") or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
     elseif key == "market" or key == "categories" then return "", "dim" end
   end
 
@@ -874,7 +1007,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     elseif key == "fees" then return o and o.feesPct and (pctText(o.feesPct, 1) .. " of gross") or ""
     elseif key == "categories" then return o and plural(o.distinctItems, "item", "items") or ""
     elseif key == "perday" then return o and plural(o.distinctItems, "item", "items") .. " ranked" or ""
-    elseif key == "flips" then return plural(flipData().summary.count, "flip", "flips") end
+    elseif key == "flips" then return plural(flipData().summary.count, "flip", "flips")
+    elseif key == "crafts" then return plural(craftData().made, "unit", "units") .. " crafted" end
     return nil
   end
 end

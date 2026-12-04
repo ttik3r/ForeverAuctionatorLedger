@@ -120,7 +120,8 @@ return function(A, eq, fresh, NOW)
   -- ## Watch preset
   fresh()
   db = A.DB.Get(); st = db.settings
-  st.watchlist = { "5" }
-  eq(P.Watch(st, db, NOW), 15, "15 added"); eq(#st.watchlist, 16, "watchlist grown"); eq(st.watchlist[1], "5", "existing pin kept")
-  eq(P.Watch(st, db, NOW), 0, "idempotent"); eq(#st.watchlist, 16, "no duplicates")
+  st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "5" } } }
+  local W = A.Market.WatchItems
+  eq(P.Watch(st, db, NOW), 15, "15 added"); eq(#W(st), 16, "watchlist grown"); eq(W(st)[1], "5", "existing pin kept")
+  eq(P.Watch(st, db, NOW), 0, "idempotent"); eq(#W(st), 16, "no duplicates")
 end

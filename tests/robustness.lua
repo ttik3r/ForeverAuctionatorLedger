@@ -126,11 +126,15 @@ return function(A, eq, fresh, NOW)
   eq(#A.DB.Get().other, 2, "second reconcile line"); eq(A.DB.Get().other[2].amount, 7, "second reconcile amount")
   GetMoney = realGetMoney
 
-  -- ADDON_ACTION_FORBIDDEN is logged for our addon only.
+  -- ADDON_ACTION_FORBIDDEN and ADDON_ACTION_BLOCKED are logged for our addon only.
   A.Util.ResetDebugLog()
   A.Events.Dispatch("ADDON_ACTION_FORBIDDEN", "SomeOtherAddon", "CastSpellByName()")
-  eq(#A.debugLog, 0, "other addon's forbidden action ignored")
+  A.Events.Dispatch("ADDON_ACTION_BLOCKED", "SomeOtherAddon", "CastSpellByName()")
+  eq(#A.debugLog, 0, "other addon's refused action ignored")
   A.Events.Dispatch("ADDON_ACTION_FORBIDDEN", A.name, "UseContainerItem()")
   eq(#A.debugLog, 1, "own forbidden action logged")
   eq(A.debugLog[1]:find("UseContainerItem", 1, true) ~= nil, true, "log names the function")
+  A.Events.Dispatch("ADDON_ACTION_BLOCKED", A.name, "UseContainerItem()")
+  eq(#A.debugLog, 2, "own blocked action logged apart from the forbidden one")
+  eq(A.debugLog[2]:find("ADDON_ACTION_BLOCKED: UseContainerItem", 1, true) ~= nil, true, "blocked log names event and function")
 end

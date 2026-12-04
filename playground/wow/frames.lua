@@ -81,11 +81,14 @@ for _, n in ipairs({ "SetClampedToScreen", "SetShadowOffset", "SetShadowColor", 
   "SetIndentedWordWrap", "SetSnapToPixelGrid", "SetTexelSnappingBias", "SetToplevel", "SetFlattensRenderLayers",
   "SetIgnoreParentAlpha", "SetIgnoreParentScale", "SetDontSavePosition", "SetUserPlaced", "SetResizable",
   "SetHitRectInsets", "SetClampRectInsets", "SetPropagateKeyboardInput", "EnableKeyboard",
-  "SetDesaturated", "SetHorizTile", "SetVertTile", "SetBlockingLoadsAllowed", "SetResizeBounds", "SetMinResize",
+  "SetHorizTile", "SetVertTile", "SetBlockingLoadsAllowed",
   "SetMaxResize", "SetFixedFrameStrata", "SetFixedFrameLevel", "SetClampRectInsets", "SetWindow", "SetMouseMotionEnabled",
   "SetMouseClickEnabled", "RegisterForClicksNoop", "SetHighlightFontObject_", "SetTextInsets" }) do
   Region[n] = noop
 end
+
+function Region:SetDesaturated(v) self._desat = v and true or nil; PG.touch() end
+function Region:IsDesaturated() return self._desat == true end
 
 function Region:SetParent(p)
   local old = self._parent
@@ -300,12 +303,25 @@ function Frame:SetClipsChildren(b) self._clip = b end
 function Frame:GetNumChildren() return #self._children end
 function Frame:GetChildren() return unpack(self._children) end
 function Frame:GetRegions() return unpack(self._regions) end
-function Frame:IsMouseOver() return PG.hover == self end
+function Frame:IsMouseOver()
+  local l, b, w, h = self:GetRect()
+  return l ~= nil and PG.mx ~= nil and PG.mx >= l and PG.mx <= l + w and PG.my >= b and PG.my <= b + h
+end
 function Frame:StartMoving()
   local l, b = rect(self)
   if l then PG.moving = { f = self, ox = PG.mx - l, oy = PG.my - b } end
 end
-function Frame:StopMovingOrSizing() PG.moving = nil end
+function Frame:StopMovingOrSizing() PG.moving, PG.sizing = nil, nil end
+-- Resizing: SetResizeBounds/SetMinResize keep the minimum; StartSizing("BOTTOMRIGHT") keeps the top-left corner where it
+-- is while the mouse moves (input.lua), clamped to the minimum.
+function Frame:SetResizeBounds(minW, minH, maxW, maxH) self._resize = { minW or 0, minH or 0, maxW, maxH } end
+function Frame:GetResizeBounds() local r = self._resize or {}; return r[1] or 0, r[2] or 0, r[3] or 0, r[4] or 0 end
+function Frame:SetMinResize(w, h) local r = self._resize or {}; self._resize = { w or 0, h or 0, r[3], r[4] } end
+function Frame:StartSizing()
+  local l, b, w, h = rect(self)
+  local from = PG.down or { x = PG.mx, y = PG.my } -- from a drag: measured from where the press started
+  if l then PG.sizing = { f = self, l = l, top = b + h, w = self:GetWidth(), h = self:GetHeight(), mx = from.x, my = from.y } end
+end
 function Frame:SetBackdrop() end
 function Frame:SetBackdropColor() end
 function Frame:SetBackdropBorderColor() end
@@ -456,7 +472,7 @@ function PG.layoutPass()
       if l and (f._lw ~= w or f._lh ~= h) then
         f._lw, f._lh = w, h
         changed = true
-        if f._scripts.OnSizeChanged or f._hooks.OnSizeChanged then PG.fire(f, "OnSizeChanged", w, h) end
+        if (f._scripts and f._scripts.OnSizeChanged) or (f._hooks and f._hooks.OnSizeChanged) then PG.fire(f, "OnSizeChanged", w, h) end
       end
     end
     if not changed then break end
