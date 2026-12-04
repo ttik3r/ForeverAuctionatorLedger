@@ -68,19 +68,24 @@ function C.Skill(db, char, prof)
 end
 
 -- Which recipes char can craft: fn(recipeID, rec) -> boolean. Known when rec.kb names char, or Mastercraft's
--- list of char's recipes in that profession has it. Without such a list, the profession decides: char's
--- professions from Mastercraft and our skill readings (db.profSkill); a recipe of a profession char does not
--- have is out. A recipe with no profession, or a char whose professions are unknown, stays in.
+-- list of char's recipes in that profession has it. Without such a list, a profession whose window char had
+-- scanned whole (db.profSkill[char][prof].kb, LevelUp.MarkScanned) trusts rec.kb: not named, not known. Else
+-- the profession decides: char's professions from Mastercraft and our skill readings (db.profSkill); a recipe
+-- of a profession char does not have is out. A recipe with no profession, or a char whose professions are
+-- unknown, stays in.
 function C.Knower(db, char)
   local mc = A.Mastercraft and A.Mastercraft.CharData(char)
   local profs, anyProf = {}, false
   for p in pairs(mc and mc.skills or {}) do profs[p], anyProf = true, true end
   local own = type(db.profSkill) == "table" and db.profSkill[char]
-  for p in pairs(type(own) == "table" and own or {}) do profs[p], anyProf = true, true end
+  own = type(own) == "table" and own or {}
+  for p in pairs(own) do profs[p], anyProf = true, true end
   return function(id, rec)
     if type(rec.kb) == "table" and rec.kb[char] then return true end
     local list = mc and rec.p and mc.known[rec.p]
     if list then return list[id] == true end
+    local scanned = rec.p and own[rec.p]
+    if type(scanned) == "table" and scanned.kb then return false end
     if anyProf and rec.p then return profs[rec.p] == true end
     return true
   end

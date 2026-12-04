@@ -90,17 +90,26 @@ local function fromSaved(name)
 end
 
 -- A saved "First Surname-Realm" key (gold or inventory records) for a client answer of first name plus the
--- surname as the realm: the key and its realm, or nil.
+-- surname as the realm: the key on this client's ruleset first, else the only such key on a real realm (not ""
+-- or "Unknown"). Returns the key and its realm, or nil.
 local function knownFull(name, surname)
   local db = AHLEDGER_DB
   if type(db) ~= "table" then return nil end
   local prefix = name .. " " .. surname .. "-"
+  local found, n = {}, 0
   for _, t in ipairs({ db.gold, db.inv }) do
     if type(t) == "table" then
       for k in pairs(t) do
-        if type(k) == "string" and #k > #prefix and k:sub(1, #prefix) == prefix then return k, k:sub(#prefix + 1) end
+        local r = type(k) == "string" and k:sub(1, #prefix) == prefix and k:sub(#prefix + 1)
+        if r and r ~= "" and r ~= "Unknown" and not found[r] then found[r], n = true, n + 1 end
       end
     end
+  end
+  local ruleset = U.Ruleset()
+  if found[ruleset] then return prefix .. ruleset, ruleset end
+  if n == 1 then
+    local r = next(found)
+    return prefix .. r, r
   end
 end
 
