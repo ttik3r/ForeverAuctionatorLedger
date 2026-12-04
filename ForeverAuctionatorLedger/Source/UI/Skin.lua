@@ -60,7 +60,9 @@ end
 -- row built 28 px tall elsewhere). Read through S.Compact; rows still go through S.RowH, which keeps them above the
 -- text height.
 S.COMPACT = { barH = 26, btnH = 22, gap = 3, rowH = 24 }
-S.RING_GOLD = { 1, 0.8, 0.45 } -- the portrait ring's tint while Goblinomics is on (S.GoblinSwitch)
+-- Goblinomics on: the switch's ring colour in every shape (S.GoblinSwitch). Goblin green, a different hue from the
+-- client's bronze ring art, so on and off never look alike (a gold tint landed on the art's own colour, AHL-136).
+S.GOBLIN_GREEN = { 0.55, 1, 0.33 }
 function S.Compact(key)
   local l = S.theme.compact
   local v = l and l[key]
@@ -1321,17 +1323,18 @@ end
 
 -- ## Goblinomics switch ---------------------------------------------------------
 -- The addon's logo and the Goblinomics switch: the goblin head, always in colour. A ring has no texture of its own (no
--- masks, no atlas), so a ring is drawn from CreateLine segments in theme colours. Three shapes:
---  * SetDiameter(d): a Button with the head inside a 1 px ring (dim off, C.gold on) - the plain bar and the nav.
+-- masks, no atlas), so a ring is drawn from CreateLine segments. On, every shape is S.GOBLIN_GREEN. Three shapes:
+--  * SetDiameter(d): a Button with the head inside a 1 px ring (dim off, green on) - the plain bar and the nav.
 --  * SetPortrait(pc, pt): the portrait medallion of a portrait skin. The head is a texture of the window's
 --    PortraitContainer (above the dark disc `pt`, below the frame's own ring art, which is the medallion's border),
---    sized and centred from `pt`. The Button is only the click/hover target over `pt` and holds the on-state light:
---    additive gold segments on the frame's ring, none while off.
+--    sized and centred from `pt`. The Button is only the click/hover target over `pt`. On: the frame's ring art
+--    turns green and additive green segments just outside it make a soft halo; none while off.
 --  * SetCorner(h): the flat chrome's corner medallion (CornerGeometry): an opaque disc in the title bar's colour with
---    the head on it and a 2 px ring (border colour off, C.gold on), centred so the window's top-left corner lies inside.
+--    the head on it and a 2 px ring (border colour off, green on), centred so the window's top-left corner lies inside.
 -- Hover brightens the head. The owner sets the state (SetChecked), the hover flag and the click/tooltip.
 local RING_SEGMENTS = 40
 local GOBLIN_FILL = 0.94 -- the head's size in the portrait hole, 1 = the hole's size (the ring overlaps the rim)
+local RING_OUTER = 1.22 -- the frame's ring art's outer radius over the hole's (measured on an in-game screenshot)
 local PORTRAIT_DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- the client's white portrait disc, tinted
 local CORNER_RING = 2 -- the flat corner medallion's ring width
 local CORNER_INSIDE = 4 -- disc left between the window's corner point and the flat medallion's ring
@@ -1374,12 +1377,11 @@ function S.GoblinSwitch(parent, diameter)
   b.btex:SetTexture(UI.GOBLIN)
   b.tex = b.btex -- the head being drawn (the portrait's own texture while docked in the medallion)
   local halo, core = newRing(b), newRing(b)
-  -- The frame's own ring art in the mode's colour. On: desaturated and tinted S.RING_GOLD, a warm gold with some blue in
-  -- it (pure `gold` has none, which turns the art's dark shading olive), with an additive copy of the art on top so the
-  -- ring reads bright. Off: the client's own colours.
+  -- The frame's own ring art in the mode's colour. On: desaturated and tinted S.GOBLIN_GREEN, with an additive copy of
+  -- the art on top so the ring reads bright. Off: the client's own colours.
   local function tintRing(t, on)
     if t.SetDesaturated then t:SetDesaturated(on and true or false) end
-    local g = S.RING_GOLD
+    local g = S.GOBLIN_GREEN
     if on then t:SetVertexColor(g[1], g[2], g[3], 1) else t:SetVertexColor(1, 1, 1, 1) end
     local glow = t.ahlGlow
     if on and not glow and t.GetParent then
@@ -1398,21 +1400,24 @@ function S.GoblinSwitch(parent, diameter)
     local on, hover = self.checked, self.hover
     local v = hover and 1 or 0.88
     self.tex:SetVertexColor(v, v, v)
+    local g = S.GOBLIN_GREEN
     if self.portrait then
-      local lines = on and not self.ring -- a client without the ring texture: light segments on the ring instead
-      halo.SetShown(lines); core.SetShown(lines)
-      if lines then
-        core.SetColor(C.gold, hover and 0.9 or 0.7)
-        halo.SetColor(C.gold, hover and 0.4 or 0.25)
+      halo.SetShown(on); core.SetShown(on)
+      if on and self.ring then -- the halo just outside the green ring art
+        core.SetColor(g, hover and 0.7 or 0.5)
+        halo.SetColor(g, hover and 0.3 or 0.2)
+      elseif on then -- a client without the ring texture: light segments on the ring instead
+        core.SetColor(g, hover and 0.9 or 0.7)
+        halo.SetColor(g, hover and 0.4 or 0.25)
       end
       if self.ring then tintRing(self.ring, on) end
     else
       halo.SetShown(false); core.SetShown(true)
       if self.corner then
-        core.SetColor(on and C.gold or (hover and C.dim or C.border), 1)
+        core.SetColor(on and g or (hover and C.dim or C.border), 1)
         self.disc:SetVertexColor(C.navBg[1], C.navBg[2], C.navBg[3], 1)
       else
-        core.SetColor(on and C.gold or (hover and C.muted or C.dim), 1)
+        core.SetColor(on and g or (hover and C.muted or C.dim), 1)
       end
     end
   end
@@ -1474,11 +1479,17 @@ function S.GoblinSwitch(parent, diameter)
     if self.disc then self.disc:Hide() end
     self.tex = self.ptex
     self:SetAllPoints(pt)
-    if not self.portrait or self.ringW ~= w then
-      self.ringW = w
-      local r = w / 2 + 1 -- on the frame's ring, just over the hole's edge
-      core.Layout(r, 3)
-      halo.Layout(r + 2.5, 3)
+    if not self.portrait or self.ringW ~= w or self.ringArt ~= (ring ~= nil) then
+      self.ringW, self.ringArt = w, ring ~= nil
+      if ring then -- outside the frame's ring art, a soft halo
+        local r = w / 2 * RING_OUTER
+        core.Layout(r + 0.5, 2)
+        halo.Layout(r + 3, 4)
+      else -- on the hole's edge, where the frame's ring would be
+        local r = w / 2 + 1
+        core.Layout(r, 3)
+        halo.Layout(r + 2.5, 3)
+      end
     end
     if self.ring and self.ring ~= ring then tintRing(self.ring, false) end
     self.portrait, self.corner, self.ring = true, false, ring

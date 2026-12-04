@@ -1616,18 +1616,17 @@ do
   dp:SetMode("restock"); checkNoErrors("vendor large text end")
 end
 
--- The goblin ring is lit only while Goblinomics is on: in the medallion the frame's own ring texture tinted the gold
--- token, elsewhere a visible ring segment in the gold token.
+-- The goblin ring is lit only while Goblinomics is on: in the medallion the frame's own ring texture tinted goblin
+-- green with a green halo outside it, elsewhere a visible ring segment in goblin green.
 local function ringLit(sw)
-  local gold = A.UI.Skin.C.gold
+  local green = A.UI.Skin.GOBLIN_GREEN
   if sw.portrait and sw.ring then
-    local rg = A.UI.Skin.RING_GOLD
     local r, g, b = sw.ring:GetVertexColor()
-    return r == rg[1] and g == rg[2] and b == rg[3] and sw.ring.ahlGlow ~= nil and sw.ring.ahlGlow:IsShown()
+    if not (r == green[1] and g == green[2] and b == green[3] and sw.ring.ahlGlow ~= nil and sw.ring.ahlGlow:IsShown()) then return false end
   end
   for _, r in ipairs(sw._regions) do
     local c = r._color
-    if r:GetObjectType() == "Line" and r:IsShown() and c and c[1] == gold[1] and c[2] == gold[2] and c[3] == gold[3] then return true end
+    if r:GetObjectType() == "Line" and r:IsShown() and c and c[1] == green[1] and c[2] == green[2] and c[3] == green[3] then return true end
   end
   return false
 end
@@ -3570,6 +3569,79 @@ do
       end
     end
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24); tickSeconds(0.3)
+  end
+
+  -- One-time pointer (AHL-137): shown in Ledger mode until Goblinomics was used, in the title bar right of the
+  -- medallion (portrait: past the ring art and its halo): it covers no nav tab (a click on each tab's top edge reaches
+  -- the tab), not the title text or plaque, and stays inside the window top and, flat, the title bar; its text is
+  -- unclipped. Each skin, both window sizes, normal and the largest text size. A click on it (or the medallion) turns
+  -- the mode on and it never comes back after turning the mode off (Reset to defaults: tests/modes.lua).
+  do
+    local s = A.UI.Settings()
+    local HINT = "<--- click me for Goblinomics mode"
+    local keep = { goldTab = s.goldTab, settingsGoblinTab = s.settingsGoblinTab }
+    local function fresh()
+      A.Mode.Set(false); s.goblinHintSeen, s.goldTab, s.settingsGoblinTab = nil, nil, nil; A.Mode.Notify(); tickSeconds(0.3)
+    end
+    local largest = 0
+    for _, t in ipairs(A.Settings.TEXT_SIZES) do largest = math.max(largest, t.offset) end
+    local function hits(x, y) PG.mouseMove(x, PG.SH - y); return PG.hover end
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      Sk.SetTheme(skin)
+      for _, size in ipairs({ { 960, 588 }, { 840, 498 } }) do
+        for _, text in ipairs({ 0, largest }) do
+          Sk.ApplyTextSize(text); win:SetSize(size[1], size[2]); fresh()
+          local where = string.format("hint %s %dx%d text %+d", skin, size[1], size[2], text)
+          local h = win.gobHint
+          check(visible(h) and h.text:GetText() == HINT, where .. ": not shown in Ledger mode before Goblinomics was used")
+          if visible(h) then
+            local hr, gr, cr = rect(h), rect(win.gob), rect(win.gear)
+            local edge = gr[3]
+            if win.gob.portrait and win.gob.ring then edge = (gr[1] + gr[3]) / 2 + (gr[3] - gr[1]) / 2 * 1.22 + 5 end -- ring art + halo
+            check(hr[1] >= edge and hr[3] < cr[1], string.format("%s: not between the medallion (%.0f) and the cog (%.0f): %.0f..%.0f", where, edge, cr[1], hr[1], hr[3]))
+            check(hr[4] <= win:GetTop(), where .. ": pokes above the window top")
+            local flat = win.flatChrome and win.flatChrome.bar:IsShown()
+            if flat then check(hr[2] >= win:GetTop() - Sk.Metric("titleH"), where .. ": taller than the flat title bar") end
+            check(h.text:GetStringWidth() <= h:GetWidth() - 10 and h.text:GetStringHeight() <= h:GetHeight(), where .. ": text clipped")
+            for _, set in ipairs({ win.view.tabs, win.view.tradeTabs or {} }) do
+              for k, tab in pairs(set) do
+                if visible(tab) then
+                  local tr = rect(tab)
+                  check(not overlaps(hr, tr), string.format("%s: covers the %s tab", where, k))
+                  local got = hits((tr[1] + tr[3]) / 2, tr[4] - 1)
+                  check(got == tab or (got and got:GetParent() == tab), string.format("%s: a click on the %s tab's top edge hits %s", where, k, tostring(got and (got:GetName() or got:GetObjectType()))))
+                end
+              end
+            end
+            local ts = win.titleFS
+            local tw = ts:GetText() ~= "" and ts:GetStringWidth() or 0
+            local host = win.plaque and win.plaque:IsShown() and win or win.TitleContainer or win
+            local tl = win.titleFlat and ts:GetLeft() or (host:GetLeft() + host:GetWidth() / 2 - tw / 2)
+            check(tw == 0 or tl >= hr[3], string.format("%s: the title (%.0f..%.0f) starts under the pointer (right edge %.0f)", where, tl, tl + tw, hr[3]))
+            if win.plaque and win.plaque:IsShown() then check(not overlaps(hr, rect(win.plaque)), where .. ": draws over the plaque") end
+            click(h, "Goblinomics hint")
+          end
+          tickSeconds(0.2)
+          check(A.Mode.Pro() and s.goblinHintSeen and not visible(win.gobHint), where .. ": a click should turn Goblinomics on and hide it")
+          A.Mode.Set(false); tickSeconds(0.2)
+          check(not visible(win.gobHint), where .. ": came back after Goblinomics was turned off")
+        end
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24)
+    fresh()
+    check(visible(win.gobHint), "hint: not shown again after its flag was cleared")
+    click(win.gob, "medallion with the hint up"); tickSeconds(0.2)
+    check(A.Mode.Pro() and s.goblinHintSeen and not visible(win.gobHint), "hint: the medallion click did not dismiss it")
+    fresh(); s.goldTab = "sniper"; A.Mode.Notify(); tickSeconds(0.2)
+    check(not visible(win.gobHint), "hint: shown to a player who has picked a Goldmaking tool")
+    -- already in Goblinomics from before the flag: the login migration marks it seen, the logo turns it off, no pointer
+    s.goldTab, s.goblinomics = nil, true; A.DB.MigrateSettings(s); A.Mode.Notify(); tickSeconds(0.2)
+    click(win.gob, "medallion, Goblinomics from an old save"); tickSeconds(0.3)
+    check(not A.Mode.Pro() and not visible(win.gobHint), "hint: shown after turning off Goblinomics carried over from an old save")
+    s.goldTab, s.settingsGoblinTab = keep.goldTab, keep.settingsGoblinTab
+    s.goblinHintSeen = true; A.Mode.Notify(); tickSeconds(0.3)
+    checkNoErrors("goblinomics hint")
   end
 
   -- Auction House panel: the header switch, no Bags tab and no advice in Ledger mode
