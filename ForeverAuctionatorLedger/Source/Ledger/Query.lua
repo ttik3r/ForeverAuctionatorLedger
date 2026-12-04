@@ -78,11 +78,25 @@ function Q.SetIgnored(settings, char, on)
   settings.ignoredChars[char] = on and true or nil
 end
 
--- extra (optional): { search = "text", house = "Realm-Faction", ah = "faction"|"blackwater", tagMatch = fn(record) } (Tags.Matcher).
+-- Realm part of a house key ("Normal-Alliance" -> "Normal"); nil for a missing or malformed key.
+function Q.RealmOf(house)
+  return type(house) == "string" and house:match("^(.*)%-%a+$") or nil
+end
+
+-- Faction part of a house key ("Normal-Alliance" -> "Alliance"); nil for a missing or malformed key.
+function Q.FactionOf(house)
+  return type(house) == "string" and house:match("%-(%a+)$") or nil
+end
+
+-- extra (optional): { search = "text", realm = ruleset (Util.Ruleset), ah = "faction"|"blackwater",
+-- faction = "Alliance"|"Horde", tagMatch = fn(record) } (Tags.Matcher). realm keeps records whose house is on that
+-- realm; records without a house stay (unknown). faction keeps records whose house is that faction's, so ah =
+-- "faction" with faction = "Horde" is the Horde auction house.
 local function matches(r, extra)
   if not extra then return true end
-  if extra.house and r.house ~= extra.house then return false end
+  if extra.realm and r.house and Q.RealmOf(r.house) ~= extra.realm then return false end
   if extra.ah and r.ah ~= extra.ah then return false end -- records without an ah are unknown: only "all" shows them
+  if extra.faction and Q.FactionOf(r.house) ~= extra.faction then return false end
   if extra.tagMatch and not extra.tagMatch(r) then return false end
   if extra.search and extra.search ~= "" then
     if not (r.itemName or ""):lower():find(extra.search:lower(), 1, true) then return false end
@@ -203,7 +217,7 @@ function Q.Scoped(db, char, now, extra)
   db = A.Archive.View(db, nil)
   -- No character, filter or ignored character: nothing to drop, so share the lists (read-only).
   local ig = ignoredSet()
-  if not char and not (ig and next(ig)) and (not extra or not (extra.house or extra.ah or extra.tagMatch
+  if not char and not (ig and next(ig)) and (not extra or not (extra.realm or extra.ah or extra.faction or extra.tagMatch
     or (extra.search and extra.search ~= ""))) then
     return { sales = db.sales or {}, purchases = db.purchases or {}, failures = db.failures or {},
       postings = Q.PostingList(db), candles = db.candles }
@@ -268,36 +282,38 @@ function Q.OpenPostings(db)
   end)
 end
 
--- Sorted list of auction houses (realm-faction) seen in any record.
-function Q.Houses(db)
-  db = A.Archive.View(db, nil)
-  local seen, out = {}, {}
-  for _, list in ipairs({ db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }) do
-    for _, r in ipairs(list) do
-      if r.house and not seen[r.house] then seen[r.house] = true; out[#out + 1] = r.house end
+-- The auction houses within reach, in menu order: the faction AH of each character on the realm ("Alliance",
+-- "Horde", told by the house of its records), or only that character's when char is given (an Alliance character
+-- never reaches the Horde AH), then "blackwater" (the neutral AH, open to everyone).
+function Q.AuctionHouses(db, realm, char)
+  return A.Data.Memo(db, "ahs|" .. tostring(realm) .. "|" .. tostring(char), function()
+    local v = A.Archive.View(db, nil)
+    local seen = {}
+    for _, list in ipairs({ v.sales or {}, v.purchases or {}, v.failures or {}, Q.PostingList(v) }) do
+      for _, r in ipairs(list) do
+        if r.house and (not char or r.char == char) and not (realm and Q.RealmOf(r.house) ~= realm) then
+          local f = Q.FactionOf(r.house)
+          if f then seen[f] = true end
+        end
+      end
     end
-  end
-  table.sort(out)
-  return out
+    local out = {}
+    for _, k in ipairs({ "Alliance", "Horde" }) do if seen[k] then out[#out + 1] = k end end
+    out[#out + 1] = "blackwater"
+    return out
+  end)
 end
 
--- Set of AH kinds ({ faction = true, blackwater = true }) tagged on any record.
-function Q.AHs(db)
-  db = A.Archive.View(db, nil)
-  local seen = {}
-  for _, list in ipairs({ db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }) do
-    for _, r in ipairs(list) do if r.ah then seen[r.ah] = true end end
-  end
-  return seen
-end
-
--- Sorted list of characters seen in any record.
-function Q.Chars(db)
+-- Sorted list of characters seen in any record (on that realm when realm is given: a record on another realm
+-- does not list its character).
+function Q.Chars(db, realm)
   db = A.Archive.View(db, nil)
   local seen, out = {}, {}
   for _, list in ipairs({ db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }) do
     for _, r in ipairs(list) do
-      if r.char and not seen[r.char] then seen[r.char] = true; out[#out + 1] = r.char end
+      if r.char and not seen[r.char] and not (realm and r.house and Q.RealmOf(r.house) ~= realm) then
+        seen[r.char] = true; out[#out + 1] = r.char
+      end
     end
   end
   table.sort(out)
@@ -635,8 +651,8 @@ function Q.FilterKinds(events, kinds)
 end
 
 -- mode: "type" | "char" | "day" | "month". Rows { key, name, kind (type mode), count, inn, out, net }:
--- types in feed order, characters by name, days and months newest first.
-function Q.GroupEvents(events, mode)
+-- types in `kinds` order (default: the feed's), characters by name, days and months newest first.
+function Q.GroupEvents(events, mode, kinds)
   local buckets, order = {}, {}
   for _, e in ipairs(events) do
     local k
@@ -652,9 +668,9 @@ function Q.GroupEvents(events, mode)
   end
   for _, b in ipairs(order) do b.net = b.inn - b.out end
   local rank = {}
-  for i, k in ipairs(Q.KINDS) do rank[k] = i end
+  for i, k in ipairs(kinds or Q.KINDS) do rank[k] = i end
   table.sort(order, function(a, b)
-    if mode == "type" then return rank[a.key] < rank[b.key] end
+    if mode == "type" then return (rank[a.key] or 99) < (rank[b.key] or 99) end
     if mode == "char" then return a.name:lower() < b.name:lower() end
     return a.name > b.name
   end)
@@ -676,7 +692,7 @@ end
 function Q.GroupCSV(groups)
   local lines = {}
   for _, g in ipairs(groups) do
-    lines[#lines + 1] = { g.kind and KIND_LABEL[g.kind] or g.name, g.count, g.inn, g.out, g.net }
+    lines[#lines + 1] = { g.kind and (KIND_LABEL[g.kind] or A.Other.KIND_LABEL[g.kind]) or g.name, g.count, g.inn, g.out, g.net }
   end
   return Q.CSV({ "Group", "Events", "In", "Out", "Net" }, lines)
 end

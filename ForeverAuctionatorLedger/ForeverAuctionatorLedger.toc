@@ -7,21 +7,26 @@
 ## Category: Auctions
 ## OptionalDeps: Journalator, Mastercraft, MastercraftForever, Mastercraft-Forever
 ## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
-## IconTexture: Interface\Icons\INV_Misc_Coin_01
+## IconTexture: Interface\AddOns\ForeverAuctionatorLedger\Media\Goblinomics
 
 Source/Core/Init.lua
 Source/Core/Util.lua
 Source/Core/Data.lua
 Source/Core/DB.lua
 Source/Core/Settings.lua
+Source/Core/Mode.lua
+Source/Core/Modules.lua
+Source/Core/BugReport.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua
 Source/Ledger/Other.lua
 Source/Ledger/Query.lua
 Source/Ledger/Stats.lua
 Source/Ledger/Market.lua
+Source/Ledger/Watch.lua
 Source/Ledger/Sniper.lua
 Source/Ledger/SellChance.lua
+Source/Ledger/Trust.lua
 Source/Ledger/Cost.lua
 Source/Ledger/Wallet.lua
 Source/Ledger/Inventory.lua
@@ -35,17 +40,30 @@ Source/Integration/Mastercraft.lua
 Source/Ledger/Rate.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/Verdict.lua
-Source/Ledger/CraftStats.lua
+Source/Ledger/SellAdvisor.lua
 Source/Ledger/API.lua
 Source/Ledger/Export.lua
 Source/Ledger/StatsMore.lua
 Source/Ledger/DeskData.lua
 Source/Ledger/Blackwater.lua
 Source/Ledger/Flips.lua
+Source/Ledger/Outcomes.lua
 Source/Ledger/PanelHints.lua
 Source/Ledger/Phases.lua
+Source/Ledger/PriceCheck.lua
+Source/Ledger/Cooldowns.lua
 Source/Ledger/Capture.lua
 Source/Ledger/CraftLoop.lua
+Source/Ledger/Results.lua
+Source/Ledger/PriceCurve.lua
+Source/Ledger/Capital.lua
+Source/Ledger/Plan.lua
+Source/Ledger/ToolsCard.lua
+Source/Ledger/DEDeals.lua
+Source/Ledger/Convert.lua
+Source/Ledger/VendorDeals.lua
+Source/Ledger/CraftStock.lua
+Source/Ledger/LevelUp.lua
 Source/Ledger/Manual.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
@@ -59,6 +77,7 @@ Source/Recorder/Posting.lua
 Source/Recorder/System.lua
 Source/Recorder/Purchase.lua
 Source/Recorder/Mail.lua
+Source/Recorder/MailExpiry.lua
 Source/Recorder/OtherGold.lua
 Source/Recorder/Capture.lua
 Source/Recorder/Destroy.lua
@@ -66,23 +85,33 @@ Source/UI/Templates.xml
 Source/UI/Common.lua
 Source/UI/Themes.lua
 Source/UI/Skin.lua
+Source/UI/BugReport.lua
 Source/UI/Lists.lua
 Source/UI/Chart.lua
-Source/UI/DeskPage.lua
+Source/UI/LedgerPage.lua
+Source/UI/PlanView.lua
+Source/UI/MarketResults.lua
+Source/UI/MarketDetail.lua
 Source/UI/MarketView.lua
 Source/UI/OtherActivity.lua
 Source/UI/ManualEntry.lua
 Source/UI/ActivityPage.lua
+Source/UI/DEDealsList.lua
+Source/UI/VendorDealsList.lua
+Source/UI/CraftDetail.lua
 Source/UI/SniperPage.lua
 Source/UI/StatsExtra.lua
 Source/UI/PhasesPanel.lua
 Source/UI/CounterpartiesPanel.lua
+Source/UI/ResultsPanel.lua
+Source/UI/CapitalPanel.lua
 Source/UI/StatsPage.lua
 Source/UI/LedgerView.lua
 Source/UI/Window.lua
 Source/UI/Minimap.lua
+Source/UI/BagsList.lua
+Source/UI/BagsColumns.lua
 Source/UI/AHPanel.lua
-Source/UI/ProfessionHelper.lua
 Source/UI/Tooltip.lua
 Source/UI/SettingsPage.lua
 Source/UI/Options.lua

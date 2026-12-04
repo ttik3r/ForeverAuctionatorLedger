@@ -49,15 +49,22 @@ local function framePanel(f, insetTL, insetBR)
   inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", insetBR[1], insetBR[2])
   f.Inset = inset
 end
--- Portrait medallion (hidden until ButtonFrameTemplate_ShowPortrait): ring plus icon, like PortraitFrameTemplate.
+-- Portrait medallion (hidden until ButtonFrameTemplate_ShowPortrait), like PortraitFrameTemplate: the portrait texture
+-- lives in PortraitContainer; the hollow metal ring is the frame's NineSlice-like art drawn on a frame above it, so the
+-- ring overlaps the portrait's edge.
 local function portrait(f)
   local pc = CreateFrame("Frame", nil, f)
-  pc:SetSize(60, 60); pc:SetPoint("TOPLEFT", f, "TOPLEFT", -6, 8); pc:SetFrameLevel(f:GetFrameLevel() + 6)
-  local ring = pc:CreateTexture(nil, "BACKGROUND"); ring:SetAllPoints(); ring:SetAtlas("PG_CIRCLE")
-  local ic = pc:CreateTexture(nil, "ARTWORK"); ic:SetSize(44, 44); ic:SetPoint("CENTER")
+  pc:SetSize(60, 60); pc:SetPoint("TOPLEFT", f, "TOPLEFT", -6, 8); pc:SetFrameLevel(f:GetFrameLevel() + 4)
+  local ic = pc:CreateTexture(nil, "ARTWORK"); ic:SetSize(56, 56); ic:SetPoint("CENTER")
   pc.portrait = ic
   pc:Hide()
   f.PortraitContainer = pc
+  local ns = CreateFrame("Frame", nil, f)
+  ns:SetAllPoints(pc); ns:SetFrameLevel(f:GetFrameLevel() + 5)
+  local ring = ns:CreateTexture(nil, "OVERLAY"); ring:SetAllPoints(); ring:SetAtlas("PG_RING")
+  ns.TopLeftCorner = ring -- the client's ring art is the NineSlice's top-left corner piece
+  f.NineSlice = ns
+  ns:Hide()
   function f:SetPortraitToAsset(a) ic:SetTexture(a) end
 end
 T("ButtonFrameTemplate", function(f) framePanel(f, { 4, -60 }, { -6, 26 }); portrait(f) end)

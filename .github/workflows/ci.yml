@@ -1,0 +1,40 @@
+name: CI
+
+# Offline checks for every pull request and every push to main and next: a Lua 5.1 syntax check of every
+# addon file (the client runs Lua 5.1), every tests/*.lua file, and the changelog fragments in changes/.
+
+on:
+  push:
+    branches: [main, next]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A newer push to a pull request replaces its run; pushes to main and next always run to the end.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Lua 5.1
+        run: sudo apt-get update -q && sudo apt-get install -y -q lua5.1
+
+      - name: Syntax
+        run: find ForeverAuctionatorLedger AHLedgerProbe -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+
+      - name: Tests
+        run: scripts/test.sh
+
+      - name: Changelog fragments
+        run: scripts/changelog.sh check
