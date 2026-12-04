@@ -446,46 +446,17 @@ local function readable(v)
 end
 
 -- ## Vendor sell price ----------------------------------------------------------
--- settings.tooltip.hideSellPrice removes the client's "Sell Price" line from item tooltips, for players
--- whose other addons already show vendor value. Idea follows Remove Sell Price NG (MIT, nezorflame).
-
-local function hasSellPrice(fs, needle)
-  local text = fs and fs:GetText()
-  return text and readable(text) and type(text) == "string" and text:find(needle, 1, true) ~= nil
-end
-
--- Blanks the tooltip's font strings holding the SELL_PRICE text and hides money frames prefixed with it.
--- Returns how many it removed.
-function T.StripSellPrice(tooltip)
-  local needle, n = SELL_PRICE or "Sell Price", 0
-  for _, r in ipairs({ tooltip:GetRegions() }) do
-    if r:GetObjectType() == "FontString" and hasSellPrice(r, needle) then r:SetText(""); n = n + 1 end
-  end
-  local name = tooltip.GetName and tooltip:GetName()
-  for i = 1, name and tooltip.shownMoneyFrames or 0 do
-    local mf = _G[name .. "MoneyFrame" .. i]
-    if mf and mf:IsShown() and hasSellPrice(_G[name .. "MoneyFrame" .. i .. "PrefixText"], needle) then
-      mf:Hide(); n = n + 1
-    end
-  end
-  return n
-end
-
-local function safeStrip(tooltip)
-  if not A.DB.ready or not T.Config().hideSellPrice then return end
-  if tooltip.IsForbidden and tooltip:IsForbidden() then return end
-  local ok, err = pcall(T.StripSellPrice, tooltip)
-  if not ok then A.Debug("sell price error: " .. tostring(err)) end
+-- settings.tooltip.hideSellPrice drops the client's Sell Price line from item tooltips, for players whose
+-- other addons already show vendor value. T.HideSellPrice is a SellPrice line pre-call: returning true
+-- consumes the line before the client adds its text and money (min and max included).
+function T.HideSellPrice()
+  return A.DB.ready and T.Config().hideSellPrice or false
 end
 
 local function trackLifecycle(tooltip)
   if hooked[tooltip] or not tooltip.HookScript then return end
   hooked[tooltip] = true
   pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil; lastDone[self] = nil end)
-  -- Clients that add the sell price through OnTooltipAddMoney do it after the item hooks have run.
-  pcall(function()
-    if tooltip:HasScript("OnTooltipAddMoney") then tooltip:HookScript("OnTooltipAddMoney", safeStrip) end
-  end)
 end
 
 -- { itemID, name, link } of the item a tooltip shows, or nil. data: the tooltip data when the caller has it.
@@ -581,15 +552,15 @@ function T.Install()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
       TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
         trackLifecycle(tooltip)
-        safeStrip(tooltip)
         safeProcess(tooltip, data)
       end)
       T.hooked = "processor"
+      TooltipDataProcessor.AddLinePreCall(Enum.TooltipDataLineType.SellPrice, T.HideSellPrice)
     else
       for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
         if tip and tip.HasScript and tip:HasScript("OnTooltipSetItem") then
           trackLifecycle(tip)
-          tip:HookScript("OnTooltipSetItem", function(self) safeStrip(self); safeProcess(self, nil) end)
+          tip:HookScript("OnTooltipSetItem", function(self) safeProcess(self, nil) end)
           T.hooked = "script"
         end
       end
