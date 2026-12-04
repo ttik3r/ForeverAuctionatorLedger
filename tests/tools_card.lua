@@ -91,10 +91,14 @@ return function(A, eq, fresh, NOW)
   A.Data.Changed()
   eq(TC.Lines(db, NOW, ctxFor({ key = 7 }))[1].text, "collect 3 mails (first expires in 1d) \194\183 post 2", "the alert days set the mail window")
   db.settings.mailExpiryDays = nil
+  db.settings.modules = { mailexpiry = false }
+  A.Data.Changed()
+  todo = TC.Lines(db, NOW, ctxFor({ key = 8, verdict = ahVerdict }))[1]
+  eq(todo and todo.text, "relist 1 \194\183 post 2", "Expiring mail alerts off drops the mail part")
   db.settings.modules = { mailexpiry = false, bags = false }
   A.Data.Changed()
   todo = TC.Lines(db, NOW, ctxFor({ key = 8, verdict = ahVerdict }))[1]
-  eq(todo and todo.text, "relist 1", "Expiring mail alerts off drops the mail part, Bags off the post part")
+  eq(todo and todo.key ~= "todo", true, "Bags off drops the relist and post parts, so no To do without mail")
   db.inv = nil
   A.Data.Changed()
   eq(TC.Lines(db, NOW, ctxFor({ key = 9 }))[1] ~= nil and TC.Lines(db, NOW, ctxFor({ key = 9 }))[1].key == "todo", false, "no parts with a count: no To do")
