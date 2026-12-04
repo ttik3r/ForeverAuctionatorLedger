@@ -73,8 +73,9 @@ function UI.CreateItemPeek(win)
       f:SetPoint("TOPRIGHT", win, "TOPLEFT", -GAP, 0)
       f:SetPoint("BOTTOMRIGHT", win, "BOTTOMLEFT", -GAP, 0)
     else
+      -- under the nav row, so its tabs and buttons stay reachable
       local pad = S.Metric("winPad")
-      f:SetPoint("TOPRIGHT", win, "TOPRIGHT", -pad, -(S.Metric("winTop") or 28))
+      f:SetPoint("TOPRIGHT", win.view.nav, "BOTTOMRIGHT", 0, -GAP)
       f:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -pad, S.Metric("winBottom"))
     end
     self.side = side
@@ -110,6 +111,7 @@ function UI.CreateItemPeek(win)
   win:HookScript("OnDragStop", function() if f:IsShown() then peek:Place() end end)
   win:HookScript("OnSizeChanged", function() if f:IsShown() then peek:Place() end end)
   S.OnRelayout(function() if f:IsShown() then peek:Place(); peek:Refresh() end end)
+  A.Modules.Subscribe(function() if not A.Modules.On("market") then peek:Close() end end)
   A.Data.Subscribe(function() peek:Refresh() end)
   local function onItemInfo()
     if f:IsVisible() and M.waiting then M.waiting = false; peek:Refresh() end

@@ -15,7 +15,7 @@ local STOP_ROWS, STOP_ROW_H = 4, 24
 local function pctText(v) return v and string.format("%.0f%%", v * 100) or "-" end
 local function rgb(c) return c[1], c[2], c[3] end
 
--- One "1. Vendor it  Item  reason" line with the impact on the right. Click opens the item in Market.
+-- One "1. Vendor it  Item  reason" line with the impact on the right. Click: item drawer; Shift-click: Market.
 local function changeRow(parent, onClick)
   local r = CreateFrame("Button", nil, parent)
   r:SetHighlightTexture(WHITE, "ADD")

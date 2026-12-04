@@ -124,7 +124,7 @@ function UI.CreateBagsList(parent, opts)
     r.name:SetWordWrap(false)
     r:SetScript("OnClick", function(self)
       local it = self.e and self.e.it
-      if it and it.itemID then UI.ShowItem(it.itemID) end
+      if it and it.itemID then UI.OpenItem(it.itemID) end
     end)
     r:SetScript("OnEnter", function(self)
       local it = self.e and self.e.it
