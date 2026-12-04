@@ -5,3 +5,6 @@ dist/
 # reading AGENTS.md; a personal one starts with @AGENTS.md.
 /CLAUDE.md
 /CLAUDE.local.md
+
+# your own SavedVariables for the playground and scripts/real_smoke.lua (scripts/fetch-saves.sh): personal data, never commit
+/playground/data/real

@@ -24,6 +24,8 @@
   .err { color:var(--red); margin-bottom:6px; } .err details { color:var(--muted); } .warn { color:#e8c070; } .none { color:var(--muted); }
   .seed { color:var(--muted); font-size:12px; }
   #status { color:var(--muted); font-size:12px; }
+  #notice { color:var(--gold); border:1px solid var(--gold); border-radius:5px; padding:6px 8px; font-size:12px; }
+  #notice[hidden] { display:none; }
 </style>
 </head>
 <body>
@@ -32,6 +34,7 @@
   <aside id="side">
     <h1>AH Ledger Playground</h1>
     <div id="status">Loading wasmoon...</div>
+    <div id="notice" hidden></div>
     <section>
       <h2>Mode</h2>
       <div class="row">
