@@ -217,12 +217,14 @@ return function(A, eq, fresh, NOW)
   A.Print = realPrint
   fresh()
 
-  -- v3: 0 gold snapshots (written while loading or logging out before #32) are dropped once
+  -- v3: 0 gold snapshots (written while loading or logging out before #32) are dropped once, beside real gold only
   local g = loadV1(nil, { gold = { ["Ann-Realm"] = { [10] = 0, [11] = 500 }, ["Bob-Realm"] = { [12] = 0 } } })
   eq(g.gold["Ann-Realm"][10], nil, "v3 drops a 0 gold snapshot"); eq(g.gold["Ann-Realm"][11], 500, "v3 keeps real gold")
-  eq(g.gold["Bob-Realm"], nil, "v3 drops a character left with no gold snapshots")
+  eq(g.gold["Bob-Realm"][12], 0, "v3 keeps an all-0 history (an item mule)")
   fresh()
   load({ version = DB.VERSION, gold = { ["Ann-Realm"] = { [10] = 0 } } })
   eq(AHLEDGER_DB.gold["Ann-Realm"][10], 0, "a current save keeps a 0 balance")
+  DB.ApplyData({ version = 2, records = {} })
+  eq(AHLEDGER_DB.gold["Ann-Realm"][10], 0, "restoring an older copy keeps the live 0 balances")
   fresh()
 end
