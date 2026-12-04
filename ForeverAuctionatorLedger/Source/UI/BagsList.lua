@@ -1,11 +1,14 @@
 -- Bags list: what the bag sell advisor (Ledger/SellAdvisor.lua) found, each bag item grouped by its best way to
--- sell (AH, vendor or disenchant) with the group totals, the grand total on top and what was skipped below.
+-- sell (AH, vendor or disenchant) with the group totals; the grand total goes to opts.total (the panel header's
+-- right-hand text) and what was skipped below.
 -- A group with more than SellAdvisor.TYPE_MIN items and two or more item types is split by type (Cloth, Herb,
 -- Potion, Weapon ...), each with a sub-header holding its unit count and subtotal, biggest subtotal first.
 -- This is the narrow single list of the Auction House panel's Bags tab (Blizzard fonts). The standalone window's
 -- Bags page draws the same data as one column per way (UI/BagsColumns.lua); both build their entries with
 -- UI.BagsGroupEntries and show an item's hover with UI.ShowBagsTooltip. The verdicts come from SellAdvisor
 -- (Verdict underneath); nothing is decided here.
+-- A click puts the item up for sale on Auctionator's Selling tab while the Auction House is open (History.SellItem;
+-- the player presses Post); Ctrl-click, or the AH closed, opens the item in the Ledger.
 --   bl = UI.CreateBagsList(parent, { font, dimFont, rowH })
 --   bl.frame        the widget's frame: the host anchors, shows and hides it
 --   bl:Render()     redraw from SellAdvisor's last pass (rows that fit, the mouse wheel scrolls)
@@ -18,7 +21,7 @@ local UI = A.UI
 local S = UI.Skin
 local U = A.Util
 
-local ROW_H, TOP, BOTTOM, MAX_ROWS = 20, 20, 30, 40
+local ROW_H, TOP, BOTTOM, MAX_ROWS = 20, 2, 30, 40
 local INDENT = 10 -- sub-headers and the items under them sit this far in from the group header
 local GREEN, RED, GREY = "|cff40ff40", "|cffff4040", "|cff9d9d9d"
 local SKIP_LABEL = { soulbound = "soulbound", quest = "quest", openable = "openable" }
@@ -56,9 +59,14 @@ function UI.BagsSkipped(R)
   if #parts > 0 then return "Skipped " .. table.concat(parts, ", ") end
 end
 
+-- Is the Auction House open? The AH panel's Bags rows then put an item up for sale instead of opening the Ledger.
+local function ahOpen()
+  return type(AuctionHouseFrame) == "table" and AuctionHouseFrame:IsShown() == true
+end
+
 -- Hover of a bag item row: the item, its best way with the stack value and margin, the exact-price flag and the
--- convert hint.
-function UI.ShowBagsTooltip(owner, anchor, it, name)
+-- convert hint. sell: a click puts the item up for sale (the AH panel's list), else it opens the Ledger.
+function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   if not GameTooltip then return end
   GameTooltip:SetOwner(owner, anchor)
   local shown = it.bag and GameTooltip.SetBagItem and pcall(GameTooltip.SetBagItem, GameTooltip, it.bag, it.slot)
@@ -78,7 +86,12 @@ function UI.ShowBagsTooltip(owner, anchor, it, name)
       GameTooltip:AddLine(string.format("Worth more as %s: +%s for %d of them after the cut", out, U.CoinsShort(cv.gain * units), units), 0.4, 1, 0.4, true)
     end
   end
-  GameTooltip:AddLine("Click to open in the Ledger", 0.7, 0.7, 0.7)
+  if sell then
+    GameTooltip:AddLine("Click: put it up for sale in Auctionator", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Ctrl-click: open it in the Ledger", 0.7, 0.7, 0.7)
+  else
+    GameTooltip:AddLine("Click to open in the Ledger", 0.7, 0.7, 0.7)
+  end
   GameTooltip:Show()
 end
 
@@ -98,9 +111,7 @@ function UI.CreateBagsList(parent, opts)
     bl.offset = math.max(0, bl.offset - delta * 3)
     bl:Render()
   end)
-  bl.total = fs(f, font, "LEFT")
-  bl.total:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -4)
-  bl.total:SetPoint("RIGHT", f, "RIGHT", -6, 0)
+  bl.total = opts.total
   bl.note = fs(f, dimFont, "LEFT")
   bl.note:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 6, 2)
   bl.note:SetPoint("RIGHT", f, "RIGHT", -6, 0)
@@ -124,11 +135,18 @@ function UI.CreateBagsList(parent, opts)
     r.name:SetWordWrap(false)
     r:SetScript("OnClick", function(self)
       local it = self.e and self.e.it
-      if it and it.itemID then UI.OpenItem(it.itemID) end
+      if not (it and it.itemID) then return end
+      -- AH open: the item goes to Auctionator's Selling tab (the player presses Post); Ctrl-click, or the AH closed: the Ledger
+      if ahOpen() and not (IsControlKeyDown and IsControlKeyDown()) then
+        local ok, why = A.History.SellItem(it.itemID, it.bag, it.slot)
+        if not ok then A.Print("can't put it up for sale: " .. tostring(why)) end
+      else
+        UI.OpenItem(it.itemID)
+      end
     end)
     r:SetScript("OnEnter", function(self)
       local it = self.e and self.e.it
-      if it then UI.ShowBagsTooltip(self, "ANCHOR_LEFT", it, self.e.name) end
+      if it then UI.ShowBagsTooltip(self, "ANCHOR_LEFT", it, self.e.name, ahOpen()) end
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     bl.rows[i] = r
@@ -218,8 +236,7 @@ function UI.CreateBagsList(parent, opts)
     elseif not R then
       self.total:SetText(GREY .. "Bags not read yet|r")
     else
-      self.total:SetText(string.format("|cffffd100Bags|r  %s  %sat the best way each%s|r", U.CoinsShort(R.total), GREY,
-        R.ah == "blackwater" and ", Blackwater cut" or ""))
+      self.total:SetText(string.format("%s %sin all%s|r", U.CoinsShort(R.total), GREY, R.ah == "blackwater" and ", Blackwater cut" or ""))
     end
     local parts = {}
     if R then

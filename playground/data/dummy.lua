@@ -393,6 +393,7 @@ function D.installAuctionator(o)
     -- Selling tab selection: the event bus the AH panel's post hint listens on
     Selling = { Events = { BagItemClicked = "BagItemClicked" } },
     EventBus = { listeners = {}, Register = function(self, l, events) self.listeners[#self.listeners + 1] = l; return self end,
+      RegisterSource = function(self) return self end,
       Fire = function(self, _, ev, ...) for _, l in ipairs(self.listeners) do l:ReceiveEvent(ev, ...) end end },
   }
 end
