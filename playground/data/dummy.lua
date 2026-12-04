@@ -316,6 +316,20 @@ function D.buildAuctionator(seed)
       for i = #h, 1, -1 do local e = h[i]; out[#out + 1] = { rawDay = e.rawDay, minSeen = e.minSeen, maxSeen = e.maxSeen, available = e.available } end
       return out
     end,
+    -- The same prices as Auctionator's saved price database (realm "<realm> <faction>", days since its SCAN_DAY_0).
+    saves = function()
+      local shift = math.floor((D.day0() - time({ year = 2020, month = 1, day = 1, hour = 0 })) / DAY)
+      local realm = { version = 2, suffixes = true }
+      for _, k in ipairs(keys) do
+        local e = { m = cur[k], h = {}, l = {}, a = {} }
+        for _, x in ipairs(hist[k]) do
+          local d = x.rawDay + shift
+          e.h[d], e.l[d], e.a[d] = x.maxSeen, x.minSeen, x.available
+        end
+        realm[k] = e
+      end
+      AUCTIONATOR_PRICE_DATABASE = { __dbversion = 8, [GetRealmName() .. " " .. UnitFactionGroup("player")] = realm }
+    end,
   })
 end
 
@@ -323,8 +337,14 @@ end
 -- its day 0), price(dbKey) -> current copper, history(dbKey) -> { rawDay, minSeen, maxSeen, available } newest first,
 -- vendor(itemID) -> vendor sell price, optional age(itemID) -> days since the last scan and historyDays (default 90).
 -- The playground's real-data mode (data/real.lua) calls this with the price database of a save.
+-- With the real Auctionator running (PG.withAddon.Auctionator) there is no mock: the generated prices become its saved
+-- price database (o.saves; real data has the save's own).
 function D.installAuctionator(o)
   D.dbCallbacks = {}
+  if PG.withAddon and PG.withAddon.Auctionator then
+    if o.saves then o.saves() end
+    return
+  end
   local Database = { db = o.db }
   function Database:GetPriceHistory(key) return o.history(key) end
   function Database:GetPrice(key) return o.price(key) end
@@ -377,21 +397,37 @@ function D.installAuctionator(o)
   }
 end
 
--- Nudge current prices, update today's history entry, then call the registered callbacks.
+-- With the real Auctionator: hand prices (dbKey -> copper) to its database as a scan does, then announce a finished full
+-- scan, which is what its RegisterForDBUpdate callbacks listen for.
+function D.realScan(prices, note)
+  local indexes = {}
+  for k, p in pairs(prices) do indexes[k] = { { price = p, available = 50 } } end
+  local bus = Auctionator.EventBus
+  Auctionator.Database:ProcessScan(indexes, function(n)
+    if not bus:IsSourceRegistered(D) then bus:RegisterSource(D, "playground scan") end
+    bus:Fire(D, Auctionator.FullScan.Events.ScanComplete, {})
+    PG.addChat("|cff999999[playground] Auctionator processed a scan of " .. n .. " prices" .. (note or "") .. "|r")
+    PG.touch()
+  end)
+end
+
+-- Nudge current prices, update today's history entry, then call the registered callbacks (the real Auctionator: scan).
 function D.fireScan()
   D.scanCount = D.scanCount + 1
   local rnd = newRng((D.seed or 1) * 977 + D.scanCount)
   local today = D.today()
+  local real = PG.withAddon and PG.withAddon.Auctionator
   for _, k in ipairs(D.keys) do
     local p = math.max(1, math.floor(D.cur[k] * (1 + (rnd() - 0.5) * 0.06)))
     D.cur[k] = p
-    Auctionator.Database.db[k].m = p
+    if not real then Auctionator.Database.db[k].m = p end
     local h = D.hist[k]
     local e = h[#h]
     if e.rawDay ~= today then e = { rawDay = today, minSeen = p, maxSeen = p, available = 50 }; h[#h + 1] = e end
     e.minSeen = math.min(e.minSeen, p); e.maxSeen = math.max(e.maxSeen, p)
     e.available = math.max(1, e.available + math.floor((rnd() - 0.5) * 20))
   end
+  if real then return D.realScan(D.cur) end
   for _, cb in ipairs(D.dbCallbacks) do PG.safecall(cb) end
   PG.addChat("|cff999999[playground] fired Auctionator scan callbacks (" .. #D.dbCallbacks .. ")|r")
   PG.touch()
