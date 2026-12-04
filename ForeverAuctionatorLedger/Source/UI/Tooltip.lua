@@ -29,6 +29,8 @@ T.LINES = {
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
+-- Where the sell verdict goes: right side of the "Ledger" header, or a line of its own.
+T.VERDICT_AT = { { value = "header", text = "On the Ledger header line" }, { value = "line", text = "On its own line" } }
 
 local C_GOLD, C_GREY = "|cffffd100", "|cff9d9d9d"
 local C_BRAND = "|cff66ccff" -- the addon's blue (same as its chat prefix), for the tooltip header
@@ -39,7 +41,7 @@ local C_UP, C_DOWN, C_LOW, C_END = "|cff20ff20", "|cffff3030", "|cffff9919", "|r
 function T.Defaults()
   local lines = {}
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
-  return { show = "shift", period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lines = lines }
+  return { show = "shift", period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, verdictAt = "header", lines = lines }
 end
 
 local function validMode(m)
@@ -55,6 +57,7 @@ function T.Config(settings)
   if type(c) ~= "table" then c = {}; settings.tooltip = c end
   if type(c.hint) ~= "boolean" then c.hint = d.hint end
   if c.show ~= "always" and c.show ~= "shift" then c.show = d.show end
+  if c.verdictAt ~= "header" and c.verdictAt ~= "line" then c.verdictAt = d.verdictAt end
   local okPeriod = false
   for _, p in ipairs(IS.PERIODS) do if p.key == c.period then okPeriod = true end end
   if not okPeriod then c.period = d.period end
@@ -333,7 +336,17 @@ function T.VerdictText(v)
   return string.format("%s%s%s %s+%s%s over %s", C_GREY, v.best == "ah" and "AH" or "Disenchant", C_END, C_UP, m, C_END, VS[v.runner])
 end
 
-function builders.verdict(S) return T.VerdictText(S.verdict) end
+-- Header form: one coloured word, "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up, like the line.
+local VERDICT_WORD = { ah = C_UP .. "AH", vendor = C_LOW .. "VENDOR", de = "|cffa335eeDISENCHANT" }
+function T.VerdictWord(v)
+  if not (v and v.runner) then return nil end
+  return VERDICT_WORD[v.best] .. C_END
+end
+
+function builders.verdict(S, Mk, cfg)
+  if cfg.verdictAt == "header" then return T.VerdictWord(S.verdict) end
+  return T.VerdictText(S.verdict)
+end
 
 -- "Worth more as Linen Bolt (+12s each after the cut)"; v = Convert.Verdict result, nil when none.
 function T.ConvertText(v)
@@ -351,6 +364,7 @@ end
 
 -- Returns an array of { key, text } for the lines to show, in T.LINES order, then the
 -- grey "Hold Shift for more" hint when shift-only lines with content are hidden.
+-- With verdictAt = "header" a shown verdict is `header` = { key, text } instead of an array entry.
 -- S: ItemStats.Compute result, Mk: ItemStats.Market result or nil.
 function T.BuildLines(S, Mk, cfg, shift, now)
   local out, hidden = {}, 0
@@ -359,8 +373,9 @@ function T.BuildLines(S, Mk, cfg, shift, now)
     if mode ~= "off" then
       local text = builders[l.key](S, Mk, cfg, now)
       if text then
-        if T.Visible(mode, shift) then out[#out + 1] = { key = l.key, text = text }
-        else hidden = hidden + 1 end
+        if not T.Visible(mode, shift) then hidden = hidden + 1
+        elseif l.key == "verdict" and cfg.verdictAt == "header" then out.header = { key = l.key, text = text }
+        else out[#out + 1] = { key = l.key, text = text } end
       end
     end
   end
@@ -415,8 +430,9 @@ end
 -- Add the block to a tooltip. Returns true when something was added.
 function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
   local lines = T.BuildLines(S, Mk, cfg, shift, now)
-  if #lines == 0 then return false end
-  tooltip:AddLine(C_BRAND .. "Ledger" .. C_END)
+  if #lines == 0 and not lines.header then return false end
+  if lines.header then tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, lines.header.text)
+  else tooltip:AddLine(C_BRAND .. "Ledger" .. C_END) end
   for _, l in ipairs(lines) do
     if l.grey then tooltip:AddLine(l.text, 0.55, 0.55, 0.55)
     else tooltip:AddLine(l.text, 1, 1, 1, false) end
