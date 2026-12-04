@@ -44,7 +44,8 @@ function T.Defaults()
   local lines = {}
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
   return { show = "shift", period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lastTrades = true,
-    verdictAt = "header", lines = lines }
+    verdictAt = "header", hideSellPrice = false,
+    lines = lines }
 end
 
 local function validMode(m)
@@ -60,6 +61,7 @@ function T.Config(settings)
   if type(c) ~= "table" then c = {}; settings.tooltip = c end
   if type(c.hint) ~= "boolean" then c.hint = d.hint end
   if type(c.lastTrades) ~= "boolean" then c.lastTrades = d.lastTrades end
+  if type(c.hideSellPrice) ~= "boolean" then c.hideSellPrice = d.hideSellPrice end
   if c.show ~= "always" and c.show ~= "shift" then c.show = d.show end
   if c.verdictAt ~= "header" and c.verdictAt ~= "line" then c.verdictAt = d.verdictAt end
   local okPeriod = false
@@ -459,6 +461,20 @@ local function readable(v)
   return not issecretvalue or not issecretvalue(v)
 end
 
+-- ## Vendor sell price ----------------------------------------------------------
+-- settings.tooltip.hideSellPrice drops the client's Sell Price line from item tooltips, for players whose
+-- other addons already show vendor value. T.HideSellPrice is a SellPrice line pre-call: returning true
+-- consumes the line before the client adds its text and money (min and max included).
+function T.HideSellPrice()
+  return A.DB.ready and T.Config().hideSellPrice or false
+end
+
+local function trackLifecycle(tooltip)
+  if hooked[tooltip] or not tooltip.HookScript then return end
+  hooked[tooltip] = true
+  pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil; lastDone[self] = nil end)
+end
+
 -- { itemID, name, link } of the item a tooltip shows, or nil. data: the tooltip data when the caller has it.
 local function identify(tooltip, data)
   local id, link = data and data.id, data and data.hyperlink
@@ -473,12 +489,6 @@ local function identify(tooltip, data)
   local name = link and U.NameFromLink(link)
   if not name and id and C_Item and C_Item.GetItemNameByID then name = C_Item.GetItemNameByID(id) end
   return { itemID = id, name = name, link = link }
-end
-
-local function trackLifecycle(tooltip)
-  if hooked[tooltip] or not tooltip.HookScript then return end
-  hooked[tooltip] = true
-  pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil; lastDone[self] = nil end)
 end
 
 -- Money as Auctionator writes its own price lines (coin icons, padded to line up).
@@ -561,6 +571,9 @@ function T.Install()
         safeProcess(tooltip, data)
       end)
       T.hooked = "processor"
+      if Enum.TooltipDataLineType and Enum.TooltipDataLineType.SellPrice then
+        TooltipDataProcessor.AddLinePreCall(Enum.TooltipDataLineType.SellPrice, T.HideSellPrice)
+      end
     else
       for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
         if tip and tip.HasScript and tip:HasScript("OnTooltipSetItem") then
