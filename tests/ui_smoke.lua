@@ -4688,6 +4688,40 @@ do
   check(within(box(l.empty), box(l.frame)), "a long empty-state message leaves its list")
   host:Hide()
 end
+-- Stats section list (AHL-153): at the minimum window size every section row and group header stays inside the
+-- list and every row is at least its text's height, at each text size (the largest included) in every skin
+do
+  local Sk = A.UI.Skin
+  local theme0, w0, h0 = Sk.theme.name, win:GetSize()
+  view:SetPage("stats"); tickSeconds(0.3)
+  local sp = view.pages.stats
+  local list = sp.rows.overview:GetParent()
+  for _, ts in ipairs(A.Settings.TEXT_SIZES) do
+    Sk.ApplyTextSize(ts.offset)
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      Sk.SetTheme(skin) -- sizes the window for the skin, so the small size comes after it
+      win:SetSize(840, 498); tickSeconds(0.3)
+      for _, sec in ipairs({ "overview", "items" }) do -- items: the icon rail
+        sp:Select(sec); tickSeconds(0.2)
+        local where = string.format("%s text %+d %s", skin, ts.offset, sec)
+        local B, T = list:GetBottom(), list:GetTop()
+        local frames = {}
+        for _, r in pairs(sp.rows) do frames[#frames + 1] = r end
+        for _, h in ipairs(sp.headers) do frames[#frames + 1] = h end
+        local over = 0
+        for _, f in ipairs(frames) do
+          if f:IsShown() then over = math.max(over, B - f:GetBottom(), f:GetTop() - T) end
+        end
+        check(over <= 0.5, string.format("Stats %s at 840x498: the section list runs %.0f px past its panel", where, over))
+        local textH = math.ceil(select(2, Sk.Fonts.base:GetFont()))
+        check(sp.rows.overview:GetHeight() >= textH, string.format("Stats %s: section rows (%d px) are shorter than their text (%d px)",
+          where, sp.rows.overview:GetHeight(), textH))
+        checkNoErrors("stats list " .. where)
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme(theme0); win:SetSize(w0, h0); sp:Select("overview"); tickSeconds(0.3)
+end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")
