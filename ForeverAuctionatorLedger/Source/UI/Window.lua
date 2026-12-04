@@ -78,6 +78,49 @@ end
 local PORTRAIT_RIGHT = 56 -- the portrait medallion's right edge, from the window's left edge
 local NAV_GAP = 2 -- between the flat corner medallion's right edge and the first tab
 
+-- First-run pointer at the logo: "<--- click me for Goblinomics mode" right of the medallion on a dark strip,
+-- nudging toward it, until Goblinomics is turned on once (the medallion, the pointer itself, /ahl pro on, the AH panel
+-- switch). Then settings.goblinHintSeen is set and it never shows again. Runs from dock and on a text size change.
+local HINT_TEXT = "<--- click me for Goblinomics mode"
+local HINT_NUDGE, HINT_PERIOD = 4, 1.4 -- px toward the medallion, seconds per nudge
+
+local function placeHint(h, dx)
+  h:ClearAllPoints()
+  h:SetPoint("LEFT", h.anchor, "RIGHT", h.gap - dx, 0)
+end
+
+local function updateHint(f)
+  local s = UI.Settings()
+  if A.Mode.Pro() then s.goblinHintSeen = true end
+  local h, gob = f.gobHint, f.gob
+  if s.goblinHintSeen or not gob then
+    if h then h:Hide() end
+    return
+  end
+  if not h then
+    h = CreateFrame("Button", nil, f)
+    h.bg = h:CreateTexture(nil, "BACKGROUND")
+    h.bg:SetAllPoints()
+    h.bg:SetColorTexture(0, 0, 0, 0.82)
+    h.text = h:CreateFontString(nil, "OVERLAY", UI.Skin.FONT_NORMAL) -- the game's gold
+    h.text:SetPoint("CENTER")
+    h.text:SetText(HINT_TEXT)
+    h.t = 0
+    h:SetScript("OnClick", function() A.Mode.Set(true) end)
+    h:SetScript("OnUpdate", function(self, dt)
+      self.t = (self.t + (dt or 0)) % HINT_PERIOD
+      placeHint(self, HINT_NUDGE * (1 - math.cos(self.t / HINT_PERIOD * 2 * math.pi)) / 2)
+    end)
+    f.gobHint = h
+  end
+  h.anchor = gob
+  h.gap = gob.portrait and 12 or 6 -- past the frame's ring art and its halo, or the medallion's own ring
+  h:SetSize(math.ceil(h.text:GetStringWidth()) + 20, math.ceil(h.text:GetStringHeight()) + 10)
+  h:SetFrameLevel(gob:GetFrameLevel() + 2)
+  placeHint(h, 0)
+  h:Show()
+end
+
 local function dock(f)
   local gob = f.gob
   if not gob then return end
@@ -128,6 +171,7 @@ local function dock(f)
       f.gold:SetFrameLevel(lvl + 5)
     end
   end
+  updateHint(f)
   fitTitle(f)
 end
 
@@ -222,7 +266,7 @@ local function create()
   end)
   f.grip = grip
   UI.Skin.OnSkin(function() layout(f) end)
-  UI.Skin.OnTextSize(function() setTitle(f, f.titleText) end) -- the title is measured again at the new size
+  UI.Skin.OnTextSize(function() setTitle(f, f.titleText); updateHint(f) end) -- the title is measured again at the new size
   f:HookScript("OnSizeChanged", function() fitTitle(f) end)
   A.Mode.Subscribe(function() dock(f) end) -- after the view's own subscriber, which moves the gear
   f:Hide()

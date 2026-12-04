@@ -1616,18 +1616,17 @@ do
   dp:SetMode("restock"); checkNoErrors("vendor large text end")
 end
 
--- The goblin ring is lit only while Goblinomics is on: in the medallion the frame's own ring texture tinted the gold
--- token, elsewhere a visible ring segment in the gold token.
+-- The goblin ring is lit only while Goblinomics is on: in the medallion the frame's own ring texture tinted goblin
+-- green with a green halo outside it, elsewhere a visible ring segment in goblin green.
 local function ringLit(sw)
-  local gold = A.UI.Skin.C.gold
+  local green = A.UI.Skin.GOBLIN_GREEN
   if sw.portrait and sw.ring then
-    local rg = A.UI.Skin.RING_GOLD
     local r, g, b = sw.ring:GetVertexColor()
-    return r == rg[1] and g == rg[2] and b == rg[3] and sw.ring.ahlGlow ~= nil and sw.ring.ahlGlow:IsShown()
+    if not (r == green[1] and g == green[2] and b == green[3] and sw.ring.ahlGlow ~= nil and sw.ring.ahlGlow:IsShown()) then return false end
   end
   for _, r in ipairs(sw._regions) do
     local c = r._color
-    if r:GetObjectType() == "Line" and r:IsShown() and c and c[1] == gold[1] and c[2] == gold[2] and c[3] == gold[3] then return true end
+    if r:GetObjectType() == "Line" and r:IsShown() and c and c[1] == green[1] and c[2] == green[2] and c[3] == green[3] then return true end
   end
   return false
 end
@@ -3570,6 +3569,41 @@ do
       end
     end
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24); tickSeconds(0.3)
+  end
+
+  -- One-time pointer (AHL-137): shown in Ledger mode until Goblinomics is turned on once, right of the medallion and
+  -- clear of the cog, its text unclipped at large text; a click on it (or on the medallion) turns the mode on and it
+  -- never comes back, not after turning the mode off again.
+  do
+    local s = A.UI.Settings()
+    local HINT = "<--- click me for Goblinomics mode"
+    for _, skin in ipairs({ "stone", "terminal" }) do
+      Sk.SetTheme(skin)
+      for _, size in ipairs({ 0, 4 }) do
+        Sk.ApplyTextSize(size)
+        A.Mode.Set(false); s.goblinHintSeen = nil; A.Mode.Notify(); tickSeconds(0.3)
+        local where = "hint " .. skin .. " text " .. size
+        local h = win.gobHint
+        check(visible(h) and h.text:GetText() == HINT, where .. ": not shown in Ledger mode before Goblinomics was ever on")
+        if visible(h) then
+          local hr, gr, cr = rect(h), rect(win.gob), rect(win.gear)
+          check(hr[1] >= gr[3] and hr[3] < cr[1], string.format("%s: not between the medallion (%.0f) and the cog (%.0f): %.0f..%.0f", where, gr[3], cr[1], hr[1], hr[3]))
+          check(h.text:GetStringWidth() <= h:GetWidth() - 10 and h.text:GetStringHeight() <= h:GetHeight(), where .. ": text clipped")
+          click(h, "Goblinomics hint")
+        end
+        tickSeconds(0.2)
+        check(A.Mode.Pro() and s.goblinHintSeen and not visible(win.gobHint), where .. ": a click should turn Goblinomics on and hide it")
+        A.Mode.Set(false); tickSeconds(0.2)
+        check(not visible(win.gobHint), where .. ": came back after Goblinomics was turned off")
+      end
+    end
+    Sk.ApplyTextSize(0); Sk.SetTheme("stone")
+    s.goblinHintSeen = nil; A.Mode.Notify(); tickSeconds(0.3)
+    check(visible(win.gobHint), "hint: not shown again after its flag was cleared")
+    click(win.gob, "medallion with the hint up"); tickSeconds(0.2)
+    check(A.Mode.Pro() and s.goblinHintSeen and not visible(win.gobHint), "hint: the medallion click did not dismiss it")
+    A.Mode.Set(false); tickSeconds(0.3)
+    checkNoErrors("goblinomics hint")
   end
 
   -- Auction House panel: the header switch, no Bags tab and no advice in Ledger mode
