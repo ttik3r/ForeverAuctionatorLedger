@@ -111,7 +111,8 @@ local function action(a, ctx)
   return P.Decorate(a, ctx.cut)
 end
 
--- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut }.
+-- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut }. A hit on an item you never
+-- posted (confidence "inferred") takes Verdict.PRIOR, as every other plan row.
 function P.FromBuys(rows, ctx)
   local out, stop, hours = {}, ctx.stop or {}, ctx.hours or P.Hours()
   for _, r in ipairs(rows or {}) do
@@ -119,7 +120,7 @@ function P.FromBuys(rows, ctx)
       local units = (num(r.units) and r.units > 0) and r.units or (num(r.qty) or 1)
       local cost = (r.commodity or not r.buyout) and r.unitPrice * units or r.buyout
       local trust = r.trustLevel or (r.trust and r.trust.level)
-      local chance = r.chance or 0
+      local chance = r.confidence == "inferred" and A.Verdict.PRIOR or r.chance or 0
       out[#out + 1] = action({ kind = "buy", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = units,
         gold = cost, cost = cost, profit = (r.estProfitUnit or 0) * units, chance = chance, slots = 1, source = "sniper",
         confidence = lower(P.Level(r.confidence), P.Level(trust)),
@@ -302,8 +303,9 @@ function P.Slow(inp)
   return { actions = actions }
 end
 
--- Adds the buy and disenchant actions (they change without a new record), drops restock actions a buy covers, ranks
--- and fills. slow: P.Slow result (not changed). Returns P.Fill's result plus actions (ranked) and caps.
+-- Adds the buy and disenchant actions (they change without a new record), drops restock and disenchant actions of an
+-- item a buy covers (a Sniper hit bought to disenchant is one purchase), ranks and fills. slow: P.Slow result (not
+-- changed). Returns P.Fill's result plus actions (ranked) and caps.
 function P.Finish(slow, inp)
   local buys = P.FromBuys(inp.buys, { stop = inp.stop or {}, hours = inp.hours, cut = inp.cut })
   local bought = {}
@@ -314,7 +316,7 @@ function P.Finish(slow, inp)
   end
   for _, a in ipairs(buys) do actions[#actions + 1] = a end
   for _, a in ipairs(P.FromDE(inp.de, { skill = inp.deSkill, chanceOf = inp.chanceOf, hours = inp.hours, cut = inp.cut })) do
-    actions[#actions + 1] = a
+    if not bought[a.itemID] then actions[#actions + 1] = a end
   end
   P.Rank(actions)
   local caps = { gold = inp.gold, slots = inp.slots }

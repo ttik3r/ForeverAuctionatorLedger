@@ -161,6 +161,7 @@ function R.Scan()
     i = last + 1
     if i > #ids then
       st.running, st.lastT = false, time()
+      if prof then A.LevelUp.MarkScanned(db, char, prof) end -- every recipe of it this character knows now names it
       if st.pending then st.pending = false; R.after(0, R.Scan) end
       A.Data.Changed()
     else

@@ -37,6 +37,8 @@ return function(A, eq, fresh, NOW)
   eq(buys[2].qty, 2, "outside the budget the whole listing"); eq(buys[2].gold, 1000, "single auction cost = buyout")
   near(buys[1].cut + buys[1].profit + buys[1].cost, buys[1].sale, "sale = cost + profit + cut")
   eq(math.abs(buys[1].cut / buys[1].sale - 0.05) < 0.002, true, "cut is 5% of the sale (rounded to copper)")
+  local never = P.FromBuys({ { itemID = 205, unitPrice = 100, qty = 1, score = 30, estProfitUnit = 60, chance = 0.98, confidence = "inferred" } }, ctx)
+  eq(never[1].chance, A.Verdict.PRIOR, "a hit on an item never posted: the prior, as every other plan row")
 
   -- ## Restock (items with a buy row left out)
   local cctx = { stop = {}, skip = { [201] = true }, cut = 0.05,
@@ -104,6 +106,11 @@ return function(A, eq, fresh, NOW)
   for i = 1, P.DE_LIMIT + 5 do many[i] = { key = "m" .. i, itemID = 700 + i, ilvl = 5, price = 100, de = 500, profit = 400, mats = {} } end
   eq(#P.FromDE(many, dctx), P.DE_LIMIT, "at most DE_LIMIT disenchants")
   eq(P.FromDE(many, dctx)[1].chance, A.Verdict.PRIOR, "no priced materials: the prior")
+  local fin = P.Finish({ actions = {} }, { buys = { { itemID = 601, unitPrice = 300, qty = 1, score = 30, estProfitUnit = 988,
+    chance = 0.5, confidence = "high" } }, de = deRows, deSkill = 27, chanceOf = dctx.chanceOf, hours = 48, cut = 0.05, gold = 100000, slots = 10 })
+  local of601 = {}
+  for _, a in ipairs(fin.actions) do if a.itemID == 601 then of601[#of601 + 1] = a.kind end end
+  eq(table.concat(of601, ","), "buy", "a Sniper hit also on the Disenchant list: one purchase, funded once")
 
   -- ## Relist from mail
   fresh()
@@ -237,6 +244,14 @@ return function(A, eq, fresh, NOW)
   eq(Cr.Knower(db, "Cara-PvP")(52, db.recipes[52]), true, "professions unknown: stays")
   db.profSkill = { ["Cara-PvP"] = { Mining = { cur = 50, max = 75 } } }
   eq(Cr.Knower(db, "Cara-PvP")(52, db.recipes[52]), false, "our own skill readings name the professions")
+  -- a whole scan of Cara's Cooking window: Cooking recipes that do not name her are not hers
+  A.LevelUp.RecordSkill(db, "Cara-PvP", "Cooking", 10, 75, NOW); A.LevelUp.MarkScanned(db, "Cara-PvP", "Cooking")
+  A.LevelUp.RecordSkill(db, "Cara-PvP", "Cooking", 11, 75, NOW)
+  eq(db.profSkill["Cara-PvP"].Cooking.kb, true, "a new skill reading keeps the scan mark")
+  eq(Cr.Knower(db, "Cara-PvP")(51, db.recipes[51]), false, "scanned profession: a recipe not naming her is out")
+  Cr.Add(db, 51, { o = 801, r = { { 1, 1 } }, p = "Cooking" }, "Cara-PvP")
+  eq(Cr.Knower(db, "Cara-PvP")(51, db.recipes[51]), true, "scanned profession: a recipe naming her is in")
+  eq(Cr.Knower(db, "Ann Lee-PvP")(51, db.recipes[51]), true, "another character's scan mark changes nothing")
   eq(Cr.Skill(db, "Ann Lee-PvP", "Enchanting"), 27, "skill from Mastercraft")
   db.profSkill["Ann Lee-PvP"] = { Enchanting = { cur = 40, max = 75 } }
   eq(Cr.Skill(db, "Ann Lee-PvP", "Enchanting"), 40, "our own reading wins")
