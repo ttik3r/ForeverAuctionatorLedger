@@ -8,7 +8,8 @@
 -- target: { page = "bags" | "market", arg = market key } opens a page, { tool = "snipe" | "crafts" | ... } a
 -- Goblinomics tool.
 -- ctx: { char, range (a Ledger range key), key (the caller's own filters, part of the cache key), settings,
---   sniper() -> { scanned, rows (Sniper.BuyList rows after Trust.Filter) },
+--   sniper() -> { scanned, rows (Sniper.BuyList rows after Trust.Filter), picks (deals recommended, SniperPicks),
+--     pickBest (profit per unit of the top recommendation) },
 --   crafts() -> Crafting.Rows, bags() -> SellAdvisor.state.result | nil,
 --   verdict(itemID) -> Verdict.Compute result for a relist (default SellAdvisor.Evaluate), nameOf(key) -> market name }.
 -- A source is only called when its module is on. The slow part is cached per data version (A.Data.Memo).
@@ -68,6 +69,12 @@ end
 local function sniperLine(ctx)
   local S = ctx.sniper()
   if not S or not S.scanned then
+    local n = S and S.picks or 0
+    if n > 0 then
+      return { key = "sniper", label = "Sniper", target = { tool = "snipe" },
+        text = string.format("%d %s recommended", n, plural(n, "deal", "deals")),
+        value = S.pickBest and math.floor(S.pickBest) or nil, signed = true, prefix = "best " }
+    end
     return { key = "sniper", label = "Sniper", text = "No scan yet", target = { tool = "snipe" } }
   end
   local n, top = 0, nil

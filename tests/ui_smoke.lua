@@ -1170,7 +1170,13 @@ do
   check(dp.snipe:IsShown() and not dp.clist.frame:IsShown(), "only the Snipe panel should show")
   check(dp.scanButton:IsShown() and not dp.scanButton:IsEnabled(), "scan button should be disabled while the AH is closed")
   check(visibleTexts():find("Open the Auction House", 1, true), "closed AH state not shown on the scan button")
-  check(visibleTexts():find("Your snipe list is empty", 1, true), "empty snipe list text missing")
+  check(dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(), "the Sniper should open on Recommended")
+  check(textOf(dp.picksChip):find("Recommended (", 1, true), "the Recommended chip should show its count")
+  check(#dp.picks > 0 or visibleTexts():find("Looked at", 1, true) or visibleTexts():find("No Auctionator prices", 1, true),
+    "Recommended shows neither deals nor why there are none")
+  click(dp.listChip, "My list"); tickSeconds(0.2); checkNoErrors("sniper view switch")
+  check(A.DB.Get().settings.sniperView == "list" and dp.elist.frame:IsShown() and not dp.plist.frame:IsShown(), "My list chip did not switch the view")
+  check(visibleTexts():find("My list is empty", 1, true), "empty snipe list text missing")
   -- add by name, by id, by link; duplicates and unknown names are refused with a message
   local function addText(t) dp.itemBox:SetText(t); click(dp.addButton, "Add"); tickSeconds(0.3); checkNoErrors("snipe add") end
   addText("Wool Cloth"); addText("14047"); addText("|cffffffff|Hitem:3858::::::::|h[Mithril Ore]|h|r")
@@ -1380,6 +1386,9 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   PG.fireEvent("COMMODITY_PURCHASE_SUCCEEDED"); tickSeconds(0.2); checkNoErrors("bought")
   check(#dp.hits == 1, "bought commodity should leave the results")
   -- Buy next key and the wheel over the results: the key starts the top listing, the wheel drops it again
+  -- the stock cap keeps an item you hold plenty of off the buy list (the playground holds 100+ of it)
+  check(Sn.Queue()[1] == nil, "the stock cap should keep an item held over the cap off the buy list")
+  A.DB.Get().settings.sniperStockCap = 0
   local startedBefore = calls.start
   AHLedger_SnipeBuy(); tickSeconds(0.2); checkNoErrors("buy key")
   check(calls.start == startedBefore + 1 and calls.confirm == 1, "Buy next key must start the top listing and never confirm in the same press")
@@ -1404,6 +1413,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   Sn.SetValueProvider(nil)
   for k, v in pairs(old) do api[k] = v end
   A.DB.Get().sniper = {}
+  A.DB.Get().settings.sniperStockCap = nil
 end
 
 -- Crafts mode: cached recipes by profit, missing materials into a shopping list
@@ -3569,6 +3579,7 @@ do
   check(sp.section == "goblinomics" and sset.settingsSection == "goblinomics", "Goblinomics section not selected")
   local tabs = {
     { "Sniper", { "Default buy price", "Buy list budget", "Max Auctionator price age", "low-trust", "Mouse wheel" }, "sniper" },
+    { "Recommended", { "Min listed per day", "Min profit per unit", "Don't buy above", "Recommendations searched" }, "picks" },
     { "Crafts", { "Crafts per shopping list" }, "crafts" },
     { "Vendor & Selling", { "use-then-vendor margin", "List gear to use then vendor", "Post hint" }, "vendor" },
   }

@@ -405,7 +405,7 @@ local function buildSections(add)
         function(v) st().sniperBudget = v > 0 and v or nil; A.Data.Changed() end)
       local ages = { { value = 0, text = "Never" } }
       for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = d .. (d == 1 and " day" or " days") } end
-      g:dropdown("Max Auctionator price age", ages, function() return A.Sniper.MaxAgeDays() end,
+      g:dropdown("My list: max Auctionator price age", ages, function() return A.Sniper.MaxAgeDays() end,
         function(v) st().sniperMaxAgeDays = v; A.Data.Changed() end)
       g:check("Show low-trust (risky) listings",
         function() return A.Trust.ShowRisky(st()) end, function(v) st().sniperShowRisky = v or nil; A.Data.Changed() end)
@@ -423,6 +423,23 @@ local function buildSections(add)
       end
       g:dropdown("Gold to keep back (Plan starts at your gold less this)", reserves, function() return A.Plan.Reserve(st()) end,
         function(v) st().planReserve = v > 0 and v or nil; A.Data.Changed() end)
+    end)
+
+    tab("picks", function(g)
+      local Picks = A.SniperPicks
+      local function choices(list, text)
+        local out = {}
+        for _, v in ipairs(list) do out[#out + 1] = { value = v, text = text(v) } end
+        return out
+      end
+      g:dropdown("Min listed per day", choices(Picks.VOLUME_CHOICES, tostring),
+        function() return Picks.MinVolume(st()) end, function(v) st().sniperMinVolume = v; A.Data.Changed() end)
+      g:dropdown("Min profit per unit (after the AH cut)", choices(Picks.PROFIT_CHOICES, A.Util.CoinsShort),
+        function() return Picks.MinProfit(st()) end, function(v) st().sniperMinProfit = v; A.Data.Changed() end)
+      g:dropdown("Don't buy above (units held, all characters)", choices(Picks.CAP_CHOICES, function(v) return v == 0 and "Off" or tostring(v) end),
+        function() return Picks.StockCap(st()) end, function(v) st().sniperStockCap = v; A.Data.Changed() end)
+      g:dropdown("Recommendations searched per scan", choices(Picks.SCAN_CHOICES, tostring),
+        function() return Picks.ScanTop(st()) end, function(v) st().sniperScanTop = v; A.Data.Changed() end)
     end)
 
     tab("crafts", function(g)

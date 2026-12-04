@@ -1,0 +1,198 @@
+-- Sniper recommendations (AHL-160): items worth a live Sniper search, found in Auctionator's price data for every
+-- item without scanning. An item is recommended when Auctionator saw it today at or below the Sniper's buy share of
+-- its usual price (Market.ValueOf: 14-day median, at least 3 days of data), it is listed in volume, the profit per
+-- unit after the AH cut is worth the trouble and you hold fewer than the stock cap. Pure Lua; reads Auctionator
+-- through A.History and A.Market, the records through A.Flips and A.Inventory.
+--
+-- API
+--   Compute(opts)   rows, st. rows: { itemID, key, current, value, pct (current / value), profit (per unit after
+--                   the cut), volume (median listed per day), days (days of price data), held, flips, flipROI,
+--                   score }, best score first, at most opts.limit (P.LIMIT). st: counts of why items dropped out:
+--                   { seen, noPrice, stale, noHistory, lowVolume, notCheap, lowProfit, held, picked }.
+--                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
+--                   History.Keys), valueOf(key, now) -> Market.ValueOf result, currentOf(key), ageOf(itemID),
+--                   heldOf(itemID), roiOf(itemID) -> Flips.ItemROI result, cut, pct, minVolume, minProfit, cap,
+--                   limit }. Called without opts the result is memoised until the records, your stock, Auctionator's
+--                   data, the settings, the AH or the hour change (Auctionator updates not followed: P.TTL seconds).
+--   ScanIDs(skip)   item ids of the top P.ScanTop() rows, leaving out ids in skip ({ [itemID] = true }).
+--   Held(itemID, db, now)   units you hold on every character: bags, bank, mail and open auctions.
+--   MinVolume(s) / MinProfit(s) / StockCap(s) / ScanTop(s)   the settings with their defaults (s = db.settings).
+-- Score = profit per unit, x (1 + the item's realised flip ROI, capped at 1) when you flipped it 2 or more
+-- times at a profit (Flips.ItemROI): items you have resold well before rank higher.
+local A = AHLedger
+local P = {}
+A.SniperPicks = P
+
+P.LIMIT = 200
+P.TTL = 60
+P.MIN_DAYS = A.Market.VALUE_MIN_DAYS -- days of price data before a usual price counts
+P.DEFAULT_MIN_VOLUME = 5          -- units listed per day
+P.DEFAULT_MIN_PROFIT = 10000      -- copper per unit after the cut (1g)
+P.DEFAULT_STOCK_CAP = 20          -- units held; 0 = off
+P.DEFAULT_SCAN_TOP = 50
+P.FLIP_MIN = 2                    -- realised flips before an item's flip ROI boosts its score
+P.VOLUME_CHOICES = { 1, 3, 5, 10, 25, 50 }
+P.PROFIT_CHOICES = { 1000, 5000, 10000, 50000, 100000, 500000 }
+P.CAP_CHOICES = { 0, 5, 10, 20, 40, 80, 200 }
+P.SCAN_CHOICES = { 25, 50, 100, 200 }
+
+local function num(v, lo, hi) return type(v) == "number" and v >= lo and v <= hi end
+
+function P.MinVolume(s)
+  local v = s and s.sniperMinVolume
+  return num(v, 0, 1e6) and v or P.DEFAULT_MIN_VOLUME
+end
+
+function P.MinProfit(s)
+  local v = s and s.sniperMinProfit
+  return num(v, 0, 1e12) and math.floor(v) or P.DEFAULT_MIN_PROFIT
+end
+
+function P.StockCap(s)
+  local v = s and s.sniperStockCap
+  return num(v, 0, 1e6) and math.floor(v) or P.DEFAULT_STOCK_CAP
+end
+
+function P.ScanTop(s)
+  local v = s and s.sniperScanTop
+  return num(v, 1, 1000) and math.floor(v) or P.DEFAULT_SCAN_TOP
+end
+
+local function settings()
+  local db = A.DB and A.DB.ready and A.DB.Get()
+  return db and db.settings or {}
+end
+
+-- Units held per item id on every character (ignored characters left out): bags, bank, mail and open auctions.
+local function heldMap(db, now)
+  local out = {}
+  local function add(m)
+    for id, n in pairs(m or {}) do
+      if type(id) == "number" and type(n) == "number" then out[id] = (out[id] or 0) + n end
+    end
+  end
+  for c, inv in pairs(db.inv or {}) do
+    if not A.Query.IsIgnored(c) then add(inv.bags); add(inv.bank); add(inv.mail) end
+  end
+  for c, m in pairs(A.Inventory.ListedByChar(db, now)) do
+    if not A.Query.IsIgnored(c) then add(m) end
+  end
+  return out
+end
+
+local heldCache
+function P.Held(itemID, db, now)
+  db = db or A.DB.Get()
+  if not (db and itemID) then return 0 end
+  now = now or time()
+  local sig = table.concat({ tostring(db), A.Data.version, db.nextId or 0, A.Inventory.Stamp(), math.floor(now / 60) }, ":")
+  if not (heldCache and heldCache.sig == sig) then heldCache = { sig = sig, map = heldMap(db, now) } end
+  return heldCache.map[itemID] or 0
+end
+
+local function defaultAge(itemID)
+  local H = A.History
+  return H and H.AuctionAge and H.AuctionAge(itemID) or nil
+end
+
+local function defaultROI(itemID)
+  local F = A.Flips
+  if not (F and F.ItemROI) then return nil end
+  local ok, v = pcall(F.ItemROI, itemID)
+  return ok and v or nil
+end
+
+-- One item key. Returns a row, or nil and the st field that counts why it dropped out (nil: not an item key).
+local function evaluate(key, c)
+  local id = tonumber(key:match("^(%d+)$"))
+  if not id then return nil end
+  local current = c.currentOf(key)
+  if not (type(current) == "number" and current > 0) then return nil, "noPrice" end
+  if c.ageOf(id) ~= 0 then return nil, "stale" end -- not seen today (unknown counts as not today)
+  local v = c.valueOf(key, c.now)
+  if not (v and v.source == "median" and v.value and v.value > 0 and (v.days or 0) >= P.MIN_DAYS) then return nil, "noHistory" end
+  if not (v.volume and v.volume >= c.minVolume) then return nil, "lowVolume" end
+  if current > v.value * c.pct then return nil, "notCheap" end
+  local profit = math.floor(v.value * (1 - c.cut)) - current
+  if profit < c.minProfit or profit <= 0 then return nil, "lowProfit" end
+  local held = c.heldOf(id) or 0
+  if c.cap > 0 and held >= c.cap then return nil, "held" end
+  local roi = c.roiOf(id)
+  local flips, flipROI = roi and roi.flips or nil, roi and roi.avgROI or nil
+  local score = profit
+  if flips and flips >= P.FLIP_MIN and flipROI and flipROI > 0 then score = profit * (1 + math.min(flipROI, 1)) end
+  return { itemID = id, key = key, current = current, value = v.value, pct = current / v.value, profit = profit,
+    volume = v.volume, days = v.days, held = held, flips = flips, flipROI = flipROI, score = score }
+end
+
+local function rank(rows)
+  table.sort(rows, function(a, b)
+    if a.score ~= b.score then return a.score > b.score end
+    if a.volume ~= b.volume then return a.volume > b.volume end
+    return a.itemID < b.itemID
+  end)
+end
+
+local memo
+local dbStamp, followsDB, registered = 0, false, false
+
+local function follow()
+  if registered or not (A.History and A.History.RegisterForDBUpdate) then return end
+  registered = true
+  followsDB = A.History.RegisterForDBUpdate(function() dbStamp = dbStamp + 1 end) == true
+end
+
+function P.ResetCache() memo = nil end
+
+function P.Compute(opts)
+  opts = opts or {}
+  local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, lowVolume = 0, notCheap = 0, lowProfit = 0, held = 0, picked = 0 }
+  if not (A.Modules.On("sniper") and A.DB.ready) then return {}, st end
+  local shared = next(opts) == nil
+  local db, now = opts.db or A.DB.Get(), opts.now or time()
+  local s = db.settings or {}
+  local c = { now = now, cut = opts.cut or A.Sniper.Cut(), pct = opts.pct or A.Sniper.DefaultPct(),
+    minVolume = opts.minVolume or P.MinVolume(s), minProfit = opts.minProfit or P.MinProfit(s),
+    cap = opts.cap or P.StockCap(s), valueOf = opts.valueOf or function(key, t) return A.Market.ValueOf(key, t, db) end,
+    currentOf = opts.currentOf or A.Market.CurrentPrice, ageOf = opts.ageOf or defaultAge, roiOf = opts.roiOf or defaultROI }
+  local limit = opts.limit or P.LIMIT
+  local sig
+  if shared then
+    follow()
+    sig = table.concat({ A.Data.version, db.nextId or 0, A.Inventory.Stamp(), dbStamp, A.Util.AH() or "faction",
+      c.pct, c.minVolume, c.minProfit, c.cap, math.floor(now / 3600) }, ":")
+    if memo and memo.sig == sig and (followsDB or now - memo.t < P.TTL) then return memo.rows, memo.st end
+  end
+  c.heldOf = opts.heldOf or function(id) return P.Held(id, db, now) end
+  local keys = opts.keys
+  if keys == nil then keys = A.History.Keys() end
+  local rows = {}
+  local function one(key)
+    if type(key) ~= "string" then return end
+    local r, why = evaluate(key, c)
+    if r then
+      st.seen = st.seen + 1
+      rows[#rows + 1] = r
+    elseif why then
+      st.seen = st.seen + 1
+      st[why] = st[why] + 1
+    end
+  end
+  if type(keys) == "function" then for k in keys do one(k) end
+  elseif type(keys) == "table" then for _, k in ipairs(keys) do one(k) end end
+  st.picked = #rows
+  rank(rows)
+  for i = #rows, limit + 1, -1 do rows[i] = nil end
+  if shared then memo = { sig = sig, t = now, rows = rows, st = st } end
+  return rows, st
+end
+
+function P.ScanIDs(skip)
+  local out = {}
+  local n = P.ScanTop(settings())
+  for _, r in ipairs((P.Compute())) do
+    if #out >= n then break end
+    if not (skip and skip[r.itemID]) then out[#out + 1] = r.itemID end
+  end
+  return out
+end
