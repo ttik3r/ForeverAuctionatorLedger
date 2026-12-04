@@ -1631,6 +1631,23 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(#T.LastTradeLines(nil, NOW), 0, "no rows without trades")
   Q.SetIgnored(db.settings, "B-R", false); IS.Invalidate()
 
+  -- hide the vendor sell price
+  eq(T.Config({}).hideSellPrice, false, "sell price shown by default")
+  eq(T.Config({ tooltip = { hideSellPrice = true } }).hideSellPrice, true, "config keeps hide sell price")
+  do
+    local ready = A.DB.ready
+    A.DB.ready = true
+    T.Config().hideSellPrice = true
+    eq(T.HideSellPrice(), true, "sell price line consumed when the setting is on")
+    T.Config().hideSellPrice = false
+    eq(T.HideSellPrice(), false, "sell price line kept when the setting is off")
+    T.Config().hideSellPrice = true
+    A.DB.ready = false
+    eq(T.HideSellPrice(), false, "sell price line kept before the saved variables load")
+    A.DB.ready = ready
+    T.Config().hideSellPrice = false
+  end
+
   -- ignored characters
   fresh(); db = AHLEDGER_DB
   db.sales[1] = { id = 1, t = NOW - 5, qty = 1, gross = 10, cut = 0, itemID = 100, itemName = "Foo", char = "A-R" }
