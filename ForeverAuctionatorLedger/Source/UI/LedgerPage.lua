@@ -315,13 +315,14 @@ function UI.CreateLedgerPage(parent, ctx)
     return 2 * (math.ceil(select(2, S.Fonts.small:GetFont()) or 10) + 1) + 4
   end
 
-  -- A cell: "-" for nothing, "?" when the character has no category breakdown yet; under 1g drops the copper.
+  -- A cell: "-" for nothing, "?" when the character has no category breakdown yet; under 1g drops the copper,
+  -- from 100,000g on "123k" / "1.2M" so it fits the column.
   local function worthText(d, key)
     local v = (key == "gold" or key == "value") and d[key] or (d.parts and d.parts[key])
     if v == nil then return S.Color("?", "dim") end
     if v <= 0 then return S.Color("-", "dim") end
     if v < 10000 then return U.Coins(v >= 100 and v - v % 100 or v) end
-    return U.CoinsShort(v)
+    return U.CoinsCompact(v)
   end
   local function placeCells(list, parent, cols)
     for i, fs in ipairs(list) do
@@ -354,9 +355,12 @@ function UI.CreateLedgerPage(parent, ctx)
     placeCells(worthHead.cells, worthHead, cols)
     for j, col in ipairs(cols) do worthHead.cells[j]:SetText(col.title) end
     placeCells(worthTotal.cells, worthTotal, cols)
+    -- account categories sum only the characters with a breakdown: dimmed until every character has one
     for j, col in ipairs(cols) do
       local txt = worthAcc and worthText(worthAcc, col.key) or ""
-      worthTotal.cells[j]:SetText(worthAcc and col.key == "value" and S.Color(U.CoinsShort(worthAcc.value), "gold") or txt)
+      if worthAcc and col.key == "value" then txt = S.Color(U.CoinsCompact(worthAcc.value), "gold")
+      elseif worthAcc and worthAcc.partial and col.key ~= "gold" then txt = S.Color(txt, "dim") end
+      worthTotal.cells[j]:SetText(txt)
     end
     local hidden = #worthData - shown
     worthPanel.totalLabel:SetText(hidden > 0 and ("TOTAL  +" .. hidden .. " more") or (#worthData > 0 and "TOTAL" or ""))
@@ -637,6 +641,8 @@ function UI.CreateLedgerPage(parent, ctx)
         if d.parts then
           worthAcc.parts = worthAcc.parts or {}
           for _, k in ipairs(A.Inventory.CATS) do worthAcc.parts[k] = (worthAcc.parts[k] or 0) + (d.parts[k] or 0) end
+        else
+          worthAcc.partial = true
         end
       end
     end

@@ -171,6 +171,22 @@ do -- net worth columns: cash, the four categories ("?" until a character has a 
     check(row.cells[2]:GetText():find("600", 1, true) and row.cells[3]:GetText():find("300", 1, true), "net worth row lacks its MATS and GEAR values")
     check(row.cells[4]:GetText():find("-", 1, true), "an empty category should show -")
     check(visibleTexts():find("TOTAL", 1, true), "net worth panel lacks the total row")
+    -- six-figure gold fits its cell, per character and in the account total; partial category sums are dimmed
+    for d in pairs(db.gold[c]) do db.gold[c][d] = 1234567890 end
+    A.Data.Changed(); tickSeconds(0.5)
+    local total
+    for _, e in ipairs(PG.frameOrder()) do
+      if e.f.cells and visible(e.f) then
+        if not e.f.d and e.f.cells[1]:GetText() ~= "CASH" then total = e.f end
+        for j, fs in ipairs(e.f.cells) do
+          if fs:IsShown() and fs:GetText() ~= "" then
+            check(fs:GetStringWidth() <= fs:GetWidth() + 1, "net worth cell " .. j .. " is cut off: " .. fs:GetText())
+          end
+        end
+      end
+    end
+    check(total and total.cells[1]:GetText():find("k", 1, true), "account CASH should shorten six-figure gold")
+    check(total and total.cells[2]:GetText():find("^|c"), "account MATS should be dimmed while some characters lack a breakdown")
   end
 end
 do

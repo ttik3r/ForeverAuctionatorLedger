@@ -937,6 +937,10 @@ do
   eq(U.CoinsShort(0):find("0") ~= nil, true, "coins short zero")
   eq(U.CoinsShort(1250000):find("^125") ~= nil, true, "coins short 125g")
   eq(U.CoinsShort(125000):find("^12.5") ~= nil, true, "coins short 12.5g")
+  eq(U.CoinsCompact(999990000):find("^99,?999|T") ~= nil, true, "coins compact keeps 99,999g in full")
+  eq(U.CoinsCompact(1234567890):find("^123k|T") ~= nil, true, "coins compact 123k")
+  eq(U.CoinsCompact(99999990000):find("^9.9M|T") ~= nil, true, "coins compact 9,999,999g rounds down to 9.9M")
+  eq(U.CoinsCompact(-123456780000):find("^-12M|T") ~= nil, true, "coins compact negative 12M")
   eq(U.CoinsShort(-500):sub(1, 1), "-", "coins short negative")
 end
 
