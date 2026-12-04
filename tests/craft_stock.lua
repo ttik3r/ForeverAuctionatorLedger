@@ -153,12 +153,17 @@ return function(A, eq, fresh, NOW)
   eq(calls.remove + calls.alter, before, "nothing pushed when there is nothing to change")
 
   -- ## Debounced refresh
-  local refreshes, oldRefresh = 0, CS.Refresh
-  CS.Refresh = function() refreshes = refreshes + 1 end
+  local refreshes, oldRefresh, bgSeen = 0, CS.Refresh, nil
+  CS.Refresh = function(_, bg) refreshes = refreshes + 1; bgSeen = bg end
   pending = {}
   CS.Schedule(); CS.Schedule(); A.Data.Changed()
   for _, fn in ipairs(pending) do fn() end
   eq(refreshes, 1, "several triggers: one refresh after the last")
+  eq(bgSeen, true, "a scheduled push is a background push (waits while the AH is open)")
+  pending = {}
+  A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+  for _, fn in ipairs(pending) do fn() end
+  eq(refreshes, 2, "the AH closing runs a waiting push")
   CS.Refresh = oldRefresh
 
   -- ## Slash commands
