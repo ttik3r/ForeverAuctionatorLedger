@@ -115,6 +115,7 @@ end
 function PG.mouseUp(sx, sy, button)
   PG.mouseMove(sx, sy)
   local bname = button == 2 and "RightButton" or "LeftButton"
+  PG.lastButton = bname -- GetMouseButtonClicked (wow/framexml.lua) during the OnClick below
   local d = PG.down
   PG.down, PG.captured, PG.pressed = nil, nil, nil
   PG.touch()
