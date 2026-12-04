@@ -1317,6 +1317,12 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     local specs, skipped = Cr.ShoppingSpecs(miss2, function(id) return id == 10 and "Mat A" or nil end)
     eq(#specs, 1, "specs skip unnamed"); eq(skipped, 1, "skipped count"); eq(specs[1].quantity, 15, "spec quantity"); eq(specs[1].isExact, true, "spec exact")
     eq(Cr.Batch({ craftBatch = 10 }), 10, "batch setting"); eq(Cr.Batch({ craftBatch = 7 }), 5, "batch fallback")
+    -- minimum profit per craft: a listed choice or off; the bound is inclusive
+    eq(Cr.MinProfit({ craftMinProfit = 500 }), 500, "min profit setting"); eq(Cr.MinProfit({ craftMinProfit = 7 }), 0, "min profit fallback")
+    eq(Cr.MinProfit(nil), 0, "min profit without settings")
+    local kept = Cr.AtLeast({ { profit = 600 }, { profit = 500 }, { profit = 499 }, { profit = -100 }, {} }, 500)
+    eq(#kept, 2, "min profit keeps rows at or above it"); eq(kept[2].profit, 500, "min profit keeps the bound")
+    eq(Cr.AtLeast(rows, 0), rows, "min profit off keeps every row, losses included")
     -- standalone default sources without Auctionator or Mastercraft: own cost, then candle
     MastercraftDB = nil; Auctionator = nil
     local savedHistory = A.History; A.History = nil
