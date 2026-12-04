@@ -37,9 +37,10 @@ local function setTitle(f, text)
   fitTitle(f)
 end
 
--- The title must fit between the logo (the Goblinomics switch, left) and the gold or cog (right): the title
--- text is the longest of the full title, the title without the addon name and the page name alone that fits (centered
--- plaque: twice the smaller side room around its centre; flat title: from its left edge to the cog), or none at all.
+-- The title must fit between the logo (the Goblinomics switch, left; its first-run pointer while shown) and the gold
+-- or cog (right): the title text is the longest of the full title, the title without the addon name and the page
+-- name alone that fits (centered plaque: twice the smaller side room around its centre; flat title: from its left
+-- edge to the cog), or none at all.
 function fitTitle(f)
   local full = f.titleText
   local plaque = f.plaque and f.plaque:IsShown() and f.plaque
@@ -52,6 +53,8 @@ function fitTitle(f)
   local fl, gearL = f:GetLeft(), right and right:GetLeft()
   if not fl or not gearL then return end
   local gobR = gob and gob:GetLeft() and gob:GetLeft() + gob:GetWidth() or fl -- the logo's right edge
+  local hint = f.gobHint
+  if hint and hint:IsShown() and hint:GetRight() then gobR = math.max(gobR, hint:GetRight()) end
   local host = (not plaque and not flat and f.TitleContainer) or f
   local center = (host:GetLeft() or fl) + host:GetWidth() / 2
   local room
@@ -78,47 +81,63 @@ end
 local PORTRAIT_RIGHT = 56 -- the portrait medallion's right edge, from the window's left edge
 local NAV_GAP = 2 -- between the flat corner medallion's right edge and the first tab
 
--- First-run pointer at the logo: "<--- click me for Goblinomics mode" right of the medallion on a dark strip,
--- nudging toward it, until Goblinomics is turned on once (the medallion, the pointer itself, /ahl pro on, the AH panel
--- switch). Then settings.goblinHintSeen is set and it never shows again. Runs from dock and on a text size change.
+-- First-run pointer at the logo: "<--- click me for Goblinomics mode" right of the medallion on a dark strip, its
+-- text nudging toward the medallion, until the player has used Goblinomics (A.Mode.Used: the medallion, the pointer
+-- itself, /ahl pro on, the Options check box or the AH panel switch set settings.goblinHintSeen). The strip stays in
+-- the title bar: in the flat bar, with the title moved right of it; else in the band above the nav tabs, its bottom
+-- on their top, and fitTitle keeps the plaque right of it. Runs from dock and on a text size change.
 local HINT_TEXT = "<--- click me for Goblinomics mode"
 local HINT_NUDGE, HINT_PERIOD = 4, 1.4 -- px toward the medallion, seconds per nudge
+local HINT_PAD = 10 -- the text's inset in the strip; the nudge moves the text, the strip holds still under the mouse
 
-local function placeHint(h, dx)
-  h:ClearAllPoints()
-  h:SetPoint("LEFT", h.anchor, "RIGHT", h.gap - dx, 0)
+local function placeHintText(h, dx)
+  h.text:ClearAllPoints()
+  h.text:SetPoint("LEFT", h, "LEFT", HINT_PAD - dx, 0)
 end
 
 local function updateHint(f)
-  local s = UI.Settings()
-  if A.Mode.Pro() then s.goblinHintSeen = true end
   local h, gob = f.gobHint, f.gob
-  if s.goblinHintSeen or not gob then
-    if h then h:Hide() end
-    return
+  local flat = f.flatChrome and f.flatChrome.close:IsShown()
+  local show = gob and f.hintX and not A.Mode.Used()
+  if show then
+    local S = UI.Skin
+    if not h then
+      h = CreateFrame("Button", nil, f)
+      h.bg = h:CreateTexture(nil, "BACKGROUND")
+      h.bg:SetAllPoints()
+      h.bg:SetColorTexture(0, 0, 0, 0.82)
+      h.text = h:CreateFontString(nil, "OVERLAY", S.FONT_NORMAL) -- the game's gold
+      h.text:SetText(HINT_TEXT)
+      placeHintText(h, 0)
+      h.t = 0
+      h:SetScript("OnClick", function() A.Mode.Set(true) end)
+      h:SetScript("OnUpdate", function(self, dt)
+        self.t = (self.t + (dt or 0)) % HINT_PERIOD
+        placeHintText(self, HINT_NUDGE * (1 - math.cos(self.t / HINT_PERIOD * 2 * math.pi)) / 2)
+      end)
+      f.gobHint = h
+    end
+    local w = math.ceil(h.text:GetStringWidth()) + 2 * HINT_PAD
+    h:ClearAllPoints()
+    if flat then
+      local bar = S.Metric("titleH")
+      h:SetSize(w, bar - 4)
+      h:SetPoint("LEFT", f, "TOPLEFT", f.hintX, -bar / 2)
+    else
+      local top = S.Metric("winTop") or 28
+      h:SetSize(w, math.min(math.ceil(h.text:GetStringHeight()) + 8, top - 4))
+      h:SetPoint("BOTTOMLEFT", f, "TOPLEFT", f.hintX, 2 - top)
+    end
+    h:SetFrameLevel(gob:GetFrameLevel() + 2)
+    h:Show()
+  elseif h then
+    h:Hide()
   end
-  if not h then
-    h = CreateFrame("Button", nil, f)
-    h.bg = h:CreateTexture(nil, "BACKGROUND")
-    h.bg:SetAllPoints()
-    h.bg:SetColorTexture(0, 0, 0, 0.82)
-    h.text = h:CreateFontString(nil, "OVERLAY", UI.Skin.FONT_NORMAL) -- the game's gold
-    h.text:SetPoint("CENTER")
-    h.text:SetText(HINT_TEXT)
-    h.t = 0
-    h:SetScript("OnClick", function() A.Mode.Set(true) end)
-    h:SetScript("OnUpdate", function(self, dt)
-      self.t = (self.t + (dt or 0)) % HINT_PERIOD
-      placeHint(self, HINT_NUDGE * (1 - math.cos(self.t / HINT_PERIOD * 2 * math.pi)) / 2)
-    end)
-    f.gobHint = h
+  if flat and gob then
+    f.flatTitle:ClearAllPoints()
+    if show then f.flatTitle:SetPoint("LEFT", h, "RIGHT", 8, 0)
+    else f.flatTitle:SetPoint("LEFT", gob, "RIGHT", 6, 0) end
   end
-  h.anchor = gob
-  h.gap = gob.portrait and 12 or 6 -- past the frame's ring art and its halo, or the medallion's own ring
-  h:SetSize(math.ceil(h.text:GetStringWidth()) + 20, math.ceil(h.text:GetStringHeight()) + 10)
-  h:SetFrameLevel(gob:GetFrameLevel() + 2)
-  placeHint(h, 0)
-  h:Show()
 end
 
 local function dock(f)
@@ -137,27 +156,30 @@ local function dock(f)
   gob:ClearAllPoints()
   local S = UI.Skin
   local right = 0 -- the medallion's right edge from the window's left edge; the nav tabs start NAV_GAP after it
+  local hintX = 36 -- the first-run pointer's left edge (updateHint): past the plain circle
   if flat then
     local titleH = S.Metric("titleH")
     local d, c = S.CornerGeometry(titleH)
     gob:SetCorner(titleH)
     gob:SetPoint("CENTER", f, "TOPLEFT", c, -c)
     right = c + d / 2 + NAV_GAP
-    f.flatTitle:ClearAllPoints()
-    f.flatTitle:SetPoint("LEFT", gob, "RIGHT", 6, 0)
+    hintX = right + 4
   elseif S.theme.chrome.portrait then
     local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
     if pt then gob:SetPortrait(pt:GetParent(), pt, f.NineSlice and f.NineSlice.TopLeftCorner) -- older templates keep the portrait on the frame itself
       right = PORTRAIT_RIGHT
+      hintX = right + 10 -- past the frame's ring art and the switch's halo
     else
       gob:SetDiameter(56)
       gob:SetPoint("CENTER", f, "TOPLEFT", 24, -22)
       right = PORTRAIT_RIGHT
+      hintX = right + 4
     end
   else
     gob:SetDiameter(22)
     gob:SetPoint("LEFT", f, "TOPLEFT", 10, -12)
   end
+  f.hintX = hintX
   if f.view then f.view:SetNavInset(math.max(0, right - S.Metric("winPad"))) end
   local gear = f.gear
   if gear then
@@ -266,7 +288,7 @@ local function create()
   end)
   f.grip = grip
   UI.Skin.OnSkin(function() layout(f) end)
-  UI.Skin.OnTextSize(function() setTitle(f, f.titleText); updateHint(f) end) -- the title is measured again at the new size
+  UI.Skin.OnTextSize(function() updateHint(f); setTitle(f, f.titleText) end) -- the pointer and title measured again
   f:HookScript("OnSizeChanged", function() fitTitle(f) end)
   A.Mode.Subscribe(function() dock(f) end) -- after the view's own subscriber, which moves the gear
   f:Hide()
