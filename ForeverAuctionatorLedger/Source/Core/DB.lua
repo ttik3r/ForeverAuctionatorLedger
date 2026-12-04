@@ -147,9 +147,9 @@ end
 -- Repair keys recorded while the client returned an empty realm ("Aldric-", "-Alliance") or the surname as the
 -- realm ("Aldric-Stonehand", "Stonehand-Alliance"). A bad char key maps to the one known character whose name is
 -- that first name (or "First Surname") on a real realm; a bad house maps to the one known house of that faction;
--- a surname house maps to the realm of the record's character with that surname (else of the one known
--- character with it). Ambiguous or unknown keys stay. Idempotent. Returns counts: { [list] = { char = n,
--- house = n } }.
+-- a surname house maps to the realm of the record's character with that surname (a record without a character:
+-- of the one known character with it, when no real character is on that realm). Ambiguous or unknown keys stay.
+-- Idempotent. Returns counts: { [list] = { char = n, house = n } }.
 local RECORD_LISTS = { "sales", "purchases", "failures", "other", "soldNotices", "pendingPurchase", "loot", "sessions", "crafts", "ahVisits" }
 
 local function splitChar(k)
@@ -158,14 +158,19 @@ local function splitChar(k)
 end
 local function badRealm(r) return r == "" or r == "Unknown" end
 local function badChar(k) local n, r = splitChar(k); return n ~= nil and badRealm(r) end
--- "First-Surname": the surname answered as the realm. Bad when "First Surname-<realm>" is known.
+-- "First-Surname": the surname answered as the realm. Bad when exactly one "First Surname-<realm>" is known
+-- (two, say PvP and Hardcore, stay: no guess).
 local function splitName(k, chars)
   local n, r = splitChar(k)
   if not n or n == "" or n:find(" ", 1, true) or badRealm(r) then return end
+  local full, found = n .. " " .. r
   for c in pairs(chars) do
-    local cn = splitChar(c)
-    if cn == n .. " " .. r then return c end
+    if splitChar(c) == full then
+      if found then return nil end
+      found = c
+    end
   end
+  return found
 end
 local function badHouse(k) local r = type(k) == "string" and k:match("^([^%-]*)%-.+$"); return r and badRealm(r) end
 
@@ -281,8 +286,9 @@ function DB.RepairKeys(db)
     end
     return houseMap[k]
   end
-  -- "Stonehand-Alliance": the realm of char when its surname is the house's realm part, else of the one known
-  -- character with that surname
+  -- "Stonehand-Alliance": the realm of the record's character when its surname is the house's realm part; a
+  -- record without a character takes the realm of the one known character with that surname. A house on the
+  -- realm of its own character, or on a realm a real character is on ("Bob-Stonehand"), stays.
   local function surnameHouse(h, char)
     if type(h) ~= "string" then return nil end
     local hr, f = h:match("^([^%-]+)%-(%a+)$")
@@ -291,8 +297,14 @@ function DB.RepairKeys(db)
       local cn, cr = splitChar(c)
       if cn and cn:match(" (.+)$") == hr and not badRealm(cr) then return cr end
     end
-    local r = realmOf(char)
-    if not r then
+    local r
+    if char ~= nil then
+      if select(2, splitChar(char)) == hr then return nil end
+      r = realmOf(char)
+    else
+      for c in pairs(chars) do
+        if select(2, splitChar(c)) == hr and not splitName(c, chars) then return nil end
+      end
       local c = uniq(chars, function(c) return realmOf(c) ~= nil end)
       r = c and realmOf(c)
     end

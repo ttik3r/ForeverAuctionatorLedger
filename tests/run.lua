@@ -2812,6 +2812,20 @@ do
   eq(db.cooldowns["Aldric Stonehand-PvP"][8].readyAt, 100, "other cooldowns kept")
   eq(db.recipes[50].kb["Aldric Stonehand-PvP"], true, "recipe knower moved"); eq(db.recipes[50].kb["Aldric-Stonehand"], nil, "split knower gone")
   eq(next(A.DB.RepairKeys(db)), nil, "second run changes nothing")
+  -- a real character on a realm named like a surname keeps its house; a record without a character is mapped
+  -- only when no real character is on that realm
+  db = { sales = { { char = "Bob-Stonehand", house = "Stonehand-Alliance" }, { char = "Aldric Stonehand-PvP", house = "PvP-Alliance" },
+    { house = "Stonehand-Alliance" }, { char = "Brynna Vale-PvP", house = "PvP-Horde" }, { house = "Vale-Horde" } } }
+  A.DB.RepairKeys(db)
+  eq(db.sales[1].house, "Stonehand-Alliance", "a house on its own character's realm stays")
+  eq(db.sales[3].house, "Stonehand-Alliance", "no character, a real character on that realm: stays")
+  eq(db.sales[5].house, "PvP-Horde", "no character, one character with that surname: its realm")
+  -- a split key matching two full keys stays (no pick by hash order)
+  db = { gold = { ["Ann-Stonehand"] = { [1] = 1 }, ["Ann Stonehand-PvP"] = { [2] = 2 }, ["Ann Stonehand-Hardcore"] = { [3] = 3 } },
+    sales = { { char = "Ann-Stonehand", house = "Stonehand-Alliance" } }, recipes = { [50] = { kb = { ["Ann-Stonehand"] = true } } } }
+  A.DB.RepairKeys(db)
+  eq(db.gold["Ann-Stonehand"][1], 1, "two full keys: the split key stays"); eq(db.sales[1].char, "Ann-Stonehand", "and its records")
+  eq(db.sales[1].house, "Stonehand-Alliance", "and their house"); eq(db.recipes[50].kb["Ann-Stonehand"], true, "and its recipe knowers")
   -- old repair lines (vendor kind, source "Repair") move to the repair kind on load
   AHLEDGER_DB = { other = { { kind = "vendor", source = "Repair", amount = -5 }, { kind = "vendor", source = "Junk", amount = 3 } } }
   A.DB.Init()
