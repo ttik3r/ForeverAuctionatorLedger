@@ -529,6 +529,8 @@ local function buildSections(add)
   add("tooltips", function(b)
     local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
     b:note("The Ledger lines show while Item tooltip lines is on in Settings > Modules.")
+    b:check("Last sold and last bought under Auctionator's prices", function() return T.Config().lastTrades end,
+      tipSet(function(cfg, v) cfg.lastTrades = v end))
     b:dropdown("Show the Ledger block", {
       { value = "shift", text = "Only while holding Shift" },
       { value = "always", text = "Always" },
