@@ -2,8 +2,8 @@ local A = AHLedger
 local DB = { ready = false }
 A.DB = DB
 
-local VERSION = 2
-DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups
+local VERSION = 3
+DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups; 3 dropped 0 gold snapshots
 
 local function defaults()
   return {
@@ -560,6 +560,19 @@ local function checkBlank()
   end
 end
 
+-- v3: builds before #32 wrote 0 gold snapshots while loading or logging out. Drop the 0 days of a character
+-- that has real gold on another day; an all-0 history (an item mule) stays. Runs once per save, from Init
+-- only: restores and imports go through migrate on the live db.gold, whose 0s are real by then.
+local function dropZeroGold(db)
+  for _, days in pairs(type(db.gold) == "table" and db.gold or {}) do
+    local real = false
+    for _, v in pairs(days) do if v ~= 0 then real = true; break end end
+    if real then
+      for d, v in pairs(days) do if v == 0 then days[d] = nil end end
+    end
+  end
+end
+
 function DB.Init()
   DB.blank, DB.notice = nil, nil
   checkBlank()
@@ -574,6 +587,7 @@ function DB.Init()
   for k, v in pairs(defaults()) do
     if AHLEDGER_DB[k] == nil then AHLEDGER_DB[k] = v end
   end
+  if (from or VERSION) < 3 then dropZeroGold(AHLEDGER_DB) end
   migrate(AHLEDGER_DB, from or VERSION)
   DB.ready = true
   DB.SaveMeta()
