@@ -104,7 +104,7 @@ return function(A, eq, fresh, NOW)
   local before = {
     T = Q.Totals(db, "all", nil, NOW), St = A.Stats.Compute(db, "all", nil, NOW), bt = SM.BestTimes(db, "all", nil, NOW),
     tts = SM.TimeToSell(db, "all", nil, NOW), ol = Q.OpenListings(db, NOW), lq = Q.ListedQty(db, NOW),
-    ev = #Q.Activity(db, "all", nil, NOW), chars = #Q.Chars(db), houses = #Q.Houses(db),
+    ev = #Q.Activity(db, "all", nil, NOW), chars = #Q.Chars(db),
     net = #A.Market.NetSeries(db, nil, NOW), items = Q.Items(db, "all", nil, NOW)[1], bc = A.Inventory.ListedByChar(db, NOW),
     pc = SM.PerCharacter(db, "all", nil, NOW)[1],
   }
@@ -135,7 +135,7 @@ return function(A, eq, fresh, NOW)
   eq(ol.count, before.ol.count, "ap excl open count"); eq(ol.gold, before.ol.gold, "ap excl open gold"); eq(ol.qty, before.ol.qty, "ap excl open qty")
   eq(Q.ListedQty(db, NOW).byID[100], before.lq.byID[100], "ap excl listed qty"); eq(Q.ListedQty(db, NOW).byID[999], nil, "ap excl listed new item")
   eq(A.Inventory.ListedByChar(db, NOW)[P.CHAR], nil, "ap excl listed by char")
-  eq(#Q.Activity(db, "all", nil, NOW), before.ev, "ap excl activity posted"); eq(#Q.Chars(db), before.chars, "ap excl chars"); eq(#Q.Houses(db), before.houses, "ap excl houses")
+  eq(#Q.Activity(db, "all", nil, NOW), before.ev, "ap excl activity posted"); eq(#Q.Chars(db), before.chars, "ap excl chars")
   eq(#A.Market.NetSeries(db, nil, NOW), before.net, "ap excl net series")
   local it = Q.Items(db, "all", nil, NOW)[1]
   eq(it.saleRate, before.items.saleRate, "ap excl items sale rate"); eq(it.expiredQty, before.items.expiredQty, "ap excl items expired")

@@ -1,0 +1,220 @@
+-- Level up planner (Ledger/LevelUp.lua): colours and skill-ups, the threshold formula, colour drift, cost
+-- basis vs market, the resale credit, the step choice by net cost per point, held reagents, the shopping
+-- list, the recorder capture and the edge cases (target reached, no recipes, cooldowns, cap, stuck).
+return function(A, eq, fresh, NOW)
+  local LU, M = A.LevelUp, A.Market
+  local oldFair, oldName, oldPrint = M.FairPrice, M.NameOf, A.Print
+  local market = { [10] = 10, [11] = 12, [12] = 50, [100] = 400, [101] = 30 }
+  local names = { [10] = "Linen", [11] = "Thread", [12] = "Dye", [100] = "Bolt", [101] = "Gem" }
+  M.FairPrice = function(id) return market[id] end
+  M.NameOf = function(id) return names[id] end
+  local function marketOf(id) return market[id] end
+  local function noCost() return nil end
+  local function base(extra)
+    local o = { prof = "Tailoring", current = 50, target = 60, held = {}, costOf = noCost, marketOf = marketOf,
+      chanceOf = function() return nil end, cut = 0.05 }
+    for k, v in pairs(extra or {}) do o[k] = v end
+    return o
+  end
+
+  -- ## Colours from the client and skill-ups per colour
+  eq(LU.Colour("optimal"), "orange", "skillType optimal = orange"); eq(LU.Colour("medium"), "yellow", "medium = yellow")
+  eq(LU.Colour("easy"), "green", "easy = green"); eq(LU.Colour("trivial"), "grey", "trivial = grey")
+  eq(LU.Colour("header"), nil, "header is no colour"); eq(LU.Colour(0), "orange", "enum 0 = optimal")
+  eq(LU.Colour(3), "grey", "enum 3 = trivial")
+  local oldEnum = Enum
+  Enum = { TradeskillRelativeDifficulty = { Optimal = 5, Medium = 6, Easy = 7, Trivial = 8 } }
+  eq(LU.Colour(7), "green", "client enum values used when present"); eq(LU.Colour(0), nil, "unknown enum value")
+  Enum = oldEnum
+  for colour, want in pairs({ orange = 1, yellow = 0.75, green = 0.25, grey = 0 }) do
+    local got, c, est = LU.SkillUps({ d = { [colour] = { 40, 60 } } }, 50)
+    eq(got, want, "skill-ups per craft: " .. colour); eq(c, colour, "colour at an observed skill: " .. colour)
+    eq(est, false, "observed: not an estimate (" .. colour .. ")")
+  end
+  eq(LU.SkillUps({ d = { orange = { 40, 60 } }, su = 2 }, 50), 2, "orange crafts giving 2 points")
+  eq(LU.SkillUps({}, 50), nil, "no colour data")
+
+  -- ## Thresholds: the standard formula
+  local th = { th = { yellow = 50, grey = 70 } }
+  eq(LU.SkillUps(th, 40), 1, "below yellow: always"); eq(LU.SkillUps(th, 60), 0.5, "(grey - skill) / (grey - yellow)")
+  eq(LU.SkillUps(th, 70), 0, "grey: never")
+  eq(select(2, LU.SkillUps(th, 60)), "green", "green from the midpoint"); eq(select(2, LU.SkillUps(th, 55)), "yellow", "yellow")
+  eq(LU.CleanThresholds({ yellow = 70, grey = 50 }), nil, "thresholds out of order dropped")
+  local rt = LU.ReadThresholds({ trivialSkillLineRankLow = 25, trivialSkillLineRankHigh = 65, minSkillLineRank = 1 })
+  eq(rt.yellow, 25, "yellow from the recipe info"); eq(rt.grey, 65, "grey from the recipe info"); eq(rt.green, 45, "green midpoint")
+  eq(rt.orange, 1, "orange from the recipe info"); eq(LU.ReadThresholds({ name = "x" }), nil, "no thresholds in the info")
+
+  -- ## Drift without thresholds: the last observation below holds until the next one
+  local drift = { d = { orange = { 50, 54 }, yellow = { 58, 58 } } }
+  local c, est = LU.ColourAt(drift, 56)
+  eq(c, "orange", "between observations: the last colour below"); eq(est, true, "between observations: estimate")
+  c, est = LU.ColourAt(drift, 45)
+  eq(c, "orange", "below every observation: the first one above"); eq(est, true, "below: estimate")
+  eq(LU.ColourAt(drift, 70), "yellow", "above every observation: the last one")
+  local obs = {}
+  LU.Observe(obs, 50, "orange"); LU.Observe(obs, 60, "orange"); LU.Observe(obs, 55, "yellow")
+  eq(obs.d.orange[2], 54, "a later easier colour trims the harder range"); eq(obs.d.yellow[1], 55, "yellow stored")
+  LU.Observe(obs, 52, "grey")
+  eq(obs.d.yellow, nil, "contradicted range dropped"); eq(obs.d.orange[2], 51, "orange trimmed below grey")
+  eq(LU.Observe(obs, "x", "orange"), false, "garbage skill ignored")
+
+  -- ## Cost basis vs market, resale credit
+  local rec = { o = 100, q = 1, r = { { 10, 2 }, { 11, 1 } } }
+  local v = LU.CraftValue(rec, { costOf = noCost, marketOf = marketOf, cut = 0.05 })
+  eq(v.gross, 32, "reagents at market when no cost basis"); eq(v.fromCost, 0, "no reagent at cost"); eq(v.credit, 0, "no sell chance: no credit")
+  v = LU.CraftValue(rec, { costOf = function(id) return id == 10 and 4 or nil end, marketOf = marketOf, cut = 0.05 })
+  eq(v.gross, 8 + 12, "cost basis wins over market"); eq(v.fromCost, 1, "one reagent at cost")
+  eq(LU.CraftValue(rec, { costOf = function() return 0 end, marketOf = marketOf }).gross, 0, "a cost basis of 0 counts")
+  v = LU.CraftValue(rec, { costOf = noCost, marketOf = marketOf, chanceOf = function() return 0.5 end, cut = 0.05 })
+  eq(v.credit, 190, "credit = market x (1 - cut) x own sell chance"); eq(v.net, 32 - 190, "net = gross - credit")
+  eq(LU.CraftValue({ o = 100, r = { { 13, 1 } } }, { costOf = noCost, marketOf = marketOf }), nil, "unpriced reagent")
+  fresh()
+  local db = A.DB.Get()
+  local src = LU.Sources(db, NOW)
+  eq(src.chanceOf(100), nil, "never posted: no own sell chance, so no credit")
+
+  -- ## Step choice by cost per point
+  local recipes = {
+    [1] = { n = "Bolt", p = "Tailoring", o = 100, q = 1, r = { { 10, 2 } }, d = { orange = { 1, 100 } } },  -- 20 a point
+    [2] = { n = "Gem", p = "Tailoring", o = 101, q = 1, r = { { 11, 1 } }, d = { yellow = { 1, 100 } } },  -- 12 / 0.75 = 16 a point
+    [3] = { n = "Other trade", p = "Mining", o = 101, q = 1, r = { { 11, 1 } }, d = { orange = { 1, 100 } } }, -- cheaper, other profession
+  }
+  local res = LU.Plan(db, base({ recipes = recipes }))
+  eq(#res.steps, 1, "one step"); eq(res.steps[1].name, "Gem", "cheapest per point, not per craft")
+  eq(res.steps[1].crafts, 14, "10 points at 0.75 a craft: 14 crafts"); eq(res.steps[1].gross, 168, "gross = crafts x cost")
+  eq(res.steps[1].from, 50, "from"); eq(res.steps[1].to, 60, "to"); eq(res.to, 60, "plan reaches the target")
+  eq(res.gross, 168, "total gross"); eq(res.net, 168, "no credit: net = gross"); eq(res.estimate, false, "observed colours: no estimate")
+  res = LU.Plan(db, base({ recipes = recipes, chanceOf = function(id) return id == 100 and 0.5 or nil end }))
+  eq(res.steps[1].name, "Bolt", "the resale credit changes the pick"); eq(res.steps[1].crafts, 10, "orange: a craft a point")
+  eq(res.steps[1].credit, 1900, "step credit"); eq(res.steps[1].net, 200 - 1900, "step net")
+  eq(res.credit, 1900, "total credit"); eq(res.net, -1700, "total net (a profit)")
+
+  -- switch when the colour drifts: Gem goes green at 55, Bolt is cheaper from there
+  recipes[2].d = { yellow = { 1, 54 }, green = { 55, 100 } }
+  res = LU.Plan(db, base({ recipes = recipes }))
+  eq(#res.steps, 2, "two steps"); eq(res.steps[1].name .. res.steps[1].from .. "-" .. res.steps[1].to, "Gem50-55", "Gem while yellow")
+  eq(res.steps[2].name .. res.steps[2].from .. "-" .. res.steps[2].to, "Bolt55-60", "Bolt once Gem is green")
+  eq(res.steps[1].colour, "yellow", "step colour"); eq(res.steps[1].crafts, 7, "5 points at 0.75: 7 crafts")
+
+  -- drift estimate and the threshold formula in a plan
+  res = LU.Plan(db, base({ recipes = { [5] = { n = "Drift", p = "Tailoring", o = 101, q = 1, r = { { 11, 1 } },
+    d = { orange = { 50, 54 }, yellow = { 58, 58 } } } } }))
+  eq(res.steps[1].crafts, 11, "8 orange points + 2 yellow: 10.67 crafts, 11"); eq(res.steps[1].estimate, true, "drift marks the step")
+  eq(res.estimate, true, "plan marked as an estimate")
+  res = LU.Plan(db, base({ current = 60, target = 62, recipes = { [6] = { n = "Exact", p = "Tailoring", o = 101, q = 1,
+    r = { { 11, 1 } }, th = { yellow = 50, grey = 70 } } } }))
+  eq(res.steps[1].crafts, 5, "formula: 1/0.5 + 1/0.45 = 4.2 crafts, 5"); eq(res.steps[1].estimate, false, "thresholds: exact")
+
+  -- ## Held reagents and the shopping list
+  res = LU.Plan(db, base({ recipes = recipes, held = { [11] = 5, [10] = 50 } }))
+  local by = {}
+  for _, g in ipairs(res.reagents) do by[g.itemID] = g end
+  eq(by[11].want, 7, "Thread wanted"); eq(by[11].held, 5, "Thread held"); eq(by[11].need, 2, "need = want - held")
+  eq(by[10].need, 0, "Linen fully held"); eq(#res.buy, 1, "only what is missing is bought"); eq(res.buy[1].itemID, 11, "Thread to buy")
+  db.inv["Jandro-Realm"] = { bags = { [11] = 3 } }
+  db.inv["Alt-Realm"] = { mail = { [11] = 1 } }
+  local o2 = base({ recipes = recipes })
+  o2.held = nil
+  local r2 = LU.Plan(db, o2)
+  local g11
+  for _, g in ipairs(r2.reagents) do if g.itemID == 11 then g11 = g end end
+  eq(g11.held, 4, "default holdings: bags and mail of every character")
+  local lists = {}
+  local api = {
+    ConvertToSearchString = function(_, t) return string.format('"%s";;%d;%d', t.searchString, t.maxPrice or 0, t.quantity or 0) end,
+    CreateShoppingList = function(_, n, s) lists[n] = s end,
+    GetShoppingListItems = function(_, n) assert(lists[n], "no list"); local o = {}; for i, x in ipairs(lists[n]) do o[i] = x end; return o end,
+    AlterShoppingListItem = function(_, n, old, new) for i, x in ipairs(lists[n]) do if x == old then lists[n][i] = new; return end end error("no entry") end,
+    DeleteShoppingListItem = function(_, n, item) for i, x in ipairs(lists[n]) do if x == item then table.remove(lists[n], i); return end end error("no entry") end,
+    DeleteShoppingList = function(_, n) lists[n] = nil end,
+  }
+  local oldAuctionator = Auctionator
+  Auctionator = { API = { v1 = api } }
+  eq((LU.PushList(res)), 1, "one reagent pushed")
+  eq(#lists[LU.LIST_NAME], 1, "the list holds the missing reagent only"); eq(lists[LU.LIST_NAME][1], '"Thread";;0;2', "held units subtracted")
+  res = LU.Plan(db, base({ recipes = recipes, held = { [11] = 0, [10] = 0 } }))
+  LU.PushList(res)
+  eq(#lists[LU.LIST_NAME], 2, "list updated in place with both reagents")
+
+  -- ## Edge cases
+  res = LU.Plan(db, base({ recipes = recipes, current = 60, target = 60 }))
+  eq(res.reached, true, "target already reached"); eq(#res.steps, 0, "no steps when reached"); eq(res.gross, 0, "nothing to pay")
+  res = LU.Plan(db, base({ recipes = recipes, current = 70, target = 60 }))
+  eq(res.reached, true, "above the target")
+  res = LU.Plan(db, base({ recipes = {} }))
+  eq(res.why, "no recipes", "no recipes"); eq(#res.steps, 0, "no steps without recipes")
+  eq(LU.SummaryText(res):find("no recipe", 1, true) ~= nil, true, "no recipes text")
+  res = LU.Plan(db, base({ recipes = { [7] = { n = "Uncoloured", p = "Tailoring", o = 101, r = { { 11, 1 } } } } }))
+  eq(res.why, "no recipes", "recipes without colours are not planned"); eq(res.skipped.noColour, 1, "counted")
+  res = LU.Plan(db, base({ recipes = { [8] = { n = "Transmute: Iron to Gold", p = "Tailoring", o = 101, r = { { 11, 1 } }, d = { orange = { 1, 99 } } },
+    [9] = { n = "Daily", p = "Tailoring", o = 101, r = { { 11, 1 } }, d = { orange = { 1, 99 } }, cd = true } } }))
+  eq(res.skipped.cooldown, 2, "cooldown recipes skipped"); eq(res.why, "no recipes", "only cooldown recipes: nothing to plan")
+  res = LU.Plan(db, base({ recipes = { [7] = { n = "Unpriced", p = "Tailoring", o = 101, r = { { 13, 1 } }, d = { orange = { 1, 99 } } } } }))
+  eq(res.skipped.noPrice, 1, "unpriced recipes skipped")
+  res = LU.Plan(db, base({ recipes = { [7] = { n = "Greyed", p = "Tailoring", o = 101, r = { { 11, 1 } }, d = { orange = { 1, 54 }, grey = { 55, 99 } } } } }))
+  eq(res.stuckAt, 55, "no skill-ups from 55"); eq(res.to, 55, "plan stops where it is stuck"); eq(res.steps[1].crafts, 5, "crafts up to the stop")
+  res = LU.Plan(db, base({ recipes = recipes, target = 100, max = 75 }))
+  eq(res.capped, 75, "trainer cap"); eq(res.to, 75, "planned to the cap")
+  local o3 = base({ recipes = recipes })
+  o3.current = nil
+  eq(LU.Plan(db, o3).why, "no skill", "no current skill")
+
+  -- ## Recorder: colours, skill, thresholds and cooldowns captured; a rescan keeps them
+  fresh()
+  db = A.DB.Get()
+  local RC = A.Recipes
+  RC.after = function(_, fn) fn() end
+  local skill = 42
+  C_TradeSkillUI = {
+    GetAllRecipeIDs = function() return { 700, 701, 702 } end,
+    GetRecipeSchematic = function(id) return { outputItemID = id + 1000, quantityMin = 1, quantityMax = 1,
+      reagentSlotSchematics = { { reagents = { { itemID = 10 } }, quantityRequired = 1, reagentType = 1 } } } end,
+    GetRecipeInfo = function(id)
+      local info = { name = "R" .. id, learned = true, relativeDifficulty = id == 700 and 0 or 2, numSkillUps = id == 700 and 2 or 1 }
+      if id == 702 then info.trivialSkillLineRankLow, info.trivialSkillLineRankHigh = 30, 60 end
+      return info
+    end,
+    GetBaseProfessionInfo = function() return { professionName = "Tailoring", skillLevel = skill, maxSkillLevel = 75 } end,
+    GetRecipeCooldown = function(id) if id == 701 then return nil, true end end,
+  }
+  eq(RC.Scan(), true, "scan runs")
+  local p, e = LU.Skill(db, A.Util.Char())
+  eq(p, "Tailoring", "profession skill recorded"); eq(e.cur, 42, "current skill"); eq(e.max, 75, "max skill")
+  eq(db.recipes[700].d.orange[1], 42, "orange seen at 42"); eq(db.recipes[700].su, 2, "two points per orange craft")
+  eq(db.recipes[701].d.green[1], 42, "green seen at 42"); eq(db.recipes[701].cd, true, "daily cooldown flagged")
+  eq(db.recipes[702].th.yellow, 30, "thresholds stored"); eq(db.recipes[702].th.green, 45, "green threshold derived")
+  skill = 48
+  eq(RC.Scan(), true, "rescan")
+  eq(db.recipes[700].d.orange[2], 48, "range grows on a rescan"); eq(db.recipes[700].d.orange[1], 42, "earlier observation kept")
+  eq(LU.Skill(db, A.Util.Char(), "Tailoring") ~= nil, true, "skill by profession")
+  -- classic API: colours by recipe link or name
+  C_TradeSkillUI = nil
+  GetNumTradeSkills = function() return 3 end
+  GetTradeSkillLine = function() return "Tailoring", 50, 75 end
+  GetTradeSkillInfo = function(i) return ({ "R700", "Cloth", "R701" })[i], ({ "medium", "header", "trivial" })[i] end
+  GetTradeSkillRecipeLink = function(i) if i == 1 then return "|cffffffff|Henchant:700|h[R700]|h|r" end end
+  eq(RC.CaptureClassic(), 2, "classic colours recorded, headers skipped")
+  eq(db.recipes[700].d.yellow[1], 50, "classic: by the recipe link"); eq(db.recipes[701].d.grey[1], 50, "classic: by name")
+  GetNumTradeSkills, GetTradeSkillLine, GetTradeSkillInfo, GetTradeSkillRecipeLink = nil, nil, nil, nil
+
+  -- ## Slash command: the plan for this character's last profession
+  local printed = {}
+  A.Print = function(s) printed[#printed + 1] = s end
+  db.recipes[700].d = { orange = { 1, 100 } }
+  LU.Slash("60")
+  local out = table.concat(printed, "\n")
+  eq(out:find("Tailoring 50 to 60", 1, true) ~= nil, true, "slash prints the summary")
+  eq(out:find("R700: 5 crafts", 1, true) ~= nil, true, "slash prints the steps (2 points per orange craft)")
+  printed = {}
+  LU.Slash("60 list")
+  eq(lists[LU.LIST_NAME] ~= nil and lists[LU.LIST_NAME][1], '"Linen";;0;5', "slash list pushes the reagents")
+  printed = {}
+  db.profSkill = {}
+  LU.Slash("60")
+  eq((printed[1] or ""):find("open the profession window", 1, true) ~= nil, true, "slash without a recorded skill")
+
+  Auctionator = oldAuctionator
+  RC.after = function(sec, fn) if C_Timer then C_Timer.After(sec, fn) else fn() end end
+  M.FairPrice, M.NameOf, A.Print = oldFair, oldName, oldPrint
+  fresh()
+end

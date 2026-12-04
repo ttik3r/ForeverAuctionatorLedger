@@ -3,6 +3,7 @@
 --   db.sessions = { {start, stop, seen, char, zones = {names}, played?, playedLevel?} }
 --   db.crafts   = { {t, char, recipeID, itemID, qty, reagents = { {itemID, qty} }} }
 --   db.owned    = { [char] = { t, list = { {auctionID, itemID, qty, buyout, timeLeftSeconds, status} } } }
+--   db.ahVisits = { {t, stop, char, house, ah} }  -- auction house open (AUCTION_HOUSE_SHOW) to close
 local A = AHLedger
 local U = A.Util
 
@@ -208,6 +209,50 @@ function Sessions.Rows(db, n, priceFn, now)
     out[#out + 1] = r
   end
   return out
+end
+
+-- ## AH visits -------------------------------------------------------------------------------
+-- One record per auction house visit: opened (AUCTION_HOUSE_SHOW) to closed (AUCTION_HOUSE_CLOSED or logout).
+-- Recorded from AHL-78 on; Results reads them as hours of AH time.
+
+local Visits = {}
+A.AHVisits = Visits
+
+Visits.MAX_KEEP = 1000
+Visits.MAX_SECONDS = 3 * 3600 -- one visit counts at most this long (left open at the auctioneer)
+Visits.RESUME = 60            -- seconds: reopening the same character's AH this soon continues the visit
+
+-- Starts a visit (or continues the character's last one when it closed within RESUME seconds). A visit a
+-- crash left open is closed at its start (it counts nothing). Caps the list. Returns the live record.
+function Visits.Open(db, char, now, house, ah)
+  db.ahVisits = type(db.ahVisits) == "table" and db.ahVisits or {}
+  local list = db.ahVisits
+  Visits.CloseStale(db)
+  local last = list[#list]
+  if last and last.char == char and last.stop and now >= last.stop and now - last.stop <= Visits.RESUME
+    and last.house == house and last.ah == ah then
+    last.stop = nil
+    return last
+  end
+  local rec = { t = now, char = char, house = house, ah = ah }
+  list[#list + 1] = rec
+  while #list > Visits.MAX_KEEP do table.remove(list, 1) end
+  return rec
+end
+
+function Visits.Close(rec, now) if rec and not rec.stop then rec.stop = math.max(rec.t, now) end end
+
+-- A visit still open when no AH is (left by a crash) ends at its start. Only the newest can be open: every
+-- Open closes it before adding one.
+function Visits.CloseStale(db)
+  local list = type(db.ahVisits) == "table" and db.ahVisits or {}
+  local last = list[#list]
+  if last and not last.stop then last.stop = last.t end
+end
+
+-- End time a visit counts to: its close (now while open), at most MAX_SECONDS after it opened.
+function Visits.End(v, now)
+  return math.min(v.stop or now, v.t + Visits.MAX_SECONDS)
 end
 
 -- ## Crafts ----------------------------------------------------------------------------------

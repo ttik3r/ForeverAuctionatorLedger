@@ -13,12 +13,15 @@ M.WALLET_KEY = "__wallet"   -- gold held over time, per character or account ("Y
 M.WORTH_KEY = "__worth"     -- gold plus the value of holdings, over time
 function M.IsSpecialKey(key) return key == M.GOLD_KEY or key == M.WALLET_KEY or key == M.WORTH_KEY end
 M.FALLBACK_DAY0 = 1577836800 -- 2020-01-01 UTC; the adapter supplies Auctionator's real value
--- more = true: listed in the "More" menu of the range bar instead of getting a button (full = menu text).
-M.RANGES = { { key = "session", label = "Session", full = "This session", more = true },
-  { key = "today", label = "Today", full = "Today", more = true },
-  { key = "7d", label = "7d", days = 7 }, { key = "30d", label = "30d", days = 30 },
-  { key = "90d", label = "90d", days = 90 },
-  { key = "reset", label = "Reset", full = "Since weekly reset", more = true }, { key = "all", label = "All" } }
+-- Shortest to longest (the range dropdown keeps this order). label: the dropdown's own text; full: the menu entry.
+M.RANGES = { { key = "session", label = "Session", full = "This session" },
+  { key = "today", label = "Today" },
+  { key = "1d", label = "1d", full = "24 hours" },
+  { key = "reset", label = "Reset", full = "Since weekly reset" },
+  { key = "7d", label = "7d", full = "7 days", days = 7 },
+  { key = "30d", label = "30d", full = "30 days", days = 30 },
+  { key = "90d", label = "90d", full = "90 days", days = 90 },
+  { key = "all", label = "All", full = "All time" } }
 
 function M.Day0()
   return (A.History and A.History.Day0 and A.History.Day0()) or M.FALLBACK_DAY0
@@ -27,7 +30,7 @@ end
 function M.DayOf(t, day0) return math.floor((t - (day0 or M.Day0())) / 86400) end
 function M.DayStart(day, day0) return day * 86400 + (day0 or M.Day0()) end
 
--- Start time of a range key (M.RANGES: session, today, 7d, 30d, 90d, reset, all), nil = no lower bound.
+-- Start time of a range key, nil = no lower bound.
 function M.StartT(range, now)
   for _, r in ipairs(M.RANGES) do
     if r.key == range then return Q.RangeStart(range, now) end
@@ -111,27 +114,46 @@ function M.DefaultWatchlist(db, now, n)
   return out
 end
 
--- Saved watchlist, or the default when nothing is pinned.
+-- The watchlist lives in groups; Ledger/Watch.lua owns settings.watchGroups. Readers take the pinned keys
+-- from WatchItems; pins and groups change only through A.Watch.
+
+-- Flat union of every group's keys, in group order (A.Watch.All).
+function M.WatchItems(settings)
+  if type(settings) ~= "table" then return {} end
+  return A.Watch.All(settings)
+end
+
+-- Copy of the Ungrouped group's keys (A.Watch.Items).
+function M.UngroupedItems(settings)
+  return A.Watch.Items(settings, A.Watch.UNGROUPED)
+end
+
+-- Saved watchlist (flat), or the default when nothing is pinned.
 function M.Watchlist(settings, db, now)
-  local w = settings.watchlist
-  if type(w) == "table" and #w > 0 then return w, false end
+  local w = M.WatchItems(settings)
+  if #w > 0 then return w, false end
   return M.DefaultWatchlist(db, now, 10), true
 end
 
--- Pin or unpin key. An empty saved list starts from the default list. Returns true if now pinned.
+-- Pin or unpin key. An empty watchlist starts from the default list. Returns true if now pinned.
 function M.TogglePin(settings, key, db, now)
-  local w = settings.watchlist
-  if type(w) ~= "table" or #w == 0 then w = M.DefaultWatchlist(db, now, 10) end
-  for i, k in ipairs(w) do
-    if k == key then
-      table.remove(w, i)
-      settings.watchlist = w
-      return false
-    end
+  local W = A.Watch
+  if #W.All(settings) == 0 then
+    for _, k in ipairs(M.DefaultWatchlist(db, now, 10)) do W.Add(settings, k) end
   end
-  w[#w + 1] = key
-  settings.watchlist = w
+  if W.GroupOf(settings, key) then W.Remove(settings, key); return false end
+  W.Add(settings, key)
   return true
+end
+
+-- Pins key into the group (an empty watchlist starts from the default list first, as TogglePin does). A key
+-- already watched moves to that group.
+function M.PinTo(settings, key, groupId, db, now)
+  local W = A.Watch
+  if #W.All(settings) == 0 then
+    for _, k in ipairs(M.DefaultWatchlist(db, now, 10)) do W.Add(settings, k) end
+  end
+  return W.Add(settings, key, groupId)
 end
 
 function M.IsPinned(list, key)

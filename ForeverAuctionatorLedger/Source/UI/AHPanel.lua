@@ -1,10 +1,15 @@
 -- Side panel docked to the right edge of the Auction House window: today's net, open postings and
 -- the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
 -- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
--- Closed with its X until the next AH visit; switched off with
--- settings.ahPanel. Two extras: a post price hint under the headline while an item is selected on
+-- Closed with its X until the next AH visit; switched off with the Auction House panel module (Settings > Modules).
+-- Two extras: a post price hint under the headline while an item is selected on
 -- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
--- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua.
+-- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua. Under the
+-- hint, price points from your own outcomes (Ledger/PriceCurve.lua; settings.priceAdvice): market, one
+-- undercut step and your best band, each with its sell chance and expected net per posting. A Bags
+-- tab lists the bag sell advisor (Ledger/SellAdvisor.lua: each bag item grouped by its best way to sell,
+-- AH, vendor or disenchant, with totals; built in batches, rebuilt debounced on bag changes while shown; the
+-- list itself is UI/BagsList.lua; the window's Bags page, UI/BagsColumns.lua, draws the same data as columns).
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -25,7 +30,7 @@ local GREEN, RED, GREY, WHITE = "|cff40ff40", "|cffff4040", "|cff9d9d9d", "|cfff
 local panel, failed
 local dismissed, hooked = false, false
 local selected -- { itemID, link } of the item being posted
-local tab = "recent" -- "recent" | "undercut"
+local tab = "recent" -- "recent" | "undercut" | "bags"
 
 local function ahFrame() return type(AuctionHouseFrame) == "table" and AuctionHouseFrame or nil end
 
@@ -87,6 +92,11 @@ local function build()
   f.hint:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
   f.hint:SetWordWrap(true)
   f.hint:Hide()
+  f.advice = fs(inset, "GameFontHighlightSmall", "LEFT")
+  f.advice:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", 0, -4)
+  f.advice:SetPoint("RIGHT", inset, "RIGHT", -8, 0)
+  f.advice:SetWordWrap(false)
+  f.advice:Hide()
   local rule = inset:CreateTexture(nil, "ARTWORK")
   rule:SetHeight(1)
   rule:SetColorTexture(1, 0.82, 0, 0.35)
@@ -100,22 +110,39 @@ local function build()
   tabBar:SetPoint("TOPLEFT", rule, "BOTTOMLEFT", 0, -2)
   tabBar:SetPoint("RIGHT", inset, "RIGHT", -2, 0)
   f.tabBar = tabBar
-  for i, d in ipairs({ { "recent", "Recent" }, { "undercut", "Undercut" } }) do
+  -- The tabs are a Skin.Flow: each as wide as its label (Blizzard small font, so the panel reads like the AH), wrapping
+  -- onto a second line before they would clip.
+  f.flow = S.Flow(tabBar, { gap = 2, rowGap = 2, maxLines = 2, btnH = 18 })
+  for i, d in ipairs({ { "recent", "Recent" }, { "undercut", "Undercut" }, { "bags", "Bags" } }) do
     local b = CreateFrame("Button", nil, tabBar)
     b:SetHeight(18)
-    b:SetPoint("TOPLEFT", tabBar, "TOPLEFT", (i - 1) * 100, 0)
-    b:SetWidth(98)
     b.label = fs(b, "GameFontNormalSmall", "CENTER")
     b.label:SetAllPoints(b)
     b.label:SetText(d[2])
+    b:SetWidth(math.max(60, math.ceil(b.label:GetStringWidth() or 0) + 16))
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    b.key = d[1]
+    b.key, b.text = d[1], d[2]
     b:SetScript("OnClick", function(self)
       tab = self.key
+      if tab == "bags" then A.SellAdvisor.Scan() end
       UI.RefreshAHPanel()
     end)
     f.tabs[i] = b
   end
+
+  -- Goblinomics switch in the header, left of the title; the nav, Settings and /ahl pro show the same state.
+  -- (Blizzard small font, like the rest of the panel: the header has no room for a larger text size.)
+  f.gob = S.Check(f, "Goblinomics", function(self) A.Mode.Set(not self:GetChecked()) end, "GameFontHighlightSmall")
+  f.gob:SetHeight(18)
+  f.gob:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -4)
+  f.gob:SetFrameLevel((f:GetFrameLevel() or 1) + 5)
+  f.gob:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:SetText("On: adds the Bags tab and the price advice under the post hint.", 1, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  f.gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
   local open = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
   open:SetHeight(BTN_H)
@@ -132,8 +159,6 @@ local function build()
   for i = 1, MAX_ROWS do
     local r = CreateFrame("Button", nil, f.list)
     r:SetHeight(ROW_H)
-    r:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, -(i - 1) * ROW_H)
-    r:SetPoint("TOPRIGHT", f.list, "TOPRIGHT", 0, -(i - 1) * ROW_H)
     r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     r.icon = S.Icon(r, 24)
     r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
@@ -171,6 +196,12 @@ local function build()
   f.empty:SetWidth(PANEL_W - 40)
   f.empty:SetWordWrap(true)
   f.empty:SetText("No activity recorded yet")
+
+  -- Bags tab: the narrow bags list (UI/BagsList.lua) in the panel's Blizzard fonts.
+  local bags = UI.CreateBagsList(f, { font = "GameFontHighlightSmall", dimFont = "GameFontDisableSmall" })
+  bags.frame:SetAllPoints(f.list)
+  bags.frame:Hide()
+  f.bags = bags
   return f
 end
 
@@ -180,19 +211,42 @@ local function money(v)
   return RED .. U.CoinsShort(v) .. "|r"
 end
 
--- Name from the client cache when the record has none (uncached items fill in on GET_ITEM_INFO_RECEIVED).
-local function nameOf(e)
-  if e.itemName then return e.itemName end
-  if e.link then local n = U.NameFromLink and U.NameFromLink(e.link); if n then return n end end
-  if e.itemID and C_Item and C_Item.GetItemNameByID then
-    local ok, n = pcall(C_Item.GetItemNameByID, e.itemID)
-    if ok and n then return n end
+local nameOf = UI.RecordItemName
+
+-- Ledger mode has no Bags tab and no price-advice bands; a selected Bags tab falls back to Recent.
+-- The Bags module off removes the Bags tab too.
+local function applyMode(f)
+  local pro = A.Mode.Pro()
+  local bagsTab = pro and A.Modules.On("bags")
+  if tab == "bags" and not bagsTab then tab = "recent" end
+  f.gob:SetChecked(pro)
+  local items = {}
+  for i, b in ipairs(f.tabs) do
+    if i < 3 or bagsTab then items[#items + 1] = { b = b, label = b.text } else b:Hide() end
   end
+  f.flow:Set(items)
+  local h = f.flow:Fit(f.tabBar:GetWidth() or 0)
+  if math.abs((f.tabBar:GetHeight() or 0) - h) > 0.5 then f.tabBar:SetHeight(h) end
 end
 
 local function render(f)
+  f.list:SetShown(tab ~= "bags")
+  f.bags.frame:SetShown(tab == "bags")
+  if tab == "bags" then return f.bags:Render() end
   local now = time()
-  local n = math.max(0, math.min(MAX_ROWS, math.floor(((f.list:GetHeight() or 0) + 0.5) / ROW_H)))
+  -- two-line rows: the theme may compact them (Skin.RowH) but not below two lines of small text
+  local h = math.max(S.RowH(ROW_H), 26)
+  if h ~= f.rowH then
+    f.rowH = h
+    for i, r in ipairs(f.rows) do
+      r:SetHeight(h)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", f.list, "TOPLEFT", 0, -(i - 1) * h)
+      r:SetPoint("TOPRIGHT", f.list, "TOPRIGHT", 0, -(i - 1) * h)
+      r.icon:SetSize(math.min(24, h - 4), math.min(24, h - 4))
+    end
+  end
+  local n = math.max(0, math.min(MAX_ROWS, math.floor(((f.list:GetHeight() or 0) + 0.5) / h)))
   if (f.list:GetHeight() or 0) <= 0 then n = 8 end
   for i, r in ipairs(f.rows) do
     local e = i <= n and f.events[i] or nil
@@ -235,19 +289,67 @@ local function hintText(h)
   return table.concat(lines, "\n")
 end
 
--- Hint block under the headline for the selected item; the rule below moves with it.
+-- Duration index of the post: the AH sell frame's choice while it is shown, else the item's newest posting's
+-- (learned with its deposit), else 24 h.
+local function postDuration(learned)
+  local ah = ahFrame()
+  for _, k in ipairs({ "ItemSellFrame", "CommoditiesSellFrame" }) do
+    local sf = ah and ah[k]
+    if type(sf) == "table" and type(sf.GetDuration) == "function" and sf.IsShown and sf:IsShown() then
+      local ok, d = pcall(sf.GetDuration, sf)
+      if ok and Q.DURATION_HOURS[d] then return d end
+    end
+  end
+  return learned and learned.duration or A.Verdict.DEFAULT_DURATION
+end
+
+-- Price points (PriceCurve.Advise) as lines: price, sell chance (coloured by confidence), expected net per
+-- posting; the best net in green. nil below the gate, without a market price or with the setting off. One
+-- line per point, never wrapped (a line too long for the panel truncates).
+local function adviceText(db, now, item, market)
+  if UI.Settings().priceAdvice == false or not market then return nil end
+  local V, H = A.Verdict, A.History
+  local ctx = A.SellAdvisor.Context(db, now)
+  local learned = ctx.deposits[item.itemID]
+  local duration = postDuration(learned)
+  local vendor = H and H.VendorPrice and H.VendorPrice(item.itemID, item.link) or nil
+  local hours = V.DURATION_HOURS[duration]
+  local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours }),
+    market = market, deposit = V.Deposit(learned, vendor, duration, ctx.ah), cut = ctx.cut })
+  if not adv then return nil end
+  local lines = { string.format("%sExpected per %dh post: sell chance, net|r", GREY, hours) }
+  for _, p in ipairs(adv.points) do
+    local c = p.best and GREEN or WHITE
+    lines[#lines + 1] = string.format("%s%s %s|r  %s%d%%|r  %s%s%s|r", c, p.label, U.CoinsShort(p.price),
+      COLOR[p.confidence] or GREY, math.floor(p.chance * 100 + 0.5), c, U.CoinsShort(math.floor(p.net + 0.5)),
+      p.best and "  best" or "")
+  end
+  return table.concat(lines, "\n")
+end
+
+-- Hint block under the headline for the selected item, price points below it; the rule below moves with it.
 local function updateHint(f, db, now, char, extra)
-  local text
+  local text, advice
   if selected and selected.itemID then
-    local ok, h = pcall(A.PanelHints.Hint, db, { itemID = selected.itemID, name = nameOf(selected) },
-      now, homePrice(selected.itemID))
+    local item = { itemID = selected.itemID, link = selected.link, name = nameOf(selected) }
+    local market = homePrice(selected.itemID)
+    local ok, h = pcall(A.PanelHints.Hint, db, item, now, market)
     if ok and h then text = hintText(h)
     elseif ok then text = "|cffffd100Post at|r " .. GREY .. "no sales recorded|r" end
+    if A.Mode.Pro() then
+      local okA, a = pcall(adviceText, db, now, item, market)
+      if okA then advice = a end
+    end
   end
   f.hint:SetText(text or "")
   f.hint:SetShown(text ~= nil)
+  f.advice:ClearAllPoints()
+  f.advice:SetPoint("TOPLEFT", text and f.hint or f.onAH, "BOTTOMLEFT", 0, text and -4 or -6)
+  f.advice:SetPoint("RIGHT", f.rule:GetParent(), "RIGHT", -8, 0)
+  f.advice:SetText(advice or "")
+  f.advice:SetShown(advice ~= nil)
   f.rule:ClearAllPoints()
-  f.rule:SetPoint("TOPLEFT", text and f.hint or f.onAH, "BOTTOMLEFT", -4, -6)
+  f.rule:SetPoint("TOPLEFT", advice and f.advice or text and f.hint or f.onAH, "BOTTOMLEFT", -4, -6)
   f.rule:SetPoint("RIGHT", f.rule:GetParent(), "RIGHT", -4, 0)
 end
 
@@ -276,8 +378,9 @@ end
 function UI.RefreshAHPanel()
   local f = panel
   if not (f and f:IsShown() and A.DB.ready) then return end
+  applyMode(f)
   local db, now = A.DB.Get(), time()
-  local char, extra = UI.state.char, { house = UI.state.house, ah = UI.state.ah, tagMatch = UI.TagMatcher() }
+  local char, extra = UI.state.char, UI.Extra()
   local T = Q.Totals(db, "today", char, now, extra)
   local L = Q.OpenListings(db, now, char, extra)
   f.today:SetText(string.format("|cffffd100Today|r  %s  |cff9d9d9d·|r  %d %s", money(T.net), T.soldCount,
@@ -286,17 +389,17 @@ function UI.RefreshAHPanel()
   f.onAH:SetText(string.format("|cffffd100%d|r on the AH  |cff9d9d9d·|r  %s", L.count, soon))
   updateHint(f, db, now, char, extra)
   for _, b in ipairs(f.tabs) do
-    b.label:SetText((b.key == tab and "|cffffffff" or "|cffffd100") .. (b.key == "recent" and "Recent" or "Undercut") .. "|r")
+    b.label:SetText((b.key == tab and "|cffffffff" or "|cffffd100") .. b.text .. "|r")
   end
   if tab == "undercut" then f.events = undercutEvents(db, now, char)
-  else f.events = Q.Activity(db, "all", char, now, extra, MAX_ROWS) end
+  elseif tab == "recent" then f.events = Q.Activity(db, "all", char, now, extra, MAX_ROWS) end
   render(f)
 end
 
 -- Show or hide to match the AH window, the setting and the X.
 function UI.UpdateAHPanel()
   local ah = ahFrame()
-  local want = ah ~= nil and ah:IsShown() and not dismissed and UI.Settings().ahPanel ~= false
+  local want = ah ~= nil and ah:IsShown() and not dismissed and A.Modules.On("ahpanel")
   if not want then
     if panel then panel:Hide() end
     return
@@ -305,8 +408,12 @@ function UI.UpdateAHPanel()
     local ok, res = pcall(build)
     if ok then
       panel = res
-      panel:SetScript("OnSizeChanged", function(self) render(self) end)
-      panel:SetScript("OnShow", function() UI.RefreshAHPanel() end)
+      panel:SetScript("OnSizeChanged", function(self) applyMode(self); render(self) end)
+      panel:SetScript("OnShow", function()
+        applyMode(panel)
+        if tab == "bags" then A.SellAdvisor.Scan() end
+        UI.RefreshAHPanel()
+      end)
     else
       failed = true
       UI.LogOnce("ahpanel", "could not build the Auction House panel: " .. tostring(res))
@@ -330,6 +437,7 @@ function UI.AHPanelFrame() return panel end
 
 -- The item being posted (nil clears the hint).
 function UI.AHPanelSelect(itemID, link)
+  if not A.Modules.On("ahpanel") then return end
   if type(itemID) ~= "number" then itemID = link and U.ItemIDFromLink(link) or nil end
   selected = itemID and { itemID = itemID, link = link } or nil
   if panel and panel:IsShown() then UI.RefreshAHPanel() end
@@ -369,6 +477,11 @@ local function hookFrame()
 end
 
 A.OnReady(function()
+  A.Mode.Subscribe(function()
+    if not panel then return end
+    applyMode(panel)
+    UI.RefreshAHPanel()
+  end)
   A.Events.Register("AUCTION_HOUSE_SHOW", function() hookFrame(); dismissed = false; UI.UpdateAHPanel() end)
   A.Events.Register("AUCTION_HOUSE_CLOSED", function() UI.UpdateAHPanel() end)
   hookFrame()
@@ -383,3 +496,6 @@ A.OnReady(function()
   A.Events.Register("GET_ITEM_INFO_RECEIVED", throttled)
   A.Data.Subscribe(throttled)
 end)
+
+-- The module switched: the panel hides or shows at once, and its Bags tab follows Bags.
+A.Modules.Subscribe(function() UI.UpdateAHPanel() end)

@@ -1,4 +1,4 @@
--- Numbers for the Desk page (UI/DeskPage.lua), kept pure so they can be tested offline:
+-- Numbers for the Ledger page (UI/LedgerPage.lua), kept pure so they can be tested offline:
 -- Today / Week / range tiles with the change against the previous period, since last login, the
 -- profit waterfall, winners and losers, the gold goal and the chart verdict.
 local A = AHLedger
@@ -65,7 +65,7 @@ end
 function D.Movers(db, range, char, now, extra, n)
   n = n or 3
   local key = table.concat({ "dm", tostring(type(range) == "table" and range.start or range), tostring(char), tostring(n),
-    tostring(extra and extra.search), tostring(extra and extra.house), tostring(extra and extra.ah),
+    tostring(extra and extra.search), tostring(extra and extra.realm), tostring(extra and extra.ah), tostring(extra and extra.faction),
     tostring(extra and extra.tagMatch), tostring(math.floor(now / 3600)) }, "|")
   return A.Data.Memo(db, key, function()
     local rows = {}

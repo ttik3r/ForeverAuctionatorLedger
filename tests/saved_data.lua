@@ -3,7 +3,7 @@ return function(A, eq, fresh, NOW)
   local DB = A.DB
   local function load(tbl) AHLEDGER_DB = tbl; DB.Init() end
   local function seed(n)
-    local t = { version = 1, sales = {}, settings = { skin = "midnight" }, candles = { ["1"] = { [1] = { c = 5 } } } }
+    local t = { version = DB.VERSION, sales = {}, settings = { skin = "blizzard" }, candles = { ["1"] = { [1] = { c = 5 } } } }
     for i = 1, n do t.sales[i] = { id = i, t = NOW, qty = 1, gross = 100, char = "Ann-Realm", house = "Realm-Alliance" } end
     return t
   end
@@ -14,7 +14,7 @@ return function(A, eq, fresh, NOW)
   eq(AHLEDGER_META.counts.total, 3, "meta counts after load")
   eq(AHLEDGER_BAK.prev.counts.total, 3, "prev backup counts")
   eq(AHLEDGER_BAK.prev.data.candles, nil, "backup leaves out candles")
-  eq(AHLEDGER_BAK.prev.data.settings.skin, "midnight", "backup keeps settings")
+  eq(AHLEDGER_BAK.prev.data.settings.skin, "blizzard", "backup keeps settings")
   eq(DB.blank, nil, "sane load is not blank")
 
   -- new install: empty db and no meta is not a blank load
@@ -29,7 +29,7 @@ return function(A, eq, fresh, NOW)
   AHLEDGER_META, AHLEDGER_BAK = meta, bak
   DB.Init()
   eq(#AHLEDGER_DB.sales, 4, "blank load restored from backup")
-  eq(AHLEDGER_DB.settings.skin, "midnight", "settings restored")
+  eq(AHLEDGER_DB.settings.skin, "blizzard", "settings restored")
   eq(DB.notice ~= nil, true, "blank load warns")
   eq(AHLEDGER_BAK.prev.counts.total, 4, "backup not overwritten by the empty table")
   eq(AHLEDGER_META.counts.total, 4, "meta counts after restore")
@@ -71,7 +71,7 @@ return function(A, eq, fresh, NOW)
   DB.EraseRecords()
   eq(AHLEDGER_BAK.safety.counts.total, 2, "safety copy before erase records")
   eq(AHLEDGER_BAK.safety.reason, "before erasing records", "safety reason")
-  eq(AHLEDGER_DB.settings.skin, "midnight", "erase keeps settings")
+  eq(AHLEDGER_DB.settings.skin, "blizzard", "erase keeps settings")
 
   -- restore from safety
   eq(DB.Restore("safety"), true, "restore returns true")
@@ -93,7 +93,7 @@ return function(A, eq, fresh, NOW)
   local old = seed(2); old.version = 0
   load(old)
   eq(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason, "before migration", "safety before migration")
-  eq(AHLEDGER_DB.version, 1, "migrated")
+  eq(AHLEDGER_DB.version, DB.VERSION, "migrated")
   fresh(); load(seed(2))
   eq(AHLEDGER_BAK.safety, nil, "no migration copy for current version")
   load(AHLEDGER_DB) -- idempotent reload
