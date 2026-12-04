@@ -84,6 +84,16 @@ function DD.TableYield(quality, ilvl, classID)
   return nil
 end
 
+-- Enchanting skill needed to disenchant gear of this item level: 1 up to 20, then 25 more per 5 levels
+-- (21-25: 25, 26-30: 50, ... 56-60: 200), at most 300. Classic-era rule from memory, UNVERIFIED on Forever
+-- like the table above. nil without a level.
+DD.PROFESSION = "Enchanting"
+function DD.SkillNeeded(ilvl)
+  if type(ilvl) ~= "number" then return nil end
+  if ilvl <= 20 then return 1 end
+  return math.min(300, 25 * math.ceil((ilvl - 20) / 5))
+end
+
 -- Item facts the filter needs: { name, link, quality, ilvl, classID, subclassID, equipLoc }, or nil, true
 -- while the client has not loaded the item. GetItemInfoInstant (no server request) rules out non-gear
 -- first. An item GetItemInfo had to request is not asked again until its GET_ITEM_INFO_RECEIVED /

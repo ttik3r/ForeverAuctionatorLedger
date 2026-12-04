@@ -1,8 +1,8 @@
 -- The Plan page of Goblinomics (AHL-105): "I have this much gold, what do I do with it?" Mounted by the Goldmaking page as
--- its `plan` tool. Reads Ledger/Plan.lua (A.Plan.Refresh): buys, restocks and crafts ranked by return on the gold and filled
--- within the amount you type in Invest (settings.planInvest, copper; empty = your gold less the reserve) for the horizon
--- Quick (2 days) or Week (7 days) (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click
--- only selects it, the detail panel's button opens the tool (opts.go).
+-- its `plan` tool. Reads Ledger/Plan.lua (A.Plan.Refresh): buys, restocks, crafts and gear to disenchant ranked by return
+-- on the gold and filled within the amount you type in Invest (settings.planInvest, copper; empty = your gold less the
+-- reserve) for the horizon Quick (2 days) or Week (7 days) (settings.planHorizon). Nothing is bought, crafted or posted
+-- from here: a row click only selects it, the detail panel's button opens the tool (opts.go).
 --   * Top row: Invest box, the Quick | Week switch, and a hint with the gold on hand.
 --   * Summary bar: what goes in, what comes back within the horizon, the expected gain and the number of actions.
 --   * Table: funded rows numbered 1..N, then an "Over budget" divider and the rest dimmed. No sorting: the order is
@@ -37,8 +37,8 @@ local function pct(v) return string.format("%d%%", math.floor((v or 0) * 100 + 0
 local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
 -- parent: the Goldmaking page frame; the caller anchors view.frame. opts: { restock() -> Restock candidates, crafts() ->
--- Crafting rows, buys(hours) -> Sniper buy list rows, scanned() -> true when the Sniper has a scan, go(action) opens
--- the action's tool, openSniper() }.
+-- Crafting rows, buys(hours) -> Sniper buy list rows, de() -> Disenchant deal rows, scanned() -> true when the Sniper has
+-- a scan, go(action) opens the action's tool, openSniper() }.
 function UI.CreatePlanView(parent, ctx, opts)
   local view = { sel = nil }
   local f = CreateFrame("Frame", nil, parent)
@@ -275,7 +275,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     for _, a in ipairs(res.actions) do
       a.itemName = a.itemName or (a.itemID and (A.Market.NameOf(a.itemID) or ("Item " .. a.itemID))) or "Item"
       local t = a.target or {}
-      a.key = table.concat({ a.kind, t.kind or "", tostring(t.itemID or a.itemID or a.itemName), tostring(t.auctionID or t.recipeID or "") }, "|")
+      a.key = table.concat({ a.kind, t.kind or "", tostring(t.itemID or a.itemID or a.itemName), tostring(t.auctionID or t.recipeID or t.key or "") }, "|")
     end
     return rows
   end
@@ -288,12 +288,12 @@ function UI.CreatePlanView(parent, ctx, opts)
     local horizon = P.Horizon(s)
     self.horizon = horizon
     local res = P.Refresh(db, now, { char = U.Char(), range = UI.Range(), settings = s, gold = gold,
-      restock = opts.restock, crafts = opts.crafts, buys = opts.buys,
+      restock = opts.restock, crafts = opts.crafts, buys = opts.buys, de = opts.de,
       key = table.concat({ tostring(UI.state.char), tostring(UI.state.ah) }, "|") })
     self.result = res
     local rows = build(res)
     self.rows = rows
-    local any = M.On("sniper") or M.On("restock") or M.On("crafts")
+    local any = M.On("sniper") or M.On("restock") or M.On("crafts") or M.On("disenchant")
     local noScan = M.On("sniper") and opts.scanned and not opts.scanned()
     banner:SetShown(any and noScan or false)
     layout()
@@ -311,7 +311,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local amount, T = res.amount, res.totals
     local msg, listMsg
     if not any then
-      msg = "Plan uses Sniper, Restock and Crafts. Turn one on in Settings > Modules."
+      msg = "Plan uses Sniper, Restock, Crafts and Disenchant. Turn one on in Settings > Modules."
       listMsg = msg
     elseif amount and amount <= 0 then
       msg, listMsg = "Type how much gold to invest.", "Type how much gold to invest."

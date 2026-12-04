@@ -2692,6 +2692,13 @@ do
   eq(AHLEDGER_DB.lastChar, "Aldric Stonehand-PvP", "bogus key not persisted")
   U.ResetCharCache(); nm, rl = "Aldric", "Stonehand"
   eq(U.Char(), "Aldric Stonehand-PvP", "surname as realm after reload uses saved key")
+  -- lastChar is another character: the recorded "First Surname" key still wins over "First-Surname"
+  U.ResetCharCache(); AHLEDGER_DB.lastChar, AHLEDGER_DB.lastRealm = "Brynna Vale-PvP", "PvP"
+  AHLEDGER_DB.gold = { ["Aldric Stonehand-PvP"] = { [1] = 5 } }; nm, rl = "Aldric", "Stonehand"
+  eq(U.Char(), "Aldric Stonehand-PvP", "surname as realm, other lastChar: the recorded full key")
+  eq(AHLEDGER_DB.lastChar, "Aldric Stonehand-PvP", "and it is saved for the next load")
+  U.ResetCharCache(); AHLEDGER_DB.gold = {}; AHLEDGER_DB.lastChar = nil
+  eq(U.Char(), "Aldric-Stonehand", "no record of the full name: the client's answer")
   U.ResetCharCache(); nm, rl = "Other Guy", ""
   eq(U.Char():sub(-1) ~= "-" and U.Char() ~= "Aldric Stonehand-PvP", true, "saved key ignored for another character")
   UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull

@@ -1648,10 +1648,18 @@ do
   M.Set("crafts", false); db.settings.planInvest = 1; dp:RefreshPlan(); tickSeconds(0.2)
   check(plain(pv.summary:GetText()):find("Nothing fits", 1, true) and plain(pv.summary:GetText()):find("The cheapest action costs", 1, true), "nothing fits: got " .. plain(pv.summary:GetText()))
   db.settings.planInvest = nil; M.Set("crafts", true)
-  for _, k in ipairs({ "sniper", "restock", "crafts" }) do M.Set(k, false) end
+  local deAction
+  for _, a in ipairs(pv.result.actions) do if a.kind == "de" then deAction = a end end
+  check(deAction ~= nil, "the plan should offer Buy to disenchant from the Disenchant deals")
+  if deAction then
+    dp:PlanGo(deAction); tickSeconds(0.2)
+    check(dp.mode == "de" and dp.de.frame:IsShown(), "a disenchant action should open the Disenchant tool")
+    dp:SetMode("plan"); tickSeconds(0.2)
+  end
+  for _, k in ipairs({ "sniper", "restock", "crafts", "disenchant" }) do M.Set(k, false) end
   dp:RefreshPlan(); tickSeconds(0.2)
-  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Restock and Crafts. Turn one on in Settings > Modules.", "all tools off: got " .. plain(pv.summary:GetText()))
-  for _, k in ipairs({ "sniper", "restock", "crafts" }) do M.Set(k, true) end
+  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Restock, Crafts and Disenchant. Turn one on in Settings > Modules.", "all tools off: got " .. plain(pv.summary:GetText()))
+  for _, k in ipairs({ "sniper", "restock", "crafts", "disenchant" }) do M.Set(k, true) end
   dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows > 0, "plan rows should come back with the tools")
   -- no scan: the banner's button opens Sniper
