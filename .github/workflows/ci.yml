@@ -1,7 +1,8 @@
 name: CI
 
 # Offline checks for every pull request and every push to main and next: a Lua 5.1 syntax check of every
-# addon file (the client runs Lua 5.1), every tests/*.lua file, and the changelog fragments in changes/.
+# addon file (the client runs Lua 5.1) and of the playground's Lua (it runs headless under 5.1), every
+# tests/*.lua file, and the changelog fragments in changes/.
 
 on:
   push:
@@ -31,7 +32,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q lua5.1
 
       - name: Syntax
-        run: find ForeverAuctionatorLedger AHLedgerProbe -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+        run: find ForeverAuctionatorLedger AHLedgerProbe playground/wow playground/data -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
 
       - name: Tests
         run: scripts/test.sh

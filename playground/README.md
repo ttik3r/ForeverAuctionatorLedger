@@ -11,11 +11,28 @@ open http://localhost:8000/playground/
 - `data/dummy.lua` synthetic items, 90 days of prices, a mock Auctionator and a generated `AHLEDGER_DB` (seeded).
 - `data/world.lua` fills the rest of that database so every tab has something to show in both modes: five characters (Aldric is the one logged in, with real bags), play sessions, loot and other gold, mail, trades, transfers, recipes, crafts, cooldowns, disenchants, Blackwater candles, Sniper list, tags, watch groups and a gold goal. It also mocks the bags (`C_Container`, `GetItemCount`). Deliberate bargains (`D.DIPS` in `dummy.lua`) feed Restock, Sniper and the Plan. All of it is seeded; times hang off `PG.BASE`.
 - `app.js` loads wasmoon 1.16.0 from jsDelivr, runs the Lua and paints the draw list on a canvas.
-- Side panel: mode switch, Reload Lua (re-fetches every file), Randomize data (new seed), Fire Auctionator scan, slash input, chat, Lua errors, missing-API warnings.
+- Side panel: mode switch, Real Auctionator (see below), Reload Lua (re-fetches every file), Randomize data (new seed), Fire Auctionator scan, slash input, chat, Lua errors, missing-API warnings. Clicks on the canvas carry Shift, Ctrl (Cmd on a Mac) and Alt.
 - Headless check: `lua5.1 tests/ui_smoke.lua` from the repo root.
 - Art: `python3 playground/fetch_art.py` (repo root, about 0.8 MB) downloads the item and spell icons, the tiled rock, marble and dialog backgrounds, and converts the addon's `Media/Cog.tga` into `art/` (git-ignored: the images are Blizzard's). Item icons are cropped by `SetTexCoord`; `data/icons.lua` names the real icon of each fake item. Anything not downloaded keeps a drawn stand-in (`texStyle` in `wow/render.lua`, `drawItemIcon` and `drawSlate` in `app.js`); other textures (borders, buttons, checkmarks) are always stand-ins. `Media/Goblinomics.tga` is drawn from the committed `playground/media/goblinomics.png` (the `IMAGES` table in `app.js`).
 - `?skin=blizzard` picks a skin (stone, blizzard = Classic, midnight).
 - Screenshots go in `screenshots/` (git-ignored).
+
+## Real Auctionator (optional)
+
+Runs your installed Auctionator next to the ledger instead of the mock Auctionator, so the AH helper can be tried against it: row clicks search in Auctionator's Shopping tab, Shift-click and the list buttons write real Auctionator shopping lists, bag clicks in its Selling tab feed the post hint, and Fire Auctionator scan runs a scan through its database.
+
+```
+scripts/link-addons.sh                                       # links playground/addons/Auctionator to your WoW install
+open http://localhost:8000/playground/?addons=Auctionator    # or tick Real Auctionator; works with ?data=real too
+lua5.1 scripts/addons_smoke.lua                              # headless check
+```
+
+- `scripts/link-addons.sh [name...]` (default `Auctionator`) links each add-on from `FAL_WOW_ADDONS` (default `/Applications/World of Warcraft/_forever_/Interface/AddOns`) into `playground/addons/`. The folder is git-ignored: Auctionator is third-party code, read from your install, never copied into the repo.
+- `?addons=A,B` loads each add-on from its `.toc` before the ledger, as Forever does: files tagged `[AllowLoadGameType ...]`/`[ExcludeLoadGameType ...]` load for `mainline` and `camelot`, XML `Script` and `Include` files are followed, each add-on gets its own namespace and `ADDON_LOADED`. An add-on that is not linked is reported in the chat and left out.
+- With it, `wow/framexml.lua`, `wow/blizzui.lua` and `wow/auctionhouse.lua` load too: the Blizzard FrameXML pieces Auctionator uses (mixins, ScrollBox, menus, money and input templates, `C_EncodingUtil` CBOR) and a Blizzard-like Auction House frame (Buy, Sell, Auctions tabs as simple look-alikes) over a `C_AuctionHouse` mock fed by the generated items. Plain mock mode does not load them.
+- Data: generated prices become Auctionator's saved price database (`AUCTIONATOR_PRICE_DATABASE`); with `?data=real` Auctionator reads the save's own `AUCTIONATOR_*` variables.
+- Limits: auction results are synthetic (0.3 s replies, three seeded owned auctions), durations are fixed at 24 h, animations do not move, AH tab textures are blank. With real data most bag items have no item info, so Auctionator's Selling bag view stays mostly empty.
+- `scripts/addons_smoke.lua` exits 0 with a note when Auctionator is not linked. Otherwise it boots with it and fails on any Lua or ledger error, then checks Auctionator's price API, its four AH tabs, the ledger panel's tabs, row click searches, Shift-click and list buttons, Selling bag clicks, a Bags tab click putting the item up for sale on the Selling tab, and a scan. It repeats under Lua 5.4 (`$LUA54`, `lua5.4`, or `lua` when that is 5.4; skipped otherwise) and on your saves when `$FAL_SAVES` or `playground/data/real` has them.
 
 ## Real data (optional)
 
