@@ -1586,13 +1586,18 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,hint", "compact lines and hint")
-  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy,verdict", "shift shows every line")
+  local shiftAll = T.BuildLines(Sx, Mx, c, true, NOW)
+  eq(keys(shiftAll), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy", "shift shows every line")
+  eq(shiftAll.header and shiftAll.header.key, "verdict", "verdict on the header line by default")
   c.hint = false
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate", "hint setting off")
   c.hint = true; c.lines.rate = "off"; c.lines.net = "always"
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,net,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy,verdict", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy", "all always, no hint")
+  c.verdictAt = "line"
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy,verdict", "verdict as its own line")
+  c.verdictAt = "header"
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
   eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 14, true, "shift block within 15 lines with header")
