@@ -1456,6 +1456,14 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     local val, unp = I.Value(d4, "A-R", function(id) return id == 100 and 10 or nil end, NOW)
     eq(val, 250, "value of holdings"); eq(unp, 1, "value counts unpriced items")
     eq(I.Value(d4, "C-R", function() return 1 end, NOW), 3, "value includes open auctions")
+    local _, _, parts = I.Value(d4, "A-R", function(id) return ({ [100] = 10, [300] = 4 })[id] end, NOW,
+      function(id) return id == 100 and 7 or 2 end)
+    eq(parts.bags, 50 + 8, "worth parts: bags"); eq(parts.bank, 200, "worth parts: bank"); eq(parts.mail + parts.ah, 0, "worth parts: nothing in mail or on the AH")
+    eq(parts.mat, 250, "worth parts: trade goods are materials"); eq(parts.gear, 8, "worth parts: weapons are gear")
+    eq(parts.cons + parts.other, 0, "worth parts: no consumables or other")
+    local _, _, ahParts = I.Value(d4, "C-R", function() return 2 end, NOW, function() return nil end)
+    eq(ahParts.ah, 6, "worth parts: open auctions"); eq(ahParts.other, 6, "worth parts: an unknown class is Other")
+    eq(I.Category(0), "cons", "consumables category"); eq(I.Category(5), "mat", "reagents are materials"); eq(I.Category(4), "gear", "armor is gear")
     I.RecordWorth(d4, "A-R", 123.7, NOW); eq(d4.worth["A-R"][math.floor(NOW / 86400)], 123, "worth recorded per day")
     eq(I.ShortName("Aldric-Realm", { "Aldric-Realm", "B-Realm" }), "Aldric", "short name one realm")
     eq(I.ShortName("Aldric-Realm", { "Aldric-Realm", "B-Other" }), "Aldric-Realm", "full name across realms")
@@ -1478,6 +1486,8 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(nw[3].change, 100, "net worth change")
     eq(#W.NetWorth(d5, nil, NOW - 86400, NOW), 2, "net worth range")
     -- per-character latest net worth
+    I.RecordWorth(d5, "A-R", 700, u0 * 86400, { bags = 600.5, bank = 100, mat = 700 }, 2)
+    I.RecordWorth(d5, "B-R", 40, (u0 - 20) * 86400, { bags = 40 }) -- breakdown of an older value
     W.Record(d5, "B-R", 300, (u0 - 10) * 86400); I.RecordWorth(d5, "B-R", 50, (u0 - 10) * 86400)
     W.Record(d5, "Z-R", 9999, u0 * 86400)
     A.Query.SetIgnored(d5.settings, "Z-R", true)
@@ -1485,6 +1495,8 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(#pc, 2, "per-char skips ignored"); eq(pc[1].char, "A-R", "per-char biggest first")
     eq(pc[1].value, 1800, "per-char latest value"); eq(pc[1].gold, 1100, "per-char gold"); eq(pc[1].items, 700, "per-char items")
     eq(pc[2].value, 350, "per-char other"); eq(pc[2].t, (u0 - 10) * 86400, "per-char age")
+    eq(pc[1].parts.mat, 700, "per-char breakdown"); eq(pc[1].parts.bags, 600, "per-char breakdown floored"); eq(pc[1].parts.unpriced, 2, "per-char unpriced")
+    eq(pc[2].parts, nil, "per-char breakdown only with the newest value")
     eq(#W.PerChar(d5, "B-R", NOW), 1, "per-char filter"); eq(#W.PerChar({}, nil, NOW), 0, "per-char empty")
     A.Query.SetIgnored(d5.settings, "Z-R", false)
     local noItems = W.NetWorth({ gold = { ["A-R"] = { [u0] = 50 } }, worth = {} }, nil, nil, NOW)

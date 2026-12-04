@@ -149,6 +149,37 @@ for _, label in ipairs({ "TODAY", "THIS WEEK", "NET (30D)", "ON THE AH", "CHANGE
 end
 check(not visibleButton("v Details") and not visibleButton("^ Details"), "ledger still has a Details toggle")
 check(not t:find("Open your bags to record net worth", 1, true), "ledger net worth box should list characters when data exists")
+do -- net worth hover: cash and items per character; the category breakdown once a character has one; the total row sums them
+  local function worthRows(char)
+    local row, total
+    for _, e in ipairs(PG.frameOrder()) do
+      local d = e.f.d
+      if type(d) == "table" and visible(e.f) and e.f:GetScript("OnEnter") then
+        if d.char and d.gold and not row and (not char or d.char == char) then row = e.f elseif d.missing and not d.char then total = e.f end
+      end
+    end
+    return row, total
+  end
+  local row, total = worthRows()
+  check(row and total, "no net worth row or total to hover")
+  if row and total then
+    row:GetScript("OnEnter")(row)
+    local tip = tipText(); GameTooltip:Hide()
+    check(tip:find("Cash", 1, true) and tip:find("Items and auctions", 1, true), "net worth row hover lacks cash and items")
+    local db, c = A.DB.Get(), row.d.char
+    local newest = 0
+    for d in pairs(db.worth[c] or {}) do if d > newest then newest = d end end
+    db.inv[c].worth = { t = newest * 86400, bags = 900, bank = 100, mail = 0, ah = 0, mat = 600, gear = 300, cons = 100, other = 0, unpriced = 0 }
+    A.Data.Changed(); tickSeconds(0.5)
+    row, total = worthRows(c)
+    row:GetScript("OnEnter")(row)
+    tip = tipText(); GameTooltip:Hide()
+    for _, w in ipairs({ "Materials", "Gear", "Consumables", "Other", "Bags", "Bank" }) do check(tip:find(w, 1, true), "net worth breakdown lacks " .. w) end
+    total:GetScript("OnEnter")(total)
+    tip = tipText(); GameTooltip:Hide()
+    check(tip:find("All characters", 1, true) and tip:find("Materials", 1, true), "net worth total hover lacks the account breakdown")
+  end
+end
 do
   local lines = 0
   for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end end

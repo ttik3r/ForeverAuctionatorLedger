@@ -114,8 +114,9 @@ function W.NetWorth(db, char, startT, now)
 end
 
 -- Latest net worth per character (ignored ones left out), biggest first, same numbers as the last
--- point of NetWorth(db, char): { { char, value, gold, items, t } }, t = unix time of the newest
--- gold or holdings snapshot. char limits it to that character.
+-- point of NetWorth(db, char): { { char, value, gold, items, t, parts } }, t = unix time of the newest
+-- gold or holdings snapshot, parts = db.inv[char].worth (Inventory.RecordWorth) when it was taken with
+-- the newest holdings value, else nil. char limits it to that character.
 function W.PerChar(db, char, now)
   local names, seen, out = {}, {}, {}
   for _, store in ipairs({ "gold", "worth" }) do
@@ -127,11 +128,16 @@ function W.PerChar(db, char, now)
     local nw = W.NetWorth(db, c, nil, now)
     local last = nw[#nw]
     if last then
-      local newest = 0
+      local newest, newestWorth = 0, nil
       for _, store in ipairs({ "gold", "worth" }) do
-        for d in pairs(db[store] and db[store][c] or {}) do if d > newest then newest = d end end
+        for d in pairs(db[store] and db[store][c] or {}) do
+          if d > newest then newest = d end
+          if store == "worth" and (not newestWorth or d > newestWorth) then newestWorth = d end
+        end
       end
-      out[#out + 1] = { char = c, value = last.value, gold = last.gold, items = last.items, t = newest * 86400 }
+      local parts = db.inv and db.inv[c] and db.inv[c].worth
+      if not (parts and parts.t and newestWorth == math.floor(parts.t / 86400)) then parts = nil end
+      out[#out + 1] = { char = c, value = last.value, gold = last.gold, items = last.items, t = newest * 86400, parts = parts }
     end
   end
   table.sort(out, function(a, b)

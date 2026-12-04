@@ -220,6 +220,28 @@ function UI.CreateLedgerPage(parent, ctx)
 
   -- Net worth per character (Wallet.PerChar: the last point of the Market "Net worth" series).
   local wrows, worthData = {}, {}
+  -- Tooltip body: cash, items with their categories, then where the items are (d.parts, Inventory.RecordWorth).
+  local PLACES = { { "bags", "Bags" }, { "bank", "Bank" }, { "mail", "Mail" }, { "ah", "On the AH" } }
+  local function addWorthLines(d)
+    GameTooltip:AddDoubleLine("Net worth", U.Coins(d.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Cash", U.Coins(d.gold, true), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Items and auctions", U.Coins(d.items, true), 0.8, 0.8, 0.8, 1, 1, 1)
+    local P = d.parts
+    if not P then
+      GameTooltip:AddLine("The breakdown shows after the next login", 0.7, 0.7, 0.7)
+      return
+    end
+    for _, k in ipairs(A.Inventory.CATS) do
+      GameTooltip:AddDoubleLine("   " .. A.Inventory.CAT_LABEL[k], U.Coins(P[k] or 0, true), 0.6, 0.6, 0.6, 1, 1, 1)
+    end
+    GameTooltip:AddLine(" ")
+    for _, pl in ipairs(PLACES) do
+      local v = P[pl[1]] or 0
+      if v > 0 then GameTooltip:AddDoubleLine(pl[2], U.Coins(v, true), 0.6, 0.6, 0.6, 1, 1, 1) end
+    end
+    if (P.unpriced or 0) > 0 then GameTooltip:AddLine(P.unpriced .. " items without a price are not counted", 0.7, 0.7, 0.7) end
+    if (d.missing or 0) > 0 then GameTooltip:AddLine("The breakdown leaves out " .. d.missing .. " characters until their next login", 0.7, 0.7, 0.7, true) end
+  end
   local WROWS = 12
   for i = 1, WROWS do
     local r = CreateFrame("Button", nil, worthPanel)
@@ -241,9 +263,7 @@ function UI.CreateLedgerPage(parent, ctx)
       if not (d and GameTooltip) then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(d.char, 1, 0.82, 0)
-      GameTooltip:AddDoubleLine("Net worth", U.Coins(d.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
-      GameTooltip:AddDoubleLine("Gold", U.Coins(d.gold, true), 0.6, 0.6, 0.6, 1, 1, 1)
-      GameTooltip:AddDoubleLine("Items and auctions", U.Coins(d.items, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      addWorthLines(d)
       GameTooltip:AddLine("Updated " .. U.Ago(math.max(0, time() - d.t)), 0.7, 0.7, 0.7)
       GameTooltip:AddLine("Click for the Net worth chart", 0.7, 0.7, 0.7)
       GameTooltip:Show()
@@ -260,6 +280,20 @@ function UI.CreateLedgerPage(parent, ctx)
   worthPanel.totalLabel:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 10, 8)
   worthPanel.total = S.Text(worthPanel, S.FONT_SMALL, "RIGHT")
   worthPanel.total:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -10, 8)
+  -- The total row: the account breakdown (summed in the refresh).
+  local totalBtn = CreateFrame("Button", nil, worthPanel)
+  totalBtn:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 4, 4)
+  totalBtn:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -4, 4)
+  totalBtn:SetHeight(20)
+  totalBtn:SetScript("OnEnter", function(self)
+    local d = self.d
+    if not (d and GameTooltip) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("All characters", 1, 0.82, 0)
+    addWorthLines(d)
+    GameTooltip:Show()
+  end)
+  totalBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   local worthEmpty = S.Text(worthPanel, S.FONT_DISABLE, "CENTER")
   worthEmpty:SetPoint("CENTER", worthPanel, "CENTER", 0, -8)
   worthEmpty:SetWidth(WORTH_W - 24)
@@ -563,7 +597,6 @@ function UI.CreateLedgerPage(parent, ctx)
 
     -- Net worth per character
     worthData = A.Wallet.PerChar(db, char, now)
-    local sum = 0
     for i, r in ipairs(wrows) do
       local d = worthData[i]
       r.d, r.char = d, d and d.char
@@ -576,9 +609,18 @@ function UI.CreateLedgerPage(parent, ctx)
         r:SetAlpha(stale and 0.5 or 1)
       end
     end
-    for _, d in ipairs(worthData) do sum = sum + d.value end
+    local acc, accParts, withParts = { value = 0, gold = 0, items = 0 }, {}, 0
+    for _, d in ipairs(worthData) do
+      acc.value, acc.gold, acc.items = acc.value + d.value, acc.gold + d.gold, acc.items + d.items
+      if d.parts then
+        withParts = withParts + 1
+        for k, v in pairs(d.parts) do if k ~= "t" then accParts[k] = (accParts[k] or 0) + v end end
+      end
+    end
+    acc.parts, acc.missing = withParts > 0 and accParts or nil, #worthData - withParts
+    totalBtn.d = #worthData > 0 and acc or nil
     worthEmpty:SetShown(#worthData == 0)
-    worthPanel.total:SetText(#worthData > 0 and S.Color(U.CoinsShort(sum), "gold") or "")
+    worthPanel.total:SetText(#worthData > 0 and S.Color(U.CoinsShort(acc.value), "gold") or "")
     -- Stock line (Ledger/Capital.lua): market after the cut, cost, days to turn
     local CPR = A.Capital.Cached(db, char, now, extra)
     local line = A.Capital.Summary(CPR)

@@ -1,7 +1,8 @@
 -- Per-character holdings and net worth. Pure Lua (offline tests); Recorder/Inventory.lua fills it.
 -- Saved data stays small: counts by itemID only.
 --   AHLEDGER_DB.inv[char]   = { bags = {[itemID]=n}, bank = {...}, mail = {...}, free = n (free general bag
---                             slots), t = { bags=, bank=, mail=, free= } }
+--                             slots), t = { bags=, bank=, mail=, free= }, worth = parts of the last
+--                             recorded value (see I.Value) plus t }
 --   AHLEDGER_DB.worth[char] = { [unixDay] = copper }  value of those holdings (and of the open
 --                             auctions) at Auctionator's price when it was last computed that day
 -- Owned auctions are not stored: they come from the open postings the ledger already keeps.
@@ -11,6 +12,13 @@ A.Inventory = I
 
 I.LOCS = { "bags", "bank", "mail" }
 I.LOC_LABEL = { bags = "bags", bank = "bank", mail = "mail", ah = "AH" }
+
+-- Net worth categories by item class (GetItemInfoInstant classID); unknown classes are Other.
+I.CATS = { "mat", "gear", "cons", "other" }
+I.CAT_LABEL = { mat = "Materials", gear = "Gear", cons = "Consumables", other = "Other" }
+local CAT_OF_CLASS = { [0] = "cons", [6] = "cons", [1] = "gear", [2] = "gear", [4] = "gear", [11] = "gear",
+  [3] = "mat", [5] = "mat", [7] = "mat" }
+function I.Category(classID) return CAT_OF_CLASS[classID] or "other" end
 
 -- Inventory stamp: bumped when a snapshot's counts or free slots actually change (not when an identical
 -- snapshot is taken again). Caches that read db.inv key on I.Stamp() next to the data version.
@@ -100,29 +108,49 @@ function I.Owned(db, itemID, now, cur)
 end
 
 -- Value of one character's holdings: bags, bank, mail and open auctions at priceOf(itemID) (copper
--- or nil). Returns value, unpriced (items without a price).
-function I.Value(db, char, priceOf, now)
+-- or nil). classOf(itemID) -> classID (default StatsMore.ClassOf). Returns value, unpriced (items
+-- without a price), parts = { bags, bank, mail, ah, mat, gear, cons, other } (copper per place and per
+-- category; each set sums to value).
+function I.Value(db, char, priceOf, now, classOf)
+  classOf = classOf or (A.StatsMore and A.StatsMore.ClassOf) or function() return nil end
   local inv = db.inv and db.inv[char] or {}
   local listed = I.ListedByChar(db, now)[char] or {}
   local total, unpriced, cache = 0, 0, {}
-  local function add(id, n)
+  local parts = { bags = 0, bank = 0, mail = 0, ah = 0, mat = 0, gear = 0, cons = 0, other = 0 }
+  local function add(id, n, loc)
     local p = cache[id]
     if p == nil then p = priceOf(id) or false; cache[id] = p end
-    if p and p > 0 then total = total + p * n else unpriced = unpriced + 1 end
+    if p and p > 0 then
+      local v = p * n
+      total = total + v
+      parts[loc] = parts[loc] + v
+      local cat = I.Category(classOf(id))
+      parts[cat] = parts[cat] + v
+    else
+      unpriced = unpriced + 1
+    end
   end
   for _, loc in ipairs(I.LOCS) do
-    for id, n in pairs(inv[loc] or {}) do add(id, n) end
+    for id, n in pairs(inv[loc] or {}) do add(id, n, loc) end
   end
-  for id, n in pairs(listed) do add(id, n) end
-  return total, unpriced
+  for id, n in pairs(listed) do add(id, n, "ah") end
+  return total, unpriced, parts
 end
 
--- Store a value for the day (the last of the day wins).
-function I.RecordWorth(db, char, value, t)
+-- Store a value for the day (the last of the day wins). parts (I.Value) and unpriced are kept as
+-- db.inv[char].worth, the breakdown of the latest value.
+function I.RecordWorth(db, char, value, t, parts, unpriced)
   if not (db and char and type(value) == "number") then return end
   db.worth = db.worth or {}
   db.worth[char] = db.worth[char] or {}
   db.worth[char][math.floor(t / 86400)] = math.floor(value)
+  if type(parts) == "table" then
+    db.inv = db.inv or {}
+    db.inv[char] = db.inv[char] or { t = {} }
+    local w = { t = t, unpriced = unpriced or 0 }
+    for k, v in pairs(parts) do w[k] = math.floor(v) end
+    db.inv[char].worth = w
+  end
 end
 
 -- Short name for lists: "Aldric" when every character is on one realm, else "Aldric-Realm".
