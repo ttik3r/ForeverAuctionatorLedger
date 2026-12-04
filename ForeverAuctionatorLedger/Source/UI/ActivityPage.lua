@@ -89,7 +89,13 @@ function UI.CreateActivityPage(parent, ctx)
   end
   local flipChip = S.FitWidth(S.Button(ahBar, "Flips", 52, 22, toggleFlips), 52)
   page.flipChip = flipChip
-  local flipItem = { b = flipChip, label = "Flips", selected = function() return page.flipsOnly == true end, pick = toggleFlips }
+  -- lead + rule: a wider gap with a divider sets it apart from the kind chips (a different kind of filter). The rule
+  -- is the chip's own texture, so it hides with the chip (Ledger mode, folded into More).
+  local flipRule = S.Divider(flipChip, C.border, 0.9)
+  flipRule:SetSize(1, 14)
+  page.flipRule = flipRule
+  local flipItem = { b = flipChip, label = "Flips", lead = 8, rule = flipRule,
+    selected = function() return page.flipsOnly == true end, pick = toggleFlips }
   local proItems = { unpack(kindItems) }
   proItems[#proItems + 1] = flipItem
 
@@ -304,7 +310,7 @@ function UI.CreateActivityPage(parent, ctx)
       -- The search box gives up width (SEARCH_W down to SEARCH_MIN) before the chips wrap: it takes what is left
       -- after the chips on one line and the right-hand buttons.
       local need = 0
-      for _, it in ipairs(items) do need = need + it.b:GetWidth() + 4 end
+      for _, it in ipairs(items) do need = need + it.b:GetWidth() + 4 + (it.lead or 0) end
       local reserve = groupBtn:GetWidth() + 4 + addBtn:GetWidth() + 4
       local left = ox + 14
       local sw = SEARCH_W
