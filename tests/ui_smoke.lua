@@ -2920,6 +2920,33 @@ do
           placeAt("CENTER", 960)
           check(peek.side == "inside" and peek.frame:GetRight() <= win:GetRight() and peek.frame:GetLeft() > win:GetLeft(),
             "the peek should sit inside the window with no room either side, side " .. tostring(peek.side))
+          -- over the window it starts under the nav row: every nav button stays clickable
+          local function navBlocked()
+            PG.tick(0)
+            for _, e in ipairs(PG.frameOrder()) do
+              local b = e.f
+              if b._cname == "Button" and b:IsVisible() then
+                local p, inNav = b:GetParent(), false
+                while p do if p == view.nav then inNav = true; break end; p = p:GetParent() end
+                if inNav then
+                  local x, y = b:GetCenter()
+                  PG.mouseMove(x, PG.SH - y)
+                  local h, ok = PG.hover, false
+                  while h do if h == b then ok = true; break end; h = h:GetParent() end
+                  if not ok then return b end
+                end
+              end
+            end
+          end
+          local function blockedName(b) return tostring(b and b._fs and b._fs:GetText() or b) end
+          local blocked = navBlocked()
+          check(not blocked, "the peek over the window covers a nav button: " .. blockedName(blocked))
+          local Sk = A.UI.Skin
+          local theme0 = Sk.theme.name
+          Sk.SetTheme("stone"); Sk.ApplyTextSize(3); win:SetSize(820, 470); tickSeconds(0.3); peek:Place()
+          blocked = navBlocked()
+          check(peek.side == "inside" and not blocked, "stone 820x470 at text size +3: the peek covers a nav button: " .. blockedName(blocked))
+          Sk.ApplyTextSize(0); Sk.SetTheme(theme0); win:SetSize(960, ph); tickSeconds(0.3); peek:Place()
           -- over the page, Close is the peek's own button
           click(peek.closeButton, "peek Close"); tickSeconds(0.1)
           check(not peek.frame:IsShown() and view.page == "bags", "Close should hide the peek and keep the page")
@@ -2930,6 +2957,12 @@ do
           check(peek.frame:IsShown(), "a key other than Escape closed the peek")
           peek.frame:GetScript("OnKeyDown")(peek.frame, "ESCAPE")
           check(not peek.frame:IsShown() and win:IsShown(), "Escape should close the peek and leave the window")
+          -- turning the Market module off closes it
+          click(linenRow, "Bags page item row (peek, then Market off)"); tickSeconds(0.1)
+          A.Modules.Set("market", false); tickSeconds(0.2)
+          check(not peek.frame:IsShown(), "turning Market off should close the peek")
+          A.Modules.Set("market", true); tickSeconds(0.2)
+          if view.page ~= "bags" then view:SetPage("bags"); tickSeconds(0.3) end
           -- hiding the window closes it
           click(linenRow, "Bags page item row (peek, then hide)"); tickSeconds(0.1)
           win:Hide(); win:Show(); tickSeconds(0.2)

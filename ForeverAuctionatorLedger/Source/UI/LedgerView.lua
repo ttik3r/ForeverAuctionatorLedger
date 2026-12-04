@@ -98,6 +98,7 @@ function UI.CreateLedgerView(parent, opts)
   -- "raised" nav: buttons in an inset bar; "underline": flat tabs over a gold rule. The bar's panel,
   -- rule and tab anchors are switched by layoutNav (build time and every skin change).
   local nav = S.Panel(f, { bg = C.navBg, tex = true })
+  view.nav = nav
   nav:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   nav:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
   local rule = S.Divider(nav, C.gold, 0.28)
