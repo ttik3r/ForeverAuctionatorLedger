@@ -676,7 +676,6 @@ function CBOR.decode(s)
   local v = decodeAt(s, 1)
   return v
 end
-PG.CBOR = CBOR
 
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 C_EncodingUtil = {

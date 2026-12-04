@@ -201,10 +201,9 @@ if panel then
   if rowTab then click(rowTab, "ledger panel tab " .. tostring(rowTab.text)); tickSeconds(0.3) end
   local row = itemRow()
   if row then
-    local oldShift = IsShiftKeyDown
-    IsShiftKeyDown = function() return true end
+    PG.setMods(true)
     click(row, "ledger panel row, shift"); tickSeconds(0.3)
-    IsShiftKeyDown = oldShift
+    PG.setMods()
     checkNoErrors("shift-click")
     local l = listNamed("Ledger")
     check(l and #l.items >= 1, "shift-click did not put the item on the Ledger shopping list")
@@ -253,7 +252,10 @@ do
   local function walk(x)
     for _, c in ipairs(x._children or {}) do
       if item then return end
-      if c:IsVisible() and rawget(c, "itemInfo") and rawget(c, "clickEventName") and c:GetCenter() then item = c; return end
+      -- the first button a click reaches: the bag view's order varies and its scroll view clips the lower rows
+      if c:IsVisible() and rawget(c, "itemInfo") and rawget(c, "clickEventName") and c:GetCenter() and PG.hit(c:GetCenter()) == c then
+        item = c; return
+      end
       walk(c)
     end
   end
@@ -271,6 +273,36 @@ do
     click(item, "Selling tab bag item"); tickSeconds(1)
     checkNoErrors("Selling bag click")
     check(panel and panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Selling bag click did not show the ledger's post hint")
+  end
+end
+
+-- ## the panel's Bags tab: with the AH open a row click puts the item up for sale on Auctionator's Selling tab
+-- (History.SellItem: Selling tab, bag cache, BagItemClicked), selected there and in the panel's post hint
+if panel then
+  click(AuctionatorTabs_Shopping, "Auctionator Shopping tab"); tickSeconds(0.5)
+  local bagsTab
+  for _, b in ipairs(panel.tabs) do if b.key == "bags" and b:IsShown() then bagsTab = b end end
+  if check(bagsTab, "ledger panel has no Bags tab") then
+    click(bagsTab, "ledger panel Bags tab"); tickSeconds(0.5)
+    local row
+    for _, r in ipairs(panel.bags.rows) do
+      local it = r:IsVisible() and r.e and r.e.it
+      if not row and it and it.itemID and C_Item.GetItemInfo(it.itemID) and PG.hit(r:GetCenter()) == r then row = r end
+    end
+    if not row and realRun then
+      say("addons_smoke: Bags tab sell click skipped: no reachable Bags row with item info in the save")
+    elseif check(row, "ledger panel Bags tab shows no item row") then
+      local id, said, oldPrint = row.e.it.itemID, {}, A.Print
+      A.Print = function(...) said[#said + 1] = table.concat({ ... }, " "); return oldPrint(...) end
+      click(row, "ledger panel Bags row"); tickSeconds(1.5)
+      A.Print = oldPrint
+      checkNoErrors("Bags row sell click")
+      check(#said == 0, "Bags row click printed" .. (realRun and "" or (": " .. table.concat(said, " | "))))
+      check(AuctionatorSellingFrame:IsVisible(), "Bags row click did not open the Selling tab")
+      local sale = AuctionatorSellingFrame.SaleItemFrame.itemInfo
+      check(sale and sale.itemID == id, "Bags row click did not select the item in the Selling tab")
+      check(panel.hint:IsShown() and panel.hint:GetText():find("Post at", 1, true), "Bags row click did not show the ledger's post hint")
+    end
   end
 end
 

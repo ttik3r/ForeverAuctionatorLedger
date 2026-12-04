@@ -249,7 +249,6 @@ for _, k in ipairs({ "SetOffset", "SetDegrees", "SetRadians", "SetOrigin", "SetS
   "SetScaleFrom", "SetScaleTo", "SetFromScale", "SetToScale", "SetChange", "SetParent", "SetPlaying", "SetStartTime" }) do
   Animation[k] = noop
 end
-PG.AnimationGroup, PG.Animation = AnimationGroup, Animation
 T("TemplatedListTemplate", function() end)
 T("TemplatedListElementTemplate", function() end, nil, "Button")
 
@@ -574,7 +573,6 @@ function ScrollUtil.RegisterScrollBoxWithScrollBar(sb, bar)
   sb._bar = bar
   if bar then bar._sb = sb end
 end
-ScrollUtil.InitScrollBoxListWithScrollBar = ScrollUtil.InitScrollBoxListWithScrollBar
 function ScrollUtil.AddManagedScrollBarVisibilityBehavior() end
 function ScrollUtil.AddInitializedFrameCallback(sb, fn, owner) sb:RegisterCallback("OnInitializedFrame", function(o, frame, data) if owner ~= nil then fn(o, frame, data) else fn(frame, data) end end, owner) end
 function ScrollUtil.AddAcquiredFrameCallback(sb, fn, owner) sb:RegisterCallback("OnAcquiredFrame", fn, owner) end

@@ -363,7 +363,6 @@ local typeToClass = { Frame = "Frame", Button = "Button", CheckButton = "Button"
   ScrollFrame = "ScrollFrame", EventFrame = "EventFrame", DropdownButton = "DropdownButton",
   GameTooltip = "Tooltip", Slider = "Frame", StatusBar = "Frame", Cooldown = "Frame", Model = "Frame",
   MessageFrame = "Frame", SimpleHTML = "Frame", ColorSelect = "Frame" }
-PG.typeToClass = typeToClass
 local typeByLower = {} -- frame types are case-insensitive: CreateFrame("FRAME")
 for t in pairs(typeToClass) do typeByLower[t:lower()] = t end
 function PG.frameType(ftype) return type(ftype) == "string" and typeByLower[ftype:lower()] or nil end
