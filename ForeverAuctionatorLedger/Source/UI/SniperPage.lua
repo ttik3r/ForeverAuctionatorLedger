@@ -237,7 +237,7 @@ function UI.CreateSniperPage(parent, ctx)
     fs:SetText(text and S.Color(text, color or "muted") or "")
   end
 
-  -- Add row: item box (name, id or shift-clicked link), Add, and the two seeds.
+  -- Add row: item box (name, id or shift-clicked link), Add, and the two seeds (each reads "Undo add" after it adds).
   local addBar = CreateFrame("Frame", nil, sn)
   addBar:SetPoint("TOPLEFT", sn, "TOPLEFT", 0, 0)
   addBar:SetPoint("TOPRIGHT", sn, "TOPRIGHT", 0, 0)
@@ -296,42 +296,68 @@ function UI.CreateSniperPage(parent, ctx)
     return false
   end
 
+  -- After a bulk add, the button that did it reads "Undo add" until the next add message: a click takes back
+  -- exactly the items that click put on the list. It keeps the button's width, so the row never reflows.
+  local armed, undoIDs -- the bulk-add button showing Undo, and the ids it added
+  local function note(text, color, btn, added)
+    say(addMsg, text, color)
+    if armed then armed:SetLabel(armed.addLabel) end
+    armed, undoIDs = nil, nil
+    if btn and added and #added > 0 then armed, undoIDs = btn, added; btn:SetLabel("Undo add") end
+  end
+
   function page:AddItem()
     local id, why = resolve(itemBox:GetText())
-    if not id then say(addMsg, why, "orange"); return end
-    if inList(id) then say(addMsg, nameOf(id) .. " is already on the list.", "orange"); return end
+    if not id then note(why, "orange"); return end
+    if inList(id) then note(nameOf(id) .. " is already on the list.", "orange"); return end
     local ok, err = Sn.Add(id)
-    if not ok then say(addMsg, "Could not add: " .. tostring(err), "red"); return end
+    if not ok then note("Could not add: " .. tostring(err), "red"); return end
     M.RequestName(id)
     settingText, pickedID = true, nil
     itemBox:SetText("")
     settingText = false
-    say(addMsg, "Added " .. nameOf(id) .. ".", "green")
+    note("Added " .. nameOf(id) .. ".", "green")
     self:RefreshSnipe()
   end
 
-  local function addMany(ids, what)
-    local n = 0
+  local function addMany(btn, ids, what)
+    local added = {}
     for _, id in ipairs(ids) do
-      if not inList(id) and Sn.Add(id) then n = n + 1; M.RequestName(id) end
+      if not inList(id) and Sn.Add(id) then added[#added + 1] = id; M.RequestName(id) end
     end
-    if #ids == 0 then say(addMsg, "Nothing " .. what .. ".", "orange")
-    else say(addMsg, string.format("Added %d new %s (%d already on the list).", n, n == 1 and "item" or "items", #ids - n), n > 0 and "green" or "muted") end
+    local n = #added
+    if #ids == 0 then note("Nothing " .. what .. ".", "orange")
+    else note(string.format("Added %d new %s (%d already on the list).", n, n == 1 and "item" or "items", #ids - n), n > 0 and "green" or "muted", btn, added) end
     page:RefreshSnipe()
+  end
+
+  function page:UndoAdd()
+    if not undoIDs then return end
+    local n = 0
+    for _, id in ipairs(undoIDs) do if Sn.Remove(id) then n = n + 1 end end
+    note(string.format("Removed the %d %s just added.", n, n == 1 and "item" or "items"), "muted")
+    self:RefreshSnipe()
+  end
+  -- A bulk-add button: adds what ids() returns, or undoes its last add while it reads "Undo add".
+  local function bulkButton(label, w, ids, what)
+    local b
+    b = S.FitWidth(S.Button(addBar, label, w, 24, function()
+      if armed == b then page:UndoAdd() else addMany(b, ids(), what) end
+    end), w)
+    b.addLabel = label
+    return b
   end
 
   local addBtn = S.FitWidth(S.Button(addBar, "Add", 50, 24, function() page:AddItem() end), 50)
   addBtn:SetPoint("LEFT", itemBox, "RIGHT", 6, 0)
   itemBox.edit:HookScript("OnEnterPressed", function() page:AddItem() end)
-  local wlBtn = S.FitWidth(S.Button(addBar, "Add watchlist", 100, 24, function()
-    addMany(Sn.FromWatchlist(), "pinned on the Market page")
-  end), 100)
+  local wlBtn = bulkButton("Add watchlist", 100, function() return Sn.FromWatchlist() end, "pinned on the Market page")
   wlBtn:SetPoint("LEFT", addBtn, "RIGHT", 6, 0)
-  local rsBtn = S.FitWidth(S.Button(addBar, "Add restock items", 130, 24, function()
+  local rsBtn = bulkButton("Add restock items", 130, function()
     local ids = {}
     for _, e in ipairs(Sn.RestockCandidates()) do ids[#ids + 1] = e.itemID end
-    addMany(ids, "to restock: no item you sell often is missing from your stock")
-  end), 130)
+    return ids
+  end, "to restock: no item you sell often is missing from your stock")
   rsBtn:SetPoint("LEFT", wlBtn, "RIGHT", 6, 0)
   addMsg:SetPoint("LEFT", rsBtn, "RIGHT", 12, 0)
   addMsg:SetPoint("RIGHT", addBar, "RIGHT", 0, 0)
@@ -365,7 +391,7 @@ function UI.CreateSniperPage(parent, ctx)
       local copper = g and math.floor(g * 10000 + 0.5)
       local ok, err = false, "type the maximum price in gold, e.g. 1.5"
       if copper and copper >= 1 then ok, err = Sn.Set(e.itemID, { mode = "max", max = copper }) end
-      if not ok then say(addMsg, "Max price not set: " .. tostring(err), "red") end
+      if not ok then note("Max price not set: " .. tostring(err), "red") end
     end
     page:RefreshSnipe()
   end
