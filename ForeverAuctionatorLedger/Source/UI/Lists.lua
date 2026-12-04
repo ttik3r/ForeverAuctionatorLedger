@@ -14,7 +14,8 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar", "button", "edit".
 -- col: key, title, weight | width, align, kind, firstAsc, nosort, shown() -> bool (false hides the column: header,
 -- cells and width; call list:Reflow() after what it reads changes), text(row) -> string,
--- badge(row) -> kind key, values(row) -> numbers, value(row) -> 0..1 (bar),
+-- badge(row) -> kind key, values(row) -> numbers, value(row) -> 0..1 (bar), color (bar: a Skin colour name; default
+-- green / orange / red by the value, for rates),
 -- button: label(row) -> text (nil hides it), click(row, button), enabled(row) -> bool;
 -- edit: value(row) -> text, commit(row, text) after Enter or focus loss, placeholder.
 -- A bar cell: the percentage takes the width it needs at this text size (34 px at the stock size), the bar (56 px at
@@ -117,7 +118,7 @@ local function fillCell(cell, col, data)
   elseif kind == "bar" then
     local v = col.value(data)
     cell.bar:SetShown(v ~= nil)
-    if v then cell.bar:SetValue(v) end
+    if v then cell.bar:SetValue(v, col.color) end
     cell.fs:SetText(v and string.format("%.0f%%", v * 100) or S.Color("-", "dim"))
     fitBar(cell)
   else

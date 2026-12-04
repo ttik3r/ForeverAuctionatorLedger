@@ -597,28 +597,127 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     csList:SetRows(catRows(cs.data))
   end
 
-  -- ## Characters (table; replaces the old bar table) ----------------------------------------------------
+  -- ## Characters: what you have now (net worth = cash + items by category, Wallet.PerChar), then where it came
+  -- from (the auction house in the range, StatsMore.PerCharacter). Net worth is now; only the second part follows the range.
   local ch = section("chars")
+  local CATS, CAT_LABEL = A.Inventory.CATS, A.Inventory.CAT_LABEL
+  local chRow = CreateFrame("Frame", nil, ch)
+  chRow:SetPoint("TOPLEFT", ch, "TOPLEFT", 0, 0)
+  chRow:SetPoint("TOPRIGHT", ch, "TOPRIGHT", 0, 0)
+  chRow:SetHeight(62)
+  ch.kpis = {}
+  local KPI = { { "value", "Net worth" }, { "gold", "Cash" }, { "items", "Items" } }
+  for _, k in ipairs(CATS) do KPI[#KPI + 1] = { k, CAT_LABEL[k] } end
+  for i, d in ipairs(KPI) do ch.kpis[i] = newCell(chRow, d[2]); ch.kpis[i].key = d[1] end
+  layoutCells(chRow, ch.kpis)
+
+  local function worthMoney(v) return v == nil and tint("?", "dim") or money(v) end
+  H.subheading(ch, "By character", 0, 62 + 10)
+  local wcols = {
+    { key = "char", title = "Character", weight = 1, firstAsc = true, text = function(r) return r.char end },
+    { key = "gold", title = "Cash", width = 76, align = "RIGHT", text = function(r) return money(r.gold) end },
+    { key = "items", title = "Items", width = 76, align = "RIGHT", text = function(r) return money(r.items) end },
+  }
+  local CAT_SHORT = { mat = "Mats", gear = "Gear", cons = "Cons", other = "Other" }
+  for _, k in ipairs(CATS) do
+    wcols[#wcols + 1] = { key = k, title = CAT_SHORT[k], width = 72, align = "RIGHT", text = function(r) return worthMoney(r[k]) end }
+  end
+  wcols[#wcols + 1] = { key = "value", title = "Net worth", width = 84, align = "RIGHT",
+    text = function(r) return S.Color(U.CoinsShort(r.value), "gold") end }
+  wcols[#wcols + 1] = { key = "share", title = "Share", width = 100, kind = "bar", color = "gold", value = function(r) return r.share end }
+  local worthList
+  worthList = UI.CreateList(ch, wcols, { sortKey = "value", sortAsc = false, rowH = 26,
+    onSort = function(k, asc) if ch.worthRows then sortRows(ch.worthRows, k, asc); worthList:SetRows(ch.worthRows) end end,
+    onClick = function(r) UI.state.char = r.char; A.Data.Changed() end,
+    onTooltip = function(r, t)
+      t:SetText(r.char)
+      t:AddLine("Updated " .. U.Ago(math.max(0, time() - r.t)), 1, 1, 1)
+      if not r.parts then t:AddLine("Categories show after this character's next login.", 1, 1, 1, true) end
+      t:AddLine("Click to show only this character.", 0.7, 0.7, 0.7)
+    end,
+    emptyText = "No net worth recorded yet: log in and open your bags" })
+  worthList.frame:SetPoint("TOPLEFT", ch, "TOPLEFT", 0, -(62 + 32))
+  worthList.frame:SetPoint("TOPRIGHT", ch, "TOPRIGHT", 0, -(62 + 32))
+  ch.worthList = worthList
+
+  local ahHead = S.Text(ch, S.FONT_NORMAL, "LEFT", C.accent)
+  ahHead:SetPoint("TOPLEFT", worthList.frame, "BOTTOMLEFT", 0, -12)
   local chList
   chList = UI.CreateList(ch, {
     { key = "name", title = "Character", weight = 1, firstAsc = true, text = function(r) return r.name end },
     { key = "gross", title = "Gross", width = 80, align = "RIGHT", text = function(r) return inn(r.gross) end },
     { key = "net", title = "Net", width = 80, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
-    { key = "soldQty", title = "Sold", width = 48, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
+    { key = "soldQty", title = "Units sold", width = 64, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
     { key = "posts", title = "Posts", width = 50, align = "RIGHT", text = function(r) return tostring(r.posts) end },
-    { key = "failed", title = "Failed", width = 74, align = "RIGHT", text = function(r) return r.expiredCount .. " / " .. r.cancelledCount end },
-    { key = "avgSale", title = "Avg sale", width = 74, align = "RIGHT", text = function(r) return money(r.avgSale) end },
+    { key = "failed", title = "Expired / cancelled", width = 90, align = "RIGHT", text = function(r) return r.expiredCount .. " / " .. r.cancelledCount end },
+    { key = "avgSale", title = "Avg per sale", width = 80, align = "RIGHT", text = function(r) return money(r.avgSale) end },
     { key = "saleRate", title = "Sale rate", width = 100, kind = "bar", value = function(r) return r.saleRate end },
   }, { sortKey = "gross", sortAsc = false, rowH = 28,
     onSort = function(k, asc) if ch.rows then sortRows(ch.rows, k, asc); chList:SetRows(ch.rows) end end,
     onTooltip = function(r, t)
       t:SetText(r.name)
+      t:AddLine(plural(r.soldCount, "sale", "sales") .. ", " .. plural(r.soldQty, "unit", "units"), 1, 1, 1)
       t:AddLine("Cut " .. U.CoinsShort(r.cut) .. ", deposits lost " .. U.CoinsShort(r.depositLost) .. ", spent " .. U.CoinsShort(r.spent), 1, 1, 1)
     end,
-    emptyText = "No character activity in this range" })
-  chList.frame:SetPoint("TOPLEFT", ch, "TOPLEFT", 0, 0)
+    emptyText = "No auction house activity in this range" })
+  chList.frame:SetPoint("TOPLEFT", ahHead, "BOTTOMLEFT", 0, -8)
   chList.frame:SetPoint("BOTTOMRIGHT", ch, "BOTTOMRIGHT", 0, 0)
+
+  -- The net worth list shows every character, leaving the AH list room for at least three rows.
+  local function fitWorth()
+    local n = math.max(1, #(ch.worthRows or {}))
+    local h = ch:GetHeight() or 0
+    if h > 0 then
+      local room = h - (62 + 32) - 12 - 28 - (chList.headerH + 3 * chList.rowH + 6)
+      n = math.max(1, math.min(n, math.floor((room - worthList.headerH - 6) / worthList.rowH)))
+    end
+    worthList.frame:SetHeight(worthList.headerH + n * worthList.rowH + 6) -- the list's content sits 3 px inside top and bottom
+  end
+  S.OnRelayout(fitWorth)
+  ch:HookScript("OnSizeChanged", fitWorth)
+
   function ch.Refresh()
+    local pc = A.Wallet.PerChar(A.DB.Get(), UI.state.char, time())
+    local acc, withParts = { value = 0, gold = 0, items = 0 }, 0
+    for _, d in ipairs(pc) do
+      acc.value, acc.gold, acc.items = acc.value + d.value, acc.gold + d.gold, acc.items + d.items
+      if d.parts then
+        withParts = withParts + 1
+        for _, k in ipairs(CATS) do acc[k] = (acc[k] or 0) + (d.parts[k] or 0) end
+      end
+    end
+    for _, cell in ipairs(ch.kpis) do
+      local k, v = cell.key, acc[cell.key]
+      local value, sub
+      if #pc == 0 then
+        value, sub = dash(), ""
+      elseif k == "value" then
+        value, sub = S.Color(U.CoinsShort(v), "gold"), plural(#pc, "character", "characters")
+      elseif k == "gold" or k == "items" then
+        value, sub = money(v), acc.value > 0 and (pctText(v / acc.value) .. " of net worth") or ""
+      elseif v == nil then
+        value, sub = tint("?", "dim"), "after each character's next login"
+      else
+        value = money(v)
+        sub = withParts < #pc and (withParts .. " of " .. #pc .. " characters")
+          or (acc.items > 0 and (pctText(v / acc.items) .. " of items") or "")
+      end
+      cell.value:SetText(value)
+      cell.sub:SetText(sub)
+    end
+    local wrows = {}
+    for i, d in ipairs(pc) do
+      local r = { _n = i, char = d.char, gold = d.gold, items = d.items, value = d.value, t = d.t, parts = d.parts,
+        share = acc.value > 0 and d.value / acc.value or 0 }
+      for _, k in ipairs(CATS) do r[k] = d.parts and d.parts[k] end
+      wrows[i] = r
+    end
+    sortRows(wrows, worthList.sortKey, worthList.sortAsc)
+    ch.worthRows = wrows
+    worthList:SetRows(wrows)
+    fitWorth()
+
+    ahHead:SetText("Where it came from: auction house, " .. ((UI.RANGE_NAME and UI.RANGE_NAME[UI.Range()]) or UI.Range()))
     local d = data("PerCharacter")
     local rows = {}
     for i, r in ipairs(d) do
