@@ -1131,6 +1131,16 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local ne = IS.Market(hist({ 100 }), nil, cfg)
   eq(ne.enough, false, "not enough history"); eq(ne.n, 1, "history n"); eq(ne.need, 2, "history need")
   eq(IS.Market(hist({ 100, 120, 130 }), NOW - 1, cfg).enough, false, "period limits points")
+  -- 1d: Auctionator's points sit at day starts, one per day; 1d compares today's with yesterday's
+  do
+    local daily = {}
+    for i, p in ipairs({ 80, 100, 110 }) do daily[i] = { t = NOW - 3600 - (3 - i) * 86400, low = p } end
+    local m1 = IS.Market(daily, IS.MarketStartT("1d", NOW), cfg)
+    eq(m1.enough, true, "1d market has two daily points"); eq(m1.n, 2, "1d market leaves out the day before yesterday")
+    eq(math.abs(m1.pct - 10) < 1e-9, true, "1d trend is today against yesterday")
+  end
+  eq(IS.MarketStartT("7d", NOW), IS.StartT("7d", NOW), "7d market window unchanged")
+  eq(IS.MarketStartT("all", NOW), nil, "all-time market window unbounded")
   eq(#IS.Downsample({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, 5), 5, "downsample")
   eq(IS.Downsample({ 1, 3 }, 5)[2], 3, "downsample short list untouched")
 
