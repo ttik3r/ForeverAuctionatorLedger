@@ -2986,6 +2986,17 @@ do
         AuctionHouseFrame.IsShown = ahShown
         check(#fired == 2 and win:IsShown() and win.view.page == "market", "with the AH closed a bag row click should open the Ledger")
         win:Hide()
+        -- Ledger mode keeps the Bags tab, selected, and its click still sells
+        local wasPro = A.Mode.Pro()
+        A.Mode.Set(false); tickSeconds(0.5)
+        check(panel.tabs[3]:IsShown() and panel.bags.frame:IsShown(), "Ledger mode: the Bags tab should stay shown and selected")
+        row = bagRow()
+        check(row ~= nil, "Ledger mode: the Linen Cloth bag row is missing")
+        if row then
+          click(row, "AH panel bag row, Ledger mode")
+          check(#fired == 3 and fired[3].info.itemID == 2589 and not win:IsShown(), "Ledger mode: a bag row click did not put the item up for sale")
+        end
+        A.Mode.Set(wasPro); tickSeconds(0.3)
       end
       -- the other tabs' rows: sell-side rows with the item in the bags sell, everything else keeps its action
       click(panel.tabs[1], "AH panel Recent tab")
@@ -3770,7 +3781,7 @@ do
     checkNoErrors("goblinomics hint")
   end
 
-  -- Auction House panel: the header switch, no Bags tab and no advice in Ledger mode
+  -- Auction House panel: the header switch, the Bags tab in both modes and no advice in Ledger mode
   do
     local U_ = A.UI
     PG.setMode("ah"); tickSeconds(1)
@@ -3783,8 +3794,10 @@ do
       check(panel.bags.frame:IsShown(), "AH panel: the Bags tab did not open with Goblinomics on")
       click(panel.gob, "AH panel Goblinomics switch"); tickSeconds(0.3); checkNoErrors("ah panel mode off")
       check(not A.Mode.Pro() and not view.gob:GetChecked(), "the AH panel switch did not turn Goblinomics off in the nav")
-      check(not panel.tabs[3]:IsShown(), "AH panel: the Bags tab should be hidden in Ledger mode")
-      check(panel.list:IsShown() and not panel.bags.frame:IsShown(), "AH panel: a selected Bags tab should fall back to Recent")
+      check(panel.tabs[3]:IsShown(), "AH panel: the Bags tab should stay in Ledger mode")
+      check(panel.bags.frame:IsShown() and not panel.list:IsShown(), "AH panel: a selected Bags tab should stay selected in Ledger mode")
+      for i = 4, #panel.tabs do check(not panel.tabs[i]:IsShown(), "AH panel: tool tab " .. panel.tabs[i].text .. " shown in Ledger mode") end
+      click(panel.tabs[1], "AH Recent tab"); tickSeconds(0.3)
       win:Show(); tickSeconds(0.1)
       click(view.gob, "nav Goblinomics switch on from the AH"); tickSeconds(0.3)
       check(panel.gob:GetChecked() and panel.tabs[3]:IsShown(), "the nav switch did not reach the AH panel")
@@ -3944,7 +3957,7 @@ do
         checkNoErrors(where)
         local pr = rect(panel)
         local boxes = { { "Goblinomics", panel.gob }, { "today", panel.today }, { "on the AH", panel.onAH }, { "rule", panel.rule },
-          { "tab bar", panel.tabBar } }
+          { "section", panel.section } }
         if panel.open.isTab then
           -- Open Ledger hangs under the panel in the AH's tab row: inside the panel's width, below its bottom edge.
           local r = rect(panel.open)
@@ -3953,7 +3966,17 @@ do
           boxes[#boxes + 1] = { "open button", panel.open }
         end
         if panel.TitleText then table.insert(boxes, 1, { "title", panel.TitleText }) end
-        for _, t in ipairs(panel.tabs) do if t:IsShown() then boxes[#boxes + 1] = { "tab " .. t.text, t } end end
+        -- the tabs hang off the right edge, top to bottom within the panel's height, apart from each other
+        local tabRects = {}
+        for _, t in ipairs(panel.tabs) do
+          if t:IsShown() then
+            local r = rect(t)
+            check(r and r[1] >= pr[3] - 2 and r[2] >= pr[2] - 1 and r[4] <= pr[4] + 1, where .. ": tab " .. t.text .. " does not hang off the right edge")
+            for _, o in ipairs(tabRects) do check(not overlaps(r, o), where .. ": tab " .. t.text .. " overlaps another tab") end
+            tabRects[#tabRects + 1] = r
+          end
+        end
+        check(panel.section.name:GetText() == panel.tabs[tabKey].text, where .. ": the header does not name the selected tab")
         if panel.hint:IsShown() then boxes[#boxes + 1] = { "hint", panel.hint } end
         if panel.advice:IsShown() then boxes[#boxes + 1] = { "advice", panel.advice } end
         if panel.list:IsShown() then boxes[#boxes + 1] = { "list", panel.list } end
@@ -3968,18 +3991,16 @@ do
         for i = 1, #shown do
           for j = i + 1, #shown do
             local a, b = shown[i], shown[j]
-            -- the tab bar holds the tabs and the list sits below it; the rule is a hairline between texts
-            local nested = (a[1] == "tab bar" and b[1]:find("^tab ")) or (b[1] == "tab bar" and a[1]:find("^tab "))
-            check(nested or not (a[2] and b[2] and overlaps(a[2], b[2])), where .. ": " .. a[1] .. " overlaps " .. b[1])
+            -- the rule is a hairline between texts
+            check(not (a[2] and b[2] and overlaps(a[2], b[2])), where .. ": " .. a[1] .. " overlaps " .. b[1])
           end
         end
         for _, fsName in ipairs({ "today", "onAH" }) do
           local fs = panel[fsName]
           check(fs:GetStringWidth() <= fs:GetWidth() + 0.5, where .. ": " .. fsName .. " text is clipped")
         end
-        for _, t in ipairs(panel.tabs) do
-          if t:IsShown() then check(t.label:GetStringWidth() <= t:GetWidth() - 4, where .. ": tab " .. t.text .. " label is clipped") end
-        end
+        local sec = panel.section
+        check(sec.name:GetStringWidth() + 6 + sec.desc:GetStringWidth() <= sec:GetWidth() + 0.5, where .. ": the header text is clipped")
         check(panel.gob.fs:GetStringWidth() + 24 <= panel.gob:GetWidth() + 1, where .. ": the Goblinomics label is clipped")
         check(panel.gob:GetHeight() >= math.ceil(select(2, panel.gob.fs:GetFont()) or 11), where .. ": the Goblinomics switch is too short for its text")
       end
