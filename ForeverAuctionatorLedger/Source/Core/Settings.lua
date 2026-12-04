@@ -30,7 +30,7 @@ SE.SECTIONS = {
   { key = "alerts", label = "Alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
     desc = "Mail expiry days, price check notices and debug messages in chat." },
   { key = "goblinomics", label = "Goblinomics", icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
-    desc = "Sniper, Restock, Crafts, vendor deal and posting settings." },
+    desc = "Sniper, Crafts, vendor deal and posting settings." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
     desc = "The Ledger block on item tooltips: when it shows and which lines it has. Hide the vendor sell price." },
   { key = "recorder", label = "Price recorder", icon = "Interface\\Icons\\INV_Misc_Book_09",
@@ -49,7 +49,7 @@ SE.DEFAULT_SECTION = "display"
 -- Sub-tabs of the Goblinomics section, in order; the chosen one is settings.settingsGoblinTab.
 SE.GOBLIN_TABS = {
   { key = "sniper", label = "Sniper" },
-  { key = "restock", label = "Restock & Crafts" },
+  { key = "crafts", label = "Crafts" },
   { key = "vendor", label = "Vendor & Selling" },
 }
 SE.DEFAULT_GOBLIN_TAB = "sniper"

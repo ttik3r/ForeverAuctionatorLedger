@@ -1,4 +1,4 @@
--- Goldmaking page (UI.CreateSniperPage), six tools in this order: Plan, Sniper, Restock, Crafts, Disenchant,
+-- Goldmaking page (UI.CreateSniperPage), five tools in this order: Plan, Sniper, Crafts, Disenchant,
 -- Vendor. The workspace's top row (UI/LedgerView.lua) picks the tool; page.mode is the view's pick and
 -- settings.goldTab the last one chosen.
 --   * Sniper (the default tab): the snipe list editor plus the listings scan (Ledger/Sniper.lua). One click on the
@@ -12,13 +12,11 @@
 --     reasons on hover); low-trust hits are hidden and kept off the buy list unless "Show risky" is on
 --     (settings.sniperShowRisky). Below the scan panel, the deals you bought through the Sniper and how
 --     they resold, per trust level of the hit (Ledger/Outcomes.lua calibration; top items on hover);
---   * Restock: items you sell well that are short of the stock level and priced at or below a
---     share of their market value (Ledger/Restock.lua), as an Auctionator shopping list;
 --   * Crafts: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
 --     materials. Temporary here: it moves to the profession window later;
 --   * Plan (the plan tool, key "plan"): what to do with an amount of gold (UI/PlanView.lua, Ledger/Plan.lua): buys from
---     the last Sniper scan, restocks, crafts and gear to disenchant ranked by return and filled within the amount.
---     Read-only: the detail panel's button goes to the Sniper hit, the Restock row, the craft row or the Disenchant row.
+--     the last Sniper scan, crafts and gear to disenchant ranked by return and filled within the amount.
+--     Read-only: the detail panel's button goes to the Sniper hit, the craft row or the Disenchant row.
 --   * Disenchant: gear by profit if disenchanted (Ledger/DEDeals.lua, UI/DEDealsList.lua); a row click
 --     searches the item (AH open, as a one-item Snipe scan) or puts it on a shopping list (AH closed).
 --   * Vendor: items under the vendor price and armor or weapons up to a margin over it (Ledger/VendorDeals.lua,
@@ -30,14 +28,14 @@ local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
-local Q, U, R, M = A.Query, A.Util, A.Restock, A.Market
+local Q, U, M = A.Query, A.Util, A.Market
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
 local BAR_H = 30
 local INFO_MIN = 320 -- least width for the help text beside the buttons; narrower, it goes below them
 -- The sub-tabs, in order: key, label. "snipe" is the Sniper tab (saved as goldTab "sniper"). The workspace's trading row
 -- (UI/LedgerView.lua) draws one button per entry; this page has no selector of its own.
-local MODES = { { "plan", "Plan" }, { "snipe", "Sniper" }, { "restock", "Restock" }, { "crafts", "Crafts" }, { "de", "Disenchant" },
+local MODES = { { "plan", "Plan" }, { "snipe", "Sniper" }, { "crafts", "Crafts" }, { "de", "Disenchant" },
   { "vendor", "Vendor" } }
 UI.GOLD_MODES = MODES
 local EDITOR_H = 158
@@ -54,7 +52,7 @@ local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 -- it is switched on.
 function UI.GoldMode(page)
   local m = page and page.mode or UI.Settings().goldTab
-  m = (m == "restock" or m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
+  m = (m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
   return A.Modules.ToolOn(m) and m or nil
 end
 
@@ -65,7 +63,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.frame = f
 
   -- Toolbar: one line saying what the tool is (the (?) beside it holds the full text) and, on the right, Create shopping
-  -- list (Restock, Crafts, Vendor). The trading destinations are the workspace's top row, not repeated here. Sizes
+  -- list (Crafts, Vendor). The trading destinations are the workspace's top row, not repeated here. Sizes
   -- come from the compact tokens (Skin.Compact).
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
@@ -146,38 +144,6 @@ function UI.CreateSniperPage(parent, ctx)
   local function perDay(r)
     return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or S.Color("-", "dim")
   end
-  local function dim(v) return v and v > 0 and tostring(v) or S.Color("-", "dim") end
-  local function openMarket(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
-
-  local cols = {
-    { key = "itemName", title = "Item", weight = 30, firstAsc = true, kind = "item" },
-    { key = "value", title = "Market value", width = 92, align = "RIGHT",
-      text = function(r) return S.InexactText(money(r.value), r.inexact) end },
-    { key = "current", title = "Current price", width = 84, align = "RIGHT", text = function(r) return money(r.current) end },
-    { key = "vsValue", title = "vs value", width = 60, align = "RIGHT",
-      text = function(r) return S.Color(string.format("%+.0f%%", (r.current / r.value - 1) * 100), "green") end },
-    { key = "target", title = "Target buy", width = 84, align = "RIGHT",
-      text = function(r) return S.Color(U.CoinsShort(r.target), "gold") end },
-    { key = "profit", title = "Profit / unit", width = 84, align = "RIGHT", text = function(r) return S.Signed(r.profit) end },
-    { key = "held", title = "Held", width = 50, align = "RIGHT", text = function(r) return r.held and tostring(r.held) or S.Color("-", "dim") end },
-    { key = "listed", title = "Listed", width = 50, align = "RIGHT", text = function(r) return dim(r.listed) end },
-    { key = "need", title = "Need", width = 50, align = "RIGHT",
-      text = function(r) return r.need and S.Color(tostring(r.need), "gold") or S.Color("-", "dim") end },
-    { key = "saleRate", title = "Sale rate", width = 100, kind = "bar", value = function(r) return r.saleRate end },
-    { key = "perDay", title = "/day", width = 46, align = "RIGHT", text = perDay },
-  }
-  local list = UI.CreateList(f, cols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
-    onClick = openMarket, onItemOpen = openMarket,
-    onTooltip = function(d, tip)
-      tip:AddLine(" ")
-      tip:AddLine(string.format("Market value %s. After the AH cut you get %s per unit; the list buys at up to %s (%.0f%% of value).",
-        U.Coins(d.value, true), U.Coins(d.afterCut, true), U.Coins(d.target, true), d.below * 100), 0.8, 0.8, 0.8, true)
-      if d.inexact then tip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
-    end,
-    emptyText = "Nothing below market value right now: items need a 50% sale rate, 3 or more sold in this range and a price history" })
-  list.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -S.Compact("gap"))
-  list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
-  page.list = list
 
   -- Crafts: one row per cached recipe with a known price for its materials and product.
   local function pct(v) return v and string.format("%+.0f%%", v * 100) or S.Color("-", "dim") end
@@ -353,15 +319,9 @@ function UI.CreateSniperPage(parent, ctx)
   itemBox.edit:HookScript("OnEnterPressed", function() page:AddItem() end)
   local wlBtn = bulkButton("Add watchlist", 100, function() return Sn.FromWatchlist() end, "pinned on the Market page")
   wlBtn:SetPoint("LEFT", addBtn, "RIGHT", 6, 0)
-  local rsBtn = bulkButton("Add restock items", 130, function()
-    local ids = {}
-    for _, e in ipairs(Sn.RestockCandidates()) do ids[#ids + 1] = e.itemID end
-    return ids
-  end, "to restock: no item you sell often is missing from your stock")
-  rsBtn:SetPoint("LEFT", wlBtn, "RIGHT", 6, 0)
-  addMsg:SetPoint("LEFT", rsBtn, "RIGHT", 12, 0)
+  addMsg:SetPoint("LEFT", wlBtn, "RIGHT", 12, 0)
   addMsg:SetPoint("RIGHT", addBar, "RIGHT", 0, 0)
-  page.addButton, page.watchlistButton, page.restockButton = addBtn, wlBtn, rsBtn
+  page.addButton, page.watchlistButton = addBtn, wlBtn
 
   -- Snipe list editor.
   local function money(v) return v and v > 0 and U.CoinsShort(v) or S.Color("-", "dim") end
@@ -708,7 +668,7 @@ function UI.CreateSniperPage(parent, ctx)
   function page:ArrangeSnipe()
     local W, Hgt = sn:GetWidth() or 0, sn:GetHeight() or 0
     if W <= 0 or Hgt <= 0 then return end
-    local btns = addBtn:GetWidth() + wlBtn:GetWidth() + rsBtn:GetWidth() + 18
+    local btns = addBtn:GetWidth() + wlBtn:GetWidth() + 12
     itemBox:SetWidth(math.max(140, math.min(270, W - btns - 12 - 160)))
     local _, size = S.Fonts.small:GetFont()
     local scanH = math.max(SCAN_H, 2 * math.ceil((size or 10) * 1.25) + 20)
@@ -852,11 +812,10 @@ function UI.CreateSniperPage(parent, ctx)
   A.Events.Register("ITEM_DATA_LOAD_RESULT", function() if f:IsShown() and M.waiting then M.waiting = false; page:RefreshSnipe() end end)
 
   -- ## Plan mode (AHL-81, AHL-105) --------------------------
-  -- The Plan page itself is UI/PlanView.lua; this page feeds it the restock and craft rows, the Sniper's buy list and
+  -- The Plan page itself is UI/PlanView.lua; this page feeds it the craft rows, the Sniper's buy list and
   -- opens the tool of the selected action.
   local P = A.Plan
   local planView = UI.CreatePlanView(f, ctx, {
-    restock = function() return page:Candidates() end,
     crafts = function() return page:CraftRows() end,
     buys = function(hours) return Sn.BuyList({ budget = math.huge, hours = hours }).rows end,
     de = function() return (A.DEDeals.Compute({})) end,
@@ -867,7 +826,7 @@ function UI.CreateSniperPage(parent, ctx)
   planView.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   page.planView, page.plan = planView, planView.frame
 
-  -- The selected action's tool: the Sniper hit, the Restock row, the craft row or the Disenchant row (nothing is
+  -- The selected action's tool: the Sniper hit, the craft row or the Disenchant row (nothing is
   -- bought, crafted or posted from here).
   function page:PlanGo(a)
     local t = a and a.target
@@ -882,9 +841,6 @@ function UI.CreateSniperPage(parent, ctx)
       self.focus = function(r) return r.recipeID == t.recipeID end
       clist:RefreshSelection()
       clist:ScrollTo(self.focus)
-    elseif t.kind == "restock" then
-      self:SetMode("restock")
-      self.list:ScrollTo(function(r) return r.itemID == t.itemID end)
     elseif t.kind == "de" then
       self:SetMode("de")
       de.list:ScrollTo(function(r) return r.key == t.key end)
@@ -893,8 +849,8 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, restocks, crafts and gear to disenchant, ranked by profit per gold times the chance to sell, and filled in that order until the amount is used. Type the amount in Invest (empty starts at your gold less the reserve in Settings > Goblinomics) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
-      "Buys, restocks, crafts and disenchants ranked by return on the gold you invest.")
+    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, crafts and gear to disenchant, ranked by profit per gold times the chance to sell, and filled in that order until the amount is used. Type the amount in Invest (empty starts at your gold less the reserve in Settings > Goblinomics) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
+      "Buys, crafts and disenchants ranked by return on the gold you invest.")
   end
 
   local function mode() return UI.GoldMode(page) end
@@ -910,42 +866,6 @@ function UI.CreateSniperPage(parent, ctx)
     self:Pick(m)
     ctx.ToolChanged() -- the view's trading row, controls and title follow
     self:Refresh()
-  end
-
-  local function held(r)
-    if not (r.itemID and C_Item and C_Item.GetItemCount) then return nil end
-    local ok, n = pcall(C_Item.GetItemCount, r.itemID, true) -- bags and bank
-    return ok and n or nil
-  end
-
-  local function currentOf(id) return id and H.HomePrice(id) or nil end
-
-  function page:Candidates()
-    local db, now = A.DB.Get(), time()
-    local rows = Q.Items(db, UI.Range(), UI.state.char, now, ctx.Extra(), "net", false)
-    local nameToID = {}
-    for _, it in ipairs(select(2, M.OurItems(db, now))) do
-      if it.itemID and it.name then nameToID[it.name] = it.itemID end
-    end
-    for _, r in ipairs(rows) do r.itemID = r.itemID or nameToID[r.itemName] end
-    local cands = R.Candidates(rows, function(r) return M.FairPrice(r.itemID, now) end,
-      function(r) return currentOf(r.itemID) end, { below = R.Below(UI.Settings()),
-        exactOf = function(r) return H.IsExact(r.link or r.itemID) end })
-    -- Units still listed on the AH count as stock: an item you just posted is not "out".
-    local listed = Q.ListedQty(db, now, UI.state.char, ctx.Extra())
-    local function listedOf(r) return (r.itemID and listed.byID[r.itemID]) or listed.byName[r.itemName] or 0 end
-    cands = R.Short(cands, function(c) return (held(c) or 0) + listedOf(c) end, R.Level(UI.Settings()))
-    for _, c in ipairs(cands) do c.listed = listedOf(c); c.held = math.max(0, c.held - c.listed) end
-    return Q.Sort(cands, list.sortKey, list.sortAsc)
-  end
-
-  -- "worth 12g in 8 items" for everything we trade that is in bags or bank, at market value.
-  function page:StockText()
-    local db, now = A.DB.Get(), time()
-    local items = select(2, M.OurItems(db, now))
-    local S2 = R.StockValue(items, held, function(it) return M.FairPrice(it.itemID, now) end)
-    if S2.items == 0 then return "none" end
-    return string.format("worth %s in %d %s", U.CoinsShort(S2.value), S2.items, S2.items == 1 and "item" or "items")
   end
 
   local function heldOfID(id)
@@ -1006,25 +926,11 @@ function UI.CreateSniperPage(parent, ctx)
         #self.rows, self.craftTotal or #self.rows, at)
   end
 
-  -- Break-even nudge text: held stock whose market value after the AH cut now beats its cost.
-  function page:BreakEvenText()
-    local db, now = A.DB.Get(), time()
-    local rows, total = R.BreakEven(db, now, function(id) return (A.Cost.Basis(db, { itemID = id })) end,
-      R.OpenPositions(db, now), function(id) return M.FairPrice(id, now) end, function(id) return M.NameOf(id) end)
-    self.breakEven = rows
-    if #rows == 0 then return nil end
-    local names = {}
-    for i = 1, math.min(3, #rows) do names[i] = string.format("%s x%d (+%s each)", rows[i].name, rows[i].held, U.CoinsShort(rows[i].profitUnit)) end
-    return string.format("Break-even: %d held %s now sell above cost, fees included, for %s in all: %s%s.", #rows,
-      #rows == 1 and "item" or "items", U.CoinsShort(total), table.concat(names, ", "), #rows > 3 and ", ..." or "")
-  end
-
   function page:Refresh()
     if not A.DB.ready then return end
     local m = mode()
     local crafts = m == "crafts"
     sn:SetShown(m == "snipe")
-    list.frame:SetShown(m == "restock")
     if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
     de.frame:SetShown(m == "de")
     vd.frame:SetShown(m == "vendor")
@@ -1065,14 +971,6 @@ function UI.CreateSniperPage(parent, ctx)
       create:SetEnabled(#missing > 0 and H.CanCreateShoppingList())
       return
     end
-    self.rows = self:Candidates()
-    list:SetRows(self.rows)
-    local below, level = R.Below(UI.Settings()) * 100, R.Level(UI.Settings())
-    local be = self:BreakEvenText()
-    self:SetInfo(string.format("Items you sell well, priced at or below %.0f%% of market value (14-day median), with fewer than %d on hand (bags, bank, listed). The list asks for the missing amount. Stock on hand: %s.",
-      below, level, self:StockText()) .. (be and ("\n" .. be) or ""),
-      be or string.format("Items you sell well at or below %.0f%% of market value, with fewer than %d on hand.", below, level))
-    create:SetEnabled(#self.rows > 0 and H.CanCreateShoppingList())
   end
 
   function page:CreateCraftList()
@@ -1111,10 +1009,6 @@ function UI.CreateSniperPage(parent, ctx)
     if mode() == "snipe" then return end
     if mode() == "crafts" then return self:CreateCraftList() end
     if mode() == "vendor" then return self:PutList(vd:ListName(), vd:Specs()) end
-    if #self.rows == 0 then return end
-    local specs = {}
-    for _, c in ipairs(self.rows) do specs[#specs + 1] = R.Spec(c) end
-    return self:PutList(R.LIST_NAME, specs)
   end
 
   function page:Export()
@@ -1148,11 +1042,6 @@ function UI.CreateSniperPage(parent, ctx)
       end
       return Q.CSV({ "Product", "Materials", "Sells for", "Profit", "Margin %", "Can make", "Sale rate %", "Per day" }, lines)
     end
-    for _, c in ipairs(self:Candidates()) do
-      lines[#lines + 1] = { c.itemName, c.value, c.current, c.target, c.profit, c.held, c.listed, c.need,
-        string.format("%.1f", c.saleRate * 100), c.perDay and string.format("%.2f", c.perDay) or "", c.soldQty }
-    end
-    return Q.CSV({ "Item", "Market value", "Current price", "Target buy", "Profit per unit", "Held", "Listed", "Need", "Sale rate %", "Per day", "Sold" }, lines)
   end
 
   UI.sniperPage = page

@@ -491,7 +491,7 @@ function M.ValueOf(key, now, db)
   return v
 end
 
--- Fair price of an item id in copper, or nil: what Restock, stock value and crafts use.
+-- Fair price of an item id in copper, or nil: what stock value and crafts use.
 function M.FairPrice(itemID, now)
   if not itemID then return nil end
   return M.ValueOf(tostring(itemID), now).value

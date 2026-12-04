@@ -560,7 +560,6 @@ function UI.CreateLedgerPage(parent, ctx)
       char = UI.state.char or U.Char(), range = UI.Range(), settings = UI.Settings(),
       key = table.concat({ tostring(UI.state.char), tostring(UI.state.ah), tostring(last and last.t), tostring(Sn.HitsVersion()) }, "|"),
       sniper = function() return { scanned = Sn.Status().total > 0, rows = Sn.BuyList().rows } end,
-      restock = function() return tools and tools:Candidates() or {} end,
       crafts = function() return tools and tools:CraftRows() or {} end,
       bags = function() return SA.state.result end,
       nameOf = function(key)

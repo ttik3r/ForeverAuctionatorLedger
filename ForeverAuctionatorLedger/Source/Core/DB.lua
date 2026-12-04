@@ -124,12 +124,19 @@ function DB.MigrateSettings(s)
   local valid = false
   for _, k in ipairs(DB.PAGE_KEYS) do if k == tab then valid = true end end
   s.defaultTab = valid and tab or nil
-  -- Flips are gone; Deals modes became Sniper modes (restock / crafts); sniperMode became goldTab (snipe is sniper).
+  -- Flips are gone; Deals modes became Sniper modes (crafts); sniperMode became goldTab (snipe is sniper).
   if s.sniperMode ~= nil then
     if s.goldTab == nil then s.goldTab = s.sniperMode == "snipe" and "sniper" or s.sniperMode end
     s.sniperMode = nil
   end
   if s.goldTab == nil and s.dealsMode == "crafts" then s.goldTab = "crafts" end
+  if s.goldTab == "restock" then s.goldTab = "sniper" end -- the Restock tool was removed; the Sniper took over
+  if s.settingsGoblinTab == "restock" then s.settingsGoblinTab = "crafts" end -- its settings tab is now Crafts
+  s.restockBelow, s.restockLevel = nil, nil
+  if type(s.modules) == "table" then
+    s.modules.restock = nil
+    if next(s.modules) == nil then s.modules = nil end
+  end
   if s.goldTab == "bags" then s.goldTab = nil end -- Bags is a page of its own now, not a Goldmaking tool
   if s.goblinomics == true then s.goblinHintSeen = true end -- already in Goblinomics: no first-run pointer (Mode.Used)
   s.dealsMode, s.flipMargin = nil, nil

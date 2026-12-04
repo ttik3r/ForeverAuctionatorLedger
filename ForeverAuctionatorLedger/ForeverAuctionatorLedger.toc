@@ -33,7 +33,6 @@ Source/Ledger/Inventory.lua
 Source/Ledger/Tags.lua
 Source/Ledger/Crafting.lua
 Source/Ledger/Indicators.lua
-Source/Ledger/Restock.lua
 Source/Ledger/Destroy.lua
 Source/Integration/AuctionatorHistory.lua
 Source/Integration/Mastercraft.lua

@@ -171,31 +171,6 @@ return function(A, eq, fresh, NOW)
   for i = 2, #db.sales do if db.sales[i].t < db.sales[i - 1].t then ok = false end end
   eq(ok, true, "restored live list is back in time order")
 
-  -- ## Restock: one aggregate pass picks the same items as per-item ItemStats.Compute
-  db = build(40, 30)
-  for i = 1, 40 do db.inv = db.inv or {} end
-  local cands = A.Sniper.RestockCandidates({ limit = 1000 })
-  local want, startT = {}, IS.StartT("30d", NOW)
-  local _, order = M.OurItems(db, NOW)
-  for _, it in ipairs(order) do
-    local st = IS.Compute(db, { itemID = it.itemID, name = it.name }, startT)
-    if st.rate and st.rate >= A.Sniper.RESTOCK_MIN_RATE and st.soldQty >= A.Sniper.RESTOCK_MIN_SOLD
-      and not A.Inventory.Owned(db, it.itemID, NOW, A.Util.Char()) then want[#want + 1] = { it.itemID, st.soldQty } end
-  end
-  table.sort(want, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
-  eq(#want > 0, true, "restock fixture yields candidates"); eq(#cands, #want, "restock candidate count equals per-item compute")
-  local same2 = true
-  for i = 1, #want do
-    if not cands[i] or cands[i].itemID ~= want[i][1] or cands[i].soldQty ~= want[i][2] then same2 = false end
-  end
-  eq(same2, true, "restock candidates and units equal per-item compute")
-  A.Data.Changed() -- cold caches on both sides
-  local c1 = measure(function() A.Sniper.RestockCandidates({ limit = 1000 }) end)
-  local big2 = build(80, 30)
-  local c2 = measure(function() A.Sniper.RestockCandidates({ limit = 1000 }) end)
-  eq(c2 / c1 < 2.6, true, "restock reads scale linearly (ratio " .. string.format("%.2f", c2 / c1) .. ")")
-  eq(big2 ~= nil, true, "restock big fixture")
-
   -- ## Candle compaction: one-sample candles keep only c, n, a
   local P = A.Prices
   local c = {}
@@ -300,7 +275,7 @@ return function(A, eq, fresh, NOW)
     local db = build(60, 30)
     local P, builds = A.Plan, 0
     local opts = { char = "Hero-Realm", range = "30d", settings = db.settings, gold = 1e6, bagsT = 1,
-      restock = function() builds = builds + 1; return {} end, crafts = function() return {} end }
+      crafts = function() builds = builds + 1; return {} end }
     local first
     local cold = measure(function() first = P.Refresh(db, NOW, opts) end)
     eq(cold > 0 and builds == 1, true, "first plan refresh reads the records (" .. cold .. ")")
@@ -308,7 +283,7 @@ return function(A, eq, fresh, NOW)
     opts.gold = 2e6
     local again
     eq(measure(function() again = P.Refresh(db, NOW, opts) end), 0, "new amount and gold: no record read")
-    eq(builds, 1, "new caps: the restock rows are not rebuilt")
+    eq(builds, 1, "new caps: the craft rows are not rebuilt")
     eq(again.caps.gold, 5000, "the typed amount reaches the caps")
     db.settings.planInvest = nil
     again = P.Refresh(db, NOW, opts)

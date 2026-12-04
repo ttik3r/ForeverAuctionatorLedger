@@ -293,7 +293,7 @@ function D.buildAuctionator(seed)
   for _, e in ipairs(DE_EXTRA) do walk(e[1], e[5]) end
   for _, it in ipairs(X_ITEMS) do walk(tostring(it[1]), it[4]) end
   for _, g in ipairs(X_GEAR) do walk(g[1], g[5]) end
-  -- Prices that sit well under their 14-day value today: Restock, Sniper and the Plan have something to buy.
+  -- Prices that sit well under their 14-day value today: Sniper and the Plan have something to buy.
   for id, f in pairs(D.DIPS) do
     local k = tostring(id)
     if cur[k] then
