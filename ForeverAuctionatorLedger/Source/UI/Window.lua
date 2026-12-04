@@ -188,6 +188,7 @@ local function create()
     placeGear = function(gear) f.gear = gear end,
     placeGold = function(gold) f.gold = gold; gold:HookScript("OnShow", function() fitTitle(f) end)
       gold:HookScript("OnHide", function() fitTitle(f) end) end,
+    onPage = function(key) if key == "market" and f.peek then f.peek:Close() end end, -- Market shows the item itself
   })
   f.view = view
   layout(f)
@@ -274,13 +275,33 @@ function UI.OpenPage(key)
   return true
 end
 
--- Open the window on an item (Market view). The Bags, Stats and AH panel rows call this.
-function UI.OpenItem(itemID)
+-- Open the window on an item (Market view). key: a Market key ("2589", "n:Linen Cloth") or an itemID. The AH panel
+-- rows, the peek's Open in Market and Shift-click on an item row (UI.ShowItem) call this.
+function UI.OpenItem(key)
   if not A.Modules.On("market") then return A.Modules.Tell("market") end
   local f = UI.GetWindow()
   if not (f and f.view) then return end
   f:Show()
-  f.view:SetPage("market", itemID and tostring(itemID) or nil)
+  f.view:SetPage("market", key and tostring(key) or nil)
+end
+
+-- Show an item in the peek beside the window (UI/ItemPeek.lua); the page stays. On the Market page it selects the
+-- item there instead.
+function UI.PeekItem(key)
+  if not A.Modules.On("market") then return A.Modules.Tell("market") end
+  local f = UI.GetWindow()
+  if not (f and f.view) then return end
+  f:Show()
+  if f.view.page == "market" then return f.view:SetPage("market", tostring(key)) end
+  f.peek = f.peek or UI.CreateItemPeek(f)
+  f.peek:Open(tostring(key))
+end
+
+-- An item row's click (Bags, Activity, Stats, Goldmaking lists): Shift-click opens Market on the item, a plain
+-- click peeks at it.
+function UI.ShowItem(key)
+  if IsShiftKeyDown and IsShiftKeyDown() then return UI.OpenItem(key) end
+  UI.PeekItem(key)
 end
 
 -- Window back to its default size in the centre of the screen.

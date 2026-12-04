@@ -147,7 +147,7 @@ function UI.CreateSniperPage(parent, ctx)
     return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or S.Color("-", "dim")
   end
   local function dim(v) return v and v > 0 and tostring(v) or S.Color("-", "dim") end
-  local function openMarket(d) ctx.Go("market", d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
+  local function openMarket(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
 
   local cols = {
     { key = "itemName", title = "Item", weight = 30, firstAsc = true, kind = "item" },
@@ -384,7 +384,7 @@ function UI.CreateSniperPage(parent, ctx)
   }
   local elist = UI.CreateList(sn, ecols, { sortKey = "itemName", sortAsc = true, rowH = S.Compact("rowH"),
     onSort = function() page:RefreshSnipe() end,
-    onClick = function(d) ctx.Go("market", tostring(d.itemID)) end,
+    onClick = function(d) UI.ShowItem(d.itemID) end,
     onItemOpen = function(d) ctx.Go("market", tostring(d.itemID)) end,
     onTooltip = function(d, tip)
       tip:AddLine(" ")
@@ -643,7 +643,7 @@ function UI.CreateSniperPage(parent, ctx)
   local rlist = UI.CreateList(sn, rcols, { sortKey = "rank", sortAsc = true, rowH = S.Compact("rowH"),
     isSelected = function(h) return page.focus ~= nil and page.focus(h) == true end,
     onSort = function() page:RefreshScan() end,
-    onClick = function(h) ctx.Go("market", tostring(h.itemID)) end,
+    onClick = function(h) UI.ShowItem(h.itemID) end,
     onItemOpen = function(h) ctx.Go("market", tostring(h.itemID)) end,
     onTooltip = function(h, tip)
       tip:AddLine(" ")
