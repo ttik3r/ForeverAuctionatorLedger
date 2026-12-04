@@ -138,7 +138,8 @@ local function addToList(e)
   local H = A.History
   if not H.CanCreateShoppingList() then return A.Print("Auctionator shopping lists are not available") end
   local name = nameOf(e)
-  local specs = e.specs or { e.spec or (name and { searchString = name, isExact = true }) or nil }
+  -- Recent and Undercut rows go on by name; a tool row only with its own entry (max price, quantity)
+  local specs = e.specs or { e.spec or (not TOOLS[tab] and name and { searchString = name, isExact = true }) or nil }
   if #specs == 0 then return A.Print("nothing to put on a shopping list for " .. (name or "this row")) end
   local list, n, err = listOf(), 0, nil
   for _, spec in ipairs(specs) do
@@ -169,7 +170,9 @@ local function rowEnter(self)
   local shown = e.link and pcall(GameTooltip.SetHyperlink, GameTooltip, e.link)
   if not shown then GameTooltip:SetText(nameOf(e) or "?") end
   GameTooltip:AddLine(e.search and "Click: search the Auction House for its materials" or "Click: search the Auction House", 0.7, 0.7, 0.7)
-  GameTooltip:AddLine("Shift-click: add " .. (e.specs and "its missing materials" or "it") .. " to the shopping list \"" .. listOf() .. "\"", 0.7, 0.7, 0.7)
+  if e.specs or e.spec or not TOOLS[tab] then
+    GameTooltip:AddLine("Shift-click: add " .. (e.specs and "its missing materials" or "it") .. " to the shopping list \"" .. listOf() .. "\"", 0.7, 0.7, 0.7)
+  end
   GameTooltip:AddLine("Ctrl-click: open it in the Ledger", 0.7, 0.7, 0.7)
   GameTooltip:Show()
 end
@@ -298,6 +301,13 @@ local function build()
   f.listBtn:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
   f.listBtn:SetText("Shopping list")
   f.listBtn:SetScript("OnClick", function() UI.AHPanelPutList() end)
+  f.listBtn:SetScript("OnEnter", function(self)
+    if not (GameTooltip and self.listName) then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Put these rows on the Auctionator shopping list \"" .. self.listName .. "\"", 1, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  f.listBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.scanBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
   f.scanBtn:SetSize(80, BTN_H)
   f.scanBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
@@ -356,6 +366,7 @@ local function render(f)
     f.scanBtn:SetShown(scan)
     local st = scan and A.Sniper.Status()
     f.scanBtn:SetText(st and st.running and (st.total or 0) > 0 and string.format("Scan %d/%d", st.scanned or 0, st.total) or "Scan")
+    f.listBtn.listName = tool.list
     f.listBtn:SetEnabled(#f.events > 0 and A.History.CanCreateShoppingList())
   end
   local now = time()
@@ -533,7 +544,8 @@ end
 -- (default: the shown rows' specs); replace: the button replaces the list, as the Crafts page does.
 TOOLS = {
   plan = {
-    list = "Ledger Plan",
+    list = "Ledger Plan", -- panel-only: the button replaces it, so it never keeps stale buys
+    replace = true,
     empty = "Nothing to invest in right now. Scan in Sniper, or check Restock and Crafts.",
     rows = function()
       local page = goldPage()
@@ -557,7 +569,8 @@ TOOLS = {
     end,
   },
   snipe = {
-    list = "Ledger Sniper",
+    list = "Ledger Sniper", -- panel-only, replaced like Plan
+    replace = true,
     empty = "No Sniper hits. Scan searches your Sniper items, one search per click.",
     rows = function() return A.Sniper.BuyList().rows end,
     entry = function(h)
@@ -642,10 +655,14 @@ function UI.AHPanelPutList()
   if not H.CanCreateShoppingList() then return A.Print("Auctionator shopping lists are not available") end
   local specs = tool.listSpecs and tool.listSpecs(f.toolRows or {}) or rowSpecs(f.events)
   if #specs == 0 then return A.Print("nothing to put on the shopping list \"" .. tool.list .. "\"") end
-  local n, err
-  if tool.replace then n, err = H.CreateShoppingList(tool.list, specs) else n, err = H.UpdateShoppingList(tool.list, specs) end
+  local n, err, st
+  if tool.replace then n, err = H.CreateShoppingList(tool.list, specs) else n, err, st = H.UpdateShoppingList(tool.list, specs) end
   if not n then return A.Print("shopping list not saved: " .. tostring(err)) end
-  A.Print(string.format("%d %s on the Auctionator shopping list \"%s\"", n, n == 1 and "item" or "items", tool.list))
+  -- a list shared with the window is updated in place; without DeleteShoppingList what does not fit is skipped
+  local left = st and st.skipped or 0
+  n = n - left
+  A.Print(string.format("%d %s on the Auctionator shopping list \"%s\"%s", n, n == 1 and "item" or "items", tool.list,
+    left > 0 and string.format(" (%d more did not fit; delete the list in Auctionator and try again)", left) or ""))
 end
 
 function UI.RefreshAHPanel()
@@ -805,7 +822,8 @@ A.OnReady(function()
     local function run() pending = false; UI.RefreshAHPanel() end
     if C_Timer and C_Timer.After then C_Timer.After(0.25, run) else run() end
   end
-  A.Events.Register("GET_ITEM_INFO_RECEIVED", throttled)
+  -- item names only matter to Recent and Undercut; the tool tabs' rows are too costly to rebuild 4 times a second
+  A.Events.Register("GET_ITEM_INFO_RECEIVED", function() if not TOOLS[tab] then throttled() end end)
   A.Data.Subscribe(throttled)
   A.Sniper.OnUpdate(function() if tab == "snipe" or tab == "plan" then throttled() end end)
 end)
