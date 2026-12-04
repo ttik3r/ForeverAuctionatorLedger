@@ -3635,6 +3635,10 @@ do
     check(A.Mode.Pro() and s.goblinHintSeen and not visible(win.gobHint), "hint: the medallion click did not dismiss it")
     fresh(); s.goldTab = "sniper"; A.Mode.Notify(); tickSeconds(0.2)
     check(not visible(win.gobHint), "hint: shown to a player who has picked a Goldmaking tool")
+    -- already in Goblinomics from before the flag: the login migration marks it seen, the logo turns it off, no pointer
+    s.goldTab, s.goblinomics = nil, true; A.DB.MigrateSettings(s); A.Mode.Notify(); tickSeconds(0.2)
+    click(win.gob, "medallion, Goblinomics from an old save"); tickSeconds(0.3)
+    check(not A.Mode.Pro() and not visible(win.gobHint), "hint: shown after turning off Goblinomics carried over from an old save")
     s.goldTab, s.settingsGoblinTab = keep.goldTab, keep.settingsGoblinTab
     s.goblinHintSeen = true; A.Mode.Notify(); tickSeconds(0.3)
     checkNoErrors("goblinomics hint")
