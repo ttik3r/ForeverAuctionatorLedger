@@ -14,7 +14,7 @@ return function(A, eq, fresh)
   local NOT_SETTINGS = { angle = true, candles = true, cands = true, hard = true, soft = true, items = true,
     lastDuration = true, lastT = true, passes = true, tracked = true, st = true, t = true, watchlist = true, search = true, r = true }
 
-  local found, text = {}, {}
+  local found, text = {}, {} -- found[key][file] = true: the files that read the key
   local p = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua'")
   for file in p:lines() do
     local f = io.open(file)
@@ -34,20 +34,36 @@ return function(A, eq, fresh)
     end
     for alias in pairs(aliases) do
       local pat = alias:gsub("[%(%)%.]", "%%%0")
-      for k in src:gmatch("%f[%w_%.]" .. pat .. "%.([%a_][%w_]*)") do found[k] = found[k] or file end
-      for k in src:gmatch("%f[%w_%.]" .. pat .. "%[\"([%w_]+)\"%]") do found[k] = found[k] or file end
+      for k in src:gmatch("%f[%w_%.]" .. pat .. "%.([%a_][%w_]*)") do found[k] = found[k] or {}; found[k][file] = true end
+      for k in src:gmatch("%f[%w_%.]" .. pat .. "%[\"([%w_]+)\"%]") do found[k] = found[k] or {}; found[k][file] = true end
     end
   end
   p:close()
 
-  for k, file in pairs(found) do
+  local function name(files) local f = next(files); return f:match("[^/]+$") end
+  for k, files in pairs(found) do
     if not NOT_SETTINGS[k] then
-      eq(both[k], true, "settings key " .. k .. " (read in " .. file:match("[^/]+$") .. ") is in SE.WHERE or SE.NO_CONTROL")
+      eq(both[k], true, "settings key " .. k .. " (read in " .. name(files) .. ") is in SE.WHERE or SE.NO_CONTROL")
     end
   end
-  local all = table.concat((function() local t = {} for _, s in pairs(text) do t[#t + 1] = s end return t end)(), "\n")
+  -- A registered key must still be read: NO_CONTROL keys anywhere, WHERE keys by code other than the registry
+  -- (Core/Settings.lua) and the page that edits them. These WHERE keys are read through a helper or a table the
+  -- scan cannot follow (A.Modules, the tooltip Config, watch groups, the ignored list, price check channels, and planReserve and
+  -- mailSummary, which Plan.lua and MailSummary.lua read from a settings table passed in).
+  local INDIRECT = { modules = true, tooltip = true, ignoredChars = true, watchGroups = true, priceCheckChannels = true,
+    planReserve = true, mailSummary = true }
   for k in pairs(both) do
-    eq(all:find(k, 1, true) ~= nil, true, "registered settings key " .. k .. " still exists in the source")
+    if not SE.WHERE[k] then
+      local seen
+      for _, src in pairs(text) do if src:find(k, 1, true) then seen = true; break end end
+      eq(seen, true, "registered settings key " .. k .. " is still in the source")
+    elseif not INDIRECT[k] then
+      local reader
+      for file in pairs(found[k] or {}) do
+        if not (file:find("Core/Settings.lua", 1, true) or file:find("UI/SettingsPage.lua", 1, true)) then reader = file end
+      end
+      eq(reader ~= nil, true, "settings key " .. k .. " has no reader outside Core/Settings.lua and UI/SettingsPage.lua")
+    end
   end
   for k, w in pairs(SE.WHERE) do
     local real

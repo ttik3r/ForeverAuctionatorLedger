@@ -1010,7 +1010,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, crafts and gear to disenchant, ranked by profit per gold times the chance to sell, and filled in that order until the amount is used. Type the amount in Invest (empty starts at your gold less the reserve in Settings > Goblinomics > Plan) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
+    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, crafts and gear to disenchant, ranked by profit per gold times the chance to sell, and filled in that order until the amount is used. Type the amount in Invest (empty starts at your gold less the reserve; the Reserve button opens that setting) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
       "Buys, crafts and disenchants ranked by return on the gold you invest.")
   end
 

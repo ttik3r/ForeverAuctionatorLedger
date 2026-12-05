@@ -2480,11 +2480,11 @@ do
     for _, w in ipairs({ "Journalator history", "TSM Accounting", "Undo last import", "posting history" }) do
       check(not t3:find(w, 1, true), "Integrations should not hold the import " .. w)
     end
-    check(not visibleButton("Import Journalator history") and not visibleButton("Import TSM Accounting CSV..."), "Integrations import buttons should be in Data & backups")
+    check(not visibleButton("Import Journalator history") and not visibleButton("Import TSM CSV..."), "Integrations import buttons should be in Data & backups")
     click(sp.rows.data, "settings Data & backups")
     check(visibleButton("Import string...") and visibleButton("Undo last import"), "Data & backups lacks Import string / Undo")
-    check(visibleButton("Import Journalator history") and visibleButton("Import TSM Accounting CSV..."), "Data & backups lacks the Journalator and TSM imports")
-    local apb = visibleButton("Import Auctionator posting history")
+    check(visibleButton("Import Journalator history") and visibleButton("Import TSM CSV..."), "Data & backups lacks the Journalator and TSM imports")
+    local apb = visibleButton("Import Auctionator history")
     check(apb, "Data & backups: Auctionator posting history import missing")
     check(apb and not apb:IsEnabled(), "Import posting history should be disabled without Auctionator's table")
     AUCTIONATOR_POSTING_HISTORY = {}
@@ -2907,6 +2907,98 @@ do
     check(sp.moduleRows.mailhelper and sp.moduleRows.mailhelper.link and sp.moduleRows.mailhelper.link:IsShown(), "the Mail helper switch has a Settings > link")
   end
 
+  -- review fixes: the sell price option never greys; actions gate with their block; one action width per section
+  do
+    A.Modules.Set("tooltip", false); open("tooltips")
+    local hide = checkBox("Hide the vendor sell price line")
+    local last = checkBox("Last sold and last bought under Auctionator's prices")
+    check(hide and hide:IsEnabled() and hide:GetAlpha() == 1, "Hide the vendor sell price line should stay live with the Tooltips module off")
+    check(last and not last:IsEnabled(), "the Ledger lines should grey out with the Tooltips module off")
+    A.Modules.Set("tooltip", true)
+    A.Modules.Set("mailhelper", false); open("mail")
+    local reset = visibleButton("Reset panel position")
+    check(reset and not reset:IsEnabled(), "Reset panel position should be disabled while the Mail helper is off")
+    A.Modules.Set("mailhelper", true); tickSeconds(0.3)
+    check(reset and reset:IsEnabled(), "Reset panel position should be live with the Mail helper on")
+
+    open("data")
+    local want, w0 = { "Export string...", "Export CSV...", "Import string...", "Import Auctionator history", "Import Journalator history",
+      "Import TSM CSV...", "Undo last import", "Restore safety copy...", "Restore previous session...", "Restore archived records",
+      "Measure saved data size", "Reset settings...", "Erase all records..." }, nil
+    for _, label in ipairs(want) do
+      local b = visibleButton(label)
+      check(b, "Data & backups lacks " .. label)
+      if b then
+        w0 = w0 or b:GetWidth()
+        check(math.abs(b:GetWidth() - w0) < 0.5, string.format("Data & backups: %s is %.0f wide, the others %.0f", label, b:GetWidth(), w0))
+      end
+    end
+    -- the CSV note names the page the table comes from
+    goTo("Activity", "activity")
+    click(view.gear, "cog from Activity"); tickSeconds(0.3); open("data")
+    check(visibleTexts():find("Exports the Activity table.", 1, true), "Export CSV should name the Activity table")
+    local csvBtn = visibleButton("Export CSV...")
+    check(csvBtn and csvBtn:IsEnabled(), "Export CSV should be live after Activity")
+    if AHLedgerExportFrame then AHLedgerExportFrame:Hide() end
+    if csvBtn then clickReveal(sp, "Export CSV...") end
+    check(AHLedgerExportFrame and AHLedgerExportFrame:IsShown() and #AHLedgerExportFrame.edit:GetText() > 20, "Export CSV did not open the Activity table")
+    if AHLedgerExportFrame then AHLedgerExportFrame:Hide() end
+    click(view.gear, "cog back"); tickSeconds(0.3)
+    if view.page ~= "settings" then click(view.gear, "cog to Settings"); tickSeconds(0.3) end
+    -- the price status is read again only when the recorder's stamp moves, not on every refresh
+    local P_, orig, n = A.Prices, A.Prices.Status, 0
+    P_.Status = function(...) n = n + 1; return orig(...) end
+    open("data"); A.UI.RefreshSettings()
+    local first = n
+    for _ = 1, 3 do A.UI.RefreshSettings() end
+    A.Data.Changed(); tickSeconds(0.3)
+    check(first <= 1 and n == first, "Prices.Status ran again on a refresh: " .. n)
+    P_.passes = P_.passes; P_.state.passes = P_.state.passes + 1; A.UI.RefreshSettings()
+    check(n == first + 1, "Prices.Status should run again after a recorder pass: " .. n)
+    P_.state.passes = P_.state.passes - 1
+    P_.Status = orig
+  end
+
+  -- the Plan reserve and the Stats tags hint link to their settings
+  do
+    local mode0 = A.Mode.Pro()
+    A.Mode.Set(true); tickSeconds(0.3)
+    local pv = view.pages.goldmaking and view.pages.goldmaking.planView
+    check(pv and pv.reserveLink, "the Plan view lacks the Reserve link")
+    if pv and pv.reserveLink then
+      pv.reserveLink:GetScript("OnClick")(pv.reserveLink); tickSeconds(0.3)
+      check(sp.section == "goblinomics" and A.DB.Get().settings.settingsGoblinTab == "plan", "the Reserve link should open Goblinomics > Plan")
+    end
+    A.Mode.Set(mode0); tickSeconds(0.3)
+    open("data")
+    local tags = A.DB.Get().tags
+    A.DB.Get().tags = {}
+    goTo("Stats", "stats"); view.pages.stats:Select("tags"); A.Data.Changed(); tickSeconds(0.3)
+    local link = visibleButton("Characters & tags")
+    check(link, "Stats > Tags with no tags should link to Characters & tags")
+    if link then click(link, "tags link"); tickSeconds(0.3); check(view.page == "settings" and view.pages.settings.section == "people", "the tags link should open Characters & tags") end
+    A.DB.Get().tags = tags
+    if view.page ~= "settings" then click(view.gear, "cog to Settings"); tickSeconds(0.3) end
+  end
+
+  -- a restore applies the restored skin at once, without a /reload
+  do
+    local Sk = A.UI.Skin
+    local before = Sk.theme.name
+    local data = {}
+    for k, v in pairs(A.DB.Get()) do data[k] = v end
+    data.settings = {}
+    for k, v in pairs(A.DB.Get().settings) do data.settings[k] = v end
+    local other = before == "terminal" and "stone" or "terminal"
+    data.settings.skin = other
+    A.DB.ApplyData(data); tickSeconds(0.3)
+    check(Sk.theme.name == other, "restoring settings with another skin should apply it live, got " .. Sk.theme.name)
+    data.settings.skin = before
+    A.DB.ApplyData(data); tickSeconds(0.3)
+    check(Sk.theme.name == before, "the skin should come back with the next restore")
+    checkNoErrors("restore applies settings")
+  end
+
   -- key bindings: the capture button binds and clears the toggle key
   do
     local binds, cleared = {}, 0
@@ -2917,6 +3009,20 @@ do
     check(sp.keyButton:GetText() == "Press a key...", "capture should prompt for a key")
     click(sp.keyButton, "capture key again"); tickSeconds(0.3)
     check(sp.keyButton:GetText() ~= "Press a key...", "a second click should cancel the capture")
+    click(sp.keyButton, "capture key before leaving"); tickSeconds(0.3)
+    check(sp.capture.active, "capture should be on")
+    open("look")
+    check(not sp.capture.active, "capture should stop when the section is left")
+    open("keys")
+    click(sp.keyButton, "capture key before closing"); tickSeconds(0.3)
+    check(sp.capture.active, "capture should be on again")
+    click(view.gear, "cog closes Settings"); tickSeconds(0.3)
+    check(not sp.capture.active, "capture should stop when the page is closed")
+    click(view.gear, "cog reopens Settings"); tickSeconds(0.3)
+    open("keys")
+    click(sp.keyButton, "capture key before combat"); tickSeconds(0.3)
+    PG.fireEvent("PLAYER_REGEN_DISABLED")
+    check(not sp.capture.active, "capture should stop when combat starts")
     PG.settingsOpened = nil
     clickReveal(sp, "Open Key Bindings"); tickSeconds(0.3)
     checkNoErrors("open key bindings")

@@ -3,7 +3,7 @@
 -- on the gold and filled within the amount you type in Invest (settings.planInvest, copper; empty = your gold less the
 -- reserve) for the horizon Quick (2 days) or Week (7 days) (settings.planHorizon). Nothing is bought, crafted or posted
 -- from here: a row click only selects it, the detail panel's button opens the tool (opts.go).
---   * Top row: Invest box, the Quick | Week switch, and a hint with the gold on hand.
+--   * Top row: Invest box, the Quick | Week switch, a hint with the gold on hand and the Reserve link (Settings).
 --   * Summary bar: what goes in, what comes back within the horizon, the expected gain and the number of actions.
 --   * Table: funded rows numbered 1..N, then an "Over budget" divider and the rest dimmed. No sorting: the order is
 --     the plan's own.
@@ -56,6 +56,8 @@ function UI.CreatePlanView(parent, ctx, opts)
   local hint = S.Text(f, S.FONT_SMALL, "RIGHT", C.muted)
   hint:SetWordWrap(false)
   view.box, view.quick, view.week, view.hint = box, quick, week, hint
+  local reserveLink = UI.SettingsLink(f, "Reserve", "goblinomics", "plan")
+  view.reserveLink = reserveLink
 
   -- ## Summary bar
   local bar = S.Panel(f, { role = "side" })
@@ -194,7 +196,9 @@ function UI.CreatePlanView(parent, ctx, opts)
     week:SetPoint("LEFT", quick, "RIGHT", 4, 0)
     hint:ClearAllPoints()
     hint:SetPoint("LEFT", week, "RIGHT", 12, 0)
-    hint:SetPoint("RIGHT", f, "TOPRIGHT", -2, -math.floor(topH / 2))
+    reserveLink:ClearAllPoints()
+    reserveLink:SetPoint("RIGHT", f, "TOPRIGHT", -2, -math.floor(topH / 2))
+    hint:SetPoint("RIGHT", reserveLink, "LEFT", -8, 0)
     local barH = math.max(bh + 8, nf + 14)
     bar:ClearAllPoints()
     bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(topH + gap))
