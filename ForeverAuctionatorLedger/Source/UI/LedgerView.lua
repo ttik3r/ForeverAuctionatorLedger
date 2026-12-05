@@ -463,9 +463,18 @@ function UI.CreateLedgerView(parent, opts)
     self:SetPage(back or (A.Mode.Pro() and "ledger") or self.accounting or defaultPage())
   end
 
-  function view:Export()
-    local page = self.pages[self.page]
+  -- The page whose table Export writes (the one before Settings while Settings is open) and its tab label.
+  function view:ExportPage()
+    local key = self.page == "settings" and self.prev or self.page
+    local page = self.pages[key]
     if not (page and page.Export) then return end
+    for _, p in ipairs(PAGES) do if p.key == key then return page, p.label end end
+    return page, key
+  end
+
+  function view:Export()
+    local page = self:ExportPage()
+    if not page then return end
     local csv = page:Export()
     if csv then UI.ShowExport(csv) end
   end

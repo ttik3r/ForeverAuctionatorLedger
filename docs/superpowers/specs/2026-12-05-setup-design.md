@@ -10,7 +10,7 @@ A first-time setup page in the main window. It shows on a fresh install, when th
 | Switch to a blank profile | `P.Switch` → `P.CheckSetup()` (exists) |
 | Reset to defaults | the Reset popup → `P.CheckSetup()` (exists) |
 | `/ahl setup` | `UI.OpenSetup()` |
-| Settings > Profiles, *Run setup again* | `UI.OpenSetup()`; one self-contained button call right after the profile buttons, so it can move with the Settings layout |
+| Settings > General > Profiles, *Run setup again* | `UI.OpenSetup()`; a third button after *New blank profile...* and *New copy of this profile...* |
 
 Saves from before v4 are marked set up by the v4 migration (exists), so updating players do not see it. Setup shows once per profile: after Finish or Skip `setupDone` is set and `CheckSetup` does not open it again.
 
@@ -39,7 +39,7 @@ Each answer applies at once (the window behind already reflects it). Imports run
    - *Journalator* when `J.Available()`: "Its auction history: sales, buys and failed auctions." A count line once known: "N new records", "Already imported" or "Nothing to import" (off at 0), from a dry run (see below); "Count not available" when the dry run stops; "Not installed" when not available.
    - *Posting history* (Auctionator): "The posts Auctionator remembers, as past postings." Count from `AP.Map(A.History.PostingHistory()).stats.postings`; off and "Nothing to import" at 0.
    - *TSM Accounting*: "Paste a TSM Accounting CSV export. TSM itself is not needed." A *Paste CSV...* button opens `UI.ShowTSMImport()` (imports right away, as today). No switch.
-   - Line: "Settings > Integrations can undo the last import." Continue.
+   - Line: "Settings > Data & backups can undo the last import." Continue.
    - The imports are the same calls Settings makes: `A.JImport.Run(done)`, `A.AuctionatorPosts.Run(done)` and `UI.ShowTSMImport()`, so the import log, undo and the safety copy before an import apply. There is no separate import path.
 5. **Start.** "You're set". Rows: Mode, AH alt, Disenchanter (only when the Alts step was shown), Add-ons, Imports (only when the Data step was shown), each with *Change* going back to that step. One big button: "Open the Ledger" (Ledger mode) or "Open Plan" (Goblinomics; lands on Goblinomics > Plan). The click sets `setupDone`, starts the switched-on imports one after another, and shows a progress line per import on this page ("Journalator: importing..." then the summary counts, or "stopped, see chat"); the button becomes "Close" while they run and the page goes to the opened page when they are done (or at once when there are none). A line: "Every option is in Settings · /ahl setup opens this again".
 
@@ -59,12 +59,12 @@ Header text: on the only profile (fresh install or after Reset of the only profi
 | `UI/SetupPage.lua` | `UI.CreateSetupPage(parent, ctx)`, a card and a tile widget (local), `UI.OpenSetup()` (shows the window on the setup page) |
 | `UI/LedgerView.lua` | a `SETUP` page entry like `SETTINGS` (not a tab); `UI.PageShown("setup")` true; while `view.page == "setup"` the nav, cog, gold, Filters and range are hidden and Mode/Modules notifications do not move the page |
 | `Core/Slash.lua` | `/ahl setup`; add to usage |
-| `UI/SettingsPage.lua` | *Run setup again* button in Settings > Profiles |
+| `UI/SettingsPage.lua` | *Run setup again* button in Settings > General > Profiles |
 
 ## Tests
 
 - `tests/setup.lua` (run.lua): Steps without alts leaves out Alts; SetAlt writes `mailRoutes`; Skip and Finish set `setupDone`; Finish with imports runs them in order and reports lines (stub the importers); CopyFrom copies values, keeps account-wide keys and the name, refuses an unknown or the active profile; Journalator Preview adds no records and takes no safety copy. AHL-181 block: (a) a fresh save with a source (Journalator, posts to import, TSM installed) has the Data step; (b) after Finish or Skip, `CheckSetup` does not open setup; (c) with no source there is no Data step and Finish (also after *Use the usual*) runs no import; (d) Finish with imports on calls `A.JImport.Run` then `A.AuctionatorPosts.Run` (stubbed).
-- `tests/ui_smoke.lua`: a fresh profile opens setup at login; nav hidden on the setup page; clicking the Goblinomics card turns Mode on; Alts skipped with no alts; the Add-ons and Data pages render tiles (TSM stubbed as installed); *Use the usual for the rest* reaches Start; Start's button sets `setupDone` and lands on the mode's page with the nav back; with no import source the Data stop and the Imports row are left out; `/ahl setup` reopens it; Skip and closing the window set `setupDone`; Run setup again exists in Settings > Profiles; no Lua errors.
+- `tests/ui_smoke.lua`: a fresh profile opens setup at login; nav hidden on the setup page; clicking the Goblinomics card turns Mode on; Alts skipped with no alts; the Add-ons and Data pages render tiles (TSM stubbed as installed); *Use the usual for the rest* reaches Start; Start's button sets `setupDone` and lands on the mode's page with the nav back; with no import source the Data stop and the Imports row are left out; `/ahl setup` reopens it; Skip and closing the window set `setupDone`; Run setup again exists in Settings > General > Profiles; no Lua errors.
 
 ## Out of scope
 
