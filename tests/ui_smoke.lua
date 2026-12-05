@@ -3598,8 +3598,8 @@ do
     if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
     check(view.page == "settings", "could not show the Settings page")
   end
-  local ledgerListed = "display,general,modules,alerts,tooltips,recorder,characters,tags,data,integrations"
-  local proListed = "display,general,modules,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations"
+  local ledgerListed = "display,general,profiles,modules,alerts,tooltips,recorder,characters,tags,data,integrations"
+  local proListed = "display,general,profiles,modules,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations"
 
   -- Ledger mode: no Goblinomics section, Opens on present, no mode checkbox
   check(listed() == ledgerListed, "Ledger mode section list, got " .. listed())
@@ -3687,6 +3687,45 @@ do
   A.Mode.Set(false); tickSeconds(0.1)
   if view.page == "settings" then click(view.gear, "settings cog off"); tickSeconds(0.2) end
   check(view.page ~= "settings", "the cog should leave Settings")
+
+  -- Profiles (AHL-188): one row per profile; Use switches live to another mode, skin and text size, and back
+  do
+    local Pf, Sk = A.Profiles, A.UI.Skin
+    onSettings()
+    click(sp.rows.profiles, "settings Profiles"); tickSeconds(0.2); checkNoErrors("settings profiles")
+    check(visibleButton("New blank profile...") and visibleButton("New copy of this profile..."), "Profiles: the New buttons are missing")
+    check(not visibleButton("Use") and not visibleButton("Delete"), "Profiles: the active profile should offer neither Use nor Delete")
+    local first, theme0, size0 = Pf.Active(), Sk.theme.name, SE.TextSize(A.UI.Settings()).key
+    check(Pf.Create("Smoke", "copy"), "Profiles: could not create Smoke")
+    local stored = A.DB.Get().profiles.Smoke
+    stored.goblinomics, stored.skin, stored.textSize = true, theme0 == "terminal" and "stone" or "terminal", "large"
+    A.Data.Changed(); tickSeconds(1)
+    check(visibleTexts():find("Smoke", 1, true), "Profiles: the new profile is not listed")
+    click(visibleButton("Use"), "Profiles: Use Smoke"); tickSeconds(0.3); checkNoErrors("profile switch")
+    check(Pf.Active() == "Smoke", "Profiles: Use did not switch")
+    check(A.Mode.Pro() and view.gob:GetChecked(), "Profiles: the switch did not turn Goblinomics on")
+    check(Sk.theme.name ~= theme0, "Profiles: the switch did not change the skin")
+    check(SE.TextSize(A.UI.Settings()).key == "large", "Profiles: the switch did not change the text size")
+    check(view.page == "settings" and sp.section == "profiles", "Profiles: the switch should stay on Settings > Profiles")
+    check(visibleButton("Use") and visibleButton("Delete"), "Profiles: the other profile should offer Use and Delete")
+    Pf.Switch(first); tickSeconds(0.3); checkNoErrors("profile switch back")
+    check(not A.Mode.Pro() and Sk.theme.name == theme0 and SE.TextSize(A.UI.Settings()).key == size0, "Profiles: switching back did not restore mode, skin and text size")
+    Pf.Delete("Smoke"); A.Data.Changed(); tickSeconds(1)
+    check(not visibleButton("Use") and not visibleTexts():find("Smoke", 1, true), "Profiles: the deleted profile is still listed")
+    -- the popups: New (a copy, in Goblinomics) switches and stays on Settings; Rename and Delete
+    local function box(text) return { editBox = { GetText = function() return text end } } end
+    A.Mode.Set(false); onSettings(); click(sp.rows.profiles, "settings Profiles again"); tickSeconds(0.2)
+    A.UI.Settings().goblinomics = true
+    StaticPopupDialogs["AHLEDGER_NEW_PROFILE"].OnAccept(box("Popped"), "copy"); tickSeconds(1); checkNoErrors("new profile popup")
+    check(Pf.Active() == "Popped" and view.page == "settings" and sp.section == "profiles", "Profiles: New should switch and stay on Settings > Profiles")
+    StaticPopupDialogs["AHLEDGER_RENAME_PROFILE"].OnAccept(box("Popped 2"), "Popped"); tickSeconds(1)
+    check(Pf.Active() == "Popped 2" and visibleTexts():find("Popped 2", 1, true), "Profiles: Rename did not show the new name")
+    Pf.Switch(first); tickSeconds(0.3)
+    StaticPopupDialogs["AHLEDGER_DELETE_PROFILE"].OnAccept(nil, "Popped 2"); tickSeconds(1)
+    check(#Pf.List() == 1 and not visibleButton("Use"), "Profiles: Delete did not remove the profile")
+    A.Mode.Set(false); tickSeconds(0.2); checkNoErrors("profiles popups")
+    if view.page == "settings" then click(view.gear, "settings cog off after profiles"); tickSeconds(0.2) end
+  end
 
   -- the nav fits at 820x470 with large text, both skins, with the switch in place
   do

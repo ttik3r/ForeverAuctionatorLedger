@@ -302,6 +302,57 @@ local function buildSections(add)
     end)
   end)
 
+  -- Profiles ----------------------------------------------------------------------
+  -- One row per profile (A.Profiles.List: the active one first). Use switches live; the active row has no Use or Delete.
+  add("profiles", function(b, sec)
+    local P = A.Profiles
+    b:note("Each profile has its own settings: mode, modules, skin, watch groups and the rest. Records, prices and the snipe list are shared.")
+    b:button("New blank profile...", function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "blank") end)
+    b:button("New copy of this profile...", function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "copy") end)
+    local MAX, ROW_H = 12, 28
+    local top = b.y
+    local rows = {}
+    for i = 1, MAX do
+      local r = CreateFrame("Frame", nil, b.f)
+      r:SetSize(CONTENT_W, ROW_H)
+      r:SetPoint("TOPLEFT", b.f, "TOPLEFT", 0, top - (i - 1) * ROW_H)
+      r.name = S.Text(r, S.FONT, "LEFT")
+      r.name:SetPoint("LEFT", r, "LEFT", 2, 0)
+      r.name:SetWidth(250)
+      r.name:SetWordWrap(false)
+      r.del = S.Button(r, "Delete", 70, 22, function() StaticPopup_Show("AHLEDGER_DELETE_PROFILE", r.profile, nil, r.profile) end)
+      r.del:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+      r.ren = S.Button(r, "Rename", 70, 22, function() StaticPopup_Show("AHLEDGER_RENAME_PROFILE", r.profile, nil, r.profile) end)
+      r.ren:SetPoint("RIGHT", r.del, "LEFT", -4, 0)
+      r.use = S.Button(r, "Use", 60, 22, function() UI.SwitchProfile(r.profile) end)
+      r.use:SetPoint("RIGHT", r.ren, "LEFT", -4, 0)
+      r:Hide()
+      rows[i] = r
+    end
+    local more = S.Text(b.f, S.FONT_SMALL, "LEFT", C.muted)
+    more:SetWidth(CONTENT_W - 4)
+    b.reg(function()
+      local list = P.List()
+      local shown = math.min(#list, MAX)
+      for i, r in ipairs(rows) do
+        local name = list[i]
+        r:SetShown(name ~= nil)
+        r.profile = name
+        if name then
+          local active = i == 1
+          r.name:SetText(active and (name .. "  " .. S.Color("(active)", "gold")) or name)
+          r.use:SetShown(not active)
+          r.del:SetShown(not active)
+        end
+      end
+      more:ClearAllPoints()
+      more:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, top - shown * ROW_H - 2)
+      more:SetText(#list > MAX and string.format("%d more profiles not listed. /ahl profile lists them all.", #list - MAX) or "")
+      sec.setHeight(-top + shown * ROW_H + 22)
+    end)
+    b.y = top - ROW_H - 22
+  end)
+
   -- Modules (both modes) --------------------------------------------------------------
   -- One switch per module (A.Modules.LIST) in three groups, each with a dim note under it: what the module is and what
   -- relies on it. A module that is on and uses one that is off adds what it loses (A.Modules.Lost), in orange; the
@@ -952,6 +1003,18 @@ function UI.ActiveView()
   end
 end
 
+-- Switch profile from the Settings page. Turning Goblinomics on sends the view to the Ledger page; the view comes back
+-- to Settings > Profiles unless the new profile opened setup.
+function UI.SwitchProfile(name)
+  local v = UI.ActiveView()
+  local onSettings = v and v.page == "settings"
+  local ok, why = A.Profiles.Switch(name)
+  if not ok then A.Print(why); return end
+  local setupOpened = UI.OpenSetup and A.Profiles.NeedsSetup()
+  if onSettings and v.page ~= "settings" and not setupOpened then v:SetPage("settings") end
+  return true
+end
+
 -- Show the Settings page (opens the window when nothing is on screen); a second call on the page leaves it.
 function UI.ToggleSettings(view)
   local fresh = false
@@ -973,12 +1036,13 @@ function UI.RebuildSettings()
   for _, page in ipairs(UI.settingsPages) do page:Rebuild() end
 end
 
--- Re-apply every setting that has a live effect (after Reset to defaults).
+-- Re-apply every setting that has a live effect (after Reset to defaults and a profile switch). The window takes the
+-- settings' size and position first, so the scale then keeps that centre.
 function UI.ApplyAll()
   local s = UI.Settings()
   S.ApplyTextSize(SE.TextOffset(s))
+  UI.ApplyWindow()
   UI.ApplyScale()
-  UI.ResetWindow()
   local skin = UI.Themes.Get(s.skin or A.DB.DEFAULT_SKIN).name
   if S.theme.name ~= skin then S.SetTheme(skin) end
   UI.RebuildSettings()
