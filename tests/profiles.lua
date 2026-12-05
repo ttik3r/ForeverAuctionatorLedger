@@ -91,4 +91,56 @@ return function(A, eq, fresh, NOW)
     A.UI.OpenSetup = saved
     A.UI = UI0
   end
+
+  -- ## Save v4: the setup flag, and the data paths keep the profiles
+  fresh()
+  eq(AHLEDGER_DB.version, 4, "fresh save is v4")
+  eq(AHLEDGER_DB.settings.setupDone, nil, "fresh save: setup not done")
+
+  fresh()
+  AHLEDGER_DB = { version = 3, nextId = 2, settings = { skin = "stone" }, sales = { sale(1) }, purchases = {}, failures = {}, postings = {},
+    profiles = { Old = { defaultTab = "desk" } } }
+  local v3count = DB.Counts(AHLEDGER_DB).total
+  DB.Init()
+  db = AHLEDGER_DB
+  eq(db.settings.setupDone, true, "v3 save: marked as set up")
+  eq(DB.Counts(db).total, v3count, "v3 save: records kept")
+  eq(db.profiles.Old.defaultTab, "ledger", "a stored profile is migrated at login")
+  eq(db.profiles.Old.setupDone, nil, "a stored profile keeps its own setup flag")
+
+  fresh()
+  db = AHLEDGER_DB
+  db.sales[1], db.nextId = sale(1), 2
+  DB.Safety("before profiles") -- a backup without profiles
+  local plain = A.Export.Build(db, NOW)
+  P.Create("Keep", "copy")
+  P.Switch("Keep")
+  local function kept(label)
+    eq(AHLEDGER_DB.profile, "Keep", label .. ": active profile kept")
+    eq(type(AHLEDGER_DB.profiles) == "table" and AHLEDGER_DB.profiles.Default ~= nil, true, label .. ": stored profile kept")
+  end
+  eq(A.Export.Import(plain, "replace") ~= nil, true, "replace import ran")
+  kept("replace import")
+  DB.Restore("safety")
+  kept("restore of a backup from before profiles")
+  DB.EraseRecords()
+  kept("erase records")
+  AHLEDGER_DB.sales[1] = sale(1)
+  DB.Safety("with profiles")
+  P.Delete("Default")
+  DB.Restore("safety")
+  eq(AHLEDGER_DB.profiles.Default ~= nil, true, "restore brings back a profile deleted after the backup")
+  DB.Reset()
+  eq(next(AHLEDGER_DB.profiles or {}), nil, "erase everything drops the profiles")
+  eq(P.Active(), "Default", "erase everything: back to Default")
+
+  -- a backup taken on another profile: the restore makes its active profile active again, never both copies
+  fresh()
+  AHLEDGER_DB.sales[1], AHLEDGER_DB.nextId = sale(1), 2
+  P.Create("B", "blank")
+  DB.Safety("on Default")
+  P.Switch("B")
+  DB.Restore("safety")
+  eq(P.Active(), "Default", "restore: the backup's active profile")
+  eq(AHLEDGER_DB.profiles.B ~= nil and AHLEDGER_DB.profiles.Default == nil, true, "restore: the others stored, the active one not")
 end

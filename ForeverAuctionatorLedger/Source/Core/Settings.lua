@@ -283,7 +283,7 @@ if StaticPopupDialogs then
   }
 
   StaticPopupDialogs["AHLEDGER_RESET_DEFAULTS"] = {
-    text = "Reset all Forever Auctionator Ledger settings to their defaults? Records and price history are kept. Watchlist pins and ignored characters are reset too.",
+    text = "Reset the settings of the profile %s to their defaults? Records and price history are kept. Watchlist pins and ignored characters are reset too.",
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     OnAccept = function()
@@ -291,6 +291,7 @@ if StaticPopupDialogs then
       if A.UI and A.UI.ApplyAll then A.UI.ApplyAll() end
       A.Data.Changed()
       A.Print("settings reset to defaults")
+      A.Profiles.CheckSetup()
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
