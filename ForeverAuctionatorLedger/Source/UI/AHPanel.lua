@@ -867,12 +867,8 @@ end
 -- and the Blizzard sell frame (AuctionHouseFrame:SetPostItem(itemLocation)).
 local hookedA, hookedB = false, false
 local function hookSelection(ah)
-  if not hookedA then hookedA = pcall(function()
-    local bus, ev = Auctionator.EventBus, Auctionator.Selling.Events.BagItemClicked
-    local listener = { ReceiveEvent = function(_, _, info)
-      if type(info) == "table" then UI.AHPanelSelect(info.itemID, info.itemLink or info.link) end
-    end }
-    bus:Register(listener, { ev })
+  if not hookedA then hookedA = A.History.OnSellSelect(function(info)
+    if type(info) == "table" then UI.AHPanelSelect(info.itemID, info.itemLink or info.link) end
   end) end
   if not hookedB and ah and type(ah.SetPostItem) == "function" and hooksecurefunc then
     hookedB = pcall(hooksecurefunc, ah, "SetPostItem", function(_, loc)

@@ -1624,13 +1624,24 @@ do
   dp:SetMode("snipe"); checkNoErrors("vendor large text end")
 end
 
--- The goblin ring is lit only while Goblinomics is on: in the medallion the frame's own ring texture tinted goblin
--- green with a green halo outside it, elsewhere a visible ring segment in goblin green.
+-- The goblin ring is lit only while Goblinomics is on: in the medallion our green ring (UI.GOBLIN_RING) centred over
+-- the frame's ring art and covering it, elsewhere a visible ring segment in goblin green. The frame's own art is never
+-- tinted, on or off: its ring piece (NineSlice TopLeftCorner) also holds the top and left border (AHL-190).
 local function ringLit(sw)
   local green = A.UI.Skin.GOBLIN_GREEN
-  if sw.portrait and sw.ring then
-    local r, g, b = sw.ring:GetVertexColor()
-    if not (r == green[1] and g == green[2] and b == green[3] and sw.ring.ahlGlow ~= nil and sw.ring.ahlGlow:IsShown()) then return false end
+  if sw.portrait then
+    local ns = sw:GetParent().NineSlice
+    local art = ns and ns.TopLeftCorner
+    if art then
+      local r, g, b, a = art:GetVertexColor()
+      check(r == 1 and g == 1 and b == 1 and (a or 1) == 1 and not art:IsDesaturated(), "goblin ring: the frame's ring art is tinted")
+    end
+    local rt = sw.ringTex
+    local cx, cy = sw:GetCenter()
+    local rx, ry = rt:GetCenter()
+    check(math.abs(cx - rx) < 0.6 and math.abs(cy - ry) < 0.6 and rt:GetWidth() >= sw:GetWidth() and rt:GetWidth() < 1.1 * sw:GetWidth(),
+      "goblin ring: the green ring is not centred over the frame's ring art at its size")
+    return rt:IsShown() and rt:GetTexture() == A.UI.GOBLIN_RING
   end
   for _, r in ipairs(sw._regions) do
     local c = r._color
@@ -3596,8 +3607,8 @@ do
     if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
     check(view.page == "settings", "could not show the Settings page")
   end
-  local ledgerListed = "display,general,modules,alerts,tooltips,recorder,characters,tags,data,integrations"
-  local proListed = "display,general,modules,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations"
+  local ledgerListed = "display,general,modules,alerts,mail,tooltips,recorder,characters,tags,data,integrations"
+  local proListed = "display,general,modules,alerts,mail,goblinomics,tooltips,recorder,characters,tags,data,integrations"
 
   -- Ledger mode: no Goblinomics section, Opens on present, no mode checkbox
   check(listed() == ledgerListed, "Ledger mode section list, got " .. listed())
@@ -3689,7 +3700,7 @@ do
   -- the nav fits at 820x470 with large text, both skins, with the switch in place
   do
     Sk.ApplyTextSize(3)
-    for _, skin in ipairs({ "stone", "terminal" }) do
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin); win:SetSize(820, 470)
       for _, pro in ipairs({ false, true }) do
         A.Mode.Set(pro); tickSeconds(0.3)
@@ -3743,7 +3754,7 @@ do
   end
 
   -- One-time pointer (AHL-137): shown in Ledger mode until Goblinomics was used, in the title bar right of the
-  -- medallion (portrait: past the ring art and its halo): it covers no nav tab (a click on each tab's top edge reaches
+  -- medallion (portrait: past the ring art): it covers no nav tab (a click on each tab's top edge reaches
   -- the tab), not the title text or plaque, and stays inside the window top and, flat, the title bar; its text is
   -- unclipped. Each skin, both window sizes, normal and the largest text size. A click on it (or the medallion) turns
   -- the mode on and it never comes back after turning the mode off (Reset to defaults: tests/modes.lua).
@@ -3768,7 +3779,7 @@ do
           if visible(h) then
             local hr, gr, cr = rect(h), rect(win.gob), rect(win.gear)
             local edge = gr[3]
-            if win.gob.portrait and win.gob.ring then edge = (gr[1] + gr[3]) / 2 + (gr[3] - gr[1]) / 2 * 1.22 + 5 end -- ring art + halo
+            if win.gob.portrait then edge = (gr[1] + gr[3]) / 2 + win.gob.ringTex:GetWidth() / 2 end -- the ring art and our ring over it
             check(hr[1] >= edge and hr[3] < cr[1], string.format("%s: not between the medallion (%.0f) and the cog (%.0f): %.0f..%.0f", where, edge, cr[1], hr[1], hr[3]))
             check(hr[4] <= win:GetTop(), where .. ": pokes above the window top")
             local flat = win.flatChrome and win.flatChrome.bar:IsShown()
@@ -4985,6 +4996,7 @@ do
   end
   check(inside(d.edit:GetParent()), "bug report text box is outside the dialog")
   Sk.ApplyTextSize(0)
+  if d then d:Hide() end
 end
 -- A list's empty-state message wraps inside the list (AHL-107): a long one never runs past its edges
 do
@@ -5032,6 +5044,203 @@ do
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme(theme0); win:SetSize(w0, h0); sp:Select("overview"); tickSeconds(0.3)
+end
+
+-- Mail helper (AHL-187): the panel beside Send Mail shows only on the Send Mail tab, moves and remembers where
+do
+  local MH, U_, M = A.MailHelper, A.UI, A.Modules
+  local mf = CreateFrame("Frame", "MailFrame", UIParent)
+  mf:SetSize(384, 512); mf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
+  local sf = CreateFrame("Frame", "SendMailFrame", mf)
+  sf:SetAllPoints()
+  local box = CreateFrame("EditBox", "SendMailNameEditBox", sf)
+  local savedGet, savedUse = GetSendMailItem, C_Container.UseContainerItem
+  GetSendMailItem = function() return nil end
+  local uses = 0
+  C_Container.UseContainerItem = function() uses = uses + 1 end
+  sf:Hide()
+  PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+  check(not (U_.MailHelperFrame() and U_.MailHelperFrame():IsShown()), "Mail helper shown on the Inbox tab")
+  sf:Show(); tickSeconds(0.3)
+  local panel = U_.MailHelperFrame()
+  check(panel and panel:IsShown(), "Mail helper not shown on the Send Mail tab")
+  checkNoErrors("mail helper open")
+  if panel then
+    local ml, _, mw = mf:GetRect()
+    local pl = panel:GetRect()
+    check(pl >= ml + mw and pl - (ml + mw) <= 8, "Mail helper is not beside the mail frame")
+    local first = panel.lines[1]
+    check(first:GetText():find("Pick an alt for", 1, true), "Mail helper line without an alt: " .. first:GetText())
+    local skin = U_.Skin.theme.name
+    for _, name in ipairs({ "blizzard", "terminal", "stone" }) do
+      U_.Skin.SetTheme(name)
+      for _, line in ipairs(panel.lines) do
+        local highlight = line:GetHighlightTexture()
+        check(highlight and highlight:GetAlpha() == 1, "Mail helper lost its Blizzard button highlight under " .. name)
+      end
+    end
+    U_.Skin.SetTheme(skin)
+    MH.SetAlt(1, "Goldbank"); U_.RefreshMailHelper()
+    check(first:GetText():find("Goldbank", 1, true), "Mail helper line does not name the alt")
+    -- dragged away: the spot is saved and comes back the next time
+    panel:ClearAllPoints(); panel:SetPoint("CENTER", UIParent, "CENTER", 120, 40)
+    panel:GetScript("OnDragStop")(panel)
+    local p = U_.Settings().mailPanel
+    check(p and p.point == "CENTER" and p.x == 120 and p.y == 40, "Mail helper position not saved")
+    sf:Hide(); tickSeconds(0.2)
+    check(not panel:IsShown(), "Mail helper still shown after leaving the Send Mail tab")
+    sf:Show(); tickSeconds(0.2)
+    local point, rel, _, x, y = panel:GetPoint(1)
+    check(panel:IsShown() and point == "CENTER" and rel == UIParent and x == 120 and y == 40, "Mail helper position not restored")
+    U_.ResetMailHelperPosition()
+    local _, rel2 = panel:GetPoint(1)
+    check(U_.Settings().mailPanel == nil and rel2 == mf, "Mail helper reset does not put it back beside the mail frame")
+    M.Set("mailhelper", false)
+    check(not panel:IsShown(), "Mail helper shown with its module off")
+    M.Set("mailhelper", true)
+    check(panel:IsShown(), "Mail helper not back with its module on")
+    win:Hide() -- the window would cover the panel
+    click(panel.lines[1], "Mail helper AH line"); tickSeconds(0.2)
+    check(uses > 0 and uses <= 12 and box:GetText() == "Goldbank", string.format("the AH line did not fill the mail (%d uses, To: %s)", uses, tostring(box:GetText())))
+    click(panel.cog, "Mail helper cog"); tickSeconds(0.3)
+    check(win:IsShown() and win.view.page == "settings" and win.view.pages.settings.section == "mail", "the cog does not open Settings > Mail helper")
+    check(visibleTexts():find("items go to", 1, true), "Settings > Mail helper rows missing")
+    checkNoErrors("mail helper settings")
+    -- Blizzard-style close: MAIL_CLOSED hides MailFrame only; SendMailFrame keeps its own shown flag
+    uses = 0
+    win:Hide()
+    PG.fireEvent("MAIL_CLOSED"); mf:Hide(); tickSeconds(0.2)
+    check(sf:IsShown() and not panel:IsShown(), "Mail helper shown after the mailbox closed")
+    local onClick = panel.lines[1]:GetScript("OnClick")
+    if onClick then onClick(panel.lines[1], "LeftButton") end
+    check(MH.Fill(1) == nil and uses == 0, string.format("a closed mailbox still used %d bag items", uses))
+    sf:Hide()
+    MH.SetAlt(1, "")
+  end
+  GetSendMailItem, C_Container.UseContainerItem = savedGet, savedUse
+  checkNoErrors("mail helper")
+end
+-- Mail summary toast (AHL-186): the closed line, a click opens the card, every skin and the largest text keep the
+-- rows inside it, it fades unless hovered, right-click closes, a drag moves it and saves the spot.
+do
+  local MS, MT, Sk = A.MailSummary, A.UI.MailToast, A.UI.Skin
+  local theme0 = Sk.theme.name
+  local AH = "Auction House"
+  PG.closeSpecialWindows() -- dialogs left open above (the bug report) sit over the toast
+  local function fill()
+    MS.Reset()
+    local function take(what, key, h) MS.Note(what, key, h) end
+    take("money", "1", { sender = AH, subject = "Auction successful: Linen Cloth (20)", money = 500000 })
+    take("money", "2", { sender = AH, subject = "Auction successful: Elementium Ore of Remarkably Long Naming (200)", money = 41990000 })
+    take("money", "3", { sender = AH, subject = "Auction successful: Rosecap", money = 12345 })
+    take("all", "4", { sender = "Altcharacter", subject = "gold", money = 10000000 })
+    take("item", "5", { sender = "Vendor", subject = "ore", cod = 300000, item = "Thorium Ore", itemCount = 20 })
+    take("all", "6", { sender = AH, subject = "Auction won: Silk Cloth (5)" })
+    take("all", "7", { sender = AH, subject = "Auction expired: Peacebloom" })
+    take("all", "8", { sender = AH, subject = "Auction canceled: Earthroot" })
+  end
+  local function inside(child, f, what)
+    local l, b, w, h = child:GetRect()
+    local L, B, W, H = f:GetRect()
+    check(l and l >= L - 0.5 and l + w <= L + W + 0.5 and b >= B - 0.5 and b + h <= B + H + 0.5, what .. " stays inside the toast")
+  end
+  PG.mouseMove(2, 2)
+  fill(); MS.Fire(); tickSeconds(0.5)
+  local f = MT.Frame()
+  check(f and f:IsShown(), "mail toast: shown after a visit")
+  check(f:GetWidth() <= 320, "mail toast: the collapsed strip takes more than 320 units at default text size")
+  check(f:GetAlpha() > 0.99, "mail toast: faded in")
+  check(not f.open, "mail toast: starts closed")
+  check(f.counts:IsShown() and f.counts:GetText():find("back"), "mail toast: closed line merges expired and cancelled into back")
+  check(f.counts:GetText():find("COD") and not f.counts:GetText():find("COD paid"), "mail toast: closed line says COD")
+  inside(f.counts, f, "mail toast: collapsed counts")
+  local closedH = f:GetHeight()
+  PG.clickFrame(f); tickSeconds(0.5)
+  check(f.open, "mail toast: a click opens the card")
+  check(f:GetWidth() <= 320, "mail toast: opening widens the panel past 320 units at default text size")
+  check(f:GetHeight() > closedH + 6 * 10, "mail toast: card grew for its rows")
+  check(not f.counts:IsShown() and f.mails:IsShown(), "mail toast: open header shows the mail count, not the counts")
+  check(not f.bar:IsShown(), "mail toast: no time bar while open")
+  tickSeconds(10)
+  check(f:IsShown(), "mail toast: open card stays")
+  local rows = MT.Rows(MS.Summary())
+  check(#rows == 6, "mail toast: one row per kind")
+  check(rows[1][3] ~= "", "mail toast: money rows show values when there are several")
+  check(rows[4][3]:find("in bags") and rows[5][3]:find("to relist"), "mail toast: item rows say where the items went")
+  check(rows[1][2]:find("+1 more"), "mail toast: names past two fold into +N more")
+  local classicTotal = f.total:GetText()
+  for _, ts in ipairs({ A.Settings.TEXT_SIZES[1], A.Settings.TEXT_SIZES[#A.Settings.TEXT_SIZES] }) do
+    Sk.ApplyTextSize(ts.offset)
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      Sk.SetTheme(skin); tickSeconds(0.5)
+      local where = string.format("mail toast %s text %+d", skin, ts.offset)
+      check(f.CloseButton and f.CloseButton:IsVisible(), where .. ": no Blizzard close button")
+      check(f.total:GetText() == classicTotal, where .. ": another skin recolored the money total")
+      for i = 1, #rows do
+        local w = f.rows[i]
+        inside(w.l, f, where .. " row " .. i .. " label"); inside(w.v, f, where .. " row " .. i .. " value")
+        inside(w.d, f, where .. " row " .. i .. " detail")
+        check(w.d:GetTop() <= w.v:GetBottom() + 0.5, where .. ": item names overlap the value")
+      end
+      inside(f.act, f, where .. " Open Activity")
+      checkNoErrors(where)
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme(theme0); tickSeconds(0.5)
+  PG.clickFrame(f, 2); tickSeconds(0.1)
+  check(not f:IsShown(), "mail toast: right-click closes")
+
+  -- fades after its time unless the mouse is over it
+  PG.mouseMove(2, 2)
+  MS.Fire(); tickSeconds(MT.SHOW + 1)
+  check(not f:IsShown(), "mail toast: closed line fades out")
+  MS.Fire(); tickSeconds(0.3)
+  local cx, cy = f:GetCenter()
+  PG.mouseMove(cx, PG.SH - cy); tickSeconds(MT.SHOW + 1)
+  check(f:IsShown(), "mail toast: hover keeps it")
+
+  -- drag: moves without opening, the spot is saved and used next time
+  local l0, t0 = f:GetLeft(), f:GetTop()
+  -- the drag starts past the threshold (5 px); the frame then follows the cursor from there
+  PG.mouseDown(cx, PG.SH - cy, 1); PG.mouseMove(cx + 5, PG.SH - cy); PG.mouseMove(cx + 105, PG.SH - cy + 50)
+  PG.mouseUp(cx + 105, PG.SH - cy + 50, 1); tickSeconds(0.3)
+  check(not f.open, "mail toast: a drag does not open it")
+  local pos = A.UI.Settings().mailToastPos
+  check(pos and math.abs(f:GetLeft() - l0 - 100) < 1 and math.abs(f:GetTop() - t0 + 50) < 1, "mail toast: dragged by the cursor")
+  check(pos and math.abs(pos.x - f:GetLeft()) < 1 and math.abs(pos.y - (f:GetTop() - UIParent:GetTop())) < 1, "mail toast: spot saved from the top left")
+  PG.clickFrame(f, 2); MS.Fire(); tickSeconds(0.3)
+  check(math.abs(f:GetLeft() - l0 - 100) < 1, "mail toast: shows again at the saved spot")
+  MT.ResetPosition()
+  check(A.UI.Settings().mailToastPos == nil and math.abs(f:GetLeft() - l0) < 1, "mail toast: reset position")
+
+  -- one money row: no second copy of the total
+  MS.Reset()
+  MS.Note("money", "a", { sender = AH, subject = "Auction successful: Mageroyal", money = 5000 })
+  MS.Note("all", "b", { sender = AH, subject = "Auction won: Swiftthistle" })
+  rows = MT.Rows(MS.Summary())
+  check(rows[1][3] == "", "mail toast: the only money row leaves its value to the total")
+
+  -- Open Activity
+  MS.Fire(); tickSeconds(0.3)
+  PG.clickFrame(f); tickSeconds(0.5)
+  PG.clickFrame(f.act); tickSeconds(0.3)
+  check(not f:IsShown() and win:IsShown() and view.page == A.UI.PageKey("activity"), "mail toast: Open Activity opens the Activity page")
+
+  -- A single won row with two names and a remainder must still be readable at the narrower width.
+  MS.Reset()
+  for i, item in ipairs({ "Basic Campfire Kit (13)", "Flint and Tinder", "Peacebloom", "Silk Cloth", "Light Feather", "Maple Seed" }) do
+    MS.Note("item", tostring(i), { sender = AH, subject = "Auction won: " .. item })
+  end
+  MS.Fire(); tickSeconds(0.3)
+  PG.clickFrame(f); tickSeconds(0.5)
+  local d = f.rows[1].d
+  check(f.open and f:GetWidth() <= 320 and d:GetText():find("+4 more", 1, true), "mail toast: compact won-items card loses the remainder")
+  check(d:GetStringHeight() <= d:GetHeight() + 1 and (d:CanWordWrap() or d:GetStringWidth() <= d:GetWidth() + 1),
+    "mail toast: won-item names clipped at the narrower width")
+  inside(d, f, "mail toast: won-item detail")
+  f:Hide()
+  checkNoErrors("mail toast")
+  MS.Reset()
 end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else

@@ -276,20 +276,22 @@ local function containerApi()
   end
   return nil
 end
+SA.ContainerApi = containerApi -- the Mail helper reads the bags the same way
 
--- One bag slot: { itemID, link, count, bound, quest, openable, noValue, classID, subClassID, bag, slot } or nil.
+-- One bag slot: { itemID, link, count, bound, quest, openable, noValue, locked, classID, subClassID, bag, slot } or nil.
+-- locked: the client holds the item (attached to the mail being written, on the cursor, being traded).
 function SA.ReadSlot(api, bag, slot)
   local e
   if api.modern then
     local ok, v = pcall(api.info, bag, slot)
     if not ok or type(v) ~= "table" then return nil end
     e = { itemID = v.itemID, link = v.hyperlink, count = v.stackCount or 1, bound = v.isBound == true,
-      openable = v.hasLoot == true, noValue = v.hasNoValue == true }
+      openable = v.hasLoot == true, noValue = v.hasNoValue == true, locked = v.isLocked == true }
   else
-    local ok, tex, count, _, _, _, lootable, link, _, noValue, itemID = pcall(api.info, bag, slot)
+    local ok, tex, count, locked, _, _, lootable, link, _, noValue, itemID = pcall(api.info, bag, slot)
     if not ok or (tex == nil and link == nil) then return nil end
     e = { itemID = itemID or (type(link) == "string" and U.ItemIDFromLink(link)) or nil, link = link,
-      count = count or 1, openable = lootable == true, noValue = noValue == true }
+      count = count or 1, openable = lootable == true, noValue = noValue == true, locked = locked and true or false }
   end
   if type(e.itemID) ~= "number" then return nil end
   if type(e.link) ~= "string" or not readable(e.link) then e.link = nil end

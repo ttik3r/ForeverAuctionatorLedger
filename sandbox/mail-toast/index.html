@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Mail: summary toast after collecting</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="mail.css">
+</head>
+<body>
+<div class="top">
+  <a class="back" href="../">&larr; sandbox</a>
+  <h1>Mail: summary toast after collecting</h1><a class="back" href="v2.html">Round 2: line that opens into the card &rarr;</a>
+  <div class="tools">
+    <label>Inbox <select id="scn"></select></label>
+    <button type="button" class="go" id="all">Open All in every mailbox</button>
+    <button type="button" id="reset">Reset</button>
+  </div>
+</div>
+<div class="intro">
+  <p>After you take mail, by hand or with a mass opener (Postal, TSM), a small summary of what came in: <b>sales</b> (count, net gold after the AH cut), <b>gold mail</b>, <b>COD paid</b>, <b>won</b> items and <b>returns</b> (expired, cancelled). Only rows that aren't zero show.</p>
+  <p><b>Try it:</b> click a mail to take it, or <b>Open All</b>. B and D wait until <b>1.5 s after the last take</b>, so one mass open makes one toast; closing the mailbox (x) shows it right away. Hover pauses the 8 s timer, right-click dismisses. Pick <b>Worst case</b> or <b>Nothing of value</b> in Inbox for the edge cases.</p>
+</div>
+<div class="grid" id="grid"></div>
+<script src="mail.js"></script>
+<script>
+const V = [
+  { v: 'a', k: '0', today: true, name: 'Today: nothing',
+    what: 'The Ledger records each mail without a word. To see what came in, open Activity.',
+    for: ['Nothing new on screen'], against: ['No feedback after a big mail run', 'Need to open the window to check'],
+    how: '' },
+  { v: 'b', k: 'B', rec: true, name: 'Corner toast',
+    what: 'A small card at the top centre of the screen: the net gold in large type, then one line per kind. Shows once per collect burst, fades after 8 s.',
+    for: ['One glance gives the whole run', 'Out of the way of the mailbox and bags', 'Click goes to the detail (Activity, mail)'],
+    against: ['One more popup (a setting turns it off)', 'Gone after 8 s unless you hover it'],
+    how: '<b>How:</b> one Stone-skinned frame on the top-centre anchor (below the zone text). Totals come from the records Mail.lua and OtherGold.lua already write for the taken mails, summed per visit. It shows 1.5 s after the last take hook (TakeInboxMoney / TakeInboxItem / AutoLootMailItem), or at MAIL_CLOSED if takes are still pending. Settings: "Summary after collecting mail" on/off.' },
+  { v: 'c', k: 'C', name: 'Docked to the mailbox',
+    what: 'A panel on the right edge of the mailbox that counts up live while you collect, and goes when the mailbox closes.',
+    for: ['Live while a mass opener runs', 'No timer, no popup'],
+    against: ['Mass openers and mailbox skins move or replace the frame', 'Gone the moment you close the mailbox', 'Takes room next to the mailbox, where the send/open-all addons put their stuff'],
+    how: '<b>How:</b> a frame anchored TOPLEFT to MailFrame TOPRIGHT, shown on MAIL_SHOW, updated on each take, hidden on MAIL_CLOSED.' },
+  { v: 'd', k: 'D', name: 'One-line banner',
+    what: 'A slim line at the top centre: "Mail +4,320g · 7 sold · 2 won · 3 back". Click opens it into the same rows as B.',
+    for: ['Smallest footprint', 'The detail is one click away'],
+    against: ['The line cuts off on big runs', 'Two steps to see what sold'],
+    how: '<b>How:</b> as B, half the height; the rows open below the line on click.' },
+];
+const grid = document.getElementById('grid'), scn = document.getElementById('scn');
+scn.innerHTML = Object.entries(SCENARIOS).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('');
+let apis = [];
+function build() {
+  grid.textContent = '';
+  apis = V.map(o => {
+    const c = document.createElement('section');
+    c.className = 'card';
+    c.innerHTML = `<h2><span class="k ${o.today ? 'today' : ''}">${o.k}</span>${o.name}${o.rec ? '<span class="rec">(recommended)</span>' : ''}</h2>
+      <p class="what">${o.what}</p><div class="scene"></div>
+      <div class="fa"><div class="for"><b>For</b><ul>${o.for.map(x => `<li>${x}</li>`).join('')}</ul></div><div class="against"><b>Against</b><ul>${o.against.map(x => `<li>${x}</li>`).join('')}</ul></div></div>
+      ${o.how ? `<p class="how">${o.how}</p>` : ''}`;
+    grid.appendChild(c);
+    return mount(c, o.v, scn.value);
+  });
+}
+scn.onchange = build;
+document.getElementById('reset').onclick = build;
+document.getElementById('all').onclick = () => apis.forEach(a => a.openAll());
+build();
+</script>
+</body>
+</html>
