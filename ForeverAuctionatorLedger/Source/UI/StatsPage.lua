@@ -387,13 +387,14 @@ function UI.CreateStatsPage(parent, ctx)
   local mleft = CreateFrame("Frame", nil, money)
   mleft:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -top)
   mleft:SetPoint("TOPRIGHT", money, "TOP", -10, -top)
-  mleft:SetHeight(5 * WROW + 3 * ROW + 8)
+  local NSTEP = 6 -- Stats.Waterfall steps
+  mleft:SetHeight(NSTEP * WROW + 3 * ROW + 8)
   local mright = CreateFrame("Frame", nil, money)
   mright:SetPoint("TOPLEFT", money, "TOP", 10, -top)
   mright:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -top)
-  mright:SetHeight(6 * ROW)
+  mright:SetHeight(7 * ROW)
   local wrows = {}
-  for i = 1, 5 do
+  for i = 1, NSTEP do
     local r = CreateFrame("Frame", nil, mleft)
     r:SetHeight(WROW)
     r:SetPoint("TOPLEFT", mleft, "TOPLEFT", 0, -((i - 1) * WROW))
@@ -412,9 +413,9 @@ function UI.CreateStatsPage(parent, ctx)
   end
   local mrows = kvRows(mright, { { key = "gross", label = "Gross sales" }, { key = "cut", label = "AH cut paid" },
     { key = "paid", label = "Deposits paid on posts" }, { key = "back", label = "Deposits refunded on sales" },
-    { key = "lost", label = "Deposits lost" }, { key = "spent", label = "Purchases spent" } }, 0)
+    { key = "lost", label = "Deposits lost" }, { key = "fees", label = "Cancel fees" }, { key = "spent", label = "Purchases spent" } }, 0)
   local drows = kvRows(mleft, { { key = "days", label = "Active days" }, { key = "avg", label = "Average net per active day" },
-    { key = "bw", label = "Best / worst day" } }, 5 * WROW + 8)
+    { key = "bw", label = "Best / worst day" } }, NSTEP * WROW + 8)
 
   function money.Refresh(st)
     local db, range, char, now, extra = A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra()
@@ -461,6 +462,7 @@ function UI.CreateStatsPage(parent, ctx)
     mrows.paid.value:SetText(out(m.depositPaid))
     mrows.back.value:SetText(inn(m.depositBack))
     mrows.lost.value:SetText(out(m.depositLost))
+    mrows.fees.value:SetText(out(m.cancelFees or 0))
     mrows.spent.value:SetText(out(m.spent))
     drows.days.value:SetText(tostring(m.activeDays))
     drows.avg.value:SetText(m.avgNetPerDay and S.Signed(m.avgNetPerDay) or dash())
@@ -646,7 +648,8 @@ function UI.CreateStatsPage(parent, ctx)
       big and (tint(big.date .. "  ", "muted") .. inn(big.gross)))
     local ms, mp = R.mostSold, R.mostProfitable
     setRecord(rrows.sold, ms, ms and S.ItemName(ms.name, ms.itemID, ms.link), ms and plural(ms.qty, "unit", "units"))
-    setRecord(rrows.profit, mp, mp and S.ItemName(mp.name, mp.itemID, mp.link), mp and S.Signed(mp.net))
+    setRecord(rrows.profit, mp, mp and S.ItemName(mp.name, mp.itemID, mp.link), mp and (S.Signed(mp.value)
+      .. (mp.basis == "net" and tint("  net, no cost known", "muted") or mp.estimated and tint("  estimated", "muted") or "")))
     setRecord(rrows.busy, nil, R.busiestDay and R.busiestDay.date, R.busiestDay and plural(R.busiestDay.events, "event", "events"))
     setRecord(rrows.streak, nil, R.streak > 0 and plural(R.streak, "day", "days") or nil,
       R.streakEnd and tint("ending " .. R.streakEnd, "muted"))

@@ -316,25 +316,48 @@ local function craftsOf(list)
   return by
 end
 
--- Average reagent cost, at market, of one unit of itemID over every recorded craft of it (copper), or nil when
--- there is no craft or a craft has a reagent without a price. Feeds the "crafted" cost basis (Cost.FromCrafts).
--- priceFn(itemID) -> copper or nil (default Sessions.DefaultPrice).
+-- What the reagents of one craft cost when it was made (copper, the record's `cost`): each reagent at its cost
+-- basis (Cost.Basis: what you paid, your crafts of it, Mastercraft), else at its price then (priceFn, default
+-- Sessions.DefaultPrice). nil when a reagent has neither, or without reagents.
+function Crafts.CostAtCraft(reagents, db, priceFn)
+  if not (reagents and reagents[1]) then return nil end
+  priceFn = priceFn or Sessions.DefaultPrice
+  local total = 0
+  for _, e in ipairs(reagents or {}) do
+    local p = A.Cost and db and A.Cost.Basis(db, { itemID = e[1] })
+    if not p then
+      local ok, v = pcall(priceFn, e[1])
+      p = ok and type(v) == "number" and v or nil
+    end
+    if not p then return nil end
+    total = total + p * e[2]
+  end
+  return math.floor(total + 0.5)
+end
+
+-- Average reagent cost of one unit of itemID over every recorded craft of it (copper), or nil when there is no
+-- craft or a craft has neither a recorded cost nor a price for every reagent. A craft's recorded `cost`
+-- (CostAtCraft, stored when it was made) is used as is; crafts recorded without one are priced at today's
+-- market (priceFn, default Sessions.DefaultPrice). Second result: true when any craft was priced that way
+-- (an estimate). Feeds the "crafted" cost basis (Cost.FromCrafts).
 function Crafts.CostOf(itemID, db, priceFn)
   db = db or A.DB.Get()
   priceFn = priceFn or Sessions.DefaultPrice
-  local total, units = 0, 0
+  local total, units, estimated = 0, 0, false
   for _, c in ipairs(craftsOf((db and db.crafts) or {})[itemID] or {}) do
-    if (c.qty or 0) > 0 and #(c.reagents or {}) > 0 then
+    if (c.qty or 0) > 0 and type(c.cost) == "number" then
+      total, units = total + c.cost, units + c.qty
+    elseif (c.qty or 0) > 0 and #(c.reagents or {}) > 0 then
       local cost, known = 0, true
       for _, e in ipairs(c.reagents) do
         local ok, p = pcall(priceFn, e[1])
         if ok and type(p) == "number" then cost = cost + p * e[2] else known = false; break end
       end
-      if known then total, units = total + cost, units + c.qty end
+      if known then total, units, estimated = total + cost, units + c.qty, true end
     end
   end
   if units == 0 then return nil end
-  return total / units
+  return total / units, estimated
 end
 
 -- ## Own auctions ----------------------------------------------------------------------------

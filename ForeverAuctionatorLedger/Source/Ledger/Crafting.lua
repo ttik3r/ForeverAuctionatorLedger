@@ -201,7 +201,7 @@ end
 --   missing  = { itemID, ... }                                 reagents with no price
 --   cost     = total material cost of one craft, nil when any reagent has no price
 --   outQty, unitSell, sellSource                               product units per craft, price per unit (nil = none)
---   gross = unitSell x outQty, cutRatio, cutAmt = gross - net, net = floor(gross x (1 - cutRatio))
+--   gross = unitSell x outQty, cutRatio, cutAmt = gross - net, net = gross - floor(gross x cutRatio) (Market.AfterCut)
 --   deposit = deposit per unit x outQty (nil when unknown)
 --   profit = net - cost, margin = profit / cost            nil with the reason in `reason` ("no price for 2
 --                                                          materials", "no sale price") when a price is missing
@@ -230,7 +230,7 @@ function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
   if out then
     R.unitSell, R.sellSource = out, src
     R.gross = out * recipe.q
-    R.net = math.floor(R.gross * (1 - cutRatio))
+    R.net = A.Market.AfterCut(R.gross, nil, cutRatio)
     R.cutAmt = R.gross - R.net
     R.sources[src] = true
     local dep = opts.depositOf and opts.depositOf(recipe.o)
