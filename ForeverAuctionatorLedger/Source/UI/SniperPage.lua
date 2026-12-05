@@ -134,9 +134,16 @@ function UI.CreateSniperPage(parent, ctx)
   function page:SetInfo(text, short)
     text = text or ""
     self.infoFull = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-    info:SetText(short or oneLine(text))
-    help:SetShown(text ~= "" and (short ~= nil or oneLine(text) ~= text or info:GetStringWidth() > (info:GetWidth() or 0)))
+    local line = short or oneLine(text)
+    info:SetText(line)
     self:ArrangeBar()
+    -- one line: the last sentences go until it fits (the (?) holds them all)
+    local cut = false
+    while info:GetUnboundedStringWidth() > (info:GetWidth() or 0) and line:find("%.%s+[^.]-%.$") do
+      line, cut = line:gsub("%s+[^.]-%.$", ""), true
+      info:SetText(line)
+    end
+    help:SetShown(text ~= "" and (cut or short ~= nil or oneLine(text) ~= text))
   end
   bar:SetScript("OnSizeChanged", function() page:ArrangeBar() end)
   S.OnRelayout(function() page:ArrangeBar() end)

@@ -211,6 +211,7 @@ function UI.BuildPhases(page, ctx, section, H)
     local marker = ms[idx]
     cycle:SetText("Compare around: " .. P.Short(marker))
     cmpNote:SetText(marker.t > now and "Not started yet: the after side fills from that day." or "")
+    if cmpNote:GetUnboundedStringWidth() > (cmpNote:GetWidth() or 0) then cmpNote:SetText("Not started yet") end
     -- compare rows for the watched items
     local list = M.Watchlist(st, db, now)
     local rows = {}

@@ -93,7 +93,8 @@ end
 local function tooltipName(fs, names)
   local text = plain(fs._text):match("^%s*(.-)%s*$")
   local noQty = text:gsub("%s*\195\151%s*[%d,]+$", "")
-  if not (names[text] or names[noQty]) then return false end
+  local base = noQty:gsub(" %(ilvl %d+%)$", ""):gsub(" %(variant %d+%)$", "") -- Market.DisplayName's gear suffix
+  if not (names[text] or names[noQty] or names[base]) then return false end
   local f = fs._parent
   for _ = 1, 3 do
     if not f then break end
@@ -106,12 +107,16 @@ end
 local function namesFromData(PG)
   local names, seen = {}, {}
   for _, it in pairs(PG.data.byId or {}) do names[it.name] = true end
+  for _, it in pairs(PG.itemNames or {}) do names[it.name] = true end -- the items a real save names
   local function walk(data)
     if type(data) ~= "table" or seen[data] then return end
     seen[data] = true
     for k, v in pairs(data) do
-      if type(k) == "string" and k:find("%u") then names[k] = true end
-      if type(v) == "string" and v:find("%u") then names[plain(v)] = true else walk(v) end
+      if type(k) == "string" and k:find("%u") then names[k] = true; names[k:match("^[^-]+") or k] = true end
+      if type(v) == "string" and v:find("%u") then
+        names[plain(v)] = true
+        names[plain(v):match("^[^-]+") or plain(v)] = true -- a character shown without its realm
+      else walk(v) end
     end
   end
   walk(AHLEDGER_DB)
@@ -164,6 +169,8 @@ function Scan.findings(PG, roots, names, private)
         return s and plain(s):sub(1, 70) or ""
       end
       label = caption(first) .. (second and (" / " .. caption(second)) or "") .. (note or "")
+    else
+      label = note -- sizes only: no drawn text
     end
     out[#out + 1] = { kind, a, b, label = label }
   end
@@ -306,7 +313,12 @@ function Scan.collector(known, private)
       table.sort(parts)
       say(string.format("  %s: %d (%s)", page, #pages[page], table.concat(parts, ", ")))
       if listKeys then
-        for _, e in ipairs(pages[page]) do say(string.format("    %s %s%s", e[2], e[3], e[4] ~= "" and (" / " .. e[4]) or "")) end
+        for _, e in ipairs(pages[page]) do
+          local cells = {}
+          for cell in pairs(e.cells) do cells[#cells + 1] = cell end
+          table.sort(cells)
+          say(string.format("    %s %s%s%s  @ %s", e[2], e[3], e[4] ~= "" and (" / " .. e[4]) or "", e.label or "", table.concat(cells, " ")))
+        end
       end
     end
   end
@@ -314,7 +326,7 @@ function Scan.collector(known, private)
   -- Writes the findings as the allowlist file (tests/layout_known.lua); AHL-169 deletes entries as it fixes them.
   function c:write(path)
     local out = {
-      "-- Layout findings of the generated-data sweep that the UI still has (AHL-169 fixes them).",
+      "-- Layout findings of the generated-data sweep that are allowed (AHL-169 emptied this list: fix a finding, do not list it).",
       "-- A row is { kind, widget path, second widget path, cells, ticket }, grouped by page. Paths are the named",
       "-- ancestors down to the widget, so they hold no item or character names. A cell is skin/window size/text size.",
       "-- A finding that is not listed fails the run, and so does a listed cell that no longer shows it.",

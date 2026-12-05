@@ -364,6 +364,7 @@ local function build(dir)
     return { base = p, gear = false, link = itemLink(items[id], id) }
   end
   m.itemInfo = function(id) return items[id] end -- { id, name, quality }: the items the saves name
+  m.itemNames = items
   local nItems, nShops = 0, 0
   for _ in pairs(items) do nItems = nItems + 1 end
   for _ in pairs(m.shoppingLists) do nShops = nShops + 1 end
@@ -395,6 +396,7 @@ local function install(m)
   local cfg = m.cfg
   D.shoppingLists = m.shoppingLists
   D.installAH(m.itemOf)
+  PG.itemNames = m.itemNames -- by id: tests/layout_scan.lua lists them as names a row may abbreviate
   PG.itemInfo = m.itemInfo -- the AH mock and item tooltips (wow/) read item info through it
   D.scanCount = 0
   D.afterLogin = nil -- the generated data's "played 3.5 hours" fix-up; a real save has its own sessions

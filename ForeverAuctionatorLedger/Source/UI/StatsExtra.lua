@@ -79,6 +79,14 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     b.sub:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 6, 5)
     b.sub:SetPoint("RIGHT", b, "RIGHT", -2, 0)
     if onClick then b:SetScript("OnClick", onClick) end
+    -- the sub line: the whole text, or its short form when the whole one is wider than the cell
+    function b:SetSub(text, short)
+      self._sub, self._short = text or "", short
+      self.sub:SetText(self._sub)
+      if short and (self:GetWidth() or 0) > 0 and self.sub:GetUnboundedStringWidth() > self:GetWidth() - 8 then
+        self.sub:SetText(short)
+      end
+    end
     return b
   end
 
@@ -94,6 +102,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         c:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * (cw + GAP), 0)
         c:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", (i - 1) * (cw + GAP), 0)
         c:SetWidth(cw)
+        if c.SetSub then c:SetSub(c._sub, c._short) end
       end
     end
     row:SetScript("OnSizeChanged", go)
@@ -120,7 +129,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     end
   end
 
-  -- cell: { label, target section, fn(o) -> value, sub, tip(o) -> title, lines }
+  -- cell: { label, target section, fn(o) -> value, sub, short sub; tip(o) -> title, lines }
   local rowsDef = {
     { title = "Money", cells = {
       { "Net", "money", function(o) return S.Signed(o.net), plural(o.activeDays, "active day", "active days") end },
@@ -141,7 +150,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
           return o.saleRate and tint(pctText(o.saleRate), rateColor(o.saleRate)) or dash(), plural(o.posts, "post", "posts")
         end },
       { "Time to sell", "tts", function(o)
-          return duration(o.avgTimeToSell), o.medianTimeToSell and ("median " .. duration(o.medianTimeToSell) .. cov(o)) or nil
+          local median = o.medianTimeToSell and ("median " .. duration(o.medianTimeToSell))
+          return duration(o.avgTimeToSell), median and (median .. cov(o)) or nil, median
         end, function(o)
           return "Time to sell", { "Average " .. duration(o.avgTimeToSell), "Median " .. duration(o.medianTimeToSell),
             o.timeCoverage and ("Known for " .. pctText(o.timeCoverage) .. " of sales (sales matched to a recorded posting)") or "No sale with a known post time" }
@@ -154,7 +164,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
           return o.expiredCount .. " / " .. o.cancelledCount, plural(o.expiredQty + o.cancelledQty, "unit", "units") .. " lost"
         end },
       { "Relists / sale", "tts", function(o)
-          return o.avgRelists and string.format("%.2f", o.avgRelists) or dash(), "before a sale" .. cov(o)
+          return o.avgRelists and string.format("%.2f", o.avgRelists) or dash(), "before a sale" .. cov(o), "before a sale"
         end },
       { "On the AH now", "listings", function(o)
           local a = o.activeListings
@@ -253,9 +263,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     local o = overview(st)
     page.overview = o
     for _, cell in ipairs(ov.cells) do
-      local value, sub = cell.def[3](o, st)
+      local value, sub, short = cell.def[3](o, st)
       cell.value:SetText(value or dash())
-      cell.sub:SetText(sub or "")
+      cell:SetSub(sub, short)
     end
   end
 

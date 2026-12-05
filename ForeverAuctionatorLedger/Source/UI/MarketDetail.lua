@@ -45,6 +45,7 @@ function UI.CreateMarketDetail(parent, mv)
   -- Market value line: 14-day median of daily closes, volatility and typical daily volume.
   local valueFS = S.Text(head, S.FONT_SMALL, "LEFT")
   valueFS:SetJustifyH("LEFT")
+  valueFS:SetWordWrap(true) -- a narrow pane or a big text size wraps it; layoutHead makes the header as tall as it is
   -- Range stats on the bottom line of the header: High, Low, Avg supply, Sold/day.
   local statFS = S.Text(head, S.FONT_SMALL, "LEFT")
   statFS:SetJustifyH("LEFT")
@@ -70,7 +71,7 @@ function UI.CreateMarketDetail(parent, mv)
     y = y + lineH("big")
     valueFS:ClearAllPoints()
     valueFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -y); valueFS:SetPoint("RIGHT", head, "RIGHT", -10, 0)
-    y = y + lineH("small")
+    y = y + math.max(lineH("small"), math.ceil(valueFS:GetStringHeight() or 0) + 4)
     statFS:ClearAllPoints()
     statFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -y); statFS:SetPoint("RIGHT", head, "RIGHT", -10, 0)
     head:SetHeight(math.max(96, y + lineH("small") + 6))
@@ -413,6 +414,7 @@ function UI.CreateMarketDetail(parent, mv)
       changeFS:SetText("")
     end
     valueFS:SetText(valueText(M.ValueOf(sel, now, db), M.VALUE_MIN_DAYS))
+    layoutHead()
     local R = M.RangeStats(points, startT, now)
     local function stat(label, v) return S.Color(label, "muted") .. " " .. (v or S.Color("-", "dim")) end
     statFS:SetText(S.Color(UI.ShortRangeName(range()) .. ":", "gold") .. "   " .. table.concat({
