@@ -158,7 +158,7 @@ function UI.CreateLedgerView(parent, opts)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Goblinomics")
-    GameTooltip:AddLine("On: opens the trading workspace on the Ledger page, with the tools and pages that are on in Settings > Modules in one row, and adds price advice and the tool tabs in the Auction House panel. Switching keeps the page you are on; a Goblinomics-only page goes to the Ledger. Off: the ledger pages on their own. Your records are the same either way. Click to switch. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Goblinomics adds trading tools to the window and adds tool tabs and price advice to the Auction House panel. Switching modes keeps your page; turning Goblinomics off on a trading tool takes you to Ledger. Your records are the same in both modes. Click to switch, or use /ahl pro on|off.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   gob:SetScript("OnLeave", function(self)
