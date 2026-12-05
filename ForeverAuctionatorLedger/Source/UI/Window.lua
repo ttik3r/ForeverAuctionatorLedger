@@ -374,6 +374,11 @@ end
 function UI.ResetWindow()
   local s = UI.Settings()
   s.window, s.windowSize = nil, nil
+  UI.ApplyWindow()
+end
+
+-- Window size and position from the settings (after Reset to defaults or a profile switch).
+function UI.ApplyWindow()
   if window then layout(window); restorePosition(window) end
 end
 

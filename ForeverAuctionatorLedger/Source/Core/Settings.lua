@@ -25,6 +25,8 @@ SE.SECTIONS = {
     desc = "Skin, window scale and text size." },
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
     desc = "What opens first, the time range, gold goal and how gold is counted." },
+  { key = "profiles", label = "Profiles", icon = "Interface\\Icons\\INV_Misc_GroupLooking",
+    desc = "Named sets of settings. Records and prices are shared." },
   { key = "modules", label = "Modules", icon = "Interface\\Icons\\INV_Misc_Rune_01",
     desc = "Turn pages, Goblinomics tools and the add-ons around the game on or off." },
   { key = "alerts", label = "Alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
@@ -292,6 +294,52 @@ if StaticPopupDialogs then
       A.Data.Changed()
       A.Print("settings reset to defaults")
       A.Profiles.CheckSetup()
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- Profiles (Core/Profiles.lua). New: data = "blank" | "copy"; the new profile becomes the active one.
+  local function boxText(self)
+    local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
+    return box and box:GetText() or ""
+  end
+  StaticPopupDialogs["AHLEDGER_NEW_PROFILE"] = {
+    text = "Name of the new profile:",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = true,
+    OnAccept = function(self, data)
+      local name = boxText(self)
+      local ok, why = A.Profiles.Create(name, data == "copy" and "copy" or "blank")
+      if not ok then A.Print(why); return end
+      if A.UI and A.UI.SwitchProfile then A.UI.SwitchProfile(name) else A.Profiles.Switch(name) end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- data = the old name.
+  StaticPopupDialogs["AHLEDGER_RENAME_PROFILE"] = {
+    text = "New name for the profile %s:",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = true,
+    OnAccept = function(self, data)
+      local ok, why = A.Profiles.Rename(data, boxText(self))
+      if not ok then A.Print(why); return end
+      A.Data.Changed()
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- data = the profile name.
+  StaticPopupDialogs["AHLEDGER_DELETE_PROFILE"] = {
+    text = "Delete the profile %s? Its settings are lost. Records and prices stay.",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    OnAccept = function(_, data)
+      local ok, why = A.Profiles.Delete(data)
+      if not ok then A.Print(why); return end
+      A.Data.Changed()
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
