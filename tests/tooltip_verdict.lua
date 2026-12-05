@@ -23,39 +23,48 @@ return function(A, eq, fresh, NOW)
   eq(math.abs(r.lossExpected - 100) < 1e-6, true, "loss 1000 x 0.1"); eq(r.margin, 44900, "margin AH wins"); eq(r.best, "ah", "AH wins")
   eq(V.Compute({ market = 100000, vendor = 50000, deposit = 0, chance = 1 }).lossExpected, 0, "zero deposit")
   eq(V.Compute({ market = 100000, vendor = 50000, cut = 0.15, deposit = 0, chance = 1 }).options.ah.net, 85000, "custom cut")
-  eq(T.VerdictText(V.Compute({ chance = 0.5, market = nil, vendor = 5 })), nil, "no market: nothing to compare, no line")
-  eq(T.VerdictText(V.Compute({ chance = 0.5, market = 5 })), nil, "no vendor: nothing to compare, no line")
+  eq(T.RunnerUpText(V.Compute({ chance = 0.5, market = nil, vendor = 5 })), nil, "no market: nothing to compare, no line")
+  eq(T.RunnerUpText(V.Compute({ chance = 0.5, market = 5 })), nil, "no vendor: nothing to compare, no line")
 
-  -- ## Text
-  local up = T.VerdictText({ best = "ah", runner = "vendor", margin = 1200 })
-  eq(up:find("over vendor", 1, true) ~= nil and up:find("+12", 1, true) ~= nil, true, "AH text: " .. up)
-  local dn = T.VerdictText({ best = "vendor", runner = "ah", margin = 300 })
-  eq(dn:find("Vendor it", 1, true) ~= nil and dn:find("-3", 1, true) ~= nil
-    and dn:find("after cut and deposit risk", 1, true) ~= nil, true, "vendor text: " .. dn)
-  eq(T.VerdictText(nil), nil, "no verdict, no line")
+  -- ## Text: the runner-up and the margin, no chance (the sell chance line has it)
+  local up = T.RunnerUpText({ best = "ah", runner = "de", runnerNet = 4400, margin = 12610 })
+  eq(up:find("AH", 1, true) ~= nil and up:find("beats", 1, true) ~= nil and up:find("disenchant " .. A.Util.CoinsShort(4400), 1, true) ~= nil
+    and up:find("by", 1, true) ~= nil and up:find(A.Util.CoinsShort(12610), 1, true) ~= nil, true, "AH beats disenchant: " .. up)
+  eq(up:find("sells", 1, true), nil, "no chance in the runner-up line")
+  local dn = T.RunnerUpText({ best = "vendor", runner = "ah", runnerNet = 700, margin = 300 })
+  eq(dn:find("Vendor", 1, true) ~= nil and dn:find(" AH " .. A.Util.CoinsShort(700), 1, true) ~= nil and dn:find(A.Util.CoinsShort(300), 1, true) ~= nil, true, "vendor text: " .. dn)
+  eq(T.RunnerUpText(nil), nil, "no verdict, no line")
   eq(T.VerdictWord({ best = "vendor", runner = "ah", margin = 300 }):find("VENDOR", 1, true) ~= nil, true, "header word vendor")
   eq(T.VerdictWord({ best = "de", runner = "ah", margin = 300 }):find("DISENCHANT", 1, true) ~= nil, true, "header word DE")
   eq(T.VerdictWord({ best = "ah", net = 5 }), nil, "no runner-up, no header word")
 
-  -- ## Tooltip line: option, default Shift, shown with Shift
+  -- ## Tooltip lines: verdict Always on the header, the runner-up on its own Shift line
   local def = T.Defaults()
-  eq(def.lines.verdict, "shift", "verdict default Shift"); eq(def.verdictAt, "header", "verdict on the header by default")
+  eq(def.lines.verdict, "always", "verdict default Always"); eq(def.lines.runnerUp, "shift", "runner-up default Shift")
+  eq(def.verdictAt, "header", "verdict on the header by default")
   eq(T.Config({ tooltip = { verdictAt = "bogus" } }).verdictAt, "header", "config repairs verdict placement")
   local cfg = T.Config({})
-  local S = { verdict = { best = "ah", runner = "vendor", margin = 1200 }, soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }
-  local function has(lines) for _, l in ipairs(lines) do if l.key == "verdict" then return true end end return false end
-  eq(T.BuildLines(S, nil, cfg, false, NOW).header, nil, "header: hidden without Shift")
-  local hl = T.BuildLines(S, nil, cfg, true, NOW)
-  eq(hl.header and hl.header.text:find("AH", 1, true) ~= nil, true, "header: shown with Shift"); eq(has(hl), false, "header: no own line")
+  local S = { verdict = { best = "ah", runner = "vendor", runnerNet = 100, margin = 1200 }, soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }
+  local function has(lines, key) for _, l in ipairs(lines) do if l.key == key then return true end end return false end
+  local hl = T.BuildLines(S, nil, cfg, false, NOW)
+  eq(hl.header and hl.header.text:find("AH", 1, true) ~= nil, true, "header: shown without Shift (Always)")
+  eq(has(hl, "verdict"), false, "header: no own line"); eq(has(hl, "runnerUp"), false, "runner-up waits for Shift")
+  eq(has(hl, "hint"), true, "Hold Shift for more shows: the runner-up is hidden")
+  hl = T.BuildLines(S, nil, cfg, true, NOW)
+  eq(has(hl, "runnerUp"), true, "runner-up shown with Shift"); eq(has(hl, "hint"), false, "no hint with Shift")
   local added = {}
   local tip = { AddLine = function(_, l) added[#added + 1] = l end, AddDoubleLine = function(_, l, r) added[#added + 1] = l .. "|" .. r end }
-  eq(T.AddBlock(tip, S, nil, cfg, true, NOW), true, "header-only block is added")
-  eq(#added == 1 and added[1]:find("Ledger", 1, true) ~= nil and added[1]:find("AH", 1, true) ~= nil, true, "Ledger and verdict share the line")
+  eq(T.AddBlock(tip, S, nil, cfg, true, NOW), true, "block is added")
+  eq(added[1]:find("Ledger", 1, true) ~= nil and added[1]:find("AH", 1, true) ~= nil and added[1]:find("beats", 1, true) == nil, true,
+    "header is only Ledger and the verdict word")
+  eq(added[2]:find("beats", 1, true) ~= nil, true, "the runner-up is the line below the header")
   cfg.verdictAt = "line"
-  eq(has(T.BuildLines(S, nil, cfg, false, NOW)), false, "line: hidden without Shift")
-  eq(has(T.BuildLines(S, nil, cfg, true, NOW)), true, "line: shown with Shift")
+  eq(has(T.BuildLines(S, nil, cfg, false, NOW), "verdict"), true, "line: shown without Shift (Always)")
+  cfg.lines.verdict = "shift"
+  eq(has(T.BuildLines(S, nil, cfg, false, NOW), "verdict"), false, "line: Shift hides it without Shift")
+  eq(has(T.BuildLines(S, nil, cfg, true, NOW), "verdict"), true, "line: Shift shows it with Shift")
   cfg.lines.verdict = "off"
-  eq(has(T.BuildLines(S, nil, cfg, true, NOW)), false, "off hides it")
+  eq(has(T.BuildLines(S, nil, cfg, true, NOW), "verdict"), false, "off hides it")
   cfg.verdictAt = "header"
   eq(T.BuildLines(S, nil, cfg, true, NOW).header, nil, "off hides the header word")
 
@@ -96,4 +105,35 @@ return function(A, eq, fresh, NOW)
   eq(v and v.margin, 95000 - math.floor(6000 * (1 - c) + 0.5) - 50000, "end-to-end margin (deposit 500 at 2 h, x12 at 24 h)")
   eq(v and v.best, "ah", "end-to-end AH wins")
   eq(SA.Evaluate({ itemID = 5, name = "x" }, SA.Context(db, NOW, "faction")), nil, "no vendor or market price, no verdict")
+
+  -- ## The hook: every line follows its own mode under both global modes (no block-wide Shift gate)
+  fresh()
+  local db2 = A.DB.Get()
+  db2.sales[1] = { id = 1, t = NOW - 100, qty = 2, gross = 200, cut = 10, itemID = 100, itemName = "Foo", char = "A-R" }
+  local function shown(shiftHeld)
+    IsShiftKeyDown = function() return shiftHeld end
+    local texts = {}
+    local tt = { GetItem = function() return "Foo", "|cffffffff|Hitem:100::::::::70:::::|h[Foo]|h|r" end, Show = function() end,
+      AddLine = function(_, l) texts[#texts + 1] = l end, AddDoubleLine = function(_, l, r) texts[#texts + 1] = l .. "|" .. r end }
+    T.Process(tt, nil)
+    return table.concat(texts, "\n")
+  end
+  for _, pro in ipairs({ false, true }) do
+    A.Mode.Set(pro)
+    A.ItemStats.Invalidate()
+    local c2 = T.Config()
+    c2.show = "shift" -- the old block-wide switch is ignored
+    c2.lines.sold = "always"
+    local plain = shown(false)
+    eq(plain:find("Sold", 1, true) ~= nil and plain:find("Sell chance", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": Always shows without Shift")
+    eq(plain:find("Hold Shift for more", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": the hint shows while Shift lines are hidden")
+    eq(plain:find("Trend", 1, true), nil, "pro=" .. tostring(pro) .. ": Shift lines wait")
+    c2.lines.sold = "off"
+    eq(shown(true):find("Sold", 1, true), nil, "pro=" .. tostring(pro) .. ": Off stays off with Shift")
+    c2.lines.sold = "shift"
+    eq(shown(false):find("Sold", 1, true), nil, "pro=" .. tostring(pro) .. ": Shift line hidden without Shift")
+    eq(shown(true):find("Sold", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": Shift line shown with Shift")
+  end
+  A.Mode.Set(false)
+  IsShiftKeyDown = nil
 end

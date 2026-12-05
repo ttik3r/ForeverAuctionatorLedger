@@ -1620,9 +1620,6 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(v.perUnit, math.floor(1000 * 0.12 + 2000 * 0.12), "prospect value per ore"); eq(v.unpriced, 1, "unpriced outputs counted"); eq(v.kind, "prospect", "kind")
     eq(Dx.Value(2770, function() return nil end), nil, "no value without output prices")
     eq(Dx.Value(1, function() return 5 end), nil, "no value for unlisted items")
-    local txt = A.Tooltip.DestroyText({ de = 40000, yield = v })
-    eq(txt:find("Disenchant", 1, true) ~= nil and txt:find("Prospect", 1, true) ~= nil and txt:find("(estimate)", 1, true) ~= nil, true, "destroy text")
-    eq(A.Tooltip.DestroyText({}), nil, "destroy text empty"); eq(A.Tooltip.DestroyText(nil), nil, "destroy text nil")
     -- disenchant through Auctionator's API, guarded
     local H = A.History
     eq(H.DisenchantPrice("|Hitem:5|h[x]|h", 5), nil, "disenchant without Auctionator")
@@ -1791,30 +1788,37 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local Sx, Mx = T.Sample(NOW)
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,hint", "compact lines and hint")
+  local compact = "rate,market,hint"
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), compact, "without Shift: sell chance and market value, then the hint")
+  eq(T.BuildLines(Sx, Mx, c, false, NOW).header.key, "verdict", "without Shift: the verdict is on the header")
   local shiftAll = T.BuildLines(Sx, Mx, c, true, NOW)
-  eq(keys(shiftAll), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy", "shift shows every line")
+  eq(keys(shiftAll), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned", "shift shows every line (no Flips in Ledger mode)")
   eq(shiftAll.header and shiftAll.header.key, "verdict", "verdict on the header line by default")
+  A.Mode.Set(true)
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,flips,postHint,owned", "Goblinomics adds the Flips line")
+  A.Mode.Set(false)
   c.hint = false
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate", "hint setting off")
-  c.hint = true; c.lines.rate = "off"; c.lines.net = "always"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,net,hint", "off and always modes")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,market", "hint setting off")
+  c.hint = true; c.lines.rate = "off"; c.lines.paid = "always"
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "market,paid,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned", "all always, no hint")
   c.verdictAt = "line"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy,verdict", "verdict as its own line")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned,verdict", "verdict as its own line")
   c.verdictAt = "header"
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
   eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 14, true, "shift block within 15 lines with header")
-  eq(#T.BuildLines(none, nil, T.Defaults(), true, NOW), 0, "no data no lines")
-  local line = T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), false, NOW)[1].text
+  local nl = T.BuildLines(none, nil, T.Defaults(), true, NOW)
+  eq(#nl == 1 and nl[1].key == "rate" and nl[1].text:find("(estimate)", 1, true) ~= nil, true, "no data: only the prior sell chance, marked as an estimate")
+  local line
+  for _, l in ipairs(T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text end end
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
   eq(T.Config({}).period, "7d", "config default period")
-  local st = { tooltip = { lines = { net = "bogus" }, period = "weird", trendThreshold = -3 } }
+  local st = { tooltip = { lines = { paid = "bogus" }, period = "weird", trendThreshold = -3 } }
   local cc = T.Config(st)
-  eq(cc.lines.net, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
-  eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.trendVol, "always", "config default always")
+  eq(cc.lines.paid, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
+  eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.rate, "always", "config default always")
   eq(T.Config({ tooltip = { period = "all" } }).period, "all", "config keeps valid period")
   eq(T.Config({}).lastTrades, true, "last trades lines on by default")
   eq(T.Config({ tooltip = { lastTrades = false } }).lastTrades, false, "config keeps last trades off")
