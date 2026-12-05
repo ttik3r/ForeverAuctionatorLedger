@@ -2,8 +2,8 @@
 -- Auction items to Goldbank"; Ledger/MailHelper.lua). A click fills the mail: To: and up to 12 of the route's items;
 -- the player presses Send, then clicks the line again for the rest. Shown only while the mailbox is open on its
 -- Send Mail tab (MH.SendOpen) and the Mail helper module is on; its X hides it until the mailbox is opened again.
--- Drag it anywhere: the spot is saved (settings.mailPanel), Settings > Mail helper puts it back beside the mail
--- frame. Hover a line for its items; the cog opens Settings > Mail helper.
+-- Drag it anywhere: the spot is saved (settings.mailPanel), Settings > Chat & alerts > Mail helper puts it back beside the mail
+-- frame. Hover a line for its items; the cog opens Settings > Chat & alerts > Mail helper.
 local A = AHLedger
 local UI = A.UI
 local MH = A.MailHelper
@@ -150,7 +150,7 @@ function UI.UpdateMailHelper()
   UI.RefreshMailHelper()
 end
 
--- Back beside the mail frame (Settings > Mail helper).
+-- Back beside the mail frame (Settings > Chat & alerts > Mail helper).
 function UI.ResetMailHelperPosition()
   UI.Settings().mailPanel = nil
   if panel then place(panel) end

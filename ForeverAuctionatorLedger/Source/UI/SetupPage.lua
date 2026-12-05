@@ -1,6 +1,6 @@
 -- Setup page (AHL-189): the first-run walk through Mode, Alts, Add-ons, Data and Start (A.Setup holds the logic).
 -- It opens by itself on a profile that has not been set up (A.Profiles.CheckSetup, a few seconds after login, on a
--- new blank profile and after Reset to defaults), and from /ahl setup and Settings > Profiles. While it shows, the
+-- new blank profile and after Reset to defaults), and from /ahl setup and Settings > General > Profiles. While it shows, the
 -- window's nav, cog and gold readout are hidden (UI/LedgerView.lua) and its row of steps sits where the nav was.
 -- Every answer applies at once; closing the window counts as Skip setup.
 local A = AHLedger
@@ -505,7 +505,7 @@ function UI.CreateSetupPage(parent, ctx)
     dataTiles[2]:Set(pt)
     page.dataSwitch = jt.switch or pt.switch
     dataTiles[3]:Set({ name = "TSM Accounting", desc = "Paste a TSM Accounting CSV export. TSM itself is not needed." })
-    dataNote:SetText("Settings > Integrations can undo the last import.")
+    dataNote:SetText("Settings > Data & backups can undo the last import.")
     layoutTiles(dataF, dataTiles, dataNote, dataGo)
   end
 
