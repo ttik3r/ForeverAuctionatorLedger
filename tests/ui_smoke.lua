@@ -5137,6 +5137,14 @@ do
   checkNoErrors("mail toast")
   MS.Reset()
 end
+
+-- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process.
+do
+  local lua = assert(arg and arg[-1], "can't find the Lua interpreter for the layout sweep")
+  local status = os.execute("'" .. lua:gsub("'", "'\\''") .. "' scripts/real_smoke.lua --layout-only")
+  check(status == 0 or status == true, "generated layout sweep failed")
+end
+
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")
