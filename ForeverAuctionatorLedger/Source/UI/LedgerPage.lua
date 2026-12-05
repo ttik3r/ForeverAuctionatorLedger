@@ -546,6 +546,7 @@ function UI.CreateLedgerPage(parent, ctx)
   A.Modules.Subscribe(function() if f:IsVisible() then arrange(); page:RefreshCard() end end) -- the search box, the card's lines
   A.Mode.Subscribe(function() if f:IsVisible() then page:RefreshCard() end end)
   A.SellAdvisor.Subscribe(function() if f:IsVisible() then page:RefreshCard() end end)
+  A.SniperPicks.Subscribe(function() if f:IsVisible() then page:RefreshCard() end end)
 
   -- The card's lines (Goblinomics only), with the tools' own cached rows as sources. The page re-arranges when the
   -- number of lines changed, since what is below moves.
