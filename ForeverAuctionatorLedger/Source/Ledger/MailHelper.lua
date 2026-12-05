@@ -222,9 +222,21 @@ end
 
 local function sendBox() return type(SendMailNameEditBox) == "table" and SendMailNameEditBox or nil end
 
+-- The mailbox is open (MAIL_SHOW until MAIL_CLOSED). Registered at load, before the panel's own handlers, so the
+-- panel sees the flag already cleared on MAIL_CLOSED.
+MH.mailOpen = false
+A.Events.Register("MAIL_SHOW", function() MH.mailOpen = true end)
+A.Events.Register("MAIL_CLOSED", function() MH.mailOpen = false end)
+
+-- Writing a mail right now: the mailbox is open and its Send Mail tab is on screen. IsVisible, not IsShown: closing the
+-- mailbox hides MailFrame and leaves SendMailFrame's own shown flag set. With the mail closed a bag item use would
+-- sell it at a merchant, move it at the bank or use it.
 function MH.SendOpen()
-  local f = type(SendMailFrame) == "table" and SendMailFrame or nil
-  return f ~= nil and f:IsShown() and true or false
+  if not MH.mailOpen then return false end
+  local mf, sf = type(MailFrame) == "table" and MailFrame or nil, type(SendMailFrame) == "table" and SendMailFrame or nil
+  if not (mf and sf and mf:IsVisible() and sf:IsVisible()) then return false end
+  if type(mf.selectedTab) == "number" and mf.selectedTab ~= 2 then return false end -- 1 = Inbox, 2 = Send Mail
+  return true
 end
 
 local function maxAttach()
@@ -303,17 +315,18 @@ function MH.Line(i, scan)
 end
 
 -- Fill the mail for route i: To: becomes its alt (a mail started for someone else gives its attachments back to the
--- bags first), then its unlocked items go into the free attachment slots. Returns the number attached, or nil and why.
-function MH.Fill(i, scan)
+-- bags first), then its unlocked items go into the free attachment slots. Scans the bags itself, so a bag sort since
+-- the panel's last scan cannot point a slot at another item. Returns the number attached, or nil and why.
+function MH.Fill(i)
   local alt = MH.Alt(i)
   if not alt then return nil, "no alt" end
   if not MH.SendOpen() then return nil, "Send Mail is not open" end
   if InCombatLockdown and InCombatLockdown() then return nil, "in combat" end
-  scan = scan or MH.Scan()
   local box = sendBox()
   if not box then return nil, "no Send Mail frame" end
   local use = (C_Container and C_Container.UseContainerItem) or UseContainerItem
   if type(use) ~= "function" then return nil, "no container API" end
+  local scan = MH.Scan()
   local attached = scan.attached
   if not MH.SameName(MH.Recipient(), alt) then
     -- another alt's items stay out of this mail: give them back first, or change nothing

@@ -409,7 +409,8 @@ local function buildSections(add)
       return list
     end
     for i, rt in ipairs(MH.ROUTES) do
-      b:textField(rt.label .. " category word", function() return MH.Word(i) end, function(v) MH.SetWord(i, v) end)
+      b:textField(rt.label .. " category word", function() return MH.Word(i) end,
+        function(v) MH.SetWord(i, v); UI.RefreshMailHelper() end)
       b:dropdown(rt.label .. " items go to", alts, function() return MH.Alt(i) or "" end,
         function(v) MH.SetAlt(i, v); UI.RefreshMailHelper() end)
     end

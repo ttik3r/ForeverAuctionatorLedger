@@ -4943,6 +4943,7 @@ do
   end
   check(inside(d.edit:GetParent()), "bug report text box is outside the dialog")
   Sk.ApplyTextSize(0)
+  if d then d:Hide() end
 end
 -- A list's empty-state message wraps inside the list (AHL-107): a long one never runs past its edges
 do
@@ -5000,8 +5001,10 @@ do
   local sf = CreateFrame("Frame", "SendMailFrame", mf)
   sf:SetAllPoints()
   local box = CreateFrame("EditBox", "SendMailNameEditBox", sf)
-  local savedGet = GetSendMailItem
+  local savedGet, savedUse = GetSendMailItem, C_Container.UseContainerItem
   GetSendMailItem = function() return nil end
+  local uses = 0
+  C_Container.UseContainerItem = function() uses = uses + 1 end
   sf:Hide()
   PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
   check(not (U_.MailHelperFrame() and U_.MailHelperFrame():IsShown()), "Mail helper shown on the Inbox tab")
@@ -5034,15 +5037,24 @@ do
     M.Set("mailhelper", true)
     check(panel:IsShown(), "Mail helper not back with its module on")
     win:Hide() -- the window would cover the panel
+    click(panel.lines[1], "Mail helper AH line"); tickSeconds(0.2)
+    check(uses > 0 and uses <= 12 and box:GetText() == "Goldbank", string.format("the AH line did not fill the mail (%d uses, To: %s)", uses, tostring(box:GetText())))
     click(panel.cog, "Mail helper cog"); tickSeconds(0.3)
     check(win:IsShown() and win.view.page == "settings" and win.view.pages.settings.section == "mail", "the cog does not open Settings > Mail helper")
     check(visibleTexts():find("items go to", 1, true), "Settings > Mail helper rows missing")
     checkNoErrors("mail helper settings")
-    PG.fireEvent("MAIL_CLOSED"); sf:Hide(); mf:Hide(); tickSeconds(0.2)
-    check(not panel:IsShown(), "Mail helper shown after the mailbox closed")
+    -- Blizzard-style close: MAIL_CLOSED hides MailFrame only; SendMailFrame keeps its own shown flag
+    uses = 0
+    win:Hide()
+    PG.fireEvent("MAIL_CLOSED"); mf:Hide(); tickSeconds(0.2)
+    check(sf:IsShown() and not panel:IsShown(), "Mail helper shown after the mailbox closed")
+    local onClick = panel.lines[1]:GetScript("OnClick")
+    if onClick then onClick(panel.lines[1], "LeftButton") end
+    check(MH.Fill(1) == nil and uses == 0, string.format("a closed mailbox still used %d bag items", uses))
+    sf:Hide()
     MH.SetAlt(1, "")
   end
-  GetSendMailItem = savedGet
+  GetSendMailItem, C_Container.UseContainerItem = savedGet, savedUse
   checkNoErrors("mail helper")
 end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")

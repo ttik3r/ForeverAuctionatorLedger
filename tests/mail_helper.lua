@@ -6,6 +6,7 @@ return function(A, eq, fresh, NOW)
   local saved = { C_Container = C_Container, LibStub = LibStub, BAGANATOR_CONFIG = BAGANATOR_CONFIG,
     Baganator = Baganator, Syndicator = Syndicator, Bagnon_Sets = Bagnon_Sets, Evaluate = SA.Evaluate,
     SendMailFrame = SendMailFrame, SendMailNameEditBox = SendMailNameEditBox, GetSendMailItem = GetSendMailItem,
+    MailFrame = MailFrame,
     ClickSendMailItemButton = ClickSendMailItemButton }
 
   local function link(id, name) return "|cff1eff00|Hitem:" .. id .. "::::::::|h[" .. name .. "]|h|r" end
@@ -111,8 +112,11 @@ return function(A, eq, fresh, NOW)
   fresh()
   local attach = {}
   local to = ""
-  local shown = false
-  SendMailFrame = { IsShown = function() return shown end }
+  -- MailFrame holds SendMailFrame: visible = its own flag and the parent's (IsShown is only its own)
+  local mfShown, sfShown = true, false
+  MailFrame = { selectedTab = 1, IsVisible = function() return mfShown end, IsShown = function() return mfShown end }
+  SendMailFrame = { IsVisible = function() return mfShown and sfShown end, IsShown = function() return sfShown end }
+  local function sendTab() sfShown = true; MailFrame.selectedTab = 2 end
   SendMailNameEditBox = { GetText = function() return to end, SetText = function(_, t) to = t end }
   GetSendMailItem = function(k) return attach[k] end
   ClickSendMailItemButton = function(k, clear) if clear then attach[k] = nil end end
@@ -129,9 +133,12 @@ return function(A, eq, fresh, NOW)
   eq(plain(text), "Send 14 AH items to Goldbank", "the send line")
   eq(act, "fill", "a click fills the mail")
   eq(plain((MH.Line(2, s))), "Send 1 Disenchant item to Dustmancer", "one item, no plural")
-  eq(MH.Fill(1, s), nil, "Send Mail closed: nothing is filled")
-  shown = true
-  eq(MH.Fill(1, s), 12, "12 attachments at most")
+  eq(MH.Fill(1), nil, "mailbox not open: nothing is filled")
+  A.Events.Dispatch("MAIL_SHOW")
+  eq(MH.Fill(1), nil, "Inbox tab: nothing is filled")
+  eq(#used, 0, "no bag item used on the Inbox tab")
+  sendTab()
+  eq(MH.Fill(1), 12, "12 attachments at most")
   eq(to, "Goldbank", "To: is the alt")
   for _, k in ipairs(used) do attach[#attach + 1] = "Cloth" end
   s = MH.Scan()
@@ -143,12 +150,11 @@ return function(A, eq, fresh, NOW)
   attach, to, used = {}, "", {}
   s = MH.Scan()
   eq(plain((MH.Line(1, s))), "Send 2 AH items to Goldbank", "the rest after Send")
-  eq(MH.Fill(1, s), 2, "a second click attaches the rest")
+  eq(MH.Fill(1), 2, "a second click attaches the rest")
   -- another alt's line while the mail is filled: the attachments go back first
   for _ = 1, 2 do attach[#attach + 1] = "Cloth" end
   used = {}
-  s = MH.Scan()
-  eq(MH.Fill(2, s), 1, "the Disenchant route attaches its item")
+  eq(MH.Fill(2), 1, "the Disenchant route attaches its item")
   eq(to, "Dustmancer", "To: switches to the other alt")
   eq(#attach, 0, "the other alt's attachments went back to the bags")
   eq(used[1], 3, "the Bracers were attached")
@@ -157,15 +163,31 @@ return function(A, eq, fresh, NOW)
   attach = { "Bracers" }
   to = "Goldbank"
   bag[3].locked = nil
-  local n, why = MH.Fill(2, MH.Scan())
+  local n, why = MH.Fill(2)
   eq(n, nil, "attachments that cannot be taken off: no fill")
   eq(why, "take the attachments off first", "the reason says what to do")
   eq(to, "Goldbank", "To: is left alone")
+  -- the mailbox closes: MailFrame hides, SendMailFrame keeps its own shown flag. Nothing may use a bag item now
+  -- (at a merchant it would sell it).
+  ClickSendMailItemButton = saved.ClickSendMailItemButton or function() end
+  attach, to, used = {}, "", {}
+  mfShown = false
+  A.Events.Dispatch("MAIL_CLOSED")
+  eq(MH.SendOpen(), false, "closed mailbox: Send Mail is not open, though SendMailFrame:IsShown()")
+  eq(MH.Fill(2), nil, "closed mailbox: nothing is filled")
+  eq(#used, 0, "closed mailbox: no bag item used")
+  mfShown = true
+  eq(MH.SendOpen(), false, "frames on screen without MAIL_SHOW: still closed")
+  A.Events.Dispatch("MAIL_SHOW")
+  MailFrame.selectedTab = 1
+  eq(MH.SendOpen(), false, "the Inbox tab selected: not writing a mail")
+  A.Events.Dispatch("MAIL_CLOSED")
   eq(MH.SameName("goldbank-Realm", "Goldbank"), true, "Name-Realm names the alt")
   eq(MH.SameName("Goldbanker", "Goldbank"), false, "a longer name is someone else")
 
   C_Container, LibStub, BAGANATOR_CONFIG, Baganator = saved.C_Container, saved.LibStub, saved.BAGANATOR_CONFIG, saved.Baganator
   Syndicator, Bagnon_Sets, SA.Evaluate = saved.Syndicator, saved.Bagnon_Sets, saved.Evaluate
   SendMailFrame, SendMailNameEditBox, GetSendMailItem = saved.SendMailFrame, saved.SendMailNameEditBox, saved.GetSendMailItem
+  MailFrame = saved.MailFrame
   ClickSendMailItemButton = saved.ClickSendMailItemButton
 end

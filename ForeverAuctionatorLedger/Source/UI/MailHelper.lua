@@ -1,9 +1,9 @@
 -- Mail helper panel (AHL-187): a small frame beside the mailbox's Send Mail tab with one line per route ("Send 14
 -- Auction items to Goldbank"; Ledger/MailHelper.lua). A click fills the mail: To: and up to 12 of the route's items;
--- the player presses Send, then clicks the line again for the rest. Shown only while SendMailFrame is shown (not on
--- the Inbox tab) and the Mail helper module is on; its X hides it until the mailbox is opened again. Drag it anywhere:
--- the spot is saved (settings.mailPanel), Settings > Mail helper puts it back beside the mail frame. Hover a line for
--- its items; the cog opens Settings > Mail helper.
+-- the player presses Send, then clicks the line again for the rest. Shown only while the mailbox is open on its
+-- Send Mail tab (MH.SendOpen) and the Mail helper module is on; its X hides it until the mailbox is opened again.
+-- Drag it anywhere: the spot is saved (settings.mailPanel), Settings > Mail helper puts it back beside the mail
+-- frame. Hover a line for its items; the cog opens Settings > Mail helper.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -114,7 +114,7 @@ local function build()
     local b = S.Button(inset, "", W - 24, LINE_H, function(self)
       if self.action == "alt" then return openSettings() end
       if self.action ~= "fill" then return end
-      local n, why = MH.Fill(self.route, scan)
+      local n, why = MH.Fill(self.route)
       if not n then A.Print("Mail helper: " .. tostring(why) .. ".") end
       UI.RefreshMailHelper()
     end)
@@ -188,6 +188,11 @@ local function hook()
   hooked = true
   sf:HookScript("OnShow", function() UI.UpdateMailHelper() end)
   sf:HookScript("OnHide", function() UI.UpdateMailHelper() end)
+  local mf = mailFrame()
+  if mf then
+    mf:HookScript("OnShow", function() UI.UpdateMailHelper() end)
+    mf:HookScript("OnHide", function() UI.UpdateMailHelper() end)
+  end
   if type(SendMailNameEditBox) == "table" and SendMailNameEditBox.HookScript then
     SendMailNameEditBox:HookScript("OnTextChanged", throttled)
   end
