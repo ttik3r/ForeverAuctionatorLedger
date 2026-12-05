@@ -1,6 +1,6 @@
 -- Mail helper (AHL-187): which bag items go to which alt at the mailbox. A route is a category word and an alt
 -- (settings.mailRoutes[i] = { word, alt }; words default to "Auction" and "Disenchant", no alt until one is picked in
--- Settings > Mail helper). An item goes on a route when the bag addon files it under a category whose name holds the
+-- Settings > Chat & alerts > Mail helper). An item goes on a route when the bag addon files it under a category whose name holds the
 -- word, any case: BetterBags (the category its bag shows for the slot), Baganator (custom categories: items dragged in,
 -- then the category's search through Syndicator) or Bagnon (custom rules with a search; macro rules are never run).
 -- With none of them, the sell verdict picks (route 1 takes the items best posted on the AH, route 2 the ones best
@@ -312,6 +312,17 @@ function MH.Line(i, scan)
   end
   if n == 0 then return string.format("No %s items for %s", word, alt), nil end
   return string.format("Send %d %s item%s to %s", n, word, plural(n), alt), "fill"
+end
+
+-- The short form of MH.Line for the panel's button (the tooltip shows the full line).
+function MH.Label(i, scan)
+  local rt, r = MH.ROUTES[i], scan.routes[i]
+  local word = rt.color .. (scan.source and MH.Word(i) or rt.label) .. "|r"
+  local alt, n = MH.Alt(i), #r.items
+  if not alt then return "Pick " .. word .. " alt" end
+  if r.locked > 0 and MH.SameName(scan.recipient, alt) then return string.format("%d/%d %s attached", r.locked, n, word) end
+  if n == 0 then return "No " .. word .. " items" end
+  return string.format("Send %d %s", n, word)
 end
 
 -- Fill the mail for route i: To: becomes its alt (a mail started for someone else gives its attachments back to the

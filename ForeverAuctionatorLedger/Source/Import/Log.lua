@@ -15,6 +15,7 @@ L.LABEL = { journalator = "Journalator", tsm = "TSM", auctionator = "Auctionator
 -- every id (and imp) it holds.
 function L.Begin(db, source, n, t)
   db.imports = db.imports or {}
+  A.DB.Remigrate(db) -- the imported records get the key repairs at the next login
   local last = db.imports[#db.imports]
   local id = math.max(tonumber(db.nextId) or 1, (last and last.id or 0) + 1)
   db.nextId = id + 1

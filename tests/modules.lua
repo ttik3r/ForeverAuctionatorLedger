@@ -209,9 +209,8 @@ return function(A, eq, fresh, NOW)
   S = { goldTab = "restock" }; DB.MigrateSettings(S); DB.MigrateSettings(S)
   eq(S.goldTab, "sniper", "the migration is idempotent")
   fresh()
-  local db0 = DB.Get()
-  db0.sales[#db0.sales + 1] = { itemID = 1, itemName = "Kept", qty = 1, gross = 10, cut = 1, t = NOW, id = 1, char = "A-B" }
-  db0.settings.goldTab, db0.settings.restockBelow = "restock", 0.8
+  AHLEDGER_DB = { version = 3, settings = { goldTab = "restock", restockBelow = 0.8 },
+    sales = { { itemID = 1, itemName = "Kept", qty = 1, gross = 10, cut = 1, t = NOW, id = 1, char = "A-B" } } }
   DB.Init()
   eq(DB.Get().settings.goldTab, "sniper", "Init migrates the saved tool"); eq(DB.Get().settings.restockBelow, nil, "Init drops the old setting")
   eq(#DB.Get().sales, 1, "records are untouched")

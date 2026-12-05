@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/Profiles", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/MailHelper", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/SniperPicks", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/Targets", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/Profiles", "Core/Setup", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/MailHelper", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/SniperPicks", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/Targets", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/MailExpiry", "Recorder/OtherGold", "Recorder/MailSummary", "Recorder/Capture", "Recorder/Destroy", "Ledger/PriceCheck", "Ledger/Cooldowns", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -238,8 +238,7 @@ do
   -- a save from before keeps deduping its inbox: old account-wide keys move to seenMailOld and still count
   fresh()
   local oldKey = "Auction successful: Silk Cloth (17)|1000|10|50|17|" .. math.floor((NOW - 3600) / 3600 + 0.5) .. ":1"
-  AHLEDGER_DB.seenMail = { [oldKey] = NOW - 3600 }
-  AHLEDGER_DB.version = 3
+  AHLEDGER_DB = { version = 3, seenMail = { [oldKey] = NOW - 3600 } }
   A.DB.Init()
   eq(AHLEDGER_DB.seenMail[oldKey], nil, "old key migrated out of seenMail")
   eq(AHLEDGER_DB.seenMailOld and AHLEDGER_DB.seenMailOld[oldKey], NOW - 3600, "old key kept in seenMailOld")
@@ -252,7 +251,7 @@ do
   eq(#AHLEDGER_DB.sales, 1, "a second identical mail next to the migrated one: recorded")
   -- old keys age out after the mail lifetime
   fresh()
-  AHLEDGER_DB.seenMail = { ["prov|Auction successful: X|1:1"] = NOW - 40 * 86400 }
+  AHLEDGER_DB = { version = 3, seenMail = { ["prov|Auction successful: X|1:1"] = NOW - 40 * 86400 } }
   A.DB.Init(); A.Mail.Scan()
   eq(AHLEDGER_DB.seenMailOld, nil, "expired old keys pruned")
 end
@@ -668,12 +667,35 @@ do
   J.Apply(plan("first"), function() end)
   A.DB.Safety("test"); A.DB.Restore("safety") -- a copy taken after the first import
   J.Apply(plan("second"), function() end)
+  eq(AHLEDGER_BAK.safety.reason, "before import", "an addon import takes a safety copy first")
+  eq(#AHLEDGER_BAK.safety.data.other, 1, "the safety copy holds the records from before the import")
   local res = A.ImportLog.Undo(AHLEDGER_DB)
   eq(res and res.other, 1, "undo after restore: removes only the last import")
   eq(#AHLEDGER_DB.other, 1, "undo after restore: the earlier import stays")
   eq(AHLEDGER_DB.other[1] and AHLEDGER_DB.other[1].source, "first", "undo after restore: the earlier record")
   res = A.ImportLog.Undo(AHLEDGER_DB)
   eq(res and res.other, 1, "the restored log still undoes the earlier import")
+end
+
+-- AHL-179: running a stopped import again keeps the first safety copy, taken before any record was added
+do
+  fresh()
+  AHLEDGER_DB.sales[1] = { id = A.DB.NextId(), t = NOW - 5000, itemID = 1, itemName = "Native", qty = 1, gross = 10, cut = 1, char = "Hero-Realm" }
+  local function rec(n, key)
+    return { kind = "quest", amount = 100, source = "q" .. n, t = NOW - 100 - n, char = "Hero-Realm",
+      house = "Realm-Alliance", src = "journalator", key = key }
+  end
+  local plan = { other = { rec(1, "k1"), rec(2, "k2"), rec(3, nil), rec(4, "k4") } } -- the third has no key and fails
+  local finished
+  J.Apply(plan, function(ok) finished = ok end)
+  eq(finished, false, "a failing batch stops the import")
+  eq(#AHLEDGER_DB.other, 2, "the records before the failure are kept")
+  eq(AHLEDGER_BAK.safety.counts.total, 1, "the safety copy holds the state from before the import")
+  J.Apply({ other = { rec(3, "k3"), rec(4, "k4") } }, function() end)
+  eq(#AHLEDGER_DB.other, 4, "the second run adds the rest")
+  eq(AHLEDGER_BAK.safety.counts.total, 1, "running again keeps the first safety copy")
+  J.Apply({ other = { rec(5, "k5") } }, function() end)
+  eq(AHLEDGER_BAK.safety.counts.total, 5, "a later, unrelated import takes a new safety copy")
 end
 
 -- AHL-162: a Replace import from an export string keeps this machine's mail dedupe
@@ -1983,7 +2005,7 @@ do -- movers, settings migration
   S2 = { defaultTab = "bogus", range = "bogus" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, nil, "unknown page dropped"); eq(S2.range, nil, "unknown range dropped")
   A.DB.MigrateSettings(S2); eq(S2.range, nil, "migration is idempotent")
   fresh()
-  AHLEDGER_DB.settings = { defaultTab = "failures" }; A.DB.Init()
+  AHLEDGER_DB = { version = 3, settings = { defaultTab = "failures" } }; A.DB.Init()
   eq(AHLEDGER_DB.settings.defaultTab, "activity", "Init migrates settings")
 end
 
@@ -2158,20 +2180,23 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(#SE.SECTIONS, 13, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  eq(#SE.SECTIONS, 10, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "keys", "key bindings is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "display,general,profiles,modules,alerts,mail,tooltips,recorder,characters,tags,data,integrations", "Ledger mode lists no Goblinomics section")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,people,data,integrations,keys", "Ledger mode lists nine sections, no Goblinomics")
     eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "display,general,profiles,modules,alerts,mail,goblinomics,tooltips,recorder,characters,tags,data,integrations", "Goblinomics mode lists Goblinomics after Mail helper")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys", "Goblinomics mode lists Goblinomics after Chat & alerts")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
     eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
   end
-  eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "display", "unknown settings section is display")
+  eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "general", "unknown settings section is General")
+  for old, new in pairs({ display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people" }) do
+    eq(SE.SectionKey(old), new, "old settings section " .. old .. " maps to " .. new)
+  end
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
   local old = { settingsOpen = true, settingsSections = { a = true } }; A.DB.MigrateSettings(old)
   eq(old.settingsOpen, nil, "migration drops settingsOpen"); eq(old.settingsSections, nil, "migration drops settingsSections")
@@ -2485,8 +2510,10 @@ dofile("tests/price_check.lua")(A, eq, fresh, NOW)
 dofile("tests/cooldowns.lua")(A, eq, fresh, NOW)
 dofile("tests/modules.lua")(A, eq, fresh, NOW)
 dofile("tests/profiles.lua")(A, eq, fresh, NOW)
+dofile("tests/setup.lua")(A, eq, fresh, NOW)
 dofile("tests/bug_report.lua")(A, eq, fresh, NOW)
 dofile("tests/keyboard.lua")(A, eq, fresh, NOW)
+dofile("tests/settings_keys.lua")(A, eq, fresh, NOW)
 dofile("tests/numbers.lua")(A, eq, fresh, NOW)
 dofile("tests/integration_rule.lua")(A, eq, fresh, NOW)
 
@@ -2819,17 +2846,40 @@ do -- never assign Blizzard globals (taint): only our own names may be written
     AHLedger_ToggleWindow = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true,
     BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true,
     BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true }
+  local function reads(cmd)
+    -- Lua 5.1 doesn't report the child exit status through pipe:close().
+    local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))
+    local text = out:read("*a")
+    out:close()
+    return text:match("^(.*)\n__AHL_OK__\n$")
+  end
+  local function globalWrite(line)
+    return line:match("%]%s+SETGLOBAL%s.-;%s+(%S+)%s*$")
+      or line:match('%]%s+SETTABUP%s.-;%s+_ENV%s+"([^"]+)"')
+  end
+  local compiler
+  for _, name in ipairs({ "luac5.1", "luac5.4", "luac5.5", "luac" }) do
+    if reads("command -v " .. name) then
+      -- Test the listing format with a write we know must be detected. Never
+      -- accept a compiler whose format would make this check pass vacuously.
+      local probe = reads("printf 'AHLTaintProbe = true\\n' | " .. name .. " -l -p -")
+      for line in (probe or ""):gmatch("[^\n]+") do
+        if globalWrite(line) == "AHLTaintProbe" then compiler = name; break end
+      end
+      if compiler then break end
+    end
+  end
+  assert(compiler, "taint check needs luac 5.1, 5.4 or 5.5 on PATH (macOS: brew install lua)")
   local bad = {}
-  local files = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua'")
-  for path in files:lines() do
-    local out = io.popen("luac5.1 -l -p '" .. path .. "'")
-    for line in out:lines() do
-      local name = line:match("SETGLOBAL.-; (%S+)%s*$")
+  local files = assert(reads("find ForeverAuctionatorLedger/Source -name '*.lua'"))
+  assert(files:find("%.lua"), "taint check found no addon source files")
+  for path in files:gmatch("[^\n]+") do
+    local listing = assert(reads(compiler .. " -l -p '" .. path:gsub("'", "'\\''") .. "'"), "taint check could not compile " .. path)
+    for line in listing:gmatch("[^\n]+") do
+      local name = globalWrite(line)
       if name and not allowed[name] then bad[#bad + 1] = path .. ": " .. name end
     end
-    out:close()
   end
-  files:close()
   if #bad > 0 then print("  global writes: " .. table.concat(bad, ", ")) end
   eq(0, #bad, "no Blizzard globals assigned")
 end
