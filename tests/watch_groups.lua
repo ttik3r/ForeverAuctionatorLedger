@@ -107,14 +107,16 @@ return function(A, eq, fresh, NOW)
   eq(W.Find(s, "Farm") ~= nil, true, "merge creates the missing group")
   eq(listOf(W.Items(s, W.Find(s, "Farm"))), "", "merge: the local placement of 300 keeps it out of Farm")
 
-  -- reset: back to Ungrouped only, via the settings migration
+  -- reset: Reset settings keeps the groups; Reset everything goes back to Ungrouped only, via the settings migration
   fresh()
   s = DB.Get().settings
   W.Create(s, "Farm"); W.Add(s, "300")
   A.Settings.Reset(s)
+  eq(groupsOf(s), "ungrouped=Ungrouped g1=Farm", "reset settings keeps the groups")
+  A.Settings.Reset(s, true)
   DB.MigrateSettings(s)
-  eq(groupsOf(s), "ungrouped=Ungrouped", "reset clears groups back to Ungrouped")
-  eq(#M.WatchItems(s), 0, "reset clears the watched items")
+  eq(groupsOf(s), "ungrouped=Ungrouped", "reset everything clears groups back to Ungrouped")
+  eq(#M.WatchItems(s), 0, "reset everything clears the watched items")
 
   -- slash: group new / list / rename / move / delete
   fresh()

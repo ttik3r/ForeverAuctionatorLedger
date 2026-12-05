@@ -1,5 +1,5 @@
 -- Settings logic shared by the docked settings panel and the Blizzard Options page: UI scale and
--- text size choices, section state, reset to defaults, key-binding strings and the confirm popups.
+-- text size choices, section state, the two resets, key-binding strings and the confirm popups.
 -- Pure data and helpers; the UI lives in UI/SettingsPage.lua and UI/Options.lua.
 local A = AHLedger
 local SE = {}
@@ -183,12 +183,12 @@ function SE.SectionKey(key)
   return SE.DEFAULT_SECTION
 end
 
--- Page state that survives "Reset to defaults" and a profile switch, and the first-run pointer's flag (Mode.Used).
+-- Page state that survives both resets and a profile switch, and the first-run pointer's flag (Mode.Used).
 SE.KEEP = { settingsSection = true, settingsGoblinTab = true, goblinHintSeen = true }
 
 -- Settings that govern data every profile shares: how long price candles stay daily and weekly, and when records
 -- are archived. Login prunes the shared tables with the active values, so a profile switch carries them over
--- unchanged (a smaller value in one profile would delete history for all). Reset to defaults still clears them.
+-- unchanged (a smaller value in one profile would delete history for all). Reset settings still clears them.
 SE.SHARED = { candleDays = true, candleWeeks = true, archiveMonths = true }
 
 -- Keys a profile does not own: the page memory and the shared data settings.
@@ -220,15 +220,108 @@ function SE.SetTextSize(s, key)
   s.textSize = (key and key ~= SE.DEFAULT_TEXT_SIZE) and key or nil
 end
 
--- Back to defaults, in place (other code holds the table): every setting except the panel state is
--- cleared, then the migration refills what must always exist. Records and price candles live
--- outside settings and are untouched; watchlist pins and ignored characters are settings and reset.
-function SE.Reset(s)
+-- ## Resets
+
+-- Things you made by hand, kept in settings, in the order the reset dialogs list them. "Reset settings" keeps them;
+-- "Reset everything I made" clears them too. A new store in settings is one more line here: the resets, both
+-- dialogs and the tests read this list. Ignored characters are here: a list you build character by character, and
+-- clearing it changes every total, which a fresh look should not. Tags, the snipe list and craft stock targets live
+-- outside settings (shared by every profile), so neither reset touches them.
+SE.MADE = {
+  { key = "watchGroups", label = "Watch groups and their items" },
+  { key = "goldGoal", label = "Gold goal" },
+  { key = "raidTargets", label = "Raid targets" },
+  { key = "phaseMarkers", label = "Phase markers" },
+  { key = "ignoredChars", label = "Ignored characters" },
+  { key = "goblinomics", label = "Goblinomics mode" },
+}
+
+-- Kept by both resets: the profile's first-run flag, so a reset never reopens setup.
+SE.RESET_KEEP = { setupDone = true }
+
+-- What both resets keep that is not a setting, for the dialogs' Kept column.
+SE.RESET_ALWAYS = { "Profiles", "Records, price history, tags, the snipe list and craft stock targets" }
+
+-- The dialog line that names a cleared setting: a section's settings (SE.WHERE), a place on screen, or what a page
+-- remembers (SE.NO_CONTROL).
+local RESET_WHAT = {
+  general = "General: what opens first, time range, how gold is counted",
+  look = "Look: skin, scale, text size",
+  modules = "Modules: all back on",
+  tooltips = "Tooltips: lines, period, thresholds",
+  chat = "Chat & alerts: mail warning, summary and routes, price checks, debug",
+  goblinomics = "Goblinomics: Sniper, Recommended, Crafts, Plan, Vendor, AH panel",
+  data = "Data & backups: price recording, history limits, archive",
+  integrations = "Integrations: Use Mastercraft data",
+}
+local POSITIONS = "Window size and position, minimap button and Mail helper position"
+local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true }
+local VIEWS = "What the pages remember: views, sorts, Market selection, Plan amount"
+
+local function made(k)
+  for _, m in ipairs(SE.MADE) do if m.key == k then return m end end
+end
+
+-- Whether a reset keeps key k (everything: "Reset everything I made").
+function SE.ResetKeeps(k, everything)
+  return SE.KEEP[k] or SE.RESET_KEEP[k] or (not everything and made(k) ~= nil) or false
+end
+
+function SE.ResetLine(k)
+  local m = made(k)
+  if m then return m.label end
+  local where = SE.WHERE[k]
+  local section = where and where[1] or (k == "quietV1" and "chat") -- the quiet-chat flag only sets debug
+  if section then
+    if RESET_WHAT[section] then return RESET_WHAT[section] end
+    for _, d in ipairs(SE.SECTIONS) do if d.key == section then return d.label end end
+  end
+  return POSITION_KEYS[k] and POSITIONS or VIEWS
+end
+
+-- The dialog's lists: { clear = settings lines, made = things you made that go too, keep = lines }, from every
+-- settings key the page knows (SE.WHERE, SE.NO_CONTROL) and SE.MADE, through the same SE.ResetKeeps the reset uses.
+-- Cleared lines follow the section order.
+function SE.ResetLines(everything)
+  local rank = {}
+  for i, d in ipairs(SE.SECTIONS) do rank[RESET_WHAT[d.key] or d.label] = i end
+  rank[POSITIONS], rank[VIEWS] = #SE.SECTIONS + 1, #SE.SECTIONS + 2
+  local seen, clear = {}, {}
+  local function add(k)
+    if SE.ResetKeeps(k, everything) or made(k) then return end
+    local line = SE.ResetLine(k)
+    if not seen[line] then seen[line] = true; clear[#clear + 1] = line end
+  end
+  for k in pairs(SE.WHERE) do add(k) end
+  for k in pairs(SE.NO_CONTROL) do add(k) end
+  table.sort(clear, function(a, b) return (rank[a] or 0) < (rank[b] or 0) end)
+  local gone, keep = {}, {}
+  for _, m in ipairs(SE.MADE) do
+    if SE.ResetKeeps(m.key, everything) then keep[#keep + 1] = m.label else gone[#gone + 1] = m.label end
+  end
+  for _, line in ipairs(SE.RESET_ALWAYS) do keep[#keep + 1] = line end
+  return { clear = clear, made = gone, keep = keep }
+end
+
+-- Back to defaults, in place (other code holds the table): every setting the reset does not keep is cleared, then
+-- the migration refills what must always exist. Records and price candles live outside settings and are untouched.
+function SE.Reset(s, everything)
   local drop = {}
-  for k in pairs(s) do if not SE.KEEP[k] then drop[#drop + 1] = k end end
+  for k in pairs(s) do if not SE.ResetKeeps(k, everything) then drop[#drop + 1] = k end end
   for _, k in ipairs(drop) do s[k] = nil end
   A.DB.MigrateSettings(s)
   return s
+end
+
+-- The Danger block's resets: a safety copy first, then the reset, applied live. Returns whether a copy was made
+-- (a save without records gets none).
+function SE.ResetNow(everything)
+  local copied = A.DB.Safety(everything and "before reset everything" or "before reset settings")
+  SE.Reset(A.DB.Get().settings, everything)
+  if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
+  else A.Mode.Notify(); A.Modules.Notify() end
+  A.Data.Changed()
+  return copied
 end
 
 -- ## Key bindings
@@ -319,7 +412,7 @@ end
 
 if StaticPopupDialogs then
   StaticPopupDialogs["AHLEDGER_ERASE_ALL"] = {
-    text = "Erase ALL Forever Auctionator Ledger records (postings, sales, purchases, failures)? Settings and price history are kept. A safety copy is kept: restore it from Settings > Data & backups > Backups.",
+    text = "Erase ALL records (postings, sales, purchases, failures)? Settings and price history are kept. A safety copy is kept; restore it from Data & backups > Backups.",
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     OnAccept = function() A.DB.EraseRecords(); A.Print("all records erased") end,
@@ -399,20 +492,6 @@ if StaticPopupDialogs then
     OnAccept = function(_, data)
       A.Tags.Delete(A.DB.Get(), data)
       A.Data.Changed()
-    end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-  }
-
-  StaticPopupDialogs["AHLEDGER_RESET_DEFAULTS"] = {
-    text = "Reset the settings of the profile %s to their defaults? Records and price history are kept. Watchlist pins and ignored characters are reset too.",
-    button1 = ACCEPT or "Accept",
-    button2 = CANCEL or "Cancel",
-    OnAccept = function()
-      SE.Reset(A.DB.Get().settings)
-      if A.UI and A.UI.ApplyAll then A.UI.ApplyAll() end
-      A.Data.Changed()
-      A.Print("settings reset to defaults")
-      A.Profiles.CheckSetup()
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }

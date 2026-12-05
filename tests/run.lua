@@ -2205,18 +2205,74 @@ do -- settings logic: scale, text size, sections, reset, key strings
   local st = AHLEDGER_DB.settings
   st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
   st.tooltip = { period = "30d" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
+  st.goldGoal = 5000; st.raidTargets = { [100] = 20 }; st.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }; st.goblinomics = true; st.setupDone = true
   st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
   local same = st
   SE.Reset(st)
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
-  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
-  eq(#A.Market.WatchItems(st), 0, "reset watchlist"); eq(#st.watchGroups, 1, "reset leaves only Ungrouped"); eq(st.window, nil, "reset window")
+  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.window, nil, "reset window")
+  eq(st.ignoredChars["A-B"], true, "reset settings keeps ignored characters")
+  eq(#A.Market.WatchItems(st), 2, "reset settings keeps the watched items"); eq(#st.watchGroups, 2, "reset settings keeps the watch groups")
+  eq(st.goldGoal, 5000, "reset settings keeps the gold goal"); eq(st.raidTargets[100], 20, "reset settings keeps raid targets")
+  eq(st.phaseMarkers[1].label, "P2", "reset settings keeps phase markers"); eq(st.goblinomics, true, "reset settings keeps the mode")
+  eq(st.setupDone, true, "reset settings keeps setup done")
   eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
   eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
   eq(A.Tooltip.Config().period, A.Tooltip.Defaults().period, "tooltip config falls back to defaults after reset")
+  SE.Reset(st, true)
+  eq(st.ignoredChars, nil, "reset everything clears ignored characters")
+  eq(#A.Market.WatchItems(st), 0, "reset everything clears the watchlist"); eq(#st.watchGroups, 1, "reset everything leaves only Ungrouped")
+  eq(st.goldGoal == nil and st.raidTargets == nil and st.phaseMarkers == nil and st.goblinomics == nil, true,
+    "reset everything clears the goal, targets, markers and mode")
+  eq(st.setupDone, true, "reset everything keeps setup done (setup does not reopen)")
+  eq(st.settingsSection == "tooltips" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
+  eq(#AHLEDGER_DB.sales, 1, "reset everything keeps records")
+
+  -- the dialogs' lists come from the reset itself: every key the page knows is cleared exactly when its line is in
+  -- Cleared, kept exactly when it is in Kept, and no line stands for nothing
+  for _, everything in ipairs({ false, true }) do
+    local lines, s, mark = SE.ResetLines(everything), {}, {}
+    local function has(list, line) for _, l in ipairs(list) do if l == line then return true end end end
+    for _, map in ipairs({ SE.WHERE, SE.NO_CONTROL }) do for k in pairs(map) do mark[k] = {}; s[k] = mark[k] end end
+    SE.Reset(s, everything)
+    local used = {}
+    for k, m in pairs(mark) do
+      local cleared, line = s[k] ~= m, SE.ResetLine(k)
+      eq(cleared, not SE.ResetKeeps(k, everything), "reset (" .. tostring(everything) .. ") clears " .. k .. " as ResetKeeps says")
+      if cleared then
+        eq(has(lines.clear, line) or has(lines.made, line), true, "dialog Cleared lists " .. k .. " (" .. line .. ")")
+        used[line] = true
+      elseif not (SE.KEEP[k] or SE.RESET_KEEP[k]) then
+        eq(has(lines.keep, line) and not has(lines.clear, line), true, "dialog Kept lists " .. k .. " (" .. line .. ")")
+      end
+    end
+    for _, list in ipairs({ lines.clear, lines.made }) do
+      for _, line in ipairs(list) do eq(used[line], true, "dialog line '" .. line .. "' names something the reset clears") end
+    end
+    eq(#lines.made, everything and #SE.MADE or 0, "Cleared lists the made things only for Reset everything")
+    eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
+  end
+
+  -- the Danger block's resets take a safety copy first, and restoring it brings the settings back
+  fresh()
+  eq(SE.ResetNow(false), false, "no records: no safety copy")
+  AHLEDGER_DB.sales[1] = { id = 1 }
+  st = AHLEDGER_DB.settings
+  st.skin = "terminal"; st.goldGoal = 7000
+  eq(SE.ResetNow(false), true, "reset settings takes a safety copy")
+  eq(AHLEDGER_BAK.safety.reason, "before reset settings", "the safety copy says why")
+  eq(st.skin == "stone" and st.goldGoal == 7000, true, "reset settings: skin back, goal kept")
+  eq(A.DB.Restore("safety"), true, "the safety copy restores")
+  eq(AHLEDGER_DB.settings.skin, "terminal", "restore brings the skin back")
+  eq(#AHLEDGER_DB.sales, 1, "restore keeps the records")
+  eq(SE.ResetNow(true), true, "reset everything takes a safety copy")
+  eq(AHLEDGER_BAK.safety.reason, "before reset everything", "the full reset's copy says why")
+  eq(AHLEDGER_DB.settings.goldGoal, nil, "reset everything clears the goal")
+  A.DB.Restore("safety")
+  eq(AHLEDGER_DB.settings.goldGoal == 7000 and AHLEDGER_DB.settings.skin == "terminal", true, "restore brings the goal and skin back")
 
   eq(SE.KeyString("K", false, false, false), "K", "plain key"); eq(SE.KeyString("k", true, false, false), "SHIFT-K", "shift key, upper-cased")
   eq(SE.KeyString("F5", true, true, true), "ALT-CTRL-SHIFT-F5", "all modifiers in client order")
