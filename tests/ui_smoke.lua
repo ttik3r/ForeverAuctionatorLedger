@@ -3554,8 +3554,8 @@ do
     if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
     check(view.page == "settings", "could not show the Settings page")
   end
-  local ledgerListed = "display,general,modules,alerts,tooltips,recorder,characters,tags,data,integrations"
-  local proListed = "display,general,modules,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations"
+  local ledgerListed = "display,general,modules,alerts,mail,tooltips,recorder,characters,tags,data,integrations"
+  local proListed = "display,general,modules,alerts,mail,goblinomics,tooltips,recorder,characters,tags,data,integrations"
 
   -- Ledger mode: no Goblinomics section, Opens on present, no mode checkbox
   check(listed() == ledgerListed, "Ledger mode section list, got " .. listed())
@@ -4990,6 +4990,60 @@ do
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme(theme0); win:SetSize(w0, h0); sp:Select("overview"); tickSeconds(0.3)
+end
+
+-- Mail helper (AHL-187): the panel beside Send Mail shows only on the Send Mail tab, moves and remembers where
+do
+  local MH, U_, M = A.MailHelper, A.UI, A.Modules
+  local mf = CreateFrame("Frame", "MailFrame", UIParent)
+  mf:SetSize(384, 512); mf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 16, -116)
+  local sf = CreateFrame("Frame", "SendMailFrame", mf)
+  sf:SetAllPoints()
+  local box = CreateFrame("EditBox", "SendMailNameEditBox", sf)
+  local savedGet = GetSendMailItem
+  GetSendMailItem = function() return nil end
+  sf:Hide()
+  PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+  check(not (U_.MailHelperFrame() and U_.MailHelperFrame():IsShown()), "Mail helper shown on the Inbox tab")
+  sf:Show(); tickSeconds(0.3)
+  local panel = U_.MailHelperFrame()
+  check(panel and panel:IsShown(), "Mail helper not shown on the Send Mail tab")
+  checkNoErrors("mail helper open")
+  if panel then
+    local ml, _, mw = mf:GetRect()
+    local pl = panel:GetRect()
+    check(pl >= ml + mw and pl - (ml + mw) <= 8, "Mail helper is not beside the mail frame")
+    check((textOf(panel.lines[1].fs) or ""):find("Pick an alt for", 1, true), "Mail helper line without an alt: " .. tostring(textOf(panel.lines[1].fs)))
+    MH.SetAlt(1, "Goldbank"); U_.RefreshMailHelper()
+    check((textOf(panel.lines[1].fs) or ""):find("Goldbank", 1, true), "Mail helper line does not name the alt")
+    -- dragged away: the spot is saved and comes back the next time
+    panel:ClearAllPoints(); panel:SetPoint("CENTER", UIParent, "CENTER", 120, 40)
+    panel:GetScript("OnDragStop")(panel)
+    local p = U_.Settings().mailPanel
+    check(p and p.point == "CENTER" and p.x == 120 and p.y == 40, "Mail helper position not saved")
+    sf:Hide(); tickSeconds(0.2)
+    check(not panel:IsShown(), "Mail helper still shown after leaving the Send Mail tab")
+    sf:Show(); tickSeconds(0.2)
+    local point, rel, _, x, y = panel:GetPoint(1)
+    check(panel:IsShown() and point == "CENTER" and rel == UIParent and x == 120 and y == 40, "Mail helper position not restored")
+    U_.ResetMailHelperPosition()
+    local _, rel2 = panel:GetPoint(1)
+    check(U_.Settings().mailPanel == nil and rel2 == mf, "Mail helper reset does not put it back beside the mail frame")
+    M.Set("mailhelper", false)
+    check(not panel:IsShown(), "Mail helper shown with its module off")
+    M.Set("mailhelper", true)
+    check(panel:IsShown(), "Mail helper not back with its module on")
+    win:Hide() -- the window would cover the panel
+    click(panel.cog, "Mail helper cog"); tickSeconds(0.3)
+    check(win:IsShown() and win.view.page == "settings" and win.view.pages.settings.section == "mail", "the cog does not open Settings > Mail helper")
+    check(visibleTexts():find("items go to", 1, true), "Settings > Mail helper rows missing")
+    checkNoErrors("mail helper settings")
+    PG.fireEvent("MAIL_CLOSED"); sf:Hide(); mf:Hide(); tickSeconds(0.2)
+    check(not panel:IsShown(), "Mail helper shown after the mailbox closed")
+    MH.SetAlt(1, "")
+  end
+  GetSendMailItem = savedGet
+  checkNoErrors("mail helper")
 end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
