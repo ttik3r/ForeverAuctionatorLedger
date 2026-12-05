@@ -238,8 +238,7 @@ do
   -- a save from before keeps deduping its inbox: old account-wide keys move to seenMailOld and still count
   fresh()
   local oldKey = "Auction successful: Silk Cloth (17)|1000|10|50|17|" .. math.floor((NOW - 3600) / 3600 + 0.5) .. ":1"
-  AHLEDGER_DB.seenMail = { [oldKey] = NOW - 3600 }
-  AHLEDGER_DB.version = 3
+  AHLEDGER_DB = { version = 3, seenMail = { [oldKey] = NOW - 3600 } }
   A.DB.Init()
   eq(AHLEDGER_DB.seenMail[oldKey], nil, "old key migrated out of seenMail")
   eq(AHLEDGER_DB.seenMailOld and AHLEDGER_DB.seenMailOld[oldKey], NOW - 3600, "old key kept in seenMailOld")
@@ -252,7 +251,7 @@ do
   eq(#AHLEDGER_DB.sales, 1, "a second identical mail next to the migrated one: recorded")
   -- old keys age out after the mail lifetime
   fresh()
-  AHLEDGER_DB.seenMail = { ["prov|Auction successful: X|1:1"] = NOW - 40 * 86400 }
+  AHLEDGER_DB = { version = 3, seenMail = { ["prov|Auction successful: X|1:1"] = NOW - 40 * 86400 } }
   A.DB.Init(); A.Mail.Scan()
   eq(AHLEDGER_DB.seenMailOld, nil, "expired old keys pruned")
 end
@@ -668,12 +667,35 @@ do
   J.Apply(plan("first"), function() end)
   A.DB.Safety("test"); A.DB.Restore("safety") -- a copy taken after the first import
   J.Apply(plan("second"), function() end)
+  eq(AHLEDGER_BAK.safety.reason, "before import", "an addon import takes a safety copy first")
+  eq(#AHLEDGER_BAK.safety.data.other, 1, "the safety copy holds the records from before the import")
   local res = A.ImportLog.Undo(AHLEDGER_DB)
   eq(res and res.other, 1, "undo after restore: removes only the last import")
   eq(#AHLEDGER_DB.other, 1, "undo after restore: the earlier import stays")
   eq(AHLEDGER_DB.other[1] and AHLEDGER_DB.other[1].source, "first", "undo after restore: the earlier record")
   res = A.ImportLog.Undo(AHLEDGER_DB)
   eq(res and res.other, 1, "the restored log still undoes the earlier import")
+end
+
+-- AHL-179: running a stopped import again keeps the first safety copy, taken before any record was added
+do
+  fresh()
+  AHLEDGER_DB.sales[1] = { id = A.DB.NextId(), t = NOW - 5000, itemID = 1, itemName = "Native", qty = 1, gross = 10, cut = 1, char = "Hero-Realm" }
+  local function rec(n, key)
+    return { kind = "quest", amount = 100, source = "q" .. n, t = NOW - 100 - n, char = "Hero-Realm",
+      house = "Realm-Alliance", src = "journalator", key = key }
+  end
+  local plan = { other = { rec(1, "k1"), rec(2, "k2"), rec(3, nil), rec(4, "k4") } } -- the third has no key and fails
+  local finished
+  J.Apply(plan, function(ok) finished = ok end)
+  eq(finished, false, "a failing batch stops the import")
+  eq(#AHLEDGER_DB.other, 2, "the records before the failure are kept")
+  eq(AHLEDGER_BAK.safety.counts.total, 1, "the safety copy holds the state from before the import")
+  J.Apply({ other = { rec(3, "k3"), rec(4, "k4") } }, function() end)
+  eq(#AHLEDGER_DB.other, 4, "the second run adds the rest")
+  eq(AHLEDGER_BAK.safety.counts.total, 1, "running again keeps the first safety copy")
+  J.Apply({ other = { rec(5, "k5") } }, function() end)
+  eq(AHLEDGER_BAK.safety.counts.total, 5, "a later, unrelated import takes a new safety copy")
 end
 
 -- AHL-162: a Replace import from an export string keeps this machine's mail dedupe
@@ -1983,7 +2005,7 @@ do -- movers, settings migration
   S2 = { defaultTab = "bogus", range = "bogus" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, nil, "unknown page dropped"); eq(S2.range, nil, "unknown range dropped")
   A.DB.MigrateSettings(S2); eq(S2.range, nil, "migration is idempotent")
   fresh()
-  AHLEDGER_DB.settings = { defaultTab = "failures" }; A.DB.Init()
+  AHLEDGER_DB = { version = 3, settings = { defaultTab = "failures" } }; A.DB.Init()
   eq(AHLEDGER_DB.settings.defaultTab, "activity", "Init migrates settings")
 end
 

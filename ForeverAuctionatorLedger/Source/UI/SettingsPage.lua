@@ -1230,8 +1230,7 @@ local function buildSections(add, page)
     b:key("recordAllPrices"):check("Record every Auctionator item",
       function() return st().recordAllPrices == true end, function(v) st().recordAllPrices = v end,
       function() return st().recordPrices ~= false end, 22)
-    b:note("Recording every item can add tens of thousands of entries to your saved variables and slow login.",
-      C.orange)
+    b:note(A.DB.RecordAllWarning(), C.orange)
     b:key("candleDays"):dropdown("Days to keep price candles", function()
       local list, have = {}, A.Prices.CandleDays()
       local listed = false
