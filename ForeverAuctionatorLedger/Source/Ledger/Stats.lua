@@ -88,14 +88,16 @@ function ST.Compute(db, range, char, now, extra)
   -- ## Listings -------------------------------------------------------------
   local postUnits = 0
   for _, p in ipairs(posts) do postUnits = postUnits + (p.qty or 0) end
-  local unsold = T.soldQty + T.expiredQty + T.cancelledQty
+  -- Sale rate = Rate.SaleRate (a cancel is no failure), expiry rate its complement, cancel rate the share of
+  -- closed units cancelled.
+  local closed = T.soldQty + T.expiredQty + T.cancelledQty
   local L = {
     posts = T.postCount, postUnits = postUnits,
     soldCount = T.soldCount, soldQty = T.soldQty,
     expiredCount = T.expiredCount, expiredQty = T.expiredQty,
     cancelledCount = T.cancelledCount, cancelledQty = T.cancelledQty,
-    saleRate = ratio(T.soldQty, unsold), cancelRate = ratio(T.cancelledQty, unsold),
-    expiryRate = ratio(T.expiredQty, unsold),
+    saleRate = T.saleRate, cancelRate = ratio(T.cancelledQty, closed),
+    expiryRate = ratio(T.expiredQty, T.soldQty + T.expiredQty),
   }
   local sum, n, changes = 0, 0, {}
   for _, s in ipairs(sales) do

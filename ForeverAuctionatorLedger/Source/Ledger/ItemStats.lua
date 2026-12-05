@@ -31,8 +31,8 @@ local function newer(r, best)
   return (r.id or 0) > (best.id or 0)
 end
 
--- item = { itemID = n|nil, name = base name|nil }; startT nil = all time.
-function IS.Compute(db, item, startT)
+-- item = { itemID = n|nil, name = base name|nil }; startT nil = all time; now defaults to time().
+function IS.Compute(db, item, startT, now)
   local recs = M.ItemRecords(db, item, startT, item.name)
   local S = { soldQty = 0, gross = 0, cut = 0, expired = 0, cancelled = 0, depositLost = 0, depositBack = 0,
     boughtQty = 0, spent = 0 }
@@ -60,8 +60,7 @@ function IS.Compute(db, item, startT)
   S.perDay = A.Query.PerDay(S.soldQty, startT, S.firstSoldT, time())
   S.avgSell = S.soldQty > 0 and math.floor(S.gross / S.soldQty) or nil
   S.avgBuy = S.boughtQty > 0 and math.floor(S.spent / S.boughtQty) or nil
-  local posted = S.soldQty + S.lostQty
-  S.rate = posted > 0 and S.soldQty / posted or nil
+  S.rate = A.Rate.SaleRate(S.soldQty, S.expired)
   if lastSale then S.lastSoldT = lastSale.t; S.lastSoldUnit = unit(lastSale.gross, lastSale.qty) end
   if lastBuy then S.lastBoughtT = lastBuy.t; S.lastBoughtUnit = unit(lastBuy.price, lastBuy.qty) end
   if S.avgSell and S.avgBuy then
@@ -73,15 +72,16 @@ function IS.Compute(db, item, startT)
     S.profitPerUnit = S.avgSell - S.cut / S.soldQty - S.cost
     S.profitPct = S.cost > 0 and S.profitPerUnit / S.cost * 100 or nil
   end
-  -- Sell-through, lost-deposit rate and the stop-posting flag (Ledger/Rate.lua).
+  -- Sell-through and lost-deposit rate of the period (Ledger/Rate.lua); the stop-posting flag from Results' 30-day
+  -- source and the sell chance from SellChance (its window and horizon, the AH you are at), whatever the period.
   local fl = A.Rate.Flags({ sold = S.soldQty, expired = S.expired, depositLost = S.depositLost,
     depositBack = S.depositBack, gross = S.gross, cut = S.cut, cost = S.cost })
-  S.sellThrough, S.lostDepositRate, S.stop = fl.sellThrough, fl.lostDepositRate, fl.stop
-  -- Exposure-based sale rate: S.rate (sold / closed) stays for callers that read it.
-  local now = time()
-  S.exposure = A.Rate.Item(A.Rate.Index(db, startT, now), item.itemID, item.name, now)
-  S.sellChance = S.exposure and S.exposure.chance
-  S.confidence = A.Rate.Badge(S.exposure)
+  S.sellThrough, S.lostDepositRate = fl.sellThrough, fl.lostDepositRate
+  now = now or time()
+  S.stop = A.Results.StopOf(db, item, now)
+  S.exposure = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = A.Util.AH() })
+  S.sellChance = S.exposure.chance
+  S.confidence = A.SellChance.Badge(S.exposure.confidence)
   S.hasTrades = S.soldQty > 0 or S.lostQty > 0 or S.boughtQty > 0
   return S
 end
@@ -172,10 +172,11 @@ function IS.Market(history, startT, cfg)
 end
 
 -- ## Cache --------------------------------------------------------------------
-local cache = {}
+local cache, cacheV = {}, nil
 
--- fn() result cached under key for IS.TTL seconds of `now`.
+-- fn() result cached under key for IS.TTL seconds of `now`, within one data version (A.Data.version).
 function IS.Cached(key, now, fn)
+  if cacheV ~= A.Data.version then cache, cacheV = {}, A.Data.version end
   local e = cache[key]
   if e and now - e.t < IS.TTL and now >= e.t then return e.v end
   local v = fn()
@@ -189,24 +190,24 @@ function IS.ItemKey(item) return item.itemID and tostring(item.itemID) or ("n:" 
 
 function IS.Stats(db, item, period, now)
   return IS.Cached("s|" .. IS.ItemKey(item) .. "|" .. period, now, function()
-    return IS.Compute(db, item, IS.StartT(period, now))
+    return IS.Compute(db, item, IS.StartT(period, now), now)
   end)
 end
 
 -- Newest sale and newest purchase of the item, all time, as unit prices:
--- { soldT, soldUnit, boughtT, boughtUnit }, nil without either. One pass over the records and no
--- per-record tables: it runs on every item tooltip.
+-- { soldT, soldUnit, boughtT, boughtUnit }, nil without either. Reads only the item's own records
+-- (Market.ItemRecords' index): it runs on every item tooltip.
 function IS.LastTrades(db, item, now)
   return IS.Cached("l|" .. IS.ItemKey(item), now, function()
-    db = A.Archive.View(db, nil)
+    local recs = M.ItemRecords(db, item, nil, item.name)
     local function newest(list)
       local best
-      for _, r in ipairs(list or {}) do
-        if M.RecMatches(r, item, item.name) and not A.Query.IsIgnored(r.char) and newer(r, best) then best = r end
+      for _, r in ipairs(list) do
+        if newer(r, best) then best = r end
       end
       return best
     end
-    local sale, buy = newest(db.sales), newest(db.purchases)
+    local sale, buy = newest(recs.sales), newest(recs.purchases)
     if not (sale or buy) then return false end
     return {
       soldT = sale and sale.t, soldUnit = sale and unit(sale.gross, sale.qty),
@@ -238,8 +239,9 @@ end
 -- above and below that price fared. sales/failures: records of the item; postings: the item's
 -- postings (any state). Returns nil without sales, else
 -- { price (median unit price of the last IS.HINT_SALES sales), low, high, n (sales used),
---   hours (median hours from posting to sale, nil when unmatched),
---   atOrBelow = { rate, units }, above = { rate, units } } (rate/units nil without closed postings there).
+--   hours (median hours from posting to sale, nil when unmatched), posted = { n, price, low, high },
+--   atOrBelow = { rate, units }, above = { rate, units } } (rate = Rate.SaleRate of the tier's closed postings,
+--   units = sold + expired; nil without closed postings there).
 IS.HINT_SALES = 15
 
 local function median(list)
@@ -250,8 +252,7 @@ local function median(list)
   return (list[n / 2] + list[n / 2 + 1]) / 2
 end
 
-function IS.PostHint(sales, failures, postings, now, prior)
-  now = now or time()
+function IS.PostHint(sales, failures, postings)
   local list = {}
   for _, r in ipairs(sales or {}) do
     if (r.qty or 0) > 0 then list[#list + 1] = r end
@@ -284,63 +285,46 @@ function IS.PostHint(sales, failures, postings, now, prior)
   local lo, hi = prices[1], prices[1]
   for _, v in ipairs(prices) do lo = math.min(lo, v); hi = math.max(hi, v) end
   hint.low, hint.high = lo, hi
-  hint.lowConfidence = hint.n < A.Rate.LOW_SALES
-  hint.stale = now - (list[1].t or 0) > A.Rate.STALE_DAYS * 86400
-  hint.badge = A.Rate.Badge(hint)
   hint.price = math.floor(median(prices))
-  -- How closed postings fared by price tier.
-  local soldBy, lostBy = {}, {}
+  -- How closed postings fared by price tier (a cancel is not a failure).
+  local soldBy, expiredBy = {}, {}
   for _, r in ipairs(sales or {}) do
     if r.postingId then soldBy[r.postingId] = (soldBy[r.postingId] or 0) + (r.qty or 0) end
   end
   for _, r in ipairs(failures or {}) do
-    if r.postingId then lostBy[r.postingId] = (lostBy[r.postingId] or 0) + (r.qty or 0) end
+    if r.postingId and r.kind ~= "cancelled" then expiredBy[r.postingId] = (expiredBy[r.postingId] or 0) + (r.qty or 0) end
   end
-  local tiers = { atOrBelow = { sold = 0, lost = 0, S = 0, H = 0, last = 0 }, above = { sold = 0, lost = 0, S = 0, H = 0, last = 0 } }
-  local exposed = A.Rate.SoldBy(sales)
+  local tiers = { atOrBelow = { sold = 0, expired = 0 }, above = { sold = 0, expired = 0 } }
   for _, p in ipairs(postings or {}) do
-    if p.state ~= "pending" and p.unit and not A.Query.NoOutcome(p) then
+    if p.state ~= "pending" and p.state ~= "open" and p.unit and not A.Query.NoOutcome(p) then
       local t = p.unit <= hint.price and tiers.atOrBelow or tiers.above
-      if p.state ~= "open" then
-        t.sold = t.sold + (soldBy[p.id] or 0)
-        t.lost = t.lost + (lostBy[p.id] or 0)
-      end
-      -- Exposure model: unit-days listed (cancels count until the cancel time, not as failures).
-      local sold, days = A.Rate.PostingExposure(p, exposed[p.id], now)
-      if sold then
-        t.S, t.H = t.S + sold, t.H + days
-        t.last = math.max(t.last, p.t or 0, exposed[p.id] and exposed[p.id].lastT or 0)
-      end
+      t.sold = t.sold + (soldBy[p.id] or 0)
+      t.expired = t.expired + (expiredBy[p.id] or 0)
     end
   end
   for key, t in pairs(tiers) do
-    local units = t.sold + t.lost
-    local e = { units = units > 0 and units or nil, rate = units > 0 and t.sold / units or nil }
-    if t.H > 0 then
-      local lambda, alpha, beta = A.Rate.Shrink(t.S, t.H, prior)
-      e.lambda, e.chance = lambda, A.Rate.PSell(alpha, beta, A.Rate.HORIZON_DAYS)
-      e.lowConfidence = t.S < A.Rate.LOW_SALES
-      e.stale = t.last > 0 and now - t.last > A.Rate.STALE_DAYS * 86400
-    end
-    hint[key] = e
+    local units = t.sold + t.expired
+    hint[key] = { units = units > 0 and units or nil, rate = A.Rate.SaleRate(t.sold, t.expired) }
   end
   return hint
 end
 
--- Post price hint for an item from the last IS.HINT_DAYS days of records (see IS.PostHint).
+-- The one post price hint (tooltip "Post near", AH panel "Post at"): IS.PostHint over the last IS.HINT_DAYS days
+-- of records plus the item's sell chance (SellChance at the AH you are at): chance, horizon (hours), confidence,
+-- badge (SellChance.Badge), sold (units, the chance's window), listedHours. nil without sales.
 IS.HINT_DAYS = 90
 function IS.Hint(db, item, now)
-  return IS.Cached("h|" .. IS.ItemKey(item), now, function()
+  local ah = A.Util.AH()
+  return IS.Cached("h|" .. IS.ItemKey(item) .. "|" .. tostring(ah), now, function()
     local startT = now - IS.HINT_DAYS * 86400
     local recs = M.ItemRecords(db, item, startT, item.name)
-    local posts = {}
-    for _, p in ipairs(A.Query.PostingList(db, startT, true)) do
-      if (p.t or 0) >= startT and not A.Query.IsIgnored(p.char) and M.RecMatches(p, item, item.name) then
-        posts[#posts + 1] = p
-      end
-    end
-    local prior = A.Rate.Index(db, startT, now).lambda0
-    return IS.PostHint(recs.sales, recs.failures, posts, now, prior) or false
+    local posts = M.ItemPostings(db, item, startT, item.name)
+    local hint = IS.PostHint(recs.sales, recs.failures, posts)
+    if not hint then return false end
+    local c = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = ah })
+    hint.chance, hint.horizon, hint.confidence, hint.badge = c.chance, c.horizon, c.confidence, A.SellChance.Badge(c.confidence)
+    hint.sold, hint.listedHours = c.sold, c.hours
+    return hint
   end) or nil
 end
 
@@ -382,4 +366,3 @@ function IS.Destroy(item, now)
   return v or nil
 end
 
-A.Data.Subscribe(IS.Invalidate)

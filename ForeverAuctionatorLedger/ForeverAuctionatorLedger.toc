@@ -80,6 +80,7 @@ Source/Recorder/Purchase.lua
 Source/Recorder/Mail.lua
 Source/Recorder/MailExpiry.lua
 Source/Recorder/OtherGold.lua
+Source/Recorder/MailSummary.lua
 Source/Recorder/Capture.lua
 Source/Recorder/Destroy.lua
 Source/UI/Templates.xml
@@ -116,6 +117,7 @@ Source/UI/BagsColumns.lua
 Source/UI/AHPanel.lua
 Source/UI/MailHelper.lua
 Source/UI/Tooltip.lua
+Source/UI/MailToast.lua
 Source/UI/SettingsPage.lua
 Source/UI/Options.lua
 Source/Core/Slash.lua

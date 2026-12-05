@@ -28,7 +28,7 @@ SE.SECTIONS = {
   { key = "modules", label = "Modules", icon = "Interface\\Icons\\INV_Misc_Rune_01",
     desc = "Turn pages, Goblinomics tools and the add-ons around the game on or off." },
   { key = "alerts", label = "Alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
-    desc = "Mail expiry days, price check notices and debug messages in chat." },
+    desc = "Mail expiry days, the summary after collecting mail, price check notices and debug messages in chat." },
   { key = "mail", label = "Mail helper", icon = "Interface\\Icons\\INV_Letter_15",
     desc = "The panel beside Send Mail: which category goes to which alt." },
   { key = "goblinomics", label = "Goblinomics", icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,

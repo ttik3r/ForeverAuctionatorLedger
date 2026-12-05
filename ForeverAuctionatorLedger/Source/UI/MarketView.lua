@@ -384,7 +384,7 @@ function UI.CreateMarketView(parent, ctx)
     if layout == "wide" then self:ArrangeFilters() end
   end
   f:SetScript("OnSizeChanged", function() mv:Arrange() end)
-  S.OnRelayout(function() mv:Arrange(); if f:IsShown() then mv:Refresh() end end)
+  S.OnRelayout(function() mv:Arrange(); if f:IsVisible() then mv:Refresh() end end)
   A.Mode.Subscribe(function() mv:Arrange(); mv:Refresh() end)
 
   -- ## Keys ---------------------------------------------------------------------
@@ -443,7 +443,7 @@ function UI.CreateMarketView(parent, ctx)
   end
 
   function mv:Refresh()
-    if not f:IsShown() or not A.DB.ready then return end
+    if not f:IsVisible() or not A.DB.ready then return end -- a closed window: the Ledger view refreshes it on open
     local db, now = A.DB.Get(), time()
     if not self.sel then
       local w = M.Watchlist(settings(), db, now)
@@ -463,13 +463,13 @@ function UI.CreateMarketView(parent, ctx)
   -- Item names arrive asynchronously: refresh once after a burst of load events.
   local pending
   local function onItemInfo()
-    if not M.waiting or pending or not f:IsShown() then return end
+    if not M.waiting or pending or not f:IsVisible() then return end
     pending = true
     local function go()
       pending = false
       M.waiting = false
       res:Invalidate()
-      if f:IsShown() then mv:Refresh() end
+      if f:IsVisible() then mv:Refresh() end
     end
     if C_Timer and C_Timer.After then C_Timer.After(0.5, go) else go() end
   end

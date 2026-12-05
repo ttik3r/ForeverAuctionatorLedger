@@ -58,13 +58,18 @@ local function recItemID(r) return r.itemID or U.ItemIDFromLink(r.link) end
 
 -- Items we have records for: map key -> { key, itemID, name, link, sold30, lastT }, plus list.
 -- Records with only a name join the item id seen elsewhere under the same name.
--- Cached per data version and `now`: the map and list are shared, callers must not modify them.
+-- Cached per data version and hour of `now` (sold30 counts from the start of that hour), one entry only: the
+-- price recorder asks on every Auctionator update. The map and list are shared, callers must not modify them.
+local ours
 function M.OurItems(db, now)
-  local r = A.Data.Memo(db, "ours" .. tostring(now), function()
-    local map, order = M.BuildOurItems(db, now)
-    return { map, order }
-  end)
-  return r[1], r[2]
+  local hour = now - now % 3600
+  local c = ours
+  if not (c and c.db == db and c.v == A.Data.version and c.nid == db.nextId and c.hour == hour) then
+    local map, order = M.BuildOurItems(db, hour)
+    c = { db = db, v = A.Data.version, nid = db.nextId, hour = hour, map = map, order = order }
+    ours = c
+  end
+  return c.map, c.order
 end
 
 function M.BuildOurItems(db, now)
@@ -235,9 +240,18 @@ function M.ItemRecords(db, item, startT, baseName)
   return { sales = pick(db.sales), purchases = pick(db.purchases), failures = pick(db.failures) }
 end
 
+-- Our postings of an item at or after startT (imported Auctionator posts included), in time order.
+function M.ItemPostings(db, item, startT, baseName)
+  local out = {}
+  for _, p in ipairs(matching(Q.PostingList(db, startT, true), item, baseName or item.name)) do
+    if (not startT or (p.t or 0) >= startT) and not Q.IsIgnored(p.char) then out[#out + 1] = p end
+  end
+  return out
+end
+
 -- Footer numbers for an item (records already filtered by item and range).
 function M.ItemStats(recs)
-  local S = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, boughtQty = 0, spent = 0, lostQty = 0 }
+  local S = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, boughtQty = 0, spent = 0, lostQty = 0, expiredQty = 0 }
   local last
   for _, r in ipairs(recs.sales) do
     S.soldQty = S.soldQty + (r.qty or 0); S.gross = S.gross + (r.gross or 0); S.cut = S.cut + (r.cut or 0)
@@ -248,11 +262,11 @@ function M.ItemStats(recs)
   end
   for _, r in ipairs(recs.failures) do
     S.lostQty = S.lostQty + (r.qty or 0); S.depositLost = S.depositLost + (r.depositLost or 0)
+    if r.kind ~= "cancelled" then S.expiredQty = S.expiredQty + (r.qty or 0) end
   end
   S.avgSell = S.soldQty > 0 and math.floor(S.gross / S.soldQty) or nil
   S.avgBuy = S.boughtQty > 0 and math.floor(S.spent / S.boughtQty) or nil
-  local total = S.soldQty + S.lostQty
-  S.saleRate = total > 0 and S.soldQty / total or nil
+  S.saleRate = A.Rate.SaleRate(S.soldQty, S.expiredQty)
   S.net = S.gross - S.cut - S.depositLost
   S.hasTrades = S.soldQty > 0 or S.boughtQty > 0 or S.lostQty > 0
   if last then
@@ -472,19 +486,22 @@ function M.CurrentPrice(key)
   return H.HomePrice(d.kind == "item" and d.itemID or nil, key)
 end
 
-local valueCache = {}
+-- ValueOf's results: valid while the db and Auctionator's data and our candles (History.Stamp) stay, each for a
+-- minute of `now`. Records do not change a value.
+local valueCache, valueDB, valueStamp = {}, nil, nil
 local VALUE_TTL = 60
-A.Data.Subscribe(function() valueCache = {} end)
 
 -- ComputeValue for an item key with the game's data (Auctionator history, recorded candles), cached
 -- for a minute of `now`. Returns the result table (value nil when the item has no price at all).
 function M.ValueOf(key, now, db)
   key = tostring(key)
   now = now or time()
-  local e = valueCache[key]
-  if e and now >= e.t and now - e.t < VALUE_TTL then return e.v end
   db = db or A.DB.Get()
   local H = A.History
+  local stamp = H and H.Stamp() or 0
+  if db ~= valueDB or stamp ~= valueStamp then valueCache, valueDB, valueStamp = {}, db, stamp end
+  local e = valueCache[key]
+  if e and now >= e.t and now - e.t < VALUE_TTL then return e.v end
   local hist = H and H.History(key) or {}
   local v = M.ComputeValue(hist, (db.candles or {})[key], M.CurrentPrice(key), now, M.Day0())
   valueCache[key] = { t = now, v = v }

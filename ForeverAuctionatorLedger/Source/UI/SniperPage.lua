@@ -452,6 +452,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   -- Why nothing is recommended: the counts of what each rule left out (SniperPicks st).
   local function picksEmpty(st)
+    if st.pending then return "Looking through Auctionator's prices for deals..." end
     if st.seen == 0 then
       return "No Auctionator prices yet. Run a scan in Auctionator and the deals it finds show here."
     end
@@ -742,7 +743,7 @@ function UI.CreateSniperPage(parent, ctx)
       if h.inexact then tip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
       if h.chance then
         tip:AddLine(string.format("Chance to sell within %d h: %.0f%% (%s: %s). Rank = profit per unit x chance = %s.",
-          A.SellChance.TARGET_HOURS, h.chance * 100, h.confidence, h.confText or "", U.Coins(math.floor(h.score or 0), true)), 0.8, 0.8, 0.8, true)
+          h.horizon, h.chance * 100, h.confidence, h.confText or "", U.Coins(math.floor(h.score or 0), true)), 0.8, 0.8, 0.8, true)
       end
       local t = h.trust
       if t then
@@ -947,11 +948,26 @@ function UI.CreateSniperPage(parent, ctx)
     elseif kind == "done" then
       say(scanMsg, string.format("Scan finished: %d %s.", #Sn.Hits(), #Sn.Hits() == 1 and "listing" or "listings"), "muted")
     end
-    if f:IsShown() then page:RefreshScan() end
-    if f:IsShown() and page.plan:IsShown() then page:RefreshPlan() end
+    -- a closed window does no work (the Ledger view refreshes the page on open); progress changes no plan input
+    if f:IsVisible() then page:RefreshScan() end
+    if kind ~= "progress" and f:IsVisible() and page.plan:IsShown() then page:RefreshPlan() end
   end)
-  A.Events.Register("GET_ITEM_INFO_RECEIVED", function() if f:IsShown() and M.waiting then M.waiting = false; page:RefreshSnipe() end end)
-  A.Events.Register("ITEM_DATA_LOAD_RESULT", function() if f:IsShown() and M.waiting then M.waiting = false; page:RefreshSnipe() end end)
+  Picks.Subscribe(function() if sn:IsVisible() then page:RefreshSnipe() end end) -- a finished walk: the new picks
+  -- Item names arrive in bursts while browsing: refresh once, 0.5 s after the first one the list waits for.
+  local infoPending
+  local function onItemInfo()
+    if not M.waiting or infoPending or not f:IsVisible() then return end
+    infoPending = true
+    local function go()
+      infoPending = false
+      if not (M.waiting and f:IsVisible()) then return end
+      M.waiting = false
+      page:RefreshSnipe()
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(0.5, go) else go() end
+  end
+  A.Events.Register("GET_ITEM_INFO_RECEIVED", onItemInfo)
+  A.Events.Register("ITEM_DATA_LOAD_RESULT", onItemInfo)
 
   -- ## Plan mode (AHL-81, AHL-105) --------------------------
   -- The Plan page itself is UI/PlanView.lua; this page feeds it the craft rows, the Sniper's buy list and

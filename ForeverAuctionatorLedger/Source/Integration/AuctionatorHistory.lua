@@ -221,6 +221,25 @@ function H.RegisterForDBUpdate(fn)
   return ok
 end
 
+-- Price data stamp: a number that moves whenever Auctionator's database updates (RegisterForDBUpdate), another
+-- Auctionator API shows up, or our price recorder ends a pass over db.candles (H.Bump). Second result: whether it
+-- follows Auctionator's updates; false when the callback could not be registered (retried once a second), and
+-- callers then also expire what they cached by time. Caches of price-derived results key on it, not on the
+-- records' A.Data.version.
+local stamp, stampFollows, stampAPI, stampTried = 0, false, nil, nil
+local function apiV1() return Auctionator.API.v1 end
+function H.Bump() stamp = stamp + 1 end
+function H.Stamp()
+  local ok, api = pcall(apiV1)
+  if not ok then api = nil end
+  if api ~= stampAPI then stampAPI, stampFollows, stampTried = api, false, nil; stamp = stamp + 1 end
+  if api and not stampFollows then
+    local now = time()
+    if stampTried ~= now then stampTried = now; stampFollows = H.RegisterForDBUpdate(H.Bump) == true end
+  end
+  return stamp, stampFollows
+end
+
 -- Ask Auctionator's event bus to call fn when a full scan or an incremental scan completes
 -- (Auctionator.FullScan.Events / IncrementalScan.Events ScanComplete). Returns true when at least one
 -- event is registered; false when the tables or the bus are missing (older or changed Auctionator).

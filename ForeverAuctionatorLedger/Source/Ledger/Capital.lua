@@ -10,8 +10,8 @@
 --             inferred when you never posted the item (the class prior only)
 --   Turn      days per item weighted by its gold (market net, else cost)
 --   Break-even  the lowest price P with P - floor(P x cut) - deposit loss >= cost; deposit loss = deposit x
---             (1 - sell chance) for one post (Verdict: learned deposit, else the formula; own chance, else the
---             prior). Underwater: market < break-even; at risk = held x (cost + deposit loss - market net).
+--             (1 - sell chance) for one 24 h post (Verdict: learned deposit, else the formula, at 24 h; SellChance
+--             within its 24 h horizon, its prior estimate when you never posted the item). Underwater: market < break-even; at risk = held x (cost + deposit loss - market net).
 --   Age       Results.Aging (open flip lots, dated crafts and loot), its 14/30/60 day buckets.
 local A = AHLedger
 local U, Q = A.Util, A.Query
@@ -131,15 +131,15 @@ function CP.Compute(db, char, now, extra, opts)
 
       -- Days to sell at your own rate.
       local lf = learned[id]
-      local duration = lf and lf.duration or V.DEFAULT_DURATION
-      local c = SC.Chance(id, { build = build, now = now, hours = V.DURATION_HOURS[duration] })
+      local duration = SC.HORIZON_DURATION -- the deposit of the post the chance is for
+      local c = SC.Chance(id, { build = build, now = now })
       r.rate, r.confidence, r.inferred = c.lambda, c.confidence, c.confidence == "inferred"
       if c.lambda and c.lambda > 0 then r.days = h.qty / c.lambda end
 
       -- Break-even after the cut and the expected deposit loss of one post.
       local deposit, dsrc = V.Deposit(lf, vendorOf(id), duration, opts.ah)
       r.deposit, r.depositSource = deposit, dsrc
-      r.chance = r.inferred and V.PRIOR or c.chance
+      r.chance = c.chance
       r.depositLoss = deposit and round(deposit * (1 - r.chance)) or 0
       if r.unitCost then
         r.breakEven = CP.BreakEven(r.unitCost, r.depositLoss, cut)

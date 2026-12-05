@@ -166,9 +166,9 @@ local function dock(f)
     hintX = right + 4
   elseif S.theme.chrome.portrait then
     local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
-    if pt then gob:SetPortrait(pt:GetParent(), pt, f.NineSlice and f.NineSlice.TopLeftCorner) -- older templates keep the portrait on the frame itself
+    if pt then gob:SetPortrait(pt:GetParent(), pt) -- older templates keep the portrait on the frame itself
       right = PORTRAIT_RIGHT
-      hintX = right + 10 -- past the frame's ring art and the switch's halo
+      hintX = right + 10 -- past the frame's ring art
     else
       gob:SetDiameter(56)
       gob:SetPoint("CENTER", f, "TOPLEFT", 24, -22)
