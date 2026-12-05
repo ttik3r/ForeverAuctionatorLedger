@@ -665,15 +665,26 @@ function UI.CreateSniperPage(parent, ctx)
     self:RefreshScan()
   end
 
-  -- Wheel over the results: up = Buy next, down = skip the top listing (or drop an armed purchase).
+  -- Wheel over the results: up = Buy next, its confirm only after Sniper.WHEEL_PAUSE with no tick (the bar on
+  -- the Confirm button fills over it); down only scrolls. Returns true when the tick was a buy action.
   function page:Wheel(delta)
-    if UI.Settings().sniperWheel == false then return end
-    if not Sn.Ready() then return end
-    if delta > 0 then return self:BuyNext() end
+    if UI.Settings().sniperWheel == false then return false end
+    if not Sn.Ready() or delta <= 0 then Sn.WheelPress(delta); return false end
+    local before = Sn.Pending()
+    local top = (not before) and Sn.Queue()[1] or nil
     local ok, why = Sn.WheelPress(delta)
-    if ok then say(scanMsg, "Skipped the top listing.", "muted")
-    else say(scanMsg, tostring(why), "orange") end
+    if not ok then
+      say(scanMsg, before and before.status == "confirm" and Sn.Pending() and Sn.Pending().status == "confirm"
+        and "Pause on the wheel until the bar fills, then tick again to buy." or ("Not bought: " .. tostring(why)), "orange")
+    elseif before and before.status == "confirm" then
+      say(scanMsg, "Purchase sent, waiting for the Auction House...", "muted")
+    elseif top then
+      buying = top
+      say(scanMsg, top.commodity and ("Getting the current price for " .. (top.units or top.qty) .. " units...")
+        or "Checking the listing again before the bid...", "muted")
+    end
     self:RefreshScan()
+    return true
   end
 
   local function pctText(h)
@@ -704,9 +715,14 @@ function UI.CreateSniperPage(parent, ctx)
         return string.format("%.0f%% ", (h.chance or 0) * 100) .. S.Color(h.confidence or "", c)
       end },
     { key = "buy", title = "", width = 150, nosort = true, kind = "button",
-      label = buyLabel, enabled = buyEnabled, click = function(h) page:BuyClick(h) end },
+      label = buyLabel, enabled = buyEnabled, click = function(h) page:BuyClick(h) end,
+      fill = function(h) -- the wheel pause on the armed purchase's Confirm
+        local p = pendingFor(h)
+        if not (p and p.status == "confirm") or UI.Settings().sniperWheel == false then return nil end
+        return Sn.WheelProgress()
+      end },
     { key = "cancel", title = "", width = 66, nosort = true, kind = "button",
-      label = function(h) return pendingFor(h) and "Cancel" or nil end,
+      label = function(h) local p = pendingFor(h); return p and p.status ~= "sent" and "Cancel" or nil end,
       click = function()
         Sn.CancelPurchase(); buying = nil
         say(scanMsg, "Purchase cancelled.", "muted")
@@ -773,15 +789,14 @@ function UI.CreateSniperPage(parent, ctx)
   sn:SetScript("OnSizeChanged", function() page:ArrangeSnipe() end)
   S.OnRelayout(function() page:ArrangeSnipe() end)
 
-  -- Wheel over the results: with wheel buying on (settings.sniperWheel, default on) a tick is one
-  -- purchase action and does not scroll; with it off the list scrolls as usual. Never both.
+  -- Wheel over the results: with wheel buying on (settings.sniperWheel, default on) an up tick is one
+  -- purchase action and does not scroll; a down tick (or any tick with it off) scrolls the list. Never both.
   for _, w in ipairs({ rlist.frame, rlist.scrollBox }) do
     if w then
       local scroll = w.GetScript and w:GetScript("OnMouseWheel")
       w:EnableMouseWheel(true)
       w:SetScript("OnMouseWheel", function(self, delta)
-        if UI.Settings().sniperWheel ~= false then page:Wheel(delta)
-        elseif scroll then scroll(self, delta) end
+        if not page:Wheel(delta) and scroll then scroll(self, delta) end
       end)
     end
   end
@@ -916,6 +931,11 @@ function UI.CreateSniperPage(parent, ctx)
         say(scanMsg, string.format("Price quoted: %d units for %s. Click Confirm to buy.", p.qty, U.Coins(p.totalPrice, true)), "gold")
       elseif not p and hadPending then say(scanMsg, "Purchase failed or cancelled, nothing bought.", "orange") end
       hadPending = p ~= nil
+    elseif kind == "sentTimeout" then
+      hadPending = false
+      say(scanMsg, "No answer to the purchase yet: it may still go through. Check your mail.", "orange")
+    elseif kind == "lateFailed" then
+      say(scanMsg, "The earlier purchase failed, nothing bought.", "orange")
     elseif kind == "rejected" then
       local r = Sn.LastReject()
       say(scanMsg, string.format("Not bought: %s %s. Scan again to refresh the listings.", nameOf(r and r.itemID or 0), r and r.reason or "changed"), "orange")

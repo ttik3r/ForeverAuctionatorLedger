@@ -1394,8 +1394,32 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   check(calls.start == startedBefore + 1 and calls.confirm == 1, "Buy next key must start the top listing and never confirm in the same press")
   PG.fireEvent("COMMODITY_PRICE_UPDATED", 850, 3400); tickSeconds(0.2)
   check(Sn.Pending() and Sn.Pending().armed, "price within the threshold should arm the confirm")
-  dp:Wheel(-1); tickSeconds(0.2); checkNoErrors("wheel")
-  check(Sn.Pending() == nil and calls.confirm == 1, "wheel down should drop the armed purchase without buying")
+  local nhits = #Sn.Hits()
+  PG.fire(dp.rlist.scrollBox, "OnMouseWheel", -1); tickSeconds(0.1); checkNoErrors("wheel")
+  check(Sn.Pending() and Sn.Pending().armed and calls.confirm == 1 and #Sn.Hits() == nhits,
+    "wheel down should scroll: keep the armed purchase and the listings, buy nothing")
+  PG.fire(dp.rlist.scrollBox, "OnMouseWheel", 1); checkNoErrors("wheel up too soon")
+  check(calls.confirm == 1 and Sn.Pending() and Sn.Pending().armed, "a wheel tick right after another must not confirm")
+  local function fillBar()
+    local b = visibleButton("Confirm 4\195\151 @ " .. A.Util.CoinsShort(850))
+    local bar = b and b:GetParent() and nil
+    for _, e in ipairs(PG.frameOrder()) do
+      if e.f.fill and e.f.frac and e.f:GetParent() == b and visible(e.f) then bar = e.f end
+    end
+    return b, bar
+  end
+  PG.tick(0.25)
+  local cb, bar = fillBar()
+  check(cb, "armed Confirm button missing"); check(bar and bar.frac > 0 and bar.frac < 1, "the Confirm button should show the filling wheel bar")
+  tickSeconds(0.5)
+  cb, bar = fillBar(); check(bar and bar.frac == 1, "the wheel bar should be full after the pause")
+  PG.fire(dp.rlist.scrollBox, "OnMouseWheel", 1); tickSeconds(0.2); checkNoErrors("wheel confirm")
+  check(calls.confirm == 2, "a wheel tick after the pause should confirm")
+  check(Sn.Pending() and Sn.Pending().status == "sent" and not visibleButton("Cancel"), "a sent purchase has no Cancel")
+  AHLedger_SnipeBuy(); tickSeconds(0.2)
+  check(Sn.Pending() and Sn.Pending().status == "sent", "Buy next must never cancel a sent purchase")
+  PG.fireEvent("COMMODITY_PURCHASE_FAILED"); tickSeconds(0.2); checkNoErrors("wheel purchase failed") -- keeps the listing
+  check(Sn.Pending() == nil, "a failed purchase clears the pending one")
   A.DB.Get().settings.sniperWheel = false; dp:Wheel(1); check(Sn.Pending() == nil, "wheel must do nothing when switched off")
   A.DB.Get().settings.sniperWheel = nil
   check(dp.rlist.scrollBox._wheel and dp.rlist.scrollBox:GetScript("OnMouseWheel"), "results list has no wheel handler")

@@ -36,7 +36,8 @@
 --                                        no more units of an item than the stock cap leaves (SniperPicks.StockCap,
 --                                        units held from SniperPicks.Held; 0 = no cap)
 --   BuyPress() / WheelPress(delta)       "Buy next": start on the first press, confirm on the next;
---                                        wheel up = BuyPress, wheel down = Skip the top listing
+--                                        wheel up = BuyPress, but its confirm needs WHEEL_PAUSE s with no wheel
+--                                        tick (WheelProgress() = 0..1 of that pause); wheel down buys nothing
 --   SetAgeProvider(fn|nil)               fn(itemID) -> days since Auctionator saw the price; default History.AuctionAge
 --   OnUpdate(fn)                         fn(kind, status); returns a function that removes it
 -- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, cut (AH cut fraction of the open AH),
@@ -53,6 +54,8 @@ S.DEFAULT_PCT = 0.7
 S.MAX_ROWS = 200       -- listings read per search
 S.SEARCH_TIMEOUT = 8   -- seconds before an unanswered search is given up (checked on the next click)
 S.CONFIRM_TIMEOUT = 20 -- seconds a re-checked single auction stays armed for Confirm
+S.SENT_TIMEOUT = 30    -- seconds a sent commodity purchase waits for COMMODITY_PURCHASE_SUCCEEDED/FAILED
+S.WHEEL_PAUSE = 0.6    -- seconds with no wheel tick (and since the quote) before a wheel tick may confirm
 S.MAX_AGE_DAYS = 3     -- an item whose Auctionator price is older than this is not searched
 
 local open = false
@@ -63,6 +66,8 @@ local pending                 -- purchase waiting for a quote / re-check or for 
 local ageProvider
 local lastReject              -- why the last item purchase was dropped: { itemID, reason }
 local sentBid                 -- item purchase sent (PlaceBid) and not yet bought: { itemID, snipe, t }
+local lateSent                -- sent commodity purchase no longer pending (timed out, AH closed, module off)
+local lastWheel               -- GetTime of the last wheel tick over the results
 local hitsVersion = 0
 
 local function now() return (GetTime or time)() end
@@ -587,9 +592,22 @@ function S.Buy(hit, qty)
   return true, "checking the listing"
 end
 
+-- A sent commodity purchase is never cancelled; it leaves `pending` (keeping its snipe stash, the Recorder may
+-- still match it) as lateSent, whose SUCCEEDED/FAILED is still reconciled when it arrives.
+local function retireSent(p)
+  lateSent = p
+  if pending == p then pending = nil end
+end
+
 -- A pending single-auction purchase that waited too long (no answer, or armed and left alone) is dropped.
+-- A sent commodity purchase with no answer after SENT_TIMEOUT is retired (not cancelled).
 local function expireItemPending()
   local p = pending
+  if p and p.status == "sent" and now() - (p.sentAt or p.t) >= S.SENT_TIMEOUT then
+    retireSent(p)
+    fire("sentTimeout")
+    return "no answer to the purchase yet, it may still go through", true
+  end
   if not (p and p.kind == "item") then return nil end
   local limit = p.status == "waiting" and S.SEARCH_TIMEOUT or S.CONFIRM_TIMEOUT
   if now() - p.t >= limit then
@@ -626,7 +644,7 @@ function S.Confirm()
   end
   local cok = callApi("ConfirmCommoditiesPurchase", p.itemID, p.qty)
   if not cok then return false, "purchase API unavailable" end
-  p.status = "sent"
+  p.status, p.sentAt = "sent", now()
   fire("purchase")
   return true, "purchase sent"
 end
@@ -634,6 +652,7 @@ end
 function S.CancelPurchase()
   local p = pending
   if not p then return false, "nothing pending" end
+  if p.status == "sent" then return false, "purchase already sent" end
   pending = nil
   unstash(p)
   if p.kind ~= "item" then callApi("CancelCommoditiesPurchase") end
@@ -694,7 +713,7 @@ function S.Skip(hit)
   if not hit then hit = S.Queue()[1] end
   if not hit then return false, "no listing" end
   local p = pending
-  if p and p.hit and sameHit(p.hit, hit) then S.CancelPurchase() end
+  if p and p.status ~= "sent" and p.hit and sameHit(p.hit, hit) then S.CancelPurchase() end
   removeHit(function(h) return sameHit(h, hit) end)
   scan.dismissed = (scan.dismissed or 0) + 1
   fire("hits")
@@ -718,11 +737,13 @@ end
 function S.BuyPress()
   local ok, why = guard()
   if not ok then return false, why end
-  local expired = expireItemPending()
+  local expired, sentExpired = expireItemPending()
+  if sentExpired then return false, expired end -- report the timeout; the next press moves on
   local p = pending
   if p then
     if p.status == "confirm" then return S.Confirm() end
     if p.status == "waiting" then return false, "waiting for the price" end
+    if p.status == "sent" then return false, "purchase in progress" end
     -- refused: the listing is dearer than the threshold now; drop it so the next press takes the next one
     local hit = p.hit
     S.CancelPurchase()
@@ -737,15 +758,30 @@ function S.BuyPress()
   return S.Buy(top, top.units)
 end
 
--- Wheel tick over the results: up buys or confirms the top listing, down skips it.
+-- Seconds an armed purchase has been left alone by the wheel: since the later of the quote and the last tick.
+local function wheelQuiet(p, t)
+  return t - math.max(p.armedAt or p.t, lastWheel or -math.huge)
+end
+
+-- Wheel tick over the results. Up = BuyPress, except that a confirm is accepted only after WHEEL_PAUSE
+-- seconds with no wheel tick (and since the quote): a flick of ticks never buys. Down buys, skips and
+-- cancels nothing (the list scrolls). Every tick restarts the pause.
 function S.WheelPress(delta)
   if type(delta) ~= "number" or delta == 0 then return false, "no movement" end
-  if delta > 0 then return S.BuyPress() end
-  local ok, why = guard()
-  if not ok then return false, why end
+  local t = now()
   local p = pending
-  if p and p.status == "confirm" then return S.CancelPurchase() end -- down on an armed purchase drops it
-  return S.Skip()
+  local quiet = p and p.status == "confirm" and wheelQuiet(p, t)
+  lastWheel = t
+  if delta < 0 then return false, "scroll" end
+  if quiet and quiet < S.WHEEL_PAUSE then return false, "pause on the wheel, then tick again to buy" end
+  return S.BuyPress()
+end
+
+-- 0..1 of the wheel pause an armed purchase has waited (1 = a wheel-up tick confirms), nil when none is armed.
+function S.WheelProgress()
+  local p = pending
+  if not (p and p.status == "confirm") then return nil end
+  return math.max(0, math.min(1, wheelQuiet(p, now()) / S.WHEEL_PAUSE))
 end
 
 -- { kind = "commodity"|"item", itemID, qty, unitPrice, totalPrice, threshold, auctionID,
@@ -763,9 +799,9 @@ function S.LastReject() return lastReject end
 -- ## Events
 
 local function reset()
-  if pending and pending.status ~= "sent" then unstash(pending) end
+  if pending and pending.status == "sent" then retireSent(pending) elseif pending then unstash(pending) end
   if scan then hitsVersion = hitsVersion + 1 end
-  scan, pending = nil, nil
+  scan, pending, lastWheel = nil, nil, nil
 end
 
 A.Events.Register("AUCTION_HOUSE_SHOW", function() open = true; fire("open") end)
@@ -809,6 +845,7 @@ local function revalidate(p, itemKey)
   p.buyout, p.qty = buyout, qty
   p.unitPrice, p.totalPrice = math.floor(buyout / qty), buyout
   p.status, p.t = "confirm", now()
+  p.armedAt = p.t
   fire("purchase")
 end
 
@@ -842,7 +879,7 @@ A.Events.Register("COMMODITY_PRICE_UPDATED", function(_, unitPrice, totalPrice)
     p.status = "refused" -- the price rose above the threshold since the scan: no confirm possible
     callApi("CancelCommoditiesPurchase")
   else
-    p.status = "confirm"
+    p.status, p.armedAt = "confirm", now()
   end
   fire("purchase")
 end)
@@ -851,16 +888,26 @@ A.Events.Register("COMMODITY_PRICE_UNAVAILABLE", function()
   if pending and pending.kind == "commodity" then unstash(pending); pending = nil; fire("purchase") end
 end)
 
+-- Results come back in send order: while a retired sent purchase (timeout, AH closed, module off) is set,
+-- the next SUCCEEDED or FAILED is its result, not the pending one's.
 A.Events.Register("COMMODITY_PURCHASE_SUCCEEDED", function()
-  local p = pending
-  if not (p and p.kind == "commodity" and p.status == "sent") then return end
-  pending = nil
+  local p = lateSent
+  if p then lateSent = nil
+  else
+    p = pending
+    if not (p and p.kind == "commodity" and p.status == "sent") then return end
+    pending = nil
+  end
   removeHit(function(h) return h.itemID == p.itemID and h.commodity end) -- listings changed: rescan to refresh
   fire("bought")
 end)
 
 A.Events.Register("COMMODITY_PURCHASE_FAILED", function()
-  if pending and pending.kind == "commodity" then unstash(pending); pending = nil; fire("purchase") end
+  if lateSent then unstash(lateSent); lateSent = nil; fire("lateFailed"); return end
+  local p = pending
+  if p and p.kind == "commodity" and (p.status == "sent" or p.status == "waiting") then
+    unstash(p); pending = nil; fire("purchase")
+  end
 end)
 
 -- The server refused a sent bid (AUCTION_HOUSE_SHOW_ERROR: not enough money, already sold, ...): nothing
@@ -881,10 +928,11 @@ A.Events.Register("BID_PLACED", function(_, auctionID)
   fire("bought")
 end)
 
--- Turning the module off stops a running scan and drops a pending purchase (nothing is bought after the switch).
+-- Turning the module off stops a running scan and drops a pending purchase (nothing is bought after the switch);
+-- a purchase already sent is left to finish (reset retires it).
 A.Modules.Subscribe(function()
   if A.Modules.On("sniper") then return end
-  S.CancelPurchase()
+  if not (pending and pending.status == "sent") then S.CancelPurchase() end
   S.Stop()
   reset()
 end)
