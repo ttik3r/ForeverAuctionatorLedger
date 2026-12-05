@@ -1,6 +1,7 @@
 -- Geometry assertions against the playground renderer. Findings describe widget paths, not player data.
 local Scan = {}
 local TOL = 1 -- one pixel of rounding is harmless
+local SLACK = 1.05 -- the headless text width is an estimate (half the font size per character); smaller overruns are not reported
 
 local function under(f, root)
   while f do
@@ -33,38 +34,47 @@ local function plain(s)
     :gsub("|T.-|t", "$"):gsub("[%c]+", " "))
 end
 
--- Sibling slots are relative to the tested surface. Keep repeated rows grouped by column, but keep separate
--- controls and text in those rows distinct. Public field names make the paths easier to match to the UI code.
+-- A widget's identity is its path of named ancestors (the field it is stored under, or its frame name) ending in
+-- the widget itself, which carries its type and its place among its siblings when it has no name. Anonymous
+-- wrapper frames are left out, so a path reads like the code that built it and survives layout reshuffles.
+local function fieldName(parent, f)
+  local best
+  for k, v in pairs(parent) do
+    if v == f and type(k) == "string" and k:sub(1, 1) ~= "_" and (not best or k < best) then best = k end
+  end
+  return best
+end
+local function ownName(f, parent)
+  if f._name then return f._name end
+  if parent.cells then
+    for i, cell in ipairs(parent.cells) do if cell.frame == f then return "cell" .. i end end
+  end
+  if f.cells and f.data then return "row" end
+  return fieldName(parent, f)
+end
 local function identify(f, roots, memo)
   if memo[f] then return memo[f] end
-  for _, root in ipairs(roots) do if f == root then return f._name or "surface" end end
   local parent = f._parent
-  if not parent then return f._name or "screen" end
-  local name = f._name
-  if not name then
-    local preferred, alternate
-    for k, v in pairs(parent) do
-      if v == f and type(k) == "string" and k:sub(1, 1) ~= "_" then
-        if not alternate or k < alternate then alternate = k end
-      end
-    end
-    if f.cells and f.data then preferred = "row" end
-    for i, cell in ipairs(parent.cells or {}) do
-      if cell.frame == f then preferred = "cell" .. i; break end
-    end
-    name = preferred or alternate
-  end
-  if not name then
+  local name = parent and ownName(f, parent)
+  if not name and parent then
     local siblings = f._regions and parent._children or parent._regions
-    local kind = f._cname or f._ctype
-    local n = 0
+    local kind, n = f._cname or f._ctype, 0
     for _, other in ipairs(siblings) do
-      if (other._cname or other._ctype) == kind and (other._shown or not f._regions) then n = n + 1 end
+      if (other._cname or other._ctype) == kind then n = n + 1 end
       if f == other then break end
     end
     name = kind .. n
   end
-  local id = identify(parent, roots, memo) .. "/" .. name
+  local path = {}
+  local up = parent
+  while up do
+    local pp = up._parent
+    local seg = pp and ownName(up, pp) or up._name
+    if seg and seg ~= "UIParent" then table.insert(path, 1, seg) end
+    for _, root in ipairs(roots) do if up == root and not seg then table.insert(path, 1, "surface") end end
+    up = pp
+  end
+  local id = table.concat(path, "/") .. (#path > 0 and "/" or "") .. (name or f._name or "screen")
   memo[f] = id
   return id
 end
@@ -129,7 +139,22 @@ end
 
 function Scan.findings(PG, roots, names, private)
   local text, solids, lines, checked, ids, out = {}, {}, {}, {}, {}, {}
-  local function add(kind, first, second)
+  local lineNo, lineCount = {}, {}
+  local function fits(o, y)
+    local rows = lineNo[o]
+    if not rows then rows = { n = 0 }; lineNo[o] = rows end
+    if not rows[y] then rows.n = rows.n + 1; rows[y] = rows.n end
+    local n = rows[y]
+    if n == 1 then return true end
+    local count = lineCount[o]
+    if not count then
+      local _, _, width = o:GetRect()
+      count = #PG.textLayout(o, width * SLACK).lines
+      lineCount[o] = count
+    end
+    return n <= count
+  end
+  local function add(kind, first, second, note)
     local a, b = identify(first, roots, ids), second and identify(second, roots, ids) or ""
     if (kind == "text-overlap" or kind == "control-overlap") and a > b then a, b = b, a; first, second = second, first end
     local label
@@ -138,18 +163,21 @@ function Scan.findings(PG, roots, names, private)
         local s = f and (f._text or f._fs and f._fs._text)
         return s and plain(s):sub(1, 70) or ""
       end
-      label = caption(first) .. (second and (" / " .. caption(second)) or "")
+      label = caption(first) .. (second and (" / " .. caption(second)) or "") .. (note or "")
     end
     out[#out + 1] = { kind, a, b, label = label }
   end
   for i, p in ipairs(PG.drawList(true)) do
     local o = p.o
     if o and (p.a or 1) > 0.05 and inRoots(o, roots) then
-      if o._ctype == "FontString" then
-        local y = p.k == "t" and p.y or p.y + p.h / 2
+      local fsY = o._ctype == "FontString" and (p.k == "t" and p.y or p.y + p.h / 2)
+      if fsY and not fits(o, fsY) then
+        -- a wrapped line that only exists because of the width estimate
+      elseif fsY then
+        local y = fsY
         -- Font size estimates the ink height, not the line advance (which includes leading).
         local h = p.k == "t" and p.sz or p.h
-        local w = p.k == "t" and PG.measure((p.s:gsub("%s+$", "")), p.sz) or p.w
+        local w = p.k == "t" and PG.measure((p.s:gsub("%s+$", "")), p.sz) / SLACK or p.w
         local r = bounds(p.x, y - h / 2, p.x + w, y + h / 2, p.clip)
         if r then
           local byLine = lines[o]
@@ -164,10 +192,13 @@ function Scan.findings(PG, roots, names, private)
           if not checked[o] then
             checked[o] = true
             local _, _, width, height = o:GetRect()
-            local lay = PG.textLayout(o, width)
             -- Scroll clips are already applied to the ink; only the FontString's own bounds can truncate it.
-            if (lay.cut or lay.w > width + TOL or lay.h > height + TOL) and not tooltipName(o, names or {}) then
-              add("truncated", o)
+            -- The headless font estimate is only good to a few percent, so text that fits within SLACK passes.
+            local box = width * SLACK
+            local lay = PG.textLayout(o, box)
+            local cut = lay.cut or lay.w > box + TOL or lay.h > height + TOL
+            if cut and not tooltipName(o, names or {}) then
+              add("truncated", o, nil, string.format("  [needs %.0f, box %.0f]", PG.textLayout(o).w, width))
             end
           end
         end
@@ -253,21 +284,61 @@ function Scan.collector(known, private)
     diff(expected, self.byKey, "stale layout allowlist entry:", report)
   end
 
-  function c:summarize(say)
-    local pages, order = {}, {}
+  -- Findings grouped by page and kind. The structural keys are listed too when there is no allowlist to read them from.
+  function c:summarize(say, listKeys)
+    local pages, order, kinds = {}, {}, {}
     for _, e in ipairs(self.entries) do
       if not pages[e[1]] then pages[e[1]] = {}; order[#order + 1] = e[1] end
       local page = pages[e[1]]
       page[#page + 1] = e
+      kinds[e[2]] = (kinds[e[2]] or 0) + 1
     end
     table.sort(order)
-    say(string.format("layout: %d findings across %d states", #self.entries, self.scans))
+    local byKind = {}
+    for kind, n in pairs(kinds) do byKind[#byKind + 1] = kind .. " " .. n end
+    table.sort(byKind)
+    say(string.format("layout: %d findings across %d states (%s)", #self.entries, self.scans, table.concat(byKind, ", ")))
     for _, page in ipairs(order) do
-      say(string.format("  %s: %d", page, #pages[page]))
-      if private then
-        for _, e in ipairs(pages[page]) do say(string.format("    %s %s %s", e[2], e[3], e[4])) end
+      local count = {}
+      for _, e in ipairs(pages[page]) do count[e[2]] = (count[e[2]] or 0) + 1 end
+      local parts = {}
+      for kind, n in pairs(count) do parts[#parts + 1] = kind .. " " .. n end
+      table.sort(parts)
+      say(string.format("  %s: %d (%s)", page, #pages[page], table.concat(parts, ", ")))
+      if listKeys then
+        for _, e in ipairs(pages[page]) do say(string.format("    %s %s%s", e[2], e[3], e[4] ~= "" and (" / " .. e[4]) or "")) end
       end
     end
+  end
+
+  -- Writes the findings as the allowlist file (tests/layout_known.lua); AHL-169 deletes entries as it fixes them.
+  function c:write(path)
+    local out = {
+      "-- Layout findings of the generated-data sweep that the UI still has (AHL-169 fixes them).",
+      "-- A row is { kind, widget path, second widget path, cells, ticket }, grouped by page. Paths are the named",
+      "-- ancestors down to the widget, so they hold no item or character names. A cell is skin/window size/text size.",
+      "-- A finding that is not listed fails the run, and so does a listed cell that no longer shows it.",
+      "-- Regenerate with: lua5.1 scripts/real_smoke.lua --layout-only --update-known",
+      "return {",
+    }
+    table.sort(self.entries, function(x, y) return key(x[1], x[2], x[3], x[4]) < key(y[1], y[2], y[3], y[4]) end)
+    local page
+    for _, e in ipairs(self.entries) do
+      if page ~= e[1] then
+        if page then out[#out + 1] = "  }," end
+        page = e[1]
+        out[#out + 1] = string.format("  [%q] = {", page)
+      end
+      local cells = {}
+      for cell in pairs(e.cells) do cells[#cells + 1] = cell end
+      table.sort(cells)
+      out[#out + 1] = string.format("    { %q, %q, %q, %q, \"AHL-169\" },", e[2], e[3], e[4], table.concat(cells, " "))
+    end
+    if page then out[#out + 1] = "  }," end
+    out[#out + 1] = "}"
+    local f = assert(io.open(path, "w"))
+    f:write(table.concat(out, "\n"), "\n")
+    f:close()
   end
 
   return c

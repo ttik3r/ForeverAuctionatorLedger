@@ -17,13 +17,14 @@ __read = function(path)
   if not f then return nil end
   local s = f:read("*a"); f:close(); return s
 end
-local generated, quiet, layoutOnly, dir = false, false, false, nil
+local generated, quiet, layoutOnly, updateKnown, dir = false, false, false, false, nil
 local strictLayout = os.getenv("REAL_SMOKE_STRICT_LAYOUT") == "1"
 for _, a in ipairs(arg or {}) do
   if a == "--generated" then generated = true
   elseif a == "--print-problems" then quiet = true -- for the parent run: only PROBLEM lines on stdout
   elseif a == "--strict-layout" then strictLayout = true
   elseif a == "--layout-only" then layoutOnly = true; generated = true
+  elseif a == "--update-known" then updateKnown = true
   else dir = a end
 end
 if quiet then say = function() end end
@@ -216,7 +217,7 @@ win = A.UI.GetWindow()
 if not (win and win:IsShown()) then error("boot: the window did not open") end
 local Scan = dofile("tests/layout_scan.lua")
 local Sweep = dofile("tests/layout_sweep.lua")
-local layout = not quiet and Scan.collector(generated and dofile("tests/layout_known.lua") or nil, not generated)
+local layout = not quiet and Scan.collector(generated and not updateKnown and dofile("tests/layout_known.lua") or nil, not generated)
 local t0 = clock()
 Sweep.run({
   PG = PG, A = A, tick = tick, fail = fail, hover = hoverSweep,
@@ -230,8 +231,11 @@ Sweep.run({
 local runS = clock() - t0
 local layoutFailed = false
 if layout then
-  layout:summarize(say)
-  if generated then
+  layout:summarize(say, not generated)
+  if updateKnown then
+    layout:write("tests/layout_known.lua")
+    say("wrote tests/layout_known.lua")
+  elseif generated then
     layout:compare(function(where, message)
       say("  [" .. where .. "] " .. message)
       layoutFailed = true
