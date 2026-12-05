@@ -354,7 +354,7 @@ do
   do -- Capital: totals, per character, item list sorted by a header click; inside the page in the compact skin too
     click(sp.rows.capital, "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
     local t = visibleTexts()
-    for _, h in ipairs({ "Stock held", "By character", "At cost", "At market, after the cut", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK" }) do
+    for _, h in ipairs({ "Stock held", "By character", "At cost", "Market value (latest price)", "After AH cut (14-day median)", "Counted (price and cost known)", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "AFTER CUT" }) do
       check(t:find(h, 1, true), "Capital is missing " .. h)
     end
     local cs = sp.sections.capital
@@ -1492,6 +1492,9 @@ do
     check(t:find("MATERIAL", 1, true) and t:find("PRICE FROM", 1, true) and t:find("QTY", 1, true), "craft detail is missing the reagent table headers")
     local bd = cd.bd
     check(bd.profit and cd.row.profit == bd.profit and cd.tiles.profit.value:GetText() == A.UI.Skin.Signed(bd.profit), "craft detail profit is not the list row profit")
+    -- AHL-166: "Sells for" is after the AH cut on every craft surface: the tile shows the list row's Sells for
+    check(cd.row.sell == bd.net and cd.tiles.sell.value:GetText() == A.Util.CoinsShort(cd.row.sell), "craft detail Sells for is not the list row's (after the AH cut)")
+    check(t:find("PRICE", 1, true) and cd.tiles.price.value:GetText() == A.Util.CoinsShort(math.floor(bd.gross)), "craft detail is missing the Price tile (before the cut)")
     click(visibleButton("< Crafts"), "craft detail back"); tickSeconds(0.2)
     check(dp.clist.frame:IsShown() and not cd.frame:IsShown() and not dp.craftRecipe, "Back should return to the crafts list")
     click(rowWhere(function(d) return d.recipe ~= nil end), "crafts row again"); tickSeconds(0.2)
@@ -1704,6 +1707,22 @@ local function titleBarChecks(win, where)
   local host = win.plaque and win.plaque:IsShown() and win or win.TitleContainer or win
   local tl = win.titleFlat and ts:GetLeft() or (host:GetLeft() + host:GetWidth() / 2 - tw / 2)
   check(tw == 0 or (tl >= swR - 1 and tl + tw <= gL + 1), string.format("title bar %s: the title (%.0f..%.0f) is not between the logo (%.0f) and the cog (%.0f)", where, tl, tl + tw, swR, gL))
+  -- AHL-173: the Goblinomics pill sits beside the title, never over the plaque, the title, the logo or the cog
+  local pill = win.modePill
+  if A.Mode.Pro() and tw > 0 then
+    check(pill and pill:IsShown(), "title bar " .. where .. ": no Goblinomics pill")
+    if pill and pill:IsShown() then
+      local pl, pb, pw2, ph = pill:GetRect()
+      local right = win.gold and win.gold:IsShown() and win.gold:GetLeft() or gL
+      local pr = pl + pw2
+      local wl, wb, ww, wh = win:GetRect()
+      check(pl >= swR - 0.5 and pr <= right + 0.5, "title bar " .. where .. ": the pill overlaps the logo or right controls")
+      check(pl >= wl - 0.5 and pr <= wl + ww + 0.5 and pb >= wb - 0.5 and pb + ph <= wb + wh + 0.5,
+        "title bar " .. where .. ": the pill leaves the window")
+      local tr = win.plaque and win.plaque:IsShown() and win.plaque:GetRight() or (tl + tw)
+      check(pl >= tr - 0.5, string.format("title bar %s: the pill (left %.1f) overlaps the %s (right %.1f)", where, pl, win.plaque and win.plaque:IsShown() and "plaque" or "title", tr))
+    end
+  end
 end
 
 -- Plan (AHL-105): buys and crafts ranked by return and filled within the gold to invest; read-only, the detail
@@ -1882,12 +1901,43 @@ do
     sset.range = savedRange; view:Refresh()
   end
   check(not view.tabs.ledger or not visible(view.tabs.ledger), "the Ledger tab must not show in Goblinomics")
-  -- switching off lands on a Ledger-mode page and back on lands on the Ledger page, the Ledger tab of the trading row
+  -- Activity persists on both nav rows.
   click(visibleButton("Activity"), "Activity tab"); tickSeconds(0.3)
   A.Mode.Set(false); tickSeconds(0.3)
   check(view.page == "activity" and visible(view.tabs.activity), "turning Goblinomics off keeps the Activity page")
   A.Mode.Set(true); tickSeconds(0.3)
-  check(view.page == "ledger" and view.trade == "ledger" and view.tradeTabs.ledger.selected == true, "turning Goblinomics on should land on the Ledger page")
+  check(view.page == "activity" and view.trade == "activity", "turning Goblinomics on keeps the Activity page")
+  -- AHL-173: the switch keeps the page in both directions; Plan (Goblinomics only) goes to the Ledger page; the title names the mode
+  for _, key in ipairs({ "ledger", "activity", "market", "bags", "stats", "settings" }) do
+    A.Mode.Set(false); tickSeconds(0.2); A.UI.OpenPage(key); tickSeconds(0.2)
+    A.Mode.Set(true); tickSeconds(0.3)
+    check(view.page == key, key .. ": off -> on stays on the page, got " .. tostring(view.page))
+    A.Mode.Set(false); tickSeconds(0.3)
+    check(view.page == key, key .. ": on -> off stays on the page, got " .. tostring(view.page))
+  end
+  -- Turning off on Market must not restore the Ledger page that was open before switching on.
+  A.UI.OpenPage("ledger"); A.Mode.Set(true); A.UI.OpenPage("market"); A.Mode.Set(false)
+  check(view.page == "market", "Market -> off stays on Market even if another page was open before switching on")
+  local w, h = win:GetSize()
+  win:SetSize(840, 498)
+  for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+    Sk.SetTheme(skin); Sk.ApplyTextSize(A.Settings.TextOffset({ textSize = "large" })); A.Mode.Set(true); tickSeconds(0.3)
+    titleBarChecks(win, skin .. " 840x498 largest text")
+    check(win.modePill and win.modePill:IsShown() and win.modePill.text:GetText() == "Goblinomics", skin .. ": the title bar shows the Goblinomics pill")
+    A.Mode.Set(false); tickSeconds(0.3)
+    check(not (win.modePill and win.modePill:IsShown()), skin .. ": no pill in Ledger mode")
+  end
+  Sk.SetTheme("stone"); Sk.ApplyTextSize(0); win:SetSize(w, h)
+  view.gob:GetScript("OnEnter")(view.gob)
+  local tip = tipText()
+  check(tip:find("keeps your page", 1, true) and not tip:find("Bags tab", 1, true), "mode tooltip describes page retention, not a Goblinomics-only Bags tab")
+  view.gob:GetScript("OnLeave")(view.gob)
+  A.UI.OpenPage("stats"); A.Mode.Set(true); view:SetTrade("plan"); tickSeconds(0.3)
+  check(view.page == "goldmaking" and view.trade == "plan", "Plan is open before switching Goblinomics off")
+  A.Mode.Set(false); tickSeconds(0.3)
+  check(view.page == "ledger", "Plan -> off lands on the Ledger page, got " .. tostring(view.page))
+  A.Mode.Set(true); tickSeconds(0.3)
+  A.UI.OpenPage("ledger"); tickSeconds(0.2)
 
   -- Ledger mode: the Ledger page's tiles fit wide and narrow, normal and large text, three skins
   local lp = view.pages.ledger
@@ -2487,13 +2537,13 @@ do
   for _ in pairs(A.DB.Get().candles) do ncandles = ncandles + 1 end
   local nsales = #A.DB.Get().sales
   SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "stats"; sset.minimap = { angle = 100 }; sset.modules = { stats = false }
-  A.Tooltip.Config().show = "always"; A.Query.SetIgnored(sset, "Someone-Realm", true)
+  A.Tooltip.Config().period = "30d"; A.Query.SetIgnored(sset, "Someone-Realm", true)
   click(sp.rows.tooltips, "settings Tooltips again")
   click(visibleButton("Reset to defaults"), "Reset to defaults")
   tickSeconds(0.3); checkNoErrors("reset defaults")
   check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil, "Reset to defaults left settings behind")
   check(not (sset.minimap and sset.minimap.angle) and sset.modules == nil, "Reset to defaults left the minimap button or module settings")
-  check(A.Tooltip.Config().show == A.Tooltip.Defaults().show and sset.skin == "stone", "Reset to defaults left tooltip/skin behind")
+  check(A.Tooltip.Config().period == A.Tooltip.Defaults().period and sset.skin == "stone", "Reset to defaults left tooltip/skin behind")
   check(not (sset.ignoredChars and next(sset.ignoredChars)), "Reset to defaults left ignored characters")
   check(view.page == "settings" and sset.settingsSection == "tooltips", "Reset to defaults should keep the page and section")
   check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset to defaults did not re-apply scale and text size")
@@ -3151,7 +3201,13 @@ do
       check(not (cols[3].rows[1] and cols[3].rows[1]:IsShown()) and not cols[1].empty:IsShown(), "empty line shown with items, or rows without any")
       -- rows: hover reason for an inexact price, click opens the item
       local linenRow
-      for _, r in ipairs(cols[1].rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == 2589 then linenRow = r end end
+      -- the row showing Linen Cloth now: rows are reused, and a data change (a module toggle relearns the deposit
+      -- rate from the postings) can reorder them
+      local function findLinen()
+        for _, r in ipairs(cols[1].rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == 2589 then linenRow = r end end
+        return linenRow
+      end
+      findLinen()
       check(linenRow and linenRow.amount:GetText():find("~", 1, true), "the Bags page lacks the inexact marker")
       if linenRow then
         linenRow:GetScript("OnEnter")(linenRow)
@@ -3233,7 +3289,7 @@ do
           win:Hide(); win:Show(); tickSeconds(0.2)
           check(not peek.frame:IsShown(), "the peek should not come back when the window opens again")
           -- Open in Market opens the Market page on the item and closes the peek
-          view:SetPage("bags"); tickSeconds(0.2)
+          view:SetPage("bags"); tickSeconds(0.2); bp:Refresh(); tickSeconds(0.3); findLinen()
           click(linenRow, "Bags page item row (peek, then Market)"); tickSeconds(0.1)
           click(peek.openButton, "peek Open in Market"); tickSeconds(0.2)
           check(view.page == "market" and view.pages.market.sel == "2589" and not peek.frame:IsShown(), "Open in Market should open Market on the item")
@@ -3241,7 +3297,7 @@ do
           A.UI.PeekItem(2592); tickSeconds(0.2)
           check(view.page == "market" and view.pages.market.sel == "2592" and not peek.frame:IsShown(), "a peek on the Market page should select the item there")
           -- Shift-click opens Market straight away
-          view:SetPage("bags"); tickSeconds(0.2)
+          view:SetPage("bags"); tickSeconds(0.2); bp:Refresh(); tickSeconds(0.3); findLinen()
           local oldShift = IsShiftKeyDown
           IsShiftKeyDown = function() return true end
           click(linenRow, "Bags page item row (shift)"); tickSeconds(0.2)
@@ -3552,7 +3608,7 @@ do
   goTo("Stats", "stats")
   click(view.gob, "enter Goblinomics from Stats"); tickSeconds(0.2)
   check(view.gob:GetChecked() and visible(view.tradeTabs.snipe) and not visible(view.tabs.ledger), "workspace nav was not replaced")
-  check(view.page == "ledger" and view.trade == "ledger", "entering Goblinomics must land on the Ledger page")
+  check(view.page == "stats" and view.trade == "stats", "entering Goblinomics keeps the Stats page")
   do
     local restored = A.UI.CreateLedgerView(UIParent, {})
     check(restored.page == "ledger" and restored.trade == "ledger",
@@ -3562,13 +3618,13 @@ do
   goTo("Sniper", "goldmaking")
   click(view.gob, "nav Goblinomics switch"); tickSeconds(0.2); checkNoErrors("mode off")
   check(not A.Mode.Pro() and sset.goblinomics == false, "the nav switch did not turn Goblinomics off")
-  check(view.page == "stats", "turning Goblinomics off should restore Stats, got " .. tostring(view.page))
+  check(view.page == "ledger", "turning Goblinomics off on Sniper should land on the Ledger page, got " .. tostring(view.page))
   check(not view.gob:GetChecked() and not visible(view.tradeTabs.snipe), "trading navigation should be hidden")
   check(not visibleButton("Sniper"), "no Sniper button in the nav in Ledger mode")
   view:SetPage("goldmaking")
-  check(view.page == "stats", "the Sniper page must not open in Ledger mode")
+  check(view.page == "ledger", "the Sniper page must not open in Ledger mode")
   -- the old and the new page names
-  A.UI.OpenPage("goldmaking"); check(view.page == "stats", "goldmaking must not open in Ledger mode")
+  A.UI.OpenPage("goldmaking"); check(view.page == "ledger", "goldmaking must not open in Ledger mode")
   A.UI.OpenPage("ledger"); check(view.page == "ledger", "ledger opens the Ledger page")
   -- settings: no mode checkbox (the logo is the switch); the section list and General follow the mode
   click(view.gear, "settings cog"); tickSeconds(0.2)
@@ -4282,7 +4338,7 @@ do
     A.Mode.Set(false); tickSeconds(0.3)
     check(view.page == "bags" and visible(view.tabs.bags) and view.tabs.bags.selected == true and view.pages.bags == bp, "turning Goblinomics off should keep the Bags page")
     A.Mode.Set(true); tickSeconds(0.3)
-    check(view.page == "ledger" and view.trade == "ledger", "turning Goblinomics on should land on the Ledger page")
+    check(view.page == "bags" and view.trade == "bags", "turning Goblinomics on keeps the Bags page")
     click(visibleButton("Bags"), "Bags trading tab (again)"); tickSeconds(0.3)
     check(view.page == "bags", "the Bags trading tab did not come back")
   end
