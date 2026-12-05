@@ -78,30 +78,35 @@ function fitTitle(f)
   if hint and hint:IsShown() and hint:GetRight() then gobR = math.max(gobR, hint:GetRight()) end
   local host = (not plaque and not flat and f.TitleContainer) or f
   local center = (host:GetLeft() or fl) + host:GetWidth() / 2
-  local room
   local pill = A.Mode.Pro() and modePill(f)
   local pw = pill and pill:GetWidth() + PILL_GAP or 0
-  if flat then room = gearL - 8 - (flat:GetLeft() or gobR) - pw
-  else room = 2 * math.min(center - gobR, gearL - center) - 16 - 2 * pw end
+  local titleLeft = flat and (flat:GetLeft() or gobR)
+  local room
+  if flat then room = gearL - 8 - titleLeft - pw
+  else room = 2 * math.min(center - gobR - 8, gearL - center - 8 - pw) end
   local function put(t)
     if plaque then plaque:SetText(t) else fs:SetText(t) end
   end
   local pick = ""
   for _, cand in ipairs({ full, (full:gsub("^Forever Auctionator ", "")), full:match(" %- (.+)$") or "" }) do
-    fs:SetText(cand)
-    if cand ~= "" and (fs:GetStringWidth() or 0) <= room then pick = cand; break end
+    if pill and plaque then plaque:SetText(cand) else fs:SetText(cand) end
+    local width = pill and plaque and plaque:GetWidth() or fs:GetStringWidth()
+    if cand ~= "" and (width or 0) <= room then pick = cand; break end
   end
   put(pick)
-  if f.modePill then f.modePill:Hide() end
+  if plaque then plaque:SetWidth(math.max(1, math.min(plaque:GetWidth(), room))) end
+  if f.modePill then f.modePill:SetShown(not not pill and pick ~= "") end
   if pill and pick ~= "" then
     local tw = fs:GetStringWidth() or 0
+    -- The plaque straddles the top edge. Align horizontally to its border, but vertically to the title band.
+    local metric = UI.Skin.Metric
+    local band = flat and metric("titleH") or (metric("winTop") or 28)
+    local titleRight = plaque and plaque:GetRight() or (flat and titleLeft + tw or center + tw / 2)
+    pill:SetHeight(math.min(pill:GetHeight(), band - 4))
     pill:ClearAllPoints()
-    if flat then pill:SetPoint("LEFT", fs, "LEFT", tw + PILL_GAP, 0)
-    else pill:SetPoint("LEFT", fs, "CENTER", tw / 2 + PILL_GAP, 0) end
+    pill:SetPoint("LEFT", f, "TOPLEFT", titleRight - fl + PILL_GAP, -band / 2)
     pill:SetFrameLevel(f:GetFrameLevel() + 20)
-    pill:Show()
   end
-  if plaque then plaque:SetWidth(math.max(1, math.min(plaque:GetWidth(), room))) end
 end
 
 -- The logo is the Goblinomics switch: the portrait medallion (portrait skins: the head is part of the window's
