@@ -269,6 +269,24 @@ local function handler(msg)
     else
       A.Print("/ahl group [list|new|rename|delete|move]")
     end
+  elseif cmd == "profile" or cmd == "profiles" then
+    local P = A.Profiles
+    local function list()
+      local parts = {}
+      for i, n in ipairs(P.List()) do parts[#parts + 1] = i == 1 and (n .. " (active)") or n end
+      A.Print("profiles: " .. table.concat(parts, ", "))
+    end
+    local sub, rest = arg:match("^(%S*)%s*(.-)$")
+    if arg == "" or arg == "list" then list()
+    elseif sub == "new" then
+      local ok, err = P.Create(rest, "blank")
+      if not ok then return A.Print("/ahl profile new <name>: " .. err) end
+      P.Switch(rest); A.Print("profile " .. P.Active() .. " created and active")
+    else
+      local ok, err = P.Switch(arg)
+      if ok then A.Print("profile " .. P.Active() .. " active")
+      else A.Print(err); list() end
+    end
   elseif cmd == "reset" then
     if arg == "confirm" then A.DB.Reset(); A.Print("data erased (a safety copy is kept: /ahl restore safety)")
     else A.Print("this erases all records. Type /ahl reset confirm") end
@@ -286,7 +304,7 @@ local function handler(msg)
     else
       A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
     end
-  else A.Print("/ahl (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | group [list|new|rename|delete|move] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | stats | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler
