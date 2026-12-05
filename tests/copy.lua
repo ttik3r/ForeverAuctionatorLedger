@@ -26,11 +26,9 @@ for _, file in ipairs(list("find ForeverAuctionatorLedger -name '*.lua' -o -name
   for lit in src:gmatch('"([^"\n]*)"') do
     check(homeHits(lit .. "\n") == 0, file .. ': a string names the Plan page "Home": ' .. lit)
   end
-  -- "Goldmaking" is the tools page's own label (LedgerView); no other string uses it
-  if not file:find("LedgerView.lua", 1, true) then
-    for lit in src:gmatch('"([^"\n]*)"') do
-      check(not lit:find("Goldmaking", 1, true), file .. ': a string says "Goldmaking": ' .. lit)
-    end
+  -- the tool group (Plan, Sniper, Crafts, Disenchant, Vendor) is labelled "Goblinomics"; no string says "Goldmaking"
+  for lit in src:gmatch('"([^"\n]*)"') do
+    check(not lit:find("Goldmaking", 1, true), file .. ': a string says "Goldmaking": ' .. lit)
   end
 end
 
