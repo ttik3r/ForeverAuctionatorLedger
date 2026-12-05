@@ -410,7 +410,12 @@ function J.Apply(plan, done, source)
     for _, rec in ipairs(plan[name] or {}) do queue[#queue + 1] = { name, rec } end
   end
   local i, total = 1, #queue
-  if total > 0 then A.DB.Safety("before import") end -- /ahl restore safety undoes the import
+  if total > 0 then
+    -- /ahl restore safety undoes the import. Running again after a stopped import keeps the first copy,
+    -- which holds the records from before it; a new copy would hold the half-imported state.
+    local previous = A.ImportLog.Last(db)
+    if previous and previous.partial then previous.partial = nil else A.DB.Safety("before import") end
+  end
   local importId = total > 0 and A.ImportLog.Begin(db, source or "journalator", total, time()) or nil
   local nextReport = 0.25
   local function step()
@@ -419,6 +424,8 @@ function J.Apply(plan, done, source)
       for n = i, last do insert(db, queue[n][1], queue[n][2], importId) end
     end)
     if not ok then
+      local entry = importId and A.ImportLog.Last(db)
+      if entry and entry.id == importId then entry.partial = true end
       say("Journalator import stopped: " .. tostring(err) .. " (records added so far are kept; run it again to continue)")
       A.Data.Changed()
       return done(false)

@@ -677,6 +677,27 @@ do
   eq(res and res.other, 1, "the restored log still undoes the earlier import")
 end
 
+-- AHL-179: running a stopped import again keeps the first safety copy, taken before any record was added
+do
+  fresh()
+  AHLEDGER_DB.sales[1] = { id = A.DB.NextId(), t = NOW - 5000, itemID = 1, itemName = "Native", qty = 1, gross = 10, cut = 1, char = "Jandro-Realm" }
+  local function rec(n, key)
+    return { kind = "quest", amount = 100, source = "q" .. n, t = NOW - 100 - n, char = "Jandro-Realm",
+      house = "Realm-Alliance", src = "journalator", key = key }
+  end
+  local plan = { other = { rec(1, "k1"), rec(2, "k2"), rec(3, nil), rec(4, "k4") } } -- the third has no key and fails
+  local finished
+  J.Apply(plan, function(ok) finished = ok end)
+  eq(finished, false, "a failing batch stops the import")
+  eq(#AHLEDGER_DB.other, 2, "the records before the failure are kept")
+  eq(AHLEDGER_BAK.safety.counts.total, 1, "the safety copy holds the state from before the import")
+  J.Apply({ other = { rec(3, "k3"), rec(4, "k4") } }, function() end)
+  eq(#AHLEDGER_DB.other, 4, "the second run adds the rest")
+  eq(AHLEDGER_BAK.safety.counts.total, 1, "running again keeps the first safety copy")
+  J.Apply({ other = { rec(5, "k5") } }, function() end)
+  eq(AHLEDGER_BAK.safety.counts.total, 5, "a later, unrelated import takes a new safety copy")
+end
+
 -- AHL-162: a Replace import from an export string keeps this machine's mail dedupe
 do
   fresh()

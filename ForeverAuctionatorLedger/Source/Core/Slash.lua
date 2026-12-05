@@ -292,7 +292,11 @@ local function handler(msg)
       if A.DB.Reset() then
         A.Print("reset complete. The safety copy can restore records and settings, but not price history, inventory, gold or recipes (/ahl restore safety)")
       else A.Print("reset complete. There were no records, so no safety copy was made") end
-    else A.Print("this erases all records, settings, price history, inventory, gold and recipes; only the records and settings get a safety copy. Type /ahl reset confirm") end
+    elseif A.DB.Counts(A.DB.Get()).total > 0 then
+      A.Print("this erases all records, settings, price history, inventory, gold and recipes; only the records and settings get a safety copy. Type /ahl reset confirm")
+    else
+      A.Print("this erases all settings, price history, inventory, gold and recipes; there are no records, so no safety copy is made. Type /ahl reset confirm")
+    end
   elseif cmd == "restore" then
     local which, confirm = arg:match("^(%S*)%s*(.-)$")
     if which == "confirm" then which, confirm = "prev", "confirm" end
