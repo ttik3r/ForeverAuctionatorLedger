@@ -5868,7 +5868,8 @@ do
     local pl = panel:GetRect()
     check(pl >= ml + mw and pl - (ml + mw) <= 8, "Mail helper is not beside the mail frame")
     local first = panel.lines[1]
-    check(first:GetText():find("Pick an alt for", 1, true), "Mail helper line without an alt: " .. first:GetText())
+    check(math.abs(panel:GetWidth() - 150) < 0.5, "Mail helper is not half its old width: " .. panel:GetWidth())
+    check(first:GetText():find("Pick", 1, true), "Mail helper line without an alt: " .. first:GetText())
     local skin = U_.Skin.theme.name
     for _, name in ipairs({ "blizzard", "terminal", "stone" }) do
       U_.Skin.SetTheme(name)
@@ -5879,7 +5880,14 @@ do
     end
     U_.Skin.SetTheme(skin)
     MH.SetAlt(1, "Goldbank"); U_.RefreshMailHelper()
-    check(first:GetText():find("Goldbank", 1, true), "Mail helper line does not name the alt")
+    check(first:GetText():find("Send", 1, true) and not first:GetText():find("Goldbank", 1, true), "Mail helper button is not the short label: " .. first:GetText())
+    for _, line in ipairs(panel.lines) do
+      local fs = line:GetFontString()
+      check(fs:GetLeft() >= line:GetLeft() and fs:GetRight() <= line:GetRight(), "Mail helper label overflows its button: " .. line:GetText())
+    end
+    PG.fire(first, "OnEnter")
+    check(tipText():find("to Goldbank", 1, true), "Mail helper tooltip does not name the alt")
+    GameTooltip:Hide()
     -- dragged away: the spot is saved and comes back the next time
     panel:ClearAllPoints(); panel:SetPoint("CENTER", UIParent, "CENTER", 120, 40)
     panel:GetScript("OnDragStop")(panel)
