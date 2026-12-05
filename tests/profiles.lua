@@ -1,0 +1,94 @@
+-- Tests for Core/Profiles.lua (AHL-188): named settings profiles, the v4 setup flag and the data paths that keep
+-- profiles. Loaded by tests/run.lua.
+return function(A, eq, fresh, NOW)
+  local P, DB, Mode = A.Profiles, A.DB, A.Mode
+  local function names() return table.concat(P.List(), ",") end
+  local function fails(label, ok, why)
+    eq(ok, nil, label .. ": refused")
+    eq(type(why), "string", label .. ": with a reason")
+  end
+  local function sale(i) return { id = i, t = NOW - i, qty = 1, gross = 100, itemID = 10 + i, itemName = "Item" .. i, char = "Ann-Realm", house = "Realm-Alliance" } end
+
+  -- ## Create, switch, rename, delete
+  fresh()
+  local db = AHLEDGER_DB
+  db.sales[1] = sale(1)
+  eq(P.Active(), "Default", "fresh: Default is active")
+  eq(names(), "Default", "fresh: one profile")
+
+  eq(P.Create("Test", "blank"), true, "create blank")
+  eq(names(), "Default,Test", "list: active first")
+  eq(P.Active(), "Default", "create does not switch")
+  fails("blank name", P.Create("  ", "blank"))
+  fails("same name in another case", P.Create("test", "copy"))
+  fails("name too long", P.Create(string.rep("x", 25), "blank"))
+  fails("unknown source", P.Create("Nope", "bad"))
+  eq(P.Create(" Spaced ", "blank"), true, "a name is trimmed")
+  eq(db.profiles.Spaced ~= nil, true, "the trimmed name is stored")
+  P.Delete("Spaced")
+
+  local s = db.settings
+  s.skin, s.goblinomics, s.settingsSection, s.setupDone = "terminal", true, "data", true
+  local before = DB.Counts(db).total
+  eq(P.Switch("Test"), true, "switch to the blank profile")
+  eq(rawequal(db.settings, s), true, "switch keeps the settings table")
+  eq(P.Active(), "Test", "switched")
+  eq(s.skin, "stone", "blank profile: default skin (migrated)")
+  eq(s.goblinomics, nil, "blank profile: Ledger mode")
+  eq(Mode.Pro(), false, "blank profile: Mode follows")
+  eq(s.setupDone, nil, "blank profile: not set up")
+  eq(s.settingsSection, "data", "the Settings page section stays across a switch")
+  eq(db.profiles.Test, nil, "the active profile is not also stored")
+  eq(db.profiles.Default.skin, "terminal", "the old profile is stored")
+  eq(db.profiles.Default.settingsSection, nil, "the page memory is not stored with a profile")
+  eq(DB.Counts(db).total, before, "a switch keeps every record")
+
+  eq(P.Switch("default"), true, "switch back, any case")
+  eq(rawequal(db.settings, s), true, "switch back keeps the settings table")
+  eq(s.skin, "terminal", "switch back: skin restored")
+  eq(Mode.Pro(), true, "switch back: Goblinomics restored")
+  eq(s.setupDone, true, "switch back: setup flag restored")
+  eq(P.Switch("Default"), true, "switch to the active profile")
+  eq(s.skin, "terminal", "switch to the active profile changes nothing")
+  fails("switch to an unknown profile", P.Switch("Nope"))
+
+  eq(P.Create("Copy", "copy"), true, "create a copy")
+  db.settings.skin = "blizzard"
+  eq(db.profiles.Copy.skin, "terminal", "a copy does not share tables with the active profile")
+  db.settings.skin = "terminal"
+  P.Switch("Copy")
+  eq(db.settings.skin, "terminal", "copy: skin copied")
+  eq(db.settings.setupDone, true, "copy: set up like its source")
+
+  eq(P.Rename("Copy", "copy"), true, "rename: a case change of the same profile")
+  eq(P.Active(), "copy", "rename the active profile: db.profile follows")
+  fails("rename onto another profile", P.Rename("copy", "Test"))
+  eq(P.Rename("Test", "Trial"), true, "rename an inactive profile")
+  eq(db.profiles.Trial ~= nil and db.profiles.Test == nil, true, "rename moves the stored profile")
+  fails("rename an unknown profile", P.Rename("Nope", "Other"))
+
+  fails("delete the active profile", P.Delete("copy"))
+  eq(P.Delete("Trial"), true, "delete an inactive profile")
+  eq(names(), "copy,Default", "deleted")
+  fails("delete an unknown profile", P.Delete("Nope"))
+
+  -- setup hook: only for a profile that is not set up
+  do
+    local UI0 = A.UI
+    local opened = 0
+    A.UI = A.UI or {}
+    local saved = A.UI.OpenSetup
+    A.UI.OpenSetup = function() opened = opened + 1 end
+    db.settings.setupDone = nil
+    P.CheckSetup()
+    eq(opened, 1, "setup opens for a profile that is not set up")
+    db.settings.setupDone = true
+    P.CheckSetup()
+    eq(opened, 1, "setup does not open once set up")
+    P.Create("Fresh", "blank")
+    P.Switch("Fresh")
+    eq(opened, 2, "switching to a blank profile opens setup")
+    A.UI.OpenSetup = saved
+    A.UI = UI0
+  end
+end
