@@ -220,6 +220,13 @@ bench("Market.Series 1 item all (cands+recs)", function()
   local recs = M.ItemRecords(db, { itemID = 1005, name = "Item 5" }, nil)
   M.Series(A.History.History("1005"), recs, nil, nil, db.candles["1005"]) end)
 bench("Cost.Basis x300 items", function() for i = 1, 300 do A.Cost.Basis(db, { itemID = 1000 + i, name = "Item " .. i }) end end, 3)
+do -- Mastercraft absent in a client with ~60k globals: the _G scan runs once, not per lookup (AHL-178)
+  for i = 1, 60000 do _G["AHLBenchGlobal" .. i] = true end
+  A.Mastercraft.Recheck()
+  limit("Cost.Basis x300, no Mastercraft, 60k globals", 100, bench("Cost.Basis x300, no Mastercraft, 60k globals", function()
+    for i = 1, 300 do A.Cost.Basis(db, { itemID = 900000 + i, name = "Unrecorded " .. i }) end end, 3))
+  for i = 1, 60000 do _G["AHLBenchGlobal" .. i] = nil end
+end
 bench("Wallet.PerChar", function() A.Wallet.PerChar(db, nil, now) end)
 bench("Wallet.NetWorth all", function() A.Wallet.NetWorth(db, nil, nil, now) end)
 bench("Other.Rows all", function() A.Other.Rows(db, "all", nil, now) end)
