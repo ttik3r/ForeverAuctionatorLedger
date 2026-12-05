@@ -1126,6 +1126,12 @@ do
   eq(U.CoinsShort(0):find("0") ~= nil, true, "coins short zero")
   eq(U.CoinsShort(1250000):find("^125") ~= nil, true, "coins short 125g")
   eq(U.CoinsShort(125000):find("^12.5") ~= nil, true, "coins short 12.5g")
+  local silver, copper = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t", "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t"
+  eq(U.CoinsShort(4512), "45" .. silver, "coins short 45s 12c shows one unit")
+  eq(U.CoinsShort(100), "1" .. silver, "coins short 1s")
+  eq(U.CoinsShort(9999), "99" .. silver, "coins short 99s 99c stays in silver")
+  eq(U.CoinsShort(-4500), "-45" .. silver, "coins short negative silver")
+  eq(U.CoinsShort(37), "37" .. copper, "coins short copper only")
   eq(U.CoinsCompact(999990000):find("^99,?999|T") ~= nil, true, "coins compact keeps 99,999g in full")
   eq(U.CoinsCompact(1234567890):find("^123k|T") ~= nil, true, "coins compact 123k")
   eq(U.CoinsCompact(99999990000):find("^9.9M|T") ~= nil, true, "coins compact 9,999,999g rounds down to 9.9M")

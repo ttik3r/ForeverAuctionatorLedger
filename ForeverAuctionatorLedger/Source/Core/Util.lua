@@ -488,8 +488,8 @@ function U.Colored(copper, color, showZero)
   return "|c" .. (U.COLORS[color] or U.COLORS.white) .. txt .. "|r"
 end
 
--- Compact money for chart axes and list rows: "1,234g" (>= 100g), "12.5g" (>= 1g),
--- else silver and copper ("45s 12c"). Negative values get a "-" prefix. Zero gives "0c".
+-- Compact money for chart axes and list rows, always one unit: "1,234g" (>= 100g), "12.5g" (>= 1g), "45s" (>= 1s,
+-- copper dropped), else "12c". Rounded down like the gold steps. Negative values get a "-" prefix. Zero gives "0c".
 function U.CoinsShort(copper)
   copper = math.floor(copper or 0)
   local neg = copper < 0
@@ -501,8 +501,10 @@ function U.CoinsShort(copper)
   elseif copper >= 10000 then
     local g = math.floor(copper / 1000) / 10
     out = (g == math.floor(g) and string.format("%d", g) or string.format("%.1f", g)) .. ICON:format("Gold")
+  elseif copper >= 100 then
+    out = math.floor(copper / 100) .. ICON:format("Silver")
   else
-    out = U.Coins(copper, true)
+    out = copper .. ICON:format("Copper")
   end
   return (neg and "-" or "") .. out
 end
