@@ -138,11 +138,16 @@ function P.Import(history, done)
   end, "auctionator")
 end
 
--- Entry point for the Settings button and /ahl import auctionator.
+-- Entry point for the Settings button, /ahl import auctionator and setup. done(stats) afterwards; done(nil) when it
+-- did not run (the reason is in chat).
 function P.Run(done)
-  if P.running then return A.Print("Auctionator import is already running.") end
+  local function refuse(why)
+    A.Print(why)
+    if done then done(nil) end
+  end
+  if P.running then return refuse("Auctionator import is already running.") end
   local ok, why = P.Available()
-  if not ok then return A.Print(why) end
+  if not ok then return refuse(why) end
   P.running = true
   P.Import(A.History.PostingHistory(), function(stats)
     P.running = false

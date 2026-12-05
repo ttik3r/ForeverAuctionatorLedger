@@ -621,7 +621,7 @@ function S.SplitH(parent, frames, weights, gap, minW)
   layout()
 end
 
-local CLEAR, DISABLED_EDGE = { 0, 0, 0, 0 }, { 1, 1, 1, 0.08 }
+local CLEAR, DISABLED_EDGE = { 0, 0, 0, 0 }, { 1, 1, 1, 0.22 }
 
 -- ## KPI tile -------------------------------------------------------------------
 
@@ -883,7 +883,7 @@ local function newButton(parent, text, w, h, onClick, action)
     if m == "raised" then
       local pressed = self.selected or self.down -- a chip that is on, or any button under the mouse, sits in
       if not self:IsEnabled() then
-        setColor(self.bg, C.btnBg, 0.6); self.edge.SetColors(C.btnDark, C.btnDark)
+        setColor(self.bg, C.btnBg, 0.6); self.edge.SetColors(C.btnLight, C.btnDark) -- dim text, the frame stays
         self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
       else
         setColor(self.bg, (sel or self.down) and C.btnSelBg or C.btnBg)

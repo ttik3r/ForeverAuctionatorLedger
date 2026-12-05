@@ -162,6 +162,12 @@ function UI.CreateBagsColumns(parent)
     col.empty:SetWordWrap(true)
     col.empty:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -8)
     col.empty:SetPoint("TOPRIGHT", body, "TOPRIGHT", -8, -8)
+    if WAY_MODULE[action] then
+      col.settings = UI.SettingsLink(body, "Settings > Modules", "modules")
+      col.settings:SetPoint("TOPLEFT", col.empty, "BOTTOMLEFT", 0, -6)
+      col.settings:SetFrameLevel(body:GetFrameLevel() + 30) -- over the rows the way's items still list
+      col.settings:Hide()
+    end
     col.thumb = body:CreateTexture(nil, "OVERLAY")
     col.thumb:SetWidth(3)
     S.SetColor(col.thumb, C.gold, 0.45)
@@ -308,8 +314,9 @@ function UI.CreateBagsColumns(parent)
         or S.Color("-", "dim"))
       local way = WAY_MODULE[col.action]
       local off = way and not A.Modules.On(way)
-      col.empty:SetText(off and (A.Modules.Label(way) .. " is off (Settings > Modules)") or (not g and EMPTY[col.action] or ""))
+      col.empty:SetText(off and (A.Modules.Label(way) .. " is off") or (not g and EMPTY[col.action] or ""))
       col.empty:SetShown(off or not g)
+      if col.settings then col.settings:SetShown(off) end
       -- a marker on the column's right edge says there is more above or below
       local more = #entries - n
       if more > 0 and n > 0 then

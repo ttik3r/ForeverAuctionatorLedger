@@ -75,7 +75,12 @@ local function filled(s) return type(s) == "string" and s ~= "" end
 
 local function persist()
   local db = AHLEDGER_DB
-  if type(db) == "table" then db.lastChar, db.lastRealm = good.char, good.realm end
+  if type(db) ~= "table" then return end
+  if db.lastChar ~= good.char or db.lastRealm ~= good.realm then
+    -- a new good key lets the key repairs fix records written under a bare or "Unknown" key before it was known
+    if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset = nil, nil end
+  end
+  db.lastChar, db.lastRealm = good.char, good.realm
 end
 
 -- Read the saved key back when it belongs to the character now logged in (name equal, or the
@@ -151,7 +156,10 @@ function U.Ruleset()
     found = U.RulesetName(realm)
   end
   if found then
-    if type(db) == "table" and db.lastRuleset ~= found then db.lastRuleset = found end
+    if type(db) == "table" and db.lastRuleset ~= found then
+      db.lastRuleset = found
+      if type(db.applied) == "table" then db.applied.repairKeys, db.applied.ruleset = nil, nil end
+    end
     return found
   end
   local saved = type(db) == "table" and U.RulesetName(db.lastRuleset)
