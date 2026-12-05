@@ -65,6 +65,54 @@ eq(p.char, "Jandro-Realm", "char"); eq(p.house, "Normal-Alliance", "house")
 A.Posting.OnCreated(999)
 eq(p.state, "open", "open"); eq(p.auctionID, 999, "auctionID")
 
+-- AHL-162: a failed post never takes the next post's auction id
+do
+  local savedAH, clock = C_AuctionHouse, 50
+  GetTime = function() return clock end
+  local sw = "|cff1eff00|Hitem:2452::::::::|h[Swiftthistle]|h|r"
+  local function post(id, l) return A.Posting.Add({ itemID = id, link = l, qty = 1, unit = 100, duration = 2, deposit = 2 }) end
+  fresh()
+  local a = post(2453, link)
+  A.Posting.OnPostError() -- the server refuses a (AUCTION_HOUSE_SHOW_ERROR / AUCTION_HOUSE_POST_ERROR)
+  local b = post(2452, sw)
+  A.Posting.OnCreated(1001)
+  eq(b.state, "open", "failed post: the next post opens"); eq(b.auctionID, 1001, "failed post: the next post keeps its auction id")
+  eq(AHLEDGER_DB.postings[a.id], nil, "failed post: dropped")
+  -- both error events for one failure drop one post
+  clock = 60
+  local c, d = post(2453, link), post(2452, sw)
+  A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR"); A.Posting.OnPostError()
+  eq(AHLEDGER_DB.postings[c.id], nil, "one failure: its post dropped"); eq(d.state, "pending", "one failure: the later post stays")
+  A.Posting.OnCreated(1003)
+  eq(d.auctionID, 1003, "one failure: the next auction goes to the later post")
+  -- an error code only bids produce drops no post; another code does
+  local savedEnum = Enum
+  Enum = { AuctionHouseError = { HigherBid = 3, BidOwn = 5, DatabaseError = 1 } }
+  clock = 70
+  local g = post(2453, link)
+  A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 3)
+  clock = 71; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 5)
+  eq(AHLEDGER_DB.postings[g.id], g, "bid-only error: the post stays")
+  clock = 72; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 1)
+  eq(AHLEDGER_DB.postings[g.id], nil, "post error code: the post is dropped")
+  Enum = savedEnum
+  -- a SHOW_ERROR 5 s after a post is about something else (a failed buy or cancel); a POST_ERROR still counts
+  clock = 80
+  local h = post(2453, link)
+  NOW = NOW + 5; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR")
+  eq(AHLEDGER_DB.postings[h.id], h, "show error 5 s after a post: the post stays")
+  clock = 81; A.Posting.OnPostError()
+  eq(AHLEDGER_DB.postings[h.id], nil, "post error 5 s after a post: the post is dropped")
+  NOW = NOW - 5
+  -- the AH names the auction's item: the auction goes to a post of that item
+  fresh()
+  C_AuctionHouse = { GetAuctionInfoByID = function(id) return id == 1002 and { itemKey = { itemID = 2452 } } or nil end }
+  local e, f = post(2453, link), post(2452, sw)
+  A.Posting.OnCreated(1002)
+  eq(f.auctionID, 1002, "named item: its post gets the auction"); eq(e.state, "pending", "named item: the other post waits")
+  C_AuctionHouse, GetTime = savedAH, nil
+end
+
 -- Sale: Swiftthistle numbers (bid 2490, deposit 2, cut 124, count 3, money 2368), partial then full
 fresh()
 local sw = "|cff1eff00|Hitem:2452::::::::|h[Swiftthistle]|h|r"
@@ -156,6 +204,86 @@ inbox = { { subject = "Auction successful: Silk Cloth (17)", money = 1, daysLeft
 A.Mail.Scan()
 eq(#AHLEDGER_DB.sales, 0, "no invoice no sale")
 eq(next(AHLEDGER_DB.seenMail), nil, "not marked seen")
+
+-- AHL-162: a mail is its character, content and send time, so identical mails sent apart each record once
+do
+  local function silk(daysLeft) return { subject = "Auction successful: Silk Cloth (17)", money = 960, daysLeft = daysLeft, wasRead = true, invoice = inv } end
+  fresh()
+  inbox = { silk(30) }
+  A.Mail.Scan()
+  inbox = {}; A.Mail.Scan() -- taken
+  NOW = NOW + 4500 -- an identical sale 75 minutes later
+  inbox = { silk(30) }
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 2, "identical sales 75 min apart, first taken: both recorded")
+  A.Mail.Scan(); NOW = NOW + 600; inbox[1].daysLeft = 30 - 600 / 86400; A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 2, "rescans of the second: deduped")
+  -- a client that refreshes daysLeft only on an inbox reload: the estimate moves with the clock
+  NOW = NOW + 1800; A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 2, "stale daysLeft within a visit: deduped")
+  -- a new visit reads fresh values
+  A.Events.Dispatch("MAIL_CLOSED"); NOW = NOW + 86400; inbox[1].daysLeft = 30 - (86400 + 2400) / 86400
+  A.Events.Dispatch("MAIL_SHOW")
+  eq(#AHLEDGER_DB.sales, 2, "next visit: deduped")
+  -- an alt gets an identical mail sent at the same moment
+  local realName = UnitName
+  UnitName = function() return "Alt" end; A.Util.ResetCharCache()
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 3, "an alt's identical mail: recorded")
+  eq(AHLEDGER_DB.sales[3] and AHLEDGER_DB.sales[3].char, "Alt-Realm", "an alt's identical mail: on the alt")
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 3, "an alt's mail rescanned: deduped")
+  UnitName = realName; A.Util.ResetCharCache()
+  NOW = 1800000000
+  -- a save from before keeps deduping its inbox: old account-wide keys move to seenMailOld and still count
+  fresh()
+  local oldKey = "Auction successful: Silk Cloth (17)|1000|10|50|17|" .. math.floor((NOW - 3600) / 3600 + 0.5) .. ":1"
+  AHLEDGER_DB.seenMail = { [oldKey] = NOW - 3600 }
+  AHLEDGER_DB.version = 3
+  A.DB.Init()
+  eq(AHLEDGER_DB.seenMail[oldKey], nil, "old key migrated out of seenMail")
+  eq(AHLEDGER_DB.seenMailOld and AHLEDGER_DB.seenMailOld[oldKey], NOW - 3600, "old key kept in seenMailOld")
+  inbox = { silk(30 - 3600 / 86400) }
+  A.Mail.Scan(); A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 0, "old-format key still dedupes")
+  eq(AHLEDGER_DB.seenMailOld, nil, "old key replaced by the new form")
+  inbox = { silk(30 - 3600 / 86400), silk(30 - 3600 / 86400) }
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 1, "a second identical mail next to the migrated one: recorded")
+  -- old keys age out after the mail lifetime
+  fresh()
+  AHLEDGER_DB.seenMail = { ["prov|Auction successful: X|1:1"] = NOW - 40 * 86400 }
+  A.DB.Init(); A.Mail.Scan()
+  eq(AHLEDGER_DB.seenMailOld, nil, "expired old keys pruned")
+end
+
+-- AHL-162: a revisit 5-30 min later whose first scans get the cached inbox (old daysLeft) records nothing
+do
+  local mail = { subject = "Auction successful: Silk Cloth (17)", money = 960, daysLeft = 30, wasRead = true, invoice = inv }
+  fresh()
+  inbox = { mail }
+  A.Events.Dispatch("MAIL_SHOW")
+  eq(#AHLEDGER_DB.sales, 1, "revisit: the first visit records")
+  A.Events.Dispatch("MAIL_CLOSED")
+  NOW = NOW + 1200 -- the inbox is not loaded at MAIL_SHOW, then arrives with daysLeft from the first visit
+  inbox = {}; A.Events.Dispatch("MAIL_SHOW")
+  inbox = { mail }; A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  eq(#AHLEDGER_DB.sales, 1, "revisit 20 min later, stale daysLeft: nothing recorded")
+  A.Events.Dispatch("MAIL_CLOSED")
+  NOW = NOW + 600; A.Events.Dispatch("MAIL_SHOW")
+  eq(#AHLEDGER_DB.sales, 1, "revisit 30 min later, stale daysLeft at MAIL_SHOW: nothing recorded")
+  mail.daysLeft = 30 - 1800 / 86400; A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 1, "revisit, fresh daysLeft: nothing recorded")
+  -- an identical sale sent after that visit arrives while the first is still listed: its own row and send time
+  A.Events.Dispatch("MAIL_CLOSED"); NOW = NOW + 2700
+  mail.daysLeft = 30 - 4500 / 86400
+  local newer = { subject = mail.subject, money = 960, daysLeft = 30 - 2500 / 86400, wasRead = true, invoice = inv }
+  inbox = { newer, mail }; A.Events.Dispatch("MAIL_SHOW")
+  eq(#AHLEDGER_DB.sales, 2, "identical sale while the first is listed: recorded")
+  eq(AHLEDGER_DB.sales[2] and AHLEDGER_DB.sales[2].t, NOW - 2500, "identical sale while the first is listed: at its own send time")
+  A.Events.Dispatch("MAIL_CLOSED")
+  NOW = 1800000000
+end
 
 -- Money mismatch flagged
 fresh()
@@ -478,10 +606,18 @@ native.t = NOW - 9000 + 30; native.state = "open"
 local pn = J.Map(fixture())
 eq(pn.stats.native, 4, "j native skipped"); eq(pn.stats.sales, 0, "j native sale"); eq(pn.stats.purchases, 0, "j native buy")
 eq(pn.stats.failures, 2, "j native failure"); eq(pn.stats.postings, 3, "j native posting")
--- outside the window: not skipped; each native absorbs one imported record only
+-- Journalator logs the time the mail was closed, we log its send time: a mail opened 12 hours (or 20 days)
+-- late is still ours. A native record 3 hours after Journalator's is another sale.
+fresh()
+A.Match.RecordSale({ itemName = "Tin Ore", qty = 10, gross = 1000, cut = 50, depositBack = 20, t = NOW - 5000 - 12 * 3600 })
+A.Match.RecordFailure("expired", { itemName = "Copper Ore", qty = 5, t = NOW - 3000 - 20 * 86400 })
+local late = J.Map(fixture()).stats
+eq(late.sales, 0, "j mail opened 12 h late: native sale kept, not imported")
+eq(late.failures, 2, "j mail opened 20 days late: native expiry kept, not imported")
 fresh()
 A.Match.RecordSale({ itemName = "Tin Ore", qty = 10, gross = 1000, cut = 50, depositBack = 20, t = NOW - 5000 + 3 * 3600 })
-eq(J.Map(fixture()).stats.sales, 1, "j outside window imported")
+eq(J.Map(fixture()).stats.sales, 1, "j native 3 h after Journalator: imported")
+-- each native absorbs one imported record only
 fresh()
 local two = fixture()
 table.insert(two[1].logs.Invoices, { invoiceType = "seller", itemName = "Tin Ore", count = 10, value = 1000,
@@ -520,6 +656,37 @@ do
   local left = 0
   for _, m in pairs(AHLEDGER_DB.archive) do left = left + #m.sales + #m.purchases + #m.failures end
   eq(left, 1, "undo reaches the archive (only the native sale stays)")
+end
+
+-- AHL-162: import ids never repeat, so "Undo last import" after a restore removes only the last import
+do
+  fresh()
+  local function plan(name)
+    return { other = { { kind = "quest", amount = 100, source = name, t = NOW - 100, char = "Jandro-Realm",
+      house = "Realm-Alliance", src = "journalator", key = name } } }
+  end
+  J.Apply(plan("first"), function() end)
+  A.DB.Safety("test"); A.DB.Restore("safety") -- a copy taken after the first import
+  J.Apply(plan("second"), function() end)
+  local res = A.ImportLog.Undo(AHLEDGER_DB)
+  eq(res and res.other, 1, "undo after restore: removes only the last import")
+  eq(#AHLEDGER_DB.other, 1, "undo after restore: the earlier import stays")
+  eq(AHLEDGER_DB.other[1] and AHLEDGER_DB.other[1].source, "first", "undo after restore: the earlier record")
+  res = A.ImportLog.Undo(AHLEDGER_DB)
+  eq(res and res.other, 1, "the restored log still undoes the earlier import")
+end
+
+-- AHL-162: a Replace import from an export string keeps this machine's mail dedupe
+do
+  fresh()
+  inbox = { { subject = "Auction successful: Silk Cloth (17)", money = 960, daysLeft = 30, wasRead = true, invoice = inv } }
+  A.Mail.Scan()
+  local str = A.Export.Build(AHLEDGER_DB, NOW)
+  A.Export.Import(str, "replace")
+  eq(#AHLEDGER_DB.sales, 1, "replace import: the sale comes back from the string")
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 1, "replace import, then the mailbox: nothing added")
+  inbox = {}
 end
 
 -- TSM Accounting CSV import (synthetic file)
@@ -988,6 +1155,15 @@ do -- own price recorder
   eq(db.candles["100"][day].n, 2, "one sample per pass"); eq(db.candles["gr:200:5"][day].c, 70, "gear key by price key")
   prices["100"] = 20; P.Run(); drain()
   eq(db.candles["100"][day].l, 20, "later pass folds low"); eq(P.Status().candles, 2, "status candles")
+  -- an item that throws is skipped and logged; the pass still ends, so the next pass runs
+  local realFold = P.Fold
+  P.Fold = function() error("bad candle") end
+  prices["100"] = 15; P.Run(); pcall(drain)
+  eq(P.state.running, false, "a price error does not leave the pass running")
+  eq(A.ErrorLog[#A.ErrorLog] and A.ErrorLog[#A.ErrorLog].event, "price recorder", "the price error is logged")
+  P.Fold = realFold
+  prices["100"] = 10; P.Run(); drain()
+  eq(db.candles["100"][day].l, 10, "the next pass records")
   eq(P.CandleDays(), 365, "default candle days")
   fresh(); eq(next(AHLEDGER_DB.candles), nil, "fresh DB has candles table")
   AHLEDGER_DB = { sales = {} }; A.DB.Init(); eq(type(AHLEDGER_DB.candles), "table", "old saves gain candles")
@@ -1364,6 +1540,15 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(AHLEDGER_DB.recipes[1].p, "Alchemy", "scan stores the profession"); eq(RC.state.lastSeen, 4, "scan counts recipes seen"); eq(RC.state.running, false, "scan finished")
     C_TradeSkillUI.GetAllRecipeIDs = function() error("not open") end
     eq((RC.Scan()), false, "scan survives a failing recipe list")
+    -- a recipe that throws is skipped and logged; the scan still ends, so the next scan runs
+    C_TradeSkillUI.GetAllRecipeIDs = function() return { 1 } end
+    local realAdd = Cr.Add
+    Cr.Add = function() error("odd recipe") end
+    pcall(RC.Scan)
+    eq(RC.state.running, false, "a recipe error does not leave the scan running")
+    eq(A.ErrorLog[#A.ErrorLog] and A.ErrorLog[#A.ErrorLog].event, "recipe recorder", "the recipe error is logged")
+    Cr.Add = realAdd
+    eq(RC.Scan(), true, "the next scan runs"); eq(RC.state.running, false, "and finishes")
     C_TradeSkillUI = nil; RC.after = function(sec, fn) if C_Timer then C_Timer.After(sec, fn) else fn() end end
     fresh()
   end

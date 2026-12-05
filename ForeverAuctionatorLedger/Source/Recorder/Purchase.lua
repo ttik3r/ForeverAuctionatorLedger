@@ -49,6 +49,21 @@ local function resolveID(ev, info)
   return ev and ev.itemID or P.IDForName(info.itemName)
 end
 
+-- Market price per unit of an item bought around time t, for a purchase whose invoice was never read:
+-- the home market price its purchase event saw, else the home market price now, else the fair value.
+-- Returns unit (copper) and item id, or nil when no price is known.
+function P.MarketUnit(itemName, t)
+  local ev = findEvent(A.DB.Get(), { itemName = itemName, t = t })
+  local id = resolveID(ev, { itemName = itemName })
+  local unit = ev and ev.mkt or (A.Posting and A.Posting.Market(id))
+  if not unit and id and A.Market and A.Market.FairPrice then
+    local ok, v = pcall(A.Market.FairPrice, id)
+    unit = ok and v or nil
+  end
+  if type(unit) ~= "number" or unit <= 0 then return nil, id end
+  return math.floor(unit + 0.5), id
+end
+
 local snipes = {} -- [itemID] = tag stashed by the Sniper, tag.t = when
 
 function P.StashSnipe(itemID, tag)

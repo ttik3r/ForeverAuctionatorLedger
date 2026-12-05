@@ -95,6 +95,28 @@ return function(A, eq, fresh, NOW)
   eq(cp2.cancelFee, nil, "no money change, no fee")
   eq(A.Match.RecordFailure("cancelled", { itemName = "Leaf", qty = 1, t = NOW }).fee, nil, "fee nil when unknown")
   eq(A.Match.RecordFailure("expired", { itemName = "Bud", qty = 1, t = NOW }).fee, nil, "no fee on expiry")
+  -- AHL-162: two cancels before either fee lands each get their own fee, in order
+  local realTime = time
+  time = function() return NOW + 60 end -- the cancel above, which cost nothing, has expired
+  local ca = A.Posting.Add({ itemID = 12, link = "|Hitem:12::|h[Root]|h", qty = 1, unit = 10, duration = 1 })
+  local cb = A.Posting.Add({ itemID = 13, link = "|Hitem:13::|h[Stem]|h", qty = 1, unit = 10, duration = 1 })
+  ca.state, ca.auctionID, cb.state, cb.auctionID = "open", 901, "open", 902
+  money = 100000
+  A.Posting.OnCancel(901); A.Posting.OnCancel(902)
+  money = 99700; A.Posting.OnMoney()
+  money = 99200; A.Posting.OnMoney()
+  eq(ca.cancelFee, 300, "two cancels: first fee to the first cancel")
+  eq(cb.cancelFee, 500, "two cancels: second fee to the second cancel")
+  -- cancel, then repost: the repost's deposit is not a fee; a real fee after it still is
+  local cc = A.Posting.Add({ itemID = 14, link = "|Hitem:14::|h[Twig]|h", qty = 1, unit = 10, duration = 1 })
+  cc.state, cc.auctionID = "open", 903
+  A.Posting.OnCancel(903)
+  A.Posting.Add({ itemID = 15, link = "|Hitem:15::|h[Bark]|h", qty = 1, unit = 10, duration = 1, deposit = 40 })
+  money = 99160; A.Posting.OnMoney()
+  eq(cc.cancelFee, nil, "repost after a cancel: its deposit is not a fee")
+  money = 99010; A.Posting.OnMoney()
+  eq(cc.cancelFee, 150, "repost after a cancel: the fee after it still counts")
+  time = realTime
   GetMoney = nil
 
   -- ## duration check

@@ -211,17 +211,23 @@ function P.Run()
   local target = U.AH() == "blackwater" and db.candlesBW or db.candles
   st.running, st.tracked = true, #keys
   local started, i = P.clock(), 1
+  local function fold(key, price, avail)
+    local cur = target[key] and target[key][day]
+    if not full and cur and cur.c == price then
+      if avail and (not cur.a or avail > cur.a) then cur.a = avail end -- unchanged price: no new sample
+    else
+      P.Fold(target, key, day, price, avail, full)
+    end
+  end
+  -- An item that fails (an odd candle, an API returning the wrong type) is skipped and logged; the pass
+  -- still ends, so `running` never sticks.
   local function step()
     local last = math.min(i + P.BATCH - 1, #keys)
     for j = i, last do
       local ok, price, avail = pcall(P.Sample, keys[j], withAvail, day)
       if ok and price then
-        local cur = target[keys[j]] and target[keys[j]][day]
-        if not full and cur and cur.c == price then
-          if avail and (not cur.a or avail > cur.a) then cur.a = avail end -- unchanged price: no new sample
-        else
-          P.Fold(target, keys[j], day, price, avail, full)
-        end
+        local okF, err = pcall(fold, keys[j], price, avail)
+        if not okF then A.LogError("price recorder", err) end
       end
     end
     i = last + 1

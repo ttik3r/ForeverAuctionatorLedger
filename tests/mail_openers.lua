@@ -28,6 +28,10 @@ return function(A, eq, fresh, NOW)
   end
 
   fresh(); install()
+  -- the won item's purchase event saw a home market price of 650 (C_Item names its id)
+  local rawItem = C_Item
+  C_Item = { GetItemNameByID = function(id) return id == 777 and "Opener C" or nil end }
+  A.DB.Get().pendingPurchase = { { t = NOW - 60, event = "ITEM_PURCHASED", char = "Jandro-Realm", itemID = 777, mkt = 650 } }
   -- Burst in one frame, inbox emptied before any update event; two mails have unreadable invoices.
   inbox = { sale("Opener A", 100), sale("Opener B", 200, false), won("Opener C", false), sale("Opener D", 400) }
   A.Events.Dispatch("MAIL_SHOW")
@@ -38,14 +42,15 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("MAIL_INBOX_UPDATE")
   local db = A.DB.Get()
   eq(#db.sales, 3, "burst: every sale recorded once")
-  eq(#db.purchases, 1, "burst: won mail recorded once")
+  eq(#db.purchases, 1, "burst: won mail without its invoice recorded once")
+  local est = db.purchases[1]
+  eq(est and est.price, 650, "won estimate: market price"); eq(est and est.itemID, 777, "won estimate: item id")
+  eq(est and est.provisional, true, "won estimate: provisional"); eq(est and est.estimated, true, "won estimate: marked estimated")
   local prov
   for _, r in ipairs(db.sales) do if r.itemName == "Opener B" then prov = r end end
   eq(prov and prov.provisional, true, "provisional sale flagged")
   eq(prov and prov.gross, 195, "provisional gross = money taken")
   eq(prov and prov.qty, 2, "provisional count from subject")
-  eq(db.purchases[1].provisional, true, "provisional purchase flagged")
-  eq(db.purchases[1].itemName, "Opener C", "provisional purchase item")
   -- idempotent
   A.Events.Dispatch("MAIL_INBOX_UPDATE"); A.Mail.Scan(); A.Mail.Scan()
   eq(#db.sales, 3, "burst: scans add nothing"); eq(#db.purchases, 1, "burst: scans add nothing (purchases)")
@@ -63,10 +68,49 @@ return function(A, eq, fresh, NOW)
   eq(#db.sales, 3, "upgrade: no extra row")
   eq(prov.provisional, nil, "upgrade: flag cleared"); eq(prov.gross, 200, "upgrade: real gross"); eq(prov.cut, 5, "upgrade: cut")
   eq(prov.buyer, "Bob", "upgrade: buyer")
+  -- the won mail shows again with a readable invoice: the estimate takes the price paid, no second row
   inbox = { won("Opener C") }
   A.Mail.Scan(); A.Mail.Scan()
-  eq(#db.purchases, 1, "upgrade: purchase not duplicated")
-  eq(db.purchases[1].provisional, nil, "upgrade: purchase flag cleared"); eq(db.purchases[1].price, 700, "upgrade: purchase price")
+  eq(#db.purchases, 1, "won upgrade: no extra row")
+  eq(est.price, 700, "won upgrade: price paid"); eq(est.unit, 700, "won upgrade: unit")
+  eq(est.provisional, nil, "won upgrade: not provisional"); eq(est.estimated, nil, "won upgrade: not estimated")
+  eq(est.seller, "Ann", "won upgrade: seller")
+  inbox = {}
+  C_Item = rawItem
+
+  -- no market price anywhere: a won mail that leaves without its invoice records nothing
+  fresh(); install()
+  inbox = { won("Nopriced", false) }
+  A.Mail.Scan()
+  TakeInboxMoney(1)
+  inbox = {}
+  A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  eq(#A.DB.Get().purchases, 0, "won without a market price: nothing recorded")
+  -- it shows again with its invoice: recorded at the price paid
+  inbox = { won("Nopriced") }
+  A.Mail.Scan()
+  eq(#A.DB.Get().purchases, 1, "won without a market price: recorded from its invoice later")
+  eq(A.DB.Get().purchases[1].price, 700, "won without a market price: price paid")
+  inbox = {}
+
+  -- two sold mails of one subject at different prices, both taken before their invoices load: two rows
+  for _, gap in ipairs({ 0, 600 }) do
+    fresh(); install()
+    local a, b = sale("Twin", 100, false), sale("Twin", 300, false)
+    b.daysLeft = 30 - gap / 86400
+    inbox = { a, b }
+    A.Mail.Scan()
+    TakeInboxMoney(1); TakeInboxMoney(2)
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(#A.DB.Get().sales, 2, "same subject, other price, " .. gap .. " s apart: two rows")
+    -- the first shows again, still unreadable, and leaves again: no extra row
+    inbox = { sale("Twin", 100, false) }
+    A.Mail.Scan(); TakeInboxMoney(1)
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(#A.DB.Get().sales, 2, "same subject, " .. gap .. " s apart: a rescan of one adds no row")
+  end
   inbox = {}
 
   -- MAIL_SHOW on a not yet loaded (empty) inbox must not turn untaken pending mail into rows.

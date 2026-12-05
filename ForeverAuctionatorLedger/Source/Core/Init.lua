@@ -9,13 +9,15 @@ A.Events = {}
 local handlers = {}
 local frame
 
--- Errors the dispatch and installer pcalls caught (newest last, capped at 20): {t, event, msg}, read by /ahl bug.
+-- Errors the dispatch and installer pcalls and the recorder loops caught (newest last, capped at 20):
+-- {t, event, msg}, read by /ahl bug. A.LogError(where, err) adds one.
 A.ErrorLog = {}
 local function recordError(event, err)
   local log = A.ErrorLog
   log[#log + 1] = { t = time and time() or 0, event = event, msg = tostring(err) }
   if #log > 20 then table.remove(log, 1) end
 end
+A.LogError = recordError
 local function dispatch(_, event, ...)
   local list = handlers[event]
   if not list then return end

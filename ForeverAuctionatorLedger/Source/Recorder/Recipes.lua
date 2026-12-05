@@ -145,18 +145,24 @@ function R.Scan()
   if skill and prof then A.LevelUp.RecordSkill(db, char, prof, skill, maxSkill) end
   st.running, st.lastAdded, st.lastSeen = true, 0, #ids
   local i = 1
+  local function one(id)
+    local rec, info = R.Read(id, TS.GetRecipeSchematic, TS.GetRecipeInfo, prof)
+    if rec and A.Crafting.Add(db, id, rec, char) then st.lastAdded = st.lastAdded + 1 end
+    local stored = rec and db.recipes[id]
+    if stored then
+      local cdOn, left = R.Cooldown(id)
+      A.LevelUp.Capture(stored, info, skill, cdOn)
+      if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, id, stored.n or (info and info.name), left, time()) end
+    end
+  end
+  -- A recipe that fails (an odd cached record, an API returning the wrong type) is skipped and logged;
+  -- the scan still ends, so `running` never sticks.
   local function step()
     if not A.Modules.AnyOn("crafts", "cooldowns") then st.running, st.pending = false, false; return end
     local last = math.min(i + R.BATCH - 1, #ids)
     for j = i, last do
-      local rec, info = R.Read(ids[j], TS.GetRecipeSchematic, TS.GetRecipeInfo, prof)
-      if rec and A.Crafting.Add(db, ids[j], rec, char) then st.lastAdded = st.lastAdded + 1 end
-      local stored = rec and db.recipes[ids[j]]
-      if stored then
-        local cdOn, left = R.Cooldown(ids[j])
-        A.LevelUp.Capture(stored, info, skill, cdOn)
-        if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, ids[j], stored.n or (info and info.name), left, time()) end
-      end
+      local ok, err = pcall(one, ids[j])
+      if not ok then A.LogError("recipe recorder", err) end
     end
     i = last + 1
     if i > #ids then
