@@ -197,6 +197,16 @@ local function eachRecordOf(db, fn)
   end
 end
 
+-- Every profile's ignoredChars table: the active one (db.settings) and each stored one (db.profiles[name]).
+-- Character keys are rewritten in all of them, or a switch would bring back the old key.
+local function eachIgnored(db, fn)
+  local ig = (db.settings or {}).ignoredChars
+  if type(ig) == "table" then fn(ig) end
+  for _, s in pairs(type(db.profiles) == "table" and db.profiles or {}) do
+    if type(s) == "table" and type(s.ignoredChars) == "table" then fn(s.ignoredChars) end
+  end
+end
+
 -- Combiners for per-character tables when two keys become one.
 local function byDayMax(dst, src)
   for d, v in pairs(src) do if dst[d] == nil or (tonumber(v) or 0) > (tonumber(dst[d]) or 0) then dst[d] = v end end
@@ -267,7 +277,7 @@ function DB.RepairKeys(db)
   end
   eachRecord(function(_, r) know(r.char, r.house) end)
   for _, t in ipairs({ "inv", "worth", "gold" }) do for c in pairs(db[t] or {}) do know(c) end end
-  for c in pairs((db.settings or {}).ignoredChars or {}) do know(c) end
+  eachIgnored(db, function(ig) for c in pairs(ig) do know(c) end end)
   local function uniq(set, match)
     local found
     for k in pairs(set) do
@@ -355,15 +365,14 @@ function DB.RepairKeys(db)
   -- the saved session key (Util.Refresh reads it back at login)
   local last = type(db.lastChar) == "string" and splitName(db.lastChar, chars)
   if last then db.lastChar, db.lastRealm = last, select(2, splitChar(last)); bump("lastChar", "char") end
-  local ig = (db.settings or {}).ignoredChars
-  if type(ig) == "table" then
+  eachIgnored(db, function(ig)
     local bad = {}
     for k in pairs(ig) do if badChar(k) or splitName(k, chars) then bad[#bad + 1] = k end end
     for _, k in ipairs(bad) do
       local m = badChar(k) and mapChar(k) or splitName(k, chars)
       if m then ig[m] = ig[m] or ig[k]; ig[k] = nil; bump("ignoredChars", "char") end
     end
-  end
+  end)
   return counts
 end
 
@@ -433,12 +442,11 @@ function DB.MigrateRuleset(db)
   rename("canDE", eitherTrue); rename("mailExpiry", newerSnapshot)
   rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt"))
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
-  local ig = (db.settings or {}).ignoredChars
-  if type(ig) == "table" then
+  eachIgnored(db, function(ig)
     local moves = {}
     for k in pairs(ig) do local to = newChar(k); if to then moves[#moves + 1] = { k, to } end end
     for _, m in ipairs(moves) do ig[m[2]] = ig[m[2]] or ig[m[1]]; ig[m[1]] = nil; n = n + 1 end
-  end
+  end)
   if type(db.lastChar) == "string" then
     local c = newChar(db.lastChar)
     if c then db.lastChar = c; n = n + 1 end

@@ -2,7 +2,8 @@
 -- shared. The active profile is AHLEDGER_DB.settings itself, so every settings reader is unchanged; the others
 -- wait in db.profiles[name], and db.profile names the active one (nil reads as Default). This file is the only
 -- writer of db.profile and db.profiles. A switch refills the settings table in place (code holds it between
--- calls), keeping the Settings page's own memory (A.Settings.KEEP), then re-applies the UI as Reset does.
+-- calls), keeping the Settings page's own memory (A.Settings.KEEP) and the settings that trim shared data
+-- (A.Settings.SHARED), then re-applies the UI as Reset does.
 local A = AHLedger
 local P = {}
 A.Profiles = P
@@ -19,10 +20,10 @@ local function deepCopy(v)
   return t
 end
 
--- Copy of a settings table without the page memory.
+-- Copy of a settings table without the keys a profile does not own (page memory, shared data settings).
 local function stripped(s)
   local t = {}
-  for k, v in pairs(s) do if not A.Settings.KEEP[k] then t[k] = deepCopy(v) end end
+  for k, v in pairs(s) do if not A.Settings.AccountWide(k) then t[k] = deepCopy(v) end end
   return t
 end
 
@@ -94,9 +95,9 @@ function P.Switch(name)
   local s = d.settings
   list[active] = stripped(s)
   local drop = {}
-  for k in pairs(s) do if not A.Settings.KEEP[k] then drop[#drop + 1] = k end end
+  for k in pairs(s) do if not A.Settings.AccountWide(k) then drop[#drop + 1] = k end end
   for _, k in ipairs(drop) do s[k] = nil end
-  for k, v in pairs(list[target]) do if not A.Settings.KEEP[k] then s[k] = v end end
+  for k, v in pairs(list[target]) do if not A.Settings.AccountWide(k) then s[k] = v end end
   list[target] = nil
   d.profile = target ~= P.DEFAULT and target or nil
   A.DB.MigrateSettings(s)

@@ -95,6 +95,40 @@ return function(A, eq, fresh, NOW)
     A.UI = UI0
   end
 
+  -- ## Settings that trim shared data stay the same across a switch (Reset still clears them)
+  fresh()
+  db = AHLEDGER_DB
+  db.settings.candleDays, db.settings.candleWeeks, db.settings.archiveMonths = 1000, 300, 24
+  local today = A.Market.DayOf(time())
+  db.candles = { ["i:1"] = { [today - 800] = { o = 1, h = 1, l = 1, c = 1, n = 1 }, [today] = { o = 2, h = 2, l = 2, c = 2, n = 1 } } }
+  P.Create("Small", "blank")
+  db.profiles.Small.candleDays = 30 -- written by a build that still stored it per profile
+  P.Switch("Small")
+  eq(db.settings.candleDays, 1000, "switch: days kept carry over")
+  eq(db.settings.candleWeeks, 300, "switch: weeks kept carry over")
+  eq(db.settings.archiveMonths, 24, "switch: archive months carry over")
+  A.Prices.PruneAll(db)
+  eq(db.candles["i:1"][today - 800] ~= nil, true, "prune on the other profile keeps the old daily candle")
+  P.Create("Twin", "copy")
+  eq(db.profiles.Twin.candleDays, nil, "a copy does not store the shared settings")
+  P.Switch("Default")
+  eq(db.profiles.Small.candleDays, nil, "a stored profile does not keep the shared settings")
+  A.Settings.Reset(db.settings)
+  eq(db.settings.candleDays, nil, "Reset to defaults still clears the shared settings")
+
+  -- ## Character key repairs reach every profile's ignored characters
+  local repaired = { settings = { ignoredChars = { ["Ann-PvE"] = true } }, sales = { { char = "Ann-PvE", house = "PvE-Alliance" } },
+    profiles = { Other = { ignoredChars = { ["Ann-PvE"] = true } }, Plain = { skin = "stone" } } }
+  DB.MigrateRuleset(repaired)
+  eq(repaired.profiles.Other.ignoredChars["Ann-Normal"], true, "ruleset: a stored profile's ignored key is renamed")
+  eq(repaired.profiles.Other.ignoredChars["Ann-PvE"], nil, "ruleset: the old key is gone from the stored profile")
+  eq(DB.MigrateRuleset(repaired), 0, "ruleset: second run changes nothing")
+  repaired = { settings = {}, sales = { { char = "Aldric Stonehand-Normal-Alliance" } },
+    profiles = { Other = { ignoredChars = { ["Aldric-Stonehand"] = true } } } }
+  DB.RepairKeys(repaired)
+  eq(repaired.profiles.Other.ignoredChars["Aldric Stonehand-Normal-Alliance"], true, "repair: a stored profile's ignored key is fixed")
+  eq(repaired.profiles.Other.ignoredChars["Aldric-Stonehand"], nil, "repair: the bad key is gone from the stored profile")
+
   -- ## Save v4: the setup flag, and the data paths keep the profiles
   fresh()
   eq(AHLEDGER_DB.version, 4, "fresh save is v4")

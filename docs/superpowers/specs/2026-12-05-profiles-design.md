@@ -12,7 +12,12 @@ A profile is a named set of settings. One profile is active for the whole accoun
 
 The active profile is never also in `db.profiles`, so there is one copy of each profile. The name list is `db.profile` plus the keys of `db.profiles`, sorted with the active one first.
 
-Every setting is per profile, display included (skin, scale, text size, window size). The Settings page's own memory (`settingsSection`, `settingsGoblinTab`, the existing `KEEP` set in `Core/Settings.lua`) stays with the page across a switch, as it does across Reset.
+Every setting is per profile, display included (skin, scale, text size, window size), except two kinds that stay put across a switch:
+
+- the Settings page's own memory (`settingsSection`, `settingsGoblinTab`, the existing `KEEP` set in `Core/Settings.lua`), which also survives Reset;
+- the settings that trim shared data (`SHARED` in `Core/Settings.lua`: `candleDays`, `candleWeeks`, `archiveMonths`). Login prunes the shared candles and archives records with the active values, so a smaller value in one profile would delete history for all. Reset still clears them.
+
+Character key repairs (`DB.RepairKeys`, `DB.MigrateRuleset`) rename `ignoredChars` keys in every stored profile too, not only the active one.
 
 ## Module: `Core/Profiles.lua`
 
