@@ -137,6 +137,84 @@ return function(A, eq, fresh, NOW)
     DB[name] = migrate
   end
 
+  -- an older build's save (downgrade, then upgrade again) runs every step again, whatever marks it carries
+  old = seed(2)
+  old.version = DB.VERSION - 1
+  old.applied = { repairKeys = true, ruleset = true, ah = true, seenMail = true, repairKind = true }
+  old.other = { { id = 1, kind = "vendor", source = "Repair", amount = -5, t = NOW, char = "Ann-Realm" } }
+  load(old)
+  eq(AHLEDGER_DB.other[1].kind, "repair", "an older save's marks are ignored: the steps run again")
+
+  -- a good key learned after the first login lets the repairs fix keys written before it (Name-Unknown)
+  do
+    local oName, oRealm, oFull = UnitName, GetRealmName, UnitFullName
+    fresh()
+    UnitName = function() return "Ann" end
+    GetRealmName = function() return "" end
+    UnitFullName = nil
+    A.Util.ResetCharCache()
+    local bad = A.Util.Char()
+    eq(bad, "Ann-Unknown", "client without a realm gives an Unknown key")
+    AHLEDGER_DB.sales[1] = { id = DB.NextId(), t = NOW, qty = 1, gross = 5, char = bad, house = "Unknown-Alliance" }
+    DB.Init()
+    GetRealmName = function() return "Realm" end
+    A.Util.ResetCharCache()
+    local good = A.Util.Char()
+    eq(good, "Ann-Realm", "the realm arrives")
+    AHLEDGER_DB.sales[2] = { id = DB.NextId(), t = NOW, qty = 1, gross = 6, char = good, house = "Realm-Alliance" }
+    DB.Init(); DB.Init()
+    eq(AHLEDGER_DB.sales[1].char, "Ann-Realm", "a key learned after the first login repairs the earlier Unknown key")
+    UnitName, GetRealmName, UnitFullName = oName, oRealm, oFull
+    A.Util.ResetCharCache()
+  end
+
+  -- an import string's other rows get the repair-kind step at the next login
+  do
+    local X = A.Export
+    fresh()
+    AHLEDGER_DB.other[1] = { id = DB.NextId(), t = NOW - 30, char = "Ann-Realm", kind = "vendor", source = "Repair", amount = -5 }
+    local str = X.Build(AHLEDGER_DB, NOW)
+    fresh()
+    DB.Init() -- marks every step
+    local res = X.Import(str, "merge")
+    eq(res and res.added and res.added.other, 1, "the merge adds the other row")
+    DB.Init()
+    eq(AHLEDGER_DB.other[1].kind, "repair", "a merged old repair row is repaired at the next login")
+  end
+
+  -- restoring a copy never lets live edits reach the backups, including a migration copy that shares prev's data
+  do
+    local function untouched(label)
+      local info = DB.BackupInfo()
+      for _, which in ipairs({ "prev", "safety" }) do
+        local e = info[which]
+        if e then
+          eq(e.data.sales[1].gross, 100, label .. ": " .. which .. " sales")
+          eq(e.data.settings.skin, "blizzard", label .. ": " .. which .. " settings")
+        end
+      end
+    end
+    fresh(); load(seed(3)); DB.Init()
+    DB.Restore("prev")
+    AHLEDGER_DB.sales[1].gross, AHLEDGER_DB.settings.skin = 999, "terminal"
+    untouched("restore prev")
+    old = seed(3); old.version = 1
+    fresh(); load(old)
+    eq(AHLEDGER_BAK.safety.data, AHLEDGER_BAK.prev.data, "the migration copy shares prev's data")
+    DB.Restore("safety")
+    AHLEDGER_DB.sales[1].gross, AHLEDGER_DB.settings.skin = 999, "terminal"
+    untouched("restore safety")
+  end
+
+  -- a login that changed only the records carries settings over unchanged, yet never as the live table
+  fresh(); load(seed(2)); DB.Init()
+  AHLEDGER_DB.sales[#AHLEDGER_DB.sales + 1] = { id = DB.NextId(), t = NOW, qty = 1, gross = 7, char = "Ann-Realm", house = "Realm-Alliance" }
+  DB.Init()
+  eq(#AHLEDGER_BAK.prev.data.sales, 3, "the records-only login is backed up")
+  eq(AHLEDGER_BAK.prev.data.settings == AHLEDGER_DB.settings, false, "the backup's settings are not the live table")
+  AHLEDGER_DB.settings.skin = "terminal"
+  eq(AHLEDGER_BAK.prev.data.settings.skin, "blizzard", "live settings edits never reach the backup")
+
   local oldAuctionator = Auctionator
   local keys = {}
   for i = 1, 1000 do keys[tostring(i)] = {} end
@@ -162,10 +240,17 @@ return function(A, eq, fresh, NOW)
   A.SlashHandler("reset")
   eq(message:find("price history, inventory", 1, true) ~= nil, true, "reset prompt names data that is lost")
   A.SlashHandler("reset confirm")
+  eq(message:find("safety copy can restore", 1, true) ~= nil, true, "reset names the safety copy when one was made")
   eq(next(AHLEDGER_DB.candles), nil, "reset clears candles")
   A.SlashHandler("restore safety")
   eq(#AHLEDGER_DB.sales, 0, "restore needs confirm")
   A.SlashHandler("restore safety confirm")
   eq(#AHLEDGER_DB.sales, 3, "restore safety confirm")
+  fresh()
+  A.SlashHandler("reset confirm")
+  eq(message:find("no safety copy", 1, true) ~= nil, true, "reset of an empty save says no safety copy was made")
+  eq(DB.Reset(), false, "Reset returns false without records")
+  load(seed(1))
+  eq(DB.Reset(), true, "Reset returns true with a safety copy")
   A.Print = oldPrint
 end

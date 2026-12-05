@@ -410,6 +410,7 @@ function J.Apply(plan, done, source)
     for _, rec in ipairs(plan[name] or {}) do queue[#queue + 1] = { name, rec } end
   end
   local i, total = 1, #queue
+  if total > 0 then A.DB.Safety("before import") end -- /ahl restore safety undoes the import
   local importId = total > 0 and A.ImportLog.Begin(db, source or "journalator", total, time()) or nil
   local nextReport = 0.25
   local function step()

@@ -667,6 +667,8 @@ do
   J.Apply(plan("first"), function() end)
   A.DB.Safety("test"); A.DB.Restore("safety") -- a copy taken after the first import
   J.Apply(plan("second"), function() end)
+  eq(AHLEDGER_BAK.safety.reason, "before import", "an addon import takes a safety copy first")
+  eq(#AHLEDGER_BAK.safety.data.other, 1, "the safety copy holds the records from before the import")
   local res = A.ImportLog.Undo(AHLEDGER_DB)
   eq(res and res.other, 1, "undo after restore: removes only the last import")
   eq(#AHLEDGER_DB.other, 1, "undo after restore: the earlier import stays")

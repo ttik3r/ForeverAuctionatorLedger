@@ -553,7 +553,7 @@ local function migrate(db, from)
   if type(db.seenMail) ~= "table" then db.seenMail = {} end
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
-  if type(db.applied) ~= "table" then db.applied = {} end
+  if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
   for _, step in ipairs(STEPS) do
     if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
   end
@@ -841,8 +841,8 @@ function DB.EraseRecords()
   if A.Data then A.Data.Changed() end
 end
 
-function DB.Reset()
-  DB.Safety("before reset")
+function DB.Reset() -- true when a safety copy was made (a save without records gets none)
+  local copied = DB.Safety("before reset")
   AHLEDGER_DB = defaults()
   DB.ready = true
   DB.blank = nil
@@ -850,4 +850,5 @@ function DB.Reset()
   if A.Mode then A.Mode.Notify() end
   if A.Modules then A.Modules.Notify() end
   if A.Data then A.Data.Changed() end
+  return copied
 end
