@@ -56,6 +56,9 @@ M.LIST = {
   { key = "mailexpiry", group = "around", label = "Expiring mail alerts",
     note = "The warning when mail is about to expire, and the mail rows on Home. How many days ahead is set in Settings > Alerts.",
     uses = { { "minimap", "no mail lines on the button's tooltip" } } },
+  { key = "mailhelper", group = "around", label = "Mail helper",
+    note = "The panel beside Send Mail that fills a mail with your bag items for an alt (Settings > Mail helper). It never sends: you press Send.",
+    uses = { { "disenchant", "with no bag addon, nothing goes to the enchanter" } } },
 }
 
 local BY_KEY = {}

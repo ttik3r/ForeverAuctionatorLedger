@@ -16,6 +16,7 @@ Source/Core/DB.lua
 Source/Core/Settings.lua
 Source/Core/Mode.lua
 Source/Core/Modules.lua
+Source/Core/Profiles.lua
 Source/Core/BugReport.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua
@@ -40,6 +41,7 @@ Source/Ledger/Rate.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/Verdict.lua
 Source/Ledger/SellAdvisor.lua
+Source/Ledger/MailHelper.lua
 Source/Ledger/API.lua
 Source/Ledger/Export.lua
 Source/Ledger/StatsMore.lua
@@ -114,6 +116,7 @@ Source/UI/Minimap.lua
 Source/UI/BagsList.lua
 Source/UI/BagsColumns.lua
 Source/UI/AHPanel.lua
+Source/UI/MailHelper.lua
 Source/UI/Tooltip.lua
 Source/UI/MailToast.lua
 Source/UI/SettingsPage.lua

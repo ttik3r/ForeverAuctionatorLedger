@@ -502,8 +502,7 @@ end
 
 -- Money as Auctionator writes its own price lines (coin icons, padded to line up).
 local function priceText(copper)
-  local fmt = Auctionator and Auctionator.Utilities and Auctionator.Utilities.CreatePaddedMoneyString
-  return fmt and fmt(copper) or U.Coins(copper, true)
+  return A.History.PaddedMoney(copper) or U.Coins(copper, true)
 end
 
 -- Last sold / last bought, once per tooltip. The label keeps AddDoubleLine's default colour, which is
@@ -565,10 +564,7 @@ local safeProcess, safeAuctionTip = guarded(process), guarded(onAuctionTip)
 -- on the tooltip before ours runs; hooking AddAuctionTip puts ours between its Auction line and the
 -- lines other addons add after it.
 local function hookAuctionator()
-  local tip = Auctionator and Auctionator.Tooltip
-  if type(tip) == "table" and type(tip.AddAuctionTip) == "function" then
-    hooksecurefunc(tip, "AddAuctionTip", safeAuctionTip)
-  end
+  A.History.HookAuctionTip(safeAuctionTip)
 end
 
 function T.Install()
