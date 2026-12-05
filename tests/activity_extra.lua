@@ -62,6 +62,17 @@ return function(A, eq, fresh, NOW)
   eq(buy.price, 4001, "purchase price"); eq(buy.unit, 1000, "purchase unit"); eq(#db.purchases, 1, "purchase listed")
   local other = M.Add(db, "other", { name = "Guild bank refund", qty = 1, amount = -2500 })
   eq(other.kind, "other", "other kind"); eq(other.source, "Guild bank refund", "other source"); eq(other.amount, -2500, "other amount")
+  eq(M.Edit(db, rec.id, { name = "  Renamed " }).itemName, "Renamed", "an edit saves a manual sale's new name")
+  eq(M.Edit(db, other.id, { name = "Bank" }).source, "Bank", "an edit saves a manual other entry's new name")
+  eq(M.Edit(db, rec.id, { name = " " }), nil, "an empty name is refused"); eq(rec.itemName, "Renamed", "and keeps the old name")
+  eq(M.Edit(db, s1.id, { name = "Hacked" }).itemName, "Foo", "a recorded entry keeps its name")
+  do
+    local printed, realPrint = {}, A.Print
+    A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+    A.SlashHandler("counts")
+    A.Print = realPrint
+    eq(printed[1] and printed[1]:find("postings, %d+ sales") ~= nil, true, "/ahl counts prints the record counts")
+  end
   eq(M.Add(db, "sale", { name = "X", qty = 1, amount = -5 }), nil, "negative sale refused")
   eq(M.Add(db, "bogus", { name = "X", qty = 1, amount = 5 }), nil, "bad kind refused")
 

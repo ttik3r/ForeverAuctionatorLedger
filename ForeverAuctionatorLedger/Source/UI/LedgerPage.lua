@@ -134,6 +134,7 @@ function UI.CreateLedgerPage(parent, ctx)
   page.cardRows = cardRows
   local function openLine(line)
     local t = line.target
+    if not t then return end
     if t.tool then ctx.Trade(t.tool) else ctx.Go(t.page, t.arg) end
   end
   local function cardRow(i)

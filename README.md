@@ -36,7 +36,7 @@ Phase 1 (recorder + saved data, no windows yet).
 - `/ahl dump [n]` prints the last n records (default 10).
 - Price check in chat (off by default; Settings > Alerts or `/ahl pc on|off`): a whisper, party, raid or guild message `!pc [Item link]` or `!pc Item name` gets the home AH minimum from Auctionator's price history, or "no price data". Whispers, party and raid are answered by default, guild is not. At most one reply per sender every 10 s and six replies a minute in all; your own messages are ignored.
 - Profession cooldowns: the Ledger Details "Cooldowns" panel lists each profession cooldown per character with the time left (or "ready"), and `/ahl cd` prints them. One line at login names what is ready; Settings > Alerts turns it off.
-- `/ahl stats` prints record counts, gross sales, AH cut, deposits lost and purchases spent.
+- `/ahl stats` opens the Stats page. `/ahl counts` prints record counts, gross sales, AH cut, deposits lost and purchases spent.
 - `/ahl log` prints the debug log: skipped secret values, missing Blizzard text globals, forbidden actions.
 - `/ahl reset confirm` erases all records. A safety copy is kept first.
 - Saved data lives in `WTF/Account/<ACCOUNT>/SavedVariables/ForeverAuctionatorLedger.lua` inside the client folder (written at logout or `/reload`). It holds `AHLEDGER_DB` (the ledger), `AHLEDGER_META` (record counts of the last save) and `AHLEDGER_BAK` (backups). Copy that file to back up everything.

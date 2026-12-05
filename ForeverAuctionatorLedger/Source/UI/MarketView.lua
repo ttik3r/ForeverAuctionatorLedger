@@ -397,7 +397,8 @@ function UI.CreateMarketView(parent, ctx)
   UI.SetKeyboard(f, true)
   f:SetScript("OnKeyDown", function(self, key)
     local move = (key == "UP" and -1) or (key == "DOWN" and 1) or nil
-    local handled = (move or key == "ENTER") and not typing() and self:IsMouseOver() and mv.sel ~= nil
+    local handled = (move or key == "ENTER") and not typing() and self:IsMouseOver() and mv.sel ~= nil and mv.keyIntent
+    if not self:IsMouseOver() or typing() then mv.keyIntent = false end
     if not UI.SetPropagate(self, not handled) or not handled then return end
     if move then
       local nxt = res:Neighbor(move)
@@ -411,7 +412,7 @@ function UI.CreateMarketView(parent, ctx)
     for _, r in ipairs(res.rows or {}) do
       if r.kind == "item" then first = r.key; break end
     end
-    if first then mv:Select(first); res:ScrollTo(first) end
+    if first then mv.keyIntent = true; mv:Select(first); res:ScrollTo(first) end
     edit:ClearFocus()
   end)
 

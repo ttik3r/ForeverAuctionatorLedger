@@ -4228,14 +4228,14 @@ do
   A.Mode.Set(false); tickSeconds(0.2); goTo("Ledger", "ledger")
   check(not view.tabs.goldmaking or not visible(view.tabs.goldmaking), "Goldmaking tab shown in Ledger mode")
   check(not view.tabs.sniper and not visibleButton("Sniper"), "a Sniper tab appears in Ledger mode")
-  for _, k in ipairs({ "goldmaking", "sniper" }) do
+  for _, k in ipairs({ "goldmaking", "sniper", "plan" }) do
     local printed = {}
     local oldPrint = A.Print
     A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
     PG.slash("/ahl " .. k); tickSeconds(0.1)
     A.Print = oldPrint
     check(view.page == "ledger" and not A.Mode.Pro(), "/ahl " .. k .. " must not open Goldmaking or flip the mode while off")
-    check(printed[1] == A.Mode.OffHint(), "/ahl " .. k .. " did not print the hint, got " .. tostring(printed[1]))
+    check(printed[1] == "Goblinomics only: click the goblin to turn it on", "/ahl " .. k .. " did not print the hint, got " .. tostring(printed[1]))
   end
   A.Mode.Set(true); tickSeconds(0.2)
   -- no overlaps at text 15 in 820x470, each sub-tab, Stone and Terminal
@@ -4456,6 +4456,28 @@ do
     mv.searchBox:SetText(""); tickSeconds(0.2)
   end
 
+  -- an Auctionator scan (History.Stamp moves) updates the rows
+  do
+    local builds, realBuild = 0, res.Build
+    res.Build = function(...) builds = builds + 1; return realBuild(...) end
+    mv:Refresh(); local b0 = builds
+    A.History.Bump(); mv:Refresh()
+    check(builds == b0 + 1, "the Market rows were not rebuilt after the price data moved")
+    res.Build = realBuild
+  end
+
+  -- Market off: clicking items says so once, not on every click
+  do
+    local told, realPrint = 0, A.Print
+    A.Print = function() told = told + 1 end
+    local realOn = A.Modules.On
+    A.Modules.On = function(k) if k == "market" then return false end return realOn(k) end
+    A.UI.OpenItem("2589"); A.UI.OpenItem("2589"); A.UI.PeekItem("2589")
+    A.Modules.On = realOn
+    A.Print = realPrint
+    check(told == 1, "Market is off was printed " .. told .. "x for a burst of clicks")
+  end
+
   -- keyboard: Up / Down move the selection, Enter opens it; never while an edit box has the keyboard or the
   -- mouse is elsewhere
   do
@@ -4464,6 +4486,10 @@ do
     PG.mouseMove(cx, PG.SH - cy)
     local list = items()
     mv:Select(list[1].key); tickSeconds(0.1)
+    mv.keyIntent = false
+    key("DOWN")
+    check(mv.sel == list[1].key, "Down moved the selection with no click in the list")
+    mv.keyIntent = true
     key("DOWN")
     check(mv.sel == list[2].key and sset.marketSel == list[2].key, "Down should select the next item, selected " .. tostring(mv.sel))
     key("DOWN"); key("UP")
@@ -4511,6 +4537,11 @@ do
     HandleModifiedItemClick(link)
     check(view.page == "ledger", "with a chat box open the link belongs to the chat")
     ChatEdit_GetActiveWindow = realActive
+    local realFocus = GetCurrentKeyBoardFocus
+    GetCurrentKeyBoardFocus = function() return {} end
+    HandleModifiedItemClick(link)
+    GetCurrentKeyBoardFocus = realFocus
+    check(view.page == "ledger", "with an edit box focused the link belongs to the box")
     HandleModifiedItemClick("|cff71d5ff|Hspell:2550|h[Cooking]|h|r")
     check(view.page == "ledger", "a link that is not an item should not open Market")
     win:Hide()
