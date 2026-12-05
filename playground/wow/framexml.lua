@@ -14,8 +14,6 @@ IsOnTournamentRealm = function() return false end
 RegionalUniqueNamesEnabled = function() return false end
 GetNormalizedRealmName = function() return (GetRealmName():gsub("[%s%-]", "")) end
 GetAutoCompleteRealms = function() return {} end
-debugprofilestop = function() return os.clock() * 1000 end
-debugprofilestart = noop
 IsMouseButtonDown = function() return PG.down ~= nil end
 GetMouseButtonClicked = function() return PG.lastButton or "LeftButton" end
 GetCursorInfo = function() return nil end
