@@ -221,4 +221,3 @@ function D.Value(itemID, priceOf, db)
   return R
 end
 
-D.KIND_LABEL = { mill = "Mill", prospect = "Prospect" }

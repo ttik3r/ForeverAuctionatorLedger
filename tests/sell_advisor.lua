@@ -32,8 +32,8 @@ return function(A, eq, fresh, NOW)
   r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 1000, canDE = true })
   eq(r.best, "de", "DE wins with an enchanter"); eq(r.runner, "ah", "AH runner-up behind DE"); eq(r.margin, 50, "DE margin")
   eq(r.options.de.net, 950, "DE net after the cut")
-  eq(T.VerdictText(r):find("Disenchant", 1, true) ~= nil and T.VerdictText(r):find("over AH", 1, true) ~= nil, true,
-    "DE text: " .. T.VerdictText(r))
+  eq(T.RunnerUpText(r):find("Disenchant", 1, true) ~= nil and T.RunnerUpText(r):find("beats", 1, true) ~= nil
+    and T.RunnerUpText(r):find("AH", 1, true) ~= nil, true, "DE text: " .. T.RunnerUpText(r))
   r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 940, canDE = true })
   eq(r.best, "ah", "940 gross DE nets 893: AH (900) wins")
   r = V.Compute({ chance = 0.5, market = 2000, cut = U.Cut("blackwater"), deposit = 0, de = 1000, canDE = true })
@@ -41,21 +41,21 @@ return function(A, eq, fresh, NOW)
   r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 950, canDE = nil })
   eq(r.best, "ah", "unknown DE ability: never picked"); eq(r.options.de.eligible, false, "DE kept as info")
   eq(r.runner, "vendor", "info-only DE is not the runner-up")
-  eq(T.VerdictText(r):find("isenchant", 1, true), nil, "DE ability unknown: not in the verdict text (the Destroy line shows it)")
+  eq(T.RunnerUpText(r):find("isenchant", 1, true), nil, "DE ability unknown: not in the runner-up text")
   r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 950, canDE = false })
-  eq(T.VerdictText(r):find("isenchant", 1, true), nil, "nobody can disenchant: not in the verdict text")
-  eq(T.VerdictText(V.Compute({ chance = 0.5, market = 1000, de = 950, canDE = true })):find("over disenchant", 1, true) ~= nil, true,
-    "DE as a candidate: named in the verdict text")
+  eq(T.RunnerUpText(r):find("isenchant", 1, true), nil, "nobody can disenchant: not in the runner-up text")
+  eq(T.RunnerUpText(V.Compute({ chance = 0.5, market = 1000, de = 950, canDE = true })):find("disenchant", 1, true) ~= nil, true,
+    "DE as a candidate: named in the runner-up text")
   eq(V.Compute({ chance = 0.5, de = 950, canDE = false }), nil, "DE alone without ability: no verdict")
   r = V.Compute({ chance = 0.5, vendor = 500, de = 400, canDE = true })
-  eq(T.VerdictText(r):find("Vendor it", 1, true) ~= nil and T.VerdictText(r):find("over disenchant", 1, true) ~= nil, true,
-    "vendor over DE text: " .. T.VerdictText(r))
+  eq(T.RunnerUpText(r):find("Vendor", 1, true) ~= nil and T.RunnerUpText(r):find("beats", 1, true) ~= nil
+    and T.RunnerUpText(r):find("disenchant", 1, true) ~= nil, true, "vendor over DE text: " .. T.RunnerUpText(r))
 
   -- ## Missing vendor price
   eq(V.Deposit(nil, nil, 1, nil), nil, "no deposit without vendor price or learned deposit")
   r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = nil })
   eq(r.best, "ah", "AH only"); eq(r.net, 950, "unknown deposit counts 0"); eq(r.runner, nil, "no runner-up")
-  eq(T.VerdictText(r), nil, "no runner-up: no verdict line")
+  eq(T.RunnerUpText(r), nil, "no runner-up: no runner-up line")
   eq(V.Compute({ chance = 0.5, vendor = 40 }).best, "vendor", "no AH price: vendor")
   eq(V.Compute({ chance = 0.5 }), nil, "no value: no verdict")
   eq(V.Compute({ chance = 0.5, market = 0, vendor = 0 }), nil, "zero values: no verdict")
@@ -192,10 +192,19 @@ return function(A, eq, fresh, NOW)
   eq(v.options.ah.depositLoss, math.floor(480 * (1 - c.chance) + 0.5), "deposit 480 x (1 - chance)")
   eq(v.net, 1000 - 50 - v.options.ah.depositLoss, "AH net with own history")
   local facNet = v.net
+  -- At Blackwater every input is the Blackwater one: Auctionator's price counts only while it is the neutral AH's
+  local homeCurrent = H.Current
+  H.Current = function(id) return homeCurrent(id), true end
+  A.Data.Changed()
   v = SA.Evaluate(item, SA.Context(db, NOW, "blackwater"))
   local cBW = A.SellChance.Chance(500, { db = db, now = NOW, ah = "blackwater" })
   eq(v.confidence, "inferred", "faction postings do not give a Blackwater sell chance")
   eq(v.options.ah.net, 1000 - 150 - math.floor(2400 * (1 - cBW.chance) + 0.5), "blackwater: 15% cut and 5x deposit at the prior estimate")
+  H.Current = homeCurrent
+  H.Bump() -- Auctionator's reading changed: ValueOf's cache rebuilds
+  A.Data.Changed()
+  v = SA.Evaluate(item, SA.Context(db, NOW, "blackwater"))
+  eq(v.options.ah, nil, "AHL-166: a faction price never prices a Blackwater sale")
   db.canDE = { ["Hero-Realm"] = true }
   v = SA.Evaluate(item, SA.Context(db, NOW, "faction"))
   eq(v.best, "de", "enchanter known: DE picked"); eq(v.runner, "ah", "AH runner-up")
@@ -203,8 +212,8 @@ return function(A, eq, fresh, NOW)
   v = SA.Evaluate({ itemID = 501 }, SA.Context(db, NOW, "faction"))
   eq(v.best, "vendor", "cheap AH price: vendor"); eq(v.net, 250, "vendor net")
   eq(SA.Evaluate({ itemID = 999 }, SA.Context(db, NOW, "faction")), nil, "unknown item: no verdict")
-  local text = T.VerdictText(V.Compute({ chance = 0.5, market = 12000, cut = 0, deposit = 0, vendor = 1500 }))
-  eq(text:find("AH", 1, true) ~= nil and text:find("over vendor", 1, true) ~= nil, true,
+  local text = T.RunnerUpText(V.Compute({ chance = 0.5, market = 12000, cut = 0, deposit = 0, vendor = 1500 }))
+  eq(text:find("AH", 1, true) ~= nil and text:find("beats", 1, true) ~= nil and text:find("vendor", 1, true) ~= nil, true,
     "verdict text names winner and runner-up")
 
   -- ## Bag list: batches across frames, merged stacks, skips, groups and totals

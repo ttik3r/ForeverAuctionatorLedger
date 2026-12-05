@@ -15,8 +15,6 @@ local Q = A.Query
 local F = {}
 A.Flips = F
 
-F.CUT = 0.05 -- fallback cut for the unrealised P/L of open positions (sold at the home faction AH: U.Cut("faction"))
-
 local function round(x) return math.floor(x + 0.5) end
 
 local function settingsOf(db) return (db and db.settings) or {} end
@@ -310,7 +308,7 @@ function F.Compute(db, range, char, now, opts)
         deposits = round(dep), cost = round(cost), t = lot.t, age = math.max(0, now - lot.t), char = lot.char,
         buyAH = lot.rec.ah, value = value, purchaseId = lot.rec.id }
       if value then
-        p.unrealised = round(value * lot.rem * (1 - (A.Util.Cut and A.Util.Cut("faction") or F.CUT)) - cost - dep)
+        p.unrealised = round(value * lot.rem * (1 - A.Util.Cut("faction")) - cost - dep)
         S.unrealised = S.unrealised + p.unrealised
         anyValue = true
       end
