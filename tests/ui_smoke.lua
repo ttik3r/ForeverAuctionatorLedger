@@ -4412,10 +4412,23 @@ do
       return status0(name, ...)
     end
     SE0.setupDone = nil
-    A.Events.Dispatch("PLAYER_LOGIN"); tickSeconds(4); checkNoErrors("setup at login")
+    -- in combat it waits for combat to end
+    PG.inCombat = true
+    A.Events.Dispatch("PLAYER_LOGIN"); tickSeconds(4); checkNoErrors("setup at login in combat")
+    check(view.page ~= "setup", "Setup: should not open in combat")
+    PG.inCombat = false
+    A.Events.Dispatch("PLAYER_REGEN_ENABLED"); tickSeconds(0.3); checkNoErrors("setup at login")
     check(win:IsShown() and view.page == "setup" and SP.step == "mode", "Setup: did not open after login on a profile not set up")
     check(not navShown(), "Setup: the nav and cog should hide while setup shows")
     check(visibleTexts():find("Welcome to Forever Auctionator Ledger", 1, true) and visibleTexts():find("Most players", 1, true), "Setup: the Mode step text is missing")
+    -- number keys only while the mouse is on the window: an action-bar key 2 leaves setup alone
+    local mx0, my0 = PG.mx, PG.my
+    local function key(k) SP.frame:GetScript("OnKeyDown")(SP.frame, k); tickSeconds(0.2) end
+    local function mouseOnWindow() local l, b, w, h = win:GetRect(); PG.mx, PG.my = l + w / 2, b + h / 2 end
+    PG.mx, PG.my = -50, -50
+    key("2")
+    check(SP.step == "mode" and not A.Mode.Pro(), "Setup: key 2 with the mouse off the window should leave the step and the mode alone")
+    PG.mx, PG.my = mx0, my0
     click(SP.cards[2], "Setup: Goblinomics card"); tickSeconds(0.3); checkNoErrors("setup mode")
     check(A.Mode.Pro() and view.page == "setup", "Setup: the Goblinomics card should turn Goblinomics on and stay in setup")
     local hasAlts = #MH.Alts(A.DB.Get()) > 0
@@ -4450,6 +4463,9 @@ do
     A.SlashHandler("setup"); tickSeconds(0.3)
     check(view.page == "setup" and SP.step == "mode", "Setup: /ahl setup did not reopen it on Mode")
     check(SP.step == "mode" and not visibleTexts():find("Data", 1, true), "Setup: with nothing to import the Data stop should be left out")
+    mouseOnWindow(); key("1")
+    check(SP.step ~= "mode" and not A.Mode.Pro(), "Setup: key 1 with the mouse on the window should pick Ledger and go on")
+    PG.mx, PG.my = mx0, my0
     click(visibleButton("Use the usual for the rest"), "Setup: Use the usual without a source"); tickSeconds(0.3)
     check(SP.step == "start" and not visibleTexts():find("IMPORTS", 1, true) and not visibleTexts():find("Imports", 1, true), "Setup: with nothing to import Start should have no Imports row")
     click(visibleButton("Skip setup"), "Setup: Skip"); tickSeconds(0.3)

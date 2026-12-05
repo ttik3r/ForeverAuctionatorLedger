@@ -307,7 +307,9 @@ function UI.CreateSetupPage(parent, ctx)
       end
     end
     copyLabel:SetShown(#others > 0)
-    local last = copyLabel
+    -- the buttons follow the label and wrap onto more rows, as the Alts chips do
+    local W = math.max(200, modeF:GetWidth() or 0)
+    local x, row = math.ceil(copyLabel:GetStringWidth() or 0) + 8, 0
     for i, name in ipairs(others) do
       local b = copyPool[i]
       if not b then
@@ -316,10 +318,12 @@ function UI.CreateSetupPage(parent, ctx)
       end
       b.profile = name
       b:SetLabel(name)
+      local bw = b:GetWidth()
+      if x > 0 and x + bw > W then x, row = 0, row + 1 end
       b:ClearAllPoints()
-      b:SetPoint("LEFT", last, "RIGHT", 8, 0)
+      b:SetPoint("LEFT", copyLabel, "LEFT", x, -row * 28)
       b:Show()
-      last = b
+      x = x + bw + 8
     end
     for i = #others + 1, #copyPool do copyPool[i]:Hide() end
   end
@@ -707,7 +711,8 @@ function UI.CreateSetupPage(parent, ctx)
     return false
   end
   f:SetScript("OnKeyDown", function(self, key)
-    local n = tonumber(key)
+    -- only while the mouse is on the window and no edit box has the keyboard: action-bar keys stay with the game
+    local n = self:IsMouseOver() and not (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()) and tonumber(key)
     UI.SetPropagate(self, not (n and page:Key(n)))
   end)
   f:SetScript("OnShow", function(self) UI.SetKeyboard(self, true) end)
@@ -780,8 +785,17 @@ function UI.OpenSetup()
   w:Show()
 end
 
--- A profile that has not been through setup gets it a moment after login, once the window can open.
+-- A profile that has not been set up gets it a moment after login, once the window can open; in combat, once
+-- combat ends.
+local afterCombat = false
+local function check()
+  if not A.DB.ready then return end
+  if InCombatLockdown and InCombatLockdown() then afterCombat = true; return end
+  A.Profiles.CheckSetup()
+end
 A.Events.Register("PLAYER_LOGIN", function()
-  local function check() if A.DB.ready then A.Profiles.CheckSetup() end end
   if C_Timer and C_Timer.After then C_Timer.After(3, check) else check() end
+end)
+A.Events.Register("PLAYER_REGEN_ENABLED", function()
+  if afterCombat then afterCombat = false; check() end
 end)
