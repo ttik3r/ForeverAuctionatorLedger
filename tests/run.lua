@@ -2227,7 +2227,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(#A.Market.WatchItems(st), 0, "reset everything clears the watchlist"); eq(#st.watchGroups, 1, "reset everything leaves only Ungrouped")
   eq(st.goldGoal == nil and st.raidTargets == nil and st.phaseMarkers == nil and st.goblinomics == nil, true,
     "reset everything clears the goal, targets, markers and mode")
-  eq(st.setupDone, true, "reset everything keeps setup done (setup does not reopen)")
+  eq(st.setupDone, nil, "reset everything clears setup done (setup runs again)")
   eq(st.settingsSection == "tooltips" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
   eq(#AHLEDGER_DB.sales, 1, "reset everything keeps records")
 
@@ -2240,12 +2240,12 @@ do -- settings logic: scale, text size, sections, reset, key strings
     SE.Reset(s, everything)
     local used = {}
     for k, m in pairs(mark) do
-      local cleared, line = s[k] ~= m, SE.ResetLine(k)
+      local cleared, line = s[k] ~= m, SE.ResetLine(k, everything)
       eq(cleared, not SE.ResetKeeps(k, everything), "reset (" .. tostring(everything) .. ") clears " .. k .. " as ResetKeeps says")
       if cleared then
         eq(has(lines.clear, line) or has(lines.made, line), true, "dialog Cleared lists " .. k .. " (" .. line .. ")")
         used[line] = true
-      elseif not (SE.KEEP[k] or SE.RESET_KEEP[k]) then
+      elseif not SE.KEEP[k] then
         eq(has(lines.keep, line) and not has(lines.clear, line), true, "dialog Kept lists " .. k .. " (" .. line .. ")")
       end
     end

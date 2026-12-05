@@ -2754,17 +2754,36 @@ do
   clickReveal(sp, "Reset everything I made...")
   tickSeconds(0.2); checkNoErrors("reset everything dialog")
   check(dlg:IsShown() and dlg.keep:GetText():find("Profiles", 1, true) and dlg.clear:GetText():find("Gold goal", 1, true), "Reset everything lists the goal as cleared")
+  check(dlg.clear:GetText():find("First-time setup runs again", 1, true), "Reset everything should say first-time setup runs again")
   click(visibleButton("Reset everything"), "dialog Reset everything")
   tickSeconds(0.3); checkNoErrors("reset everything")
   check(sset.scale == nil and not (sset.ignoredChars and next(sset.ignoredChars)) and sset.goldGoal == nil, "Reset everything left settings or what you made")
   check(not A.Mode.Pro() and view.gob:GetChecked() == false, "Reset everything should go back to Ledger mode and clear the nav switch")
-  check(sset.setupDone == true and view.page == "settings", "Reset everything should keep setup done, not open setup")
+  check(sset.setupDone == nil and view.page == "setup" and sset.settingsSection == "data", "Reset everything should open setup and keep the Settings section")
   check(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason == "before reset everything", "Reset everything took no safety copy")
-  check(toast:IsShown() and toast.restore:IsShown(), "the toast offers Restore after Reset everything")
-  click(toast.ok, "toast OK")
+  check(toast:IsShown() and toast.restore:IsShown() and toast:GetFrameStrata() == "DIALOG", "the toast offers Restore above setup after Reset everything")
   local ncandles2 = 0
   for _ in pairs(A.DB.Get().candles) do ncandles2 = ncandles2 + 1 end
   check(ncandles2 == ncandles and ncandles > 0, "the resets erased price candles")
+  -- Restore after Reset everything brings setupDone and the mode back and leaves setup for Settings
+  click(toast.restore, "toast Restore after Reset everything"); tickSeconds(0.3); checkNoErrors("restore after reset everything")
+  sset = A.DB.Get().settings
+  check(sset.setupDone == true and A.Mode.Pro() and sset.goldGoal == 1234567, "Restore after Reset everything did not bring setup done, the mode and the goal back")
+  check(view.page == "settings" and sset.settingsSection == "data" and toast:IsShown() and toast.text:GetText():find("Restored", 1, true),
+    "Restore after Reset everything should leave setup for Settings and say so")
+  click(toast.ok, "toast OK")
+  A.Mode.Set(false); tickSeconds(0.2)
+  -- Reset everything once more: Skip setup leaves it set up, and the cog reopens Settings on its section
+  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  clickReveal(sp, "Reset everything I made..."); tickSeconds(0.2)
+  click(visibleButton("Reset everything"), "dialog Reset everything again"); tickSeconds(0.3)
+  check(view.page == "setup", "Reset everything should open setup again")
+  click(toast.ok, "toast OK")
+  click(visibleButton("Skip setup"), "Skip setup after Reset everything"); tickSeconds(0.3)
+  sset = A.DB.Get().settings
+  check(sset.setupDone == true and view.page ~= "setup", "Skip setup after Reset everything did not close setup")
+  click(view.gear, "settings cog after setup"); tickSeconds(0.3)
+  check(view.page == "settings" and sp.section == "data", "the cog should reopen Settings on its section after setup")
   -- Data section: archive counts and the restore button
   click(sp.rows.data, "settings Data")
   tickSeconds(0.3); checkNoErrors("settings data")

@@ -61,6 +61,7 @@ local function buildToast()
     if not self.entry or bak.safety ~= self.entry then
       self:Say("The safety copy has changed since. Restore it from Data & backups > Backups.")
     elseif A.DB.Restore("safety") then
+      if A.DB.Get().settings.setupDone then UI.CloseSetup() end
       self:Say("Restored from the safety copy.")
     else
       self:Say("That copy holds no records. Nothing was restored.")

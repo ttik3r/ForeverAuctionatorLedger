@@ -1,6 +1,6 @@
 # Setup page (AHL-189)
 
-A first-time setup page in the main window. It shows on a fresh install, when the player switches to a new blank profile, and after Reset to defaults. Mockup: `sandbox/setup/a.html` (variant A, chosen 2026-12-05).
+A first-time setup page in the main window. It shows on a fresh install, when the player switches to a new blank profile, and after Reset everything I made. Mockup: `sandbox/setup/a.html` (variant A, chosen 2026-12-05).
 
 ## When it opens
 
@@ -8,7 +8,7 @@ A first-time setup page in the main window. It shows on a fresh install, when th
 |---|---|
 | First login with the addon (`settings.setupDone` is nil) | login hook calls `A.Profiles.CheckSetup()` a few seconds after `PLAYER_LOGIN`, once the window can be built; in combat it waits for `PLAYER_REGEN_ENABLED` |
 | Switch to a blank profile | `P.Switch` → `P.CheckSetup()` (exists) |
-| Reset to defaults | the Reset popup → `P.CheckSetup()` (exists) |
+| Reset everything I made... | Settings > Data & backups > Danger → `SE.ResetNow(true)` clears `setupDone`, then `P.CheckSetup()` (Reset settings keeps it) |
 | `/ahl setup` | `UI.OpenSetup()` |
 | Settings > General > Profiles, *Run setup again* | `UI.OpenSetup()`; a third button after *New blank profile...* and *New copy of this profile...* |
 
