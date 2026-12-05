@@ -12,10 +12,16 @@
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
 --                   History.Keys), valueOf(key, now) -> Market.ValueOf result, currentOf(key), ageOf(itemID),
 --                   heldOf(itemID), roiOf(itemID) -> Flips.ItemROI result, cut, pct, minVolume, minProfit, cap,
---                   limit }. Called without opts the result is memoised: a change of the settings or the AH recomputes
---                   it; a new record, your stock, Auctionator's data or the hour only after P.TTL seconds (a pass reads
---                   every Auctionator item, too slow to run on each recorded event).
---   ScanIDs(skip)   item ids of the top P.ScanTop() rows, leaving out ids in skip ({ [itemID] = true }).
+--                   limit }. Called without opts the result is memoised in two parts. The walk over every
+--                   Auctionator item (the price side, ~0.5 s on real saves) runs in the background, P.FRAME_MS of
+--                   profiler time per frame; until it is done Compute returns the last walk's result (st.pending
+--                   and no rows when there is none yet). A walk starts at once when the settings or the AH change;
+--                   when Auctionator's data (History.Stamp) or the hour change, only after P.TTL seconds. Records
+--                   never walk it again: the stock cap and flip ROI of its candidates follow the records, your
+--                   stock, the cap and the minute at once.
+--   Subscribe(fn)   fn() after every finished walk (a page shows the new picks).
+--   ScanIDs(skip)   item ids of the top P.ScanTop() rows, leaving out ids in skip ({ [itemID] = true }). Finishes
+--                   the first walk at once: a Scan needs its result now.
 --   Held(itemID, db, now)   units you hold on every character: bags, bank, mail and open auctions.
 --   MinVolume(s) / MinProfit(s) / StockCap(s) / ScanTop(s)   the settings with their defaults (s = db.settings).
 -- Score = profit per unit, x (1 + the item's realised flip ROI, capped at 1) when you flipped it 2 or more
@@ -26,6 +32,7 @@ A.SniperPicks = P
 
 P.LIMIT = 200
 P.TTL = 60
+P.FRAME_MS = 8                    -- profiler ms per frame the walk may take (a frame at 60 fps is about 16 ms)
 P.MIN_DAYS = A.Market.VALUE_MIN_DAYS -- days of price data before a usual price counts
 P.DEFAULT_MIN_VOLUME = 5          -- units listed per day
 P.DEFAULT_MIN_PROFIT = 10000      -- copper per unit after the cut (1g)
@@ -103,8 +110,9 @@ local function defaultROI(itemID)
   return ok and v or nil
 end
 
--- One item key. Returns a row, or nil and the st field that counts why it dropped out (nil: not an item key).
-local function evaluate(key, c)
+-- Price side of one item key (Auctionator's data and the settings, no records): a candidate { itemID, key, current,
+-- value, pct, profit, volume, days }, or nil and the st field that counts why it dropped out (nil: not an item key).
+local function candidate(key, c)
   local id = tonumber(key:match("^(%d+)$"))
   if not id then return nil end
   local current = c.currentOf(key)
@@ -116,14 +124,42 @@ local function evaluate(key, c)
   if current > v.value * c.pct then return nil, "notCheap" end
   local profit = math.floor(v.value * (1 - c.cut)) - current
   if profit < c.minProfit or profit <= 0 then return nil, "lowProfit" end
+  return { itemID = id, key = key, current = current, value = v.value, pct = current / v.value, profit = profit,
+    volume = v.volume, days = v.days }
+end
+
+-- Record side of a candidate: the stock cap and the flip ROI. Returns a new row, or nil, "held".
+local function pick(cand, c)
+  local id = cand.itemID
   local held = c.heldOf(id) or 0
   if c.cap > 0 and held >= c.cap then return nil, "held" end
   local roi = c.roiOf(id)
   local flips, flipROI = roi and roi.flips or nil, roi and roi.avgROI or nil
-  local score = profit
-  if flips and flips >= P.FLIP_MIN and flipROI and flipROI > 0 then score = profit * (1 + math.min(flipROI, 1)) end
-  return { itemID = id, key = key, current = current, value = v.value, pct = current / v.value, profit = profit,
-    volume = v.volume, days = v.days, held = held, flips = flips, flipROI = flipROI, score = score }
+  local score = cand.profit
+  if flips and flips >= P.FLIP_MIN and flipROI and flipROI > 0 then score = cand.profit * (1 + math.min(flipROI, 1)) end
+  return { itemID = id, key = cand.key, current = cand.current, value = cand.value, pct = cand.pct, profit = cand.profit,
+    volume = cand.volume, days = cand.days, held = held, flips = flips, flipROI = flipROI, score = score }
+end
+
+-- One key: a candidate into cands, or the reason it dropped out counted in st (keys that are not item keys count nowhere).
+local function count(key, c, st, cands)
+  if type(key) ~= "string" then return end
+  local r, why = candidate(key, c)
+  if r then
+    st.seen = st.seen + 1
+    cands[#cands + 1] = r
+  elseif why then
+    st.seen = st.seen + 1
+    st[why] = st[why] + 1
+  end
+end
+
+-- Candidates of every key (keys: an iterator or array), counting the ones that dropped out in st.
+local function scan(keys, c, st)
+  local cands = {}
+  if type(keys) == "function" then for k in keys do count(k, c, st, cands) end
+  elseif type(keys) == "table" then for _, k in ipairs(keys) do count(k, c, st, cands) end end
+  return cands
 end
 
 local function rank(rows)
@@ -134,16 +170,54 @@ local function rank(rows)
   end)
 end
 
-local memo
-local dbStamp, followsDB, registered = 0, false, false
+-- scanMemo: the last finished walk { hard, soft, t, cands, st }. walk: the running one, with its key list, c and
+-- position i.
+local memo, scanMemo, walk
+local listeners = {}
 
-local function follow()
-  if registered or not (A.History and A.History.RegisterForDBUpdate) then return end
-  registered = true
-  followsDB = A.History.RegisterForDBUpdate(function() dbStamp = dbStamp + 1 end) == true
+function P.Subscribe(fn) listeners[#listeners + 1] = fn end
+
+function P.ResetCache() memo, scanMemo, walk = nil, nil, nil end
+
+local function notify()
+  for _, fn in ipairs(listeners) do
+    local ok, err = pcall(fn)
+    if not ok and A.UI and A.UI.LogOnce then A.UI.LogOnce("picks-sub", "a Sniper picks handler failed: " .. tostring(err)) end
+  end
 end
 
-function P.ResetCache() memo = nil end
+-- One frame of walk w: keys until P.FRAME_MS of profiler time (debugprofilestop) has gone since from (default: now),
+-- the rest next frame. all, or no profiler clock or timers (tests): to the end at once. The last key publishes w as
+-- scanMemo and tells the subscribers next frame, never inside the Compute that started the walk.
+local function advance(w, all, from)
+  if walk ~= w then return end -- replaced or reset
+  if not (A.Modules.On("sniper") and A.DB.ready) then walk = nil; return end
+  local clock = not all and C_Timer and debugprofilestop
+  local stop = clock and (from or clock()) + P.FRAME_MS
+  local keys, c, st, cands, i, n = w.keys, w.c, w.st, w.cands, w.i, #w.keys
+  while i < n do
+    i = i + 1
+    count(keys[i], c, st, cands)
+    if stop and clock() >= stop then break end
+  end
+  w.i = i
+  if i < n then C_Timer.After(0, function() advance(w) end); return end
+  walk, w.keys, w.c = nil, nil, nil
+  scanMemo = w
+  if C_Timer then C_Timer.After(0, notify) else notify() end
+end
+
+-- The key list is copied up front (Auctionator may add keys while the walk runs, and next() over a table that
+-- grows is undefined); the copy counts against the first frame.
+local function start(hard, soft, c, st)
+  local from = debugprofilestop and debugprofilestop()
+  local keys = {}
+  for k in A.History.Keys() do keys[#keys + 1] = k end
+  local sst = {}
+  for k, v in pairs(st) do sst[k] = v end
+  walk = { hard = hard, soft = soft, t = c.now, c = c, keys = keys, i = 0, cands = {}, st = sst }
+  advance(walk, false, from)
+end
 
 function P.Compute(opts)
   opts = opts or {}
@@ -157,44 +231,45 @@ function P.Compute(opts)
     cap = opts.cap or P.StockCap(s), valueOf = opts.valueOf or function(key, t) return A.Market.ValueOf(key, t, db) end,
     currentOf = opts.currentOf or A.Market.CurrentPrice, ageOf = opts.ageOf or defaultAge, roiOf = opts.roiOf or defaultROI }
   local limit = opts.limit or P.LIMIT
-  local sig
+  local sig, cands, s
   if shared then
-    follow()
-    local hard = table.concat({ A.Util.AH() or "faction", c.pct, c.minVolume, c.minProfit, c.cap }, ":")
-    sig = table.concat({ hard, A.Data.version, db.nextId or 0, A.Inventory.Stamp(), dbStamp, math.floor(now / 3600) }, ":")
-    if memo and memo.hard == hard and (now - memo.t < P.TTL or memo.sig == sig and followsDB) then
-      return memo.rows, memo.st
+    local stamp, follows = A.History.Stamp()
+    local hard = table.concat({ tostring(db), A.Util.AH() or "faction", c.pct, c.minVolume, c.minProfit }, ":")
+    local soft = table.concat({ stamp, math.floor(now / 3600) }, ":")
+    s = scanMemo
+    if not (s and s.hard == hard and (now - s.t < P.TTL or s.soft == soft and follows)) then
+      if not (walk and walk.hard == hard) then start(hard, soft, c, st) end
+      s = scanMemo -- the last walk until the new one is done
+      if not s then st.pending = true; return {}, st end
     end
-    c.hard = hard
+    sig = table.concat({ A.Data.version, db.nextId or 0, A.Inventory.Stamp(), c.cap, math.floor(now / 60) }, ":")
+    if memo and memo.scan == s and memo.sig == sig then return memo.rows, memo.st end
+    cands = s.cands
+    for k, v in pairs(s.st) do st[k] = v end
+  else
+    local keys = opts.keys
+    if keys == nil then keys = A.History.Keys() end
+    cands = scan(keys, c, st)
   end
   c.heldOf = opts.heldOf or function(id) return P.Held(id, db, now) end
-  local keys = opts.keys
-  if keys == nil then keys = A.History.Keys() end
   local rows = {}
-  local function one(key)
-    if type(key) ~= "string" then return end
-    local r, why = evaluate(key, c)
-    if r then
-      st.seen = st.seen + 1
-      rows[#rows + 1] = r
-    elseif why then
-      st.seen = st.seen + 1
-      st[why] = st[why] + 1
-    end
+  for _, cand in ipairs(cands) do
+    local r = pick(cand, c)
+    if r then rows[#rows + 1] = r else st.held = st.held + 1 end
   end
-  if type(keys) == "function" then for k in keys do one(k) end
-  elseif type(keys) == "table" then for _, k in ipairs(keys) do one(k) end end
   st.picked = #rows
   rank(rows)
   for i = #rows, limit + 1, -1 do rows[i] = nil end
-  if shared then memo = { hard = c.hard, sig = sig, t = now, rows = rows, st = st } end
+  if shared then memo = { scan = s, sig = sig, rows = rows, st = st } end
   return rows, st
 end
 
 function P.ScanIDs(skip)
   local out = {}
   local n = P.ScanTop(settings())
-  for _, r in ipairs((P.Compute())) do
+  local rows = P.Compute()
+  if walk and not scanMemo then advance(walk, true); rows = P.Compute() end
+  for _, r in ipairs(rows) do
     if #out >= n then break end
     if not (skip and skip[r.itemID]) then out[#out + 1] = r.itemID end
   end

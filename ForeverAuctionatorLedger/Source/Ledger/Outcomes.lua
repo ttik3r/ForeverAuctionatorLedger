@@ -159,8 +159,7 @@ local function defaultClassOf(itemID)
   return nil
 end
 
-local cache
-A.Data.Subscribe(function() cache = nil end)
+local cache -- valid while Flips.Matched returns the same result (a new one per data version)
 
 function O.Get(db, now, opts)
   db = db or A.DB.Get()

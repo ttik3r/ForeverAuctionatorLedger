@@ -112,6 +112,10 @@ return function(A, eq, fresh, NOW)
   eq(evaluated, 1, "an arriving item re-evaluates only the key that was loading, not every key")
   eq(#rows3 == 1 and rows3[1].name == "Late Gear", true, "the item arrived: its row shows"); eq(st3.loading, 0, "nothing loading")
   eq(rows3[1].kind, "under", "the arrived item is under its vendor price")
+  A.Data.Changed()
+  VD.Compute({}); eq(walks, 1, "a record does not walk Auctionator's keys again")
+  A.History.Bump() -- Auctionator's database updated (RegisterForDBUpdate) or a price-recorder pass ended
+  VD.Compute({}); eq(walks, 2, "an Auctionator update walks them again")
   A.History.Keys, C_Item, GetItemInfo = savedKeys, savedC, savedGII
   A.History.Current, A.History.PriceByKey, A.History.AuctionAge = savedCur, savedKey, savedAge
   VD.ResetCache()

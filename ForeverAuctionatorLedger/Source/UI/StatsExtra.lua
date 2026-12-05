@@ -461,7 +461,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   mkNote:SetPoint("TOPLEFT", mkList.frame, "BOTTOMLEFT", 2, -12)
   local mkExplain = note(mk, 640)
   mkExplain:SetPoint("TOPLEFT", mkNote, "BOTTOMLEFT", 0, -10)
-  mkExplain:SetText("Each sale and each expired or cancelled listing is compared with the market value on that day (your own recorded daily close). Sale rate = units sold / (units sold + units that failed to sell) in that price band.")
+  mkExplain:SetText("Each sale and each expired listing is compared with the market value on that day (your own recorded daily close). Sale rate = units sold / (units sold + units that expired) in that price band; a cancel is not a failure.")
   -- Undercut regret (PriceCurve.Regret): only with enough resolved postings on both sides.
   local mkRegret = S.Text(mk, S.FONT, "LEFT", C.text)
   mkRegret:SetWidth(640)

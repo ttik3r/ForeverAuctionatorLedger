@@ -13,9 +13,9 @@
 --   de       Disenchant deals (DEDeals.Compute) with a profit, a fresh price and an item level the character's
 --            Enchanting skill can disenchant (DEDeals.SkillNeeded): one item, profit = DE value after the cut - price;
 --            the P.DE_LIMIT best
--- Chances are for the horizon: quick (48 h) or week (168 h), settings.planHorizon; prices are the same in both. An
--- item you never posted (SellChance confidence "inferred") takes Verdict.PRIOR. A disenchant's chance is its
--- materials' chances weighted by their share of the DE value.
+-- Chances are SellChance's for the horizon: quick (48 h) or week (168 h), settings.planHorizon; prices are the same
+-- in both. An item you never posted takes SellChance's prior estimate. A disenchant's chance is its materials'
+-- chances weighted by their share of the DE value (the prior estimate without priced materials).
 -- Items flagged by Results' stop posting are never bought or crafted.
 -- Rank: actions that need no gold first, by net; then net per gold, ties by net. Fill: in rank order within the amount
 -- (settings.planInvest, else the gold on hand less the reserve) and the free bag slots (unknown = no cap); an action
@@ -108,9 +108,8 @@ local function action(a, ctx)
   return P.Decorate(a, ctx.cut)
 end
 
--- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut }. A hit on an item you never
--- posted (confidence "inferred") takes Verdict.PRIOR, as every other plan row. A row the buy list gave no units (the
--- Sniper's stock cap) is left out.
+-- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut }. A row's chance is the buy
+-- list's (SellChance). A row the buy list gave no units (the Sniper's stock cap) is left out.
 function P.FromBuys(rows, ctx)
   local out, stop, hours = {}, ctx.stop or {}, ctx.hours or P.Hours()
   for _, r in ipairs(rows or {}) do
@@ -118,7 +117,7 @@ function P.FromBuys(rows, ctx)
       local units = (num(r.units) and r.units > 0) and r.units or (num(r.qty) or 1)
       local cost = (r.commodity or not r.buyout) and r.unitPrice * units or r.buyout
       local trust = r.trustLevel or (r.trust and r.trust.level)
-      local chance = r.confidence == "inferred" and A.Verdict.PRIOR or r.chance or 0
+      local chance = r.chance or 0
       out[#out + 1] = action({ kind = "buy", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = units,
         gold = cost, cost = cost, profit = (r.estProfitUnit or 0) * units, chance = chance, slots = 1, source = "sniper",
         confidence = lower(P.Level(r.confidence), P.Level(trust)),
@@ -134,7 +133,7 @@ end
 
 -- Crafting rows (Crafting.Rows: recipeID, recipe, itemID, itemName, cost, profit per craft, canCraft). ctx: { stop,
 -- loop = CraftLoop byID ({ [itemID] = { made, sold, profit } }), batch (crafts), knows(recipeID, recipe) -> boolean
--- (nil = every recipe), chanceOf, hours, cut }.
+-- (nil = every recipe), chanceOf (itemID -> SellChance.Chance; nil itemID = the prior estimate), hours, cut }.
 function P.FromCrafts(rows, ctx)
   local out, stop, loop, hours = {}, ctx.stop or {}, ctx.loop or {}, ctx.hours or P.Hours()
   local batch = math.max(1, num(ctx.batch) or 5)
@@ -146,7 +145,7 @@ function P.FromCrafts(rows, ctx)
       and not (ctx.knows and not ctx.knows(r.recipeID, r.recipe or {})) then
       local held = math.min(batch, math.max(0, num(r.canCraft) or 0))
       local buyN = batch - held
-      local ch = ctx.chanceOf and ctx.chanceOf(r.itemID) or { chance = A.Verdict.PRIOR }
+      local ch = ctx.chanceOf(r.itemID)
       if profit * batch * ch.chance > 0 then
         out[#out + 1] = action({ kind = "craft", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = batch,
           gold = cost * buyN, cost = cost * batch, profit = profit * batch, chance = ch.chance, slots = 1, source = "crafts",
@@ -177,12 +176,12 @@ function P.FromDE(rows, ctx)
       for _, m in ipairs(r.mats or {}) do
         local share = (m.chance or 0) * (m.qty or 0) * (m.price or 0)
         if share > 0 then
-          local ch = ctx.chanceOf and ctx.chanceOf(m.id) or { chance = A.Verdict.PRIOR }
+          local ch = ctx.chanceOf(m.id)
           w, sum = w + share * ch.chance, sum + share
           if share > best then best, conf = share, ch.confidence end
         end
       end
-      local chance = sum > 0 and w / sum or A.Verdict.PRIOR
+      local chance = sum > 0 and w / sum or ctx.chanceOf(nil).chance
       out[#out + 1] = action({ kind = "de", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = 1,
         gold = r.price, cost = r.price, profit = r.profit, chance = chance, slots = 1, source = "disenchant",
         confidence = r.source == "measured" and P.Level(conf) or "low",
@@ -307,9 +306,10 @@ end
 
 -- ## Game-side inputs -------------------------------------------------------------------------------------------
 
--- The slow inputs of P.Slow from the saved data and the game. opts: { char, range (stop posting and the craft
--- loop), settings, horizon (P.HORIZONS key), crafts (Crafting.Rows) }.
--- Stop posting = Results' rule (Results.IsStop) over Query.Items of the range, all characters. Also char's recipe
+-- The slow inputs of P.Slow from the saved data and the game. opts: { char, range (the craft loop), settings,
+-- horizon (P.HORIZONS key), crafts (Crafting.Rows) }.
+-- Stop posting = Results' stop list (Results.StopList: the last 30 days, all characters), the one the item
+-- tooltip flags. Also char's recipe
 -- filter (Crafting.Knower) and Enchanting skill (Crafting.Skill; 1 when only known able to disenchant, nil when
 -- not able).
 function P.Inputs(db, now, opts)
@@ -317,18 +317,14 @@ function P.Inputs(db, now, opts)
   local s, range = opts.settings or db.settings or {}, opts.range or "30d"
   local hours = P.Hours(opts.horizon)
   local SC = A.SellChance
-  local stop = {}
-  for _, it in ipairs(A.Query.Items(db, range, nil, now, nil)) do
-    if it.itemID and A.Results.IsStop(it) then stop[it.itemID] = true end
-  end
+  local stop = A.Results.StopList(db, now).byID
   local build = SC.Build(db, now)
   local chances = {}
   local function chanceOf(id)
-    local c = chances[id]
+    local c = chances[id or false]
     if not c then
       c = SC.Chance(id, { build = build, now = now, hours = hours })
-      if c.confidence == "inferred" then c.chance = A.Verdict.PRIOR end -- never posted: no own evidence to go on
-      chances[id] = c
+      chances[id or false] = c
     end
     return c
   end

@@ -365,8 +365,7 @@ function Q.Totals(db, range, char, now, extra)
   T.inflow = T.gross + T.depositBack
   T.outflow = T.cut + T.depositPaid + T.spent
   T.net = T.inflow - T.outflow
-  local total = T.soldQty + T.expiredQty + T.cancelledQty
-  T.saleRate = total > 0 and T.soldQty / total or nil
+  T.saleRate = A.Rate.SaleRate(T.soldQty, T.expiredQty)
   return T
 end
 
@@ -439,8 +438,10 @@ function Q.ListedQty(db, now, char, extra)
   return L
 end
 
--- Per-item aggregate rows (one per item name).
+-- Per-item aggregate rows (one per item name). saleRate and sellThrough: Rate.SaleRate of the range; sellChance,
+-- exposure (SellChance.Chance: its own window and horizon, the range's AH filter), confidence (SellChance.Badge).
 function Q.Items(db, range, char, now, extra, sortKey, asc)
+  local raw = db
   db = A.Archive.View(db, Q.StartOf(range, now))
   local by, rows = {}, {}
   -- Group by item id when a record has one. A record with only a name joins the id group when that
@@ -499,12 +500,8 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     local it = get(r)
     it.boughtQty = it.boughtQty + (r.qty or 0); it.spent = it.spent + (r.price or 0)
   end
-  -- Exposure model (Ledger/Rate.lua): one pass over the postings and sales of the range.
-  local rix
-  if A.Rate then
-    local startT = Q.StartOf(range, now)
-    rix = A.Rate.Build(Q.Filter(Q.PostingList(db, startT, false), range, char, now, extra), salesF, now)
-  end
+  local SC = A.SellChance
+  local build = SC.Build(raw, now, extra and extra.ah)
   for _, it in ipairs(rows) do
     -- The AH most of the item's units sold through (nil when no sale says), for the per-AH cut.
     if it.ahQty then
@@ -515,23 +512,19 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     it.avgPrice = it.soldQty > 0 and math.floor(it.gross / it.soldQty) or nil
     it.perDay = Q.PerDay(it.soldQty, Q.StartOf(range, now), it.firstSoldT, now)
     it.net = it.gross - it.cut - it.depositLost
-    local total = it.soldQty + it.expiredQty + it.cancelledQty
-    it.saleRate = total > 0 and it.soldQty / total or nil
+    it.saleRate = A.Rate.SaleRate(it.soldQty, it.expiredQty)
     it.avgBuy = it.boughtQty > 0 and math.floor(it.spent / it.boughtQty) or nil
     -- Cost basis (all time, see Ledger/Cost.lua) and the profit of the units sold in the range.
     if A.Cost then
       it.avgCost, it.costSource = A.Cost.Basis(db, { itemID = it.itemID, name = it.itemName })
       it.profit, it.profitPct = A.Cost.Profit(it.soldQty, it.gross, it.cut, it.depositLost, it.avgCost)
     end
-    if rix then
-      local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
-        depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
-      it.sellThrough, it.lostDepositRate, it.stop = fl.sellThrough, fl.lostDepositRate, fl.stop
-      -- Exposure-based sell chance; saleRate (sold / posted) stays for old readers.
-      it.exposure = A.Rate.Item(rix, it.itemID, it.itemName, now)
-      it.sellChance = it.exposure and it.exposure.chance
-      it.confidence = A.Rate.Badge(it.exposure)
-    end
+    local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
+      depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
+    it.sellThrough, it.lostDepositRate, it.stop = fl.sellThrough, fl.lostDepositRate, fl.stop
+    it.exposure = SC.Chance(it.itemID, { build = build, now = now, name = it.itemName })
+    it.sellChance = it.exposure.chance
+    it.confidence = SC.Badge(it.exposure.confidence)
   end
   return Q.Sort(rows, sortKey or "net", asc)
 end
@@ -553,15 +546,17 @@ function Q.CSV(headers, lines)
 end
 
 
-local function sortValue(v)
-  if type(v) == "string" then return v:lower() end
-  return v
-end
-
--- Sort rows in place by key. Missing values go last; ties break newest first.
+-- Sort rows in place by key. Missing values go last; ties break newest first. Each row's value (strings lowered)
+-- is read once per sort, not once per comparison.
 function Q.Sort(rows, key, asc)
+  local val = {}
+  for _, r in ipairs(rows) do
+    local v = r[key]
+    if type(v) == "string" then v = v:lower() end
+    val[r] = v
+  end
   table.sort(rows, function(a, b)
-    local x, y = sortValue(a[key]), sortValue(b[key])
+    local x, y = val[a], val[b]
     if x == nil or y == nil then
       if x ~= y then return x ~= nil end
     elseif x ~= y then
