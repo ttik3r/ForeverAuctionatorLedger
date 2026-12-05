@@ -1071,6 +1071,14 @@ do
     dlg:Submit()
     check(#A.DB.Get().sales == before + 1 and A.DB.Get().sales[#A.DB.Get().sales].manual, "entry dialog did not add a manual sale")
     check(not dlg:IsShown(), "entry dialog stayed open after saving")
+    local rec = A.DB.Get().sales[before + 1]
+    local link = "|cff1eff00|Hitem:2592::::::::60:::::|h[Wool Cloth]|h|r"
+    A.UI.ShowEntryDialog(rec.id)
+    dlg.name:SetText(link); dlg:Submit()
+    check(rec.link == link and rec.itemID == 2592, "editing a manual sale can paste an item link")
+    A.UI.ShowEntryDialog(rec.id)
+    dlg.qty:SetText("3"); dlg:Submit()
+    check(rec.link == link and rec.itemID == 2592 and rec.qty == 3, "changing only the quantity keeps the linked item")
   end
   tickSeconds(0.3); checkNoErrors("manual entry")
 end
@@ -3317,7 +3325,7 @@ do
       local lastType = ag.types[#ag.types]
       local id = lastType.items[1].itemID
       bc.collapsed["ah:" .. lastType.key] = true
-      bp:Focus(id); bc:Render()
+      bp:Open(id); bc:Render()
       local seen
       for _, r in ipairs(c1.rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == id then seen = r end end
       check(seen and c1.offset > 0 and bc.collapsed["ah:" .. lastType.key] == nil, "Focus should open the item's type group and scroll it into view")
@@ -4343,14 +4351,14 @@ do
   A.Mode.Set(false); tickSeconds(0.2); goTo("Ledger", "ledger")
   check(not view.tabs.goldmaking or not visible(view.tabs.goldmaking), "Goldmaking tab shown in Ledger mode")
   check(not view.tabs.sniper and not visibleButton("Sniper"), "a Sniper tab appears in Ledger mode")
-  for _, k in ipairs({ "goldmaking", "sniper" }) do
+  for _, k in ipairs({ "goldmaking", "sniper", "plan" }) do
     local printed = {}
     local oldPrint = A.Print
     A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
     PG.slash("/ahl " .. k); tickSeconds(0.1)
     A.Print = oldPrint
     check(view.page == "ledger" and not A.Mode.Pro(), "/ahl " .. k .. " must not open Goldmaking or flip the mode while off")
-    check(printed[1] == A.Mode.OffHint(), "/ahl " .. k .. " did not print the hint, got " .. tostring(printed[1]))
+    check(printed[1] == "Goblinomics only: click the goblin to turn it on.", "/ahl " .. k .. " did not print the hint, got " .. tostring(printed[1]))
   end
   A.Mode.Set(true); tickSeconds(0.2)
   -- no overlaps at text 15 in 820x470, each sub-tab, Stone and Terminal
@@ -4571,6 +4579,28 @@ do
     mv.searchBox:SetText(""); tickSeconds(0.2)
   end
 
+  -- an Auctionator scan (History.Stamp moves) updates the rows
+  do
+    local builds, realBuild = 0, res.Build
+    res.Build = function(...) builds = builds + 1; return realBuild(...) end
+    mv:Refresh(); local b0 = builds
+    A.History.Bump(); mv:Refresh()
+    check(builds == b0 + 1, "the Market rows were not rebuilt after the price data moved")
+    res.Build = realBuild
+  end
+
+  -- Market off: clicking items says so once, not on every click
+  do
+    local told, realPrint = 0, A.Print
+    A.Print = function() told = told + 1 end
+    local realOn = A.Modules.On
+    A.Modules.On = function(k) if k == "market" then return false end return realOn(k) end
+    A.UI.OpenItem("2589"); A.UI.OpenItem("2589"); A.UI.PeekItem("2589")
+    A.Modules.On = realOn
+    A.Print = realPrint
+    check(told == 1, "Market is off was printed " .. told .. "x for a burst of clicks")
+  end
+
   -- keyboard: Up / Down move the selection, Enter opens it; never while an edit box has the keyboard or the
   -- mouse is elsewhere
   do
@@ -4579,6 +4609,10 @@ do
     PG.mouseMove(cx, PG.SH - cy)
     local list = items()
     mv:Select(list[1].key); tickSeconds(0.1)
+    mv.keyIntent = false
+    key("DOWN")
+    check(mv.sel == list[1].key, "Down moved the selection with no click in the list")
+    mv.keyIntent = true
     key("DOWN")
     check(mv.sel == list[2].key and sset.marketSel == list[2].key, "Down should select the next item, selected " .. tostring(mv.sel))
     key("DOWN"); key("UP")
@@ -4626,6 +4660,11 @@ do
     HandleModifiedItemClick(link)
     check(view.page == "ledger", "with a chat box open the link belongs to the chat")
     ChatEdit_GetActiveWindow = realActive
+    local realFocus = GetCurrentKeyBoardFocus
+    GetCurrentKeyBoardFocus = function() return {} end
+    HandleModifiedItemClick(link)
+    GetCurrentKeyBoardFocus = realFocus
+    check(view.page == "ledger", "with an edit box focused the link belongs to the box")
     HandleModifiedItemClick("|cff71d5ff|Hspell:2550|h[Cooking]|h|r")
     check(view.page == "ledger", "a link that is not an item should not open Market")
     win:Hide()
@@ -4911,6 +4950,32 @@ do
     A.Mode.Set(false); tickSeconds(0.3); goTo("Ledger", "ledger")
     check(not visible(lp.card), "Ledger mode never shows the card")
     A.Mode.Set(true); tickSeconds(0.2)
+    local realLines = A.ToolsCard.Lines
+    A.ToolsCard.Lines = function()
+      return {
+        { key = "todo", label = "To do", text = "collect 1 mail" },
+        { key = "de", label = "Disenchant", text = "1 bag item worth more as dust", target = { page = "bags", arg = "de" } },
+        { key = "vendor", label = "Vendor", text = "1 bag item worth more to a vendor", target = { page = "bags", arg = "vendor" } },
+      }
+    end
+    view:SetTrade("ledger"); tickSeconds(0.3)
+    local mail = cardKeys().todo
+    check(mail and not mail:IsEnabled() and not mail.go:IsShown() and mail:GetHighlightTexture():GetAlpha() == 0,
+      "mail without a destination has no click, arrow, or highlight")
+    for _, way in ipairs({ "de", "vendor" }) do
+      click(cardKeys()[way], way .. " card line"); tickSeconds(0.3)
+      check(view.page == "bags", way .. " card line opens Bags")
+      for _, col in ipairs(view.pages.bags.columns.cols) do
+        check(col.frame:IsShown() == (col.action == way), way .. " card line shows only the " .. way .. " column")
+      end
+      view:SetTrade("ledger"); tickSeconds(0.3)
+    end
+    A.ToolsCard.Lines = realLines
+    view:SetTrade("bags"); tickSeconds(0.3)
+    for _, col in ipairs(view.pages.bags.columns.cols) do
+      check(col.frame:IsShown(), "the Bags tab shows all ways again")
+    end
+    view:SetTrade("ledger"); tickSeconds(0.3)
   end
 
   -- saved tabs that point at an off module fall back

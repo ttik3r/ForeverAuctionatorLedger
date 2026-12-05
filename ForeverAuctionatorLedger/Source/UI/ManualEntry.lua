@@ -69,6 +69,8 @@ local function build()
       local q = tonumber(self.qty:GetText())
       if not q then self.status:SetText("quantity must be a whole number"); return end
       changes.qty = q
+      local name = self.name:GetText()
+      if e.manual and name ~= e.name then changes.name = name end
       if e.field then
         changes.amount = A.Manual.ParseGold(self.gold:GetText(), e.list == "other")
         if not changes.amount then self.status:SetText("not an amount: " .. self.gold:GetText()); return end

@@ -238,11 +238,11 @@ return function(A, eq, fresh, NOW)
   A.SlashHandler("pro"); eq(Mode.Pro(), true, "/ahl pro toggles on")
   A.SlashHandler("pro off"); eq(Mode.Pro(), false, "/ahl pro off")
   A.SlashHandler("pro maybe"); eq(Mode.Pro(), false, "/ahl pro with nonsense changes nothing"); eq(out[#out]:find("/ahl pro on", 1, true) ~= nil, true, "pro usage")
-  for _, cmd in ipairs({ "sniper", "goldmaking" }) do
+  for _, cmd in ipairs({ "sniper", "goldmaking", "plan" }) do
     out = {}
     A.SlashHandler(cmd)
     eq(Mode.Pro(), false, "/ahl " .. cmd .. " never flips the mode")
-    eq(#out == 1 and out[1]:find("/ahl pro on", 1, true) ~= nil, true, "/ahl " .. cmd .. " says how to turn it on")
+    eq(out[1], "Goblinomics only: click the goblin to turn it on.", "/ahl " .. cmd .. " says how to turn it on")
   end
   A.Print = realPrint
   fresh()
