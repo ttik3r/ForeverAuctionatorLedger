@@ -2256,23 +2256,46 @@ do -- settings logic: scale, text size, sections, reset, key strings
     eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
   end
 
-  -- the Danger block's resets take a safety copy first, and restoring it brings the settings back
+  -- the Danger block's resets keep the settings as they were (db.resetUndo); Restore puts them back and never touches
+  -- the records, the shared data settings or the safety slot
   fresh()
-  eq(SE.ResetNow(false), false, "no records: no safety copy")
   AHLEDGER_DB.sales[1] = { id = 1 }
+  local migrationCopy = { t = 1, reason = "before migration", counts = { total = 1 }, keepUntil = time() + 86400, data = {} }
+  AHLEDGER_BAK = { safety = migrationCopy }
   st = AHLEDGER_DB.settings
-  st.skin = "terminal"; st.goldGoal = 7000
-  eq(SE.ResetNow(false), true, "reset settings takes a safety copy")
-  eq(AHLEDGER_BAK.safety.reason, "before reset settings", "the safety copy says why")
+  st.skin = "terminal"; st.goldGoal = 7000; st.candleDays = 90; st.candleWeeks = 40; st.archiveMonths = 6
+  SE.ResetNow(false)
+  eq(AHLEDGER_BAK.safety, migrationCopy, "reset settings leaves the safety slot, a before-migration copy, alone")
   eq(st.skin == "stone" and st.goldGoal == 7000, true, "reset settings: skin back, goal kept")
-  eq(A.DB.Restore("safety"), true, "the safety copy restores")
-  eq(AHLEDGER_DB.settings.skin, "terminal", "restore brings the skin back")
-  eq(#AHLEDGER_DB.sales, 1, "restore keeps the records")
-  eq(SE.ResetNow(true), true, "reset everything takes a safety copy")
-  eq(AHLEDGER_BAK.safety.reason, "before reset everything", "the full reset's copy says why")
-  eq(AHLEDGER_DB.settings.goldGoal, nil, "reset everything clears the goal")
-  A.DB.Restore("safety")
-  eq(AHLEDGER_DB.settings.goldGoal == 7000 and AHLEDGER_DB.settings.skin == "terminal", true, "restore brings the goal and skin back")
+  eq(st.candleDays == 90 and st.candleWeeks == 40 and st.archiveMonths == 6, true, "reset settings keeps the shared data settings")
+  eq(SE.UndoInfo().profile, "Default", "the undo copy names the profile")
+  AHLEDGER_DB.sales[2] = { id = 2 } -- a sale made after the reset
+  A.DB.Init() -- a /reload: the undo copy is saved with the db
+  eq(SE.UndoInfo() ~= nil, true, "the undo copy survives a reload")
+  eq(SE.UndoReset(), true, "restore works")
+  eq(AHLEDGER_DB.settings, st, "restore refills the same settings table")
+  eq(st.skin == "terminal" and st.goldGoal == 7000, true, "restore brings the skin back")
+  eq(#AHLEDGER_DB.sales, 2, "restore keeps the sale made after the reset")
+  eq(SE.UndoInfo(), nil, "restore uses the copy up")
+  eq(AHLEDGER_BAK.safety, migrationCopy, "restore leaves the safety slot alone")
+  st.setupDone = true
+  SE.ResetNow(true)
+  eq(AHLEDGER_BAK.safety, migrationCopy, "reset everything leaves the safety slot alone")
+  eq(st.goldGoal == nil and st.setupDone == nil, true, "reset everything clears the goal and setup done")
+  eq(st.candleDays == 90 and st.candleWeeks == 40 and st.archiveMonths == 6, true, "reset everything keeps the shared data settings")
+  A.DB.Safety("test copy")
+  eq(AHLEDGER_BAK.safety.data.resetUndo, nil, "backups do not carry the undo copy")
+  AHLEDGER_BAK.safety = migrationCopy
+  -- another profile active: restore is refused and nothing changes
+  eq(A.Profiles.Create("Other", "blank"), true, "a second profile")
+  eq(A.Profiles.Switch("Other"), true, "switch profile")
+  local ok, why = SE.UndoReset()
+  eq(ok, nil, "restore is refused on another profile"); eq(why:find("Default", 1, true) ~= nil, true, "the refusal names the profile")
+  eq(AHLEDGER_DB.settings.goldGoal == nil and AHLEDGER_DB.settings.skin == "stone" and SE.UndoInfo() ~= nil, true, "the refusal changes nothing and keeps the copy")
+  eq(A.Profiles.Switch("Default"), true, "switch back")
+  eq(AHLEDGER_DB.profiles.Other ~= nil and AHLEDGER_DB.settings.goldGoal == nil, true, "the other profile is still stored, Default still reset")
+  eq(SE.UndoReset(), true, "restore on the profile that was reset")
+  eq(AHLEDGER_DB.settings.goldGoal == 7000 and AHLEDGER_DB.settings.setupDone == true, true, "restore brings the goal and setup done back")
 
   eq(SE.KeyString("K", false, false, false), "K", "plain key"); eq(SE.KeyString("k", true, false, false), "SHIFT-K", "shift key, upper-cased")
   eq(SE.KeyString("F5", true, true, true), "ALT-CTRL-SHIFT-F5", "all modifiers in client order")

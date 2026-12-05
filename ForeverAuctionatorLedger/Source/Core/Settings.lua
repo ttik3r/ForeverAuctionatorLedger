@@ -188,7 +188,7 @@ SE.KEEP = { settingsSection = true, settingsGoblinTab = true, goblinHintSeen = t
 
 -- Settings that govern data every profile shares: how long price candles stay daily and weekly, and when records
 -- are archived. Login prunes the shared tables with the active values, so a profile switch carries them over
--- unchanged (a smaller value in one profile would delete history for all). Reset settings still clears them.
+-- unchanged (a smaller value in one profile would delete history for all). Both resets keep them, for the same reason.
 SE.SHARED = { candleDays = true, candleWeeks = true, archiveMonths = true }
 
 -- Keys a profile does not own: the page memory and the shared data settings.
@@ -238,8 +238,10 @@ SE.MADE = {
   { key = "setupDone", label = "First-time setup done", gone = "First-time setup runs again" },
 }
 
--- What both resets keep that is not a setting, for the dialogs' Kept column.
-SE.RESET_ALWAYS = { "Profiles", "Records, price history, tags, the snipe list and craft stock targets" }
+-- What both resets keep that is not made of settings (SHARED_LINE: the settings that trim shared data, SE.SHARED),
+-- for the dialogs' Kept column.
+local SHARED_LINE = "Price history and archive limits"
+SE.RESET_ALWAYS = { "Profiles", SHARED_LINE, "Records, price history, tags, the snipe list and craft stock targets" }
 
 -- The dialog line that names a cleared setting: a section's settings (SE.WHERE), a place on screen, or what a page
 -- remembers (SE.NO_CONTROL).
@@ -250,7 +252,7 @@ local RESET_WHAT = {
   tooltips = "Tooltips: lines, period, thresholds",
   chat = "Chat & alerts: mail warning, summary and routes, price checks, debug",
   goblinomics = "Goblinomics: Sniper, Recommended, Crafts, Plan, Vendor, AH panel",
-  data = "Data & backups: price recording, history limits, archive",
+  data = "Data & backups: price recording",
   integrations = "Integrations: Use Mastercraft data",
 }
 local POSITIONS = "Window size and position, minimap button and Mail helper position"
@@ -261,13 +263,15 @@ local function made(k)
   for _, m in ipairs(SE.MADE) do if m.key == k then return m end end
 end
 
--- Whether a reset keeps key k (everything: "Reset everything I made").
+-- Whether a reset keeps key k (everything: "Reset everything I made"): the page memory and the shared data settings
+-- always, what you made only for Reset settings.
 function SE.ResetKeeps(k, everything)
-  return SE.KEEP[k] or (not everything and made(k) ~= nil) or false
+  return SE.AccountWide(k) or (not everything and made(k) ~= nil) or false
 end
 
 -- The dialog line for key k, as that reset lists it.
 function SE.ResetLine(k, everything)
+  if SE.SHARED[k] then return SHARED_LINE end
   local m = made(k)
   if m then return everything and m.gone or m.label end
   local where = SE.WHERE[k]
@@ -313,16 +317,44 @@ function SE.Reset(s, everything)
   return s
 end
 
--- The Danger block's resets: a safety copy first, then the reset, applied live; "Reset everything I made" cleared
--- setupDone, so setup opens. Returns whether a copy was made (a save without records gets none).
+local function copy(v)
+  if type(v) ~= "table" then return v end
+  local t = {}
+  for k, x in pairs(v) do t[k] = copy(x) end
+  return t
+end
+
+-- The Danger block's resets: the settings as they are go to db.resetUndo (a copy, with the profile name and the
+-- time; saved with the db, so it survives a /reload, and not part of backups, exports or profile copies), then the
+-- reset runs and applies live. "Reset everything I made" cleared setupDone, so setup opens. The reset touches
+-- settings only: the safety slot of DB.Safety is left to the Backups section, and records are never replaced.
 function SE.ResetNow(everything)
-  local copied = A.DB.Safety(everything and "before reset everything" or "before reset settings")
-  SE.Reset(A.DB.Get().settings, everything)
+  local d = A.DB.Get()
+  d.resetUndo = { t = time(), profile = A.Profiles.Active(), settings = copy(d.settings) }
+  SE.Reset(d.settings, everything)
   if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
   else A.Mode.Notify(); A.Modules.Notify() end
   A.Data.Changed()
   if everything then A.Profiles.CheckSetup() end
-  return copied
+end
+
+-- The copy the last reset kept, or nil.
+function SE.UndoInfo()
+  local u = A.DB.Get().resetUndo
+  return type(u) == "table" and type(u.settings) == "table" and u or nil
+end
+
+-- Put the settings from before the last reset back, in the profile that was active then. Returns true, or nil and
+-- why not (nothing kept, or another profile is active now). Records and every other profile stay as they are.
+function SE.UndoReset()
+  local u = SE.UndoInfo()
+  if not u then return nil, "There are no settings to restore." end
+  if A.Profiles.Active() ~= u.profile then
+    return nil, "Those settings belong to the profile " .. tostring(u.profile) .. ". Switch back to it in Settings > General to restore them."
+  end
+  A.Profiles.Refill(u.settings)
+  A.DB.Get().resetUndo = nil
+  return true
 end
 
 -- ## Key bindings
