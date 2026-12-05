@@ -641,7 +641,7 @@ end
 
 -- Label, value and sub line stack top to bottom: KPI_PAD (top, bottom, gap) for a stock tile, a short one and a
 -- value-only one. Tile styles (tile:SetStyle): nil is the stock tile, "dense" the same lines with the short insets
--- whatever the height (the Home row), "value" a label and a value without the sub line (Home in a narrow window).
+-- whatever the height (a tile row), "value" a label and a value without the sub line (a narrow window).
 local KPI_PAD = { full = { 8, 8, 2 }, short = { 6, 5, 1 }, value = { 5, 5, 1 } }
 local function kpiNeed(pad, noSub)
   return pad[1] + lineH(S.Fonts.label) + pad[3] + lineH(S.Fonts.big) + pad[2] + (noSub and 0 or pad[3] + lineH(S.Fonts.label))
@@ -986,7 +986,7 @@ end
 -- Flow toolbar: the one layout for a row of buttons that may not fit its width (Goldmaking's sub-tabs, the nav's
 -- time range, the Auction House panel's tabs, the Market filter block). Its More menu has no title row.
 --   flow = S.Flow(host, { gap = 4, rowGap = 4, maxLines = 2, moreLabel = "More" })
---   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Home", selected = fn() -> bool
+--   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Plan", selected = fn() -> bool
 --                         (a radio entry in the menu) , pick = fn() (the menu entry's action), order = number (optional:
 --                         the menu lists entries by it, folded and extra together), lead = number (optional: extra gap
 --                         before the button when it is not first on its line, to set a different kind of button apart),

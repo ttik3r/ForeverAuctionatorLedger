@@ -313,7 +313,7 @@ local function build()
   f.gob:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("On: adds the Goldmaking tool tabs and the price advice under the post hint.", 1, 1, 1, 1, true)
+    GameTooltip:SetText("On: adds the Plan, Sniper, Crafts, Disenchant and Vendor tabs and the price advice under the post hint.", 1, 1, 1, 1, true)
     GameTooltip:Show()
   end)
   f.gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -649,7 +649,7 @@ TOOLS = {
   snipe = {
     list = "Ledger Sniper", -- panel-only, replaced like Plan
     replace = true,
-    empty = "No Sniper hits. Scan searches your Sniper items, one search per click.",
+    empty = "No Sniper hits yet. Click Scan to search. Add items to My list on the Sniper page.",
     rows = function() return A.Sniper.BuyList().rows end,
     entry = function(h)
       local name = itemName(h.itemID)

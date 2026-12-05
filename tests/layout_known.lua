@@ -24,13 +24,8 @@ return {
     { "truncated", "AHLedgerWindow/FontString1", "", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
   },
   ["goblinomics item peek"] = {
-    { "text-overlap", "AHLedgerWindow/surface/FontString4", "AHLedgerWindow/surface/FontString6", "blizzard/960x588/largest stone/960x588/largest", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/surface/FontString4", "AHLedgerWindow/surface/FontString7", "terminal/960x588/largest", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/surface/FontString5", "AHLedgerWindow/surface/FontString6", "terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/surface/FontString4", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest stone/840x498/largest stone/840x498/normal stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest", "AHL-169" },
+    { "truncated", "AHLedgerWindow/surface/FontString4", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/surface/FontString5", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/surface/FontString6", "", "blizzard/960x588/largest blizzard/960x588/normal stone/960x588/largest stone/960x588/normal terminal/960x588/normal", "AHL-169" },
-    { "truncated", "AHLedgerWindow/surface/FontString7", "", "terminal/960x588/largest", "AHL-169" },
   },
   ["goblinomics ledger"] = {
     { "text-overlap", "AHLedgerWindow/FontString1", "AHLedgerWindow/totalLabel", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
@@ -40,42 +35,27 @@ return {
     { "truncated", "AHLedgerWindow/text", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest stone/840x498/largest stone/840x498/normal stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest", "AHL-169" },
   },
   ["goblinomics market"] = {
-    { "text-overlap", "AHLedgerWindow/FontString4", "AHLedgerWindow/FontString6", "terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString4", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString6", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString7", "", "terminal/960x588/largest", "AHL-169" },
+    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString8", "", "blizzard/840x498/largest blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
   ["goblinomics market item 1"] = {
-    { "text-overlap", "AHLedgerWindow/FontString4", "AHLedgerWindow/FontString7", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/FontString5", "AHLedgerWindow/FontString6", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString4", "", "blizzard/840x498/normal blizzard/960x588/largest stone/840x498/normal stone/960x588/largest terminal/840x498/normal terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString6", "", "blizzard/960x588/normal stone/960x588/normal terminal/960x588/normal", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString7", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-  },
-  ["goblinomics market item 2"] = {
-    { "text-overlap", "AHLedgerWindow/FontString6", "AHLedgerWindow/FontString7", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString4", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString6", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString7", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
+  },
+  ["goblinomics market item 2"] = {
+    { "truncated", "AHLedgerWindow/FontString4", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
+    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString8", "", "blizzard/840x498/largest blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
   ["goblinomics market item 3"] = {
-    { "text-overlap", "AHLedgerWindow/FontString5", "AHLedgerWindow/FontString6", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString4", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString6", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
+    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString8", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
   ["goblinomics market item 4"] = {
-    { "text-overlap", "AHLedgerWindow/FontString4", "AHLedgerWindow/FontString6", "terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString4", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString6", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString7", "", "terminal/960x588/largest", "AHL-169" },
+    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString8", "", "blizzard/840x498/largest blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
   ["goblinomics settings people"] = {
@@ -188,9 +168,6 @@ return {
   ["goblinomics stats overview"] = {
     { "truncated", "AHLedgerWindow/sub", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest stone/840x498/largest stone/840x498/normal stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest", "AHL-169" },
   },
-  ["goblinomics stats perday"] = {
-    { "truncated", "AHLedgerWindow/row/cell3/FontString1", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-  },
   ["goblinomics stats records"] = {
     { "text-overlap", "AHLedgerWindow/label", "AHLedgerWindow/name", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
   },
@@ -203,13 +180,8 @@ return {
     { "truncated", "AHLedgerWindow/sub", "", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
   },
   ["ledger item peek"] = {
-    { "text-overlap", "AHLedgerWindow/surface/FontString4", "AHLedgerWindow/surface/FontString6", "blizzard/960x588/largest stone/960x588/largest", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/surface/FontString4", "AHLedgerWindow/surface/FontString7", "terminal/960x588/largest", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/surface/FontString5", "AHLedgerWindow/surface/FontString6", "terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/surface/FontString4", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest stone/840x498/largest stone/840x498/normal stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest", "AHL-169" },
+    { "truncated", "AHLedgerWindow/surface/FontString4", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/surface/FontString5", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/surface/FontString6", "", "blizzard/960x588/largest blizzard/960x588/normal stone/960x588/largest stone/960x588/normal terminal/960x588/normal", "AHL-169" },
-    { "truncated", "AHLedgerWindow/surface/FontString7", "", "terminal/960x588/largest", "AHL-169" },
   },
   ["ledger ledger"] = {
     { "text-overlap", "AHLedgerWindow/FontString1", "AHLedgerWindow/totalLabel", "blizzard/840x498/largest stone/840x498/largest", "AHL-169" },
@@ -219,37 +191,15 @@ return {
     { "truncated", "AHLedgerWindow/text", "", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
   },
   ["ledger market"] = {
-    { "text-overlap", "AHLedgerWindow/FontString4", "AHLedgerWindow/FontString6", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString6", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString7", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString8", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
-  ["ledger market item 1"] = {
-    { "text-overlap", "AHLedgerWindow/FontString4", "AHLedgerWindow/FontString6", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/FontString4", "AHLedgerWindow/FontString7", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/FontString5", "AHLedgerWindow/FontString6", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/840x498/normal stone/840x498/normal", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString6", "", "blizzard/840x498/largest blizzard/960x588/normal stone/840x498/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/normal", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString7", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-  },
   ["ledger market item 2"] = {
-    { "text-overlap", "AHLedgerWindow/FontString6", "AHLedgerWindow/FontString7", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString6", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString7", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString8", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
   ["ledger market item 3"] = {
-    { "text-overlap", "AHLedgerWindow/FontString5", "AHLedgerWindow/FontString6", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/840x498/normal blizzard/960x588/normal stone/840x498/normal stone/960x588/normal terminal/840x498/normal terminal/960x588/normal", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString6", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString8", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
   ["ledger market item 4"] = {
-    { "text-overlap", "AHLedgerWindow/FontString4", "AHLedgerWindow/FontString6", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString5", "", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString6", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString7", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString8", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
   ["ledger settings people"] = {
@@ -330,9 +280,6 @@ return {
   },
   ["ledger stats overview"] = {
     { "truncated", "AHLedgerWindow/sub", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest stone/840x498/largest stone/840x498/normal stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest", "AHL-169" },
-  },
-  ["ledger stats perday"] = {
-    { "truncated", "AHLedgerWindow/row/cell3/FontString1", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
   },
   ["ledger stats phases"] = {
     { "truncated", "AHLedgerWindow/sub", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest stone/840x498/largest stone/840x498/normal stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest", "AHL-169" },
