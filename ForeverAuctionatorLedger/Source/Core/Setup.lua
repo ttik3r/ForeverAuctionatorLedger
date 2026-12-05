@@ -1,5 +1,5 @@
 -- Setup (AHL-189): the logic behind the setup page (UI/SetupPage.lua). The page opens on a profile that has not been
--- through it (settings.setupDone unset: a fresh install, a new blank profile, Reset to defaults; A.Profiles.CheckSetup)
+-- through it (settings.setupDone unset: a fresh install, a new blank profile, Reset everything I made; A.Profiles.CheckSetup; Reset settings keeps it)
 -- and from /ahl setup. Each answer applies at once; the one-time imports run only when setup finishes.
 -- state (Setup.NewState): what the page has asked so far. answered.mode, answered[route]: the Mode card and the two
 -- Alts rows (a value already set counts as answered, so Use the usual keeps it); seen[step]: steps the player
