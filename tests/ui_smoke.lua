@@ -2517,7 +2517,7 @@ do
   local sp = view.pages.settings
   local t2 = visibleTexts()
   for _, d in ipairs(SE.VisibleSections()) do check(t2:find(d.label, 1, true), "settings page is missing the section " .. d.label) end
-  check(not visibleButton("Reset to defaults"), "the footer reset buttons are gone; the resets live in Look and Data & backups")
+  check(not visibleButton("Reset to defaults"), "the footer reset buttons are gone; the resets live in Data & backups")
   check(win.plaque and win.plaque.text:GetText():find("Settings", 1, true), "window title should say Settings")
   local totalChecks = 0
   for _, d in ipairs(SE.VisibleSections()) do
@@ -2698,27 +2698,72 @@ do
     check(sset.window == nil and sset.windowSize == nil, "Reset window did not clear the saved position and size")
     check(w == 960 and h == 560 + (A.UI.Skin.Metric("winTop") or 28), "Reset window did not restore the default size, got " .. w .. " x " .. h)
   end
-  -- reset to defaults (popup auto-accepts): settings go, records and candles stay
+  -- AHL-176: Reset settings (dialog, safety copy, toast, Restore), then Reset everything I made
   local ncandles = 0
   for _ in pairs(A.DB.Get().candles) do ncandles = ncandles + 1 end
   local nsales = #A.DB.Get().sales
+  A.Mode.Set(true); tickSeconds(0.2)
   SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "stats"; sset.minimap = { angle = 100 }; sset.modules = { stats = false }
-  A.Tooltip.Config().period = "30d"; A.Query.SetIgnored(sset, "Someone-Realm", true)
+  A.Tooltip.Config().period = "30d"; A.Query.SetIgnored(sset, "Someone-Realm", true); sset.goldGoal = 1234567
+  A.UI.ApplyAll(); tickSeconds(0.2)
+  local scaled = win:GetScale()
   click(sp.rows.tooltips, "settings Tooltips again")
   click(sp.rows.data, "settings Data again")
+  for _, d in ipairs(SE.VisibleSections()) do
+    if d.key ~= "data" then
+      A.UI.OpenSettings(d.key); tickSeconds(0.1)
+      check(not visibleButton("Reset settings...") and not visibleButton("Reset everything I made..."), "a reset button shows in " .. d.label)
+    end
+  end
+  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  check(visibleButton("Erase all records...") and visibleButton("Reset everything I made..."), "the Danger block lacks its buttons")
   clickReveal(sp, "Reset settings...")
-  tickSeconds(0.3); checkNoErrors("reset defaults")
-  check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil, "Reset to defaults left settings behind")
-  check(not (sset.minimap and sset.minimap.angle) and sset.modules == nil, "Reset to defaults left the minimap button or module settings")
-  check(A.Tooltip.Config().period == A.Tooltip.Defaults().period and sset.skin == "stone", "Reset to defaults left tooltip/skin behind")
-  check(not (sset.ignoredChars and next(sset.ignoredChars)), "Reset to defaults left ignored characters")
-  check(view.page == "settings" and sset.settingsSection == "data", "Reset to defaults should keep the page and section")
-  check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset to defaults did not re-apply scale and text size")
-  check(#A.DB.Get().sales == nsales, "Reset to defaults erased records")
-  check(not A.Mode.Pro() and view.gob:GetChecked() == false, "Reset to defaults should go back to Ledger mode and clear the nav switch")
+  local dlg = _G.AHLedgerResetDialog
+  tickSeconds(0.2); checkNoErrors("reset settings dialog")
+  check(dlg and dlg:IsShown(), "Reset settings... should open its dialog")
+  check(sset.scale ~= nil, "nothing is reset before the dialog's button")
+  local lines = SE.ResetLines(false)
+  local dtext = dlg and (dlg.clear:GetText() .. "\n" .. dlg.keep:GetText()) or ""
+  for _, l in ipairs(lines.clear) do check(dlg and dlg.clear:GetText():find(l, 1, true), "the dialog does not list as cleared: " .. l) end
+  for _, l in ipairs(lines.keep) do check(dlg and dlg.keep:GetText():find(l, 1, true), "the dialog does not list as kept: " .. l) end
+  check(dtext:find("Watch groups", 1, true) and dlg.intro:GetText():find("safety copy is taken first", 1, true), "the dialog names what it keeps and the safety copy")
+  click(visibleButton("Reset settings"), "dialog Reset settings")
+  tickSeconds(0.3); checkNoErrors("reset settings")
+  check(not dlg:IsShown(), "the dialog closes on reset")
+  check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil, "Reset settings left settings behind")
+  check(not (sset.minimap and sset.minimap.angle) and sset.modules == nil, "Reset settings left the minimap button or module settings")
+  check(A.Tooltip.Config().period == A.Tooltip.Defaults().period and sset.skin == "stone", "Reset settings left tooltip/skin behind")
+  check(sset.ignoredChars and sset.ignoredChars["Someone-Realm"] and sset.goldGoal == 1234567, "Reset settings should keep ignored characters and the goal")
+  check(A.Mode.Pro() and view.gob:GetChecked() == true, "Reset settings should keep Goblinomics mode")
+  check(view.page == "settings" and sset.settingsSection == "data", "Reset settings should keep the page and section")
+  check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset settings did not re-apply scale and text size")
+  check(#A.DB.Get().sales == nsales, "Reset settings erased records")
+  check(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason == "before reset settings", "Reset settings took no safety copy")
+  local toast = _G.AHLedgerResetToast
+  check(toast and toast:IsShown() and toast.restore:IsShown() and toast.text:GetText():find("Safety copy taken", 1, true), "the toast should offer Restore")
+  click(toast and toast.restore, "toast Restore")
+  tickSeconds(0.3); checkNoErrors("toast restore")
+  sset = A.DB.Get().settings -- a restore replaces the saved tables
+  check(sset.scale == 1.1 and sset.textSize == "small" and sset.defaultTab == "stats" and sset.modules and sset.modules.stats == false, "Restore did not bring the settings back")
+  check(win:GetScale() == scaled and select(2, A.UI.Skin.Fonts.base:GetFont()) ~= baseSize, "Restore did not apply the scale and text size live")
+  check(#A.DB.Get().sales == nsales, "Restore changed the records")
+  check(toast:IsShown() and not toast.restore:IsShown() and toast.text:GetText():find("Restored", 1, true), "the toast should say it restored")
+  click(toast.ok, "toast OK")
+  check(not toast:IsShown(), "OK closes the toast")
+  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  clickReveal(sp, "Reset everything I made...")
+  tickSeconds(0.2); checkNoErrors("reset everything dialog")
+  check(dlg:IsShown() and dlg.keep:GetText():find("Profiles", 1, true) and dlg.clear:GetText():find("Gold goal", 1, true), "Reset everything lists the goal as cleared")
+  click(visibleButton("Reset everything"), "dialog Reset everything")
+  tickSeconds(0.3); checkNoErrors("reset everything")
+  check(sset.scale == nil and not (sset.ignoredChars and next(sset.ignoredChars)) and sset.goldGoal == nil, "Reset everything left settings or what you made")
+  check(not A.Mode.Pro() and view.gob:GetChecked() == false, "Reset everything should go back to Ledger mode and clear the nav switch")
+  check(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason == "before reset everything", "Reset everything took no safety copy")
+  check(toast:IsShown() and toast.restore:IsShown(), "the toast offers Restore after Reset everything")
+  click(toast.ok, "toast OK")
   local ncandles2 = 0
   for _ in pairs(A.DB.Get().candles) do ncandles2 = ncandles2 + 1 end
-  check(ncandles2 == ncandles and ncandles > 0, "Reset to defaults erased price candles")
+  check(ncandles2 == ncandles and ncandles > 0, "the resets erased price candles")
   -- Data section: archive counts and the restore button
   click(sp.rows.data, "settings Data")
   tickSeconds(0.3); checkNoErrors("settings data")
@@ -2965,7 +3010,9 @@ do
   end
 
   -- the erase prompt says where the safety copy comes back
-  check(StaticPopupDialogs["AHLEDGER_ERASE_ALL"].text:find("Settings > Data & backups > Backups", 1, true), "the erase prompt should name Data & backups > Backups")
+  local erase = StaticPopupDialogs["AHLEDGER_ERASE_ALL"].text
+  check(erase:find("A safety copy is kept; restore it from Data & backups > Backups.", 1, true) and not erase:find("cannot be undone", 1, true),
+    "the erase prompt should name the safety copy and Data & backups > Backups")
 
   -- the Mail helper block is in Chat & alerts, next to the mail warning; its link lands on it and it greys with its module
   do

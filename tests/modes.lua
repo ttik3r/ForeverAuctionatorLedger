@@ -178,18 +178,21 @@ return function(A, eq, fresh, NOW)
   eq(broken and #seen == n + 2, true, "a failing subscriber does not stop the others")
   Mode.Set(false)
 
-  -- Reset settings goes back to Ledger mode, keeps records
+  -- Reset settings keeps the mode and watch groups; Reset everything I made goes back to Ledger mode; both keep records
   fresh()
   db = AHLEDGER_DB
   db.sales[1] = { id = 1, t = NOW }
   Mode.Set(true)
   db.settings.watchGroups[1].items = { "1", "2" }
   A.Settings.Reset(db.settings)
-  eq(Mode.Pro(), false, "Reset settings is Ledger mode")
-  eq(db.settings.goblinomics, nil, "Reset settings clears the setting")
-  eq(#A.Market.WatchItems(db.settings), 0, "Reset settings clears the watch groups")
-  eq(db.settings.watchGroups[1].id, "ungrouped", "Reset settings leaves the Ungrouped group")
-  eq(#db.sales, 1, "Reset settings keeps records")
+  eq(Mode.Pro(), true, "Reset settings keeps Goblinomics mode")
+  eq(#A.Market.WatchItems(db.settings), 2, "Reset settings keeps the watch groups")
+  A.Settings.Reset(db.settings, true)
+  eq(Mode.Pro(), false, "Reset everything is Ledger mode")
+  eq(db.settings.goblinomics, nil, "Reset everything clears the setting")
+  eq(#A.Market.WatchItems(db.settings), 0, "Reset everything clears the watch groups")
+  eq(db.settings.watchGroups[1].id, "ungrouped", "Reset everything leaves the Ungrouped group")
+  eq(#db.sales, 1, "Reset everything keeps records")
   -- Notify tells the switches about a change made outside Set
   seen = {}
   Mode.Subscribe(function(pro) seen[#seen + 1] = pro end)
@@ -220,7 +223,7 @@ return function(A, eq, fresh, NOW)
     AHLEDGER_DB = { version = 3, settings = { goblinomics = true } }
     DB.Init()
     eq(AHLEDGER_DB.settings.goblinHintSeen, true, "login in Goblinomics marks it used (" .. path .. ")")
-    if path == "off" then Mode.Set(false) else A.Settings.Reset(AHLEDGER_DB.settings) end
+    if path == "off" then Mode.Set(false) else A.Settings.Reset(AHLEDGER_DB.settings, true) end
     eq(Mode.Pro() == false and Mode.Used(), true, "still used after " .. path)
   end
   local migrated = loadV1({}, { sniper = { { itemID = 100, mode = "pct", pct = 0.7 } } })
