@@ -1,9 +1,10 @@
 -- Headless UI run against your own saves (see playground/README.md, "Real data"):
---   lua5.1 scripts/real_smoke.lua [saves dir] [--generated] [--strict-layout]
+--   lua5.1 scripts/real_smoke.lua [saves dir] [--generated] [--report-layout]
 -- Walks both modes, their pages, Activity views, Settings and Stats sections, tool pages, item peek, craft
 -- detail and AH tabs with three skins at normal and largest text. The window is checked at default and minimum size.
--- On generated data, new layout findings and stale AHL-169 exceptions fail the run. On real saves, layout findings
--- are reported by widget path, without drawn text; --strict-layout (or REAL_SMOKE_STRICT_LAYOUT=1) makes them fail.
+-- Layout findings fail the run, on generated data (where tests/layout_known.lua lists what is allowed, and a stale
+-- entry fails too) and on real saves (reported by widget path, without drawn text). --report-layout (or
+-- REAL_SMOKE_REPORT_LAYOUT=1) only reports them on real saves.
 -- Other problems (Lua errors, bad text and controls out of bounds) on real data still fail only if the generated
 -- data doesn't also show them. It also times the heavy refreshes for scripts/bench.lua to be compared with.
 -- Without saves it prints a note and exits 0 (so nothing breaks where the folder does not exist); a folder you name
@@ -18,11 +19,11 @@ __read = function(path)
   local s = f:read("*a"); f:close(); return s
 end
 local generated, quiet, layoutOnly, updateKnown, dir = false, false, false, false, nil
-local strictLayout = os.getenv("REAL_SMOKE_STRICT_LAYOUT") == "1"
+local reportLayout = os.getenv("REAL_SMOKE_REPORT_LAYOUT") == "1"
 for _, a in ipairs(arg or {}) do
   if a == "--generated" then generated = true
   elseif a == "--print-problems" then quiet = true -- for the parent run: only PROBLEM lines on stdout
-  elseif a == "--strict-layout" then strictLayout = true
+  elseif a == "--report-layout" then reportLayout = true
   elseif a == "--layout-only" then layoutOnly = true; generated = true
   elseif a == "--update-known" then updateKnown = true
   else dir = a end
@@ -240,7 +241,7 @@ if layout then
       say("  [" .. where .. "] " .. message)
       layoutFailed = true
     end)
-  elseif strictLayout and #layout.entries > 0 then
+  elseif not reportLayout and #layout.entries > 0 then
     layoutFailed = true
   end
 end
