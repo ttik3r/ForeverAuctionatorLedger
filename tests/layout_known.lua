@@ -78,16 +78,10 @@ return {
     { "truncated", "AHLedgerWindow/FontString7", "", "terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString8", "", "blizzard/840x498/largest blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
-  ["goblinomics settings alerts"] = {
-    { "text-control", "AHLedgerWindow/fs", "AHLedgerWindow/Button3", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-    { "text-control", "AHLedgerWindow/fs", "AHLedgerWindow/Button5", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString2", "", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
-  },
-  ["goblinomics settings mail"] = {
-    { "text-overlap", "AHLedgerWindow/FontString6", "AHLedgerWindow/fs", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-  },
-  ["goblinomics settings tooltips"] = {
-    { "truncated", "AHLedgerWindow/FontString2", "", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
+  ["goblinomics settings people"] = {
+    { "control-overlap", "AHLedgerWindow/cb", "AHLedgerWindow/cb", "terminal/840x498/normal terminal/960x588/normal", "AHL-169" },
+    { "control-overlap", "AHLedgerWindow/del", "AHLedgerWindow/del", "terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
+    { "control-overlap", "AHLedgerWindow/ren", "AHLedgerWindow/ren", "terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
   ["goblinomics stats"] = {
     { "text-overlap", "AHLedgerWindow/label", "AHLedgerWindow/name", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
@@ -207,15 +201,9 @@ return {
     { "truncated", "AHLedgerWindow/row/cell3/FontString1", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
   },
   ["goblinomics stats phases"] = {
-    { "covered", "AHLedgerWindow/FontString5", "AHLedgerWindow/Texture1", "blizzard/840x498/largest blizzard/840x498/normal", "AHL-169" },
-    { "covered", "AHLedgerWindow/FontString5", "AHLedgerWindow/Texture10", "stone/840x498/largest stone/840x498/normal", "AHL-169" },
-    { "covered", "AHLedgerWindow/FontString5", "AHLedgerWindow/Texture8", "stone/840x498/largest stone/840x498/normal", "AHL-169" },
-    { "covered", "AHLedgerWindow/FontString5", "AHLedgerWindow/bg", "stone/840x498/largest stone/840x498/normal terminal/840x498/largest terminal/840x498/normal", "AHL-169" },
-    { "text-control", "AHLedgerWindow/FontString5", "AHLedgerWindow/Button3", "blizzard/840x498/largest blizzard/840x498/normal stone/840x498/largest stone/840x498/normal terminal/840x498/largest terminal/840x498/normal", "AHL-169" },
     { "text-control", "AHLedgerWindow/fs", "AHLedgerWindow/Button1", "blizzard/840x498/normal stone/840x498/normal terminal/840x498/normal", "AHL-169" },
     { "text-control", "AHLedgerWindow/fs", "AHLedgerWindow/Button2", "blizzard/840x498/normal stone/840x498/normal terminal/840x498/normal", "AHL-169" },
     { "text-control", "AHLedgerWindow/fs", "AHLedgerWindow/Button3", "blizzard/840x498/largest blizzard/840x498/normal stone/840x498/largest stone/840x498/normal terminal/840x498/largest terminal/840x498/normal", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/FontString5", "AHLedgerWindow/Text", "blizzard/840x498/largest blizzard/840x498/normal stone/840x498/largest stone/840x498/normal terminal/840x498/largest terminal/840x498/normal", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString4", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest stone/840x498/largest stone/840x498/normal stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/fs", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
     { "truncated", "AHLedgerWindow/row/cell1/FontString1", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
@@ -283,16 +271,10 @@ return {
     { "truncated", "AHLedgerWindow/FontString7", "", "blizzard/960x588/largest stone/960x588/largest terminal/960x588/largest", "AHL-169" },
     { "truncated", "AHLedgerWindow/FontString8", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
-  ["ledger settings alerts"] = {
-    { "text-control", "AHLedgerWindow/fs", "AHLedgerWindow/Button3", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-    { "text-control", "AHLedgerWindow/fs", "AHLedgerWindow/Button5", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString2", "", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
-  },
-  ["ledger settings mail"] = {
-    { "text-overlap", "AHLedgerWindow/FontString6", "AHLedgerWindow/fs", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-  },
-  ["ledger settings tooltips"] = {
-    { "truncated", "AHLedgerWindow/FontString2", "", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
+  ["ledger settings people"] = {
+    { "control-overlap", "AHLedgerWindow/cb", "AHLedgerWindow/cb", "terminal/840x498/normal terminal/960x588/normal", "AHL-169" },
+    { "control-overlap", "AHLedgerWindow/del", "AHLedgerWindow/del", "terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
+    { "control-overlap", "AHLedgerWindow/ren", "AHLedgerWindow/ren", "terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
   ["ledger stats"] = {
     { "text-overlap", "AHLedgerWindow/label", "AHLedgerWindow/name", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
