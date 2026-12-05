@@ -81,8 +81,8 @@ function Body:dropdown(label, items, get, set)
   return dd
 end
 
--- Small numeric field in the skin's input style.
-local function field(parent, w)
+-- Small field in the skin's input style: numeric (4 digits), or text (24 letters) when text is true.
+local function field(parent, w, text)
   local f = CreateFrame("Frame", nil, parent)
   f:SetSize(w, 22)
   f.bg = f:CreateTexture(nil, "BACKGROUND")
@@ -94,8 +94,8 @@ local function field(parent, w)
   e:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 0)
   e:SetFontObject(S.Fonts.base)
   e:SetAutoFocus(false)
-  e:SetNumeric(true)
-  e:SetMaxLetters(4)
+  e:SetNumeric(not text)
+  e:SetMaxLetters(text and 24 or 4)
   f.edit = e
   return f
 end
@@ -116,6 +116,22 @@ function Body:number(label, get, set)
   eb:HookScript("OnEditFocusGained", function() box.edge.SetColor(C.gold) end)
   eb:HookScript("OnEditFocusLost", function() box.edge.SetColor(C.fieldEdge) end)
   self.reg(function() if not eb:HasFocus() then eb:SetText(tostring(get())) end end)
+  self.y = self.y - math.max(32, lbl:GetStringHeight() + 12)
+end
+
+-- Label on the left, text field in the control column; set(text) runs on Enter or when the field loses focus.
+function Body:textField(label, get, set)
+  local lbl = self:label(label, 22)
+  local box = field(self.f, 150, true)
+  box:SetPoint("TOPLEFT", self.f, "TOPLEFT", LABEL_W, self.y)
+  local eb = box.edit
+  local function commit(e) set(e:GetText()); self.refresh() end
+  eb:SetScript("OnEnterPressed", function(e) e:ClearFocus() end)
+  eb:SetScript("OnEditFocusLost", commit)
+  eb:SetScript("OnEscapePressed", function(e) e:ClearFocus() end)
+  eb:HookScript("OnEditFocusGained", function() box.edge.SetColor(C.gold) end)
+  eb:HookScript("OnEditFocusLost", function() box.edge.SetColor(C.fieldEdge) end)
+  self.reg(function() if not eb:HasFocus() then eb:SetText(get() or "") end end)
   self.y = self.y - math.max(32, lbl:GetStringHeight() + 12)
 end
 
@@ -383,6 +399,34 @@ local function buildSections(add)
       function() return A.PriceCheck.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
     b:check("Debug messages in chat (off keeps chat quiet; /ahl log lists the debug log either way)",
       function() return st().debug == true end, function(v) st().debug = v and true or false end)
+  end)
+
+  -- Mail helper (both modes) ------------------------------------------------------------
+  add("mail", function(b)
+    local MH = A.MailHelper
+    b:note("At the mailbox, a panel beside the Send Mail tab fills a mail with the bag items of a category for its alt; "
+      .. "you press Send. An item goes with a category when your bag addon files it under a category (Bagnon: a rule) "
+      .. "whose name holds the word. Turn the panel off in Settings > Modules.")
+    local function alts()
+      local list = { { value = "", text = "None" } }
+      for _, name in ipairs(MH.Alts(A.DB.Get())) do list[#list + 1] = { value = name, text = name } end
+      return list
+    end
+    for i, rt in ipairs(MH.ROUTES) do
+      b:textField(rt.label .. " category word", function() return MH.Word(i) end,
+        function(v) MH.SetWord(i, v); UI.RefreshMailHelper() end)
+      b:dropdown(rt.label .. " items go to", alts, function() return MH.Alt(i) or "" end,
+        function(v) MH.SetAlt(i, v); UI.RefreshMailHelper() end)
+    end
+    b:check("With no bag addon, the sell verdict picks: items best posted go to the AH alt, items best disenchanted to the enchanter",
+      function() return MH.Fallback() end, function(v) MH.SetFallback(v); UI.RefreshMailHelper() end)
+    local function found()
+      local src = MH.Source()
+      return src and ("Found: " .. MH.SOURCE_LABEL[src] .. ".") or "No bag addon found (BetterBags, Baganator or Bagnon)."
+    end
+    local foundNote = b:note(found())
+    b.reg(function() foundNote:SetText(found()) end)
+    b:button("Put the panel back beside the mail frame", function() UI.ResetMailHelperPosition() end)
   end)
 
   -- Goblinomics (listed only in Goblinomics mode): three sub-tabs, one group of rows each ---------
@@ -971,6 +1015,21 @@ end
 
 function UI.RebuildSettings()
   for _, page in ipairs(UI.settingsPages) do page:Rebuild() end
+end
+
+-- Open the Settings page on one section (the Mail helper's cog). Opens the window when nothing is on screen.
+function UI.OpenSettings(key)
+  UI.Settings().settingsSection = key
+  local view = UI.ActiveView()
+  if not view then
+    local w = UI.GetWindow()
+    if not w then return end
+    w:Show()
+    view = w.view
+  end
+  if not view then return end
+  if view.page ~= "settings" then view:SetPage("settings") end
+  for _, page in ipairs(UI.settingsPages or {}) do page:Select(key) end
 end
 
 -- Re-apply every setting that has a live effect (after Reset to defaults).
