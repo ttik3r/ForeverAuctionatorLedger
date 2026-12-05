@@ -41,7 +41,7 @@ end
 
 ## Data archive
 
-Records older than N months (Settings > Data, or `/ahl archive <months>`) move from the live lists into `AHLEDGER_DB.archive[YYYY-MM]`. The API, totals, lists and charts read both; `/ahl archive restore` moves everything back. Open and pending postings are never archived. Other-activity records (`AHLEDGER_DB.other`, quests, loot, mail, trades) archive and restore the same way; they are not part of the public API or of any AH total.
+Records older than N months (Settings > Data & backups > Archive, or `/ahl archive <months>`) move from the live lists into `AHLEDGER_DB.archive[YYYY-MM]`. The API, totals, lists and charts read both; `/ahl archive restore` moves everything back. Open and pending postings are never archived. Other-activity records (`AHLEDGER_DB.other`, quests, loot, mail, trades) archive and restore the same way; they are not part of the public API or of any AH total.
 
 ## Internal: Sniper engine
 

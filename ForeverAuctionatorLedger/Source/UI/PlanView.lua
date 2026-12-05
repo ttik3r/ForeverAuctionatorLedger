@@ -64,6 +64,10 @@ function UI.CreatePlanView(parent, ctx, opts)
   local sumNote = S.Text(bar, S.FONT_SMALL, "RIGHT", C.dim)
   sumNote:SetWordWrap(false)
   view.bar, view.summary, view.note = bar, sumText, sumNote
+  local modulesLink = UI.SettingsLink(bar, "Settings > Modules", "modules")
+  modulesLink:SetPoint("RIGHT", bar, "RIGHT", -(PAD + 4), 0)
+  modulesLink:Hide()
+  view.modulesLink = modulesLink
 
   -- ## Table
   local banner = S.Panel(f, { role = "side" })
@@ -311,7 +315,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local amount, T = res.amount, res.totals
     local msg, listMsg
     if not any then
-      msg = "Plan uses Sniper, Crafts and Disenchant. Turn one on in Settings > Modules."
+      msg = "Plan uses Sniper, Crafts and Disenchant. Turn one on to start."
       listMsg = msg
     elseif amount and amount <= 0 then
       msg, listMsg = "Type how much gold to invest.", "Type how much gold to invest."
@@ -321,6 +325,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       msg = "Nothing to invest in right now. Scan in Sniper, or check Crafts."
       listMsg = msg
     end
+    modulesLink:SetShown(not any)
     if msg then
       sumText:SetText(S.Color(msg, "muted"))
       sumNote:SetText("")
