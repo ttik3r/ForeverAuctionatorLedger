@@ -2764,16 +2764,16 @@ do
     A.DB.Get().owned[ownedChar] = nil
     click(panel.tabs[1], "Recent tab")
     A.Data.Changed(); tickSeconds(0.5)
-    -- X hides it until the next visit; the Ledger button under the AH corner and /ahl panel bring it back
+    -- X hides it until the next visit; the Ledger tab at the end of the AH tab row and /ahl panel bring it back
     click(panel.CloseButton, "AH panel X")
     check(not panel:IsShown() and ah:IsShown(), "X did not hide only the panel")
     A.UI.UpdateAHPanel()
     check(not panel:IsShown(), "panel came back without a new AH visit")
     local back = visibleButton("Ledger")
-    check(back ~= nil, "no Ledger button under the AH corner after the panel's X")
+    check(back ~= nil, "no Ledger tab in the AH tab row after the panel's X")
     if back then
-      click(back, "Ledger button under the AH corner")
-      check(panel:IsShown() and not visible(back), "the Ledger button did not bring the panel back")
+      click(back, "Ledger tab in the AH tab row")
+      check(panel:IsShown() and not visible(back), "the Ledger tab did not bring the panel back")
     end
     click(panel.CloseButton, "AH panel X again")
     A.SlashHandler("panel")
