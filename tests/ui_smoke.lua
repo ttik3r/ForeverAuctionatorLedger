@@ -4915,6 +4915,9 @@ do
       local d = _G[name]
       if d then
         check(not d.TitleText and not d.Inset and not d.CloseButton, skin .. ": dialog " .. name .. " uses Blizzard frame chrome instead of the skin")
+        -- the panel is a child frame, which draws over the dialog's own FontStrings unless its level is below the dialog's
+        check(d.panel and d.panel:GetFrameLevel() < d:GetFrameLevel(), skin .. ": dialog " .. name .. " panel is not below the dialog's own text")
+        check(d.panel and d.panel.bg and select(4, d.panel.bg:GetVertexColor()) >= 1, skin .. ": dialog " .. name .. " panel is see-through")
         d:Hide()
       end
     end

@@ -967,8 +967,12 @@ function S.Dialog(name, w, h, title)
   d:SetFrameStrata("FULLSCREEN_DIALOG")
   d:EnableMouse(true)
   S.SkinRoot(d)
-  d.panel = S.Panel(d, { title = title or "" })
+  -- A frame's own FontStrings draw under its child frames, so the panel sits one level below the dialog: callers'
+  -- labels, help and error text (regions of d) draw over it, and their child frames start above d.
+  d:SetFrameLevel(10)
+  d.panel = S.Panel(d, { title = title or "", bg = C.dialog, tex = true })
   d.panel:SetAllPoints(d)
+  d.panel:SetFrameLevel(d:GetFrameLevel() - 1)
   d.closeButton = S.Button(d, "Close", 70, 22, function() d:Hide() end)
   d.closeButton:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -6)
   function d:SetTitle(t) self.panel.title:SetText((t or ""):upper()) end
