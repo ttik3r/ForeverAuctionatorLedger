@@ -88,6 +88,11 @@ return function(A, eq, fresh, NOW)
   eq(toTarget[407] and toTarget[407].qty, 4, "short more than a batch: the batch")
   eq(toTarget[408] and toTarget[408].qty, 4, "no target: the batch")
   cctx.room = nil
+  -- the room reaches the crafts through P.Build too (P.Slow's context), not only through FromCrafts
+  local built = P.Build({ now = NOW, gold = 1e9, slots = 99, batch = 5, chanceOf = function() return { chance = 1, confidence = "high" } end,
+    room = function(id) return id == 403 and 0 or nil end,
+    crafts = { { recipeID = 3, itemID = 403, itemName = "Winner", cost = 100, profit = 60, canCraft = 0, recipe = { q = 1 } } } })
+  eq(#built.actions, 0, "P.Build: a stocked target crafts nothing")
 
   -- ## Buy to disenchant (Disenchant deals within the Enchanting skill)
   local DD = A.DEDeals
@@ -212,6 +217,14 @@ return function(A, eq, fresh, NOW)
   eq(iv.amount, 300, "a typed amount replaces it"); eq(#iv.steps, 0, "the craft materials do not fit 300"); eq(#iv.rest, 1, "so it is over budget")
   eq(iv.cheapest, 500, "cheapest unfunded cost")
   db.settings.planReserve, db.settings.planInvest = nil, nil
+
+  -- ## Targets in P.Refresh: a target caps the craft, and a bag change (inventory stamp) rebuilds the cached plan
+  A.Targets.SetKeep(db, 301, 2)
+  local function crafts301(R) local n = 0; for _, x in ipairs(R.actions) do if x.itemID == 301 then n = n + x.qty end end; return n end
+  eq(crafts301(plan({})), 2, "a target of 2 with none held: 2 crafts")
+  A.Inventory.Set(db, char, "bags", { [301] = 2 }, NOW)
+  eq(crafts301(plan({})), 0, "the bags now hold the 2: the cached plan is rebuilt and crafts none")
+  A.Targets.SetKeep(db, 301, nil); A.Inventory.Set(db, char, "bags", {}, NOW)
 
   -- ## Free bag slots: general bags only, stored by the bag scan
   local R = A.InventoryRecorder

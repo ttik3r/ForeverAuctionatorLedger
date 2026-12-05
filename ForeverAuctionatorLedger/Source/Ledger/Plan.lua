@@ -277,7 +277,7 @@ end
 -- Returns { actions (unranked) }.
 function P.Slow(inp)
   local ctx = { stop = inp.stop or {}, chanceOf = inp.chanceOf, loop = inp.loop, batch = inp.batch, cut = inp.cut,
-    hours = inp.hours, knows = inp.knows }
+    hours = inp.hours, knows = inp.knows, room = inp.room }
   local actions = {}
   local function add(list) for _, a in ipairs(list) do actions[#actions + 1] = a end end
   add(P.FromCrafts(inp.crafts, ctx))
@@ -304,7 +304,7 @@ function P.Finish(slow, inp)
   return R
 end
 
--- Everything at once. inp: { buys, crafts, de, stop, chanceOf, knows, deSkill, loop, batch, cut, hours, gold,
+-- Everything at once. inp: { buys, crafts, de, stop, chanceOf, knows, deSkill, loop, batch, cut, hours, room, gold,
 -- slots }.
 function P.Build(inp)
   inp = inp or {}
@@ -353,7 +353,7 @@ end
 -- (Sniper) and disenchant. opts: P.Inputs' opts with crafts as a function (called only to rebuild the
 -- cache), plus gold (copper on hand; nil unknown), buys(hours) -> Sniper.BuyList rows, de() -> DEDeals.Compute rows
 -- and key (the caller's own filters). The slow inputs and actions are cached per data version (A.Data.Memo) and per
--- character, range, hour, horizon, craft batch, resale AH and key; gold, the amount, reserve, free slots, the
+-- character, range, hour, horizon, craft batch, resale AH, inventory stamp (Targets' rooms count what you hold) and key; gold, the amount, reserve, free slots, the
 -- buy list and the disenchant deals are read on every refresh, so a new amount only re-ranks. Returns P.Finish's
 -- result plus inputs (this refresh's inputs: caps, hours) and amount (copper the plan may spend; nil = unknown),
 -- horizon.
@@ -362,7 +362,7 @@ function P.Refresh(db, now, opts)
   local range, horizon, ah = opts.range or "30d", P.Horizon(s), A.Sniper.ResaleAH()
   local key = table.concat({ "plan", char, tostring(type(range) == "table" and range.start or range), horizon,
     tostring(math.floor(now / 3600)), tostring(A.Crafting.Batch(s)), ah,
-    tostring(opts.key), A.Modules.Sig() }, "|")
+    tostring(opts.key), A.Modules.Sig(), A.Inventory.Stamp() }, "|")
   local base = A.Data.Memo(db, key, function()
     local M = A.Modules
     local inp = P.Inputs(db, now, { char = char, range = range, settings = s, horizon = horizon, ah = ah,
