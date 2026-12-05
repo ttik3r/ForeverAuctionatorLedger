@@ -425,12 +425,12 @@ function UI.CreateLedgerView(parent, opts)
     end
     self.page = key
     if opts.onPage then opts.onPage(key) end
+    if key == "bags" then self.pages.bags:Open(arg) end -- nil shows all ways; a way or item ID opens its list
     for k, page in pairs(self.pages) do page.frame:SetShown(k == key) end
     for k, tab in pairs(self.tabs) do tab:SetSelected(k == key) end
     gear:SetSelected(key == "settings")
     self:SyncChrome()
     if key == "stats" and arg then self.pages.stats.pendingSection = arg end -- Stats opens on that section
-    if key == "bags" and arg then self.pages.bags:Focus(arg) end -- Bags scrolls that item to the top of its column
     if key == "market" and arg then self.pages.market:Select(arg) else self:Refresh() end
   end
 

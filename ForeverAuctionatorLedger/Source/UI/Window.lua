@@ -348,10 +348,11 @@ function UI.GetWindow()
 end
 
 -- Shift-click on an item link (bags, chat) while the window is open opens Market on that item. Skipped while
--- a chat edit box is open, since the link goes into it then. A post-hook: the client's own handling runs first.
+-- an edit box (chat or any other) has the keyboard, since the link goes into it then. A post-hook: the client's own handling runs first.
 local function onItemClick(link)
   if not (window and window:IsShown() and window.view) then return end
   if not (IsShiftKeyDown and IsShiftKeyDown()) or UI.ChatBoxActive() or not A.Modules.On("market") then return end
+  if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil then return end -- any edit box: the link goes into it
   local id = type(link) == "string" and A.Util.ItemIDFromLink(link)
   if id then window.view:SetPage("market", tostring(id)) end
 end
@@ -381,7 +382,7 @@ end
 -- Open the window on an item (Market view). key: a Market key ("2589", "n:Linen Cloth") or an itemID. The AH panel
 -- rows, the peek's Open in Market and Shift-click on an item row (UI.ShowItem) call this.
 function UI.OpenItem(key)
-  if not A.Modules.On("market") then return A.Modules.Tell("market") end
+  if not A.Modules.On("market") then return A.Modules.TellOnce("market") end
   local f = UI.GetWindow()
   if not (f and f.view) then return end
   f:Show()
@@ -391,7 +392,7 @@ end
 -- Show an item in the peek beside the window (UI/ItemPeek.lua); the page stays. On the Market page it selects the
 -- item there instead.
 function UI.PeekItem(key)
-  if not A.Modules.On("market") then return A.Modules.Tell("market") end
+  if not A.Modules.On("market") then return A.Modules.TellOnce("market") end
   local f = UI.GetWindow()
   if not (f and f.view) then return end
   f:Show()
