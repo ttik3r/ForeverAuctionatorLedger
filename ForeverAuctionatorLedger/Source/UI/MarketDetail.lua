@@ -411,7 +411,8 @@ function UI.CreateMarketDetail(parent, mv)
     cell(2, "Avg buy", St.avgBuy and U.CoinsShort(St.avgBuy))
     cell(3, "Avg sell", St.avgSell and U.CoinsShort(St.avgSell))
     local IX = A.ItemStats.Stats(db, item, "all", now)
-    local chance = IX.sellChance and (string.format("%.0f%%", IX.sellChance * 100) .. (IX.confidence and (" (" .. IX.confidence .. ")") or ""))
+    local chance = IX.exposure.confidence ~= "inferred" and (string.format("%.0f%% in %dh", IX.sellChance * 100, IX.exposure.horizon)
+      .. (IX.confidence and (" (" .. IX.confidence .. ")") or "")) or nil
     if chance and IX.stop then chance = chance .. " " .. S.Color("Stop posting", "red") end
     cell(4, "Sell chance", chance)
     cell(5, "Net profit", St.hasTrades and S.Signed(St.net))

@@ -77,7 +77,7 @@ return function(A, eq, fresh, NOW)
   eq(i.underwater, true, "market 1900 under break-even")
   eq(i.atRisk, 3 * (2000 + i.depositLoss - 1805), "gold at risk = held x (cost + deposit loss - market net)")
   eq(o.underwater, nil, "ore above break-even"); eq(o.breakEven, CP.BreakEven(1000, o.depositLoss, 0.05), "ore break-even")
-  eq(s.chance, V.PRIOR, "inferred item uses the prior chance")
+  near(s.chance, SC.Chance(200, { build = build, now = NOW, hours = 24 }).chance, "inferred item uses SellChance's prior estimate")
   eq(R.underwater, 1, "one item underwater"); eq(R.atRisk, i.atRisk, "gold at risk total")
 
   -- ## Aging buckets come from Results.Aging

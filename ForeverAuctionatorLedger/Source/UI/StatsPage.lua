@@ -862,9 +862,8 @@ function UI.CreateStatsPage(parent, ctx)
       end
       if d.sellChance then
         tip:AddLine(" ")
-        local badge = A.Rate.Badge(d.exposure)
-        tip:AddLine(string.format("Sell chance %.0f%% within %d day (%.2f units/unit-day)%s", d.sellChance * 100,
-          A.Rate.HORIZON_DAYS, d.exposure.lambda, badge and (", " .. badge) or ""), 1, 1, 1, true)
+        tip:AddLine(string.format("Sell chance %.0f%% in %d h (%.2f sold per listed unit-day, %s)", d.sellChance * 100,
+          d.exposure.horizon, d.exposure.lambda, d.exposure.confidence), 1, 1, 1, true)
       end
       if d.stop then tip:AddLine("Stop posting: " .. d.stop, 1, 0.3, 0.3, true) end
       local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())

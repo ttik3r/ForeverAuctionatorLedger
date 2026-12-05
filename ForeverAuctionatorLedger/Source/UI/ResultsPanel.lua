@@ -67,7 +67,7 @@ function UI.BuildResults(page, ctx, section, H)
   noChange:SetText("Nothing to change: no item lost deposits in this range and no stock is aging.")
 
   -- ## Stop posting (placed with the rows below by place(): row heights follow the theme, Skin.RowH)
-  local stopHead = H.subheading(rs, "Stop posting", 0, 0)
+  local stopHead = H.subheading(rs, "Stop posting, last 30 days", 0, 0)
   local stopSum = S.Text(rs, S.FONT_SMALL, "RIGHT", C.muted)
   local function actionText(r)
     local act = A.Results.ACTIONS[r.action]
@@ -80,7 +80,7 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "ldr", title = "Dep. lost", width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.lostDepositRate) end },
     { key = "action", title = "Action", width = 96, nosort = true, text = actionText },
   }, { sortKey = "none", rowH = STOP_ROW_H, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = "No item to stop posting in this range",
+    emptyText = "No item to stop posting in the last 30 days",
     onTooltip = function(r, t)
       t:AddLine(" ")
       t:AddLine(r.label, rgb(C.gold))
@@ -88,6 +88,9 @@ function UI.BuildResults(page, ctx, section, H)
       t:AddDoubleLine("Deposits lost", U.CoinsShort(r.depositLost), rgb(C.muted))
       if r.fees > 0 then t:AddDoubleLine("Cancel fees", U.CoinsShort(r.fees), rgb(C.muted)) end
       t:AddDoubleLine("Sold / expired / cancelled", string.format("%d / %d / %d", r.soldQty or 0, r.expiredQty or 0, r.cancelledQty or 0), rgb(C.muted))
+      if r.verdict then
+        t:AddDoubleLine("Sell chance", string.format("%d%% in %d h", math.floor(r.verdict.chance * 100 + 0.5), r.verdict.hours), rgb(C.muted))
+      end
       local function sideLine(label, s)
         if s.resolved > 0 then t:AddDoubleLine(label, string.format("%s of %d", pctText(s.sellThrough), s.resolved), rgb(C.muted)) end
       end

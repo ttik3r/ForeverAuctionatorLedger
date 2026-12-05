@@ -5,7 +5,8 @@
 -- brings it back; switched off with the Auction House panel module (Settings > Modules).
 -- Two extras: a post price hint under the headline while an item is selected on
 -- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
--- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua. Under the
+-- auctions against the current lowest price, with time left); the hint is ItemStats.Hint (the tooltip's), the
+-- Undercut data Ledger/PanelHints.lua. Under the
 -- hint, price points from your own outcomes (Ledger/PriceCurve.lua; settings.priceAdvice): market, one
 -- undercut step and your best band, each with its sell chance and expected net per posting. A Bags tab (both modes,
 -- with the Bags module) lists the bag sell advisor (Ledger/SellAdvisor.lua: each bag item grouped by its best way to
@@ -488,19 +489,20 @@ local function homePrice(itemID)
   return ok and type(p) == "number" and p > 0 and p or nil
 end
 
-local function hintText(h)
+-- The post price hint (ItemStats.Hint, the tooltip's) and its sell chance; ratio = the hint price / market.
+local function hintText(h, market)
   local lines = {}
   local vs = ""
-  if h.ratio then vs = string.format("  |cff9d9d9d·|r  %d%% of market", math.floor(h.ratio * 100 + 0.5)) end
+  if market then vs = string.format("  |cff9d9d9d·|r  %d%% of market", math.floor(h.price / market * 100 + 0.5)) end
   lines[1] = string.format("|cffffd100Post at|r %s%s", U.CoinsShort(h.price), vs)
-  lines[2] = string.format("%d%% sells in %dh  |cff9d9d9d·|r  %.1f/day  %s[%s]|r  |cff9d9d9d%d sold, %dh listed|r",
-    math.floor(h.chance * 100 + 0.5), h.targetH, h.rate, COLOR[h.conf] or GREY, h.conf, h.n, math.floor(h.days * 24 + 0.5))
+  lines[2] = string.format("%d%% sells in %dh  %s[%s]|r  |cff9d9d9d%d sold, %dh listed|r",
+    math.floor(h.chance * 100 + 0.5), h.horizon, COLOR[h.confidence] or GREY, h.confidence, h.sold,
+    math.floor(h.listedHours + 0.5))
   return table.concat(lines, "\n")
 end
 
--- Duration index of the post: the AH sell frame's choice while it is shown, else the item's newest posting's
--- (learned with its deposit), else 24 h.
-local function postDuration(learned)
+-- Duration index chosen in the AH sell frame while it is shown, else nil.
+local function frameDuration()
   local ah = ahFrame()
   for _, k in ipairs({ "ItemSellFrame", "CommoditiesSellFrame" }) do
     local sf = ah and ah[k]
@@ -509,21 +511,24 @@ local function postDuration(learned)
       if ok and Q.DURATION_HOURS[d] then return d end
     end
   end
-  return learned and learned.duration or A.Verdict.DEFAULT_DURATION
+  return nil
 end
 
 -- Price points (PriceCurve.Advise) as lines: price, sell chance (coloured by confidence), expected net per
 -- posting; the best net in green. nil below the gate, without a market price or with the setting off. One
--- line per point, never wrapped (a line too long for the panel truncates).
+-- line per point, never wrapped (a line too long for the panel truncates). Chances are for the duration chosen
+-- in the AH sell frame, else the sell chance horizon (SellChance); the deposit for that duration, else the item's
+-- newest posting's (learned with its deposit), else 24 h.
 local function adviceText(db, now, item, market)
   if UI.Settings().priceAdvice == false or not market then return nil end
   local V, H = A.Verdict, A.History
   local ctx = A.SellAdvisor.Context(db, now)
   local learned = ctx.deposits[item.itemID]
-  local duration = postDuration(learned)
+  local chosen = frameDuration()
+  local duration = chosen or (learned and learned.duration) or V.DEFAULT_DURATION
   local vendor = H and H.VendorPrice and H.VendorPrice(item.itemID, item.link) or nil
-  local hours = V.DURATION_HOURS[duration]
-  local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours }),
+  local hours = chosen and V.DURATION_HOURS[chosen] or A.SellChance.Horizon({ db = db, now = now, ah = ctx.ah })
+  local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours, ah = ctx.ah }),
     market = market, deposit = V.Deposit(learned, vendor, duration, ctx.ah), cut = ctx.cut })
   if not adv then return nil end
   local lines = { string.format("%sExpected per %dh post: sell chance, net|r", GREY, hours) }
@@ -542,8 +547,8 @@ local function updateHint(f, db, now, char, extra)
   if selected and selected.itemID then
     local item = { itemID = selected.itemID, link = selected.link, name = nameOf(selected) }
     local market = homePrice(selected.itemID)
-    local ok, h = pcall(A.PanelHints.Hint, db, item, now, market)
-    if ok and h then text = hintText(h)
+    local ok, h = pcall(A.ItemStats.Hint, db, item, now)
+    if ok and h then text = hintText(h, market)
     elseif ok then text = "|cffffd100Post at|r " .. GREY .. "no sales recorded|r" end
     if A.Mode.Pro() then
       local okA, a = pcall(adviceText, db, now, item, market)
