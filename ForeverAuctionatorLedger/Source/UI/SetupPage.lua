@@ -18,7 +18,7 @@ local MODES = {
     bullets = { "What you sold, bought, posted and lost", "Gold from mail", "Profit per item" },
     tabs = { "Ledger", "Activity", "Market", "Stats" } },
   { pro = true, title = "Goblinomics", desc = "The Ledger plus gold-making tools.",
-    bullets = { "Price advice for what you post", "What to buy, craft and disenchant", "Sniper, restock and vendor lists" },
+    bullets = { "Price advice for what you post", "What to buy, craft and disenchant", "Sniper, craft and vendor lists" },
     tabs = { "Ledger", "Plan", "Market", "Activity", "Sniper", "Crafts..." } },
 }
 local QUESTIONS = { "Who sells on the auction house?", "Who disenchants?" }
