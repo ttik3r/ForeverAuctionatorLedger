@@ -1,4 +1,4 @@
--- One sell-chance engine: every surface that prints an item's sell chance reads SellChance, at its horizon, and
+-- One sell-chance engine: every surface that prints an item's sell chance reads SellChance, within 24 h, and
 -- one 30-day stop-posting source serves the tooltip and Results. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local SC, IS, SA, PC, RS, Q, T, R, U = A.SellChance, A.ItemStats, A.SellAdvisor, A.PriceCurve, A.Results, A.Query,
@@ -32,21 +32,33 @@ return function(A, eq, fresh, NOW)
     for _, l in ipairs(lines) do if l.text:find(s, 1, true) then return l.text end end
   end
 
-  -- ## Horizon: the duration you usually post; 8 h without a posting of known duration
+  -- ## Horizon: always 24 h (the 24 h posting), whatever lengths you post
   reset()
-  eq(SC.Horizon({ db = db, now = NOW }), 8, "no postings: 8 h")
-  local imp = post(700, "Imported Leaf", NOW - DAY, { state = "imported", remaining = 0, src = "journalator" })
-  imp.duration = nil
+  eq(SC.Chance(nil, { db = db, now = NOW }).horizon, 24, "no postings: 24 h")
+  for i = 1, 3 do post(700, "Short Leaf", NOW - i * DAY, { duration = 1, state = "expired" }) end
   A.Data.Changed()
-  eq(SC.Horizon({ db = db, now = NOW }), 8, "only imported postings (no duration): 8 h")
-  post(700, "Imported Leaf", NOW - 2 * DAY, { duration = 1, state = "expired" })
-  post(700, "Imported Leaf", NOW - 3 * DAY, { duration = 3, state = "expired" })
-  post(700, "Imported Leaf", NOW - 4 * DAY, { duration = 1, state = "expired" })
+  local c700 = SC.Chance(700, { db = db, now = NOW })
+  eq(c700.horizon, 24, "posted at 2 h only: still 24 h")
+  eq(c700.chance, SC.FromSummary(SC.Build(db, NOW).byItem[700], SC.Build(db, NOW).lambda0, 24, NOW).chance,
+    "the chance is for 24 h")
+
+  -- ## Journalator postings without a known outcome count nowhere: never paired ("imported"), or marked sold
+  -- with the sale linked to another posting (the importer links only the first match)
+  reset()
+  local function jpost(state, t)
+    local p = post(710, "Imported Leaf", t, { state = state, remaining = 0, src = "journalator" })
+    p.duration = nil
+    return p
+  end
+  local j1 = jpost("sold", NOW - DAY)
+  jpost("sold", NOW - DAY + 60)
+  sell(j1, HOUR)
+  jpost("imported", NOW - 2 * DAY)
   A.Data.Changed()
-  eq(SC.Horizon({ db = db, now = NOW }), 2, "the duration posted most: 2 h")
-  post(700, "Imported Leaf", NOW - 5 * DAY, { duration = 3, state = "expired" })
-  A.Data.Changed()
-  eq(SC.Horizon({ db = db, now = NOW }), 24, "a tie goes to the longer duration")
+  local e710 = SC.Build(db, NOW).byItem[710]
+  eq(e710 and e710.posts, 1, "only the posting with its sale linked counts")
+  eq(e710 and e710.sold, 1, "its sale counts")
+  eq(math.abs((e710 and e710.unitDays or 0) - 1 / 24) < 1e-9, true, "exposure: the sold unit until its sale")
 
   -- ## Sale rate: sold / (sold + expired); a cancel is no failure
   eq(R.SaleRate(3, 1), 0.75, "3 sold, 1 expired"); eq(R.SaleRate(0, 2), 0, "only expiries")
@@ -76,7 +88,7 @@ return function(A, eq, fresh, NOW)
   A.Market.ValueOf = function() return { value = 1000, source = "median", days = 14 } end
   local c = SC.Chance(ID, { db = db, now = NOW, name = NAME })
   eq(c.confidence ~= "inferred" and c.chance > 0 and c.chance < 1, true, "the item has its own chance (" .. c.chance .. ")")
-  eq(c.horizon, 24, "horizon: the usual 24 h duration")
+  eq(c.horizon, 24, "horizon: 24 h")
   local pct = string.format("%d%% in %dh", U.Round(c.chance * 100), c.horizon)
 
   -- tooltip: the Your sales line
@@ -132,4 +144,8 @@ return function(A, eq, fresh, NOW)
   local s902 = IS.Compute(db, { itemID = 902, name = "Dud Herb" }, week, NOW).stop
   eq(s902 ~= nil, true, "tooltip: flagged over the last 30 days, even with a quiet week")
   eq(listed[902] ~= nil and listed[902].flag, s902, "Results lists it with the same reason")
+  -- the Plan blocks the same list, whatever its range
+  local pstop = A.Plan.Inputs(db, NOW, { char = char, range = "7d" }).stop
+  eq(pstop[902] ~= nil, true, "Plan at a 7-day range: blocks the item flagged over 30 days")
+  eq(pstop[901], nil, "Plan at a 7-day range: no block on a bad week of a good month")
 end

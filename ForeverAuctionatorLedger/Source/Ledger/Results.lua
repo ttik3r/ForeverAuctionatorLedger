@@ -367,7 +367,7 @@ end
 -- ## Everything ---------------------------------------------------------------------------------------------
 
 -- True when a Query.Items row belongs on Stop posting: the stop-posting flag (Rate.Flags) or a lost-deposit rate of
--- RS.HIGH_LOST_RATE or more over Rate.STOP_MIN_UNITS closed units. Also the Plan's stop list (Ledger/Plan.lua).
+-- RS.HIGH_LOST_RATE or more over Rate.STOP_MIN_UNITS closed units.
 function RS.IsStop(it)
   if it.stop then return true end
   local closed = (it.soldQty or 0) + (it.expiredQty or 0)
@@ -379,10 +379,11 @@ function RS.StopReason(it)
   return it.stop or (it.lostDepositRate and (pct(it.lostDepositRate) .. " of deposits lost")) or "losing deposits"
 end
 
--- The stop-posting reason (RS.StopReason) of item = { itemID, name } over RS.STOP_RANGE, every character not
--- ignored, or nil when not on the list. The item tooltip's flag; cached per data version and hour like RS.Cached.
-function RS.StopOf(db, item, now)
-  local m = A.Data.Memo(db, "rs|stop|" .. math.floor(now / 3600), function()
+-- The stop-posting list over RS.STOP_RANGE, every character not ignored: { byID = { [itemID] = reason },
+-- byName = { [name] = reason } (items with no id) }, reasons as RS.StopReason. Cached per data version and hour
+-- like RS.Cached; shared, read-only. The Plan's stop list.
+function RS.StopList(db, now)
+  return A.Data.Memo(db, "rs|stop|" .. math.floor(now / 3600), function()
     local byID, byName = {}, {}
     for _, it in ipairs(Q.Items(db, RS.STOP_RANGE, nil, now, nil)) do
       if RS.IsStop(it) then
@@ -391,6 +392,12 @@ function RS.StopOf(db, item, now)
     end
     return { byID = byID, byName = byName }
   end)
+end
+
+-- The stop-posting reason of item = { itemID, name } (RS.StopList), or nil when not on the list. The item
+-- tooltip's flag and Stats > By item's.
+function RS.StopOf(db, item, now)
+  local m = RS.StopList(db, now)
   if item.itemID then return m.byID[item.itemID] end
   return item.name and m.byName[item.name] or nil
 end

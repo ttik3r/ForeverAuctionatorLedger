@@ -306,9 +306,10 @@ end
 
 -- ## Game-side inputs -------------------------------------------------------------------------------------------
 
--- The slow inputs of P.Slow from the saved data and the game. opts: { char, range (stop posting and the craft
--- loop), settings, horizon (P.HORIZONS key), crafts (Crafting.Rows) }.
--- Stop posting = Results' rule (Results.IsStop) over Query.Items of the range, all characters. Also char's recipe
+-- The slow inputs of P.Slow from the saved data and the game. opts: { char, range (the craft loop), settings,
+-- horizon (P.HORIZONS key), crafts (Crafting.Rows) }.
+-- Stop posting = Results' stop list (Results.StopList: the last 30 days, all characters), the one the item
+-- tooltip flags. Also char's recipe
 -- filter (Crafting.Knower) and Enchanting skill (Crafting.Skill; 1 when only known able to disenchant, nil when
 -- not able).
 function P.Inputs(db, now, opts)
@@ -316,10 +317,7 @@ function P.Inputs(db, now, opts)
   local s, range = opts.settings or db.settings or {}, opts.range or "30d"
   local hours = P.Hours(opts.horizon)
   local SC = A.SellChance
-  local stop = {}
-  for _, it in ipairs(A.Query.Items(db, range, nil, now, nil)) do
-    if it.itemID and A.Results.IsStop(it) then stop[it.itemID] = true end
-  end
+  local stop = A.Results.StopList(db, now).byID
   local build = SC.Build(db, now)
   local chances = {}
   local function chanceOf(id)

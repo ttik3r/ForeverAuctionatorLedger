@@ -5,7 +5,7 @@
 -- less, under 100%, 100-110%, over 110% (PC.Band). The chance of an item's band is SellChance's model over that
 -- band's postings (SC.FromSummary: its prior lambda0, prior cap, small-sample bound and confidence); a band with
 -- no posting of the item is the prior estimate. So an item posted in one band only has the same chance there as
--- SellChance gives the item. The chance is asked for the chosen duration's hours, else SellChance's horizon.
+-- SellChance gives the item. The chance is asked for the chosen duration's hours, else SellChance's 24 h horizon.
 -- Advice (PC.Advise): price points at the market price now, one undercut step (PC.UNDERCUT) under it and, when
 -- it is another band, your best band at your own mean ratio there. Each point: chance to sell within the
 -- duration and the expected net per unit of that posting, Verdict.PostingNet = chance x (price - cut) -
@@ -43,11 +43,11 @@ function PC.Band(ratio)
 end
 
 -- Curve data of the window: { items = { [itemID] = { [band] = cell } }, units = { [itemID] = closed units },
--- lambda0, hours (SellChance's horizon), now }. cell = SellChance.Add summary plus ratioSum. ah: see SC.Each.
+-- lambda0, now }. cell = SellChance.Add summary plus ratioSum. ah: see SC.Each.
 function PC.Build(db, now, ah)
   local SC = A.SellChance
   local sb = SC.Build(db, now, ah)
-  local B = { items = {}, units = {}, now = now, lambda0 = sb.lambda0, hours = sb.hours }
+  local B = { items = {}, units = {}, now = now, lambda0 = sb.lambda0 }
   SC.Each(db, now, ah, function(p, x, id)
     local mkt, unit = num(p.mkt), num(p.unit)
     local ratio = id and mkt and mkt > 0 and unit and unit / mkt
@@ -87,12 +87,12 @@ function PC.BandChance(B, itemID, band, hours)
 end
 
 -- Curve of one item: { bands = { [1..4] = BandChance }, units (closed units with a market at post time),
--- gate (units >= PC.MIN_UNITS), hours }. opts: { db, now, hours (default SellChance's horizon), ah, build }.
+-- gate (units >= PC.MIN_UNITS), hours }. opts: { db, now, hours (default SellChance.HORIZON_HOURS), ah, build }.
 function PC.Curve(itemID, opts)
   opts = opts or {}
   local now = opts.now or time()
   local B = opts.build or PC.Cached(opts.db or A.DB.Get(), now, opts.ah)
-  local hours = opts.hours or B.hours
+  local hours = opts.hours or A.SellChance.HORIZON_HOURS
   local bands = {}
   for b = 1, #PC.BANDS do bands[b] = PC.BandChance(B, itemID, b, hours) end
   local units = B.units[itemID] or 0

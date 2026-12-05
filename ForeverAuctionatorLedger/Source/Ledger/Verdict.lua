@@ -6,7 +6,7 @@
 --   DE net     = the disenchant value (gross material prices) after the cut of the AH the mats sell on,
 --                floor(de x (1 - cut)) as DEDeals.Value; a candidate only when a character is known to disenchant
 -- Deposit: your own, learned from your newest posting of the item, else the Forever formula from the
--- vendor price. Sell chance: SellChance's (its prior estimate when you never posted the item), for its horizon.
+-- vendor price. Sell chance: SellChance's (its prior estimate when you never posted the item), for the duration.
 -- Equal nets: vendor, then AH, then DE.
 local A = AHLedger
 local V = {}

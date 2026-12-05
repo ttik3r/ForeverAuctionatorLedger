@@ -89,11 +89,11 @@ return function(A, eq, fresh, NOW)
   A.Market.ValueOf = function() return { value = 100000 } end
   local SA = A.SellAdvisor
   local v = SA.Evaluate(item, SA.Context(db, NOW, "faction"))
-  local c = A.SellChance.Chance(100, { db = db, now = NOW, hours = 2, ah = "faction" }).chance
+  local c = A.SellChance.Chance(100, { db = db, now = NOW, ah = "faction" }).chance
   GetItemInfo = saveGI
   A.Market.ValueOf = saveV
   eq(v and v.depositSource, "recorded", "uses the recorded deposit"); eq(v and v.chance, c, "uses own chance")
-  eq(v and v.margin, 95000 - math.floor(500 * (1 - c) + 0.5) - 50000, "end-to-end margin")
+  eq(v and v.margin, 95000 - math.floor(6000 * (1 - c) + 0.5) - 50000, "end-to-end margin (deposit 500 at 2 h, x12 at 24 h)")
   eq(v and v.best, "ah", "end-to-end AH wins")
   eq(SA.Evaluate({ itemID = 5, name = "x" }, SA.Context(db, NOW, "faction")), nil, "no vendor or market price, no verdict")
 end

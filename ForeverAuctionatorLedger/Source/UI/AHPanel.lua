@@ -517,17 +517,16 @@ end
 -- Price points (PriceCurve.Advise) as lines: price, sell chance (coloured by confidence), expected net per
 -- posting; the best net in green. nil below the gate, without a market price or with the setting off. One
 -- line per point, never wrapped (a line too long for the panel truncates). Chances are for the duration chosen
--- in the AH sell frame, else the sell chance horizon (SellChance); the deposit for that duration, else the item's
--- newest posting's (learned with its deposit), else 24 h.
+-- in the AH sell frame, else SellChance's 24 h horizon; the deposit is for the same duration (learned from the
+-- item's newest posting, else the formula).
 local function adviceText(db, now, item, market)
   if UI.Settings().priceAdvice == false or not market then return nil end
   local V, H = A.Verdict, A.History
   local ctx = A.SellAdvisor.Context(db, now)
   local learned = ctx.deposits[item.itemID]
-  local chosen = frameDuration()
-  local duration = chosen or (learned and learned.duration) or V.DEFAULT_DURATION
+  local duration = frameDuration() or A.SellChance.HORIZON_DURATION
   local vendor = H and H.VendorPrice and H.VendorPrice(item.itemID, item.link) or nil
-  local hours = chosen and V.DURATION_HOURS[chosen] or A.SellChance.Horizon({ db = db, now = now, ah = ctx.ah })
+  local hours = V.DURATION_HOURS[duration]
   local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours, ah = ctx.ah }),
     market = market, deposit = V.Deposit(learned, vendor, duration, ctx.ah), cut = ctx.cut })
   if not adv then return nil end

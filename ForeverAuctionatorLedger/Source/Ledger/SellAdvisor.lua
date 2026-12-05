@@ -4,9 +4,9 @@
 --   market   Market.ValueOf (home value; Auctionator through the adapter)
 --   cut      U.Cut of the AH you are at (faction when none is open)
 --   vendor   History.VendorPrice (the client's sell price, else Auctionator); none when the bag slot has hasNoValue
---   deposit  learned from your newest posting of the item (Verdict.LearnedDeposits), scaled to the AH
---            and that posting's duration, else the Forever formula for a 24 h post
---   chance   SellChance.Chance at that AH for its horizon (the item tooltip's sell chance line); its prior
+--   deposit  for a 24 h post (SellChance.HORIZON_DURATION, the post the chance is for): learned from your
+--            newest posting of the item (Verdict.LearnedDeposits) scaled to the AH and 24 h, else the formula
+--   chance   SellChance.Chance at that AH within 24 h (the item tooltip's sell chance line); its prior
 --            estimate when you never posted the item
 --   de       ItemStats.Destroy (measured disenchants, else Auctionator's value); a candidate only when
 --            a character is known to disenchant (db.canDE[char])
@@ -130,7 +130,8 @@ function SA.Evaluate(item, ctx)
   local key = (H and H.DBKeyForItem(item.link or id)) or (id and tostring(id))
   local value = key and A.Market.ValueOf(key, ctx.now, ctx.db)
   local learned = id and ctx.deposits[id]
-  local duration = learned and learned.duration or V.DEFAULT_DURATION
+  -- the deposit of the post the chance is for: SellChance's 24 h horizon
+  local duration = A.SellChance.HORIZON_DURATION
   local deposit, dsrc = V.Deposit(learned, vendor, duration, ctx.ah)
   local c = A.SellChance.Chance(id, { db = ctx.db, now = ctx.now, name = item.name, ah = ctx.ah })
   local M = A.Modules
