@@ -86,6 +86,29 @@ function P.CheckSetup()
   if P.NeedsSetup() and A.UI and A.UI.OpenSetup then A.UI.OpenSetup() end
 end
 
+-- Refill the active settings table in place from src (code holds the table), keeping the account-wide keys.
+local function fill(s, src)
+  local drop = {}
+  for k in pairs(s) do if not A.Settings.AccountWide(k) then drop[#drop + 1] = k end end
+  for _, k in ipairs(drop) do s[k] = nil end
+  for k, v in pairs(src) do if not A.Settings.AccountWide(k) then s[k] = v end end
+  A.DB.MigrateSettings(s)
+end
+
+-- The UI follows the refilled settings, as after a reset (Settings.ResetNow).
+local function reapply()
+  if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
+  else A.Mode.Notify(); A.Modules.Notify() end
+  A.Data.Changed()
+end
+
+-- Put src (a settings table, copied) into the active settings, as a switch does, without touching the profile
+-- list (Settings.UndoReset).
+function P.Refill(src)
+  fill(db().settings, stripped(src))
+  reapply()
+end
+
 function P.Switch(name)
   local target = type(name) == "string" and find(name:match("^%s*(.-)%s*$"))
   if not target then return nil, "No profile named " .. tostring(name) .. "." end
@@ -94,17 +117,22 @@ function P.Switch(name)
   local d, list = db(), stored(true)
   local s = d.settings
   list[active] = stripped(s)
-  local drop = {}
-  for k in pairs(s) do if not A.Settings.AccountWide(k) then drop[#drop + 1] = k end end
-  for _, k in ipairs(drop) do s[k] = nil end
-  for k, v in pairs(list[target]) do if not A.Settings.AccountWide(k) then s[k] = v end end
+  fill(s, list[target])
   list[target] = nil
   d.profile = target ~= P.DEFAULT and target or nil
-  A.DB.MigrateSettings(s)
-  if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
-  else A.Mode.Notify(); A.Modules.Notify() end
-  A.Data.Changed()
+  reapply()
   P.CheckSetup()
+  return true
+end
+
+-- Copy a stored profile's settings into the active one (setup's "copy the settings of"); the active profile keeps
+-- its name and the source is unchanged.
+function P.CopyFrom(name)
+  local from = type(name) == "string" and find(name:match("^%s*(.-)%s*$"))
+  if not from then return nil, "No profile named " .. tostring(name) .. "." end
+  if from == P.Active() then return nil, "That is the active profile." end
+  fill(db().settings, stripped(stored()[from]))
+  reapply()
   return true
 end
 

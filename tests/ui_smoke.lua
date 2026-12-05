@@ -351,20 +351,20 @@ do -- AHL-172: Ledger mode is accounting only; Goblinomics lists every section
     return n
   end
   check(not A.Mode.Pro(), "stats nav test starts in Ledger mode")
-  check(listed() == 17, "Ledger mode Stats lists 17 sections")
+  check(listed() == 16, "Ledger mode Stats lists 16 sections")
   for _, k in ipairs(trading) do check(not sp.rows[k]:IsShown(), "Ledger mode hides Stats " .. k) end
   A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
-  check(listed() == 22, "Goblinomics lists every Stats section")
+  check(listed() == 21, "Goblinomics lists every Stats section")
   for _, k in ipairs(trading) do check(sp.rows[k]:IsShown(), "Goblinomics shows Stats " .. k) end
   click(sp.rows.flips, "Goblinomics Stats Flips"); tickSeconds(0.2)
   check(sp.section == "flips", "Flips opens in Goblinomics")
   win:Hide()
   A.Mode.Set(false)
-  check(sp.section == "flips" and listed() == 22, "changing mode with the window closed leaves Stats alone")
+  check(sp.section == "flips" and listed() == 21, "changing mode with the window closed leaves Stats alone")
   A.UI.OpenPage("stats"); tickSeconds(0.3)
   check(sp.section == A.Stats.DEFAULT_SECTION, "Ledger mode on a hidden trading section shows the first section")
   check(A.DB.Get().settings.statsSection == "flips", "the stored Stats section is kept while the mode hides it")
-  check(listed() == 17, "Ledger mode lists 17 sections again")
+  check(listed() == 16, "Ledger mode lists 16 sections again")
   A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
   check(sp.section == "flips", "switching back to Goblinomics returns to the stored section")
   -- The trading sections below are tested in Goblinomics.
@@ -396,7 +396,7 @@ do
   check(sp.sections.timing.salesBox:IsShown() and not sp.sections.timing.rateBox:IsShown(), "timing sales mode shows the sales charts")
   click(visibleButton("Sale rate by posting time"), "timing rate switch"); tickSeconds(0.2); checkNoErrors("timing rate mode")
   check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
-  local keys = { "overview", "results", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "capital", "crafts", "blackwater", "phases" }
+  local keys = { "overview", "results", "tts", "timing", "market", "fees", "categories", "chars", "flips", "capital", "crafts", "blackwater", "phases" }
   for _, r in ipairs({ "7 days", "All time", "30 days" }) do
     click(menuEntry(openMenu(view.rangeDrop, "stats extra range menu"), r), "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do
@@ -689,13 +689,13 @@ do -- Ctrl: only this line; Shift: every line; Alt: flip the others
 end
 do
   local ind = A.Indicators.Config(A.DB.Get().settings)
-  check(ind.bb and ind.sma and ind.ema and ind.supply and not ind.ref, "indicator settings after toggling every button")
+  check(ind.bb and ind.sma and ind.ema and ind.supply and ind.ref, "indicator settings after toggling every button (all start off)")
   local spec = mv.detail.chart.spec
   check(spec.price and spec.price.lines and #spec.price.lines == 2, "SMA and EMA lines missing from the chart spec")
-  check(spec.price and spec.price.refs and #spec.price.refs == 0, "reference lines should be off")
+  check(spec.price and spec.price.refs and #spec.price.refs >= 1, "Hist / Mkt reference lines missing")
   check(spec.bars and spec.bars.mode == "supply", "supply bars missing from the chart spec")
   click(visibleButton("Hist / Mkt"), "Hist / Mkt toggle")
-  check(#mv.detail.chart.spec.price.refs >= 1, "Hist / Mkt reference lines missing")
+  check(#mv.detail.chart.spec.price.refs == 0, "reference lines should be off after the toggle")
   tickSeconds(0.3); checkNoErrors("indicator refs")
   for _, t in ipairs(A.Indicators.TOGGLES) do
     if t.key ~= "ref" then click(visibleButton(t.label), t.label .. " toggle off") end
@@ -1777,7 +1777,7 @@ end
 -- the frame's ring art and covering it, elsewhere a visible ring segment in goblin green. The frame's own art is never
 -- tinted, on or off: its ring piece (NineSlice TopLeftCorner) also holds the top and left border (AHL-190).
 local function ringLit(sw)
-  local green = A.UI.Skin.GOBLIN_GREEN
+  local green = A.UI.Skin.C.ring
   if sw.portrait then
     local ns = sw:GetParent().NineSlice
     local art = ns and ns.TopLeftCorner
@@ -2204,10 +2204,12 @@ do
   local function hasSword() for _, r in ipairs(de.rows) do if r.itemID == 15210 then return true end end return false end
   check(not hasSword(), "an unloaded item should have no row yet")
   check((dp.info:GetText() or ""):find("1 more item is loading", 1, true), "the info line should count the item still loading")
+  check((de.list.empty:GetText() or ""):find("^Loading item info %(1 left%)"), "while items load the empty text says loading, not No deals: " .. tostring(de.list.empty:GetText()))
   C_Item.GetItemInfo = realInfo
   PG.fireEvent("GET_ITEM_INFO_RECEIVED", 15210, true); tickSeconds(0.75); checkNoErrors("disenchant item arrived")
   check(hasSword(), "the disenchant list should refresh when the item arrives")
   check(visibleTexts():find("Raider Shortsword", 1, true) and not (dp.info:GetText() or ""):find("loading", 1, true), "the arrived item is not drawn")
+  check(not (de.list.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once nothing is loading")
   click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
 end
 
@@ -2272,6 +2274,20 @@ do
   check(#vd:Specs() > 0 and vd:ListName() == VD.CRAFT_LIST_NAME, "the create button should list the craft deals' materials")
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
+  do -- items the client has not loaded: the lists say loading, not "No ... deals"
+    local stubbed = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function() return nil end
+    VD.ResetCache(); A.Data.Changed(); tickSeconds(0.3)
+    click(visibleButton("Craft for vendor"), "Craft for vendor (unloaded)"); tickSeconds(0.3)
+    check((vd.craftList.empty:GetText() or ""):find("^Loading item info"), "craft for vendor: the empty text should say loading, got " .. tostring(vd.craftList.empty:GetText()))
+    click(visibleButton("Under the vendor price"), "Under the vendor price (unloaded)"); tickSeconds(0.3)
+    check((vd.list.empty:GetText() or ""):find("^Loading item info"), "vendor deals: the empty text should say loading, got " .. tostring(vd.list.empty:GetText()))
+    C_Item.GetItemInfo = stubbed
+    VD.ResetCache(); A.Data.Changed(); tickSeconds(0.3)
+    click(visibleButton("Craft for vendor"), "Craft for vendor (loaded)"); tickSeconds(0.3)
+    click(visibleButton("Under the vendor price"), "Under the vendor price (loaded)"); tickSeconds(0.3)
+    check(not (vd.list.empty:GetText() or ""):find("Loading", 1, true) and not (vd.craftList.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once items are loaded")
+  end
   C_Item.GetItemInfo = realInfo
   VD.ResetCache(); A.Data.Changed()
   click(visibleButton("Sniper"), "Sniper mode (after vendor)"); tickSeconds(0.2); checkNoErrors("sniper after vendor")
@@ -2517,7 +2533,7 @@ do
   local sp = view.pages.settings
   local t2 = visibleTexts()
   for _, d in ipairs(SE.VisibleSections()) do check(t2:find(d.label, 1, true), "settings page is missing the section " .. d.label) end
-  check(not visibleButton("Reset to defaults"), "the footer reset buttons are gone; the resets live in Look and Data & backups")
+  check(not visibleButton("Reset to defaults"), "the footer reset buttons are gone; the resets live in Data & backups")
   check(win.plaque and win.plaque.text:GetText():find("Settings", 1, true), "window title should say Settings")
   local totalChecks = 0
   for _, d in ipairs(SE.VisibleSections()) do
@@ -2698,27 +2714,98 @@ do
     check(sset.window == nil and sset.windowSize == nil, "Reset window did not clear the saved position and size")
     check(w == 960 and h == 560 + (A.UI.Skin.Metric("winTop") or 28), "Reset window did not restore the default size, got " .. w .. " x " .. h)
   end
-  -- reset to defaults (popup auto-accepts): settings go, records and candles stay
+  -- AHL-176: Reset settings (dialog, safety copy, toast, Restore), then Reset everything I made
   local ncandles = 0
   for _ in pairs(A.DB.Get().candles) do ncandles = ncandles + 1 end
   local nsales = #A.DB.Get().sales
+  A.Mode.Set(true); tickSeconds(0.2)
   SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "stats"; sset.minimap = { angle = 100 }; sset.modules = { stats = false }
-  A.Tooltip.Config().period = "30d"; A.Query.SetIgnored(sset, "Someone-Realm", true)
+  A.Tooltip.Config().period = "30d"; A.Query.SetIgnored(sset, "Someone-Realm", true); sset.goldGoal = 1234567
+  A.UI.ApplyAll(); tickSeconds(0.2)
+  local scaled = win:GetScale()
   click(sp.rows.tooltips, "settings Tooltips again")
   click(sp.rows.data, "settings Data again")
+  for _, d in ipairs(SE.VisibleSections()) do
+    if d.key ~= "data" then
+      A.UI.OpenSettings(d.key); tickSeconds(0.1)
+      check(not visibleButton("Reset settings...") and not visibleButton("Reset everything I made..."), "a reset button shows in " .. d.label)
+    end
+  end
+  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  check(visibleButton("Erase all records...") and visibleButton("Reset everything I made..."), "the Danger block lacks its buttons")
   clickReveal(sp, "Reset settings...")
-  tickSeconds(0.3); checkNoErrors("reset defaults")
-  check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil, "Reset to defaults left settings behind")
-  check(not (sset.minimap and sset.minimap.angle) and sset.modules == nil, "Reset to defaults left the minimap button or module settings")
-  check(A.Tooltip.Config().period == A.Tooltip.Defaults().period and sset.skin == "stone", "Reset to defaults left tooltip/skin behind")
-  check(not (sset.ignoredChars and next(sset.ignoredChars)), "Reset to defaults left ignored characters")
-  check(view.page == "settings" and sset.settingsSection == "data", "Reset to defaults should keep the page and section")
-  check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset to defaults did not re-apply scale and text size")
-  check(#A.DB.Get().sales == nsales, "Reset to defaults erased records")
-  check(not A.Mode.Pro() and view.gob:GetChecked() == false, "Reset to defaults should go back to Ledger mode and clear the nav switch")
+  local dlg = _G.AHLedgerResetDialog
+  tickSeconds(0.2); checkNoErrors("reset settings dialog")
+  check(dlg and dlg:IsShown(), "Reset settings... should open its dialog")
+  check(sset.scale ~= nil, "nothing is reset before the dialog's button")
+  local lines = SE.ResetLines(false)
+  local dtext = dlg and (dlg.clear:GetText() .. "\n" .. dlg.keep:GetText()) or ""
+  for _, l in ipairs(lines.clear) do check(dlg and dlg.clear:GetText():find(l, 1, true), "the dialog does not list as cleared: " .. l) end
+  for _, l in ipairs(lines.keep) do check(dlg and dlg.keep:GetText():find(l, 1, true), "the dialog does not list as kept: " .. l) end
+  check(dtext:find("Watch groups", 1, true) and dlg.intro:GetText():find("kept so you can restore them", 1, true), "the dialog names what it keeps and that your settings are kept")
+  check(dlg.keep:GetText():find("Price history and archive limits", 1, true), "the dialog should list the shared data settings as kept")
+  check(not visibleButton("Restore settings from before the reset"), "the Danger restore button shows before any reset")
+  local safetyBefore = AHLEDGER_BAK and AHLEDGER_BAK.safety
+  click(visibleButton("Reset settings"), "dialog Reset settings")
+  tickSeconds(0.3); checkNoErrors("reset settings")
+  check(not dlg:IsShown(), "the dialog closes on reset")
+  check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil, "Reset settings left settings behind")
+  check(not (sset.minimap and sset.minimap.angle) and sset.modules == nil, "Reset settings left the minimap button or module settings")
+  check(A.Tooltip.Config().period == A.Tooltip.Defaults().period and sset.skin == "stone", "Reset settings left tooltip/skin behind")
+  check(sset.ignoredChars and sset.ignoredChars["Someone-Realm"] and sset.goldGoal == 1234567, "Reset settings should keep ignored characters and the goal")
+  check(A.Mode.Pro() and view.gob:GetChecked() == true, "Reset settings should keep Goblinomics mode")
+  check(view.page == "settings" and sset.settingsSection == "data" and sset.setupDone == true, "Reset settings should keep the page, section and setup done")
+  check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset settings did not re-apply scale and text size")
+  check(#A.DB.Get().sales == nsales, "Reset settings erased records")
+  check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "a reset must leave the safety slot alone")
+  local toast = _G.AHLedgerResetToast
+  check(toast and toast:IsShown() and toast.restore:IsShown() and toast.text:GetText():find("earlier settings are kept", 1, true), "the toast should offer Restore")
+  -- the toast shows once: reopening the window does not bring it back; the Danger block keeps the way back
+  win:Hide(); tickSeconds(0.1); win:Show(); tickSeconds(0.2)
+  check(not toast:IsShown(), "the toast came back when the window reopened")
+  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  check(visibleButton("Restore settings from before the reset"), "the Danger block lacks the restore button while a copy is kept")
+  clickReveal(sp, "Restore settings from before the reset")
+  tickSeconds(0.3); checkNoErrors("danger restore")
+  check(sset.scale == 1.1 and sset.textSize == "small" and sset.defaultTab == "stats" and sset.modules and sset.modules.stats == false, "Restore did not bring the settings back")
+  check(win:GetScale() == scaled and select(2, A.UI.Skin.Fonts.base:GetFont()) ~= baseSize, "Restore did not apply the scale and text size live")
+  check(#A.DB.Get().sales == nsales, "Restore changed the records")
+  check(A.Settings.UndoInfo() == nil and not visibleButton("Restore settings from before the reset"), "the restore button should go once used")
+  check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "a restore must leave the safety slot alone")
+  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  clickReveal(sp, "Reset everything I made...")
+  tickSeconds(0.2); checkNoErrors("reset everything dialog")
+  check(dlg:IsShown() and dlg.keep:GetText():find("Profiles", 1, true) and dlg.clear:GetText():find("Gold goal", 1, true), "Reset everything lists the goal as cleared")
+  check(dlg.clear:GetText():find("First-time setup runs again", 1, true), "Reset everything should say first-time setup runs again")
+  click(visibleButton("Reset everything"), "dialog Reset everything")
+  tickSeconds(0.3); checkNoErrors("reset everything")
+  check(sset.scale == nil and not (sset.ignoredChars and next(sset.ignoredChars)) and sset.goldGoal == nil, "Reset everything left settings or what you made")
+  check(not A.Mode.Pro() and view.gob:GetChecked() == false, "Reset everything should go back to Ledger mode and clear the nav switch")
+  check(sset.setupDone == nil and view.page == "setup" and sset.settingsSection == "data", "Reset everything should open setup and keep the Settings section")
+  check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "Reset everything must leave the safety slot alone")
+  check(toast:IsShown() and toast.restore:IsShown() and toast:GetFrameStrata() == "DIALOG", "the toast offers Restore above setup after Reset everything")
   local ncandles2 = 0
   for _ in pairs(A.DB.Get().candles) do ncandles2 = ncandles2 + 1 end
-  check(ncandles2 == ncandles and ncandles > 0, "Reset to defaults erased price candles")
+  check(ncandles2 == ncandles and ncandles > 0, "the resets erased price candles")
+  -- Restore after Reset everything brings setupDone and the mode back and leaves setup for Settings
+  click(toast.restore, "toast Restore after Reset everything"); tickSeconds(0.3); checkNoErrors("restore after reset everything")
+  sset = A.DB.Get().settings
+  check(sset.setupDone == true and A.Mode.Pro() and sset.goldGoal == 1234567, "Restore after Reset everything did not bring setup done, the mode and the goal back")
+  check(view.page == "settings" and sset.settingsSection == "data" and toast:IsShown() and toast.text:GetText():find("Settings restored", 1, true),
+    "Restore after Reset everything should leave setup for Settings and say so")
+  click(toast.ok, "toast OK")
+  A.Mode.Set(false); tickSeconds(0.2)
+  -- Reset everything once more: Skip setup leaves it set up, and the cog reopens Settings on its section
+  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  clickReveal(sp, "Reset everything I made..."); tickSeconds(0.2)
+  click(visibleButton("Reset everything"), "dialog Reset everything again"); tickSeconds(0.3)
+  check(view.page == "setup", "Reset everything should open setup again")
+  click(toast.ok, "toast OK")
+  click(visibleButton("Skip setup"), "Skip setup after Reset everything"); tickSeconds(0.3)
+  sset = A.DB.Get().settings
+  check(sset.setupDone == true and view.page ~= "setup", "Skip setup after Reset everything did not close setup")
+  click(view.gear, "settings cog after setup"); tickSeconds(0.3)
+  check(view.page == "settings" and sp.section == "data", "the cog should reopen Settings on its section after setup")
   -- Data section: archive counts and the restore button
   click(sp.rows.data, "settings Data")
   tickSeconds(0.3); checkNoErrors("settings data")
@@ -2965,7 +3052,9 @@ do
   end
 
   -- the erase prompt says where the safety copy comes back
-  check(StaticPopupDialogs["AHLEDGER_ERASE_ALL"].text:find("Settings > Data & backups > Backups", 1, true), "the erase prompt should name Data & backups > Backups")
+  local erase = StaticPopupDialogs["AHLEDGER_ERASE_ALL"].text
+  check(erase:find("A safety copy is kept; restore it from Data & backups > Backups.", 1, true) and not erase:find("cannot be undone", 1, true),
+    "the erase prompt should name the safety copy and Data & backups > Backups")
 
   -- the Mail helper block is in Chat & alerts, next to the mail warning; its link lands on it and it greys with its module
   do
@@ -3057,6 +3146,25 @@ do
     check(link, "Stats > Tags with no tags should link to Characters & tags")
     if link then click(link, "tags link"); tickSeconds(0.3); check(view.page == "settings" and view.pages.settings.section == "people", "the tags link should open Characters & tags") end
     A.DB.Get().tags = tags
+    if view.page ~= "settings" then click(view.gear, "cog to Settings"); tickSeconds(0.3) end
+  end
+
+  -- the Ledger page's "No gold goal" line links to the goal control in Settings > General
+  do
+    local sset = A.DB.Get().settings
+    local goal0 = sset.goldGoal
+    sset.goldGoal = nil
+    A.UI.OpenPage("ledger"); A.Data.Changed(); tickSeconds(0.3)
+    local lp = view.pages.ledger
+    check(lp and lp.goalLink and lp.goalLink:IsVisible(), "no gold goal: the Ledger page should show a Set gold goal link")
+    check(not visibleTexts():find("/ahl goal", 1, true), "the no-goal hint should not be a slash command")
+    if lp and lp.goalLink then
+      click(lp.goalLink, "gold goal link"); tickSeconds(0.3)
+      check(view.page == "settings" and view.pages.settings.section == "general", "the gold goal link should open Settings > General")
+    end
+    sset.goldGoal = goal0
+    A.UI.OpenPage("ledger"); A.Data.Changed(); tickSeconds(0.3)
+    check(lp and lp.goalLink and not lp.goalLink:IsShown() == (goal0 ~= nil), "the link shows only while there is no goal")
     if view.page ~= "settings" then click(view.gear, "cog to Settings"); tickSeconds(0.3) end
   end
 
@@ -3187,6 +3295,11 @@ do -- the Minimap button module: off hides the only icon live, on shows it again
   check(mm and mm:IsShown(), "minimap button shown by default")
   A.Modules.Set("minimap", false); check(mm and not mm:IsShown(), "module off hides the only icon")
   A.Modules.Set("minimap", true); check(mm and mm:IsShown(), "module on shows it again")
+end
+do -- the tooltip names the AH figure Net, as the Ledger page does
+  mm:GetScript("OnEnter")(mm)
+  local t = tipText(); GameTooltip:Hide()
+  check(t:find("Today net", 1, true) and not t:find("profit", 1, true), "minimap tooltip says Net, not profit: " .. t)
 end
 check(mm and mm:IsShown(), "minimap button missing")
 if mm then click(mm, "minimap button"); check(not win:IsShown(), "minimap click should toggle the window off"); click(mm, "minimap button"); check(win:IsShown(), "minimap click should toggle the window on") end
@@ -4389,6 +4502,100 @@ do
     if view.page == "settings" then click(view.gear, "settings cog off after profiles"); tickSeconds(0.2) end
   end
 
+  -- Setup (AHL-189): opens after login on a profile not set up, takes the nav's place, applies each answer at once,
+  -- Use the usual reaches Start, Start lands on the mode's page; /ahl setup, Run setup again, Skip and closing
+  do
+    local MH, SE0 = A.MailHelper, A.UI.Settings()
+    local SP = view.pages.setup
+    check(SP ~= nil, "Setup: the page was not built")
+    local routes0 = SE0.mailRoutes and { MH.Alt(1), MH.Alt(2) } or nil
+    local function navShown()
+      if visible(view.gear) then return true end
+      for _, t in pairs(view.tabs) do if visible(t) then return true end end
+      return false
+    end
+    -- the smoke has no Journalator and no posts to import: pretend TSM is installed so the Data step shows (AHL-181)
+    local status0 = A.Settings.AddonStatus
+    A.Settings.AddonStatus = function(name, ...)
+      if name == "TradeSkillMaster" then return "installed" end
+      return status0(name, ...)
+    end
+    SE0.setupDone = nil
+    -- in combat it waits for combat to end
+    PG.inCombat = true
+    A.Events.Dispatch("PLAYER_LOGIN"); tickSeconds(4); checkNoErrors("setup at login in combat")
+    check(view.page ~= "setup", "Setup: should not open in combat")
+    PG.inCombat = false
+    A.Events.Dispatch("PLAYER_REGEN_ENABLED"); tickSeconds(0.3); checkNoErrors("setup at login")
+    check(win:IsShown() and view.page == "setup" and SP.step == "mode", "Setup: did not open after login on a profile not set up")
+    check(not navShown(), "Setup: the nav and cog should hide while setup shows")
+    check(visibleTexts():find("Welcome to Forever Auctionator Ledger", 1, true) and visibleTexts():find("Most players", 1, true), "Setup: the Mode step text is missing")
+    -- number keys only while the mouse is on the window: an action-bar key 2 leaves setup alone
+    local mx0, my0 = PG.mx, PG.my
+    local function key(k) SP.frame:GetScript("OnKeyDown")(SP.frame, k); tickSeconds(0.2) end
+    local function mouseOnWindow() local l, b, w, h = win:GetRect(); PG.mx, PG.my = l + w / 2, b + h / 2 end
+    PG.mx, PG.my = -50, -50
+    key("2")
+    check(SP.step == "mode" and not A.Mode.Pro(), "Setup: key 2 with the mouse off the window should leave the step and the mode alone")
+    PG.mx, PG.my = mx0, my0
+    click(SP.cards[2], "Setup: Goblinomics card"); tickSeconds(0.3); checkNoErrors("setup mode")
+    check(A.Mode.Pro() and view.page == "setup", "Setup: the Goblinomics card should turn Goblinomics on and stay in setup")
+    local hasAlts = #MH.Alts(A.DB.Get()) > 0
+    check((SP.step == "alts") == hasAlts, "Setup: the Alts step should show exactly when there are alts, got " .. tostring(SP.step))
+    if hasAlts then
+      local first = MH.Alts(A.DB.Get())[1]
+      check(not visibleButton("Continue") or not visibleButton("Continue"):IsEnabled(), "Setup: Continue before both rows are answered")
+      SP:Key(1); tickSeconds(0.2)
+      check(MH.Alt(1) == first, "Setup: key 1 should pick the first alt as AH alt")
+      SP:Key(math.min(#MH.Alts(A.DB.Get()), 7) + 1); tickSeconds(0.2)
+      check(MH.Alt(2) == nil, "Setup: the Not yet key should leave the disenchanter empty")
+      check(visibleTexts():find("Settings > Mail helper changes it.", 1, true), "Setup: the mail helper line is missing")
+      click(visibleButton("Continue"), "Setup: Continue after Alts"); tickSeconds(0.3)
+    end
+    check(SP.step == "addons" and visibleTexts():find("Auctionator", 1, true) and visibleTexts():find("Add-ons installed later", 1, true), "Setup: the Add-ons step is missing")
+    click(visibleButton("Continue"), "Setup: Continue after Add-ons"); tickSeconds(0.3); checkNoErrors("setup data")
+    check(SP.step == "data" and visibleTexts():find("Past records", 1, true) and visibleButton("Paste CSV..."), "Setup: the Data step is missing")
+    for _, t in ipairs(SP.dataTiles) do -- no import in the smoke: switch every lit tile off
+      if t.fill:IsShown() then click(t, "Setup: switch an import off"); tickSeconds(0.2) end
+    end
+    check(not SP.dataTiles[1].fill:IsShown() and not SP.dataTiles[2].fill:IsShown(), "Setup: the import tiles did not switch off")
+    A.Settings.AddonStatus = status0
+    click(visibleButton("Back"), "Setup: Back"); tickSeconds(0.2)
+    check(SP.step == "addons", "Setup: Back should go to the Add-ons step")
+    click(visibleButton("Use the usual for the rest"), "Setup: Use the usual"); tickSeconds(0.3); checkNoErrors("setup start")
+    check(SP.step == "start" and visibleTexts():find("You're set", 1, true) and visibleTexts():find("Goblinomics", 1, true), "Setup: Use the usual should reach Start")
+    check(A.Mode.Pro(), "Setup: Use the usual should keep the picked mode")
+    click(visibleButton("Open Plan"), "Setup: Open Plan"); tickSeconds(0.5); checkNoErrors("setup finish")
+    check(SE0.setupDone == true and view.page ~= "setup" and navShown(), "Setup: Start should set the profile up and bring the nav back, got " .. tostring(view.page))
+    -- /ahl setup opens it again on Mode; Skip sets up and leaves
+    SE0.setupDone = nil
+    A.SlashHandler("setup"); tickSeconds(0.3)
+    check(view.page == "setup" and SP.step == "mode", "Setup: /ahl setup did not reopen it on Mode")
+    check(SP.step == "mode" and not visibleTexts():find("Data", 1, true), "Setup: with nothing to import the Data stop should be left out")
+    mouseOnWindow(); key("1")
+    check(SP.step ~= "mode" and not A.Mode.Pro(), "Setup: key 1 with the mouse on the window should pick Ledger and go on")
+    PG.mx, PG.my = mx0, my0
+    click(visibleButton("Use the usual for the rest"), "Setup: Use the usual without a source"); tickSeconds(0.3)
+    check(SP.step == "start" and not visibleTexts():find("IMPORTS", 1, true) and not visibleTexts():find("Imports", 1, true), "Setup: with nothing to import Start should have no Imports row")
+    click(visibleButton("Skip setup"), "Setup: Skip"); tickSeconds(0.3)
+    check(SE0.setupDone == true and view.page ~= "setup" and navShown(), "Setup: Skip should set up and leave")
+    -- closing the window counts as Skip
+    A.UI.OpenSetup(); tickSeconds(0.2)
+    SE0.setupDone = nil
+    win:Hide(); tickSeconds(0.2)
+    check(SE0.setupDone == true, "Setup: closing the window should count as Skip")
+    win:Show(); tickSeconds(0.3)
+    check(view.page ~= "setup" and navShown(), "Setup: the window should reopen on its page after a skip")
+    -- Settings > General > Profiles: Run setup again
+    A.Mode.Set(false); tickSeconds(0.2)
+    A.UI.OpenSettings("profiles"); tickSeconds(0.3)
+    click(visibleButton("Run setup again"), "Profiles: Run setup again"); tickSeconds(0.3)
+    check(view.page == "setup" and SP.step == "mode", "Setup: Run setup again did not open it")
+    click(visibleButton("Skip setup"), "Setup: Skip again"); tickSeconds(0.3)
+    MH.SetAlt(1, routes0 and routes0[1] or ""); MH.SetAlt(2, routes0 and routes0[2] or "")
+    A.Mode.Set(false); tickSeconds(0.2); checkNoErrors("setup")
+  end
+
   -- the nav fits at 820x470 with large text, both skins, with the switch in place
   do
     Sk.ApplyTextSize(3)
@@ -4422,6 +4629,11 @@ do
         end
         check(view.gob:GetChecked() == pro, "nav switch state " .. where)
         check(not view.gob.tex:IsDesaturated() and ringLit(view.gob) == pro, "goblin ring " .. where .. ": lit only while Goblinomics is on, the goblin always in colour")
+        if skin == "terminal" then
+          local C = Sk.C
+          check(C.ring[1] == C.gold[1] and C.ring[2] == C.gold[2] and C.ring[3] == C.gold[3],
+            "terminal: the lit goblin ring is the cyan of the selected tab's underline, not goblin green")
+        end
       end
     end
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24)
@@ -5868,7 +6080,8 @@ do
     local pl = panel:GetRect()
     check(pl >= ml + mw and pl - (ml + mw) <= 8, "Mail helper is not beside the mail frame")
     local first = panel.lines[1]
-    check(first:GetText():find("Pick an alt for", 1, true), "Mail helper line without an alt: " .. first:GetText())
+    check(math.abs(panel:GetWidth() - 180) < 0.5, "Mail helper is not 180 wide: " .. panel:GetWidth())
+    check(first:GetText():find("Pick", 1, true), "Mail helper line without an alt: " .. first:GetText())
     local skin = U_.Skin.theme.name
     for _, name in ipairs({ "blizzard", "terminal", "stone" }) do
       U_.Skin.SetTheme(name)
@@ -5879,7 +6092,15 @@ do
     end
     U_.Skin.SetTheme(skin)
     MH.SetAlt(1, "Goldbank"); U_.RefreshMailHelper()
-    check(first:GetText():find("Goldbank", 1, true), "Mail helper line does not name the alt")
+    check(first:GetText():find("Send", 1, true) and not first:GetText():find("Goldbank", 1, true), "Mail helper button is not the short label: " .. first:GetText())
+    for _, line in ipairs(panel.lines) do
+      local fs = line:GetFontString()
+      check(fs:GetLeft() >= line:GetLeft() and fs:GetRight() <= line:GetRight(), "Mail helper label overflows its button: " .. line:GetText())
+      check(math.abs((fs:GetLeft() - line:GetLeft()) - (line:GetRight() - fs:GetRight())) < 0.5, "Mail helper label is not centred: " .. line:GetText())
+    end
+    PG.fire(first, "OnEnter")
+    check(tipText():find("to Goldbank", 1, true), "Mail helper tooltip does not name the alt")
+    GameTooltip:Hide()
     -- dragged away: the spot is saved and comes back the next time
     panel:ClearAllPoints(); panel:SetPoint("CENTER", UIParent, "CENTER", 120, 40)
     panel:GetScript("OnDragStop")(panel)
@@ -5953,6 +6174,8 @@ do
   check(f.counts:GetText():find("COD") and not f.counts:GetText():find("COD paid"), "mail toast: closed line says COD")
   inside(f.counts, f, "mail toast: collapsed counts")
   local closedH = f:GetHeight()
+  check(closedH <= 40, "mail toast: the collapsed strip is taller than one line needs: " .. closedH)
+  check(f.counts:GetRight() <= f.chev:GetLeft() + 0.5, "mail toast: counts run under the arrow")
   PG.clickFrame(f); tickSeconds(0.5)
   check(f.open, "mail toast: a click opens the card")
   check(f:GetWidth() <= 320, "mail toast: opening widens the panel past 320 units at default text size")

@@ -1,5 +1,5 @@
--- Mail helper panel (AHL-187): a small frame beside the mailbox's Send Mail tab with one line per route ("Send 14
--- Auction items to Goldbank"; Ledger/MailHelper.lua). A click fills the mail: To: and up to 12 of the route's items;
+-- Mail helper panel (AHL-187): a small frame beside the mailbox's Send Mail tab with one button per route ("Send 14
+-- Auction"; the tooltip has the full line and the items; Ledger/MailHelper.lua). A click fills the mail: To: and up to 12 of the route's items;
 -- the player presses Send, then clicks the line again for the rest. Shown only while the mailbox is open on its
 -- Send Mail tab (MH.SendOpen) and the Mail helper module is on; its X hides it until the mailbox is opened again.
 -- Drag it anywhere: the spot is saved (settings.mailPanel), Settings > Chat & alerts > Mail helper puts it back beside the mail
@@ -8,7 +8,7 @@ local A = AHLedger
 local UI = A.UI
 local MH = A.MailHelper
 
-local W, LINE_H, LINE_GAP, TOP = 300, 24, 4, 26
+local W, LINE_H, LINE_GAP, TOP = 180, 24, 4, 26
 local panel, failed, hooked
 local dismissed = false
 local scan
@@ -41,7 +41,7 @@ local function lineEnter(self)
   local i = self.route
   local r = scan.routes[i]
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText((scan.source and MH.Word(i) or MH.ROUTES[i].label) .. " items")
+  GameTooltip:SetText((MH.Line(i, scan)), 1, 0.82, 0, 1, true)
   for k, e in ipairs(r.items) do
     if k > 12 then GameTooltip:AddLine(string.format("+%d more", #r.items - 12), 0.7, 0.7, 0.7); break end
     GameTooltip:AddLine((e.link or ("item " .. e.itemID)) .. (e.count > 1 and (" x" .. e.count) or ""), 1, 1, 1)
@@ -71,7 +71,7 @@ local function build()
 
   local cog = CreateFrame("Button", nil, f)
   cog:SetSize(14, 14)
-  cog:SetPoint("TOPRIGHT", f, "TOPRIGHT", f.CloseButton and -26 or -6, -5)
+  cog:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -5) -- the title fills the middle of the narrow bar
   cog.icon = cog:CreateTexture(nil, "ARTWORK")
   cog.icon:SetAllPoints()
   cog.icon:SetTexture(UI.COG)
@@ -96,6 +96,13 @@ local function build()
     b:SetNormalFontObject(UI.Skin.Fonts.normal)
     b:SetHighlightFontObject(UI.Skin.Fonts.base)
     b:SetDisabledFontObject(UI.Skin.Fonts.disable)
+    b:SetText(" ")
+    -- the label spans the button less its caps, centred, on one line: a longer one ends in "..."
+    local fs = b:GetFontString()
+    fs:ClearAllPoints()
+    fs:SetPoint("LEFT", b, "LEFT", 8, 0); fs:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+    fs:SetJustifyH("CENTER")
+    fs:SetWordWrap(false)
     b:SetScript("OnClick", function(self)
       if self.action == "alt" then return openSettings() end
       if self.action ~= "fill" then return end
@@ -116,7 +123,7 @@ function UI.RefreshMailHelper()
   if not (panel and panel:IsShown()) then return end
   scan = MH.Scan()
   for i, b in ipairs(panel.lines) do
-    local text, action = MH.Line(i, scan)
+    local text, action = MH.Label(i, scan), select(2, MH.Line(i, scan))
     b.action = action
     b:SetText(text)
     b:SetEnabled(action ~= nil)

@@ -415,7 +415,7 @@ function UI.ResetWindow()
   UI.ApplyWindow()
 end
 
--- Window scale, size and position from the settings (after Reset to defaults or a profile switch). The scale comes
+-- Window scale, size and position from the settings (after a reset, a restore or a profile switch). The scale comes
 -- first: the saved position is in the window's own scale.
 function UI.ApplyWindow()
   if not window then return end
