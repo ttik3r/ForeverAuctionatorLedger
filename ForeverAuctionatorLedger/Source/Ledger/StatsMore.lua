@@ -20,16 +20,16 @@
 --   { hours = 24 buckets (index = hour + 1), weekdays = 7 buckets (Mon = 1), bestHour,
 --     bestWeekday (a bucket or nil), minPosts, unattributedSales }
 --   bucket: { index, label, posts, units, soldQty, soldCount, expiredQty, cancelledQty,
---     resolved (units that sold or failed), saleRate, qualifies }. Posts are postings made in that
+--     resolved (units that sold or expired), saleRate (Rate.SaleRate), qualifies }. Posts are postings made in that
 --   hour / weekday in the range; their sales and failures are counted wherever they happened.
 --   Best = highest saleRate among buckets with posts >= minPosts and resolved units.
 -- SM.VsMarket(db, range, char, now, extra, valueAt) ->
 --   { buckets = { below (<90%), near (90-110%), above (>110%) } each { key, label, sales, qty,
 --     gross, avgRatio, timed, avgTimeToSell, soldQty, failedQty, saleRate },
 --     priced, unpriced, coverage, failedPriced, failedUnpriced }
---   Sales are bucketed by unit price / valueAt(itemID, sale time). Expired and cancelled units
---   are bucketed by their posting's unit price / valueAt(itemID, failure time), so saleRate =
---   soldQty / (soldQty + failedQty) of a bucket.
+--   Sales are bucketed by unit price / valueAt(itemID, sale time). Expired units (a cancel is no
+--   failure) are bucketed by their posting's unit price / valueAt(itemID, failure time), so saleRate =
+--   Rate.SaleRate(soldQty, failedQty) of a bucket.
 --   valueAt(itemID, t) -> copper or nil. Default: own recorded candle close of that day
 --   (db.candles), when Market.DayOf exists and the candle is there.
 -- SM.Fees(db, range, char, now, extra) ->
@@ -177,8 +177,8 @@ end
 
 local function finishBuckets(list)
   for _, b in ipairs(list) do
-    b.resolved = b.soldQty + b.expiredQty + b.cancelledQty
-    b.saleRate = ratio(b.soldQty, b.resolved)
+    b.resolved = b.soldQty + b.expiredQty
+    b.saleRate = A.Rate.SaleRate(b.soldQty, b.expiredQty)
     b.qualifies = b.posts >= SM.MIN_POSTS and b.resolved > 0
   end
 end
@@ -292,21 +292,23 @@ function SM.VsMarket(db, range, char, now, extra, valueAt)
     end
   end
   for _, f in ipairs(S.fails) do
-    local p = A.Archive.PostingByID(S.db, f.postingId)
-    local id = f.itemID or (p and p.itemID) or A.Util.ItemIDFromLink(f.link)
-    local v = (p and (p.unit or 0) > 0) and value(id, f.t) or nil
-    if v then
-      local b = B[bucketKey(p.unit / v)]
-      b.failedQty = b.failedQty + (f.qty or 0)
-      R.failedPriced = R.failedPriced + 1
-    else
-      R.failedUnpriced = R.failedUnpriced + 1
+    if f.kind ~= "cancelled" then -- a cancel is no failure
+      local p = A.Archive.PostingByID(S.db, f.postingId)
+      local id = f.itemID or (p and p.itemID) or A.Util.ItemIDFromLink(f.link)
+      local v = (p and (p.unit or 0) > 0) and value(id, f.t) or nil
+      if v then
+        local b = B[bucketKey(p.unit / v)]
+        b.failedQty = b.failedQty + (f.qty or 0)
+        R.failedPriced = R.failedPriced + 1
+      else
+        R.failedUnpriced = R.failedUnpriced + 1
+      end
     end
   end
   for _, b in ipairs(B) do
     b.avgRatio = b.sales > 0 and b.ratioSum / b.sales or nil
     b.avgTimeToSell = mean(b.timeSum, b.timed)
-    b.saleRate = ratio(b.soldQty, b.soldQty + b.failedQty)
+    b.saleRate = A.Rate.SaleRate(b.soldQty, b.failedQty)
     b.ratioSum, b.timeSum = nil, nil
   end
   R.coverage = ratio(R.priced, R.priced + R.unpriced)
@@ -417,9 +419,9 @@ function SM.Categories(db, range, char, now, extra, classOf)
     total = total + it.gross
   end
   for _, c in ipairs(classes) do
-    c.saleRate = ratio(c.soldQty, c.soldQty + c.expiredQty + c.cancelledQty)
+    c.saleRate = A.Rate.SaleRate(c.soldQty, c.expiredQty)
     for _, sc in ipairs(c.subs) do
-      sc.saleRate = ratio(sc.soldQty, sc.soldQty + sc.expiredQty + sc.cancelledQty)
+      sc.saleRate = A.Rate.SaleRate(sc.soldQty, sc.expiredQty)
     end
     table.sort(c.subs, byGrossDesc)
     c.subByKey = nil
@@ -569,8 +571,8 @@ end
 --     duration), items = { { name, link, itemID, total, byDuration = { [code] = same fields } } most units
 --     first, n rows (default SM.TOP_ITEMS) }, count (items seen) }
 --   Units, not records. expired = expiries with a known outcome, lost = postings that never resolved
---   (expiry records with lost = true), cancelled = pulled back by you. sellThrough = sold / (sold +
---   expired + lost); cancelled units do not count against it. nil when nothing resolved.
+--   (expiry records with lost = true), cancelled = pulled back by you. sellThrough =
+--   Rate.SaleRate(sold, expired + lost); cancelled units do not count against it. nil when nothing resolved.
 SM.TOP_ITEMS = 8
 SM.DURATIONS = { { code = 1, hours = 2, label = "2 hours" }, { code = 2, hours = 8, label = "8 hours" },
   { code = 3, hours = 24, label = "24 hours" } }
@@ -578,7 +580,7 @@ SM.DURATIONS = { { code = 1, hours = 2, label = "2 hours" }, { code = 2, hours =
 local function newDur() return { sold = 0, expired = 0, cancelled = 0, lost = 0 } end
 local function finishDur(d)
   d.resolved = d.sold + d.expired + d.lost
-  d.sellThrough = ratio(d.sold, d.resolved)
+  d.sellThrough = A.Rate.SaleRate(d.sold, d.expired + d.lost)
 end
 
 function SM.ByDuration(db, range, char, now, extra, n)

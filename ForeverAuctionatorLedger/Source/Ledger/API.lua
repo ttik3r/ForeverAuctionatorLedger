@@ -40,8 +40,8 @@ function V1.GetVersion() return 1 end
 -- Per-item numbers over a period ("1d" | "7d" | "30d" | "90d" | "all", default "all"), or nil.
 -- Fields (nil when unknown): soldQty, gross, cut, avgSell, minSell, maxSell, expired, cancelled,
 -- depositLost, saleRate (0..1), boughtQty, spent, avgBuy, lastSoldT, lastSoldUnit, lastBoughtT,
--- lastBoughtUnit, sellChance (exposure model, 0..1), confidence ("low confidence"/"stale"), sellThrough, lostDepositRate,
--- stopPosting (reason text), cost, costSource ("override"|"purchases"|"crafted"|"mastercraft"), profitPerUnit, profitPct.
+-- lastBoughtUnit, sellChance (SellChance, 0..1, within sellChanceHours), sellChanceHours, confidence ("low confidence"/
+-- "stale"), sellThrough, lostDepositRate, stopPosting (reason text, the last 30 days whatever the period), cost, costSource ("override"|"purchases"|"crafted"|"mastercraft"), profitPerUnit, profitPct.
 function V1.GetItemStats(item, p)
   return call(item, p, function(db, it, per)
     local S = stats(db, it, per)
@@ -51,12 +51,13 @@ function V1.GetItemStats(item, p)
       saleRate = S.rate, boughtQty = S.boughtQty, spent = S.spent, avgBuy = S.avgBuy,
       lastSoldT = S.lastSoldT, lastSoldUnit = S.lastSoldUnit, lastBoughtT = S.lastBoughtT,
       lastBoughtUnit = S.lastBoughtUnit, cost = S.cost, costSource = S.costSource,
-      profitPerUnit = S.profitPerUnit, profitPct = S.profitPct, sellChance = S.sellChance, confidence = S.confidence,
+      profitPerUnit = S.profitPerUnit, profitPct = S.profitPct, sellChance = S.sellChance,
+      sellChanceHours = S.exposure.horizon, confidence = S.confidence,
       sellThrough = S.sellThrough, lostDepositRate = S.lostDepositRate, stopPosting = S.stop }
   end)
 end
 
--- Units sold / (sold + expired + cancelled) as 0..1, or nil without any postings outcome.
+-- Units sold / (sold + expired) as 0..1 (a cancel is no failure), or nil without a sale or expiry.
 function V1.GetSaleRate(item, p)
   return call(item, p, function(db, it, per) return stats(db, it, per).rate end)
 end
@@ -93,7 +94,8 @@ end
 
 -- Post price hint from the last 90 days of your own postings: { price (median unit sell price),
 -- low, high, n (sales used), hours (median time to sell or nil), atOrBelow = { rate, units },
--- above = { rate, units } }, or nil without sales.
+-- above = { rate, units } (rate = units sold / (sold + expired)), chance (sell chance within horizon hours),
+-- horizon, confidence }, or nil without sales.
 function V1.GetPostHint(item)
   return call(item, "all", function(db, it) return IS.Hint(db, it, time()) end)
 end

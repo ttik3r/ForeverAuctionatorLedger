@@ -10,23 +10,21 @@ return function(A, eq, fresh, NOW)
   eq(V.FormulaDeposit(3, 1), 1, "deposit minimum 1c")
   eq(V.FormulaDeposit(0, 1), nil, "no vendor price, no deposit")
 
-  -- ## Compute: market 100000, cut 5%, vendor 90000, formula deposit 24h = 54000, prior chance 0.5
-  local r = V.Compute({ market = 100000, vendor = 90000 })
-  eq(r.chanceSource, "prior", "prior chance"); eq(r.depositSource, "formula", "formula deposit")
+  -- ## Compute: market 100000, cut 5%, vendor 90000, formula deposit 24h = 54000, chance 0.5
+  local r = V.Compute({ chance = 0.5, market = 100000, vendor = 90000 })
+  eq(r.depositSource, "formula", "formula deposit")
   eq(r.deposit, 54000, "deposit 54000"); eq(r.lossExpected, 27000, "expected loss")
   eq(r.options.ah.net, 95000 - 27000, "ah net"); eq(r.margin, 90000 - 68000, "margin"); eq(r.best, "vendor", "vendor wins")
   eq(r.runner, "ah", "AH runner-up")
 
-  -- own chance (SellChance) and a recorded deposit win over the prior and the formula
+  -- a recorded deposit wins over the formula
   r = V.Compute({ market = 100000, vendor = 50000, deposit = 1000, chance = 0.9 })
-  eq(r.chanceSource, "own", "own chance"); eq(r.depositSource, "recorded", "recorded deposit")
+  eq(r.depositSource, "recorded", "recorded deposit")
   eq(math.abs(r.lossExpected - 100) < 1e-6, true, "loss 1000 x 0.1"); eq(r.margin, 44900, "margin AH wins"); eq(r.best, "ah", "AH wins")
-  r = V.Compute({ market = 100000, vendor = 50000, deposit = 1000 })
-  eq(r.chanceSource, "prior", "no own chance uses the prior")
   eq(V.Compute({ market = 100000, vendor = 50000, deposit = 0, chance = 1 }).lossExpected, 0, "zero deposit")
   eq(V.Compute({ market = 100000, vendor = 50000, cut = 0.15, deposit = 0, chance = 1 }).options.ah.net, 85000, "custom cut")
-  eq(T.VerdictText(V.Compute({ market = nil, vendor = 5 })), nil, "no market: nothing to compare, no line")
-  eq(T.VerdictText(V.Compute({ market = 5 })), nil, "no vendor: nothing to compare, no line")
+  eq(T.VerdictText(V.Compute({ chance = 0.5, market = nil, vendor = 5 })), nil, "no market: nothing to compare, no line")
+  eq(T.VerdictText(V.Compute({ chance = 0.5, market = 5 })), nil, "no vendor: nothing to compare, no line")
 
   -- ## Text
   local up = T.VerdictText({ best = "ah", runner = "vendor", margin = 1200 })
@@ -94,7 +92,7 @@ return function(A, eq, fresh, NOW)
   local c = A.SellChance.Chance(100, { db = db, now = NOW, hours = 2, ah = "faction" }).chance
   GetItemInfo = saveGI
   A.Market.ValueOf = saveV
-  eq(v and v.depositSource, "recorded", "uses the recorded deposit"); eq(v and v.chanceSource, "own", "uses own chance")
+  eq(v and v.depositSource, "recorded", "uses the recorded deposit"); eq(v and v.chance, c, "uses own chance")
   eq(v and v.margin, 95000 - math.floor(500 * (1 - c) + 0.5) - 50000, "end-to-end margin")
   eq(v and v.best, "ah", "end-to-end AH wins")
   eq(SA.Evaluate({ itemID = 5, name = "x" }, SA.Context(db, NOW, "faction")), nil, "no vendor or market price, no verdict")

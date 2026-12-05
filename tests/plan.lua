@@ -38,7 +38,7 @@ return function(A, eq, fresh, NOW)
   near(buys[1].cut + buys[1].profit + buys[1].cost, buys[1].sale, "sale = cost + profit + cut")
   eq(math.abs(buys[1].cut / buys[1].sale - 0.05) < 0.002, true, "cut is 5% of the sale (rounded to copper)")
   local never = P.FromBuys({ { itemID = 205, unitPrice = 100, qty = 1, score = 30, estProfitUnit = 60, chance = 0.98, confidence = "inferred" } }, ctx)
-  eq(never[1].chance, A.Verdict.PRIOR, "a hit on an item never posted: the prior, as every other plan row")
+  eq(never[1].chance, 0.98, "a hit on an item never posted: the buy list's chance (SellChance's prior estimate)")
   local capped = P.FromBuys({ { itemID = 206, unitPrice = 100, qty = 5, units = 0, commodity = true, score = 30, estProfitUnit = 60,
     chance = 0.5, confidence = "high", capped = true } }, ctx)
   eq(#capped, 0, "a buy the stock cap gave no units is not funded")
@@ -88,7 +88,7 @@ return function(A, eq, fresh, NOW)
       mats = { { id = 10, chance = 1, qty = 1, price = 500 } } },
   }
   local dctx = { skill = 27, cut = 0.05, hours = 48,
-    chanceOf = function(id) return { chance = id == 10 and 0.8 or 0.4, confidence = "high" } end }
+    chanceOf = function(id) return { chance = id == 10 and 0.8 or id and 0.4 or 0.3, confidence = "high" } end }
   local des = P.FromDE(deRows, dctx)
   eq(#des, 2, "over the skill, no profit and stale prices left out")
   eq(des[1].itemID, 601, "ilvl 23 within skill 27"); eq(des[1].kind, "de", "disenchant kind")
@@ -100,7 +100,7 @@ return function(A, eq, fresh, NOW)
   local many = {}
   for i = 1, P.DE_LIMIT + 5 do many[i] = { key = "m" .. i, itemID = 700 + i, ilvl = 5, price = 100, de = 500, profit = 400, mats = {} } end
   eq(#P.FromDE(many, dctx), P.DE_LIMIT, "at most DE_LIMIT disenchants")
-  eq(P.FromDE(many, dctx)[1].chance, A.Verdict.PRIOR, "no priced materials: the prior")
+  eq(P.FromDE(many, dctx)[1].chance, 0.3, "no priced materials: the prior estimate (chanceOf(nil))")
   local fin = P.Finish({ actions = {} }, { buys = { { itemID = 601, unitPrice = 300, qty = 1, score = 30, estProfitUnit = 988,
     chance = 0.5, confidence = "high" } }, de = deRows, deSkill = 27, chanceOf = dctx.chanceOf, hours = 48, cut = 0.05, gold = 100000, slots = 10 })
   local of601 = {}
@@ -169,13 +169,17 @@ return function(A, eq, fresh, NOW)
     return P.Refresh(db, NOW, { char = char, settings = db.settings, range = "30d", gold = 5000000,
       crafts = function() return { { recipeID = 9, itemID = 301, itemName = "Short", cost = 100, profit = 80, canCraft = 0 } } end, buys = function() return {} end })
   end
-  -- item 301 was posted once and expired, so its chance is its own (a never posted item takes the flat prior)
+  -- item 301 was posted once and expired, so its chance is its own (a never posted item takes SellChance's prior)
   local pid = A.DB.NextId()
   db.postings[pid] = { id = pid, t = NOW - 2 * DAY, itemID = 301, itemName = "Short", qty = 1, unit = 100, duration = 3,
     state = "expired", char = char, house = "R-A" }
   A.Data.Changed()
-  eq(P.Inputs(db, NOW, { char = char }).chanceOf(999).chance, A.Verdict.PRIOR, "never posted: Verdict.PRIOR")
-  eq(P.Inputs(db, NOW, { char = char, horizon = "week" }).chanceOf(999).chance, A.Verdict.PRIOR, "whatever the horizon")
+  local SC = A.SellChance
+  eq(P.Inputs(db, NOW, { char = char }).chanceOf(999).chance, SC.Chance(nil, { db = db, now = NOW, hours = 48 }).chance,
+    "never posted: SellChance's prior estimate at the horizon")
+  eq(P.Inputs(db, NOW, { char = char }).chanceOf(999).confidence, "inferred", "and says so")
+  eq(P.Inputs(db, NOW, { char = char, horizon = "week" }).chanceOf(999).chance > P.Inputs(db, NOW, { char = char }).chanceOf(999).chance,
+    true, "a week gives the prior estimate more time")
   local q = plan({ planHorizon = nil })
   local quickChance = q.actions[1].chance
   local wk = plan({ planHorizon = "week" })

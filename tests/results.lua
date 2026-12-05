@@ -60,7 +60,7 @@ return function(A, eq, fresh, NOW)
   eq(R.stop.rows[1].itemID, 102, "most gold lost first")
   eq(R.stop.rows[2].itemID, 101, "then the next")
   eq(R.stop.rows[1].lost, 900, "lost = deposits lost")
-  eq(R.stop.rows[1].weekly, 900, "a 7 day range: weekly = lost")
+  eq(R.stop.rows[1].weekly, math.floor(900 / 30 * 7 + 0.5), "weekly = the 30-day loss scaled to a week")
   eq(R.stop.lost, 1400, "total lost")
   eq(R.stop.rows[1].action, "stop", "no better option: stop")
   eq(R.drains.expired, 1400, "drain: deposits lost on expiry")
@@ -68,7 +68,8 @@ return function(A, eq, fresh, NOW)
   eq(R.drains.fees, 400, "drain: cancel fees")
   eq(R.drains.total, 1850, "drain total")
   local R2 = compute({ start = NOW - 14 * DAY, stop = NOW })
-  eq(R2.stop.rows[1].weekly, 450, "a 14 day range halves the weekly loss")
+  eq(R2.stop.rows[1].weekly, R.stop.rows[1].weekly, "the stop list covers the last 30 days whatever the range")
+  eq(R2.stop.rows[1].lost, 900, "and its loss")
 
   -- A high lost-deposit rate lists an item the stop flag misses; the cancel fee counts as lost.
   reset()
@@ -200,11 +201,12 @@ return function(A, eq, fresh, NOW)
   eq(RS.ImpactText(R.changes[1]), A.Util.CoinsShort(700), "stock impact has no per-week")
 
   -- Changes across kinds: a weekly loss outranks smaller aged stock.
-  for _ = 1, 5 do expire(post(120, { deposit = 300 })) end
+  for _ = 1, 5 do expire(post(120, { deposit = 1000 })) end
   R = compute(WEEK, { valueOf = function(i) return values[i] end })
-  eq(R.changes[1].kind, "stop", "1500 lost per week first"); eq(R.changes[1].impact, 1500, "weekly impact")
+  local wk = math.floor(5000 / 30 * 7 + 0.5)
+  eq(R.changes[1].kind, "stop", "1167 lost per week first"); eq(R.changes[1].impact, wk, "weekly impact")
   eq(R.changes[1].perWeek, true, "weekly change")
-  eq(RS.ImpactText(R.changes[1]), A.Util.CoinsShort(1500) .. "/week", "weekly impact text")
+  eq(RS.ImpactText(R.changes[1]), A.Util.CoinsShort(wk) .. "/week", "weekly impact text")
   eq(R.changes[2].impact, 700, "then the aged stock")
 
   -- Flip lots no longer held (crafted into products, used, vendored, destroyed) are no aged stock: open lots

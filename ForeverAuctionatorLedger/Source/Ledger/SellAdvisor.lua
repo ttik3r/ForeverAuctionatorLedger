@@ -6,7 +6,8 @@
 --   vendor   History.VendorPrice (the client's sell price, else Auctionator); none when the bag slot has hasNoValue
 --   deposit  learned from your newest posting of the item (Verdict.LearnedDeposits), scaled to the AH
 --            and that posting's duration, else the Forever formula for a 24 h post
---   chance   SellChance.Chance for that duration at that AH; the prior when you never posted the item
+--   chance   SellChance.Chance at that AH for its horizon (the item tooltip's sell chance line); its prior
+--            estimate when you never posted the item
 --   de       ItemStats.Destroy (measured disenchants, else Auctionator's value); a candidate only when
 --            a character is known to disenchant (db.canDE[char])
 -- Soulbound, quest and openable items (lockboxes, junkboxes, clams) are skipped. The bag list is
@@ -131,16 +132,13 @@ function SA.Evaluate(item, ctx)
   local learned = id and ctx.deposits[id]
   local duration = learned and learned.duration or V.DEFAULT_DURATION
   local deposit, dsrc = V.Deposit(learned, vendor, duration, ctx.ah)
-  local chance
-  if A.SellChance and id then
-    local c = A.SellChance.Chance(id, { db = ctx.db, now = ctx.now, hours = V.DURATION_HOURS[duration], ah = ctx.ah })
-    if c.confidence ~= "inferred" then chance = c.chance end
-  end
+  local c = A.SellChance.Chance(id, { db = ctx.db, now = ctx.now, name = item.name, ah = ctx.ah })
   local M = A.Modules
   -- the Vendor and Disenchant ways are those modules' work: with one off, the item is not priced that way
   local d = M.On("disenchant") and A.ItemStats.Destroy({ itemID = id, link = item.link, name = item.name }, ctx.now) or nil
   local r = V.Compute({ market = value and value.value, vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = ctx.canDE,
-    deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = chance, cut = ctx.cut })
+    deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = c.chance,
+    confidence = c.confidence, hours = c.horizon, cut = ctx.cut })
   if r then
     r.canDE, r.duration = ctx.canDE, duration
     if value and H and H.IsExact(item.link or id) == false then r.inexact = true end

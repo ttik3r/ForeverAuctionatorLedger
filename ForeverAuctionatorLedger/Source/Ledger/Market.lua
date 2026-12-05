@@ -251,7 +251,7 @@ end
 
 -- Footer numbers for an item (records already filtered by item and range).
 function M.ItemStats(recs)
-  local S = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, boughtQty = 0, spent = 0, lostQty = 0 }
+  local S = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, boughtQty = 0, spent = 0, lostQty = 0, expiredQty = 0 }
   local last
   for _, r in ipairs(recs.sales) do
     S.soldQty = S.soldQty + (r.qty or 0); S.gross = S.gross + (r.gross or 0); S.cut = S.cut + (r.cut or 0)
@@ -262,11 +262,11 @@ function M.ItemStats(recs)
   end
   for _, r in ipairs(recs.failures) do
     S.lostQty = S.lostQty + (r.qty or 0); S.depositLost = S.depositLost + (r.depositLost or 0)
+    if r.kind ~= "cancelled" then S.expiredQty = S.expiredQty + (r.qty or 0) end
   end
   S.avgSell = S.soldQty > 0 and math.floor(S.gross / S.soldQty) or nil
   S.avgBuy = S.boughtQty > 0 and math.floor(S.spent / S.boughtQty) or nil
-  local total = S.soldQty + S.lostQty
-  S.saleRate = total > 0 and S.soldQty / total or nil
+  S.saleRate = A.Rate.SaleRate(S.soldQty, S.expiredQty)
   S.net = S.gross - S.cut - S.depositLost
   S.hasTrades = S.soldQty > 0 or S.boughtQty > 0 or S.lostQty > 0
   if last then

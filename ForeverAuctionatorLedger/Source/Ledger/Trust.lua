@@ -63,7 +63,7 @@ T.FLOOD_DAYS = 50         -- listed quantity worth more than this many days of y
 T.FLOOD_WARN_PTS, T.FLOOD_BAD_PTS = -10, -20
 T.SALES_DAYS = 30         -- SellChance.WINDOW_DAYS: your sales per day are its sold units over this
 T.RARE_PER_DAY, T.FAST_PER_DAY = 0.1, 1
-T.RARE_CHANCE, T.GOOD_CHANCE = 0.3, 0.6 -- chance to sell within SellChance.TARGET_HOURS
+T.RARE_CHANCE, T.GOOD_CHANCE = 0.3, 0.6 -- chance to sell within SellChance's horizon
 T.NONE_SOLD_HOURS = 24    -- listing hours with no sale that make a rare seller
 T.RARE_PTS, T.NONE_SOLD_PTS, T.SELLS_PTS, T.FAST_PTS, T.GOOD_CHANCE_PTS = -10, -25, 5, 10, 10
 T.FRESH = { { hours = 18, points = -30 }, { hours = 12, points = -20 }, { hours = 6, points = -10 } }
@@ -165,6 +165,7 @@ function T.Build(candles, history, now, day0, own, search)
   if own then
     ctx.soldQty, ctx.perDay = own.sold or 0, (own.sold or 0) / T.SALES_DAYS
     ctx.chance, ctx.confidence, ctx.listedHours, ctx.posts = own.chance, own.confidence, own.hours or 0, own.posts or 0
+    ctx.horizon = own.horizon
   end
   return ctx
 end
@@ -284,7 +285,7 @@ local function flood(ctx)
   return status, points, text
 end
 
--- Your sell chance at this AH within SellChance.TARGET_HOURS. "inferred" (never posted there) is unknown;
+-- Your sell chance at this AH within SellChance's horizon. "inferred" (never posted there) is unknown;
 -- listed a day or more with no sale is a rare seller; under a day with no sale is too early to say.
 local function seller(ctx)
   local posts = ctx.posts or 0
@@ -300,7 +301,7 @@ local function seller(ctx)
     return "unknown", 0, string.format("Sell chance: unknown, listed only %.0f hours and none sold yet.", hours)
   end
   local per, chance = ctx.perDay or 0, ctx.chance or 0
-  local target = A.SellChance and A.SellChance.TARGET_HOURS or 48
+  local target = ctx.horizon or A.SellChance.DEFAULT_HOURS
   local summary = string.format("%s chance to sell within %dh (%s confidence), %.1f sold a day.", pct(chance), target,
     ctx.confidence or "low", per)
   if chance < T.RARE_CHANCE or per < T.RARE_PER_DAY then return "warn", T.RARE_PTS, "Rare seller: " .. summary end

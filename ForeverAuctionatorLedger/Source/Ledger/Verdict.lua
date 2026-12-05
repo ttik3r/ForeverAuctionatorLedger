@@ -6,7 +6,8 @@
 --   DE net     = the disenchant value (gross material prices) after the cut of the AH the mats sell on,
 --                floor(de x (1 - cut)) as DEDeals.Value; a candidate only when a character is known to disenchant
 -- Deposit: your own, learned from your newest posting of the item, else the Forever formula from the
--- vendor price. Sell chance: your own (SellChance), else V.PRIOR. Equal nets: vendor, then AH, then DE.
+-- vendor price. Sell chance: SellChance's (its prior estimate when you never posted the item), for its horizon.
+-- Equal nets: vendor, then AH, then DE.
 local A = AHLedger
 local V = {}
 A.Verdict = V
@@ -17,7 +18,6 @@ V.DEPOSIT_RATE = { faction = 0.05, blackwater = 0.25 }
 V.DURATION_MULT = { [1] = 1, [2] = 4, [3] = 12 } -- 2 h, 8 h, 24 h
 V.DURATION_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 V.DEFAULT_DURATION = 3
-V.PRIOR = 0.5 -- sell chance for an item you have not posted
 local TIE = { "vendor", "ah", "de" } -- equal nets: the instant, risk-free way first
 
 local function rate(ah) return V.DEPOSIT_RATE[ah] or V.DEPOSIT_RATE.faction end
@@ -64,15 +64,15 @@ function V.PostingNet(price, chance, deposit, cut)
 end
 
 -- inp: { market, vendor, de (per unit, copper), canDE (true = DE is a candidate), deposit (per unit) | nil
--- (nil: the formula from vendor and duration), depositSource, duration (index), ah, chance (0-1) | nil
--- (nil: the prior), cut (fraction; default the faction AH's) }. Returns nil when no way applies, else
+-- (nil: the formula from vendor and duration), depositSource, duration (index), ah, chance (0-1, SellChance: your
+-- own, or its prior estimate when you never posted the item), confidence (SellChance's), hours (the chance's
+-- horizon), cut (fraction; default the faction AH's) }. Returns nil when no way applies, else
 -- { best ("ah" | "vendor" | "de"), net, runner, runnerNet, margin (best - runner), deposit, depositSource,
---   chance, chanceSource ("own" | "prior"), lossExpected,
+--   chance, confidence, hours, lossExpected,
 --   options = { ah = { net, price, cut, deposit, depositLoss, chance }, vendor = { net }, de = { net, eligible } } }.
 function V.Compute(inp)
   local opts = {}
-  local chance, csrc = V.PRIOR, "prior"
-  if type(inp.chance) == "number" then chance, csrc = math.max(0, math.min(1, inp.chance)), "own" end
+  local chance = math.max(0, math.min(1, inp.chance))
   local deposit, dsrc = inp.deposit, inp.depositSource or "recorded"
   if type(deposit) ~= "number" or deposit < 0 then
     deposit, dsrc = V.FormulaDeposit(inp.vendor, inp.duration, inp.ah), "formula"
@@ -101,5 +101,5 @@ function V.Compute(inp)
   if not best then return nil end
   return { best = best.action, net = best.net, runner = second and second.action, runnerNet = second and second.net,
     margin = second and best.net - second.net or nil, deposit = deposit, depositSource = dsrc, chance = chance,
-    chanceSource = csrc, lossExpected = loss, options = opts }
+    confidence = inp.confidence, hours = inp.hours, lossExpected = loss, options = opts }
 end
