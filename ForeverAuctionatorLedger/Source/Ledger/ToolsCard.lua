@@ -114,7 +114,7 @@ end
 
 local function wayLine(key, label, text, W)
   if W.n == 0 then return nil end
-  return { key = key, label = label, target = { page = "bags" }, signed = true,
+  return { key = key, label = label, target = { page = "bags", arg = key }, signed = true,
     text = string.format(text, W.n, plural(W.n, "item", "items")), value = W.gain > 0 and math.floor(W.gain) or nil }
 end
 

@@ -1071,6 +1071,14 @@ do
     dlg:Submit()
     check(#A.DB.Get().sales == before + 1 and A.DB.Get().sales[#A.DB.Get().sales].manual, "entry dialog did not add a manual sale")
     check(not dlg:IsShown(), "entry dialog stayed open after saving")
+    local rec = A.DB.Get().sales[before + 1]
+    local link = "|cff1eff00|Hitem:2592::::::::60:::::|h[Wool Cloth]|h|r"
+    A.UI.ShowEntryDialog(rec.id)
+    dlg.name:SetText(link); dlg:Submit()
+    check(rec.link == link and rec.itemID == 2592, "editing a manual sale can paste an item link")
+    A.UI.ShowEntryDialog(rec.id)
+    dlg.qty:SetText("3"); dlg:Submit()
+    check(rec.link == link and rec.itemID == 2592 and rec.qty == 3, "changing only the quantity keeps the linked item")
   end
   tickSeconds(0.3); checkNoErrors("manual entry")
 end
@@ -3261,7 +3269,7 @@ do
       local lastType = ag.types[#ag.types]
       local id = lastType.items[1].itemID
       bc.collapsed["ah:" .. lastType.key] = true
-      bp:Focus(id); bc:Render()
+      bp:Open(id); bc:Render()
       local seen
       for _, r in ipairs(c1.rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == id then seen = r end end
       check(seen and c1.offset > 0 and bc.collapsed["ah:" .. lastType.key] == nil, "Focus should open the item's type group and scroll it into view")
@@ -4814,7 +4822,6 @@ do
     check(view.page == "ledger" and not cardKeys().sniper, "Sniper off should remove its line from the card live")
     M.Set("sniper", true); tickSeconds(0.3)
     check(cardKeys().sniper, "Sniper on should bring its line back")
-    for k, r in pairs(cardKeys()) do check(r:IsEnabled() == (r.line.target ~= nil), "card line " .. k .. " is clickable only with a target") end
     click(cardKeys().sniper, "Sniper card line"); tickSeconds(0.3)
     check(view.page == "goldmaking" and view.trade == "snipe", "the Sniper line should open the Sniper tool")
     M.Set("sniper", false); tickSeconds(0.3)
@@ -4828,6 +4835,32 @@ do
     A.Mode.Set(false); tickSeconds(0.3); goTo("Ledger", "ledger")
     check(not visible(lp.card), "Ledger mode never shows the card")
     A.Mode.Set(true); tickSeconds(0.2)
+    local realLines = A.ToolsCard.Lines
+    A.ToolsCard.Lines = function()
+      return {
+        { key = "todo", label = "To do", text = "collect 1 mail" },
+        { key = "de", label = "Disenchant", text = "1 bag item worth more as dust", target = { page = "bags", arg = "de" } },
+        { key = "vendor", label = "Vendor", text = "1 bag item worth more to a vendor", target = { page = "bags", arg = "vendor" } },
+      }
+    end
+    view:SetTrade("ledger"); tickSeconds(0.3)
+    local mail = cardKeys().todo
+    check(mail and not mail:IsEnabled() and not mail.go:IsShown() and mail:GetHighlightTexture():GetAlpha() == 0,
+      "mail without a destination has no click, arrow, or highlight")
+    for _, way in ipairs({ "de", "vendor" }) do
+      click(cardKeys()[way], way .. " card line"); tickSeconds(0.3)
+      check(view.page == "bags", way .. " card line opens Bags")
+      for _, col in ipairs(view.pages.bags.columns.cols) do
+        check(col.frame:IsShown() == (col.action == way), way .. " card line shows only the " .. way .. " column")
+      end
+      view:SetTrade("ledger"); tickSeconds(0.3)
+    end
+    A.ToolsCard.Lines = realLines
+    view:SetTrade("bags"); tickSeconds(0.3)
+    for _, col in ipairs(view.pages.bags.columns.cols) do
+      check(col.frame:IsShown(), "the Bags tab shows all ways again")
+    end
+    view:SetTrade("ledger"); tickSeconds(0.3)
   end
 
   -- saved tabs that point at an off module fall back
