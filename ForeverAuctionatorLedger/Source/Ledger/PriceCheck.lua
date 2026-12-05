@@ -25,6 +25,20 @@ function PC.ChannelOn(s, channel)
   return v == true
 end
 
+-- Turn one channel on or off. Only a choice that differs from PC.DEFAULT_CHANNELS is stored.
+function PC.SetChannel(s, channel, on)
+  on = on and true or false
+  if on == (PC.DEFAULT_CHANNELS[channel] == true) then
+    if s.priceCheckChannels then
+      s.priceCheckChannels[channel] = nil
+      if next(s.priceCheckChannels) == nil then s.priceCheckChannels = nil end
+    end
+    return
+  end
+  s.priceCheckChannels = s.priceCheckChannels or {}
+  s.priceCheckChannels[channel] = on
+end
+
 -- "!pc [Item Link]" or "!pc Name" -> { itemID = n } | { name = text } | nil
 function PC.Parse(text)
   if type(text) ~= "string" then return nil end

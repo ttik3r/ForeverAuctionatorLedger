@@ -3,7 +3,7 @@
 -- on the gold and filled within the amount you type in Invest (settings.planInvest, copper; empty = your gold less the
 -- reserve) for the horizon Quick (2 days) or Week (7 days) (settings.planHorizon). Nothing is bought, crafted or posted
 -- from here: a row click only selects it, the detail panel's button opens the tool (opts.go).
---   * Top row: Invest box, the Quick | Week switch, and a hint with the gold on hand.
+--   * Top row: Invest box, the Quick | Week switch, a hint with the gold on hand and the Reserve link (Settings).
 --   * Summary bar: what goes in, what comes back within the horizon, the expected gain and the number of actions.
 --   * Table: funded rows numbered 1..N, then an "Over budget" divider and the rest dimmed. No sorting: the order is
 --     the plan's own.
@@ -56,6 +56,8 @@ function UI.CreatePlanView(parent, ctx, opts)
   local hint = S.Text(f, S.FONT_SMALL, "RIGHT", C.muted)
   hint:SetWordWrap(false)
   view.box, view.quick, view.week, view.hint = box, quick, week, hint
+  local reserveLink = UI.SettingsLink(f, "Reserve", "goblinomics", "plan")
+  view.reserveLink = reserveLink
 
   -- ## Summary bar
   local bar = S.Panel(f, { role = "side" })
@@ -64,6 +66,10 @@ function UI.CreatePlanView(parent, ctx, opts)
   local sumNote = S.Text(bar, S.FONT_SMALL, "RIGHT", C.dim)
   sumNote:SetWordWrap(false)
   view.bar, view.summary, view.note = bar, sumText, sumNote
+  local modulesLink = UI.SettingsLink(bar, "Settings > Modules", "modules")
+  modulesLink:SetPoint("RIGHT", bar, "RIGHT", -(PAD + 4), 0)
+  modulesLink:Hide()
+  view.modulesLink = modulesLink
 
   -- ## Table
   local banner = S.Panel(f, { role = "side" })
@@ -190,7 +196,9 @@ function UI.CreatePlanView(parent, ctx, opts)
     week:SetPoint("LEFT", quick, "RIGHT", 4, 0)
     hint:ClearAllPoints()
     hint:SetPoint("LEFT", week, "RIGHT", 12, 0)
-    hint:SetPoint("RIGHT", f, "TOPRIGHT", -2, -math.floor(topH / 2))
+    reserveLink:ClearAllPoints()
+    reserveLink:SetPoint("RIGHT", f, "TOPRIGHT", -2, -math.floor(topH / 2))
+    hint:SetPoint("RIGHT", reserveLink, "LEFT", -8, 0)
     local barH = math.max(bh + 8, nf + 14)
     bar:ClearAllPoints()
     bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(topH + gap))
@@ -312,7 +320,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local amount, T = res.amount, res.totals
     local msg, listMsg
     if not any then
-      msg = "Plan uses Sniper, Crafts and Disenchant. Turn one on in Settings > Modules."
+      msg = "Plan uses Sniper, Crafts and Disenchant. Turn one on to start."
       listMsg = msg
     elseif amount and amount <= 0 then
       msg, listMsg = "Type how much gold to invest.", "Type how much gold to invest."
@@ -322,6 +330,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       msg = "Nothing to invest in right now. Scan in Sniper, or check Crafts."
       listMsg = msg
     end
+    modulesLink:SetShown(not any)
     if msg then
       sumText:SetText(S.Color(msg, "muted"))
       sumNote:SetText("")
