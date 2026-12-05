@@ -237,7 +237,7 @@ end
 -- ## Stats page sections: master list, headline numbers and the money waterfall ----------
 
 -- Sections of the Stats page in list order. icon = Blizzard icon file (a missing one shows the question mark).
--- group = header the section sits under in the list (nil = alone at the top); a header row is shown
+-- pro = only in Goblinomics mode. group = header the section sits under in the list (nil = alone at the top); a header row is shown
 -- wherever the group changes (ST.ListEntries).
 ST.SECTIONS = {
   { key = "overview", label = "Overview", icon = "Interface\\Icons\\INV_Misc_Map_01" },
@@ -251,11 +251,11 @@ ST.SECTIONS = {
   { key = "timing", label = "Timing", group = "Selling", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
   { key = "items", label = "By item", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
   { key = "perday", label = "Items per day", group = "Items", icon = "Interface\\Icons\\INV_Misc_Gem_Diamond_01" },
-  { key = "flips", label = "Flips", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_03" },
-  { key = "capital", label = "Capital", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_17" },
-  { key = "crafts", label = "Crafts", group = "Items", icon = "Interface\\Icons\\INV_Hammer_20" },
-  { key = "blackwater", label = "Blackwater", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_05" },
-  { key = "phases", label = "Phases", group = "Items", icon = "Interface\\Icons\\INV_Misc_Note_06" },
+  { key = "flips", pro = true, label = "Flips", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_03" },
+  { key = "capital", pro = true, label = "Capital", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_17" },
+  { key = "crafts", pro = true, label = "Crafts", group = "Items", icon = "Interface\\Icons\\INV_Hammer_20" },
+  { key = "blackwater", pro = true, label = "Blackwater", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_05" },
+  { key = "phases", pro = true, label = "Phases", group = "Items", icon = "Interface\\Icons\\INV_Misc_Note_06" },
   { key = "market", label = "Vs market", group = "Items", icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
   { key = "categories", label = "Categories", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
   { key = "chars", label = "Characters", group = "More", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
@@ -268,19 +268,25 @@ ST.DEFAULT_SECTION = "overview"
 ST.KEY_ALIASES = { weekday = "timing", hour = "timing", besttimes = "timing" }
 
 -- Valid section key for a stored value (old keys map to the section that replaced them).
-function ST.SectionKey(key)
+-- pro = false (Ledger mode) refuses the Goblinomics-only sections; nil accepts all.
+function ST.SectionKey(key, pro)
   key = ST.KEY_ALIASES[key] or key
-  for _, d in ipairs(ST.SECTIONS) do if d.key == key then return key end end
+  for _, d in ipairs(ST.SECTIONS) do
+    if d.key == key and not (d.pro and pro == false) then return key end
+  end
   return ST.DEFAULT_SECTION
 end
 
--- The section list top to bottom: { header = "Money" } rows between { section = def } rows.
-function ST.ListEntries()
+-- The section list top to bottom: { header = "Money" } rows between { section = def } rows. pro = false drops
+-- the Goblinomics-only sections (trading); nil lists all.
+function ST.ListEntries(pro)
   local list, group = {}, nil
   for _, d in ipairs(ST.SECTIONS) do
-    if d.group and d.group ~= group then list[#list + 1] = { header = d.group } end
-    group = d.group
-    list[#list + 1] = { section = d }
+    if not (d.pro and pro == false) then -- Ledger mode: accounting only
+      if d.group and d.group ~= group then list[#list + 1] = { header = d.group } end
+      group = d.group
+      list[#list + 1] = { section = d }
+    end
   end
   return list
 end
