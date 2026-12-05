@@ -107,6 +107,15 @@ return function(A, eq, fresh, NOW)
   money = 99200; A.Posting.OnMoney()
   eq(ca.cancelFee, 300, "two cancels: first fee to the first cancel")
   eq(cb.cancelFee, 500, "two cancels: second fee to the second cancel")
+  -- cancel, then repost: the repost's deposit is not a fee; a real fee after it still is
+  local cc = A.Posting.Add({ itemID = 14, link = "|Hitem:14::|h[Twig]|h", qty = 1, unit = 10, duration = 1 })
+  cc.state, cc.auctionID = "open", 903
+  A.Posting.OnCancel(903)
+  A.Posting.Add({ itemID = 15, link = "|Hitem:15::|h[Bark]|h", qty = 1, unit = 10, duration = 1, deposit = 40 })
+  money = 99160; A.Posting.OnMoney()
+  eq(cc.cancelFee, nil, "repost after a cancel: its deposit is not a fee")
+  money = 99010; A.Posting.OnMoney()
+  eq(cc.cancelFee, 150, "repost after a cancel: the fee after it still counts")
   time = realTime
   GetMoney = nil
 
