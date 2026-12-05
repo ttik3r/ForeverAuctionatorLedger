@@ -1,7 +1,9 @@
--- Stats > Capital (AHL-80): the stock you hold on every character (bags, bank, mail, open auctions) at cost and
--- at market after the cut, the unrealised P/L, the days your own sale rate needs to turn it, a split per
--- character and an item list sortable by value, days to sell and gold at risk under break-even. Numbers come
--- from Ledger/Capital.lua for the page's character and filters (held stock, not the range).
+-- Stats > Capital (AHL-80): the stock you hold on every character (bags, bank, mail, open auctions) at cost, at
+-- market value (the latest price, before the cut) and after the AH cut (the 14-day median less the cut: what
+-- the Ledger's net worth and stock line use), the unrealised P/L, the days your own sale rate needs to turn it,
+-- a split per character and an item list sortable by value, days to sell and gold at risk under break-even.
+-- Totals count items with both a value and a cost only (Ledger/Capital.lua, for the page's character and
+-- filters: held stock, not the range).
 -- UI.BuildCapital(page, ctx, section, H) is called by StatsPage (H = its small helpers).
 local A = AHLedger
 local UI = A.UI
@@ -34,8 +36,10 @@ function UI.BuildCapital(page, ctx, section, H)
   H.subheading(tot, "Stock held", 0, 0)
   local kv, kvEnd = H.kvRows(tot, {
     { key = "held", label = "Held (bags, bank, mail, auctions)" },
+    { key = "counted", label = "Counted (price and cost known)" },
     { key = "cost", label = "At cost" },
-    { key = "value", label = "At market, after the cut" },
+    { key = "market", label = "Market value (latest price)" },
+    { key = "value", label = "After AH cut (14-day median)" },
     { key = "pl", label = "Unrealised P/L" },
     { key = "turn", label = "Days to turn (gold-weighted)" },
     { key = "under", label = "Underwater (market under break-even)" },
@@ -54,7 +58,7 @@ function UI.BuildCapital(page, ctx, section, H)
   H.subheading(byChar, "By character", 0, 0)
   local charList = UI.CreateList(byChar, {
     { key = "char", title = "Character", weight = 1, nosort = true, text = function(r) return r.char:match("^[^%-]+") or r.char end },
-    { key = "value", title = "Market", width = 70, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.value) end },
+    { key = "value", title = "After cut", width = 70, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.value) end },
     { key = "cost", title = "Cost", width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.cost) end },
     { key = "unrealised", title = "P/L", width = 64, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.unrealised) end },
     { key = "turnDays", title = "Turn", width = 52, align = "RIGHT", nosort = true,
@@ -84,8 +88,10 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "itemName", title = "Item", weight = 1, firstAsc = true, kind = "item" },
     { key = "held", title = "Held", width = 44, align = "RIGHT", text = function(r) return tostring(r.held) end },
     { key = "unitCost", title = "Cost", width = 60, align = "RIGHT", text = function(r) return money(r.unitCost) end },
-    { key = "market", title = "Market", width = 60, align = "RIGHT", text = function(r) return money(r.market) end },
-    { key = "value", title = "Value", width = 66, align = "RIGHT", text = function(r) return money(r.value) end },
+    { key = "latest", title = "Market", width = 60, align = "RIGHT", text = function(r) return money(r.latest) end },
+    { key = "marketNet", title = "After cut", width = 60, align = "RIGHT", text = function(r) return money(r.marketNet) end },
+    { key = "value", title = "Value", width = 66, align = "RIGHT",
+      text = function(r) return r.value and (r.counted and U.CoinsShort(r.value) or dim(U.CoinsShort(r.value))) or dim("-") end },
     { key = "unrealised", title = "P/L", width = 62, align = "RIGHT",
       text = function(r) return r.unrealised and S.Signed(r.unrealised) or dim("-") end },
     { key = "days", title = "Days", width = 52, align = "RIGHT", firstAsc = true, text = daysText },
@@ -106,6 +112,11 @@ function UI.BuildCapital(page, ctx, section, H)
       for i = 1, math.min(4, #r.chars) do t:AddDoubleLine("  " .. r.chars[i].char, tostring(r.chars[i].qty), rgb(C.muted)) end
       t:AddDoubleLine("Cost per unit", r.unitCost and (U.CoinsShort(r.unitCost) .. " (" .. (A.Cost.SOURCE_LABEL[r.costSource] or "?") .. ")")
         or "unknown", rgb(C.muted))
+      if r.market then
+        t:AddDoubleLine("Market value (latest)", U.CoinsShort(r.latest), rgb(C.muted))
+        t:AddDoubleLine("14-day median, after the cut", U.CoinsShort(r.marketNet), rgb(C.muted))
+      end
+      if not r.counted then t:AddLine("Not counted in the totals: " .. (r.market and "no known cost." or "no price."), rgb(C.orange)) end
       if r.days then
         t:AddDoubleLine("Days to sell", A.Capital.DaysText(r.days) .. string.format(" (%.2f a day)", r.rate), rgb(C.muted))
         if r.inferred then t:AddLine("Inferred: you never posted it, so the rate is the class prior.", rgb(C.orange)) end
@@ -140,9 +151,11 @@ function UI.BuildCapital(page, ctx, section, H)
     cache = {}
     local R = data()
     kv.held.value:SetText(H.plural(R.qty, "unit", "units") .. ", " .. H.plural(R.items, "item", "items"))
-    kv.cost.value:SetText(U.CoinsShort(R.cost) .. (R.costUnknownItems > 0
-      and dim(" (" .. H.plural(R.costUnknownItems, "item", "items") .. " no cost)") or ""))
-    kv.value.value:SetText(S.Color(U.CoinsShort(R.value), "gold") .. (R.unpriced > 0 and dim(" (" .. R.unpriced .. " unpriced)") or ""))
+    kv.counted.value:SetText(R.uncounted > 0 and (R.counted .. " of " .. H.plural(R.items, "item", "items"))
+      or (R.items > 0 and ("all " .. H.plural(R.items, "item", "items")) or dim("-")))
+    kv.cost.value:SetText(U.CoinsShort(R.cost))
+    kv.market.value:SetText(U.CoinsShort(R.market))
+    kv.value.value:SetText(S.Color(U.CoinsShort(R.value), "gold"))
     kv.pl.value:SetText(S.Signed(R.unrealised))
     kv.turn.value:SetText(R.turnDays and (A.Capital.DaysText(R.turnDays) .. (R.inferredShare > 0
       and dim(string.format(" (%d%% inferred)", math.floor(R.inferredShare * 100 + 0.5))) or "")) or dim("-"))
@@ -158,6 +171,7 @@ function UI.BuildCapital(page, ctx, section, H)
     cs.rows = rows
     itemList:SetRows(rows)
     itemSum:SetText(H.plural(#rows, "item", "items") .. (R.underwater > 0 and (", " .. R.underwater .. " underwater") or "")
+      .. (R.uncounted > 0 and (", " .. H.plural(R.uncounted, "item", "items") .. " not counted: no price or no known cost") or "")
       .. "   " .. dim("click a header to sort"))
   end
 

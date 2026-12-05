@@ -147,6 +147,7 @@ function Body:head(str)
   fs:SetText(str)
   self:row(function(y)
     local top = y < 0 and 10 or 0
+    fs.rowY = y
     fs:ClearAllPoints()
     fs:SetPoint("TOPLEFT", self.f, "TOPLEFT", 2, y - top)
     return top + 24
@@ -208,8 +209,8 @@ function Body:dropdown(text, items, get, set)
   return dd
 end
 
--- Small numeric field in the skin's input style.
-local function field(parent, w)
+-- Small field in the skin's input style: numeric (4 digits), or text (24 letters) when text is true.
+local function field(parent, w, text)
   local f = CreateFrame("Frame", nil, parent)
   f:SetSize(w, 22)
   f.bg = f:CreateTexture(nil, "BACKGROUND")
@@ -221,8 +222,8 @@ local function field(parent, w)
   e:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 0)
   e:SetFontObject(S.Fonts.base)
   e:SetAutoFocus(false)
-  e:SetNumeric(true)
-  e:SetMaxLetters(4)
+  e:SetNumeric(not text)
+  e:SetMaxLetters(text and 24 or 4)
   f.edit = e
   return f
 end
@@ -244,6 +245,29 @@ function Body:number(text, get, set)
   eb:HookScript("OnEditFocusGained", function() box.edge.SetColor(C.gold) end)
   eb:HookScript("OnEditFocusLost", function() box.edge.SetColor(C.fieldEdge) end)
   self:reg(function() if not eb:HasFocus() then eb:SetText(tostring(get())) end end)
+  self:row(function(y)
+    lbl:ClearAllPoints()
+    lbl:SetPoint("TOPLEFT", self.f, "TOPLEFT", 2, y - 4)
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", self.f, "TOPLEFT", LABEL_W, y)
+    return math.max(32, lbl:GetStringHeight() + 12)
+  end)
+  return box
+end
+
+-- Label on the left, text field in the control column; set(text) runs on Enter or when the field loses focus.
+function Body:textField(text, get, set)
+  local lbl = label(self, text)
+  local box = field(self.f, 150, true)
+  claim(self, box)
+  local eb = box.edit
+  gateControl(self, eb)
+  eb:SetScript("OnEnterPressed", function(e) e:ClearFocus() end)
+  eb:SetScript("OnEditFocusLost", function(e) set(e:GetText()); self.refresh() end)
+  eb:SetScript("OnEscapePressed", function(e) e:ClearFocus() end)
+  eb:HookScript("OnEditFocusGained", function() box.edge.SetColor(C.gold) end)
+  eb:HookScript("OnEditFocusLost", function() box.edge.SetColor(C.fieldEdge) end)
+  self:reg(function() if not eb:HasFocus() then eb:SetText(get() or "") end end)
   self:row(function(y)
     lbl:ClearAllPoints()
     lbl:SetPoint("TOPLEFT", self.f, "TOPLEFT", 2, y - 4)
@@ -648,6 +672,33 @@ local function buildSections(add, page)
       function() return st().includeTransfers == true end, function(v) st().includeTransfers = v and true or nil; A.Data.Changed() end)
     b:key("flipsSameChar"):check("Flips: match a sale only to purchases by the same character",
       function() return st().flipsSameChar == true end, function(v) st().flipsSameChar = v and true or nil; A.Data.Changed() end)
+    b:head("Profiles")
+    b:note("Each profile has its own settings: mode, modules, skin, watch groups and the rest. Records, prices and the snipe list are shared.")
+    b:buttons({
+      { label = "New blank profile...", w = 160, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "blank") end },
+      { label = "New copy of this profile...", w = 200, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "copy") end },
+    })
+    page.profileList = b:list({ rowH = 28, rows = 6,
+      make = function(row)
+        row.name = S.Text(row, S.FONT, "LEFT")
+        row.name:SetPoint("LEFT", row, "LEFT", 2, 0)
+        row.name:SetWidth(240)
+        row.name:SetWordWrap(false)
+        row.del = S.Button(row, "Delete", 70, 22, function() StaticPopup_Show("AHLEDGER_DELETE_PROFILE", row.profile, nil, row.profile) end)
+        row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+        row.ren = S.Button(row, "Rename", 70, 22, function() StaticPopup_Show("AHLEDGER_RENAME_PROFILE", row.profile, nil, row.profile) end)
+        row.ren:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
+        row.use = S.Button(row, "Use", 60, 22, function() UI.SwitchProfile(row.profile) end)
+        row.use:SetPoint("RIGHT", row.ren, "LEFT", -4, 0)
+      end,
+      fill = function(row, name, i)
+        row.profile = name
+        local active = name == A.Profiles.Active()
+        row.name:SetText(active and (name .. "  " .. S.Color("(active)", "gold")) or name)
+        row.use:SetShown(not active)
+        row.del:SetShown(not active)
+      end })
+    b:reg(function() page.profileList:Set(A.Profiles.List()) end)
   end)
 
   -- Look ------------------------------------------------------------------------
@@ -677,6 +728,8 @@ local function buildSections(add, page)
       { w = 140, note = function() return "Puts the window back at its default place and size." end })
   end)
 
+  -- Profiles ----------------------------------------------------------------------
+  -- One row per profile (A.Profiles.List: the active one first). Use switches live; the active row has no Use or Delete.
   -- Modules (both modes) --------------------------------------------------------------
   -- One switch per module (A.Modules.LIST) in three groups, each with a dim note under it: what the module is and what
   -- relies on it. A module that is on and uses one that is off adds what it loses (A.Modules.Lost), in orange; the
@@ -788,6 +841,35 @@ local function buildSections(add, page)
       o:key("mailExpiryDays"):dropdown("Mail warning: expiring within", mailDays, function() return ME.Days(st()) end,
         function(v) st().mailExpiryDays = v end)
     end)
+    local mailHead = b:head("Mail helper")
+    page.anchors = page.anchors or {}
+    page.anchors.mail = mailHead
+    b:needs("mailhelper", function(o)
+      local MH = A.MailHelper
+      o:note("At the mailbox, a panel beside the Send Mail tab fills a mail with the bag items of a category for its alt; "
+        .. "you press Send. An item goes with a category when your bag addon files it under a category (Bagnon: a rule) "
+        .. "whose name holds the word.")
+      local function alts()
+        local list = { { value = "", text = "None" } }
+        for _, name in ipairs(MH.Alts(A.DB.Get())) do list[#list + 1] = { value = name, text = name } end
+        return list
+      end
+      for i, rt in ipairs(MH.ROUTES) do
+        if i == 1 then o:key("mailRoutes") end
+        o:textField(rt.label .. " category word", function() return MH.Word(i) end,
+          function(v) MH.SetWord(i, v); UI.RefreshMailHelper() end)
+        o:dropdown(rt.label .. " items go to", alts, function() return MH.Alt(i) or "" end,
+          function(v) MH.SetAlt(i, v); UI.RefreshMailHelper() end)
+      end
+      o:key("mailNoFallback"):check("With no bag addon, the sell verdict picks: items best posted go to the AH alt, items best disenchanted to the enchanter",
+        function() return MH.Fallback() end, function(v) MH.SetFallback(v); UI.RefreshMailHelper() end)
+      local foundNote = o:note("")
+      o:reg(function()
+        local src = MH.Source()
+        foundNote:SetText(src and ("Found: " .. MH.SOURCE_LABEL[src] .. ".") or "No bag addon found (BetterBags, Baganator or Bagnon).")
+      end)
+      o:action("Put the panel back beside the mail frame", function() UI.ResetMailHelperPosition() end, { w = 260 })
+    end, "mail")
     b:key("mailSummary"):check("Summary after collecting mail (what sold, came back or was won, and the gold it brought)",
       function() return A.MailSummary.Enabled(st()) end, function(v) st().mailSummary = v and true or false end)
     b:key("mailToastPos"):action("Reset the summary's position", function() UI.MailToast.ResetPosition() end, { w = 200 })
@@ -1139,7 +1221,7 @@ local function buildSections(add, page)
     end, { w = 200 })
 
     b:head("Danger")
-    b:action("Reset settings...", function() StaticPopup_Show("AHLEDGER_RESET_DEFAULTS") end,
+    b:action("Reset settings...", function() StaticPopup_Show("AHLEDGER_RESET_DEFAULTS", A.Profiles.Active()) end,
       { w = 200, note = function() return "Back to defaults. Records and price history are kept." end })
     b:action("Erase all records...", function() StaticPopup_Show("AHLEDGER_ERASE_ALL") end,
       { w = 200, note = function() return "A safety copy is kept (see Backups above)." end })
@@ -1432,8 +1514,13 @@ function UI.CreateSettingsPage(parent, ctx)
   -- Open a section (and a Goblinomics tab) from a link.
   function page:Open(section, tab)
     section, tab = SE.Target(section, tab)
-    if tab then st().settingsGoblinTab = tab end
+    if tab and section == "goblinomics" then st().settingsGoblinTab = tab end
     self:Select(section)
+    local at = tab and self.anchors and self.anchors[tab]
+    if at and at.rowY then
+      local range = scroll:GetVerticalScrollRange() or 0
+      scroll:SetVerticalScroll(math.max(0, math.min(range, -at.rowY - 4)))
+    end
   end
 
   return page
@@ -1490,12 +1577,25 @@ function UI.RefreshSettings()
   for _, page in ipairs(UI.settingsPages) do page:Refresh() end
 end
 
--- Re-apply every setting that has a live effect (after Reset to defaults).
+-- Switch profile from the Settings page. Turning Goblinomics on sends the view to the Ledger page; the view comes back
+-- to Settings unless the new profile opened setup.
+function UI.SwitchProfile(name)
+  local v = UI.ActiveView()
+  local onSettings = v and v.page == "settings"
+  local ok, why = A.Profiles.Switch(name)
+  if not ok then A.Print(why); return end
+  local setupOpened = UI.OpenSetup and A.Profiles.NeedsSetup()
+  if onSettings and v.page ~= "settings" and not setupOpened then v:SetPage("settings") end
+  return true
+end
+
+-- Re-apply every setting that has a live effect (after Reset to defaults and a profile switch). The window takes the
+-- settings' size and position first, so the scale then keeps that centre.
 function UI.ApplyAll()
   local s = UI.Settings()
   S.ApplyTextSize(SE.TextOffset(s))
+  UI.ApplyWindow()
   UI.ApplyScale()
-  UI.ResetWindow()
   local skin = UI.Themes.Get(s.skin or A.DB.DEFAULT_SKIN).name
   if S.theme.name ~= skin then S.SetTheme(skin) end
   UI.RefreshSettings()

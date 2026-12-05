@@ -12,7 +12,7 @@ return function(A, eq, fresh)
 
   -- Names that look like settings reads in the scan but belong to other tables (status counters, local state).
   local NOT_SETTINGS = { angle = true, candles = true, cands = true, hard = true, soft = true, items = true,
-    lastDuration = true, lastT = true, passes = true, tracked = true, st = true, t = true, watchlist = true }
+    lastDuration = true, lastT = true, passes = true, tracked = true, st = true, t = true, watchlist = true, search = true, r = true }
 
   local found, text = {}, {}
   local p = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua'")

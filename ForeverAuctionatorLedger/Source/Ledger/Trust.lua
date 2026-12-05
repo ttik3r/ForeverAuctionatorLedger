@@ -229,10 +229,10 @@ local function margin(ctx, price, cut, resell)
     end
     return "bad", T.BAIT_BAD_PTS, string.format("Likely bait: %s of the usual %s with little sales history behind it.", pct(r), coins(resell))
   end
-  local m = math.floor(resell * (1 - cut)) - price
+  local m = A.Market.AfterCut(resell, nil, cut) - price
   if m <= 0 then
     return "bad", T.MARGIN_NONE_PTS, string.format("No margin: resells at %s, %s after the %s cut.", coins(resell),
-      coins(math.floor(resell * (1 - cut))), pct(cut))
+      coins(A.Market.AfterCut(resell, nil, cut)), pct(cut))
   end
   return "ok", T.MARGIN_OK_PTS, string.format("Believable margin: resells at %s, %s a unit after the %s cut.", coins(resell), coins(m), pct(cut))
 end

@@ -57,6 +57,9 @@ M.LIST = {
   { key = "mailexpiry", settings = { "chat" }, group = "around", label = "Expiring mail alerts",
     note = "The warning when mail is about to expire, and the mail rows on Plan.",
     uses = { { "minimap", "no mail lines on the button's tooltip" } } },
+  { key = "mailhelper", settings = { "chat", "mail" }, group = "around", label = "Mail helper",
+    note = "The panel beside Send Mail that fills a mail with your bag items for an alt (Settings > Chat & alerts > Mail helper). It never sends: you press Send.",
+    uses = { { "disenchant", "with no bag addon, nothing goes to the enchanter" } } },
 }
 
 local BY_KEY = {}
@@ -124,6 +127,8 @@ function M.Notify(key)
   if A.Data and A.DB and A.DB.ready then A.Data.Changed() end
 end
 
+local told = {} -- TellOnce: modules already announced as off; a switch clears it
+
 -- Switch a module. Off is saved as settings.modules[key] = false, on drops the key. Returns false for an unknown key
 -- or without a database.
 function M.Set(key, on)
@@ -138,6 +143,7 @@ function M.Set(key, on)
     s.modules = type(s.modules) == "table" and s.modules or {}
     s.modules[key] = false
   end
+  told[key] = nil
   M.Notify(key)
   return true
 end
@@ -145,6 +151,13 @@ end
 -- The one chat line for a way in (a slash command, a link, a saved tab) that lands on a module that is off.
 function M.Tell(key)
   A.Print(M.Label(key) .. " is off. Turn it on in Settings > Modules.")
+end
+
+-- Tell, for a click that repeats (row clicks): once per module until the module has been on again.
+function M.TellOnce(key)
+  if told[key] then return end
+  told[key] = true
+  M.Tell(key)
 end
 
 -- What a module that is on loses to the modules it uses that are off: "Bags is off: no Bags tab." or nil.
