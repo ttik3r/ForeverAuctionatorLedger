@@ -325,6 +325,7 @@ local function buildSections(add)
     b:note("Each profile has its own settings: mode, modules, skin, watch groups and the rest. Records, prices and the snipe list are shared.")
     b:button("New blank profile...", function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "blank") end)
     b:button("New copy of this profile...", function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "copy") end)
+    b:button("Run setup again", function() if UI.OpenSetup then UI.OpenSetup() end end)
     local MAX, ROW_H = 12, 28
     local top = b.y
     local rows = {}
