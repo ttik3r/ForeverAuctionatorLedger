@@ -187,14 +187,16 @@ return function(A, eq, fresh, NOW)
   T.after = function() end
   T.state.lastSig, T.state.oldGone = nil, nil
   lists["AHLedger Crafts"] = { '"Cloth";;0;1' }
+  lists["Ledger Raid prep"] = { '"Flask";;0;1' }
   A.Inventory.Set(db, "Jandro-Realm", "bags", { [13444] = 4 }, NOW)
   T.SetKeep(db, 600, 2)
   T.Refresh(true)
   local L = lists["Ledger Targets"]
   eq(L and table.concat(L, " | "), '"Cloth";;0;2 | "Elixir";;0;6', "set and keep rows push their shortage, the cap row nothing")
-  eq(lists["AHLedger Crafts"], nil, "the old craft list is deleted"); eq(deleted, 1, "once")
+  eq(lists["AHLedger Crafts"], nil, "the old craft list is deleted"); eq(lists["Ledger Raid prep"], nil, "the old raid prep list is deleted")
+  eq(deleted, 2, "once each")
   T.Refresh(true)
-  eq(deleted, 1, "not again in the session")
+  eq(deleted, 2, "not again in the session")
   T.SlashKeep("600 clear")
   T.Refresh()
   eq(table.concat(lists["Ledger Targets"], " | "), '"Elixir";;0;6', "/ahl keep clear: the item leaves the list")
