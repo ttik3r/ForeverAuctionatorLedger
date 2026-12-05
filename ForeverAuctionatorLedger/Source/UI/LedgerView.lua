@@ -463,7 +463,7 @@ function UI.CreateLedgerView(parent, opts)
   end
 
   function view:Refresh()
-    if not f:IsShown() then self.dirty = true; return end
+    if not f:IsVisible() then self.dirty = true; return end -- a closed window does no work; OnShow refreshes it
     self.dirty = false
     if not A.DB.ready then return end
     local db = A.DB.Get()
