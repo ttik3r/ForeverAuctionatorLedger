@@ -113,12 +113,12 @@ function V1.GetMarketValue(item)
   end)
 end
 
--- Account-wide totals of a period: gross, cut, depositPaid, depositLost, spent, net (real AH cash
+-- Account-wide totals of a period: gross, cut, depositPaid, depositLost, cancelFees, spent, net (real AH cash
 -- flow), soldQty, saleRate. Respects the characters the user ignores.
 function V1.GetTotals(p)
   if not A.DB.ready then return nil end
   local ok, T = pcall(Q.Totals, A.DB.Get(), period(p), nil, time())
   if not ok then return nil end
   return { gross = T.gross, cut = T.cut, depositPaid = T.depositPaid, depositLost = T.depositLost,
-    spent = T.spent, net = T.net, soldQty = T.soldQty, saleRate = T.saleRate }
+    cancelFees = T.cancelFees, spent = T.spent, net = T.net, soldQty = T.soldQty, saleRate = T.saleRate }
 end

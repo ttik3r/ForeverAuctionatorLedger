@@ -249,9 +249,11 @@ function M.ItemPostings(db, item, startT, baseName)
   return out
 end
 
--- Footer numbers for an item (records already filtered by item and range).
+-- Footer numbers for an item (records already filtered by item and range). net = gross - cut - deposits lost -
+-- cancel fees (the item's share of Query.Totals' net, purchases left out).
 function M.ItemStats(recs)
-  local S = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, boughtQty = 0, spent = 0, lostQty = 0, expiredQty = 0 }
+  local S = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, cancelFees = 0, boughtQty = 0, spent = 0, lostQty = 0,
+    expiredQty = 0 }
   local last
   for _, r in ipairs(recs.sales) do
     S.soldQty = S.soldQty + (r.qty or 0); S.gross = S.gross + (r.gross or 0); S.cut = S.cut + (r.cut or 0)
@@ -262,12 +264,12 @@ function M.ItemStats(recs)
   end
   for _, r in ipairs(recs.failures) do
     S.lostQty = S.lostQty + (r.qty or 0); S.depositLost = S.depositLost + (r.depositLost or 0)
-    if r.kind ~= "cancelled" then S.expiredQty = S.expiredQty + (r.qty or 0) end
+    if r.kind ~= "cancelled" then S.expiredQty = S.expiredQty + (r.qty or 0) else S.cancelFees = S.cancelFees + (r.fee or 0) end
   end
   S.avgSell = S.soldQty > 0 and math.floor(S.gross / S.soldQty) or nil
   S.avgBuy = S.boughtQty > 0 and math.floor(S.spent / S.boughtQty) or nil
   S.saleRate = A.Rate.SaleRate(S.soldQty, S.expiredQty)
-  S.net = S.gross - S.cut - S.depositLost
+  S.net = S.gross - S.cut - S.depositLost - S.cancelFees
   S.hasTrades = S.soldQty > 0 or S.boughtQty > 0 or S.lostQty > 0
   if last then
     local q = last.qty or 0
@@ -579,7 +581,7 @@ end
 
 -- ## AH Gold Gains -------------------------------------------------------------
 
--- Daily net AH cash (In - Out, as Query.Totals defines them) and its running sum from
+-- Daily net AH cash (In - Out, as Query.Totals defines them, cancel fees included) and its running sum from
 -- startT (nil = first record) up to today. Returns points { day, t, inn, out, net, cum }.
 function M.NetSeries(db, startT, now, day0)
   day0 = day0 or M.Day0()
@@ -597,6 +599,9 @@ function M.NetSeries(db, startT, now, day0)
   for _, r in ipairs(db.sales or {}) do add(r, (r.gross or 0) + (r.depositBack or 0), r.cut or 0) end
   for _, r in ipairs(Q.PostingList(db, startT)) do add(r, 0, r.deposit or 0) end
   for _, r in ipairs(db.purchases or {}) do add(r, 0, r.price or 0) end
+  for _, r in ipairs(db.failures or {}) do
+    if r.kind == "cancelled" and (r.fee or 0) > 0 then add(r, 0, r.fee) end
+  end
   if not first then return {} end
   local today = math.max(M.DayOf(now, day0), first)
   first = math.max(first, today - 730)

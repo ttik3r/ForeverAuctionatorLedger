@@ -474,7 +474,7 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     local it = by[gk]
     if not it then
       it = { itemName = name, link = r.link, itemID = r.itemID, soldQty = 0, gross = 0, cut = 0, depositLost = 0,
-        expiredQty = 0, cancelledQty = 0, boughtQty = 0, spent = 0 }
+        expiredQty = 0, cancelledQty = 0, boughtQty = 0, spent = 0, cancelFees = 0 }
       by[gk] = it; rows[#rows + 1] = it
     end
     it.link = it.link or r.link
@@ -494,7 +494,9 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     local it = get(r)
     it.depositLost = it.depositLost + (r.depositLost or 0)
     if r.kind == "expired" then it.expiredQty = it.expiredQty + (r.qty or 0)
-    elseif r.kind == "cancelled" then it.cancelledQty = it.cancelledQty + (r.qty or 0) end
+    elseif r.kind == "cancelled" then
+      it.cancelledQty = it.cancelledQty + (r.qty or 0); it.cancelFees = it.cancelFees + (r.fee or 0)
+    end
   end
   for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do
     local it = get(r)
@@ -511,7 +513,7 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     end
     it.avgPrice = it.soldQty > 0 and math.floor(it.gross / it.soldQty) or nil
     it.perDay = Q.PerDay(it.soldQty, Q.StartOf(range, now), it.firstSoldT, now)
-    it.net = it.gross - it.cut - it.depositLost
+    it.net = it.gross - it.cut - it.depositLost - it.cancelFees
     it.saleRate = A.Rate.SaleRate(it.soldQty, it.expiredQty)
     it.avgBuy = it.boughtQty > 0 and math.floor(it.spent / it.boughtQty) or nil
     -- Cost basis (all time, see Ledger/Cost.lua) and the profit of the units sold in the range.

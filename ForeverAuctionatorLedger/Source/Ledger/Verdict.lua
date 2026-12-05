@@ -34,10 +34,11 @@ end
 -- unit normalised to a 2 h faction post. postings: any array or map of posting records.
 function V.LearnedDeposits(postings)
   local out, at = {}, {}
+  local bwScale = rate("blackwater") / rate("faction") -- read once: the rates are learned, not constants
   for _, p in pairs(postings or {}) do
     local m = V.DURATION_MULT[p.duration]
     if p.itemID and m and (p.deposit or 0) > 0 and (p.qty or 0) > 0 and (p.t or 0) >= (at[p.itemID] or -1) then
-      out[p.itemID] = { base = p.deposit / p.qty / m / (rate(p.ah) / V.DEPOSIT_RATE.faction), duration = p.duration }
+      out[p.itemID] = { base = p.deposit / p.qty / m / (p.ah == "blackwater" and bwScale or 1), duration = p.duration }
       at[p.itemID] = p.t or 0
     end
   end

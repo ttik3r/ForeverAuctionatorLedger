@@ -308,7 +308,7 @@ end
 -- ## Game-side inputs -------------------------------------------------------------------------------------------
 
 -- The slow inputs of P.Slow from the saved data and the game. opts: { char, range (the craft loop), settings,
--- horizon (P.HORIZONS key), crafts (Crafting.Rows) }.
+-- horizon (P.HORIZONS key), crafts (Crafting.Rows), ah (the resale AH; default Sniper.ResaleAH) }.
 -- Stop posting = Results' stop list (Results.StopList: the last 30 days, all characters), the one the item
 -- tooltip flags. Also char's recipe
 -- filter (Crafting.Knower) and Enchanting skill (Crafting.Skill; 1 when only known able to disenchant, nil when
@@ -319,7 +319,7 @@ function P.Inputs(db, now, opts)
   local hours = P.Hours(opts.horizon)
   local SC = A.SellChance
   local stop = A.Results.StopList(db, now).byID
-  local ah = A.Sniper.ResaleAH() -- crafts resell where the buys do: sell chance and cut at that one AH
+  local ah = opts.ah or A.Sniper.ResaleAH() -- crafts resell where the buys do: sell chance and cut at that one AH
   local build = SC.Build(db, now, ah)
   local chances = {}
   local function chanceOf(id)
@@ -346,19 +346,19 @@ end
 -- (Sniper) and disenchant. opts: P.Inputs' opts with crafts as a function (called only to rebuild the
 -- cache), plus gold (copper on hand; nil unknown), buys(hours) -> Sniper.BuyList rows, de() -> DEDeals.Compute rows
 -- and key (the caller's own filters). The slow inputs and actions are cached per data version (A.Data.Memo) and per
--- character, range, hour, horizon, craft batch and key; gold, the amount, reserve, free slots, the
+-- character, range, hour, horizon, craft batch, resale AH and key; gold, the amount, reserve, free slots, the
 -- buy list and the disenchant deals are read on every refresh, so a new amount only re-ranks. Returns P.Finish's
 -- result plus inputs (this refresh's inputs: caps, hours) and amount (copper the plan may spend; nil = unknown),
 -- horizon.
 function P.Refresh(db, now, opts)
   local s, char = opts.settings or db.settings or {}, opts.char or U.Char()
-  local range, horizon = opts.range or "30d", P.Horizon(s)
+  local range, horizon, ah = opts.range or "30d", P.Horizon(s), A.Sniper.ResaleAH()
   local key = table.concat({ "plan", char, tostring(type(range) == "table" and range.start or range), horizon,
-    tostring(math.floor(now / 3600)), tostring(A.Crafting.Batch(s)),
+    tostring(math.floor(now / 3600)), tostring(A.Crafting.Batch(s)), ah,
     tostring(opts.key), A.Modules.Sig() }, "|")
   local base = A.Data.Memo(db, key, function()
     local M = A.Modules
-    local inp = P.Inputs(db, now, { char = char, range = range, settings = s, horizon = horizon,
+    local inp = P.Inputs(db, now, { char = char, range = range, settings = s, horizon = horizon, ah = ah,
       crafts = M.On("crafts") and opts.crafts and opts.crafts() or nil })
     return { inp = inp, slow = P.Slow(inp) }
   end)
