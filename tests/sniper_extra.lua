@@ -398,6 +398,27 @@ return function(A, eq, fresh, NOW)
   SN.ScanPress(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100)
   eq(SN.Hits()[1].estProfitUnit, 1000 - 150 - 800, "profit after the 15% Blackwater cut"); SN.Cut = cut
 
+  -- AHL-166: at the Blackwater AH the scan picks the resale AH once and takes its price and cut together
+  local savedFrame, savedFaction = AuctionHouseFrame, UnitFactionGroup
+  reset()
+  A.Util.ResetAH()
+  AuctionHouseFrame = { IsShown = function() return true end }
+  UnitFactionGroup = function(unit) if unit == "npc" then return "Neutral" end return "Alliance" end
+  local seen = {}
+  SN.SetValueProvider(function(id, ah) seen[#seen + 1] = ah; return ah == "blackwater" and 2000 or values[id] end)
+  SN.Add(100, { pct = 1 }); rows[100] = { { unitPrice = 800, quantity = 1, auctionID = 62 } }
+  eq(SN.ResaleAH(), "blackwater", "the open Blackwater AH is the resale AH")
+  SN.ScanPress(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100)
+  local bh = SN.Hits()[1]
+  eq(bh and bh.ah, "blackwater", "the hit carries its resale AH")
+  eq(bh and bh.value, 2000, "the value is the Blackwater one"); eq(seen[1], "blackwater", "the value was asked at Blackwater")
+  eq(bh and bh.cut, A.Util.Cut("blackwater"), "the cut is the Blackwater one")
+  eq(bh and bh.estProfitUnit, 2000 - 300 - 800, "profit = Blackwater value after the Blackwater cut - price")
+  close()
+  AuctionHouseFrame, UnitFactionGroup = savedFrame, savedFaction
+  A.Util.ResetAH()
+  SN.SetValueProvider(function(id) return values[id] end)
+
   close()
   C_AuctionHouse, Enum = savedAH, savedEnum
   SN.SetAgeProvider(nil); SN.SetValueProvider(nil); GetTime = nil

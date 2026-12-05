@@ -2,7 +2,8 @@
 -- records, candles for 2,000 items x 365 days): builds the data, reports the saved-file size and times
 -- the hot paths. Run from the repo root: lua5.1 scripts/bench.lua [archiveMonths]
 -- PART2=1 skips the query benches (build, size and load only the rest). Exits 1 when a full-size limit is missed:
---   RefreshAHPanel < 100 ms, Q.Items all < 1 s.
+--   RefreshAHPanel < 100 ms, Q.Items all < 1 s, U.DepositRate < 15 ms after a posting (< 5 ms after another
+--   record), SA.Context < 20 ms after a posting, warm Plan.Refresh < 100 ms.
 -- The regression check that runs with the normal tests is tests/perf.lua (scaled data, call counters).
 io.stdout:setvbuf("no")
 local NOW = 1800000000
@@ -54,7 +55,8 @@ local function build()
     local age = NOW - t
     local st = (age < 86400 and rnd() < 0.3) and "open" or ({ "sold", "sold", "expired", "cancelled" })[rnd(1, 4)]
     db.postings[pid] = { id = pid, t = t, char = chars[rnd(1, 5)], house = house, itemID = it, itemName = nm, link = lk,
-      qty = rnd(1, 20), remaining = rnd(1, 20), unit = rnd(100, 500000), duration = rnd(1, 3), deposit = rnd(10, 5000), state = st }
+      qty = rnd(1, 20), remaining = rnd(1, 20), unit = rnd(100, 500000), duration = rnd(1, 3), deposit = rnd(10, 5000), state = st,
+      ah = "faction" }
     ids[#ids + 1] = pid
   end
   ts = times(25000)
@@ -233,6 +235,20 @@ bench("Other.Rows all", function() A.Other.Rows(db, "all", nil, now) end)
 bench("Other.Rows today", function() A.Other.Rows(db, "today", nil, now) end)
 bench("Prices.Prune", function() A.Prices.Prune(db.candles, M.DayOf(now), 365) end)
 bench("Prices.Status (scan candles)", function() A.Prices.Status() end)
+-- The learned deposit rate (Util.DepositRate) and the sell advisor's inputs as they run while the AH is open: after a
+-- new posting the rate is learned again, after any other record it is not.
+local function newPosting()
+  local pid = A.DB.NextId()
+  db.postings[pid] = { id = pid, t = now, char = chars[1], house = house, ah = "faction", itemID = 1001, itemName = "Item 1",
+    qty = 1, remaining = 1, unit = 1000, duration = 1, deposit = 50, state = "open" }
+  A.Data.Changed()
+end
+limit("U.DepositRate after a posting", 15, bench("U.DepositRate (cold, after a posting)", function()
+  newPosting(); A.Util.DepositRate("faction") end))
+limit("U.DepositRate after a record", 5, bench("U.DepositRate (after another record)", function()
+  A.Data.Changed(); A.Util.DepositRate("faction") end))
+limit("SA.Context after a posting", 20, bench("SA.Context (cold, after a posting)", function()
+  newPosting(); A.SellAdvisor.Context(db, now) end))
 -- composites
 -- one recorded event first: every refresh follows a Changed, so the caches start cold
 limit("RefreshAHPanel", 100, bench("COMPOSITE RefreshAHPanel (cold, as after a record)", function()
