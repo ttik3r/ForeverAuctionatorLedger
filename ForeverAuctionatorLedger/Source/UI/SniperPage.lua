@@ -218,6 +218,8 @@ function UI.CreateSniperPage(parent, ctx)
   picksChip:SetPoint("LEFT", viewBar, "LEFT", 0, 0)
   listChip:SetPoint("LEFT", picksChip, "RIGHT", 6, 0)
   page.picksChip, page.listChip = picksChip, listChip
+  local picksSettings = UI.SettingsLink(viewBar, "Recommended settings", "goblinomics", "picks")
+  picksSettings:SetPoint("RIGHT", viewBar, "RIGHT", 0, 0)
   local slot = CreateFrame("Frame", nil, sn) -- the view's area: My list's add row and editor, or the Recommended list
   slot:SetPoint("TOPLEFT", viewBar, "BOTTOMLEFT", 0, -6)
   slot:SetPoint("TOPRIGHT", viewBar, "BOTTOMRIGHT", 0, -6)
@@ -466,7 +468,7 @@ function UI.CreateSniperPage(parent, ctx)
     add(st.notCheap, "%d above " .. string.format("%.0f", Sn.DefaultPct() * 100) .. "%% of the usual price")
     add(st.lowProfit, "%d under " .. U.CoinsShort(Picks.MinProfit(s)) .. " profit per unit")
     add(st.held, "%d you hold " .. Picks.StockCap(s) .. " or more of")
-    return string.format("No deals right now. Looked at %d items: %s. The limits are in Settings > Goblinomics > Recommended (the buy share under Sniper).",
+    return string.format("No deals right now. Looked at %d items: %s. Adjust the limits in Recommended settings or change \"Default buy price\" under Sniper.",
       st.seen, table.concat(parts, ", "))
   end
 
@@ -758,7 +760,7 @@ function UI.CreateSniperPage(parent, ctx)
         tip:AddLine(string.format("Your flips of this item: %d, average ROI %+.0f%%.", h.flipN, h.flipROI * 100), 0.8, 0.8, 0.8, true)
       end
       if h.capped then
-        tip:AddLine(string.format("You hold %d and the stock cap is %d (Settings > Goblinomics > Recommended): %s.", Picks.Held(h.itemID),
+        tip:AddLine(string.format("You hold %d and the stock cap is %d (see Recommended settings): %s.", Picks.Held(h.itemID),
           Picks.StockCap(UI.Settings()), h.inBudget and string.format("only %d of these fit", h.units) or "not on the buy list"), 0.8, 0.6, 0.3, true)
       elseif not h.inBudget then tip:AddLine("Outside the budget or no profit after the cut: not on the buy list.", 0.8, 0.6, 0.3, true) end
       tip:AddLine(h.commodity and "Commodity: Buy quotes the price, a second press confirms it."
@@ -904,6 +906,7 @@ function UI.CreateSniperPage(parent, ctx)
     plist.frame:SetShown(not lv)
     picksChip:SetSelected(not lv)
     listChip:SetSelected(lv)
+    picksSettings:SetShown(not lv)
     local rows = self:EditorRows()
     self.entries = rows
     local picks, st = self:PickRows()
@@ -1007,7 +1010,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, crafts and gear to disenchant, ranked by profit per gold times the chance to sell, and filled in that order until the amount is used. Type the amount in Invest (empty starts at your gold less the reserve in Settings > Goblinomics) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
+    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, crafts and gear to disenchant, ranked by profit per gold times the chance to sell, and filled in that order until the amount is used. Type the amount in Invest (empty starts at your gold less the reserve; the Reserve button opens that setting) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
       "Buys, crafts and disenchants ranked by return on the gold you invest.")
   end
 
