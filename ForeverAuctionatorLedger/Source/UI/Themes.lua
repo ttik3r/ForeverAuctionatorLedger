@@ -50,7 +50,7 @@ local MARBLE = "Interface\\FrameGeneral\\UI-Background-Marble"
 T.stone = {
   name = "stone", label = "Stone",
   c = {
-    bg = hex("2a2d33"), panel = hex("1b1d21"), border = hex("5e5238"),
+    bg = hex("2a2d33"), panel = hex("1b1d21"), dialog = hex("1b1d21"), border = hex("5e5238"),
     gold = hex("f0c24a"), text = hex("ebe3cf"), muted = hex("a39b88"), dim = hex("857f70"),
     green = hex("5fd678"), red = hex("f06a5a"), blue = hex("5aa0f0"), orange = hex("ee8a3a"), grey = hex("9a9588"),
     label = hex("f0c24a"), num = hex("f4ecd2"),
@@ -78,7 +78,7 @@ T.stone = {
 T.blizzard = {
   name = "blizzard", label = "Classic",
   c = {
-    bg = hex("3a3833"), panel = { 0, 0, 0, 0.38 }, border = hex("6a5a34", 0.9),
+    bg = hex("3a3833"), panel = { 0, 0, 0, 0.38 }, dialog = hex("15140f"), border = hex("6a5a34", 0.9),
     gold = { 1, 0.82, 0 }, text = { 1, 1, 1 }, muted = hex("b3ad9c"), dim = hex("8a8578"),
     green = hex("4fe070"), red = hex("ff6a5a"), blue = hex("5aa0f0"), orange = hex("ff9a3a"), grey = hex("a09c90"),
     label = { 1, 0.82, 0 }, num = { 1, 1, 1 },
@@ -105,7 +105,7 @@ local CYAN = "36bcd8"
 T.terminal = {
   name = "terminal", label = "Terminal",
   c = {
-    bg = hex("111116"), panel = hex("17171e"), border = hex("2a2b37"),
+    bg = hex("111116"), panel = hex("17171e"), dialog = hex("17171e"), border = hex("2a2b37"),
     gold = hex(CYAN), text = hex("dcdee6"), muted = hex("8b8fa2"), dim = hex("606478"),
     green = hex("4fd77c"), red = hex("ee5d55"), blue = hex("8e9cff"), orange = hex("f0a348"), grey = hex("8d909e"),
     label = hex(CYAN), num = hex("f2f3f7"),
