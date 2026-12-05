@@ -14,6 +14,7 @@ local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 UI.GOBLIN = "Interface\\AddOns\\" .. A.name .. "\\Media\\Goblinomics" -- goblin head with a top hat: the addon's logo and the Goblinomics switch
 UI.MINIMAP_ICON = UI.GOBLIN -- minimap button and AddOns list (.toc IconTexture)
 UI.COG = "Interface\\AddOns\\" .. A.name .. "\\Media\\Cog"
+UI.GOBLIN_RING = "Interface\\AddOns\\" .. A.name .. "\\Media\\GoblinRing" -- the portrait medallion's ring while Goblinomics is on (scripts/goblin_ring.lua)
 
 -- Colour tokens (S.C.gold, ...) come from the active theme (UI/Themes.lua). Applying a theme
 -- copies the values into these same tables, so pages may capture S.C and its entries once.
@@ -60,8 +61,8 @@ end
 -- row built 28 px tall elsewhere). Read through S.Compact; rows still go through S.RowH, which keeps them above the
 -- text height.
 S.COMPACT = { barH = 26, btnH = 22, gap = 3, rowH = 24 }
--- Goblinomics on: the switch's ring colour in every shape (S.GoblinSwitch). Goblin green, a different hue from the
--- client's bronze ring art, so on and off never look alike (a gold tint landed on the art's own colour, AHL-136).
+-- Goblinomics on: the switch's ring colour in the line-ring shapes (S.GoblinSwitch). Goblin green, a different hue
+-- from the client's bronze ring art, so on and off never look alike (AHL-136). Media/GoblinRing has it baked in.
 S.GOBLIN_GREEN = { 0.55, 1, 0.33 }
 function S.Compact(key)
   local l = S.theme.compact
@@ -1326,19 +1327,25 @@ local function applyFlatChrome(f, on)
 end
 
 -- ## Goblinomics switch ---------------------------------------------------------
--- The addon's logo and the Goblinomics switch: the goblin head, always in colour. A ring has no texture of its own (no
--- masks, no atlas), so a ring is drawn from CreateLine segments. On, every shape is S.GOBLIN_GREEN. Three shapes:
---  * SetDiameter(d): a Button with the head inside a 1 px ring (dim off, green on) - the plain bar and the nav.
+-- The addon's logo and the Goblinomics switch: the goblin head, always in colour. On, the ring is goblin green in every
+-- shape. Three shapes:
+--  * SetDiameter(d): a Button with the head inside a 1 px CreateLine ring (dim off, green on) - the plain bar and the nav.
 --  * SetPortrait(pc, pt): the portrait medallion of a portrait skin. The head is a texture of the window's
 --    PortraitContainer (above the dark disc `pt`, below the frame's own ring art, which is the medallion's border),
---    sized and centred from `pt`. The Button is only the click/hover target over `pt`. On: the frame's ring art
---    turns green and additive green segments just outside it make a soft halo; none while off.
+--    sized and centred from `pt`. The Button is the click/hover target over `pt`. Off: the client's ring art as is.
+--    On: our own ring (UI.GOBLIN_RING, opaque green metal) drawn over the client's ring art, covering just that band.
+--    The frame's art is never tinted: its ring piece (NineSlice TopLeftCorner) also holds the top and left border.
 --  * SetCorner(h): the flat chrome's corner medallion (CornerGeometry): an opaque disc in the title bar's colour with
---    the head on it and a 2 px ring (border colour off, green on), centred so the window's top-left corner lies inside.
--- Hover brightens the head. The owner sets the state (SetChecked), the hover flag and the click/tooltip.
+--    the head on it and a 2 px CreateLine ring (border colour off, green on), centred so the window's top-left corner
+--    lies inside.
+-- Hover brightens the head (and the green portrait ring). The owner sets the state (SetChecked), the hover flag and
+-- the click/tooltip.
 local RING_SEGMENTS = 40
 local GOBLIN_FILL = 0.94 -- the head's size in the portrait hole, 1 = the hole's size (the ring overlaps the rim)
-local RING_OUTER = 1.22 -- the frame's ring art's outer radius over the hole's (measured on an in-game screenshot)
+-- The client's portrait ring art covers 0.82 to 1.0 of the portrait's half width (measured on in-game screenshots,
+-- stone and Classic). The green ring covers 0.80 to PORTRAIT_RING_OUT, a little more on both sides, so no bronze shows
+-- at its edges; scripts/goblin_ring.lua draws the band at that ratio.
+local PORTRAIT_RING_OUT = 1.03
 local PORTRAIT_DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- the client's white portrait disc, tinted
 local CORNER_RING = 2 -- the flat corner medallion's ring width
 local CORNER_INSIDE = 4 -- disc left between the window's corner point and the flat medallion's ring
@@ -1368,9 +1375,6 @@ local function newRing(f)
   function ring.SetShown(on)
     for _, l in ipairs(lines) do l:SetShown(on and true or false) end
   end
-  function ring.SetAdditive(on)
-    for _, l in ipairs(lines) do if l.SetBlendMode then l:SetBlendMode(on and "ADD" or "BLEND") end end
-  end
   return ring
 end
 
@@ -1380,43 +1384,19 @@ function S.GoblinSwitch(parent, diameter)
   b.btex:SetPoint("CENTER")
   b.btex:SetTexture(UI.GOBLIN)
   b.tex = b.btex -- the head being drawn (the portrait's own texture while docked in the medallion)
-  local halo, core = newRing(b), newRing(b)
-  -- The frame's own ring art in the mode's colour. On: desaturated and tinted S.GOBLIN_GREEN, with an additive copy of
-  -- the art on top so the ring reads bright. Off: the client's own colours.
-  local function tintRing(t, on)
-    if t.SetDesaturated then t:SetDesaturated(on and true or false) end
-    local g = S.GOBLIN_GREEN
-    if on then t:SetVertexColor(g[1], g[2], g[3], 1) else t:SetVertexColor(1, 1, 1, 1) end
-    local glow = t.ahlGlow
-    if on and not glow and t.GetParent then
-      glow = t:GetParent():CreateTexture(nil, "OVERLAY")
-      local atlas = t.GetAtlas and t:GetAtlas()
-      if atlas then glow:SetAtlas(atlas) else glow:SetTexture(t:GetTexture()); glow:SetTexCoord(t:GetTexCoord()) end
-      glow:SetAllPoints(t)
-      glow:SetBlendMode("ADD")
-      if glow.SetDesaturated then glow:SetDesaturated(true) end
-      glow:SetVertexColor(g[1], g[2], g[3], 0.45)
-      t.ahlGlow = glow
-    end
-    if glow then glow:SetShown(on and true or false) end
-  end
+  local core = newRing(b)
   function b:Restyle()
     local on, hover = self.checked, self.hover
     local v = hover and 1 or 0.88
     self.tex:SetVertexColor(v, v, v)
-    local g = S.GOBLIN_GREEN
     if self.portrait then
-      halo.SetShown(on); core.SetShown(on)
-      if on and self.ring then -- the halo just outside the green ring art
-        core.SetColor(g, hover and 0.7 or 0.5)
-        halo.SetColor(g, hover and 0.3 or 0.2)
-      elseif on then -- a client without the ring texture: light segments on the ring instead
-        core.SetColor(g, hover and 0.9 or 0.7)
-        halo.SetColor(g, hover and 0.4 or 0.25)
-      end
-      if self.ring then tintRing(self.ring, on) end
+      core.SetShown(false)
+      self.ringTex:SetShown(on)
+      local rv = hover and 1 or 0.92
+      self.ringTex:SetVertexColor(rv, rv, rv)
     else
-      halo.SetShown(false); core.SetShown(true)
+      core.SetShown(true)
+      local g = S.GOBLIN_GREEN
       if self.corner then
         core.SetColor(on and g or (hover and C.dim or C.border), 1)
         self.disc:SetVertexColor(C.navBg[1], C.navBg[2], C.navBg[3], 1)
@@ -1427,13 +1407,12 @@ function S.GoblinSwitch(parent, diameter)
   end
   -- Back to a plain button: no medallion pieces.
   local function plain(self)
-    if self.ring then tintRing(self.ring, false) end
-    self.portrait, self.corner, self.ring = false, false, nil
+    self.portrait, self.corner = false, false
+    if self.ringTex then self.ringTex:Hide() end
     if self.ptex then self.ptex:Hide() end
     if self.disc then self.disc:Hide() end
     self.tex = self.btex
     self.btex:Show()
-    halo.SetAdditive(false); core.SetAdditive(false)
   end
   -- A plain ringed button of diameter d.
   function b:SetDiameter(d)
@@ -1464,9 +1443,8 @@ function S.GoblinSwitch(parent, diameter)
     core.Layout(d / 2 - CORNER_RING / 2, CORNER_RING)
     self:Restyle()
   end
-  -- The medallion: the head in `pc` over the disc `pt`, the button over `pt`; `ring` is the frame's ring texture
-  -- (the NineSlice's TopLeftCorner), coloured by the mode.
-  function b:SetPortrait(pc, pt, ring)
+  -- The medallion: the head in `pc` over the disc `pt`, the button over `pt` and the green ring on the button.
+  function b:SetPortrait(pc, pt)
     local w, h = pt:GetWidth(), pt:GetHeight()
     if not w or w <= 0 then w, h = 56, 56 end
     if not self.ptex then
@@ -1483,21 +1461,14 @@ function S.GoblinSwitch(parent, diameter)
     if self.disc then self.disc:Hide() end
     self.tex = self.ptex
     self:SetAllPoints(pt)
-    if not self.portrait or self.ringW ~= w or self.ringArt ~= (ring ~= nil) then
-      self.ringW, self.ringArt = w, ring ~= nil
-      if ring then -- outside the frame's ring art, a soft halo
-        local r = w / 2 * RING_OUTER
-        core.Layout(r + 0.5, 2)
-        halo.Layout(r + 3, 4)
-      else -- on the hole's edge, where the frame's ring would be
-        local r = w / 2 + 1
-        core.Layout(r, 3)
-        halo.Layout(r + 2.5, 3)
-      end
+    if not self.ringTex then
+      self.ringTex = self:CreateTexture(nil, "OVERLAY") -- the button sits above the frame's ring art (Window dock)
+      self.ringTex:SetTexture(UI.GOBLIN_RING)
     end
-    if self.ring and self.ring ~= ring then tintRing(self.ring, false) end
-    self.portrait, self.corner, self.ring = true, false, ring
-    halo.SetAdditive(true); core.SetAdditive(true)
+    self.ringTex:ClearAllPoints()
+    self.ringTex:SetPoint("CENTER", pt, "CENTER", 0, 0)
+    self.ringTex:SetSize(w * PORTRAIT_RING_OUT, h * PORTRAIT_RING_OUT)
+    self.portrait, self.corner = true, false
     self:Restyle()
   end
   function b:SetChecked(on) self.checked = on and true or false; self:Restyle() end
