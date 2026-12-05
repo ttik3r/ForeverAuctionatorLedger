@@ -1209,7 +1209,7 @@ local function buildSections(add, page)
     page.restoreButtons.prev = b:action("Restore previous session...", restore("prev", "previous-session copy"), {
       enabled = function() return copies.prev ~= nil end,
       note = function() return copies.prev and ("Previous session: " .. copyDetails(copies.prev)) or "No previous session copy yet." end })
-    b:note("A safety copy is taken before a restore, an import that replaces records, a reset and erasing records.")
+    b:note("A safety copy is taken before a restore, an import that replaces records, /ahl reset and erasing records. The settings resets keep their own copy (see Danger below).")
 
     b:head("Archive")
     local arch = {}
@@ -1266,8 +1266,18 @@ local function buildSections(add, page)
     end, { w = 200 })
 
     b:head("Danger")
-    b:action("Reset settings...", function() StaticPopup_Show("AHLEDGER_RESET_DEFAULTS", A.Profiles.Active()) end,
-      { w = 200, note = function() return "Back to defaults. Records and price history are kept." end })
+    b:action("Reset settings...", function() UI.ShowReset(false) end,
+      { w = 200, note = function() return "Back to defaults. Keeps what you made, such as watch groups and the gold goal; the dialog lists it all." end })
+    b:action("Reset everything I made...", function() UI.ShowReset(true) end,
+      { w = 200, note = function() return "Back to defaults, and clears what you made too, so first-time setup runs again. Records and price history are kept." end })
+    local undo, undoNote = b:action("Restore settings from before the reset", function()
+      local _, msg = UI.RestoreReset()
+      if msg then A.Print(msg) end
+    end, { w = 200, note = function()
+      local u = A.Settings.UndoInfo()
+      return u and ("Puts back the settings of profile " .. u.profile .. " as they were " .. A.Util.Ago(time() - u.t) .. " ago. Records are not touched.") or ""
+    end })
+    b:reg(function() local on = A.Settings.UndoInfo() ~= nil; undo:SetShown(on); undoNote:SetShown(on) end)
     b:action("Erase all records...", function() StaticPopup_Show("AHLEDGER_ERASE_ALL") end,
       { w = 200, note = function() return "A safety copy is kept (see Backups above)." end })
   end)
@@ -1633,7 +1643,7 @@ function UI.SwitchProfile(name)
   return true
 end
 
--- Re-apply every setting that has a live effect (after Reset to defaults and a profile switch). The window takes the
+-- Re-apply every setting that has a live effect (after a reset, a restore and a profile switch). The window takes the
 -- settings' size and position first, so the scale then keeps that centre.
 function UI.ApplyAll()
   local s = UI.Settings()

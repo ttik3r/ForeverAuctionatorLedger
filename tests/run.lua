@@ -2207,18 +2207,97 @@ do -- settings logic: scale, text size, sections, reset, key strings
   local st = AHLEDGER_DB.settings
   st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
   st.tooltip = { period = "30d" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
+  st.goldGoal = 5000; st.raidTargets = { [100] = 20 }; st.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }; st.goblinomics = true; st.setupDone = true
   st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
   local same = st
   SE.Reset(st)
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
-  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
-  eq(#A.Market.WatchItems(st), 0, "reset watchlist"); eq(#st.watchGroups, 1, "reset leaves only Ungrouped"); eq(st.window, nil, "reset window")
+  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.window, nil, "reset window")
+  eq(st.ignoredChars["A-B"], true, "reset settings keeps ignored characters")
+  eq(#A.Market.WatchItems(st), 2, "reset settings keeps the watched items"); eq(#st.watchGroups, 2, "reset settings keeps the watch groups")
+  eq(st.goldGoal, 5000, "reset settings keeps the gold goal"); eq(st.raidTargets[100], 20, "reset settings keeps raid targets")
+  eq(st.phaseMarkers[1].label, "P2", "reset settings keeps phase markers"); eq(st.goblinomics, true, "reset settings keeps the mode")
+  eq(st.setupDone, true, "reset settings keeps setup done")
   eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
   eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
   eq(A.Tooltip.Config().period, A.Tooltip.Defaults().period, "tooltip config falls back to defaults after reset")
+  SE.Reset(st, true)
+  eq(st.ignoredChars, nil, "reset everything clears ignored characters")
+  eq(#A.Market.WatchItems(st), 0, "reset everything clears the watchlist"); eq(#st.watchGroups, 1, "reset everything leaves only Ungrouped")
+  eq(st.goldGoal == nil and st.raidTargets == nil and st.phaseMarkers == nil and st.goblinomics == nil, true,
+    "reset everything clears the goal, targets, markers and mode")
+  eq(st.setupDone, nil, "reset everything clears setup done (setup runs again)")
+  eq(st.settingsSection == "tooltips" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
+  eq(#AHLEDGER_DB.sales, 1, "reset everything keeps records")
+
+  -- the dialogs' lists come from the reset itself: every key the page knows is cleared exactly when its line is in
+  -- Cleared, kept exactly when it is in Kept, and no line stands for nothing
+  for _, everything in ipairs({ false, true }) do
+    local lines, s, mark = SE.ResetLines(everything), {}, {}
+    local function has(list, line) for _, l in ipairs(list) do if l == line then return true end end end
+    for _, map in ipairs({ SE.WHERE, SE.NO_CONTROL }) do for k in pairs(map) do mark[k] = {}; s[k] = mark[k] end end
+    SE.Reset(s, everything)
+    local used = {}
+    for k, m in pairs(mark) do
+      local cleared, line = s[k] ~= m, SE.ResetLine(k, everything)
+      eq(cleared, not SE.ResetKeeps(k, everything), "reset (" .. tostring(everything) .. ") clears " .. k .. " as ResetKeeps says")
+      if cleared then
+        eq(has(lines.clear, line) or has(lines.made, line), true, "dialog Cleared lists " .. k .. " (" .. line .. ")")
+        used[line] = true
+      elseif not SE.KEEP[k] then
+        eq(has(lines.keep, line) and not has(lines.clear, line), true, "dialog Kept lists " .. k .. " (" .. line .. ")")
+      end
+    end
+    for _, list in ipairs({ lines.clear, lines.made }) do
+      for _, line in ipairs(list) do eq(used[line], true, "dialog line '" .. line .. "' names something the reset clears") end
+    end
+    eq(#lines.made, everything and #SE.MADE or 0, "Cleared lists the made things only for Reset everything")
+    eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
+  end
+
+  -- the Danger block's resets keep the settings as they were (db.resetUndo); Restore puts them back and never touches
+  -- the records, the shared data settings or the safety slot
+  fresh()
+  AHLEDGER_DB.sales[1] = { id = 1 }
+  local migrationCopy = { t = 1, reason = "before migration", counts = { total = 1 }, keepUntil = time() + 86400, data = {} }
+  AHLEDGER_BAK = { safety = migrationCopy }
+  st = AHLEDGER_DB.settings
+  st.skin = "terminal"; st.goldGoal = 7000; st.candleDays = 90; st.candleWeeks = 40; st.archiveMonths = 6
+  SE.ResetNow(false)
+  eq(AHLEDGER_BAK.safety, migrationCopy, "reset settings leaves the safety slot, a before-migration copy, alone")
+  eq(st.skin == "stone" and st.goldGoal == 7000, true, "reset settings: skin back, goal kept")
+  eq(st.candleDays == 90 and st.candleWeeks == 40 and st.archiveMonths == 6, true, "reset settings keeps the shared data settings")
+  eq(SE.UndoInfo().profile, "Default", "the undo copy names the profile")
+  AHLEDGER_DB.sales[2] = { id = 2 } -- a sale made after the reset
+  A.DB.Init() -- a /reload: the undo copy is saved with the db
+  eq(SE.UndoInfo() ~= nil, true, "the undo copy survives a reload")
+  eq(SE.UndoReset(), true, "restore works")
+  eq(AHLEDGER_DB.settings, st, "restore refills the same settings table")
+  eq(st.skin == "terminal" and st.goldGoal == 7000, true, "restore brings the skin back")
+  eq(#AHLEDGER_DB.sales, 2, "restore keeps the sale made after the reset")
+  eq(SE.UndoInfo(), nil, "restore uses the copy up")
+  eq(AHLEDGER_BAK.safety, migrationCopy, "restore leaves the safety slot alone")
+  st.setupDone = true
+  SE.ResetNow(true)
+  eq(AHLEDGER_BAK.safety, migrationCopy, "reset everything leaves the safety slot alone")
+  eq(st.goldGoal == nil and st.setupDone == nil, true, "reset everything clears the goal and setup done")
+  eq(st.candleDays == 90 and st.candleWeeks == 40 and st.archiveMonths == 6, true, "reset everything keeps the shared data settings")
+  A.DB.Safety("test copy")
+  eq(AHLEDGER_BAK.safety.data.resetUndo, nil, "backups do not carry the undo copy")
+  AHLEDGER_BAK.safety = migrationCopy
+  -- another profile active: restore is refused and nothing changes
+  eq(A.Profiles.Create("Other", "blank"), true, "a second profile")
+  eq(A.Profiles.Switch("Other"), true, "switch profile")
+  local ok, why = SE.UndoReset()
+  eq(ok, nil, "restore is refused on another profile"); eq(why:find("Default", 1, true) ~= nil, true, "the refusal names the profile")
+  eq(AHLEDGER_DB.settings.goldGoal == nil and AHLEDGER_DB.settings.skin == "stone" and SE.UndoInfo() ~= nil, true, "the refusal changes nothing and keeps the copy")
+  eq(A.Profiles.Switch("Default"), true, "switch back")
+  eq(AHLEDGER_DB.profiles.Other ~= nil and AHLEDGER_DB.settings.goldGoal == nil, true, "the other profile is still stored, Default still reset")
+  eq(SE.UndoReset(), true, "restore on the profile that was reset")
+  eq(AHLEDGER_DB.settings.goldGoal == 7000 and AHLEDGER_DB.settings.setupDone == true, true, "restore brings the goal and setup done back")
 
   eq(SE.KeyString("K", false, false, false), "K", "plain key"); eq(SE.KeyString("k", true, false, false), "SHIFT-K", "shift key, upper-cased")
   eq(SE.KeyString("F5", true, true, true), "ALT-CTRL-SHIFT-F5", "all modifiers in client order")
