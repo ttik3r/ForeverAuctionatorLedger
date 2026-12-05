@@ -112,7 +112,7 @@ local function craftsLine(db, now, ctx)
     value = math.floor(best.profit), signed = true, suffix = " each" }
 end
 
-local function wayLine(key, label, text, W, tool)
+local function wayLine(key, label, text, W)
   if W.n == 0 then return nil end
   return { key = key, label = label, target = { page = "bags" }, signed = true,
     text = string.format(text, W.n, plural(W.n, "item", "items")), value = W.gain > 0 and math.floor(W.gain) or nil }
@@ -150,8 +150,8 @@ local function slow(db, now, ctx)
   if R then
     local W = bagWays(R)
     r.posts = W.ah
-    if M.On("disenchant") then add(wayLine("de", "Disenchant", "%d bag %s worth more as dust", W.de, "de")) end
-    if M.On("vendor") then add(wayLine("vendor", "Vendor", "%d bag %s worth more to a vendor", W.vendor, "vendor")) end
+    if M.On("disenchant") then add(wayLine("de", "Disenchant", "%d bag %s worth more as dust", W.de)) end
+    if M.On("vendor") then add(wayLine("vendor", "Vendor", "%d bag %s worth more to a vendor", W.vendor)) end
     add({ key = "bags", label = "Bags", text = "In bags at the best way each", value = W.total > 0 and math.floor(W.total) or nil,
       target = { page = "bags" } })
   end

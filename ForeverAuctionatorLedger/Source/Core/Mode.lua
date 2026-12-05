@@ -52,5 +52,5 @@ end
 
 -- Printed by /ahl goldmaking and /ahl sniper while Goblinomics is off. Never turns it on.
 function Mode.OffHint()
-  return "Goblinomics only: click the goblin to turn it on"
+  return "Goblinomics only: click the goblin to turn it on."
 end

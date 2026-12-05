@@ -4235,7 +4235,7 @@ do
     PG.slash("/ahl " .. k); tickSeconds(0.1)
     A.Print = oldPrint
     check(view.page == "ledger" and not A.Mode.Pro(), "/ahl " .. k .. " must not open Goldmaking or flip the mode while off")
-    check(printed[1] == "Goblinomics only: click the goblin to turn it on", "/ahl " .. k .. " did not print the hint, got " .. tostring(printed[1]))
+    check(printed[1] == "Goblinomics only: click the goblin to turn it on.", "/ahl " .. k .. " did not print the hint, got " .. tostring(printed[1]))
   end
   A.Mode.Set(true); tickSeconds(0.2)
   -- no overlaps at text 15 in 820x470, each sub-tab, Stone and Terminal
@@ -4814,6 +4814,7 @@ do
     check(view.page == "ledger" and not cardKeys().sniper, "Sniper off should remove its line from the card live")
     M.Set("sniper", true); tickSeconds(0.3)
     check(cardKeys().sniper, "Sniper on should bring its line back")
+    for k, r in pairs(cardKeys()) do check(r:IsEnabled() == (r.line.target ~= nil), "card line " .. k .. " is clickable only with a target") end
     click(cardKeys().sniper, "Sniper card line"); tickSeconds(0.3)
     check(view.page == "goldmaking" and view.trade == "snipe", "the Sniper line should open the Sniper tool")
     M.Set("sniper", false); tickSeconds(0.3)
