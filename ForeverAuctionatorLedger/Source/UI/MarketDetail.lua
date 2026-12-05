@@ -87,6 +87,7 @@ function UI.CreateMarketDetail(parent, mv)
   local cells = {}
   for i = 1, 6 do
     cells[i] = { label = S.Label(footer, ""), value = S.Text(footer, S.FONT) }
+    cells[i].value:SetWordWrap(true) -- a long value (a sell chance with its stop flag) takes a second line
   end
   -- The special views name the range once in their title; item stats sit alongside current and all-time values.
   local shortStats = { ["Avg buy"] = "BUY", ["Avg sell"] = "SELL", ["Net profit"] = "NET", ["Last sold"] = "SOLD" }
@@ -106,7 +107,9 @@ function UI.CreateMarketDetail(parent, mv)
     local rowsN = 6 / per
     local cw = math.floor((w - 12) / per)
     local labelH = lineH("label")
-    local rowH = math.max(S.RowH(37), labelH + lineH("base") + 6)
+    local valueH = lineH("base")
+    for _, c in ipairs(cells) do valueH = math.max(valueH, math.ceil(c.value:GetStringHeight() or 0) + 4) end
+    local rowH = math.max(S.RowH(37), labelH + valueH + 6)
     local h = rowsN * rowH + 9
     if math.abs((footer:GetHeight() or 0) - h) > 0.5 then footer:SetHeight(h) end
     for i, c in ipairs(cells) do
@@ -331,6 +334,7 @@ function UI.CreateMarketDetail(parent, mv)
     c.caption = label
     fitCellLabel(c)
     c.value:SetText(value or S.Color("-", "dim"))
+    if i == #cells then layoutFooter() end -- the last value is in: the row is as tall as the longest
   end
 
   function det:Refresh()

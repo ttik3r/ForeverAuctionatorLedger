@@ -383,9 +383,21 @@ local function layoutColumns(list)
   local fixed = 0
   for i in pairs(wOf) do if not list.off[i] then fixed = fixed + wOf[i] end end
   local free = math.max(0, width - fixed)
+  -- a flexible column keeps room for its header's widest word before the others share what is left
+  local floorOf = {}
+  for i, c in ipairs(cols) do
+    if not list.off[i] and not c.width then
+      local share = free * (c.weight or 1) / math.max(1, weights)
+      local word = headerNeed(list, list.headers[i])
+      if share < word then
+        floorOf[i] = word
+        free, weights = math.max(0, free - word), weights - (c.weight or 1)
+      end
+    end
+  end
   local x = 0
   for i, c in ipairs(cols) do
-    local w = c.width and wOf[i] or math.floor(free * (c.weight or 1) / math.max(1, weights))
+    local w = c.width and wOf[i] or floorOf[i] or math.floor(free * (c.weight or 1) / math.max(1, weights))
     if list.off[i] then w = 0 end
     list.x[i], list.w[i] = x, w
     local b = list.headers[i]

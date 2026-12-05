@@ -21,7 +21,7 @@ local UI = A.UI
 local C = {}
 A.Chart = C
 
-local LM, RM, TM, XL_H, GAP = 10, 70, 8, 18, 10 -- RM holds the right-hand value axis and reference tags
+local LM, RM, TM, XL_H, GAP = 10, 70, 8, 18, 10 -- RM holds the right-hand value axis and reference tags (at least; a wider tag widens it)
 local SK = UI.Skin.C
 local GOLD, GREEN, RED = SK.gold, SK.green, SK.red
 local LINE, AREA, GRID = SK.line, SK.area, SK.grid
@@ -89,8 +89,11 @@ function C.Create(parent, opts)
   local labels = newPool(function()
     local fs = canvas:CreateFontString(nil, "OVERLAY", UI.Skin.FONT_LABEL)
     fs:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
+    fs:SetWordWrap(false) -- a label is one line: its width is made to fit (the axis margin), never wrapped onto the axis
     return fs
   end)
+  local ruler = canvas:CreateFontString(nil, "OVERLAY", UI.Skin.FONT_LABEL)
+  ruler:Hide()
 
   local hover = canvas:CreateTexture(nil, "BACKGROUND", nil, 2)
   hover:SetColorTexture(1, 1, 1, 0.06)
@@ -182,7 +185,17 @@ function C.Create(parent, opts)
   end
 
   function chart:Draw(spec, W, H)
+    -- the right margin holds the widest tag (axis value, reference tag or bars label) and the gap before it
     local rm = RM
+    local function need(text)
+      ruler:SetText(text)
+      rm = math.max(rm, math.ceil(ruler:GetUnboundedStringWidth() or 0) + 10)
+    end
+    local pf = spec.price and spec.price.format or tostring
+    for _, tv in ipairs(spec.price and spec.price.ticks or {}) do need(pf(tv)) end
+    for _, r in ipairs(spec.price and spec.price.refs or {}) do need(r.label .. " " .. pf(r.v)) end
+    for _, t in ipairs(spec.bars and spec.bars.labels or {}) do need(t) end
+    rm = math.min(rm, math.floor(W / 3))
     local plotW = W - LM - rm
     local total = H - TM - XL_H
     local barsH = spec.bars and math.floor(total * 0.28) or 0
@@ -297,8 +310,10 @@ function C.Create(parent, opts)
             rect(grid, x, y, 1, math.min(5, TM + priceH - y), token("orange"), 0.85)
             y = y + 9
           end
-          local right = x + 4 + 110 > LM + plotW -- no room on the right: label to the left of the line
-          label(v.label, right and (x - 4) or (x + 4), TM + 8, right and "RIGHT" or "LEFT", 110, token("orange"))
+          ruler:SetText(v.label)
+          local lw = math.min(math.ceil(ruler:GetUnboundedStringWidth() or 0) + 2, math.floor(plotW / 2))
+          local right = x + 4 + lw > LM + plotW -- no room on the right: label to the left of the line
+          label(v.label, right and (x - 4) or (x + 4), TM + 8, right and "RIGHT" or "LEFT", lw, token("orange"))
         end
       end
       for _, m in ipairs(price.markers or {}) do

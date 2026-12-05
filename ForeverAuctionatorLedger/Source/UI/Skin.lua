@@ -682,6 +682,12 @@ function S.Kpi(parent)
     t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 12, bottom)
     t.sub:SetPoint("RIGHT", t, "RIGHT", -8, 0)
     t.sub:SetShown(t.style ~= "value")
+    -- the short form of the sub line (Set's last argument) when the whole one is wider than the tile
+    local sub = t._sub
+    if sub then
+      t.sub:SetText(sub)
+      if t._shortSub and t.sub:GetUnboundedStringWidth() > (t:GetWidth() or 0) - 20 then t.sub:SetText(t._shortSub) end
+    end
   end
   place()
   t:SetScript("OnSizeChanged", place)
@@ -690,10 +696,12 @@ function S.Kpi(parent)
     self.style = style
     place()
   end
-  function t:Set(label, value, sub, accent)
+  function t:Set(label, value, sub, accent, shortSub)
     self.label:SetText((label or ""):upper())
     self.value:SetText(value or "")
-    self.sub:SetText(sub or "")
+    self._sub, self._shortSub = sub or "", shortSub
+    self.sub:SetText(self._sub)
+    if shortSub then place() end
     self._accent = accent
     setColor(self.accent, C[accent] or C.gold, 0.85)
     local row = self:GetParent()
