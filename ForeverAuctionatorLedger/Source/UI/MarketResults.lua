@@ -287,6 +287,7 @@ function UI.CreateMarketResults(parent, mv)
         if button == "RightButton" then
           if d.kind == "item" then mv:RowMenu(d, self) end
         else
+          mv.keyIntent = true
           mv:Select(d.key)
         end
       end)
@@ -518,7 +519,7 @@ function UI.CreateMarketResults(parent, mv)
 
   local function signature()
     local st = UI.state
-    return table.concat({ A.Data.version, range(), watchSig(), tostring(st.char), tostring(st.house), tostring(st.ah), tostring(st.tag),
+    return table.concat({ A.Data.version, tostring(A.History.Stamp()), range(), watchSig(), tostring(st.char), tostring(st.house), tostring(st.ah), tostring(st.tag),
       mv.query or "", A.Mode.Pro() and (mv:Group() .. "|" .. tostring(mv.cat) .. tostring(mv.fOwned) .. tostring(mv.fSold)
       .. tostring(mv.sortKey) .. tostring(mv.sortAsc)) or "L", rowH }, "\031")
   end

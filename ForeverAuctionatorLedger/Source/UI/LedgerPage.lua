@@ -109,7 +109,7 @@ function UI.CreateLedgerPage(parent, ctx)
       weekly = weekly or c.perWeek
     end
     if weekly then GameTooltip:AddLine("/week: gold lost per week over the last 30 days.", C.muted[1], C.muted[2], C.muted[3], true) end
-    if A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Results.", C.muted[1], C.muted[2], C.muted[3], true) end
+    if A.Mode.Pro() and A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Results.", C.muted[1], C.muted[2], C.muted[3], true) end
     GameTooltip:Show()
   end)
   change:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -146,6 +146,7 @@ function UI.CreateLedgerPage(parent, ctx)
   page.cardRows = cardRows
   local function openLine(line)
     local t = line.target
+    if not t then return end
     if t.tool then ctx.Trade(t.tool) else ctx.Go(t.page, t.arg) end
   end
   local function cardRow(i)
@@ -183,6 +184,11 @@ function UI.CreateLedgerPage(parent, ctx)
       r.label:SetText(line.label)
       r.text:SetText(line.text)
       r.value:SetText(cardValue(line))
+      local live = line.target ~= nil -- a line with no page is plain text: no highlight, no ">", no clicks
+      r:SetEnabled(live)
+      r:EnableMouse(live)
+      r.go:SetShown(live)
+      r:GetHighlightTexture():SetAlpha(live and 1 or 0)
       r:Show()
     end
     for i = #cardLines + 1, #cardRows do cardRows[i]:Hide() end
@@ -267,7 +273,10 @@ function UI.CreateLedgerPage(parent, ctx)
       GameTooltip:SetText(d.char, 1, 0.82, 0)
       GameTooltip:AddDoubleLine("Net worth", U.Coins(d.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
       GameTooltip:AddDoubleLine("Cash", U.Coins(d.gold, true), 0.6, 0.6, 0.6, 1, 1, 1)
-      GameTooltip:AddDoubleLine("Items and auctions", U.Coins(d.items, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      GameTooltip:AddDoubleLine("Items and auctions, after the AH cut", U.Coins(d.items, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      if d.parts and (d.parts.unpriced or 0) > 0 then
+        GameTooltip:AddLine(d.parts.unpriced .. " items without a price, not counted", 0.7, 0.7, 0.7)
+      end
       if not d.parts then GameTooltip:AddLine("Categories show after this character's next login", 0.7, 0.7, 0.7) end
       GameTooltip:AddLine("Updated " .. U.Ago(math.max(0, time() - d.t)), 0.7, 0.7, 0.7)
       GameTooltip:AddLine("Click for the Net worth chart", 0.7, 0.7, 0.7)
@@ -299,28 +308,34 @@ function UI.CreateLedgerPage(parent, ctx)
   worthEmpty:SetHeight(32)
   worthEmpty:SetWordWrap(true)
   worthEmpty:SetText("Open your bags to record net worth")
-  -- Capital line above the total: held stock at market and cost, days to turn; click opens Stats > Capital.
+  -- Capital line above the total: held stock after the AH cut and at cost, days to turn; click opens Stats > Capital.
   local stock = CreateFrame("Button", nil, worthPanel)
   stock:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 4, 28)
   stock:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -4, 28)
   stock:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
   S.SetColor(stock:GetHighlightTexture(), C.hi)
+  local function stockLink() stock:GetHighlightTexture():SetAlpha(A.Mode.Pro() and 1 or 0) end
+  stockLink(); A.Mode.Subscribe(stockLink)
   stock.text = S.Text(stock, S.FONT_SMALL, "LEFT")
   stock.text:SetPoint("TOPLEFT", stock, "TOPLEFT", 6, -1)
   stock.text:SetPoint("BOTTOMRIGHT", stock, "BOTTOMRIGHT", -6, 1)
   stock.text:SetWordWrap(true)
-  stock:SetScript("OnClick", function() ctx.Go("stats", "capital") end)
+  -- Capital is a Goblinomics section: in Ledger mode the line is information only (no link, no highlight).
+  stock:SetScript("OnClick", function() if A.Mode.Pro() then ctx.Go("stats", "capital") end end)
   stock:SetScript("OnEnter", function(self)
     local R = self.R
     if not (R and GameTooltip) then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText("Capital tied up", C.gold[1], C.gold[2], C.gold[3])
-    GameTooltip:AddDoubleLine("At market, after the cut", U.CoinsShort(R.value), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("After the AH cut (14-day median)", U.CoinsShort(R.value), 0.8, 0.8, 0.8, 1, 1, 1)
     GameTooltip:AddDoubleLine("At cost", U.CoinsShort(R.cost), 0.8, 0.8, 0.8, 1, 1, 1)
     GameTooltip:AddDoubleLine("Unrealised P/L", S.Signed(R.unrealised), 0.8, 0.8, 0.8, 1, 1, 1)
+    if R.uncounted > 0 then
+      GameTooltip:AddLine(R.uncounted .. (R.uncounted == 1 and " item" or " items") .. " not counted: no price or no known cost.", 0.7, 0.7, 0.7, true)
+    end
     if R.underwater > 0 then GameTooltip:AddDoubleLine("Underwater", R.underwater .. " items, " .. U.CoinsShort(R.atRisk) .. " at risk", 0.8, 0.8, 0.8, 1, 0.4, 0.4) end
     GameTooltip:AddLine("Days to turn: held units over your own sale rate, weighted by gold.", 0.7, 0.7, 0.7, true)
-    if A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Capital.", 0.7, 0.7, 0.7) end
+    if A.Mode.Pro() and A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Capital.", 0.7, 0.7, 0.7) end
     GameTooltip:Show()
   end)
   stock:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
