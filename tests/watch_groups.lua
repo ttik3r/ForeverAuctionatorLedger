@@ -1,6 +1,6 @@
 -- Tests for Ledger/Watch.lua (AHL-92 watchlist groups): groups, items, export merge, reset, slash. Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
-  local W, M, DB, X, P = A.Watch, A.Market, A.DB, A.Export, A.Phases
+  local W, M, DB, X = A.Watch, A.Market, A.DB, A.Export
 
   local function listOf(list) return table.concat(list, ",") end
   local function groupsOf(s)
@@ -71,16 +71,20 @@ return function(A, eq, fresh, NOW)
   eq(M.TogglePin(s, "100", DB.Get(), NOW), false, "toggle unpins it again")
   eq(W.GroupOf(s, "100"), nil, "unpinned item is in no group")
 
-  -- Phases: raid prep pins go to a "Raid prep" group, once
+  -- Targets: a set's items go to a watch group of the set's name, once
   fresh()
-  s = DB.Get().settings
-  W.Add(s, tostring(P.RaidIDs()[1]))
-  local added = P.Watch(s, DB.Get(), NOW)
-  local rg = W.Find(s, P.WATCH_GROUP)
-  eq(rg ~= nil, true, "raid prep group created")
-  eq(added, #P.RaidIDs(), "every raid prep item added (the first one moved from Ungrouped)")
-  eq(W.GroupOf(s, tostring(P.RaidIDs()[1])), rg, "first raid item moved into the group")
-  eq(P.Watch(s, DB.Get(), NOW), 0, "second pin adds nothing")
+  local db = DB.Get()
+  s = db.settings
+  local T = A.Targets
+  local sid = T.AddSet(db, "Raid prep", "2027-02-01")
+  T.SetKeep(db, 13457, 20, { set = sid }); T.SetKeep(db, 13444, 10, { set = sid }); T.SetKeep(db, 500, 5)
+  W.Add(s, "13457")
+  local added = T.WatchSet(db, s, sid, NOW)
+  local rg = W.Find(s, "Raid prep")
+  eq(rg ~= nil, true, "set group created")
+  eq(added, 2, "every item of the set added (the first one moved from Ungrouped), none outside it")
+  eq(W.GroupOf(s, "13457"), rg, "first item moved into the group")
+  eq(T.WatchSet(db, s, sid, NOW), 0, "second pin adds nothing")
   eq(groupsOf(s), "ungrouped=Ungrouped g1=Raid prep", "one Raid prep group only")
 
   -- export round trip keeps the groups; merge: local wins, missing groups are created

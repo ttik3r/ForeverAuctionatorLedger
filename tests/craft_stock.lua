@@ -1,12 +1,13 @@
--- Craft stocks (Ledger/CraftStock.lua): stock counting, missing crafts, held reagents, the profit gate,
--- extra crafts (x1 / x5), the in-place "AHLedger Crafts" list and the slash commands.
+-- Craft stocks (Ledger/CraftStock.lua, the craft rows of Ledger/Targets.lua): stock counting, missing crafts, held
+-- reagents, the profit gate, extra crafts (x1 / x5), the in-place "Ledger Targets" list (the old "AHLedger Crafts"
+-- list deleted) and the slash commands.
 return function(A, eq, fresh, NOW)
-  local CS = A.CraftStock
+  local CS, T = A.CraftStock, A.Targets
   local M, U = A.Market, A.Util
-  local oldAfter, oldFair, oldName, oldPrint = CS.after, M.FairPrice, M.NameOf, A.Print
+  local oldAfter, oldFair, oldName, oldPrint = T.after, M.FairPrice, M.NameOf, A.Print
   local pending = {}
-  CS.after = function(_, fn) pending[#pending + 1] = fn end
-  CS.state.lastSig, CS.state.gen = nil, 0
+  T.after = function(_, fn) pending[#pending + 1] = fn end
+  T.state.lastSig, T.state.gen = nil, 0
 
   local price = { [100] = 1000, [10] = 100, [11] = 50, [200] = 300, [300] = 100, [12] = 500 }
   local names = { [100] = "Bolt", [200] = "Gem", [300] = "Dud", [10] = "Iron", [11] = "Coal", [12] = "Ruby", [13] = "Mystery" }
@@ -39,8 +40,8 @@ return function(A, eq, fresh, NOW)
   local inv, listed = CS.Holdings(db, NOW)
   eq(inv[100], 4, "held: bags + bank of this character and the alt, ignored character left out")
   eq(listed[100], 2, "open AH postings counted"); eq(inv[10], 4, "reagents held across characters")
-  CS.SetTarget(db, 100, 10, 500)
-  CS.SetTarget(db, 200, 5, 501)
+  T.SetKeep(db, 100, 10, { recipe = 500 })
+  T.SetKeep(db, 200, 5, { recipe = 501 })
   local res = CS.Compute(db, NOW, opts)
   local by, need = rowsOf(res), needOf(res)
   eq(by[100].stock, 6, "stock = held + listed"); eq(by[100].missing, 4, "missing = keep - stock"); eq(by[100].crafts, 4, "one unit a craft")
@@ -51,26 +52,26 @@ return function(A, eq, fresh, NOW)
   eq(need[11], 4 - 1, "Coal: minus the unit in the mail")
   eq(by[100].onList, true, "on the list"); eq(CS.Status(by[100]), "yes", "status yes")
 
-  CS.SetTarget(db, 200, nil)
-  eq(CS.Entries(db)[200], nil, "cleared target drops the entry")
-  CS.SetTarget(db, 100, 7)
-  eq(CS.Entries(db)[100].recipe, 500, "recipe kept when not given")
+  T.SetKeep(db, 200, nil)
+  eq(T.Items(db)[200], nil, "cleared target drops the entry")
+  T.SetKeep(db, 100, 7)
+  eq(T.Items(db)[100].recipe, 500, "recipe kept when not given")
   res = CS.Compute(db, NOW, opts)
   by = rowsOf(res)
   eq(#res.reagents, 0, "1 craft: 2 Iron and 1 Coal are already held"); eq(by[100].onList, nil, "not on the list")
   eq(by[100].why, "reagents held", "why: reagents held")
-  CS.SetTarget(db, 100, 3)
+  T.SetKeep(db, 100, 3)
   eq(rowsOf(CS.Compute(db, NOW, opts))[100].why, "stocked", "why: stocked")
 
   -- ## Profit gate
-  CS.SetTarget(db, 300, 3, 502)
-  CS.SetTarget(db, 600, 2, 503)
-  CS.SetTarget(db, 400, 2)
+  T.SetKeep(db, 300, 3, { recipe = 502 })
+  T.SetKeep(db, 600, 2, { recipe = 503 })
+  T.SetKeep(db, 400, 2)
   by = rowsOf(CS.Compute(db, NOW, opts))
   eq(by[300].profit, 95 - 500, "negative estimate"); eq(by[300].make, 0, "losing craft not refilled"); eq(by[300].why, "no profit", "why: no profit")
   eq(by[600].profit, nil, "reagent without a price: unknown"); eq(by[600].why, "no price", "why: no price"); eq(by[600].make, 0, "unknown not refilled")
   eq(by[400].why, "no recipe", "why: no recipe")
-  CS.SetTarget(db, 100, 10)
+  T.SetKeep(db, 100, 10)
   local o2 = { loop = { byID = { [100] = { profit = 1000, made = 5, sold = 4 } } }, cut = 0.05, marketOf = opts.marketOf, costOf = opts.costOf }
   by = rowsOf(CS.Compute(db, NOW, o2))
   eq(by[100].profit, 250, "realised profit per craft from the craft loop"); eq(by[100].source, "realised", "realised source")
@@ -87,9 +88,9 @@ return function(A, eq, fresh, NOW)
   eq(by[300].make, 6, "extra crafts bypass the profit gate"); eq(by[300].onList, true, "extras on the list")
   eq(CS.Status(by[300]), "extra only (craft loses money)", "status shows the gate")
   A.Crafts.Add(db, A.Crafts.Record("Jandro-Realm", 502, { 300, 2 }, { { 12, 2 } }, NOW + 10))
-  eq(CS.Extra(db, 300, CS.Entries(db)[300], 1), 4, "crafts made since count against the extras")
+  eq(CS.Extra(db, 300, T.Items(db)[300], 1), 4, "crafts made since count against the extras")
   eq(CS.AddCrafts(db, 300, 1, nil, NOW + 20), 5, "x1 after crafting: remaining + 1")
-  eq(CS.ClearExtras(db), 1, "extras cleared"); eq(CS.Entries(db)[300].keep, 3, "target survives clearing extras")
+  eq(CS.ClearExtras(db), 1, "extras cleared"); eq(T.Items(db)[300].keep, 3, "target survives clearing extras")
 
   -- ## Cached compute: reused until a record, target or inventory snapshot changes
   local c1 = CS.Compute(db, NOW)
@@ -99,7 +100,7 @@ return function(A, eq, fresh, NOW)
   A.Inventory.Set(db, "Alt-Realm", "bags", { [100] = 1, [10] = 2 }, NOW + 2)
   local c2 = CS.Compute(db, NOW)
   eq(c2 ~= c1, true, "inventory change: recomputed")
-  CS.SetTarget(db, 300, 4)
+  T.SetKeep(db, 300, 4)
   eq(CS.Compute(db, NOW) ~= c2, true, "target change: recomputed")
 
   -- ## Shopping list updated in place
@@ -124,39 +125,43 @@ return function(A, eq, fresh, NOW)
   local oldAPI = Auctionator.API
   Auctionator.API = { v1 = api }
   db = setup()
-  CS.state.lastSig = nil
-  CS.SetTarget(db, 100, 10, 500)
-  CS.SetTarget(db, 200, 5, 501)
-  local L = CS.LIST_NAME
-  local n = CS.Refresh()
+  T.state.lastSig, T.state.oldGone = nil, nil
+  lists["AHLedger Crafts"] = { '"Iron";;0;3' }
+  T.SetKeep(db, 100, 10, { recipe = 500 })
+  T.SetKeep(db, 200, 5, { recipe = 501 })
+  local L = T.LIST_NAME
+  eq(L, "Ledger Targets", "one list, Ledger prefix")
+  local n = T.Refresh()
   eq(n, 2, "two reagents to buy"); eq(calls.create, 1, "list created once")
   eq(lists[L][1], '"Iron";;0;13', "Iron count"); eq(lists[L][2], '"Coal";;0;3', "Coal count")
+  eq(lists["AHLedger Crafts"], nil, "the old craft stock list is deleted"); eq(calls.delete, 1, "deleted once")
+  eq(T.state.oldGone, true, "old list gone: not asked again this session")
   A.Inventory.Set(db, "Alt-Realm", "bags", { [100] = 1, [10] = 6 }, NOW)
-  CS.Refresh()
+  T.Refresh()
   eq(lists[L][1], '"Iron";;0;8', "count altered after an inventory change"); eq(calls.alter, 1, "one alter"); eq(calls.create, 1, "no recreate")
-  CS.Refresh()
+  T.Refresh()
   eq(calls.alter, 1, "unchanged list: no calls")
-  CS.AddCrafts(db, 100, 1, 500, NOW); CS.Refresh()
+  CS.AddCrafts(db, 100, 1, 500, NOW); T.Refresh()
   eq(lists[L][1], '"Iron";;0;10', "x1 adds 2 Iron on top of the targets"); eq(lists[L][2], '"Coal";;0;4', "x1 adds 1 Coal")
-  CS.AddCrafts(db, 100, 5, 500, NOW); CS.Refresh()
+  CS.AddCrafts(db, 100, 5, 500, NOW); T.Refresh()
   eq(lists[L][1], '"Iron";;0;20', "x5 adds 10 more Iron"); eq(lists[L][2], '"Coal";;0;9', "x5 adds 5 more Coal")
   eq(calls.create, 1, "still created once")
-  CS.ClearExtras(db); CS.SetTarget(db, 200, nil)
-  local _, _, st = CS.Refresh()
+  CS.ClearExtras(db); T.SetKeep(db, 200, nil)
+  local _, _, st = T.Refresh()
   eq(#lists[L], 1, "Iron no longer needed: removed"); eq(lists[L][1], '"Coal";;0;3', "Coal kept"); eq(st.removed, 1, "removed stat")
-  eq(calls.remove, 1, "DeleteShoppingListItem used"); eq(calls.create + calls.delete, 1, "no recreate on removal")
-  CS.SetTarget(db, 100, nil)
-  n = CS.Refresh()
+  eq(calls.remove, 1, "DeleteShoppingListItem used"); eq(calls.create + calls.delete, 2, "no recreate on removal")
+  T.SetKeep(db, 100, nil)
+  n = T.Refresh()
   eq(n, 0, "no targets: nothing to buy"); eq(#lists[L], 0, "list emptied in place"); eq(calls.create, 1, "not recreated")
   local before = calls.remove + calls.alter
-  CS.Refresh()
+  T.Refresh()
   eq(calls.remove + calls.alter, before, "nothing pushed when there is nothing to change")
 
   -- ## Debounced refresh
-  local refreshes, oldRefresh, bgSeen = 0, CS.Refresh, nil
-  CS.Refresh = function(_, bg) refreshes = refreshes + 1; bgSeen = bg end
+  local refreshes, oldRefresh, bgSeen = 0, T.Refresh, nil
+  T.Refresh = function(_, bg) refreshes = refreshes + 1; bgSeen = bg end
   pending = {}
-  CS.Schedule(); CS.Schedule(); A.Data.Changed()
+  T.Schedule(); T.Schedule(); A.Data.Changed()
   for _, fn in ipairs(pending) do fn() end
   eq(refreshes, 1, "several triggers: one refresh after the last")
   eq(bgSeen, true, "a scheduled push is a background push (waits while the AH is open)")
@@ -164,46 +169,46 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   for _, fn in ipairs(pending) do fn() end
   eq(refreshes, 2, "the AH closing runs a waiting push")
-  CS.Refresh = oldRefresh
+  T.Refresh = oldRefresh
 
   -- ## Slash commands
   local printed = {}
   A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
   db = setup()
-  CS.state.lastSig = nil
+  T.state.lastSig = nil
   A.SlashHandler("keep 100 12")
-  eq(CS.Entries(db)[100].keep, 12, "/ahl keep <id> <n>"); eq(CS.Entries(db)[100].recipe, 500, "recipe found for the item")
-  eq(printed[#printed]:find("Bolt: keep 12, stock 6, missing 6", 1, true) ~= nil, true, "keep prints the row")
+  eq(T.Items(db)[100].keep, 12, "/ahl keep <id> <n>"); eq(T.Items(db)[100].recipe, 500, "recipe found for the item")
+  eq(printed[#printed]:find("Bolt: keep 12, have 6, short 6, craft", 1, true) ~= nil, true, "keep prints the row")
   A.SlashHandler("keep bolt 3")
-  eq(CS.Entries(db)[100].keep, 3, "/ahl keep by recipe output name, any case")
+  eq(T.Items(db)[100].keep, 3, "/ahl keep by recipe output name, any case")
   A.SlashHandler("keep |cffffffff|Hitem:200::::::::|h[Gem]|h|r 4")
-  eq(CS.Entries(db)[200].keep, 4, "/ahl keep by link")
+  eq(T.Items(db)[200].keep, 4, "/ahl keep by link")
   printed = {}
   A.SlashHandler("keep")
   eq(#printed, 2, "/ahl keep lists every target")
   A.SlashHandler("keep 200 clear")
-  eq(CS.Entries(db)[200], nil, "/ahl keep <item> clear")
+  eq(T.Items(db)[200], nil, "/ahl keep <item> clear")
   A.SlashHandler("keep 100 0")
-  eq(CS.Entries(db)[100], nil, "/ahl keep <item> 0 clears")
+  eq(T.Items(db)[100], nil, "/ahl keep <item> 0 clears")
   A.SlashHandler("keep nothing")
   eq(printed[#printed]:find("/ahl keep", 1, true) ~= nil, true, "bad input prints usage")
   A.SlashHandler("craftlist 100 2")
-  eq(CS.Entries(db)[100].extra, 2, "/ahl craftlist <item> <n> adds crafts")
+  eq(T.Items(db)[100].extra, 2, "/ahl craftlist <item> <n> adds crafts")
   eq(#lists[L], 1, "list pushed: 2 crafts need 4 Iron (4 held) and 2 Coal (1 held)"); eq(lists[L][1], '"Coal";;0;1', "Coal count")
   A.SlashHandler("craftlist 300 1")
-  eq(CS.Entries(db)[300].extra, 1, "craftlist on a recipe output")
+  eq(T.Items(db)[300].extra, 1, "craftlist on a recipe output")
   A.SlashHandler("craftlist 999 1")
-  eq(CS.Entries(db)[999], nil, "no recipe: nothing stored")
+  eq(T.Items(db)[999], nil, "no recipe: nothing stored")
   eq(printed[#printed]:find("no recipe cached", 1, true) ~= nil, true, "no recipe message")
   A.SlashHandler("craftlist CLEAR")
-  eq(next(CS.Entries(db)), nil, "/ahl craftlist clear (any case) drops extras-only entries")
+  eq(next(T.Items(db)), nil, "/ahl craftlist clear (any case) drops extras-only entries")
   for _, line in ipairs(printed) do
     local l = line:lower()
     eq(l:find("error", 1, true) or l:find("failed", 1, true) or l:find("could not", 1, true), nil, "slash output reads clean: " .. line)
   end
 
   Auctionator.API = oldAPI
-  CS.after, M.FairPrice, M.NameOf, A.Print = oldAfter, oldFair, oldName, oldPrint
-  CS.state.lastSig, CS.state.last = nil, nil
+  T.after, M.FairPrice, M.NameOf, A.Print = oldAfter, oldFair, oldName, oldPrint
+  T.state.lastSig, T.state.last = nil, nil
   fresh()
 end

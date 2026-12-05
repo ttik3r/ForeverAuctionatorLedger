@@ -1,7 +1,8 @@
 -- Sniper recommendations (AHL-160): items worth a live Sniper search, found in Auctionator's price data for every
 -- item without scanning. An item is recommended when Auctionator saw it today at or below the Sniper's buy share of
 -- its usual price (Market.ValueOf: 14-day median, at least 3 days of data), it is listed in volume, the profit per
--- unit after the AH cut is worth the trouble and you hold fewer than the stock cap. Pure Lua; reads Auctionator
+-- unit after the AH cut is worth the trouble and you hold fewer than its target (Targets.SniperKeep: the item's
+-- Targets row, else the stock cap). Pure Lua; reads Auctionator
 -- through A.History and A.Market, the records through A.Flips and A.Inventory.
 --
 -- API
@@ -12,19 +13,20 @@
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
 --                   History.Keys), ah (the resale AH; default Sniper.ResaleAH: value, current price and cut are
 --                   all read at it), valueOf(key, now) -> Market.ValueOf result, currentOf(key), ageOf(itemID),
---                   heldOf(itemID), roiOf(itemID) -> Flips.ItemROI result, cut, pct, minVolume, minProfit, cap,
+--                   heldOf(itemID), roiOf(itemID) -> Flips.ItemROI result, keepOf(itemID) -> units to hold or nil
+--                   (no limit), cut, pct, minVolume, minProfit,
 --                   limit }. Called without opts the result is memoised in two parts. The walk over every
 --                   Auctionator item (the price side, ~0.5 s on real saves) runs in the background, P.FRAME_MS of
 --                   profiler time per frame; until it is done Compute returns the last walk's result (st.pending
 --                   and no rows when there is none yet). A walk starts at once when the settings or the AH change;
 --                   when Auctionator's data (History.Stamp) or the hour change, only after P.TTL seconds. Records
---                   never walk it again: the stock cap and flip ROI of its candidates follow the records, your
---                   stock, the cap and the minute at once.
+--                   never walk it again: the targets and flip ROI of its candidates follow the records, your
+--                   stock, the targets and the minute at once.
 --   Subscribe(fn)   fn() after every finished walk (a page shows the new picks).
 --   ScanIDs(skip)   item ids of the top P.ScanTop() rows, leaving out ids in skip ({ [itemID] = true }). Finishes
 --                   the first walk at once: a Scan needs its result now.
 --   Held(itemID, db, now)   units you hold on every character: bags, bank, mail and open auctions.
---   MinVolume(s) / MinProfit(s) / StockCap(s) / ScanTop(s)   the settings with their defaults (s = db.settings).
+--   MinVolume(s) / MinProfit(s) / ScanTop(s)   the settings with their defaults (s = db.settings).
 -- Score = profit per unit, x (1 + the item's realised flip ROI, capped at 1) when you flipped it 2 or more
 -- times at a profit (Flips.ItemROI): items you have resold well before rank higher.
 local A = AHLedger
@@ -37,12 +39,10 @@ P.FRAME_MS = 8                    -- profiler ms per frame the walk may take (a 
 P.MIN_DAYS = A.Market.VALUE_MIN_DAYS -- days of price data before a usual price counts
 P.DEFAULT_MIN_VOLUME = 5          -- units listed per day
 P.DEFAULT_MIN_PROFIT = 10000      -- copper per unit after the cut (1g)
-P.DEFAULT_STOCK_CAP = 20          -- units held; 0 = off
 P.DEFAULT_SCAN_TOP = 50
 P.FLIP_MIN = 2                    -- realised flips before an item's flip ROI boosts its score
 P.VOLUME_CHOICES = { 1, 3, 5, 10, 25, 50 }
 P.PROFIT_CHOICES = { 1000, 5000, 10000, 50000, 100000, 500000 }
-P.CAP_CHOICES = { 0, 5, 10, 20, 40, 80, 200 }
 P.SCAN_CHOICES = { 25, 50, 100, 200 }
 
 local function num(v, lo, hi) return type(v) == "number" and v >= lo and v <= hi end
@@ -55,11 +55,6 @@ end
 function P.MinProfit(s)
   local v = s and s.sniperMinProfit
   return num(v, 0, 1e12) and math.floor(v) or P.DEFAULT_MIN_PROFIT
-end
-
-function P.StockCap(s)
-  local v = s and s.sniperStockCap
-  return num(v, 0, 1e6) and math.floor(v) or P.DEFAULT_STOCK_CAP
 end
 
 function P.ScanTop(s)
@@ -129,11 +124,12 @@ local function candidate(key, c)
     volume = v.volume, days = v.days }
 end
 
--- Record side of a candidate: the stock cap and the flip ROI. Returns a new row, or nil, "held".
+-- Record side of a candidate: its target and the flip ROI. Returns a new row, or nil, "held".
 local function pick(cand, c)
   local id = cand.itemID
   local held = c.heldOf(id) or 0
-  if c.cap > 0 and held >= c.cap then return nil, "held" end
+  local keep = c.keepOf(id)
+  if keep and held >= keep then return nil, "held" end
   local roi = c.roiOf(id)
   local flips, flipROI = roi and roi.flips or nil, roi and roi.avgROI or nil
   local score = cand.profit
@@ -242,7 +238,8 @@ function P.Compute(opts)
   local ah = opts.ah or A.Sniper.ResaleAH()
   local c = { now = now, cut = opts.cut or A.Sniper.Cut(ah), pct = opts.pct or A.Sniper.DefaultPct(),
     minVolume = opts.minVolume or P.MinVolume(s), minProfit = opts.minProfit or P.MinProfit(s),
-    cap = opts.cap or P.StockCap(s), valueOf = opts.valueOf or function(key, t) return A.Market.ValueOf(key, t, db, ah) end,
+    keepOf = opts.keepOf or function(id) return A.Targets.SniperKeep(db, id, now) end,
+    valueOf = opts.valueOf or function(key, t) return A.Market.ValueOf(key, t, db, ah) end,
     currentOf = opts.currentOf or currentAt(ah), ageOf = opts.ageOf or defaultAge, roiOf = opts.roiOf or defaultROI }
   local limit = opts.limit or P.LIMIT
   local sig, cands, s
@@ -256,7 +253,7 @@ function P.Compute(opts)
       s = scanMemo -- the last walk until the new one is done
       if not s then st.pending = true; return {}, st end
     end
-    sig = table.concat({ A.Data.version, db.nextId or 0, A.Inventory.Stamp(), c.cap, math.floor(now / 60) }, ":")
+    sig = table.concat({ A.Data.version, db.nextId or 0, A.Inventory.Stamp(), math.floor(now / 60) }, ":")
     if memo and memo.scan == s and memo.sig == sig then return memo.rows, memo.st end
     cands = s.cands
     for k, v in pairs(s.st) do st[k] = v end

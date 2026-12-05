@@ -33,8 +33,8 @@
 --   ScanPress()                          Start (when no scan runs) + Step: the Scan key and button
 --   BuyList(opts) / Queue() / Skip(hit)  budget-ranked listings (SellChance.BuyList); the top one is next;
 --                                        low-trust hits stay off unless settings.sniperShowRisky (Trust.Filter);
---                                        no more units of an item than the stock cap leaves (SniperPicks.StockCap,
---                                        units held from SniperPicks.Held; 0 = no cap)
+--                                        no more units of an item than its target leaves (Targets.SniperKeep: its
+--                                        Targets row, else the stock cap; units held from SniperPicks.Held)
 --   BuyPress() / WheelPress(delta)       "Buy next": start on the first press, confirm on the next;
 --                                        wheel up = BuyPress, but its confirm needs WHEEL_PAUSE s with no wheel
 --                                        tick (WheelProgress() = 0..1 of that pause); wheel down buys nothing
@@ -686,7 +686,7 @@ end
 
 -- The scan's hits ranked by (after-cut profit - cost) x sell chance at the scan's resale AH within the budget:
 -- SellChance.BuyList plus the realised flip ROI of each item (Flips.ItemROI) as the tie-break, and no more units of
--- an item than the stock cap leaves. Low-trust hits are left out unless Show risky is on; result.hidden = how many.
+-- an item than its target leaves. Low-trust hits are left out unless Show risky is on; result.hidden = how many.
 -- opts: { budget, hours, now }.
 function S.BuyList(opts)
   opts = opts or {}
@@ -698,10 +698,11 @@ function S.BuyList(opts)
   if A.Flips and A.Flips.ItemROI then roi = function(id) return A.Flips.ItemROI(id) end end
   local budget = opts.budget
   if budget == nil then budget = S.Budget() end
-  local room
-  local P = A.SniperPicks
-  local cap = P and P.StockCap(settings()) or 0
-  if cap > 0 then room = function(id) return cap - P.Held(id) end end
+  local db, now = A.DB.Get(), opts.now or time()
+  local function room(id)
+    local keep = A.Targets.SniperKeep(db, id, now)
+    return keep and keep - A.SniperPicks.Held(id, db, now) or nil
+  end
   local r = SC.BuyList(hits, { budget = budget, hours = opts.hours, now = opts.now, roi = roi, ah = scan and scan.ah or S.ResaleAH(), room = room })
   r.hidden = hidden
   return r

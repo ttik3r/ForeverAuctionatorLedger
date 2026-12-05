@@ -109,8 +109,8 @@ local function action(a, ctx, cut)
 end
 
 -- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut }; a hit's own cut (its resale AH)
--- wins over ctx.cut. A row's chance is the buy list's (SellChance). A row the buy list gave no units (the Sniper's
--- stock cap) is left out.
+-- wins over ctx.cut. A row's chance is the buy list's (SellChance). A row the buy list gave no units (its item
+-- already holds its Targets keep, or the stock cap) is left out.
 function P.FromBuys(rows, ctx)
   local out, stop, hours = {}, ctx.stop or {}, ctx.hours or P.Hours()
   for _, r in ipairs(rows or {}) do
@@ -134,7 +134,9 @@ end
 
 -- Crafting rows (Crafting.Rows: recipeID, recipe, itemID, itemName, cost, profit per craft, canCraft). ctx: { stop,
 -- loop = CraftLoop byID ({ [itemID] = { made, sold, profit } }), batch (crafts), knows(recipeID, recipe) -> boolean
--- (nil = every recipe), chanceOf (itemID -> SellChance.Chance; nil itemID = the prior estimate), hours, cut }.
+-- (nil = every recipe), chanceOf (itemID -> SellChance.Chance; nil itemID = the prior estimate), hours, cut,
+-- room(itemID) -> units its Targets row is short (nil = no row) }. An item with a Targets row is crafted only up to
+-- its row: crafts = short / units per craft, rounded up, at most the batch; none when it is stocked.
 function P.FromCrafts(rows, ctx)
   local out, stop, loop, hours = {}, ctx.stop or {}, ctx.loop or {}, ctx.hours or P.Hours()
   local batch = math.max(1, num(ctx.batch) or 5)
@@ -142,20 +144,24 @@ function P.FromCrafts(rows, ctx)
     local profit, cost = num(r.profit), num(r.cost)
     local l = r.itemID and loop[r.itemID]
     local lp = l and num(l.profit)
-    if r.itemID and profit and profit > 0 and cost and not stop[r.itemID] and not (lp and lp <= 0)
+    local room = r.itemID and ctx.room and ctx.room(r.itemID)
+    local n = batch
+    if room then n = math.min(batch, math.ceil(room / (num(r.recipe and r.recipe.q) or 1) - 1e-9)) end
+    if r.itemID and n >= 1 and profit and profit > 0 and cost and not stop[r.itemID] and not (lp and lp <= 0)
       and not (ctx.knows and not ctx.knows(r.recipeID, r.recipe or {})) then
-      local held = math.min(batch, math.max(0, num(r.canCraft) or 0))
-      local buyN = batch - held
+      local held = math.min(n, math.max(0, num(r.canCraft) or 0))
+      local buyN = n - held
       local ch = ctx.chanceOf(r.itemID)
-      if profit * batch * ch.chance > 0 then
-        out[#out + 1] = action({ kind = "craft", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = batch,
-          gold = cost * buyN, cost = cost * batch, profit = profit * batch, chance = ch.chance, slots = 1, source = "crafts",
+      if profit * n * ch.chance > 0 then
+        out[#out + 1] = action({ kind = "craft", itemID = r.itemID, link = r.link, itemName = r.itemName, qty = n,
+          gold = cost * buyN, cost = cost * n, profit = profit * n, chance = ch.chance, slots = 1, source = "crafts",
           confidence = lp and P.Level(ch.confidence) or "low",
-          parts = { { held > 0 and string.format("Materials, %d of %d on hand", held, batch) or "Materials", cost * batch } },
+          parts = { { held > 0 and string.format("Materials, %d of %d on hand", held, n) or "Materials", cost * n } },
           target = { kind = "craft", recipeID = r.recipeID, itemID = r.itemID },
-          why = string.format("+%s per craft, %d%% sells within %s, %s%s", U.CoinsShort(math.floor(profit + 0.5)), pct(ch.chance),
-            hoursText(hours), held > 0 and (held .. " of " .. batch .. " from your materials") or ("materials " .. U.CoinsShort(cost) .. " each"),
-            lp and string.format(", made %d sold %d", l.made or 0, l.sold or 0) or ", no crafts recorded yet") }, ctx)
+          why = string.format("+%s per craft, %d%% sells within %s, %s%s%s", U.CoinsShort(math.floor(profit + 0.5)), pct(ch.chance),
+            hoursText(hours), held > 0 and (held .. " of " .. n .. " from your materials") or ("materials " .. U.CoinsShort(cost) .. " each"),
+            lp and string.format(", made %d sold %d", l.made or 0, l.sold or 0) or ", no crafts recorded yet",
+            room and string.format(", %d short of your target", room) or "") }, ctx)
       end
     end
   end
@@ -339,6 +345,7 @@ function P.Inputs(db, now, opts)
     crafts = opts.crafts, stop = stop, chanceOf = chanceOf, hours = hours,
     loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = U.Cut(ah),
     knows = A.Crafting.Knower(db, char), deSkill = deSkill,
+    room = function(id) return A.Targets.Room(db, id, now) end,
   }
 end
 
