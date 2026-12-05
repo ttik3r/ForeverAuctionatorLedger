@@ -97,7 +97,7 @@ function UI.CreateLedgerPage(parent, ctx)
       weekly = weekly or c.perWeek
     end
     if weekly then GameTooltip:AddLine("/week: gold lost per week over the last 30 days.", C.muted[1], C.muted[2], C.muted[3], true) end
-    if A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Results.", C.muted[1], C.muted[2], C.muted[3], true) end
+    if A.Mode.Pro() and A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Results.", C.muted[1], C.muted[2], C.muted[3], true) end
     GameTooltip:Show()
   end)
   change:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -293,11 +293,14 @@ function UI.CreateLedgerPage(parent, ctx)
   stock:SetPoint("BOTTOMRIGHT", worthPanel, "BOTTOMRIGHT", -4, 28)
   stock:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
   S.SetColor(stock:GetHighlightTexture(), C.hi)
+  local function stockLink() stock:GetHighlightTexture():SetAlpha(A.Mode.Pro() and 1 or 0) end
+  stockLink(); A.Mode.Subscribe(stockLink)
   stock.text = S.Text(stock, S.FONT_SMALL, "LEFT")
   stock.text:SetPoint("TOPLEFT", stock, "TOPLEFT", 6, -1)
   stock.text:SetPoint("BOTTOMRIGHT", stock, "BOTTOMRIGHT", -6, 1)
   stock.text:SetWordWrap(true)
-  stock:SetScript("OnClick", function() ctx.Go("stats", "capital") end)
+  -- Capital is a Goblinomics section: in Ledger mode the line is information only (no link, no highlight).
+  stock:SetScript("OnClick", function() if A.Mode.Pro() then ctx.Go("stats", "capital") end end)
   stock:SetScript("OnEnter", function(self)
     local R = self.R
     if not (R and GameTooltip) then return end
@@ -308,7 +311,7 @@ function UI.CreateLedgerPage(parent, ctx)
     GameTooltip:AddDoubleLine("Unrealised P/L", S.Signed(R.unrealised), 0.8, 0.8, 0.8, 1, 1, 1)
     if R.underwater > 0 then GameTooltip:AddDoubleLine("Underwater", R.underwater .. " items, " .. U.CoinsShort(R.atRisk) .. " at risk", 0.8, 0.8, 0.8, 1, 0.4, 0.4) end
     GameTooltip:AddLine("Days to turn: held units over your own sale rate, weighted by gold.", 0.7, 0.7, 0.7, true)
-    if A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Capital.", 0.7, 0.7, 0.7) end
+    if A.Mode.Pro() and A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Capital.", 0.7, 0.7, 0.7) end
     GameTooltip:Show()
   end)
   stock:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
