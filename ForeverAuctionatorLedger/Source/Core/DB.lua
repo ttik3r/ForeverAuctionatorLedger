@@ -109,7 +109,7 @@ local function migrateWatch(s)
   if type(ungrouped.items) ~= "table" then ungrouped.items = {} end
 end
 
--- Idempotent: safe to run on every login. Also runs on the settings of an imported old export string.
+-- Idempotent: also used after a settings reset and when merging settings from an old export.
 -- It never sets goblinomics (that needs the whole db: see migrate); a reset leaves it nil, which reads as off.
 function DB.MigrateSettings(s)
   local skin = DB.DEFAULT_SKIN
@@ -497,7 +497,6 @@ end
 -- account-wide format ("<content>|<send hour>:<occurrence>" = time first seen): it moves to seenMailOld, which
 -- Recorder/Mail still honours until it ages out (31 days). Idempotent.
 local function migrateSeenMail(db)
-  if type(db.seenMail) ~= "table" then db.seenMail = {} end
   for k, v in pairs(db.seenMail) do
     if type(v) ~= "table" then
       if type(v) == "number" then
@@ -509,21 +508,40 @@ local function migrateSeenMail(db)
   end
 end
 
+-- repairs got their own Other kind (were vendor lines with source "Repair")
+local function repairKind(db)
+  for _, r in ipairs(db.other or {}) do
+    if r.kind == "vendor" and r.source == "Repair" then r.kind = "repair" end
+  end
+end
+
+-- Persist a mark for each completed migration. Imports can bring older records back into the save;
+-- merge clears the marks, and restore and replace-import start with fresh defaults.
+local STEPS = {
+  { "settings", function(db) DB.MigrateSettings(db.settings) end },
+  { "repairKeys", function(db) DB.RepairKeys(db) end },
+  { "ruleset", function(db) DB.MigrateRuleset(db) end },
+  { "ah", function(db) DB.MigrateAH(db) end },
+  { "seenMail", function(db) migrateSeenMail(db) end },
+  { "repairKind", function(db) repairKind(db) end },
+}
+
+function DB.Remigrate(db)
+  db = db or AHLEDGER_DB
+  if type(db) == "table" then db.applied = nil end
+end
+
 local function migrate(db, from)
   from = from or db.version or VERSION
   if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
     if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
   end
-  DB.MigrateSettings(db.settings)
-  DB.RepairKeys(db)
-  DB.MigrateRuleset(db)
-  DB.MigrateAH(db)
+  if type(db.seenMail) ~= "table" then db.seenMail = {} end
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
-  migrateSeenMail(db)
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
-  -- repairs got their own Other kind (were vendor lines with source "Repair")
-  for _, r in ipairs(db.other or {}) do
-    if r.kind == "vendor" and r.source == "Repair" then r.kind = "repair" end
+  if type(db.applied) ~= "table" then db.applied = {} end
+  for _, step in ipairs(STEPS) do
+    if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
   end
   if not db.candlesCompact then
     DB.CompactCandles(db.candles)
@@ -537,9 +555,11 @@ end
 -- ## Saved-data safety
 -- AHLEDGER_META = { t, counts } describes the last good state, so a blank load (the client wrote the
 -- file but loaded nothing) is told apart from a new install. AHLEDGER_BAK = { prev, safety }, each
--- { t, reason, counts, data }: prev is the state loaded at the start of the last sane session,
--- safety is the copy taken before Reset, EraseRecords, a schema migration or a restore. Backups hold the
--- record lists and settings, not the price candles, inventory, gold or recipe caches, so the file stays small.
+-- { t, reason, counts, data }: at most two copies, each replaced by the next of its kind.
+-- prev is the state loaded at login. An unchanged login keeps the existing copy.
+-- safety is taken before Reset, EraseRecords, an import, a restore or a schema migration;
+-- the migration copy is dropped at the next clean login. Backups hold the record lists and settings,
+-- not price candles, inventory, gold or recipe caches. Each adds about the size of the records.
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
   "settings", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "craftStock", "loot", "sessions",
   "crafts", "destroys", "ahVisits", "version" }
@@ -548,8 +568,23 @@ local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 local function deepCopy(v)
   if type(v) ~= "table" then return v end
   local t = {}
-  for k, x in pairs(v) do t[k] = deepCopy(x) end
+  for k, x in pairs(v) do
+    if type(x) == "table" then t[k] = deepCopy(x) else t[k] = x end -- a call per record field is most of the cost
+  end
   return t
+end
+
+-- A day of record-all candles measured 2.39 MB for 58,525 Auctionator keys. Scale that
+-- measurement to the local price list, or show the measured example if it isn't loaded.
+function DB.RecordAllWarning()
+  local keys = 0
+  for key in A.History.Keys() do if key:sub(1, 2) ~= "n:" then keys = keys + 1 end end
+  if keys == 0 then keys = 58525 end
+  local daily = keys * (2.39 / 58525)
+  local days = A.Prices.DEFAULT_DAYS
+  return string.format("Recording every item can add about %.2f MB per day for %d Auctionator items: " ..
+    "about %.0f MB at the default %d days, before weekly history. Larger saves slow login.",
+    daily, keys, daily * days, days)
 end
 
 local function tcount(t) local n = 0; for _ in pairs(t) do n = n + 1 end; return n end
@@ -572,10 +607,37 @@ function DB.Counts(db)
   return c
 end
 
-local function snapshot(db, reason)
-  local data = {}
-  for _, k in ipairs(BACKUP_KEYS) do if db[k] ~= nil then data[k] = deepCopy(db[k]) end end
-  return { t = time(), reason = reason, counts = DB.Counts(db), data = data }
+local function same(a, b)
+  if a == b then return true end
+  if type(a) ~= "table" or type(b) ~= "table" then return false end
+  for k, v in pairs(a) do
+    local w = b[k]
+    if v ~= w and (type(v) ~= "table" or not same(v, w)) then return false end
+  end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+
+-- Compare one subtree at a time so even an in-place edit is backed up, but a new play session
+-- doesn't copy the whole ledger. Reused tables belong solely to backups; ApplyData copies on restore.
+local function snapshot(db, reason, counts, previous)
+  local old = previous and previous.data
+  local data
+  for i, k in ipairs(BACKUP_KEYS) do
+    local value = db[k]
+    local saved = old and old[k]
+    if not old or not same(value, saved) then
+      if not data then
+        data = {}
+        for j = 1, i - 1 do local key = BACKUP_KEYS[j]; data[key] = old[key] end
+      end
+      data[k] = deepCopy(value)
+    elseif data then
+      data[k] = saved
+    end
+  end
+  if not data then return previous end
+  return { t = time(), reason = reason, counts = counts or DB.Counts(db), data = data }
 end
 
 -- Keep a safety copy of the live data, unless it holds no records (an empty copy would replace a useful one).
@@ -687,10 +749,17 @@ function DB.Init()
   AHLEDGER_DB = AHLEDGER_DB or {}
   local from = tonumber(AHLEDGER_DB.version)
   if not from and next(AHLEDGER_DB) ~= nil then from = 1 end -- a save from before versions, records or not
-  if DB.Counts(AHLEDGER_DB).total > 0 then -- the loaded state is the last session's end state: it becomes the rotating backup
+  local counts = DB.Counts(AHLEDGER_DB)
+  if counts.total > 0 then -- the loaded state is the last session's end state: it becomes the rotating backup
     AHLEDGER_BAK = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
-    AHLEDGER_BAK.prev = snapshot(AHLEDGER_DB, "login")
-    if from < VERSION then DB.Safety("before migration") end
+    local bak = AHLEDGER_BAK
+    -- a clean login (sane data, nothing to migrate) ends the life of the migration copy
+    bak.prev = snapshot(AHLEDGER_DB, "login", counts, from >= VERSION and bak.prev or nil)
+    if from < VERSION then -- the same state as prev: both entries share its data, which nothing writes to
+      bak.safety = { t = time(), reason = "before migration", counts = counts, data = bak.prev.data }
+    elseif type(bak.safety) == "table" and bak.safety.reason == "before migration" and not DB.notice then
+      bak.safety = nil
+    end
   end
   for k, v in pairs(defaults()) do
     if AHLEDGER_DB[k] == nil then AHLEDGER_DB[k] = v end

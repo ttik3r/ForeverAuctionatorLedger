@@ -270,8 +270,10 @@ local function handler(msg)
       A.Print("/ahl group [list|new|rename|delete|move]")
     end
   elseif cmd == "reset" then
-    if arg == "confirm" then A.DB.Reset(); A.Print("data erased (a safety copy is kept: /ahl restore safety)")
-    else A.Print("this erases all records. Type /ahl reset confirm") end
+    if arg == "confirm" then
+      A.DB.Reset()
+      A.Print("reset complete. The safety copy can restore records and settings, but not price history, inventory, gold or recipes (/ahl restore safety)")
+    else A.Print("this erases all records, settings, price history, inventory, gold and recipes; only the records and settings get a safety copy. Type /ahl reset confirm") end
   elseif cmd == "restore" then
     local which, confirm = arg:match("^(%S*)%s*(.-)$")
     if which == "confirm" then which, confirm = "prev", "confirm" end

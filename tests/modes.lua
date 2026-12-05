@@ -217,7 +217,7 @@ return function(A, eq, fresh, NOW)
   -- settings (which clears goblinomics without Mode.Set) shows the pointer
   for _, path in ipairs({ "off", "reset" }) do
     fresh()
-    AHLEDGER_DB.settings.goblinomics, AHLEDGER_DB.settings.goblinHintSeen = true, nil
+    AHLEDGER_DB = { version = 3, settings = { goblinomics = true } }
     DB.Init()
     eq(AHLEDGER_DB.settings.goblinHintSeen, true, "login in Goblinomics marks it used (" .. path .. ")")
     if path == "off" then Mode.Set(false) else A.Settings.Reset(AHLEDGER_DB.settings) end

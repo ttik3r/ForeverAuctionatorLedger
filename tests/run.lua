@@ -238,8 +238,7 @@ do
   -- a save from before keeps deduping its inbox: old account-wide keys move to seenMailOld and still count
   fresh()
   local oldKey = "Auction successful: Silk Cloth (17)|1000|10|50|17|" .. math.floor((NOW - 3600) / 3600 + 0.5) .. ":1"
-  AHLEDGER_DB.seenMail = { [oldKey] = NOW - 3600 }
-  AHLEDGER_DB.version = 3
+  AHLEDGER_DB = { version = 3, seenMail = { [oldKey] = NOW - 3600 } }
   A.DB.Init()
   eq(AHLEDGER_DB.seenMail[oldKey], nil, "old key migrated out of seenMail")
   eq(AHLEDGER_DB.seenMailOld and AHLEDGER_DB.seenMailOld[oldKey], NOW - 3600, "old key kept in seenMailOld")
@@ -252,7 +251,7 @@ do
   eq(#AHLEDGER_DB.sales, 1, "a second identical mail next to the migrated one: recorded")
   -- old keys age out after the mail lifetime
   fresh()
-  AHLEDGER_DB.seenMail = { ["prov|Auction successful: X|1:1"] = NOW - 40 * 86400 }
+  AHLEDGER_DB = { version = 3, seenMail = { ["prov|Auction successful: X|1:1"] = NOW - 40 * 86400 } }
   A.DB.Init(); A.Mail.Scan()
   eq(AHLEDGER_DB.seenMailOld, nil, "expired old keys pruned")
 end
@@ -1979,7 +1978,7 @@ do -- movers, settings migration
   S2 = { defaultTab = "bogus", range = "bogus" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, nil, "unknown page dropped"); eq(S2.range, nil, "unknown range dropped")
   A.DB.MigrateSettings(S2); eq(S2.range, nil, "migration is idempotent")
   fresh()
-  AHLEDGER_DB.settings = { defaultTab = "failures" }; A.DB.Init()
+  AHLEDGER_DB = { version = 3, settings = { defaultTab = "failures" } }; A.DB.Init()
   eq(AHLEDGER_DB.settings.defaultTab, "activity", "Init migrates settings")
 end
 

@@ -583,8 +583,7 @@ local function buildSections(add)
       function() return st().recordPrices ~= false end, function(v) st().recordPrices = v end)
     b:check("Record every Auctionator item",
       function() return st().recordAllPrices == true end, function(v) st().recordAllPrices = v end)
-    b:note("Recording every item can add tens of thousands of entries to your saved variables and slow login.",
-      C.orange)
+    b:note(A.DB.RecordAllWarning(), C.orange)
     b:number("Days to keep price candles", function() return A.Prices.CandleDays() end, function(v)
       v = math.max(7, math.min(3650, v))
       st().candleDays = v
