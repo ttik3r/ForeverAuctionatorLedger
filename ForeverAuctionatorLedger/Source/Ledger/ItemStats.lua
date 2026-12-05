@@ -172,10 +172,11 @@ function IS.Market(history, startT, cfg)
 end
 
 -- ## Cache --------------------------------------------------------------------
-local cache = {}
+local cache, cacheV = {}, nil
 
--- fn() result cached under key for IS.TTL seconds of `now`.
+-- fn() result cached under key for IS.TTL seconds of `now`, within one data version (A.Data.version).
 function IS.Cached(key, now, fn)
+  if cacheV ~= A.Data.version then cache, cacheV = {}, A.Data.version end
   local e = cache[key]
   if e and now - e.t < IS.TTL and now >= e.t then return e.v end
   local v = fn()
@@ -194,19 +195,19 @@ function IS.Stats(db, item, period, now)
 end
 
 -- Newest sale and newest purchase of the item, all time, as unit prices:
--- { soldT, soldUnit, boughtT, boughtUnit }, nil without either. One pass over the records and no
--- per-record tables: it runs on every item tooltip.
+-- { soldT, soldUnit, boughtT, boughtUnit }, nil without either. Reads only the item's own records
+-- (Market.ItemRecords' index): it runs on every item tooltip.
 function IS.LastTrades(db, item, now)
   return IS.Cached("l|" .. IS.ItemKey(item), now, function()
-    db = A.Archive.View(db, nil)
+    local recs = M.ItemRecords(db, item, nil, item.name)
     local function newest(list)
       local best
-      for _, r in ipairs(list or {}) do
-        if M.RecMatches(r, item, item.name) and not A.Query.IsIgnored(r.char) and newer(r, best) then best = r end
+      for _, r in ipairs(list) do
+        if newer(r, best) then best = r end
       end
       return best
     end
-    local sale, buy = newest(db.sales), newest(db.purchases)
+    local sale, buy = newest(recs.sales), newest(recs.purchases)
     if not (sale or buy) then return false end
     return {
       soldT = sale and sale.t, soldUnit = sale and unit(sale.gross, sale.qty),
@@ -333,12 +334,7 @@ function IS.Hint(db, item, now)
   return IS.Cached("h|" .. IS.ItemKey(item), now, function()
     local startT = now - IS.HINT_DAYS * 86400
     local recs = M.ItemRecords(db, item, startT, item.name)
-    local posts = {}
-    for _, p in ipairs(A.Query.PostingList(db, startT, true)) do
-      if (p.t or 0) >= startT and not A.Query.IsIgnored(p.char) and M.RecMatches(p, item, item.name) then
-        posts[#posts + 1] = p
-      end
-    end
+    local posts = M.ItemPostings(db, item, startT, item.name)
     local prior = A.Rate.Index(db, startT, now).lambda0
     return IS.PostHint(recs.sales, recs.failures, posts, now, prior) or false
   end) or nil
@@ -382,4 +378,3 @@ function IS.Destroy(item, now)
   return v or nil
 end
 
-A.Data.Subscribe(IS.Invalidate)

@@ -120,7 +120,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   end
 
   function d:Layout()
-    if not f:IsShown() or not self.bd then return end
+    if not f:IsVisible() or not self.bd then return end -- closed window: the page's refresh on open lays it out
     local W = f:GetWidth() or 0
     if W <= 0 then W = 780 end
     local H = f:GetHeight() or 0

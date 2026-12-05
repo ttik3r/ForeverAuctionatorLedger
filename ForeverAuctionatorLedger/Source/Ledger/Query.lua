@@ -553,15 +553,17 @@ function Q.CSV(headers, lines)
 end
 
 
-local function sortValue(v)
-  if type(v) == "string" then return v:lower() end
-  return v
-end
-
--- Sort rows in place by key. Missing values go last; ties break newest first.
+-- Sort rows in place by key. Missing values go last; ties break newest first. Each row's value (strings lowered)
+-- is read once per sort, not once per comparison.
 function Q.Sort(rows, key, asc)
+  local val = {}
+  for _, r in ipairs(rows) do
+    local v = r[key]
+    if type(v) == "string" then v = v:lower() end
+    val[r] = v
+  end
   table.sort(rows, function(a, b)
-    local x, y = sortValue(a[key]), sortValue(b[key])
+    local x, y = val[a], val[b]
     if x == nil or y == nil then
       if x ~= y then return x ~= nil end
     elseif x ~= y then

@@ -12,9 +12,11 @@
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
 --                   History.Keys), valueOf(key, now) -> Market.ValueOf result, currentOf(key), ageOf(itemID),
 --                   heldOf(itemID), roiOf(itemID) -> Flips.ItemROI result, cut, pct, minVolume, minProfit, cap,
---                   limit }. Called without opts the result is memoised: a change of the settings or the AH recomputes
---                   it; a new record, your stock, Auctionator's data or the hour only after P.TTL seconds (a pass reads
---                   every Auctionator item, too slow to run on each recorded event).
+--                   limit }. Called without opts the result is memoised in two parts. The walk over every
+--                   Auctionator item (the price side, too slow to run on each recorded event) runs again at once when
+--                   the settings or the AH change; when Auctionator's data (History.Stamp) or the hour change, only
+--                   after P.TTL seconds. Records never walk it again: the stock cap and flip ROI of its candidates
+--                   follow the records, your stock, the cap and the minute at once.
 --   ScanIDs(skip)   item ids of the top P.ScanTop() rows, leaving out ids in skip ({ [itemID] = true }).
 --   Held(itemID, db, now)   units you hold on every character: bags, bank, mail and open auctions.
 --   MinVolume(s) / MinProfit(s) / StockCap(s) / ScanTop(s)   the settings with their defaults (s = db.settings).
@@ -103,8 +105,9 @@ local function defaultROI(itemID)
   return ok and v or nil
 end
 
--- One item key. Returns a row, or nil and the st field that counts why it dropped out (nil: not an item key).
-local function evaluate(key, c)
+-- Price side of one item key (Auctionator's data and the settings, no records): a candidate { itemID, key, current,
+-- value, pct, profit, volume, days }, or nil and the st field that counts why it dropped out (nil: not an item key).
+local function candidate(key, c)
   local id = tonumber(key:match("^(%d+)$"))
   if not id then return nil end
   local current = c.currentOf(key)
@@ -116,14 +119,40 @@ local function evaluate(key, c)
   if current > v.value * c.pct then return nil, "notCheap" end
   local profit = math.floor(v.value * (1 - c.cut)) - current
   if profit < c.minProfit or profit <= 0 then return nil, "lowProfit" end
+  return { itemID = id, key = key, current = current, value = v.value, pct = current / v.value, profit = profit,
+    volume = v.volume, days = v.days }
+end
+
+-- Record side of a candidate: the stock cap and the flip ROI. Returns a new row, or nil, "held".
+local function pick(cand, c)
+  local id = cand.itemID
   local held = c.heldOf(id) or 0
   if c.cap > 0 and held >= c.cap then return nil, "held" end
   local roi = c.roiOf(id)
   local flips, flipROI = roi and roi.flips or nil, roi and roi.avgROI or nil
-  local score = profit
-  if flips and flips >= P.FLIP_MIN and flipROI and flipROI > 0 then score = profit * (1 + math.min(flipROI, 1)) end
-  return { itemID = id, key = key, current = current, value = v.value, pct = current / v.value, profit = profit,
-    volume = v.volume, days = v.days, held = held, flips = flips, flipROI = flipROI, score = score }
+  local score = cand.profit
+  if flips and flips >= P.FLIP_MIN and flipROI and flipROI > 0 then score = cand.profit * (1 + math.min(flipROI, 1)) end
+  return { itemID = id, key = cand.key, current = cand.current, value = cand.value, pct = cand.pct, profit = cand.profit,
+    volume = cand.volume, days = cand.days, held = held, flips = flips, flipROI = flipROI, score = score }
+end
+
+-- Candidates of every key (keys: an iterator or array), counting the ones that dropped out in st.
+local function scan(keys, c, st)
+  local cands = {}
+  local function one(key)
+    if type(key) ~= "string" then return end
+    local r, why = candidate(key, c)
+    if r then
+      st.seen = st.seen + 1
+      cands[#cands + 1] = r
+    elseif why then
+      st.seen = st.seen + 1
+      st[why] = st[why] + 1
+    end
+  end
+  if type(keys) == "function" then for k in keys do one(k) end
+  elseif type(keys) == "table" then for _, k in ipairs(keys) do one(k) end end
+  return cands
 end
 
 local function rank(rows)
@@ -134,16 +163,9 @@ local function rank(rows)
   end)
 end
 
-local memo
-local dbStamp, followsDB, registered = 0, false, false
+local memo, scanMemo
 
-local function follow()
-  if registered or not (A.History and A.History.RegisterForDBUpdate) then return end
-  registered = true
-  followsDB = A.History.RegisterForDBUpdate(function() dbStamp = dbStamp + 1 end) == true
-end
-
-function P.ResetCache() memo = nil end
+function P.ResetCache() memo, scanMemo = nil, nil end
 
 function P.Compute(opts)
   opts = opts or {}
@@ -157,37 +179,37 @@ function P.Compute(opts)
     cap = opts.cap or P.StockCap(s), valueOf = opts.valueOf or function(key, t) return A.Market.ValueOf(key, t, db) end,
     currentOf = opts.currentOf or A.Market.CurrentPrice, ageOf = opts.ageOf or defaultAge, roiOf = opts.roiOf or defaultROI }
   local limit = opts.limit or P.LIMIT
-  local sig
+  local sig, cands
   if shared then
-    follow()
-    local hard = table.concat({ A.Util.AH() or "faction", c.pct, c.minVolume, c.minProfit, c.cap }, ":")
-    sig = table.concat({ hard, A.Data.version, db.nextId or 0, A.Inventory.Stamp(), dbStamp, math.floor(now / 3600) }, ":")
-    if memo and memo.hard == hard and (now - memo.t < P.TTL or memo.sig == sig and followsDB) then
-      return memo.rows, memo.st
+    local stamp, follows = A.History.Stamp()
+    local hard = table.concat({ tostring(db), A.Util.AH() or "faction", c.pct, c.minVolume, c.minProfit }, ":")
+    local soft = table.concat({ stamp, math.floor(now / 3600) }, ":")
+    local s = scanMemo
+    if not (s and s.hard == hard and (now - s.t < P.TTL or s.soft == soft and follows)) then
+      local sst = {}
+      for k, v in pairs(st) do sst[k] = v end
+      s = { hard = hard, soft = soft, t = now, cands = scan(A.History.Keys(), c, sst), st = sst }
+      scanMemo = s
     end
-    c.hard = hard
+    sig = table.concat({ A.Data.version, db.nextId or 0, A.Inventory.Stamp(), c.cap, math.floor(now / 60) }, ":")
+    if memo and memo.scan == s and memo.sig == sig then return memo.rows, memo.st end
+    cands = s.cands
+    for k, v in pairs(s.st) do st[k] = v end
+  else
+    local keys = opts.keys
+    if keys == nil then keys = A.History.Keys() end
+    cands = scan(keys, c, st)
   end
   c.heldOf = opts.heldOf or function(id) return P.Held(id, db, now) end
-  local keys = opts.keys
-  if keys == nil then keys = A.History.Keys() end
   local rows = {}
-  local function one(key)
-    if type(key) ~= "string" then return end
-    local r, why = evaluate(key, c)
-    if r then
-      st.seen = st.seen + 1
-      rows[#rows + 1] = r
-    elseif why then
-      st.seen = st.seen + 1
-      st[why] = st[why] + 1
-    end
+  for _, cand in ipairs(cands) do
+    local r = pick(cand, c)
+    if r then rows[#rows + 1] = r else st.held = st.held + 1 end
   end
-  if type(keys) == "function" then for k in keys do one(k) end
-  elseif type(keys) == "table" then for _, k in ipairs(keys) do one(k) end end
   st.picked = #rows
   rank(rows)
   for i = #rows, limit + 1, -1 do rows[i] = nil end
-  if shared then memo = { hard = c.hard, sig = sig, t = now, rows = rows, st = st } end
+  if shared then memo = { scan = scanMemo, sig = sig, rows = rows, st = st } end
   return rows, st
 end
 
