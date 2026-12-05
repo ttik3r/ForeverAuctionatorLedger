@@ -67,6 +67,7 @@ local ageProvider
 local lastReject              -- why the last item purchase was dropped: { itemID, reason }
 local sentBid                 -- item purchase sent (PlaceBid) and not yet bought: { itemID, snipe, t }
 local lateSent                -- sent commodity purchase no longer pending (timed out, AH closed, module off)
+local lastSentAt              -- now() of the last bid or commodity purchase sent, kept through its answer
 local lastWheel               -- GetTime of the last wheel tick over the results
 local hitsVersion = 0
 
@@ -640,11 +641,13 @@ function S.Confirm()
     fire("purchase")
     if not bok then unstash(p); return false, "purchase API unavailable" end
     sentBid = { itemID = p.itemID, snipe = p.snipe, t = now() }
+    lastSentAt = sentBid.t
     return true, "bid placed"
   end
   local cok = callApi("ConfirmCommoditiesPurchase", p.itemID, p.qty)
   if not cok then return false, "purchase API unavailable" end
   p.status, p.sentAt = "sent", now()
+  lastSentAt = p.sentAt
   fire("purchase")
   return true, "purchase sent"
 end
@@ -795,6 +798,11 @@ end
 
 -- { itemID, reason } of the last single auction dropped at its re-check ("no longer listed", "price rose"), or nil.
 function S.LastReject() return lastReject end
+
+-- True when a bid or commodity purchase was sent within the last `seconds` (its answer may still come).
+function S.SentWithin(seconds)
+  return lastSentAt ~= nil and now() - lastSentAt <= seconds
+end
 
 -- ## Events
 

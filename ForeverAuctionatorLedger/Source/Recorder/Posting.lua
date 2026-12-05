@@ -86,10 +86,14 @@ function P.OnCreated(auctionID)
   end
 end
 
--- An AH error (AUCTION_HOUSE_SHOW_ERROR, AUCTION_HOUSE_POST_ERROR) within ERROR_WINDOW seconds of a post
--- is that post's answer: the oldest such pending post failed and is dropped. Both events can fire for one
--- failure, so errors in the same instant count once.
+-- An AH error within ERROR_WINDOW seconds of a post is that post's answer: the oldest such pending post
+-- failed and is dropped. AUCTION_HOUSE_POST_ERROR always counts. AUCTION_HOUSE_SHOW_ERROR also answers
+-- bids, so it is ignored when its code (Enum.AuctionHouseError) is one only bids and buys produce, or while
+-- a Sniper bid or commodity purchase sent in the last BID_WINDOW seconds may be what failed. Both events
+-- can fire for one failure, so errors in the same instant count once.
 local ERROR_WINDOW = 10
+local BID_WINDOW = 5
+local BID_ONLY = { "HigherBid", "BidIncrement", "BidOwn", "ItemNotFound", "MinBid", "DoubleBid", "ItemHasQuote" }
 local lastError
 
 function P.OnPostError()
@@ -106,6 +110,23 @@ function P.OnPostError()
     A.Debug("post failed: " .. tostring(oldest.itemName) .. " x" .. tostring(oldest.qty) .. " not recorded")
     A.Data.Changed()
   end
+end
+
+local function bidOnly(code)
+  local E = type(Enum) == "table" and Enum.AuctionHouseError
+  if type(code) ~= "number" or type(E) ~= "table" then return false end
+  for _, name in ipairs(BID_ONLY) do
+    if E[name] == code then return true end
+  end
+  return false
+end
+
+-- AUCTION_HOUSE_SHOW_ERROR handler (event, code).
+function P.OnShowError(_, code)
+  if bidOnly(code) then return end
+  local S = A.Sniper
+  if S and S.SentWithin and S.SentWithin(BID_WINDOW) then return end
+  P.OnPostError()
 end
 
 local function hookCommodity(loc, duration, quantity, unitPrice)
@@ -221,6 +242,6 @@ A.OnReady(function()
   A.Events.Register("PLAYER_MONEY", P.OnMoney)
   A.Events.Register("OWNED_AUCTIONS_UPDATED", onOwnedUpdated)
   A.Events.Register("AUCTION_HOUSE_AUCTION_CREATED", function(_, id) P.OnCreated(id) end)
-  A.Events.Register("AUCTION_HOUSE_SHOW_ERROR", P.OnPostError)
-  A.Events.Register("AUCTION_HOUSE_POST_ERROR", P.OnPostError)
+  A.Events.Register("AUCTION_HOUSE_SHOW_ERROR", P.OnShowError)
+  A.Events.Register("AUCTION_HOUSE_POST_ERROR", function() P.OnPostError() end)
 end)
