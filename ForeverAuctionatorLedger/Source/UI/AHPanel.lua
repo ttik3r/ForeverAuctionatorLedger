@@ -1,8 +1,8 @@
 -- Side panel docked to the right edge of the Auction House window: today's net, open postings and
 -- the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
 -- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
--- Closed with its X: a small Ledger button on the AH window's right edge (or /ahl panel) brings it back; switched off
--- with the Auction House panel module (Settings > Modules).
+-- Closed with its X: a small Ledger button under the AH window's bottom-right corner, in the tab row (or /ahl panel),
+-- brings it back; switched off with the Auction House panel module (Settings > Modules).
 -- Two extras: a post price hint under the headline while an item is selected on
 -- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
 -- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua. Under the
@@ -768,7 +768,8 @@ function UI.RefreshAHPanel()
   render(f)
 end
 
--- Ledger button on the AH window's right edge while the panel is closed with its X: shows it again.
+-- Small Ledger button under the AH window's bottom-right corner, in line with its tabs, while the panel is closed
+-- with its X: shows it again.
 local reopen
 local function placeReopen(ah, show)
   if not show then
@@ -777,7 +778,9 @@ local function placeReopen(ah, show)
   end
   if not reopen then
     reopen = CreateFrame("Button", nil, UIParent, "UIPanelButtonTemplate")
-    reopen:SetSize(64, BTN_H)
+    reopen:SetSize(52, 18)
+    reopen:SetNormalFontObject("GameFontNormalSmall")
+    reopen:SetHighlightFontObject("GameFontHighlightSmall")
     reopen:SetText("Ledger")
     reopen:SetScript("OnClick", function() UI.ShowAHPanel() end)
     reopen:SetScript("OnEnter", function(self)
@@ -791,7 +794,7 @@ local function placeReopen(ah, show)
   reopen:SetScale(A.Settings.Scale(UI.Settings()))
   reopen:SetFrameStrata(ah:GetFrameStrata())
   reopen:ClearAllPoints()
-  reopen:SetPoint("TOPLEFT", ah, "TOPRIGHT", 2, -28)
+  reopen:SetPoint("TOPRIGHT", ah, "BOTTOMRIGHT", -6, -5)
   reopen:Show()
 end
 
