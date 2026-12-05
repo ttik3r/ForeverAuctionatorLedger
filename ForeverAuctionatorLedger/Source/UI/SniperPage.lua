@@ -1101,11 +1101,10 @@ function UI.CreateSniperPage(parent, ctx)
       or "open each profession window to add more"
     local full = string.format("%d recipes (%s). Materials at the current price, the product at market value. The list asks for %d crafts of the top profitable recipes.",
       n, where, A.Crafting.Batch(UI.Settings()))
-    if min == 0 then return full, string.format("%d recipes by profit: materials at the current price, the product at market value.", n) end
+    if min == 0 then return full, string.format("%d recipes by profit.", n) end
     local at = U.CoinsShort(min)
     return full .. string.format(" Recipes under %s profit per craft are hidden (Min profit).", at),
-      string.format("%d of %d priced recipes make %s or more per craft: materials at the current price, the product at market value.",
-        #self.rows, self.craftTotal or #self.rows, at)
+      string.format("%d of %d recipes make %s+ per craft.", #self.rows, self.craftTotal or #self.rows, at)
   end
 
   function page:Refresh()

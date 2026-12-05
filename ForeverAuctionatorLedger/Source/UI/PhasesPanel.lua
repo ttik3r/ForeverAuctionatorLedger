@@ -78,7 +78,7 @@ function UI.BuildPhases(page, ctx, section, H)
   local function pctCell(v) return v and string.format("%+.0f%%", v) or "" end
   local clist = UI.CreateList(cbox, {
     { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
-    { key = "price", title = "Price", width = 100, align = "RIGHT", nosort = true,
+    { key = "price", title = "Price", width = 140, align = "RIGHT", nosort = true,
       text = function(r) return r.R.ok and pctCell(r.R.closePct) or S.Color("not enough data", "dim") end },
     { key = "vol", title = "Volume", width = 58, align = "RIGHT", nosort = true,
       text = function(r) return r.R.ok and pctCell(r.R.volumePct) or "" end },
