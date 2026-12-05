@@ -119,6 +119,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   local function choose(key) page:Select(key) end
   local entries = ST.ListEntries()
+  local hdrByGroup = {}
   page.headers = {}
   for i, e in ipairs(entries) do if e.header then
     local hdr = CreateFrame("Frame", nil, left)
@@ -129,6 +130,7 @@ function UI.CreateStatsPage(parent, ctx)
     hdr.line:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 6, 0)
     hdr.line:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -6, 0)
     page.headers[#page.headers + 1] = hdr
+    hdrByGroup[e.header] = hdr
   end end
   for i, e in ipairs(entries) do if e.section then
     local d = e.section
@@ -179,7 +181,27 @@ function UI.CreateStatsPage(parent, ctx)
   -- Row height follows the room: section rows shrink (to MIN_LIST_ROW, then down to the text height + 3 when
   -- the list still overflows) so the headers and every section fit, down to the minimum window at the largest
   -- text size. In rail mode the headers are a thin gap with the divider only.
+  local rowsPro, vis, nHead, nSec
   local function layoutRows()
+    if not f:IsVisible() then page.rowsDirty = true; return end
+    page.rowsDirty = false
+    local pro = A.Mode.Pro()
+    if rowsPro ~= pro then
+      rowsPro = pro
+      vis = ST.ListEntries(pro)
+      nHead, nSec = 0, 0
+      for _, hdr in ipairs(page.headers) do hdr:Hide() end
+      for _, row in pairs(page.rows) do row:Hide() end
+      for _, e in ipairs(vis) do
+        if e.header then
+          hdrByGroup[e.header]:Show()
+          nHead = nHead + 1
+        else
+          page.rows[e.section.key]:Show()
+          nSec = nSec + 1
+        end
+      end
+    end
     local h = left:GetHeight()
     -- a compact theme (Skin.RowH) lowers the floors so a small window still fits every section; its group
     -- headers are just the label over the divider
@@ -192,14 +214,13 @@ function UI.CreateStatsPage(parent, ctx)
     if h and h > 0 then
       local floor = math.min(S.RowH(MIN_LIST_ROW), math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 3)
       -- still too short at the floor: the group headers collapse to their divider, as in the rail
-      if labels and h - 8 - #page.headers * hh < floor * #ST.SECTIONS then hh, labels = 8, false end
-      rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / #ST.SECTIONS)))
+      if labels and h - 8 - nHead * hh < floor * nSec then hh, labels = 8, false end
+      rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - nHead * hh) / nSec)))
     end
-    local y, hi = 4, 0
-    for i, e in ipairs(entries) do
+    local y = 4
+    for _, e in ipairs(vis) do
       if e.header then
-        hi = hi + 1
-        local hdr = page.headers[hi]
+        local hdr = hdrByGroup[e.header]
         hdr:SetHeight(hh)
         hdr:ClearAllPoints()
         hdr:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
@@ -968,9 +989,11 @@ function UI.CreateStatsPage(parent, ctx)
   end
 
   function page:Select(key)
-    key = ST.SectionKey(key)
+    local wanted = ST.SectionKey(key)
+    key = ST.SectionKey(wanted, A.Mode.Pro())
     self.section = key
-    UI.Settings().statsSection = key
+    -- Overview can be shown in Ledger mode without replacing a saved trading section.
+    if key == wanted then UI.Settings().statsSection = key end
     self:SetRail(key == "items")
     for k, row in pairs(self.rows) do
       local on = k == key
@@ -995,6 +1018,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   function page:Refresh()
     if not A.DB.ready then return end
+    if self.rowsDirty then layoutRows() end
     local st = self:Compute()
     self.stats = st
     self.cache = {}
@@ -1011,8 +1035,17 @@ function UI.CreateStatsPage(parent, ctx)
       if st.empty and d.key ~= "blackwater" and d.key ~= "crafts" and d.key ~= "results" and d.key ~= "capital" then text, color = "-", "dim" end
       self.rows[d.key].head:SetText(tint(text, color))
     end
-    self:Select(page.section or UI.Settings().statsSection)
+    self:Select(self.pendingSection or UI.Settings().statsSection)
+    self.pendingSection = nil
   end
+
+  -- Leave a closed page alone; its next Refresh applies the new mode.
+  A.Mode.Subscribe(function(pro)
+    if rowsPro == pro then return end
+    if not f:IsVisible() then page.rowsDirty = true; return end
+    layoutRows()
+    page:Select(UI.Settings().statsSection)
+  end)
 
   function page:Export()
     if not A.DB.ready then return end

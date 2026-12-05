@@ -430,7 +430,7 @@ function UI.CreateLedgerView(parent, opts)
     for k, tab in pairs(self.tabs) do tab:SetSelected(k == key) end
     gear:SetSelected(key == "settings")
     self:SyncChrome()
-    if key == "stats" and arg then self.pages.stats.section = arg end -- Stats opens on that section
+    if key == "stats" and arg then self.pages.stats.pendingSection = arg end -- Stats opens on that section
     if key == "market" and arg then self.pages.market:Select(arg) else self:Refresh() end
   end
 
