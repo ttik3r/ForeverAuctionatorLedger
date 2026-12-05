@@ -2172,7 +2172,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   fresh()
   local st = AHLEDGER_DB.settings
   st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
-  st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
+  st.tooltip = { period = "30d" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
   st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
   local same = st
@@ -2184,7 +2184,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
   eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
-  eq(A.Tooltip.Config().show, A.Tooltip.Defaults().show, "tooltip config falls back to defaults after reset")
+  eq(A.Tooltip.Config().period, A.Tooltip.Defaults().period, "tooltip config falls back to defaults after reset")
 
   eq(SE.KeyString("K", false, false, false), "K", "plain key"); eq(SE.KeyString("k", true, false, false), "SHIFT-K", "shift key, upper-cased")
   eq(SE.KeyString("F5", true, true, true), "ALT-CTRL-SHIFT-F5", "all modifiers in client order")

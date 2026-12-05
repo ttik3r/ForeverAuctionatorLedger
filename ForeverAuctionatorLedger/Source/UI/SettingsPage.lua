@@ -588,10 +588,6 @@ local function buildSections(add)
     b:note("The Ledger lines show while Item tooltip lines is on in Settings > Modules.")
     b:check("Last sold and last bought under Auctionator's prices", function() return T.Config().lastTrades end,
       tipSet(function(cfg, v) cfg.lastTrades = v end))
-    b:dropdown("Show the Ledger block", {
-      { value = "shift", text = "Only while holding Shift" },
-      { value = "always", text = "Always" },
-    }, function() return T.Config().show end, tipSet(function(cfg, v) cfg.show = v end))
     local periods = {}
     for _, p in ipairs(IS.PERIODS) do periods[#periods + 1] = { value = p.key, text = p.label } end
     b:dropdown("Period", periods, function() return T.Config().period end, tipSet(function(cfg, v) cfg.period = v end))

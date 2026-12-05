@@ -9,4 +9,5 @@ section: players
   same number the verdict uses. Net per unit is part of Paid, the Destroy
   line is gone, and Flips shows only in Goblinomics. Each line's Always,
   Shift or Off is now followed as set, and "Hold Shift for more" shows when
-  lines are hidden.
+  lines are hidden. The "Show the Ledger block" setting is gone: each
+  line's own setting decides.

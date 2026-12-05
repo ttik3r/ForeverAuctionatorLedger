@@ -2479,13 +2479,13 @@ do
   for _ in pairs(A.DB.Get().candles) do ncandles = ncandles + 1 end
   local nsales = #A.DB.Get().sales
   SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "stats"; sset.minimap = { angle = 100 }; sset.modules = { stats = false }
-  A.Tooltip.Config().show = "always"; A.Query.SetIgnored(sset, "Someone-Realm", true)
+  A.Tooltip.Config().period = "30d"; A.Query.SetIgnored(sset, "Someone-Realm", true)
   click(sp.rows.tooltips, "settings Tooltips again")
   click(visibleButton("Reset to defaults"), "Reset to defaults")
   tickSeconds(0.3); checkNoErrors("reset defaults")
   check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil, "Reset to defaults left settings behind")
   check(not (sset.minimap and sset.minimap.angle) and sset.modules == nil, "Reset to defaults left the minimap button or module settings")
-  check(A.Tooltip.Config().show == A.Tooltip.Defaults().show and sset.skin == "stone", "Reset to defaults left tooltip/skin behind")
+  check(A.Tooltip.Config().period == A.Tooltip.Defaults().period and sset.skin == "stone", "Reset to defaults left tooltip/skin behind")
   check(not (sset.ignoredChars and next(sset.ignoredChars)), "Reset to defaults left ignored characters")
   check(view.page == "settings" and sset.settingsSection == "tooltips", "Reset to defaults should keep the page and section")
   check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset to defaults did not re-apply scale and text size")
