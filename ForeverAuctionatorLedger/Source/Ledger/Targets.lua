@@ -25,7 +25,7 @@ local T = {}
 A.Targets = T
 
 T.LIST_NAME = "Ledger Targets"
-T.OLD_LIST = "AHLedger Crafts" -- the craft stock list before AHL-177: deleted from Auctionator once it is seen
+T.OLD_LISTS = { "AHLedger Crafts", "Ledger Raid prep" } -- the craft stock and raid prep lists before AHL-177: deleted from Auctionator
 T.DEFAULT_CAP = 20
 T.CAP_CHOICES = { 0, 5, 10, 20, 40, 80, 200 }
 T.DEBOUNCE = 2 -- seconds after the last change before the list is brought up to date
@@ -294,12 +294,16 @@ local function signature(specs)
   return table.concat(parts, "\2")
 end
 
--- The craft stock list before AHL-177 goes once Auctionator says it is gone or deleted it (checked each session).
-local function dropOldList(background)
+-- The craft stock and raid prep lists before AHL-177 go once Auctionator says they are gone or deleted them (checked
+-- each session, until every one has been answered).
+local function dropOldLists(background)
   local st = T.state
   if st.oldGone then return end
-  local ok = A.History.DeleteShoppingList(T.OLD_LIST, { background = background })
-  if ok ~= nil then st.oldGone = true end
+  local all = true
+  for _, name in ipairs(T.OLD_LISTS) do
+    if A.History.DeleteShoppingList(name, { background = background }) == nil then all = false end
+  end
+  if all then st.oldGone = true end
 end
 
 -- Bring "Ledger Targets" up to date in place: what is short gets its count, the rest is removed. Skipped when
@@ -309,7 +313,7 @@ end
 function T.Refresh(force, background)
   if not (A.DB and A.DB.ready) then return nil, "not ready" end
   if not A.Modules.AnyOn("crafts", "sniper") then return nil, "Crafts and Sniper are off" end
-  dropOldList(background)
+  dropOldLists(background)
   local db, st = A.DB.Get(), T.state
   if next(T.Items(db)) == nil and not force and (st.lastSig == nil or st.lastSig == "") then return 0 end
   local res = T.Compute(db, time())
