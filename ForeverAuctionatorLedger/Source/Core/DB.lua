@@ -715,8 +715,12 @@ function DB.ApplyData(data)
   DB.blank = nil
   DB.ready = true
   writeMeta(AHLEDGER_DB)
-  if A.Mode then A.Mode.Notify() end
-  if A.Modules then A.Modules.Notify() end
+  -- the replaced settings apply live (skin, scale, text size, window, mode, modules) without a /reload
+  if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
+  else
+    if A.Mode then A.Mode.Notify() end
+    if A.Modules then A.Modules.Notify() end
+  end
   if A.Data then A.Data.Changed() end
 end
 

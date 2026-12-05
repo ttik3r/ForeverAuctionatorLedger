@@ -41,7 +41,7 @@ StaticPopupDialogs["AHLEDGER_NEW_GROUP"] = {
     local id, why = W.Create(s, boxText(self))
     if not id then A.Print(why); return end
     if data and data.key then M.PinTo(s, data.key, id, A.DB.Get(), time()) end
-    if data and data.mv then data.mv:SetGroup(id) end
+    if data and data.mv then data.mv:SetGroup(id) else A.Data.Changed() end
   end,
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
@@ -54,7 +54,7 @@ StaticPopupDialogs["AHLEDGER_RENAME_GROUP"] = {
   OnAccept = function(self, data)
     local ok, why = W.Rename(settings(), data.id, boxText(self))
     if not ok then A.Print(why); return end
-    data.mv:Refresh()
+    if data.mv then data.mv:Refresh() else A.Data.Changed() end
   end,
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
@@ -66,7 +66,8 @@ StaticPopupDialogs["AHLEDGER_DELETE_GROUP"] = {
   OnAccept = function(_, data)
     local ok, why = W.Delete(settings(), data.id)
     if not ok then A.Print(why); return end
-    if data.mv.group == data.id then data.mv:SetGroup("all") else data.mv:Refresh() end
+    if not data.mv then A.Data.Changed()
+    elseif data.mv.group == data.id then data.mv:SetGroup("all") else data.mv:Refresh() end
   end,
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
