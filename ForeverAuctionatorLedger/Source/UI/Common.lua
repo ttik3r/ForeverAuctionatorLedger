@@ -51,7 +51,7 @@ function UI.Settings()
   return db.settings
 end
 
--- The mailbox keeps Blizzard's chrome under every Ledger skin. Both mail panels use the same stock frame.
+-- The Ledger Mail panel keeps Blizzard's stock frame under every Ledger skin, like the mailbox beside it.
 function UI.MailPanel(title, top)
   local ok, f = pcall(CreateFrame, "Frame", nil, UIParent, "ButtonFrameTemplate")
   if ok then

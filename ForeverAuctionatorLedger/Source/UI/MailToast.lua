@@ -1,4 +1,5 @@
--- The collection summary uses the mailbox's stock frame, buttons and Classic colours. Text size follows Ledger.
+-- The collection summary: a compact box in the Classic tooltip look (near-black fill, grey studded border), Classic
+-- colours and stock buttons whatever Ledger skin is active. Text size follows Ledger.
 local A = AHLedger
 local UI = A.UI
 local U = A.Util
@@ -8,13 +9,13 @@ local MS = A.MailSummary
 local MT = {}
 UI.MailToast = MT
 
-MT.W = 316
+MT.W = 300
 MT.SHOW = 8
--- Native frame geometry: title bar height, inset margins (left, right, bottom). The body sits in the inset.
-local TOP, INSET_L, INSET_R, BOT = 24, 4, 6, 6
-local PAD, VP, GAP, TY, MAX_NAMES = 8, 6, 8, 3, 2 -- body side padding, top/bottom padding, gap, text inset in a line
-local BODY_W = MT.W - INSET_L - INSET_R -- the inset's width
-local CHEV = 12
+local PLAQUE = UI.Themes.blizzard.plaque -- the Classic theme's tooltip-bordered plaque: fill and border colours
+local EDGE = 4 -- the tooltip border's width; the body sits inside it
+local PAD, VP, GAP, TY, MAX_NAMES = 6, 4, 6, 3, 2 -- body side padding, top/bottom padding, gap, text inset in a line
+local BODY_W = MT.W - 2 * EDGE
+local CHEV, CLOSE = 12, 20
 local FADE, GROW = 0.2, 0.18
 local DRAG_PX = 4
 local ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
@@ -106,25 +107,31 @@ local function layout()
   if not (f and sum) then return end
   local rh = rowH()
   local total = sum.cash > 0
+  local lw = math.ceil(f.label:GetUnboundedStringWidth()) + 2
+  f.label:SetSize(lw, rh)
   f.total:SetText(total and signed(sum.net) or "")
   f.total:SetShown(total)
   local tw = total and math.ceil(f.total:GetUnboundedStringWidth()) + 2 or 0
-  f.total:SetWidth(math.max(1, tw))
-  local x0 = PAD + (total and tw + GAP or 0)
-  local avail = BODY_W - PAD - x0
+  f.total:SetSize(math.max(1, tw), rh)
+  local xt = PAD + lw + GAP
+  local x0 = xt + (total and tw + GAP or 0)
+  local avail = BODY_W - x0 - CLOSE - CHEV - 6 -- up to the arrow left of the x
   local multi = #sum.rows > 1
   f.mails:SetText(num(sum.mails) .. " " .. (sum.mails == 1 and "mail" or "mails"))
   f.counts:SetWidth(avail)
   f.counts:SetText(MT.CountsText(sum))
   local ch = math.ceil(f.counts:GetStringHeight())
   f.counts:SetHeight(ch)
-  local hhClosed, hhOpen = math.max(rh, ch + 2 * TY), (multi or total) and rh or 0
+  local hhClosed, hhOpen = math.max(rh, ch + 2 * TY), rh
   local hh = f.open and hhOpen or hhClosed
   f.counts:SetShown(not f.open)
   f.mails:SetShown(f.open and multi)
-  f.total:ClearAllPoints(); f.total:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -VP); f.total:SetHeight(rh)
+  f.label:ClearAllPoints(); f.label:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -VP)
+  f.total:ClearAllPoints(); f.total:SetPoint("TOPLEFT", f.body, "TOPLEFT", xt, -VP)
   f.counts:ClearAllPoints(); f.counts:SetPoint("TOPLEFT", f.body, "TOPLEFT", x0, -(VP + TY))
   f.mails:ClearAllPoints(); f.mails:SetPoint("TOPLEFT", f.body, "TOPLEFT", x0, -VP); f.mails:SetSize(avail, rh)
+  f.CloseButton:ClearAllPoints()
+  f.CloseButton:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", 0, -(VP + math.floor((rh - CLOSE) / 2)))
   pcall(f.chev.SetRotation, f.chev, f.open and -math.pi / 2 or 0)
 
   -- rows: label and value on one line, the items wrapped below at the full width
@@ -179,8 +186,8 @@ local function layout()
   f.rule:SetShown(show); f.hint:SetShown(show); f.act:SetShown(show)
   f.bar:SetShown(not f.open)
 
-  f.closedH = TOP + BOT + 2 * VP + hhClosed
-  f.openH = TOP + BOT + (footY + fh + VP) - hh + hhOpen
+  f.closedH = 2 * EDGE + 2 * VP + hhClosed
+  f.openH = 2 * EDGE + (footY + fh + VP) - hh + hhOpen
   if not f.growing then f:SetHeight(f.open and f.openH or f.closedH) end
 end
 
@@ -219,31 +226,51 @@ local function onUpdate(self, el)
 end
 
 local function build()
-  f = UI.MailPanel("Mail", TOP)
-  if f.TitleContainer then f.TitleContainer:EnableMouse(false) end
+  f = CreateFrame("Frame", nil, UIParent)
   f:SetFrameStrata("DIALOG") -- above the Ledger window (HIGH), below the addon dialogs
   f:SetToplevel(true)
-  f:SetSize(MT.W, TOP + BOT + 2 * VP + 20)
+  f:SetSize(MT.W, 2 * EDGE + 2 * VP + 20)
   f:SetClampedToScreen(true)
   f:EnableMouse(true)
   f:SetMovable(true)
   f:RegisterForDrag("LeftButton")
   f:Hide()
   f.rows = {}
-  if f.CloseButton then f.CloseButton:SetScript("OnClick", function() f:Hide() end) end
 
-  -- the body fills the inset; it clips the card's rows while the frame grows and shrinks
+  -- the plaque's vertical near-black gradient inside the stock tooltip border
+  local top, bottom = PLAQUE.fill[1], PLAQUE.fill[2]
+  f.bg = f:CreateTexture(nil, "BACKGROUND")
+  f.bg:SetPoint("TOPLEFT", f, "TOPLEFT", 3, -3); f.bg:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 3)
+  f.bg:SetColorTexture(1, 1, 1, 1)
+  local grad = f.bg.SetGradient and CreateColor and pcall(f.bg.SetGradient, f.bg, "VERTICAL",
+    CreateColor(bottom[1], bottom[2], bottom[3], 0.96), CreateColor(top[1], top[2], top[3], 0.96))
+  if not grad then f.bg:SetColorTexture(bottom[1], bottom[2], bottom[3], 0.96) end
+  if BackdropTemplateMixin then
+    f.tip = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    f.tip:SetAllPoints()
+    f.tip:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16 })
+    f.tip:SetBackdropBorderColor(PLAQUE.border[1], PLAQUE.border[2], PLAQUE.border[3], PLAQUE.border[4] or 1)
+  end
+
+  -- the body fills the border; it clips the card's rows while the frame grows and shrinks
   f.body = CreateFrame("Frame", nil, f)
-  f.body:SetPoint("TOPLEFT", f, "TOPLEFT", INSET_L, -TOP)
-  f.body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -INSET_R, BOT)
-  f.body:SetFrameLevel((f.Inset or f):GetFrameLevel() + 1)
+  f.body:SetPoint("TOPLEFT", f, "TOPLEFT", EDGE, -EDGE)
+  f.body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -EDGE, EDGE)
+  f.body:SetFrameLevel(f:GetFrameLevel() + 2)
   f.body:SetClipsChildren(true)
   local body = f.body
 
+  f.label = S.Text(body, S.FONT, "LEFT", K.gold)
+  f.label:SetText("Mail")
   f.total = S.Text(body, S.FONT, "LEFT", K.text)
   f.counts = S.Text(body, S.FONT, "LEFT", K.text)
   f.counts:SetWordWrap(true); f.counts:SetJustifyV("TOP")
   f.mails = S.Text(body, S.FONT_SMALL, "LEFT", K.muted)
+
+  f.CloseButton = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+  f.CloseButton:SetSize(CLOSE, CLOSE)
+  f.CloseButton:SetFrameLevel(body:GetFrameLevel() + 1)
+  f.CloseButton:SetScript("OnClick", function() f:Hide() end)
 
   f.chev = f:CreateTexture(nil, "OVERLAY")
   f.chev:SetSize(CHEV, CHEV)
