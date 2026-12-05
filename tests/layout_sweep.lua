@@ -10,7 +10,7 @@
 --
 -- The matrix is the window at its default size (960x588) and at its minimum (840x498, Window.lua MIN_W x MIN_H), each
 -- with Normal text and with the largest text a player can pick (Settings.TEXT_SIZES), in Stone, Classic ("blizzard") and
--- Terminal. The text size is set the way the Display page does (Settings.SetTextSize, S.ApplyTextSize, RebuildSettings,
+-- Terminal. The text size is set the way the Look section does (Settings.SetTextSize, S.ApplyTextSize, RefreshSettings,
 -- Data.Changed), so the Settings layouts are the ones players see.
 local Sweep = {}
 
@@ -31,7 +31,7 @@ local function setTextSize(ctx, t)
   local st = A.UI.Settings()
   A.Settings.SetTextSize(st, t.key)
   A.UI.Skin.ApplyTextSize(A.Settings.TextOffset(st))
-  A.UI.RebuildSettings()
+  A.UI.RefreshSettings()
   A.Data.Changed()
 end
 
@@ -164,6 +164,15 @@ local function modePass(ctx, cell, pro, opts)
         view.pages.settings:Select(s.key)
         state("settings " .. s.key)
       end
+    end
+    if pro then -- every tab of the Goblinomics section
+      local st = A.UI.Settings()
+      local savedTab = st.settingsGoblinTab
+      for _, t in ipairs(A.Settings.GOBLIN_TABS) do
+        view.pages.settings:Open("goblinomics", t.key)
+        state("settings goblinomics " .. t.key)
+      end
+      st.settingsGoblinTab = savedTab
     end
     view:CloseSettings()
     ctx.tick(1)
