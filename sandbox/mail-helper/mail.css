@@ -135,6 +135,17 @@ a { color: inherit; }
 .prog { height: 6px; margin: 0 8px 6px; background: #000; border: 1px solid #3d3628; }
 .prog i { display: block; height: 100%; background: linear-gradient(#ffe46b, #c99a00); transition: width .4s; }
 
+/* ===== D: side panel, one send line per route ===== */
+.side { width: 250px; margin-left: -15px; margin-top: 30px; border-left-width: 1px; }
+.side .gear { position: absolute; top: 4px; right: 26px; color: var(--grey); text-decoration: none; font-size: 12px; line-height: 15px; }
+.side .gear:hover { color: #fff; }
+.sinset { margin: 26px 6px 6px 4px; padding: 4px; background: var(--inset); border: 1px solid var(--inset-bd); display: flex; flex-direction: column; gap: 4px; }
+.sline { font: inherit; color: #fff; text-align: left; padding: 6px 8px; background: linear-gradient(rgba(255, 209, 0, .08), rgba(255, 209, 0, .02)); border: 1px solid #5c5240; border-radius: 2px; cursor: pointer; }
+.sline:hover:not(:disabled) { border-color: var(--yellow); background: var(--hl); }
+.sline:disabled { color: var(--grey); cursor: default; }
+.sline.filled { border-color: var(--yellow); }
+.sline.filled:disabled { color: #fff; }
+
 /* ===== popups (StaticPopup) and tooltips ===== */
 .popup { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); width: 330px; padding: 14px 16px 12px; background: rgba(0, 0, 0, .9);
   border: 2px solid #8a7646; border-radius: 6px; box-shadow: 0 0 0 1px #000, 0 10px 30px rgba(0, 0, 0, .7); text-align: center; z-index: 50; }

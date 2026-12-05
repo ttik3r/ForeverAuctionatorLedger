@@ -10,8 +10,8 @@
   const MAX_ATT = 12; // attachments per mail
   const ME = 'Mainchar';
   const ROUTES = [
-    { key: 'ah', match: 'Auction', cls: 'k-ah', verdict: 'Post on the AH' },
-    { key: 'de', match: 'Disenchant', cls: 'k-de', verdict: 'Disenchant' },
+    { key: 'ah', match: 'Auction', cls: 'k-ah', verdict: 'Post on the AH', short: 'AH' },
+    { key: 'de', match: 'Disenchant', cls: 'k-de', verdict: 'Disenchant', short: 'Disenchant' },
   ];
   const ALTS = [['Goldbank', 'bank alt'], ['Dustmancer', 'enchanter'], ['Herbalt', 'herbalist']];
 
@@ -137,6 +137,31 @@
       <div class="hfoot"><span class="post">${total} items &middot; postage ${coins(total * POSTAGE)}</span><button class="btn" data-act="sendall" ${total && !st.sending ? '' : 'disabled'}>Send all</button></div></div>`;
   }
 
+  // D: a small side panel beside the Send Mail frame: one line per route, "Send 14 Auction items to Goldbank". A click only
+  // fills the mail (To: and up to 12 attachments); the player presses Send, then clicks the line again for the rest.
+  function attachedFor(r) { return st.to === altOf(r) ? st.att.filter((k) => routeOf(BY[k]) === r).length : 0; }
+  function fill(r) {
+    if (st.att.length && st.to !== altOf(r)) st.att = []; // another alt's mail: its attachments go back to the bags
+    st.to = altOf(r);
+    const add = pending(r).filter((it) => !st.att.includes(it.key)).slice(0, MAX_ATT - st.att.length);
+    st.att.push(...add.map((it) => it.key));
+    draw();
+  }
+  function sidePanel() {
+    const lines = ROUTES.map((r) => {
+      const n = pending(r).length, what = src().cats ? r.match : r.short, a = attachedFor(r);
+      const word = `<span class="${r.cls}">${what}</span>`;
+      let label, can = n > 0;
+      if (a) {
+        label = `${a} of ${n} ${word} items attached &middot; <span class="k-gold">press Send</span>`;
+        can = a < n && st.att.length < MAX_ATT;
+      } else label = n ? `Send ${n} ${word} item${n > 1 ? 's' : ''} to ${esc(altOf(r))}` : `No ${word} items for ${esc(altOf(r))}`;
+      return `<button class="sline ${a ? 'filled' : ''}" data-send="${r.key}" data-tip="route:${r.key}" ${can ? '' : 'disabled'}>${label}</button>`;
+    }).join('');
+    return `<div class="frame side"><div class="f-title">Ledger &middot; Mail</div><a class="gear" href="?v=routes&bags=${st.bags}" title="Mail routes">&#9881;</a><div class="xbtn">x</div>
+      <div class="sinset">${lines}</div></div>`;
+  }
+
   // ---- bag addon frame ----------------------------------------------------------------------------------------
   function bslot(it) {
     if (!it) return '<div class="bslot empty"></div>';
@@ -221,7 +246,8 @@
   const CAP = {
     a: ['A · Helper panel beside Send Mail', 'A panel docks to the right of the Send Mail frame, like the AH panel: one group per route (Auction &rarr; Goldbank, Disenchant &rarr; Dustmancer) with every matched bag item, a tick to leave one out, a Send per route and Send all. Sends 12 attachments per mail, as many mails as needed. <b>For:</b> you see exactly what leaves before you click; per-item opt-out. <b>Against:</b> a second frame at the mailbox; bag clicks still only attach (Blizzard default).'],
     b: ['B · Send bar under Send Mail', 'One bar hangs under the Send Mail frame with a line per route: category, count, alt, Send. Hover the count for the item list. <b>For:</b> smallest footprint, two clicks for everything. <b>Against:</b> no per-item opt-out (move the item out of the category in your bag addon instead); the list is only in a tooltip.'],
-    c: ['C · Offer on click (recommended)', 'Click (right-click in game) an item your bag addon has in Auction or Disenchant: a popup offers to mail every item of that category to its alt, or just this one (fills To: and attaches it, the Blizzard way). A line on the Send Mail frame shows the routes. <b>For:</b> no new frame, works from the bag you already use, matches "offer upon clicking". <b>Against:</b> the offer only appears after a click; a popup each time you start a new route.'],
+    c: ['C · Offer on click', 'Click (right-click in game) an item your bag addon has in Auction or Disenchant: a popup offers to mail every item of that category to its alt, or just this one (fills To: and attaches it, the Blizzard way). A line on the Send Mail frame shows the routes. <b>For:</b> no new frame, works from the bag you already use. <b>Against:</b> the offer only appears after a click; a popup each time you start a new route.'],
+    d: ['D · Side panel, two lines (chosen)', 'A small panel docked to the right of the Send Mail frame with one line per route: "Send 14 Auction items to Goldbank", then "Send 4 Disenchant items to Dustmancer". A click fills the mail: To: gets the alt and up to 12 matching items are attached. The addon never sends; you press Send, and the line now reads "Send 2 Auction items to Goldbank": click it again for the rest. Clicking the other line while a mail is filled swaps it to that alt. Hover a line for the item list; the cog opens the routes. With no bag addon the sell verdict decides.'],
     routes: ['Routes settings', 'Settings > Mail helper (or the cog on the mail frame): which bag category (Bagnon: rule) goes to which alt, the alt list (same realm and faction only, from characters the ledger has seen), which bag addon was found, the fallback to the sell verdict when there is no bag addon, and the bag badge. Click a Send to box for the alt list; switch Bags to None to see the fallback.'],
   };
   function seg(name, key, opts) {
@@ -230,12 +256,12 @@
   function draw() {
     history.replaceState(null, '', '?' + new URLSearchParams({ v: st.v, bags: st.bags }));
     document.getElementById('chrome').innerHTML = `<a class="back" href="./">&larr; Mailbox helper</a><h1>${CAP[st.v][0]}</h1>
-      ${seg('Variant', 'v', [['a', 'A'], ['b', 'B'], ['c', 'C'], ['routes', 'Routes']])}
+      ${seg('Variant', 'v', [['a', 'A'], ['b', 'B'], ['c', 'C'], ['d', 'D'], ['routes', 'Routes']])}
       ${seg('Bags', 'bags', [['baganator', 'Baganator'], ['betterbags', 'BetterBags'], ['bagnon', 'Bagnon'], ['none', 'None']])}
       <button class="reset" data-act="reset">Refill bags</button>`;
     const sc = document.getElementById('scene');
     sc.innerHTML = st.v === 'routes' ? routesPage() + bagFrame()
-      : mailFrame() + (st.v === 'a' ? helper() : '') + bagFrame() + popup() + (st.toast ? `<div class="toast">${esc(st.toast)}</div>` : '');
+      : mailFrame() + (st.v === 'a' ? helper() : st.v === 'd' ? sidePanel() : '') + bagFrame() + popup() + (st.toast ? `<div class="toast">${esc(st.toast)}</div>` : '');
     if (st.tip) {
       const el = sc.querySelector(`[data-tip="${st.tip}"]`);
       if (el) {
@@ -277,7 +303,10 @@
     const tog = t.closest('[data-toggle]');
     if (tog) { const k = tog.dataset.toggle; st.off.has(k) ? st.off.delete(k) : st.off.add(k); return draw(); }
     const sendBtn = t.closest('[data-send]');
-    if (sendBtn) { const r = ROUTES.find((x) => x.key === sendBtn.dataset.send); return send(r, st.v === 'a' ? chosen(r) : pending(r)); }
+    if (sendBtn) {
+      const r = ROUTES.find((x) => x.key === sendBtn.dataset.send);
+      return st.v === 'd' ? fill(r) : send(r, st.v === 'a' ? chosen(r) : pending(r));
+    }
     const act = t.closest('[data-act]');
     if (!act) return;
     const a = act.dataset.act;
