@@ -74,6 +74,17 @@ local function makeCell(list, row, col)
     end)
     cell.btn:SetPoint("LEFT", f, "LEFT", 0, 0)
     cell.btn:SetPoint("RIGHT", f, "RIGHT", -2, 0)
+    if col.fill then -- col.fill(data) -> 0..1 or nil: a bar along the button's foot, updated every frame
+      cell.fillBar = S.Bar(cell.btn, 60, 3)
+      cell.fillBar:SetPoint("BOTTOMLEFT", cell.btn, "BOTTOMLEFT", 2, 2)
+      cell.fillBar:SetPoint("BOTTOMRIGHT", cell.btn, "BOTTOMRIGHT", -2, 2)
+      cell.fillBar:Hide()
+      cell.btn:SetScript("OnUpdate", function()
+        local v = row.data and col.fill(row.data)
+        cell.fillBar:SetShown(v ~= nil)
+        if v then cell.fillBar:SetValue(v, v >= 1 and "green" or "orange") end
+      end)
+    end
   elseif kind == "edit" then
     cell.edit = S.SearchBox(f, col.placeholder or "")
     cell.edit:SetPoint("LEFT", f, "LEFT", 0, 0)
