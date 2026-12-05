@@ -445,10 +445,12 @@ function UI.CreateLedgerPage(parent, ctx)
     end
   end
   local wlColW = 0
-  local function fitMoverHeads()
+  local function fitMoverHeads() -- both columns take the same form
     local range = UI.Range()
-    UI.FitRangeHeader(wlCol[1].head, wlColW, "TOP WINNERS", range, "WINNERS")
-    UI.FitRangeHeader(wlCol[2].head, wlColW, "TOP LOSERS", range, "LOSERS")
+    local a = UI.FitRangeHeader(wlCol[1].head, wlColW, "TOP WINNERS", range, "WINNERS")
+    local b = UI.FitRangeHeader(wlCol[2].head, wlColW, "TOP LOSERS", range, "LOSERS")
+    if a < b then UI.FitRangeHeader(wlCol[1].head, wlColW, "TOP WINNERS", range, "WINNERS", b)
+    elseif b < a then UI.FitRangeHeader(wlCol[2].head, wlColW, "TOP LOSERS", range, "LOSERS", a) end
   end
   -- Profession cooldowns: one row per cooldown across characters, under the losers; hidden with none
   local cdHead = S.Label(side, "Cooldowns", C.muted)
