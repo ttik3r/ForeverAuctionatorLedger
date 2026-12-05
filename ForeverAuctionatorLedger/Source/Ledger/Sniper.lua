@@ -888,19 +888,26 @@ A.Events.Register("COMMODITY_PRICE_UNAVAILABLE", function()
   if pending and pending.kind == "commodity" then unstash(pending); pending = nil; fire("purchase") end
 end)
 
--- A result for a sent purchase that was retired (timeout, AH closed, module off) is still reconciled.
+-- Results come back in send order: while a retired sent purchase (timeout, AH closed, module off) is set,
+-- the next SUCCEEDED or FAILED is its result, not the pending one's.
 A.Events.Register("COMMODITY_PURCHASE_SUCCEEDED", function()
-  local p = pending
-  if not (p and p.kind == "commodity" and p.status == "sent") then p = nil end
-  if p then pending = nil else p, lateSent = lateSent, nil end
-  if not p then return end
+  local p = lateSent
+  if p then lateSent = nil
+  else
+    p = pending
+    if not (p and p.kind == "commodity" and p.status == "sent") then return end
+    pending = nil
+  end
   removeHit(function(h) return h.itemID == p.itemID and h.commodity end) -- listings changed: rescan to refresh
   fire("bought")
 end)
 
 A.Events.Register("COMMODITY_PURCHASE_FAILED", function()
-  if pending and pending.kind == "commodity" then unstash(pending); pending = nil; fire("purchase")
-  elseif lateSent then unstash(lateSent); lateSent = nil; fire("lateFailed") end
+  if lateSent then unstash(lateSent); lateSent = nil; fire("lateFailed"); return end
+  local p = pending
+  if p and p.kind == "commodity" and (p.status == "sent" or p.status == "waiting") then
+    unstash(p); pending = nil; fire("purchase")
+  end
 end)
 
 -- The server refused a sent bid (AUCTION_HOUSE_SHOW_ERROR: not enough money, already sold, ...): nothing
