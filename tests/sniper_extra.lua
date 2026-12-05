@@ -188,6 +188,10 @@ return function(A, eq, fresh, NOW)
   AHLEDGER_DB.settings.sniperMaxAgeDays = nil; eq(SN.MaxAgeDays(), 3, "default 3 days")
   SN.SetAgeProvider(function() error("boom") end)
   SN.Start({ 100 }); ok = SN.Step(); eq(ok, true, "age provider error never skips")
+  -- a new scan announces itself as "start" (not "progress", which the Plan tab skips), so stale buy rows reset
+  local startKinds = {}; local offStart = SN.OnUpdate(function(k) startKinds[#startKinds + 1] = k end)
+  SN.Start({ 100 }); offStart()
+  eq(startKinds[1], "start", "Start fires start"); eq(#startKinds, 1, "Start fires once")
 
   -- scan press: starts and steps; a second press while waiting does not search again
   reset()
