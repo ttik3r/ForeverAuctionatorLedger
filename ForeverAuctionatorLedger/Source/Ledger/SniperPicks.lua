@@ -12,8 +12,9 @@
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
 --                   History.Keys), valueOf(key, now) -> Market.ValueOf result, currentOf(key), ageOf(itemID),
 --                   heldOf(itemID), roiOf(itemID) -> Flips.ItemROI result, cut, pct, minVolume, minProfit, cap,
---                   limit }. Called without opts the result is memoised until the records, your stock, Auctionator's
---                   data, the settings, the AH or the hour change (Auctionator updates not followed: P.TTL seconds).
+--                   limit }. Called without opts the result is memoised: a change of the settings or the AH recomputes
+--                   it; a new record, your stock, Auctionator's data or the hour only after P.TTL seconds (a pass reads
+--                   every Auctionator item, too slow to run on each recorded event).
 --   ScanIDs(skip)   item ids of the top P.ScanTop() rows, leaving out ids in skip ({ [itemID] = true }).
 --   Held(itemID, db, now)   units you hold on every character: bags, bank, mail and open auctions.
 --   MinVolume(s) / MinProfit(s) / StockCap(s) / ScanTop(s)   the settings with their defaults (s = db.settings).
@@ -159,9 +160,12 @@ function P.Compute(opts)
   local sig
   if shared then
     follow()
-    sig = table.concat({ A.Data.version, db.nextId or 0, A.Inventory.Stamp(), dbStamp, A.Util.AH() or "faction",
-      c.pct, c.minVolume, c.minProfit, c.cap, math.floor(now / 3600) }, ":")
-    if memo and memo.sig == sig and (followsDB or now - memo.t < P.TTL) then return memo.rows, memo.st end
+    local hard = table.concat({ A.Util.AH() or "faction", c.pct, c.minVolume, c.minProfit, c.cap }, ":")
+    sig = table.concat({ hard, A.Data.version, db.nextId or 0, A.Inventory.Stamp(), dbStamp, math.floor(now / 3600) }, ":")
+    if memo and memo.hard == hard and (now - memo.t < P.TTL or memo.sig == sig and followsDB) then
+      return memo.rows, memo.st
+    end
+    c.hard = hard
   end
   c.heldOf = opts.heldOf or function(id) return P.Held(id, db, now) end
   local keys = opts.keys
@@ -183,7 +187,7 @@ function P.Compute(opts)
   st.picked = #rows
   rank(rows)
   for i = #rows, limit + 1, -1 do rows[i] = nil end
-  if shared then memo = { sig = sig, t = now, rows = rows, st = st } end
+  if shared then memo = { hard = c.hard, sig = sig, t = now, rows = rows, st = st } end
   return rows, st
 end
 
