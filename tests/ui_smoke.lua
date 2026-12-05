@@ -163,6 +163,15 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
     check(has("TOP WINNERS") or has("WINNERS"), where .. ": winners does not name the range")
     check(has("TOP LOSERS") or has("LOSERS"), where .. ": losers does not name the range")
   end
+  do -- headings side by side shorten together: a later step can be forced
+    local fs = { t = "" }
+    function fs:SetText(t) self.t = t end
+    function fs:GetStringWidth() return #self.t * 7 end
+    local W = #"TOP WINNERS · 30d" * 7
+    check(A.UI.FitRangeHeader(fs, W, "TOP WINNERS", "30d", "WINNERS") == 2 and fs.t == "TOP WINNERS · 30d", "FitRangeHeader: short chip when the full name is too wide")
+    check(A.UI.FitRangeHeader(fs, W, "TOP WINNERS", "30d", "WINNERS", 3) == 3 and fs.t == "WINNERS · 30d", "FitRangeHeader: a forced step shortens the title too")
+    check(A.UI.FitRangeHeader(fs, 999, "NET", "30d", nil, 3) == 2 and fs.t == "NET · 30d", "FitRangeHeader: without a short title the chip form is the last step")
+  end
   A.UI.Settings().range = nil; view:Refresh(); tickSeconds(0.3)
   chips("Ledger default", "30 days", "30d")
   A.Mode.Set(true); tickSeconds(0.3)

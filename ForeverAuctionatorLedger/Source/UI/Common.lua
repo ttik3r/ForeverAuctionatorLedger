@@ -88,14 +88,20 @@ function UI.ShortRangeName(range)
   for _, r in ipairs(A.Market.RANGES) do if r.key == range then return r.label end end
 end
 
--- Keep the range even when the full heading doesn't fit.
-function UI.FitRangeHeader(fs, room, title, range, shortTitle)
+-- Keep the range even when the full heading doesn't fit. Steps: 1 full ("NET · 30 days"), 2 short chip ("NET · 30d"),
+-- 3 short title too. Returns the step used; minStep starts there (headings shown side by side shorten together).
+function UI.FitRangeHeader(fs, room, title, range, shortTitle, minStep)
   local width = fs.GetUnboundedStringWidth or fs.GetStringWidth
-  fs:SetText(title .. " · " .. UI.RANGE_NAME[range])
-  if width(fs) <= room then return end
+  minStep = minStep or 1
+  if minStep <= 1 then
+    fs:SetText(title .. " · " .. UI.RANGE_NAME[range])
+    if width(fs) <= room then return 1 end
+  end
   local chip = " · " .. UI.ShortRangeName(range)
   fs:SetText(title .. chip)
-  if shortTitle and width(fs) > room then fs:SetText(shortTitle .. chip) end
+  if not shortTitle or (minStep <= 2 and width(fs) <= room) then return 2 end
+  fs:SetText(shortTitle .. chip)
+  return 3
 end
 
 -- The Query filter every page uses: the current realm (Forever's ruleset) and the auction house picked in Filters
