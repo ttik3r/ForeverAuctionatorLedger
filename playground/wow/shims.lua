@@ -114,6 +114,8 @@ PG.clock = 1000
 PG.startClock = 1000
 function time(t) if t then return os.time(t) end return PG.BASE + math.floor(PG.clock - PG.startClock) end
 GetTime = function() return PG.clock end
+debugprofilestop = function() return os.clock() * 1000 end -- profiler ms (real CPU time, unlike the game clock)
+debugprofilestart = function() end
 date = function(fmt, t) return os.date(fmt, t or time()) end
 GetServerTime = time
 
