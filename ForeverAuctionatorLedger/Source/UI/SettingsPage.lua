@@ -537,8 +537,8 @@ function Body:needs(mod, fill, tab)
   return blk
 end
 
--- A scrolling list of at most o.rows rows (no cap on the entries): o.rowH, o.make(row) builds the widgets of a
--- row once, o.fill(row, item) shows an item in it. list:Set(items) refills it. The row frames are kept and reused.
+-- A scrolling list of at most o.rows rows (no cap on the entries): o.rowH (a compact theme scales it, but never under
+-- o.minH: the tallest control of a row plus 2 px), o.make(row) builds the widgets of a row once, o.fill(row, item) shows an item in it. list:Set(items) refills it. The row frames are kept and reused.
 function Body:list(o)
   local view = CreateFrame("ScrollFrame", nil, self.f)
   view:EnableMouseWheel(true)
@@ -568,7 +568,7 @@ function Body:list(o)
     sync()
   end)
   function list:Layout()
-    local rh = S.RowH(o.rowH)
+    local rh = math.max(S.RowH(o.rowH), o.minH or 0)
     self.rh = rh
     for i, row in ipairs(self.rows) do
       row:SetHeight(rh)
@@ -708,7 +708,7 @@ local function buildSections(add, page)
       { label = "New blank profile...", w = 160, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "blank") end },
       { label = "New copy of this profile...", w = 200, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "copy") end },
     })
-    page.profileList = b:list({ rowH = 28, rows = 6,
+    page.profileList = b:list({ rowH = 28, minH = 24, rows = 6,
       make = function(row)
         row.name = S.Text(row, S.FONT, "LEFT")
         row.name:SetPoint("LEFT", row, "LEFT", 2, 0)
@@ -1014,7 +1014,7 @@ local function buildSections(add, page)
     b:head("Characters")
     b:note("Ticked characters are ignored in totals, lists and tooltips. Their records stay saved.")
     b:own("ignoredChars")
-    local chars = b:list({ rowH = 24, rows = 8,
+    local chars = b:list({ rowH = 24, minH = 22, rows = 8,
       make = function(row)
         row.cb = S.Check(row, "", function(self2)
           local on = not self2:GetChecked()
@@ -1040,7 +1040,7 @@ local function buildSections(add, page)
     b:head("Tags")
     b:note("Tag items from Stats > By item (right-click a row). Tags get their own totals on Stats. They never post or cancel anything.")
     b:action("New tag...", function() StaticPopup_Show("AHLEDGER_NEW_TAG") end, { w = 140 })
-    local tags = b:list({ rowH = 28, rows = 6,
+    local tags = b:list({ rowH = 28, minH = 24, rows = 6,
       make = function(row)
         row.name = S.Text(row, S.FONT, "LEFT")
         row.name:SetPoint("LEFT", row, "LEFT", 2, 0)
@@ -1071,7 +1071,7 @@ local function buildSections(add, page)
     b:note("Groups sort the items you watch on the Market page. Deleting a group moves its items to Ungrouped; they stay watched.")
     b:own("watchGroups")
     b:action("New group...", function() StaticPopup_Show("AHLEDGER_NEW_GROUP") end, { w = 140 })
-    local groups = b:list({ rowH = 28, rows = 6,
+    local groups = b:list({ rowH = 28, minH = 24, rows = 6,
       make = function(row)
         row.name = S.Text(row, S.FONT, "LEFT")
         row.name:SetPoint("LEFT", row, "LEFT", 2, 0)
