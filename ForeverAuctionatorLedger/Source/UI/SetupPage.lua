@@ -1,6 +1,6 @@
 -- Setup page (AHL-189): the first-run walk through Mode, Alts, Add-ons, Data and Start (A.Setup holds the logic).
 -- It opens by itself on a profile that has not been set up (A.Profiles.CheckSetup, a few seconds after login, on a
--- new blank profile and after Reset to defaults), and from /ahl setup and Settings > General > Profiles. While it shows, the
+-- new blank profile and after Reset everything I made, which clears setupDone; Reset settings keeps it), and from /ahl setup and Settings > General > Profiles. While it shows, the
 -- window's nav, cog and gold readout are hidden (UI/LedgerView.lua) and its row of steps sits where the nav was.
 -- Every answer applies at once; closing the window counts as Skip setup.
 local A = AHLedger
@@ -783,6 +783,17 @@ function UI.OpenSetup()
   page:Begin()
   w.view:SetPage("setup")
   w:Show()
+end
+
+-- Leave setup without counting it as Skip (a restore brought setupDone back), returning to Settings > Data & backups,
+-- where the reset was made.
+function UI.CloseSetup()
+  local w = UI.GetWindow()
+  local view = w and w.view
+  local page = view and view.pages.setup
+  if not (page and page.active) then return end
+  page.active = false
+  if view.page == "setup" then UI.OpenSettings("data") end
 end
 
 -- A profile that has not been set up gets it a moment after login, once the window can open; in combat, once
