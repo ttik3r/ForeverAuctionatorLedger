@@ -314,6 +314,17 @@ function MH.Line(i, scan)
   return string.format("Send %d %s item%s to %s", n, word, plural(n), alt), "fill"
 end
 
+-- The short form of MH.Line for the panel's button (the tooltip shows the full line).
+function MH.Label(i, scan)
+  local rt, r = MH.ROUTES[i], scan.routes[i]
+  local word = rt.color .. (scan.source and MH.Word(i) or rt.label) .. "|r"
+  local alt, n = MH.Alt(i), #r.items
+  if not alt then return "Pick " .. word .. " alt" end
+  if r.locked > 0 and MH.SameName(scan.recipient, alt) then return string.format("%d/%d %s attached", r.locked, n, word) end
+  if n == 0 then return "No " .. word .. " items" end
+  return string.format("Send %d %s", n, word)
+end
+
 -- Fill the mail for route i: To: becomes its alt (a mail started for someone else gives its attachments back to the
 -- bags first), then its unlocked items go into the free attachment slots. Scans the bags itself, so a bag sort since
 -- the panel's last scan cannot point a slot at another item. Returns the number attached, or nil and why.
