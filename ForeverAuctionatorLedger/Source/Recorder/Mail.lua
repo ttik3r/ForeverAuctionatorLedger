@@ -15,11 +15,11 @@
 -- listed in the new form.
 --
 -- PROVISIONAL ROWS: a sold or won mail whose invoice never loaded (Classify "retry") is tracked in
--- memory while it is in the inbox. If a sold mail leaves the inbox still unread (a mass opener took it),
--- a row is recorded from the subject (item, count) and the money in the header (the amount taken), with
--- provisional = true. If the same mail later shows a readable invoice, Handle updates that row in place
--- instead of adding a second one. A won mail carries no money, so nothing is recorded for it then: it
--- stays unseen and records from its invoice once a scan can read it.
+-- memory while it is in the inbox. If it leaves the inbox still unread (a mass opener took it), a row is
+-- recorded with provisional = true: a sale from the subject (item, count) and the money in the header
+-- (the amount taken); a purchase, whose mail carries no money, at the market price (Purchase.MarketUnit),
+-- also flagged estimated = true, or nothing when no market price is known. If the same mail later shows
+-- a readable invoice, Handle updates that row in place instead of adding a second one.
 local A = AHLedger
 local M = {}
 A.Mail = M
@@ -184,7 +184,7 @@ function M.Upgrade(ev, t)
     if r.provisional and r.char == char and r.itemName == ev.itemName and r.qty == ev.qty
        and math.abs((r.t or 0) - t) <= 7200
        and (ev.kind ~= "sale" or r.gross == ev.bid - ev.cut + ev.deposit) then
-      r.provisional = nil
+      r.provisional, r.estimated = nil, nil
       if ev.kind == "sale" then
         r.gross, r.cut, r.depositBack, r.buyer = ev.bid, ev.cut, ev.deposit, ev.who
         r.ah = r.ah or A.Util.AHFromCut(ev.bid, ev.cut)
@@ -212,23 +212,35 @@ local function findPending(subject, hour, occ)
   end
 end
 
--- A sold mail is gone and its invoice was never read: record it from subject and money, once per
--- character and subject within PROV_WINDOW of its send time.
+-- A sold or won mail is gone and its invoice was never read: record it from the subject, once per
+-- character and subject within PROV_WINDOW of its send time. A sale takes the money taken; a purchase
+-- the market price (estimated), and is not recorded when there is none.
 function M.RecordProvisional(e)
   local db = A.DB.Get()
   local t = math.floor(sendTimeOf(e.daysLeft, e.now))
   local gk = "prov|" .. A.Util.Char() .. "|" .. e.subject
   local list = db.seenMail[gk] or {}
-  local dup = false
   for _, st in ipairs(list) do
-    if math.abs(t - st) <= PROV_WINDOW then dup = true; break end
+    if math.abs(t - st) <= PROV_WINDOW then return false end
   end
-  if dup then return false end
+  local qty, unit, itemID = e.count or 1, nil, nil
+  if e.kind == "won" then
+    unit, itemID = A.Purchase.MarketUnit(e.name, t)
+    if not unit then
+      A.Debug("won mail left the inbox before its invoice loaded, no market price: " .. tostring(e.subject) .. " (recorded if it shows again)")
+      return false
+    end
+  end
   list[#list + 1] = t
   db.seenMail[gk] = list
   if takeOld(db, "prov|" .. e.subject, t, e.occ) then return false end
-  local rec = A.Match.RecordSale({ itemName = e.name, qty = e.count or 1, gross = e.money or 0,
-    cut = 0, depositBack = 0, t = t })
+  local rec
+  if e.kind == "won" then
+    rec = A.Purchase.Record({ itemName = e.name, qty = qty, price = unit * qty, t = t, itemID = itemID, mkt = unit })
+    rec.estimated = true
+  else
+    rec = A.Match.RecordSale({ itemName = e.name, qty = qty, gross = e.money or 0, cut = 0, depositBack = 0, t = t })
+  end
   rec.provisional = true
   return true
 end
@@ -238,11 +250,7 @@ local function settle(scanId, final)
   for k, e in pairs(pending) do
     if e.scan ~= scanId and (final or e.taken) then
       pending[k] = nil
-      if e.kind == "sold" then
-        pcall(M.RecordProvisional, e)
-      else
-        A.Debug("won mail left the inbox before its invoice loaded: " .. tostring(e.subject) .. " (recorded if it shows again)")
-      end
+      pcall(M.RecordProvisional, e)
     end
   end
 end

@@ -215,6 +215,15 @@ return function(A, eq, fresh, NOW)
   eq(ncalls("bid"), 0, "arming is not buying")
   ok = SN.BuyPress(); eq(ok, true, "press 2 confirms"); eq(calls[#calls], "bid:22:2000", "PlaceBid with the fresh buyout")
   eq(ncalls("bid"), 1, "exactly one bid"); eq(SN.Pending(), nil, "pending cleared after the bid")
+  -- AHL-162: an AH error while that bid is in flight is the bid's, so a pending post stays; later it counts
+  do
+    local posted = A.Posting.Add({ itemID = 300, qty = 1, unit = 100, duration = 2, deposit = 2 })
+    clock = clock + 1; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR")
+    eq(AHLEDGER_DB.postings[posted.id], posted, "error during a Sniper bid: the post stays")
+    clock = clock + 6; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR")
+    eq(AHLEDGER_DB.postings[posted.id], nil, "error after the bid window: the post is dropped")
+    clock = clock - 7
+  end
   -- the price rose between scan and re-check
   scanItem({ { buyoutAmount = 2000, quantity = 1, auctionID = 22 } })
   SN.BuyPress(); rows[200] = { { buyoutAmount = 2600, quantity = 1, auctionID = 22 } }

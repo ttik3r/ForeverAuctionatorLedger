@@ -81,8 +81,21 @@ do
   -- both error events for one failure drop one post
   clock = 60
   local c, d = post(2453, link), post(2452, sw)
-  A.Posting.OnPostError(); A.Posting.OnPostError()
+  A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR"); A.Posting.OnPostError()
   eq(AHLEDGER_DB.postings[c.id], nil, "one failure: its post dropped"); eq(d.state, "pending", "one failure: the later post stays")
+  A.Posting.OnCreated(1003)
+  eq(d.auctionID, 1003, "one failure: the next auction goes to the later post")
+  -- an error code only bids produce drops no post; another code does
+  local savedEnum = Enum
+  Enum = { AuctionHouseError = { HigherBid = 3, BidOwn = 5, DatabaseError = 1 } }
+  clock = 70
+  local g = post(2453, link)
+  A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 3)
+  clock = 71; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 5)
+  eq(AHLEDGER_DB.postings[g.id], g, "bid-only error: the post stays")
+  clock = 72; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 1)
+  eq(AHLEDGER_DB.postings[g.id], nil, "post error code: the post is dropped")
+  Enum = savedEnum
   -- the AH names the auction's item: the auction goes to a post of that item
   fresh()
   C_AuctionHouse = { GetAuctionInfoByID = function(id) return id == 1002 and { itemKey = { itemID = 2452 } } or nil end }
