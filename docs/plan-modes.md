@@ -143,6 +143,6 @@ Jandro's answers to the open questions:
 
 1. Existing saves that already use goldmaking start with Goblinomics ON: a non-empty `db.sniper`, any `db.craftStock` target, `defaultTab` Sniper, or a saved Sniper mode (`sniperMode`). Every other save, and every fresh save, starts OFF.
 2. Keep the name "Goblinomics".
-3. Ledger mode is accounting only: Stats leaves out the five trading sections (Flips, Capital, Crafts, Blackwater, Phases; 17 of 22 sections remain), Activity has no Flip column or chip, and the item tooltip has no Flips line. It also hides the AH panel Bags tab and price-advice bands. Goblinomics shows all of them. Switching modes while a hidden section is open selects the first section (Overview).
+3. Ledger mode is accounting only: Stats leaves out the five trading sections (Flips, Capital, Crafts, Blackwater, Phases; 17 of 22 sections remain), Activity has no Flip column or chip, and the item tooltip has no Flips line. It also hides the AH panel Bags tab and price-advice bands. Goblinomics shows all of them. If your selected Stats section is hidden in Ledger mode, Stats shows Overview until you pick another section or return to Goblinomics.
 4. Desk becomes the Ledger page with its extras behind `Details` (slice 2).
 5. Watchlist groups live in settings, so "Reset settings" clears them.

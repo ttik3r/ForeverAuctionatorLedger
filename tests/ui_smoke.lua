@@ -310,16 +310,21 @@ do -- AHL-172: Ledger mode is accounting only; Goblinomics lists every section
   check(not A.Mode.Pro(), "stats nav test starts in Ledger mode")
   check(listed() == 17, "Ledger mode Stats lists 17 sections")
   for _, k in ipairs(trading) do check(not sp.rows[k]:IsShown(), "Ledger mode hides Stats " .. k) end
-  A.Mode.Set(true); tickSeconds(0.3)
+  A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
   check(listed() == 22, "Goblinomics lists every Stats section")
   for _, k in ipairs(trading) do check(sp.rows[k]:IsShown(), "Goblinomics shows Stats " .. k) end
-  sp:Select("flips"); tickSeconds(0.2)
+  click(sp.rows.flips, "Goblinomics Stats Flips"); tickSeconds(0.2)
   check(sp.section == "flips", "Flips opens in Goblinomics")
-  A.Mode.Set(false); tickSeconds(0.3)
-  check(sp.section == A.Stats.DEFAULT_SECTION, "leaving Goblinomics on a trading section lands on the first section")
-  check(A.DB.Get().settings.statsSection == A.Stats.DEFAULT_SECTION, "the fallback section is saved")
+  win:Hide()
+  A.Mode.Set(false)
+  check(sp.section == "flips" and listed() == 22, "changing mode with the window closed leaves Stats alone")
+  A.UI.OpenPage("stats"); tickSeconds(0.3)
+  check(sp.section == A.Stats.DEFAULT_SECTION, "Ledger mode on a hidden trading section shows the first section")
+  check(A.DB.Get().settings.statsSection == "flips", "the stored Stats section is kept while the mode hides it")
   check(listed() == 17, "Ledger mode lists 17 sections again")
-  A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3) -- the trading sections are tested in Goblinomics
+  A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
+  check(sp.section == "flips", "switching back to Goblinomics returns to the stored section")
+  -- The trading sections below are tested in Goblinomics.
 end
 for _, r in ipairs({ "7 days", "All time", "30 days" }) do
   click(menuEntry(openMenu(view.rangeDrop, "stats range menu"), r), "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r)
@@ -502,7 +507,7 @@ end
 check(recentRow, "no visible recent activity row")
 if recentRow then click(recentRow, "recent activity row"); check(view.page == "activity", "recent row did not open Activity") end
 goTo("Ledger", "ledger")
-do -- Change this week tile opens Stats > Results; the stock line opens Stats > Capital
+do -- Change this week opens Results; the stock line links to Capital only in Goblinomics
   local chg = lp.change
   check(chg and visible(chg), "no visible change tile on the ledger")
   if chg then
@@ -519,7 +524,11 @@ do -- Change this week tile opens Stats > Results; the stock line opens Stats > 
     local l, b, w, h = stock:GetRect()
     check(l >= pl and b >= pb and l + w <= pl + pw and b + h <= pb + ph, "stock line sits outside the net worth box")
     click(stock, "ledger stock line"); tickSeconds(0.5); checkNoErrors("stock line click")
-    check(view.page == "stats" and view.pages.stats.section == "overview", "in Ledger mode the stock line opens Stats > Overview (Capital is Goblinomics only)")
+    check(view.page == "ledger", "in Ledger mode the stock line is not a link (Capital is Goblinomics only)")
+    A.Mode.Set(true); tickSeconds(0.3)
+    click(stock, "ledger stock line (Goblinomics)"); tickSeconds(0.5); checkNoErrors("stock line click pro")
+    check(view.page == "stats" and view.pages.stats.section == "capital", "in Goblinomics the stock line opens Stats > Capital")
+    A.Mode.Set(false); tickSeconds(0.3); goTo("Ledger", "ledger")
   end
 end
 goTo("Ledger", "ledger")

@@ -265,11 +265,10 @@ end
 function ST.ListEntries(pro)
   local list, group = {}, nil
   for _, d in ipairs(ST.SECTIONS) do
-    if d.pro and pro == false then -- Ledger mode: accounting only
-    else
-    if d.group and d.group ~= group then list[#list + 1] = { header = d.group } end
-    group = d.group
-    list[#list + 1] = { section = d }
+    if not (d.pro and pro == false) then -- Ledger mode: accounting only
+      if d.group and d.group ~= group then list[#list + 1] = { header = d.group } end
+      group = d.group
+      list[#list + 1] = { section = d }
     end
   end
   return list
