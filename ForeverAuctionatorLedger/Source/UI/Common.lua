@@ -51,6 +51,26 @@ function UI.Settings()
   return db.settings
 end
 
+-- The mailbox keeps Blizzard's chrome under every Ledger skin. Both mail panels use the same stock frame.
+function UI.MailPanel(title, top)
+  local ok, f = pcall(CreateFrame, "Frame", nil, UIParent, "ButtonFrameTemplate")
+  if ok then
+    if ButtonFrameTemplate_HidePortrait then ButtonFrameTemplate_HidePortrait(f) end
+    if ButtonFrameTemplate_HideButtonBar then ButtonFrameTemplate_HideButtonBar(f) end
+  else
+    f = CreateFrame("Frame", nil, UIParent, "BasicFrameTemplateWithInset")
+  end
+  local heading = f.TitleText or (f.TitleContainer and f.TitleContainer.TitleText)
+  if f.SetTitle then f:SetTitle(title) elseif heading then heading:SetText(title) end
+  if heading then heading:SetFontObject(UI.Skin.Fonts.normal) end
+  if f.Inset then
+    f.Inset:ClearAllPoints()
+    f.Inset:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -top)
+    f.Inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 6)
+  end
+  return f
+end
+
 -- The one range every page uses (Market.RANGES). Never picked: 7 days in Goblinomics, 30 days in Ledger mode.
 function UI.Range()
   local r = UI.Settings().range
