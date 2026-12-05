@@ -27,6 +27,27 @@ local function restorePosition(f)
 end
 
 local fitTitle
+-- The mode pill beside the title: "Goblinomics" while that mode is on, in every skin. Built on first use.
+local PILL_GAP = 8
+local function modePill(f)
+  local p = f.modePill
+  if not p then
+    local S = UI.Skin
+    p = CreateFrame("Frame", nil, f)
+    p.bg = p:CreateTexture(nil, "BACKGROUND")
+    p.bg:SetAllPoints()
+    p.text = p:CreateFontString(nil, "OVERLAY", S.FONT_NORMAL)
+    p.text:SetPoint("CENTER")
+    p.text:SetText("Goblinomics")
+    f.modePill = p
+  end
+  local S = UI.Skin
+  S.SetColor(p.bg, S.C.gold, 0.22)
+  if S.C.gold and p.text.SetTextColor then p.text:SetTextColor(S.C.gold[1], S.C.gold[2], S.C.gold[3], 1) end
+  p:SetSize(math.ceil(p.text:GetStringWidth()) + 14, math.max(14, math.ceil(p.text:GetStringHeight()) + 4))
+  return p
+end
+
 local function setTitle(f, text)
   f.titleText = text
   if f.plaque then f.plaque:SetText(text) end
@@ -57,19 +78,35 @@ function fitTitle(f)
   if hint and hint:IsShown() and hint:GetRight() then gobR = math.max(gobR, hint:GetRight()) end
   local host = (not plaque and not flat and f.TitleContainer) or f
   local center = (host:GetLeft() or fl) + host:GetWidth() / 2
+  local pill = A.Mode.Pro() and modePill(f)
+  local pw = pill and pill:GetWidth() + PILL_GAP or 0
+  local titleLeft = flat and (flat:GetLeft() or gobR)
   local room
-  if flat then room = gearL - 8 - (flat:GetLeft() or gobR)
-  else room = 2 * math.min(center - gobR, gearL - center) - 16 end
+  if flat then room = gearL - 8 - titleLeft - pw
+  else room = 2 * math.min(center - gobR - 8, gearL - center - 8 - pw) end
   local function put(t)
     if plaque then plaque:SetText(t) else fs:SetText(t) end
   end
   local pick = ""
   for _, cand in ipairs({ full, (full:gsub("^Forever Auctionator ", "")), full:match(" %- (.+)$") or "" }) do
-    fs:SetText(cand)
-    if cand ~= "" and (fs:GetStringWidth() or 0) <= room then pick = cand; break end
+    if pill and plaque then plaque:SetText(cand) else fs:SetText(cand) end
+    local width = pill and plaque and plaque:GetWidth() or fs:GetStringWidth()
+    if cand ~= "" and (width or 0) <= room then pick = cand; break end
   end
   put(pick)
   if plaque then plaque:SetWidth(math.max(1, math.min(plaque:GetWidth(), room))) end
+  if f.modePill then f.modePill:SetShown(not not pill and pick ~= "") end
+  if pill and pick ~= "" then
+    local tw = fs:GetStringWidth() or 0
+    -- The plaque straddles the top edge. Align horizontally to its border, but vertically to the title band.
+    local metric = UI.Skin.Metric
+    local band = flat and metric("titleH") or (metric("winTop") or 28)
+    local titleRight = plaque and plaque:GetRight() or (flat and titleLeft + tw or center + tw / 2)
+    pill:SetHeight(math.min(pill:GetHeight(), band - 4))
+    pill:ClearAllPoints()
+    pill:SetPoint("LEFT", f, "TOPLEFT", titleRight - fl + PILL_GAP, -band / 2)
+    pill:SetFrameLevel(f:GetFrameLevel() + 20)
+  end
 end
 
 -- The logo is the Goblinomics switch: the portrait medallion (portrait skins: the head is part of the window's
@@ -311,10 +348,11 @@ function UI.GetWindow()
 end
 
 -- Shift-click on an item link (bags, chat) while the window is open opens Market on that item. Skipped while
--- a chat edit box is open, since the link goes into it then. A post-hook: the client's own handling runs first.
+-- an edit box (chat or any other) has the keyboard, since the link goes into it then. A post-hook: the client's own handling runs first.
 local function onItemClick(link)
   if not (window and window:IsShown() and window.view) then return end
   if not (IsShiftKeyDown and IsShiftKeyDown()) or UI.ChatBoxActive() or not A.Modules.On("market") then return end
+  if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil then return end -- any edit box: the link goes into it
   local id = type(link) == "string" and A.Util.ItemIDFromLink(link)
   if id then window.view:SetPage("market", tostring(id)) end
 end
@@ -344,7 +382,7 @@ end
 -- Open the window on an item (Market view). key: a Market key ("2589", "n:Linen Cloth") or an itemID. The AH panel
 -- rows, the peek's Open in Market and Shift-click on an item row (UI.ShowItem) call this.
 function UI.OpenItem(key)
-  if not A.Modules.On("market") then return A.Modules.Tell("market") end
+  if not A.Modules.On("market") then return A.Modules.TellOnce("market") end
   local f = UI.GetWindow()
   if not (f and f.view) then return end
   f:Show()
@@ -354,7 +392,7 @@ end
 -- Show an item in the peek beside the window (UI/ItemPeek.lua); the page stays. On the Market page it selects the
 -- item there instead.
 function UI.PeekItem(key)
-  if not A.Modules.On("market") then return A.Modules.Tell("market") end
+  if not A.Modules.On("market") then return A.Modules.TellOnce("market") end
   local f = UI.GetWindow()
   if not (f and f.view) then return end
   f:Show()
@@ -374,7 +412,15 @@ end
 function UI.ResetWindow()
   local s = UI.Settings()
   s.window, s.windowSize = nil, nil
-  if window then layout(window); restorePosition(window) end
+  UI.ApplyWindow()
+end
+
+-- Window scale, size and position from the settings (after Reset to defaults or a profile switch). The scale comes
+-- first: the saved position is in the window's own scale.
+function UI.ApplyWindow()
+  if not window then return end
+  window:SetScale(A.Settings.Scale(UI.Settings()))
+  layout(window); restorePosition(window)
 end
 
 -- Apply settings.scale to the window (it keeps its centre where it was on screen) and the Auction

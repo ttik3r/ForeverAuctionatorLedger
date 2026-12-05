@@ -10,7 +10,8 @@
 --                   score }, best score first, at most opts.limit (P.LIMIT). st: counts of why items dropped out:
 --                   { seen, noPrice, stale, noHistory, lowVolume, notCheap, lowProfit, held, picked }.
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
---                   History.Keys), valueOf(key, now) -> Market.ValueOf result, currentOf(key), ageOf(itemID),
+--                   History.Keys), ah (the resale AH; default Sniper.ResaleAH: value, current price and cut are
+--                   all read at it), valueOf(key, now) -> Market.ValueOf result, currentOf(key), ageOf(itemID),
 --                   heldOf(itemID), roiOf(itemID) -> Flips.ItemROI result, cut, pct, minVolume, minProfit, cap,
 --                   limit }. Called without opts the result is memoised in two parts. The walk over every
 --                   Auctionator item (the price side, ~0.5 s on real saves) runs in the background, P.FRAME_MS of
@@ -122,7 +123,7 @@ local function candidate(key, c)
   if not (v and v.source == "median" and v.value and v.value > 0 and (v.days or 0) >= P.MIN_DAYS) then return nil, "noHistory" end
   if not (v.volume and v.volume >= c.minVolume) then return nil, "lowVolume" end
   if current > v.value * c.pct then return nil, "notCheap" end
-  local profit = math.floor(v.value * (1 - c.cut)) - current
+  local profit = A.Market.AfterCut(v.value, nil, c.cut) - current
   if profit < c.minProfit or profit <= 0 then return nil, "lowProfit" end
   return { itemID = id, key = key, current = current, value = v.value, pct = current / v.value, profit = profit,
     volume = v.volume, days = v.days }
@@ -219,6 +220,18 @@ local function start(hard, soft, c, st)
   advance(walk, false, from)
 end
 
+-- Auctionator's current price at the resale AH: the home price (Market.CurrentPrice) at faction; at Blackwater only
+-- while Auctionator's price is the neutral one.
+local function currentAt(ah)
+  if ah ~= "blackwater" then return A.Market.CurrentPrice end
+  return function(key)
+    local H = A.History
+    if not (H and H.PriceByKey) then return nil end
+    local p, neutral = H.PriceByKey(key)
+    return neutral and p or nil
+  end
+end
+
 function P.Compute(opts)
   opts = opts or {}
   local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, lowVolume = 0, notCheap = 0, lowProfit = 0, held = 0, picked = 0 }
@@ -226,10 +239,11 @@ function P.Compute(opts)
   local shared = next(opts) == nil
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local s = db.settings or {}
-  local c = { now = now, cut = opts.cut or A.Sniper.Cut(), pct = opts.pct or A.Sniper.DefaultPct(),
+  local ah = opts.ah or A.Sniper.ResaleAH()
+  local c = { now = now, cut = opts.cut or A.Sniper.Cut(ah), pct = opts.pct or A.Sniper.DefaultPct(),
     minVolume = opts.minVolume or P.MinVolume(s), minProfit = opts.minProfit or P.MinProfit(s),
-    cap = opts.cap or P.StockCap(s), valueOf = opts.valueOf or function(key, t) return A.Market.ValueOf(key, t, db) end,
-    currentOf = opts.currentOf or A.Market.CurrentPrice, ageOf = opts.ageOf or defaultAge, roiOf = opts.roiOf or defaultROI }
+    cap = opts.cap or P.StockCap(s), valueOf = opts.valueOf or function(key, t) return A.Market.ValueOf(key, t, db, ah) end,
+    currentOf = opts.currentOf or currentAt(ah), ageOf = opts.ageOf or defaultAge, roiOf = opts.roiOf or defaultROI }
   local limit = opts.limit or P.LIMIT
   local sig, cands, s
   if shared then

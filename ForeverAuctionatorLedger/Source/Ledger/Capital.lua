@@ -2,10 +2,14 @@
 -- sale rate takes to turn it and which items sit under their break-even. Pure Lua (offline tests).
 --   Held      bags, bank and mail snapshots (Inventory) plus units still listed on the AH, per character
 --             (char nil = every character not ignored)
---   Cost      Cost.Basis per unit (manual, purchases, crafts, Mastercraft); nil = unknown, left out of the
---             cost total and the P/L
---   Market    market value (Market.ValueOf) net of the cut: market - floor(market x cut), as Verdict
---   P/L       held x (market net - cost), items with both known
+--   Cost      Cost.Basis per unit (manual, purchases, crafts, Mastercraft); nil = unknown
+--   Value     after the AH cut: the 14-day median (Market.ValueOf) - floor(median x cut), as Verdict
+--             (Market.HeldValue, what the net worth item columns use too)
+--   Market    market value before the cut: the latest Auctionator price (Market.CurrentPrice), else the median
+--   Counted   an item with both a cost and a value. The totals (cost, value, market, P/L), per character too,
+--             sum counted items only, so value and cost always cover the same stock; the others are listed
+--             as not counted (no price, or no known cost)
+--   P/L       held x (value - cost), counted items
 --   Days      held / your shrunk sale rate (SellChance lambda, sales per unit-day listed: a unit at a time);
 --             inferred when you never posted the item (the class prior only)
 --   Turn      days per item weighted by its gold (market net, else cost)
@@ -27,6 +31,11 @@ local function defaultValue(now)
     local ok, v = pcall(A.Market.ValueOf, tostring(itemID), now)
     return ok and type(v) == "table" and num(v.value) or nil
   end
+end
+local function defaultLatest(itemID)
+  if not (itemID and A.Market and A.Market.CurrentPrice) then return nil end
+  local ok, v = pcall(A.Market.CurrentPrice, tostring(itemID))
+  return ok and num(v) or nil
 end
 local function defaultVendor(itemID)
   if not (A.History and A.History.VendorPrice) then return nil end
@@ -75,20 +84,24 @@ local function holdings(db, char, now)
 end
 
 -- db, char (nil = every character not ignored), now, extra ({ search, tagMatch } as Query.Filter).
--- opts: { valueOf(itemID) -> market, costOf(itemID, name) -> unit cost, source, vendorOf(itemID), nameOf(itemID),
---   ah (AH sold at for the cut, default faction), build (SellChance.Build result), priceFn (reagent prices) }.
--- Returns { qty, items, cost, value, unrealised, costUnknownQty, costUnknownItems, unpricedQty, unpriced,
---   turnDays (nil without a weighted item), inferredShare, underwater, atRisk, cut,
+-- opts: { valueOf(itemID) -> 14-day median, latestOf(itemID) -> latest price, costOf(itemID, name) -> unit cost,
+--   source, vendorOf(itemID), nameOf(itemID), ah (AH sold at for the cut, default faction), build
+--   (SellChance.Build result), priceFn (reagent prices) }.
+-- Returns { qty, items, counted, uncounted (items not counted), uncountedQty, cost, value, market, unrealised
+--   (cost, value, market and unrealised over counted items), costUnknownQty, costUnknownItems, unpricedQty,
+--   unpriced, turnDays (nil without a weighted item), inferredShare, underwater, atRisk, cut,
 --   rows (most value first) = { itemID, itemName, held, bags, bank, mail, ah, chars, unitCost, costSource, cost,
---     market, marketNet, value, unrealised, rate, days, inferred, confidence, deposit, depositSource, chance,
---     depositLoss, breakEven, underwater, atRisk, age, bucket },
---   chars (most value first) = { char, qty, items, cost, value, unrealised, costUnknownQty, unpricedQty, turnDays },
---   aging = Results.Aging }.
+--     market (median), marketNet (median after the cut), latest, value, marketValue (latest x held), counted,
+--     unrealised, rate, days, inferred, confidence, deposit, depositSource, chance, depositLoss, breakEven,
+--     underwater, atRisk, age, bucket },
+--   chars (most value first) = { char, qty, items, cost, value, market, unrealised, costUnknownQty, unpricedQty,
+--     turnDays }, aging = Results.Aging }.
 function CP.Compute(db, char, now, extra, opts)
   opts = opts or {}
   now = num(now) or time()
   local V, SC = A.Verdict, A.SellChance
   local valueOf = opts.valueOf or defaultValue(now)
+  local latestOf = opts.latestOf or defaultLatest
   local vendorOf = opts.vendorOf or defaultVendor
   local nameOf = opts.nameOf or defaultName
   local costOf = opts.costOf or function(id, name) return A.Cost.Basis(db, { itemID = id, name = name }) end
@@ -99,8 +112,9 @@ function CP.Compute(db, char, now, extra, opts)
   local ageOf = {}
   for _, r in ipairs(aging.rows) do if r.itemID then ageOf[r.itemID] = r.age end end
 
-  local R = { qty = 0, items = 0, cost = 0, value = 0, unrealised = 0, costUnknownQty = 0, costUnknownItems = 0,
-    unpricedQty = 0, unpriced = 0, underwater = 0, atRisk = 0, cut = cut, rows = {}, chars = {}, aging = aging }
+  local R = { qty = 0, items = 0, counted = 0, uncounted = 0, uncountedQty = 0, cost = 0, value = 0, market = 0,
+    unrealised = 0, costUnknownQty = 0, costUnknownItems = 0, unpricedQty = 0, unpriced = 0, underwater = 0,
+    atRisk = 0, cut = cut, rows = {}, chars = {}, aging = aging }
   local charBy = {}
   local wSum, wDays, wInferred = 0, 0, 0
   local ids = {}
@@ -124,10 +138,14 @@ function CP.Compute(db, char, now, extra, opts)
       local market = num(valueOf(id))
       if market and market <= 0 then market = nil end
       r.market = market
-      if market then r.marketNet = market - math.floor(market * cut) end
+      if market then
+        r.marketNet = market - math.floor(market * cut)
+        local latest = num(latestOf(id))
+        r.latest = latest and latest > 0 and latest or market
+      end
       if r.unitCost then r.cost = round(r.unitCost * h.qty) end
-      if r.marketNet then r.value = r.marketNet * h.qty end
-      if r.cost and r.value then r.unrealised = r.value - r.cost end
+      if r.marketNet then r.value, r.marketValue = r.marketNet * h.qty, r.latest * h.qty end
+      if r.cost and r.value then r.unrealised, r.counted = r.value - r.cost, true end
 
       -- Days to sell at your own rate.
       local lf = learned[id]
@@ -155,9 +173,15 @@ function CP.Compute(db, char, now, extra, opts)
       end
 
       R.qty, R.items = R.qty + h.qty, R.items + 1
-      if r.cost then R.cost = R.cost + r.cost else R.costUnknownQty, R.costUnknownItems = R.costUnknownQty + h.qty, R.costUnknownItems + 1 end
-      if r.value then R.value = R.value + r.value else R.unpricedQty, R.unpriced = R.unpricedQty + h.qty, R.unpriced + 1 end
-      if r.unrealised then R.unrealised = R.unrealised + r.unrealised end
+      if not r.cost then R.costUnknownQty, R.costUnknownItems = R.costUnknownQty + h.qty, R.costUnknownItems + 1 end
+      if not r.value then R.unpricedQty, R.unpriced = R.unpricedQty + h.qty, R.unpriced + 1 end
+      if r.counted then
+        R.counted = R.counted + 1
+        R.cost, R.value, R.market = R.cost + r.cost, R.value + r.value, R.market + r.marketValue
+        R.unrealised = R.unrealised + r.unrealised
+      else
+        R.uncounted, R.uncountedQty = R.uncounted + 1, R.uncountedQty + h.qty
+      end
       local w = r.value or r.cost
       if w and w > 0 and r.days then
         wSum, wDays = wSum + w, wDays + w * r.days
@@ -168,15 +192,19 @@ function CP.Compute(db, char, now, extra, opts)
       for _, e in ipairs(r.chars) do
         local cr = charBy[e.char]
         if not cr then
-          cr = { char = e.char, qty = 0, items = 0, cost = 0, value = 0, unrealised = 0, costUnknownQty = 0, unpricedQty = 0, w = 0, wd = 0 }
+          cr = { char = e.char, qty = 0, items = 0, cost = 0, value = 0, market = 0, unrealised = 0, costUnknownQty = 0,
+            unpricedQty = 0, w = 0, wd = 0 }
           charBy[e.char] = cr; R.chars[#R.chars + 1] = cr
         end
         cr.qty, cr.items = cr.qty + e.qty, cr.items + 1
         local cc = r.unitCost and round(r.unitCost * e.qty)
         local cv = r.marketNet and r.marketNet * e.qty
-        if cc then cr.cost = cr.cost + cc else cr.costUnknownQty = cr.costUnknownQty + e.qty end
-        if cv then cr.value = cr.value + cv else cr.unpricedQty = cr.unpricedQty + e.qty end
-        if cc and cv then cr.unrealised = cr.unrealised + cv - cc end
+        if not cc then cr.costUnknownQty = cr.costUnknownQty + e.qty end
+        if not cv then cr.unpricedQty = cr.unpricedQty + e.qty end
+        if cc and cv then
+          cr.cost, cr.value, cr.market = cr.cost + cc, cr.value + cv, cr.market + r.latest * e.qty
+          cr.unrealised = cr.unrealised + cv - cc
+        end
         local cw = cv or cc
         if cw and cw > 0 and r.days then cr.w, cr.wd = cr.w + cw, cr.wd + cw * r.days end
       end
@@ -232,11 +260,15 @@ function CP.DaysText(d)
   return "~" .. n .. (n == 1 and " day" or " days")
 end
 
--- Ledger page line (Net worth panel): "Stock 1,234g (cost 900g) - ~14 days to turn". nil when nothing is held.
+-- Ledger page line (Net worth panel): "Stock 1,234g (cost 900g) - ~14 days to turn", over counted items (value
+-- after the cut and cost both known), with "N of M items" when some are not counted. nil when nothing is held.
 function CP.Summary(R, fmt)
   if not R or R.qty == 0 then return nil end
   fmt = fmt or U.CoinsShort
-  local s = "Stock " .. fmt(R.value) .. " (cost " .. fmt(R.cost) .. ")"
+  local function items(n) return n .. (n == 1 and " item" or " items") end
+  if (R.counted or 0) == 0 then return "Stock: " .. items(R.items) .. ", no price and cost known" end
+  local s = "Stock " .. fmt(R.value) .. " (cost " .. fmt(R.cost)
+    .. ((R.uncounted or 0) > 0 and (", " .. R.counted .. " of " .. items(R.items)) or "") .. ")"
   if R.turnDays then s = s .. " - " .. CP.DaysText(R.turnDays) .. " to turn" end
   return s
 end

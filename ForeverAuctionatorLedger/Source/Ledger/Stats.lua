@@ -78,7 +78,7 @@ function ST.Compute(db, range, char, now, extra)
   R.money = {
     gross = T.gross, cut = T.cut, depositPaid = T.depositPaid, depositBack = T.depositBack,
     depositLost = T.depositLost, depositLostExpired = T.depositLostExpired,
-    depositLostCancelled = T.depositLostCancelled, spent = T.spent, net = T.net,
+    depositLostCancelled = T.depositLostCancelled, cancelFees = T.cancelFees, spent = T.spent, net = T.net,
     activeDays = #dayList,
     avgNetPerDay = #dayList > 0 and math.floor(T.net / #dayList) or nil,
     bestDay = best and { date = best.date, net = best.net } or nil,
@@ -147,17 +147,34 @@ function ST.Compute(db, range, char, now, extra)
   end
   local rows = Q.Items(db, range, char, now, extra)
   local traded, nTraded = {}, 0
+  -- Most profitable: by profit (sales after the cut and lost deposits, minus the cost basis) among items with a
+  -- known cost; by net only when no item has one. value = the number it ranked by, basis = "profit" | "net";
+  -- estimated = true when the profit rests on today's prices (a crafted cost from crafts recorded without their
+  -- reagent cost: Crafts.CostOf).
+  local byProfit, byNet, anyCost
+  local function better(cur, v, name) return not cur or v > cur.value or (v == cur.value and name < cur.name) end
   for _, it in ipairs(rows) do
     if it.soldQty > 0 or it.boughtQty > 0 then traded[it.itemName] = true; nTraded = nTraded + 1 end
     if it.soldQty > 0 and (not rec.mostSold or it.soldQty > rec.mostSold.qty
         or (it.soldQty == rec.mostSold.qty and it.itemName < rec.mostSold.name)) then
       rec.mostSold = { name = it.itemName, link = it.link, itemID = it.itemID, qty = it.soldQty }
     end
-    if it.net > 0 and (not rec.mostProfitable or it.net > rec.mostProfitable.net
-        or (it.net == rec.mostProfitable.net and it.itemName < rec.mostProfitable.name)) then
-      rec.mostProfitable = { name = it.itemName, link = it.link, itemID = it.itemID, net = it.net }
+    if it.profit then
+      anyCost = true
+      if it.profit > 0 and better(byProfit, it.profit, it.itemName) then
+        byProfit = { name = it.itemName, link = it.link, itemID = it.itemID, value = it.profit, profit = it.profit,
+          net = it.net, basis = "profit", costSource = it.costSource }
+      end
+    elseif it.net > 0 and better(byNet, it.net, it.itemName) then
+      byNet = { name = it.itemName, link = it.link, itemID = it.itemID, value = it.net, net = it.net, basis = "net" }
     end
   end
+  local mp = anyCost and byProfit or (not anyCost and byNet) or nil
+  if mp and mp.costSource == "crafted" and A.Crafts and mp.itemID then
+    local _, est = A.Crafts.CostOf(mp.itemID, db)
+    mp.estimated = est or nil
+  end
+  rec.mostProfitable = mp
   rec.distinctItems = nTraded
   if busiest then rec.busiestDay = { date = busiest.date, events = busiest.events } end
 
@@ -220,7 +237,7 @@ end
 -- ## Stats page sections: master list, headline numbers and the money waterfall ----------
 
 -- Sections of the Stats page in list order. icon = Blizzard icon file (a missing one shows the question mark).
--- group = header the section sits under in the list (nil = alone at the top); a header row is shown
+-- pro = only in Goblinomics mode. group = header the section sits under in the list (nil = alone at the top); a header row is shown
 -- wherever the group changes (ST.ListEntries).
 ST.SECTIONS = {
   { key = "overview", label = "Overview", icon = "Interface\\Icons\\INV_Misc_Map_01" },
@@ -234,11 +251,11 @@ ST.SECTIONS = {
   { key = "timing", label = "Timing", group = "Selling", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
   { key = "items", label = "By item", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
   { key = "perday", label = "Items per day", group = "Items", icon = "Interface\\Icons\\INV_Misc_Gem_Diamond_01" },
-  { key = "flips", label = "Flips", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_03" },
-  { key = "capital", label = "Capital", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_17" },
-  { key = "crafts", label = "Crafts", group = "Items", icon = "Interface\\Icons\\INV_Hammer_20" },
-  { key = "blackwater", label = "Blackwater", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_05" },
-  { key = "phases", label = "Phases", group = "Items", icon = "Interface\\Icons\\INV_Misc_Note_06" },
+  { key = "flips", pro = true, label = "Flips", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_03" },
+  { key = "capital", pro = true, label = "Capital", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_17" },
+  { key = "crafts", pro = true, label = "Crafts", group = "Items", icon = "Interface\\Icons\\INV_Hammer_20" },
+  { key = "blackwater", pro = true, label = "Blackwater", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_05" },
+  { key = "phases", pro = true, label = "Phases", group = "Items", icon = "Interface\\Icons\\INV_Misc_Note_06" },
   { key = "market", label = "Vs market", group = "Items", icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
   { key = "categories", label = "Categories", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
   { key = "chars", label = "Characters", group = "More", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
@@ -251,19 +268,25 @@ ST.DEFAULT_SECTION = "overview"
 ST.KEY_ALIASES = { weekday = "timing", hour = "timing", besttimes = "timing" }
 
 -- Valid section key for a stored value (old keys map to the section that replaced them).
-function ST.SectionKey(key)
+-- pro = false (Ledger mode) refuses the Goblinomics-only sections; nil accepts all.
+function ST.SectionKey(key, pro)
   key = ST.KEY_ALIASES[key] or key
-  for _, d in ipairs(ST.SECTIONS) do if d.key == key then return key end end
+  for _, d in ipairs(ST.SECTIONS) do
+    if d.key == key and not (d.pro and pro == false) then return key end
+  end
   return ST.DEFAULT_SECTION
 end
 
--- The section list top to bottom: { header = "Money" } rows between { section = def } rows.
-function ST.ListEntries()
+-- The section list top to bottom: { header = "Money" } rows between { section = def } rows. pro = false drops
+-- the Goblinomics-only sections (trading); nil lists all.
+function ST.ListEntries(pro)
   local list, group = {}, nil
   for _, d in ipairs(ST.SECTIONS) do
-    if d.group and d.group ~= group then list[#list + 1] = { header = d.group } end
-    group = d.group
-    list[#list + 1] = { section = d }
+    if not (d.pro and pro == false) then -- Ledger mode: accounting only
+      if d.group and d.group ~= group then list[#list + 1] = { header = d.group } end
+      group = d.group
+      list[#list + 1] = { section = d }
+    end
   end
   return list
 end
@@ -326,6 +349,7 @@ function ST.Waterfall(m)
     { key = "cut", label = "AH cut", value = -m.cut, kind = "down" },
     { key = "deposits", label = "Deposits (paid - refunded)", value = m.depositBack - m.depositPaid, kind = "down" },
     { key = "spent", label = "Purchases", value = -m.spent, kind = "down" },
+    { key = "fees", label = "Cancel fees", value = -(m.cancelFees or 0), kind = "down" },
     { key = "net", label = "Net", value = m.net, kind = "total" },
   }
 end
@@ -358,6 +382,7 @@ function ST.CSV(st)
   add("Money", "Deposits lost", m.depositLost)
   add("Money", "Deposits lost to expiries", m.depositLostExpired)
   add("Money", "Deposits lost to cancels", m.depositLostCancelled)
+  add("Money", "Cancel fees", m.cancelFees)
   add("Money", "Purchases spent", m.spent); add("Money", "Net", m.net)
   add("Money", "Active days", m.activeDays); add("Money", "Average net per active day", m.avgNetPerDay)
   if m.bestDay then add("Money", "Best day " .. m.bestDay.date, m.bestDay.net) end
@@ -374,7 +399,7 @@ function ST.CSV(st)
   for _, it in ipairs(st.losses.byCancel) do add("Top cancels", it.name, it.cancels, it.cancelQty) end
   if rec.biggestSale then add("Records", "Biggest sale " .. rec.biggestSale.name .. " " .. rec.biggestSale.date, rec.biggestSale.gross, rec.biggestSale.qty) end
   if rec.mostSold then add("Records", "Most sold item " .. rec.mostSold.name, rec.mostSold.qty) end
-  if rec.mostProfitable then add("Records", "Most profitable item " .. rec.mostProfitable.name, rec.mostProfitable.net) end
+  if rec.mostProfitable then add("Records", "Most profitable item " .. rec.mostProfitable.name, rec.mostProfitable.value) end
   if rec.busiestDay then add("Records", "Most active day " .. rec.busiestDay.date, rec.busiestDay.events) end
   add("Records", "Longest sale streak (days)", rec.streak)
   add("Records", "Distinct items traded", rec.distinctItems)

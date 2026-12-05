@@ -25,10 +25,14 @@ SE.SECTIONS = {
     desc = "Skin, window scale and text size." },
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
     desc = "What opens first, the time range, gold goal and how gold is counted." },
+  { key = "profiles", label = "Profiles", icon = "Interface\\Icons\\INV_Misc_GroupLooking",
+    desc = "Named sets of settings. Records and prices are shared." },
   { key = "modules", label = "Modules", icon = "Interface\\Icons\\INV_Misc_Rune_01",
     desc = "Turn pages, Goblinomics tools and the add-ons around the game on or off." },
   { key = "alerts", label = "Alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
     desc = "Mail expiry days, the summary after collecting mail, price check notices and debug messages in chat." },
+  { key = "mail", label = "Mail helper", icon = "Interface\\Icons\\INV_Letter_15",
+    desc = "The panel beside Send Mail: which category goes to which alt." },
   { key = "goblinomics", label = "Goblinomics", icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
     desc = "Sniper, Crafts, vendor deal and posting settings." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
@@ -110,8 +114,16 @@ function SE.SectionKey(key)
   return SE.DEFAULT_SECTION
 end
 
--- Page state that survives "Reset to defaults", and the first-run pointer's flag (Mode.Used).
-local KEEP = { settingsSection = true, settingsGoblinTab = true, goblinHintSeen = true }
+-- Page state that survives "Reset to defaults" and a profile switch, and the first-run pointer's flag (Mode.Used).
+SE.KEEP = { settingsSection = true, settingsGoblinTab = true, goblinHintSeen = true }
+
+-- Settings that govern data every profile shares: how long price candles stay daily and weekly, and when records
+-- are archived. Login prunes the shared tables with the active values, so a profile switch carries them over
+-- unchanged (a smaller value in one profile would delete history for all). Reset to defaults still clears them.
+SE.SHARED = { candleDays = true, candleWeeks = true, archiveMonths = true }
+
+-- Keys a profile does not own: the page memory and the shared data settings.
+function SE.AccountWide(k) return SE.KEEP[k] or SE.SHARED[k] or false end
 
 function SE.Scale(s)
   local v = tonumber(s and s.scale)
@@ -144,7 +156,7 @@ end
 -- outside settings and are untouched; watchlist pins and ignored characters are settings and reset.
 function SE.Reset(s)
   local drop = {}
-  for k in pairs(s) do if not KEEP[k] then drop[#drop + 1] = k end end
+  for k in pairs(s) do if not SE.KEEP[k] then drop[#drop + 1] = k end end
   for _, k in ipairs(drop) do s[k] = nil end
   A.DB.MigrateSettings(s)
   return s
@@ -283,7 +295,7 @@ if StaticPopupDialogs then
   }
 
   StaticPopupDialogs["AHLEDGER_RESET_DEFAULTS"] = {
-    text = "Reset all Forever Auctionator Ledger settings to their defaults? Records and price history are kept. Watchlist pins and ignored characters are reset too.",
+    text = "Reset the settings of the profile %s to their defaults? Records and price history are kept. Watchlist pins and ignored characters are reset too.",
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     OnAccept = function()
@@ -291,6 +303,52 @@ if StaticPopupDialogs then
       if A.UI and A.UI.ApplyAll then A.UI.ApplyAll() end
       A.Data.Changed()
       A.Print("settings reset to defaults")
+      A.Profiles.CheckSetup()
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- Profiles (Core/Profiles.lua). New: data = "blank" | "copy"; the new profile becomes the active one.
+  local function boxText(self)
+    local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
+    return box and box:GetText() or ""
+  end
+  StaticPopupDialogs["AHLEDGER_NEW_PROFILE"] = {
+    text = "Name of the new profile:",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = true,
+    OnAccept = function(self, data)
+      local ok, res = A.Profiles.Create(boxText(self), data == "copy" and "copy" or "blank")
+      if not ok then A.Print(res); return end
+      if A.UI and A.UI.SwitchProfile then A.UI.SwitchProfile(res) else A.Profiles.Switch(res) end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- data = the old name.
+  StaticPopupDialogs["AHLEDGER_RENAME_PROFILE"] = {
+    text = "New name for the profile %s:",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = true,
+    OnAccept = function(self, data)
+      local ok, why = A.Profiles.Rename(data, boxText(self))
+      if not ok then A.Print(why); return end
+      A.Data.Changed()
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- data = the profile name.
+  StaticPopupDialogs["AHLEDGER_DELETE_PROFILE"] = {
+    text = "Delete the profile %s? Its settings are lost. Records and prices stay.",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    OnAccept = function(_, data)
+      local ok, why = A.Profiles.Delete(data)
+      if not ok then A.Print(why); return end
+      A.Data.Changed()
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
