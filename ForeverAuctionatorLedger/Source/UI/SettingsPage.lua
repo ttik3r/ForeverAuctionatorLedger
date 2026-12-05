@@ -192,9 +192,23 @@ local function label(self, str)
 end
 
 -- Label on the left, skin dropdown (a button that opens the menu) in the control column.
-function Body:dropdown(text, items, get, set)
+function Body:dropdown(text, items, get, set, fmt)
   local lbl = label(self, text)
-  local list = type(items) == "function" and items or function() return items end
+  local base = type(items) == "function" and items or function() return items end
+  -- A stored value outside the presets (a restore, a profile switch or an import brings one in, as does an older
+  -- version) stays shown and choosable: the list is read on every call, with that value added in order.
+  local function list()
+    local out, have = base(), get()
+    if have == nil then return out end
+    for _, it in ipairs(out) do if it.value == have then return out end end
+    local copy = {}
+    for i, it in ipairs(out) do copy[i] = it end
+    copy[#copy + 1] = { value = have, text = (fmt or tostring)(have) }
+    if type(have) == "number" then
+      table.sort(copy, function(x, y) return type(x.value) ~= "number" or type(y.value) ~= "number" or x.value < y.value end)
+    end
+    return copy
+  end
   local dd = S.Dropdown(self.f, { width = CONTROL_W - 20, items = list, get = get,
     set = function(v) set(v); self.refresh() end })
   claim(self, dd.frame)
@@ -928,11 +942,11 @@ local function buildSections(add, page)
       local snipePcts = {}
       for _, v in ipairs(UI.SNIPER_PCT_CHOICES) do snipePcts[#snipePcts + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
       g:key("sniperDefaultPct"):dropdown("Default buy price (% of market value)", snipePcts, function() return A.Sniper.DefaultPct() end,
-        function(v) st().sniperDefaultPct = v; A.Data.Changed() end)
+        function(v) st().sniperDefaultPct = v; A.Data.Changed() end, function(v) return string.format("%.0f%%", v * 100) end)
       local budgets = { { value = 0, text = "Gold on hand" } }
       for _, gold in ipairs({ 100, 500, 1000, 5000, 10000, 50000 }) do budgets[#budgets + 1] = { value = gold * 10000, text = gold .. "g" } end
       g:key("sniperBudget"):dropdown("Buy list budget", budgets, function() return st().sniperBudget or 0 end,
-        function(v) st().sniperBudget = v > 0 and v or nil; A.Data.Changed() end)
+        function(v) st().sniperBudget = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
       local ages = { { value = 0, text = "Never" } }
       for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = d .. (d == 1 and " day" or " days") } end
       g:key("sniperMaxAgeDays"):dropdown("My list: max Auctionator price age", ages, function() return A.Sniper.MaxAgeDays() end,
@@ -949,7 +963,7 @@ local function buildSections(add, page)
       g:key("sniperMinVolume"):dropdown("Min listed per day", choices(Picks.VOLUME_CHOICES, tostring),
         function() return Picks.MinVolume(st()) end, function(v) st().sniperMinVolume = v; A.Data.Changed() end)
       g:key("sniperMinProfit"):dropdown("Min profit per unit (after the AH cut)", choices(Picks.PROFIT_CHOICES, A.Util.CoinsShort),
-        function() return Picks.MinProfit(st()) end, function(v) st().sniperMinProfit = v; A.Data.Changed() end)
+        function() return Picks.MinProfit(st()) end, function(v) st().sniperMinProfit = v; A.Data.Changed() end, A.Util.CoinsShort)
       g:key("sniperStockCap"):dropdown("Don't buy above (units held, all characters)", choices(Picks.CAP_CHOICES, function(v) return v == 0 and "Off" or tostring(v) end),
         function() return Picks.StockCap(st()) end, function(v) st().sniperStockCap = v; A.Data.Changed() end)
       g:key("sniperScanTop"):dropdown("Recommendations searched per scan", choices(Picks.SCAN_CHOICES, tostring),
@@ -962,21 +976,15 @@ local function buildSections(add, page)
       g:key("craftBatch"):dropdown("Crafts per shopping list", batches, function() return A.Crafting.Batch(st()) end,
         function(v) st().craftBatch = v; A.Data.Changed() end)
       g:key("craftMinProfit"):dropdown("Min profit per craft", choices(A.Crafting.MIN_PROFITS, function(v) return v == 0 and "Any" or A.Util.CoinsShort(v) end),
-        function() return A.Crafting.MinProfit(st()) end, function(v) st().craftMinProfit = v > 0 and v or nil; A.Data.Changed() end)
+        function() return A.Crafting.MinProfit(st()) end, function(v) st().craftMinProfit = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
       g:note("Same value as the control on the Crafts page.")
     end)
 
     tab("plan", function(g)
-      local reserves, have = { { value = 0, text = "Nothing" } }, A.Plan.Reserve(st())
+      local reserves = { { value = 0, text = "Nothing" } }
       for _, gold in ipairs({ 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000 }) do reserves[#reserves + 1] = { value = gold * 10000, text = gold .. "g" } end
-      local listed = false
-      for _, r in ipairs(reserves) do if r.value == have then listed = true end end
-      if not listed then -- a reserve typed in an older version stays choosable
-        reserves[#reserves + 1] = { value = have, text = A.Util.CoinsShort(have) }
-        table.sort(reserves, function(a, c) return a.value < c.value end)
-      end
       g:key("planReserve"):dropdown("Gold to keep back (Plan starts at your gold less this)", reserves, function() return A.Plan.Reserve(st()) end,
-        function(v) st().planReserve = v > 0 and v or nil; A.Data.Changed() end)
+        function(v) st().planReserve = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
       g:note("Invest and Quick / Week stay on the Plan page.")
     end)
 
@@ -984,7 +992,7 @@ local function buildSections(add, page)
       local margins = {}
       for _, v in ipairs(A.VendorDeals.MARGIN_CHOICES) do margins[#margins + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
       g:key("vendorMargin"):dropdown("Use-then-vendor margin", margins, function() return A.VendorDeals.Margin() end,
-        function(v) st().vendorMargin = v; A.Data.Changed() end)
+        function(v) st().vendorMargin = v; A.Data.Changed() end, function(v) return string.format("%.0f%%", v * 100) end)
       g:key("vendorGear"):check("List gear to use then vendor", function() return A.VendorDeals.GearOn() end,
         function(v) st().vendorGear = v and true or false; A.Data.Changed() end)
     end)
@@ -1410,7 +1418,6 @@ function UI.CreateSettingsPage(parent, ctx)
   UI.settingsPages[#UI.settingsPages + 1] = page
   A.Mode.Subscribe(function() if f:IsVisible() then page:Refresh() end end) -- the list and General follow the mode; a hidden page catches up when shown
   A.Modules.Subscribe(function() if f:IsVisible() then page.refresh() end end)
-  A.Data.Subscribe(function() if f:IsVisible() then page.refresh() end end)
 
   -- left: section list
   local left = S.Panel(f, { role = "side" })
