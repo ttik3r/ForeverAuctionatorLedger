@@ -1621,13 +1621,24 @@ do
   dp:SetMode("snipe"); checkNoErrors("vendor large text end")
 end
 
--- The goblin ring is lit only while Goblinomics is on: in the medallion the frame's own ring texture tinted goblin
--- green with a green halo outside it, elsewhere a visible ring segment in goblin green.
+-- The goblin ring is lit only while Goblinomics is on: in the medallion our green ring (UI.GOBLIN_RING) centred over
+-- the frame's ring art and covering it, elsewhere a visible ring segment in goblin green. The frame's own art is never
+-- tinted, on or off: its ring piece (NineSlice TopLeftCorner) also holds the top and left border (AHL-190).
 local function ringLit(sw)
   local green = A.UI.Skin.GOBLIN_GREEN
-  if sw.portrait and sw.ring then
-    local r, g, b = sw.ring:GetVertexColor()
-    if not (r == green[1] and g == green[2] and b == green[3] and sw.ring.ahlGlow ~= nil and sw.ring.ahlGlow:IsShown()) then return false end
+  if sw.portrait then
+    local ns = sw:GetParent().NineSlice
+    local art = ns and ns.TopLeftCorner
+    if art then
+      local r, g, b, a = art:GetVertexColor()
+      check(r == 1 and g == 1 and b == 1 and (a or 1) == 1 and not art:IsDesaturated(), "goblin ring: the frame's ring art is tinted")
+    end
+    local rt = sw.ringTex
+    local cx, cy = sw:GetCenter()
+    local rx, ry = rt:GetCenter()
+    check(math.abs(cx - rx) < 0.6 and math.abs(cy - ry) < 0.6 and rt:GetWidth() >= sw:GetWidth() and rt:GetWidth() < 1.1 * sw:GetWidth(),
+      "goblin ring: the green ring is not centred over the frame's ring art at its size")
+    return rt:IsShown() and rt:GetTexture() == A.UI.GOBLIN_RING
   end
   for _, r in ipairs(sw._regions) do
     local c = r._color
@@ -3659,7 +3670,7 @@ do
   -- the nav fits at 820x470 with large text, both skins, with the switch in place
   do
     Sk.ApplyTextSize(3)
-    for _, skin in ipairs({ "stone", "terminal" }) do
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin); win:SetSize(820, 470)
       for _, pro in ipairs({ false, true }) do
         A.Mode.Set(pro); tickSeconds(0.3)
@@ -3713,7 +3724,7 @@ do
   end
 
   -- One-time pointer (AHL-137): shown in Ledger mode until Goblinomics was used, in the title bar right of the
-  -- medallion (portrait: past the ring art and its halo): it covers no nav tab (a click on each tab's top edge reaches
+  -- medallion (portrait: past the ring art): it covers no nav tab (a click on each tab's top edge reaches
   -- the tab), not the title text or plaque, and stays inside the window top and, flat, the title bar; its text is
   -- unclipped. Each skin, both window sizes, normal and the largest text size. A click on it (or the medallion) turns
   -- the mode on and it never comes back after turning the mode off (Reset to defaults: tests/modes.lua).
@@ -3738,7 +3749,7 @@ do
           if visible(h) then
             local hr, gr, cr = rect(h), rect(win.gob), rect(win.gear)
             local edge = gr[3]
-            if win.gob.portrait and win.gob.ring then edge = (gr[1] + gr[3]) / 2 + (gr[3] - gr[1]) / 2 * 1.22 + 5 end -- ring art + halo
+            if win.gob.portrait then edge = (gr[1] + gr[3]) / 2 + win.gob.ringTex:GetWidth() / 2 end -- the ring art and our ring over it
             check(hr[1] >= edge and hr[3] < cr[1], string.format("%s: not between the medallion (%.0f) and the cog (%.0f): %.0f..%.0f", where, edge, cr[1], hr[1], hr[3]))
             check(hr[4] <= win:GetTop(), where .. ": pokes above the window top")
             local flat = win.flatChrome and win.flatChrome.bar:IsShown()
