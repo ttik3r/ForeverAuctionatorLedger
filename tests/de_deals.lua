@@ -292,8 +292,10 @@ return function(A, eq, fresh, NOW)
   local rows2 = DD.Compute({})
   eq(rows2, rows1, "an unchanged refresh reuses the rows"); eq(walks, 1, "Auctionator's keys walked once")
   A.Data.Changed()
+  DD.Compute({}); eq(walks, 1, "a record does not walk Auctionator's keys again")
+  A.History.Bump() -- Auctionator's database updated (RegisterForDBUpdate) or a price-recorder pass ended
   DD.Compute({})
-  eq(walks, 2, "a record change recomputes"); eq(asked, 1, "the unloaded item is not asked for again")
+  eq(walks, 2, "an Auctionator update walks them again"); eq(asked, 1, "the unloaded item is not asked for again")
   loaded = true
   A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 500, true)
   local evaluated, realEval = 0, DD.Evaluate

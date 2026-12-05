@@ -186,6 +186,7 @@ end
 local function finish(st, started)
   st.running = false
   st.passes = st.passes + 1
+  H.Bump() -- the candles changed: price-derived caches (History.Stamp) rebuild
   st.lastT = time()
   st.lastDuration = P.clock() - started
   if st.pending then st.pending = false; P.Run() end

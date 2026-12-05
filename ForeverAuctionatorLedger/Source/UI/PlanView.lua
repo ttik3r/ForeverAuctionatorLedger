@@ -343,7 +343,8 @@ function UI.CreatePlanView(parent, ctx, opts)
     self:ShowDetail(sel)
   end
 
-  f:SetScript("OnSizeChanged", function() if f:IsShown() then layout() end end)
-  S.OnRelayout(function() if f:IsShown() then view:Refresh() end end)
+  -- a closed window does no work: the page refreshes (and lays out) the plan when it opens
+  f:SetScript("OnSizeChanged", function() if f:IsVisible() then layout() end end)
+  S.OnRelayout(function() if f:IsVisible() then view:Refresh() end end)
   return view
 end

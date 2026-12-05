@@ -18,8 +18,7 @@ local function recordError(event, err)
   if #log > 20 then table.remove(log, 1) end
 end
 A.LogError = recordError
-local function dispatch(_, event, ...)
-  local list = handlers[event]
+local function run(list, event, ...)
   if not list then return end
   for _, fn in ipairs(list) do
     local ok, err = pcall(fn, event, ...)
@@ -29,6 +28,7 @@ local function dispatch(_, event, ...)
     end
   end
 end
+local function dispatch(_, event, ...) run(handlers[event], event, ...) end
 
 -- Register fn(event, ...) for a game event. Unknown events are ignored (pcall).
 function A.Events.Register(event, fn)
@@ -42,8 +42,32 @@ if CreateFrame then
   frame:SetScript("OnEvent", dispatch)
 end
 
--- Test hook: feed an event without a frame.
-A.Events.Dispatch = function(event, ...) dispatch(nil, event, ...) end
+-- Register fn(event, unit, ...) for a unit event of one unit only: a frame of that unit's own registers it with
+-- RegisterUnitEvent, so the client never calls us for the other units' events (every cast around you in a raid).
+local unitHandlers = {} -- [unit][event] = { fn }
+local unitFrames = {}
+function A.Events.RegisterUnit(event, unit, fn)
+  local byEvent = unitHandlers[unit]
+  if not byEvent then
+    byEvent = {}
+    unitHandlers[unit] = byEvent
+    if CreateFrame then
+      unitFrames[unit] = CreateFrame("Frame")
+      unitFrames[unit]:SetScript("OnEvent", function(_, ev, ...) run(byEvent[ev], ev, ...) end)
+    end
+  end
+  byEvent[event] = byEvent[event] or {}
+  table.insert(byEvent[event], fn)
+  local uf = unitFrames[unit]
+  if uf then pcall(uf.RegisterUnitEvent, uf, event, unit) end
+end
+
+-- Test hook: feed an event without a frame (a unit event reaches the RegisterUnit handlers of its unit).
+A.Events.Dispatch = function(event, ...)
+  dispatch(nil, event, ...)
+  local byEvent = unitHandlers[(...)]
+  if byEvent then run(byEvent[event], event, ...) end
+end
 
 function A.Print(...)
   print("|cff66ccffAHLedger:|r", ...)
