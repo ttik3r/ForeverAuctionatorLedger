@@ -477,17 +477,9 @@ do
     local _, cb = ch:GetRect()
     check(wb and cb and wb - cb >= 100, "Characters net worth list leaves no room for the AH list")
   end
-  do -- Crafts: the craft stocks list (AHL-66) from the dummy targets
+  do -- Crafts: the craft loop and per-character tables; craft stocks moved to the Targets table (AHL-177)
     click(sp.rows.crafts, "stats crafts"); tickSeconds(0.2); checkNoErrors("stats crafts")
-    check(visibleTexts():find("Craft stocks", 1, true), "Crafts is missing the craft stocks heading")
-    local sl = sp.sections.crafts.stockList
-    local targets = 0
-    for _ in pairs(A.DB.Get().craftStock) do targets = targets + 1 end
-    check(sl and sl.frame:IsShown() and sl.rows and targets > 0 and #sl.rows == targets, "craft stocks list should show the dummy targets: " .. targets)
-    click(visibleButton("Update list"), "craft stocks update list"); tickSeconds(0.3); checkNoErrors("craft stocks update list")
-    local last = A.CraftStock.state.last
-    check(PG.data.shoppingLists["AHLedger Crafts"] and #PG.data.shoppingLists["AHLedger Crafts"] > 0, "AHLedger Crafts list not pushed: "
-      .. tostring(last and last.n) .. " " .. tostring(last and last.err) .. " skipped " .. tostring(last and last.skipped))
+    check(not visibleTexts():find("Craft stocks", 1, true), "Stats > Crafts still has the old craft stocks box")
   end
   -- empty data: a character with no records
   A.UI.state.char = "Nobody-Nowhere"
@@ -496,14 +488,13 @@ do
     click(sp.rows[k], "stats empty " .. k); tickSeconds(0.2); checkNoErrors("stats empty " .. k)
   end
   check(sp.stats.empty, "stats should be empty for an unknown character")
-  do -- Phases stays usable with no records: markers, raid prep and its empty states
+  do -- Phases stays usable with no records: markers and their empty states; raid prep is a target set now
     click(sp.rows.phases, "stats phases (empty)"); tickSeconds(0.2); checkNoErrors("stats phases empty")
     check(sp.sections.phases:IsShown(), "Phases is hidden when the range has no records")
     local t = visibleTexts()
-    check(t:find("Raids open", 1, true), "Phases does not list the built-in marker")
-    check(t:find("Raid prep: fire resistance", 1, true), "Phases has no raid prep list")
-    check(t:find("Fire Prot", 1, true), "Phases raid prep shows no items")
-    -- markers and raid targets are edited here (AHL-175): the buttons ask, the popups write
+    check(t:find("Raids open", 1, true), "Phases does not list the raid marker the v5 migration wrote")
+    check(t:find("Raid prep is a dated target set", 1, true), "Phases does not point to Targets for raid prep")
+    -- markers are edited here (AHL-175): the buttons ask, the popups write
     local sset_ = A.DB.Get().settings
     local ph = sp.sections.phases
     local shown, realShow = {}, StaticPopup_Show
@@ -520,14 +511,6 @@ do
     found = nil
     for _, m in ipairs(A.Phases.Markers(sset_)) do if m.label == "Test marker" then found = m end end
     check(not found, "the remove popup should drop the marker")
-    local row = ph.raidRows and ph.raidRows[1]
-    check(row, "no raid prep rows to set a target on")
-    if row then
-      StaticPopupDialogs.AHLEDGER_RAID_TARGET.OnAccept({ editBox = { GetText = function() return "33" end } }, row.id)
-      check(A.Phases.Target(sset_, row.id) == 33, "the target popup should set the target")
-      StaticPopupDialogs.AHLEDGER_RAID_TARGET.OnAccept({ editBox = { GetText = function() return "" end } }, row.id)
-      check(A.Phases.Target(sset_, row.id) == row.default or A.Phases.Target(sset_, row.id) ~= 33, "an empty target should go back to the default")
-    end
     StaticPopup_Show = realShow
   end
   A.UI.state.char = nil
@@ -1549,7 +1532,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   -- Buy next key and the wheel over the results: the key starts the top listing, the wheel drops it again
   -- the stock cap keeps an item you hold plenty of off the buy list (the playground holds 100+ of it)
   check(Sn.Queue()[1] == nil, "the stock cap should keep an item held over the cap off the buy list")
-  A.DB.Get().settings.sniperStockCap = 0
+  A.Targets.SetCap(A.DB.Get(), 0)
   local startedBefore = calls.start
   AHLedger_SnipeBuy(); tickSeconds(0.2); checkNoErrors("buy key")
   check(calls.start == startedBefore + 1 and calls.confirm == 1, "Buy next key must start the top listing and never confirm in the same press")
@@ -1598,7 +1581,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   Sn.SetValueProvider(nil)
   for k, v in pairs(old) do api[k] = v end
   A.DB.Get().sniper = {}
-  A.DB.Get().settings.sniperStockCap = nil
+  A.Targets.SetCap(A.DB.Get(), nil)
 end
 
 -- Crafts mode: cached recipes by profit, missing materials into a shopping list
@@ -1644,6 +1627,81 @@ do
     goTo("Crafts", "goldmaking")
     check(dp.craftRecipe == nil or dp.craftDetail.frame:IsShown(), "craft detail state after leaving")
   end
+  do -- Targets (AHL-177): Targets (n) opens the keep table over the list; the set picker and its popups; Keep on a craft
+    dp:CloseCraft(); tickSeconds(0.1)
+    local T, db = A.Targets, A.DB.Get()
+    local tb, tp = dp.targetsButton, dp.targets
+    local free -- a Sniper item with no target: a "sniper cap" row
+    for _, r in ipairs(dp.rows) do if not T.Items(db)[r.itemID] then free = r.itemID end end
+    check(free, "the Targets test needs a craft product with no target")
+    db.sniper[#db.sniper + 1] = { itemID = free, mode = "pct", pct = 0.7 }; A.Data.Changed(); dp:Refresh()
+    local want = "Targets (" .. #T.Compute(db, time()).rows .. ")"
+    check(visible(tb) and tb:GetText() == want, "the Crafts bar should show " .. want .. ", got " .. tostring(tb and tb:GetText()))
+    click(tb, "Targets (n)"); tickSeconds(0.2); checkNoErrors("targets open")
+    check(dp.targetsOpen and tp.frame:IsShown() and not dp.clist.frame:IsShown(), "Targets should open over the crafts list")
+    local t = visibleTexts()
+    check(t:find("KEEP", 1, true) and t:find("HAVE", 1, true) and t:find("SHORT", 1, true) and t:find("SOURCE", 1, true), "the Targets table is missing a column")
+    check(t:find('"Ledger Targets"', 1, true), "the Targets note should name the one shopping list")
+    local kinds = {}
+    for _, r in ipairs(tp.list.rows or {}) do kinds[r.kind] = true end
+    check(kinds.craft and kinds.set and kinds.cap, "Targets should list craft, set and sniper cap rows")
+    check(tp.picker:GetText() == "Set: All targets", "the picker should start on All targets, got " .. tostring(tp.picker:GetText()))
+    local live, ended
+    for _, s in ipairs(T.Sets(db, time())) do if s.ended then ended = s else live = s end end
+    local entries = openMenu(tp.picker, "Targets set picker")
+    check(menuEntry(entries, "All targets") and menuEntry(entries, "New set..."), "the picker lacks All targets or New set...")
+    check(live and menuEntry(entries, live.label), "the picker lacks the playground's raid set")
+    check(ended and menuEntry(entries, ended.label .. " (ended)"), "the picker should mark the migrated raid set ended")
+    click(menuEntry(entries, live.label), "pick the raid set"); tickSeconds(0.2); checkNoErrors("targets pick set")
+    check(tp.set == live.id and tp.picker:GetText() == "Set: " .. live.name .. " " .. T.DayLabel(live.day), "picking a set should label the picker, got " .. tostring(tp.picker:GetText()))
+    local only = #tp.list.rows > 0
+    for _, r in ipairs(tp.list.rows) do only = only and r.kind == "set" end
+    check(only, "a picked set shows its rows only")
+    -- the popups: catch StaticPopup_Show and accept with typed text
+    local shown, realShow = {}, StaticPopup_Show
+    StaticPopup_Show = function(which, _, _, data) shown[#shown + 1] = { which = which, data = data } end
+    local function accept(which, text)
+      local s = shown[#shown]
+      check(s and s.which == which, which .. " was not asked, got " .. tostring(s and s.which))
+      if s then StaticPopupDialogs[which].OnAccept({ editBox = { GetText = function() return text end } }, s.data); tickSeconds(0.2) end
+    end
+    click(tp.add, "Targets Add...")
+    accept("AHLEDGER_TARGET_ADD", "4500 7")
+    local e = T.Items(db)[4500]
+    check(e and e.keep == 7 and e.set == live.id, "Add should put the item into the picked set")
+    click(rowWhere(function(d) return d.itemID == 4500 end), "Targets row")
+    accept("AHLEDGER_TARGET_KEEP", "0")
+    check(T.Items(db)[4500] == nil, "a keep of 0 should remove the target")
+    click(menuEntry(openMenu(tp.picker, "Targets picker (new)"), "New set..."), "New set...")
+    accept("AHLEDGER_TARGET_NEW_SET", "Patch night 2027-03-01")
+    local newID = tp.set
+    check(newID and T.Store(db).sets[newID] and T.Store(db).sets[newID].name == "Patch night", "a new set should be picked")
+    click(menuEntry(openMenu(tp.picker, "Targets picker (delete)"), "Delete set..."), "Delete set...")
+    accept("AHLEDGER_TARGET_DELETE_SET")
+    check(not T.Store(db).sets[newID] and tp.set == nil, "Delete set should drop it and go back to All targets")
+    StaticPopup_Show = realShow
+    checkNoErrors("targets popups")
+    click(tp.back, "Targets back"); tickSeconds(0.2)
+    check(not dp.targetsOpen and not tp.frame:IsShown() and dp.clist.frame:IsShown(), "Back should return to the crafts list")
+    -- the craft detail: Keep - [n] + sets the product's target, the line under it says what is short and where it goes
+    click(rowWhere(function(d) return d.recipe ~= nil end), "crafts row (keep)"); tickSeconds(0.2)
+    local cd = dp.craftDetail
+    local id = cd.row.itemID
+    local saved, k0 = T.Items(db)[id], cd:Keep()
+    click(cd.plus, "Keep +"); tickSeconds(0.1)
+    check(cd:Keep() == k0 + 1 and T.Items(db)[id] and T.Items(db)[id].keep == k0 + 1, "Keep + should raise the product's target")
+    check(cd.field.edit:GetText() == tostring(k0 + 1), "the Keep box should show the new keep")
+    local note = cd.keepNote:GetText() or ""
+    check(note:find("Have ", 1, true) and (note:find("Short " .. (k0 + 1 - (T.Have(db, time())[id] or 0)) .. ": ", 1, true) or note:find("Stocked", 1, true)), "the keep line should say what is short: " .. note)
+    click(cd.plus, "Keep +"); click(cd.minus, "Keep -"); tickSeconds(0.1)
+    check(cd:Keep() == k0 + 1, "Keep - should lower the target")
+    cd.field.edit:SetText("0"); PG.fire(cd.field.edit, "OnEnterPressed"); tickSeconds(0.1)
+    check(cd:Keep() == 0 and not (T.Items(db)[id] and T.Items(db)[id].keep), "a typed 0 should remove the target")
+    check((cd.keepNote:GetText() or ""):find("No target", 1, true), "with no target the line should say so")
+    T.Items(db)[id] = saved
+    table.remove(db.sniper)
+    dp:CloseCraft(); A.Data.Changed(); tickSeconds(0.2); checkNoErrors("targets end")
+  end
   local createBtn = visibleButton("Create shopping list")
   if createBtn and createBtn:IsEnabled() then
     click(createBtn, "Create crafts list")
@@ -1653,6 +1711,11 @@ do
   check(dp:Export() and dp:Export():find("Materials", 1, true), "crafts export empty")
   click(visibleButton("Sniper"), "Sniper mode (after crafts)")
   check(A.DB.Get().settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.clist.frame:IsShown(), "the Sniper should come back")
+  check(visible(dp.targetsButton) and dp.targetsButton:GetText():find("^Targets %(%d+%)$"), "the Sniper bar should show Targets (n)")
+  click(dp.targetsButton, "Sniper Targets (n)"); tickSeconds(0.2)
+  check(dp.targets.frame:IsShown() and not dp.snipe:IsShown(), "Targets should open over the Sniper")
+  click(dp.targetsButton, "Sniper Targets (n) again"); tickSeconds(0.2)
+  check(not dp.targets.frame:IsShown() and dp.snipe:IsShown(), "the Targets button again should close the table")
   check(not dp.minProfitButton:IsShown(), "Min profit button should hide outside Crafts")
 end
 
@@ -1690,7 +1753,7 @@ do
       local where = skin .. " " .. c[1]
       checkNoErrors("craft detail " .. where)
       local page, shown = rect(cd.frame), {}
-      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.head }
+      local frames = { cd.back, cd.market, cd.title, cd.note, cd.warn, cd.head, cd.keepLabel, cd.minus, cd.field, cd.plus, cd.keepNote }
       for _, t in pairs(cd.tiles) do frames[#frames + 1] = t end
       for i = 1, #c[3].reagents do frames[#frames + 1] = cd.rows[i] end
       for _, f in ipairs(frames) do
@@ -3096,7 +3159,7 @@ do
     A.Mode.Set(true); tickSeconds(0.3)
     local s = A.DB.Get().settings
     local want = { sniperBudget = 500 * 10000, sniperMaxAgeDays = 7, sniperShowRisky = true, sniperWheel = false,
-      sniperMinVolume = 5, sniperMinProfit = 50000, sniperStockCap = 20, sniperScanTop = 50, craftBatch = 5, craftMinProfit = 10000,
+      sniperMinVolume = 5, sniperMinProfit = 50000, sniperScanTop = 50, craftBatch = 5, craftMinProfit = 10000,
       planReserve = 250 * 10000, vendorMargin = 0.35, vendorGear = true, priceAdvice = false, sniperDefaultPct = 0.7 }
     for k, v in pairs(want) do s[k] = v end
     local before = {}
@@ -5572,11 +5635,17 @@ do
     check(count(out, offLine("Profession cooldown alerts")) == 1, "/ahl cd with the alerts off")
     M.Set("cooldowns", true)
     M.Set("crafts", false)
-    for _, c in ipairs({ "keep", "craftlist", "levelup" }) do
+    for _, c in ipairs({ "craftlist", "levelup" }) do
       out = lines(function() PG.slash("/ahl " .. c) end)
       check(count(out, offLine("Crafts")) == 1, "/ahl " .. c .. " with Crafts off")
     end
-    M.Set("crafts", true)
+    -- Targets serve the Sniper too: /ahl keep works while either is on
+    out = lines(function() PG.slash("/ahl keep") end)
+    check(count(out, offLine("Crafts")) == 0 and #out > 0, "/ahl keep with Crafts off but the Sniper on should list the targets")
+    M.Set("sniper", false)
+    out = lines(function() PG.slash("/ahl keep") end)
+    check(count(out, offLine("Crafts")) == 1, "/ahl keep with Crafts and the Sniper off")
+    M.Set("sniper", true); M.Set("crafts", true)
   end
 
   -- the page that is open goes off: the window falls back at once

@@ -142,19 +142,10 @@ return {
     { "truncated", "AHLedgerWindow/value", "", "blizzard/840x498/largest stone/840x498/largest terminal/840x498/largest", "AHL-169" },
   },
   ["goblinomics stats crafts"] = {
-    { "covered", "AHLedgerWindow/FontString3", "AHLedgerWindow/Texture4", "stone/840x498/normal stone/960x588/normal", "AHL-169" },
-    { "covered", "AHLedgerWindow/FontString3", "AHLedgerWindow/Texture6", "stone/840x498/largest stone/840x498/normal", "AHL-169" },
-    { "covered", "AHLedgerWindow/FontString3", "AHLedgerWindow/bg", "stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
     { "text-control", "AHLedgerWindow/FontString2", "AHLedgerWindow/Button5", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
     { "text-control", "AHLedgerWindow/FontString2", "AHLedgerWindow/Button6", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
     { "text-control", "AHLedgerWindow/FontString2", "AHLedgerWindow/Button7", "terminal/840x498/normal terminal/960x588/normal", "AHL-169" },
     { "text-overlap", "AHLedgerWindow/FontString2", "AHLedgerWindow/fs", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/FontString3", "AHLedgerWindow/row/cell1/FontString1", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/FontString3", "AHLedgerWindow/row/cell2/FontString1", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/FontString3", "AHLedgerWindow/row/cell3/FontString1", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/FontString3", "AHLedgerWindow/row/cell4/FontString1", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/FontString3", "AHLedgerWindow/row/cell5/FontString1", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-    { "text-overlap", "AHLedgerWindow/FontString3", "AHLedgerWindow/row/cell6/FontString1", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
   },
   ["goblinomics stats durations"] = {
     { "covered", "AHLedgerWindow/FontString2", "AHLedgerWindow/Texture4", "stone/840x498/largest stone/960x588/largest", "AHL-169" },
@@ -199,16 +190,6 @@ return {
   },
   ["goblinomics stats perday"] = {
     { "truncated", "AHLedgerWindow/row/cell3/FontString1", "", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },
-  },
-  ["goblinomics stats phases"] = {
-    { "text-control", "AHLedgerWindow/fs", "AHLedgerWindow/Button1", "blizzard/840x498/normal stone/840x498/normal terminal/840x498/normal", "AHL-169" },
-    { "text-control", "AHLedgerWindow/fs", "AHLedgerWindow/Button2", "blizzard/840x498/normal stone/840x498/normal terminal/840x498/normal", "AHL-169" },
-    { "text-control", "AHLedgerWindow/fs", "AHLedgerWindow/Button3", "blizzard/840x498/largest blizzard/840x498/normal stone/840x498/largest stone/840x498/normal terminal/840x498/largest terminal/840x498/normal", "AHL-169" },
-    { "truncated", "AHLedgerWindow/FontString4", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest stone/840x498/largest stone/840x498/normal stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/fs", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-    { "truncated", "AHLedgerWindow/row/cell1/FontString1", "", "blizzard/840x498/largest blizzard/840x498/normal blizzard/960x588/largest blizzard/960x588/normal stone/840x498/largest stone/840x498/normal stone/960x588/largest stone/960x588/normal terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest terminal/960x588/normal", "AHL-169" },
-    { "truncated", "AHLedgerWindow/row/cell2/FontString1", "", "blizzard/960x588/largest stone/960x588/largest terminal/840x498/largest terminal/840x498/normal terminal/960x588/largest", "AHL-169" },
-    { "truncated", "AHLedgerWindow/row/cell5/FontString1", "", "blizzard/840x498/largest blizzard/840x498/normal stone/840x498/largest stone/840x498/normal terminal/840x498/largest terminal/840x498/normal", "AHL-169" },
   },
   ["goblinomics stats records"] = {
     { "text-overlap", "AHLedgerWindow/label", "AHLedgerWindow/name", "blizzard/840x498/largest blizzard/960x588/largest stone/840x498/largest stone/960x588/largest terminal/840x498/largest terminal/960x588/largest", "AHL-169" },

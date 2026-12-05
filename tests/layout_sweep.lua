@@ -144,6 +144,15 @@ local function modePass(ctx, cell, pro, opts)
     elseif not ctx.PG.realLoaded then
       ctx.fail(mode .. " craft detail", "generated data has no craft row")
     end
+    -- Targets (AHL-177): the keep-N table the bar's Targets (n) button opens over the Crafts list
+    dp.targetsOpen = true
+    dp:Refresh()
+    ctx.tick(1)
+    if not dp.targets.frame:IsVisible() then ctx.fail(mode .. " targets", "the Targets table did not open") end
+    state("targets")
+    dp.targetsOpen = nil
+    dp:Refresh()
+    ctx.tick(1)
   end
 
   if not pro then
