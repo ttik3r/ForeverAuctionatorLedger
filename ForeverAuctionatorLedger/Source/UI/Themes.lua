@@ -17,8 +17,9 @@
 --   kpiAccent  coloured bar on the left of KPI tiles
 --   shadow   dark text shadow on headings
 --   rowSel   "gradient" | "flat" selected-row fill
---   Optional tokens (fall back to the main panel / border / text / blue / clear): side + sideBorder (list panels, role
---   "side"), head (section headings), accent (sub-headings), zebra (fill on every other list row).
+--   Optional tokens (fall back to the main panel / border / text / blue / clear / goblin green): side + sideBorder
+--   (list panels, role "side"), head (section headings), accent (sub-headings), zebra (fill on every other list row),
+--   ring (the Goblinomics switch's lit ring where it is drawn as a line; the portrait medallion keeps its green art).
 --   panel.kind "thin": 1 px dark line plus a faint lighter inner line (panel.light).
 --   iconQuality  item icons get a quality-coloured border
 --   chrome   standalone window: portrait medallion, title plaque; flat = the template's border
@@ -114,7 +115,7 @@ T.terminal = {
     btnBg = hex("1f2029"), btnSelBg = hex(CYAN, 0.22), btnFg = hex("b6b9c8"), btnSelFg = { 1, 1, 1 },
     btnLight = hex("30323f"), btnDark = hex("30323f"), navBg = hex("14141a"), badgeBg = { 0, 0, 0, 0 },
     field = hex("0e0e13"), fieldEdge = hex("2d2f3c"),
-    side = hex("1a1a23"), sideBorder = hex("2a2b37"), head = hex("f2f3f7"), accent = hex(CYAN),
+    side = hex("1a1a23"), sideBorder = hex("2a2b37"), head = hex("f2f3f7"), accent = hex(CYAN), ring = hex(CYAN),
   },
   panel = { kind = "flat", w = 1 },
   tex = {},

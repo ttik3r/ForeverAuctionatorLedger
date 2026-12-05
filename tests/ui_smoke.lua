@@ -1777,7 +1777,7 @@ end
 -- the frame's ring art and covering it, elsewhere a visible ring segment in goblin green. The frame's own art is never
 -- tinted, on or off: its ring piece (NineSlice TopLeftCorner) also holds the top and left border (AHL-190).
 local function ringLit(sw)
-  local green = A.UI.Skin.GOBLIN_GREEN
+  local green = A.UI.Skin.C.ring
   if sw.portrait then
     local ns = sw:GetParent().NineSlice
     local art = ns and ns.TopLeftCorner
@@ -4520,6 +4520,11 @@ do
         end
         check(view.gob:GetChecked() == pro, "nav switch state " .. where)
         check(not view.gob.tex:IsDesaturated() and ringLit(view.gob) == pro, "goblin ring " .. where .. ": lit only while Goblinomics is on, the goblin always in colour")
+        if skin == "terminal" then
+          local C = Sk.C
+          check(C.ring[1] == C.gold[1] and C.ring[2] == C.gold[2] and C.ring[3] == C.gold[3],
+            "terminal: the lit goblin ring is the cyan of the selected tab's underline, not goblin green")
+        end
       end
     end
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24)
