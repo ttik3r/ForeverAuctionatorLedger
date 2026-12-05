@@ -95,6 +95,13 @@ const mockups = [
     done: true,
     chosen: 'B1 (spellbook-style icon tabs down the right edge, Open Ledger kept), 2026-12-04, AHL-154. Bags also shows in Ledger mode.',
   },
+  {
+    slug: 'mail-helper',
+    created: '2026-12-05',
+    title: 'Mailbox helper — send Auction / Disenchant bag items to alts',
+    desc: 'Reads the bag addon\'s categories (Baganator and BetterBags categories, Bagnon rules; with no bag addon the sell verdict decides) and offers to mail Auction items to the AH alt and Disenchant items to the enchanter. A a helper panel beside Send Mail, B a send bar under it, C an offer popup on clicking a bag item, plus the routes settings.',
+    tags: ['mail', 'bags', 'for approval'],
+  },
 ];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 document.getElementById('cards').innerHTML = mockups.map(m => `
