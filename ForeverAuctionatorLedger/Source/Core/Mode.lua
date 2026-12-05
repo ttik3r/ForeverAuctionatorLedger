@@ -21,7 +21,7 @@ end
 -- fn(pro) runs after every change, synchronously, in subscription order.
 function Mode.Subscribe(fn) subscribers[#subscribers + 1] = fn end
 
--- Tell the subscribers the mode may have changed without Mode.Set (Reset settings, a restore or an import
+-- Tell the subscribers the mode may have changed without Mode.Set (Reset everything I made, a restore or an import
 -- replaced the settings table).
 function Mode.Notify()
   local pro = Mode.Pro()
