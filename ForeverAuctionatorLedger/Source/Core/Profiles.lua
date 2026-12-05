@@ -95,7 +95,7 @@ local function fill(s, src)
   A.DB.MigrateSettings(s)
 end
 
--- The UI follows the refilled settings, as after a reset.
+-- The UI follows the refilled settings, as after a reset (Settings.ResetNow).
 local function reapply()
   if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
   else A.Mode.Notify(); A.Modules.Notify() end

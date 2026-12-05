@@ -226,7 +226,8 @@ end
 -- "Reset everything I made" clears them too. A new store in settings is one more line here: the resets, both
 -- dialogs and the tests read this list. Ignored characters are here: a list you build character by character, and
 -- clearing it changes every total, which a fresh look should not. Tags, the snipe list and craft stock targets live
--- outside settings (shared by every profile), so neither reset touches them.
+-- outside settings (shared by every profile), so neither reset touches them. setupDone goes with them: setup asks
+-- for the mode and what you made, so clearing those runs it again (gone: the line when it is cleared).
 SE.MADE = {
   { key = "watchGroups", label = "Watch groups and their items" },
   { key = "goldGoal", label = "Gold goal" },
@@ -234,10 +235,8 @@ SE.MADE = {
   { key = "phaseMarkers", label = "Phase markers" },
   { key = "ignoredChars", label = "Ignored characters" },
   { key = "goblinomics", label = "Goblinomics mode" },
+  { key = "setupDone", label = "First-time setup done", gone = "First-time setup runs again" },
 }
-
--- Kept by both resets: the profile's first-run flag, so a reset never reopens setup.
-SE.RESET_KEEP = { setupDone = true }
 
 -- What both resets keep that is not a setting, for the dialogs' Kept column.
 SE.RESET_ALWAYS = { "Profiles", "Records, price history, tags, the snipe list and craft stock targets" }
@@ -264,12 +263,13 @@ end
 
 -- Whether a reset keeps key k (everything: "Reset everything I made").
 function SE.ResetKeeps(k, everything)
-  return SE.KEEP[k] or SE.RESET_KEEP[k] or (not everything and made(k) ~= nil) or false
+  return SE.KEEP[k] or (not everything and made(k) ~= nil) or false
 end
 
-function SE.ResetLine(k)
+-- The dialog line for key k, as that reset lists it.
+function SE.ResetLine(k, everything)
   local m = made(k)
-  if m then return m.label end
+  if m then return everything and m.gone or m.label end
   local where = SE.WHERE[k]
   local section = where and where[1] or (k == "quietV1" and "chat") -- the quiet-chat flag only sets debug
   if section then
@@ -297,7 +297,7 @@ function SE.ResetLines(everything)
   table.sort(clear, function(a, b) return (rank[a] or 0) < (rank[b] or 0) end)
   local gone, keep = {}, {}
   for _, m in ipairs(SE.MADE) do
-    if SE.ResetKeeps(m.key, everything) then keep[#keep + 1] = m.label else gone[#gone + 1] = m.label end
+    if SE.ResetKeeps(m.key, everything) then keep[#keep + 1] = m.label else gone[#gone + 1] = m.gone or m.label end
   end
   for _, line in ipairs(SE.RESET_ALWAYS) do keep[#keep + 1] = line end
   return { clear = clear, made = gone, keep = keep }
@@ -313,14 +313,15 @@ function SE.Reset(s, everything)
   return s
 end
 
--- The Danger block's resets: a safety copy first, then the reset, applied live. Returns whether a copy was made
--- (a save without records gets none).
+-- The Danger block's resets: a safety copy first, then the reset, applied live; "Reset everything I made" cleared
+-- setupDone, so setup opens. Returns whether a copy was made (a save without records gets none).
 function SE.ResetNow(everything)
   local copied = A.DB.Safety(everything and "before reset everything" or "before reset settings")
   SE.Reset(A.DB.Get().settings, everything)
   if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
   else A.Mode.Notify(); A.Modules.Notify() end
   A.Data.Changed()
+  if everything then A.Profiles.CheckSetup() end
   return copied
 end
 
