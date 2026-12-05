@@ -32,6 +32,22 @@ return function(A, eq, fresh, NOW)
     for _, l in ipairs(lines) do if l.text:find(s, 1, true) then return l.text end end
   end
 
+  -- ## Horizon: the duration you usually post; 8 h without a posting of known duration
+  reset()
+  eq(SC.Horizon({ db = db, now = NOW }), 8, "no postings: 8 h")
+  local imp = post(700, "Imported Leaf", NOW - DAY, { state = "imported", remaining = 0, src = "journalator" })
+  imp.duration = nil
+  A.Data.Changed()
+  eq(SC.Horizon({ db = db, now = NOW }), 8, "only imported postings (no duration): 8 h")
+  post(700, "Imported Leaf", NOW - 2 * DAY, { duration = 1, state = "expired" })
+  post(700, "Imported Leaf", NOW - 3 * DAY, { duration = 3, state = "expired" })
+  post(700, "Imported Leaf", NOW - 4 * DAY, { duration = 1, state = "expired" })
+  A.Data.Changed()
+  eq(SC.Horizon({ db = db, now = NOW }), 2, "the duration posted most: 2 h")
+  post(700, "Imported Leaf", NOW - 5 * DAY, { duration = 3, state = "expired" })
+  A.Data.Changed()
+  eq(SC.Horizon({ db = db, now = NOW }), 24, "a tie goes to the longer duration")
+
   -- ## Sale rate: sold / (sold + expired); a cancel is no failure
   eq(R.SaleRate(3, 1), 0.75, "3 sold, 1 expired"); eq(R.SaleRate(0, 2), 0, "only expiries")
   eq(R.SaleRate(0, 0), nil, "no sale and no expiry: unknown")

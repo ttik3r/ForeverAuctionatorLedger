@@ -31,8 +31,9 @@ SC.WINDOW_DAYS = 30
 SC.PRIOR_DAYS = 4
 SC.PRIOR_SALES = 1         -- the most sales the prior may stand for
 SC.DEFAULT_RATE = 0.25      -- units per unit-day when no item has exposure yet
-SC.DEFAULT_HOURS = 48       -- the horizon when no posting of the window has a known duration
-SC.DEFAULT_DURATION = 3     -- duration code of a posting without one (imports): 24 h
+SC.DEFAULT_DURATION = 2     -- 8 h, the usual Forever posting: the horizon without a posting of known duration in the
+                            -- window, and the end of unsold units on a posting without a duration or end (imports)
+SC.DEFAULT_HOURS = 8        -- = DEFAULT_DURATION's hours
 SC.SMALL_SAMPLE = 10
 SC.STALE_DAYS = 3
 SC.LOW_SOLD, SC.LOW_HOURS = 3, 2

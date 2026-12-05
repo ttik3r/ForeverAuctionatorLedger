@@ -95,7 +95,7 @@ return function(A, eq, fresh, NOW)
   near(d, 1, "open past its duration: capped at the duration")
 
   -- ## Imported Journalator postings: no duration, no end time, remaining 0. A sold-out one needs no end time
-  -- (exposure runs to the last sale); unsold units with no end run the default 24 h.
+  -- (exposure runs to the last sale); unsold units with no end run the default 8 h.
   local function imported(f)
     local p = post(db, f)
     p.duration, p.endT, p.remaining, p.src = nil, nil, 0, "journalator"
@@ -109,10 +109,10 @@ return function(A, eq, fresh, NOW)
   local i2 = imported({ state = "imported", qty = 3 })
   sl = { sale(db, i2, 1, i2.t + 6 * 3600) }
   s, d = exp(i2, sl)
-  eq(s, 1, "imported partly sold"); near(d, 6 / 24 + 2, "imported unsold units: the default 24 h")
+  eq(s, 1, "imported partly sold"); near(d, 6 / 24 + 2 * 8 / 24, "imported unsold units: the default 8 h")
   local i3 = imported({ state = "imported", qty = 1 })
   s, d = exp(i3, {})
-  eq(s, 0, "imported, no outcome"); near(d, 1, "imported, no outcome: the default 24 h")
+  eq(s, 0, "imported, no outcome"); near(d, 8 / 24, "imported, no outcome: the default 8 h")
   local i4 = imported({ state = "imported", qty = 1, duration = 1 })
   i4.duration = 1
   s, d = exp(i4, {})
