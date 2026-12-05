@@ -26,10 +26,6 @@ local WORTH_COLS = { { key = "gold", title = "CASH" }, { key = "mat", title = "M
 local WORTH_COLS_NARROW = { WORTH_COLS[1], WORTH_COLS[6] }
 local GAP = 6
 
-local RANGE_NAME = { session = "this session", today = "today", ["1d"] = "last 24 hours", ["7d"] = "7 days",
-  ["30d"] = "30 days", ["90d"] = "90 days", reset = "since weekly reset", all = "all time" }
-UI.RANGE_NAME = RANGE_NAME
-
 -- Tiles in one row, laid out by weight: the Ledger page's five, the Plan page's four.
 function UI.KpiRow(parent, weights, gap)
   local row = CreateFrame("Frame", nil, parent)
@@ -39,9 +35,23 @@ function UI.KpiRow(parent, weights, gap)
   return row, tiles
 end
 
--- The first four tiles of a row, shared by the Ledger page and Home: Today, This week, the range net and On the AH,
--- each with the change against the period before.
-function UI.SetMoneyTiles(tiles, db, now, range, char, extra)
+-- A tile whose label names the range ("Net · 7 days"); the label drops to the short chip ("7d") when the tile is
+-- too narrow for the full one, and follows the tile's width.
+local function rangedTile(tile, title, shortTitle)
+  local range
+  local function fit()
+    if range then UI.FitRangeHeader(tile.label, tile:GetWidth() - 20, title, range, shortTitle) end
+  end
+  function tile:SetRanged(key, value, sub, accent)
+    range = key
+    self:Set((shortTitle or title) .. " · " .. UI.ShortRangeName(key), value, sub, accent)
+    fit()
+  end
+  tile:HookScript("OnSizeChanged", fit)
+end
+
+-- The first four tiles: Today, This week, the range net and On the AH.
+local function setMoneyTiles(tiles, db, now, range, char, extra)
   local TL = DD.Tiles(db, range, char, now, extra)
   local L = Q.OpenListings(db, now, char, extra)
   local function vsPrev(ch, label)
@@ -52,7 +62,7 @@ function UI.SetMoneyTiles(tiles, db, now, range, char, extra)
   local function tone(ch) return ch.net >= 0 and "green" or "red" end
   tiles[1]:Set("Today", S.Signed(TL.today.net), vsPrev(TL.today, "yesterday"), tone(TL.today))
   tiles[2]:Set("This week", S.Signed(TL.week.net), vsPrev(TL.week, "prev week"), tone(TL.week))
-  tiles[3]:Set("Net (" .. range .. ")", S.Signed(TL.range.net),
+  tiles[3]:SetRanged(range, S.Signed(TL.range.net),
     vsPrev(TL.range, (range == "session" or range == "today" or range == "reset") and "before" or ("prev " .. range)), tone(TL.range))
   local soon = L.soon > 0 and S.Color(string.format("%d expire within 2h", L.soon), "orange")
     or S.Color("none expire within 2h", "muted")
@@ -80,6 +90,8 @@ function UI.CreateLedgerPage(parent, ctx)
   local kpiRow, tiles = UI.KpiRow(f, { 1, 1, 1, 1, 1.3 }, GAP)
   page.tiles = tiles
   local changeTile = tiles[5]
+  rangedTile(tiles[3], "NET")
+  rangedTile(changeTile, "CHANGE THIS WEEK", "CHANGE")
   -- The top change of Stats > Results; click opens it, hover lists the top changes.
   local change = CreateFrame("Button", nil, changeTile)
   change:SetAllPoints(changeTile)
@@ -89,7 +101,7 @@ function UI.CreateLedgerPage(parent, ctx)
   change:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("What to change this week", C.gold[1], C.gold[2], C.gold[3])
+    GameTooltip:SetText("What to change this week · " .. UI.RANGE_NAME[UI.Range()], C.gold[1], C.gold[2], C.gold[3])
     local weekly = false
     for i, c in ipairs(self.changes or {}) do
       GameTooltip:AddDoubleLine(i .. ". " .. UI.ResultsChangeText(c), A.Results.ImpactText(c), 1, 1, 1, 1, 1, 1)
@@ -372,14 +384,11 @@ function UI.CreateLedgerPage(parent, ctx)
 
   chartPanel.total = S.Text(chartPanel, S.FONT, "RIGHT")
   chartPanel.total:SetPoint("TOPRIGHT", chartPanel, "TOPRIGHT", -10, -7)
-  -- The title gives up its range ("- 30 days") when the panel is too narrow to show it beside the total.
-  local chartRangeName = ""
   local function textW(fs) return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0 end
   local function fitChartTitle()
     local title, total = chartPanel.title, chartPanel.total
-    title:SetText(("PROFIT CURVE  -  " .. chartRangeName):upper())
     local room = (chartPanel:GetWidth() or 0) - 19 - 8 - textW(total)
-    if textW(title) > room then title:SetText("PROFIT CURVE") end
+    UI.FitRangeHeader(title, room, "PROFIT CURVE", UI.Range(), "PROFIT")
   end
   local chart = A.Chart.Create(chartPanel, { flat = true })
   chart.frame:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 2, -26)
@@ -419,6 +428,12 @@ function UI.CreateLedgerPage(parent, ctx)
       r.name:SetPoint("RIGHT", r.val, "LEFT", -6, 0)
       wlRows[c][i] = r
     end
+  end
+  local wlColW = 0
+  local function fitMoverHeads()
+    local range = UI.Range()
+    UI.FitRangeHeader(wlCol[1].head, wlColW, "TOP WINNERS", range, "WINNERS")
+    UI.FitRangeHeader(wlCol[2].head, wlColW, "TOP LOSERS", range, "LOSERS")
   end
   -- Profession cooldowns: one row per cooldown across characters, under the losers; hidden with none
   local cdHead = S.Label(side, "Cooldowns", C.muted)
@@ -511,12 +526,8 @@ function UI.CreateLedgerPage(parent, ctx)
     wlBox:SetHeight(16 + WL_ROWS * lh)
     for c = 1, 2 do placeRows(wlRows[c], wlCol[c], 16, lh, 0) end
     fitChartTitle()
-    local colW = (rest - chartW - GAP - 20 - 12) / 2 -- "Top winners" / "Top losers" shorten to "Winners" / "Losers" when the column is narrow
-    for c = 1, 2 do
-      local head = wlCol[c].head
-      head:SetText((c == 1 and "Top winners" or "Top losers"):upper())
-      if textW(head) > colW then head:SetText((c == 1 and "Winners" or "Losers"):upper()) end
-    end
+    wlColW = (rest - chartW - GAP - 20 - 12) / 2
+    fitMoverHeads()
     -- cooldowns: as many rows as the side panel has room for below the winners and losers
     cdShown = #cdList > 0 and math.max(0, math.min(#cdList, CD_ROWS, math.floor((midH - cdTop - 16 - 4) / lh))) or 0
     cdHead:ClearAllPoints()
@@ -589,8 +600,8 @@ function UI.CreateLedgerPage(parent, ctx)
   function page:Refresh()
     local db, now = A.DB.Get(), time()
     local range, char, extra = UI.Range(), UI.state.char, ctx.Extra()
-    local rname = RANGE_NAME[range]
-    UI.SetMoneyTiles(tiles, db, now, range, char, extra)
+    local rname = UI.RANGE_NAME[range]
+    setMoneyTiles(tiles, db, now, range, char, extra)
 
     -- Waterfall for the range
     local W = DD.Waterfall(Q.Totals(db, range, char, now, extra))
@@ -601,11 +612,11 @@ function UI.CreateLedgerPage(parent, ctx)
     local top = RS.changes[1]
     change.changes = RS.changes
     if top then
-      changeTile:Set("Change this week", A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold")
+      changeTile:SetRanged(range, A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold")
     else
-      changeTile:Set("Change this week", S.Color("-", "dim"), S.Color("nothing to fix in this range", "muted"), "accent")
+      changeTile:SetRanged(range, S.Color("-", "dim"), S.Color("nothing to fix in this range", "muted"), "accent")
     end
-    self:RefreshPanels(db, now, range, char, extra, rname)
+    self:RefreshPanels(db, now, range, char, extra)
     self:RefreshCard()
 
     -- Recent activity (newest first): the most the list can hold, so a taller page needs no new query
@@ -615,16 +626,16 @@ function UI.CreateLedgerPage(parent, ctx)
     renderRecent(now)
   end
 
-  function page:RefreshPanels(db, now, range, char, extra, rname)
+  function page:RefreshPanels(db, now, range, char, extra)
     -- Profit curve
     local scoped = Q.Scoped(db, char, now, extra)
     local spec, series = A.Chart.GoldSpec(scoped, M.StartT(range, now), now)
     local cum = series[#series] and series[#series].cum or 0
     if spec.price then spec.price.lineKey = DD.Verdict(cum) end -- green when the period ended up
     chart:SetData(spec)
-    chartRangeName = rname
     chartPanel.total:SetText(#series > 0 and S.Signed(cum) or "")
     fitChartTitle()
+    fitMoverHeads()
 
     -- Net worth per character
     worthData = A.Wallet.PerChar(db, char, now)

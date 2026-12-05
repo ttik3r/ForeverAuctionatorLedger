@@ -133,6 +133,8 @@ Plan (`Source/Ledger/Plan.lua`): turns an amount of gold into a ranked list of b
 ## Time filters and wallet curve
 Global range (`settings.range`, kept between sessions): in both modes one dropdown beside Filters, labelled with the current range and as wide as the longest label, lists This session, Today, 24 hours, Since weekly reset, 7 days, 30 days, 90 days and All time. Never picked, the range is 7 days in Goblinomics and 30 days in Ledger mode. Session starts at login and survives `/reload`.
 
+The Ledger page's Net, Change this week, profit curve and movers label the time range next to their title; the waterfall names it at the start of the line. Market labels the range above its chart and trade stats and below the Trend, Net and Sold column headings. Where a range label needs less space it uses the dropdown's short form (for example, "7d" instead of "7 days"). The labels follow the active range when you pick one or switch modes.
+
 `Recorder/Gold.lua` writes the current character's money to `AHLEDGER_DB.gold[char][unixDay]` (PLAYER_MONEY, login, logout; last value of the day wins; 800 days kept). The window's title bar shows the latest value left of the cog (`Ledger/Wallet.lua`): the account total (ignored characters left out) or the character picked in Filters. Clicking it opens "Your gold" in Market's detail: that series over time with daily change bars. The Market list holds items only. A character first seen later counts with its first value before that day, so a new alt is not a jump.
 
 ## Alts and net worth

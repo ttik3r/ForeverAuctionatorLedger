@@ -44,9 +44,9 @@ end
 local COLS = {
   { key = "price", title = "Price", w = 62, prio = 1, ledger = true },
   { key = "change24", title = "24h", w = 46, prio = 5, ledger = true },
-  { key = "change", title = "Trend", w = 46, prio = 2, ledger = true, tip = "Price change over the chosen time range" },
-  { key = "sold", title = "Sold", w = 40, prio = 4 },
-  { key = "net", title = "Net", w = 62, prio = 3, tip = "Your net on it in the chosen range: sales minus the AH cut and lost deposits" },
+  { key = "change", title = "Trend", w = 46, prio = 2, ledger = true, range = true, tip = "Price change over the chosen time range" },
+  { key = "sold", title = "Sold", w = 40, prio = 4, range = true },
+  { key = "net", title = "Net", w = 62, prio = 3, range = true, tip = "Your net on it in the chosen range: sales minus the AH cut and lost deposits" },
 }
 R.COLS = COLS
 
@@ -177,6 +177,13 @@ function UI.CreateMarketResults(parent, mv)
   res.nameRight = 8
   local function arrangeCols()
     local pro = A.Mode.Pro()
+    -- The chip sits under the column name so it doesn't take width from the item names or the other columns.
+    if pro then
+      local chip = "\n" .. UI.ShortRangeName(range())
+      for _, c in ipairs(COLS) do
+        if c.range then hdr.buttons[c.key].fs:SetText(c.title:upper() .. chip) end
+      end
+    end
     local width = content:GetWidth() or 0
     if width <= 0 then width = 300 end
     local k = 1 + math.max(0, S.textOffset or 0) * 0.08
@@ -184,7 +191,11 @@ function UI.CreateMarketResults(parent, mv)
     -- A column is as wide as its cells need, and wide enough for its header text and sort arrow.
     local function colW(c)
       local w = math.ceil(c.w * k)
-      if pro then w = math.max(w, math.ceil(hdr.buttons[c.key].fs:GetStringWidth()) + 16) end
+      if pro then
+        local fs = hdr.buttons[c.key].fs
+        local natural = (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs)
+        w = math.max(w, math.ceil(natural) + 16)
+      end
       return w
     end
     for p = 1, #COLS do
@@ -325,7 +336,8 @@ function UI.CreateMarketResults(parent, mv)
     local top = toolbarH > 0 and (toolbarH + 14) or 4
     hdr:ClearAllPoints()
     hdr:SetShown(headerOn)
-    local hh = headerOn and S.Metric("headerH") or 0
+    local _, labelSize = S.Fonts.label:GetFont()
+    local hh = headerOn and (S.Metric("headerH") + labelSize + 2) or 0
     if headerOn then
       hdr:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -top)
       hdr:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -top)

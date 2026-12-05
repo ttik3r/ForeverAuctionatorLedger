@@ -60,6 +60,24 @@ end
 
 function UI.SetRange(key) UI.Settings().range = key end
 
+UI.RANGE_NAME = { session = "this session", today = "today", ["1d"] = "last 24 hours", ["7d"] = "7 days",
+  ["30d"] = "30 days", ["90d"] = "90 days", reset = "since weekly reset", all = "all time" }
+
+-- The compact chip matches the range dropdown.
+function UI.ShortRangeName(range)
+  for _, r in ipairs(A.Market.RANGES) do if r.key == range then return r.label end end
+end
+
+-- Keep the range even when the full heading doesn't fit.
+function UI.FitRangeHeader(fs, room, title, range, shortTitle)
+  local width = fs.GetUnboundedStringWidth or fs.GetStringWidth
+  fs:SetText(title .. " · " .. UI.RANGE_NAME[range])
+  if width(fs) <= room then return end
+  local chip = " · " .. UI.ShortRangeName(range)
+  fs:SetText(title .. chip)
+  if shortTitle and width(fs) > room then fs:SetText(shortTitle .. chip) end
+end
+
 -- The Query filter every page uses: the current realm (Forever's ruleset) and the auction house picked in Filters
 -- (UI.state.ah: "Alliance" or "Horde" = that faction's AH, "blackwater" = the neutral one, nil = all).
 function UI.Extra()

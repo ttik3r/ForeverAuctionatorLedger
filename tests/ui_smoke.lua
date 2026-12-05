@@ -143,11 +143,45 @@ end
 check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
 local lp = view.pages.ledger
 local t = visibleTexts()
-for _, label in ipairs({ "TODAY", "THIS WEEK", "NET (30D)", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "SINCE LAST LOGIN",
+for _, label in ipairs({ "TODAY", "THIS WEEK", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "SINCE LAST LOGIN",
   "TOP WINNERS", "TOP LOSERS", "NET WORTH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
 check(not visibleButton("v Details") and not visibleButton("^ Details"), "ledger still has a Details toggle")
+do -- AHL-167: every range-dependent header names the range; the chip follows the mode default, the dropdown and the size
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetWidth(), win:GetHeight()
+  local saved = A.UI.Settings().range
+  local function chips(where, longName, short)
+    local tx = visibleTexts()
+    local function has(head)
+      return tx:find(head .. " · " .. longName, 1, true) or tx:find(head .. " · " .. short, 1, true)
+    end
+    check(has("NET"), where .. ": the Net tile does not name the range")
+    check(has("CHANGE THIS WEEK") or has("CHANGE"), where .. ": the Change tile does not name the range")
+    check(has("PROFIT CURVE") or has("PROFIT"), where .. ": the Profit curve does not name the range")
+    check(has("TOP WINNERS") or has("WINNERS"), where .. ": winners does not name the range")
+    check(has("TOP LOSERS") or has("LOSERS"), where .. ": losers does not name the range")
+  end
+  A.UI.Settings().range = nil; view:Refresh(); tickSeconds(0.3)
+  chips("Ledger default", "30 days", "30d")
+  A.Mode.Set(true); tickSeconds(0.3)
+  chips("Goblinomics default", "7 days", "7d")
+  A.Mode.Set(false); tickSeconds(0.3)
+  click(menuEntry(openMenu(view.rangeDrop, "Ledger range menu"), "90 days"), "Ledger range 90 days")
+  tickSeconds(0.3); chips("Ledger picked range", "90 days", "90d")
+  win:SetSize(840, 498); Sk.ApplyTextSize(4)
+  for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+    Sk.SetTheme(skin); tickSeconds(0.3)
+    chips(skin .. " minimum Ledger window", "90 days", "90d")
+    for _, i in ipairs({ 3, 5 }) do
+      local tile = lp.tiles[i]
+      check(tile.label:GetStringWidth() <= tile:GetWidth() - 20 + 0.5, skin .. ": Ledger tile label is cut off")
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
+  A.UI.Settings().range = saved; A.Mode.Set(false); A.Data.Changed(); tickSeconds(0.3)
+end
 check(not t:find("Open your bags to record net worth", 1, true), "ledger net worth box should list characters when data exists")
 do -- net worth columns: cash, the four categories ("?" until a character has a breakdown) and the total, per character and summed
   local tx = visibleTexts()
@@ -510,6 +544,42 @@ if itemRow then
   check(mv.sel == key, "item row click did not select " .. tostring(key) .. " (sel=" .. tostring(mv.sel) .. ")")
   tickSeconds(0.5); checkNoErrors("select item")
   PG.mouseMove(itemRow:GetCenter())
+end
+if itemRow then -- AHL-167: the Market trend, summary and footer identify the same period as the dropdown.
+  local Sk, key = A.UI.Skin, mv.sel
+  local w0, h0 = win:GetSize()
+  local saved = A.UI.Settings().range
+  local function chips(where, short, pro)
+    local tx = visibleTexts()
+    check(tx:find("NET PROFIT · " .. short, 1, true) or tx:find("NET · " .. short, 1, true)
+      or tx:find("NET PROFIT · " .. short:gsub("d$", " days"), 1, true), where .. ": Net profit does not name the range")
+    local _, rangeLines = tx:gsub(short .. ":", "")
+    check(rangeLines >= 2, where .. ": item trend or range summary does not name the range")
+    if pro then
+      for _, key in ipairs({ "change", "net", "sold" }) do
+        local b = mv.results.header.buttons[key]
+        if key ~= "sold" or visible(b) then
+          check(visible(b) and b.fs:GetText():sub(-#short - 1) == "\n" .. short,
+            where .. ": Market column " .. key .. " does not show the range")
+          check(b.fs:GetStringWidth() <= b:GetWidth() - 14 + 0.5 and b.fs:GetStringHeight() <= b:GetHeight(),
+            where .. ": Market column " .. key .. " header is cut off")
+        end
+      end
+    end
+  end
+  A.UI.Settings().range = nil; view:Refresh(); tickSeconds(0.3)
+  chips("Ledger Market default", "30d", false)
+  A.Mode.Set(true); tickSeconds(0.3); goTo("Market", "market"); tickSeconds(0.3)
+  chips("Goblinomics Market default", "7d", true)
+  click(menuEntry(openMenu(view.rangeDrop, "Market range menu"), "90 days"), "Market range 90 days"); tickSeconds(0.3)
+  win:SetSize(840, 498); Sk.ApplyTextSize(4)
+  for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+    Sk.SetTheme(skin); tickSeconds(0.3)
+    chips(skin .. " minimum Market window", "90d", true)
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
+  A.UI.Settings().range = saved; A.Mode.Set(false); tickSeconds(0.3); goTo("Market", "market"); mv:Select(key)
+  tickSeconds(0.3)
 end
 click(visibleButton("Line"), "Line button")
 check(visibleButton("Candles"), "mode did not switch to Candles")
