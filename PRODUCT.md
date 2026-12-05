@@ -32,7 +32,8 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 
 ## Capabilities and Constraints
 
-- Interface 16001 (WoW: Forever). Auctionator is required and is the only price source; call it only through `Auctionator.API.v1`. Never copy Auctionator code.
+- Interface 16001 (WoW: Forever). Auctionator is required and is the only price source. Never copy Auctionator code.
+- Auctionator is reached only from `Source/Integration/`: no other file names its global (`Auctionator`, `AuctionatorTabs_Selling`, ...) or its saved variables (`AUCTIONATOR_POSTING_HISTORY`), `Auctionator.API.v1` included. Prefer `Auctionator.API.v1`. An internal (its price database, event bus, tooltip hook, formatters, Selling tab, posting history) is allowed only there, behind a wrapper that is `pcall`-guarded and has a fallback when the internal is missing: no data, `nil`, `false`, our own formatter, or a one-line reason for the player. `tests/integration_rule.lua` scans `Source/` for the rule and stubs each internal away.
 - One purchase per hardware event: no auto-buy, no unattended scan. No posting, cancel, mail or vendor automation.
 - Store the AH cut and deposit from game data, never hardcoded percentages.
 - Looks like Classic WoW and Auctionator: Blizzard frame outside, the addon's own skin inside. Skins are live (Stone, Classic, Terminal).

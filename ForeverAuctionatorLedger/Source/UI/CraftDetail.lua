@@ -1,5 +1,6 @@
 -- Craft cost/profit detail (AHL-89): opens over the Crafts list in Goldmaking when you click a craft row.
--- Shows what Crafting.Breakdown computed for that recipe: a Materials -> Sells for -> AH cut -> Profit line,
+-- Shows what Crafting.Breakdown computed for that recipe: a Price -> AH cut -> Sells for (after the cut) ->
+-- Materials -> Profit line,
 -- the reagent table (material, price source, units on hand, quantity, unit price, line cost) and, when a
 -- reagent has no price, a notice instead of a profit. Nothing here computes a price: the numbers are the
 -- Breakdown's, so they equal the Crafts list row of the same recipe.
@@ -40,8 +41,9 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   d.market = S.FitWidth(S.Button(f, "Open in Market", 110, 24, function() if d.row then onMarket(d.row.itemID) end end), 110)
   d.title = S.Text(f, S.FONT_TITLE, "LEFT", C.head)
 
-  -- The four tiles with arrows between them.
-  local TILES = { "cost", "sell", "cut", "profit" }
+  -- The five tiles with arrows between them, in reading order.
+  local TILES = { "price", "cut", "sell", "cost", "profit" }
+  d.order = TILES
   d.tiles, d.arrows = {}, {}
   for i, key in ipairs(TILES) do
     local t = S.Panel(f, { role = "side" })
@@ -144,8 +146,9 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
       valueH = math.max(valueH, math.ceil(t.value:GetStringHeight() or 0))
     end
     local tileH = labelH + valueH + 14
-    local tw = math.floor((inner - 3 * ARROW) / 4)
-    for i, key in ipairs({ "cost", "sell", "cut", "profit" }) do
+    local n = #self.order
+    local tw = math.floor((inner - (n - 1) * ARROW) / n)
+    for i, key in ipairs(self.order) do
       local t = self.tiles[key]
       t:ClearAllPoints()
       t:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + (i - 1) * (tw + ARROW), -y)
@@ -220,12 +223,14 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     local bits = { (rec.p and (rec.p .. ", ") or "") .. #rec.r .. (#rec.r == 1 and " material" or " materials") .. ", makes " .. made .. " per craft" }
     if rowData.canCraft and rowData.canCraft > 0 then bits[#bits + 1] = rowData.canCraft .. " craftable from what you hold" end
     local cutPct = string.format("%.0f%%", bd.cutRatio * 100)
-    self.tiles.cost.label:SetText(("Materials"):upper())
-    self.tiles.cost.value:SetText(money(bd.cost))
-    self.tiles.sell.label:SetText(("Sells for"):upper())
-    self.tiles.sell.value:SetText(money(bd.gross and math.floor(bd.gross)))
+    self.tiles.price.label:SetText(("Price"):upper())
+    self.tiles.price.value:SetText(money(bd.gross and math.floor(bd.gross)))
     self.tiles.cut.label:SetText(("AH cut " .. cutPct):upper())
     self.tiles.cut.value:SetText(bd.cutAmt and S.Color("-" .. U.CoinsShort(bd.cutAmt), "red") or money(nil))
+    self.tiles.sell.label:SetText(("Sells for"):upper())
+    self.tiles.sell.value:SetText(money(bd.net))
+    self.tiles.cost.label:SetText(("Materials"):upper())
+    self.tiles.cost.value:SetText(money(bd.cost))
     self.tiles.profit.label:SetText((bd.margin and ("Profit (" .. string.format("%+.0f%%", bd.margin * 100) .. ")") or "Profit"):upper())
     self.tiles.profit.value:SetText(bd.profit and S.Signed(bd.profit) or S.Color("unknown", "dim"))
 

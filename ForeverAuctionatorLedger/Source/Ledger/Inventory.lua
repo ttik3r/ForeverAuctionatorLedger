@@ -2,9 +2,9 @@
 -- Saved data stays small: counts by itemID only.
 --   AHLEDGER_DB.inv[char]   = { bags = {[itemID]=n}, bank = {...}, mail = {...}, free = n (free general bag
 --                             slots), t = { bags=, bank=, mail=, free= }, worth = parts of the last
---                             recorded value (see I.Value) plus t }
+--                             recorded value (see I.Value) plus t and unpriced (items without a price)
 --   AHLEDGER_DB.worth[char] = { [unixDay] = copper }  value of those holdings (and of the open
---                             auctions) at Auctionator's price when it was last computed that day
+--                             auctions) after the AH cut (Market.HeldValue) when last computed that day
 -- Owned auctions are not stored: they come from the open postings the ledger already keeps.
 local A = AHLedger
 local I = {}
