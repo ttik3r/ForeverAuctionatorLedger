@@ -572,8 +572,9 @@ end
 -- { t, reason, counts, data }: at most two copies, each replaced by the next of its kind.
 -- prev is the state loaded at login. An unchanged login keeps the existing copy.
 -- safety is taken before Reset, EraseRecords, an import, a restore or a schema migration;
--- the migration copy is dropped at the next clean login. Backups hold the record lists and settings,
+-- the migration copy stays 7 days (keepUntil), then a login drops it. Backups hold the record lists and settings,
 -- not price candles, inventory, gold or recipe caches. Each adds about the size of the records.
+local MIGRATION_KEEP = 7 * 86400 -- how long the before-migration copy stays (seconds)
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
   "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "craftStock", "loot", "sessions",
   "crafts", "destroys", "ahVisits", "version" }
@@ -774,12 +775,16 @@ function DB.Init()
   if counts.total > 0 then -- the loaded state is the last session's end state: it becomes the rotating backup
     AHLEDGER_BAK = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
     local bak = AHLEDGER_BAK
-    -- a clean login (sane data, nothing to migrate) ends the life of the migration copy
     bak.prev = snapshot(AHLEDGER_DB, "login", counts, from >= VERSION and bak.prev or nil)
-    if from < VERSION then -- the same state as prev: both entries share its data, which nothing writes to
-      bak.safety = { t = time(), reason = "before migration", counts = counts, data = bak.prev.data }
-    elseif type(bak.safety) == "table" and bak.safety.reason == "before migration" and not DB.notice then
-      bak.safety = nil
+    local now = time()
+    if from < VERSION then
+      -- The pre-upgrade state lives in the safety slot for MIGRATION_KEEP. It shares data tables with prev, but
+      -- snapshot builds a new data table for each change and nothing writes to a backup, so prev rotating at
+      -- later logins leaves this copy as it was.
+      bak.safety = { t = now, reason = "before migration", counts = counts, data = bak.prev.data,
+        keepUntil = now + MIGRATION_KEEP }
+    elseif type(bak.safety) == "table" and bak.safety.keepUntil and now >= bak.safety.keepUntil and not DB.notice then
+      bak.safety = nil -- the upgrade copy has had its week
     end
   end
   for k, v in pairs(defaults()) do
