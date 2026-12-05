@@ -37,10 +37,12 @@ function UI.PageShown(key)
   for _, p in ipairs(PAGES) do
     if p.key == key then return (not p.pro or A.Mode.Pro()) and A.Modules.PageOn(key) end
   end
-  return key == "settings"
+  return key == "settings" or key == "setup"
 end
--- Not a nav tab: opened by the cog button (UI.ToggleSettings).
+-- Not nav tabs: Settings is opened by the cog button (UI.ToggleSettings), Setup by UI.OpenSetup (UI/SetupPage.lua).
+-- While Setup shows, the nav, cog and gold readout are hidden: its own row of steps takes the nav's place.
 local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsPage" }
+local SETUP = { key = "setup", label = "Setup", make = "CreateSetupPage", full = true }
 
 -- Goblinomics' trading row, in order: Ledger, Plan, Market, Activity, then the other Goldmaking tools, then Bags and
 -- Stats (UI.GOLD_MODES: key, label). key is what view.tradeTabs is keyed by (the tool's mode key, or the page name for
@@ -79,6 +81,7 @@ function UI.CreateLedgerView(parent, opts)
   local ctx = {}
   function ctx.Extra() return UI.Extra() end
   function ctx.Go(key, arg) view:SetPage(key, arg) end
+  function ctx.Current() return view.page end
   -- A Goldmaking page chose another tool itself: the trading row follows.
   function ctx.ToolChanged() view:SyncChrome() end
   -- The Ledger page's tools card opens a Goldmaking tool (a view.tradeTabs key).
@@ -201,7 +204,7 @@ function UI.CreateLedgerView(parent, opts)
     gold.text:SetText(v and A.Util.CoinsShort(v) or "")
     local fs = gold.text
     gold:SetWidth(math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) + 2)
-    gold:SetShown(dockGear and v ~= nil and A.Modules.On("market"))
+    gold:SetShown(dockGear and v ~= nil and A.Modules.On("market") and view.page ~= "setup")
   end
 
   -- Filters: character and auction house in one menu, the sections split by a divider. Only the current realm's
@@ -360,10 +363,11 @@ function UI.CreateLedgerView(parent, opts)
   placeBody()
   local built = { unpack(PAGES) }
   built[#built + 1] = SETTINGS
+  built[#built + 1] = SETUP
   for _, p in ipairs(built) do
     local ok, page = pcall(UI[p.make], body, ctx)
     if ok and page then
-      page.frame:SetAllPoints(body)
+      page.frame:SetAllPoints(p.full and f or body) -- Setup covers the nav row too
       page.frame:Hide()
       view.pages[p.key] = page
     else
@@ -403,6 +407,10 @@ function UI.CreateLedgerView(parent, opts)
       elseif self.tradeTabs[self.page] then self.trade = self.page end -- Market, Activity, Stats
     end
     for k, tab in pairs(self.tradeTabs) do tab:SetSelected(k == self.trade) end
+    local setup = self.page == "setup"
+    nav:SetShown(not setup)
+    gear:SetShown(not setup)
+    if setup then gold:Hide() end
     arrangeRight(S.theme.nav == "raised")
     fitNav()
     local title = opts.onTitle and self.page and titleFor(self.page)
@@ -419,7 +427,7 @@ function UI.CreateLedgerView(parent, opts)
       key = "ledger"
       if not self.pages[key] then return end
     end
-    if key ~= "settings" then
+    if key ~= "settings" and key ~= "setup" then
       self.prev = key
       if not A.Mode.Pro() then self.accounting = key end -- where leaving Goblinomics goes back to
     end
