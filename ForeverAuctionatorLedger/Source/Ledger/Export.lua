@@ -513,7 +513,7 @@ end
 X.Estimate = estimate
 
 local RECORD_KEYS = { "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "soldNotices",
-  "seenMail", "importedKeys", "imports", "pendingPurchase" }
+  "seenMail", "seenMailOld", "importedKeys", "imports", "pendingPurchase" }
 local PART_KEYS = { candles = true, candlesBW = true, archive = true }
 for _, k in ipairs(RECORD_KEYS) do PART_KEYS[k] = true end
 

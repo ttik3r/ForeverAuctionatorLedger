@@ -95,6 +95,19 @@ return function(A, eq, fresh, NOW)
   eq(cp2.cancelFee, nil, "no money change, no fee")
   eq(A.Match.RecordFailure("cancelled", { itemName = "Leaf", qty = 1, t = NOW }).fee, nil, "fee nil when unknown")
   eq(A.Match.RecordFailure("expired", { itemName = "Bud", qty = 1, t = NOW }).fee, nil, "no fee on expiry")
+  -- AHL-162: two cancels before either fee lands each get their own fee, in order
+  local realTime = time
+  time = function() return NOW + 60 end -- the cancel above, which cost nothing, has expired
+  local ca = A.Posting.Add({ itemID = 12, link = "|Hitem:12::|h[Root]|h", qty = 1, unit = 10, duration = 1 })
+  local cb = A.Posting.Add({ itemID = 13, link = "|Hitem:13::|h[Stem]|h", qty = 1, unit = 10, duration = 1 })
+  ca.state, ca.auctionID, cb.state, cb.auctionID = "open", 901, "open", 902
+  money = 100000
+  A.Posting.OnCancel(901); A.Posting.OnCancel(902)
+  money = 99700; A.Posting.OnMoney()
+  money = 99200; A.Posting.OnMoney()
+  eq(ca.cancelFee, 300, "two cancels: first fee to the first cancel")
+  eq(cb.cancelFee, 500, "two cancels: second fee to the second cancel")
+  time = realTime
   GetMoney = nil
 
   -- ## duration check

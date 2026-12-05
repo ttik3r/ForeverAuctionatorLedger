@@ -38,24 +38,22 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("MAIL_INBOX_UPDATE")
   local db = A.DB.Get()
   eq(#db.sales, 3, "burst: every sale recorded once")
-  eq(#db.purchases, 1, "burst: won mail recorded once")
+  eq(#db.purchases, 0, "burst: won mail without its invoice is not recorded (no price 0 purchase)")
   local prov
   for _, r in ipairs(db.sales) do if r.itemName == "Opener B" then prov = r end end
   eq(prov and prov.provisional, true, "provisional sale flagged")
   eq(prov and prov.gross, 195, "provisional gross = money taken")
   eq(prov and prov.qty, 2, "provisional count from subject")
-  eq(db.purchases[1].provisional, true, "provisional purchase flagged")
-  eq(db.purchases[1].itemName, "Opener C", "provisional purchase item")
   -- idempotent
   A.Events.Dispatch("MAIL_INBOX_UPDATE"); A.Mail.Scan(); A.Mail.Scan()
-  eq(#db.sales, 3, "burst: scans add nothing"); eq(#db.purchases, 1, "burst: scans add nothing (purchases)")
+  eq(#db.sales, 3, "burst: scans add nothing"); eq(#db.purchases, 0, "burst: scans add nothing (purchases)")
   -- mark in the Activity feed
   local rows = A.Query.Activity(db, "all", nil, NOW)
   local marked = 0
   for _, r in ipairs(rows) do
     if r.provisional then marked = marked + 1; eq(A.Manual.Mark(r), " (estimated)", "mark") end
   end
-  eq(marked, 2, "provisional rows reach Activity")
+  eq(marked, 1, "provisional rows reach Activity")
 
   -- The invoice becomes readable for the same mail (take failed, mail still there): row replaced.
   inbox = { sale("Opener B", 200) }
@@ -63,10 +61,11 @@ return function(A, eq, fresh, NOW)
   eq(#db.sales, 3, "upgrade: no extra row")
   eq(prov.provisional, nil, "upgrade: flag cleared"); eq(prov.gross, 200, "upgrade: real gross"); eq(prov.cut, 5, "upgrade: cut")
   eq(prov.buyer, "Bob", "upgrade: buyer")
+  -- the won mail shows again with a readable invoice: recorded once, at the price paid
   inbox = { won("Opener C") }
   A.Mail.Scan(); A.Mail.Scan()
-  eq(#db.purchases, 1, "upgrade: purchase not duplicated")
-  eq(db.purchases[1].provisional, nil, "upgrade: purchase flag cleared"); eq(db.purchases[1].price, 700, "upgrade: purchase price")
+  eq(#db.purchases, 1, "won retry: recorded once")
+  eq(db.purchases[1].provisional, nil, "won retry: not provisional"); eq(db.purchases[1].price, 700, "won retry: price paid")
   inbox = {}
 
   -- MAIL_SHOW on a not yet loaded (empty) inbox must not turn untaken pending mail into rows.
