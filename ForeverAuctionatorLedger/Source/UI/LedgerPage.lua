@@ -90,10 +90,13 @@ function UI.CreateLedgerPage(parent, ctx)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("What to change this week", C.gold[1], C.gold[2], C.gold[3])
+    local weekly = false
     for i, c in ipairs(self.changes or {}) do
       GameTooltip:AddDoubleLine(i .. ". " .. UI.ResultsChangeText(c), A.Results.ImpactText(c), 1, 1, 1, 1, 1, 1)
       GameTooltip:AddLine(c.reason, C.muted[1], C.muted[2], C.muted[3], true)
+      weekly = weekly or c.perWeek
     end
+    if weekly then GameTooltip:AddLine("/week: gold lost per week over the last 30 days.", C.muted[1], C.muted[2], C.muted[3], true) end
     if A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Results.", C.muted[1], C.muted[2], C.muted[3], true) end
     GameTooltip:Show()
   end)

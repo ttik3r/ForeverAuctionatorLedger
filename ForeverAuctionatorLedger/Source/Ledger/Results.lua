@@ -3,10 +3,12 @@
 -- changes for the week. Pure Lua (offline tests); every number comes from your own records, prices only value
 -- held stock and feed the vendor check (Verdict.Compute).
 --   Stop posting  items with the stop-posting flag (Rate.Flags) or a lost-deposit rate of RS.HIGH_LOST_RATE or
---                 more over Rate.STOP_MIN_UNITS closed units, ranked by gold lost in the range (deposits lost +
---                 cancel fees). Action, first match wins:
+--                 more over Rate.STOP_MIN_UNITS closed units over the last 30 days (RS.STOP_RANGE, whatever the
+--                 range; the item tooltip reads the same flag, RS.StopOf), ranked by gold lost in those days
+--                 (deposits lost + cancel fees). Action, first match wins:
 --                   vendor  the vendor price >= expected AH net per unit (Verdict: market x (1 - cut) - deposit
---                           x (1 - sell-through); market = market value, else your average sell price)
+--                           x (1 - sell chance); market = market value, else your average sell price; the sell
+--                           chance is SellChance's, the row's Query.Items sellChance)
 --                   longer  24 h postings sell (sell-through >= RS.SELLS) while 2 h / 8 h ones expire (under
 --                           Rate.STOP_SELL_THROUGH), RS.MIN_UNITS resolved units each side
 --                   lower   postings at or under the market price recorded at post time (posting.mkt) sell, those
@@ -17,7 +19,8 @@
 --                 only counts the net since that visit (short = true, since = its time).
 --   Drains        deposits lost on expiries and cancels, cancel fees; aging = open flip lots and held stock
 --                 older than RS.AGE_DAYS, at cost and at market.
---   Changes       the top RS.TOP_CHANGES by gold impact: a stop-posting row's gold lost per week, or the market
+--   Changes       the top RS.TOP_CHANGES by gold impact: a stop-posting row's gold lost per week (its 30 days
+--                 scaled to 7), or the market
 --                 value (else cost) of an item's aging stock.
 local A = AHLedger
 local U, Q = A.Util, A.Query
@@ -27,7 +30,7 @@ A.Results = RS
 RS.HIGH_LOST_RATE = 0.5 -- lost-deposit rate that lists an item even without the stop flag
 RS.SELLS = 0.5          -- sell-through at or above this "sells"
 RS.MIN_UNITS = 3        -- resolved units each side of a duration or price split needs
-RS.MIN_OWN_RATE = 3     -- units sold + expired before the item's own sell-through replaces the verdict prior
+RS.STOP_RANGE = "30d"   -- the stop-posting flag's window (Results and the item tooltip)
 RS.AGE_DAYS = 14        -- held stock older than this is aging
 RS.AGE_BUCKETS = { { days = 14, label = "14-30 days" }, { days = 30, label = "30-60 days" }, { days = 60, label = "60+ days" } }
 RS.TOP_EARNERS = 8
@@ -72,7 +75,7 @@ end
 local function split() return { sold = 0, failed = 0 } end
 local function finish(s)
   s.resolved = s.sold + s.failed
-  s.sellThrough = s.resolved > 0 and s.sold / s.resolved or nil
+  s.sellThrough = A.Rate.SaleRate(s.sold, s.failed)
   return s
 end
 
@@ -162,10 +165,9 @@ end
 function RS.Action(inp)
   local it, e = inp.it, inp.e
   local market = num(inp.market) or it.avgPrice
-  local samples = (it.soldQty or 0) + (it.expiredQty or 0)
   local V = A.Verdict.Compute({ market = market, vendor = num(inp.vendor),
-    deposit = e.depQty > 0 and e.depSum / e.depQty or nil,
-    chance = samples >= RS.MIN_OWN_RATE and it.sellThrough or nil, cut = U.Cut(it.ah) })
+    deposit = e.depQty > 0 and e.depSum / e.depQty or nil, chance = it.sellChance,
+    confidence = it.exposure.confidence, hours = it.exposure.horizon, cut = U.Cut(it.ah) })
   if V and V.best == "vendor" and V.options.ah then
     return "vendor", string.format("Vendor %s beats %s expected on the AH after the cut and %s deposit risk",
       U.CoinsShort(V.net), U.CoinsShort(V.options.ah.net), pct(1 - V.chance)), V
@@ -178,7 +180,7 @@ function RS.Action(inp)
     return "lower", string.format("Sold %s when posted at or under market, %s above it", pct(e.under.sellThrough),
       pct(e.above.sellThrough)), V
   end
-  local why = it.stop or (it.lostDepositRate and (pct(it.lostDepositRate) .. " of deposits lost")) or "losing deposits"
+  local why = RS.StopReason(it)
   return "stop", (why:gsub("^%l", string.upper)) .. "; no duration or price level sold it better", V
 end
 
@@ -365,17 +367,45 @@ end
 -- ## Everything ---------------------------------------------------------------------------------------------
 
 -- True when a Query.Items row belongs on Stop posting: the stop-posting flag (Rate.Flags) or a lost-deposit rate of
--- RS.HIGH_LOST_RATE or more over Rate.STOP_MIN_UNITS closed units. Also the Plan's stop list (Ledger/Plan.lua).
+-- RS.HIGH_LOST_RATE or more over Rate.STOP_MIN_UNITS closed units.
 function RS.IsStop(it)
   if it.stop then return true end
   local closed = (it.soldQty or 0) + (it.expiredQty or 0)
   return it.lostDepositRate ~= nil and it.lostDepositRate >= RS.HIGH_LOST_RATE and closed >= A.Rate.STOP_MIN_UNITS
 end
 
+-- Why a Query.Items row is on Stop posting: its stop-posting flag, else its lost-deposit rate.
+function RS.StopReason(it)
+  return it.stop or (it.lostDepositRate and (pct(it.lostDepositRate) .. " of deposits lost")) or "losing deposits"
+end
+
+-- The stop-posting list over RS.STOP_RANGE, every character not ignored: { byID = { [itemID] = reason },
+-- byName = { [name] = reason } (items with no id) }, reasons as RS.StopReason. Cached per data version and hour
+-- like RS.Cached; shared, read-only. The Plan's stop list.
+function RS.StopList(db, now)
+  return A.Data.Memo(db, "rs|stop|" .. math.floor(now / 3600), function()
+    local byID, byName = {}, {}
+    for _, it in ipairs(Q.Items(db, RS.STOP_RANGE, nil, now, nil)) do
+      if RS.IsStop(it) then
+        if it.itemID then byID[it.itemID] = RS.StopReason(it) elseif it.itemName then byName[it.itemName] = RS.StopReason(it) end
+      end
+    end
+    return { byID = byID, byName = byName }
+  end)
+end
+
+-- The stop-posting reason of item = { itemID, name } (RS.StopList), or nil when not on the list. The item
+-- tooltip's flag and Stats > By item's.
+function RS.StopOf(db, item, now)
+  local m = RS.StopList(db, now)
+  if item.itemID then return m.byID[item.itemID] end
+  return item.name and m.byName[item.name] or nil
+end
+
 -- db, range, char, now, extra as for Query.Filter. opts: { valueOf(itemID), vendorOf(itemID, link),
 -- classOf(itemID) -> classID, className(classID), priceFn, nameOf } (defaults: Market.ValueOf,
 -- History.VendorPrice, StatsMore.ClassOf / ClassName, Sessions.DefaultPrice, the client's item name).
--- Returns { days, stop = { rows, lost }, earners = { items, classes, net, ah = RS.AHTime, hourNet, perHour,
+-- Returns { days, stop = { rows, lost, days (the RS.STOP_RANGE days) }, earners = { items, classes, net, ah = RS.AHTime, hourNet, perHour,
 -- since }, drains = { expired, cancelled, fees, total, aging = RS.Aging }, changes }.
 function RS.Compute(db, range, char, now, extra, opts)
   opts = opts or {}
@@ -403,17 +433,26 @@ function RS.Compute(db, range, char, now, extra, opts)
   local by = extras(view, sales, fails, posts)
   local items = Q.Items(db, range, char, now, extra)
 
-  -- Stop posting, ranked by gold lost.
-  local stop = { rows = {}, lost = 0 }
-  for _, it in ipairs(items) do
+  -- Stop posting over RS.STOP_RANGE, ranked by gold lost.
+  local stopStart = Q.StartOf(RS.STOP_RANGE, now)
+  local sby, sitems = by, items
+  if range ~= RS.STOP_RANGE then
+    local sview = A.Archive.View(db, stopStart)
+    sby = extras(sview, Q.Filter(sview.sales, RS.STOP_RANGE, char, now, extra),
+      Q.Filter(sview.failures, RS.STOP_RANGE, char, now, extra),
+      Q.Filter(Q.PostingList(sview, stopStart), RS.STOP_RANGE, char, now, extra))
+    sitems = Q.Items(db, RS.STOP_RANGE, char, now, extra)
+  end
+  local stop = { rows = {}, lost = 0, days = math.max(1, (now - stopStart) / DAY) }
+  for _, it in ipairs(sitems) do
     if RS.IsStop(it) then
-      local e = extrasOf(by, it)
+      local e = extrasOf(sby, it)
       local lost = (it.depositLost or 0) + e.fees
       local action, reason, V = RS.Action({ it = it, e = e, market = valueOf(it.itemID), vendor = vendorOf(it.itemID, it.link) })
       local row = { itemID = it.itemID, itemName = it.itemName, link = it.link, lost = lost, depositLost = it.depositLost or 0,
         fees = e.fees, sellThrough = it.sellThrough, lostDepositRate = it.lostDepositRate, flag = it.stop,
         soldQty = it.soldQty, expiredQty = it.expiredQty, cancelledQty = it.cancelledQty, net = it.net,
-        action = action, label = RS.ACTIONS[action].label, reason = reason, weekly = round(lost / R.days * 7),
+        action = action, label = RS.ACTIONS[action].label, reason = reason, weekly = round(lost / stop.days * 7),
         short = e.short, long = e.long, under = e.under, above = e.above, verdict = V }
       stop.rows[#stop.rows + 1] = row
       stop.lost = stop.lost + lost

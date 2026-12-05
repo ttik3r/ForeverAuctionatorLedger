@@ -16,16 +16,16 @@ Rules:
 |---|---|
 | `GetVersion()` | `1` |
 | `GetItemStats(item, period)` | table or `nil` (see below) |
-| `GetSaleRate(item, period)` | units sold / (sold + expired + cancelled), 0..1, or `nil` |
+| `GetSaleRate(item, period)` | units sold / (sold + expired), 0..1 (a cancel is no failure), or `nil` |
 | `GetLastSold(item)` | `unitPrice, time` of the last sale, or `nil` |
 | `GetLastBought(item)` | `unitPrice, time` of the last purchase, or `nil` |
 | `GetCostBasis(item)` | `copperPerUnit, source` where source is `"override"`, `"purchases"` or `"mastercraft"`, or `nil` |
 | `GetProfitPerUnit(item, period)` | `copper, percentOfCost`: average sell price minus AH cut per unit minus cost basis, or `nil` when cost or sales are unknown |
-| `GetPostHint(item)` | `{ price, low, high, n, hours, posted = { n, price, low, high }, atOrBelow = { rate, units }, above = { rate, units } }` from the last 90 days: median unit sell price of the last 15 sales, the range, median hours from posting to sale, and the sold share of postings at or below / above that price; `posted` is the unit-price history of your postings, imported Auctionator posts included (they have no outcome, so they never enter the rates); `nil` without sales |
+| `GetPostHint(item)` | `{ price, low, high, n, hours, posted = { n, price, low, high }, atOrBelow = { rate, units }, above = { rate, units }, chance, horizon, confidence }` from the last 90 days: median unit sell price of the last 15 sales, the range, median hours from posting to sale, and the sale rate (sold / (sold + expired)) of postings at or below / above that price; `chance` is the item's sell chance within `horizon` hours (24), the one the tooltip shows; `posted` is the unit-price history of your postings, imported Auctionator posts included (they have no outcome, so they never enter the rates); `nil` without sales |
 | `GetMarketValue(item)` | `copper, { source, days, volatility, volume }`: median of the daily closes of the last 14 days (own price candles, else Auctionator's daily low); `source` is `"median"`, or `"current"` / `"thin"` when there are fewer than 3 days of data (Auctionator's current price, then what exists); `volatility` is the median absolute deviation as a percent of the value, `volume` the median listed quantity per day (each `nil` when unknown); `nil` without any price |
 | `GetTotals(period)` | `{ gross, cut, depositPaid, depositLost, spent, net, soldQty, saleRate }` for the account |
 
-`GetItemStats` fields (each `nil` when unknown): `soldQty`, `gross`, `cut`, `avgSell`, `minSell`, `maxSell`, `expired`, `cancelled`, `depositLost`, `saleRate`, `boughtQty`, `spent`, `avgBuy`, `lastSoldT`, `lastSoldUnit`, `lastBoughtT`, `lastBoughtUnit`, `cost`, `costSource`, `profitPerUnit`, `profitPct`.
+`GetItemStats` fields (each `nil` when unknown): `soldQty`, `gross`, `cut`, `avgSell`, `minSell`, `maxSell`, `expired`, `cancelled`, `depositLost`, `saleRate`, `boughtQty`, `spent`, `avgBuy`, `lastSoldT`, `lastSoldUnit`, `lastBoughtT`, `lastBoughtUnit`, `cost`, `costSource`, `profitPerUnit`, `profitPct`, `sellChance` (0..1 within 24 h), `confidence`, `sellThrough`, `lostDepositRate`, `stopPosting` (reason text over the last 30 days). `saleRate` and `sellThrough` are units sold / (sold + expired).
 
 Cost basis, first match wins: the user's manual override, the weighted average of recorded purchases (all time), Mastercraft's recorded cost. `net` in `GetTotals` is the real AH cash flow: gross + deposits refunded - cut - deposits paid - purchases.
 

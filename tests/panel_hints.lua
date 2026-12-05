@@ -22,12 +22,14 @@ return function(A, eq, fresh, NOW)
   end
   local function reset() fresh(); db = A.DB.Get(); char = A.Util.Char(); A.ItemStats.Invalidate() end
 
-  -- ## No sales: no hint
+  -- ## The post price hint (ItemStats.Hint, the tooltip's too): no sales, no hint
+  local IS, SC = A.ItemStats, A.SellChance
   reset()
-  eq(PH.Hint(db, { itemID = 5 }, NOW, 100), nil, "no sales no hint")
+  eq(IS.Hint(db, { itemID = 5 }, NOW), nil, "no sales no hint")
   eq(#PH.Undercuts(db, char, NOW, function() return 1 end), 0, "no auctions no rows")
 
-  -- ## Exposure model: 4 sales (each after 12 h), one expiry (24 h), one cancel after 6 h (exposure, no failure)
+  -- ## Its sell chance is SellChance's: 4 sales (each after 12 h), one expiry (24 h), one cancel after 6 h
+  -- (exposure, no failure)
   reset()
   for i = 1, 4 do
     local p = post(7, NOW - (10 - i) * DAY, 1, 1000 + i * 10)
@@ -36,25 +38,25 @@ return function(A, eq, fresh, NOW)
   local pe = post(7, NOW - 5 * DAY, 1, 2000); fail(pe, pe.t + 24 * HOUR, "expired")
   local pc = post(7, NOW - 4 * DAY, 1, 2000); fail(pc, pc.t + 6 * HOUR, "cancelled")
   A.Data.Changed(); A.ItemStats.Invalidate()
-  local h = PH.Hint(db, { itemID = 7 }, NOW, 1000)
+  local h = IS.Hint(db, { itemID = 7 }, NOW)
+  local c = SC.Chance(7, { db = db, now = NOW })
   eq(h ~= nil, true, "hint exists")
-  eq(h.sold, 4, "sold units")
-  near(h.days, 4 * 0.5 + 1 + 0.25, "unit-days listed")
-  near(h.rate, (4 + 4 * (4 / 6)) / (3.25 + 4), "rate shrunk to the all-item prior (4 sold in 6 unit-days)")
-  near(h.chance, 1 - ((3.25 + 4) / (3.25 + 4 + 1)) ^ 4.5, "sell chance within 24 h")
-  near(h.ratio, h.price / 1000, "ratio to market")
-  eq(h.conf, "stale", "last sale 6 days ago is stale")
+  eq(h.sold, 4, "sold units"); near(h.listedHours, 4 * 12 + 24 + 6, "hours listed: sales, the expiry, the cancel")
+  near(h.chance, c.chance, "the engine's chance"); eq(h.horizon, 24, "within 24 h")
+  eq(h.confidence, "stale", "last sale 6 days ago is stale"); eq(h.badge, "stale", "and badged")
+  near(h.above.rate, 2 / 3, "above the hint price: 2 sold, the expiry fails, the cancel is no failure")
+  eq(h.above.units, 3, "the cancelled unit is not counted")
   local pr = post(7, NOW - 2 * HOUR, 1, 1100); sale(pr, NOW - HOUR, 1, 1100)
   A.Data.Changed(); A.ItemStats.Invalidate()
-  h = PH.Hint(db, { itemID = 7 }, NOW, nil)
-  eq(h.conf, "medium", "5 sales and recent is medium"); eq(h.ratio, nil, "no market no ratio"); eq(h.home, nil, "no home")
+  h = IS.Hint(db, { itemID = 7 }, NOW)
+  eq(h.confidence, "medium", "5 sales and recent is medium")
   reset()
   local p1 = post(8, NOW - 3 * HOUR, 1, 500); sale(p1, NOW - HOUR, 1, 500)
-  h = PH.Hint(db, { itemID = 8 }, NOW, 500)
-  eq(h.conf, "low", "one sale is low confidence"); near(h.ratio, 1, "ratio 1")
+  h = IS.Hint(db, { itemID = 8 }, NOW)
+  eq(h.confidence, "low", "one sale is low confidence"); eq(h.badge, "low confidence", "badged")
   reset()
-  for i = 1, 10 do local p = post(9, NOW - i * HOUR, 1, 100); sale(p, p.t + HOUR / 2, 1, 100) end
-  eq(PH.Hint(db, { itemID = 9 }, NOW, 100).conf, "high", "ten recent sales is high")
+  for i = 1, 10 do local p = post(9, NOW - i * 4 * HOUR, 1, 100); sale(p, p.t + 3 * HOUR, 1, 100) end
+  eq(IS.Hint(db, { itemID = 9 }, NOW).confidence, "high", "ten recent sales over 30 h listed is high")
 
   -- ## Undercuts from the snapshot
   reset()
