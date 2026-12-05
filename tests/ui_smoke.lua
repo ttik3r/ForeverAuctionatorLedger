@@ -1879,7 +1879,27 @@ do
   A.Mode.Set(false); tickSeconds(0.3)
   check(view.page == "activity" and visible(view.tabs.activity), "turning Goblinomics off keeps the Activity page")
   A.Mode.Set(true); tickSeconds(0.3)
-  check(view.page == "ledger" and view.trade == "ledger" and view.tradeTabs.ledger.selected == true, "turning Goblinomics on should land on the Ledger page")
+  check(view.page == "activity" and view.trade == "activity", "turning Goblinomics on keeps the Activity page")
+  -- AHL-173: the switch keeps the page in both directions; Plan (Goblinomics only) goes to the Ledger page; the title names the mode
+  for _, key in ipairs({ "activity", "market", "bags", "stats", "settings" }) do
+    A.Mode.Set(false); tickSeconds(0.2); A.UI.OpenPage(key); tickSeconds(0.2)
+    A.Mode.Set(true); tickSeconds(0.3)
+    check(view.page == key, key .. ": off -> on stays on the page, got " .. tostring(view.page))
+    A.Mode.Set(false); tickSeconds(0.3)
+    check(view.page == key, key .. ": on -> off stays on the page, got " .. tostring(view.page))
+  end
+  for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+    Sk.SetTheme(skin); A.Mode.Set(true); tickSeconds(0.3)
+    check(win.modePill and win.modePill:IsShown() and win.modePill.text:GetText() == "Goblinomics", skin .. ": the title bar shows the Goblinomics pill")
+    A.Mode.Set(false); tickSeconds(0.3)
+    check(not (win.modePill and win.modePill:IsShown()), skin .. ": no pill in Ledger mode")
+  end
+  Sk.SetTheme("stone")
+  A.Mode.Set(true); tickSeconds(0.3); goTo("Goldmaking", "goldmaking")
+  A.Mode.Set(false); tickSeconds(0.3)
+  check(view.page == "ledger", "Plan -> off lands on the Ledger page, got " .. tostring(view.page))
+  A.Mode.Set(true); tickSeconds(0.3)
+  A.UI.OpenPage("ledger"); tickSeconds(0.2)
 
   -- Ledger mode: the Ledger page's tiles fit wide and narrow, normal and large text, three skins
   local lp = view.pages.ledger
@@ -3544,7 +3564,7 @@ do
   goTo("Stats", "stats")
   click(view.gob, "enter Goblinomics from Stats"); tickSeconds(0.2)
   check(view.gob:GetChecked() and visible(view.tradeTabs.snipe) and not visible(view.tabs.ledger), "workspace nav was not replaced")
-  check(view.page == "ledger" and view.trade == "ledger", "entering Goblinomics must land on the Ledger page")
+  check(view.page == "stats" and view.trade == "stats", "entering Goblinomics keeps the Stats page")
   do
     local restored = A.UI.CreateLedgerView(UIParent, {})
     check(restored.page == "ledger" and restored.trade == "ledger",
@@ -3554,13 +3574,13 @@ do
   goTo("Sniper", "goldmaking")
   click(view.gob, "nav Goblinomics switch"); tickSeconds(0.2); checkNoErrors("mode off")
   check(not A.Mode.Pro() and sset.goblinomics == false, "the nav switch did not turn Goblinomics off")
-  check(view.page == "stats", "turning Goblinomics off should restore Stats, got " .. tostring(view.page))
+  check(view.page == "ledger", "turning Goblinomics off on Sniper should land on the Ledger page, got " .. tostring(view.page))
   check(not view.gob:GetChecked() and not visible(view.tradeTabs.snipe), "trading navigation should be hidden")
   check(not visibleButton("Sniper"), "no Sniper button in the nav in Ledger mode")
   view:SetPage("goldmaking")
-  check(view.page == "stats", "the Sniper page must not open in Ledger mode")
+  check(view.page == "ledger", "the Sniper page must not open in Ledger mode")
   -- the old and the new page names
-  A.UI.OpenPage("goldmaking"); check(view.page == "stats", "goldmaking must not open in Ledger mode")
+  A.UI.OpenPage("goldmaking"); check(view.page == "ledger", "goldmaking must not open in Ledger mode")
   A.UI.OpenPage("ledger"); check(view.page == "ledger", "ledger opens the Ledger page")
   -- settings: no mode checkbox (the logo is the switch); the section list and General follow the mode
   click(view.gear, "settings cog"); tickSeconds(0.2)
@@ -4215,7 +4235,7 @@ do
     A.Mode.Set(false); tickSeconds(0.3)
     check(view.page == "bags" and visible(view.tabs.bags) and view.tabs.bags.selected == true and view.pages.bags == bp, "turning Goblinomics off should keep the Bags page")
     A.Mode.Set(true); tickSeconds(0.3)
-    check(view.page == "ledger" and view.trade == "ledger", "turning Goblinomics on should land on the Ledger page")
+    check(view.page == "bags" and view.trade == "bags", "turning Goblinomics on keeps the Bags page")
     click(visibleButton("Bags"), "Bags trading tab (again)"); tickSeconds(0.3)
     check(view.page == "bags", "the Bags trading tab did not come back")
   end

@@ -27,6 +27,27 @@ local function restorePosition(f)
 end
 
 local fitTitle
+-- The mode pill beside the title: "Goblinomics" while that mode is on, in every skin. Built on first use.
+local PILL_GAP = 8
+local function modePill(f)
+  local p = f.modePill
+  if not p then
+    local S = UI.Skin
+    p = CreateFrame("Frame", nil, f)
+    p.bg = p:CreateTexture(nil, "BACKGROUND")
+    p.bg:SetAllPoints()
+    p.text = p:CreateFontString(nil, "OVERLAY", S.FONT_NORMAL)
+    p.text:SetPoint("CENTER")
+    p.text:SetText("Goblinomics")
+    f.modePill = p
+  end
+  local S = UI.Skin
+  S.SetColor(p.bg, S.C.gold, 0.22)
+  if S.C.gold and p.text.SetTextColor then p.text:SetTextColor(S.C.gold[1], S.C.gold[2], S.C.gold[3], 1) end
+  p:SetSize(math.ceil(p.text:GetStringWidth()) + 14, math.max(14, math.ceil(p.text:GetStringHeight()) + 4))
+  return p
+end
+
 local function setTitle(f, text)
   f.titleText = text
   if f.plaque then f.plaque:SetText(text) end
@@ -58,8 +79,10 @@ function fitTitle(f)
   local host = (not plaque and not flat and f.TitleContainer) or f
   local center = (host:GetLeft() or fl) + host:GetWidth() / 2
   local room
-  if flat then room = gearL - 8 - (flat:GetLeft() or gobR)
-  else room = 2 * math.min(center - gobR, gearL - center) - 16 end
+  local pill = A.Mode.Pro() and modePill(f)
+  local pw = pill and pill:GetWidth() + PILL_GAP or 0
+  if flat then room = gearL - 8 - (flat:GetLeft() or gobR) - pw
+  else room = 2 * math.min(center - gobR, gearL - center) - 16 - 2 * pw end
   local function put(t)
     if plaque then plaque:SetText(t) else fs:SetText(t) end
   end
@@ -69,6 +92,15 @@ function fitTitle(f)
     if cand ~= "" and (fs:GetStringWidth() or 0) <= room then pick = cand; break end
   end
   put(pick)
+  if f.modePill then f.modePill:Hide() end
+  if pill and pick ~= "" then
+    local tw = fs:GetStringWidth() or 0
+    pill:ClearAllPoints()
+    if flat then pill:SetPoint("LEFT", fs, "LEFT", tw + PILL_GAP, 0)
+    else pill:SetPoint("LEFT", fs, "CENTER", tw / 2 + PILL_GAP, 0) end
+    pill:SetFrameLevel(f:GetFrameLevel() + 20)
+    pill:Show()
+  end
   if plaque then plaque:SetWidth(math.max(1, math.min(plaque:GetWidth(), room))) end
 end
 
