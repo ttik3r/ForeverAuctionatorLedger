@@ -119,6 +119,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   local function choose(key) page:Select(key) end
   local entries = ST.ListEntries()
+  local hdrByGroup = {}
   page.headers = {}
   for i, e in ipairs(entries) do if e.header then
     local hdr = CreateFrame("Frame", nil, left)
@@ -129,6 +130,7 @@ function UI.CreateStatsPage(parent, ctx)
     hdr.line:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 6, 0)
     hdr.line:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -6, 0)
     page.headers[#page.headers + 1] = hdr
+    hdrByGroup[e.header] = hdr
   end end
   for i, e in ipairs(entries) do if e.section then
     local d = e.section
@@ -179,7 +181,27 @@ function UI.CreateStatsPage(parent, ctx)
   -- Row height follows the room: section rows shrink (to MIN_LIST_ROW, then down to the text height + 3 when
   -- the list still overflows) so the headers and every section fit, down to the minimum window at the largest
   -- text size. In rail mode the headers are a thin gap with the divider only.
+  local rowsPro, vis, nHead, nSec
   local function layoutRows()
+    if not f:IsVisible() then page.rowsDirty = true; return end
+    page.rowsDirty = false
+    local pro = A.Mode.Pro()
+    if rowsPro ~= pro then
+      rowsPro = pro
+      vis = ST.ListEntries(pro)
+      nHead, nSec = 0, 0
+      for _, hdr in ipairs(page.headers) do hdr:Hide() end
+      for _, row in pairs(page.rows) do row:Hide() end
+      for _, e in ipairs(vis) do
+        if e.header then
+          hdrByGroup[e.header]:Show()
+          nHead = nHead + 1
+        else
+          page.rows[e.section.key]:Show()
+          nSec = nSec + 1
+        end
+      end
+    end
     local h = left:GetHeight()
     -- a compact theme (Skin.RowH) lowers the floors so a small window still fits every section; its group
     -- headers are just the label over the divider
@@ -192,14 +214,13 @@ function UI.CreateStatsPage(parent, ctx)
     if h and h > 0 then
       local floor = math.min(S.RowH(MIN_LIST_ROW), math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 3)
       -- still too short at the floor: the group headers collapse to their divider, as in the rail
-      if labels and h - 8 - #page.headers * hh < floor * #ST.SECTIONS then hh, labels = 8, false end
-      rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / #ST.SECTIONS)))
+      if labels and h - 8 - nHead * hh < floor * nSec then hh, labels = 8, false end
+      rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - nHead * hh) / nSec)))
     end
-    local y, hi = 4, 0
-    for i, e in ipairs(entries) do
+    local y = 4
+    for _, e in ipairs(vis) do
       if e.header then
-        hi = hi + 1
-        local hdr = page.headers[hi]
+        local hdr = hdrByGroup[e.header]
         hdr:SetHeight(hh)
         hdr:ClearAllPoints()
         hdr:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
@@ -366,13 +387,14 @@ function UI.CreateStatsPage(parent, ctx)
   local mleft = CreateFrame("Frame", nil, money)
   mleft:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -top)
   mleft:SetPoint("TOPRIGHT", money, "TOP", -10, -top)
-  mleft:SetHeight(5 * WROW + 3 * ROW + 8)
+  local NSTEP = 6 -- Stats.Waterfall steps
+  mleft:SetHeight(NSTEP * WROW + 3 * ROW + 8)
   local mright = CreateFrame("Frame", nil, money)
   mright:SetPoint("TOPLEFT", money, "TOP", 10, -top)
   mright:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -top)
-  mright:SetHeight(6 * ROW)
+  mright:SetHeight(7 * ROW)
   local wrows = {}
-  for i = 1, 5 do
+  for i = 1, NSTEP do
     local r = CreateFrame("Frame", nil, mleft)
     r:SetHeight(WROW)
     r:SetPoint("TOPLEFT", mleft, "TOPLEFT", 0, -((i - 1) * WROW))
@@ -391,9 +413,9 @@ function UI.CreateStatsPage(parent, ctx)
   end
   local mrows = kvRows(mright, { { key = "gross", label = "Gross sales" }, { key = "cut", label = "AH cut paid" },
     { key = "paid", label = "Deposits paid on posts" }, { key = "back", label = "Deposits refunded on sales" },
-    { key = "lost", label = "Deposits lost" }, { key = "spent", label = "Purchases spent" } }, 0)
+    { key = "lost", label = "Deposits lost" }, { key = "fees", label = "Cancel fees" }, { key = "spent", label = "Purchases spent" } }, 0)
   local drows = kvRows(mleft, { { key = "days", label = "Active days" }, { key = "avg", label = "Average net per active day" },
-    { key = "bw", label = "Best / worst day" } }, 5 * WROW + 8)
+    { key = "bw", label = "Best / worst day" } }, NSTEP * WROW + 8)
 
   function money.Refresh(st)
     local db, range, char, now, extra = A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra()
@@ -440,6 +462,7 @@ function UI.CreateStatsPage(parent, ctx)
     mrows.paid.value:SetText(out(m.depositPaid))
     mrows.back.value:SetText(inn(m.depositBack))
     mrows.lost.value:SetText(out(m.depositLost))
+    mrows.fees.value:SetText(out(m.cancelFees or 0))
     mrows.spent.value:SetText(out(m.spent))
     drows.days.value:SetText(tostring(m.activeDays))
     drows.avg.value:SetText(m.avgNetPerDay and S.Signed(m.avgNetPerDay) or dash())
@@ -625,7 +648,8 @@ function UI.CreateStatsPage(parent, ctx)
       big and (tint(big.date .. "  ", "muted") .. inn(big.gross)))
     local ms, mp = R.mostSold, R.mostProfitable
     setRecord(rrows.sold, ms, ms and S.ItemName(ms.name, ms.itemID, ms.link), ms and plural(ms.qty, "unit", "units"))
-    setRecord(rrows.profit, mp, mp and S.ItemName(mp.name, mp.itemID, mp.link), mp and S.Signed(mp.net))
+    setRecord(rrows.profit, mp, mp and S.ItemName(mp.name, mp.itemID, mp.link), mp and (S.Signed(mp.value)
+      .. (mp.basis == "net" and tint("  net, no cost known", "muted") or mp.estimated and tint("  estimated", "muted") or "")))
     setRecord(rrows.busy, nil, R.busiestDay and R.busiestDay.date, R.busiestDay and plural(R.busiestDay.events, "event", "events"))
     setRecord(rrows.streak, nil, R.streak > 0 and plural(R.streak, "day", "days") or nil,
       R.streakEnd and tint("ending " .. R.streakEnd, "muted"))
@@ -965,9 +989,11 @@ function UI.CreateStatsPage(parent, ctx)
   end
 
   function page:Select(key)
-    key = ST.SectionKey(key)
+    local wanted = ST.SectionKey(key)
+    key = ST.SectionKey(wanted, A.Mode.Pro())
     self.section = key
-    UI.Settings().statsSection = key
+    -- Overview can be shown in Ledger mode without replacing a saved trading section.
+    if key == wanted then UI.Settings().statsSection = key end
     self:SetRail(key == "items")
     for k, row in pairs(self.rows) do
       local on = k == key
@@ -992,6 +1018,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   function page:Refresh()
     if not A.DB.ready then return end
+    if self.rowsDirty then layoutRows() end
     local st = self:Compute()
     self.stats = st
     self.cache = {}
@@ -1008,8 +1035,17 @@ function UI.CreateStatsPage(parent, ctx)
       if st.empty and d.key ~= "blackwater" and d.key ~= "crafts" and d.key ~= "results" and d.key ~= "capital" then text, color = "-", "dim" end
       self.rows[d.key].head:SetText(tint(text, color))
     end
-    self:Select(page.section or UI.Settings().statsSection)
+    self:Select(self.pendingSection or UI.Settings().statsSection)
+    self.pendingSection = nil
   end
+
+  -- Leave a closed page alone; its next Refresh applies the new mode.
+  A.Mode.Subscribe(function(pro)
+    if rowsPro == pro then return end
+    if not f:IsVisible() then page.rowsDirty = true; return end
+    layoutRows()
+    page:Select(UI.Settings().statsSection)
+  end)
 
   function page:Export()
     if not A.DB.ready then return end
