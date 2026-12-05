@@ -16,7 +16,7 @@ local function defaults()
     costOverrides = {},
     settings = {},
     soldNotices = {},  -- {itemName, t, char}
-    seenMail = {},     -- [key] = t
+    seenMail = {},     -- ["<char>|<mail content>"] = { send times }: AH mail already recorded, see Recorder/Mail
     pendingPurchase = {}, -- {t, event, char}
     candles = {},      -- [itemKey][day] = {o, h, l, c, n, a} (n = 1: only c, n, a), see Recorder/Prices
     candlesBW = {},    -- same shape, samples taken at a Blackwater AH
@@ -493,6 +493,22 @@ local function usesGoldmaking(db)
   return s.defaultTab == "sniper" or s.defaultTab == "goldmaking" or s.sniperMode ~= nil or s.goldTab ~= nil
 end
 
+-- seenMail entries are lists of send times keyed "<char>|<mail content>". A number value is a key of the old
+-- account-wide format ("<content>|<send hour>:<occurrence>" = time first seen): it moves to seenMailOld, which
+-- Recorder/Mail still honours until it ages out (31 days). Idempotent.
+local function migrateSeenMail(db)
+  if type(db.seenMail) ~= "table" then db.seenMail = {} end
+  for k, v in pairs(db.seenMail) do
+    if type(v) ~= "table" then
+      if type(v) == "number" then
+        db.seenMailOld = type(db.seenMailOld) == "table" and db.seenMailOld or {}
+        db.seenMailOld[k] = v
+      end
+      db.seenMail[k] = nil
+    end
+  end
+end
+
 local function migrate(db, from)
   from = from or db.version or VERSION
   if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
@@ -503,6 +519,7 @@ local function migrate(db, from)
   DB.MigrateRuleset(db)
   DB.MigrateAH(db)
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
+  migrateSeenMail(db)
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
   -- repairs got their own Other kind (were vendor lines with source "Repair")
   for _, r in ipairs(db.other or {}) do
@@ -524,7 +541,8 @@ end
 -- safety is the copy taken before Reset, EraseRecords, a schema migration or a restore. Backups hold the
 -- record lists and settings, not the price candles, inventory, gold or recipe caches, so the file stays small.
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper", "craftStock", "loot", "sessions", "crafts", "destroys", "ahVisits", "version" }
+  "settings", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "craftStock", "loot", "sessions",
+  "crafts", "destroys", "ahVisits", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)
@@ -595,13 +613,19 @@ function DB.BackupInfo()
 end
 
 -- Replace the ledger's records and settings with a data table (a backup's data, an import string's data).
--- Price candles, inventory, gold and recipes stay. The caller takes the safety copy first.
+-- Price candles, inventory, gold and recipes stay. Data without mail dedupe state (an export string) keeps
+-- this machine's (seenMail, seenMailOld, soldNotices), so AH mail still in the inbox is not recorded again.
+-- The caller takes the safety copy first.
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
   for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "profSkill", "canDE", "mailExpiry", "sessionStart", "lastSessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
+  if data.seenMail == nil then
+    AHLEDGER_DB.seenMail, AHLEDGER_DB.seenMailOld = old.seenMail or AHLEDGER_DB.seenMail, old.seenMailOld
+  end
+  if data.soldNotices == nil and old.soldNotices ~= nil then AHLEDGER_DB.soldNotices = old.soldNotices end
   for k, v in pairs(data) do AHLEDGER_DB[k] = deepCopy(v) end
   migrate(AHLEDGER_DB, tonumber(data.version) or 1)
   DB.blank = nil

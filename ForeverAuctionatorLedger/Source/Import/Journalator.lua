@@ -12,7 +12,10 @@ local J = {}
 A.JImport = J
 
 local BATCH = 250
-local NATIVE_WINDOW = 2 * 3600   -- invoices, failures: mail time vs our own mail time
+-- Invoices, failures: Journalator logs the time the mail was closed, we log its send time (or the sold
+-- notice), so their time is later than ours by up to the mail's lifetime, and earlier by little.
+local NATIVE_BEFORE = 2 * 3600       -- Journalator time up to this much before our record
+local NATIVE_AFTER = 31 * 86400      -- and up to this much after it (AH mail is kept 30 days)
 local NATIVE_POST_WINDOW = 300   -- postings: both addons hook the same call
 local OTHER_WINDOW = 60          -- other activity: same char, kind and amount within a minute
 
@@ -82,12 +85,15 @@ local function nativeIndex(db, includeImported)
   return idx
 end
 
-local function claimNative(idx, kind, name, t, window, pred)
+-- Claims the closest unclaimed native record of this kind and name that pred accepts and whose time is
+-- within window seconds of t, or, when after is given, from window seconds after t to after seconds before it.
+local function claimNative(idx, kind, name, t, window, pred, after)
   local best, bd
   for _, e in ipairs(idx[kind][name] or {}) do
     if not e.used and pred(e.r) then
-      local d = math.abs((e.r.t or 0) - t)
-      if d <= window and (not bd or d < bd) then best, bd = e, d end
+      local delta = t - (e.r.t or 0)
+      local d = math.abs(delta)
+      if delta >= -window and delta <= (after or window) and (not bd or d < bd) then best, bd = e, d end
     end
   end
   if best then best.used = true; return true end
@@ -193,10 +199,10 @@ function J.Map(stores)
     return J.Hash(base .. "#" .. occ[base])
   end
 
-  local function accept(key, nkind, name, t, window, pred)
+  local function accept(key, nkind, name, t, window, pred, after)
     if known[key] or seen[key] then stats.dup = stats.dup + 1; return false end
     seen[key] = true
-    if claimNative(native, nkind, name, t, window, pred) then
+    if claimNative(native, nkind, name, t, window, pred, after) then
       stats.native = stats.native + 1
       return false
     end
@@ -248,8 +254,8 @@ function J.Map(stores)
         local link = type(r.itemLink) == "string" and r.itemLink or nil
         local who = type(r.playerName) == "string" and r.playerName or nil
         if isSale then
-          if accept(key, "sale", name, t, NATIVE_WINDOW, function(n)
-            return n.qty == count and n.gross == value end) then
+          if accept(key, "sale", name, t, NATIVE_BEFORE, function(n)
+            return n.qty == count and n.gross == value end, NATIVE_AFTER) then
             local rec = {
               itemName = name, link = link, qty = count, gross = value,
               cut = num(r.consignment, 0), depositBack = num(r.deposit, 0), buyer = who,
@@ -261,8 +267,8 @@ function J.Map(stores)
             stats.sales = stats.sales + 1
           end
         else
-          if accept(key, "buy", name, t, NATIVE_WINDOW, function(n)
-            return n.qty == count and n.price == value end) then
+          if accept(key, "buy", name, t, NATIVE_BEFORE, function(n)
+            return n.qty == count and n.price == value end, NATIVE_AFTER) then
             out.purchases[#out.purchases + 1] = {
               itemName = name, link = link, qty = count, price = value,
               unit = count > 0 and math.floor(value / count) or value, seller = who,
@@ -282,8 +288,8 @@ function J.Map(stores)
       else
         local count = num(r.count, 1)
         local key = newKey(occ, { kind, t, name, count, s.character, s.realm or "", s.faction or "" })
-        if accept(key, "fail", name, t, NATIVE_WINDOW, function(n)
-          return n.qty == count and n.kind == kind end) then
+        if accept(key, "fail", name, t, NATIVE_BEFORE, function(n)
+          return n.qty == count and n.kind == kind end, NATIVE_AFTER) then
           local rec = {
             itemName = name, link = type(r.itemLink) == "string" and r.itemLink or nil,
             qty = count, kind = kind, char = char, house = house, t = t,
