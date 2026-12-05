@@ -1,8 +1,8 @@
 -- Side panel docked to the right edge of the Auction House window: today's net, open postings and
 -- the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
 -- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
--- Closed with its X: a small Ledger button on the AH window's right edge (or /ahl panel) brings it back; switched off
--- with the Auction House panel module (Settings > Modules).
+-- Closed with its X: a Ledger tab at the right end of the AH window's tab row (or /ahl panel),
+-- brings it back; switched off with the Auction House panel module (Settings > Modules).
 -- Two extras: a post price hint under the headline while an item is selected on
 -- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
 -- auctions against the current lowest price, with time left); data in Ledger/PanelHints.lua. Under the
@@ -768,7 +768,8 @@ function UI.RefreshAHPanel()
   render(f)
 end
 
--- Ledger button on the AH window's right edge while the panel is closed with its X: shows it again.
+-- Ledger tab at the right end of the AH window's tab row, in the same tab art as the AH and Auctionator tabs (drawn
+-- at the AH window's scale so it matches them), while the panel is closed with its X: shows it again.
 local reopen
 local function placeReopen(ah, show)
   if not show then
@@ -776,9 +777,10 @@ local function placeReopen(ah, show)
     return
   end
   if not reopen then
-    reopen = CreateFrame("Button", nil, UIParent, "UIPanelButtonTemplate")
-    reopen:SetSize(64, BTN_H)
+    reopen = CreateFrame("Button", nil, UIParent, "PanelTabButtonTemplate")
     reopen:SetText("Ledger")
+    PanelTemplates_TabResize(reopen, 20)
+    PanelTemplates_DeselectTab(reopen)
     reopen:SetScript("OnClick", function() UI.ShowAHPanel() end)
     reopen:SetScript("OnEnter", function(self)
       if not GameTooltip then return end
@@ -788,10 +790,12 @@ local function placeReopen(ah, show)
     end)
     reopen:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end
-  reopen:SetScale(A.Settings.Scale(UI.Settings()))
+  reopen:SetScale(ah:GetEffectiveScale() / UIParent:GetEffectiveScale())
   reopen:SetFrameStrata(ah:GetFrameStrata())
+  reopen:SetFrameLevel(ah:GetFrameLevel() + 1)
   reopen:ClearAllPoints()
-  reopen:SetPoint("TOPLEFT", ah, "TOPRIGHT", 2, -28)
+  reopen:SetPoint("TOP", ah.Tabs[1], "TOP")
+  reopen:SetPoint("RIGHT", ah, "RIGHT", -6, 0)
   reopen:Show()
 end
 
