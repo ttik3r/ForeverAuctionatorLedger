@@ -187,6 +187,18 @@ do -- net worth columns: cash, the four categories ("?" until a character has a 
     end
     check(total and total.cells[1]:GetText():find("k", 1, true), "account CASH should shorten six-figure gold")
     check(total and total.cells[2]:GetText():find("^|c"), "account MATS should be dimmed while some characters lack a breakdown")
+    -- a closed window does no work on a recorded event, and shows the change when it opens
+    local page, calls = view.pages[view.page], 0
+    local realRefresh = page.Refresh
+    page.Refresh = function(...) calls = calls + 1; return realRefresh(...) end
+    win:Hide()
+    db.inv[c].worth.mat = 7000000
+    A.Data.Changed(); tickSeconds(0.5)
+    check(calls == 0, "a closed window refreshed its page on a recorded event")
+    win:Show(); tickSeconds(0.1)
+    row = worthRow(c)
+    check(calls >= 1 and row and row.cells[2]:GetText():find("700", 1, true), "the reopened window lacks the change made while closed")
+    page.Refresh = realRefresh
   end
 end
 do
@@ -2318,10 +2330,10 @@ do
     check(apb, "Integrations: Auctionator Import posting history button missing")
     check(apb and not apb:IsEnabled(), "Import posting history should be disabled without Auctionator's table")
     AUCTIONATOR_POSTING_HISTORY = {}
-    A.Data.Changed()
+    A.Data.Changed(); PG.tick(0) -- the listeners run on the next frame
     check(apb and apb:IsEnabled(), "Import posting history should enable with Auctionator's table")
     AUCTIONATOR_POSTING_HISTORY = nil
-    A.Data.Changed()
+    A.Data.Changed(); PG.tick(0)
     check(apb and not apb:IsEnabled(), "Import posting history should disable again")
     click(sp.rows.data, "settings Data")
     check(not visibleButton("Import Journalator history"), "Data should no longer hold the Journalator import")

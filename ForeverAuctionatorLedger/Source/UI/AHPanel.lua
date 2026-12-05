@@ -911,7 +911,11 @@ A.OnReady(function()
   -- item names only matter to Recent and Undercut; the tool tabs' rows are too costly to rebuild 4 times a second
   A.Events.Register("GET_ITEM_INFO_RECEIVED", function() if not TOOLS[tab] then throttled() end end)
   A.Data.Subscribe(throttled)
-  A.Sniper.OnUpdate(function() if tab == "snipe" or tab == "plan" then throttled() end end)
+  -- a scan step ("progress") changes no plan input; the plan's deal lists are memoised (Ledger/DEDeals.lua), so a hit
+  -- only adds its own items
+  A.Sniper.OnUpdate(function(kind)
+    if tab == "snipe" or (tab == "plan" and kind ~= "progress") then throttled() end
+  end)
 end)
 
 -- The module switched: the panel hides or shows at once, and its Bags tab follows Bags.

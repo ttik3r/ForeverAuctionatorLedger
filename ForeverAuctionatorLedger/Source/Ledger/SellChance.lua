@@ -85,14 +85,13 @@ end
 -- ah: nil = every posting; "blackwater" = postings made at a Blackwater AH only; "faction" = the others
 -- (untagged postings, recorded before the AH kind was stored, count as faction). Cached per ah.
 local cache = {}
-A.Data.Subscribe(function() cache = {} end)
 
 function SC.Build(db, now, ah)
   now = now or time()
   db = db or A.DB.Get()
   local slot = ah or "all"
   local c = cache[slot]
-  if c and c.db == db and c.now == math.floor(now / 60) then return c.v end
+  if c and c.db == db and c.ver == A.Data.version and c.now == math.floor(now / 60) then return c.v end
   local bw = ah == "blackwater"
   local startT = now - SC.WINDOW_DAYS * 86400
   local o = SC.Outcomes(db.sales, db.failures)
@@ -118,7 +117,7 @@ function SC.Build(db, now, ah)
     if e.unitDays > 0 then rates[#rates + 1] = e.sold / e.unitDays end
   end
   local v = { byItem = byItem, lambda0 = median(rates) or SC.DEFAULT_RATE }
-  cache[slot] = { db = db, now = math.floor(now / 60), v = v }
+  cache[slot] = { db = db, ver = A.Data.version, now = math.floor(now / 60), v = v }
   return v
 end
 
