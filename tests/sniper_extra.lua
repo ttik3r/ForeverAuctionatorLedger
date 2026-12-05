@@ -346,6 +346,16 @@ return function(A, eq, fresh, NOW)
   local gotFail; off = SN.OnUpdate(function(k) if k == "lateFailed" then gotFail = true end end)
   A.Events.Dispatch("COMMODITY_PURCHASE_FAILED"); eq(gotFail, true, "late failure reconciled"); off()
   eq(okState, false, "module was off")
+  -- results come in send order: a timed-out A's late result never lands on the next purchase B
+  for _, ev in ipairs({ "COMMODITY_PURCHASE_FAILED", "COMMODITY_PURCHASE_SUCCEEDED" }) do
+    sendOne(77)
+    clock = clock + SN.SENT_TIMEOUT; SN.BuyPress() -- A times out
+    ok = SN.BuyPress(); eq(ok, true, "B starts after A's timeout"); eq(SN.Pending().status, "waiting", "B waits for its quote")
+    A.Events.Dispatch(ev)
+    eq(SN.Pending() and SN.Pending().status, "waiting", "A's late " .. ev .. " leaves B pending")
+    A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 550, 1100); SN.BuyPress(); A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(SN.Pending(), nil, "B's own result after " .. ev .. " is B's")
+  end
 
   -- one purchase per hardware event: a press that confirms never also starts another purchase
   reset()
