@@ -95,11 +95,18 @@ local function fill(s, src)
   A.DB.MigrateSettings(s)
 end
 
--- The UI follows the refilled settings, as after Reset to defaults.
+-- The UI follows the refilled settings, as after a reset (Settings.ResetNow).
 local function reapply()
   if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
   else A.Mode.Notify(); A.Modules.Notify() end
   A.Data.Changed()
+end
+
+-- Put src (a settings table, copied) into the active settings, as a switch does, without touching the profile
+-- list (Settings.UndoReset).
+function P.Refill(src)
+  fill(db().settings, stripped(src))
+  reapply()
 end
 
 function P.Switch(name)

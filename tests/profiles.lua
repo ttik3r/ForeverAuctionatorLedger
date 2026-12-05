@@ -113,8 +113,8 @@ return function(A, eq, fresh, NOW)
   eq(db.profiles.Twin.candleDays, nil, "a copy does not store the shared settings")
   P.Switch("Default")
   eq(db.profiles.Small.candleDays, nil, "a stored profile does not keep the shared settings")
-  A.Settings.Reset(db.settings)
-  eq(db.settings.candleDays, nil, "Reset to defaults still clears the shared settings")
+  A.Settings.Reset(db.settings); A.Settings.Reset(db.settings, true)
+  eq(db.settings.candleDays, 1000, "both resets keep the shared data settings (they trim shared candles)")
 
   -- ## Character key repairs reach every profile's ignored characters
   local repaired = { settings = { ignoredChars = { ["Ann-PvE"] = true } }, sales = { { char = "Ann-PvE", house = "PvE-Alliance" } },
