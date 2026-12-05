@@ -119,6 +119,12 @@ function UI.CreateStatsPage(parent, ctx)
 
   local function choose(key) page:Select(key) end
   local entries = ST.ListEntries()
+  local function shown(e) return not (e.section and e.section.pro and not A.Mode.Pro()) end
+  local function visibleCount()
+    local n = 0
+    for _, e in ipairs(entries) do if e.section and shown(e) then n = n + 1 end end
+    return n
+  end
   page.headers = {}
   for i, e in ipairs(entries) do if e.header then
     local hdr = CreateFrame("Frame", nil, left)
@@ -192,8 +198,8 @@ function UI.CreateStatsPage(parent, ctx)
     if h and h > 0 then
       local floor = math.min(S.RowH(MIN_LIST_ROW), math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 3)
       -- still too short at the floor: the group headers collapse to their divider, as in the rail
-      if labels and h - 8 - #page.headers * hh < floor * #ST.SECTIONS then hh, labels = 8, false end
-      rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / #ST.SECTIONS)))
+      if labels and h - 8 - #page.headers * hh < floor * visibleCount() then hh, labels = 8, false end
+      rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / visibleCount())))
     end
     local y, hi = 4, 0
     for i, e in ipairs(entries) do
@@ -210,12 +216,15 @@ function UI.CreateStatsPage(parent, ctx)
         y = y + hh
       else
         local row = page.rows[e.section.key]
-        row:SetHeight(rh)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
-        row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
-        row.icon:SetSize(math.min(26, rh - 6), math.min(26, rh - 6))
-        y = y + rh
+        row:SetShown(shown(e))
+        if shown(e) then
+          row:SetHeight(rh)
+          row:ClearAllPoints()
+          row:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
+          row:SetPoint("TOPRIGHT", left, "TOPRIGHT", -3, -y)
+          row.icon:SetSize(math.min(26, rh - 6), math.min(26, rh - 6))
+          y = y + rh
+        end
       end
     end
   end
@@ -965,7 +974,7 @@ function UI.CreateStatsPage(parent, ctx)
   end
 
   function page:Select(key)
-    key = ST.SectionKey(key)
+    key = ST.SectionKey(key, A.Mode.Pro())
     self.section = key
     UI.Settings().statsSection = key
     self:SetRail(key == "items")
@@ -1010,6 +1019,12 @@ function UI.CreateStatsPage(parent, ctx)
     end
     self:Select(page.section or UI.Settings().statsSection)
   end
+
+  -- Mode switch: trading sections come and go; a selected one that is now hidden falls back to the first.
+  A.Mode.Subscribe(function()
+    layoutRows()
+    page:Select(page.section or UI.Settings().statsSection)
+  end)
 
   function page:Export()
     if not A.DB.ready then return end

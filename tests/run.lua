@@ -2095,6 +2095,12 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
     eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,results,listings,tts,durations,timing,#Items,items,perday,flips,capital,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
     eq(table.concat(headers, ","), "Money,Selling,Items,More", "stats group headers")
   end
+  eq(A.Stats.SectionKey("flips", false), "overview", "Ledger mode refuses the Flips section"); eq(A.Stats.SectionKey("flips", true), "flips", "Goblinomics keeps Flips")
+  do
+    local n = 0
+    for _, e in ipairs(A.Stats.ListEntries(false)) do if e.section then n = n + 1; eq(e.section.pro, nil, "no trading section in Ledger mode: " .. e.section.key) end end
+    eq(n, 17, "Ledger mode lists 17 stats sections")
+  end
   eq(A.Stats.SectionKey("nope"), "overview", "unknown stats section becomes overview"); eq(A.Stats.SectionKey(nil), "overview", "no stats section is overview")
   local function head(k, x) local t, c = A.Stats.Headline(k, x or st); return t, c end
   local t1, c1 = head("money"); eq(t1:sub(1, 1), "+", "money headline is the signed net"); eq(c1, "green", "money headline colour")

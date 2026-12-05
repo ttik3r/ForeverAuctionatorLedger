@@ -256,7 +256,9 @@ local function statsChecks(where)
   click(sp.rows.money, where .. " stats section Money (first)"); tickSeconds(0.2)
   local st = visibleTexts()
   for _, label in ipairs(A.Stats.SECTIONS) do
-    check(st:find(label.label, 1, true), where .. " stats page is missing the section " .. label.label)
+    if not (label.pro and not A.Mode.Pro()) then
+      check(st:find(label.label, 1, true), where .. " stats page is missing the section " .. label.label)
+    end
   end
   check(sp.stats and sp.stats.money and not sp.stats.empty, where .. " stats page computed nothing from the dummy data")
   check(st:find("All gold, by source", 1, true), where .. " Money shows no gold-by-source block")
@@ -267,6 +269,7 @@ local function statsChecks(where)
   local body = sp.sections.money:GetParent()
   local bl, bb, bw, bh = body:GetRect()
   for _, d in ipairs(A.Stats.SECTIONS) do
+   if not (d.pro and not A.Mode.Pro()) then
     click(sp.rows[d.key], where .. " stats section " .. d.label)
     tickSeconds(0.3); checkNoErrors(where .. " stats " .. d.key)
     check(sp.section == d.key and A.DB.Get().settings.statsSection == d.key, where .. " stats section " .. d.key .. " not selected or saved")
@@ -291,10 +294,33 @@ local function statsChecks(where)
         end
       end
     end
+   end
   end
   click(sp.rows.money, where .. " stats section Money")
 end
 statsChecks("standalone")
+do -- AHL-172: Ledger mode is accounting only; Goblinomics lists every section
+  local sp = view.pages.stats
+  local trading = { "flips", "capital", "crafts", "blackwater", "phases" }
+  local function listed()
+    local n = 0
+    for _, d in ipairs(A.Stats.SECTIONS) do if sp.rows[d.key]:IsShown() then n = n + 1 end end
+    return n
+  end
+  check(not A.Mode.Pro(), "stats nav test starts in Ledger mode")
+  check(listed() == 17, "Ledger mode Stats lists 17 sections")
+  for _, k in ipairs(trading) do check(not sp.rows[k]:IsShown(), "Ledger mode hides Stats " .. k) end
+  A.Mode.Set(true); tickSeconds(0.3)
+  check(listed() == 22, "Goblinomics lists every Stats section")
+  for _, k in ipairs(trading) do check(sp.rows[k]:IsShown(), "Goblinomics shows Stats " .. k) end
+  sp:Select("flips"); tickSeconds(0.2)
+  check(sp.section == "flips", "Flips opens in Goblinomics")
+  A.Mode.Set(false); tickSeconds(0.3)
+  check(sp.section == A.Stats.DEFAULT_SECTION, "leaving Goblinomics on a trading section lands on the first section")
+  check(A.DB.Get().settings.statsSection == A.Stats.DEFAULT_SECTION, "the fallback section is saved")
+  check(listed() == 17, "Ledger mode lists 17 sections again")
+  A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3) -- the trading sections are tested in Goblinomics
+end
 for _, r in ipairs({ "7 days", "All time", "30 days" }) do
   click(menuEntry(openMenu(view.rangeDrop, "stats range menu"), r), "stats range " .. r); tickSeconds(0.3); checkNoErrors("stats range " .. r)
 end
@@ -433,6 +459,7 @@ do
   A.UI.state.char = nil
   sp:Refresh(); tickSeconds(0.3)
   click(sp.rows.overview, "stats back to Overview")
+  A.Mode.Set(false); tickSeconds(0.3)
 end
 goTo("Ledger", "ledger")
 
@@ -492,7 +519,7 @@ do -- Change this week tile opens Stats > Results; the stock line opens Stats > 
     local l, b, w, h = stock:GetRect()
     check(l >= pl and b >= pb and l + w <= pl + pw and b + h <= pb + ph, "stock line sits outside the net worth box")
     click(stock, "ledger stock line"); tickSeconds(0.5); checkNoErrors("stock line click")
-    check(view.page == "stats" and view.pages.stats.section == "capital", "stock line did not open Stats > Capital")
+    check(view.page == "stats" and view.pages.stats.section == "overview", "in Ledger mode the stock line opens Stats > Overview (Capital is Goblinomics only)")
   end
 end
 goTo("Ledger", "ledger")
