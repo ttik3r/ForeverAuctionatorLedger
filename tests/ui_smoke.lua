@@ -1777,7 +1777,7 @@ end
 -- the frame's ring art and covering it, elsewhere a visible ring segment in goblin green. The frame's own art is never
 -- tinted, on or off: its ring piece (NineSlice TopLeftCorner) also holds the top and left border (AHL-190).
 local function ringLit(sw)
-  local green = A.UI.Skin.GOBLIN_GREEN
+  local green = A.UI.Skin.C.ring
   if sw.portrait then
     local ns = sw:GetParent().NineSlice
     local art = ns and ns.TopLeftCorner
@@ -4583,6 +4583,11 @@ do
         end
         check(view.gob:GetChecked() == pro, "nav switch state " .. where)
         check(not view.gob.tex:IsDesaturated() and ringLit(view.gob) == pro, "goblin ring " .. where .. ": lit only while Goblinomics is on, the goblin always in colour")
+        if skin == "terminal" then
+          local C = Sk.C
+          check(C.ring[1] == C.gold[1] and C.ring[2] == C.gold[2] and C.ring[3] == C.gold[3],
+            "terminal: the lit goblin ring is the cyan of the selected tab's underline, not goblin green")
+        end
       end
     end
     Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(960, 530 + 24)
@@ -6045,6 +6050,7 @@ do
     for _, line in ipairs(panel.lines) do
       local fs = line:GetFontString()
       check(fs:GetLeft() >= line:GetLeft() and fs:GetRight() <= line:GetRight(), "Mail helper label overflows its button: " .. line:GetText())
+      check(math.abs((fs:GetLeft() - line:GetLeft()) - (line:GetRight() - fs:GetRight())) < 0.5, "Mail helper label is not centred: " .. line:GetText())
     end
     PG.fire(first, "OnEnter")
     check(tipText():find("to Goldbank", 1, true), "Mail helper tooltip does not name the alt")
@@ -6122,6 +6128,8 @@ do
   check(f.counts:GetText():find("COD") and not f.counts:GetText():find("COD paid"), "mail toast: closed line says COD")
   inside(f.counts, f, "mail toast: collapsed counts")
   local closedH = f:GetHeight()
+  check(closedH <= 40, "mail toast: the collapsed strip is taller than one line needs: " .. closedH)
+  check(f.counts:GetRight() <= f.chev:GetLeft() + 0.5, "mail toast: counts run under the arrow")
   PG.clickFrame(f); tickSeconds(0.5)
   check(f.open, "mail toast: a click opens the card")
   check(f:GetWidth() <= 320, "mail toast: opening widens the panel past 320 units at default text size")

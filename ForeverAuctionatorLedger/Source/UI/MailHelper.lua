@@ -97,8 +97,12 @@ local function build()
     b:SetHighlightFontObject(UI.Skin.Fonts.base)
     b:SetDisabledFontObject(UI.Skin.Fonts.disable)
     b:SetText(" ")
-    b:GetFontString():SetWidth(W - 32) -- one line: a longer label ends in "..."
-    b:GetFontString():SetWordWrap(false)
+    -- the label spans the button less its caps, centred, on one line: a longer one ends in "..."
+    local fs = b:GetFontString()
+    fs:ClearAllPoints()
+    fs:SetPoint("LEFT", b, "LEFT", 8, 0); fs:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+    fs:SetJustifyH("CENTER")
+    fs:SetWordWrap(false)
     b:SetScript("OnClick", function(self)
       if self.action == "alt" then return openSettings() end
       if self.action ~= "fill" then return end
