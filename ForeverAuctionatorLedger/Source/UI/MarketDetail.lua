@@ -88,6 +88,17 @@ function UI.CreateMarketDetail(parent, mv)
   for i = 1, 6 do
     cells[i] = { label = S.Label(footer, ""), value = S.Text(footer, S.FONT) }
   end
+  -- The special views name the range once in their title; item stats sit alongside current and all-time values.
+  local shortStats = { ["Avg buy"] = "BUY", ["Avg sell"] = "SELL", ["Net profit"] = "NET", ["Last sold"] = "SOLD" }
+  local function fitCellLabel(c)
+    if not c.caption then return end
+    local short = not M.IsSpecialKey(mv.sel) and shortStats[c.caption]
+    if short then
+      UI.FitRangeHeader(c.label, c.label:GetWidth(), c.caption:upper(), range(), short)
+    else
+      c.label:SetText(c.caption:upper())
+    end
+  end
   local function layoutFooter()
     local w = footer:GetWidth() or 0
     if w <= 0 then return end
@@ -103,6 +114,7 @@ function UI.CreateMarketDetail(parent, mv)
       local x, y = 12 + col * cw, 9 + row * rowH
       c.label:ClearAllPoints(); c.label:SetPoint("TOPLEFT", footer, "TOPLEFT", x, -y); c.label:SetWidth(cw - 6)
       c.value:ClearAllPoints(); c.value:SetPoint("TOPLEFT", footer, "TOPLEFT", x, -(y + labelH)); c.value:SetWidth(cw - 6)
+      fitCellLabel(c)
     end
   end
   footer:SetScript("OnSizeChanged", layoutFooter)
@@ -315,8 +327,10 @@ function UI.CreateMarketDetail(parent, mv)
   end
 
   local function cell(i, label, value)
-    cells[i].label:SetText(label:upper())
-    cells[i].value:SetText(value or S.Color("-", "dim"))
+    local c = cells[i]
+    c.caption = label
+    fitCellLabel(c)
+    c.value:SetText(value or S.Color("-", "dim"))
   end
 
   function det:Refresh()
@@ -328,7 +342,7 @@ function UI.CreateMarketDetail(parent, mv)
       local worth = sel == M.WORTH_KEY
       local spec, series = A.Chart.WalletSpec(db, UI.state.char, startT, now, worth)
       chart:SetData(spec)
-      nameFS:SetText(S.Color(worth and "Net worth" or "Your gold", "gold"))
+      UI.FitRangeHeader(nameFS, nameFS:GetWidth(), S.Color(worth and "Net worth" or "Your gold", "gold"), range())
       hicon.tex:SetTexture(worth and "Interface\\Icons\\INV_Misc_Gem_Variety_01" or "Interface\\Icons\\INV_Misc_Bag_08")
       local R = A.Wallet.Summary(series)
       priceFS:SetText(R and U.CoinsShort(R.last) or S.Color("no data", "dim"))
@@ -357,7 +371,7 @@ function UI.CreateMarketDetail(parent, mv)
     if sel == M.GOLD_KEY then
       local spec, series = A.Chart.GoldSpec(scoped(db, now), startT, now)
       chart:SetData(spec)
-      nameFS:SetText(S.Color("AH Gold Gains", "gold"))
+      UI.FitRangeHeader(nameFS, nameFS:GetWidth(), S.Color("AH Gold Gains", "gold"), range())
       hicon.tex:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
       local cum = series[#series] and series[#series].cum or 0
       priceFS:SetText(S.Signed(cum))
@@ -390,14 +404,14 @@ function UI.CreateMarketDetail(parent, mv)
     if change then
       local col = signedColor(change.diff)
       local diff = col and S.Color((change.diff < 0 and "-" or "+") .. U.CoinsShort(math.abs(change.diff)), col) or ""
-      changeFS:SetText(diff .. "  " .. changeText(change))
+      changeFS:SetText(S.Color(UI.ShortRangeName(range()) .. ":", "muted") .. "  " .. diff .. "  " .. changeText(change))
     else
       changeFS:SetText("")
     end
     valueFS:SetText(valueText(M.ValueOf(sel, now, db), M.VALUE_MIN_DAYS))
     local R = M.RangeStats(points, startT, now)
     local function stat(label, v) return S.Color(label, "muted") .. " " .. (v or S.Color("-", "dim")) end
-    statFS:SetText(table.concat({
+    statFS:SetText(S.Color(UI.ShortRangeName(range()) .. ":", "gold") .. "   " .. table.concat({
       stat("High", R.high and U.CoinsShort(R.high)), stat("Low", R.low and U.CoinsShort(R.low)),
       stat("Supply", R.avgSupply and string.format("%.0f", R.avgSupply)),
       stat("Sold/day", R.soldPerDay and string.format("%.1f", R.soldPerDay)) }, "   "))
