@@ -4988,6 +4988,108 @@ do
   end
   Sk.ApplyTextSize(0); Sk.SetTheme(theme0); win:SetSize(w0, h0); sp:Select("overview"); tickSeconds(0.3)
 end
+-- Mail summary toast (AHL-186): the closed line, a click opens the card, every skin and the largest text keep the
+-- rows inside it, it fades unless hovered, right-click closes, a drag moves it and saves the spot.
+do
+  local MS, MT, Sk = A.MailSummary, A.UI.MailToast, A.UI.Skin
+  local theme0 = Sk.theme.name
+  local AH = "Auction House"
+  PG.closeSpecialWindows() -- dialogs left open above (the bug report) sit over the toast
+  local function fill()
+    MS.Reset()
+    local function take(what, key, h) MS.Note(what, key, h) end
+    take("money", "1", { sender = AH, subject = "Auction successful: Linen Cloth (20)", money = 500000 })
+    take("money", "2", { sender = AH, subject = "Auction successful: Elementium Ore of Remarkably Long Naming (200)", money = 41990000 })
+    take("money", "3", { sender = AH, subject = "Auction successful: Rosecap", money = 12345 })
+    take("all", "4", { sender = "Altcharacter", subject = "gold", money = 10000000 })
+    take("item", "5", { sender = "Vendor", subject = "ore", cod = 300000, item = "Thorium Ore", itemCount = 20 })
+    take("all", "6", { sender = AH, subject = "Auction won: Silk Cloth (5)" })
+    take("all", "7", { sender = AH, subject = "Auction expired: Peacebloom" })
+    take("all", "8", { sender = AH, subject = "Auction canceled: Earthroot" })
+  end
+  local function inside(child, f, what)
+    local l, b, w, h = child:GetRect()
+    local L, B, W, H = f:GetRect()
+    check(l and l >= L - 0.5 and l + w <= L + W + 0.5 and b >= B - 0.5 and b + h <= B + H + 0.5, what .. " stays inside the toast")
+  end
+  PG.mouseMove(2, 2)
+  fill(); MS.Fire(); tickSeconds(0.5)
+  local f = MT.Frame()
+  check(f and f:IsShown(), "mail toast: shown after a visit")
+  check(f:GetAlpha() > 0.99, "mail toast: faded in")
+  check(not f.open, "mail toast: starts closed")
+  check(f.counts:IsShown() and f.counts:GetText():find("back"), "mail toast: closed line merges expired and cancelled into back")
+  check(f.counts:GetText():find("COD") and not f.counts:GetText():find("COD paid"), "mail toast: closed line says COD")
+  check(f.counts:GetRight() <= f.chev:GetLeft() + 0.5, "mail toast: counts stop before the arrow")
+  local closedH = f:GetHeight()
+  PG.clickFrame(f); tickSeconds(0.5)
+  check(f.open, "mail toast: a click opens the card")
+  check(f:GetHeight() > closedH + 6 * 10, "mail toast: card grew for its rows")
+  check(not f.counts:IsShown() and f.mails:IsShown(), "mail toast: open header shows the mail count, not the counts")
+  check(not f.bar:IsShown(), "mail toast: no time bar while open")
+  tickSeconds(10)
+  check(f:IsShown(), "mail toast: open card stays")
+  local rows = MT.Rows(MS.Summary())
+  check(#rows == 6, "mail toast: one row per kind")
+  check(rows[1][3] ~= "", "mail toast: money rows show values when there are several")
+  check(rows[4][3]:find("in bags") and rows[5][3]:find("to relist"), "mail toast: item rows say where the items went")
+  check(rows[1][2]:find("+1 more"), "mail toast: names past two fold into +N more")
+  for _, ts in ipairs({ A.Settings.TEXT_SIZES[1], A.Settings.TEXT_SIZES[#A.Settings.TEXT_SIZES] }) do
+    Sk.ApplyTextSize(ts.offset)
+    for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+      Sk.SetTheme(skin); tickSeconds(0.5)
+      local where = string.format("mail toast %s text %+d", skin, ts.offset)
+      for i = 1, #rows do
+        local w = f.rows[i]
+        inside(w.l, f, where .. " row " .. i .. " label"); inside(w.v, f, where .. " row " .. i .. " value")
+        check(w.d:GetRight() <= w.v:GetLeft() + 0.5, where .. ": row " .. i .. " details stop before the value")
+      end
+      inside(f.act, f, where .. " Open Activity")
+      checkNoErrors(where)
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme(theme0); tickSeconds(0.5)
+  PG.clickFrame(f, 2); tickSeconds(0.1)
+  check(not f:IsShown(), "mail toast: right-click closes")
+
+  -- fades after its time unless the mouse is over it
+  PG.mouseMove(2, 2)
+  MS.Fire(); tickSeconds(MT.SHOW + 1)
+  check(not f:IsShown(), "mail toast: closed line fades out")
+  MS.Fire(); tickSeconds(0.3)
+  local cx, cy = f:GetCenter()
+  PG.mouseMove(cx, PG.SH - cy); tickSeconds(MT.SHOW + 1)
+  check(f:IsShown(), "mail toast: hover keeps it")
+
+  -- drag: moves without opening, the spot is saved and used next time
+  local l0, t0 = f:GetLeft(), f:GetTop()
+  -- the drag starts past the threshold (5 px); the frame then follows the cursor from there
+  PG.mouseDown(cx, PG.SH - cy, 1); PG.mouseMove(cx + 5, PG.SH - cy); PG.mouseMove(cx + 105, PG.SH - cy + 50)
+  PG.mouseUp(cx + 105, PG.SH - cy + 50, 1); tickSeconds(0.3)
+  check(not f.open, "mail toast: a drag does not open it")
+  local pos = A.UI.Settings().mailToastPos
+  check(pos and math.abs(f:GetLeft() - l0 - 100) < 1 and math.abs(f:GetTop() - t0 + 50) < 1, "mail toast: dragged by the cursor")
+  check(pos and math.abs(pos.x - f:GetLeft()) < 1 and math.abs(pos.y - (f:GetTop() - UIParent:GetTop())) < 1, "mail toast: spot saved from the top left")
+  PG.clickFrame(f, 2); MS.Fire(); tickSeconds(0.3)
+  check(math.abs(f:GetLeft() - l0 - 100) < 1, "mail toast: shows again at the saved spot")
+  MT.ResetPosition()
+  check(A.UI.Settings().mailToastPos == nil and math.abs(f:GetLeft() - l0) < 1, "mail toast: reset position")
+
+  -- one money row: no second copy of the total
+  MS.Reset()
+  MS.Note("money", "a", { sender = AH, subject = "Auction successful: Mageroyal", money = 5000 })
+  MS.Note("all", "b", { sender = AH, subject = "Auction won: Swiftthistle" })
+  rows = MT.Rows(MS.Summary())
+  check(rows[1][3] == "", "mail toast: the only money row leaves its value to the total")
+
+  -- Open Activity
+  MS.Fire(); tickSeconds(0.3)
+  PG.clickFrame(f); tickSeconds(0.5)
+  PG.clickFrame(f.act); tickSeconds(0.3)
+  check(not f:IsShown() and win:IsShown() and view.page == A.UI.PageKey("activity"), "mail toast: Open Activity opens the Activity page")
+  checkNoErrors("mail toast")
+  MS.Reset()
+end
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")
