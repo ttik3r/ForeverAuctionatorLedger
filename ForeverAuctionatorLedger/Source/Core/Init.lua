@@ -73,7 +73,7 @@ function A.Print(...)
   print("|cff66ccffAHLedger:|r", ...)
 end
 
--- Chat output only while settings.debug is on (Settings > Alerts, or /ahl debug on).
+-- Chat output only while settings.debug is on (Settings > Chat & alerts, or /ahl debug on).
 function A.Debug(...)
   if A.DB and A.DB.ready and A.DB.Get().settings.debug then A.Print(...) end
 end

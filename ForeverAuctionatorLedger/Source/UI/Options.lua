@@ -83,8 +83,6 @@ function O.Build(panel)
   key:SetScript("OnClick", function() cap:Toggle() end)
   key:SetScript("OnKeyDown", function(self, k) cap:Key(self, k) end)
   clear:SetScript("OnClick", function() cap:Clear() end)
-  panel:SetScript("OnHide", function() if cap.active then cap:Stop() end end)
-  A.Events.Register("PLAYER_REGEN_DISABLED", function() if cap.active then cap:Stop() end end) -- no key capture in combat
 
   panel:SetScript("OnShow", function()
     gcb:SetChecked(A.Mode.Pro())

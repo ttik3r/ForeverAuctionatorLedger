@@ -117,8 +117,8 @@ SE.NO_CONTROL = {
   window = "window position (Look > Reset window)",
   windowSize = "window size (Look > Reset window)",
   minimap = "minimap button position (drag it)",
-  phaseMarkers = "edited on Stats > Phases",
-  raidTargets = "edited on Stats > Phases",
+  phaseMarkers = "Stats > Phases: the Add marker and Remove marker buttons (not a Settings control)",
+  raidTargets = "Stats > Phases: the Set target button (not a Settings control)",
   quietV1 = "one-time upgrade flag",
   setupDone = "the first-run setup page marks it",
   mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
@@ -309,6 +309,9 @@ function SE.Capture(frame, onChange)
     if not ok then A.Print(why) end
     self:Stop()
   end
+  -- capture ends when the button is hidden (page closed, section changed, panel closed) and in combat
+  frame:SetScript("OnHide", function() if cap.active then cap:Stop() end end)
+  A.Events.Register("PLAYER_REGEN_DISABLED", function() if cap.active then cap:Stop() end end)
   return cap
 end
 

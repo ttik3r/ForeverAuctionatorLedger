@@ -343,20 +343,34 @@ end
 
 -- One action: a button on the left (at least minW wide), a dim line on its right. note = fn() -> text, shown
 -- live; enabled = fn() -> bool. Returns the button and the line.
+local ACTION_MAX_W = 240
+
 function Body:action(text, onClick, o)
   o = o or {}
   local b = S.Button(self.f, text, o.w or 200, 24, function(...) onClick(...); self.refresh() end)
   S.FitWidth(b, o.w or 200)
   claim(self, b)
+  b.natural = function()
+    local fs = b.fs
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+    return math.max(o.w or 200, math.ceil(w or 0) + 16)
+  end
+  self.actions = self.actions or {}
+  self.actions[#self.actions + 1] = b
   local fs
   if o.note then
     fs = S.Text(self.f, S.FONT_SMALL, "LEFT", o.color or C.muted)
     fs:SetWordWrap(true)
     self:reg(function() fs:SetText(o.note() or "") end)
   end
+  gateControl(self, b, o.enabled) -- inside a gated block (needs) the gate decides; the reg below covers the rest
   if o.enabled then self:reg(function() b:SetEnabled(o.enabled() and true or false) end) end
   self:row(function(y)
     if not b:IsShown() then return 0 end
+    -- one width for every action of the section (the widest label, capped) so the notes line up
+    local w = 0
+    for _, a in ipairs(self.actions) do if a:IsShown() then w = math.max(w, a.natural()) end end
+    b:SetWidth(math.min(w, ACTION_MAX_W))
     local rh = S.RowH(24)
     b:SetHeight(rh)
     b:ClearAllPoints()
@@ -802,8 +816,6 @@ local function buildSections(add, page)
         tipSet(function(cfg, v) cfg.lastTrades = v end))
       o:check("Show \"Hold Shift for more\" hint", function() return T.Config().hint end,
         tipSet(function(cfg, v) cfg.hint = v end))
-      o:check("Hide the vendor sell price line", function() return T.Config().hideSellPrice end,
-        function(v) T.Config().hideSellPrice = v end)
       o:head("Numbers")
       local periods = {}
       for _, p in ipairs(IS.PERIODS) do
@@ -830,6 +842,10 @@ local function buildSections(add, page)
         end, "off")
       end
     end)
+    -- not a Ledger line: it works with the module off, so it is outside the gated block
+    b:head("Vendor price")
+    b:check("Hide the vendor sell price line", function() return T.Config().hideSellPrice end,
+      function(v) T.Config().hideSellPrice = v end)
   end)
 
   -- Chat & alerts ---------------------------------------------------------------
@@ -870,7 +886,8 @@ local function buildSections(add, page)
         local src = MH.Source()
         foundNote:SetText(src and ("Found: " .. MH.SOURCE_LABEL[src] .. ".") or "No bag addon found (BetterBags, Baganator or Bagnon).")
       end)
-      o:action("Put the panel back beside the mail frame", function() UI.ResetMailHelperPosition() end, { w = 260 })
+      o:action("Reset panel position", function() UI.ResetMailHelperPosition() end,
+        { w = 200, note = function() return "Puts the panel back beside the mail frame." end })
     end, "mail")
     b:key("mailSummary"):check("Summary after collecting mail (what sold, came back or was won, and the gold it brought)",
       function() return A.MailSummary.Enabled(st()) end, function(v) st().mailSummary = v and true or false end)
@@ -1078,41 +1095,52 @@ local function buildSections(add, page)
 
   -- Data & backups --------------------------------------------------------------
   add("data", function(b)
+    -- The counts, the backup info and the price status walk big tables: each is recomputed only when its own
+    -- stamp moves (the data version, the backups' times, the price recorder's passes), not on every refresh.
+    local memo = {}
+    local function cached(name, stamp, build)
+      local m = memo[name]
+      if not m or m.stamp ~= stamp then m = { stamp = stamp, v = build() }; memo[name] = m end
+      return m.v
+    end
     local counts = b:note("")
     b:reg(function()
-      local db, np = A.DB.Get(), 0
-      for _ in pairs(db.postings) do np = np + 1 end
-      local text = string.format("%d postings, %d sales, %d purchases, %d failures", np, #db.sales,
-        #db.purchases, #db.failures)
-      local ar = A.Archive.Counts(db)
-      if ar.sales + ar.purchases + ar.failures + ar.postings > 0 then
-        text = text .. string.format("\nArchived: %d postings, %d sales, %d purchases, %d failures", ar.postings,
-          ar.sales, ar.purchases, ar.failures)
-      end
-      counts:SetText(text)
+      local db = A.DB.Get()
+      counts:SetText(cached("counts", tostring(db) .. ":" .. A.Data.version .. ":" .. (db.nextId or 0), function()
+        local np = 0
+        for _ in pairs(db.postings) do np = np + 1 end
+        local text = string.format("%d postings, %d sales, %d purchases, %d failures", np, #db.sales,
+          #db.purchases, #db.failures)
+        local ar = A.Archive.Counts(db)
+        if ar.sales + ar.purchases + ar.failures + ar.postings > 0 then
+          text = text .. string.format("\nArchived: %d postings, %d sales, %d purchases, %d failures", ar.postings,
+            ar.sales, ar.purchases, ar.failures)
+        end
+        return text
+      end))
     end)
 
     b:head("Export")
     b:action("Export string...", function()
       UI.ShowExport(A.Export.Build(A.DB.Get(), time()), "Export string (Ctrl+C to copy)")
     end, { note = function() return "Records and settings as one copyable text (also /ahl export)." end })
-    local function csvPage()
+    local function csvTarget()
       local view = UI.ActiveView()
-      local p = view and (view.pages[view.page] or view.pages[view.prev])
-      if view and view.page == "settings" then p = view.pages[view.prev] end
-      return view and p and p.Export and p or nil
+      if view then return view:ExportPage() end
     end
     b:action("Export CSV...", function()
-      local p = csvPage()
-      local csv = p and p:Export()
-      if csv then UI.ShowExport(csv, "Export CSV (Ctrl+C to copy)") end
-    end, { enabled = function() return csvPage() ~= nil end,
-      note = function() return csvPage() and "The table of the page you came from." or "Open a page with a table first, then come back." end })
+      local view = UI.ActiveView()
+      if view then view:Export() end
+    end, { enabled = function() return csvTarget() ~= nil end,
+      note = function()
+        local _, label = csvTarget()
+        return label and ("Exports the " .. label .. " table.") or "Open a page with a table first."
+      end })
 
     b:head("Import")
     b:action("Import string...", function() UI.ShowDataImport() end,
       { note = function() return "Merges or replaces, after a safety copy (also /ahl import string)." end })
-    local ap = b:action("Import Auctionator posting history", function() A.AuctionatorPosts.Run() end, {
+    local ap = b:action("Import Auctionator history", function() A.AuctionatorPosts.Run() end, {
       enabled = function() return A.AuctionatorPosts.Available() and not A.AuctionatorPosts.running end,
       note = function() return "Past postings Auctionator remembers. They have no known outcome: they feed price history and post hints." end })
     ap:HookScript("OnEnter", function(self)
@@ -1132,7 +1160,7 @@ local function buildSections(add, page)
         return A.JImport.Available() and S.Color("Journalator found.", "green") .. " Imports its auction history."
           or "Journalator not found. Imports its auction history when it is installed."
       end })
-    b:action("Import TSM Accounting CSV...", function() UI.ShowTSMImport() end,
+    b:action("Import TSM CSV...", function() UI.ShowTSMImport() end,
       { note = function() return "Paste a CSV export; TradeSkillMaster itself is not needed." end })
     local undo = b:action("Undo last import", function() A.ImportLog.RequestUndo() end, {
       enabled = function() return A.ImportLog.Last(A.DB.Get()) ~= nil end,
@@ -1145,14 +1173,19 @@ local function buildSections(add, page)
 
     b:head("Backups")
     local copies
-    b:reg(function() copies = A.DB.BackupInfo() end)
+    local function backupInfo()
+      local bak = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
+      local stamp = A.Data.version .. ":" .. tostring(bak.prev and bak.prev.t) .. ":" .. tostring(bak.safety and bak.safety.t)
+      return cached("backups", stamp, A.DB.BackupInfo)
+    end
+    b:reg(function() copies = backupInfo() end)
     local function copyDetails(e)
       return string.format("%s, %s, %d records", date("%Y-%m-%d %H:%M", e.t or 0), e.reason or "no reason noted",
         e.counts and e.counts.total or 0)
     end
     local function restore(which, name)
       return function()
-        local e = A.DB.BackupInfo()[which]
+        local e = backupInfo()[which]
         if not e then return end
         local keep = which == "safety" and "The records and settings now in the ledger are not kept."
           or "The records and settings now in the ledger go to the safety copy first."
@@ -1204,7 +1237,9 @@ local function buildSections(add, page)
       function(v) setRetention(A.Prices.CandleDays(), v) end)
     local status = b:note("")
     b:reg(function()
-      local p = A.Prices.Status()
+      local ps = A.Prices.state
+      local p = cached("prices", table.concat({ tostring(A.DB.Get()), ps.passes, tostring(ps.lastT), tostring(ps.running),
+        A.Prices.CandleDays(), A.Prices.CandleWeeks() }, ":"), A.Prices.Status)
       local s = string.format("Price history: %d items, %d daily candles.", p.items, p.candles)
       if p.lastT then
         s = s .. " Last updated " .. A.Util.Ago(time() - p.lastT) .. "."
