@@ -23,7 +23,7 @@ local PAGES = {
   { key = "activity", name = "activity", label = "Activity", make = "CreateActivityPage" },
   { key = "market", name = "market", label = "Market", make = "CreateMarketView" },
   { key = "bags", name = "bags", label = "Bags", make = "CreateBagsPage" },
-  { key = "goldmaking", name = "goldmaking", label = "Goldmaking", make = "CreateSniperPage", pro = true },
+  { key = "goldmaking", name = "goldmaking", label = "Goblinomics", make = "CreateSniperPage", pro = true },
   { key = "stats", name = "stats", label = "Stats", make = "CreateStatsPage" },
 }
 UI.PAGES = PAGES
