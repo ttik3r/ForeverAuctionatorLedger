@@ -2844,17 +2844,40 @@ do -- never assign Blizzard globals (taint): only our own names may be written
     AHLedger_ToggleWindow = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true,
     BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true,
     BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true }
+  local function reads(cmd)
+    -- Lua 5.1 doesn't report the child exit status through pipe:close().
+    local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))
+    local text = out:read("*a")
+    out:close()
+    return text:match("^(.*)\n__AHL_OK__\n$")
+  end
+  local function globalWrite(line)
+    return line:match("%]%s+SETGLOBAL%s.-;%s+(%S+)%s*$")
+      or line:match('%]%s+SETTABUP%s.-;%s+_ENV%s+"([^"]+)"')
+  end
+  local compiler
+  for _, name in ipairs({ "luac5.1", "luac5.4", "luac5.5", "luac" }) do
+    if reads("command -v " .. name) then
+      -- Test the listing format with a write we know must be detected. Never
+      -- accept a compiler whose format would make this check pass vacuously.
+      local probe = reads("printf 'AHLTaintProbe = true\\n' | " .. name .. " -l -p -")
+      for line in (probe or ""):gmatch("[^\n]+") do
+        if globalWrite(line) == "AHLTaintProbe" then compiler = name; break end
+      end
+      if compiler then break end
+    end
+  end
+  assert(compiler, "taint check needs luac 5.1, 5.4 or 5.5 on PATH (macOS: brew install lua)")
   local bad = {}
-  local files = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua'")
-  for path in files:lines() do
-    local out = io.popen("luac5.1 -l -p '" .. path .. "'")
-    for line in out:lines() do
-      local name = line:match("SETGLOBAL.-; (%S+)%s*$")
+  local files = assert(reads("find ForeverAuctionatorLedger/Source -name '*.lua'"))
+  assert(files:find("%.lua"), "taint check found no addon source files")
+  for path in files:gmatch("[^\n]+") do
+    local listing = assert(reads(compiler .. " -l -p '" .. path:gsub("'", "'\\''") .. "'"), "taint check could not compile " .. path)
+    for line in listing:gmatch("[^\n]+") do
+      local name = globalWrite(line)
       if name and not allowed[name] then bad[#bad + 1] = path .. ": " .. name end
     end
-    out:close()
   end
-  files:close()
   if #bad > 0 then print("  global writes: " .. table.concat(bad, ", ")) end
   eq(0, #bad, "no Blizzard globals assigned")
 end

@@ -6040,6 +6040,67 @@ do
   checkNoErrors("mail toast")
   MS.Reset()
 end
+
+-- The layout scan sees each kind of defect on a frame set built to have exactly those, and none on a clean one.
+do
+  local Scan = dofile("tests/layout_scan.lua")
+  local function frame(w, h, x, y, parent)
+    local f = CreateFrame("Frame", nil, parent or UIParent)
+    f:SetSize(w, h); f:SetPoint("TOPLEFT", parent or UIParent, "TOPLEFT", x, -y)
+    return f
+  end
+  local function text(parent, s, x, y, w)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y); fs:SetWidth(w); fs:SetWordWrap(false); fs:SetText(s)
+    return fs
+  end
+  local function button(parent, s, x, y)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(80, 20); b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+    b:SetNormalFontObject("GameFontNormal"); b:SetText(s)
+    return b
+  end
+  local function kinds(host)
+    local seen = {}
+    for _, f in ipairs(Scan.findings(PG, { host }, {}, false)) do seen[f[1]] = f[1] end
+    return seen
+  end
+
+  local clean = frame(400, 300, 20, 20)
+  text(clean, "First line of text", 10, 10, 200)
+  text(clean, "Second line of text", 10, 40, 200)
+  button(clean, "Left", 10, 80); button(clean, "Right", 120, 80)
+  local none = kinds(clean)
+  check(next(none) == nil, "layout scan: a clean frame set reports " .. tostring(next(none)))
+  clean:Hide()
+
+  local bad = frame(400, 300, 20, 20)
+  text(bad, "Same place one", 10, 10, 200)
+  text(bad, "Same place two", 10, 12, 200)                -- text over text
+  text(bad, "A long label that cannot fit its box", 10, 50, 40) -- truncated
+  local covered = text(bad, "Hidden under a panel", 10, 80, 200)
+  local panel = frame(200, 30, 0, 70, bad)
+  panel:SetFrameLevel(bad:GetFrameLevel() + 5)
+  local solid = panel:CreateTexture(nil, "ARTWORK")
+  solid:SetAllPoints(panel); solid:SetColorTexture(0, 0, 0, 1) -- covered by another frame
+  button(bad, "One", 10, 140); button(bad, "Two", 50, 140)  -- control over control
+  text(bad, "Label across a button", 10, 190, 200)
+  button(bad, "Button", 60, 185)                              -- text vs control
+  local got = kinds(bad)
+  for _, kind in ipairs({ "text-overlap", "truncated", "covered", "control-overlap", "text-control" }) do
+    check(got[kind], "layout scan misses " .. kind)
+  end
+  bad:Hide()
+  checkNoErrors("layout scan self-test")
+end
+
+-- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process.
+do
+  local lua = assert(arg and arg[-1], "can't find the Lua interpreter for the layout sweep")
+  local status = os.execute("'" .. lua:gsub("'", "'\\''") .. "' scripts/real_smoke.lua --layout-only")
+  check(status == 0 or status == true, "generated layout sweep failed")
+end
+
 if #PG.warnOrder == 0 then say("missing-API warnings: none")
 else
   say("missing-API warnings (" .. #PG.warnOrder .. "):")
