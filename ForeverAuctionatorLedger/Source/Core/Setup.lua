@@ -124,14 +124,13 @@ function Setup.RunImports(list, onLine, onDone)
   nextOne()
 end
 
--- Use the usual for the rest: defaults for what was not answered (Ledger mode, no alts, Mastercraft on, the
--- imports that have something to add).
+-- Use the usual for the rest: defaults for what was not answered (Ledger mode, no alts, the imports that have
+-- something to add). Mastercraft is left as it is: on unless the player turned it off.
 function Setup.Usual(state)
   if not state.answered.mode then Setup.SetMode(false); state.answered.mode = true end
   for route = 1, 2 do
     if not state.answered[route] then Setup.SetAlt(route, nil); state.answered[route] = true end
   end
-  if not state.seen.addons then Setup.SetMastercraft(true) end
   if not state.seen.data then Setup.ImportDefaults(state) end
 end
 

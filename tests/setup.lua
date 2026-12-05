@@ -48,7 +48,7 @@ return function(A, eq, fresh, NOW)
   eq(db.settings.goblinomics, false, "usual: the mode is answered")
   eq(MH.Alt(2), "Ann", "usual: an answered alt stays")
   eq(MH.Alt(1), nil, "usual: an open alt row is no alt")
-  eq(db.settings.useMastercraft, nil, "usual: Mastercraft on when its step was not seen")
+  eq(db.settings.useMastercraft, false, "usual: Mastercraft turned off stays off")
   eq(st.imports.journalator, false, "usual: no Journalator import without Journalator")
   eq(st.imports.posting, false, "usual: no posting import without Auctionator's history")
   st = Setup.NewState()
@@ -174,17 +174,40 @@ return function(A, eq, fresh, NOW)
     Setup.Finish(Setup.ImportList(st))
     eq(#calls, 0, "AHL-181 (c): no source: no import runs")
 
-    -- (d) imports on: Finish calls the Settings import functions, in order
+    -- (d) imports on: reaching the Data step or Use the usual runs nothing; Finish calls the Settings import
+    -- functions, in order
     fresh()
     J.Available = function() return true end
     A.AuctionatorPosts.Available = function() return true end
+    Setup.PostingCount = function() return 3 end
     st = Setup.NewState()
-    st.imports.journalator, st.imports.posting = true, true
+    Setup.ImportDefaults(st) -- what reaching the Data step does
+    Setup.Usual(st)
+    eq(st.imports.journalator and st.imports.posting, true, "AHL-181 (d): both imports are on")
+    eq(#calls, 0, "AHL-181 (d): the Data step and Use the usual import nothing before Start")
+    Setup.PostingCount = postCount0
     lines = {}
     Setup.Finish(Setup.ImportList(st), function(_, line) lines[#lines + 1] = line end)
     eq(table.concat(calls, ","), "journalator,posting", "AHL-181 (d): A.JImport.Run then A.AuctionatorPosts.Run")
     eq(lines[4], "Posting history: 0 posts added", "AHL-181 (d): each import reports its line")
-    J.Available, A.AuctionatorPosts.Available, A.AuctionatorPosts.Run, J.Run = JA, APA, APR, JR
+    A.AuctionatorPosts.Run, J.Run = APR, JR
+
+    -- an import that is already running when Start is pressed: setup still finishes
+    local AP = A.AuctionatorPosts
+    local result, finished2 = "unset", false
+    AP.running = true
+    AP.Run(function(stats) result = stats end)
+    eq(result, nil, "AuctionatorPosts.Run calls back with nil while it is already running")
+    lines = {}
+    Setup.Finish({ Setup.IMPORTS[2] }, function(_, line) lines[#lines + 1] = line end, function() finished2 = true end)
+    eq(finished2, true, "setup finishes when the posting import is already running")
+    eq(lines[2], "Posting history: stopped, see chat", "the refused import says it stopped")
+    AP.running = false
+    AP.Available = function() return nil, "No Auctionator posting history." end
+    result = "unset"
+    AP.Run(function(stats) result = stats end)
+    eq(result, nil, "AuctionatorPosts.Run calls back with nil when it cannot run")
+    J.Available, AP.Available = JA, APA
   end
 
   -- ## Copy another profile's settings
