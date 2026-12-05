@@ -20,44 +20,110 @@ SE.TEXT_SIZES = {
 SE.DEFAULT_TEXT_SIZE = "normal"
 
 -- Sections of the Settings page, in list order: icon file and the one-line description under the title.
+-- Goblinomics is listed only in Goblinomics mode, so Ledger mode shows nine of the ten.
 SE.SECTIONS = {
-  { key = "display", label = "Display", icon = "Interface\\Icons\\INV_Misc_Eye_01",
-    desc = "Skin, window scale and text size." },
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
-    desc = "What opens first, the time range, gold goal and how gold is counted." },
+    desc = "Goblinomics mode, what opens first, the time range, gold goal and how gold is counted." },
+  { key = "look", label = "Look", icon = "Interface\\Icons\\INV_Misc_Eye_01",
+    desc = "Skin, window scale and text size." },
   { key = "modules", label = "Modules", icon = "Interface\\Icons\\INV_Misc_Rune_01",
     desc = "Turn pages, Goblinomics tools and the add-ons around the game on or off." },
-  { key = "alerts", label = "Alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
-    desc = "Mail expiry days, the summary after collecting mail, price check notices and debug messages in chat." },
-  { key = "goblinomics", label = "Goblinomics", icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
-    desc = "Sniper, Crafts, vendor deal and posting settings." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
-    desc = "The Ledger block on item tooltips: when it shows and which lines it has. Hide the vendor sell price." },
-  { key = "recorder", label = "Price recorder", icon = "Interface\\Icons\\INV_Misc_Book_09",
-    desc = "Price history kept after each Auctionator scan." },
-  { key = "characters", label = "Characters", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
-    desc = "Characters left out of totals, lists and tooltips." },
-  { key = "tags", label = "Tags", icon = "Interface\\Icons\\INV_Misc_Note_05",
-    desc = "Names for sets of items. Filter the pages by tag and see totals per tag on Stats." },
-  { key = "data", label = "Data", icon = "Interface\\Icons\\INV_Misc_Bag_08",
-    desc = "Import, export and erase your records." },
+    desc = "The Ledger block on item tooltips: which lines it has and the numbers it uses." },
+  { key = "chat", label = "Chat & alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
+    desc = "Mail warning and summary, price checks and debug messages." },
+  { key = "goblinomics", label = "Goblinomics", icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
+    desc = "Sniper, Recommended, Crafts, Plan, Vendor and the Auction House panel." },
+  { key = "people", label = "Characters & tags", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
+    desc = "Characters left out of totals, item tags and Market watch groups." },
+  { key = "data", label = "Data & backups", icon = "Interface\\Icons\\INV_Misc_Bag_08",
+    desc = "Export, import, backups, archive, price history and erasing your records." },
   { key = "integrations", label = "Integrations", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
-    desc = "The addons the Ledger works with: what is loaded, what it uses and the imports." },
+    desc = "The addons the Ledger works with while you play." },
+  { key = "keys", label = "Key bindings", icon = "Interface\\Icons\\INV_Misc_Key_03",
+    desc = "Keys for the window and the Sniper." },
 }
-SE.DEFAULT_SECTION = "display"
+SE.DEFAULT_SECTION = "general"
 
--- Sub-tabs of the Goblinomics section, in order; the chosen one is settings.settingsGoblinTab.
+-- Section keys an older version stored in settings.settingsSection, and the section that holds them now.
+SE.SECTION_ALIAS = { display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people" }
+
+-- Sub-tabs of the Goblinomics section, in order; the chosen one is settings.settingsGoblinTab. module: the module
+-- (A.Modules) the tab's settings belong to; they grey out, with a banner, while it is off.
 SE.GOBLIN_TABS = {
-  { key = "sniper", label = "Sniper" },
-  { key = "picks", label = "Recommended" },
-  { key = "crafts", label = "Crafts" },
-  { key = "vendor", label = "Vendor & Selling" },
+  { key = "sniper", label = "Sniper", module = "sniper" },
+  { key = "picks", label = "Recommended", module = "sniper" },
+  { key = "crafts", label = "Crafts", module = "crafts" },
+  { key = "plan", label = "Plan" },
+  { key = "vendor", label = "Vendor", module = "vendor" },
+  { key = "ah", label = "AH panel", module = "ahpanel" },
 }
 SE.DEFAULT_GOBLIN_TAB = "sniper"
 
 function SE.GoblinTab(key)
   for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == key then return key end end
   return SE.DEFAULT_GOBLIN_TAB
+end
+
+-- Where the player changes every settings key the addon reads: { section, tab }. The Settings page tags the
+-- control it builds for each key; tests check that the page and this table agree and that the source reads no
+-- key that is in neither this table nor SE.NO_CONTROL.
+SE.WHERE = {
+  skin = { "look" }, scale = { "look" }, textSize = { "look" },
+  goblinomics = { "general" }, defaultTab = { "general" }, range = { "general" }, goldGoal = { "general" },
+  includeTransfers = { "general" }, flipsSameChar = { "general" },
+  modules = { "modules" },
+  tooltip = { "tooltips" },
+  mailExpiryDays = { "chat" }, mailSummary = { "chat" }, mailToastPos = { "chat" }, priceCheck = { "chat" },
+  priceCheckChannels = { "chat" }, debug = { "chat" },
+  sniperDefaultPct = { "goblinomics", "sniper" }, sniperBudget = { "goblinomics", "sniper" },
+  sniperMaxAgeDays = { "goblinomics", "sniper" }, sniperShowRisky = { "goblinomics", "sniper" },
+  sniperWheel = { "goblinomics", "sniper" },
+  sniperMinVolume = { "goblinomics", "picks" }, sniperMinProfit = { "goblinomics", "picks" },
+  sniperStockCap = { "goblinomics", "picks" }, sniperScanTop = { "goblinomics", "picks" },
+  craftBatch = { "goblinomics", "crafts" }, craftMinProfit = { "goblinomics", "crafts" },
+  planReserve = { "goblinomics", "plan" },
+  vendorMargin = { "goblinomics", "vendor" }, vendorGear = { "goblinomics", "vendor" },
+  priceAdvice = { "goblinomics", "ah" },
+  ignoredChars = { "people" }, watchGroups = { "people" },
+  recordPrices = { "data" }, recordAllPrices = { "data" }, candleDays = { "data" }, candleWeeks = { "data" },
+  archiveMonths = { "data" },
+  useMastercraft = { "integrations" },
+}
+
+-- Keys with no control on the Settings page, and why: state a page keeps for itself, a place on screen, or
+-- something edited where it is used.
+SE.NO_CONTROL = {
+  settingsSection = "the Settings page's own selection",
+  settingsGoblinTab = "the Settings page's own selection",
+  goblinHintSeen = "first-run pointer flag",
+  goldTab = "the Goblinomics page's last tool",
+  sniperView = "the Sniper page's own view switch",
+  vendorView = "the Vendor list's own view switch",
+  activityView = "the Activity page's own view switch",
+  statsSection = "the Stats page's own section",
+  planInvest = "typed on the Plan page, with Quick and Week",
+  planHorizon = "Quick and Week on the Plan page",
+  marketInd = "the Market chart's own toggles",
+  marketGroup = "the Market page's own view state",
+  marketMode = "the Market page's own view state",
+  marketQuery = "the Market page's own view state",
+  marketSel = "the Market page's own view state",
+  marketSort = "the Market page's own view state",
+  marketSortAsc = "the Market page's own view state",
+  window = "window position (Look > Reset window)",
+  windowSize = "window size (Look > Reset window)",
+  minimap = "minimap button position (drag it)",
+  phaseMarkers = "edited on Stats > Phases",
+  raidTargets = "edited on Stats > Phases",
+  quietV1 = "one-time upgrade flag",
+}
+
+-- Valid section and tab for a link target: a Goblinomics-only section is not offered in Ledger mode.
+function SE.Target(section, tab)
+  section = SE.SectionKey(section)
+  if section ~= "goblinomics" then return section end
+  return section, SE.GoblinTab(tab)
 end
 
 -- Sections shown in the list now: the Goblinomics one only while that mode is on.
@@ -105,6 +171,7 @@ end
 
 -- Valid, shown section key for a stored value. A mode-only section that is hidden falls back to General.
 function SE.SectionKey(key)
+  key = SE.SECTION_ALIAS[key] or key
   for _, d in ipairs(SE.VisibleSections()) do if d.key == key then return key end end
   for _, d in ipairs(SE.SECTIONS) do if d.key == key then return "general" end end
   return SE.DEFAULT_SECTION
@@ -193,11 +260,49 @@ function SE.Unbind()
   return true
 end
 
+-- Key capture for the toggle binding, shared by the Settings page and the Blizzard options page. `frame` is the
+-- button that shows the key: its click calls cap:Toggle(), its OnKeyDown calls cap:Key(frame, key) while it
+-- captures. onChange() redraws the button after every start, stop and binding.
+function SE.Capture(frame, onChange)
+  local cap = { active = false }
+  function cap:Stop()
+    self.active = false
+    frame:EnableKeyboard(false)
+    onChange()
+  end
+  function cap:Toggle()
+    if self.active then return self:Stop() end
+    if InCombatLockdown and InCombatLockdown() then A.Print("key bindings cannot change in combat"); return end
+    self.active = true
+    frame:EnableKeyboard(true)
+    frame:SetPropagateKeyboardInput(false)
+    onChange()
+  end
+  function cap:Key(owner, k)
+    if not self.active then A.UI.SetPropagate(owner, true); return end
+    A.UI.SetPropagate(owner, false)
+    if k == "ESCAPE" then return self:Stop() end
+    local str = SE.KeyString(k, IsShiftKeyDown(), IsControlKeyDown(), IsAltKeyDown())
+    if not str then return end -- a modifier on its own: wait for the key
+    local prev = GetBindingAction and GetBindingAction(str)
+    local ok, why = SE.Bind(str)
+    if not ok then A.Print(why)
+    elseif prev and prev ~= "" and prev ~= SE.ACTION then A.Print(str .. " was bound to " .. prev .. ", now it opens the ledger") end
+    self:Stop()
+  end
+  function cap:Clear()
+    local ok, why = SE.Unbind()
+    if not ok then A.Print(why) end
+    self:Stop()
+  end
+  return cap
+end
+
 -- ## Popups
 
 if StaticPopupDialogs then
   StaticPopupDialogs["AHLEDGER_ERASE_ALL"] = {
-    text = "Erase ALL Forever Auctionator Ledger records (postings, sales, purchases, failures)? Settings and price history are kept. This cannot be undone.",
+    text = "Erase ALL Forever Auctionator Ledger records (postings, sales, purchases, failures)? Settings and price history are kept. A safety copy is kept: restore it from Settings > Data & backups > Backups.",
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     OnAccept = function() A.DB.EraseRecords(); A.Print("all records erased") end,
@@ -234,7 +339,6 @@ if StaticPopupDialogs then
       if v == nil then A.Print("not an amount: " .. text); return end
       A.DeskData.SetGoal(A.DB.Get().settings, v or nil)
       A.Data.Changed()
-      if A.UI and A.UI.RebuildSettings then A.UI.RebuildSettings() end
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }

@@ -2,7 +2,7 @@
 -- AHLEDGER_DB.settings.modules[key] = false. This file is the only reader and writer of that table; the rest of
 -- the addon asks A.Modules.On(key) at the point where it would start the module's work (a page tab, an event
 -- handler, a scan) and reacts to A.Modules.Subscribe for what must change at once (tabs, the Auction House panel,
--- the minimap button). Core stays on whatever is switched: the Ledger and Activity pages, Home and Settings, the
+-- the minimap button). Core stays on whatever is switched: the Ledger and Activity pages, Plan and Settings, the
 -- recorders for sales, purchases and prices, and the price history. See docs/design.md "Modules".
 --
 -- A module can lean on another (`uses`). Its note says what it loses while that one is off, and the code does exactly
@@ -19,42 +19,43 @@ M.GROUPS = {
 }
 
 -- key: the setting. page: the nav page the module is. tool: the Goblinomics tool (UI.GOLD_MODES key) it is.
--- note: always shown, dim. uses: { { key, lost } } what this module loses while `key` is off (lost reads after
+-- settings: { section, tab } of Settings where the module's own settings are (the row links there); none for a
+-- module without any. note: always shown, dim. uses: { { key, lost } } what this module loses while `key` is off (lost reads after
 -- "<module> is off:" on the dependent's row and after "<dependent>:" on the row of the module that is off).
 M.LIST = {
   { key = "market", group = "pages", label = "Market", page = "market",
     note = "The Market page and every link into it: item clicks, the Ledger search, the gold chart. Prices are still recorded." },
   { key = "bags", group = "pages", label = "Bags", page = "bags",
-    note = "The Bags page, Bags in the Auction House panel and the bag rows on Home. Off stops the sell advice for bags." },
+    note = "The Bags page, Bags in the Auction House panel and the bag rows on Plan. Off stops the sell advice for bags." },
   { key = "stats", group = "pages", label = "Stats", page = "stats",
     note = "The Stats page and the Ledger tiles that open it. Records are still kept.",
     uses = { { "market", "item rows can't open Market" } } },
 
-  { key = "sniper", group = "tools", label = "Sniper", tool = "snipe",
-    note = "The Sniper tab, its Scan and Buy keys and the buy rows on Home. Disenchant and Vendor use it to search the Auction House." },
-  { key = "crafts", group = "tools", label = "Crafts", tool = "crafts",
-    note = "The Crafts tab, the craft rows on Home, the Crafts shopping list and the \"worth more as\" tooltip line. Vendor's craft list needs it." },
+  { key = "sniper", settings = { "goblinomics", "sniper" }, group = "tools", label = "Sniper", tool = "snipe",
+    note = "The Sniper tab, its Scan and Buy keys and the buy rows on Plan. Disenchant and Vendor use it to search the Auction House." },
+  { key = "crafts", settings = { "goblinomics", "crafts" }, group = "tools", label = "Crafts", tool = "crafts",
+    note = "The Crafts tab, the craft rows on Plan, the Crafts shopping list and the \"worth more as\" tooltip line. Vendor's craft list needs it." },
   { key = "disenchant", group = "tools", label = "Disenchant", tool = "de",
-    note = "The Disenchant tab and disenchanting as a way to sell in Bags, on Home and in item tooltips.",
+    note = "The Disenchant tab and disenchanting as a way to sell in Bags, on Plan and in item tooltips.",
     uses = { { "sniper", "rows go to a shopping list instead of searching the Auction House" } } },
-  { key = "vendor", group = "tools", label = "Vendor", tool = "vendor",
-    note = "The Vendor tab and selling to a vendor as a way to sell in Bags, on Home and in item tooltips.",
+  { key = "vendor", settings = { "goblinomics", "vendor" }, group = "tools", label = "Vendor", tool = "vendor",
+    note = "The Vendor tab and selling to a vendor as a way to sell in Bags, on Plan and in item tooltips.",
     uses = { { "sniper", "rows go to a shopping list instead of searching the Auction House" },
              { "crafts", "no \"Craft for vendor\" list" } } },
 
-  { key = "ahpanel", group = "around", label = "Auction House panel",
+  { key = "ahpanel", settings = { "goblinomics", "ah" }, group = "around", label = "Auction House panel",
     note = "The Ledger panel beside the Auction House: recent posts, undercuts and price advice.",
     uses = { { "bags", "no Bags tab" } } },
   { key = "minimap", group = "around", label = "Minimap button",
     note = "The button on the minimap. /ahl still opens the window." },
-  { key = "tooltip", group = "around", label = "Item tooltip lines",
-    note = "The Ledger lines on item tooltips. Which lines show is set in Settings > Tooltips.",
+  { key = "tooltip", settings = { "tooltips" }, group = "around", label = "Item tooltip lines",
+    note = "The Ledger lines on item tooltips.",
     uses = { { "vendor", "the verdict has no vendor way" }, { "disenchant", "the verdict has no disenchant way" },
              { "crafts", "no \"worth more as\" line" } } },
   { key = "cooldowns", group = "around", label = "Profession cooldown alerts",
     note = "Records cooldowns, lists them on Ledger and reports what's ready at login. Recorded cooldowns are kept." },
-  { key = "mailexpiry", group = "around", label = "Expiring mail alerts",
-    note = "The warning when mail is about to expire, and the mail rows on Home. How many days ahead is set in Settings > Alerts.",
+  { key = "mailexpiry", settings = { "chat" }, group = "around", label = "Expiring mail alerts",
+    note = "The warning when mail is about to expire, and the mail rows on Plan.",
     uses = { { "minimap", "no mail lines on the button's tooltip" } } },
 }
 
@@ -87,7 +88,7 @@ function M.AnyOn(...)
   return false
 end
 
--- The module that is the nav page / Goblinomics tool, or nil (Ledger, Activity, Home and Settings are core).
+-- The module that is the nav page / Goblinomics tool, or nil (Ledger, Activity, Plan and Settings are core).
 function M.ForPage(page)
   for _, m in ipairs(M.LIST) do if m.page == page then return m.key end end
 end
@@ -118,7 +119,7 @@ function M.Notify(key)
     local ok, err = pcall(fn, key)
     if not ok and A.UI and A.UI.LogOnce then A.UI.LogOnce("modules-sub", "a module switch handler failed: " .. tostring(err)) end
   end
-  -- What the modules feed (the sell verdicts, the Home plan, every cached price line) is recomputed.
+  -- What the modules feed (the sell verdicts, the Plan, every cached price line) is recomputed.
   if A.ItemStats and A.ItemStats.Invalidate then A.ItemStats.Invalidate() end
   if A.Data and A.DB and A.DB.ready then A.Data.Changed() end
 end

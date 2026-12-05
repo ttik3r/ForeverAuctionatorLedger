@@ -9,6 +9,42 @@ local U = A.Util
 
 local MAX_WATCHED = 15
 
+if StaticPopupDialogs then
+  local function value(self)
+    local box = self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
+    return box and box:GetText() or ""
+  end
+  local function done(ok, why)
+    if ok then A.Data.Changed() else A.Print(why) end
+  end
+  StaticPopupDialogs.AHLEDGER_ADD_MARKER = {
+    text = "Enter the date and name, for example: 2026-12-05 Raid release",
+    button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel", hasEditBox = true,
+    OnAccept = function(self)
+      local day, name = value(self):match("^%s*(%S+)%s+(.-)%s*$")
+      done(A.Phases.Add(A.DB.Get().settings, day, name))
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+  StaticPopupDialogs.AHLEDGER_REMOVE_MARKER = {
+    text = "Remove the phase marker %s?",
+    button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel",
+    OnAccept = function(_, id) done(A.Phases.Remove(A.DB.Get().settings, id)) end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+  StaticPopupDialogs.AHLEDGER_RAID_TARGET = {
+    text = "Target quantity for %s. Leave empty to use the default.",
+    button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel", hasEditBox = true,
+    OnAccept = function(self, id)
+      local text = value(self)
+      local qty = tonumber(text)
+      if text:match("%S") and not qty then return A.Print("quantity must be a whole number") end
+      done(A.Phases.SetTarget(A.DB.Get().settings, id, qty))
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+end
+
 function UI.BuildPhases(page, ctx, section, H)
   local P, M = A.Phases, A.Market
   local ph = section("phases")
@@ -18,6 +54,20 @@ function UI.BuildPhases(page, ctx, section, H)
 
   -- ## Markers and the chosen one
   H.subheading(ph, "Markers", 0, 0)
+  local removeMarker = S.FitWidth(S.Button(ph, "Remove marker...", 130, 22, function(self)
+    UI.OpenMenu(self, function(_, root)
+      for _, marker in ipairs(P.Markers(settings())) do
+        if not marker.builtin then
+          root:CreateButton(marker.label, function() StaticPopup_Show("AHLEDGER_REMOVE_MARKER", marker.label, nil, marker.id) end)
+        end
+      end
+    end)
+  end), 130)
+  removeMarker:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, 0)
+  local addMarker = S.FitWidth(S.Button(ph, "Add marker...", 110, 22, function()
+    StaticPopup_Show("AHLEDGER_ADD_MARKER")
+  end), 110)
+  addMarker:SetPoint("RIGHT", removeMarker, "LEFT", -6, 0)
   local markerFS = S.Text(ph, S.FONT, "LEFT")
   markerFS:SetPoint("TOPLEFT", ph, "TOPLEFT", 2, -22)
   markerFS:SetWidth(640)
@@ -95,10 +145,17 @@ function UI.BuildPhases(page, ctx, section, H)
   totalFS:SetPoint("RIGHT", ph, "RIGHT", 0, 0)
   local watchBtn, listBtn
   local statusFS = S.Text(ph, S.FONT_DISABLE_SMALL, "LEFT")
-  statusFS:SetPoint("BOTTOMLEFT", ph, "BOTTOMLEFT", 2, 0)
-  statusFS:SetWidth(330)
+  statusFS:SetPoint("BOTTOMLEFT", ph, "BOTTOMLEFT", 2, 24)
+  statusFS:SetWidth(320)
   statusFS:SetWordWrap(true)
-  statusFS:SetText("Commands: /ahl phase add YYYY-MM-DD label, /ahl phase del id, /ahl phase target itemID qty")
+  local target = S.FitWidth(S.Button(ph, "Set target...", 110, 22, function(self)
+    UI.OpenMenu(self, function(_, root)
+      for _, r in ipairs(ph.raidRows or {}) do
+        root:CreateButton(r.name, function() StaticPopup_Show("AHLEDGER_RAID_TARGET", r.name, nil, r.id) end)
+      end
+    end)
+  end), 110)
+  target:SetPoint("BOTTOMLEFT", ph, "BOTTOMLEFT", 0, 0)
   watchBtn = S.Button(ph, "Watch raid items", 130, 22, function()
     if not A.DB.ready then return end
     local n = P.Watch(settings(), A.DB.Get(), time())
@@ -124,6 +181,7 @@ function UI.BuildPhases(page, ctx, section, H)
     local db, now = A.DB.Get(), time()
     local st = db.settings
     local ms = P.Markers(st)
+    removeMarker:SetEnabled(st.phaseMarkers and next(st.phaseMarkers) ~= nil)
     -- markers
     local lines = {}
     for _, m in ipairs(ms) do

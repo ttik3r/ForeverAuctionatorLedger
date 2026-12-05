@@ -11,8 +11,8 @@ local NAME = "Forever Auctionator Ledger"
 -- Strings the key binding screen reads (Bindings.xml).
 BINDING_HEADER_AHLEDGER = NAME
 BINDING_NAME_AHLEDGER_TOGGLE = "Open or close the ledger window"
-BINDING_NAME_AHLEDGER_SNIPE_SCAN = "Goldmaking > Sniper: scan the next item"
-BINDING_NAME_AHLEDGER_SNIPE_BUY = "Goldmaking > Sniper: buy next (press again to confirm)"
+BINDING_NAME_AHLEDGER_SNIPE_SCAN = "Goblinomics > Sniper: scan the next item"
+BINDING_NAME_AHLEDGER_SNIPE_BUY = "Goblinomics > Sniper: buy next (press again to confirm)"
 
 local function version()
   local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
@@ -61,7 +61,7 @@ function O.Build(panel)
   gcb:SetPoint("TOPLEFT", 12, -106)
   local gcl = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   gcl:SetPoint("LEFT", gcb, "RIGHT", 4, 0)
-  gcl:SetText("Goblinomics mode (Goldmaking page, Bags tab and price advice)")
+  gcl:SetText("Goblinomics mode (Plan page, trading tools, Bags tab and price advice)")
   gcb:SetScript("OnClick", function(self) A.Mode.Set(self:GetChecked() and true or false) end)
   A.Mode.Subscribe(function(pro) gcb:SetChecked(pro) end)
 
@@ -74,43 +74,17 @@ function O.Build(panel)
   clear:SetPoint("LEFT", key, "RIGHT", 8, 0)
   if clear:GetFontString() then clear:GetFontString():SetTextColor(0.62, 0.62, 0.62) end
 
-  local capturing = false
+  local cap
   local function show()
     local keys = SE.BoundKeys()
-    key:SetText(capturing and "Press a key..." or (keys[1] and bindingText(keys[1]) or "Not Bound"))
+    key:SetText(cap and cap.active and "Press a key..." or (keys[1] and bindingText(keys[1]) or "Not Bound"))
   end
-  local function stop()
-    capturing = false
-    key:EnableKeyboard(false)
-    show()
-  end
-  key:SetScript("OnClick", function()
-    if capturing then return stop() end
-    if InCombatLockdown and InCombatLockdown() then A.Print("key bindings cannot change in combat"); return end
-    capturing = true
-    key:EnableKeyboard(true)
-    key:SetPropagateKeyboardInput(false)
-    show()
-  end)
-  key:SetScript("OnKeyDown", function(self, k)
-    if not capturing then UI.SetPropagate(self, true); return end
-    UI.SetPropagate(self, false)
-    if k == "ESCAPE" then return stop() end
-    local str = SE.KeyString(k, IsShiftKeyDown(), IsControlKeyDown(), IsAltKeyDown())
-    if not str then return end -- a modifier on its own: wait for the key
-    local prev = GetBindingAction and GetBindingAction(str)
-    local ok, why = SE.Bind(str)
-    if not ok then A.Print(why)
-    elseif prev and prev ~= "" and prev ~= SE.ACTION then A.Print(str .. " was bound to " .. prev .. ", now it opens the ledger") end
-    stop()
-  end)
-  clear:SetScript("OnClick", function()
-    local ok, why = SE.Unbind()
-    if not ok then A.Print(why) end
-    stop()
-  end)
-  panel:SetScript("OnHide", function() if capturing then stop() end end)
-  A.Events.Register("PLAYER_REGEN_DISABLED", function() if capturing then stop() end end) -- no key capture in combat
+  cap = SE.Capture(key, show)
+  key:SetScript("OnClick", function() cap:Toggle() end)
+  key:SetScript("OnKeyDown", function(self, k) cap:Key(self, k) end)
+  clear:SetScript("OnClick", function() cap:Clear() end)
+  panel:SetScript("OnHide", function() if cap.active then cap:Stop() end end)
+  A.Events.Register("PLAYER_REGEN_DISABLED", function() if cap.active then cap:Stop() end end) -- no key capture in combat
 
   panel:SetScript("OnShow", function()
     gcb:SetChecked(A.Mode.Pro())
