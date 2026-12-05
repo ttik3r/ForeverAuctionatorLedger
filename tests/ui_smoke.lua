@@ -5987,6 +5987,7 @@ do
     for _, line in ipairs(panel.lines) do
       local fs = line:GetFontString()
       check(fs:GetLeft() >= line:GetLeft() and fs:GetRight() <= line:GetRight(), "Mail helper label overflows its button: " .. line:GetText())
+      check(math.abs((fs:GetLeft() - line:GetLeft()) - (line:GetRight() - fs:GetRight())) < 0.5, "Mail helper label is not centred: " .. line:GetText())
     end
     PG.fire(first, "OnEnter")
     check(tipText():find("to Goldbank", 1, true), "Mail helper tooltip does not name the alt")
@@ -6064,6 +6065,8 @@ do
   check(f.counts:GetText():find("COD") and not f.counts:GetText():find("COD paid"), "mail toast: closed line says COD")
   inside(f.counts, f, "mail toast: collapsed counts")
   local closedH = f:GetHeight()
+  check(closedH <= 40, "mail toast: the collapsed strip is taller than one line needs: " .. closedH)
+  check(f.counts:GetRight() <= f.chev:GetLeft() + 0.5, "mail toast: counts run under the arrow")
   PG.clickFrame(f); tickSeconds(0.5)
   check(f.open, "mail toast: a click opens the card")
   check(f:GetWidth() <= 320, "mail toast: opening widens the panel past 320 units at default text size")
