@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Setup B: one page with three cards</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="_shared.css">
+<style>
+	.page { position: relative; overflow-y: auto; scroll-behavior: smooth; scrollbar-color: #5e5238 #121316; }
+	@media (prefers-reduced-motion: reduce) { .page { scroll-behavior: auto; } }
+	.inner { padding: 22px 30px 18px; display: flex; flex-direction: column; gap: 12px; }
+	.inner > h1 + .sub { margin: -10px 0 6px; }
+	.card { border: 1px solid var(--edge); border-radius: 4px; background: #ffffff04; }
+	.card.open { border-color: #8a7444; background: #ffffff06; }
+	.card-head { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: none; border: none; text-align: left; cursor: default; }
+	.card.answered:not(.open) .card-head { cursor: pointer; }
+	.card.answered:not(.open) .card-head:hover { background: var(--hover); }
+	.card-head .n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: var(--muted); border: 1.5px solid var(--faint); }
+	.card.open .card-head .n { color: var(--gold); border-color: var(--gold); }
+	.card.answered .card-head .n { background: var(--gold); border-color: var(--gold); color: #17130E; }
+	.card-head .t { font: 600 18px/1.2 var(--serif); color: var(--text); white-space: nowrap; }
+	.card.open .card-head .t { color: var(--gold); }
+	.card-head .sum { flex: 1; min-width: 0; color: var(--green); font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.card-head .chg { color: var(--dim); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #ffffff40; }
+	.card.open .card-head .chg, .card:not(.answered) .card-head .chg { display: none; }
+	.card-body { display: none; padding: 2px 16px 16px 54px; }
+	.card.open .card-body { display: block; animation: in .24s cubic-bezier(.2, .8, .2, 1); }
+	@media (prefers-reduced-motion: reduce) { .card.open .card-body { animation: none; } }
+	.card-body .sub { margin: 0 0 14px; font-size: 15px; }
+	.card-body .pic { height: 118px; }
+	.card-body .q:last-of-type { margin-bottom: 8px; }
+	.card-body .go { padding-top: 14px; }
+	.card.locked { opacity: .55; }
+	.end { display: flex; align-items: center; gap: 20px; padding: 14px 16px; border: 1px solid var(--edge); border-radius: 4px; }
+	.end .rows { flex: 1; }
+	.end .row { padding: 6px 10px; }
+	.end-r { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; width: 300px; flex: none; }
+	.end-r p { margin: 0; color: var(--muted); font-size: 14px; }
+	.end.ready { border-color: #c9a24a; background: var(--sel); }
+	.inner .later { margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="bar"></div>
+<div class="game"><div class="hud">Stormwind City · Trade District</div></div>
+
+<div class="win" id="win">
+	<div class="tbar"><span class="medal"></span><span class="title">Forever Auctionator Ledger · Setup</span><button class="x" id="x" data-act="skip" aria-label="Skip setup">✕</button></div>
+	<div class="head"><span class="who" id="who"></span><div class="stops">
+		<span data-s="mode"><i></i>Mode</span><em></em><span data-s="alts"><i></i>Alts</span><em></em><span data-s="addons"><i></i>Add-ons</span><em></em><span data-s="done"><i></i>Start</span>
+	</div><span></span></div>
+	<div class="page" id="page"><div class="inner" id="inner"></div></div>
+	<div class="foot">
+		<button class="btn link" data-act="back" id="back">Back</button>
+		<span class="grow"></span>
+		<span id="hint"></span>
+		<button class="btn link" data-act="usual" id="usual">Use the usual for the rest</button>
+	</div>
+</div>
+
+<script src="_setup.js"></script>
+<script>
+const CARDS = ['mode', 'alts', 'addons'];
+const TITLES = { mode: 'Mode: Ledger or Goblinomics', alts: 'Alts for this profile', addons: 'Add-ons and data' };
+let open = 'mode', done = {};
+
+const isDone = (id) => (id === 'done' ? CARDS.every((c) => done[c]) : !!done[id]);
+function summary(id) {
+	const p = { ...USUAL, ...S.picks };
+	if (id === 'mode') return MODES[p.mode];
+	if (id === 'alts') return `AH alt ${charName(p.ah)} · Disenchanter ${charName(p.de)}`;
+	return `Imports: ${importsText()} · ${addonsText()}`;
+}
+function body(id) {
+	if (id === 'mode') return `<p class="sub">${TXT.mode()[1]}</p>${modeCards(true)}`;
+	if (id === 'alts') return `<p class="sub">${TXT.alts()[1]}</p>${altsBlock()}<div class="go"><p class="note">${altsHow()}</p><button class="btn primary" data-act="alts-go">Continue</button></div>`;
+	return `<p class="sub">${TXT.addons()[1]}</p>${addonTiles()}<div class="go"><button class="btn primary" data-act="addons-go">Continue</button></div>`;
+}
+function paint(scrollTo) {
+	const all = CARDS.every((c) => done[c]);
+	const intro = fresh() ? 'Three questions. Answer each and the next one opens.' : 'Records and prices are shared by every profile. Only the settings below are new.';
+	$('#inner').innerHTML = `<h1>${fresh() ? 'Welcome to Forever Auctionator Ledger' : `Setting up profile ${PROFILE}`}</h1><p class="sub">${intro}</p>
+		${CARDS.map((id, i) => {
+			const cls = [open === id ? 'open live' : '', done[id] ? 'answered' : '', !done[id] && open !== id ? 'locked' : ''].join(' ');
+			return `<section class="card ${cls}" data-card="${id}">
+				<button class="card-head" ${done[id] && open !== id ? `data-go="${id}"` : 'tabindex="-1"'}><span class="n">${done[id] ? '✓' : i + 1}</span><span class="t">${TITLES[id]}</span>
+					<span class="sum">${done[id] && open !== id ? summary(id) : ''}</span><span class="chg">Change</span></button>
+				<div class="card-body">${open === id ? body(id) : ''}</div></section>`;
+		}).join('')}
+		<div class="end ${all ? 'ready' : ''}">${summaryRows(false)}
+			<div class="end-r"><p>${all ? "You're set. Every pick works now, no reload." : 'Unanswered cards keep the usual.'}</p>${openButton()}</div></div>
+		${laterLine()}`;
+	paintAlts();
+	paintStops(open || 'done', isDone);
+	$('#hint').textContent = open === 'mode' ? 'Click a card, or press its number' : open === 'alts' ? 'Click a name, or press its number' : open === 'addons' ? 'Click a tile to switch it' : '';
+	$('#usual').style.display = all ? 'none' : '';
+	$('#back').style.visibility = open === 'mode' ? 'hidden' : 'visible';
+	$$('.pick').forEach((p) => p.classList.toggle('chosen', S.picks[p.dataset.pick] === p.dataset.value));
+	if (scrollTo) {
+		const el = scrollTo === 'end' ? $('.end') : $(`[data-card="${scrollTo}"]`);
+		const page = $('#page');
+		page.scrollTop = Math.max(0, el.offsetTop - 14);
+	}
+	document.activeElement?.blur();
+}
+function nextOpen() { return CARDS.find((c) => !done[c]) || null; }
+
+const App = {
+	render() {
+		$('#who').innerHTML = TXT.who();
+		$('#x').title = TXT.skip();
+		paint();
+	},
+	restart() { open = 'mode'; done = {}; App.render(); $('#page').scrollTop = 0; },
+	answered(kind) { done[kind] = true; open = nextOpen(); paint(open || 'end'); },
+	finish() { CARDS.forEach((c) => (done[c] = true)); open = null; paint('end'); $('[data-act="open"]').focus({ preventScroll: true }); },
+	back() { const i = open ? CARDS.indexOf(open) - 1 : CARDS.length - 1; if (i >= 0) App.go(CARDS[i]); },
+	go(step) { open = step; paint(step); },
+};
+boot('b');
+</script>
+</body>
+</html>

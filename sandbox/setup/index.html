@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Setup: first run and new profiles</title>
+<link rel="icon" href="data:,">
+<style>
+	* { box-sizing: border-box; }
+	body { margin: 0; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #141518; color: #ebe3cf; }
+	.wrap { max-width: 1180px; margin: 0 auto; padding: 28px 24px 60px; }
+	.back { color: #a39b88; font-size: 13px; text-decoration: none; }
+	.back:hover { color: #FFD100; }
+	h1 { margin: 6px 0 6px; font: 600 30px/1.2 "Friz Quadrata TT", Palatino, Georgia, serif; color: #FFD100; }
+	.lead { color: #c9bfa6; margin: 0 0 26px; max-width: 860px; }
+	.lead b { color: #ebe3cf; }
+	.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+	.v { background: #1b1d21; border: 2px solid; border-color: #5e5238 #08080a #08080a #5e5238; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+	.v.rec { border-color: #FFD100 #8a7444 #8a7444 #FFD100; box-shadow: 0 0 0 1px #FFD10044; }
+	.v h2 { margin: 0; font-size: 20px; color: #ebe3cf; min-height: 48px; }
+	.v h2 small { display: block; color: #FFD100; font-size: 13px; font-weight: 700; margin-top: 2px; letter-spacing: .06em; text-transform: uppercase; }
+	.v p { margin: 0; color: #c9bfa6; }
+	.v h3 { margin: 4px 0 0; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #a39b88; }
+	.v ul { margin: 0; padding-left: 20px; color: #c9bfa6; font-size: 15px; }
+	.v ul li { margin: 2px 0; }
+	.v a.open { margin-top: auto; align-self: flex-start; background: #41361d; color: #FFD100; font-weight: 700; padding: 8px 18px; text-decoration: none; border: 2px solid; border-color: #8a7444 #2a2112 #2a2112 #8a7444; }
+	.v a.open:hover { background: #4d4022; }
+	.v a.open:focus-visible { outline: 2px solid #FFD100; outline-offset: 3px; }
+
+	/* small static previews, drawn */
+	.pv { position: relative; height: 170px; background: linear-gradient(180deg, #2b2a3a, #4a3a2e 48%, #1a140f); overflow: hidden; }
+	.pv::after { content: ""; position: absolute; inset: 0; background: #0009; }
+	.pv > * { position: absolute; z-index: 1; }
+	.w { background: #2a2d33; border: 1px solid; border-color: #5e5238 #08080a #08080a #5e5238; }
+	.w .tb { height: 9px; background: linear-gradient(#3a3f48, #1a1c20); border-bottom: 1px solid #08080a; }
+	.w .st { display: flex; gap: 4px; justify-content: center; align-items: center; height: 10px; background: #14161a; border-bottom: 1px solid #5e5238; }
+	.w .st i { width: 4px; height: 4px; border-radius: 50%; border: 1px solid #857f70; }
+	.w .st i.d { background: #FFD100; border-color: #FFD100; }
+	.w .pg { position: absolute; background: #1b1d21; border: 1px solid #08080a; }
+	.w .h { position: absolute; height: 5px; background: #FFD100; opacity: .85; }
+	.w .c { position: absolute; border: 1px solid #4d4330; background: #ffffff08; }
+	.w .c.on { border-color: #FFD100; background: #FFD1001a; }
+	.w .ln { position: absolute; height: 3px; background: #c9bfa655; }
+	.md { left: 50%; top: 50%; width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #fff3c4, #FFD100 42%, #b0800f 78%); border: 1px solid #5e5238; }
+	.cap { font-size: 12.5px; color: #a39b88; margin-top: -4px; }
+
+	.box { margin-top: 26px; background: #1b1d21; border: 1px solid #4d4330; padding: 18px 22px; color: #c9bfa6; }
+	.box h2 { color: #FFD100; margin: 0 0 8px; font: 600 19px/1.2 "Friz Quadrata TT", Palatino, Georgia, serif; }
+	.box ul { margin: 0; padding-left: 20px; }
+	.box li { margin: 4px 0; }
+	.box b { color: #ebe3cf; }
+	.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+	<a class="back" href="/sandbox/">&larr; sandbox</a>
+	<h1>Setup: first run and new profiles</h1>
+	<p class="lead">What the addon asks on the <b>first login</b> and when a player makes a <b>blank profile</b> in Settings > Profiles. Four stops: <b>Mode</b> (Ledger or Goblinomics), <b>Alts</b> (who sells on the AH, who disenchants), <b>Add-ons</b> (what was found, what to import) and <b>Start</b>. Three ways to show it. Each page has the scenario switches in the bar on top: Fresh install / New profile, and All add-ons found / Only Auctionator. Styled after the Polestar setup window, in the Stone skin.</p>
+
+	<div class="grid">
+		<div class="v rec">
+			<h2>A · Wizard in the main window <small>Recommended</small></h2>
+			<div class="pv">
+				<div class="w" style="left:50%; top:22px; width:236px; height:128px; transform:translateX(-50%)">
+					<div class="tb"></div><div class="st"><i class="d"></i><i class="d"></i><i></i><i></i></div>
+					<div class="pg" style="left:4px; right:4px; top:24px; bottom:12px">
+						<div class="h" style="left:8px; top:7px; width:80px"></div>
+						<div class="c" style="left:8px; top:20px; width:66px; height:44px"></div><div class="c on" style="left:78px; top:20px; width:66px; height:44px"></div><div class="c" style="left:148px; top:20px; width:66px; height:44px"></div>
+						<div class="ln" style="left:8px; top:74px; width:120px"></div>
+					</div>
+				</div>
+				<div class="md" style="left:calc(50% - 128px); top:13px"></div>
+			</div>
+			<p class="cap">The addon window (about 960×600), one step at a time, stops in the header.</p>
+			<p>Setup takes the page area of the window the player will use anyway. One question per screen; a click on a card or name is the answer and moves on.</p>
+			<h3>For</h3>
+			<ul><li>A click is the answer, so there is no Next to spam past the questions</li><li>Big pictures: each choice shows what it gives</li><li>Opens in the window they use the addon in, then becomes it</li><li>Room for the full Add-ons tiles and their counts</li></ul>
+			<h3>Against</h3>
+			<ul><li>Four screens before the first page (Use the usual for the rest skips to the end)</li><li>The answers are not all visible at once until Start</li></ul>
+			<a class="open" href="a.html">Open A</a>
+		</div>
+		<div class="v">
+			<h2>B · One page with three cards</h2>
+			<div class="pv">
+				<div class="w" style="left:50%; top:22px; width:236px; height:128px; transform:translateX(-50%)">
+					<div class="tb"></div><div class="st"><i class="d"></i><i></i><i></i><i></i></div>
+					<div class="pg" style="left:4px; right:4px; top:24px; bottom:12px">
+						<div class="c on" style="left:8px; right:8px; top:6px; height:11px"></div>
+						<div class="c" style="left:8px; right:8px; top:21px; height:44px; border-color:#8a7444"></div>
+						<div class="c" style="left:8px; right:8px; top:69px; height:11px; opacity:.5"></div>
+						<div class="c" style="left:8px; right:8px; top:84px; height:8px; opacity:.5"></div>
+					</div>
+				</div>
+				<div class="md" style="left:calc(50% - 128px); top:13px"></div>
+			</div>
+			<p class="cap">The same window, one scrolling page. Answered cards fold to one line.</p>
+			<p>All three questions on one page. The open card folds to a summary line once answered and the next one opens. A summary and the open button sit at the bottom.</p>
+			<h3>For</h3>
+			<ul><li>Every answer in view on one page</li><li>Change any card without walking back</li></ul>
+			<h3>Against</h3>
+			<ul><li>Scrolls inside the window; the open card moves down the page</li><li>Smaller pictures, so the choices say less</li><li>The open button is always there, which invites skipping the cards</li></ul>
+			<a class="open" href="b.html">Open B</a>
+		</div>
+		<div class="v">
+			<h2>C · A small popup per step</h2>
+			<div class="pv">
+				<div class="w" style="left:50%; top:20px; width:120px; height:104px; transform:translateX(-50%)">
+					<div class="tb"></div><div class="st"><i class="d"></i><i></i><i></i><i></i></div>
+					<div class="h" style="left:8px; top:26px; width:60px"></div>
+					<div class="c" style="left:8px; top:38px; width:49px; height:44px"></div><div class="c on" style="left:61px; top:38px; width:49px; height:44px"></div>
+					<div class="ln" style="left:8px; top:90px; width:60px"></div>
+				</div>
+				<div class="md" style="left:calc(50% - 68px); top:12px; width:16px; height:16px"></div>
+			</div>
+			<p class="cap">A 460 px dialog over the game, like StaticPopup. The main window stays closed.</p>
+			<p>Five small popups in a chain: Mode, AH alt, Disenchanter, Add-ons, Start. Each has its picks as compact cards.</p>
+			<h3>For</h3>
+			<ul><li>Small, feels like a quick question, not a new window</li><li>The game stays in view</li></ul>
+			<h3>Against</h3>
+			<ul><li>Five popups in a row, which reads like nagging</li><li>Tiny pictures; Add-ons shrinks to a list without its counts</li><li>Ends by opening a window the player has not seen yet</li></ul>
+			<a class="open" href="c.html">Open C</a>
+		</div>
+	</div>
+
+	<div class="two">
+		<div class="box">
+			<h2>Why A</h2>
+			<ul>
+				<li><b>A click is the answer.</b> Cards and names move on by themselves, so a player can't press Next four times and land in a setup they never read.</li>
+				<li><b>The window is where they'll use the addon.</b> Setup fills the page area, and Open the Ledger / Open Goblinomics Home turns the same window into the chosen page.</li>
+				<li>The same stops, cards, tiles and Start page work for both scenarios; only the header and the first line change for a new profile.</li>
+			</ul>
+		</div>
+		<div class="box">
+			<h2>Open points</h2>
+			<ul>
+				<li>Fresh install with one character: the Alts step has only "this character" and Not yet. Skip the step then?</li>
+				<li>New profile: should Mode and Alts start from the profile it was made from, or always blank as here?</li>
+				<li>Journalator and posting history imports: run during setup, or when Start is pressed (a short progress line)?</li>
+				<li>TSM needs a paste, so its tile is a button. The import can also stay out of setup and live in Settings > Data only.</li>
+				<li>Skip (✕ or Esc) saves Ledger mode and no alts, and does not show setup again on this profile.</li>
+			</ul>
+		</div>
+	</div>
+</div>
+</body>
+</html>
