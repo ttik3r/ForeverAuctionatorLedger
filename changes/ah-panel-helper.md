@@ -6,5 +6,5 @@ section: players
   Ledger). After closing the panel with its X, a Ledger tab at the right end
   of the AH window's tab row (or /ahl panel) brings it back. The time column
   no longer wraps onto the amount. In Goblinomics mode the panel gets Plan,
-  Sniper, Restock, Crafts, Disenchant and Vendor tabs, each with a Shopping
+  Sniper, Crafts, Disenchant and Vendor tabs, each with a Shopping
   list button.

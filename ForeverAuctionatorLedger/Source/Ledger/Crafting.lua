@@ -32,7 +32,7 @@ function C.Batch(settings)
   return C.DEFAULT_BATCH
 end
 
--- Minimum profit per craft (copper) a recipe needs for the Crafts list, its shopping list, the Plan and Home.
+-- Minimum profit per craft (copper) a recipe needs for the Crafts list, its shopping list, the Plan page.
 -- 0 keeps every priced recipe, losses included.
 C.MIN_PROFITS = { 0, 100, 500, 1000, 5000, 10000 }
 

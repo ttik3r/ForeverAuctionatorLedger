@@ -420,6 +420,9 @@ function UI.CreateLedgerPage(parent, ctx)
   side.eta = S.Text(side, S.FONT_SMALL, "RIGHT", C.muted)
   side.eta:SetPoint("TOPRIGHT", side, "TOPRIGHT", -10, -52)
   side.goal:SetPoint("RIGHT", side.eta, "LEFT", -8, 0)
+  side.goalLink = UI.SettingsLink(side, "Set gold goal", "general") -- shown instead of the ETA while there is no goal
+  side.goalLink:SetPoint("TOPRIGHT", side, "TOPRIGHT", -10, -48)
+  page.goalLink = side.goalLink
   side.bar = S.Bar(side, 100, 8)
   side.bar:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -68)
   side.bar:SetPoint("TOPRIGHT", side, "TOPRIGHT", -10, -68)
@@ -701,12 +704,13 @@ function UI.CreateLedgerPage(parent, ctx)
     local G = DD.Goal(db, gold, now, extra)
     side.bar:SetShown(G ~= nil)
     side.eta:SetShown(G ~= nil)
+    side.goalLink:SetShown(G == nil)
     if G then
       side.goal:SetText(S.Color("GOAL ", "muted") .. U.CoinsShort(G.goal) .. S.Color(string.format("   %.0f%%", G.frac * 100), "muted"))
       side.eta:SetText(DD.EtaText(G))
       side.bar:SetValue(G.frac, "gold")
     else
-      side.goal:SetText(S.Color("No gold goal.  /ahl goal <gold>", "muted"))
+      side.goal:SetText(S.Color("No gold goal", "muted"))
     end
 
     -- Winners and losers by profit

@@ -2,7 +2,7 @@
 
 The current workspace design is in [Goblinomics trading workspace](superpowers/plans/2026-12-02-goblinomics-workspace.md). The original rollout below documents the migrations and feature slices; its wireframes are historical.
 
-Ledger is the default accounting workspace. Goblinomics is a separate trading layout that opens on Home over the same offline data. Neither mode needs a companion client or an optional network service.
+Ledger is the default accounting workspace. Goblinomics is a separate trading layout that opens on the Ledger page over the same offline data. Neither mode needs a companion client or an optional network service.
 
 ## 1. Navigation map
 
@@ -11,11 +11,11 @@ The title-bar switch selects the workspace.
 | Mode | Nav tabs |
 |---|---|
 | Ledger (default) | **Ledger** · Activity · Market · Stats |
-| Goblinomics | **Home** · Market · Activity · Sniper · Restock · Crafts · Disenchant · Vendor · Bags · Stats |
+| Goblinomics | **Ledger** · Plan · Market · Activity · Sniper · Crafts · Disenchant · Vendor · Bags · Stats |
 
 | Original rollout surface | Ledger mode | Trading features |
 |---|---|---|
-| Ledger | Search, four totals, profit breakdown, recent activity | Home: the four money tiles, budget controls, ranked actions, an inspector that shows recent activity until an action is selected, and totals |
+| Ledger | Search, four totals, profit breakdown, recent activity | Plan: the four money tiles, budget controls, ranked actions, an inspector that shows recent activity until an action is selected, and totals |
 | Activity | AH feed, Other view, grouping, manual entries | The Activity tab (also `/ahl activity` or a row link) |
 | Market | Flat watchlist and item detail | Watch-group filters, sortable results and item detail |
 | Trading tools | Access through the workspace switch | Top-level destinations; a Crafts row opens the cost/profit detail |
@@ -50,7 +50,7 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
 - Same v2 step, idempotent through `DB.MigrateSettings`: `defaultTab` `desk`→`ledger`, `sniper`→`goldmaking`; `sniperMode` → `goldTab` (`snipe`→`sniper`, others keep their names); `settings.watchlist` → `settings.watchGroups = { {id="ungrouped", name="Ungrouped", items=<old list>} }`, old key removed. Record counts before and after are equal (asserted in tests).
 - One reader: `Core/Mode.lua` (new, loads after Settings): `Mode.Pro()`, `Mode.Set(on)`, `Mode.Subscribe(fn)`. Nobody reads the setting directly.
 - `Mode.Set` writes the setting, then calls subscribers synchronously; no `A.Data.Changed()` (no data changed, nothing recomputes).
-  - LedgerView: swaps workspace navigation. Switching on opens Home; switching off returns to the previous accounting page.
+  - LedgerView: swaps workspace navigation. Switching on opens the Ledger page; switching off returns to the previous accounting page.
   - Stats: retains its report sidebar.
   - Market: shows the 2-pane or 3-pane layout (both built lazily, toggled by Show/Hide); selection, search text and watchlists persist.
   - AH panel: rebuilds tabs; on `bags` it falls back to `recent`; hides or shows the advice bands.
@@ -65,12 +65,12 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
 | Search: filters, results, detail (Profiteer Search) | first | AHL-88; Market data and chart exist |
 | Groups as watch sets (TSM groups) | first | AHL-92; needed to organise Market and Sniper input |
 | Snipe with Trust, buy key, re-check (Profiteer Flips) | first | built (AHL-32, 61, 62, 77); only moves |
-| Restock to shopping list (TSM Shopping) | first | built (AHL-25, 66); only moves |
+| Craft stocks to shopping list (TSM Shopping) | first | built (AHL-25, 66); only moves |
 | Craft cost and profit (TSM Crafting) | first | AHL-89 over Crafting / CraftLoop |
 | My Bags sell advisor (Profiteer) | first | AHL-90 over SellAdvisor (AHL-63) |
 | AH Disenchants (Profiteer) | first | built (AHL-64); only moves |
 | Daily plan, level up (Profiteer Level Up) | first | built (AHL-81, 65); only moves |
-| Per-group operations: max price, restock level per group (TSM Operations) | later | groups must exist and settle first |
+| Per-group operations: max price, stock level per group (TSM Operations) | later | groups must exist and settle first |
 | Convert first / craft deals, cooldowns | later | AHL-67, AHL-68 not built |
 | AH vendor deals, per-suffix prices, farm gold/hour, `!pc` | later | AHL-74, 72, 71, 70 not built |
 | Bulk buy at a target average price | later | rest of AHL-62 |

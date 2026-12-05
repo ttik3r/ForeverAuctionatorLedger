@@ -3,7 +3,7 @@
 -- through the adapter (Integration/AuctionatorHistory.lua).
 --   AHLEDGER_DB.craftStock[itemID] = { keep = N, recipe = recipe key (spell id), extra = crafts, extraT = t, t = t }
 --   keep    target units; nil = no target (the entry only holds extra crafts)
---   extra   crafts asked for with "Shopping list x1 / x5" on top of the target; crafts of the item recorded
+--   extra   crafts asked for with `/ahl craftlist <item> <crafts>` on top of the target; crafts of the item recorded
 --           after extraT count against them, so they leave the list once made
 --   t       last edit (an import merge keeps the newer entry per item)
 -- Stock = units held by every character not ignored (bags, bank, mail snapshots) + units on open postings.
@@ -95,7 +95,7 @@ function CS.Extra(db, itemID, e, q)
   return math.max(0, n - made)
 end
 
--- "Shopping list x1 / x5": n more crafts of itemID on the list, on top of the target. Returns the extra
+-- `/ahl craftlist <item> <crafts>`: n more crafts of itemID on the list, on top of the target. Returns the extra
 -- crafts now wanted, or nil on bad input.
 function CS.AddCrafts(db, itemID, n, recipe, now)
   n = count(n)
