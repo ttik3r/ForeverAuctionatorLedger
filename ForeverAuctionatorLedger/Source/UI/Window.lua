@@ -374,7 +374,15 @@ end
 function UI.ResetWindow()
   local s = UI.Settings()
   s.window, s.windowSize = nil, nil
-  if window then layout(window); restorePosition(window) end
+  UI.ApplyWindow()
+end
+
+-- Window scale, size and position from the settings (after Reset to defaults or a profile switch). The scale comes
+-- first: the saved position is in the window's own scale.
+function UI.ApplyWindow()
+  if not window then return end
+  window:SetScale(A.Settings.Scale(UI.Settings()))
+  layout(window); restorePosition(window)
 end
 
 -- Apply settings.scale to the window (it keeps its centre where it was on screen) and the Auction
