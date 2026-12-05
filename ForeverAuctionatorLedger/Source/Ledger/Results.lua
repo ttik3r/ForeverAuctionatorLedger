@@ -497,7 +497,7 @@ function RS.Compute(db, range, char, now, extra, opts)
     local from = E.ah.short and E.ah.first or start
     if E.ah.short then
       local T = Q.Totals(db, { start = from, stop = stopT }, char, now, extra)
-      E.hourNet = T.gross - T.cut - T.depositLost
+      E.hourNet = T.gross - T.cut - T.depositLost - T.cancelFees
       E.since = E.ah.first
     else
       E.hourNet = E.net
