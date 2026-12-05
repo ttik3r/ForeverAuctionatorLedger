@@ -267,13 +267,14 @@ end
 -- { faction = rate|nil, blackwater = rate|nil } from the newest sales (live list, newest last).
 local function learnCuts(db)
   local by, out = { faction = {}, blackwater = {} }, {}
-  local sales = db.sales or {}
+  local sales, full = db.sales or {}, 0
   for i = #sales, 1, -1 do
     local s = sales[i]
     local l = by[s.ah]
     if l and #l < U.RATE_SAMPLE and not s.manual and not s.edited and type(s.gross) == "number" and s.gross >= 10000
        and type(s.cut) == "number" and s.cut > 0 then
       l[#l + 1] = s.cut / s.gross
+      if #l == U.RATE_SAMPLE then full = full + 1; if full == 2 then break end end
     end
   end
   for ah, l in pairs(by) do out[ah] = rateMedian(l) end
@@ -281,63 +282,96 @@ local function learnCuts(db)
 end
 
 -- Deposit share of the vendor price per 2 h block, per AH, from the newest recorded postings with a vendor price
--- big enough that the game's rounding stays under half a percent.
+-- big enough that the game's rounding stays under half a percent. One pass, no sort: each AH keeps its newest
+-- U.RATE_SAMPLE usable postings, and the vendor price (once per item) is only asked for a posting newer than the
+-- oldest one kept.
+local function newerThan(t, id, e) return t > e.t or (t == e.t and id > e.id) end
 local function learnDeposits(db)
-  local cand = {}
-  for _, p in pairs(db.postings or {}) do
-    if (p.ah == "faction" or p.ah == "blackwater") and type(p.itemID) == "number" and U.DEPOSIT_MULT[p.duration]
-       and type(p.deposit) == "number" and p.deposit > 0 and type(p.qty) == "number" and p.qty > 0 and not p.imported then
-      cand[#cand + 1] = p
-    end
-  end
-  table.sort(cand, function(a, b) return (a.t or 0) > (b.t or 0) end)
-  local by, out = { faction = {}, blackwater = {} }, {}
+  local keep, vendorOf = { faction = {}, blackwater = {} }, {}
   local H = A.History
-  for _, p in ipairs(cand) do
-    local l = by[p.ah]
-    if #l < U.RATE_SAMPLE then
-      local ok, vendor = false, nil
-      if H and H.VendorPrice then ok, vendor = pcall(H.VendorPrice, p.itemID) end
-      local blocks = U.DEPOSIT_MULT[p.duration]
-      if ok and type(vendor) == "number" and vendor * blocks >= 400 then l[#l + 1] = p.deposit / (p.qty * vendor * blocks) end
+  local N = U.RATE_SAMPLE
+  for _, p in pairs(db.postings or {}) do
+    local l, blocks = keep[p.ah], U.DEPOSIT_MULT[p.duration]
+    if l and blocks and type(p.itemID) == "number" and type(p.deposit) == "number" and p.deposit > 0
+       and type(p.qty) == "number" and p.qty > 0 and not p.imported then
+      local t, id = p.t or 0, p.id or 0
+      if #l < N or newerThan(t, id, l[l.oldest]) then
+        local vendor = vendorOf[p.itemID]
+        if vendor == nil then
+          local ok, v = false, nil
+          if H and H.VendorPrice then ok, v = pcall(H.VendorPrice, p.itemID) end
+          vendor = ok and type(v) == "number" and v or false
+          vendorOf[p.itemID] = vendor
+        end
+        if vendor and vendor * blocks >= 400 then
+          local e = { t = t, id = id, v = p.deposit / (p.qty * vendor * blocks) }
+          if #l < N then l[#l + 1] = e else l[l.oldest] = e end
+          if #l == N then
+            local o = 1
+            for i = 2, N do if newerThan(l[o].t, l[o].id, l[i]) then o = i end end
+            l.oldest = o
+          end
+        end
+      end
     end
   end
-  for ah, l in pairs(by) do out[ah] = rateMedian(l) end
+  local out = {}
+  for ah, l in pairs(keep) do
+    local vals = {}
+    for i = 1, #l do vals[i] = l[i].v end
+    out[ah] = rateMedian(vals)
+  end
   return out
 end
 
-local function learned(key, build)
+-- What the learned rates depend on, cheap to read: a new sale or posting changes it, any other record does not.
+local function salesSig(db)
+  local sales = db.sales or {}
+  local last = sales[#sales]
+  return #sales .. ":" .. tostring(last and last.id)
+end
+local function postingsSig(db)
+  local n, top = 0, 0
+  for _, p in pairs(db.postings or {}) do
+    n = n + 1
+    local id = p.id
+    if type(id) == "number" and id > top then top = id end
+  end
+  return n .. ":" .. top
+end
+
+-- Learned rates per database, rebuilt only when sig(db) changes; sig is read at most once per data version.
+local learnt = {}
+local function learned(key, sig, build)
   local db = A.DB and A.DB.ready and A.DB.Get()
-  if not (db and A.Data and A.Data.Memo) then return nil end
-  return A.Data.Memo(db, key, build)
+  if not db then return nil end
+  local v = A.Data and A.Data.version
+  local c = learnt[key]
+  if c and c.db == db and c.v == v then return c.r end
+  local s = sig(db)
+  if not (c and c.db == db and c.sig == s) then c = { db = db, sig = s, r = build(db) }; learnt[key] = c end
+  c.v = v
+  return c.r
 end
 
 -- AH cut as a fraction of the sale price for an AH kind (nil or unknown = the faction AH).
 function U.Cut(ah)
   if ah ~= "blackwater" then ah = "faction" end
-  local r = learned("u|cut", learnCuts)
+  local r = learned("cut", salesSig, learnCuts)
   return r and r[ah] or U.CUT[ah]
 end
 
 -- Deposit share of the vendor price per 2 h at an AH kind (nil = faction).
 function U.DepositRate(ah)
   if ah ~= "blackwater" then ah = "faction" end
-  local r = learned("u|dep", learnDeposits)
+  local r = learned("dep", postingsSig, learnDeposits)
   return r and r[ah] or U.DEPOSIT_RATE_DEFAULT[ah]
 end
 
 -- The deposit rates as a table indexed by AH kind (Verdict reads V.DEPOSIT_RATE[ah], once or twice per posting
--- in a loop over all of them); current per database and data version, kept here so a read is one table lookup.
-local depRates = {}
+-- in a loop over all of them).
 U.DEPOSIT_RATE = setmetatable({}, { __index = function(_, ah)
-  if ah ~= "faction" and ah ~= "blackwater" then return nil end
-  local DB, D = A.DB, A.Data
-  if not (DB and DB.ready and D) then return U.DEPOSIT_RATE_DEFAULT[ah] end
-  local db = DB.Get()
-  if depRates.db ~= db or depRates.v ~= D.version then depRates = { db = db, v = D.version } end
-  local r = depRates[ah]
-  if r == nil then r = U.DepositRate(ah); depRates[ah] = r end
-  return r
+  if ah == "faction" or ah == "blackwater" then return U.DepositRate(ah) end
 end })
 
 -- Deposit per unit the client charges for posting itemID for `duration` (index 1/2/3), or nil when it cannot

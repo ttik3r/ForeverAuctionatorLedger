@@ -45,6 +45,27 @@ return function(A, eq, fresh, NOW)
   eq(A.Verdict.FormulaDeposit(1000, 3, "faction"), 720, "the deposit formula uses the learned rate")
   eq(U.DepositRate("blackwater"), 0.25, "no Blackwater postings: its rate stays the known one")
 
+  -- the newest 50 usable postings by time, whatever order the map gives them in, and one vendor price per item
+  fresh(); db = A.DB.Get()
+  local asked = 0
+  H.VendorPrice = function(id) asked = asked + 1; return id == 900 and 1000 or nil end
+  for i = 1, 60 do
+    local rank = (i * 37) % 60 -- 0 = newest; ids do not follow time
+    post(NOW - (rank + 1) * 60, 2 * 1000 * 12 * (rank < 30 and 7 or 2) / 100, { itemID = 900, qty = 2, ah = "faction" })
+  end
+  A.Data.Changed()
+  eq(U.DepositRate("faction"), 0.07, "the rate is the median of the newest 50 postings (all 60 would give 0.05)")
+  eq(asked, 1, "the vendor price is asked once per item")
+  sale(NOW - 30, 20000, 1000, { ah = "faction" })
+  A.Data.Changed()
+  eq(U.DepositRate("faction"), 0.07, "a sale keeps the rate")
+  eq(asked, 1, "a sale does not relearn the deposit rate")
+  post(NOW - 20, 2 * 1000 * 12 * 7 / 100, { itemID = 900, qty = 2, ah = "faction" })
+  A.Data.Changed()
+  U.DepositRate("faction")
+  eq(asked, 2, "a new posting relearns it")
+  H.VendorPrice = function(id) return id == 900 and 1000 or nil end
+
   -- the exact deposit from the client while the AH is open
   local savedAH, savedFrame, savedFaction = C_AuctionHouse, AuctionHouseFrame, UnitFactionGroup
   C_AuctionHouse = { CalculateCommodityDeposit = function(id, duration, qty) return id == 900 and duration == 3 and qty == 1 and 333 or nil end }
@@ -150,6 +171,19 @@ return function(A, eq, fresh, NOW)
   eq(A.StatsMore.Fees(db, "all", nil, NOW).total, 500 + 60 + 200, "the fees total counts the cancel fee")
   local RS = A.Results.Compute(db, "all", nil, NOW, nil, { valueOf = function() return nil end, vendorOf = function() return nil end })
   eq(RS.drains.fees, T.cancelFees, "Results counts the same cancel fees")
+  local series = M.NetSeries(db, nil, NOW)
+  eq(series[#series].cum, T.net, "the gold chart's running net ends at the Ledger net")
+  local net = 0
+  for _, p in ipairs(series) do net = net + p.net end
+  eq(net, T.net, "its daily nets add up to it")
+  local items = {}
+  for _, it in ipairs(Q.Items(db, "all", nil, NOW)) do items[it.itemName] = it end
+  eq(items.P.net, 10000 - 500 - 60 - 200, "the item's net takes its cancel fee off")
+  eq(M.ItemStats({ sales = { db.sales[1] }, purchases = {}, failures = { db.failures[1] } }).net, 10000 - 500 - 60 - 200,
+    "the Market item footer's net too")
+  local api = A.API.v1.GetTotals()
+  eq(api.cancelFees, 200, "the API reports the cancel fees")
+  eq(api.net, T.net, "and the same net")
 
   -- ## Craft cost recorded when the craft is made ------------------------------------------------------------
   local C = A.Crafts
@@ -240,4 +274,17 @@ return function(A, eq, fresh, NOW)
     function() return 1999, "test" end)
   eq(b.net, 1900, "Sells for after the cut rounds as Market.AfterCut does")
   eq(b.cutAmt, 99, "the cut taken is floor(gross x cut)")
+
+  -- ## The plan's cached inputs follow the resale AH ----------------------------------------------------------
+  fresh(); db = A.DB.Get()
+  local SN, savedResale = A.Sniper, A.Sniper.ResaleAH
+  local function plan() return A.Plan.Refresh(db, NOW, { char = CHAR, settings = db.settings, gold = 100000 }) end
+  local okP, errP = pcall(function()
+    SN.ResaleAH = function() return "faction" end
+    eq(plan().inputs.cut, 0.05, "AHL-166: away from Blackwater the plan uses the faction cut")
+    SN.ResaleAH = function() return "blackwater" end
+    eq(plan().inputs.cut, 0.15, "opening the Blackwater AH within the hour rebuilds the plan at its cut")
+  end)
+  SN.ResaleAH = savedResale
+  if not okP then error(errP, 0) end
 end
