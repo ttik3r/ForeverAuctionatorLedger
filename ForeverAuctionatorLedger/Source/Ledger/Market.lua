@@ -491,27 +491,56 @@ end
 local valueCache, valueDB, valueStamp = {}, nil, nil
 local VALUE_TTL = 60
 
--- ComputeValue for an item key with the game's data (Auctionator history, recorded candles), cached
--- for a minute of `now`. Returns the result table (value nil when the item has no price at all).
-function M.ValueOf(key, now, db)
+-- ComputeValue for an item key with the game's data, cached for a minute of `now`. ah = "blackwater" values it at
+-- the Blackwater AH: our Blackwater candles (db.candlesBW) and Auctionator's current price only while it is the
+-- neutral one (Auctionator keeps no Blackwater history); anything else = the home AH (Auctionator history, our
+-- home candles, History.HomePrice). Returns the result table (value nil when the item has no price there).
+function M.ValueOf(key, now, db, ah)
   key = tostring(key)
   now = now or time()
   db = db or A.DB.Get()
   local H = A.History
   local stamp = H and H.Stamp() or 0
   if db ~= valueDB or stamp ~= valueStamp then valueCache, valueDB, valueStamp = {}, db, stamp end
-  local e = valueCache[key]
+  local bw = ah == "blackwater"
+  local ck = bw and ("bw|" .. key) or key -- one entry per AH: faction and Blackwater values never collide
+  local e = valueCache[ck]
   if e and now >= e.t and now - e.t < VALUE_TTL then return e.v end
-  local hist = H and H.History(key) or {}
-  local v = M.ComputeValue(hist, (db.candles or {})[key], M.CurrentPrice(key), now, M.Day0())
-  valueCache[key] = { t = now, v = v }
+  local v
+  if bw then
+    local cur, neutral
+    if H then
+      local d = M.ParseKey(key)
+      if d.kind == "item" and H.Current then cur, neutral = H.Current(d.itemID) end
+      if not cur and H.PriceByKey then cur, neutral = H.PriceByKey(key) end
+    end
+    v = M.ComputeValue(nil, (db.candlesBW or {})[key], neutral and cur or nil, now, M.Day0())
+  else
+    v = M.ComputeValue(H and H.History(key) or {}, (db.candles or {})[key], M.CurrentPrice(key), now, M.Day0())
+  end
+  valueCache[ck] = { t = now, v = v }
   return v
 end
 
--- Fair price of an item id in copper, or nil: what stock value and crafts use.
-function M.FairPrice(itemID, now)
+-- Fair price of an item id in copper at an AH kind (nil = home), or nil: what stock value and crafts use.
+function M.FairPrice(itemID, now, ah)
   if not itemID then return nil end
-  return M.ValueOf(tostring(itemID), now).value
+  return M.ValueOf(tostring(itemID), now, nil, ah).value
+end
+
+-- Value after the cut: value - floor(value x cut), the sale's own rounding, the one every after-cut figure uses
+-- (Sniper profit, Sells for, stock value). The cut is `cut` when given (a fraction), else that of the AH kind
+-- (nil = faction).
+function M.AfterCut(value, ah, cut)
+  if not value then return nil end
+  return value - math.floor(value * (cut or A.Util.Cut(ah)))
+end
+
+-- What one unit of an item key is worth to you held: its value (ValueOf, the 14-day median) after the faction AH
+-- cut. Stock (Capital) and the net worth item columns use it. Nil without a price.
+function M.HeldValue(key, now, db)
+  local v = M.ValueOf(key, now, db).value
+  return v and v > 0 and M.AfterCut(v) or nil
 end
 
 -- ## Scaling ------------------------------------------------------------------

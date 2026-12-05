@@ -103,13 +103,14 @@ function P.Decorate(a, cut)
 end
 
 local function hoursText(hours) return hours >= 168 and "7 days" or "2 days" end
-local function action(a, ctx)
+local function action(a, ctx, cut)
   a.net = a.profit * a.chance
-  return P.Decorate(a, ctx.cut)
+  return P.Decorate(a, cut or ctx.cut)
 end
 
--- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut }. A row's chance is the buy
--- list's (SellChance). A row the buy list gave no units (the Sniper's stock cap) is left out.
+-- Buy list rows (SellChance.BuyList, after Trust.Filter). ctx: { stop, hours, cut }; a hit's own cut (its resale AH)
+-- wins over ctx.cut. A row's chance is the buy list's (SellChance). A row the buy list gave no units (the Sniper's
+-- stock cap) is left out.
 function P.FromBuys(rows, ctx)
   local out, stop, hours = {}, ctx.stop or {}, ctx.hours or P.Hours()
   for _, r in ipairs(rows or {}) do
@@ -125,7 +126,7 @@ function P.FromBuys(rows, ctx)
         target = { kind = "hit", itemID = r.itemID, auctionID = r.auctionID, commodity = r.commodity },
         why = string.format("%d%% of value, +%s per unit after the cut, %d%% sells within %s%s", pct(r.pctOfValue),
           U.CoinsShort(math.floor((r.estProfitUnit or 0) + 0.5)), pct(chance), hoursText(hours),
-          trust and (", trust " .. trust .. (r.trustScore and (" " .. r.trustScore) or "")) or "") }, ctx)
+          trust and (", trust " .. trust .. (r.trustScore and (" " .. r.trustScore) or "")) or "") }, ctx, r.cut)
     end
   end
   return out
@@ -318,7 +319,8 @@ function P.Inputs(db, now, opts)
   local hours = P.Hours(opts.horizon)
   local SC = A.SellChance
   local stop = A.Results.StopList(db, now).byID
-  local build = SC.Build(db, now)
+  local ah = A.Sniper.ResaleAH() -- crafts resell where the buys do: sell chance and cut at that one AH
+  local build = SC.Build(db, now, ah)
   local chances = {}
   local function chanceOf(id)
     local c = chances[id or false]
@@ -335,7 +337,7 @@ function P.Inputs(db, now, opts)
   local deSkill = canDE ~= false and (A.Crafting.Skill(db, char, A.DEDeals.PROFESSION) or (canDE and 1)) or nil
   return {
     crafts = opts.crafts, stop = stop, chanceOf = chanceOf, hours = hours,
-    loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = A.SellAdvisor.Context(db, now).cut,
+    loop = okL and loop.byID or nil, batch = A.Crafting.Batch(s), cut = U.Cut(ah),
     knows = A.Crafting.Knower(db, char), deSkill = deSkill,
   }
 end

@@ -2113,9 +2113,10 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   end
   eq(A.Stats.PeakIndex(st.weekday), 2, "peak weekday index"); eq(A.Stats.PeakIndex({ { gold = 0 } }), nil, "no peak without gold")
   local wf = A.Stats.Waterfall(st.money)
-  eq(#wf, 5, "waterfall steps"); eq(wf[1].value, st.money.gross, "waterfall starts at gross"); eq(wf[5].kind, "total", "waterfall ends in the total")
+  eq(#wf, 6, "waterfall steps"); eq(wf[1].value, st.money.gross, "waterfall starts at gross"); eq(wf[6].kind, "total", "waterfall ends in the total")
+  eq(wf[5].key, "fees", "waterfall has the cancel fees step"); eq(wf[5].value, -(st.money.cancelFees or 0), "cancel fees step is negative")
   local sum = 0
-  for i = 1, 4 do sum = sum + wf[i].value end
+  for i = 1, 5 do sum = sum + wf[i].value end
   eq(sum, st.money.net, "waterfall steps add up to net")
   eq(wf[2].value, -st.money.cut, "waterfall cut is negative")
 
@@ -2472,6 +2473,7 @@ dofile("tests/cooldowns.lua")(A, eq, fresh, NOW)
 dofile("tests/modules.lua")(A, eq, fresh, NOW)
 dofile("tests/bug_report.lua")(A, eq, fresh, NOW)
 dofile("tests/keyboard.lua")(A, eq, fresh, NOW)
+dofile("tests/numbers.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
