@@ -209,7 +209,10 @@ button.tile:hover { border-color: var(--gold); }
 .tile.fixed { cursor: default; }
 .tile.fixed .st { background: none; color: var(--green); border-color: var(--green); }
 .tile .act { margin-top: auto; display: flex; align-items: center; gap: 10px; }
-.missing { padding: 12px 14px; border: 1px dashed var(--edge); color: var(--dim); font-size: 14px; border-radius: 4px; display: flex; align-items: center; }
+.tile.absent { cursor: default; border-style: dashed; background: none; }
+.tile.absent .top { padding-right: 112px; }
+.tile.absent .ic, .tile.absent b, .tile.absent small { opacity: .6; }
+.tile.absent .st { border-style: dashed; background: none; color: var(--faint); }
 
 /* ===== Start: the picks, one button ===== */
 .rows { display: flex; flex-direction: column; gap: 6px; }

@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
 const PROFILE = 'Alt crafting';
-const STOPS = [['mode', 'Mode'], ['alts', 'Alts'], ['addons', 'Add-ons'], ['done', 'Start']];
+const STOPS = [['mode', 'Mode'], ['alts', 'Alts'], ['addons', 'Add-ons'], ['data', 'Data'], ['done', 'Start']];
 const CHARS = [
 	['aldric', 'Aldric', 'Level 60 Warrior', 'Stonehand', true],
 	['brynna', 'Brynna', 'Level 14 Mage', 'Stonehand'],
@@ -17,9 +17,9 @@ const MODES = { ledger: 'Ledger', gob: 'Goblinomics' };
 const USUAL = { mode: 'ledger', ah: 'none', de: 'none' };
 const ON_USUAL = { journalator: true, posting: true, mastercraft: true, bags: true };
 
-const S = { scen: 'fresh', found: 'all', picks: {}, on: { ...ON_USUAL }, tsm: false, addonsDone: false };
-function resetState() { S.picks = {}; S.on = { ...ON_USUAL }; S.tsm = false; S.addonsDone = false; }
-function useUsual() { S.picks = { ...USUAL, ...S.picks }; S.addonsDone = true; }
+const S = { scen: 'fresh', found: 'all', picks: {}, on: { ...ON_USUAL }, tsm: false };
+function resetState() { S.picks = {}; S.on = { ...ON_USUAL }; S.tsm = false; }
+function useUsual() { S.picks = { ...USUAL, ...S.picks }; }
 const fresh = () => S.scen === 'fresh';
 const allFound = () => S.found === 'all';
 const charName = (id) => { const c = CHARS.find((x) => x[0] === id); return id === 'none' ? 'Not yet' : c[1] + (c[4] ? ' (this character)' : ''); };
@@ -32,7 +32,8 @@ const TXT = {
 		? ['Welcome to Forever Auctionator Ledger', 'How should the window work? Click one.']
 		: [`Setting up profile ${PROFILE}`, 'Records and prices are shared by every profile. Only the settings here are new. Click one.']),
 	alts: () => ['Alts for this profile', fresh() ? 'The characters the ledger has seen on this account. Click one in each row.' : `Which alts ${PROFILE} mails to. Click one in each row.`],
-	addons: () => ['Add-ons and data', allFound() ? 'Found on this account. Lit ones are on; click to switch.' : 'Only Auctionator was found on this account.'],
+	addons: () => ['Add-ons', allFound() ? 'Add-ons the Ledger keeps reading from. Lit ones are on; click to switch.' : 'Only Auctionator was found on this account.'],
+	data: () => ['Past records', allFound() ? 'One-time imports into the Ledger. They run when you finish setup. Lit ones are on; click to switch.' : 'One-time imports into the Ledger. They run when you finish setup. Journalator was not found.'],
 	done: () => ["You're set", fresh() ? 'Every pick works now, no reload.' : `Profile ${PROFILE} is ready. Records and prices are the same as on your other profiles.`],
 };
 const head = (step, cls = '') => { const [h, s] = TXT[step](); return `<h1 class="${cls}">${h}</h1><p class="sub">${s}</p>`; };
@@ -85,35 +86,37 @@ function paintAlts(root = document) {
 	$$('[data-act="alts-go"]', root).forEach((b) => (b.disabled = !(S.picks.ah && S.picks.de)));
 }
 
-/* ----- step 3: add-ons and data ----- */
+/* ----- step 3: add-ons (live links) and step 4: data (one-time imports) ----- */
+const AUC_TILE = '<div class="tile on fixed"><span class="st">FOUND</span><div class="top"><span class="ic">Au</span><b>Auctionator</b></div><small>Required. Prices, price history and shopping lists.</small><span class="cnt">Scan from today, 21,904 prices</span></div>';
 const ADDONS = [
-	['journalator', 'Jo', 'Journalator', 'Import its auction history into the Ledger', '2,418 sales and buys'],
-	['posting', 'Ap', 'Posting history', 'Adds the posts Auctionator remembers as past postings.', '640 past posts'],
 	['mastercraft', 'Mc', 'Mastercraft', 'Known recipes and material costs for Crafts.', '138 recipes on 3 characters'],
-	['tsm', 'TSM', 'TSM Accounting', 'Imports a TSM Accounting CSV export.', ''],
 	['bags', 'BB', 'BetterBags', 'Its Auction and Disenchant categories feed the mail helper.', 'Auction: 14 items · Disenchant: 9'],
 ];
+const IMPORTS = [
+	['journalator', 'Jo', 'Journalator', 'Its auction history: sales, buys and failed auctions.', '2,418 sales and buys'],
+	['posting', 'Ap', 'Posting history', 'The posts Auctionator remembers, as past postings.', '640 past posts'],
+];
+const switchTile = ([id, ic, name, desc, cnt]) => `<button class="tile ${S.on[id] ? 'on' : ''}" data-tile="${id}" aria-pressed="${!!S.on[id]}"><span class="st">${S.on[id] ? 'ON' : 'OFF'}</span><div class="top"><span class="ic">${ic}</span><b>${name}</b></div><small>${desc}</small><span class="cnt">${cnt}</span></button>`;
+const absentTile = ([, ic, name, desc]) => `<div class="tile absent"><span class="st">NOT INSTALLED</span><div class="top"><span class="ic">${ic}</span><b>${name}</b></div><small>${desc}</small></div>`;
+const tsmTile = () => `<div class="tile ${S.tsm ? 'on' : ''}" data-tsm><span class="st">${S.tsm ? 'READY' : 'NOT YET'}</span><div class="top"><span class="ic">TSM</span><b>TSM Accounting</b></div><small>Paste a TSM Accounting CSV export. TSM itself is not needed.</small>
+	<div class="act"><button class="btn small" data-act="tsm">${S.tsm ? 'Paste again...' : 'Paste CSV...'}</button>${S.tsm ? '<span class="cnt" style="margin:0">186 sales and buys</span>' : ''}</div></div>`;
 function addonTiles() {
-	const auc = `<div class="tile on fixed"><span class="st">FOUND</span><div class="top"><span class="ic">Au</span><b>Auctionator</b></div><small>Required. Prices, price history and shopping lists.</small><span class="cnt">Scan from today, 21,904 prices</span></div>`;
-	const tile = ([id, ic, name, desc, cnt]) => {
-		if (id === 'tsm') return `<div class="tile ${S.tsm ? 'on' : ''}" data-tsm><span class="st">${S.tsm ? 'READY' : 'NOT YET'}</span><div class="top"><span class="ic">${ic}</span><b>${name}</b></div><small>${desc}</small>
-			<div class="act"><button class="btn small" data-act="tsm">${S.tsm ? 'Paste again...' : 'Paste CSV...'}</button>${S.tsm ? '<span class="cnt" style="margin:0">186 sales and buys</span>' : ''}</div></div>`;
-		return `<button class="tile ${S.on[id] ? 'on' : ''}" data-tile="${id}" aria-pressed="${!!S.on[id]}"><span class="st">${S.on[id] ? 'ON' : 'OFF'}</span><div class="top"><span class="ic">${ic}</span><b>${name}</b></div><small>${desc}</small><span class="cnt">${cnt}</span></button>`;
-	};
-	if (!allFound()) {
-		return `<div class="tiles-wrap"><div class="tiles">${auc}${tile(ADDONS[1])}<div class="missing">Journalator, TSM, Mastercraft and bag add-ons can be added later in Settings > Integrations.</div></div>
-		<p class="note">Imports can be undone in Settings > Data.</p></div>`;
-	}
-	return `<div class="tiles-wrap"><div class="tiles">${auc}${ADDONS.map(tile).join('')}</div><p class="note">Imports can be undone in Settings > Data.</p></div>`;
+	const tiles = ADDONS.map(allFound() ? switchTile : absentTile).join('');
+	const note = allFound() ? 'Switching one off stops reading it; nothing is deleted.' : 'Mastercraft and a bag add-on are picked up when installed. Settings > Integrations.';
+	return `<div class="tiles-wrap" data-k="addons"><div class="tiles">${AUC_TILE}${tiles}</div><p class="note">${note}</p></div>`;
 }
-function repaintTiles() { $$('.tiles-wrap').forEach((t) => (t.outerHTML = addonTiles())); }
+function dataTiles() {
+	const jo = allFound() ? switchTile(IMPORTS[0]) : absentTile(IMPORTS[0]);
+	return `<div class="tiles-wrap" data-k="data"><div class="tiles">${jo}${switchTile(IMPORTS[1])}${tsmTile()}</div><p class="note">Settings > Integrations can undo the last import.</p></div>`;
+}
+function repaintTiles() { $$('.tiles-wrap').forEach((t) => (t.outerHTML = t.dataset.k === 'data' ? dataTiles() : addonTiles())); }
 
 /* ----- step 4: summary ----- */
 function importsText() {
 	const list = [];
 	if (allFound() && S.on.journalator) list.push('Journalator');
 	if (S.on.posting) list.push('posting history');
-	if (allFound() && S.tsm) list.push('TSM CSV');
+	if (S.tsm) list.push('TSM CSV');
 	const s = list.join(', ');
 	return s ? s[0].toUpperCase() + s.slice(1) : 'None';
 }
@@ -125,7 +128,7 @@ function addonsText() {
 }
 function summaryRows(change = true) {
 	const all = { ...USUAL, ...S.picks };
-	const rows = [['Mode', MODES[all.mode], 'mode'], ['AH alt', charName(all.ah), 'alts'], ['Disenchanter', charName(all.de), 'alts'], ['Imports', importsText(), 'addons'], ['Add-ons', addonsText(), 'addons']];
+	const rows = [['Mode', MODES[all.mode], 'mode'], ['AH alt', charName(all.ah), 'alts'], ['Disenchanter', charName(all.de), 'alts'], ['Add-ons', addonsText(), 'addons'], ['Imports', importsText(), 'data']];
 	return `<div class="rows">${rows.map(([k, v, s]) => `<div class="row"><span class="k">${k}</span><span class="v">${v}</span>${change ? `<button class="btn link" data-go="${s}">Change</button>` : ''}</div>`).join('')}</div>`;
 }
 const openLabel = () => (({ ...USUAL, ...S.picks }).mode === 'gob' ? 'Open Goblinomics Home' : 'Open the Ledger');
@@ -204,7 +207,8 @@ document.addEventListener('click', (e) => {
 	if (!act) return;
 	if (act === 'restart') { resetState(); App.restart(); }
 	else if (act === 'alts-go') App.answered('alts');
-	else if (act === 'addons-go') { S.addonsDone = true; App.answered('addons'); }
+	else if (act === 'addons-go') App.answered('addons');
+	else if (act === 'data-go') App.answered('data');
 	else if (act === 'usual') { useUsual(); App.finish(); }
 	else if (act === 'back') App.back();
 	else if (act === 'skip') skip();
@@ -231,6 +235,7 @@ function boot(v) {
 	if (p.get('scen') === 'profile') S.scen = 'profile';
 	if (p.get('found') === 'auc') S.found = 'auc';
 	$('.bar').innerHTML = barHTML(v);
+	$('.stops').innerHTML = stopsHTML();
 	document.body.insertAdjacentHTML('beforeend', extras());
 	paintBar();
 	App.restart();

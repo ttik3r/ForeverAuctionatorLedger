@@ -48,9 +48,7 @@
 
 <div class="win" id="win">
 	<div class="tbar"><span class="medal"></span><span class="title">Forever Auctionator Ledger · Setup</span><button class="x" id="x" data-act="skip" aria-label="Skip setup">✕</button></div>
-	<div class="head"><span class="who" id="who"></span><div class="stops">
-		<span data-s="mode"><i></i>Mode</span><em></em><span data-s="alts"><i></i>Alts</span><em></em><span data-s="addons"><i></i>Add-ons</span><em></em><span data-s="done"><i></i>Start</span>
-	</div><span></span></div>
+	<div class="head"><span class="who" id="who"></span><div class="stops"></div><span></span></div>
 	<div class="page" id="page"><div class="inner" id="inner"></div></div>
 	<div class="foot">
 		<button class="btn link" data-act="back" id="back">Back</button>
@@ -62,8 +60,8 @@
 
 <script src="_setup.js"></script>
 <script>
-const CARDS = ['mode', 'alts', 'addons'];
-const TITLES = { mode: 'Mode: Ledger or Goblinomics', alts: 'Alts for this profile', addons: 'Add-ons and data' };
+const CARDS = ['mode', 'alts', 'addons', 'data'];
+const TITLES = { mode: 'Mode: Ledger or Goblinomics', alts: 'Alts for this profile', addons: 'Add-ons', data: 'Past records' };
 let open = 'mode', done = {};
 
 const isDone = (id) => (id === 'done' ? CARDS.every((c) => done[c]) : !!done[id]);
@@ -71,16 +69,18 @@ function summary(id) {
 	const p = { ...USUAL, ...S.picks };
 	if (id === 'mode') return MODES[p.mode];
 	if (id === 'alts') return `AH alt ${charName(p.ah)} · Disenchanter ${charName(p.de)}`;
-	return `Imports: ${importsText()} · ${addonsText()}`;
+	if (id === 'addons') return addonsText();
+	return `Imports: ${importsText()}`;
 }
 function body(id) {
 	if (id === 'mode') return `<p class="sub">${TXT.mode()[1]}</p>${modeCards(true)}`;
 	if (id === 'alts') return `<p class="sub">${TXT.alts()[1]}</p>${altsBlock()}<div class="go"><p class="note">${altsHow()}</p><button class="btn primary" data-act="alts-go">Continue</button></div>`;
-	return `<p class="sub">${TXT.addons()[1]}</p>${addonTiles()}<div class="go"><button class="btn primary" data-act="addons-go">Continue</button></div>`;
+	if (id === 'addons') return `<p class="sub">${TXT.addons()[1]}</p>${addonTiles()}<div class="go"><button class="btn primary" data-act="addons-go">Continue</button></div>`;
+	return `<p class="sub">${TXT.data()[1]}</p>${dataTiles()}<div class="go"><button class="btn primary" data-act="data-go">Continue</button></div>`;
 }
 function paint(scrollTo) {
 	const all = CARDS.every((c) => done[c]);
-	const intro = fresh() ? 'Three questions. Answer each and the next one opens.' : 'Records and prices are shared by every profile. Only the settings below are new.';
+	const intro = fresh() ? 'Four questions. Answer each and the next one opens.' : 'Records and prices are shared by every profile. Only the settings below are new.';
 	$('#inner').innerHTML = `<h1>${fresh() ? 'Welcome to Forever Auctionator Ledger' : `Setting up profile ${PROFILE}`}</h1><p class="sub">${intro}</p>
 		${CARDS.map((id, i) => {
 			const cls = [open === id ? 'open live' : '', done[id] ? 'answered' : '', !done[id] && open !== id ? 'locked' : ''].join(' ');
@@ -94,7 +94,7 @@ function paint(scrollTo) {
 		${laterLine()}`;
 	paintAlts();
 	paintStops(open || 'done', isDone);
-	$('#hint').textContent = open === 'mode' ? 'Click a card, or press its number' : open === 'alts' ? 'Click a name, or press its number' : open === 'addons' ? 'Click a tile to switch it' : '';
+	$('#hint').textContent = open === 'mode' ? 'Click a card, or press its number' : open === 'alts' ? 'Click a name, or press its number' : open && (open === 'data' || allFound()) ? 'Click a tile to switch it' : '';
 	$('#usual').style.display = all ? 'none' : '';
 	$('#back').style.visibility = open === 'mode' ? 'hidden' : 'visible';
 	$$('.pick').forEach((p) => p.classList.toggle('chosen', S.picks[p.dataset.pick] === p.dataset.value));

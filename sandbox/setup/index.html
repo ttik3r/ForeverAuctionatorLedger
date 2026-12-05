@@ -17,9 +17,11 @@
 	.lead b { color: #ebe3cf; }
 	.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 	.v { background: #1b1d21; border: 2px solid; border-color: #5e5238 #08080a #08080a #5e5238; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
-	.v.rec { border-color: #FFD100 #8a7444 #8a7444 #FFD100; box-shadow: 0 0 0 1px #FFD10044; }
+	.v.chosen { border-color: #FFD100 #8a7444 #8a7444 #FFD100; box-shadow: 0 0 0 1px #FFD10044, 0 0 28px #FFD10022; }
+	.v:not(.chosen) { opacity: .62; }
+	.v:not(.chosen):hover, .v:not(.chosen):focus-within { opacity: 1; }
 	.v h2 { margin: 0; font-size: 20px; color: #ebe3cf; min-height: 48px; }
-	.v h2 small { display: block; color: #FFD100; font-size: 13px; font-weight: 700; margin-top: 2px; letter-spacing: .06em; text-transform: uppercase; }
+	.v h2 small { display: inline-block; color: #17130E; background: #FFD100; font-size: 12px; font-weight: 700; margin-top: 4px; padding: 1px 8px; border-radius: 3px; letter-spacing: .06em; text-transform: uppercase; }
 	.v p { margin: 0; color: #c9bfa6; }
 	.v h3 { margin: 4px 0 0; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #a39b88; }
 	.v ul { margin: 0; padding-left: 20px; color: #c9bfa6; font-size: 15px; }
@@ -57,14 +59,14 @@
 <div class="wrap">
 	<a class="back" href="/sandbox/">&larr; sandbox</a>
 	<h1>Setup: first run and new profiles</h1>
-	<p class="lead">What the addon asks on the <b>first login</b> and when a player makes a <b>blank profile</b> in Settings > Profiles. Four stops: <b>Mode</b> (Ledger or Goblinomics), <b>Alts</b> (who sells on the AH, who disenchants), <b>Add-ons</b> (what was found, what to import) and <b>Start</b>. Three ways to show it. Each page has the scenario switches in the bar on top: Fresh install / New profile, and All add-ons found / Only Auctionator. Styled after the Polestar setup window, in the Stone skin.</p>
+	<p class="lead">What the addon asks on the <b>first login</b> and when a player makes a <b>blank profile</b> in Settings > Profiles. Five stops: <b>Mode</b> (Ledger or Goblinomics), <b>Alts</b> (who sells on the AH, who disenchants), <b>Add-ons</b> (live links: Auctionator, Mastercraft, the bag add-on), <b>Data</b> (one-time imports of past records, run when setup finishes) and <b>Start</b>. Three ways to show it; <b>A is chosen</b>, with Add-ons and Data as two steps. Each page has the scenario switches in the bar on top: Fresh install / New profile, and All add-ons found / Only Auctionator. Styled after the Polestar setup window, in the Stone skin.</p>
 
 	<div class="grid">
-		<div class="v rec">
-			<h2>A · Wizard in the main window <small>Recommended</small></h2>
+		<div class="v chosen">
+			<h2>A · Wizard in the main window <small>Chosen</small></h2>
 			<div class="pv">
 				<div class="w" style="left:50%; top:22px; width:236px; height:128px; transform:translateX(-50%)">
-					<div class="tb"></div><div class="st"><i class="d"></i><i class="d"></i><i></i><i></i></div>
+					<div class="tb"></div><div class="st"><i class="d"></i><i class="d"></i><i></i><i></i><i></i></div>
 					<div class="pg" style="left:4px; right:4px; top:24px; bottom:12px">
 						<div class="h" style="left:8px; top:7px; width:80px"></div>
 						<div class="c" style="left:8px; top:20px; width:66px; height:44px"></div><div class="c on" style="left:78px; top:20px; width:66px; height:44px"></div><div class="c" style="left:148px; top:20px; width:66px; height:44px"></div>
@@ -82,10 +84,10 @@
 			<a class="open" href="a.html">Open A</a>
 		</div>
 		<div class="v">
-			<h2>B · One page with three cards</h2>
+			<h2>B · One page with four cards</h2>
 			<div class="pv">
 				<div class="w" style="left:50%; top:22px; width:236px; height:128px; transform:translateX(-50%)">
-					<div class="tb"></div><div class="st"><i class="d"></i><i></i><i></i><i></i></div>
+					<div class="tb"></div><div class="st"><i class="d"></i><i></i><i></i><i></i><i></i></div>
 					<div class="pg" style="left:4px; right:4px; top:24px; bottom:12px">
 						<div class="c on" style="left:8px; right:8px; top:6px; height:11px"></div>
 						<div class="c" style="left:8px; right:8px; top:21px; height:44px; border-color:#8a7444"></div>
@@ -96,7 +98,7 @@
 				<div class="md" style="left:calc(50% - 128px); top:13px"></div>
 			</div>
 			<p class="cap">The same window, one scrolling page. Answered cards fold to one line.</p>
-			<p>All three questions on one page. The open card folds to a summary line once answered and the next one opens. A summary and the open button sit at the bottom.</p>
+			<p>All four questions on one page. The open card folds to a summary line once answered and the next one opens. A summary and the open button sit at the bottom.</p>
 			<h3>For</h3>
 			<ul><li>Every answer in view on one page</li><li>Change any card without walking back</li></ul>
 			<h3>Against</h3>
@@ -107,7 +109,7 @@
 			<h2>C · A small popup per step</h2>
 			<div class="pv">
 				<div class="w" style="left:50%; top:20px; width:120px; height:104px; transform:translateX(-50%)">
-					<div class="tb"></div><div class="st"><i class="d"></i><i></i><i></i><i></i></div>
+					<div class="tb"></div><div class="st"><i class="d"></i><i></i><i></i><i></i><i></i></div>
 					<div class="h" style="left:8px; top:26px; width:60px"></div>
 					<div class="c" style="left:8px; top:38px; width:49px; height:44px"></div><div class="c on" style="left:61px; top:38px; width:49px; height:44px"></div>
 					<div class="ln" style="left:8px; top:90px; width:60px"></div>
@@ -115,7 +117,7 @@
 				<div class="md" style="left:calc(50% - 68px); top:12px; width:16px; height:16px"></div>
 			</div>
 			<p class="cap">A 460 px dialog over the game, like StaticPopup. The main window stays closed.</p>
-			<p>Five small popups in a chain: Mode, AH alt, Disenchanter, Add-ons, Start. Each has its picks as compact cards.</p>
+			<p>Six small popups in a chain: Mode, AH alt, Disenchanter, Add-ons, Data, Start. Each has its picks as compact cards.</p>
 			<h3>For</h3>
 			<ul><li>Small, feels like a quick question, not a new window</li><li>The game stays in view</li></ul>
 			<h3>Against</h3>
@@ -126,7 +128,7 @@
 
 	<div class="two">
 		<div class="box">
-			<h2>Why A</h2>
+			<h2>Why A was chosen</h2>
 			<ul>
 				<li><b>A click is the answer.</b> Cards and names move on by themselves, so a player can't press Next four times and land in a setup they never read.</li>
 				<li><b>The window is where they'll use the addon.</b> Setup fills the page area, and Open the Ledger / Open Goblinomics Home turns the same window into the chosen page.</li>
@@ -138,8 +140,7 @@
 			<ul>
 				<li>Fresh install with one character: the Alts step has only "this character" and Not yet. Skip the step then?</li>
 				<li>New profile: should Mode and Alts start from the profile it was made from, or always blank as here?</li>
-				<li>Journalator and posting history imports: run during setup, or when Start is pressed (a short progress line)?</li>
-				<li>TSM needs a paste, so its tile is a button. The import can also stay out of setup and live in Settings > Data only.</li>
+				<li>Data imports run when the player finishes setup. Show a short progress line on Start while they run?</li>
 				<li>Skip (✕ or Esc) saves Ledger mode and no alts, and does not show setup again on this profile.</li>
 			</ul>
 		</div>

@@ -55,7 +55,6 @@
 	.pop .tile .st { position: static; grid-column: 3; grid-row: 1 / span 2; }
 	.pop .tile .act { grid-column: 3; grid-row: 1 / span 2; margin: 0; }
 	.pop .tile[data-tsm] .st { display: none; }
-	.pop .missing { padding: 8px 10px; font-size: 13.5px; }
 	.pop .go { padding-top: 12px; }
 	.pop .rows { gap: 5px; }
 	.pop .row { padding: 6px 10px; }
@@ -76,15 +75,14 @@
 
 <div class="pop" id="pop" role="dialog" aria-label="Forever Auctionator Ledger setup">
 	<div class="tbar"><span class="medal"></span><span class="title">Forever Auctionator Ledger · Setup</span><button class="x" id="x" data-act="skip" aria-label="Skip setup">✕</button></div>
-	<div class="stops">
-		<span data-s="mode"><i></i>Mode</span><em></em><span data-s="alts"><i></i>Alts</span><em></em><span data-s="addons"><i></i>Add-ons</span><em></em><span data-s="done"><i></i>Start</span>
-	</div>
+	<div class="stops"></div>
 	<div class="who" id="who"></div>
 	<div class="body">
 		<section class="screen" data-screen="mode"></section>
 		<section class="screen" data-screen="ah"></section>
 		<section class="screen" data-screen="de"></section>
 		<section class="screen" data-screen="addons"></section>
+		<section class="screen" data-screen="data"></section>
 		<section class="screen" data-screen="done"></section>
 	</div>
 	<div class="foot">
@@ -96,8 +94,8 @@
 
 <script src="_setup.js"></script>
 <script>
-const ORDER = ['mode', 'ah', 'de', 'addons', 'done'];
-const STOP = { mode: 'mode', ah: 'alts', de: 'alts', addons: 'addons', done: 'done' };
+const ORDER = ['mode', 'ah', 'de', 'addons', 'data', 'done'];
+const STOP = { mode: 'mode', ah: 'alts', de: 'alts', addons: 'addons', data: 'data', done: 'done' };
 let at = 'mode', hist = [];
 
 function altQ(id) {
@@ -129,6 +127,7 @@ const App = {
 		$('[data-screen="ah"]').innerHTML = `<h1>Who sells on the auction house?</h1><p class="sub">At the mailbox, items to sell are offered for mail to this alt.</p>${altQ('ah')}`;
 		$('[data-screen="de"]').innerHTML = `<h1>Who disenchants?</h1><p class="sub">Items to disenchant are offered for mail to this alt.</p>${altQ('de')}<p class="note">${allFound() ? 'The mail helper reads your BetterBags categories' : 'With no bag add-on, the sell advice decides'}. Settings > Mail helper.</p>`;
 		$('[data-screen="addons"]').innerHTML = head('addons') + addonTiles() + '<div class="go"><button class="btn primary" data-act="addons-go">Continue</button></div>';
+		$('[data-screen="data"]').innerHTML = head('data') + dataTiles() + '<div class="go"><button class="btn primary" data-act="data-go">Continue</button></div>';
 		paintAlts();
 		show(at, false);
 	},
