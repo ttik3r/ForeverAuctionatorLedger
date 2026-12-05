@@ -309,10 +309,9 @@ if StaticPopupDialogs then
     button2 = CANCEL or "Cancel",
     hasEditBox = true,
     OnAccept = function(self, data)
-      local name = boxText(self)
-      local ok, why = A.Profiles.Create(name, data == "copy" and "copy" or "blank")
-      if not ok then A.Print(why); return end
-      if A.UI and A.UI.SwitchProfile then A.UI.SwitchProfile(name) else A.Profiles.Switch(name) end
+      local ok, res = A.Profiles.Create(boxText(self), data == "copy" and "copy" or "blank")
+      if not ok then A.Print(res); return end
+      if A.UI and A.UI.SwitchProfile then A.UI.SwitchProfile(res) else A.Profiles.Switch(res) end
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }

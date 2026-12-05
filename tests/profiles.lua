@@ -22,6 +22,9 @@ return function(A, eq, fresh, NOW)
   fails("blank name", P.Create("  ", "blank"))
   fails("same name in another case", P.Create("test", "copy"))
   fails("name too long", P.Create(string.rep("x", 25), "blank"))
+  eq(P.Create("Red|cffff0000\n", "blank"), true, "a name with escape codes is cleaned")
+  eq(names(), "Default,Redcffff0000,Test", "escape codes and control characters leave the name")
+  P.Delete("Redcffff0000")
   fails("unknown source", P.Create("Nope", "bad"))
   eq(P.Create(" Spaced ", "blank"), true, "a name is trimmed")
   eq(db.profiles.Spaced ~= nil, true, "the trimmed name is stored")
@@ -143,6 +146,28 @@ return function(A, eq, fresh, NOW)
   DB.Restore("safety")
   eq(P.Active(), "Default", "restore: the backup's active profile")
   eq(AHLEDGER_DB.profiles.B ~= nil and AHLEDGER_DB.profiles.Default == nil, true, "restore: the others stored, the active one not")
+
+  -- reading the profiles (Settings, /ahl profile) never creates db.profiles, so a backup with only Default stays a
+  -- backup "without profiles" and its restore keeps the profiles made since
+  fresh()
+  AHLEDGER_DB.sales[1], AHLEDGER_DB.nextId = sale(1), 2
+  P.List(); P.Switch("nope"); P.Delete("nope"); P.Rename("nope", "x")
+  eq(AHLEDGER_DB.profiles, nil, "reading the profiles does not create the table")
+  DB.Safety("only Default")
+  P.Create("Later", "copy")
+  DB.Restore("safety")
+  eq(names(), "Default,Later", "restore of a backup with only Default keeps the profiles made since")
+  P.Delete("Later")
+  eq(AHLEDGER_DB.profiles, nil, "deleting the last stored profile drops the table")
+  -- backups written while an empty table could still be saved
+  fresh()
+  AHLEDGER_DB.sales[1], AHLEDGER_DB.nextId = sale(1), 2
+  AHLEDGER_DB.profiles = {}
+  DB.Safety("empty profiles table")
+  AHLEDGER_DB.profiles = nil
+  P.Create("Later", "copy")
+  DB.Restore("safety")
+  eq(names(), "Default,Later", "restore of a backup with an empty profiles table keeps the profiles made since")
 
   -- ## /ahl profile: list, create and switch (names match in any case)
   fresh()

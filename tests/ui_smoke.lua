@@ -3712,6 +3712,26 @@ do
     check(not A.Mode.Pro() and Sk.theme.name == theme0 and SE.TextSize(A.UI.Settings()).key == size0, "Profiles: switching back did not restore mode, skin and text size")
     Pf.Delete("Smoke"); A.Data.Changed(); tickSeconds(1)
     check(not visibleButton("Use") and not visibleTexts():find("Smoke", 1, true), "Profiles: the deleted profile is still listed")
+    -- window scale and position belong to the profile: no drift across switches
+    do
+      local W = A.UI.GetWindow()
+      local function pos() local p, _, rp, x, y = W:GetPoint(1); return string.format("%s %s %d %d", p, rp, x, y) end
+      A.Settings.SetScale(A.UI.Settings(), 1.0)
+      A.UI.ApplyScale()
+      A.UI.Settings().window = { point = "CENTER", relPoint = "CENTER", x = -40, y = 30 }
+      A.UI.ApplyWindow()
+      check(Pf.Create("Big", "copy"), "Profiles: could not create Big")
+      local big = A.DB.Get().profiles.Big
+      big.scale, big.window = 1.2, { point = "CENTER", relPoint = "CENTER", x = 120, y = -60 }
+      local homePos = pos()
+      for round = 1, 2 do
+        A.UI.SwitchProfile("Big"); tickSeconds(1)
+        check(W:GetScale() == 1.2 and pos() == "CENTER CENTER 120 -60", "Profiles: Big's window, round " .. round .. ", got " .. W:GetScale() .. " " .. pos())
+        A.UI.SwitchProfile(first); tickSeconds(1)
+        check(W:GetScale() == 1.0 and pos() == homePos, "Profiles: the first profile's window, round " .. round .. ", got " .. W:GetScale() .. " " .. pos())
+      end
+      Pf.Delete("Big"); A.UI.Settings().window = nil; A.UI.ApplyWindow(); A.Data.Changed(); tickSeconds(1)
+    end
     -- the popups: New (a copy, in Goblinomics) switches and stays on Settings; Rename and Delete
     local function box(text) return { editBox = { GetText = function() return text end } } end
     A.Mode.Set(false); onSettings(); click(sp.rows.profiles, "settings Profiles again"); tickSeconds(0.2)
