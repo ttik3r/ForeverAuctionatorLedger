@@ -5060,9 +5060,19 @@ do
     local ml, _, mw = mf:GetRect()
     local pl = panel:GetRect()
     check(pl >= ml + mw and pl - (ml + mw) <= 8, "Mail helper is not beside the mail frame")
-    check((textOf(panel.lines[1].fs) or ""):find("Pick an alt for", 1, true), "Mail helper line without an alt: " .. tostring(textOf(panel.lines[1].fs)))
+    local first = panel.lines[1]
+    check(first:GetText():find("Pick an alt for", 1, true), "Mail helper line without an alt: " .. first:GetText())
+    local skin = U_.Skin.theme.name
+    for _, name in ipairs({ "blizzard", "terminal", "stone" }) do
+      U_.Skin.SetTheme(name)
+      for _, line in ipairs(panel.lines) do
+        local highlight = line:GetHighlightTexture()
+        check(highlight and highlight:GetAlpha() == 1, "Mail helper lost its Blizzard button highlight under " .. name)
+      end
+    end
+    U_.Skin.SetTheme(skin)
     MH.SetAlt(1, "Goldbank"); U_.RefreshMailHelper()
-    check((textOf(panel.lines[1].fs) or ""):find("Goldbank", 1, true), "Mail helper line does not name the alt")
+    check(first:GetText():find("Goldbank", 1, true), "Mail helper line does not name the alt")
     -- dragged away: the spot is saved and comes back the next time
     panel:ClearAllPoints(); panel:SetPoint("CENTER", UIParent, "CENTER", 120, 40)
     panel:GetScript("OnDragStop")(panel)
@@ -5129,14 +5139,16 @@ do
   fill(); MS.Fire(); tickSeconds(0.5)
   local f = MT.Frame()
   check(f and f:IsShown(), "mail toast: shown after a visit")
+  check(f:GetWidth() <= 320, "mail toast: the collapsed strip takes more than 320 units at default text size")
   check(f:GetAlpha() > 0.99, "mail toast: faded in")
   check(not f.open, "mail toast: starts closed")
   check(f.counts:IsShown() and f.counts:GetText():find("back"), "mail toast: closed line merges expired and cancelled into back")
   check(f.counts:GetText():find("COD") and not f.counts:GetText():find("COD paid"), "mail toast: closed line says COD")
-  check(f.counts:GetRight() <= f.chev:GetLeft() + 0.5, "mail toast: counts stop before the arrow")
+  inside(f.counts, f, "mail toast: collapsed counts")
   local closedH = f:GetHeight()
   PG.clickFrame(f); tickSeconds(0.5)
   check(f.open, "mail toast: a click opens the card")
+  check(f:GetWidth() <= 320, "mail toast: opening widens the panel past 320 units at default text size")
   check(f:GetHeight() > closedH + 6 * 10, "mail toast: card grew for its rows")
   check(not f.counts:IsShown() and f.mails:IsShown(), "mail toast: open header shows the mail count, not the counts")
   check(not f.bar:IsShown(), "mail toast: no time bar while open")
@@ -5147,15 +5159,19 @@ do
   check(rows[1][3] ~= "", "mail toast: money rows show values when there are several")
   check(rows[4][3]:find("in bags") and rows[5][3]:find("to relist"), "mail toast: item rows say where the items went")
   check(rows[1][2]:find("+1 more"), "mail toast: names past two fold into +N more")
+  local classicTotal = f.total:GetText()
   for _, ts in ipairs({ A.Settings.TEXT_SIZES[1], A.Settings.TEXT_SIZES[#A.Settings.TEXT_SIZES] }) do
     Sk.ApplyTextSize(ts.offset)
     for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin); tickSeconds(0.5)
       local where = string.format("mail toast %s text %+d", skin, ts.offset)
+      check(f.CloseButton and f.CloseButton:IsVisible(), where .. ": no Blizzard close button")
+      check(f.total:GetText() == classicTotal, where .. ": another skin recolored the money total")
       for i = 1, #rows do
         local w = f.rows[i]
         inside(w.l, f, where .. " row " .. i .. " label"); inside(w.v, f, where .. " row " .. i .. " value")
-        check(w.d:GetRight() <= w.v:GetLeft() + 0.5, where .. ": row " .. i .. " details stop before the value")
+        inside(w.d, f, where .. " row " .. i .. " detail")
+        check(w.d:GetTop() <= w.v:GetBottom() + 0.5, where .. ": item names overlap the value")
       end
       inside(f.act, f, where .. " Open Activity")
       checkNoErrors(where)
@@ -5200,6 +5216,20 @@ do
   PG.clickFrame(f); tickSeconds(0.5)
   PG.clickFrame(f.act); tickSeconds(0.3)
   check(not f:IsShown() and win:IsShown() and view.page == A.UI.PageKey("activity"), "mail toast: Open Activity opens the Activity page")
+
+  -- A single won row with two names and a remainder must still be readable at the narrower width.
+  MS.Reset()
+  for i, item in ipairs({ "Basic Campfire Kit (13)", "Flint and Tinder", "Peacebloom", "Silk Cloth", "Light Feather", "Maple Seed" }) do
+    MS.Note("item", tostring(i), { sender = AH, subject = "Auction won: " .. item })
+  end
+  MS.Fire(); tickSeconds(0.3)
+  PG.clickFrame(f); tickSeconds(0.5)
+  local d = f.rows[1].d
+  check(f.open and f:GetWidth() <= 320 and d:GetText():find("+4 more", 1, true), "mail toast: compact won-items card loses the remainder")
+  check(d:GetStringHeight() <= d:GetHeight() + 1 and (d:CanWordWrap() or d:GetStringWidth() <= d:GetWidth() + 1),
+    "mail toast: won-item names clipped at the narrower width")
+  inside(d, f, "mail toast: won-item detail")
+  f:Hide()
   checkNoErrors("mail toast")
   MS.Reset()
 end

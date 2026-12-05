@@ -6,7 +6,6 @@
 -- frame. Hover a line for its items; the cog opens Settings > Mail helper.
 local A = AHLedger
 local UI = A.UI
-local S = UI.Skin
 local MH = A.MailHelper
 
 local W, LINE_H, LINE_GAP, TOP = 300, 24, 4, 26
@@ -57,27 +56,8 @@ local function lineEnter(self)
 end
 
 local function build()
-  local f, inset
-  local ok, fr = pcall(CreateFrame, "Frame", nil, UIParent, "ButtonFrameTemplate")
-  if ok and fr then
-    f = fr
-    if ButtonFrameTemplate_HidePortrait then pcall(ButtonFrameTemplate_HidePortrait, f) end
-    if ButtonFrameTemplate_HideButtonBar then pcall(ButtonFrameTemplate_HideButtonBar, f) end
-    if f.SetTitle then f:SetTitle("Ledger Mail") end
-    inset = f.Inset or f
-    if f.Inset then
-      inset:ClearAllPoints()
-      inset:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -TOP)
-      inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -6, 6)
-    end
-  else
-    f = S.Panel(UIParent, { title = "Ledger Mail", tex = true })
-    inset = f
-    local okc, close = pcall(CreateFrame, "Button", nil, f, "UIPanelCloseButton")
-    if not okc then close = S.Button(f, "x", 22, 20) end
-    close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -2, -2)
-    f.CloseButton = close
-  end
+  local f = UI.MailPanel("Ledger Mail", TOP)
+  local inset = f.Inset or f
   if f.CloseButton then f.CloseButton:SetScript("OnClick", function() dismissed = true; UI.UpdateMailHelper() end) end
   f:SetWidth(W)
   f:SetHeight(TOP + 6 + #MH.ROUTES * (LINE_H + LINE_GAP) - LINE_GAP + 6 + 6)
@@ -111,7 +91,12 @@ local function build()
 
   f.lines = {}
   for i = 1, #MH.ROUTES do
-    local b = S.Button(inset, "", W - 24, LINE_H, function(self)
+    local b = CreateFrame("Button", nil, inset, "UIPanelButtonTemplate")
+    b:SetSize(W - 24, LINE_H)
+    b:SetNormalFontObject(UI.Skin.Fonts.normal)
+    b:SetHighlightFontObject(UI.Skin.Fonts.base)
+    b:SetDisabledFontObject(UI.Skin.Fonts.disable)
+    b:SetScript("OnClick", function(self)
       if self.action == "alt" then return openSettings() end
       if self.action ~= "fill" then return end
       local n, why = MH.Fill(self.route)
@@ -133,7 +118,7 @@ function UI.RefreshMailHelper()
   for i, b in ipairs(panel.lines) do
     local text, action = MH.Line(i, scan)
     b.action = action
-    b:SetLabel(text)
+    b:SetText(text)
     b:SetEnabled(action ~= nil)
   end
 end
