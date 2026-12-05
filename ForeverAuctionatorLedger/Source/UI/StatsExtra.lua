@@ -1,6 +1,6 @@
 -- Stats page, extra sections: Overview (dense grid of headline numbers, each cell jumps to its
 -- detail section) and the detail sections Time to sell, Timing, Vs market, Fees, Categories,
--- Characters (table) and Items per day. Numbers come from StatsMore (pure Lua); every call passes the
+-- Characters (table). Numbers come from StatsMore (pure Lua); every call passes the
 -- page's range, character and filter arguments, so these views follow the page exactly. Data is
 -- computed on demand per section and cached until the next page refresh (page.cache).
 -- Colours go through S.SetColor / S.BindText with token tables, so the sections re-skin live.
@@ -164,8 +164,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
         end },
     } },
     { title = "Patterns", cells = {
-      { "Best item", "perday", function(o) return perDay(o.bestItem) end, perDayTip("bestItem", "Best item per day") },
-      { "Worst item", "perday", function(o) return perDay(o.worstItem) end, perDayTip("worstItem", "Worst item per day") },
+      { "Best item", "items", function(o) return perDay(o.bestItem) end, perDayTip("bestItem", "Best item per day") },
+      { "Worst item", "items", function(o) return perDay(o.worstItem) end, perDayTip("worstItem", "Worst item per day") },
       { "Post hour", "timing", function(o)
           local b = o.bestPostHour
           if b then return tint(hourText(b.index), "gold"), pctText(b.saleRate) .. " sold" end
@@ -732,52 +732,6 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     chList:SetRows(rows)
   end
 
-  -- ## Items per day --------------------------------------------------------------------------------------
-  local pd = section("perday")
-  local function pdList(titleText, rightSide)
-    local box = CreateFrame("Frame", nil, pd)
-    if rightSide then
-      box:SetPoint("TOPLEFT", pd, "TOP", 6, 0)
-      box:SetPoint("BOTTOMRIGHT", pd, "BOTTOMRIGHT", 0, 34)
-    else
-      box:SetPoint("TOPLEFT", pd, "TOPLEFT", 0, 0)
-      box:SetPoint("BOTTOMRIGHT", pd, "BOTTOM", -6, 34)
-    end
-    H.subheading(box, titleText, 0, 0)
-    local list = UI.CreateList(box, {
-      { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
-      { key = "sold", title = "Sold", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
-      { key = "perDay", title = "Per day", width = 100, align = "RIGHT", nosort = true, text = function(r)
-          return S.Signed(math.floor(r.perDay)) .. (r.costKnown and "" or tint(" net", "dim"))
-        end },
-    }, { sortKey = "none", rowH = 28, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-      onTooltip = function(r, t)
-        t:AddLine(" ")
-        t:AddLine(r.costKnown and "Profit per day (cost known)" or "Net per day: no cost basis, so purchases are not deducted", 1, 1, 1, true)
-        t:AddLine(S.Signed(r.value) .. " over " .. plural(r.days, "day", "days"), 1, 1, 1)
-      end, emptyText = "No items in this range" })
-    list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
-    list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
-    return list
-  end
-  local bestList, worstList = pdList("Best by profit per day", false), pdList("Worst by profit per day", true)
-  local pdNote = note(pd, 640)
-  pdNote:SetPoint("BOTTOMLEFT", pd, "BOTTOMLEFT", 2, 0)
-  pdNote:SetText("Per day = profit divided by the days in the range. Rows marked net have no known cost, so they show net (gross minus fees).")
-  function pd.Refresh()
-    local d = data("ItemsByProfitPerDay", 8)
-    local function rows(list)
-      local res = {}
-      for i, r in ipairs(list) do
-        res[i] = { itemName = r.name, itemID = r.itemID, link = r.link, soldQty = r.soldQty, perDay = r.perDay,
-          costKnown = r.costKnown, value = r.value, days = r.days }
-      end
-      return res
-    end
-    bestList:SetRows(rows(d.best))
-    worstList:SetRows(rows(d.worst))
-  end
-
   -- ## Flips -----------------------------------------------------------------------------------------------
   -- Purchases resold later (Ledger/Flips.lua): summary lines, best and worst items, open positions.
   local fl = section("flips")
@@ -1087,9 +1041,6 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     elseif key == "fees" then
       local t = o.feesTotal or 0
       return t > 0 and U.CoinsShort(t) or "0", t > 0 and "red" or "dim"
-    elseif key == "perday" then
-      local r = o.bestItem
-      return r and S.Signed(math.floor(r.perDay or 0)) or "-", r and "text" or "dim"
     elseif key == "flips" then
       local sm = flipData().summary
       if sm.count == 0 then return "-", "dim" end
@@ -1110,7 +1061,6 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     elseif key == "market" then return ""
     elseif key == "fees" then return o and o.feesPct and (pctText(o.feesPct, 1) .. " of gross") or ""
     elseif key == "categories" then return o and plural(o.distinctItems, "item", "items") or ""
-    elseif key == "perday" then return o and plural(o.distinctItems, "item", "items") .. " ranked" or ""
     elseif key == "flips" then return plural(flipData().summary.count, "flip", "flips")
     elseif key == "crafts" then return plural(craftData().made, "unit", "units") .. " crafted" end
     return nil
