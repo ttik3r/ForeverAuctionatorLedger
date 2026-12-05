@@ -115,6 +115,14 @@ end
 -- Page state that survives "Reset to defaults" and a profile switch, and the first-run pointer's flag (Mode.Used).
 SE.KEEP = { settingsSection = true, settingsGoblinTab = true, goblinHintSeen = true }
 
+-- Settings that govern data every profile shares: how long price candles stay daily and weekly, and when records
+-- are archived. Login prunes the shared tables with the active values, so a profile switch carries them over
+-- unchanged (a smaller value in one profile would delete history for all). Reset to defaults still clears them.
+SE.SHARED = { candleDays = true, candleWeeks = true, archiveMonths = true }
+
+-- Keys a profile does not own: the page memory and the shared data settings.
+function SE.AccountWide(k) return SE.KEEP[k] or SE.SHARED[k] or false end
+
 function SE.Scale(s)
   local v = tonumber(s and s.scale)
   if not v then return 1 end
