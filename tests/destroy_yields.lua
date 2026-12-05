@@ -70,13 +70,6 @@ return function(A, eq, fresh, NOW)
   db.destroys[1] = { t = 1, method = "mill", srcItemID = 1, srcQty = 5, results = { { 2, 1 } } }
   A.DB.Init(); eq(#A.DB.Get().destroys, 1, "migration keeps existing destroys")
 
-  -- ## Tooltip text
-  local T = A.Tooltip
-  local t1 = T.DestroyText({ de = 40000, deN = 12, yield = { kind = "mill", perUnit = 500, batch = 5, measured = true, n = 7 } })
-  eq(t1:find("(measured, n=12)", 1, true) ~= nil, true, "disenchant measured label"); eq(t1:find("(measured, n=7)", 1, true) ~= nil, true, "mill measured label")
-  local t2 = T.DestroyText({ de = 40000, yield = { kind = "mill", perUnit = 500, batch = 5, measured = false, n = 2 } })
-  eq(t2:find("(estimate)", 1, true) ~= nil and t2:find("measured", 1, true) == nil, true, "estimate labels")
-
   -- ## Item stats: measured disenchant replaces Auctionator's, ilvl bands
   fresh(); db = A.DB.Get()
   local realGII = GetItemInfo

@@ -14,7 +14,7 @@ return function(A, eq, fresh, NOW)
   } }
   local market = { [100] = 1999, [200] = 800, [300] = 1900 }
   local opts = { build = build, valueOf = function(id) return market[id] end, vendorOf = function() return nil end,
-    nameOf = function(id) return NAMES[id] end }
+    nameOf = function(id) return NAMES[id] end, latestOf = function() return nil end }
 
   fresh()
   local db = A.DB.Get()
@@ -50,9 +50,22 @@ return function(A, eq, fresh, NOW)
   eq(s.value, 3800, "silk still valued at market"); eq(s.breakEven, nil, "no break-even without a cost")
   eq(s.underwater, nil, "no underwater flag without a cost")
   eq(R.qty, 18, "units held"); eq(R.items, 3, "items held")
-  eq(R.cost, 16000, "cost total counts known costs only")
+  -- AHL-166: totals cover counted items only (value and cost both known), so value and cost are the same stock
+  eq(R.cost, 16000, "cost total over counted items")
   eq(R.costUnknownItems, 1, "items with no cost"); eq(R.costUnknownQty, 5, "units with no cost")
-  eq(R.value, 19000 + 3800 + 5415, "market total after the cut"); eq(R.unrealised, 9000 + (5415 - 6000), "unrealised total")
+  eq(R.value, 19000 + 5415, "value after the cut over counted items: silk (no cost) left out")
+  eq(R.unrealised, 9000 + (5415 - 6000), "unrealised total")
+  eq(R.counted, 2, "two items counted"); eq(R.uncounted, 1, "one item not counted"); eq(R.uncountedQty, 5, "its units")
+  eq(s.counted, nil, "silk not counted"); eq(o.counted, true, "ore counted")
+  -- market value: the latest price before the cut (median when there is none), summed over the same items
+  eq(o.latest, 1999, "no latest price: the median"); eq(R.market, 10 * 1999 + 3 * 1900, "market value before the cut")
+  local latest = { [100] = 2100 }
+  local opts2 = {}
+  for k, v in pairs(opts) do opts2[k] = v end
+  opts2.latestOf = function(id) return latest[id] end
+  local RL = CP.Compute(db, nil, NOW, nil, opts2)
+  eq(RL.market, 10 * 2100 + 3 * 1900, "market value uses the latest price")
+  eq(RL.value, R.value, "after the cut stays on the 14-day median")
 
   -- ## Days to sell: held / own shrunk rate; never posted = inferred (the prior)
   near(o.rate, 11 / 20, "ore shrunk rate (10 + 4 x 0.25) / (16 + 4)")
@@ -87,11 +100,11 @@ return function(A, eq, fresh, NOW)
   -- ## Per character
   local cs = {}
   for _, c in ipairs(R.chars) do cs[c.char] = c end
-  eq(cs[C1].qty, 11, "C1 units"); eq(cs[C1].cost, 6000, "C1 at cost"); eq(cs[C1].value, 6 * 1900 + 3800, "C1 at market")
+  eq(cs[C1].qty, 11, "C1 units"); eq(cs[C1].cost, 6000, "C1 at cost"); eq(cs[C1].value, 6 * 1900, "C1 after the cut, counted items")
   eq(cs[C1].unrealised, 6 * 1900 - 6000, "C1 P/L"); eq(cs[C1].costUnknownQty, 5, "C1 units with no cost")
   eq(cs[C2].qty, 7, "C2 units incl. listed"); eq(cs[C2].cost, 4000 + 6000, "C2 at cost")
   eq(cs[C2].value, 4 * 1900 + 5415, "C2 at market"); eq(cs[C2].unrealised, 4 * 1900 - 4000 + 5415 - 6000, "C2 P/L")
-  eq(R.chars[1].char, C1, "most value first")
+  eq(R.chars[1].char, C2, "most value first")
   local one = CP.Compute(db, C1, NOW, nil, opts)
   eq(one.qty, 11, "character filter"); eq(#one.chars, 1, "one character row")
   eq(CP.Compute(db, nil, NOW, { search = "silk" }, opts).items, 1, "search filter")
@@ -106,7 +119,7 @@ return function(A, eq, fresh, NOW)
   CP.Sort(rows, "atRisk", true); eq(rows[1].itemID, 300, "rows without risk stay last")
 
   -- ## Desk line
-  eq(CP.Summary(R, function(v) return tostring(v) end), "Stock 28215 (cost 16000) - ~18 days to turn", "desk stock line")
+  eq(CP.Summary(R, function(v) return tostring(v) end), "Stock 24415 (cost 16000, 2 of 3 items) - ~18 days to turn", "desk stock line")
   eq(CP.Summary({ qty = 0 }), nil, "no line without stock")
 
   -- ## Unpriced stock: weighted by cost, no P/L, no underwater flag
@@ -116,7 +129,9 @@ return function(A, eq, fresh, NOW)
   db.inv = { [C1] = { bags = { [400] = 2 }, bank = {}, mail = {}, t = { bags = NOW } } }
   A.Data.Changed()
   local U2 = CP.Compute(db, nil, NOW, nil, opts)
-  eq(U2.unpriced, 1, "unpriced item counted"); eq(U2.value, 0, "unpriced adds no market value"); eq(U2.cost, 1000, "unpriced at cost")
+  eq(U2.unpriced, 1, "unpriced item counted"); eq(U2.value, 0, "unpriced adds no market value")
+  eq(U2.cost, 0, "unpriced item left out of the cost total too"); eq(U2.uncounted, 1, "unpriced item not counted")
+  eq(CP.Summary(U2), "Stock: 1 item, no price and cost known", "nothing counted: the line says so")
   eq(U2.rows[1].unrealised, nil, "no P/L without a price"); eq(U2.underwater, 0, "no underwater without a price")
   near(U2.turnDays, 2 / 0.25, "turn days weighted by cost when unpriced")
   -- ignored characters are left out

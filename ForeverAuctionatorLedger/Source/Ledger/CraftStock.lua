@@ -146,13 +146,14 @@ function CS.Holdings(db, now)
 end
 
 -- Profit of one craft. src: { marketOf(id), costOf(id), loop (CraftLoop.Compute result or false), cut }.
--- Returns profit, source ("realised" | "estimate"), or nil, reason ("no price": the product or a reagent
--- has no price).
+-- Returns profit, source ("realised": your sales and the costs recorded on your crafts; "sales": your sales,
+-- with some crafts' reagents at today's market (CraftLoop `estimated`); "estimate": market after the cut -
+-- reagents), or nil, reason ("no price": the product or a reagent has no price).
 function CS.Profit(rec, src)
   local q = tonumber(rec.q) or 1
   local it = src.loop and src.loop.byID and src.loop.byID[rec.o]
   local units = it and math.min(it.sold or 0, it.made or 0) or 0
-  if it and it.profit and units > 0 then return math.floor(it.profit / units * q + 0.5), "realised" end
+  if it and it.profit and units > 0 then return math.floor(it.profit / units * q + 0.5), it.estimated and "sales" or "realised" end
   local market = src.marketOf(rec.o)
   if not (type(market) == "number" and market > 0) then return nil, "no price" end
   local cost = 0
@@ -349,7 +350,8 @@ local function rowFor(db, itemID)
 end
 
 local function describe(r)
-  local profit = r.profit and (A.Util.CoinsShort(r.profit) .. "/craft" .. (r.source == "realised" and " realised" or "")) or "profit unknown"
+  local tag = r.source == "realised" and " realised" or r.source == "sales" and " from sales, estimated" or ""
+  local profit = r.profit and (A.Util.CoinsShort(r.profit) .. "/craft" .. tag) or "profit unknown"
   return string.format("%s: keep %s, stock %d, missing %d, %s, on list: %s", r.name, r.keep and tostring(r.keep) or "-",
     r.stock, r.missing, profit, CS.Status(r))
 end

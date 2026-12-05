@@ -388,16 +388,15 @@ function UI.CreateMarketView(parent, ctx)
   A.Mode.Subscribe(function() mv:Arrange(); mv:Refresh() end)
 
   -- ## Keys ---------------------------------------------------------------------
-  -- Up / Down move the selection through the results and Enter opens it (scrolls to it and, from the search
-  -- box, takes the first match). Only while the mouse is over the page and no edit box has the keyboard; every
-  -- other key, and these keys anywhere else, go on to the game.
-  local function typing()
-    return GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil
-  end
+  -- Up/Down select and Enter scrolls to the selection after using the list. Typing, Escape or
+  -- leaving the page hands the keyboard back to the game.
+  f:HookScript("OnHide", function() mv.keyIntent = nil end)
   UI.SetKeyboard(f, true)
   f:SetScript("OnKeyDown", function(self, key)
     local move = (key == "UP" and -1) or (key == "DOWN" and 1) or nil
-    local handled = (move or key == "ENTER") and not typing() and self:IsMouseOver() and mv.sel ~= nil
+    local typing = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil
+    if key == "ESCAPE" or typing or not self:IsMouseOver() then mv.keyIntent = nil end
+    local handled = mv.keyIntent and mv.sel ~= nil and (move or key == "ENTER")
     if not UI.SetPropagate(self, not handled) or not handled then return end
     if move then
       local nxt = res:Neighbor(move)
@@ -411,7 +410,7 @@ function UI.CreateMarketView(parent, ctx)
     for _, r in ipairs(res.rows or {}) do
       if r.kind == "item" then first = r.key; break end
     end
-    if first then mv:Select(first); res:ScrollTo(first) end
+    if first then mv.keyIntent = true; mv:Select(first); res:ScrollTo(first) end
     edit:ClearFocus()
   end)
 

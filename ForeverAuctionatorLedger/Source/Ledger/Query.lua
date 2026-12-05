@@ -47,9 +47,7 @@ end
 
 -- Start timestamp (inclusive) for a range key, or nil for no lower bound.
 function Q.RangeStart(range, now)
-  if range == "today" then
-    local d = date("*t", now)
-    return now - (d.hour * 3600 + d.min * 60 + d.sec)
+  if range == "today" then return U.DayStart(now)
   elseif range == "1d" then return now - 86400
   elseif range == "7d" then return now - 7 * 86400
   elseif range == "30d" then return now - 30 * 86400
@@ -322,16 +320,17 @@ end
 
 -- Cash flow definitions (net = real AH cash flow):
 --   In  = gross sales + deposits refunded
---   Out = AH cut + deposits paid when posting + purchases
+--   Out = AH cut + deposits paid when posting + purchases + cancel fees
 -- Deposits lost on expiry/cancel are NOT a separate outflow: they are part of
 -- the deposits paid (the refund never came back). They are reported as
 -- informational numbers only (depositLostExpired / depositLostCancelled) and
--- must never be added to Out.
+-- must never be added to Out. A cancel fee (failure field fee: money the game took
+-- for cancelling, on top of the lost deposit) is real money out: cancelFees.
 function Q.Totals(db, range, char, now, extra)
   local start = Q.StartOf(range, now)
   db = A.Archive.View(db, start)
   local T = { gross = 0, cut = 0, depositBack = 0, depositLost = 0, depositPaid = 0, spent = 0,
-    depositLostExpired = 0, depositLostCancelled = 0,
+    depositLostExpired = 0, depositLostCancelled = 0, cancelFees = 0,
     soldQty = 0, expiredQty = 0, cancelledQty = 0, soldCount = 0, expiredCount = 0,
     cancelledCount = 0, purchaseCount = 0, postCount = 0 }
   for _, r in ipairs(Q.Filter(db.sales, range, char, now, extra)) do
@@ -354,6 +353,7 @@ function Q.Totals(db, range, char, now, extra)
     elseif r.kind == "cancelled" then
       T.cancelledQty = T.cancelledQty + (r.qty or 0); T.cancelledCount = T.cancelledCount + 1
       T.depositLostCancelled = T.depositLostCancelled + lost
+      T.cancelFees = T.cancelFees + (r.fee or 0)
     end
   end
   for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do
@@ -361,9 +361,9 @@ function Q.Totals(db, range, char, now, extra)
     T.purchaseCount = T.purchaseCount + 1
   end
   T.netSales = T.gross - T.cut
-  T.netCash = T.netSales - T.depositLost - T.spent
+  T.netCash = T.netSales - T.depositLost - T.spent - T.cancelFees
   T.inflow = T.gross + T.depositBack
-  T.outflow = T.cut + T.depositPaid + T.spent
+  T.outflow = T.cut + T.depositPaid + T.spent + T.cancelFees
   T.net = T.inflow - T.outflow
   T.saleRate = A.Rate.SaleRate(T.soldQty, T.expiredQty)
   return T
@@ -474,7 +474,7 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     local it = by[gk]
     if not it then
       it = { itemName = name, link = r.link, itemID = r.itemID, soldQty = 0, gross = 0, cut = 0, depositLost = 0,
-        expiredQty = 0, cancelledQty = 0, boughtQty = 0, spent = 0 }
+        expiredQty = 0, cancelledQty = 0, boughtQty = 0, spent = 0, cancelFees = 0 }
       by[gk] = it; rows[#rows + 1] = it
     end
     it.link = it.link or r.link
@@ -494,7 +494,9 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     local it = get(r)
     it.depositLost = it.depositLost + (r.depositLost or 0)
     if r.kind == "expired" then it.expiredQty = it.expiredQty + (r.qty or 0)
-    elseif r.kind == "cancelled" then it.cancelledQty = it.cancelledQty + (r.qty or 0) end
+    elseif r.kind == "cancelled" then
+      it.cancelledQty = it.cancelledQty + (r.qty or 0); it.cancelFees = it.cancelFees + (r.fee or 0)
+    end
   end
   for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do
     local it = get(r)
@@ -511,7 +513,7 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     end
     it.avgPrice = it.soldQty > 0 and math.floor(it.gross / it.soldQty) or nil
     it.perDay = Q.PerDay(it.soldQty, Q.StartOf(range, now), it.firstSoldT, now)
-    it.net = it.gross - it.cut - it.depositLost
+    it.net = it.gross - it.cut - it.depositLost - it.cancelFees
     it.saleRate = A.Rate.SaleRate(it.soldQty, it.expiredQty)
     it.avgBuy = it.boughtQty > 0 and math.floor(it.spent / it.boughtQty) or nil
     -- Cost basis (all time, see Ledger/Cost.lua) and the profit of the units sold in the range.
@@ -574,8 +576,9 @@ Q.KINDS = { "sold", "bought", "posted", "expired", "cancelled" }
 -- One feed of every event in the range, newest first. inn/out follow the cash flow
 -- definitions of Totals, so the amounts of all events add up to Totals.net:
 --   sold   inn = gross + deposit refunded, out = AH cut
---   bought out = price;  posted out = deposit;  expired / cancelled 0 (the deposit is in "posted")
--- amount = inn - out (nil for expired / cancelled). Row fields: id, kind, t, itemName, link,
+--   bought out = price;  posted out = deposit;  expired 0 (the deposit is in "posted");  cancelled out = the
+--   cancel fee (0 without one)
+-- amount = inn - out (nil for expired and for cancelled without a fee). Row fields: id, kind, t, itemName, link,
 -- itemID, qty, unit, inn, out, amount, char, depositLost (failures).
 -- limit (optional): only the newest `limit` events; older records are not turned into rows.
 function Q.Activity(db, range, char, now, extra, limit)
@@ -588,7 +591,7 @@ function Q.Activity(db, range, char, now, extra, limit)
     e.qty, e.char, e.house = r.qty or 0, r.char or "", r.house
     e.manual, e.edited, e.orig, e.provisional, e.estimated = r.manual, r.edited, r.orig, r.provisional, r.estimated
     e.inn, e.out = e.inn or 0, e.out or 0
-    if kind ~= "expired" and kind ~= "cancelled" then e.amount = e.inn - e.out end
+    if (kind ~= "expired" and kind ~= "cancelled") or e.out > 0 then e.amount = e.inn - e.out end
     out[#out + 1] = e
   end
   for _, r in ipairs(Q.FilterNewest(db.sales, range, char, now, extra, limit)) do
@@ -603,7 +606,8 @@ function Q.Activity(db, range, char, now, extra, limit)
     add("posted", r, { unit = r.unit or 0, out = r.deposit or 0 })
   end
   for _, r in ipairs(Q.FilterNewest(db.failures, range, char, now, extra, limit)) do
-    add(r.kind == "cancelled" and "cancelled" or "expired", r, { depositLost = r.depositLost })
+    local cancelled = r.kind == "cancelled"
+    add(cancelled and "cancelled" or "expired", r, { depositLost = r.depositLost, out = cancelled and r.fee or nil })
   end
   Q.Sort(out, "t", false)
   if limit then for i = #out, limit + 1, -1 do out[i] = nil end end

@@ -1,7 +1,9 @@
--- Adapter for Auctionator's price history. Reads Auctionator internals
--- (Auctionator.Database, Auctionator.Constants, Auctionator.Config), so every
--- call is pcall-guarded and degrades to "no history" if Auctionator changes.
--- Nothing outside this file touches those internals.
+-- The one place that touches Auctionator (AHL-178). Public calls go through Auctionator.API.v1; the
+-- internals (Auctionator.Database, Constants, Config, EventBus, FullScan / IncrementalScan, Utilities,
+-- Tooltip, Selling, Groups, AuctionatorTabs_Selling, AuctionatorBagCacheFrame and the saved variable
+-- AUCTIONATOR_POSTING_HISTORY) are read only here. Every call is pcall-guarded and has a fallback
+-- ("no history", nil, false, an error line) when Auctionator changes or is missing. Nothing outside
+-- Source/Integration names Auctionator's globals; tests/integration_rule.lua enforces it.
 local A = AHLedger
 local H = {}
 A.History = H
@@ -256,6 +258,47 @@ function H.RegisterForScanComplete(fn)
     return #events
   end)
   return ok and n > 0
+end
+
+-- Money as Auctionator writes its own price lines (coin icons, padded to line up), or nil when its
+-- formatter is missing or fails (callers fall back to their own).
+function H.PaddedMoney(copper)
+  local ok, s = pcall(function() return Auctionator.Utilities.CreatePaddedMoneyString(copper) end)
+  if ok and type(s) == "string" then return s end
+  return nil
+end
+
+-- Calls fn after Auctionator adds its Auction line to an item tooltip (Auctionator.Tooltip.AddAuctionTip,
+-- a secure post-hook). Returns true when hooked, false when the function is missing.
+function H.HookAuctionTip(fn)
+  local ok, hooked = pcall(function()
+    local tip = Auctionator and Auctionator.Tooltip
+    if type(tip) ~= "table" or type(tip.AddAuctionTip) ~= "function" then return false end
+    hooksecurefunc(tip, "AddAuctionTip", fn)
+    return true
+  end)
+  return ok and hooked == true
+end
+
+-- Calls fn(info) whenever the player picks a bag item on Auctionator's Selling tab (its BagItemClicked
+-- event; info is the posting info table). Returns true when registered, false when the event bus or the
+-- event name is missing.
+function H.OnSellSelect(fn)
+  local ok = pcall(function()
+    local bus, ev = Auctionator.EventBus, Auctionator.Selling.Events.BagItemClicked
+    if type(ev) ~= "string" then error("no BagItemClicked event") end
+    local listener = { ReceiveEvent = function(_, _, info) fn(info) end }
+    bus:Register(listener, { ev })
+  end)
+  return ok
+end
+
+-- Auctionator's saved posting history ({ [itemKey] = { { price, quantity, time }, ... } }), or nil when
+-- the variable is not there (Auctionator off for this character, or never posted).
+function H.PostingHistory()
+  local ok, t = pcall(function() return AUCTIONATOR_POSTING_HISTORY end)
+  if ok and type(t) == "table" then return t end
+  return nil
 end
 
 -- Auctionator's "price history days" setting, or nil.

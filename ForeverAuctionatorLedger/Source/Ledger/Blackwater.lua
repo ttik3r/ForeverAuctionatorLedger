@@ -26,7 +26,7 @@ end
 -- search filters from extra; extra.ah is ignored (this splits by AH). Same arithmetic as Query.Totals,
 -- so the rows add up to its net. Returns { faction = row, blackwater = row, unknown = row, empty = bool }
 -- with row = { net, gross, cut, cutPct (cut / gross, nil without sales), depositPaid, depositBack,
--- depositLost, spent, soldCount, soldQty, postCount, purchaseCount, empty }.
+-- depositLost, cancelFees, spent, soldCount, soldQty, postCount, purchaseCount, empty }.
 function B.PerAH(db, range, char, now, extra)
   local ex
   if extra then
@@ -35,7 +35,7 @@ function B.PerAH(db, range, char, now, extra)
   end
   local out = {}
   for _, k in ipairs(B.AH_ORDER) do
-    out[k] = { net = 0, gross = 0, cut = 0, depositPaid = 0, depositBack = 0, depositLost = 0, spent = 0,
+    out[k] = { net = 0, gross = 0, cut = 0, depositPaid = 0, depositBack = 0, depositLost = 0, cancelFees = 0, spent = 0,
       soldCount = 0, soldQty = 0, postCount = 0, purchaseCount = 0, empty = true }
   end
   local start = Q.StartOf(range, now)
@@ -53,6 +53,7 @@ function B.PerAH(db, range, char, now, extra)
   for _, r in ipairs(Q.Filter(db.failures, range, char, now, ex)) do
     local o = row(r)
     o.depositLost = o.depositLost + (r.depositLost or 0)
+    if r.kind == "cancelled" then o.cancelFees = o.cancelFees + (r.fee or 0) end
   end
   for _, r in ipairs(Q.Filter(db.purchases, range, char, now, ex)) do
     local o = row(r)
@@ -61,9 +62,9 @@ function B.PerAH(db, range, char, now, extra)
   local any = false
   for _, k in ipairs(B.AH_ORDER) do
     local o = out[k]
-    o.net = o.gross + o.depositBack - (o.cut + o.depositPaid + o.spent)
+    o.net = o.gross + o.depositBack - (o.cut + o.depositPaid + o.spent + o.cancelFees)
     o.cutPct = o.gross > 0 and o.cut / o.gross or nil
-    o.empty = o.soldCount + o.postCount + o.purchaseCount + o.depositLost == 0
+    o.empty = o.soldCount + o.postCount + o.purchaseCount + o.depositLost + o.cancelFees == 0
     if not o.empty then any = true end
   end
   out.empty = not any
