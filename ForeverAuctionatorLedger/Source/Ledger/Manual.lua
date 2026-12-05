@@ -184,6 +184,16 @@ function M.Edit(db, id, changes)
     end
   end
   local any = false
+  if changes.name ~= nil and r.manual then
+    local nm = changes.name:match("^%s*(.-)%s*$")
+    if nm == "" then return nil, "the name must not be empty" end
+    local key = name == "other" and "source" or "itemName"
+    if r[key] ~= nm then
+      r[key] = nm
+      if name ~= "other" then r.link, r.itemID = nil, nil end
+      any = true
+    end
+  end
   if changes.qty ~= nil and setField(r, qtyField, changes.qty) then any = true end
   if changes.amount ~= nil and setField(r, field, changes.amount) then any = true end
   if r.edited and r.orig then

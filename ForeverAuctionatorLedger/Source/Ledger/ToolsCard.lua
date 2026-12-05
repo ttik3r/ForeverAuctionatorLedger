@@ -114,7 +114,7 @@ end
 
 local function wayLine(key, label, text, W, tool)
   if W.n == 0 then return nil end
-  return { key = key, label = label, target = { tool = tool }, signed = true,
+  return { key = key, label = label, target = { page = "bags" }, signed = true,
     text = string.format(text, W.n, plural(W.n, "item", "items")), value = W.gain > 0 and math.floor(W.gain) or nil }
 end
 
@@ -184,7 +184,7 @@ local function todoLine(db, now, ctx, r)
   if r.posts > 0 then parts[#parts + 1] = "post " .. r.posts end
   if #parts == 0 then return nil end
   return { key = "todo", label = "To do", text = table.concat(parts, " \194\183 "), value = gold > 0 and gold or nil,
-    target = { page = "bags" } }
+    target = (r.relists > 0 or r.posts > 0) and { page = "bags" } or nil } -- mail has no page of its own
 end
 
 function TC.Lines(db, now, ctx)
