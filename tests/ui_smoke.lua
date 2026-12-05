@@ -2981,6 +2981,53 @@ do
     if view.page ~= "settings" then click(view.gear, "cog to Settings"); tickSeconds(0.3) end
   end
 
+  -- a value outside the presets (a restore or profile switch brings one) stays shown; a data change refreshes once
+  do
+    local mode0 = A.Mode.Pro()
+    local data = {}
+    for k, v in pairs(A.DB.Get()) do data[k] = v end
+    data.settings = {}
+    for k, v in pairs(A.DB.Get().settings) do data.settings[k] = v end
+    data.settings.goblinomics, data.settings.planReserve, data.settings.sniperBudget = true, 777 * 10000, 3333 * 10000
+    A.DB.ApplyData(data); tickSeconds(0.3)
+    open("goblinomics", "plan")
+    local rd = sp.keys.planReserve.control
+    check(rd:GetText():find("777", 1, true), "a restored 777g reserve should show in Gold to keep back, got '" .. tostring(rd:GetText()) .. "'")
+    open("goblinomics", "sniper")
+    local bd = sp.keys.sniperBudget.control
+    check(bd:GetText():find("3,333", 1, true), "a restored 3333g budget should show in Buy list budget, got '" .. tostring(bd:GetText()) .. "'")
+    data.settings.planReserve, data.settings.sniperBudget, data.settings.goblinomics = nil, nil, mode0 or nil
+    A.DB.ApplyData(data); tickSeconds(0.3)
+
+    open("data")
+    local n = 0
+    table.insert(sp.regs.data, function() n = n + 1 end)
+    A.Data.Changed(); tickSeconds(0.3)
+    check(n == 1, "one data change should refresh the Settings page once, ran " .. n)
+    sp.regs.data[#sp.regs.data] = nil
+  end
+
+  -- values set in Goblinomics survive a Ledger-mode visit to Settings
+  do
+    local mode0 = A.Mode.Pro()
+    A.Mode.Set(true); tickSeconds(0.3)
+    local s = A.DB.Get().settings
+    local want = { sniperBudget = 500 * 10000, sniperMaxAgeDays = 7, sniperShowRisky = true, sniperWheel = false,
+      sniperMinVolume = 5, sniperMinProfit = 50000, sniperStockCap = 20, sniperScanTop = 50, craftBatch = 5, craftMinProfit = 10000,
+      planReserve = 250 * 10000, vendorMargin = 0.35, vendorGear = true, priceAdvice = false, sniperDefaultPct = 0.7 }
+    for k, v in pairs(want) do s[k] = v end
+    local before = {}
+    for k in pairs(want) do before[k] = s[k] end
+    A.Mode.Set(false); tickSeconds(0.3)
+    open("general"); A.UI.RefreshSettings(); A.Data.Changed(); tickSeconds(0.3)
+    for _, d in ipairs(SE.VisibleSections()) do open(d.key); A.UI.RefreshSettings() end
+    A.Mode.Set(true); tickSeconds(0.3)
+    open("goblinomics", "sniper"); A.UI.RefreshSettings()
+    for k, v in pairs(before) do check(s[k] == v, "Goblinomics setting " .. k .. " changed across a Ledger-mode visit: " .. tostring(s[k]) .. " vs " .. tostring(v)) end
+    for k in pairs(want) do s[k] = nil end
+    A.Mode.Set(mode0); tickSeconds(0.3)
+  end
+
   -- a restore applies the restored skin at once, without a /reload
   do
     local Sk = A.UI.Skin
