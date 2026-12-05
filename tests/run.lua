@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/Profiles", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/MailHelper", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/SniperPicks", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/Profiles", "Core/Setup", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/MailHelper", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/SniperPicks", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/MailExpiry", "Recorder/OtherGold", "Recorder/MailSummary", "Recorder/Capture", "Recorder/Destroy", "Ledger/PriceCheck", "Ledger/Cooldowns", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1000,8 +1000,10 @@ do
   eq(flat.upper[3], 5, "bb flat has no width"); eq(flat.lower[3], 5, "bb flat lower")
   local st = {}
   local c = I.Config(st)
-  eq(c.ref, true, "ind ref on by default"); eq(c.bb, false, "ind bb off by default"); eq(st.marketInd, c, "ind config stored")
+  eq(c.ref, false, "ind ref off by default"); eq(c.bb, false, "ind bb off by default"); eq(st.marketInd, c, "ind config stored")
   st.marketInd.bb = "junk"
+  local kept = { marketInd = { ref = true, sma = true } }
+  eq(I.Config(kept).ref, true, "a stored indicator choice is kept"); eq(I.Config(kept).sma, true, "a stored sma choice is kept")
   eq(I.Config(st).bb, false, "ind bad value reset")
 end
 
@@ -2117,21 +2119,21 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(st.empty, false, "stats not empty")
 
   -- section list, headlines, waterfall
-  eq(#A.Stats.SECTIONS, 22, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
+  eq(#A.Stats.SECTIONS, 21, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
   for _, old in ipairs({ "weekday", "hour", "besttimes" }) do eq(A.Stats.SectionKey(old), "timing", "old stats key " .. old .. " opens timing") end
   do
     local order, headers = {}, {}
     for _, e in ipairs(A.Stats.ListEntries()) do
       if e.header then headers[#headers + 1] = e.header; order[#order + 1] = "#" .. e.header else order[#order + 1] = e.section.key end
     end
-    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,results,listings,tts,durations,timing,#Items,items,perday,flips,capital,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
+    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,results,listings,tts,durations,timing,#Items,items,flips,capital,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
     eq(table.concat(headers, ","), "Money,Selling,Items,More", "stats group headers")
   end
   eq(A.Stats.SectionKey("flips", false), "overview", "Ledger mode refuses the Flips section"); eq(A.Stats.SectionKey("flips", true), "flips", "Goblinomics keeps Flips")
   do
     local n = 0
     for _, e in ipairs(A.Stats.ListEntries(false)) do if e.section then n = n + 1; eq(e.section.pro, nil, "no trading section in Ledger mode: " .. e.section.key) end end
-    eq(n, 17, "Ledger mode lists 17 stats sections")
+    eq(n, 16, "Ledger mode lists 16 stats sections")
   end
   eq(A.Stats.SectionKey("nope"), "overview", "unknown stats section becomes overview"); eq(A.Stats.SectionKey(nil), "overview", "no stats section is overview")
   local function head(k, x) local t, c = A.Stats.Headline(k, x or st); return t, c end
@@ -2211,18 +2213,97 @@ do -- settings logic: scale, text size, sections, reset, key strings
   local st = AHLEDGER_DB.settings
   st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
   st.tooltip = { period = "30d" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
+  st.goldGoal = 5000; st.raidTargets = { [100] = 20 }; st.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }; st.goblinomics = true; st.setupDone = true
   st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
   local same = st
   SE.Reset(st)
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
-  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
-  eq(#A.Market.WatchItems(st), 0, "reset watchlist"); eq(#st.watchGroups, 1, "reset leaves only Ungrouped"); eq(st.window, nil, "reset window")
+  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.window, nil, "reset window")
+  eq(st.ignoredChars["A-B"], true, "reset settings keeps ignored characters")
+  eq(#A.Market.WatchItems(st), 2, "reset settings keeps the watched items"); eq(#st.watchGroups, 2, "reset settings keeps the watch groups")
+  eq(st.goldGoal, 5000, "reset settings keeps the gold goal"); eq(st.raidTargets[100], 20, "reset settings keeps raid targets")
+  eq(st.phaseMarkers[1].label, "P2", "reset settings keeps phase markers"); eq(st.goblinomics, true, "reset settings keeps the mode")
+  eq(st.setupDone, true, "reset settings keeps setup done")
   eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
   eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
   eq(A.Tooltip.Config().period, A.Tooltip.Defaults().period, "tooltip config falls back to defaults after reset")
+  SE.Reset(st, true)
+  eq(st.ignoredChars, nil, "reset everything clears ignored characters")
+  eq(#A.Market.WatchItems(st), 0, "reset everything clears the watchlist"); eq(#st.watchGroups, 1, "reset everything leaves only Ungrouped")
+  eq(st.goldGoal == nil and st.raidTargets == nil and st.phaseMarkers == nil and st.goblinomics == nil, true,
+    "reset everything clears the goal, targets, markers and mode")
+  eq(st.setupDone, nil, "reset everything clears setup done (setup runs again)")
+  eq(st.settingsSection == "tooltips" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
+  eq(#AHLEDGER_DB.sales, 1, "reset everything keeps records")
+
+  -- the dialogs' lists come from the reset itself: every key the page knows is cleared exactly when its line is in
+  -- Cleared, kept exactly when it is in Kept, and no line stands for nothing
+  for _, everything in ipairs({ false, true }) do
+    local lines, s, mark = SE.ResetLines(everything), {}, {}
+    local function has(list, line) for _, l in ipairs(list) do if l == line then return true end end end
+    for _, map in ipairs({ SE.WHERE, SE.NO_CONTROL }) do for k in pairs(map) do mark[k] = {}; s[k] = mark[k] end end
+    SE.Reset(s, everything)
+    local used = {}
+    for k, m in pairs(mark) do
+      local cleared, line = s[k] ~= m, SE.ResetLine(k, everything)
+      eq(cleared, not SE.ResetKeeps(k, everything), "reset (" .. tostring(everything) .. ") clears " .. k .. " as ResetKeeps says")
+      if cleared then
+        eq(has(lines.clear, line) or has(lines.made, line), true, "dialog Cleared lists " .. k .. " (" .. line .. ")")
+        used[line] = true
+      elseif not SE.KEEP[k] then
+        eq(has(lines.keep, line) and not has(lines.clear, line), true, "dialog Kept lists " .. k .. " (" .. line .. ")")
+      end
+    end
+    for _, list in ipairs({ lines.clear, lines.made }) do
+      for _, line in ipairs(list) do eq(used[line], true, "dialog line '" .. line .. "' names something the reset clears") end
+    end
+    eq(#lines.made, everything and #SE.MADE or 0, "Cleared lists the made things only for Reset everything")
+    eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
+  end
+
+  -- the Danger block's resets keep the settings as they were (db.resetUndo); Restore puts them back and never touches
+  -- the records, the shared data settings or the safety slot
+  fresh()
+  AHLEDGER_DB.sales[1] = { id = 1 }
+  local migrationCopy = { t = 1, reason = "before migration", counts = { total = 1 }, keepUntil = time() + 86400, data = {} }
+  AHLEDGER_BAK = { safety = migrationCopy }
+  st = AHLEDGER_DB.settings
+  st.skin = "terminal"; st.goldGoal = 7000; st.candleDays = 90; st.candleWeeks = 40; st.archiveMonths = 6
+  SE.ResetNow(false)
+  eq(AHLEDGER_BAK.safety, migrationCopy, "reset settings leaves the safety slot, a before-migration copy, alone")
+  eq(st.skin == "stone" and st.goldGoal == 7000, true, "reset settings: skin back, goal kept")
+  eq(st.candleDays == 90 and st.candleWeeks == 40 and st.archiveMonths == 6, true, "reset settings keeps the shared data settings")
+  eq(SE.UndoInfo().profile, "Default", "the undo copy names the profile")
+  AHLEDGER_DB.sales[2] = { id = 2 } -- a sale made after the reset
+  A.DB.Init() -- a /reload: the undo copy is saved with the db
+  eq(SE.UndoInfo() ~= nil, true, "the undo copy survives a reload")
+  eq(SE.UndoReset(), true, "restore works")
+  eq(AHLEDGER_DB.settings, st, "restore refills the same settings table")
+  eq(st.skin == "terminal" and st.goldGoal == 7000, true, "restore brings the skin back")
+  eq(#AHLEDGER_DB.sales, 2, "restore keeps the sale made after the reset")
+  eq(SE.UndoInfo(), nil, "restore uses the copy up")
+  eq(AHLEDGER_BAK.safety, migrationCopy, "restore leaves the safety slot alone")
+  st.setupDone = true
+  SE.ResetNow(true)
+  eq(AHLEDGER_BAK.safety, migrationCopy, "reset everything leaves the safety slot alone")
+  eq(st.goldGoal == nil and st.setupDone == nil, true, "reset everything clears the goal and setup done")
+  eq(st.candleDays == 90 and st.candleWeeks == 40 and st.archiveMonths == 6, true, "reset everything keeps the shared data settings")
+  A.DB.Safety("test copy")
+  eq(AHLEDGER_BAK.safety.data.resetUndo, nil, "backups do not carry the undo copy")
+  AHLEDGER_BAK.safety = migrationCopy
+  -- another profile active: restore is refused and nothing changes
+  eq(A.Profiles.Create("Other", "blank"), true, "a second profile")
+  eq(A.Profiles.Switch("Other"), true, "switch profile")
+  local ok, why = SE.UndoReset()
+  eq(ok, nil, "restore is refused on another profile"); eq(why:find("Default", 1, true) ~= nil, true, "the refusal names the profile")
+  eq(AHLEDGER_DB.settings.goldGoal == nil and AHLEDGER_DB.settings.skin == "stone" and SE.UndoInfo() ~= nil, true, "the refusal changes nothing and keeps the copy")
+  eq(A.Profiles.Switch("Default"), true, "switch back")
+  eq(AHLEDGER_DB.profiles.Other ~= nil and AHLEDGER_DB.settings.goldGoal == nil, true, "the other profile is still stored, Default still reset")
+  eq(SE.UndoReset(), true, "restore on the profile that was reset")
+  eq(AHLEDGER_DB.settings.goldGoal == 7000 and AHLEDGER_DB.settings.setupDone == true, true, "restore brings the goal and setup done back")
 
   eq(SE.KeyString("K", false, false, false), "K", "plain key"); eq(SE.KeyString("k", true, false, false), "SHIFT-K", "shift key, upper-cased")
   eq(SE.KeyString("F5", true, true, true), "ALT-CTRL-SHIFT-F5", "all modifiers in client order")
@@ -2515,6 +2596,7 @@ dofile("tests/price_check.lua")(A, eq, fresh, NOW)
 dofile("tests/cooldowns.lua")(A, eq, fresh, NOW)
 dofile("tests/modules.lua")(A, eq, fresh, NOW)
 dofile("tests/profiles.lua")(A, eq, fresh, NOW)
+dofile("tests/setup.lua")(A, eq, fresh, NOW)
 dofile("tests/bug_report.lua")(A, eq, fresh, NOW)
 dofile("tests/keyboard.lua")(A, eq, fresh, NOW)
 dofile("tests/settings_keys.lua")(A, eq, fresh, NOW)

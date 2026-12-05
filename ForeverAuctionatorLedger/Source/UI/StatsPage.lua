@@ -396,7 +396,7 @@ function UI.CreateStatsPage(parent, ctx)
     return s
   end
 
-  -- Extra sections (Overview, Time to sell, Timing, Vs market, Fees, Categories, Characters, Items per day).
+  -- Extra sections (Overview, Time to sell, Timing, Vs market, Fees, Categories, Characters).
   local function openMarketItem(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. (d.itemName or d.name))) end
   UI.BuildStatsExtra(page, ctx, section, { tint = tint, inn = inn, out = out, dash = dash, plural = plural, duration = duration,
     rateColor = rateColor, span = span, separator = separator, subheading = subheading, textBlock = textBlock, openMarket = openMarketItem })

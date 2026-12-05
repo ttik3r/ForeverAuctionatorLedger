@@ -31,7 +31,8 @@ function S.Apply(name)
     for i = 1, 4 do t[i] = v[i] end
   end
   -- optional tokens fall back to a base token (or a fixed colour)
-  for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue", zebra = { 0, 0, 0, 0 } }) do
+  for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue", zebra = { 0, 0, 0, 0 },
+    ring = S.GOBLIN_GREEN }) do
     if not th.c[k] then
       local t, v = C[k] or {}, type(base) == "table" and base or th.c[base]
       C[k] = t
@@ -61,8 +62,9 @@ end
 -- row built 28 px tall elsewhere). Read through S.Compact; rows still go through S.RowH, which keeps them above the
 -- text height.
 S.COMPACT = { barH = 26, btnH = 22, gap = 3, rowH = 24 }
--- Goblinomics on: the switch's ring colour in the line-ring shapes (S.GoblinSwitch). Goblin green, a different hue
--- from the client's bronze ring art, so on and off never look alike (AHL-136). Media/GoblinRing has it baked in.
+-- Goblinomics on: the switch's ring colour in the line-ring shapes (S.GoblinSwitch), unless the theme sets `ring`.
+-- Goblin green, a different hue from the client's bronze ring art, so on and off never look alike (AHL-136).
+-- Media/GoblinRing has it baked in.
 S.GOBLIN_GREEN = { 0.55, 1, 0.33 }
 function S.Compact(key)
   local l = S.theme.compact
@@ -639,7 +641,7 @@ end
 
 -- Label, value and sub line stack top to bottom: KPI_PAD (top, bottom, gap) for a stock tile, a short one and a
 -- value-only one. Tile styles (tile:SetStyle): nil is the stock tile, "dense" the same lines with the short insets
--- whatever the height (the Home row), "value" a label and a value without the sub line (Home in a narrow window).
+-- whatever the height (a tile row), "value" a label and a value without the sub line (a narrow window).
 local KPI_PAD = { full = { 8, 8, 2 }, short = { 6, 5, 1 }, value = { 5, 5, 1 } }
 local function kpiNeed(pad, noSub)
   return pad[1] + lineH(S.Fonts.label) + pad[3] + lineH(S.Fonts.big) + pad[2] + (noSub and 0 or pad[3] + lineH(S.Fonts.label))
@@ -992,7 +994,7 @@ end
 -- Flow toolbar: the one layout for a row of buttons that may not fit its width (Goldmaking's sub-tabs, the nav's
 -- time range, the Auction House panel's tabs, the Market filter block). Its More menu has no title row.
 --   flow = S.Flow(host, { gap = 4, rowGap = 4, maxLines = 2, moreLabel = "More" })
---   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Home", selected = fn() -> bool
+--   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Plan", selected = fn() -> bool
 --                         (a radio entry in the menu) , pick = fn() (the menu entry's action), order = number (optional:
 --                         the menu lists entries by it, folded and extra together), lead = number (optional: extra gap
 --                         before the button when it is not first on its line, to set a different kind of button apart),
@@ -1336,8 +1338,8 @@ end
 
 -- ## Goblinomics switch ---------------------------------------------------------
 -- The addon's logo and the Goblinomics switch: the goblin head, always in colour. On, the ring is goblin green in every
--- shape. Three shapes:
---  * SetDiameter(d): a Button with the head inside a 1 px CreateLine ring (dim off, green on) - the plain bar and the nav.
+-- shape (the theme's `ring` colour in the line rings: Terminal's cyan accent). Three shapes:
+--  * SetDiameter(d): a Button with the head inside a 1 px CreateLine ring (dim off, ring colour on) - the plain bar and the nav.
 --  * SetPortrait(pc, pt): the portrait medallion of a portrait skin. The head is a texture of the window's
 --    PortraitContainer (above the dark disc `pt`, below the frame's own ring art, which is the medallion's border),
 --    sized and centred from `pt`. The Button is the click/hover target over `pt`. Off: the client's ring art as is.
@@ -1404,7 +1406,7 @@ function S.GoblinSwitch(parent, diameter)
       self.ringTex:SetVertexColor(rv, rv, rv)
     else
       core.SetShown(true)
-      local g = S.GOBLIN_GREEN
+      local g = C.ring
       if self.corner then
         core.SetColor(on and g or (hover and C.dim or C.border), 1)
         self.disc:SetVertexColor(C.navBg[1], C.navBg[2], C.navBg[3], 1)

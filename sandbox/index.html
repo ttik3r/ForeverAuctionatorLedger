@@ -113,6 +113,15 @@ const mockups = [
     done: true,
     chosen: 'Round 2 (v2.html): line that opens into the card, coin icons, movable with saved spot; 2026-12-05, AHL-186',
   },
+  {
+    slug: 'setup',
+    created: '2026-12-05',
+    title: 'Setup — first run and new profiles',
+    desc: 'What the addon asks on first login and for a blank profile: Mode (Ledger or Goblinomics), Alts (AH seller, disenchanter), Add-ons (live links), Data (one-time imports), then Start. A a wizard in the main window, B one page with folding cards, C a small popup per step. Click-is-the-answer cards in the Polestar setup style, Stone skin, with Fresh install / New profile and All add-ons / Only Auctionator switches.',
+    tags: ['setup', 'profiles', 'decided'],
+    done: true,
+    chosen: 'Variant A (wizard in the main window), 2026-12-05, AHL-189. Round 2 splits Add-ons (Auctionator, Mastercraft, bag add-on) from Data (Journalator, Auctionator posting history, TSM CSV imports).',
+  },
 ];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 document.getElementById('cards').innerHTML = mockups.map(m => `
