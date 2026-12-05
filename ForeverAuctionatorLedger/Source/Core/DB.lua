@@ -2,8 +2,9 @@ local A = AHLedger
 local DB = { ready = false }
 A.DB = DB
 
-local VERSION = 3
-DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups; 3 dropped 0 gold snapshots
+local VERSION = 4
+DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups; 3 dropped 0 gold snapshots;
+-- 4 added profiles (Core/Profiles.lua) and marked existing saves as set up
 
 local function defaults()
   return {
@@ -196,6 +197,16 @@ local function eachRecordOf(db, fn)
   end
 end
 
+-- Every profile's ignoredChars table: the active one (db.settings) and each stored one (db.profiles[name]).
+-- Character keys are rewritten in all of them, or a switch would bring back the old key.
+local function eachIgnored(db, fn)
+  local ig = (db.settings or {}).ignoredChars
+  if type(ig) == "table" then fn(ig) end
+  for _, s in pairs(type(db.profiles) == "table" and db.profiles or {}) do
+    if type(s) == "table" and type(s.ignoredChars) == "table" then fn(s.ignoredChars) end
+  end
+end
+
 -- Combiners for per-character tables when two keys become one.
 local function byDayMax(dst, src)
   for d, v in pairs(src) do if dst[d] == nil or (tonumber(v) or 0) > (tonumber(dst[d]) or 0) then dst[d] = v end end
@@ -266,7 +277,7 @@ function DB.RepairKeys(db)
   end
   eachRecord(function(_, r) know(r.char, r.house) end)
   for _, t in ipairs({ "inv", "worth", "gold" }) do for c in pairs(db[t] or {}) do know(c) end end
-  for c in pairs((db.settings or {}).ignoredChars or {}) do know(c) end
+  eachIgnored(db, function(ig) for c in pairs(ig) do know(c) end end)
   local function uniq(set, match)
     local found
     for k in pairs(set) do
@@ -354,15 +365,14 @@ function DB.RepairKeys(db)
   -- the saved session key (Util.Refresh reads it back at login)
   local last = type(db.lastChar) == "string" and splitName(db.lastChar, chars)
   if last then db.lastChar, db.lastRealm = last, select(2, splitChar(last)); bump("lastChar", "char") end
-  local ig = (db.settings or {}).ignoredChars
-  if type(ig) == "table" then
+  eachIgnored(db, function(ig)
     local bad = {}
     for k in pairs(ig) do if badChar(k) or splitName(k, chars) then bad[#bad + 1] = k end end
     for _, k in ipairs(bad) do
       local m = badChar(k) and mapChar(k) or splitName(k, chars)
       if m then ig[m] = ig[m] or ig[k]; ig[k] = nil; bump("ignoredChars", "char") end
     end
-  end
+  end)
   return counts
 end
 
@@ -432,12 +442,11 @@ function DB.MigrateRuleset(db)
   rename("canDE", eitherTrue); rename("mailExpiry", newerSnapshot)
   rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt"))
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
-  local ig = (db.settings or {}).ignoredChars
-  if type(ig) == "table" then
+  eachIgnored(db, function(ig)
     local moves = {}
     for k in pairs(ig) do local to = newChar(k); if to then moves[#moves + 1] = { k, to } end end
     for _, m in ipairs(moves) do ig[m[2]] = ig[m[2]] or ig[m[1]]; ig[m[1]] = nil; n = n + 1 end
-  end
+  end)
   if type(db.lastChar) == "string" then
     local c = newChar(db.lastChar)
     if c then db.lastChar = c; n = n + 1 end
@@ -518,7 +527,6 @@ end
 -- Persist a mark for each completed migration. Imports can bring older records back into the save;
 -- merge clears the marks, and restore and replace-import start with fresh defaults.
 local STEPS = {
-  { "settings", function(db) DB.MigrateSettings(db.settings) end },
   { "repairKeys", function(db) DB.RepairKeys(db) end },
   { "ruleset", function(db) DB.MigrateRuleset(db) end },
   { "ah", function(db) DB.MigrateAH(db) end },
@@ -535,6 +543,12 @@ local function migrate(db, from)
   from = from or db.version or VERSION
   if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
     if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
+  end
+  if from < 4 then db.settings.setupDone = true end -- v4: saves from before the setup page never see it
+  -- settings are small and their rules grow without a version bump, so they migrate on every login
+  DB.MigrateSettings(db.settings)
+  for _, s in pairs(type(db.profiles) == "table" and db.profiles or {}) do
+    if type(s) == "table" then DB.MigrateSettings(s) end
   end
   if type(db.seenMail) ~= "table" then db.seenMail = {} end
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
@@ -561,7 +575,7 @@ end
 -- the migration copy is dropped at the next clean login. Backups hold the record lists and settings,
 -- not price candles, inventory, gold or recipe caches. Each adds about the size of the records.
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "craftStock", "loot", "sessions",
+  "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "craftStock", "loot", "sessions",
   "crafts", "destroys", "ahVisits", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
@@ -688,7 +702,14 @@ function DB.ApplyData(data)
     AHLEDGER_DB.seenMail, AHLEDGER_DB.seenMailOld = old.seenMail or AHLEDGER_DB.seenMail, old.seenMailOld
   end
   if data.soldNotices == nil and old.soldNotices ~= nil then AHLEDGER_DB.soldNotices = old.soldNotices end
-  for k, v in pairs(data) do AHLEDGER_DB[k] = deepCopy(v) end
+  -- data without profiles (an export string, a backup from before profiles or with only Default) replaces only the
+  -- active settings and keeps the profiles; an empty table with Default active is the same as none
+  local p = data.profiles
+  local keepProfiles = p == nil or (type(p) == "table" and next(p) == nil and data.profile == nil)
+  if keepProfiles then AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles end
+  for k, v in pairs(data) do
+    if not (keepProfiles and (k == "profile" or k == "profiles")) then AHLEDGER_DB[k] = deepCopy(v) end
+  end
   migrate(AHLEDGER_DB, tonumber(data.version) or 1)
   DB.blank = nil
   DB.ready = true
@@ -813,6 +834,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.craftStock = old.craftStock or AHLEDGER_DB.craftStock
   AHLEDGER_DB.sessionStart = old.sessionStart
   AHLEDGER_DB.lastSessionStart = old.lastSessionStart
+  AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles
   DB.ready = true
   DB.blank = nil
   writeMeta(AHLEDGER_DB)

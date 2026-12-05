@@ -65,11 +65,11 @@ return function(A, eq, fresh, NOW)
     DB.MigrateSettings(t)
     return t
   end
-  local t = migrated({ minimap = { hide = true, angle = 40 }, tooltip = { enabled = false, show = "always" }, ahPanel = false,
+  local t = migrated({ minimap = { hide = true, angle = 40 }, tooltip = { enabled = false, period = "30d" }, ahPanel = false,
     mailExpiryWarn = false, cooldownNotice = false })
   eq(offs(t.modules), "ahpanel=false,cooldowns=false,mailexpiry=false,minimap=false,tooltip=false", "every old off becomes a module off")
   eq(t.minimap.hide, nil, "the old minimap flag is gone"); eq(t.minimap.angle, 40, "the button's place is kept")
-  eq(t.tooltip.enabled, nil, "the old tooltip flag is gone"); eq(t.tooltip.show, "always", "the other tooltip settings are kept")
+  eq(t.tooltip.enabled, nil, "the old tooltip flag is gone"); eq(t.tooltip.period, "30d", "the other tooltip settings are kept")
   eq(t.ahPanel, nil, "the old panel flag is gone"); eq(t.mailExpiryWarn, nil, "the old mail flag is gone"); eq(t.cooldownNotice, nil, "the old cooldown flag is gone")
   t = migrated({ minimap = { hide = false }, tooltip = { enabled = true }, ahPanel = true, mailExpiryWarn = true, cooldownNotice = true })
   eq(t.modules, nil, "old on values need no module entry")

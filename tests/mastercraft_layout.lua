@@ -6,6 +6,7 @@ return function(A, eq, fresh, NOW)
   local function clear()
     MastercraftDB, MastercraftData, Mastercraft_DB, MastercraftForeverDB = nil, nil, nil, nil
     C_AddOns, IsAddOnLoaded = nil, nil
+    A.Events.Dispatch("ADDON_LOADED", "Mastercraft") -- the adapter keeps "not found" until an addon loads
   end
   fresh(); clear()
   local db = A.DB.Get()

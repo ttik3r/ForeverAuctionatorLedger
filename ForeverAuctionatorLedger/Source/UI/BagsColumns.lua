@@ -11,7 +11,7 @@
 --   bc.frame        the widget's frame: the host anchors, shows and hides it
 --   bc.cols         the three columns { action, frame, head, body, rows, empty, group, offset }
 --   bc:Render()     redraw from SellAdvisor's last pass
---   bc:Focus(id)    scroll that item to the top of its column at the next Render (its type group opens)
+--   bc:Open(arg)   show only a sale way, scroll to an item ID, or show all ways (nil)
 --   bc:Entries(a)   the entries column a ("ah", "vendor", "de") draws, in order, collapsed groups left out
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and redraws
 -- when a pass finishes. UI.CreateBagsPage wraps it as the Ledger view's Bags page (Ledger and Goblinomics).
@@ -170,6 +170,28 @@ function UI.CreateBagsColumns(parent)
   end
   S.SplitH(cols, frames, WEIGHTS, PAD)
 
+  local selected
+  local function fillWidth()
+    if not selected then return end
+    selected:ClearAllPoints()
+    selected:SetAllPoints(cols)
+  end
+  cols:HookScript("OnSizeChanged", fillWidth) -- SplitH reapplies the default anchors on resize
+
+  function bc:Open(arg)
+    local way = WAY_MODULE[arg] and arg
+    self.focusID = not way and arg or nil
+    selected = nil
+    for _, col in ipairs(self.cols) do
+      col.frame:SetShown(not way or col.action == way)
+      if col.action == way then
+        selected = col.frame
+        col.offset = 0
+      end
+    end
+    if selected then fillWidth() else cols.Relayout() end
+  end
+
   -- ## Data
   local function groupOf(action)
     local R = SA.state.result
@@ -194,8 +216,6 @@ function UI.CreateBagsColumns(parent)
     end
     return out
   end
-
-  function bc:Focus(itemID) self.focusID = itemID end
 
   -- Scroll the focused item to the top of its column, opening its type group.
   local function applyFocus(id)
@@ -342,7 +362,7 @@ function UI.CreateBagsPage(parent)
   bc.frame:SetAllPoints(f)
   page.columns = bc
 
-  function page:Focus(itemID) bc:Focus(itemID) end
+  function page:Open(arg) bc:Open(arg) end
 
   function page:Refresh()
     if not A.SellAdvisor.state.result then A.SellAdvisor.Request() end

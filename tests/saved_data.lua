@@ -116,7 +116,7 @@ return function(A, eq, fresh, NOW)
 
   -- Use a legacy save and instrument the real migration functions.
   local originals, runs = {}, {}
-  for _, name in ipairs({ "MigrateSettings", "RepairKeys", "MigrateRuleset", "MigrateAH", "CompactCandles" }) do
+  for _, name in ipairs({ "RepairKeys", "MigrateRuleset", "MigrateAH", "CompactCandles" }) do
     originals[name] = DB[name]
     DB[name] = function(...)
       runs[name] = (runs[name] or 0) + 1
@@ -126,7 +126,6 @@ return function(A, eq, fresh, NOW)
   old = seed(2)
   old.version = 1
   load(old)
-  eq(runs.MigrateSettings, 1, "legacy save migrates settings")
   eq(runs.RepairKeys, 1, "legacy save runs key migration")
   eq(runs.MigrateRuleset, 1, "legacy save runs ruleset migration")
   eq(runs.MigrateAH, 1, "legacy save runs AH migration")

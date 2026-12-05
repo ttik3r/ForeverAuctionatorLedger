@@ -1,11 +1,13 @@
 -- Bag sell advisor (AHL-63): gathers the inputs of the sell verdict (Ledger/Verdict.lua: AH, vendor or
 -- disenchant, net per unit) for the item tooltip and for the bag list of the Auction House panel. Never
 -- posts, sells or destroys anything.
---   market   Market.ValueOf (home value; Auctionator through the adapter)
---   cut      U.Cut of the AH you are at (faction when none is open)
+-- One AH per pass (ctx.ah: the one you are at, faction when none is open); every input is read at it.
+--   market   Market.ValueOf at that AH (home: Auctionator and our candles; Blackwater: our Blackwater candles)
+--   cut      U.Cut of that AH (learned from your sale invoices, else the known rate)
 --   vendor   History.VendorPrice (the client's sell price, else Auctionator); none when the bag slot has hasNoValue
---   deposit  for a 24 h post (SellChance.HORIZON_DURATION, the post the chance is for): learned from your
---            newest posting of the item (Verdict.LearnedDeposits) scaled to the AH and 24 h, else the formula
+--   deposit  for a 24 h post (SellChance.HORIZON_DURATION, the post the chance is for): the client's own
+--            (Util.GameDeposit) while that AH is open, else learned from your newest posting of the item
+--            (Verdict.LearnedDeposits) scaled to the AH and 24 h, else the formula at that AH's rate
 --   chance   SellChance.Chance at that AH within 24 h (the item tooltip's sell chance line); its prior
 --            estimate when you never posted the item
 --   de       ItemStats.Destroy (measured disenchants, else Auctionator's value); a candidate only when
@@ -128,11 +130,13 @@ function SA.Evaluate(item, ctx)
   -- hasNoValue in the bag slot: no vendor will buy it, whatever price a source reports
   local vendor = not item.noValue and H and H.VendorPrice(id, item.link) or nil
   local key = (H and H.DBKeyForItem(item.link or id)) or (id and tostring(id))
-  local value = key and A.Market.ValueOf(key, ctx.now, ctx.db)
+  local value = key and A.Market.ValueOf(key, ctx.now, ctx.db, ctx.ah)
   local learned = id and ctx.deposits[id]
   -- the deposit of the post the chance is for: SellChance's 24 h horizon
   local duration = A.SellChance.HORIZON_DURATION
   local deposit, dsrc = V.Deposit(learned, vendor, duration, ctx.ah)
+  local game = ctx.ah == U.AH() and U.GameDeposit(id, duration)
+  if game then deposit, dsrc = game, "game" end
   local c = A.SellChance.Chance(id, { db = ctx.db, now = ctx.now, name = item.name, ah = ctx.ah })
   local M = A.Modules
   -- the Vendor and Disenchant ways are those modules' work: with one off, the item is not priced that way
@@ -272,20 +276,22 @@ local function containerApi()
   end
   return nil
 end
+SA.ContainerApi = containerApi -- the Mail helper reads the bags the same way
 
--- One bag slot: { itemID, link, count, bound, quest, openable, noValue, classID, subClassID, bag, slot } or nil.
+-- One bag slot: { itemID, link, count, bound, quest, openable, noValue, locked, classID, subClassID, bag, slot } or nil.
+-- locked: the client holds the item (attached to the mail being written, on the cursor, being traded).
 function SA.ReadSlot(api, bag, slot)
   local e
   if api.modern then
     local ok, v = pcall(api.info, bag, slot)
     if not ok or type(v) ~= "table" then return nil end
     e = { itemID = v.itemID, link = v.hyperlink, count = v.stackCount or 1, bound = v.isBound == true,
-      openable = v.hasLoot == true, noValue = v.hasNoValue == true }
+      openable = v.hasLoot == true, noValue = v.hasNoValue == true, locked = v.isLocked == true }
   else
-    local ok, tex, count, _, _, _, lootable, link, _, noValue, itemID = pcall(api.info, bag, slot)
+    local ok, tex, count, locked, _, _, lootable, link, _, noValue, itemID = pcall(api.info, bag, slot)
     if not ok or (tex == nil and link == nil) then return nil end
     e = { itemID = itemID or (type(link) == "string" and U.ItemIDFromLink(link)) or nil, link = link,
-      count = count or 1, openable = lootable == true, noValue = noValue == true }
+      count = count or 1, openable = lootable == true, noValue = noValue == true, locked = locked and true or false }
   end
   if type(e.itemID) ~= "number" then return nil end
   if type(e.link) ~= "string" or not readable(e.link) then e.link = nil end

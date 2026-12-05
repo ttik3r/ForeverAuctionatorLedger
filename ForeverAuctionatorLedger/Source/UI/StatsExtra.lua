@@ -500,7 +500,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { "can", "   cancelled listings", nil, "depositLostCancelled", "orange", true },
     { "paid", "Deposits paid on posts", "depositPaidPct", "depositPaid", "grey" },
     { "back", "Deposits refunded on sales", "depositBackPct", "depositBack", "green" },
-    { "tot", "Total fees (cut + deposits lost)", "totalPct", "total", "gold" },
+    { "fee", "Cancel fees", "cancelFeesPct", "cancelFees", "red" },
+    { "tot", "Total fees (cut, deposits lost, cancel fees)", "totalPct", "total", "gold" },
   }
   H.subheading(fs, "Where the fees go", 0, 0)
   fs.gross = S.Text(fs, S.FONT, "RIGHT", C.muted)
@@ -880,7 +881,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "made", title = "Made", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.made) end },
     { key = "sold", title = "Sold", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.sold) end },
     { key = "held", title = "Held", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.held) end },
-    { key = "profit", title = "Profit", width = 90, align = "RIGHT", nosort = true, text = function(r) return r.profit and S.Signed(r.profit) or "-" end },
+    { key = "profit", title = "Profit", width = 90, align = "RIGHT", nosort = true,
+      text = function(r) return r.profit and ((r.estimated and tint("~", "dim") or "") .. S.Signed(r.profit)) or "-" end },
     { key = "perHour", title = "Per hour", width = 80, align = "RIGHT", nosort = true, text = function(r) return r.perHour and S.Signed(r.perHour) or "-" end },
   }, { sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = "No crafts in this range" })
   cfList.frame:SetPoint("TOPLEFT", cf, "TOPLEFT", 0, -92)
@@ -918,7 +920,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       t:AddDoubleLine("Stock", r.held .. " held, " .. r.listed .. " on the AH", 0.75, 0.75, 0.75, 1, 1, 1)
       if r.crafts > 0 then t:AddDoubleLine("Crafts to refill", tostring(r.crafts), 0.75, 0.75, 0.75, 1, 1, 1) end
       if r.extra > 0 then t:AddDoubleLine("Extra crafts asked for", tostring(r.extra), 0.75, 0.75, 0.75, 1, 1, 1) end
-      t:AddDoubleLine("Profit per craft", r.profit and ((r.source == "realised" and "realised from your sales" or "market after the cut - reagents")) or "unknown", 0.75, 0.75, 0.75, 1, 1, 1)
+      local how = r.source == "realised" and "realised from your sales"
+        or r.source == "sales" and "from your sales, older crafts' reagents at today's prices (estimated)"
+        or "market after the cut - reagents"
+      t:AddDoubleLine("Profit per craft", r.profit and how or "unknown", 0.75, 0.75, 0.75, 1, 1, 1)
     end })
   stList.frame:SetPoint("TOPLEFT", stBox, "TOPLEFT", 0, -24)
   stList.frame:SetPoint("TOPRIGHT", stBox, "TOPRIGHT", 0, -24)
@@ -933,7 +938,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   S.OnRelayout(cfPlace)
   local cfNote = note(cf, 640)
   cfNote:SetPoint("BOTTOMLEFT", cf, "BOTTOMLEFT", 2, 0)
-  cfNote:SetText("Sold = units of the item sold after its first craft; held = bags, bank, mail and open auctions of every character. Profit = sales minus the AH cut minus the reagent cost of the crafted units (sold units beyond what you crafted are not counted). Per hour = profit over the time spent crafting: crafts less than 10 minutes apart form one session of last craft - first craft + 1 minute.")
+  cfNote:SetText("Sold = units of the item sold after its first craft; held = bags, bank, mail and open auctions of every character. Profit = sales minus the AH cut minus what the reagents cost when you crafted (sold units beyond what you crafted are not counted); ~ marks an estimate: crafts recorded before costs were kept take their reagents at today's prices. Per hour = profit over the time spent crafting: crafts less than 10 minutes apart form one session of last craft - first craft + 1 minute.")
   local function stockRefresh()
     local d = stockData()
     local rows, onList = {}, 0
@@ -957,14 +962,14 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     end
     local lines = {}
     lines[1] = "Made " .. tint(tostring(d.made), "text") .. "    Sold " .. tint(tostring(d.sold), "text") .. "    Held " .. tint(tostring(d.held), "text")
-    lines[2] = "Realised profit " .. S.Signed(d.profit) .. "    Per craft hour " .. (d.perHour and S.Signed(d.perHour) or tint("-", "dim"))
+    lines[2] = (d.estimated and "Profit (partly estimated) " or "Realised profit ") .. S.Signed(d.profit) .. "    Per craft hour " .. (d.perHour and S.Signed(d.perHour) or tint("-", "dim"))
     lines[3] = tint(plural(#d.sessions, "crafting session", "crafting sessions") .. ", " .. string.format("%.1f", d.hours) .. " h", "dim")
     cfSummary:SetText(table.concat(lines, "\n"))
     local rows = {}
     for i, r in ipairs(d.items) do
       local name = GetItemInfo and GetItemInfo(r.itemID)
       rows[i] = { itemName = name or ("item " .. r.itemID), itemID = r.itemID, made = r.made, sold = r.sold, held = r.held,
-        profit = r.profit, perHour = r.perHour }
+        profit = r.profit, estimated = r.estimated, perHour = r.perHour }
     end
     cfList:SetRows(rows)
   end
