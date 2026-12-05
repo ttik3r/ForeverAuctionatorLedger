@@ -377,9 +377,12 @@ function UI.ResetWindow()
   UI.ApplyWindow()
 end
 
--- Window size and position from the settings (after Reset to defaults or a profile switch).
+-- Window scale, size and position from the settings (after Reset to defaults or a profile switch). The scale comes
+-- first: the saved position is in the window's own scale.
 function UI.ApplyWindow()
-  if window then layout(window); restorePosition(window) end
+  if not window then return end
+  window:SetScale(A.Settings.Scale(UI.Settings()))
+  layout(window); restorePosition(window)
 end
 
 -- Apply settings.scale to the window (it keeps its centre where it was on screen) and the Auction

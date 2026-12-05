@@ -631,9 +631,14 @@ function DB.ApplyData(data)
     AHLEDGER_DB.seenMail, AHLEDGER_DB.seenMailOld = old.seenMail or AHLEDGER_DB.seenMail, old.seenMailOld
   end
   if data.soldNotices == nil and old.soldNotices ~= nil then AHLEDGER_DB.soldNotices = old.soldNotices end
-  -- data without profiles (an export string, a backup from before profiles) replaces only the active settings
-  if data.profiles == nil then AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles end
-  for k, v in pairs(data) do AHLEDGER_DB[k] = deepCopy(v) end
+  -- data without profiles (an export string, a backup from before profiles or with only Default) replaces only the
+  -- active settings and keeps the profiles; an empty table with Default active is the same as none
+  local p = data.profiles
+  local keepProfiles = p == nil or (type(p) == "table" and next(p) == nil and data.profile == nil)
+  if keepProfiles then AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles end
+  for k, v in pairs(data) do
+    if not (keepProfiles and (k == "profile" or k == "profiles")) then AHLEDGER_DB[k] = deepCopy(v) end
+  end
   migrate(AHLEDGER_DB, tonumber(data.version) or 1)
   DB.blank = nil
   DB.ready = true

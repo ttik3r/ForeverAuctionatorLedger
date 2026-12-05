@@ -26,9 +26,14 @@ local function stripped(s)
   return t
 end
 
-local function stored()
+-- The stored (inactive) profiles. Reads never create db.profiles: a save or backup with only Default has no table,
+-- which DB.ApplyData reads as "no profiles" (a restore keeps the ones made since). write = true creates it.
+local NONE = {}
+local function stored(write)
   local d = db()
-  if type(d.profiles) ~= "table" then d.profiles = {} end
+  if type(d.profiles) == "table" then return d.profiles end
+  if not write then return NONE end
+  d.profiles = {}
   return d.profiles
 end
 
@@ -54,7 +59,7 @@ end
 
 -- A trimmed, valid name that no other profile has (self: the profile being renamed may keep its own name).
 local function checkName(name, self)
-  name = type(name) == "string" and name:match("^%s*(.-)%s*$") or ""
+  name = type(name) == "string" and name:gsub("[%c|]", ""):match("^%s*(.-)%s*$") or ""
   if name == "" then return nil, "Name a profile." end
   if #name > P.MAX_NAME then return nil, "Profile names are " .. P.MAX_NAME .. " characters at most." end
   local taken = find(name)
@@ -63,14 +68,14 @@ local function checkName(name, self)
 end
 
 -- from: "blank" (a new player's settings; setup opens on the switch) or "copy" (of the active settings).
--- Does not switch.
+-- Does not switch. Returns true and the name as stored (trimmed, escape codes removed).
 function P.Create(name, from)
   if from ~= "blank" and from ~= "copy" then return nil, "A new profile is blank or a copy." end
   local why
   name, why = checkName(name)
   if not name then return nil, why end
-  stored()[name] = from == "copy" and stripped(db().settings) or {}
-  return true
+  stored(true)[name] = from == "copy" and stripped(db().settings) or {}
+  return true, name
 end
 
 -- Open setup when the active profile has not been through it (and the setup page exists).
@@ -85,7 +90,7 @@ function P.Switch(name)
   if not target then return nil, "No profile named " .. tostring(name) .. "." end
   local active = P.Active()
   if target == active then return true end
-  local d, list = db(), stored()
+  local d, list = db(), stored(true)
   local s = d.settings
   list[active] = stripped(s)
   local drop = {}
@@ -120,6 +125,8 @@ function P.Delete(name)
   local target = type(name) == "string" and find(name)
   if not target then return nil, "No profile named " .. tostring(name) .. "." end
   if target == P.Active() then return nil, "The active profile cannot be deleted." end
-  stored()[target] = nil
+  local list = stored()
+  list[target] = nil
+  if next(list) == nil then db().profiles = nil end
   return true
 end

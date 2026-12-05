@@ -279,9 +279,9 @@ local function handler(msg)
     local sub, rest = arg:match("^(%S*)%s*(.-)$")
     if arg == "" or arg == "list" then list()
     elseif sub == "new" then
-      local ok, err = P.Create(rest, "blank")
-      if not ok then return A.Print("/ahl profile new <name>: " .. err) end
-      P.Switch(rest); A.Print("profile " .. P.Active() .. " created and active")
+      local ok, res = P.Create(rest, "blank")
+      if not ok then return A.Print("/ahl profile new <name>: " .. res) end
+      P.Switch(res); A.Print("profile " .. P.Active() .. " created and active")
     else
       local ok, err = P.Switch(arg)
       if ok then A.Print("profile " .. P.Active() .. " active")
