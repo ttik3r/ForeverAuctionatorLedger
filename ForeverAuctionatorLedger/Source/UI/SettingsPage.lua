@@ -1367,40 +1367,6 @@ end
 
 -- ## Page -----------------------------------------------------------------------
 
-local function scrollIndicator(host, scroll, content) -- thin skin scroll indicator, as on the Stats page
-  if not host.indicator then
-    local tr = host:CreateTexture(nil, "ARTWORK")
-    tr:SetPoint("TOPRIGHT", host, "TOPRIGHT", -3, -62)
-    tr:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -3, 8)
-    tr:SetWidth(3)
-    S.SetColor(tr, C.text, 0.07)
-    local th = host:CreateTexture(nil, "OVERLAY")
-    th:SetWidth(3)
-    S.SetColor(th, C.gold, 0.6)
-    host.indicator = { track = tr, thumb = th }
-  end
-  local track, thumb = host.indicator.track, host.indicator.thumb
-  local shown
-  local function sync()
-    local range = scroll:GetVerticalScrollRange() or 0
-    local h = scroll:GetHeight() or 0
-    local off = scroll:GetVerticalScroll() or 0
-    shown = { off, range, content:GetHeight() }
-    if range <= 0 or h <= 0 then thumb:Hide(); track:Hide(); return end
-    track:Show(); thumb:Show()
-    local ch = content:GetHeight() or h
-    local th = math.max(24, h * h / math.max(ch, h))
-    thumb:SetHeight(th)
-    thumb:ClearAllPoints()
-    thumb:SetPoint("TOPRIGHT", host, "TOPRIGHT", -3, -62 - (off / range) * (h - th))
-  end
-  host:SetScript("OnUpdate", function()
-    local off, range, ch = scroll:GetVerticalScroll() or 0, scroll:GetVerticalScrollRange() or 0, content:GetHeight()
-    if not shown or shown[1] ~= off or shown[2] ~= range or shown[3] ~= ch then sync() end
-  end)
-  return sync
-end
-
 UI.settingsPages = {}
 
 function UI.CreateSettingsPage(parent, ctx)
@@ -1495,7 +1461,7 @@ function UI.CreateSettingsPage(parent, ctx)
   content:SetSize(CONTENT_W, 400)
   scroll:SetScrollChild(content)
   page.content = content
-  local sync = scrollIndicator(right, scroll, content)
+  local sync = S.ScrollIndicator(right, scroll, content, PAD + 3)
 
   -- Every section is built once, hidden; Select shows one and lays it out.
   buildSections(function(key, builder)

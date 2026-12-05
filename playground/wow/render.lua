@@ -87,6 +87,16 @@ function PG.textLayout(fs, boxW)
     if r.nl then newline()
     elseif r.tex then
       local w = (r.w and r.w > 0) and r.w or size
+      if fs._wrap and boxW and #cur.atoms > 1 and cur.w + w > boxW + 0.01 then
+        -- an icon touching the word before it (no space between) wraps together with that word
+        local last = cur.atoms[#cur.atoms]
+        if last.s and last.w == last.tw then
+          cur.atoms[#cur.atoms] = nil
+          cur.w = cur.w - last.w
+          newline()
+          cur.atoms[1], cur.w = last, last.w
+        end
+      end
       cur.atoms[#cur.atoms + 1] = { tex = r.tex, w = w, tw = w, h = (r.h and r.h > 0) and r.h or size }
       cur.w = cur.w + w
     else

@@ -1624,6 +1624,38 @@ function S.Bar(parent, w, h)
   return f
 end
 
+-- Thin skin scroll indicator dx px right of the scroll frame's right edge (track and thumb on host, which gets the
+-- OnUpdate that follows the scroll). Hidden while nothing scrolls. Returns sync() for after a jump.
+function S.ScrollIndicator(host, scroll, content, dx)
+  local track = host:CreateTexture(nil, "ARTWORK")
+  track:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", dx, 0)
+  track:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", dx, 0)
+  track:SetWidth(3)
+  S.SetColor(track, C.text, 0.07)
+  local thumb = host:CreateTexture(nil, "OVERLAY")
+  thumb:SetWidth(3)
+  S.SetColor(thumb, C.gold, 0.6)
+  local shown
+  local function sync()
+    local range = scroll:GetVerticalScrollRange() or 0
+    local h = scroll:GetHeight() or 0
+    local off = scroll:GetVerticalScroll() or 0
+    shown = { off, range, content:GetHeight() }
+    if range <= 0 or h <= 0 then thumb:Hide(); track:Hide(); return end
+    track:Show(); thumb:Show()
+    local ch = content:GetHeight() or h
+    local th = math.max(24, h * h / math.max(ch, h))
+    thumb:SetHeight(th)
+    thumb:ClearAllPoints()
+    thumb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", dx, -(off / range) * (h - th))
+  end
+  host:SetScript("OnUpdate", function()
+    local off, range, ch = scroll:GetVerticalScroll() or 0, scroll:GetVerticalScrollRange() or 0, content:GetHeight()
+    if not shown or shown[1] ~= off or shown[2] ~= range or shown[3] ~= ch then sync() end
+  end)
+  return sync
+end
+
 -- ## Item icon ------------------------------------------------------------------
 
 -- icon:Set(itemIDOrLink); a hairline border keeps flat icons readable on the dark panel.
