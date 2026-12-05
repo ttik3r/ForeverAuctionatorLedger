@@ -1,21 +1,18 @@
 -- Price advice from your own outcomes (AHL-79). Pure Lua: reads postings, sales and failures only; the market
 -- price now, the deposit and the cut are passed in.
--- Price curve: every closed posting of the last PC.WINDOW_DAYS days (sold out, expired, cancelled or lost) that
--- recorded the market price at post time (posting.mkt) falls in a band by ratio = posted unit price / mkt:
--- 90% or less, under 100%, 100-110%, over 110% (PC.Band). Per item and band the exposure and units sold feed
--- SellChance's model (SC.Exposure, SC.FromCounts: gamma prior of SC.PRIOR_DAYS days, lower bound under
--- SC.SMALL_SAMPLE sold, SC.Confidence badge but stale only after PC.STALE_DAYS). The prior rate of an item's band is shrunk step by step: the
--- band over all items starts from SellChance's lambda0, the item's class band shrinks to that, the subclass
--- band to the class one, the item to the subclass one; each step is (sold + PRIOR_DAYS x parent) /
--- (unit-days + PRIOR_DAYS), so thin levels stay near their parent. The rate is pooled over durations (the
--- exposure already counts the time listed); the chance is asked for the chosen duration's hours.
+-- Price curve: SellChance's postings and exposure (SC.Each: its window, filters and exposure per posting) that
+-- recorded the market price at post time (posting.mkt) fall in a band by ratio = posted unit price / mkt: 90% or
+-- less, under 100%, 100-110%, over 110% (PC.Band). The chance of an item's band is SellChance's model over that
+-- band's postings (SC.FromSummary: its prior lambda0, prior cap, small-sample bound and confidence); a band with
+-- no posting of the item is the prior estimate. So an item posted in one band only has the same chance there as
+-- SellChance gives the item. The chance is asked for the chosen duration's hours, else SellChance's 24 h horizon.
 -- Advice (PC.Advise): price points at the market price now, one undercut step (PC.UNDERCUT) under it and, when
 -- it is another band, your best band at your own mean ratio there. Each point: chance to sell within the
 -- duration and the expected net per unit of that posting, Verdict.PostingNet = chance x (price - cut) -
 -- (1 - chance) x deposit. The best net is marked. Nothing below the gate: PC.MIN_UNITS closed units of the item
 -- with a market at post time.
 -- Undercut regret (PC.Regret): sales and expiries in the range by their posting's price vs mkt, under market
--- (ratio < 1) against at or above. Sell-through = sold / (sold + expired) units (cancels are no failures). The
+-- (ratio < 1) against at or above. Sell-through = Rate.SaleRate (cancels are no failures). The
 -- under-market sales gave up (mkt - unit) x qty; the share that would have sold at market anyway is
 -- min(1, sell-through at or above / under), so givenUp = gap x share and likely = sales x share. Shown only
 -- with PC.REGRET_MIN_POSTS resolved postings on each side.
@@ -23,10 +20,8 @@ local A = AHLedger
 local PC = {}
 A.PriceCurve = PC
 
-PC.WINDOW_DAYS = 90
 PC.UNDERCUT = 0.05        -- one undercut step under the market price
 PC.MIN_UNITS = 3          -- closed units of the item with a market at post time before advice shows
-PC.STALE_DAYS = 30        -- a band's confidence turns stale after this long without a posting or sale in it
 PC.REGRET_MIN_POSTS = 5   -- resolved postings each side of the regret split
 PC.BANDS = {
   { key = "deep", label = "90% or less", rep = 0.85 },
@@ -34,8 +29,6 @@ PC.BANDS = {
   { key = "at", label = "100-110%", rep = 1.05 },
   { key = "over", label = "over 110%", rep = 1.15 },
 }
-
-local DAY = 86400
 
 local function num(v) return type(v) == "number" and v == v and v or nil end
 
@@ -49,106 +42,59 @@ function PC.Band(ratio)
   return 4
 end
 
-local function cell(t, key, band)
-  local row = t[key]
-  if not row then row = {}; t[key] = row end
-  local c = row[band]
-  if not c then c = { sold = 0, unitDays = 0, hours = 0, posts = 0, units = 0, lastT = 0, ratioSum = 0 }; row[band] = c end
-  return c
-end
-
-local function add(c, x, ratio)
-  c.sold = c.sold + x.sold
-  c.unitDays = c.unitDays + x.qty * x.days
-  c.hours = c.hours + x.days * 24
-  c.posts = c.posts + 1
-  c.units = c.units + x.qty
-  c.lastT = math.max(c.lastT, x.lastT)
-  c.ratioSum = c.ratioSum + ratio
-end
-
--- Curve data of the window: { items = { [itemID] = { [band] = cell } }, subs = { ["class:sub"] = ... },
--- classes = { [classID] = ... }, all = { all = { [band] = cell } }, units = { [itemID] = closed units },
--- lambda0, now }. cell = { sold, unitDays, hours, posts, units, lastT, ratioSum }. classOf(itemID) ->
--- classID, subClassID (default StatsMore.ClassOf); lambda0 default SellChance.Build's.
-function PC.Build(db, now, classOf, lambda0)
-  classOf = classOf or A.StatsMore.ClassOf
-  local Q, U, SC = A.Query, A.Util, A.SellChance
-  local startT = now - PC.WINDOW_DAYS * DAY
-  local view = A.Archive.View(db, startT)
-  local o = SC.Outcomes(view.sales, view.failures)
-  local B = { items = {}, subs = {}, classes = {}, all = {}, units = {}, now = now,
-    lambda0 = lambda0 or SC.Build(db, now).lambda0 }
-  for _, p in ipairs(Q.PostingList(view, startT)) do
+-- Curve data of the window: { items = { [itemID] = { [band] = cell } }, units = { [itemID] = closed units },
+-- lambda0, now }. cell = SellChance.Add summary plus ratioSum. ah: see SC.Each.
+function PC.Build(db, now, ah)
+  local SC = A.SellChance
+  local sb = SC.Build(db, now, ah)
+  local B = { items = {}, units = {}, now = now, lambda0 = sb.lambda0 }
+  SC.Each(db, now, ah, function(p, x, id)
     local mkt, unit = num(p.mkt), num(p.unit)
-    local id = p.itemID or U.ItemIDFromLink(p.link)
     local ratio = id and mkt and mkt > 0 and unit and unit / mkt
     local band = ratio and PC.Band(ratio)
-    if band and (p.t or 0) >= startT and not Q.IsIgnored(p.char) then
-      local x = SC.Exposure(p, o, now)
-      if x and x.closed then
-        add(cell(B.items, id, band), x, ratio)
-        add(cell(B.all, "all", band), x, ratio)
-        local c, sc = classOf(id)
-        if c then
-          add(cell(B.classes, c, band), x, ratio)
-          if sc then add(cell(B.subs, c .. ":" .. sc, band), x, ratio) end
-        end
-        B.units[id] = (B.units[id] or 0) + x.qty
-      end
+    if band then
+      local row = B.items[id]
+      if not row then row = {}; B.items[id] = row end
+      local c = SC.Add(row[band], x)
+      c.ratioSum = (c.ratioSum or 0) + ratio
+      row[band] = c
+      if x.closed then B.units[id] = (B.units[id] or 0) + x.qty end
     end
-  end
+  end)
   return B
 end
 
--- Build cached per data version and hour (shared, read-only).
-function PC.Cached(db, now)
-  return A.Data.Memo(db, "pc|" .. math.floor(now / 3600), function() return PC.Build(db, now) end)
+-- Build cached per ah and data version, to the minute (as SellChance.Build).
+local cache = {}
+function PC.Cached(db, now, ah)
+  local slot = ah or "all"
+  local c = cache[slot]
+  if c and c.db == db and c.ver == A.Data.version and c.now == math.floor(now / 60) then return c.v end
+  local v = PC.Build(db, now, ah)
+  cache[slot] = { db = db, ver = A.Data.version, now = math.floor(now / 60), v = v }
+  return v
 end
 
-local function shrink(c, parent)
-  if not c then return parent end
-  return (c.sold + A.SellChance.PRIOR_DAYS * parent) / (c.unitDays + A.SellChance.PRIOR_DAYS)
-end
-
--- Chance of the item's postings in one band selling within `hours`: SellChance.FromCounts fields plus
--- confidence (SC.Confidence of the item's own band, stale only after PC.STALE_DAYS: band behaviour changes
--- slowly), prior (the shrunk rate it starts from), source ("item" |
--- "subclass" | "class" | "all" | "prior": the closest level with data), sold, posts, units, ratio (your mean
--- ratio in the band, else the band's middle).
-function PC.BandChance(B, itemID, band, hours, classID, subClassID)
-  local SC = A.SellChance
-  local source, prior = "prior", B.lambda0
-  local function step(row, name)
-    local c = row and row[band]
-    if c then source = name end
-    prior = shrink(c, prior)
-  end
-  step(B.all.all, "all")
-  if classID then
-    step(B.classes[classID], "class")
-    if subClassID then step(B.subs[classID .. ":" .. subClassID], "subclass") end
-  end
+-- Chance of the item's postings in one band selling within `hours`: SellChance.FromSummary fields plus source
+-- ("item" | "prior"), band, units, ratio (your mean ratio in the band, else the band's middle).
+function PC.BandChance(B, itemID, band, hours)
   local e = B.items[itemID] and B.items[itemID][band]
-  if e then source = "item" end
-  local r = SC.FromCounts(e and e.sold or 0, e and e.unitDays or 0, prior, hours)
-  r.confidence = SC.Confidence(e, B.now, PC.STALE_DAYS)
-  r.prior, r.source, r.band = prior, source, band
-  r.sold, r.posts, r.units = e and e.sold or 0, e and e.posts or 0, e and e.units or 0
+  local r = A.SellChance.FromSummary(e, B.lambda0, hours, B.now)
+  r.source, r.band = e and "item" or "prior", band
+  r.units = B.units[itemID] or 0
   r.ratio = e and e.ratioSum / e.posts or PC.BANDS[band].rep
   return r
 end
 
 -- Curve of one item: { bands = { [1..4] = BandChance }, units (closed units with a market at post time),
--- gate (units >= PC.MIN_UNITS), hours }. opts: { db, now, hours (default 24), build, classOf }.
+-- gate (units >= PC.MIN_UNITS), hours }. opts: { db, now, hours (default SellChance.HORIZON_HOURS), ah, build }.
 function PC.Curve(itemID, opts)
   opts = opts or {}
   local now = opts.now or time()
-  local B = opts.build or PC.Cached(opts.db or A.DB.Get(), now)
-  local hours = opts.hours or 24
-  local c, sc = (opts.classOf or A.StatsMore.ClassOf)(itemID)
+  local B = opts.build or PC.Cached(opts.db or A.DB.Get(), now, opts.ah)
+  local hours = opts.hours or A.SellChance.HORIZON_HOURS
   local bands = {}
-  for b = 1, #PC.BANDS do bands[b] = PC.BandChance(B, itemID, b, hours, c, sc) end
+  for b = 1, #PC.BANDS do bands[b] = PC.BandChance(B, itemID, b, hours) end
   local units = B.units[itemID] or 0
   return { bands = bands, units = units, gate = units >= PC.MIN_UNITS, hours = hours }
 end
@@ -221,8 +167,7 @@ function PC.Regret(db, range, char, now, extra)
   end
   for _, s in pairs(sides) do
     s.seen = nil
-    local n = s.sold + s.failed
-    s.sellThrough = n > 0 and s.sold / n or nil
+    s.sellThrough = A.Rate.SaleRate(s.sold, s.failed)
   end
   local x, y = sides.under.sellThrough, sides.above.sellThrough
   R.share = (x and y and x > 0) and math.min(1, y / x) or 0

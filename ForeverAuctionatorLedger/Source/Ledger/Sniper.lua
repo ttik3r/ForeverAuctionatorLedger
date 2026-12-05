@@ -39,7 +39,10 @@
 --                                        wheel up = BuyPress, but its confirm needs WHEEL_PAUSE s with no wheel
 --                                        tick (WheelProgress() = 0..1 of that pause); wheel down buys nothing
 --   SetAgeProvider(fn|nil)               fn(itemID) -> days since Auctionator saw the price; default History.AuctionAge
---   OnUpdate(fn)                         fn(kind, status); returns a function that removes it
+--   OnUpdate(fn)                         fn(kind, status); returns a function that removes it. kind: "start" (a
+--                                        scan began, hits reset), "progress" (a scan step), "throttle", "hits",
+--                                        "stopped", "open", "closed", "purchase", "bought", "rejected",
+--                                        "sentTimeout", "lateFailed"
 -- Hit: { itemID, link, unitPrice, qty, value, threshold, pctOfValue, cut (AH cut fraction of the open AH),
 --        estProfitUnit, estProfit (after that cut), auctionID, buyout, commodity,
 --        trust (Trust.Assess result: score, level, checks), trustLevel, trustScore, purpose ("de", "vendor" or nil),
@@ -347,7 +350,7 @@ function S.Start(list, opts)
     valueOf = type(opts.valueOf) == "function" and opts.valueOf or nil, watched = watched or #queue,
     purpose = (opts.purpose == "de" or opts.purpose == "vendor") and opts.purpose or nil }
   hitsVersion = hitsVersion + 1
-  fire("progress")
+  fire("start") -- not "progress": the Plan tab's buy rows and the Scan 0/N button must reset on a new scan
   return true
 end
 

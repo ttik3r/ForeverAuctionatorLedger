@@ -2731,6 +2731,27 @@ do
       check(not panel.advice:IsShown() and panel.hint:IsShown(), "the price advice setting did not hide the price points")
       A.DB.Get().settings.priceAdvice = nil; A.UI.RefreshAHPanel()
       check(panel.advice:IsShown(), "price points did not come back with the setting on")
+      -- no length picked: chances and the deposit are both for a 24 h post, even when the item's newest
+      -- posting (the learned deposit) was a 2 h one
+      local newest
+      for _, p in pairs(A.DB.Get().postings) do
+        if p.itemID == hid and (p.deposit or 0) > 0 and (p.qty or 0) > 0 and A.Verdict.DURATION_MULT[p.duration]
+          and (not newest or (p.t or 0) >= (newest.t or 0)) then newest = p end
+      end
+      check(newest ~= nil, "no posting with a deposit for the hint item in the playground data")
+      if newest then
+        local oldDur, V = newest.duration, A.Verdict
+        newest.duration = 1; A.Data.Changed()
+        local realDeposit, depDur = V.Deposit, nil
+        V.Deposit = function(l, v, d, ah) depDur = d; return realDeposit(l, v, d, ah) end
+        A.UI.RefreshAHPanel()
+        V.Deposit = realDeposit
+        local hrs = tonumber((panel.advice:GetText() or ""):match("Expected per (%d+)h post"))
+        check(hrs == 24, "price points not for 24 h with no length picked (" .. tostring(hrs) .. ")")
+        check(depDur and V.DURATION_HOURS[depDur] == hrs, "price point deposit for " .. tostring(depDur and V.DURATION_HOURS[depDur])
+          .. " h, chances for " .. tostring(hrs) .. " h")
+        newest.duration = oldDur; A.Data.Changed(); A.UI.RefreshAHPanel()
+      end
       -- every advice line fits the panel width, coin icons included, under Stone and Terminal, from copper
       -- to six-figure gold prices: one line per point (never wrapped), no line truncated, 10% room left
       local H, Sk = A.History, A.UI.Skin

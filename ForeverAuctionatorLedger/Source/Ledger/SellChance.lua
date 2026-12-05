@@ -1,18 +1,25 @@
--- Sell chance and the Sniper buy list (AHL-32). Pure Lua; reads postings, sales and failures only.
+-- Sell chance and the Sniper buy list (AHL-32). Pure Lua; reads postings, sales and failures only. The one
+-- engine for every sell chance: tooltip, verdict, AH panel, price advice (PriceCurve), Sniper, Plan, Capital and
+-- Results read it.
 --
 -- Rate model (docs/research-next.md, "Sale rate and sell chance"):
---   exposure H = unit-days a unit of the item sat on the AH over the last WINDOW_DAYS days: each posting
---     counts qty x days from the post until it sold out, was cancelled (a cancel is exposure, not a
---     failure), ran out (the full duration) or now (still open);
---   S = units sold from those postings; a sale without a posting (imports, manual) counts nowhere.
+--   exposure H = unit-days a unit of the item sat on the AH over the last WINDOW_DAYS days. Each sold unit counts
+--     from the post to its sale; each unsold unit from the post until the posting was cancelled (a cancel is
+--     exposure, not a failure), ended (its end time), ran out (the full duration) or now (still open). A posting
+--     that sold out needs no end time; one with unsold units and no duration (imported) runs HORIZON_DURATION.
+--   S = units sold from those postings; a sale without a posting (manual) counts nowhere. Postings with no
+--     known outcome and those of ignored characters are left out: Auctionator imports, Journalator posts never
+--     paired with a sale or failure (state "imported"), and posts marked sold with no sale linked to them (the
+--     Journalator importer links a sale to its first matching posting only).
 --   lambda0 = median S/H over the items with exposure (class median), else DEFAULT_RATE per day;
 --   prior = PRIOR_DAYS days at lambda0, worth at most PRIOR_SALES sales (SC.Chance; FromCounts' maxPrior):
 --   a0 = min(PRIOR_DAYS x lambda0, PRIOR_SALES), b0 = a0 / lambda0 (PRIOR_DAYS when lambda0 is 0), so shape
 --   alpha = S + a0 (at least 0.5), rate beta = H + b0, shrunk rate lambda = alpha / beta;
 --   chance(T hours) = 1 - (beta / (beta + T/24)) ^ alpha.
+-- Horizon T: HORIZON_HOURS (24 h, the 24 h posting), unless a caller asks for other hours (the length picked in
+-- the AH sell frame, the Plan's horizons). Every surface that prints a chance names its hours.
 -- The cap keeps a fast-selling class (2 h postings that sell out give lambda0 of several units a day) from
--- reading every item with little or no exposure of its own as a sure sale. Price advice (PriceCurve) passes no
--- cap: its prior is already the item's own rate.
+-- reading every item with little or no exposure of its own as a sure sale.
 -- A sample under SMALL_SAMPLE sold units uses the lower 80% bound of the rate (10th percentile of the
 -- gamma, Wilson-Hilferty approximation): chance = 1 - exp(-lambdaLow x T/24). Posting price tiers and
 -- the queue ahead of a listing are not modelled (the AH scan data they need is not recorded).
@@ -26,7 +33,9 @@ SC.WINDOW_DAYS = 30
 SC.PRIOR_DAYS = 4
 SC.PRIOR_SALES = 1         -- the most sales the prior may stand for
 SC.DEFAULT_RATE = 0.25      -- units per unit-day when no item has exposure yet
-SC.TARGET_HOURS = 48        -- the chance asked for: sells within this long
+SC.HORIZON_DURATION = 3     -- the 24 h posting: the sell chance horizon (deposits priced with a chance use it too),
+                            -- and the end of unsold units on a posting without a duration or end (imports)
+SC.HORIZON_HOURS = 24       -- = HORIZON_DURATION's hours (DH below)
 SC.SMALL_SAMPLE = 10
 SC.STALE_DAYS = 3
 SC.LOW_SOLD, SC.LOW_HOURS = 3, 2
@@ -43,47 +52,87 @@ local function median(list)
   return (list[n / 2] + list[n / 2 + 1]) / 2
 end
 
--- Sales and failures by posting id: { soldBy (units), lastSaleBy (time of the last sale), failBy (failure
--- record) }. sales, failures: record arrays.
+-- Sales and failures by posting id: { soldBy = { [postingId] = { q (units), qt (sum of units x sale time),
+-- lastT } }, failBy (failure record) }. sales, failures: record arrays.
 function SC.Outcomes(sales, failures)
-  local soldBy, lastSaleBy, failBy = {}, {}, {}
+  local soldBy, failBy = {}, {}
   for _, s in ipairs(sales or {}) do
     local pid = s.postingId
-    if pid then
-      soldBy[pid] = (soldBy[pid] or 0) + (s.qty or 0)
-      if (s.t or 0) > (lastSaleBy[pid] or 0) then lastSaleBy[pid] = s.t end
+    if pid and (s.qty or 0) > 0 then
+      local e = soldBy[pid]
+      if not e then e = { q = 0, qt = 0, lastT = 0 }; soldBy[pid] = e end
+      e.q, e.qt = e.q + s.qty, e.qt + s.qty * (s.t or 0)
+      if (s.t or 0) > e.lastT then e.lastT = s.t end
     end
   end
   for _, f in ipairs(failures or {}) do
     if f.postingId then failBy[f.postingId] = f end
   end
-  return { soldBy = soldBy, lastSaleBy = lastSaleBy, failBy = failBy }
+  return { soldBy = soldBy, failBy = failBy }
 end
 
--- Exposure of one posting (the model above), nil without a known duration, quantity or time:
--- { sold (units, at most qty), qty, days (how long it was up), lastT (post or last sale), closed (sold out,
--- failed, expired or lost; an open posting is still exposed until now) }. o: SC.Outcomes.
+-- Exposure of one posting (the model above), nil without a quantity or post time or without a known outcome
+-- (state "imported", or "sold" with no sale linked): { sold (units, at most qty),
+-- qty, unitDays, days (how long it was up), lastT (post or last sale), closed (sold out, cancelled, ended or ran
+-- out; an open posting is still exposed until now) }. o: SC.Outcomes.
 function SC.Exposure(p, o, now)
-  local hours = DH[p.duration]
-  local q = p.qty or 0
-  if not (hours and q > 0 and p.t) then return nil end
-  local pid = p.id
-  local t0, tMax = p.t, p.t + hours * 3600
-  local sold = o.soldBy[pid] or 0
-  local fail = o.failBy[pid]
-  local endT, closed = nil, true
-  if sold >= q and o.lastSaleBy[pid] then endT = o.lastSaleBy[pid]
-  elseif fail and fail.kind == "cancelled" then endT = fail.t
-  elseif fail or p.state == "expired" or p.state == "lost" then endT = tMax
-  else endT, closed = math.min(now, tMax), false end
-  endT = math.max(t0, math.min(endT or tMax, tMax))
-  return { sold = math.min(sold, q), qty = q, days = (endT - t0) / 86400, closed = closed,
-    lastT = math.max(t0, o.lastSaleBy[pid] or 0) }
+  local q, t0 = p.qty or 0, p.t
+  if not (q > 0 and t0) then return nil end
+  local s = o.soldBy[p.id]
+  if p.state == "imported" or (p.state == "sold" and not s) then return nil end
+  local sold, soldSecs, lastT = 0, 0, t0
+  if s then
+    sold, soldSecs = s.q, math.max(0, s.qt - s.q * t0)
+    if sold > q then soldSecs, sold = soldSecs * q / sold, q end
+    lastT = math.max(t0, s.lastT)
+  end
+  local unsold = q - sold
+  local stop, closed = lastT, true
+  if unsold > 0 then
+    local tMax = t0 + (DH[p.duration] or DH[SC.HORIZON_DURATION]) * 3600
+    local fail = o.failBy[p.id]
+    if fail and fail.kind == "cancelled" and fail.t then stop = math.min(fail.t, tMax)
+    elseif p.state == "open" then stop, closed = math.min(now, tMax), false
+    else stop = math.min(p.endT or tMax, tMax) end
+    stop = math.max(t0, stop)
+  end
+  return { sold = sold, qty = q, unitDays = (soldSecs + unsold * (stop - t0)) / 86400,
+    days = (math.max(stop, lastT) - t0) / 86400, closed = closed, lastT = lastT }
 end
 
--- One pass over the window: { byItem = { [itemID] = { sold, unitDays, hours, posts, lastT } }, lambda0 }.
--- ah: nil = every posting; "blackwater" = postings made at a Blackwater AH only; "faction" = the others
--- (untagged postings, recorded before the AH kind was stored, count as faction). Cached per ah.
+-- Calls fn(p, x, itemID, name) for every posting of the window (SC.Exposure x, the filters above). ah: nil =
+-- every posting; "blackwater" = postings made at a Blackwater AH only; "faction" = the others (untagged
+-- postings, recorded before the AH kind was stored, count as faction). Shared by Build and PriceCurve.
+function SC.Each(db, now, ah, fn)
+  local U, Q = A.Util, A.Query
+  local bw = ah == "blackwater"
+  local startT = now - SC.WINDOW_DAYS * 86400
+  local view = A.Archive.View(db, startT)
+  local o = SC.Outcomes(view.sales, view.failures)
+  for _, p in ipairs(Q.PostingList(view, startT)) do
+    if (p.t or 0) >= startT and (not ah or (p.ah == "blackwater") == bw) and not Q.IsIgnored(p.char) then
+      local x = SC.Exposure(p, o, now)
+      if x then
+        local id = p.itemID or U.ItemIDFromLink(p.link)
+        fn(p, x, id, not id and (p.itemName or U.NameFromLink(p.link)) or nil)
+      end
+    end
+  end
+end
+
+-- Adds exposure x to the summary e ({ sold, unitDays, hours, posts, lastT }; created when nil); returns e.
+function SC.Add(e, x)
+  if not e then e = { sold = 0, unitDays = 0, hours = 0, posts = 0, lastT = 0 } end
+  e.sold = e.sold + x.sold
+  e.unitDays = e.unitDays + x.unitDays
+  e.hours = e.hours + x.days * 24
+  e.posts = e.posts + 1
+  if x.lastT > e.lastT then e.lastT = x.lastT end
+  return e
+end
+
+-- One pass over the window: { byItem = { [itemID] = summary (SC.Add) }, byName (postings with no item id),
+-- lambda0 }. Cached per ah and data version, to the minute.
 local cache = {}
 
 function SC.Build(db, now, ah)
@@ -92,31 +141,18 @@ function SC.Build(db, now, ah)
   local slot = ah or "all"
   local c = cache[slot]
   if c and c.db == db and c.ver == A.Data.version and c.now == math.floor(now / 60) then return c.v end
-  local bw = ah == "blackwater"
-  local startT = now - SC.WINDOW_DAYS * 86400
-  local o = SC.Outcomes(db.sales, db.failures)
-  local byItem = {}
-  for pid, p in pairs(db.postings or {}) do
-    local id = p.itemID or A.Util.ItemIDFromLink(p.link)
-    if id and (p.t or 0) >= startT and (not ah or (p.ah == "blackwater") == bw) then
-      if not p.id then p = setmetatable({ id = pid }, { __index = p }) end
-      local x = SC.Exposure(p, o, now)
-      if x then
-        local e = byItem[id]
-        if not e then e = { sold = 0, unitDays = 0, hours = 0, posts = 0, lastT = 0 }; byItem[id] = e end
-        e.sold = e.sold + x.sold
-        e.unitDays = e.unitDays + x.qty * x.days
-        e.hours = e.hours + x.days * 24
-        e.posts = e.posts + 1
-        e.lastT = math.max(e.lastT, x.lastT)
-      end
+  local byItem, byName = {}, {}
+  SC.Each(db, now, ah, function(_, x, id, name)
+    if id then byItem[id] = SC.Add(byItem[id], x)
+    elseif name then byName[name] = SC.Add(byName[name], x) end
+  end)
+  local rates = {}
+  for _, map in ipairs({ byItem, byName }) do
+    for _, e in pairs(map) do
+      if e.unitDays > 0 then rates[#rates + 1] = e.sold / e.unitDays end
     end
   end
-  local rates = {}
-  for _, e in pairs(byItem) do
-    if e.unitDays > 0 then rates[#rates + 1] = e.sold / e.unitDays end
-  end
-  local v = { byItem = byItem, lambda0 = median(rates) or SC.DEFAULT_RATE }
+  local v = { byItem = byItem, byName = byName, lambda0 = median(rates) or SC.DEFAULT_RATE }
   cache[slot] = { db = db, ver = A.Data.version, now = math.floor(now / 60), v = v }
   return v
 end
@@ -139,11 +175,18 @@ function SC.Confidence(e, now, staleDays)
   return "medium"
 end
 
+-- The warning a confidence deserves on a chance: "low confidence", "stale" or nil.
+function SC.Badge(confidence)
+  if confidence == "low" then return "low confidence" end
+  if confidence == "stale" then return "stale" end
+  return nil
+end
+
 -- The shrunk chance of S units sold over H unit-days with prior rate lambda0, within `hours`; maxPrior (optional)
 -- caps the sales the prior stands for: { chance (the lower bound under SMALL_SAMPLE sold), point, lambda,
 -- lambdaLow, small }.
 function SC.FromCounts(S, H, lambda0, hours, maxPrior)
-  local T = (hours or SC.TARGET_HOURS) / 24
+  local T = (hours or SC.HORIZON_HOURS) / 24
   local a0 = SC.PRIOR_DAYS * lambda0
   if maxPrior and a0 > maxPrior then a0 = maxPrior end
   local alpha = math.max(0.5, S + a0)
@@ -156,20 +199,16 @@ function SC.FromCounts(S, H, lambda0, hours, maxPrior)
   return { chance = chance, point = point, lambda = alpha / beta, lambdaLow = lambdaLow, small = small }
 end
 
--- Chance info of an item: { chance (0..1, what the ranking uses), point, lambda (per unit-day, shrunk),
--- lambdaLow, sold, hours, posts, ageDays (since the last posting or sale, nil without data), confidence,
--- small, text }. opts: { db, now, hours (target), ah (see Build), build (a Build result, tests) }.
-function SC.Chance(itemID, opts)
-  opts = opts or {}
-  local now = opts.now or time()
-  local b = opts.build or SC.Build(opts.db, now, opts.ah)
-  local e = itemID and b.byItem[itemID]
+-- Chance info of an exposure summary e (SC.Add; nil = no postings, the prior only) within `hours`: FromCounts
+-- plus sold, unitDays, hours (listed), posts, ageDays (since the last posting or sale, nil without data), confidence,
+-- horizon (= hours asked), text.
+function SC.FromSummary(e, lambda0, hours, now)
   local S, H = e and e.sold or 0, e and e.unitDays or 0
-  local r = SC.FromCounts(S, H, b.lambda0, opts.hours, SC.PRIOR_SALES)
+  local r = SC.FromCounts(S, H, lambda0, hours, SC.PRIOR_SALES)
   local conf = SC.Confidence(e, now)
-  r.sold, r.hours, r.posts = S, e and e.hours or 0, e and e.posts or 0
+  r.sold, r.unitDays, r.hours, r.posts = S, H, e and e.hours or 0, e and e.posts or 0
   r.ageDays = e and e.lastT > 0 and (now - e.lastT) / 86400 or nil
-  r.confidence = conf
+  r.confidence, r.horizon = conf, hours
   if conf == "inferred" then
     r.text = "inferred, no sales of yours"
   else
@@ -178,9 +217,26 @@ function SC.Chance(itemID, opts)
   return r
 end
 
+-- Chance info of an item (SC.FromSummary): the postings of its id plus those of its name that carry no id.
+-- itemID nil (and no name) = the prior only. opts: { db, now, hours (default HORIZON_HOURS), ah (see Each), name,
+-- build (a Build result) }.
+function SC.Chance(itemID, opts)
+  opts = opts or {}
+  local now = opts.now or time()
+  local b = opts.build or SC.Build(opts.db, now, opts.ah)
+  local e = itemID and b.byItem[itemID]
+  local n = opts.name and b.byName[opts.name]
+  if e and n then
+    e = { sold = e.sold + n.sold, unitDays = e.unitDays + n.unitDays, hours = e.hours + n.hours,
+      posts = e.posts + n.posts, lastT = math.max(e.lastT, n.lastT) }
+  end
+  return SC.FromSummary(e or n, b.lambda0, opts.hours or SC.HORIZON_HOURS, now)
+end
+
+
 -- Buy list. hits: Sniper hits ({ itemID, unitPrice, qty, estProfitUnit, commodity, buyout, ... }). Returns
--- { rows, picked, spent, expected, budget }. Every row is a copy of its hit plus: chance, confidence,
--- confText, score (estProfitUnit x chance, per unit), units, cost, expected (score x units), flipROI and
+-- { rows, picked, spent, expected, budget }. Every row is a copy of its hit plus: chance, horizon (hours),
+-- confidence, confText, score (estProfitUnit x chance, per unit), units, cost, expected (score x units), flipROI and
 -- flipN (realised flips of the item, Flips.ItemROI), rank (1.. for the listings that fit the budget, in
 -- order; others get 1000 + their order), inBudget. Order: score (best first), then realised flip ROI, then
 -- the cheaper unit price. Listings with no profit after the AH cut (score <= 0) never rank. A single
@@ -209,7 +265,7 @@ function SC.BuyList(hits, opts)
       end
       local r = {}
       for k, v in pairs(h) do r[k] = v end
-      r.chance, r.confidence, r.confText = c.chance, c.confidence, c.text
+      r.chance, r.horizon, r.confidence, r.confText = c.chance, c.horizon, c.confidence, c.text
       r.score = (h.estProfitUnit or 0) * c.chance
       r.flipROI = roi and roi.avgROI or nil
       r.flipN = roi and roi.flips or nil

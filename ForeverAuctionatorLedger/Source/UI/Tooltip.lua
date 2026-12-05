@@ -147,16 +147,19 @@ function builders.trendVol(S, Mk, cfg, now)
   return join(parts)
 end
 
+-- Sell chance (SellChance, the verdict's) when you posted the item, else the period's sale rate; the stop-posting
+-- flag of the last 30 days (Results.StopOf).
 function builders.rate(S)
   local parts = {}
-  if S.sellChance then
-    parts[#parts + 1] = string.format("%sSell chance%s %d%% in %dd%s", C_GREY, C_END, U.Round(S.sellChance * 100),
-      A.Rate.HORIZON_DAYS, S.confidence and (" " .. C_GREY .. "(" .. S.confidence .. ")" .. C_END) or "")
+  local c = S.exposure
+  if c and c.confidence ~= "inferred" then
+    parts[#parts + 1] = string.format("%sSell chance%s %d%% in %dh%s", C_GREY, C_END, U.Round(c.chance * 100),
+      c.horizon, S.confidence and (" " .. C_GREY .. "(" .. S.confidence .. ")" .. C_END) or "")
   elseif S.rate then
-    parts[#parts + 1] = string.format("%sSuccess%s %d%% (%d/%d)", C_GREY, C_END, U.Round(S.rate * 100),
-      S.soldQty, S.soldQty + S.lostQty)
+    parts[#parts + 1] = string.format("%sSale rate%s %d%% (%d/%d)", C_GREY, C_END, U.Round(S.rate * 100),
+      S.soldQty, S.soldQty + S.expired)
   end
-  if S.stop then parts[#parts + 1] = C_DOWN .. "Stop posting" .. C_END .. " " .. C_GREY .. "(" .. S.stop .. ")" .. C_END end
+  if S.stop then parts[#parts + 1] = C_DOWN .. "Stop posting" .. C_END .. " " .. C_GREY .. "(" .. S.stop .. ", 30 days)" .. C_END end
   return join(parts)
 end
 
@@ -273,8 +276,8 @@ function T.HintText(h)
   local v = string.format("%sPost near%s %s %s(%d sold%s)%s", C_GREY, C_END, money(h.price), C_GREY, h.n,
     h.hours and (", ~" .. (h.hours < 1 and "<1h" or h.hours < 48 and (U.Round(h.hours) .. "h") or (U.Round(h.hours / 24) .. "d")) .. " to sell") or "", C_END)
   local function tier(label, t)
-    local p = t and (t.chance or t.rate)
-    return p and string.format("%s%s%s %d%%%s", C_GREY, label, C_END, U.Round(p * 100), t.chance and "/" .. A.Rate.HORIZON_DAYS .. "d" or "") or nil
+    local p = t and t.rate
+    return p and string.format("%s%s%s %d%%", C_GREY, label, C_END, U.Round(p * 100)) or nil
   end
   local a, b = tier("at or below", h.atOrBelow), tier("above", h.above)
   if a or b then v = v .. "   " .. table.concat({ a or "", b or "" }, a and b and "   " or "") end
@@ -318,20 +321,26 @@ end
 
 function builders.destroy(S) return T.DestroyText(S.destroy) end
 
--- "AH +12s over vendor", "Vendor it (AH -3s after cut and deposit risk)", "Disenchant +5s over AH".
+-- "AH +12s over vendor, sells 62% in 24h", "Vendor it (AH -3s after cut and deposit risk, sells 20% in 24h)",
+-- "Disenchant +5s over AH". The sell chance shows when the AH is one of the two ways compared.
 -- v = Verdict.Compute result; nil without a runner-up (nothing to compare).
 local VS = { ah = "AH", vendor = "vendor", de = "disenchant" }
 function T.VerdictText(v)
   if not (v and v.runner) then return nil end
   local m = money(v.margin)
+  local sells = ""
+  if (v.best == "ah" or v.runner == "ah") and v.hours then
+    sells = string.format(", sells %d%% in %dh", U.Round(v.chance * 100), v.hours)
+  end
   if v.best == "vendor" then
     if v.runner == "ah" then
-      return string.format("%sVendor it%s %s(AH %s%s after cut and deposit risk)%s", C_LOW, C_END, C_GREY,
-        v.margin > 0 and "-" or "", m, C_END)
+      return string.format("%sVendor it%s %s(AH %s%s after cut and deposit risk%s)%s", C_LOW, C_END, C_GREY,
+        v.margin > 0 and "-" or "", m, sells, C_END)
     end
     return string.format("%sVendor it%s %s(+%s over disenchant)%s", C_LOW, C_END, C_GREY, m, C_END)
   end
-  return string.format("%s%s%s %s+%s%s over %s", C_GREY, v.best == "ah" and "AH" or "Disenchant", C_END, C_UP, m, C_END, VS[v.runner])
+  return string.format("%s%s%s %s+%s%s over %s%s%s%s", C_GREY, v.best == "ah" and "AH" or "Disenchant", C_END, C_UP, m, C_END,
+    VS[v.runner], C_GREY, sells, C_END)
 end
 
 -- Header form: one coloured word, "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up, like the line.
@@ -411,12 +420,12 @@ end
 function T.Sample(now)
   local S = { soldQty = 12, gross = 1440000, cut = 72000, expired = 3, cancelled = 1, lostQty = 4, depositLost = 1800,
     boughtQty = 5, spent = 400000, avgSell = 120000, minSell = 100000, maxSell = 140000, avgBuy = 80000,
-    rate = 0.75, perDay = 1.7, netPerUnit = 34000, cost = 80000, costSource = "purchases",
+    rate = 0.8, perDay = 1.7, netPerUnit = 34000, cost = 80000, costSource = "purchases",
     profitPerUnit = 34000, profitPct = 42.5, hasTrades = true,
     flips = { flips = 4, qty = 9, profit = 150000, roi = 18.4, avgROI = 17.6, avgHold = 2 * 86400 },
     destroy = { de = 40000, yield = { kind = "prospect", perUnit = 70000, batch = 5, verify = true } },
     owned = { total = 14, chars = { { char = "Aldric-Realm", total = 6 }, { char = "Brynna-Realm", total = 8 } } },
-    verdict = { best = "ah", net = 51200, runner = "vendor", runnerNet = 50000, margin = 1200 },
+    verdict = { best = "ah", net = 51200, runner = "vendor", runnerNet = 50000, margin = 1200, chance = 0.8, hours = 24 },
     value = { value = 118000, source = "median", days = 12, volatility = 6.4, volume = 340 },
     hint = { price = 125000, low = 100000, high = 140000, n = 12, hours = 6, atOrBelow = { rate = 0.9, units = 20 }, above = { rate = 0.4, units = 10 } } }
   local Mk = { enough = true, n = 7, pct = 12.3, dir = "up", prices = { 100, 104, 103, 109, 111, 108, 115 },
