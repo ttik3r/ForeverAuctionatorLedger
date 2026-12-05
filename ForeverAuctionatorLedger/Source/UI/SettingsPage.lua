@@ -174,6 +174,7 @@ function Body:check(label, get, set, enabled, indent)
     end
   end)
   self:row(function(y)
+    cb:SetLabel(label) -- re-measures the wrapped label: a text size change can leave the height stale
     cb:ClearAllPoints()
     cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", indent, y)
     return math.max(28, cb:GetHeight() + 6)
@@ -672,7 +673,8 @@ local function buildSections(add, page)
       function() return st().includeTransfers == true end, function(v) st().includeTransfers = v and true or nil; A.Data.Changed() end)
     b:key("flipsSameChar"):check("Flips: match a sale only to purchases by the same character",
       function() return st().flipsSameChar == true end, function(v) st().flipsSameChar = v and true or nil; A.Data.Changed() end)
-    b:head("Profiles")
+    page.anchors = page.anchors or {}
+    page.anchors.profiles = b:head("Profiles")
     b:note("Each profile has its own settings: mode, modules, skin, watch groups and the rest. Records, prices and the snipe list are shared.")
     b:buttons({
       { label = "New blank profile...", w = 160, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "blank") end },

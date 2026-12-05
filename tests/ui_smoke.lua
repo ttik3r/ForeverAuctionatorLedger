@@ -2890,6 +2890,8 @@ do
 
   -- the Mail helper block is in Chat & alerts, next to the mail warning; its link lands on it and it greys with its module
   do
+    A.UI.OpenSettings("profiles"); tickSeconds(0.3)
+    check(sp.section == "general" and sp.scroll:GetVerticalScroll() > 0 and visibleButton("New blank profile..."), "OpenSettings(profiles) should open General scrolled to Profiles")
     A.UI.OpenSettings("mail"); tickSeconds(0.3)
     check(sp.section == "chat" and sp.scroll:GetVerticalScroll() > 0, "OpenSettings(mail) should open Chat & alerts scrolled to the Mail helper")
     check(sp.keys.mailRoutes and sp.keys.mailRoutes[1] == "chat" and sp.keys.mailRoutes[2] == "mail", "the Mail helper rows are tagged chat/mail")
