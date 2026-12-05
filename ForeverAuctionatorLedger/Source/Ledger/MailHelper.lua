@@ -1,6 +1,6 @@
 -- Mail helper (AHL-187): which bag items go to which alt at the mailbox. A route is a category word and an alt
 -- (settings.mailRoutes[i] = { word, alt }; words default to "Auction" and "Disenchant", no alt until one is picked in
--- Settings > Mail helper). An item goes on a route when the bag addon files it under a category whose name holds the
+-- Settings > Chat & alerts > Mail helper). An item goes on a route when the bag addon files it under a category whose name holds the
 -- word, any case: BetterBags (the category its bag shows for the slot), Baganator (custom categories: items dragged in,
 -- then the category's search through Syndicator) or Bagnon (custom rules with a search; macro rules are never run).
 -- With none of them, the sell verdict picks (route 1 takes the items best posted on the AH, route 2 the ones best

@@ -175,6 +175,8 @@ function EditBox:_anchorFS()
     fs._wrap, fs._justV = false, "MIDDLE"
   end
 end
+function EditBox:SetEnabled(b) self._enabled = b and true or false; PG.touch() end
+function EditBox:IsEnabled() if self._enabled == nil then return true end return self._enabled end
 function EditBox:SetTextInsets(l, r, t, b) self._ins = { l, r, t, b }; self:_anchorFS() end
 function EditBox:SetMultiLine(b) self._multi = b and true or false; self:_anchorFS() end
 function EditBox:IsMultiLine() return self._multi end
