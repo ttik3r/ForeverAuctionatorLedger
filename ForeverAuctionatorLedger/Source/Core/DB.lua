@@ -2,8 +2,9 @@ local A = AHLedger
 local DB = { ready = false }
 A.DB = DB
 
-local VERSION = 3
-DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups; 3 dropped 0 gold snapshots
+local VERSION = 4
+DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups; 3 dropped 0 gold snapshots;
+-- 4 added profiles (Core/Profiles.lua) and marked existing saves as set up
 
 local function defaults()
   return {
@@ -514,7 +515,11 @@ local function migrate(db, from)
   if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
     if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
   end
+  if from < 4 then db.settings.setupDone = true end -- v4: saves from before the setup page never see it
   DB.MigrateSettings(db.settings)
+  for _, s in pairs(type(db.profiles) == "table" and db.profiles or {}) do
+    if type(s) == "table" then DB.MigrateSettings(s) end
+  end
   DB.RepairKeys(db)
   DB.MigrateRuleset(db)
   DB.MigrateAH(db)
@@ -541,7 +546,7 @@ end
 -- safety is the copy taken before Reset, EraseRecords, a schema migration or a restore. Backups hold the
 -- record lists and settings, not the price candles, inventory, gold or recipe caches, so the file stays small.
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "craftStock", "loot", "sessions",
+  "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "craftStock", "loot", "sessions",
   "crafts", "destroys", "ahVisits", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
@@ -626,6 +631,8 @@ function DB.ApplyData(data)
     AHLEDGER_DB.seenMail, AHLEDGER_DB.seenMailOld = old.seenMail or AHLEDGER_DB.seenMail, old.seenMailOld
   end
   if data.soldNotices == nil and old.soldNotices ~= nil then AHLEDGER_DB.soldNotices = old.soldNotices end
+  -- data without profiles (an export string, a backup from before profiles) replaces only the active settings
+  if data.profiles == nil then AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles end
   for k, v in pairs(data) do AHLEDGER_DB[k] = deepCopy(v) end
   migrate(AHLEDGER_DB, tonumber(data.version) or 1)
   DB.blank = nil
@@ -744,6 +751,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.craftStock = old.craftStock or AHLEDGER_DB.craftStock
   AHLEDGER_DB.sessionStart = old.sessionStart
   AHLEDGER_DB.lastSessionStart = old.lastSessionStart
+  AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles
   DB.ready = true
   DB.blank = nil
   writeMeta(AHLEDGER_DB)
