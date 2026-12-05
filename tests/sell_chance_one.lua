@@ -102,8 +102,8 @@ return function(A, eq, fresh, NOW)
   local v = SA.Evaluate(item, SA.Context(db, NOW))
   eq(v.chance, c.chance, "verdict: the same chance"); eq(v.hours, c.horizon, "verdict: the same horizon")
   eq(S.verdict.chance, c.chance, "tooltip verdict: the same chance")
-  local vt = T.VerdictText(v)
-  eq(vt ~= nil and vt:find(pct, 1, true) ~= nil, true, "verdict text names the chance and horizon: " .. tostring(vt))
+  eq(lines ~= nil and S.exposure.chance == S.verdict.chance and S.exposure.horizon == S.verdict.hours, true,
+    "the tooltip's sell chance line and its verdict share one chance and horizon")
   -- AH panel post hint
   local h = IS.Hint(db, item, NOW)
   eq(h.chance, c.chance, "AH panel hint: the same chance"); eq(h.horizon, c.horizon, "AH panel hint: the same horizon")
