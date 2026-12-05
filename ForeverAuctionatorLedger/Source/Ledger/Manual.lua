@@ -70,17 +70,23 @@ function M.Parse(text)
   return { name = name, link = link, itemID = itemID, qty = qty, amount = amount }
 end
 
+local function entryName(text)
+  local name = tostring(text or ""):match("^%s*(.-)%s*$")
+  if name == "" then return nil end
+  local link = name:match("|c%x+|H.-|h%[.-%]|h|r")
+  if link then return U.NameFromLink(link) or name, link, U.ItemIDFromLink(link) end
+  return name
+end
+
 -- Fields typed into the dialog (name text, qty text, gold text) -> same table as Parse.
-function M.FromFields(name, qty, gold)
-  name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
-  if name == "" then return nil, "need an item name or text" end
+function M.FromFields(text, qty, gold)
+  local name, link, itemID = entryName(text)
+  if not name then return nil, "need an item name or text" end
   local q = tonumber(qty)
   if not q or q < 1 or q ~= math.floor(q) then return nil, "quantity must be a whole number" end
   local amount = M.ParseGold(gold, true)
   if not amount then return nil, "not an amount: " .. tostring(gold) end
-  local link = name:match("|c%x+|H.-|h%[.-%]|h|r")
-  if link then return { name = U.NameFromLink(link) or name, link = link, itemID = U.ItemIDFromLink(link), qty = q, amount = amount } end
-  return { name = name, qty = q, amount = amount }
+  return { name = name, link = link, itemID = itemID, qty = q, amount = amount }
 end
 
 -- Insert rec into a time-ordered list (oldest first, ties by id) without disturbing the order.
@@ -185,12 +191,12 @@ function M.Edit(db, id, changes)
   end
   local any = false
   if changes.name ~= nil and r.manual then
-    local f, err = M.FromFields(changes.name, 1, "1") -- the parser Add uses: a link keeps its item
-    if not f then return nil, err end
-    local key = name == "other" and "source" or "itemName"
-    if r[key] ~= f.name or r.link ~= f.link then
-      r[key] = f.name
-      if name ~= "other" then r.link, r.itemID = f.link, f.itemID end
+    local newName, link, itemID = entryName(changes.name)
+    if not newName then return nil, "need an item name or text" end
+    if name == "other" then
+      any = setField(r, "source", newName)
+    elseif r.itemName ~= newName or r.link ~= link or r.itemID ~= itemID then
+      r.itemName, r.link, r.itemID = newName, link, itemID
       any = true
     end
   end

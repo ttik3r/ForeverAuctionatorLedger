@@ -58,11 +58,11 @@ end
 local function handler(msg)
   local cmd, arg = (msg or ""):match("^(%S*)%s*(.-)%s*$")
   if not A.DB.ready then return A.Print("not loaded yet") end
-  if cmd == "sniper" and not A.Modules.On("sniper") then return A.Modules.Tell("sniper") end
   if cmd == "" then
     if A.UI and A.UI.Toggle then A.UI.Toggle() else A.Print("window not available") end
   elseif cmd == "desk" or cmd == "ledger" or cmd == "activity" or cmd == "market" or cmd == "stats" or cmd == "bags"
     or ((cmd == "sniper" or cmd == "goldmaking") and A.Mode.Pro()) then
+    if cmd == "sniper" and not A.Modules.On("sniper") then return A.Modules.Tell("sniper") end
     if not (A.UI and A.UI.OpenPage and A.UI.OpenPage(cmd)) then A.Print("window not available") end
   elseif cmd == "plan" and A.Mode.Pro() then
     local page = A.UI and A.UI.OpenPage and A.UI.OpenPage("goldmaking") and A.UI.sniperPage

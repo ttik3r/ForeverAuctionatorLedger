@@ -174,6 +174,7 @@ function UI.CreateLedgerPage(parent, ctx)
       r.value:SetText(cardValue(line))
       local live = line.target ~= nil -- a line with no page is plain text: no highlight, no ">", no clicks
       r:SetEnabled(live)
+      r:EnableMouse(live)
       r.go:SetShown(live)
       r:GetHighlightTexture():SetAlpha(live and 1 or 0)
       r:Show()
