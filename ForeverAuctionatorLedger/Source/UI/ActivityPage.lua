@@ -212,7 +212,11 @@ function UI.CreateActivityPage(parent, ctx)
       tip:AddLine("Deposit lost " .. U.Coins(d.depositLost, true), 0.8, 0.8, 0.8)
     end
     if d.char and d.char ~= "" then tip:AddLine("Character: " .. d.char, 0.8, 0.8, 0.8) end
-    if d.provisional then tip:AddLine("Estimated from the mail subject and money: the invoice was not readable when the mail was taken", 1, 0.82, 0.3) end
+    if d.estimated then
+      tip:AddLine("Estimated at the market price: the invoice was not readable when the mail was taken", 1, 0.82, 0.3)
+    elseif d.provisional then
+      tip:AddLine("Estimated from the mail subject and money: the invoice was not readable when the mail was taken", 1, 0.82, 0.3)
+    end
     if d.manual then tip:AddLine("Manual entry (right-click to edit or delete)", 1, 0.82, 0.3) end
     if d.edited then
       tip:AddLine("Edited by hand", 1, 0.82, 0.3)

@@ -591,7 +591,7 @@ function Q.Activity(db, range, char, now, extra, limit)
     e.kind, e.id, e.t, e.itemName, e.link = kind, r.id, r.t, r.itemName or "?", r.link
     e.itemID = r.itemID or U.ItemIDFromLink(r.link)
     e.qty, e.char, e.house = r.qty or 0, r.char or "", r.house
-    e.manual, e.edited, e.orig, e.provisional = r.manual, r.edited, r.orig, r.provisional
+    e.manual, e.edited, e.orig, e.provisional, e.estimated = r.manual, r.edited, r.orig, r.provisional, r.estimated
     e.inn, e.out = e.inn or 0, e.out or 0
     if kind ~= "expired" and kind ~= "cancelled" then e.amount = e.inn - e.out end
     out[#out + 1] = e
