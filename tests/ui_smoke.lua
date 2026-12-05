@@ -351,20 +351,20 @@ do -- AHL-172: Ledger mode is accounting only; Goblinomics lists every section
     return n
   end
   check(not A.Mode.Pro(), "stats nav test starts in Ledger mode")
-  check(listed() == 17, "Ledger mode Stats lists 17 sections")
+  check(listed() == 16, "Ledger mode Stats lists 16 sections")
   for _, k in ipairs(trading) do check(not sp.rows[k]:IsShown(), "Ledger mode hides Stats " .. k) end
   A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
-  check(listed() == 22, "Goblinomics lists every Stats section")
+  check(listed() == 21, "Goblinomics lists every Stats section")
   for _, k in ipairs(trading) do check(sp.rows[k]:IsShown(), "Goblinomics shows Stats " .. k) end
   click(sp.rows.flips, "Goblinomics Stats Flips"); tickSeconds(0.2)
   check(sp.section == "flips", "Flips opens in Goblinomics")
   win:Hide()
   A.Mode.Set(false)
-  check(sp.section == "flips" and listed() == 22, "changing mode with the window closed leaves Stats alone")
+  check(sp.section == "flips" and listed() == 21, "changing mode with the window closed leaves Stats alone")
   A.UI.OpenPage("stats"); tickSeconds(0.3)
   check(sp.section == A.Stats.DEFAULT_SECTION, "Ledger mode on a hidden trading section shows the first section")
   check(A.DB.Get().settings.statsSection == "flips", "the stored Stats section is kept while the mode hides it")
-  check(listed() == 17, "Ledger mode lists 17 sections again")
+  check(listed() == 16, "Ledger mode lists 16 sections again")
   A.Mode.Set(true); A.UI.OpenPage("stats"); tickSeconds(0.3)
   check(sp.section == "flips", "switching back to Goblinomics returns to the stored section")
   -- The trading sections below are tested in Goblinomics.
@@ -396,7 +396,7 @@ do
   check(sp.sections.timing.salesBox:IsShown() and not sp.sections.timing.rateBox:IsShown(), "timing sales mode shows the sales charts")
   click(visibleButton("Sale rate by posting time"), "timing rate switch"); tickSeconds(0.2); checkNoErrors("timing rate mode")
   check(sp.sections.timing.rateBox:IsShown(), "timing rate mode shows the rate bars")
-  local keys = { "overview", "results", "tts", "timing", "market", "fees", "categories", "chars", "perday", "flips", "capital", "crafts", "blackwater", "phases" }
+  local keys = { "overview", "results", "tts", "timing", "market", "fees", "categories", "chars", "flips", "capital", "crafts", "blackwater", "phases" }
   for _, r in ipairs({ "7 days", "All time", "30 days" }) do
     click(menuEntry(openMenu(view.rangeDrop, "stats extra range menu"), r), "stats extra range " .. r); tickSeconds(0.3)
     for _, k in ipairs(keys) do
@@ -689,13 +689,13 @@ do -- Ctrl: only this line; Shift: every line; Alt: flip the others
 end
 do
   local ind = A.Indicators.Config(A.DB.Get().settings)
-  check(ind.bb and ind.sma and ind.ema and ind.supply and not ind.ref, "indicator settings after toggling every button")
+  check(ind.bb and ind.sma and ind.ema and ind.supply and ind.ref, "indicator settings after toggling every button (all start off)")
   local spec = mv.detail.chart.spec
   check(spec.price and spec.price.lines and #spec.price.lines == 2, "SMA and EMA lines missing from the chart spec")
-  check(spec.price and spec.price.refs and #spec.price.refs == 0, "reference lines should be off")
+  check(spec.price and spec.price.refs and #spec.price.refs >= 1, "Hist / Mkt reference lines missing")
   check(spec.bars and spec.bars.mode == "supply", "supply bars missing from the chart spec")
   click(visibleButton("Hist / Mkt"), "Hist / Mkt toggle")
-  check(#mv.detail.chart.spec.price.refs >= 1, "Hist / Mkt reference lines missing")
+  check(#mv.detail.chart.spec.price.refs == 0, "reference lines should be off after the toggle")
   tickSeconds(0.3); checkNoErrors("indicator refs")
   for _, t in ipairs(A.Indicators.TOGGLES) do
     if t.key ~= "ref" then click(visibleButton(t.label), t.label .. " toggle off") end
@@ -2204,10 +2204,12 @@ do
   local function hasSword() for _, r in ipairs(de.rows) do if r.itemID == 15210 then return true end end return false end
   check(not hasSword(), "an unloaded item should have no row yet")
   check((dp.info:GetText() or ""):find("1 more item is loading", 1, true), "the info line should count the item still loading")
+  check((de.list.empty:GetText() or ""):find("^Loading item info %(1 left%)"), "while items load the empty text says loading, not No deals: " .. tostring(de.list.empty:GetText()))
   C_Item.GetItemInfo = realInfo
   PG.fireEvent("GET_ITEM_INFO_RECEIVED", 15210, true); tickSeconds(0.75); checkNoErrors("disenchant item arrived")
   check(hasSword(), "the disenchant list should refresh when the item arrives")
   check(visibleTexts():find("Raider Shortsword", 1, true) and not (dp.info:GetText() or ""):find("loading", 1, true), "the arrived item is not drawn")
+  check(not (de.list.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once nothing is loading")
   click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
 end
 
@@ -2272,6 +2274,20 @@ do
   check(#vd:Specs() > 0 and vd:ListName() == VD.CRAFT_LIST_NAME, "the create button should list the craft deals' materials")
   click(visibleButton("Under the vendor price"), "back to vendor deals"); tickSeconds(0.2)
   check(not vd:Craft() and vd.list.frame:IsShown() and not vd.craftList.frame:IsShown(), "the deals list should come back")
+  do -- items the client has not loaded: the lists say loading, not "No ... deals"
+    local stubbed = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function() return nil end
+    VD.ResetCache(); A.Data.Changed(); tickSeconds(0.3)
+    click(visibleButton("Craft for vendor"), "Craft for vendor (unloaded)"); tickSeconds(0.3)
+    check((vd.craftList.empty:GetText() or ""):find("^Loading item info"), "craft for vendor: the empty text should say loading, got " .. tostring(vd.craftList.empty:GetText()))
+    click(visibleButton("Under the vendor price"), "Under the vendor price (unloaded)"); tickSeconds(0.3)
+    check((vd.list.empty:GetText() or ""):find("^Loading item info"), "vendor deals: the empty text should say loading, got " .. tostring(vd.list.empty:GetText()))
+    C_Item.GetItemInfo = stubbed
+    VD.ResetCache(); A.Data.Changed(); tickSeconds(0.3)
+    click(visibleButton("Craft for vendor"), "Craft for vendor (loaded)"); tickSeconds(0.3)
+    click(visibleButton("Under the vendor price"), "Under the vendor price (loaded)"); tickSeconds(0.3)
+    check(not (vd.list.empty:GetText() or ""):find("Loading", 1, true) and not (vd.craftList.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once items are loaded")
+  end
   C_Item.GetItemInfo = realInfo
   VD.ResetCache(); A.Data.Changed()
   click(visibleButton("Sniper"), "Sniper mode (after vendor)"); tickSeconds(0.2); checkNoErrors("sniper after vendor")
@@ -3064,6 +3080,25 @@ do
     if view.page ~= "settings" then click(view.gear, "cog to Settings"); tickSeconds(0.3) end
   end
 
+  -- the Ledger page's "No gold goal" line links to the goal control in Settings > General
+  do
+    local sset = A.DB.Get().settings
+    local goal0 = sset.goldGoal
+    sset.goldGoal = nil
+    A.UI.OpenPage("ledger"); A.Data.Changed(); tickSeconds(0.3)
+    local lp = view.pages.ledger
+    check(lp and lp.goalLink and lp.goalLink:IsVisible(), "no gold goal: the Ledger page should show a Set gold goal link")
+    check(not visibleTexts():find("/ahl goal", 1, true), "the no-goal hint should not be a slash command")
+    if lp and lp.goalLink then
+      click(lp.goalLink, "gold goal link"); tickSeconds(0.3)
+      check(view.page == "settings" and view.pages.settings.section == "general", "the gold goal link should open Settings > General")
+    end
+    sset.goldGoal = goal0
+    A.UI.OpenPage("ledger"); A.Data.Changed(); tickSeconds(0.3)
+    check(lp and lp.goalLink and not lp.goalLink:IsShown() == (goal0 ~= nil), "the link shows only while there is no goal")
+    if view.page ~= "settings" then click(view.gear, "cog to Settings"); tickSeconds(0.3) end
+  end
+
   -- a value outside the presets (a restore or profile switch brings one) stays shown; a data change refreshes once
   do
     local mode0 = A.Mode.Pro()
@@ -3191,6 +3226,11 @@ do -- the Minimap button module: off hides the only icon live, on shows it again
   check(mm and mm:IsShown(), "minimap button shown by default")
   A.Modules.Set("minimap", false); check(mm and not mm:IsShown(), "module off hides the only icon")
   A.Modules.Set("minimap", true); check(mm and mm:IsShown(), "module on shows it again")
+end
+do -- the tooltip names the AH figure Net, as the Ledger page does
+  mm:GetScript("OnEnter")(mm)
+  local t = tipText(); GameTooltip:Hide()
+  check(t:find("Today net", 1, true) and not t:find("profit", 1, true), "minimap tooltip says Net, not profit: " .. t)
 end
 check(mm and mm:IsShown(), "minimap button missing")
 if mm then click(mm, "minimap button"); check(not win:IsShown(), "minimap click should toggle the window off"); click(mm, "minimap button"); check(win:IsShown(), "minimap click should toggle the window on") end

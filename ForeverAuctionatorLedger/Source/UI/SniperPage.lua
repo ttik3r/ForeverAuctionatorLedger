@@ -90,7 +90,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.helpButton = help
 
   -- Crafts only: the minimum profit per craft (Crafting.MinProfit). Recipes under it leave the list, its shopping
-  -- list, the Plan and Home.
+  -- list, the Plan page.
   local minProfit = S.FitWidth(S.Button(bar, "", 90, BTN_H - 4, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, v in ipairs(A.Crafting.MIN_PROFITS) do
@@ -1017,7 +1017,7 @@ function UI.CreateSniperPage(parent, ctx)
   local function mode() return UI.GoldMode(page) end
 
   -- Choose the tool this page shows, without drawing it: the page's own pick (each view keeps its own) and the saved
-  -- settings.goldTab, the last one chosen. nosave: a view landing on Home by itself keeps the saved one.
+  -- settings.goldTab, the last one chosen. nosave: a view landing on Plan by itself keeps the saved one.
   function page:Pick(m, nosave)
     self.mode = m
     if not nosave then UI.Settings().goldTab = m == "snipe" and "sniper" or m end
