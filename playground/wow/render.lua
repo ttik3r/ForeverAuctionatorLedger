@@ -110,16 +110,17 @@ function PG.textLayout(fs, boxW)
     local last = ln.atoms[#ln.atoms]
     if last then ln.w = ln.w - (last.w - last.tw) end
   end
-  if fs._maxLines and fs._maxLines > 0 and #lines > fs._maxLines then
+  local cut = fs._maxLines and fs._maxLines > 0 and #lines > fs._maxLines
+  if cut then
     for i = #lines, fs._maxLines + 1, -1 do lines[i] = nil end
     local l = lines[#lines]; l.atoms[#l.atoms + 1] = { s = "...", w = PG.measure("...", size), tw = PG.measure("...", size) }
   end
   local maxW = 0
   for _, ln in ipairs(lines) do
-    if boxW and (not fs._wrap or #lines == 1 and false) and ln.w > boxW + 0.01 then truncate(ln, boxW, size) end
+    if boxW and not fs._wrap and ln.w > boxW + 0.01 then truncate(ln, boxW, size); cut = true end
     maxW = math.max(maxW, ln.w)
   end
-  local lay = { lines = lines, w = maxW, h = #lines * lineH, lineH = lineH, size = size }
+  local lay = { lines = lines, w = maxW, h = #lines * lineH, lineH = lineH, size = size, cut = cut }
   fs._layKey, fs._lay = key, lay
   return lay
 end
@@ -193,11 +194,12 @@ local function scr(clip)  -- WoW clip rect -> screen rect
   return { clip[1], PG.SH - (clip[2] + clip[4]), clip[3], clip[4] }
 end
 
-function PG.drawList()
+function PG.drawList(withOwners) -- the layout smoke tests request the source region of each primitive
   local out, n = {}, 0
   local SH = PG.SH
-  local function add(sk, lv, ly, sub, prim)
+  local function add(sk, lv, ly, sub, prim, owner)
     n = n + 1
+    if withOwners then prim.o = owner end
     out[#out + 1] = { sk, lv, ly, sub, n, prim }
   end
 
@@ -228,9 +230,9 @@ function PG.drawList()
       local x0 = x
       for _, at in ipairs(ln.atoms) do
         if at.tex then
-          add(sk, lv, 4, 99, { k = "i", s = at.tex, x = x, y = ycen - at.h / 2, w = at.w, h = at.h, a = ca, clip = scr(clip) })
+          add(sk, lv, 4, 99, { k = "i", s = at.tex, x = x, y = ycen - at.h / 2, w = at.w, h = at.h, a = ca, clip = scr(clip) }, fs)
         elseif at.s ~= "" then
-          add(sk, lv, 4, 99, { k = "t", s = at.s, x = x, y = ycen, c = at.c or hex(col), a = ca, sz = sz, clip = scr(clip) })
+          add(sk, lv, 4, 99, { k = "t", s = at.s, x = x, y = ycen, c = at.c or hex(col), a = ca, sz = sz, clip = scr(clip) }, fs)
         end
         x = x + at.w
       end
@@ -272,7 +274,7 @@ function PG.drawList()
     if prim.k == "g" then prim.add = t._add or nil end
     if t._add or layer == "HIGHLIGHT" and t._add ~= false then prim.add = true end
     if t._rot and t._rot ~= 0 then prim.rot = -t._rot end
-    add(sk, lv, PG.LAYER[layer], t._sub or 0, prim)
+    add(sk, lv, PG.LAYER[layer], t._sub or 0, prim, t)
   end
 
   local function emitLine(f, t, sk, lv, a, clip)
