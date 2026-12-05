@@ -261,7 +261,7 @@ function drawSlateStandIn(p) {
   ctx.fillStyle = pat; ctx.fillRect(p.x, p.y, p.w, p.h);
 }
 // Styles drawn from a real image (texture path -> style in texStyle, wow/render.lua; style -> file here).
-const IMAGES = { goblinomics: 'media/goblinomics.png' };
+const IMAGES = { goblinomics: 'media/goblinomics.png', goblinring: 'media/goblin-ring.png' };
 const images = {};
 function styleImage(style) {
   if (!IMAGES[style]) return null;

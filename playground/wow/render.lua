@@ -149,6 +149,7 @@ local function texStyle(t)
   if fl:find("ui%-background%-rock") or fl:find("ui%-background%-marble") or fl:find("dialogbox%-background") then return "slate" end
   if fl:find("media\\cog", 1, true) then return "cog" end
   if fl:find("media\\goblinomics", 1, true) then return "goblinomics" end
+  if fl:find("media\\goblinring", 1, true) then return "goblinring" end
   if fl:find("tempportraitalphamask", 1, true) then return "disc" end
   if fl:find("inv_misc_coin", 1, true) then return "coin" end
   if fl:find("sortarrow", 1, true) then return "arrow" end
