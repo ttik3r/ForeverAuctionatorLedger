@@ -707,6 +707,7 @@ local function buildSections(add, page)
     b:buttons({
       { label = "New blank profile...", w = 160, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "blank") end },
       { label = "New copy of this profile...", w = 200, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "copy") end },
+      { label = "Run setup again", w = 130, onClick = function() UI.OpenSetup() end },
     })
     page.profileList = b:list({ rowH = 28, rows = 6,
       make = function(row)

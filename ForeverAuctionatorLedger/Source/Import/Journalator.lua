@@ -522,32 +522,24 @@ local function listStores()
   return list
 end
 
--- Entry point for /ahl import journalator and the button.
-function J.Run(done)
-  if J.running then return say("Journalator import is already running.") end
+-- Decodes every store, one per frame: done(stores) or done(nil, why). quiet: no progress lines in chat.
+local function readStores(done, quiet)
   local ok, why = J.Available()
-  if not ok then return say(why) end
+  if not ok then return done(nil, why) end
   local list = listStores()
+  if #list == 0 then return done(nil, "No Journalator history found.") end
   local decode
   for _, s in ipairs(list) do
     if s.encoded then
       decode = decoder()
       if not decode then
-        return say("Journalator's libraries (LibDeflate, LibSerialize) not found. Import needs Journalator loaded.")
+        return done(nil, "Journalator's libraries (LibDeflate, LibSerialize) not found. Import needs Journalator loaded.")
       end
       break
     end
   end
-  if #list == 0 then return say("No Journalator history found.") end
-
-  J.running = true
-  say(string.format("Reading Journalator history (%d archives)...", #list))
-  local stores, failed, i = {}, 0, 0
-  local function finish(stats)
-    J.running = false
-    A.Data.Changed()  -- refreshes the button state
-    if done then done(stats) end
-  end
+  if not quiet then say(string.format("Reading Journalator history (%d archives)...", #list)) end
+  local stores, i = {}, 0
   local function step()
     i = i + 1
     local s = list[i]
@@ -555,23 +547,53 @@ function J.Run(done)
       local okd, data, err = pcall(decode, s.encoded)
       if okd and type(data) == "table" then
         stores[#stores + 1] = { id = s.id, logs = data }
-      else
-        failed = failed + 1
+      elseif not quiet then
         say("Could not read archive " .. s.id .. ": " .. tostring(okd and err or data))
       end
     else
       stores[#stores + 1] = s
     end
     if i < #list then
-      say(string.format("Reading archive %d of %d...", i, #list))
+      if not quiet then say(string.format("Reading archive %d of %d...", i, #list)) end
       defer(step)
     else
-      local okI, err = pcall(J.Import, stores, finish)
-      if not okI then
-        J.running = false
-        say("Journalator import failed: " .. tostring(err))
-      end
+      done(stores)
     end
   end
   defer(step)
+end
+
+-- Entry point for /ahl import journalator, the button and setup. done(stats) afterwards; done(nil) when it did not
+-- run or stopped (the reason is in chat).
+function J.Run(done)
+  local function refuse(why)
+    say(why)
+    if done then done(nil) end
+  end
+  if J.running then return refuse("Journalator import is already running.") end
+  J.running = true
+  readStores(function(stores, why)
+    if not stores then J.running = false; return refuse(why) end
+    local function finish(stats)
+      J.running = false
+      A.Data.Changed()  -- refreshes the button state
+      if done then done(stats) end
+    end
+    local okI, err = pcall(J.Import, stores, finish)
+    if not okI then
+      J.running = false
+      refuse("Journalator import failed: " .. tostring(err))
+    end
+  end)
+end
+
+-- Dry run of J.Run for setup's count: the same reading and J.Map, nothing applied. done(stats) or done(nil, why).
+function J.Preview(done)
+  if J.running then return done(nil, "Journalator import is running.") end
+  readStores(function(stores, why)
+    if not stores then return done(nil, why) end
+    local ok, plan = pcall(J.Map, stores)
+    if not ok then return done(nil, tostring(plan)) end
+    done(plan.stats)
+  end, true)
 end
