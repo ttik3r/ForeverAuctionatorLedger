@@ -375,6 +375,10 @@ local function buildSections(add)
     for _, n in ipairs(ME.DAYS_CHOICES) do mailDays[#mailDays + 1] = { value = n, text = n == 1 and "1 day" or (n .. " days") } end
     b:dropdown("Mail warning: expiring within", mailDays, function() return ME.Days(st()) end,
       function(v) st().mailExpiryDays = v end)
+    b:check("Summary after collecting mail (what sold, came back or was won, and the gold it brought)",
+      function() return A.MailSummary.Enabled(st()) end, function(v) st().mailSummary = v and true or false end)
+    b:button("Reset the summary's position", function() UI.MailToast.ResetPosition() end)
+    b:gap(4)
     b:check("Answer !pc price checks in chat (whispers, party and raid; /ahl pc on | off)",
       function() return A.PriceCheck.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
     b:check("Debug messages in chat (off keeps chat quiet; /ahl log lists the debug log either way)",
