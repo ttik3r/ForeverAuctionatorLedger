@@ -96,6 +96,14 @@ do
   clock = 72; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 1)
   eq(AHLEDGER_DB.postings[g.id], nil, "post error code: the post is dropped")
   Enum = savedEnum
+  -- a SHOW_ERROR 5 s after a post is about something else (a failed buy or cancel); a POST_ERROR still counts
+  clock = 80
+  local h = post(2453, link)
+  NOW = NOW + 5; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR")
+  eq(AHLEDGER_DB.postings[h.id], h, "show error 5 s after a post: the post stays")
+  clock = 81; A.Posting.OnPostError()
+  eq(AHLEDGER_DB.postings[h.id], nil, "post error 5 s after a post: the post is dropped")
+  NOW = NOW - 5
   -- the AH names the auction's item: the auction goes to a post of that item
   fresh()
   C_AuctionHouse = { GetAuctionInfoByID = function(id) return id == 1002 and { itemKey = { itemID = 2452 } } or nil end }
@@ -247,6 +255,34 @@ do
   AHLEDGER_DB.seenMail = { ["prov|Auction successful: X|1:1"] = NOW - 40 * 86400 }
   A.DB.Init(); A.Mail.Scan()
   eq(AHLEDGER_DB.seenMailOld, nil, "expired old keys pruned")
+end
+
+-- AHL-162: a revisit 5-30 min later whose first scans get the cached inbox (old daysLeft) records nothing
+do
+  local mail = { subject = "Auction successful: Silk Cloth (17)", money = 960, daysLeft = 30, wasRead = true, invoice = inv }
+  fresh()
+  inbox = { mail }
+  A.Events.Dispatch("MAIL_SHOW")
+  eq(#AHLEDGER_DB.sales, 1, "revisit: the first visit records")
+  A.Events.Dispatch("MAIL_CLOSED")
+  NOW = NOW + 1200 -- the inbox is not loaded at MAIL_SHOW, then arrives with daysLeft from the first visit
+  inbox = {}; A.Events.Dispatch("MAIL_SHOW")
+  inbox = { mail }; A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  eq(#AHLEDGER_DB.sales, 1, "revisit 20 min later, stale daysLeft: nothing recorded")
+  A.Events.Dispatch("MAIL_CLOSED")
+  NOW = NOW + 600; A.Events.Dispatch("MAIL_SHOW")
+  eq(#AHLEDGER_DB.sales, 1, "revisit 30 min later, stale daysLeft at MAIL_SHOW: nothing recorded")
+  mail.daysLeft = 30 - 1800 / 86400; A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 1, "revisit, fresh daysLeft: nothing recorded")
+  -- an identical sale sent after that visit arrives while the first is still listed: its own row and send time
+  A.Events.Dispatch("MAIL_CLOSED"); NOW = NOW + 2700
+  mail.daysLeft = 30 - 4500 / 86400
+  local newer = { subject = mail.subject, money = 960, daysLeft = 30 - 2500 / 86400, wasRead = true, invoice = inv }
+  inbox = { newer, mail }; A.Events.Dispatch("MAIL_SHOW")
+  eq(#AHLEDGER_DB.sales, 2, "identical sale while the first is listed: recorded")
+  eq(AHLEDGER_DB.sales[2] and AHLEDGER_DB.sales[2].t, NOW - 2500, "identical sale while the first is listed: at its own send time")
+  A.Events.Dispatch("MAIL_CLOSED")
+  NOW = 1800000000
 end
 
 -- Money mismatch flagged

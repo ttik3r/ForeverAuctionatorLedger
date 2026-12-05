@@ -93,6 +93,26 @@ return function(A, eq, fresh, NOW)
   eq(A.DB.Get().purchases[1].price, 700, "won without a market price: price paid")
   inbox = {}
 
+  -- two sold mails of one subject at different prices, both taken before their invoices load: two rows
+  for _, gap in ipairs({ 0, 600 }) do
+    fresh(); install()
+    local a, b = sale("Twin", 100, false), sale("Twin", 300, false)
+    b.daysLeft = 30 - gap / 86400
+    inbox = { a, b }
+    A.Mail.Scan()
+    TakeInboxMoney(1); TakeInboxMoney(2)
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(#A.DB.Get().sales, 2, "same subject, other price, " .. gap .. " s apart: two rows")
+    -- the first shows again, still unreadable, and leaves again: no extra row
+    inbox = { sale("Twin", 100, false) }
+    A.Mail.Scan(); TakeInboxMoney(1)
+    inbox = {}
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(#A.DB.Get().sales, 2, "same subject, " .. gap .. " s apart: a rescan of one adds no row")
+  end
+  inbox = {}
+
   -- MAIL_SHOW on a not yet loaded (empty) inbox must not turn untaken pending mail into rows.
   fresh(); install()
   inbox = { sale("Late", 300, false) }

@@ -6,9 +6,11 @@
 -- to seconds). seenMail["<char>|<content>"] lists the send times of the mails recorded with that content.
 -- In each scan every mail claims one listed time, so identical mails each record once:
 -- * a time within SEND_SLACK seconds of its own send time, or
--- * a time it claimed in an earlier scan of this mailbox visit, when its send time estimate moved by no
---   more than the clock did since (a client that refreshes daysLeft only on an inbox reload).
---   These claims reset on MAIL_SHOW and MAIL_CLOSED, and a complete scan keeps only the claims it made.
+-- * a time it claimed in an earlier scan, when its send time estimate moved by no more than the clock did
+--   since (a client that serves a cached inbox refreshes daysLeft only on an inbox reload), unless another
+--   mail in this scan matches that time within SEND_SLACK.
+--   Claims are kept across mailbox visits (in memory); a complete scan keeps only the claims it made, and
+--   the first scan after MAIL_SHOW, which may see an inbox not loaded yet, only adds to them.
 -- A mail that claims nothing is new: it is recorded and its send time is listed. Times are pruned 31 days
 -- after the send time. seenMailOld holds keys of the old account-wide format
 -- ("<content>|<send hour>:<occurrence>"), still honoured until they age out; a mail found there is
@@ -18,8 +20,9 @@
 -- memory while it is in the inbox. If it leaves the inbox still unread (a mass opener took it), a row is
 -- recorded with provisional = true: a sale from the subject (item, count) and the money in the header
 -- (the amount taken); a purchase, whose mail carries no money, at the market price (Purchase.MarketUnit),
--- also flagged estimated = true, or nothing when no market price is known. If the same mail later shows
--- a readable invoice, Handle updates that row in place instead of adding a second one.
+-- also flagged estimated = true, or nothing when no market price is known. It is recorded once per
+-- character, subject, money and occurrence within SEND_SLACK of its send time. If the same mail later
+-- shows a readable invoice, Handle updates that row in place instead of adding a second one.
 local A = AHLedger
 local M = {}
 A.Mail = M
@@ -27,7 +30,6 @@ A.Mail = M
 local MAIL_LIFETIME_DAYS = 30
 local PRUNE = 31 * 86400
 local SEND_SLACK = 120   -- seconds a send time estimate may differ between two reads of one mail
-local PROV_WINDOW = 3600 -- seconds within which a provisional row of the same subject counts as this mail
 
 local patterns
 local function getPatterns()
@@ -94,11 +96,13 @@ end
 local live = {}
 
 -- How far a listed send time st is from a mail estimated at t now; nil when it cannot be that mail.
-local function distance(st, t, lv, now)
+-- lv: claims of this content from earlier scans; reserved: listed times another mail of this scan matches
+-- within SEND_SLACK, which no claim may take from it.
+local function distance(st, t, lv, reserved, now)
   local d = math.abs(t - st)
   if d <= SEND_SLACK then return d end
   local e = lv and lv[st]
-  if not e then return nil end
+  if not e or (reserved and reserved[st]) then return nil end
   local moved, elapsed = t - e.tl, now - e.at
   if moved < -SEND_SLACK or moved > elapsed + SEND_SLACK then return nil end
   return math.min(math.abs(moved), math.abs(moved - elapsed))
@@ -127,7 +131,7 @@ local function seenBefore(db, base, t, now, scan)
   local best, bd
   for i, st in ipairs(list) do
     if not used[i] then
-      local d = distance(st, t, live[gk], now)
+      local d = distance(st, t, live[gk], scan.reserved and scan.reserved[gk], now)
       if d and (not bd or d < bd) then best, bd = i, d end
     end
   end
@@ -213,15 +217,15 @@ local function findPending(subject, hour, occ)
 end
 
 -- A sold or won mail is gone and its invoice was never read: record it from the subject, once per
--- character and subject within PROV_WINDOW of its send time. A sale takes the money taken; a purchase
--- the market price (estimated), and is not recorded when there is none.
+-- character, subject, money and occurrence within SEND_SLACK of its send time. A sale takes the money
+-- taken; a purchase the market price (estimated), and is not recorded when there is none.
 function M.RecordProvisional(e)
   local db = A.DB.Get()
   local t = math.floor(sendTimeOf(e.daysLeft, e.now))
-  local gk = "prov|" .. A.Util.Char() .. "|" .. e.subject
+  local gk = "prov|" .. A.Util.Char() .. "|" .. e.subject .. "|" .. tostring(e.money or "") .. ":" .. tostring(e.occ or 1)
   local list = db.seenMail[gk] or {}
   for _, st in ipairs(list) do
-    if math.abs(t - st) <= PROV_WINDOW then return false end
+    if math.abs(t - st) <= SEND_SLACK then return false end
   end
   local qty, unit, itemID = e.count or 1, nil, nil
   if e.kind == "won" then
@@ -305,13 +309,30 @@ function M.Scan(opts)
   if not A.DB.ready then return end
   local okN, n = pcall(GetInboxNumItems)
   if not okN or not n then return end
-  local scan, pcounts = {}, {}
+  local scan, pcounts, mails = { reserved = {} }, {}, {}
   scanSeq = scanSeq + 1
   indexKey = {}
+  local db, now = A.DB.Get(), time()
   for i = 1, n do
     local ok, m = pcall(readMail, i)
     if not (ok and m) then scan.incomplete = true end
-    if ok and m then
+    mails[i] = ok and m or false
+    -- listed send times a mail of this scan matches within SEND_SLACK are its own
+    local okC, ev = false, nil
+    if mails[i] then okC, ev = pcall(M.Classify, m) end
+    if okC and type(ev) == "table" then
+      local gk, t = A.Util.Char() .. "|" .. baseKey(m, ev), math.floor(sendTimeOf(m.daysLeft, now))
+      for _, st in ipairs(db.seenMail[gk] or {}) do
+        if math.abs(t - st) <= SEND_SLACK then
+          scan.reserved[gk] = scan.reserved[gk] or {}
+          scan.reserved[gk][st] = true
+        end
+      end
+    end
+  end
+  for i = 1, n do
+    local m = mails[i]
+    if m then
       local subjKind, subjName, subjCount = M.ParseSubject(m.subject)
       local pk
       if subjKind == "sold" or subjKind == "won" then
@@ -333,9 +354,11 @@ function M.Scan(opts)
       pcall(M.Handle, m, scan)
     end
   end
-  settle(scanSeq, not (type(opts) == "table" and opts.open))
-  -- A complete scan saw every listed mail: claims it did not renew belong to mail that left.
-  if scan.incomplete then
+  local open = type(opts) == "table" and opts.open
+  settle(scanSeq, not open)
+  -- A complete scan saw every listed mail: claims it did not renew belong to mail that left. The first
+  -- scan of a visit may see an inbox not loaded yet, so it only adds.
+  if scan.incomplete or open then
     for gk, claims in pairs(scan.live or {}) do
       live[gk] = live[gk] or {}
       for st, c in pairs(claims) do live[gk][st] = c end
@@ -349,10 +372,9 @@ function M.Scan(opts)
 end
 
 A.Events.Register("MAIL_INBOX_UPDATE", function() M.Scan() end)
--- Read headers and invoices as soon as the mailbox opens, before any opener acts. A visit starts and
--- ends with a fresh inbox read, so claims from an earlier visit never carry over.
-A.Events.Register("MAIL_SHOW", function() live = {}; M.Scan({ open = true }) end)
-A.Events.Register("MAIL_CLOSED", function() live = {} end)
+-- Read headers and invoices as soon as the mailbox opens, before any opener acts. Claims carry over
+-- from earlier visits: the client may serve the cached inbox (old daysLeft) to this first scan.
+A.Events.Register("MAIL_SHOW", function() M.Scan({ open = true }) end)
 
 -- Mass openers (Postal, TSM and friends) take many mails in one burst, and a mail can leave
 -- the inbox before our MAIL_INBOX_UPDATE scan sees it. Our hooks run after the Blizzard call
