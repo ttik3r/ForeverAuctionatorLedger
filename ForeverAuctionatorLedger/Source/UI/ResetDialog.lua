@@ -1,6 +1,7 @@
 -- The Danger block's two resets (Settings > Data & backups): a skinned dialog that lists what the reset clears and
--- what it keeps (A.Settings.ResetLines, the same tables the reset reads), then a toast over the window that offers
--- Restore from the safety copy the reset took (A.Settings.ResetNow, A.DB.Restore).
+-- what it keeps (A.Settings.ResetLines, the same tables the reset reads), then a toast over the window, shown once,
+-- that offers Restore for the settings the reset kept (A.Settings.ResetNow, UI.RestoreReset). The Danger block's own
+-- "Restore settings from before the reset" button is the lasting way back.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -25,6 +26,16 @@ local function wrapped(parent, font, color, w)
   return fs
 end
 
+-- ## Restore
+
+-- Put the settings from before the last reset back; setup closes when its flag came back. Returns ok and what to say.
+function UI.RestoreReset()
+  local ok, why = SE.UndoReset()
+  if ok and A.DB.Get().settings.setupDone then UI.CloseSetup() end
+  if UI.RefreshSettings then UI.RefreshSettings() end
+  return ok, ok and "Settings restored from before the reset." or why
+end
+
 -- ## Toast
 
 local function buildToast()
@@ -47,41 +58,31 @@ local function buildToast()
     self:SetSize(math.ceil(self.text:GetStringWidth()) + buttons + 14 + 14 + 10, math.max(40, self.text:GetStringHeight() + 18))
   end
 
-  function t:Say(text, entry)
-    self.entry = entry
+  function t:Say(text, canRestore)
     self.text:SetText(text)
-    self.restore:SetShown(entry ~= nil)
+    self.restore:SetShown(canRestore and true or false)
     self:Layout()
     self:Show()
   end
 
-  -- Only the copy this reset took: a later import, erase or reset replaced the slot, so the toast no longer restores.
   function t:Restore()
-    local bak = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
-    if not self.entry or bak.safety ~= self.entry then
-      self:Say("The safety copy has changed since. Restore it from Data & backups > Backups.")
-    elseif A.DB.Restore("safety") then
-      if A.DB.Get().settings.setupDone then UI.CloseSetup() end
-      self:Say("Restored from the safety copy.")
-    else
-      self:Say("That copy holds no records. Nothing was restored.")
-    end
+    local _, msg = UI.RestoreReset()
+    self:Say(msg)
   end
 
   t:ClearAllPoints()
   t:SetPoint("BOTTOM", win, "BOTTOM", 0, 64)
+  win:HookScript("OnHide", function() t:Hide() end) -- shown once: closing the window ends it
   S.OnTextSize(function() if t:IsShown() then t:Layout() end end)
   t:Hide()
   toast = t
   return t
 end
 
--- copied: the reset took a safety copy (DB.Safety), which the toast's Restore brings back.
-function UI.ShowResetToast(everything, copied)
+-- Shown once, after the reset; Settings > Data & backups > Danger keeps the way back.
+function UI.ShowResetToast(everything)
   local t = toast or buildToast()
-  local what = everything and "Settings and everything you made reset." or "Settings reset."
-  if copied then t:Say(what .. " Safety copy taken.", AHLEDGER_BAK.safety)
-  else t:Say(what) end
+  t:Say((everything and "Settings and everything you made reset." or "Settings reset.") .. " Your earlier settings are kept.", true)
 end
 
 -- ## Dialog
@@ -117,7 +118,8 @@ local function build()
   function d:Accept()
     local everything = self.everything
     self:Hide()
-    UI.ShowResetToast(everything, SE.ResetNow(everything))
+    SE.ResetNow(everything)
+    UI.ShowResetToast(everything)
   end
 
   S.OnTextSize(function() if d:IsShown() then d:Layout() end end)
@@ -131,11 +133,9 @@ function UI.ShowReset(everything)
   d.everything = everything and true or false
   if toast then toast:Hide() end
   local lines = SE.ResetLines(d.everything)
-  local copy = A.DB.Counts(A.DB.Get()).total > 0 and "A safety copy is taken first."
-    or "There are no records yet, so no safety copy is taken and this cannot be undone."
   d:SetTitle(everything and "Reset everything you made?" or "Reset settings?")
-  d.intro:SetText(string.format("%s of the profile %s go back to their defaults. %s",
-    everything and "The settings and the things you made" or "The settings", A.Profiles.Active(), copy))
+  d.intro:SetText(string.format("%s of the profile %s go back to their defaults. Your current settings are kept so you can restore them; records are not touched.",
+    everything and "The settings and the things you made" or "The settings", A.Profiles.Active()))
   local clear = bullets(lines.clear)
   if #lines.made > 0 then
     clear = clear .. "\n\n" .. S.Color("Also cleared, because you made them:", "orange") .. "\n" .. bullets(lines.made)

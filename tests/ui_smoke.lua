@@ -2726,7 +2726,10 @@ do
   local dtext = dlg and (dlg.clear:GetText() .. "\n" .. dlg.keep:GetText()) or ""
   for _, l in ipairs(lines.clear) do check(dlg and dlg.clear:GetText():find(l, 1, true), "the dialog does not list as cleared: " .. l) end
   for _, l in ipairs(lines.keep) do check(dlg and dlg.keep:GetText():find(l, 1, true), "the dialog does not list as kept: " .. l) end
-  check(dtext:find("Watch groups", 1, true) and dlg.intro:GetText():find("safety copy is taken first", 1, true), "the dialog names what it keeps and the safety copy")
+  check(dtext:find("Watch groups", 1, true) and dlg.intro:GetText():find("kept so you can restore them", 1, true), "the dialog names what it keeps and that your settings are kept")
+  check(dlg.keep:GetText():find("Price history and archive limits", 1, true), "the dialog should list the shared data settings as kept")
+  check(not visibleButton("Restore settings from before the reset"), "the Danger restore button shows before any reset")
+  local safetyBefore = AHLEDGER_BAK and AHLEDGER_BAK.safety
   click(visibleButton("Reset settings"), "dialog Reset settings")
   tickSeconds(0.3); checkNoErrors("reset settings")
   check(not dlg:IsShown(), "the dialog closes on reset")
@@ -2738,18 +2741,21 @@ do
   check(view.page == "settings" and sset.settingsSection == "data" and sset.setupDone == true, "Reset settings should keep the page, section and setup done")
   check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset settings did not re-apply scale and text size")
   check(#A.DB.Get().sales == nsales, "Reset settings erased records")
-  check(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason == "before reset settings", "Reset settings took no safety copy")
+  check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "a reset must leave the safety slot alone")
   local toast = _G.AHLedgerResetToast
-  check(toast and toast:IsShown() and toast.restore:IsShown() and toast.text:GetText():find("Safety copy taken", 1, true), "the toast should offer Restore")
-  click(toast and toast.restore, "toast Restore")
-  tickSeconds(0.3); checkNoErrors("toast restore")
-  sset = A.DB.Get().settings -- a restore replaces the saved tables
+  check(toast and toast:IsShown() and toast.restore:IsShown() and toast.text:GetText():find("earlier settings are kept", 1, true), "the toast should offer Restore")
+  -- the toast shows once: reopening the window does not bring it back; the Danger block keeps the way back
+  win:Hide(); tickSeconds(0.1); win:Show(); tickSeconds(0.2)
+  check(not toast:IsShown(), "the toast came back when the window reopened")
+  A.UI.OpenSettings("data"); tickSeconds(0.2)
+  check(visibleButton("Restore settings from before the reset"), "the Danger block lacks the restore button while a copy is kept")
+  clickReveal(sp, "Restore settings from before the reset")
+  tickSeconds(0.3); checkNoErrors("danger restore")
   check(sset.scale == 1.1 and sset.textSize == "small" and sset.defaultTab == "stats" and sset.modules and sset.modules.stats == false, "Restore did not bring the settings back")
   check(win:GetScale() == scaled and select(2, A.UI.Skin.Fonts.base:GetFont()) ~= baseSize, "Restore did not apply the scale and text size live")
   check(#A.DB.Get().sales == nsales, "Restore changed the records")
-  check(toast:IsShown() and not toast.restore:IsShown() and toast.text:GetText():find("Restored", 1, true), "the toast should say it restored")
-  click(toast.ok, "toast OK")
-  check(not toast:IsShown(), "OK closes the toast")
+  check(A.Settings.UndoInfo() == nil and not visibleButton("Restore settings from before the reset"), "the restore button should go once used")
+  check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "a restore must leave the safety slot alone")
   A.UI.OpenSettings("data"); tickSeconds(0.2)
   clickReveal(sp, "Reset everything I made...")
   tickSeconds(0.2); checkNoErrors("reset everything dialog")
@@ -2760,7 +2766,7 @@ do
   check(sset.scale == nil and not (sset.ignoredChars and next(sset.ignoredChars)) and sset.goldGoal == nil, "Reset everything left settings or what you made")
   check(not A.Mode.Pro() and view.gob:GetChecked() == false, "Reset everything should go back to Ledger mode and clear the nav switch")
   check(sset.setupDone == nil and view.page == "setup" and sset.settingsSection == "data", "Reset everything should open setup and keep the Settings section")
-  check(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason == "before reset everything", "Reset everything took no safety copy")
+  check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "Reset everything must leave the safety slot alone")
   check(toast:IsShown() and toast.restore:IsShown() and toast:GetFrameStrata() == "DIALOG", "the toast offers Restore above setup after Reset everything")
   local ncandles2 = 0
   for _ in pairs(A.DB.Get().candles) do ncandles2 = ncandles2 + 1 end
@@ -2769,7 +2775,7 @@ do
   click(toast.restore, "toast Restore after Reset everything"); tickSeconds(0.3); checkNoErrors("restore after reset everything")
   sset = A.DB.Get().settings
   check(sset.setupDone == true and A.Mode.Pro() and sset.goldGoal == 1234567, "Restore after Reset everything did not bring setup done, the mode and the goal back")
-  check(view.page == "settings" and sset.settingsSection == "data" and toast:IsShown() and toast.text:GetText():find("Restored", 1, true),
+  check(view.page == "settings" and sset.settingsSection == "data" and toast:IsShown() and toast.text:GetText():find("Settings restored", 1, true),
     "Restore after Reset everything should leave setup for Settings and say so")
   click(toast.ok, "toast OK")
   A.Mode.Set(false); tickSeconds(0.2)

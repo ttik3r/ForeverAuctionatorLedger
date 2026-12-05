@@ -102,6 +102,13 @@ local function reapply()
   A.Data.Changed()
 end
 
+-- Put src (a settings table, copied) into the active settings, as a switch does, without touching the profile
+-- list (Settings.UndoReset).
+function P.Refill(src)
+  fill(db().settings, stripped(src))
+  reapply()
+end
+
 function P.Switch(name)
   local target = type(name) == "string" and find(name:match("^%s*(.-)%s*$"))
   if not target then return nil, "No profile named " .. tostring(name) .. "." end
