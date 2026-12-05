@@ -200,10 +200,15 @@ local function isRecipe(spellID)
   return TS and TS.GetRecipeInfo and type(safe(TS.GetRecipeInfo, spellID)) == "table" or false
 end
 
+-- The craft record carries what its reagents cost at that moment (Crafts.CostAtCraft), so its profit never moves
+-- with later prices.
 local function addCraft(spellID, out, reagents)
   local d = db()
   local rec = A.Crafts.Record(U.Char(), spellID, out, reagents, time())
-  if d and rec then A.Crafts.Add(d, rec); A.Data.Changed() end
+  if d and rec then
+    rec.cost = A.Crafts.CostAtCraft(rec.reagents, d)
+    A.Crafts.Add(d, rec); A.Data.Changed()
+  end
   return rec
 end
 
