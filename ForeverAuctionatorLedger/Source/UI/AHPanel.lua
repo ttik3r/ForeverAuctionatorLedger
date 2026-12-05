@@ -28,7 +28,7 @@ local C = S.C
 local Q, U = A.Query, A.Util
 
 local PANEL_W, GAP = 250, 0
-local MAX_ROWS, ROW_H = 30, 30
+local MAX_ROWS, ROW_H = 30, 34
 local BTN_H = 22
 local LIST_NAME = "Ledger" -- shopping list of the Recent and Undercut rows shift-clicked
 
@@ -332,7 +332,7 @@ local function build()
     r.icon = S.Icon(r, 24)
     r.icon:SetPoint("LEFT", r, "LEFT", 6, 0)
     r.ago = fs(r, "GameFontDisableSmall", "RIGHT")
-    r.ago:SetPoint("TOPRIGHT", r, "TOPRIGHT", -6, -4)
+    r.ago:SetPoint("TOPRIGHT", r, "TOPRIGHT", -6, -3)
     r.ago:SetWordWrap(false) -- as wide as its text on one line: "36m ago" never wraps onto the amount below
     r.name = fs(r, "GameFontHighlightSmall", "LEFT")
     r.name:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 6, -1)
@@ -442,8 +442,9 @@ local function render(f)
     f.listBtn:SetEnabled(#f.events > 0 and A.History.CanCreateShoppingList())
   end
   local now = time()
-  -- two-line rows: the theme may compact them (Skin.RowH) but not below two lines of small text
-  local h = math.max(S.RowH(ROW_H), 26)
+  -- two-line rows: the theme may compact them (Skin.RowH) but not below two lines of small text plus the
+  -- coin icons on the amount line, which stand taller than the text
+  local h = math.max(S.RowH(ROW_H), 30)
   if h ~= f.rowH then
     f.rowH = h
     for i, r in ipairs(f.rows) do
@@ -566,7 +567,7 @@ local function undercutEvents(db, now, char)
   for i, r in ipairs(A.PanelHints.Undercuts(db, char or U.Char(), now, homePrice)) do
     local e = { itemID = r.itemID, link = r.link, qty = r.qty }
 
-    e.agoText = r.left and (r.left >= 3600 and (math.floor(r.left / 3600) .. "h") or (math.max(1, math.floor(r.left / 60)) .. "m")) or "?"
+    e.agoText = r.left and ((r.left >= 3600 and (math.floor(r.left / 3600) .. "h") or (math.max(1, math.floor(r.left / 60)) .. "m")) .. " left") or "?"
     if r.soon then e.agoText = "|cffff8040" .. e.agoText .. "|r" end
     if r.status == "undercut" then
       e.kindText = RED .. "Undercut|r" .. ((r.qty or 1) > 1 and (GREY .. " x" .. r.qty .. "|r") or "")
