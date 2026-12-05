@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Mail toast, round 2: a line that opens into the card</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="mail.css">
+<link rel="stylesheet" href="v2.css">
+</head>
+<body>
+<div class="top">
+  <a class="back" href="./">&larr; round 1</a>
+  <h1>Mail toast, round 2: a line that opens into the card</h1>
+  <div class="tools">
+    <label>Inbox <select id="scn"></select></label>
+    <label>Numbers <select id="nums">
+      <option value="coins">Coin icons (recommended)</option>
+      <option value="short">Coin icons, 249.4k above 10,000g</option>
+      <option value="letters">Round 1 (g letter)</option>
+    </select></label>
+    <button type="button" class="go" id="all">Open All everywhere</button>
+    <button type="button" id="reset">Reset</button>
+    <button type="button" id="home">Reset position</button>
+  </div>
+</div>
+<div class="intro">
+  <p>D's line, and a click opens it into B's card. <b>Each count shows once:</b> closed, the line carries the counts; open, they move into the rows, and expired and cancelled get rows of their own so "6 back / 6 expired" can't happen. A single money row leaves its amount to the total at the top.</p>
+  <p><b>Numbers</b> are drawn the way the rest of the addon draws money: the client's coin icons, lining figures, the skin's number colour. <b>Drag it</b> anywhere and it stays there. The spot is one saved setting, so all three skins move together and it's still there after a reload. A dashed box marks the default spot while you drag. Open, it stays until you close it; closed, it fades after 8 s (hover pauses).</p>
+</div>
+<div class="grid" id="grid"></div>
+<script src="mail.js"></script>
+<script src="v2.js"></script>
+<script>
+const SKINS = [
+  { skin: 'stone', name: 'Stone', note: 'default skin' },
+  { skin: 'classic', name: 'Classic', note: 'marble, gold label, white numbers' },
+  { skin: 'terminal', name: 'Terminal', note: 'flat, cyan accent' },
+];
+const grid = document.getElementById('grid'), scn = document.getElementById('scn'), nums = document.getElementById('nums');
+scn.innerHTML = Object.entries(SCENARIOS).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('');
+function build() {
+  numStyle = nums.value;
+  grid.textContent = '';
+  mounts.length = 0;
+  for (const s of SKINS) {
+    const c = document.createElement('section');
+    c.className = 'card';
+    c.innerHTML = `<h2>${s.name}<span class="sk">${s.note}</span></h2><div class="scene"></div>
+      <p class="how">${s.skin === 'stone' ? '<b>How:</b> one frame, SetMovable + RegisterForDrag("LeftButton"), SetClampedToScreen. A click without a drag opens or closes it. On drag stop its TOP offset from UIParent TOP is saved in AHLEDGER_DB (settings.mailToastPos) and used on every show; Reset position in Settings clears it. Money via the addon\'s Money() (GetCoinTextureString), so it matches every other gold amount.' : ''}</p>`;
+    grid.appendChild(c);
+    mounts.push(mountLineCard(c, s.skin, scn.value));
+  }
+}
+scn.onchange = nums.onchange = build;
+document.getElementById('reset').onclick = build;
+document.getElementById('all').onclick = () => mounts.forEach(m => m.openAll());
+document.getElementById('home').onclick = () => savePos({ dx: 0, dy: 0 });
+build();
+</script>
+</body>
+</html>
