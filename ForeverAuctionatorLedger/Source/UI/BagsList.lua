@@ -21,7 +21,7 @@ local UI = A.UI
 local S = UI.Skin
 local U = A.Util
 
-local ROW_H, TOP, BOTTOM, MAX_ROWS = 20, 2, 30, 40
+local ROW_H, TOP, BOTTOM, MAX_ROWS = 22, 2, 30, 40
 local INDENT = 10 -- sub-headers and the items under them sit this far in from the group header
 local GREEN, RED, GREY = "|cff40ff40", "|cffff4040", "|cff9d9d9d"
 local SKIP_LABEL = { soulbound = "soulbound", quest = "quest", openable = "openable" }
