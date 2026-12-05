@@ -1198,7 +1198,7 @@ function UI.CreateSniperPage(parent, ctx)
         lines[#lines + 1] = { c.itemName, c.cost, c.sell, c.profit, c.margin and string.format("%.1f", c.margin * 100) or "",
           c.canCraft, c.saleRate and string.format("%.1f", c.saleRate * 100) or "", c.perDay and string.format("%.2f", c.perDay) or "" }
       end
-      return Q.CSV({ "Product", "Materials", "Sells for", "Profit", "Margin %", "Can make", "Sale rate %", "Per day" }, lines)
+      return Q.CSV({ "Product", "Materials", "Sells for (after cut)", "Profit", "Margin %", "Can make", "Sale rate %", "Per day" }, lines)
     end
   end
 
