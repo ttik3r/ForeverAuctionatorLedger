@@ -72,6 +72,22 @@ return function(A, eq, fresh, NOW)
   }, cctx)) do known[a.itemID] = true end
   eq(known[403], nil, "a recipe the character does not know: left out"); eq(known[406], true, "a known recipe stays")
   cctx.knows = nil
+  -- Targets: an item with a row is crafted only up to its shortage (units per craft from the recipe)
+  local roomOf = { [403] = 3, [406] = 0, [407] = 10 }
+  cctx.room = function(id) return roomOf[id] end
+  local toTarget = {}
+  for _, a in ipairs(P.FromCrafts({
+    { recipeID = 3, itemID = 403, itemName = "Winner", cost = 100, profit = 60, canCraft = 9, recipe = { q = 2 } },
+    { recipeID = 6, itemID = 406, itemName = "Stocked", cost = 100, profit = 60, canCraft = 9 },
+    { recipeID = 7, itemID = 407, itemName = "Deep", cost = 100, profit = 60, canCraft = 0 },
+    { recipeID = 8, itemID = 408, itemName = "Free", cost = 100, profit = 60, canCraft = 0 },
+  }, cctx)) do toTarget[a.itemID] = a end
+  eq(toTarget[403] and toTarget[403].qty, 2, "3 short at 2 a craft: 2 crafts")
+  eq(toTarget[403].why:find("3 short of your target", 1, true) ~= nil, true, "why names the shortage")
+  eq(toTarget[406], nil, "stocked target: no craft")
+  eq(toTarget[407] and toTarget[407].qty, 4, "short more than a batch: the batch")
+  eq(toTarget[408] and toTarget[408].qty, 4, "no target: the batch")
+  cctx.room = nil
 
   -- ## Buy to disenchant (Disenchant deals within the Enchanting skill)
   local DD = A.DEDeals

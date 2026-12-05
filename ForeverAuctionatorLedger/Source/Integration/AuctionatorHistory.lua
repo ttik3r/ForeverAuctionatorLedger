@@ -611,3 +611,26 @@ function H.AddToShoppingList(listName, spec)
   if not okC then return nil, tostring(err) end
   return #strings
 end
+
+-- Deletes the named shopping list when it exists (its name is among Auctionator's list names, or, without that
+-- API, reading it works). opts.background: a deletion the player did not ask for, never made while the Auction
+-- House is open (its Shopping tab may show the list). Returns true (deleted), false (no such list), or nil and a
+-- reason (cannot tell, cannot delete, or H.WAIT_AH).
+function H.DeleteShoppingList(listName, opts)
+  local exists = listExists(listName)
+  if exists == nil then
+    local ok, items = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
+    if ok and type(items) == "table" then exists = true
+    elseif not ok and missingListError(items) then exists = false
+    else return nil, "Auctionator could not tell whether \"" .. listName .. "\" exists" end
+  end
+  if not exists then return false end
+  if type(opts) == "table" and opts.background and ahOpen() then return nil, H.WAIT_AH end
+  local ok, err = pcall(function()
+    local fn = Auctionator.API.v1.DeleteShoppingList
+    if type(fn) ~= "function" then error("Auctionator cannot delete shopping lists") end
+    fn(CALLER, listName)
+  end)
+  if not ok then return nil, tostring(err) end
+  return true
+end

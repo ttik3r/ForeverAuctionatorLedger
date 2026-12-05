@@ -131,7 +131,7 @@ return function(A, eq, fresh, NOW)
 
   -- ## Save v4: the setup flag, and the data paths keep the profiles
   fresh()
-  eq(AHLEDGER_DB.version, 4, "fresh save is v4")
+  eq(AHLEDGER_DB.version, DB.VERSION, "fresh save is the current version")
   eq(AHLEDGER_DB.settings.setupDone, nil, "fresh save: setup not done")
 
   fresh()
