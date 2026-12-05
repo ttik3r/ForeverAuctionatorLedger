@@ -122,6 +122,7 @@ function DB.MigrateSettings(s)
   if not RANGE_OK[r] then r = RANGE_OK[s.marketRange] and s.marketRange or nil end
   s.range, s.marketRange = r, nil
   if s.defaultTab == "items" then s.statsSection = "items" end -- Items became Stats > By item
+  if s.statsSection == "perday" then s.statsSection = nil end -- Items per day was cut
   local tab = PAGE_MAP[s.defaultTab] or s.defaultTab
   local valid = false
   for _, k in ipairs(DB.PAGE_KEYS) do if k == tab then valid = true end end

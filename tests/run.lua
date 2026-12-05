@@ -1000,8 +1000,10 @@ do
   eq(flat.upper[3], 5, "bb flat has no width"); eq(flat.lower[3], 5, "bb flat lower")
   local st = {}
   local c = I.Config(st)
-  eq(c.ref, true, "ind ref on by default"); eq(c.bb, false, "ind bb off by default"); eq(st.marketInd, c, "ind config stored")
+  eq(c.ref, false, "ind ref off by default"); eq(c.bb, false, "ind bb off by default"); eq(st.marketInd, c, "ind config stored")
   st.marketInd.bb = "junk"
+  local kept = { marketInd = { ref = true, sma = true } }
+  eq(I.Config(kept).ref, true, "a stored indicator choice is kept"); eq(I.Config(kept).sma, true, "a stored sma choice is kept")
   eq(I.Config(st).bb, false, "ind bad value reset")
 end
 
@@ -2111,21 +2113,21 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(st.empty, false, "stats not empty")
 
   -- section list, headlines, waterfall
-  eq(#A.Stats.SECTIONS, 22, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
+  eq(#A.Stats.SECTIONS, 21, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
   for _, old in ipairs({ "weekday", "hour", "besttimes" }) do eq(A.Stats.SectionKey(old), "timing", "old stats key " .. old .. " opens timing") end
   do
     local order, headers = {}, {}
     for _, e in ipairs(A.Stats.ListEntries()) do
       if e.header then headers[#headers + 1] = e.header; order[#order + 1] = "#" .. e.header else order[#order + 1] = e.section.key end
     end
-    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,results,listings,tts,durations,timing,#Items,items,perday,flips,capital,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
+    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,results,listings,tts,durations,timing,#Items,items,flips,capital,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
     eq(table.concat(headers, ","), "Money,Selling,Items,More", "stats group headers")
   end
   eq(A.Stats.SectionKey("flips", false), "overview", "Ledger mode refuses the Flips section"); eq(A.Stats.SectionKey("flips", true), "flips", "Goblinomics keeps Flips")
   do
     local n = 0
     for _, e in ipairs(A.Stats.ListEntries(false)) do if e.section then n = n + 1; eq(e.section.pro, nil, "no trading section in Ledger mode: " .. e.section.key) end end
-    eq(n, 17, "Ledger mode lists 17 stats sections")
+    eq(n, 16, "Ledger mode lists 16 stats sections")
   end
   eq(A.Stats.SectionKey("nope"), "overview", "unknown stats section becomes overview"); eq(A.Stats.SectionKey(nil), "overview", "no stats section is overview")
   local function head(k, x) local t, c = A.Stats.Headline(k, x or st); return t, c end
