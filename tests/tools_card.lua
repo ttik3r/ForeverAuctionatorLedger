@@ -48,7 +48,9 @@ return function(A, eq, fresh, NOW)
   eq(m.sniper.text, "2 buys from the last scan", "sniper counts the buys within budget"); eq(m.sniper.value, 42000, "sniper value is the best profit")
   eq(m.crafts.text, "Big Potion", "crafts names the most profitable craft"); eq(m.crafts.value, 11000, "crafts value is the profit each")
   eq(m.de.text, "1 bag item worth more as dust", "disenchant counts bag items"); eq(m.de.value, 600, "disenchant value is the gain over the next way")
-  eq(m.vendor.value, 3 * 200 + 50, "vendor value sums the gain"); eq(m.vendor.target.tool, "vendor", "vendor opens Vendor")
+  eq(m.vendor.value, 3 * 200 + 50, "vendor value sums the gain")
+  eq(m.vendor.target.page, "bags", "vendor opens Bags"); eq(m.vendor.target.arg, "vendor", "vendor shows the vendor column")
+  eq(m.de.target.page, "bags", "disenchant opens Bags"); eq(m.de.target.arg, "de", "disenchant shows the disenchant column")
   eq(m.bags.value, 410000, "bags value is the best-way total"); eq(m.bags.target.page, "bags", "bags opens Bags")
   eq(m.market.text, "2 watched items moved over 10%", "market counts watched items that moved over 10%")
   eq(m.market.value, "Item9 +50.0%", "market names the biggest mover"); eq(m.market.target.arg, "9", "market opens that item")
@@ -85,7 +87,10 @@ return function(A, eq, fresh, NOW)
   local todo = TC.Lines(db, NOW, ctxFor({ key = 5, verdict = ahVerdict }))[1]
   eq(todo.key, "todo", "To do comes first")
   eq(todo.text, "collect 2 mails (first expires in 1d) \194\183 relist 1 \194\183 post 2", "mails inside the alert days, relists, posts")
-  eq(todo.value, 5000, "To do value is the mail gold"); eq(todo.target.page, "bags", "To do opens Bags")
+  eq(todo.value, 5000, "To do value is the mail gold"); eq(todo.target.page, "bags", "To do with relists and posts opens Bags")
+  todo = TC.Lines(db, NOW, ctxFor({ key = 60, verdict = function() return { best = "none" } end, bags = function() return nil end }))[1]
+  eq(todo and todo.text, "collect 2 mails (first expires in 1d)", "mail alone")
+  eq(todo and todo.target, nil, "collecting mail opens no page: no page lists the mail")
   todo = TC.Lines(db, NOW, ctxFor({ key = 6, verdict = function() return { best = "vendor" } end }))[1]
   eq(todo.text, "collect 2 mails (first expires in 1d) \194\183 post 2", "a relist the AH is not best for is left out")
   db.settings.mailExpiryDays = 10

@@ -134,6 +134,7 @@ function UI.CreateLedgerPage(parent, ctx)
   page.cardRows = cardRows
   local function openLine(line)
     local t = line.target
+    if not t then return end
     if t.tool then ctx.Trade(t.tool) else ctx.Go(t.page, t.arg) end
   end
   local function cardRow(i)
@@ -171,6 +172,11 @@ function UI.CreateLedgerPage(parent, ctx)
       r.label:SetText(line.label)
       r.text:SetText(line.text)
       r.value:SetText(cardValue(line))
+      local live = line.target ~= nil -- a line with no page is plain text: no highlight, no ">", no clicks
+      r:SetEnabled(live)
+      r:EnableMouse(live)
+      r.go:SetShown(live)
+      r:GetHighlightTexture():SetAlpha(live and 1 or 0)
       r:Show()
     end
     for i = #cardLines + 1, #cardRows do cardRows[i]:Hide() end
