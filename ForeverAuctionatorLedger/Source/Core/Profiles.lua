@@ -1,0 +1,125 @@
+-- Profiles: named sets of settings, one active for the whole account. Records, prices and the snipe list are
+-- shared. The active profile is AHLEDGER_DB.settings itself, so every settings reader is unchanged; the others
+-- wait in db.profiles[name], and db.profile names the active one (nil reads as Default). This file is the only
+-- writer of db.profile and db.profiles. A switch refills the settings table in place (code holds it between
+-- calls), keeping the Settings page's own memory (A.Settings.KEEP), then re-applies the UI as Reset does.
+local A = AHLedger
+local P = {}
+A.Profiles = P
+
+P.DEFAULT = "Default"
+P.MAX_NAME = 24
+
+local function db() return A.DB.Get() end
+
+local function deepCopy(v)
+  if type(v) ~= "table" then return v end
+  local t = {}
+  for k, x in pairs(v) do t[k] = deepCopy(x) end
+  return t
+end
+
+-- Copy of a settings table without the page memory.
+local function stripped(s)
+  local t = {}
+  for k, v in pairs(s) do if not A.Settings.KEEP[k] then t[k] = deepCopy(v) end end
+  return t
+end
+
+local function stored()
+  local d = db()
+  if type(d.profiles) ~= "table" then d.profiles = {} end
+  return d.profiles
+end
+
+function P.Active()
+  local name = db().profile
+  return type(name) == "string" and name ~= "" and name or P.DEFAULT
+end
+
+-- Names: the active one first, then the others in alphabetical order (case ignored).
+function P.List()
+  local rest = {}
+  for name in pairs(stored()) do rest[#rest + 1] = name end
+  table.sort(rest, function(a, b) return a:lower() < b:lower() end)
+  table.insert(rest, 1, P.Active())
+  return rest
+end
+
+-- The stored name that matches name, case ignored (nil when none does).
+local function find(name)
+  local lower = name:lower()
+  for _, n in ipairs(P.List()) do if n:lower() == lower then return n end end
+end
+
+-- A trimmed, valid name that no other profile has (self: the profile being renamed may keep its own name).
+local function checkName(name, self)
+  name = type(name) == "string" and name:match("^%s*(.-)%s*$") or ""
+  if name == "" then return nil, "Name a profile." end
+  if #name > P.MAX_NAME then return nil, "Profile names are " .. P.MAX_NAME .. " characters at most." end
+  local taken = find(name)
+  if taken and taken ~= self then return nil, "A profile named " .. taken .. " exists." end
+  return name
+end
+
+-- from: "blank" (a new player's settings; setup opens on the switch) or "copy" (of the active settings).
+-- Does not switch.
+function P.Create(name, from)
+  if from ~= "blank" and from ~= "copy" then return nil, "A new profile is blank or a copy." end
+  local why
+  name, why = checkName(name)
+  if not name then return nil, why end
+  stored()[name] = from == "copy" and stripped(db().settings) or {}
+  return true
+end
+
+-- Open setup when the active profile has not been through it (and the setup page exists).
+function P.NeedsSetup() return not db().settings.setupDone end
+
+function P.CheckSetup()
+  if P.NeedsSetup() and A.UI and A.UI.OpenSetup then A.UI.OpenSetup() end
+end
+
+function P.Switch(name)
+  local target = type(name) == "string" and find(name:match("^%s*(.-)%s*$"))
+  if not target then return nil, "No profile named " .. tostring(name) .. "." end
+  local active = P.Active()
+  if target == active then return true end
+  local d, list = db(), stored()
+  local s = d.settings
+  list[active] = stripped(s)
+  local drop = {}
+  for k in pairs(s) do if not A.Settings.KEEP[k] then drop[#drop + 1] = k end end
+  for _, k in ipairs(drop) do s[k] = nil end
+  for k, v in pairs(list[target]) do if not A.Settings.KEEP[k] then s[k] = v end end
+  list[target] = nil
+  d.profile = target ~= P.DEFAULT and target or nil
+  A.DB.MigrateSettings(s)
+  if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
+  else A.Mode.Notify(); A.Modules.Notify() end
+  A.Data.Changed()
+  P.CheckSetup()
+  return true
+end
+
+function P.Rename(old, new)
+  local from = type(old) == "string" and find(old)
+  if not from then return nil, "No profile named " .. tostring(old) .. "." end
+  local name, why = checkName(new, from)
+  if not name then return nil, why end
+  if from == P.Active() then
+    db().profile = name ~= P.DEFAULT and name or nil
+  elseif name ~= from then
+    local list = stored()
+    list[name], list[from] = list[from], nil
+  end
+  return true
+end
+
+function P.Delete(name)
+  local target = type(name) == "string" and find(name)
+  if not target then return nil, "No profile named " .. tostring(name) .. "." end
+  if target == P.Active() then return nil, "The active profile cannot be deleted." end
+  stored()[target] = nil
+  return true
+end

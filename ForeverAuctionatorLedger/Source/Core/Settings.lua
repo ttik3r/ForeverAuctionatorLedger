@@ -110,8 +110,8 @@ function SE.SectionKey(key)
   return SE.DEFAULT_SECTION
 end
 
--- Page state that survives "Reset to defaults", and the first-run pointer's flag (Mode.Used).
-local KEEP = { settingsSection = true, settingsGoblinTab = true, goblinHintSeen = true }
+-- Page state that survives "Reset to defaults" and a profile switch, and the first-run pointer's flag (Mode.Used).
+SE.KEEP = { settingsSection = true, settingsGoblinTab = true, goblinHintSeen = true }
 
 function SE.Scale(s)
   local v = tonumber(s and s.scale)
@@ -144,7 +144,7 @@ end
 -- outside settings and are untouched; watchlist pins and ignored characters are settings and reset.
 function SE.Reset(s)
   local drop = {}
-  for k in pairs(s) do if not KEEP[k] then drop[#drop + 1] = k end end
+  for k in pairs(s) do if not SE.KEEP[k] then drop[#drop + 1] = k end end
   for _, k in ipairs(drop) do s[k] = nil end
   A.DB.MigrateSettings(s)
   return s
