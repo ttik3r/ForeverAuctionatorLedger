@@ -1,21 +1,24 @@
--- Summary toast after collecting mail (Recorder/MailSummary.lua). Closed: one line, "MAIL +total  7 sold · 1 COD ·
--- 3 back", fading after SHOW seconds (hover pauses it, a bar shows the time left). A click opens the card: one row per
--- kind with its items and value; open, it stays until the x or a right-click. Left-drag moves it; the spot is saved
--- as the top-left corner from UIParent's top left (settings.mailToastPos).
+-- The collection summary uses the mailbox's stock frame, buttons and Classic colours. Text size follows Ledger.
 local A = AHLedger
 local UI = A.UI
+local U = A.Util
 local S = UI.Skin
-local C = S.C
+local K = UI.Themes.blizzard.c -- the Classic theme's colour tokens, read directly so a skin switch never touches them
 local MS = A.MailSummary
 local MT = {}
 UI.MailToast = MT
 
-MT.W = 400
+MT.W = 316
 MT.SHOW = 8
-local PAD, GAP, MAX_NAMES = 10, 10, 2
+-- Native frame geometry: title bar height, inset margins (left, right, bottom). The body sits in the inset.
+local TOP, INSET_L, INSET_R, BOT = 24, 4, 6, 6
+local PAD, VP, GAP, TY, MAX_NAMES = 8, 6, 8, 3, 2 -- body side padding, top/bottom padding, gap, text inset in a line
+local BODY_W = MT.W - INSET_L - INSET_R -- the inset's width
+local CHEV = 12
 local FADE, GROW = 0.2, 0.18
 local DRAG_PX = 4
 local ARROW = "Interface\\ChatFrame\\ChatFrameExpandArrow"
+local BAR_W = BODY_W - 2
 
 local WORDS = {
   sold = function() return "sold" end,
@@ -31,7 +34,15 @@ local BACK = { expired = true, cancelled = true }
 
 local f, sum
 
-local function num(n) return S.Color(tostring(n), "num") end
+-- Classic colours, whatever skin is active (S.Color and S.Signed follow the skin).
+local function col(text, name) return "|c" .. S.Hex(K[name]) .. text .. "|r" end
+local function num(n) return col(tostring(n), "num") end
+local function signed(v)
+  v = v or 0
+  if v > 0 then return col("+" .. U.CoinsShort(v), "green") end
+  if v < 0 then return col(U.CoinsShort(v), "red") end
+  return col("0", "muted")
+end
 
 -- "Linen Cloth x20, Peacebloom +3 more"
 local function namesText(names)
@@ -53,14 +64,14 @@ function MT.CountsText(s)
     else parts[#parts + 1] = num(r.count) .. " " .. (SHORT[r.kind] or WORDS[r.kind](r.count)) end
   end
   if back > 0 then parts[#parts + 1] = num(back) .. " back" end
-  return table.concat(parts, S.Color(" · ", "dim"))
+  return table.concat(parts, col(" · ", "dim"))
 end
 
 -- Card rows: { label, detail, value }. A money row's value is blank when it is the only one (the total says it).
 function MT.Rows(s)
   local out = {}
   for _, r in ipairs(s.rows) do
-    local v = ITEM_VALUE[r.kind] and S.Color(ITEM_VALUE[r.kind], "muted") or (s.cash > 1 and S.Signed(r.money) or "")
+    local v = ITEM_VALUE[r.kind] and col(ITEM_VALUE[r.kind], "muted") or (s.cash > 1 and signed(r.money) or "")
     out[#out + 1] = { num(r.count) .. " " .. WORDS[r.kind](r.count), namesText(r.names), v }
   end
   return out
@@ -88,67 +99,89 @@ function MT.ResetPosition()
 end
 
 local function rowH() return math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 6 end
-local function headH() return rowH() + 10 end
-local function footH() return math.ceil(select(2, S.Fonts.small:GetFont()) or 10) + 14 end
 
-local function openH() return headH() + #f.shown * rowH() + 6 + footH() end
-
--- Lay the text out for the current summary, open state and text size.
+-- Lay the text out for the current summary, open state and text size. Everything is placed from the body's top left,
+-- y running down; the frame's height follows (f.closedH one line, f.openH the card).
 local function layout()
   if not (f and sum) then return end
-  local rh, hh = rowH(), headH()
-  f.total:SetText(sum.cash > 0 and S.Signed(sum.net) or "")
-  f.total:SetShown(sum.cash > 0)
-  f.counts:SetText(MT.CountsText(sum))
+  local rh = rowH()
+  local total = sum.cash > 0
+  f.total:SetText(total and signed(sum.net) or "")
+  f.total:SetShown(total)
+  local tw = total and math.ceil(f.total:GetUnboundedStringWidth()) + 2 or 0
+  f.total:SetWidth(math.max(1, tw))
+  local x0 = PAD + (total and tw + GAP or 0)
+  local avail = BODY_W - PAD - x0
   local multi = #sum.rows > 1
   f.mails:SetText(num(sum.mails) .. " " .. (sum.mails == 1 and "mail" or "mails"))
+  f.counts:SetWidth(avail)
+  f.counts:SetText(MT.CountsText(sum))
+  local ch = math.ceil(f.counts:GetStringHeight())
+  f.counts:SetHeight(ch)
+  local hhClosed, hhOpen = math.max(rh, ch + 2 * TY), (multi or total) and rh or 0
+  local hh = f.open and hhOpen or hhClosed
   f.counts:SetShown(not f.open)
   f.mails:SetShown(f.open and multi)
-  local after = sum.cash > 0 and f.total or f.title
-  f.counts:ClearAllPoints()
-  f.counts:SetPoint("LEFT", after, "RIGHT", GAP, 0)
-  f.counts:SetPoint("RIGHT", f.chev, "LEFT", -6, 0)
-  f.mails:ClearAllPoints()
-  f.mails:SetPoint("LEFT", after, "RIGHT", GAP, 0)
+  f.total:ClearAllPoints(); f.total:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -VP); f.total:SetHeight(rh)
+  f.counts:ClearAllPoints(); f.counts:SetPoint("TOPLEFT", f.body, "TOPLEFT", x0, -(VP + TY))
+  f.mails:ClearAllPoints(); f.mails:SetPoint("TOPLEFT", f.body, "TOPLEFT", x0, -VP); f.mails:SetSize(avail, rh)
   pcall(f.chev.SetRotation, f.chev, f.open and -math.pi / 2 or 0)
 
-  -- rows: label column as wide as its widest label, value column as wide as its widest value
+  -- rows: label and value on one line, the items wrapped below at the full width
   local rows = MT.Rows(sum)
   f.shown = rows
-  local lw, vw = 0, 0
+  local cw = BODY_W - 2 * PAD
+  local vw = 0
   for i, r in ipairs(rows) do
     local w = f.rows[i]
     if not w then
-      w = { l = S.Text(f, S.FONT, "LEFT", C.text), d = S.Text(f, S.FONT, "LEFT", C.muted), v = S.Text(f, S.FONT, "RIGHT", C.text) }
+      w = { l = S.Text(f.body, S.FONT, "LEFT", K.text), d = S.Text(f.body, S.FONT_SMALL, "LEFT", K.muted),
+        v = S.Text(f.body, S.FONT, "RIGHT", K.text) }
+      w.d:SetWordWrap(true); w.d:SetJustifyV("TOP")
       f.rows[i] = w
     end
-    w.l:SetText(r[1]); w.d:SetText(r[2]); w.v:SetText(r[3])
-    lw = math.max(lw, w.l:GetStringWidth())
-    vw = math.max(vw, w.v:GetStringWidth())
+    w.l:SetText(r[1]); w.v:SetText(r[3])
+    vw = math.max(vw, math.ceil(w.v:GetUnboundedStringWidth()))
+    w.d:SetWidth(cw); w.d:SetText(r[2])
   end
-  local body = (f.open or f.growing) and true or false -- the card's rows and footer, kept while it closes
-  lw, vw = math.ceil(lw), math.ceil(vw)
+  local show = (f.open or f.growing) and true or false -- the card's rows and footer, kept while it closes
+  local y = VP + hh + 2
   for i, w in ipairs(f.rows) do
-    local on = i <= #rows and body
+    local on = i <= #rows and show
     w.l:SetShown(on); w.d:SetShown(on); w.v:SetShown(on)
-    if on then
-      local y = -(hh + (i - 1) * rh)
-      w.l:ClearAllPoints(); w.l:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y); w.l:SetHeight(rh); w.l:SetWidth(lw + 2)
-      w.v:ClearAllPoints(); w.v:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y); w.v:SetHeight(rh); w.v:SetWidth(vw + 2)
-      w.d:ClearAllPoints(); w.d:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + lw + GAP, y); w.d:SetHeight(rh)
-      w.d:SetWidth(math.max(10, MT.W - 2 * PAD - lw - vw - 2 * GAP))
+    if i <= #rows then
+      local dh = rows[i][2] ~= "" and math.ceil(w.d:GetStringHeight()) or 0
+      if on then
+        w.l:ClearAllPoints(); w.l:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -y)
+        w.l:SetSize(math.max(10, cw - vw - 2 - GAP), rh)
+        w.v:ClearAllPoints(); w.v:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", -PAD, -y); w.v:SetSize(vw + 2, rh)
+        w.d:ClearAllPoints(); w.d:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -(y + rh)); w.d:SetHeight(math.max(1, dh))
+      end
+      y = y + rh + (dh > 0 and dh + 4 or 0)
     end
   end
-  f.rule:SetShown(body); f.hint:SetShown(body); f.act:SetShown(body)
+
+  -- footer: the hint wraps left of the button
+  local font = select(2, S.Fonts.normal:GetFont()) or 12
+  local bh = math.max(22, math.ceil(font) + 10)
+  local bw = math.ceil(f.act.fs:GetStringWidth()) + 24
+  f.act:SetSize(bw, bh)
+  f.hint:SetWidth(math.max(40, cw - bw - GAP))
+  local hhint = math.ceil(f.hint:GetStringHeight())
+  f.hint:SetHeight(hhint)
+  local fh = math.max(bh, hhint)
+  local ruleY, footY = y + 2, y + 2 + 1 + 5
   f.rule:ClearAllPoints()
-  f.rule:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -(hh + #rows * rh + 6))
-  f.rule:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -(hh + #rows * rh + 6))
-  f.hint:ClearAllPoints(); f.hint:SetPoint("TOPLEFT", f.rule, "BOTTOMLEFT", 0, -1); f.hint:SetHeight(footH() - 2)
-  f.act:ClearAllPoints(); f.act:SetPoint("TOPRIGHT", f.rule, "BOTTOMRIGHT", 0, -1)
-  f.act:SetSize(math.ceil(f.act.text:GetStringWidth()) + 4, footH() - 2)
-  f.head:SetHeight(hh)
+  f.rule:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -ruleY)
+  f.rule:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", -PAD, -ruleY)
+  f.hint:ClearAllPoints(); f.hint:SetPoint("TOPLEFT", f.body, "TOPLEFT", PAD, -(footY + math.floor((fh - hhint) / 2)))
+  f.act:ClearAllPoints(); f.act:SetPoint("TOPRIGHT", f.body, "TOPRIGHT", -PAD, -(footY + math.floor((fh - bh) / 2)))
+  f.rule:SetShown(show); f.hint:SetShown(show); f.act:SetShown(show)
   f.bar:SetShown(not f.open)
-  if not f.growing then f:SetHeight(f.open and openH() or hh) end
+
+  f.closedH = TOP + BOT + 2 * VP + hhClosed
+  f.openH = TOP + BOT + (footY + fh + VP) - hh + hhOpen
+  if not f.growing then f:SetHeight(f.open and f.openH or f.closedH) end
 end
 
 local function setOpen(open)
@@ -171,7 +204,7 @@ local function onUpdate(self, el)
   end
   if self.growing then
     self.growT = self.growT + el / GROW
-    local to = self.open and openH() or headH()
+    local to = self.open and self.openH or self.closedH
     if self.growT >= 1 then self.growing = nil; self:SetHeight(to); if not self.open then layout() end
     else
       local e = 1 - (1 - self.growT) ^ 3
@@ -182,64 +215,57 @@ local function onUpdate(self, el)
     self.left = self.left - el
     if self.left <= 0 then fadeOut() end
   end
-  self.bar:SetWidth(math.max(1, (MT.W - 2) * math.max(0, self.left) / MT.SHOW))
+  self.bar:SetWidth(math.max(1, BAR_W * math.max(0, self.left) / MT.SHOW))
 end
 
 local function build()
-  f = S.Panel(UIParent)
-  S.Backdrop(f)
-  S.SkinRoot(f)
+  f = UI.MailPanel("Mail", TOP)
+  if f.TitleContainer then f.TitleContainer:EnableMouse(false) end
   f:SetFrameStrata("DIALOG") -- above the Ledger window (HIGH), below the addon dialogs
   f:SetToplevel(true)
-  f:SetSize(MT.W, 30)
+  f:SetSize(MT.W, TOP + BOT + 2 * VP + 20)
   f:SetClampedToScreen(true)
-  f:SetClipsChildren(true)
   f:EnableMouse(true)
   f:SetMovable(true)
   f:RegisterForDrag("LeftButton")
   f:Hide()
   f.rows = {}
+  if f.CloseButton then f.CloseButton:SetScript("OnClick", function() f:Hide() end) end
 
-  f.head = CreateFrame("Frame", nil, f) -- the header strip (anchor for the one-line text)
-  f.head:SetPoint("TOPLEFT"); f.head:SetPoint("TOPRIGHT")
-  f.title = S.Label(f.head, "Mail")
-  f.title:SetPoint("LEFT", f.head, "LEFT", PAD, 0)
-  f.total = S.Text(f.head, S.FONT, "LEFT", C.text)
-  f.total:SetPoint("LEFT", f.title, "RIGHT", GAP, 0)
-  f.counts = S.Text(f.head, S.FONT, "LEFT", C.text)
-  f.mails = S.Text(f.head, S.FONT_SMALL, "LEFT", C.muted)
+  -- the body fills the inset; it clips the card's rows while the frame grows and shrinks
+  f.body = CreateFrame("Frame", nil, f)
+  f.body:SetPoint("TOPLEFT", f, "TOPLEFT", INSET_L, -TOP)
+  f.body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -INSET_R, BOT)
+  f.body:SetFrameLevel((f.Inset or f):GetFrameLevel() + 1)
+  f.body:SetClipsChildren(true)
+  local body = f.body
 
-  f.close = CreateFrame("Button", nil, f.head)
-  f.close:SetSize(18, 18)
-  f.close:SetPoint("RIGHT", f.head, "RIGHT", -6, 0)
-  f.close.text = S.Text(f.close, S.FONT, "CENTER", C.dim)
-  f.close.text:SetAllPoints()
-  f.close.text:SetText("x")
-  f.close:SetScript("OnClick", function() f:Hide() end)
-  f.close:SetScript("OnEnter", function(b) b.text:SetTextColor(C.text[1], C.text[2], C.text[3]) end)
-  f.close:SetScript("OnLeave", function(b) b.text:SetTextColor(C.dim[1], C.dim[2], C.dim[3]) end)
+  f.total = S.Text(body, S.FONT, "LEFT", K.text)
+  f.counts = S.Text(body, S.FONT, "LEFT", K.text)
+  f.counts:SetWordWrap(true); f.counts:SetJustifyV("TOP")
+  f.mails = S.Text(body, S.FONT_SMALL, "LEFT", K.muted)
 
-  f.chev = f.head:CreateTexture(nil, "OVERLAY")
-  f.chev:SetSize(12, 12)
-  f.chev:SetPoint("RIGHT", f.close, "LEFT", -4, 0)
+  f.chev = f:CreateTexture(nil, "OVERLAY")
+  f.chev:SetSize(CHEV, CHEV)
+  f.chev:SetPoint("RIGHT", f.CloseButton, "LEFT", -2, 0)
   f.chev:SetTexture(ARROW)
-  S.Track(f.chev, function(t) t:SetVertexColor(C.dim[1], C.dim[2], C.dim[3]) end)
+  f.chev:SetVertexColor(K.muted[1], K.muted[2], K.muted[3])
 
-  f.rule = S.Divider(f, C.border, 1)
-  f.hint = S.Text(f, S.FONT_SMALL, "LEFT", C.dim)
+  f.rule = body:CreateTexture(nil, "ARTWORK")
+  f.rule:SetHeight(1)
+  f.rule:SetColorTexture(K.gold[1], K.gold[2], K.gold[3], 0.3)
+  f.hint = S.Text(body, S.FONT_SMALL, "LEFT", K.dim)
+  f.hint:SetWordWrap(true); f.hint:SetJustifyV("TOP")
   f.hint:SetText("Drag to move · right-click to close")
-  f.act = CreateFrame("Button", nil, f)
-  f.act.text = S.Text(f.act, S.FONT_SMALL, "RIGHT", C.label)
-  f.act.text:SetAllPoints()
-  f.act.text:SetText("Open Activity")
+  f.act = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
+  f.act.fs = S.ButtonText(f.act, S.Fonts.normal, "Open Activity")
+  f.act:SetHighlightFontObject(S.Fonts.base) -- the template swaps to a fixed-size font on hover otherwise
   f.act:SetScript("OnClick", function() f:Hide(); UI.OpenPage("activity") end)
-  f.act:SetScript("OnEnter", function(b) b.text:SetTextColor(C.text[1], C.text[2], C.text[3]) end)
-  f.act:SetScript("OnLeave", function(b) b.text:SetTextColor(C.label[1], C.label[2], C.label[3]) end)
 
-  f.bar = f:CreateTexture(nil, "OVERLAY")
+  f.bar = body:CreateTexture(nil, "OVERLAY")
   f.bar:SetHeight(2)
-  f.bar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 1, 1)
-  S.SetColor(f.bar, C.gold, 0.55)
+  f.bar:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 1, 1)
+  f.bar:SetColorTexture(K.gold[1], K.gold[2], K.gold[3], 0.55)
 
   -- a press that moves the cursor less than DRAG_PX is a click (opens or closes the card); more is a drag
   f:SetScript("OnMouseDown", function(self) self.downX, self.downY = GetCursorPosition() end)
@@ -257,7 +283,7 @@ local function build()
   f:SetScript("OnUpdate", onUpdate)
   f:SetScript("OnHide", function(self) self:StopMovingOrSizing() end)
 
-  S.OnRelayout(function() if f:IsShown() then layout() end end)
+  S.OnTextSize(function() if f:IsShown() then layout() end end)
   place()
 end
 
