@@ -452,6 +452,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   -- Why nothing is recommended: the counts of what each rule left out (SniperPicks st).
   local function picksEmpty(st)
+    if st.pending then return "Looking through Auctionator's prices for deals..." end
     if st.seen == 0 then
       return "No Auctionator prices yet. Run a scan in Auctionator and the deals it finds show here."
     end
@@ -951,6 +952,7 @@ function UI.CreateSniperPage(parent, ctx)
     if f:IsVisible() then page:RefreshScan() end
     if kind ~= "progress" and f:IsVisible() and page.plan:IsShown() then page:RefreshPlan() end
   end)
+  Picks.Subscribe(function() if sn:IsVisible() then page:RefreshSnipe() end end) -- a finished walk: the new picks
   -- Item names arrive in bursts while browsing: refresh once, 0.5 s after the first one the list waits for.
   local infoPending
   local function onItemInfo()
