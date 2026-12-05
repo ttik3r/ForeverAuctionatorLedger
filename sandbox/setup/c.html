@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Setup C: a small popup per step</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="_shared.css">
+<style>
+	.pop {
+		position: absolute; left: 50%; top: 104px; transform: translateX(-50%); width: 460px; display: flex; flex-direction: column;
+		background: var(--panel); border: 2px solid; border-color: var(--light) var(--dark) var(--dark) var(--light);
+		box-shadow: 0 0 0 1px #000, 0 24px 60px #000d;
+	}
+	.pop .tbar { height: 30px; }
+	.pop .tbar .title { font-size: 14px; }
+	.pop .medal { width: 40px; height: 40px; left: -14px; top: -14px; border-width: 2px; }
+	.pop .medal::after { inset: 6px; }
+	.pop .stops { justify-content: center; padding: 9px 0 8px; font-size: 13px; background: #14161a; border-bottom: 2px solid var(--light); }
+	.pop .stops em { width: 14px; }
+	.pop .who { text-align: center; font-size: 13px; color: var(--dim); padding: 8px 16px 0; }
+	.pop .who b { color: var(--gold-soft); font-weight: 600; }
+	.pop .body { padding: 12px 18px 14px; }
+	.pop .screen.on { display: block; }
+	.pop h1 { font-size: 21px; }
+	.pop .sub { font-size: 15px; margin-bottom: 14px; }
+	.pop .picks { gap: 10px; }
+	.pop .pick { padding: 11px; gap: 7px; }
+	.pop .pick h2 { font-size: 17px; }
+	.pop .pick p { font-size: 14px; line-height: 1.35; }
+	.pop .pick .badge { display: block; width: max-content; margin: 4px 0 0; }
+	.pop .pick .key { top: 8px; right: 8px; }
+	.pop .pic { height: 82px; padding: 6px 7px; }
+	.pop .pic .mnav span { font-size: 9px; padding: 3px 4px; }
+	.pop .pic .kpi { margin-top: 5px; font-size: 10px; }
+	.pop .pic .kpi b { font-size: 12px; }
+	.pop .pic .kpi .pos { display: none; }
+	.pop .pic svg { height: 30px; }
+	.pop .pic .buys { margin-top: 4px; gap: 2px; }
+	.pop .pic .buys div { font-size: 10.5px; padding: 1px 4px; }
+	.pop .pic .buys div:nth-child(n+3) { display: none; }
+	.pop .note { margin-top: 10px; }
+	.pop .chips { grid-template-columns: repeat(3, 1fr); }
+	.pop .q { margin-bottom: 4px; }
+	.pop .q .qh { display: none; }
+	.pop .q .chip .kbd { visibility: visible; }
+	.pop .tiles { grid-template-columns: 1fr; gap: 6px; }
+	.pop .tile { min-height: 0; padding: 8px 10px; gap: 1px; display: grid; grid-template-columns: 30px 1fr auto; column-gap: 10px; align-items: center; }
+	.pop .tile .top { display: contents; }
+	.pop .tile .ic { grid-row: 1 / span 2; width: 28px; height: 28px; font-size: 10px; }
+	.pop .tile b { grid-column: 2; font-size: 14.5px; }
+	.pop .tile small { grid-column: 2; font-size: 13px; }
+	.pop .tile .cnt, .pop .tile .act .cnt { display: none; }
+	.pop .tile .st { position: static; grid-column: 3; grid-row: 1 / span 2; }
+	.pop .tile .act { grid-column: 3; grid-row: 1 / span 2; margin: 0; }
+	.pop .tile[data-tsm] .st { display: none; }
+	.pop .go { padding-top: 12px; }
+	.pop .rows { gap: 5px; }
+	.pop .row { padding: 6px 10px; }
+	.pop .row .k { width: 100px; font-size: 13.5px; }
+	.pop .row .v { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.pop .open-row { margin: 14px 0 10px; display: flex; justify-content: center; }
+	.pop .later { font-size: 13px; gap: 4px 8px; justify-content: center; text-align: center; }
+	.pop .foot { height: 40px; border-top: 1px solid var(--edge); font-size: 13.5px; }
+	.pop .foot .btn.link { font-size: 13.5px; }
+	/* the game's own frames, to show the main window is not open */
+	.mini { position: absolute; right: 24px; bottom: 20px; z-index: 1; display: flex; gap: 6px; }
+	.mini span { width: 36px; height: 36px; background: #0008; border: 1px solid #ffffff26; }
+</style>
+</head>
+<body>
+<div class="bar"></div>
+<div class="game"><div class="hud">Stormwind City · Trade District</div><div class="mini"><span></span><span></span><span></span><span></span><span></span><span></span></div></div>
+
+<div class="pop" id="pop" role="dialog" aria-label="Forever Auctionator Ledger setup">
+	<div class="tbar"><span class="medal"></span><span class="title">Forever Auctionator Ledger · Setup</span><button class="x" id="x" data-act="skip" aria-label="Skip setup">✕</button></div>
+	<div class="stops"></div>
+	<div class="who" id="who"></div>
+	<div class="body">
+		<section class="screen" data-screen="mode"></section>
+		<section class="screen" data-screen="ah"></section>
+		<section class="screen" data-screen="de"></section>
+		<section class="screen" data-screen="addons"></section>
+		<section class="screen" data-screen="data"></section>
+		<section class="screen" data-screen="done"></section>
+	</div>
+	<div class="foot">
+		<button class="btn link" data-act="back" id="back">Back</button>
+		<span class="grow"></span>
+		<button class="btn link" data-act="usual" id="usual">Use the usual for the rest</button>
+	</div>
+</div>
+
+<script src="_setup.js"></script>
+<script>
+const ORDER = ['mode', 'ah', 'de', 'addons', 'data', 'done'];
+const STOP = { mode: 'mode', ah: 'alts', de: 'alts', addons: 'addons', data: 'data', done: 'done' };
+let at = 'mode', hist = [];
+
+function altQ(id) {
+	// One alts question per popup: reuse the shared block, keep only this question.
+	const box = document.createElement('div');
+	box.innerHTML = altsBlock();
+	return box.querySelector(`.q[data-q="${id}"]`).outerHTML;
+}
+function show(name, push = true) {
+	if (push && at !== name) hist.push(at);
+	at = name;
+	$$('.screen').forEach((s) => { s.classList.toggle('on', s.dataset.screen === name); s.classList.toggle('live', s.dataset.screen === name); });
+	paintStops(STOP[name]);
+	$('#back').style.visibility = hist.length ? 'visible' : 'hidden';
+	$('#usual').style.display = name === 'done' ? 'none' : '';
+	$$('.pick').forEach((p) => p.classList.toggle('chosen', S.picks[p.dataset.pick] === p.dataset.value));
+	if (name === 'done') $('[data-screen="done"]').innerHTML = `${head('done')}${summaryRows(false)}<div class="open-row">${openButton()}</div>${laterLine()}`;
+	document.activeElement?.blur();
+	if (name === 'done') $('[data-act="open"]').focus({ preventScroll: true });
+}
+
+const App = {
+	render() {
+		$('#who').innerHTML = TXT.who();
+		$('#who').style.display = fresh() ? 'none' : '';
+		$('#x').title = TXT.skip();
+		const h = TXT.mode()[0];
+		$('[data-screen="mode"]').innerHTML = `<h1>${fresh() ? h : 'Mode for this profile'}</h1><p class="sub">${fresh() ? 'Click one.' : 'Records and prices are shared. Only settings are new.'}</p>${modeCards(true)}`;
+		$('[data-screen="ah"]').innerHTML = `<h1>Who sells on the auction house?</h1><p class="sub">At the mailbox, items to sell are offered for mail to this alt.</p>${altQ('ah')}`;
+		$('[data-screen="de"]').innerHTML = `<h1>Who disenchants?</h1><p class="sub">Items to disenchant are offered for mail to this alt.</p>${altQ('de')}<p class="note">${allFound() ? 'The mail helper reads your BetterBags categories' : 'With no bag add-on, the sell advice decides'}. Settings > Mail helper.</p>`;
+		$('[data-screen="addons"]').innerHTML = head('addons') + addonTiles() + '<div class="go"><button class="btn primary" data-act="addons-go">Continue</button></div>';
+		$('[data-screen="data"]').innerHTML = head('data') + dataTiles() + '<div class="go"><button class="btn primary" data-act="data-go">Continue</button></div>';
+		paintAlts();
+		show(at, false);
+	},
+	restart() { at = 'mode'; hist = []; App.render(); },
+	answered(kind) { show(ORDER[ORDER.indexOf(kind) + 1]); },
+	// A chip is the answer in C: one question per popup.
+	chip(q) { clearTimeout(App.t); App.t = setTimeout(() => show(q === 'ah' ? 'de' : 'addons'), 220); },
+	finish() { show('done'); },
+	back() { if (hist.length) show(hist.pop(), false); },
+	go(step) { show(step === 'alts' ? 'ah' : step); },
+};
+boot('c');
+</script>
+</body>
+</html>

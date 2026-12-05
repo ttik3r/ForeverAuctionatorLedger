@@ -2735,7 +2735,7 @@ do
   check(A.Tooltip.Config().period == A.Tooltip.Defaults().period and sset.skin == "stone", "Reset settings left tooltip/skin behind")
   check(sset.ignoredChars and sset.ignoredChars["Someone-Realm"] and sset.goldGoal == 1234567, "Reset settings should keep ignored characters and the goal")
   check(A.Mode.Pro() and view.gob:GetChecked() == true, "Reset settings should keep Goblinomics mode")
-  check(view.page == "settings" and sset.settingsSection == "data", "Reset settings should keep the page and section")
+  check(view.page == "settings" and sset.settingsSection == "data" and sset.setupDone == true, "Reset settings should keep the page, section and setup done")
   check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset settings did not re-apply scale and text size")
   check(#A.DB.Get().sales == nsales, "Reset settings erased records")
   check(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason == "before reset settings", "Reset settings took no safety copy")
@@ -2758,6 +2758,7 @@ do
   tickSeconds(0.3); checkNoErrors("reset everything")
   check(sset.scale == nil and not (sset.ignoredChars and next(sset.ignoredChars)) and sset.goldGoal == nil, "Reset everything left settings or what you made")
   check(not A.Mode.Pro() and view.gob:GetChecked() == false, "Reset everything should go back to Ledger mode and clear the nav switch")
+  check(sset.setupDone == true and view.page == "settings", "Reset everything should keep setup done, not open setup")
   check(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason == "before reset everything", "Reset everything took no safety copy")
   check(toast:IsShown() and toast.restore:IsShown(), "the toast offers Restore after Reset everything")
   click(toast.ok, "toast OK")
@@ -4436,6 +4437,100 @@ do
     if view.page == "settings" then click(view.gear, "settings cog off after profiles"); tickSeconds(0.2) end
   end
 
+  -- Setup (AHL-189): opens after login on a profile not set up, takes the nav's place, applies each answer at once,
+  -- Use the usual reaches Start, Start lands on the mode's page; /ahl setup, Run setup again, Skip and closing
+  do
+    local MH, SE0 = A.MailHelper, A.UI.Settings()
+    local SP = view.pages.setup
+    check(SP ~= nil, "Setup: the page was not built")
+    local routes0 = SE0.mailRoutes and { MH.Alt(1), MH.Alt(2) } or nil
+    local function navShown()
+      if visible(view.gear) then return true end
+      for _, t in pairs(view.tabs) do if visible(t) then return true end end
+      return false
+    end
+    -- the smoke has no Journalator and no posts to import: pretend TSM is installed so the Data step shows (AHL-181)
+    local status0 = A.Settings.AddonStatus
+    A.Settings.AddonStatus = function(name, ...)
+      if name == "TradeSkillMaster" then return "installed" end
+      return status0(name, ...)
+    end
+    SE0.setupDone = nil
+    -- in combat it waits for combat to end
+    PG.inCombat = true
+    A.Events.Dispatch("PLAYER_LOGIN"); tickSeconds(4); checkNoErrors("setup at login in combat")
+    check(view.page ~= "setup", "Setup: should not open in combat")
+    PG.inCombat = false
+    A.Events.Dispatch("PLAYER_REGEN_ENABLED"); tickSeconds(0.3); checkNoErrors("setup at login")
+    check(win:IsShown() and view.page == "setup" and SP.step == "mode", "Setup: did not open after login on a profile not set up")
+    check(not navShown(), "Setup: the nav and cog should hide while setup shows")
+    check(visibleTexts():find("Welcome to Forever Auctionator Ledger", 1, true) and visibleTexts():find("Most players", 1, true), "Setup: the Mode step text is missing")
+    -- number keys only while the mouse is on the window: an action-bar key 2 leaves setup alone
+    local mx0, my0 = PG.mx, PG.my
+    local function key(k) SP.frame:GetScript("OnKeyDown")(SP.frame, k); tickSeconds(0.2) end
+    local function mouseOnWindow() local l, b, w, h = win:GetRect(); PG.mx, PG.my = l + w / 2, b + h / 2 end
+    PG.mx, PG.my = -50, -50
+    key("2")
+    check(SP.step == "mode" and not A.Mode.Pro(), "Setup: key 2 with the mouse off the window should leave the step and the mode alone")
+    PG.mx, PG.my = mx0, my0
+    click(SP.cards[2], "Setup: Goblinomics card"); tickSeconds(0.3); checkNoErrors("setup mode")
+    check(A.Mode.Pro() and view.page == "setup", "Setup: the Goblinomics card should turn Goblinomics on and stay in setup")
+    local hasAlts = #MH.Alts(A.DB.Get()) > 0
+    check((SP.step == "alts") == hasAlts, "Setup: the Alts step should show exactly when there are alts, got " .. tostring(SP.step))
+    if hasAlts then
+      local first = MH.Alts(A.DB.Get())[1]
+      check(not visibleButton("Continue") or not visibleButton("Continue"):IsEnabled(), "Setup: Continue before both rows are answered")
+      SP:Key(1); tickSeconds(0.2)
+      check(MH.Alt(1) == first, "Setup: key 1 should pick the first alt as AH alt")
+      SP:Key(math.min(#MH.Alts(A.DB.Get()), 7) + 1); tickSeconds(0.2)
+      check(MH.Alt(2) == nil, "Setup: the Not yet key should leave the disenchanter empty")
+      check(visibleTexts():find("Settings > Mail helper changes it.", 1, true), "Setup: the mail helper line is missing")
+      click(visibleButton("Continue"), "Setup: Continue after Alts"); tickSeconds(0.3)
+    end
+    check(SP.step == "addons" and visibleTexts():find("Auctionator", 1, true) and visibleTexts():find("Add-ons installed later", 1, true), "Setup: the Add-ons step is missing")
+    click(visibleButton("Continue"), "Setup: Continue after Add-ons"); tickSeconds(0.3); checkNoErrors("setup data")
+    check(SP.step == "data" and visibleTexts():find("Past records", 1, true) and visibleButton("Paste CSV..."), "Setup: the Data step is missing")
+    for _, t in ipairs(SP.dataTiles) do -- no import in the smoke: switch every lit tile off
+      if t.fill:IsShown() then click(t, "Setup: switch an import off"); tickSeconds(0.2) end
+    end
+    check(not SP.dataTiles[1].fill:IsShown() and not SP.dataTiles[2].fill:IsShown(), "Setup: the import tiles did not switch off")
+    A.Settings.AddonStatus = status0
+    click(visibleButton("Back"), "Setup: Back"); tickSeconds(0.2)
+    check(SP.step == "addons", "Setup: Back should go to the Add-ons step")
+    click(visibleButton("Use the usual for the rest"), "Setup: Use the usual"); tickSeconds(0.3); checkNoErrors("setup start")
+    check(SP.step == "start" and visibleTexts():find("You're set", 1, true) and visibleTexts():find("Goblinomics", 1, true), "Setup: Use the usual should reach Start")
+    check(A.Mode.Pro(), "Setup: Use the usual should keep the picked mode")
+    click(visibleButton("Open Plan"), "Setup: Open Plan"); tickSeconds(0.5); checkNoErrors("setup finish")
+    check(SE0.setupDone == true and view.page ~= "setup" and navShown(), "Setup: Start should set the profile up and bring the nav back, got " .. tostring(view.page))
+    -- /ahl setup opens it again on Mode; Skip sets up and leaves
+    SE0.setupDone = nil
+    A.SlashHandler("setup"); tickSeconds(0.3)
+    check(view.page == "setup" and SP.step == "mode", "Setup: /ahl setup did not reopen it on Mode")
+    check(SP.step == "mode" and not visibleTexts():find("Data", 1, true), "Setup: with nothing to import the Data stop should be left out")
+    mouseOnWindow(); key("1")
+    check(SP.step ~= "mode" and not A.Mode.Pro(), "Setup: key 1 with the mouse on the window should pick Ledger and go on")
+    PG.mx, PG.my = mx0, my0
+    click(visibleButton("Use the usual for the rest"), "Setup: Use the usual without a source"); tickSeconds(0.3)
+    check(SP.step == "start" and not visibleTexts():find("IMPORTS", 1, true) and not visibleTexts():find("Imports", 1, true), "Setup: with nothing to import Start should have no Imports row")
+    click(visibleButton("Skip setup"), "Setup: Skip"); tickSeconds(0.3)
+    check(SE0.setupDone == true and view.page ~= "setup" and navShown(), "Setup: Skip should set up and leave")
+    -- closing the window counts as Skip
+    A.UI.OpenSetup(); tickSeconds(0.2)
+    SE0.setupDone = nil
+    win:Hide(); tickSeconds(0.2)
+    check(SE0.setupDone == true, "Setup: closing the window should count as Skip")
+    win:Show(); tickSeconds(0.3)
+    check(view.page ~= "setup" and navShown(), "Setup: the window should reopen on its page after a skip")
+    -- Settings > General > Profiles: Run setup again
+    A.Mode.Set(false); tickSeconds(0.2)
+    A.UI.OpenSettings("profiles"); tickSeconds(0.3)
+    click(visibleButton("Run setup again"), "Profiles: Run setup again"); tickSeconds(0.3)
+    check(view.page == "setup" and SP.step == "mode", "Setup: Run setup again did not open it")
+    click(visibleButton("Skip setup"), "Setup: Skip again"); tickSeconds(0.3)
+    MH.SetAlt(1, routes0 and routes0[1] or ""); MH.SetAlt(2, routes0 and routes0[2] or "")
+    A.Mode.Set(false); tickSeconds(0.2); checkNoErrors("setup")
+  end
+
   -- the nav fits at 820x470 with large text, both skins, with the switch in place
   do
     Sk.ApplyTextSize(3)
@@ -5915,7 +6010,8 @@ do
     local pl = panel:GetRect()
     check(pl >= ml + mw and pl - (ml + mw) <= 8, "Mail helper is not beside the mail frame")
     local first = panel.lines[1]
-    check(first:GetText():find("Pick an alt for", 1, true), "Mail helper line without an alt: " .. first:GetText())
+    check(math.abs(panel:GetWidth() - 180) < 0.5, "Mail helper is not 180 wide: " .. panel:GetWidth())
+    check(first:GetText():find("Pick", 1, true), "Mail helper line without an alt: " .. first:GetText())
     local skin = U_.Skin.theme.name
     for _, name in ipairs({ "blizzard", "terminal", "stone" }) do
       U_.Skin.SetTheme(name)
@@ -5926,7 +6022,14 @@ do
     end
     U_.Skin.SetTheme(skin)
     MH.SetAlt(1, "Goldbank"); U_.RefreshMailHelper()
-    check(first:GetText():find("Goldbank", 1, true), "Mail helper line does not name the alt")
+    check(first:GetText():find("Send", 1, true) and not first:GetText():find("Goldbank", 1, true), "Mail helper button is not the short label: " .. first:GetText())
+    for _, line in ipairs(panel.lines) do
+      local fs = line:GetFontString()
+      check(fs:GetLeft() >= line:GetLeft() and fs:GetRight() <= line:GetRight(), "Mail helper label overflows its button: " .. line:GetText())
+    end
+    PG.fire(first, "OnEnter")
+    check(tipText():find("to Goldbank", 1, true), "Mail helper tooltip does not name the alt")
+    GameTooltip:Hide()
     -- dragged away: the spot is saved and comes back the next time
     panel:ClearAllPoints(); panel:SetPoint("CENTER", UIParent, "CENTER", 120, 40)
     panel:GetScript("OnDragStop")(panel)

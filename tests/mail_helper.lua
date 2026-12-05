@@ -133,6 +133,7 @@ return function(A, eq, fresh, NOW)
   eq(plain(text), "Send 14 AH items to Goldbank", "the send line")
   eq(act, "fill", "a click fills the mail")
   eq(plain((MH.Line(2, s))), "Send 1 Disenchant item to Dustmancer", "one item, no plural")
+  eq(plain((MH.Label(1, s))), "Send 14 AH", "the short send label")
   eq(MH.Fill(1), nil, "mailbox not open: nothing is filled")
   A.Events.Dispatch("MAIL_SHOW")
   eq(MH.Fill(1), nil, "Inbox tab: nothing is filled")
@@ -144,7 +145,17 @@ return function(A, eq, fresh, NOW)
   s = MH.Scan()
   text, act = MH.Line(1, s)
   eq(plain(text), "12 of 14 AH items attached, press Send", "after the fill")
+  eq(plain((MH.Label(1, s))), "12/14 AH attached", "the short attached label")
   eq(act, nil, "a full mail: nothing more to attach")
+  bag = { { id = 213, name = "Cloth 13" } }
+  eq(plain((MH.Label(2, MH.Scan()))), "None to Disenchant", "the short empty label")
+  bag = { { id = 300, name = "Bracers" } }
+  eq(plain((MH.Label(1, MH.Scan()))), "None for AH", "the short empty AH label")
+  MH.SetAlt(2, "Jandro")
+  eq(plain((MH.Label(2, MH.Scan()))), "Can't send to self", "the alt is the character playing")
+  eq(select(2, MH.Line(2, MH.Scan())), nil, "a click does nothing on the alt itself")
+  eq(select(2, MH.Fill(2)), "you are that alt", "no mail to yourself")
+  MH.SetAlt(2, "Dustmancer")
   -- the player presses Send: the 12 leave the bags
   bag = { { id = 213, name = "Cloth 13" }, { id = 214, name = "Cloth 14" }, { id = 300, name = "Bracers" } }
   attach, to, used = {}, "", {}
