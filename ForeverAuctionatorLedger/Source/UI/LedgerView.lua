@@ -158,7 +158,7 @@ function UI.CreateLedgerView(parent, opts)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Goblinomics")
-    GameTooltip:AddLine("On: opens the trading workspace on the Ledger page, with the tools and pages that are on in Settings > Modules in one row, adds price advice and the Bags tab in the Auction House panel. Off: the ledger on its own, on the page you left. Your records are the same either way. Click to switch. Also /ahl pro on|off.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Goblinomics adds trading tools to the window and adds tool tabs and price advice to the Auction House panel. Switching modes keeps your page; turning Goblinomics off on a trading tool takes you to Ledger. Your records are the same in both modes. Click to switch, or use /ahl pro on|off.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   gob:SetScript("OnLeave", function(self)
@@ -492,8 +492,8 @@ function UI.CreateLedgerView(parent, opts)
   end)
   f:SetScript("OnShow", function() view:Refresh() end)
   A.Data.Subscribe(function() view:Refresh() end)
-  -- Mode switch: the nav, the box and the page follow. On lands on the Ledger page whatever tool was open last. Off
-  -- goes back to the ledger page that was open; Activity, Stats and Bags, tabs in both modes, stay.
+  -- Mode switch: the nav, the box and the page follow. The page stays when both modes have it (Ledger, Activity,
+  -- Bags, Stats, Market, Settings); a Goblinomics-only page (Plan and the other tools) goes to the Ledger page.
   -- Notifications that do not change the mode do nothing.
   local function applyMode()
     local pro = A.Mode.Pro()
@@ -501,11 +501,8 @@ function UI.CreateLedgerView(parent, opts)
     if pro == view.pro then return end
     view.pro = pro
     layoutNav(S.theme)
-    if pro then
-      view:SetPage("ledger")
-    elseif view.page == "goldmaking" or view.page == "market" then
-      local back = view.accounting
-      view:SetPage(back and view.pages[back] and UI.PageShown(back) and back or defaultPage())
+    if view.page == "goldmaking" then
+      view:SetPage("ledger") -- a Goblinomics-only page: the Ledger page
     else
       if view.prev and not UI.PageShown(view.prev) then view.prev = nil end -- Settings: its back button goes to the ledger page
       if view.page then view:Refresh() end -- the page stays: the mode's default range and the Ledger tools card follow

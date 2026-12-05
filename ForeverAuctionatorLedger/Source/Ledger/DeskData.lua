@@ -10,10 +10,12 @@ D.GOAL_DAYS = 14 -- days of net the goal ETA averages
 
 local function change(db, range, char, now, extra)
   if range == "today" then
-    -- the same hours of the day before, not the stretch right before midnight
+    -- the same stretch of the day before (from its local midnight, as long as today has run so far), not the
+    -- stretch right before midnight; days are calendar days, so a clock change day is 23 or 25 hours
     local start = Q.RangeStart("today", now)
+    local prevStart = U.DayStart(now, -1)
     local R = { net = Q.Totals(db, "today", char, now, extra).net }
-    R.prev = Q.Totals(db, { start = start - 86400, stop = now - 86400 }, char, now, extra).net
+    R.prev = Q.Totals(db, { start = prevStart, stop = math.min(start, prevStart + (now - start)) }, char, now, extra).net
     R.diff = R.net - R.prev
     if R.prev ~= 0 then R.pct = R.diff / math.abs(R.prev) * 100 end
     return R
@@ -45,19 +47,22 @@ function D.StartSession(db, now, isReload)
   db.sessionStart = now
 end
 
--- gross - cut - deposits - bought = net, from Q.Totals. deposits = paid minus refunded (what the
--- deposits cost: the lost ones, plus those of listings still open), so the line always adds up.
+-- gross - cut - deposits - bought - fees = net, from Q.Totals. deposits = paid minus refunded (what the
+-- deposits cost: the lost ones, plus those of listings still open); fees = cancel fees. The line always adds up.
 function D.Waterfall(T)
   local deposits = (T.depositPaid or 0) - (T.depositBack or 0)
-  return { gross = T.gross, cut = T.cut, deposits = deposits, bought = T.spent,
-    net = T.gross - T.cut - deposits - T.spent }
+  local fees = T.cancelFees or 0
+  return { gross = T.gross, cut = T.cut, deposits = deposits, bought = T.spent, fees = fees,
+    net = T.gross - T.cut - deposits - T.spent - fees }
 end
 
--- "Gross 40k - Cut 2k - Deposits 0.6k - Bought 6k = Net 31k" (fmt: copper -> text).
+-- "Gross 40k - Cut 2k - Deposits 0.6k - Bought 6k = Net 31k" (fmt: copper -> text); " - Fees 1k" before the net
+-- only when cancel fees were paid.
 function D.WaterfallText(w, fmt)
   fmt = fmt or U.CoinsShort
-  return string.format("Gross %s - Cut %s - Deposits %s - Bought %s = Net %s",
-    fmt(w.gross), fmt(w.cut), fmt(w.deposits), fmt(w.bought), fmt(w.net))
+  local fees = (w.fees or 0) > 0 and (" - Fees " .. fmt(w.fees)) or ""
+  return string.format("Gross %s - Cut %s - Deposits %s - Bought %s%s = Net %s",
+    fmt(w.gross), fmt(w.cut), fmt(w.deposits), fmt(w.bought), fees, fmt(w.net))
 end
 
 -- Top n items by profit (winners, positive) and the n worst (losers, negative) for the range.

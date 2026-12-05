@@ -320,12 +320,13 @@ end
 function SM.Fees(db, range, char, now, extra)
   local T = Q.Totals(db, range, char, now, extra)
   local g = T.gross
+  local total = T.cut + T.depositLost + T.cancelFees
   return {
     gross = g, cut = T.cut, depositLost = T.depositLost, depositLostExpired = T.depositLostExpired,
     depositLostCancelled = T.depositLostCancelled, depositPaid = T.depositPaid, depositBack = T.depositBack,
-    total = T.cut + T.depositLost,
+    cancelFees = T.cancelFees, total = total,
     cutPct = pct(T.cut, g), depositLostPct = pct(T.depositLost, g), depositBackPct = pct(T.depositBack, g),
-    depositPaidPct = pct(T.depositPaid, g), totalPct = pct(T.cut + T.depositLost, g),
+    depositPaidPct = pct(T.depositPaid, g), cancelFeesPct = pct(T.cancelFees, g), totalPct = pct(total, g),
   }
 end
 

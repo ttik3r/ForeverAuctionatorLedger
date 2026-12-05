@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/SniperPicks", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/Profiles", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/MailHelper", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/SniperPicks", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/MailExpiry", "Recorder/OtherGold", "Recorder/MailSummary", "Recorder/Capture", "Recorder/Destroy", "Ledger/PriceCheck", "Ledger/Cooldowns", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1620,9 +1620,6 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(v.perUnit, math.floor(1000 * 0.12 + 2000 * 0.12), "prospect value per ore"); eq(v.unpriced, 1, "unpriced outputs counted"); eq(v.kind, "prospect", "kind")
     eq(Dx.Value(2770, function() return nil end), nil, "no value without output prices")
     eq(Dx.Value(1, function() return 5 end), nil, "no value for unlisted items")
-    local txt = A.Tooltip.DestroyText({ de = 40000, yield = v })
-    eq(txt:find("Disenchant", 1, true) ~= nil and txt:find("Prospect", 1, true) ~= nil and txt:find("(estimate)", 1, true) ~= nil, true, "destroy text")
-    eq(A.Tooltip.DestroyText({}), nil, "destroy text empty"); eq(A.Tooltip.DestroyText(nil), nil, "destroy text nil")
     -- disenchant through Auctionator's API, guarded
     local H = A.History
     eq(H.DisenchantPrice("|Hitem:5|h[x]|h", 5), nil, "disenchant without Auctionator")
@@ -1791,30 +1788,37 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local Sx, Mx = T.Sample(NOW)
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,hint", "compact lines and hint")
+  local compact = "rate,market,hint"
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), compact, "without Shift: sell chance and market value, then the hint")
+  eq(T.BuildLines(Sx, Mx, c, false, NOW).header.key, "verdict", "without Shift: the verdict is on the header")
   local shiftAll = T.BuildLines(Sx, Mx, c, true, NOW)
-  eq(keys(shiftAll), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy", "shift shows every line")
+  eq(keys(shiftAll), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned", "shift shows every line (no Flips in Ledger mode)")
   eq(shiftAll.header and shiftAll.header.key, "verdict", "verdict on the header line by default")
+  A.Mode.Set(true)
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,flips,postHint,owned", "Goblinomics adds the Flips line")
+  A.Mode.Set(false)
   c.hint = false
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate", "hint setting off")
-  c.hint = true; c.lines.rate = "off"; c.lines.net = "always"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,net,hint", "off and always modes")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,market", "hint setting off")
+  c.hint = true; c.lines.rate = "off"; c.lines.paid = "always"
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "market,paid,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned", "all always, no hint")
   c.verdictAt = "line"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy,verdict", "verdict as its own line")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned,verdict", "verdict as its own line")
   c.verdictAt = "header"
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
   eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 14, true, "shift block within 15 lines with header")
-  eq(#T.BuildLines(none, nil, T.Defaults(), true, NOW), 0, "no data no lines")
-  local line = T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), false, NOW)[1].text
+  local nl = T.BuildLines(none, nil, T.Defaults(), true, NOW)
+  eq(#nl == 1 and nl[1].key == "rate" and nl[1].text:find("(estimate)", 1, true) ~= nil, true, "no data: only the prior sell chance, marked as an estimate")
+  local line
+  for _, l in ipairs(T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text end end
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
   eq(T.Config({}).period, "7d", "config default period")
-  local st = { tooltip = { lines = { net = "bogus" }, period = "weird", trendThreshold = -3 } }
+  local st = { tooltip = { lines = { paid = "bogus" }, period = "weird", trendThreshold = -3 } }
   local cc = T.Config(st)
-  eq(cc.lines.net, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
-  eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.trendVol, "always", "config default always")
+  eq(cc.lines.paid, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
+  eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.rate, "always", "config default always")
   eq(T.Config({ tooltip = { period = "all" } }).period, "all", "config keeps valid period")
   eq(T.Config({}).lastTrades, true, "last trades lines on by default")
   eq(T.Config({ tooltip = { lastTrades = false } }).lastTrades, false, "config keeps last trades off")
@@ -2119,9 +2123,10 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   end
   eq(A.Stats.PeakIndex(st.weekday), 2, "peak weekday index"); eq(A.Stats.PeakIndex({ { gold = 0 } }), nil, "no peak without gold")
   local wf = A.Stats.Waterfall(st.money)
-  eq(#wf, 5, "waterfall steps"); eq(wf[1].value, st.money.gross, "waterfall starts at gross"); eq(wf[5].kind, "total", "waterfall ends in the total")
+  eq(#wf, 6, "waterfall steps"); eq(wf[1].value, st.money.gross, "waterfall starts at gross"); eq(wf[6].kind, "total", "waterfall ends in the total")
+  eq(wf[5].key, "fees", "waterfall has the cancel fees step"); eq(wf[5].value, -(st.money.cancelFees or 0), "cancel fees step is negative")
   local sum = 0
-  for i = 1, 4 do sum = sum + wf[i].value end
+  for i = 1, 5 do sum = sum + wf[i].value end
   eq(sum, st.money.net, "waterfall steps add up to net")
   eq(wf[2].value, -st.money.cut, "waterfall cut is negative")
 
@@ -2153,15 +2158,15 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(#SE.SECTIONS, 11, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  eq(#SE.SECTIONS, 13, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "display,general,modules,alerts,tooltips,recorder,characters,tags,data,integrations", "Ledger mode lists no Goblinomics section")
+    eq(keys(SE.VisibleSections()), "display,general,profiles,modules,alerts,mail,tooltips,recorder,characters,tags,data,integrations", "Ledger mode lists no Goblinomics section")
     eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "display,general,modules,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations", "Goblinomics mode lists Goblinomics after Alerts")
+    eq(keys(SE.VisibleSections()), "display,general,profiles,modules,alerts,mail,goblinomics,tooltips,recorder,characters,tags,data,integrations", "Goblinomics mode lists Goblinomics after Mail helper")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
     eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
@@ -2174,7 +2179,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   fresh()
   local st = AHLEDGER_DB.settings
   st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
-  st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
+  st.tooltip = { period = "30d" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
   st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
   local same = st
@@ -2186,7 +2191,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
   eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
-  eq(A.Tooltip.Config().show, A.Tooltip.Defaults().show, "tooltip config falls back to defaults after reset")
+  eq(A.Tooltip.Config().period, A.Tooltip.Defaults().period, "tooltip config falls back to defaults after reset")
 
   eq(SE.KeyString("K", false, false, false), "K", "plain key"); eq(SE.KeyString("k", true, false, false), "SHIFT-K", "shift key, upper-cased")
   eq(SE.KeyString("F5", true, true, true), "ALT-CTRL-SHIFT-F5", "all modifiers in client order")
@@ -2438,6 +2443,7 @@ dofile("tests/export.lua")(A, eq, fresh, NOW)
 dofile("tests/auctionator_posts.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_trust.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_advisor.lua")(A, eq, fresh, NOW)
+dofile("tests/mail_helper.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_expiry.lua")(A, eq, fresh, NOW)
 dofile("tests/robustness.lua")(A, eq, fresh, NOW)
 dofile("tests/ah_tag.lua")(A, eq, fresh, NOW)
@@ -2477,8 +2483,11 @@ dofile("tests/watch_groups.lua")(A, eq, fresh, NOW)
 dofile("tests/price_check.lua")(A, eq, fresh, NOW)
 dofile("tests/cooldowns.lua")(A, eq, fresh, NOW)
 dofile("tests/modules.lua")(A, eq, fresh, NOW)
+dofile("tests/profiles.lua")(A, eq, fresh, NOW)
 dofile("tests/bug_report.lua")(A, eq, fresh, NOW)
 dofile("tests/keyboard.lua")(A, eq, fresh, NOW)
+dofile("tests/numbers.lua")(A, eq, fresh, NOW)
+dofile("tests/integration_rule.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
