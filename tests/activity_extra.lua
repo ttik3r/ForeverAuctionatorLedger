@@ -63,6 +63,13 @@ return function(A, eq, fresh, NOW)
   local other = M.Add(db, "other", { name = "Guild bank refund", qty = 1, amount = -2500 })
   eq(other.kind, "other", "other kind"); eq(other.source, "Guild bank refund", "other source"); eq(other.amount, -2500, "other amount")
   eq(M.Edit(db, rec.id, { name = "  Renamed " }).itemName, "Renamed", "an edit saves a manual sale's new name")
+  do
+    local link = "|cff1eff00|Hitem:2592::::::::60:::::|h[Wool Cloth]|h|r"
+    local e = M.Edit(db, rec.id, { name = link })
+    eq(e.itemName, "Wool Cloth", "a pasted item link names the entry"); eq(e.itemID, 2592, "and keeps the item id"); eq(e.link, link, "and the link")
+    M.Edit(db, rec.id, { name = "Renamed" })
+    eq(rec.itemID, nil, "plain text clears the item id")
+  end
   eq(M.Edit(db, other.id, { name = "Bank" }).source, "Bank", "an edit saves a manual other entry's new name")
   eq(M.Edit(db, rec.id, { name = " " }), nil, "an empty name is refused"); eq(rec.itemName, "Renamed", "and keeps the old name")
   eq(M.Edit(db, s1.id, { name = "Hacked" }).itemName, "Foo", "a recorded entry keeps its name")

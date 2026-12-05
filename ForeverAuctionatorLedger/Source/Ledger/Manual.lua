@@ -185,12 +185,12 @@ function M.Edit(db, id, changes)
   end
   local any = false
   if changes.name ~= nil and r.manual then
-    local nm = changes.name:match("^%s*(.-)%s*$")
-    if nm == "" then return nil, "the name must not be empty" end
+    local f, err = M.FromFields(changes.name, 1, "1") -- the parser Add uses: a link keeps its item
+    if not f then return nil, err end
     local key = name == "other" and "source" or "itemName"
-    if r[key] ~= nm then
-      r[key] = nm
-      if name ~= "other" then r.link, r.itemID = nil, nil end
+    if r[key] ~= f.name or r.link ~= f.link then
+      r[key] = f.name
+      if name ~= "other" then r.link, r.itemID = f.link, f.itemID end
       any = true
     end
   end
