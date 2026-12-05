@@ -464,6 +464,7 @@ function X.Import(str, mode)
     res = { replaced = true, counts = A.DB.Counts(A.DB.Get()) }
   else
     res = X.Merge(A.DB.Get(), p.data)
+    A.DB.Remigrate() -- the merged records get the key repairs at the next login
   end
   if A.Archive and A.Archive.Invalidate then A.Archive.Invalidate() end
   if A.Data and A.Data.Changed then A.Data.Changed() end
