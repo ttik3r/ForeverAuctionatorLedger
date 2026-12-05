@@ -95,12 +95,37 @@ return function(A, eq, fresh, NOW)
   eq(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason, "before migration", "safety before migration")
   eq(AHLEDGER_DB.version, DB.VERSION, "migrated")
   local migrationCopy = AHLEDGER_BAK.safety
+  eq(migrationCopy.keepUntil, NOW + 7 * 86400, "the migration copy is kept for 7 days")
   AHLEDGER_DB = nil
   DB.Init()
   eq(AHLEDGER_BAK.safety, migrationCopy, "recovered blank load keeps the migration copy")
+  DB.Init(); DB.Init()
+  eq(AHLEDGER_BAK.safety, migrationCopy, "clean logins keep the migration copy within 7 days")
+  AHLEDGER_DB.sales[#AHLEDGER_DB.sales + 1] = { id = DB.NextId(), t = NOW, qty = 1, gross = 7, char = "Ann-Realm", house = "Realm-Alliance" }
+  AHLEDGER_DB.settings.skin = "terminal"
+  DB.Init(); DB.Init()
+  eq(AHLEDGER_BAK.safety, migrationCopy, "records and settings changing between logins do not drop it")
+  eq(#AHLEDGER_BAK.prev.data.sales, 3, "prev rotates normally beside it")
+  eq(#migrationCopy.data.sales, 2, "the migration copy still holds the pre-upgrade records")
+  eq(migrationCopy.data.settings.skin, "blizzard", "and the pre-upgrade settings")
+  eq(DB.Restore("safety"), true, "the migration copy is restorable at the third login")
+  eq(#AHLEDGER_DB.sales, 2, "restore brings the pre-upgrade records back")
+  local keepUntil, realTime = migrationCopy.keepUntil, time
+  time = function() return keepUntil - 1 end -- the suite's clock is a captured value; move the client clock itself
   DB.Init()
-  eq(AHLEDGER_BAK.safety, nil, "the next clean login discards the migration copy")
-  eq(DB.Restore("prev"), true, "a clean login keeps a usable previous copy")
+  eq(AHLEDGER_BAK.safety ~= nil and AHLEDGER_BAK.safety.reason, "before migration", "still there the last second")
+  time = function() return keepUntil end
+  DB.Init()
+  eq(AHLEDGER_BAK.safety, nil, "a login 7 days after the upgrade drops the migration copy")
+  time = realTime
+  eq(DB.Restore("prev"), true, "a usable previous copy remains")
+
+  -- a reset, import or restore inside the week replaces the migration copy: that copy is newer and user-requested
+  fresh(); old = seed(2); old.version = 0; load(old)
+  DB.Reset()
+  eq(AHLEDGER_BAK.safety.reason, "before reset", "a reset replaces the migration copy")
+  eq(AHLEDGER_BAK.safety.keepUntil, nil, "and it has no expiry")
+  fresh(); load(seed(2)); DB.Init()
 
   -- A login only replaces the previous copy when a backed-up field changes, even at the same record count.
   local previous = AHLEDGER_BAK.prev
