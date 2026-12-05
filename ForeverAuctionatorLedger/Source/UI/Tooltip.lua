@@ -45,7 +45,7 @@ local C_UP, C_DOWN, C_LOW, C_END = "|cff20ff20", "|cffff3030", "|cffff9919", "|r
 function T.Defaults()
   local lines = {}
   for _, l in ipairs(T.LINES) do lines[l.key] = l.def end
-  return { show = "shift", period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lastTrades = true,
+  return { period = "7d", trendThreshold = 5, lowSupply = 5, hint = true, lastTrades = true,
     verdictAt = "header", hideSellPrice = false,
     lines = lines }
 end
@@ -64,7 +64,7 @@ function T.Config(settings)
   if type(c.hint) ~= "boolean" then c.hint = d.hint end
   if type(c.lastTrades) ~= "boolean" then c.lastTrades = d.lastTrades end
   if type(c.hideSellPrice) ~= "boolean" then c.hideSellPrice = d.hideSellPrice end
-  if c.show ~= "always" and c.show ~= "shift" then c.show = d.show end
+  c.show = nil -- the old block-wide Shift switch: per-line modes replaced it
   if c.verdictAt ~= "header" and c.verdictAt ~= "line" then c.verdictAt = d.verdictAt end
   local okPeriod = false
   for _, p in ipairs(IS.PERIODS) do if p.key == c.period then okPeriod = true end end

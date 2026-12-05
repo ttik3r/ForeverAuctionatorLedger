@@ -134,6 +134,26 @@ return function(A, eq, fresh, NOW)
     eq(shown(false):find("Sold", 1, true), nil, "pro=" .. tostring(pro) .. ": Shift line hidden without Shift")
     eq(shown(true):find("Sold", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": Shift line shown with Shift")
   end
+  eq(T.Config().show, nil, "the old block-wide switch is dropped from saved settings")
+
+  -- ## Every tooltip setting has a reader: building tooltips (with and without Shift, both line placements of the
+  -- verdict) and the Sell Price hook read each key of T.Defaults, so no Settings control is left doing nothing.
+  local real, read = T.Config(), {}
+  local proxy = setmetatable({}, { __index = function(_, k) read[k] = true; return real[k] end,
+    __newindex = function(_, k, v) real[k] = v end })
+  local saveConfig = T.Config
+  T.Config = function() return proxy end
+  for _, at in ipairs({ "header", "line" }) do
+    real.verdictAt = at
+    A.ItemStats.Invalidate(); shown(false)
+    A.ItemStats.Invalidate(); shown(true)
+  end
+  T.HideSellPrice()
+  T.Config = saveConfig
+  local unread = {}
+  for k in pairs(T.Defaults()) do if not read[k] then unread[#unread + 1] = k end end
+  table.sort(unread)
+  eq(table.concat(unread, ","), "", "every tooltip setting is read while building a tooltip")
   A.Mode.Set(false)
   IsShiftKeyDown = nil
 end
