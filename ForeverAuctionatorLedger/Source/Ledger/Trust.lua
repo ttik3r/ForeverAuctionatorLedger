@@ -165,7 +165,6 @@ function T.Build(candles, history, now, day0, own, search)
   if own then
     ctx.soldQty, ctx.perDay = own.sold or 0, (own.sold or 0) / T.SALES_DAYS
     ctx.chance, ctx.confidence, ctx.listedHours, ctx.posts = own.chance, own.confidence, own.hours or 0, own.posts or 0
-    ctx.horizon = own.horizon
   end
   return ctx
 end
@@ -285,7 +284,7 @@ local function flood(ctx)
   return status, points, text
 end
 
--- Your sell chance at this AH within SellChance's horizon. "inferred" (never posted there) is unknown;
+-- Your sell chance at this AH within SellChance's horizon (HORIZON_HOURS). "inferred" (never posted there) is unknown;
 -- listed a day or more with no sale is a rare seller; under a day with no sale is too early to say.
 local function seller(ctx)
   local posts = ctx.posts or 0
@@ -301,7 +300,7 @@ local function seller(ctx)
     return "unknown", 0, string.format("Sell chance: unknown, listed only %.0f hours and none sold yet.", hours)
   end
   local per, chance = ctx.perDay or 0, ctx.chance or 0
-  local target = ctx.horizon or A.SellChance.DEFAULT_HOURS
+  local target = A.SellChance.HORIZON_HOURS
   local summary = string.format("%s chance to sell within %dh (%s confidence), %.1f sold a day.", pct(chance), target,
     ctx.confidence or "low", per)
   if chance < T.RARE_CHANCE or per < T.RARE_PER_DAY then return "warn", T.RARE_PTS, "Rare seller: " .. summary end

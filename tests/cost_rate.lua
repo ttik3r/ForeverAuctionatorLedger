@@ -95,7 +95,8 @@ return function(A, eq, fresh, NOW)
   near(d, 1, "open past its duration: capped at the duration")
 
   -- ## Imported Journalator postings: no duration, no end time, remaining 0. A sold-out one needs no end time
-  -- (exposure runs to the last sale); unsold units with no end run the default 8 h.
+  -- (exposure runs to the last sale); unsold units with no end run 24 h (SC.HORIZON_DURATION). One with no
+  -- known outcome (never paired: "imported"; marked sold with no sale linked) counts nowhere.
   local function imported(f)
     local p = post(db, f)
     p.duration, p.endT, p.remaining, p.src = nil, nil, 0, "journalator"
@@ -106,14 +107,15 @@ return function(A, eq, fresh, NOW)
   s, d = exp(i1, sl)
   eq(s, 2, "imported sold out: both units sold"); near(d, (3 + 9) / 24, "imported sold out: each unit until its sale")
   near(SC.Exposure(i1, SC.Outcomes(sl), NOW).days, 9 / 24, "imported sold out: listed until the last sale")
-  local i2 = imported({ state = "imported", qty = 3 })
+  local i2 = imported({ state = "sold", qty = 3 })
   sl = { sale(db, i2, 1, i2.t + 6 * 3600) }
   s, d = exp(i2, sl)
-  eq(s, 1, "imported partly sold"); near(d, 6 / 24 + 2 * 8 / 24, "imported unsold units: the default 8 h")
+  eq(s, 1, "imported partly sold"); near(d, 6 / 24 + 2, "imported unsold units: 24 h")
   local i3 = imported({ state = "imported", qty = 1 })
-  s, d = exp(i3, {})
-  eq(s, 0, "imported, no outcome"); near(d, 8 / 24, "imported, no outcome: the default 8 h")
-  local i4 = imported({ state = "imported", qty = 1, duration = 1 })
+  eq(SC.Exposure(i3, SC.Outcomes({}), NOW), nil, "imported, never paired: no exposure")
+  local i5 = imported({ state = "sold", qty = 1 })
+  eq(SC.Exposure(i5, SC.Outcomes({}), NOW), nil, "imported sold with the sale linked elsewhere: no exposure")
+  local i4 = imported({ state = "expired", qty = 1 })
   i4.duration = 1
   s, d = exp(i4, {})
   near(d, 2 / 24, "imported with a known duration: that duration")

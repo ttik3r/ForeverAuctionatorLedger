@@ -821,6 +821,8 @@ function UI.CreateStatsPage(parent, ctx)
     return r.costSource == "purchases" and t or tint(t .. "*", "gold")
   end
   local function profit(r) return r.profit and S.Signed(r.profit) or dash() end
+  -- the one stop-posting flag: Results' list over the last 30 days, whatever the page range
+  local function stopOf(r) return A.Results.StopOf(A.DB.Get(), { itemID = r.itemID, name = r.itemName }, time()) end
   local function profitPct(r)
     if not r.profitPct then return dash() end
     return tint(string.format("%+.0f%%", r.profitPct), r.profit >= 0 and "green" or "red")
@@ -838,7 +840,7 @@ function UI.CreateStatsPage(parent, ctx)
     { key = "sellThrough", title = "Sell-thru", width = 50, align = "RIGHT", text = function(r)
         if not r.sellThrough then return dash() end
         local t = string.format("%.0f%%", r.sellThrough * 100)
-        return r.stop and tint(t .. " !", "red") or t
+        return stopOf(r) and tint(t .. " !", "red") or t
       end },
     { key = "lostDepositRate", title = "Dep. lost", width = 44, align = "RIGHT",
       text = function(r) return r.lostDepositRate and string.format("%.0f%%", r.lostDepositRate * 100) or dash() end },
@@ -865,7 +867,8 @@ function UI.CreateStatsPage(parent, ctx)
         tip:AddLine(string.format("Sell chance %.0f%% in %d h (%.2f sold per listed unit-day, %s)", d.sellChance * 100,
           d.exposure.horizon, d.exposure.lambda, d.exposure.confidence), 1, 1, 1, true)
       end
-      if d.stop then tip:AddLine("Stop posting: " .. d.stop, 1, 0.3, 0.3, true) end
+      local stop = stopOf(d)
+      if stop then tip:AddLine("Stop posting: " .. stop .. " (last 30 days)", 1, 0.3, 0.3, true) end
       local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())
       local text = A.Tooltip.HintText(h)
       if text then tip:AddLine(" "); tip:AddLine(text, 1, 1, 1, true) end
