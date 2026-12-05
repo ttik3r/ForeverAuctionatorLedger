@@ -8,7 +8,7 @@ local A = AHLedger
 local UI = A.UI
 local MH = A.MailHelper
 
-local W, LINE_H, LINE_GAP, TOP = 150, 24, 4, 26
+local W, LINE_H, LINE_GAP, TOP = 180, 24, 4, 26
 local panel, failed, hooked
 local dismissed = false
 local scan

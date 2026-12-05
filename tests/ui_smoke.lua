@@ -5868,7 +5868,7 @@ do
     local pl = panel:GetRect()
     check(pl >= ml + mw and pl - (ml + mw) <= 8, "Mail helper is not beside the mail frame")
     local first = panel.lines[1]
-    check(math.abs(panel:GetWidth() - 150) < 0.5, "Mail helper is not half its old width: " .. panel:GetWidth())
+    check(math.abs(panel:GetWidth() - 180) < 0.5, "Mail helper is not 180 wide: " .. panel:GetWidth())
     check(first:GetText():find("Pick", 1, true), "Mail helper line without an alt: " .. first:GetText())
     local skin = U_.Skin.theme.name
     for _, name in ipairs({ "blizzard", "terminal", "stone" }) do
