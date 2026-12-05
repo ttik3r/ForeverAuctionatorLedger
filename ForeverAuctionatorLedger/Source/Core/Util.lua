@@ -217,10 +217,9 @@ function U.House()
 end
 
 -- ## Auction house kind
--- "faction" (the home-faction AH, 5% cut) or "blackwater" (the neutral AH, 15% cut). Detected when the
--- AH opens and kept until it closes; nil while no AH is open and nothing is latched.
+-- "faction" (the home-faction AH) or "blackwater" (the neutral AH). Detected when the AH opens and kept until
+-- it closes; nil while no AH is open and nothing is latched.
 local BLACKWATER_MAPS = { [1434] = true, [1446] = true, [1452] = true }
-U.CUT = { faction = 0.05, blackwater = 0.15 }
 local latchedAH
 
 local function detectAH()
@@ -242,8 +241,123 @@ function U.AH()
   return latchedAH
 end
 
+-- ## AH cut and deposit rates, from the game's data
+-- The client has no call that returns the cut (C_AuctionHouse on Forever has none), so the cut of an AH is read
+-- from the game's own seller invoices: the median cut / gross of your newest recorded sales there (U.RATE_SAMPLE,
+-- at least U.RATE_MIN, gross of 1g or more), rounded to a whole percent as the game's rates are. The deposit rate
+-- (share of the vendor price per 2 h) is learned the same way from your recorded postings: the deposit the game
+-- charged / (units x vendor price x 2 h blocks). When the AH is open, U.GameDeposit asks the client
+-- (C_AuctionHouse.CalculateCommodityDeposit) for the exact deposit. Without enough records the known Forever
+-- rates are the fallback: cut 5% faction, 15% Blackwater; deposit 5% / 25% of the vendor price per 2 h.
+U.CUT = { faction = 0.05, blackwater = 0.15 }
+U.DEPOSIT_RATE_DEFAULT = { faction = 0.05, blackwater = 0.25 }
+U.DEPOSIT_MULT = { [1] = 1, [2] = 4, [3] = 12 } -- 2 h blocks per duration index: 2 h, 8 h, 24 h
+U.RATE_SAMPLE = 50
+U.RATE_MIN = 3
+
+local function rateMedian(t)
+  if #t < U.RATE_MIN then return nil end
+  table.sort(t)
+  local n = #t
+  local m = n % 2 == 1 and t[(n + 1) / 2] or (t[n / 2] + t[n / 2 + 1]) / 2
+  m = math.floor(m * 100 + 0.5) / 100
+  return (m > 0 and m < 1) and m or nil
+end
+
+-- { faction = rate|nil, blackwater = rate|nil } from the newest sales (live list, newest last).
+local function learnCuts(db)
+  local by, out = { faction = {}, blackwater = {} }, {}
+  local sales = db.sales or {}
+  for i = #sales, 1, -1 do
+    local s = sales[i]
+    local l = by[s.ah]
+    if l and #l < U.RATE_SAMPLE and not s.manual and not s.edited and type(s.gross) == "number" and s.gross >= 10000
+       and type(s.cut) == "number" and s.cut > 0 then
+      l[#l + 1] = s.cut / s.gross
+    end
+  end
+  for ah, l in pairs(by) do out[ah] = rateMedian(l) end
+  return out
+end
+
+-- Deposit share of the vendor price per 2 h block, per AH, from the newest recorded postings with a vendor price
+-- big enough that the game's rounding stays under half a percent.
+local function learnDeposits(db)
+  local cand = {}
+  for _, p in pairs(db.postings or {}) do
+    if (p.ah == "faction" or p.ah == "blackwater") and type(p.itemID) == "number" and U.DEPOSIT_MULT[p.duration]
+       and type(p.deposit) == "number" and p.deposit > 0 and type(p.qty) == "number" and p.qty > 0 and not p.imported then
+      cand[#cand + 1] = p
+    end
+  end
+  table.sort(cand, function(a, b) return (a.t or 0) > (b.t or 0) end)
+  local by, out = { faction = {}, blackwater = {} }, {}
+  local H = A.History
+  for _, p in ipairs(cand) do
+    local l = by[p.ah]
+    if #l < U.RATE_SAMPLE then
+      local ok, vendor = false, nil
+      if H and H.VendorPrice then ok, vendor = pcall(H.VendorPrice, p.itemID) end
+      local blocks = U.DEPOSIT_MULT[p.duration]
+      if ok and type(vendor) == "number" and vendor * blocks >= 400 then l[#l + 1] = p.deposit / (p.qty * vendor * blocks) end
+    end
+  end
+  for ah, l in pairs(by) do out[ah] = rateMedian(l) end
+  return out
+end
+
+local function learned(key, build)
+  local db = A.DB and A.DB.ready and A.DB.Get()
+  if not (db and A.Data and A.Data.Memo) then return nil end
+  return A.Data.Memo(db, key, build)
+end
+
 -- AH cut as a fraction of the sale price for an AH kind (nil or unknown = the faction AH).
-function U.Cut(ah) return U.CUT[ah] or U.CUT.faction end
+function U.Cut(ah)
+  if ah ~= "blackwater" then ah = "faction" end
+  local r = learned("u|cut", learnCuts)
+  return r and r[ah] or U.CUT[ah]
+end
+
+-- Deposit share of the vendor price per 2 h at an AH kind (nil = faction).
+function U.DepositRate(ah)
+  if ah ~= "blackwater" then ah = "faction" end
+  local r = learned("u|dep", learnDeposits)
+  return r and r[ah] or U.DEPOSIT_RATE_DEFAULT[ah]
+end
+
+-- The deposit rates as a table indexed by AH kind (Verdict reads V.DEPOSIT_RATE[ah], once or twice per posting
+-- in a loop over all of them); current per database and data version, kept here so a read is one table lookup.
+local depRates = {}
+U.DEPOSIT_RATE = setmetatable({}, { __index = function(_, ah)
+  if ah ~= "faction" and ah ~= "blackwater" then return nil end
+  local DB, D = A.DB, A.Data
+  if not (DB and DB.ready and D) then return U.DEPOSIT_RATE_DEFAULT[ah] end
+  local db = DB.Get()
+  if depRates.db ~= db or depRates.v ~= D.version then depRates = { db = db, v = D.version } end
+  local r = depRates[ah]
+  if r == nil then r = U.DepositRate(ah); depRates[ah] = r end
+  return r
+end })
+
+-- Deposit per unit the client charges for posting itemID for `duration` (index 1/2/3), or nil when it cannot
+-- tell (no AH open, the call missing, not a commodity, no answer).
+function U.GameDeposit(itemID, duration)
+  local AHApi = C_AuctionHouse
+  if not (type(itemID) == "number" and U.AH() and AHApi and AHApi.CalculateCommodityDeposit) then return nil end
+  local ok, d = pcall(AHApi.CalculateCommodityDeposit, itemID, duration, 1)
+  if ok and type(d) == "number" and d > 0 then return d end
+  return nil
+end
+
+-- Local midnight of the calendar day holding t, moved by `days` days (0 or nil = that day, -1 = the day before).
+-- Built from the local date fields, so a day on which the clocks change is 23 or 25 hours long. WoW has no os
+-- table; time(table) does the same there.
+function U.DayStart(t, days)
+  local d = date("*t", t)
+  d.day, d.hour, d.min, d.sec, d.isdst = d.day + (days or 0), 0, 0, 0, nil
+  return ((os and os.time) or time)(d)
+end
 
 -- The AH a sale went through, from its cut: nil when the evidence is thin (gross under 20c) or in between.
 function U.AHFromCut(gross, cut)

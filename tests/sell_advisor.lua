@@ -192,10 +192,19 @@ return function(A, eq, fresh, NOW)
   eq(v.options.ah.depositLoss, math.floor(480 * (1 - c.chance) + 0.5), "deposit 480 x (1 - chance)")
   eq(v.net, 1000 - 50 - v.options.ah.depositLoss, "AH net with own history")
   local facNet = v.net
+  -- At Blackwater every input is the Blackwater one: Auctionator's price counts only while it is the neutral AH's
+  local homeCurrent = H.Current
+  H.Current = function(id) return homeCurrent(id), true end
+  A.Data.Changed()
   v = SA.Evaluate(item, SA.Context(db, NOW, "blackwater"))
   local cBW = A.SellChance.Chance(500, { db = db, now = NOW, ah = "blackwater" })
   eq(v.confidence, "inferred", "faction postings do not give a Blackwater sell chance")
   eq(v.options.ah.net, 1000 - 150 - math.floor(2400 * (1 - cBW.chance) + 0.5), "blackwater: 15% cut and 5x deposit at the prior estimate")
+  H.Current = homeCurrent
+  H.Bump() -- Auctionator's reading changed: ValueOf's cache rebuilds
+  A.Data.Changed()
+  v = SA.Evaluate(item, SA.Context(db, NOW, "blackwater"))
+  eq(v.options.ah, nil, "AHL-166: a faction price never prices a Blackwater sale")
   db.canDE = { ["Hero-Realm"] = true }
   v = SA.Evaluate(item, SA.Context(db, NOW, "faction"))
   eq(v.best, "de", "enchanter known: DE picked"); eq(v.runner, "ah", "AH runner-up")

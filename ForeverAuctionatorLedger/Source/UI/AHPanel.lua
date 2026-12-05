@@ -518,7 +518,7 @@ end
 -- posting; the best net in green. nil below the gate, without a market price or with the setting off. One
 -- line per point, never wrapped (a line too long for the panel truncates). Chances are for the duration chosen
 -- in the AH sell frame, else SellChance's 24 h horizon; the deposit is for the same duration (learned from the
--- item's newest posting, else the formula).
+-- client's own figure while that AH is open, else the item's newest posting, else the formula).
 local function adviceText(db, now, item, market)
   if UI.Settings().priceAdvice == false or not market then return nil end
   local V, H = A.Verdict, A.History
@@ -527,8 +527,9 @@ local function adviceText(db, now, item, market)
   local duration = frameDuration() or A.SellChance.HORIZON_DURATION
   local vendor = H and H.VendorPrice and H.VendorPrice(item.itemID, item.link) or nil
   local hours = V.DURATION_HOURS[duration]
+  local deposit = (ctx.ah == A.Util.AH() and A.Util.GameDeposit(item.itemID, duration)) or V.Deposit(learned, vendor, duration, ctx.ah)
   local adv = A.PriceCurve.Advise({ curve = A.PriceCurve.Curve(item.itemID, { db = db, now = now, hours = hours, ah = ctx.ah }),
-    market = market, deposit = V.Deposit(learned, vendor, duration, ctx.ah), cut = ctx.cut })
+    market = market, deposit = deposit, cut = ctx.cut })
   if not adv then return nil end
   local lines = { string.format("%sExpected per %dh post: sell chance, net|r", GREY, hours) }
   for _, p in ipairs(adv.points) do

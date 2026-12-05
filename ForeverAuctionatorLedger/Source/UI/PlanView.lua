@@ -165,8 +165,9 @@ function UI.CreatePlanView(parent, ctx, opts)
     add("If it sells", nil, true)
     for _, p in ipairs(a.parts or {}) do add(p[1], money(p[2])) end
     if a.sale then
-      add("Sells for", money(a.sale))
+      add("Price", money(a.sale))
       add("AH cut", S.Color("-" .. money(a.cut), "red"))
+      add("Sells for", money(a.sale - a.cut))
     end
     add("Profit", S.Signed(math.floor(a.profit + 0.5)) .. (a.cost > 0 and S.Color(" " .. pct(a.profit / a.cost), "muted") or ""))
     dLeft:SetText(table.concat(L, "\n"))

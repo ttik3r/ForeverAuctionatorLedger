@@ -354,7 +354,7 @@ do
   do -- Capital: totals, per character, item list sorted by a header click; inside the page in the compact skin too
     click(sp.rows.capital, "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
     local t = visibleTexts()
-    for _, h in ipairs({ "Stock held", "By character", "At cost", "At market, after the cut", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK" }) do
+    for _, h in ipairs({ "Stock held", "By character", "At cost", "Market value (latest price)", "After AH cut (14-day median)", "Counted (price and cost known)", "Unrealised P/L", "Days to turn", "Underwater", "Aging", "BREAK-EVEN", "AT RISK", "AFTER CUT" }) do
       check(t:find(h, 1, true), "Capital is missing " .. h)
     end
     local cs = sp.sections.capital
@@ -1484,6 +1484,9 @@ do
     check(t:find("MATERIAL", 1, true) and t:find("PRICE FROM", 1, true) and t:find("QTY", 1, true), "craft detail is missing the reagent table headers")
     local bd = cd.bd
     check(bd.profit and cd.row.profit == bd.profit and cd.tiles.profit.value:GetText() == A.UI.Skin.Signed(bd.profit), "craft detail profit is not the list row profit")
+    -- AHL-166: "Sells for" is after the AH cut on every craft surface: the tile shows the list row's Sells for
+    check(cd.row.sell == bd.net and cd.tiles.sell.value:GetText() == A.Util.CoinsShort(cd.row.sell), "craft detail Sells for is not the list row's (after the AH cut)")
+    check(t:find("PRICE", 1, true) and cd.tiles.price.value:GetText() == A.Util.CoinsShort(math.floor(bd.gross)), "craft detail is missing the Price tile (before the cut)")
     click(visibleButton("< Crafts"), "craft detail back"); tickSeconds(0.2)
     check(dp.clist.frame:IsShown() and not cd.frame:IsShown() and not dp.craftRecipe, "Back should return to the crafts list")
     click(rowWhere(function(d) return d.recipe ~= nil end), "crafts row again"); tickSeconds(0.2)
@@ -3132,7 +3135,13 @@ do
       check(not (cols[3].rows[1] and cols[3].rows[1]:IsShown()) and not cols[1].empty:IsShown(), "empty line shown with items, or rows without any")
       -- rows: hover reason for an inexact price, click opens the item
       local linenRow
-      for _, r in ipairs(cols[1].rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == 2589 then linenRow = r end end
+      -- the row showing Linen Cloth now: rows are reused, and a data change (a module toggle relearns the deposit
+      -- rate from the postings) can reorder them
+      local function findLinen()
+        for _, r in ipairs(cols[1].rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == 2589 then linenRow = r end end
+        return linenRow
+      end
+      findLinen()
       check(linenRow and linenRow.amount:GetText():find("~", 1, true), "the Bags page lacks the inexact marker")
       if linenRow then
         linenRow:GetScript("OnEnter")(linenRow)
@@ -3214,7 +3223,7 @@ do
           win:Hide(); win:Show(); tickSeconds(0.2)
           check(not peek.frame:IsShown(), "the peek should not come back when the window opens again")
           -- Open in Market opens the Market page on the item and closes the peek
-          view:SetPage("bags"); tickSeconds(0.2)
+          view:SetPage("bags"); tickSeconds(0.2); bp:Refresh(); tickSeconds(0.3); findLinen()
           click(linenRow, "Bags page item row (peek, then Market)"); tickSeconds(0.1)
           click(peek.openButton, "peek Open in Market"); tickSeconds(0.2)
           check(view.page == "market" and view.pages.market.sel == "2589" and not peek.frame:IsShown(), "Open in Market should open Market on the item")
@@ -3222,7 +3231,7 @@ do
           A.UI.PeekItem(2592); tickSeconds(0.2)
           check(view.page == "market" and view.pages.market.sel == "2592" and not peek.frame:IsShown(), "a peek on the Market page should select the item there")
           -- Shift-click opens Market straight away
-          view:SetPage("bags"); tickSeconds(0.2)
+          view:SetPage("bags"); tickSeconds(0.2); bp:Refresh(); tickSeconds(0.3); findLinen()
           local oldShift = IsShiftKeyDown
           IsShiftKeyDown = function() return true end
           click(linenRow, "Bags page item row (shift)"); tickSeconds(0.2)

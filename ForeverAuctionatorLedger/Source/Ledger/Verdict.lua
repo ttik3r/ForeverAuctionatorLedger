@@ -12,10 +12,10 @@ local A = AHLedger
 local V = {}
 A.Verdict = V
 
--- Deposit per unit as a share of the vendor price per 2 hours (docs/research-next.md): 5% at the
--- faction AH, 25% at Blackwater.
-V.DEPOSIT_RATE = { faction = 0.05, blackwater = 0.25 }
-V.DURATION_MULT = { [1] = 1, [2] = 4, [3] = 12 } -- 2 h, 8 h, 24 h
+-- Deposit per unit as a share of the vendor price per 2 hours, per AH kind: learned from your postings, else
+-- 5% at the faction AH, 25% at Blackwater (Util.DepositRate).
+V.DEPOSIT_RATE = A.Util.DEPOSIT_RATE
+V.DURATION_MULT = A.Util.DEPOSIT_MULT -- 2 h, 8 h, 24 h
 V.DURATION_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 V.DEFAULT_DURATION = 3
 local TIE = { "vendor", "ah", "de" } -- equal nets: the instant, risk-free way first
