@@ -146,11 +146,12 @@ end
 -- Rows and reagents of the Targets rows with no set (a set row is bought as the item itself; only its extra crafts
 -- count here). opts (tests): marketOf, costOf, loop, nameOf, cut.
 -- Returns { rows = { { itemID, name, keep, held, listed, stock, missing, crafts, extra, make, profit, source,
---   recipe, onList, why } } by name, reagents = { { itemID, want, held, need } } by id (need > 0 only) }.
+--   recipe, onList, why } } by name, reagents = { { itemID, want, held, need } } by id (need > 0 only),
+--   want = { [itemID] = units the crafts on the list use, held or not } }.
 -- why: nil when on the list, else "no recipe", "stocked", "no price", "no profit" or "reagents held".
 local function compute(db, now, opts)
   opts = opts or {}
-  local R = { rows = {}, reagents = {} }
+  local R = { rows = {}, reagents = {}, want = {} }
   local list = entries(db)
   if next(list) == nil then return R end
   now = now or time()
@@ -164,7 +165,7 @@ local function compute(db, now, opts)
     loop = loop, cut = opts.cut,
   }
   local nameOf = opts.nameOf or A.Market.NameOf
-  local want, order = {}, {}
+  local want, order = R.want, {}
   for id, e in pairs(list) do
     local keep = not e.set and e.keep or nil
     local key, rec = CS.Recipe(db, id, e.recipe, all)

@@ -1659,7 +1659,7 @@ do
     check(only, "a picked set shows its rows only")
     -- the popups: catch StaticPopup_Show and accept with typed text
     local shown, realShow = {}, StaticPopup_Show
-    StaticPopup_Show = function(which, _, _, data) shown[#shown + 1] = { which = which, data = data } end
+    StaticPopup_Show = function(which, _, text2, data) shown[#shown + 1] = { which = which, text2 = text2, data = data } end
     local function accept(which, text)
       local s = shown[#shown]
       check(s and s.which == which, which .. " was not asked, got " .. tostring(s and s.which))
@@ -1679,6 +1679,13 @@ do
     click(menuEntry(openMenu(tp.picker, "Targets picker (delete)"), "Delete set..."), "Delete set...")
     accept("AHLEDGER_TARGET_DELETE_SET")
     check(not T.Store(db).sets[newID] and tp.set == nil, "Delete set should drop it and go back to All targets")
+    -- a sniper cap row: the box opens empty (not prefilled with the cap) and 0 creates no row
+    click(rowWhere(function(d) return d.itemID == free end), "Targets sniper cap row")
+    local capAsk = shown[#shown]
+    check(capAsk and capAsk.data and capAsk.data.keep == nil, "a sniper cap row should open an empty keep box")
+    check(capAsk and capAsk.text2 and capAsk.text2:find("stock cap", 1, true), "the cap row's question should say 0 leaves it on the stock cap")
+    accept("AHLEDGER_TARGET_KEEP", "0")
+    check(T.Items(db)[free] == nil, "0 on a sniper cap row should create no target")
     StaticPopup_Show = realShow
     checkNoErrors("targets popups")
     click(tp.back, "Targets back"); tickSeconds(0.2)
@@ -1698,6 +1705,15 @@ do
     cd.field.edit:SetText("0"); PG.fire(cd.field.edit, "OnEnterPressed"); tickSeconds(0.1)
     check(cd:Keep() == 0 and not (T.Items(db)[id] and T.Items(db)[id].keep), "a typed 0 should remove the target")
     check((cd.keepNote:GetText() or ""):find("No target", 1, true), "with no target the line should say so")
+    -- the product sits in an ended set: Keep shows no target, and a new keep makes it a craft target again
+    T.SetKeep(db, id, 9, { set = ended.id }); cd:ShowKeep()
+    check(cd:Keep() == 0, "a keep in an ended set should not show as the craft's target")
+    cd.field.edit:SetText("0"); PG.fire(cd.field.edit, "OnEnterPressed"); tickSeconds(0.1)
+    check(T.Items(db)[id] and T.Items(db)[id].keep == 9 and T.Items(db)[id].set == ended.id, "0 should leave the ended set's row alone")
+    click(cd.plus, "Keep + (ended set)"); tickSeconds(0.1)
+    local moved = T.Items(db)[id]
+    check(moved and moved.keep == 1 and moved.set == nil, "Keep + on an ended set's item should make it a craft target of 1, got "
+      .. tostring(moved and moved.keep) .. " in " .. tostring(moved and moved.set))
     T.Items(db)[id] = saved
     table.remove(db.sniper)
     dp:CloseCraft(); A.Data.Changed(); tickSeconds(0.2); checkNoErrors("targets end")

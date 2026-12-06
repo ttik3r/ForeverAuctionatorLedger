@@ -1,7 +1,8 @@
 -- Targets (AHL-177): the "keep N" table (Ledger/Targets.lua), opened over the Crafts list or the Sniper by the bar's
 -- "Targets (n)" button. Columns Item / Keep / Have / Short / Source. The set picker shows every target that counts
 -- now (All targets) or one dated set, ended or not, and holds the set actions (new, edit, delete, watch). A row
--- click sets its keep (0 removes it); Add puts an item into the picked set.
+-- click sets its keep (0 removes it; a sniper cap row opens empty, for a target of its own); Add puts an item into
+-- the picked set.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -85,7 +86,7 @@ popup("AHLEDGER_TARGET_ADD", {
 })
 
 popup("AHLEDGER_TARGET_KEEP", {
-  text = "Units of %s to keep (0 removes the target):",
+  text = "Units of %s to keep%s:",
   hasEditBox = true,
   OnShow = function(self, data) if data then fill(self, tostring(data.keep or "")) end end,
   OnAccept = function(self, data)
@@ -165,7 +166,10 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
   }, { sortKey = "none", rowH = S.Compact("rowH"),
     emptyText = "No targets. Add one here, with Keep on a craft, or /ahl keep <item> <n>",
     onClick = function(r)
-      StaticPopup_Show("AHLEDGER_TARGET_KEEP", r.itemName, nil, { panel = p, itemID = r.itemID, keep = r.keep })
+      -- a sniper cap row has no target yet: an empty box, not one filled with the cap
+      local cap = r.kind == "cap"
+      StaticPopup_Show("AHLEDGER_TARGET_KEEP", r.itemName, cap and " (its own target; 0 leaves it on the stock cap)" or " (0 removes the target)",
+        { panel = p, itemID = r.itemID, keep = not cap and r.keep or nil })
     end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
@@ -175,7 +179,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
         or r.ended and "The set has ended: move its day (Edit set) to use it again."
         or "The units short go on the list."
       tip:AddLine(how, 0.8, 0.8, 0.8, true)
-      tip:AddLine("Click to change the keep (0 removes it).", 0.5, 0.8, 1, true)
+      tip:AddLine(r.kind == "cap" and "Click to give it a target of its own." or "Click to change the keep (0 removes it).", 0.5, 0.8, 1, true)
     end })
   list.frame:SetPoint("TOPLEFT", back, "BOTTOMLEFT", 0, -8)
   list.frame:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)

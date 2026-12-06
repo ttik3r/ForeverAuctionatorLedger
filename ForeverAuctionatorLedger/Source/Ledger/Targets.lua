@@ -25,7 +25,8 @@ local T = {}
 A.Targets = T
 
 T.LIST_NAME = "Ledger Targets"
-T.OLD_LISTS = { "AHLedger Crafts", "Ledger Raid prep" } -- the craft stock and raid prep lists before AHL-177: deleted from Auctionator
+T.OLD_LIST = "AHLedger Crafts" -- the craft stock list before AHL-177: deleted from Auctionator once it is seen
+-- ("Ledger Raid prep" stays: it was made on request and may hold your own edits)
 T.DEFAULT_CAP = 20
 T.CAP_CHOICES = { 0, 5, 10, 20, 40, 80, 200 }
 T.DEBOUNCE = 2 -- seconds after the last change before the list is brought up to date
@@ -213,14 +214,24 @@ local function compute(db, now, setID, opts)
   local nameOf = opts and opts.nameOf or A.Market.NameOf
   local have, need = T.Have(db, now), {}
   local function want(id, n) if n > 0 then need[id] = (need[id] or 0) + n end end
-  local cs = A.Modules.On("crafts") and A.CraftStock.Compute(db, now, opts) or { rows = {}, reagents = {} }
+  local crafts = A.Modules.On("crafts")
+  local cs = crafts and A.CraftStock.Compute(db, now, opts) or { rows = {}, reagents = {}, want = {} }
   local craftRow = {}
   for _, r in ipairs(cs.rows) do craftRow[r.itemID] = r end
-  for _, g in ipairs(cs.reagents) do want(g.itemID, g.need) end
+  -- An item that is a reagent and has a row of its own is bought once for both: the crafts' units plus its keep,
+  -- less what you hold (below); the other reagents come from CraftStock, held reagents already taken off.
+  local own = {}
+  for id, e in pairs(s.items) do
+    local set = e.set and s.sets[e.set]
+    local c = not set and craftRow[id]
+    if e.keep and not (set and T.Ended(set, now)) and not (c and c.why ~= "no recipe") then own[id] = true end
+  end
+  for _, g in ipairs(cs.reagents) do if not own[g.itemID] then want(g.itemID, g.need) end end
   for id, e in pairs(s.items) do
     local set = e.set and s.sets[e.set]
     local ended = set and T.Ended(set, now) or false
-    if e.keep and (setID == nil and not ended or setID ~= nil and e.set == setID) then
+    -- Crafts off: a recipe row is neither crafted nor bought as an item
+    if e.keep and (setID == nil and not ended or setID ~= nil and e.set == setID) and (crafts or set or not e.recipe) then
       local h = have[id] or 0
       local r = { itemID = id, keep = e.keep, have = h, short = math.max(0, e.keep - h), set = set and e.set or nil, ended = ended }
       local c = not set and craftRow[id]
@@ -234,8 +245,10 @@ local function compute(db, now, setID, opts)
       end
       if r.kind ~= "craft" then
         if ended then r.why = "ended"
-        elseif r.short > 0 then r.onList = true; want(id, r.short)
-        else r.why = "stocked" end
+        else
+          local n = (cs.want[id] or 0) + e.keep - h
+          if n > 0 then r.onList = true; want(id, n) else r.why = "stocked" end
+        end
       end
       r.name = nameOf(id) or (c and c.name) or ("Item " .. id)
       R.rows[#R.rows + 1] = r
@@ -294,16 +307,11 @@ local function signature(specs)
   return table.concat(parts, "\2")
 end
 
--- The craft stock and raid prep lists before AHL-177 go once Auctionator says they are gone or deleted them (checked
--- each session, until every one has been answered).
-local function dropOldLists(background)
+-- The craft stock list before AHL-177 goes once Auctionator says it is gone or deleted it (checked each session).
+local function dropOldList(background)
   local st = T.state
   if st.oldGone then return end
-  local all = true
-  for _, name in ipairs(T.OLD_LISTS) do
-    if A.History.DeleteShoppingList(name, { background = background }) == nil then all = false end
-  end
-  if all then st.oldGone = true end
+  if A.History.DeleteShoppingList(T.OLD_LIST, { background = background }) ~= nil then st.oldGone = true end
 end
 
 -- Bring "Ledger Targets" up to date in place: what is short gets its count, the rest is removed. Skipped when
@@ -313,7 +321,7 @@ end
 function T.Refresh(force, background)
   if not (A.DB and A.DB.ready) then return nil, "not ready" end
   if not A.Modules.AnyOn("crafts", "sniper") then return nil, "Crafts and Sniper are off" end
-  dropOldLists(background)
+  dropOldList(background)
   local db, st = A.DB.Get(), T.state
   if next(T.Items(db)) == nil and not force and (st.lastSig == nil or st.lastSig == "") then return 0 end
   local res = T.Compute(db, time())

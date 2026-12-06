@@ -527,42 +527,69 @@ local LEGACY_RAID = { id = "raid", name = "Raid", day = "2026-12-09", items = {
   [13442] = 10, [13446] = 20, [13444] = 20, [13468] = 2, [7068] = 10, [13463] = 20, [4402] = 10 } }
 local LEGACY_MARKER = { day = "2026-12-09", label = "Raids open (Onyxia, Hyjal, Barrow Deeps)", short = "Raids open" }
 
--- v5 (AHL-177): d is a db or an export string's data. d.craftStock becomes d.targets.items, settings.sniperStockCap
--- the targets' cap, and settings.raidTargets (over the built-in raid prep counts when builtin) the rows of the set
--- "Raid" dated 9 Dec 2026; a count of 0 was "no target". An item both had keeps its craft row, with the larger keep.
--- builtin also turns the built-in phase marker into a marker of the active settings and of every profile. The old
--- keys are gone after it (MigrateSettings drops them from the profiles), so it runs once.
+-- v5 (AHL-177): d is a db or an export string's data. d.craftStock becomes d.targets.items (an item that already
+-- has a row keeps it). Raid prep becomes the set "Raid" dated 9 Dec 2026, only for a save that used it (raid
+-- counts set in some profile, or the "Raid prep" watch group): the built-in counts when builtin, the active
+-- profile's counts over them and the larger count of any other profile (0 was "no target"). Its rows only fill
+-- items with no row (a craft row keeps its keep) and are stamped now when builtin, else 0, so a merged old export
+-- never beats a row you have. settings.sniperStockCap of the active profile becomes the targets' cap. builtin
+-- also turns the built-in phase marker into a marker of the active settings and of every profile. A save whose
+-- targets already hold something (a newer build moved them, then an older one wrote version 4 back) only takes
+-- the craft rows. The old keys are dropped from every profile, so it runs once.
+local RAID_WATCH_GROUP = "Raid prep"
 function DB.MigrateTargets(d, builtin)
   local s = type(d.settings) == "table" and d.settings or {}
+  local profiles = {}
+  for _, p in pairs(type(d.profiles) == "table" and d.profiles or {}) do
+    if type(p) == "table" and p ~= s then profiles[#profiles + 1] = p end
+  end
   local tg = type(d.targets) == "table" and d.targets or {}
   d.targets = tg
   tg.items = type(tg.items) == "table" and tg.items or {}
   tg.sets = type(tg.sets) == "table" and tg.sets or {}
+  local moved = next(tg.items) ~= nil or next(tg.sets) ~= nil or tg.cap ~= nil
   for id, e in pairs(type(d.craftStock) == "table" and d.craftStock or {}) do
     if type(e) == "table" and tg.items[id] == nil then tg.items[id] = e end
   end
   d.craftStock = nil
-  local cap = s.sniperStockCap
-  if type(cap) == "number" and cap >= 0 and tg.cap == nil then tg.cap = math.floor(cap) end
-  local keep = {}
-  if builtin then for id, n in pairs(LEGACY_RAID.items) do keep[id] = n end end
-  for id, n in pairs(type(s.raidTargets) == "table" and s.raidTargets or {}) do
-    if type(id) == "number" and type(n) == "number" then keep[id] = math.floor(n) end
+  local function counts(st)
+    local out = {}
+    for id, n in pairs(type(st.raidTargets) == "table" and st.raidTargets or {}) do
+      if type(id) == "number" and type(n) == "number" then out[id] = math.floor(n) end
+    end
+    return out
   end
-  local now = time()
-  for id, n in pairs(keep) do
-    if n >= 1 then
-      local e = tg.items[id]
-      if e then
-        e.keep = math.max(tonumber(e.keep) or 0, n)
-      else
-        tg.items[id] = { keep = n, set = LEGACY_RAID.id, t = now }
+  local function usedRaidPrep(st)
+    if type(st.raidTargets) == "table" then return true end
+    for _, g in ipairs(type(st.watchGroups) == "table" and st.watchGroups or {}) do
+      if type(g) == "table" and g.name == RAID_WATCH_GROUP then return true end
+    end
+    return false
+  end
+  local used = usedRaidPrep(s)
+  for _, p in ipairs(profiles) do used = used or usedRaidPrep(p) end
+  if not moved then
+    local cap = s.sniperStockCap
+    if type(cap) == "number" and cap >= 0 then tg.cap = math.floor(cap) end
+  end
+  if used and not moved then
+    local keep = {}
+    if builtin then for id, n in pairs(LEGACY_RAID.items) do keep[id] = n end end
+    for id, n in pairs(counts(s)) do keep[id] = n end
+    for _, p in ipairs(profiles) do
+      for id, n in pairs(counts(p)) do keep[id] = math.max(keep[id] or 0, n) end
+    end
+    local stamp = builtin and time() or 0
+    for id, n in pairs(keep) do
+      if n >= 1 and tg.items[id] == nil then
+        tg.items[id] = { keep = n, set = LEGACY_RAID.id, t = stamp }
         tg.sets[LEGACY_RAID.id] = tg.sets[LEGACY_RAID.id] or { name = LEGACY_RAID.name, day = LEGACY_RAID.day }
       end
     end
   end
   s.raidTargets, s.sniperStockCap = nil, nil
-  if not builtin then return end
+  for _, p in ipairs(profiles) do p.raidTargets, p.sniperStockCap = nil, nil end
+  if not builtin or moved then return end
   local function addMarker(st)
     for _, m in ipairs(type(st.phaseMarkers) == "table" and st.phaseMarkers or {}) do
       if type(m) == "table" and m.label == LEGACY_MARKER.label then return end
@@ -570,9 +597,7 @@ function DB.MigrateTargets(d, builtin)
     A.Phases.Add(st, LEGACY_MARKER.day, LEGACY_MARKER.label, LEGACY_MARKER.short)
   end
   if type(d.settings) == "table" then addMarker(d.settings) end
-  for _, p in pairs(type(d.profiles) == "table" and d.profiles or {}) do
-    if type(p) == "table" then addMarker(p) end
-  end
+  for _, p in ipairs(profiles) do addMarker(p) end
 end
 
 -- repairs got their own Other kind (were vendor lines with source "Repair")
