@@ -1,0 +1,296 @@
+---
+name: Forever Auctionator Ledger
+description: A WoW addon ledger window with three live-switchable skins (Stone, Classic, Terminal) inside a Blizzard frame.
+colors:
+  stone-bg: "#2a2d33"
+  stone-panel: "#1b1d21"
+  stone-border: "#5e5238"
+  stone-gold: "#f0c24a"
+  stone-text: "#ebe3cf"
+  stone-muted: "#a39b88"
+  stone-dim: "#857f70"
+  stone-num: "#f4ecd2"
+  stone-nav-bg: "#14161a"
+  stone-badge-bg: "#121316"
+  stone-btn-bg: "#2a2418"
+  stone-btn-sel-bg: "#41361d"
+  stone-btn-fg: "#e6d8b0"
+  stone-btn-sel-fg: "#ffd24a"
+  stone-btn-light: "#8a7444"
+  stone-btn-dark: "#2a2112"
+  stone-line: "#f2c94c"
+  stone-grid: "#34312a"
+  stone-green: "#5fd678"
+  stone-red: "#f06a5a"
+  stone-blue: "#5aa0f0"
+  stone-orange: "#ee8a3a"
+  stone-grey: "#9a9588"
+  classic-bg: "#3a3833"
+  classic-panel: "rgba(0, 0, 0, 0.38)"
+  classic-dialog: "#15140f"
+  classic-border: "rgba(106, 90, 52, 0.9)"
+  classic-gold: "rgb(255, 209, 0)"
+  classic-text: "#ffffff"
+  classic-muted: "#b3ad9c"
+  classic-dim: "#8a8578"
+  classic-nav-bg: "rgba(0, 0, 0, 0.55)"
+  classic-badge-bg: "rgba(0, 0, 0, 0.5)"
+  classic-btn-bg: "rgba(255, 255, 255, 0.04)"
+  classic-btn-sel-bg: "rgba(255, 209, 0, 0.2)"
+  classic-btn-fg: "#b3ad9c"
+  classic-field: "rgba(0, 0, 0, 0.5)"
+  classic-field-edge: "rgba(255, 255, 255, 0.18)"
+  classic-grid: "rgba(255, 255, 255, 0.09)"
+  classic-green: "#4fe070"
+  classic-red: "#ff6a5a"
+  classic-blue: "#5aa0f0"
+  classic-orange: "#ff9a3a"
+  classic-grey: "#a09c90"
+  terminal-bg: "#111116"
+  terminal-panel: "#17171e"
+  terminal-side: "#1a1a23"
+  terminal-border: "#2a2b37"
+  terminal-cyan: "#36bcd8"
+  terminal-text: "#dcdee6"
+  terminal-head: "#f2f3f7"
+  terminal-muted: "#8b8fa2"
+  terminal-dim: "#606478"
+  terminal-nav-bg: "#14141a"
+  terminal-btn-bg: "#1f2029"
+  terminal-btn-sel-bg: "rgba(54, 188, 216, 0.22)"
+  terminal-btn-fg: "#b6b9c8"
+  terminal-btn-line: "#30323f"
+  terminal-field: "#0e0e13"
+  terminal-field-edge: "#2d2f3c"
+  terminal-green: "#4fd77c"
+  terminal-red: "#ee5d55"
+  terminal-blue: "#8e9cff"
+  terminal-orange: "#f0a348"
+  terminal-grey: "#8d909e"
+typography:
+  base:
+    fontFamily: "GameFontHighlight"
+  small:
+    fontFamily: "GameFontHighlightSmall"
+  label:
+    fontFamily: "GameFontNormalSmall"
+  big:
+    fontFamily: "GameFontHighlightHuge"
+  title:
+    fontFamily: "GameFontNormalLarge"
+  normal:
+    fontFamily: "GameFontNormal"
+spacing:
+  win-pad: "6px"
+  win-bottom: "6px"
+  title-h: "24px"
+  nav-h: "32px"
+  nav-gap: "6px"
+  tab-pad: "20px"
+  header-h: "24px"
+  kpi-h: "74px"
+  terminal-win-top: "26px"
+  terminal-title-h: "22px"
+  terminal-nav-h: "26px"
+  terminal-nav-gap: "4px"
+  terminal-header-h: "20px"
+  terminal-kpi-h: "62px"
+  terminal-row-h: "20px"
+rounded:
+  none: "0px"
+components:
+  button-stone:
+    backgroundColor: "{colors.stone-btn-bg}"
+    textColor: "{colors.stone-btn-fg}"
+    height: "24px"
+  button-stone-selected:
+    backgroundColor: "{colors.stone-btn-sel-bg}"
+    textColor: "{colors.stone-btn-sel-fg}"
+    height: "24px"
+  button-classic:
+    backgroundColor: "{colors.classic-btn-bg}"
+    textColor: "{colors.classic-btn-fg}"
+    height: "22px"
+  button-terminal:
+    backgroundColor: "{colors.terminal-btn-bg}"
+    textColor: "{colors.terminal-btn-fg}"
+    height: "20px"
+  button-terminal-selected:
+    backgroundColor: "{colors.terminal-btn-sel-bg}"
+    textColor: "#ffffff"
+    height: "20px"
+  field-terminal:
+    backgroundColor: "{colors.terminal-field}"
+    textColor: "{colors.terminal-text}"
+  panel-stone:
+    backgroundColor: "{colors.stone-panel}"
+    textColor: "{colors.stone-text}"
+  panel-classic:
+    backgroundColor: "{colors.classic-panel}"
+    textColor: "{colors.classic-text}"
+  panel-terminal:
+    backgroundColor: "{colors.terminal-panel}"
+    textColor: "{colors.terminal-text}"
+---
+
+# Design System: Forever Auctionator Ledger
+
+Code-level detail (module layout, Skin API, how to add a theme) lives in [docs/design.md](docs/design.md). This file records the visual rules. Theme data is plain Lua in `ForeverAuctionatorLedger/Source/UI/Themes.lua`; metrics and components are built in `Source/UI/Skin.lua`. There is no CSS; the Lua tables are the tokens.
+
+## Overview
+
+**Creative North Star: "The Same Ledger in Three Lights"**
+
+One ledger, three skins. Stone is dark slate with bronze bevels and gold headings. Classic is the game's own marble and stock red buttons, close to the Auction House. Terminal is a dense, flat, near-black blue-grey sheet with one cyan accent. Every screen reads colour, panel kind, button, nav, badge and chrome style from the active theme, so no screen shows another theme's look.
+
+**Key Characteristics:**
+- Supported skins: Stone, Classic (theme key `blizzard`, kept for saved settings), Terminal. Skins switch live; every built view re-skins at once.
+- The standalone window follows the player's pick.
+- Helpers attached to a default Blizzard window (the AH helper panel and any like it) always use the Classic look. Other helpers keep a fixed skin or follow the selected one.
+- Blizzard frame outside, addon skin inside.
+- Text size scales all UI. Layouts hold at minimum window size (840 x 498) and largest text size.
+- Semantic colours (green gain, red loss, blue, orange, grey) are in every theme and carry meaning, not decoration.
+
+## Colors
+
+Each theme owns a full token set (`c` in Themes.lua), copied into `Skin.C`. Tokens: `bg` (view), `panel`, `dialog`, `border`, `gold`, `text`, `muted`, `dim`, `green`, `red`, `blue`, `orange`, `grey`, `label` (headings), `num` (big numbers), `line` and `area` (profit line), `grid`, `hi` (row hover), `rowline`, `btnBg/btnSelBg/btnFg/btnSelFg/btnLight/btnDark`, `navBg`, `badgeBg`, `field/fieldEdge`. Optional tokens, which fall back to panel/border/text/blue/clear: `side`, `sideBorder`, `head`, `accent`, `zebra`, `ring`.
+
+### Stone
+- **Slate View** (#2a2d33): window view background, under a rock tile tinted (0.50, 0.52, 0.60, 0.35).
+- **Deep Slate Panel** (#1b1d21): panels and dialogs; rock grain tinted (0.55, 0.57, 0.64, 0.20) over it.
+- **Bronze Border** (#5e5238): panel border light edge, field edge; bevel dark is #08080a.
+- **Ledger Gold** (#f0c24a): headings and `label`; chart line is #f2c94c with area at 9% alpha.
+- **Parchment Text** (#ebe3cf), muted (#a39b88), dim (#857f70), big numbers (#f4ecd2).
+- **Bar Black** nav (#14161a), badge (#121316), search field rgba(0,0,0,0.35).
+- **Bronze Button** fill (#2a2418), selected fill (#41361d), text (#e6d8b0), selected text (#ffd24a), bevel light (#8a7444), dark (#2a2112).
+- Grid (#34312a), row hover rgba(255,230,153,0.07), row line (#786440 at 22%).
+- Semantic: green (#5fd678), red (#f06a5a), blue (#5aa0f0), orange (#ee8a3a), grey (#9a9588).
+
+### Classic
+- **Marble Grey** view (#3a3833) under a marble tile (Blizzard UI-Background-Marble, rock fallback) tinted (0.82, 0.82, 0.82, 1).
+- **See-through Panel** rgba(0,0,0,0.38); dialog (#15140f); border rgba(106,90,52,0.9).
+- **Blizzard Gold** rgb(255,209,0): `gold`, `label`, chart line (area at 7%).
+- **White text** (#ffffff, also big numbers), muted (#b3ad9c), dim (#8a8578).
+- Nav bar rgba(0,0,0,0.55), badge rgba(0,0,0,0.5), field rgba(0,0,0,0.5) with edge rgba(255,255,255,0.18).
+- Button tints: fill rgba(255,255,255,0.04), selected rgba(255,209,0,0.2), text (#b3ad9c), selected text white. Real buttons are the stock red `UIPanelButtonTemplate`.
+- Grid rgba(255,255,255,0.09), row line 6% white, row hover rgba(255,230,153,0.08).
+- Semantic: green (#4fe070), red (#ff6a5a), blue (#5aa0f0), orange (#ff9a3a), grey (#a09c90).
+
+### Terminal
+- **Ink View** (#111116), **Terminal Panel** (#17171e), **Side Panel** (#1a1a23, list panels), border (#2a2b37).
+- **Single Cyan** (#36bcd8): the only accent. `gold`, `label`, `accent`, `ring`, chart line (area at 10%), selected tab, chips.
+- Text (#dcdee6), headings and big numbers (#f2f3f7), muted (#8b8fa2), dim (#606478).
+- Nav bar (#14141a), badge fill transparent, field (#0e0e13) with edge (#2d2f3c).
+- Button (#1f2029), selected rgba(54,188,216,0.22), text (#b6b9c8), selected text white, line (#30323f).
+- Grid, row hover rgba(255,255,255,0.05), row line 3.5% white, zebra 2.2% white on every other row.
+- Semantic: green (#4fd77c), red (#ee5d55), blue (#8e9cff), orange (#f0a348), grey (#8d909e).
+
+### Named Rules
+**The One Accent Rule.** Terminal uses cyan for every accent and no gold. Stone and Classic use gold for headings and the chart line.
+**The Token Rule.** Colour a texture or text through a skin token (`Skin.SetColor`, `Skin.Text`) so it follows theme changes. No literal colours in views.
+**The Fixed Blizzard Rule.** The AH helper panel uses fixed Blizzard-style colours whatever the skin.
+
+## Typography
+
+Fonts are Blizzard font objects owned by the addon (names `AHLedgerFont*`), each a copy of a game font. No custom typefaces. Headings use the game's Friz Quadrata via the font objects.
+
+**Roles:** base (`GameFontHighlight`), small (`GameFontHighlightSmall`), label (`GameFontNormalSmall`, small headings, button text), big (`GameFontHighlightHuge`, falling back to `GameFontHighlightLarge`; KPI values), title (`GameFontNormalLarge`), normal (`GameFontNormal`, flat title bar and panel text), disable and disableSmall.
+
+### Text size
+- `Skin.ApplyTextSize(offset)` sets every addon font to its Blizzard base size plus `offset` points (minimum 8 pt). It runs live; font objects update their users.
+- Text size scales all UI. After a text-size or theme change, `Skin.OnRelayout` callbacks re-run layouts built from `Skin.Metric` and `Skin.RowH`.
+- Row heights never fall below text height plus 6 px, so larger text grows rows instead of clipping.
+- Layouts hold at the minimum window size (840 x 498) with the largest text size.
+- Stone and Classic headings carry a dark text shadow; Terminal has none.
+
+## Layout
+
+Window: Blizzard `ButtonFrameTemplate` outside; the skinned view inside. Minimum size 840 x 498, default 960 x 560 plus the title offset. Panels have roles `main` and `side` (`side` list panels use `side`/`sideBorder` where a theme defines them).
+
+Metrics (`Skin.LAYOUT` stock values; a theme's `layout` table overrides; read through `Skin.Metric`):
+
+| Metric | Stock (Stone, Classic) | Terminal |
+|---|---|---|
+| winTop (view top inset) | 28 (the view starts under the template's title bar) | 26 |
+| winPad (view side inset) | 6 | 6 |
+| winBottom | 6 | 6 |
+| titleH (flat title bar) | 24 | 22 |
+| navH | 32 | 26 |
+| navGap | 6 | 4 |
+| tabPad | 20 (Goblinomics' 11 tabs fit at 960 px) | 20 |
+| headerH (list header) | 24 | 20 |
+| kpiH (KPI tile) | 74 | 62 |
+| rowH (per 28 px stock row) | rows keep their own heights | 20 |
+
+Compact metrics for the Goldmaking pages (`Skin.COMPACT`, theme `compact` overrides, read through `Skin.Compact`): barH 26, btnH 22, gap 3, rowH 24; Terminal: barH 24, btnH 20, gap 2, rowH 20.
+
+With the portrait shown (Stone, Classic), the nav tabs step right of the portrait.
+
+### Frames and drawers
+- **The Frame Rule.** Blizzard frame outside, the addon's skin inside.
+- **Drawers and side frames** that belong to the window (the item peek drawer) wear the window's own frame: the same Blizzard frame template on Classic and Stone, the flat chrome border and title bar on Terminal. They have no title, portrait or close X of their own; their hint and actions (Open in Market, Close) sit in the title strip, as the window's gold, gear and close do in its own.
+- Drawer content box is inset like the window's view: winPad on the sides, winTop on top, winBottom on the bottom.
+- Drawers sit on an opaque page backdrop (theme `bg` plus the view tile) under the panel fill, because a theme's panel fill may be see-through (Classic panel is 38% black).
+- **AH helper panel** (`AHPanel.lua`): `ButtonFrameTemplate` with fixed Blizzard colours; it uses the Classic look whatever the skin.
+
+## Elevation & Depth
+
+Depth comes from borders, bevels and tonal layers; there are no drop shadows on panels.
+- **Stone:** inset panels (2 px border, bronze light edge #5e5238, dark edge #08080a), rock grain over the panel fill, raised bevelled buttons.
+- **Classic:** flat 1 px panels at 38% black over the marble view; thin dark insets; native buttons.
+- **Terminal:** flat 1 px lines in #2a2b37, no textures, tonal steps between view (#111116), panel (#17171e) and side (#1a1a23).
+- Panel kinds: `inset`, `flat`, `thin` (1 px dark line plus a faint lighter inner line).
+- Selected rows: `gradient` fill (Stone, Classic) or `flat` fill (Terminal).
+
+## Shapes
+
+Square corners throughout; the form language is rectangles with 1 to 2 px borders. Chrome per theme:
+- **Stone:** portrait medallion plus title plaque. Plaque: gradient #3a3f48 to #1a1c20 with rock grain (0.6, 0.62, 0.7, 0.25), bevel edge light #c4a257 / dark #1c150a, inner trim #5e5238 at 90%, gold title (#f0c24a), height 28.
+- **Classic:** portrait plus compact near-black plaque (gradient #1c1d22 to #0b0b0e) in the stock grey tooltip border (0.62, 0.62, 0.64), gold title (255, 209, 0), height 26, min width 170, pad 40, y 13.
+- **Terminal:** `chrome.flat`: the template's border and title bar give way to a flat panel with a slim title bar of the addon's own (22 px), title in `normal` font. No portrait, no plaque.
+- Item icons get a quality-coloured border (`iconQuality`).
+- Badges: `outline` (Stone, Classic) or `fill` (Terminal, transparent fill).
+
+## Components
+
+### Buttons
+One style per theme for every button; a primary action (`Skin.ActionButton`) is that style highlighted.
+- **Stone (`raised`, 24 px):** bevelled bronze; selected fill #41361d with gold text #ffd24a.
+- **Classic (`native`, 22 px):** stock `UIPanelButtonTemplate`; the primary action is the stock button.
+- **Terminal (`flat`, 20 px):** flat fill #1f2029, 1 px line #30323f; primary action is the accent fill.
+
+### Navigation
+- **Stone:** `raised`, buttons in an inset bar (#14161a).
+- **Classic:** `underline` on a rgba(0,0,0,0.55) bar.
+- **Terminal:** `underline`, bar #14141a, selected tab in cyan.
+
+### KPI tiles
+Height 74 (Terminal 62), label font for the caption, big font for the value in `num`, muted sub-line. Terminal draws a coloured accent bar on the left (`kpiAccent`).
+
+### Lists
+Header 24 px (Terminal 20); rows 28 px stock (Terminal 20) with `rowline` dividers, `hi` hover and a faint zebra on Terminal. Row heights follow `Skin.RowH`.
+
+### Fields
+Search boxes use `field` fill and `fieldEdge` outline per theme.
+
+### Goblinomics switch
+A lit ring in goblin green (0.55, 1, 0.33) where drawn as a line, or the theme's `ring`; the portrait medallion keeps its green art. On and off never look alike.
+
+### Charts
+`Chart.lua` colours its line and area from the `line` and `area` tokens and its grid from `grid`.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** read colours, metrics and styles from the active theme (`Skin.C`, `Skin.Metric`, `Skin.Compact`, `Skin.RowH`).
+- **Do** verify every new layout at 840 x 498 with the largest text size, on all three skins.
+- **Do** put new window-owned drawers in the window's frame, inset by winPad / winTop / winBottom, over an opaque page backdrop.
+- **Do** give a new helper attached to a default Blizzard window the Classic look.
+- **Do** re-skin live: register view code with `Skin.OnSkin` / `Skin.OnRelayout`.
+
+### Don't:
+- **Don't** give a drawer or side frame its own title, portrait or close X.
+- **Don't** rely on a theme's panel fill for opacity; Classic's is 38% black.
+- **Don't** add gold to Terminal or a second accent colour.
+- **Don't** hard-code a colour, font size or row height in a view.
+- **Don't** show one theme's button, nav or badge style in another theme.

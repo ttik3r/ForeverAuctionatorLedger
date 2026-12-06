@@ -1546,6 +1546,17 @@ function S.DecorateWindow(f)
   return ch.portrait and true or false
 end
 
+-- A drawer beside the window (the item peek) in the window's frame: the template's border on a portrait skin, the
+-- flat chrome's border and title bar on a flat one. No title, portrait or close button of its own (the drawer has
+-- its own Close). Safe to call again after a theme change.
+function S.DecorateDrawer(f)
+  applyFlatChrome(f, S.theme.chrome.flat and true or false)
+  local fc = f.flatChrome
+  if fc then fc.close:Hide(); f.flatTitle:Hide() end
+  local close = f.CloseButton or (f.TitleContainer and f.TitleContainer.CloseButton)
+  if close then close:Hide() end
+end
+
 -- ## Sparkline and progress bar -------------------------------------------------
 
 local function downsample(values, n)
