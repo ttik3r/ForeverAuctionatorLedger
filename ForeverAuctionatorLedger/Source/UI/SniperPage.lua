@@ -3,8 +3,8 @@
 -- settings.goldTab the last one chosen.
 --   * Sniper (the default tab): two views on top (settings.sniperView): Recommended, the deals found in Auctionator's
 --     prices for every item (Ledger/SniperPicks.lua), and My list, the snipe list editor. Below them the listings
---     scan (Ledger/Sniper.lua): one click on the Scan button searches one item at the Auction House, My list first,
---     then the top recommendations; listings priced at or below the threshold
+--     scan (Ledger/Sniper.lua): one press of Scan (the AH panel's Sniper tab or the key binding) searches one item at the
+--     Auction House, My list first, then the top recommendations; listings priced at or below the threshold
 --     (a share of market value, or a fixed maximum) appear in the results table with a Buy button
 --     (a second press confirms the quoted price, after the listing was searched again). Results are
 --     ranked by profit x sell chance within a budget (Ledger/SellChance.lua). The Scan and Buy next key
@@ -504,15 +504,12 @@ function UI.CreateSniperPage(parent, ctx)
     self:RefreshSnipe()
   end
 
-  -- Scan panel: the big Scan button, progress and messages.
+  -- Scan panel: progress, messages and Show risky. Scan itself is on the AH panel's Sniper tab and the key binding.
   local scan = S.Panel(sn)
   scan:SetPoint("TOPLEFT", elist.frame, "BOTTOMLEFT", 0, -8)
   scan:SetPoint("TOPRIGHT", elist.frame, "BOTTOMRIGHT", 0, -8)
   scan:SetHeight(SCAN_H)
   page.scan = scan
-  local scanBtn = S.FitWidth(S.ActionButton(scan, "Scan", 190, 32, function() page:ScanClick() end), 190)
-  scanBtn:SetPoint("LEFT", scan, "LEFT", 10, 0)
-  page.scanButton = scanBtn
   local riskyBtn = S.FitWidth(S.Button(scan, "Show risky", 96, 24, function()
     local s = UI.Settings()
     s.sniperShowRisky = not A.Trust.ShowRisky(s) or nil
@@ -520,13 +517,13 @@ function UI.CreateSniperPage(parent, ctx)
   end), 96)
   riskyBtn:SetPoint("RIGHT", scan, "RIGHT", -10, 0)
   page.riskyButton = riskyBtn
-  -- one line each above and below the button's middle, truncated at the Show risky button
+  -- one line each above and below the panel's middle, truncated at the Show risky button
   local scanSummary = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
-  scanSummary:SetPoint("BOTTOMLEFT", scanBtn, "RIGHT", 14, 2)
+  scanSummary:SetPoint("BOTTOMLEFT", scan, "LEFT", 10, 2)
   scanSummary:SetPoint("BOTTOMRIGHT", riskyBtn, "LEFT", -12, 2)
   page.scanSummary = scanSummary
   local scanMsg = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
-  scanMsg:SetPoint("TOPLEFT", scanBtn, "RIGHT", 14, -2)
+  scanMsg:SetPoint("TOPLEFT", scan, "LEFT", 10, -2)
   scanMsg:SetPoint("TOPRIGHT", riskyBtn, "LEFT", -12, -2)
   page.scanMsg = scanMsg
   -- both lines are one line long: hovering the panel shows what does not fit
@@ -847,21 +844,8 @@ function UI.CreateSniperPage(parent, ctx)
     end
   end
 
-  function page:ScanState()
-    local st = Sn.Status()
-    local n = #Sn.List() + #(Picks.Compute())
-    if not st.open then return "Open the Auction House", false end
-    if n == 0 and not st.running then return "Scan", false end
-    if st.running then
-      if st.throttled then return "Throttled", true end
-      if st.awaiting then return "Waiting...", true end
-      return string.format("Scan %d/%d", st.index, st.total), true
-    end
-    if st.done then return "Done \226\128\148 rescan", true end
-    return "Scan", true
-  end
-
-  -- One click = one Step (the scan starts on the first click). Called from the button's click only.
+  -- One press = one Step (the scan starts on the first press). Called from AHLedger_SnipeScan: the Scan key binding
+  -- and the AH panel's Scan button.
   function page:ScanClick()
     if not Sn.Status().running then buying = nil end
     local ok, why = Sn.ScanPress()
@@ -876,9 +860,6 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:RefreshScan()
     if not A.DB.ready then return end
-    local label, enabled = self:ScanState()
-    scanBtn:SetLabel(label)
-    scanBtn:SetEnabled(enabled)
     local st = Sn.Status()
     if not Sn.Pending() then buying = nil end
     local list2 = Sn.BuyList()
@@ -901,17 +882,17 @@ function UI.CreateSniperPage(parent, ctx)
         .. (list2.picked > 0 and string.format(". Buy list: %d within budget, cost %s, expected profit %s.", list2.picked,
           U.CoinsShort(list2.spent), U.CoinsShort(math.floor(list2.expected))) or ""))
     else
-      scanSummary:SetText(string.format("Each click searches one item: My list first, then the top %d recommendations.",
+      scanSummary:SetText(string.format("Scan from the AH panel or the Scan key: My list first, then the top %d recommendations.",
         Picks.ScanTop(UI.Settings())))
     end
     local empty
     if not st.open then empty = "Open the Auction House to scan. Recommendations and My list can be looked at anywhere."
     elseif st.total == 0 and #Sn.List() + #(Picks.Compute()) == 0 then empty = "Nothing to scan: no deals recommended right now and My list is empty."
-    elseif st.total == 0 then empty = "Click Scan: each click searches one item, My list first, then the recommendations."
+    elseif st.total == 0 then empty = "Scan on the AH panel's Sniper tab or with the Scan key: one item per press, My list first, then the recommendations."
     elseif st.done then
       empty = hidden > 0 and (hidden .. " low-trust " .. (hidden == 1 and "listing" or "listings") .. " hidden. Click Show risky to see them.")
-        or "No listings at or below your thresholds. Click Scan to search again."
-    else empty = "No listings below your thresholds yet. Keep clicking Scan." end
+        or "No listings at or below your thresholds. Scan again from the AH panel."
+    else empty = "No listings below your thresholds yet. Keep pressing Scan." end
     rlist:SetEmptyText(empty)
     rlist.empty:SetShown(#hits == 0)
   end
@@ -1157,8 +1138,8 @@ function UI.CreateSniperPage(parent, ctx)
     self:ArrangeBar()
     if not m then return end -- the tool's module is off: the view shows the Ledger page instead
     if m == "snipe" then
-      self:SetInfo("Recommends deals from Auctionator's prices for every item: seen today at or below your share of the usual price, listed often, worth the profit after the AH cut, and you hold few of them. Scan searches My list first, then the top recommendations, one click or key press per item, and ranks the listings by profit x chance to sell within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing.",
-        "Recommends deals from Auctionator's prices. Scan searches My list, then the top recommendations, one item per click.")
+      self:SetInfo("Recommends deals from Auctionator's prices for every item: seen today at or below your share of the usual price, listed often, worth the profit after the AH cut, and you hold few of them. Scan (on the AH panel's Sniper tab, or its key binding) searches My list first, then the top recommendations, one press per item, and ranks the listings by profit x chance to sell within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing.",
+        "Recommends deals from Auctionator's prices. Scan (AH panel) searches My list, then the top recommendations.")
       self:RefreshSnipe()
       return
     end
