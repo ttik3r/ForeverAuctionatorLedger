@@ -115,7 +115,7 @@ end
 local function goTo(label, key)
   if key == "goldmaking" then
     if not A.Mode.Pro() then click(view.gob, "enter trading workspace") end
-    if label == "Goldmaking" then label = "Plan" end
+    if label == "Goblinomics" then label = "Plan" end
   elseif key ~= "market" and A.Mode.Pro() then
     click(view.gob, "return to Ledger")
   end
@@ -266,7 +266,7 @@ end
 checkNoErrors("ledger open")
 
 -- every nav page, in order
-for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Bags", "bags" }, { "Goldmaking", "goldmaking" }, { "Stats", "stats" }, { "Ledger", "ledger" } }) do
+for _, p in ipairs({ { "Activity", "activity" }, { "Market", "market" }, { "Bags", "bags" }, { "Goblinomics", "goldmaking" }, { "Stats", "stats" }, { "Ledger", "ledger" } }) do
   goTo(p[1], p[2])
 end
 
@@ -820,7 +820,7 @@ for _, r in ipairs({ { "This session", "session", "Session" }, { "Today", "today
   click(menuEntry(openMenu(view.rangeDrop, "range menu"), r[1]), "range " .. r[1])
   check(A.UI.Range() == r[2], "range " .. r[2] .. " not set")
   check(view.rangeDrop:GetText() == r[3], "the range dropdown should read " .. r[3])
-  for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Goldmaking", "goldmaking" }, { "Stats", "stats" } }) do
+  for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Goblinomics", "goldmaking" }, { "Stats", "stats" } }) do
     goTo(p[1], p[2]); checkNoErrors("range " .. r[2] .. " " .. p[2])
   end
   goTo("Market", "market")
@@ -1645,7 +1645,7 @@ end
 
 -- Crafts mode: cached recipes by profit, missing materials into a shopping list
 do
-  goTo("Goldmaking", "goldmaking")
+  goTo("Goblinomics", "goldmaking")
   click(visibleButton("Crafts"), "Crafts mode")
   tickSeconds(0.4); checkNoErrors("crafts mode")
   check(A.DB.Get().settings.goldTab == "crafts", "crafts mode not saved")
@@ -1706,7 +1706,7 @@ do
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
-  goTo("Goldmaking", "goldmaking")
+  goTo("Goblinomics", "goldmaking")
   dp:SetMode("crafts"); tickSeconds(0.3)
   dp:CloseCraft()
   local row = dp.rows[1]
@@ -1771,7 +1771,7 @@ do
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
-  goTo("Goldmaking", "goldmaking")
+  goTo("Goblinomics", "goldmaking")
   local realInfo = C_Item.GetItemInfo
   C_Item.GetItemInfo = function(id, ...)
     local n, l, q, il, e1, e2, e3, e4, e5, e6, _, cls = realInfo(id, ...)
@@ -1920,7 +1920,7 @@ do
     for ch in text:gmatch(".") do PG.char(ch) end
     PG.key("Enter"); tickSeconds(0.3); checkNoErrors("plan invest " .. text)
   end
-  goTo("Goldmaking", "goldmaking")
+  goTo("Goblinomics", "goldmaking")
   click(visibleButton("Plan"), "Plan")
   tickSeconds(0.4); checkNoErrors("plan mode")
   check(db.settings.goldTab == "plan", "plan mode not saved")
@@ -2002,7 +2002,7 @@ do
   if pv.banner:IsShown() then
     click(pv.bannerButton, "Open Sniper"); tickSeconds(0.3)
     check(db.settings.goldTab == "sniper" and dp.snipe:IsShown(), "the banner's Open Sniper should open Sniper")
-    goTo("Goldmaking", "goldmaking"); click(visibleButton("Plan"), "Plan again"); tickSeconds(0.3)
+    goTo("Goblinomics", "goldmaking"); click(visibleButton("Plan"), "Plan again"); tickSeconds(0.3)
   end
   -- export: one line per action, with what was left out
   check(dp:Export() and dp:Export():find("Left out", 1, true), "plan export empty")
@@ -2050,7 +2050,7 @@ do
     click(pv.go, "plan detail button"); tickSeconds(0.3); checkNoErrors("plan go")
     check(view.page == "goldmaking" and db.settings.goldTab == want[act.target.kind], "the detail button opened '" .. tostring(db.settings.goldTab) .. "', wanted " .. tostring(want[act.target.kind]))
   end
-  goTo("Goldmaking", "goldmaking")
+  goTo("Goblinomics", "goldmaking")
   click(visibleButton("Plan"), "Plan back")
   check(dp.plan:IsShown(), "plan mode kept when the page comes back")
   click(visibleButton("Sniper"), "Sniper mode (after plan)")
@@ -2064,7 +2064,7 @@ do
   local function within(a, b) return a[1] >= b[1] - 1 and a[2] >= b[2] - 1 and a[3] <= b[3] + 1 and a[4] <= b[4] + 1 end
   local function apart(a, b) return a[3] <= b[1] + 1 or b[3] <= a[1] + 1 or a[4] <= b[2] + 1 or b[4] <= a[2] + 1 end
   A.Mode.Set(true); tickSeconds(0.2)
-  goTo("Goldmaking", "goldmaking")
+  goTo("Goblinomics", "goldmaking")
   click(visibleButton("Plan"), "Plan tab"); tickSeconds(0.4); checkNoErrors("plan tab")
   check((win.titleFS:GetText() or ""):find("Plan", 1, true), "the window title should name Plan, got " .. tostring(win.titleFS:GetText()))
   -- Activity and Stats are tabs here, with the range dropdown and Filters
@@ -2170,7 +2170,7 @@ end
 
 -- Sniper > Disenchant (AHL-64): gear by profit if disenchanted; a row click searches (AH open) or lists it
 do
-  goTo("Goldmaking", "goldmaking")
+  goTo("Goblinomics", "goldmaking")
   click(visibleButton("Disenchant"), "Disenchant mode")
   tickSeconds(0.4); checkNoErrors("disenchant mode")
   local de = dp.de
@@ -2259,7 +2259,7 @@ end
 -- dummy client data has none), so every priced item is an under-vendor row. A row click lists it (AH
 -- closed) or searches it (AH open).
 do
-  goTo("Goldmaking", "goldmaking")
+  goTo("Goblinomics", "goldmaking")
   local VD = A.VendorDeals
   local realInfo = C_Item.GetItemInfo
   C_Item.GetItemInfo = function(id, ...)
@@ -2339,7 +2339,7 @@ end
 do
   local Sk = A.UI.Skin
   local w0, h0 = win:GetSize()
-  goTo("Goldmaking", "goldmaking")
+  goTo("Goblinomics", "goldmaking")
   local function boxName(fr) return fr._cname == "Button" and textOf(fr) or fr._cname or "a box" end
   local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
@@ -2499,7 +2499,7 @@ if charEntry then
 end
 
 -- CSV: no toolbar button for now; view:Export still exports the current page
-for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Bags", "bags" }, { "Goldmaking", "goldmaking" }, { "Stats", "stats" } }) do
+for _, p in ipairs({ { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Bags", "bags" }, { "Goblinomics", "goldmaking" }, { "Stats", "stats" } }) do
   goTo(p[1], p[2])
   check(not visibleButton("CSV"), "the CSV button should be hidden on " .. p[1])
   view:Export()
@@ -5122,8 +5122,8 @@ do
   local sset = A.DB.Get().settings
   A.Mode.Set(true); tickSeconds(0.2)
   local gm = view.pages.goldmaking
-  goTo("Goldmaking", "goldmaking")
-  check(not visible(view.tabs.ledger) and not visibleButton("Goldmaking"), "trading must replace the Ledger nav, not add a tab")
+  goTo("Goblinomics", "goldmaking")
+  check(not visible(view.tabs.ledger) and not visibleButton("Goblinomics"), "trading must replace the Ledger nav, not add a tab")
   local order = { "Plan", "Sniper", "Crafts", "Disenchant", "Vendor" } -- the Goldmaking tools; Bags is a page of its own
   local last = -1
   for _, label in ipairs(order) do
@@ -5200,7 +5200,7 @@ do
   local w0, h0 = win:GetSize()
   Sk.ApplyTextSize(3)
   for _, skin in ipairs({ "stone", "terminal" }) do
-    Sk.SetTheme(skin); win:SetSize(820, 470); goTo("Goldmaking", "goldmaking")
+    Sk.SetTheme(skin); win:SetSize(820, 470); goTo("Goblinomics", "goldmaking")
     for _, label in ipairs(order) do
       local b = visibleButton(label) or menuEntry(openMenu(view.tradeFlow.more, "workflow More"), label)
       click(b, "trading destination " .. label)
@@ -5939,7 +5939,7 @@ do
   local plain = Sk.Button(host, "Plain", 80, 22)
   local act = Sk.ActionButton(host, "Action", 80, 22)
   plain:SetPoint("LEFT", host, "LEFT", 0, 0); act:SetPoint("LEFT", plain, "RIGHT", 10, 0)
-  local pages = { { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Bags", "bags" }, { "Stats", "stats" }, { "Goldmaking", "goldmaking" } }
+  local pages = { { "Ledger", "ledger" }, { "Activity", "activity" }, { "Market", "market" }, { "Bags", "bags" }, { "Stats", "stats" }, { "Goblinomics", "goldmaking" } }
   for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
     Sk.SetTheme(skin); win:SetSize(960, 588); tickSeconds(0.3)
     local want = A.UI.Themes[skin].btn
@@ -5952,7 +5952,7 @@ do
       seen = seen + audit(skin .. " " .. p[1], skin)
     end
     do -- the Plan page with an action selected: the detail's button and the banner's too
-      goTo("Goldmaking", "goldmaking"); dp:SetMode("plan"); tickSeconds(0.3)
+      goTo("Goblinomics", "goldmaking"); dp:SetMode("plan"); tickSeconds(0.3)
       local pv = dp.planView
       for _, a in ipairs(pv.rows or {}) do
         if not a.divider then pv.sel = a.key; pv.list:RefreshSelection(); pv:ShowDetail(a); break end
