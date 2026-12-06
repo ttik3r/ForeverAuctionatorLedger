@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Mail summary, round 3: four Classic looks</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="mail.css">
+<link rel="stylesheet" href="v3.css">
+</head>
+<body>
+<div class="top">
+  <a class="back" href="v2.html">&larr; round 2</a>
+  <h1>Mail summary, round 3: four Classic looks</h1>
+  <div class="tools">
+    <label>Inbox <select id="scn"></select></label>
+  </div>
+</div>
+<div class="intro">
+  <p>All four keep the Classic look whatever Ledger skin is on, and the same behaviour: it shows after collecting, fades after 8 s (hover pauses), a click opens it, a drag moves it, right-click closes. Each card shows it <b>closed</b> (what you see after collecting) and <b>open</b> (after a click), next to the stock Inbox.</p>
+</div>
+<div class="grid" id="grid"></div>
+<script src="mail.js"></script>
+<script src="v2.js"></script>
+<script>
+SCENARIOS.one = { label: 'One sale (your screenshot)', mails: [sold('Tiger Meat', 1, 564)] };
+const ORDER = ['one', 'typical', 'back', 'gold', 'big'];
+
+const INBOX = `<div class="col"><span class="lab">Mailbox</span><div class="inbox"><div class="tb">Inbox<span class="wx">&#10005;</span></div>
+  <div class="parch">${'<div class="slot"><i></i></div>'.repeat(6)}</div><div class="foot"><span class="rbtn">Open All</span></div></div></div>`;
+const col = (label, html) => `<div class="col"><span class="lab">${label}</span>${html}</div>`;
+const rows = sm => `<div class="rws">${sm.rows.map(r => `<span class="l">${r.l}</span><span class="v">${r.v}</span>${r.d ? `<span class="d">${r.d}</span>` : ''}`).join('')}</div>`;
+const mails = sm => sm.multi ? `<span class="muted"><span class="num">${sm.mails}</span> ${plural(sm.mails, 'mail', 'mails')}</span>` : '';
+const tipOpen = (sm, title) => `<div class="vb">${title ? `<div class="t">Mail ${sm.total}</div>` : ''}${rows(sm)}<div class="hint">&lt;Click for Activity &middot; right-click to close&gt;</div></div>`;
+
+const VARIANTS = [
+  { k: 'A', today: true, name: 'Today: tooltip box with a close button',
+    what: 'What is on the PC now: a 300-wide dark box in the tooltip border, gold Mail label, an arrow and the stock red X. Open, a ruled footer with the stock Open Activity button.',
+    closed: sm => `<div class="va"><div class="hd"><span class="gold">Mail</span>${sm.total}<span class="cnt">${sm.counts}</span><span class="chev">&#9654;</span><span class="wx">&#10005;</span></div><div class="bar"></div></div>`,
+    open: sm => `<div class="va"><div class="hd"><span class="gold">Mail</span>${sm.total}${mails(sm)}<span class="chev">&#9660;</span><span class="wx">&#10005;</span></div>${rows(sm)}
+      <div class="ft"><span class="dim">Drag to move &middot; right-click to close</span><span class="rbtn">Open Activity</span></div></div>`,
+    pro: ['Built and on the PC', 'The X makes closing obvious'],
+    con: ['Always 300 wide, even for "1 sold"', 'The X and red button make it read as a window'] },
+  { k: 'B', rec: true, name: 'A plain game tooltip',
+    what: 'Drawn exactly like an item tooltip: near-black blue fill, thin grey border, white title with the total on the right, yellow lines, the game\'s green click hint. No buttons; it sizes to its text.',
+    closed: sm => `<div class="vb"><div class="t">Mail ${sm.total}</div><div class="ln">${sm.counts}</div><div class="bar"></div></div>`,
+    open: sm => tipOpen(sm, true),
+    pro: ['The smallest that still has a box: about half of today for one sale', 'Reads as part of the game, nothing to learn'],
+    con: ['No X: it fades, or right-click', 'Clicking a tooltip is new in WoW (the hint says so)'] },
+  { k: 'C', name: 'An Inbox row',
+    what: 'A strip of the Inbox\'s own parchment with an icon slot, like one more mail row beside the mailbox. Open, the rows go under it in dark ink, with the stock Open Activity button.',
+    closed: sm => `<div class="vc"><div class="row"><span class="ico"></span><span class="tx"><b>Mail</b> ${sm.total}<div class="sub">${sm.counts}</div></span></div><div class="bar"></div></div>`,
+    open: sm => `<div class="vc"><div class="row"><span class="ico"></span><span class="tx"><b>Mail</b> ${sm.total}<div class="sub">${sm.multi ? `${sm.mails} mails` : '&nbsp;'}</div></span></div>${rows(sm)}
+      <div class="ft"><span>Drag to move &middot; right-click to close</span><span class="rbtn">Open Activity</span></div></div>`,
+    pro: ['Matches the mailbox it sits next to', 'The icon slot reads at a glance'],
+    con: ['Bright parchment pulls the eye', 'Looks out of place once dragged away from the mailbox'] },
+  { k: 'D', name: 'No frame: alert text',
+    what: 'Just shadowed text, like the game\'s loot and money messages: gold Mail, the total, the counts, a thin timer line. A click opens B\'s tooltip under it.',
+    closed: sm => `<div class="vd"><span class="gold">Mail</span> ${sm.total} ${sm.counts}<div class="bar"></div></div>`,
+    open: sm => `<div><div class="vd"><span class="gold">Mail</span> ${sm.total} ${mails(sm)}</div>${tipOpen(sm, false)}</div>`,
+    pro: ['Takes no space; nothing to close', 'Feels like the game\'s own messages'],
+    con: ['Harder to read over a busy scene', 'Nothing hints that it opens or moves'] },
+];
+
+const grid = document.getElementById('grid'), scn = document.getElementById('scn');
+scn.innerHTML = ORDER.map(k => `<option value="${k}">${SCENARIOS[k].label}</option>`).join('');
+function build() {
+  const sm = summarize(SCENARIOS[scn.value].mails);
+  grid.innerHTML = VARIANTS.map(v => `<section class="card">
+    <h2><span class="k${v.today ? ' today' : ''}">${v.k}</span>${v.name}${v.rec ? ' <span class="rec">(recommended)</span>' : ''}</h2>
+    <p class="what">${v.what}</p>
+    <div class="stage">${INBOX}${sm.any ? col('Closed', v.closed(sm)) + col('Open', v.open(sm)) : col('Nothing shown', '<span class="muted">No sales, gold, COD or returns: no summary</span>')}</div>
+    <div class="fa"><div class="for"><b>For</b><ul>${v.pro.map(x => `<li>${x}</li>`).join('')}</ul></div><div class="against"><b>Against</b><ul>${v.con.map(x => `<li>${x}</li>`).join('')}</ul></div></div>
+  </section>`).join('');
+}
+scn.onchange = build;
+build();
+</script>
+</body>
+</html>
