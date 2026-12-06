@@ -847,6 +847,10 @@ local function buttonLook(b)
   elseif b.mode == "flat" then b.edge.Configure("line", 1, C.border) end
   local font = native and S.Fonts.normal or S.Fonts.base
   b:SetNormalFontObject(font)
+  -- The stock template swaps to its own fixed-size fonts on hover and when disabled: the label grew or shrank
+  -- under the mouse and lost the text size. These are the addon's copies, at the text size.
+  b:SetHighlightFontObject(S.Fonts.base)
+  b:SetDisabledFontObject(S.Fonts.disable)
   b.fs:SetFontObject(font) -- also drops a colour set by a custom look
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
