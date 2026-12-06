@@ -92,6 +92,7 @@ function UI.CreateMarketDetail(parent, mv)
   end
   -- The special views name the range once in their title; item stats sit alongside current and all-time values.
   local shortStats = { ["Avg buy"] = "BUY", ["Avg sell"] = "SELL", ["Net profit"] = "NET", ["Last sold"] = "SOLD" }
+  local shortCaptions = { ["Sell chance"] = "CHANCE", ["Sale rate"] = "RATE" } -- when the whole caption is wider than its cell
   local function fitCellLabel(c)
     if not c.caption then return end
     local short = not M.IsSpecialKey(mv.sel) and shortStats[c.caption]
@@ -99,6 +100,8 @@ function UI.CreateMarketDetail(parent, mv)
       UI.FitRangeHeader(c.label, c.label:GetWidth(), c.caption:upper(), range(), short)
     else
       c.label:SetText(c.caption:upper())
+      local alt = shortCaptions[c.caption]
+      if alt and c.label:GetUnboundedStringWidth() > c.label:GetWidth() then c.label:SetText(alt) end
     end
   end
   local function layoutFooter()
@@ -433,7 +436,8 @@ function UI.CreateMarketDetail(parent, mv)
     local IX = A.ItemStats.Stats(db, item, "all", now)
     local chance = IX.exposure.confidence ~= "inferred" and (string.format("%.0f%% in %dh", IX.sellChance * 100, IX.exposure.horizon)
       .. (IX.confidence and (" (" .. IX.confidence .. ")") or "")) or nil
-    if chance and IX.stop then chance = chance .. " " .. S.Color("Stop posting", "red") end
+    -- a no-break space keeps the flag on one line
+    if chance and IX.stop then chance = chance .. " " .. S.Color("Stop\194\160posting", "red") end
     cell(4, "Sell chance", chance)
     cell(5, "Net profit", St.hasTrades and S.Signed(St.net))
     cell(6, "Last sold", St.lastT and U.Ago(now - St.lastT))

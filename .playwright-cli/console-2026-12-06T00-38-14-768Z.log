@@ -1,0 +1,4 @@
+[     229ms] [ERROR] Failed to load resource: the server responded with a status of 404 (File not found) @ http://localhost:8000/playground/art/icons/inv_fabric_silk_01.jpg:0
+[     229ms] [ERROR] Failed to load resource: the server responded with a status of 404 (File not found) @ http://localhost:8000/playground/art/tex/framegeneral/ui-background-rock.png:0
+[     229ms] [ERROR] Failed to load resource: the server responded with a status of 404 (File not found) @ http://localhost:8000/playground/art/addon/cog.png:0
+[   14336ms] [ERROR] Failed to load resource: the server responded with a status of 404 (File not found) @ http://localhost:8000/playground/art/tex/framegeneral/ui-background-marble.png:0

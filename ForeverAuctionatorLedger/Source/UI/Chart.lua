@@ -220,12 +220,16 @@ function C.Create(parent, opts)
       local refYs = {}
       for _, r in ipairs(price.refs or {}) do refYs[#refYs + 1] = yOf(r.v) end
       local _, labelSize = UI.Skin.Fonts.label:GetFont()
-      local tagYs = spreadTags(refYs, math.ceil(labelSize or 11) + 2, TM + priceH)
+      local tagGap = math.ceil((labelSize or 11) * 1.2) + 2 -- a text line and a little air
+      -- the bars panel's scale tags share this column: its top tag takes the spot just below the price panel
+      local barTagY = spec.bars and spec.bars.labels and barsTop + 4
+      local tagYs = spreadTags(refYs, tagGap, math.min(TM + priceH, barTagY and barTagY - tagGap or math.huge))
       for _, tv in ipairs(price.ticks or {}) do
         local y = yOf(tv)
         rect(grid, LM, y, plotW, 1, GRID, GRID[4])
         local clash = false -- a reference tag sits on the same spot of the right axis
         for _, ry in ipairs(tagYs) do if math.abs(ry - y) < 11 then clash = true end end
+        if barTagY and math.abs(barTagY - y) < tagGap then clash = true end
         if not clash then label((price.format or tostring)(tv), LM + plotW + 4, y, "LEFT", rm - 6) end
       end
       local function token(key) return SK[key] or GOLD end

@@ -249,6 +249,39 @@ do
   for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end end
   check(lines > 20, "ledger chart and sparklines drew too few lines: " .. lines)
 end
+do -- AHL-169: the headless text width follows the browser playground's font (widths measured there at 12 px)
+  for text, browser in pairs({ ["ALL GOLD NET"] = 89.86, ["BIGGEST SALE"] = 83.96 }) do
+    local w = PG.measure(text, 12)
+    check(math.abs(w - browser) / browser < 0.03, string.format("headless width of %q is %.1f, the browser measures %.1f", text, w, browser))
+  end
+end
+do -- AHL-169: the profit curve's right-axis tags (price scale, reference tags and the bars scale) keep a text line apart
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  A.UI.OpenPage("ledger"); win:SetSize(840, 498)
+  for _, offset in ipairs({ 0, 2 }) do
+    Sk.ApplyTextSize(offset); tickSeconds(0.3)
+    local _, size = Sk.Fonts.label:GetFont()
+    local tags = {}
+    for _, r in ipairs({ win.view.pages.ledger.chart.canvas:GetRegions() }) do
+      local txt = r._cname == "FontString" and r:IsShown() and r:GetText()
+      if txt and txt ~= "" and r._justH == "LEFT" then
+        local l = r:GetLeft()
+        tags[#tags + 1] = { l = l, y = select(2, r:GetCenter()), text = txt }
+      end
+    end
+    check(#tags >= 3, "the profit curve shows too few right-axis tags at text size +" .. offset)
+    for i, a in ipairs(tags) do
+      for j = i + 1, #tags do
+        local b = tags[j]
+        if math.abs(a.l - b.l) < 1 then
+          check(math.abs(a.y - b.y) >= math.ceil(size * 1.2), string.format("profit curve tags %q and %q crowd each other at text size +%d", a.text, b.text, offset))
+        end
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+end
 do -- the recent list reaches the page bottom and shows rows
   local _, pb = lp.frame:GetRect()
   local _, rb = lp.recent:GetRect()

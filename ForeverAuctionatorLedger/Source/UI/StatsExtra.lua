@@ -90,23 +90,20 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     return b
   end
 
-  -- Lay cells out in equal columns across `row`.
+  -- Lay cells out in equal columns across `row`; a cell whose label or value is wider than its share gets the width
+  -- it needs, and the others give it up.
   local function layoutCells(row, cells)
-    local function go()
-      local w = row:GetWidth()
-      if not w or w <= 0 then return end
-      local n = #cells
-      local cw = (w - GAP * (n - 1)) / n
-      for i, c in ipairs(cells) do
-        c:ClearAllPoints()
-        c:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * (cw + GAP), 0)
-        c:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", (i - 1) * (cw + GAP), 0)
-        c:SetWidth(cw)
-        if c.SetSub then c:SetSub(c._sub, c._short) end
-      end
-    end
-    row:SetScript("OnSizeChanged", go)
-    go()
+    local weights = {}
+    for i = 1, #cells do weights[i] = 1 end
+    S.SplitH(row, cells, weights, GAP, function(i)
+      local c = cells[i]
+      return math.ceil(math.max(c.label:GetUnboundedStringWidth(), c.value:GetUnboundedStringWidth())) + 10
+    end)
+    local split = row.Relayout
+    local function fitSubs() for _, c in ipairs(cells) do if c.SetSub then c:SetSub(c._sub, c._short) end end end
+    row:SetScript("OnSizeChanged", function() split(); fitSubs() end)
+    S.OnTextSize(fitSubs)
+    fitSubs()
   end
 
   -- ## Overview ---------------------------------------------------------------------------
@@ -267,6 +264,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       cell.value:SetText(value or dash())
       cell:SetSub(sub, short)
     end
+    for _, grid in ipairs(ov.grids) do grid.Relayout() end -- the values changed what each cell needs
   end
 
   -- ## Shared helpers ------------------------------------------------------------------------
@@ -320,6 +318,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     tt.kpis[4].sub:SetText(d.relists .. " relists")
     tt.kpis[1].sub:SetText("")
     tt.kpis[2].sub:SetText("")
+    ttRow.Relayout()
     local rows = {}
     for i, it in ipairs(d.items) do
       rows[i] = { _n = i, itemName = it.name, itemID = it.itemID, link = it.link, sales = it.sales, avg = it.avg,
@@ -460,10 +459,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   local mkList = UI.CreateList(mk, {
     { key = "label", title = "Your price vs market value", weight = 1, nosort = true, text = function(r) return r.label end },
     { key = "sales", title = "Sales", width = 60, align = "RIGHT", nosort = true, text = function(r) return tostring(r.sales) end },
-    { key = "qty", title = "Units", width = 60, align = "RIGHT", nosort = true, text = function(r) return tostring(r.qty) end },
+    { key = "qty", drop = 1, title = "Units", width = 60, align = "RIGHT", nosort = true, text = function(r) return tostring(r.qty) end },
     { key = "time", title = "Avg time to sell", width = 120, align = "RIGHT", nosort = true, text = function(r) return duration(r.avgTimeToSell) end },
     { key = "rate", title = "Sale rate", width = 100, kind = "bar", nosort = true, value = function(r) return r.saleRate end },
-  }, { sortKey = "none", rowH = 34 })
+  }, { sortKey = "none", rowH = 34, minFlex = 170 })
   mkList.frame:SetPoint("TOPLEFT", mk, "TOPLEFT", 0, 0)
   mkList.frame:SetPoint("TOPRIGHT", mk, "TOPRIGHT", 0, 0)
   local function mkPlace() mkList.frame:SetHeight(mkList.headerH + 3 * mkList.rowH + 8) end
@@ -727,6 +726,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       cell.value:SetText(value)
       cell.sub:SetText(sub)
     end
+    chRow.Relayout()
     local wrows = {}
     for i, d in ipairs(pc) do
       local r = { _n = i, char = d.char, gold = d.gold, items = d.items, value = d.value, t = d.t, parts = d.parts,

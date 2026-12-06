@@ -1,0 +1,33 @@
+- complementary [ref=f3e5]:
+  - heading "AH Ledger Playground" [level=1] [ref=f3e6]
+  - generic [ref=f3e7]: Loading files...
+  - generic [ref=f3e8]:
+    - heading "Mode" [level=2] [ref=f3e9]
+    - generic [ref=f3e10]:
+      - generic [ref=f3e11]:
+        - radio "Standalone window" [checked] [ref=f3e12]
+        - text: Standalone window
+      - generic [ref=f3e13]:
+        - radio "Auction House" [ref=f3e14]
+        - text: Auction House
+    - generic "Runs your installed Auctionator (playground/addons/, scripts/link-addons.sh) instead of the mock" [ref=f3e16]:
+      - checkbox "Real Auctionator" [ref=f3e17]
+      - text: Real Auctionator
+  - generic [ref=f3e18]:
+    - heading "Actions" [level=2] [ref=f3e19]
+    - generic [ref=f3e20]:
+      - button "Reload Lua" [ref=f3e21] [cursor=pointer]
+      - button "Randomize data" [ref=f3e22] [cursor=pointer]
+      - button "Fire Auctionator scan" [ref=f3e23] [cursor=pointer]
+  - generic [ref=f3e24]:
+    - heading "Slash command" [level=2] [ref=f3e25]
+    - generic [ref=f3e26]:
+      - textbox "/ahl stats" [ref=f3e27]
+      - button "Run" [ref=f3e28] [cursor=pointer]
+  - heading "Chat" [level=2] [ref=f3e30]
+  - generic [ref=f3e32]:
+    - heading "Lua errors" [level=2] [ref=f3e33]
+    - generic [ref=f3e34]: none
+  - generic [ref=f3e35]:
+    - heading "Missing API" [level=2] [ref=f3e36]
+    - generic [ref=f3e37]: none
