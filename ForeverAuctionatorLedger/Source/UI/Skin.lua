@@ -851,6 +851,7 @@ local function buttonLook(b)
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
   b.fs:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+  b.fs:SetWordWrap(false) -- a label is one line: FitWidth widens the button, never a second line
   b.fs:SetJustifyH("CENTER")
   if b.autoH then followHeight(b, th.btnH) end
   if b.fit then b.fit() end -- the theme may swap the label font
@@ -931,7 +932,9 @@ function S.ActionButton(parent, text, w, h, onClick) return newButton(parent, te
 
 -- Button width that follows its label: at least minW (the width it was designed at, so the normal text size
 -- keeps it), wider when the label needs it (a bigger text size, a longer SetLabel). Re-fits after a text size
--- or theme change. Returns the button.
+-- or theme change. The game can measure a label before its font is ready (first build, right after a text size
+-- change) and report it short, so it is measured again on the next frame and whenever the button shows.
+-- Returns the button.
 function S.FitWidth(b, minW, pad)
   pad = pad or 16
   function b.fit()
@@ -939,8 +942,13 @@ function S.FitWidth(b, minW, pad)
     local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
     b:SetWidth(math.max(minW, math.ceil(w or 0) + pad))
   end
-  S.OnTextSize(b.fit)
-  b.fit()
+  local function refit()
+    b.fit()
+    if C_Timer and C_Timer.After then C_Timer.After(0, b.fit) end
+  end
+  S.OnTextSize(refit)
+  b:HookScript("OnShow", b.fit)
+  refit()
   return b
 end
 

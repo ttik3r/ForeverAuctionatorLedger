@@ -57,11 +57,11 @@ function UI.BuildPhases(page, ctx, section, H)
   local markerFS = H.textBlock(ph, S.FONT, nil, 8)
   markerFS:SetPoint("TOPLEFT", ph, "TOPLEFT", 0, -26)
   markerFS:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, -26)
-  local cycle = S.Button(ph, "Marker", 270, 22, function()
+  local cycle = S.FitWidth(S.Button(ph, "Marker", 270, 22, function()
     local ms = P.Markers(settings())
     idx = ((idx or 1) % math.max(1, #ms)) + 1
     page.sections.phases.Refresh()
-  end)
+  end), 270)
   cycle:SetPoint("TOPLEFT", markerFS, "BOTTOMLEFT", 0, 0)
   local cmpNote = S.Text(ph, S.FONT_DISABLE_SMALL, "LEFT")
   cmpNote:SetPoint("LEFT", cycle, "RIGHT", 8, 0)
@@ -115,7 +115,7 @@ function UI.BuildPhases(page, ctx, section, H)
       for i, m in ipairs(ms) do if m.t <= now then idx = i end end
     end
     local marker = ms[idx]
-    cycle:SetText(marker and ("Compare around: " .. P.Short(marker)) or "No markers")
+    cycle:SetLabel(marker and ("Compare around: " .. P.Short(marker)) or "No markers")
     cycle:SetEnabled(marker ~= nil)
     cmpNote:SetText(not marker and "Add one with Add marker..."
       or marker.t > now and "Not started yet: the after side fills from that day." or "")

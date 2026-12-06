@@ -352,9 +352,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     for k, b in pairs(modes) do b:SetSelected(k == m) end
     bt.Refresh()
   end
-  modes.rate = S.Button(bt, "Sale rate by posting time", 170, 22, function() setMode("rate") end)
+  modes.rate = S.FitWidth(S.Button(bt, "Sale rate by posting time", 170, 22, function() setMode("rate") end), 170)
   modes.rate:SetPoint("TOPLEFT", bt, "TOPLEFT", 0, 0)
-  modes.sales = S.Button(bt, "Sales by time of sale", 150, 22, function() setMode("sales") end)
+  modes.sales = S.FitWidth(S.Button(bt, "Sales by time of sale", 150, 22, function() setMode("sales") end), 150)
   modes.sales:SetPoint("LEFT", modes.rate, "RIGHT", 6, 0)
   modes.rate:SetSelected(true)
   local rateBox = CreateFrame("Frame", nil, bt)
