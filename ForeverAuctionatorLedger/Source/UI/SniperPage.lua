@@ -11,8 +11,9 @@
 --     bindings and the mouse wheel over the results (up buys or confirms the top listing, down skips it)
 --     do the same as the buttons. Nothing runs on a timer: every search and every purchase starts from
 --     a click, key press or wheel tick, one purchase each. Each hit carries a trust score (Ledger/Trust.lua,
---     reasons on hover); low-trust hits are hidden and kept off the buy list unless "Show risky" is on
---     (settings.sniperShowRisky). Below the scan panel, the deals you bought through the Sniper and how
+--     reasons on hover); low-trust hits are hidden and kept off the buy list unless "Show risky" (toolbar) is on
+--     (settings.sniperShowRisky). The toolbar's info line carries the scan's summary and messages. Above the
+--     results, the deals you bought through the Sniper and how
 --     they resold, per trust level of the hit (Ledger/Outcomes.lua calibration; top items on hover);
 --   * Crafts: cached recipes by profit (Ledger/Crafting.lua) and a shopping list of the missing
 --     materials. Temporary here: it moves to the profession window later;
@@ -43,8 +44,7 @@ local MODES = { { "plan", "Plan" }, { "snipe", "Sniper" }, { "crafts", "Crafts" 
   { "vendor", "Vendor" } }
 UI.GOLD_MODES = MODES
 local EDITOR_H = 158
-local SCAN_H = 52
-local CALIB_H = 20
+local CALIB_H = 14
 local PCT_CHOICES = { 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95 }
 UI.SNIPER_PCT_CHOICES = PCT_CHOICES
 
@@ -112,6 +112,14 @@ function UI.CreateSniperPage(parent, ctx)
   end), 90)
   targetsBtn:Hide()
   page.targetsButton = targetsBtn
+  -- Snipe only: Show risky lists the low-trust hits too (settings.sniperShowRisky).
+  local riskyBtn = S.FitWidth(S.Button(bar, "Show risky", 90, BTN_H - 4, function()
+    local s = UI.Settings()
+    s.sniperShowRisky = not A.Trust.ShowRisky(s) or nil
+    page:RefreshScan()
+  end), 90)
+  riskyBtn:Hide()
+  page.riskyButton = riskyBtn
 
   function page:ArrangeBar()
     if self.arranging then return end
@@ -124,9 +132,9 @@ function UI.CreateSniperPage(parent, ctx)
     help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top)
     info:ClearAllPoints()
     info:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, top) -- the page edge is the window's border: keep the text off it
-    -- from the right: Create, (?), Min profit, Targets; the info line takes what is left
+    -- from the right: Create, (?), Min profit, Targets, Show risky; the info line takes what is left
     local edge = help
-    for _, b in ipairs({ minProfit, targetsBtn }) do
+    for _, b in ipairs({ minProfit, targetsBtn, riskyBtn }) do
       b:ClearAllPoints()
       if b:IsShown() then
         if edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
@@ -228,12 +236,12 @@ function UI.CreateSniperPage(parent, ctx)
     return ok and type(link) == "string" and link or nil
   end
   local function say(fs, text, color)
-    fs._t, fs._c = text, color
+    fs._t, fs._c, fs.stale = text, color, nil
     fs:SetText(text and S.Color(text, color or "muted") or "")
   end
 
-  -- The two views share the top of the page: Recommended (the default) and My list. The scan panel, calibration
-  -- and results below are the same for both.
+  -- The two views share the top of the page: Recommended (the default) and My list. The calibration line and the
+  -- results below are the same for both.
   local Picks = A.SniperPicks
   local function listView() return UI.Settings().sniperView == "list" end
   local viewBar = CreateFrame("Frame", nil, sn)
@@ -504,50 +512,16 @@ function UI.CreateSniperPage(parent, ctx)
     self:RefreshSnipe()
   end
 
-  -- Scan panel: progress, messages and Show risky. Scan itself is on the AH panel's Sniper tab and the key binding.
-  local scan = S.Panel(sn)
-  scan:SetPoint("TOPLEFT", elist.frame, "BOTTOMLEFT", 0, -8)
-  scan:SetPoint("TOPRIGHT", elist.frame, "BOTTOMRIGHT", 0, -8)
-  scan:SetHeight(SCAN_H)
-  page.scan = scan
-  local riskyBtn = S.FitWidth(S.Button(scan, "Show risky", 96, 24, function()
-    local s = UI.Settings()
-    s.sniperShowRisky = not A.Trust.ShowRisky(s) or nil
-    page:RefreshScan()
-  end), 96)
-  riskyBtn:SetPoint("RIGHT", scan, "RIGHT", -10, 0)
-  page.riskyButton = riskyBtn
-  -- one line each above and below the panel's middle, truncated at the Show risky button
-  local scanSummary = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
-  scanSummary:SetPoint("BOTTOMLEFT", scan, "LEFT", 10, 2)
-  scanSummary:SetPoint("BOTTOMRIGHT", riskyBtn, "LEFT", -12, 2)
-  page.scanSummary = scanSummary
-  local scanMsg = S.Text(scan, S.FONT_SMALL, "LEFT", C.muted)
-  scanMsg:SetPoint("TOPLEFT", scan, "LEFT", 10, -2)
-  scanMsg:SetPoint("TOPRIGHT", riskyBtn, "LEFT", -12, -2)
+  -- The last scan or purchase message (say(scanMsg, ...)); the toolbar's info line shows it (page:SnipeInfo).
+  local scanMsg = { SetText = function() page:SnipeInfo() end }
   page.scanMsg = scanMsg
-  -- both lines are one line long: hovering the panel shows what does not fit
-  scan:EnableMouse(true)
-  scan:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    local lines = {}
-    for _, fs in ipairs({ scanSummary, scanMsg }) do
-      local t = fs:GetText()
-      if t and t ~= "" and fs:GetUnboundedStringWidth() > (fs:GetWidth() or 0) then lines[#lines + 1] = t end
-    end
-    if #lines == 0 then return end
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    for _, t in ipairs(lines) do GameTooltip:AddLine(t, 1, 1, 1, true) end
-    GameTooltip:Show()
-  end)
-  scan:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
   -- Calibration: what happened to the Sniper deals you bought, per trust level of the hit. Shows whether
   -- the trust score works; hovering a level lists its top items.
   local DOT = " \194\183 "
   local calib = CreateFrame("Frame", nil, sn)
-  calib:SetPoint("TOPLEFT", scan, "BOTTOMLEFT", 0, -4)
-  calib:SetPoint("TOPRIGHT", scan, "BOTTOMRIGHT", 0, -4)
+  calib:SetPoint("TOPLEFT", elist.frame, "BOTTOMLEFT", 0, -6)
+  calib:SetPoint("TOPRIGHT", elist.frame, "BOTTOMRIGHT", 0, -6)
   calib:SetHeight(CALIB_H)
   page.calib = calib
   local calibHead = S.Text(calib, S.FONT_SMALL, "LEFT", C.muted)
@@ -812,17 +786,14 @@ function UI.CreateSniperPage(parent, ctx)
   page.rlist = rlist
 
   -- Snipe mode fits its height and width: the item box gives up width (down to 140 px) so the add message
-  -- keeps 160 px, the scan panel grows for two lines of a bigger text, and the editor (and the Recommended
-  -- list in its place) gives up rows (down to two) so the results keep their header and three rows.
+  -- keeps 160 px, and the editor (and the Recommended list in its place) gives up rows (down to two) so the
+  -- results keep their header and three rows.
   function page:ArrangeSnipe()
     local W, Hgt = sn:GetWidth() or 0, sn:GetHeight() or 0
     if W <= 0 or Hgt <= 0 then return end
     local btns = addBtn:GetWidth() + wlBtn:GetWidth() + 12
     itemBox:SetWidth(math.max(140, math.min(270, W - btns - 12 - 160)))
-    local _, size = S.Fonts.small:GetFont()
-    local scanH = math.max(SCAN_H, 2 * math.ceil((size or 10) * 1.25) + 20)
-    scan:SetHeight(scanH)
-    local others = 26 + 6 + 26 + 6 + 8 + scanH + 4 + CALIB_H + 2
+    local others = 26 + 6 + 26 + 6 + 6 + CALIB_H + 2
     local resultsMin = rlist.headerH + 3 * rlist.rowH + 8
     local editorMin = elist.headerH + 2 * elist.rowH + 8
     local h = math.max(editorMin, math.min(EDITOR_H, Hgt - others - resultsMin))
@@ -855,6 +826,7 @@ function UI.CreateSniperPage(parent, ctx)
     elseif why == "waiting for results" then say(scanMsg, "Still waiting for the last search, click again in a moment.", "orange")
     elseif why == "nothing to scan" then say(scanMsg, "Nothing to scan: no deals recommended right now and My list is empty.", "orange")
     else say(scanMsg, tostring(why), "red") end
+    scanMsg.stale = why == "throttled" or why == "waiting for results" -- past once the AH answers (OnUpdate)
     self:RefreshScan()
   end
 
@@ -872,7 +844,7 @@ function UI.CreateSniperPage(parent, ctx)
     self.hits, self.hiddenRisky = hits, hidden
     rlist:SetRows(hits)
     if st.total > 0 then
-      scanSummary:SetText(string.format("%d of %d items searched%s, %d %s%s%s%s", st.scanned + st.failed, st.total,
+      self.scanLine = string.format("%d of %d items searched%s, %d %s%s%s%s", st.scanned + st.failed, st.total,
         st.recommended > 0 and string.format(" (%d from My list, %d recommended)", st.watched, st.recommended) or "", #hits,
         #hits == 1 and "listing" or "listings",
         hidden > 0 and (", " .. hidden .. " low trust hidden") or "",
@@ -880,11 +852,11 @@ function UI.CreateSniperPage(parent, ctx)
         (st.stale > 0 and (", " .. st.stale .. " skipped (price older than " .. Sn.MaxAgeDays() .. " d)") or "")
           .. (st.failed > 0 and (", " .. st.failed .. " failed") or ""))
         .. (list2.picked > 0 and string.format(". Buy list: %d within budget, cost %s, expected profit %s.", list2.picked,
-          U.CoinsShort(list2.spent), U.CoinsShort(math.floor(list2.expected))) or ""))
+          U.CoinsShort(list2.spent), U.CoinsShort(math.floor(list2.expected))) or "")
     else
-      scanSummary:SetText(string.format("Scan from the AH panel or the Scan key: My list first, then the top %d recommendations.",
-        Picks.ScanTop(UI.Settings())))
+      self.scanLine = nil
     end
+    self:SnipeInfo()
     local empty
     if not st.open then empty = "Open the Auction House to scan. Recommendations and My list can be looked at anywhere."
     elseif st.total == 0 and #Sn.List() + #(Picks.Compute()) == 0 then empty = "Nothing to scan: no deals recommended right now and My list is empty."
@@ -895,6 +867,17 @@ function UI.CreateSniperPage(parent, ctx)
     else empty = "No listings below your thresholds yet. Keep pressing Scan." end
     rlist:SetEmptyText(empty)
     rlist.empty:SetShown(#hits == 0)
+  end
+
+  -- The toolbar's info line in Snipe mode: a message that needs reading (a refusal, an error, a quote), else the
+  -- scan's summary, else the last progress message, else what the tool does. The (?) holds the help and the summary.
+  local SNIPE_HELP = "Recommends deals from Auctionator's prices for every item: seen today at or below your share of the usual price, listed often, worth the profit after the AH cut, and you hold few of them. Scan (on the AH panel's Sniper tab, or its key binding) searches My list first, then the top recommendations, one press per item, and ranks the listings by profit x chance to sell within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing."
+  local SNIPE_SHORT = "Recommends deals from Auctionator's prices. Scan (AH panel) searches My list, then the top recommendations."
+  function page:SnipeInfo()
+    if UI.GoldMode(self) ~= "snipe" then return end
+    local msg, c, line = scanMsg._t, scanMsg._c or "muted", self.scanLine
+    local show = (msg and c ~= "muted" and S.Color(msg, c)) or line or (msg and S.Color(msg, c)) or SNIPE_SHORT
+    self:SetInfo(SNIPE_HELP .. (line and ("\n\n" .. line) or ""), show)
   end
 
   function page:EditorRows()
@@ -974,6 +957,8 @@ function UI.CreateSniperPage(parent, ctx)
       say(scanMsg, "The Auction House closed: scan stopped.", "orange")
     elseif kind == "done" then
       say(scanMsg, string.format("Scan finished: %d %s.", #Sn.Hits(), #Sn.Hits() == 1 and "listing" or "listings"), "muted")
+    elseif (kind == "progress" or kind == "hits" or kind == "throttle") and scanMsg.stale then
+      say(scanMsg, nil) -- the AH answered: "still waiting" or "busy" is past
     end
     -- a closed window does no work (the Ledger view refreshes the page on open); progress changes no plan input
     if f:IsVisible() then page:RefreshScan() end
@@ -1129,6 +1114,7 @@ function UI.CreateSniperPage(parent, ctx)
     create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de")
     minProfit:SetShown(crafts)
     targetsBtn:SetShown(hasTargets)
+    riskyBtn:SetShown(m == "snipe" and not tg)
     if hasTargets then
       targetsBtn:SetLabel("Targets (" .. targets:Count() .. ")")
       targetsBtn:SetSelected(tg)
@@ -1138,8 +1124,7 @@ function UI.CreateSniperPage(parent, ctx)
     self:ArrangeBar()
     if not m then return end -- the tool's module is off: the view shows the Ledger page instead
     if m == "snipe" then
-      self:SetInfo("Recommends deals from Auctionator's prices for every item: seen today at or below your share of the usual price, listed often, worth the profit after the AH cut, and you hold few of them. Scan (on the AH panel's Sniper tab, or its key binding) searches My list first, then the top recommendations, one press per item, and ranks the listings by profit x chance to sell within your budget. Bind keys for Scan and Buy next in the key bindings; with the mouse over the results the wheel buys (up) or skips (down) the top listing.",
-        "Recommends deals from Auctionator's prices. Scan (AH panel) searches My list, then the top recommendations.")
+      -- the info line comes from RefreshScan (page:SnipeInfo)
       self:RefreshSnipe()
       return
     end
