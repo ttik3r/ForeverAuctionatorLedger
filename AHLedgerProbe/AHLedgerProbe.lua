@@ -1,5 +1,5 @@
 -- AHLedgerProbe: one-off probes. Everything goes to AHLEDGER_PROBE.log; chat echo only with /ahlprobe chat on.
-local ADDON = "AHLedgerProbe"
+local ADDON, ns = ...
 local f = CreateFrame("Frame")
 
 local LOG_CAP = 2000 -- newest entries kept in SavedVariables
@@ -71,6 +71,7 @@ local function log(kind, data, nochat)
   if #l > LOG_CAP then table.remove(l, 1) end
   if p.chat and not nochat then print("|cff66ccffAHLP|r " .. kind .. ": " .. short(l[#l].data)) end
 end
+ns.log = log -- UIWatch.lua
 
 local function pack(...) return { n = select("#", ...), ... } end
 local function try(fn, ...)
@@ -612,6 +613,7 @@ local topics = {
   played = function() if RequestTimePlayed then RequestTimePlayed() else print("AHLP: no RequestTimePlayed") end end,
   tradeskill = tradeskillProbe,
 }
+ns.topics = topics -- UIWatch.lua adds "ui"
 local ALL = { "api", "rules", "zone", "mastercraft", "guildbank", "owned", "mail" }
 
 local function runTopic(t)
@@ -651,6 +653,6 @@ SlashCmdList.AHLPROBE = function(msg)
     db().log = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | events | dump | clear | chat on|off")
+    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | ui | events | dump | clear | chat on|off")
   end
 end
