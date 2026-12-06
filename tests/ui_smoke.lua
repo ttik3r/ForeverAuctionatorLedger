@@ -2116,8 +2116,12 @@ do
   check(not visibleButton("Create shopping list"), "plan mode should not offer a shopping list")
   check(#pv.rows > 0 and pv.result and #pv.result.steps > 0, "plan picked no action from the dummy data")
   local texts = visibleTexts()
-  for _, h in ipairs({ "ACTION", "ITEM", "COST", "PROFIT", "RETURN", "SELLS", "CONFIDENCE", "INVEST" }) do
+  for _, h in ipairs({ "ACTION", "ITEM", "COST", "PROFIT", "RETURN", "INVEST" }) do
     check(texts:find(h, 1, true), "plan: header " .. h .. " not drawn")
+  end
+  -- Sells and Confidence show unless every chance is the prior estimate (they would say the same on every row)
+  for _, h in ipairs({ "SELLS", "CONFIDENCE" }) do
+    check((texts:find(h, 1, true) ~= nil) == not pv.result.guess, "plan: header " .. h .. " should show exactly when a chance is your own")
   end
   check(texts:find("Select an action to see why it is here.", 1, true), "plan: the detail panel hint is missing")
   check(plain(pv.hint:GetText()):find("Starts at your gold minus your reserve (", 1, true), "plan: the hint should name the gold on hand")
@@ -2146,7 +2150,12 @@ do
   type_(pv.box, "20g")
   check(db.settings.planInvest == 200000, "plan invest not saved (" .. tostring(db.settings.planInvest) .. ")")
   check(pv.result.amount == 200000 and (pv.result.totals.gold or 0) <= 200000, "the typed amount should cap the plan")
-  check(plain(pv.summary:GetText()):find(plain(U.CoinsShort(pv.result.totals.gold)) .. " in,", 1, true), "plan summary does not show the gold spent: " .. plain(pv.summary:GetText()))
+  do
+    local sum = plain(pv.summary:GetText())
+    check(sum:find(plain(U.CoinsShort(pv.result.totals.gold)), 1, true) == 1 and sum:find(" in,", 1, true), "plan summary does not show the gold spent: " .. sum)
+    check((sum:find(" of " .. plain(U.CoinsShort(200000)) .. " in,", 1, true) ~= nil) == ((pv.result.left.gold or 0) > 0),
+      "the summary names the amount exactly when some of it is unused: " .. sum)
+  end
   local small = pv.result.totals.gold
   type_(pv.box, "400g")
   check(pv.result.amount == 4000000 and pv.result.totals.gold >= small, "a bigger amount should fund at least as much")
@@ -2172,9 +2181,17 @@ do
     check(dp.mode == "de" and dp.de.frame:IsShown(), "a disenchant action should open the Disenchant tool")
     dp:SetMode("plan"); tickSeconds(0.2)
   end
-  for _, k in ipairs({ "sniper", "crafts", "disenchant" }) do M.Set(k, false) end
+  local vdAction
+  for _, a in ipairs(pv.result.actions) do if a.kind == "vendor" then vdAction = a end end
+  check(vdAction ~= nil, "the plan should offer Buy to vendor from the Vendor deals")
+  if vdAction then
+    dp:PlanGo(vdAction); tickSeconds(0.2)
+    check(dp.mode == "vendor" and dp.vd.frame:IsShown(), "a vendor action should open the Vendor tool")
+    dp:SetMode("plan"); tickSeconds(0.2)
+  end
+  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor" }) do M.Set(k, false) end
   dp:RefreshPlan(); tickSeconds(0.2)
-  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts and Disenchant. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
+  check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start.", "all tools off: got " .. plain(pv.summary:GetText()))
   check(pv.modulesLink:IsShown(), "all tools off: the Settings > Modules link should show")
   do
     local before = view.page
@@ -2182,7 +2199,7 @@ do
     check(view.page == "settings" and view.pages.settings.section == "modules", "the Plan link should open Settings at Modules")
     view:SetPage(before); tickSeconds(0.2)
   end
-  for _, k in ipairs({ "sniper", "crafts", "disenchant" }) do M.Set(k, true) end
+  for _, k in ipairs({ "sniper", "crafts", "disenchant", "vendor" }) do M.Set(k, true) end
   dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows > 0, "plan rows should come back with the tools")
   check(not pv.modulesLink:IsShown(), "the Settings > Modules link should hide once a tool is on")
