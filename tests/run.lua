@@ -18,7 +18,7 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/Profiles", "Core/Setup", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/MailHelper", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/SniperPicks", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/Profiles", "Core/Setup", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/MailHelper", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/SniperPicks", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/Targets", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
   "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/MailExpiry", "Recorder/OtherGold", "Recorder/MailSummary", "Recorder/Capture", "Recorder/Destroy", "Ledger/PriceCheck", "Ledger/Cooldowns", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
@@ -1632,9 +1632,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(#stv.tags, 2, "stats carry tags"); eq(select(1, A.Stats.Headline("tags", stv)), "2", "stats tags headline")
     eq(A.Stats.CSV(stv):find("By tag", 1, true) ~= nil, true, "stats csv has tags")
     -- tags survive erasing records
-    AHLEDGER_DB.craftStock = { [100] = { keep = 5, recipe = 500 } }
+    AHLEDGER_DB.targets = { items = { [100] = { keep = 5, recipe = 500 } }, sets = {} }
     A.DB.EraseRecords(); eq(AHLEDGER_DB.tags.Mats ~= nil, true, "tags survive erase records")
-    eq((AHLEDGER_DB.craftStock[100] or {}).keep, 5, "craft stock targets survive erase records")
+    eq((AHLEDGER_DB.targets.items[100] or {}).keep, 5, "targets survive erase records")
     fresh()
   end
 
@@ -2213,9 +2213,11 @@ do -- settings logic: scale, text size, sections, reset, key strings
   local st = AHLEDGER_DB.settings
   st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
   st.tooltip = { period = "30d" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
-  st.goldGoal = 5000; st.raidTargets = { [100] = 20 }; st.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }; st.goblinomics = true; st.setupDone = true
+  st.goldGoal = 5000; st.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }; st.goblinomics = true; st.setupDone = true
   st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
+  local tset = A.Targets.AddSet(AHLEDGER_DB, "Raid", "2027-02-01")
+  A.Targets.SetKeep(AHLEDGER_DB, 100, 20, { set = tset }); A.Targets.SetCap(AHLEDGER_DB, 40)
   local same = st
   SE.Reset(st)
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
@@ -2223,7 +2225,8 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.window, nil, "reset window")
   eq(st.ignoredChars["A-B"], true, "reset settings keeps ignored characters")
   eq(#A.Market.WatchItems(st), 2, "reset settings keeps the watched items"); eq(#st.watchGroups, 2, "reset settings keeps the watch groups")
-  eq(st.goldGoal, 5000, "reset settings keeps the gold goal"); eq(st.raidTargets[100], 20, "reset settings keeps raid targets")
+  eq(st.goldGoal, 5000, "reset settings keeps the gold goal")
+  eq(AHLEDGER_DB.targets.items[100].keep == 20 and A.Targets.Cap(AHLEDGER_DB) == 40, true, "reset settings leaves the Targets alone")
   eq(st.phaseMarkers[1].label, "P2", "reset settings keeps phase markers"); eq(st.goblinomics, true, "reset settings keeps the mode")
   eq(st.setupDone, true, "reset settings keeps setup done")
   eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
@@ -2233,8 +2236,10 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.Reset(st, true)
   eq(st.ignoredChars, nil, "reset everything clears ignored characters")
   eq(#A.Market.WatchItems(st), 0, "reset everything clears the watchlist"); eq(#st.watchGroups, 1, "reset everything leaves only Ungrouped")
-  eq(st.goldGoal == nil and st.raidTargets == nil and st.phaseMarkers == nil and st.goblinomics == nil, true,
-    "reset everything clears the goal, targets, markers and mode")
+  eq(st.goldGoal == nil and st.phaseMarkers == nil and st.goblinomics == nil, true,
+    "reset everything clears the goal, markers and mode")
+  eq(AHLEDGER_DB.targets.items[100].keep == 20 and AHLEDGER_DB.targets.sets[tset] ~= nil and A.Targets.Cap(AHLEDGER_DB) == 40, true,
+    "reset everything is settings-only: the Targets stay")
   eq(st.setupDone, nil, "reset everything clears setup done (setup runs again)")
   eq(st.settingsSection == "tooltips" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
   eq(#AHLEDGER_DB.sales, 1, "reset everything keeps records")
@@ -2262,6 +2267,10 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     eq(#lines.made, everything and #SE.MADE or 0, "Cleared lists the made things only for Reset everything")
     eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
+    eq(has(lines.keep, "Records, price history, tags, the snipe list, Targets and the stock cap"), true, "Kept names the Targets and the stock cap")
+    for _, l in ipairs(lines.clear) do
+      eq(not l:lower():find("cap", 1, true) or l:find("not the stock cap", 1, true) ~= nil, true, "no Cleared line says the stock cap goes: " .. l)
+    end
   end
 
   -- the Danger block's resets keep the settings as they were (db.resetUndo); Restore puts them back and never touches
@@ -2588,6 +2597,7 @@ dofile("tests/de_deals.lua")(A, eq, fresh, NOW)
 dofile("tests/vendor_deals.lua")(A, eq, fresh, NOW)
 dofile("tests/convert_deals.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_stock.lua")(A, eq, fresh, NOW)
+dofile("tests/targets.lua")(A, eq, fresh, NOW)
 dofile("tests/level_up.lua")(A, eq, fresh, NOW)
 dofile("tests/exact_price.lua")(A, eq, fresh, NOW)
 dofile("tests/modes.lua")(A, eq, fresh, NOW)

@@ -6,27 +6,29 @@ return function(A, eq, fresh, NOW)
   -- ## Markers
   fresh()
   local st = A.DB.Get().settings
-  local ms = P.Markers(st)
-  eq(#ms, 1, "one built-in marker"); eq(ms[1].id, "raids-2026-12-09", "built-in id")
-  eq(date("%Y-%m-%d %H:%M", ms[1].t), "2026-12-09 00:00", "built-in is local midnight of 9 Dec")
+  eq(#P.Markers(st), 0, "no marker is built in: the raid unlock is a marker in the save (DB.MigrateTargets)")
   local m1, e1 = P.Add(st, "2026-12-20", "Patch day")
-  eq(e1, nil, "add ok"); eq(m1.id, "u1", "first user id"); eq(date("%Y-%m-%d", m1.t), "2026-12-20", "user date")
+  eq(e1, nil, "add ok"); eq(m1.id, "u1", "first user id"); eq(date("%Y-%m-%d %H:%M", m1.t), "2026-12-20 00:00", "user date at local midnight")
   local m2 = P.Add(st, "2026-12-01", "Early")
   eq(m2.id, "u2", "second user id")
-  ms = P.Markers(st)
-  eq(#ms, 3, "three markers"); eq(ms[1].label, "Early", "sorted by time"); eq(ms[3].label, "Patch day", "latest last")
+  local ms = P.Markers(st)
+  eq(#ms, 2, "two markers"); eq(ms[1].label, "Early", "sorted by time"); eq(ms[2].label, "Patch day", "latest last")
   eq(select(2, P.Add(st, "12/20/2026", "x")), "date must be YYYY-MM-DD", "bad date format")
   eq(select(2, P.Add(st, "2026-02-31", "x")), "not a real date", "impossible date")
   eq(select(2, P.Add(st, "2026-12-20", "  ")), "a label is needed", "empty label")
-  eq(#P.Markers(st), 3, "failed adds change nothing")
-  eq(P.Remove(st, "raids-2026-12-09"), false, "built-in cannot be removed")
+  eq(#P.Markers(st), 2, "failed adds change nothing")
   eq(P.Remove(st, "nope"), false, "unknown id")
   eq(P.Remove(st, "u1"), true, "remove user marker")
-  eq(#P.Markers(st), 2, "marker gone")
+  eq(#P.Markers(st), 1, "marker gone")
   local m3 = P.Add(st, "2027-01-02", "Later")
   eq(m3.id, "u3", "ids are not reused within the list")
   P.Remove(st, "u2"); P.Remove(st, "u3")
   eq(st.phaseMarkers, nil, "empty list is dropped")
+  -- a day: "YYYY-MM-DD" (one-digit month and day too) -> the canonical day and its local midnight
+  local day, t = P.ParseDay(" 2026-12-9 ")
+  eq(day, "2026-12-09", "day normalised"); eq(t, P.Midnight(2026, 12, 9), "its midnight")
+  eq(date("%Y-%m-%d %H:%M", t), "2026-12-09 00:00", "local midnight")
+  eq(select(2, P.ParseDay(nil)), "date must be YYYY-MM-DD", "no day")
   eq(P.Short({ label = "A very long marker label indeed" }), "A very long marker la...", "short label truncates")
 
   -- ## Compare with synthetic candles. Marker on day 100: before = days 93..99, after = 100..106.
@@ -71,57 +73,4 @@ return function(A, eq, fresh, NOW)
   R = P.Compare(13457, marker, nil, db)
   eq(R.ok, true, "Compare reads db.candles"); near(R.closePct, 50, "Compare change")
   eq(P.Compare("999", marker, 7, db).ok, false, "unknown item has not enough data")
-
-  -- ## Raid prep: gap and cost
-  fresh()
-  db = A.DB.Get()
-  st = db.settings
-  eq(#P.RAID_PREP, 15, "15 verified items")
-  eq(#P.RaidIDs(), 15, "RaidIDs")
-  A.Inventory.Set(db, "Hero-Realm", "bags", { [13457] = 8, [13468] = 5 }, NOW)
-  A.Inventory.Set(db, "Alt-Realm", "bank", { [13457] = 4 }, NOW)
-  A.Inventory.Set(db, "Alt-Realm", "mail", { [6049] = 3 }, NOW)
-  local prices = { [13457] = 1000, [13468] = 500000 }
-  local function priceOf(id) return prices[id] end
-  local rows, T = P.RaidPrep(db, st, NOW, priceOf)
-  eq(#rows, 15, "a row per item")
-  local byId = {}
-  for _, r in ipairs(rows) do byId[r.id] = r end
-  eq(byId[13457].target, 20, "default target"); eq(byId[13457].owned, 12, "owned across alts")
-  eq(byId[13457].gap, 8, "gap"); eq(byId[13457].cost, 8000, "cost at market price")
-  eq(byId[13468].gap, 0, "owned more than the target: no gap"); eq(byId[13468].cost, 0, "no cost without a gap")
-  eq(byId[6049].owned, 3, "mail counts"); eq(byId[6049].gap, 7, "gap 10-3"); eq(byId[6049].price, nil, "no price"); eq(byId[6049].cost, 0, "unpriced has no cost")
-  eq(byId[13457].name, "Greater Fire Protection Potion", "built-in name when none is known")
-  eq(T.cost, 8000, "total cost counts priced gaps only")
-  eq(T.unpriced, 13, "items with a gap and no price")
-  eq(T.gapUnits, 141, "gap units")
-  -- own targets win; reset returns the default
-  eq(P.SetTarget(st, 13457, 12), true, "set target")
-  rows = P.RaidPrep(db, st, NOW, priceOf)
-  eq(rows[1].target, 12, "user target"); eq(rows[1].gap, 0, "gap closed"); eq(rows[1].cost, 0, "cost zero")
-  eq(P.SetTarget(st, 13457, 0), true, "target 0 allowed"); eq(P.Target(st, 13457), 0, "target 0 kept")
-  eq(select(1, P.SetTarget(st, 13457, 1.5)), false, "fractional target refused")
-  eq(select(1, P.SetTarget(st, 1234, 5)), false, "not a raid item")
-  eq(P.SetTarget(st, 13457, nil), true, "reset"); eq(P.Target(st, 13457), 20, "default again"); eq(st.raidTargets, nil, "table dropped")
-  -- ignored characters are not counted
-  st.ignoredChars = { ["Alt-Realm"] = true }
-  rows = P.RaidPrep(db, st, NOW, priceOf)
-  eq(rows[1].owned, 8, "ignored character left out")
-  st.ignoredChars = nil
-  -- shopping specs: only gaps, exact name, quantity = gap
-  rows = P.RaidPrep(db, st, NOW, priceOf, function(id) return id == 13457 and "GFPP" or nil end)
-  local specs = P.ShoppingSpecs(rows)
-  eq(#specs, 14, "14 items have a gap"); eq(specs[1].searchString, "GFPP", "name from nameOf"); eq(specs[1].quantity, 8, "quantity is the gap")
-  eq(specs[1].isExact, true, "exact search")
-  -- everything owned: nothing to buy
-  for _, e in ipairs(P.RAID_PREP) do st.raidTargets = st.raidTargets or {}; st.raidTargets[e.id] = 0 end
-  eq(#P.ShoppingSpecs((P.RaidPrep(db, st, NOW, priceOf))), 0, "no gap, no specs")
-
-  -- ## Watch preset
-  fresh()
-  db = A.DB.Get(); st = db.settings
-  st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "5" } } }
-  local W = A.Market.WatchItems
-  eq(P.Watch(st, db, NOW), 15, "15 added"); eq(#W(st), 16, "watchlist grown"); eq(W(st)[1], "5", "existing pin kept")
-  eq(P.Watch(st, db, NOW), 0, "idempotent"); eq(#W(st), 16, "no duplicates")
 end

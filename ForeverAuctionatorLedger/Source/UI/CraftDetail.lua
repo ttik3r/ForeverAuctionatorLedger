@@ -3,7 +3,8 @@
 -- Materials -> Profit line,
 -- the reagent table (material, price source, units on hand, quantity, unit price, line cost) and, when a
 -- reagent has no price, a notice instead of a profit. Nothing here computes a price: the numbers are the
--- Breakdown's, so they equal the Crafts list row of the same recipe.
+-- Breakdown's, so they equal the Crafts list row of the same recipe. Above the table, Keep - [n] + sets the
+-- product's target (Ledger/Targets.lua) and the line under it says what you have and where the shortfall goes.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -61,6 +62,21 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   d.note:SetWordWrap(true)
   d.warn = S.Text(f, S.FONT_SMALL, "LEFT", C.orange)
   d.warn:SetWordWrap(true)
+
+  -- Keep: the product's target. Enter in the box sets it; - and + step it; 0 removes it.
+  local T = A.Targets
+  local BTN_H = S.Compact("btnH")
+  d.keepLabel = S.Label(f, "KEEP", C.label)
+  d.minus = S.Button(f, "-", 26, BTN_H, function() d:SetKeep(d:Keep() - 1) end)
+  d.field = S.SearchBox(f, "0")
+  d.field:SetWidth(52)
+  d.field.edit:SetNumeric(true)
+  d.field.edit:SetMaxLetters(5)
+  d.field.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus(); d:SetKeep(tonumber(self:GetText()) or 0) end)
+  d.field.edit:HookScript("OnEditFocusLost", function() d:ShowKeep() end)
+  d.plus = S.Button(f, "+", 26, BTN_H, function() d:SetKeep(d:Keep() + 1) end)
+  d.keepNote = S.Text(f, S.FONT_SMALL, "LEFT", C.muted)
+  d.keepNote:SetWordWrap(true)
 
   -- Reagent table.
   d.head = CreateFrame("Frame", nil, f)
@@ -181,6 +197,24 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
       end
     end
     y = y + 4
+    -- keep: the label, - [n] + on one line, the have / short line under it
+    local kh = math.max(BTN_H, fh("normal") + 6)
+    self.keepLabel:ClearAllPoints()
+    self.keepLabel:SetPoint("LEFT", f, "TOPLEFT", PAD, -(y + kh / 2))
+    self.minus:ClearAllPoints()
+    self.minus:SetPoint("LEFT", self.keepLabel, "RIGHT", 10, 0)
+    self.field:ClearAllPoints()
+    self.field:SetPoint("LEFT", self.minus, "RIGHT", 4, 0)
+    self.field:SetWidth(math.ceil(52 * math.max(1, fh("normal") / 12)))
+    self.plus:ClearAllPoints()
+    self.plus:SetPoint("LEFT", self.field, "RIGHT", 4, 0)
+    y = y + kh + 4
+    self.keepNote:ClearAllPoints()
+    self.keepNote:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -y)
+    self.keepNote:SetWidth(inner)
+    local nh = math.max(fh("small"), math.ceil(self.keepNote:GetStringHeight() or 0))
+    self.keepNote:SetHeight(nh)
+    y = y + nh + 8
     -- table
     local w = widths(inner)
     local lh = fh("label") + 6
@@ -216,6 +250,11 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   -- a deposit comes back when the product sells).
   function d:Show(rowData, bd)
     self.row, self.bd = rowData, bd
+    -- a redraw after Keep stepped to 0 (no row) keeps the set the row was in
+    local db = A.DB.Get()
+    local e = T.Items(db)[rowData.itemID]
+    if e or self.keepItem ~= rowData.itemID then self.keepSet = T.Active(db, e, time()) and e.set or nil end
+    self.keepItem = rowData.itemID
     f:Show()
     self.title:SetText(rowData.itemName)
     local rec = rowData.recipe
@@ -262,12 +301,52 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
       r.f.unit:SetText(line.unit and U.CoinsShort(line.unit) or S.Color("no price", "orange"))
       r.f.cost:SetText(line.cost and U.CoinsShort(line.cost) or S.Color("-", "dim"))
     end
+    self:ShowKeep()
     self:Layout()
+  end
+
+  -- The product's keep that counts now (0 = no target; a row in an ended set does not count).
+  function d:Keep()
+    return self.row and T.Keep(A.DB.Get(), self.row.itemID, time()) or 0
+  end
+
+  -- keepSet: the live set the product's row was in while the detail is open, so stepping to 0 (which drops the row)
+  -- and back up puts it back there. A row in an ended set is no target: Targets.SetKeep moves it out on a new keep.
+  function d:SetKeep(n)
+    if not self.row then return end
+    local db, id = A.DB.Get(), self.row.itemID
+    local opts = { recipe = (A.CraftStock.Recipe(db, id, self.row.recipeID)) }
+    local set = self.keepSet and T.Store(db).sets[self.keepSet]
+    if not T.Items(db)[id] and set and not T.Ended(set, time()) then opts.set = self.keepSet end
+    T.SetKeep(db, id, math.max(0, n), opts)
+    self:ShowKeep()
+  end
+
+  -- The box shows the keep; the line under it what you have and whether the shortfall is on the list.
+  function d:ShowKeep()
+    if not self.row then return end
+    local db, now, id = A.DB.Get(), time(), self.row.itemID
+    local keep = self:Keep()
+    local have = T.Have(db, now)[id] or 0
+    if not self.field.edit:HasFocus() then self.field:SetText(tostring(keep)) end
+    local text = "Have " .. have .. " across your characters."
+    local short = math.max(0, keep - have)
+    if keep == 0 then
+      text = text .. " No target: set Keep and what is short goes on \"" .. T.LIST_NAME .. "\"."
+    elseif short == 0 then
+      text = text .. " Stocked: nothing goes on \"" .. T.LIST_NAME .. "\"."
+    else
+      local r = T.Row(db, id, now)
+      text = text .. " Short " .. short .. ": " .. (r and r.onList and ("goes on \"" .. T.LIST_NAME .. "\".")
+        or ("not on \"" .. T.LIST_NAME .. "\" (" .. (r and T.Status(r) or T.WHY_TEXT.ended) .. ")."))
+    end
+    self.keepNote:SetText(text)
+    self.minus:SetEnabled(keep > 0)
   end
 
   function d:Hide()
     f:Hide()
-    self.row, self.bd = nil, nil
+    self.row, self.bd, self.keepSet, self.keepItem = nil, nil, nil, nil
   end
 
   f:SetScript("OnSizeChanged", function() d:Layout() end)

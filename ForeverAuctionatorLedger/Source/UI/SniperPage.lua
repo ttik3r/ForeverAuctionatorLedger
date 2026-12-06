@@ -25,6 +25,8 @@
 --     UI/VendorDealsList.lua); a row click searches or lists it, the button lists every under-vendor row.
 --     A second section, Craft for vendor (VendorDeals.CraftCompute): recipes that pay off at a vendor, a
 --     row click lists that recipe's materials with their break-even prices, the button the top recipes'.
+--   Sniper and Crafts share the bar button Targets (n): the keep-N table of Ledger/Targets.lua (UI/TargetsPanel.lua)
+--   over the tool; a craft's detail sets its own target (Keep).
 -- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
 local A = AHLedger
 local UI = A.UI
@@ -103,6 +105,14 @@ function UI.CreateSniperPage(parent, ctx)
   minProfit:Hide()
   page.minProfitButton = minProfit
 
+  -- Crafts and Snipe: Targets (n) opens the keep-N table (UI/TargetsPanel.lua) over the tool; n = its rows.
+  local targetsBtn = S.FitWidth(S.Button(bar, "Targets", 90, BTN_H - 4, function()
+    page.targetsOpen = not page.targetsOpen
+    page:Refresh()
+  end), 90)
+  targetsBtn:Hide()
+  page.targetsButton = targetsBtn
+
   function page:ArrangeBar()
     if self.arranging then return end
     self.arranging = true
@@ -114,10 +124,17 @@ function UI.CreateSniperPage(parent, ctx)
     help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top)
     info:ClearAllPoints()
     info:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, top) -- the page edge is the window's border: keep the text off it
-    minProfit:ClearAllPoints()
-    if help:IsShown() then minProfit:SetPoint("TOPRIGHT", help, "TOPLEFT", -6, 0)
-    else minProfit:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top) end
-    info:SetPoint("TOPRIGHT", minProfit:IsShown() and minProfit or help, "TOPLEFT", -6, 0)
+    -- from the right: Create, (?), Min profit, Targets; the info line takes what is left
+    local edge = help
+    for _, b in ipairs({ minProfit, targetsBtn }) do
+      b:ClearAllPoints()
+      if b:IsShown() then
+        if edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
+        else b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top) end
+        edge = b
+      end
+    end
+    info:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
     info:SetHeight(ih)
     if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end
     self.arranging = false
@@ -187,6 +204,9 @@ function UI.CreateSniperPage(parent, ctx)
   -- A craft row opens its cost/profit detail over the list (UI/CraftDetail.lua); page.craftRecipe is the open one.
   local cdetail = UI.CreateCraftDetail(f, bar, function() page:CloseCraft() end, function(id) ctx.Go("market", tostring(id)) end)
   page.craftDetail = cdetail
+  local targets = UI.CreateTargetsPanel(f, bar, function() page.targetsOpen = nil; page:Refresh() end,
+    function() page:Refresh() end)
+  page.targets = targets
   local de = UI.CreateDEDealsList(f, bar, function() page:SetMode("snipe") end)
   de.onMessage = function(text, short) page:SetInfo(text, short) end
   page.de = de
@@ -450,8 +470,8 @@ function UI.CreateSniperPage(parent, ctx)
         tip:AddLine(string.format("You flipped it %d %s, average return %+.0f%%%s.", r.flips, r.flips == 1 and "time" or "times",
           r.flipROI * 100, r.score > r.profit and ": it ranks higher" or ""), 0.8, 0.8, 0.8, true)
       end
-      local cap = Picks.StockCap(UI.Settings())
-      tip:AddLine(string.format("You hold %d%s.", r.held, cap > 0 and string.format("; the buy list stops at %d", cap) or ""), 0.8, 0.8, 0.8, true)
+      local keep = A.Targets.SniperKeep(A.DB.Get(), r.itemID, time())
+      tip:AddLine(string.format("You hold %d%s.", r.held, keep and string.format("; the buy list stops at %d", keep) or ""), 0.8, 0.8, 0.8, true)
       tip:AddLine("The listing may be gone already: Scan searches the top recommendations live, one per click.", 0.5, 0.8, 1, true)
     end,
     emptyText = "" })
@@ -474,7 +494,7 @@ function UI.CreateSniperPage(parent, ctx)
     add(st.lowVolume, "%d under " .. Picks.MinVolume(s) .. " listed per day")
     add(st.notCheap, "%d above " .. string.format("%.0f", Sn.DefaultPct() * 100) .. "%% of the usual price")
     add(st.lowProfit, "%d under " .. U.CoinsShort(Picks.MinProfit(s)) .. " profit per unit")
-    add(st.held, "%d you hold " .. Picks.StockCap(s) .. " or more of")
+    add(st.held, "%d you already hold enough of (Targets)")
     return string.format("No deals right now. Looked at %d items: %s. Adjust the limits in Recommended settings or change \"Default buy price\" under Sniper.",
       st.seen, table.concat(parts, ", "))
   end
@@ -782,8 +802,9 @@ function UI.CreateSniperPage(parent, ctx)
         tip:AddLine(string.format("Your flips of this item: %d, average ROI %+.0f%%.", h.flipN, h.flipROI * 100), 0.8, 0.8, 0.8, true)
       end
       if h.capped then
-        tip:AddLine(string.format("You hold %d and the stock cap is %d (see Recommended settings): %s.", Picks.Held(h.itemID),
-          Picks.StockCap(UI.Settings()), h.inBudget and string.format("only %d of these fit", h.units) or "not on the buy list"), 0.8, 0.6, 0.3, true)
+        tip:AddLine(string.format("You hold %d and its target is %d (Targets, or the stock cap in Recommended settings): %s.",
+          Picks.Held(h.itemID), A.Targets.SniperKeep(A.DB.Get(), h.itemID, time()) or 0,
+          h.inBudget and string.format("only %d of these fit", h.units) or "not on the buy list"), 0.8, 0.6, 0.3, true)
       elseif not h.inBudget then tip:AddLine("Outside the budget or no profit after the cut: not on the buy list.", 0.8, 0.6, 0.3, true) end
       tip:AddLine(h.commodity and "Commodity: Buy quotes the price, a second press confirms it."
         or "Single auction: Buy searches it again, a second press pays the buyout.", 0.6, 0.6, 0.6, true)
@@ -1102,23 +1123,31 @@ function UI.CreateSniperPage(parent, ctx)
       or "open each profession window to add more"
     local full = string.format("%d recipes (%s). Materials at the current price, the product at market value. The list asks for %d crafts of the top profitable recipes.",
       n, where, A.Crafting.Batch(UI.Settings()))
-    if min == 0 then return full, string.format("%d recipes by profit: materials at the current price, the product at market value.", n) end
+    if min == 0 then return full, string.format("%d recipes by profit.", n) end
     local at = U.CoinsShort(min)
     return full .. string.format(" Recipes under %s profit per craft are hidden (Min profit).", at),
-      string.format("%d of %d priced recipes make %s or more per craft: materials at the current price, the product at market value.",
-        #self.rows, self.craftTotal or #self.rows, at)
+      string.format("%d of %d recipes make %s+ per craft.", #self.rows, self.craftTotal or #self.rows, at)
   end
 
   function page:Refresh()
     if not A.DB.ready then return end
     local m = mode()
     local crafts = m == "crafts"
-    sn:SetShown(m == "snipe")
+    local hasTargets = crafts or m == "snipe"
+    if not hasTargets then self.targetsOpen = nil end
+    local tg = self.targetsOpen and true or false
+    sn:SetShown(m == "snipe" and not tg)
     if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
     de.frame:SetShown(m == "de")
     vd.frame:SetShown(m == "vendor")
     create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de")
     minProfit:SetShown(crafts)
+    targetsBtn:SetShown(hasTargets)
+    if hasTargets then
+      targetsBtn:SetLabel("Targets (" .. targets:Count() .. ")")
+      targetsBtn:SetSelected(tg)
+    end
+    if tg then targets:Show() else targets:Hide() end
     self.plan:SetShown(m == "plan")
     self:ArrangeBar()
     if not m then return end -- the tool's module is off: the view shows the Ledger page instead
@@ -1147,8 +1176,8 @@ function UI.CreateSniperPage(parent, ctx)
       local open
       for _, r in ipairs(self.rows) do if r.recipeID == self.craftRecipe then open = r end end
       if self.craftRecipe and not open then self.craftRecipe = nil end -- no longer priced or under the minimum: back to the list
-      clist.frame:SetShown(not open)
-      if open then cdetail:Show(open, self:CraftBreakdown(open)) else cdetail:Hide() end
+      clist.frame:SetShown(not open and not tg)
+      if open and not tg then cdetail:Show(open, self:CraftBreakdown(open)) else cdetail:Hide() end
       self:SetInfo(self:CraftInfo())
       local missing = A.Crafting.Missing(self.rows, A.Crafting.Batch(UI.Settings()), heldOfID)
       create:SetEnabled(#missing > 0 and H.CanCreateShoppingList())
