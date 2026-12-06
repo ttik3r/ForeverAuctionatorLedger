@@ -435,6 +435,7 @@ function X.Merge(db, data)
     local items = type(tg.items) == "table" and tg.items or {}
     local setID, incoming, taken, hasRows = {}, {}, {}, {}
     for _, e in pairs(items) do if type(e) == "table" and e.set then hasRows[e.set] = true end end
+    for id in pairs(type(tg.sets) == "table" and tg.sets or {}) do taken[id] = true end -- a new id never takes an incoming one
     for id, set in pairs(type(tg.sets) == "table" and tg.sets or {}) do
       if type(set) == "table" and type(set.day) == "string" then
         local have = mine.sets[id]

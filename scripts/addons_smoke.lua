@@ -3,7 +3,7 @@
 -- exits 0. Boots the playground with Auctionator, opens the Auction House and drives both add-ons through the mock's
 -- hit-test/click path: Auctionator's tabs, the ledger's AH panel tabs, a panel row searching Auctionator's Shopping tab,
 -- a background Crafts list push leaving that search alone until the AH closes, shopping lists written through
--- Auctionator's API, a Selling tab bag click reaching the post hint, and a price scan.
+-- Auctionator's API, the old "AHLedger Crafts" list deleted, a Selling tab bag click reaching the post hint, and a price scan.
 -- Fails (exit 1) on any Lua error, ledger error message or failed check.
 -- Then, when saves exist ($FAL_SAVES, else playground/data/real), boots once more on them (in a child run, --real) and
 -- reports only counts: it never prints anything taken from the saves.
@@ -342,6 +342,21 @@ if craftsWaits then
   checkNoErrors("Targets push after the AH closed")
   local l = listNamed(T.LIST_NAME)
   check(l and #l.items >= 1, "Targets push did not land after the AH closed")
+end
+
+-- ## the old "AHLedger Crafts" list is deleted through Auctionator's list manager (its API has no list delete), once
+do
+  local ok = pcall(Auctionator.API.v1.CreateShoppingList, "ForeverAuctionatorLedger", T.OLD_LIST, { '"Linen Cloth"' })
+  if check(ok and listNamed(T.OLD_LIST), "could not make the old list to test its removal") then
+    T.state.oldGone, T.state.lastSig = nil, nil
+    local said, oldPrint = {}, A.Print
+    A.Print = function(...) said[#said + 1] = table.concat({ ... }, " "); return oldPrint(...) end
+    T.Refresh(true)
+    A.Print = oldPrint
+    checkNoErrors("old list removal")
+    check(not listNamed(T.OLD_LIST), "the old " .. T.OLD_LIST .. " list was not deleted")
+    check(T.state.oldGone == true and #said == 0, "removing the old list was not quiet and final")
+  end
 end
 
 -- ## Lua 5.4: the browser runs wasmoon (Lua 5.4); a 5.1 run reruns this file under a 5.4 interpreter ($LUA54, lua5.4,

@@ -250,6 +250,11 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
   -- a deposit comes back when the product sells).
   function d:Show(rowData, bd)
     self.row, self.bd = rowData, bd
+    -- a redraw after Keep stepped to 0 (no row) keeps the set the row was in
+    local db = A.DB.Get()
+    local e = T.Items(db)[rowData.itemID]
+    if e or self.keepItem ~= rowData.itemID then self.keepSet = T.Active(db, e, time()) and e.set or nil end
+    self.keepItem = rowData.itemID
     f:Show()
     self.title:SetText(rowData.itemName)
     local rec = rowData.recipe
@@ -305,20 +310,15 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     return self.row and T.Keep(A.DB.Get(), self.row.itemID, time()) or 0
   end
 
-  -- A row in an ended set is not edited here: a new keep takes the item out of that set as a craft target, and 0
-  -- leaves the ended set's row as it is.
+  -- keepSet: the live set the product's row was in while the detail is open, so stepping to 0 (which drops the row)
+  -- and back up puts it back there. A row in an ended set is no target: Targets.SetKeep moves it out on a new keep.
   function d:SetKeep(n)
     if not self.row then return end
     local db, id = A.DB.Get(), self.row.itemID
-    local e = T.Items(db)[id]
-    local set = e and e.set and T.Store(db).sets[e.set]
-    local ended = set and T.Ended(set, time())
-    n = math.max(0, n)
-    if not (ended and n == 0) then
-      local opts = { recipe = (A.CraftStock.Recipe(db, id, self.row.recipeID)) }
-      if ended then opts.set = false end
-      T.SetKeep(db, id, n, opts)
-    end
+    local opts = { recipe = (A.CraftStock.Recipe(db, id, self.row.recipeID)) }
+    local set = self.keepSet and T.Store(db).sets[self.keepSet]
+    if not T.Items(db)[id] and set and not T.Ended(set, time()) then opts.set = self.keepSet end
+    T.SetKeep(db, id, math.max(0, n), opts)
     self:ShowKeep()
   end
 
@@ -346,7 +346,7 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
 
   function d:Hide()
     f:Hide()
-    self.row, self.bd = nil, nil
+    self.row, self.bd, self.keepSet, self.keepItem = nil, nil, nil, nil
   end
 
   f:SetScript("OnSizeChanged", function() d:Layout() end)

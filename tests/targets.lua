@@ -78,7 +78,7 @@ return function(A, eq, fresh, NOW)
   -- an older build loads the v5 save and writes version 4 back: no raid set, marker or count comes back over edits
   fresh()
   db = load(v4({ raidTargets = { [13510] = 4 } }))
-  T.SetKeep(db, 13510, 1); T.SetKeep(db, 13468, nil)
+  T.SetKeep(db, 13510, 1, { set = "raid" }); T.SetKeep(db, 13468, nil, { set = "raid" })
   A.Phases.Remove(db.settings, A.Phases.Markers(db.settings)[1].id)
   before = count(db.targets.items)
   db.version, db.craftStock = 4, { [100] = { keep = 3, recipe = 500 } }
@@ -88,6 +88,15 @@ return function(A, eq, fresh, NOW)
   eq(count(db.targets.items), before + 1, "re-upgrade: only the older build's craft row is added"); eq(db.targets.items[100].keep, 3, "that craft row")
   eq(db.settings.phaseMarkers, nil, "re-upgrade: a deleted marker stays deleted"); eq(db.targets.cap, nil, "re-upgrade: the old cap key is not taken")
   eq(db.settings.raidTargets == nil and db.settings.sniperStockCap == nil, true, "re-upgrade: the old keys go")
+  -- everything cleared, then an older build writes version 4 back: still nothing is seeded again
+  fresh()
+  db = load(v4({ watchGroups = { { id = "g1", name = "Raid prep", items = { "13510" } } } }))
+  eq(count(db.targets.items), 15, "raid prep user: seeded")
+  T.RemoveSet(db, "raid")
+  eq(count(db.targets.items) + count(db.targets.sets), 0, "everything cleared")
+  db.version = 4
+  db = load(db)
+  eq(count(db.targets.items) + count(db.targets.sets), 0, "re-upgrade after clearing everything: nothing seeded again")
 
   -- ## Backup and export carry the store
   fresh()
@@ -152,6 +161,21 @@ return function(A, eq, fresh, NOW)
   eq(db.targets.sets[sid].name, "Raid night", "the local set is untouched")
   eq(db.targets.items[200].keep, 8, "older incoming row loses"); eq(db.targets.items[301].set, "s9", "a free id is kept")
   eq(db.targets.cap, 15, "local cap kept")
+  -- a clash renamed to an id another incoming set has: each set keeps its own rows, name and day
+  fresh()
+  db = AHLEDGER_DB
+  local mine = T.AddSet(db, "Mine", "2027-01-01")
+  eq(mine, "s1", "the local set is s1")
+  X.Merge(db, { version = 5, targets = {
+    sets = { s1 = { name = "A", day = "2027-02-01" }, s2 = { name = "B", day = "2027-03-01" } },
+    items = { [401] = { keep = 1, set = "s1", t = NOW }, [402] = { keep = 2, set = "s2", t = NOW } } } })
+  local a, b = db.targets.sets[db.targets.items[401].set], db.targets.sets[db.targets.items[402].set]
+  eq(a and a.name .. " " .. a.day, "A 2027-02-01", "A's rows stay with A"); eq(b and b.name .. " " .. b.day, "B 2027-03-01", "B's rows stay with B")
+  eq(db.targets.items[401].set ~= db.targets.items[402].set, true, "two sets, not one"); eq(db.targets.sets.s1.name, "Mine", "the local s1 is untouched")
+  fresh()
+  db = AHLEDGER_DB
+  sid = T.AddSet(db, "Raid night", "2027-02-01")
+  T.SetKeep(db, 200, 8, { set = sid })
   -- a clashing set whose rows all lose makes no empty copy
   local nsets = count(db.targets.sets)
   X.Merge(db, { version = 5, targets = { sets = { [sid] = { name = "Old raid", day = "2026-01-01" } }, items = { [200] = { keep = 1, set = sid, t = 1 } } } })
@@ -275,6 +299,61 @@ return function(A, eq, fresh, NOW)
   eq(shown, false, "Crafts off: the recipe row leaves the table")
   A.Modules.Set("crafts", true)
   A.Market.FairPrice, A.Market.NameOf = oldFair, oldName2
+
+  -- ## The old list without the API's DeleteShoppingList (Auctionator v358): its list manager deletes it; with no list
+  -- manager it is emptied; when nothing works the player is told once. Tried once a session either way.
+  do
+    local lists, calls = {}, 0
+    local function newAPI()
+      return {
+        ConvertToSearchString = function(_, t) return string.format('"%s";;0;%d', t.searchString, t.quantity or 0) end,
+        CreateShoppingList = function(_, n, s) lists[n] = s end,
+        GetShoppingListItems = function(_, n) if n == "AHLedger Crafts" then calls = calls + 1 end; assert(lists[n], "List does not exist"); local o = {}; for i, v in ipairs(lists[n]) do o[i] = v end; return o end,
+        AlterShoppingListItem = function(_, n, o, new) for i, v in ipairs(lists[n]) do if v == o then lists[n][i] = new; return end end end,
+        DeleteShoppingListItem = function(_, n, item) for i, v in ipairs(lists[n]) do if v == item then table.remove(lists[n], i); return end end end,
+      }
+    end
+    local oldAPI, oldShopping, oldPrint = Auctionator and Auctionator.API, Auctionator and Auctionator.Shopping, A.Print
+    Auctionator = Auctionator or {}
+    local printed = {}
+    A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+    local function run(api, manager)
+      Auctionator.API, Auctionator.Shopping = { v1 = api }, manager and { ListManager = manager } or nil
+      T.state.lastSig, T.state.oldGone = nil, nil
+      lists["AHLedger Crafts"] = { '"Cloth";;0;1', '"Ore";;0;2' }
+      calls = 0
+      T.Refresh(true); T.Refresh(true)
+    end
+    local manager = { Delete = function(self, n) assert(lists[n], "List doesn't exist"); lists[n] = nil end }
+    run(newAPI(), manager)
+    eq(lists["AHLedger Crafts"], nil, "no API delete: the list manager deletes the old list")
+    eq(T.state.oldGone, true, "and it is not tried again"); eq(calls, 1, "one look at the old list a session")
+    run(newAPI(), nil)
+    eq(lists["AHLedger Crafts"] and #lists["AHLedger Crafts"], 0, "no way to delete: the old list is emptied")
+    eq(T.state.oldGone, true, "emptied: not tried again"); eq(#printed, 0, "emptied: nothing to tell")
+    local bare = newAPI(); bare.DeleteShoppingListItem = nil
+    run(bare, nil)
+    eq(#printed, 1, "neither works: the player is told once")
+    eq(printed[1] and printed[1]:find("AHLedger Crafts", 1, true) ~= nil, true, "naming the list")
+    Auctionator.API, Auctionator.Shopping, A.Print = oldAPI, oldShopping, oldPrint
+    T.state.lastSig, T.state.last, T.state.oldGone = nil, nil, nil
+  end
+
+  -- ## After a set's day its rows are no targets: a keep without a set makes a live one, clearing leaves the set's row
+  fresh()
+  db = AHLEDGER_DB
+  local gone = T.AddSet(db, "Raid", "2026-12-09")
+  for _, id in ipairs({ 13510, 13511, 13512, 13513 }) do T.SetKeep(db, id, 2, { set = gone }) end
+  eq(T.Keep(db, 13510, NOW), nil, "an ended set's row is no target"); eq(T.SniperKeep(db, 13510, NOW), 20, "so the Sniper has the cap")
+  T.SetKeep(db, 13510, 5)
+  eq(T.Keep(db, 13510, NOW), 5, "a keep moves it out of the ended set"); eq(T.SniperKeep(db, 13510, NOW), 5, "and the Sniper reads it")
+  eq(db.targets.items[13510].set, nil, "no set")
+  T.SlashKeep("13511 5")
+  eq(T.Keep(db, 13511, NOW), 5, "/ahl keep after the day: a live target")
+  T.SetKeep(db, 13512, nil)
+  eq(db.targets.items[13512] and db.targets.items[13512].set, gone, "clearing leaves the ended set's row")
+  T.SetKeep(db, 13513, 3, { set = gone })
+  eq(db.targets.items[13513].set, gone, "an explicit set keeps it there"); eq(db.targets.items[13513].keep, 3, "with the new keep")
 
   fresh()
 end
