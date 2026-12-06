@@ -4195,13 +4195,20 @@ do
           end
           placeAt("LEFT", 840)
           check(peek.side == "right" and peek.frame:GetLeft() >= win:GetRight(), "the peek should dock right with room there, side " .. tostring(peek.side))
-          -- AHL-197: docked outside, the drawer has its own backdrop, so a see-through theme panel (Classic) is opaque
+          -- AHL-197: docked outside, the drawer has its own backdrop, so a see-through theme panel (Classic) is opaque.
+          -- AHL-199: it wears the window's frame: the same template, flat chrome exactly when the window has it, no
+          -- close X of its own beside its Close button.
           local Sk = A.UI.Skin
           local skin0 = Sk.theme.name
+          local function flat(fr) return fr.flatChrome ~= nil and fr.flatChrome.bg:IsShown() end
           for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
             Sk.SetTheme(skin); PG.tick(0)
-            local bg = peek.frame.skinBg
+            local bg = peek.body.skinBg
             check(bg and bg:IsShown() and select(4, bg:GetVertexColor()) >= 1, skin .. ": the docked peek is see-through")
+            check(peek.frame.TitleContainer ~= nil and flat(peek.frame) == flat(win),
+              skin .. ": the docked peek does not wear the window's frame")
+            local x = peek.frame.CloseButton
+            check(not (x and x:IsVisible()), skin .. ": the docked peek shows a close X beside its Close button")
           end
           Sk.SetTheme(skin0); PG.tick(0)
           placeAt("RIGHT", 840)
