@@ -4195,6 +4195,15 @@ do
           end
           placeAt("LEFT", 840)
           check(peek.side == "right" and peek.frame:GetLeft() >= win:GetRight(), "the peek should dock right with room there, side " .. tostring(peek.side))
+          -- AHL-197: docked outside, the drawer has its own backdrop, so a see-through theme panel (Classic) is opaque
+          local Sk = A.UI.Skin
+          local skin0 = Sk.theme.name
+          for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+            Sk.SetTheme(skin); PG.tick(0)
+            local bg = peek.frame.skinBg
+            check(bg and bg:IsShown() and select(4, bg:GetVertexColor()) >= 1, skin .. ": the docked peek is see-through")
+          end
+          Sk.SetTheme(skin0); PG.tick(0)
           placeAt("RIGHT", 840)
           check(peek.side == "left" and peek.frame:GetRight() <= win:GetLeft(), "the peek should dock left with room only there, side " .. tostring(peek.side))
           placeAt("CENTER", 960)
@@ -4221,7 +4230,6 @@ do
           local function blockedName(b) return tostring(b and b._fs and b._fs:GetText() or b) end
           local blocked = navBlocked()
           check(not blocked, "the peek over the window covers a nav button: " .. blockedName(blocked))
-          local Sk = A.UI.Skin
           local theme0 = Sk.theme.name
           Sk.SetTheme("stone"); Sk.ApplyTextSize(3); win:SetSize(820, 470); tickSeconds(0.3); peek:Place()
           blocked = navBlocked()
