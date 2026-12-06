@@ -1023,6 +1023,7 @@ function UI.CreateSniperPage(parent, ctx)
     crafts = function() return page:CraftRows() end,
     buys = function(hours) return Sn.BuyList({ budget = math.huge, hours = hours }).rows end,
     de = function() return (A.DEDeals.Compute({})) end,
+    vendor = function() return (A.VendorDeals.Compute({})) end,
     scanned = function() return #Sn.Hits() > 0 end,
     go = function(a) page:PlanGo(a) end,
     openSniper = function() page:SetMode("snipe") end })
@@ -1030,7 +1031,7 @@ function UI.CreateSniperPage(parent, ctx)
   planView.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   page.planView, page.plan = planView, planView.frame
 
-  -- The selected action's tool: the Sniper hit, the craft row or the Disenchant row (nothing is
+  -- The selected action's tool: the Sniper hit, the craft row, the Disenchant row or the Vendor row (nothing is
   -- bought, crafted or posted from here).
   function page:PlanGo(a)
     local t = a and a.target
@@ -1048,13 +1049,17 @@ function UI.CreateSniperPage(parent, ctx)
     elseif t.kind == "de" then
       self:SetMode("de")
       de.list:ScrollTo(function(r) return r.key == t.key end)
+    elseif t.kind == "vendor" then
+      UI.Settings().vendorView = nil -- the deals section, where the row is
+      self:SetMode("vendor")
+      vd.list:ScrollTo(function(r) return r.key == t.key end)
     end
   end
 
   function page:RefreshPlan()
     planView:Refresh()
-    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, crafts and gear to disenchant, ranked by profit per gold times the chance to sell, and filled in that order until the amount is used. Type the amount in Invest (empty starts at your gold less the reserve; the Reserve button opens that setting) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
-      "Buys, crafts and disenchants ranked by return on the gold you invest.")
+    self:SetInfo("What to do with an amount of gold: buys from your last Sniper scan, crafts, gear to disenchant and items a vendor pays more for, ranked by expected return (profit times the chance to sell, less the deposit lost when it does not) per gold, and filled in that order until the amount is used. Actions that return under " .. math.floor(P.MIN_RETURN * 100 + 0.5) .. "% are left out. A craft you have sold before is sized to what you sell within the horizon, less what you hold and list; one you have not sold is a craft batch. Type the amount in Invest (empty starts at your gold less the reserve; the Reserve button opens that setting) and pick Quick (2 days) or Week (7 days) for how long you give them to sell. Suggestions only: every buy and craft stays yours to do. Click a row to see why it is there; the button in the details opens its tool.",
+      "Buys, crafts, disenchants and vendor deals ranked by return on the gold you invest.")
   end
 
   local function mode() return UI.GoldMode(page) end
