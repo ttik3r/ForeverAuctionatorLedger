@@ -411,6 +411,11 @@ function UI.CreateLedgerPage(parent, ctx)
   chartPanel.total = S.Text(chartPanel, S.FONT, "RIGHT")
   chartPanel.total:SetPoint("TOPRIGHT", chartPanel, "TOPRIGHT", -10, -7)
   local function textW(fs) return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0 end
+  -- the least width the panel needs to show its short title next to the total
+  local function chartTitleNeed()
+    UI.FitRangeHeader(chartPanel.title, 0, "PROFIT CURVE", UI.Range(), "PROFIT", 3)
+    return math.ceil(textW(chartPanel.title) + textW(chartPanel.total)) + 19 + 8
+  end
   local function fitChartTitle()
     local title, total = chartPanel.title, chartPanel.total
     local room = (chartPanel:GetWidth() or 0) - 19 - 8 - textW(total)
@@ -584,6 +589,7 @@ function UI.CreateLedgerPage(parent, ctx)
     local worthW = wide and math.floor(math.min(WORTH_W_MAX, W * 0.4)) or worthBaseW()
     local rest = W - worthW - GAP
     local chartW = math.floor((rest - GAP) * (wide and 0.5 or 0.55))
+    chartW = math.max(chartW, math.min(chartTitleNeed(), rest - GAP - 40)) -- its title never runs into its total
     place(worthPanel, 0, y, worthW, midH)
     place(chartPanel, worthW + GAP, y, chartW, midH)
     place(side, worthW + chartW + 2 * GAP, y, rest - chartW - GAP, midH)
