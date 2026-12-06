@@ -153,11 +153,12 @@ local function handler(msg)
       A.Print(string.format("%d recipes cached%s. /ahl craft scan (profession window open) | probe (Mastercraft data)",
         A.Crafting.Count(A.DB.Get()), A.Mastercraft.Loaded() and ", Mastercraft loaded" or ", Mastercraft not loaded"))
     end
-  elseif cmd == "keep" or cmd == "craftlist" or cmd == "levelup" then
+  elseif cmd == "keep" then
+    if not A.Modules.AnyOn("crafts", "sniper") then return A.Modules.Tell("crafts") end
+    A.Targets.SlashKeep(arg)
+  elseif cmd == "craftlist" or cmd == "levelup" then
     if not A.Modules.On("crafts") then return A.Modules.Tell("crafts") end
-    if cmd == "keep" then A.CraftStock.SlashKeep(arg)
-    elseif cmd == "craftlist" then A.CraftStock.SlashList(arg)
-    else A.LevelUp.Slash(arg) end
+    if cmd == "craftlist" then A.CraftStock.SlashList(arg) else A.LevelUp.Slash(arg) end
   elseif cmd == "cost" then
     local item, value = A.Cost.ParseCommand(arg)
     if not item then return A.Print("/ahl cost <item link or name> <gold, e.g. 12g 5s | clear>") end
@@ -198,31 +199,9 @@ local function handler(msg)
     elseif sub == "del" then
       local ok, err = P.Remove(st, rest)
       if ok then A.Data.Changed(); A.Print("marker " .. rest .. " removed") else A.Print("/ahl phase del <id>: " .. err) end
-    elseif sub == "target" then
-      local id, q = rest:match("^(%d+)%s*(%S*)$")
-      local qty = q == "default" and "default" or tonumber(q)
-      if not id or qty == nil then return A.Print("/ahl phase target <itemID> <quantity|default>") end
-      local ok, err = P.SetTarget(st, tonumber(id), qty ~= "default" and qty or nil)
-      if ok then A.Data.Changed(); A.Print(string.format("raid prep target for %s is %d", id, P.Target(st, tonumber(id))))
-      else A.Print("/ahl phase target: " .. err) end
-    elseif sub == "watch" then
-      local n = P.Watch(st, A.DB.Get(), time())
-      A.Data.Changed(); A.Print(n .. " raid prep items pinned to the watchlist")
-    elseif sub == "list" then
-      local H = A.History
-      local rows, T = P.RaidPrep(A.DB.Get(), st, time(), function(id) return A.Market.CurrentPrice(tostring(id)) end, A.Market.NameOf)
-      local specs = P.ShoppingSpecs(rows)
-      if #specs == 0 then return A.Print("raid prep: every target is met") end
-      local n, err = H.CreateShoppingList(P.LIST_NAME, specs)
-      if n then A.Print(string.format("shopping list \"%s\" created in Auctionator with %d items (%s to fill)", P.LIST_NAME, n, A.Util.CoinsShort(T.cost)))
-      else A.Print("could not create the shopping list: " .. tostring(err)) end
     else
       for _, m in ipairs(P.Markers(st)) do A.Print(string.format("%s  %s  [%s]", date("%Y-%m-%d", m.t), m.label, m.id)) end
-      local rows, T = P.RaidPrep(A.DB.Get(), st, time(), function(id) return A.Market.CurrentPrice(tostring(id)) end, A.Market.NameOf)
-      for _, r in ipairs(rows) do
-        if r.gap > 0 then A.Print(string.format("raid prep: %s owned %d / %d, gap %d%s", r.name, r.owned, r.target, r.gap, r.price and (", " .. A.Util.CoinsShort(r.cost)) or "")) end
-      end
-      A.Print(string.format("raid prep: cost to fill %s. /ahl phase add|del|target|watch|list", A.Util.CoinsShort(T.cost)))
+      A.Print("/ahl phase add <YYYY-MM-DD> <label> | del <id>. Raid prep is a target set: Crafts or Sniper > Targets")
     end
   elseif cmd == "group" then
     local W, st = A.Watch, A.DB.Get().settings
@@ -313,7 +292,7 @@ local function handler(msg)
     end
   elseif cmd == "setup" then
     if A.UI and A.UI.OpenSetup then A.UI.OpenSetup() else A.Print("window not available") end
-  else A.Print("/ahl (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del|target|watch|list] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | goal <gold|clear> | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler
