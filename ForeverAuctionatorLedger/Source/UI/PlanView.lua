@@ -8,7 +8,8 @@
 --   * Table: funded rows numbered 1..N, then an "Over budget" divider and the rest dimmed. No sorting: the order is
 --     the plan's own.
 --   * Detail panel (fixed width, on the right): why the selected row is there and what it costs and brings.
--- The layout is the same at every width: only the Item column gives way.
+-- At a narrow width the detail panel shrinks towards DETAIL_MIN and the table drops Confidence, Return and Sells
+-- (in that order) before the Item column gives way.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -16,7 +17,7 @@ local C = S.C
 local P = A.Plan
 local U = A.Util
 
-local DETAIL_W = 270
+local DETAIL_MAX, DETAIL_MIN = 270, 200 -- the detail panel: 30% of the page between these, so the table keeps the rest
 local PAD = 8
 local KINDS = P.KINDS
 local CONF = { high = "green", medium = "orange", low = "red" }
@@ -80,6 +81,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   banner:Hide()
 
   local function money(c) return U.CoinsShort(c) end
+  local unit = U.CoinsUnit -- the list's narrow cells; the detail below has the exact amounts
   local function dim(a, text, name) return S.Color(text, (a.blocked or a.divider) and "dim" or name or "text") end
   local cols = {
     { key = "step", title = "#", width = 30, align = "RIGHT", nosort = true,
@@ -96,18 +98,18 @@ function UI.CreatePlanView(parent, ctx, opts)
     { key = "gold", title = "Cost", width = 84, align = "RIGHT", nosort = true,
       text = function(a)
         if a.divider then return "" end
-        return a.gold > 0 and dim(a, money(a.gold), "text") or S.Color("on hand", a.blocked and "dim" or "muted")
+        return a.gold > 0 and dim(a, unit(a.gold), "text") or S.Color("on hand", a.blocked and "dim" or "muted")
       end },
     { key = "profit", title = "Profit", width = 84, align = "RIGHT", nosort = true,
-      text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. money(math.floor(a.profit + 0.5)), "dim") or S.Signed(math.floor(a.profit + 0.5))) end },
-    { key = "ret", title = "Return", width = 56, align = "RIGHT", nosort = true,
+      text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. unit(math.floor(a.profit + 0.5)), "dim") or S.Signed(math.floor(a.profit + 0.5), unit)) end },
+    { key = "ret", drop = 2, title = "Return", width = 56, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or dim(a, a.cost > 0 and pct(a.profit / a.cost) or "-") end },
-    { key = "chance", title = "Sells", width = 50, align = "RIGHT", nosort = true,
+    { key = "chance", drop = 3, title = "Sells", width = 50, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or dim(a, pct(a.chance)) end },
-    { key = "confidence", title = "Confidence", width = 78, nosort = true,
+    { key = "confidence", drop = 1, title = "Confidence", width = 78, nosort = true,
       text = function(a) return a.divider and "" or S.Color(a.confidence, a.blocked and "dim" or CONF[a.confidence]) end },
   }
-  local list = UI.CreateList(f, cols, { rowH = S.Compact("rowH"), minFlex = 40,
+  local list = UI.CreateList(f, cols, { rowH = S.Compact("rowH"), minFlex = 150,
     isSelected = function(a) return view.sel ~= nil and a.key == view.sel end,
     onClick = function(a)
       if a.divider then return end
@@ -181,7 +183,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     goBtn:SetLabel("Open in " .. k.tool)
   end
 
-  -- ## Layout (the same at every width; only the Item column gives way)
+  -- ## Layout (the detail panel takes 30% of the width, 200 to 270 px)
   local function layout()
     local gap, bh = S.Compact("gap"), S.theme.btnH
     local nf, sf = fh("normal"), fh("small")
@@ -213,6 +215,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     det:ClearAllPoints()
     det:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -top)
     det:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    local DETAIL_W = math.floor(math.max(DETAIL_MIN, math.min(DETAIL_MAX, (f:GetWidth() or 0) * 0.3)))
     det:SetWidth(DETAIL_W)
     dEmpty:ClearAllPoints()
     dEmpty:SetPoint("LEFT", det, "LEFT", PAD + 6, 0)
@@ -316,6 +319,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     box.edit.placeholder:SetText(default and plainMoney(default) or "0g")
     hint:SetText(gold and ("Starts at your gold minus your reserve (" .. money(gold) .. " on hand)")
       or "Gold on hand unknown")
+    if gold and hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText(money(gold) .. " on hand") end
     -- summary and table
     local amount, T = res.amount, res.totals
     local msg, listMsg

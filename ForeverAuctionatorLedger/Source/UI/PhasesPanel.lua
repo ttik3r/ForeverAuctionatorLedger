@@ -54,25 +54,21 @@ function UI.BuildPhases(page, ctx, section, H)
     StaticPopup_Show("AHLEDGER_ADD_MARKER")
   end), 110)
   addMarker:SetPoint("RIGHT", removeMarker, "LEFT", -6, 0)
-  local markerFS = S.Text(ph, S.FONT, "LEFT")
-  markerFS:SetPoint("TOPLEFT", ph, "TOPLEFT", 2, -22)
-  markerFS:SetWidth(640)
-  markerFS:SetWordWrap(true)
-  markerFS:SetJustifyV("TOP")
-  markerFS:SetHeight(64)
+  local markerFS = H.textBlock(ph, S.FONT, nil, 8)
+  markerFS:SetPoint("TOPLEFT", ph, "TOPLEFT", 0, -26)
+  markerFS:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, -26)
   local cycle = S.Button(ph, "Marker", 270, 22, function()
     local ms = P.Markers(settings())
     idx = ((idx or 1) % math.max(1, #ms)) + 1
     page.sections.phases.Refresh()
   end)
-  cycle:SetPoint("TOPLEFT", ph, "TOPLEFT", 0, -90)
+  cycle:SetPoint("TOPLEFT", markerFS, "BOTTOMLEFT", 0, 0)
   local cmpNote = S.Text(ph, S.FONT_DISABLE_SMALL, "LEFT")
   cmpNote:SetPoint("LEFT", cycle, "RIGHT", 8, 0)
   cmpNote:SetPoint("RIGHT", ph, "RIGHT", 0, 0)
-
   -- ## Before / after for the watched items
   local cbox = CreateFrame("Frame", nil, ph)
-  cbox:SetPoint("TOPLEFT", ph, "TOPLEFT", 0, -122)
+  cbox:SetPoint("TOPLEFT", cycle, "BOTTOMLEFT", 0, -10) -- under the marker list, however many markers it holds
   cbox:SetPoint("BOTTOMRIGHT", ph, "BOTTOMRIGHT", 0, 30)
   H.subheading(cbox, "Before and after (7 days each side)", 0, 0)
   local function pctCell(v) return v and string.format("%+.0f%%", v) or "" end
@@ -80,9 +76,9 @@ function UI.BuildPhases(page, ctx, section, H)
     { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
     { key = "price", title = "Price", width = 140, align = "RIGHT", nosort = true,
       text = function(r) return r.R.ok and pctCell(r.R.closePct) or S.Color("not enough data", "dim") end },
-    { key = "vol", title = "Volume", width = 58, align = "RIGHT", nosort = true,
+    { key = "vol", drop = 1, title = "Volume", width = 58, align = "RIGHT", nosort = true,
       text = function(r) return r.R.ok and pctCell(r.R.volumePct) or "" end },
-  }, { sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+  }, { minFlex = 180, sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
     emptyText = "No watched items. Pin items on the Market page.",
     onTooltip = function(r, tip)
       if r.R.ok then
@@ -123,6 +119,7 @@ function UI.BuildPhases(page, ctx, section, H)
     cycle:SetEnabled(marker ~= nil)
     cmpNote:SetText(not marker and "Add one with Add marker..."
       or marker.t > now and "Not started yet: the after side fills from that day." or "")
+    if cmpNote:GetUnboundedStringWidth() > (cmpNote:GetWidth() or 0) then cmpNote:SetText("Not started yet") end
     -- compare rows for the watched items
     local list = M.Watchlist(st, db, now)
     local rows = {}

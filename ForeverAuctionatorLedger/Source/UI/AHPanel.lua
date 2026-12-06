@@ -443,9 +443,10 @@ local function render(f)
     f.listBtn:SetEnabled(#f.events > 0 and A.History.CanCreateShoppingList())
   end
   local now = time()
-  -- two-line rows: the theme may compact them (Skin.RowH) but not below two lines of small text plus the
-  -- coin icons on the amount line, which stand taller than the text
-  local h = math.max(S.RowH(ROW_H), 30)
+  -- two-line rows: the theme may compact them (Skin.RowH) but not below two lines of small text
+  -- plus 7 px for the coin icons on the amount line, which stand taller than the text
+  local _, small = GameFontNormalSmall:GetFont()
+  local h = math.max(S.RowH(ROW_H), 7 + 2 * math.ceil((small or 10) * 1.2))
   if h ~= f.rowH then
     f.rowH = h
     for i, r in ipairs(f.rows) do
@@ -471,9 +472,18 @@ local function render(f)
       r.ago:SetText(e.agoText or U.Ago(now - (e.t or now)))
       r.icon:Set(e.itemID or e.link, name)
       r.name:SetText(S.ItemName(name, e.itemID, e.link))
+      -- the amount first: the second line ends where it begins
+      r.amount:SetText(e.amountText or (e.amount and money(e.amount) or (GREY .. "-|r")))
       local qty = (e.qty or 1) > 1 and (GREY .. " x" .. e.qty .. "|r") or ""
       r.kind:SetText(e.kindText or ((k and (k[2] .. k[1] .. "|r") or tostring(e.kind or "")) .. qty))
-      r.amount:SetText(e.amountText or (e.amount and money(e.amount) or (GREY .. "-|r")))
+      -- shorter forms of a long second line, the first that fits the row's room
+      local fits = e.kindFits
+      if fits then
+        for _, t in ipairs(fits) do
+          if r.kind:GetUnboundedStringWidth() <= (r.kind:GetWidth() or 0) then break end
+          r.kind:SetText(t)
+        end
+      end
     end
   end
   f.empty:SetText(tool and tool.empty or tab == "undercut" and "No open auctions recorded" or "No activity recorded yet")
@@ -675,9 +685,11 @@ TOOLS = {
       end
       local specs = r.recipe and Cr.ShoppingSpecs(Cr.Missing({ { profit = 1, recipe = r.recipe } }, Cr.Batch(UI.Settings()), heldOfID), itemName)
       -- the second line is what it takes: the materials (a click searches them, shift-click lists the missing ones)
+      local make = (r.canCraft or 0) > 0 and (GREEN .. "can make " .. r.canCraft .. "|r" .. GREY .. " · |r") or ""
       return { itemID = r.itemID, itemName = r.itemName, agoText = GREY .. coins(r.cost) .. "|r",
-        kindText = ((r.canCraft or 0) > 0 and (GREEN .. "can make " .. r.canCraft .. "|r" .. GREY .. " · |r") or "")
-          .. GREY .. table.concat(parts, ", ") .. "|r",
+        kindText = make .. GREY .. table.concat(parts, ", ") .. "|r",
+        kindFits = { make .. GREY .. (parts[1] or "") .. (#parts > 1 and (" +" .. (#parts - 1)) or "") .. "|r",
+          make .. GREY .. #parts .. (#parts == 1 and " material" or " materials") .. "|r" },
         amountText = money(math.floor((r.profit or 0) + 0.5)), search = #mats > 0 and mats or nil, specs = specs }
     end,
     listSpecs = function(rows)

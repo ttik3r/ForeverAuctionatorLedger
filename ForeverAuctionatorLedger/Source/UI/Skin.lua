@@ -272,11 +272,11 @@ function S.Money(v, name)
   return name and S.Color(t, name) or t
 end
 
--- "+1g" green, "-1g" red, 0 muted.
-function S.Signed(v)
-  v = v or 0
-  if v > 0 then return S.Color("+" .. U.CoinsShort(v), "green") end
-  if v < 0 then return S.Color(U.CoinsShort(v), "red") end
+-- "+1g" green, "-1g" red, 0 muted. fmt: the money formatter (U.CoinsShort; U.CoinsUnit for a narrow cell).
+function S.Signed(v, fmt)
+  v, fmt = v or 0, fmt or U.CoinsShort
+  if v > 0 then return S.Color("+" .. fmt(v), "green") end
+  if v < 0 then return S.Color(fmt(v), "red") end
   return S.Color("0", "muted")
 end
 
@@ -684,6 +684,12 @@ function S.Kpi(parent)
     t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 12, bottom)
     t.sub:SetPoint("RIGHT", t, "RIGHT", -8, 0)
     t.sub:SetShown(t.style ~= "value")
+    -- the short form of the sub line (Set's last argument) when the whole one is wider than the tile
+    local sub = t._sub
+    if sub then
+      t.sub:SetText(sub)
+      if t._shortSub and t.sub:GetUnboundedStringWidth() > (t:GetWidth() or 0) - 20 then t.sub:SetText(t._shortSub) end
+    end
   end
   place()
   t:SetScript("OnSizeChanged", place)
@@ -692,10 +698,12 @@ function S.Kpi(parent)
     self.style = style
     place()
   end
-  function t:Set(label, value, sub, accent)
+  function t:Set(label, value, sub, accent, shortSub)
     self.label:SetText((label or ""):upper())
     self.value:SetText(value or "")
-    self.sub:SetText(sub or "")
+    self._sub, self._shortSub = sub or "", shortSub
+    self.sub:SetText(self._sub)
+    if shortSub then place() end
     self._accent = accent
     setColor(self.accent, C[accent] or C.gold, 0.85)
     local row = self:GetParent()
@@ -1624,6 +1632,38 @@ function S.Bar(parent, w, h)
   end
   f:SetScript("OnSizeChanged", apply)
   return f
+end
+
+-- Thin skin scroll indicator dx px right of the scroll frame's right edge (track and thumb on host, which gets the
+-- OnUpdate that follows the scroll). Hidden while nothing scrolls. Returns sync() for after a jump.
+function S.ScrollIndicator(host, scroll, content, dx)
+  local track = host:CreateTexture(nil, "ARTWORK")
+  track:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", dx, 0)
+  track:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", dx, 0)
+  track:SetWidth(3)
+  S.SetColor(track, C.text, 0.07)
+  local thumb = host:CreateTexture(nil, "OVERLAY")
+  thumb:SetWidth(3)
+  S.SetColor(thumb, C.gold, 0.6)
+  local shownOff, shownRange, shownH -- what the thumb shows; sync again when one changes
+  local function sync()
+    local range = scroll:GetVerticalScrollRange() or 0
+    local h = scroll:GetHeight() or 0
+    local off = scroll:GetVerticalScroll() or 0
+    shownOff, shownRange, shownH = off, range, content:GetHeight()
+    if range <= 0 or h <= 0 then thumb:Hide(); track:Hide(); return end
+    track:Show(); thumb:Show()
+    local ch = content:GetHeight() or h
+    local th = math.max(24, h * h / math.max(ch, h))
+    thumb:SetHeight(th)
+    thumb:ClearAllPoints()
+    thumb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", dx, -(off / range) * (h - th))
+  end
+  host:SetScript("OnUpdate", function()
+    local off, range, ch = scroll:GetVerticalScroll() or 0, scroll:GetVerticalScrollRange() or 0, content:GetHeight()
+    if shownOff ~= off or shownRange ~= range or shownH ~= ch then sync() end
+  end)
+  return sync
 end
 
 -- ## Item icon ------------------------------------------------------------------

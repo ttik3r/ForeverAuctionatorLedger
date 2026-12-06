@@ -249,6 +249,71 @@ do
   for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end end
   check(lines > 20, "ledger chart and sparklines drew too few lines: " .. lines)
 end
+do -- AHL-169: the headless text width is the browser playground's font (widths measured there at 12 px) scaled 1.08
+  -- to cover Friz Quadrata, never narrower than the browser
+  for text, browser in pairs({ ["ALL GOLD NET"] = 89.86, ["BIGGEST SALE"] = 83.96 }) do
+    local w = PG.measure(text, 12)
+    check(math.abs(w - browser * 1.08) / browser < 0.03, string.format("headless width of %q is %.1f, want the browser's %.1f x 1.08", text, w, browser))
+  end
+end
+do -- AHL-169: the profit curve's right-axis tags (price scale, reference tags and the bars scale) keep a text line apart
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  A.UI.OpenPage("ledger"); win:SetSize(840, 498)
+  for _, offset in ipairs({ 0, 2 }) do
+    Sk.ApplyTextSize(offset); tickSeconds(0.3)
+    local _, size = Sk.Fonts.label:GetFont()
+    local tags = {}
+    for _, r in ipairs({ win.view.pages.ledger.chart.canvas:GetRegions() }) do
+      local txt = r._cname == "FontString" and r:IsShown() and r:GetText()
+      if txt and txt ~= "" and r._justH == "LEFT" then
+        local l = r:GetLeft()
+        tags[#tags + 1] = { l = l, y = select(2, r:GetCenter()), text = txt }
+      end
+    end
+    check(#tags >= 3, "the profit curve shows too few right-axis tags at text size +" .. offset)
+    for i, a in ipairs(tags) do
+      for j = i + 1, #tags do
+        local b = tags[j]
+        if math.abs(a.l - b.l) < 1 then
+          check(math.abs(a.y - b.y) >= math.ceil(size * 1.2), string.format("profit curve tags %q and %q crowd each other at text size +%d", a.text, b.text, offset))
+        end
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+end
+do -- AHL-169: at the normal text size and the smallest window the busy Stats lists hide no column, a trip to a larger
+  -- text size and back gives the same columns, and a larger size never hides the column the list is sorted by
+  local Sk, sp = A.UI.Skin, view.pages.stats
+  local w0, h0 = win:GetSize()
+  local pro = A.Mode.Pro()
+  A.Mode.Set(true); A.UI.OpenPage("stats"); win:SetSize(840, 498); Sk.ApplyTextSize(0); tickSeconds(0.3)
+  local function hidden(l)
+    local t = {}
+    for i, c in ipairs(l.columns) do if c.drop and l.off[i] then t[#t + 1] = c.title end end
+    return table.concat(t, ", ")
+  end
+  for _, e in ipairs({ { "items", "By item", sp.itemList }, { "chars", "Characters net worth", sp.sections.chars.worthList },
+      { "chars", "Characters AH", sp.sections.chars.ahList }, { "capital", "Capital characters", sp.sections.capital.charList },
+      { "capital", "Capital items", sp.sections.capital.itemList } }) do
+    sp:Select(e[1]); tickSeconds(0.3)
+    local before = hidden(e[3])
+    check(before == "", e[2] .. " hides columns at the normal text size at 840x498: " .. before)
+    Sk.ApplyTextSize(2); tickSeconds(0.3)
+    Sk.ApplyTextSize(0); tickSeconds(0.3)
+    check(hidden(e[3]) == before, e[2] .. " columns differ after +2 and back: " .. hidden(e[3]) .. " vs " .. before)
+  end
+  sp:Select("items"); Sk.ApplyTextSize(4); tickSeconds(0.3)
+  local il, depLost = sp.itemList, nil
+  for i, c in ipairs(il.columns) do if c.key == "lostDepositRate" then depLost = i end end
+  check(il.off[depLost], "the test needs Dep. lost dropped at the largest text size on 840x498")
+  local key, asc = il.sortKey, il.sortAsc
+  il:SetSort("lostDepositRate", false); il.opts.onSort("lostDepositRate", false); tickSeconds(0.3)
+  check(not il.off[depLost], "sorting By item by Dep. lost leaves the column hidden at the largest text size")
+  il:SetSort(key, asc); il.opts.onSort(key, asc)
+  Sk.ApplyTextSize(0); win:SetSize(w0, h0); A.Mode.Set(pro); A.UI.OpenPage("ledger"); tickSeconds(0.3)
+end
 do -- the recent list reaches the page bottom and shows rows
   local _, pb = lp.frame:GetRect()
   local _, rb = lp.recent:GetRect()
@@ -340,8 +405,50 @@ local function statsChecks(where)
    end
   end
   click(sp.rows.money, where .. " stats section Money")
+  -- AHL-169: Money scrolls when it is taller than the page, and its last row (Best / worst day) can be reached
+  local Sk = A.UI.Skin
+  for _, offset in ipairs({ 0, 2 }) do
+    Sk.ApplyTextSize(offset); tickSeconds(0.3)
+    local sf = sp.sections.money.scroll
+    sf:SetVerticalScroll(sf:GetVerticalScrollRange() or 0); tickSeconds(0.1)
+    local sl, sb, sw, sh = sf:GetRect()
+    local row
+    for _, prim in ipairs(PG.drawList()) do
+      if prim.k == "t" and prim.s:find("worst", 1, true) then row = prim end
+    end
+    check(row, where .. " Money (text +" .. offset .. "): no Best / worst day row once scrolled to the end")
+    if row then
+      check(row.y >= PG.SH - (sb + sh) and row.y <= PG.SH - sb, where .. " Money (text +" .. offset .. "): the Best / worst day row is outside the page at the end of the scroll")
+    end
+    sf:SetVerticalScroll(0)
+  end
+  Sk.ApplyTextSize(0); tickSeconds(0.2)
 end
 statsChecks("standalone")
+do -- AHL-169: a list's fixed columns and headers grow with the text size, and a wide value gets its room
+  local Sk = A.UI.Skin
+  local host = CreateFrame("Frame", nil, UIParent)
+  host:SetSize(520, 200)
+  host:SetPoint("CENTER")
+  local list = A.UI.CreateList(host, {
+    { key = "name", title = "Item", weight = 1, nosort = true, text = function(r) return r.name end },
+    { key = "conf", title = "Confidence", width = 40, align = "RIGHT", nosort = true, text = function(r) return r.conf end },
+    { key = "gold", title = "Cost", width = 40, align = "RIGHT", nosort = true, text = function(r) return r.gold end },
+  }, { rowH = 20, minFlex = 100 })
+  list.frame:SetAllPoints(host)
+  list:SetRows({ { name = "Linen Cloth", conf = "high", gold = "123456789" } })
+  tickSeconds(0.2)
+  local normal = { list.w[2], list.w[3] }
+  Sk.ApplyTextSize(2); tickSeconds(0.3)
+  check(list.w[2] > normal[1], "a column header's width should grow with the text size: " .. normal[1] .. " -> " .. tostring(list.w[2]))
+  check(list.w[3] > normal[2], "a column's width should grow with the text size: " .. normal[2] .. " -> " .. tostring(list.w[3]))
+  for i = 2, 3 do
+    local b = list.headers[i]
+    check(b:GetFontString():GetUnboundedStringWidth() <= list.w[i], "the header of column " .. i .. " does not fit its column at the largest text size")
+  end
+  Sk.ApplyTextSize(0); tickSeconds(0.1)
+  host:Hide()
+end
 do -- AHL-172: Ledger mode is accounting only; Goblinomics lists every section
   local sp = view.pages.stats
   local trading = { "flips", "capital", "crafts", "blackwater", "phases" }
@@ -512,6 +619,32 @@ do
     for _, m in ipairs(A.Phases.Markers(sset_)) do if m.label == "Test marker" then found = m end end
     check(not found, "the remove popup should drop the marker")
     StaticPopup_Show = realShow
+    -- many markers (AHL-169): the before/after list moves down under the marker list and its Compare button
+    local manyM = {}
+    for i = 1, 6 do manyM[i] = A.Phases.Add(sset_, string.format("2026-12-%02d", i), "Many markers check " .. i) end
+    local w0, h0 = win:GetSize()
+    win:SetSize(840, 498)
+    for _, offset in ipairs({ 0, 2 }) do
+      A.UI.Skin.ApplyTextSize(offset); ph.Refresh(); tickSeconds(0.3)
+      local cyc, head
+      for _, e in ipairs(PG.frameOrder()) do local f = e.f
+        if f._cname == "Button" and visible(f) and f._fs and (f._fs:GetText() or ""):find("^Compare around") then cyc = f end
+      end
+      for _, child in ipairs({ ph:GetChildren() }) do
+        for _, r in ipairs({ child:GetRegions() }) do
+          if r._cname == "FontString" and r:IsShown() and (r:GetText() or ""):upper():find("^BEFORE AND AFTER") then head = r end
+        end
+      end
+      check(cyc and head, "Phases: no Compare button or Before and after heading with many markers at +" .. offset)
+      if cyc and head then
+        local _, cb = cyc:GetRect()
+        local _, hb, _, hh = head:GetRect()
+        check(cb >= hb + hh, string.format("Phases: the Compare button (bottom %.0f) sits over the Before and after heading (top %.0f) with %d markers at text size +%d",
+          cb, hb + hh, #A.Phases.Markers(sset_), offset))
+      end
+    end
+    for _, m in ipairs(manyM) do A.Phases.Remove(sset_, m.id) end
+    A.UI.Skin.ApplyTextSize(0); win:SetSize(w0, h0); ph.Refresh(); tickSeconds(0.3)
   end
   A.UI.state.char = nil
   sp:Refresh(); tickSeconds(0.3)
@@ -1220,9 +1353,9 @@ check(ip.section == "items" and ilist.frame:IsShown(), "By item section did not 
 check(ip.rail and ip.rows.items.name:IsShown() == false, "section list should shrink to an icon rail for By item")
 check(#ilist.rows > 3, "items table has too few rows")
 check(ilist.content:GetWidth() > 600, "By item table should get the full detail pane, width " .. tostring(ilist.content:GetWidth()))
-do -- the item column keeps room next to the fixed columns
+do -- the item column keeps its floor (minFlex 130) next to the fixed columns
   local w = ilist.w[1] or 0
-  check(w >= 140, "By item: the Item column is too narrow (" .. w .. ")")
+  check(w >= 130, "By item: the Item column is too narrow (" .. w .. ")")
 end
 click(visibleButton("SOLD"), "Sold header")
 check(ilist.sortKey == "soldQty", "items header click did not sort by soldQty")
@@ -1505,7 +1638,7 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   click(itemBuy, "Buy item"); check(calls.bid == 0 and sent[#sent] == 6731, "item buy must search it again first, not bid")
   check(visibleButton("Checking..."), "item re-check label missing")
   PG.fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6731 }); tickSeconds(0.2); checkNoErrors("item recheck")
-  click(visibleButton("Confirm 1\195\151 @ " .. A.Util.CoinsShort(60000)), "Confirm item"); check(calls.bid == 1, "item confirm should place one bid")
+  click(visibleButton("Confirm 1\195\151 @ " .. A.Util.Coins(60000, true)), "Confirm item"); check(calls.bid == 1, "item confirm should place one bid")
   PG.fireEvent("BID_PLACED", 9); tickSeconds(0.2)
   check(#dp.hits == 2, "bought item should leave the results")
   local function buyFor(id)
@@ -1520,13 +1653,14 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   click(buyFor(2589), "Buy commodity"); tickSeconds(0.2)
   check(calls.start == 1 and calls.confirm == 0, "first commodity click must only start the purchase")
   check(visibleButton("Getting price..."), "waiting label missing")
-  PG.fireEvent("COMMODITY_PRICE_UPDATED", 400, 4800); tickSeconds(0.2); checkNoErrors("price")
-  local confirm = visibleButton("Confirm 12\195\151 @ " .. A.Util.CoinsShort(400))
-  check(confirm, "Confirm label with quantity and unit price missing")
+  PG.fireEvent("COMMODITY_PRICE_UPDATED", 199, 2388); tickSeconds(0.2); checkNoErrors("price")
+  -- the last price before the money goes is exact: 1s 99c, never rounded to 1s
+  local confirm = visibleButton("Confirm 12\195\151 @ " .. A.Util.Coins(199, true))
+  check(confirm and confirm:GetText():find("CopperIcon", 1, true), "Confirm label with quantity and the exact unit price (1s 99c) missing")
   check(visibleButton("Cancel"), "Cancel button missing for a pending purchase")
   click(visibleButton("Cancel"), "Cancel"); check(Sn.Pending() == nil, "cancel should clear the pending purchase")
-  click(buyFor(2589), "Buy commodity again"); PG.fireEvent("COMMODITY_PRICE_UPDATED", 400, 4800); tickSeconds(0.2)
-  click(visibleButton("Confirm 12\195\151 @ " .. A.Util.CoinsShort(400)), "Confirm"); check(calls.confirm == 1, "second click should confirm")
+  click(buyFor(2589), "Buy commodity again"); PG.fireEvent("COMMODITY_PRICE_UPDATED", 199, 2388); tickSeconds(0.2)
+  click(visibleButton("Confirm 12\195\151 @ " .. A.Util.Coins(199, true)), "Confirm"); check(calls.confirm == 1, "second click should confirm")
   PG.fireEvent("COMMODITY_PURCHASE_SUCCEEDED"); tickSeconds(0.2); checkNoErrors("bought")
   check(#dp.hits == 1, "bought commodity should leave the results")
   -- Buy next key and the wheel over the results: the key starts the top listing, the wheel drops it again
