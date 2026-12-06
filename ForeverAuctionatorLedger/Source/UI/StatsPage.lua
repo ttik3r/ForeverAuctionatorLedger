@@ -360,7 +360,7 @@ function UI.CreateStatsPage(parent, ctx)
     local low = bottom
     local function scan(f)
       for _, r in ipairs({ f:GetRegions() }) do
-        local blank = r.GetText and (r:GetText() or "") == "" -- an empty note has no ink
+        local blank = r:GetObjectType() == "FontString" and (r:GetText() or "") == "" -- an empty note has no ink
         local b = r:IsShown() and not blank and r:GetBottom()
         if b and math.abs(b - bottom) > 1 and r:GetHeight() > 0 then low = math.min(low, b) end
       end

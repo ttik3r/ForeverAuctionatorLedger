@@ -340,8 +340,50 @@ local function statsChecks(where)
    end
   end
   click(sp.rows.money, where .. " stats section Money")
+  -- AHL-169: Money scrolls when it is taller than the page, and its last row (Best / worst day) can be reached
+  local Sk = A.UI.Skin
+  for _, offset in ipairs({ 0, 2 }) do
+    Sk.ApplyTextSize(offset); tickSeconds(0.3)
+    local sf = sp.sections.money.scroll
+    sf:SetVerticalScroll(sf:GetVerticalScrollRange() or 0); tickSeconds(0.1)
+    local sl, sb, sw, sh = sf:GetRect()
+    local row
+    for _, prim in ipairs(PG.drawList()) do
+      if prim.k == "t" and prim.s:find("worst", 1, true) then row = prim end
+    end
+    check(row, where .. " Money (text +" .. offset .. "): no Best / worst day row once scrolled to the end")
+    if row then
+      check(row.y >= PG.SH - (sb + sh) and row.y <= PG.SH - sb, where .. " Money (text +" .. offset .. "): the Best / worst day row is outside the page at the end of the scroll")
+    end
+    sf:SetVerticalScroll(0)
+  end
+  Sk.ApplyTextSize(0); tickSeconds(0.2)
 end
 statsChecks("standalone")
+do -- AHL-169: a list's fixed columns and headers grow with the text size, and a wide value gets its room
+  local Sk = A.UI.Skin
+  local host = CreateFrame("Frame", nil, UIParent)
+  host:SetSize(520, 200)
+  host:SetPoint("CENTER")
+  local list = A.UI.CreateList(host, {
+    { key = "name", title = "Item", weight = 1, nosort = true, text = function(r) return r.name end },
+    { key = "conf", title = "Confidence", width = 40, align = "RIGHT", nosort = true, text = function(r) return r.conf end },
+    { key = "gold", title = "Cost", width = 40, align = "RIGHT", nosort = true, text = function(r) return r.gold end },
+  }, { rowH = 20, minFlex = 100 })
+  list.frame:SetAllPoints(host)
+  list:SetRows({ { name = "Linen Cloth", conf = "high", gold = "123456789" } })
+  tickSeconds(0.2)
+  local normal = { list.w[2], list.w[3] }
+  Sk.ApplyTextSize(2); tickSeconds(0.3)
+  check(list.w[2] > normal[1], "a column header's width should grow with the text size: " .. normal[1] .. " -> " .. tostring(list.w[2]))
+  check(list.w[3] > normal[2], "a column's width should grow with the text size: " .. normal[2] .. " -> " .. tostring(list.w[3]))
+  for i = 2, 3 do
+    local b = list.headers[i]
+    check(b:GetFontString():GetUnboundedStringWidth() <= list.w[i], "the header of column " .. i .. " does not fit its column at the largest text size")
+  end
+  Sk.ApplyTextSize(0); tickSeconds(0.1)
+  host:Hide()
+end
 do -- AHL-172: Ledger mode is accounting only; Goblinomics lists every section
   local sp = view.pages.stats
   local trading = { "flips", "capital", "crafts", "blackwater", "phases" }
