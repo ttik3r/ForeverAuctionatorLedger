@@ -965,8 +965,9 @@ local function buildSections(add, page)
         function() return Picks.MinVolume(st()) end, function(v) st().sniperMinVolume = v; A.Data.Changed() end)
       g:key("sniperMinProfit"):dropdown("Min profit per unit (after the AH cut)", choices(Picks.PROFIT_CHOICES, A.Util.CoinsShort),
         function() return Picks.MinProfit(st()) end, function(v) st().sniperMinProfit = v; A.Data.Changed() end, A.Util.CoinsShort)
-      g:key("sniperStockCap"):dropdown("Don't buy above (units held, all characters)", choices(Picks.CAP_CHOICES, function(v) return v == 0 and "Off" or tostring(v) end),
-        function() return Picks.StockCap(st()) end, function(v) st().sniperStockCap = v; A.Data.Changed() end)
+      local T = A.Targets
+      g:dropdown("Stock cap: don't buy above, items with no target", choices(T.CAP_CHOICES, function(v) return v == 0 and "Off" or tostring(v) end),
+        function() return T.Cap(A.DB.Get()) end, function(v) T.SetCap(A.DB.Get(), v) end)
       g:key("sniperScanTop"):dropdown("Recommendations searched per scan", choices(Picks.SCAN_CHOICES, tostring),
         function() return Picks.ScanTop(st()) end, function(v) st().sniperScanTop = v; A.Data.Changed() end)
     end)

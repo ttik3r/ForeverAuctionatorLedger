@@ -168,12 +168,19 @@ return function(A, eq, fresh, NOW)
   eq(type(scanWhy) == "string" and scanWhy:find("off", 1, true) ~= nil, true, "and says why")
   M.Set("crafts", true); M.Set("cooldowns", true)
 
-  -- ## Crafts off: no craft-stock push, no convert line
+  -- ## Crafts off: no convert line; Targets pushes while Crafts or the Sniper is on
   fresh()
   M.Set("crafts", false)
-  local gen = A.CraftStock.state.gen
-  A.CraftStock.Schedule()
-  eq(A.CraftStock.state.gen, gen, "Crafts off: the craft stock does not schedule a push")
+  local T = A.Targets
+  local gen, oldAfter = T.state.gen, T.after
+  T.after = function() end
+  T.Schedule()
+  eq(T.state.gen, gen + 1, "Crafts off, Sniper on: Targets still schedules a push")
+  M.Set("sniper", false)
+  T.Schedule()
+  eq(T.state.gen, gen + 1, "Crafts and Sniper off: Targets does not schedule a push")
+  T.after = oldAfter
+  M.Set("sniper", true)
   eq(A.Convert.ForItem(100, NOW), nil, "Crafts off: no convert verdict")
   local rows, st = A.VendorDeals.CraftCompute({})
   eq(#rows, 0, "Crafts off: Vendor's craft section is empty"); eq(st.seen, 0, "Crafts off: nothing is evaluated")

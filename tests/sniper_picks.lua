@@ -28,7 +28,7 @@ return function(A, eq, fresh, NOW)
   local held = { [10] = 20, [11] = 3 }
   local keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "g:12:200", "p:55", "n:Thing" }
   local function run(extra)
-    local o = { db = db, now = NOW, keys = keys, cut = 0.05, pct = 0.7, minVolume = 5, minProfit = 300, cap = 20,
+    local o = { db = db, now = NOW, keys = keys, cut = 0.05, pct = 0.7, minVolume = 5, minProfit = 300, keepOf = function() return 20 end,
       valueOf = valueOf, currentOf = function(k) return data[k] and data[k][1] end,
       ageOf = function(id) local d = data[tostring(id)]; return d and d[2] end,
       heldOf = function(id) return held[id] end, roiOf = function() return nil end }
@@ -54,9 +54,12 @@ return function(A, eq, fresh, NOW)
   eq(st.held, 1, "picks: at the stock cap counted")
   eq(st.picked, 2, "picks: picked count")
 
-  -- cap 0 = off; a lower buy share and minimum profit change what passes
-  _, by = run({ cap = 0 })
+  -- no keep (cap off, no target) lets a held item through, so does a target above the holdings; a lower buy share
+  -- and minimum profit change what passes
+  _, by = run({ keepOf = function() return nil end })
   eq(by[10] ~= nil, true, "picks: stock cap off lets a held item through")
+  _, by = run({ keepOf = function(id) return id == 10 and 25 or 20 end })
+  eq(by[10] ~= nil, true, "picks: a target above the holdings lets a held item through")
   _, by = run({ pct = 0.62 })
   eq(by[1] ~= nil and by[11] == nil, true, "picks: 65% of usual fails a 62% buy share")
   _, by = run({ minProfit = 351 })
@@ -99,8 +102,7 @@ return function(A, eq, fresh, NOW)
   -- ## Settings defaults and bounds
   eq(P.MinVolume({}), 5, "settings: min volume default")
   eq(P.MinProfit({}), 10000, "settings: min profit default 1g")
-  eq(P.StockCap({}), 20, "settings: stock cap default")
-  eq(P.StockCap({ sniperStockCap = 0 }), 0, "settings: stock cap 0 = off")
+  eq(A.Targets.Cap(A.DB.Get()), 20, "settings: stock cap default")
   eq(P.ScanTop({ sniperScanTop = 0 }), 50, "settings: scan top below 1 falls back to the default")
 
   -- ## Buy list: the stock cap (room) limits units across rows; DE and vendor hits are never capped
@@ -172,12 +174,16 @@ return function(A, eq, fresh, NOW)
   SN.Start({ 400 }); SN.Step(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 400)
   local buy = SN.BuyList({ budget = 1e9 })
   eq(buy.rows[1] and buy.rows[1].units, 2, "cap: buys only the 2 units the cap leaves")
-  db.settings.sniperStockCap = 0
+  A.Targets.SetCap(db, 0)
   buy = SN.BuyList({ budget = 1e9 })
   eq(buy.rows[1] and buy.rows[1].units, 5, "cap off: buys the whole listing")
-  db.settings.sniperStockCap = 10
+  A.Targets.SetCap(db, 10)
   buy = SN.BuyList({ budget = 1e9 })
   eq(buy.rows[1] and buy.rows[1].inBudget, false, "cap: holding more than the cap buys nothing")
+  A.Targets.SetKeep(db, 400, 21)
+  buy = SN.BuyList({ budget = 1e9 })
+  eq(buy.rows[1] and buy.rows[1].units, 3, "target: an item's own keep overrides the cap (21 - 18 held)")
+  A.Targets.SetKeep(db, 400, nil); A.Targets.SetCap(db, nil)
 
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   SN.SetValueProvider(nil); SN.SetAgeProvider(nil)

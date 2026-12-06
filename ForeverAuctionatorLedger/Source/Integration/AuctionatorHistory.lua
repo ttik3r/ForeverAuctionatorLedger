@@ -472,11 +472,30 @@ end
 -- UpdateShoppingList's reason when a background push waits for the Auction House to close.
 H.WAIT_AH = "waiting for the Auction House to close"
 
+-- Deletes a shopping list: the API's DeleteShoppingList when Auctionator has it, else its list manager's Delete (what
+-- its own Delete button calls; v358's API has no list delete). Raises an error when neither exists or the list is
+-- missing (call it in a pcall).
+local function deleteList(listName)
+  local fn = Auctionator.API.v1.DeleteShoppingList
+  if type(fn) == "function" then return fn(CALLER, listName) end
+  local lm = Auctionator.Shopping and Auctionator.Shopping.ListManager
+  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error("Auctionator cannot delete shopping lists") end
+  lm:Delete(listName)
+end
+
+local function canDeleteList()
+  local ok, v = pcall(function()
+    local lm = Auctionator.Shopping and Auctionator.Shopping.ListManager
+    return type(Auctionator.API.v1.DeleteShoppingList) == "function" or type(lm) == "table" and type(lm.Delete) == "function"
+  end)
+  return ok and v or false
+end
+
 -- Brings the named list up to date in place: an entry for the same item gets its search string altered
 -- (new max price and quantity); entries for items no longer wanted are reused for new items; the list
 -- is created only when it does not exist yet or the alter API is missing. The API has no "add entry"
 -- call, so when more items are wanted than the list has entries the list is deleted and created again
--- (when DeleteShoppingList exists), else the extra items are counted in `skipped`.
+-- (when Auctionator can delete a list: deleteList), else the extra items are counted in `skipped`.
 -- opts.remove: entries no longer wanted are deleted (DeleteShoppingListItem, when it exists) instead of
 -- left alone, and an empty specs list empties the list.
 -- opts.background: a push the player did not ask for. While the Auction House is open it never creates or
@@ -519,9 +538,9 @@ function H.UpdateShoppingList(listName, specs, opts)
   end
   local free = 0
   for i in ipairs(existing) do if not used[i] then free = free + 1 end end
-  if #pending > free and type(Auctionator.API.v1.DeleteShoppingList) == "function" then
+  if #pending > free and canDeleteList() then
     if background and ahOpen() then return nil, H.WAIT_AH end
-    local ok = pcall(function() Auctionator.API.v1.DeleteShoppingList(CALLER, listName) end)
+    local ok = pcall(deleteList, listName)
     if ok then
       local n, err = H.CreateShoppingList(listName, specs)
       if not n then return nil, err end
@@ -610,4 +629,23 @@ function H.AddToShoppingList(listName, spec)
   local okC, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, strings) end)
   if not okC then return nil, tostring(err) end
   return #strings
+end
+
+-- Deletes the named shopping list when it exists (its name is among Auctionator's list names, or, without that
+-- API, reading it works), through deleteList. opts.background: a deletion the player did not ask for, never made while the Auction
+-- House is open (its Shopping tab may show the list). Returns true (deleted), false (no such list), or nil and a
+-- reason (cannot tell, cannot delete, or H.WAIT_AH).
+function H.DeleteShoppingList(listName, opts)
+  local exists = listExists(listName)
+  if exists == nil then
+    local ok, items = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
+    if ok and type(items) == "table" then exists = true
+    elseif not ok and missingListError(items) then exists = false
+    else return nil, "Auctionator could not tell whether \"" .. listName .. "\" exists" end
+  end
+  if not exists then return false end
+  if type(opts) == "table" and opts.background and ahOpen() then return nil, H.WAIT_AH end
+  local ok, err = pcall(deleteList, listName)
+  if not ok then return nil, tostring(err) end
+  return true
 end
