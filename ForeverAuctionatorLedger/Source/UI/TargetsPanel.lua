@@ -94,7 +94,8 @@ popup("AHLEDGER_TARGET_KEEP", {
     if not (n and data and data.itemID) then return done(data, nil, "type a number") end
     local db = A.DB.Get()
     local e = T.Items(db)[data.itemID]
-    T.SetKeep(db, data.itemID, n, { recipe = (A.CraftStock.Recipe(db, data.itemID, e and e.recipe)) })
+    -- a set row stays in its set, ended or not (Targets.SetKeep would move it out of an ended one)
+    T.SetKeep(db, data.itemID, n, { set = data.set, recipe = (A.CraftStock.Recipe(db, data.itemID, e and e.recipe)) })
     done(data, true)
   end,
 })
@@ -169,7 +170,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
       -- a sniper cap row has no target yet: an empty box, not one filled with the cap
       local cap = r.kind == "cap"
       StaticPopup_Show("AHLEDGER_TARGET_KEEP", r.itemName, cap and " (its own target; 0 leaves it on the stock cap)" or " (0 removes the target)",
-        { panel = p, itemID = r.itemID, keep = not cap and r.keep or nil })
+        { panel = p, itemID = r.itemID, keep = not cap and r.keep or nil, set = r.kind == "set" and r.set or nil })
     end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")

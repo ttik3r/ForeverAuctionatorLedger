@@ -42,7 +42,7 @@ local function defaults()
     mailExpiry = {},   -- [char] = { t, mails = {{ s, f, n, m, x }} } inbox mail with items or gold, see Recorder/MailExpiry
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
-    targets = { items = {}, sets = {} }, -- { cap, items = { [itemID] = { keep, set, recipe, extra, extraT, t } }, sets }, see Ledger/Targets
+    targets = { items = {}, sets = {} }, -- { cap, items = { [itemID] = { keep, set, recipe, extra, extraT, t } }, sets, migrated }, see Ledger/Targets
   }
 end
 
@@ -534,8 +534,8 @@ local LEGACY_MARKER = { day = "2026-12-09", label = "Raids open (Onyxia, Hyjal, 
 -- items with no row (a craft row keeps its keep) and are stamped now when builtin, else 0, so a merged old export
 -- never beats a row you have. settings.sniperStockCap of the active profile becomes the targets' cap. builtin
 -- also turns the built-in phase marker into a marker of the active settings and of every profile. A save whose
--- targets already hold something (a newer build moved them, then an older one wrote version 4 back) only takes
--- the craft rows. The old keys are dropped from every profile, so it runs once.
+-- targets are marked migrated (a v5 build ran on it, then an older one wrote version 4 back) only takes the craft
+-- rows. The old keys are dropped from every profile, so it runs once.
 local RAID_WATCH_GROUP = "Raid prep"
 function DB.MigrateTargets(d, builtin)
   local s = type(d.settings) == "table" and d.settings or {}
@@ -547,7 +547,7 @@ function DB.MigrateTargets(d, builtin)
   d.targets = tg
   tg.items = type(tg.items) == "table" and tg.items or {}
   tg.sets = type(tg.sets) == "table" and tg.sets or {}
-  local moved = next(tg.items) ~= nil or next(tg.sets) ~= nil or tg.cap ~= nil
+  local moved = tg.migrated == true
   for id, e in pairs(type(d.craftStock) == "table" and d.craftStock or {}) do
     if type(e) == "table" and tg.items[id] == nil then tg.items[id] = e end
   end
@@ -629,6 +629,7 @@ local function migrate(db, from)
   end
   if from < 4 then db.settings.setupDone = true end -- v4: saves from before the setup page never see it
   if from < 5 then DB.MigrateTargets(db, true) end -- v5: once, by version (a step would run again after a merge)
+  db.targets.migrated = true -- a v5 build ran: an older build's version 4 write-back is not migrated again
   -- settings are small and their rules grow without a version bump, so they migrate on every login
   DB.MigrateSettings(db.settings)
   for _, s in pairs(type(db.profiles) == "table" and db.profiles or {}) do

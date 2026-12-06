@@ -1686,6 +1686,18 @@ do
     check(capAsk and capAsk.text2 and capAsk.text2:find("stock cap", 1, true), "the cap row's question should say 0 leaves it on the stock cap")
     accept("AHLEDGER_TARGET_KEEP", "0")
     check(T.Items(db)[free] == nil, "0 on a sniper cap row should create no target")
+    -- after the set's day: the cap row of an item in the ended set and Add in All targets make live targets
+    local gone = {}
+    for id, e in pairs(T.Items(db)) do if e.set == ended.id and #gone < 2 then gone[#gone + 1] = id end end
+    check(#gone == 2, "the Targets test needs two items in the ended set")
+    db.sniper[#db.sniper + 1] = { itemID = gone[1], mode = "pct", pct = 0.7 }; A.Data.Changed(); tp:Refresh(); tickSeconds(0.1)
+    click(rowWhere(function(d) return d.itemID == gone[1] and d.kind == "cap" end), "Targets cap row of an ended set's item")
+    accept("AHLEDGER_TARGET_KEEP", "5")
+    check(T.Keep(db, gone[1], time()) == 5 and T.SniperKeep(db, gone[1], time()) == 5, "a keep on an ended set's cap row should count (Keep and the Sniper's 5)")
+    click(tp.add, "Targets Add... (All targets)")
+    accept("AHLEDGER_TARGET_ADD", gone[2] .. " 6")
+    check(T.Keep(db, gone[2], time()) == 6 and T.Items(db)[gone[2]].set == nil, "Add in All targets on an ended set's item should make a live target")
+    table.remove(db.sniper)
     StaticPopup_Show = realShow
     checkNoErrors("targets popups")
     click(tp.back, "Targets back"); tickSeconds(0.2)
@@ -1714,6 +1726,11 @@ do
     local moved = T.Items(db)[id]
     check(moved and moved.keep == 1 and moved.set == nil, "Keep + on an ended set's item should make it a craft target of 1, got "
       .. tostring(moved and moved.keep) .. " in " .. tostring(moved and moved.set))
+    -- the product in a live set: stepping 1, 0, 1 puts it back in that set
+    T.SetKeep(db, id, 1, { set = live.id }); dp:CloseCraft()
+    click(rowWhere(function(d) return d.recipe ~= nil and d.itemID == id end), "crafts row (live set)"); tickSeconds(0.2)
+    click(cd.minus, "Keep - (live set)"); click(cd.plus, "Keep + (live set)"); tickSeconds(0.1)
+    check(T.Items(db)[id] and T.Items(db)[id].keep == 1 and T.Items(db)[id].set == live.id, "Keep 1, 0, 1 should leave the item in its live set")
     T.Items(db)[id] = saved
     table.remove(db.sniper)
     dp:CloseCraft(); A.Data.Changed(); tickSeconds(0.2); checkNoErrors("targets end")

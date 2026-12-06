@@ -2261,6 +2261,10 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     eq(#lines.made, everything and #SE.MADE or 0, "Cleared lists the made things only for Reset everything")
     eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
+    eq(has(lines.keep, "Records, price history, tags, the snipe list, Targets and the stock cap"), true, "Kept names the Targets and the stock cap")
+    for _, l in ipairs(lines.clear) do
+      eq(not l:lower():find("cap", 1, true) or l:find("not the stock cap", 1, true) ~= nil, true, "no Cleared line says the stock cap goes: " .. l)
+    end
   end
 
   -- the Danger block's resets keep the settings as they were (db.resetUndo); Restore puts them back and never touches

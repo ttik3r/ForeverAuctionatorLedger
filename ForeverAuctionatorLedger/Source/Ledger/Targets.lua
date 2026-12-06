@@ -149,17 +149,24 @@ end
 
 -- Set the keep of an item (keep >= 1) or clear it (nil, 0, false). opts: { set = setID (move the row into that set)
 -- | false (out of its set), recipe = key to remember }. One row per item: a row keeps its set unless opts.set says
--- otherwise. Returns the row, or nil when it was cleared / nothing was stored.
+-- otherwise, but a row in an ended set is no target: without opts.set a keep moves it out of the set, and clearing
+-- leaves the set's row as it is. Returns the row, or nil when it was cleared / nothing was stored.
 function T.SetKeep(db, itemID, keep, opts)
   if type(itemID) ~= "number" then return nil end
   opts = opts or {}
   local list = T.Items(db)
   local n, e = count(keep), list[itemID]
   if not (n or e) then return nil end
+  local set, out = opts.set, false
+  if set == nil and e and e.set then
+    local s = T.Store(db).sets[e.set]
+    out = s ~= nil and T.Ended(s, time())
+  end
+  if out and not n then return nil end
   e = e or {}
   list[itemID] = e
   e.keep, e.t = n, time()
-  if opts.set ~= nil then e.set = opts.set or nil end
+  if out then e.set = nil elseif set ~= nil then e.set = set or nil end
   if opts.recipe ~= nil then e.recipe = opts.recipe end
   if not e.keep and not e.extra then list[itemID] = nil end
   changed()
@@ -307,11 +314,22 @@ local function signature(specs)
   return table.concat(parts, "\2")
 end
 
--- The craft stock list before AHL-177 goes once Auctionator says it is gone or deleted it (checked each session).
+-- The craft stock list before AHL-177 goes once Auctionator says it is gone or deleted it; an Auctionator that cannot
+-- delete lists gets it emptied instead, and when that fails too the player is told once. Either way it is tried once
+-- a session (a background push waits for the Auction House to close first).
 local function dropOldList(background)
-  local st = T.state
+  local st, H = T.state, A.History
   if st.oldGone then return end
-  if A.History.DeleteShoppingList(T.OLD_LIST, { background = background }) ~= nil then st.oldGone = true end
+  local ok, err = H.DeleteShoppingList(T.OLD_LIST, { background = background })
+  if err == H.WAIT_AH then return end
+  if ok == nil then
+    local n, why, stats = H.UpdateShoppingList(T.OLD_LIST, {}, { remove = true, background = background })
+    if why == H.WAIT_AH then return end
+    if not (n and stats.left == 0) then
+      A.Print("The old \"" .. T.OLD_LIST .. "\" shopping list could not be removed from Auctionator; delete it on its Shopping tab.")
+    end
+  end
+  st.oldGone = true
 end
 
 -- Bring "Ledger Targets" up to date in place: what is short gets its count, the rest is removed. Skipped when
