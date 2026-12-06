@@ -920,36 +920,18 @@ function UI.CreateStatsPage(parent, ctx)
 
   -- ## Tags: totals per tag ---------------------------------------------------------------
   local tgs = section("tags")
-  local TROW = 26
-  local function tcol(text, right, w, justify)
-    local l = S.Label(tgs, text, C.muted)
-    l:SetJustifyH(justify or "RIGHT")
-    l:SetPoint("TOPRIGHT", tgs, "TOPRIGHT", -right, -2)
-    l:SetWidth(w)
-  end
-  S.Label(tgs, "Tag", C.muted):SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -2)
-  tcol("Sale rate", 0, 60)
-  tcol("Profit", 64, 96)
-  tcol("Net", 164, 96)
-  tcol("Gross sales", 264, 96)
-  tcol("Items", 364, 44)
-  local trow = {}
-  for i = 1, MAX_CHAR_ROWS do
-    local r = CreateFrame("Frame", nil, tgs)
-    r:SetHeight(TROW)
-    r:SetPoint("TOPLEFT", tgs, "TOPLEFT", 0, -(20 + (i - 1) * TROW))
-    r:SetPoint("TOPRIGHT", tgs, "TOPRIGHT", 0, -(20 + (i - 1) * TROW))
-    separator(r)
-    r.rate = S.Text(r, S.FONT_SMALL, "RIGHT"); r.rate:SetPoint("RIGHT", r, "RIGHT", -2, 0); r.rate:SetWidth(56)
-    r.profit = S.Text(r, S.FONT_SMALL, "RIGHT"); r.profit:SetPoint("RIGHT", r, "RIGHT", -64, 0); r.profit:SetWidth(96)
-    r.net = S.Text(r, S.FONT_SMALL, "RIGHT"); r.net:SetPoint("RIGHT", r, "RIGHT", -164, 0); r.net:SetWidth(96)
-    r.gross = S.Text(r, S.FONT_SMALL, "RIGHT"); r.gross:SetPoint("RIGHT", r, "RIGHT", -264, 0); r.gross:SetWidth(96)
-    r.items = S.Text(r, S.FONT_SMALL, "RIGHT", C.muted); r.items:SetPoint("RIGHT", r, "RIGHT", -364, 0); r.items:SetWidth(44)
-    r.name = S.Text(r, S.FONT_SMALL)
-    r.name:SetPoint("LEFT", r, "LEFT", 2, 0)
-    r.name:SetPoint("RIGHT", r.items, "LEFT", -8, 0)
-    trow[i] = r
-  end
+  local tagList = UI.CreateList(tgs, {
+    { key = "name", title = "Tag", weight = 1, nosort = true, text = function(r) return r.name end },
+    { key = "items", drop = 3, title = "Items", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.items) end },
+    { key = "gross", drop = 2, title = "Gross sales", width = 96, align = "RIGHT", nosort = true, text = function(r) return inn(r.gross) end },
+    { key = "net", title = "Net", width = 96, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
+    { key = "profit", title = "Profit", width = 96, align = "RIGHT", nosort = true,
+      text = function(r) return r.profitItems > 0 and S.Signed(r.profit) or dash() end },
+    { key = "rate", drop = 1, title = "Sale rate", width = 60, align = "RIGHT", nosort = true,
+      text = function(r) return r.saleRate and string.format("%.0f%%", r.saleRate * 100) or dash() end },
+  }, { sortKey = "none", rowH = 26, minFlex = 130, emptyText = "" })
+  tagList.frame:SetPoint("TOPLEFT", tgs, "TOPLEFT", 0, 0)
+  tagList.frame:SetPoint("TOPRIGHT", tgs, "TOPRIGHT", 0, 0)
   local tagNone = S.Text(tgs, S.FONT_DISABLE, "LEFT")
   tagNone:SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -26)
   tagNone:SetWidth(460)
@@ -961,24 +943,23 @@ function UI.CreateStatsPage(parent, ctx)
   tagNote:SetWidth(460)
   tagNote:SetWordWrap(true)
 
+  local function fitTags()
+    local n = math.min(#(page.tagRows or {}), MAX_CHAR_ROWS)
+    tagList.frame:SetHeight(tagList.headerH + math.max(1, n) * tagList.rowH + 6) -- the list's content sits 3 px inside top and bottom
+    tagNote:ClearAllPoints()
+    tagNote:SetPoint("TOPLEFT", tagList.frame, "BOTTOMLEFT", 2, -8)
+  end
+  S.OnRelayout(fitTags)
+
   function tgs.Refresh(st)
-    local n = math.min(#st.tags, MAX_CHAR_ROWS)
+    local rows = {}
+    for i = 1, math.min(#st.tags, MAX_CHAR_ROWS) do rows[i] = st.tags[i] end
+    page.tagRows = rows
     tagNone:SetShown(#st.tags == 0)
     tagLink:SetShown(#st.tags == 0)
-    for i, row in ipairs(trow) do
-      local d = st.tags[i]
-      row:SetShown(i <= n)
-      if d then
-        row.name:SetText(d.name)
-        row.items:SetText(tostring(d.items))
-        row.gross:SetText(inn(d.gross))
-        row.net:SetText(S.Signed(d.net))
-        row.profit:SetText(d.profitItems > 0 and S.Signed(d.profit) or dash())
-        row.rate:SetText(d.saleRate and string.format("%.0f%%", d.saleRate * 100) or dash())
-      end
-    end
-    tagNote:ClearAllPoints()
-    tagNote:SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -(20 + n * TROW + 8))
+    tagList.frame:SetShown(#st.tags > 0)
+    tagList:SetRows(rows)
+    fitTags()
     tagNote:SetText(#st.tags > 0 and "Profit counts the items of the tag whose cost is known." or "")
   end
 

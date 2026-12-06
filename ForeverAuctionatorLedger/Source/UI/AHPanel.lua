@@ -472,6 +472,8 @@ local function render(f)
       r.ago:SetText(e.agoText or U.Ago(now - (e.t or now)))
       r.icon:Set(e.itemID or e.link, name)
       r.name:SetText(S.ItemName(name, e.itemID, e.link))
+      -- the amount first: the second line ends where it begins
+      r.amount:SetText(e.amountText or (e.amount and money(e.amount) or (GREY .. "-|r")))
       local qty = (e.qty or 1) > 1 and (GREY .. " x" .. e.qty .. "|r") or ""
       r.kind:SetText(e.kindText or ((k and (k[2] .. k[1] .. "|r") or tostring(e.kind or "")) .. qty))
       -- shorter forms of a long second line, the first that fits the row's room
@@ -479,7 +481,6 @@ local function render(f)
         if r.kind:GetUnboundedStringWidth() <= (r.kind:GetWidth() or 0) then break end
         r.kind:SetText(t)
       end
-      r.amount:SetText(e.amountText or (e.amount and money(e.amount) or (GREY .. "-|r")))
     end
   end
   f.empty:SetText(tool and tool.empty or tab == "undercut" and "No open auctions recorded" or "No activity recorded yet")

@@ -109,9 +109,9 @@ function UI.BuildCounterparties(page, ctx, section, H)
     local list = UI.CreateList(box, {
       { key = "name", title = "Name", weight = 1, nosort = true, text = function(r) return r.name end },
       { key = "count", title = "Count", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.count) end },
-      { key = "units", title = "Units", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.units) end },
+      { key = "units", drop = 1, title = "Units", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.units) end },
       { key = "gold", title = goldTitle, width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.gold) end },
-      { key = "share", title = "Share", width = 46, align = "RIGHT", nosort = true, text = function(r) return pctText(r.share) end },
+      { key = "share", drop = 2, title = "Share", width = 46, align = "RIGHT", nosort = true, text = function(r) return pctText(r.share) end },
     }, { sortKey = "none", rowH = 26, emptyText = "No named counterparties in this range" })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)

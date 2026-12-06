@@ -1,7 +1,6 @@
 -- Geometry assertions against the playground renderer. Findings describe widget paths, not player data.
 local Scan = {}
 local TOL = 1 -- one pixel of rounding is harmless
-local SLACK = 1.05 -- the headless text width is an estimate (half the font size per character); smaller overruns are not reported
 
 local function under(f, root)
   while f do
@@ -154,7 +153,7 @@ function Scan.findings(PG, roots, names, private)
     local count = lineCount[o]
     if not count then
       local _, _, width = o:GetRect()
-      count = #PG.textLayout(o, width * SLACK).lines
+      count = #PG.textLayout(o, width).lines
       lineCount[o] = count
     end
     return n <= count
@@ -184,7 +183,7 @@ function Scan.findings(PG, roots, names, private)
         local y = fsY
         -- Font size estimates the ink height, not the line advance (which includes leading).
         local h = p.k == "t" and p.sz or p.h
-        local w = p.k == "t" and PG.measure((p.s:gsub("%s+$", "")), p.sz) / SLACK or p.w
+        local w = p.k == "t" and PG.measure((p.s:gsub("%s+$", "")), p.sz) or p.w
         local r = bounds(p.x, y - h / 2, p.x + w, y + h / 2, p.clip)
         if r then
           local byLine = lines[o]
@@ -200,12 +199,11 @@ function Scan.findings(PG, roots, names, private)
             checked[o] = true
             local _, _, width, height = o:GetRect()
             -- Scroll clips are already applied to the ink; only the FontString's own bounds can truncate it.
-            -- The headless font estimate is only good to a few percent, so text that fits within SLACK passes.
-            local box = width * SLACK
+            local box = width
             local lay = PG.textLayout(o, box)
             local cut = lay.cut or lay.w > box + TOL or lay.h > height + TOL
             if cut and not tooltipName(o, names or {}) then
-              add("truncated", o, nil, string.format("  [needs %.0f, box %.0f]", PG.textLayout(o).w, width))
+              add("truncated", o, nil, string.format("  [needs %.0f, box %.0f, %d lines of height %.0f in %.0f]", PG.textLayout(o).w, width, #lay.lines, lay.h, height))
             end
           end
         end

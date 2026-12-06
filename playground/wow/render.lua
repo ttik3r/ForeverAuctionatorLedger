@@ -2,7 +2,29 @@
 local PG = PG
 local rect = PG.rect
 
--- ## text measuring (the page installs __measure; headless uses an estimate)
+-- ## text measuring (the page installs __measure; headless uses the table below)
+-- Advance widths, in thousandths of an em, of ASCII 32..126 in the playground's font (Palatino, the first of
+-- app.js's FONT stack the browser has), measured once with canvas measureText at 1000px. The headless layout
+-- then agrees with the browser to a few percent (kerning is the difference). Anything else counts as one
+-- 500-unit glyph, except the few listed in WIDE.
+local GLYPHS = {
+  250, 278, 371, 606, 500, 840, 778, 208, 333, 333, 389, 606, 250, 333, 250, 606, 500, 500, 500,
+  500, 500, 500, 500, 500, 500, 500, 250, 250, 606, 606, 606, 444, 747, 778, 611, 709, 774, 611,
+  556, 763, 832, 337, 333, 726, 611, 946, 831, 786, 604, 786, 668, 525, 613, 778, 722, 1000, 667,
+  667, 667, 333, 606, 333, 606, 500, 333, 500, 553, 444, 611, 479, 333, 556, 582, 291, 234, 556,
+  291, 883, 582, 546, 601, 560, 395, 424, 326, 603, 565, 834, 516, 556, 500, 333, 606, 333, 606,
+}
+local WIDE = { ["·"] = 250, ["–"] = 500, ["—"] = 1000, ["…"] = 1000, ["×"] = 606, ["▲"] = 990, ["▼"] = 990, ["●"] = 604,
+  ["›"] = 331, ["’"] = 278, ["≥"] = 549, ["≤"] = 549, ["→"] = 1000 }
+local function estimate(s, size)
+  local units = 0
+  for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    local b = #ch == 1 and ch:byte()
+    units = units + (b and GLYPHS[b - 31] or WIDE[ch] or 500)
+  end
+  return units * size / 1000
+end
+
 local mcache, mcount = {}, 0
 function PG.measure(s, size)
   if s == "" then return 0 end
@@ -11,7 +33,7 @@ function PG.measure(s, size)
   if w then return w end
   local f = rawget(_G, "__measure")
   if f then w = f(s, size)
-  else w = #s:gsub("[\128-\191]", "") * size * 0.5 end
+  else w = estimate(s, size) end
   mcount = mcount + 1
   if mcount > 6000 then mcache, mcount = {}, 0 end
   mcache[key] = w
