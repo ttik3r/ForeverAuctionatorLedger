@@ -988,7 +988,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       { key = "buy", title = "Buy", width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.buy) end },
       { key = "profit", title = "Profit", width = 70, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.profit) end },
       { key = "roi", title = "ROI", width = 50, align = "RIGHT", nosort = true, text = function(r) return string.format("%+.0f%%", r.roi * 100) end },
-      { key = "conf", title = "Data", width = 52, align = "RIGHT", nosort = true, text = function(r) return r.confidence end },
+      { key = "conf", drop = 1, title = "Data", width = 52, align = "RIGHT", nosort = true, text = function(r) return r.confidence end },
     }, { sortKey = "none", rowH = 28, onItemOpen = open, onClick = open,
       emptyText = "No items with a profit" })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
