@@ -16,6 +16,8 @@ local PAD = 8
 function UI.CreateItemPeek(win)
   local peek = {}
   local f = S.Panel(win, { role = "side" })
+  -- its own page backdrop: docked outside the window nothing is under it, and a theme's panel may be see-through
+  S.Backdrop(f)
   -- above the page it may cover (and the resize grip); set before the children so they stack on it
   f:SetFrameLevel(win:GetFrameLevel() + 100)
   f:SetWidth(WIDTH)
