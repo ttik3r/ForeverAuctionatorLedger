@@ -3,7 +3,7 @@
 -- exits 0. Boots the playground with Auctionator, opens the Auction House and drives both add-ons through the mock's
 -- hit-test/click path: Auctionator's tabs, the ledger's AH panel tabs, a panel row searching Auctionator's Shopping tab,
 -- a background Crafts list push leaving that search alone until the AH closes, shopping lists written through
--- Auctionator's API, a Selling tab bag click reaching the post hint, and a price scan.
+-- Auctionator's API, the old "AHLedger Crafts" list deleted, a Selling tab bag click reaching the post hint, and a price scan.
 -- Fails (exit 1) on any Lua error, ledger error message or failed check.
 -- Then, when saves exist ($FAL_SAVES, else playground/data/real), boots once more on them (in a child run, --real) and
 -- reports only counts: it never prints anything taken from the saves.
@@ -196,27 +196,31 @@ if panel then
   end
 end
 
--- ## a background Crafts list push (a data change, 2 s later) while the AH is open leaves that search alone:
+-- ## a background Targets list push (a data change, 2 s later) while the AH is open leaves that search alone:
 -- a new list would make Auctionator open and search it, so the push waits for the AH to close (checked at the end)
-local CS, H = A.CraftStock, A.History
+local T, H = A.Targets, A.History
 local craftsWaits = false
 local function listNamed(n)
   for _, l in ipairs(AUCTIONATOR_SHOPPING_LISTS or {}) do if l.name == n then return l end end
 end
 if searched then
   -- (Auctionator's API has no list delete: its list manager drops it, as its Delete button does)
-  if listNamed(CS.LIST_NAME) then Auctionator.Shopping.ListManager:Delete(CS.LIST_NAME) end
-  if not A.Modules.On("crafts") or #CS.Compute(A.DB.Get(), time()).reagents == 0 then
-    say("  note: Crafts push check skipped: Crafts off or no craft reagents to buy")
+  if listNamed(T.LIST_NAME) then Auctionator.Shopping.ListManager:Delete(T.LIST_NAME) end
+  -- the push writes only items whose names the client has; the playground has no item data for items the save does
+  -- not name (a real save's raid rows, say), and in game their loading pushes again (Targets' waitName)
+  local named = 0
+  for _, g in ipairs(T.Compute(A.DB.Get(), time()).buy) do if A.Market.NameOf(g.itemID) then named = named + 1 end end
+  if not A.Modules.AnyOn("crafts", "sniper") or named == 0 then
+    say("  note: Targets push check skipped: Crafts and Sniper off or nothing short with a known name")
   else
     local lc, shown = shop.ListsContainer, shop.ListsContainer:GetExpandedList() -- the row search's temporary list
-    CS.state.lastSig = nil
-    A.Data.Changed(); tickSeconds(CS.DEBOUNCE + 1)
-    checkNoErrors("background Crafts push")
-    check(not listNamed(CS.LIST_NAME), "background Crafts push created its list while the AH was open")
-    check(CS.state.last and CS.state.last.err == H.WAIT_AH, "background Crafts push did not wait for the AH to close")
-    check(lc:GetExpandedList() == shown, "background Crafts push opened another list on the Shopping tab")
-    check(resultsHave(searched), "background Crafts push replaced the Shopping search")
+    T.state.lastSig = nil
+    A.Data.Changed(); tickSeconds(T.DEBOUNCE + 1)
+    checkNoErrors("background Targets push")
+    check(not listNamed(T.LIST_NAME), "background Targets push created its list while the AH was open")
+    check(T.state.last and T.state.last.err == H.WAIT_AH, "background Targets push did not wait for the AH to close")
+    check(lc:GetExpandedList() == shown, "background Targets push opened another list on the Shopping tab")
+    check(resultsHave(searched), "background Targets push replaced the Shopping search")
     craftsWaits = true
   end
 end
@@ -336,12 +340,27 @@ PG.data.fireScan(); tickSeconds(3)
 checkNoErrors("scan")
 check(A.Prices and A.Prices.state.passes > scanPasses, "Auctionator scan did not run the ledger's price recorder")
 
--- ## the Crafts push that waited lands once the AH closes
+-- ## the Targets push that waited lands once the AH closes
 if craftsWaits then
-  PG.setMode("standalone"); tickSeconds(CS.DEBOUNCE + 1)
-  checkNoErrors("Crafts push after the AH closed")
-  local l = listNamed(CS.LIST_NAME)
-  check(l and #l.items >= 1, "Crafts push did not land after the AH closed")
+  PG.setMode("standalone"); tickSeconds(T.DEBOUNCE + 1)
+  checkNoErrors("Targets push after the AH closed")
+  local l = listNamed(T.LIST_NAME)
+  check(l and #l.items >= 1, "Targets push did not land after the AH closed")
+end
+
+-- ## the old "AHLedger Crafts" list is deleted through Auctionator's list manager (its API has no list delete), once
+do
+  local ok = pcall(Auctionator.API.v1.CreateShoppingList, "ForeverAuctionatorLedger", T.OLD_LIST, { '"Linen Cloth"' })
+  if check(ok and listNamed(T.OLD_LIST), "could not make the old list to test its removal") then
+    T.state.oldGone, T.state.lastSig = nil, nil
+    local said, oldPrint = {}, A.Print
+    A.Print = function(...) said[#said + 1] = table.concat({ ... }, " "); return oldPrint(...) end
+    T.Refresh(true)
+    A.Print = oldPrint
+    checkNoErrors("old list removal")
+    check(not listNamed(T.OLD_LIST), "the old " .. T.OLD_LIST .. " list was not deleted")
+    check(T.state.oldGone == true and #said == 0, "removing the old list was not quiet and final")
+  end
 end
 
 -- ## Lua 5.4: the browser runs wasmoon (Lua 5.4); a 5.1 run reruns this file under a 5.4 interpreter ($LUA54, lua5.4,

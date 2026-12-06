@@ -841,73 +841,12 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   }, { sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = "No crafts in this range" })
   cfList.frame:SetPoint("TOPLEFT", cf, "TOPLEFT", 0, -92)
   cf.list = cfList
-
-  -- Craft stocks (AHL-66, Ledger/CraftStock.lua): targets, stock, missing, profit per craft, on the list or why not.
-  -- Not range bound: stock is what you hold now.
-  local stBox = CreateFrame("Frame", nil, cf)
-  stBox:SetPoint("BOTTOMLEFT", cf, "BOTTOMLEFT", 0, 40)
-  stBox:SetPoint("BOTTOMRIGHT", cf, "BOTTOMRIGHT", 0, 40)
-  H.subheading(stBox, "Craft stocks", 0, 0)
-  local stPush = S.Button(stBox, "Update list", 90, nil, function() A.CraftStock.SlashList("") end)
-  stPush:SetPoint("TOPRIGHT", stBox, "TOPRIGHT", 0, 2)
-  local stInfo = S.Text(stBox, S.FONT_SMALL, "LEFT", C.dim)
-  stInfo:SetPoint("LEFT", stBox, "TOPLEFT", 100, -8)
-  stInfo:SetPoint("RIGHT", stPush, "LEFT", -8, 0)
-  if stInfo.SetWordWrap then stInfo:SetWordWrap(false) end
-  local function stockData()
-    local c = page.cache
-    if c.CraftStock == nil then c.CraftStock = A.CraftStock.Compute(A.DB.Get(), time()) end
-    return c.CraftStock
-  end
-  local stList = UI.CreateList(stBox, {
-    { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
-    { key = "keep", title = "Keep", width = 48, align = "RIGHT", nosort = true, text = function(r) return r.keep and tostring(r.keep) or "-" end },
-    { key = "stock", title = "Stock", width = 52, align = "RIGHT", nosort = true, text = function(r) return tostring(r.stock) end },
-    { key = "missing", title = "Missing", width = 56, align = "RIGHT", nosort = true, text = function(r) return tostring(r.missing) end },
-    { key = "profit", title = "Per craft", width = 80, align = "RIGHT", nosort = true,
-      text = function(r) return r.profit and S.Signed(r.profit) or "-" end },
-    { key = "status", title = "On list", width = 150, nosort = true, text = function(r) return r.status end },
-  }, { sortKey = "none", rowH = 24, onItemOpen = cfOpen, onClick = cfOpen,
-    emptyText = "No targets: use /ahl keep <item> <n>",
-    onTooltip = function(r, t)
-      t:AddLine(" ")
-      t:AddDoubleLine("Stock", r.held .. " held, " .. r.listed .. " on the AH", 0.75, 0.75, 0.75, 1, 1, 1)
-      if r.crafts > 0 then t:AddDoubleLine("Crafts to refill", tostring(r.crafts), 0.75, 0.75, 0.75, 1, 1, 1) end
-      if r.extra > 0 then t:AddDoubleLine("Extra crafts asked for", tostring(r.extra), 0.75, 0.75, 0.75, 1, 1, 1) end
-      local how = r.source == "realised" and "realised from your sales"
-        or r.source == "sales" and "from your sales, older crafts' reagents at today's prices (estimated)"
-        or "market after the cut - reagents"
-      t:AddDoubleLine("Profit per craft", r.profit and how or "unknown", 0.75, 0.75, 0.75, 1, 1, 1)
-    end })
-  stList.frame:SetPoint("TOPLEFT", stBox, "TOPLEFT", 0, -24)
-  stList.frame:SetPoint("TOPRIGHT", stBox, "TOPRIGHT", 0, -24)
-  cf.stockList = stList
-  local function cfPlace()
-    local h = stList.headerH + 4 * stList.rowH + 6 -- four whole rows at the theme's heights (Skin.RowH), the rest scrolls
-    stList.frame:SetHeight(h)
-    stBox:SetHeight(h + 24)
-    cfList.frame:SetPoint("BOTTOMRIGHT", stBox, "TOPRIGHT", 0, 10)
-  end
-  cfPlace()
-  S.OnRelayout(cfPlace)
   local cfNote = note(cf, 640)
   cfNote:SetPoint("BOTTOMLEFT", cf, "BOTTOMLEFT", 2, 0)
   cfNote:SetText("Sold = units of the item sold after its first craft; held = bags, bank, mail and open auctions of every character. Profit = sales minus the AH cut minus what the reagents cost when you crafted (sold units beyond what you crafted are not counted); ~ marks an estimate: crafts recorded before costs were kept take their reagents at today's prices. Per hour = profit over the time spent crafting: crafts less than 10 minutes apart form one session of last craft - first craft + 1 minute.")
-  local function stockRefresh()
-    local d = stockData()
-    local rows, onList = {}, 0
-    for i, r in ipairs(d.rows) do
-      local status = A.CraftStock.Status(r)
-      if r.onList then onList = onList + 1 end
-      rows[i] = { itemName = r.name, itemID = r.itemID, keep = r.keep, stock = r.stock, held = r.held, listed = r.listed,
-        missing = r.missing, crafts = r.crafts, extra = r.extra, profit = r.profit, source = r.source, status = status }
-    end
-    stList:SetRows(rows)
-    stInfo:SetText(#rows > 0 and (plural(onList, "item", "items") .. " on \"" .. A.CraftStock.LIST_NAME .. "\", "
-      .. plural(#d.reagents, "reagent", "reagents") .. " to buy") or "")
-  end
+  cfList.frame:SetPoint("RIGHT", cf, "RIGHT", 0, 0)
+  cfList.frame:SetPoint("BOTTOM", cfNote, "TOP", 0, 10)
   function cf.Refresh()
-    stockRefresh()
     local d = craftData()
     if #d.items == 0 then
       cfSummary:SetText(tint("No crafts in this range. Crafts are recorded while a profession window is open.", "dim"))

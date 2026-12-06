@@ -83,7 +83,7 @@ SE.WHERE = {
   sniperMaxAgeDays = { "goblinomics", "sniper" }, sniperShowRisky = { "goblinomics", "sniper" },
   sniperWheel = { "goblinomics", "sniper" },
   sniperMinVolume = { "goblinomics", "picks" }, sniperMinProfit = { "goblinomics", "picks" },
-  sniperStockCap = { "goblinomics", "picks" }, sniperScanTop = { "goblinomics", "picks" },
+  sniperScanTop = { "goblinomics", "picks" },
   craftBatch = { "goblinomics", "crafts" }, craftMinProfit = { "goblinomics", "crafts" },
   planReserve = { "goblinomics", "plan" },
   vendorMargin = { "goblinomics", "vendor" }, vendorGear = { "goblinomics", "vendor" },
@@ -118,7 +118,8 @@ SE.NO_CONTROL = {
   windowSize = "window size (Look > Reset window)",
   minimap = "minimap button position (drag it)",
   phaseMarkers = "Stats > Phases: the Add marker and Remove marker buttons (not a Settings control)",
-  raidTargets = "Stats > Phases: the Set target button (not a Settings control)",
+  raidTargets = "pre-v5 key: raid prep counts, moved into db.targets by DB.MigrateTargets and dropped",
+  sniperStockCap = "pre-v5 key: the Sniper's stock cap, moved into db.targets by DB.MigrateTargets and dropped",
   quietV1 = "one-time upgrade flag",
   setupDone = "the first-run setup page marks it",
   mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
@@ -225,13 +226,12 @@ end
 -- Things you made by hand, kept in settings, in the order the reset dialogs list them. "Reset settings" keeps them;
 -- "Reset everything I made" clears them too. A new store in settings is one more line here: the resets, both
 -- dialogs and the tests read this list. Ignored characters are here: a list you build character by character, and
--- clearing it changes every total, which a fresh look should not. Tags, the snipe list and craft stock targets live
+-- clearing it changes every total, which a fresh look should not. Tags, the snipe list and Targets with the stock cap (db.targets) live
 -- outside settings (shared by every profile), so neither reset touches them. setupDone goes with them: setup asks
 -- for the mode and what you made, so clearing those runs it again (gone: the line when it is cleared).
 SE.MADE = {
   { key = "watchGroups", label = "Watch groups and their items" },
   { key = "goldGoal", label = "Gold goal" },
-  { key = "raidTargets", label = "Raid targets" },
   { key = "phaseMarkers", label = "Phase markers" },
   { key = "ignoredChars", label = "Ignored characters" },
   { key = "goblinomics", label = "Goblinomics mode" },
@@ -241,7 +241,7 @@ SE.MADE = {
 -- What both resets keep that is not made of settings (SHARED_LINE: the settings that trim shared data, SE.SHARED),
 -- for the dialogs' Kept column.
 local SHARED_LINE = "Price history and archive limits"
-SE.RESET_ALWAYS = { "Profiles", SHARED_LINE, "Records, price history, tags, the snipe list and craft stock targets" }
+SE.RESET_ALWAYS = { "Profiles", SHARED_LINE, "Records, price history, tags, the snipe list, Targets and the stock cap" }
 
 -- The dialog line that names a cleared setting: a section's settings (SE.WHERE), a place on screen, or what a page
 -- remembers (SE.NO_CONTROL).
@@ -251,7 +251,7 @@ local RESET_WHAT = {
   modules = "Modules: all back on",
   tooltips = "Tooltips: lines, period, thresholds",
   chat = "Chat & alerts: mail warning, summary and routes, price checks, debug",
-  goblinomics = "Goblinomics: Sniper, Recommended, Crafts, Plan, Vendor, AH panel",
+  goblinomics = "Goblinomics: Sniper, Recommended (not the stock cap), Crafts, Plan, Vendor, AH panel",
   data = "Data & backups: price recording",
   integrations = "Integrations: Use Mastercraft data",
 }
