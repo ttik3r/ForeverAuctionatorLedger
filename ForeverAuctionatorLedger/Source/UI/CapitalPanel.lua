@@ -53,9 +53,9 @@ function UI.BuildCapital(page, ctx, section, H)
   H.subheading(byChar, "By character", 0, 0)
   local charList = UI.CreateList(byChar, {
     { key = "char", title = "Character", weight = 1, nosort = true, text = function(r) return r.char:match("^[^%-]+") or r.char end },
-    { key = "value", title = "After cut", width = 70, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.value) end },
-    { key = "cost", drop = 2, title = "Cost", width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.cost) end },
-    { key = "unrealised", title = "P/L", width = 64, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.unrealised) end },
+    { key = "value", title = "After cut", width = 70, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.value) end },
+    { key = "cost", drop = 2, title = "Cost", width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.cost) end },
+    { key = "unrealised", title = "P/L", width = 64, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.unrealised, U.CoinsUnit) end },
     { key = "turnDays", drop = 1, title = "Turn", width = 52, align = "RIGHT", nosort = true,
       text = function(r) return r.turnDays and (A.Capital.DaysText(r.turnDays):gsub(" days?$", " d")) or dim("-") end },
   }, { minFlex = 70, sortKey = "none", rowH = 20, emptyText = "No stock recorded",
@@ -76,7 +76,8 @@ function UI.BuildCapital(page, ctx, section, H)
   local itemHead = H.subheading(cs, "Items", 0, 0)
   local itemSum = S.Text(cs, S.FONT_SMALL, "LEFT", C.muted)
   itemSum:SetWordWrap(true)
-  local function money(v) return v and U.CoinsShort(v) or dim("-") end
+  local unit = U.CoinsUnit -- the narrow money cells; the tooltip has the exact amounts
+  local function money(v) return v and unit(v) or dim("-") end
   local itemList
   itemList = UI.CreateList(cs, {
     { key = "itemName", title = "Item", weight = 1, firstAsc = true, kind = "item" },
@@ -85,13 +86,13 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "latest", drop = 3, title = "Market", width = 60, align = "RIGHT", text = function(r) return money(r.latest) end },
     { key = "marketNet", drop = 2, title = "After cut", width = 60, align = "RIGHT", text = function(r) return money(r.marketNet) end },
     { key = "value", title = "Value", width = 66, align = "RIGHT",
-      text = function(r) return r.value and (r.counted and U.CoinsShort(r.value) or dim(U.CoinsShort(r.value))) or dim("-") end },
+      text = function(r) return r.value and (r.counted and unit(r.value) or dim(unit(r.value))) or dim("-") end },
     { key = "unrealised", title = "P/L", width = 62, align = "RIGHT",
-      text = function(r) return r.unrealised and S.Signed(r.unrealised) or dim("-") end },
+      text = function(r) return r.unrealised and S.Signed(r.unrealised, unit) or dim("-") end },
     { key = "days", title = "Days", width = 52, align = "RIGHT", firstAsc = true, text = daysText },
     { key = "breakEven", drop = 1, title = "Break-even", width = 64, align = "RIGHT", text = function(r) return money(r.breakEven) end },
     { key = "atRisk", title = "At risk", width = 62, align = "RIGHT",
-      text = function(r) return r.atRisk and S.Color(U.CoinsShort(r.atRisk), "red") or dim("-") end },
+      text = function(r) return r.atRisk and S.Color(unit(r.atRisk), "red") or dim("-") end },
   }, { minFlex = 150, sortKey = "value", sortAsc = false, rowH = 24,
     onSort = function(k, asc) if cs.rows then A.Capital.Sort(cs.rows, k, asc); itemList:SetRows(cs.rows) end end,
     onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
@@ -149,7 +150,9 @@ function UI.BuildCapital(page, ctx, section, H)
     itemList.frame:ClearAllPoints()
     itemList.frame:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, -listY)
     itemList.frame:SetPoint("TOPRIGHT", cs, "TOPRIGHT", 0, -listY)
-    local h = cs:GetHeight() or 0
+    -- the room is the scroll frame's height, not the section's: the section grows to what it holds (Stats
+    -- fitSection), and sizing the list from that would feed the growth back
+    local h = cs.scroll and cs.scroll:GetHeight() or 0
     fit(itemList, h > 0 and h - listY or 200)
   end
   place()

@@ -60,9 +60,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     return fs
   end
 
-  -- A label-above-value cell (a Button, so it can jump to a section).
-  local function newCell(parent, label, onClick)
+  -- A label-above-value cell (a Button, so it can jump to a section). short: the label when the row is tight.
+  local function newCell(parent, label, onClick, short)
     local b = CreateFrame("Button", nil, parent)
+    b.fullLabel, b.shortLabel = label, short
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints()
     S.SetColor(b.bg, C.text, 0.045)
@@ -91,19 +92,31 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   end
 
   -- Lay cells out in equal columns across `row`; a cell whose label or value is wider than its share gets the width
-  -- it needs, and the others give it up.
+  -- it needs, and the others give it up. When the row cannot give every cell that, the cells with a short label
+  -- take it.
   local function layoutCells(row, cells)
     local weights = {}
     for i = 1, #cells do weights[i] = 1 end
-    S.SplitH(row, cells, weights, GAP, function(i)
-      local c = cells[i]
+    local function need(c)
       return math.ceil(math.max(c.label:GetUnboundedStringWidth(), c.value:GetUnboundedStringWidth())) + 10
-    end)
+    end
+    S.SplitH(row, cells, weights, GAP, function(i) return need(cells[i]) end)
     local split = row.Relayout
+    local function pickLabels()
+      local sum = GAP * (#cells - 1)
+      for _, c in ipairs(cells) do
+        if c.shortLabel then c.label:SetText(c.fullLabel:upper()) end
+        sum = sum + need(c)
+      end
+      if sum <= (row:GetWidth() or 0) then return end
+      for _, c in ipairs(cells) do if c.shortLabel then c.label:SetText(c.shortLabel:upper()) end end
+    end
     local function fitSubs() for _, c in ipairs(cells) do if c.SetSub then c:SetSub(c._sub, c._short) end end end
-    row:SetScript("OnSizeChanged", function() split(); fitSubs() end)
-    S.OnTextSize(fitSubs)
-    fitSubs()
+    local function relayout() pickLabels(); split(); fitSubs() end
+    row:SetScript("OnSizeChanged", relayout)
+    row.Relayout = relayout
+    S.OnTextSize(relayout)
+    relayout()
   end
 
   -- ## Overview ---------------------------------------------------------------------------
@@ -129,7 +142,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   -- cell: { label, target section, fn(o) -> value, sub, short sub; tip(o) -> title, lines }
   local rowsDef = {
     { title = "Money", cells = {
-      { "Net", "money", function(o) return S.Signed(o.net), plural(o.activeDays, "active day", "active days") end },
+      { "Net", "money", function(o) return S.Signed(o.net), plural(o.activeDays, "active day", "active days"), plural(o.activeDays, "day", "days") end },
       { "All gold net", "money", function(o) return S.Signed(o.allNet), "all sources" end },
       { "Gross", "money", function(o) return inn(o.gross), o.cut > 0 and ("cut " .. U.CoinsShort(o.cut)) or nil end },
       { "Net / day", "money", function(o) return o.avgNetPerDay and S.Signed(o.avgNetPerDay) or dash(), nil end },
@@ -313,11 +326,11 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     tt.kpis[1].value:SetText(duration(d.avg))
     tt.kpis[2].value:SetText(duration(d.median))
     tt.kpis[3].value:SetText(d.coverage and tint(pctText(d.coverage), d.coverage >= 0.8 and "green" or "orange") or dash())
-    tt.kpis[3].sub:SetText(d.timed .. " of " .. d.sales .. " sales")
+    tt.kpis[3]:SetSub(d.timed .. " of " .. d.sales .. " sales")
     tt.kpis[4].value:SetText(d.avgRelists and string.format("%.2f", d.avgRelists) or dash())
-    tt.kpis[4].sub:SetText(d.relists .. " relists")
-    tt.kpis[1].sub:SetText("")
-    tt.kpis[2].sub:SetText("")
+    tt.kpis[4]:SetSub(d.relists .. " relists")
+    tt.kpis[1]:SetSub("")
+    tt.kpis[2]:SetSub("")
     ttRow.Relayout()
     local rows = {}
     for i, it in ipairs(d.items) do
@@ -629,7 +642,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   ch.kpis = {}
   local KPI = { { "value", "Net worth" }, { "gold", "Cash" }, { "items", "Items" } }
   for _, k in ipairs(CATS) do KPI[#KPI + 1] = { k, CAT_LABEL[k] } end
-  for i, d in ipairs(KPI) do ch.kpis[i] = newCell(chRow, d[2]); ch.kpis[i].key = d[1] end
+  local KPI_SHORT = { value = "Worth", mat = "Mats", cons = "Cons" }
+  for i, d in ipairs(KPI) do ch.kpis[i] = newCell(chRow, d[2], nil, KPI_SHORT[d[1]]); ch.kpis[i].key = d[1] end
   layoutCells(chRow, ch.kpis)
 
   local function worthMoney(v) return v == nil and tint("?", "dim") or money(v) end
@@ -683,11 +697,12 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     emptyText = "No auction house activity in this range" })
   chList.frame:SetPoint("TOPLEFT", ahHead, "BOTTOMLEFT", 0, -8)
   chList.frame:SetPoint("BOTTOMRIGHT", ch, "BOTTOMRIGHT", 0, 0)
+  ch.ahList = chList
 
   -- The net worth list shows every character, leaving the AH list room for at least three rows.
   local function fitWorth()
     local n = math.max(1, #(ch.worthRows or {}))
-    local h = ch:GetHeight() or 0
+    local h = ch.scroll and ch.scroll:GetHeight() or 0 -- the body's room: the section's own height follows its content
     if h > 0 then
       local room = h - (62 + 32) - 12 - 28 - (chList.headerH + 3 * chList.rowH + 6)
       n = math.max(1, math.min(n, math.floor((room - worthList.headerH - 6) / worthList.rowH)))
@@ -709,22 +724,28 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     end
     for _, cell in ipairs(ch.kpis) do
       local k, v = cell.key, acc[cell.key]
-      local value, sub
+      local value, sub, short -- short: the sub line for a narrow cell
       if #pc == 0 then
         value, sub = dash(), ""
       elseif k == "value" then
         value, sub = S.Color(U.CoinsShort(v), "gold"), plural(#pc, "char", "chars")
       elseif k == "gold" or k == "items" then
-        value, sub = money(v), acc.value > 0 and (pctText(v / acc.value) .. " share") or ""
+        value = money(v)
+        if acc.value > 0 then short = pctText(v / acc.value); sub = short .. " share" else sub = "" end
       elseif v == nil then
-        value, sub = tint("?", "dim"), "after each character's next login"
+        value, sub, short = tint("?", "dim"), "after each character's next login", "next login"
       else
         value = money(v)
-        sub = withParts < #pc and (withParts .. "/" .. #pc .. " chars")
-          or (acc.items > 0 and (pctText(v / acc.items) .. " of items") or "")
+        if withParts < #pc then
+          short = withParts .. "/" .. #pc; sub = short .. " chars"
+        elseif acc.items > 0 then
+          short = pctText(v / acc.items); sub = short .. " of items"
+        else
+          sub = ""
+        end
       end
       cell.value:SetText(value)
-      cell.sub:SetText(sub)
+      cell:SetSub(sub, short)
     end
     chRow.Relayout()
     local wrows = {}
@@ -854,8 +875,6 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   }, { sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = "No crafts in this range" })
   cfList.frame:SetPoint("TOPLEFT", cfHead, "BOTTOMLEFT", 0, -8)
   cf.list = cfList
-  local cfNote = note(cf, 640)
-  cfNote:SetPoint("BOTTOMLEFT", cf, "BOTTOMLEFT", 2, 0)
   cfNote:SetText("Sold = units of the item sold after its first craft; held = bags, bank, mail and open auctions of every character. Profit = sales minus the AH cut minus what the reagents cost when you crafted (sold units beyond what you crafted are not counted); ~ marks an estimate: crafts recorded before costs were kept take their reagents at today's prices. Per hour = profit over the time spent crafting: crafts less than 10 minutes apart form one session of last craft - first craft + 1 minute.")
   cfList.frame:SetPoint("RIGHT", cf, "RIGHT", 0, 0)
   cfList.frame:SetPoint("BOTTOM", cfNote, "TOP", 0, 10)
@@ -903,7 +922,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "cutPct", title = "Cut %", width = 56, align = "RIGHT", nosort = true, text = function(r) return pctText(r.cutPct, 1) or "" end },
     { key = "dep", title = "Deposits", width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.depositPaid) end },
     { key = "sold", title = "Sold", width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldCount) end },
-  }, { sortKey = "none", rowH = 24, emptyText = "No auction house sales or purchases in this range" })
+  }, { minFlex = 130, sortKey = "none", rowH = 24, emptyText = "No auction house sales or purchases in this range" })
   bwTable.frame:SetPoint("TOPLEFT", bw, "TOPLEFT", 0, -24)
   bwTable.frame:SetPoint("TOPRIGHT", bw, "TOPRIGHT", 0, -24)
   local function bwPlace() bwTable.frame:SetHeight(bwTable.headerH + 3 * bwTable.rowH + 6) end
@@ -926,8 +945,8 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     local function open(d) if d.itemID then UI.ShowItem(d.itemID) end end
     local list = UI.CreateList(box, {
       { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
-      { key = "buy", title = "Buy", width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.buy) end },
-      { key = "profit", title = "Profit", width = 70, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.profit) end },
+      { key = "buy", title = "Buy", width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.buy) end },
+      { key = "profit", title = "Profit", width = 70, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.profit, U.CoinsUnit) end },
       { key = "roi", title = "ROI", width = 50, align = "RIGHT", nosort = true, text = function(r) return string.format("%+.0f%%", r.roi * 100) end },
       { key = "conf", drop = 1, title = "Data", width = 52, align = "RIGHT", nosort = true, text = function(r) return r.confidence end },
     }, { sortKey = "none", rowH = 28, onItemOpen = open, onClick = open,

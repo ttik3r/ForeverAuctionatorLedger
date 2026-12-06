@@ -12,6 +12,6 @@ section: contributors
   size and window size cells, never drawn text. Item names that carry a Market
   gear suffix and characters shown without a realm count as names with a
   tooltip. The headless text width comes from a glyph table measured in the
-  browser playground's font (`playground/wow/render.lua`), so a cut label found
-  headless is cut in the browser too, with no slack. The taint test now fails
+  browser playground's font (`playground/wow/render.lua`), scaled by 1.08 to
+  cover Friz Quadrata, the font the game draws with. The taint test now fails
   without a luac (5.1, 5.4 or 5.5) instead of passing on nothing.

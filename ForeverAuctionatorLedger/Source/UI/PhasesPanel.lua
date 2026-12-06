@@ -68,7 +68,7 @@ function UI.BuildPhases(page, ctx, section, H)
   cmpNote:SetPoint("RIGHT", ph, "RIGHT", 0, 0)
   -- ## Before / after for the watched items
   local cbox = CreateFrame("Frame", nil, ph)
-  cbox:SetPoint("TOPLEFT", ph, "TOPLEFT", 0, -122)
+  cbox:SetPoint("TOPLEFT", cycle, "BOTTOMLEFT", 0, -10) -- under the marker list, however many markers it holds
   cbox:SetPoint("BOTTOMRIGHT", ph, "BOTTOMRIGHT", 0, 30)
   H.subheading(cbox, "Before and after (7 days each side)", 0, 0)
   local function pctCell(v) return v and string.format("%+.0f%%", v) or "" end

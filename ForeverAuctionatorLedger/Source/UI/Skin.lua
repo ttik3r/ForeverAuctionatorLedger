@@ -272,11 +272,11 @@ function S.Money(v, name)
   return name and S.Color(t, name) or t
 end
 
--- "+1g" green, "-1g" red, 0 muted.
-function S.Signed(v)
-  v = v or 0
-  if v > 0 then return S.Color("+" .. U.CoinsShort(v), "green") end
-  if v < 0 then return S.Color(U.CoinsShort(v), "red") end
+-- "+1g" green, "-1g" red, 0 muted. fmt: the money formatter (U.CoinsShort; U.CoinsUnit for a narrow cell).
+function S.Signed(v, fmt)
+  v, fmt = v or 0, fmt or U.CoinsShort
+  if v > 0 then return S.Color("+" .. fmt(v), "green") end
+  if v < 0 then return S.Color(fmt(v), "red") end
   return S.Color("0", "muted")
 end
 
@@ -1645,12 +1645,12 @@ function S.ScrollIndicator(host, scroll, content, dx)
   local thumb = host:CreateTexture(nil, "OVERLAY")
   thumb:SetWidth(3)
   S.SetColor(thumb, C.gold, 0.6)
-  local shown
+  local shownOff, shownRange, shownH -- what the thumb shows; sync again when one changes
   local function sync()
     local range = scroll:GetVerticalScrollRange() or 0
     local h = scroll:GetHeight() or 0
     local off = scroll:GetVerticalScroll() or 0
-    shown = { off, range, content:GetHeight() }
+    shownOff, shownRange, shownH = off, range, content:GetHeight()
     if range <= 0 or h <= 0 then thumb:Hide(); track:Hide(); return end
     track:Show(); thumb:Show()
     local ch = content:GetHeight() or h
@@ -1661,7 +1661,7 @@ function S.ScrollIndicator(host, scroll, content, dx)
   end
   host:SetScript("OnUpdate", function()
     local off, range, ch = scroll:GetVerticalScroll() or 0, scroll:GetVerticalScrollRange() or 0, content:GetHeight()
-    if not shown or shown[1] ~= off or shown[2] ~= range or shown[3] ~= ch then sync() end
+    if shownOff ~= off or shownRange ~= range or shownH ~= ch then sync() end
   end)
   return sync
 end

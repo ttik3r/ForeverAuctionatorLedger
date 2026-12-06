@@ -106,10 +106,11 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     return r
   end
 
-  -- Column widths scale with the text size; the Price from column goes when the room is short.
+  -- Column widths scale with the text size and hold their header; the Price from column goes when the room is short.
   local function widths(total)
     local k = math.max(1, fh("small") / 12)
     local w = { source = math.ceil(100 * k), held = math.ceil(46 * k), qty = math.ceil(36 * k), unit = math.ceil(84 * k), cost = math.ceil(90 * k) }
+    for key, cw in pairs(w) do w[key] = math.max(cw, math.ceil(d.cols[key]:GetUnboundedStringWidth()) + 10) end -- the header fits
     if total - (w.source + w.held + w.qty + w.unit + w.cost) < math.ceil(150 * k) then w.source = 0 end
     return w
   end

@@ -12,7 +12,10 @@ local MIN_FLEX = 110 -- least room for the flexible columns before the fixed one
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
 -- A right-aligned sortable header keeps room for the sort arrow.
-local function arrowRoom(col) return (col.align == "RIGHT" and not col.nosort) and 12 or 0 end
+-- Room for the sort arrow beside a right-aligned title: only the column the list is sorted by shows one.
+local function arrowRoom(list, col)
+  return (col.align == "RIGHT" and not col.nosort and col.key == list.sortKey) and 12 or 0
+end
 
 -- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar", "button", "edit".
 -- col: key, title, weight | width, align, kind, firstAsc, nosort, drop (a fixed column that may hide when the list is
@@ -164,11 +167,12 @@ local function chatBoxActive()
 end
 UI.ChatBoxActive = chatBoxActive
 
--- A fixed column remembers the widest value it has shown (list.fit, column width incl. padding) at the current text
--- size, so its value never truncates while there is room. True when that width grew.
+-- A fixed column notes the widest value the rows on screen show when SetRows fills them (list.fit, column width
+-- incl. padding), so its value does not truncate while there is room. Measured afresh on every SetRows (a text size
+-- change runs one), never while scrolling, so the widths follow the current rows and text size, not their history.
+-- A list filled while it had no room on screen (no row drawn) measures the rows it draws later instead. True when
+-- the width grew.
 local function noteWidth(list, i, col, fs)
-  local _, size = S.Fonts.base:GetFont()
-  if list.fitSize ~= size then list.fitSize, list.fit = size, {} end
   local tw = (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0
   if tw <= 0 then return false end
   local need = math.ceil(tw) + (col.align == "RIGHT" and PAD + 2 or PAD + PAD / 2) + 1
@@ -224,13 +228,13 @@ local function initRow(list, row, data)
   row.zebra:SetShown(data._i ~= nil and data._i % 2 == 0)
   row.sel:SetShown(list.opts.isSelected ~= nil and list.opts.isSelected(data) == true)
   relayout(list, row)
-  local grew = false
+  local measure, grew = list.filling or list.fitLate, false
+  if list.filling then list.drawn = true end
   for i, col in ipairs(list.columns) do
     local cell = row.cells[i]
     fillCell(cell, col, data)
-    if col.width and (col.kind or "text") == "text" then grew = noteWidth(list, i, col, cell.fs) or grew end
+    if measure and col.width and (col.kind or "text") == "text" then grew = noteWidth(list, i, col, cell.fs) or grew end
   end
-  -- a wider value than the column has room for: lay the columns out again (only when a width grows)
   if grew and not list.filling then list:Reflow() end
 end
 
@@ -238,6 +242,7 @@ local function updateArrows(list)
   for _, b in ipairs(list.headers) do
     local sorted = b.col.key == list.sortKey and not b.col.nosort
     b.arrow:SetShown(sorted)
+    b.fs:SetPoint("RIGHT", b, "RIGHT", -(PAD / 2) - arrowRoom(list, b.col), 0)
     local c = sorted and C.gold or C.muted
     b.fs:SetTextColor(c[1], c[2], c[3])
     b.arrow:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
@@ -252,7 +257,7 @@ end
 -- still wider than the column shows on one truncated line instead of running into its neighbours. Measured again
 -- only when the column width or the text size changes.
 local function fitHeader(list, b, w)
-  local room = w - PAD - arrowRoom(b.col)
+  local room = w - PAD - arrowRoom(list, b.col)
   local path, size, flags = S.Fonts.label:GetFont()
   local offset = math.max(0, S.textOffset or 0)
   local key = room .. ":" .. tostring(size) .. ":" .. offset
@@ -297,8 +302,10 @@ end
 -- words break after the hyphen, and the title on two lines (padding and the sort arrow included).
 local function headerNeed(list, b)
   local _, size = S.Fonts.label:GetFont()
-  if b._needSize ~= size then
-    local m, extra = list.measure, PAD + arrowRoom(b.col) + 1
+  local arrow = arrowRoom(list, b.col)
+  if b._needSize ~= size or b._needArrow ~= arrow then
+    b._needArrow = arrow
+    local m, extra = list.measure, PAD + arrow + 1
     m:SetFontObject(S.Fonts.label)
     local word, part = 0, 0
     for w in (b.col.title or ""):upper():gmatch("%S+") do
@@ -331,23 +338,36 @@ end
 
 -- Fixed columns get, in order of what fits next to MIN_FLEX px (opts.minFlex) for the flexible columns (the item
 -- name): their preferred width (the stock width grown with the text, the whole header words, the widest value
--- shown); something between that and their least width (header pieces, the widest value); the least width with the
--- columns that have col.drop hidden (highest first); the least width with the flexible columns down to half their
--- room; the least widths scaled down (text truncates).
+-- shown); something between that and their needed width (header pieces, the widest value; a bar or sparkline down
+-- to 70% of its width); above the normal text size, the needed width with the columns that have col.drop
+-- hidden (highest first, never the sorted column); the needed width with the flexible columns down to half their
+-- room; something between that and the least width (the header pieces: values truncate); the least widths scaled
+-- down.
+local function sumOn(list, t)
+  local n = 0
+  for i = 1, #list.columns do
+    if not list.off[i] and t[i] then n = n + t[i] end
+  end
+  return n
+end
+
 local function layoutColumns(list)
   local width = list.content:GetWidth()
   if not width or width <= 0 then return end
-  local sc = textScale()
-  local cols, pref, need = list.columns, {}, {}
+  local sc, grown = textScale(), (S.textOffset or 0) > 0
+  local cols, pref, need, least, wOf = list.columns, list.pref, list.need, list.least, list.wOf
   local flex = false
   for i, c in ipairs(cols) do
+    pref[i], need[i], least[i], wOf[i] = nil, nil, nil, nil
     list.off[i] = c.shown ~= nil and not c.shown()
     if not list.off[i] then
       if c.width then
         local word, part = headerNeed(list, list.headers[i])
         local base, fit = math.floor(c.width * sc + 0.5), list.fit[i]
         pref[i] = math.max(base, word, fit or 0)
-        need[i] = math.max(part, fit or base)
+        -- a bar or a sparkline draws in less room; a text value needs its width
+        least[i] = part
+        need[i] = math.max(part, fit or ((c.kind == "bar" or c.kind == "spark") and math.floor(base * 0.7) or base))
       else
         flex = true
       end
@@ -355,43 +375,47 @@ local function layoutColumns(list)
   end
   local minFlex = flex and math.floor((list.opts.minFlex or MIN_FLEX) * sc + 0.5) or 0
   local room = width - minFlex
-  local function sum(t)
-    local n = 0
-    for i in pairs(t) do if not list.off[i] then n = n + t[i] end end
-    return n
-  end
-  -- hide the droppable columns, highest col.drop first, while even the least widths do not fit
-  while sum(need) > room do
+  -- above the normal text size, hide the droppable columns (highest col.drop first, never the one the list is sorted
+  -- by) while even the least widths do not fit
+  while grown and sumOn(list, need) > room do
     local worst
     for i, c in ipairs(cols) do
-      if not list.off[i] and c.drop and (not worst or c.drop > cols[worst].drop) then worst = i end
+      if not list.off[i] and c.drop and c.key ~= list.sortKey and (not worst or c.drop > cols[worst].drop) then worst = i end
     end
     if not worst then break end
     list.off[worst] = true
   end
   -- then the flexible columns give up to half of their least room
-  if sum(need) > room then room = math.min(width - math.floor(minFlex / 2), sum(need)) end
-  local sp, sn = sum(pref), sum(need)
-  local wOf = {}
-  for i in pairs(pref) do
-    if sp <= room then wOf[i] = pref[i]
-    elseif sn <= room then wOf[i] = need[i] + math.floor((pref[i] - need[i]) * (room - sn) / math.max(1, sp - sn))
-    else wOf[i] = math.floor(need[i] * math.max(0, room) / sn) end
+  local sn = sumOn(list, need)
+  if sn > room then room = math.min(width - math.floor(minFlex / 2), sn) end
+  local sp, sl = sumOn(list, pref), sumOn(list, least)
+  for i = 1, #cols do
+    local p = pref[i]
+    if p and not list.off[i] then
+      if sp <= room then wOf[i] = p
+      elseif sn <= room then wOf[i] = need[i] + math.floor((p - need[i]) * (room - sn) / math.max(1, sp - sn))
+      elseif sl <= room then wOf[i] = least[i] + math.floor((need[i] - least[i]) * (room - sl) / math.max(1, sn - sl))
+      else wOf[i] = math.floor(least[i] * math.max(0, room) / sl) end
+    end
   end
   local weights = 0
   for i, c in ipairs(cols) do if not list.off[i] and not c.width then weights = weights + (c.weight or 1) end end
-  local fixed = 0
-  for i in pairs(wOf) do if not list.off[i] then fixed = fixed + wOf[i] end end
-  local free = math.max(0, width - fixed)
-  -- a flexible column keeps room for its header's widest word before the others share what is left
-  local floorOf = {}
-  for i, c in ipairs(cols) do
-    if not list.off[i] and not c.width then
-      local share = free * (c.weight or 1) / math.max(1, weights)
-      local word = headerNeed(list, list.headers[i])
-      if share < word then
-        floorOf[i] = word
-        free, weights = math.max(0, free - word), weights - (c.weight or 1)
+  local free = math.max(0, width - sumOn(list, wOf))
+  -- a flexible column keeps room for its header's widest word before the others share what is left; a floor taken
+  -- shrinks the others' shares, so look again until none is short
+  local floorOf = list.floorOf
+  for i = 1, #cols do floorOf[i] = nil end
+  local short = true
+  while short do
+    short = false
+    for i, c in ipairs(cols) do
+      if not list.off[i] and not c.width and not floorOf[i] then
+        local share = free * (c.weight or 1) / math.max(1, weights)
+        local word = headerNeed(list, list.headers[i])
+        if share < word then
+          floorOf[i] = word
+          free, weights, short = math.max(0, free - word), weights - (c.weight or 1), true
+        end
       end
     end
   end
@@ -430,6 +454,7 @@ end
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
   local list = { columns = columns, opts = opts, x = {}, w = {}, off = {}, fit = {}, headers = {}, baseH = opts.rowH or 28,
+    pref = {}, need = {}, least = {}, wOf = {}, floorOf = {}, -- layoutColumns' scratch, reused
     sortKey = opts.sortKey or "t", sortAsc = opts.sortAsc == true }
   list.rowH, list.headerH = S.RowH(list.baseH), S.Metric("headerH")
   local f = S.Panel(parent)
@@ -457,7 +482,6 @@ function UI.CreateList(parent, columns, opts)
     b.fs:SetMaxLines(2)
     b.fs:ClearAllPoints()
     b.fs:SetPoint("LEFT", b, "LEFT", PAD / 2, 0)
-    b.fs:SetPoint("RIGHT", b, "RIGHT", -(PAD / 2) - arrowRoom(col), 0)
     b.fs:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
     if not col.nosort then
       b:SetHighlightTexture(WHITE, "ADD")
@@ -479,7 +503,7 @@ function UI.CreateList(parent, columns, opts)
         list.sortAsc = col.firstAsc == true
       end
       updateArrows(list)
-      if opts.onSort then opts.onSort(list.sortKey, list.sortAsc) end
+      if opts.onSort then opts.onSort(list.sortKey, list.sortAsc) else layoutColumns(list) end
     end)
     list.headers[i] = b
   end
@@ -514,7 +538,7 @@ function UI.CreateList(parent, columns, opts)
   content:SetScript("OnSizeChanged", function() layoutColumns(list) end)
   updateArrows(list)
 
-  function list:SetSort(key, asc) self.sortKey, self.sortAsc = key, asc == true; updateArrows(self) end
+  function list:SetSort(key, asc) self.sortKey, self.sortAsc = key, asc == true; updateArrows(self); layoutColumns(self) end
   -- Repaint the selection highlight of the visible rows (opts.isSelected(row) -> bool).
   function list:RefreshSelection()
     self.scrollBox:ForEachFrame(function(row)
@@ -540,10 +564,11 @@ function UI.CreateList(parent, columns, opts)
     for i, r in ipairs(rows) do r._i = i end
     self.rows = rows
     self.empty:SetShown(#rows == 0)
-    self.filling = true -- the rows note their widths; one layout after
+    for i in pairs(self.fit) do self.fit[i] = nil end
+    self.filling, self.drawn = true, false -- the rows on screen note their widths; one layout after
     self.scrollBox:SetDataProvider(CreateDataProvider(rows),
       ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
-    self.filling = false
+    self.filling, self.fitLate = false, not self.drawn and #rows > 0
     layoutColumns(self)
   end
   -- Scroll the first row with pred(row) true into view; returns that row (nil: none).

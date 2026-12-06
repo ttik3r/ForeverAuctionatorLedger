@@ -488,8 +488,8 @@ function U.Colored(copper, color, showZero)
   return "|c" .. (U.COLORS[color] or U.COLORS.white) .. txt .. "|r"
 end
 
--- Compact money for chart axes and list rows, always one unit: "1,234g" (>= 100g), "12.5g" (>= 1g), "45s" (>= 1s,
--- copper dropped), else "12c". Rounded down like the gold steps. Negative values get a "-" prefix. Zero gives "0c".
+-- Compact money for chart axes and list rows: "1,234g" (>= 100g), "12.5g" (>= 1g),
+-- else silver and copper ("45s 12c"). Negative values get a "-" prefix. Zero gives "0c".
 function U.CoinsShort(copper)
   copper = math.floor(copper or 0)
   local neg = copper < 0
@@ -501,12 +501,20 @@ function U.CoinsShort(copper)
   elseif copper >= 10000 then
     local g = math.floor(copper / 1000) / 10
     out = (g == math.floor(g) and string.format("%d", g) or string.format("%.1f", g)) .. ICON:format("Gold")
-  elseif copper >= 100 then
-    out = math.floor(copper / 100) .. ICON:format("Silver")
   else
-    out = copper .. ICON:format("Copper")
+    out = U.Coins(copper, true)
   end
   return (neg and "-" or "") .. out
+end
+
+-- CoinsShort in one unit, for chart axes and narrow money cells: under 1g "45s" (copper dropped) or "12c". Rounded
+-- down like the gold steps. Never for a price the player acts on.
+function U.CoinsUnit(copper)
+  copper = math.floor(copper or 0)
+  local a = math.abs(copper)
+  if a >= 10000 then return U.CoinsShort(copper) end
+  local out = a >= 100 and (math.floor(a / 100) .. ICON:format("Silver")) or (a .. ICON:format("Copper"))
+  return (copper < 0 and "-" or "") .. out
 end
 
 -- CoinsShort for narrow columns: from 100,000g on, thousands and millions of gold ("123k", "1.2M", "12M").
