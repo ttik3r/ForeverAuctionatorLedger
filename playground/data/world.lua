@@ -588,7 +588,12 @@ function D.extend(db, c)
   local s = db.settings
   s.goldGoal = 2500 * 10000
   s.phaseMarkers = { { id = "u1", t = utcMidnight(2026, 11, 10), label = "Phase 2: Dire Maul and Zul'Gurub patch" },
-    { id = "u2", t = utcMidnight(2027, 1, 2), label = "Server restart week, flask prices spiked" } }
+    { id = "u2", t = utcMidnight(2027, 1, 2), label = "Server restart week, flask prices spiked" },
+    -- enough markers that the Phases list has to move down under them (the layout sweep, AHL-169)
+    { id = "u3", t = utcMidnight(2026, 11, 24), label = "Holiday event start" },
+    { id = "u4", t = utcMidnight(2026, 12, 8), label = "Guild started farming Blackrock" },
+    { id = "u5", t = utcMidnight(2026, 12, 15), label = "New raid tier gear prices" },
+    { id = "u6", t = utcMidnight(2026, 12, 22), label = "Arcanite transmute cooldown change" } }
   s.raidTargets = { [13446] = 40, [13452] = 20, [13444] = 30, [9206] = 20 }
   s.watchGroups = {
     { id = "ungrouped", name = "Ungrouped", items = { "2589", "14047", "13446", "12359" } },

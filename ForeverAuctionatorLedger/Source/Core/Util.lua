@@ -507,6 +507,16 @@ function U.CoinsShort(copper)
   return (neg and "-" or "") .. out
 end
 
+-- CoinsShort in one unit, for chart axes and narrow money cells: under 1g "45s" (copper dropped) or "12c". Rounded
+-- down like the gold steps. Never for a price the player acts on.
+function U.CoinsUnit(copper)
+  copper = math.floor(copper or 0)
+  local a = math.abs(copper)
+  if a >= 10000 then return U.CoinsShort(copper) end
+  local out = a >= 100 and (math.floor(a / 100) .. ICON:format("Silver")) or (a .. ICON:format("Copper"))
+  return (copper < 0 and "-" or "") .. out
+end
+
 -- CoinsShort for narrow columns: from 100,000g on, thousands and millions of gold ("123k", "1.2M", "12M").
 function U.CoinsCompact(copper)
   copper = math.floor(copper or 0)

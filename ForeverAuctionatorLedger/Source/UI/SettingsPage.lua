@@ -537,8 +537,8 @@ function Body:needs(mod, fill, tab)
   return blk
 end
 
--- A scrolling list of at most o.rows rows (no cap on the entries): o.rowH, o.make(row) builds the widgets of a
--- row once, o.fill(row, item) shows an item in it. list:Set(items) refills it. The row frames are kept and reused.
+-- A scrolling list of at most o.rows rows (no cap on the entries): o.rowH (a compact theme scales it, but never under
+-- o.minH: the tallest control of a row plus 2 px), o.make(row) builds the widgets of a row once, o.fill(row, item) shows an item in it. list:Set(items) refills it. The row frames are kept and reused.
 function Body:list(o)
   local view = CreateFrame("ScrollFrame", nil, self.f)
   view:EnableMouseWheel(true)
@@ -568,7 +568,7 @@ function Body:list(o)
     sync()
   end)
   function list:Layout()
-    local rh = S.RowH(o.rowH)
+    local rh = math.max(S.RowH(o.rowH), o.minH or 0)
     self.rh = rh
     for i, row in ipairs(self.rows) do
       row:SetHeight(rh)
@@ -709,7 +709,7 @@ local function buildSections(add, page)
       { label = "New copy of this profile...", w = 200, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "copy") end },
       { label = "Run setup again", w = 130, onClick = function() UI.OpenSetup() end },
     })
-    page.profileList = b:list({ rowH = 28, rows = 6,
+    page.profileList = b:list({ rowH = 28, minH = 24, rows = 6,
       make = function(row)
         row.name = S.Text(row, S.FONT, "LEFT")
         row.name:SetPoint("LEFT", row, "LEFT", 2, 0)
@@ -1016,7 +1016,7 @@ local function buildSections(add, page)
     b:head("Characters")
     b:note("Ticked characters are ignored in totals, lists and tooltips. Their records stay saved.")
     b:own("ignoredChars")
-    local chars = b:list({ rowH = 24, rows = 8,
+    local chars = b:list({ rowH = 24, minH = 22, rows = 8,
       make = function(row)
         row.cb = S.Check(row, "", function(self2)
           local on = not self2:GetChecked()
@@ -1042,7 +1042,7 @@ local function buildSections(add, page)
     b:head("Tags")
     b:note("Tag items from Stats > By item (right-click a row). Tags get their own totals on Stats. They never post or cancel anything.")
     b:action("New tag...", function() StaticPopup_Show("AHLEDGER_NEW_TAG") end, { w = 140 })
-    local tags = b:list({ rowH = 28, rows = 6,
+    local tags = b:list({ rowH = 28, minH = 24, rows = 6,
       make = function(row)
         row.name = S.Text(row, S.FONT, "LEFT")
         row.name:SetPoint("LEFT", row, "LEFT", 2, 0)
@@ -1073,7 +1073,7 @@ local function buildSections(add, page)
     b:note("Groups sort the items you watch on the Market page. Deleting a group moves its items to Ungrouped; they stay watched.")
     b:own("watchGroups")
     b:action("New group...", function() StaticPopup_Show("AHLEDGER_NEW_GROUP") end, { w = 140 })
-    local groups = b:list({ rowH = 28, rows = 6,
+    local groups = b:list({ rowH = 28, minH = 24, rows = 6,
       make = function(row)
         row.name = S.Text(row, S.FONT, "LEFT")
         row.name:SetPoint("LEFT", row, "LEFT", 2, 0)
@@ -1379,40 +1379,6 @@ end
 
 -- ## Page -----------------------------------------------------------------------
 
-local function scrollIndicator(host, scroll, content) -- thin skin scroll indicator, as on the Stats page
-  if not host.indicator then
-    local tr = host:CreateTexture(nil, "ARTWORK")
-    tr:SetPoint("TOPRIGHT", host, "TOPRIGHT", -3, -62)
-    tr:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -3, 8)
-    tr:SetWidth(3)
-    S.SetColor(tr, C.text, 0.07)
-    local th = host:CreateTexture(nil, "OVERLAY")
-    th:SetWidth(3)
-    S.SetColor(th, C.gold, 0.6)
-    host.indicator = { track = tr, thumb = th }
-  end
-  local track, thumb = host.indicator.track, host.indicator.thumb
-  local shown
-  local function sync()
-    local range = scroll:GetVerticalScrollRange() or 0
-    local h = scroll:GetHeight() or 0
-    local off = scroll:GetVerticalScroll() or 0
-    shown = { off, range, content:GetHeight() }
-    if range <= 0 or h <= 0 then thumb:Hide(); track:Hide(); return end
-    track:Show(); thumb:Show()
-    local ch = content:GetHeight() or h
-    local th = math.max(24, h * h / math.max(ch, h))
-    thumb:SetHeight(th)
-    thumb:ClearAllPoints()
-    thumb:SetPoint("TOPRIGHT", host, "TOPRIGHT", -3, -62 - (off / range) * (h - th))
-  end
-  host:SetScript("OnUpdate", function()
-    local off, range, ch = scroll:GetVerticalScroll() or 0, scroll:GetVerticalScrollRange() or 0, content:GetHeight()
-    if not shown or shown[1] ~= off or shown[2] ~= range or shown[3] ~= ch then sync() end
-  end)
-  return sync
-end
-
 UI.settingsPages = {}
 
 function UI.CreateSettingsPage(parent, ctx)
@@ -1507,7 +1473,7 @@ function UI.CreateSettingsPage(parent, ctx)
   content:SetSize(CONTENT_W, 400)
   scroll:SetScrollChild(content)
   page.content = content
-  local sync = scrollIndicator(right, scroll, content)
+  local sync = S.ScrollIndicator(right, scroll, content, PAD + 3)
 
   -- Every section is built once, hidden; Select shows one and lays it out.
   buildSections(function(key, builder)

@@ -1,7 +1,6 @@
 -- Geometry assertions against the playground renderer. Findings describe widget paths, not player data.
 local Scan = {}
 local TOL = 1 -- one pixel of rounding is harmless
-local SLACK = 1.05 -- the headless text width is an estimate (half the font size per character); smaller overruns are not reported
 
 local function under(f, root)
   while f do
@@ -93,7 +92,8 @@ end
 local function tooltipName(fs, names)
   local text = plain(fs._text):match("^%s*(.-)%s*$")
   local noQty = text:gsub("%s*\195\151%s*[%d,]+$", "")
-  if not (names[text] or names[noQty]) then return false end
+  local base = noQty:gsub(" %(ilvl %d+%)$", ""):gsub(" %(variant %d+%)$", "") -- Market.DisplayName's gear suffix
+  if not (names[text] or names[noQty] or names[base]) then return false end
   local f = fs._parent
   for _ = 1, 3 do
     if not f then break end
@@ -106,15 +106,24 @@ end
 local function namesFromData(PG)
   local names, seen = {}, {}
   for _, it in pairs(PG.data.byId or {}) do names[it.name] = true end
+  for _, it in pairs(PG.itemNames or {}) do names[it.name] = true end -- the items a real save names
   local function walk(data)
     if type(data) ~= "table" or seen[data] then return end
     seen[data] = true
     for k, v in pairs(data) do
-      if type(k) == "string" and k:find("%u") then names[k] = true end
-      if type(v) == "string" and v:find("%u") then names[plain(v)] = true else walk(v) end
+      if type(k) == "string" and k:find("%u") then names[k] = true; names[k:match("^[^-]+") or k] = true end
+      if type(v) == "string" and v:find("%u") then
+        names[plain(v)] = true
+        names[plain(v):match("^[^-]+") or plain(v)] = true -- a character shown without its realm
+      else walk(v) end
     end
   end
   walk(AHLEDGER_DB)
+  -- the recipes Mastercraft's saves add name their product (Crafting.Rows shows rec.n when no item info has it)
+  local A = rawget(_G, "AHLedger")
+  if A and A.Crafting and A.Crafting.AllRecipes and AHLEDGER_DB then
+    for _, rec in pairs(A.Crafting.AllRecipes(AHLEDGER_DB)) do if type(rec.n) == "string" then names[rec.n] = true end end
+  end
   return names
 end
 
@@ -149,7 +158,7 @@ function Scan.findings(PG, roots, names, private)
     local count = lineCount[o]
     if not count then
       local _, _, width = o:GetRect()
-      count = #PG.textLayout(o, width * SLACK).lines
+      count = #PG.textLayout(o, width).lines
       lineCount[o] = count
     end
     return n <= count
@@ -164,6 +173,8 @@ function Scan.findings(PG, roots, names, private)
         return s and plain(s):sub(1, 70) or ""
       end
       label = caption(first) .. (second and (" / " .. caption(second)) or "") .. (note or "")
+    else
+      label = note -- sizes only: no drawn text
     end
     out[#out + 1] = { kind, a, b, label = label }
   end
@@ -177,7 +188,7 @@ function Scan.findings(PG, roots, names, private)
         local y = fsY
         -- Font size estimates the ink height, not the line advance (which includes leading).
         local h = p.k == "t" and p.sz or p.h
-        local w = p.k == "t" and PG.measure((p.s:gsub("%s+$", "")), p.sz) / SLACK or p.w
+        local w = p.k == "t" and PG.measure((p.s:gsub("%s+$", "")), p.sz) or p.w
         local r = bounds(p.x, y - h / 2, p.x + w, y + h / 2, p.clip)
         if r then
           local byLine = lines[o]
@@ -193,12 +204,11 @@ function Scan.findings(PG, roots, names, private)
             checked[o] = true
             local _, _, width, height = o:GetRect()
             -- Scroll clips are already applied to the ink; only the FontString's own bounds can truncate it.
-            -- The headless font estimate is only good to a few percent, so text that fits within SLACK passes.
-            local box = width * SLACK
+            local box = width
             local lay = PG.textLayout(o, box)
             local cut = lay.cut or lay.w > box + TOL or lay.h > height + TOL
             if cut and not tooltipName(o, names or {}) then
-              add("truncated", o, nil, string.format("  [needs %.0f, box %.0f]", PG.textLayout(o).w, width))
+              add("truncated", o, nil, string.format("  [needs %.0f, box %.0f, %d lines of height %.0f in %.0f]", PG.textLayout(o).w, width, #lay.lines, lay.h, height))
             end
           end
         end
@@ -306,7 +316,12 @@ function Scan.collector(known, private)
       table.sort(parts)
       say(string.format("  %s: %d (%s)", page, #pages[page], table.concat(parts, ", ")))
       if listKeys then
-        for _, e in ipairs(pages[page]) do say(string.format("    %s %s%s", e[2], e[3], e[4] ~= "" and (" / " .. e[4]) or "")) end
+        for _, e in ipairs(pages[page]) do
+          local cells = {}
+          for cell in pairs(e.cells) do cells[#cells + 1] = cell end
+          table.sort(cells)
+          say(string.format("    %s %s%s%s  @ %s", e[2], e[3], e[4] ~= "" and (" / " .. e[4]) or "", e.label or "", table.concat(cells, " ")))
+        end
       end
     end
   end
@@ -314,7 +329,7 @@ function Scan.collector(known, private)
   -- Writes the findings as the allowlist file (tests/layout_known.lua); AHL-169 deletes entries as it fixes them.
   function c:write(path)
     local out = {
-      "-- Layout findings of the generated-data sweep that the UI still has (AHL-169 fixes them).",
+      "-- Layout findings of the generated-data sweep that are allowed (AHL-169 emptied this list: fix a finding, do not list it).",
       "-- A row is { kind, widget path, second widget path, cells, ticket }, grouped by page. Paths are the named",
       "-- ancestors down to the widget, so they hold no item or character names. A cell is skin/window size/text size.",
       "-- A finding that is not listed fails the run, and so does a listed cell that no longer shows it.",

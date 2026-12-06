@@ -151,9 +151,16 @@ function UI.CreateSniperPage(parent, ctx)
   function page:SetInfo(text, short)
     text = text or ""
     self.infoFull = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-    info:SetText(short or oneLine(text))
-    help:SetShown(text ~= "" and (short ~= nil or oneLine(text) ~= text or info:GetStringWidth() > (info:GetWidth() or 0)))
+    local line = short or oneLine(text)
+    info:SetText(line)
     self:ArrangeBar()
+    -- one line: the last sentences go until it fits (the (?) holds them all)
+    local cut = false
+    while info:GetUnboundedStringWidth() > (info:GetWidth() or 0) and line:find("%.%s+[^.]-%.$") do
+      line, cut = line:gsub("%s+[^.]-%.$", ""), true
+      info:SetText(line)
+    end
+    help:SetShown(text ~= "" and (cut or short ~= nil or oneLine(text) ~= text))
   end
   bar:SetScript("OnSizeChanged", function() page:ArrangeBar() end)
   S.OnRelayout(function() page:ArrangeBar() end)
@@ -522,6 +529,21 @@ function UI.CreateSniperPage(parent, ctx)
   scanMsg:SetPoint("TOPLEFT", scanBtn, "RIGHT", 14, -2)
   scanMsg:SetPoint("TOPRIGHT", riskyBtn, "LEFT", -12, -2)
   page.scanMsg = scanMsg
+  -- both lines are one line long: hovering the panel shows what does not fit
+  scan:EnableMouse(true)
+  scan:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    local lines = {}
+    for _, fs in ipairs({ scanSummary, scanMsg }) do
+      local t = fs:GetText()
+      if t and t ~= "" and fs:GetUnboundedStringWidth() > (fs:GetWidth() or 0) then lines[#lines + 1] = t end
+    end
+    if #lines == 0 then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    for _, t in ipairs(lines) do GameTooltip:AddLine(t, 1, 1, 1, true) end
+    GameTooltip:Show()
+  end)
+  scan:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
 
   -- Calibration: what happened to the Sniper deals you bought, per trust level of the hit. Shows whether
   -- the trust score works; hovering a level lists its top items.
@@ -637,7 +659,7 @@ function UI.CreateSniperPage(parent, ctx)
   local function buyLabel(h)
     local p = pendingFor(h)
     if not p then return "Buy" end
-    if p.status == "confirm" then return string.format("Confirm %d\195\151 @ %s", p.qty, U.CoinsShort(p.unitPrice)) end
+    if p.status == "confirm" then return string.format("Confirm %d\195\151 @ %s", p.qty, U.Coins(p.unitPrice, true)) end
     if p.status == "refused" then return "Price rose" end
     if p.status == "sent" then return "Sent..." end
     return p.kind == "item" and "Checking..." or "Getting price..."
@@ -879,7 +901,7 @@ function UI.CreateSniperPage(parent, ctx)
         .. (list2.picked > 0 and string.format(". Buy list: %d within budget, cost %s, expected profit %s.", list2.picked,
           U.CoinsShort(list2.spent), U.CoinsShort(math.floor(list2.expected))) or ""))
     else
-      scanSummary:SetText(string.format("Each click searches one item: My list first, then the top %d recommendations. Hits show below.",
+      scanSummary:SetText(string.format("Each click searches one item: My list first, then the top %d recommendations.",
         Picks.ScanTop(UI.Settings())))
     end
     local empty

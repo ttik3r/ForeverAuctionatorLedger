@@ -19,14 +19,6 @@ function UI.BuildCounterparties(page, ctx, section, H)
     return cache[name]
   end
 
-  local function noteText(parent, text)
-    local fs = S.Text(parent, S.FONT_DISABLE_SMALL, "LEFT")
-    fs:SetWidth(640)
-    fs:SetWordWrap(true)
-    fs:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 2, 0)
-    fs:SetText(text)
-  end
-
   local function bestDuration()
     local best
     for _, r in ipairs(data("ByDuration").durations) do
@@ -52,10 +44,13 @@ function UI.BuildCounterparties(page, ctx, section, H)
   }, { sortKey = "none", rowH = 24, emptyText = "No postings in this range" })
   dlist.frame:SetPoint("TOPLEFT", du, "TOPLEFT", 0, -24)
   dlist.frame:SetPoint("TOPRIGHT", du, "TOPRIGHT", 0, -24)
-  dlist.frame:SetHeight(24 * 5)
+  local function duPlace() dlist.frame:SetHeight(dlist.headerH + 4 * dlist.rowH + 6) end
+  duPlace()
+  S.OnRelayout(duPlace)
+  local duNote = H.textBlock(du, nil, "foot", 6)
   local ibox = CreateFrame("Frame", nil, du)
-  ibox:SetPoint("TOPLEFT", du, "TOPLEFT", 0, -158)
-  ibox:SetPoint("BOTTOMRIGHT", du, "BOTTOMRIGHT", 0, 34)
+  ibox:SetPoint("TOPLEFT", dlist.frame, "BOTTOMLEFT", 0, -14)
+  ibox:SetPoint("BOTTOMRIGHT", duNote, "TOPRIGHT", 0, 4)
   H.subheading(ibox, "Top items by units", 0, 0)
   local function itemCol(code, title)
     return { key = "d" .. code, title = title, width = 70, align = "RIGHT", nosort = true,
@@ -79,7 +74,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
     end })
   ilist.frame:SetPoint("TOPLEFT", ibox, "TOPLEFT", 0, -24)
   ilist.frame:SetPoint("BOTTOMRIGHT", ibox, "BOTTOMRIGHT", 0, 0)
-  noteText(du, "Units by the duration of the posting. Sell-through = sold / (sold + expired + lost); cancelled units are left out. Lost = never resolved. Item cells show the same rate. Sales without a matching posting are not counted per duration.")
+  duNote:SetText("Units by the duration of the posting. Sell-through = sold / (sold + expired + lost); cancelled units are left out. Lost = never resolved. Item cells show the same rate. Sales without a matching posting are not counted per duration.")
   function du.Refresh()
     cache = {}
     local d = data("ByDuration")
@@ -100,29 +95,30 @@ function UI.BuildCounterparties(page, ctx, section, H)
 
   -- ## Buyers and sellers
   local by = section("buyers")
+  local byNote = H.textBlock(by, nil, "foot", 6)
   local function partyList(titleText, rightSide, goldTitle)
     local box = CreateFrame("Frame", nil, by)
     if rightSide then
       box:SetPoint("TOPLEFT", by, "TOP", 6, 0)
-      box:SetPoint("BOTTOMRIGHT", by, "BOTTOMRIGHT", 0, 34)
+      box:SetPoint("BOTTOMRIGHT", byNote, "TOPRIGHT", 0, 4)
     else
       box:SetPoint("TOPLEFT", by, "TOPLEFT", 0, 0)
-      box:SetPoint("BOTTOMRIGHT", by, "BOTTOM", -6, 34)
+      box:SetPoint("BOTTOMRIGHT", byNote, "TOP", -6, 4)
     end
     H.subheading(box, titleText, 0, 0)
     local list = UI.CreateList(box, {
       { key = "name", title = "Name", weight = 1, nosort = true, text = function(r) return r.name end },
       { key = "count", title = "Count", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.count) end },
-      { key = "units", title = "Units", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.units) end },
-      { key = "gold", title = goldTitle, width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.gold) end },
-      { key = "share", title = "Share", width = 46, align = "RIGHT", nosort = true, text = function(r) return pctText(r.share) end },
+      { key = "units", drop = 1, title = "Units", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.units) end },
+      { key = "gold", title = goldTitle, width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.gold) end },
+      { key = "share", drop = 2, title = "Share", width = 46, align = "RIGHT", nosort = true, text = function(r) return pctText(r.share) end },
     }, { sortKey = "none", rowH = 26, emptyText = "No named counterparties in this range" })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
     return list
   end
   local bl, sl = partyList("Top buyers", false, "Gross"), partyList("Top sellers", true, "Spent")
-  noteText(by, "Buyers come from your sales, sellers from your purchases. Share is of the gross (buyers) or spend (sellers) from named players. Your own characters and blank names are left out.")
+  byNote:SetText("Buyers come from your sales, sellers from your purchases. Share is of the gross (buyers) or spend (sellers) from named players. Your own characters and blank names are left out.")
   function by.Refresh()
     cache = {}
     bl:SetRows(data("Buyers").rows)
