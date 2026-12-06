@@ -206,8 +206,12 @@ end
 if searched then
   -- (Auctionator's API has no list delete: its list manager drops it, as its Delete button does)
   if listNamed(T.LIST_NAME) then Auctionator.Shopping.ListManager:Delete(T.LIST_NAME) end
-  if not A.Modules.AnyOn("crafts", "sniper") or #T.Compute(A.DB.Get(), time()).buy == 0 then
-    say("  note: Targets push check skipped: Crafts and Sniper off or nothing short")
+  -- the push writes only items whose names the client has; the playground has no item data for items the save does
+  -- not name (a real save's raid rows, say), and in game their loading pushes again (Targets' waitName)
+  local named = 0
+  for _, g in ipairs(T.Compute(A.DB.Get(), time()).buy) do if A.Market.NameOf(g.itemID) then named = named + 1 end end
+  if not A.Modules.AnyOn("crafts", "sniper") or named == 0 then
+    say("  note: Targets push check skipped: Crafts and Sniper off or nothing short with a known name")
   else
     local lc, shown = shop.ListsContainer, shop.ListsContainer:GetExpandedList() -- the row search's temporary list
     T.state.lastSig = nil
