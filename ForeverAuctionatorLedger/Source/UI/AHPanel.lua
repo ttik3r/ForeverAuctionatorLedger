@@ -251,6 +251,17 @@ local function rowEnter(self)
   GameTooltip:Show()
 end
 
+-- The Scan button's label: progress while a scan runs, what holds it up, Rescan once it is done.
+local function scanLabel()
+  local st = A.Sniper.Status()
+  if st.running then
+    if st.throttled then return "Throttled" end
+    if st.awaiting then return "Waiting..." end
+    return string.format("Scan %d/%d", st.index, st.total)
+  end
+  return st.done and "Rescan" or "Scan"
+end
+
 local function build()
   local f, inset = newFrame()
   f.inset = inset
@@ -378,10 +389,13 @@ local function build()
   end)
   f.listBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.scanBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
-  f.scanBtn:SetSize(80, BTN_H)
+  f.scanBtn:SetSize(100, BTN_H)
   f.scanBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
   f.scanBtn:SetText("Scan")
-  f.scanBtn:SetScript("OnClick", function() if AHLedger_SnipeScan then AHLedger_SnipeScan() end end)
+  f.scanBtn:SetScript("OnClick", function(self)
+    if AHLedger_SnipeScan then AHLedger_SnipeScan() end
+    self:SetText(scanLabel()) -- Waiting... at once: the search's answer refreshes the panel later
+  end)
 
   -- Bags tab: the narrow bags list (UI/BagsList.lua) in the panel's Blizzard fonts; its total sits in the header.
   local bags = UI.CreateBagsList(f, { font = "GameFontHighlightSmall", dimFont = "GameFontDisableSmall", total = f.section.desc })
@@ -437,8 +451,7 @@ local function render(f)
   if tool then
     local scan = (tab == "snipe" or tab == "plan") and A.Modules.On("sniper")
     f.scanBtn:SetShown(scan)
-    local st = scan and A.Sniper.Status()
-    f.scanBtn:SetText(st and st.running and (st.total or 0) > 0 and string.format("Scan %d/%d", st.scanned or 0, st.total) or "Scan")
+    if scan then f.scanBtn:SetText(scanLabel()) end
     f.listBtn.listName = tool.list
     f.listBtn:SetEnabled(#f.events > 0 and A.History.CanCreateShoppingList())
   end
@@ -927,7 +940,8 @@ A.OnReady(function()
   -- a scan step ("progress") changes no plan input; the plan's deal lists are memoised (Ledger/DEDeals.lua), so a hit
   -- only adds its own items
   A.Sniper.OnUpdate(function(kind)
-    if tab == "snipe" or (tab == "plan" and kind ~= "progress") then throttled() end
+    if tab == "snipe" or (tab == "plan" and kind ~= "progress") then throttled()
+    elseif tab == "plan" and panel and panel:IsShown() then panel.scanBtn:SetText(scanLabel()) end -- the label alone
   end)
 end)
 

@@ -1445,8 +1445,8 @@ check((A.DB.Get().settings.goldTab or "sniper") == "sniper", "Sniper opens in Sn
 do
   local Sn = A.Sniper
   check(dp.snipe:IsShown() and not dp.clist.frame:IsShown(), "only the Snipe panel should show")
-  check(dp.scanButton:IsShown() and not dp.scanButton:IsEnabled(), "scan button should be disabled while the AH is closed")
-  check(visibleTexts():find("Open the Auction House", 1, true), "closed AH state not shown on the scan button")
+  check(not visibleButton("Open the Auction House") and not visibleButton("Scan"), "the window's Sniper page has no Scan button: Scan is on the AH panel")
+  check(visibleTexts():find("Open the Auction House to scan", 1, true), "closed AH state not shown")
   check(dp.plist.frame:IsShown() and not dp.elist.frame:IsShown(), "the Sniper should open on Recommended")
   check(textOf(dp.picksChip):find("Recommended (", 1, true), "the Recommended chip should show its count")
   check(#dp.picks > 0 or visibleTexts():find("Looked at", 1, true) or visibleTexts():find("No Auctionator prices", 1, true),
@@ -1562,22 +1562,24 @@ do
   check(not A.Trust.ShowRisky(A.DB.Get().settings), "low-trust listings should be hidden by default")
   click(visibleButton("Show risky"), "Show risky"); tickSeconds(0.1) -- the dummy prices are a random walk: keep every hit
   check(A.Trust.ShowRisky(A.DB.Get().settings) and visibleButton("Hide risky"), "Show risky did not switch the setting")
-  local btn = visibleButton("Scan")
-  check(btn and btn:IsEnabled(), "scan button should be enabled with the AH open")
-  click(btn, "Scan 1"); tickSeconds(0.2)
-  check(#sent == 1 and sent[1] == 2589, "first click should search the first item")
-  check(visibleButton("Waiting..."), "button should say Waiting... while a search is out")
-  click(visibleButton("Waiting..."), "Waiting click"); check(#sent == 1, "a click while waiting must not send another search")
+  check(not visibleButton("Scan"), "the window's Sniper page has no Scan button with the AH open either")
+  -- the Scan key and the AH panel's Scan button both press AHLedger_SnipeScan
+  local function press() AHLedger_SnipeScan(); tickSeconds(0.2) end
+  press()
+  check(#sent == 1 and sent[1] == 2589, "first press should search the first item")
+  check(Sn.Status().awaiting, "a search should be out after the first press")
+  press(); check(#sent == 1, "a press while waiting must not send another search")
+  check(visibleTexts():find("Still waiting for the last search", 1, true), "waiting message missing")
   PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 2589); tickSeconds(0.2); checkNoErrors("results 1")
-  check(visibleButton("Scan 1/4"), "progress label Scan 1/4 missing")
+  check(visibleTexts():find("1 of 4 items searched", 1, true), "progress 1 of 4 missing")
   check(#dp.hits == 1 and dp.hits[1].itemID == 2589, "first result should produce one hit")
-  click(visibleButton("Scan 1/4"), "Scan 2"); PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 14047); tickSeconds(0.2)
-  click(visibleButton("Scan 2/4"), "Scan 3"); PG.fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6731 }); tickSeconds(0.2)
-  click(visibleButton("Scan 3/4"), "Scan 4"); tickSeconds(0.2) -- 858 has a max of 1 copper: searched, no results event needed yet
-  check(#sent == 4, "four clicks should send four searches, sent " .. #sent)
+  press(); PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 14047); tickSeconds(0.2)
+  press(); PG.fireEvent("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 6731 }); tickSeconds(0.2)
+  press() -- 858 has a max of 1 copper: searched, no results event needed yet
+  check(#sent == 4, "four presses should send four searches, sent " .. #sent)
   PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 858); tickSeconds(0.2)
-  click(visibleButton("Scan 4/4"), "Scan end"); tickSeconds(0.2)
-  check(visibleButton("Done \226\128\148 rescan"), "Done - rescan label missing")
+  press()
+  check(Sn.Status().done and visibleTexts():find("Scan finished", 1, true), "scan not finished after the last press")
   check(#dp.hits == 3, "expected 3 hits (400, 850, 60000 copper), got " .. #dp.hits)
   check(dp.hits[1].rank < dp.hits[2].rank and dp.hits[1].inBudget, "hits not ranked by the buy list")
 check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
@@ -1709,9 +1711,10 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   click(buyFor(14047), "Buy second"); PG.fireEvent("COMMODITY_PRICE_UPDATED", 5000, 20000); tickSeconds(0.2)
   check(visibleTexts():find("Price went up, not bought", 1, true), "refusal message missing")
   click(visibleButton("Cancel"), "Cancel refused")
-  -- AH closed again: disabled
+  -- AH closed again: a press says so
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
-  check(visibleButton("Open the Auction House") and not visibleButton("Open the Auction House"):IsEnabled(), "closed AH should disable the scan")
+  AHLedger_SnipeScan(); tickSeconds(0.1)
+  check(visibleTexts():find("Auction House is closed", 1, true), "a Scan press with the AH closed should say it is closed")
   Sn.SetValueProvider(nil)
   for k, v in pairs(old) do api[k] = v end
   A.DB.Get().sniper = {}
@@ -2559,7 +2562,7 @@ do
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
-          dp.scanButton, dp.riskyButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.scanMsg, dp.scanSummary }
+          dp.riskyButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.scanMsg, dp.scanSummary }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
           if visible(f) then
@@ -3835,6 +3838,30 @@ do
     st = { showTab = true }; A.DB.MigrateSettings(st)
     check(st.modules == nil and st.showTab == nil, "showTab=true not dropped")
   end
+end
+
+-- AH panel Sniper tab: its Scan button starts the scan (one search per click) and shows where it is
+do
+  local panel, Sn = A.UI.AHPanelFrame(), A.Sniper
+  local pro, list = A.Mode.Pro(), A.DB.Get().sniper
+  A.Mode.Set(true); tickSeconds(0.2)
+  A.DB.Get().sniper = {}; Sn.Add(2589, { pct = 0.9 })
+  local snipeTab
+  for _, t in ipairs(panel and panel.tabs or {}) do if t.key == "snipe" then snipeTab = t end end
+  check(panel and panel:IsShown() and snipeTab and snipeTab:IsShown(), "AH panel has no Sniper tab in Goblinomics mode")
+  if snipeTab then
+    click(snipeTab, "AH panel Sniper tab"); tickSeconds(0.3)
+    check(panel.scanBtn:IsShown() and panel.scanBtn:GetText() == "Scan", "AH panel Sniper tab has no Scan button")
+    click(panel.scanBtn, "AH panel Scan")
+    local label = panel.scanBtn:GetText()
+    check(Sn.Status().total > 0, "AH panel Scan did not start the scan")
+    check(label == "Waiting..." or label:match("^Scan %d+/%d+$"), "AH panel Scan label does not follow the scan: " .. tostring(label))
+    checkNoErrors("ah panel scan")
+    Sn.Stop(); tickSeconds(0.3)
+    click(panel.tabs[1], "AH panel Recent tab")
+  end
+  A.DB.Get().sniper = list
+  A.Mode.Set(pro); tickSeconds(0.2)
 end
 
 -- AH panel Bags tab: bag items grouped by best way to sell, with totals; rebuilt once a bag burst settles
