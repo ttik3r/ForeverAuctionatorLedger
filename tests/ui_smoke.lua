@@ -1579,7 +1579,7 @@ do
   check(#sent == 4, "four presses should send four searches, sent " .. #sent)
   PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 858); tickSeconds(0.2)
   press()
-  check(Sn.Status().done and visibleTexts():find("Scan finished", 1, true), "scan not finished after the last press")
+  check(Sn.Status().done and visibleTexts():find("4 of 4 items searched", 1, true), "scan not finished after the last press")
   check(#dp.hits == 3, "expected 3 hits (400, 850, 60000 copper), got " .. #dp.hits)
   check(dp.hits[1].rank < dp.hits[2].rank and dp.hits[1].inBudget, "hits not ranked by the buy list")
 check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
@@ -2562,7 +2562,7 @@ do
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
-          dp.riskyButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.scanMsg, dp.scanSummary }
+          dp.riskyButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
           if visible(f) then
