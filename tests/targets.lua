@@ -339,6 +339,51 @@ return function(A, eq, fresh, NOW)
     T.state.lastSig, T.state.last, T.state.oldGone = nil, nil, nil
   end
 
+  -- ## A v3 save that used raid prep, logged in with the AH open and the raid items' names not loaded yet: the first
+  -- push has nothing to write; each name's arrival pushes again, which waits for the AH to close, then lands
+  do
+    local lists = {}
+    local api = {
+      ConvertToSearchString = function(_, t) return string.format('"%s";;0;%d', t.searchString, t.quantity or 0) end,
+      CreateShoppingList = function(_, n, s) lists[n] = s end,
+      GetShoppingListItems = function(_, n) assert(lists[n], "List does not exist"); local o = {}; for i, v in ipairs(lists[n]) do o[i] = v end; return o end,
+      AlterShoppingListItem = function(_, n, o, new) for i, v in ipairs(lists[n]) do if v == o then lists[n][i] = new; return end end end,
+      DeleteShoppingListItem = function(_, n, item) for i, v in ipairs(lists[n]) do if v == item then table.remove(lists[n], i); return end end end,
+    }
+    local realTime, oldAPI, oldName, oldAfter, oldFrame = time, Auctionator and Auctionator.API, A.Market.NameOf, T.after, AuctionHouseFrame
+    time = function(t) if t then return realTime(t) end return NOW - 50 * 86400 end -- before the raid set's day
+    local names, pending, open = {}, {}, true
+    Auctionator = Auctionator or {}
+    Auctionator.API = { v1 = api }
+    A.Market.NameOf = function(id) return names[id] end
+    T.after = function(_, fn) pending[#pending + 1] = fn end
+    AuctionHouseFrame = { IsShown = function() return open end }
+    local function runPending() local fns = pending; pending = {}; for _, fn in ipairs(fns) do fn() end end
+    fresh()
+    local v3 = v4({ watchGroups = { { id = "g1", name = "Raid prep", items = { "13510" } } } })
+    v3.version = 3
+    db = load(v3)
+    eq(count(db.targets.items), 15, "v3 raid prep save: 15 raid rows")
+    T.state.lastSig, T.state.last, T.state.oldGone, T.state.waitName = nil, nil, true, nil
+    pending = {}
+    T.Refresh(false, true)
+    eq(T.state.last and T.state.last.skipped, 15, "no names loaded: all 15 left off"); eq(lists["Ledger Targets"], nil, "nothing to write yet")
+    for id in pairs(db.targets.items) do
+      names[id] = "Item " .. id
+      A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", id, true)
+    end
+    runPending()
+    eq(T.state.last and T.state.last.err, A.History.WAIT_AH, "the names loaded: a background push, waiting for the AH")
+    eq(lists["Ledger Targets"], nil, "no list while the AH is open")
+    open = false
+    A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+    runPending()
+    eq(lists["Ledger Targets"] and #lists["Ledger Targets"], 15, "the AH closed: the 15 raid items land")
+    time, A.Market.NameOf, T.after, AuctionHouseFrame = realTime, oldName, oldAfter, oldFrame
+    Auctionator.API = oldAPI
+    T.state.lastSig, T.state.last, T.state.oldGone, T.state.waitName = nil, nil, nil, nil
+  end
+
   -- ## After a set's day its rows are no targets: a keep without a set makes a live one, clearing leaves the set's row
   fresh()
   db = AHLEDGER_DB

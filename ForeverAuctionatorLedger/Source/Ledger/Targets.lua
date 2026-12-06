@@ -30,7 +30,7 @@ T.OLD_LIST = "AHLedger Crafts" -- the craft stock list before AHL-177: deleted f
 T.DEFAULT_CAP = 20
 T.CAP_CHOICES = { 0, 5, 10, 20, 40, 80, 200 }
 T.DEBOUNCE = 2 -- seconds after the last change before the list is brought up to date
-T.state = { gen = 0, lastSig = nil, last = nil, oldGone = nil }
+T.state = { gen = 0, lastSig = nil, last = nil, oldGone = nil, waitName = nil }
 
 -- Overridable in tests: after(sec, fn).
 function T.after(sec, fn)
@@ -335,7 +335,9 @@ end
 -- Bring "Ledger Targets" up to date in place: what is short gets its count, the rest is removed. Skipped when
 -- nothing changed since the last push (force pushes anyway). background: a push the player did not ask for, which
 -- never creates the list while the AH is open (H.UpdateShoppingList opts.background); it returns nil, H.WAIT_AH
--- then and runs again when the AH closes. Returns items, err, stats, skipped (names the client has not loaded yet).
+-- then and runs again when the AH closes. An item whose name the client has not loaded yet is left off and its name
+-- requested; its arrival (GET_ITEM_INFO_RECEIVED, ITEM_DATA_LOAD_RESULT) schedules the push again (state.waitName).
+-- Returns items, err, stats, skipped (names the client has not loaded yet).
 function T.Refresh(force, background)
   if not (A.DB and A.DB.ready) then return nil, "not ready" end
   if not A.Modules.AnyOn("crafts", "sniper") then return nil, "Crafts and Sniper are off" end
@@ -345,7 +347,13 @@ function T.Refresh(force, background)
   local res = T.Compute(db, time())
   local nameOf = A.Market.NameOf
   local specs, skipped = A.Crafting.ShoppingSpecs(res.buy, nameOf)
-  if skipped > 0 then for _, g in ipairs(res.buy) do if not nameOf(g.itemID) then A.Market.RequestName(g.itemID) end end end
+  st.waitName = nil
+  if skipped > 0 then
+    st.waitName = {}
+    for _, g in ipairs(res.buy) do
+      if not nameOf(g.itemID) then A.Market.RequestName(g.itemID); st.waitName[g.itemID] = true end
+    end
+  end
   local sig = signature(specs)
   if not force and sig == st.lastSig then return #specs, nil, nil, skipped end
   local H = A.History
@@ -423,8 +431,18 @@ function T.SlashKeep(arg)
   end
 end
 
--- ## Triggers: record changes (sales, target edits), inventory snapshots, the AH closing (a waiting push) ---------
+-- ## Triggers: record changes (sales, target edits), inventory snapshots, the AH closing (a waiting push), names ------
 A.Data.Subscribe(function() if A.DB.ready then T.Schedule() end end)
 for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "BANKFRAME_CLOSED", "MAIL_CLOSED", "AUCTION_HOUSE_CLOSED" }) do
   A.Events.Register(ev, function() if A.DB.ready then T.Schedule() end end)
 end
+-- a name the last push had to leave off has loaded: push again
+local function nameLoaded(_, itemID)
+  local wait = T.state.waitName
+  if wait and wait[itemID] then
+    wait[itemID] = nil
+    if A.DB.ready then T.Schedule() end
+  end
+end
+A.Events.Register("GET_ITEM_INFO_RECEIVED", nameLoaded)
+A.Events.Register("ITEM_DATA_LOAD_RESULT", nameLoaded)
