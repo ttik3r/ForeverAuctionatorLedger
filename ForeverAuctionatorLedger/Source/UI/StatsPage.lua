@@ -349,6 +349,32 @@ function UI.CreateStatsPage(parent, ctx)
   -- A section is the scroll child of its own scroll frame over the body. It is as tall as the body (a list anchored
   -- to its bottom fills the rest), taller when what it shows reaches further down (a big text size, the minimum
   -- window): then it scrolls with the wheel, with the skin's indicator. page:Select measures it after a refresh.
+  -- What is anchored to the section's bottom (a list) follows its height; the rest sets it. The scan walks the
+  -- regions and children as varargs, so a Select builds no tables.
+  local scanFrame
+  local function scanRegions(bottom, low, ...)
+    for i = 1, select("#", ...) do
+      local r = select(i, ...)
+      local blank = r:GetObjectType() == "FontString" and (r:GetText() or "") == "" -- an empty note has no ink
+      local b = r:IsShown() and not blank and r:GetBottom()
+      if b and math.abs(b - bottom) > 1 and r:GetHeight() > 0 then low = math.min(low, b) end
+    end
+    return low
+  end
+  local function scanChildren(bottom, low, ...)
+    for i = 1, select("#", ...) do
+      local c = select(i, ...)
+      if c:IsShown() then
+        local b = c:GetBottom()
+        if b and math.abs(b - bottom) > 1 and c:GetHeight() > 0 then low = math.min(low, b) end
+        if not c.list and c:GetObjectType() ~= "ScrollFrame" then low = scanFrame(c, bottom, low) end
+      end
+    end
+    return low
+  end
+  scanFrame = function(f, bottom, low)
+    return scanChildren(bottom, scanRegions(bottom, low, f:GetRegions()), f:GetChildren())
+  end
   local function fitSection(s)
     local sf = s.scroll
     local h = sf:GetHeight() or 0
@@ -356,23 +382,7 @@ function UI.CreateStatsPage(parent, ctx)
     s:SetHeight(h)
     local top, bottom = s:GetTop(), s:GetBottom()
     if not top then return end
-    -- what is anchored to the section's bottom (a list) follows its height; the rest sets it
-    local low = bottom
-    local function scan(f)
-      for _, r in ipairs({ f:GetRegions() }) do
-        local blank = r:GetObjectType() == "FontString" and (r:GetText() or "") == "" -- an empty note has no ink
-        local b = r:IsShown() and not blank and r:GetBottom()
-        if b and math.abs(b - bottom) > 1 and r:GetHeight() > 0 then low = math.min(low, b) end
-      end
-      for _, c in ipairs({ f:GetChildren() }) do
-        if c:IsShown() then
-          local b = c:GetBottom()
-          if b and math.abs(b - bottom) > 1 and c:GetHeight() > 0 then low = math.min(low, b) end
-          if not c.list and c:GetObjectType() ~= "ScrollFrame" then scan(c) end
-        end
-      end
-    end
-    scan(s)
+    local low = scanFrame(s, bottom, bottom)
     s:SetHeight(low < bottom - 1 and math.ceil(top - low + 6) or h)
     local range = sf:GetVerticalScrollRange() or 0
     if (sf:GetVerticalScroll() or 0) > range then sf:SetVerticalScroll(range) end
@@ -980,13 +990,15 @@ function UI.CreateStatsPage(parent, ctx)
   local icount = S.Text(ibar, S.FONT, "RIGHT", C.muted)
   icount:SetPoint("RIGHT", ibar, "RIGHT", -2, 0)
 
-  local function price(r) return r and r > 0 and U.CoinsShort(r) or dash() end
+  -- narrow cells: money in one unit (the tooltip and the Market page have it exact)
+  local unit = U.CoinsUnit
+  local function price(r) return r and r > 0 and unit(r) or dash() end
   local function cost(r)
     if not r.avgCost then return dash() end
-    local t = U.CoinsShort(r.avgCost)
+    local t = unit(r.avgCost)
     return r.costSource == "purchases" and t or tint(t .. "*", "gold")
   end
-  local function profit(r) return r.profit and S.Signed(r.profit) or dash() end
+  local function profit(r) return r.profit and S.Signed(r.profit, unit) or dash() end
   -- the one stop-posting flag: Results' list over the last 30 days, whatever the page range
   local function stopOf(r) return A.Results.StopOf(A.DB.Get(), { itemID = r.itemID, name = r.itemName }, time()) end
   local function profitPct(r)
@@ -1011,13 +1023,13 @@ function UI.CreateStatsPage(parent, ctx)
     { key = "lostDepositRate", drop = 6, title = "Dep. lost", width = 44, align = "RIGHT",
       text = function(r) return r.lostDepositRate and string.format("%.0f%%", r.lostDepositRate * 100) or dash() end },
     { key = "depositLost", drop = 1, title = "Deposits lost", width = 64, align = "RIGHT",
-      text = function(r) return r.depositLost > 0 and tint(U.CoinsShort(r.depositLost), "red") or tint("0", "dim") end },
-    { key = "net", title = "Net", width = 68, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
+      text = function(r) return r.depositLost > 0 and tint(unit(r.depositLost), "red") or tint("0", "dim") end },
+    { key = "net", title = "Net", width = 68, align = "RIGHT", text = function(r) return S.Signed(r.net, unit) end },
     { key = "profit", title = "Profit", width = 70, align = "RIGHT", text = profit },
     { key = "profitPct", drop = 4, title = "Profit %", width = 48, align = "RIGHT", text = profitPct },
   }
   local function openMarket(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
-  local ilist = UI.CreateList(its, icols, { minFlex = 150, sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
+  local ilist = UI.CreateList(its, icols, { minFlex = 130, sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
     onItemOpen = openMarket,
     onClick = function(d, button)
       if button == "RightButton" then return page:OpenItemMenu(d) end

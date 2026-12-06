@@ -477,9 +477,12 @@ local function render(f)
       local qty = (e.qty or 1) > 1 and (GREY .. " x" .. e.qty .. "|r") or ""
       r.kind:SetText(e.kindText or ((k and (k[2] .. k[1] .. "|r") or tostring(e.kind or "")) .. qty))
       -- shorter forms of a long second line, the first that fits the row's room
-      for _, t in ipairs(e.kindFits or {}) do
-        if r.kind:GetUnboundedStringWidth() <= (r.kind:GetWidth() or 0) then break end
-        r.kind:SetText(t)
+      local fits = e.kindFits
+      if fits then
+        for _, t in ipairs(fits) do
+          if r.kind:GetUnboundedStringWidth() <= (r.kind:GetWidth() or 0) then break end
+          r.kind:SetText(t)
+        end
       end
     end
   end

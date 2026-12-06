@@ -305,7 +305,10 @@ function C.Create(parent, opts)
         end
         label(r.label .. " " .. (price.format or tostring)(r.v), LM + plotW + 4, tagYs[i], "LEFT", rm - 6, col)
       end
-      -- Phase markers: a dashed vertical line at the start of the day, labelled at the top.
+      -- Phase markers: a dashed vertical line at the start of the day, labelled at the top. A label that would run
+      -- into an earlier one drops a text line, down to the upper half of the plot; past that only the line shows
+      -- (the hover text names it).
+      local taken, maxRows = {}, math.max(1, math.floor(priceH / 2 / tagGap))
       for _, v in ipairs(price.vlines or {}) do
         if v.day >= xmin and v.day <= xmax then
           local x = LM + (v.day - xmin) * slot
@@ -317,7 +320,19 @@ function C.Create(parent, opts)
           ruler:SetText(v.label)
           local lw = math.min(math.ceil(ruler:GetUnboundedStringWidth() or 0) + 2, math.floor(plotW / 2))
           local right = x + 4 + lw > LM + plotW -- no room on the right: label to the left of the line
-          label(v.label, right and (x - 4) or (x + 4), TM + 8, right and "RIGHT" or "LEFT", lw, token("orange"))
+          local l = right and (x - 4 - lw) or (x + 4)
+          for row = 1, maxRows do
+            local free = true
+            for _, span in ipairs(taken[row] or {}) do
+              if l < span[2] + 6 and l + lw + 6 > span[1] then free = false; break end
+            end
+            if free then
+              taken[row] = taken[row] or {}
+              table.insert(taken[row], { l, l + lw })
+              label(v.label, right and (x - 4) or (x + 4), TM + 8 + (row - 1) * tagGap, right and "RIGHT" or "LEFT", lw, token("orange"))
+              break
+            end
+          end
         end
       end
       for _, m in ipairs(price.markers or {}) do
@@ -443,9 +458,9 @@ function C.GoldSpec(db, startT, now)
   end
   if #series < 2 then spec.message = "Only one day of records so far" end
   local ymin, ymax, ticks = M.Scale(math.min(lo, 0), math.max(hi, 0), 4)
-  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsShort, pts = pp }
+  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsUnit, pts = pp }
   spec.bars = { mode = "signed", ymin = math.min(nlo, 0), ymax = math.max(nhi, 0), pts = bp,
-    labels = { U.CoinsShort(math.max(nhi, 0)), U.CoinsShort(math.min(nlo, 0)) } }
+    labels = { U.CoinsUnit(math.max(nhi, 0)), U.CoinsUnit(math.min(nlo, 0)) } }
   return spec, series
 end
 
@@ -491,8 +506,8 @@ function C.WalletSpec(db, char, startT, now, worth)
   end
   if #series < 2 then spec.message = "Only one day of gold recorded so far" end
   local ymin, ymax, ticks = M.Scale(lo, hi, 4)
-  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsShort, pts = pp }
+  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsUnit, pts = pp }
   spec.bars = { mode = "signed", ymin = math.min(clo, 0), ymax = math.max(chi, 0), pts = bp,
-    labels = { U.CoinsShort(math.max(chi, 0)), U.CoinsShort(math.min(clo, 0)) } }
+    labels = { U.CoinsUnit(math.max(chi, 0)), U.CoinsUnit(math.min(clo, 0)) } }
   return spec, series
 end

@@ -49,6 +49,7 @@ function UI.CreateMarketDetail(parent, mv)
   -- Range stats on the bottom line of the header: High, Low, Avg supply, Sold/day.
   local statFS = S.Text(head, S.FONT_SMALL, "LEFT")
   statFS:SetJustifyH("LEFT")
+  statFS:SetWordWrap(true) -- like the value line: a narrow pane or a big text size wraps it
 
   local modeButton = S.FitWidth(S.Button(head, "Line", 76, 22, function()
     settings().marketMode = mode() == "line" and "candles" or "line"
@@ -74,7 +75,7 @@ function UI.CreateMarketDetail(parent, mv)
     y = y + math.max(lineH("small"), math.ceil(valueFS:GetStringHeight() or 0) + 4)
     statFS:ClearAllPoints()
     statFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -y); statFS:SetPoint("RIGHT", head, "RIGHT", -10, 0)
-    head:SetHeight(math.max(96, y + lineH("small") + 6))
+    head:SetHeight(math.max(96, y + math.max(lineH("small"), math.ceil(statFS:GetStringHeight() or 0) + 4) + 6))
   end
   layoutHead()
   S.OnRelayout(layoutHead)
@@ -310,7 +311,7 @@ function UI.CreateMarketDetail(parent, mv)
         end
       end
       spec.price = { mode = candles and "candles" or "line", ymin = ymin, ymax = ymax, ticks = ticks,
-        format = U.CoinsShort, pts = pp, markers = markers,
+        format = U.CoinsUnit, pts = pp, markers = markers,
         band = band, lines = ilines, refs = refs, vlines = vlines }
       -- Supply bars: listed quantity per day, green on up days and red on down days.
       if I.Config(settings()).supply and maxAvail > 0 then
@@ -424,13 +425,13 @@ function UI.CreateMarketDetail(parent, mv)
       changeFS:SetText("")
     end
     valueFS:SetText(valueText(M.ValueOf(sel, now, db), M.VALUE_MIN_DAYS))
-    layoutHead()
     local R = M.RangeStats(points, startT, now)
     local function stat(label, v) return S.Color(label, "muted") .. " " .. (v or S.Color("-", "dim")) end
     statFS:SetText(S.Color(UI.ShortRangeName(range()) .. ":", "gold") .. "   " .. table.concat({
       stat("High", R.high and U.CoinsShort(R.high)), stat("Low", R.low and U.CoinsShort(R.low)),
       stat("Supply", R.avgSupply and string.format("%.0f", R.avgSupply)),
       stat("Sold/day", R.soldPerDay and string.format("%.1f", R.soldPerDay)) }, "   "))
+    layoutHead()
     local St = M.ItemStats(recs)
     local held
     if item.itemID and C_Item and C_Item.GetItemCount then

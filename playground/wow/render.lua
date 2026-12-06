@@ -7,6 +7,8 @@ local rect = PG.rect
 -- app.js's FONT stack the browser has), measured once with canvas measureText at 1000px. The headless layout
 -- then agrees with the browser to a few percent (kerning is the difference). Anything else counts as one
 -- 500-unit glyph, except the few listed in WIDE.
+-- FRIZ is a Palatino table scaled to cover Friz Quadrata, the font the client draws with (mixed case runs up to 8% wider).
+local FRIZ = 1.08
 local GLYPHS = {
   250, 278, 371, 606, 500, 840, 778, 208, 333, 333, 389, 606, 250, 333, 250, 606, 500, 500, 500,
   500, 500, 500, 500, 500, 500, 500, 250, 250, 606, 606, 606, 444, 747, 778, 611, 709, 774, 611,
@@ -22,7 +24,7 @@ local function estimate(s, size)
     local b = #ch == 1 and ch:byte()
     units = units + (b and GLYPHS[b - 31] or WIDE[ch] or 500)
   end
-  return units * size / 1000
+  return units * size * FRIZ / 1000
 end
 
 local mcache, mcount = {}, 0

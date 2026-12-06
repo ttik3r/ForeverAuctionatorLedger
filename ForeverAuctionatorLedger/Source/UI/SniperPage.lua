@@ -659,7 +659,7 @@ function UI.CreateSniperPage(parent, ctx)
   local function buyLabel(h)
     local p = pendingFor(h)
     if not p then return "Buy" end
-    if p.status == "confirm" then return string.format("Confirm %d\195\151 @ %s", p.qty, U.CoinsShort(p.unitPrice)) end
+    if p.status == "confirm" then return string.format("Confirm %d\195\151 @ %s", p.qty, U.Coins(p.unitPrice, true)) end
     if p.status == "refused" then return "Price rose" end
     if p.status == "sent" then return "Sent..." end
     return p.kind == "item" and "Checking..." or "Getting price..."

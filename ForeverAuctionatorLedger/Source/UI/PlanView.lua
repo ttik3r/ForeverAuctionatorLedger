@@ -81,6 +81,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   banner:Hide()
 
   local function money(c) return U.CoinsShort(c) end
+  local unit = U.CoinsUnit -- the list's narrow cells; the detail below has the exact amounts
   local function dim(a, text, name) return S.Color(text, (a.blocked or a.divider) and "dim" or name or "text") end
   local cols = {
     { key = "step", title = "#", width = 30, align = "RIGHT", nosort = true,
@@ -97,10 +98,10 @@ function UI.CreatePlanView(parent, ctx, opts)
     { key = "gold", title = "Cost", width = 84, align = "RIGHT", nosort = true,
       text = function(a)
         if a.divider then return "" end
-        return a.gold > 0 and dim(a, money(a.gold), "text") or S.Color("on hand", a.blocked and "dim" or "muted")
+        return a.gold > 0 and dim(a, unit(a.gold), "text") or S.Color("on hand", a.blocked and "dim" or "muted")
       end },
     { key = "profit", title = "Profit", width = 84, align = "RIGHT", nosort = true,
-      text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. money(math.floor(a.profit + 0.5)), "dim") or S.Signed(math.floor(a.profit + 0.5))) end },
+      text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. unit(math.floor(a.profit + 0.5)), "dim") or S.Signed(math.floor(a.profit + 0.5), unit)) end },
     { key = "ret", drop = 2, title = "Return", width = 56, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or dim(a, a.cost > 0 and pct(a.profit / a.cost) or "-") end },
     { key = "chance", drop = 3, title = "Sells", width = 50, align = "RIGHT", nosort = true,
@@ -318,6 +319,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     box.edit.placeholder:SetText(default and plainMoney(default) or "0g")
     hint:SetText(gold and ("Starts at your gold minus your reserve (" .. money(gold) .. " on hand)")
       or "Gold on hand unknown")
+    if gold and hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText(money(gold) .. " on hand") end
     -- summary and table
     local amount, T = res.amount, res.totals
     local msg, listMsg
