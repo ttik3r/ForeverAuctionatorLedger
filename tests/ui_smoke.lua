@@ -6463,7 +6463,7 @@ do
   inside(f.counts, f, "mail toast: collapsed counts")
   local closedH = f:GetHeight()
   check(closedH <= 40, "mail toast: the collapsed strip is taller than one line needs: " .. closedH)
-  check(f.counts:GetRight() <= f.chev:GetLeft() + 0.5, "mail toast: counts run under the arrow")
+  check(f:GetRight() - f.counts:GetRight() <= 4, "mail toast: the invisible frame runs past its text and catches clicks")
   PG.clickFrame(f); tickSeconds(0.5)
   check(f.open, "mail toast: a click opens the card")
   check(f:GetWidth() <= 320, "mail toast: opening widens the panel past 320 units at default text size")
@@ -6483,7 +6483,6 @@ do
     for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin); tickSeconds(0.5)
       local where = string.format("mail toast %s text %+d", skin, ts.offset)
-      check(f.CloseButton and f.CloseButton:IsVisible(), where .. ": no Blizzard close button")
       check(f.total:GetText() == classicTotal, where .. ": another skin recolored the money total")
       for i = 1, #rows do
         local w = f.rows[i]
@@ -6491,11 +6490,13 @@ do
         inside(w.d, f, where .. " row " .. i .. " detail")
         check(w.d:GetTop() <= w.v:GetBottom() + 0.5, where .. ": item names overlap the value")
       end
-      inside(f.act, f, where .. " Open Activity")
+      inside(f.hint, f, where .. " click hint")
       checkNoErrors(where)
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme(theme0); tickSeconds(0.5)
+  PG.clickAt(f.label:GetCenter()); tickSeconds(0.5)
+  check(not f.open and f.counts:IsShown(), "mail toast: a click on the top line closes the rows")
   PG.clickFrame(f, 2); tickSeconds(0.1)
   check(not f:IsShown(), "mail toast: right-click closes")
 
@@ -6532,7 +6533,7 @@ do
   -- Open Activity
   MS.Fire(); tickSeconds(0.3)
   PG.clickFrame(f); tickSeconds(0.5)
-  PG.clickFrame(f.act); tickSeconds(0.3)
+  PG.clickFrame(f); tickSeconds(0.3)
   check(not f:IsShown() and win:IsShown() and view.page == A.UI.PageKey("activity"), "mail toast: Open Activity opens the Activity page")
 
   -- A single won row with two names and a remainder must still be readable at the narrower width.
