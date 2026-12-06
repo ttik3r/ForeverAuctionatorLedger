@@ -107,7 +107,14 @@ function UI.CreateMarketDetail(parent, mv)
   local function layoutFooter()
     local w = footer:GetWidth() or 0
     if w <= 0 then return end
+    -- six across when the pane is wide and every value fits on one line, else two rows of three
     local per = w >= WIDE and 6 or 3
+    if per == 6 then
+      local room = math.floor((w - 12) / 6) - 6
+      for _, c in ipairs(cells) do
+        if c.value:GetUnboundedStringWidth() > room then per = 3; break end
+      end
+    end
     local rowsN = 6 / per
     local cw = math.floor((w - 12) / per)
     local labelH = lineH("label")
