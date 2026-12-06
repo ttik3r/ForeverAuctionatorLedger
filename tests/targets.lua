@@ -18,26 +18,36 @@ return function(A, eq, fresh, NOW)
   eq(count(db.targets.items) + count(db.targets.sets), 0, "fresh save: no targets, no raid set")
   eq(db.settings.phaseMarkers, nil, "fresh save: no marker")
 
-  -- craft stocks only: the rows move over as they were, beside the built-in raid list
+  -- craft stocks only, raid prep never used: the rows move over as they were, and no raid set is made
   fresh()
   db = load(v4({}, { craftStock = { [100] = { keep = 6, recipe = 500, extra = 2, extraT = NOW - 10 } } }))
   local it = db.targets.items
   eq(db.craftStock, nil, "craftStock is gone")
   eq(it[100].keep, 6, "craft keep kept"); eq(it[100].recipe, 500, "craft recipe kept"); eq(it[100].extra, 2, "extra crafts kept")
   eq(it[100].set, nil, "a craft row is in no set")
-  eq(count(it), 16, "the craft row and the 15 built-in raid items")
+  eq(count(it), 1, "raid prep never used: only the craft row"); eq(next(db.targets.sets), nil, "and no raid set")
+  eq(db.targets.cap, nil, "no cap set: the default")
+  eq(#A.Phases.Markers(db.settings), 1, "the raid unlock marker comes over anyway")
+
+  -- the "Raid prep" watch group alone (from /ahl phase watch) means raid prep was used: the built-in list
+  fresh()
+  db = load(v4({ watchGroups = { { id = "g1", name = "Raid prep", items = { "13510" } } } }))
+  it = db.targets.items
+  eq(count(it), 15, "the 15 built-in raid items")
   eq(db.targets.sets.raid.name, "Raid", "raid set name"); eq(db.targets.sets.raid.day, "2026-12-09", "raid set dated 9 Dec 2026")
   eq(it[13452].keep, 10, "built-in default count"); eq(it[13452].set, "raid", "built-in item in the raid set")
-  eq(db.targets.cap, nil, "no cap set: the default")
+  eq(it[13452].t, NOW, "seeded rows are stamped now")
 
   -- raid prep overrides (0 was "no target"), the stock cap, the marker in every profile
   fresh()
   db = load(v4({ raidTargets = { [13457] = 5, [6049] = 0, [777] = 3 }, sniperStockCap = 40 },
-    { profiles = { Alt = { skin = "stone" } } }))
+    { profiles = { Alt = { skin = "stone", sniperStockCap = 5, raidTargets = { [13457] = 2, [13510] = 8, [888] = 4 } } } }))
   it = db.targets.items
-  eq(it[13457].keep, 5, "raid override replaces the default"); eq(it[6049], nil, "override 0: no row")
+  eq(it[13457].keep, 5, "raid override replaces the default (another profile's smaller count loses)"); eq(it[6049], nil, "override 0: no row")
+  eq(it[13510].keep, 8, "another profile's larger count wins"); eq(it[888].keep, 4, "another profile's own raid item")
+  eq(db.profiles.Alt.raidTargets == nil and db.profiles.Alt.sniperStockCap == nil, true, "the old keys leave every profile")
   eq(it[777].keep, 3, "a raid item of the player's own"); eq(it[777].set, "raid", "in the raid set")
-  eq(db.targets.cap, 40, "stock cap moved"); eq(T.Cap(db), 40, "cap read back")
+  eq(db.targets.cap, 40, "stock cap moved, the active profile's"); eq(T.Cap(db), 40, "cap read back")
   eq(db.settings.raidTargets, nil, "raidTargets setting gone"); eq(db.settings.sniperStockCap, nil, "sniperStockCap setting gone")
   eq(#A.Phases.Markers(db.settings), 1, "the raid unlock marker is now data")
   eq(A.Phases.Markers(db.settings)[1].label, RAID_OPEN, "marker label")
@@ -46,12 +56,12 @@ return function(A, eq, fresh, NOW)
   db = load(v4({ sniperStockCap = 0 }))
   eq(T.Cap(db), 0, "cap 0 (off) survives")
 
-  -- craft and raid on the same item: the craft row stays, with the larger keep
+  -- craft and raid on the same item: the craft row stays as it was
   fresh()
   db = load(v4({ raidTargets = { [13446] = 30 } }, { craftStock = { [13457] = { keep = 30, recipe = 1 }, [13446] = { keep = 5, recipe = 2 } } }))
   it = db.targets.items
-  eq(it[13457].keep, 30, "craft keep above the raid count wins"); eq(it[13457].set, nil, "stays a craft row")
-  eq(it[13446].keep, 30, "raid count above the craft keep wins"); eq(it[13446].recipe, 2, "the craft row keeps its recipe")
+  eq(it[13457].keep, 30, "craft keep kept"); eq(it[13457].set, nil, "stays a craft row")
+  eq(it[13446].keep, 5, "a larger raid count does not change the craft keep"); eq(it[13446].recipe, 2, "the craft row keeps its recipe")
 
   -- once: loading again changes nothing, a deleted raid set and marker stay deleted
   local before = count(db.targets.items)
@@ -64,6 +74,20 @@ return function(A, eq, fresh, NOW)
   eq(AHLEDGER_DB.targets.sets.raid, nil, "a deleted raid set is not brought back")
   eq(AHLEDGER_DB.settings.phaseMarkers, nil, "a deleted marker is not brought back")
   eq(AHLEDGER_DB.targets.items[13457].keep, 30, "craft rows survive deleting the raid set")
+
+  -- an older build loads the v5 save and writes version 4 back: no raid set, marker or count comes back over edits
+  fresh()
+  db = load(v4({ raidTargets = { [13510] = 4 } }))
+  T.SetKeep(db, 13510, 1); T.SetKeep(db, 13468, nil)
+  A.Phases.Remove(db.settings, A.Phases.Markers(db.settings)[1].id)
+  before = count(db.targets.items)
+  db.version, db.craftStock = 4, { [100] = { keep = 3, recipe = 500 } }
+  db.settings.raidTargets, db.settings.sniperStockCap = { [13510] = 4 }, 40
+  db = load(db)
+  eq(db.targets.items[13510].keep, 1, "re-upgrade: your edit stays"); eq(db.targets.items[13468], nil, "re-upgrade: a removed row stays removed")
+  eq(count(db.targets.items), before + 1, "re-upgrade: only the older build's craft row is added"); eq(db.targets.items[100].keep, 3, "that craft row")
+  eq(db.settings.phaseMarkers, nil, "re-upgrade: a deleted marker stays deleted"); eq(db.targets.cap, nil, "re-upgrade: the old cap key is not taken")
+  eq(db.settings.raidTargets == nil and db.settings.sniperStockCap == nil, true, "re-upgrade: the old keys go")
 
   -- ## Backup and export carry the store
   fresh()
@@ -93,10 +117,25 @@ return function(A, eq, fresh, NOW)
     craftStock = { [100] = { keep = 5, recipe = 500, t = 1 } } })
   it = db.targets.items
   eq(it[100].keep, 5, "v4 merge: craft row"); eq(it[999].keep, 7, "v4 merge: raid override"); eq(it[999].set, "raid", "v4 merge: raid set")
+  eq(it[999].t, 0, "v4 merge: migrated raid rows are stamped 0")
   eq(it[13457], nil, "v4 merge: 0 is no row, no built-in defaults"); eq(db.targets.sets.raid.day, "2026-12-09", "v4 merge: raid set day")
   eq(db.targets.cap, 40, "v4 merge: cap fills an unset cap")
   eq(db.settings.raidTargets, nil, "v4 merge: no old key copied"); eq(db.settings.sniperStockCap, nil, "v4 merge: no old cap key copied")
   eq(db.craftStock, nil, "v4 merge: no craftStock table")
+  -- merging the same old export again after an edit keeps the edit (its rows are older than any row you have)
+  T.SetKeep(db, 999, 3)
+  X.Merge(db, { version = 4, settings = { raidTargets = { [999] = 7 } } })
+  eq(db.targets.items[999].keep, 3, "v4 merge again: your keep stays")
+  fresh()
+  db = AHLEDGER_DB
+  T.SetKeep(db, 13446, 5, { recipe = 2 }); T.SetKeep(db, 13446, 7)
+  local realTime = time
+  time = function(t) if t then return realTime(t) end return NOW + 100 end -- the merges come later than the edit
+  X.Merge(db, { version = 4, settings = { raidTargets = { [13446] = 30 } } })
+  X.Merge(db, { version = 4, settings = { raidTargets = { [13446] = 30 } } })
+  time = realTime
+  eq(db.targets.items[13446].keep, 7, "an old export merged twice never beats the keep of 7"); eq(db.targets.items[13446].set, nil, "nor moves it into the raid set")
+  eq(db.targets.sets.raid, nil, "and makes no empty raid set")
 
   -- merge of v5 data: an id taken by another set gets a new one, the newer row wins, the local cap stays
   fresh()
@@ -113,6 +152,11 @@ return function(A, eq, fresh, NOW)
   eq(db.targets.sets[sid].name, "Raid night", "the local set is untouched")
   eq(db.targets.items[200].keep, 8, "older incoming row loses"); eq(db.targets.items[301].set, "s9", "a free id is kept")
   eq(db.targets.cap, 15, "local cap kept")
+  -- a clashing set whose rows all lose makes no empty copy
+  local nsets = count(db.targets.sets)
+  X.Merge(db, { version = 5, targets = { sets = { [sid] = { name = "Old raid", day = "2026-01-01" } }, items = { [200] = { keep = 1, set = sid, t = 1 } } } })
+  eq(count(db.targets.sets), nsets, "a renamed set whose rows lose is not created")
+  eq(db.targets.items[200].keep, 8, "its row lost")
 
   -- ## Sets: dated, ending after their day, editable
   fresh()
@@ -193,10 +237,10 @@ return function(A, eq, fresh, NOW)
   T.Refresh(true)
   local L = lists["Ledger Targets"]
   eq(L and table.concat(L, " | "), '"Cloth";;0;2 | "Elixir";;0;6', "set and keep rows push their shortage, the cap row nothing")
-  eq(lists["AHLedger Crafts"], nil, "the old craft list is deleted"); eq(lists["Ledger Raid prep"], nil, "the old raid prep list is deleted")
-  eq(deleted, 2, "once each")
+  eq(lists["AHLedger Crafts"], nil, "the old craft list is deleted"); eq(lists["Ledger Raid prep"] ~= nil, true, "the raid prep list stays")
+  eq(deleted, 1, "deleted once")
   T.Refresh(true)
-  eq(deleted, 2, "not again in the session")
+  eq(deleted, 1, "not again in the session")
   T.SlashKeep("600 clear")
   T.Refresh()
   eq(table.concat(lists["Ledger Targets"], " | "), '"Elixir";;0;6', "/ahl keep clear: the item leaves the list")
@@ -207,5 +251,30 @@ return function(A, eq, fresh, NOW)
 
   Auctionator.API, A.Market.NameOf, T.after = oldAPI, oldName, oldAfter
   T.state.lastSig, T.state.last, T.state.oldGone = nil, nil, nil
+  -- ## An item that is a reagent and a row of its own is bought once: the crafts' units + its keep - what you hold
+  fresh()
+  db = AHLEDGER_DB
+  local oldFair, oldName2 = A.Market.FairPrice, A.Market.NameOf
+  local price = { [100] = 1000, [10] = 100 }
+  A.Market.FairPrice = function(id) return price[id] end
+  A.Market.NameOf = function(id) return ({ [100] = "Bolt", [10] = "Iron" })[id] end
+  db.recipes[500] = { n = "Bolt", o = 100, q = 1, r = { { 10, 2 } } }
+  A.Inventory.Set(db, "Hero-Realm", "bags", { [10] = 5 }, NOW)
+  local raid = T.AddSet(db, "Raid", "2027-02-01")
+  T.SetKeep(db, 100, 5, { recipe = 500 }) -- 5 Bolts: 10 Iron
+  T.SetKeep(db, 10, 20, { set = raid })   -- and keep 20 Iron
+  local copts = { loop = false, cut = 0.05, marketOf = function(id) return price[id] end, costOf = function() return nil end }
+  local function buyOf(id, R) for _, b in ipairs(R.buy) do if b.itemID == id then return b.need end end end
+  eq(buyOf(10, T.Compute(db, NOW, nil, copts)), 25, "need 10 + keep 20 - held 5: buy 25")
+  -- Crafts off: the recipe row is neither crafted (no reagents) nor bought as the item itself
+  A.Modules.Set("crafts", false); A.Data.Changed()
+  local off = T.Compute(db, NOW, nil, copts)
+  eq(buyOf(100, off), nil, "Crafts off: the craft product is not bought"); eq(buyOf(10, off), 15, "Crafts off: only the set's 20 - 5 Iron")
+  local shown = false
+  for _, r in ipairs(off.rows) do if r.itemID == 100 then shown = true end end
+  eq(shown, false, "Crafts off: the recipe row leaves the table")
+  A.Modules.Set("crafts", true)
+  A.Market.FairPrice, A.Market.NameOf = oldFair, oldName2
+
   fresh()
 end

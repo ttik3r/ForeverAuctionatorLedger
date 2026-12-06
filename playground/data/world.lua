@@ -430,18 +430,13 @@ function D.extend(db, c)
     end
   end
   table.sort(db.crafts, function(a, b) return a.t < b.t end)
-  -- the save is v1: craftStock and settings.raidTargets below go through DB.MigrateTargets like an old save; the set
-  -- dated five days out is one made after the move
+  -- the save is v1: craftStock and settings.raidTargets below go through DB.MigrateTargets like an old save (the set
+  -- dated five days out is made after the move: D.afterLogin)
   db.craftStock = {
     [13452] = { keep = 10, recipe = 3000 }, [13446] = { keep = 20, recipe = 3001, extra = 12, extraT = NOW - 2 * HOUR },
     [12359] = { keep = 30, recipe = 3020 }, [14048] = { keep = 40, recipe = 3030 }, [3928] = { keep = 15, recipe = 3004 },
     [15564] = { keep = 6, recipe = 3040, extra = 4, extraT = NOW - DAY },
   }
-  db.targets = { sets = { s1 = { name = "Raid night", day = date("%Y-%m-%d", NOW + 5 * DAY) } }, items = {
-    [13510] = { keep = 4, set = "s1", t = NOW - DAY }, [13511] = { keep = 2, set = "s1", t = NOW - DAY },
-    [13454] = { keep = 10, set = "s1", t = NOW - DAY }, [13457] = { keep = 20, set = "s1", t = NOW - DAY },
-    [13463] = { keep = 30, set = "s1", t = NOW - DAY },
-  } }
   db.profSkill = {
     [MAIN[1]] = { Herbalism = { cur = 300, max = 300, t = NOW - DAY }, Cooking = { cur = 168, max = 225, t = NOW - 3 * DAY },
       Engineering = { cur = 142, max = 225, t = NOW - 9 * DAY }, Enchanting = { cur = 296, max = 300, t = NOW - 2 * DAY } },
@@ -621,6 +616,16 @@ end
 
 -- After the login events the session started "now"; the fake player has actually been on for 3.5 hours,
 -- so Session, Today and "since last login" have records to show.
+-- The set "Raid night", five days out, is one made after the v5 move (a save that already has targets skips the
+-- migration's raid prep), so it is added once the migration has run.
 function D.afterLogin()
-  if AHLEDGER_DB then AHLEDGER_DB.sessionStart = PG.BASE - 3.5 * HOUR end
+  local db = AHLEDGER_DB
+  if not db then return end
+  db.sessionStart = PG.BASE - 3.5 * HOUR
+  local tg, t = db.targets, PG.BASE - DAY
+  tg.sets.s1 = { name = "Raid night", day = date("%Y-%m-%d", PG.BASE + 5 * DAY) }
+  for id, keep in pairs({ [13510] = 4, [13511] = 2, [13454] = 10, [13457] = 20, [13463] = 30 }) do
+    tg.items[id] = { keep = keep, set = "s1", t = t }
+  end
+  AHLedger.Data.Changed()
 end

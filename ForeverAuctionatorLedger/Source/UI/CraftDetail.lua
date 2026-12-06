@@ -300,16 +300,25 @@ function UI.CreateCraftDetail(parent, anchor, onBack, onMarket)
     self:Layout()
   end
 
-  -- The product's stored keep (0 = no target).
+  -- The product's keep that counts now (0 = no target; a row in an ended set does not count).
   function d:Keep()
-    local e = self.row and T.Items(A.DB.Get())[self.row.itemID]
-    return e and e.keep or 0
+    return self.row and T.Keep(A.DB.Get(), self.row.itemID, time()) or 0
   end
 
+  -- A row in an ended set is not edited here: a new keep takes the item out of that set as a craft target, and 0
+  -- leaves the ended set's row as it is.
   function d:SetKeep(n)
     if not self.row then return end
     local db, id = A.DB.Get(), self.row.itemID
-    T.SetKeep(db, id, math.max(0, n), { recipe = (A.CraftStock.Recipe(db, id, self.row.recipeID)) })
+    local e = T.Items(db)[id]
+    local set = e and e.set and T.Store(db).sets[e.set]
+    local ended = set and T.Ended(set, time())
+    n = math.max(0, n)
+    if not (ended and n == 0) then
+      local opts = { recipe = (A.CraftStock.Recipe(db, id, self.row.recipeID)) }
+      if ended then opts.set = false end
+      T.SetKeep(db, id, n, opts)
+    end
     self:ShowKeep()
   end
 
