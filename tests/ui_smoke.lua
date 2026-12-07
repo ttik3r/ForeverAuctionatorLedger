@@ -736,33 +736,31 @@ if itemRow then -- AHL-167: the Market trend, summary and footer identify the sa
   local Sk, key = A.UI.Skin, mv.sel
   local w0, h0 = win:GetSize()
   local saved = A.UI.Settings().range
-  local function chips(where, short, pro)
+  local function chips(where, short)
     local tx = visibleTexts()
     check(tx:find("NET PROFIT · " .. short, 1, true) or tx:find("NET · " .. short, 1, true)
       or tx:find("NET PROFIT · " .. short:gsub("d$", " days"), 1, true), where .. ": Net profit does not name the range")
     local _, rangeLines = tx:gsub(short .. ":", "")
     check(rangeLines >= 2, where .. ": item trend or range summary does not name the range")
-    if pro then
-      for _, key in ipairs({ "change", "net", "sold" }) do
-        local b = mv.results.header.buttons[key]
-        if key ~= "sold" or visible(b) then
-          check(visible(b) and b.fs:GetText():sub(-#short - 1) == "\n" .. short,
-            where .. ": Market column " .. key .. " does not show the range")
-          check(b.fs:GetStringWidth() <= b:GetWidth() - 14 + 0.5 and b.fs:GetStringHeight() <= b:GetHeight(),
-            where .. ": Market column " .. key .. " header is cut off")
-        end
+    for _, key in ipairs({ "change", "net", "sold" }) do
+      local b = mv.results.header.buttons[key]
+      if key ~= "sold" or visible(b) then
+        check(visible(b) and b.fs:GetText():sub(-#short - 1) == "\n" .. short,
+          where .. ": Market column " .. key .. " does not show the range")
+        check(b.fs:GetStringWidth() <= b:GetWidth() - 14 + 0.5 and b.fs:GetStringHeight() <= b:GetHeight(),
+          where .. ": Market column " .. key .. " header is cut off")
       end
     end
   end
   A.UI.Settings().range = nil; view:Refresh(); tickSeconds(0.3)
-  chips("Ledger Market default", "30d", false)
+  chips("Ledger Market default", "30d")
   A.Mode.Set(true); tickSeconds(0.3); goTo("Market", "market"); tickSeconds(0.3)
-  chips("Goblinomics Market default", "7d", true)
+  chips("Goblinomics Market default", "7d")
   click(menuEntry(openMenu(view.rangeDrop, "Market range menu"), "90 days"), "Market range 90 days"); tickSeconds(0.3)
   win:SetSize(840, 498); Sk.ApplyTextSize(4)
   for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
     Sk.SetTheme(skin); tickSeconds(0.3)
-    chips(skin .. " minimum Market window", "90d", true)
+    chips(skin .. " minimum Market window", "90d")
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0)
   A.UI.Settings().range = saved; A.Mode.Set(false); tickSeconds(0.3); goTo("Market", "market"); mv:Select(key)
@@ -5473,8 +5471,8 @@ do
   goTo("Ledger", "ledger")
 end
 
--- Market panes (AHL-88, AHL-92): filters + watch groups | sortable results | detail in Goblinomics, two panes in Ledger
--- mode; the filters fold into a menu in a narrow window; groups change only through A.Watch.
+-- Market panes (AHL-88, AHL-92, AHL-205): filters + watch groups | sortable results | detail in both modes; the
+-- filters fold into a menu in a narrow window; groups change only through A.Watch; group rows sum the 24h change.
 do
   local Sk = A.UI.Skin
   local sset = A.DB.Get().settings
@@ -5556,6 +5554,24 @@ do
   tickSeconds(0.2)
   check(#items() == total, "All watched should list the whole watchlist again, " .. #items() .. " vs " .. total)
   check(rowWhere(function(d) return d.id == gid and d.count == 1 end), "the group count should be 1")
+  -- each group row shows its items' summed 24h change left of the count
+  do
+    local f, l = 0, 0
+    for _, it in ipairs(items()) do if it.change24 then f, l = f + it.change24.first, l + it.change24.last end end
+    local allC = mv.groupRows[1].change
+    check(f > 0 and allC and allC.first == f and allC.last == l, "All watched should sum its items' 24h prices")
+    local moved
+    for _, it in ipairs(items()) do if it.key == moveKey then moved = it end end
+    local raid = rowWhere(function(d) return d.id == gid end)
+    local want = moved and moved.change24
+    check(raid and ((want == nil and raid._pgData.change == nil) or (want and raid._pgData.change and raid._pgData.change.pct == want.pct)),
+      "Raid prep should carry its one item's 24h change")
+    check(raid and raid.pct:GetText() == (want and R.ChangeText(want) or ""), "the group row should show its 24h change")
+    local allRow = rowWhere(function(d) return d.id == "all" end)
+    local cx = allRow.pct:GetCenter()
+    local nx = allRow.count:GetCenter()
+    check(allRow.pct:GetText() == R.ChangeText(allC) and cx and nx and cx < nx, "the 24h change should sit left of the count")
+  end
   -- search inside a group is limited to it
   click(rowWhere(function(d) return d.id == gid end), "Raid prep (search)")
   mv.searchBox:SetText("a"); mv.searchBox:SetText("cloth"); tickSeconds(0.3)
@@ -5756,15 +5772,23 @@ do
     IsShiftKeyDown = realShift
   end
 
-  -- Ledger mode: two panes, flat watchlist, no filters or sort header; the selection survives the switch
+  -- Ledger mode: the same three panes, groups, filters and sort header; the selection survives the switch
   mv:Select(items()[1].key)
   local selBefore = mv.sel
   A.Mode.Set(false); goTo("Market", "market"); tickSeconds(0.3); checkNoErrors("market ledger mode")
-  check(mv:Layout() == "ledger" and not visible(mv.filters) and not visible(res.header), "Ledger mode should show two panes")
-  check(visible(res.frame) and visible(det.frame) and visible(mv.searchBox) and mv.searchBox:GetParent() == res.toolbar, "Ledger mode lost a pane")
+  check(mv:Layout() == "wide" and visible(mv.filters) and visible(res.header), "Ledger mode should show the three panes")
+  check(visible(res.frame) and visible(det.frame) and mv.searchBox:GetParent() == mv.filters, "Ledger mode lost a pane")
   check(mv.sel == selBefore, "the selection changed with the mode")
-  check(not visible(res.header.buttons.sold) and not visible(res.header.buttons.net), "Ledger mode shows Sold and Net")
-  check(#items() == total, "Ledger mode lists the flat watchlist")
+  check(visible(res.header.buttons.net), "Ledger mode should show the Net column")
+  check(rowWhere(function(d) return d.id == Wt.UNGROUPED end), "Ledger mode should list the watch groups")
+  check(#items() == total, "Ledger mode lists the watchlist")
+  do
+    PG.clickFrame(rowWhere(function(d) return d.kind == "item" end), 2); tickSeconds(0.1)
+    local entries = {}
+    for _, r in ipairs(PG.menu._rows) do if r:IsShown() then entries[#entries + 1] = r end end
+    check(menuEntry(entries, "Move to group") or menuEntry(entries, "Pin to group"), "Ledger mode row menu lacks Move to group")
+    PG.menu:Hide()
+  end
   sset.marketGroup = nil
   -- the Ledger page search opens Market on the first match in both modes
   for _, mode in ipairs({ false, true }) do
@@ -5811,11 +5835,9 @@ do
     else
       group("results strip", { mv.searchBox, mv.filtersButton }, res.frame)
     end
-    if A.Mode.Pro() then
-      local hb = {}
-      for _, c in ipairs({ "name", "price", "change24", "change", "sold", "net" }) do hb[#hb + 1] = res.header.buttons[c] end
-      group("sort header", hb, res.frame)
-    end
+    local hb = {}
+    for _, c in ipairs({ "name", "price", "change24", "change", "sold", "net" }) do hb[#hb + 1] = res.header.buttons[c] end
+    group("sort header", hb, res.frame)
     -- the Hist / Mkt tags on the chart's right axis keep a text line apart
     local _, fsize = Sk.Fonts.label:GetFont()
     local sel0 = mv.sel
@@ -5852,8 +5874,8 @@ do
     for _, pro in ipairs({ true, false }) do
       A.Mode.Set(pro); goTo("Market", "market"); win:SetSize(820, 470); tickSeconds(0.4); checkNoErrors("market narrow " .. skin)
       local where = skin .. " 820x470 text 15 " .. (pro and "pro" or "ledger")
-      check(mv:Layout() == (pro and "narrow" or "ledger"), where .. ": layout " .. tostring(mv:Layout()))
-      if pro then
+      check(mv:Layout() == "narrow", where .. ": layout " .. tostring(mv:Layout()))
+      do
         check(not visible(mv.filters) and visible(mv.filtersButton), where .. ": the filters should fold into the Filters button")
         -- the menu holds the groups, the category and the quick filters
         local fe = openMenu(mv.filtersButton, where .. " Filters menu")

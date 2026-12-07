@@ -388,6 +388,20 @@ function M.Change24h(history)
   return { first = prev.low, last = last.low, diff = diff, pct = prev.low > 0 and diff / prev.low * 100 or nil }
 end
 
+-- Change of a set of items as one basket: the summed last prices against the summed first prices of the
+-- keys whose changeOf(key) gives a { first, last } (Change24h for the watch group rows); other keys are left
+-- out. Returns { first, last, diff, pct } or nil when no key has a change.
+function M.SumChange(keys, changeOf)
+  local first, last = 0, 0
+  for _, k in ipairs(keys) do
+    local c = changeOf(k)
+    if c then first, last = first + c.first, last + c.last end
+  end
+  if first <= 0 then return nil end
+  local diff = last - first
+  return { first = first, last = last, diff = diff, pct = diff / first * 100 }
+end
+
 -- Header stats over charted points (Market.Series output): high and low of the range, average
 -- listed quantity per priced day, units sold per day (over the range length, or the span of the
 -- points for "All"). Each field nil when unknown.
