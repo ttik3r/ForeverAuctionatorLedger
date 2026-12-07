@@ -151,7 +151,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
 
   -- The filtered rows, newest first (or by the list's sort).
   function ov:Rows()
-    local rows = O.Rows(A.DB.Get(), UI.Range(), UI.state.char, time(), self:KindFilter())
+    local rows = O.Rows(A.DB.Get(), UI.Range(), UI.state.char, time(), self:KindFilter(), nil, UI.Extra())
     return A.Query.Sort(rows, self.list.sortKey, self.list.sortAsc)
   end
 

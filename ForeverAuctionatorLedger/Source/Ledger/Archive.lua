@@ -122,16 +122,24 @@ function AR.LootList(db)
   return out
 end
 
--- Live and archived other-activity records, oldest first.
+-- Live and archived other-activity records, oldest first (ties by id). With an archive the merged list is cached for
+-- the data version and shared: callers must not modify it.
 function AR.OtherList(db)
   local live = db.other or {}
   if isEmpty(db) then return live end
-  local out = {}
-  for _, m in pairs(db.archive) do
-    for _, r in ipairs(m.other or {}) do out[#out + 1] = r end
-  end
-  for _, r in ipairs(live) do out[#out + 1] = r end
-  return out
+  return A.Data.Memo(db, "otherList", function()
+    local out = {}
+    for _, m in pairs(db.archive) do
+      for _, r in ipairs(m.other or {}) do out[#out + 1] = r end
+    end
+    for _, r in ipairs(live) do out[#out + 1] = r end
+    table.sort(out, function(a, b)
+      local x, y = a.t or 0, b.t or 0
+      if x ~= y then return x < y end
+      return (a.id or 0) < (b.id or 0)
+    end)
+    return out
+  end)
 end
 
 -- Moves records older than `months` months (30 days each) into the archive. Returns the counts moved.

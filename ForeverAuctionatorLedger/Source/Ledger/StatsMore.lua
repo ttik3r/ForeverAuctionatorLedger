@@ -639,22 +639,22 @@ end
 
 -- ## Gold by source -------------------------------------------------------------------------
 -- { rows = { { key, label, color, inn, out, net, count } }, total = { inn, out, net, count } }.
--- "ah" first (inn / out exactly as Query.Totals inflow / outflow), then every Other.KINDS entry in
--- order (zeros kept so the layout stays fixed). Other records follow the range and character;
--- ignored characters are left out. The "transfer" row (mail and trades between your own characters) is
--- listed but left out of the total unless settings.includeTransfers is on. Item / tag filters (extra) apply to the AH only, as in
--- Activity > Other.
+-- "ah" first (inn / out exactly as Query.Totals inflow / outflow; count: sales, purchases, posts and cancellations
+-- with a fee), then every Other.KINDS entry in order (zeros kept so the layout stays fixed). Other records follow the
+-- range, character and realm (extra.realm); ignored characters are left out. The "transfer" row (mail and trades
+-- between your own characters) is listed but left out of the total unless settings.includeTransfers is on. Item / tag
+-- / AH filters (extra) apply to the AH only, as in Activity > Other.
 function SM.GoldFlow(db, range, char, now, extra)
   local T = Q.Totals(db, range, char, now, extra)
   local rows = { { key = "ah", label = "Auction house", color = "gold", inn = T.inflow, out = T.outflow, net = T.net,
-    count = T.soldCount + T.purchaseCount + T.postCount } }
+    count = T.soldCount + T.purchaseCount + T.postCount + T.cancelFeeCount } }
   local by = {}
   for _, k in ipairs(A.Other.KINDS) do
     local r = { key = k.key, label = k.label, color = k.color, inn = 0, out = 0, net = 0, count = 0 }
     by[k.key] = r; rows[#rows + 1] = r
   end
   local own = A.Other.OwnSet(db)
-  for _, r in ipairs(Q.Filter(A.Archive.OtherList(db), range, char, now)) do
+  for _, r in ipairs(Q.Filter(A.Archive.OtherList(db), range, char, now, Q.RealmScope(extra))) do
     local b = by[A.Other.Kind(r, own)]
     if b then
       local amt = r.amount or 0
