@@ -78,7 +78,7 @@ function UI.BuildPhases(page, ctx, section, H)
       text = function(r) return r.R.ok and pctCell(r.R.closePct) or S.Color("not enough data", "dim") end },
     { key = "vol", drop = 1, title = "Volume", width = 58, align = "RIGHT", nosort = true,
       text = function(r) return r.R.ok and pctCell(r.R.volumePct) or "" end },
-  }, { minFlex = 180, sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+  }, { id = "phases.compare", minFlex = 180, sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
     emptyText = "No watched items. Pin items on the Market page.",
     onTooltip = function(r, tip)
       if r.R.ok then
