@@ -939,7 +939,7 @@ function UI.CreateStatsPage(parent, ctx)
       text = function(r) return r.profitItems > 0 and S.Signed(r.profit) or dash() end },
     { key = "rate", drop = 1, title = "Sale rate", width = 60, align = "RIGHT", nosort = true,
       text = function(r) return r.saleRate and string.format("%.0f%%", r.saleRate * 100) or dash() end },
-  }, { sortKey = "none", rowH = 26, minFlex = 130, emptyText = "" })
+  }, { id = "stats.tags", sortKey = "none", rowH = 26, minFlex = 130, emptyText = "" })
   tagList.frame:SetPoint("TOPLEFT", tgs, "TOPLEFT", 0, 0)
   tagList.frame:SetPoint("TOPRIGHT", tgs, "TOPRIGHT", 0, 0)
   local tagNone = S.Text(tgs, S.FONT_DISABLE, "LEFT")
@@ -1029,7 +1029,7 @@ function UI.CreateStatsPage(parent, ctx)
     { key = "profitPct", drop = 4, title = "Profit %", width = 48, align = "RIGHT", text = profitPct },
   }
   local function openMarket(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
-  local ilist = UI.CreateList(its, icols, { minFlex = 130, sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
+  local ilist = UI.CreateList(its, icols, { id = "stats.items", minFlex = 130, sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
     onItemOpen = openMarket,
     onClick = function(d, button)
       if button == "RightButton" then return page:OpenItemMenu(d) end

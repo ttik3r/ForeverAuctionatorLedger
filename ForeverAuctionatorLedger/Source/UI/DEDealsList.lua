@@ -36,7 +36,7 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
     { key = "age", title = "Price age", width = 64, align = "RIGHT", text = ageText },
   }
   local msg -- result of the last click, shown in the info line until the next refresh of the mode
-  local list = UI.CreateList(parent, cols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
+  local list = UI.CreateList(parent, cols, { id = "sniper.disenchant", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = function(r) obj:Click(r) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")

@@ -193,7 +193,7 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "saleRate", title = "Sale rate", width = 100, kind = "bar", value = function(r) return r.saleRate end },
     { key = "perDay", title = "/day", width = 50, align = "RIGHT", text = perDay },
   }
-  local clist = UI.CreateList(f, ccols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
+  local clist = UI.CreateList(f, ccols, { id = "sniper.crafts", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() page:Refresh() end,
     isSelected = function(d) return page.focus ~= nil and page.focus(d) == true end,
     onClick = function(d) page:OpenCraft(d) end,
     onItemOpen = function(d) ctx.Go("market", tostring(d.itemID)) end,
@@ -425,7 +425,7 @@ function UI.CreateSniperPage(parent, ctx)
       label = function() return "Remove" end,
       click = function(e) Sn.Remove(e.itemID); page:RefreshSnipe() end },
   }
-  local elist = UI.CreateList(sn, ecols, { sortKey = "itemName", sortAsc = true, rowH = S.Compact("rowH"),
+  local elist = UI.CreateList(sn, ecols, { id = "sniper.extras", sortKey = "itemName", sortAsc = true, rowH = S.Compact("rowH"),
     onSort = function() page:RefreshSnipe() end,
     onClick = function(d) UI.ShowItem(d.itemID) end,
     onItemOpen = function(d) ctx.Go("market", tostring(d.itemID)) end,
@@ -464,7 +464,7 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "volume", title = "Listed / day", width = 76, align = "RIGHT", text = function(r) return string.format("%.0f", r.volume) end },
     { key = "tags", title = "", weight = 18, nosort = true, text = tagsText },
   }
-  local plist = UI.CreateList(sn, pcols, { sortKey = "score", sortAsc = false, rowH = S.Compact("rowH"),
+  local plist = UI.CreateList(sn, pcols, { id = "sniper.pending", sortKey = "score", sortAsc = false, rowH = S.Compact("rowH"),
     onSort = function() page:RefreshSnipe() end,
     onClick = function(r) UI.ShowItem(r.itemID) end,
     onItemOpen = function(r) ctx.Go("market", tostring(r.itemID)) end,
@@ -745,7 +745,7 @@ function UI.CreateSniperPage(parent, ctx)
         page:RefreshScan()
       end },
   }
-  local rlist = UI.CreateList(sn, rcols, { sortKey = "rank", sortAsc = true, rowH = S.Compact("rowH"),
+  local rlist = UI.CreateList(sn, rcols, { id = "sniper.ranks", sortKey = "rank", sortAsc = true, rowH = S.Compact("rowH"),
     isSelected = function(h) return page.focus ~= nil and page.focus(h) == true end,
     onSort = function() page:RefreshScan() end,
     onClick = function(h) UI.ShowItem(h.itemID) end,

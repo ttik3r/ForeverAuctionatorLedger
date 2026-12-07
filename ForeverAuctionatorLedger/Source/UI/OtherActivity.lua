@@ -97,9 +97,9 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     { key = "char", title = "Character", weight = 22, firstAsc = true, text = function(r) return S.Color(r.char or "", "muted") end },
     { key = "kind", title = "Type", width = 92, firstAsc = true, kind = "badge", badge = function(r) return r.kind end },
     { key = "source", title = "Source", weight = 40, firstAsc = true, text = function(r) return r.source .. S.Color(A.Manual.Mark(r), "muted") end },
-    { key = "amount", title = "Amount", width = 124, align = "RIGHT", text = function(r) return S.Signed(r.amount) end },
+    { key = "amount", title = "Amount", width = 124, text = function(r) return S.Signed(r.amount) end },
   }
-  ov.list = UI.CreateList(f, cols, { sortKey = "t", sortAsc = false, onSort = function() page:Refresh() end,
+  ov.list = UI.CreateList(f, cols, { sortKey = "t", sortAsc = false, id = "activity.other", onSort = function() page:Refresh() end,
     onTooltip = rowTip, emptyText = "No other activity for this filter",
     onClick = function(d, button, row)
       if button == "RightButton" and row and not d.n then page.RowMenu(row, d) end
@@ -120,13 +120,13 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   local scols = {
     { key = "start", title = "Started", width = 76, nosort = true, text = function(r) return S.Color(U.Ago(time() - (r.start or 0)), "muted") end },
     { key = "zones", title = "Zones", weight = 40, nosort = true, text = function(r) return r.zones ~= "" and r.zones or "-" end },
-    { key = "hours", title = "Time", width = 70, align = "RIGHT", nosort = true, text = function(r) return hours(r.hours) .. (r.open and "*" or "") end },
-    { key = "gold", title = "Gold", width = 84, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.gold) end },
-    { key = "itemValue", title = "Items", width = 84, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.itemValue) end },
-    { key = "repairs", title = "Repairs", width = 84, align = "RIGHT", nosort = true, text = function(r) return r.repairs > 0 and S.Color(U.CoinsShort(r.repairs), "red") or "-" end },
-    { key = "gph", title = "g/h", width = 90, align = "RIGHT", nosort = true, text = function(r) return r.gph and S.Signed(math.floor(r.gph)) or "-" end },
+    { key = "hours", title = "Time", width = 70, nosort = true, text = function(r) return hours(r.hours) .. (r.open and "*" or "") end },
+    { key = "gold", title = "Gold", width = 84, nosort = true, text = function(r) return U.CoinsShort(r.gold) end },
+    { key = "itemValue", title = "Items", width = 84, nosort = true, text = function(r) return U.CoinsShort(r.itemValue) end },
+    { key = "repairs", title = "Repairs", width = 84, nosort = true, text = function(r) return r.repairs > 0 and S.Color(U.CoinsShort(r.repairs), "red") or "-" end },
+    { key = "gph", title = "g/h", width = 90, nosort = true, text = function(r) return r.gph and S.Signed(math.floor(r.gph)) or "-" end },
   }
-  ov.sessions = UI.CreateList(f, scols, { sortKey = "none", rowH = 26,
+  ov.sessions = UI.CreateList(f, scols, { sortKey = "none", rowH = 26, id = "activity.sessions",
     onTooltip = function(r, tip)
       tip:AddLine((r.char or "") .. "  " .. date("%Y-%m-%d %H:%M", r.start or 0), 1, 1, 1)
       tip:AddLine(r.items .. " items looted, net " .. U.Coins(math.floor(r.net), true), 0.8, 0.8, 0.8)

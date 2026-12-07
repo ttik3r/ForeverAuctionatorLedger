@@ -14,7 +14,6 @@ IsOnTournamentRealm = function() return false end
 RegionalUniqueNamesEnabled = function() return false end
 GetNormalizedRealmName = function() return (GetRealmName():gsub("[%s%-]", "")) end
 GetAutoCompleteRealms = function() return {} end
-IsMouseButtonDown = function() return PG.down ~= nil end
 GetMouseButtonClicked = function() return PG.lastButton or "LeftButton" end
 GetCursorInfo = function() return nil end
 ClearCursor, ResetCursor, ShowInspectCursor, SetCursor = noop, noop, noop, noop

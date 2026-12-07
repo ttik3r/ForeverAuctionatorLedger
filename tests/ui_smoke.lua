@@ -925,6 +925,60 @@ click(visibleButton("Sold"), "Sold chip")
 check(ap.kinds.sold == false and feedCount() < all, "Sold chip did not filter the feed")
 click(visibleButton("Sold"), "Sold chip again")
 check(feedCount() == all, "Sold chip did not restore the feed")
+do -- Activity columns: right-click a header hides one (saved; hiding the sorted one sorts by When, newest first),
+  -- dragging a header edge sizes one (saved), Reset columns puts both back
+  local feed = ap.feed
+  local function head(key) for i, b in ipairs(feed.headers) do if b.col.key == key then return b, i end end end
+  local function saved() local c = A.UI.Settings().columns; return c and c["activity.feed"] end
+  local function columnMenu(key)
+    PG.closeMenu(); PG.clickFrame((head(key)), 2); PG.tick(0)
+    check(PG.menu and PG.menu:IsShown(), "right-click on the " .. key .. " header opened no column menu")
+    local entries = {}
+    if PG.menu then for _, r in ipairs(PG.menu._rows) do if r:IsShown() then entries[#entries + 1] = r end end end
+    return entries
+  end
+  local qtyH, qi = head("qty")
+  local _, ui = head("unit")
+  local _, ii = head("itemName")
+  local entries = columnMenu("qty")
+  check(menuEntry(entries, "Qty") and menuEntry(entries, "Reset columns"), "the column menu lacks Qty or Reset columns")
+  check(not menuEntry(entries, "Item"), "the column menu offers to hide the item column")
+  check(not menuEntry(entries, "Flip"), "the column menu offers the Flip column in Ledger mode")
+  click(menuEntry(entries, "Qty"), "Qty in the column menu")
+  check(feed.off[qi] and feed.w[qi] == 0 and not qtyH:IsVisible(), "hiding Qty left the column on screen")
+  check(saved() and saved().hide.qty == true, "the hidden column was not saved")
+  PG.closeMenu()
+  click((head("unit")), "UNIT header sort")
+  check(feed.sortKey == "unit", "the UNIT header did not sort")
+  click(menuEntry(columnMenu("unit"), "Unit"), "Unit in the column menu")
+  check(feed.off[ui] and feed.sortKey == "t" and feed.sortAsc == false, "hiding the sorted column kept its sort")
+  PG.closeMenu()
+  local amH, ai = head("amount")
+  check(not head("char").grip:IsVisible(), "the last column has a resize grip")
+  local function drag(b, dx)
+    tickSeconds(0.1)
+    check(b.grip and b.grip:IsVisible(), "the " .. b.col.key .. " header has no resize grip")
+    local gx, gy = b.grip:GetCenter()
+    PG.mouseDown(gx, PG.SH - gy, 1); PG.tick(0)
+    PG.mouseMove(gx + dx, PG.SH - gy); PG.tick(0)
+    PG.mouseUp(gx + dx, PG.SH - gy, 1); PG.tick(0)
+    PG.mouseMove(gx + dx + 30, PG.SH - gy); PG.tick(0) -- the button is up: no more sizing
+  end
+  local w0 = feed.w[ai]
+  drag(amH, 40)
+  check(feed.w[ai] == w0 + 40, "dragging the Amount edge 40 px gave width " .. tostring(feed.w[ai]) .. ", was " .. w0)
+  check(saved().w.amount ~= nil, "the dragged width was not saved")
+  -- the flexible Item column next to the fixed Amount: the border moves, Amount gives way, Item stays flexible
+  local w1 = feed.w[ai]
+  drag(feed.headers[ii], 20)
+  check(feed.w[ai] == w1 - 20 and feed.cw[ii] == nil, "dragging the Item edge did not take the room from Amount")
+  feed:Reflow()
+  check(feed.off[qi] and feed.w[ai] == w1 - 20, "a layout lost the saved columns")
+  click(menuEntry(columnMenu("amount"), "Reset columns"), "Reset columns")
+  PG.closeMenu()
+  check(saved() == nil and not feed.off[qi] and not feed.off[ui] and feed.cw[ai] == 124, "Reset columns left a column hidden or sized")
+  checkNoErrors("activity columns")
+end
 do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no flip tooltip line
   local function flipHeader()
     for _, b in ipairs(ap.feed.headers) do if b.col.key == "flipNet" then return b end end

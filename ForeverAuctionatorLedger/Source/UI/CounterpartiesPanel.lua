@@ -41,7 +41,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
     { key = "cancelled", title = "Cancelled", width = 70, align = "RIGHT", nosort = true, text = function(r) return tostring(r.cancelled) end },
     { key = "lost", title = "Lost", width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.lost) end },
     { key = "st", title = "Sell-through", width = 90, align = "RIGHT", nosort = true, text = rate },
-  }, { sortKey = "none", rowH = 24, emptyText = "No postings in this range" })
+  }, { id = "counterparties.deals", sortKey = "none", rowH = 24, emptyText = "No postings in this range" })
   dlist.frame:SetPoint("TOPLEFT", du, "TOPLEFT", 0, -24)
   dlist.frame:SetPoint("TOPRIGHT", du, "TOPRIGHT", 0, -24)
   local function duPlace() dlist.frame:SetHeight(dlist.headerH + 4 * dlist.rowH + 6) end
@@ -63,7 +63,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
     { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
     { key = "total", title = "Units", width = 52, align = "RIGHT", nosort = true, text = function(r) return tostring(r.total) end },
     itemCol(1, "2 h"), itemCol(2, "8 h"), itemCol(3, "24 h"),
-  }, { sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+  }, { id = "counterparties.items", sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
     emptyText = "No items in this range",
     onTooltip = function(r, t)
       t:AddLine(" ")
@@ -96,7 +96,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
   -- ## Buyers and sellers
   local by = section("buyers")
   local byNote = H.textBlock(by, nil, "foot", 6)
-  local function partyList(titleText, rightSide, goldTitle)
+  local function partyList(titleText, rightSide, goldTitle, idKey)
     local box = CreateFrame("Frame", nil, by)
     if rightSide then
       box:SetPoint("TOPLEFT", by, "TOP", 6, 0)
@@ -112,12 +112,12 @@ function UI.BuildCounterparties(page, ctx, section, H)
       { key = "units", drop = 1, title = "Units", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.units) end },
       { key = "gold", title = goldTitle, width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.gold) end },
       { key = "share", drop = 2, title = "Share", width = 46, align = "RIGHT", nosort = true, text = function(r) return pctText(r.share) end },
-    }, { sortKey = "none", rowH = 26, emptyText = "No named counterparties in this range" })
+    }, { id = "counterparties." .. idKey, sortKey = "none", rowH = 26, emptyText = "No named counterparties in this range" })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
     return list
   end
-  local bl, sl = partyList("Top buyers", false, "Gross"), partyList("Top sellers", true, "Spent")
+  local bl, sl = partyList("Top buyers", false, "Gross", "buyers"), partyList("Top sellers", true, "Spent", "sellers")
   byNote:SetText("Buyers come from your sales, sellers from your purchases. Share is of the gross (buyers) or spend (sellers) from named players. Your own characters and blank names are left out.")
   function by.Refresh()
     cache = {}
