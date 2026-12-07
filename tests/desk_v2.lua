@@ -42,104 +42,100 @@ return function(A, eq, fresh, NOW)
   eq(DD.Tiles(db, "all", nil, now).range.prev, nil, "all time has no previous period")
   eq(DD.Tiles(db, "today", nil, now).range.net, 820, "range today equals the today tile")
   eq(T.week.net, Q.Totals(db, "7d", nil, now).net, "week tile = Q.Totals 7d")
+  -- with no other gold the range tile is the AH net
+  for _, r in ipairs({ "today", "7d", "30d", "all" }) do
+    eq(DD.Tiles(db, r, nil, now).range.net, Q.Totals(db, r, nil, now).net, "range tile net is Totals net, range " .. r)
+  end
 
-  -- ## Since last login
-  eq(DD.SinceLogin(db, nil, now), nil, "no earlier session: nothing to show")
-  db.lastSessionStart = now - 2 * DAY
-  local SL = DD.SinceLogin(db, nil, now)
-  eq(SL.net, 1295, "since login net"); eq(SL.soldCount, 2, "since login sold"); eq(SL.expiredCount, 1, "since login expired")
-  eq(SL.depositLost, 30, "since login deposits lost")
-  db.lastSessionStart = now + 5
-  eq(DD.SinceLogin(db, nil, now), nil, "a start in the future shows nothing")
-
-  -- session start bookkeeping: the previous value survives a fresh login and a reload
+  -- session start bookkeeping: a fresh login starts a session, a reload keeps it
   local d2 = {}
   DD.StartSession(d2, 100, false)
-  eq(d2.sessionStart, 100, "first login sets the session start"); eq(d2.lastSessionStart, nil, "no previous session yet")
+  eq(d2.sessionStart, 100, "first login sets the session start")
   DD.StartSession(d2, 500, false)
-  eq(d2.sessionStart, 500, "new login: new start"); eq(d2.lastSessionStart, 100, "new login: previous start kept")
+  eq(d2.sessionStart, 500, "new login: new start")
   DD.StartSession(d2, 900, true)
-  eq(d2.sessionStart, 500, "reload keeps the session"); eq(d2.lastSessionStart, 100, "reload keeps the previous start")
-  db.sessionStart, db.lastSessionStart = 111, nil
+  eq(d2.sessionStart, 500, "reload keeps the session")
+  db.sessionStart = 111
   A.Gold.OnLogin(nil, nil, false)
-  eq(db.lastSessionStart, 111, "Gold.OnLogin keeps the old start"); eq(db.sessionStart, NOW, "Gold.OnLogin starts the session")
+  eq(db.sessionStart, NOW, "Gold.OnLogin starts the session")
+  db.sessionStart = 111
   A.Gold.OnLogin(nil, nil, true)
-  eq(db.lastSessionStart, 111, "Gold.OnLogin on reload keeps it")
+  eq(db.sessionStart, 111, "Gold.OnLogin on reload keeps it")
+  db.gold = {} -- Gold.OnLogin took a snapshot; the sources tests below set their own
 
-  -- ## Waterfall adds up to the net
-  local TT = Q.Totals(db, "7d", nil, now)
-  local W = DD.Waterfall(TT)
-  eq(W.gross, 3500, "waterfall gross"); eq(W.cut, 175, "waterfall cut"); eq(W.deposits, 70, "waterfall deposits")
-  eq(W.bought, 100, "waterfall bought"); eq(W.net, 3155, "waterfall net")
-  eq(W.gross - W.cut - W.deposits - W.bought, TT.net, "waterfall sums to Q.Totals net")
-  for _, r in ipairs({ "today", "30d", "all" }) do
-    local t = Q.Totals(db, r, nil, now)
-    local w = DD.Waterfall(t)
-    eq(w.gross - w.cut - w.deposits - w.bought, t.net, "waterfall sums, range " .. r)
+  -- ## Other gold counts in the tiles (vendor, quest, repair); transfers only with the setting on
+  local function other(t, kind, amount, source)
+    db.other[#db.other + 1] = { id = A.DB.NextId(), t = t, char = "Jandro", kind = kind, amount = amount, source = source or kind }
   end
-  -- the Ledger page shows the waterfall net and the range tile side by side: both are Query.Totals' net
-  for _, r in ipairs({ "today", "7d", "30d", "all" }) do
-    local t = Q.Totals(db, r, nil, now)
-    eq(DD.Waterfall(t).net, t.net, "waterfall net is Totals net, range " .. r)
-    eq(DD.Tiles(db, r, nil, now).range.net, t.net, "range tile net is Totals net, range " .. r)
+  other(ts + 5000, "vendor", 1200, "Vendor")
+  other(ts + 6000, "transfer", 5000, "From Alt")
+  other(now - 3 * DAY, "repair", -300, "Repair")
+  other(ts - DAY + 3000, "quest", 700, "A quest") -- yesterday, inside the hours today has run
+  A.Data.Changed()
+  T = DD.Tiles(db, "30d", nil, now)
+  eq(T.today.net, 820 + 1200, "today counts the vendor sale, not the transfer")
+  eq(T.today.prev, 475 + 700, "yesterday's same hours count the quest")
+  eq(T.week.net, 3155 + 1200 + 700 - 300, "week: AH plus other gold")
+  eq(T.range.net, 3915 + 1600, "30d: AH plus other gold")
+  eq(DD.Net(db, "7d", nil, now), T.week.net, "Net is the week tile")
+  eq(DD.Net(db, "7d", nil, now, { search = "nothing matches" }), 1600, "a filter narrows the AH only")
+  db.settings.includeTransfers = true
+  eq(DD.Tiles(db, "today", nil, now).today.net, 820 + 1200 + 5000, "transfers count with includeTransfers")
+  eq(#DD.OtherCounted(db, nil, now), 4, "the curve gets the transfer with the setting on")
+  db.settings.includeTransfers = nil
+  eq(#DD.OtherCounted(db, nil, now), 3, "the curve leaves the transfer out")
+
+  -- ## Where gold came from
+  local SR = DD.Sources(db, "7d", nil, now)
+  local keys = {}
+  for i, r in ipairs(SR.rows) do keys[i] = r.key end
+  eq(table.concat(keys, ","), "ah,vendor,quest,repair,transfer", "AH first, then by gold moved, the transfer last")
+  eq(SR.rows[1].net, 3155, "AH row net"); eq(SR.rows[4].out, 300, "repair row out")
+  eq(SR.rows[5].excluded, true, "transfer row is excluded"); eq(SR.rows[2].excluded, nil, "vendor row counts")
+  eq(SR.total.net, T.week.net, "total is the week tile")
+  eq(SR.held, nil, "no gold snapshots: no gold on hand")
+  db.settings.includeTransfers = true
+  SR = DD.Sources(db, "7d", nil, now)
+  eq(SR.rows[2].key, "transfer", "with the setting on the transfer sorts by size")
+  eq(SR.rows[2].excluded, nil, "and counts"); eq(SR.total.net, T.week.net + 5000, "total with the transfer")
+  db.settings.includeTransfers = nil
+  eq(#DD.Sources(db, "today", nil, now + 30 * DAY).rows, 1, "a range with nothing: the AH row alone")
+  -- gold on hand from the wallet snapshots: the day before the range's first UTC day, and now
+  local W = A.Wallet
+  local day = W.DayOf(Q.RangeStart("7d", now))
+  W.Record(db, "Jandro", 10000, (day - 1) * DAY + 10)
+  W.Record(db, "Jandro", 10000 + 3155 + 6600 + 250, now)
+  SR = DD.Sources(db, "7d", nil, now)
+  eq(SR.since, day * DAY, "since the start of the range's first UTC day")
+  eq(SR.held, 3155 + 6600 + 250, "gold on hand change")
+  eq(SR.unexplained, 250, "unexplained: held minus the AH and every other record, transfers included")
+  eq(DD.Sources(db, "all", nil, now).held, nil, "all time: no gold on hand line")
+  eq(DD.Sources(db, "7d", nil, now, { search = "P" }).held, nil, "a filter hides the gold on hand line")
+  eq(DD.Sources(db, "30d", nil, now).held, nil, "no snapshot before the range: no gold on hand line")
+  db.gold = {}
+
+  -- ## Recent activity: AH and other gold, newest first
+  local R = DD.Recent(db, nil, now, nil, 4)
+  eq(#R, 4, "recent: n events")
+  eq(R[1].t, ts + 7200, "newest: the expired post"); eq(R[1].other, nil, "an AH event")
+  eq(R[2].kind, "transfer", "then the transfer"); eq(R[2].other, true, "an other event")
+  eq(R[3].kind, "vendor", "then the vendor sale"); eq(R[3].source, "Vendor", "other events keep their source")
+  eq(R[4].t, ts + 4000, "then the purchase")
+  eq(#DD.Recent(db, nil, now, { search = "nothing matches" }, 10), 4, "a filter leaves the other gold")
+
+  -- ## Profit curve: day nets split into AH and other
+  local M = A.Market
+  local pts = M.NetSeries(Q.Scoped(db, nil, now), M.StartT("7d", now), now, M.Day0(), DD.OtherCounted(db, nil, now))
+  local cum, ahSum, otherSum = 0, 0, 0
+  for _, p in ipairs(pts) do
+    eq(p.ah + p.other, p.net, "day net = AH + other")
+    ahSum, otherSum, cum = ahSum + p.ah, otherSum + p.other, p.cum
   end
-  eq(DD.WaterfallText(W, tostring), "Gross 3500 - Cut 175 - Deposits 70 - Bought 100 = Net 3155", "waterfall text")
+  eq(otherSum, 1600, "other gold in the curve"); eq(cum, ahSum + otherSum, "the curve ends at the sum")
+  local spec = A.Chart and A.Chart.GoldSpec and A.Chart.GoldSpec(Q.Scoped(db, nil, now), M.StartT("7d", now), now, DD.OtherCounted(db, nil, now))
+  if spec then eq(spec.bars and spec.bars.mode, "split", "the curve's bars split AH and other gold") end
 
   -- ## Chart verdict
   eq(DD.Verdict(5), "green", "up is green"); eq(DD.Verdict(0), "green", "flat is green"); eq(DD.Verdict(-1), "red", "down is red")
   eq(DD.Verdict(nil), "green", "no data is green")
-
-  -- ## Winners and losers by profit
-  fresh()
-  db = A.DB.Get()
-  for i, v in ipairs({ { "A", 900 }, { "B", 600 }, { "C", 300 }, { "D", 100 } }) do sale(now - i * 3600, v[2], 0, 0, v[1]) end
-  fail(now - 100, 90, "X"); fail(now - 200, 10, "Y"); fail(now - 300, 50, "Z"); fail(now - 400, 20, "W")
-  A.Data.Changed()
-  local M = DD.Movers(db, "7d", nil, now, nil, 3)
-  eq(#M.winners, 3, "three winners"); eq(M.winners[1].name, "A", "best winner"); eq(M.winners[2].name, "B", "second winner")
-  eq(M.winners[3].name, "C", "third winner"); eq(M.winners[1].value, 900, "winner value")
-  eq(#M.losers, 3, "three losers"); eq(M.losers[1].name, "X", "worst loser"); eq(M.losers[1].value, -90, "loser value")
-  eq(M.losers[2].name, "Z", "second loser"); eq(M.losers[3].name, "W", "third loser")
-  -- the cost basis counts: an item sold below what it cost is a loser even with a positive net
-  db.purchases[#db.purchases + 1] = { id = A.DB.NextId(), t = now - 50 * DAY, itemName = "P", itemID = 9, qty = 1, price = 1000, char = "Jandro", house = "R-A" }
-  db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = now - 500, itemName = "P", itemID = 9, qty = 1, gross = 400, cut = 20, depositBack = 0, char = "Jandro", house = "R-A" }
-  A.Data.Changed()
-  M = DD.Movers(db, "7d", nil, now, nil, 3)
-  eq(M.losers[1].name, "P", "item sold under its cost leads the losers"); eq(M.losers[1].value, -620, "profit after cost")
-  eq(DD.Movers(db, "7d", nil, now, nil, 3), M, "movers are cached per data version")
-  fresh(); db = A.DB.Get()
-  M = DD.Movers(db, "7d", nil, now, nil, 3)
-  eq(#M.winners, 0, "empty winners"); eq(#M.losers, 0, "empty losers")
-
-  -- ## Gold goal and ETA
-  eq(DD.Goal(db, 1000, now), nil, "no goal set")
-  db.settings.goldGoal = 1000000
-  sale(now - 3 * DAY, 150000, 7500, 0)          -- net 142,500 in the last 14 days
-  sale(now - 20 * DAY, 999999, 0, 0)            -- older than 14 days: not in the rate
-  A.Data.Changed()
-  local G = DD.Goal(db, 400000, now)
-  near(G.frac, 0.4, "goal progress"); eq(G.remaining, 600000, "goal remaining")
-  near(G.rate, 142500 / 14, "goal rate: net per day over 14 days"); eq(G.days, 59, "goal ETA days")
-  eq(DD.EtaText(G), "~59 days", "goal ETA text")
-  G = DD.Goal(db, 2000000, now)
-  eq(G.frac, 1, "progress is capped"); eq(G.days, 0, "reached"); eq(DD.EtaText(G), "reached", "reached text")
-  db.sales = {}; A.Data.Changed()
-  G = DD.Goal(db, 400000, now)
-  eq(G.rate, 0, "no sales: rate 0"); eq(G.days, nil, "no ETA without a rate"); eq(DD.EtaText(G), "—", "dash without a rate")
-  db.purchases[#db.purchases + 1] = { id = A.DB.NextId(), t = now - DAY, itemName = "P", qty = 1, price = 5000, char = "Jandro", house = "R-A" }
-  A.Data.Changed()
-  G = DD.Goal(db, 400000, now)
-  eq(G.rate < 0, true, "losing gold: negative rate"); eq(DD.EtaText(G), "—", "dash when the rate is negative")
-
-  -- ## Setting the goal: parse, store, slash command
-  eq(DD.ParseGoal("500000"), 5000000000, "gold amount"); eq(DD.ParseGoal("12g 5s"), 120500, "g s amount")
-  eq(DD.ParseGoal("clear"), false, "clear"); eq(DD.ParseGoal("off"), false, "off"); eq(DD.ParseGoal("0"), false, "zero clears")
-  eq(DD.ParseGoal("lots"), nil, "not an amount"); eq(DD.ParseGoal(""), nil, "empty is not an amount")
-  A.SlashHandler("goal 250000")
-  eq(db.settings.goldGoal, 2500000000, "/ahl goal sets it")
-  A.SlashHandler("goal nonsense")
-  eq(db.settings.goldGoal, 2500000000, "/ahl goal with a bad amount changes nothing")
-  A.SlashHandler("goal clear")
-  eq(db.settings.goldGoal, nil, "/ahl goal clear removes it")
-  eq(DD.Goal(db, 1, now), nil, "no goal after clear")
 end

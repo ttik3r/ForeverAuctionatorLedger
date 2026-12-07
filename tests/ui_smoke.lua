@@ -139,12 +139,12 @@ do
   check(not view.tabs.items and not view.tabs.deals and not view.pages.items and not view.pages.deals, "Items and Deals pages should be gone")
 end
 
--- Ledger (default page): search, five tiles, waterfall, net worth | profit curve | since last login, recent list to the bottom
+-- Ledger (default page): search, five tiles, net worth | profit curve | where gold came from, recent list to the bottom
 check(view.page == "ledger", "default page should be ledger, got " .. tostring(view.page))
 local lp = view.pages.ledger
 local t = visibleTexts()
-for _, label in ipairs({ "TODAY", "THIS WEEK", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "SINCE LAST LOGIN",
-  "TOP WINNERS", "TOP LOSERS", "NET WORTH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
+for _, label in ipairs({ "TODAY", "THIS WEEK", "ON THE AH", "CHANGE THIS WEEK", "PROFIT CURVE", "Auction house", "Total",
+  "NET WORTH", "RECENT ACTIVITY", "All activity >", "Search any item" }) do
   check(t:find(label, 1, true), "ledger is missing the label " .. label)
 end
 check(not visibleButton("v Details") and not visibleButton("^ Details"), "ledger still has a Details toggle")
@@ -160,8 +160,7 @@ do -- AHL-167: every range-dependent header names the range; the chip follows th
     check(has("NET"), where .. ": the Net tile does not name the range")
     check(has("CHANGE THIS WEEK") or has("CHANGE"), where .. ": the Change tile does not name the range")
     check(has("PROFIT CURVE") or has("PROFIT"), where .. ": the Profit curve does not name the range")
-    check(has("TOP WINNERS") or has("WINNERS"), where .. ": winners does not name the range")
-    check(has("TOP LOSERS") or has("LOSERS"), where .. ": losers does not name the range")
+    check(has("WHERE GOLD CAME FROM") or has("SOURCES"), where .. ": where gold came from does not name the range")
   end
   do -- headings side by side shorten together: a later step can be forced
     local fs = { t = "" }
@@ -322,11 +321,13 @@ do -- the recent list reaches the page bottom and shows rows
   for _, r in ipairs(lp.recentRows) do if visible(r) then shown = shown + 1 end end
   check(shown >= 3, "the recent list shows too few rows: " .. shown)
 end
-do -- profession cooldowns: rows only with data
-  local shown = 0
-  for _, r in ipairs(lp.cooldowns) do if visible(r) then shown = shown + 1 end end
-  local n = #A.Cooldowns.List(A.DB.Get(), time())
-  check((n > 0) == (shown > 0), "ledger cooldown rows shown " .. shown .. " with " .. n .. " cooldowns")
+do -- where gold came from: the AH row first, the total under the rows
+  local first = lp.sourceRows[1]
+  check(visible(first) and first.d and first.d.key == "ah", "the first source row should be the AH")
+  check(visible(lp.sourceTotal) and lp.sourceTotal.d and lp.sourceTotal.d.key == "total", "no total row in where gold came from")
+  local last
+  for _, r in ipairs(lp.sourceRows) do if visible(r) then last = r end end
+  check(last and last:GetBottom() >= lp.sourceTotal:GetTop() - 1, "the source rows run into the total")
 end
 checkNoErrors("ledger open")
 
@@ -661,7 +662,7 @@ for _, r in ipairs({ { "24 hours", "1d" }, { "7 days", "7d" }, { "All time", "al
 end
 check(A.DB.Get().settings.marketRange == nil, "marketRange setting should not exist")
 
--- Ledger: waterfall click opens Stats > Money, recent activity click opens Activity
+-- Ledger: a source row opens Stats > Money, recent activity click opens Activity
 -- Topmost visible list row whose data passes pred (pooled rows below the fold are not clickable).
 local function rowWhere(pred)
   local found, best
@@ -674,14 +675,13 @@ local function rowWhere(pred)
   end
   return found
 end
-local wfl = view.pages.ledger.waterfall
-check(wfl and visible(wfl), "no visible waterfall line on the ledger")
-if wfl then
-  check(wfl.text:GetText():find("Gross", 1, true) and wfl.text:GetText():find("Net", 1, true), "waterfall line has no gross and net")
-  click(wfl, "waterfall line")
-  tickSeconds(0.5); checkNoErrors("waterfall click")
-  check(view.page == "stats", "waterfall click did not open Stats")
-  check(view.pages.stats.section == "money", "waterfall click did not open Stats > Money")
+local srcRow = view.pages.ledger.sourceRows[1]
+check(srcRow and visible(srcRow), "no visible source row on the ledger")
+if srcRow then
+  click(srcRow, "source row")
+  tickSeconds(0.5); checkNoErrors("source row click")
+  check(view.page == "stats", "source row click did not open Stats")
+  check(view.pages.stats.section == "money", "source row click did not open Stats > Money")
 end
 goTo("Ledger", "ledger")
 local recentRow
@@ -690,7 +690,13 @@ for _, e in ipairs(PG.frameOrder()) do
   if f._cname == "Button" and f.badge and f.ago and visible(f) then recentRow = f; break end
 end
 check(recentRow, "no visible recent activity row")
-if recentRow then click(recentRow, "recent activity row"); check(view.page == "activity", "recent row did not open Activity") end
+if recentRow then
+  click(recentRow, "recent activity row"); check(view.page == "activity", "recent row did not open Activity")
+  local ap = view.pages.activity
+  check(ap.view == ((recentRow.e and recentRow.e.other) and "other" or "ah"), "recent row opened the wrong Activity view")
+  check((A.UI.Settings().activityView or "ah") == ap.view, "the Activity view a recent row opened is not remembered")
+  ap:SetView("ah")
+end
 goTo("Ledger", "ledger")
 do -- Change this week opens Results; the stock line links to Capital only in Goblinomics
   local chg = lp.change
@@ -2970,7 +2976,7 @@ do
   local nsales = #A.DB.Get().sales
   A.Mode.Set(true); tickSeconds(0.2)
   SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "stats"; sset.minimap = { angle = 100 }; sset.modules = { stats = false }
-  A.Tooltip.Config().period = "30d"; A.Query.SetIgnored(sset, "Someone-Realm", true); sset.goldGoal = 1234567
+  A.Tooltip.Config().period = "30d"; A.Query.SetIgnored(sset, "Someone-Realm", true); sset.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }
   A.UI.ApplyAll(); tickSeconds(0.2)
   local scaled = win:GetScale()
   click(sp.rows.tooltips, "settings Tooltips again")
@@ -3002,7 +3008,7 @@ do
   check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil, "Reset settings left settings behind")
   check(not (sset.minimap and sset.minimap.angle) and sset.modules == nil, "Reset settings left the minimap button or module settings")
   check(A.Tooltip.Config().period == A.Tooltip.Defaults().period and sset.skin == "stone", "Reset settings left tooltip/skin behind")
-  check(sset.ignoredChars and sset.ignoredChars["Someone-Realm"] and sset.goldGoal == 1234567, "Reset settings should keep ignored characters and the goal")
+  check(sset.ignoredChars and sset.ignoredChars["Someone-Realm"] and sset.phaseMarkers and sset.phaseMarkers[1].label == "P2", "Reset settings should keep ignored characters and phase markers")
   check(A.Mode.Pro() and view.gob:GetChecked() == true, "Reset settings should keep Goblinomics mode")
   check(view.page == "settings" and sset.settingsSection == "data" and sset.setupDone == true, "Reset settings should keep the page, section and setup done")
   check(win:GetScale() == 1 and select(2, A.UI.Skin.Fonts.base:GetFont()) == baseSize, "Reset settings did not re-apply scale and text size")
@@ -3025,11 +3031,11 @@ do
   A.UI.OpenSettings("data"); tickSeconds(0.2)
   clickReveal(sp, "Reset everything I made...")
   tickSeconds(0.2); checkNoErrors("reset everything dialog")
-  check(dlg:IsShown() and dlg.keep:GetText():find("Profiles", 1, true) and dlg.clear:GetText():find("Gold goal", 1, true), "Reset everything lists the goal as cleared")
+  check(dlg:IsShown() and dlg.keep:GetText():find("Profiles", 1, true) and dlg.clear:GetText():find("Phase markers", 1, true), "Reset everything lists phase markers as cleared")
   check(dlg.clear:GetText():find("First-time setup runs again", 1, true), "Reset everything should say first-time setup runs again")
   click(visibleButton("Reset everything"), "dialog Reset everything")
   tickSeconds(0.3); checkNoErrors("reset everything")
-  check(sset.scale == nil and not (sset.ignoredChars and next(sset.ignoredChars)) and sset.goldGoal == nil, "Reset everything left settings or what you made")
+  check(sset.scale == nil and not (sset.ignoredChars and next(sset.ignoredChars)) and sset.phaseMarkers == nil, "Reset everything left settings or what you made")
   check(not A.Mode.Pro() and view.gob:GetChecked() == false, "Reset everything should go back to Ledger mode and clear the nav switch")
   check(sset.setupDone == nil and view.page == "setup" and sset.settingsSection == "data", "Reset everything should open setup and keep the Settings section")
   check((AHLEDGER_BAK and AHLEDGER_BAK.safety) == safetyBefore, "Reset everything must leave the safety slot alone")
@@ -3040,7 +3046,7 @@ do
   -- Restore after Reset everything brings setupDone and the mode back and leaves setup for Settings
   click(toast.restore, "toast Restore after Reset everything"); tickSeconds(0.3); checkNoErrors("restore after reset everything")
   sset = A.DB.Get().settings
-  check(sset.setupDone == true and A.Mode.Pro() and sset.goldGoal == 1234567, "Restore after Reset everything did not bring setup done, the mode and the goal back")
+  check(sset.setupDone == true and A.Mode.Pro() and sset.phaseMarkers and sset.phaseMarkers[1].label == "P2", "Restore after Reset everything did not bring setup done, the mode and phase markers back")
   check(view.page == "settings" and sset.settingsSection == "data" and toast:IsShown() and toast.text:GetText():find("Settings restored", 1, true),
     "Restore after Reset everything should leave setup for Settings and say so")
   click(toast.ok, "toast OK")
@@ -3146,7 +3152,7 @@ do
   A.UI.OpenSettings("goblinomics", "sniper"); tickSeconds(0.2)
   check(sp.section == "general", "OpenSettings(goblinomics) in Ledger mode should land on General, got " .. tostring(sp.section))
 
-  -- no frame is created when the text size or the goal changes (the old page rebuilt every control)
+  -- no frame is created when the text size changes (the old page rebuilt every control)
   do
     local made, orig = 0, CreateFrame
     CreateFrame = function(...) made = made + 1; return orig(...) end
@@ -3155,7 +3161,6 @@ do
     for _, key in ipairs({ "large", "smaller", "normal" }) do
       SE.SetTextSize(sset, key); A.UI.Skin.ApplyTextSize(SE.TextOffset(sset)); A.UI.RefreshSettings(); tickSeconds(0.2)
     end
-    sset.goldGoal = 5000000; A.Data.Changed(); tickSeconds(0.2); sset.goldGoal = nil; A.Data.Changed(); tickSeconds(0.2)
     for _, k in ipairs({ "general", "chat", "data", "look" }) do open(k) end
     CreateFrame = orig
     check(made == snapshot, "Settings created " .. (made - snapshot) .. " frames while refreshing")
@@ -3396,25 +3401,6 @@ do
     check(link, "Stats > Tags with no tags should link to Characters & tags")
     if link then click(link, "tags link"); tickSeconds(0.3); check(view.page == "settings" and view.pages.settings.section == "people", "the tags link should open Characters & tags") end
     A.DB.Get().tags = tags
-    if view.page ~= "settings" then click(view.gear, "cog to Settings"); tickSeconds(0.3) end
-  end
-
-  -- the Ledger page's "No gold goal" line links to the goal control in Settings > General
-  do
-    local sset = A.DB.Get().settings
-    local goal0 = sset.goldGoal
-    sset.goldGoal = nil
-    A.UI.OpenPage("ledger"); A.Data.Changed(); tickSeconds(0.3)
-    local lp = view.pages.ledger
-    check(lp and lp.goalLink and lp.goalLink:IsVisible(), "no gold goal: the Ledger page should show a Set gold goal link")
-    check(not visibleTexts():find("/ahl goal", 1, true), "the no-goal hint should not be a slash command")
-    if lp and lp.goalLink then
-      click(lp.goalLink, "gold goal link"); tickSeconds(0.3)
-      check(view.page == "settings" and view.pages.settings.section == "general", "the gold goal link should open Settings > General")
-    end
-    sset.goldGoal = goal0
-    A.UI.OpenPage("ledger"); A.Data.Changed(); tickSeconds(0.3)
-    check(lp and lp.goalLink and not lp.goalLink:IsShown() == (goal0 ~= nil), "the link shows only while there is no goal")
     if view.page ~= "settings" then click(view.gear, "cog to Settings"); tickSeconds(0.3) end
   end
 
@@ -4402,9 +4388,9 @@ do
         check(math.abs(r - th.plaque.text[1]) < 0.01 and math.abs(g - th.plaque.text[2]) < 0.01 and math.abs(b - th.plaque.text[3]) < 0.01,
           name .. ": plaque text colour not applied")
       end
-      local hl = win.view.pages.ledger.waterfall:GetHighlightTexture()
+      local hl = win.view.pages.ledger.sourceRows[1]:GetHighlightTexture()
       check(hl._color and math.abs(hl._color[1] - S.C.hi[1]) < 0.01 and math.abs(hl._color[3] - S.C.hi[3]) < 0.01,
-        name .. ": ledger waterfall highlight not on the theme")
+        name .. ": ledger source row highlight not on the theme")
       local nav = win.view.tabs.ledger
       check(nav.bg:IsShown() == (th.nav == "raised"), name .. ": nav tab look not switched")
       local btn = win.view.filters
@@ -4501,10 +4487,6 @@ do
   local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
   local function inside(a, b, tol) return a[1] >= b[1] - tol and a[3] <= b[3] + tol and a[2] >= b[2] - tol and a[4] <= b[4] + tol end
   local w0, h0 = win:GetSize()
-  -- the dummy characters have cooldowns, which the side panel keeps room for before the Recent list (a deliberate
-  -- layout rule); the simple block here is measured without them
-  local dummyCooldowns = A.DB.Get().cooldowns
-  A.DB.Get().cooldowns = {}
   Sk.ApplyTextSize(3)
   for _, case in ipairs({ { "stone", 820, 470 }, { "blizzard", 820, 470 }, { "terminal", 820, 470 },
     { "stone", 960, 588 }, { "blizzard", 960, 588 }, { "terminal", 960, 588 } }) do
@@ -4513,7 +4495,7 @@ do
     checkNoErrors("ledger large text " .. skin)
     local where = skin .. " " .. case[2] .. "x" .. case[3]
     local page = rect(lp.frame)
-    local frames = { lp.searchBox, lp.goButton, lp.waterfall, lp.allActivity }
+    local frames = { lp.searchBox, lp.goButton, lp.allActivity }
     local tiles = {}
     for _, e in ipairs(PG.frameOrder()) do
       local fr = e.f
@@ -4540,10 +4522,12 @@ do
         check(nested or not (a.r and b.r and overlaps(a.r, b.r)), "ledger " .. where .. ": " .. boxName(a.f) .. " overlaps " .. boxName(b.f))
       end
     end
-    -- the side panel's text rows stay inside it
+    -- the side panel's rows stay inside it
     local sideR = rect(lp.panels[3])
-    for _, fs in ipairs(lp.cooldowns) do
-      if visible(fs) then check(inside({ fs:GetLeft(), fs:GetBottom(), fs:GetRight(), fs:GetTop() }, sideR, 1), "ledger " .. where .. ": a cooldown row leaves the side panel") end
+    local srcFrames = { lp.sourceTotal, lp.sourceFoot }
+    for _, r in ipairs(lp.sourceRows) do srcFrames[#srcFrames + 1] = r end
+    for _, fr in ipairs(srcFrames) do
+      if visible(fr) then check(inside(rect(fr), sideR, 1), "ledger " .. where .. ": a source row leaves the side panel") end
     end
     local rr = rect(recentPanel)
     check(rr and math.abs(rr[2] - page[2]) <= 1, "ledger " .. where .. ": the Recent panel should reach the bottom")
@@ -4565,7 +4549,6 @@ do
       check(vb and st and vb >= st - 1, "ledger " .. where .. ": tile " .. i .. " value runs into the sub line")
     end
   end
-  A.DB.Get().cooldowns = dummyCooldowns
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
   goTo("Ledger", "ledger")
 end
@@ -6017,7 +6000,7 @@ do
     end
     view:SetTrade("ledger"); tickSeconds(0.3); checkNoErrors("tools card")
     check(view.page == "ledger" and visible(lp.card) and cardKeys().sniper, "Goblinomics Ledger page should show the card with a Sniper line")
-    check(lp.card:GetTop() <= lp.waterfall:GetBottom() + 1, "the card sits under the summary line")
+    check(lp.card:GetTop() <= lp.tiles[1]:GetBottom() + 1, "the card sits under the tiles")
     M.Set("sniper", false); tickSeconds(0.3)
     check(view.page == "ledger" and not cardKeys().sniper, "Sniper off should remove its line from the card live")
     M.Set("sniper", true); tickSeconds(0.3)

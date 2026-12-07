@@ -1,9 +1,10 @@
 -- Ledger page (the default page): a search box that opens Market, five tiles (Today, This week, the range net,
--- On the AH, Change this week), the profit waterfall line, three panels side by side (net worth, profit curve,
--- since last login with the gold goal, winners, losers and profession cooldowns) and the most recent events,
--- as many as the page has room for. In Goblinomics a "From your tools" card (Ledger/ToolsCard.lua) sits under the
--- profit waterfall line: a line per module that is on and has something to say, two columns, each opening its tool.
--- Numbers come from Ledger/DeskData.lua and Query.Totals; nothing is computed here.
+-- On the AH, Change this week), three panels side by side (net worth, profit curve, where gold came from) and the
+-- most recent events, as many as the page has room for. The money tiles, the curve, the sources panel and the
+-- recent events count all gold: the AH plus quests, loot, vendors, repairs and the rest of Ledger/Other.lua. In
+-- Goblinomics a "From your tools" card (Ledger/ToolsCard.lua) sits under the tiles: a line per module that is on and
+-- has something to say, two columns, each opening its tool; the rest of the page is the same in both modes.
+-- Numbers come from Ledger/DeskData.lua; nothing is computed here.
 -- See docs/design.md, "UI v2: Trading desk" and docs/plan-modes.md.
 local A = AHLedger
 local UI = A.UI
@@ -14,9 +15,8 @@ local DD = A.DeskData
 
 -- Row heights are the stock ones; Skin.RowH scales them for compact themes.
 local RECENT_MAX, RECENT_ROW_H = 40, 17 -- the newest events shown, as many as there is room for
-local WATERFALL_H = 22
-local WL_ROWS, WL_ROW_H = 3, 16 -- winners and losers
-local CD_ROWS = 4 -- profession cooldowns shown in the side panel
+-- Where gold came from: rows built (the AH and every Other kind) and the in / out bar's width range (narrower: no bar)
+local SRC_MAX, SRC_ROW_H, SRC_BAR_MIN, SRC_BAR_MAX = 12, 16, 24, 64
 local WORTH_W, WORTH_W_MAX, WORTH_ROW_H, WORTH_STALE = 180, 380, 20, 7 * 86400
 -- Net worth columns: cash, the holdings by category (Inventory.CATS), the total. A narrow panel keeps cash and the total.
 local WORTH_COL_W, WORTH_NAME_MIN, WORTH_HEAD_H = 46, 56, 14
@@ -54,7 +54,7 @@ local function rangedTile(tile, title, shortTitle)
   tile:HookScript("OnSizeChanged", fit)
 end
 
--- The first four tiles: Today, This week, the range net and On the AH.
+-- The first four tiles: Today, This week, the range net (all gold) and On the AH.
 local function setMoneyTiles(tiles, db, now, range, char, extra)
   local TL = DD.Tiles(db, range, char, now, extra)
   local L = Q.OpenListings(db, now, char, extra)
@@ -123,28 +123,6 @@ function UI.CreateLedgerPage(parent, ctx)
   end)
   change:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.change = change
-
-
-  -- Profit waterfall: one line, click opens Stats > Money
-  local wf = CreateFrame("Button", nil, f)
-  wf.bg = wf:CreateTexture(nil, "BACKGROUND")
-  wf.bg:SetAllPoints()
-  S.SetColor(wf.bg, C.panel)
-  wf.text = S.Text(wf, S.FONT_SMALL, "LEFT")
-  wf.text:SetPoint("LEFT", wf, "LEFT", 10, 0)
-  wf.text:SetPoint("RIGHT", wf, "RIGHT", -10, 0)
-  wf:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
-  S.SetColor(wf:GetHighlightTexture(), C.hi)
-  wf:SetScript("OnClick", function() ctx.Go("stats", "money") end)
-  wf:SetScript("OnEnter", function(self)
-    if not GameTooltip then return end
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("Profit waterfall", 1, 0.82, 0)
-    GameTooltip:AddLine("Deposits are paid minus refunded, so the line adds up to the net." .. (A.Modules.On("stats") and " Click for Stats > Money." or ""), 0.7, 0.7, 0.7, true)
-    GameTooltip:Show()
-  end)
-  wf:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  page.waterfall = wf
 
   -- From your tools (Goblinomics only): lines of ToolsCard.Lines, drawn column by column, built on demand.
   local card = S.Panel(f, { title = "From your tools" })
@@ -238,7 +216,12 @@ function UI.CreateLedgerPage(parent, ctx)
     r.name = S.Text(r, S.FONT_SMALL)
     r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
     r.name:SetPoint("RIGHT", r.qty, "LEFT", -8, 0)
-    r:SetScript("OnClick", function() ctx.Go("activity") end)
+    -- opens Activity on the view that holds the event: the AH events or Other (as the view toggle does, remembered)
+    r:SetScript("OnClick", function(self)
+      ctx.Go("activity")
+      local ap = ctx.Page("activity")
+      if ap and self.e then ap:SetView(self.e.other and "other" or "ah") end
+    end)
     rrows[i] = r
     return r
   end
@@ -246,10 +229,10 @@ function UI.CreateLedgerPage(parent, ctx)
   recentEmpty:SetPoint("CENTER", recent, "CENTER", 0, -8)
   recentEmpty:SetText("No activity recorded yet")
 
-  -- Net worth | profit curve | since last login (with the winners, losers and cooldowns)
+  -- Net worth | profit curve | where gold came from
   local worthPanel = S.Panel(f, { title = "Net worth" })
   local chartPanel = S.Panel(f, { title = "Profit curve" })
-  local side = S.Panel(f, { title = "Since last login" })
+  local side = S.Panel(f, { title = "Where gold came from" })
 
   -- Net worth per character (Wallet.PerChar: the last point of the Market "Net worth" series), one column per part.
   local wrows, worthData, worthAcc = {}, {}, nil
@@ -427,67 +410,229 @@ function UI.CreateLedgerPage(parent, ctx)
   page.chart = chart
   page.panels = { worthPanel, chartPanel, side }
 
-  -- Side panel: since last login, gold goal, winners and losers
-  side.login = S.Text(side, S.FONT_SMALL, "LEFT")
-  side.login:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -28)
-  side.login:SetPoint("RIGHT", side, "RIGHT", -10, 0)
-  side.goal = S.Text(side, S.FONT_SMALL, "LEFT")
-  side.goal:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -52)
-  side.eta = S.Text(side, S.FONT_SMALL, "RIGHT", C.muted)
-  side.eta:SetPoint("TOPRIGHT", side, "TOPRIGHT", -10, -52)
-  side.goal:SetPoint("RIGHT", side.eta, "LEFT", -8, 0)
-  side.goalLink = UI.SettingsLink(side, "Set gold goal", "general") -- shown instead of the ETA while there is no goal
-  side.goalLink:SetPoint("TOPRIGHT", side, "TOPRIGHT", -10, -48)
-  page.goalLink = side.goalLink
-  side.bar = S.Bar(side, 100, 8)
-  side.bar:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -68)
-  side.bar:SetPoint("TOPRIGHT", side, "TOPRIGHT", -10, -68)
-  local wlBox = CreateFrame("Frame", nil, side)
-  wlBox:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -86)
-  wlBox:SetPoint("TOPRIGHT", side, "TOPRIGHT", -10, -86)
-  local wlCol = { CreateFrame("Frame", nil, wlBox), CreateFrame("Frame", nil, wlBox) }
-  S.SplitH(wlBox, wlCol, { 1, 1 }, 12)
-  local wlRows = {}
-  for c = 1, 2 do
-    local col = wlCol[c]
-    col.head = S.Label(col, c == 1 and "Top winners" or "Top losers", c == 1 and C.green or C.red)
-    col.head:SetPoint("TOPLEFT", col, "TOPLEFT", 0, 0)
-    wlRows[c] = {}
-    for i = 1, WL_ROWS do
-      local r = CreateFrame("Frame", nil, col)
-      r.val = S.Text(r, S.FONT_SMALL, "RIGHT")
-      r.val:SetPoint("RIGHT", r, "RIGHT", 0, 0)
-      r.name = S.Text(r, S.FONT_SMALL)
-      r.name:SetPoint("LEFT", r, "LEFT", 0, 0)
-      r.name:SetPoint("RIGHT", r.val, "LEFT", -6, 0)
-      r:EnableMouse(true) -- a long name is cut: the tooltip has all of it
-      r:SetScript("OnEnter", function(self)
-        if not (GameTooltip and self.d) then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(self.d.name)
-        GameTooltip:AddLine(S.Signed(self.d.value), 1, 1, 1)
-        GameTooltip:Show()
-      end)
-      r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-      wlRows[c][i] = r
+  -- Side panel: where gold came from (DeskData.Sources). A header (In, Out, Net), a row per source with a bar of its
+  -- in against its out, the last row folding the sources there is no room for; the total and the gold on hand at the
+  -- bottom. A narrow panel drops the bar, then the In and Out columns. A click opens Stats > Money.
+  local srcData, srcW, srcH, srcBarW, srcBarR, srcThree = nil, 0, 0, 0, 0, true
+  local function srcTip(self)
+    local d = self.d
+    if not (d and GameTooltip) then return end
+    local gray = C.muted
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText(d.label .. " · " .. UI.RANGE_NAME[UI.Range()], C.gold[1], C.gold[2], C.gold[3])
+    GameTooltip:AddDoubleLine("In", U.Coins(d.inn, true), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Out", U.Coins(d.out, true), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Net", U.SignedMoney(d.net), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Records", tostring(d.count), 0.8, 0.8, 0.8, 1, 1, 1)
+    if d.key == "ah" then
+      GameTooltip:AddLine("Sales and deposits refunded in; the AH cut, deposits, purchases and cancel fees out.", gray[1], gray[2], gray[3], true)
+    elseif d.key == "total" then
+      GameTooltip:AddLine("Every source" .. (A.Other.IncludeTransfers() and "." or ", transfers between your characters left out."), gray[1], gray[2], gray[3], true)
+    elseif d.names then
+      GameTooltip:AddLine(table.concat(d.names, ", "), gray[1], gray[2], gray[3], true)
+    end
+    if d.excluded then
+      GameTooltip:AddLine("Gold moved between your own characters: not in the total (Settings > General > Gold counting).", gray[1], gray[2], gray[3], true)
+    end
+    if A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Money.", gray[1], gray[2], gray[3]) end
+    GameTooltip:Show()
+  end
+  local function srcRow()
+    local r = CreateFrame("Button", nil, side)
+    r:SetHighlightTexture("Interface\\Buttons\\WHITE8X8", "ADD")
+    S.SetColor(r:GetHighlightTexture(), C.hi)
+    r.dot = r:CreateTexture(nil, "ARTWORK")
+    r.dot:SetSize(6, 6)
+    r.label = S.Text(r, S.FONT_SMALL)
+    r.inn = S.Text(r, S.FONT_SMALL, "RIGHT")
+    r.out = S.Text(r, S.FONT_SMALL, "RIGHT")
+    r.net = S.Text(r, S.FONT_SMALL, "RIGHT")
+    r.barIn = r:CreateTexture(nil, "ARTWORK")
+    S.SetColor(r.barIn, C.green, 0.7)
+    r.barOut = r:CreateTexture(nil, "ARTWORK")
+    S.SetColor(r.barOut, C.red, 0.7)
+    r:SetScript("OnClick", function() ctx.Go("stats", "money") end)
+    r:SetScript("OnEnter", srcTip)
+    r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    return r
+  end
+  local srcHead = CreateFrame("Frame", nil, side)
+  for k, title in pairs({ inn = "IN", out = "OUT", net = "NET" }) do
+    srcHead[k] = S.Text(srcHead, S.FONT_LABEL, "RIGHT", C.muted)
+    srcHead[k]:SetText(title)
+  end
+  local srcRows = {}
+  for i = 1, SRC_MAX do srcRows[i] = srcRow() end
+  local srcTotal = srcRow()
+  srcTotal.dot:Hide()
+  srcTotal.rule = srcTotal:CreateTexture(nil, "ARTWORK")
+  srcTotal.rule:SetHeight(1)
+  srcTotal.rule:SetPoint("TOPLEFT", srcTotal, "TOPLEFT", 4, 0)
+  srcTotal.rule:SetPoint("TOPRIGHT", srcTotal, "TOPRIGHT", -4, 0)
+  S.SetColor(srcTotal.rule, C.border)
+  -- the change of the gold on hand against what the ledger recorded
+  local srcFoot = CreateFrame("Frame", nil, side)
+  srcFoot:EnableMouse(true)
+  srcFoot.text = S.Text(srcFoot, S.FONT_SMALL, "LEFT", C.muted)
+  srcFoot.text:SetPoint("LEFT", srcFoot, "LEFT", 6, 0)
+  srcFoot.text:SetPoint("RIGHT", srcFoot, "RIGHT", -6, 0)
+  srcFoot:SetScript("OnEnter", function(self)
+    local d = srcData
+    if not (d and d.held and GameTooltip) then return end
+    local gray = C.muted
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText("Gold on hand", C.gold[1], C.gold[2], C.gold[3])
+    GameTooltip:AddDoubleLine("Change since " .. date("%Y-%m-%d %H:%M", d.since), U.SignedMoney(d.held), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Recorded, transfers included", U.SignedMoney(d.held - d.unexplained), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine("Not explained", U.SignedMoney(d.unexplained), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddLine("Gold is saved once a day, so this counts from the start of the range's first day (UTC).", gray[1], gray[2], gray[3], true)
+    GameTooltip:AddLine("Not explained: gold with no record, such as mail taken before the addon loaded, money moved while an addon restriction hid it, or a character played without the addon.", gray[1], gray[2], gray[3], true)
+    GameTooltip:Show()
+  end)
+  srcFoot:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  page.sourceRows, page.sourceTotal, page.sourceFoot = srcRows, srcTotal, srcFoot
+
+  local function fitSourcesTitle()
+    UI.FitRangeHeader(side.title, (side:GetWidth() or 0) - 20, "WHERE GOLD CAME FROM", UI.Range(), "SOURCES")
+  end
+  local function srcMoney(v, dim)
+    if v == 0 then return S.Color("-", "dim") end
+    return dim and S.Color(U.CoinsShort(v), "dim") or U.CoinsShort(v)
+  end
+  local function setSrc(row, d)
+    row.d = d
+    if d.color then S.SetColor(row.dot, C[d.color] or C.grey) end
+    row.dot:SetShown(d.color ~= nil and row ~= srcTotal)
+    row.label:SetText(d.excluded and S.Color(d.label, "dim") or d.label)
+    row.inn:SetText(srcMoney(d.inn, d.excluded))
+    row.out:SetText(srcMoney(-d.out, d.excluded))
+    row.net:SetText(d.excluded and srcMoney(d.net, true) or S.Signed(d.net))
+  end
+  -- max: the largest in or out of the rows shown (nil: no bar, the total)
+  local function setBar(row, max)
+    local d = row.d
+    local on = max ~= nil and max > 0 and srcBarW > 0 and not d.excluded
+    row.barIn:SetShown(on and d.inn > 0)
+    row.barOut:SetShown(on and d.out > 0)
+    if not on then return end
+    local half = srcBarW / 2
+    local cx = srcBarR + half
+    row.barIn:ClearAllPoints()
+    row.barIn:SetPoint("RIGHT", row, "RIGHT", -cx, 0)
+    row.barIn:SetSize(math.max(1, d.inn / max * half), 6)
+    row.barOut:ClearAllPoints()
+    row.barOut:SetPoint("LEFT", row, "RIGHT", -cx, 0)
+    row.barOut:SetSize(math.max(1, d.out / max * half), 6)
+  end
+  -- Columns from the right edge: Net, Out, the bar, In, each as wide as its widest text (header and total
+  -- included); the label takes the rest. In and Out go when the label would not fit; the bar comes only with room
+  -- to spare.
+  local function placeColumns()
+    local rows = { srcHead, srcTotal }
+    for _, r in ipairs(srcRows) do if r:IsShown() then rows[#rows + 1] = r end end
+    local function widest(k)
+      local w = 0
+      for _, r in ipairs(rows) do if r[k] then w = math.max(w, r[k]:GetStringWidth() or 0) end end
+      return math.ceil(w) + 2
+    end
+    local lw, iw, ow, nw = widest("label"), widest("inn"), widest("out"), widest("net")
+    local room = srcW - 8 - 16 - 6 - nw - 4 -- the row inset, the dot, the right pad and Net
+    local spare = room - (iw + 4 + ow + 4) - lw
+    srcThree = spare >= 0
+    srcBarW = (srcThree and spare >= SRC_BAR_MIN + 4) and math.min(SRC_BAR_MAX, spare - 4) or 0
+    local outR = 6 + nw + 4
+    srcBarR = outR + ow + 4
+    local innR = srcBarR + (srcBarW > 0 and srcBarW + 4 or 0)
+    local labelR = srcThree and (innR + iw + 4) or outR
+    local function at(fs, row, right, w, shown)
+      fs:ClearAllPoints()
+      fs:SetPoint("RIGHT", row, "RIGHT", -right, 0)
+      fs:SetWidth(w)
+      fs:SetShown(shown)
+    end
+    local all = { srcHead, srcTotal }
+    for _, r in ipairs(srcRows) do all[#all + 1] = r end
+    for _, row in ipairs(all) do
+      at(row.net, row, 6, nw, true)
+      at(row.out, row, outR, ow, srcThree)
+      at(row.inn, row, innR, iw, srcThree)
+      if row.label then
+        row.dot:ClearAllPoints()
+        row.dot:SetPoint("LEFT", row, "LEFT", 6, 0)
+        row.label:ClearAllPoints()
+        row.label:SetPoint("LEFT", row, "LEFT", 16, 0)
+        row.label:SetPoint("RIGHT", row, "RIGHT", -labelR, 0)
+      end
     end
   end
-  local wlColW = 0
-  local function fitMoverHeads() -- both columns take the same form
-    local range = UI.Range()
-    local a = UI.FitRangeHeader(wlCol[1].head, wlColW, "TOP WINNERS", range, "WINNERS")
-    local b = UI.FitRangeHeader(wlCol[2].head, wlColW, "TOP LOSERS", range, "LOSERS")
-    if a < b then UI.FitRangeHeader(wlCol[1].head, wlColW, "TOP WINNERS", range, "WINNERS", b)
-    elseif b < a then UI.FitRangeHeader(wlCol[2].head, wlColW, "TOP LOSERS", range, "LOSERS", a) end
+  local function fillSources()
+    local d = srcData
+    if not d then return end
+    local list, n = d.rows, #d.rows
+    -- the rows that fit between the header and the total; the gold on hand line only when it fits as well
+    local lh = S.RowH(SRC_ROW_H, S.Fonts.small)
+    local free = srcH - 26 - 2 * lh - 8
+    local foot = d.held ~= nil and free >= lh
+    if foot then free = free - lh end
+    local shown = math.min(n, math.max(0, math.floor(free / lh)), #srcRows)
+    local fold -- the last row shown holds the sources that do not fit (never the AH row)
+    if n > shown and shown >= 2 then
+      fold = { key = "more", label = "+" .. (n - shown + 1) .. " more", inn = 0, out = 0, count = 0, names = {} }
+      for i = shown, n do
+        local r = list[i]
+        fold.names[#fold.names + 1] = r.label
+        if not r.excluded then fold.inn, fold.out, fold.count = fold.inn + r.inn, fold.out + r.out, fold.count + r.count end
+      end
+      fold.net = fold.inn - fold.out
+    end
+    local function at(i) return (fold and i == shown) and fold or list[i] end
+    local max = 0
+    for i = 1, shown do
+      local r = at(i)
+      if not r.excluded then max = math.max(max, r.inn, r.out) end
+    end
+    for i, row in ipairs(srcRows) do
+      local r = i <= shown and at(i) or nil
+      row:SetShown(r ~= nil)
+      if r then setSrc(row, r) end
+    end
+    local T = d.total
+    setSrc(srcTotal, { key = "total", label = "Total", inn = T.inn, out = T.out, net = T.net, count = T.count })
+    placeColumns()
+    for i = 1, shown do setBar(srcRows[i], max) end
+    setBar(srcTotal, nil)
+    srcFoot:SetShown(foot)
+    if foot then
+      local u = d.unexplained
+      srcFoot.text:SetText("Gold on hand " .. S.Signed(d.held) .. ", "
+        .. (u == 0 and "all of it recorded" or (U.CoinsShort(math.abs(u)) .. " not explained")))
+    end
+    srcTotal:ClearAllPoints()
+    srcTotal:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 4, 6 + (foot and lh or 0))
+    srcTotal:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -4, 6 + (foot and lh or 0))
   end
-  -- Profession cooldowns: one row per cooldown across characters, under the losers; hidden with none
-  local cdHead = S.Label(side, "Cooldowns", C.muted)
-  local cdRows, cdList, cdShown = {}, {}, 0
-  for i = 1, CD_ROWS do cdRows[i] = S.Text(side, S.FONT_SMALL, "LEFT") end
-  page.cooldowns = cdRows
-  side.none = S.Text(side, S.FONT_DISABLE, "CENTER")
-  side.none:SetPoint("TOP", side, "TOP", 0, -112)
-  side.none:SetText("No profit or loss by item in this range")
+  -- w, h: the panel's size
+  local function layoutSources(w, h)
+    local lh = S.RowH(SRC_ROW_H, S.Fonts.small)
+    srcW, srcH = w, h
+    local top = 26
+    for i, row in ipairs(srcRows) do
+      row:SetHeight(lh)
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", side, "TOPLEFT", 4, -(top + i * lh))
+      row:SetPoint("TOPRIGHT", side, "TOPRIGHT", -4, -(top + i * lh))
+    end
+    srcHead:SetHeight(lh)
+    srcTotal:SetHeight(lh)
+    srcHead:ClearAllPoints()
+    srcHead:SetPoint("TOPLEFT", side, "TOPLEFT", 4, -top)
+    srcHead:SetPoint("TOPRIGHT", side, "TOPRIGHT", -4, -top)
+    srcFoot:SetHeight(lh)
+    srcFoot:ClearAllPoints()
+    srcFoot:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 4, 6)
+    srcFoot:SetPoint("BOTTOMRIGHT", side, "BOTTOMRIGHT", -4, 6)
+    fillSources()
+  end
 
   local function placeRows(list, parentPanel, top, h, inset)
     inset = inset or 4
@@ -503,9 +648,9 @@ function UI.CreateLedgerPage(parent, ctx)
     p:SetPoint("TOPLEFT", f, "TOPLEFT", x, -y)
     p:SetSize(math.max(1, w), math.max(1, h))
   end
-  -- Top to bottom: search, tiles, waterfall, the three panels, then the recent list down to the bottom edge.
+  -- Top to bottom: search, tiles, the three panels, then the recent list down to the bottom edge.
   -- The recent list wants RECENT_WANT rows; the panels take the rest, never less than their content needs.
-  -- The card under the waterfall: its lines fill the left column first, then the right one. Returns the height it takes.
+  -- The card under the tiles: its lines fill the left column first, then the right one. Returns the height it takes.
   -- Lines that do not fit in maxH (what the rest of the page leaves) are not shown, the last ones first.
   local function placeCard(y, W, maxH)
     local n = #cardLines
@@ -557,7 +702,7 @@ function UI.CreateLedgerPage(parent, ctx)
     if W <= 0 or H <= 0 or not A.DB.ready then return end
     local kpiH = S.KpiHeight()
     local rh, wh = S.RowH(RECENT_ROW_H, S.Fonts.small), S.RowH(WORTH_ROW_H, S.Fonts.small)
-    local lh = S.RowH(WL_ROW_H, S.Fonts.small)
+    local lh = S.RowH(SRC_ROW_H, S.Fonts.small)
     local searchOn = A.Modules.On("market") -- the search opens Market: without it the box is gone and the tiles move up
     searchBox:SetShown(searchOn)
     goBtn:SetShown(searchOn)
@@ -567,14 +712,9 @@ function UI.CreateLedgerPage(parent, ctx)
     local y = searchOn and (searchH + GAP) or 0
     place(kpiRow, 0, y, W, kpiH)
     y = y + kpiH + GAP
-    place(wf, 0, y, W, WATERFALL_H)
-    y = y + WATERFALL_H + GAP
 
     local headH, padB = 26, 4
-    local wlTop = 86 + 16 + WL_ROWS * lh -- the side panel: login, goal, bar, then winners and losers
-    local cdTop = wlTop + 8
-    local sideNeed = wlTop + 6
-    if #cdList > 0 then sideNeed = cdTop + 16 + lh + 4 end -- the cooldown header and one row
+    local sideNeed = 26 + 5 * lh + 8 -- the sources panel: header, the AH and one more row, total, gold on hand
     local midMin = math.max(sideNeed, 120)
     local recentMin = headH + RECENT_MIN * rh + padB
     y = y + placeCard(y, W, H - y - GAP - midMin - recentMin)
@@ -594,22 +734,9 @@ function UI.CreateLedgerPage(parent, ctx)
     place(chartPanel, worthW + GAP, y, chartW, midH)
     place(side, worthW + chartW + 2 * GAP, y, rest - chartW - GAP, midH)
     placeRows(wrows, worthPanel, 26 + WORTH_HEAD_H, wh)
-    wlBox:SetHeight(16 + WL_ROWS * lh)
-    for c = 1, 2 do placeRows(wlRows[c], wlCol[c], 16, lh, 0) end
     fitChartTitle()
-    wlColW = (rest - chartW - GAP - 20 - 12) / 2
-    fitMoverHeads()
-    -- cooldowns: as many rows as the side panel has room for below the winners and losers
-    cdShown = #cdList > 0 and math.max(0, math.min(#cdList, CD_ROWS, math.floor((midH - cdTop - 16 - 4) / lh))) or 0
-    cdHead:ClearAllPoints()
-    cdHead:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -cdTop)
-    cdHead:SetShown(cdShown > 0)
-    for i, r in ipairs(cdRows) do
-      r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", side, "TOPLEFT", 10, -(cdTop + 16 + (i - 1) * lh))
-      r:SetPoint("RIGHT", side, "RIGHT", -10, 0)
-      r:SetShown(i <= cdShown)
-    end
+    layoutSources(rest - chartW - GAP, midH)
+    fitSourcesTitle()
     y = y + midH + GAP
 
     place(recent, 0, y, W, recentH)
@@ -671,13 +798,7 @@ function UI.CreateLedgerPage(parent, ctx)
   function page:Refresh()
     local db, now = A.DB.Get(), time()
     local range, char, extra = UI.Range(), UI.state.char, ctx.Extra()
-    local rname = UI.RANGE_NAME[range]
     setMoneyTiles(tiles, db, now, range, char, extra)
-
-    -- Waterfall for the range
-    local W = DD.Waterfall(Q.Totals(db, range, char, now, extra))
-    wf.text:SetText(S.Color(rname:gsub("^%l", string.upper) .. ":  ", "muted") .. DD.WaterfallText(W, function(v) return U.CoinsShort(v) end)
-      :gsub("Net (.*)$", function(v) return "Net " .. S.Color(v, W.net >= 0 and "green" or "red") end))
 
     local RS = A.Results.Cached(db, range, char, now, extra)
     local top = RS.changes[1]
@@ -690,8 +811,8 @@ function UI.CreateLedgerPage(parent, ctx)
     self:RefreshPanels(db, now, range, char, extra)
     self:RefreshCard()
 
-    -- Recent activity (newest first): the most the list can hold, so a taller page needs no new query
-    events = Q.Activity(db, "all", char, now, extra, RECENT_MAX)
+    -- Recent activity (newest first, AH and other gold): the most the list can hold, so a taller page needs no new query
+    events = DD.Recent(db, char, now, extra, RECENT_MAX)
     recentEmpty:SetShown(#events == 0)
     more:SetShown(#events > 0)
     renderRecent(now)
@@ -700,13 +821,13 @@ function UI.CreateLedgerPage(parent, ctx)
   function page:RefreshPanels(db, now, range, char, extra)
     -- Profit curve
     local scoped = Q.Scoped(db, char, now, extra)
-    local spec, series = A.Chart.GoldSpec(scoped, M.StartT(range, now), now)
+    local spec, series = A.Chart.GoldSpec(scoped, M.StartT(range, now), now, DD.OtherCounted(db, char, now))
     local cum = series[#series] and series[#series].cum or 0
     if spec.price then spec.price.lineKey = DD.Verdict(cum) end -- green when the period ended up
     chart:SetData(spec)
     chartPanel.total:SetText(#series > 0 and S.Signed(cum) or "")
     fitChartTitle()
-    fitMoverHeads()
+    fitSourcesTitle()
 
     -- Net worth per character
     worthData = A.Wallet.PerChar(db, char, now)
@@ -744,52 +865,9 @@ function UI.CreateLedgerPage(parent, ctx)
     stock.text:SetText(line or "")
     layoutWorth()
 
-    -- Since last login
-    local SL = DD.SinceLogin(db, char, now, extra)
-    side.login:SetText(SL and (S.Signed(SL.net) .. S.Color(string.format("   %d sold, %d expired (%s lost)", SL.soldCount, SL.expiredCount,
-      U.CoinsShort(SL.depositLost)), "muted")) or S.Color("No earlier session recorded yet", "muted"))
-
-    -- Gold goal (account gold against settings.goldGoal)
-    local gold = 0
-    for _, d in ipairs(char and A.Wallet.PerChar(db, nil, now) or worthData) do gold = gold + d.gold end
-    local G = DD.Goal(db, gold, now, extra)
-    side.bar:SetShown(G ~= nil)
-    side.eta:SetShown(G ~= nil)
-    side.goalLink:SetShown(G == nil)
-    if G then
-      side.goal:SetText(S.Color("GOAL ", "muted") .. U.CoinsShort(G.goal) .. S.Color(string.format("   %.0f%%", G.frac * 100), "muted"))
-      side.eta:SetText(DD.EtaText(G))
-      side.bar:SetValue(G.frac, "gold")
-    else
-      side.goal:SetText(S.Color("No gold goal", "muted"))
-    end
-
-    -- Winners and losers by profit
-    local WL = DD.Movers(db, range, char, now, extra, WL_ROWS)
-    side.none:SetShown(#WL.winners == 0 and #WL.losers == 0)
-    for c, list in ipairs({ WL.winners, WL.losers }) do
-      for i, r in ipairs(wlRows[c]) do
-        local d = list[i]
-        r:SetShown(d ~= nil)
-        r.d = d
-        if d then
-          r.name:SetText(S.ItemName(d.name, d.itemID, d.link))
-          r.val:SetText(S.Signed(d.value))
-        end
-      end
-    end
-
-    -- Profession cooldowns (AHL-68): ready first, then the soonest; every character
-    local had = #cdList > 0
-    cdList = A.Cooldowns.Enabled() and A.Cooldowns.List(db, now) or {}
-    for i, r in ipairs(cdRows) do
-      local d = cdList[i]
-      if d then
-        local left = d.ready and S.Color("ready", "green") or S.Color(A.Cooldowns.Left(d.readyAt - now), "muted")
-        r:SetText(tostring(d.name) .. " - " .. d.char .. " - " .. left)
-      end
-    end
-    if had ~= (#cdList > 0) or math.min(#cdList, CD_ROWS) ~= cdShown then arrange() end
+    -- Where gold came from
+    srcData = DD.Sources(db, range, char, now, extra)
+    fillSources()
   end
 
   function renderRecent(now)
@@ -799,10 +877,17 @@ function UI.CreateLedgerPage(parent, ctx)
       r:SetShown(e ~= nil)
       if e then
         r.ago:SetText(U.Ago(now - (e.t or now)))
+        r.e = e
         r.badge:SetKind(e.kind)
-        r.icon:Set(e.itemID or e.link, e.itemName)
-        r.name:SetText(S.ItemName(e.itemName, e.itemID, e.link))
-        r.qty:SetText("x" .. e.qty)
+        r.icon:SetShown(not e.other)
+        if e.other then
+          r.name:SetText(e.source)
+          r.qty:SetText("")
+        else
+          r.icon:Set(e.itemID or e.link, e.itemName)
+          r.name:SetText(S.ItemName(e.itemName, e.itemID, e.link))
+          r.qty:SetText("x" .. e.qty)
+        end
         r.amount:SetText(e.amount and S.Signed(e.amount) or S.Color("-", "dim"))
       end
     end
@@ -810,13 +895,13 @@ function UI.CreateLedgerPage(parent, ctx)
 
   function page:Export()
     if not A.DB.ready then return end
-    local db, now = A.DB.Get(), time()
-    local scoped = Q.Scoped(db, UI.state.char, now, ctx.Extra())
+    local db, now, char = A.DB.Get(), time(), UI.state.char
+    local scoped = Q.Scoped(db, char, now, ctx.Extra())
     local lines = {}
-    for _, p in ipairs(M.NetSeries(scoped, M.StartT(UI.Range(), now), now, M.Day0())) do
-      lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.inn, p.out, p.net, p.cum }
+    for _, p in ipairs(M.NetSeries(scoped, M.StartT(UI.Range(), now), now, M.Day0(), DD.OtherCounted(db, char, now))) do
+      lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.ah, p.other, p.inn, p.out, p.net, p.cum }
     end
-    return Q.CSV({ "Date", "In", "Out", "Net", "Cumulative" }, lines)
+    return Q.CSV({ "Date", "AH net", "Other net", "In", "Out", "Net", "Cumulative" }, lines)
   end
 
   return page
