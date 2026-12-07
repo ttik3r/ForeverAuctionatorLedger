@@ -28,24 +28,26 @@ function W.Prune(db, now)
 end
 
 -- Characters with snapshots in db[store] ("gold" or "worth") that a series covers: char alone, or
--- every character not ignored.
-function W.Chars(db, char, store)
+-- every character not ignored. realm (optional): leave out characters whose records are on another realm
+-- (Query.CharRealms); characters without records stay.
+function W.Chars(db, char, store, realm)
   store = store or "gold"
   local out = {}
   if char then
     if db[store] and db[store][char] then out[1] = char end
     return out
   end
+  local realms = realm and A.Query.CharRealms(db)
   for c in pairs(db[store] or {}) do
-    if not A.Query.IsIgnored(c) then out[#out + 1] = c end
+    if not A.Query.IsIgnored(c) and not (realms and realms[c] and realms[c] ~= realm) then out[#out + 1] = c end
   end
   table.sort(out)
   return out
 end
 
 -- Every day from the first snapshot to today for db[store]: array { uday, value, chars }.
-local function full(db, store, char, now)
-  local chars = W.Chars(db, char, store)
+local function full(db, store, char, now, realm)
+  local chars = W.Chars(db, char, store, realm)
   local first
   local sorted = {}
   for i, c in ipairs(chars) do
@@ -92,9 +94,9 @@ local function cut(points, startT, now)
 end
 
 -- Gold per day from max(startT, first snapshot) to today:
--- { uday, t, value, change, chars = { [char] = copper } }.
-function W.Series(db, char, startT, now)
-  return cut(full(db, "gold", char, now), startT, now)
+-- { uday, t, value, change, chars = { [char] = copper } }. realm: as in W.Chars.
+function W.Series(db, char, startT, now, realm)
+  return cut(full(db, "gold", char, now, realm), startT, now)
 end
 
 -- Net worth per day: gold plus the value of holdings and open auctions (db.worth, see

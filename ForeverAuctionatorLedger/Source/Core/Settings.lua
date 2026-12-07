@@ -23,7 +23,7 @@ SE.DEFAULT_TEXT_SIZE = "normal"
 -- Goblinomics is listed only in Goblinomics mode, so Ledger mode shows nine of the ten.
 SE.SECTIONS = {
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
-    desc = "Goblinomics mode, what opens first, the time range, gold goal, how gold is counted and profiles." },
+    desc = "Goblinomics mode, what opens first, the time range, how gold is counted and profiles." },
   { key = "look", label = "Look", icon = "Interface\\Icons\\INV_Misc_Eye_01",
     desc = "Skin, window scale and text size." },
   { key = "modules", label = "Modules", icon = "Interface\\Icons\\INV_Misc_Rune_01",
@@ -73,7 +73,7 @@ end
 -- key that is in neither this table nor SE.NO_CONTROL.
 SE.WHERE = {
   skin = { "look" }, scale = { "look" }, textSize = { "look" },
-  goblinomics = { "general" }, defaultTab = { "general" }, range = { "general" }, goldGoal = { "general" },
+  goblinomics = { "general" }, defaultTab = { "general" }, range = { "general" },
   includeTransfers = { "general" }, flipsSameChar = { "general" },
   modules = { "modules" },
   tooltip = { "tooltips" },
@@ -232,7 +232,6 @@ end
 -- for the mode and what you made, so clearing those runs it again (gone: the line when it is cleared).
 SE.MADE = {
   { key = "watchGroups", label = "Watch groups and their items" },
-  { key = "goldGoal", label = "Gold goal" },
   { key = "phaseMarkers", label = "Phase markers" },
   { key = "ignoredChars", label = "Ignored characters" },
   { key = "goblinomics", label = "Goblinomics mode" },
@@ -466,23 +465,6 @@ if StaticPopupDialogs then
       local value = A.Cost.ParseMoney(text)
       if text:match("%S") and not value then A.Print("not an amount: " .. text); return end
       A.Cost.SetOverride(A.DB.Get(), data, value)
-    end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-  }
-
-  -- Gold goal line of the Ledger page (Since last login panel). Empty text or "clear" removes it.
-  StaticPopupDialogs["AHLEDGER_SET_GOAL"] = {
-    text = "Gold goal (for example 500000 for 500,000 gold, or 12g 5s). Leave empty to clear it.",
-    button1 = ACCEPT or "Accept",
-    button2 = CANCEL or "Cancel",
-    hasEditBox = true,
-    OnAccept = function(self)
-      local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
-      local text = box and box:GetText() or ""
-      local v = text:match("%S") and A.DeskData.ParseGoal(text) or false
-      if v == nil then A.Print("not an amount: " .. text); return end
-      A.DeskData.SetGoal(A.DB.Get().settings, v or nil)
-      A.Data.Changed()
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }

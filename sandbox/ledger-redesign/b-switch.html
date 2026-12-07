@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Ledger redesign B: All gold | AH switch</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../bag-views/bag.css">
+<link rel="stylesheet" href="ledger.css">
+</head>
+<body>
+<header class="top" id="chrome"></header>
+<div class="stage"><div class="slot-box"><div id="root"></div></div></div>
+<section class="cap">
+  <p><b>What changes:</b> an <b>All gold | AH</b> switch in the nav row, left of the range. The whole page follows it: tiles, the 30-day line, the curve, Since last login and Recent activity. Each mode remembers its own choice; Ledger mode starts on All gold, Goblinomics on AH. A small tag on the tiles and the curve says which one you are looking at. In All gold the 30-day line becomes a source strip (AH, vendors, quests, loot, repairs, taxis + trainers), the bars stack AH (green) and other gold (blue), and vendor, loot, quest and repair rows join Recent activity.</p>
+      <p><b>For:</b> one rule, easy to explain; you can always flip to the other view; nothing new to read when you don't care. <b>Against:</b> you see one view at a time, so in Goblinomics the 1.2g vendor sale is one click away and easy to forget. One more control in a busy nav row (it may need to fold at 840 px with 11 Goblinomics tabs).</p>
+  <div data-note="ledger"><p><b>Ledger mode</b> opens on All gold. Click AH in the switch to see today's page.</p></div>
+  <div data-note="gob" hidden><p><b>Goblinomics mode</b> opens on AH, exactly today's page plus the tag. Click All gold to see the same page as Ledger mode.</p></div>
+  <p>Switch Mode above the window (or click the goblin) to see both modes; Window toggles the 840 x 498 minimum size. Item names and amounts are illustrative; character names are made up.</p>
+</section>
+<script src="ledger.js"></script>
+<script>LR.start('b');</script>
+</body>
+</html>

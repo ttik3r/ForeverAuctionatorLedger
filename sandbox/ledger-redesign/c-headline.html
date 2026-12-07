@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Ledger redesign C: the mode picks the headline (recommended)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../bag-views/bag.css">
+<link rel="stylesheet" href="ledger.css">
+</head>
+<body>
+<header class="top" id="chrome"></header>
+<div class="stage"><div class="slot-box"><div id="root"></div></div></div>
+<section class="cap">
+  <p><b>What changes:</b> no switch. The mode decides the big numbers and the other figure sits one line under each of them, so both are always on the page. <b>Ledger mode</b> = all gold first, with "AH x - other y" under it. <b>Goblinomics</b> = AH first, with "All gold x (+y other)" under it. The 30-day line, curve and Since last login follow the same split.</p>
+      <p><b>For:</b> matches each mode's job (accounting vs trading) with no extra control, and the vendor sale is visible in both modes. Mostly reuses <code>StatsMore.GoldFlow</code> (AH row + other kinds). <b>Against:</b> tiles grow 14 px for the second line; denser text; Recent activity still has only one view per mode.</p>
+  <div data-note="ledger"><p><b>Ledger mode:</b> tiles are all gold with the AH / other split under each; the 30-day line becomes a source strip (hover it for the AH waterfall); bars stack AH + other; Since last login names each source; Recent activity mixes vendor, loot, quest and repair rows in.</p></div>
+  <div data-note="gob" hidden><p><b>Goblinomics mode:</b> today's AH page, plus: an "All gold" line under each money tile, "+ other gold 19.7g = all 102g" at the end of the AH waterfall, a dashed all-gold line on the curve, and one "Other gold" line in Since last login. Recent activity says "Recent AH activity" and stays AH only.</p></div>
+  <p>Switch Mode above the window (or click the goblin) to see both modes; Window toggles the 840 x 498 minimum size. Item names and amounts are illustrative; character names are made up.</p>
+</section>
+<script src="ledger.js"></script>
+<script>LR.start('c');</script>
+</body>
+</html>

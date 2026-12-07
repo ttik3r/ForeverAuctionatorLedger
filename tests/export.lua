@@ -12,7 +12,7 @@ return function(A, eq, fresh, NOW)
   local function seed()
     fresh()
     local db = DB.Get()
-    db.settings.skin = "blizzard"; db.settings.goldGoal = 5000000
+    db.settings.skin = "blizzard"; db.settings.flipsSameChar = true
     for i = 1, 6 do
       local p = { id = DB.NextId(), t = NOW - i * 3600, char = "Ann-Realm", house = "Realm-Alliance", itemID = 100 + i, itemName = "Item \"" .. i .. "\"\n",
         qty = 2, unit = 1000 * i, deposit = 50, state = i % 2 == 0 and "sold" or "open", ah = "faction" }
@@ -94,7 +94,7 @@ return function(A, eq, fresh, NOW)
   local m = DB.Get()
   eq(res.added.sales, 4, "merged sales added (3 live + 1 archived)")
   eq(m.settings.skin, "stone", "merge keeps my settings")
-  eq(m.settings.goldGoal, 5000000, "merge fills missing settings")
+  eq(m.settings.flipsSameChar, true, "merge fills missing settings")
   eq(m.tags.Flip["100"], true, "merge adds tags")
   local ids, dup = {}, false
   for id, p in pairs(m.postings) do if ids[id] or p.id ~= id then dup = true end; ids[id] = true end

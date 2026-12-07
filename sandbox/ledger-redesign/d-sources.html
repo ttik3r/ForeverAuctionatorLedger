@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Ledger redesign D: a "Where gold came from" panel</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../bag-views/bag.css">
+<link rel="stylesheet" href="ledger.css">
+</head>
+<body>
+<header class="top" id="chrome"></header>
+<div class="stage"><div class="slot-box"><div id="root"></div></div></div>
+<section class="cap">
+  <p><b>Chosen (2026-12-07, AHL-203):</b> both modes count all gold and show the same page. A <b>Where gold came from</b> panel (in / out / net per source, the total, and the gold on hand the addon could not explain) replaces Since last login, the gold goal, the profession cooldowns and the winners and losers; the waterfall line goes (Stats > Money keeps the breakdown). <b>Goblinomics</b> adds only the From your tools card.</p>
+      <p><b>For:</b> the Ledger page becomes a real money book: where every gold came from and went, and whether it adds up. <b>Against:</b> winners and losers leave the page (they stay in Stats > Results); the gold goal is gone.</p>
+  <div data-note="ledger"><p><b>Ledger mode:</b> all-gold tiles, the source panel on the right, mixed Recent activity. Click a source row to open Stats > Money.</p></div>
+  <div data-note="gob" hidden><p><b>Goblinomics mode:</b> the same page with the From your tools card under the tiles.</p></div>
+  <p>Switch Mode above the window (or click the goblin) to see both modes; Window toggles the 840 x 498 minimum size. Item names and amounts are illustrative; character names are made up.</p>
+</section>
+<script src="ledger.js"></script>
+<script>LR.start('d');</script>
+</body>
+</html>

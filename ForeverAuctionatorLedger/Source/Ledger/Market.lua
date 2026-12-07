@@ -596,18 +596,20 @@ end
 -- ## AH Gold Gains -------------------------------------------------------------
 
 -- Daily net AH cash (In - Out, as Query.Totals defines them, cancel fees included) and its running sum from
--- startT (nil = first record) up to today. Returns points { day, t, inn, out, net, cum }.
-function M.NetSeries(db, startT, now, day0)
+-- startT (nil = first record) up to today. other (optional): Other records ({ t, amount }) counted in as well.
+-- Returns points { day, t, inn, out, net, cum, ah, other } (ah / other: the day's net of each part).
+function M.NetSeries(db, startT, now, day0, other)
   day0 = day0 or M.Day0()
   db = A.Archive.View(db, startT)
   local b = {}
   local first
-  local function add(r, inn, out)
+  local function add(r, inn, out, isOther)
     if not r.t or (startT and r.t < startT) then return end
     local d = M.DayOf(r.t, day0)
     local e = b[d]
-    if not e then e = { inn = 0, out = 0 }; b[d] = e end
+    if not e then e = { inn = 0, out = 0, other = 0 }; b[d] = e end
     e.inn = e.inn + inn; e.out = e.out + out
+    if isOther then e.other = e.other + inn - out end
     if not first or d < first then first = d end
   end
   for _, r in ipairs(db.sales or {}) do add(r, (r.gross or 0) + (r.depositBack or 0), r.cut or 0) end
@@ -616,15 +618,20 @@ function M.NetSeries(db, startT, now, day0)
   for _, r in ipairs(db.failures or {}) do
     if r.kind == "cancelled" and (r.fee or 0) > 0 then add(r, 0, r.fee) end
   end
+  for _, r in ipairs(other or {}) do
+    local a = r.amount or 0
+    add(r, a > 0 and a or 0, a < 0 and -a or 0, true)
+  end
   if not first then return {} end
   local today = math.max(M.DayOf(now, day0), first)
   first = math.max(first, today - 730)
   local out, cum = {}, 0
   for d = first, today do
-    local e = b[d] or { inn = 0, out = 0 }
+    local e = b[d] or { inn = 0, out = 0, other = 0 }
     local net = e.inn - e.out
     cum = cum + net
-    out[#out + 1] = { day = d, t = M.DayStart(d, day0), inn = e.inn, out = e.out, net = net, cum = cum }
+    out[#out + 1] = { day = d, t = M.DayStart(d, day0), inn = e.inn, out = e.out, net = net, cum = cum,
+      ah = net - e.other, other = e.other }
   end
   return out
 end

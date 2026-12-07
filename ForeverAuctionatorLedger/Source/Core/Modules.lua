@@ -53,7 +53,7 @@ M.LIST = {
     uses = { { "vendor", "the verdict has no vendor way" }, { "disenchant", "the verdict has no disenchant way" },
              { "crafts", "no \"worth more as\" line" } } },
   { key = "cooldowns", group = "around", label = "Profession cooldown alerts",
-    note = "Records cooldowns, lists them on Ledger and reports what's ready at login. Recorded cooldowns are kept." },
+    note = "Records cooldowns, lists them in /ahl cd and reports what's ready at login. Recorded cooldowns are kept." },
   { key = "mailexpiry", settings = { "chat" }, group = "around", label = "Expiring mail alerts",
     note = "The warning when mail is about to expire, and the mail rows on Plan.",
     uses = { { "minimap", "no mail lines on the button's tooltip" } } },

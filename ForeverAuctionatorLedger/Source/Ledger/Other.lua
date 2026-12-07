@@ -503,21 +503,39 @@ end
 
 -- Rows in the range for char (nil = everyone), newest first: id, kind, t, char, source, amount, inn, out,
 -- itemCount. kinds ({ quest = true, ... }, nil = all) filters by type. Archived records are included.
-function O.Rows(db, range, char, now, kinds)
+-- limit (optional, without kinds): only the newest `limit` rows, repairs folded; only the records they need are read.
+-- extra: only its realm applies (Query.RealmScope).
+function O.Rows(db, range, char, now, kinds, limit, extra)
   local Q = A.Query
   local list = A.Archive.OtherList(db)
-  local out = {}
   local own = O.OwnSet(db)
-  for _, r in ipairs(Q.Filter(list, range, char, now)) do
-    local kind = O.Kind(r, own)
-    if not kinds or kinds[kind] then
-      local amt = r.amount or 0
-      out[#out + 1] = { id = r.id, kind = kind, t = r.t, char = r.char or "", source = r.source or "",
-        amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount,
-        manual = r.manual, edited = r.edited, orig = r.orig }
+  local scope = Q.RealmScope(extra)
+  local function rows(recs)
+    local out = {}
+    for _, r in ipairs(recs) do
+      local kind = O.Kind(r, own)
+      if not kinds or kinds[kind] then
+        local amt = r.amount or 0
+        out[#out + 1] = { id = r.id, kind = kind, t = r.t, char = r.char or "", source = r.source or "",
+          amount = amt, inn = amt > 0 and amt or 0, out = amt < 0 and -amt or 0, itemCount = r.itemCount,
+          manual = r.manual, edited = r.edited, orig = r.orig }
+      end
     end
+    return O.GroupRepairs(Q.Sort(out, "t", false))
   end
-  return O.GroupRepairs(Q.Sort(out, "t", false))
+  if not limit or kinds then return rows(Q.Filter(list, range, char, now, scope)) end
+  -- Folded repairs make fewer rows than records: read more until a row past the limit shows the last one kept is
+  -- whole, or every record is read.
+  local n = math.max(limit, 1)
+  while true do
+    local recs, all = Q.FilterNewest(list, range, char, now, scope, n)
+    local out = rows(recs)
+    if #out > limit or all then
+      for i = #out, limit + 1, -1 do out[i] = nil end
+      return out
+    end
+    n = n * 2
+  end
 end
 
 O.REPAIR_GROUP = 60 -- seconds between repairs of one character that show as one row
