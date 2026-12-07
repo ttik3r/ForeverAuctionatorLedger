@@ -58,7 +58,7 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "unrealised", title = "P/L", width = 64, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.unrealised, U.CoinsUnit) end },
     { key = "turnDays", drop = 1, title = "Turn", width = 52, align = "RIGHT", nosort = true,
       text = function(r) return r.turnDays and (A.Capital.DaysText(r.turnDays):gsub(" days?$", " d")) or dim("-") end },
-  }, { minFlex = 70, sortKey = "none", rowH = 20, emptyText = "No stock recorded",
+  }, { id = "capital.chars", minFlex = 70, sortKey = "none", rowH = 20, emptyText = "No stock recorded",
     onClick = function(d) UI.state.char = d.char; A.Data.Changed() end,
     onTooltip = function(r, t)
       t:AddLine(" ")
@@ -93,7 +93,7 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "breakEven", drop = 1, title = "Break-even", width = 64, align = "RIGHT", text = function(r) return money(r.breakEven) end },
     { key = "atRisk", title = "At risk", width = 62, align = "RIGHT",
       text = function(r) return r.atRisk and S.Color(unit(r.atRisk), "red") or dim("-") end },
-  }, { minFlex = 150, sortKey = "value", sortAsc = false, rowH = 24,
+  }, { id = "capital.items", minFlex = 150, sortKey = "value", sortAsc = false, rowH = 24,
     onSort = function(k, asc) if cs.rows then A.Capital.Sort(cs.rows, k, asc); itemList:SetRows(cs.rows) end end,
     onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
     emptyText = "No stock recorded: open your bags, bank and mailbox",

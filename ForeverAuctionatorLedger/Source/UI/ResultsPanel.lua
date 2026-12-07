@@ -81,7 +81,7 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "st", title = "Sell-thru", width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.sellThrough) end },
     { key = "ldr", title = "Dep. lost", width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.lostDepositRate) end },
     { key = "action", title = "Action", width = 96, nosort = true, text = actionText },
-  }, { sortKey = "none", rowH = STOP_ROW_H, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+  }, { id = "results.stops", sortKey = "none", rowH = STOP_ROW_H, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
     emptyText = "No item to stop posting in the last 30 days",
     onTooltip = function(r, t)
       t:AddLine(" ")
@@ -119,7 +119,7 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
     { key = "net", title = "Net", width = 72, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
     { key = "sold", title = "Sold", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
-  }, { sortKey = "none", rowH = 20, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+  }, { id = "results.earnings", sortKey = "none", rowH = 20, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
     emptyText = "No item earned in this range" })
   earnList.frame:SetPoint("TOPLEFT", earnSum, "BOTTOMLEFT", -2, -6)
   earnList.frame:SetPoint("BOTTOMRIGHT", classLine, "TOPRIGHT", 2, 4)
