@@ -236,7 +236,7 @@ end
 
 -- ## Stats page sections: master list, headline numbers and the money waterfall ----------
 
--- Sections of the Stats page in list order. icon = Blizzard icon file (a missing one shows the question mark).
+-- Sections of the Stats page in list order. icon = Blizzard icon file (a missing one draws an empty square).
 -- pro = only in Goblinomics mode. group = header the section sits under in the list (nil = alone at the top); a header row is shown
 -- wherever the group changes (ST.ListEntries).
 ST.SECTIONS = {
@@ -247,7 +247,7 @@ ST.SECTIONS = {
   { key = "results", label = "Results", group = "Selling", icon = "Interface\\Icons\\INV_Misc_Book_09" },
   { key = "listings", label = "Listings", group = "Selling", icon = "Interface\\Icons\\INV_Scroll_03" },
   { key = "tts", label = "Time to sell", group = "Selling", icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
-  { key = "durations", label = "Durations", group = "Selling", icon = "Interface\\Icons\\INV_Misc_Hourglass_01" },
+  { key = "durations", label = "Durations", group = "Selling", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
   { key = "timing", label = "Timing", group = "Selling", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
   { key = "items", label = "By item", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
   { key = "flips", pro = true, label = "Flips", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_03" },
