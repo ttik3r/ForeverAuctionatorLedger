@@ -11,24 +11,28 @@ local PAD = 8
 local MIN_FLEX = 110 -- least room for the flexible columns before the fixed ones shrink
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
--- A header's title alignment: opts.headerAlign for every header, else its column's align.
-local function headAlign(list, col) return list.opts.headerAlign or col.align or "LEFT" end
-
--- Room for the sort arrow beside a right-aligned or centered title: only the column the list is sorted by shows one.
+-- Room for the sort arrow beside a right-aligned title: only the column the list is sorted by shows one.
 local function arrowRoom(list, col)
-  local a = headAlign(list, col)
-  return ((a == "RIGHT" or a == "CENTER") and not col.nosort and col.key == list.sortKey) and 12 or 0
+  return (col.align == "RIGHT" and not col.nosort and col.key == list.sortKey) and 12 or 0
 end
 
--- A centered title's arrow sits right after the text (the title moves left by half the arrow's room, so the pair stays
--- centered); other headers keep it at the right edge.
-local function placeArrow(list, b)
-  if headAlign(list, b.col) ~= "CENTER" then return end
-  local room = arrowRoom(list, b.col)
-  local fs = b.fs
-  local tw = math.min((fs.GetWrappedWidth or fs.GetStringWidth)(fs) or 0, math.max(0, (b:GetWidth() or 0) - PAD - room))
-  b.arrow:ClearAllPoints()
-  b.arrow:SetPoint("LEFT", b, "CENTER", tw / 2 - room / 2 + 3, 0)
+-- Columns the player sizes and hides (lists with opts.id): drag a header's right edge, right-click a header for the
+-- column checklist and Reset columns. Saved in settings.columns[id] = { w = { [col key] = px at the normal text
+-- size }, hide = { [col key] = true } }. An item column always shows.
+local GRIP = 8
+local function colKey(c, i) return c.key or tostring(i) end
+local function locked(c) return c.kind == "item" end
+local function colStore(list, make)
+  local id = list.opts.id
+  if not id or not A.DB.ready then return nil end
+  local st = UI.Settings()
+  if not st.columns then
+    if not make then return nil end
+    st.columns = {}
+  end
+  local s = st.columns[id]
+  if not s and make then s = { w = {}, hide = {} }; st.columns[id] = s end
+  return s
 end
 
 -- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar", "button", "edit".
@@ -257,7 +261,6 @@ local function updateArrows(list)
     local sorted = b.col.key == list.sortKey and not b.col.nosort
     b.arrow:SetShown(sorted)
     b.fs:SetPoint("RIGHT", b, "RIGHT", -(PAD / 2) - arrowRoom(list, b.col), 0)
-    placeArrow(list, b)
     local c = sorted and C.gold or C.muted
     b.fs:SetTextColor(c[1], c[2], c[3])
     b.arrow:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
@@ -370,13 +373,23 @@ local function layoutColumns(list)
   local width = list.content:GetWidth()
   if not width or width <= 0 then return end
   local sc, grown = textScale(), (S.textOffset or 0) > 0
-  local cols, pref, need, least, wOf = list.columns, list.pref, list.need, list.least, list.wOf
+  local cols, pref, need, least, wOf, cw = list.columns, list.pref, list.need, list.least, list.wOf, list.cw
+  local saved = colStore(list)
+  local sw, sh = saved and saved.w, saved and saved.hide
   local flex = false
   for i, c in ipairs(cols) do
     pref[i], need[i], least[i], wOf[i] = nil, nil, nil, nil
-    list.off[i] = c.shown ~= nil and not c.shown()
+    local k = colKey(c, i)
+    list.off[i] = (c.shown ~= nil and not c.shown()) or (sh ~= nil and sh[k] == true and not locked(c))
+    local uw = sw and sw[k]
+    cw[i] = uw or c.width -- a dragged width makes a flexible column fixed
     if not list.off[i] then
-      if c.width then
+      if uw then
+        -- the width the player dragged (grown with the text), never below the header's pieces
+        local _, part = headerNeed(list, list.headers[i])
+        local base = math.max(part, math.floor(uw * sc + 0.5))
+        pref[i], need[i], least[i] = base, base, part
+      elseif c.width then
         local word, part = headerNeed(list, list.headers[i])
         local base, fit = math.floor(c.width * sc + 0.5), list.fit[i]
         pref[i] = math.max(base, word, fit or 0)
@@ -414,7 +427,7 @@ local function layoutColumns(list)
     end
   end
   local weights = 0
-  for i, c in ipairs(cols) do if not list.off[i] and not c.width then weights = weights + (c.weight or 1) end end
+  for i, c in ipairs(cols) do if not list.off[i] and not cw[i] then weights = weights + (c.weight or 1) end end
   local free = math.max(0, width - sumOn(list, wOf))
   -- a flexible column keeps room for its header's widest word before the others share what is left; a floor taken
   -- shrinks the others' shares, so look again until none is short
@@ -424,7 +437,7 @@ local function layoutColumns(list)
   while short do
     short = false
     for i, c in ipairs(cols) do
-      if not list.off[i] and not c.width and not floorOf[i] then
+      if not list.off[i] and not cw[i] and not floorOf[i] then
         local share = free * (c.weight or 1) / math.max(1, weights)
         local word = headerNeed(list, list.headers[i])
         if share < word then
@@ -434,17 +447,21 @@ local function layoutColumns(list)
       end
     end
   end
+  -- with no flexible column showing (every one dragged or hidden), the last column takes the room left over
+  local lastOn = 0
+  for i = 1, #cols do if not list.off[i] then lastOn = i end end
   local x = 0
   for i, c in ipairs(cols) do
-    local w = c.width and wOf[i] or floorOf[i] or math.floor(free * (c.weight or 1) / math.max(1, weights))
-    if list.off[i] then w = 0 end
+    local w = cw[i] and wOf[i] or floorOf[i] or math.floor(free * (c.weight or 1) / math.max(1, weights))
+    if list.off[i] then w = 0 elseif i == lastOn and weights == 0 then w = w + free end
     list.x[i], list.w[i] = x, w
     local b = list.headers[i]
     b:SetShown(not list.off[i])
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", list.content, "TOPLEFT", x, 0)
     b:SetSize(w, list.headerH)
-    if not list.off[i] then fitHeader(list, b, w); placeArrow(list, b) end
+    if not list.off[i] then fitHeader(list, b, w) end
+    if b.grip then b.grip:SetShown(not list.off[i] and i < lastOn) end
     x = x + w
   end
   -- The header grows to fit a title that wraps to two lines (a compact theme keeps 6 px of air around it);
@@ -462,15 +479,70 @@ local function layoutColumns(list)
   list.scrollBox:ForEachFrame(function(row) relayout(list, row) end)
 end
 
--- opts: onSort(key, asc) after a header click; onClick(row, button, rowFrame); onSelect(row, "toggle"|"range") on
+-- Back to the list's own sort (opts.sortKey / sortAsc): after the sorted column is hidden, and on Reset columns.
+local function resetSort(list)
+  list.sortKey, list.sortAsc = list.opts.sortKey or "t", list.opts.sortAsc == true
+  updateArrows(list)
+  if list.opts.onSort then list.opts.onSort(list.sortKey, list.sortAsc) end
+end
+
+local function cursorX(list) return (GetCursorPosition()) / list.content:GetEffectiveScale() end
+
+local function stopDrag(list)
+  local d = list.drag
+  if not d then return end
+  list.drag = nil
+  d.grip:SetScript("OnUpdate", nil)
+  d.grip.line:Hide()
+end
+
+-- Dragging the edge right of column i moves the border between it and the next shown column j: a fixed column i
+-- takes the width; a flexible i next to a fixed j gives it to j, so the flexible columns keep filling the list; two
+-- flexible columns: i becomes fixed at the width dragged.
+local function startDrag(list, i, grip)
+  local j
+  for k = i + 1, #list.columns do if not list.off[k] then j = k; break end end
+  local s = j and colStore(list, true)
+  if not s then return end
+  local t, sign = i, 1
+  if not list.cw[i] and list.cw[j] then t, sign = j, -1 end
+  local _, part = headerNeed(list, list.headers[t])
+  local d = { grip = grip, sign = sign, x0 = cursorX(list), w0 = list.w[t], min = part, key = colKey(list.columns[t], t) }
+  list.drag = d
+  grip.line:Show()
+  grip:SetScript("OnUpdate", function()
+    if not IsMouseButtonDown("LeftButton") then return stopDrag(list) end
+    local w = math.max(d.min, d.w0 + d.sign * (cursorX(list) - d.x0))
+    local base = math.floor(w / textScale() + 0.5)
+    if s.w[d.key] ~= base then s.w[d.key] = base; layoutColumns(list) end
+  end)
+end
+
+-- Right-click on a header: a checkbox per column that can hide (titled, not an item column, not hidden by the page
+-- itself), then Reset columns. The last column showing stays; hiding the sorted column sorts the list its own way.
+local function columnMenu(list, owner)
+  UI.OpenMenu(owner, function(_, root)
+    root:CreateTitle("Columns")
+    for i, c in ipairs(list.columns) do
+      if c.title and c.title ~= "" and not locked(c) and (c.shown == nil or c.shown()) then
+        root:CreateCheckbox(c.title, function() local s = colStore(list); return not (s and s.hide[colKey(c, i)]) end,
+          function() list:ToggleColumn(i) end)
+      end
+    end
+    root:CreateDivider()
+    root:CreateButton("Reset columns", function() list:ResetColumns() end)
+  end)
+end
+
+-- opts: id (a stable name, e.g. "activity.feed": the player can size and hide its columns, saved under it);
+-- onSort(key, asc) after a header click; onClick(row, button, rowFrame); onSelect(row, "toggle"|"range") on
 -- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
 -- (without an open chat box); onTooltip(row, tooltip);
--- sortKey, sortAsc; emptyText; rowH (default 28; the theme may scale it, Skin.RowH); headerAlign ("CENTER" centers
--- every header title over its column; default: each column's align).
+-- sortKey, sortAsc; emptyText; rowH (default 28; the theme may scale it, Skin.RowH).
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
   local list = { columns = columns, opts = opts, x = {}, w = {}, off = {}, fit = {}, headers = {}, baseH = opts.rowH or 28,
-    pref = {}, need = {}, least = {}, wOf = {}, floorOf = {}, -- layoutColumns' scratch, reused
+    pref = {}, need = {}, least = {}, wOf = {}, floorOf = {}, cw = {}, -- layoutColumns' scratch, reused
     sortKey = opts.sortKey or "t", sortAsc = opts.sortAsc == true }
   list.rowH, list.headerH = S.RowH(list.baseH), S.Metric("headerH")
   local f = S.Panel(parent)
@@ -493,7 +565,7 @@ function UI.CreateList(parent, columns, opts)
     local b = CreateFrame("Button", nil, content)
     b.col = col
     b.fs = UI.Skin.ButtonText(b, UI.Skin.Fonts.label, (col.title or ""):upper())
-    b.fs:SetJustifyH(headAlign(list, col))
+    b.fs:SetJustifyH(col.align or "LEFT")
     b.fs:SetWordWrap(true)
     b.fs:SetMaxLines(2)
     b.fs:ClearAllPoints()
@@ -510,7 +582,9 @@ function UI.CreateList(parent, columns, opts)
     arrow:SetPoint("RIGHT", b, "RIGHT", -3, 0)
     arrow:Hide()
     b.arrow = arrow
-    b:SetScript("OnClick", function()
+    if opts.id then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
+    b:SetScript("OnClick", function(self, button)
+      if button == "RightButton" then return columnMenu(list, self) end
       if col.nosort then return end
       if list.sortKey == col.key then
         list.sortAsc = not list.sortAsc
@@ -522,6 +596,28 @@ function UI.CreateList(parent, columns, opts)
       if opts.onSort then opts.onSort(list.sortKey, list.sortAsc) else layoutColumns(list) end
     end)
     list.headers[i] = b
+  end
+  -- Grips on the header borders (opts.id lists): above the headers, half over each side of the border.
+  if opts.id then
+    for i, b in ipairs(list.headers) do
+      local g = CreateFrame("Frame", nil, content)
+      g:SetPoint("TOPLEFT", b, "TOPRIGHT", -GRIP / 2, 0)
+      g:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", GRIP / 2, 0)
+      g:SetFrameLevel(b:GetFrameLevel() + 2)
+      g:EnableMouse(true)
+      g.line = g:CreateTexture(nil, "OVERLAY")
+      g.line:SetWidth(1)
+      g.line:SetPoint("TOP", g, "TOP", 0, -3)
+      g.line:SetPoint("BOTTOM", g, "BOTTOM", 0, 3)
+      S.SetColor(g.line, C.gold, 0.7)
+      g.line:Hide()
+      g:SetScript("OnEnter", function() g.line:Show() end)
+      g:SetScript("OnLeave", function() if not list.drag then g.line:Hide() end end)
+      g:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then startDrag(list, i, g) end end)
+      g:SetScript("OnMouseUp", function() stopDrag(list) end)
+      g:Hide()
+      b.grip = g
+    end
   end
 
   local scrollBox = CreateFrame("Frame", nil, content, "WowScrollBoxList")
@@ -555,6 +651,29 @@ function UI.CreateList(parent, columns, opts)
   updateArrows(list)
 
   function list:SetSort(key, asc) self.sortKey, self.sortAsc = key, asc == true; updateArrows(self); layoutColumns(self) end
+  -- Hide or show column i (the column menu); the last column showing stays, an item column never hides.
+  function list:ToggleColumn(i)
+    local c, s = self.columns[i], colStore(self, true)
+    if not s or locked(c) then return end
+    local k = colKey(c, i)
+    if s.hide[k] then
+      s.hide[k] = nil
+    else
+      local on = 0
+      for j = 1, #self.columns do if not self.off[j] then on = on + 1 end end
+      if on <= 1 then return end
+      s.hide[k] = true
+      if c.key == self.sortKey then resetSort(self) end
+    end
+    layoutColumns(self)
+  end
+  -- Every column back to the page's widths and shown, the list back to its own sort.
+  function list:ResetColumns()
+    local st = self.opts.id and A.DB.ready and UI.Settings()
+    if st and st.columns then st.columns[self.opts.id] = nil end
+    resetSort(self)
+    layoutColumns(self)
+  end
   -- Repaint the selection highlight of the visible rows (opts.isSelected(row) -> bool).
   function list:RefreshSelection()
     self.scrollBox:ForEachFrame(function(row)

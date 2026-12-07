@@ -259,15 +259,15 @@ function UI.CreateActivityPage(parent, ctx)
     { key = "kind", title = "Type", width = 92, firstAsc = true, kind = "badge", badge = function(r) return r.kind end },
     { key = "itemName", title = "Item", weight = 40, firstAsc = true, kind = "item",
       text = function(r) return S.ItemName(r.itemName, r.itemID, r.link) .. S.Color(A.Manual.Mark(r), "muted") end },
-    { key = "qty", title = "Qty", width = 50, align = "RIGHT", text = function(r) return tostring(r.qty) end },
-    { key = "unit", title = "Unit", width = 104, align = "RIGHT",
+    { key = "qty", title = "Qty", width = 50, text = function(r) return tostring(r.qty) end },
+    { key = "unit", title = "Unit", width = 104,
       text = function(r) return r.unit and U.CoinsShort(r.unit) or "" end },
-    { key = "amount", title = "Amount", width = 124, align = "RIGHT", text = amount },
-    { key = "flipNet", title = "Flip", width = 130, align = "RIGHT", text = flipText, shown = function() return A.Mode.Pro() end },
+    { key = "amount", title = "Amount", width = 124, text = amount },
+    { key = "flipNet", title = "Flip", width = 130, text = flipText, shown = function() return A.Mode.Pro() end },
     { key = "char", title = "Character", weight = 22, firstAsc = true,
       text = function(r) return S.Color(r.char or "", "muted") end },
   }
-  local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, headerAlign = "CENTER", onSort = function() page:Refresh() end,
+  local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, id = "activity.feed", onSort = function() page:Refresh() end,
     onTooltip = rowTip, onItemOpen = goMarket, emptyText = "No activity for this filter",
     onClick = function(d, button, row)
       if button == "RightButton" and row then rowMenu(row, d) else goMarket(d) end
@@ -281,12 +281,12 @@ function UI.CreateActivityPage(parent, ctx)
   local groupCols = {
     { key = "name", title = "Group", weight = 40, firstAsc = true,
       text = function(r) return r.kind and S.Color(S.KINDS[r.kind].label, S.KINDS[r.kind].color) or r.name end },
-    { key = "count", title = "Events", width = 80, align = "RIGHT", text = function(r) return tostring(r.count) end },
-    { key = "inn", title = "In", weight = 18, align = "RIGHT", text = function(r) return S.Color(U.CoinsShort(r.inn), r.inn > 0 and "green" or "muted") end },
-    { key = "out", title = "Out", weight = 18, align = "RIGHT", text = function(r) return S.Color(U.CoinsShort(r.out), r.out > 0 and "red" or "muted") end },
-    { key = "net", title = "Net", weight = 18, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
+    { key = "count", title = "Events", width = 80, text = function(r) return tostring(r.count) end },
+    { key = "inn", title = "In", weight = 18, text = function(r) return S.Color(U.CoinsShort(r.inn), r.inn > 0 and "green" or "muted") end },
+    { key = "out", title = "Out", weight = 18, text = function(r) return S.Color(U.CoinsShort(r.out), r.out > 0 and "red" or "muted") end },
+    { key = "net", title = "Net", weight = 18, text = function(r) return S.Signed(r.net) end },
   }
-  local groups = UI.CreateList(f, groupCols, { sortKey = NATURAL, sortAsc = true, rowH = 26, headerAlign = "CENTER",
+  local groups = UI.CreateList(f, groupCols, { sortKey = NATURAL, sortAsc = true, rowH = 26, id = "activity.groups",
     onSort = function() page:Refresh() end, emptyText = "No activity for this filter" })
   groups.frame:SetAllPoints(feed.frame)
   groups.frame:Hide()

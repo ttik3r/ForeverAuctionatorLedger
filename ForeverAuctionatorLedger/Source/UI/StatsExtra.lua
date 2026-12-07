@@ -314,7 +314,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "avg", title = "Avg time", width = 90, align = "RIGHT", text = function(r) return duration(r.avg) end },
     { key = "median", title = "Median", width = 90, align = "RIGHT", text = function(r) return duration(r.median) end },
     { key = "relists", title = "Relists", width = 70, align = "RIGHT", text = function(r) return tostring(r.relists) end },
-  }, { sortKey = "sales", sortAsc = false, rowH = 26,
+  }, { id = "stats.posting", sortKey = "sales", sortAsc = false, rowH = 26,
     onSort = function(k, asc) if tt.rows then sortRows(tt.rows, k, asc); ttList:SetRows(tt.rows) end end,
     onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
     emptyText = "No sales in this range" })
@@ -475,7 +475,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "qty", drop = 1, title = "Units", width = 60, align = "RIGHT", nosort = true, text = function(r) return tostring(r.qty) end },
     { key = "time", title = "Avg time to sell", width = 120, align = "RIGHT", nosort = true, text = function(r) return duration(r.avgTimeToSell) end },
     { key = "rate", title = "Sale rate", width = 100, kind = "bar", nosort = true, value = function(r) return r.saleRate end },
-  }, { sortKey = "none", rowH = 34, minFlex = 170 })
+  }, { id = "stats.market", sortKey = "none", rowH = 34, minFlex = 170 })
   mkList.frame:SetPoint("TOPLEFT", mk, "TOPLEFT", 0, 0)
   mkList.frame:SetPoint("TOPRIGHT", mk, "TOPRIGHT", 0, 0)
   local function mkPlace() mkList.frame:SetHeight(mkList.headerH + 3 * mkList.rowH + 8) end
@@ -610,7 +610,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "gross", title = "Gross", width = 84, align = "RIGHT", nosort = true, text = function(r) return inn(r.gross) end },
     { key = "net", title = "Net", width = 84, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
     { key = "rate", drop = 1, title = "Sale rate", width = 100, kind = "bar", nosort = true, value = function(r) return r.saleRate end },
-  }, { minFlex = 150, sortKey = "none", rowH = 26,
+  }, { id = "stats.sessions", minFlex = 150, sortKey = "none", rowH = 26,
     onTooltip = function(r, t)
       t:SetText(r.name)
       t:AddLine(plural(r.soldQty, "unit", "units") .. " sold, " .. r.expiredQty .. " expired, " .. r.cancelledQty .. " cancelled", 1, 1, 1)
@@ -661,7 +661,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     text = function(r) return S.Color(U.CoinsShort(r.value), "gold") end }
   wcols[#wcols + 1] = { key = "share", drop = 1, title = "Share", width = 100, kind = "bar", color = "gold", value = function(r) return r.share end }
   local worthList
-  worthList = UI.CreateList(ch, wcols, { minFlex = 130, sortKey = "value", sortAsc = false, rowH = 26,
+  worthList = UI.CreateList(ch, wcols, { id = "stats.worth", minFlex = 130, sortKey = "value", sortAsc = false, rowH = 26,
     onSort = function(k, asc) if ch.worthRows then sortRows(ch.worthRows, k, asc); worthList:SetRows(ch.worthRows) end end,
     onClick = function(r) UI.state.char = r.char; A.Data.Changed() end,
     onTooltip = function(r, t)
@@ -687,7 +687,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "failed", drop = 2, title = "Expired / cancelled", width = 90, align = "RIGHT", text = function(r) return r.expiredCount .. " / " .. r.cancelledCount end },
     { key = "avgSale", drop = 3, title = "Avg per sale", width = 80, align = "RIGHT", text = function(r) return money(r.avgSale) end },
     { key = "saleRate", drop = 1, title = "Sale rate", width = 100, kind = "bar", value = function(r) return r.saleRate end },
-  }, { minFlex = 130, sortKey = "gross", sortAsc = false, rowH = 28,
+  }, { id = "stats.characters", minFlex = 130, sortKey = "gross", sortAsc = false, rowH = 28,
     onSort = function(k, asc) if ch.rows then sortRows(ch.rows, k, asc); chList:SetRows(ch.rows) end end,
     onTooltip = function(r, t)
       t:SetText(r.name)
@@ -787,7 +787,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   end
   local flSummary = textBlock(fl, S.FONT, nil, 8)
   local flNote = textBlock(fl, nil, "foot", 6)
-  local function flList(titleText, rightSide)
+  local function flList(titleText, rightSide, idKey)
     local box = CreateFrame("Frame", nil, fl)
     if rightSide then
       box:SetPoint("TOPLEFT", flSummary, "BOTTOM", 6, 0)
@@ -803,13 +803,13 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       { key = "profit", title = "Profit", width = 90, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.profit) end },
       { key = "roi", title = "ROI", width = 56, align = "RIGHT", nosort = true,
         text = function(r) return r.roi and string.format("%+.0f%%", r.roi) or "" end },
-    }, { sortKey = "none", rowH = 28, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+    }, { id = "stats.items." .. idKey, sortKey = "none", rowH = 28, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
       emptyText = "No flips in this range" })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
     return list
   end
-  local flBest, flWorst = flList("Best items", false), flList("Worst items", true)
+  local flBest, flWorst = flList("Best items", false, "best"), flList("Worst items", true, "worst")
   flNote:SetText("A flip is a sale of units bought on the AH earlier (oldest purchase first). Profit = sale minus AH cut, purchase price and deposits lost on relists in between. ROI = profit over what the units cost.")
   local function holdText(sec)
     if not sec then return "-" end
@@ -872,7 +872,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "profit", title = "Profit", width = 90, align = "RIGHT", nosort = true,
       text = function(r) return r.profit and ((r.estimated and tint("~", "dim") or "") .. S.Signed(r.profit)) or "-" end },
     { key = "perHour", title = "Per hour", width = 80, align = "RIGHT", nosort = true, text = function(r) return r.perHour and S.Signed(r.perHour) or "-" end },
-  }, { sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = "No crafts in this range" })
+  }, { id = "stats.crafts", sortKey = "none", rowH = 28, onItemOpen = cfOpen, onClick = cfOpen, emptyText = "No crafts in this range" })
   cfList.frame:SetPoint("TOPLEFT", cfHead, "BOTTOMLEFT", 0, -8)
   cf.list = cfList
   cfNote:SetText("Sold = units of the item sold after its first craft; held = bags, bank, mail and open auctions of every character. Profit = sales minus the AH cut minus what the reagents cost when you crafted (sold units beyond what you crafted are not counted); ~ marks an estimate: crafts recorded before costs were kept take their reagents at today's prices. Per hour = profit over the time spent crafting: crafts less than 10 minutes apart form one session of last craft - first craft + 1 minute.")
@@ -922,7 +922,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     { key = "cutPct", title = "Cut %", width = 56, align = "RIGHT", nosort = true, text = function(r) return pctText(r.cutPct, 1) or "" end },
     { key = "dep", title = "Deposits", width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.depositPaid) end },
     { key = "sold", title = "Sold", width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldCount) end },
-  }, { minFlex = 130, sortKey = "none", rowH = 24, emptyText = "No auction house sales or purchases in this range" })
+  }, { id = "stats.blackwater", minFlex = 130, sortKey = "none", rowH = 24, emptyText = "No auction house sales or purchases in this range" })
   bwTable.frame:SetPoint("TOPLEFT", bw, "TOPLEFT", 0, -24)
   bwTable.frame:SetPoint("TOPRIGHT", bw, "TOPRIGHT", 0, -24)
   local function bwPlace() bwTable.frame:SetHeight(bwTable.headerH + 3 * bwTable.rowH + 6) end
@@ -932,7 +932,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   bwPremium:SetPoint("TOPLEFT", bwTable.frame, "BOTTOMLEFT", 0, -8)
   bwPremium:SetPoint("TOPRIGHT", bwTable.frame, "BOTTOMRIGHT", 0, -8)
   local bwNote = textBlock(bw, nil, "foot", 6)
-  local function bwList(titleText, rightSide)
+  local function bwList(titleText, rightSide, idKey)
     local box = CreateFrame("Frame", nil, bw)
     if rightSide then
       box:SetPoint("TOPLEFT", bwPremium, "BOTTOM", 6, 0)
@@ -949,13 +949,13 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       { key = "profit", title = "Profit", width = 70, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.profit, U.CoinsUnit) end },
       { key = "roi", title = "ROI", width = 50, align = "RIGHT", nosort = true, text = function(r) return string.format("%+.0f%%", r.roi * 100) end },
       { key = "conf", drop = 1, title = "Data", width = 52, align = "RIGHT", nosort = true, text = function(r) return r.confidence end },
-    }, { sortKey = "none", rowH = 28, onItemOpen = open, onClick = open,
+    }, { id = "stats.blackwater." .. idKey, sortKey = "none", rowH = 28, onItemOpen = open, onClick = open,
       emptyText = "No items with a profit" })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
     return list
   end
-  local bwToHome, bwToBW = bwList("Buy on Blackwater, sell at home", false), bwList("Buy at home, sell on Blackwater", true)
+  local bwToHome, bwToBW = bwList("Buy on Blackwater, sell at home", false, "toHome"), bwList("Buy at home, sell on Blackwater", true, "toBW")
   local bwEmpty = note(bw)
   bwEmpty:SetPoint("TOPLEFT", bwPremium, "BOTTOMLEFT", 2, 0)
   bwEmpty:SetText("Visit a Blackwater auctioneer and scan to collect prices.")

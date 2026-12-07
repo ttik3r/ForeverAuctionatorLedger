@@ -47,7 +47,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
     { key = "age", title = "Price age", width = 64, align = "RIGHT", text = ageText },
   }
   local msg -- result of the last click, shown in the info line until the next refresh of the mode
-  local list = UI.CreateList(box, cols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
+  local list = UI.CreateList(box, cols, { id = "sniper.vendor", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = function(r) obj:Click(r) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
@@ -86,7 +86,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
       text = function(r) return S.Color(string.format("%+.0f%%", r.margin * 100), "green") end },
     { key = "buy", title = "Buy, up to (each)", weight = 40, nosort = true, text = buyText },
   }
-  local clist = UI.CreateList(box, ccols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:SortCraft() end,
+  local clist = UI.CreateList(box, ccols, { id = "sniper.vendorCrafts", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:SortCraft() end,
     onClick = function(r) obj:ClickCraft(r) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
