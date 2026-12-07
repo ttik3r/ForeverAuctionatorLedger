@@ -1,6 +1,6 @@
 -- Market page, middle pane: the items of the open watch group (or the search matches), the three chart rows
--- on top, and in Goblinomics mode a sortable header with your sold units and net per item. The page state
--- (query, group, filters, sort, selection) lives in MarketView; this file builds the rows and draws them.
+-- on top, and a sortable header with your sold units and net per item. The page state (query, group,
+-- filters, sort, selection) lives in MarketView; this file builds the rows and draws them.
 -- Rows are rebuilt only when something they depend on changed (res:Refresh compares a signature), never per
 -- frame; selecting an item only repaints the highlight. See docs/design.md, "Market view".
 local A = AHLedger
@@ -39,12 +39,12 @@ function R.ChangeText(change)
   return S.Color(M.PctText(change.pct), col)
 end
 
--- Columns left to right. prio: the order they are kept in when the pane is narrow; ledger: also shown in
--- Ledger mode; tip: header tooltip, only where the header alone does not say it.
+-- Columns left to right. prio: the order they are kept in when the pane is narrow; tip: header tooltip, only
+-- where the header alone does not say it.
 local COLS = {
-  { key = "price", title = "Price", w = 62, prio = 1, ledger = true },
-  { key = "change24", title = "24h", w = 46, prio = 5, ledger = true },
-  { key = "change", title = "Trend", w = 46, prio = 2, ledger = true, range = true, tip = "Price change over the chosen time range" },
+  { key = "price", title = "Price", w = 62, prio = 1 },
+  { key = "change24", title = "24h", w = 46, prio = 5 },
+  { key = "change", title = "Trend", w = 46, prio = 2, range = true, tip = "Price change over the chosen time range" },
   { key = "sold", title = "Sold", w = 40, prio = 4, range = true },
   { key = "net", title = "Net", w = 62, prio = 3, range = true, tip = "Your net on it in the chosen range: sales minus the AH cut and lost deposits" },
 }
@@ -117,7 +117,7 @@ function UI.CreateMarketResults(parent, mv)
   toolbar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -8)
   res.toolbar = toolbar
 
-  -- Sort header (Goblinomics): one button per column, same positions as the row cells.
+  -- Sort header: one button per column, same positions as the row cells.
   local hdr = CreateFrame("Frame", nil, panel)
   res.header = hdr
   hdr.buttons = {}
@@ -176,13 +176,10 @@ function UI.CreateMarketResults(parent, mv)
   res.pos = {}
   res.nameRight = 8
   local function arrangeCols()
-    local pro = A.Mode.Pro()
     -- The chip sits under the column name so it doesn't take width from the item names or the other columns.
-    if pro then
-      local chip = "\n" .. UI.ShortRangeName(range())
-      for _, c in ipairs(COLS) do
-        if c.range then hdr.buttons[c.key].fs:SetText(c.title:upper() .. chip) end
-      end
+    local chip = "\n" .. UI.ShortRangeName(range())
+    for _, c in ipairs(COLS) do
+      if c.range then hdr.buttons[c.key].fs:SetText(c.title:upper() .. chip) end
     end
     local width = content:GetWidth() or 0
     if width <= 0 then width = 300 end
@@ -190,18 +187,14 @@ function UI.CreateMarketResults(parent, mv)
     local avail, keep = width - NAME_MIN - 12, {}
     -- A column is as wide as its cells need, and wide enough for its header text and sort arrow.
     local function colW(c)
-      local w = math.ceil(c.w * k)
-      if pro then
-        local fs = hdr.buttons[c.key].fs
-        local natural = (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs)
-        w = math.max(w, math.ceil(natural) + 16)
-      end
-      return w
+      local fs = hdr.buttons[c.key].fs
+      local natural = (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs)
+      return math.max(math.ceil(c.w * k), math.ceil(natural) + 16)
     end
     for p = 1, #COLS do
       for _, c in ipairs(COLS) do
         local w = colW(c)
-        if c.prio == p and (pro or c.ledger) and w + 2 <= avail then keep[c.key] = true; avail = avail - w - 2 end
+        if c.prio == p and w + 2 <= avail then keep[c.key] = true; avail = avail - w - 2 end
       end
     end
     local off = 6
@@ -330,20 +323,17 @@ function UI.CreateMarketResults(parent, mv)
   view:SetElementInitializer("AHLedgerRowTemplate", initRow)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
 
-  -- Where the strip, the header and the list sit: toolbarH / headerOn come from the page layout.
-  function res:Arrange(toolbarH, headerOn)
+  -- Where the strip, the header and the list sit: toolbarH comes from the page layout.
+  function res:Arrange(toolbarH)
     toolbar:SetHeight(math.max(1, toolbarH))
     toolbar:SetShown(toolbarH > 0)
     local top = toolbarH > 0 and (toolbarH + 14) or 4
-    hdr:ClearAllPoints()
-    hdr:SetShown(headerOn)
     local _, labelSize = S.Fonts.label:GetFont()
-    local hh = headerOn and (S.Metric("headerH") + labelSize + 2) or 0
-    if headerOn then
-      hdr:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -top)
-      hdr:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -top)
-      hdr:SetHeight(hh)
-    end
+    local hh = S.Metric("headerH") + labelSize + 2
+    hdr:ClearAllPoints()
+    hdr:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -top)
+    hdr:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -16, -top)
+    hdr:SetHeight(hh)
     content:ClearAllPoints()
     content:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -(top + hh))
     content:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -16, 4)
@@ -425,7 +415,7 @@ function UI.CreateMarketResults(parent, mv)
     return d
   end
 
-  -- Quick filters of the Goblinomics filter pane: category, owned, sold before. Returns a predicate or nil.
+  -- Quick filters of the filter pane: category, owned, sold before. Returns a predicate or nil.
   local function filterOf(db, now)
     local cat, owned, sold = mv.cat, mv.fOwned, mv.fSold
     if not (cat or owned or sold) then return nil end
@@ -442,7 +432,7 @@ function UI.CreateMarketResults(parent, mv)
     for _, g in ipairs(W.Groups(settings())) do if g.id == id then return g.name end end
   end
 
-  -- Fills sold and net (your records in the range) for the Goblinomics columns.
+  -- Fills sold and net (your records in the range) for the Sold and Net columns.
   local function history(db, item, startT)
     local St = M.ItemStats(M.ItemRecords(db, item, startT, item.name))
     item.sold = St.soldQty > 0 and St.soldQty or nil
@@ -450,11 +440,10 @@ function UI.CreateMarketResults(parent, mv)
   end
 
   function res:Build(db, now)
-    local pro = A.Mode.Pro()
     local startT = M.StartT(range(), now)
     local ours = self.ours
     local s = settings()
-    local group = pro and mv:Group() or "all"
+    local group = mv:Group()
     local all = M.Watchlist(s, db, now)
     local pinnedSet = {}
     for _, k in ipairs(all) do pinnedSet[k] = true end
@@ -464,13 +453,13 @@ function UI.CreateMarketResults(parent, mv)
       inGroup = {}
       for _, k in ipairs(list) do inGroup[tostring(k)] = true end
     end
-    local keep = pro and filterOf(db, now) or nil
+    local keep = filterOf(db, now)
 
     local rows = {}
 
     local items = {}
     local function add(item)
-      if pro then history(db, item, startT) end
+      history(db, item, startT)
       items[#items + 1] = item
     end
     local q = mv.query or ""
@@ -504,7 +493,7 @@ function UI.CreateMarketResults(parent, mv)
       end
     end
     rows[#rows + 1] = { kind = "header", text = header }
-    if pro and mv.sortKey then sortItems(items, mv.sortKey, mv.sortAsc) end
+    if mv.sortKey then sortItems(items, mv.sortKey, mv.sortAsc) end
     for _, it in ipairs(items) do rows[#rows + 1] = it end
     for i, r in ipairs(rows) do r._i = i end
     return rows, #items
@@ -520,8 +509,8 @@ function UI.CreateMarketResults(parent, mv)
   local function signature()
     local st = UI.state
     return table.concat({ A.Data.version, tostring(A.History.Stamp()), range(), watchSig(), tostring(st.char), tostring(st.house), tostring(st.ah), tostring(st.tag),
-      mv.query or "", A.Mode.Pro() and (mv:Group() .. "|" .. tostring(mv.cat) .. tostring(mv.fOwned) .. tostring(mv.fSold)
-      .. tostring(mv.sortKey) .. tostring(mv.sortAsc)) or "L", rowH }, "\031")
+      mv.query or "", mv:Group(), tostring(mv.cat), tostring(mv.fOwned), tostring(mv.fSold), tostring(mv.sortKey),
+      tostring(mv.sortAsc), rowH }, "\031")
   end
 
   function res:Invalidate() self.sig = nil end

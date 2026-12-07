@@ -1065,6 +1065,13 @@ do
   eq(c24.first, 90, "24h prev"); eq(c24.last, 99, "24h last"); eq(c24.pct, 10, "24h pct")
   eq(M.Change24h({ { day = 1, low = 100 }, { day = 9, low = 90 } }), nil, "24h gap too big")
   eq(M.Change24h({ { day = 1, low = 100 } }), nil, "24h one point"); eq(M.Change24h(nil), nil, "24h nil")
+  -- group basket: summed prices, keys without a 24h change left out; an expensive item weighs more
+  local changes = { a = { first = 100, last = 120 }, b = { first = 900, last = 880 } }
+  local function cOf(k) return changes[k] end
+  local sc = M.SumChange({ "a", "b", "c" }, cOf)
+  eq(sc.first, 1000, "sum change first"); eq(sc.last, 1000, "sum change last"); eq(sc.pct, 0, "sum change pct cancels")
+  eq(M.SumChange({ "a", "c" }, cOf).pct, 20, "sum change skips unpriced")
+  eq(M.SumChange({ "c" }, cOf), nil, "sum change no prices"); eq(M.SumChange({}, cOf), nil, "sum change empty")
   local rs = M.RangeStats({ { day = 1, low = 5, high = 9, available = 10, soldQty = 2 }, { day = 3, low = 4, high = 8, available = 20, soldQty = 4 }, { day = 4, soldQty = 0 } }, nil, nil)
   eq(rs.high, 9, "range high"); eq(rs.low, 4, "range low"); eq(rs.avgSupply, 15, "range avg supply"); eq(rs.soldPerDay, 1.5, "range sold/day all")
   eq(M.RangeStats({ { day = 1, soldQty = 14 } }, 0, 7 * 86400).soldPerDay, 2, "range sold/day by range")

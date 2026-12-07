@@ -1,8 +1,8 @@
 -- Market page: the trading terminal. This file is the shell and the filters pane; the results list is
 -- UI/MarketResults.lua and the item detail is UI/MarketDetail.lua. See docs/design.md, "Market view".
---   Ledger mode:     results (search + flat watchlist) | detail
---   Goblinomics:     filters + watch groups | sortable results | detail
---   Goblinomics and a narrow window: results (search + Filters menu) | detail
+--   Wide window:   filters + watch groups | sortable results | detail
+--   Narrow window: results (search + Filters menu) | detail
+-- The layout is the same in Ledger and Goblinomics mode.
 -- The page state (search, group, category and quick filters, sort, selection) is saved in settings
 -- (marketQuery, marketGroup, marketCat, marketOwned, marketSold, marketSort, marketSortAsc, marketSel), so a
 -- rebuilt window opens as it was. Watch groups change only through A.Watch.
@@ -12,12 +12,12 @@ local S = UI.Skin
 local C = S.C
 local M = A.Market
 local W = A.Watch
+local U = A.Util
 local R = UI.MarketRow
 -- Looked up per call: AuctionatorHistory.lua may load after this file.
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
-local FILTERS_W = 178   -- filters pane (Goblinomics, wide)
-local LEFT_W = 312      -- results pane in Ledger mode
+local FILTERS_W = 178   -- filters pane (wide layout)
 local MIN_RESULTS = 330
 local MIN_DETAIL = 400
 local GAP = 6
@@ -109,7 +109,7 @@ function UI.CreateMarketView(parent, ctx)
   mv.searchBox = searchBox
   searchBox:SetText(mv.query)
 
-  -- Narrow Goblinomics layout: the filters fold into this menu.
+  -- Narrow layout: the filters fold into this menu.
   local filtersButton = S.FitWidth(S.Button(res.toolbar, "Filters", 70, nil, function(self) mv:FiltersMenu(self) end), 70)
   mv.filtersButton = filtersButton
 
@@ -138,9 +138,21 @@ function UI.CreateMarketView(parent, ctx)
       if hl then S.SetColor(hl, C.hi) end
       row.count = S.Text(row, S.FONT_SMALL, "RIGHT", C.muted)
       row.count:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+      row.pct = S.Text(row, S.FONT_SMALL, "RIGHT")
+      row.pct:SetPoint("RIGHT", row.count, "LEFT", -6, 0)
       row.name = S.Text(row, S.FONT_SMALL)
       row.name:SetPoint("LEFT", row, "LEFT", 8, 0)
-      row.name:SetPoint("RIGHT", row.count, "LEFT", -6, 0)
+      row.name:SetPoint("RIGHT", row.pct, "LEFT", -6, 0)
+      row:SetScript("OnEnter", function(self)
+        local c = self.data and self.data.change
+        if not (c and GameTooltip) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.data.name, 1, 0.82, 0)
+        GameTooltip:AddLine("24h price change of the group's items, summed: " .. U.CoinsShort(c.first) .. " to "
+          .. U.CoinsShort(c.last) .. ".", 1, 1, 1, true)
+        GameTooltip:Show()
+      end)
+      row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       row:SetScript("OnClick", function(self) if self.data then mv:SetGroup(self.data.id) end end)
     end
     row.data = d
@@ -148,6 +160,7 @@ function UI.CreateMarketView(parent, ctx)
     local on = d.id == mv:Group()
     row.sel:SetShown(on); row.selBar:SetShown(on)
     row.name:SetText(d.name)
+    row.pct:SetText(d.change and R.ChangeText(d.change) or "")
     row.count:SetText(tostring(d.count))
   end)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
@@ -220,10 +233,23 @@ function UI.CreateMarketView(parent, ctx)
     content:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -14, 8 + bh + 8)
   end
 
+  -- 24h change per item key ({ first, last, ... } or false), dropped when the price data moves (History.Stamp).
+  local change24, change24Stamp = {}, nil
+  local function changeOf(key)
+    local stamp = A.History.Stamp()
+    if stamp ~= change24Stamp then change24, change24Stamp = {}, stamp end
+    local c = change24[key]
+    if c == nil then c = M.Change24h(H.History(key)) or false; change24[key] = c end
+    return c or nil
+  end
+
   function mv:RefreshGroups()
     local s = settings()
-    local rows = { { id = "all", name = "All watched", count = #(M.Watchlist(s, A.DB.Get(), time())) } }
-    for _, g in ipairs(W.Groups(s)) do rows[#rows + 1] = { id = g.id, name = g.name, count = #g.items } end
+    local all = M.Watchlist(s, A.DB.Get(), time())
+    local rows = { { id = "all", name = "All watched", count = #all, change = M.SumChange(all, changeOf) } }
+    for _, g in ipairs(W.Groups(s)) do
+      rows[#rows + 1] = { id = g.id, name = g.name, count = #g.items, change = M.SumChange(g.items, changeOf) }
+    end
     scrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
     ownedCheck:SetChecked(self.fOwned)
     soldCheck:SetChecked(self.fSold)
@@ -232,7 +258,7 @@ function UI.CreateMarketView(parent, ctx)
   end
 
   -- ## State ---------------------------------------------------------------------
-  -- The open group: "all" in Ledger mode and when the saved group no longer exists.
+  -- The open group: "all" when the saved group no longer exists.
   function mv:Group()
     if self.group ~= "all" and groupName(self.group) then return self.group end
     return "all"
@@ -314,22 +340,20 @@ function UI.CreateMarketView(parent, ctx)
     end)
   end
 
-  -- Right-click on a result row: move it to a group or unwatch it (Ledger mode: pin or unpin, the list is flat).
+  -- Right-click on a result row: move it to a group or unwatch it.
   function mv:RowMenu(d, row)
     local s, db, now = settings(), A.DB.Get(), time()
     local gid = W.GroupOf(s, d.key)
     UI.OpenMenu(row, function(_, root)
       root:CreateTitle(d.displayName or d.key)
-      if A.Mode.Pro() then
-        local sub = root:CreateButton(gid and "Move to group" or "Pin to group")
-        for _, g in ipairs(W.Groups(s)) do
-          sub:CreateRadio(g.name, function() return gid == g.id end, function()
-            M.PinTo(s, d.key, g.id, db, now)
-            self:Refresh()
-          end)
-        end
-        sub:CreateButton("New group...", function() self:NewGroup(d.key) end)
+      local sub = root:CreateButton(gid and "Move to group" or "Pin to group")
+      for _, g in ipairs(W.Groups(s)) do
+        sub:CreateRadio(g.name, function() return gid == g.id end, function()
+          M.PinTo(s, d.key, g.id, db, now)
+          self:Refresh()
+        end)
       end
+      sub:CreateButton("New group...", function() self:NewGroup(d.key) end)
       if d.pinned then
         root:CreateButton("Unwatch", function() self:TogglePin(d.key) end)
       else
@@ -339,19 +363,16 @@ function UI.CreateMarketView(parent, ctx)
   end
 
   -- ## Layout --------------------------------------------------------------------
-  -- "ledger" | "wide" | "narrow"; what the last Arrange chose.
+  -- "wide" | "narrow"; what the last Arrange chose.
   function mv:Layout() return self.layout end
 
   function mv:Arrange()
     local w = f:GetWidth() or 0
     if w <= 0 then return end
-    local pro = A.Mode.Pro()
     local fw = filtersW()
-    local layout = "ledger"
-    if pro then layout = w >= fw + MIN_RESULTS + MIN_DETAIL + 2 * GAP and "wide" or "narrow" end
+    local layout = w >= fw + MIN_RESULTS + MIN_DETAIL + 2 * GAP and "wide" or "narrow"
     local resW
-    if layout == "ledger" then resW = LEFT_W
-    elseif layout == "wide" then resW = math.min(460, math.max(MIN_RESULTS, w - fw - MIN_DETAIL - 2 * GAP))
+    if layout == "wide" then resW = math.min(460, math.max(MIN_RESULTS, w - fw - MIN_DETAIL - 2 * GAP))
     else resW = math.min(460, math.max(300, math.floor(w * 0.46))) end
     self.layout = layout
     left:SetWidth(fw)
@@ -372,8 +393,7 @@ function UI.CreateMarketView(parent, ctx)
       searchBox:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -8)
     else
       searchBox:SetPoint("TOPLEFT", res.toolbar, "TOPLEFT", 0, 0)
-      if layout == "narrow" then searchBox:SetPoint("TOPRIGHT", filtersButton, "TOPLEFT", -4, 0)
-      else searchBox:SetPoint("TOPRIGHT", res.toolbar, "TOPRIGHT", 0, 0) end
+      searchBox:SetPoint("TOPRIGHT", filtersButton, "TOPLEFT", -4, 0)
     end
     filtersButton:SetShown(layout == "narrow")
     filtersButton:ClearAllPoints()
@@ -381,7 +401,7 @@ function UI.CreateMarketView(parent, ctx)
     local n = (self:Group() ~= "all" and 1 or 0) + (self.cat and 1 or 0) + (self.fOwned and 1 or 0) + (self.fSold and 1 or 0)
     filtersButton:SetLabel(n > 0 and ("Filters (" .. n .. ")") or "Filters")
     filtersButton:SetSelected(n > 0)
-    res:Arrange(layout == "wide" and 0 or S.theme.btnH, pro)
+    res:Arrange(layout == "wide" and 0 or S.theme.btnH)
     if layout == "wide" then self:ArrangeFilters() end
   end
   f:SetScript("OnSizeChanged", function() mv:Arrange() end)
