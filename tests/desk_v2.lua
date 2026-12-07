@@ -114,6 +114,34 @@ return function(A, eq, fresh, NOW)
   eq(DD.Sources(db, "30d", nil, now).held, nil, "no snapshot before the range: no gold on hand line")
   db.gold = {}
 
+  -- ## The realm scopes everything (UI.Extra always sets it); only filters within it hide the gold on hand
+  local HERE = { realm = "R" }
+  db.other[#db.other + 1] = { id = A.DB.NextId(), t = ts + 5500, char = "Hc-Char", house = "Hardcore-Horde", kind = "quest",
+    amount = 900, source = "Elsewhere" }
+  A.Data.Changed()
+  eq(DD.Net(db, "today", nil, now, HERE), 820 + 1200, "another realm's quest is not counted")
+  eq(DD.Net(db, "today", nil, now), 820 + 1200 + 900, "without a realm it is")
+  eq(#DD.OtherCounted(db, nil, now, HERE), 3, "the curve leaves the other realm out")
+  for _, r in ipairs(DD.Sources(db, "7d", nil, now, HERE).rows) do
+    if r.key == "quest" then eq(r.inn, 700, "Sources: the quest row holds the realm's quests only") end
+  end
+  for _, e in ipairs(DD.Recent(db, nil, now, HERE, 10)) do eq(e.source ~= "Elsewhere", true, "Recent leaves the other realm out") end
+  eq(#A.Other.Rows(db, "all", nil, now, nil, nil, HERE), 4, "Other.Rows: the realm applies")
+  W.Record(db, "Jandro", 10000, (day - 1) * DAY + 10)
+  W.Record(db, "Jandro", 10000 + 3155 + 6600 + 250, now)
+  W.Record(db, "Hc-Char", 50, (day - 1) * DAY + 10)
+  W.Record(db, "Hc-Char", 50 + 900 + 77, now)
+  SR = DD.Sources(db, "7d", nil, now, HERE)
+  eq(SR.held, 3155 + 6600 + 250, "realm set: the gold on hand of the realm's characters")
+  eq(SR.unexplained, 250, "realm set: wallet and records reconciled over the realm")
+  eq(DD.Sources(db, "7d", nil, now, { realm = "R", ah = "blackwater" }).held, nil, "an AH filter hides the gold on hand")
+  SR = DD.Sources(db, "7d", nil, now)
+  eq(SR.held, 3155 + 6600 + 250 + 900 + 77, "no realm: every character")
+  eq(SR.unexplained, 250 + 77, "no realm: every record")
+  db.gold = {}
+  db.other[#db.other] = nil
+  A.Data.Changed()
+
   -- ## Recent activity: AH and other gold, newest first
   local R = DD.Recent(db, nil, now, nil, 4)
   eq(#R, 4, "recent: n events")
@@ -138,4 +166,52 @@ return function(A, eq, fresh, NOW)
   -- ## Chart verdict
   eq(DD.Verdict(5), "green", "up is green"); eq(DD.Verdict(0), "green", "flat is green"); eq(DD.Verdict(-1), "red", "down is red")
   eq(DD.Verdict(nil), "green", "no data is green")
+
+  -- ## Recent: an AH event and other gold at the same time sort by id, as Query.Sort does
+  local tie = now - 60
+  sale(tie, 10, 1, 0, "Tie")
+  other(tie, "vendor", 5, "Tie vendor")
+  A.Data.Changed()
+  R = DD.Recent(db, nil, now, nil, 2)
+  eq(R[1].source, "Tie vendor", "same time: the newer id first"); eq(R[2].itemName, "Tie", "then the older id")
+
+  -- ## Other.Rows with a limit: folded repairs do not cut rows short
+  fresh()
+  db = A.DB.Get()
+  db.other[1] = { id = A.DB.NextId(), t = now - 1000, char = "Jandro", kind = "quest", amount = 50, source = "Old quest" }
+  for i = 1, 45 do
+    db.other[#db.other + 1] = { id = A.DB.NextId(), t = now - 500 + i, char = "Jandro", kind = "repair", amount = -2, source = "Repair" }
+  end
+  A.Data.Changed()
+  local rows = A.Other.Rows(db, "all", nil, now, nil, 40)
+  eq(#rows, 2, "45 repairs fold into one row, the older quest still shows")
+  eq(rows[1].n, 45, "every repair folded"); eq(rows[1].out, 90, "every repair cost counted")
+  eq(rows[2].source, "Old quest", "then the quest")
+  eq(#A.Other.Rows(db, "all", nil, now, nil, 1), 1, "the limit holds")
+
+  -- ## Archived and live other records: one list in time order
+  db.archive = { ["2020-01"] = { sales = {}, purchases = {}, failures = {}, postings = {},
+    other = { { id = A.DB.NextId(), t = now - 2000, char = "Jandro", kind = "loot", amount = 3 } } } }
+  A.Data.Changed()
+  local list = A.Archive.OtherList(db)
+  eq(list[1].kind, "loot", "the archived record first: it is older")
+  eq(#list, 47, "every record listed")
+  db.other[#db.other + 1] = { id = A.DB.NextId(), t = now - 10, char = "Jandro", kind = "quest", amount = 1 }
+  eq(#A.Archive.OtherList(db), 48, "a new record is in the list")
+
+  -- ## Characters with other gold only can be picked and ignored
+  db.other[#db.other + 1] = { id = A.DB.NextId(), t = now - 5, char = "Quester-R", house = "R-A", kind = "quest", amount = 7 }
+  A.Data.Changed()
+  local chars = table.concat(Q.Chars(db), ",")
+  eq(chars:find("Quester-R", 1, true) ~= nil, true, "an alt that only quests is listed")
+  eq(table.concat(Q.Chars(db, "Hardcore"), ","):find("Quester-R", 1, true), nil, "but not on another realm")
+
+  -- ## The AH row's record count includes cancellations with a fee
+  db.failures[#db.failures + 1] = { id = A.DB.NextId(), t = now - 100, kind = "cancelled", itemName = "C", qty = 1, depositLost = 4,
+    fee = 6, char = "Jandro", house = "R-A" }
+  db.failures[#db.failures + 1] = { id = A.DB.NextId(), t = now - 90, kind = "cancelled", itemName = "C", qty = 1, depositLost = 4,
+    char = "Jandro", house = "R-A" }
+  A.Data.Changed()
+  local ahRow = A.StatsMore.GoldFlow(db, "today", nil, now).rows[1]
+  eq(ahRow.out, 6, "the cancel fee is AH money out"); eq(ahRow.count, 1, "the cancellation with a fee is a record of it")
 end

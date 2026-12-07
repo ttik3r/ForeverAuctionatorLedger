@@ -603,9 +603,15 @@ function UI.CreateLedgerPage(parent, ctx)
     setBar(srcTotal, nil)
     srcFoot:SetShown(foot)
     if foot then
-      local u = d.unexplained
-      srcFoot.text:SetText("Gold on hand " .. S.Signed(d.held) .. ", "
-        .. (u == 0 and "all of it recorded" or (U.CoinsShort(math.abs(u)) .. " not explained")))
+      -- the longest wording that fits the panel (the tooltip has the numbers)
+      local u, held = d.unexplained, S.Signed(d.held)
+      local rest = u == 0 and "all of it recorded" or (U.CoinsShort(math.abs(u)) .. " not explained")
+      local room = srcW - 8 - 12
+      for _, s in ipairs({ "Gold on hand " .. held .. ", " .. rest, "On hand " .. held .. ", " .. rest,
+        "On hand " .. held }) do
+        srcFoot.text:SetText(s)
+        if (srcFoot.text:GetStringWidth() or 0) <= room then break end
+      end
     end
     srcTotal:ClearAllPoints()
     srcTotal:SetPoint("BOTTOMLEFT", side, "BOTTOMLEFT", 4, 6 + (foot and lh or 0))
@@ -821,7 +827,7 @@ function UI.CreateLedgerPage(parent, ctx)
   function page:RefreshPanels(db, now, range, char, extra)
     -- Profit curve
     local scoped = Q.Scoped(db, char, now, extra)
-    local spec, series = A.Chart.GoldSpec(scoped, M.StartT(range, now), now, DD.OtherCounted(db, char, now))
+    local spec, series = A.Chart.GoldSpec(scoped, M.StartT(range, now), now, DD.OtherCounted(db, char, now, extra))
     local cum = series[#series] and series[#series].cum or 0
     if spec.price then spec.price.lineKey = DD.Verdict(cum) end -- green when the period ended up
     chart:SetData(spec)
@@ -896,9 +902,10 @@ function UI.CreateLedgerPage(parent, ctx)
   function page:Export()
     if not A.DB.ready then return end
     local db, now, char = A.DB.Get(), time(), UI.state.char
-    local scoped = Q.Scoped(db, char, now, ctx.Extra())
+    local extra = ctx.Extra()
+    local scoped = Q.Scoped(db, char, now, extra)
     local lines = {}
-    for _, p in ipairs(M.NetSeries(scoped, M.StartT(UI.Range(), now), now, M.Day0(), DD.OtherCounted(db, char, now))) do
+    for _, p in ipairs(M.NetSeries(scoped, M.StartT(UI.Range(), now), now, M.Day0(), DD.OtherCounted(db, char, now, extra))) do
       lines[#lines + 1] = { date("%Y-%m-%d", p.t), p.ah, p.other, p.inn, p.out, p.net, p.cum }
     end
     return Q.CSV({ "Date", "AH net", "Other net", "In", "Out", "Net", "Cumulative" }, lines)

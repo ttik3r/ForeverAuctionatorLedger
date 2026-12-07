@@ -268,7 +268,7 @@ bench("COMPOSITE Desk.Refresh range=30d (cold, as after a record)", function()
   local DD = A.DeskData
   DD.Tiles(db, "30d", nil, now, extra); Q.OpenListings(db, now, nil, extra)
   DD.Sources(db, "30d", nil, now, extra)
-  M.NetSeries(Q.Scoped(db, nil, now, extra), M.StartT("30d", now), now, M.Day0(), DD.OtherCounted(db, nil, now))
+  M.NetSeries(Q.Scoped(db, nil, now, extra), M.StartT("30d", now), now, M.Day0(), DD.OtherCounted(db, nil, now, extra))
   A.Wallet.PerChar(db, nil, now)
   DD.Recent(db, nil, now, extra, 40) end, 3)
 -- Plan (Ledger/Plan.lua) as the Plan page runs it: synthetic recipes and crafts on top of the year. Cold = after a
