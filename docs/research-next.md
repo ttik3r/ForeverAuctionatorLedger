@@ -48,7 +48,7 @@ About 45 gold/AH addons; ~10 Forever ones updated in the last week. TSM has no c
 
 Read from the MIT/MPL repos (ideas only, no code copied): [Forever Ledger](https://github.com/ivellos/forever-ledger), [ForeverFlip](https://github.com/Danissemo/ForeverFlip) (`docs/saved-data.md`), [Goblinomics](https://github.com/xLN1995/goblinomics).
 
-- **Durations are 2 / 8 / 24 h** (Forever Ledger owner test; duration index 1/2/3). Deposit = floor(5% of vendor price per 2 h; 25% at a neutral house) × 1 / 4 / 12. Matches wowfah's 5/20/60 and 25/100/300 tiers. Still confirm in game.
+- **Durations are 2 / 8 / 24 h** (Forever Ledger owner test; duration index 1/2/3). Deposit = floor(vendor price × units × 5% (25% at a neutral house) × 1 / 4 / 12), at least 1c, once per auction. Checked against our recorded postings (AHL-210): rounding per 2 h block before the × 1 / 4 / 12, or per unit, misses some of them.
 - **Neutral (Blackwater) detection** by `C_Map.GetBestMapForUnit` id 1434 Booty Bay, 1446 Gadgetzan, 1452 Everlook, with subzone-name fallback. 15% cut rounded down once on the whole sale.
 - **Learned tables** (ForeverFlip): cut ratio per house learned from invoices (>10% means neutral) and deposit per item × duration learned from real posts, instead of formulas.
 - **Midnight restrictions**: Goblinomics buffers events while `ADDON_RESTRICTION_STATE_CHANGED` says restricted (bosses, M+), stores secret values as a marker, and reconciles money and bags on leave. Forever Ledger hit "string conversion on a secret string value" in tooltips, trainers, links and chat filters. We guard only `UI/Tooltip.lua`; `Recorder/System.lua`, `Recorder/OtherGold.lua` and `Ledger/Other.lua` parse chat text unguarded.

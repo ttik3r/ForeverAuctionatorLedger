@@ -23,11 +23,14 @@ local TIE = { "vendor", "ah", "de" } -- equal nets: the instant, risk-free way f
 local function rate(ah) return V.DEPOSIT_RATE[ah] or V.DEPOSIT_RATE.faction end
 local function mult(duration) return V.DURATION_MULT[duration] or V.DURATION_MULT[V.DEFAULT_DURATION] end
 
--- Estimated deposit per unit (copper, at least 1) from the vendor price, a duration index (1/2/3) and
--- the AH kind (nil = faction).
-function V.FormulaDeposit(vendor, duration, ah)
+-- Estimated deposit per unit (copper) from the vendor price, a duration index (1/2/3), the AH kind (nil = faction)
+-- and the units in the auction (nil = 1). The game rounds down and charges at least 1c once per auction:
+-- floor(vendor x qty x rate x 2 h blocks), checked against recorded postings (AHL-210).
+function V.FormulaDeposit(vendor, duration, ah, qty)
   if type(vendor) ~= "number" or vendor <= 0 then return nil end
-  return math.max(1, math.floor(vendor * rate(ah) * mult(duration)))
+  qty = (type(qty) == "number" and qty >= 1) and qty or 1
+  -- the small epsilon keeps a rate that is not exact in binary (0.29 x 100 = 28.999…) from losing a copper
+  return math.max(1, math.floor(vendor * qty * mult(duration) * rate(ah) + 1e-7)) / qty
 end
 
 -- Newest own posting of each item with a deposit: { [itemID] = { base, duration } }, base = deposit per
@@ -45,11 +48,11 @@ function V.LearnedDeposits(postings)
   return out
 end
 
--- Deposit per unit for a post of `duration` at `ah`: the learned one ({ base }) scaled, else the
--- formula. Returns copper, source ("recorded" | "formula"), or nil without either.
-function V.Deposit(learned, vendor, duration, ah)
+-- Deposit per unit for a post of `duration` at `ah` with `qty` units in the auction (nil = 1): the learned one
+-- ({ base }) scaled, else the formula. Returns copper, source ("recorded" | "formula"), or nil without either.
+function V.Deposit(learned, vendor, duration, ah, qty)
   if learned and learned.base then return learned.base * mult(duration) * rate(ah) / V.DEPOSIT_RATE.faction, "recorded" end
-  local f = V.FormulaDeposit(vendor, duration, ah)
+  local f = V.FormulaDeposit(vendor, duration, ah, qty)
   if f then return f, "formula" end
   return nil
 end
@@ -65,9 +68,9 @@ function V.PostingNet(price, chance, deposit, cut)
 end
 
 -- inp: { market, vendor, de (per unit, copper), canDE (true = DE is a candidate), deposit (per unit) | nil
--- (nil: the formula from vendor and duration), depositSource, duration (index), ah, chance (0-1, SellChance: your
--- own, or its prior estimate when you never posted the item), confidence (SellChance's), hours (the chance's
--- horizon), cut (fraction; default the faction AH's) }. Returns nil when no way applies, else
+-- (nil: the formula from vendor, duration and qty, the units in one auction), depositSource, duration (index), ah,
+-- chance (0-1, SellChance: your own, or its prior estimate when you never posted the item), confidence (SellChance's),
+-- hours (the chance's horizon), cut (fraction; default the faction AH's) }. Returns nil when no way applies, else
 -- { best ("ah" | "vendor" | "de"), net, runner, runnerNet, margin (best - runner), deposit, depositSource,
 --   chance, confidence, hours, lossExpected,
 --   options = { ah = { net, price, cut, deposit, depositLoss, chance }, vendor = { net }, de = { net, eligible } } }.
@@ -76,7 +79,7 @@ function V.Compute(inp)
   local chance = math.max(0, math.min(1, inp.chance))
   local deposit, dsrc = inp.deposit, inp.depositSource or "recorded"
   if type(deposit) ~= "number" or deposit < 0 then
-    deposit, dsrc = V.FormulaDeposit(inp.vendor, inp.duration, inp.ah), "formula"
+    deposit, dsrc = V.FormulaDeposit(inp.vendor, inp.duration, inp.ah, inp.qty), "formula"
     if not deposit then deposit, dsrc = 0, "none" end
   end
   local loss = deposit * (1 - chance)
