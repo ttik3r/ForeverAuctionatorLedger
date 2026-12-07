@@ -2,11 +2,26 @@
 # Mirror the addon (and the probe) from this checkout onto the test PC over ssh, replacing what is there.
 # Usage: scripts/deploy-pc.sh [host]   (default host: test-pc, a Windows test PC; its ssh shell is PowerShell)
 # In game: /reload picks up Lua changes; a new file, TOC or texture path needs a client restart.
+# One deploy at a time from this machine, whichever checkout runs it: a second run waits for the first (two runs
+# would share the PC's ahl-deploy.tar and temp folder and mirror over each other). A lock left by a dead run is cleared.
 set -euo pipefail
 host=${1:-test-pc}
 root=$(cd "$(dirname "$0")/.." && pwd)
+lock=/tmp/ahl-deploy-pc.lock
+tries=0
+until mkdir "$lock" 2>/dev/null; do
+  owner=$(cat "$lock/pid" 2>/dev/null || true)
+  if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then rm -rf "$lock"; continue; fi
+  [ "$tries" -eq 0 ] && echo "waiting for the deploy running as pid ${owner:-?}..." >&2
+  tries=$((tries + 1))
+  [ "$tries" -lt 300 ] || { echo "error: $lock still held after 10 minutes" >&2; exit 1; }
+  sleep 2
+done
+echo $$ > "$lock/pid"
+tarball=""
+trap 'rm -rf "$lock"; [ -z "$tarball" ] || rm -f "$tarball"' EXIT
+trap 'exit 1' INT TERM HUP
 tarball=$(mktemp "${TMPDIR:-/tmp}/ahl-deploy.XXXXXX") # template form: BSD (macOS) mktemp has no --suffix
-trap 'rm -f "$tarball"' EXIT
 tar -C "$root" -cf "$tarball" ForeverAuctionatorLedger AHLedgerProbe
 scp -q "$tarball" "$host:ahl-deploy.tar"
 
