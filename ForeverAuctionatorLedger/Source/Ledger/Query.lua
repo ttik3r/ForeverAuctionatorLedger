@@ -209,14 +209,19 @@ function Q.FilterNewest(list, range, char, now, extra, n)
   return out
 end
 
+-- True when extra narrows the records (realm, AH, faction, tag or a search), so totals cover only some of them.
+function Q.Filtered(extra)
+  return extra ~= nil and (extra.realm or extra.ah or extra.faction or extra.tagMatch
+    or (extra.search and extra.search ~= "")) and true or false
+end
+
 -- A copy of db holding only the records that pass char / extra (all time), for code that reads
 -- db tables directly (Market.NetSeries).
 function Q.Scoped(db, char, now, extra)
   db = A.Archive.View(db, nil)
   -- No character, filter or ignored character: nothing to drop, so share the lists (read-only).
   local ig = ignoredSet()
-  if not char and not (ig and next(ig)) and (not extra or not (extra.realm or extra.ah or extra.faction or extra.tagMatch
-    or (extra.search and extra.search ~= ""))) then
+  if not char and not (ig and next(ig)) and not Q.Filtered(extra) then
     return { sales = db.sales or {}, purchases = db.purchases or {}, failures = db.failures or {},
       postings = Q.PostingList(db), candles = db.candles }
   end
@@ -374,19 +379,6 @@ function Q.PrevRange(range, now)
   local start = Q.RangeStart(range, now)
   if not start then return nil end
   return { start = start - (now - start), stop = start }
-end
-
--- Net for the range and for the previous period of equal length:
--- { net, prev (nil for "all"), diff, pct (nil when prev is 0) }.
-function Q.NetChange(db, range, char, now, extra)
-  local R = { net = Q.Totals(db, range, char, now, extra).net }
-  local prevRange = Q.PrevRange(range, now)
-  if prevRange then
-    R.prev = Q.Totals(db, prevRange, char, now, extra).net
-    R.diff = R.net - R.prev
-    if R.prev ~= 0 then R.pct = R.diff / math.abs(R.prev) * 100 end
-  end
-  return R
 end
 
 -- Auction durations on Forever: duration code 1 / 2 / 3 = 2 / 8 / 24 hours (Auctionator Constants.Durations).

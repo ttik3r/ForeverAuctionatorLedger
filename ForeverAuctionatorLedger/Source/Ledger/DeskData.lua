@@ -1,28 +1,61 @@
--- Numbers for the Ledger page (UI/LedgerPage.lua), kept pure so they can be tested offline:
--- Today / Week / range tiles with the change against the previous period, since last login, the
--- profit waterfall, winners and losers, the gold goal and the chart verdict.
+-- Numbers for the Ledger page (UI/LedgerPage.lua), kept pure so they can be tested offline: the Today / Week / range
+-- tiles with the change against the previous period, the "Where gold came from" panel, the gold the profit curve
+-- counts, the Recent activity feed, the session start and the chart verdict.
+-- The page counts all gold: the AH net (Query.Totals) plus the other gold (Ledger/Other.lua: quests, loot, vendors,
+-- repairs, ...). Transfers between your own characters are left out unless settings.includeTransfers is on. Item, tag
+-- and AH filters (extra) narrow the AH records only, as in Stats > Money.
 local A = AHLedger
 local Q, U = A.Query, A.Util
 local D = {}
 A.DeskData = D
 
-D.GOAL_DAYS = 14 -- days of net the goal ETA averages
+-- Other records (live and archived) in the range for char (nil = every character not ignored), oldest first.
+-- withTransfers: keep transfers even while settings.includeTransfers is off.
+local function otherRecords(db, range, char, now, withTransfers)
+  local list = Q.Filter(A.Archive.OtherList(db), range, char, now)
+  if withTransfers or A.Other.IncludeTransfers(db) then return list end
+  local own, out = A.Other.OwnSet(db), {}
+  for _, r in ipairs(list) do
+    if A.Other.Kind(r, own) ~= "transfer" then out[#out + 1] = r end
+  end
+  return out
+end
 
+local function sum(list)
+  local n = 0
+  for _, r in ipairs(list) do n = n + (r.amount or 0) end
+  return n
+end
+
+-- The other gold the page counts, all time, for char: the records the profit curve adds to the AH.
+function D.OtherCounted(db, char, now)
+  return otherRecords(db, "all", char, now)
+end
+
+-- All-gold net of a range (key or { start, stop }): the AH net plus the other gold.
+function D.Net(db, range, char, now, extra)
+  return Q.Totals(db, range, char, now, extra).net + sum(otherRecords(db, range, char, now))
+end
+
+-- { net, prev (nil for "all"), diff, pct (nil when prev is 0) } of the all-gold net against the period before.
 local function change(db, range, char, now, extra)
+  local prev
   if range == "today" then
     -- the same stretch of the day before (from its local midnight, as long as today has run so far), not the
     -- stretch right before midnight; days are calendar days, so a clock change day is 23 or 25 hours
-    local start = Q.RangeStart("today", now)
-    local prevStart = U.DayStart(now, -1)
-    local R = { net = Q.Totals(db, "today", char, now, extra).net }
-    R.prev = Q.Totals(db, { start = prevStart, stop = math.min(start, prevStart + (now - start)) }, char, now, extra).net
+    local start, prevStart = Q.RangeStart("today", now), U.DayStart(now, -1)
+    prev = { start = prevStart, stop = math.min(start, prevStart + (now - start)) }
+  else
+    prev = Q.PrevRange(range, now)
+  end
+  local R = { net = D.Net(db, range, char, now, extra) }
+  if prev then
+    R.prev = D.Net(db, prev, char, now, extra)
     R.diff = R.net - R.prev
     if R.prev ~= 0 then R.pct = R.diff / math.abs(R.prev) * 100 end
-    return R
   end
-  return Q.NetChange(db, range, char, now, extra)
+  return R
 end
-D.Change = change
 
 -- { today, week, range } each { net, prev (nil when unbounded), diff, pct }. Week = last 7 days.
 function D.Tiles(db, range, char, now, extra)
@@ -30,103 +63,70 @@ function D.Tiles(db, range, char, now, extra)
     range = change(db, range, char, now, extra) }
 end
 
--- AH results since the previous session started (db.lastSessionStart, set at login), or nil when
--- there is no earlier session: { net, soldCount, expiredCount, depositLost, start }.
-function D.SinceLogin(db, char, now, extra)
-  local from = db.lastSessionStart
-  if not from or from >= now then return nil end
-  local T = Q.Totals(db, { start = from }, char, now, extra)
-  return { net = T.net, soldCount = T.soldCount, expiredCount = T.expiredCount, depositLost = T.depositLost, start = from }
+-- "Where gold came from" for a range key: { rows, total, held, unexplained, since }.
+--   rows: StatsMore.GoldFlow rows (key, label, color, inn, out, net, count): the AH always, first; then every source
+--     that moved gold, the most gold (in plus out) first. The transfer row has excluded = true and comes last while
+--     transfers are left out of the total.
+--   total: GoldFlow's total (in, out, net, count).
+--   held: how much the gold your characters hold changed since `since`, the start of the UTC day the range starts in
+--     (wallet snapshots are per UTC day, Ledger/Wallet.lua), up to now; unexplained: the part of held no record covers
+--     (held minus the AH net and every other record, transfers included, since then). Both nil for "all", without a
+--     snapshot from the day before, or while extra narrows the AH records.
+function D.Sources(db, range, char, now, extra)
+  local F = A.StatsMore.GoldFlow(db, range, char, now, extra)
+  local with = A.Other.IncludeTransfers(db)
+  local rows = {}
+  for _, r in ipairs(F.rows) do
+    if r.key == "ah" or r.inn ~= 0 or r.out ~= 0 then
+      r.excluded = r.key == "transfer" and not with or nil
+      rows[#rows + 1] = r
+    end
+  end
+  table.sort(rows, function(a, b)
+    if (a.key == "ah") ~= (b.key == "ah") then return a.key == "ah" end
+    if (a.excluded or false) ~= (b.excluded or false) then return not a.excluded end
+    local va, vb = a.inn + a.out, b.inn + b.out
+    if va ~= vb then return va > vb end
+    return a.label < b.label
+  end)
+  local S = { rows = rows, total = F.total }
+  local start = Q.RangeStart(range, now)
+  if start and not Q.Filtered(extra) then
+    local day = A.Wallet.DayOf(start)
+    local series = A.Wallet.Series(db, char, (day - 1) * 86400, now)
+    local first, last = series[1], series[#series]
+    if first and first.uday == day - 1 then
+      local since = day * 86400
+      S.since, S.held = since, last.value - first.value
+      S.unexplained = S.held - Q.Totals(db, { start = since }, char, now).net
+        - sum(otherRecords(db, { start = since }, char, now, true))
+    end
+  end
+  return S
 end
 
--- Marks a new session at login: the start of the session that just ended is kept in
--- lastSessionStart. A /reload (isReload with a session known) keeps both.
+-- The Recent activity feed: the newest n events of the AH (Query.Activity) and of the other gold (Other.Rows,
+-- repairs folded), newest first. Other rows have other = true and no item.
+function D.Recent(db, char, now, extra, n)
+  local ah, oth = Q.Activity(db, "all", char, now, extra, n), A.Other.Rows(db, "all", char, now, nil, n)
+  local out, i, j = {}, 1, 1
+  while #out < n and (ah[i] or oth[j]) do
+    local a, o = ah[i], oth[j]
+    if o and (not a or (o.t or 0) > (a.t or 0)) then
+      o.other = true
+      out[#out + 1] = o; j = j + 1
+    else
+      out[#out + 1] = a; i = i + 1
+    end
+  end
+  return out
+end
+
+-- Marks a new session at login (db.sessionStart, the "session" range). A /reload (isReload with a session known)
+-- keeps it.
 function D.StartSession(db, now, isReload)
   if isReload and db.sessionStart then return end
-  if db.sessionStart then db.lastSessionStart = db.sessionStart end
   db.sessionStart = now
-end
-
--- gross - cut - deposits - bought - fees = net, from Q.Totals. deposits = paid minus refunded (what the
--- deposits cost: the lost ones, plus those of listings still open); fees = cancel fees. The line always adds up.
-function D.Waterfall(T)
-  local deposits = (T.depositPaid or 0) - (T.depositBack or 0)
-  local fees = T.cancelFees or 0
-  return { gross = T.gross, cut = T.cut, deposits = deposits, bought = T.spent, fees = fees,
-    net = T.gross - T.cut - deposits - T.spent - fees }
-end
-
--- "Gross 40k - Cut 2k - Deposits 0.6k - Bought 6k = Net 31k" (fmt: copper -> text); " - Fees 1k" before the net
--- only when cancel fees were paid.
-function D.WaterfallText(w, fmt)
-  fmt = fmt or U.CoinsShort
-  local fees = (w.fees or 0) > 0 and (" - Fees " .. fmt(w.fees)) or ""
-  return string.format("Gross %s - Cut %s - Deposits %s - Bought %s%s = Net %s",
-    fmt(w.gross), fmt(w.cut), fmt(w.deposits), fmt(w.bought), fees, fmt(w.net))
-end
-
--- Top n items by profit (winners, positive) and the n worst (losers, negative) for the range.
--- value = profit when the cost is known, else net. Cached per data version and hour.
-function D.Movers(db, range, char, now, extra, n)
-  n = n or 3
-  local key = table.concat({ "dm", tostring(type(range) == "table" and range.start or range), tostring(char), tostring(n),
-    tostring(extra and extra.search), tostring(extra and extra.realm), tostring(extra and extra.ah), tostring(extra and extra.faction),
-    tostring(extra and extra.tagMatch), tostring(math.floor(now / 3600)) }, "|")
-  return A.Data.Memo(db, key, function()
-    local rows = {}
-    for _, it in ipairs(Q.Items(db, range, char, now, extra)) do
-      local v = it.profit or it.net
-      if v and v ~= 0 and (it.soldQty > 0 or it.depositLost > 0) then
-        rows[#rows + 1] = { name = it.itemName, link = it.link, itemID = it.itemID, value = v }
-      end
-    end
-    table.sort(rows, function(a, b)
-      if a.value ~= b.value then return a.value > b.value end
-      return (a.name or "") < (b.name or "")
-    end)
-    local winners, losers = {}, {}
-    for i = 1, #rows do
-      if rows[i].value > 0 and #winners < n then winners[#winners + 1] = rows[i] end
-    end
-    for i = #rows, 1, -1 do
-      if rows[i].value < 0 and #losers < n then losers[#losers + 1] = rows[i] end
-    end
-    return { winners = winners, losers = losers }
-  end)
-end
-
--- Gold goal: { goal, gold, frac (0..1), remaining, rate (net per day over the last 14 days),
--- days (nil when the rate is 0 or less, 0 when reached) }. nil when no goal is set.
-function D.Goal(db, gold, now, extra)
-  local goal = db.settings and db.settings.goldGoal
-  if not goal or goal <= 0 then return nil end
-  local T = Q.Totals(db, { start = now - D.GOAL_DAYS * 86400 }, nil, now, extra)
-  local G = { goal = goal, gold = gold, frac = math.max(0, math.min(1, gold / goal)),
-    remaining = math.max(0, goal - gold), rate = T.net / D.GOAL_DAYS }
-  if G.remaining == 0 then G.days = 0
-  elseif G.rate > 0 then G.days = math.ceil(G.remaining / G.rate) end
-  return G
-end
-
--- Text for an ETA in days: "reached", "~41 days", "—" when it never gets there.
-function D.EtaText(G)
-  if not G.days then return "—" end
-  if G.days == 0 then return "reached" end
-  if G.days >= 365 * 5 then return "—" end
-  return "~" .. G.days .. (G.days == 1 and " day" or " days")
-end
-
--- "/ahl goal <amount|clear>" and the Settings box: copper, false (clear), nil (not an amount).
-function D.ParseGoal(text)
-  text = tostring(text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-  if text == "clear" or text == "off" or text == "none" or text == "0" then return false end
-  local v = A.Cost.ParseMoney(text)
-  if v and v > 0 then return v end
-  return nil
-end
-
-function D.SetGoal(settings, copper)
-  settings.goldGoal = copper or nil
 end
 
 -- Line colour for the profit curve: green when the period ended up (or flat), red when down.

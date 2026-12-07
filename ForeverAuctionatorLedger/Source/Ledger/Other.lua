@@ -503,12 +503,14 @@ end
 
 -- Rows in the range for char (nil = everyone), newest first: id, kind, t, char, source, amount, inn, out,
 -- itemCount. kinds ({ quest = true, ... }, nil = all) filters by type. Archived records are included.
-function O.Rows(db, range, char, now, kinds)
+-- limit (optional, without kinds): only the newest `limit` records are read.
+function O.Rows(db, range, char, now, kinds, limit)
   local Q = A.Query
   local list = A.Archive.OtherList(db)
   local out = {}
   local own = O.OwnSet(db)
-  for _, r in ipairs(Q.Filter(list, range, char, now)) do
+  local recs = (limit and not kinds) and Q.FilterNewest(list, range, char, now, nil, limit) or Q.Filter(list, range, char, now)
+  for _, r in ipairs(recs) do
     local kind = O.Kind(r, own)
     if not kinds or kinds[kind] then
       local amt = r.amount or 0

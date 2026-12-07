@@ -689,13 +689,6 @@ local function buildSections(add, page)
     local ranges = {}
     for _, r in ipairs(M.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.full or r.label } end
     b:key("range"):dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
-    b:head("Gold goal")
-    local goalNote = b:note("")
-    b:reg(function()
-      local g = st().goldGoal
-      goalNote:SetText("Gold goal on the Ledger page: " .. (g and A.Util.Money(g) or "not set") .. ". Also /ahl goal <gold|clear>.")
-    end)
-    b:key("goldGoal"):action("Set gold goal...", function() StaticPopup_Show("AHLEDGER_SET_GOAL") end)
     b:head("Gold counting")
     b:key("includeTransfers"):check("Include transfers between my characters in gold totals",
       function() return st().includeTransfers == true end, function(v) st().includeTransfers = v and true or nil; A.Data.Changed() end)
@@ -1268,7 +1261,7 @@ local function buildSections(add, page)
 
     b:head("Danger")
     b:action("Reset settings...", function() UI.ShowReset(false) end,
-      { w = 200, note = function() return "Back to defaults. Keeps what you made, such as watch groups and the gold goal; the dialog lists it all." end })
+      { w = 200, note = function() return "Back to defaults. Keeps what you made, such as watch groups and phase markers; the dialog lists it all." end })
     b:action("Reset everything I made...", function() UI.ShowReset(true) end,
       { w = 200, note = function() return "Back to defaults, and clears what you made too, so first-time setup runs again. Records and price history are kept." end })
     local undo, undoNote = b:action("Restore settings from before the reset", function()

@@ -196,7 +196,7 @@ for _, r in ipairs({ "today", "7d", "all" }) do
   bench("Q.Totals " .. r, function() Q.Totals(db, r, nil, now, extra) end)
   bench("Q.Activity " .. r, function() Q.Activity(db, r, nil, now, extra) end)
 end
-bench("Q.NetChange 7d (2x Totals)", function() Q.NetChange(db, "7d", nil, now, extra) end)
+bench("DeskData.Tiles 7d (all gold, 3 changes)", function() A.DeskData.Tiles(db, "7d", nil, now, extra) end)
 bench("Q.OpenListings", function() Q.OpenListings(db, now, nil, extra) end)
 bench("Q.ListedQty", function() Q.ListedQty(db, now, nil, extra) end)
 bench("Q.Items 7d", function() Q.Items(db, "7d", nil, now, extra) end)
@@ -266,12 +266,11 @@ bench("part OpenListings", function() A.Data.Changed(); Q.OpenListings(db, now, 
 bench("COMPOSITE Desk.Refresh range=30d (cold, as after a record)", function()
   A.Data.Changed()
   local DD = A.DeskData
-  db.lastSessionStart = now - 86400; db.settings.goldGoal = 5e9
   DD.Tiles(db, "30d", nil, now, extra); Q.OpenListings(db, now, nil, extra)
-  DD.Waterfall(Q.Totals(db, "30d", nil, now, extra)); DD.SinceLogin(db, nil, now, extra)
-  M.NetSeries(Q.Scoped(db, nil, now, extra), M.StartT("30d", now), now, M.Day0())
-  local pc = A.Wallet.PerChar(db, nil, now); DD.Movers(db, "30d", nil, now, extra, 3); DD.Goal(db, 1e9, now, extra)
-  Q.Activity(db, "all", nil, now, extra, 100) end, 3)
+  DD.Sources(db, "30d", nil, now, extra)
+  M.NetSeries(Q.Scoped(db, nil, now, extra), M.StartT("30d", now), now, M.Day0(), DD.OtherCounted(db, nil, now))
+  A.Wallet.PerChar(db, nil, now)
+  DD.Recent(db, nil, now, extra, 40) end, 3)
 -- Plan (Ledger/Plan.lua) as the Plan page runs it: synthetic recipes and crafts on top of the year. Cold = after a
 -- record (every input rebuilt); warm = a new invest amount (cached inputs, only buys, rank and fill).
 do

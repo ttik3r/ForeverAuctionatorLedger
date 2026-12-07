@@ -19,7 +19,7 @@ end
 function G.OnLogin(_, _, isReloadingUi)
   if not A.DB.ready then return end
   local db = A.DB.Get()
-  A.DeskData.StartSession(db, time(), isReloadingUi) -- keeps the previous session start for "since last login"
+  A.DeskData.StartSession(db, time(), isReloadingUi)
   G.Snapshot()
 end
 
