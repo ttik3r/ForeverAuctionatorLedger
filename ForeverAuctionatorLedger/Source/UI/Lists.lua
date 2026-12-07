@@ -11,10 +11,24 @@ local PAD = 8
 local MIN_FLEX = 110 -- least room for the flexible columns before the fixed ones shrink
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 
--- A right-aligned sortable header keeps room for the sort arrow.
--- Room for the sort arrow beside a right-aligned title: only the column the list is sorted by shows one.
+-- A header's title alignment: opts.headerAlign for every header, else its column's align.
+local function headAlign(list, col) return list.opts.headerAlign or col.align or "LEFT" end
+
+-- Room for the sort arrow beside a right-aligned or centered title: only the column the list is sorted by shows one.
 local function arrowRoom(list, col)
-  return (col.align == "RIGHT" and not col.nosort and col.key == list.sortKey) and 12 or 0
+  local a = headAlign(list, col)
+  return ((a == "RIGHT" or a == "CENTER") and not col.nosort and col.key == list.sortKey) and 12 or 0
+end
+
+-- A centered title's arrow sits right after the text (the title moves left by half the arrow's room, so the pair stays
+-- centered); other headers keep it at the right edge.
+local function placeArrow(list, b)
+  if headAlign(list, b.col) ~= "CENTER" then return end
+  local room = arrowRoom(list, b.col)
+  local fs = b.fs
+  local tw = math.min((fs.GetWrappedWidth or fs.GetStringWidth)(fs) or 0, math.max(0, (b:GetWidth() or 0) - PAD - room))
+  b.arrow:ClearAllPoints()
+  b.arrow:SetPoint("LEFT", b, "CENTER", tw / 2 - room / 2 + 3, 0)
 end
 
 -- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar", "button", "edit".
@@ -243,6 +257,7 @@ local function updateArrows(list)
     local sorted = b.col.key == list.sortKey and not b.col.nosort
     b.arrow:SetShown(sorted)
     b.fs:SetPoint("RIGHT", b, "RIGHT", -(PAD / 2) - arrowRoom(list, b.col), 0)
+    placeArrow(list, b)
     local c = sorted and C.gold or C.muted
     b.fs:SetTextColor(c[1], c[2], c[3])
     b.arrow:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
@@ -429,7 +444,7 @@ local function layoutColumns(list)
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", list.content, "TOPLEFT", x, 0)
     b:SetSize(w, list.headerH)
-    if not list.off[i] then fitHeader(list, b, w) end
+    if not list.off[i] then fitHeader(list, b, w); placeArrow(list, b) end
     x = x + w
   end
   -- The header grows to fit a title that wraps to two lines (a compact theme keeps 6 px of air around it);
@@ -450,7 +465,8 @@ end
 -- opts: onSort(key, asc) after a header click; onClick(row, button, rowFrame); onSelect(row, "toggle"|"range") on
 -- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
 -- (without an open chat box); onTooltip(row, tooltip);
--- sortKey, sortAsc; emptyText; rowH (default 28; the theme may scale it, Skin.RowH).
+-- sortKey, sortAsc; emptyText; rowH (default 28; the theme may scale it, Skin.RowH); headerAlign ("CENTER" centers
+-- every header title over its column; default: each column's align).
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
   local list = { columns = columns, opts = opts, x = {}, w = {}, off = {}, fit = {}, headers = {}, baseH = opts.rowH or 28,
@@ -477,7 +493,7 @@ function UI.CreateList(parent, columns, opts)
     local b = CreateFrame("Button", nil, content)
     b.col = col
     b.fs = UI.Skin.ButtonText(b, UI.Skin.Fonts.label, (col.title or ""):upper())
-    b.fs:SetJustifyH(col.align or "LEFT")
+    b.fs:SetJustifyH(headAlign(list, col))
     b.fs:SetWordWrap(true)
     b.fs:SetMaxLines(2)
     b.fs:ClearAllPoints()

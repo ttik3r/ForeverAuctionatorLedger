@@ -99,7 +99,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     { key = "source", title = "Source", weight = 40, firstAsc = true, text = function(r) return r.source .. S.Color(A.Manual.Mark(r), "muted") end },
     { key = "amount", title = "Amount", width = 124, align = "RIGHT", text = function(r) return S.Signed(r.amount) end },
   }
-  ov.list = UI.CreateList(f, cols, { sortKey = "t", sortAsc = false, onSort = function() page:Refresh() end,
+  ov.list = UI.CreateList(f, cols, { sortKey = "t", sortAsc = false, headerAlign = "CENTER", onSort = function() page:Refresh() end,
     onTooltip = rowTip, emptyText = "No other activity for this filter",
     onClick = function(d, button, row)
       if button == "RightButton" and row and not d.n then page.RowMenu(row, d) end
@@ -126,7 +126,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     { key = "repairs", title = "Repairs", width = 84, align = "RIGHT", nosort = true, text = function(r) return r.repairs > 0 and S.Color(U.CoinsShort(r.repairs), "red") or "-" end },
     { key = "gph", title = "g/h", width = 90, align = "RIGHT", nosort = true, text = function(r) return r.gph and S.Signed(math.floor(r.gph)) or "-" end },
   }
-  ov.sessions = UI.CreateList(f, scols, { sortKey = "none", rowH = 26,
+  ov.sessions = UI.CreateList(f, scols, { sortKey = "none", rowH = 26, headerAlign = "CENTER",
     onTooltip = function(r, tip)
       tip:AddLine((r.char or "") .. "  " .. date("%Y-%m-%d %H:%M", r.start or 0), 1, 1, 1)
       tip:AddLine(r.items .. " items looted, net " .. U.Coins(math.floor(r.net), true), 0.8, 0.8, 0.8)

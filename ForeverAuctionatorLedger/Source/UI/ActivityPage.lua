@@ -267,7 +267,7 @@ function UI.CreateActivityPage(parent, ctx)
     { key = "char", title = "Character", weight = 22, firstAsc = true,
       text = function(r) return S.Color(r.char or "", "muted") end },
   }
-  local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, onSort = function() page:Refresh() end,
+  local feed = UI.CreateList(f, feedCols, { sortKey = "t", sortAsc = false, headerAlign = "CENTER", onSort = function() page:Refresh() end,
     onTooltip = rowTip, onItemOpen = goMarket, emptyText = "No activity for this filter",
     onClick = function(d, button, row)
       if button == "RightButton" and row then rowMenu(row, d) else goMarket(d) end
@@ -286,7 +286,7 @@ function UI.CreateActivityPage(parent, ctx)
     { key = "out", title = "Out", weight = 18, align = "RIGHT", text = function(r) return S.Color(U.CoinsShort(r.out), r.out > 0 and "red" or "muted") end },
     { key = "net", title = "Net", weight = 18, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
   }
-  local groups = UI.CreateList(f, groupCols, { sortKey = NATURAL, sortAsc = true, rowH = 26,
+  local groups = UI.CreateList(f, groupCols, { sortKey = NATURAL, sortAsc = true, rowH = 26, headerAlign = "CENTER",
     onSort = function() page:Refresh() end, emptyText = "No activity for this filter" })
   groups.frame:SetAllPoints(feed.frame)
   groups.frame:Hide()
