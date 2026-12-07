@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Ledger redesign A: today</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../bag-views/bag.css">
+<link rel="stylesheet" href="ledger.css">
+</head>
+<body>
+<header class="top" id="chrome"></header>
+<div class="stage"><div class="slot-box"><div id="root"></div></div></div>
+<section class="cap">
+  <p><b>What it is:</b> the Ledger page as it is in game today (2026-12-07 screenshot), for comparison. Every number on the page counts only the Auction House: Today, This week, Net, the 30-day line, the profit curve, Since last login, winners and losers, and Recent activity. Vendor sales, quests, loot, repairs, taxis and trainers are recorded (Activity > Other, Stats > Money) but never reach this page, so the 1.2g vendor sale does not show.</p>
+  <div data-note="ledger"><p><b>Ledger mode:</b> the accounting mode, and it still shows AH-only money. Net worth already counts all gold, so it and the Net tile disagree.</p></div>
+  <div data-note="gob" hidden><p><b>Goblinomics mode:</b> same page plus the "From your tools" card. AH-only fits this mode: it is about trading.</p></div>
+  <p>Switch Mode above the window (or click the goblin) to see both modes; Window toggles the 840 x 498 minimum size. Item names and amounts are illustrative; character names are made up.</p>
+</section>
+<script src="ledger.js"></script>
+<script>LR.start('a');</script>
+</body>
+</html>

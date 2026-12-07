@@ -122,6 +122,15 @@ const mockups = [
     done: true,
     chosen: 'Variant A (wizard in the main window), 2026-12-05, AHL-189. Round 2 splits Add-ons (Auctionator, Mastercraft, bag add-on) from Data (Journalator, Auctionator posting history, TSM CSV imports).',
   },
+  {
+    slug: 'ledger-redesign',
+    created: '2026-12-07',
+    title: 'Ledger page: all gold vs AH, both modes',
+    desc: 'The Ledger page after a vendor sale did not show in Today: four layouts that count all gold (quests, loot, vendors, repairs, mail) next to the AH, in Ledger and Goblinomics mode, at the default and the 840 x 498 minimum size.',
+    tags: ['ledger', 'goblinomics', 'decided'],
+    done: true,
+    chosen: 'D (Where gold came from panel; both modes count all gold, no waterfall; Goblinomics adds only From your tools; Since login, goal, cooldowns, winners/losers dropped), 2026-12-07, AHL-203.',
+  },
 ];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 document.getElementById('cards').innerHTML = mockups.map(m => `
