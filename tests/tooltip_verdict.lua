@@ -9,6 +9,12 @@ return function(A, eq, fresh, NOW)
   eq(V.FormulaDeposit(10000, nil), 6000, "deposit default 24h")
   eq(V.FormulaDeposit(3, 1), 1, "deposit minimum 1c")
   eq(V.FormulaDeposit(0, 1), nil, "no vendor price, no deposit")
+  -- rounded and at least 1c once per auction, not per unit (what the game charged for recorded stacks)
+  eq(V.FormulaDeposit(13, 3, nil, 20), 156 / 20, "stack: 13c x 20 x 5% x 12 = 156c for the auction")
+  eq(V.FormulaDeposit(1, 3, nil, 20), 12 / 20, "stack: cheap units share one rounding")
+  eq(V.FormulaDeposit(3, 1, nil, 5), 1 / 5, "stack: the 1c minimum is per auction")
+  eq(V.FormulaDeposit(30, 3, nil, nil), 18, "one unit: rounded after the 2 h blocks (30c x 5% x 12 = 18c)")
+  eq(V.Deposit(nil, 13, 3, nil, 20), 156 / 20, "Deposit passes the units in the auction to the formula")
 
   -- ## Compute: market 100000, cut 5%, vendor 90000, formula deposit 24h = 54000, chance 0.5
   local r = V.Compute({ chance = 0.5, market = 100000, vendor = 90000 })
