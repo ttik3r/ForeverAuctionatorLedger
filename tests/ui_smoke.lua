@@ -3152,7 +3152,7 @@ do
   A.UI.OpenSettings("goblinomics", "sniper"); tickSeconds(0.2)
   check(sp.section == "general", "OpenSettings(goblinomics) in Ledger mode should land on General, got " .. tostring(sp.section))
 
-  -- no frame is created when the text size changes (the old page rebuilt every control)
+  -- no frame is created when the text size or a setting changes (the old page rebuilt every control)
   do
     local made, orig = 0, CreateFrame
     CreateFrame = function(...) made = made + 1; return orig(...) end
@@ -3161,6 +3161,9 @@ do
     for _, key in ipairs({ "large", "smaller", "normal" }) do
       SE.SetTextSize(sset, key); A.UI.Skin.ApplyTextSize(SE.TextOffset(sset)); A.UI.RefreshSettings(); tickSeconds(0.2)
     end
+    local with0 = sset.includeTransfers
+    sset.includeTransfers = not with0; A.Data.Changed(); tickSeconds(0.2)
+    sset.includeTransfers = with0; A.Data.Changed(); tickSeconds(0.2)
     for _, k in ipairs({ "general", "chat", "data", "look" }) do open(k) end
     CreateFrame = orig
     check(made == snapshot, "Settings created " .. (made - snapshot) .. " frames while refreshing")

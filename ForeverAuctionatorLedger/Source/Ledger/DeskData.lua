@@ -2,17 +2,18 @@
 -- tiles with the change against the previous period, the "Where gold came from" panel, the gold the profit curve
 -- counts, the Recent activity feed, the session start and the chart verdict.
 -- The page counts all gold: the AH net (Query.Totals) plus the other gold (Ledger/Other.lua: quests, loot, vendors,
--- repairs, ...). Transfers between your own characters are left out unless settings.includeTransfers is on. Item, tag
--- and AH filters (extra) narrow the AH records only, as in Stats > Money.
+-- repairs, ...). Transfers between your own characters are left out unless settings.includeTransfers is on. The realm
+-- in extra (UI.Extra: the current ruleset) scopes everything; item, tag and AH filters narrow the AH records only,
+-- as in Stats > Money.
 local A = AHLedger
 local Q, U = A.Query, A.Util
 local D = {}
 A.DeskData = D
 
--- Other records (live and archived) in the range for char (nil = every character not ignored), oldest first.
--- withTransfers: keep transfers even while settings.includeTransfers is off.
-local function otherRecords(db, range, char, now, withTransfers)
-  local list = Q.Filter(A.Archive.OtherList(db), range, char, now)
+-- Other records (live and archived) in the range for char (nil = every character not ignored) on extra's realm,
+-- oldest first. withTransfers: keep transfers even while settings.includeTransfers is off.
+local function otherRecords(db, range, char, now, extra, withTransfers)
+  local list = Q.Filter(A.Archive.OtherList(db), range, char, now, Q.RealmScope(extra))
   if withTransfers or A.Other.IncludeTransfers(db) then return list end
   local own, out = A.Other.OwnSet(db), {}
   for _, r in ipairs(list) do
@@ -27,14 +28,14 @@ local function sum(list)
   return n
 end
 
--- The other gold the page counts, all time, for char: the records the profit curve adds to the AH.
-function D.OtherCounted(db, char, now)
-  return otherRecords(db, "all", char, now)
+-- The other gold the page counts, all time, for char on extra's realm: the records the profit curve adds to the AH.
+function D.OtherCounted(db, char, now, extra)
+  return otherRecords(db, "all", char, now, extra)
 end
 
 -- All-gold net of a range (key or { start, stop }): the AH net plus the other gold.
 function D.Net(db, range, char, now, extra)
-  return Q.Totals(db, range, char, now, extra).net + sum(otherRecords(db, range, char, now))
+  return Q.Totals(db, range, char, now, extra).net + sum(otherRecords(db, range, char, now, extra))
 end
 
 -- { net, prev (nil for "all"), diff, pct (nil when prev is 0) } of the all-gold net against the period before.
@@ -68,10 +69,10 @@ end
 --     that moved gold, the most gold (in plus out) first. The transfer row has excluded = true and comes last while
 --     transfers are left out of the total.
 --   total: GoldFlow's total (in, out, net, count).
---   held: how much the gold your characters hold changed since `since`, the start of the UTC day the range starts in
---     (wallet snapshots are per UTC day, Ledger/Wallet.lua), up to now; unexplained: the part of held no record covers
---     (held minus the AH net and every other record, transfers included, since then). Both nil for "all", without a
---     snapshot from the day before, or while extra narrows the AH records.
+--   held: how much the gold your characters on extra's realm hold changed since `since`, the start of the UTC day the
+--     range starts in (wallet snapshots are per UTC day, Ledger/Wallet.lua), up to now; unexplained: the part of held
+--     no record covers (held minus the AH net and every other record, transfers included, since then, on that realm).
+--     Both nil for "all", without a snapshot from the day before, or while extra narrows the records within the realm.
 function D.Sources(db, range, char, now, extra)
   local F = A.StatsMore.GoldFlow(db, range, char, now, extra)
   local with = A.Other.IncludeTransfers(db)
@@ -91,28 +92,30 @@ function D.Sources(db, range, char, now, extra)
   end)
   local S = { rows = rows, total = F.total }
   local start = Q.RangeStart(range, now)
-  if start and not Q.Filtered(extra) then
+  if start and not Q.Narrowed(extra) then
+    local realm = extra and extra.realm
     local day = A.Wallet.DayOf(start)
-    local series = A.Wallet.Series(db, char, (day - 1) * 86400, now)
+    local series = A.Wallet.Series(db, char, (day - 1) * 86400, now, realm)
     local first, last = series[1], series[#series]
     if first and first.uday == day - 1 then
       local since = day * 86400
       S.since, S.held = since, last.value - first.value
-      S.unexplained = S.held - Q.Totals(db, { start = since }, char, now).net
-        - sum(otherRecords(db, { start = since }, char, now, true))
+      S.unexplained = S.held - Q.Totals(db, { start = since }, char, now, Q.RealmScope(extra)).net
+        - sum(otherRecords(db, { start = since }, char, now, extra, true))
     end
   end
   return S
 end
 
--- The Recent activity feed: the newest n events of the AH (Query.Activity) and of the other gold (Other.Rows,
--- repairs folded), newest first. Other rows have other = true and no item.
+-- The Recent activity feed: the newest n events of the AH (Query.Activity) and of the other gold on extra's realm
+-- (Other.Rows, repairs folded), newest first, ties by id. Other rows have other = true and no item.
 function D.Recent(db, char, now, extra, n)
-  local ah, oth = Q.Activity(db, "all", char, now, extra, n), A.Other.Rows(db, "all", char, now, nil, n)
+  local ah, oth = Q.Activity(db, "all", char, now, extra, n), A.Other.Rows(db, "all", char, now, nil, n, extra)
   local out, i, j = {}, 1, 1
   while #out < n and (ah[i] or oth[j]) do
     local a, o = ah[i], oth[j]
-    if o and (not a or (o.t or 0) > (a.t or 0)) then
+    local ot, at = o and (o.t or 0), a and (a.t or 0)
+    if o and (not a or ot > at or (ot == at and (o.id or 0) > (a.id or 0))) then
       o.other = true
       out[#out + 1] = o; j = j + 1
     else
