@@ -134,7 +134,8 @@ function SA.Evaluate(item, ctx)
   local learned = id and ctx.deposits[id]
   -- the deposit of the post the chance is for: SellChance's 24 h horizon
   local duration = A.SellChance.HORIZON_DURATION
-  local deposit, dsrc = V.Deposit(learned, vendor, duration, ctx.ah)
+  -- item.count (the bag list's copies of the item) priced as one auction; the tooltip has none: one unit
+  local deposit, dsrc = V.Deposit(learned, vendor, duration, ctx.ah, item.count)
   local game = ctx.ah == U.AH() and U.GameDeposit(id, duration)
   if game then deposit, dsrc = game, "game" end
   local c = A.SellChance.Chance(id, { db = ctx.db, now = ctx.now, name = item.name, ah = ctx.ah })
