@@ -2,8 +2,6 @@
 
 WoW: Forever addon that plugs into Auctionator to track auction house sales, AH cut, deposits, cancels and expiries, purchases, and real profit or loss per item, plus deal finding and money-making helpers. Auctionator stays the price source.
 
-
-
 ## Design rules
 
 - UI follows the Classic WoW look and Auctionator's UI: reuse Blizzard and Auctionator frame styles, two entry points: a narrow side panel docked to the AH window (today's net, open postings, recent activity, a post price hint for the item you are selling, and an Undercut tab listing your auctions against the lowest price with time left, and a Cancel undercut button that opens Auctionator's Cancelling tab) and the full standalone window opened from the minimap button or the panel (usable away from the AH).
@@ -70,7 +68,7 @@ Pull requests go to `next`; `main` holds releases only. Branches, checks, change
 
 - Runs `tests/run.lua` and `tests/ui_smoke.lua` first (`--skip-tests` bypasses).
 - Refuses a dirty working tree unless `--allow-dirty`.
-- The zip holds one `ForeverAuctionatorLedger/` folder: the addon folder plus LICENSE, THIRD_PARTY_NOTICES and README. Tests, docs, playground, sandbox, scripts, tools, AHLedgerProbe and dotfiles stay out.
+- The zip holds one `ForeverAuctionatorLedger/` folder: the addon folder plus LICENSE, THIRD_PARTY_NOTICES and README. Tests, docs, playground, scripts, tools and dotfiles stay out.
 - Verifies that every .toc entry is in the zip and that `luac5.1 -p` passes on every .lua.
 
 Release steps (release branch, in-game test, changelog, tag, GitHub release): [docs/RELEASING.md](docs/RELEASING.md).
