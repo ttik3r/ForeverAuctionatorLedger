@@ -19,6 +19,7 @@ local CONTENT_W = 500 -- controls area width
 local LABEL_W = 210   -- label column; controls start here
 local CONTROL_W = CONTENT_W - LABEL_W
 local LEFT_W, LIST_ROW, PAD = 230, 32, 14
+local SEARCH_W = 170 -- the search box in the heading
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local DIM = 0.45 -- alpha of settings that do nothing while their module is off
 
@@ -98,7 +99,33 @@ function Body:reg(fn) self.regs[#self.regs + 1] = fn end
 -- A row: place(y) anchors the row's frames at the offset y (0 or negative, from the body's top) and returns the
 -- height it takes (0 for a hidden row).
 function Body:row(place)
+  local recs = self.indexing
+  if recs then -- the search records of this row learn where it sits (Body:index)
+    self.indexing = nil
+    local inner = place
+    place = function(y)
+      for _, rec in ipairs(recs) do rec.rowY = y end
+      return inner(y)
+    end
+  end
   self.rows[#self.rows + 1] = place
+end
+
+-- Search index (SE.Search): a record for the label of the row about to be added; that row's place(y) stores its
+-- offset in rec.rowY (rowOffset turns it into one from the section's top). No frames: only the text is kept.
+function Body:index(text)
+  if type(text) ~= "string" or text == "" then return end
+  local rec = { section = self.section, tab = self.tab, text = text, body = self }
+  self.page.index[#self.page.index + 1] = rec
+  self.indexing = self.indexing or {}
+  self.indexing[#self.indexing + 1] = rec
+end
+
+-- A search record's offset from the top of its section: its row's offset plus that of every block it sits in.
+local function rowOffset(rec)
+  local y, b = rec.rowY or 0, rec.body
+  while b and b.parent do y, b = y + (b.y0 or 0), b.parent end
+  return y
 end
 
 -- Place every row again from the top; returns the body's height.
@@ -145,6 +172,7 @@ end
 function Body:head(str)
   local fs = S.Text(self.f, S.FONT_NORMAL, "LEFT", C.accent)
   fs:SetText(str)
+  self:index(str)
   self:row(function(y)
     local top = y < 0 and 10 or 0
     fs.rowY = y
@@ -159,6 +187,7 @@ function Body:gap(n) self:row(function() return n end) end
 
 function Body:check(label, get, set, enabled, indent)
   indent = indent or 0
+  self:index(label)
   local cb = S.Check(self.f, label, function(c)
     c:SetChecked(not c:GetChecked())
     set(c:GetChecked())
@@ -185,6 +214,7 @@ end
 -- Row label in the left column, vertically aligned with a control of height h.
 local function label(self, str)
   local fs = S.Text(self.f, S.FONT, "LEFT")
+  self:index(str)
   fs:SetWordWrap(true)
   fs:SetWidth(LABEL_W - 12)
   fs:SetText(str)
@@ -328,6 +358,7 @@ end
 -- out of width. defs = { { label, onClick, w, enabled = fn, selected = fn }, ... }. Returns the buttons.
 function Body:buttons(defs)
   local btns = {}
+  if not defs.noIndex then for _, d in ipairs(defs) do self:index(d.label) end end
   for i, d in ipairs(defs) do
     local b = S.Button(self.f, d.label, d.w or 120, 24, function(...)
       d.onClick(...)
@@ -361,6 +392,7 @@ local ACTION_MAX_W = 240
 
 function Body:action(text, onClick, o)
   o = o or {}
+  self:index(text)
   local b = S.Button(self.f, text, o.w or 200, 24, function(...) onClick(...); self.refresh() end)
   S.FitWidth(b, o.w or 200)
   claim(self, b)
@@ -405,6 +437,7 @@ end
 -- options = { {key=, label=}, ... }. Returns the button.
 function Body:cycle(text, options, get, set, offKey)
   local n = #options
+  self:index(text)
   local function index()
     local cur = get()
     for i, o in ipairs(options) do if o.key == cur then return i end end
@@ -477,6 +510,7 @@ function Body:block(fill, o)
   local g = CreateFrame("Frame", nil, self.f)
   g:SetSize(CONTENT_W, 1)
   local cb = newBody(g, self.page, self.section, o.tab or self.tab, self.regs)
+  cb.parent = self
   local blk = { frame = g, body = cb }
   function blk:setShown(on) g:SetShown(on) end
   fill(cb)
@@ -484,6 +518,7 @@ function Body:block(fill, o)
     if not g:IsShown() then return 0 end
     g:ClearAllPoints()
     g:SetPoint("TOPLEFT", self.f, "TOPLEFT", 0, y)
+    cb.y0 = y
     local h = cb:relayout()
     g:SetHeight(math.max(1, h))
     return h
@@ -723,6 +758,9 @@ local function buildSections(add, page)
         row.del:SetShown(not active)
       end })
     b:reg(function() page.profileList:Set(A.Profiles.List()) end)
+    b:head("Help")
+    b:action("Help and what's new", function() UI.OpenHelp() end, { w = 200,
+      note = function() return "Answers to common questions, and what changed in each version (also /fal help)." end })
   end)
 
   -- Look ------------------------------------------------------------------------
@@ -775,6 +813,7 @@ local function buildSections(add, page)
       end
       for _, m in ipairs(Mod.LIST) do
         if m.group == g.key then
+          b:index(m.label)
           local cb = S.Check(b.f, m.label, function()
             Mod.Set(m.key, not Mod.On(m.key))
             b.refresh()
@@ -920,7 +959,7 @@ local function buildSections(add, page)
 
   -- Goblinomics (listed only in Goblinomics mode): six sub-tabs, one block of rows each ----------
   add("goblinomics", function(b)
-    local defs = {}
+    local defs = { noIndex = true } -- the tabs are in the index as places of their own (UI.CreateSettingsPage)
     for _, t in ipairs(SE.GOBLIN_TABS) do
       defs[#defs + 1] = { label = t.label, w = 70, onClick = function() st().settingsGoblinTab = t.key end,
         selected = function() return SE.GoblinTab(st().settingsGoblinTab) == t.key end }
@@ -1288,6 +1327,7 @@ local function buildSections(add, page)
     local function addon(title, name, uses, loadedExtra)
       local head = S.Text(b.f, S.FONT_NORMAL, "LEFT", C.accent)
       head:SetText(title)
+      b:index(title)
       local state = S.Text(b.f, S.FONT, "RIGHT")
       b:reg(function()
         local s, version = SE.AddonStatus(name, loadedExtra)
@@ -1380,7 +1420,7 @@ end
 UI.settingsPages = {}
 
 function UI.CreateSettingsPage(parent, ctx)
-  local page = { rows = {}, secs = {}, regs = {}, keys = {}, ctx = ctx }
+  local page = { rows = {}, secs = {}, regs = {}, keys = {}, index = {}, ctx = ctx }
   page.refresh = function()
     for _, fn in ipairs(page.regs[page.section] or {}) do
       local ok, err = pcall(fn)
@@ -1425,7 +1465,7 @@ function UI.CreateSettingsPage(parent, ctx)
     row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
     row.name:SetPoint("RIGHT", row, "RIGHT", -8, 0)
     row.name:SetText(d.label)
-    row:SetScript("OnClick", function() page:Select(d.key) end)
+    row:SetScript("OnClick", function() page:ClearSearch(); page:Select(d.key) end)
     local sep = row:CreateTexture(nil, "BACKGROUND")
     sep:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 6, 0)
     sep:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -6, 0)
@@ -1455,6 +1495,13 @@ function UI.CreateSettingsPage(parent, ctx)
   right:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
   local title = S.Text(right, S.FONT_TITLE, "LEFT", C.head)
   title:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -12)
+  -- Search (SE.Search over page.index): while the box holds text, a list of hits takes the place of the controls.
+  local search = S.SearchBox(right, "Search settings", function(text) page:ShowSearch(text) end)
+  search:SetWidth(SEARCH_W)
+  search:SetPoint("TOPRIGHT", right, "TOPRIGHT", -PAD, -8)
+  search.edit:SetScript("OnEscapePressed", function(e) search:SetText(""); e:ClearFocus() end)
+  page.search = search
+  title:SetPoint("RIGHT", search, "LEFT", -8, 0)
   local desc = S.Text(right, S.FONT_SMALL, "LEFT", C.muted)
   desc:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -34)
   desc:SetPoint("RIGHT", right, "RIGHT", -PAD, 0)
@@ -1482,6 +1529,14 @@ function UI.CreateSettingsPage(parent, ctx)
     sec.body:Hide()
     page.regs[key] = {}
     sec.b = newBody(sec.body, page, key, nil, page.regs[key])
+    for _, d in ipairs(SE.SECTIONS) do
+      if d.key == key then page.index[#page.index + 1] = { section = key, text = d.label .. " " .. d.desc, kind = "section" } end
+    end
+    if key == "goblinomics" then
+      for _, t in ipairs(SE.GOBLIN_TABS) do
+        page.index[#page.index + 1] = { section = key, tab = t.key, text = t.label, kind = "section" }
+      end
+    end
     builder(sec.b)
     page.secs[key] = sec
   end, page)
@@ -1496,8 +1551,89 @@ function UI.CreateSettingsPage(parent, ctx)
     local range = scroll:GetVerticalScrollRange() or 0
     if (scroll:GetVerticalScroll() or 0) > range then scroll:SetVerticalScroll(range) end
     sync()
+    if page.hits and page.hits:IsShown() then page.layoutHits() end
   end
   S.OnRelayout(function() if f:IsVisible() then page.layout() end end)
+
+  -- The hit list: one row per hit (pooled, built on first use), as many as fit, and a line for the rest.
+  local hits = CreateFrame("Frame", nil, right)
+  hits:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
+  hits:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", 0, 0)
+  hits:Hide()
+  hits.rows = {}
+  hits.more = S.Text(hits, S.FONT_SMALL, "LEFT", C.muted)
+  hits.more:SetWordWrap(true)
+  page.hits = hits
+  local function hitRow(i)
+    local row = hits.rows[i]
+    if row then return row end
+    row = CreateFrame("Button", nil, hits)
+    row:SetHighlightTexture(WHITE, "ADD")
+    local hl = row:GetHighlightTexture()
+    if hl then S.SetColor(hl, C.hi) end
+    row.text = S.Text(row, S.FONT, "LEFT")
+    row.text:SetWordWrap(true)
+    row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
+    row.text:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    row:SetScript("OnClick", function(r) page:OpenHit(r.rec) end)
+    hits.rows[i] = row
+    return row
+  end
+  function page.layoutHits()
+    local list, n = page.hitList or {}, page.hitCount or 0
+    local room, y, shown = hits:GetHeight() or 0, 0, 0
+    local w = hits:GetWidth() or CONTENT_W
+    local footH = math.ceil(S.RowH(20, S.Fonts.small))
+    for i, rec in ipairs(list) do
+      local row = hitRow(i)
+      row.rec = rec
+      row.text:SetWidth(w - 12)
+      row.text:SetText(SE.SearchLabel(rec))
+      local h = math.max(S.RowH(26), math.ceil(row.text:GetStringHeight() or 0) + 10)
+      local fits = -y + h + ((i < #list or n > #list) and footH or 0) <= room
+      row:SetShown(fits and shown == i - 1)
+      if row:IsShown() then
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", hits, "TOPLEFT", 0, y)
+        row:SetPoint("TOPRIGHT", hits, "TOPRIGHT", 0, y)
+        row:SetHeight(h)
+        y, shown = y - h, i
+      end
+    end
+    for i = #list + 1, #hits.rows do hits.rows[i]:Hide() end
+    hits.more:ClearAllPoints()
+    hits.more:SetPoint("TOPLEFT", hits, "TOPLEFT", 6, y - 6)
+    hits.more:SetWidth(w - 12)
+    if n == 0 then hits.more:SetText("No setting matches.")
+    elseif shown < n then hits.more:SetText(("Showing %d of %d. Type more to narrow it."):format(shown, n))
+    else hits.more:SetText("") end
+  end
+
+  function page:ShowSearch(text)
+    local on = tostring(text or ""):find("%S") ~= nil
+    hits:SetShown(on)
+    scroll:SetShown(not on)
+    if not on then self.hitList, self.hitCount = nil, nil; return end
+    self.hitList, self.hitCount = SE.Search(self.index, text)
+    self.layoutHits()
+  end
+
+  function page:ClearSearch()
+    if search:GetText() ~= "" then search:SetText("") end
+    search.edit:ClearFocus()
+    self:ShowSearch("")
+  end
+
+  -- A hit opens its section (and tab) and scrolls to its row.
+  function page:OpenHit(rec)
+    self:ClearSearch()
+    self:Open(rec.section, rec.tab)
+    if rec.kind ~= "section" and rec.rowY then
+      local range = scroll:GetVerticalScrollRange() or 0
+      scroll:SetVerticalScroll(math.max(0, math.min(range, -rowOffset(rec) - 4)))
+      sync()
+    end
+  end
 
   function page.wheel(d)
     scroll:SetVerticalScroll(math.max(0, math.min(scroll:GetVerticalScrollRange() or 0, (scroll:GetVerticalScroll() or 0) - d * 36)))
@@ -1528,6 +1664,7 @@ function UI.CreateSettingsPage(parent, ctx)
   function page:Refresh()
     if not A.DB.ready then return end
     self:Select(st().settingsSection, self.section == st().settingsSection)
+    if hits:IsShown() then self:ShowSearch(search:GetText()) end -- the mode decides which sections a search covers
   end
 
   -- Open a section (and a Goblinomics tab) from a link.
@@ -1564,6 +1701,7 @@ local function settingsView(view)
   w:Show()
   return w.view, true
 end
+UI.WindowView = settingsView -- for the Help page (UI/HelpPage.lua)
 
 -- Show the Settings page (opens the window when nothing is on screen); a second call on the page leaves it.
 function UI.ToggleSettings(view)

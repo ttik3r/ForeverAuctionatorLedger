@@ -4,6 +4,19 @@ local A = AHLedger
 
 -- The folder name, passed by the client as the first file vararg.
 A.name = (...) or "ForeverAuctionatorLedger"
+
+-- The Version field of an addon's .toc (this addon by default), or nil when the client has no metadata API or the
+-- field is empty. Either API may be missing on a client, so each is tried, guarded.
+function A.Version(name)
+  name = name or A.name
+  for _, fn in ipairs({ C_AddOns and C_AddOns.GetAddOnMetadata or false, GetAddOnMetadata or false }) do
+    if type(fn) == "function" then
+      local ok, v = pcall(fn, name, "Version")
+      if ok and type(v) == "string" and v ~= "" then return v end
+    end
+  end
+end
+
 A.Events = {}
 
 local handlers = {}

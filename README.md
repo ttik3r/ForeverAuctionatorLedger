@@ -54,6 +54,9 @@ WoW: Forever addon that plugs into Auctionator to track auction house sales, AH 
 - Price candles older than the day limit (Settings > Data & backups > Price history, 365) roll up into weekly candles kept for the week limit (156 weeks); the Market chart shows them for long ranges.
 - `/fal restore [previous|safety]` describes that copy; add `confirm` to replace all records and settings with it. Price history, inventory and gold are kept.
 - Reporting a bug: run `/fal bug`. A dialog opens with a plain-text report (addon and game version, locale, Auctionator, Goblinomics, skin, text size, open page, record counts, the last debug and error lines). Nothing is sent. Select all, copy it, and paste it into a GitHub issue. Names, realms and gold amounts are left out, but review it before posting.
+- Help: the `?` beside the cog (or `/fal help`, or Settings > General) answers common questions: getting started, where prices come from, the mailbox, sell chance badges, Sniper buying, import and backups, bug reports and commands. Answers link to the setting or page they talk about.
+- What's new: after an update, one chat line says so. `/fal new` shows what changed in each version.
+- Settings search: type in the box at the top of Settings. Every word must match, in any case. Click a hit to jump to that setting; Escape clears the box. Goblinomics settings show up only in Goblinomics mode.
 - Offline tests: `scripts/test.sh` from the repo root runs every `tests/*.lua` file under Lua 5.1 (`LUA=luajit scripts/test.sh` works too).
 
 ## Contributing
