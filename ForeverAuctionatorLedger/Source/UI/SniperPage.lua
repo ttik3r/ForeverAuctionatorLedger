@@ -108,10 +108,19 @@ function UI.CreateSniperPage(parent, ctx)
   -- Crafts and Snipe: Targets (n) opens the keep-N table (UI/TargetsPanel.lua) over the tool; n = its rows.
   local targetsBtn = S.FitWidth(S.Button(bar, "Targets", 90, BTN_H - 4, function()
     page.targetsOpen = not page.targetsOpen
+    if page.targetsOpen then page.learnOpen = nil end
     page:Refresh()
   end), 90)
   targetsBtn:Hide()
   page.targetsButton = targetsBtn
+  -- Crafts only (Recipe sources module): Can learn opens the recipes your characters can learn (UI/CanLearnList.lua).
+  local learnBtn = S.FitWidth(S.Button(bar, "Can learn", 90, BTN_H - 4, function()
+    page.learnOpen = not page.learnOpen
+    if page.learnOpen then page.targetsOpen = nil end
+    page:Refresh()
+  end), 90)
+  learnBtn:Hide()
+  page.learnButton = learnBtn
   -- Snipe only: Show risky lists the low-trust hits too (settings.sniperShowRisky).
   local riskyBtn = S.FitWidth(S.Button(bar, "Show risky", 90, BTN_H - 4, function()
     local s = UI.Settings()
@@ -132,19 +141,27 @@ function UI.CreateSniperPage(parent, ctx)
     help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top)
     info:ClearAllPoints()
     info:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, top) -- the page edge is the window's border: keep the text off it
-    -- from the right: Create, (?), Min profit, Targets, Show risky; the info line takes what is left
-    local edge = help
-    for _, b in ipairs({ minProfit, targetsBtn, riskyBtn }) do
+    -- from the right: Create, (?), Min profit, Targets, Can learn, Show risky; the info line takes what is left. A
+    -- button that would leave the bar goes on a second row under the first, right-aligned.
+    local edge, infoEdge, row2 = help, nil, nil
+    local width = bar:GetWidth() or 0
+    local used = reserve + (help:IsShown() and help:GetWidth() or 0)
+    for _, b in ipairs({ minProfit, targetsBtn, learnBtn, riskyBtn }) do
       b:ClearAllPoints()
       if b:IsShown() then
-        if edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
+        if not row2 and width > 0 and used + 6 + b:GetWidth() > width - 8 then
+          infoEdge, row2 = edge, true
+          b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, -h - 4)
+        elseif edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
         else b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top) end
+        used = used + 6 + b:GetWidth()
         edge = b
       end
     end
-    info:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
+    info:SetPoint("TOPRIGHT", infoEdge or edge, "TOPLEFT", -6, 0)
     info:SetHeight(ih)
-    if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end
+    local bh = row2 and (h + 4 + ih) or h
+    if math.abs((bar:GetHeight() or 0) - bh) > 0.5 then bar:SetHeight(bh) end
     self.arranging = false
   end
 
@@ -215,6 +232,9 @@ function UI.CreateSniperPage(parent, ctx)
   local targets = UI.CreateTargetsPanel(f, bar, function() page.targetsOpen = nil; page:Refresh() end,
     function() page:Refresh() end)
   page.targets = targets
+  local learn = UI.CreateCanLearnList(f, bar, function(id) ctx.Go("market", tostring(id)) end)
+  learn.onMessage = function(text, short) page:SetInfo(text, short) end
+  page.learn = learn
   local de = UI.CreateDEDealsList(f, bar, function() page:SetMode("snipe") end)
   de.onMessage = function(text, short) page:SetInfo(text, short) end
   page.de = de
@@ -1106,14 +1126,19 @@ function UI.CreateSniperPage(parent, ctx)
     local crafts = m == "crafts"
     local hasTargets = crafts or m == "snipe"
     if not hasTargets then self.targetsOpen = nil end
+    if not (crafts and A.Modules.On("recipes")) then self.learnOpen = nil end
     local tg = self.targetsOpen and true or false
+    local lo = self.learnOpen and true or false
     sn:SetShown(m == "snipe" and not tg)
     if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
+    learn.frame:SetShown(lo)
     de.frame:SetShown(m == "de")
     vd.frame:SetShown(m == "vendor")
-    create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de")
-    minProfit:SetShown(crafts)
+    create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de" and not lo)
+    minProfit:SetShown(crafts and not lo)
     targetsBtn:SetShown(hasTargets)
+    learnBtn:SetShown(crafts and A.Modules.On("recipes"))
+    learnBtn:SetSelected(lo)
     riskyBtn:SetShown(m == "snipe" and not tg)
     if hasTargets then
       targetsBtn:SetLabel("Targets (" .. targets:Count() .. ")")
@@ -1136,6 +1161,11 @@ function UI.CreateSniperPage(parent, ctx)
     if m == "vendor" then
       self:SetInfo(vd:Refresh())
       create:SetEnabled(#vd:Specs() > 0 and H.CanCreateShoppingList())
+      return
+    end
+    if crafts and lo then
+      clist.frame:Hide(); cdetail:Hide()
+      self:SetInfo(learn:Refresh())
       return
     end
     if crafts then

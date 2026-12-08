@@ -4,6 +4,8 @@
 -- the AH. See Ledger/Crafting.lua. The same pass records skill-up data (colour at the current skill,
 -- numeric thresholds when the client has them, cooldowns) and the profession's skill for the level up
 -- planner, see Ledger/LevelUp.lua; the classic GetTradeSkillInfo API adds colours when it exists.
+-- Recipe sources (AHL-220, Ledger/RecipeSources.lua): the scan also records which recipes each character has
+-- learned, and a merchant's recipe items are recorded when its window opens.
 local A = AHLedger
 local R = {}
 A.Recipes = R
@@ -116,6 +118,7 @@ function R.CaptureClassic()
         cd = left > 0
       end
       if A.Cooldowns.Enabled() then A.Cooldowns.Record(db, char, id or name, name, left, time()) end
+      if id and A.Modules.On("recipes") then A.RecipeSources.MarkKnown(db, char, id) end
       if rec then
         if type(rec.kb) ~= "table" then rec.kb = {} end
         rec.kb[char] = true -- listed in this character's profession window: it knows the recipe
@@ -129,8 +132,8 @@ end
 -- Scan every recipe the open profession window offers, in batches across frames.
 function R.Scan()
   if not A.DB.ready then return false, "not ready" end
-  -- The recipe cache is shared: Crafts and the cooldown alerts both read it, so it is kept while either is on.
-  if not A.Modules.AnyOn("crafts", "cooldowns") then return false, "Crafts and Profession cooldown alerts are off" end
+  -- The recipe cache is shared: Crafts, the cooldown alerts and Recipe sources read it, so it is kept while one is on.
+  if not A.Modules.AnyOn("crafts", "cooldowns", "recipes") then return false, "Crafts, Profession cooldown alerts and Recipe sources are off" end
   local TS = C_TradeSkillUI
   if not (TS and TS.GetAllRecipeIDs and TS.GetRecipeSchematic) then return false, "profession API missing" end
   if R.state.running then R.state.pending = true; return true end
@@ -148,6 +151,7 @@ function R.Scan()
   local function one(id)
     local rec, info = R.Read(id, TS.GetRecipeSchematic, TS.GetRecipeInfo, prof)
     if rec and A.Crafting.Add(db, id, rec, char) then st.lastAdded = st.lastAdded + 1 end
+    if (rec or (info and info.learned == true)) and A.Modules.On("recipes") then A.RecipeSources.MarkKnown(db, char, id) end
     local stored = rec and db.recipes[id]
     if stored then
       local cdOn, left = R.Cooldown(id)
@@ -158,7 +162,7 @@ function R.Scan()
   -- A recipe that fails (an odd cached record, an API returning the wrong type) is skipped and logged;
   -- the scan still ends, so `running` never sticks.
   local function step()
-    if not A.Modules.AnyOn("crafts", "cooldowns") then st.running, st.pending = false, false; return end
+    if not A.Modules.AnyOn("crafts", "cooldowns", "recipes") then st.running, st.pending = false, false; return end
     local last = math.min(i + R.BATCH - 1, #ids)
     for j = i, last do
       local ok, err = pcall(one, ids[j])
@@ -180,16 +184,82 @@ end
 
 -- Window events come in bursts: scan once after they stop.
 function R.OnWindow()
-  if not A.Modules.AnyOn("crafts", "cooldowns") then return end
+  if not A.Modules.AnyOn("crafts", "cooldowns", "recipes") then return end
   if R.state.timer then return end
   R.state.timer = true
   R.after(R.DEBOUNCE, function()
     R.state.timer = false
-    if not A.Modules.AnyOn("crafts", "cooldowns") then return end
+    if not A.Modules.AnyOn("crafts", "cooldowns", "recipes") then return end
     pcall(R.Scan)
     pcall(R.CaptureClassic)
   end)
 end
 
+-- ## Merchant recipes (AHL-220) -----------------------------------------------------------------------------
+
+local function call(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local ok, a, b, c, d, e, f, g, h = pcall(fn, ...)
+  if ok then return a, b, c, d, e, f, g, h end
+  return nil
+end
+
+-- The npc id of a creature GUID ("Creature-0-1-2-3-<npcID>-<spawn>"), or nil (secret, a player, missing).
+function R.NpcID(guid)
+  if type(guid) ~= "string" or not A.Util.Readable(guid) then return nil end
+  local id = guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-") or guid:match("^Vehicle%-%d+%-%d+%-%d+%-%d+%-(%d+)%-")
+  return tonumber(id)
+end
+
+local function readable(v) if type(v) == "string" and A.Util.Readable(v) and v ~= "" then return v end end
+
+-- One merchant slot: itemID, price in copper (nil when it costs something else), other currency name, amount.
+local function slot(i)
+  local id = call(GetMerchantItemID, i)
+  if type(id) ~= "number" then id = A.Util.ItemIDFromLink(call(GetMerchantItemLink, i)) end
+  if type(id) ~= "number" then return nil end
+  local price, extended
+  local info = C_MerchantFrame and call(C_MerchantFrame.GetItemInfo, i)
+  if type(info) == "table" then
+    price, extended = info.price, info.hasExtendedCost
+  else
+    local _, _, p, _, _, _, _, ext = call(GetMerchantItemInfo, i)
+    price, extended = p, ext
+  end
+  local currency, amount
+  if extended and (tonumber(call(GetMerchantItemCostInfo, i)) or 0) > 0 then
+    local _, value, link, name = call(GetMerchantItemCostItem, i, 1)
+    currency = readable(name) or (type(link) == "string" and A.Util.NameFromLink(link)) or nil
+    amount = tonumber(value)
+  end
+  return id, type(price) == "number" and price or nil, currency, amount
+end
+
+-- On MERCHANT_SHOW: every recipe item the merchant sells, with its npc, zone and price (Ledger/RecipeSources.lua).
+-- Returns how many were recorded.
+function R.OnMerchant()
+  if not A.DB.ready or not A.Modules.On("recipes") then return 0 end
+  local npc = R.NpcID(call(UnitGUID, "npc"))
+  local n = tonumber(call(GetMerchantNumItems)) or 0
+  if not npc or n <= 0 then return 0 end
+  local db, RS, now = A.DB.Get(), A.RecipeSources, time()
+  local name, zone = readable(call(UnitName, "npc")), readable(call(GetRealZoneText))
+  local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  local seen = 0
+  for i = 1, n do
+    local id, price, currency, amount = slot(i)
+    local recipe = id and (RS.Static(id) or select(6, call(instant, id)) == 9) -- 9: Enum.ItemClass.Recipe
+    if recipe and RS.RecordSeen(db, id, npc, { name = name, zone = zone, price = price, currency = currency, amount = amount }, now) then
+      seen = seen + 1
+    end
+  end
+  if seen > 0 then A.Data.Changed() end
+  return seen
+end
+
 A.Events.Register("TRADE_SKILL_SHOW", R.OnWindow)
 A.Events.Register("TRADE_SKILL_LIST_UPDATE", R.OnWindow)
+A.Events.Register("MERCHANT_SHOW", function()
+  local ok, err = pcall(R.OnMerchant)
+  if not ok then A.LogError("recipe vendors", err) end
+end)

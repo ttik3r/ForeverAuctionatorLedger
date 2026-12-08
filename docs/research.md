@@ -50,6 +50,12 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - Commodity vs item split for the items on the snipe list: does `SendSearchQuery(MakeItemKey(id))` answer a commodity with `COMMODITY_SEARCH_RESULTS_UPDATED(itemID)` and an item with `ITEM_SEARCH_RESULTS_UPDATED(itemKey)`; do the result rows carry `unitPrice`, `quantity`, `auctionID`, `buyoutAmount`, `containsOwnerItem`.
   - Does an empty search still fire a results event (otherwise the click after the 8 s timeout moves on).
   - Purchase flow: `StartCommoditiesPurchase` -> `COMMODITY_PRICE_UPDATED(unitPrice, totalPrice)` -> `ConfirmCommoditiesPurchase` -> `COMMODITY_PURCHASE_SUCCEEDED` / `COMMODITY_PURCHASE_FAILED` / `COMMODITY_PRICE_UNAVAILABLE`; item buyout via `PlaceBid(auctionID, buyout)` and the event that follows (`BID_PLACED`?).
+- Recipe sources (AHL-220, `Recorder/Recipes.lua`, every call guarded):
+  - Merchant: `GetMerchantNumItems`, `GetMerchantItemID(i)`, `GetMerchantItemLink(i)`, `C_MerchantFrame.GetItemInfo(i)` (`price`, `hasExtendedCost`) or `GetMerchantItemInfo(i)`, and for currency items `GetMerchantItemCostInfo(i)` / `GetMerchantItemCostItem(i, 1)` (amount, currency name). Check a gold recipe vendor and a currency one.
+  - `UnitGUID("npc")` at `MERCHANT_SHOW` is `Creature-0-<server>-<instance>-<zone>-<npcID>-<spawn>` (the NPC id is the 6th field), and `GetRealZoneText()` names the vendor's zone.
+  - `C_Item.GetItemInfoInstant` / `GetItemInfoInstant` class 9 (Recipe) for recipe items new in Forever.
+  - `C_TradeSkillUI.GetRecipeInfo(id).learned` is true for known recipes, and the recipe ids from `GetAllRecipeIDs` are the spells the recipe items teach (the generated data's `spell`), so known recipes match.
+  - Whether Forever changed Classic recipe sources (vendors, prices, drops); the merchant capture replaces them once seen.
 
 ## Competitors on Forever
 | Addon | Overlap |
