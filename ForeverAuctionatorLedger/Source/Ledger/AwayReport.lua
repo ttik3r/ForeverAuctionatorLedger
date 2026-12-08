@@ -29,21 +29,20 @@ end
 
 -- Auctions of the character whose expected end fell after `since` and up to now.
 function AR.Ended(db, char, now, since)
+  if not since then return 0 end -- first login with no stamp: nothing is known about "away"
   local snap = db.owned and db.owned[char]
   local n = 0
   if type(snap) == "table" and type(snap.list) == "table" then
     local t = tonumber(snap.t) or now
-    local from = since or t
     for _, o in ipairs(snap.list) do
       local left = tonumber(o.timeLeftSeconds)
       if o.status ~= SOLD_STATUS and left then
         local e = t + left
-        if e > from and e <= now then n = n + 1 end
+        if e > since and e <= now then n = n + 1 end
       end
     end
     return n
   end
-  if not since then return 0 end
   for _, p in ipairs(A.Query.OpenPostings(db)) do
     local hours = A.Query.DURATION_HOURS[p.duration]
     if p.char == char and p.t and hours then

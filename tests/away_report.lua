@@ -60,6 +60,16 @@ return function(A, eq, fresh, NOW)
   A.Data.Invalidate()
   eq(AR.Ended(db, me, NOW, NOW - 10 * HOUR), 1, "open postings: only this character's, ended since logout")
 
+  -- ## no logout stamp (first login after the update): an old snapshot is not "away"
+  db.owned[me] = { t = NOW - 5 * 86400, list = { { auctionID = 1, itemID = 1, timeLeftSeconds = HOUR } } }
+  db.away[me] = nil
+  eq(AR.Ended(db, me, NOW, nil), 0, "no stamp: no ended count")
+  db.owned[me] = nil
+  eq(AR.Ended(db, me, NOW, nil), 0, "no stamp, postings: no ended count")
+  login(false)
+  eq(#printed, 0, "no stamp: silent")
+  eq(db.away[me], NOW, "no stamp: login stamps the time")
+
   -- ## reload: silent and the stamp is kept
   db.mailExpiry[me] = { t = NOW, mails = { sold(10000) } }
   db.away[me] = NOW - 10 * HOUR
