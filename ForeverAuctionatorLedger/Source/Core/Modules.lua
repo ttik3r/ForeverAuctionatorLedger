@@ -42,6 +42,9 @@ M.LIST = {
     note = "The Vendor tab and selling to a vendor as a way to sell in Bags, on Plan and in item tooltips.",
     uses = { { "sniper", "rows go to a shopping list instead of searching the Auction House" },
              { "crafts", "no \"Craft for vendor\" list" } } },
+  { key = "crates", group = "tools", label = "Crates and writs", tool = "crates",
+    note = "The Crates tab (WoW: Forever): the cheapest fill for Waylaid Crates per Merchant's Favor, writs per reputation, and their tooltip line.",
+    uses = { { "crafts", "writs use the AH price only, no craft cost" } } },
 
   { key = "ahpanel", settings = { "goblinomics", "ah" }, group = "around", label = "Auction House panel",
     note = "The Ledger panel beside the Auction House: recent posts, undercuts and price advice.",
@@ -53,7 +56,7 @@ M.LIST = {
   { key = "tooltip", settings = { "tooltips" }, group = "around", label = "Item tooltip lines",
     note = "The Ledger lines on item tooltips.",
     uses = { { "vendor", "the verdict has no vendor way" }, { "disenchant", "the verdict has no disenchant way" },
-             { "crafts", "no \"worth more as\" line" } } },
+             { "crafts", "no \"worth more as\" line" }, { "crates", "no crate or writ line" } } },
   { key = "cooldowns", group = "around", label = "Profession cooldown alerts",
     note = "Records cooldowns, lists them in /fal cd and reports what's ready at login. Recorded cooldowns are kept." },
   { key = "scanspeed", group = "around", label = "Sell speed from scans",
