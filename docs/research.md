@@ -39,11 +39,15 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - Seen once: an expired "Refreshing Spring Water" mail whose first attachment link read Small Venom Sac. Parse item from the subject, cross-check the attachment.
 
 ## Unverified on Forever (check in game)
+- Pending seller invoice delay (AHL-216): `GetInboxInvoiceInfo` fields 8-10 `moneyDelay`, `etaHour`, `etaMin` on a sale whose gold has not arrived. Turn debug on, open the mailbox right after a sale, read the "pending sale invoice" line in `/fal log`: is moneyDelay seconds, and do etaHour/etaMin match the real arrival? The mail toast says "gold arrives in about N min" from moneyDelay only.
+- Own-auction snapshot `timeLeftSeconds` (AHL-216): is it seconds, so the "ended while you were away" count matches what the mailbox then holds.
 - Which items are commodities.
 - Buyer invoice (purchase mail) and purchase events.
 - Neutral AH cut.
 - `Auctionator.API.v1.IsAuctionDataExactByItemID` / `...ByItemLink` (AHL-72): listed in Auctionator's API source but not probed on Forever. Check both exist, return a boolean, and that a suffix item with no data of its own answers false for the link. Missing or non-boolean answers are treated as unknown (no flag).
+- `AuctionatorTabs_Cancelling` with a `Click` method (AHL-215): the Ledger's Cancel undercut button (Undercut tab) calls `AuctionatorTabs_Cancelling:Click()` (guarded, pcall). Confirm on Forever that the global exists and that clicking it opens Auctionator's Cancelling tab. Missing: the button stays hidden.
 - AH durations likely 2/8/24h, deposit tiers 1/4/12 × (5% faction, 25% neutral of vendor price); see [research-next.md](research-next.md). Confirm in game. Minimum deposit cut to 1 copper on 2026-11-17.
+- Deal chime (Ledger/Chime.lua, AHL-218): `SOUNDKIT.LOOT_WINDOW_COIN_SOUND` (891) exists and `PlaySound(891, "Master")` is audible on Forever; fallback numeric id 891 when the name is missing. Alternatives if the coin sound is too long: `SOUNDKIT.IG_BACKPACK_COIN_SELECT` (120), `SOUNDKIT.AUCTION_WINDOW_OPEN` (5274). `Auctionator.EventBus` ScanComplete fires after a full and an incremental scan (already used by Recorder/Prices).
 - Sniper (Ledger/Sniper.lua):
   - Search throttle: does `C_AuctionHouse.IsThrottledMessageSystemReady` exist, how long is the gap between searches, does `AUCTION_HOUSE_THROTTLED_SYSTEM_READY` fire.
   - Does `SendSearchQuery` need a hardware event (a click) on Forever, or only purchases.
@@ -56,6 +60,19 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - `C_Item.GetItemInfoInstant` / `GetItemInfoInstant` class 9 (Recipe) for recipe items new in Forever.
   - `C_TradeSkillUI.GetRecipeInfo(id).learned` is true for known recipes, and the recipe ids from `GetAllRecipeIDs` are the spells the recipe items teach (the generated data's `spell`), so known recipes match.
   - Whether Forever changed Classic recipe sources (vendors, prices, drops); the merchant capture replaces them once seen.
+- Sell protection (AHL-214, UI/SellGuard.lua, Integration `History.SaleForm`):
+  - Is the Blizzard sell frames' `PostButton` protected (a cover frame of ours over it must still be allowed)?
+  - `PriceInput:GetAmount()` on `ItemSellFrame` and `CommoditiesSellFrame`: copper, and per unit or per stack on `ItemSellFrame` when the quantity is above 1? The guard reads it as per unit; Recorder/Posting.lua's PostItem hook divides the buyout by the quantity, so one of them is wrong.
+  - `sf:GetItem()`, `sf:GetDuration()` (1/2/3?), `sf:GetQuantity()` or `QuantityInput:GetQuantity()` / `QuantityInput.InputBox`, and `sf.UpdatePostButtonState`.
+  - Auctionator's `AuctionatorSellingFrame.SaleItemFrame`: `itemInfo`, `PostButton`, `Price:GetAmount()`, `Quantity:GetNumber()`, `GetDuration()`.
+  - Auctionator's own low-price confirmation (`SELLING_CONFIRM_LOW_PRICE`) after an Alt-click: does it still show, and is it in the way?
+
+## Bag slots (AHL-217): to confirm in game
+`Ledger/BagSlots.lua` reads a bag's size; every call is guarded and a miss only means no slot count:
+- `CONTAINER_SLOTS` exists and the item tooltip has a line like "16 Slot Bag" (the fallback matches "<n> Slot"). Check a general bag and a herb or mining bag.
+- `C_TooltipInfo.GetItemByID(itemID)` exists, answers a table with `lines[i].leftText` for an item never hovered (bag in the AH list, not in bags), and that text is readable (not secret).
+- `C_Container.GetContainerNumSlots(bag)` and `C_Container.ContainerIDToInventoryID(bag)` for bags 1 to 4 (5 when `NUM_TOTAL_EQUIPPED_BAG_SLOTS` says so), and `GetInventoryItemID("player", inventorySlot)` for the item id of a worn bag.
+- `C_Item.GetItemInfoInstant` answers classID 1 for bags, with subclass 0 general, 1 soul, 2 herb, 3 enchanting, 4 engineering ... as on retail.
 
 ## Competitors on Forever
 | Addon | Overlap |
