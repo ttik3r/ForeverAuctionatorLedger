@@ -20,7 +20,7 @@ SE.TEXT_SIZES = {
 SE.DEFAULT_TEXT_SIZE = "normal"
 
 -- Sections of the Settings page, in list order: icon file and the one-line description under the title.
--- Goblinomics is listed only in Goblinomics mode, so Ledger mode shows ten of the eleven.
+-- Goblinomics is listed only in Goblinomics mode, so Ledger mode shows nine of the ten.
 SE.SECTIONS = {
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
     desc = "Goblinomics mode, what opens first, the time range, how gold is counted and profiles." },
@@ -30,8 +30,6 @@ SE.SECTIONS = {
     desc = "Turn pages, Goblinomics tools and the add-ons around the game on or off." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
     desc = "The Ledger block on item tooltips: which lines it has and the numbers it uses." },
-  { key = "professions", label = "Profession window", icon = "Interface\\Icons\\Trade_BlackSmithing",
-    desc = "The Ledger line, profit tags and side panel in the game's profession window." },
   { key = "chat", label = "Chat & alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
     desc = "Mail warning and summary, price checks and debug messages." },
   { key = "goblinomics", label = "Goblinomics", icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
@@ -79,7 +77,6 @@ SE.WHERE = {
   includeTransfers = { "general" }, flipsSameChar = { "general" },
   modules = { "modules" },
   tooltip = { "tooltips" },
-  profHelper = { "professions" }, profRows = { "professions" }, profPanel = { "professions" }, profLines = { "professions" },
   mailExpiryDays = { "chat" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailSummary = { "chat" }, mailToastPos = { "chat" }, priceCheck = { "chat" }, dealChime = { "chat" },
   priceCheckChannels = { "chat" }, debug = { "chat" },
   sniperDefaultPct = { "goblinomics", "sniper" }, sniperBudget = { "goblinomics", "sniper" },
