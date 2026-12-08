@@ -122,6 +122,47 @@ function PG.slash(line)
 end
 SlashCmdList = SlashCmdList or {}
 
+-- Blizzard's ItemSellFrame / CommoditiesSellFrame, reduced to what add-ons read: the item (a { itemID } location),
+-- the quantity box, the price in copper (PriceInput:GetAmount, per unit), the duration and the Post button.
+local function stubSellFrame(parent, commodity)
+  local s = CreateFrame("Frame", nil, parent)
+  s:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0); s:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 0, 0); s:SetWidth(300)
+  s:Hide()
+  local name = s:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  name:SetPoint("TOPLEFT", s, "TOPLEFT", 12, -12)
+  local function box(label, y, w)
+    local e = CreateFrame("EditBox", nil, s, "InputBoxTemplate")
+    e:SetPoint("TOPLEFT", s, "TOPLEFT", 110, y); e:SetSize(w, 22); e:SetNumeric(true); e:SetAutoFocus(false)
+    local l = s:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); l:SetPoint("RIGHT", e, "LEFT", -8, 0); l:SetText(label)
+    return e
+  end
+  local qty, price = box("Quantity", -50, 60), box(commodity and "Unit price (c)" or "Buyout (c)", -84, 120)
+  s.QuantityInput = { InputBox = qty }
+  s.PriceInput = { GetAmount = function() return price:GetNumber() end,
+    SetAmount = function(_, c) price:SetText(tostring(math.floor(c or 0))) end }
+  s.duration = 2
+  function s:GetDuration() return self.duration end
+  function s:GetItem() return self.itemLocation end
+  function s:GetQuantity() return qty:GetNumber() end
+  function s:UpdatePostButtonState() end
+  function s:SetItem(loc)
+    self.itemLocation = loc
+    name:SetText(loc and C_Item.GetItemNameByID(loc.itemID) or "")
+    qty:SetText(loc and "1" or ""); price:SetText("")
+  end
+  local post = CreateFrame("Button", nil, s, "UIPanelButtonTemplate")
+  post:SetPoint("BOTTOM", s, "BOTTOM", 0, 12); post:SetSize(120, 24); post:SetText("Post")
+  post:SetScript("OnClick", function()
+    local loc = s.itemLocation
+    if not loc then return end
+    local n, amount = math.max(1, qty:GetNumber()), price:GetNumber()
+    if commodity then C_AuctionHouse.PostCommodity(loc, s.duration, n, amount)
+    else C_AuctionHouse.PostItem(loc, s.duration, n, nil, amount) end
+  end)
+  s.PostButton = post
+  return s
+end
+
 -- ## Auction House mode: a stub AuctionHouseFrame; the Ledger side panel docks to its right edge
 function PG.ensureAH()
   if AuctionHouseFrame then return AuctionHouseFrame end
@@ -144,7 +185,18 @@ function PG.ensureAH()
     return b
   end
   f.Tabs = tabs
-  function f:SetPostItem(loc) self.postItem = loc end
+  -- the Sell tab with the item's sell frame (gear: ItemSellFrame, anything else: CommoditiesSellFrame)
+  function f:SetPostItem(loc)
+    self.postItem = loc
+    local id = type(loc) == "table" and loc.itemID
+    if not id then return end
+    local classID = select(12, C_Item.GetItemInfo(id))
+    local commodity = classID ~= 2 and classID ~= 4
+    self:SelectTab(2)
+    self.ItemSellFrame:SetShown(not commodity); self.CommoditiesSellFrame:SetShown(commodity)
+    local sell = commodity and self.CommoditiesSellFrame or self.ItemSellFrame
+    sell:SetItem(loc)
+  end
   function f:SelectTab(i)
     for j, c in ipairs(contents) do c:SetShown(j == i) end
     self.numTabs = #tabs
@@ -154,7 +206,11 @@ function PG.ensureAH()
   for _, name in ipairs({ "Buy", "Sell", "Orders" }) do
     local ph = CreateFrame("Frame", nil, f)
     ph:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -64); ph:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 30)
-    local fs = ph:CreateFontString(nil, "OVERLAY", "GameFontDisableLarge"); fs:SetPoint("CENTER"); fs:SetText("(" .. name .. " tab placeholder)")
+    if name == "Sell" then
+      f.ItemSellFrame, f.CommoditiesSellFrame = stubSellFrame(ph, false), stubSellFrame(ph, true)
+    else
+      local fs = ph:CreateFontString(nil, "OVERLAY", "GameFontDisableLarge"); fs:SetPoint("CENTER"); fs:SetText("(" .. name .. " tab placeholder)")
+    end
     ph:Hide()
     addTab(name, ph, "Auction House")
   end

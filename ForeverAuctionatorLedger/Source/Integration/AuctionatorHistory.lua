@@ -1,6 +1,6 @@
 -- The one place that touches Auctionator (AHL-178). Public calls go through Auctionator.API.v1; the
 -- internals (Auctionator.Database, Constants, Config, EventBus, FullScan / IncrementalScan, Utilities,
--- Tooltip, Selling, Groups, AuctionatorTabs_Selling, AuctionatorBagCacheFrame and the saved variable
+-- Tooltip, Selling, Groups, AuctionatorTabs_Selling, AuctionatorSellingFrame, AuctionatorBagCacheFrame and the saved variable
 -- AUCTIONATOR_POSTING_HISTORY) are read only here. Every call is pcall-guarded and has a fallback
 -- ("no history", nil, false, an error line) when Auctionator changes or is missing. Nothing outside
 -- Source/Integration names Auctionator's globals; tests/integration_rule.lua enforces it.
@@ -496,6 +496,24 @@ function H.SellItem(itemID, bag, slot)
   end)
   if not ok then return nil, tostring(err) end
   return true
+end
+
+-- Auctionator's Selling tab sale form (AuctionatorSellingFrame.SaleItemFrame) as plain values for the sell guard
+-- (UI/SellGuard.lua), read only: { button (its Post button), itemID, link, location, commodity, price (per unit, its
+-- Price box), qty (its Quantity box), duration (index 1/2/3, nil when unknown) }. nil while the form or its Post
+-- button is hidden, no item is picked, or a field is missing.
+function H.SaleForm()
+  local ok, f = pcall(function()
+    local form = AuctionatorSellingFrame.SaleItemFrame
+    local info, button = form.itemInfo, form.PostButton
+    if not (form:IsVisible() and type(info) == "table" and type(button) == "table" and button:IsVisible()) then return nil end
+    local d
+    if isFn(form, "GetDuration") then d = form:GetDuration() end
+    return { button = button, itemID = info.itemID, link = info.itemLink, location = info.location,
+      commodity = info.isCommodity == true, price = form.Price:GetAmount(), qty = form.Quantity:GetNumber(), duration = d }
+  end)
+  if ok and type(f) == "table" then return f end
+  return nil
 end
 
 -- Search term of a shopping list entry (the quoted or bare first field), lower case, or nil.
