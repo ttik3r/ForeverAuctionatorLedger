@@ -103,6 +103,7 @@ SE.NO_CONTROL = {
   goldTab = "the Goblinomics page's last tool",
   sniperView = "the Sniper page's own view switch",
   vendorView = "the Vendor list's own view switch",
+  cratesView = "the Crates list's own view switch",
   activityView = "the Activity page's own view switch",
   columns = "list column widths and hidden columns (drag a header edge, right-click a header; Reset columns there)",
   statsSection = "the Stats page's own section",

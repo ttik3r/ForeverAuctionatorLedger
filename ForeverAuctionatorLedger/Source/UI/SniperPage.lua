@@ -1,5 +1,5 @@
--- Goldmaking page (UI.CreateSniperPage), five tools in this order: Plan, Sniper, Crafts, Disenchant,
--- Vendor. The workspace's top row (UI/LedgerView.lua) picks the tool; page.mode is the view's pick and
+-- Goldmaking page (UI.CreateSniperPage), six tools in this order: Plan, Sniper, Crafts, Disenchant,
+-- Vendor, Crates. The workspace's top row (UI/LedgerView.lua) picks the tool; page.mode is the view's pick and
 -- settings.goldTab the last one chosen.
 --   * Sniper (the default tab): two views on top (settings.sniperView): Recommended, the deals found in Auctionator's
 --     prices for every item (Ledger/SniperPicks.lua), and My list, the snipe list editor. Below them the listings
@@ -26,6 +26,8 @@
 --     UI/VendorDealsList.lua); a row click searches or lists it, the button lists every under-vendor row.
 --     A second section, Craft for vendor (VendorDeals.CraftCompute): recipes that pay off at a vendor, a
 --     row click lists that recipe's materials with their break-even prices, the button the top recipes'.
+--   * Crates (WoW: Forever): Waylaid Crates by gold per Merchant's Favor and Craftsman's Writs by gold per reputation
+--     (Ledger/Favor.lua, UI/CratesList.lua); a row click lists its fill or items, the button the ones you hold.
 --   Sniper and Crafts share the bar button Targets (n): the keep-N table of Ledger/Targets.lua (UI/TargetsPanel.lua)
 --   over the tool; a craft's detail sets its own target (Keep).
 -- Prices are compared with the market value (Market.FairPrice / ComputeValue), never with your own averages.
@@ -41,7 +43,7 @@ local INFO_MIN = 320 -- least width for the help text beside the buttons; narrow
 -- The sub-tabs, in order: key, label. "snipe" is the Sniper tab (saved as goldTab "sniper"). The workspace's trading row
 -- (UI/LedgerView.lua) draws one button per entry; this page has no selector of its own.
 local MODES = { { "plan", "Plan" }, { "snipe", "Sniper" }, { "crafts", "Crafts" }, { "de", "Disenchant" },
-  { "vendor", "Vendor" } }
+  { "vendor", "Vendor" }, { "crates", "Crates" } }
 UI.GOLD_MODES = MODES
 local EDITOR_H = 158
 local CALIB_H = 14
@@ -56,7 +58,7 @@ local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 -- it is switched on.
 function UI.GoldMode(page)
   local m = page and page.mode or UI.Settings().goldTab
-  m = (m == "crafts" or m == "plan" or m == "de" or m == "vendor") and m or "snipe"
+  m = (m == "crafts" or m == "plan" or m == "de" or m == "vendor" or m == "crates") and m or "snipe"
   return A.Modules.ToolOn(m) and m or nil
 end
 
@@ -222,6 +224,10 @@ function UI.CreateSniperPage(parent, ctx)
   vd.onMessage = function(text, short) page:SetInfo(text, short) end
   vd.onSection = function() page:Refresh() end
   page.vd = vd
+  local cr = UI.CreateCratesList(f, bar)
+  cr.onMessage = function(text, short) page:SetInfo(text, short) end
+  cr.onSection = function() page:Refresh() end
+  page.cr = cr
 
   -- ## Snipe mode ---------------------------------------------------------------
   local sn = CreateFrame("Frame", nil, f)
@@ -1111,6 +1117,7 @@ function UI.CreateSniperPage(parent, ctx)
     if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
     de.frame:SetShown(m == "de")
     vd.frame:SetShown(m == "vendor")
+    cr.frame:SetShown(m == "crates")
     create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de")
     minProfit:SetShown(crafts)
     targetsBtn:SetShown(hasTargets)
@@ -1136,6 +1143,11 @@ function UI.CreateSniperPage(parent, ctx)
     if m == "vendor" then
       self:SetInfo(vd:Refresh())
       create:SetEnabled(#vd:Specs() > 0 and H.CanCreateShoppingList())
+      return
+    end
+    if m == "crates" then
+      self:SetInfo(cr:Refresh())
+      create:SetEnabled(#cr:Specs() > 0 and H.CanCreateShoppingList())
       return
     end
     if crafts then
@@ -1192,6 +1204,7 @@ function UI.CreateSniperPage(parent, ctx)
     if mode() == "snipe" then return end
     if mode() == "crafts" then return self:CreateCraftList() end
     if mode() == "vendor" then return self:PutList(vd:ListName(), vd:Specs()) end
+    if mode() == "crates" then return self:PutList(cr:ListName(), cr:Specs()) end
   end
 
   function page:Export()
@@ -1218,6 +1231,7 @@ function UI.CreateSniperPage(parent, ctx)
     end
     if mode() == "de" then return de:Export() end
     if mode() == "vendor" then return vd:Export() end
+    if mode() == "crates" then return cr:Export() end
     if mode() == "crafts" then
       for _, c in ipairs(self:CraftRows()) do
         lines[#lines + 1] = { c.itemName, c.cost, c.sell, c.profit, c.margin and string.format("%.1f", c.margin * 100) or "",
