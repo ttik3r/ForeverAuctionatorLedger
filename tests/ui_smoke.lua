@@ -3892,6 +3892,28 @@ do
     A.Data.Changed(); tickSeconds(0.5)
     check(#panel.events == 1 and panel.events[1].kindText and panel.events[1].agoText, "undercut tab did not list the own auction")
     check(panel.rows[1]:IsShown(), "undercut row not shown")
+    do -- AHL-215: Cancel undercut opens Auctionator's Cancelling tab; the addon cancels nothing itself
+      local saved, clicks = AuctionatorTabs_Cancelling, 0
+      AuctionatorTabs_Cancelling = nil
+      A.UI.RefreshAHPanel()
+      check(not panel.cancelBtn:IsShown(), "Cancel undercut shown without Auctionator's Cancelling tab")
+      AuctionatorTabs_Cancelling = { Click = function() clicks = clicks + 1 end }
+      A.UI.RefreshAHPanel()
+      local anyUnder = false
+      for _, e in ipairs(panel.events) do if e.undercut then anyUnder = true end end
+      check(anyUnder and panel.cancelBtn:IsShown() and panel.toolBar:IsShown(), "Cancel undercut not shown with an undercut row")
+      check(panel.cancelBtn:GetWidth() <= panel:GetWidth(), "Cancel undercut wider than the panel")
+      panel.cancelBtn:GetScript("OnClick")(panel.cancelBtn)
+      check(clicks == 1, "Cancel undercut should click the Cancelling tab once, got " .. clicks)
+      panel.cancelBtn:GetScript("OnEnter")(panel.cancelBtn)
+      check(tipText():find("Cancelling loses the deposit", 1, true), "Cancel undercut tooltip")
+      GameTooltip:Hide()
+      A.DB.Get().owned[ownedChar].list = {}
+      A.Data.Changed(); tickSeconds(0.5)
+      check(not panel.cancelBtn:IsShown(), "Cancel undercut shown without undercut rows")
+      A.DB.Get().owned[ownedChar].list = { { auctionID = 1, itemID = hid, qty = 1, buyout = 9999999, timeLeftSeconds = 3600 } }
+      AuctionatorTabs_Cancelling = saved
+    end
     checkNoErrors("undercut tab")
     A.DB.Get().owned[ownedChar] = nil
     click(panel.tabs[1], "Recent tab")
