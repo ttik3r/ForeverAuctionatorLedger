@@ -1,80 +1,170 @@
-# Forever Auctionator Ledger
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.svg">
+    <img src="docs/assets/banner-light.svg" alt="Forever Auctionator Ledger: auction house profit for WoW: Forever" width="880">
+  </picture>
+</p>
 
-WoW: Forever addon that plugs into Auctionator to track auction house sales, AH cut, deposits, cancels and expiries, purchases, and real profit or loss per item, plus deal finding and money-making helpers. Auctionator stays the price source.
+<p align="center">
+  A free, open-source <b>Auctionator</b> plugin for <b>World of Warcraft: Forever</b>: it records what you really earn
+  on the auction house, after the AH cut, deposits, cancels and expiries, and turns that history into deals and
+  selling advice. Keep it simple, or be a goblin.
+</p>
 
-## Design rules
+<p align="center">
+  <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img src="docs/assets/download.svg" height="48" alt="Download Forever Auctionator Ledger"></a>
+</p>
 
-- UI follows the Classic WoW look and Auctionator's UI: reuse Blizzard and Auctionator frame styles, two entry points: a narrow side panel docked to the AH window (today's net, open postings, recent activity, a post price hint for the item you are selling, and an Undercut tab listing your auctions against the lowest price with time left, and a Cancel undercut button that opens Auctionator's Cancelling tab) and the full standalone window opened from the minimap button or the panel (usable away from the AH).
-- Auctionator is the only price source. This addon never scans the AH for prices.
+<p align="center">
+  <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ttik3r/ForeverAuctionatorLedger?filter=v*&style=flat-square&label=release&labelColor=2a2118&color=d8a13a"></a>
+  <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-d8a13a?style=flat-square&labelColor=2a2118"></a>
+</p>
 
-## Install / commands
+<p align="center">
+  <img src="docs/media/hero.gif" width="836" alt="The Ledger page in Ledger mode; a click on the goblin logo switches to Goblinomics, then Plan picks a deal and Stats lists what to stop posting, and the logo switches back">
+</p>
 
-- Two modes, switched by the goblin logo (or `/fal pro`). Ledger (the default) is the accounting workspace: Ledger page, Activity, Market, Bags and Stats, with Settings behind the cog. Goblinomics adds the trading tools: Plan (what to do with an amount of gold), Sniper, Crafts, Disenchant, Vendor and Crates, with matching tabs and price advice in the AH panel. Both use the same history, prices and watchlists.
-- Copy the `ForeverAuctionatorLedger/` folder to the AddOns folder of the WoW: Forever client (`Interface/AddOns/`). Auctionator must be installed.
-- Data lands in `AHLEDGER_DB` (account-wide SavedVariables). Mail is recorded when the inbox updates, so open your mailbox after posting or selling. Mass openers (Postal-style addons) are covered. If one takes a sale or purchase mail before its invoice loaded, the row is estimated from the mail subject and money and marked "(estimated)" in Activity; it is corrected when the invoice can be read.
-- Gold you mail or trade between your own characters shows as a Transfer in Activity > Other and is left out of Stats gold totals. Settings > General has "Include transfers between my characters in gold totals".
-- Loot, play sessions, crafts and your own auctions are recorded in the background (all unverified on Forever; anything the client does not provide is skipped). Activity > Other > Sessions lists the last 10 play sessions with zones, time, looted gold, item value at market, repairs and gold per hour. Talent respecs show as Respecs and riding lessons as "Riding" in Activity > Other. The addon asks for /played once per session, silently.
-- Each posting and sale is tagged with the auction house it went through (your faction AH at 5% or Blackwater at 15%). Filters > Auction house splits the Ledger by it once you have used Blackwater; older records are tagged from their cut, and records with no evidence show only under All. The Sniper profit estimate uses the cut of the AH that is open.
-- Sniper: the Recommended view lists deals from Auctionator's prices for every item, with no list to keep: seen today at or below your buy share of the usual price (70% by default), at least 5 listed per day, at least 1g profit per unit after the AH cut, and fewer held across your characters than the item's target, or 20 when it has none (Targets; the 20 is the stock cap in Settings > Goblinomics > Recommended). Items you have flipped well rank higher. My list holds the items you add yourself. Click Scan on the Auction House panel's Sniper tab, or press the Scan key (one search per press): it searches My list first, then the top 50 recommendations, and the results are ranked by profit after the AH cut times your chance to sell, within a budget (Settings > Goblinomics > Sniper), with a confidence badge. The buy list never takes you over the target. Buying takes two presses so the listing is checked again first: Buy, then Confirm. In the key bindings (Game Menu > Options > Key Bindings > AddOns) set "Goblinomics > Sniper: scan the next item" and "Goblinomics > Sniper: buy next (press again to confirm)"; with the mouse over the results, wheel up buys or confirms the top listing and wheel down skips it. My list items whose Auctionator price is older than 3 days are skipped (changeable). The game allows one purchase per key press, click or wheel tick, so there is no auto-buy and no unattended scan.
-- Cost basis falls back to your recorded crafts: the average reagent cost (at Auctionator's price today) of the crafts you made of the item, after a manual cost and your purchases and before Mastercraft.
-- Sell chance (tooltip, sell verdict, AH panel, price advice, Sniper, Results, Stats > By item, item view) is one number everywhere: the chance a listed unit sells within 24 hours (shown as "in 24h"; the AH panel's price points use the auction length you pick), from the hours you listed it in the last 30 days, imported Journalator history included (a cancel is not a failure). The sell verdict and price points charge the deposit for that same length. "low confidence" means under 3 sales or 2 hours listed, "stale" means nothing posted or sold for over 3 days. Sell-thru (sold ÷ (sold + expired)) and Dep. lost show the share of units that sold and of deposits lost; a red "!" and "Stop posting" mean the deposits lost exceed the profit, or fewer than 25% sold over at least 5 closed units (the tooltip, Stats > By item, the Plan and Results all use the last 30 days).
-- Sell speed: after each Auctionator scan at the AH, the addon notes how many units of the items you trade, watch or craft are listed and their lowest price (the addon never scans itself). When units drop and the lowest price rises between scans, it counts them as sold. It rates each item Fast, Steady, Slow or Rare against items of the same kind, or "Not enough scans" until it has seen five. A rating with no scan for a week is dropped. This is a guess from Auctionator's scans, so it shows as "inferred" with its confidence, beside the sell chance in the item tooltip and on Market. It also feeds the sell chance, and for an item you never posted the chance reads "(inferred)" (tooltip, Post near, Stats). The faction AH and Blackwater are kept apart. It keeps the last 24 scans of up to 500 items per AH (`/fal size` shows the space). Settings > Modules > Sell speed from scans turns it off.
-- Activity: Ctrl-click rows to select them (Shift-click extends from the last one); the footer shows the selection's in, out and net, and Esc or Clear drops it.
-- Add entry (Activity toolbar, or `/fal add sale|purchase|other <item or text> <qty> <gold>`) records a sale, purchase or other gold by hand, tagged "(manual)". Right-click a row to correct its quantity or amount (the row shows "(edited)" and the tooltip the original) or to delete a manual entry.
-- Settings > Data & backups > Import > Undo last import asks for confirmation and says which import and how many records it removes.
-- Item tooltip verdict (Settings > Tooltips, Shift by default): AH, VENDOR or DISENCHANT on the right of the "Ledger" header line, or (Sell verdict: On its own line) "AH +12s over vendor" or "Vendor it (AH -3s after cut and deposit risk)", from the market value after the AH cut and the expected deposit loss against the vendor price.
-- Sell protection (Settings > Modules): on the Auction House sell forms, Blizzard's or Auctionator's, Post is covered and blocked while the post pays less than a vendor would after the AH cut and deposit. The line above it says the lowest price that beats the vendor. Alt-click it to post anyway; it locks again when the item, price, quantity or duration changes. Items with no vendor price are never blocked. A key binding, a macro or Enter in Auctionator's Price or Quantity box still posts.
-- Bag tooltip (Settings > Tooltips > Bags, Shift by default): a bag shows its slots, what it costs a slot, and the cheapest bag a slot on the AH now ("16 slots · 15s a slot · Cheapest now: Netherweave Bag 12s a slot"). A specialty bag (herb, mining, ...) is compared with bags of its own kind, and prices older than the Sniper's max age are left out. The addon learns a bag's size when you hover it or wear it.
-- Kept items: right-click an item in a Bags list (the Bags page or the Auction House panel's Bags tab), or `/fal kept <item>`, to keep it. The sell advice then never suggests selling it: the tooltip verdict says KEEP, and the Bags lists leave it out of the sell ways and the total (the AH panel's list shows it in a Keep group, the Bags page counts it under the columns). Marks are account-wide by item; `/fal kept` lists them, right-click or `/fal kept <item>` again lets one go, and `/fal kept clear` lets all go.
-- Flips: a sale of units you bought on the AH earlier (oldest purchase first, any of your characters) shows as "Flip +12g · 2d" in Activity (Goblinomics only: Ledger mode has no Flip column, chip or tooltip line, and its Stats leaves out Flips, Capital, Crafts, Blackwater and Phases); the Flips chip filters to them, Stats > Flips totals profit, win rate, ROI and hold time and lists unsold bought units with unrealised profit, and the item tooltip has a Flips line. Settings > General can limit matching to the same character.
-- Crafts: Stats > Crafts shows, per item you crafted, units made, sold since the first craft and still held (all characters, including open auctions), the realised profit at the reagent cost, and profit per craft hour (crafts less than 10 minutes apart count as one session).
-- Results: Stats > Results puts your own numbers first: items to stop posting ranked by gold lost, each with a suggestion (vendor it, post longer, price lower or stop) and why; your best earners by item, item class and gold per hour at the AH (AH time is recorded from this version on, so the rate says "since <date>" while the history is short); the drains (deposits lost, cancel fees, stock held over 14 days at cost and at market); and the top 3 changes for the week. The Ledger page shows the top change in its Change this week tile; click it to open Results.
-- Blackwater: Stats > Blackwater shows profit per auction house (home faction, Blackwater, unknown), the median Blackwater price premium and the best items to buy on Blackwater and sell at home (and the reverse) after each AH's cut, from prices recorded at both. Scan at a Blackwater auctioneer to fill it; click an item to open it.
-- Phases: Stats > Phases lists the date markers (yours, with `/fal phase add YYYY-MM-DD label`, `/fal phase del id`), compares each watched item's median close and volume in the 7 days before and after the chosen marker (needs 3 recorded days on each side). Markers also show as dashed vertical lines on the Market price chart.
-- Targets: one "keep N" list for everything you want to stay stocked. Crafts and Sniper both have a "Targets (n)" button that opens a table (Item, Keep, Have, Short, Source) with a set picker. Source is `craft` (Keep on a craft's detail page, - [n] +), a dated set such as `raid · 9 Dec` (a set you add and edit yourself; it ends after its day) or `sniper cap` (the Sniper's limit for items with no target). What is short goes on one Auctionator shopping list, "Ledger Targets": a craft's materials while the craft profits, other items themselves. The Sniper and Plan never buy past a target. `/fal keep [<item> <n|clear>]` edits the same list. Saves from before this version keep their craft stocks, their raid prep (as the set "Raid", 9 Dec 2026) and their stock cap.
-- Recipe sources: a recipe item's tooltip says where to learn it ("Sold by Kendor Kabonka (Stormwind City) for 2s", "Drops from ..."), which of your characters know it ("You know it: A, B") or can learn it now ("Can learn: C", the profession at the skill it needs), and with Shift the profit per craft and "Pays for itself after N crafts" (the recipe's AH or vendor price over that profit; nothing when it makes no profit or a price is missing). Crafts has a "Can learn" button: every recipe your characters have the skill for but don't know yet, with its source, profit and payback. Sources marked "Classic data" come from original Classic and may differ in Forever; opening a vendor that sells a recipe records it, and that replaces the Classic data. A character's known recipes come from opening its profession windows. Settings > Modules > Recipe sources turns it off.
-- Crates (Goblinomics > Crates, WoW: Forever): every Waylaid Crate with its cheapest bundle at Auctionator prices and the gold it costs per Merchant's Favor; the Writs view lists every Craftsman's Writ with the cheaper of buying or crafting its item and the gold per reputation point. Favor and reputation start as guide estimates, marked "(est.)"; the Favor a crate really pays is learned once two turn-ins of that crate pay the same, and a writ's quantity when you accept it. A row click puts the fill on the "Ledger Crates" or "Ledger Writs" shopping list; crate and writ tooltips show the same line. Turn it off in Settings > Modules.
-- Buyers and durations: Stats > Buyers lists your top buyers (from your sales) and top sellers (from your purchases) with count, units, gold and share; your own characters and blank names are left out. Stats > Durations shows sold, expired, cancelled and lost units and the sell-through for 2, 8 and 24 hour postings, overall and for your top items.
-- The Ledger page opens first and counts all gold, not only the AH: quests, loot, vendors, repairs and mail add to Today, This week and the selected range (transfers between your own characters only with Settings > General > Gold counting). A search box (Enter opens Market on the best match), On the AH and Change this week sit beside them; then net worth, the profit curve (green when the range ended up, red when it ended down, bars split into AH and other gold), "Where gold came from" (in, out and net per source, the total, and how much of the change in gold on hand the ledger did not record; click a source for Stats > Money) and your newest events, AH and other gold together. Goblinomics adds the "From your tools" card. `/fal ledger` opens it.
-- Profiles: Settings > General > Profiles keeps named sets of settings (mode, modules, skin, text size, window, watch groups and the rest) for the whole account. Use switches live; New blank starts from the defaults, New copy from the active profile; Rename and Delete. Records, prices and the snipe list are shared. `/fal profile` lists them, `/fal profile <name>` switches, `/fal profile new <name>` creates a blank one and switches to it. Export strings carry the active profile's settings; backups hold every profile.
-- Setup: the first time you log in (and on a new blank profile or after Reset everything I made in Settings > Data & backups) the window walks you through Mode (Ledger or Goblinomics), Alts (who sells on the AH, who disenchants; shown when the ledger knows other characters on the realm), Add-ons (Mastercraft on or off) and Data (one-time Journalator and Auctionator posting history imports, or a TSM Accounting paste; shown when there is something to import). Each answer applies at once; the imports run when you finish, through the same imports as Settings, so the last one can be undone. "Use the usual for the rest" fills in the defaults; Skip setup or closing the window keeps the usual settings. On another profile it can copy that profile's settings instead. `/fal setup` or Settings > General > Profiles > "Run setup again" opens it again.
-- `/fal dump [n]` prints the last n records (default 10).
-- Deal chime (on by default; Settings > Chat & alerts > Deals): while the Auction House is open, one short coin sound when a new deal shows up: a new Sniper listing (low-trust ones stay silent unless Show risky is on) or a new Recommended pick after Auctionator scanned. Each deal chimes once per session, a new price chimes again. The first Sniper scan and the first picks pass after you open the Auction House are silent, at most one chime per scan and one every 5 s. It plays a sound and does nothing else.
-- Price check in chat (off by default; Settings > Chat & alerts or `/fal pc on|off`): a whisper, party, raid or guild message `!pc [Item link]` or `!pc Item name` gets the home AH minimum from Auctionator's price history, or "no price data". Whispers, party and raid are answered by default, guild is not. At most one reply per sender every 10 s and six replies a minute in all; your own messages are ignored.
-- Profession cooldowns: `/fal cd` lists each profession cooldown per character with the time left (or "ready"). One line at login names what is ready; Settings > Modules turns it off.
-- While you were away: one line at login (not after /reload) with sales waiting in your mailbox and auctions that ended while you were away. Settings > Modules turns it off. The mail summary says when pending gold arrives, only when the game gives a delay.
-- `/fal stats` opens the Stats page. `/fal counts` prints record counts, gross sales, AH cut, deposits lost and purchases spent.
-- `/fal log` prints the debug log: skipped secret values, missing Blizzard text globals, forbidden actions.
-- `/fal reset confirm` erases all saved ledger data. The safety copy can restore records and settings, but not price history, inventory, gold or recipes.
-- Saved data lives in `WTF/Account/<ACCOUNT>/SavedVariables/ForeverAuctionatorLedger.lua` inside the client folder (written at logout or `/reload`). It holds `AHLEDGER_DB` (the ledger), `AHLEDGER_META` (record counts of the last save) and `AHLEDGER_BAK` (backups). Copy that file to back up everything.
-- Blank-load guard: if the client loads an empty ledger while `AHLEDGER_META` says records were saved, the addon restores the previous-session backup and prints a red warning in chat. With no backup it warns and keeps the old record counts.
-- Export and import: `/fal export` shows your records and settings as one copyable text string (not the price candles). `/fal import string` opens a box to paste one: it checks the version and checksum, keeps a safety copy first (`/fal restore safety` undoes it), then Merge adds the records you do not have, or Replace swaps everything. Settings > Data & backups has the same buttons and a "Measure saved data size" readout (`/fal size`) that estimates the SavedVariables size per part.
-- `AHLEDGER_BAK` holds up to two copies: the last changed state loaded at login and a safety copy made before a reset, erase, import, restore or schema upgrade. The upgrade copy stays for 7 days, then the next login removes it (a reset, erase, import or restore in that week replaces it with a newer copy). Backups include records, settings and the import log, not price candles, inventory, gold or recipes.
-- Price candles older than the day limit (Settings > Data & backups > Price history, 365) roll up into weekly candles kept for the week limit (156 weeks); the Market chart shows them for long ranges.
-- `/fal restore [previous|safety]` describes that copy; add `confirm` to replace all records and settings with it. Price history, inventory and gold are kept.
-- Reporting a bug: run `/fal bug`. A dialog opens with a plain-text report (addon and game version, locale, Auctionator, Goblinomics, skin, text size, open page, record counts, the last debug and error lines). Nothing is sent. Select all, copy it, and paste it into a GitHub issue. Names, realms and gold amounts are left out, but review it before posting.
-- Help: the `?` beside the cog (or `/fal help`, or Settings > General) answers common questions: getting started, where prices come from, the mailbox, sell chance badges, Sniper buying, import and backups, bug reports and commands. Answers link to the setting or page they talk about.
-- What's new: after an update, one chat line says so. `/fal new` shows what changed in each version.
-- Settings search: type in the box at the top of Settings. Every word must match, in any case. Click a hit to jump to that setting; Escape clears the box. Goblinomics settings show up only in Goblinomics mode.
-- Offline tests: `scripts/test.sh` from the repo root runs every `tests/*.lua` file under Lua 5.1 (`LUA=luajit scripts/test.sh` works too).
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/media/ledger.png" width="418" alt="The Ledger page: today and this week, the profit curve and where gold came from">
+      <br><sub><b>What you really earned.</b> Today, this week and any range, after every fee.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/media/goblinomics.png" width="418" alt="Goblinomics mode, Plan: buys, crafts, disenchants and vendor deals ranked by return on the gold you invest">
+      <br><sub><b>Be a goblin.</b> Plan ranks buys, crafts and disenchants by return on your gold.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/media/ah-panel.png" width="418" alt="Auctionator's Selling tab with the ledger panel beside it: a post price hint, the chance to sell in 24 hours and recent sales">
+      <br><sub><b>At the auction house.</b> A side panel with today's net, a post price hint and your latest sales.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/media/stats.png" width="418" alt="Stats: what to stop posting, your best earners and your drains">
+      <br><sub><b>Your own numbers.</b> What to stop posting, what earns most, where gold leaks.</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#two-modes">Two modes</a> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#your-data">Your data</a> ·
+  <a href="#help-and-feedback">Help</a> ·
+  <a href="#building-from-source">Building from source</a> ·
+  <a href="#contributing">Contributing</a> ·
+  <a href="#credits">Credits</a> ·
+  <a href="#license">License</a>
+</p>
+
+## Quick start
+
+1. **Install [Auctionator](https://github.com/Auctionator/Auctionator)** if you don't have it. The ledger plugs into
+   it and uses its prices.
+2. **Download** `ForeverAuctionatorLedger-<version>-forever.zip` from the
+   [newest release](https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest), under *Assets* (not
+   "Source code").
+3. **Unzip it into the game's AddOns folder**, so the `ForeverAuctionatorLedger` folder sits directly inside
+   `World of Warcraft/_forever_/Interface/AddOns/`.
+4. **Restart the game completely** (a `/reload` does not load new addons) and log in. A short setup asks which mode
+   you want, which of your characters sell, and whether to import history from Journalator, Auctionator or TSM.
+
+Good to know:
+
+- Open your mailbox after you post or sell: sales, purchases, expiries and cancels are recorded from the mail.
+- `/fal` opens the window, as does the minimap button. At the auction house the side panel docks to the AH window.
+- `/fal help` (or the `?` beside the cog) answers the common questions and links to the setting it talks about.
+- **Updating:** delete the old `ForeverAuctionatorLedger` folder while the game is closed, then unzip the new
+  release the same way. Your data is kept: it lives in the SavedVariables, not in the addon folder.
+
+## Two modes
+
+The goblin logo in the title bar (or `/fal pro`) switches between them. Both read the same history, prices and
+watchlists, so you can switch any time.
+
+- **Keep it simple: Ledger** (the default). The accounting workspace: the Ledger page with today, this week and
+  any range; Activity, every sale, purchase, expiry, cancel and other gold; Market, the price history of what you
+  trade; Bags, what your bags are worth and where to sell each item; and Stats.
+- **Be a goblin: Goblinomics.** Adds the trading tools: Plan, what to do with an amount of gold; Sniper, deals from
+  Auctionator's prices ranked by profit after the AH cut and your chance to sell; Crafts, Disenchant, Vendor and
+  Crates; and price advice in the AH panel.
+
+## What it does
+
+- **Real profit.** The AH cut and deposits come from the game, not fixed percentages. Each sale's profit uses what
+  you paid for the item: your purchases, a manual cost, your crafts' reagents, or Mastercraft.
+- **Sell advice.** One sell chance everywhere, from your own posting history. Item tooltips say AH, VENDOR or
+  DISENCHANT, and Post is blocked while a post pays less than a vendor would.
+- **Flips, crafts and results.** Flips match sales to the units you bought on the AH; Stats shows each craft's
+  profit per craft hour, and Results lists what to stop posting, your best earners and where gold leaks.
+- **Blackwater.** Postings and sales are tagged with their auction house, your faction's (5%) or Blackwater (15%),
+  with the price gap between them.
+- **Imports, backups and profiles.** Journalator, Auctionator posting history and TSM Accounting imports, each
+  with undo; automatic backups; export strings; named settings profiles.
+- **You stay in control.** The addon never scans the AH and never automates a protected action: one purchase per
+  key press, no auto-posting, cancelling, mailing or vendoring.
+
+Everything, by area: [docs/features.md](docs/features.md). What changed in each version:
+[CHANGELOG.md](CHANGELOG.md), or `/fal new` in the game.
+
+## Your data
+
+Everything stays in the game client: no server, no companion app, nothing sent anywhere. The ledger is saved in
+`WTF/Account/<ACCOUNT>/SavedVariables/ForeverAuctionatorLedger.lua` inside the game folder, written at logout or
+`/reload`. Copy that file to back up everything.
+
+- `AHLEDGER_DB` holds the ledger, `AHLEDGER_META` the record counts of the last save, and `AHLEDGER_BAK` up to two
+  backups.
+- If the game loads an empty ledger while the last save had records, the addon restores the previous-session
+  backup and warns in chat.
+- `/fal export` and `/fal import string` move your records and settings between accounts as one text string.
+
+## Help and feedback
+
+- **Questions:** `/fal help` in the game, or [docs/features.md](docs/features.md).
+- **Bugs:** run `/fal bug`. It opens a plain-text report (versions, settings, record counts and the last errors;
+  names, realms and gold amounts are left out). Nothing is sent: copy it into a
+  [bug report](https://github.com/ttik3r/ForeverAuctionatorLedger/issues/new?template=bug-report.yml).
+- **Ideas:** open a [feature request](https://github.com/ttik3r/ForeverAuctionatorLedger/issues/new?template=feature-request.yml).
+- **Security problems** go privately: see [SECURITY.md](SECURITY.md).
+
+## Building from source
+
+The addon is plain Lua 5.1 in `ForeverAuctionatorLedger/`; there is no build step to play it. Copy or link that
+folder into `Interface/AddOns/`.
+
+- **Tests:** `scripts/test.sh` runs every `tests/*.lua` file under Lua 5.1 (`LUA=luajit scripts/test.sh` works
+  too). They run in CI on every pull request.
+- **Playground:** `playground/` runs the addon's real Lua in a browser against a WoW UI mock with generated demo
+  data, so UI changes can be tried without the game. See [playground/README.md](playground/README.md).
+- **Release zip:** `scripts/package.sh [--version X.Y.Z]` runs the tests and builds
+  `dist/ForeverAuctionatorLedger-vX.Y.Z-forever.zip` from `git HEAD`: the addon folder plus LICENSE,
+  THIRD_PARTY_NOTICES and README. Release steps: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Contributing
 
-Pull requests go to `next`; `main` holds releases only. Branches, checks, changelog fragments and review: [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md). Release notes: [CHANGELOG.md](CHANGELOG.md).
+Bug reports, ideas and code are welcome. Pull requests go to `next`; `main` holds releases only. Branches, checks,
+changelog fragments and review: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Release build
+## Credits
 
-`scripts/package.sh [--version X.Y.Z] [--skip-tests] [--allow-dirty]` builds `dist/ForeverAuctionatorLedger-vX.Y.Z-forever.zip` from `git HEAD` (uncommitted files never ship). The version comes from `## Version:` in the .toc, or `--version` if the .toc has none.
-
-- Runs `tests/run.lua` and `tests/ui_smoke.lua` first (`--skip-tests` bypasses).
-- Refuses a dirty working tree unless `--allow-dirty`.
-- The zip holds one `ForeverAuctionatorLedger/` folder: the addon folder plus LICENSE, THIRD_PARTY_NOTICES and README. Tests, docs, playground, scripts, tools, AHLedgerProbe and dotfiles stay out.
-- Verifies that every .toc entry is in the zip and that `luac5.1 -p` passes on every .lua.
-
-Release steps (release branch, in-game test, changelog, tag, GitHub release): [docs/RELEASING.md](docs/RELEASING.md).
+- [Auctionator](https://github.com/Auctionator/Auctionator) by plusmouse and its contributors: the prices,
+  shopping lists and auction house tabs this addon plugs into. It is a separate addon and is not included.
+- [Journalator](https://github.com/Auctionator/Journalator): its history can be imported.
+- Mastercraft by Shadowblade: an optional source of item costs.
+- [TradeSkillMaster](https://tradeskillmaster.com): its Accounting export can be imported.
+- Recipe sources are built from [wow-classic-items](https://github.com/nexus-devs/wow-classic-items) (MIT, Nakroma),
+  [pfQuest](https://github.com/shagu/pfQuest) (MIT, Shagu) and the game's own tables as exported by Wago.
+  Notices and licence texts: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). Auctionator is a separate addon by its own authors and is not included.
+GPL-3.0, see [LICENSE](LICENSE).
 
-The recipe source data (`Source/Data/RecipeSources.lua`) is generated by `tools/build-recipes.sh` from wow-classic-items (MIT, Nakroma), pfQuest (MIT, Shagu) and the game's own tables as exported by Wago; game data is Blizzard's. Notices and licence texts: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
+World of Warcraft and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc.
+Forever Auctionator Ledger is a fan-made addon, not affiliated with or endorsed by Blizzard Entertainment or the
+authors of the addons named above. Game data and item icons are Blizzard's.
