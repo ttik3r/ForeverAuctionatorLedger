@@ -65,30 +65,44 @@ function AR.Line(db, char, now)
   end
   if ended > 0 then
     parts[#parts + 1] = ended .. (ended == 1 and " auction" or " auctions")
-      .. " ended while you were away (sold or expired)." .. (sales > 0 and "" or " Open your mailbox to see.")
+      .. " ended while you were away (sold or expired)."
+      .. (sales > 0 and " That may include those sales." or " Open your mailbox to see.")
   end
   if #parts == 0 then return nil end
   return table.concat(parts, " ")
 end
 
-function AR.OnLogin(_, _, isReloadingUi)
-  if isReloadingUi or not (A.DB and A.DB.ready) then return end
-  local db = A.DB.Get()
-  local char, now = A.Util.Char(), time()
-  if AR.Enabled() then
-    local line = AR.Line(db, char, now)
-    if line then A.Print(line) end
-  end
-  if type(db.away) ~= "table" then db.away = {} end
-  db.away[char] = now
-end
+local started -- once per UI session: PLAYER_ENTERING_WORLD also fires on every zone change and /reload
 
-function AR.OnLogout()
-  if not (A.DB and A.DB.ready) then return end
-  local db = A.DB.Get()
+local function stamp(db)
   if type(db.away) ~= "table" then db.away = {} end
   db.away[A.Util.Char()] = time()
 end
 
-A.Events.Register("PLAYER_LOGIN", AR.OnLogin)
-A.Events.Register("PLAYER_LOGOUT", AR.OnLogout)
+-- Fresh login: the line, then the stamp. Any other entering-world (zone change, /reload) only refreshes the stamp,
+-- as do AH and mailbox close: a crash skips PLAYER_LOGOUT, so the stamp must follow play.
+function AR.OnEnter(_, isInitialLogin, isReloadingUi)
+  if not (A.DB and A.DB.ready) then return end
+  local db = A.DB.Get()
+  if not started then
+    started = true
+    if isReloadingUi or not isInitialLogin then return AR.Touch() end
+    if AR.Enabled() then
+      local line = AR.Line(db, A.Util.Char(), time())
+      if line then A.Print(line) end
+    end
+  end
+  AR.Touch()
+end
+
+function AR.Touch()
+  if A.DB and A.DB.ready and AR.Enabled() then stamp(A.DB.Get()) end
+end
+
+-- Tests: a new UI session.
+function AR.Reset() started = nil end
+
+A.Events.Register("PLAYER_ENTERING_WORLD", AR.OnEnter)
+A.Events.Register("PLAYER_LOGOUT", AR.Touch)
+A.Events.Register("AUCTION_HOUSE_CLOSED", AR.Touch)
+A.Events.Register("MAIL_CLOSED", AR.Touch)

@@ -314,6 +314,7 @@ function M.Scan(opts)
   if not okN or not n then return end
   local scan, pcounts, mails = { reserved = {} }, {}, {}
   scanSeq = scanSeq + 1
+  if A.MailSummary and A.MailSummary.ClearWaiting then A.MailSummary.ClearWaiting() end -- re-noted from this inbox read
   indexKey = {}
   local db, now = A.DB.Get(), time()
   for i = 1, n do
@@ -323,11 +324,11 @@ function M.Scan(opts)
     -- listed send times a mail of this scan matches within SEND_SLACK are its own
     local okC, ev = false, nil
     if mails[i] then okC, ev = pcall(M.Classify, m) end
-    if okC and type(ev) == "table" and ev.kind == "sale" and (ev.delay or ev.etaHour or ev.etaMin) then
+    if okC and type(ev) == "table" and ev.kind == "sale" and (ev.delay or 0) > 0 then
       -- pending sale invoice: log what the client says so a PC session can confirm the delay (research.md probes)
       A.Util.DebugLog("invoice-eta|" .. tostring(m.subject) .. "|" .. tostring(m.daysLeft),
         "pending sale invoice: moneyDelay " .. tostring(ev.delay) .. ", eta " .. tostring(ev.etaHour) .. ":" .. tostring(ev.etaMin))
-      if ev.delay and ev.delay > 0 and A.MailSummary and A.MailSummary.NoteWaiting then
+      if A.MailSummary and A.MailSummary.NoteWaiting then
         A.MailSummary.NoteWaiting(tostring(m.subject) .. "|" .. tostring(m.daysLeft), ev.delay)
       end
     end
