@@ -39,6 +39,8 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - Seen once: an expired "Refreshing Spring Water" mail whose first attachment link read Small Venom Sac. Parse item from the subject, cross-check the attachment.
 
 ## Unverified on Forever (check in game)
+- Pending seller invoice delay (AHL-216): `GetInboxInvoiceInfo` fields 8-10 `moneyDelay`, `etaHour`, `etaMin` on a sale whose gold has not arrived. Turn debug on, open the mailbox right after a sale, read the "pending sale invoice" line in `/ahl log`: is moneyDelay seconds, and do etaHour/etaMin match the real arrival? The mail toast says "gold arrives in about N min" from moneyDelay only.
+- Own-auction snapshot `timeLeftSeconds` (AHL-216): is it seconds, so the "ended while you were away" count matches what the mailbox then holds.
 - Which items are commodities.
 - Buyer invoice (purchase mail) and purchase events.
 - Neutral AH cut.

@@ -67,7 +67,10 @@ function M.Classify(m)
   local inv = m.invoice or {}
   local itype = inv[1]
   if itype == "seller" or itype == "buyer" then
+    local function num(v) return type(v) == "number" and A.Util.Readable(v) and v or nil end
     return {
+      delay = itype == "seller" and num(inv[8]) or nil, etaHour = itype == "seller" and num(inv[9]) or nil,
+      etaMin = itype == "seller" and num(inv[10]) or nil,
       kind = itype == "seller" and "sale" or "purchase",
       itemName = inv[2] or subjName, who = inv[3],
       bid = inv[4] or 0, deposit = inv[6] or 0, cut = inv[7] or 0,
@@ -320,6 +323,14 @@ function M.Scan(opts)
     -- listed send times a mail of this scan matches within SEND_SLACK are its own
     local okC, ev = false, nil
     if mails[i] then okC, ev = pcall(M.Classify, m) end
+    if okC and type(ev) == "table" and ev.kind == "sale" and (ev.delay or ev.etaHour or ev.etaMin) then
+      -- pending sale invoice: log what the client says so a PC session can confirm the delay (research.md probes)
+      A.Util.DebugLog("invoice-eta|" .. tostring(m.subject) .. "|" .. tostring(m.daysLeft),
+        "pending sale invoice: moneyDelay " .. tostring(ev.delay) .. ", eta " .. tostring(ev.etaHour) .. ":" .. tostring(ev.etaMin))
+      if ev.delay and ev.delay > 0 and A.MailSummary and A.MailSummary.NoteWaiting then
+        A.MailSummary.NoteWaiting(tostring(m.subject) .. "|" .. tostring(m.daysLeft), ev.delay)
+      end
+    end
     if okC and type(ev) == "table" then
       local gk, t = A.Util.Char() .. "|" .. baseKey(m, ev), math.floor(sendTimeOf(m.daysLeft, now))
       for _, st in ipairs(db.seenMail[gk] or {}) do
