@@ -65,12 +65,7 @@ end
 
 -- Live values for the report; each lookup is pcall-wrapped so a missing API leaves "unknown".
 function BR.Env()
-  local function meta(name, key)
-    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    local ok, v = pcall(function() return get and get(name, key) end)
-    return ok and type(v) == "string" and v ~= "" and v or nil
-  end
-  local env = { version = meta(A.name, "Version") }
+  local env = { version = A.Version() }
   local ok, v, b = pcall(GetBuildInfo)
   if ok and v then env.build = tostring(v) .. " (" .. tostring(b) .. ")" end
   local okL, loc = pcall(GetLocale)

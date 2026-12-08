@@ -148,6 +148,7 @@ local TAB_INFO = {
   crafts = { "Interface\\Icons\\Trade_BlackSmithing", "Crafts that pay" },
   de = { "Interface\\Icons\\Spell_Holy_RemoveCurse", "Gear worth more disenchanted" },
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", "AH items a vendor pays more for" },
+  crates = { "Interface\\Icons\\INV_Crate_01", "Cheapest fill per Merchant's Favor" },
 }
 local function newSideTab(f, key, text)
   local info = TAB_INFO[key] or {}
@@ -237,7 +238,7 @@ local function rowEnter(self)
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
   local shown = e.link and pcall(GameTooltip.SetHyperlink, GameTooltip, e.link)
   if not shown then GameTooltip:SetText(nameOf(e) or "?") end
-  local search = e.search and "search the Auction House for its materials" or "search the Auction House"
+  local search = e.search and ("search the Auction House for " .. (e.what or "its materials")) or "search the Auction House"
   if sellsOnClick(e) then
     GameTooltip:AddLine("Click: put it up for sale in Auctionator", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Alt-click: " .. search, 0.7, 0.7, 0.7)
@@ -245,7 +246,7 @@ local function rowEnter(self)
     GameTooltip:AddLine("Click: " .. search, 0.7, 0.7, 0.7)
   end
   if e.specs or e.spec or not TOOLS[tab] then
-    GameTooltip:AddLine("Shift-click: add " .. (e.specs and "its missing materials" or "it") .. " to the shopping list \"" .. listOf() .. "\"", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Shift-click: add " .. (e.specs and (e.what or "its missing materials") or "it") .. " to the shopping list \"" .. listOf() .. "\"", 0.7, 0.7, 0.7)
   end
   GameTooltip:AddLine("Ctrl-click: open it in the Ledger", 0.7, 0.7, 0.7)
   GameTooltip:Show()
@@ -324,7 +325,7 @@ local function build()
   f.gob:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("On: adds the Plan, Sniper, Crafts, Disenchant and Vendor tabs and the price advice under the post hint.", 1, 1, 1, 1, true)
+    GameTooltip:SetText("On: adds the Plan, Sniper, Crafts, Disenchant, Vendor and Crates tabs and the price advice under the post hint.", 1, 1, 1, 1, true)
     GameTooltip:Show()
   end)
   f.gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -756,6 +757,23 @@ TOOLS = {
         amountText = money(math.floor((r.profit or 0) + 0.5)), spec = under and A.VendorDeals.Spec(r) or nil }
     end,
     listSpecs = function(rows) return A.VendorDeals.Specs(rows) end,
+  },
+  crates = {
+    list = A.Favor.CRATE_LIST,
+    empty = "No Waylaid Crates known.",
+    rows = function() return A.Favor.Crates(A.DB.Get(), time()) end,
+    entry = function(r)
+      local F = A.Favor
+      local fill = r.best and ((r.best.itemID and itemName(r.best.itemID)) or r.best.name)
+      local favor = not r.favor and "Favor ?" or ((r.favorSource == "estimate" and "~" or "") .. r.favor .. " Favor")
+      return { itemID = r.crateID, itemName = itemName(r.crateID), agoText = GREY .. favor .. "|r",
+        kindText = fill and (GREEN .. "Fill|r" .. GREY .. " " .. r.best.qty .. " " .. fill .. ", " .. coins(r.fill) .. "|r")
+          or (GREY .. "No bundle priced|r"),
+        kindFits = fill and { GREEN .. "Fill|r" .. GREY .. " " .. r.best.qty .. " " .. fill .. "|r", GREEN .. "Fill|r" .. GREY .. " " .. coins(r.fill) .. "|r" } or nil,
+        amountText = r.perFavor and (YELLOW .. F.PerText(r.perFavor) .. "|r" .. GREY .. "/Favor|r") or (GREY .. "?|r"),
+        search = fill and { fill } or nil, specs = r.best and F.CrateSpecs({ r }, itemName, true) or nil, what = "its fill" }
+    end,
+    listSpecs = function(rows) return A.Favor.CrateSpecs(rows, itemName) end,
   },
 }
 

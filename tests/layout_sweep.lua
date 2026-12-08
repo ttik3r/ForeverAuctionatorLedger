@@ -183,6 +183,27 @@ local function modePass(ctx, cell, pro, opts)
       end
       st.settingsGoblinTab = savedTab
     end
+    -- a search with hits covering the controls, then none
+    local sp = view.pages.settings
+    sp.search:SetText("s")
+    state("settings search")
+    sp.search:SetText("zzzz")
+    state("settings search empty")
+    sp:ClearSearch()
+    view:CloseSettings()
+    ctx.tick(1)
+  end
+
+  -- Help: every topic (the ? beside the cog), then back
+  A.UI.ToggleHelp(view)
+  ctx.tick(1)
+  if view.page ~= "help" then
+    ctx.fail(mode .. " help", "the ? did not open Help")
+  else
+    for _, t in ipairs(A.Help.Topics()) do
+      view.pages.help:Select(t.key)
+      state("help " .. t.key)
+    end
     view:CloseSettings()
     ctx.tick(1)
   end
