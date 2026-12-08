@@ -349,7 +349,7 @@ function UI.CreateBagsColumns(parent)
       parts[1] = UI.BagsSkipped(R)
       if R.unpriced > 0 then parts[#parts + 1] = R.unpriced .. " without a price" end
       local kept = SA.KeepGroup(R)
-      if kept then parts[#parts + 1] = string.format("%d kept, not for sale (/ahl kept lists them)", #kept.items) end
+      if kept then parts[#parts + 1] = string.format("%d kept, not for sale (/fal kept lists them)", #kept.items) end
     end
     self.note:SetText(table.concat(parts, GREY .. " · |r"))
   end
