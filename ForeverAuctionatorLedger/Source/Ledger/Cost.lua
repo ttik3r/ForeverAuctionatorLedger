@@ -95,7 +95,7 @@ function Cost.ParseMoney(text)
   return math.floor(total + 0.5)
 end
 
--- "/ahl cost <item link or name> <amount|clear>" -> item {itemID, name}, copper|false (clear); nil on bad input.
+-- "/fal cost <item link or name> <amount|clear>" -> item {itemID, name}, copper|false (clear); nil on bad input.
 function Cost.ParseCommand(arg)
   arg = arg or ""
   local link = arg:match("|c%x+|H.-|h%[.-%]|h|r")

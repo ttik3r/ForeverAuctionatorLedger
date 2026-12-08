@@ -482,7 +482,7 @@ function X.Merge(db, data)
 end
 
 -- Import a string. mode "merge" adds what is missing, "replace" swaps the records and settings for the
--- string's. A safety copy is taken first (`/ahl restore safety` undoes it). Returns a result table or nil, reason.
+-- string's. A safety copy is taken first (`/fal restore safety` undoes it). Returns a result table or nil, reason.
 function X.Import(str, mode)
   local p, why = X.Parse(str)
   if not p then return nil, why end
@@ -564,7 +564,7 @@ function X.Bytes(n)
   return n .. " B"
 end
 
--- Lines for the Settings readout and /ahl size.
+-- Lines for the Settings readout and /fal size.
 function X.SizeLines(s)
   return {
     "Records: ~" .. X.Bytes(s.records),
