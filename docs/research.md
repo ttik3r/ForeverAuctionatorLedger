@@ -40,6 +40,8 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - Auctionator's scan on Forever (FAL-scanprobe): `ReplicateItems` is off, so its full scan is the incremental browse scan, hourly while the AH is open. Its `ScanComplete` data is an array of browse rows `{ itemKey = { itemID, itemLevel, itemSuffix, battlePetSpeciesID }, minPrice, totalQuantity, containsOwnerItem }`, several rows per item id for gear.
 
 ## Unverified on Forever (check in game)
+- Pending seller invoice delay (AHL-216): `GetInboxInvoiceInfo` fields 8-10 `moneyDelay`, `etaHour`, `etaMin` on a sale whose gold has not arrived. Turn debug on, open the mailbox right after a sale, read the "pending sale invoice" line in `/fal log`: is moneyDelay seconds, and do etaHour/etaMin match the real arrival? The mail toast says "gold arrives in about N min" from moneyDelay only.
+- Own-auction snapshot `timeLeftSeconds` (AHL-216): is it seconds, so the "ended while you were away" count matches what the mailbox then holds.
 - Which items are commodities.
 - Buyer invoice (purchase mail) and purchase events.
 - Neutral AH cut.
