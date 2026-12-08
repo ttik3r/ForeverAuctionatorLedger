@@ -154,14 +154,19 @@ end
 -- ## What's new after an update ------------------------------------------------------
 -- db.whatsNewSeen (DB root, not a setting) holds the version whose notes the player has been told about.
 -- None yet (a fresh install, or a save from before this): the current version is written, silently.
--- A different one: one chat line, then the new version is written; while setup is still to do, nothing
--- (the line waits for a later login). The same one, or no version from the client: nothing.
--- Returns the line to print, or nil.
-function H.CheckNews(db, version, needsSetup)
+-- A different one with player notes in `notes` (default A.WhatsNew): one chat line, then the new version is
+-- written; while setup is still to do, nothing (the line waits for a later login). A different one without
+-- notes (a contributors-only release, which /fal new would not list): written, silently. The same one, or no
+-- version from the client: nothing. Returns the line to print, or nil.
+function H.CheckNews(db, version, needsSetup, notes)
   if type(db) ~= "table" or type(version) ~= "string" or version == "" then return nil end
   local seen = db.whatsNewSeen
   if seen == version then return nil end
-  if type(seen) ~= "string" then db.whatsNewSeen = version; return nil end
+  local listed = false
+  for _, r in ipairs(type(notes or A.WhatsNew) == "table" and (notes or A.WhatsNew) or {}) do
+    if r.version == version and type(r.items) == "table" and #r.items > 0 then listed = true end
+  end
+  if type(seen) ~= "string" or not listed then db.whatsNewSeen = version; return nil end
   if needsSetup then return nil end
   db.whatsNewSeen = version
   return "Updated to " .. version .. ". /fal new shows what changed."

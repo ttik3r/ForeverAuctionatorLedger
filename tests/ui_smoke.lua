@@ -6780,6 +6780,10 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
         local x, y = hp.scroll:GetCenter()
         PG.wheel(x, PG.SH - y, -50)
         check(hp.scroll:GetVerticalScroll() > 0, skin .. ": help topic " .. t.key .. " does not scroll")
+        -- a sale or a scan while the player reads does not jump back to the top
+        local at = hp.scroll:GetVerticalScroll()
+        A.Data.Changed(); tickSeconds(0.3)
+        check(hp.topic == t.key and hp.scroll:GetVerticalScroll() == at, skin .. ": a data change moved help topic " .. t.key .. " back to the top")
       end
     end
   end

@@ -163,7 +163,8 @@ function UI.CreateHelpPage(parent, ctx)
   end
   scroll:SetScript("OnMouseWheel", function(_, d) page.wheel(d) end)
 
-  function page:Select(key)
+  -- keepScroll: stay where the player is reading (a refresh); a pick from the list starts at the top.
+  function page:Select(key, keepScroll)
     if not self.bodies[key] then key = H.TOPICS[1].key end
     self.topic = key
     for k, row in pairs(self.rows) do
@@ -175,13 +176,14 @@ function UI.CreateHelpPage(parent, ctx)
     end
     title:SetText(H.Topic(key).title)
     for k, body in pairs(self.bodies) do body:SetShown(k == key) end
-    scroll:SetVerticalScroll(0)
+    if not keepScroll then scroll:SetVerticalScroll(0) end
     if key == H.NEW then H.MarkSeen() end
     self.layout()
   end
 
-  -- The link buttons follow the mode and the modules.
-  function page:Refresh() self:Select(self.topic) end
+  -- Refresh (every data change, skin change and show): the link buttons follow the mode and the modules; the
+  -- reading place is kept.
+  function page:Refresh() self:Select(self.topic, true) end
   A.Mode.Subscribe(function() if f:IsVisible() then page.layout() end end)
   A.Modules.Subscribe(function() if f:IsVisible() then page.layout() end end)
 
