@@ -25,6 +25,9 @@
 -- the queue ahead of a listing are not modelled (the AH scan data they need is not recorded).
 -- Confidence badge: inferred (no postings: the prior only), stale (last activity over 3 days ago),
 -- low (under 3 sold or under 2 hours listed), high (10+ sold and 24+ hours listed), else medium.
+-- Scan prior (AHL-222): an item with enough of Auctionator's scans stored (Recorder/ScanDiff, ScanDiff.Get) uses
+-- its scan turnover per unit-day as lambda0, still capped at PRIOR_SALES; the chance then carries `speed` (the
+-- ScanDiff entry) and, with no postings of yours, scanOnly = true and the "inferred" badge.
 local A = AHLedger
 local SC = {}
 A.SellChance = SC
@@ -132,15 +135,19 @@ function SC.Add(e, x)
 end
 
 -- One pass over the window: { byItem = { [itemID] = summary (SC.Add) }, byName (postings with no item id),
--- lambda0 }. Cached per ah and data version, to the minute.
+-- lambda0, speeds (ScanDiff.Speeds at that AH, or at the open one for ah nil; nil without scans) }. Cached per ah
+-- and data version, to the minute (and the open AH and stored scans, for the speeds).
 local cache = {}
 
 function SC.Build(db, now, ah)
   now = now or time()
   db = db or A.DB.Get()
   local slot = ah or "all"
+  local SD = A.ScanDiff
+  local open, sdv = ah or A.Util.AH(), SD and SD.version
   local c = cache[slot]
-  if c and c.db == db and c.ver == A.Data.version and c.now == math.floor(now / 60) then return c.v end
+  if c and c.db == db and c.ver == A.Data.version and c.now == math.floor(now / 60) and c.open == open
+    and c.sdv == sdv then return c.v end
   local byItem, byName = {}, {}
   SC.Each(db, now, ah, function(_, x, id, name)
     if id then byItem[id] = SC.Add(byItem[id], x)
@@ -152,8 +159,9 @@ function SC.Build(db, now, ah)
       if e.unitDays > 0 then rates[#rates + 1] = e.sold / e.unitDays end
     end
   end
-  local v = { byItem = byItem, byName = byName, lambda0 = median(rates) or SC.DEFAULT_RATE }
-  cache[slot] = { db = db, ver = A.Data.version, now = math.floor(now / 60), v = v }
+  local v = { byItem = byItem, byName = byName, lambda0 = median(rates) or SC.DEFAULT_RATE,
+    speeds = SD and SD.Speeds(db, ah, now) }
+  cache[slot] = { db = db, ver = A.Data.version, now = math.floor(now / 60), open = open, sdv = sdv, v = v }
   return v
 end
 
@@ -175,10 +183,12 @@ function SC.Confidence(e, now, staleDays)
   return "medium"
 end
 
--- The warning a confidence deserves on a chance: "low confidence", "stale" or nil.
-function SC.Badge(confidence)
+-- The warning a confidence deserves on a chance: "low confidence", "stale", "inferred" (the prior came from AH scans
+-- only: scanOnly) or nil.
+function SC.Badge(confidence, scanOnly)
   if confidence == "low" then return "low confidence" end
   if confidence == "stale" then return "stale" end
+  if confidence == "inferred" and scanOnly then return "inferred" end
   return nil
 end
 
@@ -219,7 +229,8 @@ end
 
 -- Chance info of an item (SC.FromSummary): the postings of its id plus those of its name that carry no id.
 -- itemID nil (and no name) = the prior only. opts: { db, now, hours (default HORIZON_HOURS), ah (see Each), name,
--- build (a Build result) }.
+-- build (a Build result) }. Adds speed (the item's entry in the Build's speeds, nil without scans) and scanOnly (the
+-- header).
 function SC.Chance(itemID, opts)
   opts = opts or {}
   local now = opts.now or time()
@@ -230,7 +241,15 @@ function SC.Chance(itemID, opts)
     e = { sold = e.sold + n.sold, unitDays = e.unitDays + n.unitDays, hours = e.hours + n.hours,
       posts = e.posts + n.posts, lastT = math.max(e.lastT, n.lastT) }
   end
-  return SC.FromSummary(e or n, b.lambda0, opts.hours or SC.HORIZON_HOURS, now)
+  local speed = itemID and b.speeds and b.speeds[itemID]
+  local prior = speed and speed.prior
+  local r = SC.FromSummary(e or n, prior or b.lambda0, opts.hours or SC.HORIZON_HOURS, now)
+  r.speed = speed
+  if prior and r.confidence == "inferred" then
+    r.scanOnly = true
+    r.text = string.format("inferred from %d AH scans, no sales of yours", speed.pairs + 1)
+  end
+  return r
 end
 
 
