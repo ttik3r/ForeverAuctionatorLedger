@@ -102,8 +102,8 @@ local function readRecipe(recipeID)
       return schematic.outputItemID, rec
     end
   end
-  local rec = A.Crafting.AllRecipes(A.DB.Get())[recipeID]
-  if type(rec) == "table" and type(rec.o) == "number" then return rec.o, rec end
+  local rec = CS.Recipe(A.DB.Get(), recipeID)
+  if rec and type(rec.o) == "number" then return rec.o, rec end
 end
 PH.ReadRecipe = readRecipe
 
@@ -533,15 +533,66 @@ function PH.Selected() return state.recipeID, state.itemID end
 
 local function panelUpdate() if UI.ProfPanel then pcall(UI.ProfPanel.Update) end end
 
--- Refresh everything for the current selection.
+-- Whether the window shows its recipes: the modern window's Recipes tab (not Specializations or Crafting Orders);
+-- the classic window always.
+function PH.OnRecipes()
+  local host = PH.Host()
+  if not host then return false end
+  if host ~= professionsFrame() then return true end
+  local ok, page = pcall(function() return host.CraftingPage end)
+  if not (ok and type(page) == "table") then return true end
+  return shown(page)
+end
+
+-- Classic: the selected trade skill line (TradeSkillFrame_SetSelection, or the client's selection index).
+local function classicSelection(index)
+  if type(index) ~= "number" then
+    local get = rawget(_G, "GetTradeSkillSelectionIndex")
+    if type(get) ~= "function" then return end
+    local ok, i = pcall(get)
+    index = ok and i or nil
+  end
+  local R = profits()
+  local id = R and classicRecipeID(R, index)
+  local rec = id ~= nil and R.recs[id]
+  state.recipeID = id
+  state.itemID = type(rec) == "table" and rec.o or nil
+end
+
+-- The window's current selection, read once when we hold none (after the helper is switched back on).
+local function readSelection(form)
+  local host = PH.Host()
+  if not host then return end
+  if host == professionsFrame() then
+    local id = form and recipeIDFrom(form)
+    if id then state.recipeID, state.itemID = id, readRecipe(id) end
+  elseif hookedClassic then
+    classicSelection()
+  end
+end
+
+-- Refresh everything for the current selection. Off: forget it, so turning the helper on reads it again.
 function PH.Refresh()
   local pf = professionsFrame()
-  if pf then update(schematicForm(pf)) end
+  local form = pf and schematicForm(pf)
+  if not PH.Enabled() then
+    state.recipeID, state.itemID, state.selT = nil, nil, nil
+    hideSection()
+    panelUpdate()
+    return
+  end
+  if state.recipeID == nil then readSelection(form) end
+  if form then update(form) end
   panelUpdate()
 end
 
+-- One selection fires the list's OnRecipeSelected, Init and SetRecipeInfo: refresh once per recipe and frame.
 local function onSelect(form, ...)
+  if not PH.Enabled() then return end
   local id = recipeIDFrom(form, ...)
+  local t = type(GetTime) == "function" and GetTime() or nil
+  if id and id == state.recipeID and t ~= nil and t == state.selT then return end
+  state.selT = t
   if id then
     state.recipeID = id
     state.itemID = readRecipe(id)
@@ -549,18 +600,9 @@ local function onSelect(form, ...)
   PH.Refresh()
 end
 
--- Classic: the selected trade skill line (TradeSkillFrame_SetSelection, or the client's selection index).
 local function onClassicSelect(index)
-  if type(index) ~= "number" then
-    local get = rawget(_G, "GetTradeSkillSelectionIndex")
-    if type(get) ~= "function" then return end
-    local ok, i = pcall(get)
-    index = ok and i or nil
-  end
-  local id = profits() and classicRecipeID(profits(), index)
-  local rec = id ~= nil and A.Crafting.AllRecipes(A.DB.Get())[id]
-  state.recipeID = id
-  state.itemID = type(rec) == "table" and rec.o or nil
+  if not PH.Enabled() then return end
+  classicSelection(index)
   panelUpdate()
 end
 
@@ -620,7 +662,8 @@ function PH.HookClassic()
   return hookedClassic
 end
 
--- Show / hide with the window: OnShow and OnHide of each window we find, hooked once.
+-- Show / hide with the window: OnShow and OnHide of each window we find, hooked once; on the modern window also
+-- its Recipes tab page, so the side panel leaves with the tab.
 local function hookHost(f, classic)
   if not f or hookedHosts[f] or type(f.HookScript) ~= "function" then return end
   hookedHosts[f] = true
@@ -629,11 +672,18 @@ local function hookHost(f, classic)
     pcall(PH.RetagAll); pcall(PH.Refresh)
   end)
   pcall(f.HookScript, f, "OnHide", function() panelUpdate() end)
+  if classic then return end
+  local ok, page = pcall(function() return f.CraftingPage end)
+  if ok and type(page) == "table" and not hookedHosts[page] and type(page.HookScript) == "function" then
+    hookedHosts[page] = true
+    pcall(page.HookScript, page, "OnShow", function() panelUpdate() end)
+    pcall(page.HookScript, page, "OnHide", function() panelUpdate() end)
+  end
 end
 
--- Every part that this client has; safe to call again. Nothing hooks while the crafts module is off.
+-- Every part that this client has; safe to call again. Nothing hooks while the helper or the crafts module is off.
 function PH.InstallAll()
-  if not (A.DB.ready and A.Modules.On("crafts")) then return end
+  if not (A.DB.ready and PH.Enabled()) then return end
   pcall(PH.Install)
   pcall(PH.HookList)
   pcall(PH.HookClassic)
@@ -678,31 +728,39 @@ function PH.Probe()
     "GetTradeSkillSelectionIndex", "TRADE_SKILLS_DISPLAYED" }) do
     has(name, rawget(_G, name))
   end
-  local first
+  -- The list starts with a category header: report the first header and the first recipe row separately.
+  local header, recipe
   eachModernRow(function(...)
-    if first then return end
+    if recipe then return end
     for i = 1, select("#", ...) do
       local v = select(i, ...)
       if type(v) == "table" and type(v.CreateFontString) == "function" then
-        local d = select(i + 1, ...)
-        if d == nil and type(v.GetElementData) == "function" then
-          local ok, e = pcall(v.GetElementData, v)
-          if ok then d = e end
+        local e = select(i + 1, ...)
+        if e == nil and type(v.GetElementData) == "function" then
+          local ok, got = pcall(v.GetElementData, v)
+          if ok then e = got end
         end
-        first = d ~= nil and d or false
+        local node = type(e) == "table" and type(e.GetData) == "function"
+        local ok, d = pcall(function() return node and e:GetData() or e end)
+        d = ok and d or nil
+        local entry = { node = node, d = d }
+        if type(d) == "table" and type(d.recipeInfo) == "table" then recipe = entry
+        elseif d ~= nil and not header then header = entry end
         break
       end
     end
   end)
-  if first then
-    local node = type(first) == "table" and type(first.GetData) == "function"
-    local ok, d = pcall(function() return node and first:GetData() or first end)
-    out[#out + 1] = "first row data" .. (node and " (node:GetData())" or "") .. ": " .. shape(ok and d or nil)
-    if ok and type(d) == "table" and type(d.recipeInfo) == "table" then
-      out[#out + 1] = "recipeInfo.recipeID: " .. type(d.recipeInfo.recipeID)
-    end
+  local function row(label, e)
+    out[#out + 1] = label .. (e.node and " (node:GetData())" or "") .. ": " .. shape(e.d)
+  end
+  if header then row("header row data", header) end
+  if recipe then
+    row("recipe row data", recipe)
+    out[#out + 1] = "recipeInfo.recipeID: " .. type(recipe.d.recipeInfo.recipeID)
+  elseif header then
+    out[#out + 1] = "recipe row data: none on screen (expand a category)"
   else
-    out[#out + 1] = "first row data: no rows on screen (open the window first)"
+    out[#out + 1] = "row data: no rows on screen (open the window first)"
   end
   out[#out + 1] = string.format("hooked: line %s, rows %s, classic %s", tostring(installed), tostring(hookedList), tostring(hookedClassic))
   return out
@@ -723,4 +781,15 @@ A.Events.Register("TRADE_SKILL_CLOSE", function() panelUpdate() end)
 A.OnReady(function() pcall(PH.InstallAll) end)
 A.Mode.Subscribe(function() if section then section.lvl:SetShown(A.Mode.Pro()) end end)
 A.Modules.Subscribe(function() pcall(PH.InstallAll); pcall(PH.RetagAll); pcall(PH.Refresh) end)
-A.Data.Subscribe(function() if A.DB.ready and PH.Host() then pcall(PH.RetagAll); pcall(PH.Refresh) end end)
+-- Records change often while the window is open (loot, mail, crafts): rebuild the profits at most twice a second.
+-- Prices need no call here: CraftStats.ProfitKey holds Auctionator's stamp, so the next read (a scroll, a list update,
+-- a selection) rebuilds with them.
+local dataPending = false
+local function afterData()
+  dataPending = false
+  if A.DB.ready and PH.Host() then pcall(PH.RetagAll); pcall(PH.Refresh) end
+end
+A.Data.Subscribe(function()
+  if dataPending or not (A.DB.ready and PH.Host()) then return end
+  if C_Timer and C_Timer.After then dataPending = true; C_Timer.After(0.5, afterData) else afterData() end
+end)

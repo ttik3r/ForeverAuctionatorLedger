@@ -219,7 +219,8 @@ function P.Open(prof)
   local pf = side or (UI.ProfHelper and UI.ProfHelper.Host())
   local placed = type(pf) == "table" and pf.IsShown and pf.GetRect and pf:IsShown() and select(2, pcall(pf.GetRect, pf))
   if placed then
-    panel:SetPoint("TOPLEFT", pf, "TOPRIGHT", 4, 0)
+    if side and UI.ProfPanel.side == "left" then panel:SetPoint("TOPRIGHT", pf, "TOPLEFT", -4, 0) -- away from the window
+    else panel:SetPoint("TOPLEFT", pf, "TOPRIGHT", 4, 0) end
   else
     panel:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
   end

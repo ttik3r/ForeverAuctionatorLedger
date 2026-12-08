@@ -7027,6 +7027,31 @@ do
   end
   checkNoErrors("profession helper rows")
 
+  -- the probe skips the header the list starts with and reports the first recipe row's id
+  do
+    local probe = table.concat(PH.Probe(), "\n")
+    check(probe:find("header row data (node:GetData()): {categoryInfo=table}", 1, true), "probe: the header row shape is missing:\n" .. probe)
+    check(probe:find("recipeInfo.recipeID: number", 1, true), "probe: the recipe row's id line is missing:\n" .. probe)
+  end
+
+  -- one selection (Init and SetRecipeInfo in the same frame) builds the line once
+  do
+    local realCompute, n = A.CraftStats.Compute, 0
+    A.CraftStats.Compute = function(...) n = n + 1; return realCompute(...) end
+    tickSeconds(0.1)
+    form:Init({ recipeID = 71 }); form:SetRecipeInfo({ recipeID = 71 })
+    A.CraftStats.Compute = realCompute
+    check(n == 1, "one selection built the line " .. n .. " times")
+  end
+
+  -- the helper off: selections are not read; on again, the window's current recipe is picked up
+  tickSeconds(0.1)
+  sset.profHelper = false; PH.Refresh()
+  form:Init({ recipeID = 72 }); tickSeconds(0.1)
+  check(PH.Selected() == nil, "the helper off still follows the selection")
+  sset.profHelper = nil; PH.Refresh()
+  check(PH.Selected() == 72, "turning the helper on did not read the current recipe: " .. tostring(PH.Selected()))
+
   -- the line and its controls
   form:Init({ recipeID = 7 }); tickSeconds(0.3)
   checkNoErrors("profession helper select")
@@ -7093,6 +7118,19 @@ do
   sset.profPanel = false; PH.Refresh()
   check(not PP.IsShown(), "Side panel off still shows it")
   sset.profPanel = nil; PH.Refresh()
+  -- other tabs (Specializations, Crafting Orders) hide the Recipes page: the panel leaves with it
+  pf.CraftingPage:Hide(); tickSeconds(0.1)
+  check(not PP.IsShown(), "the side panel stays on another tab")
+  pf.CraftingPage:Show(); tickSeconds(0.1)
+  check(PP.IsShown(), "the side panel did not come back with the Recipes tab")
+  -- no room on the right (a narrow screen): it docks on the left, never over the window
+  do
+    local sw = UIParent:GetRight()
+    pf:ClearAllPoints(); pf:SetPoint("TOPRIGHT", UIParent, "TOPLEFT", sw - 20, -60); PH.Refresh(); tickSeconds(0.1)
+    check(PP.side == "left" and math.abs(panel:GetRight() - pf:GetLeft()) < 1, "with no room on the right the panel is not docked on the left")
+    pf:ClearAllPoints(); pf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -60); PH.Refresh(); tickSeconds(0.1)
+    check(PP.side == "right", "the panel did not go back to the right")
+  end
 
   -- largest text, a short window and a recipe of ten materials: every line inside the panel, none over another
   form:Init({ recipeID = 74 }); tickSeconds(0.2)
