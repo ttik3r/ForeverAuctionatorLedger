@@ -40,6 +40,8 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 
 5. **Build the changelog** and commit: `scripts/changelog.sh build $V`, check the new section in
    CHANGELOG.md, `git commit -am "Release $V"`, then repeat step 3 so the zip is built from this commit.
+   The build also rewrites `ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` from the "For players" entries
+   (the in-game What's new, `/fal new`); `scripts/changelog.sh check` fails when that file is out of date.
 
 6. **Release**: move main, tag, push, and publish:
 
