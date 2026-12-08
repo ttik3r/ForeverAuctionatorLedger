@@ -98,16 +98,16 @@ end
 SA.questLogLoaded = false
 
 -- The current character's quest log as what its quests need: { names = { [lower-case item name] = true } (item
--- objectives), items = { [itemID] = true } (the items quests hand out to use), partial = true when the log may
--- need an item it does not name: a quest without objectives (deliver or speak-with quests carry items no
--- objective names, and objectives load late), an item objective whose text does not parse, or a collapsed
--- header hiding its quests }. nil before the log loads or when the client cannot list it.
+-- objectives), items = { [itemID] = true } (the items quests hand out to use), partial = true unless every quest
+-- is explained by item objectives that parse: a quest without objectives or with any other kind (deliver,
+-- speak-with, kill and event quests can carry items no objective names; objectives load late), an item objective
+-- whose text does not parse, a collapsed header hiding its quests, or an empty log (it may not have loaded) }.
+-- nil before the log loads or when the client cannot list it.
 function SA.QuestLog()
   if not SA.questLogLoaded then return nil end
   local L = { names = {}, items = {}, partial = false }
   local function objective(t, kind)
-    if kind ~= "item" then return end
-    local n = readable(t) and type(t) == "string" and SA.ObjectiveName(t)
+    local n = kind == "item" and readable(t) and type(t) == "string" and SA.ObjectiveName(t)
     if n then L.names[n:lower()] = true else L.partial = true end
   end
   local function special(i)
@@ -117,21 +117,25 @@ function SA.QuestLog()
   end
   local CQ = C_QuestLog
   local n = CQ and CQ.GetInfo and CQ.GetQuestObjectives and safe(CQ.GetNumQuestLogEntries)
+  local quests = 0
   if type(n) == "number" then
     for i = 1, n do
       local info = safe(CQ.GetInfo, i)
       if type(info) ~= "table" then L.partial = true
       elseif info.isHeader then
         if info.isCollapsed then L.partial = true end
-      elseif info.questID then
+      elseif not info.questID then L.partial = true
+      else
+        quests = quests + 1
         local list = safe(CQ.GetQuestObjectives, info.questID)
         if type(list) ~= "table" or #list == 0 then L.partial = true end
         for _, o in ipairs(type(list) == "table" and list or {}) do
-          if type(o) == "table" then objective(o.text, o.type) end
+          if type(o) == "table" then objective(o.text, o.type) else L.partial = true end
         end
         special(i)
       end
     end
+    if quests == 0 then L.partial = true end
     return L
   end
   n = GetQuestLogTitle and GetNumQuestLeaderBoards and GetQuestLogLeaderBoard and safe(GetNumQuestLogEntries)
@@ -142,12 +146,14 @@ function SA.QuestLog()
     elseif isHeader then
       if isCollapsed then L.partial = true end
     else
+      quests = quests + 1
       local boards = safe(GetNumQuestLeaderBoards, i)
       if type(boards) ~= "number" or boards == 0 then L.partial = true end
       for j = 1, type(boards) == "number" and boards or 0 do objective(safe(GetQuestLogLeaderBoard, j, i)) end
       special(i)
     end
   end
+  if quests == 0 then L.partial = true end
   return L
 end
 
