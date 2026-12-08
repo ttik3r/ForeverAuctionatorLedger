@@ -1,7 +1,7 @@
 -- Deal chime (AHL-218): one short sound when a new deal shows up while the Auction House is open. Two sources:
 -- new Sniper hits that pass Trust filtering (Sniper.OnUpdate "hits": low-trust hits stay silent unless Show risky is
 -- on), and new Sniper picks after a finished SniperPicks walk that an Auctionator scan caused (SniperPicks.Subscribe;
--- the price data stamp moved since the last walk). It plays one sound and nothing else: no purchase, no search.
+-- an Auctionator scan finished since the last walk). It plays one sound and nothing else: no purchase, no search.
 -- Settings > Chat & alerts > Chime when a new deal shows up (settings.dealChime, default on).
 --
 -- A deal chimes once per session: the seen set is keyed hit:itemID:unitPrice:auctionID and pick:itemID:unitPrice, so
@@ -13,6 +13,7 @@
 --   Enabled(s)      s = db.settings: the chime is on (anything but false).
 --   OnSniper(kind)  the Sniper.OnUpdate handler: "open" starts a new silent first pass, "start" a scan, "hits" new rows.
 --   OnWalk()        the SniperPicks.Subscribe handler: a walk finished.
+--   OnScanComplete() Auctionator finished a scan (History.RegisterForScanComplete).
 --   Reset()         forget the seen set and the passes (tests).
 local A = AHLedger
 local C = {}
@@ -27,7 +28,7 @@ local seen = {}      -- key -> true
 local seeded = {}    -- "hits" / "picks" -> the first pass since the AH opened is done
 local scanSilent     -- the running Sniper scan is a first pass (nothing seen yet): it fills the set, never chimes
 local scanChimed     -- the running Sniper scan has chimed
-local picksStamp     -- History.Stamp() at the last finished walk
+local scanDone      -- an Auctionator scan finished since the last picks walk
 local lastAt         -- clock of the last chime
 
 local function now() return (GetTime or time)() end
@@ -40,7 +41,7 @@ end
 function C.Enabled(s) return s ~= nil and s.dealChime ~= false end
 
 function C.Reset()
-  seen, seeded, scanSilent, scanChimed, picksStamp, lastAt = {}, {}, nil, nil, nil, nil
+  seen, seeded, scanSilent, scanChimed, scanDone, lastAt = {}, {}, nil, nil, nil, nil
 end
 
 local function ready()
@@ -80,53 +81,72 @@ local function hitKeys()
   return keys
 end
 
+local function picksKeys(rows)
+  local keys = {}
+  for _, r in ipairs(rows) do
+    if type(r) == "table" and r.itemID and r.current then keys[#keys + 1] = "pick:" .. r.itemID .. ":" .. r.current end
+  end
+  return keys
+end
+
+-- The AH opened: the picks as they stand now fill the set, so the first walk after a scan can chime. A walk still
+-- running seeds the set itself when it finishes.
+local function seedPicks()
+  if not (A.Sniper.Ready() and C.Enabled(settings())) then return end
+  local ok, rows, st = pcall(A.SniperPicks.Compute)
+  if ok and type(rows) == "table" and not (st and st.pending) and not seeded.picks then
+    mark(picksKeys(rows))
+    seeded.picks = true
+  end
+end
+
 function C.OnSniper(kind)
   if kind == "open" then
-    seeded, scanSilent, scanChimed, picksStamp = {}, nil, nil, nil
+    seeded, scanSilent, scanChimed, scanDone = {}, nil, nil, nil
+    if C_Timer and C_Timer.After then C_Timer.After(1, seedPicks) end
   elseif kind == "start" then
-    scanSilent = not seeded.hits
-    seeded.hits = true
+    local on = C.Enabled(settings())
+    scanSilent = not (on and seeded.hits)
+    seeded.hits = on
     scanChimed = false
   elseif kind == "hits" then
+    if not C.Enabled(settings()) then return end
     local new = mark(hitKeys())
     if new and scanSilent == false and not scanChimed and ready() and play() then scanChimed = true end
   end
 end
 
+-- A walk finished. It chimes only when an Auctionator scan finished since the last walk (C.OnScanComplete), not after
+-- any other Auctionator data update such as a single search.
 function C.OnWalk()
   if not (A.SniperPicks and A.Sniper and A.Sniper.Ready()) then return end
+  if not C.Enabled(settings()) then seeded.picks, scanDone = nil, nil; return end
   local ok, rows = pcall(A.SniperPicks.Compute)
   if not (ok and type(rows) == "table") then return end
-  local stamp, follows = nil, false
-  if A.History and A.History.Stamp then
-    local okS, s, f = pcall(A.History.Stamp)
-    if okS then stamp, follows = s, f end
-  end
-  local keys = {}
-  for _, r in ipairs(rows) do
-    if type(r) == "table" and r.itemID and r.current then keys[#keys + 1] = "pick:" .. r.itemID .. ":" .. r.current end
-  end
-  -- A walk counts as caused by a scan when the price data moved; with no stamp to follow, any walk may be.
-  local caused = seeded.picks and (not follows or stamp ~= picksStamp)
-  picksStamp = stamp
+  local caused = seeded.picks and scanDone
+  scanDone = nil
   seeded.picks = true
-  if mark(keys) and caused and ready() then play() end
+  if mark(picksKeys(rows)) and caused then play() end
+end
+
+-- Auctionator finished a scan. Walks only run when something asks for the picks (a page, a Scan), so ask once now and
+-- once when the walk's TTL has passed: the chime does not wait for a page to be open.
+local function kick()
+  if A.Sniper.Ready() and C.Enabled(settings()) then pcall(A.SniperPicks.Compute) end
+end
+
+function C.OnScanComplete()
+  scanDone = true
+  if C_Timer and C_Timer.After then
+    C_Timer.After(1, kick)
+    C_Timer.After(A.SniperPicks.TTL + 1, kick)
+  end
 end
 
 A.Sniper.OnUpdate(function(kind) C.OnSniper(kind) end)
 A.SniperPicks.Subscribe(function() C.OnWalk() end)
 
--- Walks only run when something asks for the picks (a page, a Scan). After an Auctionator scan, ask once now and once
--- when the walk's TTL has passed, so the chime does not wait for a page to be open.
-local function kick()
-  if A.Sniper.Ready() and C.Enabled(settings()) then pcall(A.SniperPicks.Compute) end
-end
-
 A.OnReady(function()
   local H = A.History
-  if not (H and H.RegisterForScanComplete and C_Timer and C_Timer.After) then return end
-  H.RegisterForScanComplete(function()
-    C_Timer.After(1, kick)
-    C_Timer.After(A.SniperPicks.TTL + 1, kick)
-  end)
+  if H and H.RegisterForScanComplete then H.RegisterForScanComplete(C.OnScanComplete) end
 end)

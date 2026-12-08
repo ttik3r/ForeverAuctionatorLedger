@@ -4,15 +4,17 @@ return function(A, eq, fresh, NOW)
   local C, SN = A.Chime, A.Sniper
   local played, clock = {}, 5000
   local realPlay, realKit, realTime = PlaySound, SOUNDKIT, GetTime
-  local realHits, realCompute, realStamp = SN.Hits, A.SniperPicks.Compute, A.History.Stamp
+  local realHits, realCompute, realTimer = SN.Hits, A.SniperPicks.Compute, C_Timer
   PlaySound = function(id, channel) played[#played + 1] = { id, channel } end
   SOUNDKIT = { LOOT_WINDOW_COIN_SOUND = 891 }
   GetTime = function() return clock end
 
-  local hits, rows, stamp = {}, {}, 1
+  local timers = {}
+  C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+  local function runTimers() local t = timers; timers = {}; for _, fn in ipairs(t) do fn() end end
+  local hits, rows = {}, {}
   SN.Hits = function() return hits end
   A.SniperPicks.Compute = function() return rows, {} end
-  A.History.Stamp = function() return stamp, true end
 
   local function hit(id, unit, auction, level)
     return { itemID = id, unitPrice = unit, auctionID = auction, trust = { level = level or "high" } }
@@ -20,7 +22,7 @@ return function(A, eq, fresh, NOW)
   local function open() A.Events.Dispatch("AUCTION_HOUSE_SHOW") end
   local function close() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
   local function reset()
-    close(); fresh(); C.Reset(); played, hits, rows, stamp = {}, {}, {}, 1
+    close(); fresh(); C.Reset(); played, hits, rows, timers = {}, {}, {}, {}
     clock = clock + 1000
     open()
   end
@@ -116,31 +118,55 @@ return function(A, eq, fresh, NOW)
 
   -- ## Picks after a walk
   local function pick(id, cur) return { itemID = id, current = cur } end
-  local function walk(list, newStamp) rows = list; stamp = newStamp or stamp; C.OnWalk() end
+  local function walk(list, scanned) rows = list; if scanned then C.OnScanComplete() end; C.OnWalk() end
   reset()
   walk({ pick(1, 100) })
-  eq(#played, 0, "chime picks: the first walk after the AH opens is silent")
-  clock = clock + 10; walk({ pick(1, 100), pick(2, 80) }, 2)
+  eq(#played, 0, "chime picks: a walk that is the first pass is silent")
+  clock = clock + 10; walk({ pick(1, 100), pick(2, 80) }, true)
   eq(#played, 1, "chime picks: a new pick after an Auctionator scan chimes")
-  clock = clock + 10; walk({ pick(1, 100), pick(2, 80) }, 3)
+  clock = clock + 10; walk({ pick(1, 100), pick(2, 80) }, true)
   eq(#played, 1, "chime picks: rows seen before stay silent")
   clock = clock + 10; walk({ pick(1, 100), pick(2, 80), pick(3, 70) })
-  eq(#played, 1, "chime picks: a walk with no new Auctionator data stays silent")
-  clock = clock + 10; walk({ pick(1, 100), pick(2, 80), pick(3, 70), pick(2, 60) }, 4)
+  eq(#played, 1, "chime picks: a walk with no scan before it (a single search, a setting) stays silent")
+  clock = clock + 10; walk({ pick(1, 100), pick(2, 80), pick(3, 70), pick(2, 60) }, true)
   eq(#played, 2, "chime picks: the same item at a new price chimes")
+  clock = clock + 10; walk({ pick(1, 100), pick(2, 80), pick(3, 70), pick(2, 60), pick(4, 50) })
+  eq(#played, 2, "chime picks: the scan flag is cleared by the walk: the next walk is silent")
   A.DB.Get().settings.dealChime = false
-  clock = clock + 10; walk({ pick(9, 10) }, 5)
+  clock = clock + 10; walk({ pick(9, 10) }, true)
   eq(#played, 2, "chime picks: off is silent")
   A.DB.Get().settings.dealChime = nil
-  close(); clock = clock + 10; walk({ pick(8, 10) }, 6)
+  close(); clock = clock + 10; walk({ pick(8, 10) }, true)
   eq(#played, 2, "chime picks: AH closed is silent")
+
+  -- the common case: open the AH, one Auctionator scan, one walk with a new pick -> one chime
+  reset()
+  rows = { pick(1, 100) }
+  runTimers() -- the AH-open timer seeds the picks as they stand
+  eq(#played, 0, "chime picks: seeding at open is silent")
+  clock = clock + 10; walk({ pick(1, 100), pick(2, 80) }, true)
+  eq(#played, 1, "chime picks: open, scan, walk with a new pick: one chime")
+  -- the scan's two timers ask for a walk; they never chime themselves
+  runTimers()
+  eq(#played, 1, "chime picks: the asks after a scan play nothing")
+  -- Compute still pending at open: the walk that finishes seeds
+  reset()
+  A.SniperPicks.Compute = function() return {}, { pending = true } end
+  runTimers()
+  A.SniperPicks.Compute = function() return rows, {} end
+  walk({ pick(1, 100) }, true)
+  eq(#played, 0, "chime picks: a walk that was the pending first one seeds silently")
+  -- the AH closed before the timer ran: nothing seeds
+  reset(); rows = { pick(1, 100) }; close(); runTimers(); open()
+  clock = clock + 10; walk({ pick(1, 100), pick(2, 80) }, true)
+  eq(#played, 0, "chime picks: the first walk after a re-open is silent")
   -- a hit and a pick of the same item at the same price are different deals; the gap still holds between them
   reset()
   C.OnSniper("start"); pass({}); walk({}); clock = clock + 10
-  C.OnSniper("start"); pass({ hit(1, 100, 1) }); walk({ pick(1, 100) }, 2)
+  C.OnSniper("start"); pass({ hit(1, 100, 1) }); walk({ pick(1, 100) }, true)
   eq(#played, 1, "chime: a hit and a pick together make one chime inside the gap")
 
   PlaySound, SOUNDKIT, GetTime = realPlay, realKit, realTime
-  SN.Hits, A.SniperPicks.Compute, A.History.Stamp = realHits, realCompute, realStamp
+  SN.Hits, A.SniperPicks.Compute, C_Timer = realHits, realCompute, realTimer
   close(); C.Reset()
 end
