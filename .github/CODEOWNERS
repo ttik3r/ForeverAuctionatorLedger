@@ -7,6 +7,7 @@
 
 # Code that runs in the game or on the maintainer's machine.
 /ForeverAuctionatorLedger/  @ttik3r
+/AHLedgerProbe/             @ttik3r
 /scripts/                   @ttik3r
 /tests/                     @ttik3r
 
