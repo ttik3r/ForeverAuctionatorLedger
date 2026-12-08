@@ -16,12 +16,16 @@ return function(A, eq, fresh, NOW)
     clock, ah = NOW, "faction"
     SD.state.running, SD.state.pending = false, nil
   end
-  -- an incremental scan's rows (browse results): { {itemID, units, lowest price}, ... }
-  local function scan(rows)
+  -- an incremental scan's rows (browse results): { {itemID, units, lowest price}, ... }, padded with untracked rows
+  -- to `size` (default 10), so the scans look whole to each other
+  local function scan(rows, size)
     local data = {}
     for i, r in ipairs(rows) do
       data[i] = { itemKey = { itemID = r[1], itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 },
         totalQuantity = r[2], minPrice = r[3], containsOwnerItem = false }
+    end
+    for i = #data + 1, size or 10 do
+      data[i] = { itemKey = { itemID = 5000 + i }, totalQuantity = 1, minPrice = 1, containsOwnerItem = false }
     end
     return { family = "incremental", data = data, n = #data }
   end
@@ -76,6 +80,30 @@ return function(A, eq, fresh, NOW)
   SD.Run(scan({ { 200, 1, 85 } }))
   eq(#r100, 4, "still missing: no second empty entry")
 
+  -- ## a cut-short scan never fakes a sell-out
+  reset()
+  SD.Run(scan({ { 100, 10, 50 }, { 200, 5, 80 } }, 100))
+  clock = clock + HOUR
+  SD.Run(scan({ { 100, 10, 50 }, { 200, 5, 80 } }, 100))
+  clock = clock + HOUR
+  SD.Run(scan({ { 200, 4, 85 } }, 70))
+  eq(#ringOf(100), 2, "a scan under 80% of the usual rows writes no 0 entry")
+  eq(#ringOf(200), 3, "but keeps the items it saw")
+  clock = clock + HOUR
+  SD.Run(scan({ { 200, 4, 85 } }, 85))
+  eq(ringOf(100)[3][2], 0, "a whole scan writes the 0 entry")
+  clock = clock + HOUR
+  SD.Run(scan({ { 100, 3, 50 } }, 100))
+  db.scanRows = {}
+  clock = clock + HOUR
+  SD.Run(scan({}, 100))
+  eq(#ringOf(100), 4, "no row history (new save): no 0 entry")
+  ah = "blackwater"
+  SD.Run(scan({}, 100))
+  eq(SD.WholeScan(db, SD.House("blackwater"), "incremental", 100), true, "each house keeps its own sizes")
+  eq(SD.WholeScan(db, SD.House("blackwater"), "full", 100), false, "and each scan kind")
+  ah = "faction"
+
   -- ## AH keys kept apart
   ah = "blackwater"
   clock = clock + HOUR
@@ -101,7 +129,7 @@ return function(A, eq, fresh, NOW)
   SD.after = function(fn) queue[#queue + 1] = fn end
   SD.BATCH = 1
   local function drain() while #queue > 0 do table.remove(queue, 1)() end end
-  local s1 = scan({ { 100, 10, 50 }, { 200, 5, 80 }, { 300, 1, 1 } })
+  local s1 = scan({ { 100, 10, 50 }, { 200, 5, 80 }, { 300, 1, 1 } }, 3)
   SD.Run(s1)
   table.remove(queue, 1)() -- row 1
   eq(ringOf(100), nil, "nothing stored mid pass")
@@ -203,7 +231,7 @@ return function(A, eq, fresh, NOW)
   A.Modules.Set("scanspeed", true)
 
   -- ## the Integration wrapper: rows of both scan kinds, guarded
-  local inc = scan({ { 55, 4, 25 } })
+  local inc = scan({ { 55, 4, 25 } }, 1)
   local id, q, p = H.ScanRow(inc, 1)
   eq(id, 55, "browse row id"); eq(q, 4, "browse row units"); eq(p, 25, "browse row price")
   id, q, p = H.ScanRow({ family = "full", data = { { replicateInfo = { [3] = 4, [10] = 400, [17] = 56 } } } }, 1)

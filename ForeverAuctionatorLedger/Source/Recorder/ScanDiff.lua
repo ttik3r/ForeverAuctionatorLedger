@@ -6,7 +6,9 @@
 -- scans in AHLEDGER_DB.scanDiff[house][itemID]. house (SD.House): "<ruleset>-<faction>" at a faction AH,
 -- "<ruleset>-Blackwater" at the neutral AH, so the two never mix. Gear variants of an id add up. own = units we
 -- bought or cancelled since the previous entry (Purchases and cancels from the records). A tracked item missing
--- from a scan gets { t, 0 } once (sold out or ran out); a scan under MIN_GAP after the last entry is not stored.
+-- from a scan gets { t, 0 } once (sold out or ran out), but only when the scan is whole (SD.WholeScan: its row count
+-- is at least FULL_SHARE of the median of the house's last ROWS_KEEP scans of that kind; never with no history), so a
+-- cut-short scan can't fake a sell-out. A scan under MIN_GAP after the last entry is not stored.
 --
 -- Signal (SD.Pair; inferred, the scans hold no sales): between two entries MIN_GAP..MAX_GAP apart with units listed
 -- before, the drop d = before - after - own counts as cleared units ("floor cleared") when the lowest price rose
@@ -39,6 +41,7 @@ SD.CLASS_MIN = 3
 SD.FAST, SD.STEADY_R, SD.RARE_R = 1.5, 0.67, 0.25
 SD.KEEP_DAYS = 60 -- a ring with no entry for this long is dropped at login
 SD.NOT_ENOUGH = "Not enough scans"
+SD.ROWS_KEEP, SD.FULL_SHARE = 5, 0.8
 SD.state = { running = false, pending = nil, passes = 0, lastT = nil }
 SD.version = 0
 
@@ -88,9 +91,32 @@ function SD.OwnUnits(db, sinceT)
   return out
 end
 
+-- Whether a scan of n rows is whole, against the row counts of this house's last scans of the same family, which
+-- it then joins (AHLEDGER_DB.scanRows[house][family]). No history: not whole.
+function SD.WholeScan(db, house, family, n)
+  db.scanRows = type(db.scanRows) == "table" and db.scanRows or {}
+  local byFamily = db.scanRows[house]
+  if not byFamily then byFamily = {}; db.scanRows[house] = byFamily end
+  local hist = byFamily[family]
+  if not hist then hist = {}; byFamily[family] = hist end
+  local whole = false
+  if #hist > 0 then
+    local s = {}
+    for i, v in ipairs(hist) do s[i] = v end
+    table.sort(s)
+    local m = #s
+    local med = m % 2 == 1 and s[(m + 1) / 2] or (s[m / 2] + s[m / 2 + 1]) / 2
+    whole = n >= SD.FULL_SHARE * med
+  end
+  hist[#hist + 1] = n
+  while #hist > SD.ROWS_KEEP do table.remove(hist, 1) end
+  return whole
+end
+
 -- Adds this scan's entries to the rings of `house`. agg: { [itemID] = { q, p } } (units, lowest price) of the
--- tracked items in the scan; tracked: SD.Tracked; own: SD.OwnUnits. Returns entries added.
-function SD.Commit(db, house, agg, tracked, now, own)
+-- tracked items in the scan; tracked: SD.Tracked; own: SD.OwnUnits; whole: SD.WholeScan (missing items get 0 units
+-- only then). Returns entries added.
+function SD.Commit(db, house, agg, tracked, now, own, whole)
   db.scanDiff = type(db.scanDiff) == "table" and db.scanDiff or {}
   local rings = db.scanDiff[house]
   if not rings then rings = {}; db.scanDiff[house] = rings end
@@ -99,7 +125,7 @@ function SD.Commit(db, house, agg, tracked, now, own)
     local ring, a = rings[id], agg[id]
     local last = ring and ring[#ring]
     local q = a and a.q or 0
-    if not (last and now - last[1] < SD.MIN_GAP) and (q > 0 or (last and last[2] > 0)) then
+    if not (last and now - last[1] < SD.MIN_GAP) and (q > 0 or (whole and last and last[2] > 0)) then
       local e = { now, q }
       e[3] = q > 0 and a.p or nil
       if last then
@@ -270,7 +296,8 @@ function SD.Run(scan)
     i = last + 1
     if i <= n then return SD.after(step) end
     local ok, err = pcall(function()
-      if SD.Commit(db, house, agg, tracked, now, SD.OwnUnits(db, now - SD.MAX_GAP)) > 0 and A.Data then A.Data.Changed() end
+      local whole = SD.WholeScan(db, house, scan.family or "incremental", n)
+      if SD.Commit(db, house, agg, tracked, now, SD.OwnUnits(db, now - SD.MAX_GAP), whole) > 0 and A.Data then A.Data.Changed() end
     end)
     if not ok then A.LogError("scan speed", err) end
     finish(st)
