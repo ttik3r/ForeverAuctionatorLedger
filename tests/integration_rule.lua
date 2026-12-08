@@ -84,7 +84,7 @@ return function(A, eq, fresh, NOW)
   eq(table.concat(bad, "; "), "", "rule: Auctionator named outside Source/Integration")
 
   -- ## each wrapper with the internal stubbed away: nothing throws, the fallback answers
-  local saved = { Auctionator = Auctionator, tabs = AuctionatorTabs_Selling, bag = AuctionatorBagCacheFrame,
+  local saved = { Auctionator = Auctionator, tabs = AuctionatorTabs_Selling, canc = AuctionatorTabs_Cancelling, bag = AuctionatorBagCacheFrame,
     posts = AUCTIONATOR_POSTING_HISTORY, hook = hooksecurefunc, gii = GetItemInfo, ci = C_Item, ah = AuctionHouseFrame }
   local function boom() error("poisoned") end
   local variants = {
@@ -94,7 +94,7 @@ return function(A, eq, fresh, NOW)
   }
   for vname, make in pairs(variants) do
     Auctionator = make()
-    AuctionatorTabs_Selling, AuctionatorBagCacheFrame, AUCTIONATOR_POSTING_HISTORY = nil, nil, nil
+    AuctionatorTabs_Selling, AuctionatorTabs_Cancelling, AuctionatorBagCacheFrame, AUCTIONATOR_POSTING_HISTORY = nil, nil, nil, nil
     hooksecurefunc, GetItemInfo, C_Item, AuctionHouseFrame = function() error("no hook expected") end, nil, nil, nil
     local function tag(s) return "wrapper " .. vname .. ": " .. s end
     local link = "|cff1eff00|Hitem:55::::::::|h[Thing]|h|r"
@@ -126,7 +126,11 @@ return function(A, eq, fresh, NOW)
     eq(H.CanAlterShoppingList(), false, tag("CanAlterShoppingList"))
     eq(H.CanRemoveShoppingListItem(), false, tag("CanRemoveShoppingListItem"))
     eq(H.CanSell(), false, tag("CanSell"))
+    eq(H.CanCancelTab(), false, tag("CanCancelTab"))
+    local cok, cwhy = H.OpenCancelling()
+    eq(cok == nil and type(cwhy) == "string", true, tag("OpenCancelling reports a reason"))
     eq(H.InBags(55), false, tag("InBags"))
+    eq(H.SaleForm(), nil, tag("SaleForm"))
     local n, why = H.CreateShoppingList("L", { spec })
     eq(n == nil and type(why) == "string", true, tag("CreateShoppingList reports a reason"))
     n, why = H.UpdateShoppingList("L", { spec })
@@ -145,6 +149,7 @@ return function(A, eq, fresh, NOW)
     eq(ok == false and type(msg) == "string", true, tag("posting import unavailable"))
   end
   Auctionator, AuctionatorTabs_Selling, AuctionatorBagCacheFrame = saved.Auctionator, saved.tabs, saved.bag
+  AuctionatorTabs_Cancelling = saved.canc
   AUCTIONATOR_POSTING_HISTORY, hooksecurefunc, GetItemInfo, C_Item, AuctionHouseFrame = saved.posts, saved.hook, saved.gii, saved.ci, saved.ah
 
   -- ## the wrappers moved here answer from the internals when they are there
@@ -177,6 +182,22 @@ return function(A, eq, fresh, NOW)
     eq(got and got.itemID, 7, "OnSellSelect passes the posting info")
     Auctionator.Selling.Events.BagItemClicked = nil
     eq(H.OnSellSelect(function() end), false, "OnSellSelect without the event name")
+
+    -- the sale form: its values while it and its Post button show, nothing when either is hidden or a field is missing
+    local shown = true
+    local button = { IsVisible = function() return shown end }
+    local form = { IsVisible = function() return true end, PostButton = button, GetDuration = function() return 2 end,
+      itemInfo = { itemID = 7, itemLink = "link", location = "loc", isCommodity = true },
+      Price = { GetAmount = function() return 150 end }, Quantity = { GetNumber = function() return 4 end } }
+    AuctionatorSellingFrame = { SaleItemFrame = form }
+    local sf = H.SaleForm()
+    eq(sf and sf.button == button and sf.itemID == 7 and sf.link == "link" and sf.location == "loc" and sf.commodity
+      and sf.price == 150 and sf.qty == 4 and sf.duration == 2, true, "SaleForm reads the form")
+    shown = false
+    eq(H.SaleForm(), nil, "SaleForm: nothing while its Post button is hidden")
+    shown, form.Price = true, nil
+    eq(H.SaleForm(), nil, "SaleForm: nothing without the Price box")
+    AuctionatorSellingFrame = nil
 
     AUCTIONATOR_POSTING_HISTORY = {}
     eq(H.PostingHistory(), AUCTIONATOR_POSTING_HISTORY, "PostingHistory returns the saved table")
