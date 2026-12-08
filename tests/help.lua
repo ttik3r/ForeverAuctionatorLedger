@@ -53,21 +53,26 @@ return function(A, eq, fresh, NOW)
   eq(H.SettingsShown({ settings = "goblinomics" }), false, "Goblinomics links hide in Ledger mode")
 
   -- ## What's new: fresh install silent, a new version once, the same version silent, setup first, no version silent
-  local db = {}
-  eq(H.CheckNews(db, "1.0.0", true), nil, "a fresh install says nothing")
+  local db, notes = {}, { { version = "1.2.0", items = {} }, { version = "1.1.0", items = { "A change." } } }
+  eq(H.CheckNews(db, "1.0.0", true, notes), nil, "a fresh install says nothing")
   eq(db.whatsNewSeen, "1.0.0", "and remembers the version")
-  eq(H.CheckNews(db, "1.0.0", false), nil, "the same version says nothing")
-  eq(H.CheckNews(db, "1.1.0", true), nil, "while setup is to do, nothing")
+  eq(H.CheckNews(db, "1.0.0", false, notes), nil, "the same version says nothing")
+  eq(H.CheckNews(db, "1.1.0", true, notes), nil, "while setup is to do, nothing")
   eq(db.whatsNewSeen, "1.0.0", "and the line waits")
-  eq(H.CheckNews(db, "1.1.0", false), "Updated to 1.1.0. /fal new shows what changed.", "an update says so")
-  eq(H.CheckNews(db, "1.1.0", false), nil, "once")
-  eq(H.CheckNews(db, nil, false), nil, "no version from the client: nothing")
+  eq(H.CheckNews(db, "1.1.0", false, notes), "Updated to 1.1.0. /fal new shows what changed.", "an update says so")
+  eq(H.CheckNews(db, "1.1.0", false, notes), nil, "once")
+  eq(H.CheckNews(db, nil, false, notes), nil, "no version from the client: nothing")
   eq(db.whatsNewSeen, "1.1.0", "and nothing is written")
+  eq(H.CheckNews(db, "1.2.0", false, notes), nil, "a version with no player notes says nothing")
+  eq(db.whatsNewSeen, "1.2.0", "and is marked seen")
+  eq(H.CheckNews(db, "1.3.0", false, notes), nil, "a version missing from the notes says nothing")
+  eq(db.whatsNewSeen, "1.3.0", "and is marked seen too")
 
   -- ## the login check and A.Version, against the client's metadata API
   local print0, said = A.Print, {}
   A.Print = function(msg) said[#said + 1] = tostring(msg) end
-  local addons0, meta0 = C_AddOns, GetAddOnMetadata
+  local addons0, meta0, news0 = C_AddOns, GetAddOnMetadata, A.WhatsNew
+  A.WhatsNew = { { version = "2.1.0", items = { "A change." } } }
   fresh()
   AHLEDGER_DB.settings.setupDone = true
   C_AddOns, GetAddOnMetadata = nil, nil
@@ -92,6 +97,6 @@ return function(A, eq, fresh, NOW)
   H.MarkSeen()
   H.Notice()
   eq(#said, 1, "opening What's new marks the version seen")
-  C_AddOns, GetAddOnMetadata = addons0, meta0
+  C_AddOns, GetAddOnMetadata, A.WhatsNew = addons0, meta0, news0
   A.Print = print0
 end

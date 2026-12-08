@@ -37,7 +37,7 @@ Install Lua 5.1 (`brew install lua@5.1`, `apt install lua5.1`); LuaJIT runs the 
 | --- | --- | --- |
 | Tests | `scripts/test.sh` (one file: `scripts/test.sh tests/<file>.lua`) | Every change to `ForeverAuctionatorLedger/` |
 | Syntax | `luac5.1 -p <file>.lua` | Every Lua file you touch |
-| Changelog | `scripts/changelog.sh check` | Every fragment you add |
+| Changelog | `scripts/changelog.sh check` | Every fragment you add; after a hand edit of CHANGELOG.md, regenerate the in-game What's new with `scripts/changelog.sh whatsnew > ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` |
 | Package | `scripts/package.sh --allow-dirty` | A change to the .toc or the file list |
 
 CI (**Tests**) runs the syntax check, every test file and the changelog check on each pull request and on
