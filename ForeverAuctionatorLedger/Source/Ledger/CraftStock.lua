@@ -2,7 +2,7 @@
 -- cached recipe is refilled by crafting, only while the craft still profits by your own numbers. Pure Lua.
 -- Craft fields of a Targets row (AHLEDGER_DB.targets.items[itemID]):
 --   recipe  recipe key (spell id) to craft it with
---   extra   crafts asked for with /ahl craftlist on top of the target; crafts of the item recorded after extraT
+--   extra   crafts asked for with /fal craftlist on top of the target; crafts of the item recorded after extraT
 --           count against them, so they leave the list once made
 -- Stock = units held by every character not ignored (bags, bank, mail snapshots) + units on open postings.
 -- Missing = keep - stock; crafts = missing / units per craft, rounded up.
@@ -64,7 +64,7 @@ function CS.Extra(db, itemID, e, q)
   return math.max(0, n - made)
 end
 
--- /ahl craftlist: n more crafts of itemID on the list, on top of the target. Returns the extra crafts now
+-- /fal craftlist: n more crafts of itemID on the list, on top of the target. Returns the extra crafts now
 -- wanted, or nil on bad input.
 function CS.AddCrafts(db, itemID, n, recipe, now)
   n = count(n)
@@ -275,7 +275,7 @@ function CS.ParseCommand(db, arg)
   return id, n
 end
 
--- /ahl craftlist [<item> <n> | clear]: n more crafts' reagents on the list; without arguments, push the list now.
+-- /fal craftlist [<item> <n> | clear]: n more crafts' reagents on the list; without arguments, push the list now.
 function CS.SlashList(arg)
   local db = A.DB.Get()
   arg = arg or ""
@@ -285,7 +285,7 @@ function CS.SlashList(arg)
   end
   if arg ~= "" then
     local id, n = CS.ParseCommand(db, arg)
-    if not (id and n) then return A.Print("/ahl craftlist <item link, id or name> <crafts> | clear") end
+    if not (id and n) then return A.Print("/fal craftlist <item link, id or name> <crafts> | clear") end
     local key = CS.Recipe(db, id)
     if key == nil then return A.Print("no recipe cached for " .. (A.Market.NameOf(id) or ("item " .. id)) .. ": open its profession window first") end
     CS.AddCrafts(db, id, n, key, time())

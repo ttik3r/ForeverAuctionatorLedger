@@ -2,7 +2,7 @@
 -- closed source and documents no API, so its folder name, saved-variables global and table layout are
 -- all UNVERIFIED guesses. Every reader is tolerant: several folder and global names, every house
 -- sub-table, several value shapes, each access under pcall with type checks, and nil when nothing
--- matches (silent degrade). `/ahl craft probe` prints the detected folder, global and key shapes so the
+-- matches (silent degrade). `/fal craft probe` prints the detected folder, global and key shapes so the
 -- real layout can be confirmed in one command. Nothing is copied from Mastercraft.
 local A = AHLedger
 local MC = {}
@@ -82,7 +82,7 @@ end
 
 A.Events.Register("ADDON_LOADED", function() MC.Recheck() end)
 
--- Whether the addon is present, whatever the switch says (Settings status, /ahl craft probe).
+-- Whether the addon is present, whatever the switch says (Settings status, /fal craft probe).
 function MC.Installed()
   if MC.Folder() then return true end
   return MC.Global() ~= nil
@@ -327,7 +327,7 @@ local function firstEntry(t) -- first key in sorted order and its value, for sha
   if keys[1] ~= nil then return keys[1], t[keys[1]] end
 end
 
--- Lines for /ahl craft probe: detected folder, global name, and the shape of each top-level key (type,
+-- Lines for /fal craft probe: detected folder, global name, and the shape of each top-level key (type,
 -- size, first key, first value). Never prints whole tables.
 function MC.Probe()
   local lines = {}

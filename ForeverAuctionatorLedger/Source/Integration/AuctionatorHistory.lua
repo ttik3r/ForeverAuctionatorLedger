@@ -405,6 +405,23 @@ function H.CanSell()
   return ok and v == true
 end
 
+-- Auctionator's Cancelling tab (its Undercut Scan and Cancel Next check live listings): the addon cancels nothing itself.
+function H.CanCancelTab()
+  local ok, v = pcall(function() return isFn(AuctionatorTabs_Cancelling, "Click") end)
+  return ok and v == true
+end
+
+-- Opens it. Returns true, or nil and a short reason. The AH must be open.
+function H.OpenCancelling()
+  if not H.CanCancelTab() then return nil, "Auctionator's Cancelling tab is not available" end
+  local open = false
+  pcall(function() open = AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
+  if not open then return nil, "the Auction House is not open" end
+  local ok = pcall(function() AuctionatorTabs_Cancelling:Click() end)
+  if not ok then return nil, "Auctionator's Cancelling tab did not open" end
+  return true
+end
+
 -- The bag slot holding itemID: the hinted slot while it still holds it, else the first stack the AH takes.
 local function sellLocation(itemID, bag, slot)
   if not (isFn(C_Container, "GetContainerNumSlots") and isFn(C_Container, "GetContainerItemInfo")) then return nil end

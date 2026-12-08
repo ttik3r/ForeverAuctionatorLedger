@@ -1,6 +1,6 @@
 -- Setup page (AHL-189): the first-run walk through Mode, Alts, Add-ons, Data and Start (A.Setup holds the logic).
 -- It opens by itself on a profile that has not been set up (A.Profiles.CheckSetup, a few seconds after login, on a
--- new blank profile and after Reset everything I made, which clears setupDone; Reset settings keeps it), and from /ahl setup and Settings > General > Profiles. While it shows, the
+-- new blank profile and after Reset everything I made, which clears setupDone; Reset settings keeps it), and from /fal setup and Settings > General > Profiles. While it shows, the
 -- window's nav, cog and gold readout are hidden (UI/LedgerView.lua) and its row of steps sits where the nav was.
 -- Every answer applies at once; closing the window counts as Skip setup.
 local A = AHLedger
@@ -194,8 +194,8 @@ function UI.CreateSetupPage(parent, ctx)
   local skip = S.FitWidth(S.Button(foot, "Skip setup", 90, 22, function() page:Skip() end), 90)
   skip:SetPoint("RIGHT", foot, "RIGHT", -PAD, 0)
   tip(skip, function()
-    if Setup.First() then return "Skip setup: what you picked stays, the rest keeps the usual settings. /ahl setup opens it again." end
-    return "Skip setup: profile " .. A.Profiles.Active() .. " keeps the usual settings. /ahl setup opens it again."
+    if Setup.First() then return "Skip setup: what you picked stays, the rest keeps the usual settings. /fal setup opens it again." end
+    return "Skip setup: profile " .. A.Profiles.Active() .. " keeps the usual settings. /fal setup opens it again."
   end)
   local usual = S.FitWidth(S.Button(foot, "Use the usual for the rest", 170, 22, function() page:Usual() end), 170)
   usual:SetPoint("RIGHT", skip, "LEFT", -8, 0)
@@ -566,7 +566,7 @@ function UI.CreateSetupPage(parent, ctx)
     progress[i] = fs
   end
   local startNote = S.Text(startF, S.FONT_SMALL, "LEFT", C.dim)
-  startNote:SetText("Every option is in Settings  \194\183  /ahl setup opens this again")
+  startNote:SetText("Every option is in Settings  \194\183  /fal setup opens this again")
 
   local function layoutStart()
     local W = math.max(300, startF:GetWidth() or 0)
@@ -775,7 +775,7 @@ function UI.CreateSetupPage(parent, ctx)
   return page
 end
 
--- Open the setup page from its first step (/ahl setup, Run setup again, A.Profiles.CheckSetup).
+-- Open the setup page from its first step (/fal setup, Run setup again, A.Profiles.CheckSetup).
 function UI.OpenSetup()
   local w = UI.GetWindow()
   local page = w and w.view and w.view.pages.setup
