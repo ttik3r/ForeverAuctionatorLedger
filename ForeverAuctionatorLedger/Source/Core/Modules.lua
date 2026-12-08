@@ -49,6 +49,8 @@ M.LIST = {
   { key = "ahpanel", settings = { "goblinomics", "ah" }, group = "around", label = "Auction House panel",
     note = "The Ledger panel beside the Auction House: recent posts, undercuts and price advice.",
     uses = { { "bags", "no Bags tab" } } },
+  { key = "sellguard", group = "around", label = "Sell protection",
+    note = "Blocks Post while a post pays less than a vendor after the AH cut and deposit. Alt-click it to post anyway." },
   { key = "minimap", group = "around", label = "Minimap button",
     note = "The button on the minimap. /fal still opens the window." },
   { key = "tooltip", settings = { "tooltips" }, group = "around", label = "Item tooltip lines",
