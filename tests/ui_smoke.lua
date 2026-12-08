@@ -4674,8 +4674,8 @@ do
     if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
     check(view.page == "settings", "could not show the Settings page")
   end
-  local ledgerListed = "general,look,modules,tooltips,chat,people,data,integrations,keys"
-  local proListed = "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys"
+  local ledgerListed = "general,look,modules,tooltips,professions,chat,people,data,integrations,keys"
+  local proListed = "general,look,modules,tooltips,professions,chat,goblinomics,people,data,integrations,keys"
 
   -- Ledger mode: nine sections, no Goblinomics; General has the mode switch and a live Opens on
   check(listed() == ledgerListed, "Ledger mode section list, got " .. listed())
@@ -6673,6 +6673,348 @@ do
   end
   bad:Hide()
   checkNoErrors("layout scan self-test")
+end
+
+-- AHL-125: the profession window helper against stubbed windows: the line (Keep, x1 / x5, Level up), the profit tag
+-- on each recipe row (modern ScrollBox with recycled rows, classic TradeSkillSkill buttons) and the side panel.
+do
+  local PH, PP, LP, Sk = A.UI.ProfHelper, A.UI.ProfPanel, A.UI.LevelUp, A.UI.Skin
+  local Scan = dofile("tests/layout_scan.lua")
+  local db, sset = A.DB.Get(), A.UI.Settings()
+  check(PH and PP, "ProfHelper / ProfPanel missing")
+  local winShown, pro = win:IsShown(), A.Mode.Pro()
+  win:Hide() -- the Ledger window would cover the stub profession window
+  A.Mode.Set(true)
+  local realTS, realChains = C_TradeSkillUI, A.Crafting.Chains
+  local saved = {}
+  for _, k in ipairs({ "GetTradeSkillInfo", "GetTradeSkillRecipeLink", "GetTradeSkillSelectionIndex", "FauxScrollFrame_GetOffset",
+    "TradeSkillFrame_Update", "TradeSkillFrame_SetSelection", "TRADE_SKILLS_DISPLAYED", "TradeSkillListScrollFrame" }) do saved[k] = rawget(_G, k) end
+  PH.Reset()
+  check(PH.Install() == false, "helper installs nothing without a ProfessionsFrame")
+
+  -- prices and recipes: 71 makes a profit, 72 loses, 73 has an unpriced material
+  local price = { [2447] = 1000, [2453] = 9000, [2454] = 100, [3355] = 500, [2455] = 700, [2456] = 400 }
+  for i = 1, 10 do price[5000 + i] = 10 * i end
+  A.Crafting.Chains = function() local function p(id) return price[id], "test" end; return p, p end
+  db.recipes[71] = { n = "Test Elixir", p = "Alchemy", o = 2453, q = 1, r = { { 2447, 2 } } }
+  db.recipes[72] = { n = "Test Tonic", p = "Alchemy", o = 2454, q = 1, r = { { 3355, 1 } } }
+  db.recipes[73] = { n = "Test Draught", p = "Alchemy", o = 2455, q = 1, r = { { 9999, 1 } } }
+  local big = { n = "Test Feast with a long name that will not fit", p = "Alchemy", o = 2456, q = 1, r = {} }
+  for i = 1, 10 do big.r[i] = { 5000 + i, i } end
+  db.recipes[74] = big
+  A.Data.Changed()
+  local cut = A.Util.Cut()
+  local profit71 = A.Market.AfterCut(9000, nil, cut) - 2000
+
+  -- modern window: a recipe list (header, priced, losing, unpriced, uncached rows, then more) and a schematic form
+  local pf = CreateFrame("Frame", "ProfessionsFrame", UIParent)
+  pf:SetSize(640, 520); pf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -60)
+  pf.CraftingPage = CreateFrame("Frame", nil, pf); pf.CraftingPage:SetAllPoints(pf)
+  local list = CreateFrame("Frame", nil, pf.CraftingPage)
+  list:SetPoint("TOPLEFT", pf, "TOPLEFT", 8, -60); list:SetSize(260, 100)
+  pf.CraftingPage.RecipeList = list
+  local sb = CreateFrame("Frame", nil, list, "WowScrollBoxList")
+  sb:SetAllPoints(list)
+  list.ScrollBox = sb
+  local view = CreateScrollBoxListLinearView()
+  view:SetElementExtent(20)
+  -- Blizzard's list: rows answer GetElementData, and OnInitializedFrame listeners (ScrollUtil) hear every row it fills
+  local initCbs, realAddInit = {}, ScrollUtil.AddInitializedFrameCallback
+  ScrollUtil.AddInitializedFrameCallback = function(box, fn, owner)
+    if box == sb then initCbs[#initCbs + 1] = { fn, owner } end
+  end
+  view:SetElementInitializer(nil, function(row, node)
+    row.GetElementData = function() return node end
+    for _, cb in ipairs(initCbs) do if cb[2] ~= nil then cb[1](cb[2], row, node) else cb[1](row, node) end end
+  end)
+  local function node(d) return { GetData = function() return d end } end
+  local nodes = { node({ categoryInfo = { name = "Elixirs" } }) }
+  for _, id in ipairs({ 71, 72, 73, 4242, 71, 72, 73, 72, 71 }) do nodes[#nodes + 1] = node({ recipeInfo = { recipeID = id } }) end
+  ScrollUtil.InitScrollBoxListWithScrollBar(sb, CreateFrame("EventFrame", nil, list, "MinimalScrollBar"), view)
+  sb:SetDataProvider(CreateDataProvider(nodes))
+  local form = CreateFrame("Frame", nil, pf.CraftingPage)
+  form:SetPoint("TOPLEFT", pf, "TOPLEFT", 280, -60); form:SetSize(350, 440)
+  form.Init = function(self, info) if type(info) == "table" then self.info = info end end
+  form.SetRecipeInfo = form.Init
+  form.GetRecipeInfo = function(self) return self.info end
+  pf.CraftingPage.SchematicForm = form
+  C_TradeSkillUI = { GetRecipeSchematic = function(id)
+    if id == 7 then return { outputItemID = 2453, quantityMin = 1, quantityMax = 1,
+      reagentSlotSchematics = { { reagents = { { itemID = 2447 } }, quantityRequired = 2, reagentType = 1 } } } end
+    if id == 8 then return { outputItemID = 2457, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = {} } end
+    error("no such recipe")
+  end }
+  PH.InstallAll(); tickSeconds(0.2)
+  check(PH.Install() == true, "helper did not install against the stub")
+  checkNoErrors("profession helper install")
+
+  local function frames() local out = {}; sb:ForEachFrame(function(r) out[#out + 1] = r end); return out end
+  local function relayout() sb:SetDataProvider(sb:GetDataProvider(), true); tickSeconds(0.1) end
+  -- every row on screen carries the tag of the recipe it shows now, or none
+  local function rowsMatch(what)
+    local n = 0
+    for _, row in ipairs(frames()) do
+      local d = row:GetElementData():GetData()
+      local id = d.recipeInfo and d.recipeInfo.recipeID
+      local want = id and PH.RowsOn() and PH.TagText(id) or nil
+      local fs = PH.TagOf(row)
+      local got = fs and fs:IsShown() and fs:GetText() or nil
+      check(got == want, string.format("%s: row for %s shows %s, want %s", what, tostring(id), tostring(got), tostring(want)))
+      if got then n = n + 1 end
+    end
+    return n
+  end
+  local tagged = rowsMatch("modern rows")
+  check(tagged == 3, "modern rows: three of five rows should be tagged, got " .. tagged)
+  check(PH.TagText(71) == "|cff40ff40" .. A.CraftStats.ProfitTag(profit71) .. "|r", "a profit tag is green")
+  check(PH.TagText(72):find("^|cffff4040%-"), "a losing recipe is red with a minus")
+  check(PH.TagText(73) == "|cff9d9d9d-|r", "an unpriced recipe shows a muted dash")
+  check(PH.TagText(4242) == nil, "an uncached recipe has no tag")
+  -- scrolling recycles the rows: each one follows its new recipe
+  sb:ScrollToEnd(); tickSeconds(0.1)
+  rowsMatch("modern rows after a scroll")
+  -- a price move retags what is on screen
+  price[2453] = 100
+  A.History.Bump(); PG.fireEvent("TRADE_SKILL_LIST_UPDATE"); tickSeconds(0.1)
+  check(PH.TagText(71):find("^|cffff4040%-"), "the tag did not follow the new price")
+  rowsMatch("modern rows after a price change")
+  price[2453] = 9000; A.History.Bump(); PH.RetagAll()
+  sb:ScrollToBegin(); tickSeconds(0.1)
+  -- narrow rows and the switches hide the tags
+  list:SetWidth(120); relayout()
+  local shown = 0
+  for _, row in ipairs(frames()) do if PH.TagOf(row) and PH.TagOf(row):IsShown() then shown = shown + 1 end end
+  check(shown == 0, "a narrow row still shows its tag")
+  list:SetWidth(260); relayout()
+  sset.profRows = false; PH.RetagAll()
+  check(rowsMatch("rows with the tags off") == 0, "Profit on each recipe off still tags")
+  sset.profRows = nil; PH.RetagAll()
+  A.Modules.Set("crafts", false); tickSeconds(0.1)
+  check(rowsMatch("rows with Crafts off") == 0, "the crafts module off still tags")
+  A.Modules.Set("crafts", true); tickSeconds(0.1)
+  check(rowsMatch("rows with Crafts back on") == 3, "tags did not come back with the crafts module")
+  -- tags sit inside their row, at its right end
+  for _, row in ipairs(frames()) do
+    local fs = PH.TagOf(row)
+    if fs and fs:IsShown() then
+      local rl, rb, rw, rh = row:GetRect()
+      local l, b, w, h = fs:GetRect()
+      check(l >= rl and l + w <= rl + rw + 0.5 and b >= rb - 1 and b + h <= rb + rh + 1, "a profit tag runs out of its row")
+    end
+  end
+  checkNoErrors("profession helper rows")
+
+  -- the line and its controls
+  form:Init({ recipeID = 7 }); tickSeconds(0.3)
+  checkNoErrors("profession helper select")
+  check(visibleTexts():find("Ledger", 1, true), "profession helper line not drawn")
+  do -- the line sits on the Track Recipe row, left of the checkbox
+    form:ClearAllPoints(); form:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 100, 100)
+    local track = CreateFrame("CheckButton", nil, form)
+    track:SetSize(24, 24); track:SetPoint("BOTTOMLEFT", form, "BOTTOMLEFT", 300, 6)
+    form.TrackRecipeCheckbox = track
+    local y, right = PH.Spot(form)
+    check(math.abs(y - 9) < 0.01 and math.abs(right - 292) < 0.01, "helper spot not left of Track Recipe: " .. tostring(y) .. "," .. tostring(right))
+    form.TrackRecipeCheckbox = nil
+    form:SetWidth(400)
+    local y2, right2 = PH.Spot(form)
+    check(y2 == 8 and right2 == 270, "helper spot fallback without the checkbox: " .. tostring(y2) .. "," .. tostring(right2))
+    form:SetWidth(350); form:ClearAllPoints(); form:SetPoint("TOPLEFT", pf, "TOPLEFT", 280, -60)
+  end
+  do -- Keep menu onto Targets, x1 onto "Ledger Targets"
+    local T, CS = A.Targets, A.CraftStock
+    PH.Refresh(); tickSeconds(0.2)
+    check(visibleButton("Keep") and visibleButton("x1") and visibleButton("x5"), "Keep / x1 / x5 not drawn")
+    local entries = openMenu(visibleButton("Keep"), "keep menu")
+    click(menuEntry(entries, "20"), "keep 20"); tickSeconds(0.2); checkNoErrors("keep 20")
+    local e = T.Items(db)[2453]
+    check(e and e.keep == 20 and e.recipe == 7, "Keep menu did not set the target")
+    check(db.recipes[7] and db.recipes[7].o == 2453, "selected recipe not cached for the target")
+    check(visibleButton("Keep 20"), "Keep button does not show the target")
+    click(visibleButton("x1"), "x1"); tickSeconds(0.3); checkNoErrors("x1")
+    check((T.Items(db)[2453] or {}).extra == 1, "x1 did not add a craft")
+    entries = openMenu(visibleButton("Keep 20"), "keep menu (set)")
+    click(menuEntry(entries, "Clear target"), "clear target"); tickSeconds(0.2)
+    CS.ClearExtras(db); tickSeconds(0.3); checkNoErrors("targets cleared")
+    check(T.Items(db)[2453] == nil, "target not cleared")
+    -- x1 on a recipe that cannot be cached (no basic reagents): nothing stored, no success message
+    local oldPrint, said = A.Print, {}
+    A.Print = function(...) said[#said + 1] = table.concat({ ... }, " ") end
+    form:Init({ recipeID = 8 }); tickSeconds(0.3)
+    click(visibleButton("x1"), "x1 without a recipe"); tickSeconds(0.3)
+    A.Print = oldPrint
+    checkNoErrors("x1 without a recipe")
+    check(T.Items(db)[2457] == nil, "x1 stored crafts for an uncached recipe")
+    check((said[#said] or ""):find("no recipe cached", 1, true), "x1 without a recipe printed: " .. tostring(said[#said]))
+  end
+
+  -- the side panel: docked on the right, the recipe's numbers agree with its row tag
+  form:Init({ recipeID = 71 }); tickSeconds(0.3)
+  local panel = PP.Frame()
+  check(PP.IsShown() and panel, "the side panel did not show with the window")
+  if panel then
+    check(math.abs(panel:GetLeft() - pf:GetRight()) < 1 and math.abs(panel:GetTop() - pf:GetTop()) < 1, "the side panel is not docked on the window's right")
+    local t = visibleTexts()
+    check(t:find("Test Elixir", 1, true) and t:find("Materials", 1, true) and t:find("Best recipes", 1, true), "the side panel lacks the recipe, materials or best recipes")
+    local profitLine
+    for _, l in ipairs(PP.Lines(db, 71, nil, time())) do if l.text == "Profit" then profitLine = l end end
+    check(PH.Profits().byID[71] == profit71 and profitLine and profitLine.value:find(A.Util.CoinsShort(profit71), 1, true),
+      "the side panel's profit differs from the row tag's")
+  end
+  -- the X hides it until the window opens again
+  click(panel and panel.CloseButton, "side panel X"); tickSeconds(0.1)
+  check(not PP.IsShown(), "the X did not hide the side panel")
+  PH.Refresh(); check(not PP.IsShown(), "the side panel came back before the window reopened")
+  pf:Hide(); tickSeconds(0.1); pf:Show(); tickSeconds(0.2)
+  check(PP.IsShown(), "the side panel did not come back with the window")
+  sset.profPanel = false; PH.Refresh()
+  check(not PP.IsShown(), "Side panel off still shows it")
+  sset.profPanel = nil; PH.Refresh()
+
+  -- largest text, a short window and a recipe of ten materials: every line inside the panel, none over another
+  form:Init({ recipeID = 74 }); tickSeconds(0.2)
+  for _, case in ipairs({ { 0, 520 }, { 2, 520 }, { 2, 300 } }) do
+    Sk.ApplyTextSize(case[1]); pf:SetHeight(case[2]); PH.Refresh(); tickSeconds(0.3)
+    local where = string.format("side panel at text +%d, window %d high", case[1], case[2])
+    local inset = panel.inset
+    local L, B, W, H = inset:GetRect()
+    local n = 0
+    for i = 1, #panel.left do
+      for _, fs in ipairs({ panel.left[i], panel.right[i] }) do
+        if fs:IsShown() and (fs:GetText() or "") ~= "" then
+          n = n + 1
+          local l, b, w, h = fs:GetRect()
+          check(l >= L - 0.5 and l + w <= L + W + 0.5 and b >= B - 0.5 and b + h <= B + H + 0.5, where .. ": a line runs out of the panel")
+        end
+      end
+    end
+    check(n >= 4, where .. ": too few lines drawn")
+    for _, f in ipairs(Scan.findings(PG, { panel }, {}, false)) do
+      check(f[1] ~= "text-overlap", where .. ": text over text: " .. tostring(f.label))
+    end
+    if case[2] == 300 then check(visibleTexts():find("more", 1, true), where .. ": the cut materials are not counted") end
+  end
+  Sk.ApplyTextSize(0); pf:SetHeight(520); PH.Refresh(); tickSeconds(0.2)
+  checkNoErrors("side panel layout")
+
+  do -- level up planner (AHL-65): "Level up" opens the panel right of the side panel, "Shopping list" pushes the list
+    local stub = A.Crafting.Chains
+    A.Crafting.Chains = realChains -- the planner prices from the playground's Auctionator
+    C_TradeSkillUI.GetBaseProfessionInfo = function() return { professionName = "Alchemy", skillLevel = 50, maxSkillLevel = 75 } end
+    -- 5 Silverleaf a craft: more than the playground's bags hold, so the list has something to buy
+    db.recipes[9001] = { n = "Smoke Elixir", p = "Alchemy", o = 2453, q = 1, r = { { 2447, 2 }, { 765, 5 } },
+      d = { orange = { 1, 60 }, yellow = { 61, 70 }, grey = { 80, 80 } } }
+    db.recipes[9002] = { n = "Smoke Tonic", p = "Alchemy", o = 2449, q = 1, r = { { 785, 3 } }, d = { yellow = { 40, 90 } } }
+    form:Init({ recipeID = 7 }); tickSeconds(0.2)
+    click(visibleButton("Level up"), "level up button"); tickSeconds(0.3); checkNoErrors("level up open")
+    check(LP.IsShown(), "level up panel did not open")
+    local lf = rawget(_G, "AHLedgerLevelUpFrame")
+    check(lf and panel and math.abs(lf:GetLeft() - panel:GetRight() - 4) < 1, "the Level up panel is not right of the side panel")
+    local t = visibleTexts()
+    check(t:find("LEVEL UP", 1, true) and t:find("Alchemy 50 / 75", 1, true), "level up panel header missing")
+    check(t:find("Smoke Elixir", 1, true), "level up steps not drawn")
+    click(visibleButton("Shopping list"), "level up shopping list"); tickSeconds(0.3); checkNoErrors("level up shopping list")
+    local sl = PG.data.shoppingLists[A.LevelUp.LIST_NAME]
+    check(sl and #sl > 0, "Level up list not pushed: " .. tostring(lf.status:GetText()))
+    LP.SetTarget(52); tickSeconds(0.2); checkNoErrors("level up target")
+    check(visibleTexts():find("Alchemy 50 to 52", 1, true), "level up target not applied")
+    LP.SetTarget(40); tickSeconds(0.2); checkNoErrors("level up target reached")
+    check(visibleTexts():find("already at 50", 1, true), "target below the skill not reported")
+    Sk.ApplyTextSize(2); LP.Refresh(); tickSeconds(0.3)
+    for _, r in ipairs(lf.rows) do
+      if r:IsShown() then check(r.name:GetStringHeight() <= r:GetHeight() + 0.5, "a Level up row is shorter than its text at text +2") end
+    end
+    Sk.ApplyTextSize(0); LP.Refresh(); tickSeconds(0.2)
+    click(visibleButton("Level up"), "level up toggle"); tickSeconds(0.2)
+    check(not LP.IsShown(), "level up panel did not close")
+    A.Mode.Set(false); tickSeconds(0.1)
+    check(not visibleButton("Level up"), "Level up button should be hidden in Ledger mode")
+    A.Mode.Set(true); tickSeconds(0.1)
+    check(visibleButton("Level up"), "Level up button should come back with Goblinomics")
+    db.recipes[9001], db.recipes[9002] = nil, nil
+    A.Crafting.Chains = stub
+  end
+
+  form:Init({ recipeID = 999 }) -- unknown recipe: hides, no error
+  form:Init("garbage"); form.Init(form)
+  PH.Refresh()
+  checkNoErrors("profession helper garbage")
+  sset.profHelper = false; PH.Refresh(); PH.RetagAll()
+  check(not PP.IsShown() and rowsMatch("rows with the helper off") == 0, "the helper switch off leaves the panel or tags")
+  checkNoErrors("profession helper disabled")
+  sset.profHelper = nil
+  -- line toggles
+  local st = { everSold = true, sold7 = 5, rate = 0.5, lastSoldT = time() - 60, lastSoldUnit = 1000,
+    profit = 500, matCost = 100, market = 2000, listed = 3 }
+  local function texts(lines) local o = {} for _, l in ipairs(PH.Format(st, false, lines)) do o[#o + 1] = l[1] end return table.concat(o, "|") end
+  local L = PH.Lines({})
+  check(L.profit == false and L.sales and L.last and L.market and L.listed and L.tag, "profLines defaults")
+  check(not texts(L):find("Real profit"), "profit shown by default")
+  check(texts(L):find("Sold 7 days") and texts(L):find("Last sold") and texts(L):find("Market value") and texts(L):find("Listed"), "default lines missing")
+  L = PH.Lines({ profLines = { profit = true } })
+  check(texts(L):find("Real profit"), "profit not shown when enabled")
+  for _, key in ipairs({ "sales", "last", "market", "listed" }) do
+    check(#PH.Format(st, false, PH.Lines({ profLines = { [key] = false } })) == 3, "line toggle ignored: " .. key)
+  end
+  check(PH.Lines({ profLines = { sales = "x" } }).sales == true, "non-boolean profLines value used")
+  check(#PH.Format({}, false, PH.Lines(nil)) == 0, "format of empty stats not empty")
+  sset.profLines = { sales = false, last = false, market = false, listed = false, tag = false }
+  PH.Refresh()
+  checkNoErrors("profession helper all lines off")
+  sset.profLines = nil
+  pf:Hide(); ProfessionsFrame = nil; tickSeconds(0.1)
+  check(not PP.IsShown(), "the side panel stayed after the window closed")
+
+  -- classic window: TradeSkillSkill buttons over a scrolled list, recipes by link or name
+  local tf = CreateFrame("Frame", "TradeSkillFrame", UIParent)
+  tf:SetSize(384, 512); tf:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 40, -60)
+  TRADE_SKILLS_DISPLAYED = 8
+  local lines = { { "Elixirs", "header" }, { "Test Elixir", "optimal", "|cffffd000|Henchant:71|h[Test Elixir]|h|r" },
+    { "Test Tonic", "easy" }, { "Not Cached", "trivial" }, { "Test Draught", "medium" } }
+  local offset, selected = 0, 2
+  for i = 1, 8 do
+    local b = CreateFrame("Button", "TradeSkillSkill" .. i, tf)
+    b:SetSize(293, 16); b:SetPoint("TOPLEFT", tf, "TOPLEFT", 22, -96 - (i - 1) * 16)
+  end
+  TradeSkillListScrollFrame = CreateFrame("Frame", nil, tf)
+  FauxScrollFrame_GetOffset = function() return offset end
+  GetTradeSkillInfo = function(i) local l = lines[i]; if l then return l[1], l[2] end end
+  GetTradeSkillRecipeLink = function(i) return lines[i] and lines[i][3] end
+  GetTradeSkillSelectionIndex = function() return selected end
+  TradeSkillFrame_Update = function() for i = 1, 8 do _G["TradeSkillSkill" .. i]:SetShown(lines[offset + i] ~= nil) end end
+  TradeSkillFrame_SetSelection = function(i) selected = i end
+  PH.InstallAll()
+  tf:Hide(); tf:Show(); TradeSkillFrame_Update(); tickSeconds(0.2)
+  checkNoErrors("classic install")
+  local function tagOf(i) local fs = PH.TagOf(_G["TradeSkillSkill" .. i]); return fs and fs:IsShown() and fs:GetText() or nil end
+  check(tagOf(1) == nil, "classic: a header got a tag")
+  check(tagOf(2) == PH.TagText(71), "classic: the recipe link's spell did not give its tag")
+  check(tagOf(3) == PH.TagText(72), "classic: the recipe name did not give its tag")
+  check(tagOf(4) == nil and tagOf(6) == nil, "classic: an uncached or empty line got a tag")
+  offset = 1; TradeSkillFrame_Update(); tickSeconds(0.1)
+  check(tagOf(1) == PH.TagText(71) and tagOf(4) == PH.TagText(73), "classic: tags did not follow the scroll")
+  check(PP.IsShown() and math.abs(PP.Frame():GetLeft() - tf:GetRight()) < 1, "classic: the side panel is not docked on the window")
+  check(visibleTexts():find("Test Elixir", 1, true), "classic: the side panel does not show the selected recipe")
+  TradeSkillFrame_SetSelection(3); tickSeconds(0.1)
+  check(select(1, PH.Selected()) == 72 and visibleTexts():find("Test Tonic", 1, true), "classic: the side panel did not follow the selection")
+  checkNoErrors("classic rows")
+  tf:Hide(); tickSeconds(0.1)
+  check(not PP.IsShown(), "classic: the side panel stayed after the window closed")
+
+  -- the probe names what it found
+  local probe = table.concat(PH.Probe(), "\n")
+  check(probe:find("TradeSkillFrame_Update: function", 1, true) and probe:find("hooked:", 1, true), "the probe lacks its lines")
+
+  TradeSkillFrame = nil
+  for i = 1, 8 do _G["TradeSkillSkill" .. i] = nil end
+  for k, v in pairs(saved) do _G[k] = v end
+  for _, id in ipairs({ 7, 71, 72, 73, 74 }) do db.recipes[id] = nil end
+  C_TradeSkillUI, A.Crafting.Chains = realTS, realChains
+  ScrollUtil.AddInitializedFrameCallback = realAddInit
+  PH.Reset(); A.Data.Changed()
+  A.Mode.Set(pro)
+  if winShown then win:Show() end
+  checkNoErrors("profession helper cleanup")
 end
 
 -- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process.

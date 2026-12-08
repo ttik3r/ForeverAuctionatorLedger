@@ -50,6 +50,12 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - Commodity vs item split for the items on the snipe list: does `SendSearchQuery(MakeItemKey(id))` answer a commodity with `COMMODITY_SEARCH_RESULTS_UPDATED(itemID)` and an item with `ITEM_SEARCH_RESULTS_UPDATED(itemKey)`; do the result rows carry `unitPrice`, `quantity`, `auctionID`, `buyoutAmount`, `containsOwnerItem`.
   - Does an empty search still fire a results event (otherwise the click after the 8 s timeout moves on).
   - Purchase flow: `StartCommoditiesPurchase` -> `COMMODITY_PRICE_UPDATED(unitPrice, totalPrice)` -> `ConfirmCommoditiesPurchase` -> `COMMODITY_PURCHASE_SUCCEEDED` / `COMMODITY_PURCHASE_FAILED` / `COMMODITY_PRICE_UNAVAILABLE`; item buyout via `PlaceBid(auctionID, buyout)` and the event that follows (`BID_PLACED`?).
+- Profession window (AHL-125, `UI/ProfessionHelper.lua`; `/fal craft probe` prints the checks):
+  - Modern window: does `ProfessionsFrame.CraftingPage.RecipeList.ScrollBox` exist, and does `ScrollUtil.AddInitializedFrameCallback(scrollBox, fn, owner, true)` call `fn(owner, row, elementData)` for every row laid out, recycled rows included? Is the element data a tree node whose `GetData()` holds `recipeInfo.recipeID`, and headers `categoryInfo`?
+  - Does the profit tag (right end of the row) overlap long recipe names or the skill-up / favourite icons?
+  - `SchematicForm:Init` / `SetRecipeInfo` and `GetRecipeInfo`, and the `ProfessionsRecipeListMixin.Event.OnRecipeSelected` EventRegistry event: which fire on a selection?
+  - Classic window: do `TradeSkillFrame_Update`, `TradeSkillFrame_SetSelection`, `TradeSkillSkill1..TRADE_SKILLS_DISPLAYED`, `FauxScrollFrame_GetOffset(TradeSkillListScrollFrame)`, `GetTradeSkillInfo` and `GetTradeSkillRecipeLink` exist; does the link carry `enchant:` or `spell:` with the cached recipe id; how wide are the buttons?
+  - Does the side panel dock cleanly on the window's right edge at every UI scale, and does the window's own close hide it?
 
 ## Competitors on Forever
 | Addon | Overlap |
