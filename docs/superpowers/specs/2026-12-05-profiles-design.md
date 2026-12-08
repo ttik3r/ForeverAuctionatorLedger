@@ -67,7 +67,7 @@ Switching in place, rather than repointing `db.settings`, matters because code h
 - **Delete** is a dropdown of the inactive profiles, with a confirm popup.
 - **Run setup again** opens setup for the active profile. It is disabled until AHL-189 ships.
 
-**Slash:** `/ahl profile` lists the profiles and marks the active one. `/ahl profile <name>` switches to an existing profile, or prints the list when the name is unknown. `/ahl profile new <name>` creates a blank profile and switches to it. `/ahl setup` opens setup.
+**Slash:** `/fal profile` lists the profiles and marks the active one. `/fal profile <name>` switches to an existing profile, or prints the list when the name is unknown. `/fal profile new <name>` creates a blank profile and switches to it. `/fal setup` opens setup.
 
 ## Tests
 

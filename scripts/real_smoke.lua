@@ -253,7 +253,7 @@ win = A.UI.GetWindow()
 local view = win.view
 
 -- slash commands and a scan, as a player would do them
-for _, cmd in ipairs({ "/ahl", "/ahl stats", "/ahl market", "/ahl activity", "/ahl bags", "/ahl settings", "/ahl help" }) do
+for _, cmd in ipairs({ "/fal", "/fal stats", "/fal market", "/fal activity", "/fal bags", "/fal settings", "/fal help" }) do
   PG.slash(cmd); inspect("slash " .. cmd, true)
 end
 timed("scan (price database callbacks)", function() PG.data.fireScan(); tick(1) end)

@@ -10,7 +10,7 @@ local handlers = {}
 local frame
 
 -- Errors the dispatch and installer pcalls and the recorder loops caught (newest last, capped at 20):
--- {t, event, msg}, read by /ahl bug. A.LogError(where, err) adds one.
+-- {t, event, msg}, read by /fal bug. A.LogError(where, err) adds one.
 A.ErrorLog = {}
 local function recordError(event, err)
   local log = A.ErrorLog
@@ -73,7 +73,7 @@ function A.Print(...)
   print("|cff66ccffAHLedger:|r", ...)
 end
 
--- Chat output only while settings.debug is on (Settings > Chat & alerts, or /ahl debug on).
+-- Chat output only while settings.debug is on (Settings > Chat & alerts, or /fal debug on).
 function A.Debug(...)
   if A.DB and A.DB.ready and A.DB.Get().settings.debug then A.Print(...) end
 end
