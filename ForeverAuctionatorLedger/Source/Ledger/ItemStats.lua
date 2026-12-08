@@ -322,7 +322,7 @@ function IS.Hint(db, item, now)
     local hint = IS.PostHint(recs.sales, recs.failures, posts)
     if not hint then return false end
     local c = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = ah })
-    hint.chance, hint.horizon, hint.confidence, hint.badge = c.chance, c.horizon, c.confidence, A.SellChance.Badge(c.confidence)
+    hint.chance, hint.horizon, hint.confidence, hint.badge = c.chance, c.horizon, c.confidence, A.SellChance.Badge(c.confidence, c.scanOnly)
     hint.sold, hint.listedHours = c.sold, c.hours
     return hint
   end) or nil

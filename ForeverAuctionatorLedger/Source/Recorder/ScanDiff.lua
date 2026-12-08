@@ -1,14 +1,17 @@
 -- Sell speed from Auctionator's scans (AHL-222). Listen only: the addon never asks the AH for a scan or a search.
 -- After each Auctionator full or incremental scan, H.RegisterForScanComplete hands over the scan's rows (per item
--- key: units listed and the lowest unit price; no single listings, no time left). They are read SD.BATCH per frame
+-- key: units listed and the lowest unit price; no single listings, no time left). They are read within FRAME_MS of
+-- profiler time (at most BATCH rows) per frame
 -- and, for tracked items only (SD.Tracked: the price recorder's keys, i.e. traded items and the watchlist, plus
 -- the outputs of known recipes), one entry { t, units, lowest price, own } is added to a ring of the last SD.RING
 -- scans in AHLEDGER_DB.scanDiff[house][itemID]. house (SD.House): "<ruleset>-<faction>" at a faction AH,
 -- "<ruleset>-Blackwater" at the neutral AH, so the two never mix. Gear variants of an id add up. own = units we
 -- bought or cancelled since the previous entry (Purchases and cancels from the records). A tracked item missing
 -- from a scan gets { t, 0 } once (sold out or ran out), but only when the scan is whole (SD.WholeScan: its row count
--- is at least FULL_SHARE of the median of the house's last ROWS_KEEP scans of that kind; never with no history), so a
--- cut-short scan can't fake a sell-out. A scan under MIN_GAP after the last entry is not stored.
+-- is at least FULL_SHARE of the median of the house's last ROWS_KEEP whole scans of that kind; never with no
+-- history), so a cut-short scan can't fake a sell-out. A scan under MIN_GAP after the last entry is not stored.
+-- Size: a house keeps the MAX_ITEMS most recently written rings (longer rings win a tie), RING entries each, about
+-- 80 B an entry saved: under 1 MB a house.
 --
 -- Signal (SD.Pair; inferred, the scans hold no sales): between two entries MIN_GAP..MAX_GAP apart with units listed
 -- before, the drop d = before - after - own counts as cleared units ("floor cleared") when the lowest price rose
@@ -18,27 +21,34 @@
 -- Speed (SD.Speed, SD.Build): share = sum of cleared / before over the pairs, hours = their summed gaps; turnover =
 -- share / hours, the part of the listed units that clears per hour. It is shrunk toward the median turnover of the
 -- item's class (StatsMore.ClassOf; every item when the class has under CLASS_MIN with enough scans) by PRIOR_HOURS
--- hours of that median. Rating, against the class: shrunk / median >= FAST is Fast, >= STEADY_R Steady, >= RARE_R
--- Slow, else Rare; an item that never cleared is Rare. Under MIN_PAIRS pairs or MIN_HOURS watched: "Not enough
--- scans" and no prior. Confidence: low under MED_PAIRS pairs, high from HIGH_PAIRS, else medium.
--- SellChance uses the shrunk turnover x 24 (per unit-day) as the item's prior in place of lambda0 (SD.Get).
+-- hours of that median (never under MIN_TURNOVER, so in a class that hardly ever clears one clearing isn't Fast).
+-- Rating, against the class: shrunk / median >= FAST is Fast, >= STEADY_R Steady, >= RARE_R Slow, else Rare; an
+-- item that never cleared is Rare. Under MIN_PAIRS pairs or MIN_HOURS watched: "Not enough scans" and no prior.
+-- Confidence: low under MED_PAIRS pairs, high from HIGH_PAIRS, else medium. A ring with no entry in FRESH_DAYS is
+-- ignored (no rating, no prior) until a new scan.
+-- SellChance uses the shrunk turnover x 24 (per unit-day) as the item's prior in place of lambda0 (SD.Speeds, once
+-- per SellChance.Build).
 local A = AHLedger
 local H = A.History
 local U = A.Util
 local SD = {}
 A.ScanDiff = SD
 
-SD.BATCH = 2000
-SD.RING = 48
+SD.BATCH = 5000 -- most rows a frame
+SD.FRAME_MS = 6 -- profiler ms per frame a pass may take
+SD.RING = 24
+SD.MAX_ITEMS = 500
 SD.MIN_GAP = 5 * 60
 SD.MAX_GAP = 12 * 3600
 SD.STEADY = 0.02
 SD.DROP_SHARE = 0.1
 SD.MIN_PAIRS, SD.MIN_HOURS = 4, 3
-SD.MED_PAIRS, SD.HIGH_PAIRS = 8, 24
+SD.MED_PAIRS, SD.HIGH_PAIRS = 8, 16
 SD.PRIOR_HOURS = 6
 SD.CLASS_MIN = 3
 SD.FAST, SD.STEADY_R, SD.RARE_R = 1.5, 0.67, 0.25
+SD.MIN_TURNOVER = 0.005 -- floor of a class median: half a percent of the listed units an hour
+SD.FRESH_DAYS = 7
 SD.KEEP_DAYS = 60 -- a ring with no entry for this long is dropped at login
 SD.NOT_ENOUGH = "Not enough scans"
 SD.ROWS_KEEP, SD.FULL_SHARE = 5, 0.8
@@ -91,8 +101,9 @@ function SD.OwnUnits(db, sinceT)
   return out
 end
 
--- Whether a scan of n rows is whole, against the row counts of this house's last scans of the same family, which
--- it then joins (AHLEDGER_DB.scanRows[house][family]). No history: not whole.
+-- Whether a scan of n rows is whole, against the row counts of this house's last whole scans of the same family
+-- (AHLEDGER_DB.scanRows[house][family]). Only a whole scan (or the first) joins them, so short scans in a row can't
+-- drag the median down. No history: not whole.
 function SD.WholeScan(db, house, family, n)
   db.scanRows = type(db.scanRows) == "table" and db.scanRows or {}
   local byFamily = db.scanRows[house]
@@ -108,14 +119,28 @@ function SD.WholeScan(db, house, family, n)
     local med = m % 2 == 1 and s[(m + 1) / 2] or (s[m / 2] + s[m / 2 + 1]) / 2
     whole = n >= SD.FULL_SHARE * med
   end
-  hist[#hist + 1] = n
+  if whole or #hist == 0 then hist[#hist + 1] = n end
   while #hist > SD.ROWS_KEEP do table.remove(hist, 1) end
   return whole
 end
 
+-- Keeps the MAX_ITEMS rings of a house written last; a tie (same scan) keeps the longer ring, so a full house stays
+-- stable instead of swapping items every scan.
+local function cap(rings)
+  local l = {}
+  for id, r in pairs(rings) do l[#l + 1] = { id, r[#r] and r[#r][1] or 0, #r } end
+  if #l <= SD.MAX_ITEMS then return end
+  table.sort(l, function(a, b)
+    if a[2] ~= b[2] then return a[2] > b[2] end
+    if a[3] ~= b[3] then return a[3] > b[3] end
+    return a[1] < b[1]
+  end)
+  for i = SD.MAX_ITEMS + 1, #l do rings[l[i][1]] = nil end
+end
+
 -- Adds this scan's entries to the rings of `house`. agg: { [itemID] = { q, p } } (units, lowest price) of the
 -- tracked items in the scan; tracked: SD.Tracked; own: SD.OwnUnits; whole: SD.WholeScan (missing items get 0 units
--- only then). Returns entries added.
+-- only then). Then caps the house (cap). Returns entries added.
 function SD.Commit(db, house, agg, tracked, now, own, whole)
   db.scanDiff = type(db.scanDiff) == "table" and db.scanDiff or {}
   local rings = db.scanDiff[house]
@@ -141,7 +166,7 @@ function SD.Commit(db, house, agg, tracked, now, own, whole)
       added = added + 1
     end
   end
-  if added > 0 then SD.version = SD.version + 1 end
+  if added > 0 then cap(rings); SD.version = SD.version + 1 end
   return added
 end
 
@@ -181,10 +206,9 @@ local function median(t)
   return n % 2 == 1 and t[(n + 1) / 2] or (t[n / 2] + t[n / 2 + 1]) / 2
 end
 
--- Rating of a turnover against its class median (see the header).
+-- Rating of a ring's speed against its class median (see the header; med >= MIN_TURNOVER).
 function SD.Rate(s, med)
   if s.cleared == 0 then return "Rare" end
-  if med <= 0 then return "Fast" end
   local r = s.shrunk / med
   if r >= SD.FAST then return "Fast" end
   if r >= SD.STEADY_R then return "Steady" end
@@ -198,25 +222,32 @@ function SD.Confidence(pairs)
   return "medium"
 end
 
--- Speeds of every item with a ring in `house`: { [itemID] = SD.Speed plus rating, confidence (nil when not
--- enough), shrunk, median (of its group), prior (shrunk x 24, per unit-day; nil when not enough) }. Cached per
--- house until the next stored scan.
+-- Speeds of every item with a fresh ring in `house` (last entry within FRESH_DAYS of now): { [itemID] = SD.Speed
+-- plus rating, confidence (nil when not enough), shrunk, median (of its group), prior (shrunk x 24, per unit-day;
+-- nil when not enough) }. Cached per house until the next stored scan or the next hour.
 local cache = {}
-function SD.Build(db, house)
+function SD.Build(db, house, now)
+  now = now or time()
+  local hour = math.floor(now / 3600)
   local c = cache[house]
-  if c and c.db == db and c.ver == SD.version then return c.v end
+  if c and c.db == db and c.ver == SD.version and c.hour == hour then return c.v end
   local out, byClass, all = {}, {}, {}
   local SM = A.StatsMore
+  local cut = now - SD.FRESH_DAYS * 86400
   for id, ring in pairs(type(db.scanDiff) == "table" and db.scanDiff[house] or {}) do
-    local s = SD.Speed(ring)
-    out[id] = s
-    if s.enough then
-      s.class = SM and SM.ClassOf(id) or false
-      all[#all + 1] = s.turnover
-      if s.class then
-        local l = byClass[s.class]
-        if not l then l = {}; byClass[s.class] = l end
-        l[#l + 1] = s.turnover
+    local last = ring[#ring]
+    if last and last[1] >= cut then
+      local s = SD.Speed(ring)
+      out[id] = s
+      if s.enough then
+        local classID = SM and SM.ClassOf(id)
+        s.class = classID or false
+        all[#all + 1] = s.turnover
+        if classID then
+          local l = byClass[classID]
+          if not l then l = {}; byClass[classID] = l end
+          l[#l + 1] = s.turnover
+        end
       end
     end
   end
@@ -227,7 +258,7 @@ function SD.Build(db, house)
   local allMed = median(all)
   for _, s in pairs(out) do
     if s.enough then
-      local med = (s.class and meds[s.class]) or allMed
+      local med = math.max((s.class and meds[s.class]) or allMed or 0, SD.MIN_TURNOVER)
       s.median = med
       s.shrunk = (s.share + SD.PRIOR_HOURS * med) / (s.hours + SD.PRIOR_HOURS)
       s.rating, s.confidence, s.prior = SD.Rate(s, med), SD.Confidence(s.pairs), s.shrunk * 24
@@ -235,18 +266,25 @@ function SD.Build(db, house)
       s.rating = SD.NOT_ENOUGH
     end
   end
-  cache[house] = { db = db, ver = SD.version, v = out }
+  cache[house] = { db = db, ver = SD.version, hour = hour, v = out }
   return out
 end
 
--- The scan speed of an item at an AH (SD.Build entry), nil without any stored scan or while the module is off.
--- opts: { db, ah (see SD.House) }.
+-- The speeds at an AH (SD.Build), nil while the module is off or nothing is stored. ah: see SD.House. Resolve once
+-- per pass (SellChance.Build does) and index by item id.
+function SD.Speeds(db, ah, now)
+  if not A.Modules.On("scanspeed") then return nil end
+  db = db or (A.DB.ready and A.DB.Get())
+  if type(db) ~= "table" or type(db.scanDiff) ~= "table" or next(db.scanDiff) == nil then return nil end
+  return SD.Build(db, SD.House(ah), now)
+end
+
+-- The scan speed of one item at an AH (an SD.Build entry), nil without a fresh stored scan or while the module is
+-- off. opts: { db, ah (see SD.House), now }.
 function SD.Get(itemID, opts)
-  if not itemID or not A.Modules.On("scanspeed") then return nil end
   opts = opts or {}
-  local db = opts.db or (A.DB.ready and A.DB.Get())
-  if type(db) ~= "table" or type(db.scanDiff) ~= "table" then return nil end
-  return SD.Build(db, SD.House(opts.ah))[itemID]
+  local sp = itemID and SD.Speeds(opts.db, opts.ah, opts.now)
+  return sp and sp[itemID] or nil
 end
 
 -- "Fast (inferred, low confidence)", short: "Fast (inferred, low)"; "Not enough scans" (s: SD.Get).
@@ -283,8 +321,11 @@ function SD.Run(scan)
   local agg, i, n = {}, 1, scan.n
   local function step()
     if H.ScanRows(scan) ~= n then return finish(st) end
+    local clock = C_Timer and debugprofilestop
+    local stop = clock and clock() + SD.FRAME_MS
     local last = math.min(i + SD.BATCH - 1, n)
-    for j = i, last do
+    local j = i
+    while j <= last do
       local id, q, p = H.ScanRow(scan, j)
       if id and tracked[id] then
         local a = agg[id]
@@ -292,8 +333,10 @@ function SD.Run(scan)
         a.q = a.q + q
         if p and (not a.p or p < a.p) then a.p = p end
       end
+      j = j + 1
+      if stop and clock() >= stop then break end
     end
-    i = last + 1
+    i = j
     if i <= n then return SD.after(step) end
     local ok, err = pcall(function()
       local whole = SD.WholeScan(db, house, scan.family or "incremental", n)
