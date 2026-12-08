@@ -18,3 +18,6 @@ dist/
 
 # other add-ons linked from a WoW install for the playground: third-party code, never commit
 /playground/addons
+
+# README brand generator: downloaded fonts and opentype.js (tools/readme/brand.ts)
+/tools/readme/.cache/
