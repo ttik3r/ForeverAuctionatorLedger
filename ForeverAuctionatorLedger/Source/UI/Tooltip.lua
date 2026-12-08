@@ -28,6 +28,7 @@ T.LINES = {
   { key = "flips", label = "Flips: count, average ROI and hold time (Goblinomics)", def = "shift" },
   { key = "postHint", label = "Post price hint (90 days)", def = "shift" },
   { key = "owned", label = "Owned by your characters", def = "shift" },
+  { key = "bagSlot", label = "Bags: slots, price a slot, cheapest bag a slot", def = "shift" },
   { key = "verdict", label = "Sell verdict: AH, vendor or disenchant (after cut and deposit risk)", def = "always" },
   { key = "convert", label = "Convert first: worth more as another item (a recipe made of just this)", def = "shift" },
 }
@@ -302,6 +303,26 @@ end
 
 function builders.owned(S) return T.OwnedText(S.owned, S.ownedChars) end
 
+-- "16 slots · 15s a slot · Cheapest now: Netherweave Bag 12s a slot"; b = BagSlots.ForItem result (nil: not a bag).
+-- No price: no price a slot; no finished pass yet (or no bag to compare): no cheapest part.
+function T.BagSlotText(b)
+  if not (b and b.slots) then return nil end
+  local sep = C_GREY .. " · " .. C_END
+  local parts = { string.format(b.slots == 1 and "%d slot" or "%d slots", b.slots) }
+  if b.perSlot then parts[#parts + 1] = money(b.perSlot) .. " a slot" end
+  local best = b.best
+  if best then
+    if best.itemID == b.itemID then parts[#parts + 1] = C_UP .. "The cheapest now" .. C_END
+    else
+      local name = A.Market.NameOf(best.itemID) or ("item " .. best.itemID)
+      parts[#parts + 1] = string.format("%sCheapest now:%s %s %s a slot", C_GREY, C_END, name, money(best.perSlot))
+    end
+  end
+  return table.concat(parts, sep)
+end
+
+function builders.bagSlot(S) return T.BagSlotText(S.bagSlot) end
+
 -- "AH beats disenchant 4g 40s by 12g 61s": the verdict's runner-up and the margin. v = Verdict.Compute result;
 -- nil without a runner-up (nothing to compare).
 local WAY_NAME = { ah = "AH", vendor = "vendor", de = "disenchant" }
@@ -378,6 +399,7 @@ function T.Gather(item, dbKey, cfg, now)
   if cfg.lines.owned ~= "off" and item.itemID then
     extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now)
   end
+  if cfg.lines.bagSlot ~= "off" and item.itemID then extra.bagSlot = A.BagSlots.ForItem(item.itemID, item.slots) end
   if cfg.lines.flips ~= "off" and A.Flips and isPro() then extra.flips = A.Flips.ItemROI(item.itemID, item.name) end
   if cfg.lines.market ~= "off" then
     local key = dbKey or (item.itemID and tostring(item.itemID))
@@ -513,6 +535,7 @@ local function process(tooltip, data)
   if not done[tooltip] then
     local dbKey = A.History and A.History.DBKeyForItem(item.link or item.itemID)
     item.flags = A.SellAdvisor.TooltipFlags(data)
+    if cfg.lines.bagSlot ~= "off" then item.slots = A.BagSlots.Seen(A.DB.Get(), item.itemID, data) end
     local S, Mk = T.Gather(item, dbKey, cfg, now)
     if T.AddBlock(tooltip, S, Mk, cfg, shift, now) then
       done[tooltip] = true
@@ -576,9 +599,8 @@ end
 
 -- Holding or releasing Shift rebuilds the shown item tooltip. RefreshData only:
 -- RebuildFromTooltipInfo threw errors on Forever.
-local function onModifier(_, key)
+local function refreshShown()
   if not A.DB.ready or not GameTooltip or not GameTooltip.IsShown or not GameTooltip:IsShown() then return end
-  if key and key ~= "LSHIFT" and key ~= "RSHIFT" then return end
   if not A.Modules.On("tooltip") then return end
   local isItem = false
   pcall(function() isItem = GameTooltip.GetItem and GameTooltip:GetItem() ~= nil end)
@@ -586,5 +608,11 @@ local function onModifier(_, key)
   pcall(GameTooltip.RefreshData, GameTooltip)
 end
 
+local function onModifier(_, key)
+  if key and key ~= "LSHIFT" and key ~= "RSHIFT" then return end
+  refreshShown()
+end
+
 A.Events.Register("MODIFIER_STATE_CHANGED", onModifier)
+A.BagSlots.Subscribe(refreshShown) -- a finished pass of the cheapest bag shows on the tooltip still open
 A.OnReady(T.Install)

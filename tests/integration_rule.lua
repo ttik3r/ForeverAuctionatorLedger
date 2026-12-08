@@ -84,7 +84,7 @@ return function(A, eq, fresh, NOW)
   eq(table.concat(bad, "; "), "", "rule: Auctionator named outside Source/Integration")
 
   -- ## each wrapper with the internal stubbed away: nothing throws, the fallback answers
-  local saved = { Auctionator = Auctionator, tabs = AuctionatorTabs_Selling, bag = AuctionatorBagCacheFrame,
+  local saved = { Auctionator = Auctionator, tabs = AuctionatorTabs_Selling, canc = AuctionatorTabs_Cancelling, bag = AuctionatorBagCacheFrame,
     posts = AUCTIONATOR_POSTING_HISTORY, hook = hooksecurefunc, gii = GetItemInfo, ci = C_Item, ah = AuctionHouseFrame }
   local function boom() error("poisoned") end
   local variants = {
@@ -94,7 +94,7 @@ return function(A, eq, fresh, NOW)
   }
   for vname, make in pairs(variants) do
     Auctionator = make()
-    AuctionatorTabs_Selling, AuctionatorBagCacheFrame, AUCTIONATOR_POSTING_HISTORY = nil, nil, nil
+    AuctionatorTabs_Selling, AuctionatorTabs_Cancelling, AuctionatorBagCacheFrame, AUCTIONATOR_POSTING_HISTORY = nil, nil, nil, nil
     hooksecurefunc, GetItemInfo, C_Item, AuctionHouseFrame = function() error("no hook expected") end, nil, nil, nil
     local function tag(s) return "wrapper " .. vname .. ": " .. s end
     local link = "|cff1eff00|Hitem:55::::::::|h[Thing]|h|r"
@@ -126,6 +126,9 @@ return function(A, eq, fresh, NOW)
     eq(H.CanAlterShoppingList(), false, tag("CanAlterShoppingList"))
     eq(H.CanRemoveShoppingListItem(), false, tag("CanRemoveShoppingListItem"))
     eq(H.CanSell(), false, tag("CanSell"))
+    eq(H.CanCancelTab(), false, tag("CanCancelTab"))
+    local cok, cwhy = H.OpenCancelling()
+    eq(cok == nil and type(cwhy) == "string", true, tag("OpenCancelling reports a reason"))
     eq(H.InBags(55), false, tag("InBags"))
     local n, why = H.CreateShoppingList("L", { spec })
     eq(n == nil and type(why) == "string", true, tag("CreateShoppingList reports a reason"))
@@ -145,6 +148,7 @@ return function(A, eq, fresh, NOW)
     eq(ok == false and type(msg) == "string", true, tag("posting import unavailable"))
   end
   Auctionator, AuctionatorTabs_Selling, AuctionatorBagCacheFrame = saved.Auctionator, saved.tabs, saved.bag
+  AuctionatorTabs_Cancelling = saved.canc
   AUCTIONATOR_POSTING_HISTORY, hooksecurefunc, GetItemInfo, C_Item, AuctionHouseFrame = saved.posts, saved.hook, saved.gii, saved.ci, saved.ah
 
   -- ## the wrappers moved here answer from the internals when they are there
