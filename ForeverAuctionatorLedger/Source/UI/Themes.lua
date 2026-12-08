@@ -132,8 +132,8 @@ T.terminal = {
 
 -- EllesmereUI: the EllesmereUI suite's look (neutral dark greys, 1 px grey lines, one accent colour) on Terminal's flat
 -- chrome and layout (the same tables, so Terminal's layout checks cover it). The accent and the panel tone come from
--- EllesmereUI while it is loaded (UI/Ellesmere.lua calls T.TintEllesmere); T.TintEllesmere fills those tokens with
--- EllesmereUI's defaults below.
+-- EllesmereUI while it is loaded (Integration/Ellesmere.lua calls T.TintEllesmere); otherwise T.TintEllesmere fills those
+-- tokens with EllesmereUI's defaults below.
 local function grey(v, a) return { v, v, v, a or 1 } end
 T.ellesmere = {
   name = "ellesmere", label = "EllesmereUI",
@@ -159,8 +159,13 @@ T.ellesmere = {
 local ACCENT_TOKENS = { gold = 1, label = 1, line = 1, accent = 1, ring = 1, area = 0.10, btnSelBg = 0.22 }
 local PANEL_TOKENS = { panel = 1, dialog = 1, btnBg = 1.375, side = 0.75, navBg = 0.75, bg = 0.5, field = 0.375 }
 
--- Colour the EllesmereUI skin from an accent colour and a panel tone (r, g, b each). Skin.SetTheme applies it.
+local EUI_ACCENT, EUI_PANEL = { 0.047, 0.824, 0.616 }, { 0.08, 0.08, 0.08 } -- EllesmereUI's defaults
+
+-- Colour the EllesmereUI skin from an accent colour and a panel tone (r, g, b each; missing = EllesmereUI's default).
+-- Skin.SetTheme applies it.
 function T.TintEllesmere(ar, ag, ab, pr, pg, pb)
+  if not ar then ar, ag, ab = EUI_ACCENT[1], EUI_ACCENT[2], EUI_ACCENT[3] end
+  if not pr then pr, pg, pb = EUI_PANEL[1], EUI_PANEL[2], EUI_PANEL[3] end
   local th = T.ellesmere
   local c = th.c
   for k, a in pairs(ACCENT_TOKENS) do c[k] = { ar, ag, ab, a } end
@@ -168,7 +173,7 @@ function T.TintEllesmere(ar, ag, ab, pr, pg, pb)
   th.plaque.fill = { c.panel, c.bg }
   th.plaque.text = c.gold
 end
-T.TintEllesmere(0.047, 0.824, 0.616, 0.08, 0.08, 0.08) -- EllesmereUI's default accent and panel tone
+T.TintEllesmere()
 
 -- Theme by name; unknown or missing names give the default.
 function T.Get(name) return T[name] and T[name].c and T[name] or T.stone end

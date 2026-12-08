@@ -2077,7 +2077,11 @@ do -- skins: theme lookup and the settings.skin migration
   eq(ec.panel[3] == 0.12 and ec.dialog[3] == 0.12 and ec.bg[3] == 0.06 and T.ellesmere.plaque.text == ec.gold, true,
     "EllesmereUI skin: panel tokens follow the tint")
   T.TintEllesmere(1, 1, 1, 0.9, 0.9, 0.9); eq(T.ellesmere.c.btnBg[1], 1, "EllesmereUI skin: shades of a light panel tone stay a colour")
-  T.TintEllesmere(0.047, 0.824, 0.616, 0.08, 0.08, 0.08)
+  T.TintEllesmere(); eq(T.ellesmere.c.gold[2] == 0.824 and T.ellesmere.c.panel[1] == 0.08, true, "EllesmereUI skin: no colours = its defaults")
+  local E = A.Ellesmere -- EllesmereUI absent: nothing attached
+  eq(E.Loaded(), false, "EllesmereUI absent: not loaded"); eq(E.FontPath(), nil, "EllesmereUI absent: the game font")
+  eq(E.SkinName("ellesmere"), "stone", "EllesmereUI absent: a saved EllesmereUI skin draws as the default")
+  eq(E.SkinName("terminal"), "terminal", "EllesmereUI absent: other skins draw as saved"); eq(E.SkinName(nil), nil, "no saved skin")
   fresh(); eq(AHLEDGER_DB.settings.skin, "stone", "fresh DB defaults to stone")
 end
 

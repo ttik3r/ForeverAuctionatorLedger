@@ -42,6 +42,7 @@ Source/Ledger/Indicators.lua
 Source/Ledger/Destroy.lua
 Source/Integration/AuctionatorHistory.lua
 Source/Integration/Mastercraft.lua
+Source/Integration/Ellesmere.lua
 Source/Ledger/Rate.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/Verdict.lua
@@ -104,7 +105,6 @@ Source/UI/Templates.xml
 Source/UI/Common.lua
 Source/UI/Themes.lua
 Source/UI/Skin.lua
-Source/UI/Ellesmere.lua
 Source/UI/BugReport.lua
 Source/UI/Lists.lua
 Source/UI/Chart.lua
