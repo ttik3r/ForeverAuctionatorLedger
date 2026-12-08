@@ -7,6 +7,6 @@ section: players
   gold came from panel shows in, out and net per source, the total and how
   much of the change in gold on hand nothing recorded. It replaces Since last
   login, the top winners and losers and the profession cooldowns (still in
-  /ahl cd); the profit waterfall line is gone too, Stats > Money keeps the
+  /fal cd); the profit waterfall line is gone too, Stats > Money keeps the
   breakdown. Both modes show the same page; Goblinomics adds the From your
-  tools card. The gold goal (Settings and /ahl goal) is removed.
+  tools card. The gold goal (Settings and /fal goal) is removed.
