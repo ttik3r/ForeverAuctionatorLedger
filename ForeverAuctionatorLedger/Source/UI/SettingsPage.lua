@@ -324,8 +324,10 @@ function Body:textField(text, get, set)
 end
 
 -- Row of equal chips across the control column; one is selected. options = { {key=, label=}, ... }.
-function Body:segments(text, options, get, set)
+-- shown (optional): fn() -> false hides the row (no height, no search hit) until a refresh finds it true.
+function Body:segments(text, options, get, set, shown)
   local lbl = text and label(self, text)
+  if lbl and shown then self.page.index[#self.page.index].shown = shown end
   local n, gap = #options, 4
   local x0, w = 0, CONTENT_W
   if text then x0, w = LABEL_W, CONTROL_W end
@@ -342,6 +344,10 @@ function Body:segments(text, options, get, set)
     for _, o in ipairs(options) do btns[o.key]:SetSelected(o.key == cur) end
   end)
   self:row(function(y)
+    local on = not shown or shown()
+    if lbl then lbl:SetShown(on) end
+    for _, b in ipairs(btns) do b:SetShown(on) end
+    if not on then return 0 end
     local rh = S.RowH(24)
     if lbl then lbl:ClearAllPoints(); lbl:SetPoint("TOPLEFT", self.f, "TOPLEFT", 2, y - 5) end
     for i, b in ipairs(btns) do
@@ -765,12 +771,24 @@ local function buildSections(add, page)
 
   -- Look ------------------------------------------------------------------------
   add("look", function(b)
-    local skins = {}
-    for _, k in ipairs(A.DB.SKIN_KEYS) do skins[#skins + 1] = { value = k, text = UI.Themes[k].label } end
+    -- the EllesmereUI skin is offered while EllesmereUI is loaded (a saved one stays listed: the dropdown adds it)
+    local function skins()
+      local out = {}
+      for _, k in ipairs(A.DB.SKIN_KEYS) do
+        if k ~= "ellesmere" or UI.Ellesmere.Loaded() then out[#out + 1] = { value = k, text = UI.Themes[k].label } end
+      end
+      return out
+    end
     b:key("skin"):dropdown("Skin", skins, function() return st().skin or A.DB.DEFAULT_SKIN end, function(v)
       st().skin = v
       if S.theme.name ~= v then S.SetTheme(v) end
-    end)
+    end, function(v) return UI.Themes.Get(v).label end)
+    b:key("font"):segments("Font", SE.FONTS, function() return SE.Font(st()) end, function(key)
+      SE.SetFont(st(), key)
+      S.ApplyTextSize(SE.TextOffset(st()))
+      UI.RefreshSettings()
+      A.Data.Changed()
+    end, UI.Ellesmere.Loaded)
     local scales = {}
     for _, c in ipairs(SE.SCALES) do scales[#scales + 1] = { value = c, text = string.format("%d%%", math.floor(c * 100 + 0.5)) } end
     b:key("scale"):dropdown("Scale", scales, function() return SE.Scale(st()) end, function(v)

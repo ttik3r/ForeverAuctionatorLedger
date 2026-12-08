@@ -227,16 +227,18 @@ function S.OnTextSize(fn) textCallbacks[#textCallbacks + 1] = fn end
 -- fn() runs after a theme change and after a text size change: for layouts sized from S.Metric / S.RowH.
 function S.OnRelayout(fn) S.OnSkin(fn); S.OnTextSize(fn) end
 
--- Every addon font = its Blizzard base plus `offset` points (live: font objects update their users).
+-- Every addon font = its Blizzard base plus `offset` points, in the base's own font file or, while Settings > Look > Font
+-- picks EllesmereUI's (UI/Ellesmere.lua), in that one (live: font objects update their users).
 function S.ApplyTextSize(offset)
   offset = offset or 0
   S.textOffset = offset
+  local face = UI.Ellesmere.FontPath()
   for _, spec in ipairs(FONT_SPECS) do
     local obj, base = S.Fonts[spec.key], _G[spec.base]
     obj:CopyFontObject(base)
-    if offset ~= 0 and base.GetFont then
+    if (offset ~= 0 or face) and base.GetFont then
       local path, size, flags = base:GetFont()
-      if path and size then obj:SetFont(path, math.max(8, size + offset), flags or "") end
+      if path and size then obj:SetFont(face or path, math.max(8, size + offset), flags or "") end
     end
   end
   for _, fn in ipairs(textCallbacks) do pcall(fn) end

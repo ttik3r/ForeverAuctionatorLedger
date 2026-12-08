@@ -13,6 +13,10 @@ local failures = {}
 local function fail(msg) failures[#failures + 1] = msg; say("FAIL: " .. msg) end
 local function check(cond, msg) if not cond then fail(msg) end end
 
+-- EllesmereUI's RegisterSkin, holding the callback: the EllesmereUI block hands the facade over later, as EllesmereUI
+-- does when its player turns third-party skinning on mid-session
+local euiSkin = {}
+EllesmereUI = { RegisterSkin = function(name, fn) euiSkin.name, euiSkin.fn = name, fn end }
 PG.boot({ seed = 1 })
 local A = AHLedger
 check(A and A.UI and A.UI.GetWindow, "addon namespace/UI not loaded")
@@ -4784,6 +4788,66 @@ do
   check(p1.bg and p2.bg, "side/main panels not built")
   S.Apply("stone")
   check(S.C.side[1] == S.C.panel[1] and S.C.accent[1] == S.C.blue[1], "stone: optional tokens should fall back")
+end
+
+-- EllesmereUI (AHL-233): before it hands over its facade the Look section has no Font row and no EllesmereUI skin; then
+-- the addon fonts take its UI font at the same size, the row and the skin appear, and the skin follows its looks live.
+do
+  local S, E, st = A.UI.Skin, A.UI.Ellesmere, A.DB.Get().settings
+  local sp = view.pages.settings
+  local STOCK, EUI_FONT = "Fonts\\FRIZQT__.TTF", "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.ttf"
+  local function font() return S.Fonts.base:GetFont() end
+  local _, size0 = font()
+  local function fontHit()
+    for _, rec in ipairs((A.Settings.Search(sp.index, "font"))) do if rec.text == "Font" then return true end end
+  end
+  win:Show()
+  A.UI.OpenSettings("look"); tickSeconds(0.3)
+  check(euiSkin.name == A.name and euiSkin.fn ~= nil, "EllesmereUI: the addon did not register its skin at login")
+  check(not E.Loaded() and font() == STOCK, "EllesmereUI: the addon fonts left the game font without EllesmereUI")
+  local gameBtn = sp.keys.font and sp.keys.font.control
+  check(gameBtn and not gameBtn:IsShown(), "EllesmereUI: the Font row shows without EllesmereUI")
+  local entries = openMenu(sp.keys.skin.control, "skin menu without EllesmereUI")
+  check(menuEntry(entries, "Terminal") and not menuEntry(entries, "EllesmereUI"), "EllesmereUI: its skin is offered without it")
+  PG.menu:Hide()
+  check(not fontHit(), "EllesmereUI: settings search finds the hidden Font row")
+
+  local accent, looks = { 0.9, 0.3, 0.6 }, {}
+  euiSkin.fn({
+    GetFont = function() return EUI_FONT, "" end,
+    GetAccentColor = function() return accent[1], accent[2], accent[3] end,
+    GetPanelColor = function() return 0.1, 0.1, 0.12, 0.92 end,
+    OnLooksChanged = function(fn) looks[#looks + 1] = fn end,
+  })
+  tickSeconds(0.3); checkNoErrors("EllesmereUI attach")
+  local path, size = font()
+  check(E.Loaded() and path == EUI_FONT and size == size0, "EllesmereUI: the addon fonts did not take its UI font at the same size")
+  check(gameBtn and gameBtn:IsShown(), "EllesmereUI: the Font row did not appear")
+  entries = openMenu(sp.keys.skin.control, "skin menu with EllesmereUI")
+  click(menuEntry(entries, "EllesmereUI"), "EllesmereUI skin"); tickSeconds(0.3); checkNoErrors("EllesmereUI skin")
+  check(st.skin == "ellesmere" and S.theme.name == "ellesmere", "EllesmereUI: picking its skin did not switch to it")
+  check(math.abs(S.C.gold[1] - 0.9) < 0.01 and math.abs(S.C.panel[3] - 0.12) < 0.01, "EllesmereUI: the skin did not take its accent and panel tone")
+  accent[1], accent[2], accent[3] = 0.2, 0.5, 0.9
+  for _, fn in ipairs(looks) do fn() end
+  tickSeconds(0.3); checkNoErrors("EllesmereUI looks changed")
+  check(math.abs(S.C.gold[3] - 0.9) < 0.01 and math.abs(S.C.accent[1] - 0.2) < 0.01, "EllesmereUI: the skin did not follow a live accent change")
+  check(fontHit(), "EllesmereUI: settings search does not find the Font row")
+
+  click(gameBtn, "Font: Game default"); tickSeconds(0.3)
+  path, size = font()
+  check(st.font == "game" and path == STOCK and size == size0, "EllesmereUI: Game default did not bring the game font back")
+  local euiBtn
+  for _, e in ipairs(PG.frameOrder()) do
+    local f = e.f
+    if f ~= sp.keys.skin.control and f._cname == "Button" and f._fs and f._fs:GetText() == "EllesmereUI" and visible(f) then euiBtn = f end
+  end
+  click(euiBtn, "Font: EllesmereUI"); tickSeconds(0.3)
+  S.ApplyTextSize(2)
+  path, size = font()
+  check(st.font == nil and path == EUI_FONT and size == size0 + 2, "EllesmereUI: its font with a bigger text size")
+  S.ApplyTextSize(0)
+  st.skin = "stone"; S.SetTheme("stone"); tickSeconds(0.3)
+  checkNoErrors("EllesmereUI end")
 end
 
 -- Ledger search opens Market; the layout also fits at text size 15 in an 820x470 window.

@@ -23,20 +23,25 @@ for _, d in ipairs({
   { "GameFontDisable", 12, .5, .5, .5 }, { "GameFontDisableSmall", 10, .5, .5, .5 }, { "GameFontDisableLarge", 16, .5, .5, .5 },
   { "ChatFontNormal", 14, 1, 1, 1 }, { "GameTooltipText", 12, 1, 1, 1 }, { "GameTooltipHeaderText", 14, 1, 1, 1 },
   { "SystemFont_Shadow_Med1", 12, 1, 1, 1 }, { "GameFontWhite", 12, 1, 1, 1 } }) do defFont(unpack(d)) end
+-- a font object keeps its file (path, nil = the stock FRIZQT__) so tests can tell which face it has
 CreateFont = function(name) local f = { _isFont = true, size = 12, r = 1, g = 1, b = 1 }
-  f.SetFont = function(s, _, sz) s.size = sz end; f.CopyFontObject = function(s, o) o = type(o) == "string" and _G[o] or o; s.size, s.r, s.g, s.b = o.size, o.r, o.g, o.b end
+  f.SetFont = function(s, path, sz) s.path, s.size = path, sz end
+  f.CopyFontObject = function(s, o) o = type(o) == "string" and _G[o] or o; s.path, s.size, s.r, s.g, s.b = o.path, o.size, o.r, o.g, o.b end
   f.SetTextColor = function(s, r, g, b) s.r, s.g, s.b = r, g, b end
-  f.GetTextColor = function(s) return s.r, s.g, s.b, 1 end; f.GetFont = function(s) return "Fonts\\FRIZQT__.TTF", s.size, "" end
+  f.GetTextColor = function(s) return s.r, s.g, s.b, 1 end; f.GetFont = function(s) return s.path or "Fonts\\FRIZQT__.TTF", s.size, "" end
   f.SetFontObject = function(s, o) f.CopyFontObject(s, o) end
   if name then _G[name] = f; PG.fonts[name] = f end
   return f end
 
 -- ## FontString
 local function resolveFont(o) if type(o) == "string" then return _G[o] end return o end
-function FontString:SetFontObject(o) self._font = resolveFont(o); self._size = nil; PG.touchLayout() end
+function FontString:SetFontObject(o) self._font = resolveFont(o); self._size, self._path = nil, nil; PG.touchLayout() end
 function FontString:GetFontObject() return self._font end
-function FontString:SetFont(path, size) self._size = size; PG.touchLayout() end
-function FontString:GetFont() return "Fonts\\FRIZQT__.TTF", self._size or (self._font and self._font.size) or 12, "" end
+function FontString:SetFont(path, size) self._path, self._size = path, size; PG.touchLayout() end
+function FontString:GetFont()
+  local f = self._font
+  return self._path or (f and f.path) or "Fonts\\FRIZQT__.TTF", self._size or (f and f.size) or 12, ""
+end
 function FontString:SetText(t) if t == nil then t = "" end; t = tostring(t); if t ~= self._text then self._text = t; PG.touchLayout() end end
 function FontString:SetFormattedText(fmt, ...) self:SetText(string.format(fmt, ...)) end
 function FontString:GetText() return self._text end
