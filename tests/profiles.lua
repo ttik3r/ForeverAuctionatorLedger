@@ -181,7 +181,7 @@ return function(A, eq, fresh, NOW)
   eq(P.Active(), "Default", "restore: the backup's active profile")
   eq(AHLEDGER_DB.profiles.B ~= nil and AHLEDGER_DB.profiles.Default == nil, true, "restore: the others stored, the active one not")
 
-  -- reading the profiles (Settings, /ahl profile) never creates db.profiles, so a backup with only Default stays a
+  -- reading the profiles (Settings, /fal profile) never creates db.profiles, so a backup with only Default stays a
   -- backup "without profiles" and its restore keeps the profiles made since
   fresh()
   AHLEDGER_DB.sales[1], AHLEDGER_DB.nextId = sale(1), 2
@@ -203,29 +203,29 @@ return function(A, eq, fresh, NOW)
   DB.Restore("safety")
   eq(names(), "Default,Later", "restore of a backup with an empty profiles table keeps the profiles made since")
 
-  -- ## /ahl profile: list, create and switch (names match in any case)
+  -- ## /fal profile: list, create and switch (names match in any case)
   fresh()
   local said = {}
   local print0 = A.Print
   A.Print = function(s) said[#said + 1] = s end
   local function last() return said[#said] end
   A.SlashHandler("profile")
-  eq(last(), "profiles: Default (active)", "/ahl profile lists")
+  eq(last(), "profiles: Default (active)", "/fal profile lists")
   A.SlashHandler("profile new Alt")
-  eq(P.Active(), "Alt", "/ahl profile new creates and switches")
-  eq(last(), "profile Alt created and active", "/ahl profile new says so")
-  eq(AHLEDGER_DB.settings.setupDone, nil, "/ahl profile new makes a blank profile")
+  eq(P.Active(), "Alt", "/fal profile new creates and switches")
+  eq(last(), "profile Alt created and active", "/fal profile new says so")
+  eq(AHLEDGER_DB.settings.setupDone, nil, "/fal profile new makes a blank profile")
   A.SlashHandler("profile")
-  eq(last(), "profiles: Alt (active), Default", "/ahl profile lists the active one first")
+  eq(last(), "profiles: Alt (active), Default", "/fal profile lists the active one first")
   A.SlashHandler("profile default")
-  eq(P.Active(), "Default", "/ahl profile <name> matches in any case")
-  eq(last(), "profile Default active", "/ahl profile <name> says so")
+  eq(P.Active(), "Default", "/fal profile <name> matches in any case")
+  eq(last(), "profile Default active", "/fal profile <name> says so")
   A.SlashHandler("profile Nope")
   eq(P.Active(), "Default", "an unknown name does not switch")
   eq(said[#said - 1], "No profile named Nope.", "an unknown name says so")
   eq(last(), "profiles: Default (active), Alt", "an unknown name lists the profiles")
   A.SlashHandler("profile new alt")
   eq(P.Active(), "Default", "a taken name does not switch")
-  eq(last():find("^/ahl profile new <name>: ") ~= nil, true, "a taken name says why")
+  eq(last():find("^/fal profile new <name>: ") ~= nil, true, "a taken name says why")
   A.Print = print0
 end

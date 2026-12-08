@@ -29,7 +29,7 @@ return function(A, eq, fresh, NOW)
   eq(db.targets.cap, nil, "no cap set: the default")
   eq(#A.Phases.Markers(db.settings), 1, "the raid unlock marker comes over anyway")
 
-  -- the "Raid prep" watch group alone (from /ahl phase watch) means raid prep was used: the built-in list
+  -- the "Raid prep" watch group alone (from /fal phase watch) means raid prep was used: the built-in list
   fresh()
   db = load(v4({ watchGroups = { { id = "g1", name = "Raid prep", items = { "13510" } } } }))
   it = db.targets.items
@@ -267,11 +267,11 @@ return function(A, eq, fresh, NOW)
   eq(deleted, 1, "not again in the session")
   T.SlashKeep("600 clear")
   T.Refresh()
-  eq(table.concat(lists["Ledger Targets"], " | "), '"Elixir";;0;6', "/ahl keep clear: the item leaves the list")
+  eq(table.concat(lists["Ledger Targets"], " | "), '"Elixir";;0;6', "/fal keep clear: the item leaves the list")
   T.SlashKeep("13444 4")
   T.Refresh()
   eq(#lists["Ledger Targets"], 0, "stocked: the list empties in place")
-  eq(db.targets.items[13444].set, live, "/ahl keep keeps the row in its set")
+  eq(db.targets.items[13444].set, live, "/fal keep keeps the row in its set")
 
   Auctionator.API, A.Market.NameOf, T.after = oldAPI, oldName, oldAfter
   T.state.lastSig, T.state.last, T.state.oldGone = nil, nil, nil
@@ -394,7 +394,7 @@ return function(A, eq, fresh, NOW)
   eq(T.Keep(db, 13510, NOW), 5, "a keep moves it out of the ended set"); eq(T.SniperKeep(db, 13510, NOW), 5, "and the Sniper reads it")
   eq(db.targets.items[13510].set, nil, "no set")
   T.SlashKeep("13511 5")
-  eq(T.Keep(db, 13511, NOW), 5, "/ahl keep after the day: a live target")
+  eq(T.Keep(db, 13511, NOW), 5, "/fal keep after the day: a live target")
   T.SetKeep(db, 13512, nil)
   eq(db.targets.items[13512] and db.targets.items[13512].set, gone, "clearing leaves the ended set's row")
   T.SetKeep(db, 13513, 3, { set = gone })

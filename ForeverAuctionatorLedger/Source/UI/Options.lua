@@ -54,7 +54,7 @@ function O.Build(panel)
   end)
   local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontDisable")
   hint:SetPoint("LEFT", open, "RIGHT", 10, 0)
-  hint:SetText("or type /ahl")
+  hint:SetText("or type /fal")
 
   local gcb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
   gcb:SetSize(26, 26)
@@ -110,7 +110,7 @@ function O.Register()
   if not ok then UI.LogOnce("options-reg", "could not register the settings page: " .. tostring(err)) end
 end
 
--- The Blizzard Options page (/ahl config).
+-- The Blizzard Options page (/fal config).
 function O.Open()
   if Settings and Settings.OpenToCategory and O.categoryID then
     local ok = pcall(Settings.OpenToCategory, O.categoryID)

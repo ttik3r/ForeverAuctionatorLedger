@@ -138,7 +138,7 @@ function P.Import(history, done)
   end, "auctionator")
 end
 
--- Entry point for the Settings button, /ahl import auctionator and setup. done(stats) afterwards; done(nil) when it
+-- Entry point for the Settings button, /fal import auctionator and setup. done(stats) afterwards; done(nil) when it
 -- did not run (the reason is in chat).
 function P.Run(done)
   local function refuse(why)
