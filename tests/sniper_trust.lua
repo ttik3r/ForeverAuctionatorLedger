@@ -236,6 +236,15 @@ return function(A, eq, fresh, NOW)
   bl = SN.BuyList({ budget = 1e9 })
   eq(#bl.rows, 14, "show risky: back on the buy list"); eq(bl.hidden, 0, "show risky: none hidden")
   db.settings.sniperShowRisky = nil
+  -- the minimum deal profit compares a listing's whole stack: 2 x 350 = 700 goes, 5 x 340 = 1700 stays
+  db.settings.dealMinProfit = 1000
+  bl = SN.BuyList({ budget = 1e9 })
+  eq(#bl.rows, 1, "min deal profit: one listing on the buy list"); eq(bl.rows[1].auctionID, 2, "the 1700 stack stays")
+  eq(bl.small, 1, "min deal profit: one listing counted as small"); eq(bl.minProfit, 1000, "buy list reports the minimum")
+  eq(bl.hidden, 12, "low-trust hits still counted apart")
+  db.settings.dealMinProfit = nil
+  bl = SN.BuyList({ budget = 1e9 })
+  eq(bl.small, 0, "min deal profit off: none small")
   A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
   SN.SetValueProvider(nil)
   C_AuctionHouse, Enum, UnitFactionGroup = oldAPI, oldEnum, oldUFG

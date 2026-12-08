@@ -68,7 +68,7 @@ function SE.GoblinTab(key)
   return SE.DEFAULT_GOBLIN_TAB
 end
 
--- Where the player changes every settings key the addon reads: { section, tab }. The Settings page tags the
+-- Where the player changes every settings key the addon reads: { section, tab } (no tab: above the Goblinomics tabs). The Settings page tags the
 -- control it builds for each key; tests check that the page and this table agree and that the source reads no
 -- key that is in neither this table nor SE.NO_CONTROL.
 SE.WHERE = {
@@ -81,7 +81,7 @@ SE.WHERE = {
   priceCheckChannels = { "chat" }, debug = { "chat" },
   sniperDefaultPct = { "goblinomics", "sniper" }, sniperBudget = { "goblinomics", "sniper" },
   sniperMaxAgeDays = { "goblinomics", "sniper" }, sniperShowRisky = { "goblinomics", "sniper" },
-  sniperWheel = { "goblinomics", "sniper" },
+  sniperWheel = { "goblinomics", "sniper" }, dealMinProfit = { "goblinomics" },
   sniperMinVolume = { "goblinomics", "picks" }, sniperMinProfit = { "goblinomics", "picks" },
   sniperScanTop = { "goblinomics", "picks" },
   craftBatch = { "goblinomics", "crafts" }, craftMinProfit = { "goblinomics", "crafts" },
@@ -251,7 +251,7 @@ local RESET_WHAT = {
   modules = "Modules: all back on",
   tooltips = "Tooltips: lines, period, thresholds",
   chat = "Chat & alerts: mail warning, summary and routes, price checks, debug",
-  goblinomics = "Goblinomics: Sniper, Recommended (not the stock cap), Crafts, Plan, Vendor, AH panel",
+  goblinomics = "Goblinomics: min profit per deal, Sniper, Recommended (not the stock cap), Crafts, Plan, Vendor, AH panel",
   data = "Data & backups: price recording",
   integrations = "Integrations: Use Mastercraft data",
 }
