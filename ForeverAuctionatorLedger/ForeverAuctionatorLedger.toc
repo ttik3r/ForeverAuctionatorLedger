@@ -41,6 +41,7 @@ Source/Integration/Mastercraft.lua
 Source/Ledger/Rate.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/Verdict.lua
+Source/Ledger/SellGuard.lua
 Source/Ledger/Kept.lua
 Source/Ledger/SellAdvisor.lua
 Source/Ledger/MailHelper.lua
@@ -52,6 +53,7 @@ Source/Ledger/Blackwater.lua
 Source/Ledger/Flips.lua
 Source/Ledger/Outcomes.lua
 Source/Ledger/SniperPicks.lua
+Source/Ledger/Chime.lua
 Source/Ledger/BagSlots.lua
 Source/Ledger/PanelHints.lua
 Source/Ledger/Phases.lua
@@ -73,6 +75,7 @@ Source/Ledger/Targets.lua
 Source/Ledger/LevelUp.lua
 Source/Ledger/Manual.lua
 Source/Recorder/Prices.lua
+Source/Recorder/ScanDiff.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
 Source/Recorder/Recipes.lua
@@ -123,6 +126,7 @@ Source/UI/Minimap.lua
 Source/UI/BagsList.lua
 Source/UI/BagsColumns.lua
 Source/UI/AHPanel.lua
+Source/UI/SellGuard.lua
 Source/UI/MailHelper.lua
 Source/UI/Tooltip.lua
 Source/UI/MailToast.lua

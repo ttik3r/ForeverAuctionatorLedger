@@ -442,10 +442,16 @@ function UI.CreateMarketDetail(parent, mv)
     cell(2, "Avg buy", St.avgBuy and U.CoinsShort(St.avgBuy))
     cell(3, "Avg sell", St.avgSell and U.CoinsShort(St.avgSell))
     local IX = A.ItemStats.Stats(db, item, "all", now)
-    local chance = IX.exposure.confidence ~= "inferred" and (string.format("%.0f%% in %dh", IX.sellChance * 100, IX.exposure.horizon)
+    local ex = IX.exposure
+    local chance = (ex.confidence ~= "inferred" or ex.scanOnly) and (string.format("%.0f%% in %dh", IX.sellChance * 100, ex.horizon)
       .. (IX.confidence and (" (" .. IX.confidence .. ")") or "")) or nil
     -- a no-break space keeps the flag on one line
     if chance and IX.stop then chance = chance .. " " .. S.Color("Stop\194\160posting", "red") end
+    -- the sell speed from Auctionator's scans (Recorder/ScanDiff), when the item has any stored
+    if ex.speed then
+      local speed = S.Color("Speed", "muted") .. " " .. A.ScanDiff.Text(ex.speed, true)
+      chance = chance and (chance .. " " .. speed) or speed
+    end
     cell(4, "Sell chance", chance)
     cell(5, "Net profit", St.hasTrades and S.Signed(St.net))
     cell(6, "Last sold", St.lastT and U.Ago(now - St.lastT))
