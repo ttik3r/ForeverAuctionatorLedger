@@ -148,7 +148,7 @@ function S.Activate()
   S.activated = true
   local name = A.DB.ready and UI.Settings().skin or nil
   if A.DB.ready then S.ApplyTextSize(A.Settings.TextOffset(UI.Settings())) end
-  return S.Apply(name)
+  return S.Apply(A.Ellesmere.SkinName(name))
 end
 
 S.Apply("stone")
@@ -227,16 +227,22 @@ function S.OnTextSize(fn) textCallbacks[#textCallbacks + 1] = fn end
 -- fn() runs after a theme change and after a text size change: for layouts sized from S.Metric / S.RowH.
 function S.OnRelayout(fn) S.OnSkin(fn); S.OnTextSize(fn) end
 
--- Every addon font = its Blizzard base plus `offset` points (live: font objects update their users).
+-- Every addon font = its Blizzard base plus `offset` points, in the base's own font file or, while Settings > Look > Font
+-- picks EllesmereUI's (Integration/Ellesmere.lua), in that one; a file the game cannot load falls back to the base's
+-- (live: font objects update their users).
 function S.ApplyTextSize(offset)
   offset = offset or 0
   S.textOffset = offset
+  local face = A.Ellesmere.FontPath()
   for _, spec in ipairs(FONT_SPECS) do
     local obj, base = S.Fonts[spec.key], _G[spec.base]
     obj:CopyFontObject(base)
-    if offset ~= 0 and base.GetFont then
+    if (offset ~= 0 or face) and base.GetFont then
       local path, size, flags = base:GetFont()
-      if path and size then obj:SetFont(path, math.max(8, size + offset), flags or "") end
+      if path and size then
+        size, flags = math.max(8, size + offset), flags or ""
+        if obj:SetFont(face or path, size, flags) == false and face then obj:SetFont(path, size, flags) end
+      end
     end
   end
   for _, fn in ipairs(textCallbacks) do pcall(fn) end
