@@ -1,0 +1,9 @@
+ID,Display_lang,StartQuestID,Description_lang
+500,Elixir of Tests,0,
+501,"Heavy Bolt, Iron",0,"two
+lines, ""quoted"""
+502,Potion of Fixtures,0,
+503,Enchanted Thing,0,
+900,Craftsman's Writ: Elixir of Tests,7001,
+901,"Craftsman's Writ: Heavy Bolt, Iron",7002,
+902,Craftsman's Writ: Potion of Fixtures,7003,

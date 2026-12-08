@@ -14,12 +14,6 @@ BINDING_NAME_AHLEDGER_TOGGLE = "Open or close the ledger window"
 BINDING_NAME_AHLEDGER_SNIPE_SCAN = "Goblinomics > Sniper: scan the next item"
 BINDING_NAME_AHLEDGER_SNIPE_BUY = "Goblinomics > Sniper: buy next (press again to confirm)"
 
-local function version()
-  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-  local ok, v = pcall(function() return get and get(A.name, "Version") end)
-  return ok and v or nil
-end
-
 local function bindingText(key)
   local ok, txt = pcall(GetBindingText, key)
   return (ok and txt and txt ~= "") and txt or key
@@ -38,7 +32,7 @@ function O.Build(panel)
   local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
   title:SetPoint("TOPLEFT", 16, -16)
   title:SetText(NAME)
-  local ver = version()
+  local ver = A.Version()
   if ver then
     local v = panel:CreateFontString(nil, "ARTWORK", "GameFontDisable")
     v:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
