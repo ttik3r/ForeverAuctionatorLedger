@@ -242,22 +242,60 @@ function H.Stamp()
   return stamp, stampFollows
 end
 
--- Ask Auctionator's event bus to call fn when a full scan or an incremental scan completes
--- (Auctionator.FullScan.Events / IncrementalScan.Events ScanComplete). Returns true when at least one
--- event is registered; false when the tables or the bus are missing (older or changed Auctionator).
+-- Ask Auctionator's event bus to call fn(scan) when a full scan or an incremental scan completes
+-- (Auctionator.FullScan.Events / IncrementalScan.Events ScanComplete). scan = { family = "full"|"incremental",
+-- data (the rows the event handed over, read with H.ScanRow), n (row count) }, or nil when the event carried no
+-- rows. An error in fn is logged and never reaches Auctionator's bus. Returns true when at least one event is
+-- registered; false when the tables or the bus are missing (older or changed Auctionator).
 function H.RegisterForScanComplete(fn)
   local ok, n = pcall(function()
-    local events = {}
-    for _, src in ipairs({ "FullScan", "IncrementalScan" }) do
-      local e = Auctionator[src] and Auctionator[src].Events
-      if type(e) == "table" and e.ScanComplete then events[#events + 1] = e.ScanComplete end
+    local events, family = {}, {}
+    for _, src in ipairs({ { "FullScan", "full" }, { "IncrementalScan", "incremental" } }) do
+      local e = Auctionator[src[1]] and Auctionator[src[1]].Events
+      if type(e) == "table" and e.ScanComplete then
+        events[#events + 1] = e.ScanComplete
+        family[e.ScanComplete] = src[2]
+      end
     end
     if #events == 0 or not (Auctionator.EventBus and Auctionator.EventBus.Register) then return 0 end
-    local listener = { ReceiveEvent = function() fn() end }
+    local listener = { ReceiveEvent = function(_, name, data)
+      local scan = type(data) == "table" and { family = family[name], data = data, n = #data } or nil
+      local okF, err = pcall(fn, scan)
+      if not okF and A.LogError then A.LogError("scan listener", err) end
+    end }
     Auctionator.EventBus:Register(listener, events)
     return #events
   end)
   return ok and n > 0
+end
+
+-- One scan row: a C_AuctionHouse browse result ({ itemKey = { itemID, ... }, totalQuantity, minPrice }) from the
+-- incremental scan, a replicate row ({ replicateInfo = GetReplicateItemInfo's returns }) from the full scan.
+local function readRow(scan, i)
+  local row = scan.data[i]
+  if scan.family == "full" then
+    local info = row.replicateInfo
+    local q, buyout = info[3], info[10]
+    return info[17], q, (type(buyout) == "number" and type(q) == "number" and q > 0) and buyout / q or nil
+  end
+  return row.itemKey.itemID, row.totalQuantity, row.minPrice
+end
+
+local function readable(v) return not (issecretvalue and issecretvalue(v)) end
+
+-- Row i of a scan (H.RegisterForScanComplete): itemID, units listed, lowest unit price (nil when none), or nil
+-- when the row can't be read (changed shape, secret values).
+function H.ScanRow(scan, i)
+  local ok, id, q, p = pcall(readRow, scan, i)
+  if not (ok and readable(id) and readable(q) and readable(p)) then return nil end
+  if type(id) ~= "number" or type(q) ~= "number" or q < 0 then return nil end
+  return id, q, (type(p) == "number" and p > 0) and p or nil
+end
+
+-- The row count of a scan now: a smaller or larger count than at the event means Auctionator reused the table.
+function H.ScanRows(scan)
+  local ok, n = pcall(function() return #scan.data end)
+  return ok and n or -1
 end
 
 -- Money as Auctionator writes its own price lines (coin icons, padded to line up), or nil when its
