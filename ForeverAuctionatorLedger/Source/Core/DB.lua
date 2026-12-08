@@ -24,6 +24,8 @@ local function defaults()
     candlesBW = {},    -- same shape, samples taken at a Blackwater AH
     weeks = {},        -- [itemKey][weekStartDay] = {o, h, l, c, n, a}: candles past candleDays rolled up weekly
     weeksBW = {},      -- same for candlesBW
+    scanDiff = {},     -- [house][itemID] = { {t, units, lowest price, own units}, ... } last scans, see Recorder/ScanDiff
+    scanRows = {},     -- [house][scan family] = row counts of the last scans, to spot a cut-short scan (Recorder/ScanDiff)
     importedKeys = {}, -- [key] = true, records imported from Journalator
     recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p, d, th, su, cd }, see Ledger/Crafting, Ledger/LevelUp
     profSkill = {},    -- [char][profession] = { cur, max, t }: last seen profession skill, see Ledger/LevelUp
@@ -48,6 +50,7 @@ local function defaults()
     away = {},         -- [char] = time of the last logout, see Ledger/AwayReport
     kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
     bagSlots = {},     -- [itemID] = slots: size of every bag seen on a tooltip or worn, account-wide, see Ledger/BagSlots
+    trade = {},        -- learned crate and writ facts: { favor = {[sealedCrateID] = n}, favorSeen = {[sealedCrateID] = {[n] = times}}, bundles = {[crateID] = {{itemID?, qty, name}}}, writs = {[questID] = qty} }, see Ledger/Favor
   }
 end
 
@@ -653,7 +656,10 @@ local function migrate(db, from)
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
   if type(db.knownRecipes) ~= "table" then db.knownRecipes = {} end -- recipes each character learned (recipe sources)
   if type(db.recipeSeen) ~= "table" then db.recipeSeen = {} end -- recipes seen at vendors (recipe sources)
+  if type(db.scanDiff) ~= "table" then db.scanDiff = {} end -- scan rings for the sell speed (Recorder/ScanDiff)
+  if type(db.scanRows) ~= "table" then db.scanRows = {} end -- recent scan sizes (Recorder/ScanDiff)
   if type(db.bagSlots) ~= "table" then db.bagSlots = {} end -- bag sizes (tooltip price per slot)
+  if type(db.trade) ~= "table" then db.trade = {} end -- learned crate Favor, crate bundles, writ quantities (Ledger/Favor)
   if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
   for _, step in ipairs(STEPS) do
     if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
@@ -799,7 +805,7 @@ end
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "canDE", "mailExpiry", "away", "bagSlots", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "canDE", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   if data.seenMail == nil then
@@ -934,6 +940,8 @@ function DB.EraseRecords()
   AHLEDGER_DB.candlesBW = old.candlesBW or AHLEDGER_DB.candlesBW
   AHLEDGER_DB.weeks = old.weeks or AHLEDGER_DB.weeks
   AHLEDGER_DB.weeksBW = old.weeksBW or AHLEDGER_DB.weeksBW
+  AHLEDGER_DB.scanDiff = old.scanDiff or AHLEDGER_DB.scanDiff
+  AHLEDGER_DB.scanRows = old.scanRows or AHLEDGER_DB.scanRows
   AHLEDGER_DB.gold = old.gold or AHLEDGER_DB.gold
   AHLEDGER_DB.inv = old.inv or AHLEDGER_DB.inv
   AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags
@@ -949,6 +957,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets
   AHLEDGER_DB.kept = old.kept or AHLEDGER_DB.kept
   AHLEDGER_DB.bagSlots = old.bagSlots or AHLEDGER_DB.bagSlots
+  AHLEDGER_DB.trade = old.trade or AHLEDGER_DB.trade
   AHLEDGER_DB.sessionStart = old.sessionStart
   AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles
   DB.ready = true

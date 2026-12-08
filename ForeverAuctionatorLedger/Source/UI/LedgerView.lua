@@ -37,11 +37,13 @@ function UI.PageShown(key)
   for _, p in ipairs(PAGES) do
     if p.key == key then return (not p.pro or A.Mode.Pro()) and A.Modules.PageOn(key) end
   end
-  return key == "settings" or key == "setup"
+  return key == "settings" or key == "setup" or key == "help"
 end
--- Not nav tabs: Settings is opened by the cog button (UI.ToggleSettings), Setup by UI.OpenSetup (UI/SetupPage.lua).
--- While Setup shows, the nav, cog and gold readout are hidden: its own row of steps takes the nav's place.
+-- Not nav tabs: Settings is opened by the cog button (UI.ToggleSettings), Help by the ? beside it (UI.ToggleHelp,
+-- UI/HelpPage.lua), Setup by UI.OpenSetup (UI/SetupPage.lua).
+-- While Setup shows, the nav, cog, ? and gold readout are hidden: its own row of steps takes the nav's place.
 local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsPage" }
+local HELP = { key = "help", label = "Help", make = "CreateHelpPage" }
 local SETUP = { key = "setup", label = "Setup", make = "CreateSetupPage", full = true }
 
 -- Goblinomics' trading row, in order: Ledger, Plan, Market, Activity, then the other Goldmaking tools, then Bags and
@@ -150,6 +152,31 @@ function UI.CreateLedgerView(parent, opts)
   gear:SetScript("OnEnter", function(self) self.hover = true; self:Restyle() end)
   gear:SetScript("OnLeave", function(self) self.hover = false; self:Restyle() end)
 
+  -- Help: a ? beside the cog, opens the Help page; click again (or any nav tab) to leave it. Docked with the cog.
+  local help = CreateFrame("Button", nil, nav)
+  help:SetSize(20, 20)
+  help:SetScript("OnClick", function() UI.ToggleHelp(view) end)
+  view.helpBtn = help
+  help.text = S.Text(help, S.FONT_NORMAL, "CENTER", C.gold)
+  help.text:SetPoint("CENTER", help, "CENTER", 0, 0)
+  help.text:SetText("?")
+  function help:Restyle()
+    local c = (self.hover or self.selected) and C.text or C.gold
+    self.text:SetTextColor(c[1], c[2], c[3])
+  end
+  function help:SetSelected(sel) self.selected = sel and true or false; self:Restyle() end
+  help:SetScript("OnEnter", function(self)
+    self.hover = true; self:Restyle()
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+    GameTooltip:SetText("Help and what's new")
+    GameTooltip:Show()
+  end)
+  help:SetScript("OnLeave", function(self)
+    self.hover = false; self:Restyle()
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+
   -- Goblinomics: the mode switch, the goblin head in a ring (Skin.GoblinSwitch), always in colour; the ring is lit
   -- while the mode is on. The standalone window docks it as its logo (the portrait medallion, or the circle in the flat
   -- title bar); a view without a window keeps it in the nav. The Settings checkbox and the AH panel switch show the same
@@ -173,7 +200,7 @@ function UI.CreateLedgerView(parent, opts)
   if not gobInNav then opts.placeMode(gob) end
   -- With a window that docks the gear (opts.placeGear) it lives in the window's title bar in both modes.
   local dockGear = opts.placeGear ~= nil and not gobInNav
-  if dockGear then gear:SetParent(parent); opts.placeGear(gear) end
+  if dockGear then gear:SetParent(parent); help:SetParent(parent); opts.placeGear(gear, help) end
 
   -- Gold held (the character picked in Filters, else the account) from the wallet snapshots, docked left of the cog
   -- in the window's title bar. Click: its chart in Market.
@@ -264,11 +291,11 @@ function UI.CreateLedgerView(parent, opts)
   -- The range control and Filters the current destination uses. Ledger mode shows both except on Bags.
   local function usesControls()
     if not A.Mode.Pro() then -- Bags has neither a range nor a filter
-      local reports = view.page ~= "bags"
+      local reports = view.page ~= "bags" and view.page ~= "help"
       return reports, reports
     end
     if view.trade then return USES_RANGE[view.trade] or false, USES_FILTERS[view.trade] or false end
-    local reports = view.page ~= "settings" -- ledger pages opened by a link; Settings uses neither
+    local reports = view.page ~= "settings" and view.page ~= "help" -- ledger pages opened by a link; Settings and Help use neither
     return reports, reports
   end
 
@@ -280,7 +307,9 @@ function UI.CreateLedgerView(parent, opts)
     if not gearDocked() then -- docked, the window anchors it
       gear:ClearAllPoints()
       gear:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", barNav and -6 or 0, barNav and 4 or 5)
-      edge = gear
+      help:ClearAllPoints()
+      help:SetPoint("RIGHT", gear, "LEFT", -2, 0)
+      edge = help
     end
     if gobInNav then
       gob:ClearAllPoints()
@@ -331,7 +360,7 @@ function UI.CreateLedgerView(parent, opts)
     local barNav = S.theme.nav == "raised"
     local w = nav:GetWidth() or 0
     -- Goblinomics: the trading row takes the width the controls on its right leave.
-    local right = (barNav and 6 or 0) + 6 + (gearDocked() and 0 or gear:GetWidth()) + (gobInNav and gob:GetWidth() + 8 or 0)
+    local right = (barNav and 6 or 0) + 6 + (gearDocked() and 0 or gear:GetWidth() + help:GetWidth() + 2) + (gobInNav and gob:GetWidth() + 8 or 0)
     if filters:IsShown() then right = right + filters:GetWidth() + 6 end
     if rangeDrop:IsShown() then right = right + rangeDrop:GetWidth() + RANGE_DROP_GAP end
     local full = 0
@@ -363,6 +392,7 @@ function UI.CreateLedgerView(parent, opts)
   placeBody()
   local built = { unpack(PAGES) }
   built[#built + 1] = SETTINGS
+  built[#built + 1] = HELP
   built[#built + 1] = SETUP
   for _, p in ipairs(built) do
     local ok, page = pcall(UI[p.make], body, ctx)
@@ -410,6 +440,7 @@ function UI.CreateLedgerView(parent, opts)
     local setup = self.page == "setup"
     nav:SetShown(not setup)
     gear:SetShown(not setup)
+    help:SetShown(not setup)
     if setup then gold:Hide() end
     arrangeRight(S.theme.nav == "raised")
     fitNav()
@@ -427,7 +458,7 @@ function UI.CreateLedgerView(parent, opts)
       key = "ledger"
       if not self.pages[key] then return end
     end
-    if key ~= "settings" and key ~= "setup" then
+    if key ~= "settings" and key ~= "setup" and key ~= "help" then
       self.prev = key
       if not A.Mode.Pro() then self.accounting = key end -- where leaving Goblinomics goes back to
     end
@@ -437,6 +468,7 @@ function UI.CreateLedgerView(parent, opts)
     for k, page in pairs(self.pages) do page.frame:SetShown(k == key) end
     for k, tab in pairs(self.tabs) do tab:SetSelected(k == key) end
     gear:SetSelected(key == "settings")
+    help:SetSelected(key == "help")
     self:SyncChrome()
     if key == "stats" and arg then self.pages.stats.pendingSection = arg end -- Stats opens on that section
     if key == "market" and arg then self.pages.market:Select(arg) else self:Refresh() end
@@ -457,15 +489,15 @@ function UI.CreateLedgerView(parent, opts)
     end
   end
 
-  -- Back from Settings to the page that was open before.
+  -- Back from Settings (or Help) to the page that was open before.
   function view:CloseSettings()
     local back = self.pages[self.prev] and UI.PageShown(self.prev) and self.prev
     self:SetPage(back or (A.Mode.Pro() and "ledger") or self.accounting or defaultPage())
   end
 
-  -- The page whose table Export writes (the one before Settings while Settings is open) and its tab label.
+  -- The page whose table Export writes (the one before Settings or Help while they are open) and its tab label.
   function view:ExportPage()
-    local key = self.page == "settings" and self.prev or self.page
+    local key = (self.page == "settings" or self.page == "help") and self.prev or self.page
     local page = self.pages[key]
     if not (page and page.Export) then return end
     for _, p in ipairs(PAGES) do if p.key == key then return page, p.label end end

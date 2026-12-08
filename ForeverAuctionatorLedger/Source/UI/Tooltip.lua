@@ -34,6 +34,7 @@ T.LINES = {
   { key = "recipeWhere", label = "Recipes: where to learn it", def = "always" },
   { key = "recipeWho", label = "Recipes: which characters know it or can learn it", def = "always" },
   { key = "recipeProfit", label = "Recipes: profit per craft and crafts to pay for the recipe", def = "shift" },
+  { key = "crate", label = "Crates and writs: cheapest fill, gold per Favor or rep (WoW: Forever)", def = "always" },
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
@@ -156,7 +157,9 @@ function builders.trendVol(S, Mk, cfg, now)
 end
 
 -- Sell chance: SellChance.Chance (24 h), the number the verdict uses, whatever you posted; "(estimate)" when it is
--- the prior only (you never posted the item). Then the stop-posting flag of the last 30 days (Results.StopOf).
+-- the prior only (you never posted the item), "(inferred)" when that prior came from AH scans. Then the sell speed
+-- from Auctionator's scans (ScanDiff) when the item has any stored, and the stop-posting flag of the last 30 days
+-- (Results.StopOf).
 function builders.rate(S)
   local parts = {}
   local c = S.exposure
@@ -164,6 +167,7 @@ function builders.rate(S)
     local badge = S.confidence or (c.confidence == "inferred" and "estimate" or nil)
     parts[#parts + 1] = string.format("%sSell chance%s %d%% in %dh%s", C_GREY, C_END, U.Round(c.chance * 100),
       c.horizon, badge and (" " .. C_GREY .. "(" .. badge .. ")" .. C_END) or "")
+    if c.speed then parts[#parts + 1] = C_GREY .. "Speed" .. C_END .. " " .. A.ScanDiff.Text(c.speed) end
   end
   if S.stop then parts[#parts + 1] = C_DOWN .. "Stop posting" .. C_END .. " " .. C_GREY .. "(" .. S.stop .. ", 30 days)" .. C_END end
   return join(parts)
@@ -362,6 +366,7 @@ function T.ConvertText(v)
 end
 
 function builders.convert(S) return T.ConvertText(S.convert) end
+function builders.crate(S) return S.crate end
 
 -- Recipe items (Ledger/RecipeSources.lua); r = RecipeSources.ForTooltip result, nil for other items.
 -- "Sold by Kendor Kabonka (Stormwind City) for 40s (Classic data)"
@@ -453,6 +458,9 @@ function T.Gather(item, dbKey, cfg, now)
   if item.itemID and A.Modules.On("recipes")
     and (cfg.lines.recipeWhere ~= "off" or cfg.lines.recipeWho ~= "off" or cfg.lines.recipeProfit ~= "off") then
     extra.recipe = A.RecipeSources.ForTooltip(A.DB.Get(), item.itemID, A.History and A.History.HomePrice)
+  end
+  if cfg.lines.crate ~= "off" and item.itemID and A.Favor and A.Modules.On("crates") then
+    extra.crate = A.Favor.TooltipText(A.DB.Get(), item.itemID, now)
   end
   if next(extra) then S = setmetatable(extra, { __index = S }) end
   return S, Mk
@@ -560,14 +568,46 @@ local function addLastTrades(tooltip, item, cfg)
   return #rows > 0
 end
 
+-- The tooltip's text, one line each (the tooltip data's lines, else its left font strings); unreadable lines skipped.
+local function tooltipText(tooltip, data)
+  local parts = {}
+  if data and type(data.lines) == "table" then
+    for _, l in ipairs(data.lines) do
+      local t = type(l) == "table" and l.leftText
+      if readable(t) and type(t) == "string" then parts[#parts + 1] = t end
+    end
+  end
+  local name = #parts == 0 and tooltip.GetName and tooltip.NumLines and tooltip:GetName()
+  if name then
+    for i = 1, tooltip:NumLines() do
+      local fs = _G[name .. "TextLeft" .. i]
+      local t = fs and fs.GetText and fs:GetText()
+      if readable(t) and type(t) == "string" then parts[#parts + 1] = t end
+    end
+  end
+  return table.concat(parts, "\n")
+end
+
+-- A Waylaid Crate the crate table does not know: its bundles come from its own tooltip (Favor.ParseBundles, English).
+-- Runs with the Crates module on, whether or not the tooltip lines module is.
+local function learnCrate(tooltip, data, item)
+  if not (item.itemID and type(item.name) == "string" and item.name:find("^Waylaid Crate")) then return end
+  if A.Favor.IsCrate(A.DB.Get(), item.itemID) then return end -- in the table or learned already
+  local b = A.Favor.ParseBundles(tooltipText(tooltip, data))
+  if b then A.Favor.LearnBundles(A.DB.Get(), item.itemID, b) end
+end
+
 -- Adds the Last sold / bought rows and the Ledger block to a tooltip; the post call's body (tests call it).
 local function process(tooltip, data)
   if not A.DB.ready then return end
-  if not A.Modules.On("tooltip") then return end
-  local cfg = T.Config()
+  local tipOn, cratesOn = A.Modules.On("tooltip"), A.Modules.On("crates")
+  if not (tipOn or cratesOn) then return end
   if tooltip.IsForbidden and tooltip:IsForbidden() then return end
   local item = identify(tooltip, data)
   if not item then return end
+  if cratesOn then learnCrate(tooltip, data, item) end
+  if not tipOn then return end
+  local cfg = T.Config()
   local now = time()
   -- Auctionator's hook normally added the last sold / bought lines already; this covers the items it
   -- does not price (and a missing Auctionator).

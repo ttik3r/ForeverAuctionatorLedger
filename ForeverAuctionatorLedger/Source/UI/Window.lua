@@ -70,7 +70,7 @@ function fitTitle(f)
   if not full or not fs then return end
   f.titleFS, f.titleFlat = fs, flat and true or false -- (the smoke test measures what is drawn)
   local gob, gear = f.gob, f.gear
-  local right = f.gold and f.gold:IsShown() and f.gold or gear
+  local right = f.gold and f.gold:IsShown() and f.gold or f.help and f.help:IsShown() and f.help or gear
   local fl, gearL = f:GetLeft(), right and right:GetLeft()
   if not fl or not gearL then return end
   local gobR = gob and gob:GetLeft() and gob:GetLeft() + gob:GetWidth() or fl -- the logo's right edge
@@ -224,9 +224,16 @@ local function dock(f)
     if close then gear:SetPoint("RIGHT", close, "LEFT", -6, 0)
     else gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -32, -4) end
     gear:SetFrameLevel(lvl + 5)
+    local edge = gear
+    if f.help then -- Help (?) left of the cog
+      f.help:ClearAllPoints()
+      f.help:SetPoint("RIGHT", gear, "LEFT", -2, 0)
+      f.help:SetFrameLevel(lvl + 5)
+      edge = f.help
+    end
     if f.gold then
       f.gold:ClearAllPoints()
-      f.gold:SetPoint("RIGHT", gear, "LEFT", -8, 0)
+      f.gold:SetPoint("RIGHT", edge, "LEFT", -8, 0)
       f.gold:SetFrameLevel(lvl + 5)
     end
   end
@@ -288,7 +295,7 @@ local function create()
   local view = UI.CreateLedgerView(f, {
     onTitle = function(t) setTitle(f, t) end,
     placeMode = function(gob) gob:SetParent(f); f.gob = gob end,
-    placeGear = function(gear) f.gear = gear end,
+    placeGear = function(gear, help) f.gear, f.help = gear, help end,
     placeGold = function(gold) f.gold = gold; gold:HookScript("OnShow", function() fitTitle(f) end)
       gold:HookScript("OnHide", function() fitTitle(f) end) end,
     onPage = function(key) if key == "market" and f.peek then f.peek:Close() end end, -- Market shows the item itself

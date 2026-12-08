@@ -37,6 +37,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - `GetInboxInvoiceInfo` on Forever returns `type, itemName, buyerName (sometimes nil), bid, ?, deposit, consignment, moneyDelay, etaHour, etaMin, count, commerceAuction`. The 5th value (wiki: buyout) equals the item count on every sale; use `bid` as the sale price.
 - Mail money = bid − consignment + deposit (checked on 20+ sales). Deposit is refunded on a sale. Consignment = 5% at the Alliance AH.
 - Seen once: an expired "Refreshing Spring Water" mail whose first attachment link read Small Venom Sac. Parse item from the subject, cross-check the attachment.
+- Auctionator's scan on Forever (FAL-scanprobe): `ReplicateItems` is off, so its full scan is the incremental browse scan, hourly while the AH is open. Its `ScanComplete` data is an array of browse rows `{ itemKey = { itemID, itemLevel, itemSuffix, battlePetSpeciesID }, minPrice, totalQuantity, containsOwnerItem }`, several rows per item id for gear.
 
 ## Unverified on Forever (check in game)
 - Pending seller invoice delay (AHL-216): `GetInboxInvoiceInfo` fields 8-10 `moneyDelay`, `etaHour`, `etaMin` on a sale whose gold has not arrived. Turn debug on, open the mailbox right after a sale, read the "pending sale invoice" line in `/fal log`: is moneyDelay seconds, and do etaHour/etaMin match the real arrival? The mail toast says "gold arrives in about N min" from moneyDelay only.
@@ -60,6 +61,8 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - `C_Item.GetItemInfoInstant` / `GetItemInfoInstant` class 9 (Recipe) for recipe items new in Forever.
   - `C_TradeSkillUI.GetRecipeInfo(id).learned` is true for known recipes, and the recipe ids from `GetAllRecipeIDs` are the spells the recipe items teach (the generated data's `spell`), so known recipes match.
   - Whether Forever changed Classic recipe sources (vendors, prices, drops); the merchant capture replaces them once seen.
+- `C_AddOns.GetAddOnMetadata` / `GetAddOnMetadata(name, "Version")` (AHL-221, `A.Version`): which one exists on Forever and that it returns the .toc Version. Both are tried under pcall; with neither, What's new stays silent and the bug report says the version is unknown.
+- Scan rows for sell speed (AHL-222, `Integration/AuctionatorHistory.lua`): that `ScanComplete` reaches an `EventBus` listener as `ReceiveEvent(self, name, rows)`, that the rows table stays intact over the frames the recorder reads it in (a changed row count drops the pass), and that `U.AH()` is latched when the scan completes. The `FullScan` row shape `{ replicateInfo = { GetReplicateItemInfo returns } }` (quantity 3, buyout 10, itemID 17) was never seen on Forever; rows of another shape are skipped.
 - Sell protection (AHL-214, UI/SellGuard.lua, Integration `History.SaleForm`):
   - Is the Blizzard sell frames' `PostButton` protected (a cover frame of ours over it must still be allowed)?
   - `PriceInput:GetAmount()` on `ItemSellFrame` and `CommoditiesSellFrame`: copper, and per unit or per stack on `ItemSellFrame` when the quantity is above 1? The guard reads it as per unit; Recorder/Posting.lua's PostItem hook divides the buyout by the quantity, so one of them is wrong.
@@ -137,3 +140,13 @@ Same recorder (`Recorder/OtherGold.lua`), all hooks via `hooksecurefunc`, every 
 - Quality and item level for disenchant bands come from `GetItemInfo` (base item level; confirm it matches what drives the disenchant tables on Forever, or whether scaled item level is needed).
 - Whether Forever has Inscription and Jewelcrafting at all (no milling or prospecting then).
 - After 5 casts of one source the tooltip shows "(measured, n=5)"; before that "(estimate)".
+
+## Crates and writs (AHL-219): to confirm in game
+`Recorder/Favor.lua`, `Ledger/Favor.lua` and the tooltip hook; every call is guarded (`type(fn) == "function"`, `pcall`, secret values skipped). Unverified on Forever:
+- Merchant's Favor is currency 3402: `C_CurrencyInfo.GetCurrencyInfo(3402)` returns a table with `quantity` and `maxQuantity` (0 when there is no cap), and `CURRENCY_DISPLAY_UPDATE` fires when a sealed crate is turned in.
+- Turn-in: a sealed crate turn-in is a quest turn-in that fires `QUEST_TURNED_IN` (without it nothing is ever learned and the estimates stay), the crate leaves the bags (`BAG_UPDATE_DELAYED`, `C_Item.GetItemCount(id, true)` or `GetItemCount(id, true)`: the second argument counts the bank) and the Favor gain lands, all within 5 s. Check two Apprentice turn-ins a few seconds apart record `db.trade.favor[sealedID]`, two crates turned in at once record nothing, and moving a crate to the bank or the mail records no sample.
+- Favor per sealed crate (`Favor.FAVOR_EST`: white 5/10/15 and green 10/20/30 for Apprentice/Journeyman/Expert; Artisan, Elite and blue unknown) and how the Performance bonus changes it.
+- Crate and sealed crate item ids in `Data/Crates.lua` (from the client's ItemSparse, build 1.60.1.71309) and the bundle lists (from guides).
+- The crate tooltip line "Fill the crate with any bundle of the following:" and its bundle lines ("10 Earthroot", or "Earthroot x10"), read from `TooltipDataProcessor` data `lines[i].leftText`; English only. `GetItemInfoInstant(name)` must give an id for a bundle item the client has seen.
+- Writs: quest ids and the item each asks for come from Wago (pinned build); `QUEST_ACCEPTED(questID)` (or `(index, questID)`), then `QUEST_LOG_UPDATE`, and `C_QuestLog.GetQuestObjectives(questID)[1].numRequired` is the quantity asked. At login a writ already in the log is found with `C_QuestLog.IsOnQuest(questID)`, else `GetQuestLogIndexByID(questID)`.
+- Reputation per writ (`Favor.WRIT_REP`: 75, 125, 200 by band, from guides).
