@@ -76,19 +76,19 @@ local function handler(msg)
     local want
     if arg == "on" then want = true elseif arg == "off" then want = false
     elseif arg == "" then want = not A.Mode.Pro()
-    else return A.Print("/ahl pro on | off (empty toggles)") end
+    else return A.Print("/fal pro on | off (empty toggles)") end
     A.Mode.Set(want)
     A.Print(want and "Goblinomics mode on: the window keeps your page and adds the Goblinomics tools row; the Auction House panel adds the tool tabs and price advice."
       or "Goblinomics mode off: the ledger pages only, staying on your page (the Ledger page if you were on a Goblinomics-only one). Your records and settings are kept.")
   elseif cmd == "debug" then
     local s = A.DB.Get().settings
     if arg == "on" then s.debug = true elseif arg == "off" then s.debug = false
-    elseif arg ~= "" then return A.Print("/ahl debug on | off (empty shows the state)") end
-    A.Print("debug messages in chat are " .. (s.debug and "on" or "off") .. "; /ahl log lists the debug log either way.")
+    elseif arg ~= "" then return A.Print("/fal debug on | off (empty shows the state)") end
+    A.Print("debug messages in chat are " .. (s.debug and "on" or "off") .. "; /fal log lists the debug log either way.")
   elseif cmd == "pc" then
     local s = A.DB.Get().settings
     if arg == "on" then s.priceCheck = true elseif arg == "off" then s.priceCheck = nil
-    elseif arg ~= "" then return A.Print("/ahl pc on | off (empty shows the state)") end
+    elseif arg ~= "" then return A.Print("/fal pc on | off (empty shows the state)") end
     A.Print("!pc price checks in chat are " .. (A.PriceCheck.Enabled(s) and "on" or "off") .. ".")
   elseif cmd == "cd" then
     if not A.Modules.On("cooldowns") then return A.Modules.Tell("cooldowns") end
@@ -126,7 +126,7 @@ local function handler(msg)
     elseif arg == "auctionator" then A.AuctionatorPosts.Run()
     elseif arg == "undo" then A.ImportLog.UndoAndReport(A.DB.Get())
     elseif arg == "string" then A.UI.ShowDataImport()
-    else A.Print("/ahl import journalator | tsm | auctionator | string | undo") end
+    else A.Print("/fal import journalator | tsm | auctionator | string | undo") end
   elseif cmd == "export" then
     local str, counts = A.Export.Build(A.DB.Get(), time())
     A.Print(string.format("export string: %d records, %d characters. Copy it from the window (Ctrl+C).", counts.total, #str))
@@ -136,7 +136,7 @@ local function handler(msg)
   elseif cmd == "add" then
     local kind, rest = arg:match("^(%S+)%s+(.+)$")
     if not (kind and A.Manual.LIST[kind]) then
-      return A.Print("/ahl add sale|purchase|other <item or text> <qty> <gold>  (gold: 12g 5s or 12.5; other may be negative)")
+      return A.Print("/fal add sale|purchase|other <item or text> <qty> <gold>  (gold: 12g 5s or 12.5; other may be negative)")
     end
     local f, why = A.Manual.Parse(rest)
     if not f then return A.Print(why) end
@@ -150,7 +150,7 @@ local function handler(msg)
       local ok, why = A.Recipes.Scan()
       A.Print(ok and "scanning the open profession window..." or ("cannot scan: " .. tostring(why)))
     else
-      A.Print(string.format("%d recipes cached%s. /ahl craft scan (profession window open) | probe (Mastercraft data)",
+      A.Print(string.format("%d recipes cached%s. /fal craft scan (profession window open) | probe (Mastercraft data)",
         A.Crafting.Count(A.DB.Get()), A.Mastercraft.Loaded() and ", Mastercraft loaded" or ", Mastercraft not loaded"))
     end
   elseif cmd == "keep" then
@@ -163,7 +163,7 @@ local function handler(msg)
     if cmd == "craftlist" then A.CraftStock.SlashList(arg) else A.LevelUp.Slash(arg) end
   elseif cmd == "cost" then
     local item, value = A.Cost.ParseCommand(arg)
-    if not item then return A.Print("/ahl cost <item link or name> <gold, e.g. 12g 5s | clear>") end
+    if not item then return A.Print("/fal cost <item link or name> <gold, e.g. 12g 5s | clear>") end
     A.Cost.SetOverride(A.DB.Get(), item, value or nil)
     A.Print(value and ("cost of " .. (item.name or item.itemID) .. " set to " .. A.Util.Money(value))
       or ("cost override of " .. (item.name or item.itemID) .. " cleared"))
@@ -174,7 +174,7 @@ local function handler(msg)
       A.Print(string.format("restored %d sales, %d purchases, %d failures, %d postings", m.sales, m.purchases, m.failures, m.postings))
     else
       local months = tonumber(arg) or A.Archive.Setting(db.settings)
-      if months <= 0 then return A.Print("/ahl archive <months> | restore  (moves records older than that into the archive)") end
+      if months <= 0 then return A.Print("/fal archive <months> | restore  (moves records older than that into the archive)") end
       local m = A.Archive.Run(db, months, time())
       A.Print(string.format("archived %d sales, %d purchases, %d failures, %d postings older than %d months",
         m.sales, m.purchases, m.failures, m.postings, months))
@@ -186,13 +186,13 @@ local function handler(msg)
       local d, label = rest:match("^(%S+)%s*(.-)$")
       local m, err = P.Add(st, d, label)
       if m then A.Data.Changed(); A.Print(string.format("marker %s added: %s %s", m.id, d, m.label))
-      else A.Print("/ahl phase add <YYYY-MM-DD> <label>: " .. err) end
+      else A.Print("/fal phase add <YYYY-MM-DD> <label>: " .. err) end
     elseif sub == "del" then
       local ok, err = P.Remove(st, rest)
-      if ok then A.Data.Changed(); A.Print("marker " .. rest .. " removed") else A.Print("/ahl phase del <id>: " .. err) end
+      if ok then A.Data.Changed(); A.Print("marker " .. rest .. " removed") else A.Print("/fal phase del <id>: " .. err) end
     else
       for _, m in ipairs(P.Markers(st)) do A.Print(string.format("%s  %s  [%s]", date("%Y-%m-%d", m.t), m.label, m.id)) end
-      A.Print("/ahl phase add <YYYY-MM-DD> <label> | del <id>. Raid prep is a target set: Crafts or Sniper > Targets")
+      A.Print("/fal phase add <YYYY-MM-DD> <label> | del <id>. Raid prep is a target set: Crafts or Sniper > Targets")
     end
   elseif cmd == "group" then
     local W, st = A.Watch, A.DB.Get().settings
@@ -215,29 +215,29 @@ local function handler(msg)
     elseif sub == "new" then
       local id, err = W.Create(st, rest)
       if id then A.Data.Changed(); A.Print("watch group " .. rest .. " created")
-      else A.Print("/ahl group new <name>: " .. err) end
+      else A.Print("/fal group new <name>: " .. err) end
     elseif sub == "rename" then
       local g, new = prefixGroup(rest)
-      if not g or new == "" then return A.Print("/ahl group rename <name> <new name>") end
+      if not g or new == "" then return A.Print("/fal group rename <name> <new name>") end
       local ok, err = W.Rename(st, g.id, new)
       if ok then A.Data.Changed(); A.Print("watch group " .. g.name .. " renamed to " .. new)
-      else A.Print("/ahl group rename: " .. err) end
+      else A.Print("/fal group rename: " .. err) end
     elseif sub == "delete" then
       local id = W.Find(st, rest)
       if not id then return A.Print("no watch group named " .. rest) end
       local ok, err = W.Delete(st, id)
       if ok then A.Data.Changed(); A.Print("watch group " .. rest .. " deleted; its items are in Ungrouped")
-      else A.Print("/ahl group delete: " .. err) end
+      else A.Print("/fal group delete: " .. err) end
     elseif sub == "move" then
       local item, group = rest:match("|Hitem:(%d+)[^|]*|h%[[^%]]*%]|h|r%s*(.*)$")
       if not item then item, group = rest:match("^(%d+)%s+(.+)$") end
       local id = group and W.Find(st, group)
-      if not id then return A.Print("/ahl group move <item link or itemID> <group>") end
+      if not id then return A.Print("/fal group move <item link or itemID> <group>") end
       local ok, err = W.Move(st, item, id)
       if ok then A.Data.Changed(); A.Print("item " .. item .. " moved to " .. group)
-      else A.Print("/ahl group move: " .. err) end
+      else A.Print("/fal group move: " .. err) end
     else
-      A.Print("/ahl group [list|new|rename|delete|move]")
+      A.Print("/fal group [list|new|rename|delete|move]")
     end
   elseif cmd == "profile" or cmd == "profiles" then
     local P = A.Profiles
@@ -250,7 +250,7 @@ local function handler(msg)
     if arg == "" or arg == "list" then list()
     elseif sub == "new" then
       local ok, res = P.Create(rest, "blank")
-      if not ok then return A.Print("/ahl profile new <name>: " .. res) end
+      if not ok then return A.Print("/fal profile new <name>: " .. res) end
       P.Switch(res); A.Print("profile " .. P.Active() .. " created and active")
     else
       local ok, err = P.Switch(arg)
@@ -260,18 +260,18 @@ local function handler(msg)
   elseif cmd == "reset" then
     if arg == "confirm" then
       if A.DB.Reset() then
-        A.Print("reset complete. The safety copy can restore records and settings, but not price history, inventory, gold or recipes (/ahl restore safety)")
+        A.Print("reset complete. The safety copy can restore records and settings, but not price history, inventory, gold or recipes (/fal restore safety)")
       else A.Print("reset complete. There were no records, so no safety copy was made") end
     elseif A.DB.Counts(A.DB.Get()).total > 0 then
-      A.Print("this erases all records, settings, price history, inventory, gold and recipes; only the records and settings get a safety copy. Type /ahl reset confirm")
+      A.Print("this erases all records, settings, price history, inventory, gold and recipes; only the records and settings get a safety copy. Type /fal reset confirm")
     else
-      A.Print("this erases all settings, price history, inventory, gold and recipes; there are no records, so no safety copy is made. Type /ahl reset confirm")
+      A.Print("this erases all settings, price history, inventory, gold and recipes; there are no records, so no safety copy is made. Type /fal reset confirm")
     end
   elseif cmd == "restore" then
     local which, confirm = arg:match("^(%S*)%s*(.-)$")
     if which == "confirm" then which, confirm = "prev", "confirm" end
     if which == "" or which == "previous" then which = "prev" end
-    if which ~= "prev" and which ~= "safety" then return A.Print("/ahl restore [previous|safety] [confirm]") end
+    if which ~= "prev" and which ~= "safety" then return A.Print("/fal restore [previous|safety] [confirm]") end
     local e = A.DB.BackupInfo()[which]
     local name = which == "prev" and "previous-session" or "safety"
     if not e then return A.Print("no " .. name .. " backup holds records") end
@@ -279,13 +279,13 @@ local function handler(msg)
     if confirm == "confirm" then
       A.DB.Restore(which); A.Print("restored from the " .. line .. ". Price history and inventory were kept.")
     else
-      A.Print(line .. ". This replaces all records and settings. Type /ahl restore " .. which .. " confirm")
+      A.Print(line .. ". This replaces all records and settings. Type /fal restore " .. which .. " confirm")
     end
   elseif cmd == "setup" then
     if A.UI and A.UI.OpenSetup then A.UI.OpenSetup() else A.Print("window not available") end
-  else A.Print("/ahl (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/fal (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler
-SLASH_AHLEDGER1 = "/ahl"
-SlashCmdList["AHLEDGER"] = handler
+SLASH_FALEDGER1 = "/fal"
+SlashCmdList["FALEDGER"] = handler

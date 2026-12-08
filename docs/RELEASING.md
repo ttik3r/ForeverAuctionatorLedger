@@ -32,7 +32,7 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 
 4. **Test in game**, from the zip, not the repo: unzip into `Interface/AddOns/` of the WoW: Forever client,
    `/reload`, and go through the release's changes (`scripts/changelog.sh show`), an AH visit (post,
-   cancel, a Sniper scan), the mailbox and `/ahl bug`. Nothing is tagged before this passes. A fix goes into
+   cancel, a Sniper scan), the mailbox and `/fal bug`. Nothing is tagged before this passes. A fix goes into
    `release/$V`, then repeat from step 3.
 
    A wider test before the release: tag `v$V-rc.N` on the release branch and publish it with

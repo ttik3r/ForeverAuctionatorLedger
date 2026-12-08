@@ -353,8 +353,8 @@ do
   check(not visible(view.filters) and not visible(view.rangeDrop), "Bags has neither Filters nor a range")
   goTo("Market", "market")
   check(visible(view.filters) and visible(view.rangeDrop), "Filters and the range dropdown should come back after Bags")
-  PG.slash("/ahl bags"); tickSeconds(0.3)
-  check(view.page == "bags" and win:IsShown(), "/ahl bags did not open the Bags page")
+  PG.slash("/fal bags"); tickSeconds(0.3)
+  check(view.page == "bags" and win:IsShown(), "/fal bags did not open the Bags page")
   goTo("Ledger", "ledger")
 end
 
@@ -3563,22 +3563,22 @@ check(view.page ~= "settings", "cog did not leave the Settings page")
 click(view.gear, "cog third time"); check(view.page == "settings", "cog did not reopen Settings")
 goTo("Stats", "stats")
 check(not view.pages.settings.frame:IsShown(), "a nav tab should leave Settings")
-PG.slash("/ahl options")
-check(view.page == "settings", "/ahl options did not open the Settings page")
-PG.slash("/ahl options")
-check(view.page == "stats", "/ahl options did not leave the Settings page for the previous page")
+PG.slash("/fal options")
+check(view.page == "settings", "/fal options did not open the Settings page")
+PG.slash("/fal options")
+check(view.page == "stats", "/fal options did not leave the Settings page for the previous page")
 goTo("Ledger", "ledger")
 
 -- slash commands, scan, timers, minimap button
 A.Mode.Set(true)
 for _, k in ipairs({ "goldmaking", "sniper", "stats", "market", "activity", "desk", "ledger" }) do
-  PG.slash("/ahl " .. k); tickSeconds(0.3)
+  PG.slash("/fal " .. k); tickSeconds(0.3)
   local want = (k == "desk" and "ledger") or (k == "sniper" and "goldmaking") or k
-  check(view.page == want and win:IsShown(), "/ahl " .. k .. " did not open the " .. want .. " page")
+  check(view.page == want and win:IsShown(), "/fal " .. k .. " did not open the " .. want .. " page")
   checkNoErrors("slash " .. k)
 end
 win:ClearAllPoints(); win:SetPoint("CENTER", -60, -20) -- clear of the mock minimap
-PG.slash("/ahl stats"); PG.slash("/ahl prices"); PG.slash("/ahl dump 3")
+PG.slash("/fal stats"); PG.slash("/fal prices"); PG.slash("/fal dump 3")
 PG.data.fireScan()
 tickSeconds(2)
 checkNoErrors("scan + slash")
@@ -3617,7 +3617,7 @@ do
     p:SetSize(600, 400); p:SetPoint("CENTER"); p:SetFrameStrata("FULLSCREEN_DIALOG"); p:Show()
     tickSeconds(0.3); checkNoErrors("options page")
     local ot = visibleTexts()
-    for _, label in ipairs({ "Forever Auctionator Ledger", "Version 0.1.0", "or type /ahl", "Key binding" }) do
+    for _, label in ipairs({ "Forever Auctionator Ledger", "Version 0.1.0", "or type /fal", "Key binding" }) do
       check(ot:find(label, 1, true), "options page is missing " .. label)
     end
     local open, keyb, clear = visibleButton("Open the window"), visibleButton("Not Bound"), visibleButton("Clear")
@@ -3843,7 +3843,7 @@ do
     A.DB.Get().owned[ownedChar] = nil
     click(panel.tabs[1], "Recent tab")
     A.Data.Changed(); tickSeconds(0.5)
-    -- X hides it until the next visit; the Ledger tab at the end of the AH tab row and /ahl panel bring it back
+    -- X hides it until the next visit; the Ledger tab at the end of the AH tab row and /fal panel bring it back
     click(panel.CloseButton, "AH panel X")
     check(not panel:IsShown() and ah:IsShown(), "X did not hide only the panel")
     A.UI.UpdateAHPanel()
@@ -3856,7 +3856,7 @@ do
     end
     click(panel.CloseButton, "AH panel X again")
     A.SlashHandler("panel")
-    check(panel:IsShown() and not visibleButton("Ledger"), "/ahl panel did not bring the panel back")
+    check(panel:IsShown() and not visibleButton("Ledger"), "/fal panel did not bring the panel back")
     click(panel.CloseButton, "AH panel X a third time")
     ah:Hide(); tickSeconds(0.2)
     ah:Show(); tickSeconds(0.2)
@@ -4831,7 +4831,7 @@ do
   end
 
   -- Setup (AHL-189): opens after login on a profile not set up, takes the nav's place, applies each answer at once,
-  -- Use the usual reaches Start, Start lands on the mode's page; /ahl setup, Run setup again, Skip and closing
+  -- Use the usual reaches Start, Start lands on the mode's page; /fal setup, Run setup again, Skip and closing
   do
     local MH, SE0 = A.MailHelper, A.UI.Settings()
     local SP = view.pages.setup
@@ -4895,10 +4895,10 @@ do
     check(A.Mode.Pro(), "Setup: Use the usual should keep the picked mode")
     click(visibleButton("Open Plan"), "Setup: Open Plan"); tickSeconds(0.5); checkNoErrors("setup finish")
     check(SE0.setupDone == true and view.page ~= "setup" and navShown(), "Setup: Start should set the profile up and bring the nav back, got " .. tostring(view.page))
-    -- /ahl setup opens it again on Mode; Skip sets up and leaves
+    -- /fal setup opens it again on Mode; Skip sets up and leaves
     SE0.setupDone = nil
     A.SlashHandler("setup"); tickSeconds(0.3)
-    check(view.page == "setup" and SP.step == "mode", "Setup: /ahl setup did not reopen it on Mode")
+    check(view.page == "setup" and SP.step == "mode", "Setup: /fal setup did not reopen it on Mode")
     check(SP.step == "mode" and not visibleTexts():find("Data", 1, true), "Setup: with nothing to import the Data stop should be left out")
     mouseOnWindow(); key("1")
     check(SP.step ~= "mode" and not A.Mode.Pro(), "Setup: key 1 with the mouse on the window should pick Ledger and go on")
@@ -5463,8 +5463,8 @@ do
   click(visibleButton("Plan"), "Plan sub-tab")
   -- slash names: open in Goblinomics, hint when off
   for _, k in ipairs({ "goldmaking", "sniper" }) do
-    goTo("Market", "market"); PG.slash("/ahl " .. k); tickSeconds(0.2)
-    check(view.page == "goldmaking" and win:IsShown(), "/ahl " .. k .. " did not open Goldmaking")
+    goTo("Market", "market"); PG.slash("/fal " .. k); tickSeconds(0.2)
+    check(view.page == "goldmaking" and win:IsShown(), "/fal " .. k .. " did not open Goldmaking")
   end
   A.Mode.Set(false); tickSeconds(0.2); goTo("Ledger", "ledger")
   check(not view.tabs.goldmaking or not visible(view.tabs.goldmaking), "Goldmaking tab shown in Ledger mode")
@@ -5473,10 +5473,10 @@ do
     local printed = {}
     local oldPrint = A.Print
     A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
-    PG.slash("/ahl " .. k); tickSeconds(0.1)
+    PG.slash("/fal " .. k); tickSeconds(0.1)
     A.Print = oldPrint
-    check(view.page == "ledger" and not A.Mode.Pro(), "/ahl " .. k .. " must not open Goldmaking or flip the mode while off")
-    check(printed[1] == "Goblinomics only: click the goblin to turn it on.", "/ahl " .. k .. " did not print the hint, got " .. tostring(printed[1]))
+    check(view.page == "ledger" and not A.Mode.Pro(), "/fal " .. k .. " must not open Goldmaking or flip the mode while off")
+    check(printed[1] == "Goblinomics only: click the goblin to turn it on.", "/fal " .. k .. " did not print the hint, got " .. tostring(printed[1]))
   end
   A.Mode.Set(true); tickSeconds(0.2)
   -- no overlaps at text 15 in 820x470, each sub-tab, Stone and Terminal
@@ -5834,7 +5834,7 @@ do
   -- the Ledger page search opens Market on the first match in both modes
   for _, mode in ipairs({ false, true }) do
     A.Mode.Set(mode); tickSeconds(0.2)
-    if mode then PG.slash("/ahl ledger") else goTo("Ledger", "ledger") end
+    if mode then PG.slash("/fal ledger") else goTo("Ledger", "ledger") end
     local lp = view.pages.ledger
     click(lp.searchBox.edit, "ledger search box")
     for ch in ("Linen"):gmatch(".") do PG.char(ch) end
@@ -6001,14 +6001,14 @@ do
   for _, k in ipairs({ "market", "bags", "stats" }) do
     M.Set(k, false)
     local label = M.Label(k)
-    local out = lines(function() PG.slash("/ahl " .. k); tickSeconds(0.1) end)
-    check(count(out, offLine(label)) == 1 and #out == 1, "/ahl " .. k .. " with the module off should print one line, got " .. #out .. ": " .. tostring(out[1]))
-    check(view.page == "ledger", "/ahl " .. k .. " with the module off moved the window to " .. tostring(view.page))
+    local out = lines(function() PG.slash("/fal " .. k); tickSeconds(0.1) end)
+    check(count(out, offLine(label)) == 1 and #out == 1, "/fal " .. k .. " with the module off should print one line, got " .. #out .. ": " .. tostring(out[1]))
+    check(view.page == "ledger", "/fal " .. k .. " with the module off moved the window to " .. tostring(view.page))
     out = lines(function() view:SetPage(k) end)
     check(count(out, offLine(label)) == 1 and view.page == "ledger", "SetPage(" .. k .. ") with the module off")
     M.Set(k, true)
-    out = lines(function() PG.slash("/ahl " .. k); tickSeconds(0.2) end)
-    check(#out == 0 and view.page == k, "/ahl " .. k .. " with the module on opens it quietly, page=" .. tostring(view.page))
+    out = lines(function() PG.slash("/fal " .. k); tickSeconds(0.2) end)
+    check(#out == 0 and view.page == k, "/fal " .. k .. " with the module on opens it quietly, page=" .. tostring(view.page))
     goTo("Ledger", "ledger")
   end
   do -- an item link, a Ledger search and a Home row all lead to Market
@@ -6020,13 +6020,13 @@ do
     M.Set("market", true); tickSeconds(0.2)
     check(visible(view.pages.ledger.searchBox), "the search box did not return")
   end
-  do -- /ahl sniper and the tool keys with Sniper off
+  do -- /fal sniper and the tool keys with Sniper off
     A.Mode.Set(true); tickSeconds(0.2)
     M.Set("sniper", false)
     view:SetTrade("activity"); tickSeconds(0.2)
-    local out = lines(function() PG.slash("/ahl sniper"); tickSeconds(0.2) end)
-    check(#out == 1 and count(out, offLine("Sniper")) == 1, "/ahl sniper with Sniper off should print one line")
-    check(view.page == "activity", "/ahl sniper with Sniper off must leave the page unchanged")
+    local out = lines(function() PG.slash("/fal sniper"); tickSeconds(0.2) end)
+    check(#out == 1 and count(out, offLine("Sniper")) == 1, "/fal sniper with Sniper off should print one line")
+    check(view.page == "activity", "/fal sniper with Sniper off must leave the page unchanged")
     out = lines(function() AHLedger_SnipeScan(); AHLedger_SnipeBuy() end)
     check(#out == 0, "the Sniper keys are silent with Sniper off")
     M.Set("sniper", true)
@@ -6034,20 +6034,20 @@ do
   end
   do -- other commands
     M.Set("cooldowns", false)
-    local out = lines(function() PG.slash("/ahl cd") end)
-    check(count(out, offLine("Profession cooldown alerts")) == 1, "/ahl cd with the alerts off")
+    local out = lines(function() PG.slash("/fal cd") end)
+    check(count(out, offLine("Profession cooldown alerts")) == 1, "/fal cd with the alerts off")
     M.Set("cooldowns", true)
     M.Set("crafts", false)
     for _, c in ipairs({ "craftlist", "levelup" }) do
-      out = lines(function() PG.slash("/ahl " .. c) end)
-      check(count(out, offLine("Crafts")) == 1, "/ahl " .. c .. " with Crafts off")
+      out = lines(function() PG.slash("/fal " .. c) end)
+      check(count(out, offLine("Crafts")) == 1, "/fal " .. c .. " with Crafts off")
     end
-    -- Targets serve the Sniper too: /ahl keep works while either is on
-    out = lines(function() PG.slash("/ahl keep") end)
-    check(count(out, offLine("Crafts")) == 0 and #out > 0, "/ahl keep with Crafts off but the Sniper on should list the targets")
+    -- Targets serve the Sniper too: /fal keep works while either is on
+    out = lines(function() PG.slash("/fal keep") end)
+    check(count(out, offLine("Crafts")) == 0 and #out > 0, "/fal keep with Crafts off but the Sniper on should list the targets")
     M.Set("sniper", false)
-    out = lines(function() PG.slash("/ahl keep") end)
-    check(count(out, offLine("Crafts")) == 1, "/ahl keep with Crafts and the Sniper off")
+    out = lines(function() PG.slash("/fal keep") end)
+    check(count(out, offLine("Crafts")) == 1, "/fal keep with Crafts and the Sniper off")
     M.Set("sniper", true); M.Set("crafts", true)
   end
 
@@ -6285,7 +6285,7 @@ do
     end
     check(seen > 40, skin .. ": the audit saw too few buttons (" .. seen .. ")")
     A.UI.ShowEntryDialog(); A.UI.ShowExport("a,b\n1,2", "Export"); A.UI.ShowTSMImport(); A.UI.ShowDataImport()
-    PG.slash("/ahl bug"); tickSeconds(0.3)
+    PG.slash("/fal bug"); tickSeconds(0.3)
     local dialogs = { "AHLedgerEntryFrame", "AHLedgerExportFrame", "AHLedgerImportFrame", "AHLedgerDataImportFrame", "AHLedgerBugReport" }
     for _, name in ipairs(dialogs) do
       local d = _G[name]
@@ -6308,13 +6308,13 @@ do
   plain:Hide(); act:Hide(); host:Hide()
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
 end
--- /ahl bug (AHL-93): the dialog opens with the report and fits 820x470 at text 15 with its buttons inside
+-- /fal bug (AHL-93): the dialog opens with the report and fits 820x470 at text 15 with its buttons inside
 do
   local Sk = A.UI.Skin
   Sk.ApplyTextSize(3)
-  PG.slash("/ahl bug"); tickSeconds(0.3)
+  PG.slash("/fal bug"); tickSeconds(0.3)
   local d = _G.AHLedgerBugReport
-  check(d and d:IsShown(), "/ahl bug did not open the bug report dialog")
+  check(d and d:IsShown(), "/fal bug did not open the bug report dialog")
   local text = d and d.edit and textOf(d.edit) or ""
   check(text:find("AHLedger bug report", 1, true) ~= nil, "bug report dialog has no report text")
   check(d:GetWidth() <= 820 and d:GetHeight() <= 470, "bug report dialog does not fit 820x470")
