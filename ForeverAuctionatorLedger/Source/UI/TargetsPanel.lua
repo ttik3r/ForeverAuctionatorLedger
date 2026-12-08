@@ -165,7 +165,7 @@ function UI.CreateTargetsPanel(parent, anchor, onClose, onChange)
     { key = "source", title = "Source", width = 150, nosort = true,
       text = function(r) return r.ended and S.Color(r.source .. " (ended)", "dim") or r.source end },
   }, { id = "targets.list", sortKey = "none", rowH = S.Compact("rowH"),
-    emptyText = "No targets. Add one here, with Keep on a craft, or /ahl keep <item> <n>",
+    emptyText = "No targets. Add one here, with Keep on a craft, or /fal keep <item> <n>",
     onClick = function(r)
       -- a sniper cap row has no target yet: an empty box, not one filled with the cap
       local cap = r.kind == "cap"

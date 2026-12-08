@@ -5,7 +5,7 @@ ideas and code are welcome. The maintainer is [@ttik3r](https://github.com/ttik3
 
 ## Reporting a bug or an idea
 
-- Bug: run `/ahl bug` in game, copy the report and open a
+- Bug: run `/fal bug` in game, copy the report and open a
   [bug report](../../issues/new?template=bug-report.yml). Read the report before posting: names, realms and
   gold amounts are left out, but it is your text.
 - Idea: open a [feature request](../../issues/new?template=feature-request.yml) with what it helps you do.

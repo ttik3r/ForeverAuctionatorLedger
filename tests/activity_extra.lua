@@ -78,7 +78,7 @@ return function(A, eq, fresh, NOW)
     A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
     A.SlashHandler("counts")
     A.Print = realPrint
-    eq(printed[1] and printed[1]:find("postings, %d+ sales") ~= nil, true, "/ahl counts prints the record counts")
+    eq(printed[1] and printed[1]:find("postings, %d+ sales") ~= nil, true, "/fal counts prints the record counts")
   end
   eq(M.Add(db, "sale", { name = "X", qty = 1, amount = -5 }), nil, "negative sale refused")
   eq(M.Add(db, "bogus", { name = "X", qty = 1, amount = 5 }), nil, "bad kind refused")

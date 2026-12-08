@@ -29,7 +29,7 @@ return function(A, eq, fresh, NOW)
   eq(printed[1], "shown line", "A.Debug prints while debug is on")
   s.debug = false
 
-  -- U.DebugLog keeps every line for /ahl log, prints it only with debug on
+  -- U.DebugLog keeps every line for /fal log, prints it only with debug on
   printed = {}
   A.Util.ResetDebugLog()
   A.Util.DebugLog("quiet-test-key", "a logged line")

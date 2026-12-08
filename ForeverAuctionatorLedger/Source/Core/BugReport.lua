@@ -1,4 +1,4 @@
--- Bug report text for /ahl bug: plain text for a GitHub issue. BR.Build(db, env) is pure: it reads only db and env,
+-- Bug report text for /fal bug: plain text for a GitHub issue. BR.Build(db, env) is pure: it reads only db and env,
 -- and nothing is sent anywhere. The debug log is left out (its lines carry item names and amounts). Error text is
 -- scrubbed: file paths reduced to file:line, Name-Realm, money amounts, coin textures and item links replaced.
 local A = AHLedger

@@ -1,7 +1,7 @@
 -- Side panel docked to the right edge of the Auction House window: today's net, open postings and
 -- the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
 -- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
--- Closed with its X: a Ledger tab at the right end of the AH window's tab row (or /ahl panel),
+-- Closed with its X: a Ledger tab at the right end of the AH window's tab row (or /fal panel),
 -- brings it back; switched off with the Auction House panel module (Settings > Modules).
 -- Two extras: a post price hint under the headline while an item is selected on
 -- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
@@ -315,7 +315,7 @@ local function build()
   sec.desc:SetWordWrap(false)
   f.section = sec
 
-  -- Goblinomics switch in the header, left of the title; the nav, Settings and /ahl pro show the same state.
+  -- Goblinomics switch in the header, left of the title; the nav, Settings and /fal pro show the same state.
   -- (Blizzard small font, like the rest of the panel: the header has no room for a larger text size.)
   f.gob = S.Check(f, "Goblinomics", function(self) A.Mode.Set(not self:GetChecked()) end, "GameFontHighlightSmall")
   f.gob:SetHeight(18)
@@ -865,7 +865,7 @@ function UI.UpdateAHPanel()
   UI.RefreshAHPanel()
 end
 
--- Back after its X (the edge button, /ahl panel). false while the AH window is closed.
+-- Back after its X (the edge button, /fal panel). false while the AH window is closed.
 function UI.ShowAHPanel()
   local ah = ahFrame()
   if not (ah and ah:IsShown()) then return false end
