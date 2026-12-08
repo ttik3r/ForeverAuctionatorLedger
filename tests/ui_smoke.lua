@@ -6898,6 +6898,125 @@ do
   checkNoErrors("layout scan self-test")
 end
 
+do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal help | new
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  A.Mode.Set(false); A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  A.UI.ToggleSettings(); tickSeconds(0.3)
+  local sp = view.pages.settings
+  local found
+  for _, r in ipairs(sp.index) do if r.text == "Text size" and r.section == "look" then found = r end end
+  check(found, "the settings search index has no 'Text size' under Look")
+  sp:Select("general"); tickSeconds(0.2)
+  local function hit(label)
+    for _, r in ipairs(sp.hits.rows) do if r:IsShown() and r.text:GetText() == label then return r end end
+  end
+  click(sp.search.edit, "settings search box")
+  check(PG.focus == sp.search.edit, "clicking the settings search box did not focus it")
+  for ch in ("text size"):gmatch(".") do PG.char(ch) end
+  tickSeconds(0.3)
+  check(sp.hits:IsShown() and not sp.scroll:IsShown(), "typing in the settings search did not show the hits")
+  click(hit("Look: Text size"), "search hit Look: Text size"); tickSeconds(0.3)
+  check(sp.section == "look", "a search hit did not open Look")
+  check(sp.search:GetText() == "" and not sp.hits:IsShown() and sp.scroll:IsShown(), "opening a hit did not clear the search")
+  -- a row far down its section is scrolled into view
+  sp.search:SetText("undo last import"); tickSeconds(0.2)
+  click(hit("Data & backups: Undo last import"), "search hit Undo last import"); tickSeconds(0.3)
+  check(sp.section == "data" and sp.scroll:GetVerticalScroll() > 0, "a hit far down Data & backups did not scroll to it")
+  local undo = visibleButton("Undo last import")
+  check(undo and undo:GetTop() <= sp.scroll:GetTop() + 0.5 and undo:GetBottom() >= sp.scroll:GetBottom() - 0.5,
+    "the row a hit opens is not inside the visible area")
+  -- Goblinomics rows only in that mode; a hit there opens its tab
+  sp.search:SetText("buy list budget"); tickSeconds(0.2)
+  check(sp.hits.more:GetText() == "No setting matches.", "Ledger mode searched the Goblinomics rows")
+  A.Mode.Set(true); tickSeconds(0.3)
+  sp.search:SetText("buy list budget"); tickSeconds(0.2)
+  click(hit("Goblinomics > Sniper: Buy list budget"), "search hit Buy list budget"); tickSeconds(0.3)
+  check(sp.section == "goblinomics" and SE.GoblinTab(A.UI.Settings().settingsGoblinTab) == "sniper",
+    "a Goblinomics hit did not open its tab (section " .. tostring(sp.section) .. ", tab " .. tostring(A.UI.Settings().settingsGoblinTab) .. ")")
+  A.Mode.Set(false); tickSeconds(0.3)
+  -- Escape clears
+  sp.search:SetText("scale"); tickSeconds(0.1)
+  click(sp.search.edit, "settings search box (Escape)")
+  PG.key("Escape"); tickSeconds(0.1)
+  check(sp.search:GetText() == "" and not sp.hits:IsShown() and PG.focus ~= sp.search.edit, "Escape did not clear the settings search")
+  -- the hits stay inside the panel at the smallest window and the largest text, with the rest counted
+  win:SetSize(840, 498)
+  Sk.ApplyTextSize(SE.TextOffset({ textSize = "large" }))
+  for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+    Sk.SetTheme(skin); sp.search:SetText("s"); tickSeconds(0.3)
+    local shown = 0
+    for _, r in ipairs(sp.hits.rows) do
+      if r:IsShown() then
+        shown = shown + 1
+        check(r:GetBottom() >= sp.hits:GetBottom() - 0.5 and r:GetRight() <= sp.hits:GetRight() + 0.5, skin .. ": a search hit spills out of the panel")
+      end
+    end
+    check(shown > 0 and sp.hits.more:GetText():find("^Showing " .. shown .. " of "), skin .. ": the cut hits are not counted")
+    check(sp.hits.more:GetBottom() >= sp.hits:GetBottom() - 0.5, skin .. ": the hits count spills out of the panel")
+  end
+  sp:ClearSearch()
+  checkNoErrors("settings search")
+
+  -- Help: the ? opens it and closes it again
+  A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  click(view.helpBtn, "help button"); tickSeconds(0.3)
+  local hp = view.pages.help
+  check(view.page == "help" and hp.frame:IsShown() and not view.pages.ledger.frame:IsShown(), "the ? did not open Help")
+  check(view.helpBtn.selected and not view.gear.selected, "the ? is not lit on Help")
+  -- every topic fits at the smallest window and the largest text
+  for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+    Sk.SetTheme(skin); tickSeconds(0.3)
+    for _, t in ipairs(A.Help.Topics()) do
+      click(hp.rows[t.key], "help topic " .. t.key); tickSeconds(0.1)
+      check(hp.topic == t.key and hp.title:GetText() == t.title, skin .. ": help topic " .. t.key .. " not selected")
+      local row = hp.rows[t.key]
+      check(row:GetBottom() >= hp.frame:GetBottom() and row.name:GetStringWidth() <= row.name:GetWidth() + 0.5, skin .. ": help topic row " .. t.key .. " does not fit")
+      for _, e in ipairs(hp.bodies[t.key].entries) do
+        check(e.a:GetRight() <= hp.scroll:GetRight() + 0.5, skin .. ": a " .. t.key .. " answer runs past the panel")
+        if e.btn and e.btn:IsShown() then check(e.btn:GetRight() <= hp.scroll:GetRight() + 0.5, skin .. ": a " .. t.key .. " link runs past the panel") end
+      end
+      if hp.scroll:GetVerticalScrollRange() > 0 then
+        local x, y = hp.scroll:GetCenter()
+        PG.wheel(x, PG.SH - y, -50)
+        check(hp.scroll:GetVerticalScroll() > 0, skin .. ": help topic " .. t.key .. " does not scroll")
+        -- a sale or a scan while the player reads does not jump back to the top
+        local at = hp.scroll:GetVerticalScroll()
+        A.Data.Changed(); tickSeconds(0.3)
+        check(hp.topic == t.key and hp.scroll:GetVerticalScroll() == at, skin .. ": a data change moved help topic " .. t.key .. " back to the top")
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  -- every link button goes where it says
+  for _, t in ipairs(A.Help.Topics()) do
+    for _, e in ipairs(hp.bodies[t.key].entries) do
+      if e.btn then
+        A.UI.OpenHelp(t.key); tickSeconds(0.1)
+        if e.btn:IsShown() then
+          e.btn:Click(); tickSeconds(0.1)
+          if e.link.page then check(view.page == e.link.page, "help link '" .. e.q:GetText() .. "' did not open " .. e.link.page)
+          else check(view.page == "settings" and sp.section == e.link.settings, "help link '" .. e.q:GetText() .. "' did not open Settings > " .. e.link.settings) end
+        end
+      end
+    end
+  end
+  A.UI.OpenHelp("start"); tickSeconds(0.1)
+  click(view.helpBtn, "help button (close)"); tickSeconds(0.3)
+  check(view.page ~= "help" and view.page ~= "settings", "a second press on the ? did not leave Help")
+  -- Settings > General has a way in; /fal help and /fal new open it
+  A.UI.OpenSettings("general"); tickSeconds(0.3)
+  clickReveal(sp, "Help and what's new"); tickSeconds(0.3)
+  check(view.page == "help", "Settings > General > Help and what's new did not open Help")
+  A.UI.OpenPage("ledger"); A.SlashHandler("new"); tickSeconds(0.3)
+  check(view.page == "help" and hp.topic == A.Help.NEW, "/fal new did not open What's new")
+  check(A.DB.Get().whatsNewSeen == A.Version(), "/fal new did not mark the version seen")
+  A.UI.OpenPage("ledger"); A.SlashHandler("help"); tickSeconds(0.3)
+  check(view.page == "help", "/fal help did not open Help")
+  A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  checkNoErrors("help page")
+end
+
 -- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process.
 do
   local lua = assert(arg and arg[-1], "can't find the Lua interpreter for the layout sweep")

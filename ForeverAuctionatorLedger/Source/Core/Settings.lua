@@ -145,6 +145,51 @@ function SE.VisibleSections()
   return list
 end
 
+-- ## Search
+-- The Settings page keeps a search index, a list of { section, tab, text, kind } built with the page
+-- (UI/SettingsPage.lua): one record per labelled row, plus one per section (kind "section": its name and description),
+-- per Goblinomics tab and per module. SE.Search keeps the records whose text holds every word of the query, ignoring
+-- case, in index order, and skips the sections the current mode hides (Goblinomics while that mode is off). The same
+-- text in the same place counts once. Returns at most max hits (default SE.SEARCH_MAX) and how many matched.
+SE.SEARCH_MAX = 12
+
+function SE.Search(index, query, max)
+  local words = {}
+  for w in tostring(query or ""):lower():gmatch("%S+") do words[#words + 1] = w end
+  local hits, n = {}, 0
+  if #words == 0 then return hits, 0 end
+  max = max or SE.SEARCH_MAX
+  local shown, seen = {}, {}
+  for _, d in ipairs(SE.VisibleSections()) do shown[d.key] = true end
+  for _, rec in ipairs(index) do
+    if shown[rec.section] and type(rec.text) == "string" then
+      rec.lower = rec.lower or rec.text:lower()
+      local all = true
+      for _, w in ipairs(words) do
+        if not rec.lower:find(w, 1, true) then all = false; break end
+      end
+      local key = rec.section .. "\0" .. (rec.tab or "") .. "\0" .. rec.lower
+      if all and not seen[key] then
+        seen[key] = true
+        n = n + 1
+        if #hits < max then hits[#hits + 1] = rec end
+      end
+    end
+  end
+  return hits, n
+end
+
+-- What a search hit reads: "Section", "Goblinomics > Tab", or that place and the row's label ("Look: Text size").
+function SE.SearchLabel(rec)
+  local where = rec.section
+  for _, d in ipairs(SE.SECTIONS) do if d.key == rec.section then where = d.label end end
+  if rec.section == "goblinomics" and rec.tab then
+    for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == rec.tab then where = where .. " > " .. t.label end end
+  end
+  if rec.kind == "section" then return where end
+  return where .. ": " .. rec.text
+end
+
 -- Install state of an addon by folder name, guarded for clients with either addon API.
 -- Returns "loaded" | "installed" | "missing", and the Version field when loaded.
 function SE.AddonStatus(name, loadedExtra)
@@ -161,16 +206,7 @@ function SE.AddonStatus(name, loadedExtra)
     local ok, v = pcall(loadedExtra)
     loaded = ok and v and true or false
   end
-  if loaded then
-    local version
-    for _, fn in ipairs({ C_AddOns and C_AddOns.GetAddOnMetadata, GetAddOnMetadata }) do
-      if not version then
-        local ok, v = pcall(fn, name, "Version")
-        if ok and type(v) == "string" and v ~= "" then version = v end
-      end
-    end
-    return "loaded", version
-  end
+  if loaded then return "loaded", A.Version(name) end
   for _, fn in ipairs({ C_AddOns and C_AddOns.GetAddOnInfo, GetAddOnInfo }) do
     local ok, n, _, _, _, reason = pcall(fn, name)
     if ok and n and reason ~= "MISSING" then return "installed" end
