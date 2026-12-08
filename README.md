@@ -68,7 +68,7 @@ Pull requests go to `next`; `main` holds releases only. Branches, checks, change
 
 - Runs `tests/run.lua` and `tests/ui_smoke.lua` first (`--skip-tests` bypasses).
 - Refuses a dirty working tree unless `--allow-dirty`.
-- The zip holds one `ForeverAuctionatorLedger/` folder: the addon folder plus LICENSE, THIRD_PARTY_NOTICES and README. Tests, docs, playground, scripts, tools and dotfiles stay out.
+- The zip holds one `ForeverAuctionatorLedger/` folder: the addon folder plus LICENSE, THIRD_PARTY_NOTICES and README. Tests, docs, playground, scripts, tools, AHLedgerProbe and dotfiles stay out.
 - Verifies that every .toc entry is in the zip and that `luac5.1 -p` passes on every .lua.
 
 Release steps (release branch, in-game test, changelog, tag, GitHub release): [docs/RELEASING.md](docs/RELEASING.md).
