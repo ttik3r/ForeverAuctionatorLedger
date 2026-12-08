@@ -544,17 +544,19 @@ X.Estimate = estimate
 
 local RECORD_KEYS = { "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "soldNotices",
   "seenMail", "seenMailOld", "importedKeys", "imports", "pendingPurchase" }
-local PART_KEYS = { candles = true, candlesBW = true, archive = true }
+local PART_KEYS = { candles = true, candlesBW = true, archive = true, scanDiff = true, scanRows = true }
 for _, k in ipairs(RECORD_KEYS) do PART_KEYS[k] = true end
 
--- Estimated bytes per part: { records, candles, candlesBW, archive, backups, rest, total }.
+-- Estimated bytes per part: { records, candles, candlesBW, scans (the sell speed's scan rings), archive, backups,
+-- rest, total }.
 function X.Size(db, bak)
   db = db or {}
   local s = { records = 0, candles = estimate(db.candles, 1), candlesBW = estimate(db.candlesBW, 1),
+    scans = estimate(db.scanDiff, 1) + estimate(db.scanRows, 1),
     archive = estimate(db.archive, 1), backups = estimate(bak or {}, 1), rest = 0 }
   for _, k in ipairs(RECORD_KEYS) do if db[k] ~= nil then s.records = s.records + estimate(db[k], 1) end end
   for k, v in pairs(db) do if not PART_KEYS[k] then s.rest = s.rest + estimate(v, 1) + #tostring(k) + 8 end end
-  s.total = s.records + s.candles + s.candlesBW + s.archive + s.backups + s.rest
+  s.total = s.records + s.candles + s.candlesBW + s.scans + s.archive + s.backups + s.rest
   return s
 end
 
@@ -570,6 +572,7 @@ function X.SizeLines(s)
     "Records: ~" .. X.Bytes(s.records),
     "Price candles: ~" .. X.Bytes(s.candles),
     "Blackwater candles: ~" .. X.Bytes(s.candlesBW),
+    "Sell speed scans: ~" .. X.Bytes(s.scans),
     "Archive: ~" .. X.Bytes(s.archive),
     "Backups: ~" .. X.Bytes(s.backups),
     "Other (settings, inventory, gold, recipes): ~" .. X.Bytes(s.rest),

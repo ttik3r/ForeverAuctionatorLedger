@@ -1,6 +1,6 @@
 -- The one place that touches Auctionator (AHL-178). Public calls go through Auctionator.API.v1; the
 -- internals (Auctionator.Database, Constants, Config, EventBus, FullScan / IncrementalScan, Utilities,
--- Tooltip, Selling, Groups, AuctionatorTabs_Selling, AuctionatorBagCacheFrame and the saved variable
+-- Tooltip, Selling, Groups, AuctionatorTabs_Selling, AuctionatorSellingFrame, AuctionatorBagCacheFrame and the saved variable
 -- AUCTIONATOR_POSTING_HISTORY) are read only here. Every call is pcall-guarded and has a fallback
 -- ("no history", nil, false, an error line) when Auctionator changes or is missing. Nothing outside
 -- Source/Integration names Auctionator's globals; tests/integration_rule.lua enforces it.
@@ -242,22 +242,60 @@ function H.Stamp()
   return stamp, stampFollows
 end
 
--- Ask Auctionator's event bus to call fn when a full scan or an incremental scan completes
--- (Auctionator.FullScan.Events / IncrementalScan.Events ScanComplete). Returns true when at least one
--- event is registered; false when the tables or the bus are missing (older or changed Auctionator).
+-- Ask Auctionator's event bus to call fn(scan) when a full scan or an incremental scan completes
+-- (Auctionator.FullScan.Events / IncrementalScan.Events ScanComplete). scan = { family = "full"|"incremental",
+-- data (the rows the event handed over, read with H.ScanRow), n (row count) }, or nil when the event carried no
+-- rows. An error in fn is logged and never reaches Auctionator's bus. Returns true when at least one event is
+-- registered; false when the tables or the bus are missing (older or changed Auctionator).
 function H.RegisterForScanComplete(fn)
   local ok, n = pcall(function()
-    local events = {}
-    for _, src in ipairs({ "FullScan", "IncrementalScan" }) do
-      local e = Auctionator[src] and Auctionator[src].Events
-      if type(e) == "table" and e.ScanComplete then events[#events + 1] = e.ScanComplete end
+    local events, family = {}, {}
+    for _, src in ipairs({ { "FullScan", "full" }, { "IncrementalScan", "incremental" } }) do
+      local e = Auctionator[src[1]] and Auctionator[src[1]].Events
+      if type(e) == "table" and e.ScanComplete then
+        events[#events + 1] = e.ScanComplete
+        family[e.ScanComplete] = src[2]
+      end
     end
     if #events == 0 or not (Auctionator.EventBus and Auctionator.EventBus.Register) then return 0 end
-    local listener = { ReceiveEvent = function() fn() end }
+    local listener = { ReceiveEvent = function(_, name, data)
+      local scan = type(data) == "table" and { family = family[name], data = data, n = #data } or nil
+      local okF, err = pcall(fn, scan)
+      if not okF and A.LogError then A.LogError("scan listener", err) end
+    end }
     Auctionator.EventBus:Register(listener, events)
     return #events
   end)
   return ok and n > 0
+end
+
+-- One scan row: a C_AuctionHouse browse result ({ itemKey = { itemID, ... }, totalQuantity, minPrice }) from the
+-- incremental scan, a replicate row ({ replicateInfo = GetReplicateItemInfo's returns }) from the full scan.
+local function readRow(scan, i)
+  local row = scan.data[i]
+  if scan.family == "full" then
+    local info = row.replicateInfo
+    local q, buyout = info[3], info[10]
+    return info[17], q, (type(buyout) == "number" and type(q) == "number" and q > 0) and buyout / q or nil
+  end
+  return row.itemKey.itemID, row.totalQuantity, row.minPrice
+end
+
+local function readable(v) return not (issecretvalue and issecretvalue(v)) end
+
+-- Row i of a scan (H.RegisterForScanComplete): itemID, units listed, lowest unit price (nil when none), or nil
+-- when the row can't be read (changed shape, secret values).
+function H.ScanRow(scan, i)
+  local ok, id, q, p = pcall(readRow, scan, i)
+  if not (ok and readable(id) and readable(q) and readable(p)) then return nil end
+  if type(id) ~= "number" or type(q) ~= "number" or q < 0 then return nil end
+  return id, q, (type(p) == "number" and p > 0) and p or nil
+end
+
+-- The row count of a scan now: a smaller or larger count than at the event means Auctionator reused the table.
+function H.ScanRows(scan)
+  local ok, n = pcall(function() return #scan.data end)
+  return ok and n or -1
 end
 
 -- Money as Auctionator writes its own price lines (coin icons, padded to line up), or nil when its
@@ -367,6 +405,23 @@ function H.CanSell()
   return ok and v == true
 end
 
+-- Auctionator's Cancelling tab (its Undercut Scan and Cancel Next check live listings): the addon cancels nothing itself.
+function H.CanCancelTab()
+  local ok, v = pcall(function() return isFn(AuctionatorTabs_Cancelling, "Click") end)
+  return ok and v == true
+end
+
+-- Opens it. Returns true, or nil and a short reason. The AH must be open.
+function H.OpenCancelling()
+  if not H.CanCancelTab() then return nil, "Auctionator's Cancelling tab is not available" end
+  local open = false
+  pcall(function() open = AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
+  if not open then return nil, "the Auction House is not open" end
+  local ok = pcall(function() AuctionatorTabs_Cancelling:Click() end)
+  if not ok then return nil, "Auctionator's Cancelling tab did not open" end
+  return true
+end
+
 -- The bag slot holding itemID: the hinted slot while it still holds it, else the first stack the AH takes.
 local function sellLocation(itemID, bag, slot)
   if not (isFn(C_Container, "GetContainerNumSlots") and isFn(C_Container, "GetContainerItemInfo")) then return nil end
@@ -441,6 +496,24 @@ function H.SellItem(itemID, bag, slot)
   end)
   if not ok then return nil, tostring(err) end
   return true
+end
+
+-- Auctionator's Selling tab sale form (AuctionatorSellingFrame.SaleItemFrame) as plain values for the sell guard
+-- (UI/SellGuard.lua), read only: { button (its Post button), itemID, link, location, commodity, price (per unit, its
+-- Price box), qty (its Quantity box), duration (index 1/2/3, nil when unknown) }. nil while the form or its Post
+-- button is hidden, no item is picked, or a field is missing.
+function H.SaleForm()
+  local ok, f = pcall(function()
+    local form = AuctionatorSellingFrame.SaleItemFrame
+    local info, button = form.itemInfo, form.PostButton
+    if not (form:IsVisible() and type(info) == "table" and type(button) == "table" and button:IsVisible()) then return nil end
+    local d
+    if isFn(form, "GetDuration") then d = form:GetDuration() end
+    return { button = button, itemID = info.itemID, link = info.itemLink, location = info.location,
+      commodity = info.isCommodity == true, price = form.Price:GetAmount(), qty = form.Quantity:GetNumber(), duration = d }
+  end)
+  if ok and type(f) == "table" then return f end
+  return nil
 end
 
 -- Search term of a shopping list entry (the quoted or bare first field), lower case, or nil.

@@ -19,6 +19,8 @@ Source/Core/Modules.lua
 Source/Core/Profiles.lua
 Source/Core/Setup.lua
 Source/Core/BugReport.lua
+Source/Data/Crates.lua
+Source/Data/Writs.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua
 Source/Ledger/Other.lua
@@ -41,6 +43,7 @@ Source/Integration/Mastercraft.lua
 Source/Ledger/Rate.lua
 Source/Ledger/ItemStats.lua
 Source/Ledger/Verdict.lua
+Source/Ledger/SellGuard.lua
 Source/Ledger/Kept.lua
 Source/Ledger/SellAdvisor.lua
 Source/Ledger/CraftStats.lua
@@ -53,10 +56,13 @@ Source/Ledger/Blackwater.lua
 Source/Ledger/Flips.lua
 Source/Ledger/Outcomes.lua
 Source/Ledger/SniperPicks.lua
+Source/Ledger/Chime.lua
+Source/Ledger/BagSlots.lua
 Source/Ledger/PanelHints.lua
 Source/Ledger/Phases.lua
 Source/Ledger/PriceCheck.lua
 Source/Ledger/Cooldowns.lua
+Source/Ledger/AwayReport.lua
 Source/Ledger/Capture.lua
 Source/Ledger/CraftLoop.lua
 Source/Ledger/Results.lua
@@ -67,11 +73,13 @@ Source/Ledger/ToolsCard.lua
 Source/Ledger/DEDeals.lua
 Source/Ledger/Convert.lua
 Source/Ledger/VendorDeals.lua
+Source/Ledger/Favor.lua
 Source/Ledger/CraftStock.lua
 Source/Ledger/Targets.lua
 Source/Ledger/LevelUp.lua
 Source/Ledger/Manual.lua
 Source/Recorder/Prices.lua
+Source/Recorder/ScanDiff.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
 Source/Recorder/Recipes.lua
@@ -88,6 +96,7 @@ Source/Recorder/OtherGold.lua
 Source/Recorder/MailSummary.lua
 Source/Recorder/Capture.lua
 Source/Recorder/Destroy.lua
+Source/Recorder/Favor.lua
 Source/UI/Templates.xml
 Source/UI/Common.lua
 Source/UI/Themes.lua
@@ -107,6 +116,7 @@ Source/UI/ResetDialog.lua
 Source/UI/ActivityPage.lua
 Source/UI/DEDealsList.lua
 Source/UI/VendorDealsList.lua
+Source/UI/CratesList.lua
 Source/UI/CraftDetail.lua
 Source/UI/TargetsPanel.lua
 Source/UI/SniperPage.lua
@@ -125,6 +135,7 @@ Source/UI/AHPanel.lua
 Source/UI/LevelUpPanel.lua
 Source/UI/ProfessionHelper.lua
 Source/UI/ProfessionPanel.lua
+Source/UI/SellGuard.lua
 Source/UI/MailHelper.lua
 Source/UI/Tooltip.lua
 Source/UI/MailToast.lua

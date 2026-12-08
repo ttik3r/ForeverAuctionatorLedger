@@ -28,8 +28,10 @@ T.LINES = {
   { key = "flips", label = "Flips: count, average ROI and hold time (Goblinomics)", def = "shift" },
   { key = "postHint", label = "Post price hint (90 days)", def = "shift" },
   { key = "owned", label = "Owned by your characters", def = "shift" },
+  { key = "bagSlot", label = "Bags: slots, price a slot, cheapest bag a slot", def = "shift" },
   { key = "verdict", label = "Sell verdict: AH, vendor or disenchant (after cut and deposit risk)", def = "always" },
   { key = "convert", label = "Convert first: worth more as another item (a recipe made of just this)", def = "shift" },
+  { key = "crate", label = "Crates and writs: cheapest fill, gold per Favor or rep (WoW: Forever)", def = "always" },
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
@@ -152,7 +154,9 @@ function builders.trendVol(S, Mk, cfg, now)
 end
 
 -- Sell chance: SellChance.Chance (24 h), the number the verdict uses, whatever you posted; "(estimate)" when it is
--- the prior only (you never posted the item). Then the stop-posting flag of the last 30 days (Results.StopOf).
+-- the prior only (you never posted the item), "(inferred)" when that prior came from AH scans. Then the sell speed
+-- from Auctionator's scans (ScanDiff) when the item has any stored, and the stop-posting flag of the last 30 days
+-- (Results.StopOf).
 function builders.rate(S)
   local parts = {}
   local c = S.exposure
@@ -160,6 +164,7 @@ function builders.rate(S)
     local badge = S.confidence or (c.confidence == "inferred" and "estimate" or nil)
     parts[#parts + 1] = string.format("%sSell chance%s %d%% in %dh%s", C_GREY, C_END, U.Round(c.chance * 100),
       c.horizon, badge and (" " .. C_GREY .. "(" .. badge .. ")" .. C_END) or "")
+    if c.speed then parts[#parts + 1] = C_GREY .. "Speed" .. C_END .. " " .. A.ScanDiff.Text(c.speed) end
   end
   if S.stop then parts[#parts + 1] = C_DOWN .. "Stop posting" .. C_END .. " " .. C_GREY .. "(" .. S.stop .. ", 30 days)" .. C_END end
   return join(parts)
@@ -302,6 +307,26 @@ end
 
 function builders.owned(S) return T.OwnedText(S.owned, S.ownedChars) end
 
+-- "16 slots · 15s a slot · Cheapest now: Netherweave Bag 12s a slot"; b = BagSlots.ForItem result (nil: not a bag).
+-- No price: no price a slot; no finished pass yet (or no bag to compare): no cheapest part.
+function T.BagSlotText(b)
+  if not (b and b.slots) then return nil end
+  local sep = C_GREY .. " · " .. C_END
+  local parts = { string.format(b.slots == 1 and "%d slot" or "%d slots", b.slots) }
+  if b.perSlot then parts[#parts + 1] = money(b.perSlot) .. " a slot" end
+  local best = b.best
+  if best then
+    if best.itemID == b.itemID then parts[#parts + 1] = C_UP .. "The cheapest now" .. C_END
+    else
+      local name = A.Market.NameOf(best.itemID) or ("item " .. best.itemID)
+      parts[#parts + 1] = string.format("%sCheapest now:%s %s %s a slot", C_GREY, C_END, name, money(best.perSlot))
+    end
+  end
+  return table.concat(parts, sep)
+end
+
+function builders.bagSlot(S) return T.BagSlotText(S.bagSlot) end
+
 -- "AH beats disenchant 4g 40s by 12g 61s": the verdict's runner-up and the margin. v = Verdict.Compute result;
 -- nil without a runner-up (nothing to compare).
 local WAY_NAME = { ah = "AH", vendor = "vendor", de = "disenchant" }
@@ -338,6 +363,7 @@ function T.ConvertText(v)
 end
 
 function builders.convert(S) return T.ConvertText(S.convert) end
+function builders.crate(S) return S.crate end
 
 -- Is a line with this mode shown while shift is (not) held?
 function T.Visible(mode, shift)
@@ -378,6 +404,7 @@ function T.Gather(item, dbKey, cfg, now)
   if cfg.lines.owned ~= "off" and item.itemID then
     extra.owned, extra.ownedChars = IS.Owned(A.DB.Get(), item.itemID, now)
   end
+  if cfg.lines.bagSlot ~= "off" and item.itemID then extra.bagSlot = A.BagSlots.ForItem(item.itemID, item.slots) end
   if cfg.lines.flips ~= "off" and A.Flips and isPro() then extra.flips = A.Flips.ItemROI(item.itemID, item.name) end
   if cfg.lines.market ~= "off" then
     local key = dbKey or (item.itemID and tostring(item.itemID))
@@ -390,6 +417,9 @@ function T.Gather(item, dbKey, cfg, now)
   else
     if cfg.lines.verdict ~= "off" or cfg.lines.runnerUp ~= "off" then extra.verdict = A.SellAdvisor.ForItem(item, now) end
     if cfg.lines.convert ~= "off" and A.Convert then extra.convert = A.Convert.ForItem(item.itemID, now) end
+  end
+  if cfg.lines.crate ~= "off" and item.itemID and A.Favor and A.Modules.On("crates") then
+    extra.crate = A.Favor.TooltipText(A.DB.Get(), item.itemID, now)
   end
   if next(extra) then S = setmetatable(extra, { __index = S }) end
   return S, Mk
@@ -497,14 +527,46 @@ local function addLastTrades(tooltip, item, cfg)
   return #rows > 0
 end
 
+-- The tooltip's text, one line each (the tooltip data's lines, else its left font strings); unreadable lines skipped.
+local function tooltipText(tooltip, data)
+  local parts = {}
+  if data and type(data.lines) == "table" then
+    for _, l in ipairs(data.lines) do
+      local t = type(l) == "table" and l.leftText
+      if readable(t) and type(t) == "string" then parts[#parts + 1] = t end
+    end
+  end
+  local name = #parts == 0 and tooltip.GetName and tooltip.NumLines and tooltip:GetName()
+  if name then
+    for i = 1, tooltip:NumLines() do
+      local fs = _G[name .. "TextLeft" .. i]
+      local t = fs and fs.GetText and fs:GetText()
+      if readable(t) and type(t) == "string" then parts[#parts + 1] = t end
+    end
+  end
+  return table.concat(parts, "\n")
+end
+
+-- A Waylaid Crate the crate table does not know: its bundles come from its own tooltip (Favor.ParseBundles, English).
+-- Runs with the Crates module on, whether or not the tooltip lines module is.
+local function learnCrate(tooltip, data, item)
+  if not (item.itemID and type(item.name) == "string" and item.name:find("^Waylaid Crate")) then return end
+  if A.Favor.IsCrate(A.DB.Get(), item.itemID) then return end -- in the table or learned already
+  local b = A.Favor.ParseBundles(tooltipText(tooltip, data))
+  if b then A.Favor.LearnBundles(A.DB.Get(), item.itemID, b) end
+end
+
 -- Adds the Last sold / bought rows and the Ledger block to a tooltip; the post call's body (tests call it).
 local function process(tooltip, data)
   if not A.DB.ready then return end
-  if not A.Modules.On("tooltip") then return end
-  local cfg = T.Config()
+  local tipOn, cratesOn = A.Modules.On("tooltip"), A.Modules.On("crates")
+  if not (tipOn or cratesOn) then return end
   if tooltip.IsForbidden and tooltip:IsForbidden() then return end
   local item = identify(tooltip, data)
   if not item then return end
+  if cratesOn then learnCrate(tooltip, data, item) end
+  if not tipOn then return end
+  local cfg = T.Config()
   local now = time()
   -- Auctionator's hook normally added the last sold / bought lines already; this covers the items it
   -- does not price (and a missing Auctionator).
@@ -513,6 +575,7 @@ local function process(tooltip, data)
   if not done[tooltip] then
     local dbKey = A.History and A.History.DBKeyForItem(item.link or item.itemID)
     item.flags = A.SellAdvisor.TooltipFlags(data)
+    if cfg.lines.bagSlot ~= "off" then item.slots = A.BagSlots.Seen(A.DB.Get(), item.itemID, data) end
     local S, Mk = T.Gather(item, dbKey, cfg, now)
     if T.AddBlock(tooltip, S, Mk, cfg, shift, now) then
       done[tooltip] = true
@@ -576,9 +639,8 @@ end
 
 -- Holding or releasing Shift rebuilds the shown item tooltip. RefreshData only:
 -- RebuildFromTooltipInfo threw errors on Forever.
-local function onModifier(_, key)
+local function refreshShown()
   if not A.DB.ready or not GameTooltip or not GameTooltip.IsShown or not GameTooltip:IsShown() then return end
-  if key and key ~= "LSHIFT" and key ~= "RSHIFT" then return end
   if not A.Modules.On("tooltip") then return end
   local isItem = false
   pcall(function() isItem = GameTooltip.GetItem and GameTooltip:GetItem() ~= nil end)
@@ -586,5 +648,11 @@ local function onModifier(_, key)
   pcall(GameTooltip.RefreshData, GameTooltip)
 end
 
+local function onModifier(_, key)
+  if key and key ~= "LSHIFT" and key ~= "RSHIFT" then return end
+  refreshShown()
+end
+
 A.Events.Register("MODIFIER_STATE_CHANGED", onModifier)
+A.BagSlots.Subscribe(refreshShown) -- a finished pass of the cheapest bag shows on the tooltip still open
 A.OnReady(T.Install)
