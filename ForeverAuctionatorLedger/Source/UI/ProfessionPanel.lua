@@ -29,10 +29,10 @@ local function signed(v)
   return GREY .. "0|r"
 end
 
-local function recipeOf(db, rid)
+local function recipeOf(db, rid, now)
   if rid == nil then return nil end
-  local rec = A.Crafting.AllRecipes(db)[rid]
-  if type(rec) == "table" then return rec end
+  local rec = A.CraftStats.Recipe(db, rid, now) -- the profits map: no Mastercraft walk per render
+  if rec then return rec end
   local _, r = UI.ProfHelper.ReadRecipe(rid)
   return type(r) == "table" and r or nil
 end
@@ -42,7 +42,7 @@ end
 function PP.Lines(db, rid, itemID, now)
   local out = {}
   local function add(text, value, kind, group) out[#out + 1] = { text = text, value = value, kind = kind or "row", group = group } end
-  local rec = recipeOf(db, rid)
+  local rec = recipeOf(db, rid, now)
   local C = A.Crafting
   local priceOf, sellOf = C.Chains(db)
   if not rec then
@@ -198,11 +198,29 @@ function PP.Render()
   f.lineCount = #lines
 end
 
--- Show or hide to match the profession window, the setting and the X.
+-- The window's side with room for the panel, in screen pixels: its right unless only the left fits (a narrow
+-- screen or a window pushed right; the panel is clamped to the screen, so a side without room would put it over
+-- the window). With room on neither side, the roomier one.
+local function dockSide(host, scale)
+  local ok, side = pcall(function()
+    local hs, us = host:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    local l, r = host:GetLeft(), host:GetRight()
+    local screen = UIParent:GetRight()
+    if not (l and r and screen and hs and us) then return "right" end
+    local need = PP.W * scale * us
+    local roomR, roomL = screen * us - r * hs, l * hs
+    if roomR >= need or roomR >= roomL then return "right" end
+    return "left"
+  end)
+  return ok and side or "right"
+end
+
+-- Show or hide to match the profession window (its Recipes tab), the setting and the X.
 function PP.Update()
-  local host = UI.ProfHelper.Host()
+  local PH = UI.ProfHelper
+  local host = PH.Host()
   if not host then dismissed = false end
-  if not (host and UI.ProfHelper.PanelOn() and not dismissed) then
+  if not (host and PH.PanelOn() and PH.OnRecipes() and not dismissed) then
     if panel then panel:Hide() end
     return
   end
@@ -214,12 +232,19 @@ function PP.Update()
     end
   end
   if not panel then return end
-  panel:SetScale(A.Settings.Scale(UI.Settings()))
+  local scale = A.Settings.Scale(UI.Settings())
+  panel:SetScale(scale)
   local okS, strata = pcall(host.GetFrameStrata, host)
   if okS and type(strata) == "string" then panel:SetFrameStrata(strata) end
+  PP.side = dockSide(host, scale)
   panel:ClearAllPoints()
-  panel:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, 0)
-  panel:SetPoint("BOTTOMLEFT", host, "BOTTOMRIGHT", 0, 0)
+  if PP.side == "left" then
+    panel:SetPoint("TOPRIGHT", host, "TOPLEFT", 0, 0)
+    panel:SetPoint("BOTTOMRIGHT", host, "BOTTOMLEFT", 0, 0)
+  else
+    panel:SetPoint("TOPLEFT", host, "TOPRIGHT", 0, 0)
+    panel:SetPoint("BOTTOMLEFT", host, "BOTTOMRIGHT", 0, 0)
+  end
   panel:Show()
   PP.Render()
 end

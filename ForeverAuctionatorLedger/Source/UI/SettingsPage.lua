@@ -899,7 +899,7 @@ local function buildSections(add, page)
   add("professions", function(b)
     b:needs("crafts", function(o)
       local PH = UI.ProfHelper
-      local function changed() PH.RetagAll(); PH.Refresh() end
+      local function changed() PH.InstallAll(); PH.RetagAll(); PH.Refresh() end
       local function helperOn() return st().profHelper ~= false end
       o:note("Ledger help in the game's own profession window. It only shows numbers: it never crafts, buys or posts.")
       o:key("profHelper"):check("Show Ledger in the profession window", helperOn,

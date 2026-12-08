@@ -136,15 +136,17 @@ end
 local memo = {}
 
 -- { byID = { [recipeID] = profit per craft, or false when a price is missing }, byName = { [recipe name] = recipeID },
---   ranked = { { id, profit, rec } } priced recipes best first, key }. Shared and read-only.
+--   recs = { [recipeID] = recipe } (every cached recipe, Mastercraft's included: read it instead of walking
+--   Crafting.AllRecipes again), ranked = { { id, profit, rec } } priced recipes best first, key }. Shared and read-only.
 function CS.Profits(db, now)
   local key = CS.ProfitKey(db, now)
   if memo.key == key and memo.db == db then return memo.val end
   local C = A.Crafting
   local priceOf, sellOf = C.Chains(db)
   local cut = A.Util.Cut()
-  local R = { byID = {}, byName = {}, ranked = {}, key = key }
+  local R = { byID = {}, byName = {}, recs = {}, ranked = {}, key = key }
   for id, rec in pairs(C.AllRecipes(db)) do
+    if type(rec) == "table" then R.recs[id] = rec end
     if type(rec) == "table" and type(rec.r) == "table" and type(rec.o) == "number" then
       local ok, B = pcall(C.Breakdown, rec, priceOf, cut, sellOf)
       local p = ok and type(B) == "table" and num(B.profit) or nil
@@ -160,6 +162,14 @@ function CS.Profits(db, now)
   end)
   memo.key, memo.db, memo.val = key, db, R
   return R
+end
+
+-- A cached recipe (ours or Mastercraft's) from the Profits map, nil when unknown: no Mastercraft walk per lookup.
+function CS.Recipe(db, id, now)
+  if id == nil then return nil end
+  local ok, R = pcall(CS.Profits, db, now)
+  local rec = ok and type(R) == "table" and R.recs[id]
+  return type(rec) == "table" and rec or nil
 end
 
 -- The n best priced recipes of a profession (every profession when prof is nil), from CS.Profits.
