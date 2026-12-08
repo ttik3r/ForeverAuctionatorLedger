@@ -81,7 +81,7 @@ function IS.Compute(db, item, startT, now)
   S.stop = A.Results.StopOf(db, item, now)
   S.exposure = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = A.Util.AH() })
   S.sellChance = S.exposure.chance
-  S.confidence = A.SellChance.Badge(S.exposure.confidence)
+  S.confidence = A.SellChance.Badge(S.exposure.confidence, S.exposure.scanOnly)
   S.hasTrades = S.soldQty > 0 or S.lostQty > 0 or S.boughtQty > 0
   return S
 end
@@ -322,7 +322,7 @@ function IS.Hint(db, item, now)
     local hint = IS.PostHint(recs.sales, recs.failures, posts)
     if not hint then return false end
     local c = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = ah })
-    hint.chance, hint.horizon, hint.confidence, hint.badge = c.chance, c.horizon, c.confidence, A.SellChance.Badge(c.confidence)
+    hint.chance, hint.horizon, hint.confidence, hint.badge = c.chance, c.horizon, c.confidence, A.SellChance.Badge(c.confidence, c.scanOnly)
     hint.sold, hint.listedHours = c.sold, c.hours
     return hint
   end) or nil
