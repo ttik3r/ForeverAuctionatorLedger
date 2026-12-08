@@ -1798,6 +1798,17 @@ do
     check(dp.minProfitButton:GetText():find("Min profit", 1, true), "Min profit button label")
     st.craftMinProfit = nil; dp:Refresh()
     check(#dp.rows == before, "Min profit off should bring every recipe back")
+    -- a min profit per deal over the Crafts min wins: the list keeps only recipes at or over it, the label says so
+    local top = 0
+    for _, r in ipairs(dp.rows) do if r.profit > top then top = r.profit end end
+    local atTop = 0
+    for _, r in ipairs(dp.rows) do if r.profit >= top then atTop = atTop + 1 end end
+    check(top > 100, "the dummy recipes have a craft over 1s profit")
+    st.craftMinProfit = 100; st.dealMinProfit = top; dp:Refresh(); checkNoErrors("crafts deal min profit")
+    check(#dp.rows == atTop, "Min profit per deal over the Crafts min should keep only the recipes at or over it")
+    check(dp.minProfitButton:GetText():find("(all deals)", 1, true), "Min profit button should name the deal minimum")
+    st.craftMinProfit = nil; st.dealMinProfit = nil; dp:Refresh()
+    check(#dp.rows == before and not dp.minProfitButton:GetText():find("(all deals)", 1, true), "both minimums off bring every recipe back")
   end
   local crow = rowWhere(function(d) return d.recipe ~= nil end)
   if crow then
@@ -3231,6 +3242,21 @@ do
     end
   end
   for key in pairs(SE.NO_CONTROL) do check(not sp.keys[key], key .. " has no control but the page tags one") end
+
+  -- Min profit per deal: a typed amount is stored in copper, junk keeps the saved value, empty turns it off
+  do
+    open("goblinomics", "sniper")
+    check(visibleTexts():find("Min profit per deal", 1, true), "min profit per deal is not above the Goblinomics tabs")
+    local e = sp.keys.dealMinProfit.control.edit
+    local function enter(text) e:SetText(text); e:GetScript("OnEditFocusLost")(e) end
+    enter("2g 50s"); check(sset.dealMinProfit == 25000, "min profit per deal: 2g 50s is not 25000 copper")
+    enter("lots"); tickSeconds(0.2)
+    check(sset.dealMinProfit == 25000, "min profit per deal: junk changed the saved value")
+    check(e:GetText() == "2g 50s", "min profit per deal: the field does not show the saved amount after junk")
+    enter("50s"); check(sset.dealMinProfit == 5000, "min profit per deal: 50s is not 5000 copper")
+    enter("200000000g"); check(sset.dealMinProfit == nil, "min profit per deal: an amount the floor reads as off is not stored")
+    enter("50s"); enter(""); check(sset.dealMinProfit == nil, "min profit per deal: empty does not turn it off")
+  end
 
   -- UI.OpenSettings selects a section and a Goblinomics tab, and never closes the page
   open("goblinomics", "crafts")

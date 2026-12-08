@@ -79,6 +79,18 @@ return function(A, eq, fresh, NOW)
   clock = clock + 10; C.OnSniper("start"); pass({ hit(1, 100, 1, "low") })
   eq(#played, 1, "chime: with Show risky on, a low-trust hit chimes")
 
+  -- hits under the minimum deal profit (the whole listing) stay silent, as the buy list hides them
+  reset()
+  A.DB.Get().settings.dealMinProfit = 1000
+  C.OnSniper("start"); pass({})
+  local small, big = hit(1, 100, 1), hit(2, 100, 2)
+  small.estProfit, big.estProfit = 999, 1000
+  clock = clock + 10; C.OnSniper("start"); pass({ small })
+  eq(#played, 0, "chime: a listing 1c under the min deal profit is silent")
+  clock = clock + 10; C.OnSniper("start"); pass({ small, big })
+  eq(#played, 1, "chime: a listing at the min deal profit chimes")
+  A.DB.Get().settings.dealMinProfit = nil
+
   -- AH closed: silent
   reset()
   C.OnSniper("start"); pass({})

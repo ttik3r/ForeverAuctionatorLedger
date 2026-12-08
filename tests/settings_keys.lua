@@ -69,7 +69,7 @@ return function(A, eq, fresh)
     local real
     for _, d in ipairs(SE.SECTIONS) do if d.key == w[1] then real = true end end
     eq(real, true, "WHERE " .. k .. " names a real section")
-    if w[1] == "goblinomics" then eq(SE.GoblinTab(w[2]), w[2], "WHERE " .. k .. " names a real Goblinomics tab") end
+    if w[1] == "goblinomics" and w[2] then eq(SE.GoblinTab(w[2]), w[2], "WHERE " .. k .. " names a real Goblinomics tab") end
   end
 
   -- price check channels: only a deviation from the defaults is stored

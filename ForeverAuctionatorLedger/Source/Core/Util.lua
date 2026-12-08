@@ -488,6 +488,16 @@ function U.Colored(copper, color, showZero)
   return "|c" .. (U.COLORS[color] or U.COLORS.white) .. txt .. "|r"
 end
 
+-- Money as plain text Cost.ParseMoney reads back, for edit boxes: "12g 5s 3c", "0g" for nothing.
+function U.PlainMoney(c)
+  local g, s, cc = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
+  local parts = {}
+  if g > 0 then parts[#parts + 1] = g .. "g" end
+  if s > 0 then parts[#parts + 1] = s .. "s" end
+  if cc > 0 then parts[#parts + 1] = cc .. "c" end
+  return #parts > 0 and table.concat(parts, " ") or "0g"
+end
+
 -- Compact money for chart axes and list rows: "1,234g" (>= 100g), "12.5g" (>= 1g),
 -- else silver and copper ("45s 12c"). Negative values get a "-" prefix. Zero gives "0c".
 function U.CoinsShort(copper)
