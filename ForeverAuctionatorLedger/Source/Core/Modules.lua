@@ -34,7 +34,7 @@ M.LIST = {
   { key = "sniper", settings = { "goblinomics", "sniper" }, group = "tools", label = "Sniper", tool = "snipe",
     note = "The Sniper tab, its Scan and Buy keys and the buy rows on Plan. Disenchant and Vendor use it to search the Auction House." },
   { key = "crafts", settings = { "goblinomics", "crafts" }, group = "tools", label = "Crafts", tool = "crafts",
-    note = "The Crafts tab, the craft rows on Plan, the Crafts shopping list, the \"worth more as\" tooltip line and the Ledger help in the profession window. Vendor's craft list needs it." },
+    note = "The Crafts tab, the craft rows on Plan, the Crafts shopping list and the \"worth more as\" tooltip line. Vendor's craft list needs it." },
   { key = "disenchant", group = "tools", label = "Disenchant", tool = "de",
     note = "The Disenchant tab and disenchanting as a way to sell in Bags, on Plan and in item tooltips.",
     uses = { { "sniper", "rows go to a shopping list instead of searching the Auction House" } } },
