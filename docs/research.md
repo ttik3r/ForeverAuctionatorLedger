@@ -56,6 +56,12 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - Does an empty search still fire a results event (otherwise the click after the 8 s timeout moves on).
   - Purchase flow: `StartCommoditiesPurchase` -> `COMMODITY_PRICE_UPDATED(unitPrice, totalPrice)` -> `ConfirmCommoditiesPurchase` -> `COMMODITY_PURCHASE_SUCCEEDED` / `COMMODITY_PURCHASE_FAILED` / `COMMODITY_PRICE_UNAVAILABLE`; item buyout via `PlaceBid(auctionID, buyout)` and the event that follows (`BID_PLACED`?).
 - Scan rows for sell speed (AHL-222, `Integration/AuctionatorHistory.lua`): that `ScanComplete` reaches an `EventBus` listener as `ReceiveEvent(self, name, rows)`, that the rows table stays intact over the frames the recorder reads it in (a changed row count drops the pass), and that `U.AH()` is latched when the scan completes. The `FullScan` row shape `{ replicateInfo = { GetReplicateItemInfo returns } }` (quantity 3, buyout 10, itemID 17) was never seen on Forever; rows of another shape are skipped.
+- Sell protection (AHL-214, UI/SellGuard.lua, Integration `History.SaleForm`):
+  - Is the Blizzard sell frames' `PostButton` protected (a cover frame of ours over it must still be allowed)?
+  - `PriceInput:GetAmount()` on `ItemSellFrame` and `CommoditiesSellFrame`: copper, and per unit or per stack on `ItemSellFrame` when the quantity is above 1? The guard reads it as per unit; Recorder/Posting.lua's PostItem hook divides the buyout by the quantity, so one of them is wrong.
+  - `sf:GetItem()`, `sf:GetDuration()` (1/2/3?), `sf:GetQuantity()` or `QuantityInput:GetQuantity()` / `QuantityInput.InputBox`, and `sf.UpdatePostButtonState`.
+  - Auctionator's `AuctionatorSellingFrame.SaleItemFrame`: `itemInfo`, `PostButton`, `Price:GetAmount()`, `Quantity:GetNumber()`, `GetDuration()`.
+  - Auctionator's own low-price confirmation (`SELLING_CONFIRM_LOW_PRICE`) after an Alt-click: does it still show, and is it in the way?
 
 ## Bag slots (AHL-217): to confirm in game
 `Ledger/BagSlots.lua` reads a bag's size; every call is guarded and a miss only means no slot count:
