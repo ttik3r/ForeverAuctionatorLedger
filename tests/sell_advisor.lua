@@ -103,7 +103,7 @@ return function(A, eq, fresh, NOW)
   eq(SA.TooltipFlags({ lines = { { leftText = "This Item Begins a Quest" } } }).starts, true, "quest starter line")
 
   -- ## Bound and quest items: what a quest uses, how the rest is priced
-  local log = { texts = { "Gnoll Paw: 3/8", "Murloc Fin: 8/8" }, items = { [77] = true } }
+  local log = { names = { ["gnoll paw"] = true, ["murloc fin"] = true }, items = { [77] = true }, partial = false }
   eq(SA.QuestUse({ itemID = 1, name = "Gnoll Paw" }, log), true, "an item objective names it: in use")
   eq(SA.QuestUse({ itemID = 2, name = "Murloc Fin" }, log), true, "a finished objective still needs the item to turn in")
   eq(SA.QuestUse({ itemID = 77, name = "Rod" }, log), true, "a quest hands it out to use")
@@ -111,6 +111,10 @@ return function(A, eq, fresh, NOW)
   eq(SA.QuestUse({ itemID = 3, name = "Old Letter", starts = true }, log), true, "it begins a quest: in use")
   eq(SA.QuestUse({ itemID = 3, name = "Old Letter" }, nil), nil, "quest log unreadable: unknown")
   eq(SA.QuestUse({ itemID = 3 }, log), nil, "no name: unknown")
+  eq(SA.QuestUse({ itemID = 3, name = "Old Letter" }, { names = {}, items = {}, partial = true }), nil,
+    "partial log, not named: unknown")
+  eq(SA.QuestUse({ itemID = 1, name = "Gnoll Paw" }, { names = { ["gnoll paw"] = true }, items = {}, partial = true }), true,
+    "partial log, named: in use")
   local qctx = { log = log }
   local p = SA.Plan({ itemID = 9, bound = true, soul = true }, qctx)
   eq(p.noAH and p.deSelf and p.why == "soulbound" and not p.skip, true, "soulbound: priced, no AH, only this character disenchants")
@@ -257,22 +261,65 @@ return function(A, eq, fresh, NOW)
   db.canDE = { ["Hero-Realm"] = true }
   v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
   eq(v.best == "de" and v.runner == "vendor", true, "soulbound, this character enchants: disenchant over vendor")
+  -- its Enchanting skill, when known, must reach the item's level
+  local oldSkill, oldInfo, oldGI = A.Crafting.Skill, C_Item, GetItemInfo
+  C_Item = nil
+  local INFO = { [500] = { 40, 100 }, [501] = { 5, 250 }, [503] = { 5, 70 }, [998] = { 5, 0 } } -- ilvl, sell price
+  GetItemInfo = function(id)
+    local i = INFO[type(id) == "number" and id or U.ItemIDFromLink(id)]
+    if i then return "Item", nil, 2, i[1], 1, "", "", 1, "", 0, i[2] end
+  end
+  A.Crafting.Skill = function() return 50 end
+  v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
+  eq(v.best, "vendor", "soulbound, enchanting 50 < 100 for item level 40: no disenchant")
+  A.Crafting.Skill = function() return 100 end
+  v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
+  eq(v.best, "de", "soulbound, enchanting 100 reaches item level 40: disenchant")
+  A.Crafting.Skill = oldSkill
   db.canDE = nil
-  -- the tooltip: flags from its lines, the quest log from the client
-  local oldQL = C_QuestLog
-  C_QuestLog = { GetNumQuestLogEntries = function() return 1 end, GetInfo = function() return { questID = 9 } end,
-    GetQuestObjectives = function() return { { type = "item", text = "Gnoll Paw: 3/8" } } end }
-  local tipV = SA.ForItem({ itemID = 500, name = "Thing", flags = { bound = true, soul = true } }, NOW)
+  -- the tooltip: flags from its lines, held in the bags, the quest log from the client once it loaded
+  local oldQL, oldLoaded = C_QuestLog, SA.questLogLoaded
+  local quests = { { questID = 9, obj = { { type = "item", text = "Gnoll Paw: 3/8" } } } }
+  C_QuestLog = { GetNumQuestLogEntries = function() return #quests end, GetInfo = function(i) return quests[i] end,
+    GetQuestObjectives = function(id) for _, q in ipairs(quests) do if q.questID == id then return q.obj end end end }
+  local function tip(id, name, flags, held)
+    A.Data.Changed(); SA.QuestLogChanged()
+    return SA.ForItem({ itemID = id, name = name, flags = flags, held = held == nil and "bags" or held or nil }, NOW)
+  end
+  SA.questLogLoaded = false
+  eq(tip(998, "Old Letter", { quest = true }), nil, "B2: before the quest log loads: no verdict, never destroy")
+  SA.questLogLoaded = true
+  local tipV = tip(500, "Thing", { bound = true, soul = true })
   eq(tipV and tipV.best, "vendor", "tooltip: soulbound item vendors")
   eq(T.VerdictWord(tipV):find("VENDOR", 1, true) ~= nil, true, "tooltip: soulbound verdict on the header")
-  eq(SA.ForItem({ itemID = 503, name = "Gnoll Paw", flags = { quest = true } }, NOW), SA.QUEST_KEEP, "tooltip: quest item in use: keep")
-  local qv = SA.ForItem({ itemID = 501, name = "Old Letter", flags = { quest = true } }, NOW)
+  eq(tip(500, "Thing", { bound = true, soul = true }, "equipped"), nil, "tooltip: equipped gear: no verdict")
+  eq(tip(500, "Thing", { bound = true, soul = true }, false), nil, "tooltip: a link, not this character's copy: no verdict")
+  eq(tip(503, "gnoll paw", { quest = true }), SA.QUEST_KEEP, "tooltip: quest item in use (any case): keep")
+  eq(tip(503, "gnoll paw", { quest = true }, false), nil, "tooltip: quest item linked, not held: no verdict")
+  eq(tip(503, "Paw", { quest = true }).best, "vendor", "tooltip: a name inside another objective's is no match")
+  local qv = tip(501, "Old Letter", { quest = true })
   eq(qv.best == "vendor" and qv.options.ah == nil, true, "tooltip: unused quest item a vendor buys: vendor, no AH way")
-  eq(SA.ForItem({ itemID = 998, name = "Old Letter", flags = { quest = true } }, NOW), SA.DESTROY, "tooltip: unused worthless quest item: destroy")
-  eq(SA.ForItem({ itemID = 998, name = "Old Rag", flags = { bound = true, soul = true } }, NOW), nil, "tooltip: worthless soulbound item: no verdict")
+  eq(tip(998, "Old Letter", { quest = true }), SA.DESTROY, "tooltip: unused quest item the client prices at 0: destroy")
+  eq(tip(997, "Old Letter", { quest = true }), nil, "B3: sell price not cached: no verdict")
+  A.Modules.Set("vendor", false)
+  eq(tip(998, "Old Letter", { quest = true }), nil, "B3: Vendor module off: no verdict")
+  A.Modules.Set("vendor", true)
+  eq(tip(998, "Old Rag", { bound = true, soul = true }), nil, "tooltip: worthless soulbound item: no verdict")
+  quests[2] = { questID = 10, obj = {} }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "B1: a deliver or speak-with quest in the log: no verdict")
+  eq(tip(503, "Gnoll Paw", { quest = true }), SA.QUEST_KEEP, "B1: a named objective still keeps it")
+  quests[2] = { isHeader = true, isCollapsed = true }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "a collapsed header hides quests: no verdict")
+  quests[2] = { questID = 10, obj = { { type = "item", text = "Gathered all the bits" } } }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "an item objective that does not parse: no verdict")
+  quests[2] = nil
   C_QuestLog = nil
-  eq(SA.ForItem({ itemID = 997, name = "Old Letter", flags = { quest = true } }, NOW), nil, "tooltip: no quest log: no verdict")
-  C_QuestLog = oldQL
+  eq(tip(998, "Old Letter", { quest = true }), nil, "no quest log API: no verdict")
+  C_QuestLog, SA.questLogLoaded, C_Item, GetItemInfo = oldQL, oldLoaded, oldInfo, oldGI
+  SA.QuestLogChanged(); A.Data.Changed()
+  eq(SA.ObjectiveName("3/8 Gnoll Paw"), "Gnoll Paw", "objective: count first")
+  eq(SA.ObjectiveName("Gnoll Paw: 8/8 (Complete)"), "Gnoll Paw", "objective: complete")
+  eq(SA.ObjectiveName("Speak with Gryan"), nil, "objective: no count, no name")
   eq(SA.Evaluate({ itemID = 999 }, SA.Context(db, NOW, "faction")), nil, "unknown item: no verdict")
   local text = T.RunnerUpText(V.Compute({ chance = 0.5, market = 12000, cut = 0, deposit = 0, vendor = 1500 }))
   eq(text:find("AH", 1, true) ~= nil and text:find("beats", 1, true) ~= nil and text:find("vendor", 1, true) ~= nil, true,
