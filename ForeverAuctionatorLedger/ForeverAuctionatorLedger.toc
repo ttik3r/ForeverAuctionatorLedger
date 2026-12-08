@@ -53,6 +53,7 @@ Source/Ledger/Flips.lua
 Source/Ledger/Outcomes.lua
 Source/Ledger/SniperPicks.lua
 Source/Ledger/Chime.lua
+Source/Ledger/BagSlots.lua
 Source/Ledger/PanelHints.lua
 Source/Ledger/Phases.lua
 Source/Ledger/PriceCheck.lua
