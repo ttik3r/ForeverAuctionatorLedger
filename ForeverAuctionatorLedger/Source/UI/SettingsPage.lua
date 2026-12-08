@@ -900,6 +900,11 @@ local function buildSections(add, page)
     b:key("mailSummary"):check("Summary after collecting mail (what sold, came back or was won, and the gold it brought)",
       function() return A.MailSummary.Enabled(st()) end, function(v) st().mailSummary = v and true or false end)
     b:key("mailToastPos"):action("Reset the summary's position", function() UI.MailToast.ResetPosition() end, { w = 200 })
+    b:head("Deals")
+    b:needs("sniper", function(o)
+      o:key("dealChime"):check("Chime when a new deal shows up (Auction House open: a new Sniper listing or recommendation)",
+        function() return A.Chime.Enabled(st()) end, function(v) st().dealChime = v and true or false end)
+    end)
     b:head("Price checks")
     b:key("priceCheck"):check("Answer !pc price checks in chat (/fal pc on | off)",
       function() return PC.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
