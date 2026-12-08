@@ -949,7 +949,19 @@ do -- Activity columns: right-click a header hides one (saved; hiding the sorted
     return entries
   end
   local function entry(entries, text) for _, r in ipairs(entries) do if r:GetText() == text then return r end end end
-  local function escape() pop():GetScript("OnKeyDown")(pop(), "ESCAPE"); PG.tick(0) end
+  -- a key on the open menu; returns what it passed to SetPropagateKeyboardInput (false: kept from the game, so Escape
+  -- closes only the menu and not the Ledger window as well)
+  local function keyDown(k)
+    local p, got = pop(), nil
+    p.SetPropagateKeyboardInput = function(_, v) got = v end
+    p:GetScript("OnKeyDown")(p, k); PG.tick(0)
+    p.SetPropagateKeyboardInput = nil
+    return got
+  end
+  local function escape()
+    check(keyDown("W") == true and pop():IsShown(), "a key other than Escape on the column menu was kept or closed it")
+    check(keyDown("ESCAPE") == false, "Escape on the column menu reached the game (it would close the Ledger window too)")
+  end
   local qtyH, qi = head("qty")
   local _, ui = head("unit")
   local _, ii = head("itemName")
@@ -1020,6 +1032,28 @@ do -- Activity columns: right-click a header hides one (saved; hiding the sorted
   check(not pop():IsShown(), "Reset columns left the column menu open")
   check(saved() == nil and not feed.off[qi] and not feed.off[ui] and feed.cw[ai] == 124, "Reset columns left a column hidden or sized")
   check(feed.x[wi] == 0 and feed.x[ai] > feed.x[ii], "Reset columns kept the column order")
+  do -- a hand-written order: an unknown key is ignored, a repeat dropped, each column it does not name follows the
+    -- column before it in the page's order; the headers run left to right in that order
+    local st = A.UI.Settings()
+    st.columns = st.columns or {}
+    st.columns["activity.feed"] = { w = {}, hide = {}, order = { "char", "bogus", "amount", "amount" } }
+    feed:Reflow()
+    local want, got = { "t", "kind", "itemName", "qty", "unit", "char", "amount", "flipNet" }, {}
+    for n, i in ipairs(feed.seq) do got[n] = feed.columns[i].key end
+    check(table.concat(got, ",") == table.concat(want, ","), "the hand-written order gave " .. table.concat(got, ","))
+    local lastX
+    for _, i in ipairs(feed.seq) do
+      if not feed.off[i] then
+        check(not lastX or feed.x[i] > lastX, "the " .. feed.columns[i].key .. " header is not right of the one before it")
+        lastX = feed.x[i]
+      end
+    end
+    check(feed.off[7] and not feed.off[8] and not feed.off[6], "the hand-written order hid or showed the wrong columns")
+    columnMenu("amount")
+    A.UI.Skin.ApplyTextSize(A.UI.Skin.textOffset or 0)
+    check(not pop():IsShown(), "a text size change left the column menu open at its old sizes")
+    feed:ResetColumns()
+  end
   checkNoErrors("activity columns")
 end
 do -- Flips are Goblinomics only: Ledger mode has no chip, no Flip column and no flip tooltip line

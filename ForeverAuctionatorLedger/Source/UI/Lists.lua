@@ -724,6 +724,7 @@ local function buildMenu()
     local esc = key == "ESCAPE"
     if UI.SetPropagate(self, not esc) and esc then self:Hide() end
   end)
+  S.OnRelayout(function() pop:Hide() end) -- its sizes are taken once per open
 end
 
 local function textWidth(fs) return math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) end
