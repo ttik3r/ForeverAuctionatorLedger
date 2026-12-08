@@ -5990,6 +5990,27 @@ do
   end
   mv:Select(selBefore)
 
+  -- AHL-222: every listed item has stored scans, so the footer's Sell chance cell carries the speed and its
+  -- confidence through every size below
+  local SDf = A.ScanDiff
+  do
+    local dbS, house, rings = A.DB.Get(), SDf.House("faction"), {}
+    local now = time()
+    for i, it in ipairs(items()) do
+      local id = it.itemID or tonumber(it.key)
+      if id then
+        local r, q = {}, 1000
+        for k = 0, 8 do r[#r + 1] = { now - (8 - k) * 3600, q, 100 + k }; q = q * (1 - 0.05 * i) end
+        rings[id] = r
+      end
+    end
+    dbS.scanDiff = { [house] = rings }
+    SDf.version = SDf.version + 1
+    A.ItemStats.Invalidate(); mv:Select(items()[1].key); tickSeconds(0.3)
+    check(visibleTexts():find("(inferred, ", 1, true), "Market footer lacks the scan speed with its confidence")
+    mv:Select(selBefore)
+  end
+
   -- no overlaps at the default size and at 820x470 with text 15, Stone and Terminal, both modes
   local function regions()
     local rs = { mv.filters, res.frame, det.frame }
@@ -6077,6 +6098,7 @@ do
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); A.Mode.Set(true); goTo("Market", "market")
+  A.DB.Get().scanDiff = {}; SDf.version = SDf.version + 1; A.ItemStats.Invalidate()
 
   -- persistence across a rebuild: group, search and selection
   mv:SetGroup(Wt.UNGROUPED)
