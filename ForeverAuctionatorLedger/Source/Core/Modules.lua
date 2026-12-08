@@ -56,6 +56,8 @@ M.LIST = {
              { "crafts", "no \"worth more as\" line" } } },
   { key = "cooldowns", group = "around", label = "Profession cooldown alerts",
     note = "Records cooldowns, lists them in /fal cd and reports what's ready at login. Recorded cooldowns are kept." },
+  { key = "awayreport", group = "around", label = "While you were away",
+    note = "One chat line at login: sales waiting in your mailbox and auctions that ended while you were away. Sales waiting need Expiring mail alerts." },
   { key = "mailexpiry", settings = { "chat" }, group = "around", label = "Expiring mail alerts",
     note = "The warning when mail is about to expire, and the mail rows on Plan.",
     uses = { { "minimap", "no mail lines on the button's tooltip" } } },

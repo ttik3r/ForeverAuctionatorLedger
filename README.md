@@ -40,6 +40,7 @@ WoW: Forever addon that plugs into Auctionator to track auction house sales, AH 
 - `/fal dump [n]` prints the last n records (default 10).
 - Price check in chat (off by default; Settings > Chat & alerts or `/fal pc on|off`): a whisper, party, raid or guild message `!pc [Item link]` or `!pc Item name` gets the home AH minimum from Auctionator's price history, or "no price data". Whispers, party and raid are answered by default, guild is not. At most one reply per sender every 10 s and six replies a minute in all; your own messages are ignored.
 - Profession cooldowns: `/fal cd` lists each profession cooldown per character with the time left (or "ready"). One line at login names what is ready; Settings > Modules turns it off.
+- While you were away: one line at login (not after /reload) with sales waiting in your mailbox and auctions that ended while you were away. Settings > Modules turns it off. The mail summary says when pending gold arrives, only when the game gives a delay.
 - `/fal stats` opens the Stats page. `/fal counts` prints record counts, gross sales, AH cut, deposits lost and purchases spent.
 - `/fal log` prints the debug log: skipped secret values, missing Blizzard text globals, forbidden actions.
 - `/fal reset confirm` erases all saved ledger data. The safety copy can restore records and settings, but not price history, inventory, gold or recipes.
