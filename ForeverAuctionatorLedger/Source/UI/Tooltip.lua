@@ -31,6 +31,9 @@ T.LINES = {
   { key = "bagSlot", label = "Bags: slots, price a slot, cheapest bag a slot", def = "shift" },
   { key = "verdict", label = "Sell verdict: AH, vendor or disenchant (after cut and deposit risk)", def = "always" },
   { key = "convert", label = "Convert first: worth more as another item (a recipe made of just this)", def = "shift" },
+  { key = "recipeWhere", label = "Recipes: where to learn it", def = "always" },
+  { key = "recipeWho", label = "Recipes: which characters know it or can learn it", def = "always" },
+  { key = "recipeProfit", label = "Recipes: profit per craft and crafts to pay for the recipe", def = "shift" },
   { key = "crate", label = "Crates and writs: cheapest fill, gold per Favor or rep (WoW: Forever)", def = "always" },
 }
 T.MODES = { "always", "shift", "off" }
@@ -365,6 +368,40 @@ end
 function builders.convert(S) return T.ConvertText(S.convert) end
 function builders.crate(S) return S.crate end
 
+-- Recipe items (Ledger/RecipeSources.lua); r = RecipeSources.ForTooltip result, nil for other items.
+-- "Sold by Kendor Kabonka (Stormwind City) for 40s (Classic data)"
+function T.RecipeWhereText(r)
+  if not r then return nil end
+  return r.where .. (r.classic and (" " .. C_GREY .. "(Classic data)" .. C_END) or "")
+end
+
+-- "You know it: Aldric   Can learn: Brynna"; "Needs Tailoring 125" when no character has it.
+function T.RecipeWhoText(r)
+  if not r then return nil end
+  local parts = {}
+  local RS = A.RecipeSources
+  if #r.known > 0 then parts[#parts + 1] = C_UP .. "You know it:" .. C_END .. " " .. RS.Names(r.known, r.chars) end
+  if #r.can > 0 then parts[#parts + 1] = C_GOLD .. "Can learn:" .. C_END .. " " .. RS.Names(r.can, r.chars) end
+  if #parts == 0 then
+    local row = r.row
+    return row.prof and row.skill and (C_GREY .. "Needs " .. row.prof .. " " .. row.skill .. C_END) or nil
+  end
+  return table.concat(parts, "   ")
+end
+
+-- "Each craft +1g 20s   Pays for itself after 12 crafts"; nil without a profit (a price missing, an enchant).
+function T.RecipeProfitText(r)
+  if not (r and r.profit) then return nil end
+  local each = string.format("%sEach craft%s %s%s%s%s", C_GREY, C_END, r.profit >= 0 and C_UP or C_DOWN,
+    r.profit >= 0 and "+" or "-", money(math.abs(r.profit)), C_END)
+  if not r.payback then return each end
+  return string.format("%s   %sPays for itself after %d %s%s", each, C_GREY, r.payback, r.payback == 1 and "craft" or "crafts", C_END)
+end
+
+function builders.recipeWhere(S) return T.RecipeWhereText(S.recipe) end
+function builders.recipeWho(S) return T.RecipeWhoText(S.recipe) end
+function builders.recipeProfit(S) return T.RecipeProfitText(S.recipe) end
+
 -- Is a line with this mode shown while shift is (not) held?
 function T.Visible(mode, shift)
   return mode == "always" or (mode == "shift" and shift == true)
@@ -417,6 +454,10 @@ function T.Gather(item, dbKey, cfg, now)
   else
     if cfg.lines.verdict ~= "off" or cfg.lines.runnerUp ~= "off" then extra.verdict = A.SellAdvisor.ForItem(item, now) end
     if cfg.lines.convert ~= "off" and A.Convert then extra.convert = A.Convert.ForItem(item.itemID, now) end
+  end
+  if item.itemID and A.Modules.On("recipes")
+    and (cfg.lines.recipeWhere ~= "off" or cfg.lines.recipeWho ~= "off" or cfg.lines.recipeProfit ~= "off") then
+    extra.recipe = A.RecipeSources.ForTooltip(A.DB.Get(), item.itemID, A.History and A.History.HomePrice)
   end
   if cfg.lines.crate ~= "off" and item.itemID and A.Favor and A.Modules.On("crates") then
     extra.crate = A.Favor.TooltipText(A.DB.Get(), item.itemID, now)
