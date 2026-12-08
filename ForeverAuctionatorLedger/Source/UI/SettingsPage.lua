@@ -925,7 +925,7 @@ local function buildSections(add, page)
       function(text)
         local v = text:match("^%s*$") and 0 or A.Cost.ParseMoney(text)
         if not v then return end -- not an amount: the field shows the saved value again
-        v = v >= 1 and v or nil
+        v = v >= 1 and v < 1e12 and v or nil -- Market.MinDealProfit reads 1e12 and over as off: store it as off
         if v ~= st().dealMinProfit then st().dealMinProfit = v; A.Data.Changed() end
       end)
     b:note("Sniper listings (the whole stack), crafts (one craft), Disenchant, under-vendor and Blackwater deals (one "
