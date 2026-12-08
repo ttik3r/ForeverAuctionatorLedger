@@ -17,6 +17,7 @@ env_host=${FAL_PC_HOST:-} env_wow=${FAL_PC_WOW:-}
 if [[ -n $cfg && -f $cfg ]]; then . "$cfg"; fi
 host=${1:-${env_host:-${FAL_PC_HOST:-}}}
 wow=${env_wow:-${FAL_PC_WOW:-}}
+wow=${wow%/}
 [[ -n $host && -n $wow ]] || { echo "set FAL_PC_HOST and FAL_PC_WOW (environment or ${cfg:-.fal_local/pc.env})" >&2; exit 2; }
 lock=/tmp/fal-deploy-pc.lock
 tries=0
