@@ -219,6 +219,7 @@ local function byDayMax(dst, src)
 end
 local function newerSnapshot(dst, src) return (src.t or 0) > (dst.t or 0) and src or dst end
 local function eitherTrue(dst, src) return dst or src end
+local function laterTime(dst, src) return math.max(tonumber(dst) or 0, tonumber(src) or 0) end
 -- keyed entries (profession, cooldown id): the one with the larger `field` wins
 local function byKeyNewer(field)
   return function(dst, src)
@@ -362,6 +363,7 @@ function DB.RepairKeys(db)
   merge("inv", invCombine)
   merge("owned", newerSnapshot)
   merge("canDE", eitherTrue)
+  merge("away", laterTime)
   merge("mailExpiry", newerSnapshot) -- the newer inbox read wins
   merge("profSkill", skillCombine)
   merge("cooldowns", byKeyNewer("readyAt"))
@@ -444,7 +446,7 @@ function DB.MigrateRuleset(db)
     end
   end
   rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine); rename("owned", newerSnapshot)
-  rename("canDE", eitherTrue); rename("mailExpiry", newerSnapshot)
+  rename("canDE", eitherTrue); rename("mailExpiry", newerSnapshot); rename("away", laterTime)
   rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt"))
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
   eachIgnored(db, function(ig)
@@ -786,7 +788,7 @@ end
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "profSkill", "canDE", "mailExpiry", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "profSkill", "canDE", "mailExpiry", "away", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   if data.seenMail == nil then
@@ -930,6 +932,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
   AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry
+  AHLEDGER_DB.away = old.away or AHLEDGER_DB.away
   AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets
   AHLEDGER_DB.kept = old.kept or AHLEDGER_DB.kept
   AHLEDGER_DB.sessionStart = old.sessionStart

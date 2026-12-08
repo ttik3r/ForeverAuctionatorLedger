@@ -4,7 +4,11 @@ return function(A, eq, fresh, NOW)
   local printed = {}
   local realPrint = A.Print
   A.Print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
-  local function login(reload) printed = {}; AR.OnLogin("PLAYER_LOGIN", false, reload) end
+  local function enter(initial, reload) A.Events.Dispatch("PLAYER_ENTERING_WORLD", initial, reload) end
+  local function login(reload)
+    printed = {}; AR.Reset()
+    if reload then enter(false, true) else enter(true, false) end
+  end
   local me = U.Char()
 
   local function sold(m, x) return { k = "sold", i = "Silk Cloth", m = m, x = x or NOW + 86400 } end
@@ -48,7 +52,7 @@ return function(A, eq, fresh, NOW)
   db.mailExpiry[me] = { t = NOW, mails = { sold(10000) } }
   login(false)
   eq(#printed, 1, "one line for both")
-  eq(printed[1], "1 sale waiting in your mailbox: " .. U.Coins(10000) .. ". 2 auctions ended while you were away (sold or expired).", "both parts")
+  eq(printed[1], "1 sale waiting in your mailbox: " .. U.Coins(10000) .. ". 2 auctions ended while you were away (sold or expired). That may include those sales.", "both parts")
 
   -- ## no owned snapshot: open postings after the logout
   db.owned[me] = nil
@@ -75,12 +79,28 @@ return function(A, eq, fresh, NOW)
   db.away[me] = NOW - 10 * HOUR
   login(true)
   eq(#printed, 0, "reload is silent")
-  eq(db.away[me], NOW - 10 * HOUR, "reload keeps the stamp")
+  eq(db.away[me], NOW, "reload only refreshes the stamp")
 
-  -- ## switched off: silent
+  -- ## zone changes after the login stay silent and keep the stamp fresh
+  db.away[me] = NOW - 10 * HOUR
+  login(false)
+  eq(#printed, 1, "login prints")
+  printed = {}
+  db.away[me] = NOW - 5
+  enter(false, false); enter(false, false)
+  eq(#printed, 0, "zone changes are silent")
+  eq(db.away[me], NOW, "a zone change refreshes the stamp")
+  db.away[me] = 1; A.Events.Dispatch("AUCTION_HOUSE_CLOSED")
+  eq(db.away[me], NOW, "AH close refreshes the stamp")
+  db.away[me] = 1; A.Events.Dispatch("MAIL_CLOSED")
+  eq(db.away[me], NOW, "mailbox close refreshes the stamp")
+
+  -- ## switched off: silent, and no stamp written
   A.Modules.Set("awayreport", false)
+  db.away[me] = 7
   login(false)
   eq(#printed, 0, "module off is silent")
+  eq(db.away[me], 7, "module off writes no stamp")
   A.Modules.Set("awayreport", true)
 
   -- ## pending seller invoice ETA is read, nothing guessed
@@ -94,6 +114,8 @@ return function(A, eq, fresh, NOW)
 
   A.MailSummary.Reset()
   eq(A.MailSummary.Summary().etaMin, nil, "no waiting invoice: no eta")
+  A.MailSummary.NoteWaiting("old", 60); A.MailSummary.ClearWaiting()
+  eq(A.MailSummary.Summary().etaMin, nil, "a new inbox read drops invoices no longer pending")
   A.MailSummary.NoteWaiting("a", 590); A.MailSummary.NoteWaiting("b", 1500)
   eq(A.MailSummary.Summary().etaMin, 10, "soonest delay in minutes, rounded up")
   A.MailSummary.NoteWaiting("c", 0)

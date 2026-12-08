@@ -35,6 +35,8 @@ end
 
 -- A pending sale invoice seen at the mailbox with the client's own delay (seconds): the toast says when gold
 -- arrives. Nothing is guessed: no delay from the client, no note.
+function MS.ClearWaiting() visit.waiting = {} end
+
 function MS.NoteWaiting(key, seconds)
   if type(seconds) == "number" and seconds > 0 then visit.waiting[key] = seconds end
 end
