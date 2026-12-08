@@ -19,6 +19,8 @@ Source/Core/Modules.lua
 Source/Core/Profiles.lua
 Source/Core/Setup.lua
 Source/Core/BugReport.lua
+Source/Data/Crates.lua
+Source/Data/Writs.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua
 Source/Ledger/Other.lua
@@ -66,6 +68,7 @@ Source/Ledger/ToolsCard.lua
 Source/Ledger/DEDeals.lua
 Source/Ledger/Convert.lua
 Source/Ledger/VendorDeals.lua
+Source/Ledger/Favor.lua
 Source/Ledger/CraftStock.lua
 Source/Ledger/Targets.lua
 Source/Ledger/LevelUp.lua
@@ -87,6 +90,7 @@ Source/Recorder/OtherGold.lua
 Source/Recorder/MailSummary.lua
 Source/Recorder/Capture.lua
 Source/Recorder/Destroy.lua
+Source/Recorder/Favor.lua
 Source/UI/Templates.xml
 Source/UI/Common.lua
 Source/UI/Themes.lua
@@ -106,6 +110,7 @@ Source/UI/ResetDialog.lua
 Source/UI/ActivityPage.lua
 Source/UI/DEDealsList.lua
 Source/UI/VendorDealsList.lua
+Source/UI/CratesList.lua
 Source/UI/CraftDetail.lua
 Source/UI/TargetsPanel.lua
 Source/UI/SniperPage.lua

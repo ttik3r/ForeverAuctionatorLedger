@@ -30,6 +30,7 @@ T.LINES = {
   { key = "owned", label = "Owned by your characters", def = "shift" },
   { key = "verdict", label = "Sell verdict: AH, vendor or disenchant (after cut and deposit risk)", def = "always" },
   { key = "convert", label = "Convert first: worth more as another item (a recipe made of just this)", def = "shift" },
+  { key = "crate", label = "Crates and writs: cheapest fill, gold per Favor or rep (WoW: Forever)", def = "always" },
 }
 T.MODES = { "always", "shift", "off" }
 T.MODE_LABEL = { always = "Always", shift = "Shift", off = "Off" }
@@ -338,6 +339,7 @@ function T.ConvertText(v)
 end
 
 function builders.convert(S) return T.ConvertText(S.convert) end
+function builders.crate(S) return S.crate end
 
 -- Is a line with this mode shown while shift is (not) held?
 function T.Visible(mode, shift)
@@ -390,6 +392,9 @@ function T.Gather(item, dbKey, cfg, now)
   else
     if cfg.lines.verdict ~= "off" or cfg.lines.runnerUp ~= "off" then extra.verdict = A.SellAdvisor.ForItem(item, now) end
     if cfg.lines.convert ~= "off" and A.Convert then extra.convert = A.Convert.ForItem(item.itemID, now) end
+  end
+  if cfg.lines.crate ~= "off" and item.itemID and A.Favor and A.Modules.On("crates") then
+    extra.crate = A.Favor.TooltipText(A.DB.Get(), item.itemID, now)
   end
   if next(extra) then S = setmetatable(extra, { __index = S }) end
   return S, Mk
@@ -497,6 +502,34 @@ local function addLastTrades(tooltip, item, cfg)
   return #rows > 0
 end
 
+-- The tooltip's text, one line each (the tooltip data's lines, else its left font strings); unreadable lines skipped.
+local function tooltipText(tooltip, data)
+  local parts = {}
+  if data and type(data.lines) == "table" then
+    for _, l in ipairs(data.lines) do
+      local t = type(l) == "table" and l.leftText
+      if readable(t) and type(t) == "string" then parts[#parts + 1] = t end
+    end
+  end
+  local name = #parts == 0 and tooltip.GetName and tooltip.NumLines and tooltip:GetName()
+  if name then
+    for i = 1, tooltip:NumLines() do
+      local fs = _G[name .. "TextLeft" .. i]
+      local t = fs and fs.GetText and fs:GetText()
+      if readable(t) and type(t) == "string" then parts[#parts + 1] = t end
+    end
+  end
+  return table.concat(parts, "\n")
+end
+
+-- A Waylaid Crate the crate table does not know: its bundles come from its own tooltip (Favor.ParseBundles, English).
+local function learnCrate(tooltip, data, item)
+  if not (item.itemID and type(item.name) == "string" and item.name:find("^Waylaid Crate") and A.Modules.On("crates")) then return end
+  if A.CrateData.CRATES[item.itemID] then return end
+  local b = A.Favor.ParseBundles(tooltipText(tooltip, data))
+  if b then A.Favor.LearnBundles(A.DB.Get(), item.itemID, b) end
+end
+
 -- Adds the Last sold / bought rows and the Ledger block to a tooltip; the post call's body (tests call it).
 local function process(tooltip, data)
   if not A.DB.ready then return end
@@ -513,6 +546,7 @@ local function process(tooltip, data)
   if not done[tooltip] then
     local dbKey = A.History and A.History.DBKeyForItem(item.link or item.itemID)
     item.flags = A.SellAdvisor.TooltipFlags(data)
+    learnCrate(tooltip, data, item)
     local S, Mk = T.Gather(item, dbKey, cfg, now)
     if T.AddBlock(tooltip, S, Mk, cfg, shift, now) then
       done[tooltip] = true

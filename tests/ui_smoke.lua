@@ -2601,6 +2601,59 @@ do
   click(visibleButton("Sniper"), "Sniper mode (after vendor)"); tickSeconds(0.2); checkNoErrors("sniper after vendor")
 end
 
+-- Goblinomics > Crates (AHL-219): Waylaid Crates by gold per Merchant's Favor, Craftsman's Writs by gold per reputation.
+-- Earthroot gets a price, so the Apprentice Herbs crate has a fill; a row click lists it, the button lists held crates.
+do
+  goTo("Goblinomics", "goldmaking")
+  local F, H = A.Favor, A.History
+  local realHome = H.HomePrice
+  H.HomePrice = function(id) if id == 2449 then return 80 end return realHome(id) end
+  local db = A.DB.Get()
+  local me = A.Util.Char()
+  db.inv[me] = db.inv[me] or {}
+  db.inv[me].bags = db.inv[me].bags or {}
+  db.inv[me].bags[248682] = 2
+  A.Data.Changed()
+  click(visibleButton("Crates"), "Crates mode"); tickSeconds(0.3); checkNoErrors("crates mode")
+  local cr = dp.cr
+  check(A.DB.Get().settings.goldTab == "crates", "crates mode not saved")
+  check(cr.frame:IsShown() and cr.list.frame:IsShown() and not cr.writList.frame:IsShown() and not dp.vd.frame:IsShown(), "only the crates list should show")
+  check(#cr.rows >= 30, "every crate should have a row, got " .. #cr.rows)
+  check(visibleTexts():find("PER FAVOR", 1, true), "crate headers not drawn")
+  local herbs
+  for _, r in ipairs(cr.rows) do if r.crateID == 248682 then herbs = r end end
+  check(herbs and herbs.best and herbs.best.itemID == 2449 and herbs.owned == 2, "Apprentice Herbs should fill with Earthroot and count 2 held")
+  check(visible(dp.createButton) and dp.createButton:IsEnabled(), "Create shopping list should be on with a held, priced crate")
+  cr.list:ScrollTo(function(r) return r.crateID == 248682 end); tickSeconds(0.1)
+  local row = rowWhere(function(d) return d.crateID == 248682 end)
+  check(row, "no row frame for the Apprentice Herbs crate")
+  PG.data.shoppingLists[F.CRATE_LIST] = nil
+  click(row, "crate row"); tickSeconds(0.2); checkNoErrors("crate row list")
+  local l = PG.data.shoppingLists[F.CRATE_LIST]
+  check(l and #l == 1 and l[1]:find("Earthroot", 1, true), "a crate row click should list its cheapest bundle")
+  PG.data.shoppingLists[F.CRATE_LIST] = nil
+  click(dp.createButton, "crates create list"); tickSeconds(0.2); checkNoErrors("crates create list")
+  l = PG.data.shoppingLists[F.CRATE_LIST]
+  check(l and #l == 1 and l[1]:find("Earthroot", 1, true), "Create shopping list should list the held crates' fills")
+  check(dp:Export() and dp:Export():find("Per Favor", 1, true), "crates export empty")
+  click(cr.chips.writs, "Writs view"); tickSeconds(0.3); checkNoErrors("writs view")
+  check(cr:Writs() and cr.writList.frame:IsShown() and not cr.list.frame:IsShown(), "the writs list should replace the crates")
+  check(#cr.writRows == 150, "every writ should have a row, got " .. #cr.writRows)
+  check(visibleTexts():find("PER REP", 1, true), "writ headers not drawn")
+  check(dp:Export() and dp:Export():find("Per rep", 1, true), "writs export empty")
+  local wrow = rowWhere(function(d) return d.writID ~= nil end)
+  check(wrow, "no row frame for a writ")
+  PG.data.shoppingLists[F.WRIT_LIST] = nil
+  click(wrow, "writ row"); tickSeconds(0.2); checkNoErrors("writ row list")
+  check(PG.data.shoppingLists[F.WRIT_LIST] and #PG.data.shoppingLists[F.WRIT_LIST] == 1, "a writ row click should list its item")
+  click(cr.chips.crates, "Crates view"); tickSeconds(0.2)
+  check(not cr:Writs() and cr.list.frame:IsShown(), "the crates list should come back")
+  H.HomePrice = realHome
+  db.inv[me].bags[248682] = nil
+  A.Data.Changed()
+  click(visibleButton("Sniper"), "Sniper mode (after crates)"); tickSeconds(0.2); checkNoErrors("sniper after crates")
+end
+
 -- At large text in a small window, tool controls must stay inside the page without overlapping.
 do
   local Sk = A.UI.Skin
@@ -2615,12 +2668,13 @@ do
     for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin) -- sizes the window for the skin, so the small size comes after it
       win:SetSize(size[1], size[2])
-      for _, mode in ipairs({ "snipe", "crafts", "plan", "de", "vendor" }) do
+      for _, mode in ipairs({ "snipe", "crafts", "plan", "de", "vendor", "crates" }) do
         dp:SetMode(mode); tickSeconds(0.3)
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
-          dp.riskyButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info }
+          dp.riskyButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
+          dp.cr.chips.crates, dp.cr.chips.writs }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
           if visible(f) then
@@ -5409,7 +5463,7 @@ do
   local gm = view.pages.goldmaking
   goTo("Goblinomics", "goldmaking")
   check(not visible(view.tabs.ledger) and not visibleButton("Goblinomics"), "trading must replace the Ledger nav, not add a tab")
-  local order = { "Plan", "Sniper", "Crafts", "Disenchant", "Vendor" } -- the Goldmaking tools; Bags is a page of its own
+  local order = { "Plan", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates" } -- the Goldmaking tools; Bags is a page of its own
   local last = -1
   for _, label in ipairs(order) do
     local b = visibleButton(label)
@@ -5420,7 +5474,7 @@ do
   end
   -- the whole Goblinomics row: Ledger, Plan, Market, Activity, the tools, Bags, Stats
   do
-    local full = { "Ledger", "Plan", "Market", "Activity", "Sniper", "Crafts", "Disenchant", "Vendor", "Bags", "Stats" }
+    local full = { "Ledger", "Plan", "Market", "Activity", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
     local prev = -1
     for _, label in ipairs(full) do
       local b = visibleButton(label)
@@ -5431,8 +5485,8 @@ do
     end
     check(view.tradeTabs.ledger and view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
   end
-  local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor" }
-  local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame }
+  local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Crates = "crates" }
+  local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, crates = gm.cr.frame }
   for _, label in ipairs(order) do
     click(visibleButton(label), "sub-tab " .. label); tickSeconds(0.4); checkNoErrors("sub-tab " .. label)
     check(sset.goldTab == want[label], label .. " did not save goldTab, got " .. tostring(sset.goldTab))
@@ -5972,7 +6026,7 @@ do
 
   -- every trading tab follows its module, and comes back
   local TRADE = { { "market", "market" }, { "bags", "bags" }, { "stats", "stats" }, { "sniper", "snipe" },
-    { "crafts", "crafts" }, { "disenchant", "de" }, { "vendor", "vendor" } }
+    { "crafts", "crafts" }, { "disenchant", "de" }, { "vendor", "vendor" }, { "crates", "crates" } }
   for _, t in ipairs(TRADE) do
     check(visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " should show with its module on")
     M.Set(t[1], false); tickSeconds(0.2)

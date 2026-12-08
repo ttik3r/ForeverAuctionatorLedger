@@ -114,3 +114,13 @@ Same recorder (`Recorder/OtherGold.lua`), all hooks via `hooksecurefunc`, every 
 - Quality and item level for disenchant bands come from `GetItemInfo` (base item level; confirm it matches what drives the disenchant tables on Forever, or whether scaled item level is needed).
 - Whether Forever has Inscription and Jewelcrafting at all (no milling or prospecting then).
 - After 5 casts of one source the tooltip shows "(measured, n=5)"; before that "(estimate)".
+
+## Crates and writs (AHL-219): to confirm in game
+`Recorder/Favor.lua`, `Ledger/Favor.lua` and the tooltip hook; every call is guarded (`type(fn) == "function"`, `pcall`, secret values skipped). Unverified on Forever:
+- Merchant's Favor is currency 3402: `C_CurrencyInfo.GetCurrencyInfo(3402)` returns a table with `quantity`, and `CURRENCY_DISPLAY_UPDATE` fires when a sealed crate is turned in.
+- Turn-in order: the sealed crate leaves the bags (`BAG_UPDATE_DELAYED`, `C_Item.GetItemCount` or `GetItemCount` of the sealed ids in `Data/Crates.lua` `SEALED`) and the Favor gain lands within 5 s of each other. Check one Apprentice crate turn-in records `db.trade.favor[sealedID]` once, and a turn-in of two crates at once records nothing.
+- Favor per sealed crate (`Favor.FAVOR_EST`: white 5/10/15 and green 10/20/30 for Apprentice/Journeyman/Expert; Artisan, Elite and blue unknown) and how the Performance bonus changes it.
+- Crate and sealed crate item ids in `Data/Crates.lua` (from the client's ItemSparse, build 1.60.1.71309) and the bundle lists (from guides).
+- The crate tooltip line "Fill the crate with any bundle of the following:" and its bundle lines ("10 Earthroot", or "Earthroot x10"), read from `TooltipDataProcessor` data `lines[i].leftText`; English only. `GetItemInfoInstant(name)` must give an id for a bundle item the client has seen.
+- Writs: quest ids and the item each asks for come from Wago (pinned build); `QUEST_ACCEPTED(questID)` (or `(index, questID)`), then `QUEST_LOG_UPDATE`, and `C_QuestLog.GetQuestObjectives(questID)[1].numRequired` is the quantity asked.
+- Reputation per writ (`Favor.WRIT_REP`: 75, 125, 200 by band, from guides).
