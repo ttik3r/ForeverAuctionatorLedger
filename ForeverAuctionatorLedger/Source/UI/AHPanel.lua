@@ -395,7 +395,7 @@ local function build()
   f.cancelBtn:SetText("Cancel undercut")
   f.cancelBtn:SetScript("OnClick", function()
     local ok, why = A.History.OpenCancelling()
-    if not ok then print("Ledger: " .. tostring(why)) end
+    if not ok then A.Print((tostring(why):gsub("^%l", string.upper))) end
   end)
   f.cancelBtn:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
