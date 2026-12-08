@@ -36,7 +36,7 @@
 local A = AHLedger
 local UI = A.UI
 
-local T = { order = { "stone", "blizzard", "terminal" } }
+local T = { order = { "stone", "blizzard", "terminal", "ellesmere" } }
 UI.Themes = T
 
 local function hex(s, a)
@@ -129,6 +129,46 @@ T.terminal = {
   -- not shown (no plaque chrome); kept so code that reads theme.plaque always finds one
   plaque = { fill = { hex("17171e"), hex("111116") }, edge = "line", w = 1, border = hex("2a2b37"), text = hex(CYAN), h = 22 },
 }
+
+-- EllesmereUI: the EllesmereUI suite's look (neutral dark greys, 1 px grey lines, one accent colour) on Terminal's flat
+-- chrome and layout (the same tables, so Terminal's layout checks cover it). The accent and the panel tone come from
+-- EllesmereUI while it is loaded (UI/Ellesmere.lua calls T.TintEllesmere); T.TintEllesmere fills those tokens with
+-- EllesmereUI's defaults below.
+local function grey(v, a) return { v, v, v, a or 1 } end
+T.ellesmere = {
+  name = "ellesmere", label = "EllesmereUI",
+  c = {
+    border = grey(0.2), text = grey(0.92), muted = grey(0.62), dim = grey(0.42),
+    green = hex("4fd77c"), red = hex("ee5d55"), blue = hex("8e9cff"), orange = hex("f0a348"), grey = grey(0.56),
+    num = grey(0.96), head = grey(0.96), grid = { 1, 1, 1, 0.05 }, hi = { 1, 1, 1, 0.05 },
+    rowline = { 1, 1, 1, 0.035 }, zebra = { 1, 1, 1, 0.022 },
+    btnFg = grey(0.75), btnSelFg = { 1, 1, 1 }, btnLight = grey(0.2), btnDark = grey(0.2), badgeBg = { 0, 0, 0, 0 },
+    fieldEdge = grey(0.2), sideBorder = grey(0.2),
+  },
+  panel = { kind = "flat", w = 1 },
+  tex = {},
+  btn = "flat", btnH = 20, nav = "underline", badge = "fill", kpiAccent = true, shadow = false, rowSel = "flat",
+  chrome = { flat = true },
+  layout = T.terminal.layout,
+  compact = T.terminal.compact,
+  -- not shown (no plaque chrome); fill and text follow the tint
+  plaque = { edge = "line", w = 1, border = grey(0.2), h = 22 },
+}
+
+-- Tokens drawn in the accent colour, with their alpha, and tokens drawn in a shade of the panel tone (factor).
+local ACCENT_TOKENS = { gold = 1, label = 1, line = 1, accent = 1, ring = 1, area = 0.10, btnSelBg = 0.22 }
+local PANEL_TOKENS = { panel = 1, dialog = 1, btnBg = 1.375, side = 0.75, navBg = 0.75, bg = 0.5, field = 0.375 }
+
+-- Colour the EllesmereUI skin from an accent colour and a panel tone (r, g, b each). Skin.SetTheme applies it.
+function T.TintEllesmere(ar, ag, ab, pr, pg, pb)
+  local th = T.ellesmere
+  local c = th.c
+  for k, a in pairs(ACCENT_TOKENS) do c[k] = { ar, ag, ab, a } end
+  for k, f in pairs(PANEL_TOKENS) do c[k] = { math.min(1, pr * f), math.min(1, pg * f), math.min(1, pb * f), 1 } end
+  th.plaque.fill = { c.panel, c.bg }
+  th.plaque.text = c.gold
+end
+T.TintEllesmere(0.047, 0.824, 0.616, 0.08, 0.08, 0.08) -- EllesmereUI's default accent and panel tone
 
 -- Theme by name; unknown or missing names give the default.
 function T.Get(name) return T[name] and T[name].c and T[name] or T.stone end

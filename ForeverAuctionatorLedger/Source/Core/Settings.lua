@@ -19,13 +19,17 @@ SE.TEXT_SIZES = {
 }
 SE.DEFAULT_TEXT_SIZE = "normal"
 
+-- Font: the face of every addon font. "ellesmere" is EllesmereUI's UI font while EllesmereUI is loaded (UI/Ellesmere.lua),
+-- "game" the game's fonts. Missing means EllesmereUI; the choice shows only while EllesmereUI is loaded.
+SE.FONTS = { { key = "game", label = "Game default" }, { key = "ellesmere", label = "EllesmereUI" } }
+
 -- Sections of the Settings page, in list order: icon file and the one-line description under the title.
 -- Goblinomics is listed only in Goblinomics mode, so Ledger mode shows nine of the ten.
 SE.SECTIONS = {
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
     desc = "Goblinomics mode, what opens first, the time range, how gold is counted and profiles." },
   { key = "look", label = "Look", icon = "Interface\\Icons\\INV_Misc_Eye_01",
-    desc = "Skin, window scale and text size." },
+    desc = "Skin, font, window scale and text size." },
   { key = "modules", label = "Modules", icon = "Interface\\Icons\\INV_Misc_Rune_01",
     desc = "Turn pages, Goblinomics tools and the add-ons around the game on or off." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
@@ -72,7 +76,7 @@ end
 -- control it builds for each key; tests check that the page and this table agree and that the source reads no
 -- key that is in neither this table nor SE.NO_CONTROL.
 SE.WHERE = {
-  skin = { "look" }, scale = { "look" }, textSize = { "look" },
+  skin = { "look" }, font = { "look" }, scale = { "look" }, textSize = { "look" },
   goblinomics = { "general" }, defaultTab = { "general" }, range = { "general" },
   includeTransfers = { "general" }, flipsSameChar = { "general" },
   modules = { "modules" },
@@ -149,8 +153,9 @@ end
 -- The Settings page keeps a search index, a list of { section, tab, text, kind } built with the page
 -- (UI/SettingsPage.lua): one record per labelled row, plus one per section (kind "section": its name and description),
 -- per Goblinomics tab and per module. SE.Search keeps the records whose text holds every word of the query, ignoring
--- case, in index order, and skips the sections the current mode hides (Goblinomics while that mode is off). The same
--- text in the same place counts once. Returns at most max hits (default SE.SEARCH_MAX) and how many matched.
+-- case, in index order, and skips the sections the current mode hides (Goblinomics while that mode is off) and the
+-- records of rows hidden now (a record's optional shown() returns false). The same text in the same place counts once.
+-- Returns at most max hits (default SE.SEARCH_MAX) and how many matched.
 SE.SEARCH_MAX = 12
 
 function SE.Search(index, query, max)
@@ -162,7 +167,7 @@ function SE.Search(index, query, max)
   local shown, seen = {}, {}
   for _, d in ipairs(SE.VisibleSections()) do shown[d.key] = true end
   for _, rec in ipairs(index) do
-    if shown[rec.section] and type(rec.text) == "string" then
+    if shown[rec.section] and type(rec.text) == "string" and not (rec.shown and not rec.shown()) then
       rec.lower = rec.lower or rec.text:lower()
       local all = true
       for _, w in ipairs(words) do
@@ -258,6 +263,10 @@ function SE.TextOffset(s) return SE.TextSize(s).offset end
 function SE.SetTextSize(s, key)
   s.textSize = (key and key ~= SE.DEFAULT_TEXT_SIZE) and key or nil
 end
+
+function SE.Font(s) return s and s.font == "game" and "game" or "ellesmere" end
+
+function SE.SetFont(s, key) s.font = key == "game" and "game" or nil end
 
 -- ## Resets
 

@@ -2069,6 +2069,15 @@ do -- skins: theme lookup and the settings.skin migration
   eq(T.order[1], "stone", "stone first"); eq(T.order[2], "blizzard", "Classic second"); eq(T.Get("blizzard").label, "Classic", "Classic label")
   S3 = { skin = "neon" }; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "unknown skin becomes stone")
   A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "skin migration is idempotent")
+  S3 = { skin = "ellesmere" }; A.DB.MigrateSettings(S3); eq(S3.skin, "ellesmere", "ellesmere kept")
+  T.TintEllesmere(0.9, 0.3, 0.6, 0.1, 0.1, 0.12)
+  local ec = T.ellesmere.c
+  eq(ec.gold[1] == 0.9 and ec.label[2] == 0.3 and ec.ring[3] == 0.6 and ec.area[4] == 0.10 and ec.btnSelBg[4] == 0.22, true,
+    "EllesmereUI skin: accent tokens follow the tint")
+  eq(ec.panel[3] == 0.12 and ec.dialog[3] == 0.12 and ec.bg[3] == 0.06 and T.ellesmere.plaque.text == ec.gold, true,
+    "EllesmereUI skin: panel tokens follow the tint")
+  T.TintEllesmere(1, 1, 1, 0.9, 0.9, 0.9); eq(T.ellesmere.c.btnBg[1], 1, "EllesmereUI skin: shades of a light panel tone stay a colour")
+  T.TintEllesmere(0.047, 0.824, 0.616, 0.08, 0.08, 0.08)
   fresh(); eq(AHLEDGER_DB.settings.skin, "stone", "fresh DB defaults to stone")
 end
 
@@ -2218,6 +2227,8 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
+  eq(SE.Font({}), "ellesmere", "font default is EllesmereUI's"); SE.SetFont(s, "game"); eq(s.font, "game", "game font stored")
+  eq(SE.Font(s), "game", "game font read"); SE.SetFont(s, "ellesmere"); eq(s.font, nil, "EllesmereUI font stores nothing")
   eq(#SE.SECTIONS, 10, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "keys", "key bindings is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end

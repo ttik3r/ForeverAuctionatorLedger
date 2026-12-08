@@ -104,6 +104,7 @@ Source/UI/Templates.xml
 Source/UI/Common.lua
 Source/UI/Themes.lua
 Source/UI/Skin.lua
+Source/UI/Ellesmere.lua
 Source/UI/BugReport.lua
 Source/UI/Lists.lua
 Source/UI/Chart.lua
