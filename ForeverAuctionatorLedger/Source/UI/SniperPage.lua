@@ -835,7 +835,8 @@ function UI.CreateSniperPage(parent, ctx)
     local st = Sn.Status()
     if not Sn.Pending() then buying = nil end
     local list2 = Sn.BuyList()
-    local hits, hidden = list2.rows, list2.hidden or 0
+    local hits, hidden, small = list2.rows, list2.hidden or 0, list2.small or 0
+    local smallText = small > 0 and string.format("%d under %s profit hidden", small, U.CoinsShort(list2.minProfit)) or nil
     local showRisky = A.Trust.ShowRisky(UI.Settings())
     riskyBtn:SetSelected(showRisky)
     riskyBtn:SetLabel(showRisky and "Hide risky" or "Show risky")
@@ -847,7 +848,7 @@ function UI.CreateSniperPage(parent, ctx)
       self.scanLine = string.format("%d of %d items searched%s, %d %s%s%s%s", st.scanned + st.failed, st.total,
         st.recommended > 0 and string.format(" (%d from My list, %d recommended)", st.watched, st.recommended) or "", #hits,
         #hits == 1 and "listing" or "listings",
-        hidden > 0 and (", " .. hidden .. " low trust hidden") or "",
+        (hidden > 0 and (", " .. hidden .. " low trust hidden") or "") .. (smallText and (", " .. smallText) or ""),
         st.skipped > 0 and (", " .. st.skipped .. " skipped (no market value)") or "",
         (st.stale > 0 and (", " .. st.stale .. " skipped (price older than " .. Sn.MaxAgeDays() .. " d)") or "")
           .. (st.failed > 0 and (", " .. st.failed .. " failed") or ""))
@@ -863,6 +864,7 @@ function UI.CreateSniperPage(parent, ctx)
     elseif st.total == 0 then empty = "Scan on the AH panel's Sniper tab or with the Scan key: one item per press, My list first, then the recommendations."
     elseif st.done then
       empty = hidden > 0 and (hidden .. " low-trust " .. (hidden == 1 and "listing" or "listings") .. " hidden. Click Show risky to see them.")
+        or smallText and ("No listings at or below your thresholds: " .. smallText .. " (Settings > Goblinomics > Min profit per deal).")
         or "No listings at or below your thresholds. Scan again from the AH panel."
     else empty = "No listings below your thresholds yet. Keep pressing Scan." end
     rlist:SetEmptyText(empty)
@@ -1051,13 +1053,13 @@ function UI.CreateSniperPage(parent, ctx)
 
   local craftChains = A.Crafting.Chains
 
-  -- Crafts rows at or above the minimum profit per craft, sorted; second value: every priced recipe.
+  -- Crafts rows at or above the minimum profit per craft (Crafting.Floor), sorted; second value: every priced recipe.
   function page:CraftRows()
     local db, now = A.DB.Get(), time()
     local items = Q.Items(db, "all", UI.state.char, now, ctx.Extra(), "net", false)
     local buy, sell = craftChains(db)
     local all = A.Crafting.Rows(db, buy, items, heldOfID, function(id) return M.NameOf(id) end, sell)
-    local rows = A.Crafting.AtLeast(all, A.Crafting.MinProfit(UI.Settings()))
+    local rows = A.Crafting.AtLeast(all, (A.Crafting.Floor(UI.Settings())))
     return Q.Sort(rows, clist.sortKey, clist.sortAsc), #all
   end
 
@@ -1088,7 +1090,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:CraftInfo()
     local n = A.Crafting.Count(A.DB.Get())
-    local min = A.Crafting.MinProfit(UI.Settings())
+    local min, deal = A.Crafting.Floor(UI.Settings())
     local loaded = A.Mastercraft.Loaded()
     local where = loaded and "known recipes from Mastercraft plus any profession window you open"
       or "open each profession window to add more"
@@ -1096,7 +1098,8 @@ function UI.CreateSniperPage(parent, ctx)
       n, where, A.Crafting.Batch(UI.Settings()))
     if min == 0 then return full, string.format("%d recipes by profit.", n) end
     local at = U.CoinsShort(min)
-    return full .. string.format(" Recipes under %s profit per craft are hidden (Min profit).", at),
+    return full .. string.format(" Recipes under %s profit per craft are hidden (%s).", at,
+        deal and "Settings > Goblinomics > Min profit per deal" or "Min profit"),
       string.format("%d of %d recipes make %s+ per craft.", #self.rows, self.craftTotal or #self.rows, at)
   end
 

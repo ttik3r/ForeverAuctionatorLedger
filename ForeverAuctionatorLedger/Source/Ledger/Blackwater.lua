@@ -143,9 +143,9 @@ local function label(s)
   return s
 end
 
-local function ranked(list, dir, limit)
+local function ranked(list, dir, limit, min)
   local pos = {}
-  for _, s in ipairs(list) do if s[dir].profit > 0 then pos[#pos + 1] = s end end
+  for _, s in ipairs(list) do if s[dir].profit > 0 and s[dir].profit >= min then pos[#pos + 1] = s end end
   table.sort(pos, function(a, b)
     if a[dir].profit ~= b[dir].profit then return a[dir].profit > b[dir].profit end
     return a.key < b.key
@@ -159,14 +159,16 @@ local function ranked(list, dir, limit)
   return out
 end
 
--- Items with prices on both sides ranked by cut-adjusted profit per unit.
--- opts = { days, minSamples, limit }. Returns { toHome = { rows }, toBW = { rows }, count } where count is
--- the items compared; rows = { key, itemID, name, home, bw, profit, roi, samples, paired, confidence, premium }.
+-- Items with prices on both sides ranked by cut-adjusted profit per unit, at least the minimum deal profit
+-- (Market.MinDealProfit). opts = { days, minSamples, limit }. Returns { toHome = { rows }, toBW = { rows }, count }
+-- where count is the items compared; rows = { key, itemID, name, home, bw, profit, roi, samples, paired, confidence,
+-- premium }.
 function B.Candidates(db, now, opts)
   opts = opts or {}
   local limit = opts.limit or B.LIMIT
   local list = spreads(db, now, opts)
-  return { toHome = ranked(list, "toHome", limit), toBW = ranked(list, "toBW", limit), count = #list }
+  local min = A.Market.MinDealProfit(db.settings)
+  return { toHome = ranked(list, "toHome", limit, min), toBW = ranked(list, "toBW", limit, min), count = #list }
 end
 
 -- Median Blackwater premium over the home price (0.45 = 45% higher) across items seen on both.

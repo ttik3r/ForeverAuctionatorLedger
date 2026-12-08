@@ -52,6 +52,15 @@ return function(A, eq, fresh, NOW)
   eq(VD.Max(by[202]), 110, "a use row is bought only at the price shown")
   eq(VD.Spec({ kind = "under", vendor = 100, price = 60 }), nil, "no shopping list spec without a name")
 
+  -- ## Minimum deal profit: under rows below it go, use rows (a loss on purpose) stay
+  db.settings.dealMinProfit = 50
+  rows, by, st = run()
+  eq(by[200], nil, "min deal profit 50: the 40 profit under row goes")
+  eq(by[204] ~= nil, true, "min deal profit 50: the 60 profit under row stays")
+  eq(by[202] ~= nil and by[202].kind == "use", true, "min deal profit leaves use rows alone")
+  eq(st.under, 1, "min deal profit: under count follows")
+  db.settings.dealMinProfit = nil
+
   -- ## Settings: gear toggle and margin
   rows, by = run({ gear = false })
   eq(by[202], nil, "gear off: the use row is gone"); eq(by[200] ~= nil, true, "gear off: under rows stay")

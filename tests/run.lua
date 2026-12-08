@@ -1539,6 +1539,15 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     local kept = Cr.AtLeast({ { profit = 600 }, { profit = 500 }, { profit = 499 }, { profit = -100 }, {} }, 500)
     eq(#kept, 2, "min profit keeps rows at or above it"); eq(kept[2].profit, 500, "min profit keeps the bound")
     eq(Cr.AtLeast(rows, 0), rows, "min profit off keeps every row, losses included")
+    -- the minimum deal profit: whole copper from 1, else off; Crafting.Floor takes the higher of the two
+    eq(A.Market.MinDealProfit({ dealMinProfit = 5000 }), 5000, "min deal profit setting")
+    eq(A.Market.MinDealProfit({ dealMinProfit = 0.5 }), 0, "min deal profit under 1c is off")
+    eq(A.Market.MinDealProfit({ dealMinProfit = "1g" }), 0, "min deal profit not a number is off")
+    eq(A.Market.MinDealProfit({}), 0, "min deal profit unset is off")
+    local fl, fromDeal = Cr.Floor({ craftMinProfit = 500, dealMinProfit = 2000 })
+    eq(fl, 2000, "floor: the deal minimum when higher"); eq(fromDeal, true, "floor names the deal minimum")
+    fl, fromDeal = Cr.Floor({ craftMinProfit = 5000, dealMinProfit = 2000 })
+    eq(fl, 5000, "floor: the craft minimum when higher"); eq(fromDeal, false, "floor names the craft minimum")
     -- standalone default sources without Auctionator or Mastercraft: own cost, then candle
     MastercraftDB = nil; Auctionator = nil
     local savedHistory = A.History; A.History = nil
