@@ -43,6 +43,7 @@ local function defaults()
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
     targets = { items = {}, sets = {} }, -- { cap, items = { [itemID] = { keep, set, recipe, extra, extraT, t } }, sets, migrated }, see Ledger/Targets
+    away = {},         -- [char] = time of the last logout, see Ledger/AwayReport
     kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
   }
 end
@@ -637,6 +638,7 @@ local function migrate(db, from)
     if type(s) == "table" then DB.MigrateSettings(s) end
   end
   if type(db.seenMail) ~= "table" then db.seenMail = {} end
+  if type(db.away) ~= "table" then db.away = {} end
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
   if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
