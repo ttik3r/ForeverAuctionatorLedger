@@ -148,6 +148,7 @@ local TAB_INFO = {
   crafts = { "Interface\\Icons\\Trade_BlackSmithing", "Crafts that pay" },
   de = { "Interface\\Icons\\Spell_Holy_RemoveCurse", "Gear worth more disenchanted" },
   vendor = { "Interface\\Icons\\INV_Misc_Coin_01", "AH items a vendor pays more for" },
+  crates = { "Interface\\Icons\\INV_Crate_01", "Cheapest fill per Merchant's Favor" },
 }
 local function newSideTab(f, key, text)
   local info = TAB_INFO[key] or {}
@@ -237,7 +238,7 @@ local function rowEnter(self)
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
   local shown = e.link and pcall(GameTooltip.SetHyperlink, GameTooltip, e.link)
   if not shown then GameTooltip:SetText(nameOf(e) or "?") end
-  local search = e.search and "search the Auction House for its materials" or "search the Auction House"
+  local search = e.search and ("search the Auction House for " .. (e.what or "its materials")) or "search the Auction House"
   if sellsOnClick(e) then
     GameTooltip:AddLine("Click: put it up for sale in Auctionator", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Alt-click: " .. search, 0.7, 0.7, 0.7)
@@ -245,7 +246,7 @@ local function rowEnter(self)
     GameTooltip:AddLine("Click: " .. search, 0.7, 0.7, 0.7)
   end
   if e.specs or e.spec or not TOOLS[tab] then
-    GameTooltip:AddLine("Shift-click: add " .. (e.specs and "its missing materials" or "it") .. " to the shopping list \"" .. listOf() .. "\"", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Shift-click: add " .. (e.specs and (e.what or "its missing materials") or "it") .. " to the shopping list \"" .. listOf() .. "\"", 0.7, 0.7, 0.7)
   end
   GameTooltip:AddLine("Ctrl-click: open it in the Ledger", 0.7, 0.7, 0.7)
   GameTooltip:Show()
@@ -324,7 +325,7 @@ local function build()
   f.gob:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("On: adds the Plan, Sniper, Crafts, Disenchant and Vendor tabs and the price advice under the post hint.", 1, 1, 1, 1, true)
+    GameTooltip:SetText("On: adds the Plan, Sniper, Crafts, Disenchant, Vendor and Crates tabs and the price advice under the post hint.", 1, 1, 1, 1, true)
     GameTooltip:Show()
   end)
   f.gob:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -388,6 +389,22 @@ local function build()
     GameTooltip:Show()
   end)
   f.listBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  f.cancelBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+  f.cancelBtn:SetHeight(BTN_H)
+  f.cancelBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
+  f.cancelBtn:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
+  f.cancelBtn:SetText("Cancel undercut")
+  f.cancelBtn:SetScript("OnClick", function()
+    local ok, why = A.History.OpenCancelling()
+    if not ok then A.Print((tostring(why):gsub("^%l", string.upper))) end
+  end)
+  f.cancelBtn:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Opens Auctionator's Cancelling tab. Its scan checks live prices. Cancelling loses the deposit.", 1, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  f.cancelBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.scanBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
   f.scanBtn:SetSize(100, BTN_H)
   f.scanBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
@@ -441,10 +458,17 @@ local function render(f)
   f.list:SetShown(tab ~= "bags")
   f.bags.frame:SetShown(tab == "bags")
   local tool = TOOLS[tab]
-  f.toolBar:SetShown(tool ~= nil)
-  if f.listAbove ~= (tool ~= nil) then -- a tool tab's rows end above its buttons
-    f.listAbove = tool ~= nil
-    if tool then f.list:SetPoint("BOTTOMRIGHT", f.toolBar, "TOPRIGHT", 2, 2)
+  local cancel = false -- Undercut tab: a button to Auctionator's Cancelling tab while a row is undercut
+  if tab == "undercut" and A.History.CanCancelTab() then
+    for _, e in ipairs(f.events) do if e.undercut then cancel = true break end end
+  end
+  f.cancelBtn:SetShown(cancel)
+  f.scanBtn:SetShown(false)
+  f.listBtn:SetShown(tool ~= nil)
+  f.toolBar:SetShown(tool ~= nil or cancel)
+  if f.listAbove ~= (tool ~= nil or cancel) then -- a tool tab's rows end above its buttons
+    f.listAbove = tool ~= nil or cancel
+    if tool or cancel then f.list:SetPoint("BOTTOMRIGHT", f.toolBar, "TOPRIGHT", 2, 2)
     else f.list:SetPoint("BOTTOMRIGHT", f.inset, "BOTTOMRIGHT", -2, 2) end
   end
   if tab == "bags" then return f.bags:Render() end
@@ -593,7 +617,7 @@ end
 local function undercutEvents(db, now, char)
   local out = {}
   for i, r in ipairs(A.PanelHints.Undercuts(db, char or U.Char(), now, homePrice)) do
-    local e = { itemID = r.itemID, link = r.link, qty = r.qty }
+    local e = { itemID = r.itemID, link = r.link, qty = r.qty, undercut = r.status == "undercut" }
 
     e.agoText = r.left and ((r.left >= 3600 and (math.floor(r.left / 3600) .. "h") or (math.max(1, math.floor(r.left / 60)) .. "m")) .. " left") or "?"
     if r.soon then e.agoText = "|cffff8040" .. e.agoText .. "|r" end
@@ -733,6 +757,23 @@ TOOLS = {
         amountText = money(math.floor((r.profit or 0) + 0.5)), spec = under and A.VendorDeals.Spec(r) or nil }
     end,
     listSpecs = function(rows) return A.VendorDeals.Specs(rows) end,
+  },
+  crates = {
+    list = A.Favor.CRATE_LIST,
+    empty = "No Waylaid Crates known.",
+    rows = function() return A.Favor.Crates(A.DB.Get(), time()) end,
+    entry = function(r)
+      local F = A.Favor
+      local fill = r.best and ((r.best.itemID and itemName(r.best.itemID)) or r.best.name)
+      local favor = not r.favor and "Favor ?" or ((r.favorSource == "estimate" and "~" or "") .. r.favor .. " Favor")
+      return { itemID = r.crateID, itemName = itemName(r.crateID), agoText = GREY .. favor .. "|r",
+        kindText = fill and (GREEN .. "Fill|r" .. GREY .. " " .. r.best.qty .. " " .. fill .. ", " .. coins(r.fill) .. "|r")
+          or (GREY .. "No bundle priced|r"),
+        kindFits = fill and { GREEN .. "Fill|r" .. GREY .. " " .. r.best.qty .. " " .. fill .. "|r", GREEN .. "Fill|r" .. GREY .. " " .. coins(r.fill) .. "|r" } or nil,
+        amountText = r.perFavor and (YELLOW .. F.PerText(r.perFavor) .. "|r" .. GREY .. "/Favor|r") or (GREY .. "?|r"),
+        search = fill and { fill } or nil, specs = r.best and F.CrateSpecs({ r }, itemName, true) or nil, what = "its fill" }
+    end,
+    listSpecs = function(rows) return A.Favor.CrateSpecs(rows, itemName) end,
   },
 }
 
