@@ -545,9 +545,10 @@ local function tooltipText(tooltip, data)
 end
 
 -- A Waylaid Crate the crate table does not know: its bundles come from its own tooltip (Favor.ParseBundles, English).
+-- Runs with the Crates module on, whether or not the tooltip lines module is.
 local function learnCrate(tooltip, data, item)
-  if not (item.itemID and type(item.name) == "string" and item.name:find("^Waylaid Crate") and A.Modules.On("crates")) then return end
-  if A.CrateData.CRATES[item.itemID] then return end
+  if not (item.itemID and type(item.name) == "string" and item.name:find("^Waylaid Crate")) then return end
+  if A.Favor.IsCrate(A.DB.Get(), item.itemID) then return end -- in the table or learned already
   local b = A.Favor.ParseBundles(tooltipText(tooltip, data))
   if b then A.Favor.LearnBundles(A.DB.Get(), item.itemID, b) end
 end
@@ -555,11 +556,14 @@ end
 -- Adds the Last sold / bought rows and the Ledger block to a tooltip; the post call's body (tests call it).
 local function process(tooltip, data)
   if not A.DB.ready then return end
-  if not A.Modules.On("tooltip") then return end
-  local cfg = T.Config()
+  local tipOn, cratesOn = A.Modules.On("tooltip"), A.Modules.On("crates")
+  if not (tipOn or cratesOn) then return end
   if tooltip.IsForbidden and tooltip:IsForbidden() then return end
   local item = identify(tooltip, data)
   if not item then return end
+  if cratesOn then learnCrate(tooltip, data, item) end
+  if not tipOn then return end
+  local cfg = T.Config()
   local now = time()
   -- Auctionator's hook normally added the last sold / bought lines already; this covers the items it
   -- does not price (and a missing Auctionator).
@@ -568,7 +572,6 @@ local function process(tooltip, data)
   if not done[tooltip] then
     local dbKey = A.History and A.History.DBKeyForItem(item.link or item.itemID)
     item.flags = A.SellAdvisor.TooltipFlags(data)
-    learnCrate(tooltip, data, item)
     if cfg.lines.bagSlot ~= "off" then item.slots = A.BagSlots.Seen(A.DB.Get(), item.itemID, data) end
     local S, Mk = T.Gather(item, dbKey, cfg, now)
     if T.AddBlock(tooltip, S, Mk, cfg, shift, now) then
