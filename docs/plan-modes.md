@@ -16,10 +16,10 @@ The title-bar switch selects the workspace.
 | Original rollout surface | Ledger mode | Trading features |
 |---|---|---|
 | Ledger | Search, four totals, profit breakdown, recent activity | Plan: the four money tiles, budget controls, ranked actions, an inspector that shows recent activity until an action is selected, and totals |
-| Activity | AH feed, Other view, grouping, manual entries | The Activity tab (also `/ahl activity` or a row link) |
+| Activity | AH feed, Other view, grouping, manual entries | The Activity tab (also `/fal activity` or a row link) |
 | Market | Flat watchlist and item detail | Watch-group filters, sortable results and item detail |
 | Trading tools | Access through the workspace switch | Top-level destinations; a Crafts row opens the cost/profit detail |
-| Stats | Report sidebar with the selected report on the right | The Stats tab (also `/ahl stats` or a row link) |
+| Stats | Report sidebar with the selected report on the right | The Stats tab (also `/fal stats` or a row link) |
 | Settings (cog) | all 8 sections; General gets the Goblinomics checkbox | nothing (Goldmaking settings stay on their pages, as today) |
 | AH side panel | headline, simple post price hint, tabs Recent · Undercut, Goblinomics switch in the header | Bags tab; price-advice bands under the hint |
 | Item tooltips | unchanged; every line keeps its own Always / Shift / Off | nothing (no mode gate on tooltips) |
@@ -40,7 +40,7 @@ Module to home (every UI module; Ledger/ and Recorder/ modules are untouched exc
 | UI/SettingsPage.lua | Settings | General: Goblinomics checkbox; "Opens on" lists only pages the mode shows |
 | UI/Tooltip.lua, Common, Lists, Skin, Themes, Templates.xml | shared | Skin gets the flow toolbar (AHL-82/86) |
 
-No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are gone after their slices; `/ahl desk` and `/ahl sniper` keep working as user-facing aliases of `/ahl ledger` and `/ahl goldmaking`.
+No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are gone after their slices; `/fal desk` and `/fal sniper` keep working as user-facing aliases of `/fal ledger` and `/fal goldmaking`.
 
 ## 2. Mode state
 
@@ -55,7 +55,7 @@ No duplicates left: the old Sniper tab, the Desk key and the Stats sidebar are g
   - Market: shows the 2-pane or 3-pane layout (both built lazily, toggled by Show/Hide); selection, search text and watchlists persist.
   - AH panel: rebuilds tabs; on `bags` it falls back to `recent`; hides or shows the advice bands.
   - Settings page and Options launcher: checkbox state through the page's `reg` refresh.
-- Switches: window title bar, Settings > General, AH panel header and `/ahl pro on|off`. `/ahl goldmaking` while off prints how to turn it on; it does not switch the mode. The buy keybinding is inactive while the mode is off.
+- Switches: window title bar, Settings > General, AH panel header and `/fal pro on|off`. `/fal goldmaking` while off prints how to turn it on; it does not switch the mode. The buy keybinding is inactive while the mode is off.
 
 ## 3. Scope buckets (TSM / Forever Profiteer workflows)
 

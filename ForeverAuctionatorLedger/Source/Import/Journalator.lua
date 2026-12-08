@@ -411,7 +411,7 @@ function J.Apply(plan, done, source)
   end
   local i, total = 1, #queue
   if total > 0 then
-    -- /ahl restore safety undoes the import. Running again after a stopped import keeps the first copy,
+    -- /fal restore safety undoes the import. Running again after a stopped import keeps the first copy,
     -- which holds the records from before it; a new copy would hold the half-imported state.
     local previous = A.ImportLog.Last(db)
     if previous and previous.partial then previous.partial = nil else A.DB.Safety("before import") end
@@ -563,7 +563,7 @@ local function readStores(done, quiet)
   defer(step)
 end
 
--- Entry point for /ahl import journalator, the button and setup. done(stats) afterwards; done(nil) when it did not
+-- Entry point for /fal import journalator, the button and setup. done(stats) afterwards; done(nil) when it did not
 -- run or stopped (the reason is in chat).
 function J.Run(done)
   local function refuse(why)

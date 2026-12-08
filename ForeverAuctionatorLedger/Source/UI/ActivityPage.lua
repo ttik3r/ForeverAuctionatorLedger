@@ -104,7 +104,7 @@ function UI.CreateActivityPage(parent, ctx)
   addBtn:HookScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("Also /ahl add sale|purchase|other <item or text> <qty> <gold>", 1, 1, 1, 1, true)
+    GameTooltip:SetText("Also /fal add sale|purchase|other <item or text> <qty> <gold>", 1, 1, 1, 1, true)
     GameTooltip:Show()
   end)
   addBtn:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

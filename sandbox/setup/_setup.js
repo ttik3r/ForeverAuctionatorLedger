@@ -27,7 +27,7 @@ const charName = (id) => { const c = CHARS.find((x) => x[0] === id); return id =
 /* ----- text per step and scenario ----- */
 const TXT = {
 	who: () => (fresh() ? '<b>Setup</b> · first run' : `Setting up profile <b>${PROFILE}</b>`),
-	skip: () => (fresh() ? 'Skip setup: Ledger mode and the usual settings. /ahl setup opens it again.' : `Skip setup: profile ${PROFILE} keeps the usual settings.`),
+	skip: () => (fresh() ? 'Skip setup: Ledger mode and the usual settings. /fal setup opens it again.' : `Skip setup: profile ${PROFILE} keeps the usual settings.`),
 	mode: () => (fresh()
 		? ['Welcome to Forever Auctionator Ledger', 'How should the window work? Click one.']
 		: [`Setting up profile ${PROFILE}`, 'Records and prices are shared by every profile. Only the settings here are new. Click one.']),
@@ -133,7 +133,7 @@ function summaryRows(change = true) {
 }
 const openLabel = () => (({ ...USUAL, ...S.picks }).mode === 'gob' ? 'Open Goblinomics Home' : 'Open the Ledger');
 const openButton = () => `<button class="btn big" data-act="open">${openLabel()}</button>`;
-const laterLine = () => '<div class="later"><span>Every option is in Settings</span><span>·</span><span><code>/ahl setup</code> opens this again</span><span>·</span><span>Settings > Profiles has Run setup again</span></div>';
+const laterLine = () => '<div class="later"><span>Every option is in Settings</span><span>·</span><span><code>/fal setup</code> opens this again</span><span>·</span><span>Settings > Profiles has Run setup again</span></div>';
 
 /* ----- stops ----- */
 const stopsHTML = () => STOPS.map(([id, name], i) => `${i ? '<em></em>' : ''}<span data-s="${id}"><i></i>${name}</span>`).join('');

@@ -120,7 +120,7 @@ local NAV_GAP = 2 -- between the flat corner medallion's right edge and the firs
 
 -- First-run pointer at the logo: "<--- click me for Goblinomics mode" right of the medallion on a dark strip, its
 -- text nudging toward the medallion, until the player has used Goblinomics (A.Mode.Used: the medallion, the pointer
--- itself, /ahl pro on, the Options check box or the AH panel switch set settings.goblinHintSeen). The strip stays in
+-- itself, /fal pro on, the Options check box or the AH panel switch set settings.goblinHintSeen). The strip stays in
 -- the title bar: in the flat bar, with the title moved right of it; else in the band above the nav tabs, its bottom
 -- on their top, and fitTitle keeps the plaque right of it. Runs from dock and on a text size change.
 local HINT_TEXT = "<--- click me for Goblinomics mode"

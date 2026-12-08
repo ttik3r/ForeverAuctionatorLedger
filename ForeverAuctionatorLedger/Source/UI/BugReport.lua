@@ -1,4 +1,4 @@
--- The /ahl bug dialog: the report in a read-only, select-all box, drawn with the addon's Skin. Nothing is sent.
+-- The /fal bug dialog: the report in a read-only, select-all box, drawn with the addon's Skin. Nothing is sent.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin

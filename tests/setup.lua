@@ -65,7 +65,7 @@ return function(A, eq, fresh, NOW)
   said = {}
   Setup.Skip()
   eq(db.settings.setupDone, true, "Skip sets the profile up")
-  eq(said[1] ~= nil and said[1]:find("/ahl setup", 1, true) ~= nil, true, "Skip says how to open setup again")
+  eq(said[1] ~= nil and said[1]:find("/fal setup", 1, true) ~= nil, true, "Skip says how to open setup again")
 
   fresh()
   db = AHLEDGER_DB
