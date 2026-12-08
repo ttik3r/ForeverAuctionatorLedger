@@ -4,20 +4,29 @@
 #   scripts/fetch-saves.sh          fetch a snapshot (read-only on the PC), then link it into the playground
 #                                    when playground/data/real does not exist yet
 #   scripts/fetch-saves.sh --link   only (re)point playground/data/real at <dest>/latest, no fetch
-# The saves are personal data (character names, realm, gold, account id): they stay outside the repo in
+# The saves are personal data (character names, realm, gold, account id): they stay out of git in
 # <dest>/<date>/ (mode 600), with <dest>/latest pointing at the newest one, and playground/data/real is git-ignored.
-# Environment:
-#   FAL_PC_HOST       ssh host of the PC (default test-pc; its ssh shell is PowerShell, like scripts/deploy-pc.sh)
-#   FAL_PC_WOW        the game folder on the PC, forward slashes (default C:/Games/World of Warcraft/_forever_)
+# Settings come from the environment, else from .fal_local/pc.env (shell syntax, git-ignored) in the main checkout,
+# which its worktrees share; scripts/deploy-pc.sh reads the same file:
+#   FAL_PC_HOST       ssh host of the PC (required; its ssh shell must be PowerShell)
+#   FAL_PC_WOW        the game folder on the PC, forward slashes (required), e.g.
+#                     C:/Program Files/World of Warcraft/_classic_era_
 #   FAL_PC_ACCOUNT    the account folder under WTF/Account (default: the one account folder that has this add-on's
 #                     save; set it when there are several)
-#   FAL_SAVES_DEST    where snapshots go (default ~/fal-saves)
+#   FAL_SAVES_DEST    where snapshots go (default .fal_local/saves in the main checkout)
 #   FAL_FETCH_ANYWAY  1 = fetch while the game is running (the files are then only as new as the last logout/reload)
 set -euo pipefail
-host=${FAL_PC_HOST:-test-pc}
-wow=${FAL_PC_WOW:-C:/Games/World of Warcraft/_forever_}
-dest=${FAL_SAVES_DEST:-$HOME/fal-saves}
 root=$(cd "$(dirname "$0")/.." && pwd)
+common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
+local_dir="$(dirname "$common")/.fal_local"
+cfg="$local_dir/pc.env"
+# the environment wins over the file
+env_host=${FAL_PC_HOST:-} env_wow=${FAL_PC_WOW:-} env_account=${FAL_PC_ACCOUNT:-} env_dest=${FAL_SAVES_DEST:-}
+if [[ -f $cfg ]]; then . "$cfg"; fi
+host=${env_host:-${FAL_PC_HOST:-}}
+wow=${env_wow:-${FAL_PC_WOW:-}}
+FAL_PC_ACCOUNT=${env_account:-${FAL_PC_ACCOUNT:-}}
+dest=${env_dest:-${FAL_SAVES_DEST:-$local_dir/saves}}
 link="$root/playground/data/real"
 # what the playground and scripts/real_smoke.lua read, then the probe's save (kept for AHLedgerProbe work)
 required=(ForeverAuctionatorLedger.lua Auctionator.lua)
@@ -34,6 +43,7 @@ link_latest() {
 
 if [[ ${1:-} == --link ]]; then link_latest; exit 0; fi
 [[ $# -eq 0 ]] || { echo "usage: scripts/fetch-saves.sh [--link]" >&2; exit 2; }
+[[ -n $host && -n $wow ]] || { echo "set FAL_PC_HOST and FAL_PC_WOW (environment or $cfg)" >&2; exit 2; }
 
 lua=${LUA:-$(command -v lua5.1 || command -v lua || true)}
 mkdir -p "$dest"
