@@ -1,4 +1,4 @@
--- /ahl bug: the pure report builder (Core/BugReport.lua) and the error ring fed by the dispatch pcall (Core/Init.lua).
+-- /fal bug: the pure report builder (Core/BugReport.lua) and the error ring fed by the dispatch pcall (Core/Init.lua).
 return function(A, eq, fresh, NOW)
   local BR = A.BugReport
   local env = { version = "1.2.3", build = "11.0.2 (55555)", locale = "enUS" }
