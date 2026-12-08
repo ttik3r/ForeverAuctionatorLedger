@@ -1,6 +1,6 @@
 -- Kept items (AHL-211): items you hold on purpose. The sell advice never tells you to sell them: the bag lists
 -- (Ledger/SellAdvisor.lua) show them in a Keep group of their own, outside the totals, and the item tooltip's verdict
--- says KEEP. Mark one with a right-click in a Bags list or /ahl kept <item>. Account-wide, by item ID, outside
+-- says KEEP. Mark one with a right-click in a Bags list or /fal kept <item>. Account-wide, by item ID, outside
 -- settings like tags (shared by every profile; neither reset touches it). Pure apart from Slash.
 --   AHLEDGER_DB.kept = { [itemID] = t }  -- t = when it was marked
 local A = AHLedger
@@ -62,21 +62,21 @@ function K.Clear(db)
   return n
 end
 
--- /ahl kept: list the kept items; /ahl kept <item link, id or name>: mark or unmark it; /ahl kept clear: drop all.
+-- /fal kept: list the kept items; /fal kept <item link, id or name>: mark or unmark it; /fal kept clear: drop all.
 function K.Slash(arg)
   local db = A.DB.Get()
   arg = (A.Util.ReadableString(arg, "slash") or ""):match("^%s*(.-)%s*$")
   local function name(id) return A.Market.NameOf(id) or ("item " .. id) end
   if arg == "" then
     local ids = K.List(db)
-    if #ids == 0 then return A.Print("nothing kept. /ahl kept <item>, or right-click an item in a Bags list") end
+    if #ids == 0 then return A.Print("nothing kept. /fal kept <item>, or right-click an item in a Bags list") end
     local names = {}
     for i, id in ipairs(ids) do names[i] = name(id) end
     return A.Print(string.format("kept (%d): %s", #ids, table.concat(names, ", ")))
   end
   if arg:lower() == "clear" then return A.Print(string.format("%d kept items released", K.Clear(db))) end
   local id = A.CraftStock.ResolveItem(db, arg)
-  if not id then return A.Print("/ahl kept [<item link, id or name> | clear]") end
+  if not id then return A.Print("/fal kept [<item link, id or name> | clear]") end
   if K.Toggle(db, id) then
     A.Print("keeping " .. name(id) .. ": the sell advice won't suggest selling it")
   else

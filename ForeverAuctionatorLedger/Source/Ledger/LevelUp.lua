@@ -405,7 +405,7 @@ function LU.SummaryText(r)
   return out
 end
 
--- /ahl levelup [<target>] [list]: the plan in chat; "list" also pushes the shopping list.
+-- /fal levelup [<target>] [list]: the plan in chat; "list" also pushes the shopping list.
 function LU.Slash(arg)
   arg = A.Util.ReadableString(arg, "slash") or ""
   local db = A.DB.Get()
@@ -423,6 +423,6 @@ function LU.Slash(arg)
       A.Print("shopping list not updated: " .. tostring(perr))
     end
   elseif #res.buy > 0 then
-    A.Print("/ahl levelup " .. res.to .. " list puts the reagents on \"" .. LU.LIST_NAME .. "\"")
+    A.Print("/fal levelup " .. res.to .. " list puts the reagents on \"" .. LU.LIST_NAME .. "\"")
   end
 end

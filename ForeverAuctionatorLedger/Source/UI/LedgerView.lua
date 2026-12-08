@@ -16,7 +16,7 @@ local Q = A.Query
 local ADDON_TITLE = "Forever Auctionator Ledger"
 
 -- pro: only in Goblinomics mode (A.Mode). name: what settings.defaultTab and the slash commands call the page.
--- PAGE_ALIAS: other names that open a page (/ahl desk and /ahl sniper are the old names of the Ledger and
+-- PAGE_ALIAS: other names that open a page (/fal desk and /fal sniper are the old names of the Ledger and
 -- Goldmaking pages).
 local PAGES = {
   { key = "ledger", name = "ledger", label = "Ledger", make = "CreateLedgerPage" },
@@ -161,7 +161,7 @@ function UI.CreateLedgerView(parent, opts)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Goblinomics")
-    GameTooltip:AddLine("Goblinomics adds trading tools to the window and adds tool tabs and price advice to the Auction House panel. Switching modes keeps your page; turning Goblinomics off on a trading tool takes you to Ledger. Your records are the same in both modes. Click to switch, or use /ahl pro on|off.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Goblinomics adds trading tools to the window and adds tool tabs and price advice to the Auction House panel. Switching modes keeps your page; turning Goblinomics off on a trading tool takes you to Ledger. Your records are the same in both modes. Click to switch, or use /fal pro on|off.", 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   gob:SetScript("OnLeave", function(self)
