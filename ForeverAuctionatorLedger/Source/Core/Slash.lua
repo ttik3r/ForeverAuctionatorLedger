@@ -55,6 +55,18 @@ local function stats()
     ", deposits lost " .. m(lost) .. ", purchases spent " .. m(spent))
 end
 
+local function usage()
+  A.Print("/fal (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | help (questions and answers) | new (what changed) | minimap | restore [previous|safety] | reset confirm")
+end
+
+-- /fal new without a window: the newest release's notes in chat.
+local function printNews()
+  local r = A.WhatsNew and A.WhatsNew[1]
+  if not r then return A.Print("no release notes yet") end
+  A.Print("What's new in " .. tostring(r.version) .. ":")
+  for _, item in ipairs(r.items or {}) do A.Print("- " .. item) end
+end
+
 local function handler(msg)
   local cmd, arg = (msg or ""):match("^(%S*)%s*(.-)%s*$")
   if not A.DB.ready then return A.Print("not loaded yet") end
@@ -284,7 +296,12 @@ local function handler(msg)
     end
   elseif cmd == "setup" then
     if A.UI and A.UI.OpenSetup then A.UI.OpenSetup() else A.Print("window not available") end
-  else A.Print("/fal (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | minimap | restore [previous|safety] | reset confirm") end
+  elseif cmd == "help" then
+    if not (A.UI and A.UI.OpenHelp and A.UI.OpenHelp()) then usage() end
+  elseif cmd == "new" then
+    A.Help.MarkSeen()
+    if not (A.UI and A.UI.OpenHelp and A.UI.OpenHelp(A.Help.NEW)) then printNews() end
+  else usage() end
 end
 
 A.SlashHandler = handler
