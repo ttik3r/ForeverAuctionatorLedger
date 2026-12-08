@@ -856,6 +856,35 @@ local function buildSections(add, page)
       function(v) T.Config().hideSellPrice = v end)
   end)
 
+  -- Profession window -------------------------------------------------------------
+  add("professions", function(b)
+    b:needs("crafts", function(o)
+      local PH = UI.ProfHelper
+      local function changed() PH.RetagAll(); PH.Refresh() end
+      local function helperOn() return st().profHelper ~= false end
+      o:note("Ledger help in the game's own profession window. It only shows numbers: it never crafts, buys or posts.")
+      o:key("profHelper"):check("Show Ledger in the profession window", helperOn,
+        function(v) st().profHelper = v; changed() end)
+      o:key("profRows"):check("Profit on each recipe in the list", function() return st().profRows ~= false end,
+        function(v) st().profRows = v; changed() end, helperOn, 18)
+      o:key("profPanel"):check("Side panel: materials, profit and best recipes", function() return st().profPanel ~= false end,
+        function(v) st().profPanel = v; changed() end, helperOn, 18)
+      o:head("Ledger line")
+      o:note("The line at the bottom of the selected recipe, next to Track Recipe.")
+      for i, d in ipairs(PH.LINES) do
+        local key = d[1]
+        if i == 1 then o:key("profLines") end
+        o:check(d[2], function() return PH.Lines(st())[key] end,
+          function(v)
+            local s = st()
+            s.profLines = type(s.profLines) == "table" and s.profLines or {}
+            s.profLines[key] = v
+            PH.Refresh()
+          end, helperOn, 18)
+      end
+    end)
+  end)
+
   -- Chat & alerts ---------------------------------------------------------------
   add("chat", function(b)
     local ME = A.MailExpiry
@@ -1308,7 +1337,7 @@ local function buildSections(add, page)
       function() return A.History and A.History.Available() end) }
     b:gap(10)
     local MC = A.Mastercraft
-    page.addons.mastercraft = { addon("Mastercraft", MC.NAME, "Optional. Known recipes and material costs for Crafts.", MC.Installed) }
+    page.addons.mastercraft = { addon("Mastercraft", MC.NAME, "Optional. Known recipes and material costs for Crafts and the profession window.", MC.Installed) }
     -- The switch shows what is true: without Mastercraft it is off and cannot be turned on.
     page.mastercraftCheck = b:key("useMastercraft"):check("Use Mastercraft data",
       function() return MC.Installed() and MC.Enabled() end,
