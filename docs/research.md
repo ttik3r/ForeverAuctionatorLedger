@@ -43,6 +43,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - Buyer invoice (purchase mail) and purchase events.
 - Neutral AH cut.
 - `Auctionator.API.v1.IsAuctionDataExactByItemID` / `...ByItemLink` (AHL-72): listed in Auctionator's API source but not probed on Forever. Check both exist, return a boolean, and that a suffix item with no data of its own answers false for the link. Missing or non-boolean answers are treated as unknown (no flag).
+- `AuctionatorTabs_Cancelling` with a `Click` method (AHL-215): the Ledger's Cancel undercut button (Undercut tab) calls `AuctionatorTabs_Cancelling:Click()` (guarded, pcall). Confirm on Forever that the global exists and that clicking it opens Auctionator's Cancelling tab. Missing: the button stays hidden.
 - AH durations likely 2/8/24h, deposit tiers 1/4/12 × (5% faction, 25% neutral of vendor price); see [research-next.md](research-next.md). Confirm in game. Minimum deposit cut to 1 copper on 2026-11-17.
 - Deal chime (Ledger/Chime.lua, AHL-218): `SOUNDKIT.LOOT_WINDOW_COIN_SOUND` (891) exists and `PlaySound(891, "Master")` is audible on Forever; fallback numeric id 891 when the name is missing. Alternatives if the coin sound is too long: `SOUNDKIT.IG_BACKPACK_COIN_SELECT` (120), `SOUNDKIT.AUCTION_WINDOW_OPEN` (5274). `Auctionator.EventBus` ScanComplete fires after a full and an incremental scan (already used by Recorder/Prices).
 - Sniper (Ledger/Sniper.lua):
@@ -51,6 +52,13 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - Commodity vs item split for the items on the snipe list: does `SendSearchQuery(MakeItemKey(id))` answer a commodity with `COMMODITY_SEARCH_RESULTS_UPDATED(itemID)` and an item with `ITEM_SEARCH_RESULTS_UPDATED(itemKey)`; do the result rows carry `unitPrice`, `quantity`, `auctionID`, `buyoutAmount`, `containsOwnerItem`.
   - Does an empty search still fire a results event (otherwise the click after the 8 s timeout moves on).
   - Purchase flow: `StartCommoditiesPurchase` -> `COMMODITY_PRICE_UPDATED(unitPrice, totalPrice)` -> `ConfirmCommoditiesPurchase` -> `COMMODITY_PURCHASE_SUCCEEDED` / `COMMODITY_PURCHASE_FAILED` / `COMMODITY_PRICE_UNAVAILABLE`; item buyout via `PlaceBid(auctionID, buyout)` and the event that follows (`BID_PLACED`?).
+
+## Bag slots (AHL-217): to confirm in game
+`Ledger/BagSlots.lua` reads a bag's size; every call is guarded and a miss only means no slot count:
+- `CONTAINER_SLOTS` exists and the item tooltip has a line like "16 Slot Bag" (the fallback matches "<n> Slot"). Check a general bag and a herb or mining bag.
+- `C_TooltipInfo.GetItemByID(itemID)` exists, answers a table with `lines[i].leftText` for an item never hovered (bag in the AH list, not in bags), and that text is readable (not secret).
+- `C_Container.GetContainerNumSlots(bag)` and `C_Container.ContainerIDToInventoryID(bag)` for bags 1 to 4 (5 when `NUM_TOTAL_EQUIPPED_BAG_SLOTS` says so), and `GetInventoryItemID("player", inventorySlot)` for the item id of a worn bag.
+- `C_Item.GetItemInfoInstant` answers classID 1 for bags, with subclass 0 general, 1 soul, 2 herb, 3 enchanting, 4 engineering ... as on retail.
 
 ## Competitors on Forever
 | Addon | Overlap |
