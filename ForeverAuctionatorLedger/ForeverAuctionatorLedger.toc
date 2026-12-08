@@ -19,6 +19,8 @@ Source/Core/Modules.lua
 Source/Core/Profiles.lua
 Source/Core/Setup.lua
 Source/Core/BugReport.lua
+Source/Core/WhatsNew.lua
+Source/Core/Help.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua
 Source/Ledger/Other.lua
@@ -126,5 +128,6 @@ Source/UI/Tooltip.lua
 Source/UI/MailToast.lua
 Source/UI/SettingsPage.lua
 Source/UI/SetupPage.lua
+Source/UI/HelpPage.lua
 Source/UI/Options.lua
 Source/Core/Slash.lua

@@ -50,6 +50,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - Commodity vs item split for the items on the snipe list: does `SendSearchQuery(MakeItemKey(id))` answer a commodity with `COMMODITY_SEARCH_RESULTS_UPDATED(itemID)` and an item with `ITEM_SEARCH_RESULTS_UPDATED(itemKey)`; do the result rows carry `unitPrice`, `quantity`, `auctionID`, `buyoutAmount`, `containsOwnerItem`.
   - Does an empty search still fire a results event (otherwise the click after the 8 s timeout moves on).
   - Purchase flow: `StartCommoditiesPurchase` -> `COMMODITY_PRICE_UPDATED(unitPrice, totalPrice)` -> `ConfirmCommoditiesPurchase` -> `COMMODITY_PURCHASE_SUCCEEDED` / `COMMODITY_PURCHASE_FAILED` / `COMMODITY_PRICE_UNAVAILABLE`; item buyout via `PlaceBid(auctionID, buyout)` and the event that follows (`BID_PLACED`?).
+- `C_AddOns.GetAddOnMetadata` / `GetAddOnMetadata(name, "Version")` (AHL-221, `A.Version`): which one exists on Forever and that it returns the .toc Version. Both are tried under pcall; with neither, What's new stays silent and the bug report says the version is unknown.
 
 ## Competitors on Forever
 | Addon | Overlap |
