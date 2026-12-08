@@ -50,7 +50,7 @@ function Mode.Used()
   return s == nil or s.goblinomics == true or s.goblinHintSeen == true or s.goldTab ~= nil or s.settingsGoblinTab ~= nil
 end
 
--- Printed by /ahl goldmaking and /ahl sniper while Goblinomics is off. Never turns it on.
+-- Printed by /fal goldmaking and /fal sniper while Goblinomics is off. Never turns it on.
 function Mode.OffHint()
   return "Goblinomics only: click the goblin to turn it on."
 end

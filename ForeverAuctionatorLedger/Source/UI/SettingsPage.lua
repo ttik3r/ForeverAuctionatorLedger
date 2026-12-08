@@ -1,5 +1,5 @@
 -- The Settings page: a full page in the ledger view (opened by the cog button, shift-click on the minimap
--- button, /ahl options, or a link from another page: UI.OpenSettings). Master-detail like Stats: ten sections on
+-- button, /fal options, or a link from another page: UI.OpenSettings). Master-detail like Stats: ten sections on
 -- the left (role "side"; Goblinomics only in Goblinomics mode), the selected section's controls on the right (role
 -- "main"). Every control writes straight to AHLEDGER_DB.settings and applies live; the selected section is
 -- settings.settingsSection. The Blizzard Options page (UI/Options.lua) is only a small launcher.
@@ -665,7 +665,7 @@ local function buildSections(add, page)
   add("general", function(b)
     b:key("goblinomics"):check("Goblinomics mode", function() return A.Mode.Pro() end, function(v) setMode(page, v) end)
     b:note("On: the Plan page, the trading tools, price advice and the Bags tab in the Auction House panel. Off: the "
-      .. "ledger on its own. Your records are the same either way. Also /ahl pro on | off.", nil, 22)
+      .. "ledger on its own. Your records are the same either way. Also /fal pro on | off.", nil, 22)
     b:head("Window")
     local opens = b:block(function(o)
       local function pages()
@@ -901,7 +901,7 @@ local function buildSections(add, page)
       function() return A.MailSummary.Enabled(st()) end, function(v) st().mailSummary = v and true or false end)
     b:key("mailToastPos"):action("Reset the summary's position", function() UI.MailToast.ResetPosition() end, { w = 200 })
     b:head("Price checks")
-    b:key("priceCheck"):check("Answer !pc price checks in chat (/ahl pc on | off)",
+    b:key("priceCheck"):check("Answer !pc price checks in chat (/fal pc on | off)",
       function() return PC.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
     b:own("priceCheckChannels")
     for _, ch in ipairs({ { "whisper", "Whispers" }, { "party", "Party" }, { "raid", "Raid" }, { "guild", "Guild" } }) do
@@ -909,7 +909,7 @@ local function buildSections(add, page)
         function(v) PC.SetChannel(st(), ch[1], v) end, function() return PC.Enabled(st()) end, 22)
     end
     b:head("Debug")
-    b:key("debug"):check("Debug messages in chat (off keeps chat quiet; /ahl log lists the debug log either way)",
+    b:key("debug"):check("Debug messages in chat (off keeps chat quiet; /fal log lists the debug log either way)",
       function() return st().debug == true end, function(v) st().debug = v and true or false end)
   end)
 
@@ -1126,7 +1126,7 @@ local function buildSections(add, page)
     b:head("Export")
     b:action("Export string...", function()
       UI.ShowExport(A.Export.Build(A.DB.Get(), time()), "Export string (Ctrl+C to copy)")
-    end, { note = function() return "Records and settings as one copyable text (also /ahl export)." end })
+    end, { note = function() return "Records and settings as one copyable text (also /fal export)." end })
     local function csvTarget()
       local view = UI.ActiveView()
       if view then return view:ExportPage() end
@@ -1142,7 +1142,7 @@ local function buildSections(add, page)
 
     b:head("Import")
     b:action("Import string...", function() UI.ShowDataImport() end,
-      { note = function() return "Merges or replaces, after a safety copy (also /ahl import string)." end })
+      { note = function() return "Merges or replaces, after a safety copy (also /fal import string)." end })
     local ap = b:action("Import Auctionator history", function() A.AuctionatorPosts.Run() end, {
       enabled = function() return A.AuctionatorPosts.Available() and not A.AuctionatorPosts.running end,
       note = function() return "Past postings Auctionator remembers. They have no known outcome: they feed price history and post hints." end })
@@ -1203,7 +1203,7 @@ local function buildSections(add, page)
     page.restoreButtons.prev = b:action("Restore previous session...", restore("prev", "previous-session copy"), {
       enabled = function() return copies.prev ~= nil end,
       note = function() return copies.prev and ("Previous session: " .. copyDetails(copies.prev)) or "No previous session copy yet." end })
-    b:note("A safety copy is taken before a restore, an import that replaces records, /ahl reset and erasing records. The settings resets keep their own copy (see Danger below).")
+    b:note("A safety copy is taken before a restore, an import that replaces records, /fal reset and erasing records. The settings resets keep their own copy (see Danger below).")
 
     b:head("Archive")
     local arch = {}

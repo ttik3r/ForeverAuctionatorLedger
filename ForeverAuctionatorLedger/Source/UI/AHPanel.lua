@@ -1,7 +1,7 @@
 -- Side panel docked to the right edge of the Auction House window: today's net, open postings and
 -- the latest activity. Its own frame on UIParent, anchored to the AH frame (the AH frame is only
 -- read and hooked, never written to). Built from Blizzard's ButtonFrameTemplate like the AH window (flat skin panel when the template is missing).
--- Closed with its X: a Ledger tab at the right end of the AH window's tab row (or /ahl panel),
+-- Closed with its X: a Ledger tab at the right end of the AH window's tab row (or /fal panel),
 -- brings it back; switched off with the Auction House panel module (Settings > Modules).
 -- Two extras: a post price hint under the headline while an item is selected on
 -- the Auctionator Selling tab or in the AH sell frame, and an Undercut tab (read-only list of your
@@ -315,7 +315,7 @@ local function build()
   sec.desc:SetWordWrap(false)
   f.section = sec
 
-  -- Goblinomics switch in the header, left of the title; the nav, Settings and /ahl pro show the same state.
+  -- Goblinomics switch in the header, left of the title; the nav, Settings and /fal pro show the same state.
   -- (Blizzard small font, like the rest of the panel: the header has no room for a larger text size.)
   f.gob = S.Check(f, "Goblinomics", function(self) A.Mode.Set(not self:GetChecked()) end, "GameFontHighlightSmall")
   f.gob:SetHeight(18)
@@ -388,6 +388,22 @@ local function build()
     GameTooltip:Show()
   end)
   f.listBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  f.cancelBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+  f.cancelBtn:SetHeight(BTN_H)
+  f.cancelBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
+  f.cancelBtn:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
+  f.cancelBtn:SetText("Cancel undercut")
+  f.cancelBtn:SetScript("OnClick", function()
+    local ok, why = A.History.OpenCancelling()
+    if not ok then A.Print((tostring(why):gsub("^%l", string.upper))) end
+  end)
+  f.cancelBtn:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Opens Auctionator's Cancelling tab. Its scan checks live prices. Cancelling loses the deposit.", 1, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  f.cancelBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   f.scanBtn = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
   f.scanBtn:SetSize(100, BTN_H)
   f.scanBtn:SetPoint("LEFT", bar, "LEFT", 0, 0)
@@ -441,10 +457,17 @@ local function render(f)
   f.list:SetShown(tab ~= "bags")
   f.bags.frame:SetShown(tab == "bags")
   local tool = TOOLS[tab]
-  f.toolBar:SetShown(tool ~= nil)
-  if f.listAbove ~= (tool ~= nil) then -- a tool tab's rows end above its buttons
-    f.listAbove = tool ~= nil
-    if tool then f.list:SetPoint("BOTTOMRIGHT", f.toolBar, "TOPRIGHT", 2, 2)
+  local cancel = false -- Undercut tab: a button to Auctionator's Cancelling tab while a row is undercut
+  if tab == "undercut" and A.History.CanCancelTab() then
+    for _, e in ipairs(f.events) do if e.undercut then cancel = true break end end
+  end
+  f.cancelBtn:SetShown(cancel)
+  f.scanBtn:SetShown(false)
+  f.listBtn:SetShown(tool ~= nil)
+  f.toolBar:SetShown(tool ~= nil or cancel)
+  if f.listAbove ~= (tool ~= nil or cancel) then -- a tool tab's rows end above its buttons
+    f.listAbove = tool ~= nil or cancel
+    if tool or cancel then f.list:SetPoint("BOTTOMRIGHT", f.toolBar, "TOPRIGHT", 2, 2)
     else f.list:SetPoint("BOTTOMRIGHT", f.inset, "BOTTOMRIGHT", -2, 2) end
   end
   if tab == "bags" then return f.bags:Render() end
@@ -593,7 +616,7 @@ end
 local function undercutEvents(db, now, char)
   local out = {}
   for i, r in ipairs(A.PanelHints.Undercuts(db, char or U.Char(), now, homePrice)) do
-    local e = { itemID = r.itemID, link = r.link, qty = r.qty }
+    local e = { itemID = r.itemID, link = r.link, qty = r.qty, undercut = r.status == "undercut" }
 
     e.agoText = r.left and ((r.left >= 3600 and (math.floor(r.left / 3600) .. "h") or (math.max(1, math.floor(r.left / 60)) .. "m")) .. " left") or "?"
     if r.soon then e.agoText = "|cffff8040" .. e.agoText .. "|r" end
@@ -865,7 +888,7 @@ function UI.UpdateAHPanel()
   UI.RefreshAHPanel()
 end
 
--- Back after its X (the edge button, /ahl panel). false while the AH window is closed.
+-- Back after its X (the edge button, /fal panel). false while the AH window is closed.
 function UI.ShowAHPanel()
   local ah = ahFrame()
   if not (ah and ah:IsShown()) then return false end

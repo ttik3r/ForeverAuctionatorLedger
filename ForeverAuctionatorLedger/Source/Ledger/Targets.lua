@@ -397,7 +397,7 @@ function T.WatchSet(db, settings, id, now)
   return added
 end
 
--- ## /ahl keep [<item> <n|clear>] -------------------------------------------------------------------------------
+-- ## /fal keep [<item> <n|clear>] -------------------------------------------------------------------------------
 
 local function describe(r)
   local bits = { string.format("%s: keep %d, have %d, short %d, %s", r.name, r.keep, r.have, r.short, r.source) }
@@ -415,12 +415,12 @@ function T.SlashKeep(arg)
   local CS = A.CraftStock
   if (arg or "") == "" then
     local rows = T.Compute(db, time()).rows
-    if #rows == 0 then return A.Print("no targets. /ahl keep <item> <n|clear>") end
+    if #rows == 0 then return A.Print("no targets. /fal keep <item> <n|clear>") end
     for _, r in ipairs(rows) do A.Print(describe(r)) end
     return
   end
   local id, n = CS.ParseCommand(db, arg)
-  if not id then return A.Print("/ahl keep <item link, id or name> <units | clear>") end
+  if not id then return A.Print("/fal keep <item link, id or name> <units | clear>") end
   if n then
     T.SetKeep(db, id, n, { recipe = (CS.Recipe(db, id, (T.Items(db)[id] or {}).recipe)) })
     local r = T.Row(db, id, time())
