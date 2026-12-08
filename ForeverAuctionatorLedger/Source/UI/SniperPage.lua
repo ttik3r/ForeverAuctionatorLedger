@@ -92,7 +92,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.helpButton = help
 
   -- Crafts only: the minimum profit per craft (Crafting.MinProfit). Recipes under it leave the list, its shopping
-  -- list, the Plan page.
+  -- list, the Plan page. The label shows the minimum the list uses (Crafting.Floor): the minimum deal profit when higher.
   local minProfit = S.FitWidth(S.Button(bar, "", 90, BTN_H - 4, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, v in ipairs(A.Crafting.MIN_PROFITS) do
@@ -958,7 +958,8 @@ function UI.CreateSniperPage(parent, ctx)
     elseif kind == "closed" then
       say(scanMsg, "The Auction House closed: scan stopped.", "orange")
     elseif kind == "done" then
-      say(scanMsg, string.format("Scan finished: %d %s.", #Sn.Hits(), #Sn.Hits() == 1 and "listing" or "listings"), "muted")
+      local n = #(Sn.Shown(Sn.Hits()))
+      say(scanMsg, string.format("Scan finished: %d %s.", n, n == 1 and "listing" or "listings"), "muted")
     elseif (kind == "progress" or kind == "hits" or kind == "throttle") and scanMsg.stale then
       say(scanMsg, nil) -- the AH answered: "still waiting" or "busy" is past
     end
@@ -1143,8 +1144,8 @@ function UI.CreateSniperPage(parent, ctx)
     end
     if crafts then
       self.rows, self.craftTotal = self:CraftRows()
-      local min = A.Crafting.MinProfit(UI.Settings())
-      minProfit:SetLabel("Min profit: " .. (min > 0 and U.CoinsShort(min) or "any"))
+      local min, deal = A.Crafting.Floor(UI.Settings())
+      minProfit:SetLabel("Min profit: " .. (min > 0 and U.CoinsShort(min) or "any") .. (deal and " (all deals)" or ""))
       minProfit:SetSelected(min > 0)
       clist:SetRows(self.rows)
       local open

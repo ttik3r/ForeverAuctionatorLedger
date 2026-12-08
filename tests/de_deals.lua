@@ -314,6 +314,13 @@ return function(A, eq, fresh, NOW)
   eq(evaluated, 1, "an arriving item re-evaluates only the key that was loading, not every key")
   eq(#rows3 == 1 and rows3[1].name == "Late Gear", true, "the item arrived: its row shows"); eq(st3.loading, 0, "nothing loading")
   eq(asked, 2, "asked once more after it arrived")
+  -- the memo key carries the minimum deal profit: changing the setting alone recomputes, at the bound the row stays
+  local st = A.DB.Get().settings
+  st.dealMinProfit = rows3[1].profit + 1
+  eq(#DD.Compute({}), 0, "page Compute: a min deal profit 1c over the row's profit hides it without a data change")
+  st.dealMinProfit = rows3[1].profit
+  eq(#DD.Compute({}), 1, "page Compute: a min deal profit equal to the row's profit keeps it")
+  st.dealMinProfit = nil
   H.Keys, C_Item, GetItemInfo, GetItemInfoInstant = savedKeys, savedC, savedGII, savedGIII
   H.Current, H.PriceByKey, H.AuctionAge = savedCur, savedKey, savedAge
   DD.ResetCache()

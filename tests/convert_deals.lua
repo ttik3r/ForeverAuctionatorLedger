@@ -105,6 +105,27 @@ return function(A, eq, fresh, NOW)
   rows = VD.CraftCompute({ db = db, now = NOW, recipes = crafts, buyOf = buyOf, infoOf = infoOf })
   eq(#rows, 1, "at the break-even price the bolt is no deal (profit 0)")
   buy[10] = 100
+  -- the minimum deal profit per craft: a craft at it stays, 1c short of it goes
+  db.settings.dealMinProfit = 100
+  rows = VD.CraftCompute({ db = db, now = NOW, recipes = crafts, buyOf = buyOf, infoOf = infoOf })
+  eq(#rows, 2, "min deal profit 100: the bolt (profit 100) stays")
+  db.settings.dealMinProfit = 101
+  rows = VD.CraftCompute({ db = db, now = NOW, recipes = crafts, buyOf = buyOf, infoOf = infoOf })
+  eq(#rows == 1 and rows[1].recipeID == 3, true, "min deal profit 101: only the pair stays")
+  -- the page's CraftCompute memo key carries it: changing the setting alone recomputes
+  db.settings.dealMinProfit = nil
+  VD.ResetCache()
+  local savedAll, savedChains, savedInfo = A.Crafting.AllRecipes, A.Crafting.Chains, VD.ItemInfo
+  A.Crafting.AllRecipes = function() return crafts end
+  A.Crafting.Chains = function() return buyOf end
+  VD.ItemInfo = function(id) return infoOf(id) end
+  eq(#VD.CraftCompute({}), 2, "page CraftCompute: both crafts with the minimum off")
+  db.settings.dealMinProfit = 101
+  eq(#VD.CraftCompute({}), 1, "page CraftCompute: min deal profit 101 drops the bolt without a data change")
+  db.settings.dealMinProfit = nil
+  eq(#VD.CraftCompute({}), 2, "page CraftCompute: minimum off again, the bolt is back")
+  A.Crafting.AllRecipes, A.Crafting.Chains, VD.ItemInfo = savedAll, savedChains, savedInfo
+  VD.ResetCache()
 
   -- alts' and Mastercraft's recipes come through Crafting.AllRecipes
   db.recipes = { [20] = rec(100, 1, { { 10, 4 } }, "Alt bolt") }

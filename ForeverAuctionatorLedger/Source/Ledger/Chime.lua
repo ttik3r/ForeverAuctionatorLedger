@@ -1,6 +1,6 @@
 -- Deal chime (AHL-218): one short sound when a new deal shows up while the Auction House is open. Two sources:
--- new Sniper hits that pass Trust filtering (Sniper.OnUpdate "hits": low-trust hits stay silent unless Show risky is
--- on), and new Sniper picks after a finished SniperPicks walk that an Auctionator scan caused (SniperPicks.Subscribe;
+-- new Sniper hits the buy list may show (Sniper.OnUpdate "hits", Sniper.Shown: low-trust hits stay silent unless Show
+-- risky is on, hits under the minimum deal profit stay silent), and new Sniper picks after a finished SniperPicks walk that an Auctionator scan caused (SniperPicks.Subscribe;
 -- an Auctionator scan finished since the last walk). It plays one sound and nothing else: no purchase, no search.
 -- Settings > Chat & alerts > Chime when a new deal shows up (settings.dealChime, default on).
 --
@@ -71,7 +71,7 @@ end
 local function hitKeys()
   local ok, hits = pcall(A.Sniper.Hits)
   if not (ok and type(hits) == "table") then return {} end
-  if A.Trust then hits = A.Trust.Filter(hits, A.Trust.ShowRisky(settings())) end
+  hits = A.Sniper.Shown(hits)
   local keys = {}
   for _, h in ipairs(hits) do
     if type(h) == "table" and h.itemID and h.unitPrice then
