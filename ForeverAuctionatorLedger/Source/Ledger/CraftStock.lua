@@ -16,6 +16,8 @@ local A = AHLedger
 local CS = {}
 A.CraftStock = CS
 
+CS.KEEP_CHOICES = { 5, 10, 20, 40, 80 } -- the Keep menu in the profession window
+
 local function count(v)
   v = tonumber(v)
   if v and v == v and v >= 1 and v < 1e6 then return math.floor(v) end

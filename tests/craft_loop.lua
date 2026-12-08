@@ -13,6 +13,7 @@ return function(A, eq, fresh, NOW)
   local db = A.DB.Get()
   eq(#CL.Compute(db, "all", nil, NOW).items, 0, "no crafts: no items")
   eq(CL.Compute(db, "all", nil, NOW).perHour, nil, "no crafts: no rate")
+  eq(CL.Hint(nil), nil, "no hint without an item")
 
   local function craft(t, id, qty, extra)
     local r = C.Record(CHAR, 1, { id, qty }, { { 10, 2 } }, t)
@@ -58,6 +59,7 @@ return function(A, eq, fresh, NOW)
   near(CL.UnitsPerHour(db, 40, NOW), 100, "units per craft hour: 15 units in a 9 minute session")
   near(CL.UnitsPerHour(db, 41, NOW), 60, "units per craft hour of the second item: 2 units in a 2 minute session")
   eq(CL.UnitsPerHour(db, 999, NOW), nil, "no craft on record: no pace")
+  eq(CL.Hint(a), "Made 15 · sold 6 · " .. A.Util.CoinsShort(a.perHour) .. "/h", "profession window hint")
 
   -- A gap under 10 minutes joins a session; exactly 10 minutes splits.
   fresh(); db = A.DB.Get()

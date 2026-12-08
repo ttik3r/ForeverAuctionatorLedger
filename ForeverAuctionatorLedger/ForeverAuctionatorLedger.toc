@@ -48,6 +48,7 @@ Source/Ledger/Verdict.lua
 Source/Ledger/SellGuard.lua
 Source/Ledger/Kept.lua
 Source/Ledger/SellAdvisor.lua
+Source/Ledger/CraftStats.lua
 Source/Ledger/MailHelper.lua
 Source/Ledger/API.lua
 Source/Ledger/Export.lua
@@ -136,6 +137,9 @@ Source/UI/Minimap.lua
 Source/UI/BagsList.lua
 Source/UI/BagsColumns.lua
 Source/UI/AHPanel.lua
+Source/UI/LevelUpPanel.lua
+Source/UI/ProfessionHelper.lua
+Source/UI/ProfessionPanel.lua
 Source/UI/SellGuard.lua
 Source/UI/MailHelper.lua
 Source/UI/Tooltip.lua
