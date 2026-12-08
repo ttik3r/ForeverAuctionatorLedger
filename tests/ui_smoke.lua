@@ -2736,7 +2736,7 @@ do
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
-          dp.riskyButton, dp.learnButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
+          dp.riskyButton, dp.learnButton, dp.minProfitButton, dp.targetsButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
           dp.cr.chips.crates, dp.cr.chips.writs }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
@@ -2759,6 +2759,15 @@ do
           if s.f:GetParent() and s.f:GetParent():GetParent() == dp.info:GetParent() then
             check(not overlaps(info, s.r), "sniper " .. where .. ": the info text overlaps " .. tostring(textOf(s.f)))
           end
+        end
+        if mode == "crafts" and visible(dp.learnButton) then
+          -- 520 wide cannot hold Create, (?), Min profit, Targets and Can learn beside a usable info line: the bar
+          -- wraps them to a second row, and the crafts list starts under it
+          local cb, lb, lr = rect(dp.createButton), rect(dp.learnButton), rect(dp.clist.frame)
+          if size[1] == 520 then check(lb[4] <= cb[2] + 1, "sniper " .. where .. ": Can learn should wrap to the bar's second row") end
+          if size[1] == 820 then check(lb[2] >= cb[2] - 1, "sniper " .. where .. ": Can learn should stay on the bar's first row") end
+          check(lr[4] <= lb[2] + 1, "sniper " .. where .. ": the crafts list starts above the bar's buttons")
+          check(dp.info:GetWidth() >= dp.INFO_MIN - 1, "sniper " .. where .. ": the info line is narrower than INFO_MIN: " .. dp.info:GetWidth())
         end
         if mode == "plan" then
           check(visible(dp.helpButton) and #(dp.infoFull or "") > #(dp.info:GetText() or ""), "sniper " .. where .. ": the plan text should be one line with the full text in the (?) tooltip")

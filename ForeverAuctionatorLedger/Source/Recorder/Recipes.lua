@@ -151,7 +151,9 @@ function R.Scan()
   local function one(id)
     local rec, info = R.Read(id, TS.GetRecipeSchematic, TS.GetRecipeInfo, prof)
     if rec and A.Crafting.Add(db, id, rec, char) then st.lastAdded = st.lastAdded + 1 end
-    if (rec or (info and info.learned == true)) and A.Modules.On("recipes") then A.RecipeSources.MarkKnown(db, char, id) end
+    -- info is the recipe info of a recipe not marked unlearned (R.Read drops those); a failed GetRecipeInfo gives no
+    -- info, and a recipe we could not check is not marked known
+    if info and A.Modules.On("recipes") then A.RecipeSources.MarkKnown(db, char, id) end
     local stored = rec and db.recipes[id]
     if stored then
       local cdOn, left = R.Cooldown(id)

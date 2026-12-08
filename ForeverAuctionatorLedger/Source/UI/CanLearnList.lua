@@ -1,7 +1,7 @@
 -- Crafts > Can learn (AHL-220): recipe items one of your characters does not know yet and has the skill for
--- (Ledger/RecipeSources.lua), with where to learn them, what one craft makes and after how many crafts the recipe
--- has paid for itself. Opened over the Crafts list by the bar's "Can learn" button. Read-only: a row opens the
--- recipe item in Market.
+-- (Ledger/RecipeSources.lua), with how to learn them (a word in the list, the whole line in the row's tooltip), what
+-- one craft makes and after how many crafts the recipe has paid for itself. Opened over the Crafts list by the bar's
+-- "Can learn" button. Read-only: a row opens the recipe item in Market.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -19,9 +19,9 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     { key = "itemName", title = "Recipe", weight = 30, firstAsc = true, kind = "item" },
     { key = "prof", title = "Profession", width = 96, firstAsc = true, drop = 2, text = function(r) return r.prof end },
     { key = "skill", title = "Skill", width = 44, align = "RIGHT", drop = 1, text = function(r) return tostring(r.skill) end },
-    { key = "who", title = "Can learn", weight = 12, firstAsc = true, text = function(r) return r.who end },
-    { key = "where", title = "Source", weight = 26, firstAsc = true,
-      text = function(r) return r.classic and S.Color(r.where, "dim") or r.where end },
+    { key = "who", title = "Can learn", weight = 16, firstAsc = true, text = function(r) return r.who end },
+    { key = "source", title = "Source", width = 96, firstAsc = true,
+      text = function(r) return r.classic and S.Color(r.source, "dim") or r.source end },
     { key = "profit", title = "Profit", width = 80, align = "RIGHT", text = function(r) return r.profit and S.Signed(r.profit) or dash() end },
     { key = "payback", title = "Pays back", width = 76, align = "RIGHT",
       text = function(r) return r.payback and (r.payback .. (r.payback == 1 and " craft" or " crafts")) or dash() end },

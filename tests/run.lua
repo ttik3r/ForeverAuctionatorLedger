@@ -1596,6 +1596,10 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(A.ErrorLog[#A.ErrorLog] and A.ErrorLog[#A.ErrorLog].event, "recipe recorder", "the recipe error is logged")
     Cr.Add = realAdd
     eq(RC.Scan(), true, "the next scan runs"); eq(RC.state.running, false, "and finishes")
+    C_TradeSkillUI.GetAllRecipeIDs = function() return { 2 } end
+    C_TradeSkillUI.GetRecipeInfo = function() error("no info") end
+    eq(RC.Scan(), true, "a scan with failing recipe info runs")
+    eq((AHLEDGER_DB.knownRecipes["Hero-Realm"] or {})[2], nil, "a recipe whose info failed is not marked known")
     C_TradeSkillUI = nil; RC.after = function(sec, fn) if C_Timer then C_Timer.After(sec, fn) else fn() end end
     fresh()
   end
