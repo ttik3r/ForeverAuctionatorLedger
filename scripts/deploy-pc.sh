@@ -7,7 +7,7 @@
 set -euo pipefail
 host=${1:-test-pc}
 root=$(cd "$(dirname "$0")/.." && pwd)
-lock=/tmp/ahl-deploy-pc.lock
+lock=/tmp/fal-deploy-pc.lock
 tries=0
 until mkdir "$lock" 2>/dev/null; do
   owner=$(cat "$lock/pid" 2>/dev/null || true)
@@ -21,7 +21,7 @@ echo $$ > "$lock/pid"
 tarball=""
 trap 'rm -rf "$lock"; [ -z "$tarball" ] || rm -f "$tarball"' EXIT
 trap 'exit 1' INT TERM HUP
-tarball=$(mktemp "${TMPDIR:-/tmp}/ahl-deploy.XXXXXX") # template form: BSD (macOS) mktemp has no --suffix
+tarball=$(mktemp "${TMPDIR:-/tmp}/fal-deploy.XXXXXX") # template form: BSD (macOS) mktemp has no --suffix
 tar -C "$root" -cf "$tarball" ForeverAuctionatorLedger AHLedgerProbe
 scp -q "$tarball" "$host:ahl-deploy.tar"
 
