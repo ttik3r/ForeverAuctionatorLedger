@@ -44,6 +44,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - Neutral AH cut.
 - `Auctionator.API.v1.IsAuctionDataExactByItemID` / `...ByItemLink` (AHL-72): listed in Auctionator's API source but not probed on Forever. Check both exist, return a boolean, and that a suffix item with no data of its own answers false for the link. Missing or non-boolean answers are treated as unknown (no flag).
 - AH durations likely 2/8/24h, deposit tiers 1/4/12 × (5% faction, 25% neutral of vendor price); see [research-next.md](research-next.md). Confirm in game. Minimum deposit cut to 1 copper on 2026-11-17.
+- Deal chime (Ledger/Chime.lua, AHL-218): `SOUNDKIT.LOOT_WINDOW_COIN_SOUND` (891) exists and `PlaySound(891, "Master")` is audible on Forever; fallback numeric id 891 when the name is missing. Alternatives if the coin sound is too long: `SOUNDKIT.IG_BACKPACK_COIN_SELECT` (120), `SOUNDKIT.AUCTION_WINDOW_OPEN` (5274). `Auctionator.EventBus` ScanComplete fires after a full and an incremental scan (already used by Recorder/Prices).
 - Sniper (Ledger/Sniper.lua):
   - Search throttle: does `C_AuctionHouse.IsThrottledMessageSystemReady` exist, how long is the gap between searches, does `AUCTION_HOUSE_THROTTLED_SYSTEM_READY` fire.
   - Does `SendSearchQuery` need a hardware event (a click) on Forever, or only purchases.
