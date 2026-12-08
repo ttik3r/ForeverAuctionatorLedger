@@ -7238,6 +7238,8 @@ do
   A.Mode.Set(pro)
   if winShown then win:Show() end
   checkNoErrors("profession helper cleanup")
+end
+
 do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal help | new
   local Sk = A.UI.Skin
   local w0, h0 = win:GetSize()
