@@ -57,8 +57,8 @@ function RS.Seen(db, itemID)
 end
 
 -- The recipe item as the summary shows it: the static row with what was seen in game over it. seen (when a
--- vendor sold it) makes it a vendor recipe at the lowest gold price seen; confirmed = seen in game. nil when the
--- item is neither in the data nor seen.
+-- vendor sold it) makes it a vendor recipe at the highest gold price seen (a reputation discount is not the price
+-- everyone pays); confirmed = seen in game. nil when the item is neither in the data nor seen.
 function RS.Get(db, itemID)
   local st, seen = RS.Static(itemID), RS.Seen(db, itemID)
   if not seen then return st end
@@ -67,7 +67,7 @@ function RS.Get(db, itemID)
   row.kind, row.seen, row.confirmed, row.cost = "vendor", seen, true, nil
   row.mobs, row.mobCount, row.quest, row.vendors = nil, nil, nil, nil
   for _, s in ipairs(seen) do
-    if type(s.price) == "number" and s.price > 0 and (not row.cost or s.price < row.cost) then row.cost = s.price end
+    if type(s.price) == "number" and s.price > 0 and (not row.cost or s.price > row.cost) then row.cost = s.price end
   end
   return row
 end
@@ -128,17 +128,33 @@ function RS.Knower(db, char)
   end
 end
 
+-- char's skill in prof (Crafting.Skill), memoised in skills = { [char] = { [prof] = skill or false } } when given:
+-- without a reading of our own it asks Mastercraft, which rebuilds the character's data on every call.
+local function skillOf(db, char, prof, skills)
+  if not skills then return A.Crafting.Skill(db, char, prof) end
+  local per = skills[char]
+  if not per then per = {}; skills[char] = per end
+  local s = per[prof]
+  if s == nil then
+    s = A.Crafting.Skill(db, char, prof)
+    s = type(s) == "number" and s or false
+    per[prof] = s
+  end
+  return s or nil
+end
+
 -- known, can: the characters (of chars, default RS.Chars) that know the row's recipe, and those that do not but
--- have its profession at the skill it needs. knowers: optional { [char] = RS.Knower fn } reused across rows.
-function RS.Who(db, row, chars, knowers)
+-- have its profession at the skill it needs. knowers: optional { [char] = RS.Knower fn }, skills: optional skill
+-- memo (skillOf), both reused across rows.
+function RS.Who(db, row, chars, knowers, skills)
   local known, can = {}, {}
   for _, c in ipairs(chars or RS.Chars(db)) do
     local k = knowers and knowers[c]
     if not k then k = RS.Knower(db, c); if knowers then knowers[c] = k end end
     if k(row) then known[#known + 1] = c
     elseif row.prof and row.skill then
-      local s = A.Crafting.Skill(db, c, row.prof)
-      if type(s) == "number" and s >= row.skill then can[#can + 1] = c end
+      local s = skillOf(db, c, row.prof, skills)
+      if s and s >= row.skill then can[#can + 1] = c end
     end
   end
   return known, can
@@ -193,6 +209,29 @@ local function npcText(id)
   return zone and (n[1] .. " (" .. zone .. ")") or n[1]
 end
 
+-- The player's faction as the data writes it ("A", "H"), or nil.
+local function myFaction()
+  local f = A.Util.House():match("%-(%a+)$")
+  return (f == "Alliance" and "A") or (f == "Horde" and "H") or nil
+end
+
+-- The row's vendors, those the player can use first: their own faction, then both (or unknown), then the other.
+-- The data keeps each faction's vendors in turn, so the stable order inside a group is the data's.
+function RS.Vendors(row, fac)
+  local D = A.RecipeData
+  local function rank(id)
+    local f = D and D.npcs[id] and D.npcs[id][3] or ""
+    if fac and f == fac then return 0 end
+    if f == "" or f == "AH" or not fac then return 1 end
+    return 2
+  end
+  local out = {}
+  for i, id in ipairs(row.vendors or {}) do out[i] = { id = id, r = rank(id), i = i } end
+  table.sort(out, function(a, b) if a.r ~= b.r then return a.r < b.r end return a.i < b.i end)
+  for i, v in ipairs(out) do out[i] = v.id end
+  return out
+end
+
 local function costText(price, currency, amount)
   if type(price) == "number" and price > 0 then return " for " .. A.Util.CoinsShort(price) end
   if currency then return " for " .. (amount and (amount .. " ") or "") .. currency end
@@ -209,7 +248,7 @@ function RS.WhereText(row)
   end
   if row.kind == "vendor" then
     local names = {}
-    for _, id in ipairs(row.vendors or {}) do names[#names + 1] = npcText(id) end
+    for _, id in ipairs(RS.Vendors(row, myFaction())) do names[#names + 1] = npcText(id) end
     local first = names[1] or "a vendor"
     local more = #names > 1 and string.format(", +%d more", #names - 1) or ""
     return "Sold by " .. first .. costText(row.cost) .. more, true
@@ -227,6 +266,14 @@ function RS.WhereText(row)
     return who and ("Quest from " .. who) or "Quest reward", true
   end
   return "New in Forever: no vendor seen yet", false
+end
+
+-- The source in a word, for a list column too narrow for WhereText (the row's tooltip has the whole line).
+function RS.SourceLabel(row)
+  if row.seen or row.kind == "vendor" then return "Vendor" end
+  if row.kind == "drop" then return "Drop" end
+  if row.kind == "quest" then return "Quest" end
+  return "Not seen yet"
 end
 
 -- Character list for a line: "A, B" or "A, B +3".
@@ -257,30 +304,30 @@ function RS.ForTooltip(db, itemID, ahPrice)
 end
 
 -- The Can learn list: recipe items one of your characters does not know yet and has the skill for, in the
--- professions your characters have. Rows { itemID, itemName, prof, skill, chars = {can learn}, who, where,
--- classic, kind, profit, price, payback }. nameOf(itemID) -> name or nil (still loading).
+-- professions your characters have. Rows { id = itemID, itemID, itemName, prof, skill, chars = {can learn}, who,
+-- where, source (SourceLabel), classic, kind, profit, price, payback }. nameOf(itemID) -> name or nil (still loading).
 function RS.CanLearnRows(db, buy, sell, ahPrice, nameOf)
   local D = A.RecipeData
   local rows = {}
   if not D then return rows end
   local chars = RS.Chars(db)
-  local profs = {}
+  local profs, knowers, skills = {}, {}, {}
   for _, c in ipairs(chars) do
     for _, p in ipairs(D.profs) do
-      if type(A.Crafting.Skill(db, c, p)) == "number" then profs[p] = true end
+      if skillOf(db, c, p, skills) then profs[p] = true end
     end
   end
-  local knowers = {}
   for itemID in pairs(D.recipes) do
     local st = RS.Static(itemID)
     if profs[st.prof] then
       local row = RS.Get(db, itemID)
-      local _, can = RS.Who(db, row, chars, knowers)
+      local _, can = RS.Who(db, row, chars, knowers, skills)
       if #can > 0 then
         local q = RS.Quote(db, row, buy, sell, ahPrice)
         local where, classic = RS.WhereText(row)
-        rows[#rows + 1] = { itemID = itemID, itemName = nameOf and nameOf(itemID) or nil, prof = row.prof, skill = row.skill,
-          chars = can, who = RS.Names(can, chars, 2), where = where, classic = classic, kind = row.kind,
+        rows[#rows + 1] = { id = itemID, itemID = itemID, itemName = nameOf and nameOf(itemID) or nil, prof = row.prof,
+          skill = row.skill, chars = can, who = RS.Names(can, chars, 2), where = where, source = RS.SourceLabel(row),
+          classic = classic, kind = row.kind,
           profit = q.profit, price = q.price, payback = q.payback }
       end
     end

@@ -153,6 +153,17 @@ local function modePass(ctx, cell, pro, opts)
     dp.targetsOpen = nil
     dp:Refresh()
     ctx.tick(1)
+    -- Can learn (AHL-220): the recipes your characters can learn, over the Crafts list
+    if A.Modules.On("recipes") then
+      dp.learnOpen = true
+      dp:Refresh()
+      ctx.tick(1)
+      if not dp.learn.frame:IsVisible() then ctx.fail(mode .. " can learn", "the Can learn list did not open") end
+      state("can learn")
+      dp.learnOpen = nil
+      dp:Refresh()
+      ctx.tick(1)
+    end
   end
 
   if not pro then

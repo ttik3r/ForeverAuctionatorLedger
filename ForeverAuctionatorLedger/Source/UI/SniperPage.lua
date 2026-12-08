@@ -131,6 +131,7 @@ function UI.CreateSniperPage(parent, ctx)
   end), 90)
   riskyBtn:Hide()
   page.riskyButton = riskyBtn
+  page.INFO_MIN = 120 -- px the bar's info line keeps before buttons wrap to a second row
 
   function page:ArrangeBar()
     if self.arranging then return end
@@ -143,26 +144,28 @@ function UI.CreateSniperPage(parent, ctx)
     help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top)
     info:ClearAllPoints()
     info:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, top) -- the page edge is the window's border: keep the text off it
-    -- from the right: Create, (?), Min profit, Targets, Can learn, Show risky; the info line takes what is left. A
-    -- button that would leave the bar goes on a second row under the first, right-aligned.
-    local edge, infoEdge, row2 = help, nil, nil
+    -- from the right: Create, (?), Min profit, Targets, Can learn, Show risky; the info line takes what is left, at
+    -- least INFO_MIN wide. A button that would squeeze it below that goes on a second row under the first,
+    -- right-aligned, and the buttons after it follow there.
+    local edge, infoEdge, row2H = help, nil, nil
     local width = bar:GetWidth() or 0
     local used = reserve + (help:IsShown() and help:GetWidth() or 0)
     for _, b in ipairs({ minProfit, targetsBtn, learnBtn, riskyBtn }) do
       b:ClearAllPoints()
       if b:IsShown() then
-        if not row2 and width > 0 and used + 6 + b:GetWidth() > width - 8 then
-          infoEdge, row2 = edge, true
+        if not row2H and width > 0 and used + 6 + b:GetWidth() > width - 8 - self.INFO_MIN then
+          infoEdge, row2H = edge, 0
           b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, -h - 4)
         elseif edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
         else b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top) end
+        if row2H then row2H = math.max(row2H, b:GetHeight()) end
         used = used + 6 + b:GetWidth()
         edge = b
       end
     end
     info:SetPoint("TOPRIGHT", infoEdge or edge, "TOPLEFT", -6, 0)
     info:SetHeight(ih)
-    local bh = row2 and (h + 4 + ih) or h
+    local bh = row2H and (h + 4 + row2H) or h
     if math.abs((bar:GetHeight() or 0) - bh) > 0.5 then bar:SetHeight(bh) end
     self.arranging = false
   end

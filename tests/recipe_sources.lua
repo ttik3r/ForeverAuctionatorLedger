@@ -39,12 +39,28 @@ return function(A, eq, fresh, NOW)
   eq(RS.Get(db, 2598) == robe, true, "lookup by recipe item")
   eq(RS.Get(db, 12345678), nil, "an unknown item is not a recipe")
   local where, classic = RS.WhereText(RS.Get(db, 728))
-  eq(where:find("^Sold by " .. vendor[1]) ~= nil and where:find("for " .. A.Util.CoinsShort(stew.cost), 1, true) ~= nil, true, "a vendor source names the vendor and price: " .. where)
+  local myFac = ({ Alliance = "A", Horde = "H" })[A.Util.House():match("%-(%a+)$")]
+  local firstVendor = D.npcs[RS.Vendors(stew, myFac)[1]]
+  eq(where:find("^Sold by " .. firstVendor[1]) ~= nil and where:find("for " .. A.Util.CoinsShort(stew.cost), 1, true) ~= nil, true, "a vendor source names the vendor and price: " .. where)
   eq(classic, true, "a static Classic source is marked as Classic data")
   where, classic = RS.WhereText(RS.Get(db, 2598))
   eq(where:find("^Drops from ") ~= nil and where:find("more", 1, true) ~= nil, true, "a drop names the top mob: " .. where)
   where, classic = RS.WhereText(forever)
   eq(classic, false, "a Forever recipe is not Classic data")
+  -- a player sees their own faction's vendor first, then neutral ones, then the other faction's
+  local ids = {}
+  for id, n in pairs(D.npcs) do
+    local f = n[3] == "AH" and "" or n[3]
+    if not ids[f] or id < ids[f] then ids[f] = id end
+  end
+  local mixed = { kind = "vendor", vendors = { ids.A, ids.H, ids[""] } }
+  eq(table.concat(RS.Vendors(mixed, "H"), ","), table.concat({ ids.H, ids[""], ids.A }, ","), "Horde: Horde vendor first, Alliance last")
+  eq(table.concat(RS.Vendors(mixed, "A"), ","), table.concat({ ids.A, ids[""], ids.H }, ","), "Alliance: Alliance vendor first")
+  eq(table.concat(RS.Vendors(mixed, nil), ","), table.concat(mixed.vendors, ","), "faction unknown: the data's order")
+  local realFaction = UnitFactionGroup
+  UnitFactionGroup = function() return "Horde" end
+  eq(RS.WhereText(mixed):find("Sold by " .. D.npcs[ids.H][1], 1, true), 1, "the where line names the player's faction's vendor")
+  UnitFactionGroup = realFaction
 
   -- ## Who knows it, who can learn it
   db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } },
@@ -124,6 +140,10 @@ return function(A, eq, fresh, NOW)
   for _ in pairs(db.recipeSeen[728]) do count = count + 1 end
   eq(count, RS.MAX_SEEN, "at most MAX_SEEN vendors per recipe")
   eq(RS.Seen(db, 728)[1].name, "V" .. (RS.MAX_SEEN + 2), "newest first")
+  RS.RecordSeen(db, 6344, 90001, { name = "Full price", price = 200 }, NOW)
+  RS.RecordSeen(db, 6344, 90002, { name = "Revered", price = 160 }, NOW + 1)
+  eq(RS.Get(db, 6344).cost, 200, "the recipe costs the highest price seen, not a reputation discount")
+  db.recipeSeen[6344] = nil
   for k, v in pairs(saved) do _G[k] = v end
   UnitName = realUnitName
 
@@ -144,6 +164,20 @@ return function(A, eq, fresh, NOW)
   end
   eq(found ~= nil and found.who == "A" and found.profit ~= nil, true, "Can learn lists the robe for A with a profit")
   eq(wrong, nil, "only Tailoring recipes at A's skill or under")
+  eq(found and found.id, 2598, "a Can learn row has a stable id")
+  eq(found and found.source, "Drop", "the list names the source in a word; the tooltip has the whole line")
+  -- Mastercraft's character data is rebuilt on every call: the list asks it once per character and profession
+  local MC = A.Mastercraft
+  local realCharData, calls = MC.CharData, 0
+  MC.CharData = function() calls = calls + 1; return { skills = { Tailoring = 300 }, known = {} } end
+  db.profSkill = {}
+  db.knownRecipes = { ["F-Realm"] = {}, ["G-Realm"] = {}, ["H-Realm"] = {} }
+  rows = RS.CanLearnRows(db, buy, buy, nil, nil)
+  MC.CharData = realCharData
+  eq(#rows > 0, true, "Mastercraft skills fill the Can learn list")
+  eq(calls <= 3 * (#D.profs + 1), true, "Mastercraft asked once per character and profession, not per recipe: " .. calls)
+  db.knownRecipes = {}
+  db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
   RS.MarkKnown(db, "A-Realm", robe.spell)
   rows = RS.CanLearnRows(db, buy, buy, nil, nil)
   found = nil
