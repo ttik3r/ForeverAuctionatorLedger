@@ -1,0 +1,300 @@
+-- Sell speed from Auctionator's scans (AHL-222). Listen only: the addon never asks the AH for a scan or a search.
+-- After each Auctionator full or incremental scan, H.RegisterForScanComplete hands over the scan's rows (per item
+-- key: units listed and the lowest unit price; no single listings, no time left). They are read SD.BATCH per frame
+-- and, for tracked items only (SD.Tracked: the price recorder's keys, i.e. traded items and the watchlist, plus
+-- the outputs of known recipes), one entry { t, units, lowest price, own } is added to a ring of the last SD.RING
+-- scans in AHLEDGER_DB.scanDiff[house][itemID]. house (SD.House): "<ruleset>-<faction>" at a faction AH,
+-- "<ruleset>-Blackwater" at the neutral AH, so the two never mix. Gear variants of an id add up. own = units we
+-- bought or cancelled since the previous entry (Purchases and cancels from the records). A tracked item missing
+-- from a scan gets { t, 0 } once (sold out or ran out); a scan under MIN_GAP after the last entry is not stored.
+--
+-- Signal (SD.Pair; inferred, the scans hold no sales): between two entries MIN_GAP..MAX_GAP apart with units listed
+-- before, the drop d = before - after - own counts as cleared units ("floor cleared") when the lowest price rose
+-- (or nothing is left), or when it held (within STEADY) and d is more than DROP_SHARE of the units before. Anything
+-- else counts 0: a repost (more units, lower price), a lower floor, a small drop. Expired listings look the same
+-- as sales, so this ranks items; it is not a sales count.
+-- Speed (SD.Speed, SD.Build): share = sum of cleared / before over the pairs, hours = their summed gaps; turnover =
+-- share / hours, the part of the listed units that clears per hour. It is shrunk toward the median turnover of the
+-- item's class (StatsMore.ClassOf; every item when the class has under CLASS_MIN with enough scans) by PRIOR_HOURS
+-- hours of that median. Rating, against the class: shrunk / median >= FAST is Fast, >= STEADY_R Steady, >= RARE_R
+-- Slow, else Rare; an item that never cleared is Rare. Under MIN_PAIRS pairs or MIN_HOURS watched: "Not enough
+-- scans" and no prior. Confidence: low under MED_PAIRS pairs, high from HIGH_PAIRS, else medium.
+-- SellChance uses the shrunk turnover x 24 (per unit-day) as the item's prior in place of lambda0 (SD.Get).
+local A = AHLedger
+local H = A.History
+local U = A.Util
+local SD = {}
+A.ScanDiff = SD
+
+SD.BATCH = 2000
+SD.RING = 48
+SD.MIN_GAP = 5 * 60
+SD.MAX_GAP = 12 * 3600
+SD.STEADY = 0.02
+SD.DROP_SHARE = 0.1
+SD.MIN_PAIRS, SD.MIN_HOURS = 4, 3
+SD.MED_PAIRS, SD.HIGH_PAIRS = 8, 24
+SD.PRIOR_HOURS = 6
+SD.CLASS_MIN = 3
+SD.FAST, SD.STEADY_R, SD.RARE_R = 1.5, 0.67, 0.25
+SD.KEEP_DAYS = 60 -- a ring with no entry for this long is dropped at login
+SD.NOT_ENOUGH = "Not enough scans"
+SD.state = { running = false, pending = nil, passes = 0, lastT = nil }
+SD.version = 0
+
+-- Overridable in tests: after(fn) runs fn on a later frame.
+function SD.after(fn)
+  if C_Timer and C_Timer.After then C_Timer.After(0, fn) else fn() end
+end
+
+-- The store key of an AH kind ("faction" | "blackwater"; nil = the AH that is open, else faction).
+function SD.House(ah)
+  ah = ah or U.AH() or "faction"
+  if ah == "blackwater" then return U.Ruleset() .. "-Blackwater" end
+  return U.House()
+end
+
+-- Item ids to keep: price recorder keys (traded items, watchlist; gear variants by id) and recipe outputs.
+function SD.Tracked(db, now)
+  local set, M = {}, A.Market
+  for _, k in ipairs(A.Prices.TrackedKeys(db, db.settings, now)) do
+    local d = M.ParseKey(k)
+    if d.itemID then set[d.itemID] = true end
+  end
+  for _, r in pairs(type(db.recipes) == "table" and db.recipes or {}) do
+    if type(r) == "table" and type(r.o) == "number" then set[r.o] = true end
+  end
+  return set
+end
+
+-- Units we bought or cancelled after sinceT: { [itemID] = { {t, units}, ... } }. The record lists are time-sorted, so
+-- each is walked from its newest end.
+function SD.OwnUnits(db, sinceT)
+  local out = {}
+  local function walk(list, pick)
+    for i = #list, 1, -1 do
+      local r = list[i]
+      if (r.t or 0) <= sinceT then break end
+      local id = pick(r) and (r.itemID or U.ItemIDFromLink(r.link))
+      if id and (r.qty or 0) > 0 then
+        local l = out[id]
+        if not l then l = {}; out[id] = l end
+        l[#l + 1] = { r.t, r.qty }
+      end
+    end
+  end
+  walk(db.purchases or {}, function() return true end)
+  walk(db.failures or {}, function(r) return r.kind == "cancelled" end)
+  return out
+end
+
+-- Adds this scan's entries to the rings of `house`. agg: { [itemID] = { q, p } } (units, lowest price) of the
+-- tracked items in the scan; tracked: SD.Tracked; own: SD.OwnUnits. Returns entries added.
+function SD.Commit(db, house, agg, tracked, now, own)
+  db.scanDiff = type(db.scanDiff) == "table" and db.scanDiff or {}
+  local rings = db.scanDiff[house]
+  if not rings then rings = {}; db.scanDiff[house] = rings end
+  local added = 0
+  for id in pairs(tracked) do
+    local ring, a = rings[id], agg[id]
+    local last = ring and ring[#ring]
+    local q = a and a.q or 0
+    if not (last and now - last[1] < SD.MIN_GAP) and (q > 0 or (last and last[2] > 0)) then
+      local e = { now, q }
+      e[3] = q > 0 and a.p or nil
+      if last then
+        local o = 0
+        for _, u in ipairs(own[id] or {}) do
+          if u[1] > last[1] and u[1] <= now then o = o + u[2] end
+        end
+        if o > 0 then e[4] = o end
+      end
+      if not ring then ring = {}; rings[id] = ring end
+      ring[#ring + 1] = e
+      while #ring > SD.RING do table.remove(ring, 1) end
+      added = added + 1
+    end
+  end
+  if added > 0 then SD.version = SD.version + 1 end
+  return added
+end
+
+-- Units cleared between entries a and b, the hours between them and the units before; nil when they are no pair
+-- (too close, too far apart, nothing listed before).
+function SD.Pair(a, b)
+  local gap, before = b[1] - a[1], a[2] or 0
+  if gap < SD.MIN_GAP or gap > SD.MAX_GAP or before <= 0 then return nil end
+  local after, p0, p1 = b[2] or 0, a[3], b[3]
+  local d = before - after - (b[4] or 0)
+  local cleared = 0
+  if d > 0 then
+    if after == 0 or (p0 and p1 and p1 > p0) then cleared = d
+    elseif p0 and p1 and p1 >= p0 * (1 - SD.STEADY) and d > before * SD.DROP_SHARE then cleared = d end
+  end
+  return cleared, gap / 3600, before
+end
+
+-- Raw speed of a ring: { pairs, hours, cleared (units), share, turnover (share / hours, nil without hours), enough }.
+function SD.Speed(ring)
+  local s = { pairs = 0, hours = 0, cleared = 0, share = 0 }
+  for i = 2, #ring do
+    local c, h, before = SD.Pair(ring[i - 1], ring[i])
+    if c then
+      s.pairs, s.hours, s.cleared, s.share = s.pairs + 1, s.hours + h, s.cleared + c, s.share + c / before
+    end
+  end
+  s.turnover = s.hours > 0 and s.share / s.hours or nil
+  s.enough = s.pairs >= SD.MIN_PAIRS and s.hours >= SD.MIN_HOURS
+  return s
+end
+
+local function median(t)
+  if #t == 0 then return nil end
+  table.sort(t)
+  local n = #t
+  return n % 2 == 1 and t[(n + 1) / 2] or (t[n / 2] + t[n / 2 + 1]) / 2
+end
+
+-- Rating of a turnover against its class median (see the header).
+function SD.Rate(s, med)
+  if s.cleared == 0 then return "Rare" end
+  if med <= 0 then return "Fast" end
+  local r = s.shrunk / med
+  if r >= SD.FAST then return "Fast" end
+  if r >= SD.STEADY_R then return "Steady" end
+  if r >= SD.RARE_R then return "Slow" end
+  return "Rare"
+end
+
+function SD.Confidence(pairs)
+  if pairs < SD.MED_PAIRS then return "low" end
+  if pairs >= SD.HIGH_PAIRS then return "high" end
+  return "medium"
+end
+
+-- Speeds of every item with a ring in `house`: { [itemID] = SD.Speed plus rating, confidence (nil when not
+-- enough), shrunk, median (of its group), prior (shrunk x 24, per unit-day; nil when not enough) }. Cached per
+-- house until the next stored scan.
+local cache = {}
+function SD.Build(db, house)
+  local c = cache[house]
+  if c and c.db == db and c.ver == SD.version then return c.v end
+  local out, byClass, all = {}, {}, {}
+  local SM = A.StatsMore
+  for id, ring in pairs(type(db.scanDiff) == "table" and db.scanDiff[house] or {}) do
+    local s = SD.Speed(ring)
+    out[id] = s
+    if s.enough then
+      s.class = SM and SM.ClassOf(id) or false
+      all[#all + 1] = s.turnover
+      if s.class then
+        local l = byClass[s.class]
+        if not l then l = {}; byClass[s.class] = l end
+        l[#l + 1] = s.turnover
+      end
+    end
+  end
+  local meds = {}
+  for cl, l in pairs(byClass) do
+    if #l >= SD.CLASS_MIN then meds[cl] = median(l) end
+  end
+  local allMed = median(all)
+  for _, s in pairs(out) do
+    if s.enough then
+      local med = (s.class and meds[s.class]) or allMed
+      s.median = med
+      s.shrunk = (s.share + SD.PRIOR_HOURS * med) / (s.hours + SD.PRIOR_HOURS)
+      s.rating, s.confidence, s.prior = SD.Rate(s, med), SD.Confidence(s.pairs), s.shrunk * 24
+    else
+      s.rating = SD.NOT_ENOUGH
+    end
+  end
+  cache[house] = { db = db, ver = SD.version, v = out }
+  return out
+end
+
+-- The scan speed of an item at an AH (SD.Build entry), nil without any stored scan or while the module is off.
+-- opts: { db, ah (see SD.House) }.
+function SD.Get(itemID, opts)
+  if not itemID or not A.Modules.On("scanspeed") then return nil end
+  opts = opts or {}
+  local db = opts.db or (A.DB.ready and A.DB.Get())
+  if type(db) ~= "table" or type(db.scanDiff) ~= "table" then return nil end
+  return SD.Build(db, SD.House(opts.ah))[itemID]
+end
+
+-- "Fast (inferred, low confidence)", short: "Fast (inferred, low)"; "Not enough scans" (s: SD.Get).
+function SD.Text(s, short)
+  if not s.confidence then return s.rating end
+  return s.rating .. " (inferred, " .. s.confidence .. (short and ")" or " confidence)")
+end
+
+-- ## Recorder
+
+local function finish(st)
+  st.running = false
+  st.passes, st.lastT = st.passes + 1, time()
+  if st.pending then
+    local nxt = st.pending
+    st.pending = nil
+    SD.Run(nxt)
+  end
+end
+
+-- Read one scan in batches and store it. A scan that arrives during a pass waits for it (only the newest waits).
+-- The pass is dropped when the row count changes under it (Auctionator reused the table) or no AH is open.
+function SD.Run(scan)
+  local st = SD.state
+  if st.running then st.pending = scan; return end
+  if not (A.DB.ready and scan and (scan.n or 0) > 0) or not A.Modules.On("scanspeed") then return end
+  local ah = U.AH()
+  if not ah then return end
+  local db, now = A.DB.Get(), time()
+  local house = SD.House(ah)
+  local tracked = SD.Tracked(db, now)
+  if not next(tracked) then return end
+  st.running = true
+  local agg, i, n = {}, 1, scan.n
+  local function step()
+    if H.ScanRows(scan) ~= n then return finish(st) end
+    local last = math.min(i + SD.BATCH - 1, n)
+    for j = i, last do
+      local id, q, p = H.ScanRow(scan, j)
+      if id and tracked[id] then
+        local a = agg[id]
+        if not a then a = { q = 0 }; agg[id] = a end
+        a.q = a.q + q
+        if p and (not a.p or p < a.p) then a.p = p end
+      end
+    end
+    i = last + 1
+    if i <= n then return SD.after(step) end
+    local ok, err = pcall(function()
+      if SD.Commit(db, house, agg, tracked, now, SD.OwnUnits(db, now - SD.MAX_GAP)) > 0 and A.Data then A.Data.Changed() end
+    end)
+    if not ok then A.LogError("scan speed", err) end
+    finish(st)
+  end
+  SD.after(step)
+end
+
+-- Drop rings with no entry in KEEP_DAYS days (items no longer tracked); houses left empty go too.
+function SD.Prune(db, now)
+  local cut = now - SD.KEEP_DAYS * 86400
+  for house, rings in pairs(type(db.scanDiff) == "table" and db.scanDiff or {}) do
+    for id, ring in pairs(rings) do
+      local last = ring[#ring]
+      if not last or last[1] < cut then rings[id] = nil end
+    end
+    if not next(rings) then db.scanDiff[house] = nil end
+  end
+  SD.version = SD.version + 1
+end
+
+function SD.Install()
+  local db = A.DB.Get()
+  SD.Prune(db, time())
+  SD.hooked = H.RegisterForScanComplete(SD.Run)
+end
+
+A.OnReady(SD.Install)

@@ -54,6 +54,8 @@ M.LIST = {
              { "crafts", "no \"worth more as\" line" } } },
   { key = "cooldowns", group = "around", label = "Profession cooldown alerts",
     note = "Records cooldowns, lists them in /ahl cd and reports what's ready at login. Recorded cooldowns are kept." },
+  { key = "scanspeed", group = "around", label = "Sell speed from scans",
+    note = "Reads Auctionator's scans of the items you trade, watch or craft and rates how fast they sell. The rating is inferred and feeds the sell chance. It never scans the Auction House itself." },
   { key = "mailexpiry", settings = { "chat" }, group = "around", label = "Expiring mail alerts",
     note = "The warning when mail is about to expire, and the mail rows on Plan.",
     uses = { { "minimap", "no mail lines on the button's tooltip" } } },
