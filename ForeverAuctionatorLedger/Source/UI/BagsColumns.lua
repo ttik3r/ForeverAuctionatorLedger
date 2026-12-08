@@ -6,7 +6,8 @@
 -- groups (chevron, type, units, subtotal; biggest subtotal first). A way with no items keeps its column and shows
 -- one dim line, so the layout never shifts. Each column scrolls on its own with the mouse wheel.
 -- The entries come from UI.BagsGroupEntries and the item hover is UI.ShowBagsTooltip (UI/BagsList.lua, the narrow
--- list of the Auction House panel's Bags tab); only SellAdvisor decides anything.
+-- list of the Auction House panel's Bags tab); only SellAdvisor decides anything. A right-click keeps an item
+-- (Ledger/Kept.lua): it leaves the columns, and the footer counts the kept items (the AH panel's list shows them).
 --   bc = UI.CreateBagsColumns(parent)
 --   bc.frame        the widget's frame: the host anchors, shows and hides it
 --   bc.cols         the three columns { action, frame, head, body, rows, empty, group, offset }
@@ -91,11 +92,15 @@ function UI.CreateBagsColumns(parent)
     r.amount:SetPoint("RIGHT", r, "RIGHT", -GUTTER, 0)
     r.name = fs(r)
     r.kind, r.x = false, false
-    r:SetScript("OnClick", function(self)
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r:SetScript("OnClick", function(self, button)
       local e = self.e
       if e and e.sub then
         bc.collapsed[self.key] = not bc.collapsed[self.key] or nil
         bc:Render()
+      elseif e and e.it and e.it.itemID and button == "RightButton" then
+        if GameTooltip then GameTooltip:Hide() end
+        UI.ToggleKept(e.it)
       elseif e and e.it and e.it.itemID then
         UI.ShowItem(e.it.itemID)
       end
@@ -343,6 +348,8 @@ function UI.CreateBagsColumns(parent)
     if R then
       parts[1] = UI.BagsSkipped(R)
       if R.unpriced > 0 then parts[#parts + 1] = R.unpriced .. " without a price" end
+      local kept = SA.KeepGroup(R)
+      if kept then parts[#parts + 1] = string.format("%d kept, not for sale (/ahl kept lists them)", #kept.items) end
     end
     self.note:SetText(table.concat(parts, GREY .. " · |r"))
   end
