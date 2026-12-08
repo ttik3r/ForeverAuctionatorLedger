@@ -45,6 +45,7 @@ local function defaults()
     targets = { items = {}, sets = {} }, -- { cap, items = { [itemID] = { keep, set, recipe, extra, extraT, t } }, sets, migrated }, see Ledger/Targets
     away = {},         -- [char] = time of the last logout, see Ledger/AwayReport
     kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
+    bagSlots = {},     -- [itemID] = slots: size of every bag seen on a tooltip or worn, account-wide, see Ledger/BagSlots
   }
 end
 
@@ -643,6 +644,7 @@ local function migrate(db, from)
   if type(db.away) ~= "table" then db.away = {} end
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
+  if type(db.bagSlots) ~= "table" then db.bagSlots = {} end -- bag sizes (tooltip price per slot)
   if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
   for _, step in ipairs(STEPS) do
     if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
@@ -788,7 +790,7 @@ end
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "profSkill", "canDE", "mailExpiry", "away", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "profSkill", "canDE", "mailExpiry", "away", "bagSlots", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   if data.seenMail == nil then
@@ -935,6 +937,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.away = old.away or AHLEDGER_DB.away
   AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets
   AHLEDGER_DB.kept = old.kept or AHLEDGER_DB.kept
+  AHLEDGER_DB.bagSlots = old.bagSlots or AHLEDGER_DB.bagSlots
   AHLEDGER_DB.sessionStart = old.sessionStart
   AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles
   DB.ready = true
