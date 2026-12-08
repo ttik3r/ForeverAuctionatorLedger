@@ -144,6 +144,35 @@ return function(A, eq, fresh, NOW)
   eq(ringOf(100) and #ringOf(100), 2, "the waiting scan runs after the pass")
   SD.after, SD.BATCH = function(fn) fn() end, origBatch
 
+  -- ## a scan more than 12 h after the last is stored but makes no pair
+  reset()
+  SD.Run(scan({ { 100, 10, 50 } }))
+  clock = clock + 13 * HOUR
+  SD.Run(scan({ { 100, 4, 60 } }))
+  eq(#ringOf(100), 2, "stored after a long gap")
+  eq(SD.Pair(ringOf(100)[1], ringOf(100)[2]), nil, "no pair across 12 h")
+  eq(SD.Speed(ringOf(100)).pairs, 0, "so nothing counts as cleared")
+
+  -- ## short scans in a row never become the norm
+  reset()
+  for _ = 1, 3 do SD.Run(scan({ { 100, 10, 50 } }, 100)); clock = clock + HOUR end
+  for _ = 1, 4 do SD.Run(scan({}, 70)); clock = clock + HOUR end
+  eq(#ringOf(100), 3, "four 70-row scans after 100-row ones write no 0 entry")
+  eq(#db.scanRows[SD.House("faction")].incremental, 3, "only whole scans join the sizes")
+
+  -- ## a house keeps the MAX_ITEMS rings written last; a full house stays stable
+  reset({ "100", "200", "300", "400", "500" })
+  local origMax = SD.MAX_ITEMS
+  SD.MAX_ITEMS = 3
+  SD.Run(scan({ { 100, 10, 50 }, { 200, 10, 50 }, { 300, 10, 50 } }))
+  clock = clock + HOUR
+  SD.Run(scan({ { 100, 9, 51 }, { 200, 9, 51 }, { 300, 9, 51 }, { 400, 9, 51 }, { 500, 9, 51 } }))
+  local kept = 0
+  for _ in pairs(db.scanDiff[SD.House("faction")]) do kept = kept + 1 end
+  eq(kept, 3, "capped at MAX_ITEMS rings")
+  eq(#ringOf(100) == 2 and ringOf(400) == nil and ringOf(500) == nil, true, "the longer rings win a tie")
+  SD.MAX_ITEMS = origMax
+
   -- ## ring bounded
   reset()
   for i = 1, SD.RING + 10 do
@@ -195,6 +224,20 @@ return function(A, eq, fresh, NOW)
   eq(c.speed, s104, "the chance carries the speed")
   eq(c.chance, SC.FromCounts(0, 0, prior, 24, SC.PRIOR_SALES).chance, "the scan prior replaces lambda0")
   eq(c.chance ~= SC.FromCounts(0, 0, b.lambda0, 24, SC.PRIOR_SALES).chance, true, "not the class median")
+  -- the house resolves once per SellChance build, and not at all with nothing stored
+  do
+    local houses, origHouse = 0, SD.House
+    SD.House = function(a) houses = houses + 1; return origHouse(a) end
+    A.Data.Changed()
+    for k = 1, 50 do SC.Chance(100 + k, { db = db, now = NOW, ah = "faction" }) end
+    eq(houses, 1, "one house lookup for 50 chances")
+    local saved = db.scanDiff
+    db.scanDiff, houses = {}, 0
+    eq(SD.Speeds(db, "faction"), nil, "nothing stored: no speeds")
+    eq(houses, 0, "nothing stored: no house lookup")
+    db.scanDiff = saved
+    SD.House = origHouse
+  end
   -- the tooltip shows the inferred chance and the speed with its confidence
   do
     local T = A.Tooltip
@@ -210,6 +253,15 @@ return function(A, eq, fresh, NOW)
     eq(plain:find("(inferred)", 1, true) ~= nil, true, "tooltip: the chance is badged inferred")
     eq(plain:find("Speed Slow (inferred, low confidence)", 1, true) ~= nil, true, "tooltip: speed and its confidence")
     IsShiftKeyDown = savedShift
+  end
+  -- the Stats rows and the Post near hint badge a scan-only chance too
+  do
+    local qrow
+    for _, r in ipairs(A.Query.Items(db, "all", nil, NOW)) do if r.itemID == 104 then qrow = r end end
+    eq(qrow and qrow.confidence, "inferred", "Stats row: badged inferred")
+    A.ItemStats.Invalidate()
+    local hint = A.ItemStats.Hint(db, { itemID = 104, name = "Leaf" }, NOW)
+    eq(hint and hint.badge, "inferred", "Post near hint: badged inferred")
   end
   eq(c.chance < SC.FromCounts(0, 0, prior, 24).chance, true, "maxPrior still caps the scan prior")
   eq(c.chance < 0.9, true, "a scan prior alone is never a sure sale")
@@ -229,6 +281,22 @@ return function(A, eq, fresh, NOW)
   A.Modules.Set("scanspeed", false)
   eq(SC.Chance(104, { db = db, now = NOW, ah = "faction" }).speed, nil, "module off: no scan speed")
   A.Modules.Set("scanspeed", true)
+
+  -- ## a ring idle over FRESH_DAYS is ignored; a class that never clears doesn't make one clearing Fast
+  do
+    local old = ring(0.5, 6)
+    for _, e in ipairs(old) do e[1] = e[1] - (SD.FRESH_DAYS + 1) * 86400 end
+    db.scanDiff[house][105] = old
+    classes[401], classes[402], classes[403], classes[404] = 3, 3, 3, 3
+    db.scanDiff[house][401], db.scanDiff[house][402], db.scanDiff[house][403] = ring(0, 6), ring(0, 6), ring(0, 6)
+    local once = ring(0, 6)
+    once[#once][2] = 999
+    db.scanDiff[house][404] = once
+    SD.version = SD.version + 1
+    eq(SD.Get(105, { db = db, ah = "faction" }), nil, "idle ring: no speed")
+    eq(SD.Get(401, { db = db, ah = "faction" }).rating, "Rare", "never cleared: Rare")
+    eq(SD.Get(404, { db = db, ah = "faction" }).rating, "Slow", "one small clearing in a class that never clears: Slow")
+  end
 
   -- ## the Integration wrapper: rows of both scan kinds, guarded
   local inc = scan({ { 55, 4, 25 } }, 1)

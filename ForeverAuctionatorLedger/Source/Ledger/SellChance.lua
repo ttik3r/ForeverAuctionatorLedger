@@ -135,15 +135,19 @@ function SC.Add(e, x)
 end
 
 -- One pass over the window: { byItem = { [itemID] = summary (SC.Add) }, byName (postings with no item id),
--- lambda0 }. Cached per ah and data version, to the minute.
+-- lambda0, speeds (ScanDiff.Speeds at that AH, or at the open one for ah nil; nil without scans) }. Cached per ah
+-- and data version, to the minute (and the open AH and stored scans, for the speeds).
 local cache = {}
 
 function SC.Build(db, now, ah)
   now = now or time()
   db = db or A.DB.Get()
   local slot = ah or "all"
+  local SD = A.ScanDiff
+  local open, sdv = ah or A.Util.AH(), SD and SD.version
   local c = cache[slot]
-  if c and c.db == db and c.ver == A.Data.version and c.now == math.floor(now / 60) then return c.v end
+  if c and c.db == db and c.ver == A.Data.version and c.now == math.floor(now / 60) and c.open == open
+    and c.sdv == sdv then return c.v end
   local byItem, byName = {}, {}
   SC.Each(db, now, ah, function(_, x, id, name)
     if id then byItem[id] = SC.Add(byItem[id], x)
@@ -155,8 +159,9 @@ function SC.Build(db, now, ah)
       if e.unitDays > 0 then rates[#rates + 1] = e.sold / e.unitDays end
     end
   end
-  local v = { byItem = byItem, byName = byName, lambda0 = median(rates) or SC.DEFAULT_RATE }
-  cache[slot] = { db = db, ver = A.Data.version, now = math.floor(now / 60), v = v }
+  local v = { byItem = byItem, byName = byName, lambda0 = median(rates) or SC.DEFAULT_RATE,
+    speeds = SD and SD.Speeds(db, ah, now) }
+  cache[slot] = { db = db, ver = A.Data.version, now = math.floor(now / 60), open = open, sdv = sdv, v = v }
   return v
 end
 
@@ -224,7 +229,8 @@ end
 
 -- Chance info of an item (SC.FromSummary): the postings of its id plus those of its name that carry no id.
 -- itemID nil (and no name) = the prior only. opts: { db, now, hours (default HORIZON_HOURS), ah (see Each), name,
--- build (a Build result) }. Adds speed (ScanDiff.Get at that AH, nil without scans) and scanOnly (the header).
+-- build (a Build result) }. Adds speed (the item's entry in the Build's speeds, nil without scans) and scanOnly (the
+-- header).
 function SC.Chance(itemID, opts)
   opts = opts or {}
   local now = opts.now or time()
@@ -235,7 +241,7 @@ function SC.Chance(itemID, opts)
     e = { sold = e.sold + n.sold, unitDays = e.unitDays + n.unitDays, hours = e.hours + n.hours,
       posts = e.posts + n.posts, lastT = math.max(e.lastT, n.lastT) }
   end
-  local speed = A.ScanDiff and A.ScanDiff.Get(itemID, { db = opts.db, ah = opts.ah })
+  local speed = itemID and b.speeds and b.speeds[itemID]
   local prior = speed and speed.prior
   local r = SC.FromSummary(e or n, prior or b.lambda0, opts.hours or SC.HORIZON_HOURS, now)
   r.speed = speed
