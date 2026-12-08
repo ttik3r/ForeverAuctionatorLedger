@@ -43,6 +43,7 @@ local function defaults()
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
     targets = { items = {}, sets = {} }, -- { cap, items = { [itemID] = { keep, set, recipe, extra, extraT, t } }, sets, migrated }, see Ledger/Targets
+    kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
   }
 end
 
@@ -663,7 +664,7 @@ end
 -- DB.MigrateTargets runs, and a restore migrates them again.
 local MIGRATION_KEEP = 7 * 86400 -- how long the before-migration copy stays (seconds)
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "craftStock",
+  "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "craftStock",
   "loot", "sessions", "crafts", "destroys", "ahVisits", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
@@ -928,6 +929,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
   AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry
   AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets
+  AHLEDGER_DB.kept = old.kept or AHLEDGER_DB.kept
   AHLEDGER_DB.sessionStart = old.sessionStart
   AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles
   DB.ready = true

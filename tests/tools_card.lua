@@ -9,6 +9,9 @@ return function(A, eq, fresh, NOW)
     { items = { ahItem(1, 2), ahItem(2, 1) } },
     { items = { { itemID = 3, count = 2, verdict = { best = "de", net = 500, margin = 300 } } } },
     { items = { { itemID = 4, count = 3, verdict = { best = "vendor", net = 200 } }, { itemID = 5, count = 1, verdict = { best = "vendor", net = 100, margin = 50 } } } },
+    -- kept items (AHL-211) are not for sale: none of the counts below include them
+    { action = "keep", items = { ahItem(6, 4), { itemID = 7, count = 9, verdict = { best = "vendor", net = 900, margin = 800 } },
+      { itemID = 8, count = 1, verdict = { best = "de", net = 900, margin = 800 } } } },
   } }
   local function ctxFor(over)
     local c = { char = char, range = "30d", key = tostring(over and over.key or "k"), settings = A.DB.Get().settings,

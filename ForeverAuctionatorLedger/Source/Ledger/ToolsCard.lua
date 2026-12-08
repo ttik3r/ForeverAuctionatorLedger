@@ -50,7 +50,7 @@ end
 local function bagWays(R)
   local W = { ah = 0, de = { n = 0, gain = 0 }, vendor = { n = 0, gain = 0 }, total = num(R.total) or 0 }
   for _, g in ipairs(R.groups or {}) do
-    for _, it in ipairs(g.items or {}) do
+    for _, it in ipairs(g.action ~= "keep" and g.items or {}) do -- kept items (Ledger/Kept.lua) are not for sale
       local v = it.verdict
       if v and (it.count or 0) > 0 then
         if v.best == "ah" then
