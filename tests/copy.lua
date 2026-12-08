@@ -32,7 +32,7 @@ for _, file in ipairs(list("find ForeverAuctionatorLedger -name '*.lua' -o -name
   end
 end
 
-local docs = { "README.md", "PRODUCT.md", "docs/design.md", "docs/plan-modes.md", "docs/research-next.md" }
+local docs = { "README.md", "docs/features.md", "PRODUCT.md", "docs/design.md", "docs/plan-modes.md", "docs/research-next.md" }
 for _, file in ipairs(docs) do
   local src = read(file)
   check(homeHits(src) == 0, file .. ' still names a "Home" page')
