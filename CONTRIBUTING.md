@@ -24,8 +24,9 @@ days later closed (a reply reopens it). `confirmed` and `on-hold` issues are nev
 | `hotfix/<version>` | An urgent fix, cut from the live release's tag | Only when the maintainer asks |
 | `feature/<name>` | A large feature not ready for next yet | Only when the maintainer asks |
 
-Branch from `origin/next`. Name the branch after its task: `ahl-<n>-<slug>` for Kaneo task AHL-n, or
-`<issue>-<slug>`. The **PR base** check fails a pull request whose base is main or any other branch.
+Branch from `origin/next`. Name the branch after its task: `<issue>-<slug>` for a GitHub issue, or
+`fal-<n>-<slug>` for the maintainer's task FAL-n. The **PR base** check fails a pull request whose base is
+main or any other branch.
 Releases are cut by the maintainer: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Setup and checks
