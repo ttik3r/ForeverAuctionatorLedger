@@ -3027,7 +3027,7 @@ do
   for _ in pairs(A.DB.Get().candles) do ncandles = ncandles + 1 end
   local nsales = #A.DB.Get().sales
   A.Mode.Set(true); tickSeconds(0.2)
-  SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "stats"; sset.minimap = { angle = 100 }; sset.modules = { stats = false }
+  SE.SetScale(sset, 1.1); sset.textSize = "small"; sset.defaultTab = "stats"; sset.minimap = { angle = 100 }; sset.modules = { stats = false }; sset.dealChime = false
   A.Tooltip.Config().period = "30d"; A.Query.SetIgnored(sset, "Someone-Realm", true); sset.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }
   A.UI.ApplyAll(); tickSeconds(0.2)
   local scaled = win:GetScale()
@@ -3057,7 +3057,7 @@ do
   click(visibleButton("Reset settings"), "dialog Reset settings")
   tickSeconds(0.3); checkNoErrors("reset settings")
   check(not dlg:IsShown(), "the dialog closes on reset")
-  check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil, "Reset settings left settings behind")
+  check(sset.scale == nil and sset.textSize == nil and sset.defaultTab == nil and A.Chime.Enabled(sset), "Reset settings left settings behind (the deal chime goes back on)")
   check(not (sset.minimap and sset.minimap.angle) and sset.modules == nil, "Reset settings left the minimap button or module settings")
   check(A.Tooltip.Config().period == A.Tooltip.Defaults().period and sset.skin == "stone", "Reset settings left tooltip/skin behind")
   check(sset.ignoredChars and sset.ignoredChars["Someone-Realm"] and sset.phaseMarkers and sset.phaseMarkers[1].label == "P2", "Reset settings should keep ignored characters and phase markers")
@@ -3075,7 +3075,7 @@ do
   check(visibleButton("Restore settings from before the reset"), "the Danger block lacks the restore button while a copy is kept")
   clickReveal(sp, "Restore settings from before the reset")
   tickSeconds(0.3); checkNoErrors("danger restore")
-  check(sset.scale == 1.1 and sset.textSize == "small" and sset.defaultTab == "stats" and sset.modules and sset.modules.stats == false, "Restore did not bring the settings back")
+  check(sset.scale == 1.1 and sset.textSize == "small" and sset.defaultTab == "stats" and sset.modules and sset.modules.stats == false and sset.dealChime == false, "Restore did not bring the settings back")
   check(win:GetScale() == scaled and select(2, A.UI.Skin.Fonts.base:GetFont()) ~= baseSize, "Restore did not apply the scale and text size live")
   check(#A.DB.Get().sales == nsales, "Restore changed the records")
   check(A.Settings.UndoInfo() == nil and not visibleButton("Restore settings from before the reset"), "the restore button should go once used")
@@ -3372,6 +3372,7 @@ do
     check(sp.section == "general" and sp.scroll:GetVerticalScroll() > 0 and visibleButton("New blank profile..."), "OpenSettings(profiles) should open General scrolled to Profiles")
     A.UI.OpenSettings("mail"); tickSeconds(0.3)
     check(sp.section == "chat" and sp.scroll:GetVerticalScroll() > 0, "OpenSettings(mail) should open Chat & alerts scrolled to the Mail helper")
+    check(sp.keys.dealChime and sp.keys.dealChime[1] == "chat" and sp.keys.dealChime.control, "the deal chime row is on Chat & alerts")
     check(sp.keys.mailRoutes and sp.keys.mailRoutes[1] == "chat" and sp.keys.mailRoutes[2] == "mail", "the Mail helper rows are tagged chat/mail")
     local ctl = sp.keys.mailRoutes.control
     check(ctl and ctl.edit:IsEnabled(), "the Mail helper rows are live while the module is on")
