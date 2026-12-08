@@ -552,6 +552,15 @@ function M.AfterCut(value, ah, cut)
   return value - math.floor(value * (cut or A.Util.Cut(ah)))
 end
 
+-- The least profit (copper) a deal needs to be listed: settings.dealMinProfit, 0 = every deal. The Sniper buy list
+-- counts a listing's whole quantity, Crafts one craft, Disenchant, Vendor and Blackwater one item.
+-- settings: the settings table (default the saved one).
+function M.MinDealProfit(settings)
+  settings = settings or (A.DB and A.DB.ready and A.DB.Get().settings)
+  local v = settings and settings.dealMinProfit
+  return type(v) == "number" and v >= 1 and v < 1e12 and math.floor(v) or 0
+end
+
 -- What one unit of an item key is worth to you held: its value (ValueOf, the 14-day median) after the faction AH
 -- cut. Stock (Capital) and the net worth item columns use it. Nil without a price.
 function M.HeldValue(key, now, db)

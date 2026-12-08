@@ -60,7 +60,13 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - Does the profit tag (right end of the row) overlap long recipe names or the skill-up / favourite icons?
   - `SchematicForm:Init` / `SetRecipeInfo` and `GetRecipeInfo`, and the `ProfessionsRecipeListMixin.Event.OnRecipeSelected` EventRegistry event: which fire on a selection?
   - Classic window: do `TradeSkillFrame_Update`, `TradeSkillFrame_SetSelection`, `TradeSkillSkill1..TRADE_SKILLS_DISPLAYED`, `FauxScrollFrame_GetOffset(TradeSkillListScrollFrame)`, `GetTradeSkillInfo` and `GetTradeSkillRecipeLink` exist; does the link carry `enchant:` or `spell:` with the cached recipe id; how wide are the buttons?
-  - Does the side panel dock cleanly on the window's right edge at every UI scale, and does the window's own close hide it?
+  - Does the side panel dock cleanly beside the window at every UI scale (right edge, left when the right has no room), and does the window's own close hide it?
+- Recipe sources (AHL-220, `Recorder/Recipes.lua`, every call guarded):
+  - Merchant: `GetMerchantNumItems`, `GetMerchantItemID(i)`, `GetMerchantItemLink(i)`, `C_MerchantFrame.GetItemInfo(i)` (`price`, `hasExtendedCost`) or `GetMerchantItemInfo(i)`, and for currency items `GetMerchantItemCostInfo(i)` / `GetMerchantItemCostItem(i, 1)` (amount, currency name). Check a gold recipe vendor and a currency one.
+  - `UnitGUID("npc")` at `MERCHANT_SHOW` is `Creature-0-<server>-<instance>-<zone>-<npcID>-<spawn>` (the NPC id is the 6th field), and `GetRealZoneText()` names the vendor's zone.
+  - `C_Item.GetItemInfoInstant` / `GetItemInfoInstant` class 9 (Recipe) for recipe items new in Forever.
+  - `C_TradeSkillUI.GetRecipeInfo(id).learned` is true for known recipes, and the recipe ids from `GetAllRecipeIDs` are the spells the recipe items teach (the generated data's `spell`), so known recipes match.
+  - Whether Forever changed Classic recipe sources (vendors, prices, drops); the merchant capture replaces them once seen.
 - `C_AddOns.GetAddOnMetadata` / `GetAddOnMetadata(name, "Version")` (AHL-221, `A.Version`): which one exists on Forever and that it returns the .toc Version. Both are tried under pcall; with neither, What's new stays silent and the bug report says the version is unknown.
 - Scan rows for sell speed (AHL-222, `Integration/AuctionatorHistory.lua`): that `ScanComplete` reaches an `EventBus` listener as `ReceiveEvent(self, name, rows)`, that the rows table stays intact over the frames the recorder reads it in (a changed row count drops the pass), and that `U.AH()` is latched when the scan completes. The `FullScan` row shape `{ replicateInfo = { GetReplicateItemInfo returns } }` (quantity 3, buyout 10, itemID 17) was never seen on Forever; rows of another shape are skipped.
 - Sell protection (AHL-214, UI/SellGuard.lua, Integration `History.SaleForm`):

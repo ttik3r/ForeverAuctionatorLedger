@@ -30,15 +30,6 @@ local CONF = { high = "green", medium = "orange", low = "red" }
 local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function fh(key) return math.ceil(select(2, S.Fonts[key]:GetFont()) or 12) end
 
-local function plainMoney(c) -- "12g 5s": text ParseMoney reads back
-  local g, s, cc = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
-  local parts = {}
-  if g > 0 then parts[#parts + 1] = g .. "g" end
-  if s > 0 then parts[#parts + 1] = s .. "s" end
-  if cc > 0 then parts[#parts + 1] = cc .. "c" end
-  return #parts > 0 and table.concat(parts, " ") or "0g"
-end
-
 local function pct(v) return string.format("%d%%", math.floor((v or 0) * 100 + 0.5)) end
 local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
@@ -323,10 +314,10 @@ function UI.CreatePlanView(parent, ctx, opts)
     quick:SetSelected(horizon == "quick")
     week:SetSelected(horizon == "week")
     local invest = P.Invest(s)
-    box.shown = invest and plainMoney(invest) or ""
+    box.shown = invest and U.PlainMoney(invest) or ""
     if not box.edit:HasFocus() then box:SetText(box.shown) end
     local default = P.Budget(gold, P.Reserve(s))
-    box.edit.placeholder:SetText(default and plainMoney(default) or "0g")
+    box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
     hint:SetText(gold and ("Starts at your gold minus your reserve (" .. money(gold) .. " on hand)")
       or "Gold on hand unknown")
     if gold and hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText(money(gold) .. " on hand") end

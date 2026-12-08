@@ -94,7 +94,7 @@ function UI.CreateSniperPage(parent, ctx)
   page.helpButton = help
 
   -- Crafts only: the minimum profit per craft (Crafting.MinProfit). Recipes under it leave the list, its shopping
-  -- list, the Plan page.
+  -- list, the Plan page. The label shows the minimum the list uses (Crafting.Floor): the minimum deal profit when higher.
   local minProfit = S.FitWidth(S.Button(bar, "", 90, BTN_H - 4, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, v in ipairs(A.Crafting.MIN_PROFITS) do
@@ -110,10 +110,19 @@ function UI.CreateSniperPage(parent, ctx)
   -- Crafts and Snipe: Targets (n) opens the keep-N table (UI/TargetsPanel.lua) over the tool; n = its rows.
   local targetsBtn = S.FitWidth(S.Button(bar, "Targets", 90, BTN_H - 4, function()
     page.targetsOpen = not page.targetsOpen
+    if page.targetsOpen then page.learnOpen = nil end
     page:Refresh()
   end), 90)
   targetsBtn:Hide()
   page.targetsButton = targetsBtn
+  -- Crafts only (Recipe sources module): Can learn opens the recipes your characters can learn (UI/CanLearnList.lua).
+  local learnBtn = S.FitWidth(S.Button(bar, "Can learn", 90, BTN_H - 4, function()
+    page.learnOpen = not page.learnOpen
+    if page.learnOpen then page.targetsOpen = nil end
+    page:Refresh()
+  end), 90)
+  learnBtn:Hide()
+  page.learnButton = learnBtn
   -- Snipe only: Show risky lists the low-trust hits too (settings.sniperShowRisky).
   local riskyBtn = S.FitWidth(S.Button(bar, "Show risky", 90, BTN_H - 4, function()
     local s = UI.Settings()
@@ -122,6 +131,7 @@ function UI.CreateSniperPage(parent, ctx)
   end), 90)
   riskyBtn:Hide()
   page.riskyButton = riskyBtn
+  page.INFO_MIN = 120 -- px the bar's info line keeps before buttons wrap to a second row
 
   function page:ArrangeBar()
     if self.arranging then return end
@@ -134,19 +144,29 @@ function UI.CreateSniperPage(parent, ctx)
     help:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top)
     info:ClearAllPoints()
     info:SetPoint("TOPLEFT", bar, "TOPLEFT", 8, top) -- the page edge is the window's border: keep the text off it
-    -- from the right: Create, (?), Min profit, Targets, Show risky; the info line takes what is left
-    local edge = help
-    for _, b in ipairs({ minProfit, targetsBtn, riskyBtn }) do
+    -- from the right: Create, (?), Min profit, Targets, Can learn, Show risky; the info line takes what is left, at
+    -- least INFO_MIN wide. A button that would squeeze it below that goes on a second row under the first,
+    -- right-aligned, and the buttons after it follow there.
+    local edge, infoEdge, row2H = help, nil, nil
+    local width = bar:GetWidth() or 0
+    local used = reserve + (help:IsShown() and help:GetWidth() or 0)
+    for _, b in ipairs({ minProfit, targetsBtn, learnBtn, riskyBtn }) do
       b:ClearAllPoints()
       if b:IsShown() then
-        if edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
+        if not row2H and width > 0 and used + 6 + b:GetWidth() > width - 8 - self.INFO_MIN then
+          infoEdge, row2H = edge, 0
+          b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, -h - 4)
+        elseif edge:IsShown() then b:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
         else b:SetPoint("TOPRIGHT", bar, "TOPRIGHT", -reserve, top) end
+        if row2H then row2H = math.max(row2H, b:GetHeight()) end
+        used = used + 6 + b:GetWidth()
         edge = b
       end
     end
-    info:SetPoint("TOPRIGHT", edge, "TOPLEFT", -6, 0)
+    info:SetPoint("TOPRIGHT", infoEdge or edge, "TOPLEFT", -6, 0)
     info:SetHeight(ih)
-    if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end
+    local bh = row2H and (h + 4 + row2H) or h
+    if math.abs((bar:GetHeight() or 0) - bh) > 0.5 then bar:SetHeight(bh) end
     self.arranging = false
   end
 
@@ -217,6 +237,9 @@ function UI.CreateSniperPage(parent, ctx)
   local targets = UI.CreateTargetsPanel(f, bar, function() page.targetsOpen = nil; page:Refresh() end,
     function() page:Refresh() end)
   page.targets = targets
+  local learn = UI.CreateCanLearnList(f, bar, function(id) ctx.Go("market", tostring(id)) end)
+  learn.onMessage = function(text, short) page:SetInfo(text, short) end
+  page.learn = learn
   local de = UI.CreateDEDealsList(f, bar, function() page:SetMode("snipe") end)
   de.onMessage = function(text, short) page:SetInfo(text, short) end
   page.de = de
@@ -841,7 +864,8 @@ function UI.CreateSniperPage(parent, ctx)
     local st = Sn.Status()
     if not Sn.Pending() then buying = nil end
     local list2 = Sn.BuyList()
-    local hits, hidden = list2.rows, list2.hidden or 0
+    local hits, hidden, small = list2.rows, list2.hidden or 0, list2.small or 0
+    local smallText = small > 0 and string.format("%d under %s profit hidden", small, U.CoinsShort(list2.minProfit)) or nil
     local showRisky = A.Trust.ShowRisky(UI.Settings())
     riskyBtn:SetSelected(showRisky)
     riskyBtn:SetLabel(showRisky and "Hide risky" or "Show risky")
@@ -853,7 +877,7 @@ function UI.CreateSniperPage(parent, ctx)
       self.scanLine = string.format("%d of %d items searched%s, %d %s%s%s%s", st.scanned + st.failed, st.total,
         st.recommended > 0 and string.format(" (%d from My list, %d recommended)", st.watched, st.recommended) or "", #hits,
         #hits == 1 and "listing" or "listings",
-        hidden > 0 and (", " .. hidden .. " low trust hidden") or "",
+        (hidden > 0 and (", " .. hidden .. " low trust hidden") or "") .. (smallText and (", " .. smallText) or ""),
         st.skipped > 0 and (", " .. st.skipped .. " skipped (no market value)") or "",
         (st.stale > 0 and (", " .. st.stale .. " skipped (price older than " .. Sn.MaxAgeDays() .. " d)") or "")
           .. (st.failed > 0 and (", " .. st.failed .. " failed") or ""))
@@ -869,6 +893,7 @@ function UI.CreateSniperPage(parent, ctx)
     elseif st.total == 0 then empty = "Scan on the AH panel's Sniper tab or with the Scan key: one item per press, My list first, then the recommendations."
     elseif st.done then
       empty = hidden > 0 and (hidden .. " low-trust " .. (hidden == 1 and "listing" or "listings") .. " hidden. Click Show risky to see them.")
+        or smallText and ("No listings at or below your thresholds: " .. smallText .. " (Settings > Goblinomics > Min profit per deal).")
         or "No listings at or below your thresholds. Scan again from the AH panel."
     else empty = "No listings below your thresholds yet. Keep pressing Scan." end
     rlist:SetEmptyText(empty)
@@ -962,7 +987,8 @@ function UI.CreateSniperPage(parent, ctx)
     elseif kind == "closed" then
       say(scanMsg, "The Auction House closed: scan stopped.", "orange")
     elseif kind == "done" then
-      say(scanMsg, string.format("Scan finished: %d %s.", #Sn.Hits(), #Sn.Hits() == 1 and "listing" or "listings"), "muted")
+      local n = #(Sn.Shown(Sn.Hits()))
+      say(scanMsg, string.format("Scan finished: %d %s.", n, n == 1 and "listing" or "listings"), "muted")
     elseif (kind == "progress" or kind == "hits" or kind == "throttle") and scanMsg.stale then
       say(scanMsg, nil) -- the AH answered: "still waiting" or "busy" is past
     end
@@ -1057,13 +1083,13 @@ function UI.CreateSniperPage(parent, ctx)
 
   local craftChains = A.Crafting.Chains
 
-  -- Crafts rows at or above the minimum profit per craft, sorted; second value: every priced recipe.
+  -- Crafts rows at or above the minimum profit per craft (Crafting.Floor), sorted; second value: every priced recipe.
   function page:CraftRows()
     local db, now = A.DB.Get(), time()
     local items = Q.Items(db, "all", UI.state.char, now, ctx.Extra(), "net", false)
     local buy, sell = craftChains(db)
     local all = A.Crafting.Rows(db, buy, items, heldOfID, function(id) return M.NameOf(id) end, sell)
-    local rows = A.Crafting.AtLeast(all, A.Crafting.MinProfit(UI.Settings()))
+    local rows = A.Crafting.AtLeast(all, (A.Crafting.Floor(UI.Settings())))
     return Q.Sort(rows, clist.sortKey, clist.sortAsc), #all
   end
 
@@ -1094,7 +1120,7 @@ function UI.CreateSniperPage(parent, ctx)
 
   function page:CraftInfo()
     local n = A.Crafting.Count(A.DB.Get())
-    local min = A.Crafting.MinProfit(UI.Settings())
+    local min, deal = A.Crafting.Floor(UI.Settings())
     local loaded = A.Mastercraft.Loaded()
     local where = loaded and "known recipes from Mastercraft plus any profession window you open"
       or "open each profession window to add more"
@@ -1102,7 +1128,8 @@ function UI.CreateSniperPage(parent, ctx)
       n, where, A.Crafting.Batch(UI.Settings()))
     if min == 0 then return full, string.format("%d recipes by profit.", n) end
     local at = U.CoinsShort(min)
-    return full .. string.format(" Recipes under %s profit per craft are hidden (Min profit).", at),
+    return full .. string.format(" Recipes under %s profit per craft are hidden (%s).", at,
+        deal and "Settings > Goblinomics > Min profit per deal" or "Min profit"),
       string.format("%d of %d recipes make %s+ per craft.", #self.rows, self.craftTotal or #self.rows, at)
   end
 
@@ -1112,15 +1139,20 @@ function UI.CreateSniperPage(parent, ctx)
     local crafts = m == "crafts"
     local hasTargets = crafts or m == "snipe"
     if not hasTargets then self.targetsOpen = nil end
+    if not (crafts and A.Modules.On("recipes")) then self.learnOpen = nil end
     local tg = self.targetsOpen and true or false
+    local lo = self.learnOpen and true or false
     sn:SetShown(m == "snipe" and not tg)
     if not crafts then self.craftRecipe = nil; clist.frame:Hide(); cdetail:Hide() end
+    learn.frame:SetShown(lo)
     de.frame:SetShown(m == "de")
     vd.frame:SetShown(m == "vendor")
     cr.frame:SetShown(m == "crates")
-    create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de")
-    minProfit:SetShown(crafts)
+    create:SetShown(m ~= "snipe" and m ~= "plan" and m ~= "de" and not lo)
+    minProfit:SetShown(crafts and not lo)
     targetsBtn:SetShown(hasTargets)
+    learnBtn:SetShown(crafts and A.Modules.On("recipes"))
+    learnBtn:SetSelected(lo)
     riskyBtn:SetShown(m == "snipe" and not tg)
     if hasTargets then
       targetsBtn:SetLabel("Targets (" .. targets:Count() .. ")")
@@ -1150,10 +1182,15 @@ function UI.CreateSniperPage(parent, ctx)
       create:SetEnabled(#cr:Specs() > 0 and H.CanCreateShoppingList())
       return
     end
+    if crafts and lo then
+      clist.frame:Hide(); cdetail:Hide()
+      self:SetInfo(learn:Refresh())
+      return
+    end
     if crafts then
       self.rows, self.craftTotal = self:CraftRows()
-      local min = A.Crafting.MinProfit(UI.Settings())
-      minProfit:SetLabel("Min profit: " .. (min > 0 and U.CoinsShort(min) or "any"))
+      local min, deal = A.Crafting.Floor(UI.Settings())
+      minProfit:SetLabel("Min profit: " .. (min > 0 and U.CoinsShort(min) or "any") .. (deal and " (all deals)" or ""))
       minProfit:SetSelected(min > 0)
       clist:SetRows(self.rows)
       local open

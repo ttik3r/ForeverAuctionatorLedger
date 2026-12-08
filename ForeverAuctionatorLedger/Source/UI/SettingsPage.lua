@@ -986,8 +986,19 @@ local function buildSections(add, page)
       function() return st().debug == true end, function(v) st().debug = v and true or false end)
   end)
 
-  -- Goblinomics (listed only in Goblinomics mode): six sub-tabs, one block of rows each ----------
+  -- Goblinomics (listed only in Goblinomics mode): the minimum deal profit above six sub-tabs, one block of rows each
   add("goblinomics", function(b)
+    b:key("dealMinProfit"):textField("Min profit per deal",
+      function() local v = A.Market.MinDealProfit(st()); return v > 0 and A.Util.PlainMoney(v) or "" end,
+      function(text)
+        local v = text:match("^%s*$") and 0 or A.Cost.ParseMoney(text)
+        if not v then return end -- not an amount: the field shows the saved value again
+        v = v >= 1 and v < 1e12 and v or nil -- Market.MinDealProfit reads 1e12 and over as off: store it as off
+        if v ~= st().dealMinProfit then st().dealMinProfit = v; A.Data.Changed() end
+      end)
+    b:note("Sniper listings (the whole stack), crafts (one craft), Disenchant, under-vendor and Blackwater deals (one "
+      .. "item) that make less are hidden and stay out of Plan. Type 50s, 2g or 1g 50s; empty = every deal.")
+    b:gap(4)
     local defs = { noIndex = true } -- the tabs are in the index as places of their own (UI.CreateSettingsPage)
     for _, t in ipairs(SE.GOBLIN_TABS) do
       defs[#defs + 1] = { label = t.label, w = 70, onClick = function() st().settingsGoblinTab = t.key end,

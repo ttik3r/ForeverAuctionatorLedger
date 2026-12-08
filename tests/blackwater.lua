@@ -113,6 +113,11 @@ return function(A, eq, fresh, NOW)
   eq(c.toHome[1].confidence, "high", "candidate confidence")
   eq(#B.Candidates(db, NOW, { limit = 1 }).toHome, 1, "limit option")
   eq(#B.Candidates(db, NOW, { minSamples = 1 }).toHome, 3, "minSamples 1 adds the one-sample item")
+  db.settings.dealMinProfit = 2000
+  c = B.Candidates(db, NOW)
+  eq(#c.toHome, 1, "min deal profit: the 1500 toHome goes"); eq(c.toHome[1].key, "1", "the 3500 toHome stays")
+  eq(#c.toBW, 1, "min deal profit: the 200 toBW goes"); eq(c.count, 6, "min deal profit leaves the items compared")
+  db.settings.dealMinProfit = nil
   pr = B.Premium(db, NOW)
   -- premiums: -0.4, -0.2, -0.05, 0.5, 0.2, 0.1 -> sorted -0.4 -0.2 -0.05 0.1 0.2 0.5 -> median (−0.05+0.1)/2
   near(pr.median, 0.025, "median premium"); eq(pr.count, 6, "premium item count"); eq(pr.confidence, "medium", "premium confidence")

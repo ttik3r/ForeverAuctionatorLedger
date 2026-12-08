@@ -29,6 +29,8 @@ local function defaults()
     importedKeys = {}, -- [key] = true, records imported from Journalator
     recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p, d, th, su, cd }, see Ledger/Crafting, Ledger/LevelUp
     profSkill = {},    -- [char][profession] = { cur, max, t }: last seen profession skill, see Ledger/LevelUp
+    knownRecipes = {}, -- [char][recipeID] = true: recipes the character learned, see Ledger/RecipeSources
+    recipeSeen = {},   -- [recipe itemID][npcID] = { n, z, c, cur, amt, t }: recipes seen at vendors, see Ledger/RecipeSources
     tags = {},         -- [tagName] = { [itemKey] = true }, see Ledger/Tags
     inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
     worth = {},        -- [char][unixDay] = copper value of holdings
@@ -223,6 +225,10 @@ local function byDayMax(dst, src)
 end
 local function newerSnapshot(dst, src) return (src.t or 0) > (dst.t or 0) and src or dst end
 local function eitherTrue(dst, src) return dst or src end
+local function unionTrue(dst, src) -- [char][key] = true sets (knownRecipes): known on either
+  for k, v in pairs(src) do if v then dst[k] = true end end
+  return dst
+end
 local function laterTime(dst, src) return math.max(tonumber(dst) or 0, tonumber(src) or 0) end
 -- keyed entries (profession, cooldown id): the one with the larger `field` wins
 local function byKeyNewer(field)
@@ -370,6 +376,7 @@ function DB.RepairKeys(db)
   merge("away", laterTime)
   merge("mailExpiry", newerSnapshot) -- the newer inbox read wins
   merge("profSkill", skillCombine)
+  merge("knownRecipes", unionTrue)
   merge("cooldowns", byKeyNewer("readyAt"))
   -- who knows each recipe (Crafting.Knower)
   bump("recipes", "char", renameKb(db, function(k) return badChar(k) and mapChar(k) or splitName(k, chars) end))
@@ -451,7 +458,7 @@ function DB.MigrateRuleset(db)
   end
   rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine); rename("owned", newerSnapshot)
   rename("canDE", eitherTrue); rename("mailExpiry", newerSnapshot); rename("away", laterTime)
-  rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt"))
+  rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt")); rename("knownRecipes", unionTrue)
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
   eachIgnored(db, function(ig)
     local moves = {}
@@ -647,6 +654,8 @@ local function migrate(db, from)
   if type(db.away) ~= "table" then db.away = {} end
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
+  if type(db.knownRecipes) ~= "table" then db.knownRecipes = {} end -- recipes each character learned (recipe sources)
+  if type(db.recipeSeen) ~= "table" then db.recipeSeen = {} end -- recipes seen at vendors (recipe sources)
   if type(db.scanDiff) ~= "table" then db.scanDiff = {} end -- scan rings for the sell speed (Recorder/ScanDiff)
   if type(db.scanRows) ~= "table" then db.scanRows = {} end -- recent scan sizes (Recorder/ScanDiff)
   if type(db.bagSlots) ~= "table" then db.bagSlots = {} end -- bag sizes (tooltip price per slot)
@@ -796,7 +805,7 @@ end
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "canDE", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "canDE", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   if data.seenMail == nil then
@@ -938,6 +947,8 @@ function DB.EraseRecords()
   AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags
   AHLEDGER_DB.recipes = old.recipes or AHLEDGER_DB.recipes
   AHLEDGER_DB.profSkill = old.profSkill or AHLEDGER_DB.profSkill
+  AHLEDGER_DB.knownRecipes = old.knownRecipes or AHLEDGER_DB.knownRecipes
+  AHLEDGER_DB.recipeSeen = old.recipeSeen or AHLEDGER_DB.recipeSeen
   AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE

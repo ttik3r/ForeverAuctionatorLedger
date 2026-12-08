@@ -99,6 +99,8 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
     local text = string.format("Gear Auctionator has a price for, by profit if disenchanted: the materials at %s prices after the %.0f%% cut, from your own disenchants once there are %d of that quality and level (else an estimate), minus the AH price. %d of %d profitable. Click: %s.",
       AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.profitable, #rows,
       A.Sniper.Ready() and "search the AH" or "add to a shopping list")
+    local min = A.Market.MinDealProfit()
+    if min > 0 then text = text .. string.format(" Deals under %s profit are hidden (Settings > Goblinomics).", U.CoinsShort(min)) end
     if (st.loading or 0) > 0 then text = text .. string.format(" %d more %s loading.", st.loading, st.loading == 1 and "item is" or "items are") end
     local short = string.format("Gear by profit if disenchanted, after the %.0f%% cut: %d of %d profitable. Click: %s.", U.Cut(ah) * 100,
       st.profitable, #rows, A.Sniper.Ready() and "search the AH" or "add to a shopping list")
