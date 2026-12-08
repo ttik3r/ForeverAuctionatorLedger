@@ -158,12 +158,11 @@ local function handler(msg)
   elseif cmd == "craft" then
     if arg == "probe" then
       for _, line in ipairs(A.Mastercraft.Probe()) do A.Print(line) end
-      if A.UI and A.UI.ProfHelper then for _, line in ipairs(A.UI.ProfHelper.Probe()) do A.Print(line) end end
     elseif arg == "scan" then
       local ok, why = A.Recipes.Scan()
       A.Print(ok and "scanning the open profession window..." or ("cannot scan: " .. tostring(why)))
     else
-      A.Print(string.format("%d recipes cached%s. /fal craft scan (profession window open) | probe (Mastercraft data, profession window)",
+      A.Print(string.format("%d recipes cached%s. /fal craft scan (profession window open) | probe (Mastercraft data)",
         A.Crafting.Count(A.DB.Get()), A.Mastercraft.Loaded() and ", Mastercraft loaded" or ", Mastercraft not loaded"))
     end
   elseif cmd == "keep" then
