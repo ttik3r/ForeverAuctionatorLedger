@@ -11,13 +11,13 @@ MS.IDLE = 1.5
 MS.KINDS = { "sold", "gold", "cod", "won", "expired", "cancelled" }
 MS.TAKE_FUNCTIONS = { TakeInboxMoney = "money", TakeInboxItem = "item", AutoLootMailItem = "all" }
 
-local visit = { list = {}, byKey = {}, from = {} }
+local visit = { list = {}, byKey = {}, from = {}, waiting = {} }
 local timer, pending
 
 function MS.Enabled(s) return s.mailSummary ~= false end
 
 function MS.Reset()
-  visit = { list = {}, byKey = {}, from = {} }
+  visit = { list = {}, byKey = {}, from = {}, waiting = {} }
   pending = nil
   if timer then timer:Cancel(); timer = nil end
 end
@@ -31,6 +31,14 @@ function MS.Classify(h)
   if (h.cod or 0) > 0 then return "cod", h.item, h.itemCount or 1 end
   if (h.money or 0) > 0 then return "gold" end
   return "letter"
+end
+
+-- A pending sale invoice seen at the mailbox with the client's own delay (seconds): the toast says when gold
+-- arrives. Nothing is guessed: no delay from the client, no note.
+function MS.ClearWaiting() visit.waiting = {} end
+
+function MS.NoteWaiting(key, seconds)
+  if type(seconds) == "number" and seconds > 0 then visit.waiting[key] = seconds end
 end
 
 -- Add a take (what: "money" | "item" | "all") of mail h to the visit. key identifies the mail across takes, so a
@@ -85,6 +93,10 @@ function MS.Summary()
       if m.kind == "gold" then addName(r.names, r.idx, m.sender, 1)
       else addName(r.names, r.idx, m.name, m.count) end
     end
+  end
+  for _, sec in pairs(visit.waiting) do
+    local min = math.max(1, math.ceil(sec / 60))
+    if not out.etaMin or min < out.etaMin then out.etaMin = min end
   end
   for _, k in ipairs(MS.KINDS) do
     local r = by[k]
