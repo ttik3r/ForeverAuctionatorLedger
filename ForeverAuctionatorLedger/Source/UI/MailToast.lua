@@ -126,6 +126,8 @@ local function layout()
   local x0 = xt + (total and tw + GAP or 0)
   f.mails:SetText(num(sum.mails) .. " " .. (sum.mails == 1 and "mail" or "mails"))
   f.counts:SetText(MT.CountsText(sum))
+  f.hint:SetText((sum.etaMin and ("Gold arrives in about " .. sum.etaMin .. " min\n") or "")
+    .. "<Click for Activity · right-click to close>")
 
   local rows = MT.Rows(sum)
   f.shown = rows
