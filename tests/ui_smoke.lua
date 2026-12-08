@@ -3909,16 +3909,18 @@ end
 do
   local ah, Sk = AuctionHouseFrame, A.UI.Skin
   local sf = ah and ah.CommoditiesSellFrame
-  local loc, item
+  local loc, item, loc2
   for b = 0, 4 do
     for s = 1, C_Container.GetContainerNumSlots(b) do
       local c = C_Container.GetContainerItemInfo(b, s)
       local classID = c and select(12, C_Item.GetItemInfo(c.itemID))
-      if not loc and c and not c.isBound and classID ~= 2 and classID ~= 4 and A.History.VendorPrice(c.itemID, c.hyperlink) then
-        loc, item = { itemID = c.itemID }, c
+      if c and not c.isBound and classID ~= 2 and classID ~= 4 and A.History.VendorPrice(c.itemID, c.hyperlink) then
+        if not loc then loc, item = { itemID = c.itemID }, c
+        elseif not loc2 and c.itemID ~= item.itemID then loc2 = { itemID = c.itemID } end
       end
     end
   end
+  check(loc2, "sell guard: needs a second commodity with a vendor price in the bags")
   check(ah and ah:IsShown() and sf and loc, "sell guard: needs the open AH and a commodity with a vendor price in the bags")
   if ah and ah:IsShown() and sf and loc then
     local post, realPost, posts = sf.PostButton, C_AuctionHouse.PostCommodity, 0
@@ -3956,14 +3958,51 @@ do
       check(not o:IsShown(), "sell guard: overlay shown with the module off")
       A.Modules.Set("sellguard", true); tickSeconds(0.5)
       check(o:IsShown(), "sell guard: overlay missing with the module back on")
-      -- closing the AH takes it away
-      ah:Hide(); tickSeconds(0.5)
+      -- an Alt-pass locks again when the quantity, the duration or the item changes, or the AH closes
+      local function pass(what)
+        sf.PriceInput:SetAmount(1); tickSeconds(0.5)
+        PG.setMods(false, false, true); click(o, "sell guard overlay with Alt (" .. what .. ")"); PG.setMods(); tickSeconds(0.5)
+        check(not o:IsShown(), "sell guard: Alt-click did not unlock Post before the " .. what .. " change")
+      end
+      pass("quantity"); sf.QuantityInput.InputBox:SetText("2"); tickSeconds(0.5)
+      check(o:IsShown(), "sell guard: a new quantity did not lock Post again")
+      pass("duration"); sf.duration = 1; tickSeconds(0.5)
+      check(o:IsShown(), "sell guard: a new duration did not lock Post again")
+      sf.duration = 2
+      if loc2 then
+        pass("item"); sf:SetItem(loc2); sf.QuantityInput.InputBox:SetText("2"); sf.PriceInput:SetAmount(1); tickSeconds(0.5)
+        check(o:IsShown(), "sell guard: another item at the same price did not lock Post again")
+        sf:SetItem(loc); sf.QuantityInput.InputBox:SetText("2")
+      end
+      pass("AH close"); ah:Hide(); tickSeconds(0.5)
       check(not o:IsShown(), "sell guard: overlay stayed after the AH closed")
       ah:Show(); tickSeconds(0.5)
+      check(o:IsShown(), "sell guard: reopening the AH did not lock Post again")
     end
     C_AuctionHouse.PostCommodity = realPost
     sf:SetItem(nil); tickSeconds(0.5)
     check(not (o and o:IsShown()), "sell guard: overlay stayed with no item to post")
+
+    -- Blizzard's item form with several units: the price is per unit, the formula deposit is the whole-copper
+    -- total for the post (the stub client has no deposit of its own)
+    local isf = ah.ItemSellFrame
+    sf:Hide(); isf:Show(); isf:SetItem(loc)
+    local vendor = A.History.VendorPrice(item.itemID, item.hyperlink)
+    isf.QuantityInput.InputBox:SetText("7"); isf.PriceInput:SetAmount(1); tickSeconds(0.5)
+    local io_ = A.UI.SellGuardOverlay("item")
+    check(io_ and io_:IsShown() and PG.clickFrame(isf.PostButton) == io_, "sell guard: no overlay on the item form's Post at 1c")
+    if io_ and io_:IsShown() then
+      local dep = A.SellGuard.FormulaDeposit(vendor, 2, A.Util.AH(), 7)
+      check(io_.res.vendorTotal == vendor * 7 and io_.res.deposit == dep and dep == math.floor(dep),
+        "sell guard: item form with 7 units: vendor total or deposit wrong")
+      local ibe = io_.res.breakEven
+      isf.PriceInput:SetAmount(ibe); tickSeconds(0.5)
+      check(not io_:IsShown(), "sell guard: item form overlay stays at the break-even unit price for 7")
+      isf.PriceInput:SetAmount(ibe - 1); tickSeconds(0.5)
+      check(io_:IsShown(), "sell guard: item form overlay missing a copper under break-even for 7")
+    end
+    isf:SetItem(nil); isf:Hide(); tickSeconds(0.5)
+    check(not (io_ and io_:IsShown()), "sell guard: item form overlay stayed with no item")
 
     -- Auctionator's Selling tab: the same guard on its Post button (form read through History.SaleForm)
     ah:SelectTab(1) -- the Buy tab: no Blizzard sell frame shows

@@ -32,12 +32,27 @@ return function(A, eq, fresh, NOW)
   eq(r.below, true, "110 less a 5c cut and a 6c deposit pays 99"); eq(r.net, 99, "net with the deposit")
   eq(r.deposit, 6, "deposit kept"); eq(r.breakEven, 111, "break-even covers the deposit")
   eq(SG.Check({ vendor = 100, price = 110, cut = 0.05 }).below, false, "without the deposit 110 clears")
+  -- the formula deposit for a post of several units comes back as the whole-copper total the game charges
+  local total = SG.FormulaDeposit(83, 1, "faction", 7)
+  eq(total, 29, "formula deposit for 7 at 83c, 2 h, faction AH: 29c in all")
+  eq(V.FormulaDeposit(83, 1, "faction", 7) * 7 == 29, false, "the per-unit deposit times 7 is not 29 in doubles")
+  r = SG.Check({ vendor = 13, price = 18, qty = 7, cut = 0.05, deposit = total })
+  eq(r.net, 91, "7 at 18 pay 120 after the cut, 91 after the 29c deposit"); eq(r.below, false, "paying the vendor's 91 exactly is not below")
+  eq(r.breakEven, 18, "break-even with the formula deposit")
+  eq(SG.FormulaDeposit(nil, 1, "faction", 7), nil, "no vendor price: no formula deposit")
   -- the formula deposit's 1c minimum alone puts a 1c post below a 1c vendor price
   local dep = V.FormulaDeposit(1, 1, "faction", 1)
   eq(dep, 1, "the formula deposit is at least 1c")
   r = SG.Check({ vendor = 1, price = 1, cut = 0.05, deposit = dep })
   eq(r.below, true, "1c post with the 1c deposit pays 0"); eq(r.breakEven, 2, "2c clears a 1c vendor and the 1c deposit")
   eq(SG.Check({ vendor = 1, price = 2, cut = 0.05, deposit = dep }).below, false, "2c clears")
+
+  -- ## Blackwater: its 15% cut
+  local bw = A.Util.Cut("blackwater")
+  r = SG.Check({ vendor = 100, price = 116, cut = bw })
+  eq(r.below, true, "116 less Blackwater's 17c cut pays 99"); eq(r.cut, 17, "Blackwater cut copper"); eq(r.breakEven, 117, "Blackwater break-even")
+  eq(SG.Check({ vendor = 100, price = 117, cut = bw }).below, false, "117 less a 17c cut pays the vendor's 100")
+  eq(SG.Check({ vendor = 100, price = 116, cut = A.Util.Cut("faction") }).below, false, "the same post clears on the faction AH")
 
   -- ## breakEven is the lowest price that clears, for any cut, quantity and deposit
   local bad

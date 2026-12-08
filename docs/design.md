@@ -322,10 +322,11 @@ Saved choices from the former minimap, tooltip, panel, mail-alert and cooldown s
 ## Sell protection (AHL-214, `Ledger/SellGuard.lua`, `UI/SellGuard.lua`)
 On the Auction House sell forms (Blizzard's item and commodity forms, and Auctionator's Selling tab), when the post pays less than a vendor would, a dimmed cover sits on the Post button with one red line above it: "Below what a vendor pays: post at X or more". A plain click on the cover does nothing.
 
-- Rule: `price × qty − floor(price × qty × cut) − deposit < vendor × qty`. The price is per unit on all three forms. The cut is the open AH's (5% faction, 15% Blackwater). The deposit is the game's (`C_AuctionHouse.CalculateItemDeposit` / `CalculateCommodityDeposit`) for the chosen duration, or the vendor-price formula when the game has none. X is the lowest unit price that clears.
-- No cover when the item has no vendor price or no price is entered.
+- Rule: `price × qty − floor(price × qty × cut) − deposit < vendor × qty`. The price is per unit on all three forms. The cut is the open AH's (5% faction, 15% Blackwater). The deposit is the game's (`C_AuctionHouse.CalculateItemDeposit` / `CalculateCommodityDeposit`) for the chosen duration, or the vendor-price formula (whole copper for the post) when the game has none. X is the lowest unit price that clears.
+- No cover when the item has no vendor price or no price is entered. A Blizzard item auction with a bid and no buyout is not checked.
 - Alt-click the cover to post anyway: Post unlocks until the item, price, quantity or duration changes, or the AH closes. The tooltip shows the cut, deposit, what the post pays and what a vendor pays.
-- The cover is ours, on top of the button; Blizzard's and Auctionator's frames and scripts are never changed. A key binding or Auctionator's post shortcut still posts.
+- An Alt-pass is kept for the same item, price, quantity and duration: when Auctionator picks the same item again after a post with the same values, Post stays unlocked.
+- The cover is ours, on top of the button; Blizzard's and Auctionator's frames and scripts are never changed. A key binding, a macro, Auctionator's post shortcut, or Enter in Auctionator's Price or Quantity box still posts.
 - Auctionator's own low-price confirmation counts the cut only; ours also counts the deposit.
 
 ## Item tooltips (AHL-5)
