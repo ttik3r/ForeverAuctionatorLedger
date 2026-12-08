@@ -182,7 +182,11 @@ return function(A, eq, fresh, NOW)
   local s = X.Size(sdb, AHLEDGER_BAK)
   eq(s.records > 0 and s.candles > 0 and s.archive > 0 and s.backups > 0, true, "every part has a size")
   eq(s.candlesBW < s.candles, true, "empty candlesBW is smaller than candles")
-  eq(s.total, s.records + s.candles + s.candlesBW + s.archive + s.backups + s.rest, "total is the sum")
+  eq(s.total, s.records + s.candles + s.candlesBW + s.scans + s.archive + s.backups + s.rest, "total is the sum")
+  local rest0, scans0 = s.rest, s.scans
+  sdb.scanDiff = { house = { [1] = { { NOW, 5, 10 }, { NOW + 3600, 4, 11 } } } }
+  local s2 = X.Size(sdb, AHLEDGER_BAK)
+  eq(s2.scans > scans0 and s2.rest == rest0, true, "scan rings count on their own line, not under Other")
   local small = X.Size(DB.Get(), nil).records
   for i = 1, 300 do sdb.sales[#sdb.sales + 1] = { id = DB.NextId(), t = NOW - i, itemName = "Item", qty = 1, gross = i } end
   eq(X.Size(DB.Get(), nil).records > small, true, "more records, bigger estimate")

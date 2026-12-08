@@ -77,6 +77,7 @@ Source/Ledger/Targets.lua
 Source/Ledger/LevelUp.lua
 Source/Ledger/Manual.lua
 Source/Recorder/Prices.lua
+Source/Recorder/ScanDiff.lua
 Source/Recorder/Gold.lua
 Source/Recorder/Inventory.lua
 Source/Recorder/Recipes.lua
