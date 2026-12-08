@@ -1,6 +1,6 @@
 -- Item tooltips. Two parts: "Last sold" / "Last bought" double lines right under
--- Auctionator's own price lines (settings.tooltip.lastTrades), then the "Ledger"
--- block with lines of market data and our own trade stats. Each Ledger line is Always / Shift / Off
+-- Auctionator's own price lines (settings.tooltip.lastTrades), then, last on the tooltip after a blank line,
+-- the "Ledger" block with lines of market data and our own trade stats. Each Ledger line is Always / Shift / Off
 -- (settings.tooltip.lines) and is followed as set; the lines left on Always (verdict, sell chance, market
 -- value) are the compact tooltip, the rest shows while holding Shift.
 -- Line building and the sparkline are pure (tested offline); hooks at the bottom.
@@ -483,10 +483,11 @@ function T.Sample(now)
   return S, Mk
 end
 
--- Add the block to a tooltip. Returns true when something was added.
+-- Add the block to a tooltip, under a blank line. Returns true when something was added.
 function T.AddBlock(tooltip, S, Mk, cfg, shift, now)
   local lines = T.BuildLines(S, Mk, cfg, shift, now)
   if #lines == 0 and not lines.header then return false end
+  tooltip:AddLine(" ")
   if lines.header then tooltip:AddDoubleLine(C_BRAND .. "Ledger" .. C_END, lines.header.text)
   else tooltip:AddLine(C_BRAND .. "Ledger" .. C_END) end
   for _, l in ipairs(lines) do
@@ -514,6 +515,8 @@ end
 
 local done = setmetatable({}, { __mode = "k" }) -- tooltips that got the Ledger block
 local lastDone = setmetatable({}, { __mode = "k" }) -- tooltips that got the last sold / bought lines
+local pending = setmetatable({}, { __mode = "k" }) -- tooltips waiting for the block: the post call's data (false: none)
+local onUpdateHooked = setmetatable({}, { __mode = "k" })
 local hooked = setmetatable({}, { __mode = "k" })
 
 local function readable(v)
@@ -531,7 +534,7 @@ end
 local function trackLifecycle(tooltip)
   if hooked[tooltip] or not tooltip.HookScript then return end
   hooked[tooltip] = true
-  pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil; lastDone[self] = nil end)
+  pcall(tooltip.HookScript, tooltip, "OnTooltipCleared", function(self) done[self] = nil; lastDone[self] = nil; pending[self] = nil end)
 end
 
 -- { itemID, name, link } of the item a tooltip shows, or nil. data: the tooltip data when the caller has it.
@@ -646,6 +649,25 @@ end
 
 local safeProcess, safeAuctionTip = guarded(process), guarded(onAuctionTip)
 
+-- The block waits for the tooltip's next OnUpdate, so it comes after every line other addons add while the
+-- tooltip is set (their post calls, their hooks on SetBagItem and the like). A hooked OnUpdate runs after the
+-- tooltip's own, so GameTooltip's timed refresh gets its block back in the same frame. A tooltip whose
+-- OnUpdate cannot be hooked gets the block at once.
+local function runPending(tooltip)
+  local data = pending[tooltip]
+  if data == nil then return end
+  pending[tooltip] = nil
+  safeProcess(tooltip, data or nil)
+end
+
+local function deferProcess(tooltip, data)
+  if onUpdateHooked[tooltip] == nil then
+    onUpdateHooked[tooltip] = tooltip.HookScript and pcall(tooltip.HookScript, tooltip, "OnUpdate", runPending) or false
+  end
+  if not onUpdateHooked[tooltip] then return safeProcess(tooltip, data) end
+  pending[tooltip] = data or false
+end
+
 -- Auctionator registers its own item post call at load (it is a dependency), so its price lines are
 -- on the tooltip before ours runs; hooking AddAuctionTip puts ours between its Auction line and the
 -- lines other addons add after it.
@@ -659,7 +681,7 @@ function T.Install()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
       TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
         trackLifecycle(tooltip)
-        safeProcess(tooltip, data)
+        deferProcess(tooltip, data)
       end)
       T.hooked = "processor"
       if Enum.TooltipDataLineType and Enum.TooltipDataLineType.SellPrice then
@@ -669,7 +691,7 @@ function T.Install()
       for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
         if tip and tip.HasScript and tip:HasScript("OnTooltipSetItem") then
           trackLifecycle(tip)
-          tip:HookScript("OnTooltipSetItem", function(self) safeProcess(self, nil) end)
+          tip:HookScript("OnTooltipSetItem", function(self) deferProcess(self, nil) end)
           T.hooked = "script"
         end
       end
