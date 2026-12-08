@@ -96,6 +96,42 @@ return function(A, eq, fresh, NOW)
   eq(SA.TooltipFlags({ lines = { { leftText = "Soulbound" } } }).bound, nil, "secret line not read")
   issecretvalue = nil
   eq(next(SA.TooltipFlags(nil)), nil, "no data no flags")
+  f = SA.TooltipFlags({ lines = { { leftText = "Bracers" }, { leftText = "Soulbound" } } })
+  eq(f.soul, true, "Soulbound line: soul"); eq(f.account, nil, "Soulbound is not account-bound")
+  f = SA.TooltipFlags({ lines = { { leftText = "Account Bound" } } })
+  eq(f.bound and f.account, true, "account-bound line"); eq(f.soul, nil, "account-bound is not soulbound")
+  eq(SA.TooltipFlags({ lines = { { leftText = "This Item Begins a Quest" } } }).starts, true, "quest starter line")
+
+  -- ## Bound and quest items: what a quest uses, how the rest is priced
+  local log = { texts = { "Gnoll Paw: 3/8", "Murloc Fin: 8/8" }, items = { [77] = true } }
+  eq(SA.QuestUse({ itemID = 1, name = "Gnoll Paw" }, log), true, "an item objective names it: in use")
+  eq(SA.QuestUse({ itemID = 2, name = "Murloc Fin" }, log), true, "a finished objective still needs the item to turn in")
+  eq(SA.QuestUse({ itemID = 77, name = "Rod" }, log), true, "a quest hands it out to use")
+  eq(SA.QuestUse({ itemID = 3, name = "Old Letter" }, log), false, "no quest uses it")
+  eq(SA.QuestUse({ itemID = 3, name = "Old Letter", starts = true }, log), true, "it begins a quest: in use")
+  eq(SA.QuestUse({ itemID = 3, name = "Old Letter" }, nil), nil, "quest log unreadable: unknown")
+  eq(SA.QuestUse({ itemID = 3 }, log), nil, "no name: unknown")
+  local qctx = { log = log }
+  local p = SA.Plan({ itemID = 9, bound = true, soul = true }, qctx)
+  eq(p.noAH and p.deSelf and p.why == "soulbound" and not p.skip, true, "soulbound: priced, no AH, only this character disenchants")
+  p = SA.Plan({ itemID = 9, bound = true, account = true }, qctx)
+  eq(p.noAH == true and not p.deSelf, true, "account-bound: no AH, any character disenchants")
+  p = SA.Plan({ itemID = 9, bound = true }, qctx)
+  eq(p.deSelf, true, "bound, kind unknown: only this character disenchants")
+  p = SA.Plan({ itemID = 1, name = "Gnoll Paw", quest = true }, qctx)
+  eq(p.skip == "quest" and p.inUse == true, true, "quest item a quest uses: not priced, in use")
+  p = SA.Plan({ itemID = 3, name = "Old Letter", quest = true }, qctx)
+  eq(p.quest and p.noAH and p.why == "quest" and not p.skip, true, "quest item no quest uses: priced without the AH")
+  p = SA.Plan({ itemID = 3, name = "Old Letter", classID = 12 }, qctx)
+  eq(p.quest == true and not p.noAH, true, "quest class without the Quest Item line: the AH stays a way")
+  p = SA.Plan({ itemID = 3, name = "Old Letter", quest = true }, { log = false })
+  eq(p.skip == "quest" and not p.inUse, true, "quest log unreadable: skipped, never destroyed")
+  eq(SA.Plan({ openable = true, bound = true }, qctx).skip, "openable", "openable skipped first")
+  eq(next(SA.Plan({ itemID = 9 }, qctx)), nil, "a free item: no limits")
+  eq(T.VerdictWord({ best = "vendor", net = 40, bound = true }):find("VENDOR", 1, true) ~= nil, true,
+    "bound item: the one way left is still shown")
+  eq(T.VerdictWord(SA.DESTROY):find("DESTROY", 1, true) ~= nil, true, "unused worthless quest item: DESTROY")
+  eq(T.VerdictWord(SA.QUEST_KEEP):find("KEEP", 1, true) ~= nil, true, "quest item in use: KEEP")
 
   -- ## Item types inside a sell-way group
   A.StatsMore.ResetCache()
@@ -211,6 +247,32 @@ return function(A, eq, fresh, NOW)
   db.canDE = nil
   v = SA.Evaluate({ itemID = 501 }, SA.Context(db, NOW, "faction"))
   eq(v.best, "vendor", "cheap AH price: vendor"); eq(v.net, 250, "vendor net")
+  -- bound: no AH way; a soulbound item disenchants only when this character can
+  db.canDE = { ["Alt-Realm"] = true }
+  v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
+  eq(v.best == "vendor" and v.options.ah == nil and v.bound == true, true, "soulbound, an alt enchants: vendor, no AH")
+  eq(v.runner, nil, "soulbound: the alt's disenchant is no runner-up")
+  v = SA.Evaluate({ itemID = 500, noAH = true }, SA.Context(db, NOW, "faction"))
+  eq(v.best, "de", "account-bound, an alt enchants: disenchant")
+  db.canDE = { ["Jandro-Realm"] = true }
+  v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
+  eq(v.best == "de" and v.runner == "vendor", true, "soulbound, this character enchants: disenchant over vendor")
+  db.canDE = nil
+  -- the tooltip: flags from its lines, the quest log from the client
+  local oldQL = C_QuestLog
+  C_QuestLog = { GetNumQuestLogEntries = function() return 1 end, GetInfo = function() return { questID = 9 } end,
+    GetQuestObjectives = function() return { { type = "item", text = "Gnoll Paw: 3/8" } } end }
+  local tipV = SA.ForItem({ itemID = 500, name = "Thing", flags = { bound = true, soul = true } }, NOW)
+  eq(tipV and tipV.best, "vendor", "tooltip: soulbound item vendors")
+  eq(T.VerdictWord(tipV):find("VENDOR", 1, true) ~= nil, true, "tooltip: soulbound verdict on the header")
+  eq(SA.ForItem({ itemID = 503, name = "Gnoll Paw", flags = { quest = true } }, NOW), SA.QUEST_KEEP, "tooltip: quest item in use: keep")
+  local qv = SA.ForItem({ itemID = 501, name = "Old Letter", flags = { quest = true } }, NOW)
+  eq(qv.best == "vendor" and qv.options.ah == nil, true, "tooltip: unused quest item a vendor buys: vendor, no AH way")
+  eq(SA.ForItem({ itemID = 998, name = "Old Letter", flags = { quest = true } }, NOW), SA.DESTROY, "tooltip: unused worthless quest item: destroy")
+  eq(SA.ForItem({ itemID = 998, name = "Old Rag", flags = { bound = true, soul = true } }, NOW), nil, "tooltip: worthless soulbound item: no verdict")
+  C_QuestLog = nil
+  eq(SA.ForItem({ itemID = 997, name = "Old Letter", flags = { quest = true } }, NOW), nil, "tooltip: no quest log: no verdict")
+  C_QuestLog = oldQL
   eq(SA.Evaluate({ itemID = 999 }, SA.Context(db, NOW, "faction")), nil, "unknown item: no verdict")
   local text = T.RunnerUpText(V.Compute({ chance = 0.5, market = 12000, cut = 0, deposit = 0, vendor = 1500 }))
   eq(text:find("AH", 1, true) ~= nil and text:find("beats", 1, true) ~= nil and text:find("vendor", 1, true) ~= nil, true,
@@ -226,12 +288,15 @@ return function(A, eq, fresh, NOW)
     { itemID = 501, stackCount = 3, hyperlink = "|Hitem:501|h[Cheap]|h" },
     { itemID = 500, stackCount = 1, hyperlink = "|Hitem:500|h[Thing]|h" },
     { itemID = 502, stackCount = 1, isBound = true },
+    { itemID = 504, stackCount = 1, isBound = true },
     { itemID = 503, stackCount = 1, hasLoot = true },
     { itemID = 999, stackCount = 1 },
+    { itemID = 503, stackCount = 1, hyperlink = "|Hitem:503|h[Letter]|h" }, -- begins a quest: kept out of the list
     nil,
   }
-  C_Container = { GetContainerNumSlots = function(b) return b == 0 and 7 or 0 end,
-    GetContainerItemInfo = function(b, s) return b == 0 and bag[s] or nil end }
+  C_Container = { GetContainerNumSlots = function(b) return b == 0 and 9 or 0 end,
+    GetContainerItemInfo = function(b, s) return b == 0 and bag[s] or nil end,
+    GetContainerItemQuestInfo = function(_, s) return s == 8 and { isQuestItem = true, questID = 5 } or { isQuestItem = false } end }
   local got
   SA.listeners = {}
   SA.Subscribe(function(R) got = R end)
@@ -244,10 +309,11 @@ return function(A, eq, fresh, NOW)
   eq(#got.groups, 2, "two actions")
   eq(got.groups[1].action, "ah", "AH group first"); eq(got.groups[2].action, "vendor", "vendor group next")
   eq(got.groups[2].items[1].count, 5, "stacks merged")
-  eq(got.groups[2].total, 1250, "vendor total 5 x 250")
+  eq(got.groups[2].total, 1250 + 40, "vendor total 5 x 250 and the bound item's 40")
   eq(got.groups[1].total, facNet, "AH total")
-  eq(got.total, facNet + 1250, "bag total")
-  eq(got.skipped.soulbound, 1, "bound item skipped"); eq(got.skipped.openable, 1, "openable skipped")
+  eq(got.total, facNet + 1250 + 40, "bag total")
+  eq(got.skipped.soulbound, 1, "bound item nothing pays for skipped"); eq(got.skipped.openable, 1, "openable skipped")
+  eq(got.skipped.quest, 1, "quest starter skipped, not priced at its vendor price")
   eq(got.unpriced, 1, "worthless item counted")
   -- old container API fallback (positional returns)
   C_Container = nil
