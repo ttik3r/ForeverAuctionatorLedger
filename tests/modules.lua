@@ -195,6 +195,20 @@ return function(A, eq, fresh, NOW)
   eq(#vrows, 0, "Vendor off: no deal rows"); eq(vst.seen, 0, "Vendor off: nothing evaluated")
   M.Set("disenchant", true); M.Set("vendor", true)
 
+  -- ## Crates off: no tab, no tool, no tooltip line, nothing learned
+  fresh()
+  eq(M.ForTool("crates"), "crates", "the crates tool is the Crates module")
+  M.Set("crates", false)
+  eq(M.ToolOn("crates"), false, "Crates off: the tool is off (no Goblinomics tab, no AH panel tab)")
+  eq(A.Tooltip.Gather({ itemID = 248682, name = "Crate" }, nil, A.Tooltip.Config({}), NOW).crate, nil, "Crates off: no tooltip line")
+  local saveQL = C_QuestLog
+  C_QuestLog = { GetQuestObjectives = function() return { { numRequired = 4 } } end }
+  A.FavorRec.OnAccepted("QUEST_ACCEPTED", 94004)
+  C_QuestLog = saveQL
+  eq(next(A.Favor.Trade(A.DB.Get()).writs), nil, "Crates off: the recorder learns nothing")
+  M.Set("crates", true)
+  eq(M.ToolOn("crates"), true, "Crates on: the tool is back")
+
   -- ## The removed Restock tool: saved settings move on, records stay
   local S = { goldTab = "restock", settingsGoblinTab = "restock", restockBelow = 0.8, restockLevel = 40,
     modules = { restock = false, bags = false } }
