@@ -12,7 +12,8 @@
 --            estimate when you never posted the item
 --   de       ItemStats.Destroy (measured disenchants, else Auctionator's value); a candidate only when
 --            a character is known to disenchant (db.canDE[char])
--- Soulbound, quest and openable items (lockboxes, junkboxes, clams) are skipped. The bag list is
+-- Soulbound, quest and openable items (lockboxes, junkboxes, clams) are skipped. Kept items (Ledger/Kept.lua) are
+-- priced like the rest but listed in a Keep group after the sell ways, outside the totals. The bag list is
 -- built in batches across frames and rebuilt debounced. TooltipFlags, SkipReason, CanDisenchant and
 -- Group are pure (tested offline).
 local A = AHLedger
@@ -26,10 +27,11 @@ SA.BATCH = 4        -- bag slots read or items priced per frame (pricing reads t
 SA.DEBOUNCE = 1.0   -- seconds of bag quiet before the list is rebuilt
 
 SA.ACTIONS = { "ah", "vendor", "de" } -- list order
+SA.KEEP = "keep" -- the group of kept items, after the ways (not a way: nothing is sold)
 SA.LABEL = { ah = "AH", vendor = "Vendor", de = "Disenchant" }
 SA.SHORT = { ah = "AH", vendor = "vendor", de = "DE" }
-SA.GROUP_LABEL = { ah = "Post on the AH", vendor = "Sell to a vendor", de = "Disenchant" }
-SA.COLOR = { ah = "|cffffd100", vendor = "|cffd0d0d0", de = "|cffa335ee" }
+SA.GROUP_LABEL = { ah = "Post on the AH", vendor = "Sell to a vendor", de = "Disenchant", keep = "Keep" }
+SA.COLOR = { ah = "|cffffd100", vendor = "|cffd0d0d0", de = "|cffa335ee", keep = "|cff80c0ff" }
 
 -- ## Item filters -----------------------------------------------------------------------
 
@@ -232,16 +234,23 @@ function SA.Types(g)
   return nil
 end
 
--- items: array of { itemID, count, verdict, classID, subClassID }. Returns { groups = { { action, label, items, total,
--- count, types } } in SA.ACTIONS order (empty ones left out, items by total desc; types = typesOf the items), total,
--- unpriced }. item.total = net x count.
+-- items: array of { itemID, count, verdict, kept, classID, subClassID }. Returns { groups = { { action, label, items,
+-- total, count, types } } in SA.ACTIONS order, then the Keep group (action SA.KEEP: the kept items, priced or not;
+-- its total is what they are worth at their best way, left out of R.total). Empty groups are left out, items by
+-- total desc, types = typesOf the items. R = { groups, total, unpriced (not kept, no verdict) }. item.total = net x
+-- count (0 for a kept item without a verdict).
 function SA.Group(items)
   local by = {}
   for _, a in ipairs(SA.ACTIONS) do by[a] = { action = a, label = SA.GROUP_LABEL[a], items = {}, total = 0, count = 0 } end
+  local keep = { action = SA.KEEP, label = SA.GROUP_LABEL.keep, items = {}, total = 0, count = 0 }
   local R = { groups = {}, total = 0, unpriced = 0 }
   for _, it in ipairs(items) do
     local v = it.verdict
-    if v then
+    if it.kept then
+      it.total = v and v.net * (it.count or 1) or 0
+      keep.items[#keep.items + 1] = it
+      keep.total, keep.count = keep.total + it.total, keep.count + (it.count or 1)
+    elseif v then
       local g = by[v.best]
       it.total = v.net * (it.count or 1)
       g.items[#g.items + 1] = it
@@ -251,7 +260,8 @@ function SA.Group(items)
       R.unpriced = R.unpriced + 1
     end
   end
-  for _, a in ipairs(SA.ACTIONS) do
+  by[SA.KEEP] = keep
+  for _, a in ipairs({ "ah", "vendor", "de", SA.KEEP }) do
     local g = by[a]
     if #g.items > 0 then
       table.sort(g.items, function(x, y)
@@ -263,6 +273,24 @@ function SA.Group(items)
     end
   end
   return R
+end
+
+-- The Keep group of a result, or nil.
+function SA.KeepGroup(R)
+  for _, g in ipairs(R and R.groups or {}) do
+    if g.action == SA.KEEP then return g end
+  end
+end
+
+-- Regroup the last pass after keep marks changed (Kept.Set), without reading the bags again, and tell the listeners.
+function SA.Regroup(db)
+  local R = SA.state.result
+  if not (R and R.items) then return end
+  for _, it in ipairs(R.items) do it.kept = A.Kept.Is(db, it.itemID) end
+  local N = SA.Group(R.items)
+  N.items, N.skipped, N.t, N.ah = R.items, R.skipped, R.t, R.ah
+  SA.state.result = N
+  for _, fn in ipairs(SA.listeners) do pcall(fn, N) end
 end
 
 -- Container API: modern C_Container, else the old globals (positional returns).
@@ -328,8 +356,8 @@ end
 function SA.Subscribe(fn) SA.listeners[#SA.listeners + 1] = fn end
 
 -- Read and price the current character's bags, SA.BATCH slots or items per frame. A request while a
--- pass runs queues exactly one more pass. Result (SA.state.result): SA.Group plus
--- skipped = { count, soulbound, quest, openable }, t, ah. Returns false when it cannot run.
+-- pass runs queues exactly one more pass. Result (SA.state.result): SA.Group plus items (every priced or unpriced
+-- item, for SA.Regroup), skipped = { count, soulbound, quest, openable }, t, ah. Returns false when it cannot run.
 function SA.Scan()
   local st = SA.state
   if not A.DB.ready or not A.Modules.On("bags") then return false end -- the bag list belongs to Bags: off, nothing reads the bags
@@ -349,7 +377,7 @@ function SA.Scan()
   local i, j = 1, 1
   local function finish()
     local R = SA.Group(order)
-    R.skipped, R.t, R.ah = skipped, now, ctx.ah
+    R.items, R.skipped, R.t, R.ah = order, skipped, now, ctx.ah
     st.result, st.running = R, false
     for _, fn in ipairs(SA.listeners) do pcall(fn, R) end
     if st.pending then st.pending = false; SA.Scan() end
@@ -370,7 +398,7 @@ function SA.Scan()
           byId[e.itemID].slots = byId[e.itemID].slots + 1
         else
           local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, noValue = e.noValue, slots = 1,
-            classID = e.classID, subClassID = e.subClassID }
+            classID = e.classID, subClassID = e.subClassID, kept = A.Kept.Is(db, e.itemID) }
           byId[e.itemID] = it
           order[#order + 1] = it
         end

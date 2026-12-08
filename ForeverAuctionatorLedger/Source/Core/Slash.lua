@@ -156,6 +156,8 @@ local function handler(msg)
   elseif cmd == "keep" then
     if not A.Modules.AnyOn("crafts", "sniper") then return A.Modules.Tell("crafts") end
     A.Targets.SlashKeep(arg)
+  elseif cmd == "kept" then
+    A.Kept.Slash(arg)
   elseif cmd == "craftlist" or cmd == "levelup" then
     if not A.Modules.On("crafts") then return A.Modules.Tell("crafts") end
     if cmd == "craftlist" then A.CraftStock.SlashList(arg) else A.LevelUp.Slash(arg) end
@@ -281,7 +283,7 @@ local function handler(msg)
     end
   elseif cmd == "setup" then
     if A.UI and A.UI.OpenSetup then A.UI.OpenSetup() else A.Print("window not available") end
-  else A.Print("/ahl (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | minimap | restore [previous|safety] | reset confirm") end
+  else A.Print("/ahl (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | minimap | restore [previous|safety] | reset confirm") end
 end
 
 A.SlashHandler = handler

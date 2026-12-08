@@ -1,7 +1,7 @@
 -- Export / import strings and the saved-data size estimate. Pure Lua, offline testable.
 --   AHLX1:<adler32 hex>:<payload length>:<base64 payload>
 -- The payload is a compact text serialisation of the record lists, archive, settings, tags, sniper list,
--- targets, AH visits, cost overrides and import keys (not candles, inventory, gold or recipes).
+-- targets, kept items, AH visits, cost overrides and import keys (not candles, inventory, gold or recipes).
 -- Repeated strings (field names, item names, characters) go into a dictionary once. Parsing is hand written:
 -- a pasted string is never run as code.
 local A = AHLedger
@@ -11,7 +11,7 @@ A.Export = X
 X.VERSION = 1
 X.PREFIX = "AHLX"
 X.KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "archive",
-  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "targets", "ahVisits", "version" }
+  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "targets", "kept", "ahVisits", "version" }
 local LISTS = { "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" } -- time-ordered record lists
 
 -- ## Serialisation ----------------------------------------------------------------
@@ -405,7 +405,7 @@ function X.Merge(db, data)
   end
   -- watch groups union by name (A.Watch.Merge), so they are not filled as a keyed extra
   local incomingGroups = type(data.settings) == "table" and data.settings.watchGroups
-  fill("settings", "watchGroups"); fill("costOverrides"); fill("importedKeys")
+  fill("settings", "watchGroups"); fill("costOverrides"); fill("importedKeys"); fill("kept")
   if type(db.settings) == "table" then
     if type(incomingGroups) == "table" then A.Watch.Merge(db.settings, incomingGroups) end
     A.DB.MigrateSettings(db.settings) -- keys of an older export string (watchlist, sniperMode, desk/sniper pages)
