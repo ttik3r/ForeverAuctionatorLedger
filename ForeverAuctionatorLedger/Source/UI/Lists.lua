@@ -16,9 +16,10 @@ local function arrowRoom(list, col)
   return (col.align == "RIGHT" and not col.nosort and col.key == list.sortKey) and 12 or 0
 end
 
--- Columns the player sizes and hides (lists with opts.id): drag a header's right edge, right-click a header for the
--- column checklist and Reset columns. Saved in settings.columns[id] = { w = { [col key] = px at the normal text
--- size }, hide = { [col key] = true } }. An item column always shows.
+-- Columns the player sizes, hides and orders (lists with opts.id): drag a header's right edge, right-click a header for
+-- the column menu (show, hide and drag columns; Reset columns). Saved in settings.columns[id] = { w = { [col key] = px
+-- at the normal text size }, hide = { [col key] = true }, order = { col keys, left to right } }. An item column always
+-- shows.
 local GRIP = 8
 local function colKey(c, i) return c.key or tostring(i) end
 local function locked(c) return c.kind == "item" end
@@ -33,6 +34,32 @@ local function colStore(list, make)
   local s = st.columns[id]
   if not s and make then s = { w = {}, hide = {} }; st.columns[id] = s end
   return s
+end
+
+-- The column indices in display order (list.seq): the saved order's keys that still exist, then each column it does
+-- not name right after the column before it in the page's order. Rebuilt when the saved order table changes.
+local function columnSeq(list, saved)
+  local order = saved and saved.order
+  if list.seq and list.seqFrom == order then return list.seq end
+  local cols, seq, at = list.columns, {}, {}
+  if order then
+    local byKey = {}
+    for i, c in ipairs(cols) do byKey[colKey(c, i)] = i end
+    for _, k in ipairs(order) do
+      local i = byKey[k]
+      if i and not at[i] then seq[#seq + 1] = i; at[i] = true end
+    end
+  end
+  for i = 1, #cols do
+    if not at[i] then
+      local p = 0
+      for n, v in ipairs(seq) do if v == i - 1 then p = n; break end end
+      table.insert(seq, p + 1, i)
+      at[i] = true
+    end
+  end
+  list.seq, list.seqFrom = seq, order
+  return seq
 end
 
 -- Column kinds: "text" (default), "item" (icon + quality name), "badge", "spark", "bar", "button", "edit".
@@ -448,10 +475,12 @@ local function layoutColumns(list)
     end
   end
   -- with no flexible column showing (every one dragged or hidden), the last column takes the room left over
+  local seq = columnSeq(list, saved)
   local lastOn = 0
-  for i = 1, #cols do if not list.off[i] then lastOn = i end end
+  for _, i in ipairs(seq) do if not list.off[i] then lastOn = i end end
   local x = 0
-  for i, c in ipairs(cols) do
+  for _, i in ipairs(seq) do
+    local c = cols[i]
     local w = cw[i] and wOf[i] or floorOf[i] or math.floor(free * (c.weight or 1) / math.max(1, weights))
     if list.off[i] then w = 0 elseif i == lastOn and weights == 0 then w = w + free end
     list.x[i], list.w[i] = x, w
@@ -461,7 +490,7 @@ local function layoutColumns(list)
     b:SetPoint("TOPLEFT", list.content, "TOPLEFT", x, 0)
     b:SetSize(w, list.headerH)
     if not list.off[i] then fitHeader(list, b, w) end
-    if b.grip then b.grip:SetShown(not list.off[i] and i < lastOn) end
+    if b.grip then b.grip:SetShown(not list.off[i] and i ~= lastOn) end
     x = x + w
   end
   -- The header grows to fit a title that wraps to two lines (a compact theme keeps 6 px of air around it);
@@ -500,8 +529,11 @@ end
 -- takes the width; a flexible i next to a fixed j gives it to j, so the flexible columns keep filling the list; two
 -- flexible columns: i becomes fixed at the width dragged.
 local function startDrag(list, i, grip)
-  local j
-  for k = i + 1, #list.columns do if not list.off[k] then j = k; break end end
+  local j, past
+  for _, k in ipairs(columnSeq(list, colStore(list))) do
+    if past and not list.off[k] then j = k; break end
+    if k == i then past = true end
+  end
   local s = j and colStore(list, true)
   if not s then return end
   local t, sign = i, 1
@@ -518,23 +550,228 @@ local function startDrag(list, i, grip)
   end)
 end
 
--- Right-click on a header: a checkbox per column that can hide (titled, not an item column, not hidden by the page
--- itself), then Reset columns. The last column showing stays; hiding the sorted column sorts the list its own way.
-local function columnMenu(list, owner)
-  UI.OpenMenu(owner, function(_, root)
-    root:CreateTitle("Columns")
-    for i, c in ipairs(list.columns) do
-      if c.title and c.title ~= "" and not locked(c) and (c.shown == nil or c.shown()) then
-        root:CreateCheckbox(c.title, function() local s = colStore(list); return not (s and s.hide[colKey(c, i)]) end,
-          function() list:ToggleColumn(i) end)
-      end
+-- Right-click on a header: the column menu, a row per column the player can arrange (titled, not hidden by the page
+-- itself) in the list's order, then Reset columns. A row's box shows or hides its column (an item column always
+-- shows: its box stays ticked, dimmed); the grip at its right (three bars) drags the column to another place, and the
+-- list follows while it moves. The last column showing stays; hiding the sorted column sorts the list its own way.
+-- Escape (out of combat: UI.SetKeyboard), a click outside the menu or the list hiding closes it.
+local pop
+local MENU_GRIP = 22 -- width of a row's drag grip
+
+-- Move menu entry `from` to place `to`: the menu's columns trade places in the list's order, the columns it does not
+-- show keep theirs.
+local function moveEntry(list, entries, from, to)
+  local s = colStore(list, true)
+  if not s then return end
+  table.insert(entries, to, table.remove(entries, from))
+  local listed, order, n = {}, {}, 0
+  for _, k in ipairs(entries) do listed[k] = true end
+  for _, k in ipairs(columnSeq(list, s)) do
+    if listed[k] then n = n + 1; k = entries[n] end
+    order[#order + 1] = colKey(list.columns[k], k)
+  end
+  s.order = order
+  layoutColumns(list)
+end
+
+local function paintGrip(r, lit)
+  local c = lit and C.gold or C.muted
+  for _, t in ipairs(r.bars) do S.SetColor(t, c, lit and 1 or 0.8) end
+end
+
+local function paintRow(r)
+  local list, i = pop.list, r.col
+  local c, s = list.columns[i], colStore(list)
+  local on = locked(c) or not (s and s.hide[colKey(c, i)])
+  S.SetColor(r.box.bg, C.field)
+  r.tick:SetShown(on)
+  S.SetColor(r.tick, C.gold, locked(c) and 0.45 or 1)
+  local t = (on and not locked(c)) and C.text or C.muted
+  r.fs:SetTextColor(t[1], t[2], t[3])
+  local dragged = pop.drag ~= nil and pop.drag.col == i
+  S.SetColor(r.drag, C.gold, 0.18)
+  r.drag:SetShown(dragged)
+  paintGrip(r, dragged)
+end
+
+-- Row k shows menu entry k.
+local function placeRows()
+  for k, r in ipairs(pop.rows) do
+    local i = pop.entries[k]
+    r:SetShown(i ~= nil)
+    if i then
+      r.col = i
+      r:SetText(pop.list.columns[i].title)
+      paintRow(r)
     end
-    root:CreateDivider()
-    root:CreateButton("Reset columns", function() list:ResetColumns() end)
+  end
+end
+
+local function stopMove()
+  if not pop.drag then return end
+  pop.drag = nil
+  placeRows()
+end
+
+-- While a grip is held: the entry goes to the row under the cursor.
+local function moveStep()
+  local d = pop.drag
+  if not IsMouseButtonDown("LeftButton") then return stopMove() end
+  local top = pop.rows[1]:GetTop()
+  if not top then return end
+  local _, cy = GetCursorPosition()
+  cy = cy / pop:GetEffectiveScale()
+  local to = math.max(1, math.min(#pop.entries, math.floor((top - cy) / pop.rh) + 1))
+  if to ~= d.at then
+    moveEntry(pop.list, pop.entries, d.at, to)
+    d.at = to
+    placeRows()
+  end
+end
+
+local function newRow(k)
+  local r = CreateFrame("Button", nil, pop)
+  r._ahlOwnText = true
+  r:RegisterForClicks("LeftButtonUp")
+  r:SetHighlightTexture(WHITE, "ADD")
+  local hl = r:GetHighlightTexture()
+  if hl then hl:SetVertexColor(1, 1, 1, 0.06) end
+  r.drag = r:CreateTexture(nil, "BACKGROUND")
+  r.drag:SetAllPoints()
+  r.drag:Hide()
+  r.box = CreateFrame("Frame", nil, r)
+  r.box:SetSize(14, 14)
+  r.box:SetPoint("LEFT", r, "LEFT", 10, 0)
+  r.box.bg = r.box:CreateTexture(nil, "BACKGROUND")
+  r.box.bg:SetAllPoints()
+  S.Border(r.box, C.fieldEdge)
+  r.tick = r.box:CreateTexture(nil, "ARTWORK")
+  r.tick:SetPoint("TOPLEFT", r.box, "TOPLEFT", 3, -3)
+  r.tick:SetPoint("BOTTOMRIGHT", r.box, "BOTTOMRIGHT", -3, 3)
+  r.fs = S.ButtonText(r, S.Fonts.base, "")
+  r.fs:ClearAllPoints()
+  r.fs:SetPoint("LEFT", r.box, "RIGHT", 6, 0)
+  r.fs:SetJustifyH("LEFT")
+  local g = CreateFrame("Frame", nil, r)
+  g:SetPoint("TOPRIGHT", r, "TOPRIGHT", -4, 0)
+  g:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -4, 0)
+  g:SetWidth(MENU_GRIP)
+  g:EnableMouse(true)
+  r.grip, r.bars = g, {}
+  for n = 1, 3 do
+    local t = g:CreateTexture(nil, "ARTWORK")
+    t:SetSize(10, 2)
+    t:SetPoint("CENTER", g, "CENTER", 0, (2 - n) * 4)
+    r.bars[n] = t
+  end
+  g:SetScript("OnEnter", function() paintGrip(r, true) end)
+  g:SetScript("OnLeave", function() if not pop.drag then paintGrip(r, false) end end)
+  g:SetScript("OnMouseDown", function(_, button)
+    if button ~= "LeftButton" then return end
+    pop.drag = { col = r.col, at = k }
+    placeRows()
+  end)
+  g:SetScript("OnMouseUp", stopMove)
+  r:SetScript("OnClick", function()
+    pop.list:ToggleColumn(r.col)
+    placeRows()
+  end)
+  return r
+end
+
+local function buildMenu()
+  pop = CreateFrame("Frame", "AHLedgerColumnMenu", UIParent)
+  pop:SetFrameStrata("FULLSCREEN_DIALOG")
+  pop:SetFrameLevel(10)
+  pop:SetClampedToScreen(true)
+  pop:EnableMouse(true)
+  pop:Hide()
+  pop.panel = S.Panel(pop, { bg = C.dialog, tex = true })
+  pop.panel:SetAllPoints(pop)
+  pop.panel:SetFrameLevel(pop:GetFrameLevel() - 1)
+  pop.title = S.Label(pop, "Columns", C.gold)
+  pop.title:SetPoint("TOPLEFT", pop, "TOPLEFT", 10, -8)
+  pop.rows = {}
+  pop.line = S.Divider(pop)
+  pop.reset = CreateFrame("Button", nil, pop)
+  pop.reset:RegisterForClicks("LeftButtonUp")
+  pop.reset:SetHighlightTexture(WHITE, "ADD")
+  local hl = pop.reset:GetHighlightTexture()
+  if hl then hl:SetVertexColor(1, 1, 1, 0.06) end
+  pop.reset.fs = S.ButtonText(pop.reset, S.Fonts.base, "Reset columns")
+  pop.reset.fs:ClearAllPoints()
+  pop.reset.fs:SetPoint("LEFT", pop.reset, "LEFT", 10, 0)
+  pop.reset:SetScript("OnClick", function()
+    local list = pop.list
+    pop:Hide()
+    list:ResetColumns()
+  end)
+  pop:SetScript("OnShow", function(self)
+    self:RegisterEvent("GLOBAL_MOUSE_DOWN")
+    UI.SetKeyboard(self, true)
+  end)
+  pop:SetScript("OnHide", function(self)
+    self:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+    UI.SetKeyboard(self, false)
+    self.drag, self.list = nil, nil
+  end)
+  pop:SetScript("OnEvent", function(self) if not self:IsMouseOver() then self:Hide() end end)
+  pop:SetScript("OnUpdate", function(self)
+    if not (self.list and self.list.frame:IsVisible()) then return self:Hide() end
+    if self.drag then moveStep() end
+  end)
+  pop:SetScript("OnKeyDown", function(self, key)
+    local esc = key == "ESCAPE"
+    if UI.SetPropagate(self, not esc) and esc then self:Hide() end
   end)
 end
 
--- opts: id (a stable name, e.g. "activity.feed": the player can size and hide its columns, saved under it);
+local function textWidth(fs) return math.ceil((fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0) end
+
+-- Opens the menu for list at the cursor.
+local function columnMenu(list)
+  if not pop then buildMenu() end
+  pop:Hide()
+  local entries = {}
+  for _, i in ipairs(columnSeq(list, colStore(list))) do
+    local c = list.columns[i]
+    if c.title and c.title ~= "" and (c.shown == nil or c.shown()) then entries[#entries + 1] = i end
+  end
+  pop.list, pop.entries, pop.drag = list, entries, nil
+  local rh = S.theme.btnH or 22
+  pop.rh = rh
+  local top = 8 + math.ceil(pop.title:GetStringHeight() or 12) + 6
+  local w = math.max(150, textWidth(pop.title) + 20, textWidth(pop.reset.fs) + 20)
+  for k, i in ipairs(entries) do
+    local r = pop.rows[k] or newRow(k)
+    pop.rows[k] = r
+    r:SetText(list.columns[i].title)
+    w = math.max(w, 10 + 14 + 6 + textWidth(r.fs) + 12 + MENU_GRIP + 4)
+  end
+  for k, r in ipairs(pop.rows) do
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", pop, "TOPLEFT", 0, -top - (k - 1) * rh)
+    r:SetSize(w, rh)
+  end
+  local y = top + #entries * rh + 5
+  pop.line:ClearAllPoints()
+  pop.line:SetPoint("TOPLEFT", pop, "TOPLEFT", 8, -y)
+  pop.line:SetPoint("TOPRIGHT", pop, "TOPLEFT", w - 8, -y)
+  pop.reset:ClearAllPoints()
+  pop.reset:SetPoint("TOPLEFT", pop, "TOPLEFT", 0, -y - 4)
+  pop.reset:SetSize(w, rh)
+  local t = C.text
+  pop.reset.fs:SetTextColor(t[1], t[2], t[3])
+  pop:SetSize(w, y + 4 + rh + 6)
+  local x, cy = GetCursorPosition()
+  local sc = UIParent:GetEffectiveScale()
+  pop:ClearAllPoints()
+  pop:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / sc + 2, cy / sc - 2)
+  placeRows()
+  pop:Show()
+end
+
+-- opts: id (a stable name, e.g. "activity.feed": the player can size, hide and order its columns, saved under it);
 -- onSort(key, asc) after a header click; onClick(row, button, rowFrame); onSelect(row, "toggle"|"range") on
 -- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
 -- (without an open chat box); onTooltip(row, tooltip);
@@ -584,7 +821,7 @@ function UI.CreateList(parent, columns, opts)
     b.arrow = arrow
     if opts.id then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b:SetScript("OnClick", function(self, button)
-      if button == "RightButton" then return columnMenu(list, self) end
+      if button == "RightButton" then return columnMenu(list) end
       if col.nosort then return end
       if list.sortKey == col.key then
         list.sortAsc = not list.sortAsc
@@ -667,7 +904,7 @@ function UI.CreateList(parent, columns, opts)
     end
     layoutColumns(self)
   end
-  -- Every column back to the page's widths and shown, the list back to its own sort.
+  -- Every column back to the page's widths, order and shown, the list back to its own sort.
   function list:ResetColumns()
     local st = self.opts.id and A.DB.ready and UI.Settings()
     if st and st.columns then st.columns[self.opts.id] = nil end
