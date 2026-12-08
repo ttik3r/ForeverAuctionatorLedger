@@ -12,9 +12,14 @@
 --            estimate when you never posted the item
 --   de       ItemStats.Destroy (measured disenchants, else Auctionator's value); a candidate only when
 --            a character is known to disenchant (db.canDE[char])
--- Soulbound, quest and openable items (lockboxes, junkboxes, clams) are skipped. Kept items (Ledger/Kept.lua) are
+-- Openable items (lockboxes, junkboxes, clams) are skipped. Bound and quest items are judged first (SA.Plan): a
+-- bound item never goes to the AH, and a soulbound one is disenchanted only when this character can (it cannot
+-- be mailed to an enchanter); a quest item a quest still uses (SA.QuestUse: it starts one, or a quest in the log
+-- asks for it or hands it out) is kept, one no quest uses is priced like the rest without the AH when quest-bound,
+-- and destroyed when the client says no vendor buys it. Any doubt (log not loaded, a quest no objective explains,
+-- price not cached) gives no verdict. Kept items (Ledger/Kept.lua) are
 -- priced like the rest but listed in a Keep group after the sell ways, outside the totals. The bag list is
--- built in batches across frames and rebuilt debounced. TooltipFlags, SkipReason, CanDisenchant and
+-- built in batches across frames and rebuilt debounced. TooltipFlags, SkipReason, Plan, QuestUse, CanDisenchant and
 -- Group are pure (tested offline).
 local A = AHLedger
 local U = A.Util
@@ -38,33 +43,173 @@ SA.COLOR = { ah = "|cffffd100", vendor = "|cffd0d0d0", de = "|cffa335ee", keep =
 local function readable(v) return not issecretvalue or not issecretvalue(v) end
 
 -- Flags from an item tooltip's text lines (TooltipData { lines = { { leftText } } } or an array of
--- strings): { bound, quest, openable }. Secret strings are skipped.
+-- strings): { bound, soul (Soulbound), account (account-bound), quest, starts (begins a quest), openable }.
+-- Secret strings are skipped.
 function SA.TooltipFlags(data)
   local f = {}
   local lines = type(data) == "table" and (data.lines or data) or nil
   if type(lines) ~= "table" then return f end
-  local bound = { [ITEM_SOULBOUND or "Soulbound"] = true, [ITEM_ACCOUNTBOUND or "Account Bound"] = true,
-    [ITEM_BNETACCOUNTBOUND or "Battle.net Account Bound"] = true }
-  local quest = ITEM_BIND_QUEST or "Quest Item"
+  local soul = ITEM_SOULBOUND or "Soulbound"
+  local account = { [ITEM_ACCOUNTBOUND or "Account Bound"] = true, [ITEM_BNETACCOUNTBOUND or "Battle.net Account Bound"] = true }
+  local quest, starts = ITEM_BIND_QUEST or "Quest Item", ITEM_STARTS_QUEST or "This Item Begins a Quest"
   local open, locked = ITEM_OPENABLE or "<Right Click to Open>", LOCKED or "Locked"
   for _, l in ipairs(lines) do
     local t = type(l) == "table" and l.leftText or l
     if readable(t) and type(t) == "string" then
-      if bound[t] then f.bound = true
+      if t == soul then f.bound, f.soul = true, true
+      elseif account[t] then f.bound, f.account = true, true
       elseif t == quest then f.quest = true
+      elseif t == starts then f.starts = true
       elseif t == open or t == locked then f.openable = true end
     end
   end
   return f
 end
 
--- Why an item is left out ("soulbound" | "quest" | "openable") or nil.
+-- Why an item never goes on a mail route ("soulbound" | "quest" | "openable") or nil.
 -- it = { bound, quest, openable, classID }.
 function SA.SkipReason(it)
   if it.bound then return "soulbound" end
   if it.quest or it.classID == SA.QUEST_CLASS then return "quest" end
   if it.openable then return "openable" end
   return nil
+end
+
+-- ## Bound and quest items -------------------------------------------------------------------
+
+SA.QUEST_KEEP = { best = "keep", kept = true, quest = true } -- a quest still uses it
+SA.DESTROY = { best = "destroy", destroy = true }             -- a quest item no quest uses, worth nothing
+
+local function safe(fn, ...)
+  if type(fn) ~= "function" then return end
+  local r = { pcall(fn, ...) }
+  if not r[1] then return end
+  return unpack(r, 2)
+end
+
+-- Name an item objective asks for: "Gnoll Paw: 3/8" or "3/8 Gnoll Paw" (a trailing "(Complete)" dropped), or nil.
+function SA.ObjectiveName(t)
+  t = t:gsub("%s*%b()%s*$", "")
+  local n = t:match("^(.-)%s*:%s*%d+%s*/%s*%d+$") or t:match("^%d+%s*/%s*%d+%s+(.-)$")
+  if n and n ~= "" then return n end
+end
+
+-- The quest log reads empty until the client loads it: no answer before the first QUEST_LOG_UPDATE.
+SA.questLogLoaded = false
+
+-- The current character's quest log as what its quests need: { names = { [lower-case item name] = true } (item
+-- objectives), items = { [itemID] = true } (the items quests hand out to use), partial = true unless every quest
+-- is explained by item objectives that parse: a quest without objectives or with any other kind (deliver,
+-- speak-with, kill and event quests can carry items no objective names; objectives load late), an item objective
+-- whose text does not parse, a collapsed header hiding its quests, or an empty log (it may not have loaded) }.
+-- nil before the log loads or when the client cannot list it.
+function SA.QuestLog()
+  if not SA.questLogLoaded then return nil end
+  local L = { names = {}, items = {}, partial = false }
+  local function objective(t, kind)
+    local n = kind == "item" and readable(t) and type(t) == "string" and SA.ObjectiveName(t)
+    if n then L.names[n:lower()] = true else L.partial = true end
+  end
+  local function special(i)
+    local link = safe(GetQuestLogSpecialItemInfo, i)
+    local id = readable(link) and type(link) == "string" and U.ItemIDFromLink(link)
+    if id then L.items[id] = true end
+  end
+  local CQ = C_QuestLog
+  local n = CQ and CQ.GetInfo and CQ.GetQuestObjectives and safe(CQ.GetNumQuestLogEntries)
+  local quests = 0
+  if type(n) == "number" then
+    for i = 1, n do
+      local info = safe(CQ.GetInfo, i)
+      if type(info) ~= "table" then L.partial = true
+      elseif info.isHeader then
+        if info.isCollapsed then L.partial = true end
+      elseif not info.questID then L.partial = true
+      else
+        quests = quests + 1
+        local list = safe(CQ.GetQuestObjectives, info.questID)
+        if type(list) ~= "table" or #list == 0 then L.partial = true end
+        for _, o in ipairs(type(list) == "table" and list or {}) do
+          if type(o) == "table" then objective(o.text, o.type) else L.partial = true end
+        end
+        special(i)
+      end
+    end
+    if quests == 0 then L.partial = true end
+    return L
+  end
+  n = GetQuestLogTitle and GetNumQuestLeaderBoards and GetQuestLogLeaderBoard and safe(GetNumQuestLogEntries)
+  if type(n) ~= "number" then return nil end
+  for i = 1, n do
+    local title, _, _, isHeader, isCollapsed = safe(GetQuestLogTitle, i)
+    if title == nil then L.partial = true
+    elseif isHeader then
+      if isCollapsed then L.partial = true end
+    else
+      quests = quests + 1
+      local boards = safe(GetNumQuestLeaderBoards, i)
+      if type(boards) ~= "number" or boards == 0 then L.partial = true end
+      for j = 1, type(boards) == "number" and boards or 0 do objective(safe(GetQuestLogLeaderBoard, j, i)) end
+      special(i)
+    end
+  end
+  if quests == 0 then L.partial = true end
+  return L
+end
+
+-- SA.QuestLog of the log as it is now, read once until a quest log event (false: unreadable).
+local logNow
+function SA.QuestLogNow()
+  if logNow == nil then logNow = SA.QuestLog() or false end
+  return logNow or nil
+end
+function SA.QuestLogChanged() logNow = nil end
+
+local function itemName(it)
+  if type(it.name) == "string" and it.name ~= "" then return it.name end
+  local n = it.link and U.NameFromLink(it.link)
+  if n then return n end
+  n = it.itemID and C_Item and safe(C_Item.GetItemNameByID, it.itemID)
+  if readable(n) and type(n) == "string" and n ~= "" then return n end
+end
+
+-- Does a quest still use the item? it = { itemID, name, link, starts }, log = SA.QuestLog result.
+-- true: it starts a quest, a quest in the log hands it out, or an item objective names it (the whole name, any
+-- case); false: none does and the log names everything its quests need; nil: the log is partial or unreadable,
+-- or the item's name is unknown.
+function SA.QuestUse(it, log)
+  if it.starts then return true end
+  if not log then return nil end
+  if it.itemID and log.items[it.itemID] then return true end
+  local name = itemName(it)
+  if not name then return nil end
+  if log.names[name:lower()] then return true end
+  if log.partial then return nil end
+  return false
+end
+
+-- The quest log of a pass (ctx.log when set: false = unreadable; else SA.QuestLogNow).
+function SA.QuestLogOf(ctx)
+  if ctx.log ~= nil then return ctx.log or nil end
+  return SA.QuestLogNow()
+end
+
+-- How an item is priced. it = { bound, soul, account, quest, starts, openable, classID, itemID, name, link },
+-- ctx = SA.Context. Returns { skip = reason, inUse } (not priced: openable, or a quest item a quest uses or whose
+-- use is unknown; inUse = a quest uses it) or { noAH (bound or quest-bound: no AH way), deSelf (disenchanted only
+-- by this character: bound, not account-bound), quest (a quest item no quest uses), why (the skip reason when
+-- no way pays) }.
+function SA.Plan(it, ctx)
+  if it.openable then return { skip = "openable" } end
+  local p = {}
+  if it.quest or it.starts or it.classID == SA.QUEST_CLASS then
+    local use = SA.QuestUse(it, SA.QuestLogOf(ctx))
+    if use ~= false then return { skip = "quest", inUse = use } end
+    p.quest, p.why = true, "quest"
+  end
+  if it.bound or it.quest then p.noAH = true end
+  if it.bound then p.deSelf, p.why = not it.account, p.why or "soulbound" end
+  return p
 end
 
 -- classID, subClassID of an item (StatsMore.ClassOf, GetItemInfoInstant), nil when unknown.
@@ -116,15 +261,34 @@ end
 
 -- ## Verdict inputs -----------------------------------------------------------------------
 
--- Shared inputs of one pass: { db, now, ah, cut, canDE, deposits }. ah defaults to the open AH.
+-- Shared inputs of one pass: { db, now, ah, cut, canDE, selfDE (this character can disenchant), deposits }. ah
+-- defaults to the open AH. The quest log is read on first use (SA.QuestLogOf).
 function SA.Context(db, now, ah)
   if ah == nil then ah = U.AH() end
   local V = A.Verdict
   local deposits = A.ItemStats.Cached("sa|dep", now, function() return V.LearnedDeposits(db.postings) end)
-  return { db = db, now = now, ah = ah, cut = U.Cut(ah), canDE = SA.CanDisenchant(db), deposits = deposits }
+  local selfDE = SA.KnowsDisenchant()
+  if selfDE == nil then selfDE = (db.canDE or {})[U.Char()] == true end
+  return { db = db, now = now, ah = ah, cut = U.Cut(ah), canDE = SA.CanDisenchant(db), selfDE = selfDE, deposits = deposits }
 end
 
--- Verdict.Compute result for one item = { itemID, link, name } (plus canDE and duration, and `inexact` = true
+-- GetItemInfo of an item (link or id), every value; nothing when the call fails.
+local function itemInfo(item)
+  return safe((C_Item and C_Item.GetItemInfo) or GetItemInfo, item.link or item.itemID)
+end
+
+-- This character's Enchanting skill is known and below what the item's level needs (DEDeals.SkillNeeded).
+local function skillTooLow(ctx, item)
+  local C, DD = A.Crafting, A.DEDeals
+  local skill = C and DD and C.Skill(ctx.db, U.Char(), DD.PROFESSION)
+  if type(skill) ~= "number" then return false end
+  local need = DD.SkillNeeded((select(4, itemInfo(item))))
+  return need ~= nil and skill < need
+end
+
+-- Verdict.Compute result for one item = { itemID, link, name, noAH, deSelf } (SA.Plan's limits: no AH way, only
+-- this character disenchants: it knows Disenchant and, when its Enchanting skill is known, has the skill the
+-- item's level needs) (plus canDE and duration, `bound` = true under noAH, and `inexact` = true
 -- when the market value it used is not Auctionator's price for this exact version: History.IsExact == false), or nil.
 function SA.Evaluate(item, ctx)
   local H, V = A.History, A.Verdict
@@ -132,7 +296,7 @@ function SA.Evaluate(item, ctx)
   -- hasNoValue in the bag slot: no vendor will buy it, whatever price a source reports
   local vendor = not item.noValue and H and H.VendorPrice(id, item.link) or nil
   local key = (H and H.DBKeyForItem(item.link or id)) or (id and tostring(id))
-  local value = key and A.Market.ValueOf(key, ctx.now, ctx.db, ctx.ah)
+  local value = not item.noAH and key and A.Market.ValueOf(key, ctx.now, ctx.db, ctx.ah) or nil
   local learned = id and ctx.deposits[id]
   -- the deposit of the post the chance is for: SellChance's 24 h horizon
   local duration = A.SellChance.HORIZON_DURATION
@@ -144,28 +308,44 @@ function SA.Evaluate(item, ctx)
   local M = A.Modules
   -- the Vendor and Disenchant ways are those modules' work: with one off, the item is not priced that way
   local d = M.On("disenchant") and A.ItemStats.Destroy({ itemID = id, link = item.link, name = item.name }, ctx.now) or nil
-  local r = V.Compute({ market = value and value.value, vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = ctx.canDE,
+  local canDE = ctx.canDE
+  if item.deSelf then canDE = ctx.selfDE and not skillTooLow(ctx, item) end
+  local r = V.Compute({ market = value and value.value, vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = canDE,
     deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = c.chance,
     confidence = c.confidence, hours = c.horizon, cut = ctx.cut })
   if r then
-    r.canDE, r.duration = ctx.canDE, duration
+    r.canDE, r.duration = canDE, duration
+    if item.noAH then r.bound = true end
     if value and H and H.IsExact(item.link or id) == false then r.inexact = true end
   end
   return r
 end
 
--- Tooltip verdict for an item (cached a few seconds), or nil when skipped or worthless.
--- item = { itemID, link, name, flags = SA.TooltipFlags result }.
+-- Tooltip verdict for an item (cached a few seconds), or nil when skipped or worthless: SA.QUEST_KEEP for a quest
+-- item a quest uses, SA.DESTROY for one no quest uses that nothing pays for (the client says no vendor buys it:
+-- sell price 0, with the Vendor module on). A bound or quest item gets one only in this character's bags or bank.
+-- item = { itemID, link, name, flags = SA.TooltipFlags result, held = "bags" | "equipped" | nil (not this
+-- character's copy: a link) }.
 function SA.ForItem(item, now)
   if not item.itemID then return nil end
   local f = item.flags or {}
-  if SA.SkipReason({ bound = f.bound, quest = f.quest, openable = f.openable, classID = classOf(item.itemID) }) then
-    return nil
-  end
+  local it = { itemID = item.itemID, link = item.link, name = item.name, bound = f.bound, soul = f.soul,
+    account = f.account, quest = f.quest, starts = f.starts, openable = f.openable, classID = classOf(item.itemID) }
+  if (it.bound or it.quest or it.starts or it.classID == SA.QUEST_CLASS) and item.held ~= "bags" then return nil end
   local db = A.DB.Get()
   local ah = U.AH()
-  local key = "sa|" .. A.ItemStats.ItemKey(item) .. "|" .. tostring(ah)
-  return A.ItemStats.Cached(key, now, function() return SA.Evaluate(item, SA.Context(db, now, ah)) or false end) or nil
+  local flags = (it.bound and (it.account and "a" or "b") or "") .. (it.quest and "q" or "") .. (it.starts and "s" or "")
+  local key = "sa|" .. A.ItemStats.ItemKey(item) .. "|" .. tostring(ah) .. "|" .. flags
+  return A.ItemStats.Cached(key, now, function()
+    local ctx = SA.Context(db, now, ah)
+    local p = SA.Plan(it, ctx)
+    if p.inUse then return SA.QUEST_KEEP end
+    if p.skip then return false end
+    it.noAH, it.deSelf = p.noAH, p.deSelf
+    local r = SA.Evaluate(it, ctx)
+    if not r and p.quest and A.Modules.On("vendor") and select(11, itemInfo(it)) == 0 then return SA.DESTROY end
+    return r or false
+  end) or nil
 end
 
 -- ## Bag list ---------------------------------------------------------------------------
@@ -307,7 +487,8 @@ local function containerApi()
 end
 SA.ContainerApi = containerApi -- the Mail helper reads the bags the same way
 
--- One bag slot: { itemID, link, count, bound, quest, openable, noValue, locked, classID, subClassID, bag, slot } or nil.
+-- One bag slot: { itemID, link, count, bound, soul, account, quest, starts, openable, noValue, locked, classID,
+-- subClassID, bag, slot } or nil. starts: the item begins a quest (the slot's quest info names one).
 -- locked: the client holds the item (attached to the mail being written, on the cursor, being traded).
 function SA.ReadSlot(api, bag, slot)
   local e
@@ -325,10 +506,11 @@ function SA.ReadSlot(api, bag, slot)
   if type(e.itemID) ~= "number" then return nil end
   if type(e.link) ~= "string" or not readable(e.link) then e.link = nil end
   if api.quest then
-    local ok, q = pcall(api.quest, bag, slot)
+    local ok, q, questID = pcall(api.quest, bag, slot)
     if ok then
-      if type(q) == "table" then e.quest = q.isQuestItem == true or q.questID ~= nil
+      if type(q) == "table" then questID = q.questID; e.quest = q.isQuestItem == true or questID ~= nil
       elseif q then e.quest = true end
+      if questID ~= nil then e.starts = true end
     end
   end
   if C_TooltipInfo and C_TooltipInfo.GetBagItem then
@@ -336,7 +518,9 @@ function SA.ReadSlot(api, bag, slot)
     if ok then
       local f = SA.TooltipFlags(data)
       e.bound = e.bound or f.bound
+      e.soul, e.account = f.soul, f.account
       e.quest = e.quest or f.quest
+      e.starts = e.starts or f.starts
       e.openable = e.openable or f.openable
     end
   end
@@ -357,7 +541,8 @@ function SA.Subscribe(fn) SA.listeners[#SA.listeners + 1] = fn end
 
 -- Read and price the current character's bags, SA.BATCH slots or items per frame. A request while a
 -- pass runs queues exactly one more pass. Result (SA.state.result): SA.Group plus items (every priced or unpriced
--- item, for SA.Regroup), skipped = { count, soulbound, quest, openable }, t, ah. Returns false when it cannot run.
+-- item, for SA.Regroup), skipped = { count, soulbound, quest, openable } (slots: openable ones, quest items a quest
+-- uses, and bound or quest items no way pays for), t, ah. Returns false when it cannot run.
 function SA.Scan()
   local st = SA.state
   if not A.DB.ready or not A.Modules.On("bags") then return false end -- the bag list belongs to Bags: off, nothing reads the bags
@@ -373,11 +558,19 @@ function SA.Scan()
   end
   local db, now = A.DB.Get(), time()
   local ctx = SA.Context(db, now)
-  local byId, order, skipped = {}, {}, { count = 0 }
+  local byKey, order, skipped = {}, {}, { count = 0 }
   local i, j = 1, 1
+  local function skip(why, n)
+    skipped[why] = (skipped[why] or 0) + n
+    skipped.count = skipped.count + n
+  end
   local function finish()
-    local R = SA.Group(order)
-    R.items, R.skipped, R.t, R.ah = order, skipped, now, ctx.ah
+    local items = {}
+    for _, it in ipairs(order) do
+      if it.why and not it.verdict and not it.kept then skip(it.why, it.slots) else items[#items + 1] = it end
+    end
+    local R = SA.Group(items)
+    R.items, R.skipped, R.t, R.ah = items, skipped, now, ctx.ah
     st.result, st.running = R, false
     for _, fn in ipairs(SA.listeners) do pcall(fn, R) end
     if st.pending then st.pending = false; SA.Scan() end
@@ -389,17 +582,19 @@ function SA.Scan()
       local e = SA.ReadSlot(api, slots[i][1], slots[i][2])
       i, n = i + 1, n + 1
       if e then
-        local why = SA.SkipReason(e)
-        if why then
-          skipped[why] = (skipped[why] or 0) + 1
-          skipped.count = skipped.count + 1
-        elseif byId[e.itemID] then
-          byId[e.itemID].count = byId[e.itemID].count + e.count
-          byId[e.itemID].slots = byId[e.itemID].slots + 1
+        local p = SA.Plan(e, ctx)
+        -- a bound copy and a free one of the same item are priced apart
+        local key = e.itemID .. (p.noAH and "b" or "") .. (p.deSelf and "s" or "")
+        if p.skip then
+          skip(p.skip, 1)
+        elseif byKey[key] then
+          byKey[key].count = byKey[key].count + e.count
+          byKey[key].slots = byKey[key].slots + 1
         else
           local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, noValue = e.noValue, slots = 1,
-            classID = e.classID, subClassID = e.subClassID, kept = A.Kept.Is(db, e.itemID) }
-          byId[e.itemID] = it
+            classID = e.classID, subClassID = e.subClassID, kept = A.Kept.Is(db, e.itemID),
+            noAH = p.noAH, deSelf = p.deSelf, why = p.why }
+          byKey[key] = it
           order[#order + 1] = it
         end
       end
@@ -441,6 +636,16 @@ A.Events.Register("PLAYER_LOGIN", function() SA.RecordAbility() end)
 A.Events.Register("SPELLS_CHANGED", function() SA.RecordAbility() end)
 A.Events.Register("SKILL_LINES_CHANGED", function() SA.RecordAbility() end)
 A.OnReady(SA.RecordAbility)
+-- what quests use changes with the quest log: quest items move between kept, priced and destroyed. The first
+-- QUEST_LOG_UPDATE after login is the log loading (SA.questLogLoaded); later ones are objective progress and data
+-- arriving: the next read sees them, and the bag list rebuilds on quests taken, dropped or handed in.
+A.Events.Register("QUEST_LOG_UPDATE", function()
+  SA.QuestLogChanged()
+  if not SA.questLogLoaded then SA.questLogLoaded = true; SA.Request() end
+end)
+for _, ev in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
+  A.Events.Register(ev, function() SA.QuestLogChanged(); SA.Request() end)
+end
 
 A.Modules.Subscribe(function(key)
   if key == nil or key == "bags" or key == "vendor" or key == "disenchant" then SA.Request() end

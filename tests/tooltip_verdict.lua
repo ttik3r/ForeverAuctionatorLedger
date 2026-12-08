@@ -218,4 +218,17 @@ return function(A, eq, fresh, NOW)
   eq(table.concat(unread, ","), "", "every tooltip setting is read while building a tooltip")
   A.Mode.Set(false)
   IsShiftKeyDown = nil
+
+  -- ## Where the tooltip's copy is: the item GUID's location, else the character's counts
+  local oldC, oldEq, oldCount = C_Item, IsEquippedItem, GetItemCount
+  local function loc(equip) return { IsEquipmentSlot = function() return equip end } end
+  C_Item = { GetItemLocation = function(g) return g == "worn" and loc(true) or g == "bag" and loc(false) or nil end,
+    IsEquippedItem = function(id) return id == 1 end, GetItemCount = function(id) return id == 2 and 3 or 0 end }
+  eq(T.HeldAt({ guid = "worn" }, 2), "equipped", "GUID in an equipment slot: equipped")
+  eq(T.HeldAt({ guid = "bag" }, 1), "bags", "GUID in a bag: bags, though a copy is worn")
+  eq(T.HeldAt({}, 1), "equipped", "no GUID, a copy worn: equipped")
+  eq(T.HeldAt({}, 2), "bags", "no GUID, copies in the bags: bags")
+  eq(T.HeldAt({}, 3), nil, "no GUID, no copy: a link")
+  eq(T.HeldAt(nil, nil), nil, "nothing known: not held")
+  C_Item, IsEquippedItem, GetItemCount = oldC, oldEq, oldCount
 end
