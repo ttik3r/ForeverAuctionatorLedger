@@ -314,10 +314,12 @@ end
 
 function builders.runnerUp(S) return T.RunnerUpText(S.verdict) end
 
--- Header form: one coloured word, "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up, like the line.
-local VERDICT_WORD = { ah = C_UP .. "AH", vendor = C_LOW .. "VENDOR", de = "|cffa335eeDISENCHANT" }
+-- Header form: one coloured word, "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up, like the line. A kept
+-- item (Ledger/Kept.lua, v = T.KEPT) says "KEEP" instead: no way to sell it is suggested.
+local VERDICT_WORD = { ah = C_UP .. "AH", vendor = C_LOW .. "VENDOR", de = "|cffa335eeDISENCHANT", keep = "|cff80c0ffKEEP" }
+T.KEPT = { best = "keep", kept = true }
 function T.VerdictWord(v)
-  if not (v and v.runner) then return nil end
+  if not (v and (v.runner or v.kept)) then return nil end
   return VERDICT_WORD[v.best] .. C_END
 end
 
@@ -382,8 +384,13 @@ function T.Gather(item, dbKey, cfg, now)
     if key then extra.value = A.Market.ValueOf(key, now) end
   end
   if cfg.lines.exact ~= "off" and A.History then extra.exact = A.History.IsExact(item.link or item.itemID) end
-  if cfg.lines.verdict ~= "off" or cfg.lines.runnerUp ~= "off" then extra.verdict = A.SellAdvisor.ForItem(item, now) end
-  if cfg.lines.convert ~= "off" and A.Convert then extra.convert = A.Convert.ForItem(item.itemID, now) end
+  local kept = item.itemID and A.Kept.Is(A.DB.Get(), item.itemID) -- read outside the stats cache: a mark shows at once
+  if kept then
+    if cfg.lines.verdict ~= "off" then extra.verdict = T.KEPT end -- no runner-up or convert hint: nothing to sell
+  else
+    if cfg.lines.verdict ~= "off" or cfg.lines.runnerUp ~= "off" then extra.verdict = A.SellAdvisor.ForItem(item, now) end
+    if cfg.lines.convert ~= "off" and A.Convert then extra.convert = A.Convert.ForItem(item.itemID, now) end
+  end
   if next(extra) then S = setmetatable(extra, { __index = S }) end
   return S, Mk
 end
