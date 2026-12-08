@@ -1,0 +1,153 @@
+-- Tests for Ledger/RecipeSources.lua and its data (AHL-220): the generated file, lookup by recipe item, who knows a
+-- recipe and who can learn it, profit and payback, the merchant capture that replaces the Classic data, the tooltip
+-- lines and the Can learn rows. Loaded by tests/run.lua; the Can learn list UI is covered in tests/ui_smoke.lua.
+return function(A, eq, fresh, NOW)
+  local RS, D = A.RecipeSources, A.RecipeData
+
+  -- ## The generated file
+  local n = 0
+  for _ in pairs(D.recipes) do n = n + 1 end
+  eq(n > 1000, true, "the data has the profession recipes")
+  local robe = RS.Static(2598) -- Pattern: Red Linen Robe, a Classic drop
+  eq(robe.prof, "Tailoring", "spot row: profession")
+  eq(robe.kind, "drop", "spot row: a drop")
+  eq(robe.spell, 2389, "spot row: the spell it teaches")
+  eq(robe.out, 2572, "spot row: the product")
+  eq(#robe.reagents > 0 and robe.reagents[1][2] > 0, true, "spot row: materials as { item, count } pairs")
+  eq(#robe.mobs, 3, "at most three mobs")
+  eq(robe.mobCount > 3, true, "and how many drop it in all")
+  local stew = RS.Static(728) -- Recipe: Westfall Stew, sold in Stormwind
+  eq(stew.kind, "vendor", "a vendor recipe")
+  eq(stew.cost > 0 and #stew.vendors >= 1, true, "with its price and vendors")
+  local vendor = D.npcs[stew.vendors[1]]
+  eq(type(vendor[1]) == "string" and D.zones[vendor[2]] ~= nil and vendor[3] == "A", true, "a vendor has a name, a zone and a faction")
+  local forever = RS.Static(249476)
+  eq(forever and forever.kind, "forever", "a recipe new in Forever")
+  eq(RS.Static(2589), nil, "Linen Cloth is not a recipe")
+  local bad
+  for id in pairs(D.recipes) do
+    local r = RS.Static(id)
+    if not (r.prof and type(r.skill) == "number" and RS.KIND[D.recipes[id][3]] and type(r.spell) == "number") then bad = bad or id end
+    for _, v in ipairs(r.vendors or {}) do if not D.npcs[v] then bad = bad or id end end
+  end
+  eq(bad, nil, "every row has a profession, skill, kind and spell, and its vendors are in the NPC table")
+
+  -- ## Lookup and the Classic label
+  fresh()
+  local db = AHLEDGER_DB
+  eq(type(db.knownRecipes) == "table" and type(db.recipeSeen) == "table", true, "new saves have the recipe tables")
+  eq(RS.Get(db, 2598) == robe, true, "lookup by recipe item")
+  eq(RS.Get(db, 12345678), nil, "an unknown item is not a recipe")
+  local where, classic = RS.WhereText(RS.Get(db, 728))
+  eq(where:find("^Sold by " .. vendor[1]) ~= nil and where:find("for " .. A.Util.CoinsShort(stew.cost), 1, true) ~= nil, true, "a vendor source names the vendor and price: " .. where)
+  eq(classic, true, "a static Classic source is marked as Classic data")
+  where, classic = RS.WhereText(RS.Get(db, 2598))
+  eq(where:find("^Drops from ") ~= nil and where:find("more", 1, true) ~= nil, true, "a drop names the top mob: " .. where)
+  where, classic = RS.WhereText(forever)
+  eq(classic, false, "a Forever recipe is not Classic data")
+
+  -- ## Who knows it, who can learn it
+  db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } },
+    ["B-Realm"] = { Tailoring = { cur = 10, max = 75, t = NOW } },
+    ["C-Realm"] = { Tailoring = { cur = 60, max = 75, t = NOW } },
+    ["D-Realm"] = { Alchemy = { cur = 200, max = 225, t = NOW } },
+    ["E-Realm"] = { Tailoring = { cur = 40, max = 75, t = NOW } } }
+  RS.MarkKnown(db, "C-Realm", robe.spell)
+  db.recipes[robe.spell] = { o = robe.out, q = 1, r = robe.reagents, p = "Tailoring", kb = { ["E-Realm"] = true } }
+  local known, can = RS.Who(db, robe)
+  eq(table.concat(known, ","), "C-Realm,E-Realm", "knows it: our scan and the recipe cache's knowers")
+  eq(table.concat(can, ","), "A-Realm", "can learn: the skill it needs and not known (B is short of skill, D has no Tailoring)")
+  eq(RS.Names(known, RS.Chars(db)), "C, E", "one realm: names without it")
+
+  -- ## Profit and payback
+  eq(RS.Payback(1000, 300), 4, "payback rounds up")
+  eq(RS.Payback(900, 300), 3, "payback on the dot")
+  eq(RS.Payback(1000, 0), nil, "no payback without profit")
+  eq(RS.Payback(1000, -50), nil, "no payback on a loss")
+  eq(RS.Payback(nil, 300), nil, "no payback without a recipe price")
+  eq(RS.Price({ cost = 500 }, 800), 500, "the recipe price is the cheaper of vendor and AH")
+  eq(RS.Price({ cost = 500 }, 200), 200, "AH cheaper")
+  eq(RS.Price({}, nil), nil, "no price")
+  local prices = {}
+  for _, e in ipairs(robe.reagents) do prices[e[1]] = 10 end
+  local cost = 0
+  for _, e in ipairs(robe.reagents) do cost = cost + 10 * e[2] end
+  prices[robe.out] = cost + 1000
+  local function buy(id) return prices[id], "auctionator" end
+  local cut = A.Util.Cut()
+  local q = RS.Quote(db, robe, buy, buy, function(id) return id == 2598 and 2500 or nil end)
+  local profit = math.floor((cost + 1000) * (1 - cut)) - cost
+  eq(q.profit ~= nil and math.abs(q.profit - profit) <= 1, true, "profit per craft after the cut")
+  eq(q.payback, math.ceil(2500 / q.profit), "payback from the AH price of the recipe")
+  prices[robe.reagents[1][1]] = nil
+  q = RS.Quote(db, robe, buy, buy, function() return 2500 end)
+  eq(q.profit, nil, "a material without a price: no profit")
+  eq(q.payback, nil, "and no payback")
+  local T = A.Tooltip
+  eq(T.RecipeProfitText({ profit = nil }), nil, "no profit line without a profit")
+  local line = T.RecipeProfitText({ profit = 300, payback = 4 })
+  eq(line:find("Pays for itself after 4 crafts", 1, true) ~= nil, true, "payback line")
+  eq(T.RecipeProfitText({ profit = -300 }):find("Pays", 1, true), nil, "a loss shows no payback")
+
+  -- ## Merchant capture replaces the static source
+  prices[robe.reagents[1][1]] = 10
+  local merchant = { { id = 728, price = 180 }, { id = 2589, price = 10 }, { id = 999001, price = 0, cur = "Merchant's Favor", amt = 15 } }
+  local saved = { UnitGUID = UnitGUID, GetMerchantNumItems = GetMerchantNumItems, GetMerchantItemID = GetMerchantItemID,
+    GetMerchantItemInfo = GetMerchantItemInfo, GetMerchantItemCostInfo = GetMerchantItemCostInfo, GetMerchantItemCostItem = GetMerchantItemCostItem,
+    GetItemInfoInstant = GetItemInfoInstant, GetRealZoneText = GetRealZoneText, UnitName = UnitName, C_MerchantFrame = C_MerchantFrame }
+  UnitGUID = function(u) return u == "npc" and "Creature-0-1-0-1-77001-0000ABCDEF" or nil end
+  GetMerchantNumItems = function() return #merchant end
+  GetMerchantItemID = function(i) return merchant[i].id end
+  C_MerchantFrame = { GetItemInfo = function(i) return { price = merchant[i].price, hasExtendedCost = merchant[i].cur ~= nil } end }
+  GetMerchantItemCostInfo = function(i) return merchant[i].cur and 1 or 0 end
+  GetMerchantItemCostItem = function(i) return nil, merchant[i].amt, nil, merchant[i].cur end
+  GetItemInfoInstant = function(id) return id, "Recipe", "Tailoring", "", 0, id == 999001 and 9 or 7 end
+  GetRealZoneText = function() return "Camp Town" end
+  local realUnitName = UnitName
+  UnitName = function(u) if u == "npc" then return "Quartermaster Ada" end return realUnitName(u) end
+  eq(A.Recipes.OnMerchant(), 2, "two recipe items recorded, the cloth left out")
+  local seen = RS.Get(db, 728)
+  eq(seen.kind, "vendor", "seen at a vendor")
+  eq(seen.confirmed, true, "seen in game")
+  eq(seen.cost, 180, "the price seen replaces the Classic price")
+  where, classic = RS.WhereText(seen)
+  eq(where, "Sold by Quartermaster Ada (Camp Town) for " .. A.Util.CoinsShort(180), "the vendor seen replaces the Classic vendor")
+  eq(classic, false, "no longer Classic data")
+  local other = RS.Get(db, 999001)
+  eq(other and other.cost, nil, "a recipe sold for another currency has no gold price")
+  eq((RS.WhereText(other)), "Sold by Quartermaster Ada (Camp Town) for 15 Merchant's Favor", "it names the currency")
+  A.Modules.Set("recipes", false)
+  eq(A.Recipes.OnMerchant(), 0, "Recipe sources off: vendors are not recorded")
+  A.Modules.Set("recipes", true)
+  for i = 1, RS.MAX_SEEN + 2 do RS.RecordSeen(db, 728, 80000 + i, { name = "V" .. i, price = 100 + i }, NOW + i) end
+  local count = 0
+  for _ in pairs(db.recipeSeen[728]) do count = count + 1 end
+  eq(count, RS.MAX_SEEN, "at most MAX_SEEN vendors per recipe")
+  eq(RS.Seen(db, 728)[1].name, "V" .. (RS.MAX_SEEN + 2), "newest first")
+  for k, v in pairs(saved) do _G[k] = v end
+  UnitName = realUnitName
+
+  -- ## Tooltip and Can learn rows
+  local tip = RS.ForTooltip(db, 2598, function() return 2500 end)
+  eq(T.RecipeWhoText(tip), "|cff20ff20You know it:|r C, E   |cffffd100Can learn:|r A", "the who line")
+  eq(T.RecipeWhereText(tip):find("(Classic data)", 1, true) ~= nil, true, "the where line marks Classic data")
+  eq(RS.ForTooltip(db, 2589), nil, "no recipe lines on other items")
+  db.profSkill = {}
+  db.knownRecipes = {}
+  eq(T.RecipeWhoText(RS.ForTooltip(db, 2598)), "|cff9d9d9dNeeds Tailoring " .. robe.skill .. "|r", "no character: what it needs")
+  db.profSkill = { ["A-Realm"] = { Tailoring = { cur = 50, max = 75, t = NOW } } }
+  local rows = RS.CanLearnRows(db, buy, buy, function() return 2500 end, function() return nil end)
+  local found, wrong
+  for _, r in ipairs(rows) do
+    if r.itemID == 2598 then found = r end
+    if r.prof ~= "Tailoring" or r.skill > 50 then wrong = r.itemID end
+  end
+  eq(found ~= nil and found.who == "A" and found.profit ~= nil, true, "Can learn lists the robe for A with a profit")
+  eq(wrong, nil, "only Tailoring recipes at A's skill or under")
+  RS.MarkKnown(db, "A-Realm", robe.spell)
+  rows = RS.CanLearnRows(db, buy, buy, nil, nil)
+  found = nil
+  for _, r in ipairs(rows) do if r.itemID == 2598 then found = r end end
+  eq(found, nil, "a learned recipe leaves the list")
+  fresh()
+end

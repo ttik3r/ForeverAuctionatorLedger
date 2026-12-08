@@ -69,6 +69,8 @@ Source/Ledger/VendorDeals.lua
 Source/Ledger/CraftStock.lua
 Source/Ledger/Targets.lua
 Source/Ledger/LevelUp.lua
+Source/Data/RecipeSources.lua
+Source/Ledger/RecipeSources.lua
 Source/Ledger/Manual.lua
 Source/Recorder/Prices.lua
 Source/Recorder/Gold.lua
@@ -108,6 +110,7 @@ Source/UI/DEDealsList.lua
 Source/UI/VendorDealsList.lua
 Source/UI/CraftDetail.lua
 Source/UI/TargetsPanel.lua
+Source/UI/CanLearnList.lua
 Source/UI/SniperPage.lua
 Source/UI/StatsExtra.lua
 Source/UI/PhasesPanel.lua
