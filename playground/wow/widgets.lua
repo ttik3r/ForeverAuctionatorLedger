@@ -23,9 +23,11 @@ for _, d in ipairs({
   { "GameFontDisable", 12, .5, .5, .5 }, { "GameFontDisableSmall", 10, .5, .5, .5 }, { "GameFontDisableLarge", 16, .5, .5, .5 },
   { "ChatFontNormal", 14, 1, 1, 1 }, { "GameTooltipText", 12, 1, 1, 1 }, { "GameTooltipHeaderText", 14, 1, 1, 1 },
   { "SystemFont_Shadow_Med1", 12, 1, 1, 1 }, { "GameFontWhite", 12, 1, 1, 1 } }) do defFont(unpack(d)) end
+-- Font files the game can load: SetFont with any other returns false and changes nothing (a test adds an addon's file)
+PG.fontFiles = { ["Fonts\\FRIZQT__.TTF"] = true, ["Fonts\\ARIALN.TTF"] = true, ["Fonts\\skurri.ttf"] = true, ["Fonts\\MORPHEUS.ttf"] = true }
 -- a font object keeps its file (path, nil = the stock FRIZQT__) so tests can tell which face it has
 CreateFont = function(name) local f = { _isFont = true, size = 12, r = 1, g = 1, b = 1 }
-  f.SetFont = function(s, path, sz) s.path, s.size = path, sz end
+  f.SetFont = function(s, path, sz) if not PG.fontFiles[path] then return false end; s.path, s.size = path, sz; return true end
   f.CopyFontObject = function(s, o) o = type(o) == "string" and _G[o] or o; s.path, s.size, s.r, s.g, s.b = o.path, o.size, o.r, o.g, o.b end
   f.SetTextColor = function(s, r, g, b) s.r, s.g, s.b = r, g, b end
   f.GetTextColor = function(s) return s.r, s.g, s.b, 1 end; f.GetFont = function(s) return s.path or "Fonts\\FRIZQT__.TTF", s.size, "" end
@@ -37,7 +39,10 @@ CreateFont = function(name) local f = { _isFont = true, size = 12, r = 1, g = 1,
 local function resolveFont(o) if type(o) == "string" then return _G[o] end return o end
 function FontString:SetFontObject(o) self._font = resolveFont(o); self._size, self._path = nil, nil; PG.touchLayout() end
 function FontString:GetFontObject() return self._font end
-function FontString:SetFont(path, size) self._path, self._size = path, size; PG.touchLayout() end
+function FontString:SetFont(path, size)
+  if not PG.fontFiles[path] then return false end
+  self._path, self._size = path, size; PG.touchLayout(); return true
+end
 function FontString:GetFont()
   local f = self._font
   return self._path or (f and f.path) or "Fonts\\FRIZQT__.TTF", self._size or (f and f.size) or 12, ""
@@ -186,7 +191,7 @@ function EditBox:SetTextInsets(l, r, t, b) self._ins = { l, r, t, b }; self:_anc
 function EditBox:SetMultiLine(b) self._multi = b and true or false; self:_anchorFS() end
 function EditBox:IsMultiLine() return self._multi end
 function EditBox:SetFontObject(o) self._fs:SetFontObject(o) end
-function EditBox:SetFont(...) self._fs:SetFont(...) end
+function EditBox:SetFont(...) return self._fs:SetFont(...) end
 function EditBox:SetAutoFocus(b) self._auto = b end
 function EditBox:SetMaxLetters(n) self._max = n end
 function EditBox:SetNumeric(b) self._numeric = b end

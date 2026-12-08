@@ -771,24 +771,24 @@ local function buildSections(add, page)
 
   -- Look ------------------------------------------------------------------------
   add("look", function(b)
-    -- the EllesmereUI skin is offered while EllesmereUI is loaded (a saved one stays listed: the dropdown adds it)
+    -- the EllesmereUI skin is offered while EllesmereUI is loaded; a saved one shows (and draws) as the default without it
     local function skins()
       local out = {}
       for _, k in ipairs(A.DB.SKIN_KEYS) do
-        if k ~= "ellesmere" or UI.Ellesmere.Loaded() then out[#out + 1] = { value = k, text = UI.Themes[k].label } end
+        if k ~= "ellesmere" or A.Ellesmere.Loaded() then out[#out + 1] = { value = k, text = UI.Themes[k].label } end
       end
       return out
     end
-    b:key("skin"):dropdown("Skin", skins, function() return st().skin or A.DB.DEFAULT_SKIN end, function(v)
+    b:key("skin"):dropdown("Skin", skins, function() return A.Ellesmere.SkinName(st().skin or A.DB.DEFAULT_SKIN) end, function(v)
       st().skin = v
       if S.theme.name ~= v then S.SetTheme(v) end
-    end, function(v) return UI.Themes.Get(v).label end)
+    end)
     b:key("font"):segments("Font", SE.FONTS, function() return SE.Font(st()) end, function(key)
       SE.SetFont(st(), key)
       S.ApplyTextSize(SE.TextOffset(st()))
       UI.RefreshSettings()
       A.Data.Changed()
-    end, UI.Ellesmere.Loaded)
+    end, A.Ellesmere.Loaded)
     local scales = {}
     for _, c in ipairs(SE.SCALES) do scales[#scales + 1] = { value = c, text = string.format("%d%%", math.floor(c * 100 + 0.5)) } end
     b:key("scale"):dropdown("Scale", scales, function() return SE.Scale(st()) end, function(v)
@@ -1782,7 +1782,7 @@ function UI.ApplyAll()
   S.ApplyTextSize(SE.TextOffset(s))
   UI.ApplyWindow()
   UI.ApplyScale()
-  local skin = UI.Themes.Get(s.skin or A.DB.DEFAULT_SKIN).name
+  local skin = UI.Themes.Get(A.Ellesmere.SkinName(s.skin or A.DB.DEFAULT_SKIN)).name
   if S.theme.name ~= skin then S.SetTheme(skin) end
   UI.RefreshSettings()
   A.Mode.Notify() -- the reset cleared goblinomics: every switch and page follows

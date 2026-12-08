@@ -1,7 +1,7 @@
 -- Headless UI run against your own saves (see playground/README.md, "Real data"):
 --   lua5.1 scripts/real_smoke.lua [saves dir] [--generated] [--report-layout]
 -- Walks both modes, their pages, Activity views, Settings and Stats sections, tool pages, item peek, craft
--- detail and AH tabs with three skins at normal and largest text. The window is checked at default and minimum size.
+-- detail and AH tabs with four skins at normal and largest text. The window is checked at default and minimum size.
 -- Layout findings fail the run, on generated data (where tests/layout_known.lua lists what is allowed, and a stale
 -- entry fails too) and on real saves (reported by widget path, without drawn text). --report-layout (or
 -- REAL_SMOKE_REPORT_LAYOUT=1) only reports them on real saves.

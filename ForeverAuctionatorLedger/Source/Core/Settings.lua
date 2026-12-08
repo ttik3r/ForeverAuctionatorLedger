@@ -19,8 +19,9 @@ SE.TEXT_SIZES = {
 }
 SE.DEFAULT_TEXT_SIZE = "normal"
 
--- Font: the face of every addon font. "ellesmere" is EllesmereUI's UI font while EllesmereUI is loaded (UI/Ellesmere.lua),
--- "game" the game's fonts. Missing means EllesmereUI; the choice shows only while EllesmereUI is loaded.
+-- Font: the face of every addon font. "ellesmere" is EllesmereUI's UI font while EllesmereUI is loaded
+-- (Integration/Ellesmere.lua), "game" the game's fonts. Missing means EllesmereUI; the choice shows only while
+-- EllesmereUI is loaded.
 SE.FONTS = { { key = "game", label = "Game default" }, { key = "ellesmere", label = "EllesmereUI" } }
 
 -- Sections of the Settings page, in list order: icon file and the one-line description under the title.

@@ -4790,12 +4790,15 @@ do
   check(S.C.side[1] == S.C.panel[1] and S.C.accent[1] == S.C.blue[1], "stone: optional tokens should fall back")
 end
 
--- EllesmereUI (AHL-233): before it hands over its facade the Look section has no Font row and no EllesmereUI skin; then
--- the addon fonts take its UI font at the same size, the row and the skin appear, and the skin follows its looks live.
+-- EllesmereUI (AHL-233): before it hands over its facade the Look section has no Font row and no EllesmereUI skin, and a
+-- saved EllesmereUI skin draws as Stone; then the addon fonts take its UI font at the same size, the row and the skin
+-- appear, the saved skin applies, and the skin follows its looks live. Bad facade answers and an unloadable font file
+-- fall back to the defaults.
 do
-  local S, E, st = A.UI.Skin, A.UI.Ellesmere, A.DB.Get().settings
+  local S, E, st = A.UI.Skin, A.Ellesmere, A.DB.Get().settings
   local sp = view.pages.settings
   local STOCK, EUI_FONT = "Fonts\\FRIZQT__.TTF", "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.ttf"
+  PG.fontFiles[EUI_FONT] = true
   local function font() return S.Fonts.base:GetFont() end
   local _, size0 = font()
   local function fontHit()
@@ -4811,27 +4814,51 @@ do
   check(menuEntry(entries, "Terminal") and not menuEntry(entries, "EllesmereUI"), "EllesmereUI: its skin is offered without it")
   PG.menu:Hide()
   check(not fontHit(), "EllesmereUI: settings search finds the hidden Font row")
+  st.skin = "ellesmere"; A.UI.ApplyAll(); tickSeconds(0.3)
+  check(S.theme.name == "stone" and sp.keys.skin.control._fs:GetText() == "Stone",
+    "EllesmereUI: a saved EllesmereUI skin should draw and show as Stone without EllesmereUI")
 
   local accent, looks = { 0.9, 0.3, 0.6 }, {}
-  euiSkin.fn({
+  local facade = {
     GetFont = function() return EUI_FONT, "" end,
     GetAccentColor = function() return accent[1], accent[2], accent[3] end,
     GetPanelColor = function() return 0.1, 0.1, 0.12, 0.92 end,
     OnLooksChanged = function(fn) looks[#looks + 1] = fn end,
-  })
+  }
+  local function looksChanged() for _, fn in ipairs(looks) do fn() end; tickSeconds(0.3) end
+  euiSkin.fn(facade)
   tickSeconds(0.3); checkNoErrors("EllesmereUI attach")
   local path, size = font()
   check(E.Loaded() and path == EUI_FONT and size == size0, "EllesmereUI: the addon fonts did not take its UI font at the same size")
   check(gameBtn and gameBtn:IsShown(), "EllesmereUI: the Font row did not appear")
+  check(st.skin == "ellesmere" and S.theme.name == "ellesmere", "EllesmereUI: the saved EllesmereUI skin did not apply once it attached")
+  entries = openMenu(sp.keys.skin.control, "skin menu with EllesmereUI")
+  click(menuEntry(entries, "Terminal"), "Terminal skin"); tickSeconds(0.3)
   entries = openMenu(sp.keys.skin.control, "skin menu with EllesmereUI")
   click(menuEntry(entries, "EllesmereUI"), "EllesmereUI skin"); tickSeconds(0.3); checkNoErrors("EllesmereUI skin")
   check(st.skin == "ellesmere" and S.theme.name == "ellesmere", "EllesmereUI: picking its skin did not switch to it")
   check(math.abs(S.C.gold[1] - 0.9) < 0.01 and math.abs(S.C.panel[3] - 0.12) < 0.01, "EllesmereUI: the skin did not take its accent and panel tone")
   accent[1], accent[2], accent[3] = 0.2, 0.5, 0.9
-  for _, fn in ipairs(looks) do fn() end
-  tickSeconds(0.3); checkNoErrors("EllesmereUI looks changed")
+  looksChanged(); checkNoErrors("EllesmereUI looks changed")
   check(math.abs(S.C.gold[3] - 0.9) < 0.01 and math.abs(S.C.accent[1] - 0.2) < 0.01, "EllesmereUI: the skin did not follow a live accent change")
   check(fontHit(), "EllesmereUI: settings search does not find the Font row")
+
+  facade.GetFont = function() return 42 end
+  facade.GetAccentColor = function() error("boom") end
+  facade.GetPanelColor = function() return "dark" end
+  looksChanged(); checkNoErrors("EllesmereUI bad answers")
+  check(E.Loaded() and font() == STOCK and math.abs(S.C.gold[2] - 0.824) < 0.01 and math.abs(S.C.panel[1] - 0.08) < 0.01,
+    "EllesmereUI: bad facade answers should give the game font and EllesmereUI's default colours")
+  facade.GetFont = function() return "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Gone.ttf" end
+  S.ApplyTextSize(2); looksChanged()
+  path, size = font()
+  check(path == STOCK and size == size0 + 2, "EllesmereUI: a font file the game cannot load should fall back to the game font")
+  S.ApplyTextSize(0)
+  facade.GetFont = function() return EUI_FONT, "" end
+  facade.GetAccentColor = function() return accent[1], accent[2], accent[3] end
+  facade.GetPanelColor = function() return 0.1, 0.1, 0.12, 0.92 end
+  looksChanged()
+  check(font() == EUI_FONT, "EllesmereUI: its font did not come back once it answers again")
 
   click(gameBtn, "Font: Game default"); tickSeconds(0.3)
   path, size = font()
