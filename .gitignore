@@ -8,6 +8,11 @@ dist/
 /CLAUDE.local.md
 /AGENTS.local.md
 
+# Local only, never commit: design mockups (sandbox/) and anything machine-specific (.fal_local/: saves
+# snapshots, PC settings, scratch).
+/sandbox/
+/.fal_local/
+
 # your own SavedVariables for the playground and scripts/real_smoke.lua: personal data, never commit
 /playground/data/real
 
