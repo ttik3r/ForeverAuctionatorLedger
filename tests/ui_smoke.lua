@@ -2168,6 +2168,69 @@ local function titleBarChecks(win, where)
   end
 end
 
+-- Crafts > Can learn (AHL-220): recipes your characters can learn, opened by the Crafts bar's Can learn button; holds
+-- at the minimum window size and the largest text in every skin; a row opens Market; the module switch drops it
+do
+  local db, M, Sk = A.DB.Get(), A.Modules, A.UI.Skin
+  local char = A.Util.Char()
+  db.profSkill[char] = db.profSkill[char] or {}
+  db.profSkill[char].Tailoring = { cur = 300, max = 300, t = time() }
+  goTo("Goblinomics", "goldmaking")
+  dp:SetMode("crafts"); dp:CloseCraft(); tickSeconds(0.3)
+  local lb, ll = dp.learnButton, dp.learn
+  check(visible(lb), "the Crafts bar should show Can learn")
+  click(lb, "Can learn"); tickSeconds(0.3); checkNoErrors("can learn open")
+  check(dp.learnOpen and ll.frame:IsShown() and not dp.clist.frame:IsShown() and not dp.targets.frame:IsShown(), "Can learn should open over the crafts list")
+  check(#ll.rows > 0, "Can learn has no rows for a Tailoring 300 character")
+  local t = visibleTexts()
+  check(t:find("RECIPE", 1, true) and t:find("SOURCE", 1, true) and t:find("PROFIT", 1, true), "Can learn headers not drawn")
+  check(not visible(dp.minProfitButton) and not visible(dp.createButton), "Min profit and the crafts list button belong to the crafts list")
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function inside(a, b) return a[1] >= b[1] - 1 and a[3] <= b[3] + 1 and a[2] >= b[2] - 1 and a[4] <= b[4] + 1 end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local w0, h0 = win:GetSize()
+  local largest = 0
+  for _, ts in ipairs(A.Settings.TEXT_SIZES) do largest = math.max(largest, ts.offset) end
+  for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
+    for _, text in ipairs({ 0, largest }) do
+      Sk.SetTheme(skin); win:SetSize(840, 498); Sk.ApplyTextSize(text); tickSeconds(0.3)
+      dp:Refresh(); tickSeconds(0.2)
+      local where = skin .. " 840x498 text +" .. text
+      checkNoErrors("can learn " .. where)
+      local page, lr, br = rect(dp.frame), rect(ll.frame), rect(lb)
+      check(lr and inside(lr, page), "can learn " .. where .. ": the list leaves the page")
+      check(br and inside(br, page), "can learn " .. where .. ": the Can learn button leaves the page")
+      for _, other in ipairs({ dp.targetsButton, dp.helpButton }) do
+        if visible(other) then check(not overlaps(br, rect(other)), "can learn " .. where .. ": Can learn overlaps " .. tostring(textOf(other))) end
+      end
+      local row = rowWhere(function(d) return d.where ~= nil end)
+      check(row ~= nil, "can learn " .. where .. ": no row drawn")
+      local hw = 0
+      for i, h in ipairs(ll.list.headers) do if h:IsShown() then hw = hw + (ll.list.w[i] or 0) end end
+      check(hw <= lr[3] - lr[1] + 1, "can learn " .. where .. ": the columns are wider than the list")
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  dp:Refresh(); tickSeconds(0.2)
+  local mv = view.pages.market
+  local sel0 = mv.sel
+  click(rowWhere(function(d) return d.where ~= nil end), "can learn row"); tickSeconds(0.2)
+  check(view.page == "market", "a Can learn row should open Market")
+  mv:Select(sel0) -- later checks expect the Market item they left
+  goTo("Crafts", "goldmaking"); tickSeconds(0.2)
+  check(ll.frame:IsShown(), "Can learn stays open after Market")
+  click(dp.targetsButton, "Targets over Can learn"); tickSeconds(0.2)
+  check(not dp.learnOpen and not ll.frame:IsShown() and dp.targets.frame:IsShown(), "Targets should replace Can learn")
+  click(dp.targetsButton, "Targets closed"); tickSeconds(0.2)
+  click(lb, "Can learn again"); tickSeconds(0.2)
+  M.Set("recipes", false); dp:Refresh(); tickSeconds(0.2)
+  check(not visible(lb) and not ll.frame:IsShown() and dp.clist.frame:IsShown(), "Recipe sources off: no Can learn button or list")
+  M.Set("recipes", true); dp:Refresh(); tickSeconds(0.2)
+  check(visible(lb) and not dp.learnOpen, "Recipe sources on: the button is back, the list closed")
+  db.profSkill[char].Tailoring = nil
+  checkNoErrors("can learn done")
+end
+
 -- Plan (AHL-105): buys and crafts ranked by return and filled within the gold to invest; read-only, the detail
 -- panel's button opens the tool
 do
@@ -2684,7 +2747,7 @@ do
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
-          dp.riskyButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
+          dp.riskyButton, dp.learnButton, dp.minProfitButton, dp.targetsButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
           dp.cr.chips.crates, dp.cr.chips.writs }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
@@ -2707,6 +2770,15 @@ do
           if s.f:GetParent() and s.f:GetParent():GetParent() == dp.info:GetParent() then
             check(not overlaps(info, s.r), "sniper " .. where .. ": the info text overlaps " .. tostring(textOf(s.f)))
           end
+        end
+        if mode == "crafts" and visible(dp.learnButton) then
+          -- 520 wide cannot hold Create, (?), Min profit, Targets and Can learn beside a usable info line: the bar
+          -- wraps them to a second row, and the crafts list starts under it
+          local cb, lb, lr = rect(dp.createButton), rect(dp.learnButton), rect(dp.clist.frame)
+          if size[1] == 520 then check(lb[4] <= cb[2] + 1, "sniper " .. where .. ": Can learn should wrap to the bar's second row") end
+          if size[1] == 820 then check(lb[2] >= cb[2] - 1, "sniper " .. where .. ": Can learn should stay on the bar's first row") end
+          check(lr[4] <= lb[2] + 1, "sniper " .. where .. ": the crafts list starts above the bar's buttons")
+          check(dp.info:GetWidth() >= dp.INFO_MIN - 1, "sniper " .. where .. ": the info line is narrower than INFO_MIN: " .. dp.info:GetWidth())
         end
         if mode == "plan" then
           check(visible(dp.helpButton) and #(dp.infoFull or "") > #(dp.info:GetText() or ""), "sniper " .. where .. ": the plan text should be one line with the full text in the (?) tooltip")

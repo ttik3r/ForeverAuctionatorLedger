@@ -1590,6 +1590,8 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       GetRecipeInfo = function(id) return { name = "R" .. id, learned = id ~= 2 } end,
       GetBaseProfessionInfo = function() return { professionName = "Alchemy" } end }
     eq(RC.Scan(), true, "scan runs")
+    local kr = AHLEDGER_DB.knownRecipes["Jandro-Realm"] or {}
+    eq(kr[1] == true and kr[2] == nil and kr[3] == true, true, "scan records learned recipes, those with no materials too, not unlearned ones")
     eq(Cr.Count(AHLEDGER_DB), 1, "scan keeps learned recipes with reagents only"); eq(AHLEDGER_DB.recipes[1].n, "R1", "scan stores the name")
     eq(AHLEDGER_DB.recipes[1].p, "Alchemy", "scan stores the profession"); eq(RC.state.lastSeen, 4, "scan counts recipes seen"); eq(RC.state.running, false, "scan finished")
     C_TradeSkillUI.GetAllRecipeIDs = function() error("not open") end
@@ -1603,6 +1605,10 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(A.ErrorLog[#A.ErrorLog] and A.ErrorLog[#A.ErrorLog].event, "recipe recorder", "the recipe error is logged")
     Cr.Add = realAdd
     eq(RC.Scan(), true, "the next scan runs"); eq(RC.state.running, false, "and finishes")
+    C_TradeSkillUI.GetAllRecipeIDs = function() return { 2 } end
+    C_TradeSkillUI.GetRecipeInfo = function() error("no info") end
+    eq(RC.Scan(), true, "a scan with failing recipe info runs")
+    eq((AHLEDGER_DB.knownRecipes["Jandro-Realm"] or {})[2], nil, "a recipe whose info failed is not marked known")
     C_TradeSkillUI = nil; RC.after = function(sec, fn) if C_Timer then C_Timer.After(sec, fn) else fn() end end
     fresh()
   end
@@ -2641,6 +2647,7 @@ dofile("tests/keyboard.lua")(A, eq, fresh, NOW)
 dofile("tests/settings_keys.lua")(A, eq, fresh, NOW)
 dofile("tests/numbers.lua")(A, eq, fresh, NOW)
 dofile("tests/integration_rule.lua")(A, eq, fresh, NOW)
+dofile("tests/recipe_sources.lua")(A, eq, fresh, NOW)
 dofile("tests/help.lua")(A, eq, fresh, NOW)
 dofile("tests/crates.lua")(A, eq, fresh, NOW)
 
