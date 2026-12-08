@@ -83,6 +83,15 @@ return function(A, eq, fresh, NOW)
   local bwDE = math.floor((0.75 * 5 * 150 + 0.15 * 1.5 * 1500 + 0.10 * 600) * (1 - U.Cut("blackwater")))
   eq(by[100].deFaction, armorDE, "faction material value"); eq(by[100].deBW, bwDE, "Blackwater material value")
   eq(by[102].deBW, nil, "no Blackwater material prices, no Blackwater value")
+  -- the minimum deal profit (settings.dealMinProfit) drops rows under it, losses included; off keeps them
+  db.settings.dealMinProfit = 200
+  local floorRows, floorBy, floorSt = run("faction")
+  eq(#floorRows, 1, "min deal profit 200: only the weapon (678) stays")
+  eq(floorBy[101] ~= nil and floorBy[100] == nil and floorBy[102] == nil, true, "min deal profit drops the 108 profit and the loss")
+  eq(floorSt.profitable, 1, "min deal profit: profitable counts the rows kept")
+  db.settings.dealMinProfit = 108
+  eq(select(2, run("faction"))[100] ~= nil, true, "min deal profit keeps a row at the bound")
+  db.settings.dealMinProfit = nil
   -- ranking: profit first
   eq(rows[1].itemID, 101, "weapon ranks first (best profit)")
   for i = 2, #rows do eq(rows[i - 1].profit >= rows[i].profit, true, "ranked by profit " .. i) end
@@ -305,6 +314,13 @@ return function(A, eq, fresh, NOW)
   eq(evaluated, 1, "an arriving item re-evaluates only the key that was loading, not every key")
   eq(#rows3 == 1 and rows3[1].name == "Late Gear", true, "the item arrived: its row shows"); eq(st3.loading, 0, "nothing loading")
   eq(asked, 2, "asked once more after it arrived")
+  -- the memo key carries the minimum deal profit: changing the setting alone recomputes, at the bound the row stays
+  local st = A.DB.Get().settings
+  st.dealMinProfit = rows3[1].profit + 1
+  eq(#DD.Compute({}), 0, "page Compute: a min deal profit 1c over the row's profit hides it without a data change")
+  st.dealMinProfit = rows3[1].profit
+  eq(#DD.Compute({}), 1, "page Compute: a min deal profit equal to the row's profit keeps it")
+  st.dealMinProfit = nil
   H.Keys, C_Item, GetItemInfo, GetItemInfoInstant = savedKeys, savedC, savedGII, savedGIII
   H.Current, H.PriceByKey, H.AuctionAge = savedCur, savedKey, savedAge
   DD.ResetCache()

@@ -990,6 +990,10 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       end
       return res
     end
+    local min = A.Market.MinDealProfit()
+    local empty = min > 0 and ("No items with a profit of " .. U.CoinsShort(min) .. " or more (under Min profit per deal hidden)")
+      or "No items with a profit"
+    bwToHome:SetEmptyText(empty); bwToBW:SetEmptyText(empty)
     bwToHome:SetRows(conv(d.cand.toHome, "bw"))
     bwToBW:SetRows(conv(d.cand.toBW, "home"))
   end
