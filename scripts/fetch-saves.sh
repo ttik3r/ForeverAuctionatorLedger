@@ -17,7 +17,7 @@
 #   FAL_FETCH_ANYWAY  1 = fetch while the game is running (the files are then only as new as the last logout/reload)
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
+common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir) || { echo "run this from a git checkout of the repo" >&2; exit 1; }
 local_dir="$(dirname "$common")/.fal_local"
 cfg="$local_dir/pc.env"
 # the environment wins over the file
@@ -25,6 +25,7 @@ env_host=${FAL_PC_HOST:-} env_wow=${FAL_PC_WOW:-} env_account=${FAL_PC_ACCOUNT:-
 if [[ -f $cfg ]]; then . "$cfg"; fi
 host=${env_host:-${FAL_PC_HOST:-}}
 wow=${env_wow:-${FAL_PC_WOW:-}}
+wow=${wow%/}
 FAL_PC_ACCOUNT=${env_account:-${FAL_PC_ACCOUNT:-}}
 dest=${env_dest:-${FAL_SAVES_DEST:-$local_dir/saves}}
 link="$root/playground/data/real"
