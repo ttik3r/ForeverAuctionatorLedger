@@ -2218,15 +2218,15 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(#SE.SECTIONS, 10, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "keys", "key bindings is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
+  eq(#SE.SECTIONS, 11, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "keys", "key bindings is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,people,data,integrations,keys", "Ledger mode lists nine sections, no Goblinomics")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,professions,chat,people,data,integrations,keys", "Ledger mode lists ten sections, no Goblinomics")
     eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys", "Goblinomics mode lists Goblinomics after Chat & alerts")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,professions,chat,goblinomics,people,data,integrations,keys", "Goblinomics mode lists Goblinomics after Chat & alerts")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
     eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
@@ -2647,6 +2647,7 @@ dofile("tests/keyboard.lua")(A, eq, fresh, NOW)
 dofile("tests/settings_keys.lua")(A, eq, fresh, NOW)
 dofile("tests/numbers.lua")(A, eq, fresh, NOW)
 dofile("tests/integration_rule.lua")(A, eq, fresh, NOW)
+dofile("tests/profession_helper.lua")(A, eq, fresh, NOW)
 dofile("tests/recipe_sources.lua")(A, eq, fresh, NOW)
 dofile("tests/help.lua")(A, eq, fresh, NOW)
 dofile("tests/crates.lua")(A, eq, fresh, NOW)
@@ -2674,6 +2675,38 @@ do -- .toc order: a file that captures A.X at load must load after the file defi
     end
   end
   eq(true, ok, "toc load order satisfies module captures")
+end
+
+do -- CraftStats: profit, tag rules, missing data, garbage
+  local CS = A.CraftStats
+  fresh()
+  local db = AHLEDGER_DB
+  local recipe = { q = 1, r = { { 5, 2 } } }
+  eq(CS.Compute(db, 100, recipe, NOW).tagKey, "none", "cs no sales tag")
+  eq(CS.Compute(db, 100, recipe, NOW).tag, "No sales yet", "cs no sales text")
+  eq(#CS.Rows(CS.Compute(db, 100, recipe, NOW)), 0, "cs no sales no rows")
+  eq(CS.Compute(db, "x", recipe, NOW), nil, "cs garbage item id")
+  eq(CS.Compute(nil, 100, recipe, NOW), nil, "cs garbage db")
+  eq(CS.Compute(db, 100, "junk", NOW, "junk").tagKey, "none", "cs garbage recipe and opts")
+  db.sales[1] = { id = 1, t = NOW - 100, qty = 4, gross = 8000, cut = 400, itemID = 100, itemName = "Foo", char = "A-R" }
+  db.failures[1] = { id = 2, t = NOW - 90, kind = "expired", qty = 1, depositLost = 200, itemID = 100, itemName = "Foo", char = "A-R" }
+  local function price(p) return function() return p end end
+  local st = CS.Compute(db, 100, recipe, NOW, { priceOf = price(500), market = 2500, listed = 3 })
+  eq(st.sold7, 4, "cs sold7"); eq(st.netUnit, 1850, "cs net per unit after cut and lost deposits")
+  eq(st.matCost, 1000, "cs mats"); eq(st.profit, 850, "cs profit"); eq(st.tagKey, "good", "cs worth crafting")
+  eq(st.market, 2500, "cs market"); eq(st.listed, 3, "cs listed")
+  eq(table.concat(CS.Rows(st), ","), "sold,last,profit,market,listed", "cs rows")
+  eq(CS.ShowMats(st, false), true, "cs shows mats without Mastercraft")
+  eq(CS.ShowMats(st, true), false, "cs hides mats with Mastercraft")
+  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = price(1000) }).tagKey, "loss", "cs losing money")
+  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = function() return nil end }).tagKey, "unknown", "cs unpriced mats")
+  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = function() error("boom") end }).profit, nil, "cs price error swallowed")
+  eq(CS.Compute(db, 100, nil, NOW).tagKey, "unknown", "cs no recipe")
+  db.sales[1].t = NOW - 20 * 86400 -- sold, but not in the last 7 days
+  eq(CS.Compute(db, 100, recipe, NOW, { priceOf = price(500) }).tagKey, "slow", "cs slow seller")
+  eq(CS.TagKey(nil), "none", "cs tag nil")
+  eq(CS.TagKey({ everSold = true, sold7 = 5, rate = 0.2, profit = 9 }), "slow", "cs low rate")
+  eq(CS.TagKey({ everSold = true, sold7 = 0 / 0 }), "slow", "cs nan")
 end
 
 do -- other activity: quests, loot, mail, trades (Ledger/Other.lua, Recorder/OtherGold.lua)
