@@ -4,7 +4,8 @@
 -- and says on one line above it the lowest price that beats the vendor. Alt-click on it unlocks Post until the item,
 -- price, quantity or duration changes; the player then presses Post. Nothing here posts, and no Blizzard or
 -- Auctionator table is written: the overlay is a UIParent frame anchored to the button, the forms are only read
--- (Auctionator's through History.SaleForm). A key binding or a macro that clicks Post is not stopped.
+-- (Auctionator's through History.SaleForm). A key binding or a macro that clicks Post, and Enter in Auctionator's
+-- Price or Quantity box (it posts on its own), are not stopped.
 -- The forms are re-read 5 times a second while the AH is open (our own frame's OnUpdate), and at once after the
 -- Blizzard sell frames' UpdatePostButtonState and on their quantity box's text changes.
 local A = AHLedger
@@ -83,8 +84,7 @@ local function deposit(f, vendor, ah)
     d = ok and num(v) or nil
   end
   if d and d > 0 then return d end
-  local per = A.Verdict.Deposit(nil, vendor, f.duration or A.SellChance.HORIZON_DURATION, ah, f.qty)
-  return per and per * f.qty or 0
+  return SG.FormulaDeposit(vendor, f.duration or A.SellChance.HORIZON_DURATION, ah, f.qty) or 0
 end
 
 -- SellGuard.Check for a form, or nil (no item, no price, no vendor price).
@@ -106,8 +106,8 @@ local function showTip(o)
   GameTooltip:AddLine(string.format("After the AH cut (%s) and the deposit (%s) this post pays %s. A vendor pays %s.",
     U.Money(r.cut), U.Money(r.deposit), U.SignedMoney(r.net), U.Money(r.vendorTotal)), 1, 1, 1, true)
   GameTooltip:AddLine(string.format("Post at %s or more each to beat the vendor.", U.Money(r.breakEven)), 1, 0.82, 0, true)
-  GameTooltip:AddLine("Alt-click to post anyway: Post unlocks until you change the price.", 1, 1, 1, true)
-  GameTooltip:AddLine("A key binding or macro still posts.", 0.6, 0.6, 0.6, true)
+  GameTooltip:AddLine("Alt-click to post anyway: Post unlocks until you change the item, price, quantity or duration.", 1, 1, 1, true)
+  GameTooltip:AddLine("A key binding, a macro or Enter in Auctionator's price or quantity box still posts.", 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
 end
 
@@ -218,8 +218,8 @@ local function hookForms()
 end
 
 run = function()
-  hookForms()
   if A.Modules.On("sellguard") and ahOpen() then
+    hookForms()
     driver:Show()
   else
     driver:Hide()

@@ -41,3 +41,11 @@ function SG.Check(inp)
   return { below = net < vendorTotal, net = net, vendorTotal = vendorTotal, breakEven = be,
            cut = price * qty - paid, deposit = deposit }
 end
+
+-- The formula deposit for the whole post (copper, an integer): Verdict.FormulaDeposit is that total divided by
+-- the units, so it is rounded back here (29 / 7 x 7 is not 29 in doubles). nil without a vendor price.
+function SG.FormulaDeposit(vendor, duration, ah, qty)
+  qty = (type(qty) == "number" and qty >= 1) and qty or 1
+  local per = A.Verdict.FormulaDeposit(vendor, duration, ah, qty)
+  return per and math.floor(per * qty + 0.5) or nil
+end
