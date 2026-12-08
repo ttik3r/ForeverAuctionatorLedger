@@ -112,8 +112,8 @@ Ledger (default page, Ledger mode, 820x470):
 | +1.2k        | +8.4k        | +31.0k  +12% vs prev| 58k  22 open, 3 <2h  |
 | Gross 40k - Cut 2k - Deposits 0.6k - Bought 6k = Net 31k                 |
 | RECENT                                                  All activity >   |
-| 14:02 Sold     Linen Cloth x20      4s 50c   +85s 50c   Hero            |
-| 13:40 Bought   Iron Ore x10         1s 10c   -11s       Hero            |
+| 14:02 Sold     Linen Cloth x20      4s 50c   +85s 50c   Hero              |
+| 13:40 Bought   Iron Ore x10         1s 10c   -11s       Hero              |
 | 13:12 Expired  Wool Cloth x20                -6s dep    Alt               |
 | ...                                                                      |
 | [v Details]  profit curve · change this week · goal · winners/losers     |
