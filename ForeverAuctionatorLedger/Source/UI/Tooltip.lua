@@ -631,14 +631,17 @@ end
 
 T.Process = process
 
--- Right after Auctionator wrote its Auction line (AddAuctionTip).
-local function onAuctionTip(tooltip)
+-- Last sold / bought now: right after Auctionator wrote its Auction line (AddAuctionTip), else in our post
+-- call for the items it does not price, so they stay above the lines other addons add.
+local function lastTradesNow(tooltip, data)
   if not A.DB.ready or lastDone[tooltip] or not A.Modules.On("tooltip") then return end
   if tooltip.IsForbidden and tooltip:IsForbidden() then return end
   trackLifecycle(tooltip)
-  local item = identify(tooltip)
+  local item = identify(tooltip, data)
   if item then addLastTrades(tooltip, item, T.Config()) end
 end
+
+local function onAuctionTip(tooltip) lastTradesNow(tooltip) end
 
 local function guarded(fn)
   return function(...)
@@ -647,7 +650,18 @@ local function guarded(fn)
   end
 end
 
-local safeProcess, safeAuctionTip = guarded(process), guarded(onAuctionTip)
+local safeProcess, safeAuctionTip, safeLastTrades = guarded(process), guarded(onAuctionTip), guarded(lastTradesNow)
+
+-- Does the tooltip show another item than the post call's data (both readable)? Then its fill was
+-- replaced without a clear, and the pending block belongs to nothing on it.
+local function showsOther(tooltip, data)
+  local id = data.id
+  if not readable(id) or type(id) ~= "number" or not tooltip.GetItem then return false end
+  local ok, _, link = pcall(tooltip.GetItem, tooltip)
+  if not ok or not readable(link) or type(link) ~= "string" then return false end
+  local shown = U.ItemIDFromLink(link)
+  return shown ~= nil and shown ~= id
+end
 
 -- The block waits for the tooltip's next OnUpdate, so it comes after every line other addons add while the
 -- tooltip is set (their post calls, their hooks on SetBagItem and the like). A hooked OnUpdate runs after the
@@ -657,6 +671,7 @@ local function runPending(tooltip)
   local data = pending[tooltip]
   if data == nil then return end
   pending[tooltip] = nil
+  if data and showsOther(tooltip, data) then return end
   safeProcess(tooltip, data or nil)
 end
 
@@ -681,6 +696,7 @@ function T.Install()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
       TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
         trackLifecycle(tooltip)
+        safeLastTrades(tooltip, data)
         deferProcess(tooltip, data)
       end)
       T.hooked = "processor"
@@ -691,7 +707,7 @@ function T.Install()
       for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
         if tip and tip.HasScript and tip:HasScript("OnTooltipSetItem") then
           trackLifecycle(tip)
-          tip:HookScript("OnTooltipSetItem", function(self) deferProcess(self, nil) end)
+          tip:HookScript("OnTooltipSetItem", function(self) safeLastTrades(self); deferProcess(self, nil) end)
           T.hooked = "script"
         end
       end
