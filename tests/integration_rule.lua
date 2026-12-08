@@ -1,5 +1,5 @@
--- AHL-178: Auctionator is reached only from Source/Integration, and every wrapper degrades when the
--- internal it reads is missing. Also: a missing Mastercraft costs no scan of the global table per lookup.
+-- AHL-178: Auctionator (and, AHL-233, EllesmereUI) is reached only from Source/Integration, and every wrapper degrades
+-- when the internal it reads is missing. Also: a missing Mastercraft costs no scan of the global table per lookup.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local MC = A.Mastercraft
@@ -11,7 +11,7 @@ return function(A, eq, fresh, NOW)
     H, A.History = A.History, live
   end
 
-  -- ## the rule: no Auctionator global, internal or saved variable named outside Source/Integration
+  -- ## the rule: no Auctionator or EllesmereUI global, internal or saved variable named outside Source/Integration
   -- (Auctionator.API.v1 included: the adapter wraps every public call too)
   local function codeOf(src) -- source without comments; string literals kept in `strs` by position
     local out, strs, i, n = {}, {}, 1, #src
@@ -40,6 +40,7 @@ return function(A, eq, fresh, NOW)
     return table.concat(out), strs
   end
 
+  local function foreign(id) return id:find("^Auctionator") or id:find("^AUCTIONATOR") or id:find("^EllesmereUI") end
   local function violations(src)
     local code, strs = codeOf(src)
     local found = {}
@@ -47,17 +48,17 @@ return function(A, eq, fresh, NOW)
       local prev = code:sub(pos - 1, pos - 1)
       local field = (prev == "." or prev == ":") and code:sub(pos - 2, pos - 2) ~= "."
       local viaG = field and code:sub(pos - 3, pos - 2) == "_G"
-      if (not field or viaG) and (id:find("^Auctionator") or id:find("^AUCTIONATOR")) then found[#found + 1] = id end
+      if (not field or viaG) and foreign(id) then found[#found + 1] = id end
     end
     for _, s in ipairs(strs) do
-      if (s.before:find("_G%s*%[%s*$") or s.before:find("getglobal%(%s*$")) and (s.text:find("^Auctionator") or s.text:find("^AUCTIONATOR")) then
+      if (s.before:find("_G%s*%[%s*$") or s.before:find("getglobal%(%s*$")) and foreign(s.text) then
         found[#found + 1] = s.text
       end
     end
     return found
   end
 
-  -- the scanner itself: flags every way into Auctionator, ignores prose, fields and our own names
+  -- the scanner itself: flags every way into Auctionator and EllesmereUI, ignores prose, fields and our own names
   eq(#violations("local x = Auctionator.API.v1"), 1, "rule: Auctionator.API caught")
   eq(#violations("if Auctionator and Auctionator.Tooltip then end"), 2, "rule: guard and use caught")
   eq(#violations("local h = AUCTIONATOR_POSTING_HISTORY"), 1, "rule: saved variable caught")
@@ -66,6 +67,7 @@ return function(A, eq, fresh, NOW)
   eq(#violations('local x = _G["Auctionator"]'), 1, "rule: _G string key caught")
   eq(#violations('-- Auctionator.API\nlocal s = "Auctionator.API" --[[ AUCTIONATOR_X ]] local t = [[Auctionator.Y]]'), 0, "rule: comments and strings ignored")
   eq(#violations('A.AuctionatorPosts.Run() local c = x.Auctionator IsAddOnLoaded("Auctionator")'), 0, "rule: our fields and addon names ignored")
+  eq(#violations("if EllesmereUI and EllesmereUI.RegisterSkin then end"), 2, "rule: EllesmereUI caught")
 
   local files = {}
   local p = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua' | sort")
@@ -81,7 +83,7 @@ return function(A, eq, fresh, NOW)
       if #v > 0 then bad[#bad + 1] = f .. " (" .. table.concat(v, ", ") .. ")" end
     end
   end
-  eq(table.concat(bad, "; "), "", "rule: Auctionator named outside Source/Integration")
+  eq(table.concat(bad, "; "), "", "rule: Auctionator or EllesmereUI named outside Source/Integration")
 
   -- ## each wrapper with the internal stubbed away: nothing throws, the fallback answers
   local saved = { Auctionator = Auctionator, tabs = AuctionatorTabs_Selling, canc = AuctionatorTabs_Cancelling, bag = AuctionatorBagCacheFrame,
