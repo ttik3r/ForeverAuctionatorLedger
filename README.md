@@ -6,7 +6,7 @@ WoW: Forever addon that plugs into Auctionator to track auction house sales, AH 
 
 ## Design rules
 
-- UI follows the Classic WoW look and Auctionator's UI: reuse Blizzard and Auctionator frame styles, two entry points: a narrow side panel docked to the AH window (today's net, open postings, recent activity, a post price hint for the item you are selling, and an Undercut tab listing your auctions against the lowest price with time left) and the full standalone window opened from the minimap button or the panel (usable away from the AH).
+- UI follows the Classic WoW look and Auctionator's UI: reuse Blizzard and Auctionator frame styles, two entry points: a narrow side panel docked to the AH window (today's net, open postings, recent activity, a post price hint for the item you are selling, and an Undercut tab listing your auctions against the lowest price with time left, and a Cancel undercut button that opens Auctionator's Cancelling tab) and the full standalone window opened from the minimap button or the panel (usable away from the AH).
 - Auctionator is the only price source. This addon never scans the AH for prices.
 
 ## Install / commands
