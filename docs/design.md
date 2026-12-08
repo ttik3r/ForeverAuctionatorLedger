@@ -301,7 +301,7 @@ Settings > Modules turns the features below on or off without a reload. Plan, Le
 | --- | --- | --- |
 | Pages | Market, Bags, Stats | Hides the corresponding tab in both modes. Market also removes its search and chart shortcuts; shared prices still work. Bags also stops running new sell-advice passes and contributing bag rows. |
 | Goblinomics tools | Sniper, Crafts, Disenchant, Vendor | Hides the corresponding tab. Sniper stops scanning, buying and generating buy rows; Crafts no longer generates rows in Plan. Crafts also stops updating its shopping list and adding conversion advice. Disenchant and Vendor stop finding deals and suggesting those ways to sell. |
-| Around the game | Auction House panel, Minimap button, Item tooltip lines, Profession cooldown alerts, Expiring mail alerts, Mail helper | Hides the corresponding panel, button or tooltip lines. Cooldown alerts stop recording cooldowns, listing them in `/fal cd` and showing them at login. Expiring mail alerts stop taking inbox snapshots and showing warnings and the mail part of the Ledger tools card's To do line. Mail helper hides the panel beside Send Mail. |
+| Around the game | Auction House panel, Sell protection, Minimap button, Item tooltip lines, Profession cooldown alerts, Expiring mail alerts, Mail helper | Hides the corresponding panel, button or tooltip lines. Sell protection stops covering the Post button. Cooldown alerts stop recording cooldowns, listing them in `/fal cd` and showing them at login. Expiring mail alerts stop taking inbox snapshots and showing warnings and the mail part of the Ledger tools card's To do line. Mail helper hides the panel beside Send Mail. |
 
 A command or direct link to an off page or tool leaves the current page alone and prints one line: “<Label> is off. Turn it on in Settings > Modules.” The general WoW item-link shortcut does not open Market while it is off. A saved opening page or tool that is off falls back to the Ledger page without erasing the choice. If the current page or tool is switched off, the window falls back immediately.
 
@@ -318,6 +318,15 @@ Each switch has a dim note. When another enabled module loses something because 
 Existing cooldown records, recipe data and Auctionator shopping lists are kept; disabling expiring mail alerts clears the saved inbox snapshots. Sniper key bindings stay assigned but do nothing when Sniper is off.
 
 Saved choices from the former minimap, tooltip, panel, mail-alert and cooldown switches carry over to Modules.
+
+## Sell protection (AHL-214, `Ledger/SellGuard.lua`, `UI/SellGuard.lua`)
+On the Auction House sell forms (Blizzard's item and commodity forms, and Auctionator's Selling tab), when the post pays less than a vendor would, a dimmed cover sits on the Post button with one red line above it: "Below what a vendor pays: post at X or more". A plain click on the cover does nothing.
+
+- Rule: `price × qty − floor(price × qty × cut) − deposit < vendor × qty`. The price is per unit on all three forms. The cut is the open AH's (5% faction, 15% Blackwater). The deposit is the game's (`C_AuctionHouse.CalculateItemDeposit` / `CalculateCommodityDeposit`) for the chosen duration, or the vendor-price formula when the game has none. X is the lowest unit price that clears.
+- No cover when the item has no vendor price or no price is entered.
+- Alt-click the cover to post anyway: Post unlocks until the item, price, quantity or duration changes, or the AH closes. The tooltip shows the cut, deposit, what the post pays and what a vendor pays.
+- The cover is ours, on top of the button; Blizzard's and Auctionator's frames and scripts are never changed. A key binding or Auctionator's post shortcut still posts.
+- Auctionator's own low-price confirmation counts the cut only; ours also counts the deposit.
 
 ## Item tooltips (AHL-5)
 Market data and your own trade stats on every item tooltip (bags, AH, chat links, our lists). Beats Price History & Trends, which has market data only.

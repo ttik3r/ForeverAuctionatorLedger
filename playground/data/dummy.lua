@@ -219,7 +219,9 @@ C_Item = {
     end
   end,
   RequestLoadItemDataByID = function() end,
-  GetItemLink = function() end, GetItemID = function() end,
+  -- item locations without the Auction House client (the stub AH's sell frames): { itemID } tables
+  GetItemID = function(loc) return type(loc) == "table" and loc.itemID or nil end,
+  GetItemLink = function(loc) local i = type(loc) == "table" and byId[loc.itemID]; return i and linkOf(i) or nil end,
 }
 
 -- ## mock Auction House search/buy API (Sniper): listings per item, some far below the item's base price.
