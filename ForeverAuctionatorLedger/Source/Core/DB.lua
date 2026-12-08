@@ -24,6 +24,7 @@ local function defaults()
     candlesBW = {},    -- same shape, samples taken at a Blackwater AH
     weeks = {},        -- [itemKey][weekStartDay] = {o, h, l, c, n, a}: candles past candleDays rolled up weekly
     weeksBW = {},      -- same for candlesBW
+    scanDiff = {},     -- [house][itemID] = { {t, units, lowest price, own units}, ... } last scans, see Recorder/ScanDiff
     importedKeys = {}, -- [key] = true, records imported from Journalator
     recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p, d, th, su, cd }, see Ledger/Crafting, Ledger/LevelUp
     profSkill = {},    -- [char][profession] = { cur, max, t }: last seen profession skill, see Ledger/LevelUp
@@ -639,6 +640,7 @@ local function migrate(db, from)
   if type(db.seenMail) ~= "table" then db.seenMail = {} end
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
+  if type(db.scanDiff) ~= "table" then db.scanDiff = {} end -- scan rings for the sell speed (Recorder/ScanDiff)
   if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
   for _, step in ipairs(STEPS) do
     if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
@@ -784,7 +786,7 @@ end
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "profSkill", "canDE", "mailExpiry", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "gold", "inv", "worth", "recipes", "profSkill", "canDE", "mailExpiry", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
   if data.seenMail == nil then
@@ -919,6 +921,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.candlesBW = old.candlesBW or AHLEDGER_DB.candlesBW
   AHLEDGER_DB.weeks = old.weeks or AHLEDGER_DB.weeks
   AHLEDGER_DB.weeksBW = old.weeksBW or AHLEDGER_DB.weeksBW
+  AHLEDGER_DB.scanDiff = old.scanDiff or AHLEDGER_DB.scanDiff
   AHLEDGER_DB.gold = old.gold or AHLEDGER_DB.gold
   AHLEDGER_DB.inv = old.inv or AHLEDGER_DB.inv
   AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags

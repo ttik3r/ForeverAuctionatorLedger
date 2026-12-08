@@ -37,6 +37,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - `GetInboxInvoiceInfo` on Forever returns `type, itemName, buyerName (sometimes nil), bid, ?, deposit, consignment, moneyDelay, etaHour, etaMin, count, commerceAuction`. The 5th value (wiki: buyout) equals the item count on every sale; use `bid` as the sale price.
 - Mail money = bid − consignment + deposit (checked on 20+ sales). Deposit is refunded on a sale. Consignment = 5% at the Alliance AH.
 - Seen once: an expired "Refreshing Spring Water" mail whose first attachment link read Small Venom Sac. Parse item from the subject, cross-check the attachment.
+- Auctionator's scan on Forever (FAL-scanprobe): `ReplicateItems` is off, so its full scan is the incremental browse scan, hourly while the AH is open. Its `ScanComplete` data is an array of browse rows `{ itemKey = { itemID, itemLevel, itemSuffix, battlePetSpeciesID }, minPrice, totalQuantity, containsOwnerItem }`, several rows per item id for gear.
 
 ## Unverified on Forever (check in game)
 - Which items are commodities.
@@ -50,6 +51,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
   - Commodity vs item split for the items on the snipe list: does `SendSearchQuery(MakeItemKey(id))` answer a commodity with `COMMODITY_SEARCH_RESULTS_UPDATED(itemID)` and an item with `ITEM_SEARCH_RESULTS_UPDATED(itemKey)`; do the result rows carry `unitPrice`, `quantity`, `auctionID`, `buyoutAmount`, `containsOwnerItem`.
   - Does an empty search still fire a results event (otherwise the click after the 8 s timeout moves on).
   - Purchase flow: `StartCommoditiesPurchase` -> `COMMODITY_PRICE_UPDATED(unitPrice, totalPrice)` -> `ConfirmCommoditiesPurchase` -> `COMMODITY_PURCHASE_SUCCEEDED` / `COMMODITY_PURCHASE_FAILED` / `COMMODITY_PRICE_UNAVAILABLE`; item buyout via `PlaceBid(auctionID, buyout)` and the event that follows (`BID_PLACED`?).
+- Scan rows for sell speed (AHL-222, `Integration/AuctionatorHistory.lua`): that `ScanComplete` reaches an `EventBus` listener as `ReceiveEvent(self, name, rows)`, that the rows table stays intact over the frames the recorder reads it in (a changed row count drops the pass), and that `U.AH()` is latched when the scan completes. The `FullScan` row shape `{ replicateInfo = { GetReplicateItemInfo returns } }` (quantity 3, buyout 10, itemID 17) was never seen on Forever; rows of another shape are skipped.
 
 ## Competitors on Forever
 | Addon | Overlap |

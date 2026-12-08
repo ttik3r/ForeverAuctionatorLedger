@@ -25,6 +25,9 @@
 -- the queue ahead of a listing are not modelled (the AH scan data they need is not recorded).
 -- Confidence badge: inferred (no postings: the prior only), stale (last activity over 3 days ago),
 -- low (under 3 sold or under 2 hours listed), high (10+ sold and 24+ hours listed), else medium.
+-- Scan prior (AHL-222): an item with enough of Auctionator's scans stored (Recorder/ScanDiff, ScanDiff.Get) uses
+-- its scan turnover per unit-day as lambda0, still capped at PRIOR_SALES; the chance then carries `speed` (the
+-- ScanDiff entry) and, with no postings of yours, scanOnly = true and the "inferred" badge.
 local A = AHLedger
 local SC = {}
 A.SellChance = SC
@@ -175,10 +178,12 @@ function SC.Confidence(e, now, staleDays)
   return "medium"
 end
 
--- The warning a confidence deserves on a chance: "low confidence", "stale" or nil.
-function SC.Badge(confidence)
+-- The warning a confidence deserves on a chance: "low confidence", "stale", "inferred" (the prior came from AH scans
+-- only: scanOnly) or nil.
+function SC.Badge(confidence, scanOnly)
   if confidence == "low" then return "low confidence" end
   if confidence == "stale" then return "stale" end
+  if confidence == "inferred" and scanOnly then return "inferred" end
   return nil
 end
 
@@ -219,7 +224,7 @@ end
 
 -- Chance info of an item (SC.FromSummary): the postings of its id plus those of its name that carry no id.
 -- itemID nil (and no name) = the prior only. opts: { db, now, hours (default HORIZON_HOURS), ah (see Each), name,
--- build (a Build result) }.
+-- build (a Build result) }. Adds speed (ScanDiff.Get at that AH, nil without scans) and scanOnly (the header).
 function SC.Chance(itemID, opts)
   opts = opts or {}
   local now = opts.now or time()
@@ -230,7 +235,15 @@ function SC.Chance(itemID, opts)
     e = { sold = e.sold + n.sold, unitDays = e.unitDays + n.unitDays, hours = e.hours + n.hours,
       posts = e.posts + n.posts, lastT = math.max(e.lastT, n.lastT) }
   end
-  return SC.FromSummary(e or n, b.lambda0, opts.hours or SC.HORIZON_HOURS, now)
+  local speed = A.ScanDiff and A.ScanDiff.Get(itemID, { db = opts.db, ah = opts.ah })
+  local prior = speed and speed.prior
+  local r = SC.FromSummary(e or n, prior or b.lambda0, opts.hours or SC.HORIZON_HOURS, now)
+  r.speed = speed
+  if prior and r.confidence == "inferred" then
+    r.scanOnly = true
+    r.text = string.format("inferred from %d AH scans, no sales of yours", speed.pairs + 1)
+  end
+  return r
 end
 
 
