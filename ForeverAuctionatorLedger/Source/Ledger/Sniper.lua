@@ -684,16 +684,33 @@ function S.Budget()
   return nil
 end
 
+-- The hits the buy list may show: low-trust hits are left out unless Show risky is on, and so are listings whose
+-- whole quantity makes less than the minimum deal profit (Market.MinDealProfit). Returns the hits kept, how many were
+-- low trust, how many were under the minimum, and that minimum (0 = off).
+function S.Shown(hits)
+  local hidden = 0
+  if A.Trust then hits, hidden = A.Trust.Filter(hits, A.Trust.ShowRisky(settings())) end
+  local min, small = A.Market.MinDealProfit(settings()), 0
+  if min > 0 then
+    local kept = {}
+    for _, h in ipairs(hits) do
+      if (h.estProfit or 0) >= min then kept[#kept + 1] = h else small = small + 1 end
+    end
+    hits = kept
+  end
+  return hits, hidden, small, min
+end
+
 -- The scan's hits ranked by (after-cut profit - cost) x sell chance at the scan's resale AH within the budget:
 -- SellChance.BuyList plus the realised flip ROI of each item (Flips.ItemROI) as the tie-break, and no more units of
--- an item than its target leaves. Low-trust hits are left out unless Show risky is on; result.hidden = how many.
+-- an item than its target leaves. Only S.Shown hits: result.hidden = how many were low trust, result.small = how many
+-- were under the minimum deal profit, result.minProfit = that minimum (0 = off).
 -- opts: { budget, hours, now }.
 function S.BuyList(opts)
   opts = opts or {}
   local SC = A.SellChance
-  local hits, hidden = S.Hits(), 0
-  if A.Trust then hits, hidden = A.Trust.Filter(hits, A.Trust.ShowRisky(settings())) end
-  if not SC then return { rows = hits, picked = 0, spent = 0, expected = 0, hidden = hidden } end
+  local hits, hidden, small, min = S.Shown(S.Hits())
+  if not SC then return { rows = hits, picked = 0, spent = 0, expected = 0, hidden = hidden, small = small, minProfit = min } end
   local roi
   if A.Flips and A.Flips.ItemROI then roi = function(id) return A.Flips.ItemROI(id) end end
   local budget = opts.budget
@@ -704,7 +721,7 @@ function S.BuyList(opts)
     return keep and keep - A.SniperPicks.Held(id, db, now) or nil
   end
   local r = SC.BuyList(hits, { budget = budget, hours = opts.hours, now = opts.now, roi = roi, ah = scan and scan.ah or S.ResaleAH(), room = room })
-  r.hidden = hidden
+  r.hidden, r.small, r.minProfit = hidden, small, min
   return r
 end
 

@@ -42,6 +42,14 @@ function C.MinProfit(settings)
   return 0
 end
 
+-- The profit per craft the lists use: the higher of C.MinProfit and the minimum deal profit (Market.MinDealProfit).
+-- Second value: true when the minimum deal profit is the higher one.
+function C.Floor(settings)
+  local own, deal = C.MinProfit(settings), A.Market.MinDealProfit(settings)
+  if deal > own then return deal, true end
+  return own, false
+end
+
 -- Rows whose profit per craft is at least min (C.Rows rows); min 0 returns rows itself.
 function C.AtLeast(rows, min)
   if not min or min <= 0 then return rows end

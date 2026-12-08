@@ -278,8 +278,9 @@ local function valueFor(ctx, y, ah)
   return v
 end
 
--- One row for an item key, or nil (not gear, not disenchantable, no yield, no AH price or no DE value);
--- nil, "loading" while the client has not loaded the item. ctx: { db, now, ah, infoOf, priceOf, maxAge }.
+-- One row for an item key, or nil (not gear, not disenchantable, no yield, no AH price, no DE value, or a profit
+-- under ctx.minProfit when that is over 0); nil, "loading" while the client has not loaded the item.
+-- ctx: { db, now, ah, infoOf, priceOf, maxAge, minProfit }.
 -- row.name is the item's real name (nil when unreadable); row.itemName falls back to "Item <id>" for display.
 function DD.Evaluate(key, ctx)
   local d = A.Market.ParseKey(key)
@@ -296,6 +297,7 @@ function DD.Evaluate(key, ctx)
   local v = valueFor(ctx, y, ctx.ah)
   local de, mats, unpriced, matAge = v.de, v.mats, v.unpriced, v.age
   if not de then return nil end
+  if (ctx.minProfit or 0) > 0 and de - price < ctx.minProfit then return nil end
   local fv = valueFor(ctx, y, "faction").de
   local bv = valueFor(ctx, y, "blackwater").de
   local profit = de - price
@@ -422,8 +424,8 @@ end
 -- faction), keys, infoOf, priceOf(key, ah) -> price, age, maxAge, limit }. Returns rows, { seen (keys
 -- looked at), profitable, measured, loading (items still loading from the server) }.
 -- The page's call (no db, now, keys, infoOf or priceOf given) is memoised (DD.SharedRows): the walk over Auctionator's
--- keys follows Auctionator's data (History.Stamp; without it at most DD.TTL seconds), the AH, the max age, the
--- measured disenchants (db.destroys) and the hour; the rest also the records, the Sniper's hits
+-- keys follows Auctionator's data (History.Stamp; without it at most DD.TTL seconds), the AH, the max age, the minimum
+-- deal profit, the measured disenchants (db.destroys) and the hour; the rest also the records, the Sniper's hits
 -- (Sniper.HitsVersion), the items loaded (DD.InfoVersion) and the limit.
 DD.TTL = 60
 
@@ -442,7 +444,7 @@ function DD.Compute(opts)
   local measuredAll
   local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction", infoOf = opts.infoOf or DD.ItemInfo,
     priceOf = opts.priceOf or function(key, ah) return DD.PriceAt(key, ah, db, now) end,
-    maxAge = opts.maxAge or DD.MaxAge(), yields = {}, values = {},
+    maxAge = opts.maxAge or DD.MaxAge(), minProfit = A.Market.MinDealProfit(db.settings), yields = {}, values = {},
     measuredOf = function(_, key) measuredAll = measuredAll or A.Destroy.MeasuredAll(db); return measuredAll[key] end }
   local o = { eval = function(key) return DD.Evaluate(key, ctx) end, rowID = deRowID, count = countDE, newSt = newDESt,
     rank = DD.Rank, limit = opts.limit or DD.LIMIT }
@@ -450,7 +452,7 @@ function DD.Compute(opts)
   local stamp = A.History.Stamp()
   local hour = math.floor(now / 3600)
   o.now, o.info = now, infoVersion
-  o.base = table.concat({ tostring(db), stamp, ctx.ah, ctx.maxAge, hour, tostring(db.destroys), #(db.destroys or {}) }, ":")
+  o.base = table.concat({ tostring(db), stamp, ctx.ah, ctx.maxAge, ctx.minProfit, hour, tostring(db.destroys), #(db.destroys or {}) }, ":")
   o.extras = table.concat({ A.Data.version, db.nextId or 0, A.Sniper.HitsVersion() }, ":")
   o.extraKeys = function() return DD.ExtraKeys(db, now) end
   return DD.SharedRows(tool, o)

@@ -52,6 +52,15 @@ return function(A, eq, fresh, NOW)
   eq(VD.Max(by[202]), 110, "a use row is bought only at the price shown")
   eq(VD.Spec({ kind = "under", vendor = 100, price = 60 }), nil, "no shopping list spec without a name")
 
+  -- ## Minimum deal profit: under rows below it go, use rows (a loss on purpose) stay
+  db.settings.dealMinProfit = 50
+  rows, by, st = run()
+  eq(by[200], nil, "min deal profit 50: the 40 profit under row goes")
+  eq(by[204] ~= nil, true, "min deal profit 50: the 60 profit under row stays")
+  eq(by[202] ~= nil and by[202].kind == "use", true, "min deal profit leaves use rows alone")
+  eq(st.under, 1, "min deal profit: under count follows")
+  db.settings.dealMinProfit = nil
+
   -- ## Settings: gear toggle and margin
   rows, by = run({ gear = false })
   eq(by[202], nil, "gear off: the use row is gone"); eq(by[200] ~= nil, true, "gear off: under rows stay")
@@ -116,6 +125,11 @@ return function(A, eq, fresh, NOW)
   VD.Compute({}); eq(walks, 1, "a record does not walk Auctionator's keys again")
   A.History.Bump() -- Auctionator's database updated (RegisterForDBUpdate) or a price-recorder pass ended
   VD.Compute({}); eq(walks, 2, "an Auctionator update walks them again")
+  -- the memo key carries the minimum deal profit: changing the setting alone recomputes
+  db.settings.dealMinProfit = rows3[1].profit + 1
+  eq(#VD.Compute({}), 0, "page Compute: a min deal profit 1c over the row's profit hides it without a data change")
+  db.settings.dealMinProfit = nil
+  eq(#VD.Compute({}), 1, "page Compute: min deal profit off, the row is back")
   A.History.Keys, C_Item, GetItemInfo = savedKeys, savedC, savedGII
   A.History.Current, A.History.PriceByKey, A.History.AuctionAge = savedCur, savedKey, savedAge
   VD.ResetCache()

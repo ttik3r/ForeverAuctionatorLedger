@@ -1544,6 +1544,15 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     local kept = Cr.AtLeast({ { profit = 600 }, { profit = 500 }, { profit = 499 }, { profit = -100 }, {} }, 500)
     eq(#kept, 2, "min profit keeps rows at or above it"); eq(kept[2].profit, 500, "min profit keeps the bound")
     eq(Cr.AtLeast(rows, 0), rows, "min profit off keeps every row, losses included")
+    -- the minimum deal profit: whole copper from 1, else off; Crafting.Floor takes the higher of the two
+    eq(A.Market.MinDealProfit({ dealMinProfit = 5000 }), 5000, "min deal profit setting")
+    eq(A.Market.MinDealProfit({ dealMinProfit = 0.5 }), 0, "min deal profit under 1c is off")
+    eq(A.Market.MinDealProfit({ dealMinProfit = "1g" }), 0, "min deal profit not a number is off")
+    eq(A.Market.MinDealProfit({}), 0, "min deal profit unset is off")
+    local fl, fromDeal = Cr.Floor({ craftMinProfit = 500, dealMinProfit = 2000 })
+    eq(fl, 2000, "floor: the deal minimum when higher"); eq(fromDeal, true, "floor names the deal minimum")
+    fl, fromDeal = Cr.Floor({ craftMinProfit = 5000, dealMinProfit = 2000 })
+    eq(fl, 5000, "floor: the craft minimum when higher"); eq(fromDeal, false, "floor names the craft minimum")
     -- standalone default sources without Auctionator or Mastercraft: own cost, then candle
     MastercraftDB = nil; Auctionator = nil
     local savedHistory = A.History; A.History = nil
@@ -1581,6 +1590,8 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       GetRecipeInfo = function(id) return { name = "R" .. id, learned = id ~= 2 } end,
       GetBaseProfessionInfo = function() return { professionName = "Alchemy" } end }
     eq(RC.Scan(), true, "scan runs")
+    local kr = AHLEDGER_DB.knownRecipes["Hero-Realm"] or {}
+    eq(kr[1] == true and kr[2] == nil and kr[3] == true, true, "scan records learned recipes, those with no materials too, not unlearned ones")
     eq(Cr.Count(AHLEDGER_DB), 1, "scan keeps learned recipes with reagents only"); eq(AHLEDGER_DB.recipes[1].n, "R1", "scan stores the name")
     eq(AHLEDGER_DB.recipes[1].p, "Alchemy", "scan stores the profession"); eq(RC.state.lastSeen, 4, "scan counts recipes seen"); eq(RC.state.running, false, "scan finished")
     C_TradeSkillUI.GetAllRecipeIDs = function() error("not open") end
@@ -1594,6 +1605,10 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(A.ErrorLog[#A.ErrorLog] and A.ErrorLog[#A.ErrorLog].event, "recipe recorder", "the recipe error is logged")
     Cr.Add = realAdd
     eq(RC.Scan(), true, "the next scan runs"); eq(RC.state.running, false, "and finishes")
+    C_TradeSkillUI.GetAllRecipeIDs = function() return { 2 } end
+    C_TradeSkillUI.GetRecipeInfo = function() error("no info") end
+    eq(RC.Scan(), true, "a scan with failing recipe info runs")
+    eq((AHLEDGER_DB.knownRecipes["Hero-Realm"] or {})[2], nil, "a recipe whose info failed is not marked known")
     C_TradeSkillUI = nil; RC.after = function(sec, fn) if C_Timer then C_Timer.After(sec, fn) else fn() end end
     fresh()
   end
@@ -2633,6 +2648,7 @@ dofile("tests/settings_keys.lua")(A, eq, fresh, NOW)
 dofile("tests/numbers.lua")(A, eq, fresh, NOW)
 dofile("tests/integration_rule.lua")(A, eq, fresh, NOW)
 dofile("tests/profession_helper.lua")(A, eq, fresh, NOW)
+dofile("tests/recipe_sources.lua")(A, eq, fresh, NOW)
 dofile("tests/help.lua")(A, eq, fresh, NOW)
 dofile("tests/crates.lua")(A, eq, fresh, NOW)
 
