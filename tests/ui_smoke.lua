@@ -2664,6 +2664,59 @@ do
   click(visibleButton("Sniper"), "Sniper mode (after vendor)"); tickSeconds(0.2); checkNoErrors("sniper after vendor")
 end
 
+-- Goblinomics > Crates (AHL-219): Waylaid Crates by gold per Merchant's Favor, Craftsman's Writs by gold per reputation.
+-- Earthroot gets a price, so the Apprentice Herbs crate has a fill; a row click lists it, the button lists held crates.
+do
+  goTo("Goblinomics", "goldmaking")
+  local F, H = A.Favor, A.History
+  local realHome = H.HomePrice
+  H.HomePrice = function(id) if id == 2449 then return 80 end return realHome(id) end
+  local db = A.DB.Get()
+  local me = A.Util.Char()
+  db.inv[me] = db.inv[me] or {}
+  db.inv[me].bags = db.inv[me].bags or {}
+  db.inv[me].bags[248682] = 2
+  A.Data.Changed()
+  click(visibleButton("Crates"), "Crates mode"); tickSeconds(0.3); checkNoErrors("crates mode")
+  local cr = dp.cr
+  check(A.DB.Get().settings.goldTab == "crates", "crates mode not saved")
+  check(cr.frame:IsShown() and cr.list.frame:IsShown() and not cr.writList.frame:IsShown() and not dp.vd.frame:IsShown(), "only the crates list should show")
+  check(#cr.rows >= 30, "every crate should have a row, got " .. #cr.rows)
+  check(visibleTexts():find("PER FAVOR", 1, true), "crate headers not drawn")
+  local herbs
+  for _, r in ipairs(cr.rows) do if r.crateID == 248682 then herbs = r end end
+  check(herbs and herbs.best and herbs.best.itemID == 2449 and herbs.owned == 2, "Apprentice Herbs should fill with Earthroot and count 2 held")
+  check(visible(dp.createButton) and dp.createButton:IsEnabled(), "Create shopping list should be on with a held, priced crate")
+  cr.list:ScrollTo(function(r) return r.crateID == 248682 end); tickSeconds(0.1)
+  local row = rowWhere(function(d) return d.crateID == 248682 end)
+  check(row, "no row frame for the Apprentice Herbs crate")
+  PG.data.shoppingLists[F.CRATE_LIST] = nil
+  click(row, "crate row"); tickSeconds(0.2); checkNoErrors("crate row list")
+  local l = PG.data.shoppingLists[F.CRATE_LIST]
+  check(l and #l == 1 and l[1]:find("Earthroot", 1, true), "a crate row click should list its cheapest bundle")
+  PG.data.shoppingLists[F.CRATE_LIST] = nil
+  click(dp.createButton, "crates create list"); tickSeconds(0.2); checkNoErrors("crates create list")
+  l = PG.data.shoppingLists[F.CRATE_LIST]
+  check(l and #l == 1 and l[1]:find("Earthroot", 1, true), "Create shopping list should list the held crates' fills")
+  check(dp:Export() and dp:Export():find("Per Favor", 1, true), "crates export empty")
+  click(cr.chips.writs, "Writs view"); tickSeconds(0.3); checkNoErrors("writs view")
+  check(cr:Writs() and cr.writList.frame:IsShown() and not cr.list.frame:IsShown(), "the writs list should replace the crates")
+  check(#cr.writRows == 150, "every writ should have a row, got " .. #cr.writRows)
+  check(visibleTexts():find("PER REP", 1, true), "writ headers not drawn")
+  check(dp:Export() and dp:Export():find("Per rep", 1, true), "writs export empty")
+  local wrow = rowWhere(function(d) return d.writID ~= nil end)
+  check(wrow, "no row frame for a writ")
+  PG.data.shoppingLists[F.WRIT_LIST] = nil
+  click(wrow, "writ row"); tickSeconds(0.2); checkNoErrors("writ row list")
+  check(PG.data.shoppingLists[F.WRIT_LIST] and #PG.data.shoppingLists[F.WRIT_LIST] == 1, "a writ row click should list its item")
+  click(cr.chips.crates, "Crates view"); tickSeconds(0.2)
+  check(not cr:Writs() and cr.list.frame:IsShown(), "the crates list should come back")
+  H.HomePrice = realHome
+  db.inv[me].bags[248682] = nil
+  A.Data.Changed()
+  click(visibleButton("Sniper"), "Sniper mode (after crates)"); tickSeconds(0.2); checkNoErrors("sniper after crates")
+end
+
 -- At large text in a small window, tool controls must stay inside the page without overlapping.
 do
   local Sk = A.UI.Skin
@@ -2678,12 +2731,13 @@ do
     for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
       Sk.SetTheme(skin) -- sizes the window for the skin, so the small size comes after it
       win:SetSize(size[1], size[2])
-      for _, mode in ipairs({ "snipe", "crafts", "plan", "de", "vendor" }) do
+      for _, mode in ipairs({ "snipe", "crafts", "plan", "de", "vendor", "crates" }) do
         dp:SetMode(mode); tickSeconds(0.3)
         local where = skin .. " " .. size[1] .. "x" .. size[2] .. " " .. mode
         checkNoErrors("sniper large text " .. where)
         local frames = { dp.createButton, dp.addButton, dp.watchlistButton, dp.itemBox,
-          dp.riskyButton, dp.learnButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info }
+          dp.riskyButton, dp.learnButton, dp.planView.box, dp.planView.quick, dp.planView.week, dp.planView.go, dp.planView.bannerButton, dp.helpButton, dp.info,
+          dp.cr.chips.crates, dp.cr.chips.writs }
         local page, shown = rect(dp.frame), {}
         for _, f in ipairs(frames) do
           if visible(f) then
@@ -5619,7 +5673,7 @@ do
   local gm = view.pages.goldmaking
   goTo("Goblinomics", "goldmaking")
   check(not visible(view.tabs.ledger) and not visibleButton("Goblinomics"), "trading must replace the Ledger nav, not add a tab")
-  local order = { "Plan", "Sniper", "Crafts", "Disenchant", "Vendor" } -- the Goldmaking tools; Bags is a page of its own
+  local order = { "Plan", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates" } -- the Goldmaking tools; Bags is a page of its own
   local last = -1
   for _, label in ipairs(order) do
     local b = visibleButton(label)
@@ -5630,7 +5684,7 @@ do
   end
   -- the whole Goblinomics row: Ledger, Plan, Market, Activity, the tools, Bags, Stats
   do
-    local full = { "Ledger", "Plan", "Market", "Activity", "Sniper", "Crafts", "Disenchant", "Vendor", "Bags", "Stats" }
+    local full = { "Ledger", "Plan", "Market", "Activity", "Sniper", "Crafts", "Disenchant", "Vendor", "Crates", "Bags", "Stats" }
     local prev = -1
     for _, label in ipairs(full) do
       local b = visibleButton(label)
@@ -5641,8 +5695,8 @@ do
     end
     check(view.tradeTabs.ledger and view.tradeTabs.activity and view.tradeTabs.stats and view.tradeTabs.market, "trade tabs should be Ledger..Stats")
   end
-  local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor" }
-  local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame }
+  local want = { Plan = "plan", Sniper = "sniper", Crafts = "crafts", Disenchant = "de", Vendor = "vendor", Crates = "crates" }
+  local shown = { plan = gm.plan, sniper = gm.snipe, crafts = gm.clist.frame, de = gm.de.frame, vendor = gm.vd.frame, crates = gm.cr.frame }
   for _, label in ipairs(order) do
     click(visibleButton(label), "sub-tab " .. label); tickSeconds(0.4); checkNoErrors("sub-tab " .. label)
     check(sset.goldTab == want[label], label .. " did not save goldTab, got " .. tostring(sset.goldTab))
@@ -6053,6 +6107,27 @@ do
   end
   mv:Select(selBefore)
 
+  -- AHL-222: every listed item has stored scans, so the footer's Sell chance cell carries the speed and its
+  -- confidence through every size below
+  local SDf = A.ScanDiff
+  do
+    local dbS, house, rings = A.DB.Get(), SDf.House("faction"), {}
+    local now = time()
+    for i, it in ipairs(items()) do
+      local id = it.itemID or tonumber(it.key)
+      if id then
+        local r, q = {}, 1000
+        for k = 0, 8 do r[#r + 1] = { now - (8 - k) * 3600, q, 100 + k }; q = q * (1 - 0.05 * i) end
+        rings[id] = r
+      end
+    end
+    dbS.scanDiff = { [house] = rings }
+    SDf.version = SDf.version + 1
+    A.ItemStats.Invalidate(); mv:Select(items()[1].key); tickSeconds(0.3)
+    check(visibleTexts():find("(inferred, ", 1, true), "Market footer lacks the scan speed with its confidence")
+    mv:Select(selBefore)
+  end
+
   -- no overlaps at the default size and at 820x470 with text 15, Stone and Terminal, both modes
   local function regions()
     local rs = { mv.filters, res.frame, det.frame }
@@ -6140,6 +6215,7 @@ do
     end
   end
   Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); A.Mode.Set(true); goTo("Market", "market")
+  A.DB.Get().scanDiff = {}; SDf.version = SDf.version + 1; A.ItemStats.Invalidate()
 
   -- persistence across a rebuild: group, search and selection
   mv:SetGroup(Wt.UNGROUPED)
@@ -6182,7 +6258,7 @@ do
 
   -- every trading tab follows its module, and comes back
   local TRADE = { { "market", "market" }, { "bags", "bags" }, { "stats", "stats" }, { "sniper", "snipe" },
-    { "crafts", "crafts" }, { "disenchant", "de" }, { "vendor", "vendor" } }
+    { "crafts", "crafts" }, { "disenchant", "de" }, { "vendor", "vendor" }, { "crates", "crates" } }
   for _, t in ipairs(TRADE) do
     check(visible(view.tradeTabs[t[2]]), "trading tab " .. t[2] .. " should show with its module on")
     M.Set(t[1], false); tickSeconds(0.2)
@@ -6883,6 +6959,125 @@ do
   end
   bad:Hide()
   checkNoErrors("layout scan self-test")
+end
+
+do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal help | new
+  local Sk = A.UI.Skin
+  local w0, h0 = win:GetSize()
+  A.Mode.Set(false); A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  A.UI.ToggleSettings(); tickSeconds(0.3)
+  local sp = view.pages.settings
+  local found
+  for _, r in ipairs(sp.index) do if r.text == "Text size" and r.section == "look" then found = r end end
+  check(found, "the settings search index has no 'Text size' under Look")
+  sp:Select("general"); tickSeconds(0.2)
+  local function hit(label)
+    for _, r in ipairs(sp.hits.rows) do if r:IsShown() and r.text:GetText() == label then return r end end
+  end
+  click(sp.search.edit, "settings search box")
+  check(PG.focus == sp.search.edit, "clicking the settings search box did not focus it")
+  for ch in ("text size"):gmatch(".") do PG.char(ch) end
+  tickSeconds(0.3)
+  check(sp.hits:IsShown() and not sp.scroll:IsShown(), "typing in the settings search did not show the hits")
+  click(hit("Look: Text size"), "search hit Look: Text size"); tickSeconds(0.3)
+  check(sp.section == "look", "a search hit did not open Look")
+  check(sp.search:GetText() == "" and not sp.hits:IsShown() and sp.scroll:IsShown(), "opening a hit did not clear the search")
+  -- a row far down its section is scrolled into view
+  sp.search:SetText("undo last import"); tickSeconds(0.2)
+  click(hit("Data & backups: Undo last import"), "search hit Undo last import"); tickSeconds(0.3)
+  check(sp.section == "data" and sp.scroll:GetVerticalScroll() > 0, "a hit far down Data & backups did not scroll to it")
+  local undo = visibleButton("Undo last import")
+  check(undo and undo:GetTop() <= sp.scroll:GetTop() + 0.5 and undo:GetBottom() >= sp.scroll:GetBottom() - 0.5,
+    "the row a hit opens is not inside the visible area")
+  -- Goblinomics rows only in that mode; a hit there opens its tab
+  sp.search:SetText("buy list budget"); tickSeconds(0.2)
+  check(sp.hits.more:GetText() == "No setting matches.", "Ledger mode searched the Goblinomics rows")
+  A.Mode.Set(true); tickSeconds(0.3)
+  sp.search:SetText("buy list budget"); tickSeconds(0.2)
+  click(hit("Goblinomics > Sniper: Buy list budget"), "search hit Buy list budget"); tickSeconds(0.3)
+  check(sp.section == "goblinomics" and SE.GoblinTab(A.UI.Settings().settingsGoblinTab) == "sniper",
+    "a Goblinomics hit did not open its tab (section " .. tostring(sp.section) .. ", tab " .. tostring(A.UI.Settings().settingsGoblinTab) .. ")")
+  A.Mode.Set(false); tickSeconds(0.3)
+  -- Escape clears
+  sp.search:SetText("scale"); tickSeconds(0.1)
+  click(sp.search.edit, "settings search box (Escape)")
+  PG.key("Escape"); tickSeconds(0.1)
+  check(sp.search:GetText() == "" and not sp.hits:IsShown() and PG.focus ~= sp.search.edit, "Escape did not clear the settings search")
+  -- the hits stay inside the panel at the smallest window and the largest text, with the rest counted
+  win:SetSize(840, 498)
+  Sk.ApplyTextSize(SE.TextOffset({ textSize = "large" }))
+  for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+    Sk.SetTheme(skin); sp.search:SetText("s"); tickSeconds(0.3)
+    local shown = 0
+    for _, r in ipairs(sp.hits.rows) do
+      if r:IsShown() then
+        shown = shown + 1
+        check(r:GetBottom() >= sp.hits:GetBottom() - 0.5 and r:GetRight() <= sp.hits:GetRight() + 0.5, skin .. ": a search hit spills out of the panel")
+      end
+    end
+    check(shown > 0 and sp.hits.more:GetText():find("^Showing " .. shown .. " of "), skin .. ": the cut hits are not counted")
+    check(sp.hits.more:GetBottom() >= sp.hits:GetBottom() - 0.5, skin .. ": the hits count spills out of the panel")
+  end
+  sp:ClearSearch()
+  checkNoErrors("settings search")
+
+  -- Help: the ? opens it and closes it again
+  A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  click(view.helpBtn, "help button"); tickSeconds(0.3)
+  local hp = view.pages.help
+  check(view.page == "help" and hp.frame:IsShown() and not view.pages.ledger.frame:IsShown(), "the ? did not open Help")
+  check(view.helpBtn.selected and not view.gear.selected, "the ? is not lit on Help")
+  -- every topic fits at the smallest window and the largest text
+  for _, skin in ipairs({ "blizzard", "stone", "terminal" }) do
+    Sk.SetTheme(skin); tickSeconds(0.3)
+    for _, t in ipairs(A.Help.Topics()) do
+      click(hp.rows[t.key], "help topic " .. t.key); tickSeconds(0.1)
+      check(hp.topic == t.key and hp.title:GetText() == t.title, skin .. ": help topic " .. t.key .. " not selected")
+      local row = hp.rows[t.key]
+      check(row:GetBottom() >= hp.frame:GetBottom() and row.name:GetStringWidth() <= row.name:GetWidth() + 0.5, skin .. ": help topic row " .. t.key .. " does not fit")
+      for _, e in ipairs(hp.bodies[t.key].entries) do
+        check(e.a:GetRight() <= hp.scroll:GetRight() + 0.5, skin .. ": a " .. t.key .. " answer runs past the panel")
+        if e.btn and e.btn:IsShown() then check(e.btn:GetRight() <= hp.scroll:GetRight() + 0.5, skin .. ": a " .. t.key .. " link runs past the panel") end
+      end
+      if hp.scroll:GetVerticalScrollRange() > 0 then
+        local x, y = hp.scroll:GetCenter()
+        PG.wheel(x, PG.SH - y, -50)
+        check(hp.scroll:GetVerticalScroll() > 0, skin .. ": help topic " .. t.key .. " does not scroll")
+        -- a sale or a scan while the player reads does not jump back to the top
+        local at = hp.scroll:GetVerticalScroll()
+        A.Data.Changed(); tickSeconds(0.3)
+        check(hp.topic == t.key and hp.scroll:GetVerticalScroll() == at, skin .. ": a data change moved help topic " .. t.key .. " back to the top")
+      end
+    end
+  end
+  Sk.ApplyTextSize(0); Sk.SetTheme("stone"); win:SetSize(w0, h0); tickSeconds(0.3)
+  -- every link button goes where it says
+  for _, t in ipairs(A.Help.Topics()) do
+    for _, e in ipairs(hp.bodies[t.key].entries) do
+      if e.btn then
+        A.UI.OpenHelp(t.key); tickSeconds(0.1)
+        if e.btn:IsShown() then
+          e.btn:Click(); tickSeconds(0.1)
+          if e.link.page then check(view.page == e.link.page, "help link '" .. e.q:GetText() .. "' did not open " .. e.link.page)
+          else check(view.page == "settings" and sp.section == e.link.settings, "help link '" .. e.q:GetText() .. "' did not open Settings > " .. e.link.settings) end
+        end
+      end
+    end
+  end
+  A.UI.OpenHelp("start"); tickSeconds(0.1)
+  click(view.helpBtn, "help button (close)"); tickSeconds(0.3)
+  check(view.page ~= "help" and view.page ~= "settings", "a second press on the ? did not leave Help")
+  -- Settings > General has a way in; /fal help and /fal new open it
+  A.UI.OpenSettings("general"); tickSeconds(0.3)
+  clickReveal(sp, "Help and what's new"); tickSeconds(0.3)
+  check(view.page == "help", "Settings > General > Help and what's new did not open Help")
+  A.UI.OpenPage("ledger"); A.SlashHandler("new"); tickSeconds(0.3)
+  check(view.page == "help" and hp.topic == A.Help.NEW, "/fal new did not open What's new")
+  check(A.DB.Get().whatsNewSeen == A.Version(), "/fal new did not mark the version seen")
+  A.UI.OpenPage("ledger"); A.SlashHandler("help"); tickSeconds(0.3)
+  check(view.page == "help", "/fal help did not open Help")
+  A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  checkNoErrors("help page")
 end
 
 -- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process.
