@@ -70,52 +70,111 @@ return function(A, eq, fresh, NOW)
   eq(rows[artisan].favor, nil, "Artisan Favor is unknown"); eq(rows[artisan].perFavor, nil, "and not ranked")
   eq(artisan > 2, true, "an unranked crate sorts after the ranked ones")
 
-  -- ## Learned Favor overrides the estimate; the smallest seen is kept
-  eq(F.LearnFavor(db, SEALED1, 7), true, "learned"); eq((F.FavorOf(db, HERBS)), 7, "learned Favor wins")
+  -- ## Learned Favor: a value seen twice, the most seen wins (the smaller on a tie); one odd sample never counts
+  eq(F.LearnFavor(db, SEALED1, 7), false, "one sample is not enough"); eq(select(2, F.FavorOf(db, HERBS)), "estimate", "still the estimate")
+  eq(F.LearnFavor(db, SEALED1, 7), true, "seen twice: learned"); eq((F.FavorOf(db, HERBS)), 7, "learned Favor wins")
   eq(select(2, F.FavorOf(db, HERBS)), "learned", "marked learned")
-  eq(F.LearnFavor(db, SEALED1, 9), false, "a bigger pay (a perk bonus) is not the usual pay")
-  eq(F.LearnFavor(db, SEALED1, 6), true, "a smaller one replaces it"); eq((F.FavorOf(db, HERBS)), 6, "now 6")
-  F.LearnFavor(db, CD.CRATES[ARTISAN].sealed, 40)
+  eq(F.LearnFavor(db, SEALED1, 3), false, "one bad sample does not replace it")
+  F.LearnFavor(db, SEALED1, 9)
+  eq(F.LearnFavor(db, SEALED1, 9), false, "a tie keeps the smaller (a perk bonus is not the usual pay)"); eq((F.FavorOf(db, HERBS)), 7, "still 7")
+  eq(F.LearnFavor(db, SEALED1, 9), true, "seen more often: replaces it"); eq((F.FavorOf(db, HERBS)), 9, "now 9")
+  for v = 20, 30 do F.LearnFavor(db, SEALED1, v) end
+  local kinds = 0
+  for _ in pairs(F.Trade(db).favorSeen[SEALED1]) do kinds = kinds + 1 end
+  eq(kinds <= F.SEEN_MAX, true, "samples per crate are capped"); eq((F.FavorOf(db, HERBS)), 9, "and the learned value stays")
+  F.LearnFavor(db, CD.CRATES[ARTISAN].sealed, 40); F.LearnFavor(db, CD.CRATES[ARTISAN].sealed, 40)
   r = F.Crate(db, ARTISAN, ctx)
   eq(r.favor, 40, "an unknown tier learns its Favor"); eq(r.perFavor ~= nil, true, "and is ranked")
 
-  -- ## Turn-in matching: one sealed crate gone and a Favor gain within the window
+  -- ## Turn-in matching: one sealed crate gone, one Favor gain and one quest turn-in within the window
   local wt = F.NewWatch()
-  eq(F.Watch(wt, "drop", { [SEALED1] = 1 }, NOW), nil, "half a match")
-  local id, got = F.Watch(wt, "gain", 7, NOW + 2)
+  eq(F.Watch(wt, "drop", { [SEALED1] = 1 }, NOW), nil, "a third of a match")
+  eq(F.Watch(wt, "gain", 7, NOW + 1), nil, "two thirds")
+  local id, got = F.Watch(wt, "turnin", 1, NOW + 2)
   eq(id, SEALED1, "the crate"); eq(got, 7, "its Favor")
-  F.Watch(wt, "gain", 7, NOW)
-  eq((F.Watch(wt, "drop", { [SEALED1] = 1 }, NOW + 1)), SEALED1, "either order")
-  F.Watch(wt, "drop", { [SEALED1] = 1 }, NOW)
-  eq((F.Watch(wt, "gain", 7, NOW + F.MATCH_WINDOW + 1)), nil, "too far apart: no match")
-  F.Watch(wt, "drop", { [SEALED1] = 1, [248766] = 1 }, NOW + 20)
-  eq((F.Watch(wt, "gain", 20, NOW + 20)), nil, "two crates at once: no match")
-  F.Watch(wt, "drop", { [SEALED1] = 2 }, NOW + 40)
-  eq((F.Watch(wt, "gain", 14, NOW + 40)), nil, "two of one crate: no match")
+  F.Watch(wt, "turnin", 1, NOW); F.Watch(wt, "gain", 7, NOW)
+  eq((F.Watch(wt, "drop", { [SEALED1] = 1 }, NOW + 1)), SEALED1, "any order")
+  F.Watch(wt, "drop", { [SEALED1] = 1 }, NOW); F.Watch(wt, "gain", 7, NOW)
+  eq((F.Watch(wt, "turnin", 1, NOW + F.MATCH_WINDOW + 1)), nil, "too far apart: no match")
+  F.Watch(wt, "drop", { [SEALED1] = 1 }, NOW + 15)
+  eq((F.Watch(wt, "gain", 3, NOW + 15)), nil, "no turn-in (a crate put in the mail and an unrelated gain): no match")
+  F.Watch(wt, "drop", { [SEALED1] = 1, [248766] = 1 }, NOW + 30); F.Watch(wt, "gain", 20, NOW + 30)
+  eq((F.Watch(wt, "turnin", 1, NOW + 30)), nil, "two crates at once: no match")
+  F.Watch(wt, "drop", { [SEALED1] = 1 }, NOW + 45); F.Watch(wt, "gain", 7, NOW + 45, true)
+  eq((F.Watch(wt, "turnin", 1, NOW + 45)), nil, "a gain that hit the cap: no match")
+  -- two quick turn-ins: A's drop, B's drop, then A's gain and turn-in must not pair B's crate with A's Favor
+  F.Watch(wt, "drop", { [SEALED1] = 1 }, NOW + 60); F.Watch(wt, "drop", { [248766] = 1 }, NOW + 61)
+  F.Watch(wt, "gain", 7, NOW + 61)
+  eq((F.Watch(wt, "turnin", 1, NOW + 61)), nil, "two drops in the window: no match")
+  F.Watch(wt, "drop", { [SEALED1] = 1 }, NOW + 75); F.Watch(wt, "gain", 7, NOW + 75); F.Watch(wt, "gain", 7, NOW + 76)
+  eq((F.Watch(wt, "turnin", 1, NOW + 76)), nil, "two gains in the window: no match")
 
-  -- ## The recorder: bag counts and the currency feed the matcher
+  -- ## The recorder: bag counts (bank included), the currency and the turn-in feed the matcher
   fresh()
   db = A.DB.Get()
-  local bag, favor = { [SEALED1] = 2 }, 100
-  local saveCI, saveCC, saveGIC = C_CurrencyInfo, C_Item and C_Item.GetItemCount, GetItemCount
-  C_CurrencyInfo = { GetCurrencyInfo = function(c) return c == F.CURRENCY and { quantity = favor } or nil end }
+  local bag, favor, cap, clock = { [SEALED1] = 3, [248766] = 1 }, 100, 0, 1000
+  local saveCI, saveCC, saveGIC, saveGT = C_CurrencyInfo, C_Item and C_Item.GetItemCount, GetItemCount, GetTime
+  C_CurrencyInfo = { GetCurrencyInfo = function(c) return c == F.CURRENCY and { quantity = favor, maxQuantity = cap } or nil end }
   C_Item = C_Item or {}
-  C_Item.GetItemCount = function(i) return bag[i] or 0 end
-  A.FavorRec.OnEnterWorld()
-  bag[SEALED1] = 1; A.FavorRec.OnBags()
-  favor = 108; A.FavorRec.OnCurrency()
-  eq(F.Trade(db).favor[SEALED1], 8, "a turn-in teaches the crate's Favor")
-  favor = 200; A.FavorRec.OnCurrency()
-  eq(F.Trade(db).favor[SEALED1], 8, "a gain with no crate gone teaches nothing")
+  local bankArg
+  C_Item.GetItemCount = function(i, bank) bankArg = bank; return bag[i] or 0 end
+  GetTime = function() return clock end
+  local Rec = A.FavorRec
+  local function turnIn(id, pay)
+    clock = clock + 10
+    bag[id] = bag[id] - 1; Rec.OnBags()
+    favor = favor + pay; Rec.OnCurrency()
+    Rec.OnTurnedIn("QUEST_TURNED_IN", 1)
+  end
+  Rec.Start()
+  eq(bankArg, true, "the counts include the bank")
+  turnIn(SEALED1, 8)
+  eq(F.Trade(db).favor[SEALED1], nil, "one turn-in is a sample, not yet learned")
+  turnIn(SEALED1, 8)
+  eq(F.Trade(db).favor[SEALED1], 8, "two matching turn-ins teach the crate's Favor")
+  clock = clock + 10
+  bag[SEALED1] = bag[SEALED1] - 1; Rec.OnBags() -- into the bank or the mail: counts drop...
+  favor = favor + 3; Rec.OnCurrency()         -- ...and some unrelated Favor lands, but no turn-in
+  clock = clock + 10; Rec.OnTurnedIn("QUEST_TURNED_IN", 1)
+  eq(F.Trade(db).favorSeen[SEALED1][3], nil, "a crate moved away with an unrelated gain is no sample")
+  bag[SEALED1] = 2
+  clock = clock + 10; Rec.OnBags()
+  cap = favor + 5
+  turnIn(SEALED1, 5); turnIn(SEALED1, 5)
+  eq(F.Trade(db).favorSeen[SEALED1][5], nil, "gains that hit the cap are no samples"); cap = 0
+  clock = clock + 10
+  bag[SEALED1], bag[248766] = 2, 1; Rec.OnBags()
+  clock = clock + 10
+  bag[SEALED1] = 1; Rec.OnBags(); bag[248766] = 0; Rec.OnBags()
+  favor = favor + 8; Rec.OnCurrency(); Rec.OnTurnedIn("QUEST_TURNED_IN", 1)
+  favor = favor + 12; Rec.OnCurrency(); Rec.OnTurnedIn("QUEST_TURNED_IN", 2)
+  eq(F.Trade(db).favorSeen[248766], nil, "two quick turn-ins teach nothing")
+  eq(F.Trade(db).favorSeen[SEALED1][8], 2, "and add no sample to the first crate")
+  A.Modules.Set("crates", false)
+  clock = clock + 10
+  turnIn(SEALED1, 1); turnIn(SEALED1, 1)
+  eq(F.Trade(db).favorSeen[SEALED1][1], nil, "module off: nothing learned")
+  A.Modules.Set("crates", true)
   C_CurrencyInfo = { GetCurrencyInfo = function() error("boom") end }
-  A.FavorRec.OnCurrency() -- a broken API is ignored
-  C_CurrencyInfo, C_Item.GetItemCount, GetItemCount = saveCI, saveCC, saveGIC
+  Rec.OnCurrency() -- a broken API is ignored
+  C_CurrencyInfo, C_Item.GetItemCount, GetItemCount, GetTime = saveCI, saveCC, saveGIC, saveGT
 
-  -- ## Writ quantity from the quest log
+  -- ## Writ quantity from the quest log: on accept, or once the log loads it; at the start for writs already held
   local saveQL = C_QuestLog
-  C_QuestLog = { GetQuestObjectives = function(q) return q == WRIT_QUEST and { { type = "item", numRequired = 3 } } or {} end }
-  A.FavorRec.OnAccepted("QUEST_ACCEPTED", 5, WRIT_QUEST)
-  eq(F.Trade(db).writs[WRIT_QUEST], 3, "quest log quantity learned on accept")
+  local loaded = false
+  C_QuestLog = { GetQuestObjectives = function(q) return q == WRIT_QUEST and loaded and { { type = "item", numRequired = 3 } } or {} end,
+    IsOnQuest = function(q) return q == WRIT_QUEST end }
+  Rec.OnAccepted("QUEST_ACCEPTED", 5, WRIT_QUEST)
+  eq(F.Trade(db).writs[WRIT_QUEST], nil, "objectives not loaded yet")
+  loaded = true; Rec.OnQuestLog()
+  eq(F.Trade(db).writs[WRIT_QUEST], 3, "read on the next quest log update")
+  F.Trade(db).writs[WRIT_QUEST] = nil
+  loaded = false; Rec.Start()
+  loaded = true; Rec.OnQuestLog()
+  eq(F.Trade(db).writs[WRIT_QUEST], 3, "a writ in the log at the start is read once its objectives load")
+  F.Trade(db).writs[WRIT_QUEST] = nil
+  A.Modules.Set("crates", false); A.Modules.Set("crates", true)
+  eq(F.Trade(db).writs[WRIT_QUEST], 3, "switching the module on reads the writs in the log")
   C_QuestLog = saveQL
 
   -- ## Writ cost = min(buy, craft) x qty, per reputation
@@ -194,6 +253,15 @@ return function(A, eq, fresh, NOW)
     lines = { { leftText = "Waylaid Crate: Odd Stuff" }, { leftText = "Fill the crate with any bundle of the following:" },
       { leftText = "20 Peacebloom" }, { leftText = "10 Earthroot" } } })
   eq(#(F.Trade(db).bundles[990002] or {}), 2, "the tooltip hook learns a new crate's bundles")
+  A.Modules.Set("tooltip", false)
+  T.Process(tt, { id = 990003, hyperlink = "|cffffffff|Hitem:990003::::::::70:::::|h[Waylaid Crate: Odder Stuff]|h|r",
+    lines = { { leftText = "Fill the crate with any bundle of the following:" }, { leftText = "5 Earthroot" } } })
+  eq(#(F.Trade(db).bundles[990003] or {}), 1, "the crate is learned with the tooltip lines off too")
+  A.Modules.Set("crates", false)
+  T.Process(tt, { id = 990004, hyperlink = "|cffffffff|Hitem:990004::::::::70:::::|h[Waylaid Crate: Oddest]|h|r",
+    lines = { { leftText = "Fill the crate with any bundle of the following:" }, { leftText = "5 Earthroot" } } })
+  eq(F.Trade(db).bundles[990004], nil, "but not with the Crates module off")
+  A.Modules.Set("crates", true); A.Modules.Set("tooltip", true)
 
   -- ## Shopping list specs: the held crates' fills, merged by item
   local srows = {

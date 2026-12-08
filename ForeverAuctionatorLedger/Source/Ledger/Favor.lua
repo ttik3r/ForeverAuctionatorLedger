@@ -35,6 +35,7 @@ local function trade(db)
   if type(t.favor) ~= "table" then t.favor = {} end
   if type(t.bundles) ~= "table" then t.bundles = {} end
   if type(t.writs) ~= "table" then t.writs = {} end
+  if type(t.favorSeen) ~= "table" then t.favorSeen = {} end
   return t
 end
 F.Trade = trade
@@ -63,31 +64,64 @@ function F.FavorOf(db, crateID)
   if est then return est, "estimate" end
 end
 
--- Records what one sealed crate paid. The smallest amount seen wins: a Performance perk bonus is not the usual pay.
+-- Records one turn-in's pay for a sealed crate. A value is learned once it is seen twice and at least as often as
+-- any other (the smaller wins a tie), so one bad sample or a Performance perk bonus cannot set it. favorSeen keeps
+-- at most SEEN_MAX values per crate. True when the learned value changed.
+F.SEEN_MAX = 6
 function F.LearnFavor(db, sealedID, n)
-  if type(sealedID) ~= "number" or type(n) ~= "number" or n <= 0 then return false end
-  local t = trade(db).favor
-  if t[sealedID] and t[sealedID] <= n then return false end
-  t[sealedID] = n
+  if type(sealedID) ~= "number" or type(n) ~= "number" or n <= 0 or n ~= math.floor(n) then return false end
+  local t = trade(db)
+  local seen = t.favorSeen[sealedID]
+  if type(seen) ~= "table" then seen = {}; t.favorSeen[sealedID] = seen end
+  if not seen[n] then
+    local count, low = 0, nil
+    for v, c in pairs(seen) do
+      count = count + 1
+      if not low or c < seen[low] then low = v end
+    end
+    if count >= F.SEEN_MAX then seen[low] = nil end
+  end
+  seen[n] = (seen[n] or 0) + 1
+  local best, most = nil, 0
+  for v, c in pairs(seen) do
+    if c > most or (c == most and v < best) then best, most = v, c end
+  end
+  if most < 2 or t.favor[sealedID] == best then return false end
+  t.favor[sealedID] = best
   return true
 end
 
--- Turn-in matcher: a sealed crate leaving the bags and a Favor gain within MATCH_WINDOW seconds, in either order.
--- w = F.NewWatch(); F.Watch(w, "drop", { [sealedID] = units gone }, now) / F.Watch(w, "gain", favor, now) returns
--- sealedID, favor once both sides are in and exactly one crate left; anything else is dropped unmatched.
+-- Turn-in matcher: a sealed crate leaving the bags, a Merchant's Favor gain and a quest turn-in, all within
+-- MATCH_WINDOW seconds, in any order. w = F.NewWatch(); F.Watch(w, "drop", { [sealedID] = units gone }, now),
+-- F.Watch(w, "gain", favor, now, capped) and F.Watch(w, "turnin", questID, now). Events of one kind inside the window
+-- add up, so two quick turn-ins match nothing. Returns sealedID, favor once all three are in and they are exactly one
+-- crate, one gain that did not hit the cap and one turn-in; anything else is dropped unmatched.
+F.WATCH_KINDS = { "drop", "gain", "turnin" }
 function F.NewWatch() return {} end
-function F.Watch(w, kind, v, now)
-  w[kind] = { v = v, t = now }
-  for _, k in ipairs({ "drop", "gain" }) do
-    if w[k] and now - w[k].t > F.MATCH_WINDOW then w[k] = nil end
+function F.Watch(w, kind, v, now, capped)
+  for _, k in ipairs(F.WATCH_KINDS) do
+    if w[k] and (now - w[k].t > F.MATCH_WINDOW or now < w[k].t) then w[k] = nil end
   end
-  if not (w.drop and w.gain) then return nil end
-  local drop, gain = w.drop.v, w.gain.v
-  w.drop, w.gain = nil, nil
+  local e = w[kind]
+  if not e then
+    e = { n = 0, t = now, v = kind == "drop" and {} or 0 }
+    w[kind] = e
+  end
+  e.n = e.n + 1
+  if capped then e.capped = true end
+  if kind == "drop" then
+    for id, u in pairs(v) do e.v[id] = (e.v[id] or 0) + u end
+  elseif kind == "gain" then
+    e.v = e.v + v
+  end
+  if not (w.drop and w.gain and w.turnin) then return nil end
+  local drop, gain, turn = w.drop, w.gain, w.turnin
+  w.drop, w.gain, w.turnin = nil, nil, nil
+  if gain.n ~= 1 or gain.capped or turn.n ~= 1 then return nil end
   local id, units = nil, 0
-  for k, n in pairs(drop) do id = k; units = units + n end
+  for k, n in pairs(drop.v) do id = k; units = units + n end
   if units ~= 1 then return nil end
-  return id, gain
+  return id, gain.v
 end
 
 -- Bundles from a crate tooltip's text (every line joined with "\n"): the part after "Fill the crate with any bundle
@@ -334,9 +368,11 @@ end
 
 -- The tooltip line of a crate or writ item, or nil. ctx (optional) as F.Crate / F.Writ; holdings are not read.
 function F.TooltipText(db, itemID, now, ctx)
+  local crate = F.IsCrate(db, itemID)
+  if not crate and not writs()[itemID] then return nil end
   if not ctx then ctx = defaultCtx(db, now); ctx.ownedOf = nil end
   local coins = A.Util.CoinsShort
-  if F.IsCrate(db, itemID) then
+  if crate then
     local r = F.Crate(db, itemID, ctx)
     if not r.best then return "Crate: no Auctionator price for any bundle yet" end
     local name = (r.best.itemID and A.Market.NameOf(r.best.itemID)) or r.best.name

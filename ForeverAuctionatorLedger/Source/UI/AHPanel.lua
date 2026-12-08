@@ -238,7 +238,7 @@ local function rowEnter(self)
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
   local shown = e.link and pcall(GameTooltip.SetHyperlink, GameTooltip, e.link)
   if not shown then GameTooltip:SetText(nameOf(e) or "?") end
-  local search = e.search and "search the Auction House for its materials" or "search the Auction House"
+  local search = e.search and ("search the Auction House for " .. (e.what or "its materials")) or "search the Auction House"
   if sellsOnClick(e) then
     GameTooltip:AddLine("Click: put it up for sale in Auctionator", 0.7, 0.7, 0.7)
     GameTooltip:AddLine("Alt-click: " .. search, 0.7, 0.7, 0.7)
@@ -246,7 +246,7 @@ local function rowEnter(self)
     GameTooltip:AddLine("Click: " .. search, 0.7, 0.7, 0.7)
   end
   if e.specs or e.spec or not TOOLS[tab] then
-    GameTooltip:AddLine("Shift-click: add " .. (e.specs and "its missing materials" or "it") .. " to the shopping list \"" .. listOf() .. "\"", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Shift-click: add " .. (e.specs and (e.what or "its missing materials") or "it") .. " to the shopping list \"" .. listOf() .. "\"", 0.7, 0.7, 0.7)
   end
   GameTooltip:AddLine("Ctrl-click: open it in the Ledger", 0.7, 0.7, 0.7)
   GameTooltip:Show()
@@ -771,7 +771,7 @@ TOOLS = {
           or (GREY .. "No bundle priced|r"),
         kindFits = fill and { GREEN .. "Fill|r" .. GREY .. " " .. r.best.qty .. " " .. fill .. "|r", GREEN .. "Fill|r" .. GREY .. " " .. coins(r.fill) .. "|r" } or nil,
         amountText = r.perFavor and (YELLOW .. F.PerText(r.perFavor) .. "|r" .. GREY .. "/Favor|r") or (GREY .. "?|r"),
-        search = fill and { fill } or nil, specs = r.best and F.CrateSpecs({ r }, itemName, true) or nil }
+        search = fill and { fill } or nil, specs = r.best and F.CrateSpecs({ r }, itemName, true) or nil, what = "its fill" }
     end,
     listSpecs = function(rows) return A.Favor.CrateSpecs(rows, itemName) end,
   },
