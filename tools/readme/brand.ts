@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CACHE = join(ROOT, "tools/readme/.cache");
 const OUT = join(ROOT, "docs/assets");
-const GOOGLE = "https://github.com/google/fonts/raw/main/ofl";
+const GOOGLE = "https://github.com/google/fonts/raw/1179807583d55291a13604e30b6affd988d08bb4/ofl";
 const DOWNLOADS: Record<string, string> = {
 	"Cinzel.ttf": `${GOOGLE}/cinzel/Cinzel%5Bwght%5D.ttf`,
 	"Marcellus.ttf": `${GOOGLE}/marcellus/Marcellus-Regular.ttf`,
