@@ -37,6 +37,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - `GetInboxInvoiceInfo` on Forever returns `type, itemName, buyerName (sometimes nil), bid, ?, deposit, consignment, moneyDelay, etaHour, etaMin, count, commerceAuction`. The 5th value (wiki: buyout) equals the item count on every sale; use `bid` as the sale price.
 - Mail money = bid − consignment + deposit (checked on 20+ sales). Deposit is refunded on a sale. Consignment = 5% at the Alliance AH.
 - Seen once: an expired "Refreshing Spring Water" mail whose first attachment link read Small Venom Sac. Parse item from the subject, cross-check the attachment.
+- Auctionator's scan on Forever (FAL-scanprobe): `ReplicateItems` is off, so its full scan is the incremental browse scan, hourly while the AH is open. Its `ScanComplete` data is an array of browse rows `{ itemKey = { itemID, itemLevel, itemSuffix, battlePetSpeciesID }, minPrice, totalQuantity, containsOwnerItem }`, several rows per item id for gear.
 
 ## Unverified on Forever (check in game)
 - Pending seller invoice delay (AHL-216): `GetInboxInvoiceInfo` fields 8-10 `moneyDelay`, `etaHour`, `etaMin` on a sale whose gold has not arrived. Turn debug on, open the mailbox right after a sale, read the "pending sale invoice" line in `/fal log`: is moneyDelay seconds, and do etaHour/etaMin match the real arrival? The mail toast says "gold arrives in about N min" from moneyDelay only.
@@ -47,12 +48,20 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - `Auctionator.API.v1.IsAuctionDataExactByItemID` / `...ByItemLink` (AHL-72): listed in Auctionator's API source but not probed on Forever. Check both exist, return a boolean, and that a suffix item with no data of its own answers false for the link. Missing or non-boolean answers are treated as unknown (no flag).
 - `AuctionatorTabs_Cancelling` with a `Click` method (AHL-215): the Ledger's Cancel undercut button (Undercut tab) calls `AuctionatorTabs_Cancelling:Click()` (guarded, pcall). Confirm on Forever that the global exists and that clicking it opens Auctionator's Cancelling tab. Missing: the button stays hidden.
 - AH durations likely 2/8/24h, deposit tiers 1/4/12 × (5% faction, 25% neutral of vendor price); see [research-next.md](research-next.md). Confirm in game. Minimum deposit cut to 1 copper on 2026-11-17.
+- Deal chime (Ledger/Chime.lua, AHL-218): `SOUNDKIT.LOOT_WINDOW_COIN_SOUND` (891) exists and `PlaySound(891, "Master")` is audible on Forever; fallback numeric id 891 when the name is missing. Alternatives if the coin sound is too long: `SOUNDKIT.IG_BACKPACK_COIN_SELECT` (120), `SOUNDKIT.AUCTION_WINDOW_OPEN` (5274). `Auctionator.EventBus` ScanComplete fires after a full and an incremental scan (already used by Recorder/Prices).
 - Sniper (Ledger/Sniper.lua):
   - Search throttle: does `C_AuctionHouse.IsThrottledMessageSystemReady` exist, how long is the gap between searches, does `AUCTION_HOUSE_THROTTLED_SYSTEM_READY` fire.
   - Does `SendSearchQuery` need a hardware event (a click) on Forever, or only purchases.
   - Commodity vs item split for the items on the snipe list: does `SendSearchQuery(MakeItemKey(id))` answer a commodity with `COMMODITY_SEARCH_RESULTS_UPDATED(itemID)` and an item with `ITEM_SEARCH_RESULTS_UPDATED(itemKey)`; do the result rows carry `unitPrice`, `quantity`, `auctionID`, `buyoutAmount`, `containsOwnerItem`.
   - Does an empty search still fire a results event (otherwise the click after the 8 s timeout moves on).
   - Purchase flow: `StartCommoditiesPurchase` -> `COMMODITY_PRICE_UPDATED(unitPrice, totalPrice)` -> `ConfirmCommoditiesPurchase` -> `COMMODITY_PURCHASE_SUCCEEDED` / `COMMODITY_PURCHASE_FAILED` / `COMMODITY_PRICE_UNAVAILABLE`; item buyout via `PlaceBid(auctionID, buyout)` and the event that follows (`BID_PLACED`?).
+- Scan rows for sell speed (AHL-222, `Integration/AuctionatorHistory.lua`): that `ScanComplete` reaches an `EventBus` listener as `ReceiveEvent(self, name, rows)`, that the rows table stays intact over the frames the recorder reads it in (a changed row count drops the pass), and that `U.AH()` is latched when the scan completes. The `FullScan` row shape `{ replicateInfo = { GetReplicateItemInfo returns } }` (quantity 3, buyout 10, itemID 17) was never seen on Forever; rows of another shape are skipped.
+- Sell protection (AHL-214, UI/SellGuard.lua, Integration `History.SaleForm`):
+  - Is the Blizzard sell frames' `PostButton` protected (a cover frame of ours over it must still be allowed)?
+  - `PriceInput:GetAmount()` on `ItemSellFrame` and `CommoditiesSellFrame`: copper, and per unit or per stack on `ItemSellFrame` when the quantity is above 1? The guard reads it as per unit; Recorder/Posting.lua's PostItem hook divides the buyout by the quantity, so one of them is wrong.
+  - `sf:GetItem()`, `sf:GetDuration()` (1/2/3?), `sf:GetQuantity()` or `QuantityInput:GetQuantity()` / `QuantityInput.InputBox`, and `sf.UpdatePostButtonState`.
+  - Auctionator's `AuctionatorSellingFrame.SaleItemFrame`: `itemInfo`, `PostButton`, `Price:GetAmount()`, `Quantity:GetNumber()`, `GetDuration()`.
+  - Auctionator's own low-price confirmation (`SELLING_CONFIRM_LOW_PRICE`) after an Alt-click: does it still show, and is it in the way?
 
 ## Bag slots (AHL-217): to confirm in game
 `Ledger/BagSlots.lua` reads a bag's size; every call is guarded and a miss only means no slot count:
