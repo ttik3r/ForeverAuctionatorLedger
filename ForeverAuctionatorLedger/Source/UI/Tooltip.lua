@@ -556,6 +556,33 @@ local function identify(tooltip, data)
   return { itemID = id, name = name, link = link }
 end
 
+-- Where the tooltip's copy of the item is: "equipped", "bags" (bags or bank) or nil (not this character's: a
+-- link). The tooltip data's item GUID tells (C_Item.GetItemLocation); without one the item counts as held when
+-- this character has a copy in its bags or bank, and as equipped when it wears one.
+function T.HeldAt(data, itemID)
+  local guid = data and data.guid
+  if readable(guid) and type(guid) == "string" and C_Item and C_Item.GetItemLocation then
+    local ok, loc = pcall(C_Item.GetItemLocation, guid)
+    if ok and type(loc) == "table" and loc.IsEquipmentSlot then
+      local okE, eq = pcall(loc.IsEquipmentSlot, loc)
+      if okE and eq == true then return "equipped" end
+      return "bags"
+    end
+  end
+  if not itemID then return nil end
+  local isEq = (C_Item and C_Item.IsEquippedItem) or IsEquippedItem
+  if type(isEq) == "function" then
+    local ok, eq = pcall(isEq, itemID)
+    if ok and eq == true then return "equipped" end
+  end
+  local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+  if type(count) == "function" then
+    local ok, n = pcall(count, itemID, true)
+    if ok and readable(n) and type(n) == "number" and n > 0 then return "bags" end
+  end
+  return nil
+end
+
 -- Money as Auctionator writes its own price lines (coin icons, padded to line up).
 local function priceText(copper)
   return A.History.PaddedMoney(copper) or U.Coins(copper, true)
@@ -621,7 +648,7 @@ local function process(tooltip, data)
   local shift = IsShiftKeyDown and IsShiftKeyDown() or false
   if not done[tooltip] then
     local dbKey = A.History and A.History.DBKeyForItem(item.link or item.itemID)
-    item.flags = A.SellAdvisor.TooltipFlags(data)
+    item.flags, item.held = A.SellAdvisor.TooltipFlags(data), T.HeldAt(data, item.itemID)
     if cfg.lines.bagSlot ~= "off" then item.slots = A.BagSlots.Seen(A.DB.Get(), item.itemID, data) end
     local S, Mk = T.Gather(item, dbKey, cfg, now)
     if T.AddBlock(tooltip, S, Mk, cfg, shift, now) then

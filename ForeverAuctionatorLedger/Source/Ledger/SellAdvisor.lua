@@ -16,7 +16,8 @@
 -- bound item never goes to the AH, and a soulbound one is disenchanted only when this character can (it cannot
 -- be mailed to an enchanter); a quest item a quest still uses (SA.QuestUse: it starts one, or a quest in the log
 -- asks for it or hands it out) is kept, one no quest uses is priced like the rest without the AH when quest-bound,
--- and destroyed when nothing pays for it. Kept items (Ledger/Kept.lua) are
+-- and destroyed when the client says no vendor buys it. Any doubt (log not loaded, a quest no objective explains,
+-- price not cached) gives no verdict. Kept items (Ledger/Kept.lua) are
 -- priced like the rest but listed in a Keep group after the sell ways, outside the totals. The bag list is
 -- built in batches across frames and rebuilt debounced. TooltipFlags, SkipReason, Plan, QuestUse, CanDisenchant and
 -- Group are pure (tested offline).
@@ -86,44 +87,77 @@ local function safe(fn, ...)
   return unpack(r, 2)
 end
 
--- The current character's quest log as what its quests need: { texts = item objective texts ("Gnoll Paw: 3/8"),
--- items = { [itemID] = true } (the items quests hand out to use) }, or nil when the client cannot list it.
+-- Name an item objective asks for: "Gnoll Paw: 3/8" or "3/8 Gnoll Paw" (a trailing "(Complete)" dropped), or nil.
+function SA.ObjectiveName(t)
+  t = t:gsub("%s*%b()%s*$", "")
+  local n = t:match("^(.-)%s*:%s*%d+%s*/%s*%d+$") or t:match("^%d+%s*/%s*%d+%s+(.-)$")
+  if n and n ~= "" then return n end
+end
+
+-- The quest log reads empty until the client loads it: no answer before the first QUEST_LOG_UPDATE.
+SA.questLogLoaded = false
+
+-- The current character's quest log as what its quests need: { names = { [lower-case item name] = true } (item
+-- objectives), items = { [itemID] = true } (the items quests hand out to use), partial = true when the log may
+-- need an item it does not name: a quest without objectives (deliver or speak-with quests carry items no
+-- objective names, and objectives load late), an item objective whose text does not parse, or a collapsed
+-- header hiding its quests }. nil before the log loads or when the client cannot list it.
 function SA.QuestLog()
-  local texts, items = {}, {}
+  if not SA.questLogLoaded then return nil end
+  local L = { names = {}, items = {}, partial = false }
   local function objective(t, kind)
-    if kind == "item" and readable(t) and type(t) == "string" then texts[#texts + 1] = t end
+    if kind ~= "item" then return end
+    local n = readable(t) and type(t) == "string" and SA.ObjectiveName(t)
+    if n then L.names[n:lower()] = true else L.partial = true end
   end
   local function special(i)
     local link = safe(GetQuestLogSpecialItemInfo, i)
     local id = readable(link) and type(link) == "string" and U.ItemIDFromLink(link)
-    if id then items[id] = true end
+    if id then L.items[id] = true end
   end
   local CQ = C_QuestLog
   local n = CQ and CQ.GetInfo and CQ.GetQuestObjectives and safe(CQ.GetNumQuestLogEntries)
   if type(n) == "number" then
     for i = 1, n do
       local info = safe(CQ.GetInfo, i)
-      if type(info) == "table" and not info.isHeader and info.questID then
-        for _, o in ipairs(safe(CQ.GetQuestObjectives, info.questID) or {}) do
+      if type(info) ~= "table" then L.partial = true
+      elseif info.isHeader then
+        if info.isCollapsed then L.partial = true end
+      elseif info.questID then
+        local list = safe(CQ.GetQuestObjectives, info.questID)
+        if type(list) ~= "table" or #list == 0 then L.partial = true end
+        for _, o in ipairs(type(list) == "table" and list or {}) do
           if type(o) == "table" then objective(o.text, o.type) end
         end
         special(i)
       end
     end
-    return { texts = texts, items = items }
+    return L
   end
   n = GetQuestLogTitle and GetNumQuestLeaderBoards and GetQuestLogLeaderBoard and safe(GetNumQuestLogEntries)
   if type(n) ~= "number" then return nil end
   for i = 1, n do
-    local _, _, _, isHeader = safe(GetQuestLogTitle, i)
-    if not isHeader then
+    local title, _, _, isHeader, isCollapsed = safe(GetQuestLogTitle, i)
+    if title == nil then L.partial = true
+    elseif isHeader then
+      if isCollapsed then L.partial = true end
+    else
       local boards = safe(GetNumQuestLeaderBoards, i)
+      if type(boards) ~= "number" or boards == 0 then L.partial = true end
       for j = 1, type(boards) == "number" and boards or 0 do objective(safe(GetQuestLogLeaderBoard, j, i)) end
       special(i)
     end
   end
-  return { texts = texts, items = items }
+  return L
 end
+
+-- SA.QuestLog of the log as it is now, read once until a quest log event (false: unreadable).
+local logNow
+function SA.QuestLogNow()
+  if logNow == nil then logNow = SA.QuestLog() or false end
+  return logNow or nil
+end
+function SA.QuestLogChanged() logNow = nil end
 
 local function itemName(it)
   if type(it.name) == "string" and it.name ~= "" then return it.name end
@@ -134,24 +168,24 @@ local function itemName(it)
 end
 
 -- Does a quest still use the item? it = { itemID, name, link, starts }, log = SA.QuestLog result.
--- true: it starts a quest, a quest in the log hands it out, or an item objective names it; false: none does;
--- nil: the log or the item's name cannot be read.
+-- true: it starts a quest, a quest in the log hands it out, or an item objective names it (the whole name, any
+-- case); false: none does and the log names everything its quests need; nil: the log is partial or unreadable,
+-- or the item's name is unknown.
 function SA.QuestUse(it, log)
   if it.starts then return true end
   if not log then return nil end
   if it.itemID and log.items[it.itemID] then return true end
   local name = itemName(it)
   if not name then return nil end
-  for _, t in ipairs(log.texts) do
-    if t:find(name, 1, true) then return true end
-  end
+  if log.names[name:lower()] then return true end
+  if log.partial then return nil end
   return false
 end
 
--- The quest log of a pass, read once (ctx.log: false = unreadable).
+-- The quest log of a pass (ctx.log when set: false = unreadable; else SA.QuestLogNow).
 function SA.QuestLogOf(ctx)
-  if ctx.log == nil then ctx.log = SA.QuestLog() or false end
-  return ctx.log or nil
+  if ctx.log ~= nil then return ctx.log or nil end
+  return SA.QuestLogNow()
 end
 
 -- How an item is priced. it = { bound, soul, account, quest, starts, openable, classID, itemID, name, link },
@@ -232,8 +266,23 @@ function SA.Context(db, now, ah)
   return { db = db, now = now, ah = ah, cut = U.Cut(ah), canDE = SA.CanDisenchant(db), selfDE = selfDE, deposits = deposits }
 end
 
+-- GetItemInfo of an item (link or id), every value; nothing when the call fails.
+local function itemInfo(item)
+  return safe((C_Item and C_Item.GetItemInfo) or GetItemInfo, item.link or item.itemID)
+end
+
+-- This character's Enchanting skill is known and below what the item's level needs (DEDeals.SkillNeeded).
+local function skillTooLow(ctx, item)
+  local C, DD = A.Crafting, A.DEDeals
+  local skill = C and DD and C.Skill(ctx.db, U.Char(), DD.PROFESSION)
+  if type(skill) ~= "number" then return false end
+  local need = DD.SkillNeeded((select(4, itemInfo(item))))
+  return need ~= nil and skill < need
+end
+
 -- Verdict.Compute result for one item = { itemID, link, name, noAH, deSelf } (SA.Plan's limits: no AH way, only
--- this character disenchants) (plus canDE and duration, `bound` = true under noAH, and `inexact` = true
+-- this character disenchants: it knows Disenchant and, when its Enchanting skill is known, has the skill the
+-- item's level needs) (plus canDE and duration, `bound` = true under noAH, and `inexact` = true
 -- when the market value it used is not Auctionator's price for this exact version: History.IsExact == false), or nil.
 function SA.Evaluate(item, ctx)
   local H, V = A.History, A.Verdict
@@ -254,7 +303,7 @@ function SA.Evaluate(item, ctx)
   -- the Vendor and Disenchant ways are those modules' work: with one off, the item is not priced that way
   local d = M.On("disenchant") and A.ItemStats.Destroy({ itemID = id, link = item.link, name = item.name }, ctx.now) or nil
   local canDE = ctx.canDE
-  if item.deSelf then canDE = ctx.selfDE end
+  if item.deSelf then canDE = ctx.selfDE and not skillTooLow(ctx, item) end
   local r = V.Compute({ market = value and value.value, vendor = M.On("vendor") and vendor or nil, de = d and d.de, canDE = canDE,
     deposit = deposit, depositSource = dsrc, duration = duration, ah = ctx.ah, chance = c.chance,
     confidence = c.confidence, hours = c.horizon, cut = ctx.cut })
@@ -267,13 +316,16 @@ function SA.Evaluate(item, ctx)
 end
 
 -- Tooltip verdict for an item (cached a few seconds), or nil when skipped or worthless: SA.QUEST_KEEP for a quest
--- item a quest uses, SA.DESTROY for one no quest uses that nothing pays for.
--- item = { itemID, link, name, flags = SA.TooltipFlags result }.
+-- item a quest uses, SA.DESTROY for one no quest uses that nothing pays for (the client says no vendor buys it:
+-- sell price 0, with the Vendor module on). A bound or quest item gets one only in this character's bags or bank.
+-- item = { itemID, link, name, flags = SA.TooltipFlags result, held = "bags" | "equipped" | nil (not this
+-- character's copy: a link) }.
 function SA.ForItem(item, now)
   if not item.itemID then return nil end
   local f = item.flags or {}
   local it = { itemID = item.itemID, link = item.link, name = item.name, bound = f.bound, soul = f.soul,
     account = f.account, quest = f.quest, starts = f.starts, openable = f.openable, classID = classOf(item.itemID) }
+  if (it.bound or it.quest or it.starts or it.classID == SA.QUEST_CLASS) and item.held ~= "bags" then return nil end
   local db = A.DB.Get()
   local ah = U.AH()
   local flags = (it.bound and (it.account and "a" or "b") or "") .. (it.quest and "q" or "") .. (it.starts and "s" or "")
@@ -285,7 +337,7 @@ function SA.ForItem(item, now)
     if p.skip then return false end
     it.noAH, it.deSelf = p.noAH, p.deSelf
     local r = SA.Evaluate(it, ctx)
-    if not r and p.quest then return SA.DESTROY end
+    if not r and p.quest and A.Modules.On("vendor") and select(11, itemInfo(it)) == 0 then return SA.DESTROY end
     return r or false
   end) or nil
 end
@@ -578,9 +630,15 @@ A.Events.Register("PLAYER_LOGIN", function() SA.RecordAbility() end)
 A.Events.Register("SPELLS_CHANGED", function() SA.RecordAbility() end)
 A.Events.Register("SKILL_LINES_CHANGED", function() SA.RecordAbility() end)
 A.OnReady(SA.RecordAbility)
--- what quests use changes with the quest log: quest items move between kept, priced and destroyed
+-- what quests use changes with the quest log: quest items move between kept, priced and destroyed. The first
+-- QUEST_LOG_UPDATE after login is the log loading (SA.questLogLoaded); later ones are objective progress and data
+-- arriving: the next read sees them, and the bag list rebuilds on quests taken, dropped or handed in.
+A.Events.Register("QUEST_LOG_UPDATE", function()
+  SA.QuestLogChanged()
+  if not SA.questLogLoaded then SA.questLogLoaded = true; SA.Request() end
+end)
 for _, ev in ipairs({ "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
-  A.Events.Register(ev, function() SA.Request() end)
+  A.Events.Register(ev, function() SA.QuestLogChanged(); SA.Request() end)
 end
 
 A.Modules.Subscribe(function(key)
