@@ -548,7 +548,7 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     it.sellThrough, it.lostDepositRate, it.stop = fl.sellThrough, fl.lostDepositRate, fl.stop
     it.exposure = SC.Chance(it.itemID, { build = build, now = now, name = it.itemName })
     it.sellChance = it.exposure.chance
-    it.confidence = SC.Badge(it.exposure.confidence)
+    it.confidence = SC.Badge(it.exposure.confidence, it.exposure.scanOnly)
   end
   return Q.Sort(rows, sortKey or "net", asc)
 end

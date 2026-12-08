@@ -154,7 +154,9 @@ function builders.trendVol(S, Mk, cfg, now)
 end
 
 -- Sell chance: SellChance.Chance (24 h), the number the verdict uses, whatever you posted; "(estimate)" when it is
--- the prior only (you never posted the item). Then the stop-posting flag of the last 30 days (Results.StopOf).
+-- the prior only (you never posted the item), "(inferred)" when that prior came from AH scans. Then the sell speed
+-- from Auctionator's scans (ScanDiff) when the item has any stored, and the stop-posting flag of the last 30 days
+-- (Results.StopOf).
 function builders.rate(S)
   local parts = {}
   local c = S.exposure
@@ -162,6 +164,7 @@ function builders.rate(S)
     local badge = S.confidence or (c.confidence == "inferred" and "estimate" or nil)
     parts[#parts + 1] = string.format("%sSell chance%s %d%% in %dh%s", C_GREY, C_END, U.Round(c.chance * 100),
       c.horizon, badge and (" " .. C_GREY .. "(" .. badge .. ")" .. C_END) or "")
+    if c.speed then parts[#parts + 1] = C_GREY .. "Speed" .. C_END .. " " .. A.ScanDiff.Text(c.speed) end
   end
   if S.stop then parts[#parts + 1] = C_DOWN .. "Stop posting" .. C_END .. " " .. C_GREY .. "(" .. S.stop .. ", 30 days)" .. C_END end
   return join(parts)
