@@ -61,9 +61,10 @@ return function(A, eq, fresh, NOW)
   local added = {}
   local tip = { AddLine = function(_, l) added[#added + 1] = l end, AddDoubleLine = function(_, l, r) added[#added + 1] = l .. "|" .. r end }
   eq(T.AddBlock(tip, S, nil, cfg, true, NOW), true, "block is added")
-  eq(added[1]:find("Ledger", 1, true) ~= nil and added[1]:find("AH", 1, true) ~= nil and added[1]:find("beats", 1, true) == nil, true,
+  eq(added[1], " ", "a blank line above the block")
+  eq(added[2]:find("Ledger", 1, true) ~= nil and added[2]:find("AH", 1, true) ~= nil and added[2]:find("beats", 1, true) == nil, true,
     "header is only Ledger and the verdict word")
-  eq(added[2]:find("beats", 1, true) ~= nil, true, "the runner-up is the line below the header")
+  eq(added[3]:find("beats", 1, true) ~= nil, true, "the runner-up is the line below the header")
   cfg.verdictAt = "line"
   eq(has(T.BuildLines(S, nil, cfg, false, NOW), "verdict"), true, "line: shown without Shift (Always)")
   cfg.lines.verdict = "shift"
@@ -141,6 +142,61 @@ return function(A, eq, fresh, NOW)
     eq(shown(true):find("Sold", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": Shift line shown with Shift")
   end
   eq(T.Config().show, nil, "the old block-wide switch is dropped from saved settings")
+
+  -- ## The installed hook puts the block last: lines another addon adds after our post call come before it
+  do
+    local saveTDP, saveEnum = TooltipDataProcessor, Enum
+    local postCalls = {}
+    TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) postCalls[#postCalls + 1] = fn end, AddLinePreCall = function() end }
+    Enum = { TooltipDataType = { Item = 0 } }
+    T.Install()
+    TooltipDataProcessor, Enum = saveTDP, saveEnum
+    local post = postCalls[#postCalls]
+    IsShiftKeyDown = function() return false end
+    A.ItemStats.Invalidate()
+    local texts, scripts, shows = {}, {}, 0
+    local FOO = function() return "Foo", "|cffffffff|Hitem:100::::::::70:::::|h[Foo]|h|r" end
+    local tt = { GetItem = FOO, Show = function() shows = shows + 1 end,
+      HookScript = function(self, name, fn) scripts[name] = fn end,
+      AddLine = function(_, l) texts[#texts + 1] = l end, AddDoubleLine = function(_, l, r) texts[#texts + 1] = l .. "|" .. r end }
+    local function find(s) for i, l in ipairs(texts) do if l:find(s, 1, true) then return i end end end
+    local function set() -- the client clearing and filling the tooltip, then another addon's line
+      for k in pairs(texts) do texts[k] = nil end
+      if scripts.OnTooltipCleared then scripts.OnTooltipCleared(tt) end
+      texts[1] = "Foo"
+      post(tt, { id = 100 })
+      tt:AddLine("Other addon")
+    end
+    set()
+    eq(find("Ledger"), nil, "the block waits for the next frame")
+    eq(find("Last sold") ~= nil and find("Last sold") < find("Other addon"), true,
+      "last sold stays in the post call, above the other addon's line (Auctionator did not add it)")
+    shows = 0
+    scripts.OnUpdate(tt)
+    local at = find("Ledger")
+    eq(at and at > find("Other addon") and texts[at - 1] == " ", true,
+      "other lines, then a blank line and the block: " .. table.concat(texts, "\n"))
+    eq(shows > 0, true, "the tooltip is resized after the deferred block")
+    local n = #texts
+    scripts.OnUpdate(tt)
+    eq(#texts, n, "one block per fill")
+    set(); scripts.OnUpdate(tt)
+    eq(#texts, n, "a refresh gets one block again, still last")
+    set(); scripts.OnTooltipCleared(tt)
+    local before = #texts
+    scripts.OnUpdate(tt)
+    eq(#texts, before, "cleared with no new fill: nothing is added")
+    set()
+    tt.GetItem = function() return "Bar", "|cffffffff|Hitem:200::::::::70:::::|h[Bar]|h|r" end
+    scripts.OnUpdate(tt)
+    eq(find("Ledger"), nil, "the tooltip shows another item by then: no block")
+    tt.GetItem = FOO
+    local plain = {}
+    local tt2 = { GetItem = FOO, Show = function() end, AddLine = function(_, l) plain[#plain + 1] = l end,
+      AddDoubleLine = function(_, l, r) plain[#plain + 1] = l .. "|" .. r end }
+    post(tt2, { id = 100 })
+    eq(table.concat(plain, "\n"):find("Ledger", 1, true) ~= nil, true, "a tooltip without HookScript gets the block at once")
+  end
 
   -- ## Every tooltip setting has a reader: building tooltips (with and without Shift, both line placements of the
   -- verdict) and the Sell Price hook read each key of T.Defaults, so no Settings control is left doing nothing.
