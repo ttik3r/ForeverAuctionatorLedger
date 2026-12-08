@@ -29,7 +29,7 @@ T.LINES = {
   { key = "postHint", label = "Post price hint (90 days)", def = "shift" },
   { key = "owned", label = "Owned by your characters", def = "shift" },
   { key = "bagSlot", label = "Bags: slots, price a slot, cheapest bag a slot", def = "shift" },
-  { key = "verdict", label = "Sell verdict: AH, vendor or disenchant (after cut and deposit risk)", def = "always" },
+  { key = "verdict", label = "Sell verdict: AH, vendor or disenchant (after cut and deposit risk); keep or destroy for quest items", def = "always" },
   { key = "convert", label = "Convert first: worth more as another item (a recipe made of just this)", def = "shift" },
   { key = "recipeWhere", label = "Recipes: where to learn it", def = "always" },
   { key = "recipeWho", label = "Recipes: which characters know it or can learn it", def = "always" },
@@ -342,12 +342,15 @@ end
 
 function builders.runnerUp(S) return T.RunnerUpText(S.verdict) end
 
--- Header form: one coloured word, "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up, like the line. A kept
--- item (Ledger/Kept.lua, v = T.KEPT) says "KEEP" instead: no way to sell it is suggested.
-local VERDICT_WORD = { ah = C_UP .. "AH", vendor = C_LOW .. "VENDOR", de = "|cffa335eeDISENCHANT", keep = "|cff80c0ffKEEP" }
+-- Header form: one coloured word, "AH", "VENDOR" or "DISENCHANT"; nil without a runner-up, like the line, except
+-- for a bound item (v.bound: the AH is no way, so the one way left is the advice). A kept item (Ledger/Kept.lua,
+-- v = T.KEPT) or a quest item a quest uses (SellAdvisor.QUEST_KEEP) says "KEEP": no way to sell it is suggested;
+-- a quest item no quest uses that nothing pays for says "DESTROY" (SellAdvisor.DESTROY).
+local VERDICT_WORD = { ah = C_UP .. "AH", vendor = C_LOW .. "VENDOR", de = "|cffa335eeDISENCHANT", keep = "|cff80c0ffKEEP",
+  destroy = C_DOWN .. "DESTROY" }
 T.KEPT = { best = "keep", kept = true }
 function T.VerdictWord(v)
-  if not (v and (v.runner or v.kept)) then return nil end
+  if not (v and (v.runner or v.kept or v.bound or v.destroy)) then return nil end
   return VERDICT_WORD[v.best] .. C_END
 end
 
