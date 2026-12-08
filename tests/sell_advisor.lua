@@ -312,8 +312,31 @@ return function(A, eq, fresh, NOW)
   eq(tip(998, "Old Letter", { quest = true }), nil, "a collapsed header hides quests: no verdict")
   quests[2] = { questID = 10, obj = { { type = "item", text = "Gathered all the bits" } } }
   eq(tip(998, "Old Letter", { quest = true }), nil, "an item objective that does not parse: no verdict")
-  quests[2] = nil
+  quests[2] = { questID = 10, obj = { { type = "event", text = "Speak with Gryan" } } }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "B1: a speak-with objective may need an unnamed item: no verdict")
+  quests[2] = { questID = 10, obj = { { type = "item", text = "Wolf Pelt: 1/5" }, { type = "monster", text = "Wolf slain: 2/5" } } }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "B1: a kill objective beside an item one: no verdict")
+  eq(tip(503, "Wolf Pelt", { quest = true }), SA.QUEST_KEEP, "the item objective of a mixed quest still keeps it")
+  quests[2] = { isHeader = true }
+  quests[1] = quests[2]
+  eq(tip(998, "Old Letter", { quest = true }), nil, "headers only: the log may not have loaded: no verdict")
+  quests[1], quests[2] = nil, nil
+  eq(tip(998, "Old Letter", { quest = true }), nil, "empty log: no verdict")
+  -- the classic quest log API: boards of other types make it partial too
   C_QuestLog = nil
+  local BOARDS = { { { "Gnoll Paw: 3/8", "item" } } }
+  local oldT, oldN, oldNB, oldLB = GetQuestLogTitle, GetNumQuestLogEntries, GetNumQuestLeaderBoards, GetQuestLogLeaderBoard
+  GetNumQuestLogEntries = function() return #BOARDS end
+  GetQuestLogTitle = function(i) return BOARDS[i] and "Quest " .. i, 1, 0, false, false end
+  GetNumQuestLeaderBoards = function(i) return #BOARDS[i] end
+  GetQuestLogLeaderBoard = function(j, i) return BOARDS[i][j][1], BOARDS[i][j][2], false end
+  eq(tip(998, "Old Letter", { quest = true }), SA.DESTROY, "classic log, item objectives only: destroy")
+  eq(tip(503, "Gnoll Paw", { quest = true }), SA.QUEST_KEEP, "classic log: named item kept")
+  BOARDS[2] = { { "Speak with Gryan", "event" } }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "classic log, an event board: no verdict")
+  BOARDS[2] = {}
+  eq(tip(998, "Old Letter", { quest = true }), nil, "classic log, a quest without boards: no verdict")
+  GetQuestLogTitle, GetNumQuestLogEntries, GetNumQuestLeaderBoards, GetQuestLogLeaderBoard = oldT, oldN, oldNB, oldLB
   eq(tip(998, "Old Letter", { quest = true }), nil, "no quest log API: no verdict")
   C_QuestLog, SA.questLogLoaded, C_Item, GetItemInfo = oldQL, oldLoaded, oldInfo, oldGI
   SA.QuestLogChanged(); A.Data.Changed()
