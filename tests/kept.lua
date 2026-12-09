@@ -60,7 +60,10 @@ return function(A, eq, fresh, NOW)
   eq(got ~= nil and got == SA.state.result, true, "listeners get the regrouped result")
   eq(SA.KeepGroup(got) and SA.KeepGroup(got).items[1].itemID, 1, "the marked item moved to Keep")
   eq(got.total, 50 + 1200, "and left the total")
-  eq(got.skipped == last.skipped and #got.items == #items and got.ah == "faction", true, "skips, items and AH carried over")
+  eq(got.skipped == last.skipped and got.ah == "faction", true, "skips and AH carried over")
+  local units = {}
+  for _, it in ipairs(got.items) do units[it.itemID] = (units[it.itemID] or 0) + (it.count or 1) end
+  for _, it in ipairs(items) do eq(units[it.itemID], it.count, "regroup keeps the units of item " .. it.itemID) end
   K.Set(db, 1, false)
   eq(SA.KeepGroup(SA.state.result), nil, "let go: back in its way")
   eq(SA.state.result.total, 2000 + 50 + 1200, "back in the total")
