@@ -17,8 +17,8 @@
 -- be mailed to an enchanter); a quest item a quest still uses (SA.QuestUse: it starts one, or a quest in the log
 -- asks for it or hands it out) is kept, one no quest uses is priced like the rest without the AH when quest-bound,
 -- and destroyed when the client says no vendor buys it. Any doubt (log not loaded, a quest no objective explains,
--- price not cached) gives no verdict. Kept items (Ledger/Kept.lua) and the units
--- Targets holds back (SA.HoldBack) are priced like the rest but listed in a Keep group after the sell ways, outside the totals. The bag list is
+-- price not cached) gives no verdict. Kept items (Ledger/Kept.lua) and the units Targets holds back (SA.HoldBack)
+-- are priced like the rest but listed in a Keep group after the sell ways, outside the totals. The bag list is
 -- built in batches across frames and rebuilt debounced. TooltipFlags, SkipReason, Plan, QuestUse, CanDisenchant and
 -- Group are pure (tested offline).
 local A = AHLedger
