@@ -307,6 +307,19 @@ return function(A, eq, fresh, NOW)
     A.DB.Remigrate(db)
     A.DB.Init()
     eq(#A.DB.Get().other, 3, "after Remigrate: lines the fixed recorder wrote stay")
+
+    -- Restoring a backup from before the fix: its pairs go, and the copy taken before the restore stays the undo.
+    AHLEDGER_BAK = AHLEDGER_BAK or {}
+    AHLEDGER_BAK.prev = { t = 1, reason = "previous session", data = { version = 5, other = pair(7000) } }
+    eq(A.DB.Restore("prev"), true, "restore: ran")
+    eq(#A.DB.Get().other, 0, "restore: the backup's pair gone")
+    eq(A.DB.Get().restrictedFixed, true, "restore: marked as done")
+    eq(AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.reason, "before restore", "restore: its copy kept")
+    local undo = AHLEDGER_BAK.safety and AHLEDGER_BAK.safety.data
+    eq(undo and undo.other and #undo.other, 3, "restore: the copy holds the data from before it")
+    AHLEDGER_BAK.prev = { t = 1, reason = "previous session", data = { version = 5, restrictedFixed = true, other = pair(8000) } }
+    A.DB.Restore("prev")
+    eq(#A.DB.Get().other, 2, "restore of a backup from after the fix: its lines stay")
   end
 
   -- A secret restriction type is keyed as unknown, not used as a table key.

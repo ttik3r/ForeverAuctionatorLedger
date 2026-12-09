@@ -668,8 +668,9 @@ function DB.DropRestrictedPairs(list)
 end
 
 -- Once per save (db.restrictedFixed, not a STEPS mark: DB.Remigrate after an import or merge would run it again over
--- lines the fixed recorder wrote). It deletes records, so a safety copy comes first when there is something to drop.
-local function restrictedPairs(db)
+-- lines the fixed recorder wrote). It deletes records, so at login a safety copy comes first when there is something
+-- to drop; a restore or replace-import (DB.ApplyData) took its own copy of the data before it, which this must keep.
+local function restrictedPairs(db, copy)
   local lists = { db.other }
   for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
     if type(m) == "table" and type(m.other) == "table" then lists[#lists + 1] = m.other end
@@ -680,7 +681,7 @@ local function restrictedPairs(db)
     any = any or plans[i] ~= nil
   end
   if any then
-    DB.Safety("before migration")
+    if copy then DB.Safety("before migration") end
     for i, list in ipairs(lists) do
       if plans[i] then applyPlan(list, plans[i]) end
     end
@@ -703,7 +704,8 @@ function DB.Remigrate(db)
   if type(db) == "table" then db.applied = nil end
 end
 
-local function migrate(db, from)
+-- init: the login load (DB.Init), not DB.ApplyData
+local function migrate(db, from, init)
   from = from or db.version or VERSION
   if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
     if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
@@ -730,7 +732,7 @@ local function migrate(db, from)
   for _, step in ipairs(STEPS) do
     if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
   end
-  if not db.restrictedFixed then restrictedPairs(db) end
+  if not db.restrictedFixed then restrictedPairs(db, init) end
   if not db.candlesCompact then
     DB.CompactCandles(db.candles)
     DB.CompactCandles(db.candlesBW)
@@ -754,7 +756,7 @@ end
 local MIGRATION_KEEP = 7 * 86400 -- how long the before-migration copy stays (seconds)
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
   "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "craftStock",
-  "loot", "sessions", "crafts", "destroys", "ahVisits", "version" }
+  "loot", "sessions", "crafts", "destroys", "ahVisits", "restrictedFixed", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)
@@ -978,7 +980,7 @@ function DB.Init()
     if AHLEDGER_DB[k] == nil then AHLEDGER_DB[k] = v end
   end
   if (from or VERSION) < 3 then dropZeroGold(AHLEDGER_DB) end
-  migrate(AHLEDGER_DB, from or VERSION)
+  migrate(AHLEDGER_DB, from or VERSION, true)
   DB.ready = true
   DB.SaveMeta()
   if A.Data then A.Data.Invalidate() end -- the migration edited records in place
