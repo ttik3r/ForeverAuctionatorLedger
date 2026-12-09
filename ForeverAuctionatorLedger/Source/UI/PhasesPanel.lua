@@ -123,8 +123,11 @@ function UI.BuildPhases(page, ctx, section, H)
       local m = ms[i]
       lines[#lines + 1] = string.format("%s  %s  %s", date("%Y-%m-%d", m.t), S.Color(m.label, "text"), S.Color(m.event and "(event)" or "(" .. m.id .. ")", "dim"))
     end
-    if first > 1 or last < #ms then
-      lines[#lines + 1] = S.Color(string.format("%d earlier, %d later: Compare around steps through them", first - 1, #ms - last), "dim")
+    local hidden = {}
+    if first > 1 then hidden[#hidden + 1] = (first - 1) .. " earlier" end
+    if last < #ms then hidden[#hidden + 1] = (#ms - last) .. " later" end
+    if #hidden > 0 then
+      lines[#lines + 1] = S.Color(table.concat(hidden, ", ") .. ": Compare around steps through them", "dim")
     end
     markerFS:SetText(table.concat(lines, "\n"))
     cycle:SetLabel(marker and ("Compare around: " .. P.Short(marker)) or "No markers")
