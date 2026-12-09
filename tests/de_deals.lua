@@ -421,6 +421,118 @@ return function(A, eq, fresh, NOW)
     r, s = DD.Compute({})
     eq(#r == 1 and not s.pending, true, "empty: the first scan's keys show 5 s later, not DD.TTL after the empty walk")
   end
+  -- ## A walk after a data change holds no frame (FAL-268): Auctionator's keys are copied, and our records' items built,
+  -- over the frames the walk takes, and the rows are the ones a walk at once gives. Work is counted, not timed: the
+  -- profiler clock is a fake one moving 4 ms a call, DD.FRAME_MS is 8.
+  do
+    DD.Candidate, DD.RowOf = realCand, realRow
+    local M = A.Market
+    local N, CHUNK = 3000, 512
+    local pulls, stampN = 0, 1
+    local savedStamp, savedHas, savedGT = H.Stamp, H.Has, GetTime
+    H.Stamp = function() return stampN, true end
+    H.Has = function(k) return false end
+    GetTime = nil
+    H.Keys = function()
+      local i = 0
+      return function()
+        i = i + 1
+        if i > N then return nil end
+        pulls = pulls + 1
+        return i % 3 == 0 and ("gr:" .. (5000 + i % 40) .. ":" .. i) or tostring(5000 + i)
+      end
+    end
+    GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id >= 5000 and 4 or 7 end
+    GetItemInfo = function(id) return "Gear" .. id, nil, 2, 20 + id % 7, nil, nil, nil, nil, "INVTYPE_CHEST", nil, nil, 4, 1 end
+    H.PriceByKey = function(key) return (tonumber(key:match("%d+$")) * 37) % 700 + 50 end
+    local T = NOW + 30 * DD.TTL
+    time = function() return T end
+    local db2 = A.DB.Get()
+    db2.sales = {}
+    for i = 1, 1500 do
+      db2.sales[i] = { t = T - i * 60, itemID = 9000 + i % 400, itemName = "Own" .. i % 400, qty = 1, price = 1000, ah = "faction" }
+    end
+    A.Data.Changed()
+    eq(M.OurItemsReady(db2, T), nil, "walk frames: our items are not built before the first Compute")
+    local keysAll = {}
+    for k in H.Keys() do keysAll[#keysAll + 1] = k end
+    pulls = 0
+
+    local queue, ms, savedCT, savedDPS = {}, 0, C_Timer, debugprofilestop
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    debugprofilestop = function() ms = ms + 4; return ms end
+    local told = {}
+    DD.Subscribe(function(name) told[#told + 1] = name end)
+    local steps, realStep = 0, M.OurItemsStep
+    M.OurItemsStep = function(...) steps = steps + 1; return realStep(...) end
+    local function drain()
+      local frames, worstPulls = 0, 0
+      while #queue > 0 do
+        local q = queue; queue = {}
+        frames = frames + 1
+        local before = pulls
+        for _, fn in ipairs(q) do fn() end
+        worstPulls = math.max(worstPulls, pulls - before)
+      end
+      return frames, worstPulls
+    end
+    DD.ResetCache()
+    local r0, s0 = DD.Compute({})
+    eq(#r0 == 0 and s0.pending, true, "walk frames: the first Compute waits on its walk")
+    eq(pulls > 0 and pulls <= 2 * CHUNK, true, "walk frames: the Compute that starts the walk copies at most two chunks of keys (" .. pulls .. " of " .. N .. ")")
+    eq(M.OurItemsReady(db2, T), nil, "walk frames: and builds nothing of our items")
+    local frames, worstPulls = drain()
+    eq(frames > 1 and worstPulls <= 2 * CHUNK and pulls == N, true, "walk frames: the rest of the keys follow over the frames (" .. frames .. " frames, at most " .. worstPulls .. " keys in one)")
+    eq(told[1], "de", "walk frames: the handlers are told the walk is done")
+    -- the walk is done: the extras (our items) are built over frames too, the rows meanwhile are the walk's
+    steps = 0
+    local walkRows = DD.Compute({})
+    eq(steps, 0, "walk frames: a Compute builds nothing of our items itself")
+    drain()
+    eq(steps > 2, true, "walk frames: our items are built in several slices (" .. steps .. ")")
+    eq(told[#told], "de", "walk frames: the handlers are told when our items are built")
+    local rows, st = DD.Compute({})
+    local want, wst = DD.Compute({ keys = keysAll }) -- no memo, no slices: every key and our items at once
+    eq(#rows > 0 and #rows == #want, true, "walk frames: " .. #rows .. " rows after the walk")
+    local same = #rows == #want
+    for i = 1, math.min(#rows, #want) do
+      local a, b = rows[i], want[i]
+      if a.key ~= b.key or a.profit ~= b.profit or a.de ~= b.de or a.price ~= b.price or a.itemName ~= b.itemName then same = false end
+    end
+    eq(same, true, "walk frames: the same deals in the same order as one pass over every key")
+    eq(st.seen == wst.seen and st.profitable == wst.profitable and st.measured == wst.measured and st.loading == wst.loading, true,
+      "walk frames: the same counts as one pass (seen " .. tostring(st.seen) .. " / " .. tostring(wst.seen) .. ")")
+    eq(#walkRows <= #rows, true, "walk frames: the rows before our items are built are the walk's own")
+    -- a record arriving while our items are built starts the build over
+    A.Data.Changed()
+    ms = 0
+    local step1 = realStep(db2, T, function() return true end)
+    eq(step1, nil, "walk frames: a slice of our items that is not the last returns nothing")
+    db2.sales[#db2.sales + 1] = { t = T, itemID = 9999, itemName = "Late", qty = 1, price = 1000, ah = "faction" }
+    A.Data.Changed()
+    local map, order
+    repeat map, order = realStep(db2, T, function() return true end) until map
+    eq(map["9999"] ~= nil and #order == 401, true, "walk frames: a record that arrived mid-build is in the items (" .. #order .. ")")
+    -- the slices give what one pass gives
+    A.Data.Changed()
+    local m1 = M.OurItems(db2, T)
+    A.Data.Changed()
+    local m2
+    repeat m2 = realStep(db2, T, function() return true end) until m2
+    local sameItems = true
+    for k, it in pairs(m1) do
+      local o = m2[k]
+      if not o or o.name ~= it.name or o.sold30 ~= it.sold30 or o.lastT ~= it.lastT or o.itemID ~= it.itemID then sameItems = false end
+    end
+    for k in pairs(m2) do if not m1[k] then sameItems = false end end
+    eq(sameItems, true, "walk frames: our items built in slices are the ones built at once")
+
+    M.OurItemsStep = realStep
+    C_Timer, debugprofilestop, GetTime = savedCT, savedDPS, savedGT
+    H.Stamp, H.Has = savedStamp, savedHas
+    db2.sales = {}
+    A.Data.Changed()
+  end
   DD.Candidate, DD.RowOf, time = realCand, realRow, savedTime
   H.Keys, C_Item, GetItemInfo, GetItemInfoInstant = savedKeys, savedC, savedGII, savedGIII
   H.Current, H.PriceByKey, H.AuctionAge = savedCur, savedKey, savedAge

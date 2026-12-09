@@ -178,7 +178,7 @@ function VD.Compute(opts)
   o.hard = table.concat({ tostring(db), ctx.ah, ctx.maxAge, tostring(ctx.gear), ctx.margin, ctx.minProfit, o.limit }, ":")
   o.soft = table.concat({ stamp, math.floor(now / 3600) }, ":")
   o.extras = table.concat({ A.Data.version, db.nextId or 0, A.Sniper.HitsVersion() }, ":")
-  o.extraKeys = function() return DD.ExtraKeys(db, now) end
+  o.extraKeys = function() return DD.ExtraKeys(db, now, o.name) end
   return DD.SharedRows(tool, o)
 end
 
