@@ -125,7 +125,7 @@ local function layout()
   f.total:SetSize(math.max(1, tw), rh)
   local xt = PAD + lw + GAP
   local x0 = xt + (total and tw + GAP or 0)
-  f.mails:SetText(num(sum.mails) .. " " .. (sum.mails == 1 and L["mail"] or L["mails"]))
+  f.mails:SetText((sum.mails == 1 and L["%s mail"] or L["%s mails"]):format(num(sum.mails)))
   f.counts:SetText(MT.CountsText(sum))
   f.hint:SetText((sum.etaMin and (L["Gold arrives in about %s min"]:format(sum.etaMin) .. "\n") or "")
     .. L["<Click for Activity · right-click to close>"])

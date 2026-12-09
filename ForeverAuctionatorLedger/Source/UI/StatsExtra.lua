@@ -799,7 +799,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     H.subheading(box, titleText, 0, 0)
     local list = UI.CreateList(box, {
       { key = "itemName", title = A.L["Item"], weight = 1, kind = "item", nosort = true },
-      { key = "flips", title = A.L["Flips"], width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.flips) end },
+      { key = "flips", title = A.L["Flips"], width = 44, align = "RIGHT", nosort = true, drop = 1, text = function(r) return tostring(r.flips) end },
       { key = "profit", title = A.L["Profit"], width = 90, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.profit) end },
       { key = "roi", title = A.L["ROI"], width = 56, align = "RIGHT", nosort = true,
         text = function(r) return r.roi and string.format("%+.0f%%", r.roi) or "" end },

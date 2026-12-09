@@ -377,9 +377,15 @@ function RS.IsStop(it)
   return it.lostDepositRate ~= nil and it.lostDepositRate >= RS.HIGH_LOST_RATE and closed >= A.Rate.STOP_MIN_UNITS
 end
 
--- Why a Query.Items row is on Stop posting: its stop-posting flag, else its lost-deposit rate.
+-- Why a Query.Items row is on Stop posting: its stop-posting flag, else its lost-deposit rate. Returns the reason in
+-- the player's language and in English (the API's).
 function RS.StopReason(it)
-  return it.stop or (it.lostDepositRate and L["%s of deposits lost"]:format(pct(it.lostDepositRate))) or L["losing deposits"]
+  if it.stop then return it.stop, it.stopEn or it.stop end
+  if it.lostDepositRate then
+    local p = pct(it.lostDepositRate)
+    return L["%s of deposits lost"]:format(p), p .. " of deposits lost"
+  end
+  return L["losing deposits"], "losing deposits"
 end
 
 -- The stop-posting list over RS.STOP_RANGE, every character not ignored: { byID = { [itemID] = reason },
@@ -389,13 +395,14 @@ end
 function RS.StopList(db, now)
   local hour = math.floor(now / 3600)
   return A.Data.TradeMemo(db, "rs|stop|" .. hour, function()
-    local byID, byName = {}, {}
+    local byID, byName, byNameEn = {}, {}, {}
     for _, it in ipairs(Q.Items(db, RS.STOP_RANGE, nil, hour * 3600, nil)) do
       if RS.IsStop(it) then
-        if it.itemID then byID[it.itemID] = RS.StopReason(it) elseif it.itemName then byName[it.itemName] = RS.StopReason(it) end
+        if it.itemID then byID[it.itemID] = RS.StopReason(it)
+        elseif it.itemName then byName[it.itemName], byNameEn[it.itemName] = RS.StopReason(it) end
       end
     end
-    return { byID = byID, byName = byName }
+    return { byID = byID, byName = byName, byNameEn = byNameEn }
   end)
 end
 
@@ -460,7 +467,8 @@ function RS.StopOf(db, item, now)
   local id = item.itemID
   if not id then
     local m = RS.StopList(db, now)
-    return item.name and m.byName[item.name] or nil
+    if not item.name then return nil end
+    return m.byName[item.name], m.byNameEn[item.name]
   end
   local start = Q.StartOf(RS.STOP_RANGE, now)
   local view = A.Archive.View(db, start)
@@ -492,7 +500,7 @@ function RS.StopOf(db, item, now)
   if A.Cost then it.avgCost = A.Cost.Basis(view, { itemID = id, name = name }) end
   local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
     depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
-  it.sellThrough, it.lostDepositRate, it.stop = fl.sellThrough, fl.lostDepositRate, fl.stop
+  it.sellThrough, it.lostDepositRate, it.stop, it.stopEn = fl.sellThrough, fl.lostDepositRate, fl.stop, fl.stopEn
   if RS.IsStop(it) then return RS.StopReason(it) end
   return nil
 end

@@ -93,7 +93,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     { key = "gold", title = A.L["Cost"], width = 84, align = "RIGHT", nosort = true,
       text = function(a)
         if a.divider then return "" end
-        return a.gold > 0 and dim(a, unit(a.gold), "text") or S.Color("on hand", a.blocked and "dim" or "muted")
+        return a.gold > 0 and dim(a, unit(a.gold), "text") or S.Color(A.L["on hand"], a.blocked and "dim" or "muted")
       end },
     { key = "profit", title = A.L["Profit"], width = 84, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. unit(math.floor(a.profit + 0.5)), "dim") or S.Signed(math.floor(a.profit + 0.5), unit)) end },

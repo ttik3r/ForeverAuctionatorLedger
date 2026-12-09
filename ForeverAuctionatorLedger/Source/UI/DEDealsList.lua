@@ -139,7 +139,7 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
     local lines = {}
     for _, r in ipairs(self.rows) do
       lines[#lines + 1] = { r.itemName, r.ilvl, r.price, r.de, r.deFaction or "", r.deBW or "", r.profit,
-        string.format("%.1f", r.margin * 100), DD.SourceText(r), r.age or "", r.stale and "stale" or "" }
+        string.format("%.1f", r.margin * 100), r.source == "measured" and ("measured " .. r.n) or "estimate", r.age or "", r.stale and "stale" or "" }
     end
     return Q.CSV({ "Item", "Item level", "AH price", "DE value", "DE value faction", "DE value Blackwater", "Profit", "Margin %",
       "Yield", "Price age days", "Stale" }, lines)

@@ -395,7 +395,7 @@ function UI.CreateBagsPage(parent)
     local R = A.SellAdvisor.state.result
     for _, g in ipairs(R and R.groups or {}) do
       for _, e in ipairs(UI.BagsGroupEntries(g)) do
-        if e.it then lines[#lines + 1] = { g.label, UI.RecordItemName(e.it) or "", e.it.count, e.it.total } end
+        if e.it then lines[#lines + 1] = { g.action and A.SellAdvisor.GROUP_NAME[g.action] or g.label, UI.RecordItemName(e.it) or "", e.it.count, e.it.total } end
       end
     end
     return A.Query.CSV({ "Best way", "Item", "Qty", "Total" }, lines)

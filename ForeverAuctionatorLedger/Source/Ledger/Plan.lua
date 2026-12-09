@@ -51,6 +51,9 @@ P.VENDOR_LIMIT = 20 -- vendor actions offered, best profit first
 P.MIN_RETURN = 0.10 -- expected return an action needs to stay in the plan
 P.CRAFT_MAX = 50 -- crafts of one recipe sized by your sales
 P.BLOCKED = { gold = L["over budget"], slots = L["no bag space"] }
+-- English, for CSV exports
+P.KIND_NAME = { buy = "Buy to resell", craft = "Craft and sell", de = "Buy to disenchant", vendor = "Buy to vendor" }
+P.BLOCKED_NAME = { gold = "over budget", slots = "no bag space" }
 
 local DAY = 86400
 local LEVEL = { high = 3, medium = 2, low = 1 }

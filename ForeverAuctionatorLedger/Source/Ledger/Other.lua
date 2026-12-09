@@ -26,6 +26,9 @@ O.KINDS = {
   { key = "transfer", label = L["Transfers"], color = "grey" },
   { key = "other", label = L["Other"], color = "grey" },
 }
+-- KIND_LABEL: the label shown; KIND_NAME: the same in English, for CSV exports.
+O.KIND_NAME = { quest = "Questing", loot = "Looting", mail = "Mail", trade = "Trades", vendor = "Vendors",
+  repair = "Repairs", taxi = "Taxis", trainer = "Trainers", respec = "Respecs", transfer = "Transfers", other = "Other" }
 O.KIND_LABEL = {}
 for _, k in ipairs(O.KINDS) do O.KIND_LABEL[k.key] = k.label end
 
@@ -605,7 +608,7 @@ end
 function O.CSV(rows)
   local lines = {}
   for _, r in ipairs(rows) do
-    lines[#lines + 1] = { date("%Y-%m-%d %H:%M:%S", r.t or 0), O.KIND_LABEL[r.kind] or r.kind, r.source, r.amount, r.char }
+    lines[#lines + 1] = { date("%Y-%m-%d %H:%M:%S", r.t or 0), O.KIND_NAME[r.kind] or r.kind, r.source, r.amount, r.char }
   end
   return A.Query.CSV({ "Time", "Type", "Source", "Amount", "Character" }, lines)
 end

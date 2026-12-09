@@ -9,6 +9,7 @@ A.Stats = ST
 
 ST.TOP_N = 5
 ST.WEEKDAYS = { A.L["Mon"], A.L["Tue"], A.L["Wed"], A.L["Thu"], A.L["Fri"], A.L["Sat"], A.L["Sun"] }
+ST.WEEKDAY_NAMES = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" } -- English, for CSV
 
 -- Day number of a civil date (days since 1970-01-01), so consecutive days compare without time().
 local function dayNum(y, m, d)
@@ -445,7 +446,7 @@ function ST.CSV(st)
   add("Records", "Longest sale streak (days)", rec.streak)
   add("Records", "Distinct items traded", rec.distinctItems)
   add("Records", "Characters active", rec.activeChars)
-  for _, b in ipairs(st.weekday) do add("By weekday", b.label, b.gold, b.count) end
+  for i, b in ipairs(st.weekday) do add("By weekday", ST.WEEKDAY_NAMES[i], b.gold, b.count) end
   for _, b in ipairs(st.hour) do add("By hour", b.label, b.gold, b.count) end
   for _, c in ipairs(st.chars) do
     add("By character", c.name .. " gross", c.gross, c.soldCount)

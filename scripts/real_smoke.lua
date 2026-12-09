@@ -1,10 +1,12 @@
 -- Headless UI run against your own saves (see playground/README.md, "Real data"):
---   lua5.1 scripts/real_smoke.lua [saves dir] [--generated] [--report-layout]
+--   lua5.1 scripts/real_smoke.lua [saves dir] [--generated] [--report-layout] [--layout-only] [--list-layout]
 -- Walks both modes, their pages, Activity views, Settings and Stats sections, tool pages, item peek, craft
 -- detail and AH tabs with four skins at normal and largest text. The window is checked at default and minimum size.
 -- Layout findings fail the run, on generated data (where tests/layout_known.lua lists what is allowed, and a stale
 -- entry fails too) and on real saves (reported by widget path, without drawn text). --report-layout (or
--- REAL_SMOKE_REPORT_LAYOUT=1) only reports them on real saves.
+-- REAL_SMOKE_REPORT_LAYOUT=1) only reports them on real saves. --list-layout lists each finding once with its cells
+-- (and, on generated data, its text). FAL_LOCALE=<locale> runs the client in that locale (tests/ui_smoke.lua sweeps
+-- every locale the toc loads).
 -- Other problems (Lua errors, bad text and controls out of bounds) on real data still fail only if the generated
 -- data doesn't also show them. It also times the heavy refreshes for scripts/bench.lua to be compared with.
 -- Without saves it prints a note and exits 0 (so nothing breaks where the folder does not exist); a folder you name
@@ -18,7 +20,7 @@ __read = function(path)
   if not f then return nil end
   local s = f:read("*a"); f:close(); return s
 end
-local generated, quiet, layoutOnly, updateKnown, dir = false, false, false, false, nil
+local generated, quiet, layoutOnly, updateKnown, listLayout, dir = false, false, false, false, false, nil
 local reportLayout = os.getenv("REAL_SMOKE_REPORT_LAYOUT") == "1"
 for _, a in ipairs(arg or {}) do
   if a == "--generated" then generated = true
@@ -26,6 +28,7 @@ for _, a in ipairs(arg or {}) do
   elseif a == "--report-layout" then reportLayout = true
   elseif a == "--layout-only" then layoutOnly = true; generated = true
   elseif a == "--update-known" then updateKnown = true
+  elseif a == "--list-layout" then listLayout = true
   else dir = a end
 end
 if quiet then say = function() end end
@@ -232,7 +235,7 @@ Sweep.run({
 local runS = clock() - t0
 local layoutFailed = false
 if layout then
-  layout:summarize(say, not generated)
+  layout:summarize(say, not generated or listLayout)
   if updateKnown then
     layout:write("tests/layout_known.lua")
     say("wrote tests/layout_known.lua")

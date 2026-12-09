@@ -36,6 +36,7 @@ SA.KEEP = "keep" -- the group of kept items, after the ways (not a way: nothing 
 SA.LABEL = { ah = A.L["AH"], vendor = A.L["Vendor"], de = A.L["Disenchant"] }
 SA.SHORT = { ah = A.L["AH"], vendor = A.L["vendor"], de = A.L["DE"] }
 SA.GROUP_LABEL = { ah = A.L["Post on the AH"], vendor = A.L["Sell to a vendor"], de = A.L["Disenchant"], keep = A.L["Keep"] }
+SA.GROUP_NAME = { ah = "Post on the AH", vendor = "Sell to a vendor", de = "Disenchant", keep = "Keep" } -- English, for CSV
 SA.COLOR = { ah = "|cffffd100", vendor = "|cffd0d0d0", de = "|cffa335ee", keep = "|cff80c0ff" }
 
 -- ## Item filters -----------------------------------------------------------------------

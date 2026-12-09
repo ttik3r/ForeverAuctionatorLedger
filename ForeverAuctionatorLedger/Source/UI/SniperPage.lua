@@ -1268,7 +1268,7 @@ function UI.CreateSniperPage(parent, ctx)
     if mode() == "snipe" then
       for _, h in ipairs(Sn.Hits()) do
         lines[#lines + 1] = { nameOf(h.itemID), h.unitPrice, h.pctOfValue and string.format("%.1f", h.pctOfValue * 100) or "", h.qty, h.estProfitUnit, h.estProfit,
-          h.trust and A.Trust.LEVELS[h.trust.level].label or "", h.trust and h.trust.score or "" }
+          h.trust and (h.trust.level:gsub("^%l", string.upper)) or "", h.trust and h.trust.score or "" }
       end
       return Q.CSV({ "Item", "Unit price", "% of value", "Qty", "Profit per unit", "Profit total", "Trust", "Trust score" }, lines)
     end
@@ -1277,9 +1277,9 @@ function UI.CreateSniperPage(parent, ctx)
       for _, a in ipairs(self.planView.rows) do
         if not a.divider then
           local why = a.why:gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
-          lines[#lines + 1] = { a.step or "", P.KINDS[a.kind].label, a.itemName, a.qty, a.gold, math.floor(a.profit + 0.5),
+          lines[#lines + 1] = { a.step or "", P.KIND_NAME[a.kind], a.itemName, a.qty, a.gold, math.floor(a.profit + 0.5),
             a.cost > 0 and string.format("%.0f", a.profit / a.cost * 100) or "", string.format("%.0f", a.chance * 100), a.confidence,
-            a.blocked and P.BLOCKED[a.blocked] or "", why }
+            a.blocked and P.BLOCKED_NAME[a.blocked] or "", why }
         end
       end
       return Q.CSV({ "Step", "Action", "Item", "Qty", "Cost", "Profit", "Return %", "Sells %", "Confidence", "Left out", "Why" }, lines)

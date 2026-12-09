@@ -176,8 +176,8 @@ local function todoLine(db, now, ctx, r)
       end
     end
     if n > 0 then
-      parts[#parts + 1] = A.L["collect %d %s (first expires in %s)"]:format(n, plural(n, A.L["mail"], A.L["mails"]),
-        A.MailExpiry.Left(first - now, true))
+      parts[#parts + 1] = (n == 1 and A.L["collect %d mail (first expires in %s)"]
+        or A.L["collect %d mails (first expires in %s)"]):format(n, A.MailExpiry.Left(first - now, true))
     end
   end
   if r.relists > 0 then parts[#parts + 1] = A.L["relist %s"]:format(r.relists) end

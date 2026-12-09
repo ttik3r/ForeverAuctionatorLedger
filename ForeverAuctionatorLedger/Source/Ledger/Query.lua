@@ -610,7 +610,7 @@ function Q.ItemsOf(raw, range, now, extra, salesF, failsF, buysF, sortKey, asc, 
     end
     local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
       depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
-    it.sellThrough, it.lostDepositRate, it.stop = fl.sellThrough, fl.lostDepositRate, fl.stop
+    it.sellThrough, it.lostDepositRate, it.stop, it.stopEn = fl.sellThrough, fl.lostDepositRate, fl.stop, fl.stopEn
     it.exposure = SC.Chance(it.itemID, { build = build, now = now, name = it.itemName })
     it.sellChance = it.exposure.chance
     it.confidence = SC.Badge(it.exposure.confidence, it.exposure.scanOnly)
@@ -780,7 +780,7 @@ end
 function Q.GroupCSV(groups)
   local lines = {}
   for _, g in ipairs(groups) do
-    lines[#lines + 1] = { g.kind and (KIND_LABEL[g.kind] or A.Other.KIND_LABEL[g.kind]) or g.name, g.count, g.inn, g.out, g.net }
+    lines[#lines + 1] = { g.kind and (KIND_LABEL[g.kind] or A.Other.KIND_NAME[g.kind]) or g.name, g.count, g.inn, g.out, g.net }
   end
   return Q.CSV({ "Group", "Events", "In", "Out", "Net" }, lines)
 end

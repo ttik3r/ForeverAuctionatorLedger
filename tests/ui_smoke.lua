@@ -7698,11 +7698,38 @@ do
   C_Item.GetItemInfoInstant, C_Item.GetItemIconByID = realInfo, realIcon
 end
 
--- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process.
+-- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process: one per locale
+-- the toc loads (FAL_LOCALE, see playground/wow/shims.lua) plus enUS, side by side. Each prints its layout line; a
+-- failing one prints its findings (each once, with its text).
 do
   local lua = assert(arg and arg[-1], "can't find the Lua interpreter for the layout sweep")
-  local status = os.execute("'" .. lua:gsub("'", "'\\''") .. "' scripts/real_smoke.lua --layout-only")
-  check(status == 0 or status == true, "generated layout sweep failed")
+  local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
+  local locales = { "enUS" }
+  for code in __read("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc"):gmatch("Source[/\\]Locales[/\\](%w+)%.lua") do
+    locales[#locales + 1] = code
+  end
+  local base, jobs = os.tmpname(), {}
+  for _, code in ipairs(locales) do
+    local out = base .. "." .. code
+    jobs[#jobs + 1] = "(FAL_LOCALE=" .. code .. " " .. q(lua) .. " scripts/real_smoke.lua --layout-only --list-layout > "
+      .. q(out) .. " 2>&1; echo $? > " .. q(out .. ".rc") .. ") &"
+  end
+  os.execute(table.concat(jobs, " ") .. " wait")
+  for _, code in ipairs(locales) do
+    local out = base .. "." .. code
+    local log, rc = __read(out) or "", tonumber(__read(out .. ".rc") or "")
+    say(code .. ": " .. (log:match("layout: [^\n]*") or "no layout line"))
+    if rc ~= 0 then
+      local skipped = 0
+      for line in log:gmatch("[^\n]+") do
+        if line:find("new layout finding", 1, true) then skipped = skipped + 1 else say("  " .. line) end
+      end
+      if skipped > 0 then say(("  (%d per-cell 'new layout finding' lines left out)"):format(skipped)) end
+    end
+    check(rc == 0, code .. ": generated layout sweep failed")
+    os.remove(out); os.remove(out .. ".rc")
+  end
+  os.remove(base)
 end
 
 if #PG.warnOrder == 0 then say("missing-API warnings: none")

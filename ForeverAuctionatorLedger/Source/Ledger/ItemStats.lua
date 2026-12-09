@@ -79,7 +79,7 @@ function IS.Compute(db, item, startT, now)
     depositBack = S.depositBack, gross = S.gross, cut = S.cut, cost = S.cost })
   S.sellThrough, S.lostDepositRate = fl.sellThrough, fl.lostDepositRate
   now = now or time()
-  S.stop = A.Results.StopOf(db, item, now)
+  S.stop, S.stopEn = A.Results.StopOf(db, item, now)
   S.exposure = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = A.Util.AH() })
   S.sellChance = S.exposure.chance
   S.confidence = A.SellChance.Badge(S.exposure.confidence, S.exposure.scanOnly)
