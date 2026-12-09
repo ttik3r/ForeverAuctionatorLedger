@@ -1,4 +1,4 @@
-// Identity art: README banner (dark/light), download button, social preview, CurseForge avatar.
+// Identity art: README banner (dark/light), download and CurseForge buttons, social preview, CurseForge avatar.
 // Text is outlined to <path> glyphs (GitHub serves SVG via <img>, no fonts load);
 // the goblin is an embedded data: PNG. Run: bun tools/readme/brand.ts
 // Needs network the first time: Cinzel and Marcellus (SIL OFL, Google Fonts) and
@@ -131,10 +131,34 @@ ${text(marcellus, label, size, pad + arrow + gap, H / 2 + size * 0.34, "#2a2112"
 `;
 }
 
+// "Get it on CurseForge": the banner's dark plate and gold rim, CurseForge's anvil in its orange. The anvil path is
+// Simple Icons' curseforge.svg (CC0, 24x24 viewBox).
+const ANVIL = "M18.326 9.2145S23.2261 8.4418 24 6.1882h-7.5066V4.4H0l2.0318 2.3576V9.173s5.1267-.2665 7.1098 1.2372c2.7146 2.516-3.053 5.917-3.053 5.917L5.0995 19.6c1.5465-1.4726 4.494-3.3775 9.8983-3.2857-2.0565.65-4.1245 1.6651-5.7344 3.2857h10.9248l-1.0288-3.2726s-7.918-4.6688-.8336-7.1127z";
+function curseforge() {
+	const H = 56, size = 24, pad = 24, icon = 28, gap = 12;
+	const label = "Get it on CurseForge";
+	const tw = width(marcellus, label, size);
+	const W = Math.ceil(pad + icon + gap + tw + pad);
+	const s = icon / 24;
+	return `${HEADER}
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
+<title>${label}</title>
+<defs>
+<linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${DARK.bgTop}"/><stop offset="1" stop-color="${DARK.bgBottom}"/></linearGradient>
+</defs>
+<rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="9" fill="url(#plate)" stroke="${DARK.gold3}" stroke-width="2"/>
+<rect x="3" y="3" width="${W - 6}" height="${H - 6}" rx="7" fill="none" stroke="${DARK.gold1}" stroke-opacity="0.18" stroke-width="1"/>
+<path fill="#f16436" transform="translate(${n(pad)} ${n(H / 2 - 12 * s)}) scale(${n(s)})" d="${ANVIL}"/>
+${text(marcellus, label, size, pad + icon + gap, H / 2 + size * 0.34, DARK.tag, { stroke: 0.35 })}
+</svg>
+`;
+}
+
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, "banner-dark.svg"), banner(1280, 320, DARK, "d", false, `${TITLE}: ${TAGLINE.join(" ")}`));
 writeFileSync(join(OUT, "banner-light.svg"), banner(1280, 320, LIGHT, "l", false, `${TITLE}: ${TAGLINE.join(" ")}`));
 writeFileSync(join(OUT, "download.svg"), download());
+writeFileSync(join(OUT, "curseforge.svg"), curseforge());
 
 // Square avatar for CurseForge (400x400, no text, transparent outside the ring): the goblin in a round gold
 // medallion, like the portrait ring in the addon's title bar (our own drawing; the game's frame art is not used).
