@@ -143,17 +143,19 @@ return function(A, eq, fresh, NOW)
     ["102"] = { h = { [s] = 5 }, l = {} },
     ["103"] = { h = { [y] = 5 }, l = { [y] = 5 }, a = { [s] = 4 } },
     ["104"] = { hist = { { rawDay = s, minSeen = 10, maxSeen = 12, available = 4 } } },
-    ["105"] = { h = { [s] = 5 }, l = { [s] = 5 }, a = { [s] = "SECRET" } } })
+    ["105"] = { h = { [s] = 5 }, l = { [s] = 5 }, a = { [s] = "SECRET" } },
+    ["106"] = { h = { [s] = 5 }, l = { [s] = 5 }, a = { [s] = 0 } } })
   local function viaHistory(key, dd)
     for _, e in ipairs(H.History(key)) do if e.day == dd then return e.available end end
   end
-  for _, key in ipairs({ "100", "101", "102", "103" }) do
+  for _, key in ipairs({ "100", "101", "102", "103", "106" }) do
     for _, dd in ipairs({ day, day - 1 }) do
       eq(H.AvailableOn(key, dd), viaHistory(key, dd), "available on " .. key .. " day " .. (day - dd) .. " = H.History's")
     end
   end
   histCalls = 0
   eq(H.AvailableOn("100", day), 7, "available from the day's string key"); eq(H.AvailableOn("101", day), 3, "number day keys")
+  eq(H.AvailableOn("106", day), 0, "an available of 0 is kept")
   eq(H.AvailableOn("103", day), nil, "a quantity without a price that day is not the day's")
   eq(histCalls, 0, "the db entry is read directly: no price history built")
   eq(H.AvailableOn("104", day), 4, "an entry of another shape falls back to H.History"); eq(histCalls, 1, "fallback builds the history once")
@@ -183,6 +185,15 @@ return function(A, eq, fresh, NOW)
   local s2 = H.Stamp()
   price = 130; P.Run()
   eq(db.candles["100"][day].c, 100, "a partial sample leaves the full candle"); eq(H.Stamp(), s2, "and History.Stamp")
+  -- the first pass of a session (scan events reachable, no scan seen yet) counts as full, as before
+  local n0 = db.candles["100"][day].n
+  P.fullFlag = nil
+  price = 140; P.Run()
+  eq(db.candles["100"][day].c, 140, "a first-pass sample folds into the full candle"); eq(db.candles["100"][day].n, n0 + 1, "and counts")
+  local s3 = H.Stamp()
+  eq(s3 ~= s2, true, "and moves History.Stamp")
+  P.PruneAll(db)
+  eq(H.Stamp() ~= s3, true, "PruneAll moves History.Stamp")
   P.scanHook = oldHook
   Auctionator = saved
 

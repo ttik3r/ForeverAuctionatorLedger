@@ -255,7 +255,7 @@ function H.RegisterForDBUpdate(fn)
 end
 
 -- Price data stamp: a number that moves whenever Auctionator's database updates (RegisterForDBUpdate), another
--- Auctionator API shows up, or our price recorder ends a pass that changed a candle (H.Bump). Second result: whether it
+-- Auctionator API shows up, or our price recorder changes the candles (a pass that changed one, the roll-up; H.Bump). Second result: whether it
 -- follows Auctionator's updates; false when the callback could not be registered (retried once a second), and
 -- callers then also expire what they cached by time. Caches of price-derived results key on it, not on the
 -- records' A.Data.version.
