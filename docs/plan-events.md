@@ -25,7 +25,7 @@ Four layers, each overriding the one above it:
 
 New pure module `Ledger/Events.lua`:
 
-- `Events.Windows(now, cal)`: occurrences `{ kind, label, where, setup, open, close }` for the last 90 days and the next 45, from the calendar snapshot (`Recorder` takes it at login and on `CALENDAR_UPDATE_EVENT_LIST`) or the fallback rule.
+- `Events.Windows(now, cal)`: occurrences `{ kind, label, where, setup, open, close }` for the last 90 days and the next 45, from the calendar snapshot (`Recorder` takes it at login and on `CALENDAR_UPDATE_EVENT_LIST`; it reads holiday and raid types only and puts the calendar's viewed month back after `SetAbsMonth`) or the fallback rule.
 - `Events.Markers(now)`: computed phase markers, never stored. Stats > Phases and the Market chart show them with the player's own.
 - `Events.Lift(db, itemID, kind)`: median close and listed count in-window vs the 7 days before, over past windows; `n` windows seen; nil without one.
 - `Events.Items(kind)`: layer 2 rows, filtered by the character's level for turn-ins.
@@ -33,7 +33,7 @@ New pure module `Ledger/Events.lua`:
 Plan changes (`Ledger/Plan.lua`, `UI/PlanView.lua`):
 
 - **Event strip** above the tiles: "Darkmoon Faire (Mulgore): open, closes Sun 13 Dec · Raid reset Tue 15 Dec". Click selects the event; the horizon gains "until it closes" / "until it opens".
-- **New action kinds**:
+- **New action kinds** (advice only, like the rest of Plan: any buy, craft or post is the player's own press):
   - `stock`: buy or craft now, sell in the next window. Expected price = today x learned lift (the data file's prior until a window is seen, marked low confidence); chance at the window's volume. Only while the window is ahead.
   - `sell`: held or banked units of event items during the window, at the window price; ranked up as the close nears; "sell before close" in the last 2 days.
   - `tickets` (Faire): gold per ticket for each turn-in the character can do, bought finished or crafted from mats (Crafting's cost); cheapest first, with tickets held (`C_CurrencyInfo` 515) and the 1,200-ticket neck goal.
@@ -50,7 +50,7 @@ The addon can't fetch from the web; data reaches it through files or other playe
 |---|---|---|
 | A. Ship data per release | `Data/Events.lua` updated by a script and a review, like `Data/Writs.lua` | no infra; data only as fresh as the release |
 | B. Import string | `/fal events import <string>`: an event pack (dates, items, roles) shared on Discord or the site; same format as the export string | no infra; player pastes it; must validate as data, never run it |
-| C. Guild share | addon messages (`C_ChatInfo.SendAddonMessage`) pass packs or lift tables between guild members | small; throttled; trust per sender |
+| C. Guild share | addon messages (`C_ChatInfo.SendAddonMessage`) pass packs or lift tables between guild members | small; opt-in, sent only on the player's press; a received pack is validated and shown as data, never run; throttled; trust per sender |
 | D. Companion app | desktop app writes a data file the addon reads at login (FAL-94) | real infra and a binary: the trust problem rivals hit; reverses "Not building" in research-next.md |
 
 Suggested: A now, B with the first slice that ships packs, C and D stay in FAL-94.
@@ -59,7 +59,7 @@ Suggested: A now, B with the first slice that ships packs, C and D stay in FAL-9
 
 | # | Slice | Size | When |
 |---|---|---|---|
-| 0 | Probe: `C_Calendar` lists the Faire with times; weekly reset; `C_CurrencyInfo` 515 | S | before 13 Dec (Faire is live) |
+| 0 | Probe: `C_Calendar` lists the Faire with times; weekly reset; `C_CurrencyInfo` 515 (the probe restores the viewed month and logs player and guild events by type only) | S | before 13 Dec (Faire is live) |
 | 1 | `Data/Events.lua` (Faire turn-ins, raid items) + `Ledger/Events.lua` windows and computed markers; drop nothing from the migration | S-M | before 1 Jan (Faire setup) |
 | 2 | Learned lift from past windows, per AH; shown in the Market item view and Phases | M | with 1 |
 | 3 | Plan event strip, `stock` and `sell` kinds, "until it opens/closes" horizon | M | before 4 Jan |

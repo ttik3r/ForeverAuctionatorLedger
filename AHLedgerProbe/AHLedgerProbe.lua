@@ -781,9 +781,13 @@ end
 -- raid resets from the client instead of a table. Logs at once: the clock, weekly/daily reset, raid lockouts,
 -- Darkmoon tickets (currency 515) and which calendar APIs exist. Then opens the calendar data and, on
 -- CALENDAR_UPDATE_EVENT_LIST (or after CAL_WAIT seconds), logs this month and the next CAL_MONTHS - 1: one
--- calendar_event per event that starts, ends or lasts one day (ongoing days are only counted), with
--- GetHolidayInfo for holidays.
+-- calendar_event per holiday, raid or system event that starts, ends or lasts one day (ongoing days are only
+-- counted; player and guild events only counted by type), with GetHolidayInfo for holidays. The calendar's
+-- viewed month is put back after the read.
 local CAL_MONTHS, CAL_WAIT, CAL_CURRENCY = 4, 5, 515
+local CAL_MAX_EVENTS = 80 -- per read, so a busy calendar can't push older probe data out of the log
+-- calendar types logged whole; the rest (player and guild events) only counted by type
+local CAL_WHOLE = { HOLIDAY = true, RAID_LOCKOUT = true, RAID_RESET = true, SYSTEM = true }
 local calPending = false
 
 local function namesOf(t)
@@ -813,8 +817,11 @@ local function calendarRead(why)
     log("calendar_read", { why = why, err = "no current calendar time or no C_Calendar.GetDayEvent", now = now })
     return
   end
-  if C.SetAbsMonth then pcall(C.SetAbsMonth, cur.month, cur.year) end -- offsets below count from this month
-  local total, ongoing = 0, 0
+  -- Offsets below count from the calendar's viewed month: view the current month, put the player's back after.
+  local mv = C.GetMonthInfo and try(C.GetMonthInfo, 0)
+  local viewed = mv and type(mv[1]) == "table" and mv[1]
+  if C.SetAbsMonth then pcall(C.SetAbsMonth, cur.month, cur.year) end
+  local total, ongoing, skipped, other, truncated = 0, 0, 0, {}, false
   for offset = 0, CAL_MONTHS - 1 do
     local mi = C.GetMonthInfo and try(C.GetMonthInfo, offset)
     local info = mi and mi[1]
@@ -824,14 +831,19 @@ local function calendarRead(why)
       local n = select(2, pcall(C.GetNumDayEvents, offset, day))
       for i = 1, (type(n) == "number" and n or 0) do
         local ev = select(2, pcall(C.GetDayEvent, offset, day, i))
+        local kind = type(ev) == "table" and ev.calendarType or nil
         local seq = type(ev) == "table" and ev.sequenceType
         if seq == "ONGOING" then
           ongoing = ongoing + 1
+        elseif not CAL_WHOLE[kind] then
+          -- player and guild events carry other people's names: only their type is counted
+          local k = tostring(kind) .. "/" .. tostring(seq)
+          other[k] = (other[k] or 0) + 1
+        elseif total + count >= CAL_MAX_EVENTS then
+          skipped, truncated = skipped + 1, true
         else
           local d = { offset = offset, day = day, index = i, ev = ev }
-          if type(ev) == "table" and ev.calendarType == "HOLIDAY" and C.GetHolidayInfo then
-            d.holiday = try(C.GetHolidayInfo, offset, day, i)
-          end
+          if kind == "HOLIDAY" and C.GetHolidayInfo then d.holiday = try(C.GetHolidayInfo, offset, day, i) end
           log("calendar_event", d, true)
           count = count + 1
         end
@@ -840,7 +852,9 @@ local function calendarRead(why)
     log("calendar_month", { offset = offset, info = info, logged = count }, true)
     total = total + count
   end
-  log("calendar_read", { why = why, events = total, ongoingDays = ongoing, lockouts = lockouts() })
+  if viewed and C.SetAbsMonth then pcall(C.SetAbsMonth, viewed.month, viewed.year) end
+  log("calendar_read", { why = why, events = total, ongoingDays = ongoing, other = other, truncated = truncated,
+    skipped = skipped, viewed = viewed and { month = viewed.month, year = viewed.year }, lockouts = lockouts() })
 end
 
 local function calendarProbe()
@@ -860,6 +874,7 @@ local function calendarProbe()
   log("calendar_currency", { id = CAL_CURRENCY, info = CI and try(CI.GetCurrencyInfo, CAL_CURRENCY),
     classic = try(GetCurrencyInfo, CAL_CURRENCY) })
   log("calendar_lockouts", lockouts())
+  if calPending then print("AHLP: calendar probe already running, wait a few seconds"); return end
   if RequestRaidInfo then pcall(RequestRaidInfo) end -- fresh lockouts for the calendar_read entry
   calPending = true
   if C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
