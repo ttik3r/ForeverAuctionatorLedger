@@ -90,6 +90,12 @@ check(#PG.drawList() > 100, "draw list suspiciously small: " .. #PG.drawList())
 
 -- helpers for the nav / menus
 local view = win.view
+do -- pages are built on their first visit, not with the window
+  local n = 0
+  for _ in pairs(view.pages) do n = n + 1 end
+  check(n <= 2 and rawget(view.pages, view.page) ~= nil and rawget(view.pages, "stats") == nil and rawget(view.pages, "settings") == nil,
+    "a fresh window should have built only the page it opens on (and the one the boot showed), got " .. n)
+end
 check(view and view.pages and view.pages.ledger and view.pages.market, "ledger view pages missing")
 local function visible(f) return f and f.IsVisible and f:IsVisible() end
 local function visibleButton(text)
@@ -3048,6 +3054,11 @@ local function clickReveal(sp, text)
   if b then click(reveal(sp, b), text) end
 end
 check(view.pages.settings and view.pages.settings.frame, "settings page missing")
+do -- sections are built on their first visit; the search and the fields set by a section build the rest
+  local sp0 = view.pages.settings
+  check(rawget(sp0.secs, "keys") == nil, "Settings should not build a section nobody opened")
+  check(#sp0.index > 20 and rawget(sp0.secs, "keys") ~= nil, "reading the search index should build every section")
+end
 check(not view.pages.settings.frame:IsShown(), "settings should not show before the cog is clicked")
 click(view.gear, "cog")
 tickSeconds(0.3); checkNoErrors("settings")
