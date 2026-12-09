@@ -332,8 +332,8 @@ function UI.CreatePlanView(parent, ctx, opts)
     elseif #res.steps == 0 and #res.rest > 0 then
       msg = string.format("Nothing fits %s. The cheapest action costs %s.", money(amount or 0), money(res.cheapest or 0))
     elseif #res.steps == 0 then
-      msg = res.dropped > 0
-        and string.format("Nothing returns %s or more right now. Scan in Sniper, or check Crafts.", pct(P.MIN_RETURN))
+      msg = A.DEDeals.Pending() and "Looking through Auctionator's prices for deals..."
+        or res.dropped > 0 and string.format("Nothing returns %s or more right now. Scan in Sniper, or check Crafts.", pct(P.MIN_RETURN))
         or "Nothing to invest in right now. Scan in Sniper, or check Crafts."
       listMsg = msg
     end

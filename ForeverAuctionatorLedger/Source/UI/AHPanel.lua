@@ -673,13 +673,14 @@ TOOLS = {
     list = "Ledger Plan", -- panel-only: the button replaces it, so it never keeps stale buys
     replace = true,
     empty = "Nothing to invest in right now. Scan in Sniper, or check Crafts.",
+    pending = "Looking through Auctionator's prices for deals...",
     rows = function()
       local page = goldPage()
       if not (page and page.planView) then return {} end
       page.planView:Refresh()
       local out = {}
       for _, a in ipairs(page.planView.rows or {}) do if not a.divider then out[#out + 1] = a end end
-      return out
+      return out, { pending = A.DEDeals.Pending() } -- a deal walk runs: its rows join the plan once it is done
     end,
     entry = function(a)
       local K = A.Plan.KINDS[a.kind] or { label = tostring(a.kind) }
