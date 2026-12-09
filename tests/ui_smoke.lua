@@ -19,6 +19,7 @@ local euiSkin = {}
 EllesmereUI = { RegisterSkin = function(name, fn) euiSkin.name, euiSkin.fn = name, fn end }
 PG.boot({ seed = 1 })
 local A = AHLedger
+A.UI.DATA_REFRESH = 0 -- the window refreshes at the next frame after a data change, not at most every 0.5 s
 check(A and A.UI and A.UI.GetWindow, "addon namespace/UI not loaded")
 local bootPro = A.Mode.Pro()
 A.Mode.Set(false) -- cover the Ledger pages before switching to the trading workspace
@@ -405,6 +406,51 @@ do
   PG.slash("/fal bags"); tickSeconds(0.3)
   check(view.page == "bags" and win:IsShown(), "/fal bags did not open the Bags page")
   goTo("Ledger", "ledger")
+end
+
+-- FAL-254: a burst of data changes refreshes the visible page a few times, and the last change still shows
+do
+  A.UI.DATA_REFRESH = 0.5
+  goTo("Ledger", "ledger"); tickSeconds(1)
+  local page = view.pages.ledger
+  local n, real = 0, page.Refresh
+  page.Refresh = function(...) n = n + 1; return real(...) end
+  for _ = 1, 50 do A.Data.Changed(); PG.tick(0.016) end
+  local atEnd = n
+  check(atEnd <= 3, "50 data changes in under a second refreshed the visible page " .. atEnd .. " times")
+  tickSeconds(1)
+  check(n > atEnd, "the last data change of a burst was never shown (" .. n .. " refreshes)")
+  check(n <= 4, "a burst of data changes refreshed the page " .. n .. " times")
+  local calm = n
+  A.Data.Changed(); PG.tick(0.016)
+  check(n == calm + 1, "a data change after a quiet moment should refresh at once (" .. (n - calm) .. ")")
+  goTo("Stats", "stats"); goTo("Ledger", "ledger")
+  local switched = n
+  view:SetPage("stats"); view:SetPage("ledger")
+  check(n > switched, "switching pages should refresh the page at once")
+  -- a range pick and a character pick show at once, even while a data change waits
+  local savedRange, savedChar = A.UI.Settings().range, A.UI.state.char
+  for _, pick in ipairs({
+    { "range", function() click(menuEntry(openMenu(view.rangeDrop, "range menu (burst)"), savedRange == "7d" and "All time" or "7 days"), "range pick in a burst") end },
+    { "character", function() A.UI.ChangedNow() end },
+  }) do
+    tickSeconds(1)
+    A.Data.Changed(); PG.tick(0.016); A.Data.Changed(); PG.tick(0.016) -- the second one waits for the trailing refresh
+    local before = n
+    pick[2](); PG.tick(0.016)
+    check(n > before, "a " .. pick[1] .. " pick in a burst should refresh the page at once")
+  end
+  A.UI.Settings().range, A.UI.state.char = savedRange, savedChar
+  -- showing a page while a data change waits: the trailing refresh has nothing left to show
+  tickSeconds(1)
+  A.Data.Changed(); PG.tick(0.016); A.Data.Changed(); PG.tick(0.016)
+  view:SetPage("stats"); view:SetPage("ledger")
+  local afterSwitch = n
+  tickSeconds(1)
+  check(n == afterSwitch, "the trailing refresh ran again after the page refreshed on its own (" .. (n - afterSwitch) .. ")")
+  page.Refresh = real
+  tickSeconds(1)
+  A.UI.DATA_REFRESH = 0
 end
 
 -- Stats page: master-detail, click every section

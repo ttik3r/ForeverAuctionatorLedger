@@ -80,6 +80,11 @@ end
 
 function UI.SetRange(key) UI.Settings().range = key end
 
+-- A pick of range, character or AH changes what every page shows: the Ledger window refreshes for it at once, past
+-- the wait it puts on ordinary data changes (UI.DATA_REFRESH).
+UI.nowStamp = 0
+function UI.ChangedNow() UI.nowStamp = UI.nowStamp + 1; A.Data.Changed() end
+
 UI.RANGE_NAME = { session = "this session", today = "today", ["1d"] = "last 24 hours", ["7d"] = "7 days",
   ["30d"] = "30 days", ["90d"] = "90 days", reset = "since weekly reset", all = "all time" }
 

@@ -67,6 +67,9 @@ end
 local USES_RANGE = { ledger = true, plan = true, market = true, activity = true, stats = true }
 local USES_FILTERS = { ledger = true, plan = true, crafts = true, market = true, activity = true, stats = true }
 
+-- Seconds a data change may wait before the visible page rebuilds (see view:Refresh below).
+UI.DATA_REFRESH = 0.5
+
 -- opts.onTitle(text): called with the title for the current page. opts.placeMode(check): takes the Goblinomics
 -- switch out of the nav and places it (re-parenting is up to the caller). opts.placeGear(gear): the caller docks the
 -- cog in its title bar; the view parents it to its parent. Without it the cog stays at the right of the nav.
@@ -244,17 +247,17 @@ function UI.CreateLedgerView(parent, opts)
     UI.OpenMenu(self, function(_, root)
       local db, realm = A.DB.Get(), A.Util.Ruleset()
       root:CreateRadio("All characters", function() return not UI.state.char end,
-        function() UI.state.char = nil; A.Data.Changed() end)
+        function() UI.state.char = nil; UI.ChangedNow() end)
       for _, c in ipairs(Q.Chars(db, realm)) do
         root:CreateRadio(c, function() return UI.state.char == c end,
-          function() UI.state.char = c; A.Data.Changed() end)
+          function() UI.state.char = c; UI.ChangedNow() end)
       end
       root:CreateDivider()
       root:CreateRadio("All available", function() return not UI.state.ah end,
-        function() UI.state.ah = nil; A.Data.Changed() end)
+        function() UI.state.ah = nil; UI.ChangedNow() end)
       for _, k in ipairs(Q.AuctionHouses(db, realm, UI.state.char)) do
         root:CreateRadio(AH_LABEL[k], function() return UI.state.ah == k end,
-          function() UI.state.ah = k; A.Data.Changed() end)
+          function() UI.state.ah = k; UI.ChangedNow() end)
       end
     end)
   end)
@@ -262,7 +265,7 @@ function UI.CreateLedgerView(parent, opts)
 
   -- The global range: one dropdown named after the current range lists every range, in both modes. It is as wide as
   -- the longest name, so a pick never reflows the nav.
-  local function pickRange(r) return function() UI.SetRange(r.key); A.Data.Changed() end end
+  local function pickRange(r) return function() UI.SetRange(r.key); UI.ChangedNow() end end
   local RANGE_DROP_GAP = 4 -- the dropdown sits right beside Filters: the two read as one pair of controls
   local function rangeLabel(key)
     for _, r in ipairs(A.Market.RANGES) do if r.key == key then return r.label end end
@@ -527,9 +530,16 @@ function UI.CreateLedgerView(parent, opts)
     if csv then UI.ShowExport(csv) end
   end
 
+  -- Data changes (a loot, a sale, a posting, a mail) can come every frame; the page rebuilds for them at most every
+  -- UI.DATA_REFRESH seconds, and the last change always shows (view.dirty marks a change nobody has shown yet, so the
+  -- trailing refresh runs only if no refresh came in between). Showing the window, a page, a filter, the skin and
+  -- UI.ChangedNow (range, character and AH picks) refresh at once. (tests/ui_smoke.lua sets the interval to 0, so a
+  -- test sees a change at the next frame.)
+  local refreshedAt, pending, seenNow = -math.huge, false, UI.nowStamp
   function view:Refresh()
     if not f:IsVisible() then self.dirty = true; return end -- a closed window does no work; OnShow refreshes it
     self.dirty = false
+    refreshedAt = GetTime()
     if not A.DB.ready then return end
     local db = A.DB.Get()
     local range = UI.Range()
@@ -556,7 +566,21 @@ function UI.CreateLedgerView(parent, opts)
     view:Refresh() -- pages recolour their rows and text; a hidden view does it when shown
   end)
   f:SetScript("OnShow", function() view:Refresh() end)
-  A.Data.Subscribe(function() view:Refresh() end)
+  A.Data.Subscribe(function()
+    local now = seenNow ~= UI.nowStamp -- a pick that changes what the page shows: no waiting
+    seenNow = UI.nowStamp
+    if not f:IsVisible() then view.dirty = true; return end
+    if now then view:Refresh(); return end
+    view.dirty = true
+    if pending then return end
+    local wait = refreshedAt + UI.DATA_REFRESH - GetTime()
+    if wait <= 0 or not (C_Timer and C_Timer.After) then view:Refresh(); return end
+    pending = true
+    C_Timer.After(wait, function()
+      pending = false
+      if view.dirty then view:Refresh() end
+    end)
+  end)
   -- Mode switch: the nav, the box and the page follow. The page stays when both modes have it (Ledger, Activity,
   -- Bags, Stats, Market, Settings); a Goblinomics-only page (Plan and the other tools) goes to the Ledger page.
   -- Notifications that do not change the mode do nothing.
