@@ -4,8 +4,8 @@ name: Release
 # release, `vX.Y.Z-<pre>` (rc.1, alpha.1, beta.1) a prerelease. The tag must match `## Version:` in the .toc
 # (a prerelease: its X.Y.Z). The run repeats CI's checks on the tagged commit, builds
 # dist/ForeverAuctionatorLedger-v<version>-forever.zip with scripts/package.sh and attaches it. The notes are the
-# version's section of CHANGELOG.md; a prerelease has none yet and gets the next release's entries
-# (scripts/changelog.sh show). The same zip goes to CurseForge by hand (step 8).
+# version's section of CHANGELOG.md with emoji group headings; a prerelease has none yet and gets the next release's
+# entries (scripts/changelog.sh notes). The same zip goes to CurseForge by hand (step 8).
 #
 # Free on a public repository: one standard Linux runner, no artifacts, no cache. Only people with write access
 # push tags, so no pull request's code runs here with the write token.
@@ -67,9 +67,9 @@ jobs:
         run: |
           notes=dist/notes-$VERSION.md
           if [[ "$VERSION" == *-* ]]; then
-            scripts/changelog.sh show > "$notes"
+            scripts/changelog.sh notes > "$notes"
           else
-            awk -v v="$VERSION" 'index($0, "## " v " ") == 1 { f = 1; next } /^## / && f { exit } f' CHANGELOG.md > "$notes"
+            scripts/changelog.sh notes "$VERSION" > "$notes"
           fi
           if ! grep -q '[^[:space:]]' "$notes"; then
             echo "::error::No release notes for $VERSION: CHANGELOG.md has no section for it (scripts/changelog.sh build $VERSION)."; exit 1

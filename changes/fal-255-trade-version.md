@@ -1,5 +1,5 @@
 ---
-section: players
+section: fixed
 ---
-- Item tooltips no longer pause for a moment on the first hover after you
-  loot something or earn quest or vendor gold.
+- **Item tooltips no longer pause on the first hover** after you loot
+  something or earn quest or vendor gold.

@@ -1,5 +1,5 @@
 ---
-section: players
+section: changed
 ---
-- Search boxes wait for a short pause in typing before they search, so typing
-  a long name no longer stutters on every letter.
+- **Search boxes wait for a short pause in typing,** so typing a long name no
+  longer stutters on every letter.
