@@ -94,55 +94,71 @@ function DD.SkillNeeded(ilvl)
   return math.min(300, 25 * math.ceil((ilvl - 20) / 5))
 end
 
--- Item facts the filter needs: { name, link, quality, ilvl, classID, subclassID, equipLoc }, or nil, true
--- while the client has not loaded the item. GetItemInfoInstant (no server request) rules out non-gear
--- first. An item GetItemInfo had to request is not asked again until its GET_ITEM_INFO_RECEIVED /
--- ITEM_DATA_LOAD_RESULT (DD.ItemLoaded) or DD.REQUEST_RETRY seconds later. Cached per session; tests
+-- Item facts, one entry per item id for the whole session, shared with the Vendor walk (VD.ItemInfo reads it
+-- too, so the client is asked once and the strings are held once): { name, link, quality, ilvl, classID,
+-- subclassID, equipLoc, vendor }, or nil, true while the client has not loaded the item. An item GetItemInfo
+-- had to request is not asked again until its GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT (DD.ItemLoaded)
+-- or DD.REQUEST_RETRY seconds later. An item the server does not know is the shared FAILED entry. Tests
 -- replace DD.ItemInfo.
 DD.REQUEST_RETRY = 600
 local tool = {} -- Compute's memo (DD.SharedRows state)
 local infoCache = {}
-local NOT_GEAR = {}
+local FAILED = { vendor = 0 }
+local gear = {} -- [itemID] = whether GetItemInfoInstant says armor or a weapon (true too when it cannot tell)
 local requested = {} -- [itemID] = when GetItemInfo came back empty (the client asked the server for it)
 local infoVersion = 0 -- bumped when a requested item arrives
-function DD.ItemInfo(itemID)
+-- The shared lookup. budget (optional, { left = n }) caps the GetItemInfo calls that come back unloaded.
+function DD.LoadInfo(itemID, budget)
   local c = infoCache[itemID]
-  if c then return c ~= NOT_GEAR and c or nil end
+  if c then return c end
   local asked = requested[itemID]
   if asked and time() - asked < DD.REQUEST_RETRY then return nil, true end
-  local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
-  if instant then
-    local ok, _, _, _, _, _, classID = pcall(instant, itemID)
-    if ok and type(classID) == "number" and classID ~= DD.ARMOR and classID ~= DD.WEAPON then
-      infoCache[itemID] = NOT_GEAR
-      return nil
-    end
-  end
+  if budget and budget.left <= 0 then return nil, true end
   local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if not get then return nil end
-  local ok, name, link, quality, ilvl, _, _, _, _, equipLoc, _, _, classID, subclassID = pcall(get, itemID)
+  local ok, name, link, quality, ilvl, _, _, _, _, equipLoc, _, sell, classID, subclassID = pcall(get, itemID)
   if not ok or type(quality) ~= "number" then -- not loaded yet: the client asked the server
     requested[itemID] = time()
+    if budget then budget.left = budget.left - 1 end
     return nil, true
   end
   requested[itemID] = nil
   local info = { name = U.ReadableString(name, "item name"), link = U.ReadableString(link, "item link"), quality = quality,
-    ilvl = ilvl, classID = classID, subclassID = subclassID, equipLoc = equipLoc }
+    ilvl = ilvl, classID = classID, subclassID = subclassID, equipLoc = equipLoc, vendor = type(sell) == "number" and sell or 0 }
   infoCache[itemID] = info
   return info
 end
+-- The Enchanting walk's view: gear only. GetItemInfoInstant (no server request) rules out non-gear first.
+function DD.ItemInfo(itemID)
+  local g = gear[itemID]
+  if g == nil then
+    g = true
+    local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if instant then
+      local ok, _, _, _, _, _, classID = pcall(instant, itemID)
+      if ok and type(classID) == "number" and classID ~= DD.ARMOR and classID ~= DD.WEAPON then g = false end
+    end
+    gear[itemID] = g
+  end
+  if not g then return nil end
+  local c, loading = DD.LoadInfo(itemID)
+  if c == FAILED then return nil end
+  return c, loading
+end
 local frameMark, frameEnd, pendingOf = nil, nil, {} -- the walks' shared frame budget (budget below), the pages waiting
 local pumping, waiting = false, {} -- our items being built over frames (DD.ExtraKeys), the walks to tell when they are
+function DD.ResetInfo() infoCache, requested, gear = {}, {}, {} end -- test hook
 function DD.ResetCache() -- test hook (a running walk stops)
   tool.walk, frameMark, pendingOf, pumping, waiting = nil, nil, {}, false, {}
-  infoCache, requested, tool = {}, {}, {}
+  DD.ResetInfo()
+  tool = {}
 end
 
 -- An item arrived from the server (success false: no such item). True when it was one DD.ItemInfo asked for.
 function DD.ItemLoaded(itemID, success)
   if not (itemID and requested[itemID]) then return false end
   requested[itemID] = nil
-  if success == false then infoCache[itemID] = NOT_GEAR end
+  if success == false then infoCache[itemID] = FAILED end
   infoVersion = infoVersion + 1
   return true
 end
