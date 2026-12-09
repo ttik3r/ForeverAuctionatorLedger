@@ -8,7 +8,7 @@ Everything the CurseForge project needs, in one folder. The project is
 | [description.html](description.html) | The project description: paste it whole into the editor's Source code view. It describes the addon, never a version: what changed lives in CHANGELOG.md and each file's changelog |
 | `logo-400.png` | The project avatar: the goblin in a gold ring, transparent outside it, 400x400, from `bun tools/readme/brand.ts` |
 | `icons/*.png` | The small icons of the description's feature table: game icons (© Blizzard Entertainment) and the goblin |
-| `gallery/*.jpg` | The Media gallery, 1920x1080, in upload order: `tools/readme/gallery.sh b` from the playground's demo data. Titles and descriptions are in `tools/readme/gallery/shots.json` |
+| `gallery/*.jpg` | The Media gallery, 1920x1080, in upload order: `tools/readme/gallery.sh` from the playground's demo data. Titles and descriptions are in `tools/readme/gallery/shots.json` |
 
 The description's pictures load from `next` on GitHub
 (`https://raw.githubusercontent.com/ttik3r/ForeverAuctionatorLedger/next/...`): the README's media in `docs/media/`
@@ -22,8 +22,10 @@ lists, tables, links, `code`, `blockquote`, `hr` and `img`. Moderation rules:
 Upload the JPGs on the Media tab in file-name order, each with its `title` and `line` from
 `tools/readme/gallery/shots.json`; mark `01-modes.jpg` as the featured image. Three are slides with a headline (the two
 modes, the four skins, Plan and Crafts); the rest show one page each. The game art in them is Blizzard's, credited on
-each picture. Rebuild them with `tools/readme/gallery.sh b` after a visible UI change: it captures in headless
-Chromium with sRGB forced, so the colours are the same on every monitor.
+each picture. Rebuild them with `tools/readme/gallery.sh` after a visible UI change: it captures in headless
+Chromium with sRGB forced, so the colours are the same on every monitor. Before the first run, `bun tools/readme/brand.ts`
+caches the brand fonts (without them the script stops) and `scripts/link-addons.sh` links Auctionator for the auction
+house picture (without it that picture is skipped).
 
 ## Summary
 
