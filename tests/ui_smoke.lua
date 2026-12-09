@@ -383,6 +383,26 @@ do
   local switched = n
   view:SetPage("stats"); view:SetPage("ledger")
   check(n > switched, "switching pages should refresh the page at once")
+  -- a range pick and a character pick show at once, even while a data change waits
+  local savedRange, savedChar = A.UI.Settings().range, A.UI.state.char
+  for _, pick in ipairs({
+    { "range", function() click(menuEntry(openMenu(view.rangeDrop, "range menu (burst)"), savedRange == "7d" and "All time" or "7 days"), "range pick in a burst") end },
+    { "character", function() A.UI.ChangedNow() end },
+  }) do
+    tickSeconds(1)
+    A.Data.Changed(); PG.tick(0.016); A.Data.Changed(); PG.tick(0.016) -- the second one waits for the trailing refresh
+    local before = n
+    pick[2](); PG.tick(0.016)
+    check(n > before, "a " .. pick[1] .. " pick in a burst should refresh the page at once")
+  end
+  A.UI.Settings().range, A.UI.state.char = savedRange, savedChar
+  -- showing a page while a data change waits: the trailing refresh has nothing left to show
+  tickSeconds(1)
+  A.Data.Changed(); PG.tick(0.016); A.Data.Changed(); PG.tick(0.016)
+  view:SetPage("stats"); view:SetPage("ledger")
+  local afterSwitch = n
+  tickSeconds(1)
+  check(n == afterSwitch, "the trailing refresh ran again after the page refreshed on its own (" .. (n - afterSwitch) .. ")")
   page.Refresh = real
   tickSeconds(1)
   A.UI.DATA_REFRESH = 0

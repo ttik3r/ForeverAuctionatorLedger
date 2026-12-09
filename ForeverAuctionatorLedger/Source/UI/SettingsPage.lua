@@ -729,7 +729,7 @@ local function buildSections(add, page)
     b:note("Goblinomics always opens on the Ledger page.")
     local ranges = {}
     for _, r in ipairs(M.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.full or r.label } end
-    b:key("range"):dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); A.Data.Changed() end)
+    b:key("range"):dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); UI.ChangedNow() end)
     b:head("Gold counting")
     b:key("includeTransfers"):check("Include transfers between my characters in gold totals",
       function() return st().includeTransfers == true end, function(v) st().includeTransfers = v and true or nil; A.Data.Changed() end)

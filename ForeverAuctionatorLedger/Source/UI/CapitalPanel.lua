@@ -59,7 +59,7 @@ function UI.BuildCapital(page, ctx, section, H)
     { key = "turnDays", drop = 1, title = "Turn", width = 52, align = "RIGHT", nosort = true,
       text = function(r) return r.turnDays and (A.Capital.DaysText(r.turnDays):gsub(" days?$", " d")) or dim("-") end },
   }, { id = "capital.chars", minFlex = 70, sortKey = "none", rowH = 20, emptyText = "No stock recorded",
-    onClick = function(d) UI.state.char = d.char; A.Data.Changed() end,
+    onClick = function(d) UI.state.char = d.char; UI.ChangedNow() end,
     onTooltip = function(r, t)
       t:AddLine(" ")
       t:AddDoubleLine("Units held", tostring(r.qty), rgb(C.muted))
