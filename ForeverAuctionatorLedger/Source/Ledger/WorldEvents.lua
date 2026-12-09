@@ -25,13 +25,18 @@ function E.FaireWindow(year, month)
     close = mid(year, month, fri + 10) }
 end
 
--- "YYYY-MM-DD HH:MM" in UTC -> that instant.
+-- "YYYY-MM-DD HH:MM" in UTC -> that instant. Pure arithmetic (days from the civil date), so no time zone or
+-- summer time can shift it.
 local function utcInstant(text)
   local y, m, d, h, mi = tostring(text or ""):match("^(%d+)-(%d+)-(%d+) (%d+):(%d+)$")
   if not y then return nil end
-  local toTime = (os and os.time) or time
-  local guess = toTime({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = tonumber(h), min = tonumber(mi), sec = 0 })
-  return guess + (guess - toTime(date("!*t", guess))) -- the fields were read as local time: add the UTC offset back
+  y, m, d = tonumber(y), tonumber(m), tonumber(d)
+  if m <= 2 then y = y - 1 end
+  local era = math.floor(y / 400)
+  local yoe = y - era * 400
+  local doy = math.floor((153 * (m > 2 and m - 3 or m + 9) + 2) / 5) + d - 1
+  local days = era * 146097 + yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy - 719468
+  return days * 86400 + tonumber(h) * 3600 + tonumber(mi) * 60
 end
 
 -- The raid unlock: open on the local day the unlock instant falls on (9 Dec in the Americas, 10 Dec in Europe).
