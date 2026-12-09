@@ -939,6 +939,32 @@ click(visibleButton("Sold"), "Sold chip")
 check(ap.kinds.sold == false and feedCount() < all, "Sold chip did not filter the feed")
 click(visibleButton("Sold"), "Sold chip again")
 check(feedCount() == all, "Sold chip did not restore the feed")
+do -- the chips, the search and the sort work on the events already built; a data change builds them again
+  local Q, F = A.Query, A.Flips
+  local realActivity, realFlip, builds, flips = Q.Activity, F.SaleFlip, 0, 0
+  Q.Activity = function(...) builds = builds + 1; return realActivity(...) end
+  F.SaleFlip = function(...) flips = flips + 1; return realFlip(...) end
+  local function header(key) for _, b in ipairs(ap.feed.headers) do if b.col.key == key then return b end end end
+  for _, pro in ipairs({ false, true }) do
+    A.Mode.Set(pro); tickSeconds(0.3)
+    goTo("Activity", "activity")
+    ap:Refresh()
+    local b0, f0, n0 = builds, flips, feedCount()
+    click(visibleButton("Sold"), "Sold chip (cache)"); click(visibleButton("Sold"), "Sold chip (cache) again")
+    click(header("amount"), "Amount header (cache)")
+    ap.searchBox:SetText("silk"); ap.searchBox:SetText("")
+    check(builds == b0 and flips == f0, "chips, sort and search queried the records again (pro=" .. tostring(pro) .. ": "
+      .. (builds - b0) .. " builds, " .. (flips - f0) .. " flips)")
+    check(feedCount() == n0, "the feed changed after the chips, sort and search were undone (pro=" .. tostring(pro) .. ")")
+    A.Data.Changed(); tickSeconds(0.3)
+    ap:Refresh()
+    check(builds > b0, "a data change did not rebuild the activity events (pro=" .. tostring(pro) .. ")")
+  end
+  Q.Activity, F.SaleFlip = realActivity, realFlip
+  ap.feed:SetSort("t", false)
+  A.Mode.Set(false); tickSeconds(0.3)
+  goTo("Activity", "activity")
+end
 do -- Activity columns: right-click a header hides one (saved; hiding the sorted one sorts by When, newest first),
   -- dragging a header edge sizes one (saved), dragging a menu row's grip moves its column (saved), Reset columns puts
   -- them all back

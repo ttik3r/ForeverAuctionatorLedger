@@ -364,12 +364,26 @@ function UI.CreateActivityPage(parent, ctx)
     self:Refresh()
   end
 
-  function page:Events()
+  -- Every event of the range with its flip (Goblinomics), built once per data, range, character, filter or minute
+  -- change: the search, the chips and the sort then work on this list instead of querying the records again.
+  local base
+  local function sameFilter(a, b)
+    for k, v in pairs(a) do if b[k] ~= v then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+  end
+
+  function page:BaseEvents()
     local db, now = A.DB.Get(), time()
-    local extra = ctx.Extra()
-    extra.search = self.search
-    local events = Q.Activity(db, UI.Range(), UI.state.char, now, extra)
+    local extra, range, char = ctx.Extra(), UI.Range(), UI.state.char
     local pro = A.Mode.Pro() -- flips are a Goblinomics feature
+    local minute, same = now - now % 60, pro and A.Flips.SameChar(db) or false
+    local b = base
+    if b and b.db == db and b.v == A.Data.version and b.range == range and b.char == char and b.minute == minute
+      and b.pro == pro and b.same == same and sameFilter(b.extra, extra) then
+      return b
+    end
+    local events = Q.Activity(db, range, char, now, extra)
     if pro then
       for _, e in ipairs(events) do
         if e.kind == "sold" then
@@ -378,13 +392,40 @@ function UI.CreateActivityPage(parent, ctx)
         end
       end
     end
-    events = Q.FilterKinds(events, self.kinds)
-    if self.flipsOnly and pro then
-      local out = {}
-      for _, e in ipairs(events) do if e.flip then out[#out + 1] = e end end
-      events = out
+    base = { db = db, v = A.Data.version, range = range, char = char, minute = minute, pro = pro, same = same,
+      extra = extra, events = events, low = {} }
+    return base
+  end
+
+  -- The events the chips and the search let through: newest first, or in the order of column `key` (asc) when given.
+  -- A new list. The base list is sorted once per column and direction; filtering keeps that order, so a chip or a
+  -- letter in the search never sorts again.
+  function page:Events(key, asc)
+    local b = self:BaseEvents()
+    local from = b.events
+    if key and not (key == "t" and asc == false) then
+      if b.sortKey ~= key or b.sortAsc ~= asc then
+        local copy = {}
+        for i, e in ipairs(from) do copy[i] = e end
+        b.sorted, b.sortKey, b.sortAsc = Q.Sort(copy, key, asc), key, asc
+      end
+      from = b.sorted
     end
-    return events
+    local want = (self.search or ""):lower()
+    local flipsOnly = self.flipsOnly and b.pro
+    local low, out = b.low, {}
+    for _, e in ipairs(from) do
+      if self.kinds[e.kind] and (not flipsOnly or e.flip) then
+        local keep = true
+        if want ~= "" then
+          local name = low[e]
+          if not name then name = e.itemName:lower(); low[e] = name end
+          keep = name:find(want, 1, true) ~= nil
+        end
+        if keep then out[#out + 1] = e end
+      end
+    end
+    return out
   end
 
   -- Ledger mode drops the Flips chip, the Flip column and the flips-only filter; Goblinomics brings them back.
@@ -407,10 +448,11 @@ function UI.CreateActivityPage(parent, ctx)
   end
 
   function page:Rows()
-    local events = self:Events()
     if self.group == "none" then
-      return Q.Sort(events, feed.sortKey, feed.sortAsc), events
+      local events = self:Events(feed.sortKey, feed.sortAsc)
+      return events, events
     end
+    local events = self:Events()
     return self:GroupRows(events), events
   end
 
