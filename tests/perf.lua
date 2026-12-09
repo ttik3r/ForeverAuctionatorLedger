@@ -433,18 +433,19 @@ return function(A, eq, fresh, NOW)
   end
 
   -- ## Disenchant deals: the walk over Auctionator's keys takes DD.FRAME_MS of profiler time per frame and builds only the
-  -- rows that make the best DD.LIMIT; an Auctionator update re-walks only DD.TTL after the last walk, and then prices only
-  -- the gear it already knows (scaled: 1,500 gear keys, 500 other keys)
+  -- rows that make the best DD.LIMIT; an Auctionator update re-walks only DD.TTL after the last walk (scaled: 1,500 gear
+  -- keys, 500 other keys)
   do
     fresh()
     local DD, H = A.DEDeals, A.History
     local saved = { H.Keys, H.Current, H.PriceByKey, H.AuctionAge, Auctionator, C_Timer, debugprofilestop, C_Item, GetItemInfo,
-      GetItemInfoInstant, time }
-    local ms, queue, perFrame, hooks, t, walks = 0, {}, 0, {}, NOW, 0
+      GetItemInfoInstant, time, GetTime }
+    local ms, queue, perFrame, hooks, t, walks, frameNo = 0, {}, 0, {}, NOW, 0, 0
     Auctionator = { API = { v1 = { RegisterForDBUpdate = function(_, fn) hooks[#hooks + 1] = fn end } } }
     C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
     debugprofilestop = function() return ms end
     time = function() return t end
+    GetTime = function() return frameNo end
     -- every 4th key is not gear; gear key i costs 10 + i, so the keys come best profit first (DE value 608 each)
     local keys, gear, gearKeys, profitable, over100 = {}, {}, {}, 0, 0
     for i = 1, 2000 do
@@ -478,7 +479,12 @@ return function(A, eq, fresh, NOW)
       if r and not lite then built = built + 1 end
       return r, lite
     end
-    local function frame() local q = queue; queue, perFrame = {}, 0; for _, fn in ipairs(q) do fn() end; return #q > 0 end
+    local function frame()
+      local q = queue
+      queue, perFrame, frameNo = {}, 0, frameNo + 1
+      for _, fn in ipairs(q) do fn() end
+      return #q > 0
+    end
     local function drain()
       local frames, most = 0, 0
       while frame() do frames = frames + 1; most = math.max(most, perFrame) end
@@ -510,8 +516,8 @@ return function(A, eq, fresh, NOW)
     rows, st = DD.Compute({})
     eq(walks == 2 and rows == first and not st.pending, true, "deal walk: DD.TTL later it walks again, showing the last rows meanwhile")
     drain()
-    eq(looked, 0, "deal walk: the walk again looks up no key it knows")
-    eq(priced == #gearKeys and built == DD.LIMIT, true, "deal walk: it re-prices only the gear keys (" .. priced .. " priced, " .. built .. " built)")
+    eq(looked == 2000 and priced == #gearKeys and built == DD.LIMIT, true,
+      "deal walk: it looks each key up once and prices only the gear keys (" .. priced .. " priced, " .. built .. " built)")
     eq(table.concat(told, ","), "de,de", "deal walk: subscribers hear of the second walk")
     A.DB.Get().settings.dealMinProfit = 100
     t = NOW + DD.TTL + 1
@@ -523,8 +529,52 @@ return function(A, eq, fresh, NOW)
     A.DB.Get().settings.dealMinProfit = nil
     DD.Candidate, DD.RowOf, A.Sniper.Hits = realCand, realRow, realHits
     H.Keys, H.Current, H.PriceByKey, H.AuctionAge, Auctionator, C_Timer, debugprofilestop, C_Item, GetItemInfo,
-      GetItemInfoInstant, time = (table.unpack or unpack)(saved, 1, 11)
+      GetItemInfoInstant, time, GetTime = (table.unpack or unpack)(saved, 1, 12)
     DD.ResetCache()
+  end
+
+  -- ## Two deal walks at once (an AH switch starts the DE and the vendor walk) share one DD.FRAME_MS per frame
+  do
+    fresh()
+    local DD, VD, H = A.DEDeals, A.VendorDeals, A.History
+    local saved = { H.Keys, H.Current, H.PriceByKey, H.AuctionAge, C_Timer, debugprofilestop, C_Item, GetItemInfo,
+      GetItemInfoInstant, GetTime, A.Sniper.Hits }
+    local ms, queue, perFrame, frameNo = 0, {}, 0, 0
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    debugprofilestop = function() return ms end
+    GetTime = function() return frameNo end
+    local keys, mats = {}, { [10940] = 100, [10998] = 1000, [10978] = 400 }
+    for i = 1, 400 do keys[i] = tostring(100000 + i) end
+    C_Item = nil
+    GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, 4 end
+    GetItemInfo = function(id) return "Gear " .. id, nil, 2, 23, nil, nil, nil, nil, "INVTYPE_CHEST", nil, 2000, 4, 1 end
+    H.Current = function(id) -- a gear price costs 1 ms of profiler time, in either walk
+      if mats[id] then return mats[id] end
+      ms = ms + 1; perFrame = perFrame + 1
+      return 10 + id % 500
+    end
+    H.PriceByKey = function() return nil end
+    H.AuctionAge = function() return 0 end
+    H.Keys = function() local i = 0; return function() i = i + 1; return keys[i] end end
+    A.Sniper.Hits = function() return {} end
+    DD.ResetCache(); VD.ResetCache()
+    local _, dst = DD.Compute({})
+    local _, vst = VD.Compute({})
+    local most, frames = perFrame, 0
+    while #queue > 0 do
+      local q = queue
+      queue, perFrame, frameNo = {}, 0, frameNo + 1
+      for _, fn in ipairs(q) do fn() end
+      frames = frames + 1
+      most = math.max(most, perFrame)
+    end
+    eq(dst.pending and vst.pending, true, "two walks: both pending at first")
+    eq(most, DD.FRAME_MS, "two walks: DD.FRAME_MS per frame between them, not each (" .. most .. " ms at most)")
+    local dr, vr = DD.Compute({}), VD.Compute({})
+    eq(#dr > 0 and #vr > 0 and frames >= 800 / DD.FRAME_MS, true, "two walks: both finish (" .. frames .. " frames)")
+    H.Keys, H.Current, H.PriceByKey, H.AuctionAge, C_Timer, debugprofilestop, C_Item, GetItemInfo, GetItemInfoInstant,
+      GetTime, A.Sniper.Hits = (table.unpack or unpack)(saved, 1, 11)
+    DD.ResetCache(); VD.ResetCache()
   end
 
   -- ## Price recorder: the day's available is one read of Auctionator's db entry per key, no history built;

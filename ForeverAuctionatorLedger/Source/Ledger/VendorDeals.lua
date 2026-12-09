@@ -76,18 +76,20 @@ function VD.IsGear(info)
   return info.classID == VD.ARMOR or info.classID == VD.WEAPON
 end
 
--- The price-independent part of a key (kept per key across Auctionator updates, as DEDeals.Candidate): a candidate
--- { key, kind, itemID, info, itemName, id (one row per id) }, or nil (not an item key, or no vendor buys it); nil,
+-- The price-independent part of a key (as DEDeals.Candidate, ctx's scratch table): a candidate { key, kind, itemID,
+-- info, itemName, id (one row per id; nil for a "gr:" key) }, or nil (not an item key, or no vendor buys it); nil,
 -- "loading", itemID while the client has not loaded the item. ctx: { infoOf }.
 function VD.Candidate(key, ctx)
-  local d = A.Market.ParseKey(key)
-  local itemID = d.itemID
-  if not (itemID and (d.kind == "item" or d.kind == "gear")) then return nil end
+  local itemID, kind, variantKind = A.DEDeals.ItemKey(key)
+  if not itemID then return nil end
   local info, loading = ctx.infoOf(itemID)
   if loading then return nil, "loading", itemID end
   if not info or not (info.vendor > 0) then return nil end
-  return { key = key, kind = d.kind, itemID = itemID, info = info, itemName = info.name or ("Item " .. itemID),
-    id = itemID .. ":" .. (d.variantKind == "gr" and d.variant or "") }
+  local c = ctx.cand or {}
+  ctx.cand = c
+  c.key, c.kind, c.itemID, c.info, c.itemName = key, kind, itemID, info, info.name or ("Item " .. itemID)
+  c.id = variantKind ~= "gr" and itemID or nil
+  return c
 end
 
 -- The row of a candidate at its price, or nil (no AH price, priced neither under the vendor nor within the margin of it,
@@ -149,8 +151,8 @@ end
 -- Memoised as in Ledger/DEDeals.lua (DEDeals.SharedRows, its handlers told "vendor"): the page's call (no db, now, keys,
 -- infoOf or priceOf) walks Auctionator's keys again at once when the AH, the max age, the margin and gear setting, the
 -- minimum deal profit or the limit change, and VD.TTL seconds after the last walk when Auctionator's data
--- (History.Stamp) or the hour change; a walk again prices only the items a vendor buys. Records and the Sniper's hits
--- add only their own items, items that arrive re-evaluate only the keys that were loading.
+-- (History.Stamp) or the hour change. Records and the Sniper's hits add only their own items, items that arrive
+-- re-evaluate only the keys that were loading.
 VD.TTL = 60
 local function countVD(st, r) if r.kind == "under" then st.under = st.under + 1 else st.use = st.use + 1 end end
 local function newVDSt() return { seen = 0, under = 0, use = 0, loading = 0 } end
@@ -173,8 +175,7 @@ function VD.Compute(opts)
   if not shared then return DD.Rows(DD.CandidateKeys(db, now, opts.keys), o) end
   local stamp = A.History.Stamp()
   o.name, o.module, o.ttl, o.now, o.info = "vendor", "vendor", VD.TTL, now, infoVersion
-  o.facts = tostring(db)
-  o.hard = table.concat({ o.facts, ctx.ah, ctx.maxAge, tostring(ctx.gear), ctx.margin, ctx.minProfit, o.limit }, ":")
+  o.hard = table.concat({ tostring(db), ctx.ah, ctx.maxAge, tostring(ctx.gear), ctx.margin, ctx.minProfit, o.limit }, ":")
   o.soft = table.concat({ stamp, math.floor(now / 3600) }, ":")
   o.extras = table.concat({ A.Data.version, db.nextId or 0, A.Sniper.HitsVersion() }, ":")
   o.extraKeys = function() return DD.ExtraKeys(db, now) end
