@@ -106,7 +106,7 @@ function AR.ArchiveLoot(db, cutoff)
       keep[#keep + 1] = r
     end
   end
-  if db.loot and n > 0 then db.loot = keep; version = version + 1 end
+  if db.loot and n > 0 then db.loot = keep; AR.Invalidate() end
   return n
 end
 
