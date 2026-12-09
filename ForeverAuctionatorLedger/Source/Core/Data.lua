@@ -1,6 +1,8 @@
 -- Tiny callback hub: recorders call A.Data.Changed() after touching records,
--- views subscribe to refresh. Changed also bumps D.version, the data version every query cache
--- (Query / Market / ItemStats indexes, see docs/design.md "Caching") is valid for.
+-- views subscribe to refresh. Changed bumps D.version at once, the data version every query cache
+-- (Query / Market / ItemStats indexes, see docs/design.md "Caching") is valid for, so a read right after a
+-- change is fresh. The listeners run once on the next frame however many changes came in that frame (a loot
+-- window of ten items is one refresh); without C_Timer (offline tests) they run at once.
 local A = AHLedger
 local D = {}
 A.Data = D
@@ -9,6 +11,7 @@ local listeners = {}
 
 D.version = 0
 
+-- fn() runs after the records change, at most once per frame. Caches key on D.version instead.
 function D.Subscribe(fn) table.insert(listeners, fn) end
 
 -- Drop every cache without telling the views (a bulk edit that calls Changed itself right after).
@@ -30,10 +33,23 @@ function D.Memo(db, key, build)
   return v
 end
 
-function D.Changed()
-  D.version = D.version + 1
+-- Run the listeners now (the frame's coalesced call).
+local pending = false
+function D.Flush()
+  pending = false
   for _, fn in ipairs(listeners) do
     local ok, err = pcall(fn)
     if not ok then A.Debug("view error: " .. tostring(err)) end
+  end
+end
+
+function D.Changed()
+  D.version = D.version + 1
+  if pending then return end
+  if C_Timer and C_Timer.After then
+    pending = true
+    C_Timer.After(0, D.Flush)
+  else
+    D.Flush()
   end
 end

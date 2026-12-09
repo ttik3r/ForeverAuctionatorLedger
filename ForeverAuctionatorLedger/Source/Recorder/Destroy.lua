@@ -122,10 +122,10 @@ local function onLoot()
   if D.Record(d, time(), p.method, src, qty or D.BATCH[p.method], results, q, il) then A.Data.Changed() end
 end
 
-A.Events.Register("UNIT_SPELLCAST_SENT", onSent)
-A.Events.Register("UNIT_SPELLCAST_SUCCEEDED", onSucceeded)
-A.Events.Register("UNIT_SPELLCAST_INTERRUPTED", onFailed)
-A.Events.Register("UNIT_SPELLCAST_FAILED", onFailed)
+A.Events.RegisterUnit("UNIT_SPELLCAST_SENT", "player", onSent)
+A.Events.RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", onSucceeded)
+A.Events.RegisterUnit("UNIT_SPELLCAST_INTERRUPTED", "player", onFailed)
+A.Events.RegisterUnit("UNIT_SPELLCAST_FAILED", "player", onFailed)
 A.Events.Register("LOOT_OPENED", onLoot)
 
 -- test hook

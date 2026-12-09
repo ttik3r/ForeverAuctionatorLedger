@@ -12,7 +12,10 @@ local J = {}
 A.JImport = J
 
 local BATCH = 250
-local NATIVE_WINDOW = 2 * 3600   -- invoices, failures: mail time vs our own mail time
+-- Invoices, failures: Journalator logs the time the mail was closed, we log its send time (or the sold
+-- notice), so their time is later than ours by up to the mail's lifetime, and earlier by little.
+local NATIVE_BEFORE = 2 * 3600       -- Journalator time up to this much before our record
+local NATIVE_AFTER = 31 * 86400      -- and up to this much after it (AH mail is kept 30 days)
 local NATIVE_POST_WINDOW = 300   -- postings: both addons hook the same call
 local OTHER_WINDOW = 60          -- other activity: same char, kind and amount within a minute
 
@@ -82,12 +85,15 @@ local function nativeIndex(db, includeImported)
   return idx
 end
 
-local function claimNative(idx, kind, name, t, window, pred)
+-- Claims the closest unclaimed native record of this kind and name that pred accepts and whose time is
+-- within window seconds of t, or, when after is given, from window seconds after t to after seconds before it.
+local function claimNative(idx, kind, name, t, window, pred, after)
   local best, bd
   for _, e in ipairs(idx[kind][name] or {}) do
     if not e.used and pred(e.r) then
-      local d = math.abs((e.r.t or 0) - t)
-      if d <= window and (not bd or d < bd) then best, bd = e, d end
+      local delta = t - (e.r.t or 0)
+      local d = math.abs(delta)
+      if delta >= -window and delta <= (after or window) and (not bd or d < bd) then best, bd = e, d end
     end
   end
   if best then best.used = true; return true end
@@ -193,10 +199,10 @@ function J.Map(stores)
     return J.Hash(base .. "#" .. occ[base])
   end
 
-  local function accept(key, nkind, name, t, window, pred)
+  local function accept(key, nkind, name, t, window, pred, after)
     if known[key] or seen[key] then stats.dup = stats.dup + 1; return false end
     seen[key] = true
-    if claimNative(native, nkind, name, t, window, pred) then
+    if claimNative(native, nkind, name, t, window, pred, after) then
       stats.native = stats.native + 1
       return false
     end
@@ -248,8 +254,8 @@ function J.Map(stores)
         local link = type(r.itemLink) == "string" and r.itemLink or nil
         local who = type(r.playerName) == "string" and r.playerName or nil
         if isSale then
-          if accept(key, "sale", name, t, NATIVE_WINDOW, function(n)
-            return n.qty == count and n.gross == value end) then
+          if accept(key, "sale", name, t, NATIVE_BEFORE, function(n)
+            return n.qty == count and n.gross == value end, NATIVE_AFTER) then
             local rec = {
               itemName = name, link = link, qty = count, gross = value,
               cut = num(r.consignment, 0), depositBack = num(r.deposit, 0), buyer = who,
@@ -261,8 +267,8 @@ function J.Map(stores)
             stats.sales = stats.sales + 1
           end
         else
-          if accept(key, "buy", name, t, NATIVE_WINDOW, function(n)
-            return n.qty == count and n.price == value end) then
+          if accept(key, "buy", name, t, NATIVE_BEFORE, function(n)
+            return n.qty == count and n.price == value end, NATIVE_AFTER) then
             out.purchases[#out.purchases + 1] = {
               itemName = name, link = link, qty = count, price = value,
               unit = count > 0 and math.floor(value / count) or value, seller = who,
@@ -282,8 +288,8 @@ function J.Map(stores)
       else
         local count = num(r.count, 1)
         local key = newKey(occ, { kind, t, name, count, s.character, s.realm or "", s.faction or "" })
-        if accept(key, "fail", name, t, NATIVE_WINDOW, function(n)
-          return n.qty == count and n.kind == kind end) then
+        if accept(key, "fail", name, t, NATIVE_BEFORE, function(n)
+          return n.qty == count and n.kind == kind end, NATIVE_AFTER) then
           local rec = {
             itemName = name, link = type(r.itemLink) == "string" and r.itemLink or nil,
             qty = count, kind = kind, char = char, house = house, t = t,
@@ -404,6 +410,12 @@ function J.Apply(plan, done, source)
     for _, rec in ipairs(plan[name] or {}) do queue[#queue + 1] = { name, rec } end
   end
   local i, total = 1, #queue
+  if total > 0 then
+    -- /fal restore safety undoes the import. Running again after a stopped import keeps the first copy,
+    -- which holds the records from before it; a new copy would hold the half-imported state.
+    local previous = A.ImportLog.Last(db)
+    if previous and previous.partial then previous.partial = nil else A.DB.Safety("before import") end
+  end
   local importId = total > 0 and A.ImportLog.Begin(db, source or "journalator", total, time()) or nil
   local nextReport = 0.25
   local function step()
@@ -412,6 +424,8 @@ function J.Apply(plan, done, source)
       for n = i, last do insert(db, queue[n][1], queue[n][2], importId) end
     end)
     if not ok then
+      local entry = importId and A.ImportLog.Last(db)
+      if entry and entry.id == importId then entry.partial = true end
       say("Journalator import stopped: " .. tostring(err) .. " (records added so far are kept; run it again to continue)")
       A.Data.Changed()
       return done(false)
@@ -508,32 +522,24 @@ local function listStores()
   return list
 end
 
--- Entry point for /ahl import journalator and the button.
-function J.Run(done)
-  if J.running then return say("Journalator import is already running.") end
+-- Decodes every store, one per frame: done(stores) or done(nil, why). quiet: no progress lines in chat.
+local function readStores(done, quiet)
   local ok, why = J.Available()
-  if not ok then return say(why) end
+  if not ok then return done(nil, why) end
   local list = listStores()
+  if #list == 0 then return done(nil, "No Journalator history found.") end
   local decode
   for _, s in ipairs(list) do
     if s.encoded then
       decode = decoder()
       if not decode then
-        return say("Journalator's libraries (LibDeflate, LibSerialize) not found. Import needs Journalator loaded.")
+        return done(nil, "Journalator's libraries (LibDeflate, LibSerialize) not found. Import needs Journalator loaded.")
       end
       break
     end
   end
-  if #list == 0 then return say("No Journalator history found.") end
-
-  J.running = true
-  say(string.format("Reading Journalator history (%d archives)...", #list))
-  local stores, failed, i = {}, 0, 0
-  local function finish(stats)
-    J.running = false
-    A.Data.Changed()  -- refreshes the button state
-    if done then done(stats) end
-  end
+  if not quiet then say(string.format("Reading Journalator history (%d archives)...", #list)) end
+  local stores, i = {}, 0
   local function step()
     i = i + 1
     local s = list[i]
@@ -541,23 +547,53 @@ function J.Run(done)
       local okd, data, err = pcall(decode, s.encoded)
       if okd and type(data) == "table" then
         stores[#stores + 1] = { id = s.id, logs = data }
-      else
-        failed = failed + 1
+      elseif not quiet then
         say("Could not read archive " .. s.id .. ": " .. tostring(okd and err or data))
       end
     else
       stores[#stores + 1] = s
     end
     if i < #list then
-      say(string.format("Reading archive %d of %d...", i, #list))
+      if not quiet then say(string.format("Reading archive %d of %d...", i, #list)) end
       defer(step)
     else
-      local okI, err = pcall(J.Import, stores, finish)
-      if not okI then
-        J.running = false
-        say("Journalator import failed: " .. tostring(err))
-      end
+      done(stores)
     end
   end
   defer(step)
+end
+
+-- Entry point for /fal import journalator, the button and setup. done(stats) afterwards; done(nil) when it did not
+-- run or stopped (the reason is in chat).
+function J.Run(done)
+  local function refuse(why)
+    say(why)
+    if done then done(nil) end
+  end
+  if J.running then return refuse("Journalator import is already running.") end
+  J.running = true
+  readStores(function(stores, why)
+    if not stores then J.running = false; return refuse(why) end
+    local function finish(stats)
+      J.running = false
+      A.Data.Changed()  -- refreshes the button state
+      if done then done(stats) end
+    end
+    local okI, err = pcall(J.Import, stores, finish)
+    if not okI then
+      J.running = false
+      refuse("Journalator import failed: " .. tostring(err))
+    end
+  end)
+end
+
+-- Dry run of J.Run for setup's count: the same reading and J.Map, nothing applied. done(stats) or done(nil, why).
+function J.Preview(done)
+  if J.running then return done(nil, "Journalator import is running.") end
+  readStores(function(stores, why)
+    if not stores then return done(nil, why) end
+    local ok, plan = pcall(J.Map, stores)
+    if not ok then return done(nil, tostring(plan)) end
+    done(plan.stats)
+  end, true)
 end

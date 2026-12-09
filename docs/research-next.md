@@ -42,13 +42,13 @@ About 45 gold/AH addons; ~10 Forever ones updated in the last week. TSM has no c
 | Auction Flip, ForeverFlip | 9K, 1K | Budget-ranked buy list; live re-search before buy, Est./day, sell chance |
 | Journalator | 763K | Raw ledger, CSV; Forever status unclear (open issues #128, #131) |
 
-**Our edge:** plugin inside Auctionator (the default AH there); P/L that counts expired and cancelled deposits (nobody folds these into profit); our own OHLC history drives restock and sell-through; probed on 1.60.1; Journalator/TSM imports.
+**Our edge:** plugin inside Auctionator (the default AH there); P/L that counts expired and cancelled deposits (nobody folds these into profit); our own OHLC history drives sniper picks and sell-through; probed on 1.60.1; Journalator/TSM imports.
 
 ### From rival source code
 
 Read from the MIT/MPL repos (ideas only, no code copied): [Forever Ledger](https://github.com/ivellos/forever-ledger), [ForeverFlip](https://github.com/Danissemo/ForeverFlip) (`docs/saved-data.md`), [Goblinomics](https://github.com/xLN1995/goblinomics).
 
-- **Durations are 2 / 8 / 24 h** (Forever Ledger owner test; duration index 1/2/3). Deposit = floor(5% of vendor price per 2 h; 25% at a neutral house) × 1 / 4 / 12. Matches wowfah's 5/20/60 and 25/100/300 tiers. Still confirm in game.
+- **Durations are 2 / 8 / 24 h** (Forever Ledger owner test; duration index 1/2/3). Deposit = floor(vendor price × units × 5% (25% at a neutral house) × 1 / 4 / 12), at least 1c, once per auction. Checked against our recorded postings (AHL-210): rounding per 2 h block before the × 1 / 4 / 12, or per unit, misses some of them.
 - **Neutral (Blackwater) detection** by `C_Map.GetBestMapForUnit` id 1434 Booty Bay, 1446 Gadgetzan, 1452 Everlook, with subzone-name fallback. 15% cut rounded down once on the whole sale.
 - **Learned tables** (ForeverFlip): cut ratio per house learned from invoices (>10% means neutral) and deposit per item × duration learned from real posts, instead of formulas.
 - **Midnight restrictions**: Goblinomics buffers events while `ADDON_RESTRICTION_STATE_CHANGED` says restricted (bosses, M+), stores secret values as a marker, and reconciles money and bags on leave. Forever Ledger hit "string conversion on a secret string value" in tooltips, trainers, links and chat filters. We guard only `UI/Tooltip.lua`; `Recorder/System.lua`, `Recorder/OtherGold.lua` and `Ledger/Other.lua` parse chat text unguarded.
@@ -72,7 +72,7 @@ Read through the Arctic Shift archive API (reddit.com blocks bots). r/woweconomy
 
 Read from the [CurseForge page](https://www.curseforge.com/wow/addons/forever-profiteer) only (no addon or app source; All Rights Reserved, Forever only, 19.5K downloads, up from 14K). Not a plugin: it replaces the AH window, so it does not compete for Auctionator's slot. Its best data (hourly prices for every AH in US/EU/KR/TW, 14-day history, sales per day, per-suffix prices, community drop rates) comes from a closed desktop app that also uploads anonymous loot and gathering data. The addon alone works from the user's own scans and sends nothing.
 
-Covered by us (parity or better): cross-character gold chart and income/spending by source with CSV export and TSM history import; per-AH Blackwater view; undercut and expiring list; cross-alt tooltip counts; destroy value in tooltip; crafting profit; sell-rate and restock.
+Covered by us (parity or better): cross-character gold chart and income/spending by source with CSV export and TSM history import; per-AH Blackwater view; undercut and expiring list; cross-alt tooltip counts; destroy value in tooltip; crafting profit; sell-rate and craft stocks.
 
 Where we lead: its dashboard shows income and spending by source, top items and a ledger, but its page says nothing about cost basis, deposits lost to expiries and cancels, AH cut per item, or linking a purchase to a later sale. Treat as unconfirmed.
 
@@ -85,7 +85,7 @@ Gaps, logged on Kaneo (2026-12-01):
 | My Bags: post / vendor / disenchant verdict with deposits | tooltip verdict not built (#7) | AHL-63 |
 | AH Disenchants list | tooltip estimate only | AHL-64 |
 | Level Up: leveling plan from live prices | none | AHL-65 |
-| Craft stocks, recipe reagents to shopping list | Restock for items only | AHL-66 |
+| Craft stocks, recipe reagents to shopping list | Craft stocks for crafted items only | AHL-66 |
 | Convert first, Craft deals (craft and sell to vendor) | none | AHL-67 |
 | Cooldowns (transmutes, Mooncloth, Salt Shaker) with login reminder | none | AHL-68 |
 | Mail-with-items expiry warning | none | AHL-69 |
@@ -125,10 +125,10 @@ From Auctionator source (changelog 357, `Source/API/v1/`); every call takes `cal
 
 | API | Use |
 |---|---|
-| `GetAuctionAgeByItemID/Link` (days since seen, nil past 21) | price freshness badge; skip stale prices in sniper, restock, break-even |
+| `GetAuctionAgeByItemID/Link` (days since seen, nil past 21) | price freshness badge; skip stale prices in sniper, craft stocks, break-even |
 | `IsAuctionDataExactByItemID/Link` | flag suffix-fallback prices on gear |
 | `GetVendorPriceByItemID/Link` | auction-or-vendor verdict, deposit estimate |
-| `GetShoppingListItems`, `AlterShoppingListItem`, `ConvertFromSearchString` | update stockpile/restock lists in place instead of recreating; `maxPrice` + `quantity` in the search term |
+| `GetShoppingListItems`, `AlterShoppingListItem`, `ConvertFromSearchString` | update stockpile lists in place instead of recreating; `maxPrice` + `quantity` in the search term |
 | `MultiSearchAdvanced` (AH open) | one click from Blackwater candidates or watchlist to an AH search |
 
 Journalator's `API.v1` is stubs on this build. Syndicator (cross-alt counts by bags/bank/mail/auctions, money per character) could replace our inventory snapshots; check Forever support first.
@@ -146,11 +146,11 @@ Journalator's `API.v1` is stubs on this build. Syndicator (cross-alt counts by b
 | Where | Assumption | Fix |
 |---|---|---|
 | `Ledger/Query.lua:231` | durations 12/24/48 h | **fixed 2026-11-30: 2/8/24** (panel "expire within 2h", overdue counts) |
-| `Integration/AuctionatorHistory.lua:52` → candles, sniper, restock, crafting, destroy, inventory value | Auctionator price is home-faction | skip or separately key samples taken at a neutral AH |
+| `Integration/AuctionatorHistory.lua:52` → candles, sniper, crafting, destroy, inventory value | Auctionator price is home-faction | skip or separately key samples taken at a neutral AH |
 | `Recorder/Prices.lua` | one candle per item | `candles[key][ah][day]`, old data = legacy bucket |
 | `Core/Util.lua:98` | one house per character | `U.AH()` latched at AUCTION_HOUSE_SHOW, stamped on postings; sales/failures inherit |
 | `Ledger/Sniper.lua:24`, `UI/SniperPage.lua:389` | 5% cut | cut by `ah` (15% Blackwater) |
-| `Ledger/Market.lua:313` → Restock, Crafting | fallback 5%, blended cut ratio | cut ratio per `ah` |
+| `Ledger/Market.lua:313` → Crafting | fallback 5%, blended cut ratio | cut ratio per `ah` |
 | house filter (`Query.lua:82,135`, `LedgerView.lua`) | realm-faction only | add an AH chip |
 
 Migration: sales get `ah` from cut/gross (≥ 0.14 Blackwater, ≤ 0.06 faction; skip gross < 20c); postings/failures inherit via `postingId`; candles stay as a legacy bucket.
@@ -190,14 +190,14 @@ Postal has no Forever build. Forever options: [Ultimate Postal](https://www.curs
 
 ## Robustness (before more capture)
 
-0. **Saved data safety.** In beta (build 69913, Sep 2026) the client wrote SavedVariables but did not load them, and the next save overwrote them with defaults ([forum 2353992](https://us.forums.blizzard.com/en/wow/t/2353992), [2356559](https://us.forums.blizzard.com/en/wow/t/2356559)); fixed in build 70009, no reports since October. Our whole ledger is one table (`AHLEDGER_DB`) with no backup, export or sanity check, so one blank load loses everything. Protections, in order: a small `AHLEDGER_META` (last save, record counts) to detect a blank load and refuse to save over it; a rotating `AHLEDGER_BAK` of the previous session; `/ahl export` / import strings; a copy before `DB.Reset`, `EraseRecords` and migrations; a size readout in Settings; README note on where the file lives.
+0. **Saved data safety.** In beta (build 69913, Sep 2026) the client wrote SavedVariables but did not load them, and the next save overwrote them with defaults ([forum 2353992](https://us.forums.blizzard.com/en/wow/t/2353992), [2356559](https://us.forums.blizzard.com/en/wow/t/2356559)); fixed in build 70009, no reports since October. Our whole ledger is one table (`AHLEDGER_DB`) with no backup, export or sanity check, so one blank load loses everything. Protections, in order: a small `AHLEDGER_META` (last save, record counts) to detect a blank load and refuse to save over it; a rotating `AHLEDGER_BAK` of the previous session; `/fal export` / import strings; a copy before `DB.Reset`, `EraseRecords` and migrations; a size readout in Settings; README note on where the file lives.
 1. `issecretvalue` guards on every chat and tooltip string we parse (System, OtherGold, Other), and buffer-then-reconcile while `ADDON_RESTRICTION_STATE_CHANGED` reports a restriction.
 2. **Locales.** Forever runs in Americas/Oceania, Europe, Korea and Taiwan; clients in en, es, pt, de, fr, ru, ko, zh-TW ([wowguide.net](https://wowguide.net/en/guides/wow-forever-supported-languages)). Our parsing is built from Blizzard globals (`PatternFromGlobal`, `ERR_AUCTION_SOLD_S`, `GOLD_AMOUNT`, `YOU_LOOT_MONEY`, `ERR_TRADE_COMPLETE`); sales and purchases come from the invoice, not text. Gaps: money numbers with space or no-break-space thousands separators (fr, ru, pt) in `Ledger/Other.lua` `ParseMoney` (capture is `[%d,%.]+`); English fallbacks when a global is nil; the "(n)" suffix in `Core/Util.lua:16` unverified off English. Add a fake-globals test for deDE, frFR, ruRU, koKR.
 3. Log `ADDON_ACTION_FORBIDDEN` for our addon to the debug log.
 
 ## Data fixes (do first: history can't be backfilled)
 
-0. **Candles mix Blackwater and home-faction prices.** `Recorder/Prices.lua` keys `candles[itemKey][day]` with no house; Auctionator stores neutral and faction prices separately (realm + faction key), so a scan at a Blackwater auctioneer (~45% higher) folds into the home candle and skews highs, averages, sniper and restock. Key candles by AH (or skip samples taken at a neutral AH until keyed).
+0. **Candles mix Blackwater and home-faction prices.** `Recorder/Prices.lua` keys `candles[itemKey][day]` with no house; Auctionator stores neutral and faction prices separately (realm + faction key), so a scan at a Blackwater auctioneer (~45% higher) folds into the home candle and skews highs, averages, sniper. Key candles by AH (or skip samples taken at a neutral AH until keyed).
 1. **Blackwater vs faction AH.** `U.House()` is realm-faction, so Blackwater postings and sales file under the faction house and mix 15% and 5% cuts. Record `ah = "faction" | "blackwater"` at post time (map id 1434/1446/1452), and on sales from the cut ratio. Unlocks per-AH P/L and the Blackwater premium view.
 2. **Market price at post / buy time** (`mkt` on postings and purchases; `Recorder/Posting.lua`, `Recorder/Purchase.lua`). Unlocks vs-market, elasticity, undercut regret.
 3. **Purchase item link from the buyer mail** (`GetInboxItemLink(i, 1)`) in `Recorder/Mail.lua`; more reliable than the name match added for AHL-43.
@@ -251,7 +251,7 @@ Mostly fan sites quoting beta; confirm in game.
 
 ## Sale rate and sell chance
 
-Ours today: sale rate = sold ÷ (sold + expired + cancelled) (`ItemStats.lua:62`, `Restock.lua:9`); per day = sold ÷ days since first sale (`Query.lua:258`); post hint = median of last 15 sales (`ItemStats.lua:179`). Problems: cancels count as failures (often just a reprice), per day ignores time actually listed, tiers mix prices, no confidence.
+Ours today: sale rate = sold ÷ (sold + expired + cancelled) (`ItemStats.lua:62`); per day = sold ÷ days since first sale (`Query.lua:258`); post hint = median of last 15 sales (`ItemStats.lua:179`). Problems: cancels count as failures (often just a reprice), per day ignores time actually listed, tiers mix prices, no confidence.
 
 Rivals: ForeverFlip diffs full scans 5 min–3 h apart (lot vanished whole only counts if its time band rules out expiry; 3-day half-life) and computes a negative-binomial "Sure" sell chance; Forever Ledger diffs scans ≤12 h apart and treats a same-qty cheaper lot as a repost. Both are fooled by cancels/reposts, our own buys and sweeps.
 
@@ -294,10 +294,8 @@ Benchmark: `lua5.1 scripts/bench.lua` builds a synthetic heavy year (40k posting
 | Q.Items all | ~30 s | 82 ms |
 | Stats.Compute all | ~31 s | 1.09 s |
 | StatsMore.Overview 7d | ~23 s | 0.18 s |
-| Sniper.RestockCandidates | ~90 s | 17 ms |
-| Restock.Candidates (Q.Items 30d + FairPrice) | ~17 s | 42 ms |
 
-Limits enforced by the bench: RefreshAHPanel < 100 ms, Q.Items all < 1 s, RestockCandidates < 2 s. `tests/perf.lua` guards the asymptotics on every test run.
+Limits enforced by the bench: RefreshAHPanel < 100 ms, Q.Items all < 1 s. `tests/perf.lua` guards the asymptotics on every test run.
 
 SavedVariables: 69 MB serialized (candles 45 MB, postings 11 MB, sales 7 MB). One-sample candles store `{c, n, a}` instead of six fields: on this synthetic year (one sample on 1 day in 6) candles shrink from 49.1 MB to 45.4 MB (8%); real savings follow the share of one-sample days. Loading 100k statements takes ~2.6 s; the file size is still dominated by candles, so `settings.candleDays` is the lever for more.
 

@@ -1,14 +1,20 @@
--- The Plan page of Goblinomics (AHL-105): "I have this much gold, what do I do with it?" Mounted by the Goldmaking page as
--- its `plan` tool. Reads Ledger/Plan.lua (A.Plan.Refresh): buys, restocks, crafts and gear to disenchant ranked by return
--- on the gold and filled within the amount you type in Invest (settings.planInvest, copper; empty = your gold less the
--- reserve) for the horizon Quick (2 days) or Week (7 days) (settings.planHorizon). Nothing is bought, crafted or posted
--- from here: a row click only selects it, the detail panel's button opens the tool (opts.go).
---   * Top row: Invest box, the Quick | Week switch, and a hint with the gold on hand.
---   * Summary bar: what goes in, what comes back within the horizon, the expected gain and the number of actions.
+-- The Plan page of Goblinomics (AHL-105, AHL-194): "I have this much gold, what do I do with it?" Mounted by the
+-- Goldmaking page as its `plan` tool. Reads Ledger/Plan.lua (A.Plan.Refresh): buys, crafts, gear to disenchant and
+-- vendor deals ranked by expected return on the gold and filled within the amount you type in Invest
+-- (settings.planInvest, copper; empty = your gold less the reserve) for the horizon Quick (2 days) or Week (7 days)
+-- (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
+-- panel's button opens the tool (opts.go).
+--   * Top row: Invest box, the Quick | Week switch, a hint with the gold on hand and the Reserve link (Settings).
+--   * Summary bar: what goes in (of the amount, when some of it has no use), what comes back within the horizon, the
+--     expected gain and the number of actions; on the right what the numbers rest on (guessed chances, actions left
+--     out under Plan.MIN_RETURN).
+--   * No-scan banner: the gold the plan leaves unused and the way to Sniper.
 --   * Table: funded rows numbered 1..N, then an "Over budget" divider and the rest dimmed. No sorting: the order is
---     the plan's own.
+--     the plan's own. Return is the expected return (Plan's ret); Sells and Confidence hide when every chance is the
+--     prior estimate (Plan's guess): they would say the same on every row.
 --   * Detail panel (fixed width, on the right): why the selected row is there and what it costs and brings.
--- The layout is the same at every width: only the Item column gives way.
+-- At a narrow width the detail panel shrinks towards DETAIL_MIN and the table drops Confidence, Return and Sells
+-- (in that order) before the Item column gives way.
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
@@ -16,7 +22,7 @@ local C = S.C
 local P = A.Plan
 local U = A.Util
 
-local DETAIL_W = 270
+local DETAIL_MAX, DETAIL_MIN = 270, 200 -- the detail panel: 30% of the page between these, so the table keeps the rest
 local PAD = 8
 local KINDS = P.KINDS
 local CONF = { high = "green", medium = "orange", low = "red" }
@@ -24,21 +30,12 @@ local CONF = { high = "green", medium = "orange", low = "red" }
 local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function fh(key) return math.ceil(select(2, S.Fonts[key]:GetFont()) or 12) end
 
-local function plainMoney(c) -- "12g 5s": text ParseMoney reads back
-  local g, s, cc = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
-  local parts = {}
-  if g > 0 then parts[#parts + 1] = g .. "g" end
-  if s > 0 then parts[#parts + 1] = s .. "s" end
-  if cc > 0 then parts[#parts + 1] = cc .. "c" end
-  return #parts > 0 and table.concat(parts, " ") or "0g"
-end
-
 local function pct(v) return string.format("%d%%", math.floor((v or 0) * 100 + 0.5)) end
 local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
--- parent: the Goldmaking page frame; the caller anchors view.frame. opts: { restock() -> Restock candidates, crafts() ->
--- Crafting rows, buys(hours) -> Sniper buy list rows, de() -> Disenchant deal rows, scanned() -> true when the Sniper has
--- a scan, go(action) opens the action's tool, openSniper() }.
+-- parent: the Goldmaking page frame; the caller anchors view.frame. opts: { crafts() ->
+-- Crafting rows, buys(hours) -> Sniper buy list rows, de() -> Disenchant deal rows, vendor() -> Vendor deal rows,
+-- scanned() -> true when the Sniper has a scan, go(action) opens the action's tool, openSniper() }.
 function UI.CreatePlanView(parent, ctx, opts)
   local view = { sel = nil }
   local f = CreateFrame("Frame", nil, parent)
@@ -56,6 +53,8 @@ function UI.CreatePlanView(parent, ctx, opts)
   local hint = S.Text(f, S.FONT_SMALL, "RIGHT", C.muted)
   hint:SetWordWrap(false)
   view.box, view.quick, view.week, view.hint = box, quick, week, hint
+  local reserveLink = UI.SettingsLink(f, "Reserve", "goblinomics", "plan")
+  view.reserveLink = reserveLink
 
   -- ## Summary bar
   local bar = S.Panel(f, { role = "side" })
@@ -64,6 +63,10 @@ function UI.CreatePlanView(parent, ctx, opts)
   local sumNote = S.Text(bar, S.FONT_SMALL, "RIGHT", C.dim)
   sumNote:SetWordWrap(false)
   view.bar, view.summary, view.note = bar, sumText, sumNote
+  local modulesLink = UI.SettingsLink(bar, "Settings > Modules", "modules")
+  modulesLink:SetPoint("RIGHT", bar, "RIGHT", -(PAD + 4), 0)
+  modulesLink:Hide()
+  view.modulesLink = modulesLink
 
   -- ## Table
   local banner = S.Panel(f, { role = "side" })
@@ -74,6 +77,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   banner:Hide()
 
   local function money(c) return U.CoinsShort(c) end
+  local unit = U.CoinsUnit -- the list's narrow cells; the detail below has the exact amounts
   local function dim(a, text, name) return S.Color(text, (a.blocked or a.divider) and "dim" or name or "text") end
   local cols = {
     { key = "step", title = "#", width = 30, align = "RIGHT", nosort = true,
@@ -90,18 +94,18 @@ function UI.CreatePlanView(parent, ctx, opts)
     { key = "gold", title = "Cost", width = 84, align = "RIGHT", nosort = true,
       text = function(a)
         if a.divider then return "" end
-        return a.gold > 0 and dim(a, money(a.gold), "text") or S.Color("on hand", a.blocked and "dim" or "muted")
+        return a.gold > 0 and dim(a, unit(a.gold), "text") or S.Color("on hand", a.blocked and "dim" or "muted")
       end },
     { key = "profit", title = "Profit", width = 84, align = "RIGHT", nosort = true,
-      text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. money(math.floor(a.profit + 0.5)), "dim") or S.Signed(math.floor(a.profit + 0.5))) end },
-    { key = "ret", title = "Return", width = 56, align = "RIGHT", nosort = true,
-      text = function(a) return a.divider and "" or dim(a, a.cost > 0 and pct(a.profit / a.cost) or "-") end },
-    { key = "chance", title = "Sells", width = 50, align = "RIGHT", nosort = true,
+      text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. unit(math.floor(a.profit + 0.5)), "dim") or S.Signed(math.floor(a.profit + 0.5), unit)) end },
+    { key = "ret", drop = 2, title = "Return", width = 56, align = "RIGHT", nosort = true,
+      text = function(a) return a.divider and "" or dim(a, a.ret and pct(a.ret) or "-") end },
+    { key = "chance", drop = 3, title = "Sells", width = 50, align = "RIGHT", nosort = true, shown = function() return not view.guess end,
       text = function(a) return a.divider and "" or dim(a, pct(a.chance)) end },
-    { key = "confidence", title = "Confidence", width = 78, nosort = true,
+    { key = "confidence", drop = 1, title = "Confidence", width = 78, nosort = true, shown = function() return not view.guess end,
       text = function(a) return a.divider and "" or S.Color(a.confidence, a.blocked and "dim" or CONF[a.confidence]) end },
   }
-  local list = UI.CreateList(f, cols, { rowH = S.Compact("rowH"), minFlex = 40,
+  local list = UI.CreateList(f, cols, { id = "sniper.plan", rowH = S.Compact("rowH"), minFlex = 150,
     isSelected = function(a) return view.sel ~= nil and a.key == view.sel end,
     onClick = function(a)
       if a.divider then return end
@@ -160,13 +164,15 @@ function UI.CreatePlanView(parent, ctx, opts)
     add("Chance", nil, true)
     add("Sells within " .. P.HORIZONS[view.horizon or "quick"].label, pct(a.chance))
     add("Confidence", S.Color(a.confidence, CONF[a.confidence]))
-    add("Expected", S.Signed(math.floor(a.net + 0.5)))
+    add("Expected", S.Signed(math.floor(a.net + 0.5)) .. (a.ret and S.Color(" " .. pct(a.ret), "muted") or ""))
+    if a.deposit > 0 then add("Deposit if unsold", S.Color("-" .. money(a.deposit), "red")) end
     add("", nil)
     add("If it sells", nil, true)
     for _, p in ipairs(a.parts or {}) do add(p[1], money(p[2])) end
     if a.sale then
-      add("Sells for", money(a.sale))
+      add("Price", money(a.sale))
       add("AH cut", S.Color("-" .. money(a.cut), "red"))
+      add("Sells for", money(a.sale - a.cut))
     end
     add("Profit", S.Signed(math.floor(a.profit + 0.5)) .. (a.cost > 0 and S.Color(" " .. pct(a.profit / a.cost), "muted") or ""))
     dLeft:SetText(table.concat(L, "\n"))
@@ -174,7 +180,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     goBtn:SetLabel("Open in " .. k.tool)
   end
 
-  -- ## Layout (the same at every width; only the Item column gives way)
+  -- ## Layout (the detail panel takes 30% of the width, 200 to 270 px)
   local function layout()
     local gap, bh = S.Compact("gap"), S.theme.btnH
     local nf, sf = fh("normal"), fh("small")
@@ -189,7 +195,9 @@ function UI.CreatePlanView(parent, ctx, opts)
     week:SetPoint("LEFT", quick, "RIGHT", 4, 0)
     hint:ClearAllPoints()
     hint:SetPoint("LEFT", week, "RIGHT", 12, 0)
-    hint:SetPoint("RIGHT", f, "TOPRIGHT", -2, -math.floor(topH / 2))
+    reserveLink:ClearAllPoints()
+    reserveLink:SetPoint("RIGHT", f, "TOPRIGHT", -2, -math.floor(topH / 2))
+    hint:SetPoint("RIGHT", reserveLink, "LEFT", -8, 0)
     local barH = math.max(bh + 8, nf + 14)
     bar:ClearAllPoints()
     bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -(topH + gap))
@@ -204,6 +212,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     det:ClearAllPoints()
     det:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -top)
     det:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    local DETAIL_W = math.floor(math.max(DETAIL_MIN, math.min(DETAIL_MAX, (f:GetWidth() or 0) * 0.3)))
     det:SetWidth(DETAIL_W)
     dEmpty:ClearAllPoints()
     dEmpty:SetPoint("LEFT", det, "LEFT", PAD + 6, 0)
@@ -288,39 +297,47 @@ function UI.CreatePlanView(parent, ctx, opts)
     local horizon = P.Horizon(s)
     self.horizon = horizon
     local res = P.Refresh(db, now, { char = U.Char(), range = UI.Range(), settings = s, gold = gold,
-      restock = opts.restock, crafts = opts.crafts, buys = opts.buys, de = opts.de,
+      crafts = opts.crafts, buys = opts.buys, de = opts.de, vendor = opts.vendor,
       key = table.concat({ tostring(UI.state.char), tostring(UI.state.ah) }, "|") })
     self.result = res
+    local guess = res.guess or false
+    if guess ~= (self.guess or false) then self.guess = guess; list:Reflow() end
     local rows = build(res)
     self.rows = rows
-    local any = M.On("sniper") or M.On("restock") or M.On("crafts") or M.On("disenchant")
+    local any = M.On("sniper") or M.On("crafts") or M.On("disenchant") or M.On("vendor")
     local noScan = M.On("sniper") and opts.scanned and not opts.scanned()
+    local idle = res.amount and res.left.gold and res.left.gold > 0 and res.left.gold or nil
+    bannerText:SetText(idle and (money(idle) .. " unused. Scan the AH in Sniper to find buys") or "Scan the AH in Sniper to find buys")
     banner:SetShown(any and noScan or false)
     layout()
     -- top row
     quick:SetSelected(horizon == "quick")
     week:SetSelected(horizon == "week")
     local invest = P.Invest(s)
-    box.shown = invest and plainMoney(invest) or ""
+    box.shown = invest and U.PlainMoney(invest) or ""
     if not box.edit:HasFocus() then box:SetText(box.shown) end
     local default = P.Budget(gold, P.Reserve(s))
-    box.edit.placeholder:SetText(default and plainMoney(default) or "0g")
+    box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
     hint:SetText(gold and ("Starts at your gold minus your reserve (" .. money(gold) .. " on hand)")
       or "Gold on hand unknown")
+    if gold and hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText(money(gold) .. " on hand") end
     -- summary and table
     local amount, T = res.amount, res.totals
     local msg, listMsg
     if not any then
-      msg = "Plan uses Sniper, Restock, Crafts and Disenchant. Turn one on in Settings > Modules."
+      msg = "Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start."
       listMsg = msg
     elseif amount and amount <= 0 then
       msg, listMsg = "Type how much gold to invest.", "Type how much gold to invest."
     elseif #res.steps == 0 and #res.rest > 0 then
       msg = string.format("Nothing fits %s. The cheapest action costs %s.", money(amount or 0), money(res.cheapest or 0))
     elseif #res.steps == 0 then
-      msg = "Nothing to invest in right now. Scan in Sniper, or check Restock and Crafts."
+      msg = res.dropped > 0
+        and string.format("Nothing returns %s or more right now. Scan in Sniper, or check Crafts.", pct(P.MIN_RETURN))
+        or "Nothing to invest in right now. Scan in Sniper, or check Crafts."
       listMsg = msg
     end
+    modulesLink:SetShown(not any)
     if msg then
       sumText:SetText(S.Color(msg, "muted"))
       sumNote:SetText("")
@@ -328,10 +345,12 @@ function UI.CreatePlanView(parent, ctx, opts)
     else
       local back = T.gold + T.net
       local label = P.HORIZONS[horizon].label
-      sumText:SetText(string.format("%s in, %s back within %s · %s%s · %s", money(T.gold), money(math.floor(back + 0.5)), label,
-        S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
+      sumText:SetText(string.format("%s%s in, %s back within %s · %s%s · %s", money(T.gold), idle and (" of " .. money(amount)) or "",
+        money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
         plural(#res.steps, "action", "actions")))
-      sumNote:SetText("Expected: each profit weighted by its chance to sell")
+      sumNote:SetText(guess and "Sell chances are guesses: no sales of yours yet"
+        or res.dropped > 0 and string.format("%d under %s left out · Expected: profit x chance to sell", res.dropped, pct(P.MIN_RETURN))
+        or "Expected: each profit weighted by its chance to sell")
     end
     list:SetEmptyText(listMsg or "")
     list:SetRows(rows)
@@ -343,7 +362,8 @@ function UI.CreatePlanView(parent, ctx, opts)
     self:ShowDetail(sel)
   end
 
-  f:SetScript("OnSizeChanged", function() if f:IsShown() then layout() end end)
-  S.OnRelayout(function() if f:IsShown() then view:Refresh() end end)
+  -- a closed window does no work: the page refreshes (and lays out) the plan when it opens
+  f:SetScript("OnSizeChanged", function() if f:IsVisible() then layout() end end)
+  S.OnRelayout(function() if f:IsVisible() then view:Refresh() end end)
   return view
 end

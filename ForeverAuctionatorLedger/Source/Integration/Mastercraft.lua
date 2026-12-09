@@ -2,7 +2,7 @@
 -- closed source and documents no API, so its folder name, saved-variables global and table layout are
 -- all UNVERIFIED guesses. Every reader is tolerant: several folder and global names, every house
 -- sub-table, several value shapes, each access under pcall with type checks, and nil when nothing
--- matches (silent degrade). `/ahl craft probe` prints the detected folder, global and key shapes so the
+-- matches (silent degrade). `/fal craft probe` prints the detected folder, global and key shapes so the
 -- real layout can be confirmed in one command. Nothing is copied from Mastercraft.
 local A = AHLedger
 local MC = {}
@@ -48,13 +48,14 @@ end
 
 -- Name and table of the saved-variables global: the likely names first, then any global table whose
 -- name starts with "Mastercraft" (sorted, so the pick is stable). nil when none.
-function MC.Global()
-  local tried = {}
-  for _, n in ipairs(MC.GLOBALS) do
-    tried[n] = true
-    local ok, v = pcall(function() return _G[n] end)
-    if ok and isPlain(v) then return n, v end
-  end
+-- The scan over _G costs milliseconds, so its outcome is kept: the name it found (the table itself is
+-- read fresh), or "none". Only an ADDON_LOADED (the saved variables of a late addon arrive then) or
+-- MC.Recheck() runs it again, so a missing Mastercraft costs a few table reads per lookup, not a scan.
+local scanned, scanName = false, nil
+
+function MC.Recheck() scanned, scanName = false, nil end
+
+local function scanGlobals(tried)
   local names = {}
   pcall(function()
     for k, v in pairs(_G) do
@@ -62,13 +63,26 @@ function MC.Global()
     end
   end)
   table.sort(names)
-  if names[1] then
-    local ok, v = pcall(function() return _G[names[1]] end)
-    if ok and isPlain(v) then return names[1], v end
+  return names[1]
+end
+
+function MC.Global()
+  local tried = {}
+  for _, n in ipairs(MC.GLOBALS) do
+    tried[n] = true
+    local ok, v = pcall(function() return _G[n] end)
+    if ok and isPlain(v) then return n, v end
+  end
+  if not scanned then scanned, scanName = true, scanGlobals(tried) end
+  if scanName then
+    local ok, v = pcall(function() return _G[scanName] end)
+    if ok and isPlain(v) then return scanName, v end
   end
 end
 
--- Whether the addon is present, whatever the switch says (Settings status, /ahl craft probe).
+A.Events.Register("ADDON_LOADED", function() MC.Recheck() end)
+
+-- Whether the addon is present, whatever the switch says (Settings status, /fal craft probe).
 function MC.Installed()
   if MC.Folder() then return true end
   return MC.Global() ~= nil
@@ -313,7 +327,7 @@ local function firstEntry(t) -- first key in sorted order and its value, for sha
   if keys[1] ~= nil then return keys[1], t[keys[1]] end
 end
 
--- Lines for /ahl craft probe: detected folder, global name, and the shape of each top-level key (type,
+-- Lines for /fal craft probe: detected folder, global name, and the shape of each top-level key (type,
 -- size, first key, first value). Never prints whole tables.
 function MC.Probe()
   local lines = {}

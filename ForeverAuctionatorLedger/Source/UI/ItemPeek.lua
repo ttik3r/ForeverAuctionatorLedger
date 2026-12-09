@@ -1,28 +1,61 @@
 -- Item peek (AHL-150): the Market detail of one item in a drawer beside the window, so a click on an item row
 -- (Bags, Activity, Stats, Goldmaking) shows its price and chart while the page stays. It docks outside the
 -- window's right edge, else its left edge, else over the window's right side when the screen has room on
--- neither. Open in Market (and Shift-click on a row, UI.ShowItem) opens the Market page instead; Close, Escape,
--- hiding the window and opening Market close it. See docs/design.md, "Item peek".
+-- neither. It wears the window's frame (AHL-199). Open in Market (and Shift-click on a row, UI.ShowItem) opens the
+-- Market page instead; Close, Escape, hiding the window and opening Market close it. See docs/design.md, "Item peek".
 local A = AHLedger
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
 local M = A.Market
 
-local WIDTH = 420 -- the Market detail's own minimum is 400
+local WIDTH = 420 -- the content box; the Market detail's own minimum is 400
 local GAP = 4     -- between the window and the docked drawer
 local PAD = 8
 
 function UI.CreateItemPeek(win)
   local peek = {}
-  local f = S.Panel(win, { role = "side" })
-  -- above the page it may cover (and the resize grip); set before the children so they stack on it
-  f:SetFrameLevel(win:GetFrameLevel() + 100)
-  f:SetWidth(WIDTH)
+  -- the window's own frame template, so the drawer wears the window's border (Skin.DecorateDrawer)
+  local f
+  for _, template in ipairs({ "ButtonFrameTemplate", "BasicFrameTemplateWithInset" }) do
+    local ok, frame = pcall(CreateFrame, "Frame", nil, win, template)
+    if ok and frame then f = frame; break end
+  end
+  if not f then error("no usable frame template") end
+  pcall(ButtonFrameTemplate_HidePortrait, f)
+  pcall(ButtonFrameTemplate_HideButtonBar, f)
+  if f.Inset then f.Inset:Hide() end
+  -- above the page it may cover (and the resize grip), its border with it; set before the body so it stacks on both
+  local lvl = win:GetFrameLevel() + 100
+  f:SetFrameLevel(lvl)
+  if f.NineSlice then f.NineSlice:SetFrameLevel(lvl) end
   f:EnableMouse(true) -- a click on the drawer never reaches the page under it
   S.SkinRoot(f)
   f:Hide()
   peek.frame = f
+
+  -- The content box, inset like the window's view, with its own page backdrop under the theme's panel fill: docked
+  -- outside the window nothing is under it, and a theme's panel may be see-through (Classic).
+  local body = S.Panel(f, { role = "side" })
+  S.Backdrop(body)
+  peek.body = body
+
+  -- The hint and the actions ride in the frame's title strip, as the window's gold, gear and close do in its own.
+  local bar = CreateFrame("Frame", nil, f)
+
+  -- the frame per the theme, and the drawer as wide as the content box plus the window's side insets
+  local function dress()
+    S.DecorateDrawer(f)
+    local pad, top = S.Metric("winPad"), S.Metric("winTop") or 28
+    f:SetWidth(WIDTH + 2 * pad)
+    body:ClearAllPoints()
+    body:SetPoint("TOPLEFT", f, "TOPLEFT", pad, -top)
+    body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -pad, S.Metric("winBottom"))
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", f, "TOPLEFT", pad + 4, -2)
+    bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -pad, -2)
+    bar:SetHeight(top - 4)
+  end
 
   -- What MarketDetail reads from the Market page: the item, the filters and our records, Refresh and TogglePin.
   local mv = {}
@@ -34,12 +67,8 @@ function UI.CreateItemPeek(win)
   end
   peek.mv = mv
 
-  local bar = CreateFrame("Frame", nil, f)
-  bar:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -PAD)
-  bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -PAD)
-  bar:SetHeight(22)
   local close = S.FitWidth(S.Button(bar, "Close", 56, 22, function() peek:Close() end), 56)
-  close:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
+  close:SetPoint("RIGHT", bar, "RIGHT", 0, 0)
   local open = S.FitWidth(S.Button(bar, "Open in Market", 110, 22, function()
     if mv.sel then UI.OpenItem(mv.sel) end
   end), 110)
@@ -51,17 +80,18 @@ function UI.CreateItemPeek(win)
   hint:SetText("Shift-click a row: Market")
   peek.openButton, peek.closeButton = open, close
 
-  local det = UI.CreateMarketDetail(f, mv)
-  det.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
-  det.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, PAD)
+  local det = UI.CreateMarketDetail(body, mv)
+  det.frame:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -PAD)
+  det.frame:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -PAD, PAD)
   peek.detail = det
 
   -- "right" | "left" | "inside": where the last Place put the drawer.
   function peek:Place()
+    dress()
     local scale = win:GetEffectiveScale()
     local l, r = win:GetLeft(), win:GetRight()
     local screenW = UIParent:GetRight() * UIParent:GetEffectiveScale()
-    local need = (WIDTH + GAP) * scale
+    local need = (f:GetWidth() + GAP) * scale
     local side = "inside"
     if r and r * scale + need <= screenW then side = "right"
     elseif l and l * scale - need >= 0 then side = "left" end

@@ -1,4 +1,4 @@
--- Tests for Source/Ledger/PriceCurve.lua (AHL-79). Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
+-- Tests for Source/Ledger/PriceCurve.lua. Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local PC, SC, DAY, HOUR = A.PriceCurve, A.SellChance, 86400, 3600
   local function near(got, want, label) eq(got ~= nil and math.abs(got - want) < 1e-6, true, label .. " (got " .. tostring(got) .. ")") end
@@ -28,10 +28,8 @@ return function(A, eq, fresh, NOW)
   eq(PC.Band(1.1), 3, "1.1 is still 100-110%"); eq(PC.Band(1.11), 4, "band over")
   eq(PC.Band(0), nil, "zero ratio"); eq(PC.Band(nil), nil, "no ratio"); eq(PC.Band(0 / 0), nil, "nan ratio")
 
-  -- ## Per-band chance: shrinkage item -> subclass -> class -> all items -> SellChance prior
+  -- ## Per-band chance: SellChance's model over the band's postings; no posting in the band = the prior estimate
   reset()
-  local classes = { [10] = { 7, 1 }, [11] = { 7, 1 }, [12] = { 8 } }
-  local function classOf(id) local c = classes[id]; if c then return c[1], c[2] end end
   local t0 = NOW - DAY
   for i = 1, 4 do -- item 10 at market: four 24 h posts each sold after 6 h -> 4 sold over 1 unit-day
     local p = post(10, t0 + i * 60, 1, 1000, 1000); sale(p, p.t + 6 * HOUR, 1)
@@ -39,56 +37,43 @@ return function(A, eq, fresh, NOW)
   for i = 1, 2 do -- item 10 at 80%: two expiries, 2 unit-days, nothing sold
     local p = post(10, t0 + 300 + i, 1, 800, 1000); fail(p, p.t + DAY, "expired")
   end
-  local p12 = post(12, t0 + 400, 1, 1050, 1000); fail(p12, p12.t + DAY, "expired") -- class 8 at market, expired
+  local p12 = post(12, t0 + 400, 1, 1050, 1000); fail(p12, p12.t + DAY, "expired") -- item 12 at market, expired
   local pc = post(12, t0 + 500, 2, 1000, 1000); fail(pc, pc.t + 12 * HOUR, "cancelled") -- a cancel is exposure
-  post(10, t0 + 600, 5, 1000, 1000)          -- still open: not closed, left out
+  post(10, t0 + 600, 5, 1000, 1000)          -- still open: exposure so far (as SellChance), not a closed unit
   post(10, t0 + 700, 5, 1000, nil, { state = "expired" }) -- no market at post time: left out
   A.Data.Changed()
-  local lambda0 = 0.25
-  local B = PC.Build(db, NOW, classOf, lambda0)
+  local B = PC.Build(db, NOW)
   eq(B.units[10], 6, "closed units with a market only")
-  eq(B.items[10][3].sold, 4, "item band sold"); near(B.items[10][3].unitDays, 1, "item band exposure")
+  eq(B.items[10][3].sold, 4, "item band sold")
+  near(B.items[10][3].unitDays, 1 + 5 * (DAY - 600) / DAY, "item band exposure, the open posting so far")
   near(B.items[10][1].unitDays, 2, "expired posts expose their full duration")
   near(B.items[12][3].unitDays, 1 + 2 * 0.5, "cancelled after 12 h exposes 2 units half a day")
-  local k = SC.PRIOR_DAYS
-  local pAll = (4 + k * lambda0) / (1 + 2 + k)
-  local pClass7 = (4 + k * pAll) / (1 + k)
-  local pSub = (4 + k * pClass7) / (1 + k)
-  local r11 = PC.BandChance(B, 11, 3, 24, classOf(11))
-  near(r11.prior, pSub, "no own posts: prior shrunk all -> class -> subclass")
-  eq(r11.source, "subclass", "closest level with data"); eq(r11.confidence, "inferred", "no own posts is inferred")
-  near(r11.chance, SC.FromCounts(0, 0, pSub, 24).chance, "chance from SellChance's model at the borrowed prior")
-  local r12 = PC.BandChance(B, 12, 3, 24, classOf(12))
-  local pClass8 = (0 + k * pAll) / (2 + k)
-  near(r12.prior, pClass8, "class without subclass shrinks to the class")
-  near(r12.chance, SC.FromCounts(0, 2, pClass8, 24).chance, "own unsold exposure lowers the chance")
-  eq(r12.source, "item", "own posts in the band")
-  local r13 = PC.BandChance(B, 13, 3, 24, nil)
-  near(r13.prior, pAll, "unknown class falls back to all items"); eq(r13.source, "all", "all-items source")
-  eq(r11.chance > r13.chance, true, "a selling class lifts an unposted item over the all-item fallback")
-  local r10 = PC.BandChance(B, 10, 3, 24, classOf(10))
-  eq(r10.chance > PC.BandChance(B, 10, 1, 24, classOf(10)).chance, true, "selling band beats the expiring band")
-  eq(r10.chance > PC.BandChance(B, 10, 3, 2, classOf(10)).chance, true, "a longer duration sells more")
+  local r12 = PC.BandChance(B, 12, 3, 24)
+  near(r12.chance, SC.Chance(12, { db = db, now = NOW, hours = 24 }).chance, "posted in one band only: SellChance's chance")
+  eq(r12.confidence, SC.Chance(12, { db = db, now = NOW }).confidence, "and its confidence"); eq(r12.source, "item", "own posts in the band")
+  local r11 = PC.BandChance(B, 11, 3, 24)
+  eq(r11.source, "prior", "no own posts: the prior estimate"); eq(r11.confidence, "inferred", "no own posts is inferred")
+  near(r11.chance, SC.Chance(11, { db = db, now = NOW, hours = 24 }).chance, "the prior estimate is SellChance's")
+  local r10 = PC.BandChance(B, 10, 3, 24)
+  eq(r10.chance > PC.BandChance(B, 10, 1, 24).chance, true, "selling band beats the expiring band")
+  eq(r10.chance > PC.BandChance(B, 10, 3, 2).chance, true, "a longer duration sells more")
   near(r10.ratio, 1, "own mean ratio in the band")
-  eq(PC.BandChance(B, 10, 4, 24, classOf(10)).ratio, PC.BANDS[4].rep, "no own posts: the band's middle")
-  local empty = PC.BandChance({ items = {}, subs = {}, classes = {}, all = {}, units = {}, lambda0 = lambda0, now = NOW }, 1, 2, 24)
-  near(empty.prior, lambda0, "no data at all: SellChance's prior"); eq(empty.source, "prior", "prior source")
-  local cv = PC.Curve(10, { build = B, now = NOW, classOf = classOf })
-  eq(cv.gate, true, "6 closed units pass the gate"); eq(#cv.bands, 4, "four bands")
-  eq(PC.Curve(12, { build = B, now = NOW, classOf = classOf }).gate, true, "3 closed units pass the gate")
-  eq(PC.Curve(11, { build = B, now = NOW, classOf = classOf }).gate, false, "never posted: below the gate")
+  eq(PC.BandChance(B, 10, 4, 24).ratio, PC.BANDS[4].rep, "no own posts: the band's middle")
+  local cv = PC.Curve(10, { build = B, now = NOW })
+  eq(cv.gate, true, "6 closed units pass the gate"); eq(#cv.bands, 4, "four bands"); eq(cv.hours, 24, "at the horizon")
+  eq(PC.Curve(12, { build = B, now = NOW }).gate, true, "3 closed units pass the gate")
+  eq(PC.Curve(11, { build = B, now = NOW }).gate, false, "never posted: below the gate")
 
-  -- ## Confidence: a band turns stale only after PC.STALE_DAYS; SellChance keeps its 3-day badge
+  -- ## Window and confidence are SellChance's: 30 days, stale after 3 days
   reset()
-  for i = 1, 3 do -- 10 days old: stale for SellChance, not for the price curve
+  for i = 1, 3 do
     local p = post(30, NOW - 10 * DAY + i * 60, 1, 1000, 1000); sale(p, p.t + 6 * HOUR, 1)
   end
   local old = post(30, NOW - 40 * DAY, 1, 800, 1000); fail(old, old.t + DAY, "expired") -- 40 days old
   A.Data.Changed()
-  B = PC.Build(db, NOW, function() end, lambda0)
-  eq(PC.BandChance(B, 30, 3, 24).confidence, "medium", "10-day-old band keeps its sample confidence")
-  eq(PC.BandChance(B, 30, 1, 24).confidence, "stale", "band idle past PC.STALE_DAYS is stale")
-  eq(SC.Confidence(B.items[30][3], NOW), "stale", "SellChance's own badge still turns stale after 3 days")
+  B = PC.Build(db, NOW)
+  eq(PC.BandChance(B, 30, 3, 24).confidence, "stale", "10-day-old band is stale, as SellChance")
+  eq(PC.BandChance(B, 30, 1, 24).source, "prior", "a posting outside the 30-day window is left out")
 
   -- ## Advice: expected net per posting = chance x (price - cut) - (1 - chance) x deposit, best marked
   local function curve(c1, c2, c3, c4)

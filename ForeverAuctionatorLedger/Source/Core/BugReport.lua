@@ -1,4 +1,4 @@
--- Bug report text for /ahl bug: plain text for a GitHub issue. BR.Build(db, env) is pure: it reads only db and env,
+-- Bug report text for /fal bug: plain text for a GitHub issue. BR.Build(db, env) is pure: it reads only db and env,
 -- and nothing is sent anywhere. The debug log is left out (its lines carry item names and amounts). Error text is
 -- scrubbed: file paths reduced to file:line, Name-Realm, money amounts, coin textures and item links replaced.
 local A = AHLedger
@@ -65,12 +65,7 @@ end
 
 -- Live values for the report; each lookup is pcall-wrapped so a missing API leaves "unknown".
 function BR.Env()
-  local function meta(name, key)
-    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-    local ok, v = pcall(function() return get and get(name, key) end)
-    return ok and type(v) == "string" and v ~= "" and v or nil
-  end
-  local env = { version = meta(A.name, "Version") }
+  local env = { version = A.Version() }
   local ok, v, b = pcall(GetBuildInfo)
   if ok and v then env.build = tostring(v) .. " (" .. tostring(b) .. ")" end
   local okL, loc = pcall(GetLocale)

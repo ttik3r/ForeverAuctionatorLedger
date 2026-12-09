@@ -27,6 +27,27 @@ local function restorePosition(f)
 end
 
 local fitTitle
+-- The mode pill beside the title: "Goblinomics" while that mode is on, in every skin. Built on first use.
+local PILL_GAP = 8
+local function modePill(f)
+  local p = f.modePill
+  if not p then
+    local S = UI.Skin
+    p = CreateFrame("Frame", nil, f)
+    p.bg = p:CreateTexture(nil, "BACKGROUND")
+    p.bg:SetAllPoints()
+    p.text = p:CreateFontString(nil, "OVERLAY", S.FONT_NORMAL)
+    p.text:SetPoint("CENTER")
+    p.text:SetText("Goblinomics")
+    f.modePill = p
+  end
+  local S = UI.Skin
+  S.SetColor(p.bg, S.C.gold, 0.22)
+  if S.C.gold and p.text.SetTextColor then p.text:SetTextColor(S.C.gold[1], S.C.gold[2], S.C.gold[3], 1) end
+  p:SetSize(math.ceil(p.text:GetStringWidth()) + 14, math.max(14, math.ceil(p.text:GetStringHeight()) + 4))
+  return p
+end
+
 local function setTitle(f, text)
   f.titleText = text
   if f.plaque then f.plaque:SetText(text) end
@@ -37,9 +58,10 @@ local function setTitle(f, text)
   fitTitle(f)
 end
 
--- The title must fit between the logo (the Goblinomics switch, left) and the gold or cog (right): the title
--- text is the longest of the full title, the title without the addon name and the page name alone that fits (centered
--- plaque: twice the smaller side room around its centre; flat title: from its left edge to the cog), or none at all.
+-- The title must fit between the logo (the Goblinomics switch, left; its first-run pointer while shown) and the gold
+-- or cog (right): the title text is the longest of the full title, the title without the addon name and the page
+-- name alone that fits (centered plaque: twice the smaller side room around its centre; flat title: from its left
+-- edge to the cog), or none at all.
 function fitTitle(f)
   local full = f.titleText
   local plaque = f.plaque and f.plaque:IsShown() and f.plaque
@@ -48,25 +70,43 @@ function fitTitle(f)
   if not full or not fs then return end
   f.titleFS, f.titleFlat = fs, flat and true or false -- (the smoke test measures what is drawn)
   local gob, gear = f.gob, f.gear
-  local right = f.gold and f.gold:IsShown() and f.gold or gear
+  local right = f.gold and f.gold:IsShown() and f.gold or f.help and f.help:IsShown() and f.help or gear
   local fl, gearL = f:GetLeft(), right and right:GetLeft()
   if not fl or not gearL then return end
   local gobR = gob and gob:GetLeft() and gob:GetLeft() + gob:GetWidth() or fl -- the logo's right edge
+  local hint = f.gobHint
+  if hint and hint:IsShown() and hint:GetRight() then gobR = math.max(gobR, hint:GetRight()) end
   local host = (not plaque and not flat and f.TitleContainer) or f
   local center = (host:GetLeft() or fl) + host:GetWidth() / 2
+  local pill = A.Mode.Pro() and modePill(f)
+  local pw = pill and pill:GetWidth() + PILL_GAP or 0
+  local titleLeft = flat and (flat:GetLeft() or gobR)
   local room
-  if flat then room = gearL - 8 - (flat:GetLeft() or gobR)
-  else room = 2 * math.min(center - gobR, gearL - center) - 16 end
+  if flat then room = gearL - 8 - titleLeft - pw
+  else room = 2 * math.min(center - gobR - 8, gearL - center - 8 - pw) end
   local function put(t)
     if plaque then plaque:SetText(t) else fs:SetText(t) end
   end
   local pick = ""
   for _, cand in ipairs({ full, (full:gsub("^Forever Auctionator ", "")), full:match(" %- (.+)$") or "" }) do
-    fs:SetText(cand)
-    if cand ~= "" and (fs:GetStringWidth() or 0) <= room then pick = cand; break end
+    if pill and plaque then plaque:SetText(cand) else fs:SetText(cand) end
+    local width = pill and plaque and plaque:GetWidth() or fs:GetStringWidth()
+    if cand ~= "" and (width or 0) <= room then pick = cand; break end
   end
   put(pick)
   if plaque then plaque:SetWidth(math.max(1, math.min(plaque:GetWidth(), room))) end
+  if f.modePill then f.modePill:SetShown(not not pill and pick ~= "") end
+  if pill and pick ~= "" then
+    local tw = fs:GetStringWidth() or 0
+    -- The plaque straddles the top edge. Align horizontally to its border, but vertically to the title band.
+    local metric = UI.Skin.Metric
+    local band = flat and metric("titleH") or (metric("winTop") or 28)
+    local titleRight = plaque and plaque:GetRight() or (flat and titleLeft + tw or center + tw / 2)
+    pill:SetHeight(math.min(pill:GetHeight(), band - 4))
+    pill:ClearAllPoints()
+    pill:SetPoint("LEFT", f, "TOPLEFT", titleRight - fl + PILL_GAP, -band / 2)
+    pill:SetFrameLevel(f:GetFrameLevel() + 20)
+  end
 end
 
 -- The logo is the Goblinomics switch: the portrait medallion (portrait skins: the head is part of the window's
@@ -77,6 +117,65 @@ end
 -- every mode switch (the window keeps its size).
 local PORTRAIT_RIGHT = 56 -- the portrait medallion's right edge, from the window's left edge
 local NAV_GAP = 2 -- between the flat corner medallion's right edge and the first tab
+
+-- First-run pointer at the logo: "<--- click me for Goblinomics mode" right of the medallion on a dark strip, its
+-- text nudging toward the medallion, until the player has used Goblinomics (A.Mode.Used: the medallion, the pointer
+-- itself, /fal pro on, the Options check box or the AH panel switch set settings.goblinHintSeen). The strip stays in
+-- the title bar: in the flat bar, with the title moved right of it; else in the band above the nav tabs, its bottom
+-- on their top, and fitTitle keeps the plaque right of it. Runs from dock and on a text size change.
+local HINT_TEXT = "<--- click me for Goblinomics mode"
+local HINT_NUDGE, HINT_PERIOD = 4, 1.4 -- px toward the medallion, seconds per nudge
+local HINT_PAD = 10 -- the text's inset in the strip; the nudge moves the text, the strip holds still under the mouse
+
+local function placeHintText(h, dx)
+  h.text:ClearAllPoints()
+  h.text:SetPoint("LEFT", h, "LEFT", HINT_PAD - dx, 0)
+end
+
+local function updateHint(f)
+  local h, gob = f.gobHint, f.gob
+  local flat = f.flatChrome and f.flatChrome.close:IsShown()
+  local show = gob and f.hintX and not A.Mode.Used()
+  if show then
+    local S = UI.Skin
+    if not h then
+      h = CreateFrame("Button", nil, f)
+      h.bg = h:CreateTexture(nil, "BACKGROUND")
+      h.bg:SetAllPoints()
+      h.bg:SetColorTexture(0, 0, 0, 0.82)
+      h.text = h:CreateFontString(nil, "OVERLAY", S.FONT_NORMAL) -- the game's gold
+      h.text:SetText(HINT_TEXT)
+      placeHintText(h, 0)
+      h.t = 0
+      h:SetScript("OnClick", function() A.Mode.Set(true) end)
+      h:SetScript("OnUpdate", function(self, dt)
+        self.t = (self.t + (dt or 0)) % HINT_PERIOD
+        placeHintText(self, HINT_NUDGE * (1 - math.cos(self.t / HINT_PERIOD * 2 * math.pi)) / 2)
+      end)
+      f.gobHint = h
+    end
+    local w = math.ceil(h.text:GetStringWidth()) + 2 * HINT_PAD
+    h:ClearAllPoints()
+    if flat then
+      local bar = S.Metric("titleH")
+      h:SetSize(w, bar - 4)
+      h:SetPoint("LEFT", f, "TOPLEFT", f.hintX, -bar / 2)
+    else
+      local top = S.Metric("winTop") or 28
+      h:SetSize(w, math.min(math.ceil(h.text:GetStringHeight()) + 8, top - 4))
+      h:SetPoint("BOTTOMLEFT", f, "TOPLEFT", f.hintX, 2 - top)
+    end
+    h:SetFrameLevel(gob:GetFrameLevel() + 2)
+    h:Show()
+  elseif h then
+    h:Hide()
+  end
+  if flat and gob then
+    f.flatTitle:ClearAllPoints()
+    if show then f.flatTitle:SetPoint("LEFT", h, "RIGHT", 8, 0)
+    else f.flatTitle:SetPoint("LEFT", gob, "RIGHT", 6, 0) end
+  end
+end
 
 local function dock(f)
   local gob = f.gob
@@ -94,27 +193,30 @@ local function dock(f)
   gob:ClearAllPoints()
   local S = UI.Skin
   local right = 0 -- the medallion's right edge from the window's left edge; the nav tabs start NAV_GAP after it
+  local hintX = 36 -- the first-run pointer's left edge (updateHint): past the plain circle
   if flat then
     local titleH = S.Metric("titleH")
     local d, c = S.CornerGeometry(titleH)
     gob:SetCorner(titleH)
     gob:SetPoint("CENTER", f, "TOPLEFT", c, -c)
     right = c + d / 2 + NAV_GAP
-    f.flatTitle:ClearAllPoints()
-    f.flatTitle:SetPoint("LEFT", gob, "RIGHT", 6, 0)
+    hintX = right + 4
   elseif S.theme.chrome.portrait then
     local pt = (f.PortraitContainer and f.PortraitContainer.portrait) or f.portrait
-    if pt then gob:SetPortrait(pt:GetParent(), pt, f.NineSlice and f.NineSlice.TopLeftCorner) -- older templates keep the portrait on the frame itself
+    if pt then gob:SetPortrait(pt:GetParent(), pt) -- older templates keep the portrait on the frame itself
       right = PORTRAIT_RIGHT
+      hintX = right + 10 -- past the frame's ring art
     else
       gob:SetDiameter(56)
       gob:SetPoint("CENTER", f, "TOPLEFT", 24, -22)
       right = PORTRAIT_RIGHT
+      hintX = right + 4
     end
   else
     gob:SetDiameter(22)
     gob:SetPoint("LEFT", f, "TOPLEFT", 10, -12)
   end
+  f.hintX = hintX
   if f.view then f.view:SetNavInset(math.max(0, right - S.Metric("winPad"))) end
   local gear = f.gear
   if gear then
@@ -122,12 +224,20 @@ local function dock(f)
     if close then gear:SetPoint("RIGHT", close, "LEFT", -6, 0)
     else gear:SetPoint("TOPRIGHT", f, "TOPRIGHT", -32, -4) end
     gear:SetFrameLevel(lvl + 5)
+    local edge = gear
+    if f.help then -- Help (?) left of the cog
+      f.help:ClearAllPoints()
+      f.help:SetPoint("RIGHT", gear, "LEFT", -2, 0)
+      f.help:SetFrameLevel(lvl + 5)
+      edge = f.help
+    end
     if f.gold then
       f.gold:ClearAllPoints()
-      f.gold:SetPoint("RIGHT", gear, "LEFT", -8, 0)
+      f.gold:SetPoint("RIGHT", edge, "LEFT", -8, 0)
       f.gold:SetFrameLevel(lvl + 5)
     end
   end
+  updateHint(f)
   fitTitle(f)
 end
 
@@ -185,7 +295,7 @@ local function create()
   local view = UI.CreateLedgerView(f, {
     onTitle = function(t) setTitle(f, t) end,
     placeMode = function(gob) gob:SetParent(f); f.gob = gob end,
-    placeGear = function(gear) f.gear = gear end,
+    placeGear = function(gear, help) f.gear, f.help = gear, help end,
     placeGold = function(gold) f.gold = gold; gold:HookScript("OnShow", function() fitTitle(f) end)
       gold:HookScript("OnHide", function() fitTitle(f) end) end,
     onPage = function(key) if key == "market" and f.peek then f.peek:Close() end end, -- Market shows the item itself
@@ -222,7 +332,7 @@ local function create()
   end)
   f.grip = grip
   UI.Skin.OnSkin(function() layout(f) end)
-  UI.Skin.OnTextSize(function() setTitle(f, f.titleText) end) -- the title is measured again at the new size
+  UI.Skin.OnTextSize(function() updateHint(f); setTitle(f, f.titleText) end) -- the pointer and title measured again
   f:HookScript("OnSizeChanged", function() fitTitle(f) end)
   A.Mode.Subscribe(function() dock(f) end) -- after the view's own subscriber, which moves the gear
   f:Hide()
@@ -245,10 +355,11 @@ function UI.GetWindow()
 end
 
 -- Shift-click on an item link (bags, chat) while the window is open opens Market on that item. Skipped while
--- a chat edit box is open, since the link goes into it then. A post-hook: the client's own handling runs first.
+-- an edit box (chat or any other) has the keyboard, since the link goes into it then. A post-hook: the client's own handling runs first.
 local function onItemClick(link)
   if not (window and window:IsShown() and window.view) then return end
   if not (IsShiftKeyDown and IsShiftKeyDown()) or UI.ChatBoxActive() or not A.Modules.On("market") then return end
+  if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil then return end -- any edit box: the link goes into it
   local id = type(link) == "string" and A.Util.ItemIDFromLink(link)
   if id then window.view:SetPage("market", tostring(id)) end
 end
@@ -278,7 +389,7 @@ end
 -- Open the window on an item (Market view). key: a Market key ("2589", "n:Linen Cloth") or an itemID. The AH panel
 -- rows, the peek's Open in Market and Shift-click on an item row (UI.ShowItem) call this.
 function UI.OpenItem(key)
-  if not A.Modules.On("market") then return A.Modules.Tell("market") end
+  if not A.Modules.On("market") then return A.Modules.TellOnce("market") end
   local f = UI.GetWindow()
   if not (f and f.view) then return end
   f:Show()
@@ -288,7 +399,7 @@ end
 -- Show an item in the peek beside the window (UI/ItemPeek.lua); the page stays. On the Market page it selects the
 -- item there instead.
 function UI.PeekItem(key)
-  if not A.Modules.On("market") then return A.Modules.Tell("market") end
+  if not A.Modules.On("market") then return A.Modules.TellOnce("market") end
   local f = UI.GetWindow()
   if not (f and f.view) then return end
   f:Show()
@@ -308,7 +419,15 @@ end
 function UI.ResetWindow()
   local s = UI.Settings()
   s.window, s.windowSize = nil, nil
-  if window then layout(window); restorePosition(window) end
+  UI.ApplyWindow()
+end
+
+-- Window scale, size and position from the settings (after a reset, a restore or a profile switch). The scale comes
+-- first: the saved position is in the window's own scale.
+function UI.ApplyWindow()
+  if not window then return end
+  window:SetScale(A.Settings.Scale(UI.Settings()))
+  layout(window); restorePosition(window)
 end
 
 -- Apply settings.scale to the window (it keeps its centre where it was on screen) and the Auction

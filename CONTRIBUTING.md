@@ -5,7 +5,7 @@ ideas and code are welcome. The maintainer is [@ttik3r](https://github.com/ttik3
 
 ## Reporting a bug or an idea
 
-- Bug: run `/ahl bug` in game, copy the report and open a
+- Bug: run `/fal bug` in game, copy the report and open a
   [bug report](../../issues/new?template=bug-report.yml). Read the report before posting: names, realms and
   gold amounts are left out, but it is your text.
 - Idea: open a [feature request](../../issues/new?template=feature-request.yml) with what it helps you do.
@@ -24,8 +24,9 @@ days later closed (a reply reopens it). `confirmed` and `on-hold` issues are nev
 | `hotfix/<version>` | An urgent fix, cut from the live release's tag | Only when the maintainer asks |
 | `feature/<name>` | A large feature not ready for next yet | Only when the maintainer asks |
 
-Branch from `origin/next`. Name the branch after its task: `ahl-<n>-<slug>` for Kaneo task AHL-n, or
-`<issue>-<slug>`. The **PR base** check fails a pull request whose base is main or any other branch.
+Branch from `origin/next`. Name the branch after its task: `<issue>-<slug>` for a GitHub issue, or
+`fal-<n>-<slug>` for the maintainer's task FAL-n. The **PR base** check fails a pull request whose base is
+main or any other branch.
 Releases are cut by the maintainer: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Setup and checks
@@ -37,7 +38,7 @@ Install Lua 5.1 (`brew install lua@5.1`, `apt install lua5.1`); LuaJIT runs the 
 | --- | --- | --- |
 | Tests | `scripts/test.sh` (one file: `scripts/test.sh tests/<file>.lua`) | Every change to `ForeverAuctionatorLedger/` |
 | Syntax | `luac5.1 -p <file>.lua` | Every Lua file you touch |
-| Changelog | `scripts/changelog.sh check` | Every fragment you add |
+| Changelog | `scripts/changelog.sh check` | Every fragment you add; after a hand edit of CHANGELOG.md, regenerate the in-game What's new with `scripts/changelog.sh whatsnew > ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` |
 | Package | `scripts/package.sh --allow-dirty` | A change to the .toc or the file list |
 
 CI (**Tests**) runs the syntax check, every test file and the changelog check on each pull request and on

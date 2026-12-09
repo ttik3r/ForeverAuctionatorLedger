@@ -6,12 +6,13 @@
 -- groups (chevron, type, units, subtotal; biggest subtotal first). A way with no items keeps its column and shows
 -- one dim line, so the layout never shifts. Each column scrolls on its own with the mouse wheel.
 -- The entries come from UI.BagsGroupEntries and the item hover is UI.ShowBagsTooltip (UI/BagsList.lua, the narrow
--- list of the Auction House panel's Bags tab); only SellAdvisor decides anything.
+-- list of the Auction House panel's Bags tab); only SellAdvisor decides anything. A right-click keeps an item
+-- (Ledger/Kept.lua): it leaves the columns, and the footer counts the kept items (the AH panel's list shows them).
 --   bc = UI.CreateBagsColumns(parent)
 --   bc.frame        the widget's frame: the host anchors, shows and hides it
 --   bc.cols         the three columns { action, frame, head, body, rows, empty, group, offset }
 --   bc:Render()     redraw from SellAdvisor's last pass
---   bc:Focus(id)    scroll that item to the top of its column at the next Render (its type group opens)
+--   bc:Open(arg)   show only a sale way, scroll to an item ID, or show all ways (nil)
 --   bc:Entries(a)   the entries column a ("ah", "vendor", "de") draws, in order, collapsed groups left out
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and redraws
 -- when a pass finishes. UI.CreateBagsPage wraps it as the Ledger view's Bags page (Ledger and Goblinomics).
@@ -91,11 +92,15 @@ function UI.CreateBagsColumns(parent)
     r.amount:SetPoint("RIGHT", r, "RIGHT", -GUTTER, 0)
     r.name = fs(r)
     r.kind, r.x = false, false
-    r:SetScript("OnClick", function(self)
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r:SetScript("OnClick", function(self, button)
       local e = self.e
       if e and e.sub then
         bc.collapsed[self.key] = not bc.collapsed[self.key] or nil
         bc:Render()
+      elseif e and e.it and e.it.itemID and button == "RightButton" then
+        if GameTooltip then GameTooltip:Hide() end
+        UI.ToggleKept(e.it)
       elseif e and e.it and e.it.itemID then
         UI.ShowItem(e.it.itemID)
       end
@@ -162,6 +167,12 @@ function UI.CreateBagsColumns(parent)
     col.empty:SetWordWrap(true)
     col.empty:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -8)
     col.empty:SetPoint("TOPRIGHT", body, "TOPRIGHT", -8, -8)
+    if WAY_MODULE[action] then
+      col.settings = UI.SettingsLink(body, "Settings > Modules", "modules")
+      col.settings:SetPoint("TOPLEFT", col.empty, "BOTTOMLEFT", 0, -6)
+      col.settings:SetFrameLevel(body:GetFrameLevel() + 30) -- over the rows the way's items still list
+      col.settings:Hide()
+    end
     col.thumb = body:CreateTexture(nil, "OVERLAY")
     col.thumb:SetWidth(3)
     S.SetColor(col.thumb, C.gold, 0.45)
@@ -169,6 +180,28 @@ function UI.CreateBagsColumns(parent)
     bc.cols[i] = col
   end
   S.SplitH(cols, frames, WEIGHTS, PAD)
+
+  local selected
+  local function fillWidth()
+    if not selected then return end
+    selected:ClearAllPoints()
+    selected:SetAllPoints(cols)
+  end
+  cols:HookScript("OnSizeChanged", fillWidth) -- SplitH reapplies the default anchors on resize
+
+  function bc:Open(arg)
+    local way = WAY_MODULE[arg] and arg
+    self.focusID = not way and arg or nil
+    selected = nil
+    for _, col in ipairs(self.cols) do
+      col.frame:SetShown(not way or col.action == way)
+      if col.action == way then
+        selected = col.frame
+        col.offset = 0
+      end
+    end
+    if selected then fillWidth() else cols.Relayout() end
+  end
 
   -- ## Data
   local function groupOf(action)
@@ -194,8 +227,6 @@ function UI.CreateBagsColumns(parent)
     end
     return out
   end
-
-  function bc:Focus(itemID) self.focusID = itemID end
 
   -- Scroll the focused item to the top of its column, opening its type group.
   local function applyFocus(id)
@@ -288,8 +319,9 @@ function UI.CreateBagsColumns(parent)
         or S.Color("-", "dim"))
       local way = WAY_MODULE[col.action]
       local off = way and not A.Modules.On(way)
-      col.empty:SetText(off and (A.Modules.Label(way) .. " is off (Settings > Modules)") or (not g and EMPTY[col.action] or ""))
+      col.empty:SetText(off and (A.Modules.Label(way) .. " is off") or (not g and EMPTY[col.action] or ""))
       col.empty:SetShown(off or not g)
+      if col.settings then col.settings:SetShown(off) end
       -- a marker on the column's right edge says there is more above or below
       local more = #entries - n
       if more > 0 and n > 0 then
@@ -316,6 +348,8 @@ function UI.CreateBagsColumns(parent)
     if R then
       parts[1] = UI.BagsSkipped(R)
       if R.unpriced > 0 then parts[#parts + 1] = R.unpriced .. " without a price" end
+      local kept = SA.KeepGroup(R)
+      if kept then parts[#parts + 1] = string.format("%d kept, not for sale (/fal kept lists them)", #kept.items) end
     end
     self.note:SetText(table.concat(parts, GREY .. " · |r"))
   end
@@ -342,7 +376,7 @@ function UI.CreateBagsPage(parent)
   bc.frame:SetAllPoints(f)
   page.columns = bc
 
-  function page:Focus(itemID) bc:Focus(itemID) end
+  function page:Open(arg) bc:Open(arg) end
 
   function page:Refresh()
     if not A.SellAdvisor.state.result then A.SellAdvisor.Request() end

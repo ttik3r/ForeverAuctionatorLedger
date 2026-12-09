@@ -1,7 +1,8 @@
 -- Holdings snapshots of the current character: bags (BAG_UPDATE_DELAYED), bank (only while the
 -- bank window is open), mail (only while the mailbox is open). Counts by itemID go to
--- AHLEDGER_DB.inv; the value at Auctionator's price goes to AHLEDGER_DB.worth once per
--- WORTH_EVERY seconds. Container API names on Forever are unverified: every call is guarded.
+-- AHLEDGER_DB.inv; their value after the AH cut (Market.HeldValue: the 14-day median less the cut, as Stats >
+-- Capital) goes to AHLEDGER_DB.worth once per WORTH_EVERY seconds. Container API names on Forever are
+-- unverified: every call is guarded.
 local A = AHLedger
 local R = {}
 A.InventoryRecorder = R
@@ -93,17 +94,15 @@ function R.CountMail()
   return counts
 end
 
-local function priceOf(id)
-  return A.History and A.History.Current and A.History.Current(id) or nil
-end
-
--- Value of the current character's holdings into db.worth, at most every WORTH_EVERY seconds.
+-- Value of the current character's holdings into db.worth, at most every WORTH_EVERY seconds. The parts keep the
+-- count of items without a price (`unpriced`), left out of the value.
 function R.Worth(force)
   local now = time()
   if not force and now - R.state.lastWorthT < R.WORTH_EVERY then return end
   R.state.lastWorthT = now
   local db, char = A.DB.Get(), A.Util.Char()
-  local value, _, parts = A.Inventory.Value(db, char, priceOf, now)
+  local value, unpriced, parts = A.Inventory.Value(db, char, function(id) return A.Market.HeldValue(tostring(id), now, db) end, now)
+  parts.unpriced = unpriced
   A.Inventory.RecordWorth(db, char, value, now, parts)
 end
 

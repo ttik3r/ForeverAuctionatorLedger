@@ -45,9 +45,11 @@ function UI.CreateMarketDetail(parent, mv)
   -- Market value line: 14-day median of daily closes, volatility and typical daily volume.
   local valueFS = S.Text(head, S.FONT_SMALL, "LEFT")
   valueFS:SetJustifyH("LEFT")
+  valueFS:SetWordWrap(true) -- a narrow pane or a big text size wraps it; layoutHead makes the header as tall as it is
   -- Range stats on the bottom line of the header: High, Low, Avg supply, Sold/day.
   local statFS = S.Text(head, S.FONT_SMALL, "LEFT")
   statFS:SetJustifyH("LEFT")
+  statFS:SetWordWrap(true) -- like the value line: a narrow pane or a big text size wraps it
 
   local modeButton = S.FitWidth(S.Button(head, "Line", 76, 22, function()
     settings().marketMode = mode() == "line" and "candles" or "line"
@@ -70,10 +72,10 @@ function UI.CreateMarketDetail(parent, mv)
     y = y + lineH("big")
     valueFS:ClearAllPoints()
     valueFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -y); valueFS:SetPoint("RIGHT", head, "RIGHT", -10, 0)
-    y = y + lineH("small")
+    y = y + math.max(lineH("small"), math.ceil(valueFS:GetStringHeight() or 0) + 4)
     statFS:ClearAllPoints()
     statFS:SetPoint("TOPLEFT", head, "TOPLEFT", 54, -y); statFS:SetPoint("RIGHT", head, "RIGHT", -10, 0)
-    head:SetHeight(math.max(96, y + lineH("small") + 6))
+    head:SetHeight(math.max(96, y + math.max(lineH("small"), math.ceil(statFS:GetStringHeight() or 0) + 4) + 6))
   end
   layoutHead()
   S.OnRelayout(layoutHead)
@@ -87,15 +89,39 @@ function UI.CreateMarketDetail(parent, mv)
   local cells = {}
   for i = 1, 6 do
     cells[i] = { label = S.Label(footer, ""), value = S.Text(footer, S.FONT) }
+    cells[i].value:SetWordWrap(true) -- a long value (a sell chance with its stop flag) takes a second line
+  end
+  -- The special views name the range once in their title; item stats sit alongside current and all-time values.
+  local shortStats = { ["Avg buy"] = "BUY", ["Avg sell"] = "SELL", ["Net profit"] = "NET", ["Last sold"] = "SOLD" }
+  local shortCaptions = { ["Sell chance"] = "CHANCE", ["Sale rate"] = "RATE" } -- when the whole caption is wider than its cell
+  local function fitCellLabel(c)
+    if not c.caption then return end
+    local short = not M.IsSpecialKey(mv.sel) and shortStats[c.caption]
+    if short then
+      UI.FitRangeHeader(c.label, c.label:GetWidth(), c.caption:upper(), range(), short)
+    else
+      c.label:SetText(c.caption:upper())
+      local alt = shortCaptions[c.caption]
+      if alt and c.label:GetUnboundedStringWidth() > c.label:GetWidth() then c.label:SetText(alt) end
+    end
   end
   local function layoutFooter()
     local w = footer:GetWidth() or 0
     if w <= 0 then return end
+    -- six across when the pane is wide and every value fits on one line, else two rows of three
     local per = w >= WIDE and 6 or 3
+    if per == 6 then
+      local room = math.floor((w - 12) / 6) - 6
+      for _, c in ipairs(cells) do
+        if c.value:GetUnboundedStringWidth() > room then per = 3; break end
+      end
+    end
     local rowsN = 6 / per
     local cw = math.floor((w - 12) / per)
     local labelH = lineH("label")
-    local rowH = math.max(S.RowH(37), labelH + lineH("base") + 6)
+    local valueH = lineH("base")
+    for _, c in ipairs(cells) do valueH = math.max(valueH, math.ceil(c.value:GetStringHeight() or 0) + 4) end
+    local rowH = math.max(S.RowH(37), labelH + valueH + 6)
     local h = rowsN * rowH + 9
     if math.abs((footer:GetHeight() or 0) - h) > 0.5 then footer:SetHeight(h) end
     for i, c in ipairs(cells) do
@@ -103,6 +129,7 @@ function UI.CreateMarketDetail(parent, mv)
       local x, y = 12 + col * cw, 9 + row * rowH
       c.label:ClearAllPoints(); c.label:SetPoint("TOPLEFT", footer, "TOPLEFT", x, -y); c.label:SetWidth(cw - 6)
       c.value:ClearAllPoints(); c.value:SetPoint("TOPLEFT", footer, "TOPLEFT", x, -(y + labelH)); c.value:SetWidth(cw - 6)
+      fitCellLabel(c)
     end
   end
   footer:SetScript("OnSizeChanged", layoutFooter)
@@ -284,7 +311,7 @@ function UI.CreateMarketDetail(parent, mv)
         end
       end
       spec.price = { mode = candles and "candles" or "line", ymin = ymin, ymax = ymax, ticks = ticks,
-        format = U.CoinsShort, pts = pp, markers = markers,
+        format = U.CoinsUnit, pts = pp, markers = markers,
         band = band, lines = ilines, refs = refs, vlines = vlines }
       -- Supply bars: listed quantity per day, green on up days and red on down days.
       if I.Config(settings()).supply and maxAvail > 0 then
@@ -315,8 +342,11 @@ function UI.CreateMarketDetail(parent, mv)
   end
 
   local function cell(i, label, value)
-    cells[i].label:SetText(label:upper())
-    cells[i].value:SetText(value or S.Color("-", "dim"))
+    local c = cells[i]
+    c.caption = label
+    fitCellLabel(c)
+    c.value:SetText(value or S.Color("-", "dim"))
+    if i == #cells then layoutFooter() end -- the last value is in: the row is as tall as the longest
   end
 
   function det:Refresh()
@@ -328,7 +358,7 @@ function UI.CreateMarketDetail(parent, mv)
       local worth = sel == M.WORTH_KEY
       local spec, series = A.Chart.WalletSpec(db, UI.state.char, startT, now, worth)
       chart:SetData(spec)
-      nameFS:SetText(S.Color(worth and "Net worth" or "Your gold", "gold"))
+      UI.FitRangeHeader(nameFS, nameFS:GetWidth(), S.Color(worth and "Net worth" or "Your gold", "gold"), range())
       hicon.tex:SetTexture(worth and "Interface\\Icons\\INV_Misc_Gem_Variety_01" or "Interface\\Icons\\INV_Misc_Bag_08")
       local R = A.Wallet.Summary(series)
       priceFS:SetText(R and U.CoinsShort(R.last) or S.Color("no data", "dim"))
@@ -357,7 +387,7 @@ function UI.CreateMarketDetail(parent, mv)
     if sel == M.GOLD_KEY then
       local spec, series = A.Chart.GoldSpec(scoped(db, now), startT, now)
       chart:SetData(spec)
-      nameFS:SetText(S.Color("AH Gold Gains", "gold"))
+      UI.FitRangeHeader(nameFS, nameFS:GetWidth(), S.Color("AH Gold Gains", "gold"), range())
       hicon.tex:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
       local cum = series[#series] and series[#series].cum or 0
       priceFS:SetText(S.Signed(cum))
@@ -390,17 +420,18 @@ function UI.CreateMarketDetail(parent, mv)
     if change then
       local col = signedColor(change.diff)
       local diff = col and S.Color((change.diff < 0 and "-" or "+") .. U.CoinsShort(math.abs(change.diff)), col) or ""
-      changeFS:SetText(diff .. "  " .. changeText(change))
+      changeFS:SetText(S.Color(UI.ShortRangeName(range()) .. ":", "muted") .. "  " .. diff .. "  " .. changeText(change))
     else
       changeFS:SetText("")
     end
     valueFS:SetText(valueText(M.ValueOf(sel, now, db), M.VALUE_MIN_DAYS))
     local R = M.RangeStats(points, startT, now)
     local function stat(label, v) return S.Color(label, "muted") .. " " .. (v or S.Color("-", "dim")) end
-    statFS:SetText(table.concat({
+    statFS:SetText(S.Color(UI.ShortRangeName(range()) .. ":", "gold") .. "   " .. table.concat({
       stat("High", R.high and U.CoinsShort(R.high)), stat("Low", R.low and U.CoinsShort(R.low)),
       stat("Supply", R.avgSupply and string.format("%.0f", R.avgSupply)),
       stat("Sold/day", R.soldPerDay and string.format("%.1f", R.soldPerDay)) }, "   "))
+    layoutHead()
     local St = M.ItemStats(recs)
     local held
     if item.itemID and C_Item and C_Item.GetItemCount then
@@ -411,8 +442,16 @@ function UI.CreateMarketDetail(parent, mv)
     cell(2, "Avg buy", St.avgBuy and U.CoinsShort(St.avgBuy))
     cell(3, "Avg sell", St.avgSell and U.CoinsShort(St.avgSell))
     local IX = A.ItemStats.Stats(db, item, "all", now)
-    local chance = IX.sellChance and (string.format("%.0f%%", IX.sellChance * 100) .. (IX.confidence and (" (" .. IX.confidence .. ")") or ""))
-    if chance and IX.stop then chance = chance .. " " .. S.Color("Stop posting", "red") end
+    local ex = IX.exposure
+    local chance = (ex.confidence ~= "inferred" or ex.scanOnly) and (string.format("%.0f%% in %dh", IX.sellChance * 100, ex.horizon)
+      .. (IX.confidence and (" (" .. IX.confidence .. ")") or "")) or nil
+    -- a no-break space keeps the flag on one line
+    if chance and IX.stop then chance = chance .. " " .. S.Color("Stop\194\160posting", "red") end
+    -- the sell speed from Auctionator's scans (Recorder/ScanDiff), when the item has any stored
+    if ex.speed then
+      local speed = S.Color("Speed", "muted") .. " " .. A.ScanDiff.Text(ex.speed, true)
+      chance = chance and (chance .. " " .. speed) or speed
+    end
     cell(4, "Sell chance", chance)
     cell(5, "Net profit", St.hasTrades and S.Signed(St.net))
     cell(6, "Last sold", St.lastT and U.Ago(now - St.lastT))

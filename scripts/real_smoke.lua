@@ -1,14 +1,12 @@
 -- Headless UI run against your own saves (see playground/README.md, "Real data"):
---   lua5.1 scripts/real_smoke.lua [saves dir] [--generated]
--- Loads the WoW UI mock, the saves from the folder (default: $FAL_SAVES, else playground/data/real) and the addon, then
--- opens every page, Stats and Settings section, Goldmaking tool, Activity view, Market selection and AH panel tab, in
--- both modes, and again across skins and the smallest window with the largest text size a player can pick. It reports a
--- Lua error, an addon error message, "nil"/"NaN"/"inf"/"table:" in drawn text or tooltips, a control that leaves the
--- window, and two labelled controls drawn over each other. It also times the heavy refreshes for scripts/bench.lua to be
--- compared with.
--- The exit code means "your data broke something": it runs itself again with --generated and fails (exit 1) only on
--- problems the generated data does not show too; those are printed as "also on generated data" notes, being bugs of the
--- UI itself. --generated alone runs the same checks on the playground's generated data and fails on every problem.
+--   lua5.1 scripts/real_smoke.lua [saves dir] [--generated] [--report-layout]
+-- Walks both modes, their pages, Activity views, Settings and Stats sections, tool pages, item peek, craft
+-- detail and AH tabs with four skins at normal and largest text. The window is checked at default and minimum size.
+-- Layout findings fail the run, on generated data (where tests/layout_known.lua lists what is allowed, and a stale
+-- entry fails too) and on real saves (reported by widget path, without drawn text). --report-layout (or
+-- REAL_SMOKE_REPORT_LAYOUT=1) only reports them on real saves.
+-- Other problems (Lua errors, bad text and controls out of bounds) on real data still fail only if the generated
+-- data doesn't also show them. It also times the heavy refreshes for scripts/bench.lua to be compared with.
 -- Without saves it prints a note and exits 0 (so nothing breaks where the folder does not exist); a folder you name
 -- that has none exits 2.
 -- The problem lines can contain text from the saves (a chat message, a tooltip): do not paste them into issues or PRs.
@@ -20,10 +18,14 @@ __read = function(path)
   if not f then return nil end
   local s = f:read("*a"); f:close(); return s
 end
-local generated, quiet, dir = false, false, nil
+local generated, quiet, layoutOnly, updateKnown, dir = false, false, false, false, nil
+local reportLayout = os.getenv("REAL_SMOKE_REPORT_LAYOUT") == "1"
 for _, a in ipairs(arg or {}) do
   if a == "--generated" then generated = true
   elseif a == "--print-problems" then quiet = true -- for the parent run: only PROBLEM lines on stdout
+  elseif a == "--report-layout" then reportLayout = true
+  elseif a == "--layout-only" then layoutOnly = true; generated = true
+  elseif a == "--update-known" then updateKnown = true
   else dir = a end
 end
 if quiet then say = function() end end
@@ -206,140 +208,52 @@ end
 
 local states = 0
 local function inspect(where, quiet)
-  tick(1)
   states = states + 1
   drain(where)
   if not quiet then checkText(where); if win and win:IsShown() then checkGeometry(where) end end
 end
 
--- ---------------------------------------------------------------- driving
+-- The same deterministic generated sweep runs in the offline UI suite.
 win = A.UI.GetWindow()
-if not (win and win:IsShown()) then fail("boot", "the window did not open") end
-local view = win.view
-local function openPage(key, where)
-  A.UI.OpenPage(key)
-  tick(1)
-  if view.page ~= key then fail(where, "page " .. key .. " did not open (on " .. tostring(view.page) .. ")") return false end
-  return true
-end
-
--- One pass over the pages and everything inside them in the current mode, skin and size. `deep` also walks the
--- sections, tools and selections; the style matrix only needs the pages.
-local function pass(tag, deep)
-  local pro = A.Mode.Pro()
-  local function w(s) return tag .. " / " .. s end
-  for _, p in ipairs(A.UI.PAGES) do
-    if A.UI.PageShown(p.key) and p.key ~= "goldmaking" then
-      timed(w(p.key .. " open"), openPage, p.key, w(p.key))
-      inspect(w(p.key))
-      if deep then hoverSweep(w(p.key)) end
-    end
-  end
-  if pro then
-    for _, m in ipairs(A.UI.GOLD_MODES or {}) do
-      local ok = A.Modules.ForTool(m[1]) == nil or A.Modules.On(A.Modules.ForTool(m[1]))
-      if ok then
-        timed(w("goldmaking " .. m[1] .. " open"), function() view:SetTrade(m[1]); tick(1) end)
-        inspect(w("goldmaking " .. m[1]))
-        if deep then hoverSweep(w("goldmaking " .. m[1])) end
-      end
-    end
-  end
-  if not deep then return end
-  -- Stats: every section, over a short and the full range
-  for _, range in ipairs({ "7d", "all" }) do
-    A.UI.SetRange(range)
-    if openPage("stats", w("stats " .. range)) then
-      for _, d in ipairs(A.Stats.SECTIONS) do
-        timed(w("stats " .. d.key .. " " .. range), function() view.pages.stats:Select(d.key); tick(1) end)
-        inspect(w("stats " .. d.key .. " " .. range))
-      end
-    end
-  end
-  A.UI.SetRange("30d")
-  -- Activity: AH records grouped every way, then the other-money view
-  if openPage("activity", w("activity")) then
-    local ap = view.pages.activity
-    for _, g in ipairs({ "none", "item", "char", "day", "type" }) do
-      if ap.SetGroup then pcall(ap.SetGroup, ap, g); inspect(w("activity group " .. g)) end
-    end
-    for _, v in ipairs({ "ah", "other" }) do ap:SetView(v, true); inspect(w("activity " .. v)) end
-    ap:SetView("ah", true)
-  end
-  -- Market: gold, then the busiest items
-  if openPage("market", w("market")) then
-    local db = A.DB.Get()
-    local picks = A.Market.DefaultWatchlist(db, time(), 4)
-    for _, key in ipairs(picks) do
-      timed(w("market item"), function() view.pages.market:Select(key); tick(1) end)
-      inspect(w("market item"))
-    end
-  end
-  -- Settings: every section (the cog), then back
-  A.UI.ToggleSettings(view)
-  tick(1)
-  if view.page ~= "settings" then fail(w("settings"), "the cog did not open Settings") else
-    for _, s in ipairs(A.Settings.SECTIONS) do
-      if not s.pro or pro then
-        view.pages.settings:Select(s.key)
-        inspect(w("settings " .. s.key))
-      end
-    end
-    view:CloseSettings()
-    tick(1)
-  end
-end
-
--- AH mode: the panel beside the Auction House, every tab
-local function ahPass(tag)
-  PG.setMode("ah")
-  tick(2)
-  drain(tag .. " / ah open")
-  local f = A.UI.AHPanelFrame and A.UI.AHPanelFrame()
-  if not f then fail(tag, "AH panel did not open"); PG.setMode("standalone"); return end
-  win = f
-  inspect(tag .. " / ah panel")
-  for i, tab in ipairs(f.tabs or {}) do
-    if tab:IsVisible() then
-      timed(tag .. " / ah tab " .. tostring(tab.key), function() PG.clickFrame(tab); tick(1) end)
-      inspect(tag .. " / ah tab " .. tostring(tab.key))
-    end
-  end
-  PG.setMode("standalone")
-  tick(1)
-  win = A.UI.GetWindow()
-  view = win.view
-end
-
-local Sk = A.UI.Skin
-local function theme(name) Sk.SetTheme(name); tick(1) end
-
+if not (win and win:IsShown()) then error("boot: the window did not open") end
+local Scan = dofile("tests/layout_scan.lua")
+local Sweep = dofile("tests/layout_sweep.lua")
+local layout = not quiet and Scan.collector(generated and not updateKnown and dofile("tests/layout_known.lua") or nil, not generated)
 local t0 = clock()
-for _, pro in ipairs({ false, true }) do
-  A.Mode.Set(pro)
-  tick(1)
-  pass(pro and "goblinomics" or "ledger", true)
-end
-ahPass("ah")
--- skins and window sizes: the pages of both modes at the default size, then the smallest the window allows (Window.lua
--- MIN_W x MIN_H) with the largest text
-local maxText = 0
-for _, t in ipairs(A.Settings.TEXT_SIZES) do maxText = math.max(maxText, t.offset) end
-local SIZES = { { 960, 588, 0, "960x588" }, { 840, 498, maxText, "840x498 +" .. maxText } }
-for _, skin in ipairs({ "stone", "blizzard", "terminal" }) do
-  theme(skin)
-  for _, sz in ipairs(SIZES) do
-    win:SetSize(sz[1], sz[2]); Sk.ApplyTextSize(sz[3]); tick(1)
-    for _, pro in ipairs({ false, true }) do
-      A.Mode.Set(pro); tick(1)
-      pass(skin .. " " .. sz[4] .. (pro and " goblinomics" or " ledger"), false)
-    end
+Sweep.run({
+  PG = PG, A = A, tick = tick, fail = fail, hover = hoverSweep,
+  state = function(cell, roots, errorsOnly)
+    win = roots[1]
+    local where = table.concat({ cell.skin, cell.size, cell.textSize, cell.page }, " ")
+    inspect(where, errorsOnly or layoutOnly)
+    if layout and not errorsOnly then layout:scan(PG, roots, cell) end
+  end,
+}, { hover = not layoutOnly, extraRanges = { "7d", "all" }, picks = 4 })
+local runS = clock() - t0
+local layoutFailed = false
+if layout then
+  layout:summarize(say, not generated)
+  if updateKnown then
+    layout:write("tests/layout_known.lua")
+    say("wrote tests/layout_known.lua")
+  elseif generated then
+    layout:compare(function(where, message)
+      say("  [" .. where .. "] " .. message)
+      layoutFailed = true
+    end)
+  elseif not reportLayout and #layout.entries > 0 then
+    layoutFailed = true
   end
 end
-local runS = clock() - t0
+if layoutOnly then
+  for _, f in ipairs(failures) do say("  [" .. f.where .. "] " .. f.msg) end
+  os.exit((layoutFailed or #failures > 0) and 1 or 0)
+end
+win = A.UI.GetWindow()
+local view = win.view
 
 -- slash commands and a scan, as a player would do them
-for _, cmd in ipairs({ "/ahl", "/ahl stats", "/ahl market", "/ahl activity", "/ahl bags", "/ahl settings", "/ahl help" }) do
+for _, cmd in ipairs({ "/fal", "/fal stats", "/fal market", "/fal activity", "/fal bags", "/fal settings", "/fal help" }) do
   PG.slash(cmd); inspect("slash " .. cmd, true)
 end
 timed("scan (price database callbacks)", function() PG.data.fireScan(); tick(1) end)
@@ -371,11 +285,10 @@ do
   bench("Stats.Compute all", function() A.Stats.Compute(db, "all", nil, now, extra) end)
   bench("Market.OurItems", function() M.OurItems(db, now) end)
   bench("Market.NetSeries all", function() M.NetSeries(Q.Scoped(db, nil, now, extra), nil, now, M.Day0()) end)
-  bench("Sniper.RestockCandidates", function() A.Sniper.RestockCandidates() end, 1)
   bench("RefreshAHPanel parts (Totals today, OpenListings, Activity)", function()
     Q.Totals(db, "today", nil, now, extra); Q.OpenListings(db, now, nil, extra); Q.Activity(db, "all", nil, now, extra, 30)
   end)
-  for _, key in ipairs({ "plan", "restock", "de" }) do
+  for _, key in ipairs({ "plan", "snipe", "de" }) do
     bench("Goldmaking " .. key .. " page refresh", function() A.Data.Changed(); view:SetTrade(key); tick(1) end, 2)
   end
 end
@@ -384,11 +297,7 @@ drain("end")
 say(string.format("\n%d states checked in %.1fs (skin/size matrix included); hovered %d frames, %d tooltips", states, runS, hovered, tips))
 say("cold refreshes, as after a recorded event (ms, cpu; best of 3; compare scripts/bench.lua):")
 for _, t in ipairs(timings) do if t[1]:find("^cold ") then say(string.format("  %8.1f  %s", t[2], t[1]:sub(6))) end end
-say("slowest page opens (ms, cpu):")
-local pages = {}
-for _, t in ipairs(timings) do if not t[1]:find("^cold ") then pages[#pages + 1] = t end end
-table.sort(pages, function(a, b) return a[2] > b[2] end)
-for i = 1, math.min(#pages, 8) do say(string.format("  %8.1f  %s", pages[i][2], pages[i][1])) end
+for _, t in ipairs(timings) do if not t[1]:find("^cold ") then say(string.format("  %8.1f  %s", t[2], t[1])) end end
 if quiet then
   for _, f in ipairs(failures) do io.stdout:write(string.format("PROBLEM\t%s\t%s\n", f.where, f.msg)) end
   os.exit(0)
@@ -422,4 +331,5 @@ if #own > 0 then
   show(own)
   os.exit(1)
 end
+if layoutFailed then os.exit(1) end
 say("real_smoke: OK")

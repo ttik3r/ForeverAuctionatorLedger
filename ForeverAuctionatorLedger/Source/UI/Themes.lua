@@ -17,8 +17,9 @@
 --   kpiAccent  coloured bar on the left of KPI tiles
 --   shadow   dark text shadow on headings
 --   rowSel   "gradient" | "flat" selected-row fill
---   Optional tokens (fall back to the main panel / border / text / blue / clear): side + sideBorder (list panels, role
---   "side"), head (section headings), accent (sub-headings), zebra (fill on every other list row).
+--   Optional tokens (fall back to the main panel / border / text / blue / clear / goblin green): side + sideBorder
+--   (list panels, role "side"), head (section headings), accent (sub-headings), zebra (fill on every other list row),
+--   ring (the Goblinomics switch's lit ring where it is drawn as a line; the portrait medallion keeps its green art).
 --   panel.kind "thin": 1 px dark line plus a faint lighter inner line (panel.light).
 --   iconQuality  item icons get a quality-coloured border
 --   chrome   standalone window: portrait medallion, title plaque; flat = the template's border
@@ -35,7 +36,7 @@
 local A = AHLedger
 local UI = A.UI
 
-local T = { order = { "stone", "blizzard", "terminal" } }
+local T = { order = { "stone", "blizzard", "terminal", "ellesmere" } }
 UI.Themes = T
 
 local function hex(s, a)
@@ -50,7 +51,7 @@ local MARBLE = "Interface\\FrameGeneral\\UI-Background-Marble"
 T.stone = {
   name = "stone", label = "Stone",
   c = {
-    bg = hex("2a2d33"), panel = hex("1b1d21"), border = hex("5e5238"),
+    bg = hex("2a2d33"), panel = hex("1b1d21"), dialog = hex("1b1d21"), border = hex("5e5238"),
     gold = hex("f0c24a"), text = hex("ebe3cf"), muted = hex("a39b88"), dim = hex("857f70"),
     green = hex("5fd678"), red = hex("f06a5a"), blue = hex("5aa0f0"), orange = hex("ee8a3a"), grey = hex("9a9588"),
     label = hex("f0c24a"), num = hex("f4ecd2"),
@@ -78,7 +79,7 @@ T.stone = {
 T.blizzard = {
   name = "blizzard", label = "Classic",
   c = {
-    bg = hex("3a3833"), panel = { 0, 0, 0, 0.38 }, border = hex("6a5a34", 0.9),
+    bg = hex("3a3833"), panel = { 0, 0, 0, 0.38 }, dialog = hex("15140f"), border = hex("6a5a34", 0.9),
     gold = { 1, 0.82, 0 }, text = { 1, 1, 1 }, muted = hex("b3ad9c"), dim = hex("8a8578"),
     green = hex("4fe070"), red = hex("ff6a5a"), blue = hex("5aa0f0"), orange = hex("ff9a3a"), grey = hex("a09c90"),
     label = { 1, 0.82, 0 }, num = { 1, 1, 1 },
@@ -105,7 +106,7 @@ local CYAN = "36bcd8"
 T.terminal = {
   name = "terminal", label = "Terminal",
   c = {
-    bg = hex("111116"), panel = hex("17171e"), border = hex("2a2b37"),
+    bg = hex("111116"), panel = hex("17171e"), dialog = hex("17171e"), border = hex("2a2b37"),
     gold = hex(CYAN), text = hex("dcdee6"), muted = hex("8b8fa2"), dim = hex("606478"),
     green = hex("4fd77c"), red = hex("ee5d55"), blue = hex("8e9cff"), orange = hex("f0a348"), grey = hex("8d909e"),
     label = hex(CYAN), num = hex("f2f3f7"),
@@ -114,7 +115,7 @@ T.terminal = {
     btnBg = hex("1f2029"), btnSelBg = hex(CYAN, 0.22), btnFg = hex("b6b9c8"), btnSelFg = { 1, 1, 1 },
     btnLight = hex("30323f"), btnDark = hex("30323f"), navBg = hex("14141a"), badgeBg = { 0, 0, 0, 0 },
     field = hex("0e0e13"), fieldEdge = hex("2d2f3c"),
-    side = hex("1a1a23"), sideBorder = hex("2a2b37"), head = hex("f2f3f7"), accent = hex(CYAN),
+    side = hex("1a1a23"), sideBorder = hex("2a2b37"), head = hex("f2f3f7"), accent = hex(CYAN), ring = hex(CYAN),
   },
   panel = { kind = "flat", w = 1 },
   tex = {},
@@ -128,6 +129,51 @@ T.terminal = {
   -- not shown (no plaque chrome); kept so code that reads theme.plaque always finds one
   plaque = { fill = { hex("17171e"), hex("111116") }, edge = "line", w = 1, border = hex("2a2b37"), text = hex(CYAN), h = 22 },
 }
+
+-- EllesmereUI: the EllesmereUI suite's look (neutral dark greys, 1 px grey lines, one accent colour) on Terminal's flat
+-- chrome and layout (the same tables, so Terminal's layout checks cover it). The accent and the panel tone come from
+-- EllesmereUI while it is loaded (Integration/Ellesmere.lua calls T.TintEllesmere); otherwise T.TintEllesmere fills those
+-- tokens with EllesmereUI's defaults below.
+local function grey(v, a) return { v, v, v, a or 1 } end
+T.ellesmere = {
+  name = "ellesmere", label = "EllesmereUI",
+  c = {
+    border = grey(0.2), text = grey(0.92), muted = grey(0.62), dim = grey(0.42),
+    green = hex("4fd77c"), red = hex("ee5d55"), blue = hex("8e9cff"), orange = hex("f0a348"), grey = grey(0.56),
+    num = grey(0.96), head = grey(0.96), grid = { 1, 1, 1, 0.05 }, hi = { 1, 1, 1, 0.05 },
+    rowline = { 1, 1, 1, 0.035 }, zebra = { 1, 1, 1, 0.022 },
+    btnFg = grey(0.75), btnSelFg = { 1, 1, 1 }, btnLight = grey(0.2), btnDark = grey(0.2), badgeBg = { 0, 0, 0, 0 },
+    fieldEdge = grey(0.2), sideBorder = grey(0.2),
+  },
+  panel = { kind = "flat", w = 1 },
+  tex = {},
+  btn = "flat", btnH = 20, nav = "underline", badge = "fill", kpiAccent = true, shadow = false, rowSel = "flat",
+  chrome = { flat = true },
+  layout = T.terminal.layout,
+  compact = T.terminal.compact,
+  -- not shown (no plaque chrome); fill and text follow the tint
+  plaque = { edge = "line", w = 1, border = grey(0.2), h = 22 },
+}
+
+-- Tokens drawn in the accent colour, with their alpha, and tokens drawn in a shade of the panel tone (factor).
+local ACCENT_TOKENS = { gold = 1, label = 1, line = 1, accent = 1, ring = 1, area = 0.10, btnSelBg = 0.22 }
+local PANEL_TOKENS = { panel = 1, dialog = 1, btnBg = 1.375, side = 0.75, navBg = 0.75, bg = 0.5, field = 0.375 }
+
+local EUI_ACCENT, EUI_PANEL = { 0.047, 0.824, 0.616 }, { 0.08, 0.08, 0.08 } -- EllesmereUI's defaults
+
+-- Colour the EllesmereUI skin from an accent colour and a panel tone (r, g, b each; missing = EllesmereUI's default).
+-- Skin.SetTheme applies it.
+function T.TintEllesmere(ar, ag, ab, pr, pg, pb)
+  if not ar then ar, ag, ab = EUI_ACCENT[1], EUI_ACCENT[2], EUI_ACCENT[3] end
+  if not pr then pr, pg, pb = EUI_PANEL[1], EUI_PANEL[2], EUI_PANEL[3] end
+  local th = T.ellesmere
+  local c = th.c
+  for k, a in pairs(ACCENT_TOKENS) do c[k] = { ar, ag, ab, a } end
+  for k, f in pairs(PANEL_TOKENS) do c[k] = { math.min(1, pr * f), math.min(1, pg * f), math.min(1, pb * f), 1 } end
+  th.plaque.fill = { c.panel, c.bg }
+  th.plaque.text = c.gold
+end
+T.TintEllesmere()
 
 -- Theme by name; unknown or missing names give the default.
 function T.Get(name) return T[name] and T[name].c and T[name] or T.stone end

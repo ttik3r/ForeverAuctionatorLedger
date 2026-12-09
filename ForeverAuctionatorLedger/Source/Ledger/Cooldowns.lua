@@ -1,7 +1,7 @@
 -- Profession cooldown tracker (AHL-68). The recipe scan (Recorder/Recipes.lua) records the seconds left
 -- on a recipe's cooldown per character as an absolute time: AHLEDGER_DB.cooldowns[char][id] = { name, readyAt }.
 -- id is the recipe id (or the recipe name when the client gives no id). Pure functions, no frames.
--- Shows on the Ledger page (Since last login panel), `/ahl cd`, and one ready line at login (the Profession cooldown alerts module).
+-- Shows in `/fal cd` and as one ready line at login (the Profession cooldown alerts module).
 local A = AHLedger
 local CD = {}
 A.Cooldowns = CD
@@ -60,7 +60,7 @@ function CD.List(db, now)
   return rows
 end
 
--- Lines for `/ahl cd`: "Name - Char - ready" or "Name - Char - 3h 12m".
+-- Lines for `/fal cd`: "Name - Char - ready" or "Name - Char - 3h 12m".
 function CD.Lines(db, now)
   local out = {}
   for _, r in ipairs(CD.List(db, now)) do

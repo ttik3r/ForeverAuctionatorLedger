@@ -85,25 +85,76 @@ local function subheading(parent, text, x, y)
   return fs
 end
 
--- Label / value rows with separators inside `parent` from y. defs { key, label, indent }.
--- Returns rows by key and the height used.
+-- Wrapped text across section `s` in a frame as tall as the text plus `gap`: at the top of `s`, under the frame
+-- `under`, or at the foot of `s` (under = "foot", the gap above the text). Anchor what follows (or what ends above
+-- a foot) to the frame, so a text that wraps to more lines (narrow window, big text) pushes it instead of
+-- covering it. block:SetText(t); an empty block is 1 px.
+local function textBlock(s, font, under, gap)
+  local b = CreateFrame("Frame", nil, s)
+  if under == "foot" then
+    b:SetPoint("BOTTOMLEFT", s, "BOTTOMLEFT", 0, 0)
+    b:SetPoint("BOTTOMRIGHT", s, "BOTTOMRIGHT", 0, 0)
+  else
+    b:SetPoint("TOPLEFT", under or s, under and "BOTTOMLEFT" or "TOPLEFT", 0, 0)
+    b:SetPoint("TOPRIGHT", under or s, under and "BOTTOMRIGHT" or "TOPRIGHT", 0, 0)
+  end
+  b:SetHeight(1)
+  local fs = S.Text(b, font or S.FONT_DISABLE_SMALL, "LEFT")
+  fs:SetWordWrap(true)
+  fs:SetPoint("TOPLEFT", b, "TOPLEFT", 2, under == "foot" and -gap or 0)
+  fs:SetPoint("RIGHT", b, "RIGHT", -2, 0)
+  b.text = fs
+  local function fit()
+    local t = fs:GetText()
+    b:SetHeight(t and t ~= "" and math.ceil(fs:GetStringHeight() or 0) + gap or 1)
+  end
+  b:SetScript("OnSizeChanged", fit)
+  S.OnTextSize(fit)
+  function b:SetText(t) fs:SetText(t); fit() end
+  return b
+end
+
+-- A row of small text at least `base` tall: the theme's height, and never under the text's line plus 4 px.
+local function rowFor(base)
+  local _, size = S.Fonts.small:GetFont()
+  return math.max(S.RowH(base, S.Fonts.small), math.ceil((size or 10) * 1.2) + 4)
+end
+
+-- Label / value rows with separators inside `parent` from y. defs { key, label, indent }. The label ends 8 px before
+-- its value and wraps when both do not fit on one line (a narrow pane, a big text size): its row grows.
+-- Returns rows by key, the height used, and fit(newY), which places the rows again (after new values, a new width or
+-- text size; from newY when given) and returns the new height used.
 local function kvRows(parent, defs, y)
-  local rows = {}
+  local rows, order = {}, {}
   for _, d in ipairs(defs) do
     local r = CreateFrame("Frame", nil, parent)
-    r:SetHeight(ROW)
-    r:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
-    r:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -y)
     separator(r)
-    r.label = S.Text(r, S.FONT_SMALL, "LEFT", d.indent and C.dim or C.muted)
-    r.label:SetPoint("LEFT", r, "LEFT", 2 + (d.indent or 0), 0)
-    r.label:SetText(d.label)
     r.value = S.Text(r, S.FONT_SMALL, "RIGHT")
     r.value:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+    r.value:SetWordWrap(false)
+    r.label = S.Text(r, S.FONT_SMALL, "LEFT", d.indent and C.dim or C.muted)
+    r.label:SetPoint("LEFT", r, "LEFT", 2 + (d.indent or 0), 0)
+    r.label:SetPoint("RIGHT", r.value, "LEFT", -8, 0)
+    r.label:SetWordWrap(true)
+    r.label:SetText(d.label)
     rows[d.key] = r
-    y = y + ROW
+    order[#order + 1] = r
   end
-  return rows, y
+  local function fit(newY)
+    if type(newY) == "number" then y = newY end
+    local yy = y
+    for _, r in ipairs(order) do
+      local h = math.max(rowFor(ROW), math.ceil(r.label:GetStringHeight() or 0) + 6)
+      r:SetHeight(h)
+      r:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -yy)
+      r:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, -yy)
+      yy = yy + h
+    end
+    return yy
+  end
+  parent:HookScript("OnSizeChanged", fit)
+  S.OnTextSize(fit)
+  return rows, fit(), fit
 end
 
 function UI.CreateStatsPage(parent, ctx)
@@ -119,6 +170,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   local function choose(key) page:Select(key) end
   local entries = ST.ListEntries()
+  local hdrByGroup = {}
   page.headers = {}
   for i, e in ipairs(entries) do if e.header then
     local hdr = CreateFrame("Frame", nil, left)
@@ -129,6 +181,7 @@ function UI.CreateStatsPage(parent, ctx)
     hdr.line:SetPoint("BOTTOMLEFT", hdr, "BOTTOMLEFT", 6, 0)
     hdr.line:SetPoint("BOTTOMRIGHT", hdr, "BOTTOMRIGHT", -6, 0)
     page.headers[#page.headers + 1] = hdr
+    hdrByGroup[e.header] = hdr
   end end
   for i, e in ipairs(entries) do if e.section then
     local d = e.section
@@ -179,7 +232,27 @@ function UI.CreateStatsPage(parent, ctx)
   -- Row height follows the room: section rows shrink (to MIN_LIST_ROW, then down to the text height + 3 when
   -- the list still overflows) so the headers and every section fit, down to the minimum window at the largest
   -- text size. In rail mode the headers are a thin gap with the divider only.
+  local rowsPro, vis, nHead, nSec
   local function layoutRows()
+    if not f:IsVisible() then page.rowsDirty = true; return end
+    page.rowsDirty = false
+    local pro = A.Mode.Pro()
+    if rowsPro ~= pro then
+      rowsPro = pro
+      vis = ST.ListEntries(pro)
+      nHead, nSec = 0, 0
+      for _, hdr in ipairs(page.headers) do hdr:Hide() end
+      for _, row in pairs(page.rows) do row:Hide() end
+      for _, e in ipairs(vis) do
+        if e.header then
+          hdrByGroup[e.header]:Show()
+          nHead = nHead + 1
+        else
+          page.rows[e.section.key]:Show()
+          nSec = nSec + 1
+        end
+      end
+    end
     local h = left:GetHeight()
     -- a compact theme (Skin.RowH) lowers the floors so a small window still fits every section; its group
     -- headers are just the label over the divider
@@ -192,14 +265,13 @@ function UI.CreateStatsPage(parent, ctx)
     if h and h > 0 then
       local floor = math.min(S.RowH(MIN_LIST_ROW), math.ceil(select(2, S.Fonts.base:GetFont()) or 12) + 3)
       -- still too short at the floor: the group headers collapse to their divider, as in the rail
-      if labels and h - 8 - #page.headers * hh < floor * #ST.SECTIONS then hh, labels = 8, false end
-      rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - #page.headers * hh) / #ST.SECTIONS)))
+      if labels and h - 8 - nHead * hh < floor * nSec then hh, labels = 8, false end
+      rh = math.max(floor, math.min(LIST_ROW, math.floor((h - 8 - nHead * hh) / nSec)))
     end
-    local y, hi = 4, 0
-    for i, e in ipairs(entries) do
+    local y = 4
+    for _, e in ipairs(vis) do
       if e.header then
-        hi = hi + 1
-        local hdr = page.headers[hi]
+        local hdr = hdrByGroup[e.header]
         hdr:SetHeight(hh)
         hdr:ClearAllPoints()
         hdr:SetPoint("TOPLEFT", left, "TOPLEFT", 3, -y)
@@ -247,6 +319,21 @@ function UI.CreateStatsPage(parent, ctx)
   local sub = S.Text(right, S.FONT, "LEFT", C.muted)
   sub:SetPoint("LEFT", title, "RIGHT", 14, 0)
   sub:SetPoint("RIGHT", right, "RIGHT", -PAD, 0)
+  sub:SetWordWrap(false)
+  -- range, character and count; the character goes first, then the count, when they do not fit next to the title
+  local subParts
+  local function fitSub()
+    if not subParts then return end
+    local room = (right:GetWidth() or 0) - PAD - 14 - PAD - math.ceil(title:GetUnboundedStringWidth())
+    for _, parts in ipairs({ { 1, 2, 3 }, { 1, 3 }, { 1 } }) do
+      local t = {}
+      for _, i in ipairs(parts) do t[#t + 1] = subParts[i] end
+      sub:SetText(table.concat(t, "  "))
+      if room <= 0 or sub:GetUnboundedStringWidth() <= room then return end
+    end
+  end
+  right:HookScript("OnSizeChanged", fitSub)
+  S.OnTextSize(fitSub)
   local rule = S.Divider(right, C.accent, 0.55)
   rule:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -38)
   rule:SetPoint("TOPRIGHT", right, "TOPRIGHT", -PAD, -38)
@@ -259,27 +346,79 @@ function UI.CreateStatsPage(parent, ctx)
   empty:SetPoint("CENTER", right, "CENTER", 0, 0)
   empty:SetText("Nothing recorded in this range. Try a longer range or clear the filters.")
 
+  -- A section is the scroll child of its own scroll frame over the body. It is as tall as the body (a list anchored
+  -- to its bottom fills the rest), taller when what it shows reaches further down (a big text size, the minimum
+  -- window): then it scrolls with the wheel, with the skin's indicator. page:Select measures it after a refresh.
+  -- What is anchored to the section's bottom (a list) follows its height; the rest sets it. The scan walks the
+  -- regions and children as varargs, so a Select builds no tables.
+  local scanFrame
+  local function scanRegions(bottom, low, ...)
+    for i = 1, select("#", ...) do
+      local r = select(i, ...)
+      local blank = r:GetObjectType() == "FontString" and (r:GetText() or "") == "" -- an empty note has no ink
+      local b = r:IsShown() and not blank and r:GetBottom()
+      if b and math.abs(b - bottom) > 1 and r:GetHeight() > 0 then low = math.min(low, b) end
+    end
+    return low
+  end
+  local function scanChildren(bottom, low, ...)
+    for i = 1, select("#", ...) do
+      local c = select(i, ...)
+      if c:IsShown() then
+        local b = c:GetBottom()
+        if b and math.abs(b - bottom) > 1 and c:GetHeight() > 0 then low = math.min(low, b) end
+        if not c.list and c:GetObjectType() ~= "ScrollFrame" then low = scanFrame(c, bottom, low) end
+      end
+    end
+    return low
+  end
+  scanFrame = function(f, bottom, low)
+    return scanChildren(bottom, scanRegions(bottom, low, f:GetRegions()), f:GetChildren())
+  end
+  local function fitSection(s)
+    local sf = s.scroll
+    local h = sf:GetHeight() or 0
+    if h <= 0 then return end
+    s:SetHeight(h)
+    local top, bottom = s:GetTop(), s:GetBottom()
+    if not top then return end
+    local low = scanFrame(s, bottom, bottom)
+    s:SetHeight(low < bottom - 1 and math.ceil(top - low + 6) or h)
+    local range = sf:GetVerticalScrollRange() or 0
+    if (sf:GetVerticalScroll() or 0) > range then sf:SetVerticalScroll(range) end
+  end
   local function section(key)
-    local s = CreateFrame("Frame", nil, body)
-    s:SetAllPoints(body)
+    local sf = CreateFrame("ScrollFrame", nil, body)
+    sf:SetAllPoints(body)
+    sf:Hide()
+    local s = CreateFrame("Frame", nil, sf)
+    s:SetSize(1, 1)
+    sf:SetScrollChild(s)
+    s.scroll = sf
     s:Hide()
+    sf:SetScript("OnSizeChanged", function(_, w) s:SetWidth(w); fitSection(s) end)
+    sf:EnableMouseWheel(true)
+    sf:SetScript("OnMouseWheel", function(_, d)
+      sf:SetVerticalScroll(math.max(0, math.min(sf:GetVerticalScrollRange() or 0, (sf:GetVerticalScroll() or 0) - d * 36)))
+    end)
+    S.ScrollIndicator(sf, sf, s, PAD - 4)
     page.sections[key] = s
     return s
   end
 
-  -- Extra sections (Overview, Time to sell, Timing, Vs market, Fees, Categories, Characters, Items per day).
+  -- Extra sections (Overview, Time to sell, Timing, Vs market, Fees, Categories, Characters).
   local function openMarketItem(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. (d.itemName or d.name))) end
   UI.BuildStatsExtra(page, ctx, section, { tint = tint, inn = inn, out = out, dash = dash, plural = plural, duration = duration,
-    rateColor = rateColor, span = span, separator = separator, subheading = subheading, openMarket = openMarketItem })
+    rateColor = rateColor, span = span, separator = separator, subheading = subheading, textBlock = textBlock, openMarket = openMarketItem })
 
-  UI.BuildCounterparties(page, ctx, section, { subheading = subheading, plural = plural, openMarket = openMarketItem })
-  UI.BuildPhases(page, ctx, section, { subheading = subheading, plural = plural, openMarket = openMarketItem })
-  UI.BuildResults(page, ctx, section, { subheading = subheading, plural = plural, openMarket = openMarketItem, kvRows = kvRows })
-  UI.BuildCapital(page, ctx, section, { subheading = subheading, plural = plural, openMarket = openMarketItem, kvRows = kvRows })
+  UI.BuildCounterparties(page, ctx, section, { subheading = subheading, textBlock = textBlock, plural = plural, openMarket = openMarketItem })
+  UI.BuildPhases(page, ctx, section, { subheading = subheading, textBlock = textBlock, plural = plural, openMarket = openMarketItem })
+  UI.BuildResults(page, ctx, section, { subheading = subheading, textBlock = textBlock, plural = plural, openMarket = openMarketItem, kvRows = kvRows })
+  UI.BuildCapital(page, ctx, section, { subheading = subheading, textBlock = textBlock, plural = plural, openMarket = openMarketItem, kvRows = kvRows })
 
   -- ## Money: gold by source on top, then the AH waterfall, breakdown and days ----------
   local money = section("money")
-  local GROW = 16 -- gold-by-source row
+  local GROW = 16 -- gold-by-source row (at the least)
   local WROW = 16 -- waterfall row
   subheading(money, "All gold, by source", 0, 0)
 
@@ -324,18 +463,15 @@ function UI.CreateStatsPage(parent, ctx)
   end
 
   local NSRC = 1 + #A.Other.KINDS + 1
-  local grows = {}
+  local NSTEP = 6 -- Stats.Waterfall steps
+  local grows, heads = {}, {}
   for i = 1, NSRC do
-    local y = 20 + (i - 1) * GROW
     local r = CreateFrame("Frame", nil, money)
-    r:SetHeight(GROW)
-    r:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -y)
-    r:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -y)
     separator(r)
     local last = i == NSRC
     r.label = S.Text(r, S.FONT_SMALL, "LEFT", last and C.text or C.muted)
     r.label:SetPoint("LEFT", r, "LEFT", 2, 0)
-    r.label:SetWidth(110)
+    r.label:SetWordWrap(false)
     r.net = S.Text(r, last and S.FONT or S.FONT_SMALL, "RIGHT")
     r.net:SetPoint("RIGHT", r, "RIGHT", -2, 0)
     r.net:SetWidth(90)
@@ -347,7 +483,6 @@ function UI.CreateStatsPage(parent, ctx)
     r.inn:SetWidth(90)
     if not last then
       r.bar = twoSided(r, 10)
-      r.bar:SetPoint("LEFT", r, "LEFT", 122, 0)
       r.bar:SetPoint("RIGHT", r.inn, "LEFT", -14, 0)
     end
     grows[i] = r
@@ -360,40 +495,71 @@ function UI.CreateStatsPage(parent, ctx)
   end
 
   -- Auction house block: waterfall (left) with the day figures, breakdown (right).
-  local ay = 20 + NSRC * GROW + 8
-  subheading(money, "Auction house: where the gold goes", 0, ay)
-  local top = ay + 20
+  local ahHead = subheading(money, "Auction house: where the gold goes", 0, 0)
   local mleft = CreateFrame("Frame", nil, money)
-  mleft:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -top)
-  mleft:SetPoint("TOPRIGHT", money, "TOP", -10, -top)
-  mleft:SetHeight(5 * WROW + 3 * ROW + 8)
   local mright = CreateFrame("Frame", nil, money)
-  mright:SetPoint("TOPLEFT", money, "TOP", 10, -top)
-  mright:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -top)
-  mright:SetHeight(6 * ROW)
   local wrows = {}
-  for i = 1, 5 do
+  for i = 1, NSTEP do
     local r = CreateFrame("Frame", nil, mleft)
-    r:SetHeight(WROW)
-    r:SetPoint("TOPLEFT", mleft, "TOPLEFT", 0, -((i - 1) * WROW))
-    r:SetPoint("TOPRIGHT", mleft, "TOPRIGHT", 0, -((i - 1) * WROW))
     separator(r)
     r.label = S.Text(r, S.FONT_SMALL, "LEFT", C.muted)
     r.label:SetPoint("LEFT", r, "LEFT", 2, 0)
-    r.label:SetWidth(118)
+    r.label:SetWordWrap(false)
     r.value = S.Text(r, S.FONT_SMALL, "RIGHT")
     r.value:SetPoint("RIGHT", r, "RIGHT", -2, 0)
     r.value:SetWidth(80)
     r.bar = span(r, 10)
-    r.bar:SetPoint("LEFT", r, "LEFT", 124, 0)
     r.bar:SetPoint("RIGHT", r.value, "LEFT", -8, 0)
     wrows[i] = r
   end
-  local mrows = kvRows(mright, { { key = "gross", label = "Gross sales" }, { key = "cut", label = "AH cut paid" },
+  local mrows, _, mFit = kvRows(mright, { { key = "gross", label = "Gross sales" }, { key = "cut", label = "AH cut paid" },
     { key = "paid", label = "Deposits paid on posts" }, { key = "back", label = "Deposits refunded on sales" },
-    { key = "lost", label = "Deposits lost" }, { key = "spent", label = "Purchases spent" } }, 0)
-  local drows = kvRows(mleft, { { key = "days", label = "Active days" }, { key = "avg", label = "Average net per active day" },
-    { key = "bw", label = "Best / worst day" } }, 5 * WROW + 8)
+    { key = "lost", label = "Deposits lost" }, { key = "fees", label = "Cancel fees" }, { key = "spent", label = "Purchases spent" } }, 0)
+  local drows, _, dFit = kvRows(mleft, { { key = "days", label = "Active days" }, { key = "avg", label = "Average net per active day" },
+    { key = "bw", label = "Best / worst day" } }, 0)
+
+  -- Rows are as tall as the text needs, labels as wide as the longest one; everything below follows. The section
+  -- scrolls when this is taller than the page (the minimum window, a big text size).
+  local function placeMoney()
+    local gh, wh = rowFor(GROW), rowFor(WROW)
+    local lw = 110
+    for _, r in ipairs(grows) do lw = math.max(lw, math.ceil(r.label:GetUnboundedStringWidth()) + 4) end
+    for i, r in ipairs(grows) do
+      local y = 20 + (i - 1) * gh
+      r:SetHeight(gh)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -y)
+      r:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -y)
+      r.label:SetWidth(lw)
+      if r.bar then r.bar:ClearAllPoints(); r.bar:SetPoint("LEFT", r, "LEFT", lw + 12, 0); r.bar:SetPoint("RIGHT", r.inn, "LEFT", -14, 0) end
+    end
+    local ay = 20 + NSRC * gh + 8
+    ahHead:ClearAllPoints()
+    ahHead:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -ay)
+    local top = ay + 20
+    mleft:ClearAllPoints()
+    mleft:SetPoint("TOPLEFT", money, "TOPLEFT", 0, -top)
+    mleft:SetPoint("TOPRIGHT", money, "TOP", -10, -top)
+    mright:ClearAllPoints()
+    mright:SetPoint("TOPLEFT", money, "TOP", 10, -top)
+    mright:SetPoint("TOPRIGHT", money, "TOPRIGHT", 0, -top)
+    local wl = 118
+    for _, r in ipairs(wrows) do wl = math.max(wl, math.ceil(r.label:GetUnboundedStringWidth()) + 4) end
+    for i, r in ipairs(wrows) do
+      r:SetHeight(wh)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", mleft, "TOPLEFT", 0, -((i - 1) * wh))
+      r:SetPoint("TOPRIGHT", mleft, "TOPRIGHT", 0, -((i - 1) * wh))
+      r.label:SetWidth(wl)
+      r.bar:ClearAllPoints()
+      r.bar:SetPoint("LEFT", r, "LEFT", wl + 6, 0)
+      r.bar:SetPoint("RIGHT", r.value, "LEFT", -8, 0)
+    end
+    mleft:SetHeight(dFit(NSTEP * wh + 8))
+    mright:SetHeight(mFit())
+  end
+  placeMoney()
+  S.OnRelayout(placeMoney)
 
   function money.Refresh(st)
     local db, range, char, now, extra = A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra()
@@ -440,11 +606,13 @@ function UI.CreateStatsPage(parent, ctx)
     mrows.paid.value:SetText(out(m.depositPaid))
     mrows.back.value:SetText(inn(m.depositBack))
     mrows.lost.value:SetText(out(m.depositLost))
+    mrows.fees.value:SetText(out(m.cancelFees or 0))
     mrows.spent.value:SetText(out(m.spent))
     drows.days.value:SetText(tostring(m.activeDays))
     drows.avg.value:SetText(m.avgNetPerDay and S.Signed(m.avgNetPerDay) or dash())
     drows.bw.value:SetText((m.bestDay and (tint(m.bestDay.date .. "  ", "muted") .. S.Signed(m.bestDay.net)) or dash())
       .. tint("   /   ", "dim") .. (m.worstDay and S.Signed(m.worstDay.net) or dash()))
+    placeMoney()
   end
 
   -- ## Listings: rate bars plus counts ----------------------------------------------
@@ -543,6 +711,14 @@ function UI.CreateStatsPage(parent, ctx)
       r.bar = span(r, 5)
       r.bar:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 8, 1)
       r.bar:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+      r:EnableMouse(true) -- the name may be cut: the tooltip has all of it
+      r:SetScript("OnEnter", function(self)
+        if not (GameTooltip and self.itemName) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.itemName)
+        GameTooltip:Show()
+      end)
+      r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       col.rows[i] = r
     end
     col.none = S.Text(col, S.FONT_DISABLE_SMALL, "LEFT")
@@ -552,9 +728,10 @@ function UI.CreateStatsPage(parent, ctx)
   end
   local depCol = lossColumn("Most deposits lost", false)
   local canCol = lossColumn("Most cancelled", true)
-  local lossSum = S.Text(loss, S.FONT, "LEFT", C.muted)
-  lossSum:SetPoint("TOPLEFT", loss, "TOPLEFT", 2, -(24 + 5 * LROW + 20))
-  lossSum:SetPoint("RIGHT", loss, "RIGHT", 0, 0)
+  local lossSum = textBlock(loss, S.FONT, nil, 0)
+  lossSum:ClearAllPoints()
+  lossSum:SetPoint("TOPLEFT", loss, "TOPLEFT", 0, -(24 + 5 * LROW + 12))
+  lossSum:SetPoint("TOPRIGHT", loss, "TOPRIGHT", 0, -(24 + 5 * LROW + 12))
 
   local function fillLoss(col, data, key, text, color)
     col.none:SetShown(#data == 0)
@@ -564,6 +741,7 @@ function UI.CreateStatsPage(parent, ctx)
       local d = data[i]
       r:SetShown(d ~= nil)
       if d then
+        r.itemName = d.name
         r.icon:Set(d.itemID or d.link, d.name)
         r.name:SetText(S.ItemName(d.name, d.itemID, d.link))
         r.value:SetText(text(d))
@@ -592,12 +770,9 @@ function UI.CreateStatsPage(parent, ctx)
     { "streak", "Longest sale streak", false, icons .. "Spell_Nature_Lightning" },
     { "items", "Distinct items traded", false, icons .. "INV_Misc_Bag_08" },
     { "chars", "Characters active", false, icons .. "INV_Misc_GroupNeedMore" } }
-  local rrows = {}
+  local rrows, rorder = {}, {}
   for i, d in ipairs(rdefs) do
     local r = CreateFrame("Frame", nil, rec)
-    r:SetHeight(CARD)
-    r:SetPoint("TOPLEFT", rec, "TOPLEFT", 0, -((i - 1) * CARD))
-    r:SetPoint("TOPRIGHT", rec, "TOPRIGHT", 0, -((i - 1) * CARD))
     separator(r)
     r.icon = S.Icon(r, 30)
     r.icon:SetPoint("LEFT", r, "LEFT", 2, 0)
@@ -605,13 +780,29 @@ function UI.CreateStatsPage(parent, ctx)
     r.value = S.Text(r, S.FONT_NORMAL, "RIGHT")
     r.value:SetPoint("RIGHT", r, "RIGHT", -4, 0)
     r.label = S.Text(r, S.FONT_LABEL, "LEFT", C.accent)
-    r.label:SetPoint("TOPLEFT", r.icon, "TOPRIGHT", 10, -2)
+    r.label:SetPoint("TOPLEFT", r, "TOPLEFT", 44, -4)
     r.label:SetText(d[2])
     r.name = S.Text(r, S.FONT)
-    r.name:SetPoint("BOTTOMLEFT", r.icon, "BOTTOMRIGHT", 10, 1)
+    r.name:SetPoint("TOPLEFT", r.label, "BOTTOMLEFT", 0, -1)
     r.name:SetPoint("RIGHT", r.value, "LEFT", -10, 0)
     rrows[d[1]] = r
+    rorder[i] = r
   end
+  -- a card holds the label line over the name line at the text size
+  local function placeRecords()
+    local h = CARD
+    for _, r in ipairs(rorder) do
+      h = math.max(h, math.ceil(r.label:GetStringHeight() or 0) + math.ceil(r.name:GetStringHeight() or 0) + 10)
+    end
+    for i, r in ipairs(rorder) do
+      r:SetHeight(h)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", rec, "TOPLEFT", 0, -((i - 1) * h))
+      r:SetPoint("TOPRIGHT", rec, "TOPRIGHT", 0, -((i - 1) * h))
+    end
+  end
+  placeRecords()
+  S.OnTextSize(placeRecords)
   local function setRecord(r, item, name, value)
     if item then r.icon:Set(item.itemID or item.link, item.name) else r.icon:SetPath(r.fallback) end
     r.name:SetText(name or dash())
@@ -625,7 +816,8 @@ function UI.CreateStatsPage(parent, ctx)
       big and (tint(big.date .. "  ", "muted") .. inn(big.gross)))
     local ms, mp = R.mostSold, R.mostProfitable
     setRecord(rrows.sold, ms, ms and S.ItemName(ms.name, ms.itemID, ms.link), ms and plural(ms.qty, "unit", "units"))
-    setRecord(rrows.profit, mp, mp and S.ItemName(mp.name, mp.itemID, mp.link), mp and S.Signed(mp.net))
+    setRecord(rrows.profit, mp, mp and S.ItemName(mp.name, mp.itemID, mp.link), mp and (S.Signed(mp.value)
+      .. (mp.basis == "net" and tint("  net, no cost known", "muted") or mp.estimated and tint("  estimated", "muted") or "")))
     setRecord(rrows.busy, nil, R.busiestDay and R.busiestDay.date, R.busiestDay and plural(R.busiestDay.events, "event", "events"))
     setRecord(rrows.streak, nil, R.streak > 0 and plural(R.streak, "day", "days") or nil,
       R.streakEnd and tint("ending " .. R.streakEnd, "muted"))
@@ -738,62 +930,46 @@ function UI.CreateStatsPage(parent, ctx)
 
   -- ## Tags: totals per tag ---------------------------------------------------------------
   local tgs = section("tags")
-  local TROW = 26
-  local function tcol(text, right, w, justify)
-    local l = S.Label(tgs, text, C.muted)
-    l:SetJustifyH(justify or "RIGHT")
-    l:SetPoint("TOPRIGHT", tgs, "TOPRIGHT", -right, -2)
-    l:SetWidth(w)
-  end
-  S.Label(tgs, "Tag", C.muted):SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -2)
-  tcol("Sale rate", 0, 60)
-  tcol("Profit", 64, 96)
-  tcol("Net", 164, 96)
-  tcol("Gross sales", 264, 96)
-  tcol("Items", 364, 44)
-  local trow = {}
-  for i = 1, MAX_CHAR_ROWS do
-    local r = CreateFrame("Frame", nil, tgs)
-    r:SetHeight(TROW)
-    r:SetPoint("TOPLEFT", tgs, "TOPLEFT", 0, -(20 + (i - 1) * TROW))
-    r:SetPoint("TOPRIGHT", tgs, "TOPRIGHT", 0, -(20 + (i - 1) * TROW))
-    separator(r)
-    r.rate = S.Text(r, S.FONT_SMALL, "RIGHT"); r.rate:SetPoint("RIGHT", r, "RIGHT", -2, 0); r.rate:SetWidth(56)
-    r.profit = S.Text(r, S.FONT_SMALL, "RIGHT"); r.profit:SetPoint("RIGHT", r, "RIGHT", -64, 0); r.profit:SetWidth(96)
-    r.net = S.Text(r, S.FONT_SMALL, "RIGHT"); r.net:SetPoint("RIGHT", r, "RIGHT", -164, 0); r.net:SetWidth(96)
-    r.gross = S.Text(r, S.FONT_SMALL, "RIGHT"); r.gross:SetPoint("RIGHT", r, "RIGHT", -264, 0); r.gross:SetWidth(96)
-    r.items = S.Text(r, S.FONT_SMALL, "RIGHT", C.muted); r.items:SetPoint("RIGHT", r, "RIGHT", -364, 0); r.items:SetWidth(44)
-    r.name = S.Text(r, S.FONT_SMALL)
-    r.name:SetPoint("LEFT", r, "LEFT", 2, 0)
-    r.name:SetPoint("RIGHT", r.items, "LEFT", -8, 0)
-    trow[i] = r
-  end
+  local tagList = UI.CreateList(tgs, {
+    { key = "name", title = "Tag", weight = 1, nosort = true, text = function(r) return r.name end },
+    { key = "items", drop = 3, title = "Items", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.items) end },
+    { key = "gross", drop = 2, title = "Gross sales", width = 96, align = "RIGHT", nosort = true, text = function(r) return inn(r.gross) end },
+    { key = "net", title = "Net", width = 96, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
+    { key = "profit", title = "Profit", width = 96, align = "RIGHT", nosort = true,
+      text = function(r) return r.profitItems > 0 and S.Signed(r.profit) or dash() end },
+    { key = "rate", drop = 1, title = "Sale rate", width = 60, align = "RIGHT", nosort = true,
+      text = function(r) return r.saleRate and string.format("%.0f%%", r.saleRate * 100) or dash() end },
+  }, { id = "stats.tags", sortKey = "none", rowH = 26, minFlex = 130, emptyText = "" })
+  tagList.frame:SetPoint("TOPLEFT", tgs, "TOPLEFT", 0, 0)
+  tagList.frame:SetPoint("TOPRIGHT", tgs, "TOPRIGHT", 0, 0)
   local tagNone = S.Text(tgs, S.FONT_DISABLE, "LEFT")
   tagNone:SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -26)
   tagNone:SetWidth(460)
   tagNone:SetWordWrap(true)
-  tagNone:SetText("No tags yet. Right-click an item in By item to tag it, or create tags in Settings.")
+  tagNone:SetText("No tags yet. Right-click an item in By item to tag it, or create them in Settings.")
+  local tagLink = UI.SettingsLink(tgs, "Characters & tags", "people")
+  tagLink:SetPoint("TOPLEFT", tagNone, "BOTTOMLEFT", 0, -6)
   local tagNote = S.Text(tgs, S.FONT_DISABLE_SMALL, "LEFT")
   tagNote:SetWidth(460)
   tagNote:SetWordWrap(true)
 
-  function tgs.Refresh(st)
-    local n = math.min(#st.tags, MAX_CHAR_ROWS)
-    tagNone:SetShown(#st.tags == 0)
-    for i, row in ipairs(trow) do
-      local d = st.tags[i]
-      row:SetShown(i <= n)
-      if d then
-        row.name:SetText(d.name)
-        row.items:SetText(tostring(d.items))
-        row.gross:SetText(inn(d.gross))
-        row.net:SetText(S.Signed(d.net))
-        row.profit:SetText(d.profitItems > 0 and S.Signed(d.profit) or dash())
-        row.rate:SetText(d.saleRate and string.format("%.0f%%", d.saleRate * 100) or dash())
-      end
-    end
+  local function fitTags()
+    local n = math.min(#(page.tagRows or {}), MAX_CHAR_ROWS)
+    tagList.frame:SetHeight(tagList.headerH + math.max(1, n) * tagList.rowH + 6) -- the list's content sits 3 px inside top and bottom
     tagNote:ClearAllPoints()
-    tagNote:SetPoint("TOPLEFT", tgs, "TOPLEFT", 2, -(20 + n * TROW + 8))
+    tagNote:SetPoint("TOPLEFT", tagList.frame, "BOTTOMLEFT", 2, -8)
+  end
+  S.OnRelayout(fitTags)
+
+  function tgs.Refresh(st)
+    local rows = {}
+    for i = 1, math.min(#st.tags, MAX_CHAR_ROWS) do rows[i] = st.tags[i] end
+    page.tagRows = rows
+    tagNone:SetShown(#st.tags == 0)
+    tagLink:SetShown(#st.tags == 0)
+    tagList.frame:SetShown(#st.tags > 0)
+    tagList:SetRows(rows)
+    fitTags()
     tagNote:SetText(#st.tags > 0 and "Profit counts the items of the tag whose cost is known." or "")
   end
 
@@ -814,42 +990,46 @@ function UI.CreateStatsPage(parent, ctx)
   local icount = S.Text(ibar, S.FONT, "RIGHT", C.muted)
   icount:SetPoint("RIGHT", ibar, "RIGHT", -2, 0)
 
-  local function price(r) return r and r > 0 and U.CoinsShort(r) or dash() end
+  -- narrow cells: money in one unit (the tooltip and the Market page have it exact)
+  local unit = U.CoinsUnit
+  local function price(r) return r and r > 0 and unit(r) or dash() end
   local function cost(r)
     if not r.avgCost then return dash() end
-    local t = U.CoinsShort(r.avgCost)
+    local t = unit(r.avgCost)
     return r.costSource == "purchases" and t or tint(t .. "*", "gold")
   end
-  local function profit(r) return r.profit and S.Signed(r.profit) or dash() end
+  local function profit(r) return r.profit and S.Signed(r.profit, unit) or dash() end
+  -- the one stop-posting flag: Results' list over the last 30 days, whatever the page range
+  local function stopOf(r) return A.Results.StopOf(A.DB.Get(), { itemID = r.itemID, name = r.itemName }, time()) end
   local function profitPct(r)
     if not r.profitPct then return dash() end
     return tint(string.format("%+.0f%%", r.profitPct), r.profit >= 0 and "green" or "red")
   end
   local icols = {
     { key = "itemName", title = "Item", weight = 30, firstAsc = true, kind = "item" },
-    { key = "spark", title = "30d price", width = 64, nosort = true, kind = "spark",
+    { key = "spark", drop = 5, title = "30d price", width = 64, nosort = true, kind = "spark",
       values = function(r) return its.SparkValues(r) end },
     { key = "soldQty", title = "Sold", width = 40, align = "RIGHT", text = function(r) return tostring(r.soldQty) end },
     { key = "perDay", title = "/day", width = 40, align = "RIGHT",
       text = function(r) return r.perDay and string.format(r.perDay < 10 and "%.1f" or "%.0f", r.perDay) or dash() end },
     { key = "avgPrice", title = "Avg sell", width = 56, align = "RIGHT", text = function(r) return price(r.avgPrice) end },
     { key = "avgCost", title = "Avg cost", width = 62, align = "RIGHT", text = cost },
-    { key = "sellChance", title = "Sell chance", width = 76, kind = "bar", value = function(r) return r.sellChance end },
-    { key = "sellThrough", title = "Sell-thru", width = 50, align = "RIGHT", text = function(r)
+    { key = "sellChance", drop = 3, title = "Sell chance", width = 76, kind = "bar", value = function(r) return r.sellChance end },
+    { key = "sellThrough", drop = 2, title = "Sell-thru", width = 50, align = "RIGHT", text = function(r)
         if not r.sellThrough then return dash() end
         local t = string.format("%.0f%%", r.sellThrough * 100)
-        return r.stop and tint(t .. " !", "red") or t
+        return stopOf(r) and tint(t .. " !", "red") or t
       end },
-    { key = "lostDepositRate", title = "Dep. lost", width = 44, align = "RIGHT",
+    { key = "lostDepositRate", drop = 6, title = "Dep. lost", width = 44, align = "RIGHT",
       text = function(r) return r.lostDepositRate and string.format("%.0f%%", r.lostDepositRate * 100) or dash() end },
-    { key = "depositLost", title = "Deposits lost", width = 64, align = "RIGHT",
-      text = function(r) return r.depositLost > 0 and tint(U.CoinsShort(r.depositLost), "red") or tint("0", "dim") end },
-    { key = "net", title = "Net", width = 68, align = "RIGHT", text = function(r) return S.Signed(r.net) end },
+    { key = "depositLost", drop = 1, title = "Deposits lost", width = 64, align = "RIGHT",
+      text = function(r) return r.depositLost > 0 and tint(unit(r.depositLost), "red") or tint("0", "dim") end },
+    { key = "net", title = "Net", width = 68, align = "RIGHT", text = function(r) return S.Signed(r.net, unit) end },
     { key = "profit", title = "Profit", width = 70, align = "RIGHT", text = profit },
-    { key = "profitPct", title = "Profit %", width = 48, align = "RIGHT", text = profitPct },
+    { key = "profitPct", drop = 4, title = "Profit %", width = 48, align = "RIGHT", text = profitPct },
   }
   local function openMarket(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
-  local ilist = UI.CreateList(its, icols, { sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
+  local ilist = UI.CreateList(its, icols, { id = "stats.items", minFlex = 130, sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
     onItemOpen = openMarket,
     onClick = function(d, button)
       if button == "RightButton" then return page:OpenItemMenu(d) end
@@ -862,11 +1042,11 @@ function UI.CreateStatsPage(parent, ctx)
       end
       if d.sellChance then
         tip:AddLine(" ")
-        local badge = A.Rate.Badge(d.exposure)
-        tip:AddLine(string.format("Sell chance %.0f%% within %d day (%.2f units/unit-day)%s", d.sellChance * 100,
-          A.Rate.HORIZON_DAYS, d.exposure.lambda, badge and (", " .. badge) or ""), 1, 1, 1, true)
+        tip:AddLine(string.format("Sell chance %.0f%% in %d h (%.2f sold per listed unit-day, %s)", d.sellChance * 100,
+          d.exposure.horizon, d.exposure.lambda, d.exposure.confidence), 1, 1, 1, true)
       end
-      if d.stop then tip:AddLine("Stop posting: " .. d.stop, 1, 0.3, 0.3, true) end
+      local stop = stopOf(d)
+      if stop then tip:AddLine("Stop posting: " .. stop .. " (last 30 days)", 1, 0.3, 0.3, true) end
       local h = A.ItemStats.Hint(A.DB.Get(), { itemID = d.itemID, name = d.itemName }, time())
       local text = A.Tooltip.HintText(h)
       if text then tip:AddLine(" "); tip:AddLine(text, 1, 1, 1, true) end
@@ -956,16 +1136,19 @@ function UI.CreateStatsPage(parent, ctx)
     local label = key
     for _, d in ipairs(ST.SECTIONS) do if d.key == key then label = d.label end end
     title:SetText(label)
-    if not st then sub:SetText(""); return end
+    if not st then subParts = nil; sub:SetText(""); return end
     local rname = UI.RANGE_NAME and UI.RANGE_NAME[UI.Range()] or UI.Range()
     local scope = UI.state.char or "all characters"
-    sub:SetText(tint(rname, "accent") .. "  " .. tint(scope, "muted") .. "  " .. tint(detailText(key, st), "green"))
+    subParts = { tint(rname, "accent"), tint(scope, "muted"), tint(detailText(key, st), "green") }
+    fitSub()
   end
 
   function page:Select(key)
-    key = ST.SectionKey(key)
+    local wanted = ST.SectionKey(key)
+    key = ST.SectionKey(wanted, A.Mode.Pro())
     self.section = key
-    UI.Settings().statsSection = key
+    -- Overview can be shown in Ledger mode without replacing a saved trading section.
+    if key == wanted then UI.Settings().statsSection = key end
     self:SetRail(key == "items")
     for k, row in pairs(self.rows) do
       local on = k == key
@@ -978,11 +1161,21 @@ function UI.CreateStatsPage(parent, ctx)
     -- markers, raid prep, Blackwater run on prices, not the records in range; Results also shows aging stock,
     -- Capital the stock held now
     local always = key == "phases" or key == "blackwater" or key == "crafts" or key == "results" or key == "capital"
-    for k, s in pairs(self.sections) do s:SetShown(k == key and (always or not (st and st.empty))) end
+    for k, s in pairs(self.sections) do
+      local on = k == key and (always or not (st and st.empty))
+      s:SetShown(on); s.scroll:SetShown(on)
+    end
     empty:SetShown(st and st.empty and not always or false)
     showHeader()
-    if st and (always or not st.empty) and self.sections[key].Refresh then self.sections[key].Refresh(st) end
+    local s = self.sections[key]
+    if st and (always or not st.empty) and s.Refresh then s.Refresh(st) end
+    if self.scrolledTo ~= key then s.scroll:SetVerticalScroll(0); self.scrolledTo = key end
+    fitSection(s)
   end
+  S.OnRelayout(function()
+    local s = page.section and page.sections[page.section]
+    if s and s:IsVisible() then fitSection(s) end
+  end)
 
   function page:Compute()
     return ST.Compute(A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra())
@@ -990,6 +1183,7 @@ function UI.CreateStatsPage(parent, ctx)
 
   function page:Refresh()
     if not A.DB.ready then return end
+    if self.rowsDirty then layoutRows() end
     local st = self:Compute()
     self.stats = st
     self.cache = {}
@@ -1006,8 +1200,17 @@ function UI.CreateStatsPage(parent, ctx)
       if st.empty and d.key ~= "blackwater" and d.key ~= "crafts" and d.key ~= "results" and d.key ~= "capital" then text, color = "-", "dim" end
       self.rows[d.key].head:SetText(tint(text, color))
     end
-    self:Select(page.section or UI.Settings().statsSection)
+    self:Select(self.pendingSection or UI.Settings().statsSection)
+    self.pendingSection = nil
   end
+
+  -- Leave a closed page alone; its next Refresh applies the new mode.
+  A.Mode.Subscribe(function(pro)
+    if rowsPro == pro then return end
+    if not f:IsVisible() then page.rowsDirty = true; return end
+    layoutRows()
+    page:Select(UI.Settings().statsSection)
+  end)
 
   function page:Export()
     if not A.DB.ready then return end

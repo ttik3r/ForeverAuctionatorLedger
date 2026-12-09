@@ -2,7 +2,31 @@
 local PG = PG
 local rect = PG.rect
 
--- ## text measuring (the page installs __measure; headless uses an estimate)
+-- ## text measuring (the page installs __measure; headless uses the table below)
+-- Advance widths, in thousandths of an em, of ASCII 32..126 in the playground's font (Palatino, the first of
+-- app.js's FONT stack the browser has), measured once with canvas measureText at 1000px. The headless layout
+-- then agrees with the browser to a few percent (kerning is the difference). Anything else counts as one
+-- 500-unit glyph, except the few listed in WIDE.
+-- FRIZ is a Palatino table scaled to cover Friz Quadrata, the font the client draws with (mixed case runs up to 8% wider).
+local FRIZ = 1.08
+local GLYPHS = {
+  250, 278, 371, 606, 500, 840, 778, 208, 333, 333, 389, 606, 250, 333, 250, 606, 500, 500, 500,
+  500, 500, 500, 500, 500, 500, 500, 250, 250, 606, 606, 606, 444, 747, 778, 611, 709, 774, 611,
+  556, 763, 832, 337, 333, 726, 611, 946, 831, 786, 604, 786, 668, 525, 613, 778, 722, 1000, 667,
+  667, 667, 333, 606, 333, 606, 500, 333, 500, 553, 444, 611, 479, 333, 556, 582, 291, 234, 556,
+  291, 883, 582, 546, 601, 560, 395, 424, 326, 603, 565, 834, 516, 556, 500, 333, 606, 333, 606,
+}
+local WIDE = { ["·"] = 250, ["–"] = 500, ["—"] = 1000, ["…"] = 1000, ["×"] = 606, ["▲"] = 990, ["▼"] = 990, ["●"] = 604,
+  ["›"] = 331, ["’"] = 278, ["≥"] = 549, ["≤"] = 549, ["→"] = 1000 }
+local function estimate(s, size)
+  local units = 0
+  for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    local b = #ch == 1 and ch:byte()
+    units = units + (b and GLYPHS[b - 31] or WIDE[ch] or 500)
+  end
+  return units * size * FRIZ / 1000
+end
+
 local mcache, mcount = {}, 0
 function PG.measure(s, size)
   if s == "" then return 0 end
@@ -11,7 +35,7 @@ function PG.measure(s, size)
   if w then return w end
   local f = rawget(_G, "__measure")
   if f then w = f(s, size)
-  else w = #s:gsub("[\128-\191]", "") * size * 0.5 end
+  else w = estimate(s, size) end
   mcount = mcount + 1
   if mcount > 6000 then mcache, mcount = {}, 0 end
   mcache[key] = w
@@ -87,6 +111,16 @@ function PG.textLayout(fs, boxW)
     if r.nl then newline()
     elseif r.tex then
       local w = (r.w and r.w > 0) and r.w or size
+      if fs._wrap and boxW and #cur.atoms > 1 and cur.w + w > boxW + 0.01 then
+        -- an icon touching the word before it (no space between) wraps together with that word
+        local last = cur.atoms[#cur.atoms]
+        if last.s and last.w == last.tw then
+          cur.atoms[#cur.atoms] = nil
+          cur.w = cur.w - last.w
+          newline()
+          cur.atoms[1], cur.w = last, last.w
+        end
+      end
       cur.atoms[#cur.atoms + 1] = { tex = r.tex, w = w, tw = w, h = (r.h and r.h > 0) and r.h or size }
       cur.w = cur.w + w
     else
@@ -110,16 +144,17 @@ function PG.textLayout(fs, boxW)
     local last = ln.atoms[#ln.atoms]
     if last then ln.w = ln.w - (last.w - last.tw) end
   end
-  if fs._maxLines and fs._maxLines > 0 and #lines > fs._maxLines then
+  local cut = fs._maxLines and fs._maxLines > 0 and #lines > fs._maxLines
+  if cut then
     for i = #lines, fs._maxLines + 1, -1 do lines[i] = nil end
     local l = lines[#lines]; l.atoms[#l.atoms + 1] = { s = "...", w = PG.measure("...", size), tw = PG.measure("...", size) }
   end
   local maxW = 0
   for _, ln in ipairs(lines) do
-    if boxW and (not fs._wrap or #lines == 1 and false) and ln.w > boxW + 0.01 then truncate(ln, boxW, size) end
+    if boxW and not fs._wrap and ln.w > boxW + 0.01 then truncate(ln, boxW, size); cut = true end
     maxW = math.max(maxW, ln.w)
   end
-  local lay = { lines = lines, w = maxW, h = #lines * lineH, lineH = lineH, size = size }
+  local lay = { lines = lines, w = maxW, h = #lines * lineH, lineH = lineH, size = size, cut = cut }
   fs._layKey, fs._lay = key, lay
   return lay
 end
@@ -149,6 +184,7 @@ local function texStyle(t)
   if fl:find("ui%-background%-rock") or fl:find("ui%-background%-marble") or fl:find("dialogbox%-background") then return "slate" end
   if fl:find("media\\cog", 1, true) then return "cog" end
   if fl:find("media\\goblinomics", 1, true) then return "goblinomics" end
+  if fl:find("media\\goblinring", 1, true) then return "goblinring" end
   if fl:find("tempportraitalphamask", 1, true) then return "disc" end
   if fl:find("inv_misc_coin", 1, true) then return "coin" end
   if fl:find("sortarrow", 1, true) then return "arrow" end
@@ -192,11 +228,12 @@ local function scr(clip)  -- WoW clip rect -> screen rect
   return { clip[1], PG.SH - (clip[2] + clip[4]), clip[3], clip[4] }
 end
 
-function PG.drawList()
+function PG.drawList(withOwners) -- the layout smoke tests request the source region of each primitive
   local out, n = {}, 0
   local SH = PG.SH
-  local function add(sk, lv, ly, sub, prim)
+  local function add(sk, lv, ly, sub, prim, owner)
     n = n + 1
+    if withOwners then prim.o = owner end
     out[#out + 1] = { sk, lv, ly, sub, n, prim }
   end
 
@@ -227,9 +264,9 @@ function PG.drawList()
       local x0 = x
       for _, at in ipairs(ln.atoms) do
         if at.tex then
-          add(sk, lv, 4, 99, { k = "i", s = at.tex, x = x, y = ycen - at.h / 2, w = at.w, h = at.h, a = ca, clip = scr(clip) })
+          add(sk, lv, 4, 99, { k = "i", s = at.tex, x = x, y = ycen - at.h / 2, w = at.w, h = at.h, a = ca, clip = scr(clip) }, fs)
         elseif at.s ~= "" then
-          add(sk, lv, 4, 99, { k = "t", s = at.s, x = x, y = ycen, c = at.c or hex(col), a = ca, sz = sz, clip = scr(clip) })
+          add(sk, lv, 4, 99, { k = "t", s = at.s, x = x, y = ycen, c = at.c or hex(col), a = ca, sz = sz, clip = scr(clip) }, fs)
         end
         x = x + at.w
       end
@@ -271,7 +308,7 @@ function PG.drawList()
     if prim.k == "g" then prim.add = t._add or nil end
     if t._add or layer == "HIGHLIGHT" and t._add ~= false then prim.add = true end
     if t._rot and t._rot ~= 0 then prim.rot = -t._rot end
-    add(sk, lv, PG.LAYER[layer], t._sub or 0, prim)
+    add(sk, lv, PG.LAYER[layer], t._sub or 0, prim, t)
   end
 
   local function emitLine(f, t, sk, lv, a, clip)

@@ -41,6 +41,9 @@
         <label><input type="radio" name="mode" value="standalone" checked> Standalone window</label>
         <label><input type="radio" name="mode" value="ah"> Auction House</label>
       </div>
+      <div class="row">
+        <label title="Runs your installed Auctionator (playground/addons/, scripts/link-addons.sh) instead of the mock"><input type="checkbox" id="withAuctionator"> Real Auctionator</label>
+      </div>
     </section>
     <section>
       <h2>Actions <span class="seed" id="seed"></span></h2>
@@ -52,7 +55,7 @@
     </section>
     <section>
       <h2>Slash command</h2>
-      <div class="row"><input id="slash" type="text" placeholder="/ahl stats" autocomplete="off" spellcheck="false"><button id="run">Run</button></div>
+      <div class="row"><input id="slash" type="text" placeholder="/fal stats" autocomplete="off" spellcheck="false"><button id="run">Run</button></div>
     </section>
     <section><h2>Chat</h2><div id="chat" class="pane"></div></section>
     <section><h2>Lua errors <span id="errCount"></span></h2><div id="errors" class="pane"><span class="none">none</span></div></section>

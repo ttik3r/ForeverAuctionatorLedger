@@ -200,10 +200,15 @@ local function isRecipe(spellID)
   return TS and TS.GetRecipeInfo and type(safe(TS.GetRecipeInfo, spellID)) == "table" or false
 end
 
+-- The craft record carries what its reagents cost at that moment (Crafts.CostAtCraft), so its profit never moves
+-- with later prices.
 local function addCraft(spellID, out, reagents)
   local d = db()
   local rec = A.Crafts.Record(U.Char(), spellID, out, reagents, time())
-  if d and rec then A.Crafts.Add(d, rec); A.Data.Changed() end
+  if d and rec then
+    rec.cost = A.Crafts.CostAtCraft(rec.reagents, d)
+    A.Crafts.Add(d, rec); A.Data.Changed()
+  end
   return rec
 end
 
@@ -267,9 +272,9 @@ A.Events.Register("LOOT_CLOSED", function() slots = {} end)
 A.Events.Register("CHAT_MSG_LOOT", onChatLoot)
 A.Events.Register("TRADE_SKILL_SHOW", function() tradeSkillOpen = true end)
 A.Events.Register("TRADE_SKILL_CLOSE", function() tradeSkillOpen = false end)
-A.Events.Register("UNIT_SPELLCAST_START", onCastStart)
-A.Events.Register("UNIT_SPELLCAST_SENT", onCastStart)
-A.Events.Register("UNIT_SPELLCAST_SUCCEEDED", onCastSucceeded)
+A.Events.RegisterUnit("UNIT_SPELLCAST_START", "player", onCastStart)
+A.Events.RegisterUnit("UNIT_SPELLCAST_SENT", "player", onCastStart)
+A.Events.RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", onCastSucceeded)
 A.Events.Register("BAG_UPDATE_DELAYED", onBagsSettled)
 A.Events.Register("OWNED_AUCTIONS_UPDATED", onOwnedUpdated)
 A.Events.Register("AUCTION_HOUSE_SHOW", onAHShow)

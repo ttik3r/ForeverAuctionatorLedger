@@ -12,6 +12,8 @@ local AH_LABEL = { faction = "faction AH", blackwater = "Blackwater" }
 
 -- parent: the page frame; anchor: the frame the list sits under; onSearch(): called after a click started
 -- a search. Returns { list, frame, rows, Refresh() -> info text, Export() -> csv }.
+local EMPTY = "No disenchantable gear with a price: Auctionator needs prices for the gear and its materials (scan or search them)"
+
 function UI.CreateDEDealsList(parent, anchor, onSearch)
   local DD = A.DEDeals
   local obj = { rows = {} }
@@ -34,7 +36,7 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
     { key = "age", title = "Price age", width = 64, align = "RIGHT", text = ageText },
   }
   local msg -- result of the last click, shown in the info line until the next refresh of the mode
-  local list = UI.CreateList(parent, cols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
+  local list = UI.CreateList(parent, cols, { id = "sniper.disenchant", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = function(r) obj:Click(r) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
@@ -60,7 +62,7 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
       tip:AddLine(A.Sniper.Ready() and "Click: search the Auction House for it (listings up to the DE value)"
         or ("Click: put it on the Auctionator shopping list \"" .. DD.LIST_NAME .. "\""), 0.5, 0.8, 1, true)
     end,
-    emptyText = "No disenchantable gear with a price: Auctionator needs prices for the gear and its materials (scan or search them)" })
+    emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
   list.frame:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", 0, 0)
   list.frame:Hide()
@@ -92,10 +94,13 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
     local rows, st = DD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, DD.InfoVersion()
     self:Sort()
+    list:SetEmptyText((st.loading or 0) > 0 and string.format("Loading item info (%d left)...", st.loading) or EMPTY)
     local ah = (U.AH() or "faction")
     local text = string.format("Gear Auctionator has a price for, by profit if disenchanted: the materials at %s prices after the %.0f%% cut, from your own disenchants once there are %d of that quality and level (else an estimate), minus the AH price. %d of %d profitable. Click: %s.",
       AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.profitable, #rows,
       A.Sniper.Ready() and "search the AH" or "add to a shopping list")
+    local min = A.Market.MinDealProfit()
+    if min > 0 then text = text .. string.format(" Deals under %s profit are hidden (Settings > Goblinomics).", U.CoinsShort(min)) end
     if (st.loading or 0) > 0 then text = text .. string.format(" %d more %s loading.", st.loading, st.loading == 1 and "item is" or "items are") end
     local short = string.format("Gear by profit if disenchanted, after the %.0f%% cut: %d of %d profitable. Click: %s.", U.Cut(ah) * 100,
       st.profitable, #rows, A.Sniper.Ready() and "search the AH" or "add to a shopping list")

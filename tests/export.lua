@@ -12,7 +12,7 @@ return function(A, eq, fresh, NOW)
   local function seed()
     fresh()
     local db = DB.Get()
-    db.settings.skin = "blizzard"; db.settings.goldGoal = 5000000
+    db.settings.skin = "blizzard"; db.settings.flipsSameChar = true
     for i = 1, 6 do
       local p = { id = DB.NextId(), t = NOW - i * 3600, char = "Ann-Realm", house = "Realm-Alliance", itemID = 100 + i, itemName = "Item \"" .. i .. "\"\n",
         qty = 2, unit = 1000 * i, deposit = 50, state = i % 2 == 0 and "sold" or "open", ah = "faction" }
@@ -94,7 +94,7 @@ return function(A, eq, fresh, NOW)
   local m = DB.Get()
   eq(res.added.sales, 4, "merged sales added (3 live + 1 archived)")
   eq(m.settings.skin, "stone", "merge keeps my settings")
-  eq(m.settings.goldGoal, 5000000, "merge fills missing settings")
+  eq(m.settings.flipsSameChar, true, "merge fills missing settings")
   eq(m.tags.Flip["100"], true, "merge adds tags")
   local ids, dup = {}, false
   for id, p in pairs(m.postings) do if ids[id] or p.id ~= id then dup = true end; ids[id] = true end
@@ -147,23 +147,23 @@ return function(A, eq, fresh, NOW)
   DB.Restore("safety")
   eq(DB.Get().sales[1].itemName, "Keep", "safety copy restores the replaced ledger")
 
-  -- craft stock targets and AH visits travel in the string: replace keeps them, merge combines them
+  -- targets and AH visits travel in the string: replace keeps them, merge combines them
   fresh()
   local d = DB.Get()
-  d.craftStock = { [100] = { keep = 5, recipe = 500, t = NOW - 100 }, [200] = { keep = 2, t = NOW - 50 } }
+  d.targets = { items = { [100] = { keep = 5, recipe = 500, t = NOW - 100 }, [200] = { keep = 2, t = NOW - 50 } }, sets = {} }
   d.ahVisits = { { t = NOW - 300, stop = NOW - 200, char = "Ann-Realm" }, { t = NOW - 100, stop = NOW - 90, char = "Ann-Realm" } }
   local s2 = X.Build(d, NOW)
   fresh()
   X.Import(s2, "replace")
-  eq((DB.Get().craftStock[100] or {}).recipe, 500, "replace import keeps craft stock targets")
+  eq((DB.Get().targets.items[100] or {}).recipe, 500, "replace import keeps targets")
   eq(#DB.Get().ahVisits, 2, "replace import keeps AH visits")
   fresh()
   d = DB.Get()
-  d.craftStock = { [100] = { keep = 9, t = NOW - 10 }, [200] = { keep = 7, t = NOW - 500 } }
+  d.targets = { items = { [100] = { keep = 9, t = NOW - 10 }, [200] = { keep = 7, t = NOW - 500 } }, sets = {} }
   d.ahVisits = { { t = NOW - 100, stop = NOW - 90, char = "Ann-Realm" }, { t = NOW - 100, stop = NOW - 95, char = "Bob-Realm" } }
   res = X.Import(s2, "merge")
-  eq(d.craftStock[100].keep, 9, "merge keeps my newer craft stock target")
-  eq(d.craftStock[200].keep, 2, "merge takes the newer imported target")
+  eq(d.targets.items[100].keep, 9, "merge keeps my newer target")
+  eq(d.targets.items[200].keep, 2, "merge takes the newer imported target")
   eq(#d.ahVisits, 3, "AH visits merged by start and character, the duplicate skipped")
   eq(d.ahVisits[1].t, NOW - 300, "merged visits in time order"); eq(res.added.ahVisits, 1, "one visit added")
   local oldKeep = A.AHVisits.MAX_KEEP
@@ -182,7 +182,11 @@ return function(A, eq, fresh, NOW)
   local s = X.Size(sdb, AHLEDGER_BAK)
   eq(s.records > 0 and s.candles > 0 and s.archive > 0 and s.backups > 0, true, "every part has a size")
   eq(s.candlesBW < s.candles, true, "empty candlesBW is smaller than candles")
-  eq(s.total, s.records + s.candles + s.candlesBW + s.archive + s.backups + s.rest, "total is the sum")
+  eq(s.total, s.records + s.candles + s.candlesBW + s.scans + s.archive + s.backups + s.rest, "total is the sum")
+  local rest0, scans0 = s.rest, s.scans
+  sdb.scanDiff = { house = { [1] = { { NOW, 5, 10 }, { NOW + 3600, 4, 11 } } } }
+  local s2 = X.Size(sdb, AHLEDGER_BAK)
+  eq(s2.scans > scans0 and s2.rest == rest0, true, "scan rings count on their own line, not under Other")
   local small = X.Size(DB.Get(), nil).records
   for i = 1, 300 do sdb.sales[#sdb.sales + 1] = { id = DB.NextId(), t = NOW - i, itemName = "Item", qty = 1, gross = i } end
   eq(X.Size(DB.Get(), nil).records > small, true, "more records, bigger estimate")

@@ -1,8 +1,8 @@
 -- Market page: the trading terminal. This file is the shell and the filters pane; the results list is
 -- UI/MarketResults.lua and the item detail is UI/MarketDetail.lua. See docs/design.md, "Market view".
---   Ledger mode:     results (search + flat watchlist) | detail
---   Goblinomics:     filters + watch groups | sortable results | detail
---   Goblinomics and a narrow window: results (search + Filters menu) | detail
+--   Wide window:   filters + watch groups | sortable results | detail
+--   Narrow window: results (search + Filters menu) | detail
+-- The layout is the same in Ledger and Goblinomics mode.
 -- The page state (search, group, category and quick filters, sort, selection) is saved in settings
 -- (marketQuery, marketGroup, marketCat, marketOwned, marketSold, marketSort, marketSortAsc, marketSel), so a
 -- rebuilt window opens as it was. Watch groups change only through A.Watch.
@@ -12,12 +12,12 @@ local S = UI.Skin
 local C = S.C
 local M = A.Market
 local W = A.Watch
+local U = A.Util
 local R = UI.MarketRow
 -- Looked up per call: AuctionatorHistory.lua may load after this file.
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
-local FILTERS_W = 178   -- filters pane (Goblinomics, wide)
-local LEFT_W = 312      -- results pane in Ledger mode
+local FILTERS_W = 178   -- filters pane (wide layout)
 local MIN_RESULTS = 330
 local MIN_DETAIL = 400
 local GAP = 6
@@ -41,7 +41,7 @@ StaticPopupDialogs["AHLEDGER_NEW_GROUP"] = {
     local id, why = W.Create(s, boxText(self))
     if not id then A.Print(why); return end
     if data and data.key then M.PinTo(s, data.key, id, A.DB.Get(), time()) end
-    if data and data.mv then data.mv:SetGroup(id) end
+    if data and data.mv then data.mv:SetGroup(id) else A.Data.Changed() end
   end,
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
@@ -54,7 +54,7 @@ StaticPopupDialogs["AHLEDGER_RENAME_GROUP"] = {
   OnAccept = function(self, data)
     local ok, why = W.Rename(settings(), data.id, boxText(self))
     if not ok then A.Print(why); return end
-    data.mv:Refresh()
+    if data.mv then data.mv:Refresh() else A.Data.Changed() end
   end,
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
@@ -66,7 +66,8 @@ StaticPopupDialogs["AHLEDGER_DELETE_GROUP"] = {
   OnAccept = function(_, data)
     local ok, why = W.Delete(settings(), data.id)
     if not ok then A.Print(why); return end
-    if data.mv.group == data.id then data.mv:SetGroup("all") else data.mv:Refresh() end
+    if not data.mv then A.Data.Changed()
+    elseif data.mv.group == data.id then data.mv:SetGroup("all") else data.mv:Refresh() end
   end,
   timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
 }
@@ -108,7 +109,7 @@ function UI.CreateMarketView(parent, ctx)
   mv.searchBox = searchBox
   searchBox:SetText(mv.query)
 
-  -- Narrow Goblinomics layout: the filters fold into this menu.
+  -- Narrow layout: the filters fold into this menu.
   local filtersButton = S.FitWidth(S.Button(res.toolbar, "Filters", 70, nil, function(self) mv:FiltersMenu(self) end), 70)
   mv.filtersButton = filtersButton
 
@@ -137,9 +138,21 @@ function UI.CreateMarketView(parent, ctx)
       if hl then S.SetColor(hl, C.hi) end
       row.count = S.Text(row, S.FONT_SMALL, "RIGHT", C.muted)
       row.count:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+      row.pct = S.Text(row, S.FONT_SMALL, "RIGHT")
+      row.pct:SetPoint("RIGHT", row.count, "LEFT", -6, 0)
       row.name = S.Text(row, S.FONT_SMALL)
       row.name:SetPoint("LEFT", row, "LEFT", 8, 0)
-      row.name:SetPoint("RIGHT", row.count, "LEFT", -6, 0)
+      row.name:SetPoint("RIGHT", row.pct, "LEFT", -6, 0)
+      row:SetScript("OnEnter", function(self)
+        local c = self.data and self.data.change
+        if not (c and GameTooltip) then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.data.name, 1, 0.82, 0)
+        GameTooltip:AddLine("24h price change of the group's items, summed: " .. U.CoinsShort(c.first) .. " to "
+          .. U.CoinsShort(c.last) .. ".", 1, 1, 1, true)
+        GameTooltip:Show()
+      end)
+      row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       row:SetScript("OnClick", function(self) if self.data then mv:SetGroup(self.data.id) end end)
     end
     row.data = d
@@ -147,6 +160,7 @@ function UI.CreateMarketView(parent, ctx)
     local on = d.id == mv:Group()
     row.sel:SetShown(on); row.selBar:SetShown(on)
     row.name:SetText(d.name)
+    row.pct:SetText(d.change and R.ChangeText(d.change) or "")
     row.count:SetText(tostring(d.count))
   end)
   ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
@@ -219,10 +233,23 @@ function UI.CreateMarketView(parent, ctx)
     content:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -14, 8 + bh + 8)
   end
 
+  -- 24h change per item key ({ first, last, ... } or false), dropped when the price data moves (History.Stamp).
+  local change24, change24Stamp = {}, nil
+  local function changeOf(key)
+    local stamp = A.History.Stamp()
+    if stamp ~= change24Stamp then change24, change24Stamp = {}, stamp end
+    local c = change24[key]
+    if c == nil then c = M.Change24h(H.History(key)) or false; change24[key] = c end
+    return c or nil
+  end
+
   function mv:RefreshGroups()
     local s = settings()
-    local rows = { { id = "all", name = "All watched", count = #(M.Watchlist(s, A.DB.Get(), time())) } }
-    for _, g in ipairs(W.Groups(s)) do rows[#rows + 1] = { id = g.id, name = g.name, count = #g.items } end
+    local all = M.Watchlist(s, A.DB.Get(), time())
+    local rows = { { id = "all", name = "All watched", count = #all, change = M.SumChange(all, changeOf) } }
+    for _, g in ipairs(W.Groups(s)) do
+      rows[#rows + 1] = { id = g.id, name = g.name, count = #g.items, change = M.SumChange(g.items, changeOf) }
+    end
     scrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition or nil)
     ownedCheck:SetChecked(self.fOwned)
     soldCheck:SetChecked(self.fSold)
@@ -231,7 +258,7 @@ function UI.CreateMarketView(parent, ctx)
   end
 
   -- ## State ---------------------------------------------------------------------
-  -- The open group: "all" in Ledger mode and when the saved group no longer exists.
+  -- The open group: "all" when the saved group no longer exists.
   function mv:Group()
     if self.group ~= "all" and groupName(self.group) then return self.group end
     return "all"
@@ -313,22 +340,20 @@ function UI.CreateMarketView(parent, ctx)
     end)
   end
 
-  -- Right-click on a result row: move it to a group or unwatch it (Ledger mode: pin or unpin, the list is flat).
+  -- Right-click on a result row: move it to a group or unwatch it.
   function mv:RowMenu(d, row)
     local s, db, now = settings(), A.DB.Get(), time()
     local gid = W.GroupOf(s, d.key)
     UI.OpenMenu(row, function(_, root)
       root:CreateTitle(d.displayName or d.key)
-      if A.Mode.Pro() then
-        local sub = root:CreateButton(gid and "Move to group" or "Pin to group")
-        for _, g in ipairs(W.Groups(s)) do
-          sub:CreateRadio(g.name, function() return gid == g.id end, function()
-            M.PinTo(s, d.key, g.id, db, now)
-            self:Refresh()
-          end)
-        end
-        sub:CreateButton("New group...", function() self:NewGroup(d.key) end)
+      local sub = root:CreateButton(gid and "Move to group" or "Pin to group")
+      for _, g in ipairs(W.Groups(s)) do
+        sub:CreateRadio(g.name, function() return gid == g.id end, function()
+          M.PinTo(s, d.key, g.id, db, now)
+          self:Refresh()
+        end)
       end
+      sub:CreateButton("New group...", function() self:NewGroup(d.key) end)
       if d.pinned then
         root:CreateButton("Unwatch", function() self:TogglePin(d.key) end)
       else
@@ -338,19 +363,16 @@ function UI.CreateMarketView(parent, ctx)
   end
 
   -- ## Layout --------------------------------------------------------------------
-  -- "ledger" | "wide" | "narrow"; what the last Arrange chose.
+  -- "wide" | "narrow"; what the last Arrange chose.
   function mv:Layout() return self.layout end
 
   function mv:Arrange()
     local w = f:GetWidth() or 0
     if w <= 0 then return end
-    local pro = A.Mode.Pro()
     local fw = filtersW()
-    local layout = "ledger"
-    if pro then layout = w >= fw + MIN_RESULTS + MIN_DETAIL + 2 * GAP and "wide" or "narrow" end
+    local layout = w >= fw + MIN_RESULTS + MIN_DETAIL + 2 * GAP and "wide" or "narrow"
     local resW
-    if layout == "ledger" then resW = LEFT_W
-    elseif layout == "wide" then resW = math.min(460, math.max(MIN_RESULTS, w - fw - MIN_DETAIL - 2 * GAP))
+    if layout == "wide" then resW = math.min(460, math.max(MIN_RESULTS, w - fw - MIN_DETAIL - 2 * GAP))
     else resW = math.min(460, math.max(300, math.floor(w * 0.46))) end
     self.layout = layout
     left:SetWidth(fw)
@@ -371,8 +393,7 @@ function UI.CreateMarketView(parent, ctx)
       searchBox:SetPoint("TOPRIGHT", left, "TOPRIGHT", -8, -8)
     else
       searchBox:SetPoint("TOPLEFT", res.toolbar, "TOPLEFT", 0, 0)
-      if layout == "narrow" then searchBox:SetPoint("TOPRIGHT", filtersButton, "TOPLEFT", -4, 0)
-      else searchBox:SetPoint("TOPRIGHT", res.toolbar, "TOPRIGHT", 0, 0) end
+      searchBox:SetPoint("TOPRIGHT", filtersButton, "TOPLEFT", -4, 0)
     end
     filtersButton:SetShown(layout == "narrow")
     filtersButton:ClearAllPoints()
@@ -380,24 +401,23 @@ function UI.CreateMarketView(parent, ctx)
     local n = (self:Group() ~= "all" and 1 or 0) + (self.cat and 1 or 0) + (self.fOwned and 1 or 0) + (self.fSold and 1 or 0)
     filtersButton:SetLabel(n > 0 and ("Filters (" .. n .. ")") or "Filters")
     filtersButton:SetSelected(n > 0)
-    res:Arrange(layout == "wide" and 0 or S.theme.btnH, pro)
+    res:Arrange(layout == "wide" and 0 or S.theme.btnH)
     if layout == "wide" then self:ArrangeFilters() end
   end
   f:SetScript("OnSizeChanged", function() mv:Arrange() end)
-  S.OnRelayout(function() mv:Arrange(); if f:IsShown() then mv:Refresh() end end)
+  S.OnRelayout(function() mv:Arrange(); if f:IsVisible() then mv:Refresh() end end)
   A.Mode.Subscribe(function() mv:Arrange(); mv:Refresh() end)
 
   -- ## Keys ---------------------------------------------------------------------
-  -- Up / Down move the selection through the results and Enter opens it (scrolls to it and, from the search
-  -- box, takes the first match). Only while the mouse is over the page and no edit box has the keyboard; every
-  -- other key, and these keys anywhere else, go on to the game.
-  local function typing()
-    return GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil
-  end
+  -- Up/Down select and Enter scrolls to the selection after using the list. Typing, Escape or
+  -- leaving the page hands the keyboard back to the game.
+  f:HookScript("OnHide", function() mv.keyIntent = nil end)
   UI.SetKeyboard(f, true)
   f:SetScript("OnKeyDown", function(self, key)
     local move = (key == "UP" and -1) or (key == "DOWN" and 1) or nil
-    local handled = (move or key == "ENTER") and not typing() and self:IsMouseOver() and mv.sel ~= nil
+    local typing = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil
+    if key == "ESCAPE" or typing or not self:IsMouseOver() then mv.keyIntent = nil end
+    local handled = mv.keyIntent and mv.sel ~= nil and (move or key == "ENTER")
     if not UI.SetPropagate(self, not handled) or not handled then return end
     if move then
       local nxt = res:Neighbor(move)
@@ -411,7 +431,7 @@ function UI.CreateMarketView(parent, ctx)
     for _, r in ipairs(res.rows or {}) do
       if r.kind == "item" then first = r.key; break end
     end
-    if first then mv:Select(first); res:ScrollTo(first) end
+    if first then mv.keyIntent = true; mv:Select(first); res:ScrollTo(first) end
     edit:ClearFocus()
   end)
 
@@ -443,7 +463,7 @@ function UI.CreateMarketView(parent, ctx)
   end
 
   function mv:Refresh()
-    if not f:IsShown() or not A.DB.ready then return end
+    if not f:IsVisible() or not A.DB.ready then return end -- a closed window: the Ledger view refreshes it on open
     local db, now = A.DB.Get(), time()
     if not self.sel then
       local w = M.Watchlist(settings(), db, now)
@@ -463,13 +483,13 @@ function UI.CreateMarketView(parent, ctx)
   -- Item names arrive asynchronously: refresh once after a burst of load events.
   local pending
   local function onItemInfo()
-    if not M.waiting or pending or not f:IsShown() then return end
+    if not M.waiting or pending or not f:IsVisible() then return end
     pending = true
     local function go()
       pending = false
       M.waiting = false
       res:Invalidate()
-      if f:IsShown() then mv:Refresh() end
+      if f:IsVisible() then mv:Refresh() end
     end
     if C_Timer and C_Timer.After then C_Timer.After(0.5, go) else go() end
   end

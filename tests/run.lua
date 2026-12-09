@@ -18,9 +18,14 @@ function GetInboxNumItems() return #inbox end
 function GetInboxHeaderInfo(i) local m = inbox[i]; return nil, nil, "AH", m.subject, m.money, 0, m.daysLeft, false, m.wasRead end
 function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpack(inv, 1, 12) end
 
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Core/BugReport", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Watch", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/Export", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Blackwater", "Ledger/Phases", "Ledger/Flips", "Ledger/Outcomes", "Ledger/PanelHints", "Ledger/Manual", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/Capital", "Ledger/CraftStock", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Convert", "Ledger/VendorDeals", "Ledger/PriceCurve", "Ledger/Plan", "Ledger/ToolsCard", "Recorder/Prices", "Recorder/Gold", "Recorder/Inventory", "Recorder/Recipes", "Recorder/Posting",
-  "Import/Log", "Import/Journalator", "Import/TSM", "Import/AuctionatorPosts", "Recorder/System", "Recorder/Purchase", "Recorder/Mail", "Recorder/MailExpiry", "Recorder/OtherGold", "Recorder/Capture", "Recorder/Destroy", "Ledger/PriceCheck", "Ledger/Cooldowns", "UI/Common", "UI/Themes", "UI/Tooltip", "Core/Slash" }) do
-  dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
+-- The .toc is the only list of addon files: load them in its order. Only the UI files below
+-- load offline here (the rest need the WoW frame mock; tests/ui_smoke.lua loads everything).
+do
+  local offlineUI = { ["UI/Common"] = true, ["UI/Themes"] = true, ["UI/Tooltip"] = true }
+  for line in io.lines("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc") do
+    local f = line:match("^Source/(.+)%.lua%s*$")
+    if f and (not f:match("^UI/") or offlineUI[f]) then dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua") end
+  end
 end
 
 local A = AHLedger
@@ -64,6 +69,54 @@ eq(p.state, "pending", "pending")
 eq(p.char, "Hero-Realm", "char"); eq(p.house, "Normal-Alliance", "house")
 A.Posting.OnCreated(999)
 eq(p.state, "open", "open"); eq(p.auctionID, 999, "auctionID")
+
+-- AHL-162: a failed post never takes the next post's auction id
+do
+  local savedAH, clock = C_AuctionHouse, 50
+  GetTime = function() return clock end
+  local sw = "|cff1eff00|Hitem:2452::::::::|h[Swiftthistle]|h|r"
+  local function post(id, l) return A.Posting.Add({ itemID = id, link = l, qty = 1, unit = 100, duration = 2, deposit = 2 }) end
+  fresh()
+  local a = post(2453, link)
+  A.Posting.OnPostError() -- the server refuses a (AUCTION_HOUSE_SHOW_ERROR / AUCTION_HOUSE_POST_ERROR)
+  local b = post(2452, sw)
+  A.Posting.OnCreated(1001)
+  eq(b.state, "open", "failed post: the next post opens"); eq(b.auctionID, 1001, "failed post: the next post keeps its auction id")
+  eq(AHLEDGER_DB.postings[a.id], nil, "failed post: dropped")
+  -- both error events for one failure drop one post
+  clock = 60
+  local c, d = post(2453, link), post(2452, sw)
+  A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR"); A.Posting.OnPostError()
+  eq(AHLEDGER_DB.postings[c.id], nil, "one failure: its post dropped"); eq(d.state, "pending", "one failure: the later post stays")
+  A.Posting.OnCreated(1003)
+  eq(d.auctionID, 1003, "one failure: the next auction goes to the later post")
+  -- an error code only bids produce drops no post; another code does
+  local savedEnum = Enum
+  Enum = { AuctionHouseError = { HigherBid = 3, BidOwn = 5, DatabaseError = 1 } }
+  clock = 70
+  local g = post(2453, link)
+  A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 3)
+  clock = 71; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 5)
+  eq(AHLEDGER_DB.postings[g.id], g, "bid-only error: the post stays")
+  clock = 72; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR", 1)
+  eq(AHLEDGER_DB.postings[g.id], nil, "post error code: the post is dropped")
+  Enum = savedEnum
+  -- a SHOW_ERROR 5 s after a post is about something else (a failed buy or cancel); a POST_ERROR still counts
+  clock = 80
+  local h = post(2453, link)
+  NOW = NOW + 5; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR")
+  eq(AHLEDGER_DB.postings[h.id], h, "show error 5 s after a post: the post stays")
+  clock = 81; A.Posting.OnPostError()
+  eq(AHLEDGER_DB.postings[h.id], nil, "post error 5 s after a post: the post is dropped")
+  NOW = NOW - 5
+  -- the AH names the auction's item: the auction goes to a post of that item
+  fresh()
+  C_AuctionHouse = { GetAuctionInfoByID = function(id) return id == 1002 and { itemKey = { itemID = 2452 } } or nil end }
+  local e, f = post(2453, link), post(2452, sw)
+  A.Posting.OnCreated(1002)
+  eq(f.auctionID, 1002, "named item: its post gets the auction"); eq(e.state, "pending", "named item: the other post waits")
+  C_AuctionHouse, GetTime = savedAH, nil
+end
 
 -- Sale: Swiftthistle numbers (bid 2490, deposit 2, cut 124, count 3, money 2368), partial then full
 fresh()
@@ -156,6 +209,85 @@ inbox = { { subject = "Auction successful: Silk Cloth (17)", money = 1, daysLeft
 A.Mail.Scan()
 eq(#AHLEDGER_DB.sales, 0, "no invoice no sale")
 eq(next(AHLEDGER_DB.seenMail), nil, "not marked seen")
+
+-- AHL-162: a mail is its character, content and send time, so identical mails sent apart each record once
+do
+  local function silk(daysLeft) return { subject = "Auction successful: Silk Cloth (17)", money = 960, daysLeft = daysLeft, wasRead = true, invoice = inv } end
+  fresh()
+  inbox = { silk(30) }
+  A.Mail.Scan()
+  inbox = {}; A.Mail.Scan() -- taken
+  NOW = NOW + 4500 -- an identical sale 75 minutes later
+  inbox = { silk(30) }
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 2, "identical sales 75 min apart, first taken: both recorded")
+  A.Mail.Scan(); NOW = NOW + 600; inbox[1].daysLeft = 30 - 600 / 86400; A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 2, "rescans of the second: deduped")
+  -- a client that refreshes daysLeft only on an inbox reload: the estimate moves with the clock
+  NOW = NOW + 1800; A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 2, "stale daysLeft within a visit: deduped")
+  -- a new visit reads fresh values
+  A.Events.Dispatch("MAIL_CLOSED"); NOW = NOW + 86400; inbox[1].daysLeft = 30 - (86400 + 2400) / 86400
+  A.Events.Dispatch("MAIL_SHOW")
+  eq(#AHLEDGER_DB.sales, 2, "next visit: deduped")
+  -- an alt gets an identical mail sent at the same moment
+  local realName = UnitName
+  UnitName = function() return "Alt" end; A.Util.ResetCharCache()
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 3, "an alt's identical mail: recorded")
+  eq(AHLEDGER_DB.sales[3] and AHLEDGER_DB.sales[3].char, "Alt-Realm", "an alt's identical mail: on the alt")
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 3, "an alt's mail rescanned: deduped")
+  UnitName = realName; A.Util.ResetCharCache()
+  NOW = 1800000000
+  -- a save from before keeps deduping its inbox: old account-wide keys move to seenMailOld and still count
+  fresh()
+  local oldKey = "Auction successful: Silk Cloth (17)|1000|10|50|17|" .. math.floor((NOW - 3600) / 3600 + 0.5) .. ":1"
+  AHLEDGER_DB = { version = 3, seenMail = { [oldKey] = NOW - 3600 } }
+  A.DB.Init()
+  eq(AHLEDGER_DB.seenMail[oldKey], nil, "old key migrated out of seenMail")
+  eq(AHLEDGER_DB.seenMailOld and AHLEDGER_DB.seenMailOld[oldKey], NOW - 3600, "old key kept in seenMailOld")
+  inbox = { silk(30 - 3600 / 86400) }
+  A.Mail.Scan(); A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 0, "old-format key still dedupes")
+  eq(AHLEDGER_DB.seenMailOld, nil, "old key replaced by the new form")
+  inbox = { silk(30 - 3600 / 86400), silk(30 - 3600 / 86400) }
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 1, "a second identical mail next to the migrated one: recorded")
+  -- old keys age out after the mail lifetime
+  fresh()
+  AHLEDGER_DB = { version = 3, seenMail = { ["prov|Auction successful: X|1:1"] = NOW - 40 * 86400 } }
+  A.DB.Init(); A.Mail.Scan()
+  eq(AHLEDGER_DB.seenMailOld, nil, "expired old keys pruned")
+end
+
+-- AHL-162: a revisit 5-30 min later whose first scans get the cached inbox (old daysLeft) records nothing
+do
+  local mail = { subject = "Auction successful: Silk Cloth (17)", money = 960, daysLeft = 30, wasRead = true, invoice = inv }
+  fresh()
+  inbox = { mail }
+  A.Events.Dispatch("MAIL_SHOW")
+  eq(#AHLEDGER_DB.sales, 1, "revisit: the first visit records")
+  A.Events.Dispatch("MAIL_CLOSED")
+  NOW = NOW + 1200 -- the inbox is not loaded at MAIL_SHOW, then arrives with daysLeft from the first visit
+  inbox = {}; A.Events.Dispatch("MAIL_SHOW")
+  inbox = { mail }; A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  eq(#AHLEDGER_DB.sales, 1, "revisit 20 min later, stale daysLeft: nothing recorded")
+  A.Events.Dispatch("MAIL_CLOSED")
+  NOW = NOW + 600; A.Events.Dispatch("MAIL_SHOW")
+  eq(#AHLEDGER_DB.sales, 1, "revisit 30 min later, stale daysLeft at MAIL_SHOW: nothing recorded")
+  mail.daysLeft = 30 - 1800 / 86400; A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 1, "revisit, fresh daysLeft: nothing recorded")
+  -- an identical sale sent after that visit arrives while the first is still listed: its own row and send time
+  A.Events.Dispatch("MAIL_CLOSED"); NOW = NOW + 2700
+  mail.daysLeft = 30 - 4500 / 86400
+  local newer = { subject = mail.subject, money = 960, daysLeft = 30 - 2500 / 86400, wasRead = true, invoice = inv }
+  inbox = { newer, mail }; A.Events.Dispatch("MAIL_SHOW")
+  eq(#AHLEDGER_DB.sales, 2, "identical sale while the first is listed: recorded")
+  eq(AHLEDGER_DB.sales[2] and AHLEDGER_DB.sales[2].t, NOW - 2500, "identical sale while the first is listed: at its own send time")
+  A.Events.Dispatch("MAIL_CLOSED")
+  NOW = 1800000000
+end
 
 -- Money mismatch flagged
 fresh()
@@ -259,7 +391,7 @@ eq(T.gross, 3990, "q gross"); eq(T.cut, 199, "q cut"); eq(T.netSales, 3791, "q n
 eq(T.depositBack, 3, "q depBack"); eq(T.depositLost, 6, "q depLost"); eq(T.spent, 500, "q spent")
 eq(T.netCash, 3791 - 6 - 500, "q netCash")
 eq(T.soldQty, 21, "q soldQty"); eq(T.expiredQty, 2, "q expiredQty"); eq(T.cancelledQty, 8, "q cancelledQty")
-eq(T.saleRate, 21 / 31, "q saleRate")
+eq(T.saleRate, 21 / 23, "q saleRate: sold / (sold + expired), a cancel is no failure")
 T = Q.Totals(AHLEDGER_DB, "today", nil, NOW)
 eq(T.gross, 2490, "q today gross"); eq(T.depositLost, 6, "q today lost"); eq(T.cancelledQty, 0, "q today cancelled")
 T = Q.Totals(AHLEDGER_DB, "7d", nil, NOW)
@@ -478,10 +610,18 @@ native.t = NOW - 9000 + 30; native.state = "open"
 local pn = J.Map(fixture())
 eq(pn.stats.native, 4, "j native skipped"); eq(pn.stats.sales, 0, "j native sale"); eq(pn.stats.purchases, 0, "j native buy")
 eq(pn.stats.failures, 2, "j native failure"); eq(pn.stats.postings, 3, "j native posting")
--- outside the window: not skipped; each native absorbs one imported record only
+-- Journalator logs the time the mail was closed, we log its send time: a mail opened 12 hours (or 20 days)
+-- late is still ours. A native record 3 hours after Journalator's is another sale.
+fresh()
+A.Match.RecordSale({ itemName = "Tin Ore", qty = 10, gross = 1000, cut = 50, depositBack = 20, t = NOW - 5000 - 12 * 3600 })
+A.Match.RecordFailure("expired", { itemName = "Copper Ore", qty = 5, t = NOW - 3000 - 20 * 86400 })
+local late = J.Map(fixture()).stats
+eq(late.sales, 0, "j mail opened 12 h late: native sale kept, not imported")
+eq(late.failures, 2, "j mail opened 20 days late: native expiry kept, not imported")
 fresh()
 A.Match.RecordSale({ itemName = "Tin Ore", qty = 10, gross = 1000, cut = 50, depositBack = 20, t = NOW - 5000 + 3 * 3600 })
-eq(J.Map(fixture()).stats.sales, 1, "j outside window imported")
+eq(J.Map(fixture()).stats.sales, 1, "j native 3 h after Journalator: imported")
+-- each native absorbs one imported record only
 fresh()
 local two = fixture()
 table.insert(two[1].logs.Invoices, { invoiceType = "seller", itemName = "Tin Ore", count = 10, value = 1000,
@@ -520,6 +660,60 @@ do
   local left = 0
   for _, m in pairs(AHLEDGER_DB.archive) do left = left + #m.sales + #m.purchases + #m.failures end
   eq(left, 1, "undo reaches the archive (only the native sale stays)")
+end
+
+-- AHL-162: import ids never repeat, so "Undo last import" after a restore removes only the last import
+do
+  fresh()
+  local function plan(name)
+    return { other = { { kind = "quest", amount = 100, source = name, t = NOW - 100, char = "Hero-Realm",
+      house = "Realm-Alliance", src = "journalator", key = name } } }
+  end
+  J.Apply(plan("first"), function() end)
+  A.DB.Safety("test"); A.DB.Restore("safety") -- a copy taken after the first import
+  J.Apply(plan("second"), function() end)
+  eq(AHLEDGER_BAK.safety.reason, "before import", "an addon import takes a safety copy first")
+  eq(#AHLEDGER_BAK.safety.data.other, 1, "the safety copy holds the records from before the import")
+  local res = A.ImportLog.Undo(AHLEDGER_DB)
+  eq(res and res.other, 1, "undo after restore: removes only the last import")
+  eq(#AHLEDGER_DB.other, 1, "undo after restore: the earlier import stays")
+  eq(AHLEDGER_DB.other[1] and AHLEDGER_DB.other[1].source, "first", "undo after restore: the earlier record")
+  res = A.ImportLog.Undo(AHLEDGER_DB)
+  eq(res and res.other, 1, "the restored log still undoes the earlier import")
+end
+
+-- AHL-179: running a stopped import again keeps the first safety copy, taken before any record was added
+do
+  fresh()
+  AHLEDGER_DB.sales[1] = { id = A.DB.NextId(), t = NOW - 5000, itemID = 1, itemName = "Native", qty = 1, gross = 10, cut = 1, char = "Hero-Realm" }
+  local function rec(n, key)
+    return { kind = "quest", amount = 100, source = "q" .. n, t = NOW - 100 - n, char = "Hero-Realm",
+      house = "Realm-Alliance", src = "journalator", key = key }
+  end
+  local plan = { other = { rec(1, "k1"), rec(2, "k2"), rec(3, nil), rec(4, "k4") } } -- the third has no key and fails
+  local finished
+  J.Apply(plan, function(ok) finished = ok end)
+  eq(finished, false, "a failing batch stops the import")
+  eq(#AHLEDGER_DB.other, 2, "the records before the failure are kept")
+  eq(AHLEDGER_BAK.safety.counts.total, 1, "the safety copy holds the state from before the import")
+  J.Apply({ other = { rec(3, "k3"), rec(4, "k4") } }, function() end)
+  eq(#AHLEDGER_DB.other, 4, "the second run adds the rest")
+  eq(AHLEDGER_BAK.safety.counts.total, 1, "running again keeps the first safety copy")
+  J.Apply({ other = { rec(5, "k5") } }, function() end)
+  eq(AHLEDGER_BAK.safety.counts.total, 5, "a later, unrelated import takes a new safety copy")
+end
+
+-- AHL-162: a Replace import from an export string keeps this machine's mail dedupe
+do
+  fresh()
+  inbox = { { subject = "Auction successful: Silk Cloth (17)", money = 960, daysLeft = 30, wasRead = true, invoice = inv } }
+  A.Mail.Scan()
+  local str = A.Export.Build(AHLEDGER_DB, NOW)
+  A.Export.Import(str, "replace")
+  eq(#AHLEDGER_DB.sales, 1, "replace import: the sale comes back from the string")
+  A.Mail.Scan()
+  eq(#AHLEDGER_DB.sales, 1, "replace import, then the mailbox: nothing added")
+  inbox = {}
 end
 
 -- TSM Accounting CSV import (synthetic file)
@@ -811,8 +1005,10 @@ do
   eq(flat.upper[3], 5, "bb flat has no width"); eq(flat.lower[3], 5, "bb flat lower")
   local st = {}
   local c = I.Config(st)
-  eq(c.ref, true, "ind ref on by default"); eq(c.bb, false, "ind bb off by default"); eq(st.marketInd, c, "ind config stored")
+  eq(c.ref, false, "ind ref off by default"); eq(c.bb, false, "ind bb off by default"); eq(st.marketInd, c, "ind config stored")
   st.marketInd.bb = "junk"
+  local kept = { marketInd = { ref = true, sma = true } }
+  eq(I.Config(kept).ref, true, "a stored indicator choice is kept"); eq(I.Config(kept).sma, true, "a stored sma choice is kept")
   eq(I.Config(st).bb, false, "ind bad value reset")
 end
 
@@ -874,6 +1070,13 @@ do
   eq(c24.first, 90, "24h prev"); eq(c24.last, 99, "24h last"); eq(c24.pct, 10, "24h pct")
   eq(M.Change24h({ { day = 1, low = 100 }, { day = 9, low = 90 } }), nil, "24h gap too big")
   eq(M.Change24h({ { day = 1, low = 100 } }), nil, "24h one point"); eq(M.Change24h(nil), nil, "24h nil")
+  -- group basket: summed prices, keys without a 24h change left out; an expensive item weighs more
+  local changes = { a = { first = 100, last = 120 }, b = { first = 900, last = 880 } }
+  local function cOf(k) return changes[k] end
+  local sc = M.SumChange({ "a", "b", "c" }, cOf)
+  eq(sc.first, 1000, "sum change first"); eq(sc.last, 1000, "sum change last"); eq(sc.pct, 0, "sum change pct cancels")
+  eq(M.SumChange({ "a", "c" }, cOf).pct, 20, "sum change skips unpriced")
+  eq(M.SumChange({ "c" }, cOf), nil, "sum change no prices"); eq(M.SumChange({}, cOf), nil, "sum change empty")
   local rs = M.RangeStats({ { day = 1, low = 5, high = 9, available = 10, soldQty = 2 }, { day = 3, low = 4, high = 8, available = 20, soldQty = 4 }, { day = 4, soldQty = 0 } }, nil, nil)
   eq(rs.high, 9, "range high"); eq(rs.low, 4, "range low"); eq(rs.avgSupply, 15, "range avg supply"); eq(rs.soldPerDay, 1.5, "range sold/day all")
   eq(M.RangeStats({ { day = 1, soldQty = 14 } }, 0, 7 * 86400).soldPerDay, 2, "range sold/day by range")
@@ -937,6 +1140,15 @@ do
   eq(U.CoinsShort(0):find("0") ~= nil, true, "coins short zero")
   eq(U.CoinsShort(1250000):find("^125") ~= nil, true, "coins short 125g")
   eq(U.CoinsShort(125000):find("^12.5") ~= nil, true, "coins short 12.5g")
+  local silver, copper = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t", "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t"
+  eq(U.CoinsShort(9999), "99" .. silver .. " 99" .. copper, "coins short 99s 99c keeps its copper")
+  eq(U.CoinsShort(199), "1" .. silver .. " 99" .. copper, "coins short 1s 99c keeps its copper")
+  eq(U.CoinsUnit(4512), "45" .. silver, "coins unit 45s 12c shows one unit")
+  eq(U.CoinsUnit(100), "1" .. silver, "coins unit 1s")
+  eq(U.CoinsUnit(9999), "99" .. silver, "coins unit 99s 99c stays in silver")
+  eq(U.CoinsUnit(-4500), "-45" .. silver, "coins unit negative silver")
+  eq(U.CoinsUnit(37), "37" .. copper, "coins unit copper only")
+  eq(U.CoinsUnit(125000), U.CoinsShort(125000), "coins unit from 1g on is CoinsShort")
   eq(U.CoinsCompact(999990000):find("^99,?999|T") ~= nil, true, "coins compact keeps 99,999g in full")
   eq(U.CoinsCompact(1234567890):find("^123k|T") ~= nil, true, "coins compact 123k")
   eq(U.CoinsCompact(99999990000):find("^9.9M|T") ~= nil, true, "coins compact 9,999,999g rounds down to 9.9M")
@@ -988,6 +1200,15 @@ do -- own price recorder
   eq(db.candles["100"][day].n, 2, "one sample per pass"); eq(db.candles["gr:200:5"][day].c, 70, "gear key by price key")
   prices["100"] = 20; P.Run(); drain()
   eq(db.candles["100"][day].l, 20, "later pass folds low"); eq(P.Status().candles, 2, "status candles")
+  -- an item that throws is skipped and logged; the pass still ends, so the next pass runs
+  local realFold = P.Fold
+  P.Fold = function() error("bad candle") end
+  prices["100"] = 15; P.Run(); pcall(drain)
+  eq(P.state.running, false, "a price error does not leave the pass running")
+  eq(A.ErrorLog[#A.ErrorLog] and A.ErrorLog[#A.ErrorLog].event, "price recorder", "the price error is logged")
+  P.Fold = realFold
+  prices["100"] = 10; P.Run(); drain()
+  eq(db.candles["100"][day].l, 10, "the next pass records")
   eq(P.CandleDays(), 365, "default candle days")
   fresh(); eq(next(AHLEDGER_DB.candles), nil, "fresh DB has candles table")
   AHLEDGER_DB = { sales = {} }; A.DB.Init(); eq(type(AHLEDGER_DB.candles), "table", "old saves gain candles")
@@ -1013,7 +1234,7 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   eq(S7.minSell, 100, "is min"); eq(S7.maxSell, 150, "is max")
   eq(S7.lastSoldT, NOW - 50, "is last sold t"); eq(S7.lastSoldUnit, 150, "is last sold unit")
   eq(S7.expired, 3, "is expired"); eq(S7.cancelled, 1, "is cancelled"); eq(S7.depositLost, 8, "is deposit lost")
-  eq(math.abs(S7.rate - 5 / 9) < 1e-9, true, "is success rate")
+  eq(math.abs(S7.rate - 5 / 8) < 1e-9, true, "is sale rate: sold / (sold + expired)")
   eq(S7.avgBuy, 60, "is avg buy"); eq(S7.lastBoughtUnit, 60, "is last bought unit")
   eq(math.abs(S7.netPerUnit - (130 - 32 / 5 - 60)) < 1e-9, true, "is net per unit")
   local S30 = IS.Compute(db, item, IS.StartT("30d", NOW))
@@ -1323,6 +1544,15 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     local kept = Cr.AtLeast({ { profit = 600 }, { profit = 500 }, { profit = 499 }, { profit = -100 }, {} }, 500)
     eq(#kept, 2, "min profit keeps rows at or above it"); eq(kept[2].profit, 500, "min profit keeps the bound")
     eq(Cr.AtLeast(rows, 0), rows, "min profit off keeps every row, losses included")
+    -- the minimum deal profit: whole copper from 1, else off; Crafting.Floor takes the higher of the two
+    eq(A.Market.MinDealProfit({ dealMinProfit = 5000 }), 5000, "min deal profit setting")
+    eq(A.Market.MinDealProfit({ dealMinProfit = 0.5 }), 0, "min deal profit under 1c is off")
+    eq(A.Market.MinDealProfit({ dealMinProfit = "1g" }), 0, "min deal profit not a number is off")
+    eq(A.Market.MinDealProfit({}), 0, "min deal profit unset is off")
+    local fl, fromDeal = Cr.Floor({ craftMinProfit = 500, dealMinProfit = 2000 })
+    eq(fl, 2000, "floor: the deal minimum when higher"); eq(fromDeal, true, "floor names the deal minimum")
+    fl, fromDeal = Cr.Floor({ craftMinProfit = 5000, dealMinProfit = 2000 })
+    eq(fl, 5000, "floor: the craft minimum when higher"); eq(fromDeal, false, "floor names the craft minimum")
     -- standalone default sources without Auctionator or Mastercraft: own cost, then candle
     MastercraftDB = nil; Auctionator = nil
     local savedHistory = A.History; A.History = nil
@@ -1360,10 +1590,25 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
       GetRecipeInfo = function(id) return { name = "R" .. id, learned = id ~= 2 } end,
       GetBaseProfessionInfo = function() return { professionName = "Alchemy" } end }
     eq(RC.Scan(), true, "scan runs")
+    local kr = AHLEDGER_DB.knownRecipes["Hero-Realm"] or {}
+    eq(kr[1] == true and kr[2] == nil and kr[3] == true, true, "scan records learned recipes, those with no materials too, not unlearned ones")
     eq(Cr.Count(AHLEDGER_DB), 1, "scan keeps learned recipes with reagents only"); eq(AHLEDGER_DB.recipes[1].n, "R1", "scan stores the name")
     eq(AHLEDGER_DB.recipes[1].p, "Alchemy", "scan stores the profession"); eq(RC.state.lastSeen, 4, "scan counts recipes seen"); eq(RC.state.running, false, "scan finished")
     C_TradeSkillUI.GetAllRecipeIDs = function() error("not open") end
     eq((RC.Scan()), false, "scan survives a failing recipe list")
+    -- a recipe that throws is skipped and logged; the scan still ends, so the next scan runs
+    C_TradeSkillUI.GetAllRecipeIDs = function() return { 1 } end
+    local realAdd = Cr.Add
+    Cr.Add = function() error("odd recipe") end
+    pcall(RC.Scan)
+    eq(RC.state.running, false, "a recipe error does not leave the scan running")
+    eq(A.ErrorLog[#A.ErrorLog] and A.ErrorLog[#A.ErrorLog].event, "recipe recorder", "the recipe error is logged")
+    Cr.Add = realAdd
+    eq(RC.Scan(), true, "the next scan runs"); eq(RC.state.running, false, "and finishes")
+    C_TradeSkillUI.GetAllRecipeIDs = function() return { 2 } end
+    C_TradeSkillUI.GetRecipeInfo = function() error("no info") end
+    eq(RC.Scan(), true, "a scan with failing recipe info runs")
+    eq((AHLEDGER_DB.knownRecipes["Hero-Realm"] or {})[2], nil, "a recipe whose info failed is not marked known")
     C_TradeSkillUI = nil; RC.after = function(sec, fn) if C_Timer then C_Timer.After(sec, fn) else fn() end end
     fresh()
   end
@@ -1417,9 +1662,9 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(#stv.tags, 2, "stats carry tags"); eq(select(1, A.Stats.Headline("tags", stv)), "2", "stats tags headline")
     eq(A.Stats.CSV(stv):find("By tag", 1, true) ~= nil, true, "stats csv has tags")
     -- tags survive erasing records
-    AHLEDGER_DB.craftStock = { [100] = { keep = 5, recipe = 500 } }
+    AHLEDGER_DB.targets = { items = { [100] = { keep = 5, recipe = 500 } }, sets = {} }
     A.DB.EraseRecords(); eq(AHLEDGER_DB.tags.Mats ~= nil, true, "tags survive erase records")
-    eq((AHLEDGER_DB.craftStock[100] or {}).keep, 5, "craft stock targets survive erase records")
+    eq((AHLEDGER_DB.targets.items[100] or {}).keep, 5, "targets survive erase records")
     fresh()
   end
 
@@ -1435,9 +1680,6 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
     eq(v.perUnit, math.floor(1000 * 0.12 + 2000 * 0.12), "prospect value per ore"); eq(v.unpriced, 1, "unpriced outputs counted"); eq(v.kind, "prospect", "kind")
     eq(Dx.Value(2770, function() return nil end), nil, "no value without output prices")
     eq(Dx.Value(1, function() return 5 end), nil, "no value for unlisted items")
-    local txt = A.Tooltip.DestroyText({ de = 40000, yield = v })
-    eq(txt:find("Disenchant", 1, true) ~= nil and txt:find("Prospect", 1, true) ~= nil and txt:find("(estimate)", 1, true) ~= nil, true, "destroy text")
-    eq(A.Tooltip.DestroyText({}), nil, "destroy text empty"); eq(A.Tooltip.DestroyText(nil), nil, "destroy text nil")
     -- disenchant through Auctionator's API, guarded
     local H = A.History
     eq(H.DisenchantPrice("|Hitem:5|h[x]|h", 5), nil, "disenchant without Auctionator")
@@ -1606,30 +1848,37 @@ do -- ItemStats, tooltip lines, sparkline, ignored characters, erase
   local Sx, Mx = T.Sample(NOW)
   local c = T.Defaults()
   local function keys(lines) local o = {}; for _, l in ipairs(lines) do o[#o + 1] = l.key end; return table.concat(o, ",") end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,hint", "compact lines and hint")
+  local compact = "rate,market,hint"
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), compact, "without Shift: sell chance and market value, then the hint")
+  eq(T.BuildLines(Sx, Mx, c, false, NOW).header.key, "verdict", "without Shift: the verdict is on the header")
   local shiftAll = T.BuildLines(Sx, Mx, c, true, NOW)
-  eq(keys(shiftAll), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy", "shift shows every line")
+  eq(keys(shiftAll), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned", "shift shows every line (no Flips in Ledger mode)")
   eq(shiftAll.header and shiftAll.header.key, "verdict", "verdict on the header line by default")
+  A.Mode.Set(true)
+  eq(keys(T.BuildLines(Sx, Mx, c, true, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,flips,postHint,owned", "Goblinomics adds the Flips line")
+  A.Mode.Set(false)
   c.hint = false
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate", "hint setting off")
-  c.hint = true; c.lines.rate = "off"; c.lines.net = "always"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,net,hint", "off and always modes")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "rate,market", "hint setting off")
+  c.hint = true; c.lines.rate = "off"; c.lines.paid = "always"
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "market,paid,hint", "off and always modes")
   for k in pairs(c.lines) do c.lines[k] = "always" end
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy", "all always, no hint")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned", "all always, no hint")
   c.verdictAt = "line"
-  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "trendVol,rate,market,sparks,sold,failed,bought,net,paid,flips,postHint,owned,destroy,verdict", "verdict as its own line")
+  eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "runnerUp,trendVol,rate,market,sparks,sold,failed,bought,paid,postHint,owned,verdict", "verdict as its own line")
   c.verdictAt = "header"
   for k in pairs(c.lines) do c.lines[k] = "shift" end
   eq(keys(T.BuildLines(Sx, Mx, c, false, NOW)), "hint", "all shift")
   eq(#T.BuildLines(Sx, Mx, T.Defaults(), true, NOW) <= 14, true, "shift block within 15 lines with header")
-  eq(#T.BuildLines(none, nil, T.Defaults(), true, NOW), 0, "no data no lines")
-  local line = T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), false, NOW)[1].text
+  local nl = T.BuildLines(none, nil, T.Defaults(), true, NOW)
+  eq(#nl == 1 and nl[1].key == "rate" and nl[1].text:find("(estimate)", 1, true) ~= nil, true, "no data: only the prior sell chance, marked as an estimate")
+  local line
+  for _, l in ipairs(T.BuildLines(Sx, { enough = false, n = 1, need = 2 }, T.Defaults(), true, NOW)) do if l.key == "trendVol" then line = l.text end end
   eq(line:find("Not enough history (1/2)", 1, true) ~= nil, true, "not enough history text")
   eq(T.Config({}).period, "7d", "config default period")
-  local st = { tooltip = { lines = { net = "bogus" }, period = "weird", trendThreshold = -3 } }
+  local st = { tooltip = { lines = { paid = "bogus" }, period = "weird", trendThreshold = -3 } }
   local cc = T.Config(st)
-  eq(cc.lines.net, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
-  eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.trendVol, "always", "config default always")
+  eq(cc.lines.paid, "shift", "config repairs mode"); eq(cc.period, "7d", "config repairs period")
+  eq(cc.trendThreshold, 5, "config repairs threshold"); eq(cc.lines.rate, "always", "config default always")
   eq(T.Config({ tooltip = { period = "all" } }).period, "all", "config keeps valid period")
   eq(T.Config({}).lastTrades, true, "last trades lines on by default")
   eq(T.Config({ tooltip = { lastTrades = false } }).lastTrades, false, "config keeps last trades off")
@@ -1711,11 +1960,11 @@ do -- UI v2 helpers: ago text, previous period, open listings, scoped db
   local R = Q.PrevRange("7d", NOW)
   eq(R.start, NOW - 14 * D, "prev range start"); eq(R.stop, NOW - 7 * D, "prev range stop"); eq(Q.PrevRange("all", NOW), nil, "no prev for all")
   eq(#Q.Filter(AHLEDGER_DB.sales, R, nil, NOW), 1, "filter by window")
-  local ch = Q.NetChange(AHLEDGER_DB, "7d", nil, NOW)
+  local ch = A.DeskData.Tiles(AHLEDGER_DB, "7d", nil, NOW).range
   eq(ch.net, 950, "net now"); eq(ch.prev, 380, "net prev"); eq(ch.diff, 570, "net diff"); eq(math.floor(ch.pct), 150, "net pct")
-  eq(Q.NetChange(AHLEDGER_DB, "all", nil, NOW).prev, nil, "net all has no prev")
-  eq(Q.NetChange(AHLEDGER_DB, "90d", nil, NOW).pct, nil, "empty prev gives no pct")
-  eq(Q.NetChange(AHLEDGER_DB, "7d", "B-R", NOW).net, 0, "net other char")
+  eq(A.DeskData.Tiles(AHLEDGER_DB, "all", nil, NOW).range.prev, nil, "net all has no prev")
+  eq(A.DeskData.Tiles(AHLEDGER_DB, "90d", nil, NOW).range.pct, nil, "empty prev gives no pct")
+  eq(A.DeskData.Tiles(AHLEDGER_DB, "7d", "B-R", NOW).range.net, 0, "net other char")
   eq(#Q.Scoped(AHLEDGER_DB, "B-R", NOW).sales, 0, "scoped char"); eq(#Q.Scoped(AHLEDGER_DB, nil, NOW).sales, 3, "scoped all")
   -- open listings: duration 1/2/3 = 2/8/24 h on Forever
   local function open(id, dur, ageH, unit, qty, remaining, state)
@@ -1734,8 +1983,8 @@ do -- UI v2 helpers: ago text, previous period, open listings, scoped db
   eq(Q.DURATION_HOURS[1], 2, "2h"); eq(Q.DURATION_HOURS[2], 8, "8h"); eq(Q.DURATION_HOURS[3], 24, "24h")
 end
 
-do -- movers, restock, settings migration
-  local M, Rs = A.Market, A.Restock
+do -- movers, settings migration
+  local M = A.Market
   local function hist(...) local h = {} for i, v in ipairs({ ... }) do h[i] = { t = NOW - (10 - i) * D, low = v } end return h end
   local mv = M.Movers({ { key = "1", history = hist(100, 110, 120) }, { key = "2", history = hist(100, 50) },
     { key = "3", history = hist(100) }, { key = "4", history = hist(100, 101) } }, nil, 2)
@@ -1744,14 +1993,6 @@ do -- movers, restock, settings migration
   eq(#M.Movers({ { key = "3", history = hist(100) } }, nil, 5), 0, "one point is no move")
   eq(#M.Movers({ { key = "1", history = hist(100, 110, 120) } }, NOW - 7 * D - 1, 5), 0, "range cuts history")
 
-  local rows = {
-    { itemName = "Good", itemID = 1, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.8, soldQty = 4 },
-    { itemName = "Cheap", itemID = 2, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.8, soldQty = 4 },
-    { itemName = "Slow", itemID = 3, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.4, soldQty = 4 },
-    { itemName = "Rare", itemID = 4, avgPrice = 1000, gross = 2000, cut = 100, saleRate = 1, soldQty = 2 },
-    { itemName = "Unpriced", itemID = 5, avgPrice = 1000, gross = 4000, cut = 200, saleRate = 0.9, soldQty = 5 },
-    { itemName = "Better", itemID = 6, avgPrice = 2000, gross = 8000, cut = 400, saleRate = 0.9, soldQty = 4 },
-  }
   -- market value: median of daily closes over 14 days, own candles beat Auctionator's daily low
   do
     local day0, now = 0, 100 * 86400 + 3600
@@ -1777,39 +2018,6 @@ do -- movers, restock, settings migration
     eq(A.Tooltip.MarketText({ days = 0 }), nil, "no market line without a value")
   end
 
-  -- restock candidates: market value decides, not your own average sell
-  local value = { [1] = 1000, [2] = 1000, [3] = 1000, [4] = 1000, [6] = 2000 } -- 5 has no market value
-  local price = { [1] = 700, [2] = 960, [3] = 100, [4] = 100, [5] = 100, [6] = 1000 }
-  local function vOf(r) return value[r.itemID] end
-  local function pOf(r) return price[r.itemID] end
-  local c = Rs.Candidates(rows, vOf, pOf, { below = 0.90 })
-  eq(#c, 2, "candidates: rate, sold count, value known and price at or below 90% of it")
-  eq(c[1].itemName, "Better", "best profit first")
-  eq(c[1].afterCut, 1900, "after the recorded 5% cut of the market value"); eq(c[1].profit, 900, "profit per unit at current price")
-  eq(c[1].target, 1800, "target = market value * below"); eq(c[2].itemName, "Good", "second candidate")
-  eq(c[2].target, 900, "target Good"); eq(c[2].value, 1000, "value carried")
-  eq(#Rs.Candidates(rows, vOf, function() return 2000 end, { below = 0.9 }), 0, "nothing below market value")
-  eq(#Rs.Candidates(rows, vOf, function() return 1000 end, { below = 1 }), 3, "at the value counts with below = 100%")
-  eq(#Rs.Candidates(rows, function() return nil end, pOf, {}), 0, "no market value, no candidate")
-  local nocut = Rs.Candidates({ { itemName = "N", gross = 0, cut = 0, saleRate = 1, soldQty = 3 } }, function() return 1000 end, function() return 500 end, {})
-  eq(nocut[1].afterCut, 950, "fallback cut 5%")
-  eq(Rs.Below({}), 0.90, "default below"); eq(Rs.Below({ restockBelow = 0.8 }), 0.8, "below setting"); eq(Rs.Below({ restockBelow = 5 }), 0.90, "bad below")
-
-  -- short of the level: need = level - held, copies
-  local held = { Better = 5, Good = 20 }
-  local rs = Rs.Short(c, function(x) return held[x.itemName] end, 20)
-  eq(#rs, 1, "restock keeps items below the level"); eq(rs[1].itemName, "Better", "restock item"); eq(rs[1].held, 5, "restock held"); eq(rs[1].need, 15, "restock need")
-  eq(c[1].need, nil, "restock does not touch the candidates")
-  eq(#Rs.Short(c, function() return nil end, 20), 2, "unknown stock counts as zero"); eq(Rs.Short(c, function() return 3 end, 20)[1].need, 17, "need from level")
-  eq(#Rs.Short(c, function() return 99 end, 20), 0, "well stocked")
-  local spec = Rs.Spec(rs[1])
-  eq(spec.searchString, "Better", "spec name"); eq(spec.isExact, true, "spec exact"); eq(spec.quantity, 15, "spec quantity"); eq(spec.maxPrice, rs[1].target, "spec max price")
-  eq(Rs.Level({}), 20, "default restock level"); eq(Rs.Level({ restockLevel = 40 }), 40, "restock level setting")
-  eq(Rs.Level({ restockLevel = 0 }), 20, "bad restock level")
-  local sv = Rs.StockValue({ { id = 1 }, { id = 2 }, { id = 3 }, { id = 4 } },
-    function(it) return ({ 3, 0, 2, 5 })[it.id] end, function(it) return ({ 100, 50, nil, 10 })[it.id] end)
-  eq(sv.value, 350, "stock value"); eq(sv.items, 3, "stock items"); eq(sv.unpriced, 1, "stock unpriced")
-
   local S2 = { range = "weird", marketRange = "90d", defaultTab = "sales" }
   A.DB.MigrateSettings(S2)
   eq(S2.range, "90d", "unknown range falls back to the old marketRange"); local S3 = { range = "today" }; A.DB.MigrateSettings(S3); eq(S3.range, "today", "today is a valid range"); eq(S2.marketRange, nil, "marketRange removed"); eq(S2.defaultTab, "activity", "sales tab maps to activity")
@@ -1828,14 +2036,14 @@ do -- movers, restock, settings migration
   S2 = { defaultTab = "items", range = "30d" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, "stats", "items maps to stats"); eq(S2.statsSection, "items", "items opens Stats > By item"); eq(S2.range, "30d", "30d stays")
   S2 = { defaultTab = "deals", dealsMode = "crafts", flipMargin = 0.2 }; A.DB.MigrateSettings(S2)
   eq(S2.defaultTab, "goldmaking", "deals maps to goldmaking"); eq(S2.goldTab, "crafts", "crafts mode carried over"); eq(S2.dealsMode, nil, "dealsMode removed"); eq(S2.flipMargin, nil, "flipMargin removed")
-  S2 = { dealsMode = "restock" }; A.DB.MigrateSettings(S2); eq(S2.goldTab, nil, "restock is the default mode"); eq(S2.dealsMode, nil, "dealsMode removed")
+  S2 = { dealsMode = "restock" }; A.DB.MigrateSettings(S2); eq(S2.goldTab, nil, "an old restock deals mode sets no tab"); eq(S2.dealsMode, nil, "dealsMode removed")
   for _, k in ipairs({ "ledger", "activity", "market", "goldmaking", "stats" }) do
     S2 = { defaultTab = k }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, k, k .. " is a valid page")
   end
   S2 = { defaultTab = "bogus", range = "bogus" }; A.DB.MigrateSettings(S2); eq(S2.defaultTab, nil, "unknown page dropped"); eq(S2.range, nil, "unknown range dropped")
   A.DB.MigrateSettings(S2); eq(S2.range, nil, "migration is idempotent")
   fresh()
-  AHLEDGER_DB.settings = { defaultTab = "failures" }; A.DB.Init()
+  AHLEDGER_DB = { version = 3, settings = { defaultTab = "failures" } }; A.DB.Init()
   eq(AHLEDGER_DB.settings.defaultTab, "activity", "Init migrates settings")
 end
 
@@ -1861,6 +2069,19 @@ do -- skins: theme lookup and the settings.skin migration
   eq(T.order[1], "stone", "stone first"); eq(T.order[2], "blizzard", "Classic second"); eq(T.Get("blizzard").label, "Classic", "Classic label")
   S3 = { skin = "neon" }; A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "unknown skin becomes stone")
   A.DB.MigrateSettings(S3); eq(S3.skin, "stone", "skin migration is idempotent")
+  S3 = { skin = "ellesmere" }; A.DB.MigrateSettings(S3); eq(S3.skin, "ellesmere", "ellesmere kept")
+  T.TintEllesmere(0.9, 0.3, 0.6, 0.1, 0.1, 0.12)
+  local ec = T.ellesmere.c
+  eq(ec.gold[1] == 0.9 and ec.label[2] == 0.3 and ec.ring[3] == 0.6 and ec.area[4] == 0.10 and ec.btnSelBg[4] == 0.22, true,
+    "EllesmereUI skin: accent tokens follow the tint")
+  eq(ec.panel[3] == 0.12 and ec.dialog[3] == 0.12 and ec.bg[3] == 0.06 and T.ellesmere.plaque.text == ec.gold, true,
+    "EllesmereUI skin: panel tokens follow the tint")
+  T.TintEllesmere(1, 1, 1, 0.9, 0.9, 0.9); eq(T.ellesmere.c.btnBg[1], 1, "EllesmereUI skin: shades of a light panel tone stay a colour")
+  T.TintEllesmere(); eq(T.ellesmere.c.gold[2] == 0.824 and T.ellesmere.c.panel[1] == 0.08, true, "EllesmereUI skin: no colours = its defaults")
+  local E = A.Ellesmere -- EllesmereUI absent: nothing attached
+  eq(E.Loaded(), false, "EllesmereUI absent: not loaded"); eq(E.FontPath(), nil, "EllesmereUI absent: the game font")
+  eq(E.SkinName("ellesmere"), "stone", "EllesmereUI absent: a saved EllesmereUI skin draws as the default")
+  eq(E.SkinName("terminal"), "terminal", "EllesmereUI absent: other skins draw as saved"); eq(E.SkinName(nil), nil, "no saved skin")
   fresh(); eq(AHLEDGER_DB.settings.skin, "stone", "fresh DB defaults to stone")
 end
 
@@ -1907,9 +2128,9 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(L.soldCount, 4, "stats sold count"); eq(L.soldQty, 18, "stats sold units")
   eq(L.expiredCount, 2, "stats expired count"); eq(L.expiredQty, 5, "stats expired units")
   eq(L.cancelledCount, 2, "stats cancelled count"); eq(L.cancelledQty, 5, "stats cancelled units")
-  eq(string.format("%.4f", L.saleRate), string.format("%.4f", 18 / 28), "stats sale rate")
+  eq(string.format("%.4f", L.saleRate), string.format("%.4f", 18 / 23), "stats sale rate: sold / (sold + expired)")
   eq(string.format("%.4f", L.cancelRate), string.format("%.4f", 5 / 28), "stats cancel rate")
-  eq(string.format("%.4f", L.expiryRate), string.format("%.4f", 5 / 28), "stats expiry rate")
+  eq(string.format("%.4f", L.expiryRate), string.format("%.4f", 5 / 23), "stats expiry rate: expired / (sold + expired)")
   eq(L.avgTimeToSell, 10800, "stats avg time to sell"); eq(L.timedSales, 3, "stats timed sales")
   eq(string.format("%.3f", L.medianPriceChange), "-0.050", "stats median price change vs listing")
 
@@ -1937,24 +2158,30 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   eq(#st.chars, 2, "stats per-character rows"); eq(st.chars[1].name, "A-Realm", "stats characters sorted by gross")
   eq(st.chars[1].gross, 18600, "stats char A gross"); eq(st.chars[2].gross, 10000, "stats char B gross")
   eq(st.chars[2].net, 10000 + 120 - 500 - 120, "stats char B net")
-  eq(string.format("%.4f", st.chars[1].saleRate), string.format("%.4f", 16 / 26), "stats char A sale rate")
+  eq(string.format("%.4f", st.chars[1].saleRate), string.format("%.4f", 16 / 21), "stats char A sale rate")
   eq(st.empty, false, "stats not empty")
 
   -- section list, headlines, waterfall
-  eq(#A.Stats.SECTIONS, 22, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
+  eq(#A.Stats.SECTIONS, 21, "stats sections"); eq(A.Stats.SectionKey("timing"), "timing", "stats section key kept")
   for _, old in ipairs({ "weekday", "hour", "besttimes" }) do eq(A.Stats.SectionKey(old), "timing", "old stats key " .. old .. " opens timing") end
   do
     local order, headers = {}, {}
     for _, e in ipairs(A.Stats.ListEntries()) do
       if e.header then headers[#headers + 1] = e.header; order[#order + 1] = "#" .. e.header else order[#order + 1] = e.section.key end
     end
-    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,results,listings,tts,durations,timing,#Items,items,perday,flips,capital,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
+    eq(table.concat(order, ","), "overview,#Money,money,fees,losses,#Selling,results,listings,tts,durations,timing,#Items,items,flips,capital,crafts,blackwater,phases,market,categories,#More,chars,buyers,tags,records", "stats list order and headers")
     eq(table.concat(headers, ","), "Money,Selling,Items,More", "stats group headers")
+  end
+  eq(A.Stats.SectionKey("flips", false), "overview", "Ledger mode refuses the Flips section"); eq(A.Stats.SectionKey("flips", true), "flips", "Goblinomics keeps Flips")
+  do
+    local n = 0
+    for _, e in ipairs(A.Stats.ListEntries(false)) do if e.section then n = n + 1; eq(e.section.pro, nil, "no trading section in Ledger mode: " .. e.section.key) end end
+    eq(n, 16, "Ledger mode lists 16 stats sections")
   end
   eq(A.Stats.SectionKey("nope"), "overview", "unknown stats section becomes overview"); eq(A.Stats.SectionKey(nil), "overview", "no stats section is overview")
   local function head(k, x) local t, c = A.Stats.Headline(k, x or st); return t, c end
   local t1, c1 = head("money"); eq(t1:sub(1, 1), "+", "money headline is the signed net"); eq(c1, "green", "money headline colour")
-  t1, c1 = head("listings"); eq(t1, "64%", "listings headline is the sale rate"); eq(c1, "green", "listings headline colour")
+  t1, c1 = head("listings"); eq(t1, "78%", "listings headline is the sale rate"); eq(c1, "green", "listings headline colour")
   t1, c1 = head("losses"); eq(t1, A.Util.CoinsShort(85), "losses headline is deposits lost"); eq(c1, "red", "losses headline colour")
   eq((head("records")), A.Util.CoinsShort(10000), "records headline is the biggest sale")
   eq((head("timing")), "09:00", "timing headline falls back to the peak sale hour")
@@ -1969,9 +2196,10 @@ do -- Stats: money, listings, losses, records and patterns on synthetic records
   end
   eq(A.Stats.PeakIndex(st.weekday), 2, "peak weekday index"); eq(A.Stats.PeakIndex({ { gold = 0 } }), nil, "no peak without gold")
   local wf = A.Stats.Waterfall(st.money)
-  eq(#wf, 5, "waterfall steps"); eq(wf[1].value, st.money.gross, "waterfall starts at gross"); eq(wf[5].kind, "total", "waterfall ends in the total")
+  eq(#wf, 6, "waterfall steps"); eq(wf[1].value, st.money.gross, "waterfall starts at gross"); eq(wf[6].kind, "total", "waterfall ends in the total")
+  eq(wf[5].key, "fees", "waterfall has the cancel fees step"); eq(wf[5].value, -(st.money.cancelFees or 0), "cancel fees step is negative")
   local sum = 0
-  for i = 1, 4 do sum = sum + wf[i].value end
+  for i = 1, 5 do sum = sum + wf[i].value end
   eq(sum, st.money.net, "waterfall steps add up to net")
   eq(wf[2].value, -st.money.cut, "waterfall cut is negative")
 
@@ -2003,20 +2231,25 @@ do -- settings logic: scale, text size, sections, reset, key strings
   eq(SE.TextOffset({ textSize = "smaller" }), -2, "smaller offset"); eq(SE.TextOffset({ textSize = "small" }), -1, "small offset")
   eq(SE.TextOffset({ textSize = "large" }), 2, "large offset"); eq(SE.TextOffset({ textSize = "huge" }), 0, "unknown text size is normal")
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
-  eq(#SE.SECTIONS, 11, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "integrations", "integrations is last"); eq(SE.SectionKey(nil), "display", "no settings section is display")
+  eq(SE.Font({}), "ellesmere", "font default is EllesmereUI's"); SE.SetFont(s, "game"); eq(s.font, "game", "game font stored")
+  eq(SE.Font(s), "game", "game font read"); SE.SetFont(s, "ellesmere"); eq(s.font, nil, "EllesmereUI font stores nothing")
+  eq(#SE.SECTIONS, 10, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "keys", "key bindings is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "display,general,modules,alerts,tooltips,recorder,characters,tags,data,integrations", "Ledger mode lists no Goblinomics section")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,people,data,integrations,keys", "Ledger mode lists nine sections, no Goblinomics")
     eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "display,general,modules,alerts,goblinomics,tooltips,recorder,characters,tags,data,integrations", "Goblinomics mode lists Goblinomics after Alerts")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys", "Goblinomics mode lists Goblinomics after Chat & alerts")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
-    eq(SE.GoblinTab("restock"), "restock", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
+    eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")
   end
-  eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "display", "unknown settings section is display")
+  eq(SE.SectionKey("tooltips"), "tooltips", "valid settings section kept"); eq(SE.SectionKey("nope"), "general", "unknown settings section is General")
+  for old, new in pairs({ display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people" }) do
+    eq(SE.SectionKey(old), new, "old settings section " .. old .. " maps to " .. new)
+  end
   for _, d in ipairs(SE.SECTIONS) do eq(d.icon ~= nil and d.desc ~= nil, true, "settings section " .. d.key .. " has icon and description") end
   local old = { settingsOpen = true, settingsSections = { a = true } }; A.DB.MigrateSettings(old)
   eq(old.settingsOpen, nil, "migration drops settingsOpen"); eq(old.settingsSections, nil, "migration drops settingsSections")
@@ -2024,19 +2257,106 @@ do -- settings logic: scale, text size, sections, reset, key strings
   fresh()
   local st = AHLEDGER_DB.settings
   st.skin = "blizzard"; st.scale = 1.2; st.textSize = "large"; st.defaultTab = "stats"; st.range = "7d"; st.modules = { minimap = false }
-  st.tooltip = { show = "always" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
+  st.tooltip = { period = "30d" }; st.ignoredChars = { ["A-B"] = true }; st.watchGroups = { { id = "ungrouped", name = "Ungrouped", items = { "x" } }, { id = "g2", name = "G2", items = { "y" } } }; st.window = { point = "TOPLEFT", x = 5, y = 5 }
+  st.phaseMarkers = { { id = "u1", t = 86400, label = "P2" } }; st.goblinomics = true; st.setupDone = true
   st.settingsSection = "tooltips"; st.settingsGoblinTab = "vendor"
   AHLEDGER_DB.sales[1] = { id = 1 }; AHLEDGER_DB.candles["i"] = { [1] = {} }
+  local tset = A.Targets.AddSet(AHLEDGER_DB, "Raid", "2027-02-01")
+  A.Targets.SetKeep(AHLEDGER_DB, 100, 20, { set = tset }); A.Targets.SetCap(AHLEDGER_DB, 40)
   local same = st
   SE.Reset(st)
   eq(same, AHLEDGER_DB.settings, "reset keeps the same settings table")
   eq(st.skin, "stone", "reset skin"); eq(st.scale, nil, "reset scale"); eq(st.textSize, nil, "reset text size"); eq(st.defaultTab, nil, "reset page")
-  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.ignoredChars, nil, "reset ignored")
-  eq(#A.Market.WatchItems(st), 0, "reset watchlist"); eq(#st.watchGroups, 1, "reset leaves only Ungrouped"); eq(st.window, nil, "reset window")
+  eq(st.range, nil, "reset range"); eq(st.modules, nil, "reset modules"); eq(st.tooltip, nil, "reset tooltip"); eq(st.window, nil, "reset window")
+  eq(st.ignoredChars["A-B"], true, "reset settings keeps ignored characters")
+  eq(#A.Market.WatchItems(st), 2, "reset settings keeps the watched items"); eq(#st.watchGroups, 2, "reset settings keeps the watch groups")
+  eq(AHLEDGER_DB.targets.items[100].keep == 20 and A.Targets.Cap(AHLEDGER_DB) == 40, true, "reset settings leaves the Targets alone")
+  eq(st.phaseMarkers[1].label, "P2", "reset settings keeps phase markers"); eq(st.goblinomics, true, "reset settings keeps the mode")
+  eq(st.setupDone, true, "reset settings keeps setup done")
   eq(st.settingsSection, "tooltips", "reset keeps the selected settings section")
   eq(st.settingsGoblinTab, "vendor", "reset keeps the selected Goblinomics sub-tab")
   eq(#AHLEDGER_DB.sales, 1, "reset keeps records"); eq(AHLEDGER_DB.candles["i"] ~= nil, true, "reset keeps candles")
-  eq(A.Tooltip.Config().show, A.Tooltip.Defaults().show, "tooltip config falls back to defaults after reset")
+  eq(A.Tooltip.Config().period, A.Tooltip.Defaults().period, "tooltip config falls back to defaults after reset")
+  SE.Reset(st, true)
+  eq(st.ignoredChars, nil, "reset everything clears ignored characters")
+  eq(#A.Market.WatchItems(st), 0, "reset everything clears the watchlist"); eq(#st.watchGroups, 1, "reset everything leaves only Ungrouped")
+  eq(st.phaseMarkers == nil and st.goblinomics == nil, true,
+    "reset everything clears the markers and mode")
+  eq(AHLEDGER_DB.targets.items[100].keep == 20 and AHLEDGER_DB.targets.sets[tset] ~= nil and A.Targets.Cap(AHLEDGER_DB) == 40, true,
+    "reset everything is settings-only: the Targets stay")
+  eq(st.setupDone, nil, "reset everything clears setup done (setup runs again)")
+  eq(st.settingsSection == "tooltips" and st.settingsGoblinTab == "vendor", true, "reset everything keeps the page state")
+  eq(#AHLEDGER_DB.sales, 1, "reset everything keeps records")
+
+  -- the dialogs' lists come from the reset itself: every key the page knows is cleared exactly when its line is in
+  -- Cleared, kept exactly when it is in Kept, and no line stands for nothing
+  for _, everything in ipairs({ false, true }) do
+    local lines, s, mark = SE.ResetLines(everything), {}, {}
+    local function has(list, line) for _, l in ipairs(list) do if l == line then return true end end end
+    for _, map in ipairs({ SE.WHERE, SE.NO_CONTROL }) do for k in pairs(map) do mark[k] = {}; s[k] = mark[k] end end
+    SE.Reset(s, everything)
+    local used = {}
+    for k, m in pairs(mark) do
+      local cleared, line = s[k] ~= m, SE.ResetLine(k, everything)
+      eq(cleared, not SE.ResetKeeps(k, everything), "reset (" .. tostring(everything) .. ") clears " .. k .. " as ResetKeeps says")
+      if cleared then
+        eq(has(lines.clear, line) or has(lines.made, line), true, "dialog Cleared lists " .. k .. " (" .. line .. ")")
+        used[line] = true
+      elseif not SE.KEEP[k] then
+        eq(has(lines.keep, line) and not has(lines.clear, line), true, "dialog Kept lists " .. k .. " (" .. line .. ")")
+      end
+    end
+    for _, list in ipairs({ lines.clear, lines.made }) do
+      for _, line in ipairs(list) do eq(used[line], true, "dialog line '" .. line .. "' names something the reset clears") end
+    end
+    eq(#lines.made, everything and #SE.MADE or 0, "Cleared lists the made things only for Reset everything")
+    eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
+    eq(has(lines.keep, "Records, price history, tags, the snipe list, kept items, Targets and the stock cap"), true, "Kept names kept items, the Targets and the stock cap")
+    for _, l in ipairs(lines.clear) do
+      eq(not l:lower():find("cap", 1, true) or l:find("not the stock cap", 1, true) ~= nil, true, "no Cleared line says the stock cap goes: " .. l)
+    end
+  end
+
+  -- the Danger block's resets keep the settings as they were (db.resetUndo); Restore puts them back and never touches
+  -- the records, the shared data settings or the safety slot
+  fresh()
+  AHLEDGER_DB.sales[1] = { id = 1 }
+  local migrationCopy = { t = 1, reason = "before migration", counts = { total = 1 }, keepUntil = time() + 86400, data = {} }
+  AHLEDGER_BAK = { safety = migrationCopy }
+  st = AHLEDGER_DB.settings
+  st.skin = "terminal"; st.goblinomics = true; st.candleDays = 90; st.candleWeeks = 40; st.archiveMonths = 6
+  SE.ResetNow(false)
+  eq(AHLEDGER_BAK.safety, migrationCopy, "reset settings leaves the safety slot, a before-migration copy, alone")
+  eq(st.skin == "stone" and st.goblinomics == true, true, "reset settings: skin back, mode kept")
+  eq(st.candleDays == 90 and st.candleWeeks == 40 and st.archiveMonths == 6, true, "reset settings keeps the shared data settings")
+  eq(SE.UndoInfo().profile, "Default", "the undo copy names the profile")
+  AHLEDGER_DB.sales[2] = { id = 2 } -- a sale made after the reset
+  A.DB.Init() -- a /reload: the undo copy is saved with the db
+  eq(SE.UndoInfo() ~= nil, true, "the undo copy survives a reload")
+  eq(SE.UndoReset(), true, "restore works")
+  eq(AHLEDGER_DB.settings, st, "restore refills the same settings table")
+  eq(st.skin == "terminal" and st.goblinomics == true, true, "restore brings the skin back")
+  eq(#AHLEDGER_DB.sales, 2, "restore keeps the sale made after the reset")
+  eq(SE.UndoInfo(), nil, "restore uses the copy up")
+  eq(AHLEDGER_BAK.safety, migrationCopy, "restore leaves the safety slot alone")
+  st.setupDone = true
+  SE.ResetNow(true)
+  eq(AHLEDGER_BAK.safety, migrationCopy, "reset everything leaves the safety slot alone")
+  eq(st.goblinomics == nil and st.setupDone == nil, true, "reset everything clears the mode and setup done")
+  eq(st.candleDays == 90 and st.candleWeeks == 40 and st.archiveMonths == 6, true, "reset everything keeps the shared data settings")
+  A.DB.Safety("test copy")
+  eq(AHLEDGER_BAK.safety.data.resetUndo, nil, "backups do not carry the undo copy")
+  AHLEDGER_BAK.safety = migrationCopy
+  -- another profile active: restore is refused and nothing changes
+  eq(A.Profiles.Create("Other", "blank"), true, "a second profile")
+  eq(A.Profiles.Switch("Other"), true, "switch profile")
+  local ok, why = SE.UndoReset()
+  eq(ok, nil, "restore is refused on another profile"); eq(why:find("Default", 1, true) ~= nil, true, "the refusal names the profile")
+  eq(AHLEDGER_DB.settings.goblinomics == nil and AHLEDGER_DB.settings.skin == "stone" and SE.UndoInfo() ~= nil, true, "the refusal changes nothing and keeps the copy")
+  eq(A.Profiles.Switch("Default"), true, "switch back")
+  eq(AHLEDGER_DB.profiles.Other ~= nil and AHLEDGER_DB.settings.goblinomics == nil, true, "the other profile is still stored, Default still reset")
+  eq(SE.UndoReset(), true, "restore on the profile that was reset")
+  eq(AHLEDGER_DB.settings.goblinomics == true and AHLEDGER_DB.settings.setupDone == true, true, "restore brings the mode and setup done back")
 
   eq(SE.KeyString("K", false, false, false), "K", "plain key"); eq(SE.KeyString("k", true, false, false), "SHIFT-K", "shift key, upper-cased")
   eq(SE.KeyString("F5", true, true, true), "ALT-CTRL-SHIFT-F5", "all modifiers in client order")
@@ -2259,20 +2579,6 @@ do -- Sniper engine
   AHLEDGER_DB.settings.watchGroups = nil; eq(#SN.FromWatchlist(), 0, "no watchlist")
   AHLEDGER_DB.settings.watchGroups = "junk"; eq(#SN.FromWatchlist(), 0, "garbage watchlist")
 
-  -- restock candidates: sells often, holds none
-  reset()
-  local function sale(id, name, qty, t)
-    table.insert(AHLEDGER_DB.sales, { itemID = id, itemName = name, qty = qty, gross = qty * 1000, cut = qty * 50,
-      t = t, id = #AHLEDGER_DB.sales + 1, char = "Hero-Realm" })
-  end
-  for i = 1, 4 do sale(1001, "Alpha", 2, NOW - i * 3600) end   -- sells often, none held
-  for i = 1, 4 do sale(1002, "Beta", 2, NOW - i * 3600) end    -- sells often, held in bags
-  sale(1003, "Gamma", 1, NOW - 3600)                           -- too few sales
-  AHLEDGER_DB.inv["Hero-Realm"] = { bags = { [1002] = 3 }, t = {} }
-  local cands = SN.RestockCandidates()
-  eq(#cands, 1, "one restock candidate"); eq(cands[1] and cands[1].itemID, 1001, "Alpha restock")
-  eq(cands[1] and cands[1].mode, "pct", "restock entries are pct"); eq(cands[1] and cands[1].pct, 0.7, "restock default pct")
-
   -- garbage into Start and the events
   reset(); open()
   eq((SN.Start(nil)), false, "start without list"); eq((SN.Start("junk")), false, "start junk")
@@ -2292,7 +2598,6 @@ dofile("tests/stats_more.lua")(A, eq, fresh, NOW)
 dofile("tests/buyers_durations.lua")(A, eq, fresh, NOW)
 dofile("tests/quiet_chat.lua")(A, eq, fresh, NOW)
 dofile("tests/desk_v2.lua")(A, eq, fresh, NOW)
-dofile("tests/restock_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/hygiene.lua")(A, eq, fresh, NOW)
 dofile("tests/flips.lua")(A, eq, fresh, NOW)
 dofile("tests/transfers.lua")(A, eq, fresh, NOW)
@@ -2303,7 +2608,11 @@ dofile("tests/export.lua")(A, eq, fresh, NOW)
 dofile("tests/auctionator_posts.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_trust.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_advisor.lua")(A, eq, fresh, NOW)
+dofile("tests/kept.lua")(A, eq, fresh, NOW)
+dofile("tests/sell_guard.lua")(A, eq, fresh, NOW)
+dofile("tests/mail_helper.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_expiry.lua")(A, eq, fresh, NOW)
+dofile("tests/away_report.lua")(A, eq, fresh, NOW)
 dofile("tests/robustness.lua")(A, eq, fresh, NOW)
 dofile("tests/ah_tag.lua")(A, eq, fresh, NOW)
 dofile("tests/ruleset.lua")(A, eq, fresh, NOW)
@@ -2314,11 +2623,17 @@ dofile("tests/phases.lua")(A, eq, fresh, NOW)
 dofile("tests/capture_more.lua")(A, eq, fresh, NOW)
 dofile("tests/activity_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_openers.lua")(A, eq, fresh, NOW)
+dofile("tests/mail_summary.lua")(A, eq, fresh, NOW)
 dofile("tests/panel_hints.lua")(A, eq, fresh, NOW)
 dofile("tests/tooltip_verdict.lua")(A, eq, fresh, NOW)
+dofile("tests/sell_chance_one.lua")(A, eq, fresh, NOW)
+dofile("tests/scan_diff.lua")(A, eq, fresh, NOW)
 dofile("tests/mastercraft_layout.lua")(A, eq, fresh, NOW)
 dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
+dofile("tests/sniper_picks.lua")(A, eq, fresh, NOW)
+dofile("tests/deal_chime.lua")(A, eq, fresh, NOW)
+dofile("tests/bag_slots.lua")(A, eq, fresh, NOW)
 dofile("tests/cost_rate.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_loop.lua")(A, eq, fresh, NOW)
 dofile("tests/results.lua")(A, eq, fresh, NOW)
@@ -2332,6 +2647,7 @@ dofile("tests/de_deals.lua")(A, eq, fresh, NOW)
 dofile("tests/vendor_deals.lua")(A, eq, fresh, NOW)
 dofile("tests/convert_deals.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_stock.lua")(A, eq, fresh, NOW)
+dofile("tests/targets.lua")(A, eq, fresh, NOW)
 dofile("tests/level_up.lua")(A, eq, fresh, NOW)
 dofile("tests/exact_price.lua")(A, eq, fresh, NOW)
 dofile("tests/modes.lua")(A, eq, fresh, NOW)
@@ -2339,8 +2655,16 @@ dofile("tests/watch_groups.lua")(A, eq, fresh, NOW)
 dofile("tests/price_check.lua")(A, eq, fresh, NOW)
 dofile("tests/cooldowns.lua")(A, eq, fresh, NOW)
 dofile("tests/modules.lua")(A, eq, fresh, NOW)
+dofile("tests/profiles.lua")(A, eq, fresh, NOW)
+dofile("tests/setup.lua")(A, eq, fresh, NOW)
 dofile("tests/bug_report.lua")(A, eq, fresh, NOW)
 dofile("tests/keyboard.lua")(A, eq, fresh, NOW)
+dofile("tests/settings_keys.lua")(A, eq, fresh, NOW)
+dofile("tests/numbers.lua")(A, eq, fresh, NOW)
+dofile("tests/integration_rule.lua")(A, eq, fresh, NOW)
+dofile("tests/recipe_sources.lua")(A, eq, fresh, NOW)
+dofile("tests/help.lua")(A, eq, fresh, NOW)
+dofile("tests/crates.lua")(A, eq, fresh, NOW)
 
 do -- Bindings.xml: loaded by the client from the addon folder, calls a global we define
   local x = io.open("ForeverAuctionatorLedger/Bindings.xml"):read("*a")
@@ -2667,21 +2991,44 @@ do -- gold flow by source (AHL-41)
 end
 
 do -- never assign Blizzard globals (taint): only our own names may be written
-  local allowed = { AHLEDGER_DB = true, AHLEDGER_META = true, AHLEDGER_BAK = true, AHLedger = true, SLASH_AHLEDGER1 = true,
+  local allowed = { AHLEDGER_DB = true, AHLEDGER_META = true, AHLEDGER_BAK = true, AHLedger = true, SLASH_FALEDGER1 = true,
     AHLedger_ToggleWindow = true, AHLedger_SnipeScan = true, AHLedger_SnipeBuy = true,
     BINDING_HEADER_AHLEDGER = true, BINDING_NAME_AHLEDGER_TOGGLE = true,
     BINDING_NAME_AHLEDGER_SNIPE_SCAN = true, BINDING_NAME_AHLEDGER_SNIPE_BUY = true }
+  local function reads(cmd)
+    -- Lua 5.1 doesn't report the child exit status through pipe:close().
+    local out = assert(io.popen(cmd .. " && printf '\\n__AHL_OK__\\n'"))
+    local text = out:read("*a")
+    out:close()
+    return text:match("^(.*)\n__AHL_OK__\n$")
+  end
+  local function globalWrite(line)
+    return line:match("%]%s+SETGLOBAL%s.-;%s+(%S+)%s*$")
+      or line:match('%]%s+SETTABUP%s.-;%s+_ENV%s+"([^"]+)"')
+  end
+  local compiler
+  for _, name in ipairs({ "luac5.1", "luac5.4", "luac5.5", "luac" }) do
+    if reads("command -v " .. name) then
+      -- Test the listing format with a write we know must be detected. Never
+      -- accept a compiler whose format would make this check pass vacuously.
+      local probe = reads("printf 'AHLTaintProbe = true\\n' | " .. name .. " -l -p -")
+      for line in (probe or ""):gmatch("[^\n]+") do
+        if globalWrite(line) == "AHLTaintProbe" then compiler = name; break end
+      end
+      if compiler then break end
+    end
+  end
+  assert(compiler, "taint check needs luac 5.1, 5.4 or 5.5 on PATH (macOS: brew install lua)")
   local bad = {}
-  local files = io.popen("find ForeverAuctionatorLedger/Source -name '*.lua'")
-  for path in files:lines() do
-    local out = io.popen("luac5.1 -l -p '" .. path .. "'")
-    for line in out:lines() do
-      local name = line:match("SETGLOBAL.-; (%S+)%s*$")
+  local files = assert(reads("find ForeverAuctionatorLedger/Source -name '*.lua'"))
+  assert(files:find("%.lua"), "taint check found no addon source files")
+  for path in files:gmatch("[^\n]+") do
+    local listing = assert(reads(compiler .. " -l -p '" .. path:gsub("'", "'\\''") .. "'"), "taint check could not compile " .. path)
+    for line in listing:gmatch("[^\n]+") do
+      local name = globalWrite(line)
       if name and not allowed[name] then bad[#bad + 1] = path .. ": " .. name end
     end
-    out:close()
   end
-  files:close()
   if #bad > 0 then print("  global writes: " .. table.concat(bad, ", ")) end
   eq(0, #bad, "no Blizzard globals assigned")
 end

@@ -4,60 +4,61 @@ return function(A, eq, fresh, NOW)
   local SA, V, U, T = A.SellAdvisor, A.Verdict, A.Util, A.Tooltip
 
   -- ## Tipping points: AH net = market - cut - deposit x (1 - chance)
-  -- market 1000, cut 5% = 50, deposit 100 at the 50% prior = 50 lost: AH 900.
-  local r = V.Compute({ market = 1000, cut = 0.05, deposit = 100, vendor = 899 })
+  -- market 1000, cut 5% = 50, deposit 100 at a 50% chance = 50 lost: AH 900.
+  local r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 899 })
   eq(r.best, "ah", "AH beats a vendor price 1c lower")
   eq(r.net, 900, "AH net after cut and deposit risk")
   eq(r.runner, "vendor", "vendor is the runner-up"); eq(r.margin, 1, "runner-up margin")
-  eq(r.options.ah.depositLoss, 50, "deposit loss at the prior"); eq(r.chanceSource, "prior", "prior sell chance")
-  r = V.Compute({ market = 1000, cut = 0.05, deposit = 100, vendor = 900 })
+  eq(r.options.ah.depositLoss, 50, "deposit loss at a 50% chance"); eq(r.chance, 0.5, "the chance passed in")
+  r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 900 })
   eq(r.best, "vendor", "equal nets: vendor (instant, no risk)"); eq(r.margin, 0, "tie margin 0")
-  r = V.Compute({ market = 1000, cut = 0.05, deposit = 100, vendor = 901 })
+  r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 901 })
   eq(r.best, "vendor", "vendor beats AH 1c higher"); eq(r.runnerNet, 900, "AH runner-up net")
   -- sell chance moves the deposit risk
   eq(V.Compute({ market = 1000, cut = 0.05, deposit = 100, chance = 1 }).net, 950, "sure sale loses no deposit")
   eq(V.Compute({ market = 1000, cut = 0.05, deposit = 100, chance = 0 }).net, 850, "never sells: whole deposit lost")
-  eq(V.Compute({ market = 1000, cut = 0.05, deposit = 100, chance = 0.9, vendor = 1 }).chanceSource, "own", "own chance flagged")
+  local rc = V.Compute({ market = 1000, cut = 0.05, deposit = 100, chance = 0.9, confidence = "high", hours = 24, vendor = 1 })
+  eq(rc.confidence, "high", "the chance's confidence carried"); eq(rc.hours, 24, "and its horizon")
 
   -- ## Blackwater: 15% cut tips the same item to the vendor
   eq(U.Cut("blackwater"), 0.15, "blackwater cut"); eq(U.Cut(nil), 0.05, "no AH open: faction cut")
-  r = V.Compute({ market = 1000, cut = U.Cut("blackwater"), deposit = 100, vendor = 850 })
+  r = V.Compute({ chance = 0.5, market = 1000, cut = U.Cut("blackwater"), deposit = 100, vendor = 850 })
   eq(r.best, "vendor", "blackwater cut tips to vendor"); eq(r.runnerNet, 800, "blackwater AH net")
-  r = V.Compute({ market = 1000, cut = U.Cut("faction"), deposit = 100, vendor = 850 })
+  r = V.Compute({ chance = 0.5, market = 1000, cut = U.Cut("faction"), deposit = 100, vendor = 850 })
   eq(r.best, "ah", "faction cut keeps AH")
 
   -- ## Disenchant: picked only when a character is known to disenchant. The DE value (gross mat prices)
   -- nets the same cut as the AH option.
-  r = V.Compute({ market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 1000, canDE = true })
+  r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 1000, canDE = true })
   eq(r.best, "de", "DE wins with an enchanter"); eq(r.runner, "ah", "AH runner-up behind DE"); eq(r.margin, 50, "DE margin")
   eq(r.options.de.net, 950, "DE net after the cut")
-  eq(T.VerdictText(r):find("Disenchant", 1, true) ~= nil and T.VerdictText(r):find("over AH", 1, true) ~= nil, true,
-    "DE text: " .. T.VerdictText(r))
-  r = V.Compute({ market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 940, canDE = true })
+  eq(T.RunnerUpText(r):find("Disenchant", 1, true) ~= nil and T.RunnerUpText(r):find("beats", 1, true) ~= nil
+    and T.RunnerUpText(r):find("AH", 1, true) ~= nil, true, "DE text: " .. T.RunnerUpText(r))
+  r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 940, canDE = true })
   eq(r.best, "ah", "940 gross DE nets 893: AH (900) wins")
-  r = V.Compute({ market = 2000, cut = U.Cut("blackwater"), deposit = 0, de = 1000, canDE = true })
+  r = V.Compute({ chance = 0.5, market = 2000, cut = U.Cut("blackwater"), deposit = 0, de = 1000, canDE = true })
   eq(r.options.de.net, 850, "DE net at the Blackwater cut")
-  r = V.Compute({ market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 950, canDE = nil })
+  r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 950, canDE = nil })
   eq(r.best, "ah", "unknown DE ability: never picked"); eq(r.options.de.eligible, false, "DE kept as info")
   eq(r.runner, "vendor", "info-only DE is not the runner-up")
-  eq(T.VerdictText(r):find("isenchant", 1, true), nil, "DE ability unknown: not in the verdict text (the Destroy line shows it)")
-  r = V.Compute({ market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 950, canDE = false })
-  eq(T.VerdictText(r):find("isenchant", 1, true), nil, "nobody can disenchant: not in the verdict text")
-  eq(T.VerdictText(V.Compute({ market = 1000, de = 950, canDE = true })):find("over disenchant", 1, true) ~= nil, true,
-    "DE as a candidate: named in the verdict text")
-  eq(V.Compute({ de = 950, canDE = false }), nil, "DE alone without ability: no verdict")
-  r = V.Compute({ vendor = 500, de = 400, canDE = true })
-  eq(T.VerdictText(r):find("Vendor it", 1, true) ~= nil and T.VerdictText(r):find("over disenchant", 1, true) ~= nil, true,
-    "vendor over DE text: " .. T.VerdictText(r))
+  eq(T.RunnerUpText(r):find("isenchant", 1, true), nil, "DE ability unknown: not in the runner-up text")
+  r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = 100, vendor = 200, de = 950, canDE = false })
+  eq(T.RunnerUpText(r):find("isenchant", 1, true), nil, "nobody can disenchant: not in the runner-up text")
+  eq(T.RunnerUpText(V.Compute({ chance = 0.5, market = 1000, de = 950, canDE = true })):find("disenchant", 1, true) ~= nil, true,
+    "DE as a candidate: named in the runner-up text")
+  eq(V.Compute({ chance = 0.5, de = 950, canDE = false }), nil, "DE alone without ability: no verdict")
+  r = V.Compute({ chance = 0.5, vendor = 500, de = 400, canDE = true })
+  eq(T.RunnerUpText(r):find("Vendor", 1, true) ~= nil and T.RunnerUpText(r):find("beats", 1, true) ~= nil
+    and T.RunnerUpText(r):find("disenchant", 1, true) ~= nil, true, "vendor over DE text: " .. T.RunnerUpText(r))
 
   -- ## Missing vendor price
   eq(V.Deposit(nil, nil, 1, nil), nil, "no deposit without vendor price or learned deposit")
-  r = V.Compute({ market = 1000, cut = 0.05, deposit = nil })
+  r = V.Compute({ chance = 0.5, market = 1000, cut = 0.05, deposit = nil })
   eq(r.best, "ah", "AH only"); eq(r.net, 950, "unknown deposit counts 0"); eq(r.runner, nil, "no runner-up")
-  eq(T.VerdictText(r), nil, "no runner-up: no verdict line")
-  eq(V.Compute({ vendor = 40 }).best, "vendor", "no AH price: vendor")
-  eq(V.Compute({}), nil, "no value: no verdict")
-  eq(V.Compute({ market = 0, vendor = 0 }), nil, "zero values: no verdict")
+  eq(T.RunnerUpText(r), nil, "no runner-up: no runner-up line")
+  eq(V.Compute({ chance = 0.5, vendor = 40 }).best, "vendor", "no AH price: vendor")
+  eq(V.Compute({ chance = 0.5 }), nil, "no value: no verdict")
+  eq(V.Compute({ chance = 0.5, market = 0, vendor = 0 }), nil, "zero values: no verdict")
 
   -- ## Deposits: Forever formula from the vendor price, learned from postings (Blackwater normalised)
   local d, src = V.Deposit(nil, 200, 1, nil)
@@ -95,6 +96,46 @@ return function(A, eq, fresh, NOW)
   eq(SA.TooltipFlags({ lines = { { leftText = "Soulbound" } } }).bound, nil, "secret line not read")
   issecretvalue = nil
   eq(next(SA.TooltipFlags(nil)), nil, "no data no flags")
+  f = SA.TooltipFlags({ lines = { { leftText = "Bracers" }, { leftText = "Soulbound" } } })
+  eq(f.soul, true, "Soulbound line: soul"); eq(f.account, nil, "Soulbound is not account-bound")
+  f = SA.TooltipFlags({ lines = { { leftText = "Account Bound" } } })
+  eq(f.bound and f.account, true, "account-bound line"); eq(f.soul, nil, "account-bound is not soulbound")
+  eq(SA.TooltipFlags({ lines = { { leftText = "This Item Begins a Quest" } } }).starts, true, "quest starter line")
+
+  -- ## Bound and quest items: what a quest uses, how the rest is priced
+  local log = { names = { ["gnoll paw"] = true, ["murloc fin"] = true }, items = { [77] = true }, partial = false }
+  eq(SA.QuestUse({ itemID = 1, name = "Gnoll Paw" }, log), true, "an item objective names it: in use")
+  eq(SA.QuestUse({ itemID = 2, name = "Murloc Fin" }, log), true, "a finished objective still needs the item to turn in")
+  eq(SA.QuestUse({ itemID = 77, name = "Rod" }, log), true, "a quest hands it out to use")
+  eq(SA.QuestUse({ itemID = 3, name = "Old Letter" }, log), false, "no quest uses it")
+  eq(SA.QuestUse({ itemID = 3, name = "Old Letter", starts = true }, log), true, "it begins a quest: in use")
+  eq(SA.QuestUse({ itemID = 3, name = "Old Letter" }, nil), nil, "quest log unreadable: unknown")
+  eq(SA.QuestUse({ itemID = 3 }, log), nil, "no name: unknown")
+  eq(SA.QuestUse({ itemID = 3, name = "Old Letter" }, { names = {}, items = {}, partial = true }), nil,
+    "partial log, not named: unknown")
+  eq(SA.QuestUse({ itemID = 1, name = "Gnoll Paw" }, { names = { ["gnoll paw"] = true }, items = {}, partial = true }), true,
+    "partial log, named: in use")
+  local qctx = { log = log }
+  local p = SA.Plan({ itemID = 9, bound = true, soul = true }, qctx)
+  eq(p.noAH and p.deSelf and p.why == "soulbound" and not p.skip, true, "soulbound: priced, no AH, only this character disenchants")
+  p = SA.Plan({ itemID = 9, bound = true, account = true }, qctx)
+  eq(p.noAH == true and not p.deSelf, true, "account-bound: no AH, any character disenchants")
+  p = SA.Plan({ itemID = 9, bound = true }, qctx)
+  eq(p.deSelf, true, "bound, kind unknown: only this character disenchants")
+  p = SA.Plan({ itemID = 1, name = "Gnoll Paw", quest = true }, qctx)
+  eq(p.skip == "quest" and p.inUse == true, true, "quest item a quest uses: not priced, in use")
+  p = SA.Plan({ itemID = 3, name = "Old Letter", quest = true }, qctx)
+  eq(p.quest and p.noAH and p.why == "quest" and not p.skip, true, "quest item no quest uses: priced without the AH")
+  p = SA.Plan({ itemID = 3, name = "Old Letter", classID = 12 }, qctx)
+  eq(p.quest == true and not p.noAH, true, "quest class without the Quest Item line: the AH stays a way")
+  p = SA.Plan({ itemID = 3, name = "Old Letter", quest = true }, { log = false })
+  eq(p.skip == "quest" and not p.inUse, true, "quest log unreadable: skipped, never destroyed")
+  eq(SA.Plan({ openable = true, bound = true }, qctx).skip, "openable", "openable skipped first")
+  eq(next(SA.Plan({ itemID = 9 }, qctx)), nil, "a free item: no limits")
+  eq(T.VerdictWord({ best = "vendor", net = 40, bound = true }):find("VENDOR", 1, true) ~= nil, true,
+    "bound item: the one way left is still shown")
+  eq(T.VerdictWord(SA.DESTROY):find("DESTROY", 1, true) ~= nil, true, "unused worthless quest item: DESTROY")
+  eq(T.VerdictWord(SA.QUEST_KEEP):find("KEEP", 1, true) ~= nil, true, "quest item in use: KEEP")
 
   -- ## Item types inside a sell-way group
   A.StatsMore.ResetCache()
@@ -169,8 +210,10 @@ return function(A, eq, fresh, NOW)
   eq(v.best, "ah", "no ability known: AH over DE")
   eq(v.duration, 3, "never posted: priced as a 24 h post")
   eq(v.deposit, 60, "formula deposit 5% x 12 of vendor 100")
-  eq(v.net, 1000 - 50 - 30, "AH net with the formula deposit at the prior")
-  eq(v.depositSource, "formula", "formula deposit"); eq(v.chanceSource, "prior", "prior chance")
+  local c0 = A.SellChance.Chance(500, { db = db, now = NOW, ah = "faction" })
+  eq(v.net, 1000 - 50 - math.floor(60 * (1 - c0.chance) + 0.5), "AH net with the formula deposit at SellChance's prior estimate")
+  eq(v.depositSource, "formula", "formula deposit"); eq(v.confidence, "inferred", "never posted: SellChance's prior estimate")
+  eq(v.chance, c0.chance, "the prior estimate, not a fixed 50%"); eq(v.hours, c0.horizon, "for SellChance's horizon")
   -- one 2 h posting of 4 with a 160 deposit: 3 sold, 1 expired
   db.postings[1] = { id = 1, itemID = 500, itemName = "Thing", qty = 4, duration = 1, deposit = 160, unit = 1000,
     state = "expired", t = NOW - 7200, char = "Hero-Realm" }
@@ -178,26 +221,131 @@ return function(A, eq, fresh, NOW)
   db.failures[1] = { id = 3, itemID = 500, itemName = "Thing", qty = 1, kind = "expired", depositLost = 40, t = NOW, char = "Hero-Realm", postingId = 1 }
   A.Data.Changed()
   v = SA.Evaluate(item, SA.Context(db, NOW, "faction"))
-  local c = A.SellChance.Chance(500, { db = db, now = NOW, hours = 2, ah = "faction" })
-  eq(v.chanceSource, "own", "own sell chance used")
-  eq(v.options.ah.chance, c.chance, "SellChance within the posting's 2 h duration")
+  local c = A.SellChance.Chance(500, { db = db, now = NOW, ah = "faction" })
+  eq(v.confidence ~= "inferred", true, "own sell chance used"); eq(c.horizon, 24, "horizon: 24 h, though posted at 2 h")
+  eq(v.options.ah.chance, c.chance, "SellChance at its horizon"); eq(v.hours, 24, "verdict names the horizon")
+  -- the deposit is for the post the chance is for: a 24 h post, not the 2 h one the deposit was learned from
+  eq(v.duration, 3, "deposit priced at the horizon's duration")
+  eq(A.Verdict.DURATION_HOURS[v.duration], v.hours, "deposit duration and chance hours match")
   eq(c.chance > 0 and c.chance < 1, true, "a real chance (" .. c.chance .. ")")
-  eq(v.depositSource, "recorded", "learned deposit used"); eq(v.deposit, 40, "deposit 160 / 4 units at 2 h")
-  eq(v.options.ah.depositLoss, math.floor(40 * (1 - c.chance) + 0.5), "deposit 40 x (1 - chance)")
+  eq(v.depositSource, "recorded", "learned deposit used"); eq(v.deposit, 480, "deposit 160 / 4 units at 2 h, x12 for 24 h")
+  eq(v.options.ah.depositLoss, math.floor(480 * (1 - c.chance) + 0.5), "deposit 480 x (1 - chance)")
   eq(v.net, 1000 - 50 - v.options.ah.depositLoss, "AH net with own history")
   local facNet = v.net
+  -- At Blackwater every input is the Blackwater one: Auctionator's price counts only while it is the neutral AH's
+  local homeCurrent = H.Current
+  H.Current = function(id) return homeCurrent(id), true end
+  A.Data.Changed()
   v = SA.Evaluate(item, SA.Context(db, NOW, "blackwater"))
-  eq(v.chanceSource, "prior", "faction postings do not give a Blackwater sell chance")
-  eq(v.net, 1000 - 150 - 100, "blackwater: 15% cut and 5x deposit at the prior")
+  local cBW = A.SellChance.Chance(500, { db = db, now = NOW, ah = "blackwater" })
+  eq(v.confidence, "inferred", "faction postings do not give a Blackwater sell chance")
+  eq(v.options.ah.net, 1000 - 150 - math.floor(2400 * (1 - cBW.chance) + 0.5), "blackwater: 15% cut and 5x deposit at the prior estimate")
+  H.Current = homeCurrent
+  H.Bump() -- Auctionator's reading changed: ValueOf's cache rebuilds
+  A.Data.Changed()
+  v = SA.Evaluate(item, SA.Context(db, NOW, "blackwater"))
+  eq(v.options.ah, nil, "AHL-166: a faction price never prices a Blackwater sale")
   db.canDE = { ["Hero-Realm"] = true }
   v = SA.Evaluate(item, SA.Context(db, NOW, "faction"))
   eq(v.best, "de", "enchanter known: DE picked"); eq(v.runner, "ah", "AH runner-up")
   db.canDE = nil
   v = SA.Evaluate({ itemID = 501 }, SA.Context(db, NOW, "faction"))
   eq(v.best, "vendor", "cheap AH price: vendor"); eq(v.net, 250, "vendor net")
+  -- bound: no AH way; a soulbound item disenchants only when this character can
+  db.canDE = { ["Alt-Realm"] = true }
+  v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
+  eq(v.best == "vendor" and v.options.ah == nil and v.bound == true, true, "soulbound, an alt enchants: vendor, no AH")
+  eq(v.runner, nil, "soulbound: the alt's disenchant is no runner-up")
+  v = SA.Evaluate({ itemID = 500, noAH = true }, SA.Context(db, NOW, "faction"))
+  eq(v.best, "de", "account-bound, an alt enchants: disenchant")
+  db.canDE = { ["Hero-Realm"] = true }
+  v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
+  eq(v.best == "de" and v.runner == "vendor", true, "soulbound, this character enchants: disenchant over vendor")
+  -- its Enchanting skill, when known, must reach the item's level
+  local oldSkill, oldInfo, oldGI = A.Crafting.Skill, C_Item, GetItemInfo
+  C_Item = nil
+  local INFO = { [500] = { 40, 100 }, [501] = { 5, 250 }, [503] = { 5, 70 }, [998] = { 5, 0 } } -- ilvl, sell price
+  GetItemInfo = function(id)
+    local i = INFO[type(id) == "number" and id or U.ItemIDFromLink(id)]
+    if i then return "Item", nil, 2, i[1], 1, "", "", 1, "", 0, i[2] end
+  end
+  A.Crafting.Skill = function() return 50 end
+  v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
+  eq(v.best, "vendor", "soulbound, enchanting 50 < 100 for item level 40: no disenchant")
+  A.Crafting.Skill = function() return 100 end
+  v = SA.Evaluate({ itemID = 500, noAH = true, deSelf = true }, SA.Context(db, NOW, "faction"))
+  eq(v.best, "de", "soulbound, enchanting 100 reaches item level 40: disenchant")
+  A.Crafting.Skill = oldSkill
+  db.canDE = nil
+  -- the tooltip: flags from its lines, held in the bags, the quest log from the client once it loaded
+  local oldQL, oldLoaded = C_QuestLog, SA.questLogLoaded
+  local quests = { { questID = 9, obj = { { type = "item", text = "Gnoll Paw: 3/8" } } } }
+  C_QuestLog = { GetNumQuestLogEntries = function() return #quests end, GetInfo = function(i) return quests[i] end,
+    GetQuestObjectives = function(id) for _, q in ipairs(quests) do if q.questID == id then return q.obj end end end }
+  local function tip(id, name, flags, held)
+    A.Data.Changed(); SA.QuestLogChanged()
+    return SA.ForItem({ itemID = id, name = name, flags = flags, held = held == nil and "bags" or held or nil }, NOW)
+  end
+  SA.questLogLoaded = false
+  eq(tip(998, "Old Letter", { quest = true }), nil, "B2: before the quest log loads: no verdict, never destroy")
+  SA.questLogLoaded = true
+  local tipV = tip(500, "Thing", { bound = true, soul = true })
+  eq(tipV and tipV.best, "vendor", "tooltip: soulbound item vendors")
+  eq(T.VerdictWord(tipV):find("VENDOR", 1, true) ~= nil, true, "tooltip: soulbound verdict on the header")
+  eq(tip(500, "Thing", { bound = true, soul = true }, "equipped"), nil, "tooltip: equipped gear: no verdict")
+  eq(tip(500, "Thing", { bound = true, soul = true }, false), nil, "tooltip: a link, not this character's copy: no verdict")
+  eq(tip(503, "gnoll paw", { quest = true }), SA.QUEST_KEEP, "tooltip: quest item in use (any case): keep")
+  eq(tip(503, "gnoll paw", { quest = true }, false), nil, "tooltip: quest item linked, not held: no verdict")
+  eq(tip(503, "Paw", { quest = true }).best, "vendor", "tooltip: a name inside another objective's is no match")
+  local qv = tip(501, "Old Letter", { quest = true })
+  eq(qv.best == "vendor" and qv.options.ah == nil, true, "tooltip: unused quest item a vendor buys: vendor, no AH way")
+  eq(tip(998, "Old Letter", { quest = true }), SA.DESTROY, "tooltip: unused quest item the client prices at 0: destroy")
+  eq(tip(997, "Old Letter", { quest = true }), nil, "B3: sell price not cached: no verdict")
+  A.Modules.Set("vendor", false)
+  eq(tip(998, "Old Letter", { quest = true }), nil, "B3: Vendor module off: no verdict")
+  A.Modules.Set("vendor", true)
+  eq(tip(998, "Old Rag", { bound = true, soul = true }), nil, "tooltip: worthless soulbound item: no verdict")
+  quests[2] = { questID = 10, obj = {} }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "B1: a deliver or speak-with quest in the log: no verdict")
+  eq(tip(503, "Gnoll Paw", { quest = true }), SA.QUEST_KEEP, "B1: a named objective still keeps it")
+  quests[2] = { isHeader = true, isCollapsed = true }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "a collapsed header hides quests: no verdict")
+  quests[2] = { questID = 10, obj = { { type = "item", text = "Gathered all the bits" } } }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "an item objective that does not parse: no verdict")
+  quests[2] = { questID = 10, obj = { { type = "event", text = "Speak with Gryan" } } }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "B1: a speak-with objective may need an unnamed item: no verdict")
+  quests[2] = { questID = 10, obj = { { type = "item", text = "Wolf Pelt: 1/5" }, { type = "monster", text = "Wolf slain: 2/5" } } }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "B1: a kill objective beside an item one: no verdict")
+  eq(tip(503, "Wolf Pelt", { quest = true }), SA.QUEST_KEEP, "the item objective of a mixed quest still keeps it")
+  quests[2] = { isHeader = true }
+  quests[1] = quests[2]
+  eq(tip(998, "Old Letter", { quest = true }), nil, "headers only: the log may not have loaded: no verdict")
+  quests[1], quests[2] = nil, nil
+  eq(tip(998, "Old Letter", { quest = true }), nil, "empty log: no verdict")
+  -- the classic quest log API: boards of other types make it partial too
+  C_QuestLog = nil
+  local BOARDS = { { { "Gnoll Paw: 3/8", "item" } } }
+  local oldT, oldN, oldNB, oldLB = GetQuestLogTitle, GetNumQuestLogEntries, GetNumQuestLeaderBoards, GetQuestLogLeaderBoard
+  GetNumQuestLogEntries = function() return #BOARDS end
+  GetQuestLogTitle = function(i) return BOARDS[i] and "Quest " .. i, 1, 0, false, false end
+  GetNumQuestLeaderBoards = function(i) return #BOARDS[i] end
+  GetQuestLogLeaderBoard = function(j, i) return BOARDS[i][j][1], BOARDS[i][j][2], false end
+  eq(tip(998, "Old Letter", { quest = true }), SA.DESTROY, "classic log, item objectives only: destroy")
+  eq(tip(503, "Gnoll Paw", { quest = true }), SA.QUEST_KEEP, "classic log: named item kept")
+  BOARDS[2] = { { "Speak with Gryan", "event" } }
+  eq(tip(998, "Old Letter", { quest = true }), nil, "classic log, an event board: no verdict")
+  BOARDS[2] = {}
+  eq(tip(998, "Old Letter", { quest = true }), nil, "classic log, a quest without boards: no verdict")
+  GetQuestLogTitle, GetNumQuestLogEntries, GetNumQuestLeaderBoards, GetQuestLogLeaderBoard = oldT, oldN, oldNB, oldLB
+  eq(tip(998, "Old Letter", { quest = true }), nil, "no quest log API: no verdict")
+  C_QuestLog, SA.questLogLoaded, C_Item, GetItemInfo = oldQL, oldLoaded, oldInfo, oldGI
+  SA.QuestLogChanged(); A.Data.Changed()
+  eq(SA.ObjectiveName("3/8 Gnoll Paw"), "Gnoll Paw", "objective: count first")
+  eq(SA.ObjectiveName("Gnoll Paw: 8/8 (Complete)"), "Gnoll Paw", "objective: complete")
+  eq(SA.ObjectiveName("Speak with Gryan"), nil, "objective: no count, no name")
   eq(SA.Evaluate({ itemID = 999 }, SA.Context(db, NOW, "faction")), nil, "unknown item: no verdict")
-  local text = T.VerdictText(V.Compute({ market = 12000, cut = 0, deposit = 0, vendor = 1500 }))
-  eq(text:find("AH", 1, true) ~= nil and text:find("over vendor", 1, true) ~= nil, true,
+  local text = T.RunnerUpText(V.Compute({ chance = 0.5, market = 12000, cut = 0, deposit = 0, vendor = 1500 }))
+  eq(text:find("AH", 1, true) ~= nil and text:find("beats", 1, true) ~= nil and text:find("vendor", 1, true) ~= nil, true,
     "verdict text names winner and runner-up")
 
   -- ## Bag list: batches across frames, merged stacks, skips, groups and totals
@@ -210,12 +358,15 @@ return function(A, eq, fresh, NOW)
     { itemID = 501, stackCount = 3, hyperlink = "|Hitem:501|h[Cheap]|h" },
     { itemID = 500, stackCount = 1, hyperlink = "|Hitem:500|h[Thing]|h" },
     { itemID = 502, stackCount = 1, isBound = true },
+    { itemID = 504, stackCount = 1, isBound = true },
     { itemID = 503, stackCount = 1, hasLoot = true },
     { itemID = 999, stackCount = 1 },
+    { itemID = 503, stackCount = 1, hyperlink = "|Hitem:503|h[Letter]|h" }, -- begins a quest: kept out of the list
     nil,
   }
-  C_Container = { GetContainerNumSlots = function(b) return b == 0 and 7 or 0 end,
-    GetContainerItemInfo = function(b, s) return b == 0 and bag[s] or nil end }
+  C_Container = { GetContainerNumSlots = function(b) return b == 0 and 9 or 0 end,
+    GetContainerItemInfo = function(b, s) return b == 0 and bag[s] or nil end,
+    GetContainerItemQuestInfo = function(_, s) return s == 8 and { isQuestItem = true, questID = 5 } or { isQuestItem = false } end }
   local got
   SA.listeners = {}
   SA.Subscribe(function(R) got = R end)
@@ -228,10 +379,11 @@ return function(A, eq, fresh, NOW)
   eq(#got.groups, 2, "two actions")
   eq(got.groups[1].action, "ah", "AH group first"); eq(got.groups[2].action, "vendor", "vendor group next")
   eq(got.groups[2].items[1].count, 5, "stacks merged")
-  eq(got.groups[2].total, 1250, "vendor total 5 x 250")
+  eq(got.groups[2].total, 1250 + 40, "vendor total 5 x 250 and the bound item's 40")
   eq(got.groups[1].total, facNet, "AH total")
-  eq(got.total, facNet + 1250, "bag total")
-  eq(got.skipped.soulbound, 1, "bound item skipped"); eq(got.skipped.openable, 1, "openable skipped")
+  eq(got.total, facNet + 1250 + 40, "bag total")
+  eq(got.skipped.soulbound, 1, "bound item nothing pays for skipped"); eq(got.skipped.openable, 1, "openable skipped")
+  eq(got.skipped.quest, 1, "quest starter skipped, not priced at its vendor price")
   eq(got.unpriced, 1, "worthless item counted")
   -- old container API fallback (positional returns)
   C_Container = nil

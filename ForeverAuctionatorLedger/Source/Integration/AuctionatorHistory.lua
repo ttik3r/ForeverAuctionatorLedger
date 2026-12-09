@@ -1,7 +1,9 @@
--- Adapter for Auctionator's price history. Reads Auctionator internals
--- (Auctionator.Database, Auctionator.Constants, Auctionator.Config), so every
--- call is pcall-guarded and degrades to "no history" if Auctionator changes.
--- Nothing outside this file touches those internals.
+-- The one place that touches Auctionator (AHL-178). Public calls go through Auctionator.API.v1; the
+-- internals (Auctionator.Database, Constants, Config, EventBus, FullScan / IncrementalScan, Utilities,
+-- Tooltip, Selling, Groups, AuctionatorTabs_Selling, AuctionatorSellingFrame, AuctionatorBagCacheFrame and the saved variable
+-- AUCTIONATOR_POSTING_HISTORY) are read only here. Every call is pcall-guarded and has a fallback
+-- ("no history", nil, false, an error line) when Auctionator changes or is missing. Nothing outside
+-- Source/Integration names Auctionator's globals; tests/integration_rule.lua enforces it.
 local A = AHLedger
 local H = {}
 A.History = H
@@ -221,22 +223,120 @@ function H.RegisterForDBUpdate(fn)
   return ok
 end
 
--- Ask Auctionator's event bus to call fn when a full scan or an incremental scan completes
--- (Auctionator.FullScan.Events / IncrementalScan.Events ScanComplete). Returns true when at least one
--- event is registered; false when the tables or the bus are missing (older or changed Auctionator).
+-- Price data stamp: a number that moves whenever Auctionator's database updates (RegisterForDBUpdate), another
+-- Auctionator API shows up, or our price recorder ends a pass over db.candles (H.Bump). Second result: whether it
+-- follows Auctionator's updates; false when the callback could not be registered (retried once a second), and
+-- callers then also expire what they cached by time. Caches of price-derived results key on it, not on the
+-- records' A.Data.version.
+local stamp, stampFollows, stampAPI, stampTried = 0, false, nil, nil
+local function apiV1() return Auctionator.API.v1 end
+function H.Bump() stamp = stamp + 1 end
+function H.Stamp()
+  local ok, api = pcall(apiV1)
+  if not ok then api = nil end
+  if api ~= stampAPI then stampAPI, stampFollows, stampTried = api, false, nil; stamp = stamp + 1 end
+  if api and not stampFollows then
+    local now = time()
+    if stampTried ~= now then stampTried = now; stampFollows = H.RegisterForDBUpdate(H.Bump) == true end
+  end
+  return stamp, stampFollows
+end
+
+-- Ask Auctionator's event bus to call fn(scan) when a full scan or an incremental scan completes
+-- (Auctionator.FullScan.Events / IncrementalScan.Events ScanComplete). scan = { family = "full"|"incremental",
+-- data (the rows the event handed over, read with H.ScanRow), n (row count) }, or nil when the event carried no
+-- rows. An error in fn is logged and never reaches Auctionator's bus. Returns true when at least one event is
+-- registered; false when the tables or the bus are missing (older or changed Auctionator).
 function H.RegisterForScanComplete(fn)
   local ok, n = pcall(function()
-    local events = {}
-    for _, src in ipairs({ "FullScan", "IncrementalScan" }) do
-      local e = Auctionator[src] and Auctionator[src].Events
-      if type(e) == "table" and e.ScanComplete then events[#events + 1] = e.ScanComplete end
+    local events, family = {}, {}
+    for _, src in ipairs({ { "FullScan", "full" }, { "IncrementalScan", "incremental" } }) do
+      local e = Auctionator[src[1]] and Auctionator[src[1]].Events
+      if type(e) == "table" and e.ScanComplete then
+        events[#events + 1] = e.ScanComplete
+        family[e.ScanComplete] = src[2]
+      end
     end
     if #events == 0 or not (Auctionator.EventBus and Auctionator.EventBus.Register) then return 0 end
-    local listener = { ReceiveEvent = function() fn() end }
+    local listener = { ReceiveEvent = function(_, name, data)
+      local scan = type(data) == "table" and { family = family[name], data = data, n = #data } or nil
+      local okF, err = pcall(fn, scan)
+      if not okF and A.LogError then A.LogError("scan listener", err) end
+    end }
     Auctionator.EventBus:Register(listener, events)
     return #events
   end)
   return ok and n > 0
+end
+
+-- One scan row: a C_AuctionHouse browse result ({ itemKey = { itemID, ... }, totalQuantity, minPrice }) from the
+-- incremental scan, a replicate row ({ replicateInfo = GetReplicateItemInfo's returns }) from the full scan.
+local function readRow(scan, i)
+  local row = scan.data[i]
+  if scan.family == "full" then
+    local info = row.replicateInfo
+    local q, buyout = info[3], info[10]
+    return info[17], q, (type(buyout) == "number" and type(q) == "number" and q > 0) and buyout / q or nil
+  end
+  return row.itemKey.itemID, row.totalQuantity, row.minPrice
+end
+
+local function readable(v) return not (issecretvalue and issecretvalue(v)) end
+
+-- Row i of a scan (H.RegisterForScanComplete): itemID, units listed, lowest unit price (nil when none), or nil
+-- when the row can't be read (changed shape, secret values).
+function H.ScanRow(scan, i)
+  local ok, id, q, p = pcall(readRow, scan, i)
+  if not (ok and readable(id) and readable(q) and readable(p)) then return nil end
+  if type(id) ~= "number" or type(q) ~= "number" or q < 0 then return nil end
+  return id, q, (type(p) == "number" and p > 0) and p or nil
+end
+
+-- The row count of a scan now: a smaller or larger count than at the event means Auctionator reused the table.
+function H.ScanRows(scan)
+  local ok, n = pcall(function() return #scan.data end)
+  return ok and n or -1
+end
+
+-- Money as Auctionator writes its own price lines (coin icons, padded to line up), or nil when its
+-- formatter is missing or fails (callers fall back to their own).
+function H.PaddedMoney(copper)
+  local ok, s = pcall(function() return Auctionator.Utilities.CreatePaddedMoneyString(copper) end)
+  if ok and type(s) == "string" then return s end
+  return nil
+end
+
+-- Calls fn after Auctionator adds its Auction line to an item tooltip (Auctionator.Tooltip.AddAuctionTip,
+-- a secure post-hook). Returns true when hooked, false when the function is missing.
+function H.HookAuctionTip(fn)
+  local ok, hooked = pcall(function()
+    local tip = Auctionator and Auctionator.Tooltip
+    if type(tip) ~= "table" or type(tip.AddAuctionTip) ~= "function" then return false end
+    hooksecurefunc(tip, "AddAuctionTip", fn)
+    return true
+  end)
+  return ok and hooked == true
+end
+
+-- Calls fn(info) whenever the player picks a bag item on Auctionator's Selling tab (its BagItemClicked
+-- event; info is the posting info table). Returns true when registered, false when the event bus or the
+-- event name is missing.
+function H.OnSellSelect(fn)
+  local ok = pcall(function()
+    local bus, ev = Auctionator.EventBus, Auctionator.Selling.Events.BagItemClicked
+    if type(ev) ~= "string" then error("no BagItemClicked event") end
+    local listener = { ReceiveEvent = function(_, _, info) fn(info) end }
+    bus:Register(listener, { ev })
+  end)
+  return ok
+end
+
+-- Auctionator's saved posting history ({ [itemKey] = { { price, quantity, time }, ... } }), or nil when
+-- the variable is not there (Auctionator off for this character, or never posted).
+function H.PostingHistory()
+  local ok, t = pcall(function() return AUCTIONATOR_POSTING_HISTORY end)
+  if ok and type(t) == "table" then return t end
+  return nil
 end
 
 -- Auctionator's "price history days" setting, or nil.
@@ -282,6 +382,140 @@ function H.SearchExact(names)
   return true
 end
 
+-- Puts a bag item up for sale on Auctionator's Selling tab: the item in the sell slot, the prices Auctionator's own.
+-- The same steps as Auctionator's bag-click hook (Source_ModernAH/Selling/Hooks.lua SelectOwnItem): open the tab
+-- (AuctionatorTabs_Selling:Click(), as its MultiSearch API does for Shopping), then fire BagItemClicked on its event
+-- bus with the posting info of the item. Nothing is posted: the player presses Auctionator's Post button.
+local SELL_SOURCE = {}
+
+local function isFn(t, k) return type(t) == "table" and type(t[k]) == "function" end
+
+-- Is Auctionator's Selling path all there (tab, event bus, bag cache, posting info, item location)?
+function H.CanSell()
+  local ok, v = pcall(function()
+    return isFn(AuctionatorTabs_Selling, "Click")
+      and isFn(Auctionator.EventBus, "Fire") and isFn(Auctionator.EventBus, "RegisterSource")
+      and type(Auctionator.Selling.Events.BagItemClicked) == "string"
+      and isFn(AuctionatorBagCacheFrame, "CacheLinkInfo") and isFn(AuctionatorBagCacheFrame, "GetByLinkInstant")
+      and isFn(Auctionator.Groups.Utilities, "ToPostingItem")
+      and isFn(ItemLocation, "CreateFromBagAndSlot")
+      and isFn(C_Item, "GetItemLink")
+      and isFn(C_AuctionHouse, "IsSellItemValid") and isFn(C_AuctionHouse, "GetAvailablePostCount")
+  end)
+  return ok and v == true
+end
+
+-- Auctionator's Cancelling tab (its Undercut Scan and Cancel Next check live listings): the addon cancels nothing itself.
+function H.CanCancelTab()
+  local ok, v = pcall(function() return isFn(AuctionatorTabs_Cancelling, "Click") end)
+  return ok and v == true
+end
+
+-- Opens it. Returns true, or nil and a short reason. The AH must be open.
+function H.OpenCancelling()
+  if not H.CanCancelTab() then return nil, "Auctionator's Cancelling tab is not available" end
+  local open = false
+  pcall(function() open = AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
+  if not open then return nil, "the Auction House is not open" end
+  local ok = pcall(function() AuctionatorTabs_Cancelling:Click() end)
+  if not ok then return nil, "Auctionator's Cancelling tab did not open" end
+  return true
+end
+
+-- The bag slot holding itemID: the hinted slot while it still holds it, else the first stack the AH takes.
+local function sellLocation(itemID, bag, slot)
+  if not (isFn(C_Container, "GetContainerNumSlots") and isFn(C_Container, "GetContainerItemInfo")) then return nil end
+  local first
+  local function try(b, s)
+    local ok, info = pcall(C_Container.GetContainerItemInfo, b, s)
+    if not (ok and type(info) == "table" and info.itemID == itemID) then return nil end
+    local loc = ItemLocation:CreateFromBagAndSlot(b, s)
+    first = first or loc
+    local okv, valid = pcall(function() return loc:IsValid() and C_AuctionHouse.IsSellItemValid(loc) end)
+    if okv and valid then return loc end
+  end
+  if type(bag) == "number" and type(slot) == "number" then
+    local loc = try(bag, slot)
+    if loc then return loc end
+  end
+  local ids = A.InventoryRecorder and A.InventoryRecorder.BagIDs() or { 0, 1, 2, 3, 4 }
+  for _, b in ipairs(ids) do
+    local okn, n = pcall(C_Container.GetContainerNumSlots, b)
+    if okn and type(n) == "number" then
+      for s = 1, n do
+        local loc = try(b, s)
+        if loc then return loc end
+      end
+    end
+  end
+  return nil, first
+end
+
+-- Is the item in the bags and sellable at the AH? (False without the container API.)
+function H.InBags(itemID)
+  if type(itemID) ~= "number" or not H.CanSell() then return false end
+  local ok, loc = pcall(sellLocation, itemID)
+  return ok and loc ~= nil
+end
+
+-- Selling tab for the bag item itemID (bag and slot are a hint, the slot is checked). Returns true, or nil and a
+-- short reason. The AH must be open. The item loads asynchronously, so a late failure is printed, not returned.
+function H.SellItem(itemID, bag, slot)
+  if type(itemID) ~= "number" then return nil, "no item" end
+  if not H.CanSell() then return nil, "Auctionator's Selling tab is not available" end
+  local open = false
+  pcall(function() open = AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
+  if not open then return nil, "the Auction House is not open" end
+  local okl, loc, blocked = pcall(sellLocation, itemID, bag, slot)
+  if not okl then return nil, "bags not readable" end
+  if not loc then
+    if blocked then
+      pcall(function() -- Auctionator's own reason ("cannot be auctioned") on the error line
+        if isFn(Auctionator.Selling, "ShowCannotSellReason") then Auctionator.Selling.ShowCannotSellReason(blocked)
+        else C_AuctionHouse.IsSellItemValid(blocked, true) end
+      end)
+      return nil, "the Auction House does not take that item"
+    end
+    return nil, "none in your bags"
+  end
+  local ok, err = pcall(function()
+    local link = C_Item.GetItemLink(loc)
+    if type(link) ~= "string" then error("item not loaded yet") end
+    AuctionatorTabs_Selling:Click()
+    AuctionatorBagCacheFrame:CacheLinkInfo(link, function()
+      local fired, why = pcall(function()
+        local info = Auctionator.Groups.Utilities.ToPostingItem(AuctionatorBagCacheFrame:GetByLinkInstant(link, true))
+        info.itemLink = link
+        info.location = loc
+        info.count = C_AuctionHouse.GetAvailablePostCount(loc)
+        Auctionator.EventBus:RegisterSource(SELL_SOURCE, "ForeverAuctionatorLedger")
+        Auctionator.EventBus:Fire(SELL_SOURCE, Auctionator.Selling.Events.BagItemClicked, info)
+      end)
+      if not fired then A.Print("could not put it up for sale: " .. tostring(why)) end
+    end)
+  end)
+  if not ok then return nil, tostring(err) end
+  return true
+end
+
+-- Auctionator's Selling tab sale form (AuctionatorSellingFrame.SaleItemFrame) as plain values for the sell guard
+-- (UI/SellGuard.lua), read only: { button (its Post button), itemID, link, location, commodity, price (per unit, its
+-- Price box), qty (its Quantity box), duration (index 1/2/3, nil when unknown) }. nil while the form or its Post
+-- button is hidden, no item is picked, or a field is missing.
+function H.SaleForm()
+  local ok, f = pcall(function()
+    local form = AuctionatorSellingFrame.SaleItemFrame
+    local info, button = form.itemInfo, form.PostButton
+    if not (form:IsVisible() and type(info) == "table" and type(button) == "table" and button:IsVisible()) then return nil end
+    local d
+    if isFn(form, "GetDuration") then d = form:GetDuration() end
+    return { button = button, itemID = info.itemID, link = info.itemLink, location = info.location,
+      commodity = info.isCommodity == true, price = form.Price:GetAmount(), qty = form.Quantity:GetNumber(), duration = d }
+  end)
+  if ok and type(f) == "table" then return f end
+  return nil
+end
+
 -- Search term of a shopping list entry (the quoted or bare first field), lower case, or nil.
 local function termOf(str)
   if type(str) ~= "string" then return nil end
@@ -302,18 +536,50 @@ function H.CanRemoveShoppingListItem()
   return ok and v == true
 end
 
+-- Is the Auction House window open?
+local function ahOpen()
+  local ok, v = pcall(function() return AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
+  return ok and v == true
+end
+
+-- UpdateShoppingList's reason when a background push waits for the Auction House to close.
+H.WAIT_AH = "waiting for the Auction House to close"
+
+-- Deletes a shopping list: the API's DeleteShoppingList when Auctionator has it, else its list manager's Delete (what
+-- its own Delete button calls; v358's API has no list delete). Raises an error when neither exists or the list is
+-- missing (call it in a pcall).
+local function deleteList(listName)
+  local fn = Auctionator.API.v1.DeleteShoppingList
+  if type(fn) == "function" then return fn(CALLER, listName) end
+  local lm = Auctionator.Shopping and Auctionator.Shopping.ListManager
+  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error("Auctionator cannot delete shopping lists") end
+  lm:Delete(listName)
+end
+
+local function canDeleteList()
+  local ok, v = pcall(function()
+    local lm = Auctionator.Shopping and Auctionator.Shopping.ListManager
+    return type(Auctionator.API.v1.DeleteShoppingList) == "function" or type(lm) == "table" and type(lm.Delete) == "function"
+  end)
+  return ok and v or false
+end
+
 -- Brings the named list up to date in place: an entry for the same item gets its search string altered
 -- (new max price and quantity); entries for items no longer wanted are reused for new items; the list
 -- is created only when it does not exist yet or the alter API is missing. The API has no "add entry"
 -- call, so when more items are wanted than the list has entries the list is deleted and created again
--- (when DeleteShoppingList exists), else the extra items are counted in `skipped`.
+-- (when Auctionator can delete a list: deleteList), else the extra items are counted in `skipped`.
 -- opts.remove: entries no longer wanted are deleted (DeleteShoppingListItem, when it exists) instead of
 -- left alone, and an empty specs list empties the list.
+-- opts.background: a push the player did not ask for. While the Auction House is open it never creates or
+-- recreates the list: Auctionator's Shopping tab opens and searches every list CreateShoppingList makes,
+-- replacing what the player is looking at. It changes nothing then and returns nil, H.WAIT_AH.
 -- specs as CreateShoppingList. Returns count of wanted items, nil, { altered, reused, created, left,
 -- removed, skipped, recreated } (left = old entries no longer wanted, neither reused nor removed), or nil
 -- and a reason.
 function H.UpdateShoppingList(listName, specs, opts)
   local remove = type(opts) == "table" and opts.remove
+  local background = type(opts) == "table" and opts.background
   local strings, terms = {}, {}
   for _, spec in ipairs(specs) do
     local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
@@ -327,29 +593,41 @@ function H.UpdateShoppingList(listName, specs, opts)
   end
   if not existing then
     if #strings == 0 then return 0, nil, { altered = 0, reused = 0, created = 0, left = 0, removed = 0, skipped = 0 } end
+    if background and ahOpen() then return nil, H.WAIT_AH end
     local n, err = H.CreateShoppingList(listName, specs)
     if not n then return nil, err end
     return n, nil, { altered = 0, reused = 0, created = n, left = 0, removed = 0, skipped = 0 }
   end
-  local stats = { altered = 0, reused = 0, created = 0, left = 0, removed = 0, skipped = 0 }
-  local byTerm, used = {}, {}
+  -- Plan first: each wanted item keeps its own entry (match) or takes a free one; too few free entries means
+  -- the list is recreated, before anything is altered.
+  local byTerm, used, match, pending = {}, {}, {}, {}
   for i, old in ipairs(existing) do
     local t = termOf(old)
     if t and not byTerm[t] then byTerm[t] = i end
   end
+  for k, str in ipairs(strings) do
+    local i = terms[k] and byTerm[terms[k]]
+    if i and not used[i] then used[i] = true; match[k] = i else pending[#pending + 1] = str end
+  end
+  local free = 0
+  for i in ipairs(existing) do if not used[i] then free = free + 1 end end
+  if #pending > free and canDeleteList() then
+    if background and ahOpen() then return nil, H.WAIT_AH end
+    local ok = pcall(deleteList, listName)
+    if ok then
+      local n, err = H.CreateShoppingList(listName, specs)
+      if not n then return nil, err end
+      return n, nil, { altered = 0, reused = 0, created = n, left = 0, skipped = 0, recreated = true }
+    end
+  end
+  local stats = { altered = 0, reused = 0, created = 0, left = 0, removed = 0, skipped = 0 }
   local function alter(i, new)
     local ok = pcall(function() Auctionator.API.v1.AlterShoppingListItem(CALLER, listName, existing[i], new) end)
     return ok
   end
-  local pending = {}
   for k, str in ipairs(strings) do
-    local i = terms[k] and byTerm[terms[k]]
-    if i and not used[i] then
-      used[i] = true
-      if existing[i] ~= str and alter(i, str) then stats.altered = stats.altered + 1 end
-    else
-      pending[#pending + 1] = str
-    end
+    local i = match[k]
+    if i and existing[i] ~= str and alter(i, str) then stats.altered = stats.altered + 1 end
   end
   local slot = 1
   for _, str in ipairs(pending) do
@@ -359,14 +637,6 @@ function H.UpdateShoppingList(listName, specs, opts)
       if alter(slot, str) then stats.reused = stats.reused + 1 end
     else
       stats.skipped = stats.skipped + 1
-    end
-  end
-  if stats.skipped > 0 then
-    local ok = pcall(function() Auctionator.API.v1.DeleteShoppingList(CALLER, listName) end)
-    if ok then
-      local n, err = H.CreateShoppingList(listName, specs)
-      if not n then return nil, err end
-      return n, nil, { altered = 0, reused = 0, created = n, left = 0, skipped = 0, recreated = true }
     end
   end
   local canRemove = remove and H.CanRemoveShoppingListItem()
@@ -432,4 +702,23 @@ function H.AddToShoppingList(listName, spec)
   local okC, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, strings) end)
   if not okC then return nil, tostring(err) end
   return #strings
+end
+
+-- Deletes the named shopping list when it exists (its name is among Auctionator's list names, or, without that
+-- API, reading it works), through deleteList. opts.background: a deletion the player did not ask for, never made while the Auction
+-- House is open (its Shopping tab may show the list). Returns true (deleted), false (no such list), or nil and a
+-- reason (cannot tell, cannot delete, or H.WAIT_AH).
+function H.DeleteShoppingList(listName, opts)
+  local exists = listExists(listName)
+  if exists == nil then
+    local ok, items = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
+    if ok and type(items) == "table" then exists = true
+    elseif not ok and missingListError(items) then exists = false
+    else return nil, "Auctionator could not tell whether \"" .. listName .. "\" exists" end
+  end
+  if not exists then return false end
+  if type(opts) == "table" and opts.background and ahOpen() then return nil, H.WAIT_AH end
+  local ok, err = pcall(deleteList, listName)
+  if not ok then return nil, tostring(err) end
+  return true
 end

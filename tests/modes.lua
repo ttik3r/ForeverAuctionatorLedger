@@ -178,18 +178,21 @@ return function(A, eq, fresh, NOW)
   eq(broken and #seen == n + 2, true, "a failing subscriber does not stop the others")
   Mode.Set(false)
 
-  -- Reset settings goes back to Ledger mode, keeps records
+  -- Reset settings keeps the mode and watch groups; Reset everything I made goes back to Ledger mode; both keep records
   fresh()
   db = AHLEDGER_DB
   db.sales[1] = { id = 1, t = NOW }
   Mode.Set(true)
   db.settings.watchGroups[1].items = { "1", "2" }
   A.Settings.Reset(db.settings)
-  eq(Mode.Pro(), false, "Reset settings is Ledger mode")
-  eq(db.settings.goblinomics, nil, "Reset settings clears the setting")
-  eq(#A.Market.WatchItems(db.settings), 0, "Reset settings clears the watch groups")
-  eq(db.settings.watchGroups[1].id, "ungrouped", "Reset settings leaves the Ungrouped group")
-  eq(#db.sales, 1, "Reset settings keeps records")
+  eq(Mode.Pro(), true, "Reset settings keeps Goblinomics mode")
+  eq(#A.Market.WatchItems(db.settings), 2, "Reset settings keeps the watch groups")
+  A.Settings.Reset(db.settings, true)
+  eq(Mode.Pro(), false, "Reset everything is Ledger mode")
+  eq(db.settings.goblinomics, nil, "Reset everything clears the setting")
+  eq(#A.Market.WatchItems(db.settings), 0, "Reset everything clears the watch groups")
+  eq(db.settings.watchGroups[1].id, "ungrouped", "Reset everything leaves the Ungrouped group")
+  eq(#db.sales, 1, "Reset everything keeps records")
   -- Notify tells the switches about a change made outside Set
   seen = {}
   Mode.Subscribe(function(pro) seen[#seen + 1] = pro end)
@@ -198,21 +201,51 @@ return function(A, eq, fresh, NOW)
   eq(seen[#seen], true, "Notify reports the stored mode")
   db.settings.goblinomics = nil
 
-  -- slash: /ahl pro
+  -- Mode.Used (the window's first-run pointer): set by turning it on with no window, kept by Reset settings
+  fresh()
+  db = AHLEDGER_DB
+  eq(Mode.Used(), false, "a fresh save has not used Goblinomics")
+  Mode.Set(true); Mode.Set(false)
+  eq(db.settings.goblinHintSeen, true, "turning it on marks it used, with no window open")
+  eq(Mode.Used(), true, "used after on, then off")
+  A.Settings.Reset(db.settings)
+  eq(db.settings.goblinHintSeen, true, "Reset settings keeps it used")
+  fresh()
+  AHLEDGER_DB.settings.goldTab = "sniper"
+  eq(Mode.Used(), true, "a Goldmaking tool pick counts as used")
+  fresh()
+  AHLEDGER_DB.settings.settingsGoblinTab = "sniper"
+  eq(Mode.Used(), true, "a Goblinomics settings tab counts as used")
+  -- a save already in Goblinomics from before the flag: login marks it used, so neither turning it off nor Reset
+  -- settings (which clears goblinomics without Mode.Set) shows the pointer
+  for _, path in ipairs({ "off", "reset" }) do
+    fresh()
+    AHLEDGER_DB = { version = 3, settings = { goblinomics = true } }
+    DB.Init()
+    eq(AHLEDGER_DB.settings.goblinHintSeen, true, "login in Goblinomics marks it used (" .. path .. ")")
+    if path == "off" then Mode.Set(false) else A.Settings.Reset(AHLEDGER_DB.settings, true) end
+    eq(Mode.Pro() == false and Mode.Used(), true, "still used after " .. path)
+  end
+  local migrated = loadV1({}, { sniper = { { itemID = 100, mode = "pct", pct = 0.7 } } })
+  eq(migrated.settings.goblinomics == true and migrated.settings.goblinHintSeen, true, "a v1 Goldmaking save migrates into Goblinomics, used")
+
+  -- slash: /fal pro
   fresh()
   local out = {}
   local realPrint = A.Print
   A.Print = function(m) out[#out + 1] = m end
-  A.SlashHandler("pro on"); eq(Mode.Pro(), true, "/ahl pro on"); eq(out[#out]:find("Goblinomics mode on", 1, true) ~= nil, true, "pro on confirms")
-  A.SlashHandler("pro"); eq(Mode.Pro(), false, "/ahl pro toggles off"); eq(out[#out]:find("Goblinomics mode off", 1, true) ~= nil, true, "pro off confirms")
-  A.SlashHandler("pro"); eq(Mode.Pro(), true, "/ahl pro toggles on")
-  A.SlashHandler("pro off"); eq(Mode.Pro(), false, "/ahl pro off")
-  A.SlashHandler("pro maybe"); eq(Mode.Pro(), false, "/ahl pro with nonsense changes nothing"); eq(out[#out]:find("/ahl pro on", 1, true) ~= nil, true, "pro usage")
-  for _, cmd in ipairs({ "sniper", "goldmaking" }) do
+  A.SlashHandler("pro on"); eq(Mode.Pro(), true, "/fal pro on"); eq(out[#out]:find("Goblinomics mode on", 1, true) ~= nil, true, "pro on confirms")
+  eq(out[#out]:find("keeps your page", 1, true) ~= nil and not out[#out]:find("Level up", 1, true), true,
+    "/fal pro on describes page retention without a Goblinomics-only Level up claim")
+  A.SlashHandler("pro"); eq(Mode.Pro(), false, "/fal pro toggles off"); eq(out[#out]:find("Goblinomics mode off", 1, true) ~= nil, true, "pro off confirms")
+  A.SlashHandler("pro"); eq(Mode.Pro(), true, "/fal pro toggles on")
+  A.SlashHandler("pro off"); eq(Mode.Pro(), false, "/fal pro off")
+  A.SlashHandler("pro maybe"); eq(Mode.Pro(), false, "/fal pro with nonsense changes nothing"); eq(out[#out]:find("/fal pro on", 1, true) ~= nil, true, "pro usage")
+  for _, cmd in ipairs({ "sniper", "goldmaking", "plan" }) do
     out = {}
     A.SlashHandler(cmd)
-    eq(Mode.Pro(), false, "/ahl " .. cmd .. " never flips the mode")
-    eq(#out == 1 and out[1]:find("/ahl pro on", 1, true) ~= nil, true, "/ahl " .. cmd .. " says how to turn it on")
+    eq(Mode.Pro(), false, "/fal " .. cmd .. " never flips the mode")
+    eq(out[1], "Goblinomics only: click the goblin to turn it on.", "/fal " .. cmd .. " says how to turn it on")
   end
   A.Print = realPrint
   fresh()

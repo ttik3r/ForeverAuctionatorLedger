@@ -3,13 +3,14 @@
 -- draws the lines.
 --
 -- TC.Lines(db, now, ctx) -> { { key, label, text, value, target, signed, prefix, suffix } } in this order: To do,
--- Sniper, Restock, Crafts, Disenchant, Vendor, Bags, Market. value is copper (signed: shown with a sign), a
+-- Sniper, Crafts, Disenchant, Vendor, Bags, Market. value is copper (signed: shown with a sign), a
 -- ready string (Market), or nil. prefix and suffix go around the value ("best +4.2g", "+1.1g each").
--- target: { page = "bags" | "market", arg = market key } opens a page, { tool = "snipe" | "restock" | ... } a
+-- target: { page = "bags" | "market", arg = market key } opens a page, { tool = "snipe" | "crafts" | ... } a
 -- Goblinomics tool.
 -- ctx: { char, range (a Ledger range key), key (the caller's own filters, part of the cache key), settings,
---   sniper() -> { scanned, rows (Sniper.BuyList rows after Trust.Filter) },
---   restock() -> Restock.Short rows, crafts() -> Crafting.Rows, bags() -> SellAdvisor.state.result | nil,
+--   sniper() -> { scanned, rows (Sniper.BuyList rows after Trust.Filter), picks (deals recommended, SniperPicks),
+--     pickBest (profit per unit of the top recommendation) },
+--   crafts() -> Crafting.Rows, bags() -> SellAdvisor.state.result | nil,
 --   verdict(itemID) -> Verdict.Compute result for a relist (default SellAdvisor.Evaluate), nameOf(key) -> market name }.
 -- A source is only called when its module is on. The slow part is cached per data version (A.Data.Memo).
 local A = AHLedger
@@ -49,7 +50,7 @@ end
 local function bagWays(R)
   local W = { ah = 0, de = { n = 0, gain = 0 }, vendor = { n = 0, gain = 0 }, total = num(R.total) or 0 }
   for _, g in ipairs(R.groups or {}) do
-    for _, it in ipairs(g.items or {}) do
+    for _, it in ipairs(g.action ~= "keep" and g.items or {}) do -- kept items (Ledger/Kept.lua) are not for sale
       local v = it.verdict
       if v and (it.count or 0) > 0 then
         if v.best == "ah" then
@@ -68,6 +69,12 @@ end
 local function sniperLine(ctx)
   local S = ctx.sniper()
   if not S or not S.scanned then
+    local n = S and S.picks or 0
+    if n > 0 then
+      return { key = "sniper", label = "Sniper", target = { tool = "snipe" },
+        text = string.format("%d %s recommended", n, plural(n, "deal", "deals")),
+        value = S.pickBest and math.floor(S.pickBest) or nil, signed = true, prefix = "best " }
+    end
     return { key = "sniper", label = "Sniper", text = "No scan yet", target = { tool = "snipe" } }
   end
   local n, top = 0, nil
@@ -81,18 +88,6 @@ local function sniperLine(ctx)
   return { key = "sniper", label = "Sniper", target = { tool = "snipe" },
     text = string.format("%d %s from the last scan", n, plural(n, "buy", "buys")),
     value = top.estProfitUnit and math.floor(top.estProfitUnit) or nil, signed = true, prefix = "best " }
-end
-
-local function restockLine(ctx)
-  local n, refill = 0, 0
-  for _, c in ipairs(ctx.restock() or {}) do
-    n = n + 1
-    refill = refill + (num(c.current) or num(c.target) or 0) * (num(c.need) or 1)
-  end
-  if n == 0 then return nil end
-  return { key = "restock", label = "Restock", target = { tool = "restock" },
-    text = string.format("%d %s below stock", n, plural(n, "item", "items")),
-    value = refill > 0 and math.floor(refill) or nil, prefix = "to refill " }
 end
 
 local function craftsLine(db, now, ctx)
@@ -117,9 +112,9 @@ local function craftsLine(db, now, ctx)
     value = math.floor(best.profit), signed = true, suffix = " each" }
 end
 
-local function wayLine(key, label, text, W, tool)
+local function wayLine(key, label, text, W)
   if W.n == 0 then return nil end
-  return { key = key, label = label, target = { tool = tool }, signed = true,
+  return { key = key, label = label, target = { page = "bags", arg = key }, signed = true,
     text = string.format(text, W.n, plural(W.n, "item", "items")), value = W.gain > 0 and math.floor(W.gain) or nil }
 end
 
@@ -149,15 +144,14 @@ local function slow(db, now, ctx)
   local r = { lines = {} }
   local function add(l) if l then r.lines[#r.lines + 1] = l end end
   add(M.On("sniper") and ctx.sniper and sniperLine(ctx) or nil)
-  add(M.On("restock") and ctx.restock and restockLine(ctx) or nil)
   add(M.On("crafts") and ctx.crafts and craftsLine(db, now, ctx) or nil)
   r.relists, r.posts = 0, 0
   local R = M.On("bags") and ctx.bags and ctx.bags() or nil
   if R then
     local W = bagWays(R)
     r.posts = W.ah
-    if M.On("disenchant") then add(wayLine("de", "Disenchant", "%d bag %s worth more as dust", W.de, "de")) end
-    if M.On("vendor") then add(wayLine("vendor", "Vendor", "%d bag %s worth more to a vendor", W.vendor, "vendor")) end
+    if M.On("disenchant") then add(wayLine("de", "Disenchant", "%d bag %s worth more as dust", W.de)) end
+    if M.On("vendor") then add(wayLine("vendor", "Vendor", "%d bag %s worth more to a vendor", W.vendor)) end
     add({ key = "bags", label = "Bags", text = "In bags at the best way each", value = W.total > 0 and math.floor(W.total) or nil,
       target = { page = "bags" } })
   end
@@ -190,7 +184,7 @@ local function todoLine(db, now, ctx, r)
   if r.posts > 0 then parts[#parts + 1] = "post " .. r.posts end
   if #parts == 0 then return nil end
   return { key = "todo", label = "To do", text = table.concat(parts, " \194\183 "), value = gold > 0 and gold or nil,
-    target = { page = "bags" } }
+    target = (r.relists > 0 or r.posts > 0) and { page = "bags" } or nil } -- mail has no page of its own
 end
 
 function TC.Lines(db, now, ctx)

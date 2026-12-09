@@ -24,9 +24,10 @@ local function changeRow(parent, onClick)
   r.impact:SetPoint("RIGHT", r, "RIGHT", -4, 0)
   r.impact:SetWidth(110)
   r.text = S.Text(r, S.FONT_SMALL, "LEFT")
-  r.text:SetPoint("LEFT", r, "LEFT", 4, 0)
-  r.text:SetPoint("RIGHT", r.impact, "LEFT", -8, 0)
-  r.text:SetWordWrap(false)
+  r.text:SetPoint("TOPLEFT", r, "TOPLEFT", 4, -2)
+  r.text:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -122, 2)
+  r.text:SetJustifyV("MIDDLE")
+  r.text:SetWordWrap(true) -- a long line wraps and its row grows (place())
   r:SetScript("OnClick", function(self) if self.d then onClick(self.d) end end)
   r:SetScript("OnEnter", function(self)
     local d = self.d
@@ -34,7 +35,8 @@ local function changeRow(parent, onClick)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText(d.label .. ": " .. (d.itemName or "?"), rgb(C.gold))
     GameTooltip:AddLine(d.reason, 1, 1, 1, true)
-    GameTooltip:AddLine(d.perWeek and "Impact: gold lost per week in this range" or "Impact: what the aged stock is worth", rgb(C.muted))
+    GameTooltip:AddLine(d.perWeek and "Impact: gold lost per week over the last 30 days, whatever the page range"
+      or "Impact: what the aged stock is worth", rgb(C.muted))
     GameTooltip:Show()
   end)
   r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -64,10 +66,10 @@ function UI.BuildResults(page, ctx, section, H)
   for i = 1, CHANGE_ROWS do rs.changes[i] = changeRow(rs, H.openMarket) end
   local noChange = S.Text(rs, S.FONT_SMALL, "LEFT", C.dim)
   noChange:SetPoint("TOPLEFT", rs, "TOPLEFT", 4, -26)
-  noChange:SetText("Nothing to change: no item lost deposits in this range and no stock is aging.")
+  noChange:SetText("Nothing to change: no item to stop posting in the last 30 days and no stock is aging.")
 
   -- ## Stop posting (placed with the rows below by place(): row heights follow the theme, Skin.RowH)
-  local stopHead = H.subheading(rs, "Stop posting", 0, 0)
+  local stopHead = H.subheading(rs, "Stop posting, last 30 days", 0, 0)
   local stopSum = S.Text(rs, S.FONT_SMALL, "RIGHT", C.muted)
   local function actionText(r)
     local act = A.Results.ACTIONS[r.action]
@@ -79,8 +81,8 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "st", title = "Sell-thru", width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.sellThrough) end },
     { key = "ldr", title = "Dep. lost", width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.lostDepositRate) end },
     { key = "action", title = "Action", width = 96, nosort = true, text = actionText },
-  }, { sortKey = "none", rowH = STOP_ROW_H, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = "No item to stop posting in this range",
+  }, { id = "results.stops", sortKey = "none", rowH = STOP_ROW_H, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+    emptyText = "No item to stop posting in the last 30 days",
     onTooltip = function(r, t)
       t:AddLine(" ")
       t:AddLine(r.label, rgb(C.gold))
@@ -88,6 +90,9 @@ function UI.BuildResults(page, ctx, section, H)
       t:AddDoubleLine("Deposits lost", U.CoinsShort(r.depositLost), rgb(C.muted))
       if r.fees > 0 then t:AddDoubleLine("Cancel fees", U.CoinsShort(r.fees), rgb(C.muted)) end
       t:AddDoubleLine("Sold / expired / cancelled", string.format("%d / %d / %d", r.soldQty or 0, r.expiredQty or 0, r.cancelledQty or 0), rgb(C.muted))
+      if r.verdict then
+        t:AddDoubleLine("Sell chance", string.format("%d%% in %d h", math.floor(r.verdict.chance * 100 + 0.5), r.verdict.hours), rgb(C.muted))
+      end
       local function sideLine(label, s)
         if s.resolved > 0 then t:AddDoubleLine(label, string.format("%s of %d", pctText(s.sellThrough), s.resolved), rgb(C.muted)) end
       end
@@ -105,24 +110,23 @@ function UI.BuildResults(page, ctx, section, H)
   earnSum:SetPoint("TOPLEFT", earn, "TOPLEFT", 2, -22)
   earnSum:SetPoint("RIGHT", earn, "RIGHT", -2, 0)
   earnSum:SetJustifyV("TOP")
-  earnSum:SetHeight(30)
   earnSum:SetWordWrap(true)
   local classLine = S.Text(earn, S.FONT_SMALL, "LEFT", C.muted)
   classLine:SetPoint("BOTTOMLEFT", earn, "BOTTOMLEFT", 2, 0)
   classLine:SetPoint("RIGHT", earn, "RIGHT", -2, 0)
-  classLine:SetWordWrap(false)
+  classLine:SetWordWrap(true)
   local earnList = UI.CreateList(earn, {
     { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
     { key = "net", title = "Net", width = 72, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
     { key = "sold", title = "Sold", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
-  }, { sortKey = "none", rowH = 20, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
+  }, { id = "results.earnings", sortKey = "none", rowH = 20, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
     emptyText = "No item earned in this range" })
-  earnList.frame:SetPoint("TOPLEFT", earn, "TOPLEFT", 0, -56)
-  earnList.frame:SetPoint("BOTTOMRIGHT", earn, "BOTTOMRIGHT", 0, 18)
+  earnList.frame:SetPoint("TOPLEFT", earnSum, "BOTTOMLEFT", -2, -6)
+  earnList.frame:SetPoint("BOTTOMRIGHT", classLine, "TOPRIGHT", 2, 4)
   rs.earnList = earnList
 
   H.subheading(drain, "Drains", 0, 0)
-  local kv, kvEnd = H.kvRows(drain, {
+  local kv, _, kvFit = H.kvRows(drain, {
     { key = "expired", label = "Deposits lost on expiry" },
     { key = "cancelled", label = "Deposits lost on cancel" },
     { key = "fees", label = "Cancel fees" },
@@ -131,7 +135,6 @@ function UI.BuildResults(page, ctx, section, H)
     { key = "agedValue", label = "Aging stock, at market", indent = 10 },
   }, 22)
   local buckets = S.Text(drain, S.FONT_SMALL, "LEFT", C.muted)
-  buckets:SetPoint("TOPLEFT", drain, "TOPLEFT", 2, -(kvEnd + 4))
   buckets:SetPoint("RIGHT", drain, "RIGHT", -2, 0)
   buckets:SetWordWrap(true)
 
@@ -139,18 +142,26 @@ function UI.BuildResults(page, ctx, section, H)
   -- when the section is too short for it and the drains below.
   local function place()
     local ch = S.RowH(CHANGE_H, S.Fonts.small)
+    local y = 22
     for i, r in ipairs(rs.changes) do
-      r:SetHeight(ch)
+      local h = ch
+      if r:IsShown() then h = math.max(ch, math.ceil(r.text:GetStringHeight() or 0) + 4) end
+      r:SetHeight(h)
       r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -(22 + (i - 1) * ch))
-      r:SetPoint("TOPRIGHT", rs, "TOPRIGHT", 0, -(22 + (i - 1) * ch))
+      r:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -y)
+      r:SetPoint("TOPRIGHT", rs, "TOPRIGHT", 0, -y)
+      y = y + h
     end
-    local stopY = 22 + CHANGE_ROWS * ch + 10
+    local stopY = y + 10
     stopHead:ClearAllPoints()
     stopHead:SetPoint("TOPLEFT", rs, "TOPLEFT", 0, -stopY)
     stopSum:ClearAllPoints()
     stopSum:SetPoint("TOPRIGHT", rs, "TOPRIGHT", -2, -(stopY + 2))
-    local H0, drainNeed = rs:GetHeight() or 0, kvEnd + 4 + 28
+    local drainEnd = kvFit(22)
+    buckets:ClearAllPoints()
+    buckets:SetPoint("TOPLEFT", drain, "TOPLEFT", 2, -(drainEnd + 4))
+    buckets:SetPoint("RIGHT", drain, "RIGHT", -2, 0)
+    local H0, drainNeed = rs:GetHeight() or 0, drainEnd + 4 + math.ceil(buckets:GetStringHeight() or 0) + 4
     local rows = STOP_ROWS
     if H0 > 0 then
       local room = H0 - (stopY + 22 + stopList.headerH + 6 + 10) - drainNeed
@@ -239,6 +250,7 @@ function UI.BuildResults(page, ctx, section, H)
     local bt = {}
     for _, b in ipairs(ag.buckets) do bt[#bt + 1] = b.label .. ": " .. b.qty end
     buckets:SetText(table.concat(bt, "    "))
+    place()
   end
 
   -- ## Section list text

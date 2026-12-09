@@ -1,5 +1,5 @@
 -- Tests for AHL-72: flag prices that are not for the exact item version (History.IsExact, the Trust note, the
--- tooltip line, Sniper hits, Restock candidates, the bag verdict). Loaded by tests/run.lua.
+-- tooltip line, Sniper hits, the bag verdict). Loaded by tests/run.lua.
 return function(A, eq, fresh, NOW)
   local H, T, TT = A.History, A.Trust, A.Tooltip
   local saveA = Auctionator
@@ -146,23 +146,6 @@ return function(A, eq, fresh, NOW)
   calls.link = 0; H.IsExact(LINK) -- cached
   g = TT.Gather(item, "15000", cfg, NOW)
   eq(g.exact, nil, "Gather: line off, nothing gathered")
-
-  -- ## Restock candidates carry the flag
-  local rows = { { itemName = "Monkey", itemID = 15000, link = LINK, saleRate = 0.9, soldQty = 10, perDay = 1 },
-    { itemName = "Eagle", itemID = 15001, link = LINK2, saleRate = 0.9, soldQty = 10, perDay = 1 },
-    { itemName = "Plain", itemID = 2, saleRate = 0.9, soldQty = 10, perDay = 1 } }
-  local exact = { [15000] = false, [15001] = true }
-  local c = A.Restock.Candidates(rows, function() return 1000 end, function() return 500 end,
-    { exactOf = function(r) return exact[r.itemID] end })
-  local by = {}
-  for _, x in ipairs(c) do by[x.itemName] = x end
-  eq(by.Monkey.inexact, true, "restock: inexact row flagged"); eq(by.Eagle.inexact, nil, "restock: exact row clean")
-  eq(by.Plain.inexact, nil, "restock: unknown row clean")
-  eq(A.Restock.Candidates(rows, function() return 1000 end, function() return 500 end, {})[1].inexact, nil, "restock: no callback, no flag")
-  local short = A.Restock.Short(c, function() return 0 end, 20)
-  local nflag = 0
-  for _, x in ipairs(short) do if x.inexact then nflag = nflag + 1; eq(x.itemName, "Monkey", "flag stays on its own row through Short") end end
-  eq(nflag, 1, "exactly one flagged row after Short")
 
   -- ## Bag verdict carries the flag only with a market value behind it
   fresh()
