@@ -111,9 +111,10 @@ local tries = {}
 local function fromInfo(db, itemID, quiet)
   local f = C_TooltipInfo and C_TooltipInfo.GetItemByID
   if type(f) ~= "function" or (tries[itemID] or 0) >= B.INFO_TRIES then return nil end
-  tries[itemID] = (tries[itemID] or 0) + 1
   local ok, data = pcall(f, itemID)
-  if not (ok and type(data) == "table") then return nil end
+  -- a cold item cache answers without lines: that is not a try, so the bag is asked again later
+  if not (ok and type(data) == "table" and type(data.lines) == "table" and #data.lines > 0) then return nil end
+  tries[itemID] = (tries[itemID] or 0) + 1
   local n = B.ParseSlots(data)
   if n then learn(db, itemID, n, quiet) end
   return n
@@ -204,13 +205,20 @@ local function advance(w, from)
   if not (A.Modules.On("tooltip") and A.DB.ready) then walk = nil; return end
   local clock = C_Timer and debugprofilestop
   local stop = clock and (from or clock()) + B.FRAME_MS
-  local keys, c, best, i, n = w.keys, w.c, w.best, w.i, #w.keys
-  while i < n do
-    i = i + 1
-    consider(keys[i], c, best)
-    if stop and clock() >= stop then break end
+  local keys, c, best, n = w.keys, w.c, w.best, #w.keys
+  local ok, err = pcall(function()
+    while w.i < n do
+      w.i = w.i + 1
+      consider(keys[w.i], c, best)
+      if stop and clock() >= stop then break end
+    end
+  end)
+  if not ok then -- a failing slice ends the pass; the next call starts a new one
+    walk = nil
+    if A.UI and A.UI.LogOnce then A.UI.LogOnce("bagslots-pass", "the bag price pass failed: " .. tostring(err)) end
+    return
   end
-  w.i = i
+  local i = w.i
   if i < n then C_Timer.After(0, function() advance(w) end); return end
   walk, w.keys, w.c = nil, nil, nil
   result = w
@@ -235,7 +243,7 @@ function B.Cheapest(subclass)
   local r = result
   if not (r and r.hard == hard and (now - r.t < B.TTL or r.soft == soft and follows)) then
     if not (walk and walk.hard == hard) then start(hard, soft, context(db), now) end
-    r = result -- the last pass until the new one is done
+    r = result and result.hard == hard and result or nil -- the last pass of this context until the new one is done
   end
   return r and r.best[subclass or 0] or nil, walk ~= nil
 end

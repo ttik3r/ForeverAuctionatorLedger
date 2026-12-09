@@ -114,6 +114,52 @@ return function(A, eq, fresh, NOW)
   A.Modules.Set("tooltip", true)
   time = saved.time
 
+  -- ## The frame-budgeted pass: slices, a changed max age, a throwing slice
+  do
+    local queue, clockNow = {}, 0
+    local savedTimer, savedClock = C_Timer, debugprofilestop
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    debugprofilestop = function() clockNow = clockNow + B.FRAME_MS; return clockNow end -- every key uses up the frame
+    local function flush() local n = 0; while #queue > 0 do local fn = table.remove(queue, 1); fn(); n = n + 1 end; return n end
+    B.ResetCache(); db.settings.sniperMaxAgeDays = 2
+    local w0 = walks
+    local r1, p1 = B.Cheapest(0)
+    eq(r1, nil, "pass: a slice leaves no result yet"); eq(p1, true, "pass: a slice leaves work pending")
+    eq(#queue > 0, true, "pass: the rest is queued for the next frame")
+    local r2, p2 = B.Cheapest(0)
+    eq(p2, true, "pass: asking again while it runs is still pending"); eq(walks, w0 + 1, "pass: asking again does not restart it")
+    flush()
+    local r3, p3 = B.Cheapest(0)
+    eq(r3 and r3.itemID, 103, "pass: flushing the queue finishes it"); eq(p3, false, "pass: nothing pending after the last slice")
+    -- another max age mid-pass restarts the walk, and the old context's answer is not shown meanwhile
+    B.ResetCache(); B.Cheapest(0)
+    db.settings.sniperMaxAgeDays = 0
+    local w1 = walks
+    local r4, p4 = B.Cheapest(0)
+    eq(walks, w1 + 1, "pass: a changed max age restarts the walk"); eq(p4, true, "pass: the new walk is pending")
+    flush()
+    eq(B.Cheapest(0).itemID, 102, "pass: the restarted walk answers for the new max age")
+    -- a finished pass of one max age is not shown while another runs
+    db.settings.sniperMaxAgeDays = 2
+    local r5, p5 = B.Cheapest(0)
+    eq(r5, nil, "pass: the previous context's result is not shown while the new pass runs"); eq(p5, true, "pass: and it is pending")
+    flush()
+    eq(B.Cheapest(0).itemID, 103, "pass: then the new result shows")
+    -- a slice that throws clears the walk
+    B.ResetCache()
+    local realPrice = A.Market.CurrentPrice
+    A.Market.CurrentPrice = function() error("boom") end
+    local ok = pcall(B.Cheapest, 0)
+    eq(ok, true, "pass: a throwing slice does not reach the caller")
+    flush()
+    local _, p6 = B.Cheapest(0) -- starts a new one: not wedged
+    eq(walks > w1 + 2, true, "pass: after a throwing slice the next call starts a new walk")
+    A.Market.CurrentPrice = realPrice
+    flush()
+    eq(B.Cheapest(0).itemID, 103, "pass: and it finishes once the cause is gone")
+    C_Timer, debugprofilestop = savedTimer, savedClock
+  end
+
   -- ## ForItem: a bag with its price a slot, other items nothing
   B.ResetCache(); db.settings.sniperMaxAgeDays = 2
   local f = B.ForItem(100)
@@ -124,6 +170,21 @@ return function(A, eq, fresh, NOW)
   price["100"] = nil
   eq(B.ForItem(100).perSlot, nil, "item: no price, no price a slot")
   price["100"] = 240000
+
+  -- ## C_TooltipInfo: only an answer with lines counts as a try
+  do
+    local calls, reply = 0, { lines = {} }
+    C_TooltipInfo = { GetItemByID = function() calls = calls + 1; return reply end }
+    db.bagSlots[106] = nil
+    for _ = 1, B.INFO_TRIES + 2 do B.ForItem(106) end
+    eq(calls, B.INFO_TRIES + 2, "info: a cold cache (no lines) is asked again every time")
+    reply = { lines = { { leftText = "14 Slot Bag" } } }
+    eq(B.ForItem(106).slots, 14, "info: the bag is learned once the cache is warm"); eq(db.bagSlots[106], 14, "info: and saved")
+    db.bagSlots[105] = nil; calls, reply = 0, { lines = { { leftText = "Bag" } } }
+    for _ = 1, B.INFO_TRIES + 2 do B.ForItem(105) end
+    eq(calls, B.INFO_TRIES, "info: lines without a count are tried INFO_TRIES times")
+    db.bagSlots[105] = 6
+  end
 
   -- ## Tooltip line: text and the Always / Shift / Off modes
   A.Market.NameOf = function(id) return id == 103 and "Mageweave Bag" or nil end
