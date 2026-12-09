@@ -1091,14 +1091,14 @@ function UI.CreateSniperPage(parent, ctx)
 
   -- Crafts rows at or above the minimum profit per craft (Crafting.Floor), sorted; second value: every priced recipe.
   -- The rows and the total are kept while nothing they read moved: data version, Auctionator / candle stamp,
-  -- character and scope, the minimum, the sort, and 10 s of the clock (units held in the bags move without a
-  -- data change). Opening or closing a craft, the Ledger tiles and the export reuse them.
+  -- character and scope, the minimum, the sort, the inventory stamp (units held move with it) and 10 s of the
+  -- clock as a backstop. Opening or closing a craft, the Ledger tiles and the export reuse them.
   local craftMemo
   function page:CraftRows()
     local db, now = A.DB.Get(), time()
     local extra = ctx.Extra()
     local min, deal = A.Crafting.Floor(UI.Settings())
-    local key = table.concat({ A.Data.version, A.History and A.History.Stamp() or 0, db.nextId or 0, tostring(UI.state.char),
+    local key = table.concat({ A.Data.version, A.History and A.History.Stamp() or 0, A.Inventory.Stamp(), db.nextId or 0, tostring(UI.state.char),
       tostring(extra.realm), tostring(extra.ah), tostring(extra.faction), tostring(extra.search), tostring(extra.tagMatch),
       tostring(min), tostring(deal), tostring(clist.sortKey), tostring(clist.sortAsc), math.floor(now / 10) }, "|")
     if craftMemo and craftMemo.db == db and craftMemo.key == key then return craftMemo.rows, craftMemo.total end
