@@ -2931,6 +2931,39 @@ do
   check(hasSword(), "the disenchant list should refresh when the item arrives")
   check(visibleTexts():find("Raider Shortsword", 1, true) and not (dp.info:GetText() or ""):find("loading", 1, true), "the arrived item is not drawn")
   check(not (de.list.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once nothing is loading")
+  -- a walk that keeps failing (FAL-265): the page says so, with the last rows when it has them, never "Looking through..."
+  do
+    local DD, H = A.DEDeals, A.History
+    local realKeys, realLog, realTTL = H.Keys, A.UI.LogOnce, DD.TTL
+    A.UI.LogOnce = function() end
+    click(visibleButton("Disenchant"), "Disenchant mode (failing walks)"); tickSeconds(0.2)
+    check(#de.rows >= 3, "failing walks: the list starts with rows")
+    local rowsBefore = #de.rows
+    DD.TTL = 0 -- every Auctionator update may walk again
+    H.Keys = function() error("keys fault") end
+    H.Bump()
+    local text
+    for _ = 1, DD.MAX_FAILS do text = de:Refresh() end
+    check(#de.rows == rowsBefore and de.stats.failed, "failing walks: the last rows stay with st.failed")
+    check(text:find(DD.STALE, 1, true) and not text:find("Looking through", 1, true), "failing walks: the info line has the note, not Looking through: " .. text)
+    DD.TTL = realTTL
+    DD.ResetCache()
+    text = de:Refresh()
+    check(#de.rows == 0 and de.stats.failed == nil and de.stats.pending, "failing walks: a reset walks again, its walk fails once")
+    for _ = 1, DD.MAX_FAILS - 1 do text = de:Refresh() end
+    check(#de.rows == 0 and de.stats.failed and (de.list.empty:GetText() or "") == DD.FAILED, "failing walks: no rows, the empty text is the error: " .. tostring(de.list.empty:GetText()))
+    check(text:find(DD.FAILED, 1, true) and not text:find("Looking through", 1, true), "failing walks: the info line is the error, not Looking through: " .. text)
+    -- the vendor page, the same
+    click(visibleButton("Vendor"), "Vendor mode (failing walks)"); tickSeconds(0.2)
+    A.VendorDeals.ResetCache()
+    local vd = dp.vd
+    for _ = 1, DD.MAX_FAILS do text = vd:Refresh() end
+    check(vd.stats.failed and (vd.list.empty:GetText() or "") == DD.FAILED and not text:find("Looking through", 1, true), "failing walks: the vendor page says it failed")
+    H.Keys, A.UI.LogOnce = realKeys, realLog
+    A.VendorDeals.ResetCache(); DD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4)
+    check(#de.rows >= 3 and not de.stats.failed, "failing walks: after a reset the walk shows the rows again")
+  end
   click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
 end
 

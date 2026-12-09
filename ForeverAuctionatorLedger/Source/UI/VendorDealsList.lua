@@ -198,7 +198,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
     local rows, st = VD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, VD.InfoVersion()
     self:Sort()
-    list:SetEmptyText(st.pending and PENDING or (st.loading or 0) > 0 and string.format("Loading item info (%d left)...", st.loading) or EMPTY)
+    list:SetEmptyText(st.pending and PENDING or st.failed and A.DEDeals.FAILED or (st.loading or 0) > 0 and string.format("Loading item info (%d left)...", st.loading) or EMPTY)
     local text = string.format("Items the AH sells under the vendor price (profit = vendor price - AH price, no AH cut), and armor or weapons up to %.0f%% over it (use, then vendor: the loss). %d under the vendor, %d to use then vendor. Click: %s.",
       VD.Margin() * 100, st.under, st.use, A.Sniper.Ready() and "search the AH" or "add to a shopping list")
     local min = A.Market.MinDealProfit()
@@ -210,6 +210,10 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
       text, short = text .. more, short .. more
     end
     if st.pending then text, short = text .. " " .. PENDING, short .. " " .. PENDING end
+    if st.failed then
+      local note = #rows > 0 and A.DEDeals.STALE or A.DEDeals.FAILED
+      text, short = text .. " " .. note, short .. " " .. note
+    end
     if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end

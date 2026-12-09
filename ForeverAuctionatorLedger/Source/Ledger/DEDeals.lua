@@ -414,7 +414,9 @@ end
 -- Auctionator's keys runs in the background, DD.FRAME_MS of profiler time per frame between every walk running; until it
 -- is done the page gets the last walk's rows when only o.soft moved, else (the first walk, or a new o.hard: rows priced
 -- at another AH or with other settings are never shown) no rows and st.pending. DD.Subscribe's handlers hear when it is
--- done. A walk that fails is dropped (logged once): the next call starts another.
+-- done. A walk that fails is dropped (logged once): the next call starts another, until DD.MAX_FAILS of them in a row with
+-- the same o.hard have failed: then no walk starts (a finished walk, another o.hard or DD.ResetCache starts the count over)
+-- and the call returns st.failed, the last walk's rows when it has the same o.hard, else none (the handlers are told).
 -- A walk starts at once when o.hard (the db, the settings, the AH, the limit, ...) changes; when o.soft (Auctionator's
 -- data and our candles by History.Stamp, the hour, the disenchants) changes, only o.ttl seconds after the last walk
 -- started (the handlers are told then, so a shown page asks again), at once after a walk that found no rows and nothing
@@ -425,6 +427,9 @@ end
 -- are added per o.extras (the records and hits versions), so a record never walks Auctionator's keys again. o: as
 -- above plus name (told to the handlers), module, now. The rows are shared: read-only but for order.
 DD.FRAME_MS = 8 -- profiler ms per frame the walks may take together (a frame at 60 fps is about 16 ms)
+DD.MAX_FAILS = 3 -- consecutive failed walks of one tool with the same o.hard before it stops starting walks (state.fails)
+DD.FAILED = "Couldn't read Auctionator's prices for deals. Change a setting or reload to try again." -- st.failed, no rows
+DD.STALE = "Couldn't refresh the deals, these are from the last look." -- st.failed, last rows shown
 local listeners = {}
 
 -- fn(name) after every finished walk ("de" or "vendor"), and o.ttl after an Auctionator update a walk waits for.
@@ -525,6 +530,20 @@ local function slice(w, o, clock, from)
   return i < n
 end
 
+-- A walk of state failed (err, logged once): the next call walks again, until DD.MAX_FAILS in a row with the same hard key
+-- (state.fails). The last one tells the handlers, so a page that shows pending asks again and gets st.failed.
+local function failed(state, o, err)
+  state.walk = nil
+  local f = state.fails
+  if not (f and f.hard == o.hard) then f = { hard = o.hard, n = 0 }; state.fails = f end
+  f.n = f.n + 1
+  if A.UI and A.UI.LogOnce then A.UI.LogOnce("deals-walk", "a deals walk failed: " .. tostring(err)) end
+  if f.n == DD.MAX_FAILS then
+    local name = o.name
+    if C_Timer then C_Timer.After(0, function() notify(name) end) else notify(name) end
+  end
+end
+
 -- One frame of walk w (slice); no profiler clock or timers (tests): to the end at once. The last key publishes w as
 -- state.last and tells the handlers next frame, never inside the Compute that started the walk.
 local function advance(state, w, from)
@@ -536,13 +555,9 @@ local function advance(state, w, from)
   if not ok and w.src and not w.atomic then -- a copy over frames failed: once more, all at once
     ok, more = pcall(function() w.atomic, w.keys, w.src = true, {}, A.History.Keys(); return slice(w, o, clock, from) end)
   end
-  if not ok then
-    state.walk = nil -- the next call walks again
-    if A.UI and A.UI.LogOnce then A.UI.LogOnce("deals-walk", "a deals walk failed: " .. tostring(more)) end
-    return
-  end
+  if not ok then return failed(state, o, more) end
   if more then C_Timer.After(0, function() advance(state, w) end); return end
-  state.walk, w.keys, w.o = nil, nil, nil
+  state.walk, state.fails, w.keys, w.o = nil, nil, nil, nil
   state.last = w
   local name = o.name
   if C_Timer then C_Timer.After(0, function() notify(name) end) else notify(name) end
@@ -553,7 +568,8 @@ end
 local function start(state, o)
   local from = debugprofilestop and debugprofilestop()
   local keys, src = {}, nil
-  local iter = A.History.Keys()
+  local got, iter = pcall(A.History.Keys)
+  if not got then return failed(state, o, iter) end
   if type(iter) == "function" then src = iter
   elseif type(iter) == "table" then for _, k in ipairs(iter) do if type(k) == "string" then keys[#keys + 1] = k end end end
   local w = { hard = o.hard, soft = o.soft, t = o.now, info = o.info, o = o, keys = keys, src = src, stamp = (A.History.Stamp()),
@@ -587,13 +603,21 @@ function DD.SharedRows(state, o)
     local empty = #w.acc.top == 0 and st.loading == 0
     fresh = (w.soft == o.soft and (follows or age < o.ttl)) or (not empty and age < o.ttl)
   end
+  local gaveUp = false
   if not fresh then
-    if not (state.walk and state.walk.hard == o.hard) then start(state, o) end
+    local function given() local f = state.fails; return f and f.hard == o.hard and f.n >= DD.MAX_FAILS end
+    if not (state.walk and state.walk.hard == o.hard) and not given() then start(state, o) end
+    gaveUp = given()
     w = state.last -- the last walk until the new one is done, when only its soft part is old
     if not (w and w.hard == o.hard) then
-      pendingOf[o.name] = true
       local st = o.newSt()
-      st.pending = true
+      if gaveUp then
+        pendingOf[o.name] = nil
+        st.failed = true
+      else
+        pendingOf[o.name] = true
+        st.pending = true
+      end
       return {}, st
     end
   elseif w.soft ~= o.soft and not w.due and C_Timer then
@@ -609,7 +633,7 @@ function DD.SharedRows(state, o)
     for _, key in ipairs(again) do add(acc, key, o) end
   end
   pendingOf[o.name] = nil
-  local sig = table.concat({ o.extras, w.info }, "|")
+  local sig = table.concat({ o.extras, w.info, gaveUp and "failed" or "" }, "|")
   local m = state.memo
   if m and m.walk == w and m.sig == sig then return m.rows, m.st end
   local extraKeys = o.extraKeys()
@@ -627,6 +651,7 @@ function DD.SharedRows(state, o)
   for k, v in pairs(w.acc.st) do st[k] = v + (x.st[k] or 0) end
   st.seen = w.acc.st.seen + #extra
   local rows = merge(w.acc.top, x.top, o.before, o.limit)
+  if gaveUp then st.failed = true end
   state.memo = { walk = w, sig = sig, rows = rows, st = st }
   return rows, st
 end
@@ -634,7 +659,7 @@ end
 -- Every candidate row at one AH, ranked, at most DD.LIMIT. opts: { db, now, ah (default the open AH, else
 -- faction), keys, infoOf, priceOf(key, ah) -> price, age, maxAge, limit }. Returns rows, { seen (keys
 -- looked at), profitable, measured, loading (items still loading from the server), pending (a walk for the first time or
--- for new settings runs: no rows yet) }.
+-- for new settings runs: no rows yet; failed: its walks keep failing, DD.MAX_FAILS of them: the last rows or none) }.
 -- The page's call (no db, now, keys, infoOf or priceOf given) is memoised (DD.SharedRows): the walk over Auctionator's
 -- keys starts at once for a new AH, max age, minimum deal profit or limit, and DD.TTL seconds after the last one for
 -- Auctionator's data (History.Stamp), the hour or the measured disenchants (db.destroys); the rest also follows the

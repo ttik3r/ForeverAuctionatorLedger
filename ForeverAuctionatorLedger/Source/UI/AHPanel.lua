@@ -523,7 +523,7 @@ local function render(f)
       end
     end
   end
-  f.empty:SetText(tool and (f.toolPending and tool.pending or tool.empty) or tab == "undercut" and "No open auctions recorded" or "No activity recorded yet")
+  f.empty:SetText(tool and (f.toolPending and tool.pending or f.toolFailed and tool.failed or tool.empty) or tab == "undercut" and "No open auctions recorded" or "No activity recorded yet")
   f.empty:SetShown(#f.events == 0)
 end
 
@@ -741,6 +741,7 @@ TOOLS = {
     list = A.DEDeals.LIST_NAME,
     empty = "No items in the price data sell under their disenchant value.",
     pending = "Looking through Auctionator's prices for deals...",
+    failed = A.DEDeals.FAILED,
     rows = function() return A.DEDeals.Compute({}) end,
     entry = function(r)
       return { itemID = r.itemID, link = r.link, itemName = r.itemName, agoText = GREY .. coins(r.price) .. "|r",
@@ -753,6 +754,7 @@ TOOLS = {
     list = A.VendorDeals.LIST_NAME,
     empty = "No items in the price data sell under the vendor price.",
     pending = "Looking through Auctionator's prices for deals...",
+    failed = A.DEDeals.FAILED,
     rows = function() return A.VendorDeals.Compute({}) end,
     entry = function(r)
       local under = r.kind == "under"
@@ -788,6 +790,7 @@ local function toolEvents(f, tool)
     rows = {}
   end
   f.toolPending = ok and type(st) == "table" and st.pending or nil
+  f.toolFailed = ok and type(st) == "table" and st.failed or nil
   local out, seen = {}, {}
   for _, row in ipairs(rows) do
     if #out >= MAX_ROWS then break end

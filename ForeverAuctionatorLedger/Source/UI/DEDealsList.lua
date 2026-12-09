@@ -95,7 +95,7 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
     local rows, st = DD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, DD.InfoVersion()
     self:Sort()
-    list:SetEmptyText(st.pending and PENDING or (st.loading or 0) > 0 and string.format("Loading item info (%d left)...", st.loading) or EMPTY)
+    list:SetEmptyText(st.pending and PENDING or st.failed and DD.FAILED or (st.loading or 0) > 0 and string.format("Loading item info (%d left)...", st.loading) or EMPTY)
     local ah = (U.AH() or "faction")
     local text = string.format("Gear Auctionator has a price for, by profit if disenchanted: the materials at %s prices after the %.0f%% cut, from your own disenchants once there are %d of that quality and level (else an estimate), minus the AH price. %d of %d profitable. Click: %s.",
       AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.profitable, #rows,
@@ -107,6 +107,10 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
       st.profitable, #rows, A.Sniper.Ready() and "search the AH" or "add to a shopping list")
     if (st.loading or 0) > 0 then short = short .. string.format(" %d more %s loading.", st.loading, st.loading == 1 and "item is" or "items are") end
     if st.pending then text, short = text .. " " .. PENDING, short .. " " .. PENDING end
+    if st.failed then
+      local note = #rows > 0 and DD.STALE or DD.FAILED
+      text, short = text .. " " .. note, short .. " " .. note
+    end
     if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end
