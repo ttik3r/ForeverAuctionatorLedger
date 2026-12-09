@@ -455,8 +455,8 @@ function MH.GoldStop(why)
   g.why = why or "stopped"
   if g.why == "refused" or g.why == "cap" then
     g.mails = g.mails - 1
-    A.Print(g.why == "cap" and "Gold only: you are at the gold cap, so the rest of the gold stays in your mail."
-      or "Gold only: the mailbox did not hand over the gold. Try again in a moment.")
+    A.Print(g.why == "cap" and L["Gold only: you are at the gold cap, so the rest of the gold stays in your mail."]
+      or L["Gold only: the mailbox did not hand over the gold. Try again in a moment."])
   end
   MH.goldLast = g
   goldChanged()
@@ -508,7 +508,15 @@ function MH.GoldStep()
   goldChanged()
 end
 
--- The press. Returns true, or nil and why.
+-- The press. Returns true, or nil and why (English, a key of MH.WHY_TEXT for the chat line).
+MH.WHY_TEXT = {
+  ["already taking"] = L["already taking"],
+  ["the mailbox is not open"] = L["the mailbox is not open"],
+  ["this client cannot take mail money"] = L["this client cannot take mail money"],
+  ["no timer"] = L["no timer"],
+  ["no gold in your mail"] = L["no gold in your mail"],
+}
+
 function MH.GoldStart()
   if gold then return nil, "already taking" end
   if not mailboxOpen() then return nil, "the mailbox is not open" end

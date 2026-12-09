@@ -146,22 +146,24 @@ local function front(f)
   f:SetScale(A.Settings.Scale(UI.Settings()))
 end
 
-local function plural(n) return n == 1 and "" or "s" end
-
 local function goldEnter(self)
   if not GameTooltip then return end
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText("Gold only", 1, 0.82, 0)
+  GameTooltip:SetText(L["Gold only"], 1, 0.82, 0)
   if MH.GoldRunning() then
     local n = MH.GoldTaken()
-    GameTooltip:AddLine(string.format("Taking the gold: %d mail%s so far. Click to stop.", n, plural(n)), 1, 1, 1, true)
+    GameTooltip:AddLine((n == 1 and L["Taking the gold: %d mail so far. Click to stop."]
+      or L["Taking the gold: %d mails so far. Click to stop."]):format(n), 1, 1, 1, true)
   else
     local g = MH.GoldScan()
-    if g.n == 0 then GameTooltip:AddLine("No gold in your mail.", 1, 1, 1)
-    else GameTooltip:AddLine(string.format("Click: take %s from %d mail%s.", A.Util.Coins(g.money), g.n, plural(g.n)), 1, 1, 1, true) end
+    if g.n == 0 then GameTooltip:AddLine(L["No gold in your mail."], 1, 1, 1)
+    else
+      GameTooltip:AddLine((g.n == 1 and L["Click: take %s from %d mail."] or L["Click: take %s from %d mails."])
+        :format(A.Util.Coins(g.money), g.n), 1, 1, 1, true)
+    end
   end
-  GameTooltip:AddLine("Items, letters and C.O.D. mail stay in your inbox.", 0.7, 0.7, 0.7, true)
-  GameTooltip:AddLine("Drag to move it. Settings > Chat & alerts > Mail helper turns it off.", 0.7, 0.7, 0.7, true)
+  GameTooltip:AddLine(L["Items, letters and C.O.D. mail stay in your inbox."], 0.7, 0.7, 0.7, true)
+  GameTooltip:AddLine(L["Drag to move it. Settings > Chat & alerts > Mail helper turns it off."], 0.7, 0.7, 0.7, true)
   GameTooltip:Show()
 end
 
@@ -171,7 +173,7 @@ local function buildGold()
   b:SetNormalFontObject(UI.Skin.Fonts.normal)
   b:SetHighlightFontObject(UI.Skin.Fonts.base)
   b:SetDisabledFontObject(UI.Skin.Fonts.disable)
-  b:SetText("Gold only")
+  b:SetText(L["Gold only"])
   b:SetMovable(true)
   b:SetClampedToScreen(true)
   b:RegisterForDrag("LeftButton")
@@ -181,7 +183,7 @@ local function buildGold()
     if MH.GoldRunning() then MH.GoldStop()
     else
       local ok, why = MH.GoldStart()
-      if not ok and why ~= "no gold in your mail" then A.Print("Gold only: " .. tostring(why) .. ".") end
+      if not ok and why ~= "no gold in your mail" then A.Print(L["Gold only: %s."]:format(MH.WHY_TEXT[why] or tostring(why))) end
     end
     UI.RefreshMailGold()
     if GameTooltip and GameTooltip:GetOwner() == self and GameTooltip:IsShown() then goldEnter(self) end
@@ -194,10 +196,10 @@ end
 
 function UI.RefreshMailGold()
   if not (goldBtn and goldBtn:IsShown()) then return end
-  if MH.GoldRunning() then goldBtn:SetText("Stop")
+  if MH.GoldRunning() then goldBtn:SetText(L["Stop"])
   else
     local n = MH.GoldScan().n
-    goldBtn:SetText(n > 0 and string.format("Gold only (%d)", n) or "No gold")
+    goldBtn:SetText(n > 0 and L["Gold only (%d)"]:format(n) or L["No gold"])
   end
 end
 MH.OnGold = function() UI.RefreshMailGold() end
