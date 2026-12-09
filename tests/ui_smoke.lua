@@ -5154,7 +5154,7 @@ do
       check(hl._color and math.abs(hl._color[1] - S.C.hi[1]) < 0.01 and math.abs(hl._color[3] - S.C.hi[3]) < 0.01,
         name .. ": ledger source row highlight not on the theme")
       local nav = win.view.tabs.ledger
-      check(nav.bg:IsShown() == (th.nav == "raised"), name .. ": nav tab look not switched")
+      check(nav.bg:IsShown() == (th.nav == "raised" or (th.nav == "fill" and nav.selected == true)), name .. ": nav tab look not switched")
       local btn = win.view.filters
       check(btn.mode == (th.btn == "native" and "native" or th.btn), name .. ": button mode " .. tostring(btn.mode))
       check((win.flatChrome and win.flatChrome.bar:IsShown() or false) == (th.chrome.flat and true or false),

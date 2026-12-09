@@ -514,6 +514,10 @@ function S.Panel(parent, opts)
   if opts.title then
     f.title = S.Label(f, opts.title)
     f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -9)
+    f.titleRule = S.Divider(f, C.gold, 0.55) -- thin gold rule under the heading (themes with headRule)
+    f.titleRule:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
+    f.titleRule:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+    S.Track(f.titleRule, function(r) r:SetShown(S.theme.headRule and true or false) end)
   end
   return f
 end
@@ -572,6 +576,12 @@ end
 -- Fill for the selected row: gold gradient fading to the right, else a flat tint.
 local function applySelectFill(tex)
   local c = C.gold
+  if tex._ahlSolid and S.theme.sideSel == "solid" then -- a sidebar item in a theme that fills it solid gold
+    tex:SetColorTexture(1, 1, 1, 1)
+    local ok = tex.SetGradient and CreateColor and pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(c[1], c[2], c[3], 1), CreateColor(c[1], c[2], c[3], 1))
+    if not ok then setColor(tex, c, 1) end
+    return
+  end
   if S.theme.rowSel == "gradient" and tex.SetGradient and CreateColor then
     tex:SetColorTexture(1, 1, 1, 1)
     local ok = pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(c[1], c[2], c[3], 0.34), CreateColor(c[1], c[2], c[3], 0.02))
@@ -584,7 +594,11 @@ local function applySelectFill(tex)
   end
   setColor(tex, c, 0.14)
 end
-function S.SelectFill(tex) S.Track(tex, applySelectFill) end
+-- side: a sidebar item (Settings, Stats, Help), which some themes fill solid gold (theme.sideSel = "solid").
+function S.SelectFill(tex, side) tex._ahlSolid = side or nil; S.Track(tex, applySelectFill) end
+
+-- Text colour of the selected sidebar item: gold, or dark on the solid gold fill.
+function S.SideSelFg() return S.theme.sideSel == "solid" and S.theme.selFg or C.gold end
 
 -- Lay frames out left to right inside parent (full height) by weight, re-run on resize. minW(i), when given, is the
 -- least width frame i needs (px): a frame whose weighted share is narrower than that gets its minimum and the others
@@ -798,6 +812,7 @@ end
 local function navLook(b)
   local th = S.theme
   local raised = th.nav == "raised"
+  local fill = th.nav == "fill"
   b.fs:ClearAllPoints()
   b.fs:SetPoint("CENTER", b, "CENTER", 0, raised and 0 or 1)
   if raised and th.shadow then
@@ -808,10 +823,13 @@ local function navLook(b)
   end
   b:SetWidth(math.max(54, b.fs:GetStringWidth() + S.Metric("tabPad")))
   b:SetHeight(raised and th.btnH or (S.Metric("navH") - 2))
-  b.bg:SetShown(raised)
-  b.edge.SetShown(raised)
   local sel = b.selected
-  if raised then
+  b.bg:SetShown(raised or (fill and sel and true or false))
+  b.edge.SetShown(raised)
+  if fill then
+    setColor(b.bg, C.gold)
+    b.under:Hide()
+  elseif raised then
     setColor(b.bg, sel and C.btnSelBg or C.btnBg)
     if sel then b.edge.SetColors(C.btnDark, C.btnLight) else b.edge.SetColors(C.btnLight, C.btnDark) end
     b.under:Hide()
@@ -820,7 +838,9 @@ local function navLook(b)
     b.under:SetShown(sel and true or false)
   end
   local c
-  if raised then c = sel and C.btnSelFg or C.btnFg else c = sel and C.text or C.muted end
+  if raised then c = sel and C.btnSelFg or C.btnFg
+  elseif fill then c = sel and th.selFg or C.muted
+  else c = sel and C.text or C.muted end
   b.fs:SetTextColor(c[1], c[2], c[3])
 end
 
@@ -1189,6 +1209,7 @@ function S.Check(parent, text, onClick, font, wrapW)
   lit(b)
   local function look()
     b.tick:SetShown(b.checked and true or false)
+    b.box.edge.SetColor(S.theme.goldCheck and C.gold or C.fieldEdge)
     local c = b.checked and C.text or C.muted
     b.fs:SetTextColor(c[1], c[2], c[3])
     if not wrapW then followHeight(b, S.theme.btnH) end

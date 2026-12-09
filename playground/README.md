@@ -14,7 +14,7 @@ open http://localhost:8000/playground/
 - Side panel: mode switch, Real Auctionator (see below), Reload Lua (re-fetches every file), Randomize data (new seed), Fire Auctionator scan, slash input, chat, Lua errors, missing-API warnings. Clicks on the canvas carry Shift, Ctrl (Cmd on a Mac) and Alt.
 - Headless check: `lua5.1 tests/ui_smoke.lua` from the repo root. It ends with the layout sweep: default and minimum window size, normal and largest text, the three skins; any finding fails it (`tests/layout_known.lua` is empty; a listed finding that is gone fails it too).
 - Art: `python3 playground/fetch_art.py` (repo root, about 0.8 MB) downloads the item and spell icons, the tiled rock, marble and dialog backgrounds, and converts the addon's `Media/Cog.tga` into `art/` (git-ignored: the images are Blizzard's). Item icons are cropped by `SetTexCoord`; `data/icons.lua` names the real icon of each fake item. Anything not downloaded keeps a drawn stand-in (`texStyle` in `wow/render.lua`, `drawItemIcon` and `drawSlate` in `app.js`); other textures (borders, buttons, checkmarks) are always stand-ins. `Media/Goblinomics.tga` is drawn from the committed `playground/media/goblinomics.png` (the `IMAGES` table in `app.js`).
-- `?skin=blizzard` picks a skin (stone, blizzard = Classic, midnight).
+- `?skin=blizzard` picks a skin (stone, blizzard = Classic, classicdark = Classic dark, terminal).
 - Screenshots go in `screenshots/` (git-ignored).
 
 ## Real Auctionator (optional)

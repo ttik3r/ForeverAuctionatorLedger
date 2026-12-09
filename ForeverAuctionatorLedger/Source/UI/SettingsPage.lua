@@ -1501,7 +1501,7 @@ function UI.CreateSettingsPage(parent, ctx)
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
-    S.SelectFill(row.sel)
+    S.SelectFill(row.sel, true)
     row.sel:Hide()
     row.selBar = row:CreateTexture(nil, "ARTWORK")
     row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
@@ -1719,7 +1719,7 @@ function UI.CreateSettingsPage(parent, ctx)
       local on = k == key
       row.sel:SetShown(on)
       row.selBar:SetShown(on)
-      local c = on and C.gold or C.text
+      local c = on and S.SideSelFg() or C.text
       row.name:SetTextColor(c[1], c[2], c[3])
     end
     for _, d in ipairs(SE.SECTIONS) do
