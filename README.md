@@ -50,6 +50,7 @@
 </table>
 
 <p align="center">
+  <a href="https://ttik3r.github.io/ForeverAuctionatorLedger/">Website</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#two-modes">Two modes</a> ·
   <a href="#what-it-does">What it does</a> ·
@@ -119,7 +120,8 @@ watchlists, so you can switch any time.
 - **You stay in control.** The addon never scans the AH and never automates a protected action: one purchase per
   key press, no auto-posting, cancelling, mailing or vendoring.
 
-Everything, by area: [docs/features.md](docs/features.md). What changed in each version:
+Everything, by area: the [docs](https://ttik3r.github.io/ForeverAuctionatorLedger/docs/) on the website, or
+[docs/features.md](docs/features.md). What changed in each version:
 [CHANGELOG.md](CHANGELOG.md), or `/fal new` in the game.
 
 ## Your data
@@ -136,7 +138,8 @@ Everything stays in the game client: no server, no companion app, nothing sent a
 
 ## Help and feedback
 
-- **Questions:** `/fal help` in the game, or [docs/features.md](docs/features.md).
+- **Questions:** `/fal help` in the game, or the [docs](https://ttik3r.github.io/ForeverAuctionatorLedger/docs/) on
+  the website, with the in-game help's answers.
 - **Bugs:** run `/fal bug`. It opens a plain-text report (versions, settings, record counts and the last errors;
   names, realms and gold amounts are left out). Nothing is sent: copy it into a
   [bug report](https://github.com/ttik3r/ForeverAuctionatorLedger/issues/new?template=bug-report.yml).
