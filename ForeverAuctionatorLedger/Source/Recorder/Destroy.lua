@@ -49,12 +49,30 @@ local function bagCounts()
   return out
 end
 
+-- The localized names of the destroy spells never change in a session: read each once, and remember the
+-- spell ids already known not to be a destroy spell, so a player cast costs table lookups.
+local nameCache, notDestroy = {}, {}
+local function destroyName(id)
+  local n = nameCache[id]
+  if n == nil then n = spellName(id); nameCache[id] = n end
+  return n
+end
+
 local pend -- { method, spellID, before, srcItemID, ok = time of the successful cast }
 
 local function onSent(_, unit, target, _, spellID)
   if unit ~= "player" or not U.Readable(spellID) then return end
-  local method = D.MethodOf(spellID, type(spellID) == "number" and spellName(spellID) or nil, spellName)
-  if not method then return end
+  if notDestroy[spellID] then return end
+  local name = type(spellID) == "number" and destroyName(spellID) or nil
+  local method = D.MethodOf(spellID, name, destroyName)
+  if not method then
+    if name then -- final only when every destroy spell's name was readable to compare with
+      local all = true
+      for id in pairs(D.SPELLS) do if nameCache[id] == nil then all = false end end
+      if all then notDestroy[spellID] = true end
+    end
+    return
+  end
   local src
   target = U.ReadableString(target, "destroy target")
   if target then
@@ -132,4 +150,4 @@ A.Events.RegisterUnit("UNIT_SPELLCAST_FAILED", "player", onFailed)
 A.Events.Register("LOOT_OPENED", onLoot)
 
 -- test hook
-function R.Reset() pend = nil end
+function R.Reset() pend, nameCache, notDestroy = nil, {}, {} end

@@ -134,6 +134,25 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("LOOT_OPENED"); eq(#db.destroys, 1, "other spells ignored")
   REC.Reset(); A.Events.Dispatch("UNIT_SPELLCAST_SENT", "party1", "x", "g", 51005); A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "party1", "g", 51005)
   A.Events.Dispatch("LOOT_OPENED"); eq(#db.destroys, 1, "other units ignored")
+  -- player casts that are not destroy spells cost no spell lookups once the names are known
+  do
+    local lookups, realSpell = 0, C_Spell
+    C_Spell = { GetSpellInfo = function(id) lookups = lookups + 1; return { name = "Spell " .. id } end }
+    REC.Reset()
+    for _ = 1, 6 do A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "x", "g", 1) end
+    eq(lookups <= 4, true, "non-destroy casts: names read once, not per cast (" .. lookups .. " lookups)")
+    -- a destroy spell found by its localized name still counts, from the cached names
+    C_Spell = { GetSpellInfo = function(id) lookups = lookups + 1; return { name = id == 2 and "Zerlegen" or id == 13262 and "Zerlegen" or "Spell " .. id } end }
+    REC.Reset(); lookups = 0
+    A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "x", "g", 2)
+    A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 2)
+    timeNow = 101; loot = { { 10940, 2 } }; bags[2447] = bags[2447] - 1
+    local before = #db.destroys
+    A.Events.Dispatch("LOOT_OPENED")
+    eq(#db.destroys, before + 1, "a destroy spell known by its localized name is recorded")
+    C_Spell = realSpell
+    timeNow = 100; loot = { { 39151, 3 }, { 39334, 1 } }
+  end
   -- secret spell id
   local realSecret = issecretvalue
   issecretvalue = function(v) return v == "SECRET" end
