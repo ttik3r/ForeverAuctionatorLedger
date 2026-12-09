@@ -196,6 +196,224 @@ return function(A, eq, fresh, NOW)
   eq(MH.SameName("goldbank-Realm", "Goldbank"), true, "Name-Realm names the alt")
   eq(MH.SameName("Goldbanker", "Goldbank"), false, "a longer name is someone else")
 
+  -- Gold only (FAL-283): one press takes the gold of every mail without C.O.D., one mail at a time, highest index
+  -- first; items, letters and C.O.D. mail stay in the inbox. The next take waits for the server's answer.
+  fresh()
+  local rawG = { GetInboxNumItems = rawget(_G, "GetInboxNumItems"), GetInboxHeaderInfo = rawget(_G, "GetInboxHeaderInfo"),
+    TakeInboxMoney = rawget(_G, "TakeInboxMoney"), TakeInboxItem = rawget(_G, "TakeInboxItem"),
+    AutoLootMailItem = rawget(_G, "AutoLootMailItem"), C_Timer = rawget(_G, "C_Timer"),
+    GetInboxInvoiceInfo = rawget(_G, "GetInboxInvoiceInfo"), GetInboxText = rawget(_G, "GetInboxText"),
+    GetMoney = rawget(_G, "GetMoney"), GetTime = rawget(_G, "GetTime"), issecretvalue = rawget(_G, "issecretvalue"),
+    hooksecurefunc = rawget(_G, "hooksecurefunc"), A_Print = A.Print }
+  local inbox, takes, itemTakes, printed = {}, {}, 0, {}
+  local answer = true -- the server hands the gold over
+  local SECRET = {}
+  rawset(_G, "issecretvalue", function(v) return v == SECRET end)
+  rawset(_G, "GetInboxNumItems", function() return #inbox end)
+  rawset(_G, "GetInboxHeaderInfo", function(i)
+    local m = inbox[i]
+    local cod = m.cod
+    if cod == nil then cod = 0 elseif cod == "none" then cod = nil end
+    return nil, nil, m.sender or "Auction House", m.subject or "mail", m.money or 0, cod, m.daysLeft or 29, m.item ~= nil,
+      m.opened
+  end)
+  -- an AH sale's invoice loads once the mail is read (GetInboxText), as in the client
+  rawset(_G, "GetInboxText", function(i) local m = inbox[i]; m.opened = true; return "", nil, nil, false, m.sale ~= nil end)
+  rawset(_G, "GetInboxInvoiceInfo", function(i)
+    local m = inbox[i]
+    if m and m.sale and m.opened then return unpack(m.sale, 1, 12) end
+  end)
+  rawset(_G, "TakeInboxMoney", function(i)
+    takes[#takes + 1] = inbox[i].subject
+    if not answer then return end
+    inbox[i].money = 0
+    inbox[i].gone = not inbox[i].item and not inbox[i].text -- the server deletes an emptied AH mail with its answer
+  end)
+  local function serverAnswer()
+    for i = #inbox, 1, -1 do if inbox[i].gone then table.remove(inbox, i) end end
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  end
+  rawset(_G, "TakeInboxItem", function() itemTakes = itemTakes + 1 end)
+  rawset(_G, "AutoLootMailItem", function() itemTakes = itemTakes + 1 end)
+  local timers = {}
+  rawset(_G, "C_Timer", { After = function(_, fn) fn() end, NewTimer = function(sec, fn)
+    local t = { sec = sec, fn = fn, Cancel = function(self) self.cancelled = true end }
+    timers[#timers + 1] = t
+    return t
+  end })
+  local function live() local out = {} for _, t in ipairs(timers) do if not t.cancelled then out[#out + 1] = t end end return out end
+  local function elapse() for _, t in ipairs(live()) do t.cancelled = true; t.fn() end end
+  A.Print = function(msg) printed[#printed + 1] = msg end
+  local gfShown = true
+  MailFrame = { selectedTab = 1, IsVisible = function() return gfShown end, IsShown = function() return gfShown end }
+  local function stocked()
+    return {
+      { subject = "Auction successful: Silk Cloth", money = 50000 },
+      { subject = "storage", sender = "Hero", item = "Arcanite Bar" },
+      { subject = "gold and bags", sender = "Goldbank", money = 10000, item = "Bag" },
+      { subject = "ore", sender = "Vendor", cod = 3000, item = "Thorium Ore" },
+      { subject = "hi", sender = "Friend", text = true },
+      { subject = "C.O.D. with gold", sender = "Vendor", money = 7000, cod = 3000, item = "Thorium Ore" },
+      { subject = "C.O.D. not given", sender = "Vendor", money = 8000, cod = "none", item = "Iron Ore" },
+      { subject = "C.O.D. secret", sender = "Vendor", money = 9000, cod = SECRET, item = "Tin Ore" },
+    }
+  end
+  inbox = stocked()
+  local g = MH.GoldScan()
+  eq(g.n, 2, "gold only: two mails hold gold without C.O.D. (a C.O.D. mail, or one whose C.O.D. is unknown, is skipped)")
+  eq(g.money, 60000, "gold only: their gold added up")
+  eq(g.list[1].subject, "gold and bags", "gold only: the C.O.D. mails above it are skipped")
+  eq(MH.GoldStart(), nil, "gold only: nothing taken before the mailbox opens")
+  eq(#takes, 0, "gold only: no take with the mailbox closed")
+  A.Events.Dispatch("MAIL_SHOW")
+  eq(MH.GoldStart(), true, "gold only: the press starts it")
+  eq(table.concat(takes, ","), "gold and bags", "gold only: highest index first, one take until the server answers")
+  eq(MH.GoldRunning(), true, "gold only: running")
+  eq(select(2, MH.GoldStart()), "already taking", "gold only: a second press while running starts nothing")
+  eq(#live(), 1, "gold only: one timer waits for the answer")
+  eq(live()[1].sec, MH.GOLD_WAIT, "gold only: the wait is the give-up time")
+  A.Events.Dispatch("MAIL_INBOX_UPDATE")
+  eq(#live(), 1, "gold only: the answer swaps the wait for one short step")
+  eq(live()[1].sec, MH.GOLD_STEP, "gold only: the short step after an answer")
+  elapse()
+  eq(table.concat(takes, ","), "gold and bags,Auction successful: Silk Cloth", "gold only: then the next mail")
+  serverAnswer()
+  elapse()
+  eq(MH.GoldRunning(), false, "gold only: stops when no gold is left")
+  eq(MH.goldLast.why, "done", "gold only: done")
+  eq(MH.goldLast.mails, 2, "gold only: two mails taken from")
+  eq(itemTakes, 0, "gold only: never takes an item or pays C.O.D.")
+  eq(#inbox, 7, "gold only: the stored items, the bags, the C.O.D. mails and the letter stay")
+  eq(inbox[2].item, "Bag", "gold only: the mail with gold and items keeps its items")
+  eq(inbox[5].money + inbox[6].money + inbox[7].money, 24000, "gold only: the C.O.D. mails keep their gold")
+  eq(#printed, 0, "gold only: nothing in chat when it went well")
+  eq(#live(), 0, "gold only: no timer left")
+
+  -- the server refuses: the same mail comes back GOLD_TRIES times, then it stops and says so
+  takes, printed, answer = {}, {}, false
+  inbox = stocked()
+  MH.GoldStart()
+  for _ = 1, MH.GOLD_TRIES + 2 do elapse() end
+  eq(#takes, MH.GOLD_TRIES, "gold only: a refused mail is tried GOLD_TRIES times")
+  eq(MH.GoldRunning(), false, "gold only: refused stops it")
+  eq(MH.goldLast.why, "refused", "gold only: refused")
+  eq(MH.goldLast.mails, 0, "gold only: a refused mail is not counted")
+  eq(#printed, 1, "gold only: one chat line when the mailbox refuses")
+  answer = true
+
+  -- at the gold cap the server refuses too: the chat line says why
+  takes, printed, answer = {}, {}, false
+  rawset(_G, "GetMoney", function() return MH.GOLD_CAP - 5000 end)
+  inbox = stocked()
+  MH.GoldStart()
+  for _ = 1, MH.GOLD_TRIES + 2 do elapse() end
+  eq(MH.goldLast.why, "cap", "gold only: refused at the gold cap")
+  eq(#printed == 1 and printed[1]:find("gold cap", 1, true) ~= nil, true, "gold only: the chat line names the gold cap")
+  rawset(_G, "GetMoney", rawG.GetMoney)
+  answer = true
+
+  -- a full inbox refills its tail: the same sale again lands in the slot just emptied. It was sent at another time,
+  -- so it is another mail, not a refusal.
+  takes, printed = {}, {}
+  local function sold(days) return { subject = "Auction successful: Silk Cloth", money = 50000, daysLeft = days } end
+  inbox = { sold(29.9), sold(29.8), sold(29.7) }
+  local refills = { sold(29.6), sold(29.5), sold(29.4), sold(29.3) }
+  MH.GoldStart()
+  for _ = 1, 10 do
+    serverAnswer()
+    if #inbox < 3 and #refills > 0 then inbox[#inbox + 1] = table.remove(refills, 1) end
+    elapse()
+  end
+  eq(#takes, 7, "gold only: every refilled sale taken")
+  eq(MH.goldLast.why, "done", "gold only: refills are not a refusal")
+  eq(#printed, 0, "gold only: no chat line for refills")
+
+  -- the mail frame goes away without MAIL_CLOSED: the next step stops and takes nothing
+  takes = {}
+  inbox = stocked()
+  MH.GoldStart()
+  gfShown = false
+  elapse()
+  eq(MH.goldLast.why, "closed", "gold only: a hidden mail frame stops it")
+  eq(#takes, 1, "gold only: nothing taken once the mail frame is hidden")
+  gfShown = true
+
+  -- the mailbox closes mid-way: it stops and takes nothing more
+  takes = {}
+  inbox = stocked()
+  MH.GoldStart()
+  A.Events.Dispatch("MAIL_CLOSED")
+  gfShown = false
+  eq(MH.GoldRunning(), false, "gold only: closing the mailbox stops it")
+  eq(MH.goldLast.why, "closed", "gold only: closed")
+  elapse()
+  eq(#takes, 1, "gold only: nothing taken after the mailbox closed")
+  gfShown = true
+
+  -- the second press stops it
+  A.Events.Dispatch("MAIL_SHOW")
+  takes = {}
+  inbox = stocked()
+  MH.GoldStart()
+  MH.GoldStop()
+  eq(MH.goldLast.why, "stopped", "gold only: stopped by the player")
+  elapse()
+  eq(#takes, 1, "gold only: nothing taken after the stop")
+  inbox = {}
+  eq(select(2, MH.GoldStart()), "no gold in your mail", "gold only: an inbox without gold starts nothing")
+  A.Events.Dispatch("MAIL_CLOSED")
+
+  -- the setting: on by default, off is saved as false, back on leaves no setting
+  eq(MH.GoldOn(), true, "gold only: the button is on by default")
+  MH.SetGoldOn(false)
+  eq(A.DB.Get().settings.mailGold, false, "gold only: off is saved")
+  eq(MH.GoldOn(), false, "gold only: off")
+  MH.SetGoldOn(true)
+  eq(A.DB.Get().settings.mailGold, nil, "gold only: back on leaves no setting")
+
+  -- an unread AH sale: the button reads it before the take, so the ledger records the invoice in full, the same row
+  -- as when the player opens the mail by hand and takes the gold
+  local clock = 5000
+  rawset(_G, "GetTime", function() clock = clock + 1; return clock end)
+  rawset(_G, "hooksecurefunc", function(owner, name, fn)
+    local orig = owner[name]
+    owner[name] = function(...) local r = orig(...); fn(...); return r end
+  end)
+  A.Mail.InstallHooks()
+  local function unread()
+    return { subject = "Auction successful: Copper Ore (2)", money = 195, daysLeft = 29.5,
+      sale = { "seller", "Copper Ore", "Bob", 200, 1, 0, 5, 0, 0, 0, 2, false } }
+  end
+  local function saleRows()
+    local out = {}
+    for _, r in ipairs(A.DB.Get().sales) do
+      out[#out + 1] = table.concat({ r.itemName, r.qty, r.gross, r.cut, r.depositBack, tostring(r.buyer),
+        tostring(r.provisional), tostring(r.estimated) }, "|")
+    end
+    return table.concat(out, ";")
+  end
+  fresh()
+  inbox = { unread() }
+  A.Events.Dispatch("MAIL_SHOW")
+  GetInboxText(1) -- the player opens the mail
+  TakeInboxMoney(1) -- and takes its gold
+  serverAnswer()
+  A.Events.Dispatch("MAIL_CLOSED")
+  local byHand = saleRows()
+  eq(byHand, "Copper Ore|2|200|5|0|Bob|nil|nil", "gold only: a sale opened by hand records its invoice")
+  fresh()
+  inbox = { unread() }
+  A.Events.Dispatch("MAIL_SHOW")
+  MH.GoldStart()
+  serverAnswer()
+  elapse()
+  eq(MH.goldLast.why, "done", "gold only: the unread sale taken")
+  A.Events.Dispatch("MAIL_CLOSED")
+  eq(saleRows(), byHand, "gold only: an unread sale taken by the button records the same row as one opened by hand")
+
+  for k, v in pairs(rawG) do if k ~= "A_Print" then rawset(_G, k, v) end end
+  A.Print = rawG.A_Print
+
   C_Container, LibStub, BAGANATOR_CONFIG, Baganator = saved.C_Container, saved.LibStub, saved.BAGANATOR_CONFIG, saved.Baganator
   Syndicator, Bagnon_Sets, SA.Evaluate = saved.Syndicator, saved.Bagnon_Sets, saved.Evaluate
   SendMailFrame, SendMailNameEditBox, GetSendMailItem = saved.SendMailFrame, saved.SendMailNameEditBox, saved.GetSendMailItem
