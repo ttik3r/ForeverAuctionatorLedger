@@ -26,8 +26,8 @@ days later closed (a reply reopens it). `confirmed` and `on-hold` issues are nev
 
 Branch from `origin/next` (a fresh clone: `git clone -b next https://github.com/ttik3r/ForeverAuctionatorLedger`).
 Name the branch after its task: `<issue>-<slug>` for a GitHub issue, or `fal-<n>-<slug>` for the maintainer's
-task FAL-n. GitHub opens a pull request against main, the default branch: set its base to next. The **PR base**
-check fails a pull request whose base is main or any other branch.
+task FAL-n. GitHub opens a pull request against main, the default branch: set its base to next. A pull request
+whose base is main or any other branch is not merged.
 Releases are cut by the maintainer: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Setup and checks

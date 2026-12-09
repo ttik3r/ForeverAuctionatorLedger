@@ -92,15 +92,19 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 
 An urgent fix to the live release, without what waits in next: cut `hotfix/$V` from the live tag
 (`git switch -c hotfix/$V v<live version>`), take the fix by pull request with that base, then steps 2-8
-with `hotfix/$V` in place of `release/$V`.
+with `hotfix/$V` in place of `release/$V`. A live tag older than the Release workflow (v0.1.0 and before) has
+no `ci.yml` or `release.yml` that runs: first copy them onto the hotfix branch
+(`git checkout origin/next -- .github/workflows/ci.yml .github/workflows/release.yml`, commit, push), or publish
+the release by hand (`scripts/package.sh`, then `gh release create v$V --verify-tag --notes-file <notes> <zip>`).
 
 ## Repository settings
 
 - Default branch `main`, the live release; contributors clone and branch from `next`. Pull requests merge with a
   merge commit; head branches are deleted on merge.
-- The front page, issue forms and the scheduled `stale.yml` come from main. A change to README.md, LICENSE,
-  CONTRIBUTING.md, SECURITY.md or `.github/` on next reaches main at the release, or sooner by a commit that copies
-  those files from next, with the maintainer's approval.
+- The front page and the issue forms come from main. A change to README.md, LICENSE, CONTRIBUTING.md,
+  SECURITY.md or `.github/` on next reaches main at the release, or sooner by a commit that copies those files
+  from next, with the maintainer's approval. Such a commit leaves out `.github/workflows/ci.yml` while main lacks
+  the `scripts/` it runs.
 - The repository is public, with private vulnerability reporting, secret scanning with push protection and
   Dependabot alerts on. The ruleset **next** requires the **Tests** and **Base branch** checks on next, so next moves
   only by pull request; main has no rules, and only the maintainer pushes it.
