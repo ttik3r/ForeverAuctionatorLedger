@@ -179,4 +179,38 @@ return function(A, eq, fresh, NOW)
   C_Container, GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, GetTime, GetItemInfoInstant, GetItemInfo =
     nil, nil, nil, nil, nil, nil, nil, nil, nil
   REC.Reset(); fresh()
+
+  -- ## One pass per data version, same numbers as the per-key pass, new casts seen
+  fresh()
+  db = A.DB.Get()
+  local calls, orig = 0, D.MeasuredAll
+  D.MeasuredAll = function(d) calls = calls + 1; return orig(d) end
+  math.randomseed(7)
+  for _ = 1, 300 do
+    local m = ({ "de", "mill", "prospect" })[math.random(3)]
+    local src = m == "de" and 1 or 2447 + math.random(3)
+    D.Record(db, NOW, m, src, m == "de" and 1 or 5, { { 100 + math.random(4), math.random(3) } }, m == "de" and math.random(2, 4) or nil, m == "de" and math.random(10, 60) or nil)
+  end
+  calls = 0
+  local function pr(id) return 100 + id % 7 end
+  local want = {}
+  for q = 2, 4 do for il = 10, 60, 5 do
+    local mm = D.Measured(db, D.KeyOf("de", nil, q, il))
+    local val = 0
+    if mm and mm.n >= D.MIN_CASTS then for id, per in pairs(mm.per) do val = val + pr(id) * per end end
+    local got, n = D.DisenchantValue(db, q, il, pr)
+    eq(got, (mm and mm.n >= D.MIN_CASTS and val > 0) and math.floor(val) or nil, "DE value equals the per-key pass " .. q .. "/" .. il)
+    eq(n, (got and mm.n) or nil, "DE n " .. q .. "/" .. il)
+  end end
+  for k = 2448, 2450 do D.Value(k, pr, db) end
+  eq(calls, 1, "one pass over the casts for every lookup of a data version")
+  D.DisenchantValue(db, 3, 40, pr)
+  D.Record(db, NOW, "mill", 9999, 5, { { 555, 5 } })
+  local before = D.Value(9999, pr, db)
+  D.Record(db, NOW, "mill", 9999, 5, { { 555, 5 } })
+  D.Value(9999, pr, db)
+  eq(calls, 3, "a new cast rebuilds the pass once")
+  local after = D.Value(9999, pr, db)
+  eq(after.n, before.n + 1, "the new cast is seen")
+  D.MeasuredAll = orig
 end
