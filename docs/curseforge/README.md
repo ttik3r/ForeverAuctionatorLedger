@@ -7,12 +7,11 @@ Everything the CurseForge project needs, in one folder. The project is
 |---|---|
 | [description.html](description.html) | The project description: paste it whole into the editor's Source code view. It describes the addon, never a version: what changed lives in CHANGELOG.md and each file's changelog |
 | `logo-400.png` | The project avatar: the goblin in a gold ring, transparent outside it, 400x400, from `bun tools/readme/brand.ts` |
-| `icons/*.png` | The small icons of the description's feature table: game icons (© Blizzard Entertainment) and the goblin |
 | `gallery/*.jpg` | The Media gallery, 1920x1080, in upload order: `tools/readme/gallery.sh` from the playground's demo data. Titles and descriptions are in `tools/readme/gallery/shots.json` |
 
-The description's pictures load from `next` on GitHub
-(`https://raw.githubusercontent.com/ttik3r/ForeverAuctionatorLedger/next/...`): the README's media in `docs/media/`
-(from `tools/readme/capture.sh`) and the icons here, each `img` with its width and height. Links point at GitHub,
+The description's pictures are the gallery JPGs, loaded from `next` on GitHub
+(`https://raw.githubusercontent.com/ttik3r/ForeverAuctionatorLedger/next/docs/curseforge/gallery/...`), each `img`
+with its width and height. Links point at GitHub,
 never at a download: CurseForge does not allow downloads hosted elsewhere. The editor keeps headings, paragraphs,
 lists, tables, links, `code`, `blockquote`, `hr` and `img`. Moderation rules:
 [Moderation Policies](https://support.curseforge.com/support/solutions/articles/9000197279-moderation-policies).
