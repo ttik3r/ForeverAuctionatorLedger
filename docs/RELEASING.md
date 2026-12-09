@@ -38,7 +38,8 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 
    A wider test before the release: tag `v$V-rc.N` on the release branch and push the tag
    (`git push origin refs/tags/v$V-rc.N`). The Release workflow publishes it as a prerelease with the zip and the
-   entries waiting in `changes/` as notes. main does not move and no changelog is built.
+   entries waiting in `changes/` as notes; add the pre-release line from [release-notes.md](release-notes.md).
+   main does not move and no changelog is built.
 
 5. **Build the changelog** and commit: `scripts/changelog.sh build $V`, check the new section in
    CHANGELOG.md, `git commit -am "Release $V"`, then repeat step 3 so the zip is built from this commit.
@@ -48,8 +49,8 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 6. **Release**: move main, tag and push; the tag publishes the release.
 
    First take main into the release branch. `git log --oneline release/$V..origin/main` lists what main has that
-   the release lacks. When every commit there copies repository files from next (Repository settings), record
-   main as merged and keep the release's files, which are those files or newer:
+   the release lacks. When every commit there copies repository files from next (made while main was the
+   default branch), record main as merged and keep the release's files, which are those files or newer:
 
    ```sh
    git switch release/$V && git merge -s ours origin/main -m "Merge main (copies of next's files) into release $V"
@@ -74,7 +75,8 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
    `scripts/package.sh` and publishes the GitHub Release `v$V` with the zip and the CHANGELOG.md section as notes.
    Watch it with `gh run watch "$(gh run list --workflow release.yml -L 1 --json databaseId -q '.[0].databaseId')"`.
    If it fails before publishing, fix on `release/$V`, delete the tag (`git push origin :refs/tags/v$V`,
-   `git tag -d v$V`) and repeat this step.
+   `git tag -d v$V`) and repeat this step. Once it is published, fill in the notes from the GitHub template in
+   [release-notes.md](release-notes.md): a summary on top, known issues, install and thanks below.
 
 7. **Merge back** into next by pull request, so the version bump, the changelog and any release fixes reach it
    (next takes no direct push: Repository settings):
@@ -86,7 +88,8 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
    Merge it with a merge commit once **Tests** and **Base branch** pass; GitHub deletes `release/$V`.
 
 8. **Announce**: close the issues the release fixed with a link to the release, and upload the release's zip
-   (`gh release download v$V`) wherever the addon is listed (CurseForge: game version WoW: Forever).
+   (`gh release download v$V`) wherever the addon is listed (CurseForge: game version WoW: Forever, the
+   changelog as [release-notes.md](release-notes.md), "CurseForge", says).
 
 ## A hotfix
 
@@ -101,10 +104,8 @@ the release by hand (`scripts/package.sh`, then `gh release create v$V --verify-
 
 - Default branch `next`; contributors clone and branch from it, and `main` holds the live release. Pull requests merge with a
   merge commit; head branches are deleted on merge.
-- The front page and the issue forms come from main. A change to README.md, LICENSE, CONTRIBUTING.md,
-  SECURITY.md or `.github/` on next reaches main at the release, or sooner by a commit that copies those files
-  from next, with the maintainer's approval. Such a commit leaves out `.github/workflows/ci.yml` while main lacks
-  the `scripts/` it runs.
+- The front page, the issue forms and the pull request template come from next, the default branch, so a change
+  to them shows as soon as it merges.
 - The repository is public, with private vulnerability reporting, secret scanning with push protection and
   Dependabot alerts on. The ruleset **next** requires the **Tests** and **Base branch** checks on next, so next moves
   only by pull request; main has no rules, and only the maintainer pushes it.

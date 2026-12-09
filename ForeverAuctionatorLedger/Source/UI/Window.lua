@@ -128,6 +128,9 @@ local HINT_NUDGE, HINT_PERIOD = 4, 1.4 -- px toward the medallion, seconds per n
 local HINT_PAD = 10 -- the text's inset in the strip; the nudge moves the text, the strip holds still under the mouse
 
 local function placeHintText(h, dx)
+  dx = math.floor(dx * 4 + 0.5) / 4 -- quarter pixels: the nudge re-anchors only when it moves enough to show
+  if h.dx == dx then return end
+  h.dx = dx
   h.text:ClearAllPoints()
   h.text:SetPoint("LEFT", h, "LEFT", HINT_PAD - dx, 0)
 end

@@ -61,9 +61,11 @@ local function validMode(m)
 end
 
 -- settings.tooltip with every missing or invalid value filled from defaults.
+local defaultsCache -- read-only: T.Config only reads it, so a refresh allocates nothing
 function T.Config(settings)
   settings = settings or (A.DB.Get().settings)
-  local d = T.Defaults()
+  defaultsCache = defaultsCache or T.Defaults()
+  local d = defaultsCache
   local c = settings.tooltip
   if type(c) ~= "table" then c = {}; settings.tooltip = c end
   if type(c.hint) ~= "boolean" then c.hint = d.hint end

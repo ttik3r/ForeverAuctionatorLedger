@@ -57,6 +57,9 @@ return function(A, eq, fresh, NOW)
   local last = r.flips[1] -- newest sale first
   eq(last.qty, 3, "flip takes the 3 units left"); eq(last.buyUnit, 200, "from the second lot")
   eq(last.net, math.floor((1600 - 80) * 3 / 4 - 600 + 0.5), "net of the 3 matched units"); eq(F.ItemROI(100).flips, 3, "item roi flips")
+  local named = F.ItemROI(nil, A.DB.Get().sales[1].itemName)
+  eq(named and named.flips, 3, "item roi by the name of an item known by id")
+  eq(F.ItemROI(nil, "No Such Item"), nil, "item roi by an unknown name")
 
   -- ## Sales without a purchase, and purchases made after the sale, are not flips
   fresh(); db = A.DB.Get()

@@ -57,8 +57,8 @@ Auctionator plugin that records your auction house activity, and turns it into p
 - **Release type:** Release. The CurseForge app lists a project only once it has a Release file and offers Beta
   files only to players who opt in; the 0.x version says it is early.
 - **Game version:** WoW: Forever 1.60.1 (Interface 16001; match the `.toc`)
-- **Changelog:** the version's "For players" section of CHANGELOG.md, in Markdown. CurseForge requires one on
-  every file.
+- **Changelog:** the release notes' summary, "For players" and "Known issues", in Markdown
+  ([docs/release-notes.md](../release-notes.md), "CurseForge"). CurseForge requires one on every file.
 
 Moderation reviews the project with its first file, so the description's pictures must already be on `next`.
 

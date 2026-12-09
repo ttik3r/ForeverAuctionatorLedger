@@ -930,6 +930,27 @@ if search then
   check(mv.query == "linen", "typing did not reach the market search (query=" .. tostring(mv.query) .. ")")
   check(visibleTexts():find("SEARCH RESULTS", 1, true), "no 'Search results' header after typing")
   check(visibleTexts():find("Linen Cloth", 1, true), "Linen Cloth missing from search results")
+  -- typing is debounced: a burst of letters is one search after the pause; Enter and an emptied box act at once
+  do
+    local runs, realRefresh = 0, mv.Refresh
+    mv.Refresh = function(self, ...) runs = runs + 1; return realRefresh(self, ...) end
+    search:SetText("")
+    tickSeconds(0.3); runs = 0
+    for ch in ("copper"):gmatch(".") do PG.char(ch) end
+    check(runs == 0 and mv.query == "", "typing searched per keystroke (" .. runs .. " refreshes, query=" .. tostring(mv.query) .. ")")
+    tickSeconds(0.3)
+    check(runs == 1 and mv.query == "copper", "a burst of letters should search once after the pause (" .. runs .. " refreshes, query=" .. tostring(mv.query) .. ")")
+    PG.key("Backspace"); PG.key("Backspace")
+    PG.key("Enter")
+    check(mv.query == "copp", "Enter should search at once (query=" .. tostring(mv.query) .. ")")
+    click(search, "market search box (again)")
+    for _ = 1, 4 do PG.key("Backspace") end
+    check(mv.query == "", "emptying the box should clear the search at once (query=" .. tostring(mv.query) .. ")")
+    for ch in ("linen"):gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+    mv.Refresh = realRefresh
+    check(mv.query == "linen", "typing did not come back to the market search (query=" .. tostring(mv.query) .. ")")
+  end
   PG.key("Backspace"); PG.key("Escape")
   checkNoErrors("search")
 end
@@ -945,6 +966,50 @@ click(visibleButton("Sold"), "Sold chip")
 check(ap.kinds.sold == false and feedCount() < all, "Sold chip did not filter the feed")
 click(visibleButton("Sold"), "Sold chip again")
 check(feedCount() == all, "Sold chip did not restore the feed")
+do -- the chips, the search and the sort work on the events already built; a data change builds them again
+  local Q, F = A.Query, A.Flips
+  local realActivity, realFlip, builds, flips = Q.Activity, F.SaleFlip, 0, 0
+  local function header(key) for _, b in ipairs(ap.feed.headers) do if b.col.key == key then return b end end end
+  local seen = {}
+  Q.Activity = function(...) builds = builds + 1; return realActivity(...) end
+  F.SaleFlip = function(...) flips = flips + 1; return realFlip(...) end
+  local ok, err = pcall(function()
+    for _, pro in ipairs({ false, true }) do
+      A.Mode.Set(pro); tickSeconds(0.3)
+      goTo("Activity", "activity")
+      ap:Refresh()
+      local b0, f0, n0 = builds, flips, feedCount()
+      click(visibleButton("Sold"), "Sold chip (cache)"); click(visibleButton("Sold"), "Sold chip (cache) again")
+      click(header("amount"), "Amount header (cache)")
+      ap.searchBox:SetText("silk"); ap.searchBox:SetText("")
+      local b1, f1, n1 = builds, flips, feedCount()
+      A.Data.Changed(); tickSeconds(0.3)
+      ap:Refresh()
+      seen[#seen + 1] = { pro = pro, builds = b1 - b0, flips = f1 - f0, same = n1 == n0, rebuilt = builds > b1 }
+    end
+    -- leaving the page drops the events (they are most of the page's memory); coming back builds them once
+    goTo("Ledger", "ledger")
+    seen.hidden = builds
+    goTo("Activity", "activity")
+    seen.shown = builds
+    ap:Refresh(); ap.searchBox:SetText("a"); ap.searchBox:SetText("")
+    seen.after = builds
+  end)
+  Q.Activity, F.SaleFlip = realActivity, realFlip
+  check(ok, "the Activity cache test failed: " .. tostring(err))
+  for _, r in ipairs(seen) do
+    check(r.builds == 0 and r.flips == 0, "chips, sort and search queried the records again (pro=" .. tostring(r.pro) .. ": "
+      .. r.builds .. " builds, " .. r.flips .. " flips)")
+    check(r.same, "the feed changed after the chips, sort and search were undone (pro=" .. tostring(r.pro) .. ")")
+    check(r.rebuilt, "a data change did not rebuild the activity events (pro=" .. tostring(r.pro) .. ")")
+  end
+  check(seen.shown == (seen.hidden or 0) + 1 and seen.after == seen.shown,
+    "leaving Activity should drop its events and coming back should build them once (" .. tostring(seen.hidden) .. " -> "
+    .. tostring(seen.shown) .. " -> " .. tostring(seen.after) .. ")")
+  ap.feed:SetSort("t", false)
+  A.Mode.Set(false); tickSeconds(0.3)
+  goTo("Activity", "activity")
+end
 do -- Activity columns: right-click a header hides one (saved; hiding the sorted one sorts by When, newest first),
   -- dragging a header edge sizes one (saved), dragging a menu row's grip moves its column (saved), Reset columns puts
   -- them all back
@@ -1515,6 +1580,16 @@ do -- search narrows the table
   for _ = 1, 5 do PG.key("Backspace") end
   tickSeconds(0.5)
   check(#ilist.rows == all, "clearing the By item search should restore the rows (" .. #ilist.rows .. " of " .. all .. ")")
+end
+do -- leaving By item before the typing pause ends keeps the section the player chose
+  click(ip.searchBox.edit, "By item search box (leaving)")
+  PG.char("z")
+  ip:Select("money"); tickSeconds(0.5)
+  check(ip.section == "money" and A.DB.Get().settings.statsSection == "money",
+    "the By item search pulled the player back from Money (section " .. tostring(ip.section) .. ")")
+  ip.searchBox.edit:ClearFocus()
+  ip:Select("items"); ip.searchBox:SetText(""); tickSeconds(0.3)
+  check(ip.section == "items", "By item did not open again after the search was cleared")
 end
 local irow = rowWhere(function(d) return d.itemName ~= nil end)
 check(irow, "no items row")
@@ -4003,9 +4078,17 @@ do
     check(panel.events ~= before, "AH panel did not refresh on a data change")
     -- item data arriving re-renders
     local ev = panel.events
-    panel.events = {}
+    panel.events = { { itemID = 1 } } -- an item on screen
     PG.fireEvent("GET_ITEM_INFO_RECEIVED", 1, true); tickSeconds(0.5)
     check(panel.events ~= ev and #panel.events == #ev, "AH panel did not refresh on GET_ITEM_INFO_RECEIVED")
+    -- only an item on screen is worth a re-render
+    local ev2 = panel.events
+    panel.events = { { itemID = 1 } }
+    local sentinel = panel.events
+    PG.fireEvent("GET_ITEM_INFO_RECEIVED", 987654321, true); tickSeconds(0.5)
+    check(panel.events == sentinel, "AH panel refreshed for an item that is not on screen")
+    PG.fireEvent("GET_ITEM_INFO_RECEIVED", 1, true); tickSeconds(0.5)
+    check(panel.events ~= sentinel, "AH panel did not refresh for an item on screen")
     -- post price hint: an item selected on the Auctionator Selling tab, then one in the AH sell frame
     check(not panel.hint:IsShown(), "post hint shown without a selected item")
     local hid

@@ -58,9 +58,16 @@ function C.AtLeast(rows, min)
   return out
 end
 
+-- How many recipes AllRecipes holds, without building its merged table (the memo checks ask often).
 function C.Count(db)
-  local n = 0
-  for _ in pairs(C.AllRecipes(db)) do n = n + 1 end
+  local own, n = db.recipes or {}, 0
+  for _ in pairs(own) do n = n + 1 end
+  local MC = A.Mastercraft
+  if MC and MC.Recipes then
+    for id in pairs(MC.Recipes()) do
+      if own[id] == nil then n = n + 1 end
+    end
+  end
   return n
 end
 
