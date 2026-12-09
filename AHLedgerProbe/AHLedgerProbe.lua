@@ -777,6 +777,100 @@ local function scanCmd(arg)
   for i = math.max(1, #s - 7), #s do print(i, date("%H:%M:%S", s[i].t), s[i].kind, short(s[i])) end
 end
 
+-- /ahlprobe calendar (FAL-245): what the game says about events, so the ledger can take the Darkmoon Faire and
+-- raid resets from the client instead of a table. Logs at once: the clock, weekly/daily reset, raid lockouts,
+-- Darkmoon tickets (currency 515) and which calendar APIs exist. Then opens the calendar data and, on
+-- CALENDAR_UPDATE_EVENT_LIST (or after CAL_WAIT seconds), logs this month and the next CAL_MONTHS - 1: one
+-- calendar_event per event that starts, ends or lasts one day (ongoing days are only counted), with
+-- GetHolidayInfo for holidays.
+local CAL_MONTHS, CAL_WAIT, CAL_CURRENCY = 4, 5, 515
+local calPending = false
+
+local function namesOf(t)
+  if type(t) ~= "table" then return type(t) end
+  local o = {}
+  for k, v in pairs(t) do o[#o + 1] = tostring(k) .. ":" .. type(v) end
+  table.sort(o)
+  return table.concat(o, " ")
+end
+
+local function lockouts()
+  local n = GetNumSavedInstances and select(2, pcall(GetNumSavedInstances))
+  local out = { n = n }
+  if type(n) == "number" then
+    for i = 1, math.min(n, 20) do out[i] = try(GetSavedInstanceInfo, i) end
+  end
+  return out
+end
+
+local function calendarRead(why)
+  if not calPending then return end
+  calPending = false
+  local C = C_Calendar
+  local now = C_DateAndTime and try(C_DateAndTime.GetCurrentCalendarTime)
+  local cur = now and now[1]
+  if type(cur) ~= "table" or not (C and C.GetNumDayEvents and C.GetDayEvent) then
+    log("calendar_read", { why = why, err = "no current calendar time or no C_Calendar.GetDayEvent", now = now })
+    return
+  end
+  if C.SetAbsMonth then pcall(C.SetAbsMonth, cur.month, cur.year) end -- offsets below count from this month
+  local total, ongoing = 0, 0
+  for offset = 0, CAL_MONTHS - 1 do
+    local mi = C.GetMonthInfo and try(C.GetMonthInfo, offset)
+    local info = mi and mi[1]
+    local days = type(info) == "table" and info.numDays or 31
+    local count = 0
+    for day = 1, days do
+      local n = select(2, pcall(C.GetNumDayEvents, offset, day))
+      for i = 1, (type(n) == "number" and n or 0) do
+        local ev = select(2, pcall(C.GetDayEvent, offset, day, i))
+        local seq = type(ev) == "table" and ev.sequenceType
+        if seq == "ONGOING" then
+          ongoing = ongoing + 1
+        else
+          local d = { offset = offset, day = day, index = i, ev = ev }
+          if type(ev) == "table" and ev.calendarType == "HOLIDAY" and C.GetHolidayInfo then
+            d.holiday = try(C.GetHolidayInfo, offset, day, i)
+          end
+          log("calendar_event", d, true)
+          count = count + 1
+        end
+      end
+    end
+    log("calendar_month", { offset = offset, info = info, logged = count }, true)
+    total = total + count
+  end
+  log("calendar_read", { why = why, events = total, ongoingDays = ongoing, lockouts = lockouts() })
+end
+
+local function calendarProbe()
+  local D = C_DateAndTime
+  log("calendar_api", {
+    C_Calendar = namesOf(C_Calendar), C_DateAndTime = namesOf(D), C_RaidLocks = namesOf(C_RaidLocks),
+    classic = { OpenCalendar = type(OpenCalendar), CalendarGetDayEvent = type(CalendarGetDayEvent),
+      CalendarGetHolidayInfo = type(CalendarGetHolidayInfo), CalendarSetAbsMonth = type(CalendarSetAbsMonth) },
+  })
+  log("calendar_clock", {
+    time = time(), date = date("%Y-%m-%d %H:%M:%S"), utc = date("!%Y-%m-%d %H:%M:%S"),
+    serverTime = try(GetServerTime), gameTime = try(GetGameTime),
+    calendarTime = D and try(D.GetCurrentCalendarTime), serverTimeLocal = D and try(D.GetServerTimeLocal),
+    weeklyReset = D and try(D.GetSecondsUntilWeeklyReset), dailyReset = D and try(D.GetSecondsUntilDailyReset),
+  })
+  local CI = C_CurrencyInfo
+  log("calendar_currency", { id = CAL_CURRENCY, info = CI and try(CI.GetCurrencyInfo, CAL_CURRENCY),
+    classic = try(GetCurrencyInfo, CAL_CURRENCY) })
+  log("calendar_lockouts", lockouts())
+  if RequestRaidInfo then pcall(RequestRaidInfo) end -- fresh lockouts for the calendar_read entry
+  calPending = true
+  if C_Calendar and C_Calendar.OpenCalendar then pcall(C_Calendar.OpenCalendar) end
+  if C_Timer and C_Timer.After then
+    C_Timer.After(CAL_WAIT, function() calendarRead("timer") end)
+  else
+    calendarRead("now")
+  end
+  print("AHLP: calendar probe logged; events follow in a few seconds (/ahlprobe dump)")
+end
+
 -- Events (full args logged).
 local plain = {
   "CHAT_MSG_MONEY", "CHAT_MSG_CURRENCY",
@@ -788,6 +882,7 @@ local plain = {
   "TIME_PLAYED_MSG", "GUILDBANK_UPDATE_MONEY", "GUILDBANKFRAME_OPENED",
   "ADDON_RESTRICTION_STATE_CHANGED", "ADDON_ACTION_FORBIDDEN", "ADDON_ACTION_BLOCKED", "CONFIRM_TALENT_WIPE",
   "CHAT_MSG_SYSTEM", "PLAYER_MONEY", "MAIL_INBOX_UPDATE", "MAIL_SHOW", "MAIL_CLOSED", "PLAYER_LOGIN",
+  "CALENDAR_UPDATE_EVENT_LIST",
 }
 local unitEvents = { "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED" }
 local events = {}
@@ -829,6 +924,9 @@ f:SetScript("OnEvent", function(_, e, ...)
     return
   elseif e == "MAIL_CLOSED" then
     mailDone = false
+    return
+  elseif e == "CALENDAR_UPDATE_EVENT_LIST" then
+    calendarRead("event")
     return
   elseif e == "CHAT_MSG_SYSTEM" then
     local msg = ...
@@ -887,9 +985,10 @@ local topics = {
   loot = lootProbe,
   played = function() if RequestTimePlayed then RequestTimePlayed() else print("AHLP: no RequestTimePlayed") end end,
   tradeskill = tradeskillProbe,
+  calendar = calendarProbe,
 }
 ns.topics = topics -- UIWatch.lua adds "ui"
-local ALL = { "api", "rules", "zone", "mastercraft", "guildbank", "owned", "mail" }
+local ALL = { "api", "rules", "zone", "mastercraft", "guildbank", "owned", "mail", "calendar" }
 
 local function runTopic(t)
   local ok, err = pcall(topics[t])
@@ -930,6 +1029,6 @@ SlashCmdList.AHLPROBE = function(msg)
     db().log = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | ui | scan [read|config] | events | dump | clear | chat on|off")
+    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | calendar | ui | scan [read|config] | events | dump | clear | chat on|off")
   end
 end
