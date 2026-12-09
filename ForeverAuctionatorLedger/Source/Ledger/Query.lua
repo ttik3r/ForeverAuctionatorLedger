@@ -76,30 +76,53 @@ function Q.SetIgnored(settings, char, on)
   settings.ignoredChars[char] = on and true or nil
 end
 
+-- House keys are few ("Realm-Alliance"), records are many: each key is split once.
+local realmOfHouse, factionOfHouse, houseKeys = {}, {}, 0
+local HOUSE_KEYS_MAX = 300
+
+-- Count a newly split key; past HOUSE_KEYS_MAX distinct keys both caches start over.
+local function houseSplit()
+  houseKeys = houseKeys + 1
+  if houseKeys > HOUSE_KEYS_MAX then realmOfHouse, factionOfHouse, houseKeys = {}, {}, 1 end
+end
+
+-- Forget the split house keys (tests count the cold splits).
+function Q.ResetHouseCache() realmOfHouse, factionOfHouse, houseKeys = {}, {}, 0 end
+
 -- Realm part of a house key ("Normal-Alliance" -> "Normal"); nil for a missing or malformed key.
 function Q.RealmOf(house)
-  return type(house) == "string" and house:match("^(.*)%-%a+$") or nil
+  if type(house) ~= "string" then return nil end
+  local v = realmOfHouse[house]
+  if v == nil then houseSplit(); v = house:match("^(.*)%-%a+$") or false; realmOfHouse[house] = v end
+  return v or nil
 end
 
 -- Faction part of a house key ("Normal-Alliance" -> "Alliance"); nil for a missing or malformed key.
 function Q.FactionOf(house)
-  return type(house) == "string" and house:match("%-(%a+)$") or nil
+  if type(house) ~= "string" then return nil end
+  local v = factionOfHouse[house]
+  if v == nil then houseSplit(); v = house:match("%-(%a+)$") or false; factionOfHouse[house] = v end
+  return v or nil
 end
 
 -- extra (optional): { search = "text", realm = ruleset (Util.Ruleset), ah = "faction"|"blackwater",
 -- faction = "Alliance"|"Horde", tagMatch = fn(record) } (Tags.Matcher). realm keeps records whose house is on that
 -- realm; records without a house stay (unknown). faction keeps records whose house is that faction's, so ah =
 -- "faction" with faction = "Horde" is the Horde auction house.
-local function matches(r, extra)
-  if not extra then return true end
-  if extra.realm and r.house and Q.RealmOf(r.house) ~= extra.realm then return false end
-  if extra.ah and r.ah ~= extra.ah then return false end -- records without an ah are unknown: only "all" shows them
-  if extra.faction and Q.FactionOf(r.house) ~= extra.faction then return false end
-  if extra.tagMatch and not extra.tagMatch(r) then return false end
-  if extra.search and extra.search ~= "" then
-    if not (r.itemName or ""):lower():find(extra.search:lower(), 1, true) then return false end
+local function matcher(extra)
+  if not extra then return nil end
+  local realm, ah, faction, tagMatch, search = extra.realm, extra.ah, extra.faction, extra.tagMatch, extra.search
+  if search == "" then search = nil end
+  if search then search = search:lower() end -- once per query, not per record
+  if not (realm or ah or faction or tagMatch or search) then return nil end
+  return function(r)
+    if realm and r.house and Q.RealmOf(r.house) ~= realm then return false end
+    if ah and r.ah ~= ah then return false end -- records without an ah are unknown: only "all" shows them
+    if faction and Q.FactionOf(r.house) ~= faction then return false end
+    if tagMatch and not tagMatch(r) then return false end
+    if search and not (r.itemName or ""):lower():find(search, 1, true) then return false end
+    return true
   end
-  return true
 end
 
 -- Is the list ordered by time (oldest first)? Checked once per data version (A.Data.version) and
@@ -169,12 +192,13 @@ function Q.Filter(list, range, char, now, extra)
   list = list or {}
   local ig = (not char) and ignoredSet() or nil
   if ig and next(ig) == nil then ig = nil end
+  local match = matcher(extra)
   local i0, i1 = bounds(list, start, stop)
   for i = i0, i1 do
     local r = list[i]
     local t = r.t or 0
     if (not start or t >= start) and (not stop or t < stop) and (not char or r.char == char)
-      and not (ig and r.char ~= nil and ig[r.char] == true) and matches(r, extra) then
+      and not (ig and r.char ~= nil and ig[r.char] == true) and (not match or match(r)) then
       out[#out + 1] = r
     end
   end
@@ -191,12 +215,13 @@ function Q.FilterNewest(list, range, char, now, extra, n)
   if type(range) == "table" then start, stop = range.start, range.stop else start = Q.RangeStart(range, now) end
   local ig = (not char) and ignoredSet() or nil
   if ig and next(ig) == nil then ig = nil end
+  local match = matcher(extra)
   local i0, i1 = bounds(list, start, stop)
   local rev, nth, all = {}, nil, true
   for i = i1, i0, -1 do
     local r = list[i]
     local t = r.t or 0
-    if (not char or r.char == char) and not (ig and r.char ~= nil and ig[r.char] == true) and matches(r, extra)
+    if (not char or r.char == char) and not (ig and r.char ~= nil and ig[r.char] == true) and (not match or match(r))
       and (not start or t >= start) and (not stop or t < stop) then
       if #rev >= n then
         if not nth then nth = (rev[#rev].t or 0) end

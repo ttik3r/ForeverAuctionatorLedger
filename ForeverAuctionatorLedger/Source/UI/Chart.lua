@@ -134,8 +134,7 @@ function C.Create(parent, opts)
     t:ClearAllPoints()
     t:SetPoint("TOPLEFT", canvas, "TOPLEFT", x, -y)
     t:SetSize(math.max(1, w), math.max(1, h))
-    t:SetColorTexture(c[1], c[2], c[3], a or 1)
-    pcall(t.SetRotation, t, 0)
+    t:SetColorTexture(c[1], c[2], c[3], a or 1) -- grid and bars textures are never rotated (only marks are): no reset
     return t
   end
   local function diamond(x, y, size, c)
@@ -165,9 +164,42 @@ function C.Create(parent, opts)
     fs:SetText(text)
   end
 
+  -- Data equality for specs: tables by content, functions ignored (formatX / tooltip are rebuilt for every spec
+  -- and close over the same data), so a refresh that changed nothing does not redraw.
+  local function same(a, b, depth)
+    if a == b then return true end
+    if type(a) ~= "table" or type(b) ~= "table" then return type(a) == "function" and type(b) == "function" end
+    if depth > 8 then return false end
+    for k, v in pairs(a) do if not same(v, b[k], depth + 1) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+  end
+
+  local drawn -- { spec, W, H } of the last Redraw
+
   function chart:SetData(spec)
-    self.spec = spec or {}
+    spec = spec or {}
+    self.spec = spec -- tooltips read the newest spec either way
+    if drawn and drawn.W == (f:GetWidth() or 0) and drawn.H == (f:GetHeight() or 0) and same(drawn.spec, spec, 0) then
+      drawn.spec = spec
+      return
+    end
     self:Redraw()
+  end
+
+  -- A redraw once the frame's size settles: a resize fires OnSizeChanged for every step, each redraw touches
+  -- thousands of regions, and only the last size shows.
+  local pending = false
+  function chart:RequestRedraw()
+    if pending then return end
+    if not (C_Timer and C_Timer.After) then self:Redraw(); return end
+    pending = true
+    C_Timer.After(0, function()
+      pending = false
+      if not (drawn and drawn.spec == self.spec and drawn.W == (f:GetWidth() or 0) and drawn.H == (f:GetHeight() or 0)) then
+        self:Redraw()
+      end
+    end)
   end
 
   function chart:Clear() self:SetData({}) end
@@ -177,6 +209,7 @@ function C.Create(parent, opts)
     grid.Begin(); bars.Begin(); marks.Begin(); lines.Begin(); labels.Begin(); cols.Begin()
     msg:Hide()
     local W, H = f:GetWidth() or 0, f:GetHeight() or 0
+    drawn = { spec = spec, W = W, H = H }
     if W > LM + RM + 20 and H > TM + XL_H + 40 then
       local ok, err = pcall(self.Draw, self, spec, W, H)
       if not ok then UI.LogOnce("chart", "Chart error: " .. tostring(err)) end
@@ -443,7 +476,14 @@ function C.Create(parent, opts)
     end
   end
 
-  f:SetScript("OnSizeChanged", function() chart:Redraw() end)
+  -- A theme or text size change mutates the colour tokens and metrics in place: what is drawn is stale even when the
+  -- data did not change.
+  UI.Skin.OnRelayout(function()
+    drawn = nil
+    if f:IsShown() then chart:RequestRedraw() end
+  end)
+
+  f:SetScript("OnSizeChanged", function() chart:RequestRedraw() end)
   return chart
 end
 

@@ -234,13 +234,19 @@ local function marketValue(itemID, now, opts)
   return ok and v and v.value or nil
 end
 
-local function passes(rec, extra)
-  if not extra or not rec then return true end
-  if extra.realm and rec.house and Q.RealmOf(rec.house) ~= extra.realm then return false end
-  if extra.tagMatch and not extra.tagMatch(rec) then return false end
-  if extra.search and extra.search ~= "" and
-    not (rec.itemName or ""):lower():find(extra.search:lower(), 1, true) then return false end
-  return true
+-- The record test for extra (realm, tag, search), compiled once per call: the search is lowered once.
+local function passer(extra)
+  if not extra then return function() return true end end
+  local realm, tagMatch, search = extra.realm, extra.tagMatch, extra.search
+  if search == "" then search = nil end
+  if search then search = search:lower() end
+  return function(rec)
+    if not rec then return true end
+    if realm and rec.house and Q.RealmOf(rec.house) ~= realm then return false end
+    if tagMatch and not tagMatch(rec) then return false end
+    if search and not (rec.itemName or ""):lower():find(search, 1, true) then return false end
+    return true
+  end
 end
 
 -- Flips, open positions and a summary.
@@ -259,10 +265,11 @@ function F.Compute(db, range, char, now, opts)
   local start, stop
   if type(range) == "table" then start, stop = range.start, range.stop else start = Q.RangeStart(range or "all", now) end
 
+  local passes = passer(opts.extra)
   local flips, S = {}, { count = 0, qty = 0, profit = 0, invested = 0, wins = 0, losses = 0, roiSum = 0, roiN = 0, holdSum = 0 }
   local byItem, order = {}, {}
   for _, f in ipairs(R.flips) do
-    if (not start or f.t >= start) and (not stop or f.t < stop) and (not char or f.char == char) and passes(f._rec, opts.extra) then
+    if (not start or f.t >= start) and (not stop or f.t < stop) and (not char or f.char == char) and passes(f._rec) then
       flips[#flips + 1] = f
       S.count = S.count + 1; S.qty = S.qty + f.qty; S.profit = S.profit + f.net
       S.invested = S.invested + f.cost + f.deposits
@@ -305,7 +312,7 @@ function F.Compute(db, range, char, now, opts)
   S.openCount, S.openQty, S.openCost, S.unrealised = 0, 0, 0, 0
   local anyValue = false
   for _, lot in ipairs(R.lots) do
-    if lot.rem > 0 and (not char or lot.char == char) and passes(lot.rec, opts.extra) then
+    if lot.rem > 0 and (not char or lot.char == char) and passes(lot.rec) then
       local id = lot.itemID
       local value
       if id then
