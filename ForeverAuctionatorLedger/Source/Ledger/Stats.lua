@@ -407,7 +407,7 @@ function ST.ItemsCSV(rows)
       r.profitPct and string.format("%.1f", r.profitPct) or "",
       r.sellChance and string.format("%.1f", r.sellChance * 100) or "",
       r.sellThrough and string.format("%.1f", r.sellThrough * 100) or "",
-      r.lostDepositRate and string.format("%.1f", r.lostDepositRate * 100) or "", r.stop or "" }
+      r.lostDepositRate and string.format("%.1f", r.lostDepositRate * 100) or "", r.stopEn or r.stop or "" }
   end
   return Q.CSV({ "Item", "Sold", "Per day", "Avg sell", "Avg buy", "Avg cost", "Sale rate %", "Deposits lost", "Net", "Profit", "Profit %",
     "Sell chance %", "Sell-through %", "Deposit lost %", "Stop posting" }, lines)

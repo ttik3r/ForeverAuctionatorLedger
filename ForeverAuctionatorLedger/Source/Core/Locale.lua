@@ -13,6 +13,8 @@ end
 A.LOCALE = clientLocale()
 
 A.L = setmetatable({}, { __index = function(_, key) return key end })
+-- English whatever the client: pass it where a text builder takes L, for what is exported or matched.
+A.EN = setmetatable({}, { __index = function(_, key) return key end })
 
 -- codes: the client locales one translation serves ({ "esES", "esMX" }); fill(L) sets each English key's text.
 function A.AddLocale(codes, fill)

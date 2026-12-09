@@ -363,8 +363,11 @@ function DD.Evaluate(key, ctx)
   return (DD.RowOf(c, ctx))
 end
 
--- Label of a row's yield source: "measured 12" or "estimate".
-function DD.SourceText(r) return r.source == "measured" and L["measured %s"]:format(r.n) or L["estimate"] end
+-- Label of a row's yield source: "measured 12" or "estimate". T: A.L (default) or A.EN.
+function DD.SourceText(r, T)
+  local L = T or L
+  return r.source == "measured" and L["measured %s"]:format(r.n) or L["estimate"]
+end
 
 -- Best profit first, then the higher margin, then by name.
 function DD.Before(a, b)

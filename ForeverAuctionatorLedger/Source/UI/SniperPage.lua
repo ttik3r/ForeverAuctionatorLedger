@@ -1276,7 +1276,7 @@ function UI.CreateSniperPage(parent, ctx)
       self.planView:Refresh()
       for _, a in ipairs(self.planView.rows) do
         if not a.divider then
-          local why = a.why:gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
+          local why = (a.whyEn or a.why):gsub("|TInterface\\MoneyFrame\\UI%-(%a)%a*Icon[^|]*|t", function(u) return u:lower() end)
           lines[#lines + 1] = { a.step or "", P.KIND_NAME[a.kind], a.itemName, a.qty, a.gold, math.floor(a.profit + 0.5),
             a.cost > 0 and string.format("%.0f", a.profit / a.cost * 100) or "", string.format("%.0f", a.chance * 100), a.confidence,
             a.blocked and P.BLOCKED_NAME[a.blocked] or "", why }

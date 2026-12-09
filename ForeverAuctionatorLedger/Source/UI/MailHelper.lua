@@ -201,6 +201,8 @@ function UI.RefreshMailGold()
     local n = MH.GoldScan().n
     goldBtn:SetText(n > 0 and L["Gold only (%d)"]:format(n) or L["No gold"])
   end
+  -- a longer translation or a bigger text size widens it
+  goldBtn:SetWidth(math.max(GOLD_W, math.ceil(goldBtn:GetTextWidth() or 0) + 24))
 end
 MH.OnGold = function() UI.RefreshMailGold() end
 
