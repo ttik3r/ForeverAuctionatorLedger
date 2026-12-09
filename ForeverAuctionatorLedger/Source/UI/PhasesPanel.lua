@@ -7,6 +7,7 @@ local S = UI.Skin
 local U = A.Util
 
 local MAX_WATCHED = 15
+local MAX_MARKER_LINES = 7 -- marker lines shown around the chosen one; the rest are counted, so the compare list keeps its room
 
 if StaticPopupDialogs then
   local function value(self)
@@ -107,12 +108,6 @@ function UI.BuildPhases(page, ctx, section, H)
     local st = db.settings
     local ms = P.All(st, now)
     removeMarker:SetEnabled(st.phaseMarkers and next(st.phaseMarkers) ~= nil)
-    -- markers
-    local lines = {}
-    for _, m in ipairs(ms) do
-      lines[#lines + 1] = string.format("%s  %s  %s", date("%Y-%m-%d", m.t), S.Color(m.label, "text"), S.Color(m.event and "(event)" or "(" .. m.id .. ")", "dim"))
-    end
-    markerFS:SetText(table.concat(lines, "\n"))
     local idx = indexOf(ms, chosenId)
     if not idx then
       for i, m in ipairs(ms) do if m.t <= now then idx = i end end
@@ -120,6 +115,18 @@ function UI.BuildPhases(page, ctx, section, H)
       chosenId = ms[idx] and ms[idx].id
     end
     local marker = ms[idx]
+    -- markers: a window of MAX_MARKER_LINES around the chosen one
+    local first = math.max(1, math.min(idx - math.floor(MAX_MARKER_LINES / 2), #ms - MAX_MARKER_LINES + 1))
+    local last = math.min(#ms, first + MAX_MARKER_LINES - 1)
+    local lines = {}
+    for i = first, last do
+      local m = ms[i]
+      lines[#lines + 1] = string.format("%s  %s  %s", date("%Y-%m-%d", m.t), S.Color(m.label, "text"), S.Color(m.event and "(event)" or "(" .. m.id .. ")", "dim"))
+    end
+    if first > 1 or last < #ms then
+      lines[#lines + 1] = S.Color(string.format("%d earlier, %d later: Compare around steps through them", first - 1, #ms - last), "dim")
+    end
+    markerFS:SetText(table.concat(lines, "\n"))
     cycle:SetLabel(marker and ("Compare around: " .. P.Short(marker)) or "No markers")
     cycle:SetEnabled(marker ~= nil)
     cmpNote:SetText(not marker and "Add one with Add marker..."
