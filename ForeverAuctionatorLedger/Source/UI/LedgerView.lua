@@ -71,6 +71,8 @@ local USES_FILTERS = { ledger = true, plan = true, crafts = true, market = true,
 -- switch out of the nav and places it (re-parenting is up to the caller). opts.placeGear(gear): the caller docks the
 -- cog in its title bar; the view parents it to its parent. Without it the cog stays at the right of the nav.
 -- opts.onPage(key): called after every page switch.
+UI.DATA_REFRESH = 0.5
+
 function UI.CreateLedgerView(parent, opts)
   opts = opts or {}
   S.Activate()
@@ -511,9 +513,14 @@ function UI.CreateLedgerView(parent, opts)
     if csv then UI.ShowExport(csv) end
   end
 
+  -- Data changes (a loot, a sale, a posting, a mail) can come every frame; the page rebuilds for them at most every
+  -- UI.DATA_REFRESH seconds, the last change always shows. Showing the window, a page, the range, a filter or the skin
+  -- refresh at once. (tests/ui_smoke.lua sets it to 0, so a test sees a change at the next frame.)
+  local refreshedAt, pending = -math.huge, false
   function view:Refresh()
     if not f:IsVisible() then self.dirty = true; return end -- a closed window does no work; OnShow refreshes it
     self.dirty = false
+    refreshedAt = GetTime()
     if not A.DB.ready then return end
     local db = A.DB.Get()
     local range = UI.Range()
@@ -540,7 +547,14 @@ function UI.CreateLedgerView(parent, opts)
     view:Refresh() -- pages recolour their rows and text; a hidden view does it when shown
   end)
   f:SetScript("OnShow", function() view:Refresh() end)
-  A.Data.Subscribe(function() view:Refresh() end)
+  A.Data.Subscribe(function()
+    if not f:IsVisible() then view.dirty = true; return end
+    if pending then return end
+    local wait = refreshedAt + UI.DATA_REFRESH - GetTime()
+    if wait <= 0 or not (C_Timer and C_Timer.After) then view:Refresh(); return end
+    pending = true
+    C_Timer.After(wait, function() pending = false; view:Refresh() end)
+  end)
   -- Mode switch: the nav, the box and the page follow. The page stays when both modes have it (Ledger, Activity,
   -- Bags, Stats, Market, Settings); a Goblinomics-only page (Plan and the other tools) goes to the Ledger page.
   -- Notifications that do not change the mode do nothing.
