@@ -131,7 +131,7 @@ function DD.ItemInfo(itemID)
   infoCache[itemID] = info
   return info
 end
-function DD.ResetCache() infoCache, requested, tool = {}, {}, {} end -- test hook
+function DD.ResetCache() tool.walk = nil; infoCache, requested, tool = {}, {}, {} end -- test hook (a running walk stops)
 
 -- An item arrived from the server (success false: no such item). True when it was one DD.ItemInfo asked for.
 function DD.ItemLoaded(itemID, success)
@@ -191,11 +191,12 @@ end
 
 -- Price of an item key at one AH ("faction" | "blackwater"): price (copper), age in days (nil unknown).
 -- Auctionator's current price belongs to the AH open now (the home faction one when closed); the other
--- AH is read from our candles of it (db.candles home, db.candlesBW Blackwater).
-function DD.PriceAt(key, ah, db, now)
+-- AH is read from our candles of it (db.candles home, db.candlesBW Blackwater). d: the key parsed (Market.ParseKey,
+-- or a candidate: kind and itemID), neutral: History.Neutral(); a walk passes both, read once.
+function DD.PriceAt(key, ah, db, now, d, neutral)
   local H, M = A.History, A.Market
-  local d = M.ParseKey(key)
-  local neutral = H.Neutral()
+  d = d or M.ParseKey(key)
+  if neutral == nil then neutral = H.Neutral() end
   if (ah == "blackwater") == neutral then
     local p = d.kind == "item" and H.Current(d.itemID) or nil
     p = p or H.PriceByKey(key)
@@ -278,155 +279,255 @@ local function valueFor(ctx, y, ah)
   return v
 end
 
--- One row for an item key, or nil (not gear, not disenchantable, no yield, no AH price, no DE value, or a profit
--- under ctx.minProfit when that is over 0); nil, "loading" while the client has not loaded the item.
--- ctx: { db, now, ah, infoOf, priceOf, maxAge, minProfit }.
--- row.name is the item's real name (nil when unreadable); row.itemName falls back to "Item <id>" for display.
-function DD.Evaluate(key, ctx)
+-- The price-independent part of a key (a walk keeps it per key across Auctionator updates): a candidate { key, kind,
+-- itemID, info, itemName, ilvl, y (the yield), id (one row per id: a plain key and its "g:" key at the same level are
+-- one item) }, or nil (not gear, not disenchantable, no level or no yield); nil, "loading", itemID while the client has
+-- not loaded the item. ctx: { db, infoOf, yields, measuredOf } (see yieldFor).
+function DD.Candidate(key, ctx)
   local d = A.Market.ParseKey(key)
-  if not (d.itemID and (d.kind == "item" or d.kind == "gear")) then return nil end
-  local info, loading = ctx.infoOf(d.itemID)
-  if loading then return nil, "loading" end
+  local itemID = d.itemID
+  if not (itemID and (d.kind == "item" or d.kind == "gear")) then return nil end
+  local info, loading = ctx.infoOf(itemID)
+  if loading then return nil, "loading", itemID end
   if not DD.Disenchantable(info) then return nil end
   local ilvl = (d.variantKind == "g" and tonumber(d.variant)) or info.ilvl
   if type(ilvl) ~= "number" then return nil end
   local y = yieldFor(ctx, info.quality, ilvl, info.classID)
   if not y then return nil end
-  local price, priceAge = ctx.priceOf(key, ctx.ah)
+  return { key = key, kind = d.kind, itemID = itemID, info = info, itemName = info.name or ("Item " .. itemID), ilvl = ilvl,
+    y = y, id = itemID .. ":" .. ilvl .. ":" .. (d.variantKind == "gr" and d.variant or "") }
+end
+
+-- The row of a candidate at its prices, or nil (no AH price, no DE value, or a profit under ctx.minProfit when that is
+-- over 0). worst: the row it must rank before (DD.Before) to be kept; when it does not, the result is ctx's scratch
+-- table (profit, margin, itemName, source: enough to count it), true, and no row is built.
+-- ctx: { ah, priceOf(key, ah, c), maxAge, minProfit, values }.
+function DD.RowOf(c, ctx, worst)
+  local price, priceAge = ctx.priceOf(c.key, ctx.ah, c)
   if not (price and price > 0) then return nil end
+  local y = c.y
   local v = valueFor(ctx, y, ctx.ah)
   local de, mats, unpriced, matAge = v.de, v.mats, v.unpriced, v.age
   if not de then return nil end
   if (ctx.minProfit or 0) > 0 and de - price < ctx.minProfit then return nil end
+  local profit = de - price
+  if worst then
+    local s = ctx.scratch or {}
+    ctx.scratch = s
+    s.profit, s.margin, s.itemName, s.source = profit, profit / price, c.itemName, y.source
+    if not DD.Before(s, worst) then return s, true end
+  end
   local fv = valueFor(ctx, y, "faction").de
   local bv = valueFor(ctx, y, "blackwater").de
-  local profit = de - price
-  local maxAge = ctx.maxAge or 0
+  local info, maxAge = c.info, ctx.maxAge or 0
   local staleItem = maxAge > 0 and priceAge ~= nil and priceAge > maxAge
   local staleMat = maxAge > 0 and matAge ~= nil and matAge > maxAge
-  return { key = key, itemID = d.itemID, name = info.name, itemName = info.name or ("Item " .. d.itemID), link = info.link,
-    quality = info.quality, ilvl = ilvl, classID = info.classID, ah = ctx.ah,
+  return { key = c.key, itemID = c.itemID, name = info.name, itemName = c.itemName, link = info.link,
+    quality = info.quality, ilvl = c.ilvl, classID = info.classID, ah = ctx.ah,
     price = price, age = priceAge, de = de, deFaction = fv, deBW = bv, profit = profit, margin = profit / price,
     source = y.source, n = y.n, mats = mats, unpriced = unpriced, matAge = matAge,
     stale = staleItem or staleMat, staleItem = staleItem, staleMat = staleMat }
+end
+
+-- One row for an item key, or nil (DD.Candidate, then DD.RowOf); nil, "loading" while the client has not loaded the item.
+-- ctx: { db, now, ah, infoOf, priceOf, maxAge, minProfit }.
+-- row.name is the item's real name (nil when unreadable); row.itemName falls back to "Item <id>" for display.
+function DD.Evaluate(key, ctx)
+  local c, why = DD.Candidate(key, ctx)
+  if not c then return nil, why end
+  return (DD.RowOf(c, ctx))
 end
 
 -- Label of a row's yield source: "measured 12" or "estimate".
 function DD.SourceText(r) return r.source == "measured" and ("measured " .. r.n) or "estimate" end
 
 -- Best profit first, then the higher margin, then by name.
+function DD.Before(a, b)
+  if a.profit ~= b.profit then return a.profit > b.profit end
+  if a.margin ~= b.margin then return a.margin > b.margin end
+  return a.itemName < b.itemName
+end
 function DD.Rank(rows)
-  table.sort(rows, function(a, b)
-    if a.profit ~= b.profit then return a.profit > b.profit end
-    if a.margin ~= b.margin then return a.margin > b.margin end
-    return a.itemName < b.itemName
-  end)
+  table.sort(rows, DD.Before)
   return rows
 end
 
 -- ## Rows of a tool (DE here, Ledger/VendorDeals.lua too) ------------------------------------
--- o: { eval(key) -> row | nil, "loading"; rowID(key, row) (one row per id: a plain key and its "g:" key at the same
--- level are one item); count(st, row) (a row's counts); newSt() (zero counts; seen and loading are filled here);
--- rank(rows); limit }.
+-- o: { cand(key) -> candidate | nil, "loading", itemID (price-independent, kept per key); row(cand, worst) -> row | nil
+-- (or a scratch, true: it ranks after worst, see DD.RowOf); before(a, b) (the ranking); count(st, row) (a row's counts);
+-- newSt() (zero counts; seen and loading are filled here); limit }.
 
--- keys -> rows through byKey (results per key; loading keys are not stored) into acc = { rows, done, loadingIDs,
--- loadingKeys, st }. prior: an acc whose rows and loading items count already.
-local function newAcc(o) return { rows = {}, done = {}, loadingIDs = {}, loadingKeys = {}, st = o.newSt() } end
-local function collect(acc, keys, o, byKey, prior)
-  local st = acc.st
-  for _, key in ipairs(keys) do
-    local r, why
-    local c = byKey[key]
-    if c ~= nil then
-      r = c or nil
-    else
-      r, why = o.eval(key)
-      if why ~= "loading" then byKey[key] = r or false end
-    end
-    local id = r and o.rowID(key, r)
-    if r and not acc.done[id] and not (prior and prior.done[id]) then
-      acc.done[id] = true
-      acc.rows[#acc.rows + 1] = r
-      o.count(st, r)
-    elseif why == "loading" then
-      acc.loadingKeys[#acc.loadingKeys + 1] = key
-      local itemID = A.Market.ParseKey(key).itemID
-      if not (acc.loadingIDs[itemID] or (prior and prior.loadingIDs[itemID])) then
-        acc.loadingIDs[itemID] = true
-        st.loading = st.loading + 1
-      end
+-- acc = { top (the best o.limit rows, ranked), done (row ids seen), loadingIDs, loadingKeys, st }. Every row counts in
+-- st; only the ones that rank in the top are built and kept.
+local function newAcc(o) return { top = {}, done = {}, loadingIDs = {}, loadingKeys = {}, st = o.newSt() } end
+
+-- r into the ranked top (at most limit rows), after the rows it ties with.
+local function insert(top, r, before, limit)
+  local lo, hi = 1, #top + 1
+  while lo < hi do
+    local mid = math.floor((lo + hi) / 2)
+    if before(r, top[mid]) then hi = mid else lo = mid + 1 end
+  end
+  if lo > limit then return end
+  table.insert(top, lo, r)
+  if #top > limit then top[#top] = nil end
+end
+
+-- One key into acc. cands: candidates per key (false: none; loading keys are not stored). prior: an acc whose rows and
+-- loading items count already.
+local function add(acc, key, o, cands, prior)
+  local c, why, itemID = cands[key], nil, nil
+  if c == nil then
+    c, why, itemID = o.cand(key)
+    if why ~= "loading" then cands[key] = c or false end
+  end
+  if c then
+    local id = c.id
+    if acc.done[id] or (prior and prior.done[id]) then return end
+    local top, limit = acc.top, o.limit
+    local r, lite = o.row(c, #top >= limit and top[limit] or nil)
+    if not r then return end
+    acc.done[id] = true
+    o.count(acc.st, r)
+    if not lite then insert(top, r, o.before, limit) end
+  elseif why == "loading" then
+    acc.loadingKeys[#acc.loadingKeys + 1] = key
+    if not (acc.loadingIDs[itemID] or (prior and prior.loadingIDs[itemID])) then
+      acc.loadingIDs[itemID] = true
+      acc.st.loading = acc.st.loading + 1
     end
   end
 end
 
 -- Rows of keys (an array), ranked, at most o.limit, and the counts: no memo.
 function DD.Rows(keys, o)
-  local acc = newAcc(o)
+  local acc, cands = newAcc(o), {}
   acc.st.seen = #keys
-  collect(acc, keys, o, {})
-  o.rank(acc.rows)
-  for i = #acc.rows, o.limit + 1, -1 do acc.rows[i] = nil end
-  return acc.rows, acc.st
+  for _, key in ipairs(keys) do add(acc, key, o, cands) end
+  return acc.top, acc.st
 end
 
--- The page's rows, memoised in two parts (state: the tool's own table). The walk over Auctionator's keys keeps its
--- ranked rows while o.base (every input of a key's result: the db, Auctionator's data and our candles by
--- History.Stamp, the settings, the AH, the hour, ...) stays, and, when History.Stamp does not follow Auctionator's
--- updates, for DD.TTL seconds; items arriving from the server (o.info moves) evaluate only the keys that were
--- loading. Our records' items and the Sniper's hits outside Auctionator's keys (o.extraKeys()) are added per
--- o.extras (the records and hits versions). So a record never walks Auctionator's keys again. o.now: the time.
--- The rows are shared: read-only but for order.
-function DD.SharedRows(state, o)
-  local _, follows = A.History.Stamp()
-  local function fresh(m, sig) return m ~= nil and m.sig == sig and (follows or o.now - m.t < DD.TTL) end
-  local sig = table.concat({ o.base, o.extras, o.info, o.limit }, "|")
-  if fresh(state.memo, sig) then return state.memo.rows, state.memo.st end
-  local w = state.walk
-  if not fresh(w, o.base) then
-    local keys, seen = {}, {}
-    local function add(k) if type(k) == "string" and not seen[k] then seen[k] = true; keys[#keys + 1] = k end end
-    local iter = A.History.Keys()
-    if type(iter) == "function" then for k in iter do add(k) end
-    elseif type(iter) == "table" then for _, k in ipairs(iter) do add(k) end end
-    w = newAcc(o)
-    w.sig, w.t, w.info, w.seen, w.byKey = o.base, o.now, o.info, seen, {}
-    w.st.seen = #keys
-    collect(w, keys, o, w.byKey)
-    o.rank(w.rows)
-    state.walk = w
-  elseif w.info ~= o.info then
-    local again = w.loadingKeys
-    w.loadingKeys, w.loadingIDs, w.info, w.st.loading = {}, {}, o.info, 0
-    collect(w, again, o, w.byKey)
-    o.rank(w.rows)
+-- The page's rows, memoised in two parts (state: the tool's own table), as Ledger/SniperPicks.lua's walk. The walk over
+-- Auctionator's keys runs in the background, DD.FRAME_MS of profiler time per frame; until it is done the page gets the
+-- last walk's rows (st.pending and no rows when there is none yet), and DD.Subscribe's handlers hear when it is done.
+-- A walk starts at once when o.hard (the db, the settings, the AH, the limit, ...) changes; when o.soft (Auctionator's
+-- data and our candles by History.Stamp, the hour) changes, only o.ttl seconds after the last walk started (the
+-- handlers are told then, so a shown page asks again); without a soft change, while History.Stamp cannot follow
+-- Auctionator's updates, every o.ttl seconds. The candidate of each key (o.cand) is kept while o.facts (what it reads:
+-- the db, the measured casts) stays, so a walk again prices only the keys that are candidates and looks up only the
+-- ones that were loading. Items arriving from the server (o.info moves) evaluate only the keys that were loading. Our
+-- records' items and the Sniper's hits outside Auctionator's keys (o.extraKeys()) are added per o.extras (the records
+-- and hits versions), so a record never walks Auctionator's keys again. o: as above plus name (told to the handlers),
+-- module, now. The rows are shared: read-only but for order.
+DD.FRAME_MS = 8 -- profiler ms per frame a walk may take (a frame at 60 fps is about 16 ms)
+local listeners = {}
+
+-- fn(name) after every finished walk ("de" or "vendor"), and o.ttl after an Auctionator update a walk waits for.
+function DD.Subscribe(fn) listeners[#listeners + 1] = fn end
+
+local function notify(name)
+  for _, fn in ipairs(listeners) do
+    local ok, err = pcall(fn, name)
+    if not ok and A.UI and A.UI.LogOnce then A.UI.LogOnce("deals-sub", "a deals handler failed: " .. tostring(err)) end
   end
+end
+
+-- One frame of walk w: keys until DD.FRAME_MS of profiler time (debugprofilestop) has gone since from (default: now),
+-- the rest next frame. No profiler clock or timers (tests): to the end at once. The last key publishes w as state.last
+-- and tells the handlers next frame, never inside the Compute that started the walk.
+local function advance(state, w, from)
+  if state.walk ~= w then return end -- replaced or reset
+  local o = w.o
+  if not (A.Modules.On(o.module) and A.DB.ready) then state.walk = nil; return end
+  local clock = C_Timer and debugprofilestop
+  local stop = clock and (from or clock()) + DD.FRAME_MS
+  local keys, acc, cands, i, n = w.keys, w.acc, state.cands, w.i, #w.keys
+  while i < n do
+    i = i + 1
+    add(acc, keys[i], o, cands)
+    if stop and clock() >= stop then break end
+  end
+  w.i = i
+  if i < n then C_Timer.After(0, function() advance(state, w) end); return end
+  state.walk, w.keys, w.o = nil, nil, nil
+  state.last = w
+  local name = o.name
+  if C_Timer then C_Timer.After(0, function() notify(name) end) else notify(name) end
+end
+
+-- The key list is copied up front (Auctionator may add keys while the walk runs, and next() over a table that grows is
+-- undefined); the copy counts against the first frame. seen stays with the walk: extra keys leave its keys out.
+local function start(state, o)
+  local from = debugprofilestop and debugprofilestop()
+  local keys, seen = {}, {}
+  local function put(k) if type(k) == "string" and not seen[k] then seen[k] = true; keys[#keys + 1] = k end end
+  local iter = A.History.Keys()
+  if type(iter) == "function" then for k in iter do put(k) end
+  elseif type(iter) == "table" then for _, k in ipairs(iter) do put(k) end end
+  local w = { hard = o.hard, soft = o.soft, t = o.now, info = o.info, o = o, keys = keys, seen = seen, i = 0, acc = newAcc(o) }
+  w.acc.st.seen = #keys
+  state.walk = w
+  advance(state, w, from)
+end
+
+-- The ranked rows of a and b, at most limit (a first on ties).
+local function merge(a, b, before, limit)
+  local out, i, j = {}, 1, 1
+  while #out < limit and (a[i] or b[j]) do
+    if b[j] and (not a[i] or before(b[j], a[i])) then out[#out + 1] = b[j]; j = j + 1
+    else out[#out + 1] = a[i]; i = i + 1 end
+  end
+  return out
+end
+
+function DD.SharedRows(state, o)
+  if state.facts ~= o.facts then state.facts, state.cands = o.facts, {} end
+  local _, follows = A.History.Stamp()
+  local w = state.last
+  if not (w and w.hard == o.hard and (o.now - w.t < o.ttl or w.soft == o.soft and follows)) then
+    if not (state.walk and state.walk.hard == o.hard) then start(state, o) end
+    w = state.last -- the last walk until the new one is done
+    if not w then
+      local st = o.newSt()
+      st.pending = true
+      return {}, st
+    end
+  elseif w.soft ~= o.soft and not w.due and C_Timer then
+    -- Auctionator's data moved inside o.ttl: tell the handlers when a walk may start, so a shown page asks again
+    w.due = true
+    local name = o.name
+    C_Timer.After(math.max(0, o.ttl - (o.now - w.t)), function() if state.last == w and not state.walk then notify(name) end end)
+  end
+  if w.info ~= o.info and w.hard == o.hard then
+    local acc = w.acc
+    local again = acc.loadingKeys
+    acc.loadingKeys, acc.loadingIDs, acc.st.loading, w.info = {}, {}, 0, o.info
+    for _, key in ipairs(again) do add(acc, key, o, state.cands) end
+  end
+  local sig = table.concat({ o.extras, w.info }, "|")
+  local m = state.memo
+  if m and m.walk == w and m.sig == sig then return m.rows, m.st end
   local extra, seen = {}, {}
   for _, k in ipairs(o.extraKeys()) do
     if type(k) == "string" and not w.seen[k] and not seen[k] then seen[k] = true; extra[#extra + 1] = k end
   end
   local x = newAcc(o)
-  collect(x, extra, o, w.byKey, w)
+  for _, key in ipairs(extra) do add(x, key, o, state.cands, w.acc) end
   local st = o.newSt()
-  for k, v in pairs(w.st) do st[k] = v + (x.st[k] or 0) end
-  st.seen = w.st.seen + #extra
-  local rows = {}
-  for i = 1, math.min(o.limit, #w.rows) do rows[i] = w.rows[i] end
-  if #x.rows > 0 then
-    for _, r in ipairs(x.rows) do rows[#rows + 1] = r end
-    o.rank(rows)
-    for i = #rows, o.limit + 1, -1 do rows[i] = nil end
-  end
-  state.memo = { sig = sig, t = o.now, rows = rows, st = st }
+  for k, v in pairs(w.acc.st) do st[k] = v + (x.st[k] or 0) end
+  st.seen = w.acc.st.seen + #extra
+  local rows = merge(w.acc.top, x.top, o.before, o.limit)
+  state.memo = { walk = w, sig = sig, rows = rows, st = st }
   return rows, st
 end
 
 -- Every candidate row at one AH, ranked, at most DD.LIMIT. opts: { db, now, ah (default the open AH, else
 -- faction), keys, infoOf, priceOf(key, ah) -> price, age, maxAge, limit }. Returns rows, { seen (keys
--- looked at), profitable, measured, loading (items still loading from the server) }.
+-- looked at), profitable, measured, loading (items still loading from the server), pending (the first walk runs) }.
 -- The page's call (no db, now, keys, infoOf or priceOf given) is memoised (DD.SharedRows): the walk over Auctionator's
--- keys follows Auctionator's data (History.Stamp; without it at most DD.TTL seconds), the AH, the max age, the minimum
--- deal profit, the measured disenchants (db.destroys) and the hour; the rest also the records, the Sniper's hits
--- (Sniper.HitsVersion), the items loaded (DD.InfoVersion) and the limit.
+-- keys starts at once for a new AH, max age, minimum deal profit, measured disenchants (db.destroys) or limit, and
+-- DD.TTL seconds after the last one for Auctionator's data (History.Stamp) or the hour; the rest also follows the
+-- records, the Sniper's hits (Sniper.HitsVersion) and the items loaded (DD.InfoVersion).
 DD.TTL = 60
 
 local function countDE(st, r)
@@ -434,7 +535,6 @@ local function countDE(st, r)
   if r.source == "measured" then st.measured = st.measured + 1 end
 end
 local function newDESt() return { seen = 0, profitable = 0, measured = 0, loading = 0 } end
-local function deRowID(key, r) return r.itemID .. ":" .. r.ilvl .. ":" .. (key:match("^gr:%d+:(.+)$") or "") end
 
 function DD.Compute(opts)
   opts = opts or {}
@@ -442,17 +542,19 @@ function DD.Compute(opts)
   local shared = not (opts.db or opts.now or opts.keys or opts.infoOf or opts.priceOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local measuredAll
+  local neutral = A.History.Neutral()
   local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction", infoOf = opts.infoOf or DD.ItemInfo,
-    priceOf = opts.priceOf or function(key, ah) return DD.PriceAt(key, ah, db, now) end,
+    priceOf = opts.priceOf or function(key, ah, d) return DD.PriceAt(key, ah, db, now, d, neutral) end,
     maxAge = opts.maxAge or DD.MaxAge(), minProfit = A.Market.MinDealProfit(db.settings), yields = {}, values = {},
     measuredOf = function(_, key) measuredAll = measuredAll or A.Destroy.MeasuredAll(db); return measuredAll[key] end }
-  local o = { eval = function(key) return DD.Evaluate(key, ctx) end, rowID = deRowID, count = countDE, newSt = newDESt,
-    rank = DD.Rank, limit = opts.limit or DD.LIMIT }
+  local o = { cand = function(key) return DD.Candidate(key, ctx) end, row = function(c, worst) return DD.RowOf(c, ctx, worst) end,
+    before = DD.Before, count = countDE, newSt = newDESt, limit = opts.limit or DD.LIMIT }
   if not shared then return DD.Rows(DD.CandidateKeys(db, now, opts.keys), o) end
   local stamp = A.History.Stamp()
-  local hour = math.floor(now / 3600)
-  o.now, o.info = now, infoVersion
-  o.base = table.concat({ tostring(db), stamp, ctx.ah, ctx.maxAge, ctx.minProfit, hour, tostring(db.destroys), #(db.destroys or {}) }, ":")
+  o.name, o.module, o.ttl, o.now, o.info = "de", "disenchant", DD.TTL, now, infoVersion
+  o.facts = table.concat({ tostring(db), tostring(db.destroys), #(db.destroys or {}) }, ":")
+  o.hard = table.concat({ o.facts, ctx.ah, ctx.maxAge, ctx.minProfit, o.limit }, ":")
+  o.soft = table.concat({ stamp, math.floor(now / 3600) }, ":")
   o.extras = table.concat({ A.Data.version, db.nextId or 0, A.Sniper.HitsVersion() }, ":")
   o.extraKeys = function() return DD.ExtraKeys(db, now) end
   return DD.SharedRows(tool, o)

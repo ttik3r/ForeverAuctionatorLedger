@@ -431,5 +431,100 @@ return function(A, eq, fresh, NOW)
     H.Keys, H.AuctionAge, Mk.ValueOf, Mk.CurrentPrice, Auctionator, C_Timer, debugprofilestop = (table.unpack or unpack)(saved, 1, 7)
     P.ResetCache()
   end
+
+  -- ## Disenchant deals: the walk over Auctionator's keys takes DD.FRAME_MS of profiler time per frame and builds only the
+  -- rows that make the best DD.LIMIT; an Auctionator update re-walks only DD.TTL after the last walk, and then prices only
+  -- the gear it already knows (scaled: 1,500 gear keys, 500 other keys)
+  do
+    fresh()
+    local DD, H = A.DEDeals, A.History
+    local saved = { H.Keys, H.Current, H.PriceByKey, H.AuctionAge, Auctionator, C_Timer, debugprofilestop, C_Item, GetItemInfo,
+      GetItemInfoInstant, time }
+    local ms, queue, perFrame, hooks, t, walks = 0, {}, 0, {}, NOW, 0
+    Auctionator = { API = { v1 = { RegisterForDBUpdate = function(_, fn) hooks[#hooks + 1] = fn end } } }
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    debugprofilestop = function() return ms end
+    time = function() return t end
+    -- every 4th key is not gear; gear key i costs 10 + i, so the keys come best profit first (DE value 608 each)
+    local keys, gear, gearKeys, profitable, over100 = {}, {}, {}, 0, 0
+    for i = 1, 2000 do
+      keys[i] = tostring(100000 + i)
+      if i % 4 ~= 0 then
+        gear[100000 + i] = 10 + i
+        gearKeys[#gearKeys + 1] = keys[i]
+        if 608 - (10 + i) > 0 then profitable = profitable + 1 end
+        if 608 - (10 + i) >= 100 then over100 = over100 + 1 end
+      end
+    end
+    local mats = { [10940] = 100, [10998] = 1000, [10978] = 400 }
+    C_Item = nil
+    GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, gear[id] and 4 or 7 end
+    GetItemInfo = function(id) return "Gear " .. id, nil, 2, 23, nil, nil, nil, nil, "INVTYPE_CHEST", nil, nil, 4, 1 end
+    H.Current = function(id) -- an item price costs 1 ms of profiler time
+      local p = gear[id]
+      if p then ms = ms + 1; perFrame = perFrame + 1; return p end
+      return mats[id]
+    end
+    H.PriceByKey = function() return nil end
+    H.AuctionAge = function() return 0 end
+    H.Keys = function() walks = walks + 1; local i = 0; return function() i = i + 1; return keys[i] end end
+    local looked, priced, built = 0, 0, 0
+    local realCand, realRow, realHits = DD.Candidate, DD.RowOf, A.Sniper.Hits
+    A.Sniper.Hits = function() return {} end -- no extra keys: every count below is the walk's
+    DD.Candidate = function(...) looked = looked + 1; return realCand(...) end
+    DD.RowOf = function(...)
+      priced = priced + 1
+      local r, lite = realRow(...)
+      if r and not lite then built = built + 1 end
+      return r, lite
+    end
+    local function frame() local q = queue; queue, perFrame = {}, 0; for _, fn in ipairs(q) do fn() end; return #q > 0 end
+    local function drain()
+      local frames, most = 0, 0
+      while frame() do frames = frames + 1; most = math.max(most, perFrame) end
+      return frames, most
+    end
+    local told = {}
+    DD.Subscribe(function(name) told[#told + 1] = name end)
+    DD.ResetCache()
+    local rows, st = DD.Compute({})
+    eq(#rows == 0 and st.pending == true, true, "deal walk: the first one shows nothing yet, pending")
+    eq(perFrame, DD.FRAME_MS, "deal walk: the starting frame stops at DD.FRAME_MS")
+    local frames, most = drain()
+    eq(frames > 100 and most <= DD.FRAME_MS, true, "deal walk: spread over frames, DD.FRAME_MS each (" .. frames .. " frames, " .. most .. " keys)")
+    eq(table.concat(told, ","), "de", "deal walk: subscribers hear of the finished walk")
+    rows, st = DD.Compute({})
+    eq(#rows == DD.LIMIT and not st.pending, true, "deal walk: the finished walk's best DD.LIMIT rows")
+    eq(rows[1].key .. " " .. rows[#rows].key, gearKeys[1] .. " " .. gearKeys[DD.LIMIT], "deal walk: best profit first")
+    eq(st.profitable, profitable, "deal walk: every profitable row counts, kept or not")
+    eq(looked == 2000 and priced == #gearKeys, true, "deal walk: each key looked up once, each gear key priced once")
+    eq(built, DD.LIMIT, "deal walk: only the rows that make the best DD.LIMIT are built (" .. built .. ")")
+    local first = rows
+    looked, priced, built = 0, 0, 0
+    t = NOW + 1
+    for _, fn in ipairs(hooks) do fn() end -- Auctionator's database updated: History.Stamp moves, and follows it
+    rows = DD.Compute({})
+    eq(#hooks >= 1 and walks == 1 and looked + priced == 0, true, "deal walk: an Auctionator update inside DD.TTL walks nothing")
+    eq(rows, first, "deal walk: inside DD.TTL the rows are reused")
+    t = NOW + DD.TTL
+    rows, st = DD.Compute({})
+    eq(walks == 2 and rows == first and not st.pending, true, "deal walk: DD.TTL later it walks again, showing the last rows meanwhile")
+    drain()
+    eq(looked, 0, "deal walk: the walk again looks up no key it knows")
+    eq(priced == #gearKeys and built == DD.LIMIT, true, "deal walk: it re-prices only the gear keys (" .. priced .. " priced, " .. built .. " built)")
+    eq(table.concat(told, ","), "de,de", "deal walk: subscribers hear of the second walk")
+    A.DB.Get().settings.dealMinProfit = 100
+    t = NOW + DD.TTL + 1
+    rows = DD.Compute({})
+    eq(walks == 3 and #rows == DD.LIMIT, true, "deal walk: a setting walks again at once, showing the last rows meanwhile")
+    drain()
+    rows, st = DD.Compute({})
+    eq(st.profitable == over100 and rows[#rows].profit >= 100, true, "deal walk: the setting's walk is shown once done")
+    A.DB.Get().settings.dealMinProfit = nil
+    DD.Candidate, DD.RowOf, A.Sniper.Hits = realCand, realRow, realHits
+    H.Keys, H.Current, H.PriceByKey, H.AuctionAge, Auctionator, C_Timer, debugprofilestop, C_Item, GetItemInfo,
+      GetItemInfoInstant, time = (table.unpack or unpack)(saved, 1, 11)
+    DD.ResetCache()
+  end
   fresh()
 end

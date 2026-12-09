@@ -114,22 +114,30 @@ return function(A, eq, fresh, NOW)
   eq(asked, 1, "a second refresh within the window does not ask again")
   loaded = true
   A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 500, true)
-  local evaluated, realEval = 0, VD.Evaluate
-  VD.Evaluate = function(...) evaluated = evaluated + 1; return realEval(...) end
+  local evaluated, realCand, realRow = 0, VD.Candidate, VD.RowOf
+  VD.Candidate = function(...) evaluated = evaluated + 1; return realCand(...) end
   local rows3, st3 = VD.Compute({})
-  VD.Evaluate = realEval
   eq(evaluated, 1, "an arriving item re-evaluates only the key that was loading, not every key")
   eq(#rows3 == 1 and rows3[1].name == "Late Gear", true, "the item arrived: its row shows"); eq(st3.loading, 0, "nothing loading")
   eq(rows3[1].kind, "under", "the arrived item is under its vendor price")
   A.Data.Changed()
   VD.Compute({}); eq(walks, 1, "a record does not walk Auctionator's keys again")
+  local priced = 0
+  VD.RowOf = function(...) priced = priced + 1; return realRow(...) end
+  evaluated = 0
   A.History.Bump() -- Auctionator's database updated (RegisterForDBUpdate) or a price-recorder pass ended
-  VD.Compute({}); eq(walks, 2, "an Auctionator update walks them again")
-  -- the memo key carries the minimum deal profit: changing the setting alone recomputes
+  VD.Compute({}); eq(walks == 1 and evaluated + priced == 0, true, "an Auctionator update inside VD.TTL evaluates no key")
+  local savedTime = time
+  time = function() return NOW + VD.TTL end
+  VD.Compute({}); eq(walks, 2, "VD.TTL after the last walk an Auctionator update walks them again")
+  eq(evaluated == 0 and priced == 1, true, "the walk again re-prices the item a vendor buys and skips the one it does not")
+  -- the walk key carries the minimum deal profit: changing the setting alone walks again at once
   db.settings.dealMinProfit = rows3[1].profit + 1
   eq(#VD.Compute({}), 0, "page Compute: a min deal profit 1c over the row's profit hides it without a data change")
+  eq(walks, 3, "a setting walks Auctionator's keys again inside VD.TTL")
   db.settings.dealMinProfit = nil
   eq(#VD.Compute({}), 1, "page Compute: min deal profit off, the row is back")
+  VD.Candidate, VD.RowOf, time = realCand, realRow, savedTime
   A.History.Keys, C_Item, GetItemInfo = savedKeys, savedC, savedGII
   A.History.Current, A.History.PriceByKey, A.History.AuctionAge = savedCur, savedKey, savedAge
   VD.ResetCache()
