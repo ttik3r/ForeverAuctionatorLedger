@@ -30,9 +30,11 @@ end
 
 ## What every call does
 
-- Never raises. Returns `nil` before the Ledger's database is ready (its `ADDON_LOADED`), for an item with
-  no records, and for an unusable argument. Check every return before you use it.
-- Money is copper (integers; profit can be negative). Times are Unix seconds, as `time()` gives.
+- Never raises on ordinary values; a secret value passed as `item` can (see the example). Returns `nil`
+  before the Ledger's database is ready (its `ADDON_LOADED`), for an item with no records, and for an
+  unusable argument. Check every return before you use it.
+- Money is copper. `profitPerUnit` (and `GetProfitPerUnit`'s first return) and `profitPct` can be
+  fractional and negative: round before display. Times are Unix seconds, as `time()` gives.
 - `item` is an itemID (number), an item link or an item name. A name matches records by name;
   `GetMarketValue` needs an itemID or a link and returns `nil` for a bare name.
 - `period` is `"1d"`, `"7d"`, `"30d"`, `"90d"` or `"all"`. Anything else, a number of days included,
@@ -40,7 +42,8 @@ end
 - Numbers are account-wide: every character the player has not ignored in the Ledger's settings,
   archived records included.
 - Multiple returns are plain Lua returns: `local unit, when = api.GetLastSold(itemID)`.
-- Treat every returned table as read-only; copy it before you change it.
+- Treat every returned table as read-only; copy it before you change it. `GetPostHint`'s table is shared
+  with the Ledger's own tooltip and Auction House panel.
 - Each call goes through the player's records for that item. Call on a player action or a tooltip, never
   from `OnUpdate`; for many items at once (a bag scan), spread the calls or keep your own results until
   your next refresh.
@@ -56,7 +59,7 @@ end
 | `GetLastBought(item)` | `unitPrice, time`, or `nil` |
 | `GetCostBasis(item)` | `copperPerUnit, source` (`"override"`, `"purchases"`, `"crafted"`, `"mastercraft"`), or `nil` |
 | `GetProfitPerUnit(item, period)` | `copper, percentOfCost` (average sell - AH cut - cost basis), or `nil` without a cost or sales |
-| `GetPostHint(item)` | `{ price, low, high, n, hours, posted, atOrBelow, above, chance, horizon, confidence }` from the last 90 days of the player's own postings, or `nil` without sales |
+| `GetPostHint(item)` | `{ price, low, high, n, hours, posted, atOrBelow, above, chance, horizon, confidence }` from the last 90 days of the player's own sales and postings, or `nil` without sales |
 | `GetMarketValue(item)` | `copper, { source, days, volatility, volume }` (14-day median of daily closes at the player's faction AH), or `nil` without a price |
 | `GetTotals(period)` | `{ gross, cut, depositPaid, depositLost, cancelFees, spent, net, soldQty, saleRate }` for the account |
 
@@ -71,12 +74,14 @@ local function LedgerAPI()
 end
 
 local function Money(copper)
-  local n = math.abs(copper)
+  local n = math.floor(math.abs(copper) + 0.5)
   local text = GetCoinTextureString and GetCoinTextureString(n)
     or string.format("%dg %ds %dc", math.floor(n / 10000), math.floor(n / 100) % 100, n % 100)
   return copper < 0 and ("-" .. text) or text
 end
 
+-- The API reads a link before its own error guard, and a secret value (combat, restricted states) can raise
+-- there, so a secret item never reaches it.
 local function AddLedgerLine(tip, item)
   local api = LedgerAPI()
   if not (api and item) or (issecretvalue and issecretvalue(item)) then return end
@@ -105,8 +110,8 @@ knows that the block does not show, not a second copy of it.
 ## Testing
 
 - In game: `/dump AHLedger.API.v1.GetItemStats(2589, "30d")` (2589 is Linen Cloth).
-- Offline: stub the global, once with every call returning `nil` and once with values, and once with no
-  `AHLedger` at all: `AHLedger = { API = { v1 = { GetVersion = function() return 1 end, GetItemStats = function() return nil end } } }`.
+- Offline: stub the global three ways: no `AHLedger` at all, every call returning `nil`, and calls
+  returning values. The `nil` stub: `AHLedger = { API = { v1 = { GetVersion = function() return 1 end, GetItemStats = function() return nil end } } }`.
 - `GetVersion()` stays `1` while v1 only grows; a breaking change would arrive as `AHLedger.API.v2` next
   to it.
 

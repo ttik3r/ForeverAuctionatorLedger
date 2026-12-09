@@ -3,8 +3,8 @@
 Public API of Forever Auctionator Ledger for other addons. Everything lives on the global table `AHLedger.API.v1` (check `AHLedger and AHLedger.API` first; add `## OptionalDeps: ForeverAuctionatorLedger` to your toc). Agents writing such an addon have the skill [skills/fal-api/SKILL.md](../skills/fal-api/SKILL.md); a change here goes into it too.
 
 Rules:
-- Calls never raise. Before the database is ready (or for an item without records) they return `nil`.
-- Money is copper. Times are Unix seconds. Returned tables are copies: keep or change them freely.
+- Calls never raise on ordinary values (a secret value passed as `item` can: check `issecretvalue` first). Before the database is ready (or for an item without records) they return `nil`.
+- Money is copper. Times are Unix seconds. Returned tables are read-only: copy one before changing it. `GetPostHint`'s table is shared with the Ledger's own tooltip and Auction House panel.
 - `item` is an itemID (number), an item link, or an item name (string).
 - `period` is `"1d"`, `"7d"`, `"30d"`, `"90d"` or `"all"` (default `"all"`; anything else means `"all"`).
 - Numbers cover every character that is not ignored in the addon's settings, archived records included.
