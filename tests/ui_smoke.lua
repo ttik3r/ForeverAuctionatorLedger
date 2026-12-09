@@ -960,6 +960,50 @@ click(visibleButton("Sold"), "Sold chip")
 check(ap.kinds.sold == false and feedCount() < all, "Sold chip did not filter the feed")
 click(visibleButton("Sold"), "Sold chip again")
 check(feedCount() == all, "Sold chip did not restore the feed")
+do -- the chips, the search and the sort work on the events already built; a data change builds them again
+  local Q, F = A.Query, A.Flips
+  local realActivity, realFlip, builds, flips = Q.Activity, F.SaleFlip, 0, 0
+  local function header(key) for _, b in ipairs(ap.feed.headers) do if b.col.key == key then return b end end end
+  local seen = {}
+  Q.Activity = function(...) builds = builds + 1; return realActivity(...) end
+  F.SaleFlip = function(...) flips = flips + 1; return realFlip(...) end
+  local ok, err = pcall(function()
+    for _, pro in ipairs({ false, true }) do
+      A.Mode.Set(pro); tickSeconds(0.3)
+      goTo("Activity", "activity")
+      ap:Refresh()
+      local b0, f0, n0 = builds, flips, feedCount()
+      click(visibleButton("Sold"), "Sold chip (cache)"); click(visibleButton("Sold"), "Sold chip (cache) again")
+      click(header("amount"), "Amount header (cache)")
+      ap.searchBox:SetText("silk"); ap.searchBox:SetText("")
+      local b1, f1, n1 = builds, flips, feedCount()
+      A.Data.Changed(); tickSeconds(0.3)
+      ap:Refresh()
+      seen[#seen + 1] = { pro = pro, builds = b1 - b0, flips = f1 - f0, same = n1 == n0, rebuilt = builds > b1 }
+    end
+    -- leaving the page drops the events (they are most of the page's memory); coming back builds them once
+    goTo("Ledger", "ledger")
+    seen.hidden = builds
+    goTo("Activity", "activity")
+    seen.shown = builds
+    ap:Refresh(); ap.searchBox:SetText("a"); ap.searchBox:SetText("")
+    seen.after = builds
+  end)
+  Q.Activity, F.SaleFlip = realActivity, realFlip
+  check(ok, "the Activity cache test failed: " .. tostring(err))
+  for _, r in ipairs(seen) do
+    check(r.builds == 0 and r.flips == 0, "chips, sort and search queried the records again (pro=" .. tostring(r.pro) .. ": "
+      .. r.builds .. " builds, " .. r.flips .. " flips)")
+    check(r.same, "the feed changed after the chips, sort and search were undone (pro=" .. tostring(r.pro) .. ")")
+    check(r.rebuilt, "a data change did not rebuild the activity events (pro=" .. tostring(r.pro) .. ")")
+  end
+  check(seen.shown == (seen.hidden or 0) + 1 and seen.after == seen.shown,
+    "leaving Activity should drop its events and coming back should build them once (" .. tostring(seen.hidden) .. " -> "
+    .. tostring(seen.shown) .. " -> " .. tostring(seen.after) .. ")")
+  ap.feed:SetSort("t", false)
+  A.Mode.Set(false); tickSeconds(0.3)
+  goTo("Activity", "activity")
+end
 do -- Activity columns: right-click a header hides one (saved; hiding the sorted one sorts by When, newest first),
   -- dragging a header edge sizes one (saved), dragging a menu row's grip moves its column (saved), Reset columns puts
   -- them all back
