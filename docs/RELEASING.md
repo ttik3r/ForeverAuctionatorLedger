@@ -126,4 +126,5 @@ the release by hand (`scripts/package.sh`, then `gh release create v$V --verify-
   Keep it at no cost: no larger, macOS or self-hosted runners, no uploaded artifacts but the one a Pages deploy needs
   (kept a day; the release zip is a Release asset), no cache but Stale's small state, a `timeout-minutes` on every
   job. The account's Actions budget (Settings, Billing, Budgets) stays at $0 with usage stopped at the limit.
-- Pages: source GitHub Actions; the `github-pages` environment deploys from main only.
+- Pages: source GitHub Actions; the `github-pages` environment deploys from main and next. A push to main deploys;
+  a manual run (`gh workflow run pages.yml --ref next`) deploys next, whose docs may be ahead of the release.

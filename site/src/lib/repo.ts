@@ -34,8 +34,10 @@ export const slug = (text: string) =>
 export interface Heading { id: string; text: string }
 
 // Markdown to HTML with ids on h2/h3 and links pointed at the site or GitHub; returns the h2s for a contents list.
+// An h3's id starts with its h2's, so the groups every release repeats (### Added, ### Fixed) stay unique.
 function render(markdown: string, from: string) {
   const headings: Heading[] = [];
+  let section = "";
   const md = new Marked({
     walkTokens(token) {
       if (token.type === "link") token.href = siteHref(token.href, from);
@@ -43,8 +45,11 @@ function render(markdown: string, from: string) {
     renderer: {
       heading({ tokens, depth }: Tokens.Heading) {
         const html = this.parser.parseInline(tokens);
-        const id = slug(html);
-        if (depth === 2) headings.push({ id, text: html.replace(/<[^>]+>/g, "") });
+        const id = depth === 3 && section ? `${section}-${slug(html)}` : slug(html);
+        if (depth === 2) {
+          section = id;
+          headings.push({ id, text: html.replace(/<[^>]+>/g, "") });
+        }
         return `<h${depth} id="${id}">${html}</h${depth}>\n`;
       },
     },
@@ -75,7 +80,8 @@ export function changelog() {
 export interface Topic { id: string; title: string; q: { q: string; a: string }[] }
 
 // The Help page's topics from H.TOPICS in Help.lua, without What's new (the Changelog page has it). A change to
-// the table's shape fails the build rather than dropping questions.
+// the table's shape fails the build rather than dropping or cutting short a topic or question: each answer must
+// be one string literal, and every `q = "` in the table must be read.
 export function help(): Topic[] {
   const src = read("ForeverAuctionatorLedger/Source/Core/Help.lua");
   const start = src.indexOf("H.TOPICS = {");
@@ -87,10 +93,14 @@ export function help(): Topic[] {
   const heads = [...body.matchAll(new RegExp(String.raw`\{ key = (?:"\w+"|H\.NEW), title = ${str}, q = \{`, "g"))];
   const topics = heads.map((h, i) => {
     const part = body.slice(h.index! + h[0].length, heads[i + 1]?.index ?? body.length);
-    const q = [...part.matchAll(new RegExp(String.raw`q = ${str},\s*a = ${str}`, "g"))].map((m) => ({
+    const q = [...part.matchAll(new RegExp(String.raw`\{ q = ${str},\s*a = ${str}(?=\s*[,}])`, "g"))].map((m) => ({
       q: unquote(m[1]),
       a: unquote(m[2]),
     }));
+    const entries = part.match(/\bq = "/g)?.length ?? 0;
+    if (q.length !== entries) {
+      throw new Error(`Help.lua: read ${q.length} of ${entries} questions in "${h[1]}"; update site/src/lib/repo.ts`);
+    }
     const title = unquote(h[1]);
     return { id: slug(title), title, q };
   });

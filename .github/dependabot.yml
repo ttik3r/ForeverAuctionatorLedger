@@ -1,6 +1,7 @@
 # The workflows pin every action by commit SHA (with the version in a comment): this keeps the
-# pins current within each action's major version. Major versions change behaviour, so they are
-# moved by hand, not here. One grouped pull request a month, to next.
+# pins current within each action's major version, and the website's npm packages (site/) within
+# theirs. Major versions change behaviour, so they are moved by hand, not here. One grouped pull
+# request a month for each, to next.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -16,3 +17,16 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: CI
+  - package-ecosystem: npm
+    directory: /site
+    target-branch: next
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      site:
+        patterns: ["*"]
+    commit-message:
+      prefix: Website

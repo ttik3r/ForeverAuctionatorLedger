@@ -67,6 +67,7 @@ code {
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+.lede code { white-space: nowrap; }
 
 h1, h2, h3 { text-wrap: balance; margin: 0; }
 h1, h2 { font-family: var(--display); font-weight: 600; color: var(--gold); letter-spacing: 0.01em; line-height: 1.12; }

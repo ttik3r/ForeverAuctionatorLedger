@@ -2,9 +2,10 @@ name: Pages
 
 # The website, https://ttik3r.github.io/ForeverAuctionatorLedger/: the Astro site in site/, built from the
 # repository's own files (the .toc's version, docs/features.md, the in-game help in Help.lua, CHANGELOG.md and the
-# screenshots in docs/media/). main is the release on CurseForge, so each push to main (a release) deploys it;
-# a manual run on main redeploys it. A pull request that is ready for review and touches what the site reads
-# builds it, to catch a broken build before the release.
+# screenshots in docs/media/). main is the release on CurseForge, so each push to main (a release) deploys it.
+# A manual run deploys the branch it runs on, main or next (the github-pages environment allows only those two):
+# next's docs may describe what is not released yet. A pull request that is ready for review and touches what the
+# site reads builds it, to catch a broken build before it merges.
 #
 # Free on a public repository: one standard Linux runner, no cache. The deploy uploads the one artifact GitHub
 # Pages needs, kept for a day.
@@ -58,7 +59,7 @@ jobs:
         run: npm run build
 
       - name: Upload
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist
@@ -67,7 +68,7 @@ jobs:
   deploy:
     name: Deploy
     needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
