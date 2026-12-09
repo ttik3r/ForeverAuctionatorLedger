@@ -89,7 +89,9 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 
    Merge it with a merge commit once **Tests** and **Base branch** pass; GitHub deletes `release/$V`. A hotfix
    merged back conflicts in CHANGELOG.md and `Core/WhatsNew.lua` when next has changed them: keep both releases'
-   sections in CHANGELOG.md, newest first, then regenerate the other with
+   sections in CHANGELOG.md, newest first. A hotfix built from a tag before the groups has a `### For players`
+   heading: sort its entries into Added, Changed, Fixed and Removed, each with a bold subject (`changelog.sh
+   check` fails on any other heading). Then regenerate the other file with
    `scripts/changelog.sh whatsnew > ForeverAuctionatorLedger/Source/Core/WhatsNew.lua`.
 
 8. **Announce**: close the issues the release fixed with a link to the release, and upload the release's zip

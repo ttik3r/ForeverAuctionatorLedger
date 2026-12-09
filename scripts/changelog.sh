@@ -17,7 +17,8 @@ LOG=${FAL_CHANGELOG:-CHANGELOG.md} # FAL_CHANGELOG: another file, for tests (tes
 WHATSNEW=ForeverAuctionatorLedger/Source/Core/WhatsNew.lua
 WHATSNEW_MAX=${FAL_WHATSNEW_MAX:-10} # releases with player entries the game keeps (FAL_WHATSNEW_MAX: for tests)
 SECTIONS=(added changed fixed removed contributors) # in the order a release lists them
-ENDS_SENTENCE='[.,:;!?]$' # a subject ending in one of these needs no added period
+# A subject ending a sentence: punctuation, maybe inside a closing bracket, quote or code span ("(see Plan.)").
+ENDS_SENTENCE='[.,:;!?][)"`]*$'
 
 die() { echo "error: $*" >&2; exit 1; }
 valid_section() { case "${1:-}" in added|changed|fixed|removed|contributors) return 0 ;; esac; return 1; }
@@ -58,6 +59,10 @@ check() {
   done < <(fragments)
   if [ -f "$LOG" ] && grep -qi '^## Unreleased' "$LOG"; then
     echo "$LOG: no Unreleased section; entries go in $DIR/ as fragments" >&2; bad=1
+  fi
+  if [ -f "$LOG" ] && grep '^### ' "$LOG" | grep -qvE '^### (Added|Changed|Fixed|Removed|For contributors)$'; then
+    echo "$LOG: group headings are Added, Changed, Fixed, Removed and For contributors; rename:" >&2
+    grep -n '^### ' "$LOG" | grep -vE ':### (Added|Changed|Fixed|Removed|For contributors)$' >&2; bad=1
   fi
   if [ -f "$LOG" ] && ! whatsnew | cmp -s - "$WHATSNEW"; then
     echo "$WHATSNEW: out of date with $LOG; run scripts/changelog.sh whatsnew > $WHATSNEW" >&2; bad=1
