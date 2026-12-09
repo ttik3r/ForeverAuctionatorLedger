@@ -170,7 +170,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Mail warning and summary, price checks and debug messages."] = "Aviso y resumen de correo, consultas de precio y mensajes de depuración."
   L["Sniper, Recommended, Crafts, Plan, Vendor and the Auction House panel."] = "Francotirador, Recomendado, Fabricación, Plan, Vendedor y el panel de la CS."
   L["Characters & tags"] = "Personajes y etiquetas"
-  L["Characters left out of totals, item tags, Market watch groups, and kept and ignored items."] = "Personajes excluidos de los totales, etiquetas de objetos, grupos de vigilancia de Mercado y objetos guardados e ignorados."
+  L["Characters left out of totals, item tags, Market watch groups, and kept and ignored items."] = "Personajes fuera de los totales, etiquetas, grupos de Mercado y objetos marcados."
   L["Data & backups"] = "Datos y copias"
   L["Export, import, backups, archive, price history and erasing your records."] = "Exportar, importar, copias, archivo, historial de precios y borrado de tus registros."
   L["Integrations"] = "Integraciones"

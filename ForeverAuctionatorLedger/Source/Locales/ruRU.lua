@@ -170,7 +170,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Mail warning and summary, price checks and debug messages."] = "Предупреждение о почте и сводка, проверки цен и отладочные сообщения."
   L["Sniper, Recommended, Crafts, Plan, Vendor and the Auction House panel."] = "Снайпер, Рекомендуемое, Ремесло, План, Торговец и панель аукциона."
   L["Characters & tags"] = "Персонажи и метки"
-  L["Characters left out of totals, item tags, Market watch groups, and kept and ignored items."] = "Персонажи, исключённые из итогов, метки предметов, группы наблюдения Рынка, оставленные и игнорируемые предметы."
+  L["Characters left out of totals, item tags, Market watch groups, and kept and ignored items."] = "Персонажи вне итогов, метки, группы Рынка, сохранённые и игнорируемые предметы."
   L["Data & backups"] = "Данные и копии"
   L["Export, import, backups, archive, price history and erasing your records."] = "Экспорт, импорт, резервные копии, архив, история цен и стирание записей."
   L["Integrations"] = "Интеграции"
