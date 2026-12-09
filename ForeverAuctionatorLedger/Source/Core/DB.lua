@@ -914,6 +914,7 @@ function DB.Init()
   migrate(AHLEDGER_DB, from or VERSION)
   DB.ready = true
   DB.SaveMeta()
+  if A.Data then A.Data.Invalidate() end -- the migration edited records in place
 end
 
 A.Events.Register("PLAYER_LOGOUT", function() if DB.ready then DB.SaveMeta() end end)

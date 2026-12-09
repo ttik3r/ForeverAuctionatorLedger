@@ -252,11 +252,11 @@ function Q.NoOutcome(p) return p.imported == "auctionator" end
 -- are left out: they were never created on the AH. Archived postings are included when a query
 -- starting at startT (nil = all time) can reach them. withImported = also the Auctionator-imported
 -- posts without an outcome (Q.NoOutcome); everything that measures outcomes leaves it off.
--- Ordered by time, ties by id. The list is cached for the data version and shared: callers must not modify it.
+-- Ordered by time, ties by id. The list is cached for the trade version (A.Data.tradeVersion) and shared: callers must not modify it.
 function Q.PostingList(db, startT, withImported)
   local reach = A.Archive.Reaches(db, startT)
   local key = "pl" .. (reach and "a" or "l") .. (withImported and "i" or "n")
-  return A.Data.Memo(db, key, function()
+  return A.Data.TradeMemo(db, key, function()
     local src = reach and A.Archive.Postings(db) or db.postings
     local keys = {}
     for id, p in pairs(src or {}) do
@@ -285,9 +285,9 @@ function Q.PostingList(db, startT, withImported)
 end
 
 -- Open postings (state index over the live postings), by id. Open postings are never archived.
--- The list is shared and cached for the data version: read-only.
+-- The list is shared and cached for the trade version: read-only.
 function Q.OpenPostings(db)
-  return A.Data.Memo(db, "open", function()
+  return A.Data.TradeMemo(db, "open", function()
     local out = {}
     for _, p in pairs(db.postings or {}) do
       if p.state == "open" and not Q.NoOutcome(p) then out[#out + 1] = p end
@@ -301,7 +301,7 @@ end
 -- "Horde", told by the house of its records), or only that character's when char is given (an Alliance character
 -- never reaches the Horde AH), then "blackwater" (the neutral AH, open to everyone).
 function Q.AuctionHouses(db, realm, char)
-  return A.Data.Memo(db, "ahs|" .. tostring(realm) .. "|" .. tostring(char), function()
+  return A.Data.TradeMemo(db, "ahs|" .. tostring(realm) .. "|" .. tostring(char), function()
     local v = A.Archive.View(db, nil)
     local seen = {}
     for _, list in ipairs({ v.sales or {}, v.purchases or {}, v.failures or {}, Q.PostingList(v) }) do

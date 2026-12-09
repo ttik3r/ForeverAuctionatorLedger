@@ -35,7 +35,7 @@ function R.Add(rec)
   if not (A.DB.ready and rec and rec.kind and (rec.amount or 0) ~= 0) then return end
   A.DB.Stamp(rec)
   table.insert(A.DB.Get().other, rec)
-  A.Data.Changed()
+  A.Data.OtherChanged()
   return rec
 end
 
@@ -174,7 +174,7 @@ local function onMailFailed()
     end
   end
   lastSend = nil
-  A.Data.Changed()
+  A.Data.OtherChanged()
 end
 
 -- ## Vendors, taxis, trainers --------------------------------------------------------------
