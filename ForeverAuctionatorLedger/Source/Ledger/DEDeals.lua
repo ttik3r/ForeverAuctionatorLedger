@@ -552,7 +552,8 @@ local function advance(state, w, from)
   if not (A.Modules.On(o.module) and A.DB.ready) then state.walk = nil; return end
   local clock = C_Timer and debugprofilestop
   local ok, more = pcall(slice, w, o, clock, from)
-  if not ok and w.src and not w.atomic then -- a copy over frames failed: once more, all at once
+  if not ok and w.src and not w.atomic then -- a copy over frames failed: logged, then once more, all at once
+    if A.UI and A.UI.LogOnce then A.UI.LogOnce("deals-copy", "copying Auctionator's keys for the deals failed, trying once more: " .. tostring(more)) end
     ok, more = pcall(function() w.atomic, w.keys, w.src = true, {}, A.History.Keys(); return slice(w, o, clock, from) end)
   end
   if not ok then return failed(state, o, more) end
