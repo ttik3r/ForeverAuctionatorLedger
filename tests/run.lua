@@ -205,7 +205,7 @@ eq(AHLEDGER_DB.sales[1].buyer, "Bob", "buyer")
 
 -- Sale with no invoice yet: not seen, retried
 fresh()
-inbox = { { subject = "Auction successful: Silk Cloth (17)", money = 1, daysLeft = 30, wasRead = false, invoice = {} } }
+inbox = { { subject = "Auction successful: Silk Cloth (17)", money = 960, daysLeft = 30, wasRead = false, invoice = {} } }
 A.Mail.Scan()
 eq(#AHLEDGER_DB.sales, 0, "no invoice no sale")
 eq(next(AHLEDGER_DB.seenMail), nil, "not marked seen")

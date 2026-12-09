@@ -209,20 +209,27 @@ end
 
 -- ## Provisional rows ------------------------------------------------------------------------
 
-local PENDING_SLACK = 3600 -- seconds a pending mail's send time estimate may move between two scans
-local pending = {}   -- pkey -> { subject, kind, name, count, occ, t, money, daysLeft, taken, now, scan }
+local PENDING_SLACK = 7200 -- seconds an unread mail's send time estimate may move between two scans
+local pending = {}   -- pkey -> { subject, kind, name, count, occ, occOld, t, money, daysLeft, taken, now, scan }
 local indexKey = {}  -- inbox index -> pkey, from the latest scan
 local pendingSeq = 0
 
 -- The pending entry of this subject, not yet claimed by a mail of scan scanId, whose send time is
--- nearest t (within PENDING_SLACK). Matching by time, not by clock-hour bucket, keeps two mails of one
--- subject apart wherever the hour boundary falls: each claims its own entry.
-local function findPending(subject, t, scanId)
+-- nearest t. Matching by time, not by clock-hour bucket, keeps two mails of one subject apart wherever
+-- the hour boundary falls: each claims its own entry. An unread mail may be matched within PENDING_SLACK
+-- (a cached inbox serves a stale daysLeft, a reload corrects it again); a readable one (readable = true)
+-- only within the drift the clock allows since the entry was last seen, so it never takes the entry of
+-- another, unread mail that has left the inbox. A mail whose money differs from the entry's is another
+-- mail. (Two identical mails closer than the drift allowance cannot be told apart.)
+local function findPending(subject, t, scanId, money, now, readable)
   local best, bd
   for k, e in pairs(pending) do
-    if e.subject == subject and e.scan ~= scanId then
+    if e.subject == subject and e.scan ~= scanId
+       and not (type(money) == "number" and type(e.money) == "number" and money > 0 and e.money > 0
+                and money ~= e.money) then
       local d = math.abs(t - e.t)
-      if d <= PENDING_SLACK and (not bd or d < bd or (d == bd and k < best)) then best, bd = k, d end
+      local limit = readable and (now - e.now + SEND_SLACK) or PENDING_SLACK
+      if d <= limit and (not bd or d < bd or (d == bd and k < best)) then best, bd = k, d end
     end
   end
   return best, best and pending[best]
@@ -249,7 +256,7 @@ function M.RecordProvisional(e)
   end
   list[#list + 1] = t
   db.seenMail[gk] = list
-  if takeOld(db, "prov|" .. e.subject, t, e.occ) then return false end
+  if takeOld(db, "prov|" .. e.subject, t, e.occOld or e.occ) then return false end
   local rec
   if e.kind == "won" then
     rec = A.Purchase.Record({ itemName = e.name, qty = qty, price = unit * qty, t = t, itemID = itemID, mkt = unit })
@@ -321,7 +328,7 @@ function M.Scan(opts)
   if not A.DB.ready then return end
   local okN, n = pcall(GetInboxNumItems)
   if not okN or not n then return end
-  local scan, pcounts, mails = { reserved = {} }, {}, {}
+  local scan, pcounts, mails, retry = { reserved = {} }, {}, {}, {}
   scanSeq = scanSeq + 1
   if A.MailSummary and A.MailSummary.ClearWaiting then A.MailSummary.ClearWaiting() end -- re-noted from this inbox read
   indexKey = {}
@@ -333,6 +340,7 @@ function M.Scan(opts)
     -- listed send times a mail of this scan matches within SEND_SLACK are its own
     local okC, ev = false, nil
     if mails[i] then okC, ev = pcall(M.Classify, m) end
+    retry[i] = okC and ev == "retry"
     if okC and type(ev) == "table" and ev.kind == "sale" and (ev.delay or 0) > 0 then
       -- pending sale invoice: log what the client says so a PC session can confirm the delay (research.md probes)
       A.Util.DebugLog("invoice-eta|" .. tostring(m.subject) .. "|" .. tostring(m.daysLeft),
@@ -351,34 +359,44 @@ function M.Scan(opts)
       end
     end
   end
+  -- Sold and won mails: those with an unreadable invoice claim their pending entry first, readable ones
+  -- (which only drop an entry of their own) after, so a readable mail never takes an unread mail's entry.
+  local sw, occs, pnow = {}, {}, time()
   for i = 1, n do
     local m = mails[i]
-    if m then
-      local subjKind, subjName, subjCount = M.ParseSubject(m.subject)
-      local pk
-      if subjKind == "sold" or subjKind == "won" then
-        local pnow = time()
-        local pt = sendTimeOf(m.daysLeft, pnow)
-        -- occurrence among this scan's mails of the subject within the hour: the number the old
-        -- "<subject>|<send hour>:<occurrence>" keys carry (takeOld)
-        local pb = m.subject .. "|" .. math.floor(pt / 3600 + 0.5)
-        pcounts[pb] = (pcounts[pb] or 0) + 1
-        local fk, fe = findPending(m.subject, pt, scanSeq)
-        if not fk then pendingSeq = pendingSeq + 1; fk = pendingSeq end
-        pk = fk
-        indexKey[i] = pk
-        if M.Classify(m) == "retry" then
-          local e = fe or { subject = m.subject, kind = subjKind, name = subjName, count = subjCount,
-            occ = pcounts[pb] }
-          e.t = pt
-          e.money, e.daysLeft, e.now, e.scan = m.money or e.money, m.daysLeft, pnow, scanSeq
-          pending[pk] = e
-        else
-          pending[pk] = nil -- invoice readable: Handle records it
-        end
-      end
-      pcall(M.Handle, m, scan)
+    local kind, name, count = M.ParseSubject(m and m.subject)
+    if kind == "sold" or kind == "won" then
+      local t = sendTimeOf(m.daysLeft, pnow)
+      -- occ numbers the mails of one subject in this scan; occOld the old "<subject>|<send hour>:<occurrence>"
+      -- keys' numbering, which takeOld still reads
+      local pb = m.subject .. "|" .. math.floor(t / 3600 + 0.5)
+      pcounts[pb] = (pcounts[pb] or 0) + 1
+      occs[m.subject] = (occs[m.subject] or 0) + 1
+      sw[i] = { kind = kind, name = name, count = count, t = t, occOld = pcounts[pb], occ = occs[m.subject] }
     end
+  end
+  for i = 1, n do
+    local w = sw[i]
+    if w and retry[i] then
+      local m = mails[i]
+      local fk, e = findPending(m.subject, w.t, scanSeq, m.money, pnow, false)
+      if not fk then pendingSeq = pendingSeq + 1; fk = pendingSeq end
+      e = e or { subject = m.subject, kind = w.kind, name = w.name, count = w.count, occ = w.occ, occOld = w.occOld }
+      e.t = w.t
+      e.money, e.daysLeft, e.now, e.scan = m.money or e.money, m.daysLeft, pnow, scanSeq
+      pending[fk] = e
+      indexKey[i] = fk
+    end
+  end
+  for i = 1, n do
+    local w = sw[i]
+    if w and not retry[i] then
+      local fk = findPending(mails[i].subject, w.t, scanSeq, mails[i].money, pnow, true)
+      if fk then pending[fk] = nil end -- invoice readable: Handle records it
+    end
+  end
+  for i = 1, n do
+    if mails[i] then pcall(M.Handle, mails[i], scan) end
   end
   local open = type(opts) == "table" and opts.open
   settle(scanSeq, not open)
