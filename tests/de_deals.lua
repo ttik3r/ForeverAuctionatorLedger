@@ -115,6 +115,34 @@ return function(A, eq, fresh, NOW)
   local tie = DD.Rank({ { itemName = "b", profit = 100, margin = 0.1 }, { itemName = "a", profit = 100, margin = 0.5 }, { itemName = "c", profit = 200, margin = 0.01 } })
   eq(tie[1].itemName, "c", "rank: profit"); eq(tie[2].itemName, "a", "rank: tie by margin")
 
+  -- ## Only the best `limit` rows are kept, in DD.Rank's order; every row is still counted
+  do
+    local many, manyItems = {}, {}
+    for i = 1, 60 do
+      local id = 400 + i
+      manyItems[id] = info(2, 23, 4, { name = "Gear " .. i })
+      set("faction", id, 100 + (i * 37) % 61 * 10, 0) -- 60 different prices, in no order
+      many[i] = tostring(id)
+    end
+    local ctx = { db = db, now = NOW, ah = "faction", infoOf = function(id) return manyItems[id] end, priceOf = priceOf, maxAge = 3 }
+    local all, profitable = {}, 0
+    for _, k in ipairs(many) do
+      local r = DD.Evaluate(k, ctx)
+      all[#all + 1] = r
+      if r.profit > 0 then profitable = profitable + 1 end
+    end
+    DD.Rank(all)
+    local want = {}
+    for i = 1, 10 do want[i] = all[i].key end
+    local top, topSt = DD.Compute({ db = db, now = NOW, ah = "faction", keys = many, infoOf = function(id) return manyItems[id] end,
+      priceOf = priceOf, maxAge = 3, limit = 10 })
+    local got = {}
+    for i, r in ipairs(top) do got[i] = r.key end
+    eq(table.concat(got, ","), table.concat(want, ","), "limit 10: the first 10 rows of the full ranking, in order")
+    eq(topSt.profitable, profitable, "limit 10: rows past the limit still count as profitable")
+    eq(top[10].mats ~= nil and top[10].deFaction ~= nil, true, "a kept row is a whole row")
+  end
+
   -- ## Measured yields replace the table from Destroy.MIN_CASTS disenchants of the band
   for i = 1, D.MIN_CASTS - 1 do D.Record(db, NOW, "de", 900 + i, 1, { { STRANGE, 4 } }, 2, 22) end
   _, by = run("faction")
@@ -302,25 +330,38 @@ return function(A, eq, fresh, NOW)
   eq(rows2, rows1, "an unchanged refresh reuses the rows"); eq(walks, 1, "Auctionator's keys walked once")
   A.Data.Changed()
   DD.Compute({}); eq(walks, 1, "a record does not walk Auctionator's keys again")
+  -- the key evaluation, counted: DD.Candidate (the price-independent part) and DD.RowOf (the pricing)
+  local looked, realCand, realRow = 0, DD.Candidate, DD.RowOf
+  DD.Candidate = function(...) looked = looked + 1; return realCand(...) end
+  DD.RowOf = function(...) looked = looked + 1; return realRow(...) end
   A.History.Bump() -- Auctionator's database updated (RegisterForDBUpdate) or a price-recorder pass ended
   DD.Compute({})
-  eq(walks, 2, "an Auctionator update walks them again"); eq(asked, 1, "the unloaded item is not asked for again")
+  eq(walks == 1 and looked == 0, true, "an Auctionator update inside DD.TTL evaluates no key (" .. walks .. " walks, " .. looked .. " keys)")
+  local savedTime = time
+  time = function() return NOW + DD.TTL end
+  looked = 0
+  DD.Compute({})
+  eq(walks, 2, "DD.TTL after the last walk an Auctionator update walks them again"); eq(asked, 1, "the unloaded item is not asked for again")
+  eq(looked, 1, "the walk again: the key known not to be gear is skipped, only the loading one is looked at")
   loaded = true
   A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 500, true)
-  local evaluated, realEval = 0, DD.Evaluate
-  DD.Evaluate = function(...) evaluated = evaluated + 1; return realEval(...) end
+  local evaluated = 0
+  DD.Candidate = function(...) evaluated = evaluated + 1; return realCand(...) end
   local rows3, st3 = DD.Compute({})
-  DD.Evaluate = realEval
   eq(evaluated, 1, "an arriving item re-evaluates only the key that was loading, not every key")
   eq(#rows3 == 1 and rows3[1].name == "Late Gear", true, "the item arrived: its row shows"); eq(st3.loading, 0, "nothing loading")
   eq(asked, 2, "asked once more after it arrived")
-  -- the memo key carries the minimum deal profit: changing the setting alone recomputes, at the bound the row stays
+  -- the walk key carries the minimum deal profit: changing the setting alone walks again at once, at the bound the row stays
   local st = A.DB.Get().settings
   st.dealMinProfit = rows3[1].profit + 1
+  evaluated, looked = 0, 0
   eq(#DD.Compute({}), 0, "page Compute: a min deal profit 1c over the row's profit hides it without a data change")
+  eq(walks, 3, "a setting walks Auctionator's keys again inside DD.TTL")
+  eq(evaluated == 0 and looked == 1, true, "a setting re-prices the known gear key and looks up nothing else")
   st.dealMinProfit = rows3[1].profit
   eq(#DD.Compute({}), 1, "page Compute: a min deal profit equal to the row's profit keeps it")
   st.dealMinProfit = nil
+  DD.Candidate, DD.RowOf, time = realCand, realRow, savedTime
   H.Keys, C_Item, GetItemInfo, GetItemInfoInstant = savedKeys, savedC, savedGII, savedGIII
   H.Current, H.PriceByKey, H.AuctionAge = savedCur, savedKey, savedAge
   DD.ResetCache()

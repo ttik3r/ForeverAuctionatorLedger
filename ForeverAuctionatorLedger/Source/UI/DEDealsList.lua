@@ -13,6 +13,7 @@ local AH_LABEL = { faction = "faction AH", blackwater = "Blackwater" }
 -- parent: the page frame; anchor: the frame the list sits under; onSearch(): called after a click started
 -- a search. Returns { list, frame, rows, Refresh() -> info text, Export() -> csv }.
 local EMPTY = "No disenchantable gear with a price: Auctionator needs prices for the gear and its materials (scan or search them)"
+local PENDING = "Looking through Auctionator's prices for deals..." -- the first walk runs (DEDeals.SharedRows)
 
 function UI.CreateDEDealsList(parent, anchor, onSearch)
   local DD = A.DEDeals
@@ -94,7 +95,7 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
     local rows, st = DD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, DD.InfoVersion()
     self:Sort()
-    list:SetEmptyText((st.loading or 0) > 0 and string.format("Loading item info (%d left)...", st.loading) or EMPTY)
+    list:SetEmptyText(st.pending and PENDING or (st.loading or 0) > 0 and string.format("Loading item info (%d left)...", st.loading) or EMPTY)
     local ah = (U.AH() or "faction")
     local text = string.format("Gear Auctionator has a price for, by profit if disenchanted: the materials at %s prices after the %.0f%% cut, from your own disenchants once there are %d of that quality and level (else an estimate), minus the AH price. %d of %d profitable. Click: %s.",
       AH_LABEL[ah] or ah, U.Cut(ah) * 100, A.Destroy.MIN_CASTS, st.profitable, #rows,
@@ -105,6 +106,7 @@ function UI.CreateDEDealsList(parent, anchor, onSearch)
     local short = string.format("Gear by profit if disenchanted, after the %.0f%% cut: %d of %d profitable. Click: %s.", U.Cut(ah) * 100,
       st.profitable, #rows, A.Sniper.Ready() and "search the AH" or "add to a shopping list")
     if (st.loading or 0) > 0 then short = short .. string.format(" %d more %s loading.", st.loading, st.loading == 1 and "item is" or "items are") end
+    if st.pending then text, short = text .. " " .. PENDING, short .. " " .. PENDING end
     if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end

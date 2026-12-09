@@ -1061,6 +1061,12 @@ function UI.CreateSniperPage(parent, ctx)
   end
 
   local function mode() return UI.GoldMode(page) end
+  -- a finished deal walk (DEDeals.Subscribe, name "de" or "vendor"): the list that shows it, and the Plan, which reads both
+  A.DEDeals.Subscribe(function(name)
+    if not f:IsVisible() then return end
+    local m = mode()
+    if m == "plan" or m == name then page:Refresh() end
+  end)
 
   -- Choose the tool this page shows, without drawing it: the page's own pick (each view keeps its own) and the saved
   -- settings.goldTab, the last one chosen. nosave: a view landing on Plan by itself keeps the saved one.
