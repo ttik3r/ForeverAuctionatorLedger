@@ -142,7 +142,7 @@ return function(A, eq, fresh, NOW)
     -- a finished pass of one max age is not shown while another runs
     db.settings.sniperMaxAgeDays = 2
     local r5, p5 = B.Cheapest(0)
-    eq(r5, nil, "pass: the previous context's result is not shown while the new pass runs"); eq(p5, true, "pass: and it is pending")
+    eq(r5, nil, "pass: the previous context's result is not shown while the new pass runs"); eq(p5, true, "pass: a new max age pass is pending")
     flush()
     eq(B.Cheapest(0).itemID, 103, "pass: then the new result shows")
     -- a slice that throws clears the walk
@@ -152,11 +152,15 @@ return function(A, eq, fresh, NOW)
     local ok = pcall(B.Cheapest, 0)
     eq(ok, true, "pass: a throwing slice does not reach the caller")
     flush()
+    local w2 = walks
     local _, p6 = B.Cheapest(0) -- starts a new one: not wedged
-    eq(walks > w1 + 2, true, "pass: after a throwing slice the next call starts a new walk")
+    eq(walks, w2 + 1, "pass: after a throwing slice the next call starts a new walk"); eq(p6, false, "pass: a slice that throws leaves no walk pending")
+    flush() -- this walk holds the failing price function too, so it ends the same way
     A.Market.CurrentPrice = realPrice
+    B.Cheapest(0)
     flush()
-    eq(B.Cheapest(0).itemID, 103, "pass: and it finishes once the cause is gone")
+    local r7, p7 = B.Cheapest(0)
+    eq(r7 and r7.itemID, 103, "pass: and it finishes once the cause is gone"); eq(p7, false, "pass: nothing pending")
     C_Timer, debugprofilestop = savedTimer, savedClock
   end
 
