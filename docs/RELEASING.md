@@ -97,6 +97,6 @@ with `hotfix/$V` in place of `release/$V`.
   main. A change to README.md, LICENSE, CONTRIBUTING.md, SECURITY.md or `.github/` on next reaches main at the
   release, or sooner by a commit that copies those files from next, with the maintainer's approval. Such a commit
   leaves out `.github/workflows/ci.yml` while main lacks the `scripts/` it runs: on main it would fail every push.
-- The repository is public. main and next are not protected yet (FAL-261): protect `main` (no force pushes or
-  deletion; only the maintainer pushes) and `next` (pull requests only; **Tests** and **Base branch** required).
+- The repository is public, with private vulnerability reporting, secret scanning with push protection and
+  Dependabot alerts on. main and next have no protection rules or rulesets; only the maintainer merges.
   The **PR base** and **Tests** checks report on every pull request; read them before merging.

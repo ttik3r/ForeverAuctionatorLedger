@@ -2,12 +2,16 @@
 ## Title: Forever Auctionator Ledger
 ## Notes: Auctionator plugin that records your auction house activity, and turns it into possible next steps!
 ## Version: 0.1.0
+## Author: ttik3r
 ## Dependencies: Auctionator
 ## Group: Auctionator
 ## Category: Auctions
 ## OptionalDeps: Journalator, Mastercraft, MastercraftForever, Mastercraft-Forever
 ## SavedVariables: AHLEDGER_DB, AHLEDGER_META, AHLEDGER_BAK
 ## IconTexture: Interface\AddOns\ForeverAuctionatorLedger\Media\Goblinomics
+## X-License: MIT
+## X-Website: https://github.com/ttik3r/ForeverAuctionatorLedger
+## X-Curse-Project-ID: 1862614
 
 Source/Core/Init.lua
 Source/Core/Util.lua
