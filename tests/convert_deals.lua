@@ -134,6 +134,22 @@ return function(A, eq, fresh, NOW)
     eq(builds2, 2, "and rebuilds the index once")
     clock = t1 + 7 * 60; CV.ForItem(10, clock)
     eq(builds2, 2, "then it stays built")
+    -- each field the re-walk compares, changed alone in place, gives a new table after the TTL; unchanged keeps it
+    local cooking = MastercraftDB.recipes.P.Cooking
+    local e = cooking.list[1]
+    local function changed(what, edit)
+      local before = MCm.Recipes()
+      clock = clock + 11; edit()
+      local after = MCm.Recipes()
+      eq(rawequal(after, before), false, "Mastercraft: a changed " .. what .. " gives a new parse")
+      clock = clock + 11
+      eq(rawequal(MCm.Recipes(), after), true, "Mastercraft: then the same " .. what .. " keeps it")
+    end
+    changed("output", function() e.output = 101 end)
+    changed("output count", function() e.outputQty = 2 end)
+    changed("name", function() e.name = "MC bolt II" end)
+    changed("reagent item", function() e.reagents[1].itemID = 11 end)
+    changed("profession", function() MastercraftDB.recipes.P.Tailoring, MastercraftDB.recipes.P.Cooking = cooking, nil end)
     CV.Index, C.Chains = savedIndex, savedChains
     time, MastercraftDB = savedTime, savedDB; MCm.Recheck()
   end
