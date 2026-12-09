@@ -553,7 +553,8 @@ return function(A, eq, fresh, NOW)
       end
     end
     local savedLog = A.UI.LogOnce
-    A.UI.LogOnce = function() end
+    local logs = {}
+    A.UI.LogOnce = function(key, msg) logs[key] = msg end
     local function walkOf(keyFn)
       H.Keys = keyFn
       DD.ResetCache(); calls = 0; told = {}
@@ -606,6 +607,9 @@ return function(A, eq, fresh, NOW)
     local readings = 0
     for _ in pairs(secondAt) do readings = readings + 1 end
     eq(readings == 1, true, "walk frames: the second copy is taken at once, the profiler clock not read in between (" .. readings .. " readings)")
+    eq(type(logs["deals-copy"]) == "string" and logs["deals-copy"]:find("keys fault", 1, true) ~= nil, true,
+      "walk frames: the first failed copy is logged before the retry (" .. tostring(logs["deals-copy"]) .. ")")
+    eq(logs["deals-walk"], nil, "walk frames: a copy the retry saved is no failed walk")
     fault.times = 2
     DD.ResetCache(); calls, told = 0, {}
     H.Keys = keysOf(keysAll, fault)
