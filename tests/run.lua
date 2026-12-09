@@ -380,10 +380,12 @@ fresh()
 local Q = A.Query
 local D = 86400
 local function rec(list, r) r.id = AHLEDGER_DB.nextId; AHLEDGER_DB.nextId = r.id + 1; table.insert(AHLEDGER_DB[list], r) end
-rec("sales", { itemName = "Swiftthistle", qty = 3, gross = 2490, cut = 124, depositBack = 2, char = "Hero-Realm", t = NOW - 100 })
+-- the "today" records sit after local midnight in any time zone (NOW is local midnight in UTC-8)
+local recent = math.max(NOW - 200, Q.RangeStart("today", NOW))
+rec("sales", { itemName = "Swiftthistle", qty = 3, gross = 2490, cut = 124, depositBack = 2, char = "Hero-Realm", t = recent + 100 })
 rec("sales", { itemName = "Silk Cloth", qty = 17, gross = 1000, cut = 50, depositBack = 0, char = "Other-Realm", t = NOW - 3 * D })
 rec("sales", { itemName = "Old", qty = 1, gross = 500, cut = 25, depositBack = 1, char = "Hero-Realm", t = NOW - 40 * D })
-rec("failures", { itemName = "Rosecap", qty = 2, kind = "expired", depositLost = 6, char = "Hero-Realm", t = NOW - 200 })
+rec("failures", { itemName = "Rosecap", qty = 2, kind = "expired", depositLost = 6, char = "Hero-Realm", t = recent })
 rec("failures", { itemName = "Light Leather", qty = 8, kind = "cancelled", char = "Hero-Realm", t = NOW - 5 * D })
 rec("purchases", { itemName = "Silk Cloth", qty = 5, price = 500, unit = 100, seller = "Bob", char = "Hero-Realm", t = NOW - 300 })
 local T = Q.Totals(AHLEDGER_DB, "all", nil, NOW)
@@ -454,8 +456,8 @@ do -- events add up to the totals; every grouping does too
   local bc = Q.GroupEvents(events, "char")
   eq(#bc, 2, "by char rows"); eq(bc[1].name, "Hero-Realm", "by char sorted")
   local bd = Q.GroupEvents(events, "day")
-  eq(bd[1].name, date("%Y-%m-%d", NOW - 100), "by day newest first"); eq(bd[1].name > bd[#bd].name, true, "by day order")
-  eq(Q.GroupEvents(events, "month")[1].name, date("%Y-%m", NOW - 100), "by month key")
+  eq(bd[1].name, date("%Y-%m-%d", recent + 100), "by day newest first"); eq(bd[1].name > bd[#bd].name, true, "by day order")
+  eq(Q.GroupEvents(events, "month")[1].name, date("%Y-%m", recent + 100), "by month key")
   local csv = Q.ActivityCSV({ events[1] })
   eq(csv:find("^Time,Type,Item,Quantity,Unit price,Amount,Character\n"), 1, "activity csv header")
   eq(csv:find(",Sold,Swiftthistle,3,830,2368,Hero%-Realm$") ~= nil, true, "activity csv row")
@@ -1196,7 +1198,6 @@ do -- own price recorder
   P.after = function(fn) queue[#queue + 1] = fn end
   Hh.Current = function(id) return prices[tostring(id)] end
   Hh.PriceByKey = function(k) return prices[k] end
-  Hh.History = function() return {} end
   P.BATCH = 1
   local function drain() while #queue > 0 do table.remove(queue, 1)() end end
   P.Run(); P.Run(); P.Run()   -- two extra triggers while running
