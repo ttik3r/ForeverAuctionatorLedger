@@ -207,6 +207,27 @@ function T.Room(db, itemID, now)
   return math.max(0, k - (T.Have(db, now)[itemID] or 0))
 end
 
+-- Units of an item the bag sell advice holds back (AHL-211 follow-up): the manual and set rows only, never the
+-- Sniper's cap. bagUnits of it are in this character's bags now; what the other places and characters hold
+-- (Have less this character's recorded bags, which Have counts when it is not ignored) comes off the keep first.
+-- Returns min(bagUnits, max(0, keep - elsewhere)), 0 without an active row.
+function T.Held(db, itemID, bagUnits, now)
+  local k = T.Keep(db, itemID, now)
+  if not k then return 0 end
+  local mine = db.inv and db.inv[A.Util.Char()]
+  local own = mine and not A.Query.IsIgnored(A.Util.Char()) and (mine.bags or {})[itemID] or 0
+  local elsewhere = math.max(0, (T.Have(db, now)[itemID] or 0) - own)
+  return math.min(bagUnits, math.max(0, k - elsewhere))
+end
+
+-- Do you hold some of the item, and no more than its active row keeps (the tooltip's KEEP)? False without a row
+-- and when you hold none (nothing to keep or sell).
+function T.AtKeep(db, itemID, now)
+  local k = T.Keep(db, itemID, now)
+  local have = k and (T.Have(db, now)[itemID] or 0)
+  return k ~= nil and have > 0 and have <= k
+end
+
 T.WHY_TEXT = { stocked = "stocked", sniper = "the Sniper buys up to it", ended = "the set has ended" }
 
 -- Rows and the units to buy. setID: only that set's rows, ended or not (nil = every active row plus the sniper cap

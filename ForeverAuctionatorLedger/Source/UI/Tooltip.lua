@@ -453,7 +453,9 @@ function T.Gather(item, dbKey, cfg, now)
     if key then extra.value = A.Market.ValueOf(key, now) end
   end
   if cfg.lines.exact ~= "off" and A.History then extra.exact = A.History.IsExact(item.link or item.itemID) end
-  local kept = item.itemID and A.Kept.Is(A.DB.Get(), item.itemID) -- read outside the stats cache: a mark shows at once
+  local db = A.DB.Get()
+  -- a kept item, or one you hold no more than a Targets keep row asks for: read outside the stats cache, a mark shows at once
+  local kept = item.itemID and (A.Kept.Is(db, item.itemID) or A.Targets.AtKeep(db, item.itemID, now))
   if kept then
     if cfg.lines.verdict ~= "off" then extra.verdict = T.KEPT end -- no runner-up or convert hint: nothing to sell
   else

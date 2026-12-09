@@ -208,6 +208,7 @@ local function verdictMatcher()
   end
 end
 
+-- The fallback matcher judges per slot with SellAdvisor.Evaluate: it ignores Targets' held units (the Bags lists only hold those back).
 -- fn(e) -> route index or nil for one bag slot (SellAdvisor.ReadSlot entry), and the source; nil fn when nothing decides.
 function MH.Matcher()
   local src = MH.Source()

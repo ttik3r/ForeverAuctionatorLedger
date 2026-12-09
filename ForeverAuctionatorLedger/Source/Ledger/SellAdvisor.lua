@@ -17,8 +17,8 @@
 -- be mailed to an enchanter); a quest item a quest still uses (SA.QuestUse: it starts one, or a quest in the log
 -- asks for it or hands it out) is kept, one no quest uses is priced like the rest without the AH when quest-bound,
 -- and destroyed when the client says no vendor buys it. Any doubt (log not loaded, a quest no objective explains,
--- price not cached) gives no verdict. Kept items (Ledger/Kept.lua) are
--- priced like the rest but listed in a Keep group after the sell ways, outside the totals. The bag list is
+-- price not cached) gives no verdict. Kept items (Ledger/Kept.lua) and the units Targets holds back (SA.HoldBack)
+-- are priced like the rest but listed in a Keep group after the sell ways, outside the totals. The bag list is
 -- built in batches across frames and rebuilt debounced. TooltipFlags, SkipReason, Plan, QuestUse, CanDisenchant and
 -- Group are pure (tested offline).
 local A = AHLedger
@@ -429,7 +429,7 @@ function SA.Group(items)
   local R = { groups = {}, total = 0, unpriced = 0 }
   for _, it in ipairs(items) do
     local v = it.verdict
-    if it.kept then
+    if it.kept or it.held then
       it.total = v and v.net * (it.count or 1) or 0
       keep.items[#keep.items + 1] = it
       keep.total, keep.count = keep.total + it.total, keep.count + (it.count or 1)
@@ -458,6 +458,43 @@ function SA.Group(items)
   return R
 end
 
+-- Targets' keep rows hold units back (Targets.Held): an item with fewer bag units than its keep short of what
+-- other places hold goes whole to the Keep group (held = true), one with more is split into the surplus (sold as
+-- before) and a held copy. Returns the new item list; the input entries are changed in place.
+function SA.HoldBack(db, items, now)
+  local left, out = {}, {}
+  for _, it in ipairs(items) do
+    if not it.kept then
+      local id = it.itemID
+      if left[id] == nil then
+        local n = 0
+        for _, o in ipairs(items) do if o.itemID == id and not o.kept then n = n + (o.count or 1) end end
+        left[id] = A.Targets.Held(db, id, n, now)
+      end
+      local c, take = it.count or 1, math.min(left[id], it.count or 1)
+      if take > 0 then
+        left[id] = left[id] - take
+        if take < c then
+          local h = {}
+          for k, v in pairs(it) do h[k] = v end
+          h.count, h.held = take, true
+          it.count = c - take
+          out[#out + 1] = it
+          out[#out + 1] = h
+        else
+          it.held = true
+          out[#out + 1] = it
+        end
+      else
+        out[#out + 1] = it
+      end
+    else
+      out[#out + 1] = it
+    end
+  end
+  return out
+end
+
 -- The Keep group of a result, or nil.
 function SA.KeepGroup(R)
   for _, g in ipairs(R and R.groups or {}) do
@@ -469,9 +506,23 @@ end
 function SA.Regroup(db)
   local R = SA.state.result
   if not (R and R.items) then return end
-  for _, it in ipairs(R.items) do it.kept = A.Kept.Is(db, it.itemID) end
-  local N = SA.Group(R.items)
-  N.items, N.skipped, N.t, N.ah = R.items, R.skipped, R.t, R.ah
+  -- Targets' held copies fold back into their entry first (a whole-held entry just loses the mark), then the
+  -- hold-back runs again with the new marks
+  local items = {}
+  for _, it in ipairs(R.items) do
+    local base
+    if it.held then
+      for _, b in ipairs(items) do
+        if b.itemID == it.itemID and b.noAH == it.noAH and b.deSelf == it.deSelf then base = b; break end
+      end
+      if base then base.count = base.count + it.count else it.held = nil end
+    end
+    if not base then items[#items + 1] = it end
+  end
+  for _, it in ipairs(items) do it.kept = A.Kept.Is(db, it.itemID) end
+  items = SA.HoldBack(db, items, R.t)
+  local N = SA.Group(items)
+  N.items, N.skipped, N.t, N.ah = items, R.skipped, R.t, R.ah
   SA.state.result = N
   for _, fn in ipairs(SA.listeners) do pcall(fn, N) end
 end
@@ -572,6 +623,7 @@ function SA.Scan()
     for _, it in ipairs(order) do
       if it.why and not it.verdict and not it.kept then skip(it.why, it.slots) else items[#items + 1] = it end
     end
+    items = SA.HoldBack(db, items, now)
     local R = SA.Group(items)
     R.items, R.skipped, R.t, R.ah = items, skipped, now, ctx.ah
     st.result, st.running = R, false
