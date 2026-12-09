@@ -982,7 +982,11 @@ function UI.CreateStatsPage(parent, ctx)
   ibar:SetPoint("TOPRIGHT", its, "TOPRIGHT", 0, 0)
   ibar:SetHeight(24)
   local isearch = S.SearchBox(ibar, "Search items", function(t)
-    if t ~= its.search then its.search = t; page:Select("items") end
+    if t ~= its.search then
+      its.search = t
+      -- the typing pause can end after the player left By item: the section stays, the table filters when they come back
+      if page.section == "items" then page:Select("items") end
+    end
   end)
   isearch:SetPoint("LEFT", ibar, "LEFT", 0, 0)
   isearch:SetWidth(220)
