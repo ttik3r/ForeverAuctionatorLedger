@@ -52,6 +52,7 @@ end
 local function claimOwn(idx, id, t, qty, unit)
   for _, e in ipairs(idx[id] or {}) do
     local r = e.r
+    -- an item post of several recorded on 0.1.0 has unit = buyout / qty, so it misses its entry here (a duplicate post)
     if not e.used and r.qty == qty and r.unit == unit and math.abs((r.t or 0) - t) <= OWN_WINDOW then
       e.used = true
       return true

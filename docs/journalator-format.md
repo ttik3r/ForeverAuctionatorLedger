@@ -47,8 +47,8 @@ Money to the seller = `value + deposit - consignment`. Journalator's AH "incomin
 |---|---|
 | itemName, itemLink | from the item location |
 | count | quantity |
-| buyout | commodity: unit price; item: total buyout |
-| bid | item posts only (total); nil for commodities |
+| buyout | unit price (PostItem's buyout is per unit, as PostCommodity's unit price) |
+| bid | item posts only (per unit); nil for commodities |
 | deposit | `Calculate*Deposit` result, whole post |
 | time | post time |
 

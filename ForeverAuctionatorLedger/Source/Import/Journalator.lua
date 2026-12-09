@@ -226,9 +226,8 @@ function J.Map(stores)
         local deposit = num(r.deposit)
         if accept(key, "post", name, t, NATIVE_POST_WINDOW, function(n)
           return n.qty == count and n.deposit == deposit end) then
-          local total = num(r.buyout, 0) > 0 and r.buyout or num(r.bid, 0)
-          -- PostItem logs bid and buyout for the whole auction; PostCommodity logs the unit price.
-          local unit = r.bid ~= nil and count > 0 and math.floor(total / count) or total
+          -- buyout (else bid) is the unit price: PostItem's arguments are per unit, PostCommodity's is the unit price
+          local unit = num(r.buyout, 0) > 0 and r.buyout or num(r.bid, 0)
           local rec = {
             itemName = name, link = type(r.itemLink) == "string" and r.itemLink or nil,
             qty = count, unit = unit, deposit = deposit, state = "imported", remaining = 0,

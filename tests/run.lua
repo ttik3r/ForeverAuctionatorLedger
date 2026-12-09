@@ -590,6 +590,10 @@ eq(np, 4, "j posting count")
 eq(states["Tin Ore"], "sold", "j state sold"); eq(states["Copper Ore"], "expired", "j state expired")
 eq(states["Rune Sword"], "cancelled", "j state cancelled"); eq(states["Linen Cloth"], "imported", "j state imported")
 eq(units["Tin Ore"], 100, "j commodity unit"); eq(units["Rune Sword"], 900, "j item unit")
+local jItem = J.Map({ { id = "Logs-2", logs = { Posting = {
+  { itemName = "Bronze Mace", buyout = 500, bid = 400, count = 3, deposit = 9, time = NOW - 6500, source = src() },
+} } } })
+eq(jItem.postings[1] and jItem.postings[1].unit, 500, "j item post of 3 keeps the unit buyout")
 eq(sale.postingId ~= nil and db.postings[sale.postingId].itemName == "Tin Ore", true, "j sale postingId")
 -- Imported postings never open: no future mail can match them
 eq(A.Match.FindOpen("Tin Ore", "Hero-Realm", 1), nil, "j FindOpen tin")
