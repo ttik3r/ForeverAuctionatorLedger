@@ -163,37 +163,62 @@ function Sessions.DefaultPrice(itemID)
   end
 end
 
--- Gold per hour of one session. priceFn(itemID) -> copper or nil (default: DefaultPrice).
--- Returns { hours, gold (looted money), items (quantity), itemValue, repairs, net, gph (nil under a minute) }.
--- net = gold + itemValue - repairs; only the session's character and time span count.
-function Sessions.GoldPerHour(db, s, priceFn, now)
+-- Fills the results of several sessions in one pass over the other-activity and loot records (not one pass per
+-- session). list: { { s = session, r = result } }. Only a session's character and time span count.
+local function fillSessions(db, list, priceFn, now)
   priceFn = priceFn or Sessions.DefaultPrice
   now = now or time()
-  local from = s.start or 0
-  local to = s.stop or now
-  local r = { hours = math.max(0, to - from) / 3600, gold = 0, items = 0, itemValue = 0, repairs = 0 }
-  local function mine(x) return x.char == s.char and (x.t or 0) >= from and (x.t or 0) <= to end
+  local lo, hi = math.huge, -math.huge
+  for _, e in ipairs(list) do
+    local s = e.s
+    e.from, e.to = s.start or 0, s.stop or now
+    e.r = { hours = math.max(0, e.to - e.from) / 3600, gold = 0, items = 0, itemValue = 0, repairs = 0 }
+    if e.from < lo then lo = e.from end
+    if e.to > hi then hi = e.to end
+  end
   for _, o in ipairs(A.Archive.OtherList(db)) do
-    if mine(o) then
-      if o.kind == "loot" and (o.amount or 0) > 0 then r.gold = r.gold + o.amount
-      elseif o.kind == "repair" and (o.amount or 0) < 0 then r.repairs = r.repairs - o.amount end
+    local t = o.t or 0
+    if t >= lo and t <= hi and (o.kind == "loot" or o.kind == "repair") then
+      local amount = o.amount or 0
+      for _, e in ipairs(list) do
+        if o.char == e.s.char and t >= e.from and t <= e.to then
+          if o.kind == "loot" and amount > 0 then e.r.gold = e.r.gold + amount
+          elseif o.kind == "repair" and amount < 0 then e.r.repairs = e.r.repairs - amount end
+        end
+      end
     end
   end
   local cache = {}
   for _, l in ipairs(A.Archive.LootList(db)) do
-    if mine(l) then
-      local qty = l.qty or 1
-      r.items = r.items + qty
-      if cache[l.itemID] == nil then
-        local ok, p = pcall(priceFn, l.itemID)
-        cache[l.itemID] = (ok and type(p) == "number") and p or false
+    local t = l.t or 0
+    if t >= lo and t <= hi then
+      for _, e in ipairs(list) do
+        if l.char == e.s.char and t >= e.from and t <= e.to then
+          local qty = l.qty or 1
+          e.r.items = e.r.items + qty
+          if cache[l.itemID] == nil then
+            local ok, p = pcall(priceFn, l.itemID)
+            cache[l.itemID] = (ok and type(p) == "number") and p or false
+          end
+          if cache[l.itemID] then e.r.itemValue = e.r.itemValue + cache[l.itemID] * qty end
+        end
       end
-      if cache[l.itemID] then r.itemValue = r.itemValue + cache[l.itemID] * qty end
     end
   end
-  r.net = r.gold + r.itemValue - r.repairs
-  r.gph = r.hours >= 1 / 60 and r.net / r.hours or nil
-  return r
+  for _, e in ipairs(list) do
+    local r = e.r
+    r.net = r.gold + r.itemValue - r.repairs
+    r.gph = r.hours >= 1 / 60 and r.net / r.hours or nil
+  end
+end
+
+-- Gold per hour of one session. priceFn(itemID) -> copper or nil (default: DefaultPrice).
+-- Returns { hours, gold (looted money), items (quantity), itemValue, repairs, net, gph (nil under a minute) }.
+-- net = gold + itemValue - repairs; only the session's character and time span count.
+function Sessions.GoldPerHour(db, s, priceFn, now)
+  local list = { { s = s } }
+  fillSessions(db, list, priceFn, now)
+  return list[1].r
 end
 
 -- The last n sessions, newest first, each { start, stop, char, zones (text), played, open, hours, gold, items,
@@ -201,9 +226,11 @@ end
 function Sessions.Rows(db, n, priceFn, now)
   now = now or time()
   local out, list = {}, db.sessions or {}
-  for i = #list, math.max(1, #list - (n or Sessions.SHOW) + 1), -1 do
-    local s = list[i]
-    local r = Sessions.GoldPerHour(db, s, priceFn, now)
+  local entries = {}
+  for i = #list, math.max(1, #list - (n or Sessions.SHOW) + 1), -1 do entries[#entries + 1] = { s = list[i] } end
+  fillSessions(db, entries, priceFn, now)
+  for _, e in ipairs(entries) do
+    local s, r = e.s, e.r
     r.start, r.stop, r.char, r.open, r.played = s.start, s.stop, s.char, s.stop == nil, s.played
     r.zones = table.concat(s.zones or {}, ", ")
     out[#out + 1] = r

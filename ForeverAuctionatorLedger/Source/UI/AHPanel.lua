@@ -980,8 +980,20 @@ A.OnReady(function()
     local function run() pending = false; UI.RefreshAHPanel() end
     if C_Timer and C_Timer.After then C_Timer.After(0.25, run) else run() end
   end
-  -- item names only matter to Recent and Undercut; the tool tabs' rows are too costly to rebuild 4 times a second
-  A.Events.Register("GET_ITEM_INFO_RECEIVED", function() if not TOOLS[tab] then throttled() end end)
+  -- item names only matter to Recent and Undercut (and the Bags tab, and the item being posted); the tool tabs' rows
+  -- are too costly to rebuild 4 times a second. The client answers for every item it loads, so an item that is not on
+  -- screen changes nothing.
+  A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, itemID)
+    if TOOLS[tab] then return end
+    if itemID and tab ~= "bags" and not (selected and selected.itemID == itemID) then
+      local shown = false
+      for _, e in ipairs(panel and panel.events or {}) do
+        if e.itemID == itemID then shown = true break end
+      end
+      if not shown then return end
+    end
+    throttled()
+  end)
   A.Data.Subscribe(throttled)
   -- a scan step ("progress") changes no plan input; the plan's deal lists are memoised (Ledger/DEDeals.lua), so a hit
   -- only adds its own items

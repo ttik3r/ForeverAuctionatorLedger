@@ -227,12 +227,9 @@ local function readRecipe(e, prof)
   return id, { n = type(e.name) == "string" and e.name or nil, o = out, q = q, r = r, p = prof }
 end
 
-function MC.Recipes()
+local function readRecipes(db)
   local out = {}
-  if not MC.Loaded() then return out end
   pcall(function()
-    local _, db = MC.Global()
-    if not db then return end
     local nodes = 0
     local function walk(t, depth, prof)
       if nodes > MAX_NODES or depth > 5 then return end
@@ -255,6 +252,24 @@ function MC.Recipes()
     end
   end)
   for _, rec in pairs(out) do if rec.p == "" then rec.p = nil end end
+  return out
+end
+
+-- The walk costs milliseconds and ~1 MB, and the lists ask often (the Sniper page, the deal memos), so its result is
+-- kept for the saved-variables table it read, 10 seconds at most (Mastercraft edits that table in place). The result is
+-- shared: callers treat it as read-only.
+local RECIPES_TTL = 10
+local recipeCache -- { db, t, out }
+
+function MC.Recipes()
+  if not MC.Loaded() then return {} end
+  local _, db = MC.Global()
+  if not db then return {} end
+  local now = time()
+  local c = recipeCache
+  if c and c.db == db and now - c.t < RECIPES_TTL and now >= c.t then return c.out end
+  local out = readRecipes(db)
+  recipeCache = { db = db, t = now, out = out }
   return out
 end
 

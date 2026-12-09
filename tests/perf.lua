@@ -607,5 +607,62 @@ return function(A, eq, fresh, NOW)
     eq(aReads, 0, "partial pass on full candles reads no available"); eq(histCalls, 0, "nor any history")
     Auctionator, H.Current, H.PriceByKey, P.after, U.AH, P.scanHook = (table.unpack or unpack)(saved, 1, 6)
   end
+
+  -- Views side (FAL-259 part 2): shared results and cheap lookups behave as the plain scans did.
+  do
+    fresh()
+    local MC, C = A.Mastercraft, A.Crafting
+    MastercraftDB = { recipes = { ["Player-1"] = { Cooking = { list = {
+      { id = 501, output = 600, outputQty = 2, name = "Stew", reagents = { { itemID = 700, qty = 3 } } },
+      { id = 502, output = 601, name = "Pie", reagents = { { itemID = 701, qty = 1 } } } } } } } }
+    MC.Recheck()
+    local r1 = MC.Recipes()
+    eq(MC.Recipes() == r1, true, "Mastercraft recipes are read once, not on every call")
+    eq(r1[501] and r1[501].o, 600, "cached Mastercraft recipes are the parsed ones")
+    MastercraftDB = { recipes = { ["Player-1"] = { Cooking = { list = {
+      { id = 503, output = 602, reagents = { { itemID = 702, qty = 1 } } } } } } } }
+    local r2 = MC.Recipes()
+    eq(r2[503] ~= nil and r2[501] == nil, true, "a new Mastercraft table is read again")
+    local db = A.DB.Get()
+    db.recipes = { [503] = { o = 602, q = 1, r = { { 702, 1 } } }, [9] = { o = 9, q = 1, r = { { 1, 1 } } } }
+    local n = 0
+    for _ in pairs(C.AllRecipes(db)) do n = n + 1 end
+    eq(C.Count(db), n, "Count equals the merged recipes (an id both have counts once)")
+    eq(n, 2, "merged recipes are the union")
+    MastercraftDB = nil; MC.Recheck()
+
+    -- the tooltip config fills from defaults without sharing them
+    local T = A.Tooltip
+    local cfg = T.Config({})
+    cfg.lines.exact = "off"; cfg.period = "all"
+    eq(T.Config({}).lines.exact, T.Defaults().lines.exact, "a changed config does not change the defaults")
+    eq(T.Config({}).period, "7d", "a fresh config starts from the default period")
+
+    -- loot: the merged list is shared per data version and follows a new record
+    fresh(); db = A.DB.Get()
+    db.archive = { ["2026-01"] = { loot = { { t = NOW - 400 * DAY, char = "A-R", itemID = 1, qty = 1 } } } }
+    db.loot = { { t = NOW - 10, char = "A-R", itemID = 2, qty = 3 } }
+    local l1 = A.Archive.LootList(db)
+    eq(#l1, 2, "archived and live loot are listed"); eq(A.Archive.LootList(db) == l1, true, "the merged loot list is shared")
+    table.insert(db.loot, { t = NOW - 5, char = "A-R", itemID = 3, qty = 1 })
+    eq(#A.Archive.LootList(db), 3, "a new loot record shows in the merged list")
+
+    -- sessions: all rows in one pass give what one session at a time gives
+    db.sessions = { { start = NOW - 7200, stop = NOW - 3600, char = "A-R", zones = {} }, { start = NOW - 100, char = "A-R", zones = {} },
+      { start = NOW - 100, char = "B-R", zones = {} } }
+    db.other = { { id = 1, t = NOW - 5000, char = "A-R", kind = "loot", amount = 500 }, { id = 2, t = NOW - 50, char = "A-R", kind = "repair", amount = -70 },
+      { id = 3, t = NOW - 50, char = "B-R", kind = "loot", amount = 9 } }
+    local price = function(id) return id * 10 end
+    local rows = A.Sessions.Rows(db, 10, price, NOW)
+    eq(#rows, 3, "a row per session")
+    for i, row in ipairs(rows) do
+      local one = A.Sessions.GoldPerHour(db, db.sessions[#db.sessions - i + 1], price, NOW)
+      eq(row.gold == one.gold and row.items == one.items and row.itemValue == one.itemValue and row.repairs == one.repairs, true,
+        "session row " .. i .. " matches its own scan")
+    end
+    eq(rows[3].gold, 500, "the old session counts only its own time span"); eq(rows[2].repairs, 70, "the open session counts its repair")
+    eq(rows[1].gold, 9, "another character's session counts only its own gold")
+
+  end
   fresh()
 end

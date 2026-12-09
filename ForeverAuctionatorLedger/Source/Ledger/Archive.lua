@@ -110,15 +110,20 @@ function AR.ArchiveLoot(db, cutoff)
   return n
 end
 
--- Live and archived loot records, oldest first.
+-- Live and archived loot records, oldest first. With an archive the merged list is cached for the data version and
+-- the live count (loot records carry no id) and shared: callers must not modify it.
+local lootMerged -- { db, v, n, out }
 function AR.LootList(db)
   local live = db.loot or {}
   if isEmpty(db) then return live end
+  local c = lootMerged
+  if c and c.db == db and c.v == A.Data.version and c.n == #live then return c.out end
   local out = {}
   for _, m in pairs(db.archive) do
     for _, r in ipairs(m.loot or {}) do out[#out + 1] = r end
   end
   for _, r in ipairs(live) do out[#out + 1] = r end
+  lootMerged = { db = db, v = A.Data.version, n = #live, out = out }
   return out
 end
 

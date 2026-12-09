@@ -144,14 +144,23 @@ end
 local function place(o, f, res)
   local b = f.button
   o.res = res
-  o:SetScale(b:GetEffectiveScale() / UIParent:GetEffectiveScale())
-  o:SetFrameStrata(b:GetFrameStrata())
-  o:SetFrameLevel(b:GetFrameLevel() + 10)
+  local scale, strata, level = b:GetEffectiveScale() / UIParent:GetEffectiveScale(), b:GetFrameStrata(), b:GetFrameLevel() + 10
+  local msg = "Below what a vendor pays: post at " .. U.Money(res.breakEven) .. " or more"
+  -- the 5 Hz refresh finds it all unchanged almost always: the anchors follow the button by themselves
+  if o.placed and o.placed.b == b and o.placed.scale == scale and o.placed.strata == strata and o.placed.level == level
+      and o.placed.msg == msg and o.placed.w == o.text:GetStringWidth() and o:IsShown() then
+    return
+  end
+  o.placed = { b = b, scale = scale, strata = strata, level = level, msg = msg }
+  o:SetScale(scale)
+  o:SetFrameStrata(strata)
+  o:SetFrameLevel(level)
   o:ClearAllPoints()
   o:SetPoint("TOPLEFT", b, "TOPLEFT")
   o:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT")
-  o.text:SetText("Below what a vendor pays: post at " .. U.Money(res.breakEven) .. " or more")
+  o.text:SetText(msg)
   o.msg:SetSize(o.text:GetStringWidth() + 12, o.text:GetStringHeight() + 6)
+  o.placed.w = o.text:GetStringWidth() -- a text size change moves the width: the next refresh places again
   o:Show()
 end
 

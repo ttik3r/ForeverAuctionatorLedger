@@ -3985,9 +3985,17 @@ do
     check(panel.events ~= before, "AH panel did not refresh on a data change")
     -- item data arriving re-renders
     local ev = panel.events
-    panel.events = {}
+    panel.events = { { itemID = 1 } } -- an item on screen
     PG.fireEvent("GET_ITEM_INFO_RECEIVED", 1, true); tickSeconds(0.5)
     check(panel.events ~= ev and #panel.events == #ev, "AH panel did not refresh on GET_ITEM_INFO_RECEIVED")
+    -- only an item on screen is worth a re-render
+    local ev2 = panel.events
+    panel.events = { { itemID = 1 } }
+    local sentinel = panel.events
+    PG.fireEvent("GET_ITEM_INFO_RECEIVED", 987654321, true); tickSeconds(0.5)
+    check(panel.events == sentinel, "AH panel refreshed for an item that is not on screen")
+    PG.fireEvent("GET_ITEM_INFO_RECEIVED", 1, true); tickSeconds(0.5)
+    check(panel.events ~= sentinel, "AH panel did not refresh for an item on screen")
     -- post price hint: an item selected on the Auctionator Selling tab, then one in the AH sell frame
     check(not panel.hint:IsShown(), "post hint shown without a selected item")
     local hid
