@@ -100,7 +100,9 @@ return function(A, eq, fresh, NOW)
   eq(#A.Archive.LootList(db), 3, "archived loot stays queryable")
   eq(A.Archive.Counts(db).loot, 2, "archive counts loot")
   eq(L.Prune(db, NOW), 0, "prune is idempotent")
-  A.Archive.Restore(db)
+  v = A.Data.version
+  eq(A.Archive.Restore(db).loot, 2, "restore counts the loot it moves")
+  eq(A.Data.version > v, true, "restoring loot alone refreshes the views")
   eq(#db.loot, 3, "restore brings loot back")
   eq(L.Prune({}, NOW), 0, "no loot list")
 

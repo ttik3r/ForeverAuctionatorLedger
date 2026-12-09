@@ -178,7 +178,7 @@ end
 -- Moves the records of one month ("YYYY-MM"), or of every month when key is nil, back into the
 -- live lists. Returns the counts moved.
 function AR.Restore(db, key)
-  local moved = { sales = 0, purchases = 0, failures = 0, postings = 0, other = 0 }
+  local moved = { sales = 0, purchases = 0, failures = 0, postings = 0, other = 0, loot = 0 }
   for k, m in pairs(db.archive or {}) do
     if key == nil or key == k then
       for _, name in ipairs(AR.LISTS) do
@@ -188,14 +188,14 @@ function AR.Restore(db, key)
       db.other = db.other or {}
       for _, r in ipairs(m.other or {}) do table.insert(db.other, r); moved.other = moved.other + 1 end
       db.loot = db.loot or {}
-      for _, r in ipairs(m.loot or {}) do table.insert(db.loot, r) end
+      for _, r in ipairs(m.loot or {}) do table.insert(db.loot, r); moved.loot = moved.loot + 1 end
       db.archive[k] = nil
     end
   end
   if A.Query then
     for _, name in ipairs(AR.LISTS) do A.Query.SortByTime(db[name]) end -- restored records are older
   end
-  if moved.sales + moved.purchases + moved.failures + moved.postings + moved.other > 0 then
+  if moved.sales + moved.purchases + moved.failures + moved.postings + moved.other + moved.loot > 0 then
     AR.Invalidate()
     if A.Data and A.Data.Changed then A.Data.Changed() end
   end
