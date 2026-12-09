@@ -79,16 +79,17 @@ export function changelog() {
 
 export interface Topic { id: string; title: string; q: { q: string; a: string }[] }
 
-// The Help page's topics from H.TOPICS in Help.lua, without What's new (the Changelog page has it). A change to
-// the table's shape fails the build rather than dropping or cutting short a topic or question: each answer must
-// be one string literal, and every `q = "` in the table must be read.
+// The Help page's topics from H.TOPICS in Help.lua, without What's new (the Changelog page has it). The site shows
+// the English: a string is read whether or not it is wrapped in L[...]. A change to the table's shape fails the
+// build rather than dropping or cutting short a topic or question: each answer must be one string literal, and
+// every `q = "` (or `q = L["`) in the table must be read.
 export function help(): Topic[] {
   const src = read("ForeverAuctionatorLedger/Source/Core/Help.lua");
   const start = src.indexOf("H.TOPICS = {");
   const end = src.indexOf("\n}\n", start);
   if (start < 0 || end < 0) throw new Error("Help.lua: no H.TOPICS table");
   const body = src.slice(start, end);
-  const str = String.raw`"((?:[^"\\]|\\.)*)"`;
+  const str = String.raw`(?:L\[)?"((?:[^"\\]|\\.)*)"\]?`;
   const unquote = (s: string) => s.replace(/\\(.)/g, (_, c) => (c === "n" ? "\n" : c));
   const heads = [...body.matchAll(new RegExp(String.raw`\{ key = (?:"\w+"|H\.NEW), title = ${str}, q = \{`, "g"))];
   const topics = heads.map((h, i) => {
@@ -97,7 +98,7 @@ export function help(): Topic[] {
       q: unquote(m[1]),
       a: unquote(m[2]),
     }));
-    const entries = part.match(/\bq = "/g)?.length ?? 0;
+    const entries = part.match(/\bq = (?:L\[)?"/g)?.length ?? 0;
     if (q.length !== entries) {
       throw new Error(`Help.lua: read ${q.length} of ${entries} questions in "${h[1]}"; update site/src/lib/repo.ts`);
     }
