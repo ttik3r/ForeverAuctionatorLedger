@@ -31,9 +31,9 @@ local function call(item, p, fn)
   if ok then return a, b end
 end
 
+-- The tooltip's cached numbers (ItemStats.Stats): another addon's tooltip hook asks for the same item every refresh.
 local function stats(db, it, p)
-  local startT = p ~= "all" and Q.RangeStart(p, time()) or nil
-  return IS.Compute(db, it, startT)
+  return IS.Stats(db, it, p, time())
 end
 
 function V1.GetVersion() return 1 end
