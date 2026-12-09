@@ -31,7 +31,7 @@ body:
     id: version
     attributes:
       label: Addon version
-      description: From the AddOns list or the first line of `/fal bug`.
+      description: From the AddOns list or the `Addon:` line of `/fal bug`.
     validations:
       required: true
   - type: textarea
