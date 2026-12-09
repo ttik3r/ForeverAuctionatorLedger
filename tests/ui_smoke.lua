@@ -252,6 +252,30 @@ do
   for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end end
   check(lines > 20, "ledger chart and sparklines drew too few lines: " .. lines)
 end
+do -- FAL-257: the chart redraws once per settled size, and not at all for data that did not change
+  A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  local ch = win.view.pages.ledger.chart
+  local redraws, real = 0, ch.Redraw
+  ch.Redraw = function(self, ...) redraws = redraws + 1; return real(self, ...) end
+  local function copy(t) if type(t) ~= "table" then return t end local o = {} for k, v in pairs(t) do o[k] = copy(v) end return o end
+  local spec = ch.spec
+  ch:SetData(copy(spec)); ch:SetData(copy(spec))
+  check(redraws == 0, "SetData with unchanged data redrew the chart (" .. redraws .. ")")
+  local changed = copy(spec)
+  changed.xmax = (changed.xmax or 0) + 1
+  ch:SetData(changed)
+  check(redraws == 1, "SetData with new data should redraw once (" .. redraws .. ")")
+  redraws = 0
+  local onSize = ch.frame:GetScript("OnSizeChanged")
+  local realW = ch.frame.GetWidth
+  ch.frame.GetWidth = function(self) return realW(self) - 40 end -- the size the resize ended on
+  for _ = 1, 5 do onSize(ch.frame) end
+  check(redraws == 0, "a resize step redrew the chart before the size settled (" .. redraws .. ")")
+  tickSeconds(0.3)
+  check(redraws == 1, "five resize steps should redraw the chart once (" .. redraws .. ")")
+  ch.frame.GetWidth = nil; tickSeconds(0.3)
+  ch.Redraw = real
+end
 do -- AHL-169: the headless text width is the browser playground's font (widths measured there at 12 px) scaled 1.08
   -- to cover Friz Quadrata, never narrower than the browser
   for text, browser in pairs({ ["ALL GOLD NET"] = 89.86, ["BIGGEST SALE"] = 83.96 }) do
