@@ -1,0 +1,92 @@
+name: Release
+
+# A tag pushed by the maintainer (docs/RELEASING.md, step 6) publishes the tag's GitHub Release: `vX.Y.Z` a
+# release, `vX.Y.Z-<pre>` (rc.1, alpha.1, beta.1) a prerelease. The tag must match `## Version:` in the .toc
+# (a prerelease: its X.Y.Z). The run repeats CI's checks on the tagged commit, builds
+# dist/ForeverAuctionatorLedger-v<version>-forever.zip with scripts/package.sh and attaches it. The notes are the
+# version's section of CHANGELOG.md; a prerelease has none yet and gets the next release's entries
+# (scripts/changelog.sh show). The same zip goes to CurseForge by hand (step 8).
+#
+# Free on a public repository: one standard Linux runner, no artifacts, no cache. Only people with write access
+# push tags, so no pull request's code runs here with the write token.
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Version
+        run: |
+          v=${TAG#v}
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Tag $TAG is not vX.Y.Z or vX.Y.Z-<pre>."; exit 1
+          fi
+          toc=$(sed -n 's/^##[[:space:]]*Version:[[:space:]]*//p' ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc | tr -d '\r' | head -n1)
+          if [ "$toc" != "$v" ] && [ "$toc" != "${v%%-*}" ]; then
+            echo "::error::Tag $TAG does not match the .toc's Version: $toc."; exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Install Lua 5.1 and LuaJIT
+        run: sudo apt-get update -q && sudo apt-get install -y -q lua5.1 luajit
+
+      - name: Syntax
+        run: find ForeverAuctionatorLedger AHLedgerProbe playground/wow playground/data -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+
+      - name: Tests
+        run: scripts/test.sh
+
+      - name: Tests (LuaJIT)
+        run: LUA=luajit scripts/test.sh
+
+      - name: Changelog fragments
+        run: scripts/changelog.sh check
+
+      - name: Package
+        run: scripts/package.sh --version "$VERSION" --skip-tests
+
+      - name: Notes
+        run: |
+          notes=dist/notes-$VERSION.md
+          if [[ "$VERSION" == *-* ]]; then
+            scripts/changelog.sh show > "$notes"
+          else
+            awk -v v="$VERSION" 'index($0, "## " v " ") == 1 { f = 1; next } /^## / && f { exit } f' CHANGELOG.md > "$notes"
+          fi
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::error::No release notes for $VERSION: CHANGELOG.md has no section for it (scripts/changelog.sh build $VERSION)."; exit 1
+          fi
+          echo "NOTES=$notes" >> "$GITHUB_ENV"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=()
+          [[ "$VERSION" == *-* ]] && pre=(--prerelease)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag "${pre[@]}" \
+            --title "Forever Auctionator Ledger $VERSION" --notes-file "$NOTES" \
+            "dist/ForeverAuctionatorLedger-v$VERSION-forever.zip"
+          {
+            echo "## Forever Auctionator Ledger $VERSION"
+            echo
+            echo "Published $TAG with dist/ForeverAuctionatorLedger-v$VERSION-forever.zip. Upload the same zip to CurseForge (docs/RELEASING.md, step 8)."
+          } >> "$GITHUB_STEP_SUMMARY"

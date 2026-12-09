@@ -11,8 +11,8 @@ ideas and code are welcome. The maintainer is [@ttik3r](https://github.com/ttik3
 - Idea: open a [feature request](../../issues/new?template=feature-request.yml) with what it helps you do.
 - A security problem goes privately, never in an issue: see [SECURITY.md](SECURITY.md).
 
-An issue labelled `needs-info` waits on its reporter: with no reply for 21 days the maintainer closes it (a
-reply reopens it). `confirmed` and `on-hold` issues are never closed that way.
+An issue labelled `needs-info` waits on its reporter: with no reply for 14 days it is marked stale, and 7
+days later closed (a reply reopens it). `confirmed` and `on-hold` issues are never closed that way.
 
 ## Branches
 
@@ -42,9 +42,10 @@ Install Lua 5.1 (`brew install lua@5.1`, `apt install lua5.1`); LuaJIT runs the 
 | Changelog | `scripts/changelog.sh check` | Every fragment you add; after a hand edit of CHANGELOG.md, regenerate the in-game What's new with `scripts/changelog.sh whatsnew > ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` |
 | Package | `scripts/package.sh --allow-dirty` | A change to the .toc or the file list |
 
-GitHub Actions is off: nothing runs on GitHub. Before merging, the maintainer reruns the tests under Lua 5.1
-and LuaJIT, the syntax check and the changelog check locally, with your branch merged into next. Say in the
-pull request which checks you ran and what they gave. A test failing on next before your change is not yours
+CI on GitHub (**Tests**) runs the syntax check, every test file under Lua 5.1 and LuaJIT, the changelog check and
+the package build on each pull request once it is ready for review: open it as a draft while you still push, and
+mark it ready when it is done (each push after that runs CI again). **Tests** and **Base branch** (the PR base
+check) must pass before a pull request merges into next. A test failing on next before your change is not yours
 to fix: say so in the pull request.
 
 Test in the game too when you can: copy `ForeverAuctionatorLedger/` into `Interface/AddOns/`, `/reload`,
@@ -103,7 +104,7 @@ The maintainer reads the whole diff before running any of it, the tests included
 - Chat or addon messages sent without the player's action (`SendChatMessage`, `C_ChatInfo`), beyond the
   opt-in price check replies.
 - Changes to SavedVariables layout without a migration and its test, or anything that can erase records.
-- Changes to `.github/`, `scripts/`, `AGENTS.md` and `skills/`, which run the checks or steer agents.
+- Changes to `.github/`, `scripts/`, `AGENTS.md` and `skills/`, which run on CI or steer agents.
 
 Then the tests, an in-game check and whether the change fits the coming release. A pull request that
 fails the safety read is closed with the reason.
