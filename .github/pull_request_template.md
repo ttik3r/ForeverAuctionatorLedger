@@ -1,28 +1,24 @@
 <!-- Base branch: next, never main (release/ and hotfix/ branches only when the maintainer asks). See CONTRIBUTING.md, "Branches". -->
 
-## Issues
+## Summary
 
-<!-- One line per issue this fixes: "closes #N". That links this pull request to the issue. "See #N" is only a link. -->
+<!-- What changes for the player, and why, in a few bullets. Name the files and functions where it helps the
+review. Say how this differs from any open pull request on the same issue. End with one "Closes #N." per issue
+it fixes. -->
 
-- [ ] I checked for open pull requests on the same issue (`gh pr list --state open --search "<N>"`) and found none, or say here how this one differs:
+-
 
-## What and why
+## Testing
 
-<!-- What changes for the player, and why. -->
+<!-- Each check you ran and its result, the tests you added, and what you did and saw in the WoW: Forever client.
+See CONTRIBUTING.md, "Checks". -->
 
-## Tested in game
+- Ran locally: `scripts/test.sh` under Lua 5.1 and `LUA=luajit scripts/test.sh`, `scripts/changelog.sh check`:
+- Added tests:
+- In game:
+- Not run, and why:
 
-<!-- What you did in the WoW: Forever client and what you saw. "Not tried in game" is an answer too: say so. -->
+## AI assistance
 
-## Checks
-
-<!-- Run what you changed; see CONTRIBUTING.md "Checks". -->
-
-- [ ] I ran the checks for what I changed and give their results here: `scripts/test.sh` under Lua 5.1 and `LUA=luajit scripts/test.sh` (or one file: `scripts/test.sh tests/<file>.lua`), and `scripts/changelog.sh check`
-- [ ] Not run, and why:
-- [ ] A changelog fragment in `changes/` (`scripts/changelog.sh add ...`), crediting the reporter
-- [ ] An AI agent wrote or helped with this. **Model and tool:** ____
-
-## Maintainer review
-
-<!-- Safety read of the full diff before running any code (CONTRIBUTING.md, "How a pull request is reviewed"), then release scope. -->
+- [ ] An AI coding agent wrote or edited parts of this pull request.
+- Model and tool:
