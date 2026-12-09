@@ -842,11 +842,20 @@ local function refreshShown()
   pcall(GameTooltip.RefreshData, GameTooltip)
 end
 
-local MODIFIER_KEYS = { LSHIFT = true, RSHIFT = true, LALT = true, RALT = true, LCTRL = true, RCTRL = true }
-local function onModifier(_, key)
+local MODIFIER_KEYS = { LSHIFT = "shift", RSHIFT = "shift", LALT = "alt", RALT = "alt", LCTRL = "ctrl", RCTRL = "ctrl" }
+-- Does some line use this key's mode? Shift always rebuilds; Alt and Ctrl only when a line waits for them.
+function T.UsesModifier(mod)
+  if mod == "shift" then return true end
+  if not A.DB.ready then return false end
+  for _, mode in pairs(T.Config().lines) do if mode == mod then return true end end
+  return false
+end
+function T.OnModifier(_, key)
   if key and not MODIFIER_KEYS[key] then return end
+  if key and not T.UsesModifier(MODIFIER_KEYS[key]) then return end
   refreshShown()
 end
+local function onModifier(...) return T.OnModifier(...) end
 
 A.Events.Register("MODIFIER_STATE_CHANGED", onModifier)
 A.BagSlots.Subscribe(refreshShown) -- a finished pass of the cheapest bag shows on the tooltip still open

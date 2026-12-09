@@ -113,6 +113,34 @@ return function(A, eq, fresh, NOW)
   eq(T.StackOf({ guid = "Item-1" }), 14, "the stack under the cursor from the item GUID")
   eq(T.StackOf({}), nil, "no GUID, no stack"); C_Item = nil
 
+  -- ## Cache key: items of one base id and level share an entry whatever the link's suffix
+  IS.Invalidate()
+  local l1, l2 = "|cff1eff00|Hitem:6::::::::60:::::-12|h[Coif of A]|h|r", "|cff1eff00|Hitem:6::::::::60:::::-34|h[Coif of B]|h|r"
+  eq(rawequal(IS.Destroy({ itemID = 6, link = l1 }, NOW), IS.Destroy({ itemID = 6, link = l2 }, NOW)), true, "two links, one entry")
+  local realInfo = GetItemInfo
+  function GetItemInfo() return "Mail Coif", nil, 2, 31, nil, nil, nil, nil, "INVTYPE_HEAD", nil, nil, 4, 4 end
+  eq(rawequal(IS.Destroy({ itemID = 6, link = l1 }, NOW), IS.Destroy({ itemID = 6, link = l2 }, NOW)), true, "same level again")
+  local other = IS.Destroy({ itemID = 6, link = l1 }, NOW)
+  GetItemInfo = realInfo
+  eq(rawequal(other, IS.Destroy({ itemID = 6, link = l1 }, NOW)), false, "another level is another entry")
+
+  -- ## Alt and Ctrl presses rebuild the tooltip only when a line uses that key
+  local refreshed, savedTip = 0, GameTooltip
+  GameTooltip = { IsShown = function() return true end, GetItem = function() return "x", "y" end,
+    RefreshData = function() refreshed = refreshed + 1 end }
+  local c = T.Config()
+  for k in pairs(c.lines) do if c.lines[k] == "alt" or c.lines[k] == "ctrl" then c.lines[k] = "shift" end end
+  T.OnModifier(nil, "LALT"); T.OnModifier(nil, "LCTRL")
+  eq(refreshed, 0, "no line on Alt or Ctrl: no rebuild")
+  T.OnModifier(nil, "LSHIFT"); eq(refreshed, 1, "Shift always rebuilds")
+  c.lines.disenchant = "alt"
+  T.OnModifier(nil, "RALT"); eq(refreshed, 2, "a line on Alt: Alt rebuilds")
+  T.OnModifier(nil, "LCTRL"); eq(refreshed, 2, "Ctrl still skipped")
+  c.lines.disenchant = "ctrl"
+  T.OnModifier(nil, "LCTRL"); eq(refreshed, 3, "a line on Ctrl: Ctrl rebuilds")
+  T.OnModifier(nil, "SOMETHING"); eq(refreshed, 3, "other keys never")
+  GameTooltip = savedTip
+
   GetItemInfo, A.History.Current, A.Market.NameOf, Auctionator = saved.GetItemInfo, saved.Current, saved.NameOf, saved.Auctionator
   IS.Invalidate()
 end

@@ -348,36 +348,42 @@ end
 -- prospecting: the table and the casts, priced with Auctionator. Returns { de (before the AH cut, unrounded: Verdict
 -- applies the cut), net (after the cut: the deals' value), source ("measured" | "estimate" | "auctionator"), deN (casts
 -- measured), mats = { { id, chance, qty, low, high, price } } (DE), yield (mill / prospect) } or nil when none applies.
+-- The cache miss of IS.Destroy: the value of item (itemID, link) whose client facts are info = { quality, ilvl,
+-- classID, subclassID, equipLoc } (nil: not known), at AH ah, from db d.
+function IS.DestroyFor(d, item, info, ah, now)
+  local H, DD, D = A.History, A.DEDeals, A.Destroy
+  local function priceOf(id) return H and H.HomePrice(id) or nil end
+  local de, net, source, deN, mats
+  if d and info and DD.Disenchantable(info) and type(info.ilvl) == "number" then
+    local y = DD.Yield(d, info.quality, info.ilvl, info.classID, function(_, k) return D.MeasuredAllCached(d)[k] end)
+    if y then
+      local val, ms, _, _, gross = DD.Value(y, ah, function(k, a2)
+        return DD.PriceAt(k, a2, d, now, { kind = "item", itemID = tonumber(k) })
+      end)
+      if val then de, net, source, mats = gross, val, y.source, ms; deN = y.source == "measured" and y.n or nil end
+    end
+  end
+  if not de then -- no yield with a price: Auctionator's own estimate
+    local own = H and H.DisenchantPrice and H.DisenchantPrice(item.link, item.itemID) or nil
+    if own then de, net, source = own, math.floor(own * (1 - A.Util.Cut(ah))), "auctionator" end
+  end
+  local yield = item.itemID and D.Value(item.itemID, priceOf, d) or nil
+  if not de and not yield then return false end
+  return { de = de, net = net, source = source, deN = deN, mats = mats, yield = yield, ah = ah }
+end
+
+-- The value depends on the AH, the item and its level (gear of one base item with another suffix shares an entry; the
+-- link only picks the level), so the cache key is those, not the link.
 function IS.Destroy(item, now)
   local ah = A.Util.AH() or "faction"
-  local key = "d|" .. ah .. "|" .. IS.ItemKey(item) .. "|" .. tostring(item.link or "")
-  local v = IS.Cached(key, now, function()
-    local H, DD, D = A.History, A.DEDeals, A.Destroy
-    local d = A.DB.ready and A.DB.Get() or nil
-    local function priceOf(id) return H and H.HomePrice(id) or nil end
-    local de, net, source, deN, mats
-    if d and (item.link or item.itemID) then
-      local ok, name, _, q, il, _, _, _, _, equipLoc, _, _, cls, sub = pcall(GetItemInfo, item.link or item.itemID)
-      local info = ok and type(q) == "number" and { quality = q, ilvl = il, classID = cls, subclassID = sub, equipLoc = equipLoc } or nil
-      if info and DD.Disenchantable(info) and type(il) == "number" then
-        local y = DD.Yield(d, q, il, cls, function(_, k) return D.MeasuredAllCached(d)[k] end)
-        if y then
-          local now2 = now
-          local val, ms, _, _, gross = DD.Value(y, ah, function(k, a2)
-            return DD.PriceAt(k, a2, d, now2, { kind = "item", itemID = tonumber(k) })
-          end)
-          if val then de, net, source, mats = gross, val, y.source, ms; deN = y.source == "measured" and y.n or nil end
-        end
-      end
-    end
-    if not de then -- no yield with a price: Auctionator's own estimate
-      local own = H and H.DisenchantPrice and H.DisenchantPrice(item.link, item.itemID) or nil
-      if own then de, net, source = own, math.floor(own * (1 - A.Util.Cut(ah))), "auctionator" end
-    end
-    local yield = item.itemID and D.Value(item.itemID, priceOf, d) or nil
-    if not de and not yield then return false end
-    return { de = de, net = net, source = source, deN = deN, mats = mats, yield = yield, ah = ah }
-  end)
+  local d = A.DB.ready and A.DB.Get() or nil
+  local info
+  if d and (item.link or item.itemID) then
+    local ok, _, _, q, il, _, _, _, _, equipLoc, _, _, cls, sub = pcall(GetItemInfo, item.link or item.itemID)
+    if ok and type(q) == "number" then info = { quality = q, ilvl = il, classID = cls, subclassID = sub, equipLoc = equipLoc } end
+  end
+  local key = "d|" .. ah .. "|" .. IS.ItemKey(item) .. "|" .. tostring(info and info.ilvl)
+  local v = IS.Cached(key, now, function() return IS.DestroyFor(d, item, info, ah, now) end)
   return v or nil
 end
 
