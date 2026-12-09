@@ -43,7 +43,7 @@ WoW: Forever (build 1.60.1, Interface `16001`, launched 2026-11-04). Runs on the
 - Duration codes: 1 gives `timeLeftSeconds` 7198 at the post (2 h), 2 gives 28798 (8 h). Code 3 not seen yet.
 - `GetOwnedAuctionInfo` rows: `auctionID, buyoutAmount, itemKey, itemLink, quantity, status, timeLeftSeconds`. `status` 0 is active, 1 sold (the row stays, counting down about 1 h). `timeLeftSeconds` is seconds. `OWNED_AUCTIONS_UPDATED` has no payload.
 - `UNIT_SPELLCAST_SENT` for the player: the target (2nd arg) is a secret value, so the source item of a cast comes from the bag diff. `C_TradeSkillUI.GetRecipeSchematic` gives the reagents and output quantities of known recipes; enchants have no reagents in it.
-- `CHAT_MSG_SYSTEM` text reached the probe as a secret value on all 4 lines logged (whether only inside a restriction is open), so `ERR_AUCTION_*` matching needs the secret guards.
+- `CHAT_MSG_SYSTEM` text reached the probe as a secret value on all 4 lines logged (not known whether that is only while a restriction is open), so `ERR_AUCTION_*` matching needs the secret guards, and the sale notice above ("A buyer has been found ...", read by `Recorder/System.lua` `S.OnMessage`) is parsed only when its text is readable.
 - `ADDON_RESTRICTION_STATE_CHANGED(type, state)`: two plain numbers; types 0, 1, 4, 5 seen, state 0 or 1.
 - Loot: a mob corpse slot has a `Creature-` source GUID; a money slot has empty `GetLootSlotInfo` and an unnamed item link.
 - `COMMODITY_PURCHASE_SUCCEEDED` fires with the item id.

@@ -6,7 +6,7 @@ Sources: five research passes (Forever economy, client API limits, user demand, 
 
 - One world per region; rulesets Normal / PvP / RP / RP-PvP, no gold or items between them.
 - Per ruleset: Alliance AH, Horde AH (5% cut) and cross-faction **Blackwater** (15% cut; auctioneers in Booty Bay, Gadgetzan, Everlook). Blackwater is 1–5% of volume; items sell ~45% higher there. ([wowfah fees](https://wowfah.com/reports/wow-forever-auction-house-fees-measured), [state of the AH](https://wowfah.com/reports/state-of-the-auction-house))
-- Deposits: measured 5% / 20% / 60% of vendor value × qty on faction AHs, 25% / 100% / 300% on Blackwater, likely one tier per duration. Durations most likely 2/8/24h (see rival source below). Minimum deposit 1c since 17–18 Nov.
+- Deposits: measured 5% / 20% / 60% of vendor value × qty on faction AHs, 25% / 100% / 300% on Blackwater, likely one tier per duration. Durations 2/8/24h: 2 and 8 h confirmed in game 2026-12-05, 24 h still to see. Minimum deposit 1c since 17–18 Nov.
 - wowfah sample of 9,865 postings: 59% sold, 24% expired, 17% cancelled.
 - No WoW Token. Early gold exploit (Blackmaw Hold) → inflation worries.
 - Roadmap: **9 Dec 2026** three level-60 raids (Barrow Deeps 10, Hyjal Summit 20, Onyxia 40 with fire resistance); Hardcore in winter; spring and summer 2027 updates incl. professions. ([timesaver.gg](https://timesaver.gg/blog/wow-forever-roadmap-after-launch))
@@ -21,7 +21,7 @@ Midnight's secret values and chat lockdown hit combat and instances, not AH, mai
 | Crafts | UNIT_SPELLCAST_SUCCEEDED (player not secret), C_TradeSkillUI.GetRecipeSchematic (reagents, output) | works per docs; old GetTradeSkillInfo likely absent |
 | Destroy yields | cast + LOOT_OPENED with Item-GUID source | inferred |
 | Purchase item id | ITEM_PURCHASED(itemID); commodity: Confirm/StartCommoditiesPurchase(itemID, qty); buyer mail: GetInboxItemLink(i, 1) | works |
-| Own auctions | OWNED_AUCTIONS_UPDATED + GetOwnedAuctionInfo (status, timeLeftSeconds, bid/buyout) | works |
+| Own auctions | OWNED_AUCTIONS_UPDATED + GetOwnedAuctionInfo (status 0 active, 1 sold; timeLeftSeconds in seconds; buyoutAmount) | works (seen 2026-12-05) |
 | Time played | TIME_PLAYED_MSG | works |
 | Guild bank money | GetGuildBankMoney (only after the bank frame opens) | works |
 
