@@ -1,0 +1,20 @@
+{
+	"name": "fal",
+	"interface": {
+		"displayName": "Forever Auctionator Ledger"
+	},
+	"plugins": [
+		{
+			"name": "fal-api",
+			"source": {
+				"source": "local",
+				"path": "./skills"
+			},
+			"policy": {
+				"installation": "AVAILABLE",
+				"authentication": "ON_INSTALL"
+			},
+			"category": "Developer Tools"
+		}
+	]
+}

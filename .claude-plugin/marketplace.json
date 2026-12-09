@@ -1,0 +1,23 @@
+{
+	"name": "fal",
+	"owner": {
+		"name": "ttik3r",
+		"url": "https://github.com/ttik3r/ForeverAuctionatorLedger"
+	},
+	"metadata": {
+		"description": "Agent skills for Forever Auctionator Ledger, the auction house ledger addon for World of Warcraft: Forever"
+	},
+	"plugins": [
+		{
+			"name": "fal-api",
+			"description": "Use AHLedger.API.v1, Forever Auctionator Ledger's public API, from your own WoW Forever addon: the calls, the rules every call follows, a tooltip example, testing.",
+			"source": "./skills",
+			"strict": false,
+			"skills": [
+				"./fal-api"
+			],
+			"homepage": "https://github.com/ttik3r/ForeverAuctionatorLedger",
+			"license": "MIT"
+		}
+	]
+}
