@@ -88,8 +88,8 @@ end
 local Body = {}
 Body.__index = Body
 
-local function newBody(frame, page, section, tab, regs)
-  return setmetatable({ f = frame, page = page, section = section, tab = tab, rows = {}, regs = regs,
+local function newBody(frame, page, section, tab, regs, records)
+  return setmetatable({ f = frame, page = page, section = section, tab = tab, rows = {}, regs = regs, records = records,
     refresh = page.refresh, disable = {} }, Body)
 end
 
@@ -116,7 +116,8 @@ end
 function Body:index(text)
   if type(text) ~= "string" or text == "" then return end
   local rec = { section = self.section, tab = self.tab, text = text, body = self }
-  self.page.index[#self.page.index + 1] = rec
+  local list = self.records
+  list[#list + 1] = rec
   self.indexing = self.indexing or {}
   self.indexing[#self.indexing + 1] = rec
 end
@@ -327,7 +328,7 @@ end
 -- shown (optional): fn() -> false hides the row (no height, no search hit) until a refresh finds it true.
 function Body:segments(text, options, get, set, shown)
   local lbl = text and label(self, text)
-  if lbl and shown then self.page.index[#self.page.index].shown = shown end
+  if lbl and shown then self.records[#self.records].shown = shown end
   local n, gap = #options, 4
   local x0, w = 0, CONTENT_W
   if text then x0, w = LABEL_W, CONTROL_W end
@@ -515,7 +516,7 @@ function Body:block(fill, o)
   o = o or {}
   local g = CreateFrame("Frame", nil, self.f)
   g:SetSize(CONTENT_W, 1)
-  local cb = newBody(g, self.page, self.section, o.tab or self.tab, self.regs)
+  local cb = newBody(g, self.page, self.section, o.tab or self.tab, self.regs, self.records)
   cb.parent = self
   local blk = { frame = g, body = cb }
   function blk:setShown(on) g:SetShown(on) end
@@ -1448,8 +1449,26 @@ end
 
 UI.settingsPages = {}
 
+-- Fields of the page that the section builders set (and the search index): reading one before its section is built
+-- builds every section.
+local LAZY_FIELDS = { anchors = true, profileList = true, moduleRows = true, tipLines = true, goblinTabs = true,
+  goblinBlocks = true, charList = true, tagList = true, groupList = true, undoButton = true, restoreButtons = true,
+  addons = true, mastercraftCheck = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true }
+
 function UI.CreateSettingsPage(parent, ctx)
-  local page = { rows = {}, secs = {}, regs = {}, keys = {}, index = {}, ctx = ctx }
+  local page = { rows = {}, secs = {}, regs = {}, keys = {}, ctx = ctx }
+  -- Sections are built the first time one is shown (page.secs[key], Select), not with the page: the search index and
+  -- the controls other code reaches into (LAZY_FIELDS) are what a section leaves on the page, so reading one of those
+  -- builds the rest first. The index keeps the sections' order whatever order they were built in.
+  local builders, order, lists, idx = {}, {}, {}, {}
+  local building, buildingList
+  local ensure, ensureAll
+  setmetatable(page, { __index = function(_, k)
+    if building then return nil end -- a builder reads what it set itself
+    if k == "index" then ensureAll(); return idx end
+    if LAZY_FIELDS[k] then ensureAll() end
+    return rawget(page, k)
+  end })
   page.refresh = function()
     for _, fn in ipairs(page.regs[page.section] or {}) do
       local ok, err = pcall(fn)
@@ -1549,26 +1568,41 @@ function UI.CreateSettingsPage(parent, ctx)
   page.content = content
   local sync = S.ScrollIndicator(right, scroll, content, PAD + 3)
 
-  -- Every section is built once, hidden; Select shows one and lays it out.
-  buildSections(function(key, builder)
+  buildSections(function(key, builder) order[#order + 1] = key; builders[key] = builder end, page)
+
+  -- Builds one section, hidden; Select shows it and lays it out.
+  ensure = function(key)
+    if rawget(page.secs, key) or not builders[key] or building == key then return end
+    local outer = building
+    building = key
     local sec = { key = key }
     sec.body = CreateFrame("Frame", nil, content)
     sec.body:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -4)
     sec.body:SetWidth(CONTENT_W)
     sec.body:Hide()
     page.regs[key] = {}
-    sec.b = newBody(sec.body, page, key, nil, page.regs[key])
+    local list = {} -- this section's search records
+    lists[key] = list
+    sec.b = newBody(sec.body, page, key, nil, page.regs[key], list)
     for _, d in ipairs(SE.SECTIONS) do
-      if d.key == key then page.index[#page.index + 1] = { section = key, text = d.label .. " " .. d.desc, kind = "section" } end
+      if d.key == key then list[#list + 1] = { section = key, text = d.label .. " " .. d.desc, kind = "section" } end
     end
     if key == "goblinomics" then
       for _, t in ipairs(SE.GOBLIN_TABS) do
-        page.index[#page.index + 1] = { section = key, tab = t.key, text = t.label, kind = "section" }
+        list[#list + 1] = { section = key, tab = t.key, text = t.label, kind = "section" }
       end
     end
-    builder(sec.b)
-    page.secs[key] = sec
-  end, page)
+    local ok, err = pcall(builders[key], sec.b)
+    if not ok then logError("section " .. key, err) end
+    building = outer
+    rawset(page.secs, key, sec)
+    for i = #idx, 1, -1 do idx[i] = nil end -- every section's records, in the sections' order
+    for _, k in ipairs(order) do
+      for _, rec in ipairs(lists[k] or {}) do idx[#idx + 1] = rec end
+    end
+  end
+  ensureAll = function() for _, key in ipairs(order) do ensure(key) end end
+  setmetatable(page.secs, { __index = function(_, key) ensure(key); return rawget(page.secs, key) end })
 
   -- Place the rows of the selected section again (after a refresh, a text size or a skin change).
   function page.layout()
@@ -1643,7 +1677,7 @@ function UI.CreateSettingsPage(parent, ctx)
     hits:SetShown(on)
     scroll:SetShown(not on)
     if not on then self.hitList, self.hitCount = nil, nil; return end
-    self.hitList, self.hitCount = SE.Search(self.index, text)
+    self.hitList, self.hitCount = SE.Search(self.index, text) -- builds every section: the index covers them all
     self.layoutHits()
   end
 
@@ -1685,6 +1719,7 @@ function UI.CreateSettingsPage(parent, ctx)
     for _, d in ipairs(SE.SECTIONS) do
       if d.key == key then title:SetText(d.label); desc:SetText(d.desc) end
     end
+    local _ = self.secs[key] -- builds the section on its first visit
     for k, sec in pairs(self.secs) do sec.body:SetShown(k == key) end
     if not keepScroll then scroll:SetVerticalScroll(0) end
     self.refresh()

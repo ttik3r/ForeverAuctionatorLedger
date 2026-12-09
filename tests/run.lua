@@ -990,6 +990,7 @@ do
   -- an error inside never reaches the caller
   local realCompute = A.ItemStats.Compute
   A.ItemStats.Compute = function() error("boom") end
+  A.ItemStats.Invalidate() -- the API reads the cached stats
   eq(V1.GetItemStats(100), nil, "api swallows errors")
   A.ItemStats.Compute = realCompute
   -- archived records still count
@@ -1136,15 +1137,115 @@ do
   local oursList = { { key = "101", itemID = 101 }, { key = "n:Blooded Mace", name = "Blooded Mace", kind = "name" } }
   local keys = { "100", "101", "102", "103", "104", "gr:103:5" }
   local function iter() local i = 0; return function() i = i + 1; return keys[i] end end
-  local res = M.Search("bloo", oursList, iter(), nameFn, 50, function(it) missing[#missing + 1] = it.key end)
+  local function ix() return M.NewSearchIndex({ keys = iter, name = nameFn }) end
+  local res = M.Search("bloo", oursList, 50, function(it) missing[#missing + 1] = it.key end, ix())
   eq(#res, 3, "search count"); eq(res[1].displayName, "Blooded Mace", "search ours+prefix first")
   eq(res[2].displayName, "Bloodthistle", "search prefix"); eq(res[3].displayName, "Peacebloom", "search contains")
   eq(missing[1], "104", "search reports unnamed"); eq(#missing, 1, "search missing once")
-  eq(#M.Search("b", oursList, iter(), nameFn), 0, "search min 2 chars")
-  eq(#M.Search("LEATHER", oursList, iter(), nameFn), 2, "search case + gear variant")
-  eq(M.Search("leather", oursList, iter(), nameFn)[2].displayName, "Heavy Leather (variant 5)", "search gear label")
-  eq(#M.Search("bloo", oursList, iter(), nameFn, 2), 2, "search limit")
-  eq(M.Search("104", nil, iter(), nameFn)[1].key, "104", "search by id")
+  eq(#M.Search("b", oursList, nil, nil, ix()), 0, "search min 2 chars")
+  eq(#M.Search("LEATHER", oursList, nil, nil, ix()), 2, "search case + gear variant")
+  eq(M.Search("leather", oursList, nil, nil, ix())[2].displayName, "Heavy Leather (variant 5)", "search gear label")
+  eq(#M.Search("bloo", oursList, 2, nil, ix()), 2, "search limit")
+  eq(M.Search("104", nil, nil, nil, ix())[1].key, "104", "search by id")
+
+  -- the index answers exactly what a search over every key (parse, name, sort all, cut) answers
+  do
+    local function oracle(query, ours, keyList, nameOf, limit)
+      local q = query:lower():gsub("^%s+", ""):gsub("%s+$", "")
+      if #q < 2 then return {} end
+      local idQuery = q:match("^%d+$")
+      local seen, found = {}, {}
+      local function consider(item, mine)
+        if seen[item.key] then return end
+        seen[item.key] = true
+        local name = M.DisplayName(item, nameOf)
+        local rank
+        if name then
+          local pos = name:lower():find(q, 1, true)
+          if pos then rank = (pos == 1 and 0 or 2) + (mine and 0 or 1) end
+        end
+        if not rank and idQuery and item.key:find(q, 1, true) == 1 then rank = 4 end
+        if rank then found[#found + 1] = { item = item, name = name or item.key, rank = rank } end
+      end
+      for _, it in ipairs(ours) do consider(it, true) end
+      for _, key in ipairs(keyList) do if not seen[key] then consider(M.ParseKey(key), false) end end
+      table.sort(found, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        if a.name ~= b.name then return a.name < b.name end
+        return a.item.key < b.item.key
+      end)
+      local out = {}
+      for i = 1, math.min(limit, #found) do out[i] = found[i].name .. "|" .. found[i].item.key end
+      return out
+    end
+    local words = { "Peacebloom", "Silverleaf", "Heavy Leather", "Bloodthistle", "ARCANE Dust", "Linen Cloth", "Mageroyal", "Iron Bar" }
+    local state = 12345
+    local function rnd(n) state = (state * 1103515245 + 12345) % 2147483648; return state % n + 1 end
+    local nm, keyList, oursL = {}, {}, {}
+    for id = 1, 400 do
+      if rnd(10) > 2 then nm[id] = words[rnd(#words)] .. (rnd(2) == 1 and " " .. rnd(30) or "") end
+      keyList[#keyList + 1] = tostring(id)
+      if rnd(4) == 1 then keyList[#keyList + 1] = (rnd(2) == 1 and "gr:" or "g:") .. id .. ":" .. rnd(300) end
+      if rnd(40) == 1 then keyList[#keyList + 1] = "p:" .. id end
+      if rnd(40) == 1 then keyList[#keyList + 1] = "n:" .. words[rnd(#words)] .. " " .. id end
+      if rnd(8) == 1 then oursL[#oursL + 1] = M.ParseKey(tostring(id)) end
+    end
+    local function nameOf(id) return nm[id] end
+    local index = M.NewSearchIndex({ keys = function() local i = 0; return function() i = i + 1; return keyList[i] end end,
+      name = function(it) return M.DisplayName(it, nameOf) end })
+    local bad = 0
+    for _, q in ipairs({ "bloo", "  ARCANE ", "an", "dust", "iron bar 1", "12", "3", "10", "gr:1", "(ilvl", "zzz", "e", "lea" }) do
+      for _, limit in ipairs({ 1, 5, 50, 100000 }) do
+        local want = oracle(q, oursL, keyList, nameOf, limit)
+        local got = {}
+        for i, it in ipairs(M.Search(q, oursL, limit, nil, index)) do got[i] = it.displayName .. "|" .. it.key end
+        if table.concat(want, "\n") ~= table.concat(got, "\n") then
+          bad = bad + 1
+          print("search differs: " .. q .. " limit " .. limit .. ": " .. #want .. " vs " .. #got)
+        end
+      end
+    end
+    eq(bad, 0, "search index equals the full walk")
+  end
+
+  -- the key list follows its stamp; a name that loads later is found without rebuilding the list
+  do
+    local ks, nm, stamp, epoch, walks, named = { "100", "101" }, { [100] = "Peacebloom" }, 1, 1, 0, 0
+    local index = M.NewSearchIndex({
+      keys = function() walks = walks + 1; local i = 0; return function() i = i + 1; return ks[i] end end,
+      name = function(it) named = named + 1; return M.DisplayName(it, function(id) return nm[id] end) end,
+      stamp = function() return stamp end, epoch = function() return epoch end })
+    eq(#M.Search("silver", nil, nil, nil, index), 0, "name not known yet")
+    eq(#M.Search("peace", nil, nil, nil, index), 1, "named key found")
+    eq(walks, 1, "the key list is walked once while the stamp holds")
+    local before = named
+    M.Search("peace", nil, nil, nil, index); M.Search("bloom", nil, nil, nil, index)
+    eq(named, before, "names are not asked again while the epoch holds")
+    nm[101] = "Silverleaf"; epoch = 2
+    local r = M.Search("silver", nil, nil, nil, index)
+    eq(#r == 1 and r[1].key, "101", "a name that loads later is found when the epoch moves")
+    eq(walks, 1, "a late name does not rebuild the key list")
+    ks[#ks + 1] = "102"; nm[102] = "Silverbark"
+    eq(#M.Search("silver", nil, nil, nil, index), 1, "a new key is not seen before the stamp moves")
+    stamp = 2
+    eq(#M.Search("silver", nil, nil, nil, index), 2, "a new key is found once the stamp moves")
+    eq(walks, 2, "the list is rebuilt when the stamp moves")
+  end
+
+  -- a stamp that is not tracking Auctionator's updates (second value false) cannot be trusted for a minute
+  do
+    local ks = { "100" }
+    local index = M.NewSearchIndex({
+      keys = function() local i = 0; return function() i = i + 1; return ks[i] end end,
+      name = function(it) return M.DisplayName(it, function(id) return "Peacebloom" .. id end) end,
+      stamp = function() return 1, false end })
+    eq(#M.Search("peace", nil, nil, nil, index), 1, "loose stamp: first search")
+    ks[2] = "101"
+    eq(#M.Search("peace", nil, nil, nil, index), 1, "loose stamp: a new key is not there at once")
+    NOW = NOW + 6
+    eq(#M.Search("peace", nil, nil, nil, index), 2, "loose stamp: a new key shows within 6 seconds")
+    NOW = NOW - 6
+  end
 
   eq(U.CoinsShort(0):find("0") ~= nil, true, "coins short zero")
   eq(U.CoinsShort(1250000):find("^125") ~= nil, true, "coins short 125g")

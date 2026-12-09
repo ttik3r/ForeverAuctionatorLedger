@@ -297,12 +297,12 @@ end
 
 -- ## Scan
 
-local function sortHits(hits)
-  table.sort(hits, function(a, b)
-    if a.pctOfValue ~= b.pctOfValue then return a.pctOfValue < b.pctOfValue end
-    if a.estProfit ~= b.estProfit then return a.estProfit > b.estProfit end
-    return (a.auctionID or 0) < (b.auctionID or 0)
-  end)
+-- Hits rank by price against value, then profit, then auction id. addHit keeps the list in that order as hits come in,
+-- so a result event costs a bisection, not a sort of every hit so far.
+local function hitBefore(a, b)
+  if a.pctOfValue ~= b.pctOfValue then return a.pctOfValue < b.pctOfValue end
+  if a.estProfit ~= b.estProfit then return a.estProfit > b.estProfit end
+  return (a.auctionID or 0) < (b.auctionID or 0)
 end
 
 -- Accepts entries or bare item ids; anything else is dropped.
@@ -363,7 +363,6 @@ local function finish(kind)
   if not scan then return end
   scan.done = true
   scan.awaiting = nil
-  sortHits(scan.hits)
   fire(kind or "done")
 end
 
@@ -454,7 +453,16 @@ function S.Step()
   return false, "done"
 end
 
-local function addHit(st, h) st.hits[#st.hits + 1] = h; hitsVersion = hitsVersion + 1 end
+local function addHit(st, h)
+  local hits = st.hits
+  local lo, hi = 1, #hits + 1 -- first place whose hit ranks after h: equal hits keep their arrival order
+  while lo < hi do
+    local mid = math.floor((lo + hi) / 2)
+    if hitBefore(h, hits[mid]) then hi = mid else lo = mid + 1 end
+  end
+  table.insert(hits, lo, h)
+  hitsVersion = hitsVersion + 1
+end
 
 -- purpose "de": the value is the DE value before the cut, so the after-cut value is what disenchanting
 -- fetches. purpose "vendor": the vendor price, paid in full (no AH cut). Trust judges the margin against it.
@@ -534,7 +542,6 @@ local function results(itemID, commodity, itemKey)
   end
   st.awaiting = nil
   st.scanned = st.scanned + 1
-  sortHits(st.hits)
   fire("hits")
 end
 
@@ -709,7 +716,8 @@ end
 function S.BuyList(opts)
   opts = opts or {}
   local SC = A.SellChance
-  local hits, hidden, small, min = S.Shown(S.Hits())
+  -- SC.BuyList copies each row it ranks, so the live hits go in as they are; without it the rows are copies of them
+  local hits, hidden, small, min = S.Shown(SC and (scan and scan.hits or {}) or S.Hits())
   if not SC then return { rows = hits, picked = 0, spent = 0, expected = 0, hidden = hidden, small = small, minProfit = min } end
   local roi
   if A.Flips and A.Flips.ItemROI then roi = function(id) return A.Flips.ItemROI(id) end end

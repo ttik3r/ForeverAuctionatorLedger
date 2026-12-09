@@ -90,6 +90,12 @@ check(#PG.drawList() > 100, "draw list suspiciously small: " .. #PG.drawList())
 
 -- helpers for the nav / menus
 local view = win.view
+do -- pages are built on their first visit, not with the window
+  local n = 0
+  for _ in pairs(view.pages) do n = n + 1 end
+  check(n <= 2 and rawget(view.pages, view.page) ~= nil and rawget(view.pages, "stats") == nil and rawget(view.pages, "settings") == nil,
+    "a fresh window should have built only the page it opens on (and the one the boot showed), got " .. n)
+end
 check(view and view.pages and view.pages.ledger and view.pages.market, "ledger view pages missing")
 local function visible(f) return f and f.IsVisible and f:IsVisible() end
 local function visibleButton(text)
@@ -3197,10 +3203,19 @@ local function clickReveal(sp, text)
   if b then click(reveal(sp, b), text) end
 end
 check(view.pages.settings and view.pages.settings.frame, "settings page missing")
+do -- sections are built on their first visit; the search and the fields set by a section build the rest
+  local sp0 = view.pages.settings
+  check(rawget(sp0.secs, "keys") == nil, "Settings should not build a section nobody opened")
+end
 check(not view.pages.settings.frame:IsShown(), "settings should not show before the cog is clicked")
 click(view.gear, "cog")
 tickSeconds(0.3); checkNoErrors("settings")
 check(view.page == "settings" and view.pages.settings.frame:IsShown(), "cog did not open the Settings page")
+do
+  local built = 0
+  for _ in pairs(view.pages.settings.secs) do built = built + 1 end
+  check(built >= 1 and built < #SE.SECTIONS, "opening Settings should not build every section, got " .. built)
+end
 check(not view.pages.ledger.frame:IsShown(), "Settings page should replace the current page")
 do
   local sp = view.pages.settings
@@ -3238,6 +3253,9 @@ do
     end
   end
   check(totalChecks >= 5, "too few settings check boxes clicked: " .. totalChecks)
+  -- the search index covers every section, so reading it builds the ones the mode never showed
+  check(#sp.index > 20, "the search index is too small")
+  for _, d in ipairs(SE.SECTIONS) do check(rawget(sp.secs, d.key) ~= nil, "reading the search index should build the section " .. d.key) end
   -- integrations: only the addons that run alongside; every one-time import lives in Data & backups
   click(sp.rows.integrations, "settings Integrations")
   do
@@ -4134,9 +4152,17 @@ do
     check(panel.events ~= before, "AH panel did not refresh on a data change")
     -- item data arriving re-renders
     local ev = panel.events
-    panel.events = {}
+    panel.events = { { itemID = 1 } } -- an item on screen
     PG.fireEvent("GET_ITEM_INFO_RECEIVED", 1, true); tickSeconds(0.5)
     check(panel.events ~= ev and #panel.events == #ev, "AH panel did not refresh on GET_ITEM_INFO_RECEIVED")
+    -- only an item on screen is worth a re-render
+    local ev2 = panel.events
+    panel.events = { { itemID = 1 } }
+    local sentinel = panel.events
+    PG.fireEvent("GET_ITEM_INFO_RECEIVED", 987654321, true); tickSeconds(0.5)
+    check(panel.events == sentinel, "AH panel refreshed for an item that is not on screen")
+    PG.fireEvent("GET_ITEM_INFO_RECEIVED", 1, true); tickSeconds(0.5)
+    check(panel.events ~= sentinel, "AH panel did not refresh for an item on screen")
     -- post price hint: an item selected on the Auctionator Selling tab, then one in the AH sell frame
     check(not panel.hint:IsShown(), "post hint shown without a selected item")
     local hid
@@ -5114,8 +5140,12 @@ do
     for ch in text:gmatch(".") do PG.char(ch) end
   end
   -- search + Enter: Market with the query and the first match selected
+  local realSearch, linenSearches = A.Market.Search, 0
+  A.Market.Search = function(q, ...) if q == "Linen" then linenSearches = linenSearches + 1 end; return realSearch(q, ...) end
   typeInto(lp.searchBox, "Linen")
   PG.key("Enter"); tickSeconds(0.4); checkNoErrors("ledger search")
+  A.Market.Search = realSearch
+  check(linenSearches == 1, "the Ledger search should search the items once, not " .. linenSearches .. " times")
   check(view.page == "market", "search + Enter did not open Market, page=" .. tostring(view.page))
   check(mv.query == "Linen" and mv.searchBox:GetText() == "Linen", "Market did not get the query: " .. tostring(mv.query))
   check(mv.sel == "2589", "the first match (Linen Cloth) was not selected, sel=" .. tostring(mv.sel))
