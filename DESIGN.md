@@ -135,7 +135,7 @@ components:
 
 # Design System: Forever Auctionator Ledger
 
-Code-level detail (module layout, Skin API, how to add a theme) lives in [docs/design.md](docs/design.md). This file records the visual rules. Theme data is plain Lua in `ForeverAuctionatorLedger/Source/UI/Themes.lua`; metrics and components are built in `Source/UI/Skin.lua`. There is no CSS; the Lua tables are the tokens.
+Code-level detail (module layout, Skin API, how to add a theme) lives in [docs/design.md](docs/design.md). This file records the visual rules. Theme data is plain Lua in `ForeverAuctionatorLedger/Source/UI/Themes.lua`; metrics and components are built in `ForeverAuctionatorLedger/Source/UI/Skin.lua`. There is no CSS; the Lua tables are the tokens.
 
 ## Overview
 
