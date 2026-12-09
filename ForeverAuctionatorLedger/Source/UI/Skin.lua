@@ -319,8 +319,8 @@ end
 -- Icon texture for an item id or link; the question mark when unknown.
 -- Mail-derived records carry only an item name: map names to ids from our postings
 -- (recorded with item ids), rebuilt when a trade record changes (not for loot or other gold). A name the client does
--- not know yet is remembered as a miss for MISS_TTL seconds, so a list of such rows asks the client once, not once per
--- draw, and still picks the item up when the client has cached it.
+-- not know yet is remembered as a miss for MISS_TTL seconds, so a list of such rows asks the client (by id and by name)
+-- once, not once per draw, and still picks the item up when the client has cached it.
 local MISS_TTL = 10
 local nameIDs, nameMiss, nameIDsV
 local function idForName(name)
@@ -339,7 +339,7 @@ local function idForName(name)
   local id = nameIDs[name]
   if id then return id end
   local now, asked = time(), nameMiss[name]
-  if asked and now >= asked and now - asked < MISS_TTL then return nil end
+  if asked and now >= asked and now - asked < MISS_TTL then return nil, true end -- a fresh miss
   id = A.Purchase and A.Purchase.IDForName(name) -- cached by the client (bags, bank); old purchases carry no id
   if id then nameIDs[name] = id else nameMiss[name] = now end
   return id
@@ -360,7 +360,12 @@ end
 
 -- Icon for an item id or link, else by name; the question mark when unknown.
 function S.IconFor(x, name)
-  return iconOf(x) or (name and (iconOf(idForName(name)) or iconOf(name))) or QUESTION
+  local icon = iconOf(x)
+  if icon or not name then return icon or QUESTION end
+  local id, missed = idForName(name)
+  icon = iconOf(id)
+  if not icon and not missed then icon = iconOf(name) end -- the client's answer by name, once per miss
+  return icon or QUESTION
 end
 
 -- ## Frames ---------------------------------------------------------------------

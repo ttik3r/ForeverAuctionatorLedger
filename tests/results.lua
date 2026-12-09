@@ -322,6 +322,18 @@ return function(A, eq, fresh, NOW)
     A.Data.Changed()
     eq(nameOnly > 40, true, "the data has name-only records (" .. nameOnly .. ")")
 
+    -- the list is built by whoever asks first in the hour; an item's own flag agrees with it from any minute
+    local hour = math.floor(NOW / 3600) * 3600
+    for n = 1, 8 do -- a stop-worthy item whose records sit just inside the window the hour's start gives
+      table.insert(db.failures, { id = id(), t = hour - 30 * DAY + 600, char = ME, kind = "expired", itemID = 2060, itemName = "Edge",
+        qty = 1, depositLost = 500 })
+    end
+    A.Data.Changed()
+    local late = RS.StopList(db, hour + 3500)
+    eq(late.byID[2060] ~= nil, true, "the edge item is on the list built late in the hour")
+    eq(RS.StopOf(db, { itemID = 2060, name = "Edge" }, hour + 100), late.byID[2060], "an early minute gives the list's answer")
+    eq(RS.StopOf(db, { itemID = 2060, name = "Edge" }, hour + 3599), late.byID[2060], "and so does the last second")
+
     local function compare(tag)
       local list = RS.StopList(db, NOW)
       local stops, clear = 0, 0

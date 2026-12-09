@@ -710,6 +710,42 @@ return function(A, eq, fresh, NOW)
       moves("Mail.Upgrade (a provisional sale gets its invoice)", function()
         eq(A.Mail.Upgrade({ kind = "sale", itemName = "Prov", qty = 1, bid = 100, cut = 10, deposit = 10, who = "Buyer" }, NOW), true, "upgraded")
       end)
+      pdb.purchases[#pdb.purchases + 1] = { id = A.DB.NextId(), t = NOW, itemName = "ProvBuy", qty = 2, price = 90, unit = 45,
+        char = A.Util.Char(), house = "Realm-Alliance", provisional = true }
+      moves("Mail.Upgrade (a provisional purchase gets its invoice)", function()
+        eq(A.Mail.Upgrade({ kind = "purchase", itemName = "ProvBuy", qty = 2, bid = 100, who = "Seller", itemID = 9 }, NOW), true, "upgraded")
+      end)
+      -- a pending post the server never answered is dropped on the next answer (dropStale)
+      pdb.postings[901] = { id = 901, t = time() - 600, itemID = 8, itemName = "Stale", qty = 1, remaining = 1, unit = 5, deposit = 2,
+        duration = 1, state = "pending", char = A.Util.Char(), house = "Realm-Alliance" }
+      moves("Posting stale drop", function() P.OnCreated(12345) end)
+      eq(pdb.postings[901], nil, "the stale pending post is gone")
+      -- the fee of a cancelled auction goes on its posting
+      do
+        local gold, savedMoney = 100000, GetMoney
+        function GetMoney() return gold end
+        local op = P.Add({ itemID = 3, link = "[x]|h[Cancelled]|h", qty = 1, unit = 50, duration = 1, deposit = 1 })
+        P.OnCreated(777)
+        P.OnCancel(777)
+        gold = gold - 25
+        moves("Posting cancel fee", function() P.OnMoney() end)
+        eq(op.cancelFee, 25, "the fee is on the posting")
+        GetMoney = savedMoney
+      end
+      -- an import lands over several frames: every batch invalidates, not just the last
+      do
+        local queued, savedTimer = {}, C_Timer
+        C_Timer = { After = function(_, fn) queued[#queued + 1] = fn end }
+        local plan = { sales = {} }
+        for n = 1, 600 do plan.sales[n] = { key = "perf-batch-" .. n, t = NOW - n, itemName = "Batch", qty = 1, gross = 10, cut = 0, depositBack = 0 } end
+        A.JImport.Apply(plan, function() end)
+        eq(#queued, 1, "the first batch is in and the next waits")
+        moves("Journalator.Apply, a middle batch", function() table.remove(queued, 1)() end)
+        eq(#queued, 1, "a third batch waits")
+        table.remove(queued, 1)()
+        eq(#pdb.sales >= 600, true, "the whole plan is in")
+        C_Timer = savedTimer
+      end
       local man
       moves("Manual.Add", function() man = A.Manual.Add(pdb, "sale", { name = "Manual", qty = 1, amount = 900 }) end)
       moves("Manual.Edit", function() A.Manual.Edit(pdb, man.id, { amount = 950 }) end)
@@ -733,6 +769,44 @@ return function(A, eq, fresh, NOW)
       moves("DB.Init (migration)", function() A.DB.Init() end)
       GetTime = savedGT
     end
+  end
+
+  -- ## Guard: only the files known to write trade records do. A new file that writes sales, purchases, failures or
+  -- postings must call Data.Changed (the trade caches no longer notice by themselves): add it to the writer cases
+  -- above and to this list.
+  do
+    local WRITERS = { ["Import/Journalator.lua"] = true, ["Recorder/Posting.lua"] = true, ["Recorder/Purchase.lua"] = true,
+      ["Ledger/Export.lua"] = true, ["Ledger/Archive.lua"] = true, ["Ledger/Match.lua"] = true }
+    local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc", "rb")
+    eq(toc ~= nil, true, "the toc is readable from the repo root")
+    local found, scanned = {}, 0
+    for line in toc and toc:lines() or function() end do
+      local f = line:match("^Source[/\\](.-%.lua)%s*$")
+      local fh = f and io.open("ForeverAuctionatorLedger/Source/" .. f:gsub("\\", "/"), "rb")
+      if fh then
+        scanned = scanned + 1
+        local text = fh:read("*a"); fh:close()
+        local writes, bumps = false, text:find("Data%.Changed") or text:find("Data%.Invalidate") or text:find("Archive%.Invalidate")
+        for l in text:gmatch("[^\n]+") do
+          l = l:gsub("%-%-.*$", "")
+          if not l:find("out%.") then
+            for _, name in ipairs({ "sales", "purchases", "failures", "postings" }) do
+              if l:find("table%.insert%([^,%)]-%f[%w_]" .. name .. "%f[^%w_][^,%)]-,") or l:find("table%.remove%([^,%)]-%f[%w_]" .. name .. "%f[^%w_]")
+                or l:find("%f[%w_]" .. name .. "%[[^%]]+%]%s*=[^=]") then writes = true end
+            end
+          end
+        end
+        f = f:gsub("\\", "/")
+        if writes then
+          found[f] = true
+          eq(bumps ~= nil, true, f .. " writes trade records and calls Data.Changed or Invalidate")
+        end
+      end
+    end
+    if toc then toc:close() end
+    eq(scanned > 50, true, "the guard read the sources (" .. scanned .. ")")
+    for f in pairs(found) do eq(WRITERS[f], true, f .. " writes trade records: add it to the writer cases and the guard's list") end
+    for f in pairs(WRITERS) do eq(found[f], true, f .. " is still a writer (update the guard's list)") end
   end
   fresh()
 end

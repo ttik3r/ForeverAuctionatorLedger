@@ -7281,17 +7281,21 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   checkNoErrors("help page")
 end
 
--- FAL-255: a row whose item the client does not know asks the client once, not once per draw; a posting of the
--- name found later (a trade record: Data.Changed) still gives the icon an id
+-- FAL-255: a row whose item the client does not know asks the client once (by id, then by name), not on every
+-- draw; a posting of the name found later (a trade record: Data.Changed) still gives the icon an id
 do
   local S, db = A.UI.Skin, A.DB.Get()
-  local calls, realAsk = 0, A.Purchase.IDForName
-  A.Purchase.IDForName = function(name) calls = calls + 1; return realAsk(name) end
+  local calls, realInfo, realIcon = 0, C_Item.GetItemInfoInstant, C_Item.GetItemIconByID
+  local function counted(fn) return function(x, ...) if type(x) == "string" then calls = calls + 1 end return fn(x, ...) end end
+  C_Item.GetItemInfoInstant, C_Item.GetItemIconByID = counted(realInfo), counted(realIcon)
   for _ = 1, 5 do S.IconFor(nil, "Nameless Wonder") end
-  check(calls == 1, "an unknown item name asked the client " .. calls .. " times in five draws")
+  local first = calls
+  check(first >= 1 and first <= 3, "the first draw of an unknown item name asked the client " .. first .. " times")
+  for _ = 1, 5 do S.IconFor(nil, "Nameless Wonder") end
+  check(calls == first, "five more draws asked the client " .. (calls - first) .. " more times")
   A.Data.OtherChanged()
   S.IconFor(nil, "Nameless Wonder")
-  check(calls == 1, "a loot or other-gold record made the unknown name ask again")
+  check(calls == first, "a loot or other-gold record made the unknown name ask again")
   local id = A.DB.NextId()
   db.postings[id] = { id = id, t = time(), itemID = 2589, itemName = "Nameless Wonder", qty = 1, state = "open", char = A.Util.Char(), house = "Realm-Alliance" }
   A.Data.Changed()
@@ -7299,7 +7303,7 @@ do
   check(icon == S.IconFor(2589), "a posting of the name did not give its icon (" .. tostring(icon) .. ")")
   db.postings[id] = nil
   A.Data.Changed()
-  A.Purchase.IDForName = realAsk
+  C_Item.GetItemInfoInstant, C_Item.GetItemIconByID = realInfo, realIcon
 end
 
 -- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process.

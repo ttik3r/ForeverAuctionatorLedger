@@ -381,11 +381,13 @@ end
 
 -- The stop-posting list over RS.STOP_RANGE, every character not ignored: { byID = { [itemID] = reason },
 -- byName = { [name] = reason } (items with no id) }, reasons as RS.StopReason. Cached per trade version and hour;
--- shared, read-only. The Plan's stop list.
+-- shared, read-only. The Plan's stop list. The window starts at the top of the hour of `now` (a minute later in the
+-- hour gives the same list, whoever asked first); RS.StopOf does the same, so the two always agree.
 function RS.StopList(db, now)
-  return A.Data.TradeMemo(db, "rs|stop|" .. math.floor(now / 3600), function()
+  local hour = math.floor(now / 3600)
+  return A.Data.TradeMemo(db, "rs|stop|" .. hour, function()
     local byID, byName = {}, {}
-    for _, it in ipairs(Q.Items(db, RS.STOP_RANGE, nil, now, nil)) do
+    for _, it in ipairs(Q.Items(db, RS.STOP_RANGE, nil, hour * 3600, nil)) do
       if RS.IsStop(it) then
         if it.itemID then byID[it.itemID] = RS.StopReason(it) elseif it.itemName then byName[it.itemName] = RS.StopReason(it) end
       end
@@ -451,6 +453,7 @@ end
 -- item's Query.Items row over RS.STOP_RANGE gives (same group, same cost basis, same flags) without building
 -- the rows of every item; one without an id reads the list.
 function RS.StopOf(db, item, now)
+  now = math.floor(now / 3600) * 3600 -- the list's window (see RS.StopList)
   local id = item.itemID
   if not id then
     local m = RS.StopList(db, now)
