@@ -40,7 +40,7 @@ do
   local tocs = io.popen("ls ForeverAuctionatorLedger/*.toc"):read("*l")
   eq(A.name .. ".toc", tocs:match("([^/]+)$"), "addon name matches folder/toc")
 end
-local function fresh() AHLEDGER_DB = nil; AHLEDGER_META = nil; AHLEDGER_BAK = nil; A.DB.Init(); inbox = {} end
+local function fresh() AHLEDGER_DB = nil; AHLEDGER_META = nil; AHLEDGER_BAK = nil; A.DB.Init(); inbox = {}; A.Mail.Reset() end
 
 -- Pattern building
 fresh()

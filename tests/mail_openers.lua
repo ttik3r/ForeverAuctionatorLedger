@@ -113,6 +113,93 @@ return function(A, eq, fresh, NOW)
   end
   inbox = {}
 
+  -- The same, wherever the clock sits in the hour: pending mails are told apart by send time, not by the
+  -- clock-hour bucket their send time rounds to, so no offset merges two sales or splits one.
+  local rawTime = time
+  local at
+  function time() return at end
+  local offsets = { 1800, 1830, 1859, 1860 } -- just before and after the xx:30 rounding point
+  for k = -8, 8 do offsets[#offsets + 1] = k * 300 end
+  for _, off in ipairs(offsets) do
+    for _, gap in ipairs({ 0, 60, 600, 1500 }) do
+      for _, prices in ipairs({ { 100, 300 }, { 100, 100 } }) do
+        at = NOW + off
+        local label = " (clock +" .. off .. " s, " .. gap .. " s apart, prices " .. prices[1] .. "/" .. prices[2] .. ")"
+        local function pair()
+          local a, b = sale("Twin", prices[1], false), sale("Twin", prices[2], false)
+          b.daysLeft = 30 - gap / 86400
+          return { a, b }
+        end
+        fresh(); install()
+        inbox = pair()
+        A.Mail.Scan()
+        TakeInboxMoney(1); TakeInboxMoney(2)
+        inbox = {}
+        A.Events.Dispatch("MAIL_INBOX_UPDATE")
+        eq(#A.DB.Get().sales, 2, "two sales, taken unread: two rows" .. label)
+        -- the same two show again unread, are taken again: no extra row
+        inbox = pair()
+        A.Mail.Scan(); TakeInboxMoney(1); TakeInboxMoney(2)
+        inbox = {}
+        A.Events.Dispatch("MAIL_INBOX_UPDATE")
+        eq(#A.DB.Get().sales, 2, "shown and taken again: still two rows" .. label)
+
+        -- a readable mail listed beside an unread one of its subject, which an opener took: both recorded,
+        -- whichever is listed first
+        -- (a readable and an unread mail of one subject and price cannot be told apart: the readable
+        -- one may be the unread one back with a corrected send time, which Mail.lua prefers)
+        for order = 1, prices[1] ~= prices[2] and 2 or 0 do
+          at = NOW + off
+          fresh(); install()
+          local x, y = sale("Twin", prices[2], true), sale("Twin", prices[1], false)
+          y.daysLeft = 30 - gap / 86400
+          inbox = order == 1 and { x, y } or { y, x }
+          A.Mail.Scan()
+          TakeInboxMoney(order == 1 and 2 or 1)
+          inbox = { x }
+          A.Events.Dispatch("MAIL_INBOX_UPDATE")
+          eq(#A.DB.Get().sales, 2, "readable mail beside a vanished unread one: two rows, order " .. order .. label)
+        end
+      end
+
+      -- an unread mail with a stale daysLeft, seconds later the same mail readable with a corrected one:
+      -- the real sale only, no provisional row left behind
+      for _, shift in ipairs({ -6000, -3700, -600, 600, 3700, 6000 }) do
+        at = NOW + off
+        fresh(); install()
+        local stale, good = sale("Solo", 100, false), sale("Solo", 100, true)
+        stale.daysLeft = 30 - shift / 86400
+        inbox = { stale }
+        A.Mail.Scan()
+        at = at + 5
+        inbox = { good }
+        A.Mail.Scan()
+        inbox = {}
+        A.Events.Dispatch("MAIL_INBOX_UPDATE"); A.Mail.Scan()
+        eq(#A.DB.Get().sales, 1, "unread stale (" .. shift .. " s), then readable corrected: one row (clock +" .. off .. " s)")
+        eq(A.DB.Get().sales[1].provisional, nil, "unread stale (" .. shift .. " s), then readable: the real row (clock +" .. off .. " s)")
+      end
+
+      -- one mail alone, shown again with its send time estimate moved by a cached inbox (daysLeft not
+      -- refreshed, so it moves with the clock, even by more than an hour): one row
+      for _, drift in ipairs({ 600, 3700, 6000 }) do
+        at = NOW + off
+        fresh(); install()
+        inbox = { sale("Solo", 100, false) }
+        A.Mail.Scan()
+        at = at + drift
+        A.Events.Dispatch("MAIL_SHOW")
+        A.Mail.Scan(); TakeInboxMoney(1)
+        inbox = {}
+        A.Events.Dispatch("MAIL_INBOX_UPDATE")
+        eq(#A.DB.Get().sales, 1, "one mail, stale daysLeft by " .. drift .. " s, taken: one row (clock +" .. off .. " s)")
+      end
+    end
+  end
+  time = rawTime
+  inbox = {}
+  inbox = {}
+
   -- MAIL_SHOW on a not yet loaded (empty) inbox must not turn untaken pending mail into rows.
   fresh(); install()
   inbox = { sale("Late", 300, false) }
