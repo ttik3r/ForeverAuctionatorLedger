@@ -90,6 +90,12 @@ check(#PG.drawList() > 100, "draw list suspiciously small: " .. #PG.drawList())
 
 -- helpers for the nav / menus
 local view = win.view
+do -- pages are built on their first visit, not with the window
+  local n = 0
+  for _ in pairs(view.pages) do n = n + 1 end
+  check(n <= 2 and rawget(view.pages, view.page) ~= nil and rawget(view.pages, "stats") == nil and rawget(view.pages, "settings") == nil,
+    "a fresh window should have built only the page it opens on (and the one the boot showed), got " .. n)
+end
 check(view and view.pages and view.pages.ledger and view.pages.market, "ledger view pages missing")
 local function visible(f) return f and f.IsVisible and f:IsVisible() end
 local function visibleButton(text)
@@ -251,6 +257,45 @@ do
   local lines = 0
   for _, p in ipairs(PG.drawList()) do if p.k == "l" then lines = lines + 1 end end
   check(lines > 20, "ledger chart and sparklines drew too few lines: " .. lines)
+end
+do -- FAL-257: the chart redraws once per settled size, and not at all for data that did not change
+  A.UI.OpenPage("ledger"); tickSeconds(0.3)
+  local ch = win.view.pages.ledger.chart
+  local redraws, real = 0, ch.Redraw
+  ch.Redraw = function(self, ...) redraws = redraws + 1; return real(self, ...) end
+  local function copy(t) if type(t) ~= "table" then return t end local o = {} for k, v in pairs(t) do o[k] = copy(v) end return o end
+  local spec = ch.spec
+  ch:SetData(copy(spec)); ch:SetData(copy(spec))
+  check(redraws == 0, "SetData with unchanged data redrew the chart (" .. redraws .. ")")
+  local changed = copy(spec)
+  changed.xmax = (changed.xmax or 0) + 1
+  ch:SetData(changed)
+  check(redraws == 1, "SetData with new data should redraw once (" .. redraws .. ")")
+  redraws = 0
+  local onSize = ch.frame:GetScript("OnSizeChanged")
+  local realW = ch.frame.GetWidth
+  ch.frame.GetWidth = function(self) return realW(self) - 40 end -- the size the resize ended on
+  for _ = 1, 5 do onSize(ch.frame) end
+  check(redraws == 0, "a resize step redrew the chart before the size settled (" .. redraws .. ")")
+  tickSeconds(0.3)
+  check(redraws == 1, "five resize steps should redraw the chart once (" .. redraws .. ")")
+  ch.frame.GetWidth = nil; tickSeconds(0.3)
+  -- a theme switch recolours the tokens in place: a chart of unchanged data redraws, once
+  do
+    local host = CreateFrame("Frame", nil, UIParent)
+    host:SetSize(400, 200); host:Show()
+    local solo = A.Chart.Create(host)
+    solo.frame:SetAllPoints(host)
+    solo:SetData({ xmin = 1, xmax = 5, points = {} })
+    tickSeconds(0.3)
+    local n, soloReal = 0, solo.Redraw
+    solo.Redraw = function(self, ...) n = n + 1; return soloReal(self, ...) end
+    A.UI.Skin.SetTheme("terminal"); tickSeconds(0.3)
+    check(n == 1, "a theme switch should redraw an unchanged chart once (" .. n .. ")")
+    A.UI.Skin.SetTheme("stone"); tickSeconds(0.3)
+    host:Hide()
+  end
+  ch.Redraw = real
 end
 do -- AHL-169: the headless text width is the browser playground's font (widths measured there at 12 px) scaled 1.08
   -- to cover Friz Quadrata, never narrower than the browser
@@ -1981,6 +2026,26 @@ do
     check(t:find("PRICE", 1, true) and cd.tiles.price.value:GetText() == A.Util.CoinsShort(math.floor(bd.gross)), "craft detail is missing the Price tile (before the cut)")
     click(visibleButton("< Crafts"), "craft detail back"); tickSeconds(0.2)
     check(dp.clist.frame:IsShown() and not cd.frame:IsShown() and not dp.craftRecipe, "Back should return to the crafts list")
+    do -- FAL-257: opening and closing a craft re-renders without pricing every recipe again
+      local realTime, t0 = time, time() -- the clock is pinned: a 10 s bucket must not roll in the middle
+      time = function() return t0 end
+      dp:Refresh()
+      local realItems, items, deps = A.Query.Items, 0, 0
+      local realDeps = A.Verdict.LearnedDeposits
+      A.Query.Items = function(...) items = items + 1; return realItems(...) end
+      A.Verdict.LearnedDeposits = function(...) deps = deps + 1; return realDeps(...) end
+      local row = dp.rows[1]
+      dp:OpenCraft(row); dp:CloseCraft(); dp:OpenCraft(row); dp:CloseCraft()
+      check(items == 0, "opening and closing a craft priced every recipe again (" .. items .. " Items calls)")
+      check(deps <= 1, "opening a craft walked every posting each time (" .. deps .. " LearnedDeposits calls)")
+      A.Inventory.rev = A.Inventory.rev + 1; dp:Refresh() -- the bags changed, the data did not: the Make counts are fresh
+      check(items == 1, "an inventory change should recompute the crafts rows once (" .. items .. ")")
+      A.Data.Changed(); dp:Refresh()
+      check(items == 2, "a data change should recompute the crafts rows once (" .. items .. ")")
+      time = realTime
+      A.Query.Items, A.Verdict.LearnedDeposits = realItems, realDeps
+      tickSeconds(0.3)
+    end
     click(rowWhere(function(d) return d.recipe ~= nil end), "crafts row again"); tickSeconds(0.2)
     click(visibleButton("Open in Market"), "craft detail Open in Market")
     check(view.page == "market", "Open in Market did not open Market")
@@ -3123,10 +3188,19 @@ local function clickReveal(sp, text)
   if b then click(reveal(sp, b), text) end
 end
 check(view.pages.settings and view.pages.settings.frame, "settings page missing")
+do -- sections are built on their first visit; the search and the fields set by a section build the rest
+  local sp0 = view.pages.settings
+  check(rawget(sp0.secs, "keys") == nil, "Settings should not build a section nobody opened")
+end
 check(not view.pages.settings.frame:IsShown(), "settings should not show before the cog is clicked")
 click(view.gear, "cog")
 tickSeconds(0.3); checkNoErrors("settings")
 check(view.page == "settings" and view.pages.settings.frame:IsShown(), "cog did not open the Settings page")
+do
+  local built = 0
+  for _ in pairs(view.pages.settings.secs) do built = built + 1 end
+  check(built >= 1 and built < #SE.SECTIONS, "opening Settings should not build every section, got " .. built)
+end
 check(not view.pages.ledger.frame:IsShown(), "Settings page should replace the current page")
 do
   local sp = view.pages.settings
@@ -3164,6 +3238,9 @@ do
     end
   end
   check(totalChecks >= 5, "too few settings check boxes clicked: " .. totalChecks)
+  -- the search index covers every section, so reading it builds the ones the mode never showed
+  check(#sp.index > 20, "the search index is too small")
+  for _, d in ipairs(SE.SECTIONS) do check(rawget(sp.secs, d.key) ~= nil, "reading the search index should build the section " .. d.key) end
   -- integrations: only the addons that run alongside; every one-time import lives in Data & backups
   click(sp.rows.integrations, "settings Integrations")
   do
@@ -5048,8 +5125,12 @@ do
     for ch in text:gmatch(".") do PG.char(ch) end
   end
   -- search + Enter: Market with the query and the first match selected
+  local realSearch, linenSearches = A.Market.Search, 0
+  A.Market.Search = function(q, ...) if q == "Linen" then linenSearches = linenSearches + 1 end; return realSearch(q, ...) end
   typeInto(lp.searchBox, "Linen")
   PG.key("Enter"); tickSeconds(0.4); checkNoErrors("ledger search")
+  A.Market.Search = realSearch
+  check(linenSearches == 1, "the Ledger search should search the items once, not " .. linenSearches .. " times")
   check(view.page == "market", "search + Enter did not open Market, page=" .. tostring(view.page))
   check(mv.query == "Linen" and mv.searchBox:GetText() == "Linen", "Market did not get the query: " .. tostring(mv.query))
   check(mv.sel == "2589", "the first match (Linen Cloth) was not selected, sel=" .. tostring(mv.sel))

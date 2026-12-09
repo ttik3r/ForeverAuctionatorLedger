@@ -448,13 +448,20 @@ function UI.CreateMarketView(parent, ctx)
   function mv:OpenSearch(q)
     q = q or ""
     if self.group ~= "all" then self.group = "all"; settings().marketGroup = nil end
-    searchBox:SetText(q)
+    local same = self.query == q
+    searchBox:SetText(q) -- a new query refreshes the list through the box
     self.query = q
     settings().marketQuery = q ~= "" and q or nil
     if not A.DB.ready then return end
+    if same then res:Invalidate() end -- the list was built before: a name may have arrived since, so search again
     self:Refresh()
-    local found = M.Search(q, self.oursList, H.Keys(), function(it) return M.DisplayName(it, M.NameOf) end, 1)
-    if found[1] then self:Select(found[1].key) end
+    -- the visible Refresh just searched for the results list: its best match is the one to open
+    local first = res.searchFirst
+    if not f:IsVisible() then
+      local found = M.Search(q, self.oursList, 1)
+      first = found[1] and found[1].key
+    end
+    if first then self:Select(first) end
   end
 
   function mv:TogglePin(key)

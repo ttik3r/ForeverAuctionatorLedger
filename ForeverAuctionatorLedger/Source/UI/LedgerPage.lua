@@ -771,7 +771,6 @@ function UI.CreateLedgerPage(parent, ctx)
   local function cardSources()
     local Sn, SA = A.Sniper, A.SellAdvisor
     local db, now = A.DB.Get(), time()
-    local tools = ctx.Page("goldmaking")
     local last = SA.state.result
     if A.Modules.On("bags") and not SA.state.running and (not last or (last.t or 0) < now - 60) then SA.Scan() end
     local ours
@@ -783,7 +782,7 @@ function UI.CreateLedgerPage(parent, ctx)
       sniper = function()
         return { scanned = Sn.Status().total > 0, rows = Sn.BuyList().rows, picks = pst.picked, pickBest = picks[1] and picks[1].profit }
       end,
-      crafts = function() return tools and tools:CraftRows() or {} end,
+      crafts = function() local tools = ctx.Page("goldmaking"); return tools and tools:CraftRows() or {} end,
       bags = function() return SA.state.result end,
       nameOf = function(key)
         ours = ours or (M.OurItems(db, now))

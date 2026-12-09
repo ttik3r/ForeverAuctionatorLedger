@@ -75,6 +75,7 @@ function UI.CreateLedgerView(parent, opts)
   opts = opts or {}
   S.Activate()
   local view = { dirty = true, pages = {}, tabs = {}, tradeTabs = {} }
+  local has = function() return false end -- has(key): the page can be built; replaced when the pages are defined below
   local f = CreateFrame("Frame", nil, parent)
   view.frame = f
   UI.views = UI.views or {}
@@ -88,7 +89,8 @@ function UI.CreateLedgerView(parent, opts)
   function ctx.ToolChanged() view:SyncChrome() end
   -- The Ledger page's tools card opens a Goldmaking tool (a view.tradeTabs key).
   function ctx.Trade(key) view:SetTrade(key) end
-  -- A built page of this view (the Ledger page's card reads the Goldmaking page's cached rows).
+  -- A page of this view, built now when nobody has opened it yet (the Ledger page's card reads the Goldmaking page's
+  -- cached rows).
   function ctx.Page(key) return view.pages[key] end
   -- Ledger page search: open Market on the query's best match
   function ctx.Search(q)
@@ -340,7 +342,7 @@ function UI.CreateLedgerView(parent, opts)
     local x, y = (barNav and 6 or 0) + (view.navInset or 0), barNav and 4 or 1
     local last
     for _, e in ipairs(tabOrder) do
-      local on = not pro and view.pages[e.key] ~= nil and UI.PageShown(e.key)
+      local on = not pro and has(e.key) and UI.PageShown(e.key)
       e.tab:SetShown(on)
       if on then
         e.tab:ClearAllPoints()
@@ -394,32 +396,44 @@ function UI.CreateLedgerView(parent, opts)
   built[#built + 1] = SETTINGS
   built[#built + 1] = HELP
   built[#built + 1] = SETUP
-  for _, p in ipairs(built) do
+  -- A page is built when it is first asked for (its first SetPage, or code that reaches into it: view.pages[key]), not
+  -- with the window: most sessions open one or two of them. A page that cannot be built is logged once and stays absent.
+  local defs, failed, building = {}, {}, {}
+  local syncTrade -- defined below the page list; a page that fails to build takes its tab away
+  for _, p in ipairs(built) do defs[p.key] = p end
+  has = function(key) return defs[key] ~= nil and not failed[key] end
+  setmetatable(view.pages, { __index = function(pages, key)
+    local p = defs[key]
+    if not p or failed[key] or building[key] then return nil end
+    building[key] = true
     local ok, page = pcall(UI[p.make], body, ctx)
+    building[key] = nil
     if ok and page then
       page.frame:SetAllPoints(p.full and f or body) -- Setup covers the nav row too
       page.frame:Hide()
-      view.pages[p.key] = page
-    else
-      UI.LogOnce("page-" .. p.key, "the " .. p.label .. " page could not be built: " .. tostring(page))
+      rawset(pages, key, page)
+      return page
     end
-  end
-  view.market = view.pages.market
+    failed[key] = true
+    UI.LogOnce("page-" .. key, "the " .. p.label .. " page could not be built: " .. tostring(page))
+    if syncTrade then syncTrade(); layoutNav(S.theme) end
+  end })
+  function view:HasPage(key) return has(key) end
   -- The trading row: destinations whose page was built and whose module is on. Flow only shows the items it is given.
-  local function syncTrade()
+  syncTrade = function()
     local shown = {}
     for _, it in ipairs(tradeItems) do
-      if view.pages[it.page] and (not it.mod or A.Modules.On(it.mod)) then shown[#shown + 1] = it else it.b:Hide() end
+      if has(it.page) and (not it.mod or A.Modules.On(it.mod)) then shown[#shown + 1] = it else it.b:Hide() end
     end
     tradeFlow:Set(shown)
   end
   syncTrade()
-  layoutNav(S.theme) -- tabs only for built pages that the mode and the modules show
+  layoutNav(S.theme) -- tabs only for pages that the mode and the modules show
 
   -- The page a view opens on in Ledger mode: settings.defaultTab, else the Ledger page.
   local function defaultPage()
     local want = UI.PageKey(UI.Settings().defaultTab)
-    return view.pages[want] and UI.PageShown(want) and want or "ledger"
+    return has(want) and UI.PageShown(want) and want or "ledger"
   end
 
   local function titleFor(key)
@@ -452,12 +466,12 @@ function UI.CreateLedgerView(parent, opts)
     key = UI.PageKey(key)
     local mod = A.Modules.ForPage(key)
     if mod and not A.Modules.On(mod) then return A.Modules.Tell(mod) end -- one chat line, the window stays where it is
-    if not self.pages[key] or not UI.PageShown(key) then return end
+    if not has(key) or not UI.PageShown(key) then return end
     -- a goldmaking tool whose module is off: the Ledger page stands in (the tool stays picked for when it is back on)
     if key == "goldmaking" and A.Mode.Pro() and not UI.GoldMode(self.pages.goldmaking) then
       key = "ledger"
-      if not self.pages[key] then return end
     end
+    if not self.pages[key] then return end -- builds the page on its first visit
     if key ~= "settings" and key ~= "setup" and key ~= "help" then
       self.prev = key
       if not A.Mode.Pro() then self.accounting = key end -- where leaving Goblinomics goes back to
@@ -465,7 +479,9 @@ function UI.CreateLedgerView(parent, opts)
     self.page = key
     if opts.onPage then opts.onPage(key) end
     if key == "bags" then self.pages.bags:Open(arg) end -- nil shows all ways; a way or item ID opens its list
-    for k, page in pairs(self.pages) do page.frame:SetShown(k == key) end
+    local open = {} -- the built pages, collected first: nothing below may build one while the table is walked
+    for k, page in pairs(self.pages) do open[k] = page end
+    for k, page in pairs(open) do page.frame:SetShown(k == key) end
     for k, tab in pairs(self.tabs) do tab:SetSelected(k == key) end
     gear:SetSelected(key == "settings")
     help:SetSelected(key == "help")
@@ -479,7 +495,7 @@ function UI.CreateLedgerView(parent, opts)
   function view:SetTrade(key)
     for _, d in ipairs(trade) do
       if d.key == key and d.mod and not A.Modules.On(d.mod) then return A.Modules.Tell(d.mod) end
-      if d.key == key and UI.PageShown(d.page) and self.pages[d.page] then
+      if d.key == key and UI.PageShown(d.page) and has(d.page) then
         if d.mode then
           self.pages[d.page].focus = nil
           self.pages[d.page]:Pick(d.mode)
@@ -491,7 +507,7 @@ function UI.CreateLedgerView(parent, opts)
 
   -- Back from Settings (or Help) to the page that was open before.
   function view:CloseSettings()
-    local back = self.pages[self.prev] and UI.PageShown(self.prev) and self.prev
+    local back = self.prev and has(self.prev) and UI.PageShown(self.prev) and self.prev
     self:SetPage(back or (A.Mode.Pro() and "ledger") or self.accounting or defaultPage())
   end
 

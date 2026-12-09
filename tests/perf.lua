@@ -607,6 +607,37 @@ return function(A, eq, fresh, NOW)
     eq(aReads, 0, "partial pass on full candles reads no available"); eq(histCalls, 0, "nor any history")
     Auctionator, H.Current, H.PriceByKey, P.after, U.AH, P.scanHook = (table.unpack or unpack)(saved, 1, 6)
   end
+  -- ## Market search: one more query neither walks nor parses nor names Auctionator's keys again
+  do
+    local H = A.History
+    local savedH, savedParse, savedC = { H.Keys, H.Stamp }, M.ParseKey, C_Item
+    local realParse = M.ParseKey
+    local ks, stamp, walks, parsed, named = {}, 7771, 0, 0, 0
+    for i = 1, 3000 do
+      ks[#ks + 1] = tostring(900000 + i)
+      if i % 3 == 0 then ks[#ks + 1] = "gr:" .. (900000 + i) .. ":" .. (i % 50) end
+    end
+    H.Keys = function() walks = walks + 1; local i = 0; return function() i = i + 1; return ks[i] end end
+    H.Stamp = function() return stamp, true end
+    M.ParseKey = function(k) parsed = parsed + 1; return realParse(k) end
+    C_Item = { GetItemNameByID = function(id) named = named + 1; return "Thing " .. id end }
+    local r1 = M.Search("thing 9000", nil, 50)
+    eq(#r1, 50, "search: the first query fills its page")
+    eq(walks, 1, "search: one walk over the keys")
+    eq(parsed >= #ks and named >= 3000, true, "search: the first query names every key once")
+    parsed, named = 0, 0
+    local r2 = M.Search("thing 9001", nil, 50)
+    M.Search("(variant 7", nil, 50)
+    eq(#r2, 50, "search: the next query fills its page")
+    eq(walks, 1, "search: the next queries do not walk the keys again")
+    eq(parsed <= 100, true, "search: the next queries parse only their results (" .. parsed .. ")")
+    stamp = stamp + 1
+    parsed, named = 0, 0
+    M.Search("thing 9002", nil, 50)
+    eq(walks, 2, "search: an Auctionator update walks the keys again")
+    eq(parsed <= 100, true, "search: ... and parse none of the keys it already knew (" .. parsed .. ")")
+    H.Keys, H.Stamp, M.ParseKey, C_Item = savedH[1], savedH[2], savedParse, savedC
+  end
 
   -- ## Market.ValueOf reads the 14-day window, not the whole history (FAL-257)
   do
@@ -647,6 +678,58 @@ return function(A, eq, fresh, NOW)
     eq(viaProxy.value, M.ComputeValue({}, cand, nil, NOW, M.Day0()).value, "candles are looked up by day")
     eq(reads, win, "candles are read for the window's days only")
     H.History, H.HomePrice, H.Current, H.PriceByKey, H.Stamp = (table.unpack or unpack)(saved, 1, 5)
+  end
+
+  -- ## Realm / faction / search filter (FAL-257): same records as a per-record check, house keys split once per
+  -- key, the search lowered once per query
+  do
+    local db = build(60, 30)
+    local houses = { "Realm-Alliance", "Realm-Horde", "Other-Alliance", "Neutral-Blackwater" }
+    for _, list in ipairs({ db.sales, db.purchases }) do
+      for i, p in ipairs(list) do
+        -- build() records are proxies; swap each for a plain copy with a rotating house, a mixed-case name and an ah,
+        -- so the filter has something to reject
+        list[i] = { id = p.id, t = p.t, char = p.char, itemID = p.itemID, qty = p.qty, gross = p.gross, price = p.price,
+          cut = p.cut, unit = p.unit, house = houses[i % 4 + 1], ah = (i % 4 == 3) and "blackwater" or "faction",
+          itemName = (i % 2 == 0) and ("Heavy Leather " .. i % 7) or ("light CLOTH " .. i % 5) }
+      end
+    end
+    A.Data.Changed()
+    local function brute(list, extra)
+      local out = {}
+      for _, r in ipairs(list) do
+        local ok = true
+        if extra.realm and r.house and r.house:match("^(.*)%-%a+$") ~= extra.realm then ok = false end
+        if extra.ah and r.ah ~= extra.ah then ok = false end
+        if extra.faction and (r.house:match("%-(%a+)$")) ~= extra.faction then ok = false end
+        if extra.search and extra.search ~= "" and not (r.itemName or ""):lower():find(extra.search:lower(), 1, true) then ok = false end
+        if ok then out[#out + 1] = r end
+      end
+      return out
+    end
+    for _, extra in ipairs({ { realm = "Realm" }, { realm = "Realm", search = "LEATHER 3" }, { search = "Cloth" },
+        { realm = "Other", ah = "faction", faction = "Alliance" }, { ah = "blackwater" }, { search = "" } }) do
+      local want = brute(db.sales, extra)
+      local got = Q.Filter(db.sales, "all", nil, NOW, extra)
+      local same = #got == #want
+      for i = 1, #want do if got[i] ~= want[i] then same = false end end
+      eq(same, true, "Filter equals the per-record check for " .. (extra.realm or "-") .. "/" .. (extra.search or "-") .. "/" .. (extra.faction or "-"))
+    end
+    Q.ResetHouseCache()
+    local real, calls = string.match, 0
+    string.match = function(...) calls = calls + 1; return real(...) end
+    Q.Filter(db.sales, "all", nil, NOW, { realm = "Realm", faction = "Alliance" })
+    string.match = real
+    eq(calls > 0 and calls <= 2 * #houses, true, "cold: house keys are split once each, not once per record (" .. calls .. " match calls)")
+    -- the search is lowered once per query: a lower() on the search text, not one per record
+    local realLower, onSearch = string.lower, 0
+    string.lower = function(x) if x == "LEATHER 3" then onSearch = onSearch + 1 end return realLower(x) end
+    Q.Filter(db.sales, "all", nil, NOW, { search = "LEATHER 3" })
+    string.lower = realLower
+    eq(onSearch, 1, "the search text is lowered once per query (" .. onSearch .. ")")
+    -- a distinct-key flood stays bounded and answers stay right
+    for i = 1, 1000 do Q.RealmOf("R" .. i .. "-Alliance") end
+    eq(Q.RealmOf("R5-Alliance"), "R5", "realm of a house key after the cache was cleared")
   end
   -- Views side (FAL-259 part 2): shared results and cheap lookups behave as the plain scans did.
   do

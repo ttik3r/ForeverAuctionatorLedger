@@ -331,7 +331,7 @@ function UI.CreateSniperPage(parent, ctx)
     end
     local db, now = A.DB.Get(), time()
     local _, ours = M.OurItems(db, now)
-    local found = M.Search(text, ours, H.Keys(), function(it) return M.DisplayName(it, M.NameOf) end, 30)
+    local found = M.Search(text, ours, 30)
     local first
     for _, it in ipairs(found) do
       if it.itemID then
@@ -1090,13 +1090,24 @@ function UI.CreateSniperPage(parent, ctx)
   local craftChains = A.Crafting.Chains
 
   -- Crafts rows at or above the minimum profit per craft (Crafting.Floor), sorted; second value: every priced recipe.
+  -- The rows and the total are kept while nothing they read moved: data version, Auctionator / candle stamp,
+  -- character and scope, the minimum, the sort, the inventory stamp (units held move with it) and 10 s of the
+  -- clock as a backstop. Opening or closing a craft, the Ledger tiles and the export reuse them.
+  local craftMemo
   function page:CraftRows()
     local db, now = A.DB.Get(), time()
-    local items = Q.Items(db, "all", UI.state.char, now, ctx.Extra(), "net", false)
+    local extra = ctx.Extra()
+    local min, deal = A.Crafting.Floor(UI.Settings())
+    local key = table.concat({ A.Data.version, A.History and A.History.Stamp() or 0, A.Inventory.Stamp(), db.nextId or 0, tostring(UI.state.char),
+      tostring(extra.realm), tostring(extra.ah), tostring(extra.faction), tostring(extra.search), tostring(extra.tagMatch),
+      tostring(min), tostring(deal), tostring(clist.sortKey), tostring(clist.sortAsc), math.floor(now / 10) }, "|")
+    if craftMemo and craftMemo.db == db and craftMemo.key == key then return craftMemo.rows, craftMemo.total end
+    local items = Q.Items(db, "all", UI.state.char, now, extra, "net", false)
     local buy, sell = craftChains(db)
     local all = A.Crafting.Rows(db, buy, items, heldOfID, function(id) return M.NameOf(id) end, sell)
-    local rows = A.Crafting.AtLeast(all, (A.Crafting.Floor(UI.Settings())))
-    return Q.Sort(rows, clist.sortKey, clist.sortAsc), #all
+    local rows = Q.Sort(A.Crafting.AtLeast(all, min), clist.sortKey, clist.sortAsc)
+    craftMemo = { db = db, key = key, rows = rows, total = #all }
+    return rows, #all
   end
 
   -- The Breakdown of a Crafts row: the same prices and cut as the row's profit, plus units held and the
@@ -1104,7 +1115,7 @@ function UI.CreateSniperPage(parent, ctx)
   function page:CraftBreakdown(row)
     local db = A.DB.Get()
     local V = A.Verdict
-    local learned = V.LearnedDeposits(db.postings)
+    local learned = A.Data.Memo(db, "learnedDeposits", function() return V.LearnedDeposits(db.postings) end)
     local buy, sell = craftChains(db)
     return A.Crafting.Breakdown(row.recipe, buy, row.cutRatio, sell, { heldOf = heldOfID,
       unitsPerHour = A.CraftLoop.UnitsPerHour(db, row.itemID, time()),
