@@ -647,7 +647,9 @@ do
         local _, hb, _, hh = head:GetRect()
         check(cb >= hb + hh, string.format("Phases: the Compare button (bottom %.0f) sits over the Before and after heading (top %.0f) with %d markers at text size +%d",
           cb, hb + hh, #A.Phases.All(sset_, time()), offset))
-        check(visibleTexts():find("later: Compare around steps through them", 1, true), "Phases: a long marker list does not say how many are hidden")
+        local vt = visibleTexts():gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        check(vt:find(": Compare around steps through them", 1, true), "Phases: a long marker list does not say how many are hidden")
+        check(not vt:find("[^%d]0 earlier") and not vt:find("[^%d]0 later"), "Phases: the hidden-markers line names a side with none hidden")
       end
     end
     for _, m in ipairs(manyM) do A.Phases.Remove(sset_, m.id) end
