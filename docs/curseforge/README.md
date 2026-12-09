@@ -35,7 +35,7 @@ Auctionator plugin that records your auction house activity, and turns it into p
 - **Description:** [description.html](description.html)
 - **Licence:** MIT License
 - **Distribution:** allow distribution to third parties
-- **Source:** GitHub, `ttik3r/ForeverAuctionatorLedger`; no automatic packaging
+- **Source:** GitHub, `ttik3r/ForeverAuctionatorLedger`; "No automatic packaging", so CurseForge's own packager stays off and releases are uploaded by hand
 - **Default relations:** Auctionator, required dependency. Journalator is only an import source, so it is not listed.
 
 ## Uploading a release
