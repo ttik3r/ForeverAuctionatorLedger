@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Forever Auctionator Ledger
-## Notes: Tracks auction house postings, sales, purchases, expiries and cancels, with the real AH cut and deposits.
+## Notes: Auctionator plugin that records your auction house activity, and turns it into possible next steps!
 ## Version: 0.1.0
 ## Dependencies: Auctionator
 ## Group: Auctionator

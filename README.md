@@ -2,14 +2,14 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.svg">
-    <img src="docs/assets/banner-light.svg" alt="Forever Auctionator Ledger: auction house profit for WoW: Forever" width="880">
+    <img src="docs/assets/banner-light.svg" alt="Forever Auctionator Ledger: records your auction house activity, and turns it into possible next steps!" width="880">
   </picture>
 </p>
 
 <p align="center">
-  A free, open-source <b>Auctionator</b> plugin for <b>World of Warcraft: Forever</b>: it records what you really earn
-  on the auction house, after the AH cut, deposits, cancels and expiries, and turns that history into deals and
-  selling advice. Keep it simple, or be a goblin.
+  <b>Auctionator</b> plugin that records your auction house activity, and turns it into possible next steps! Free and
+  open source, for <b>World of Warcraft: Forever</b>. Every number is after the AH cut, deposits, cancels and
+  expiries. Keep it simple, or be a goblin.
 </p>
 
 <p align="center">
