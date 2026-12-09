@@ -80,11 +80,14 @@ end
 SA.QUEST_KEEP = { best = "keep", kept = true, quest = true } -- a quest still uses it
 SA.DESTROY = { best = "destroy", destroy = true }             -- a quest item no quest uses, worth nothing
 
+-- Drops pcall's status. Results pass straight through: a table of them would lose trailing values after a leading nil.
+local function pass(ok, ...)
+  if ok then return ... end
+end
+
 local function safe(fn, ...)
   if type(fn) ~= "function" then return end
-  local r = { pcall(fn, ...) }
-  if not r[1] then return end
-  return unpack(r, 2)
+  return pass(pcall(fn, ...))
 end
 
 -- Name an item objective asks for: "Gnoll Paw: 3/8" or "3/8 Gnoll Paw" (a trailing "(Complete)" dropped), or nil.
