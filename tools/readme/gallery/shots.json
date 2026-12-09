@@ -1,0 +1,13 @@
+[
+  {"n":"01","slug":"modes","kind":"modes","title":"Keep it simple, or be a goblin","line":"Ledger shows what you earn. One click on the goblin adds a plan for your gold.",
+   "pieces":[["ledger","Ledger"],["goblinomics","Goblinomics"]]},
+  {"n":"02","slug":"ledger","kind":"plain","title":"What you really earn","line":"Every sale after the AH cut and deposits, with the rest of your gold beside it."},
+  {"n":"03","slug":"activity","kind":"plain","title":"Every sale, buy and fee","line":"Sold, posted, expired and cancelled in one list, with the profit on each flip."},
+  {"n":"04","slug":"looks","kind":"looks","title":"Pick your look","line":"Stone, Classic, Terminal or EllesmereUI, in Settings.",
+   "pieces":[["skin-stone","Stone"],["skin-blizzard","Classic"],["skin-terminal","Terminal"],["skin-ellesmere","EllesmereUI"]]},
+  {"n":"05","slug":"ah-panel","kind":"tall","title":"A price hint at the auction house","line":"Beside Auctionator: what to post at, how likely it sells, and your latest sales."},
+  {"n":"06","slug":"gold","kind":"modes","title":"Know what to do with your gold","line":"Plan ranks buys, crafts and sells by return. Crafts shows the profit after the AH cut.",
+   "pieces":[["goblinomics","Plan"],["crafts","Crafts"]]},
+  {"n":"07","slug":"tooltips","kind":"tips","title":"AH, vendor or keep it?","line":"Every item tooltip says where it sells best, after the cut and deposit risk."},
+  {"n":"08","slug":"results","kind":"plain","title":"Stop posting what loses gold","line":"Results lists the items that cost you deposits, and what to do about each."}
+]
