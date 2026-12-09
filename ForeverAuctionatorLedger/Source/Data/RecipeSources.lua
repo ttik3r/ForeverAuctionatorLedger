@@ -11,8 +11,11 @@
 --   f new in Forever), spell taught (the recipe id), product itemID, units per craft, materials { itemID, count, ... },
 --   vendor price (copper), vendors { npcID, ... }, mobs { npcID, drop %, ... }, mobs that drop it in all, quest id }
 -- npcs[npcID] = { name, zone (index into zones), faction "A", "H", "AH" or "" (hostile) }; quests[id] = { giver npcID }.
+-- The table is built by A.RecipeDataBuild on first use (Ledger/RecipeSources.lua, RS.Data), so a session with
+-- the module off never holds it.
 local A = AHLedger
-A.RecipeData = {
+A.RecipeDataBuild = function()
+return {
   build = "1.60.1.71309",
   profs = { "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid", "Leatherworking", "Tailoring" },
   zones = { "Elwynn Forest", "Badlands", "Westfall", "Azshara", "Duskwood", "Stormwind City", "Redridge Mountains", "Stranglethorn Vale", "Swamp of Sorrows", "Wetlands", "Loch Modan", "Arathi Highlands", "Western Plaguelands", "Tirisfal Glades", "Silverpine Forest", "Dun Morogh", "Teldrassil", "Darkshore", "Alterac Mountains", "Hillsbrad Foothills", "The Hinterlands", "Felwood", "Dustwallow Marsh", "Mulgore", "Durotar", "The Barrens", "Orgrimmar", "Ashenvale", "Stonetalon Mountains", "Thousand Needles", "Undercity", "Desolace", "Ironforge", "Feralas", "Tanaris", "Searing Gorge", "Blasted Lands", "Un'Goro Crater", "Burning Steppes", "Deadwind Pass", "Winterspring", "Moonglade", "Eastern Plaguelands", "Alterac Valley", "Silithus" },
@@ -2457,3 +2460,4 @@ A.RecipeData = {
 [9249]={nil},
   },
 }
+end
