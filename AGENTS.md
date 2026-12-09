@@ -5,7 +5,8 @@ WoW: Forever addon (Lua 5.1) that plugs into Auctionator. `ForeverAuctionatorLed
 (start with [docs/design.md](docs/design.md)). Tasks are GitHub issues, or the maintainer's tasks FAL-n.
 
 Read [skills/fal-contributing/SKILL.md](skills/fal-contributing/SKILL.md) before any change, commit,
-pull request or issue comment, and [CONTRIBUTING.md](CONTRIBUTING.md) for the full rules.
+pull request or issue comment, and [CONTRIBUTING.md](CONTRIBUTING.md) for the full rules. Read
+[skills/fal-triage/SKILL.md](skills/fal-triage/SKILL.md) before looking at, answering or fixing a bug report.
 
 - Pull requests go to `next`, never to `main`; `main` moves only at a release
   ([docs/RELEASING.md](docs/RELEASING.md)). Branch from `origin/next` as `<issue>-<slug>` or `fal-<n>-<slug>`.
