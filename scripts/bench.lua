@@ -211,6 +211,7 @@ end
 local extra = { realm = A.Util.Ruleset() }
 assert(Q.RealmOf(house) == extra.realm, "bench houses must be on the filtered realm")
 local PART2 = os.getenv("PART2")
+A.DB.ready = true -- the tooltip reads and the deal walks need it
 local limits, misses = {}, 0
 local function limit(name, ms, got)
   if got == nil then print(string.format("  LIMIT %-40s skipped (not run)", name)); return end
@@ -219,9 +220,8 @@ local function limit(name, ms, got)
   print(string.format("  LIMIT %-40s %8.1f ms < %d ms  %s", name, got, ms, ok and "ok" or "MISSED"))
 end
 -- Limits (ms) of the paths added for the report's bench gaps: 2x the quiet-machine value measured on origin/next (07c7dbb), because other jobs on the box add up to 40%.
-local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS = 2600, 520, 150, 330, 150, 700, 680, 60
-local WALK_REWALK_FRAME_MS = 230
-if PART2 then local _b = bench; bench = function(n, f, r) if n:find("^Q%.") or n:find("^Archive") or n:find("^Stats.Compute") or n:find("^StatsMore") or n:find("^Market.[ONVD]") then return end return _b(n, f, r) end end
+local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2600, 520, 150, 330, 150, 700, 680, 60, 230
+if PART2 then local _b = bench; bench = function(n, f, r) if n:find("^Q%.") or n:find("^Archive") or n:find("^Stats.Compute") or n:find("^StatsMore") or n:find("^Market.[ONVD]") or n:find("^Stats refresh") or n:find("^Tooltip") or n:find("^Market.Search") then return end return _b(n, f, r) end end
 local now = NOW
 for _, r in ipairs({ "today", "7d", "all" }) do
   bench("Q.Totals " .. r, function() Q.Totals(db, r, nil, now, extra) end)
@@ -271,7 +271,6 @@ bench("Prices.Status (scan candles)", function() A.Prices.Status() end)
 -- A Stats page refresh (page:Refresh: ST.Compute, then SM.Overview with its result) after a record, five tags of 40
 -- items on the page. FAL-254 tightens both (the 1 s "all" refresh is the report's biggest single cost).
 do
-  local tags = {}
   db.tags = {}
   for t = 1, 5 do
     local set = {}
@@ -290,13 +289,13 @@ do
   db.tags = nil
 end
 -- The first tooltip after an other-gold record (loot and coin land here): what the tooltip reads for an item, from cold
--- caches. A new item each run, so only the records-wide inputs are rebuilt. FAL-255 (a version for auction records only) tightens it.
+-- caches, with the default period (7d); it leaves out the bag-slot and flip lines. A new item each run, so only the records-wide inputs are rebuilt. FAL-255 (a version for auction records only) tightens it.
 do
-  A.DB.ready = true
   local IS, k = A.ItemStats, 0
   local function tip(id)
     local item = { itemID = id, name = "Item " .. (id - 1000) }
-    IS.Stats(db, item, "30d", now); IS.LastTrades(db, item, now); IS.Hint(db, item, now); IS.Owned(db, id, now)
+    IS.Stats(db, item, "7d", now); IS.MarketFor(tostring(id), "7d", { trendThreshold = 5, lowSupply = 5 }, now)
+    IS.LastTrades(db, item, now); IS.Hint(db, item, now); IS.Owned(db, id, now)
     M.ValueOf(tostring(id), now)
   end
   limit("Tooltip after an other-gold record", TIP_MS, bench("Tooltip (cold, after an other-gold record)", function()
@@ -377,7 +376,7 @@ do
     de = function() return (A.DEDeals.Compute({})) end, vendor = function() return (A.VendorDeals.Compute({})) end }
   -- The DE and Vendor walks over the 59k price keys run over frames (DD.FRAME_MS of profiler time each): drive them to
   -- the end the way the game does, a frame being one C_Timer queue pass with GetTime moving, on the real clock.
-  do
+  if not PART2 then
     local queue, frameNo, savedCT, savedDPS, savedGT, savedTime, shift = {}, 0, C_Timer, debugprofilestop, GetTime, time, 0
     time = function() return NOW + shift end
     C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
