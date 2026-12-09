@@ -50,7 +50,7 @@
 --   to the range end, at least 1.
 -- SM.GoldFlow(db, range, char, now, extra) -> { rows (AH, then each Other kind), total }, each
 --   { key, label, color, inn, out, net, count }
--- SM.Overview(db, range, char, now, extra, st) -> one flat table of headline numbers (see the
+-- SM.Overview(db, range, char, now, extra, st, bt) -> one flat table of headline numbers (see the
 --   fields below); st = an existing Stats.Compute result to reuse (optional).
 local A = AHLedger
 local Q = A.Query
@@ -196,22 +196,27 @@ end
 
 function SM.BestTimes(db, range, char, now, extra)
   local S = scope(db, range, char, now, extra)
-  local all = A.Archive.View(db, nil)
-  local soldBy, failBy = {}, {}
-  for _, r in ipairs(all.sales or {}) do
-    if r.postingId then
-      local e = soldBy[r.postingId] or { qty = 0, count = 0 }
-      e.qty = e.qty + (r.qty or 0); e.count = e.count + 1; soldBy[r.postingId] = e
+  -- sales and failures per posting over the whole history: the same for every view, one build per data version
+  local att = A.Data.Memo(db, "bestTimesAttribution", function()
+    local all = A.Archive.View(db, nil)
+    local soldBy, failBy = {}, {}
+    for _, r in ipairs(all.sales or {}) do
+      if r.postingId then
+        local e = soldBy[r.postingId] or { qty = 0, count = 0 }
+        e.qty = e.qty + (r.qty or 0); e.count = e.count + 1; soldBy[r.postingId] = e
+      end
     end
-  end
-  for _, r in ipairs(all.failures or {}) do
-    if r.postingId then
-      local e = failBy[r.postingId] or { expired = 0, cancelled = 0 }
-      if r.kind == "cancelled" then e.cancelled = e.cancelled + (r.qty or 0)
-      elseif r.kind == "expired" then e.expired = e.expired + (r.qty or 0) end
-      failBy[r.postingId] = e
+    for _, r in ipairs(all.failures or {}) do
+      if r.postingId then
+        local e = failBy[r.postingId] or { expired = 0, cancelled = 0 }
+        if r.kind == "cancelled" then e.cancelled = e.cancelled + (r.qty or 0)
+        elseif r.kind == "expired" then e.expired = e.expired + (r.qty or 0) end
+        failBy[r.postingId] = e
+      end
     end
-  end
+    return { soldBy = soldBy, failBy = failBy }
+  end)
+  local soldBy, failBy = att.soldBy, att.failBy
   local hours, days = {}, {}
   for h = 0, 23 do hours[h + 1] = newBucket(h, string.format("%02d:00", h)) end
   for i = 1, 7 do days[i] = newBucket(i, ST.WEEKDAYS[i]) end
@@ -690,17 +695,14 @@ end
 --   Records: biggestSale, mostSold, mostProfitable, streak, distinctItems, activeChars
 --   Groups: chars (count), topChar (PerCharacter row), tags (count), topTag (Tags.Totals row)
 --   empty: nothing recorded in the range
-function SM.Overview(db, range, char, now, extra, st)
+function SM.Overview(db, range, char, now, extra, st, bt)
   st = st or ST.Compute(db, range, char, now, extra)
   local m, L, rec = st.money, st.listings, st.records
   local tts = SM.TimeToSell(db, range, char, now, extra)
-  local bt = SM.BestTimes(db, range, char, now, extra)
+  bt = bt or SM.BestTimes(db, range, char, now, extra) -- the page passes the one it already has
   local fees = SM.Fees(db, range, char, now, extra)
   local ranked = SM.ItemsByProfitPerDay(db, range, char, now, extra, 1)
-  local unique = 0
-  for _, it in ipairs(Q.Items(db, range, char, now, extra)) do
-    if it.soldQty > 0 then unique = unique + 1 end
-  end
+  local unique = rec.soldItems -- items with a sale in the range
   local wd, hr = ST.PeakIndex(st.weekday), ST.PeakIndex(st.hour)
   local T = st.totals
   return {

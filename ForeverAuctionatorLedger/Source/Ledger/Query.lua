@@ -388,22 +388,29 @@ end
 function Q.Totals(db, range, char, now, extra)
   local start = Q.StartOf(range, now)
   db = A.Archive.View(db, start)
+  return Q.TotalsOf(Q.Filter(db.sales, range, char, now, extra), Q.Filter(Q.PostingList(db, start), range, char, now, extra),
+    Q.Filter(db.failures, range, char, now, extra), Q.Filter(db.purchases, range, char, now, extra))
+end
+
+-- Totals of records already filtered the way Q.Totals filters them (sales, postings, failures, purchases), so a
+-- caller that holds the lists, or splits them per character or tag (Q.Partition), does not filter again.
+function Q.TotalsOf(sales, posts, fails, buys)
   local T = { gross = 0, cut = 0, depositBack = 0, depositLost = 0, depositPaid = 0, spent = 0,
     depositLostExpired = 0, depositLostCancelled = 0, cancelFees = 0, cancelFeeCount = 0,
     soldQty = 0, expiredQty = 0, cancelledQty = 0, soldCount = 0, expiredCount = 0,
     cancelledCount = 0, purchaseCount = 0, postCount = 0 }
-  for _, r in ipairs(Q.Filter(db.sales, range, char, now, extra)) do
+  for _, r in ipairs(sales) do
     T.gross = T.gross + (r.gross or 0)
     T.cut = T.cut + (r.cut or 0)
     T.depositBack = T.depositBack + (r.depositBack or 0)
     T.soldQty = T.soldQty + (r.qty or 0)
     T.soldCount = T.soldCount + 1
   end
-  for _, r in ipairs(Q.Filter(Q.PostingList(db, start), range, char, now, extra)) do
+  for _, r in ipairs(posts) do
     T.depositPaid = T.depositPaid + (r.deposit or 0)
     T.postCount = T.postCount + 1
   end
-  for _, r in ipairs(Q.Filter(db.failures, range, char, now, extra)) do
+  for _, r in ipairs(fails) do
     local lost = r.depositLost or 0
     T.depositLost = T.depositLost + lost
     if r.kind == "expired" then
@@ -416,7 +423,7 @@ function Q.Totals(db, range, char, now, extra)
       if (r.fee or 0) > 0 then T.cancelFeeCount = T.cancelFeeCount + 1 end
     end
   end
-  for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do
+  for _, r in ipairs(buys) do
     T.spent = T.spent + (r.price or 0)
     T.purchaseCount = T.purchaseCount + 1
   end
@@ -427,6 +434,24 @@ function Q.Totals(db, range, char, now, extra)
   T.net = T.inflow - T.outflow
   T.saleRate = A.Rate.SaleRate(T.soldQty, T.expiredQty)
   return T
+end
+
+-- Split a record list into one sublist per group, in one pass: keys = the group keys (each gets a list, maybe
+-- empty), groupsOf(record) = an array of the keys the record belongs to, or nil (it may return the same table every
+-- call). Records of a key not in keys are dropped; the order within a sublist is the list's.
+function Q.Partition(keys, groupsOf, list)
+  local out = {}
+  for _, k in ipairs(keys) do out[k] = {} end
+  for _, r in ipairs(list) do
+    local gs = groupsOf(r)
+    if gs then
+      for i = 1, #gs do
+        local sub = out[gs[i]]
+        if sub then sub[#sub + 1] = r end
+      end
+    end
+  end
+  return out
 end
 
 -- The period of equal length right before a range key ("1d" | "7d" | "30d" | "90d"), or nil for "all".
@@ -488,11 +513,16 @@ end
 -- Per-item aggregate rows (one per item name). saleRate and sellThrough: Rate.SaleRate of the range; sellChance,
 -- exposure (SellChance.Chance: its own window and horizon, the range's AH filter), confidence (SellChance.Badge).
 function Q.Items(db, range, char, now, extra, sortKey, asc)
-  local raw = db
-  db = A.Archive.View(db, Q.StartOf(range, now))
-  local by, rows = {}, {}
-  -- Group by item id when a record has one. A record with only a name joins the id group when that
-  -- name belongs to exactly one id in the data; same-name items with different ids stay apart.
+  local view = A.Archive.View(db, Q.StartOf(range, now))
+  return Q.ItemsOf(db, range, now, extra, Q.Filter(view.sales, range, char, now, extra),
+    Q.Filter(view.failures, range, char, now, extra), Q.Filter(view.purchases, range, char, now, extra), sortKey, asc)
+end
+
+-- What Q.Items shares between calls over the same range: the names that belong to exactly one item id (a record
+-- with only a name joins that id's row) and the sell-chance build. Q.ItemsShared builds it once for a caller that
+-- aggregates several record sets (one per tag) over the same range; pass the result to Q.ItemsOf.
+function Q.ItemsShared(raw, range, now, extra)
+  local db = A.Archive.View(raw, Q.StartOf(range, now))
   local idsOfName = {}
   for _, list in ipairs({ db.sales, db.failures, db.purchases }) do
     for _, r in ipairs(list) do
@@ -503,6 +533,18 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
       end
     end
   end
+  return { db = db, idsOfName = idsOfName, build = A.SellChance.Build(raw, now, extra and extra.ah) }
+end
+
+-- Q.Items over records already filtered the way Q.Items filters them (sales, failures, purchases of the range, the
+-- character and the filters). raw = the database Q.Items was given; shared = Q.ItemsShared(raw, range, now, extra),
+-- built here when nil.
+function Q.ItemsOf(raw, range, now, extra, salesF, failsF, buysF, sortKey, asc, shared)
+  shared = shared or Q.ItemsShared(raw, range, now, extra)
+  local db, idsOfName, build = shared.db, shared.idsOfName, shared.build
+  local by, rows = {}, {}
+  -- Group by item id when a record has one. A record with only a name joins the id group when that
+  -- name belongs to exactly one id in the data; same-name items with different ids stay apart.
   local function groupKey(r)
     local name = r.itemName or "?"
     local id = r.itemID or U.ItemIDFromLink(r.link)
@@ -528,7 +570,6 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     it.itemID = it.itemID or r.itemID or U.ItemIDFromLink(r.link)
     return it
   end
-  local salesF = Q.Filter(db.sales, range, char, now, extra)
   for _, r in ipairs(salesF) do
     local it = get(r)
     it.soldQty = it.soldQty + (r.qty or 0); it.gross = it.gross + (r.gross or 0); it.cut = it.cut + (r.cut or 0)
@@ -537,7 +578,7 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     local sah = r.ah or U.AHFromCut(r.gross, r.cut)
     if sah then it.ahQty = it.ahQty or {}; it.ahQty[sah] = (it.ahQty[sah] or 0) + (r.qty or 0) end
   end
-  for _, r in ipairs(Q.Filter(db.failures, range, char, now, extra)) do
+  for _, r in ipairs(failsF) do
     local it = get(r)
     it.depositLost = it.depositLost + (r.depositLost or 0)
     if r.kind == "expired" then it.expiredQty = it.expiredQty + (r.qty or 0)
@@ -545,12 +586,11 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
       it.cancelledQty = it.cancelledQty + (r.qty or 0); it.cancelFees = it.cancelFees + (r.fee or 0)
     end
   end
-  for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do
+  for _, r in ipairs(buysF) do
     local it = get(r)
     it.boughtQty = it.boughtQty + (r.qty or 0); it.spent = it.spent + (r.price or 0)
   end
   local SC = A.SellChance
-  local build = SC.Build(raw, now, extra and extra.ah)
   for _, it in ipairs(rows) do
     -- The AH most of the item's units sold through (nil when no sale says), for the per-AH cut.
     if it.ahQty then

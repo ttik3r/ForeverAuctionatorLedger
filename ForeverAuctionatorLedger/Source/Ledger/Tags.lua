@@ -126,18 +126,42 @@ end
 
 -- Per-tag totals for the Stats page: array of { name, items, gross, net, profit, profitItems,
 -- soldQty, saleRate }, most gross first. profit adds the profit of the tag's items whose cost is
--- known (profitItems of them). Respects range, char and the extra filters of the caller.
+-- known (profitItems of them). Respects range, char and the extra filters of the caller (a tagMatch of its own is
+-- ignored). The records are filtered and split by tag in one pass, not once per tag.
 function T.Totals(db, range, char, now, extra)
   local Q = A.Query
+  local tags = T.List(db)
   local out = {}
-  for _, tag in ipairs(T.List(db)) do
-    local ex = {}
-    for k, v in pairs(extra or {}) do ex[k] = v end
-    ex.tagMatch = T.Matcher(db, tag)
-    local totals = Q.Totals(db, range, char, now, ex)
-    local rows = Q.Items(db, range, char, now, ex)
+  if #tags == 0 then return out end
+  local sets = store(db)
+  if extra and extra.tagMatch then
+    local own = {}
+    for k, v in pairs(extra) do own[k] = v end
+    own.tagMatch = nil
+    extra = own
+  end
+  local start = Q.StartOf(range, now)
+  local view = A.Archive.View(db, start)
+  local hit = {}
+  local function tagsOfRecord(r) -- the tags the record's item carries (Matcher's rule), in a reused array
+    local idKey, nameKey = keysOf(r)
+    local n = 0
+    for i = 1, #tags do
+      local set = sets[tags[i]]
+      if (idKey ~= nil and set[idKey] == true) or (nameKey ~= nil and set[nameKey] == true) then n = n + 1; hit[n] = tags[i] end
+    end
+    for i = #hit, n + 1, -1 do hit[i] = nil end
+    return hit
+  end
+  local sales = Q.Partition(tags, tagsOfRecord, Q.Filter(view.sales, range, char, now, extra))
+  local posts = Q.Partition(tags, tagsOfRecord, Q.Filter(Q.PostingList(view, start), range, char, now, extra))
+  local fails = Q.Partition(tags, tagsOfRecord, Q.Filter(view.failures, range, char, now, extra))
+  local buys = Q.Partition(tags, tagsOfRecord, Q.Filter(view.purchases, range, char, now, extra))
+  local shared = Q.ItemsShared(db, range, now, extra)
+  for _, tag in ipairs(tags) do
+    local totals = Q.TotalsOf(sales[tag], posts[tag], fails[tag], buys[tag])
     local profit, known, items = 0, 0, 0
-    for _, it in ipairs(rows) do
+    for _, it in ipairs(Q.ItemsOf(db, range, now, extra, sales[tag], fails[tag], buys[tag], nil, nil, shared)) do
       items = items + 1
       if it.profit then profit = profit + it.profit; known = known + 1 end
     end

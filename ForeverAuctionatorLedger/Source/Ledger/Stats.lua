@@ -47,25 +47,46 @@ end
 
 -- Everything the Stats page shows. range / char / extra are the same arguments Query takes.
 function ST.Compute(db, range, char, now, extra)
-  local T = Q.Totals(db, range, char, now, extra)
   local start = Q.StartOf(range, now)
   db = A.Archive.View(db, start)
   local sales = Q.Filter(db.sales, range, char, now, extra)
   local posts = Q.Filter(Q.PostingList(db, start), range, char, now, extra)
   local fails = Q.Filter(db.failures, range, char, now, extra)
   local buys = Q.Filter(db.purchases, range, char, now, extra)
+  local T = Q.TotalsOf(sales, posts, fails, buys)
   local R = { totals = T }
 
-  -- ## Daily net, from the activity feed (its amounts add up to Totals.net) -----
-  local events = Q.Activity(db, range, char, now, extra)
+  -- One walk over the sales: the daily net, weekday and hour patterns and the sale-day streak.
+  -- ## Daily net, from the records the activity feed shows (its amounts add up to Totals.net) -----
   local days, dayList = {}, {}
-  for _, e in ipairs(events) do
-    local key = date("%Y-%m-%d", e.t or 0)
+  local function addDay(key, amount)
     local d = days[key]
     if not d then d = { date = key, net = 0, events = 0 }; days[key] = d; dayList[#dayList + 1] = d end
-    d.net = d.net + (e.amount or 0)
+    d.net = d.net + amount
     d.events = d.events + 1
   end
+  local weekday, hour = {}, {}
+  for i = 1, 7 do weekday[i] = { label = ST.WEEKDAYS[i], count = 0, gold = 0 } end
+  for h = 0, 23 do hour[h + 1] = { label = tostring(h), count = 0, gold = 0 } end
+  local saleDays, seenSaleDay = {}, {}
+  for _, s in ipairs(sales) do
+    local d = date("*t", s.t or 0)
+    local key = string.format("%04d-%02d-%02d", d.year, d.month, d.day)
+    addDay(key, (s.gross or 0) + (s.depositBack or 0) - (s.cut or 0))
+    local w = weekday[(d.wday + 5) % 7 + 1] -- wday 1 = Sunday
+    w.count = w.count + 1; w.gold = w.gold + (s.gross or 0)
+    local h = hour[d.hour + 1]
+    h.count = h.count + 1; h.gold = h.gold + (s.gross or 0)
+    if not seenSaleDay[key] then
+      seenSaleDay[key] = true
+      saleDays[#saleDays + 1] = { num = dayNum(d.year, d.month, d.day), date = key }
+    end
+  end
+  for _, p in ipairs(posts) do addDay(date("%Y-%m-%d", p.t or 0), -(p.deposit or 0)) end
+  for _, r in ipairs(fails) do -- an expiry moves no money (its deposit is in "posted"); a cancel costs its fee
+    addDay(date("%Y-%m-%d", r.t or 0), r.kind == "cancelled" and -(r.fee or 0) or 0)
+  end
+  for _, r in ipairs(buys) do addDay(date("%Y-%m-%d", r.t or 0), -(r.price or 0)) end
   table.sort(dayList, function(a, b) return a.date < b.date end)
   local best, worst, busiest
   for _, d in ipairs(dayList) do
@@ -99,16 +120,17 @@ function ST.Compute(db, range, char, now, extra)
     saleRate = T.saleRate, cancelRate = ratio(T.cancelledQty, closed),
     expiryRate = ratio(T.expiredQty, T.soldQty + T.expiredQty),
   }
-  local sum, n, changes = 0, 0, {}
+  local sum, n, changes, times = 0, 0, {}, {}
   for _, s in ipairs(sales) do
     local p = A.Archive.PostingByID(db, s.postingId)
-    if p and p.t and s.t and s.t >= p.t then sum = sum + (s.t - p.t); n = n + 1 end
+    if p and p.t and s.t and s.t >= p.t then sum = sum + (s.t - p.t); n = n + 1; times[n] = s.t - p.t end
     if p and (p.unit or 0) > 0 and (s.qty or 0) > 0 and (s.gross or 0) > 0 then
       local unit = s.gross / s.qty
       changes[#changes + 1] = (unit - p.unit) / p.unit
     end
   end
   L.avgTimeToSell = n > 0 and math.floor(sum / n) or nil
+  L.medianTimeToSell = median(times) -- the same sales, so StatsMore.TimeToSell's median
   L.timedSales = n
   L.medianPriceChange = median(changes)
   L.pricedSales = #changes
@@ -138,15 +160,16 @@ function ST.Compute(db, range, char, now, extra)
   R.losses = { byDeposit = top(byDeposit, ST.TOP_N), byCancel = top(byCancel, ST.TOP_N) }
 
   -- ## Records --------------------------------------------------------------
-  local rec = { activeChars = 0, distinctItems = 0 }
+  local rec = { activeChars = 0, distinctItems = 0, soldItems = 0 }
   for _, s in ipairs(sales) do
     if not rec.biggestSale or (s.gross or 0) > rec.biggestSale.gross then
       rec.biggestSale = { name = s.itemName or "?", link = s.link, itemID = s.itemID or U.ItemIDFromLink(s.link),
-        gross = s.gross or 0, qty = s.qty or 0, t = s.t, date = date("%Y-%m-%d", s.t or 0) }
+        gross = s.gross or 0, qty = s.qty or 0, t = s.t }
     end
   end
-  local rows = Q.Items(db, range, char, now, extra)
-  local traded, nTraded = {}, 0
+  if rec.biggestSale then rec.biggestSale.date = date("%Y-%m-%d", rec.biggestSale.t or 0) end -- once, not per new best
+  local rows = Q.ItemsOf(db, range, now, extra, sales, fails, buys)
+  local traded, nTraded, nSold = {}, 0, 0
   -- Most profitable: by profit (sales after the cut and lost deposits, minus the cost basis) among items with a
   -- known cost; by net only when no item has one. value = the number it ranked by, basis = "profit" | "net";
   -- estimated = true when the profit rests on today's prices (a crafted cost from crafts recorded without their
@@ -155,6 +178,7 @@ function ST.Compute(db, range, char, now, extra)
   local function better(cur, v, name) return not cur or v > cur.value or (v == cur.value and name < cur.name) end
   for _, it in ipairs(rows) do
     if it.soldQty > 0 or it.boughtQty > 0 then traded[it.itemName] = true; nTraded = nTraded + 1 end
+    if it.soldQty > 0 then nSold = nSold + 1 end
     if it.soldQty > 0 and (not rec.mostSold or it.soldQty > rec.mostSold.qty
         or (it.soldQty == rec.mostSold.qty and it.itemName < rec.mostSold.name)) then
       rec.mostSold = { name = it.itemName, link = it.link, itemID = it.itemID, qty = it.soldQty }
@@ -176,15 +200,10 @@ function ST.Compute(db, range, char, now, extra)
   end
   rec.mostProfitable = mp
   rec.distinctItems = nTraded
+  rec.soldItems = nSold
   if busiest then rec.busiestDay = { date = busiest.date, events = busiest.events } end
 
-  -- longest run of consecutive days with at least one sale
-  local saleDays, seen = {}, {}
-  for _, s in ipairs(sales) do
-    local d = date("*t", s.t or 0)
-    local num = dayNum(d.year, d.month, d.day)
-    if not seen[num] then seen[num] = true; saleDays[#saleDays + 1] = { num = num, date = date("%Y-%m-%d", s.t or 0) } end
-  end
+  -- longest run of consecutive days with at least one sale (saleDays came from the walk over the sales)
   table.sort(saleDays, function(a, b) return a.num < b.num end)
   local run, bestRun, bestEnd = 0, 0, nil
   for i, d in ipairs(saleDays) do
@@ -203,35 +222,58 @@ function ST.Compute(db, range, char, now, extra)
   rec.activeChars = nChars
   R.records = rec
 
-  -- ## Patterns -------------------------------------------------------------
-  local weekday, hour = {}, {}
-  for i = 1, 7 do weekday[i] = { label = ST.WEEKDAYS[i], count = 0, gold = 0 } end
-  for h = 0, 23 do hour[h + 1] = { label = tostring(h), count = 0, gold = 0 } end
-  for _, s in ipairs(sales) do
-    local d = date("*t", s.t or 0)
-    local w = weekday[(d.wday + 5) % 7 + 1] -- wday 1 = Sunday
-    w.count = w.count + 1; w.gold = w.gold + (s.gross or 0)
-    local h = hour[d.hour + 1]
-    h.count = h.count + 1; h.gold = h.gold + (s.gross or 0)
-  end
+  -- ## Patterns (counted in the walk over the sales) -------------------------------------
   R.weekday, R.hour = weekday, hour
 
-  local perChar = {}
+  -- one pass over the records for every character's totals
+  local charNames = {}
   for _, c in ipairs(Q.Chars(db)) do
-    if (not char or c == char) and not Q.IsIgnored(c) then
-      local ct = Q.Totals(db, range, c, now, extra)
-      if ct.soldCount + ct.postCount + ct.expiredCount + ct.cancelledCount + ct.purchaseCount > 0 then
-        perChar[#perChar + 1] = { name = c, gross = ct.gross, net = ct.net, saleRate = ct.saleRate,
-          soldQty = ct.soldQty, soldCount = ct.soldCount }
-      end
+    if (not char or c == char) and not Q.IsIgnored(c) then charNames[#charNames + 1] = c end
+  end
+  local one = {}
+  local function byChar(r) local c = r.char; if c == nil then return nil end; one[1] = c; return one end
+  local cSales, cPosts = Q.Partition(charNames, byChar, sales), Q.Partition(charNames, byChar, posts)
+  local cFails, cBuys = Q.Partition(charNames, byChar, fails), Q.Partition(charNames, byChar, buys)
+  local perChar = {}
+  for _, c in ipairs(charNames) do
+    local ct = Q.TotalsOf(cSales[c], cPosts[c], cFails[c], cBuys[c])
+    if ct.soldCount + ct.postCount + ct.expiredCount + ct.cancelledCount + ct.purchaseCount > 0 then
+      perChar[#perChar + 1] = { name = c, gross = ct.gross, net = ct.net, saleRate = ct.saleRate,
+        soldQty = ct.soldQty, soldCount = ct.soldCount }
     end
   end
   table.sort(perChar, byValueDesc("gross"))
   R.chars = perChar
   R.tags = A.Tags and A.Tags.Totals(db, range, char, now, extra) or {}
 
-  R.empty = #events == 0 and T.soldCount + T.expiredCount + T.cancelledCount == 0
+  R.empty = #sales + #posts + #fails + #buys == 0 and T.soldCount + T.expiredCount + T.cancelledCount == 0
   return R
+end
+
+-- The memo slot of one Stats view (range, character, filters) for the data version (A.Data.Memo); the slot holds one
+-- value, rebuilt when the inventory snapshot, the price data (History.Stamp: a scan, a recorded candle) or the hour
+-- (relative ranges slide with `now`) moves, so a view never keeps more than one value.
+local function viewValue(prefix, db, range, char, now, extra, build)
+  extra = extra or {}
+  local key = table.concat({ prefix, tostring(type(range) == "table" and (tostring(range.start) .. "-" .. tostring(range.stop)) or range),
+    tostring(char), tostring(extra.search), tostring(extra.realm), tostring(extra.ah), tostring(extra.faction),
+    tostring(extra.tagMatch) }, "|")
+  local slot = A.Data.Memo(db, key, function() return {} end)
+  local stamp = table.concat({ tostring(A.Inventory and A.Inventory.Stamp and A.Inventory.Stamp()),
+    tostring(A.History and A.History.Stamp and (A.History.Stamp())), tostring(math.floor(now / 3600)) }, "|")
+  if slot.stamp ~= stamp then slot.stamp, slot.value = stamp, build() end
+  return slot.value
+end
+
+-- Compute for the UI, computed once per data version and view (shared and read-only).
+function ST.Cached(db, range, char, now, extra)
+  return viewValue("st", db, range, char, now, extra, function() return ST.Compute(db, range, char, now, extra) end)
+end
+
+-- The table the Stats page keeps its per-section data in (StatsMore calls, Flips, Crafts...), one per view and data
+-- version: a section computes its numbers when it is first shown and keeps them until the data or the view changes.
+function ST.Scratch(db, range, char, now, extra)
+  return viewValue("stx", db, range, char, now, extra, function() return {} end)
 end
 
 -- ## Stats page sections: master list, headline numbers and the money waterfall ----------

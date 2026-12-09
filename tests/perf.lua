@@ -61,6 +61,114 @@ return function(A, eq, fresh, NOW)
     eq(ok, true, "cost basis equals the brute-force purchase average"); eq(checked, 120, "one row per item")
   end
 
+  -- ## Tags.Totals: one pass for every tag, the same numbers as one Query run per tag (FAL-254)
+  do
+    local db = build(60, 30)
+    local Tg = A.Tags
+    local function tagged(name, from, to, byName)
+      Tg.Create(db, name)
+      for k = from, to do Tg.Set(db, name, byName and { itemName = "Item " .. k } or { itemID = 1000 + k, itemName = "Item " .. k }, true) end
+    end
+    tagged("Alpha", 1, 10); tagged("Beta", 5, 20); tagged("Gamma", 50, 60); tagged("Names", 30, 33, true); Tg.Create(db, "Empty")
+    A.Cost.SetOverride(db, { itemID = 1003, name = "Item 3" }, 7)
+    local function brute(range, char, extra)
+      local out = {}
+      for _, tag in ipairs(Tg.List(db)) do
+        local ex = {}
+        for k, v in pairs(extra or {}) do ex[k] = v end
+        ex.tagMatch = Tg.Matcher(db, tag)
+        local T, rows = Q.Totals(db, range, char, NOW, ex), Q.Items(db, range, char, NOW, ex)
+        local profit, known = 0, 0
+        for _, it in ipairs(rows) do if it.profit then profit = profit + it.profit; known = known + 1 end end
+        out[tag] = { items = #rows, gross = T.gross, net = T.net, profit = profit, profitItems = known, soldQty = T.soldQty, saleRate = T.saleRate }
+      end
+      return out
+    end
+    for _, case in ipairs({ { "all", nil, nil }, { "7d", nil, nil }, { "30d", "Hero-Realm", { realm = "Realm" } }, { "all", nil, { search = "item 1" } } }) do
+      local want, got = brute(case[1], case[2], case[3]), Tg.Totals(db, case[1], case[2], NOW, case[3])
+      eq(#got, 5, "one total per tag (" .. case[1] .. ")")
+      for _, row in ipairs(got) do
+        local w = want[row.name]
+        local same = w ~= nil
+        for _, k in ipairs({ "items", "gross", "net", "profit", "profitItems", "soldQty", "saleRate" }) do
+          if same and row[k] ~= w[k] then same = false; print("  " .. row.name .. "." .. k .. ": " .. tostring(row[k]) .. " vs " .. tostring(w[k])) end
+        end
+        eq(same, true, "tag " .. row.name .. " totals equal a Query run for it (" .. case[1] .. ")")
+      end
+    end
+    -- a tagMatch the caller passes does not narrow the per-tag totals (as before)
+    local alone = Tg.Totals(db, "all", nil, NOW, { tagMatch = function() return false end })
+    eq(alone[1].gross, Tg.Totals(db, "all", nil, NOW, nil)[1].gross, "a caller's tagMatch is ignored")
+    -- reads follow the records, not records x tags
+    Tg.Totals(db, "all", nil, NOW, nil)
+    local one = build(60, 30)
+    Tg.Create(one, "Alpha"); for k = 1, 10 do Tg.Set(one, "Alpha", { itemID = 1000 + k }, true) end
+    local r1 = measure(function() Tg.Totals(one, "all", nil, NOW, nil) end)
+    local many = build(60, 30)
+    for t = 1, 6 do
+      Tg.Create(many, "T" .. t); for k = 1, 10 do Tg.Set(many, "T" .. t, { itemID = 1000 + k + t }, true) end
+    end
+    local r6 = measure(function() Tg.Totals(many, "all", nil, NOW, nil) end)
+    eq(r6 < r1 * 2, true, "Tags.Totals reads for 6 tags stay near the reads for 1 (" .. r1 .. " vs " .. r6 .. ")")
+  end
+
+  -- ## Stats.Compute: the daily net comes from the filtered lists (one date() per record), sums to Totals.net, and the
+  -- result is computed once per data version and view (FAL-254)
+  do
+    local db = build(60, 30)
+    -- a cancel with a fee, an expiry and a spread of days, so every kind of event lands in the day buckets
+    db.failures[#db.failures + 1] = A.Query and { id = A.DB.NextId(), t = NOW - 100, char = "Hero-Realm", house = "Realm-Alliance", itemID = 1001, itemName = "Item 1", qty = 1, kind = "cancelled", depositLost = 5, fee = 17 }
+    A.Data.Changed()
+    local events, days = Q.Activity(db, "all", nil, NOW, nil), {}
+    local order = {}
+    for _, e in ipairs(events) do
+      local key = date("%Y-%m-%d", e.t or 0)
+      local d = days[key]
+      if not d then d = { date = key, net = 0, events = 0 }; days[key] = d; order[#order + 1] = d end
+      d.net = d.net + (e.amount or 0); d.events = d.events + 1
+    end
+    table.sort(order, function(a, b) return a.date < b.date end)
+    local best, worst, busiest
+    for _, d in ipairs(order) do
+      if not best or d.net > best.net then best = d end
+      if not worst or d.net < worst.net then worst = d end
+      if not busiest or d.events > busiest.events then busiest = d end
+    end
+    local realDate, dateCalls = date, 0
+    date = function(...) dateCalls = dateCalls + 1; return realDate(...) end
+    local ok, R = pcall(A.Stats.Compute, db, "all", nil, NOW, nil)
+    date = realDate
+    assert(ok, R)
+    eq(R.money.activeDays, #order, "active days equal the activity feed's days")
+    eq(R.money.bestDay.date .. R.money.bestDay.net, best.date .. best.net, "best day equals the activity feed's")
+    eq(R.money.worstDay.date .. R.money.worstDay.net, worst.date .. worst.net, "worst day equals the activity feed's")
+    eq(R.records.busiestDay.date .. R.records.busiestDay.events, busiest.date .. busiest.events, "busiest day equals the activity feed's")
+    local sum = 0
+    for _, d in ipairs(order) do sum = sum + d.net end
+    eq(sum, R.totals.net, "the daily net adds up to Totals.net")
+    eq(R.money.avgNetPerDay, math.floor(R.totals.net / #order), "average net per active day")
+    local records = #db.sales + #Q.PostingList(db) + #db.failures + #db.purchases
+    eq(dateCalls <= records + 1, true, "Compute calls date() once per record, plus the biggest sale (" .. dateCalls .. " for " .. records .. ")")
+    -- memo: the second call reads nothing, a data change recomputes
+    local first = A.Stats.Cached(db, "all", nil, NOW, nil)
+    eq(rawequal(first, A.Stats.Cached(db, "all", nil, NOW, nil)), true, "Stats.Cached returns the same result within a data version")
+    eq(measure(function() A.Stats.Cached(db, "all", nil, NOW, nil) end), 0, "a Stats.Cached hit reads no record")
+    eq(rawequal(first, A.Stats.Cached(db, "7d", nil, NOW, nil)), false, "another range is another view")
+    eq(rawequal(A.Stats.Scratch(db, "all", nil, NOW, nil), A.Stats.Scratch(db, "all", nil, NOW, nil)), true, "the page scratch table is shared within a view")
+    A.Data.Changed()
+    eq(rawequal(first, A.Stats.Cached(db, "all", nil, NOW, nil)), false, "a data change recomputes Stats.Cached")
+    -- price-derived sections follow the price data: a scan or recorded candle (History.Stamp) starts a new result
+    local again, scratch = A.Stats.Cached(db, "all", nil, NOW, nil), A.Stats.Scratch(db, "all", nil, NOW, nil)
+    eq(rawequal(again, A.Stats.Cached(db, "all", nil, NOW, nil)), true, "Stats.Cached holds without a price update")
+    A.History.Bump()
+    eq(rawequal(again, A.Stats.Cached(db, "all", nil, NOW, nil)), false, "a price update recomputes Stats.Cached")
+    eq(rawequal(scratch, A.Stats.Scratch(db, "all", nil, NOW, nil)), false, "a price update starts a new page scratch table")
+    -- the hour moves relative ranges; one view holds one result, not one per hour
+    local hourOld = A.Stats.Cached(db, "7d", nil, NOW, nil)
+    local hourNew = A.Stats.Cached(db, "7d", nil, NOW + 3600, nil)
+    eq(rawequal(hourOld, hourNew), false, "a new hour recomputes a rolling range")
+  end
+
   -- ## Tooltip: an item's last trades read its own records (the item index), not the whole history
   do
     local function one(n)

@@ -578,9 +578,11 @@ do
       "Vs market does not show the undercut regret")
     local min = A.PriceCurve.REGRET_MIN_POSTS
     A.PriceCurve.REGRET_MIN_POSTS = 1e9
+    A.Data.Invalidate() -- the page keeps its numbers until the data changes
     sp:Refresh(); tickSeconds(0.2)
     check(sp.section == "market" and (sp.sections.market.regret:GetText() or "") == "", "undercut regret shown below the sample gate")
     A.PriceCurve.REGRET_MIN_POSTS = min
+    A.Data.Invalidate()
   end
   do -- Capital: totals, per character, item list sorted by a header click; inside the page in the compact skin too
     click(sp.rows.capital, "stats capital"); tickSeconds(0.2); checkNoErrors("stats capital")
@@ -1619,6 +1621,78 @@ do -- search narrows the table
   for _ = 1, 5 do PG.key("Backspace") end
   tickSeconds(0.5)
   check(#ilist.rows == all, "clearing the By item search should restore the rows (" .. #ilist.rows .. " of " .. all .. ")")
+end
+
+-- FAL-254: sorting and searching By item work on the cached rows, never another Q.Items
+do
+  local calls, real = 0, A.Query.Items
+  A.Query.Items = function(...) calls = calls + 1; return real(...) end
+  local all = #ilist.rows
+  click(visibleButton("SOLD"), "Sold header (cached rows)")
+  click(visibleButton("NET"), "Net header (cached rows)")
+  check(ilist.sortKey == "net", "the Net header should sort by net")
+  local want = ilist.rows[1].itemName
+  local needle = want:sub(2, 4):lower()
+  click(ip.searchBox.edit, "By item search box (cached rows)")
+  for ch in needle:gmatch(".") do PG.char(ch) end
+  tickSeconds(0.5)
+  local ok = #ilist.rows >= 1 and #ilist.rows <= all
+  for _, r in ipairs(ilist.rows) do ok = ok and r.itemName:lower():find(needle, 1, true) ~= nil end
+  check(ok, "By item search for '" .. needle .. "' should keep only matching items (" .. #ilist.rows .. " of " .. all .. ")")
+  local found
+  for _, r in ipairs(ilist.rows) do found = found or r.itemName == want end
+  check(found, "By item search dropped the item it was taken from")
+  for _ = 1, #needle do PG.key("Backspace") end
+  tickSeconds(0.5)
+  check(#ilist.rows == all, "clearing the search restores every row (" .. #ilist.rows .. " of " .. all .. ")")
+  A.Query.Items = real
+  check(calls == 0, "sorting and searching By item ran Q.Items " .. calls .. " times")
+end
+
+-- FAL-254: a Stats refresh computes the selected section and the headline numbers, not every section
+do
+  local sp = view.pages.stats
+  local counts, undo = {}, {}
+  local function count(tbl, name, label)
+    local real = tbl[name]
+    tbl[name] = function(...) counts[label] = (counts[label] or 0) + 1; return real(...) end
+    undo[#undo + 1] = function() tbl[name] = real end
+  end
+  count(A.Stats, "Compute", "compute"); count(A.StatsMore, "Overview", "overview"); count(A.StatsMore, "TimeToSell", "tts")
+  count(A.StatsMore, "BestTimes", "bestTimes"); count(A.StatsMore, "Fees", "fees"); count(A.StatsMore, "ItemsByProfitPerDay", "ppd")
+  count(A.StatsMore, "PerCharacter", "perChar"); count(A.StatsMore, "GoldFlow", "goldFlow"); count(A.Flips, "Compute", "flips")
+  count(A.CraftLoop, "Compute", "crafts"); count(A.Blackwater, "PerAH", "blackwater"); count(A.Query, "Items", "items")
+  local function n(k) return counts[k] or 0 end
+  click(sp.rows.money, "stats Money (refresh cost)"); tickSeconds(0.3)
+  for k in pairs(counts) do counts[k] = nil end
+  A.Data.Changed(); tickSeconds(1.5); checkNoErrors("stats refresh cost")
+  check(sp.section == "money", "the Stats refresh moved off Money")
+  check(n("compute") == 1, "a Stats refresh computes the numbers once (" .. n("compute") .. ")")
+  check(n("goldFlow") == 1, "the selected Money section computes its gold flow (" .. n("goldFlow") .. ")")
+  for _, k in ipairs({ "overview", "tts", "fees", "ppd", "perChar", "crafts", "blackwater" }) do
+    check(n(k) == 0, "a Stats refresh on Money computed the " .. k .. " section's numbers (" .. n(k) .. ")")
+  end
+  check(n("bestTimes") == 1, "a Stats refresh computes the best post hour once for Timing's headline (" .. n("bestTimes") .. ")")
+  local bestHour = sp.cache.BestTimes and sp.cache.BestTimes.bestHour
+  check(bestHour, "the playground data should have a best post hour")
+  check(bestHour and (sp.rows.timing.head:GetText() or ""):find(string.format("%02d:00", bestHour.index), 1, true),
+    "Timing's headline should be the best post hour " .. (bestHour and bestHour.index or "?") .. ", got " .. tostring(sp.rows.timing.head:GetText()))
+  check(n("items") <= 2, "a Stats refresh on Money ran Q.Items " .. n("items") .. " times")
+  -- the same data again (the window shown again): nothing is recomputed
+  for k in pairs(counts) do counts[k] = nil end
+  view:Refresh(); sp:Refresh()
+  check(n("compute") == 0 and n("items") == 0 and n("goldFlow") == 0, "a Stats refresh without a data change recomputed (" .. n("compute") .. " compute, " .. n("items") .. " items)")
+  -- opening a section computes that section only, once per data version
+  click(sp.rows.tts, "stats Time to sell (refresh cost)"); tickSeconds(0.3)
+  check(n("tts") == 1 and n("bestTimes") == 0 and n("overview") == 0 and n("blackwater") == 0, "Time to sell computed its own numbers only (" .. n("tts") .. "," .. n("bestTimes") .. "," .. n("overview") .. ")")
+  click(sp.rows.money, "stats Money again"); click(sp.rows.tts, "stats Time to sell again"); tickSeconds(0.3)
+  check(n("tts") == 1, "going back to Time to sell without new data recomputed it (" .. n("tts") .. ")")
+  A.Data.Changed(); tickSeconds(1.5)
+  check(n("tts") == 2 and n("overview") == 0, "new data recomputes the open section once (" .. n("tts") .. ")")
+  click(sp.rows.overview, "stats Overview (refresh cost)"); tickSeconds(0.3)
+  check(n("overview") == 1, "Overview computes its numbers when opened (" .. n("overview") .. ")")
+  for i = #undo, 1, -1 do undo[i]() end
+  goItems(); checkNoErrors("stats refresh cost end")
 end
 do -- leaving By item before the typing pause ends keeps the section the player chose
   click(ip.searchBox.edit, "By item search box (leaving)")
