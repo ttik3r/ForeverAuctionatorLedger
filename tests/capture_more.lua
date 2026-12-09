@@ -86,6 +86,29 @@ return function(A, eq, fresh, NOW)
   eq(#db.loot, 2, "chat fallback waits")
   clock = 2004
   A.CaptureRec.tracker:Flush(clock) -- what the timer does
+  -- LOOT_READY and LOOT_OPENED of one window scan the slots once; either alone still records the loot
+  do
+    local scans = 0
+    function GetLootSlotType() scans = scans + 1; return 1 end
+    -- (the other-gold recorder reads the slots on LOOT_OPENED itself, so both runs include its share)
+    A.CaptureRec.Reset()
+    A.Events.Dispatch("LOOT_READY"); A.Events.Dispatch("LOOT_OPENED")
+    local both = scans
+    A.Events.Dispatch("LOOT_CLOSED"); scans = 0
+    A.Events.Dispatch("LOOT_OPENED")
+    eq(both, scans, "READY then OPENED scans the slots once, as OPENED alone does")
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 2)
+    eq(db.loot[#db.loot].itemID, 2770, "OPENED alone: loot recorded")
+    A.Events.Dispatch("LOOT_CLOSED"); scans = 0
+    A.Events.Dispatch("LOOT_READY")
+    eq(scans, #slotsData, "READY alone: slots scanned")
+    slotsData[3] = { link = link(2840, "Copper Bar"), qty = 1, guid = "GameObject-0-1-2" }
+    A.Events.Dispatch("LOOT_OPENED")
+    A.Events.Dispatch("LOOT_SLOT_CLEARED", 3)
+    eq(db.loot[#db.loot].itemID, 2840, "a window that grew between the events is scanned again")
+    slotsData[3] = nil
+    A.Events.Dispatch("LOOT_CLOSED")
+  end
   GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, UnitExists = nil, nil, nil, nil, nil, nil
 
   -- ## Loot: 90-day cap archives like other
@@ -239,6 +262,44 @@ return function(A, eq, fresh, NOW)
   bagItem = { itemID = 10, stackCount = 3 }
   A.Events.Dispatch("BAG_UPDATE_DELAYED")
   eq(#db.crafts, 1, "nothing gained: no craft")
+  -- a known recipe is recorded from its reagents: the bags are not read at all
+  do
+    local reads = 0
+    C_Container = { GetContainerNumSlots = function() return 3 end,
+      GetContainerItemInfo = function() reads = reads + 1; return { itemID = 10, stackCount = 5 } end }
+    C_TradeSkillUI = { GetRecipeSchematic = function(id) return id == 555 and sch or nil end,
+      GetRecipeInfo = function() return { learned = true } end }
+    A.Events.Dispatch("TRADE_SKILL_SHOW")
+    local n = #db.crafts
+    A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "target", "guid", 555)
+    A.Events.Dispatch("UNIT_SPELLCAST_START", "player", "guid", 555)
+    A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 555)
+    eq(#db.crafts, n + 1, "known recipe: craft recorded from the schematic")
+    eq(reads, 0, "known recipe: no bag snapshot")
+    -- a failed cast, then the recipe changes on a rescan: the next cast records the new reagents
+    local n2 = #db.crafts
+    A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "target", "guid", 555)
+    A.Events.Dispatch("UNIT_SPELLCAST_FAILED", "player", "guid", 555)
+    local sch2 = { outputItemID = 40, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = {
+      { reagents = { { itemID = 10 } }, quantityRequired = 3, reagentType = 1 } } }
+    C_TradeSkillUI.GetRecipeSchematic = function(id) return id == 555 and sch2 or nil end
+    A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "target", "guid", 555)
+    A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 555)
+    eq(#db.crafts, n2 + 1, "after a failed cast: craft recorded")
+    eq(db.crafts[#db.crafts].reagents[1][2], 3, "after a failed cast: the changed recipe's reagents are used")
+    C_TradeSkillUI.GetRecipeSchematic = function() return nil end
+    -- an unknown recipe still takes its snapshot on SENT alone (bag diff after the cast)
+    C_TradeSkillUI.GetRecipeSchematic = function() return nil end
+    local bagItem = { itemID = 10, stackCount = 5 }
+    C_Container.GetContainerItemInfo = function() reads = reads + 1; return bagItem end
+    A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "target", "guid", 556)
+    eq(reads > 0, true, "unknown recipe: bags read before the cast")
+    bagItem = { itemID = 10, stackCount = 5 }
+    A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 556)
+    bagItem = { itemID = 10, stackCount = 3 }
+    A.Events.Dispatch("BAG_UPDATE_DELAYED")
+    eq(#db.crafts, n + 2, "unknown recipe, nothing gained: no craft")
+  end
   C_Container, C_TradeSkillUI = nil, nil
   A.Events.Dispatch("TRADE_SKILL_CLOSE")
 

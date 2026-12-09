@@ -1,14 +1,23 @@
 name: CI
 
-# Offline checks for every pull request and every push to main and next: a Lua 5.1 syntax check of every
-# addon file (the client runs Lua 5.1) and of the playground's Lua (it runs headless under 5.1), every
-# tests/*.lua file (under Lua 5.1 and under LuaJIT, which contributors use without Lua 5.1), and the
-# changelog fragments in changes/.
+# Offline checks for every pull request that is ready for review, and every push to release/ and hotfix/
+# branches: a Lua 5.1 syntax check of every addon file (the client runs Lua 5.1) and of the playground's Lua (it
+# runs headless under 5.1), every tests/*.lua file (under Lua 5.1 and under LuaJIT, which contributors use without
+# Lua 5.1), the changelog fragments in changes/, and the zip scripts/package.sh builds (every file the .toc lists,
+# one top-level folder; the zip is not kept). Tests is a check next requires (docs/RELEASING.md, "Repository
+# settings").
+#
+# Runs are kept few: a draft pull request runs nothing (the job is skipped, and a draft cannot merge); marking it
+# ready for review runs it, and so does each push after that, a newer push cancelling the older run. Pushes to
+# next run nothing: every change reaches next by a pull request that passed here. main moves only by
+# fast-forward to a release branch this has run on. Free on a public repository: one standard Linux runner, no
+# artifacts, no cache.
 
 on:
   push:
-    branches: [main, next]
+    branches: ["release/**", "hotfix/**"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -16,14 +25,16 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # A newer push to a pull request replaces its run; pushes to main and next always run to the end.
+  # A newer push to a pull request replaces its run; pushes to branches always run to the end.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tests:
     name: Tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    if: github.event.pull_request.draft != true
+    # tests/ui_smoke.lua alone takes about 3 minutes under Lua 5.1; the cap only stops a hung run.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -43,3 +54,6 @@ jobs:
 
       - name: Changelog fragments
         run: scripts/changelog.sh check
+
+      - name: Package
+        run: scripts/package.sh --skip-tests
