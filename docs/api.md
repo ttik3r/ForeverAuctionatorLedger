@@ -1,12 +1,12 @@
 # AHLedger.API.v1
 
-Public API of Forever Auctionator Ledger for other addons. Everything lives on the global table `AHLedger.API.v1` (check `AHLedger and AHLedger.API` first; add `## OptionalDeps: ForeverAuctionatorLedger` to your toc).
+Public API of Forever Auctionator Ledger for other addons. Everything lives on the global table `AHLedger.API.v1` (check `AHLedger and AHLedger.API` first; add `## OptionalDeps: ForeverAuctionatorLedger` to your toc). Agents writing such an addon have the skill [skills/fal-api/SKILL.md](../skills/fal-api/SKILL.md); a change here goes into it too.
 
 Rules:
 - Calls never raise. Before the database is ready (or for an item without records) they return `nil`.
 - Money is copper. Times are Unix seconds. Returned tables are copies: keep or change them freely.
 - `item` is an itemID (number), an item link, or an item name (string).
-- `period` is `"7d"`, `"30d"`, `"90d"` or `"all"` (default `"all"`; anything else means `"all"`).
+- `period` is `"1d"`, `"7d"`, `"30d"`, `"90d"` or `"all"` (default `"all"`; anything else means `"all"`).
 - Numbers cover every character that is not ignored in the addon's settings, archived records included.
 - Additions to v1 are backwards compatible; a breaking change would be `v2` next to it.
 
@@ -19,7 +19,7 @@ Rules:
 | `GetSaleRate(item, period)` | units sold / (sold + expired), 0..1 (a cancel is no failure), or `nil` |
 | `GetLastSold(item)` | `unitPrice, time` of the last sale, or `nil` |
 | `GetLastBought(item)` | `unitPrice, time` of the last purchase, or `nil` |
-| `GetCostBasis(item)` | `copperPerUnit, source` where source is `"override"`, `"purchases"` or `"mastercraft"`, or `nil` |
+| `GetCostBasis(item)` | `copperPerUnit, source` where source is `"override"`, `"purchases"`, `"crafted"` or `"mastercraft"`, or `nil` |
 | `GetProfitPerUnit(item, period)` | `copper, percentOfCost`: average sell price minus AH cut per unit minus cost basis, or `nil` when cost or sales are unknown |
 | `GetPostHint(item)` | `{ price, low, high, n, hours, posted = { n, price, low, high }, atOrBelow = { rate, units }, above = { rate, units }, chance, horizon, confidence }` from the last 90 days: median unit sell price of the last 15 sales, the range, median hours from posting to sale, and the sale rate (sold / (sold + expired)) of postings at or below / above that price; `chance` is the item's sell chance within `horizon` hours (24), the one the tooltip shows; `posted` is the unit-price history of your postings, imported Auctionator posts included (they have no outcome, so they never enter the rates); `nil` without sales |
 | `GetMarketValue(item)` | `copper, { source, days, volatility, volume }`: median of the daily closes of the last 14 days (own price candles, else Auctionator's daily low); `source` is `"median"`, or `"current"` / `"thin"` when there are fewer than 3 days of data (Auctionator's current price, then what exists); `volatility` is the median absolute deviation as a percent of the value, `volume` the median listed quantity per day (each `nil` when unknown); `nil` without any price |
@@ -27,7 +27,7 @@ Rules:
 
 `GetItemStats` fields (each `nil` when unknown): `soldQty`, `gross`, `cut`, `avgSell`, `minSell`, `maxSell`, `expired`, `cancelled`, `depositLost`, `saleRate`, `boughtQty`, `spent`, `avgBuy`, `lastSoldT`, `lastSoldUnit`, `lastBoughtT`, `lastBoughtUnit`, `cost`, `costSource`, `profitPerUnit`, `profitPct`, `sellChance` (0..1 within 24 h), `confidence`, `sellThrough`, `lostDepositRate`, `stopPosting` (reason text over the last 30 days). `saleRate` and `sellThrough` are units sold / (sold + expired).
 
-Cost basis, first match wins: the user's manual override, the weighted average of recorded purchases (all time), Mastercraft's recorded cost. `net` in `GetTotals` is the real AH cash flow: gross + deposits refunded - cut - deposits paid - purchases - cancel fees (`cancelFees`: what the game charged for cancelling auctions, on top of the deposits lost).
+Cost basis, first match wins: the user's manual override, the weighted average of recorded purchases (all time), the average reagent cost of the player's recorded crafts of the item (`"crafted"`), Mastercraft's recorded cost. `net` in `GetTotals` is the real AH cash flow: gross + deposits refunded - cut - deposits paid - purchases - cancel fees (`cancelFees`: what the game charged for cancelling auctions, on top of the deposits lost).
 
 ## Example
 

@@ -1,4 +1,4 @@
--- Public API for other addons: AHLedger.API.v1. Documented in docs/api.md.
+-- Public API for other addons: AHLedger.API.v1. Documented in docs/api.md and skills/fal-api/SKILL.md (keep both).
 -- Every call is safe to make at any time (before the database is ready it returns nil), never
 -- raises, and returns plain values or fresh tables the caller may keep. Money is copper.
 local A = AHLedger
