@@ -18,15 +18,16 @@ days later closed (a reply reopens it). `confirmed` and `on-hold` issues are nev
 
 | Branch | What it is | Pull requests |
 | --- | --- | --- |
-| `next` | Default branch: the next release in progress | Every pull request goes here |
-| `main` | The live release, moved only when a release is made | Never |
+| `main` | Default branch: the live release, the code on CurseForge. Moves only when the maintainer releases | Never |
+| `next` | The next release in progress. Clone and branch from here | Every pull request goes here |
 | `release/<version>` | A release being tested, cut from next | Only when the maintainer asks |
 | `hotfix/<version>` | An urgent fix, cut from the live release's tag | Only when the maintainer asks |
 | `feature/<name>` | A large feature not ready for next yet | Only when the maintainer asks |
 
-Branch from `origin/next`. Name the branch after its task: `<issue>-<slug>` for a GitHub issue, or
-`fal-<n>-<slug>` for the maintainer's task FAL-n. The **PR base** check fails a pull request whose base is
-main or any other branch.
+Branch from `origin/next` (a fresh clone: `git clone -b next https://github.com/ttik3r/ForeverAuctionatorLedger`).
+Name the branch after its task: `<issue>-<slug>` for a GitHub issue, or `fal-<n>-<slug>` for the maintainer's
+task FAL-n. GitHub opens a pull request against main, the default branch: set its base to next. The **PR base**
+check fails a pull request whose base is main or any other branch.
 Releases are cut by the maintainer: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Setup and checks
