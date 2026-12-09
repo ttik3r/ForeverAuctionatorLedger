@@ -220,7 +220,7 @@ local function limit(name, ms, got)
   print(string.format("  LIMIT %-40s %8.1f ms < %d ms  %s", name, got, ms, ok and "ok" or "MISSED"))
 end
 -- Limits (ms) of the paths added for the report's bench gaps: 2x the quiet-machine value measured on origin/next (07c7dbb), because other jobs on the box add up to 40%.
-local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2600, 520, 150, 330, 150, 700, 680, 60, 230
+local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2600, 520, 1, 330, 150, 700, 680, 60, 230
 if PART2 then local _b = bench; bench = function(n, f, r) if n:find("^Q%.") or n:find("^Archive") or n:find("^Stats.Compute") or n:find("^StatsMore") or n:find("^Market.[ONVD]") or n:find("^Stats refresh") or n:find("^Tooltip") or n:find("^Market.Search") then return end return _b(n, f, r) end end
 local now = NOW
 for _, r in ipairs({ "today", "7d", "all" }) do
@@ -300,7 +300,7 @@ do
   end
   limit("Tooltip after an other-gold record", TIP_MS, bench("Tooltip (cold, after an other-gold record)", function()
     local rec = { id = A.DB.NextId(), t = now, char = chars[1], kind = "loot", amount = 100, source = "bench", itemCount = 0 }
-    A.DB.Stamp(rec); table.insert(db.other, rec); A.Data.Changed()
+    A.DB.Stamp(rec); table.insert(db.other, rec); A.Data.OtherChanged()
     k = k + 1; tip(1001 + k) end, 5))
   bench("Tooltip (warm, another item)", function() k = k + 1; tip(1001 + k) end, 5)
 end

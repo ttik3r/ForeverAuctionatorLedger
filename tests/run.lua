@@ -990,6 +990,7 @@ do
   -- an error inside never reaches the caller
   local realCompute = A.ItemStats.Compute
   A.ItemStats.Compute = function() error("boom") end
+  A.ItemStats.Invalidate() -- the API reads the cached stats
   eq(V1.GetItemStats(100), nil, "api swallows errors")
   A.ItemStats.Compute = realCompute
   -- archived records still count
