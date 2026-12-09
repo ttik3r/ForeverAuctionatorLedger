@@ -679,8 +679,9 @@ end
 -- { t, reason, counts, data }: at most two copies, each replaced by the next of its kind.
 -- prev is the state loaded at login. An unchanged login keeps the existing copy.
 -- safety is taken before Reset, EraseRecords, an import, a restore or a schema migration;
--- the migration copy stays 7 days (keepUntil), then a login drops it. Backups hold the record lists and settings,
--- not price candles, inventory, gold or recipe caches. Each adds about the size of the records.
+-- the migration copy stays 7 days (keepUntil, or its t for a copy from before keepUntil), then a login drops it.
+-- Backups hold the record lists and settings, not price candles, inventory, gold or recipe caches. Each adds about
+-- the size of the records.
 -- craftStock is the pre-v5 name of targets: the login and "before migration" copies of a v4 save are taken before
 -- DB.MigrateTargets runs, and a restore migrates them again.
 local MIGRATION_KEEP = 7 * 86400 -- how long the before-migration copy stays (seconds)
@@ -878,6 +879,12 @@ local function dropZeroGold(db)
   end
 end
 
+-- When a login drops a safety copy: its keepUntil, or MIGRATION_KEEP after a "before migration" copy from a build
+-- before keepUntil; other copies stay until the next of their kind replaces them.
+local function expiry(e)
+  return e.keepUntil or (e.reason == "before migration" and (tonumber(e.t) or 0) + MIGRATION_KEEP) or math.huge
+end
+
 function DB.Init()
   DB.blank, DB.notice = nil, nil
   checkBlank()
@@ -896,7 +903,7 @@ function DB.Init()
       -- later logins leaves this copy as it was.
       bak.safety = { t = now, reason = "before migration", counts = counts, data = bak.prev.data,
         keepUntil = now + MIGRATION_KEEP }
-    elseif type(bak.safety) == "table" and bak.safety.keepUntil and now >= bak.safety.keepUntil and not DB.notice then
+    elseif type(bak.safety) == "table" and now >= expiry(bak.safety) and not DB.notice then
       bak.safety = nil -- the upgrade copy has had its week
     end
   end

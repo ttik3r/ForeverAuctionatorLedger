@@ -127,6 +127,22 @@ return function(A, eq, fresh, NOW)
   eq(AHLEDGER_BAK.safety.keepUntil, nil, "and it has no expiry")
   fresh(); load(seed(2)); DB.Init()
 
+  -- a "before migration" copy from a build before keepUntil (it has none) also goes 7 days after it was taken;
+  -- a copy made for another reason has no expiry
+  do
+    local function legacyCopy(age, reason)
+      fresh(); load(seed(2))
+      AHLEDGER_BAK.safety = { t = time() - age, reason = reason, counts = DB.Counts(AHLEDGER_DB), data = AHLEDGER_BAK.prev.data }
+      DB.Init()
+      return AHLEDGER_BAK.safety
+    end
+    eq(legacyCopy(7 * 86400, "before migration"), nil, "a login drops a legacy migration copy 7 days old")
+    eq(legacyCopy(7 * 86400 - 600, "before migration") ~= nil, true, "a younger legacy migration copy stays")
+    eq(legacyCopy(30 * 86400, "before reset") ~= nil, true, "a legacy copy of another reason stays")
+  end
+
+  fresh(); load(seed(2)); DB.Init()
+
   -- A login only replaces the previous copy when a backed-up field changes, even at the same record count.
   local previous = AHLEDGER_BAK.prev
   DB.Init()
