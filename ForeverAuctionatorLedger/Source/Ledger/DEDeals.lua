@@ -416,7 +416,8 @@ end
 -- at another AH or with other settings are never shown) no rows and st.pending. DD.Subscribe's handlers hear when it is
 -- done. A walk that fails is dropped (logged once): the next call starts another, until DD.MAX_FAILS of them in a row with
 -- the same o.hard have failed: then no walk starts (a finished walk, another o.hard or DD.ResetCache starts the count over)
--- and the call returns st.failed, the last walk's rows when it has the same o.hard, else none (the handlers are told).
+-- and the call returns st.failed, the last walk's rows when it has the same o.hard, else none. Every failed walk tells
+-- the handlers (next frame), so a shown page asks again and gets there by itself.
 -- A walk starts at once when o.hard (the db, the settings, the AH, the limit, ...) changes; when o.soft (Auctionator's
 -- data and our candles by History.Stamp, the hour, the disenchants) changes, only o.ttl seconds after the last walk
 -- started (the handlers are told then, so a shown page asks again), at once after a walk that found no rows and nothing
@@ -428,7 +429,7 @@ end
 -- above plus name (told to the handlers), module, now. The rows are shared: read-only but for order.
 DD.FRAME_MS = 8 -- profiler ms per frame the walks may take together (a frame at 60 fps is about 16 ms)
 DD.MAX_FAILS = 3 -- consecutive failed walks of one tool with the same o.hard before it stops starting walks (state.fails)
-DD.FAILED = "Couldn't read Auctionator's prices for deals. Change a setting or reload to try again." -- st.failed, no rows
+DD.FAILED = "Couldn't read Auctionator's prices for deals. Switch AH, change the deal settings or reload to try again." -- st.failed, no rows
 DD.STALE = "Couldn't refresh the deals, these are from the last look." -- st.failed, last rows shown
 local listeners = {}
 
@@ -531,17 +532,17 @@ local function slice(w, o, clock, from)
 end
 
 -- A walk of state failed (err, logged once): the next call walks again, until DD.MAX_FAILS in a row with the same hard key
--- (state.fails). The last one tells the handlers, so a page that shows pending asks again and gets st.failed.
+-- (state.fails), then DD.SharedRows returns st.failed and starts none. Every failure tells the handlers next frame (never
+-- inside the Compute that started the walk), so a shown page asks again and reaches the give-up by itself: at most
+-- DD.MAX_FAILS walks, as none starts once it is given up.
 local function failed(state, o, err)
   state.walk = nil
   local f = state.fails
   if not (f and f.hard == o.hard) then f = { hard = o.hard, n = 0 }; state.fails = f end
   f.n = f.n + 1
   if A.UI and A.UI.LogOnce then A.UI.LogOnce("deals-walk", "a deals walk failed: " .. tostring(err)) end
-  if f.n == DD.MAX_FAILS then
-    local name = o.name
-    if C_Timer then C_Timer.After(0, function() notify(name) end) else notify(name) end
-  end
+  local name = o.name
+  if C_Timer then C_Timer.After(0, function() notify(name) end) end
 end
 
 -- One frame of walk w (slice); no profiler clock or timers (tests): to the end at once. The last key publishes w as
@@ -639,8 +640,14 @@ function DD.SharedRows(state, o)
   if m and m.walk == w and m.sig == sig then return m.rows, m.st end
   local extraKeys = o.extraKeys()
   if not extraKeys then -- our items are being built over frames (DD.ExtraKeys): the walk's rows until then
-    if m and m.walk == w then return m.rows, m.st end
-    return w.acc.top, w.acc.st
+    local rows, st
+    if m and m.walk == w then rows, st = m.rows, m.st else rows, st = w.acc.top, w.acc.st end
+    if gaveUp and not st.failed then -- the note goes on a copy: these counts are shared
+      local c = {}
+      for k, v in pairs(st) do c[k] = v end
+      c.failed, st = true, c
+    end
+    return rows, st
   end
   local extra, seen, H = {}, {}, A.History
   for _, k in ipairs(extraKeys) do
