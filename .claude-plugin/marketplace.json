@@ -9,11 +9,13 @@
 	},
 	"plugins": [
 		{
-			"name": "fal",
-			"description": "Forever Auctionator Ledger's skills: reading the Ledger from another addon through AHLedger.API.v1, contributing, and triaging a bug report. Contributing and triage work in a clone of the repository.",
+			"name": "fal-api",
+			"description": "Use AHLedger.API.v1, Forever Auctionator Ledger's public API, from your own WoW Forever addon: the calls, the rules every call follows, a tooltip example, testing.",
 			"source": "./skills",
 			"strict": false,
-			"skills": ["./"],
+			"skills": [
+				"./fal-api"
+			],
 			"homepage": "https://github.com/ttik3r/ForeverAuctionatorLedger",
 			"license": "MIT"
 		}
