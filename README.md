@@ -133,7 +133,7 @@ The addon is plain Lua 5.1 in `ForeverAuctionatorLedger/`; there is no build ste
 folder into `Interface/AddOns/`.
 
 - **Tests:** `scripts/test.sh` runs every `tests/*.lua` file under Lua 5.1 (`LUA=luajit scripts/test.sh` works
-  too). The maintainer runs them on every pull request before merging.
+  too). They run in CI on every pull request once it is ready for review.
 - **Playground:** `playground/` runs the addon's real Lua in a browser against a WoW UI mock with generated demo
   data, so UI changes can be tried without the game. See [playground/README.md](playground/README.md).
 - **Release zip:** `scripts/package.sh [--version X.Y.Z]` runs the tests and builds

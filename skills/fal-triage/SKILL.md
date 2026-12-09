@@ -108,7 +108,7 @@ Suggest labels; the maintainer sets them and closes:
 |---|---|
 | Confirmed | labels `confirmed`; the fix follows |
 | Already fixed | closes as completed, naming the release that has it, or the merged pull request on next and "comes with the next release" |
-| Unclear | labels `needs-info`; with no reply for 21 days the maintainer closes it (the Stale workflow is off) |
+| Unclear | labels `needs-info`; with no reply it goes `stale` after 14 days and closes 7 days later |
 | Duplicate | closes as duplicate of #M, after one comment on where #M stands |
 | Working as designed, mistaken | closes as not planned, the rule named in the comment |
 

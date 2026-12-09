@@ -29,23 +29,23 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
    ```
 
 3. **Check and package**: `scripts/test.sh`, then `scripts/package.sh` (tests, toc file list, `luac5.1 -p`
-   on every file) writes `dist/ForeverAuctionatorLedger-v$V-forever.zip`. `LUA=luajit scripts/test.sh` must pass
-   on the branch too.
+   on every file) writes `dist/ForeverAuctionatorLedger-v$V-forever.zip`. CI must be green on the branch.
 
 4. **Test in game**, from the zip, not the repo: unzip into `Interface/AddOns/` of the WoW: Forever client,
    `/reload`, and go through the release's changes (`scripts/changelog.sh show`), an AH visit (post,
    cancel, a Sniper scan), the mailbox and `/fal bug`. Nothing is tagged before this passes. A fix goes into
    `release/$V`, then repeat from step 3.
 
-   A wider test before the release: tag `v$V-rc.N` on the release branch and publish it with
-   `gh release create v$V-rc.N --prerelease ...` (step 6). main does not move and no changelog is built.
+   A wider test before the release: tag `v$V-rc.N` on the release branch and push the tag
+   (`git push origin refs/tags/v$V-rc.N`). The Release workflow publishes it as a prerelease with the zip and the
+   entries waiting in `changes/` as notes. main does not move and no changelog is built.
 
 5. **Build the changelog** and commit: `scripts/changelog.sh build $V`, check the new section in
    CHANGELOG.md, `git commit -am "Release $V"`, then repeat step 3 so the zip is built from this commit.
    The build also rewrites `ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` from the "For players" entries
    (the in-game What's new, `/fal new`); `scripts/changelog.sh check` fails when that file is out of date.
 
-6. **Release**: move main, tag, push, and publish.
+6. **Release**: move main, tag and push; the tag publishes the release.
 
    First take main into the release branch. `git log --oneline release/$V..origin/main` lists what main has that
    the release lacks. When every commit there copies repository files from next (Repository settings), record
@@ -64,43 +64,53 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
    git merge --ff-only release/$V
    git tag -a v$V -m "Forever Auctionator Ledger $V"
    git push origin refs/heads/main:refs/heads/main refs/tags/v$V
-   awk -v v="$V" 'index($0, "## " v " ") == 1 { f = 1; next } /^## / && f { exit } f' CHANGELOG.md > dist/notes-$V.md
-   gh release create v$V --verify-tag --title "Forever Auctionator Ledger $V" \
-     --notes-file dist/notes-$V.md dist/ForeverAuctionatorLedger-v$V-forever.zip
    ```
 
    If `--ff-only` refuses, main has a commit the release branch lacks: go back to the start of this step. Never
    force main.
 
-7. **Merge back** into next, so the version bump, the changelog and any release fixes reach it:
+   The tag starts the **Release** workflow (`.github/workflows/release.yml`): it checks the tag against the .toc's
+   version, reruns CI's checks on the tagged commit, builds `ForeverAuctionatorLedger-v$V-forever.zip` with
+   `scripts/package.sh` and publishes the GitHub Release `v$V` with the zip and the CHANGELOG.md section as notes.
+   Watch it with `gh run watch "$(gh run list --workflow release.yml -L 1 --json databaseId -q '.[0].databaseId')"`.
+   If it fails before publishing, fix on `release/$V`, delete the tag (`git push origin :refs/tags/v$V`,
+   `git tag -d v$V`) and repeat this step.
+
+7. **Merge back** into next by pull request, so the version bump, the changelog and any release fixes reach it
+   (next takes no direct push: Repository settings):
 
    ```sh
-   git switch next && git pull --ff-only
-   git merge --no-ff release/$V -m "Merge release $V back into next"
-   git push origin refs/heads/next:refs/heads/next
-   git push origin --delete release/$V
+   gh pr create --base next --head release/$V --title "Merge release $V back into next" --body "Release $V."
    ```
 
-8. **Announce**: close the issues the release fixed with a link to the release, and upload the same zip
-   wherever the addon is listed (CurseForge: game version WoW: Forever).
+   Merge it with a merge commit once **Tests** and **Base branch** pass; GitHub deletes `release/$V`.
+
+8. **Announce**: close the issues the release fixed with a link to the release, and upload the release's zip
+   (`gh release download v$V`) wherever the addon is listed (CurseForge: game version WoW: Forever).
 
 ## A hotfix
 
 An urgent fix to the live release, without what waits in next: cut `hotfix/$V` from the live tag
 (`git switch -c hotfix/$V v<live version>`), take the fix by pull request with that base, then steps 2-8
-with `hotfix/$V` in place of `release/$V`.
+with `hotfix/$V` in place of `release/$V`. A live tag older than the Release workflow (v0.1.0 and before) has
+no `ci.yml` or `release.yml` that runs: first copy them onto the hotfix branch
+(`git checkout origin/next -- .github/workflows/ci.yml .github/workflows/release.yml`, commit, push), or publish
+the release by hand (`scripts/package.sh`, then `gh release create v$V --verify-tag --notes-file <notes> <zip>`).
 
 ## Repository settings
 
 - Default branch `next`; contributors clone and branch from it, and `main` holds the live release. Pull requests merge with a
   merge commit; head branches are deleted on merge.
-- GitHub Actions is off: the CI, PR base and Stale workflows are disabled in the repository's Actions settings,
-  and their files stay. Every check runs locally: before a merge, `scripts/test.sh` under Lua 5.1 and with
-  `LUA=luajit`, and `scripts/changelog.sh check`, on the pull request merged into next. No workflow is enabled,
-  run by hand or rerun.
 - The front page and the issue forms come from main. A change to README.md, LICENSE, CONTRIBUTING.md,
   SECURITY.md or `.github/` on next reaches main at the release, or sooner by a commit that copies those files
   from next, with the maintainer's approval. Such a commit leaves out `.github/workflows/ci.yml` while main lacks
   the `scripts/` it runs.
 - The repository is public, with private vulnerability reporting, secret scanning with push protection and
-  Dependabot alerts on. main and next have no protection rules or rulesets; only the maintainer merges.
+  Dependabot alerts on. The ruleset **next** requires the **Tests** and **Base branch** checks on next, so next moves
+  only by pull request; main has no rules, and only the maintainer pushes it.
+- GitHub Actions runs CI (`ci.yml`), PR base (`pr-base.yml`), Stale (`stale.yml`) and Release (`release.yml`), all on
+  standard GitHub-hosted Linux runners, free on a public repository. CI and PR base run on pull requests ready for
+  review (a draft runs nothing) and CI on pushes to `release/` and `hotfix/` branches; pushes to next and main run
+  nothing. Keep it at no cost: no larger, macOS or self-hosted runners, no uploaded artifacts (the release zip is a
+  Release asset), no cache but Stale's small state, a `timeout-minutes` on every job. The account's Actions budget
+  (Settings, Billing, Budgets) stays at $0 with usage stopped at the limit.
