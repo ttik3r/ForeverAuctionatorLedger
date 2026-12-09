@@ -146,8 +146,9 @@ return function(A, eq, fresh, NOW)
 
         -- a readable mail listed beside an unread one of its subject, which an opener took: both recorded,
         -- whichever is listed first
-        -- (two identical mails closer than the drift allowance, 120 s here, cannot be told apart)
-        for order = 1, (prices[1] ~= prices[2] or gap > 120) and 2 or 0 do
+        -- (a readable and an unread mail of one subject and price cannot be told apart: the readable
+        -- one may be the unread one back with a corrected send time, which Mail.lua prefers)
+        for order = 1, prices[1] ~= prices[2] and 2 or 0 do
           at = NOW + off
           fresh(); install()
           local x, y = sale("Twin", prices[2], true), sale("Twin", prices[1], false)
@@ -159,6 +160,24 @@ return function(A, eq, fresh, NOW)
           A.Events.Dispatch("MAIL_INBOX_UPDATE")
           eq(#A.DB.Get().sales, 2, "readable mail beside a vanished unread one: two rows, order " .. order .. label)
         end
+      end
+
+      -- an unread mail with a stale daysLeft, seconds later the same mail readable with a corrected one:
+      -- the real sale only, no provisional row left behind
+      for _, shift in ipairs({ -6000, -3700, -600, 600, 3700, 6000 }) do
+        at = NOW + off
+        fresh(); install()
+        local stale, good = sale("Solo", 100, false), sale("Solo", 100, true)
+        stale.daysLeft = 30 - shift / 86400
+        inbox = { stale }
+        A.Mail.Scan()
+        at = at + 5
+        inbox = { good }
+        A.Mail.Scan()
+        inbox = {}
+        A.Events.Dispatch("MAIL_INBOX_UPDATE"); A.Mail.Scan()
+        eq(#A.DB.Get().sales, 1, "unread stale (" .. shift .. " s), then readable corrected: one row (clock +" .. off .. " s)")
+        eq(A.DB.Get().sales[1].provisional, nil, "unread stale (" .. shift .. " s), then readable: the real row (clock +" .. off .. " s)")
       end
 
       -- one mail alone, shown again with its send time estimate moved by a cached inbox (daysLeft not
