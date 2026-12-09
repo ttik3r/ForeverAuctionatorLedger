@@ -409,7 +409,8 @@ end
 
 -- The page's rows, memoised in two parts (state: the tool's own table), as Ledger/SniperPicks.lua's walk. The walk over
 -- Auctionator's keys runs in the background, DD.FRAME_MS of profiler time per frame; until it is done the page gets the
--- last walk's rows (st.pending and no rows when there is none yet), and DD.Subscribe's handlers hear when it is done.
+-- last walk's rows when only o.soft moved, else (the first walk, or a new o.hard: rows priced at another AH or with
+-- other settings are never shown) no rows and st.pending. DD.Subscribe's handlers hear when it is done.
 -- A walk starts at once when o.hard (the db, the settings, the AH, the limit, ...) changes; when o.soft (Auctionator's
 -- data and our candles by History.Stamp, the hour) changes, only o.ttl seconds after the last walk started (the
 -- handlers are told then, so a shown page asks again); without a soft change, while History.Stamp cannot follow
@@ -486,8 +487,8 @@ function DD.SharedRows(state, o)
   local w = state.last
   if not (w and w.hard == o.hard and (o.now - w.t < o.ttl or w.soft == o.soft and follows)) then
     if not (state.walk and state.walk.hard == o.hard) then start(state, o) end
-    w = state.last -- the last walk until the new one is done
-    if not w then
+    w = state.last -- the last walk until the new one is done, when only its soft part is old
+    if not (w and w.hard == o.hard) then
       local st = o.newSt()
       st.pending = true
       return {}, st
@@ -523,7 +524,8 @@ end
 
 -- Every candidate row at one AH, ranked, at most DD.LIMIT. opts: { db, now, ah (default the open AH, else
 -- faction), keys, infoOf, priceOf(key, ah) -> price, age, maxAge, limit }. Returns rows, { seen (keys
--- looked at), profitable, measured, loading (items still loading from the server), pending (the first walk runs) }.
+-- looked at), profitable, measured, loading (items still loading from the server), pending (a walk for the first time or
+-- for new settings runs: no rows yet) }.
 -- The page's call (no db, now, keys, infoOf or priceOf given) is memoised (DD.SharedRows): the walk over Auctionator's
 -- keys starts at once for a new AH, max age, minimum deal profit, measured disenchants (db.destroys) or limit, and
 -- DD.TTL seconds after the last one for Auctionator's data (History.Stamp) or the hour; the rest also follows the

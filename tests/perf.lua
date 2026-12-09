@@ -515,8 +515,8 @@ return function(A, eq, fresh, NOW)
     eq(table.concat(told, ","), "de,de", "deal walk: subscribers hear of the second walk")
     A.DB.Get().settings.dealMinProfit = 100
     t = NOW + DD.TTL + 1
-    rows = DD.Compute({})
-    eq(walks == 3 and #rows == DD.LIMIT, true, "deal walk: a setting walks again at once, showing the last rows meanwhile")
+    rows, st = DD.Compute({})
+    eq(walks == 3 and #rows == 0 and st.pending == true, true, "deal walk: a setting walks again at once, pending meanwhile (never rows priced for the old one)")
     drain()
     rows, st = DD.Compute({})
     eq(st.profitable == over100 and rows[#rows].profit >= 100, true, "deal walk: the setting's walk is shown once done")
