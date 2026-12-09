@@ -1,9 +1,9 @@
-// README identity art: banner (dark/light), download button, social preview.
+// Identity art: README banner (dark/light), download button, social preview, CurseForge avatar.
 // Text is outlined to <path> glyphs (GitHub serves SVG via <img>, no fonts load);
 // the goblin is an embedded data: PNG. Run: bun tools/readme/brand.ts
 // Needs network the first time: Cinzel and Marcellus (SIL OFL, Google Fonts) and
 // opentype.js (MIT) are cached in tools/readme/.cache/ (git-ignored, never committed).
-// The social-preview PNG is screenshotted from the SVG with playwright-cli.
+// The social preview and the avatar are PNGs screenshotted from their SVG with playwright-cli.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -136,14 +136,46 @@ writeFileSync(join(OUT, "banner-dark.svg"), banner(1280, 320, DARK, "d", false, 
 writeFileSync(join(OUT, "banner-light.svg"), banner(1280, 320, LIGHT, "l", false, `${TITLE}: ${TAGLINE.join(" ")}`));
 writeFileSync(join(OUT, "download.svg"), download());
 
-// Social preview: 1280x640, the SVG shown through <img> (as GitHub does) and screenshotted.
-const social = banner(1280, 640, DARK, "s", true, TITLE);
+// Square avatar for CurseForge (400x400, no text, transparent outside the ring): the goblin in a round gold
+// medallion, like the portrait ring in the addon's title bar (our own drawing; the game's frame art is not used).
+function avatar(S: number) {
+	const c = S / 2, R = S * 0.495, ring = S * 0.09, r = R - ring, logo = r * 2 * 1.02;
+	const k = (radius: number) => n((radius / R) * 100) + "%"; // stop offset at a radius, for the ring's tube shading
+	const band = `M${c - R} ${c}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0Z M${c - r} ${c}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0Z`;
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}">
+<defs>
+<radialGradient id="atube" gradientUnits="userSpaceOnUse" cx="${c}" cy="${c}" r="${R}">
+<stop offset="${k(r)}" stop-color="#5a3c0c"/><stop offset="${k(r + ring * 0.3)}" stop-color="${DARK.gold3}"/><stop offset="${k(r + ring * 0.5)}" stop-color="#ffe9a0"/><stop offset="${k(r + ring * 0.68)}" stop-color="${DARK.gold2}"/><stop offset="1" stop-color="#4a300a"/>
+</radialGradient>
+<linearGradient id="alight" x1="0.2" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#fff6d0" stop-opacity="0.55"/><stop offset="0.45" stop-color="#fff6d0" stop-opacity="0"/><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.5"/></linearGradient>
+<radialGradient id="aface" cx="0.5" cy="0.4"><stop offset="0" stop-color="#3b4a2a"/><stop offset="1" stop-color="#14180f"/></radialGradient>
+<radialGradient id="ashade" gradientUnits="userSpaceOnUse" cx="${c}" cy="${c}" r="${r}"><stop offset="0.82" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.55"/></radialGradient>
+<clipPath id="aclip"><circle cx="${c}" cy="${c}" r="${r}"/></clipPath>
+</defs>
+<circle cx="${c}" cy="${c}" r="${r}" fill="url(#aface)"/>
+<image href="${goblin}" x="${c - logo / 2}" y="${c - logo / 2 + r * 0.05}" width="${logo}" height="${logo}" clip-path="url(#aclip)"/>
+<circle cx="${c}" cy="${c}" r="${r}" fill="url(#ashade)"/>
+<path fill-rule="evenodd" fill="url(#atube)" d="${band}"/>
+<path fill-rule="evenodd" fill="url(#alight)" d="${band}"/>
+<circle cx="${c}" cy="${c}" r="${R - 0.75}" fill="none" stroke="#2e2008" stroke-width="1.5"/>
+<circle cx="${c}" cy="${c}" r="${r + 0.75}" fill="none" stroke="#2e2008" stroke-width="1.5"/>
+</svg>
+`;
+}
+
+// Each SVG shown through <img> on a local page and screenshotted at its own size; the avatar keeps its alpha.
+const PNGS: [string, string, number, number, boolean][] = [
+	[join(OUT, "social-preview.png"), banner(1280, 640, DARK, "s", true, TITLE), 1280, 640, false],
+	[join(ROOT, "docs/curseforge/logo-400.png"), avatar(400), 400, 400, true],
+];
+let current = PNGS[0];
 const server = Bun.serve({
+	hostname: "127.0.0.1",
 	port: 0,
 	fetch(req) {
 		const { pathname } = new URL(req.url);
-		if (pathname === "/social.svg") return new Response(social, { headers: { "content-type": "image/svg+xml" } });
-		return new Response(`<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#14161a}img{display:block}</style><img src="social.svg" width="1280" height="640">`, { headers: { "content-type": "text/html" } });
+		if (pathname === "/art.svg") return new Response(current[1], { headers: { "content-type": "image/svg+xml" } });
+		return new Response(`<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:${current[4] ? "transparent" : "#14161a"}}img{display:block}</style><img src="art.svg" width="${current[2]}" height="${current[3]}">`, { headers: { "content-type": "text/html" } });
 	},
 });
 const sh = async (args: string[]) => {
@@ -152,10 +184,15 @@ const sh = async (args: string[]) => {
 	if (code) throw new Error(`playwright-cli ${args.join(" ")}: ${await new Response(p.stderr).text()}${await new Response(p.stdout).text()}`);
 };
 try {
-	await sh(["open", `http://localhost:${server.port}/`]);
-	await sh(["resize", "1280", "640"]);
-	await sh(["goto", `http://localhost:${server.port}/`]);
-	await sh(["screenshot", "--filename", join(OUT, "social-preview.png")]);
+	const url = `http://127.0.0.1:${server.port}/`;
+	await sh(["open", url]);
+	for (const png of PNGS) {
+		current = png;
+		mkdirSync(dirname(png[0]), { recursive: true });
+		await sh(["resize", String(png[2]), String(png[3])]);
+		await sh(["goto", url]);
+		await sh(["run-code", `async page => { await page.screenshot({ path: ${JSON.stringify(png[0])}, omitBackground: ${png[4]} }); }`]);
+	}
 } finally {
 	await sh(["close"]).catch(() => {});
 	server.stop(true);
