@@ -254,8 +254,11 @@ async function build() {
   L.push(`--   f new in Forever), spell taught (the recipe id), product itemID, units per craft, materials { itemID, count, ... },`);
   L.push(`--   vendor price (copper), vendors { npcID, ... }, mobs { npcID, drop %, ... }, mobs that drop it in all, quest id }`);
   L.push(`-- npcs[npcID] = { name, zone (index into zones), faction "A", "H", "AH" or "" (hostile) }; quests[id] = { giver npcID }.`);
+  L.push(`-- The table is built by A.RecipeDataBuild on first use (Ledger/RecipeSources.lua, RS.Data), so a session with`);
+  L.push(`-- the module off never holds it.`);
   L.push(`local A = AHLedger`);
-  L.push(`A.RecipeData = {`);
+  L.push(`A.RecipeDataBuild = function()`);
+  L.push(`return {`);
   L.push(`  build = ${q(WAGO_BUILD)},`);
   L.push(`  profs = { ${PROF_LIST.map(q).join(", ")} },`);
   L.push(`  zones = { ${zoneList.map(q).join(", ")} },`);
@@ -277,6 +280,7 @@ async function build() {
   for (const r of rows) if (r.quest) L.push(`[${r.quest}]={${num(questGiver.get(r.quest))}},`);
   L.push(`  },`);
   L.push(`}`);
+  L.push(`end`);
   const body = L.join("\n") + "\n";
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, body);

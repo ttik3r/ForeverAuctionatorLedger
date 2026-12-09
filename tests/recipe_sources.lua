@@ -2,7 +2,34 @@
 -- recipe and who can learn it, profit and payback, the merchant capture that replaces the Classic data, the tooltip
 -- lines and the Can learn rows. Loaded by tests/run.lua; the Can learn list UI is covered in tests/ui_smoke.lua.
 return function(A, eq, fresh, NOW)
-  local RS, D = A.RecipeSources, A.RecipeData
+  local RS = A.RecipeSources
+
+  -- ## The data is built on first use (FAL-279), never at load and never with the module off
+  do
+    local builtData = A.RecipeData
+    dofile("ForeverAuctionatorLedger/Source/Data/RecipeSources.lua") -- what loading the addon does
+    A.RecipeData = nil
+    eq(type(A.RecipeDataBuild), "function", "the data file only defines a builder")
+    local builds, build = 0, A.RecipeDataBuild
+    A.RecipeDataBuild = function() builds = builds + 1; return build() end
+    fresh()
+    A.Modules.Set("recipes", false)
+    eq(A.Recipes.OnMerchant(), 0, "Recipe sources off: no vendors recorded")
+    eq(builds, 0, "module off: nothing builds the recipe data")
+    eq(A.RecipeData, nil, "module off: no recipe table in memory")
+    A.Modules.Set("recipes", true)
+    eq(builds, 0, "turning the module on does not build it either")
+    local robe = RS.Static(2598)
+    eq(builds, 1, "the first use builds it")
+    eq(RS.Data(), A.RecipeData, "and keeps it")
+    RS.Static(728); RS.Vendors(robe, "A"); RS.WhereText(RS.Static(2598)); RS.Data()
+    eq(builds, 1, "it is built once")
+    eq(A.RecipeDataBuild, nil, "the builder is dropped after the build")
+    eq(robe.prof, "Tailoring", "rows read the built table")
+    A.RecipeData = builtData
+    A.Modules.Set("recipes", true)
+  end
+  local D = RS.Data()
 
   -- ## The generated file
   local n = 0

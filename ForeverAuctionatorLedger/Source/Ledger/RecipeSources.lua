@@ -19,10 +19,22 @@ RS.KIND = { v = "vendor", d = "drop", q = "quest", f = "forever" }
 
 local decoded = {}
 
+-- The static data table (Data/RecipeSources.lua), built on first use so that a session with the module off never
+-- holds it: the data file only defines A.RecipeDataBuild, which is called once and dropped.
+function RS.Data()
+  local D = A.RecipeData
+  if not D and A.RecipeDataBuild then
+    D = A.RecipeDataBuild()
+    A.RecipeData = D
+    A.RecipeDataBuild = nil
+  end
+  return D
+end
+
 -- The static row of a recipe item, decoded: { itemID, prof, skill, kind, spell, out, outQty, reagents =
 -- { { itemID, count } }, cost, vendors = { npcID }, mobs = { { npcID, chance % } }, mobCount, quest } or nil.
 function RS.Static(itemID)
-  local D = A.RecipeData
+  local D = RS.Data()
   local raw = D and type(itemID) == "number" and D.recipes[itemID]
   if not raw then return nil end
   local row = decoded[itemID]
@@ -203,9 +215,10 @@ end
 -- ## Text ----------------------------------------------------------------------------------------------------
 
 local function npcText(id)
-  local n = A.RecipeData and A.RecipeData.npcs[id]
+  local D = RS.Data()
+  local n = D and D.npcs[id]
   if not n then return nil end
-  local zone = n[2] and A.RecipeData.zones[n[2]]
+  local zone = n[2] and D.zones[n[2]]
   return zone and (n[1] .. " (" .. zone .. ")") or n[1]
 end
 
@@ -218,7 +231,7 @@ end
 -- The row's vendors, those the player can use first: their own faction, then both (or unknown), then the other.
 -- The data keeps each faction's vendors in turn, so the stable order inside a group is the data's.
 function RS.Vendors(row, fac)
-  local D = A.RecipeData
+  local D = RS.Data()
   local function rank(id)
     local f = D and D.npcs[id] and D.npcs[id][3] or ""
     if fac and f == fac then return 0 end
@@ -261,7 +274,7 @@ function RS.WhereText(row)
     return "Drops from " .. who .. string.format(" %.1f%%", m[2]) .. (n > 1 and string.format(", +%d more", n - 1) or ""), true
   end
   if row.kind == "quest" then
-    local q = A.RecipeData.quests[row.quest]
+    local q = RS.Data().quests[row.quest]
     local who = q and q[1] and npcText(q[1])
     return who and ("Quest from " .. who) or "Quest reward", true
   end
@@ -307,7 +320,7 @@ end
 -- professions your characters have. Rows { id = itemID, itemID, itemName, prof, skill, chars = {can learn}, who,
 -- where, source (SourceLabel), classic, kind, profit, price, payback }. nameOf(itemID) -> name or nil (still loading).
 function RS.CanLearnRows(db, buy, sell, ahPrice, nameOf)
-  local D = A.RecipeData
+  local D = RS.Data()
   local rows = {}
   if not D then return rows end
   local chars = RS.Chars(db)
