@@ -22,6 +22,7 @@ Source/Core/BugReport.lua
 Source/Core/WhatsNew.lua
 Source/Core/Help.lua
 Source/Data/Crates.lua
+Source/Data/WorldEvents.lua
 Source/Data/Writs.lua
 Source/Ledger/Match.lua
 Source/Ledger/Archive.lua
@@ -62,6 +63,7 @@ Source/Ledger/Chime.lua
 Source/Ledger/BagSlots.lua
 Source/Ledger/PanelHints.lua
 Source/Ledger/Phases.lua
+Source/Ledger/WorldEvents.lua
 Source/Ledger/PriceCheck.lua
 Source/Ledger/Cooldowns.lua
 Source/Ledger/AwayReport.lua
