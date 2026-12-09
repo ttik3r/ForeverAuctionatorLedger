@@ -563,7 +563,8 @@ function UI.CreateStatsPage(parent, ctx)
 
   function money.Refresh(st)
     local db, range, char, now, extra = A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra()
-    local gf = A.StatsMore.GoldFlow(db, range, char, now, extra)
+    local gf = page.cache.GoldFlow
+    if not gf then gf = A.StatsMore.GoldFlow(db, range, char, now, extra); page.cache.GoldFlow = gf end
     local big = 1
     for _, r in ipairs(gf.rows) do big = math.max(big, r.inn, r.out) end
     local list = {}
@@ -1096,17 +1097,31 @@ function UI.CreateStatsPage(parent, ctx)
     end)
   end
 
-  function page:ItemRows()
-    local db, now = A.DB.Get(), time()
-    local extra = ctx.Extra()
-    extra.search = its.search
-    local rows = Q.Items(db, UI.Range(), UI.state.char, now, extra, ilist.sortKey, ilist.sortAsc)
-    local nameToID = {}
-    for _, it in ipairs(select(2, M.OurItems(db, now))) do
-      if it.itemID and it.name then nameToID[it.name] = it.itemID end
+  -- Every item of the range, unsorted, in the page cache (one Q.Items per data version and view). Search, sort and
+  -- the CSV work on this list; the search is a name filter over the rows, so typing or sorting never queries again.
+  local function baseItemRows()
+    local c = page.cache
+    if not c.ItemRows then
+      local db, now = A.DB.Get(), time()
+      local rows = Q.Items(db, UI.Range(), UI.state.char, now, ctx.Extra())
+      local nameToID = {}
+      for _, it in ipairs(select(2, M.OurItems(db, now))) do
+        if it.itemID and it.name then nameToID[it.name] = it.itemID end
+      end
+      for _, r in ipairs(rows) do r.itemID = r.itemID or nameToID[r.itemName] end
+      c.ItemRows = rows
     end
-    for _, r in ipairs(rows) do r.itemID = r.itemID or nameToID[r.itemName] end
-    return rows
+    return c.ItemRows
+  end
+
+  -- The table's rows: the search applied, in the table's sort order (a new list; the rows are shared).
+  function page:ItemRows()
+    local rows = {}
+    local needle = its.search ~= "" and its.search:lower() or nil
+    for _, r in ipairs(baseItemRows()) do
+      if not needle or r.itemName:lower():find(needle, 1, true) then rows[#rows + 1] = r end
+    end
+    return Q.Sort(rows, ilist.sortKey, ilist.sortAsc)
   end
 
   function its.Refresh()
@@ -1143,6 +1158,15 @@ function UI.CreateStatsPage(parent, ctx)
     fitSub()
   end
 
+  -- The section list's headline for key: Stats.Headline, or the section's own (ExtraHead); "-" when there is nothing.
+  local function headline(key, st)
+    local text, color = ST.Headline(key, st)
+    local xt, xc = page:ExtraHead(key)
+    if xt then text, color = xt, xc end
+    if st.empty and key ~= "blackwater" and key ~= "crafts" and key ~= "results" and key ~= "capital" then text, color = "-", "dim" end
+    page.rows[key].head:SetText(tint(text, color))
+  end
+
   function page:Select(key)
     local wanted = ST.SectionKey(key)
     key = ST.SectionKey(wanted, A.Mode.Pro())
@@ -1169,6 +1193,7 @@ function UI.CreateStatsPage(parent, ctx)
     showHeader()
     local s = self.sections[key]
     if st and (always or not st.empty) and s.Refresh then s.Refresh(st) end
+    if st then headline(key, st) end -- the section just computed what its headline shows
     if self.scrolledTo ~= key then s.scroll:SetVerticalScroll(0); self.scrolledTo = key end
     fitSection(s)
   end
@@ -1178,28 +1203,19 @@ function UI.CreateStatsPage(parent, ctx)
   end)
 
   function page:Compute()
-    return ST.Compute(A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra())
+    return ST.Cached(A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra())
   end
 
+  -- Only the numbers every headline needs are computed here (Stats.Compute, memoised per data version and view); the
+  -- selected section computes its own on top, and keeps them in page.cache.
   function page:Refresh()
     if not A.DB.ready then return end
     if self.rowsDirty then layoutRows() end
     local st = self:Compute()
     self.stats = st
-    self.cache = {}
+    self.cache = ST.Scratch(A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra())
     self.overview = nil
-    if not st.empty then
-      local db, range, char, now, extra = A.DB.Get(), UI.Range(), UI.state.char, time(), ctx.Extra()
-      self.overview = A.StatsMore.Overview(db, range, char, now, extra, st)
-      self.cache.Overview = self.overview
-    end
-    for _, d in ipairs(ST.SECTIONS) do
-      local text, color = ST.Headline(d.key, st)
-      local xt, xc = self:ExtraHead(d.key)
-      if xt then text, color = xt, xc end
-      if st.empty and d.key ~= "blackwater" and d.key ~= "crafts" and d.key ~= "results" and d.key ~= "capital" then text, color = "-", "dim" end
-      self.rows[d.key].head:SetText(tint(text, color))
-    end
+    for _, d in ipairs(ST.SECTIONS) do headline(d.key, st) end
     self:Select(self.pendingSection or UI.Settings().statsSection)
     self.pendingSection = nil
   end

@@ -999,27 +999,33 @@ function UI.BuildStatsExtra(page, ctx, section, H)
   end
 
   -- ## Headlines and header text -----------------------------------------------------------------------------
-  -- text, colour token for the section list (nil for sections StatsPage answers itself).
+  -- text, colour token for the section list (nil for sections StatsPage answers itself). Cheap: the numbers come
+  -- from the Stats.Compute result; a section that needs a calculation of its own shows its headline once it has
+  -- been opened (its data is in page.cache), and nothing before.
   function page:ExtraHead(key)
-    if key == "blackwater" then
-      local m = bwData().premium.median
-      return m and string.format("%+.0f%%", m * 100) or "-", m and "gold" or "dim"
-    end
-    local o = self.overview
-    if not o then return nil end
-    if key == "tts" then return o.medianTimeToSell and duration(o.medianTimeToSell) or "-", o.medianTimeToSell and "text" or "dim"
-    elseif key == "timing" then
-      local h = o.bestPostHour and hourText(o.bestPostHour.index) or o.peakSaleHour and hourText(o.peakSaleHour)
-      return h or "-", h and "gold" or "dim"
+    local st, c = self.stats, self.cache
+    if not st then return nil end
+    if key == "tts" then
+      local m = st.listings.medianTimeToSell
+      return m and duration(m) or "-", m and "text" or "dim"
     elseif key == "fees" then
-      local t = o.feesTotal or 0
+      local T = st.totals
+      local t = T.cut + T.depositLost + T.cancelFees
       return t > 0 and U.CoinsShort(t) or "0", t > 0 and "red" or "dim"
+    elseif key == "blackwater" then
+      local d = c.Blackwater
+      if not d then return "", "dim" end
+      local m = d.premium.median
+      return m and string.format("%+.0f%%", m * 100) or "-", m and "gold" or "dim"
     elseif key == "flips" then
-      local sm = flipData().summary
+      local d = c.Flips
+      if not d then return "", "dim" end
+      local sm = d.summary
       if sm.count == 0 then return "-", "dim" end
       return (sm.profit > 0 and "+" or "") .. U.CoinsShort(sm.profit), sm.profit > 0 and "green" or sm.profit < 0 and "red" or "muted"
     elseif key == "crafts" then
-      local d = craftData()
+      local d = c.Crafts
+      if not d then return "", "dim" end
       if #d.items == 0 then return "-", "dim" end
       return d.perHour and ((d.perHour > 0 and "+" or "") .. U.CoinsShort(d.perHour) .. "/h") or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
     elseif key == "market" or key == "categories" then return "", "dim" end
@@ -1027,13 +1033,14 @@ function UI.BuildStatsExtra(page, ctx, section, H)
 
   function page:ExtraDetail(key, st)
     if key == "blackwater" then return plural(bwData().cand.count, "item", "items") .. " on both AHs" end
-    local o = self.overview
-    if key == "overview" then return o and plural(o.soldCount, "sale", "sales") or ""
-    elseif key == "tts" then return o and o.timeCoverage and (pctText(o.timeCoverage) .. " of sales timed") or ""
-    elseif key == "timing" then return plural(st.listings.posts, "posting", "postings") .. ", " .. plural(st.listings.soldCount, "sale", "sales")
+    local T, L = st.totals, st.listings
+    if st.empty and (key == "overview" or key == "categories") then return "" end
+    if key == "overview" then return plural(T.soldCount, "sale", "sales")
+    elseif key == "tts" then return T.soldCount > 0 and (pctText(L.timedSales / T.soldCount) .. " of sales timed") or ""
+    elseif key == "timing" then return plural(L.posts, "posting", "postings") .. ", " .. plural(L.soldCount, "sale", "sales")
     elseif key == "market" then return ""
-    elseif key == "fees" then return o and o.feesPct and (pctText(o.feesPct, 1) .. " of gross") or ""
-    elseif key == "categories" then return o and plural(o.distinctItems, "item", "items") or ""
+    elseif key == "fees" then return T.gross > 0 and (pctText((T.cut + T.depositLost + T.cancelFees) / T.gross, 1) .. " of gross") or ""
+    elseif key == "categories" then return plural(st.records.distinctItems, "item", "items")
     elseif key == "flips" then return plural(flipData().summary.count, "flip", "flips")
     elseif key == "crafts" then return plural(craftData().made, "unit", "units") .. " crafted" end
     return nil

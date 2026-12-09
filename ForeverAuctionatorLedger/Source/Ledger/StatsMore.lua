@@ -697,10 +697,7 @@ function SM.Overview(db, range, char, now, extra, st)
   local bt = SM.BestTimes(db, range, char, now, extra)
   local fees = SM.Fees(db, range, char, now, extra)
   local ranked = SM.ItemsByProfitPerDay(db, range, char, now, extra, 1)
-  local unique = 0
-  for _, it in ipairs(Q.Items(db, range, char, now, extra)) do
-    if it.soldQty > 0 then unique = unique + 1 end
-  end
+  local unique = rec.soldItems -- items with a sale in the range
   local wd, hr = ST.PeakIndex(st.weekday), ST.PeakIndex(st.hour)
   local T = st.totals
   return {
