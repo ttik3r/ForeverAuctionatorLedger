@@ -1,2 +1,23 @@
 dist/
 .claude/
+.playwright-cli/
+
+# Personal agent instructions. A committed CLAUDE.md would stop Claude Code
+# reading AGENTS.md; a personal one starts with @AGENTS.md.
+/CLAUDE.md
+/CLAUDE.local.md
+/AGENTS.local.md
+
+# Local only, never commit: design mockups (sandbox/) and anything machine-specific (.fal_local/: saves
+# snapshots, PC settings, scratch).
+/sandbox/
+/.fal_local/
+
+# your own SavedVariables for the playground and scripts/real_smoke.lua: personal data, never commit
+/playground/data/real
+
+# other add-ons linked from a WoW install for the playground: third-party code, never commit
+/playground/addons
+
+# README brand generator: downloaded fonts and opentype.js (tools/readme/brand.ts)
+/tools/readme/.cache/

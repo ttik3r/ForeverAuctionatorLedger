@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in the Ledger is wrong, missing or throws a Lua error.
+title: "Bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. In game, `/fal bug` opens a plain-text report (versions, settings, record
+        counts, the last errors; names, realms and gold amounts left out). Copy it into the first box.
+  - type: textarea
+    id: report
+    attributes:
+      label: /fal bug report
+      description: Paste the text from `/fal bug`. Read it first; nothing is sent by the addon.
+      render: text
+  - type: textarea
+    id: error
+    attributes:
+      label: Lua error
+      description: The full error text, if there is one. Turn errors on with `/console scriptErrors 1`.
+      render: text
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Addon version
+      description: From the AddOns list or the `Addon:` line of `/fal bug`.
+    validations:
+      required: true
+  - type: textarea
+    id: addons
+    attributes:
+      label: Other addons
+      description: Auction and mail addons especially (Auctionator version, Journalator, TSM, Postal...).

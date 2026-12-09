@@ -1,0 +1,93 @@
+# Contributing
+
+Forever Auctionator Ledger is a WoW: Forever addon (Lua 5.1) that plugs into Auctionator. Bug reports,
+ideas and code are welcome. The maintainer is [@ttik3r](https://github.com/ttik3r).
+
+## Reporting a bug or an idea
+
+- Bug: run `/fal bug` in game, copy the report and open a
+  [bug report](../../issues/new?template=bug-report.yml). Read the report before posting: names, realms and
+  gold amounts are left out, but it is your text.
+- Idea: open a [feature request](../../issues/new?template=feature-request.yml) with what it helps you do.
+- A security problem goes privately, never in an issue: see [SECURITY.md](SECURITY.md).
+
+An issue labelled `needs-info` waits on its reporter: with no reply for 14 days it is marked stale, and 7
+days later closed (a reply reopens it). `confirmed` and `on-hold` issues are never closed that way.
+
+## Branches
+
+| Branch | What it is | Pull requests |
+| --- | --- | --- |
+| `next` | Default branch: the next release in progress | Every pull request goes here |
+| `main` | The live release, moved only when a release is made | Never |
+| `release/<version>` | A release being tested, cut from next | Only when the maintainer asks |
+| `hotfix/<version>` | An urgent fix, cut from the live release's tag | Only when the maintainer asks |
+| `feature/<name>` | A large feature not ready for next yet | Only when the maintainer asks |
+
+Branch from `origin/next`. Name the branch after its task: `<issue>-<slug>` for a GitHub issue, or
+`fal-<n>-<slug>` for the maintainer's task FAL-n. The **PR base** check fails a pull request whose base is
+main or any other branch.
+Releases are cut by the maintainer: [docs/RELEASING.md](docs/RELEASING.md).
+
+## Setup and checks
+
+Install Lua 5.1 (`brew install lua@5.1`, `apt install lua5.1`); LuaJIT runs the tests too
+(`LUA=luajit scripts/test.sh`). Everything runs from the repo root, offline, without the game.
+
+| Check | Command | When |
+| --- | --- | --- |
+| Tests | `scripts/test.sh` (one file: `scripts/test.sh tests/<file>.lua`) | Every change to `ForeverAuctionatorLedger/` |
+| Syntax | `luac5.1 -p <file>.lua` | Every Lua file you touch |
+| Changelog | `scripts/changelog.sh check` | Every fragment you add; after a hand edit of CHANGELOG.md, regenerate the in-game What's new with `scripts/changelog.sh whatsnew > ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` |
+| Package | `scripts/package.sh --allow-dirty` | A change to the .toc or the file list |
+
+CI (**Tests**) runs the syntax check, every test file and the changelog check on each pull request and on
+each push to main and next. A test failing on next before your change is not yours to fix: say so in the
+pull request.
+
+Test in the game too when you can: copy `ForeverAuctionatorLedger/` into `Interface/AddOns/`, `/reload`,
+and say in the pull request what you did and saw.
+
+## Commits and pull requests
+
+- One change per pull request; one logical step per commit. Write the subject as what the change does for
+  the player ("Tooltip: hide the vendor sell price line"), not how.
+- Add a test with each fix or feature: a failing case first, then the code that makes it pass.
+- Add a changelog fragment (`scripts/changelog.sh add players --text "..."`, see
+  [changes/README.md](changes/README.md)) for anything a player notices. Credit the reporter.
+- Keep the diff to what the change needs: no reformatting, renames or drive-by fixes. Match the code
+  around you; the style and the module layout are in [docs/design.md](docs/design.md).
+- Commits, titles, descriptions and branch names are public for good. No private email (use your GitHub
+  noreply address), account names, realm names, gold totals or paths from your own machine.
+- Fill in the pull request template. "Closes #N" links the issue.
+- To bring a branch up to date, merge `next` into it; the maintainer may rebase before merging.
+  Pull requests are merged with a merge commit.
+
+## Using an AI agent
+
+You may use an AI agent. You are the author: read and understand every line before opening the pull
+request, and be ready to answer review on it. Name the model and the tool in the pull request template.
+Agents read [AGENTS.md](AGENTS.md) and [skills/fal-contributing/SKILL.md](skills/fal-contributing/SKILL.md),
+which hold these rules for them, and [skills/fal-triage/SKILL.md](skills/fal-triage/SKILL.md) for a bug report.
+Never claim a check you did not run.
+
+## How a pull request is reviewed
+
+The maintainer reads the whole diff before running any of it, the tests included. That read looks for:
+
+- Code that moves the player's gold or items: auction buying (`PlaceBid`, `ConfirmCommoditiesPurchase`),
+  posting, cancelling, mail (`SendMail`, `SetSendMailMoney`, COD), trade, or vendor sales. The Sniper's
+  two-press Buy and Confirm is the only purchase path; a new one is refused.
+- Code that runs text as code (`loadstring`, `RunScript`, `pcall(loadstring(...))`), or reads chat,
+  mail or saved strings into it.
+- Chat or addon messages sent without the player's action (`SendChatMessage`, `C_ChatInfo`), beyond the
+  opt-in price check replies.
+- Changes to SavedVariables layout without a migration and its test, or anything that can erase records.
+- Changes to `.github/`, `scripts/`, `AGENTS.md` and `skills/`, which run on CI or steer agents.
+
+Then the tests, an in-game check and whether the change fits the coming release. A pull request that
+fails the safety read is closed with the reason.
+
+## Licence
+
+The addon is MIT-licensed ([LICENSE](LICENSE)). By contributing you agree your contribution is under it.
