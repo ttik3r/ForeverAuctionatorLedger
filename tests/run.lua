@@ -2481,6 +2481,8 @@ end
 
 do -- Sniper engine
   local SN = A.Sniper
+  local savedMoney = GetMoney
+  GetMoney = function() return 1000000 end
   local calls, throttledNow = {}, false
   local rows = {}      -- [itemID] = array of result rows
   C_AuctionHouse = {
@@ -2502,6 +2504,7 @@ do -- Sniper engine
   local function close() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
   local function reset()
     close(); fresh(); calls = {}; throttledNow = false; rows = {}
+    AHLEDGER_DB.settings.sniperAsk = "above" -- the quotes below rise over the scan; the ask window has its own tests (sniper_safety)
     SN.SetValueProvider(function(id) return values[id] end)
   end
 
@@ -2662,10 +2665,11 @@ do -- Sniper engine
   SN.Buy(chit, 3)
   A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 720, 2160)
   eq(SN.Pending().status, "refused", "increase refused")
-  ok, why = SN.Confirm(); eq(ok, false, "confirm refused"); eq(why, "price too high", "reason price")
-  eq(calls[#calls], "cancelc", "purchase cancelled")
+  eq(SN.Pending().offer, true, "the new price is offered")
+  ok, why = SN.Confirm(); eq(ok, false, "confirm refused"); eq(why, "ask", "the player must press OK at the new price")
   for _, c in ipairs(calls) do eq(c:find("confirmc") == nil, true, "never confirmed") end
   eq(SN.CancelPurchase(), true, "cancel clears"); eq(SN.Pending(), nil, "nothing pending")
+  eq(calls[#calls], "cancelc", "purchase cancelled")
   -- unit price fine but the average over the quantity is not
   SN.Buy(chit, 3); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 690, 2400)
   eq(SN.Pending().status, "refused", "total over threshold refused")
@@ -2706,6 +2710,7 @@ do -- Sniper engine
   C_AuctionHouse, Enum = nil, nil
   reset(); open(); SN.Start({ 100 }); ok, why = SN.Step(); eq(ok, false, "no C_AuctionHouse at all"); eq(why, "search API unavailable", "reason without api")
   close()
+  GetMoney = savedMoney
 end
 dofile("tests/stats_more.lua")(A, eq, fresh, NOW)
 dofile("tests/buyers_durations.lua")(A, eq, fresh, NOW)
@@ -2745,6 +2750,7 @@ dofile("tests/scan_diff.lua")(A, eq, fresh, NOW)
 dofile("tests/mastercraft_layout.lua")(A, eq, fresh, NOW)
 dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
+dofile("tests/sniper_safety.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_picks.lua")(A, eq, fresh, NOW)
 dofile("tests/deal_chime.lua")(A, eq, fresh, NOW)
 dofile("tests/bag_slots.lua")(A, eq, fresh, NOW)

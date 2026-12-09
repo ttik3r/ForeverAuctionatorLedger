@@ -1024,6 +1024,34 @@ local function buildSections(add, page)
       g:key("sniperWheel"):check(L["Mouse wheel over the results buys (up) or skips (down)"],
         function() return st().sniperWheel ~= false end,
         function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
+      -- Buy guards (Ledger/Sniper.lua): a money field stores copper, empty = off (cap) or none (reserve)
+      local function moneyField(key, text, default)
+        g:key(key):textField(text,
+          function() local v = st()[key]; if type(v) ~= "number" then v = default end; return v and v >= 1 and A.Util.PlainMoney(v) or "" end,
+          function(txt)
+            local v = txt:match("^%s*$") and 0 or A.Cost.ParseMoney(txt)
+            if not v then return end -- not an amount: the field shows the saved value again
+            v = v >= 1 and v < 1e12 and v or nil
+            if v ~= st()[key] then st()[key] = v; A.Data.Changed() end
+          end)
+      end
+      g:head(L["Buy safety"])
+      g:key("sniperAfford"):check(L["Check available gold before buying"],
+        function() return A.Sniper.AffordOn() end, function(v) st().sniperAfford = v and true or false; A.Data.Changed() end)
+      moneyField("sniperReserve", L["Keep back (never spend below this)"])
+      moneyField("sniperSpendCap", L["Most to spend on one purchase"])
+      g:note(L["Type 50s, 2g or 1g 50s. Leave blank for no reserve or cap. A reserve applies even with the gold check off."])
+      g:key("sniperBagCheck"):check(L["Don't start a buy if its stacks won't fit in your bags"],
+        function() return A.Sniper.BagCheckOn() end, function(v) st().sniperBagCheck = v and true or false; A.Data.Changed() end)
+      local asks = {
+        { value = "always", text = L["Always"] },
+        { value = "above", text = L["Above an amount"] },
+        { value = "rise", text = L["Only when the price went up"] },
+      }
+      g:key("sniperAsk"):dropdown(L["Ask before paying"], asks, function() return A.Sniper.AskMode() end,
+        function(v) st().sniperAsk = v; A.Data.Changed() end)
+      moneyField("sniperAskAbove", L["Ask above (when asking above an amount)"], A.Sniper.DEFAULT_ASK_ABOVE)
+      g:note(L["Nothing is paid until you press Buy in the confirmation window. A price above the deal threshold always needs confirmation."])
     end)
 
     tab("picks", function(g)

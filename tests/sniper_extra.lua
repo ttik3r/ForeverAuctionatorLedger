@@ -136,7 +136,8 @@ return function(A, eq, fresh, NOW)
 
   -- ## Sniper engine with a stubbed AH ----------------------------------------------------
   local calls, throttledNow, rows = {}, false, {}
-  local savedAH, savedEnum = C_AuctionHouse, Enum
+  local savedAH, savedEnum, savedMoney = C_AuctionHouse, Enum, GetMoney
+  GetMoney = function() return 1000000 end
   C_AuctionHouse = {
     MakeItemKey = function(id) return { itemID = id } end,
     SendSearchQuery = function(key) calls[#calls + 1] = "search:" .. key.itemID end,
@@ -159,6 +160,7 @@ return function(A, eq, fresh, NOW)
   local function close() A.Events.Dispatch("AUCTION_HOUSE_CLOSED") end
   local function reset()
     close(); fresh(); calls = {}; throttledNow = false; rows = {}; ages = {}
+    AHLEDGER_DB.settings.sniperAsk = "above" -- the quotes below rise over the scan; the ask window has its own tests (sniper_safety)
     SN.SetValueProvider(function(id) return values[id] end)
     SN.SetAgeProvider(function(id) return ages[id] end)
     open()
@@ -233,8 +235,11 @@ return function(A, eq, fresh, NOW)
   scanItem({ { buyoutAmount = 2000, quantity = 1, auctionID = 22 } })
   SN.BuyPress(); rows[200] = { { buyoutAmount = 2600, quantity = 1, auctionID = 22 } }
   A.Events.Dispatch("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 200 })
-  eq(SN.Pending(), nil, "dearer: dropped"); eq(SN.LastReject().reason, "price rose", "reason price rose")
-  eq(#SN.Hits(), 0, "dearer listing leaves the results"); eq(ncalls("bid"), 0, "never bid on the dearer price")
+  local offer = SN.AskInfo()
+  eq(offer and offer.totalPrice, 2600, "a single auction's new price is offered")
+  eq((SN.Confirm()), false, "the regular confirm cannot buy at the higher price")
+  eq(ncalls("bid"), 0, "no bid without accepting the new price")
+  SN.CancelPurchase()
   -- the auction is gone
   scanItem({ { buyoutAmount = 2000, quantity = 1, auctionID = 22 } })
   SN.BuyPress(); rows[200] = { { buyoutAmount = 2000, quantity = 1, auctionID = 99 } }
@@ -271,16 +276,15 @@ return function(A, eq, fresh, NOW)
   eq(ncalls("confirmc"), 0, "arming never confirms by itself")
   ok = SN.BuyPress(); eq(ok, true, "press 2 confirms"); eq(calls[#calls], "confirmc:100:5", "confirmed"); eq(ncalls("confirmc"), 1, "one confirm")
   A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
-  -- price rose above the threshold: not armed, press drops and skips the listing
+  -- price rose above the threshold: not armed, the press offers the new price (nothing is sent), Cancel drops it
   rows[100] = { { unitPrice = 600, quantity = 5, auctionID = 12 }, { unitPrice = 650, quantity = 1, auctionID = 13 } }
   SN.Start(); SN.Step(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100); calls = {}
   SN.BuyPress(); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 800, 4000)
   eq(SN.Pending().armed, false, "price over the threshold: not armed"); eq(SN.Pending().status, "refused", "refused")
   local n = #SN.Hits()
-  ok, why = SN.BuyPress(); eq(ok, false, "press on a refused quote"); eq(why, "price rose, listing skipped", "reason"); eq(SN.Pending(), nil, "cleared")
-  eq(#SN.Hits(), n - 1, "refused listing skipped")
-  ok = SN.BuyPress(); eq(ok, true, "next press starts the next listing"); eq(calls[#calls], "startc:100:1", "second listing")
-  SN.CancelPurchase()
+  ok, why = SN.BuyPress(); eq(ok, false, "press on a refused quote"); eq(why, "ask", "the new price is offered"); eq(SN.Pending().offer, true, "still pending")
+  eq(ncalls("confirmc"), 0, "nothing sent")
+  SN.CancelPurchase(); eq(SN.Pending(), nil, "cleared"); eq(#SN.Hits(), n, "the listing stays")
 
   -- wheel: up starts, its confirm needs WHEEL_PAUSE with no tick; down scrolls (buys, skips, cancels nothing)
   reset()
@@ -420,7 +424,7 @@ return function(A, eq, fresh, NOW)
   SN.SetValueProvider(function(id) return values[id] end)
 
   close()
-  C_AuctionHouse, Enum = savedAH, savedEnum
+  C_AuctionHouse, Enum, GetMoney = savedAH, savedEnum, savedMoney
   SN.SetAgeProvider(nil); SN.SetValueProvider(nil); GetTime = nil
 
   -- ## Bindings and strings ------------------------------------------------------------------
