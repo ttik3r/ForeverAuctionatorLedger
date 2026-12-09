@@ -643,11 +643,21 @@ return function(A, eq, fresh, NOW)
       for i = 1, #want do if got[i] ~= want[i] then same = false end end
       eq(same, true, "Filter equals the per-record check for " .. (extra.realm or "-") .. "/" .. (extra.search or "-") .. "/" .. (extra.faction or "-"))
     end
+    Q.ResetHouseCache()
     local real, calls = string.match, 0
     string.match = function(...) calls = calls + 1; return real(...) end
     Q.Filter(db.sales, "all", nil, NOW, { realm = "Realm", faction = "Alliance" })
     string.match = real
-    eq(calls <= 2 * #houses, true, "house keys are split once each, not once per record (" .. calls .. " match calls)")
+    eq(calls > 0 and calls <= 2 * #houses, true, "cold: house keys are split once each, not once per record (" .. calls .. " match calls)")
+    -- the search is lowered once per query: a lower() on the search text, not one per record
+    local realLower, onSearch = string.lower, 0
+    string.lower = function(x) if x == "LEATHER 3" then onSearch = onSearch + 1 end return realLower(x) end
+    Q.Filter(db.sales, "all", nil, NOW, { search = "LEATHER 3" })
+    string.lower = realLower
+    eq(onSearch, 1, "the search text is lowered once per query (" .. onSearch .. ")")
+    -- a distinct-key flood stays bounded and answers stay right
+    for i = 1, 1000 do Q.RealmOf("R" .. i .. "-Alliance") end
+    eq(Q.RealmOf("R5-Alliance"), "R5", "realm of a house key after the cache was cleared")
   end
   fresh()
 end

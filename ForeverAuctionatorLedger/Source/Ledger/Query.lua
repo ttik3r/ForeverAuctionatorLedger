@@ -77,13 +77,23 @@ function Q.SetIgnored(settings, char, on)
 end
 
 -- House keys are few ("Realm-Alliance"), records are many: each key is split once.
-local realmOfHouse, factionOfHouse = {}, {}
+local realmOfHouse, factionOfHouse, houseKeys = {}, {}, 0
+local HOUSE_KEYS_MAX = 300
+
+-- Count a newly split key; past HOUSE_KEYS_MAX distinct keys both caches start over.
+local function houseSplit()
+  houseKeys = houseKeys + 1
+  if houseKeys > HOUSE_KEYS_MAX then realmOfHouse, factionOfHouse, houseKeys = {}, {}, 1 end
+end
+
+-- Forget the split house keys (tests count the cold splits).
+function Q.ResetHouseCache() realmOfHouse, factionOfHouse, houseKeys = {}, {}, 0 end
 
 -- Realm part of a house key ("Normal-Alliance" -> "Normal"); nil for a missing or malformed key.
 function Q.RealmOf(house)
   if type(house) ~= "string" then return nil end
   local v = realmOfHouse[house]
-  if v == nil then v = house:match("^(.*)%-%a+$") or false; realmOfHouse[house] = v end
+  if v == nil then houseSplit(); v = house:match("^(.*)%-%a+$") or false; realmOfHouse[house] = v end
   return v or nil
 end
 
@@ -91,7 +101,7 @@ end
 function Q.FactionOf(house)
   if type(house) ~= "string" then return nil end
   local v = factionOfHouse[house]
-  if v == nil then v = house:match("%-(%a+)$") or false; factionOfHouse[house] = v end
+  if v == nil then houseSplit(); v = house:match("%-(%a+)$") or false; factionOfHouse[house] = v end
   return v or nil
 end
 
