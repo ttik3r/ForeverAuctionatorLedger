@@ -2,7 +2,8 @@
 -- records, candles for 2,000 items x 365 days): builds the data, reports the saved-file size and times
 -- the hot paths. Run from the repo root: lua5.1 scripts/bench.lua [archiveMonths]
 -- PART2=1 skips the query benches (build, size and load only the rest). Exits 1 when a full-size limit is missed:
---   RefreshAHPanel < 100 ms, Q.Items all < 1 s, Sniper.RestockCandidates < 2 s.
+--   RefreshAHPanel < 100 ms, Q.Items all < 1 s, U.DepositRate < 15 ms after a posting (< 5 ms after another
+--   record), SA.Context < 20 ms after a posting, warm Plan.Refresh < 100 ms.
 -- The regression check that runs with the normal tests is tests/perf.lua (scaled data, call counters).
 io.stdout:setvbuf("no")
 local NOW = 1800000000
@@ -14,11 +15,11 @@ function UnitName() return "Char1" end
 function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end
 function GetInboxNumItems() return 0 end
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Restock", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 local A = AHLedger
-local Q, M, ST, SM, R, S = A.Query, A.Market, A.Stats, A.StatsMore, A.Restock, A.Sniper
+local Q, M, ST, SM, S = A.Query, A.Market, A.Stats, A.StatsMore, A.Sniper
 local ARCH = tonumber(arg and arg[1]) or 0
 math.randomseed(42)
 local rnd = math.random
@@ -54,7 +55,8 @@ local function build()
     local age = NOW - t
     local st = (age < 86400 and rnd() < 0.3) and "open" or ({ "sold", "sold", "expired", "cancelled" })[rnd(1, 4)]
     db.postings[pid] = { id = pid, t = t, char = chars[rnd(1, 5)], house = house, itemID = it, itemName = nm, link = lk,
-      qty = rnd(1, 20), remaining = rnd(1, 20), unit = rnd(100, 500000), duration = rnd(1, 3), deposit = rnd(10, 5000), state = st }
+      qty = rnd(1, 20), remaining = rnd(1, 20), unit = rnd(100, 500000), duration = rnd(1, 3), deposit = rnd(10, 5000), state = st,
+      ah = "faction" }
     ids[#ids + 1] = pid
   end
   ts = times(25000)
@@ -194,7 +196,7 @@ for _, r in ipairs({ "today", "7d", "all" }) do
   bench("Q.Totals " .. r, function() Q.Totals(db, r, nil, now, extra) end)
   bench("Q.Activity " .. r, function() Q.Activity(db, r, nil, now, extra) end)
 end
-bench("Q.NetChange 7d (2x Totals)", function() Q.NetChange(db, "7d", nil, now, extra) end)
+bench("DeskData.Tiles 7d (all gold, 3 changes)", function() A.DeskData.Tiles(db, "7d", nil, now, extra) end)
 bench("Q.OpenListings", function() Q.OpenListings(db, now, nil, extra) end)
 bench("Q.ListedQty", function() Q.ListedQty(db, now, nil, extra) end)
 bench("Q.Items 7d", function() Q.Items(db, "7d", nil, now, extra) end)
@@ -220,16 +222,33 @@ bench("Market.Series 1 item all (cands+recs)", function()
   local recs = M.ItemRecords(db, { itemID = 1005, name = "Item 5" }, nil)
   M.Series(A.History.History("1005"), recs, nil, nil, db.candles["1005"]) end)
 bench("Cost.Basis x300 items", function() for i = 1, 300 do A.Cost.Basis(db, { itemID = 1000 + i, name = "Item " .. i }) end end, 3)
-limit("Sniper.RestockCandidates", 2000, bench("Sniper.RestockCandidates", function() S.RestockCandidates() end, 1))
-bench("Restock.Candidates (Q.Items 30d+FairPrice)", function()
-  local rows = Q.Items(db, "30d", nil, now, extra, "net", false)
-  R.Candidates(rows, function(r) return M.FairPrice(r.itemID, now) end, function(r) return A.History.Current(r.itemID) end, {}) end, 1)
+do -- Mastercraft absent in a client with ~60k globals: the _G scan runs once, not per lookup (AHL-178)
+  for i = 1, 60000 do _G["AHLBenchGlobal" .. i] = true end
+  A.Mastercraft.Recheck()
+  limit("Cost.Basis x300, no Mastercraft, 60k globals", 100, bench("Cost.Basis x300, no Mastercraft, 60k globals", function()
+    for i = 1, 300 do A.Cost.Basis(db, { itemID = 900000 + i, name = "Unrecorded " .. i }) end end, 3))
+  for i = 1, 60000 do _G["AHLBenchGlobal" .. i] = nil end
+end
 bench("Wallet.PerChar", function() A.Wallet.PerChar(db, nil, now) end)
 bench("Wallet.NetWorth all", function() A.Wallet.NetWorth(db, nil, nil, now) end)
 bench("Other.Rows all", function() A.Other.Rows(db, "all", nil, now) end)
 bench("Other.Rows today", function() A.Other.Rows(db, "today", nil, now) end)
 bench("Prices.Prune", function() A.Prices.Prune(db.candles, M.DayOf(now), 365) end)
 bench("Prices.Status (scan candles)", function() A.Prices.Status() end)
+-- The learned deposit rate (Util.DepositRate) and the sell advisor's inputs as they run while the AH is open: after a
+-- new posting the rate is learned again, after any other record it is not.
+local function newPosting()
+  local pid = A.DB.NextId()
+  db.postings[pid] = { id = pid, t = now, char = chars[1], house = house, ah = "faction", itemID = 1001, itemName = "Item 1",
+    qty = 1, remaining = 1, unit = 1000, duration = 1, deposit = 50, state = "open" }
+  A.Data.Changed()
+end
+limit("U.DepositRate after a posting", 15, bench("U.DepositRate (cold, after a posting)", function()
+  newPosting(); A.Util.DepositRate("faction") end))
+limit("U.DepositRate after a record", 5, bench("U.DepositRate (after another record)", function()
+  A.Data.Changed(); A.Util.DepositRate("faction") end))
+limit("SA.Context after a posting", 20, bench("SA.Context (cold, after a posting)", function()
+  newPosting(); A.SellAdvisor.Context(db, now) end))
 -- composites
 -- one recorded event first: every refresh follows a Changed, so the caches start cold
 limit("RefreshAHPanel", 100, bench("COMPOSITE RefreshAHPanel (cold, as after a record)", function()
@@ -247,12 +266,11 @@ bench("part OpenListings", function() A.Data.Changed(); Q.OpenListings(db, now, 
 bench("COMPOSITE Desk.Refresh range=30d (cold, as after a record)", function()
   A.Data.Changed()
   local DD = A.DeskData
-  db.lastSessionStart = now - 86400; db.settings.goldGoal = 5e9
   DD.Tiles(db, "30d", nil, now, extra); Q.OpenListings(db, now, nil, extra)
-  DD.Waterfall(Q.Totals(db, "30d", nil, now, extra)); DD.SinceLogin(db, nil, now, extra)
-  M.NetSeries(Q.Scoped(db, nil, now, extra), M.StartT("30d", now), now, M.Day0())
-  local pc = A.Wallet.PerChar(db, nil, now); DD.Movers(db, "30d", nil, now, extra, 3); DD.Goal(db, 1e9, now, extra)
-  Q.Activity(db, "all", nil, now, extra, 100) end, 3)
+  DD.Sources(db, "30d", nil, now, extra)
+  M.NetSeries(Q.Scoped(db, nil, now, extra), M.StartT("30d", now), now, M.Day0(), DD.OtherCounted(db, nil, now, extra))
+  A.Wallet.PerChar(db, nil, now)
+  DD.Recent(db, nil, now, extra, 40) end, 3)
 -- Plan (Ledger/Plan.lua) as the Plan page runs it: synthetic recipes and crafts on top of the year. Cold = after a
 -- record (every input rebuilt); warm = a new invest amount (cached inputs, only buys, rank and fill).
 do
@@ -271,13 +289,6 @@ do
   A.Data.Changed()
   local function nameOf(id) return "Item " .. id end
   local opts = { char = char, range = "30d", settings = db.settings, gold = 5e7, bagsT = now, nameOf = nameOf,
-    restock = function() -- as page:Candidates
-      local rows = Q.Items(db, "30d", nil, now, extra, "net", false)
-      local c = R.Candidates(rows, function(r) return M.FairPrice(r.itemID, now) end, function(r) return A.History.Current(r.itemID) end,
-        { below = R.Below(db.settings) })
-      local listed = Q.ListedQty(db, now, nil, extra)
-      return R.Short(c, function(x) return listed.byID[x.itemID] or 0 end, R.Level(db.settings))
-    end,
     crafts = function() -- as page:CraftRows
       local src = CR.DefaultSources(db)
       return CR.Rows(db, CR.PriceChain(src), Q.Items(db, "all", nil, now, extra, "net", false), function() return 0 end, nameOf,

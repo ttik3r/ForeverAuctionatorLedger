@@ -54,8 +54,8 @@ mkdir -p "$STAGE/$ADDON"
 git archive --format=tar "HEAD:$ADDON" | tar -x -C "$STAGE/$ADDON" \
   --exclude='.*' --exclude='*.bak' --exclude='*.orig' --exclude='*~' \
   --exclude='*.md' --exclude='*.png' --exclude='*.jpg' --exclude='*.psd'
-# Top-level LICENSE and README, if committed.
-for f in LICENSE README.md; do
+# Top-level LICENSE, third-party notices and README, if committed.
+for f in LICENSE THIRD_PARTY_NOTICES README.md; do
   if git cat-file -e "HEAD:$f" 2>/dev/null; then git show "HEAD:$f" > "$STAGE/$ADDON/$f"; fi
 done
 

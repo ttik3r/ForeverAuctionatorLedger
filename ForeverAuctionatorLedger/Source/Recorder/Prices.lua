@@ -186,6 +186,7 @@ end
 local function finish(st, started)
   st.running = false
   st.passes = st.passes + 1
+  H.Bump() -- the candles changed: price-derived caches (History.Stamp) rebuild
   st.lastT = time()
   st.lastDuration = P.clock() - started
   if st.pending then st.pending = false; P.Run() end
@@ -211,17 +212,23 @@ function P.Run()
   local target = U.AH() == "blackwater" and db.candlesBW or db.candles
   st.running, st.tracked = true, #keys
   local started, i = P.clock(), 1
+  local function fold(key, price, avail)
+    local cur = target[key] and target[key][day]
+    if not full and cur and cur.c == price then
+      if avail and (not cur.a or avail > cur.a) then cur.a = avail end -- unchanged price: no new sample
+    else
+      P.Fold(target, key, day, price, avail, full)
+    end
+  end
+  -- An item that fails (an odd candle, an API returning the wrong type) is skipped and logged; the pass
+  -- still ends, so `running` never sticks.
   local function step()
     local last = math.min(i + P.BATCH - 1, #keys)
     for j = i, last do
       local ok, price, avail = pcall(P.Sample, keys[j], withAvail, day)
       if ok and price then
-        local cur = target[keys[j]] and target[keys[j]][day]
-        if not full and cur and cur.c == price then
-          if avail and (not cur.a or avail > cur.a) then cur.a = avail end -- unchanged price: no new sample
-        else
-          P.Fold(target, keys[j], day, price, avail, full)
-        end
+        local okF, err = pcall(fold, keys[j], price, avail)
+        if not okF then A.LogError("price recorder", err) end
       end
     end
     i = last + 1
@@ -258,6 +265,42 @@ function P.PruneAll(db)
   P.Prune(db.candlesBW, today, P.CandleDays(), db.weeksBW)
   P.PruneWeeks(db.weeks, today, P.CandleWeeks())
   P.PruneWeeks(db.weeksBW, today, P.CandleWeeks())
+end
+
+-- What PruneAll would do with these limits, without doing it (the Settings page asks before a smaller limit
+-- applies): rolled = daily candles older than days (they become weekly), items = the items they belong to,
+-- dropped = weekly buckets that would be gone, counting the weeks the rolled days would make.
+function P.Preview(db, days, weeks)
+  local today = M.DayOf(time())
+  local cutDay, cutWeek = today - days, today - weeks * 7
+  local rolled, dropped, items = 0, 0, 0
+  for _, candles in ipairs({ db.candles or {}, db.candlesBW or {} }) do
+    for _, byDay in pairs(candles) do
+      local any
+      for day in pairs(byDay) do
+        if day < cutDay then
+          rolled, any = rolled + 1, true
+        end
+      end
+      if any then items = items + 1 end
+    end
+  end
+  for _, set in ipairs({ { db.weeks or {}, db.candles or {} }, { db.weeksBW or {}, db.candlesBW or {} } }) do
+    for key, wk in pairs(set[1]) do
+      for ws in pairs(wk) do if ws + 6 < cutWeek then dropped = dropped + 1 end end
+    end
+    for key, byDay in pairs(set[2]) do
+      local seen = {}
+      for day in pairs(byDay) do
+        local ws = P.WeekOf(day)
+        if day < cutDay and ws + 6 < cutWeek and not seen[ws] and not (set[1][key] and set[1][key][ws]) then
+          seen[ws] = true
+          dropped = dropped + 1
+        end
+      end
+    end
+  end
+  return { rolled = rolled, items = items, dropped = dropped }
 end
 
 function P.Install()

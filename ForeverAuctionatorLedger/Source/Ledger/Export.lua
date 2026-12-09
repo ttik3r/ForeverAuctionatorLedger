@@ -1,7 +1,7 @@
 -- Export / import strings and the saved-data size estimate. Pure Lua, offline testable.
 --   AHLX1:<adler32 hex>:<payload length>:<base64 payload>
 -- The payload is a compact text serialisation of the record lists, archive, settings, tags, sniper list,
--- craft stock targets, AH visits, cost overrides and import keys (not candles, inventory, gold or recipes).
+-- targets, kept items, AH visits, cost overrides and import keys (not candles, inventory, gold or recipes).
 -- Repeated strings (field names, item names, characters) go into a dictionary once. Parsing is hand written:
 -- a pasted string is never run as code.
 local A = AHLedger
@@ -11,7 +11,7 @@ A.Export = X
 X.VERSION = 1
 X.PREFIX = "AHLX"
 X.KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "archive",
-  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "craftStock", "ahVisits", "version" }
+  "costOverrides", "settings", "tags", "sniper", "importedKeys", "imports", "targets", "kept", "ahVisits", "version" }
 local LISTS = { "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" } -- time-ordered record lists
 
 -- ## Serialisation ----------------------------------------------------------------
@@ -281,8 +281,11 @@ end
 
 -- Merge imported data into the live db. A record already present (same fields apart from its local id and
 -- links) is skipped; the rest are added with fresh ids when theirs are taken, and posting links follow.
--- Settings, cost overrides, tags, sniper entries and import keys only add what is missing. Craft stock
--- targets merge per item, the newer entry (t) winning; AH visits merge by start time and character,
+-- Settings, cost overrides, tags, sniper entries and import keys only add what is missing. Targets merge per item,
+-- the newer row (t) winning; sets join by id (an id taken by another set gets a new one) and a set with rows is
+-- made only when one of its rows wins, and the cap fills only when unset. An export from before Targets (version < 5) is migrated first
+-- (DB.MigrateTargets, without the built-in raid list the db already got; its raid rows are stamped 0, so they only
+-- fill items with no row). AH visits merge by start time and character,
 -- deduplicated and capped at AHVisits.MAX_KEEP (newest kept).
 -- Returns { added = { [list] = n }, skipped = n, total = n }.
 function X.Merge(db, data)
@@ -394,6 +397,7 @@ function X.Merge(db, data)
   end
 
   -- keyed extras: only what is missing
+  if (tonumber(data.version) or 1) < 5 then A.DB.MigrateTargets(data, false) end
   local function fill(name, skip)
     if type(data[name]) ~= "table" then return end
     db[name] = db[name] or {}
@@ -401,7 +405,7 @@ function X.Merge(db, data)
   end
   -- watch groups union by name (A.Watch.Merge), so they are not filled as a keyed extra
   local incomingGroups = type(data.settings) == "table" and data.settings.watchGroups
-  fill("settings", "watchGroups"); fill("costOverrides"); fill("importedKeys")
+  fill("settings", "watchGroups"); fill("costOverrides"); fill("importedKeys"); fill("kept")
   if type(db.settings) == "table" then
     if type(incomingGroups) == "table" then A.Watch.Merge(db.settings, incomingGroups) end
     A.DB.MigrateSettings(db.settings) -- keys of an older export string (watchlist, sniperMode, desk/sniper pages)
@@ -424,14 +428,39 @@ function X.Merge(db, data)
       if k and not seen[k] then seen[k] = true; db.sniper[#db.sniper + 1] = e end
     end
   end
-  if type(data.craftStock) == "table" then
-    db.craftStock = type(db.craftStock) == "table" and db.craftStock or {}
-    for id, e in pairs(data.craftStock) do
-      local have = db.craftStock[id]
-      if type(e) == "table" and (type(have) ~= "table" or (tonumber(e.t) or 0) > (tonumber(have.t) or 0)) then
-        db.craftStock[id] = e
+  if type(data.targets) == "table" then
+    local mine, tg = A.Targets.Store(db), data.targets
+    -- a set whose id is taken by another set gets a new id; an incoming set with rows is made only when one of
+    -- its rows wins (no empty copy), one with none (made, not filled yet) as it is
+    local items = type(tg.items) == "table" and tg.items or {}
+    local setID, incoming, taken, hasRows = {}, {}, {}, {}
+    for _, e in pairs(items) do if type(e) == "table" and e.set then hasRows[e.set] = true end end
+    for id in pairs(type(tg.sets) == "table" and tg.sets or {}) do taken[id] = true end -- a new id never takes an incoming one
+    for id, set in pairs(type(tg.sets) == "table" and tg.sets or {}) do
+      if type(set) == "table" and type(set.day) == "string" then
+        local have = mine.sets[id]
+        if have and (have.name ~= set.name or have.day ~= set.day) then
+          local i = 1
+          while mine.sets["s" .. i] or taken["s" .. i] do i = i + 1 end
+          setID[id], have = "s" .. i, nil
+          taken[setID[id]] = true
+        else
+          setID[id] = id
+        end
+        if not have then
+          if hasRows[id] then incoming[setID[id]] = set else mine.sets[setID[id]] = set end
+        end
       end
     end
+    for id, e in pairs(items) do
+      local have = mine.items[id]
+      if type(e) == "table" and (type(have) ~= "table" or (tonumber(e.t) or 0) > (tonumber(have.t) or 0)) then
+        e.set = e.set and setID[e.set]
+        if e.set and not mine.sets[e.set] then mine.sets[e.set] = incoming[e.set] end
+        mine.items[id] = e
+      end
+    end
+    if mine.cap == nil and type(tg.cap) == "number" then mine.cap = tg.cap end
   end
   if type(data.ahVisits) == "table" then
     db.ahVisits = type(db.ahVisits) == "table" and db.ahVisits or {}
@@ -453,7 +482,7 @@ function X.Merge(db, data)
 end
 
 -- Import a string. mode "merge" adds what is missing, "replace" swaps the records and settings for the
--- string's. A safety copy is taken first (`/ahl restore safety` undoes it). Returns a result table or nil, reason.
+-- string's. A safety copy is taken first (`/fal restore safety` undoes it). Returns a result table or nil, reason.
 function X.Import(str, mode)
   local p, why = X.Parse(str)
   if not p then return nil, why end
@@ -464,6 +493,7 @@ function X.Import(str, mode)
     res = { replaced = true, counts = A.DB.Counts(A.DB.Get()) }
   else
     res = X.Merge(A.DB.Get(), p.data)
+    A.DB.Remigrate() -- the merged records get the key repairs at the next login
   end
   if A.Archive and A.Archive.Invalidate then A.Archive.Invalidate() end
   if A.Data and A.Data.Changed then A.Data.Changed() end
@@ -513,18 +543,20 @@ end
 X.Estimate = estimate
 
 local RECORD_KEYS = { "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts", "soldNotices",
-  "seenMail", "importedKeys", "imports", "pendingPurchase" }
-local PART_KEYS = { candles = true, candlesBW = true, archive = true }
+  "seenMail", "seenMailOld", "importedKeys", "imports", "pendingPurchase" }
+local PART_KEYS = { candles = true, candlesBW = true, archive = true, scanDiff = true, scanRows = true }
 for _, k in ipairs(RECORD_KEYS) do PART_KEYS[k] = true end
 
--- Estimated bytes per part: { records, candles, candlesBW, archive, backups, rest, total }.
+-- Estimated bytes per part: { records, candles, candlesBW, scans (the sell speed's scan rings), archive, backups,
+-- rest, total }.
 function X.Size(db, bak)
   db = db or {}
   local s = { records = 0, candles = estimate(db.candles, 1), candlesBW = estimate(db.candlesBW, 1),
+    scans = estimate(db.scanDiff, 1) + estimate(db.scanRows, 1),
     archive = estimate(db.archive, 1), backups = estimate(bak or {}, 1), rest = 0 }
   for _, k in ipairs(RECORD_KEYS) do if db[k] ~= nil then s.records = s.records + estimate(db[k], 1) end end
   for k, v in pairs(db) do if not PART_KEYS[k] then s.rest = s.rest + estimate(v, 1) + #tostring(k) + 8 end end
-  s.total = s.records + s.candles + s.candlesBW + s.archive + s.backups + s.rest
+  s.total = s.records + s.candles + s.candlesBW + s.scans + s.archive + s.backups + s.rest
   return s
 end
 
@@ -534,12 +566,13 @@ function X.Bytes(n)
   return n .. " B"
 end
 
--- Lines for the Settings readout and /ahl size.
+-- Lines for the Settings readout and /fal size.
 function X.SizeLines(s)
   return {
     "Records: ~" .. X.Bytes(s.records),
     "Price candles: ~" .. X.Bytes(s.candles),
     "Blackwater candles: ~" .. X.Bytes(s.candlesBW),
+    "Sell speed scans: ~" .. X.Bytes(s.scans),
     "Archive: ~" .. X.Bytes(s.archive),
     "Backups: ~" .. X.Bytes(s.backups),
     "Other (settings, inventory, gold, recipes): ~" .. X.Bytes(s.rest),

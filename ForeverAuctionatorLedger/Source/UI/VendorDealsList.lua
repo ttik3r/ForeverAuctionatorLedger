@@ -15,6 +15,9 @@ local U, Q = A.Util, A.Query
 -- a search. Returns { list, craftList, frame, rows (the under-vendor rows), craftRows, Craft() (is the Craft
 -- section up), Refresh() -> info text, Export() -> csv, Specs() and ListName() (what the page's Create
 -- shopping list button puts) }.
+local EMPTY = "No vendor deals: Auctionator needs prices for the items (scan or search them); vendor prices come from the client once it loads each item"
+local CRAFT_EMPTY = "No craft pays off at a vendor: recipes are cached when a profession window opens, and the materials need Auctionator prices"
+
 function UI.CreateVendorDealsList(parent, anchor, onSearch)
   local VD = A.VendorDeals
   local obj = { rows = {}, craftRows = {} }
@@ -44,7 +47,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
     { key = "age", title = "Price age", width = 64, align = "RIGHT", text = ageText },
   }
   local msg -- result of the last click, shown in the info line until the next refresh of the mode
-  local list = UI.CreateList(box, cols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
+  local list = UI.CreateList(box, cols, { id = "sniper.vendor", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:Sort() end,
     onClick = function(r) obj:Click(r) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
@@ -62,7 +65,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
       tip:AddLine(A.Sniper.Ready() and "Click: search the Auction House for it (listings up to " .. (r.kind == "under" and "the vendor price" or "the price shown") .. ")"
         or ("Click: put it on the Auctionator shopping list \"" .. VD.LIST_NAME .. "\""), 0.5, 0.8, 1, true)
     end,
-    emptyText = "No vendor deals: Auctionator needs prices for the items (scan or search them); vendor prices come from the client once it loads each item" })
+    emptyText = EMPTY })
   obj.list, obj.frame = list, box
 
   -- Craft for vendor: the product, what the materials cost, what the vendor pays, the profit and the buy list.
@@ -83,7 +86,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
       text = function(r) return S.Color(string.format("%+.0f%%", r.margin * 100), "green") end },
     { key = "buy", title = "Buy, up to (each)", weight = 40, nosort = true, text = buyText },
   }
-  local clist = UI.CreateList(box, ccols, { rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:SortCraft() end,
+  local clist = UI.CreateList(box, ccols, { id = "sniper.vendorCrafts", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false, onSort = function() obj:SortCraft() end,
     onClick = function(r) obj:ClickCraft(r) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
@@ -95,7 +98,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
       end
       tip:AddLine("Max price: the most one unit may cost with the other materials as priced. Click: put the materials on the shopping list \"" .. VD.CRAFT_LIST_NAME .. "\"", 0.5, 0.8, 1, true)
     end,
-    emptyText = "No craft pays off at a vendor: recipes are cached when a profession window opens, and the materials need Auctionator prices" })
+    emptyText = CRAFT_EMPTY })
   obj.craftList = clist
 
   -- The section chips on top; the lists fill the rest of the box.
@@ -194,8 +197,11 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
     local rows, st = VD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, VD.InfoVersion()
     self:Sort()
+    list:SetEmptyText((st.loading or 0) > 0 and string.format("Loading item info (%d left)...", st.loading) or EMPTY)
     local text = string.format("Items the AH sells under the vendor price (profit = vendor price - AH price, no AH cut), and armor or weapons up to %.0f%% over it (use, then vendor: the loss). %d under the vendor, %d to use then vendor. Click: %s.",
       VD.Margin() * 100, st.under, st.use, A.Sniper.Ready() and "search the AH" or "add to a shopping list")
+    local min = A.Market.MinDealProfit()
+    if min > 0 then text = text .. string.format(" Under-vendor deals under %s profit are hidden (Settings > Goblinomics).", U.CoinsShort(min)) end
     local short = string.format("Items under the vendor price (%d) and gear to use, then vendor (%d). Click: %s.", st.under, st.use,
       A.Sniper.Ready() and "search the AH" or "add to a shopping list")
     if (st.loading or 0) > 0 then
@@ -210,8 +216,11 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
     local rows, st = VD.CraftCompute({})
     self.craftRows, self.craftStats, self.infoVersion = rows, st, VD.InfoVersion()
     self:SortCraft()
+    clist:SetEmptyText((st.loading or 0) > 0 and string.format("Loading item info (%d left)...", st.loading) or CRAFT_EMPTY)
     local text = string.format("Recipes (yours and your alts', as cached) whose product a vendor pays more for than the materials cost on the AH (no AH cut on a vendor sale). %d of %d recipes pay off. Click a row: its materials, for %d crafts, up to the break-even price, on the shopping list \"%s\".",
       st.rows, st.seen, A.Crafting.Batch(UI.Settings()), VD.CRAFT_LIST_NAME)
+    local min = A.Market.MinDealProfit()
+    if min > 0 then text = text .. string.format(" Recipes under %s profit per craft are hidden (Settings > Goblinomics).", U.CoinsShort(min)) end
     local short = string.format("%d of %d recipes pay off at a vendor. Click a row: its materials on the shopping list.", st.rows, st.seen)
     if (st.loading or 0) > 0 then
       local more = string.format(" %d more %s loading.", st.loading, st.loading == 1 and "product is" or "products are")

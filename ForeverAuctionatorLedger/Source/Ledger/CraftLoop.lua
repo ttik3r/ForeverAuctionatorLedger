@@ -3,10 +3,12 @@
 --   made     units crafted in the range (db.crafts, qty summed)
 --   sold     units of that item sold (db.sales) at or after the item's first craft in the range
 --   held     units still owned: bags, bank and mail of every character, plus units listed on the AH (now)
---   cost     copper per unit: the cost recorded on the craft (`cost` = total copper) when present, else the
---            average reagent cost at market of the item's crafts (Crafts.CostOf); nil = unknown (no profit)
---   profit   realised: net per sold unit (gross - cut) x units - cost x units, over min(sold, made) units so
---            stock that was not crafted never counts
+--   cost     copper per unit: the cost recorded on each craft when it was made (`cost` = total copper of its
+--            reagents, Crafts.CostAtCraft); crafts recorded without one take the average cost of those crafts with
+--            their reagents at today's market (opts.priceFn), and the item is marked `estimated`;
+--            nil = unknown (no profit)
+--   profit   net per sold unit (gross - cut) x units - cost x units, over min(sold, made) units so stock that
+--            was not crafted never counts; realised when every craft carries its cost, else estimated
 --   Sessions a character's craft times grouped while the gap to the previous craft is under 10 minutes;
 --            a session lasts last - first + 1 minute. Profit per hour = realised profit / hours in sessions.
 --            An item's hours are each session's duration shared by that item's share of the session's crafts.
@@ -61,8 +63,8 @@ end
 -- db: ledger DB. range / char / now / extra as for Query.Filter (extra filters sales only).
 -- opts.priceFn: reagent price source for crafts without a recorded cost (default Sessions.DefaultPrice);
 -- opts.gap: session gap in seconds.
--- Returns { items = { { itemID, made, sold, held, cost, net, profit, hours, perHour } best profit first },
---   byID, made, sold, held, profit, sessions, hours, perHour }.
+-- Returns { items = { { itemID, made, sold, held, cost, estimated, net, profit, hours, perHour } best profit first },
+--   byID, made, sold, held, profit, estimated (any item's profit estimated), sessions, hours, perHour }.
 function CL.Compute(db, range, char, now, extra, opts)
   opts = type(opts) == "table" and opts or {}
   now = num(now) or time()
@@ -73,19 +75,25 @@ function CL.Compute(db, range, char, now, extra, opts)
   if #crafts == 0 then return R end
 
   -- Crafts: units, first time and recorded cost per item; per-character lists for the sessions.
-  local by, perChar = R.byID, {}
+  local by, perChar, priceFn = R.byID, {}, opts.priceFn
   for _, c in ipairs(crafts) do
     local id, qty = c.itemID, num(c.qty)
     if type(id) == "number" and qty and qty > 0 and num(c.t) then
       local it = by[id]
       if not it then
-        it = { itemID = id, made = 0, sold = 0, soldAll = 0, gross = 0, cut = 0, first = c.t, recUnits = 0, recCost = 0 }
+        it = { itemID = id, made = 0, sold = 0, soldAll = 0, gross = 0, cut = 0, first = c.t, recUnits = 0, recCost = 0,
+          mktUnits = 0, mktCost = 0 }
         by[id] = it
         R.items[#R.items + 1] = it
       end
       it.made = it.made + qty
       if c.t < it.first then it.first = c.t end
-      if num(c.cost) then it.recUnits = it.recUnits + qty; it.recCost = it.recCost + c.cost end
+      if num(c.cost) then
+        it.recUnits = it.recUnits + qty; it.recCost = it.recCost + c.cost
+      else
+        local m = A.Crafts.CostAtCraft(c.reagents, nil, priceFn) -- no db: reagents at today's price only
+        if m then it.mktUnits = it.mktUnits + qty; it.mktCost = it.mktCost + m end
+      end
       local list = perChar[c.char or ""]
       if not list then list = {}; perChar[c.char or ""] = list end
       list[#list + 1] = c
@@ -103,27 +111,24 @@ function CL.Compute(db, range, char, now, extra, opts)
   end
 
   local held = heldMap(db, now)
-  local priceFn = opts.priceFn
   for _, it in ipairs(R.items) do
     it.sold = it.soldAll
     it.held = held[it.itemID] or 0
-    -- Cost per unit: recorded craft costs, the rest at the average reagent cost.
+    -- Cost per unit: recorded craft costs, the rest at the average market cost of the unrecorded crafts.
     local rest = it.made - it.recUnits
-    local fallback
-    if rest > 0 then
-      local ok, c = pcall(A.Crafts.CostOf, it.itemID, db, priceFn)
-      fallback = ok and num(c) or nil
-    end
+    local fallback = it.mktUnits > 0 and it.mktCost / it.mktUnits or nil
     if rest <= 0 then
       it.cost = it.recCost / it.made
     elseif fallback then
       it.cost = (it.recCost + fallback * rest) / it.made
+      it.estimated = true
     end
     if it.sold > 0 then it.net = it.gross - it.cut end
     if it.cost and it.net then
       local units = math.min(it.sold, it.made)
       it.profit = math.floor(it.net / it.sold * units - it.cost * units + 0.5)
       R.profit = R.profit + it.profit
+      if it.estimated then R.estimated = true end
     end
     R.made, R.sold, R.held = R.made + it.made, R.sold + it.sold, R.held + it.held
   end

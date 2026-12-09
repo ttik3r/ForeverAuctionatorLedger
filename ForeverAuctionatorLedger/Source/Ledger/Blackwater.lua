@@ -26,7 +26,7 @@ end
 -- search filters from extra; extra.ah is ignored (this splits by AH). Same arithmetic as Query.Totals,
 -- so the rows add up to its net. Returns { faction = row, blackwater = row, unknown = row, empty = bool }
 -- with row = { net, gross, cut, cutPct (cut / gross, nil without sales), depositPaid, depositBack,
--- depositLost, spent, soldCount, soldQty, postCount, purchaseCount, empty }.
+-- depositLost, cancelFees, spent, soldCount, soldQty, postCount, purchaseCount, empty }.
 function B.PerAH(db, range, char, now, extra)
   local ex
   if extra then
@@ -35,7 +35,7 @@ function B.PerAH(db, range, char, now, extra)
   end
   local out = {}
   for _, k in ipairs(B.AH_ORDER) do
-    out[k] = { net = 0, gross = 0, cut = 0, depositPaid = 0, depositBack = 0, depositLost = 0, spent = 0,
+    out[k] = { net = 0, gross = 0, cut = 0, depositPaid = 0, depositBack = 0, depositLost = 0, cancelFees = 0, spent = 0,
       soldCount = 0, soldQty = 0, postCount = 0, purchaseCount = 0, empty = true }
   end
   local start = Q.StartOf(range, now)
@@ -53,6 +53,7 @@ function B.PerAH(db, range, char, now, extra)
   for _, r in ipairs(Q.Filter(db.failures, range, char, now, ex)) do
     local o = row(r)
     o.depositLost = o.depositLost + (r.depositLost or 0)
+    if r.kind == "cancelled" then o.cancelFees = o.cancelFees + (r.fee or 0) end
   end
   for _, r in ipairs(Q.Filter(db.purchases, range, char, now, ex)) do
     local o = row(r)
@@ -61,9 +62,9 @@ function B.PerAH(db, range, char, now, extra)
   local any = false
   for _, k in ipairs(B.AH_ORDER) do
     local o = out[k]
-    o.net = o.gross + o.depositBack - (o.cut + o.depositPaid + o.spent)
+    o.net = o.gross + o.depositBack - (o.cut + o.depositPaid + o.spent + o.cancelFees)
     o.cutPct = o.gross > 0 and o.cut / o.gross or nil
-    o.empty = o.soldCount + o.postCount + o.purchaseCount + o.depositLost == 0
+    o.empty = o.soldCount + o.postCount + o.purchaseCount + o.depositLost + o.cancelFees == 0
     if not o.empty then any = true end
   end
   out.empty = not any
@@ -142,9 +143,9 @@ local function label(s)
   return s
 end
 
-local function ranked(list, dir, limit)
+local function ranked(list, dir, limit, min)
   local pos = {}
-  for _, s in ipairs(list) do if s[dir].profit > 0 then pos[#pos + 1] = s end end
+  for _, s in ipairs(list) do if s[dir].profit > 0 and s[dir].profit >= min then pos[#pos + 1] = s end end
   table.sort(pos, function(a, b)
     if a[dir].profit ~= b[dir].profit then return a[dir].profit > b[dir].profit end
     return a.key < b.key
@@ -158,14 +159,16 @@ local function ranked(list, dir, limit)
   return out
 end
 
--- Items with prices on both sides ranked by cut-adjusted profit per unit.
--- opts = { days, minSamples, limit }. Returns { toHome = { rows }, toBW = { rows }, count } where count is
--- the items compared; rows = { key, itemID, name, home, bw, profit, roi, samples, paired, confidence, premium }.
+-- Items with prices on both sides ranked by cut-adjusted profit per unit, at least the minimum deal profit
+-- (Market.MinDealProfit). opts = { days, minSamples, limit }. Returns { toHome = { rows }, toBW = { rows }, count }
+-- where count is the items compared; rows = { key, itemID, name, home, bw, profit, roi, samples, paired, confidence,
+-- premium }.
 function B.Candidates(db, now, opts)
   opts = opts or {}
   local limit = opts.limit or B.LIMIT
   local list = spreads(db, now, opts)
-  return { toHome = ranked(list, "toHome", limit), toBW = ranked(list, "toBW", limit), count = #list }
+  local min = A.Market.MinDealProfit(db.settings)
+  return { toHome = ranked(list, "toHome", limit, min), toBW = ranked(list, "toBW", limit, min), count = #list }
 end
 
 -- Median Blackwater premium over the home price (0.45 = 45% higher) across items seen on both.

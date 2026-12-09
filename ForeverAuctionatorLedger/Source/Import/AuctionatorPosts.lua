@@ -1,5 +1,5 @@
 -- Imports Auctionator's own posting history (AUCTIONATOR_POSTING_HISTORY) so someone who installs
--- the Ledger later still gets past data.
+-- the Ledger later still gets past data. The variable is read only through History.PostingHistory.
 --   AUCTIONATOR_POSTING_HISTORY = { [itemKey] = { { price = unit copper, quantity, time }, ... } }
 -- It holds only what the player posted: no sales, purchases, expiries, cancels, cut or deposits,
 -- and it is account-wide. Each post becomes a posting record with imported = "auctionator" and
@@ -122,7 +122,7 @@ end
 
 -- Returns true, or false and a reason for the player.
 function P.Available()
-  if type(AUCTIONATOR_POSTING_HISTORY) ~= "table" then
+  if not A.History.PostingHistory() then
     return false, "Auctionator's posting history is not available. Enable Auctionator for this character and /reload."
   end
   if not A.DB.ready then return false, "Forever Auctionator Ledger is not ready yet." end
@@ -138,13 +138,18 @@ function P.Import(history, done)
   end, "auctionator")
 end
 
--- Entry point for the Settings button and /ahl import auctionator.
+-- Entry point for the Settings button, /fal import auctionator and setup. done(stats) afterwards; done(nil) when it
+-- did not run (the reason is in chat).
 function P.Run(done)
-  if P.running then return A.Print("Auctionator import is already running.") end
+  local function refuse(why)
+    A.Print(why)
+    if done then done(nil) end
+  end
+  if P.running then return refuse("Auctionator import is already running.") end
   local ok, why = P.Available()
-  if not ok then return A.Print(why) end
+  if not ok then return refuse(why) end
   P.running = true
-  P.Import(AUCTIONATOR_POSTING_HISTORY, function(stats)
+  P.Import(A.History.PostingHistory(), function(stats)
     P.running = false
     A.Data.Changed()
     if done then done(stats) end

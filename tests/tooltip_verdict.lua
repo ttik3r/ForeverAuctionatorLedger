@@ -9,55 +9,69 @@ return function(A, eq, fresh, NOW)
   eq(V.FormulaDeposit(10000, nil), 6000, "deposit default 24h")
   eq(V.FormulaDeposit(3, 1), 1, "deposit minimum 1c")
   eq(V.FormulaDeposit(0, 1), nil, "no vendor price, no deposit")
+  -- rounded and at least 1c once per auction, not per unit (what the game charged for recorded stacks)
+  eq(V.FormulaDeposit(13, 3, nil, 20), 156 / 20, "stack: 13c x 20 x 5% x 12 = 156c for the auction")
+  eq(V.FormulaDeposit(1, 3, nil, 20), 12 / 20, "stack: cheap units share one rounding")
+  eq(V.FormulaDeposit(3, 1, nil, 5), 1 / 5, "stack: the 1c minimum is per auction")
+  eq(V.FormulaDeposit(30, 3, nil, nil), 18, "one unit: rounded after the 2 h blocks (30c x 5% x 12 = 18c)")
+  eq(V.Deposit(nil, 13, 3, nil, 20), 156 / 20, "Deposit passes the units in the auction to the formula")
 
-  -- ## Compute: market 100000, cut 5%, vendor 90000, formula deposit 24h = 54000, prior chance 0.5
-  local r = V.Compute({ market = 100000, vendor = 90000 })
-  eq(r.chanceSource, "prior", "prior chance"); eq(r.depositSource, "formula", "formula deposit")
+  -- ## Compute: market 100000, cut 5%, vendor 90000, formula deposit 24h = 54000, chance 0.5
+  local r = V.Compute({ chance = 0.5, market = 100000, vendor = 90000 })
+  eq(r.depositSource, "formula", "formula deposit")
   eq(r.deposit, 54000, "deposit 54000"); eq(r.lossExpected, 27000, "expected loss")
   eq(r.options.ah.net, 95000 - 27000, "ah net"); eq(r.margin, 90000 - 68000, "margin"); eq(r.best, "vendor", "vendor wins")
   eq(r.runner, "ah", "AH runner-up")
 
-  -- own chance (SellChance) and a recorded deposit win over the prior and the formula
+  -- a recorded deposit wins over the formula
   r = V.Compute({ market = 100000, vendor = 50000, deposit = 1000, chance = 0.9 })
-  eq(r.chanceSource, "own", "own chance"); eq(r.depositSource, "recorded", "recorded deposit")
+  eq(r.depositSource, "recorded", "recorded deposit")
   eq(math.abs(r.lossExpected - 100) < 1e-6, true, "loss 1000 x 0.1"); eq(r.margin, 44900, "margin AH wins"); eq(r.best, "ah", "AH wins")
-  r = V.Compute({ market = 100000, vendor = 50000, deposit = 1000 })
-  eq(r.chanceSource, "prior", "no own chance uses the prior")
   eq(V.Compute({ market = 100000, vendor = 50000, deposit = 0, chance = 1 }).lossExpected, 0, "zero deposit")
   eq(V.Compute({ market = 100000, vendor = 50000, cut = 0.15, deposit = 0, chance = 1 }).options.ah.net, 85000, "custom cut")
-  eq(T.VerdictText(V.Compute({ market = nil, vendor = 5 })), nil, "no market: nothing to compare, no line")
-  eq(T.VerdictText(V.Compute({ market = 5 })), nil, "no vendor: nothing to compare, no line")
+  eq(T.RunnerUpText(V.Compute({ chance = 0.5, market = nil, vendor = 5 })), nil, "no market: nothing to compare, no line")
+  eq(T.RunnerUpText(V.Compute({ chance = 0.5, market = 5 })), nil, "no vendor: nothing to compare, no line")
 
-  -- ## Text
-  local up = T.VerdictText({ best = "ah", runner = "vendor", margin = 1200 })
-  eq(up:find("over vendor", 1, true) ~= nil and up:find("+12", 1, true) ~= nil, true, "AH text: " .. up)
-  local dn = T.VerdictText({ best = "vendor", runner = "ah", margin = 300 })
-  eq(dn:find("Vendor it", 1, true) ~= nil and dn:find("-3", 1, true) ~= nil
-    and dn:find("after cut and deposit risk", 1, true) ~= nil, true, "vendor text: " .. dn)
-  eq(T.VerdictText(nil), nil, "no verdict, no line")
+  -- ## Text: the runner-up and the margin, no chance (the sell chance line has it)
+  local up = T.RunnerUpText({ best = "ah", runner = "de", runnerNet = 4400, margin = 12610 })
+  eq(up:find("AH", 1, true) ~= nil and up:find("beats", 1, true) ~= nil and up:find("disenchant " .. A.Util.CoinsShort(4400), 1, true) ~= nil
+    and up:find("by", 1, true) ~= nil and up:find(A.Util.CoinsShort(12610), 1, true) ~= nil, true, "AH beats disenchant: " .. up)
+  eq(up:find("sells", 1, true), nil, "no chance in the runner-up line")
+  local dn = T.RunnerUpText({ best = "vendor", runner = "ah", runnerNet = 700, margin = 300 })
+  eq(dn:find("Vendor", 1, true) ~= nil and dn:find(" AH " .. A.Util.CoinsShort(700), 1, true) ~= nil and dn:find(A.Util.CoinsShort(300), 1, true) ~= nil, true, "vendor text: " .. dn)
+  eq(T.RunnerUpText(nil), nil, "no verdict, no line")
   eq(T.VerdictWord({ best = "vendor", runner = "ah", margin = 300 }):find("VENDOR", 1, true) ~= nil, true, "header word vendor")
   eq(T.VerdictWord({ best = "de", runner = "ah", margin = 300 }):find("DISENCHANT", 1, true) ~= nil, true, "header word DE")
   eq(T.VerdictWord({ best = "ah", net = 5 }), nil, "no runner-up, no header word")
 
-  -- ## Tooltip line: option, default Shift, shown with Shift
+  -- ## Tooltip lines: verdict Always on the header, the runner-up on its own Shift line
   local def = T.Defaults()
-  eq(def.lines.verdict, "shift", "verdict default Shift"); eq(def.verdictAt, "header", "verdict on the header by default")
+  eq(def.lines.verdict, "always", "verdict default Always"); eq(def.lines.runnerUp, "shift", "runner-up default Shift")
+  eq(def.verdictAt, "header", "verdict on the header by default")
   eq(T.Config({ tooltip = { verdictAt = "bogus" } }).verdictAt, "header", "config repairs verdict placement")
   local cfg = T.Config({})
-  local S = { verdict = { best = "ah", runner = "vendor", margin = 1200 }, soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }
-  local function has(lines) for _, l in ipairs(lines) do if l.key == "verdict" then return true end end return false end
-  eq(T.BuildLines(S, nil, cfg, false, NOW).header, nil, "header: hidden without Shift")
-  local hl = T.BuildLines(S, nil, cfg, true, NOW)
-  eq(hl.header and hl.header.text:find("AH", 1, true) ~= nil, true, "header: shown with Shift"); eq(has(hl), false, "header: no own line")
+  local S = { verdict = { best = "ah", runner = "vendor", runnerNet = 100, margin = 1200 }, soldQty = 0, lostQty = 0, boughtQty = 0, depositLost = 0 }
+  local function has(lines, key) for _, l in ipairs(lines) do if l.key == key then return true end end return false end
+  local hl = T.BuildLines(S, nil, cfg, false, NOW)
+  eq(hl.header and hl.header.text:find("AH", 1, true) ~= nil, true, "header: shown without Shift (Always)")
+  eq(has(hl, "verdict"), false, "header: no own line"); eq(has(hl, "runnerUp"), false, "runner-up waits for Shift")
+  eq(has(hl, "hint"), true, "Hold Shift for more shows: the runner-up is hidden")
+  hl = T.BuildLines(S, nil, cfg, true, NOW)
+  eq(has(hl, "runnerUp"), true, "runner-up shown with Shift"); eq(has(hl, "hint"), false, "no hint with Shift")
   local added = {}
   local tip = { AddLine = function(_, l) added[#added + 1] = l end, AddDoubleLine = function(_, l, r) added[#added + 1] = l .. "|" .. r end }
-  eq(T.AddBlock(tip, S, nil, cfg, true, NOW), true, "header-only block is added")
-  eq(#added == 1 and added[1]:find("Ledger", 1, true) ~= nil and added[1]:find("AH", 1, true) ~= nil, true, "Ledger and verdict share the line")
+  eq(T.AddBlock(tip, S, nil, cfg, true, NOW), true, "block is added")
+  eq(added[1], " ", "a blank line above the block")
+  eq(added[2]:find("Ledger", 1, true) ~= nil and added[2]:find("AH", 1, true) ~= nil and added[2]:find("beats", 1, true) == nil, true,
+    "header is only Ledger and the verdict word")
+  eq(added[3]:find("beats", 1, true) ~= nil, true, "the runner-up is the line below the header")
   cfg.verdictAt = "line"
-  eq(has(T.BuildLines(S, nil, cfg, false, NOW)), false, "line: hidden without Shift")
-  eq(has(T.BuildLines(S, nil, cfg, true, NOW)), true, "line: shown with Shift")
+  eq(has(T.BuildLines(S, nil, cfg, false, NOW), "verdict"), true, "line: shown without Shift (Always)")
+  cfg.lines.verdict = "shift"
+  eq(has(T.BuildLines(S, nil, cfg, false, NOW), "verdict"), false, "line: Shift hides it without Shift")
+  eq(has(T.BuildLines(S, nil, cfg, true, NOW), "verdict"), true, "line: Shift shows it with Shift")
   cfg.lines.verdict = "off"
-  eq(has(T.BuildLines(S, nil, cfg, true, NOW)), false, "off hides it")
+  eq(has(T.BuildLines(S, nil, cfg, true, NOW), "verdict"), false, "off hides it")
   cfg.verdictAt = "header"
   eq(T.BuildLines(S, nil, cfg, true, NOW).header, nil, "off hides the header word")
 
@@ -91,11 +105,130 @@ return function(A, eq, fresh, NOW)
   A.Market.ValueOf = function() return { value = 100000 } end
   local SA = A.SellAdvisor
   local v = SA.Evaluate(item, SA.Context(db, NOW, "faction"))
-  local c = A.SellChance.Chance(100, { db = db, now = NOW, hours = 2, ah = "faction" }).chance
+  local c = A.SellChance.Chance(100, { db = db, now = NOW, ah = "faction" }).chance
   GetItemInfo = saveGI
   A.Market.ValueOf = saveV
-  eq(v and v.depositSource, "recorded", "uses the recorded deposit"); eq(v and v.chanceSource, "own", "uses own chance")
-  eq(v and v.margin, 95000 - math.floor(500 * (1 - c) + 0.5) - 50000, "end-to-end margin")
+  eq(v and v.depositSource, "recorded", "uses the recorded deposit"); eq(v and v.chance, c, "uses own chance")
+  eq(v and v.margin, 95000 - math.floor(6000 * (1 - c) + 0.5) - 50000, "end-to-end margin (deposit 500 at 2 h, x12 at 24 h)")
   eq(v and v.best, "ah", "end-to-end AH wins")
   eq(SA.Evaluate({ itemID = 5, name = "x" }, SA.Context(db, NOW, "faction")), nil, "no vendor or market price, no verdict")
+
+  -- ## The hook: every line follows its own mode under both global modes (no block-wide Shift gate)
+  fresh()
+  local db2 = A.DB.Get()
+  db2.sales[1] = { id = 1, t = NOW - 100, qty = 2, gross = 200, cut = 10, itemID = 100, itemName = "Foo", char = "A-R" }
+  local function shown(shiftHeld)
+    IsShiftKeyDown = function() return shiftHeld end
+    local texts = {}
+    local tt = { GetItem = function() return "Foo", "|cffffffff|Hitem:100::::::::70:::::|h[Foo]|h|r" end, Show = function() end,
+      AddLine = function(_, l) texts[#texts + 1] = l end, AddDoubleLine = function(_, l, r) texts[#texts + 1] = l .. "|" .. r end }
+    T.Process(tt, nil)
+    return table.concat(texts, "\n")
+  end
+  for _, pro in ipairs({ false, true }) do
+    A.Mode.Set(pro)
+    A.ItemStats.Invalidate()
+    local c2 = T.Config()
+    c2.show = "shift" -- the old block-wide switch is ignored
+    c2.lines.sold = "always"
+    local plain = shown(false)
+    eq(plain:find("Sold", 1, true) ~= nil and plain:find("Sell chance", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": Always shows without Shift")
+    eq(plain:find("Hold Shift for more", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": the hint shows while Shift lines are hidden")
+    eq(plain:find("Trend", 1, true), nil, "pro=" .. tostring(pro) .. ": Shift lines wait")
+    c2.lines.sold = "off"
+    eq(shown(true):find("Sold", 1, true), nil, "pro=" .. tostring(pro) .. ": Off stays off with Shift")
+    c2.lines.sold = "shift"
+    eq(shown(false):find("Sold", 1, true), nil, "pro=" .. tostring(pro) .. ": Shift line hidden without Shift")
+    eq(shown(true):find("Sold", 1, true) ~= nil, true, "pro=" .. tostring(pro) .. ": Shift line shown with Shift")
+  end
+  eq(T.Config().show, nil, "the old block-wide switch is dropped from saved settings")
+
+  -- ## The installed hook puts the block last: lines another addon adds after our post call come before it
+  do
+    local saveTDP, saveEnum = TooltipDataProcessor, Enum
+    local postCalls = {}
+    TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) postCalls[#postCalls + 1] = fn end, AddLinePreCall = function() end }
+    Enum = { TooltipDataType = { Item = 0 } }
+    T.Install()
+    TooltipDataProcessor, Enum = saveTDP, saveEnum
+    local post = postCalls[#postCalls]
+    IsShiftKeyDown = function() return false end
+    A.ItemStats.Invalidate()
+    local texts, scripts, shows = {}, {}, 0
+    local FOO = function() return "Foo", "|cffffffff|Hitem:100::::::::70:::::|h[Foo]|h|r" end
+    local tt = { GetItem = FOO, Show = function() shows = shows + 1 end,
+      HookScript = function(self, name, fn) scripts[name] = fn end,
+      AddLine = function(_, l) texts[#texts + 1] = l end, AddDoubleLine = function(_, l, r) texts[#texts + 1] = l .. "|" .. r end }
+    local function find(s) for i, l in ipairs(texts) do if l:find(s, 1, true) then return i end end end
+    local function set() -- the client clearing and filling the tooltip, then another addon's line
+      for k in pairs(texts) do texts[k] = nil end
+      if scripts.OnTooltipCleared then scripts.OnTooltipCleared(tt) end
+      texts[1] = "Foo"
+      post(tt, { id = 100 })
+      tt:AddLine("Other addon")
+    end
+    set()
+    eq(find("Ledger"), nil, "the block waits for the next frame")
+    eq(find("Last sold") ~= nil and find("Last sold") < find("Other addon"), true,
+      "last sold stays in the post call, above the other addon's line (Auctionator did not add it)")
+    shows = 0
+    scripts.OnUpdate(tt)
+    local at = find("Ledger")
+    eq(at and at > find("Other addon") and texts[at - 1] == " ", true,
+      "other lines, then a blank line and the block: " .. table.concat(texts, "\n"))
+    eq(shows > 0, true, "the tooltip is resized after the deferred block")
+    local n = #texts
+    scripts.OnUpdate(tt)
+    eq(#texts, n, "one block per fill")
+    set(); scripts.OnUpdate(tt)
+    eq(#texts, n, "a refresh gets one block again, still last")
+    set(); scripts.OnTooltipCleared(tt)
+    local before = #texts
+    scripts.OnUpdate(tt)
+    eq(#texts, before, "cleared with no new fill: nothing is added")
+    set()
+    tt.GetItem = function() return "Bar", "|cffffffff|Hitem:200::::::::70:::::|h[Bar]|h|r" end
+    scripts.OnUpdate(tt)
+    eq(find("Ledger"), nil, "the tooltip shows another item by then: no block")
+    tt.GetItem = FOO
+    local plain = {}
+    local tt2 = { GetItem = FOO, Show = function() end, AddLine = function(_, l) plain[#plain + 1] = l end,
+      AddDoubleLine = function(_, l, r) plain[#plain + 1] = l .. "|" .. r end }
+    post(tt2, { id = 100 })
+    eq(table.concat(plain, "\n"):find("Ledger", 1, true) ~= nil, true, "a tooltip without HookScript gets the block at once")
+  end
+
+  -- ## Every tooltip setting has a reader: building tooltips (with and without Shift, both line placements of the
+  -- verdict) and the Sell Price hook read each key of T.Defaults, so no Settings control is left doing nothing.
+  local real, read = T.Config(), {}
+  local proxy = setmetatable({}, { __index = function(_, k) read[k] = true; return real[k] end,
+    __newindex = function(_, k, v) real[k] = v end })
+  local saveConfig = T.Config
+  T.Config = function() return proxy end
+  for _, at in ipairs({ "header", "line" }) do
+    real.verdictAt = at
+    A.ItemStats.Invalidate(); shown(false)
+    A.ItemStats.Invalidate(); shown(true)
+  end
+  T.HideSellPrice()
+  T.Config = saveConfig
+  local unread = {}
+  for k in pairs(T.Defaults()) do if not read[k] then unread[#unread + 1] = k end end
+  table.sort(unread)
+  eq(table.concat(unread, ","), "", "every tooltip setting is read while building a tooltip")
+  A.Mode.Set(false)
+  IsShiftKeyDown = nil
+
+  -- ## Where the tooltip's copy is: the item GUID's location, else the character's counts
+  local oldC, oldEq, oldCount = C_Item, IsEquippedItem, GetItemCount
+  local function loc(equip) return { IsEquipmentSlot = function() return equip end } end
+  C_Item = { GetItemLocation = function(g) return g == "worn" and loc(true) or g == "bag" and loc(false) or nil end,
+    IsEquippedItem = function(id) return id == 1 end, GetItemCount = function(id) return id == 2 and 3 or 0 end }
+  eq(T.HeldAt({ guid = "worn" }, 2), "equipped", "GUID in an equipment slot: equipped")
+  eq(T.HeldAt({ guid = "bag" }, 1), "bags", "GUID in a bag: bags, though a copy is worn")
+  eq(T.HeldAt({}, 1), "equipped", "no GUID, a copy worn: equipped")
+  eq(T.HeldAt({}, 2), "bags", "no GUID, copies in the bags: bags")
+  eq(T.HeldAt({}, 3), nil, "no GUID, no copy: a link")
+  eq(T.HeldAt(nil, nil), nil, "nothing known: not held")
+  C_Item, IsEquippedItem, GetItemCount = oldC, oldEq, oldCount
 end

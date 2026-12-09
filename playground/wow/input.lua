@@ -95,6 +95,7 @@ end
 function PG.mouseDown(sx, sy, button)
   PG.mouseMove(sx, sy)
   local bname = button == 2 and "RightButton" or "LeftButton"
+  PG.fireEvent("GLOBAL_MOUSE_DOWN", bname)
   local t = PG.hover
   local swallow
   if PG.menu and PG.menu:IsShown() and not (t and isDesc(t, PG.menu)) then
@@ -115,6 +116,7 @@ end
 function PG.mouseUp(sx, sy, button)
   PG.mouseMove(sx, sy)
   local bname = button == 2 and "RightButton" or "LeftButton"
+  PG.lastButton = bname -- GetMouseButtonClicked (wow/framexml.lua) during the OnClick below
   local d = PG.down
   PG.down, PG.captured, PG.pressed = nil, nil, nil
   PG.touch()

@@ -62,7 +62,7 @@ function I.Config(settings)
   if type(settings.marketInd) ~= "table" then settings.marketInd = {} end
   local c = settings.marketInd
   for _, t in ipairs(I.TOGGLES) do
-    if type(c[t.key]) ~= "boolean" then c[t.key] = (t.key == "ref") end
+    if type(c[t.key]) ~= "boolean" then c[t.key] = false end
   end
   return c
 end

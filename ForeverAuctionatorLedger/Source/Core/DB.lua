@@ -2,8 +2,10 @@ local A = AHLedger
 local DB = { ready = false }
 A.DB = DB
 
-local VERSION = 3
-DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups; 3 dropped 0 gold snapshots
+local VERSION = 5
+DB.VERSION = VERSION -- the schema version: 2 added the Goblinomics mode, goldTab and watch groups; 3 dropped 0 gold snapshots;
+-- 4 added profiles (Core/Profiles.lua) and marked existing saves as set up; 5 moved craft stocks, raid prep and the
+-- Sniper's stock cap into one Targets store (DB.MigrateTargets)
 
 local function defaults()
   return {
@@ -16,15 +18,19 @@ local function defaults()
     costOverrides = {},
     settings = {},
     soldNotices = {},  -- {itemName, t, char}
-    seenMail = {},     -- [key] = t
+    seenMail = {},     -- ["<char>|<mail content>"] = { send times }: AH mail already recorded, see Recorder/Mail
     pendingPurchase = {}, -- {t, event, char}
     candles = {},      -- [itemKey][day] = {o, h, l, c, n, a} (n = 1: only c, n, a), see Recorder/Prices
     candlesBW = {},    -- same shape, samples taken at a Blackwater AH
     weeks = {},        -- [itemKey][weekStartDay] = {o, h, l, c, n, a}: candles past candleDays rolled up weekly
     weeksBW = {},      -- same for candlesBW
+    scanDiff = {},     -- [house][itemID] = { {t, units, lowest price, own units}, ... } last scans, see Recorder/ScanDiff
+    scanRows = {},     -- [house][scan family] = row counts of the last scans, to spot a cut-short scan (Recorder/ScanDiff)
     importedKeys = {}, -- [key] = true, records imported from Journalator
     recipes = {},      -- [recipeID] = { n, o, q, r = {{itemID, count}}, p, d, th, su, cd }, see Ledger/Crafting, Ledger/LevelUp
     profSkill = {},    -- [char][profession] = { cur, max, t }: last seen profession skill, see Ledger/LevelUp
+    knownRecipes = {}, -- [char][recipeID] = true: recipes the character learned, see Ledger/RecipeSources
+    recipeSeen = {},   -- [recipe itemID][npcID] = { n, z, c, cur, amt, t }: recipes seen at vendors, see Ledger/RecipeSources
     tags = {},         -- [tagName] = { [itemKey] = true }, see Ledger/Tags
     inv = {},          -- [char] = { bags, bank, mail = {[itemID]=n}, t }, see Ledger/Inventory
     worth = {},        -- [char][unixDay] = copper value of holdings
@@ -40,7 +46,11 @@ local function defaults()
     mailExpiry = {},   -- [char] = { t, mails = {{ s, f, n, m, x }} } inbox mail with items or gold, see Recorder/MailExpiry
     sniper = {},       -- snipe list: { itemID, mode = "pct"|"max", pct, max }, see Ledger/Sniper
     archive = {},      -- [YYYY-MM] = { sales, purchases, failures, postings }, see Ledger/Archive
-    craftStock = {},   -- [itemID] = { keep, recipe, extra, extraT }: craft stock targets, see Ledger/CraftStock
+    targets = { items = {}, sets = {} }, -- { cap, items = { [itemID] = { keep, set, recipe, extra, extraT, t } }, sets, migrated }, see Ledger/Targets
+    away = {},         -- [char] = time of the last logout, see Ledger/AwayReport
+    kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
+    bagSlots = {},     -- [itemID] = slots: size of every bag seen on a tooltip or worn, account-wide, see Ledger/BagSlots
+    trade = {},        -- learned crate and writ facts: { favor = {[sealedCrateID] = n}, favorSeen = {[sealedCrateID] = {[n] = times}}, bundles = {[crateID] = {{itemID?, qty, name}}}, writs = {[questID] = qty} }, see Ledger/Favor
   }
 end
 
@@ -52,7 +62,7 @@ local PAGE_MAP = { summary = "ledger", desk = "ledger", sales = "activity", purc
   failures = "activity", items = "stats", deals = "goldmaking", sniper = "goldmaking" }
 
 -- Skins (UI/Themes.lua): settings.skin names one; missing or unknown becomes the default.
-DB.SKIN_KEYS = { "stone", "blizzard", "terminal" } -- Removed skins: a saved "tritone" or "midnight" becomes stone
+DB.SKIN_KEYS = { "stone", "blizzard", "terminal", "ellesmere" } -- Removed skins: a saved "tritone" or "midnight" becomes stone
 DB.DEFAULT_SKIN = "stone"
 
 -- The watchlist lives in groups (settings.watchGroups = { {id, name, items} }); "ungrouped" always exists.
@@ -109,7 +119,7 @@ local function migrateWatch(s)
   if type(ungrouped.items) ~= "table" then ungrouped.items = {} end
 end
 
--- Idempotent: safe to run on every login. Also runs on the settings of an imported old export string.
+-- Idempotent: also used after a settings reset and when merging settings from an old export.
 -- It never sets goblinomics (that needs the whole db: see migrate); a reset leaves it nil, which reads as off.
 function DB.MigrateSettings(s)
   local skin = DB.DEFAULT_SKIN
@@ -120,17 +130,26 @@ function DB.MigrateSettings(s)
   if not RANGE_OK[r] then r = RANGE_OK[s.marketRange] and s.marketRange or nil end
   s.range, s.marketRange = r, nil
   if s.defaultTab == "items" then s.statsSection = "items" end -- Items became Stats > By item
+  if s.statsSection == "perday" then s.statsSection = nil end -- Items per day was cut
   local tab = PAGE_MAP[s.defaultTab] or s.defaultTab
   local valid = false
   for _, k in ipairs(DB.PAGE_KEYS) do if k == tab then valid = true end end
   s.defaultTab = valid and tab or nil
-  -- Flips are gone; Deals modes became Sniper modes (restock / crafts); sniperMode became goldTab (snipe is sniper).
+  -- Flips are gone; Deals modes became Sniper modes (crafts); sniperMode became goldTab (snipe is sniper).
   if s.sniperMode ~= nil then
     if s.goldTab == nil then s.goldTab = s.sniperMode == "snipe" and "sniper" or s.sniperMode end
     s.sniperMode = nil
   end
   if s.goldTab == nil and s.dealsMode == "crafts" then s.goldTab = "crafts" end
+  if s.goldTab == "restock" then s.goldTab = "sniper" end -- the Restock tool was removed; the Sniper took over
+  if s.settingsGoblinTab == "restock" then s.settingsGoblinTab = "crafts" end -- its settings tab is now Crafts
+  s.restockBelow, s.restockLevel = nil, nil
+  if type(s.modules) == "table" then
+    s.modules.restock = nil
+    if next(s.modules) == nil then s.modules = nil end
+  end
   if s.goldTab == "bags" then s.goldTab = nil end -- Bags is a page of its own now, not a Goldmaking tool
+  if s.goblinomics == true then s.goblinHintSeen = true end -- already in Goblinomics: no first-run pointer (Mode.Used)
   s.dealsMode, s.flipMargin = nil, nil
   s.planMinutes = nil -- Plan has no minutes cap any more
   if s.planHorizon ~= "week" then s.planHorizon = nil end
@@ -139,6 +158,7 @@ function DB.MigrateSettings(s)
     s.showTab = nil
   end
   if s.activityView ~= "other" then s.activityView = nil end -- Activity page view: AH (default) or Other
+  s.raidTargets, s.sniperStockCap = nil, nil -- raid prep and the stock cap live in db.targets (DB.MigrateTargets)
   migrateWatch(s)
   migrateModules(s)
   if not s.quietV1 then s.debug, s.quietV1 = false, true end -- chat is quiet by default; debug messages are opt-in
@@ -188,6 +208,16 @@ local function eachRecordOf(db, fn)
   end
 end
 
+-- Every profile's ignoredChars table: the active one (db.settings) and each stored one (db.profiles[name]).
+-- Character keys are rewritten in all of them, or a switch would bring back the old key.
+local function eachIgnored(db, fn)
+  local ig = (db.settings or {}).ignoredChars
+  if type(ig) == "table" then fn(ig) end
+  for _, s in pairs(type(db.profiles) == "table" and db.profiles or {}) do
+    if type(s) == "table" and type(s.ignoredChars) == "table" then fn(s.ignoredChars) end
+  end
+end
+
 -- Combiners for per-character tables when two keys become one.
 local function byDayMax(dst, src)
   for d, v in pairs(src) do if dst[d] == nil or (tonumber(v) or 0) > (tonumber(dst[d]) or 0) then dst[d] = v end end
@@ -195,6 +225,11 @@ local function byDayMax(dst, src)
 end
 local function newerSnapshot(dst, src) return (src.t or 0) > (dst.t or 0) and src or dst end
 local function eitherTrue(dst, src) return dst or src end
+local function unionTrue(dst, src) -- [char][key] = true sets (knownRecipes): known on either
+  for k, v in pairs(src) do if v then dst[k] = true end end
+  return dst
+end
+local function laterTime(dst, src) return math.max(tonumber(dst) or 0, tonumber(src) or 0) end
 -- keyed entries (profession, cooldown id): the one with the larger `field` wins
 local function byKeyNewer(field)
   return function(dst, src)
@@ -258,7 +293,7 @@ function DB.RepairKeys(db)
   end
   eachRecord(function(_, r) know(r.char, r.house) end)
   for _, t in ipairs({ "inv", "worth", "gold" }) do for c in pairs(db[t] or {}) do know(c) end end
-  for c in pairs((db.settings or {}).ignoredChars or {}) do know(c) end
+  eachIgnored(db, function(ig) for c in pairs(ig) do know(c) end end)
   local function uniq(set, match)
     local found
     for k in pairs(set) do
@@ -338,23 +373,24 @@ function DB.RepairKeys(db)
   merge("inv", invCombine)
   merge("owned", newerSnapshot)
   merge("canDE", eitherTrue)
+  merge("away", laterTime)
   merge("mailExpiry", newerSnapshot) -- the newer inbox read wins
   merge("profSkill", skillCombine)
+  merge("knownRecipes", unionTrue)
   merge("cooldowns", byKeyNewer("readyAt"))
   -- who knows each recipe (Crafting.Knower)
   bump("recipes", "char", renameKb(db, function(k) return badChar(k) and mapChar(k) or splitName(k, chars) end))
   -- the saved session key (Util.Refresh reads it back at login)
   local last = type(db.lastChar) == "string" and splitName(db.lastChar, chars)
   if last then db.lastChar, db.lastRealm = last, select(2, splitChar(last)); bump("lastChar", "char") end
-  local ig = (db.settings or {}).ignoredChars
-  if type(ig) == "table" then
+  eachIgnored(db, function(ig)
     local bad = {}
     for k in pairs(ig) do if badChar(k) or splitName(k, chars) then bad[#bad + 1] = k end end
     for _, k in ipairs(bad) do
       local m = badChar(k) and mapChar(k) or splitName(k, chars)
       if m then ig[m] = ig[m] or ig[k]; ig[k] = nil; bump("ignoredChars", "char") end
     end
-  end
+  end)
   return counts
 end
 
@@ -421,15 +457,14 @@ function DB.MigrateRuleset(db)
     end
   end
   rename("worth", byDayMax); rename("gold", byDayMax); rename("inv", invCombine); rename("owned", newerSnapshot)
-  rename("canDE", eitherTrue); rename("mailExpiry", newerSnapshot)
-  rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt"))
+  rename("canDE", eitherTrue); rename("mailExpiry", newerSnapshot); rename("away", laterTime)
+  rename("profSkill", skillCombine); rename("cooldowns", byKeyNewer("readyAt")); rename("knownRecipes", unionTrue)
   n = n + renameKb(db, function(k) return type(k) == "string" and newChar(k) or nil end)
-  local ig = (db.settings or {}).ignoredChars
-  if type(ig) == "table" then
+  eachIgnored(db, function(ig)
     local moves = {}
     for k in pairs(ig) do local to = newChar(k); if to then moves[#moves + 1] = { k, to } end end
     for _, m in ipairs(moves) do ig[m[2]] = ig[m[2]] or ig[m[1]]; ig[m[1]] = nil; n = n + 1 end
-  end
+  end)
   if type(db.lastChar) == "string" then
     local c = newChar(db.lastChar)
     if c then db.lastChar = c; n = n + 1 end
@@ -485,20 +520,149 @@ local function usesGoldmaking(db)
   return s.defaultTab == "sniper" or s.defaultTab == "goldmaking" or s.sniperMode ~= nil or s.goldTab ~= nil
 end
 
+-- seenMail entries are lists of send times keyed "<char>|<mail content>". A number value is a key of the old
+-- account-wide format ("<content>|<send hour>:<occurrence>" = time first seen): it moves to seenMailOld, which
+-- Recorder/Mail still honours until it ages out (31 days). Idempotent.
+local function migrateSeenMail(db)
+  for k, v in pairs(db.seenMail) do
+    if type(v) ~= "table" then
+      if type(v) == "number" then
+        db.seenMailOld = type(db.seenMailOld) == "table" and db.seenMailOld or {}
+        db.seenMailOld[k] = v
+      end
+      db.seenMail[k] = nil
+    end
+  end
+end
+
+-- What the code held before v5, written into the save once by DB.MigrateTargets: the built-in raid prep list
+-- Ledger/Phases.lua had, with its default counts, and the raid unlock phase marker.
+local LEGACY_RAID = { id = "raid", name = "Raid", day = "2026-12-09", items = {
+  [13457] = 20, [6049] = 10, [13510] = 2, [13511] = 2, [13512] = 2, [13452] = 10, [13454] = 10, [9264] = 10,
+  [13442] = 10, [13446] = 20, [13444] = 20, [13468] = 2, [7068] = 10, [13463] = 20, [4402] = 10 } }
+local LEGACY_MARKER = { day = "2026-12-09", label = "Raids open (Onyxia, Hyjal, Barrow Deeps)", short = "Raids open" }
+
+-- v5 (AHL-177): d is a db or an export string's data. d.craftStock becomes d.targets.items (an item that already
+-- has a row keeps it). Raid prep becomes the set "Raid" dated 9 Dec 2026, only for a save that used it (raid
+-- counts set in some profile, or the "Raid prep" watch group): the built-in counts when builtin, the active
+-- profile's counts over them and the larger count of any other profile (0 was "no target"). Its rows only fill
+-- items with no row (a craft row keeps its keep) and are stamped now when builtin, else 0, so a merged old export
+-- never beats a row you have. settings.sniperStockCap of the active profile becomes the targets' cap. builtin
+-- also turns the built-in phase marker into a marker of the active settings and of every profile. A save whose
+-- targets are marked migrated (a v5 build ran on it, then an older one wrote version 4 back) only takes the craft
+-- rows. The old keys are dropped from every profile, so it runs once.
+local RAID_WATCH_GROUP = "Raid prep"
+function DB.MigrateTargets(d, builtin)
+  local s = type(d.settings) == "table" and d.settings or {}
+  local profiles = {}
+  for _, p in pairs(type(d.profiles) == "table" and d.profiles or {}) do
+    if type(p) == "table" and p ~= s then profiles[#profiles + 1] = p end
+  end
+  local tg = type(d.targets) == "table" and d.targets or {}
+  d.targets = tg
+  tg.items = type(tg.items) == "table" and tg.items or {}
+  tg.sets = type(tg.sets) == "table" and tg.sets or {}
+  local moved = tg.migrated == true
+  for id, e in pairs(type(d.craftStock) == "table" and d.craftStock or {}) do
+    if type(e) == "table" and tg.items[id] == nil then tg.items[id] = e end
+  end
+  d.craftStock = nil
+  local function counts(st)
+    local out = {}
+    for id, n in pairs(type(st.raidTargets) == "table" and st.raidTargets or {}) do
+      if type(id) == "number" and type(n) == "number" then out[id] = math.floor(n) end
+    end
+    return out
+  end
+  local function usedRaidPrep(st)
+    if type(st.raidTargets) == "table" then return true end
+    for _, g in ipairs(type(st.watchGroups) == "table" and st.watchGroups or {}) do
+      if type(g) == "table" and g.name == RAID_WATCH_GROUP then return true end
+    end
+    return false
+  end
+  local used = usedRaidPrep(s)
+  for _, p in ipairs(profiles) do used = used or usedRaidPrep(p) end
+  if not moved then
+    local cap = s.sniperStockCap
+    if type(cap) == "number" and cap >= 0 then tg.cap = math.floor(cap) end
+  end
+  if used and not moved then
+    local keep = {}
+    if builtin then for id, n in pairs(LEGACY_RAID.items) do keep[id] = n end end
+    for id, n in pairs(counts(s)) do keep[id] = n end
+    for _, p in ipairs(profiles) do
+      for id, n in pairs(counts(p)) do keep[id] = math.max(keep[id] or 0, n) end
+    end
+    local stamp = builtin and time() or 0
+    for id, n in pairs(keep) do
+      if n >= 1 and tg.items[id] == nil then
+        tg.items[id] = { keep = n, set = LEGACY_RAID.id, t = stamp }
+        tg.sets[LEGACY_RAID.id] = tg.sets[LEGACY_RAID.id] or { name = LEGACY_RAID.name, day = LEGACY_RAID.day }
+      end
+    end
+  end
+  s.raidTargets, s.sniperStockCap = nil, nil
+  for _, p in ipairs(profiles) do p.raidTargets, p.sniperStockCap = nil, nil end
+  if not builtin or moved then return end
+  local function addMarker(st)
+    for _, m in ipairs(type(st.phaseMarkers) == "table" and st.phaseMarkers or {}) do
+      if type(m) == "table" and m.label == LEGACY_MARKER.label then return end
+    end
+    A.Phases.Add(st, LEGACY_MARKER.day, LEGACY_MARKER.label, LEGACY_MARKER.short)
+  end
+  if type(d.settings) == "table" then addMarker(d.settings) end
+  for _, p in ipairs(profiles) do addMarker(p) end
+end
+
+-- repairs got their own Other kind (were vendor lines with source "Repair")
+local function repairKind(db)
+  for _, r in ipairs(db.other or {}) do
+    if r.kind == "vendor" and r.source == "Repair" then r.kind = "repair" end
+  end
+end
+
+-- Persist a mark for each completed migration. Imports can bring older records back into the save;
+-- merge clears the marks, and restore and replace-import start with fresh defaults.
+local STEPS = {
+  { "repairKeys", function(db) DB.RepairKeys(db) end },
+  { "ruleset", function(db) DB.MigrateRuleset(db) end },
+  { "ah", function(db) DB.MigrateAH(db) end },
+  { "seenMail", function(db) migrateSeenMail(db) end },
+  { "repairKind", function(db) repairKind(db) end },
+}
+
+function DB.Remigrate(db)
+  db = db or AHLEDGER_DB
+  if type(db) == "table" then db.applied = nil end
+end
+
 local function migrate(db, from)
   from = from or db.version or VERSION
   if from < 2 then -- v2: Ledger and Goblinomics modes, goldTab, watch groups (the last two in MigrateSettings)
     if db.settings.goblinomics == nil then db.settings.goblinomics = usesGoldmaking(db) end
   end
+  if from < 4 then db.settings.setupDone = true end -- v4: saves from before the setup page never see it
+  if from < 5 then DB.MigrateTargets(db, true) end -- v5: once, by version (a step would run again after a merge)
+  db.targets.migrated = true -- a v5 build ran: an older build's version 4 write-back is not migrated again
+  -- settings are small and their rules grow without a version bump, so they migrate on every login
   DB.MigrateSettings(db.settings)
-  DB.RepairKeys(db)
-  DB.MigrateRuleset(db)
-  DB.MigrateAH(db)
+  for _, s in pairs(type(db.profiles) == "table" and db.profiles or {}) do
+    if type(s) == "table" then DB.MigrateSettings(s) end
+  end
+  if type(db.seenMail) ~= "table" then db.seenMail = {} end
+  if type(db.away) ~= "table" then db.away = {} end
   if type(db.destroys) ~= "table" then db.destroys = {} end -- measured destroy yields
   if type(db.profSkill) ~= "table" then db.profSkill = {} end -- last seen profession skills (level up planner)
-  -- repairs got their own Other kind (were vendor lines with source "Repair")
-  for _, r in ipairs(db.other or {}) do
-    if r.kind == "vendor" and r.source == "Repair" then r.kind = "repair" end
+  if type(db.knownRecipes) ~= "table" then db.knownRecipes = {} end -- recipes each character learned (recipe sources)
+  if type(db.recipeSeen) ~= "table" then db.recipeSeen = {} end -- recipes seen at vendors (recipe sources)
+  if type(db.scanDiff) ~= "table" then db.scanDiff = {} end -- scan rings for the sell speed (Recorder/ScanDiff)
+  if type(db.scanRows) ~= "table" then db.scanRows = {} end -- recent scan sizes (Recorder/ScanDiff)
+  if type(db.bagSlots) ~= "table" then db.bagSlots = {} end -- bag sizes (tooltip price per slot)
+  if type(db.trade) ~= "table" then db.trade = {} end -- learned crate Favor, crate bundles, writ quantities (Ledger/Favor)
+  if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
+  for _, step in ipairs(STEPS) do
+    if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
   end
   if not db.candlesCompact then
     DB.CompactCandles(db.candles)
@@ -512,18 +676,39 @@ end
 -- ## Saved-data safety
 -- AHLEDGER_META = { t, counts } describes the last good state, so a blank load (the client wrote the
 -- file but loaded nothing) is told apart from a new install. AHLEDGER_BAK = { prev, safety }, each
--- { t, reason, counts, data }: prev is the state loaded at the start of the last sane session,
--- safety is the copy taken before Reset, EraseRecords, a schema migration or a restore. Backups hold the
--- record lists and settings, not the price candles, inventory, gold or recipe caches, so the file stays small.
+-- { t, reason, counts, data }: at most two copies, each replaced by the next of its kind.
+-- prev is the state loaded at login. An unchanged login keeps the existing copy.
+-- safety is taken before Reset, EraseRecords, an import, a restore or a schema migration;
+-- the migration copy stays 7 days (keepUntil), then a login drops it. Backups hold the record lists and settings,
+-- not price candles, inventory, gold or recipe caches. Each adds about the size of the records.
+-- craftStock is the pre-v5 name of targets: the login and "before migration" copies of a v4 save are taken before
+-- DB.MigrateTargets runs, and a restore migrates them again.
+local MIGRATION_KEEP = 7 * 86400 -- how long the before-migration copy stays (seconds)
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
-  "settings", "soldNotices", "seenMail", "importedKeys", "tags", "sniper", "craftStock", "loot", "sessions", "crafts", "destroys", "ahVisits", "version" }
+  "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "craftStock",
+  "loot", "sessions", "crafts", "destroys", "ahVisits", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)
   if type(v) ~= "table" then return v end
   local t = {}
-  for k, x in pairs(v) do t[k] = deepCopy(x) end
+  for k, x in pairs(v) do
+    if type(x) == "table" then t[k] = deepCopy(x) else t[k] = x end -- a call per record field is most of the cost
+  end
   return t
+end
+
+-- A day of record-all candles measured 2.39 MB for 58,525 Auctionator keys. Scale that
+-- measurement to the local price list, or show the measured example if it isn't loaded.
+function DB.RecordAllWarning()
+  local keys = 0
+  for key in A.History.Keys() do if key:sub(1, 2) ~= "n:" then keys = keys + 1 end end
+  if keys == 0 then keys = 58525 end
+  local daily = keys * (2.39 / 58525)
+  local days = A.Prices.DEFAULT_DAYS
+  return string.format("Recording every item can add about %.2f MB per day for %d Auctionator items: " ..
+    "about %.0f MB at the default %d days, before weekly history. Larger saves slow login.",
+    daily, keys, daily * days, days)
 end
 
 local function tcount(t) local n = 0; for _ in pairs(t) do n = n + 1 end; return n end
@@ -546,10 +731,37 @@ function DB.Counts(db)
   return c
 end
 
-local function snapshot(db, reason)
-  local data = {}
-  for _, k in ipairs(BACKUP_KEYS) do if db[k] ~= nil then data[k] = deepCopy(db[k]) end end
-  return { t = time(), reason = reason, counts = DB.Counts(db), data = data }
+local function same(a, b)
+  if a == b then return true end
+  if type(a) ~= "table" or type(b) ~= "table" then return false end
+  for k, v in pairs(a) do
+    local w = b[k]
+    if v ~= w and (type(v) ~= "table" or not same(v, w)) then return false end
+  end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+
+-- Compare one subtree at a time so even an in-place edit is backed up, but a new play session
+-- doesn't copy the whole ledger. Reused tables belong solely to backups; ApplyData copies on restore.
+local function snapshot(db, reason, counts, previous)
+  local old = previous and previous.data
+  local data
+  for i, k in ipairs(BACKUP_KEYS) do
+    local value = db[k]
+    local saved = old and old[k]
+    if not old or not same(value, saved) then
+      if not data then
+        data = {}
+        for j = 1, i - 1 do local key = BACKUP_KEYS[j]; data[key] = old[key] end
+      end
+      data[k] = deepCopy(value)
+    elseif data then
+      data[k] = saved
+    end
+  end
+  if not data then return previous end
+  return { t = time(), reason = reason, counts = counts or DB.Counts(db), data = data }
 end
 
 -- Keep a safety copy of the live data, unless it holds no records (an empty copy would replace a useful one).
@@ -587,20 +799,37 @@ function DB.BackupInfo()
 end
 
 -- Replace the ledger's records and settings with a data table (a backup's data, an import string's data).
--- Price candles, inventory, gold and recipes stay. The caller takes the safety copy first.
+-- Price candles, inventory, gold and recipes stay. Data without mail dedupe state (an export string) keeps
+-- this machine's (seenMail, seenMailOld, soldNotices), so AH mail still in the inbox is not recorded again.
+-- The caller takes the safety copy first.
 function DB.ApplyData(data)
   local old = AHLEDGER_DB or {}
   AHLEDGER_DB = defaults()
-  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "gold", "inv", "worth", "recipes", "profSkill", "canDE", "mailExpiry", "sessionStart", "lastSessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
+  for _, k in ipairs({ "candles", "candlesBW", "weeks", "weeksBW", "scanDiff", "scanRows", "gold", "inv", "worth", "recipes", "profSkill", "knownRecipes", "recipeSeen", "canDE", "mailExpiry", "away", "bagSlots", "trade", "sessionStart", "lastChar", "lastRealm", "lastRuleset" }) do
     if old[k] ~= nil then AHLEDGER_DB[k] = old[k] end
   end
-  for k, v in pairs(data) do AHLEDGER_DB[k] = deepCopy(v) end
+  if data.seenMail == nil then
+    AHLEDGER_DB.seenMail, AHLEDGER_DB.seenMailOld = old.seenMail or AHLEDGER_DB.seenMail, old.seenMailOld
+  end
+  if data.soldNotices == nil and old.soldNotices ~= nil then AHLEDGER_DB.soldNotices = old.soldNotices end
+  -- data without profiles (an export string, a backup from before profiles or with only Default) replaces only the
+  -- active settings and keeps the profiles; an empty table with Default active is the same as none
+  local p = data.profiles
+  local keepProfiles = p == nil or (type(p) == "table" and next(p) == nil and data.profile == nil)
+  if keepProfiles then AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles end
+  for k, v in pairs(data) do
+    if not (keepProfiles and (k == "profile" or k == "profiles")) then AHLEDGER_DB[k] = deepCopy(v) end
+  end
   migrate(AHLEDGER_DB, tonumber(data.version) or 1)
   DB.blank = nil
   DB.ready = true
   writeMeta(AHLEDGER_DB)
-  if A.Mode then A.Mode.Notify() end
-  if A.Modules then A.Modules.Notify() end
+  -- the replaced settings apply live (skin, scale, text size, window, mode, modules) without a /reload
+  if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
+  else
+    if A.Mode then A.Mode.Notify() end
+    if A.Modules then A.Modules.Notify() end
+  end
   if A.Data then A.Data.Changed() end
 end
 
@@ -655,10 +884,21 @@ function DB.Init()
   AHLEDGER_DB = AHLEDGER_DB or {}
   local from = tonumber(AHLEDGER_DB.version)
   if not from and next(AHLEDGER_DB) ~= nil then from = 1 end -- a save from before versions, records or not
-  if DB.Counts(AHLEDGER_DB).total > 0 then -- the loaded state is the last session's end state: it becomes the rotating backup
+  local counts = DB.Counts(AHLEDGER_DB)
+  if counts.total > 0 then -- the loaded state is the last session's end state: it becomes the rotating backup
     AHLEDGER_BAK = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
-    AHLEDGER_BAK.prev = snapshot(AHLEDGER_DB, "login")
-    if from < VERSION then DB.Safety("before migration") end
+    local bak = AHLEDGER_BAK
+    bak.prev = snapshot(AHLEDGER_DB, "login", counts, from >= VERSION and bak.prev or nil)
+    local now = time()
+    if from < VERSION then
+      -- The pre-upgrade state lives in the safety slot for MIGRATION_KEEP. It shares data tables with prev, but
+      -- snapshot builds a new data table for each change and nothing writes to a backup, so prev rotating at
+      -- later logins leaves this copy as it was.
+      bak.safety = { t = now, reason = "before migration", counts = counts, data = bak.prev.data,
+        keepUntil = now + MIGRATION_KEEP }
+    elseif type(bak.safety) == "table" and bak.safety.keepUntil and now >= bak.safety.keepUntil and not DB.notice then
+      bak.safety = nil -- the upgrade copy has had its week
+    end
   end
   for k, v in pairs(defaults()) do
     if AHLEDGER_DB[k] == nil then AHLEDGER_DB[k] = v end
@@ -700,26 +940,34 @@ function DB.EraseRecords()
   AHLEDGER_DB.candlesBW = old.candlesBW or AHLEDGER_DB.candlesBW
   AHLEDGER_DB.weeks = old.weeks or AHLEDGER_DB.weeks
   AHLEDGER_DB.weeksBW = old.weeksBW or AHLEDGER_DB.weeksBW
+  AHLEDGER_DB.scanDiff = old.scanDiff or AHLEDGER_DB.scanDiff
+  AHLEDGER_DB.scanRows = old.scanRows or AHLEDGER_DB.scanRows
   AHLEDGER_DB.gold = old.gold or AHLEDGER_DB.gold
   AHLEDGER_DB.inv = old.inv or AHLEDGER_DB.inv
   AHLEDGER_DB.tags = old.tags or AHLEDGER_DB.tags
   AHLEDGER_DB.recipes = old.recipes or AHLEDGER_DB.recipes
   AHLEDGER_DB.profSkill = old.profSkill or AHLEDGER_DB.profSkill
+  AHLEDGER_DB.knownRecipes = old.knownRecipes or AHLEDGER_DB.knownRecipes
+  AHLEDGER_DB.recipeSeen = old.recipeSeen or AHLEDGER_DB.recipeSeen
   AHLEDGER_DB.worth = old.worth or AHLEDGER_DB.worth
   AHLEDGER_DB.sniper = old.sniper or AHLEDGER_DB.sniper
   AHLEDGER_DB.canDE = old.canDE or AHLEDGER_DB.canDE
   AHLEDGER_DB.mailExpiry = old.mailExpiry or AHLEDGER_DB.mailExpiry
-  AHLEDGER_DB.craftStock = old.craftStock or AHLEDGER_DB.craftStock
+  AHLEDGER_DB.away = old.away or AHLEDGER_DB.away
+  AHLEDGER_DB.targets = old.targets or AHLEDGER_DB.targets
+  AHLEDGER_DB.kept = old.kept or AHLEDGER_DB.kept
+  AHLEDGER_DB.bagSlots = old.bagSlots or AHLEDGER_DB.bagSlots
+  AHLEDGER_DB.trade = old.trade or AHLEDGER_DB.trade
   AHLEDGER_DB.sessionStart = old.sessionStart
-  AHLEDGER_DB.lastSessionStart = old.lastSessionStart
+  AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles
   DB.ready = true
   DB.blank = nil
   writeMeta(AHLEDGER_DB)
   if A.Data then A.Data.Changed() end
 end
 
-function DB.Reset()
-  DB.Safety("before reset")
+function DB.Reset() -- true when a safety copy was made (a save without records gets none)
+  local copied = DB.Safety("before reset")
   AHLEDGER_DB = defaults()
   DB.ready = true
   DB.blank = nil
@@ -727,4 +975,5 @@ function DB.Reset()
   if A.Mode then A.Mode.Notify() end
   if A.Modules then A.Modules.Notify() end
   if A.Data then A.Data.Changed() end
+  return copied
 end

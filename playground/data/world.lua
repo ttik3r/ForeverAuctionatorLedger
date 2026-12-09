@@ -430,6 +430,8 @@ function D.extend(db, c)
     end
   end
   table.sort(db.crafts, function(a, b) return a.t < b.t end)
+  -- the save is v1: craftStock and settings.raidTargets below go through DB.MigrateTargets like an old save (the set
+  -- dated five days out is made after the move: D.afterLogin)
   db.craftStock = {
     [13452] = { keep = 10, recipe = 3000 }, [13446] = { keep = 20, recipe = 3001, extra = 12, extraT = NOW - 2 * HOUR },
     [12359] = { keep = 30, recipe = 3020 }, [14048] = { keep = 40, recipe = 3030 }, [3928] = { keep = 15, recipe = 3004 },
@@ -586,7 +588,12 @@ function D.extend(db, c)
   local s = db.settings
   s.goldGoal = 2500 * 10000
   s.phaseMarkers = { { id = "u1", t = utcMidnight(2026, 11, 10), label = "Phase 2: Dire Maul and Zul'Gurub patch" },
-    { id = "u2", t = utcMidnight(2027, 1, 2), label = "Server restart week, flask prices spiked" } }
+    { id = "u2", t = utcMidnight(2027, 1, 2), label = "Server restart week, flask prices spiked" },
+    -- enough markers that the Phases list has to move down under them (the layout sweep, AHL-169)
+    { id = "u3", t = utcMidnight(2026, 11, 24), label = "Holiday event start" },
+    { id = "u4", t = utcMidnight(2026, 12, 8), label = "Guild started farming Blackrock" },
+    { id = "u5", t = utcMidnight(2026, 12, 15), label = "New raid tier gear prices" },
+    { id = "u6", t = utcMidnight(2026, 12, 22), label = "Arcanite transmute cooldown change" } }
   s.raidTargets = { [13446] = 40, [13452] = 20, [13444] = 30, [9206] = 20 }
   s.watchGroups = {
     { id = "ungrouped", name = "Ungrouped", items = { "2589", "14047", "13446", "12359" } },
@@ -614,6 +621,16 @@ end
 
 -- After the login events the session started "now"; the fake player has actually been on for 3.5 hours,
 -- so Session, Today and "since last login" have records to show.
+-- The set "Raid night", five days out, is one made after the v5 move (a save that already has targets skips the
+-- migration's raid prep), so it is added once the migration has run.
 function D.afterLogin()
-  if AHLEDGER_DB then AHLEDGER_DB.sessionStart = PG.BASE - 3.5 * HOUR end
+  local db = AHLEDGER_DB
+  if not db then return end
+  db.sessionStart = PG.BASE - 3.5 * HOUR
+  local tg, t = db.targets, PG.BASE - DAY
+  tg.sets.s1 = { name = "Raid night", day = date("%Y-%m-%d", PG.BASE + 5 * DAY) }
+  for id, keep in pairs({ [13510] = 4, [13511] = 2, [13454] = 10, [13457] = 20, [13463] = 30 }) do
+    tg.items[id] = { keep = keep, set = "s1", t = t }
+  end
+  AHLedger.Data.Changed()
 end

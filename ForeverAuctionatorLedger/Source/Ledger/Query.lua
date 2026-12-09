@@ -47,9 +47,7 @@ end
 
 -- Start timestamp (inclusive) for a range key, or nil for no lower bound.
 function Q.RangeStart(range, now)
-  if range == "today" then
-    local d = date("*t", now)
-    return now - (d.hour * 3600 + d.min * 60 + d.sec)
+  if range == "today" then return U.DayStart(now)
   elseif range == "1d" then return now - 86400
   elseif range == "7d" then return now - 7 * 86400
   elseif range == "30d" then return now - 30 * 86400
@@ -185,15 +183,16 @@ end
 
 -- Like Filter, but only the newest records: at least the n newest by time (more when the nth
 -- shares its time), oldest first. Falls back to the full Filter when the list is not time-sorted.
+-- Second result: true when every record that passes was returned.
 function Q.FilterNewest(list, range, char, now, extra, n)
   list = list or {}
-  if not n or #list <= 32 or not isTimeSorted(list) then return Q.Filter(list, range, char, now, extra) end
+  if not n or #list <= 32 or not isTimeSorted(list) then return Q.Filter(list, range, char, now, extra), true end
   local start, stop
   if type(range) == "table" then start, stop = range.start, range.stop else start = Q.RangeStart(range, now) end
   local ig = (not char) and ignoredSet() or nil
   if ig and next(ig) == nil then ig = nil end
   local i0, i1 = bounds(list, start, stop)
-  local rev, nth = {}, nil
+  local rev, nth, all = {}, nil, true
   for i = i1, i0, -1 do
     local r = list[i]
     local t = r.t or 0
@@ -201,14 +200,31 @@ function Q.FilterNewest(list, range, char, now, extra, n)
       and (not start or t >= start) and (not stop or t < stop) then
       if #rev >= n then
         if not nth then nth = (rev[#rev].t or 0) end
-        if t < nth then break end
+        if t < nth then all = false; break end
       end
       rev[#rev + 1] = r
     end
   end
   local out = {}
   for i = #rev, 1, -1 do out[#out + 1] = rev[i] end
-  return out
+  return out, all
+end
+
+-- True when extra narrows the records (realm, AH, faction, tag or a search), so totals cover only some of them.
+function Q.Filtered(extra)
+  return extra ~= nil and (extra.realm and true or Q.Narrowed(extra))
+end
+
+-- True when extra narrows the records within the realm (AH, faction, tag or a search). The realm is the scope every
+-- page has (UI.Extra), not a filter the player set.
+function Q.Narrowed(extra)
+  return extra ~= nil and (extra.ah or extra.faction or extra.tagMatch
+    or (extra.search and extra.search ~= "")) and true or false
+end
+
+-- The part of extra that applies to records without an item or an AH (the other gold): the realm only.
+function Q.RealmScope(extra)
+  return extra and extra.realm and { realm = extra.realm } or nil
 end
 
 -- A copy of db holding only the records that pass char / extra (all time), for code that reads
@@ -217,8 +233,7 @@ function Q.Scoped(db, char, now, extra)
   db = A.Archive.View(db, nil)
   -- No character, filter or ignored character: nothing to drop, so share the lists (read-only).
   local ig = ignoredSet()
-  if not char and not (ig and next(ig)) and (not extra or not (extra.realm or extra.ah or extra.faction or extra.tagMatch
-    or (extra.search and extra.search ~= ""))) then
+  if not char and not (ig and next(ig)) and not Q.Filtered(extra) then
     return { sales = db.sales or {}, purchases = db.purchases or {}, failures = db.failures or {},
       postings = Q.PostingList(db), candles = db.candles }
   end
@@ -304,12 +319,13 @@ function Q.AuctionHouses(db, realm, char)
   end)
 end
 
--- Sorted list of characters seen in any record (on that realm when realm is given: a record on another realm
--- does not list its character).
+-- Sorted list of characters seen in any record, AH or other gold (on that realm when realm is given: a record on
+-- another realm does not list its character).
 function Q.Chars(db, realm)
+  local other = A.Archive.OtherList(db)
   db = A.Archive.View(db, nil)
   local seen, out = {}, {}
-  for _, list in ipairs({ db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db) }) do
+  for _, list in ipairs({ db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db), other }) do
     for _, r in ipairs(list) do
       if r.char and not seen[r.char] and not (realm and r.house and Q.RealmOf(r.house) ~= realm) then
         seen[r.char] = true; out[#out + 1] = r.char
@@ -320,18 +336,35 @@ function Q.Chars(db, realm)
   return out
 end
 
+-- The realm (Util.Ruleset) of each character, told by the house of its first record that has one (AH or other gold,
+-- archived too). Characters without such a record are missing. Cached for the data version: read-only.
+function Q.CharRealms(db)
+  return A.Data.Memo(db, "charRealms", function()
+    local other = A.Archive.OtherList(db)
+    local v = A.Archive.View(db, nil)
+    local out = {}
+    for _, list in ipairs({ v.sales or {}, v.purchases or {}, v.failures or {}, Q.PostingList(v), other }) do
+      for _, r in ipairs(list) do
+        if r.char and out[r.char] == nil then out[r.char] = Q.RealmOf(r.house) end
+      end
+    end
+    return out
+  end)
+end
+
 -- Cash flow definitions (net = real AH cash flow):
 --   In  = gross sales + deposits refunded
---   Out = AH cut + deposits paid when posting + purchases
+--   Out = AH cut + deposits paid when posting + purchases + cancel fees
 -- Deposits lost on expiry/cancel are NOT a separate outflow: they are part of
 -- the deposits paid (the refund never came back). They are reported as
 -- informational numbers only (depositLostExpired / depositLostCancelled) and
--- must never be added to Out.
+-- must never be added to Out. A cancel fee (failure field fee: money the game took
+-- for cancelling, on top of the lost deposit) is real money out: cancelFees.
 function Q.Totals(db, range, char, now, extra)
   local start = Q.StartOf(range, now)
   db = A.Archive.View(db, start)
   local T = { gross = 0, cut = 0, depositBack = 0, depositLost = 0, depositPaid = 0, spent = 0,
-    depositLostExpired = 0, depositLostCancelled = 0,
+    depositLostExpired = 0, depositLostCancelled = 0, cancelFees = 0, cancelFeeCount = 0,
     soldQty = 0, expiredQty = 0, cancelledQty = 0, soldCount = 0, expiredCount = 0,
     cancelledCount = 0, purchaseCount = 0, postCount = 0 }
   for _, r in ipairs(Q.Filter(db.sales, range, char, now, extra)) do
@@ -354,6 +387,8 @@ function Q.Totals(db, range, char, now, extra)
     elseif r.kind == "cancelled" then
       T.cancelledQty = T.cancelledQty + (r.qty or 0); T.cancelledCount = T.cancelledCount + 1
       T.depositLostCancelled = T.depositLostCancelled + lost
+      T.cancelFees = T.cancelFees + (r.fee or 0)
+      if (r.fee or 0) > 0 then T.cancelFeeCount = T.cancelFeeCount + 1 end
     end
   end
   for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do
@@ -361,12 +396,11 @@ function Q.Totals(db, range, char, now, extra)
     T.purchaseCount = T.purchaseCount + 1
   end
   T.netSales = T.gross - T.cut
-  T.netCash = T.netSales - T.depositLost - T.spent
+  T.netCash = T.netSales - T.depositLost - T.spent - T.cancelFees
   T.inflow = T.gross + T.depositBack
-  T.outflow = T.cut + T.depositPaid + T.spent
+  T.outflow = T.cut + T.depositPaid + T.spent + T.cancelFees
   T.net = T.inflow - T.outflow
-  local total = T.soldQty + T.expiredQty + T.cancelledQty
-  T.saleRate = total > 0 and T.soldQty / total or nil
+  T.saleRate = A.Rate.SaleRate(T.soldQty, T.expiredQty)
   return T
 end
 
@@ -375,19 +409,6 @@ function Q.PrevRange(range, now)
   local start = Q.RangeStart(range, now)
   if not start then return nil end
   return { start = start - (now - start), stop = start }
-end
-
--- Net for the range and for the previous period of equal length:
--- { net, prev (nil for "all"), diff, pct (nil when prev is 0) }.
-function Q.NetChange(db, range, char, now, extra)
-  local R = { net = Q.Totals(db, range, char, now, extra).net }
-  local prevRange = Q.PrevRange(range, now)
-  if prevRange then
-    R.prev = Q.Totals(db, prevRange, char, now, extra).net
-    R.diff = R.net - R.prev
-    if R.prev ~= 0 then R.pct = R.diff / math.abs(R.prev) * 100 end
-  end
-  return R
 end
 
 -- Auction durations on Forever: duration code 1 / 2 / 3 = 2 / 8 / 24 hours (Auctionator Constants.Durations).
@@ -439,8 +460,10 @@ function Q.ListedQty(db, now, char, extra)
   return L
 end
 
--- Per-item aggregate rows (one per item name).
+-- Per-item aggregate rows (one per item name). saleRate and sellThrough: Rate.SaleRate of the range; sellChance,
+-- exposure (SellChance.Chance: its own window and horizon, the range's AH filter), confidence (SellChance.Badge).
 function Q.Items(db, range, char, now, extra, sortKey, asc)
+  local raw = db
   db = A.Archive.View(db, Q.StartOf(range, now))
   local by, rows = {}, {}
   -- Group by item id when a record has one. A record with only a name joins the id group when that
@@ -473,7 +496,7 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     local it = by[gk]
     if not it then
       it = { itemName = name, link = r.link, itemID = r.itemID, soldQty = 0, gross = 0, cut = 0, depositLost = 0,
-        expiredQty = 0, cancelledQty = 0, boughtQty = 0, spent = 0 }
+        expiredQty = 0, cancelledQty = 0, boughtQty = 0, spent = 0, cancelFees = 0 }
       by[gk] = it; rows[#rows + 1] = it
     end
     it.link = it.link or r.link
@@ -493,18 +516,16 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     local it = get(r)
     it.depositLost = it.depositLost + (r.depositLost or 0)
     if r.kind == "expired" then it.expiredQty = it.expiredQty + (r.qty or 0)
-    elseif r.kind == "cancelled" then it.cancelledQty = it.cancelledQty + (r.qty or 0) end
+    elseif r.kind == "cancelled" then
+      it.cancelledQty = it.cancelledQty + (r.qty or 0); it.cancelFees = it.cancelFees + (r.fee or 0)
+    end
   end
   for _, r in ipairs(Q.Filter(db.purchases, range, char, now, extra)) do
     local it = get(r)
     it.boughtQty = it.boughtQty + (r.qty or 0); it.spent = it.spent + (r.price or 0)
   end
-  -- Exposure model (Ledger/Rate.lua): one pass over the postings and sales of the range.
-  local rix
-  if A.Rate then
-    local startT = Q.StartOf(range, now)
-    rix = A.Rate.Build(Q.Filter(Q.PostingList(db, startT, false), range, char, now, extra), salesF, now)
-  end
+  local SC = A.SellChance
+  local build = SC.Build(raw, now, extra and extra.ah)
   for _, it in ipairs(rows) do
     -- The AH most of the item's units sold through (nil when no sale says), for the per-AH cut.
     if it.ahQty then
@@ -514,24 +535,20 @@ function Q.Items(db, range, char, now, extra, sortKey, asc)
     end
     it.avgPrice = it.soldQty > 0 and math.floor(it.gross / it.soldQty) or nil
     it.perDay = Q.PerDay(it.soldQty, Q.StartOf(range, now), it.firstSoldT, now)
-    it.net = it.gross - it.cut - it.depositLost
-    local total = it.soldQty + it.expiredQty + it.cancelledQty
-    it.saleRate = total > 0 and it.soldQty / total or nil
+    it.net = it.gross - it.cut - it.depositLost - it.cancelFees
+    it.saleRate = A.Rate.SaleRate(it.soldQty, it.expiredQty)
     it.avgBuy = it.boughtQty > 0 and math.floor(it.spent / it.boughtQty) or nil
     -- Cost basis (all time, see Ledger/Cost.lua) and the profit of the units sold in the range.
     if A.Cost then
       it.avgCost, it.costSource = A.Cost.Basis(db, { itemID = it.itemID, name = it.itemName })
       it.profit, it.profitPct = A.Cost.Profit(it.soldQty, it.gross, it.cut, it.depositLost, it.avgCost)
     end
-    if rix then
-      local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
-        depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
-      it.sellThrough, it.lostDepositRate, it.stop = fl.sellThrough, fl.lostDepositRate, fl.stop
-      -- Exposure-based sell chance; saleRate (sold / posted) stays for old readers.
-      it.exposure = A.Rate.Item(rix, it.itemID, it.itemName, now)
-      it.sellChance = it.exposure and it.exposure.chance
-      it.confidence = A.Rate.Badge(it.exposure)
-    end
+    local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
+      depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
+    it.sellThrough, it.lostDepositRate, it.stop = fl.sellThrough, fl.lostDepositRate, fl.stop
+    it.exposure = SC.Chance(it.itemID, { build = build, now = now, name = it.itemName })
+    it.sellChance = it.exposure.chance
+    it.confidence = SC.Badge(it.exposure.confidence, it.exposure.scanOnly)
   end
   return Q.Sort(rows, sortKey or "net", asc)
 end
@@ -553,15 +570,17 @@ function Q.CSV(headers, lines)
 end
 
 
-local function sortValue(v)
-  if type(v) == "string" then return v:lower() end
-  return v
-end
-
--- Sort rows in place by key. Missing values go last; ties break newest first.
+-- Sort rows in place by key. Missing values go last; ties break newest first. Each row's value (strings lowered)
+-- is read once per sort, not once per comparison.
 function Q.Sort(rows, key, asc)
+  local val = {}
+  for _, r in ipairs(rows) do
+    local v = r[key]
+    if type(v) == "string" then v = v:lower() end
+    val[r] = v
+  end
   table.sort(rows, function(a, b)
-    local x, y = sortValue(a[key]), sortValue(b[key])
+    local x, y = val[a], val[b]
     if x == nil or y == nil then
       if x ~= y then return x ~= nil end
     elseif x ~= y then
@@ -579,8 +598,9 @@ Q.KINDS = { "sold", "bought", "posted", "expired", "cancelled" }
 -- One feed of every event in the range, newest first. inn/out follow the cash flow
 -- definitions of Totals, so the amounts of all events add up to Totals.net:
 --   sold   inn = gross + deposit refunded, out = AH cut
---   bought out = price;  posted out = deposit;  expired / cancelled 0 (the deposit is in "posted")
--- amount = inn - out (nil for expired / cancelled). Row fields: id, kind, t, itemName, link,
+--   bought out = price;  posted out = deposit;  expired 0 (the deposit is in "posted");  cancelled out = the
+--   cancel fee (0 without one)
+-- amount = inn - out (nil for expired and for cancelled without a fee). Row fields: id, kind, t, itemName, link,
 -- itemID, qty, unit, inn, out, amount, char, depositLost (failures).
 -- limit (optional): only the newest `limit` events; older records are not turned into rows.
 function Q.Activity(db, range, char, now, extra, limit)
@@ -591,9 +611,9 @@ function Q.Activity(db, range, char, now, extra, limit)
     e.kind, e.id, e.t, e.itemName, e.link = kind, r.id, r.t, r.itemName or "?", r.link
     e.itemID = r.itemID or U.ItemIDFromLink(r.link)
     e.qty, e.char, e.house = r.qty or 0, r.char or "", r.house
-    e.manual, e.edited, e.orig, e.provisional = r.manual, r.edited, r.orig, r.provisional
+    e.manual, e.edited, e.orig, e.provisional, e.estimated = r.manual, r.edited, r.orig, r.provisional, r.estimated
     e.inn, e.out = e.inn or 0, e.out or 0
-    if kind ~= "expired" and kind ~= "cancelled" then e.amount = e.inn - e.out end
+    if (kind ~= "expired" and kind ~= "cancelled") or e.out > 0 then e.amount = e.inn - e.out end
     out[#out + 1] = e
   end
   for _, r in ipairs(Q.FilterNewest(db.sales, range, char, now, extra, limit)) do
@@ -608,7 +628,8 @@ function Q.Activity(db, range, char, now, extra, limit)
     add("posted", r, { unit = r.unit or 0, out = r.deposit or 0 })
   end
   for _, r in ipairs(Q.FilterNewest(db.failures, range, char, now, extra, limit)) do
-    add(r.kind == "cancelled" and "cancelled" or "expired", r, { depositLost = r.depositLost })
+    local cancelled = r.kind == "cancelled"
+    add(cancelled and "cancelled" or "expired", r, { depositLost = r.depositLost, out = cancelled and r.fee or nil })
   end
   Q.Sort(out, "t", false)
   if limit then for i = #out, limit + 1, -1 do out[i] = nil end end

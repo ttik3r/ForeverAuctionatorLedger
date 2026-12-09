@@ -61,6 +61,18 @@ return function(A, eq, fresh, NOW)
     eq(ok, true, "cost basis equals the brute-force purchase average"); eq(checked, 120, "one row per item")
   end
 
+  -- ## Tooltip: an item's last trades read its own records (the item index), not the whole history
+  do
+    local function one(n)
+      local db = build(n, 30)
+      IS.LastTrades(db, { itemID = 1001 }, NOW) -- builds the index
+      IS.Invalidate()
+      return measure(function() IS.LastTrades(db, { itemID = 1002 }, NOW) end)
+    end
+    local a, b = one(60), one(120)
+    eq(a > 0 and b <= a * 1.3, true, "LastTrades reads follow the item's records, not the history (" .. a .. " vs " .. b .. ")")
+  end
+
   -- ## Activity with a limit: the newest rows, without turning old records into events
   local db = build(60, 30)
   local full = Q.Activity(db, "all", nil, NOW)
@@ -171,31 +183,6 @@ return function(A, eq, fresh, NOW)
   for i = 2, #db.sales do if db.sales[i].t < db.sales[i - 1].t then ok = false end end
   eq(ok, true, "restored live list is back in time order")
 
-  -- ## Restock: one aggregate pass picks the same items as per-item ItemStats.Compute
-  db = build(40, 30)
-  for i = 1, 40 do db.inv = db.inv or {} end
-  local cands = A.Sniper.RestockCandidates({ limit = 1000 })
-  local want, startT = {}, IS.StartT("30d", NOW)
-  local _, order = M.OurItems(db, NOW)
-  for _, it in ipairs(order) do
-    local st = IS.Compute(db, { itemID = it.itemID, name = it.name }, startT)
-    if st.rate and st.rate >= A.Sniper.RESTOCK_MIN_RATE and st.soldQty >= A.Sniper.RESTOCK_MIN_SOLD
-      and not A.Inventory.Owned(db, it.itemID, NOW, A.Util.Char()) then want[#want + 1] = { it.itemID, st.soldQty } end
-  end
-  table.sort(want, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
-  eq(#want > 0, true, "restock fixture yields candidates"); eq(#cands, #want, "restock candidate count equals per-item compute")
-  local same2 = true
-  for i = 1, #want do
-    if not cands[i] or cands[i].itemID ~= want[i][1] or cands[i].soldQty ~= want[i][2] then same2 = false end
-  end
-  eq(same2, true, "restock candidates and units equal per-item compute")
-  A.Data.Changed() -- cold caches on both sides
-  local c1 = measure(function() A.Sniper.RestockCandidates({ limit = 1000 }) end)
-  local big2 = build(80, 30)
-  local c2 = measure(function() A.Sniper.RestockCandidates({ limit = 1000 }) end)
-  eq(c2 / c1 < 2.6, true, "restock reads scale linearly (ratio " .. string.format("%.2f", c2 / c1) .. ")")
-  eq(big2 ~= nil, true, "restock big fixture")
-
   -- ## Candle compaction: one-sample candles keep only c, n, a
   local P = A.Prices
   local c = {}
@@ -300,7 +287,7 @@ return function(A, eq, fresh, NOW)
     local db = build(60, 30)
     local P, builds = A.Plan, 0
     local opts = { char = "Hero-Realm", range = "30d", settings = db.settings, gold = 1e6, bagsT = 1,
-      restock = function() builds = builds + 1; return {} end, crafts = function() return {} end }
+      crafts = function() builds = builds + 1; return {} end }
     local first
     local cold = measure(function() first = P.Refresh(db, NOW, opts) end)
     eq(cold > 0 and builds == 1, true, "first plan refresh reads the records (" .. cold .. ")")
@@ -308,7 +295,7 @@ return function(A, eq, fresh, NOW)
     opts.gold = 2e6
     local again
     eq(measure(function() again = P.Refresh(db, NOW, opts) end), 0, "new amount and gold: no record read")
-    eq(builds, 1, "new caps: the restock rows are not rebuilt")
+    eq(builds, 1, "new caps: the craft rows are not rebuilt")
     eq(again.caps.gold, 5000, "the typed amount reaches the caps")
     db.settings.planInvest = nil
     again = P.Refresh(db, NOW, opts)
@@ -320,6 +307,129 @@ return function(A, eq, fresh, NOW)
     P.Refresh(db, NOW, opts)
     eq(builds, 3, "a new horizon rebuilds the chances")
     db.settings.planHorizon = nil
+  end
+
+  -- ## Data.Changed: caches see a change at once, the listeners run once per frame
+  do
+    local savedTimer, queue = C_Timer, {}
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    local calls, v0 = 0, A.Data.version
+    A.Data.Subscribe(function() calls = calls + 1 end)
+    for _ = 1, 10 do A.Data.Changed() end
+    eq(A.Data.version, v0 + 10, "every change moves the data version at once")
+    eq(calls, 0, "no listener runs before the frame ends"); eq(#queue, 1, "ten changes in a frame queue one call")
+    for _, fn in ipairs(queue) do fn() end
+    eq(calls, 1, "the listeners run once for the frame's ten changes")
+    C_Timer = savedTimer
+  end
+
+  -- ## Market.OurItems: one build per hour, only the latest hour kept
+  do
+    local db = build(10, 3)
+    local hour = NOW - NOW % 3600
+    local m1 = M.OurItems(db, hour + 5)
+    eq(M.OurItems(db, hour + 1800), m1, "OurItems: one build serves the whole hour")
+    local m2 = M.OurItems(db, hour + 3600)
+    eq(m2 ~= m1 and M.OurItems(db, hour + 3601) == m2, true, "OurItems: the next hour builds once")
+    eq(M.OurItems(db, hour + 10) ~= m1, true, "OurItems: only the latest hour is kept")
+  end
+
+  -- ## Q.Sort: each row's sort value is read once per sort, not once per comparison
+  do
+    local keyReads = 0
+    local function row(id, key, v)
+      return setmetatable({ id = id }, { __index = function(_, k) if k == key then keyReads = keyReads + 1; return v end end })
+    end
+    local rows, names = {}, { "b", "A", "c", false, "D" }
+    for i = 1, 5 do rows[i] = row(i, "name", names[i] or nil) end
+    Q.Sort(rows, "name", true)
+    local ids = {}
+    for i, r in ipairs(rows) do ids[i] = r.id end
+    eq(table.concat(ids, ","), "2,1,3,5,4", "Q.Sort: case-insensitive, missing values last")
+    eq(keyReads, 5, "Q.Sort: one read per row")
+    local big = {}
+    for i = 1, 300 do big[i] = row(i, "v", (i * 7919) % 1000) end
+    keyReads = 0
+    Q.Sort(big, "v", false)
+    eq(keyReads, 300, "Q.Sort: 300 rows, 300 reads of the sort value")
+  end
+
+  -- ## Sniper picks: the walk over Auctionator's keys follows prices and settings, never a record
+  do
+    fresh()
+    local P, H = A.SniperPicks, A.History
+    local savedKeys, savedTime, savedAuc = H.Keys, time, Auctionator
+    local walks, hooks = 0, {}
+    Auctionator = { API = { v1 = { RegisterForDBUpdate = function(_, fn) hooks[#hooks + 1] = fn end } } }
+    H.Keys = function() walks = walks + 1; return function() return nil end end
+    local t0 = NOW - NOW % 3600 + 100
+    time = function() return t0 end
+    P.ResetCache(); P.Compute()
+    eq(walks == 1 and #hooks >= 1, true, "picks: one walk; the price stamp follows Auctionator's updates")
+    time = function() return t0 + 2 * P.TTL end
+    A.Data.Changed(); P.Compute()
+    eq(walks, 1, "picks: a record does not walk Auctionator's keys again, even after P.TTL")
+    for _, fn in ipairs(hooks) do fn() end
+    P.Compute()
+    eq(walks, 2, "picks: an Auctionator update walks them again")
+    for _, fn in ipairs(hooks) do fn() end
+    P.Compute()
+    eq(walks, 2, "picks: a second update inside P.TTL waits")
+    A.DB.Get().settings.sniperMinVolume = 3
+    P.Compute()
+    eq(walks, 3, "picks: a settings change walks them at once")
+    H.Keys, time, Auctionator = savedKeys, savedTime, savedAuc
+    P.ResetCache()
+  end
+
+  -- ## Sniper picks: the walk takes P.FRAME_MS of profiler time per frame; pages show the last result meanwhile
+  do
+    fresh()
+    local P, H, Mk = A.SniperPicks, A.History, A.Market
+    local saved = { H.Keys, H.AuctionAge, Mk.ValueOf, Mk.CurrentPrice, Auctionator, C_Timer, debugprofilestop }
+    local ms, queue, perFrame = 0, {}, 0
+    Auctionator = nil
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    debugprofilestop = function() return ms end
+    local keys = {}
+    for i = 1, 100 do keys[i] = tostring(1000 + i) end
+    H.Keys = function() local i = 0; return function() i = i + 1; return keys[i] end end
+    H.AuctionAge = function() return 0 end
+    Mk.CurrentPrice = function() return 100 end
+    -- every key is a deal and costs 1 ms of profiler time
+    Mk.ValueOf = function() ms = ms + 1; perFrame = perFrame + 1; return { source = "median", value = 100000, days = 14, volume = 50 } end
+    local function frame() local q = queue; queue, perFrame = {}, 0; for _, fn in ipairs(q) do fn() end; return #q > 0 end
+    local function drain()
+      local frames, most = 0, 0
+      while frame() do frames = frames + 1; most = math.max(most, perFrame) end
+      return frames, most
+    end
+    local told = 0
+    P.Subscribe(function() told = told + 1 end)
+    P.ResetCache()
+    local rows, st = P.Compute()
+    eq(#rows == 0 and st.pending == true, true, "picks walk: the first one shows nothing yet, pending")
+    eq(perFrame, P.FRAME_MS, "picks walk: the starting frame stops at P.FRAME_MS")
+    local frames, most = drain()
+    eq(frames > 10 and most <= P.FRAME_MS, true, "picks walk: spread over frames, P.FRAME_MS each (" .. frames .. " frames, " .. most .. " keys)")
+    eq(told, 1, "picks walk: subscribers hear of the finished walk")
+    rows, st = P.Compute()
+    eq(#rows == 100 and not st.pending, true, "picks walk: the finished walk's rows")
+    A.DB.Get().settings.sniperMinVolume = 60 -- drops every key, once a walk has run with it
+    rows = P.Compute()
+    eq(#rows, 100, "picks walk: a settings change shows the last result while the new walk runs")
+    frame()
+    A.DB.Get().settings.sniperMinVolume = 70
+    P.Compute()
+    frames, most = drain()
+    eq(most <= P.FRAME_MS, true, "picks walk: a replaced walk stops; one walk per frame (" .. most .. " keys)")
+    rows, st = P.Compute()
+    eq(#rows == 0 and st.lowVolume == 100 and told == 2, true, "picks walk: the replacing walk's result, told once")
+    A.DB.Get().settings.sniperMinVolume = nil
+    P.ResetCache(); queue = {}
+    eq(#P.ScanIDs({}), P.ScanTop({}), "picks walk: ScanIDs finishes the first walk at once")
+    H.Keys, H.AuctionAge, Mk.ValueOf, Mk.CurrentPrice, Auctionator, C_Timer, debugprofilestop = (table.unpack or unpack)(saved, 1, 7)
+    P.ResetCache()
   end
   fresh()
 end

@@ -32,7 +32,7 @@ function C.Batch(settings)
   return C.DEFAULT_BATCH
 end
 
--- Minimum profit per craft (copper) a recipe needs for the Crafts list, its shopping list, the Plan and Home.
+-- Minimum profit per craft (copper) a recipe needs for the Crafts list, its shopping list, the Plan page.
 -- 0 keeps every priced recipe, losses included.
 C.MIN_PROFITS = { 0, 100, 500, 1000, 5000, 10000 }
 
@@ -40,6 +40,14 @@ function C.MinProfit(settings)
   local v = settings and settings.craftMinProfit
   for _, m in ipairs(C.MIN_PROFITS) do if m == v then return v end end
   return 0
+end
+
+-- The profit per craft the lists use: the higher of C.MinProfit and the minimum deal profit (Market.MinDealProfit).
+-- Second value: true when the minimum deal profit is the higher one.
+function C.Floor(settings)
+  local own, deal = C.MinProfit(settings), A.Market.MinDealProfit(settings)
+  if deal > own then return deal, true end
+  return own, false
 end
 
 -- Rows whose profit per craft is at least min (C.Rows rows); min 0 returns rows itself.
@@ -201,7 +209,7 @@ end
 --   missing  = { itemID, ... }                                 reagents with no price
 --   cost     = total material cost of one craft, nil when any reagent has no price
 --   outQty, unitSell, sellSource                               product units per craft, price per unit (nil = none)
---   gross = unitSell x outQty, cutRatio, cutAmt = gross - net, net = floor(gross x (1 - cutRatio))
+--   gross = unitSell x outQty, cutRatio, cutAmt = gross - net, net = gross - floor(gross x cutRatio) (Market.AfterCut)
 --   deposit = deposit per unit x outQty (nil when unknown)
 --   profit = net - cost, margin = profit / cost            nil with the reason in `reason` ("no price for 2
 --                                                          materials", "no sale price") when a price is missing
@@ -230,7 +238,7 @@ function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
   if out then
     R.unitSell, R.sellSource = out, src
     R.gross = out * recipe.q
-    R.net = math.floor(R.gross * (1 - cutRatio))
+    R.net = A.Market.AfterCut(R.gross, nil, cutRatio)
     R.cutAmt = R.gross - R.net
     R.sources[src] = true
     local dep = opts.depositOf and opts.depositOf(recipe.o)

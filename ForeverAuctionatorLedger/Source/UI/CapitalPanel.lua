@@ -1,7 +1,9 @@
--- Stats > Capital (AHL-80): the stock you hold on every character (bags, bank, mail, open auctions) at cost and
--- at market after the cut, the unrealised P/L, the days your own sale rate needs to turn it, a split per
--- character and an item list sortable by value, days to sell and gold at risk under break-even. Numbers come
--- from Ledger/Capital.lua for the page's character and filters (held stock, not the range).
+-- Stats > Capital (AHL-80): the stock you hold on every character (bags, bank, mail, open auctions) at cost, at
+-- market value (the latest price, before the cut) and after the AH cut (the 14-day median less the cut: what
+-- the Ledger's net worth and stock line use), the unrealised P/L, the days your own sale rate needs to turn it,
+-- a split per character and an item list sortable by value, days to sell and gold at risk under break-even.
+-- Totals count items with both a value and a cost only (Ledger/Capital.lua, for the page's character and
+-- filters: held stock, not the range).
 -- UI.BuildCapital(page, ctx, section, H) is called by StatsPage (H = its small helpers).
 local A = AHLedger
 local UI = A.UI
@@ -32,34 +34,31 @@ function UI.BuildCapital(page, ctx, section, H)
   tot:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, 0)
   tot:SetPoint("TOPRIGHT", cs, "TOP", -8, 0)
   H.subheading(tot, "Stock held", 0, 0)
-  local kv, kvEnd = H.kvRows(tot, {
+  local kv, _, kvFit = H.kvRows(tot, {
     { key = "held", label = "Held (bags, bank, mail, auctions)" },
+    { key = "counted", label = "Counted (price and cost known)" },
     { key = "cost", label = "At cost" },
-    { key = "value", label = "At market, after the cut" },
+    { key = "market", label = "Market value (latest price)" },
+    { key = "value", label = "After AH cut (14-day median)" },
     { key = "pl", label = "Unrealised P/L" },
     { key = "turn", label = "Days to turn (gold-weighted)" },
     { key = "under", label = "Underwater (market under break-even)" },
   }, 22)
   local buckets = S.Text(tot, S.FONT_SMALL, "LEFT", C.muted)
-  buckets:SetPoint("TOPLEFT", tot, "TOPLEFT", 2, -(kvEnd + 4))
-  buckets:SetPoint("RIGHT", tot, "RIGHT", -2, 0)
-  buckets:SetWordWrap(false)
-  local topH = kvEnd + 20
-  tot:SetHeight(topH)
+  buckets:SetWordWrap(true)
 
   local byChar = CreateFrame("Frame", nil, cs)
   byChar:SetPoint("TOPLEFT", cs, "TOP", 8, 0)
   byChar:SetPoint("TOPRIGHT", cs, "TOPRIGHT", 0, 0)
-  byChar:SetHeight(topH)
   H.subheading(byChar, "By character", 0, 0)
   local charList = UI.CreateList(byChar, {
     { key = "char", title = "Character", weight = 1, nosort = true, text = function(r) return r.char:match("^[^%-]+") or r.char end },
-    { key = "value", title = "Market", width = 70, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.value) end },
-    { key = "cost", title = "Cost", width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsShort(r.cost) end },
-    { key = "unrealised", title = "P/L", width = 64, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.unrealised) end },
-    { key = "turnDays", title = "Turn", width = 52, align = "RIGHT", nosort = true,
+    { key = "value", title = "After cut", width = 70, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.value) end },
+    { key = "cost", drop = 2, title = "Cost", width = 64, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.cost) end },
+    { key = "unrealised", title = "P/L", width = 64, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.unrealised, U.CoinsUnit) end },
+    { key = "turnDays", drop = 1, title = "Turn", width = 52, align = "RIGHT", nosort = true,
       text = function(r) return r.turnDays and (A.Capital.DaysText(r.turnDays):gsub(" days?$", " d")) or dim("-") end },
-  }, { sortKey = "none", rowH = 20, emptyText = "No stock recorded",
+  }, { id = "capital.chars", minFlex = 70, sortKey = "none", rowH = 20, emptyText = "No stock recorded",
     onClick = function(d) UI.state.char = d.char; A.Data.Changed() end,
     onTooltip = function(r, t)
       t:AddLine(" ")
@@ -74,25 +73,27 @@ function UI.BuildCapital(page, ctx, section, H)
   cs.charList = charList
 
   -- ## Items, sortable by value, days to sell and gold at risk
-  local itemHead = H.subheading(cs, "Items", 0, topH + 8)
-  local itemSum = S.Text(cs, S.FONT_SMALL, "RIGHT", C.muted)
-  itemSum:SetPoint("TOPRIGHT", cs, "TOPRIGHT", -2, -(topH + 10))
-  itemSum:SetPoint("LEFT", itemHead, "RIGHT", 12, 0)
-  local function money(v) return v and U.CoinsShort(v) or dim("-") end
+  local itemHead = H.subheading(cs, "Items", 0, 0)
+  local itemSum = S.Text(cs, S.FONT_SMALL, "LEFT", C.muted)
+  itemSum:SetWordWrap(true)
+  local unit = U.CoinsUnit -- the narrow money cells; the tooltip has the exact amounts
+  local function money(v) return v and unit(v) or dim("-") end
   local itemList
   itemList = UI.CreateList(cs, {
     { key = "itemName", title = "Item", weight = 1, firstAsc = true, kind = "item" },
-    { key = "held", title = "Held", width = 44, align = "RIGHT", text = function(r) return tostring(r.held) end },
+    { key = "held", drop = 4, title = "Held", width = 44, align = "RIGHT", text = function(r) return tostring(r.held) end },
     { key = "unitCost", title = "Cost", width = 60, align = "RIGHT", text = function(r) return money(r.unitCost) end },
-    { key = "market", title = "Market", width = 60, align = "RIGHT", text = function(r) return money(r.market) end },
-    { key = "value", title = "Value", width = 66, align = "RIGHT", text = function(r) return money(r.value) end },
+    { key = "latest", drop = 3, title = "Market", width = 60, align = "RIGHT", text = function(r) return money(r.latest) end },
+    { key = "marketNet", drop = 2, title = "After cut", width = 60, align = "RIGHT", text = function(r) return money(r.marketNet) end },
+    { key = "value", title = "Value", width = 66, align = "RIGHT",
+      text = function(r) return r.value and (r.counted and unit(r.value) or dim(unit(r.value))) or dim("-") end },
     { key = "unrealised", title = "P/L", width = 62, align = "RIGHT",
-      text = function(r) return r.unrealised and S.Signed(r.unrealised) or dim("-") end },
+      text = function(r) return r.unrealised and S.Signed(r.unrealised, unit) or dim("-") end },
     { key = "days", title = "Days", width = 52, align = "RIGHT", firstAsc = true, text = daysText },
-    { key = "breakEven", title = "Break-even", width = 64, align = "RIGHT", text = function(r) return money(r.breakEven) end },
+    { key = "breakEven", drop = 1, title = "Break-even", width = 64, align = "RIGHT", text = function(r) return money(r.breakEven) end },
     { key = "atRisk", title = "At risk", width = 62, align = "RIGHT",
-      text = function(r) return r.atRisk and S.Color(U.CoinsShort(r.atRisk), "red") or dim("-") end },
-  }, { sortKey = "value", sortAsc = false, rowH = 24,
+      text = function(r) return r.atRisk and S.Color(unit(r.atRisk), "red") or dim("-") end },
+  }, { id = "capital.items", minFlex = 150, sortKey = "value", sortAsc = false, rowH = 24,
     onSort = function(k, asc) if cs.rows then A.Capital.Sort(cs.rows, k, asc); itemList:SetRows(cs.rows) end end,
     onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
     emptyText = "No stock recorded: open your bags, bank and mailbox",
@@ -106,6 +107,11 @@ function UI.BuildCapital(page, ctx, section, H)
       for i = 1, math.min(4, #r.chars) do t:AddDoubleLine("  " .. r.chars[i].char, tostring(r.chars[i].qty), rgb(C.muted)) end
       t:AddDoubleLine("Cost per unit", r.unitCost and (U.CoinsShort(r.unitCost) .. " (" .. (A.Cost.SOURCE_LABEL[r.costSource] or "?") .. ")")
         or "unknown", rgb(C.muted))
+      if r.market then
+        t:AddDoubleLine("Market value (latest)", U.CoinsShort(r.latest), rgb(C.muted))
+        t:AddDoubleLine("14-day median, after the cut", U.CoinsShort(r.marketNet), rgb(C.muted))
+      end
+      if not r.counted then t:AddLine("Not counted in the totals: " .. (r.market and "no known cost." or "no price."), rgb(C.orange)) end
       if r.days then
         t:AddDoubleLine("Days to sell", A.Capital.DaysText(r.days) .. string.format(" (%.2f a day)", r.rate), rgb(C.muted))
         if r.inferred then t:AddLine("Inferred: you never posted it, so the rate is the class prior.", rgb(C.orange)) end
@@ -118,19 +124,36 @@ function UI.BuildCapital(page, ctx, section, H)
       if r.underwater then t:AddLine("Underwater: " .. U.CoinsShort(r.atRisk) .. " lost if sold at market now.", rgb(C.red)) end
       if r.bucket then t:AddDoubleLine("Aging", r.bucket, rgb(C.muted)) end
     end })
-  itemList.frame:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, -(topH + 30))
-  itemList.frame:SetPoint("TOPRIGHT", cs, "TOPRIGHT", 0, -(topH + 30))
   cs.itemList = itemList
 
-  -- Both lists show whole rows at the theme's heights (Skin.RowH) and scroll the rest.
+  -- Both lists show whole rows at the theme's heights (Skin.RowH) and scroll the rest. The totals, the character
+  -- list and the item summary take the room their text needs.
   local function fit(list, room)
     local n = math.max(1, math.floor((room - list.headerH - 6) / list.rowH))
     list.frame:SetHeight(list.headerH + n * list.rowH + 6) -- the list's content sits 3 px inside top and bottom
   end
   local function place()
+    local kvEnd = kvFit(22)
+    buckets:ClearAllPoints()
+    buckets:SetPoint("TOPLEFT", tot, "TOPLEFT", 2, -(kvEnd + 4))
+    buckets:SetPoint("RIGHT", tot, "RIGHT", -2, 0)
+    local topH = kvEnd + 4 + math.ceil(buckets:GetStringHeight() or 0) + 8
+    tot:SetHeight(topH)
+    byChar:SetHeight(topH)
     fit(charList, topH - 22)
-    local h = cs:GetHeight() or 0
-    fit(itemList, h > 0 and h - (topH + 30) or 200)
+    itemHead:ClearAllPoints()
+    itemHead:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, -(topH + 8))
+    itemSum:ClearAllPoints()
+    itemSum:SetPoint("TOPLEFT", cs, "TOPLEFT", 2, -(topH + 30))
+    itemSum:SetPoint("TOPRIGHT", cs, "TOPRIGHT", -2, -(topH + 30))
+    local listY = topH + 30 + math.ceil(itemSum:GetStringHeight() or 0) + 6
+    itemList.frame:ClearAllPoints()
+    itemList.frame:SetPoint("TOPLEFT", cs, "TOPLEFT", 0, -listY)
+    itemList.frame:SetPoint("TOPRIGHT", cs, "TOPRIGHT", 0, -listY)
+    -- the room is the scroll frame's height, not the section's: the section grows to what it holds (Stats
+    -- fitSection), and sizing the list from that would feed the growth back
+    local h = cs.scroll and cs.scroll:GetHeight() or 0
+    fit(itemList, h > 0 and h - listY or 200)
   end
   place()
   S.OnRelayout(place)
@@ -140,9 +163,11 @@ function UI.BuildCapital(page, ctx, section, H)
     cache = {}
     local R = data()
     kv.held.value:SetText(H.plural(R.qty, "unit", "units") .. ", " .. H.plural(R.items, "item", "items"))
-    kv.cost.value:SetText(U.CoinsShort(R.cost) .. (R.costUnknownItems > 0
-      and dim(" (" .. H.plural(R.costUnknownItems, "item", "items") .. " no cost)") or ""))
-    kv.value.value:SetText(S.Color(U.CoinsShort(R.value), "gold") .. (R.unpriced > 0 and dim(" (" .. R.unpriced .. " unpriced)") or ""))
+    kv.counted.value:SetText(R.uncounted > 0 and (R.counted .. " of " .. H.plural(R.items, "item", "items"))
+      or (R.items > 0 and ("all " .. H.plural(R.items, "item", "items")) or dim("-")))
+    kv.cost.value:SetText(U.CoinsShort(R.cost))
+    kv.market.value:SetText(U.CoinsShort(R.market))
+    kv.value.value:SetText(S.Color(U.CoinsShort(R.value), "gold"))
     kv.pl.value:SetText(S.Signed(R.unrealised))
     kv.turn.value:SetText(R.turnDays and (A.Capital.DaysText(R.turnDays) .. (R.inferredShare > 0
       and dim(string.format(" (%d%% inferred)", math.floor(R.inferredShare * 100 + 0.5))) or "")) or dim("-"))
@@ -158,7 +183,9 @@ function UI.BuildCapital(page, ctx, section, H)
     cs.rows = rows
     itemList:SetRows(rows)
     itemSum:SetText(H.plural(#rows, "item", "items") .. (R.underwater > 0 and (", " .. R.underwater .. " underwater") or "")
+      .. (R.uncounted > 0 and (", " .. H.plural(R.uncounted, "item", "items") .. " not counted: no price or no known cost") or "")
       .. "   " .. dim("click a header to sort"))
+    place()
   end
 
   -- ## Section list text

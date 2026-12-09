@@ -15,8 +15,6 @@ local Q = A.Query
 local F = {}
 A.Flips = F
 
-F.CUT = 0.05 -- fallback cut for the unrealised P/L of open positions (sold at the home faction AH: U.Cut("faction"))
-
 local function round(x) return math.floor(x + 0.5) end
 
 local function settingsOf(db) return (db and db.settings) or {} end
@@ -162,8 +160,7 @@ local function match(db, sameChar)
   return R
 end
 
-local cache
-A.Data.Subscribe(function() cache = nil end)
+local cache -- valid for one data version (A.Data.version), the db and the signature below
 
 local function last(list) local r = list and list[#list]; return r and r.id or 0 end
 
@@ -180,9 +177,10 @@ end
 local function matched(db, sameChar)
   local view = A.Archive.View(db, nil)
   local sig = signature(view, sameChar)
-  if cache and cache.db == db and cache.sig == sig then return cache.R end
+  local v = A.Data.version
+  if cache and cache.db == db and cache.v == v and cache.sig == sig then return cache.R end
   local R = match(db, sameChar)
-  cache = { db = db, sig = sig, R = R }
+  cache = { db = db, v = v, sig = sig, R = R }
   return R
 end
 
@@ -310,7 +308,7 @@ function F.Compute(db, range, char, now, opts)
         deposits = round(dep), cost = round(cost), t = lot.t, age = math.max(0, now - lot.t), char = lot.char,
         buyAH = lot.rec.ah, value = value, purchaseId = lot.rec.id }
       if value then
-        p.unrealised = round(value * lot.rem * (1 - (A.Util.Cut and A.Util.Cut("faction") or F.CUT)) - cost - dep)
+        p.unrealised = round(value * lot.rem * (1 - A.Util.Cut("faction")) - cost - dep)
         S.unrealised = S.unrealised + p.unrealised
         anyValue = true
       end

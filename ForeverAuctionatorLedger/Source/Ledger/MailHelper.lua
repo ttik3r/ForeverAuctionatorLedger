@@ -1,0 +1,368 @@
+-- Mail helper (AHL-187): which bag items go to which alt at the mailbox. A route is a category word and an alt
+-- (settings.mailRoutes[i] = { word, alt }; words default to "Auction" and "Disenchant", no alt until one is picked in
+-- Settings > Chat & alerts > Mail helper). An item goes on a route when the bag addon files it under a category whose name holds the
+-- word, any case: BetterBags (the category its bag shows for the slot), Baganator (custom categories: items dragged in,
+-- then the category's search through Syndicator) or Bagnon (custom rules with a search; macro rules are never run).
+-- With none of them, the sell verdict picks (route 1 takes the items best posted on the AH, route 2 the ones best
+-- disenchanted) unless settings.mailNoFallback. Soulbound, quest and openable items are never on a route.
+-- Fill(i) only fills the Send Mail frame: To: gets the alt and up to 12 of the route's items are attached; the player
+-- presses Send, then Fill again attaches the rest. Nothing here sends mail. The panel is UI/MailHelper.lua.
+local A = AHLedger
+local MH = {}
+A.MailHelper = MH
+
+MH.ROUTES = {
+  { word = "Auction", way = "ah", label = "AH", color = "|cffffd100", none = "for" },
+  { word = "Disenchant", way = "de", label = "Disenchant", color = "|cffa335ee", none = "to" },
+}
+MH.MAX_ATTACH = 12 -- ATTACHMENTS_MAX_SEND
+MH.SOURCE_LABEL = { betterbags = "BetterBags categories", baganator = "Baganator categories",
+  bagnon = "Bagnon rules" }
+
+local function settings()
+  local db = A.DB and A.DB.ready and A.DB.Get()
+  return db and db.settings or {}
+end
+
+local function route(i)
+  local t = settings().mailRoutes
+  return type(t) == "table" and type(t[i]) == "table" and t[i] or nil
+end
+
+local function trim(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+
+-- The category word of route i (the default when unset).
+function MH.Word(i)
+  local r = route(i)
+  local w = r and type(r.word) == "string" and trim(r.word) or ""
+  return w ~= "" and w or MH.ROUTES[i].word
+end
+
+-- The alt of route i, or nil.
+function MH.Alt(i)
+  local r = route(i)
+  local a = r and type(r.alt) == "string" and trim(r.alt) or ""
+  return a ~= "" and a or nil
+end
+
+local function setField(i, k, v)
+  local s = A.DB.Get().settings
+  s.mailRoutes = type(s.mailRoutes) == "table" and s.mailRoutes or {}
+  local r = type(s.mailRoutes[i]) == "table" and s.mailRoutes[i] or {}
+  s.mailRoutes[i] = r
+  r[k] = v
+  if r.word == nil and r.alt == nil then s.mailRoutes[i] = nil end
+  if next(s.mailRoutes) == nil then s.mailRoutes = nil end
+end
+
+-- The default word or an empty one clears the setting.
+function MH.SetWord(i, w)
+  w = trim(w)
+  setField(i, "word", (w ~= "" and w:lower() ~= MH.ROUTES[i].word:lower()) and w or nil)
+end
+
+function MH.SetAlt(i, name)
+  name = trim(name)
+  setField(i, "alt", name ~= "" and name or nil)
+end
+
+function MH.Fallback() return not settings().mailNoFallback end
+function MH.SetFallback(on) A.DB.Get().settings.mailNoFallback = (not on) and true or nil end
+
+-- Characters on this realm to mail to, by name, without the current one: every character the ledger has seen here
+-- (gold, inventory and net worth snapshots, records), plus the alts already picked.
+function MH.Alts(db)
+  local U = A.Util
+  local realm, me = U.Realm(), U.Char()
+  local seen, out = {}, {}
+  local function add(key)
+    if type(key) ~= "string" or key == me then return end
+    local name, r = key:match("^(.-)%-(.*)$")
+    if not name then name, r = key, realm end
+    if r == realm and name ~= "" and not seen[name] then seen[name] = true; out[#out + 1] = name end
+  end
+  for _, t in ipairs({ db.gold, db.inv, db.worth }) do
+    if type(t) == "table" then for key in pairs(t) do add(key) end end
+  end
+  for _, key in ipairs(A.Query.Chars(db, realm)) do add(key) end
+  for i = 1, #MH.ROUTES do local a = MH.Alt(i); if a then add(a .. "-" .. realm) end end
+  table.sort(out)
+  return out
+end
+
+-- ## Bag addons ------------------------------------------------------------------------------
+
+-- Lower-case word test: the first route whose word the category name holds, or nil.
+function MH.RouteFor(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  name = name:lower()
+  for i = 1, #MH.ROUTES do
+    if name:find(MH.Word(i):lower(), 1, true) then return i end
+  end
+  return nil
+end
+
+local function betterBags()
+  if type(LibStub) ~= "table" and type(LibStub) ~= "function" then return nil end
+  local okl, ace = pcall(LibStub, "AceAddon-3.0", true)
+  if not okl or type(ace) ~= "table" or type(ace.GetAddon) ~= "function" then return nil end
+  local ok, addon = pcall(ace.GetAddon, ace, "BetterBags", true)
+  if not ok or type(addon) ~= "table" or type(addon.GetModule) ~= "function" then return nil end
+  local okm, items = pcall(addon.GetModule, addon, "Items", true)
+  if okm and type(items) == "table" and type(items.GetItemDataFromSlotKey) == "function" then return items, addon end
+  return nil
+end
+MH.BetterBags = betterBags
+
+local function bagnonSets()
+  if type(Bagnon) == "table" and type(Bagnon.sets) == "table" then return Bagnon.sets end
+  if type(Bagnon_Sets) == "table" then return Bagnon_Sets end
+  return nil
+end
+
+-- The bag addon whose categories decide: "betterbags" | "baganator" | "bagnon" | nil.
+function MH.Source()
+  if betterBags() then return "betterbags" end
+  if type(BAGANATOR_CONFIG) == "table" and Baganator ~= nil then return "baganator" end
+  if bagnonSets() then return "bagnon" end
+  return nil
+end
+
+-- BetterBags: the category of the slot without "Recent Items" (derived.base), else the one its bag shows.
+local function betterBagsMatcher()
+  local items = betterBags()
+  return function(e)
+    local ok, data = pcall(items.GetItemDataFromSlotKey, items, e.bag .. "_" .. e.slot)
+    if not ok or type(data) ~= "table" then return nil end
+    local d, info = data.derived, data.itemInfo
+    local cat = type(d) == "table" and type(d.base) == "string" and d.base or nil
+    if not cat and type(info) == "table" then cat = info.category end
+    return MH.RouteFor(cat)
+  end
+end
+
+-- Baganator: items dragged into a category belong to it whatever the searches say; else the first custom category of a
+-- route whose search Syndicator matches.
+local function baganatorMatcher()
+  local cfg = BAGANATOR_CONFIG
+  local cats = type(cfg.custom_categories) == "table" and cfg.custom_categories or {}
+  local mods = type(cfg.category_modifications) == "table" and cfg.category_modifications or {}
+  local addedTo, searches = {}, {}
+  for key, m in pairs(mods) do
+    if type(m) == "table" and type(m.addedItems) == "table" then
+      local c = cats[key]
+      local r = type(c) == "table" and MH.RouteFor(c.name) or false
+      for id in pairs(m.addedItems) do addedTo[id] = addedTo[id] or r end
+    end
+  end
+  for _, c in pairs(cats) do
+    local r = type(c) == "table" and MH.RouteFor(c.name)
+    if r and type(c.search) == "string" and c.search ~= "" then searches[#searches + 1] = { r = r, search = c.search:lower() } end
+  end
+  table.sort(searches, function(a, b) if a.r ~= b.r then return a.r < b.r end return a.search < b.search end)
+  local S = type(Syndicator) == "table" and type(Syndicator.Search) == "table" and Syndicator.Search or nil
+  local check = S and type(S.CheckItem) == "function" and S.CheckItem or nil
+  return function(e)
+    local added = addedTo["i:" .. e.itemID]
+    if added ~= nil then return added or nil end
+    if not (check and e.link) then return nil end
+    for _, s in ipairs(searches) do
+      local item = { itemLink = e.link, itemID = e.itemID, itemCount = e.count, isBound = e.bound, fullMatchInfo = {} }
+      local ok, hit = pcall(check, item, s.search)
+      if ok and hit == true then return s.r end
+    end
+    return nil
+  end
+end
+
+-- Bagnon: custom rules titled with a route's word that are a search (ItemSearch-1.3 on the item link).
+local function bagnonMatcher()
+  local sets = bagnonSets()
+  local rules = {}
+  for _, rule in ipairs(type(sets.customRules) == "table" and sets.customRules or {}) do
+    local r = type(rule) == "table" and MH.RouteFor(rule.title)
+    if r and type(rule.search) == "string" and rule.search ~= "" then rules[#rules + 1] = { r = r, search = rule.search } end
+  end
+  table.sort(rules, function(a, b) return a.r < b.r end)
+  local okl, lib = pcall(LibStub, "ItemSearch-1.3", true)
+  if not okl or type(lib) ~= "table" or type(lib.Matches) ~= "function" then lib = nil end
+  return function(e)
+    if not (lib and e.link) then return nil end
+    for _, rule in ipairs(rules) do
+      local ok, hit = pcall(lib.Matches, lib, e.link, rule.search)
+      if ok and hit then return rule.r end
+    end
+    return nil
+  end
+end
+
+-- No bag addon: the route whose way is the item's best way to sell.
+local function verdictMatcher()
+  local SA = A.SellAdvisor
+  local ctx = SA.Context(A.DB.Get(), time())
+  return function(e)
+    local ok, r = pcall(SA.Evaluate, e, ctx)
+    local best = ok and type(r) == "table" and r.best
+    for i, rt in ipairs(MH.ROUTES) do if rt.way == best then return i end end
+    return nil
+  end
+end
+
+-- fn(e) -> route index or nil for one bag slot (SellAdvisor.ReadSlot entry), and the source; nil fn when nothing decides.
+function MH.Matcher()
+  local src = MH.Source()
+  if src == "betterbags" then return betterBagsMatcher(), src end
+  if src == "baganator" then return baganatorMatcher(), src end
+  if src == "bagnon" then return bagnonMatcher(), src end
+  if MH.Fallback() then return verdictMatcher(), nil end
+  return nil, nil
+end
+
+-- ## Send Mail frame ----------------------------------------------------------------------------
+
+local function sendBox() return type(SendMailNameEditBox) == "table" and SendMailNameEditBox or nil end
+
+-- The mailbox is open (MAIL_SHOW until MAIL_CLOSED). Registered at load, before the panel's own handlers, so the
+-- panel sees the flag already cleared on MAIL_CLOSED.
+MH.mailOpen = false
+A.Events.Register("MAIL_SHOW", function() MH.mailOpen = true end)
+A.Events.Register("MAIL_CLOSED", function() MH.mailOpen = false end)
+
+-- Writing a mail right now: the mailbox is open and its Send Mail tab is on screen. IsVisible, not IsShown: closing the
+-- mailbox hides MailFrame and leaves SendMailFrame's own shown flag set. With the mail closed a bag item use would
+-- sell it at a merchant, move it at the bank or use it.
+function MH.SendOpen()
+  if not MH.mailOpen then return false end
+  local mf, sf = type(MailFrame) == "table" and MailFrame or nil, type(SendMailFrame) == "table" and SendMailFrame or nil
+  if not (mf and sf and mf:IsVisible() and sf:IsVisible()) then return false end
+  if type(mf.selectedTab) == "number" and mf.selectedTab ~= 2 then return false end -- 1 = Inbox, 2 = Send Mail
+  return true
+end
+
+local function maxAttach()
+  return type(ATTACHMENTS_MAX_SEND) == "number" and ATTACHMENTS_MAX_SEND or MH.MAX_ATTACH
+end
+
+-- Attachment slots in use on the mail being written.
+function MH.Attached()
+  if type(GetSendMailItem) ~= "function" then return 0 end
+  local n = 0
+  for k = 1, maxAttach() do
+    local ok, name = pcall(GetSendMailItem, k)
+    if ok and name then n = n + 1 end
+  end
+  return n
+end
+
+function MH.Recipient()
+  local box = sendBox()
+  local ok, t = pcall(function() return box and box:GetText() end)
+  return ok and type(t) == "string" and t or ""
+end
+
+-- Same character: "Alt" and "alt-Realm" both name Alt.
+function MH.SameName(text, alt)
+  if not (text and alt) then return false end
+  text, alt = trim(text):lower(), alt:lower()
+  return text == alt or text:sub(1, #alt + 1) == alt .. "-"
+end
+
+-- ## Scan and lines -----------------------------------------------------------------------------
+
+-- The bags now: { source, decides, attached, recipient, routes = { [i] = { items = {e...}, locked = n } } }. A locked
+-- item is held by the client (attached to this mail, or on the cursor) and is not attached again.
+function MH.Scan()
+  local SA = A.SellAdvisor
+  local match, src = MH.Matcher()
+  local out = { source = src, decides = match ~= nil, attached = MH.Attached(), recipient = MH.Recipient(), routes = {} }
+  for i = 1, #MH.ROUTES do out.routes[i] = { items = {}, locked = 0 } end
+  local api = SA.ContainerApi()
+  if not (match and api) then return out end
+  local bags = A.InventoryRecorder and A.InventoryRecorder.BagIDs() or { 0, 1, 2, 3, 4 }
+  for _, bag in ipairs(bags) do
+    local ok, n = pcall(api.numSlots, bag)
+    if ok and type(n) == "number" then
+      for slot = 1, n do
+        local e = SA.ReadSlot(api, bag, slot)
+        local i = e and not SA.SkipReason(e) and match(e)
+        if i and out.routes[i] then
+          local r = out.routes[i]
+          r.items[#r.items + 1] = e
+          if e.locked then r.locked = r.locked + 1 end
+        end
+      end
+    end
+  end
+  return out
+end
+
+local function plural(n) return n == 1 and "" or "s" end
+
+-- The route's alt is the character playing: the mailbox refuses mail to yourself.
+local function isSelf(alt) return MH.SameName(A.Util.Char(), alt) end
+
+-- The panel line of route i: text, and whether a click does something ("alt" = no alt picked yet, open the settings;
+-- "fill" = fill the mail; nil = nothing to do).
+function MH.Line(i, scan)
+  local rt, r = MH.ROUTES[i], scan.routes[i]
+  local word = rt.color .. (scan.source and MH.Word(i) or rt.label) .. "|r"
+  local alt = MH.Alt(i)
+  local n = #r.items
+  if not alt then return "Pick an alt for " .. word .. " items", "alt" end
+  if isSelf(alt) then return string.format("You are the %s alt: no mail to yourself", word), nil end
+  if r.locked > 0 and MH.SameName(scan.recipient, alt) then
+    local more = r.locked < n and scan.attached < maxAttach()
+    return string.format("%d of %d %s items attached, press Send", r.locked, n, word), more and "fill" or nil
+  end
+  if n == 0 then return string.format("No %s items for %s", word, alt), nil end
+  return string.format("Send %d %s item%s to %s", n, word, plural(n), alt), "fill"
+end
+
+-- The short form of MH.Line for the panel's button (the tooltip shows the full line).
+function MH.Label(i, scan)
+  local rt, r = MH.ROUTES[i], scan.routes[i]
+  local word = rt.color .. (scan.source and MH.Word(i) or rt.label) .. "|r"
+  local alt, n = MH.Alt(i), #r.items
+  if not alt then return "Pick " .. word .. " alt" end
+  if isSelf(alt) then return "Can't send to self" end
+  if r.locked > 0 and MH.SameName(scan.recipient, alt) then return string.format("%d/%d %s attached", r.locked, n, word) end
+  if n == 0 then return "None " .. rt.none .. " " .. word end
+  return string.format("Send %d %s", n, word)
+end
+
+-- Fill the mail for route i: To: becomes its alt (a mail started for someone else gives its attachments back to the
+-- bags first), then its unlocked items go into the free attachment slots. Scans the bags itself, so a bag sort since
+-- the panel's last scan cannot point a slot at another item. Returns the number attached, or nil and why.
+function MH.Fill(i)
+  local alt = MH.Alt(i)
+  if not alt then return nil, "no alt" end
+  if isSelf(alt) then return nil, "you are that alt" end
+  if not MH.SendOpen() then return nil, "Send Mail is not open" end
+  if InCombatLockdown and InCombatLockdown() then return nil, "in combat" end
+  local box = sendBox()
+  if not box then return nil, "no Send Mail frame" end
+  local use = (C_Container and C_Container.UseContainerItem) or UseContainerItem
+  if type(use) ~= "function" then return nil, "no container API" end
+  local scan = MH.Scan()
+  local attached = scan.attached
+  if not MH.SameName(MH.Recipient(), alt) then
+    -- another alt's items stay out of this mail: give them back first, or change nothing
+    if attached > 0 then
+      if type(ClickSendMailItemButton) ~= "function" then return nil, "take the attachments off first" end
+      for k = 1, maxAttach() do
+        local ok, name = pcall(GetSendMailItem, k)
+        if ok and name then pcall(ClickSendMailItemButton, k, true) end
+      end
+      attached = 0
+    end
+    box:SetText(alt)
+  end
+  local free, n = maxAttach() - attached, 0
+  for _, e in ipairs(scan.routes[i].items) do
+    if n >= free then break end
+    if not e.locked then
+      if pcall(use, e.bag, e.slot) then n = n + 1 end
+    end
+  end
+  return n
+end

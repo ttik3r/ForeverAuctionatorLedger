@@ -1,0 +1,188 @@
+-- Tests for AHL-217: bag price per slot and the cheapest bag per slot (Ledger/BagSlots.lua, the Tooltip's bagSlot
+-- line). Loaded by tests/run.lua.
+return function(A, eq, fresh, NOW)
+  local B, T = A.BagSlots, A.Tooltip
+  local saved = { CONTAINER_SLOTS = CONTAINER_SLOTS, issecretvalue = issecretvalue, GetItemInfoInstant = GetItemInfoInstant,
+    C_Container = C_Container, GetInventoryItemID = GetInventoryItemID, C_TooltipInfo = C_TooltipInfo,
+    keys = A.History.Keys, stamp = A.History.Stamp, age = A.History.AuctionAge, price = A.Market.CurrentPrice,
+    nameOf = A.Market.NameOf, time = time }
+
+  -- ## Slot counts from tooltip lines
+  CONTAINER_SLOTS = "%d Slot %s"
+  eq(B.ParseSlots({ lines = { { leftText = "Netherweave Bag" }, { leftText = "16 Slot Bag" }, { leftText = "Binds when picked up" } } }), 16,
+    "slots: the client's CONTAINER_SLOTS line")
+  eq(B.ParseSlots({ lines = { { leftText = "|cffffffff18 Slot Quiver|r" } } }), 18, "slots: a colour code around the line is fine")
+  eq(B.ParseSlots({ "Bag", "6 Slot Herb Bag" }), 6, "slots: an array of strings")
+  CONTAINER_SLOTS = nil
+  eq(B.ParseSlots({ lines = { { leftText = "10 Slot Bag" } } }), 10, "slots: without the global, a \"<n> Slot\" line")
+  eq(B.ParseSlots({ lines = { { leftText = "Hearthstone" } } }), nil, "slots: no slot line, no count")
+  eq(B.ParseSlots({ lines = { { leftText = "0 Slot Bag" } } }), nil, "slots: zero is not a bag")
+  eq(B.ParseSlots({ lines = { { leftText = "900 Slot Bag" } } }), nil, "slots: an absurd count is not a bag")
+  eq(B.ParseSlots(nil), nil, "slots: no tooltip data")
+  local SECRET = "16 Slot Bag"
+  issecretvalue = function(v) return rawequal(v, SECRET) end
+  eq(B.ParseSlots({ lines = { { leftText = SECRET } } }), nil, "slots: a secret line is skipped")
+  issecretvalue = nil
+
+  -- ## Price per slot
+  eq(B.PerSlot(240000, 16), 15000, "per slot: price / slots")
+  eq(B.PerSlot(100, 3), 33, "per slot: rounded to a copper")
+  eq(B.PerSlot(nil, 16), nil, "per slot: no price"); eq(B.PerSlot(100, nil), nil, "per slot: no slots")
+
+  -- ## Saved counts: a hovered bag, the bags you wear, no other item
+  fresh()
+  local db = A.DB.Get()
+  eq(type(db.bagSlots), "table", "a new save has the bag sizes table")
+  local classes = { [100] = { 1, 0 }, [101] = { 1, 1 }, [102] = { 1, 0 }, [103] = { 1, 0 }, [104] = { 1, 0 }, [105] = { 1, 1 },
+    [106] = { 1, 0 }, [200] = { 2, 4 } }
+  GetItemInfoInstant = function(id) local c = classes[id]; if c then return id, "x", "y", "", 0, c[1], c[2] end end
+  A.StatsMore.ResetCache() -- ClassOf caches per id
+  eq(B.Seen(db, 200, { lines = { { leftText = "4 Slot thing" } } }), nil, "seen: a weapon is not a bag")
+  eq(db.bagSlots[200], nil, "seen: nothing saved for a weapon")
+  eq(B.Seen(db, 100, { lines = { { leftText = "16 Slot Bag" } } }), 16, "seen: a bag's count")
+  eq(db.bagSlots[100], 16, "seen: the count is saved")
+  eq(B.Seen(db, 100, { lines = { { leftText = "Loading..." } } }), 16, "seen: later hovers use the saved count")
+  eq(B.Slots(db, 100), 16, "Slots: the saved count"); eq(B.Slots(db, 999), nil, "Slots: unknown")
+  local v0 = B.version
+  B.Learn(db, 100, 16); eq(B.version, v0, "learn: the same count changes nothing")
+  B.Learn(db, 101, 8); eq(B.version > v0, true, "learn: a new count bumps the version")
+  B.Learn(db, 102, 0); eq(db.bagSlots[102], nil, "learn: an invalid count is not saved")
+
+  C_Container = { GetContainerNumSlots = function(bag) return ({ [1] = 18, [2] = 0, [3] = 14 })[bag] or 0 end,
+    ContainerIDToInventoryID = function(bag) return 30 + bag end }
+  GetInventoryItemID = function(_, inv) return ({ [31] = 300, [33] = 302 })[inv] end
+  B.LearnEquipped(db)
+  eq(db.bagSlots[300], 18, "worn bags: the first bag's count"); eq(db.bagSlots[302], 14, "worn bags: the third bag's count")
+  eq(db.bagSlots[301], nil, "worn bags: an empty slot teaches nothing")
+  C_Container, GetInventoryItemID = nil, nil
+  B.LearnEquipped(db) -- the client calls missing: nothing happens
+
+  -- ## Cheapest bag per slot: subclass, stale, unknown counts
+  local slots = { [100] = 16, [101] = 8, [102] = 18, [103] = 10, [104] = 12, [105] = 6, [106] = 14 }
+  local price = { ["100"] = 240000, ["101"] = 40000, ["102"] = 180000, ["103"] = 100000, ["104"] = 120000, ["105"] = 30000,
+    ["106"] = 280000 }
+  local age = { [100] = 0, [101] = 0, [102] = 3, [103] = nil, [104] = 0, [105] = 0, [106] = 0 }
+  local keys = { "100", "101", "102", "103", "104", "105", "106", "200", "g:55:200", "p:5", "nope" }
+  local c = { classOf = function(id) local k = classes[id]; if k then return k[1], k[2] end end,
+    slotsOf = function(id) if id == 104 then return nil end return slots[id] end,
+    priceOf = function(k) return price[k] end, ageOf = function(id) return age[id] end, maxAge = 2 }
+  local best = B.Pick(keys, c)
+  -- general: 100 = 15000, 102 = 10000 (3 days old: stale at 2), 103 = 10000 (age unknown: counts), 104 no slots, 106 = 20000
+  eq(best[0] and best[0].itemID, 103, "pick: the cheapest general bag per slot (a stale price and a bag with no count are left out)")
+  eq(best[0] and best[0].perSlot, 10000, "pick: its price a slot")
+  eq(best[0] and best[0].slots, 10, "pick: its slots")
+  -- specialty subclass 1: 101 = 5000, 105 = 5000 (tie: more slots wins)
+  eq(best[1] and best[1].itemID, 101, "pick: a specialty bag competes with its own subclass, a tie goes to more slots")
+  eq(best[4], nil, "pick: a weapon never competes")
+  c.maxAge = 0
+  eq(B.Pick(keys, c)[0].itemID, 102, "pick: max age 0 counts every price")
+  price["103"] = nil
+  eq(B.Pick({ "103" }, c)[0], nil, "pick: a bag with no price is left out")
+  price["103"] = 100000
+  eq(B.Pick(function() return nil end, c)[0], nil, "pick: no keys, no bag")
+
+  -- ## Cheapest: the pass behind the tooltip reads Auctionator's keys once and is memoised
+  local walks, stampN = 0, 1
+  A.History.Keys = function() walks = walks + 1; local i = 0; return function() i = i + 1; return keys[i] end end
+  A.History.Stamp = function() return stampN, true end
+  A.History.AuctionAge = function(id) return age[id] end
+  A.Market.CurrentPrice = function(k) return price[k] end
+  db = A.DB.Get()
+  for id, n in pairs(slots) do if id ~= 104 then db.bagSlots[id] = n end end -- 104: a bag whose count is not known
+  B.ResetCache()
+  db.settings.sniperMaxAgeDays = 2
+  local row, pending = B.Cheapest(0)
+  eq(row and row.itemID, 103, "cheapest: the pass picks the cheapest general bag"); eq(pending, false, "cheapest: the pass is done")
+  eq(B.Cheapest(1).itemID, 101, "cheapest: a specialty subclass has its own pick")
+  eq(B.Cheapest(7), nil, "cheapest: a subclass with no bag")
+  eq(walks, 1, "cheapest: one walk answers every call")
+  stampN = 2
+  B.Cheapest(0)
+  eq(walks, 1, "cheapest: Auctionator's data changed, but within the minute the result stands")
+  local t = NOW
+  time = function() return t end
+  t = NOW + B.TTL + 1
+  B.Cheapest(0)
+  eq(walks, 2, "cheapest: a changed stamp walks again after the minute")
+  db.settings.sniperMaxAgeDays = 0
+  B.Cheapest(0)
+  eq(walks, 3, "cheapest: another max age walks again at once")
+  eq(B.Cheapest(0).itemID, 102, "cheapest: without a max age the old price counts")
+  -- the Sniper module's switch is not ours: the Tooltips module is
+  A.Modules.Set("tooltip", false)
+  eq(B.Cheapest(0), nil, "cheapest: nothing while the tooltip lines module is off")
+  A.Modules.Set("tooltip", true)
+  time = saved.time
+
+  -- ## ForItem: a bag with its price a slot, other items nothing
+  B.ResetCache(); db.settings.sniperMaxAgeDays = 2
+  local f = B.ForItem(100)
+  eq(f and f.slots, 16, "item: slots from the saved count"); eq(f and f.perSlot, 15000, "item: price a slot")
+  eq(f and f.best and f.best.itemID, 103, "item: the cheapest bag of its subclass")
+  eq(B.ForItem(200), nil, "item: a weapon is not a bag")
+  eq(B.ForItem(100, 20).slots, 20, "item: a count read from this tooltip wins")
+  price["100"] = nil
+  eq(B.ForItem(100).perSlot, nil, "item: no price, no price a slot")
+  price["100"] = 240000
+
+  -- ## Tooltip line: text and the Always / Shift / Off modes
+  A.Market.NameOf = function(id) return id == 103 and "Mageweave Bag" or nil end
+  local plain = T.BagSlotText({ itemID = 100, slots = 16, perSlot = 15000, best = { itemID = 103, perSlot = 10000 } })
+  eq(plain:find("16 slots", 1, true) ~= nil and plain:find(A.Util.CoinsShort(15000) .. " a slot", 1, true) ~= nil, true, "text: slots and price a slot: " .. plain)
+  eq(plain:find("Cheapest now:", 1, true) ~= nil and plain:find("Mageweave Bag", 1, true) ~= nil
+    and plain:find(A.Util.CoinsShort(10000) .. " a slot", 1, true) ~= nil, true, "text: the cheapest bag and its price a slot: " .. plain)
+  eq(T.BagSlotText({ itemID = 103, slots = 10, perSlot = 10000, best = { itemID = 103, perSlot = 10000 } }):find("The cheapest now", 1, true) ~= nil,
+    true, "text: the cheapest bag says so")
+  eq(T.BagSlotText({ itemID = 100, slots = 1 }), "1 slot", "text: one slot, no price, no pass yet")
+  eq(T.BagSlotText({ itemID = 100, slots = 16, best = { itemID = 777, perSlot = 5 } }):find("item 777", 1, true) ~= nil, true,
+    "text: a bag whose name is not loaded still reads")
+  eq(T.BagSlotText(nil), nil, "text: not a bag, no line")
+
+  eq(T.Defaults().lines.bagSlot, "shift", "the line is Shift by default")
+  local S, Mk = T.Sample(NOW)
+  S.bagSlot = { itemID = 100, slots = 16, perSlot = 15000, best = { itemID = 103, perSlot = 10000 } }
+  local cfg = T.Defaults()
+  local function has(shift)
+    for _, l in ipairs(T.BuildLines(S, Mk, cfg, shift, NOW)) do if l.key == "bagSlot" then return true end end
+    return false
+  end
+  eq(has(false), false, "mode shift: hidden without Shift"); eq(has(true), true, "mode shift: shown with Shift")
+  cfg.lines.bagSlot = "always"; eq(has(false), true, "mode always: shown without Shift")
+  cfg.lines.bagSlot = "off"; eq(has(true), false, "mode off: never shown")
+  cfg.lines.bagSlot = "shift"; S.bagSlot = nil; eq(has(true), false, "no bag, no line")
+
+  -- ## The hook: hovering a bag learns its size from the tooltip lines and adds the line
+  fresh(); B.ResetCache(); A.StatsMore.ResetCache()
+  db = A.DB.Get()
+  T.Config().lines.bagSlot = "always"
+  IsShiftKeyDown = function() return false end
+  local shown = {}
+  local tt = { GetItem = function() return "Bag", "|cffffffff|Hitem:100::::::::70:::::|h[Bag]|h|r" end, Show = function() end,
+    AddLine = function(_, l) shown[#shown + 1] = l end, AddDoubleLine = function(_, l, r) shown[#shown + 1] = l .. "|" .. r end }
+  T.Process(tt, { id = 100, lines = { { leftText = "Bag" }, { leftText = "16 Slot Bag" } } })
+  local text = table.concat(shown, "\n")
+  eq(text:find("16 slots", 1, true) ~= nil, true, "hover: the bag's line shows its slots: " .. text)
+  eq(db.bagSlots[100], 16, "hover: the size is saved for next time")
+  T.Config().lines.bagSlot = "off"
+  shown = {}
+  tt = { GetItem = tt.GetItem, Show = function() end, AddLine = function(_, l) shown[#shown + 1] = l end, AddDoubleLine = function() end }
+  T.Process(tt, { id = 100, lines = { { leftText = "16 Slot Bag" } } })
+  eq(table.concat(shown, "\n"):find("slots", 1, true), nil, "hover: the line off shows nothing")
+  IsShiftKeyDown = nil
+
+  -- ## The saved table survives a reset of the records and a login on an old save
+  fresh()
+  db = A.DB.Get(); db.bagSlots[100] = 16
+  A.DB.EraseRecords()
+  eq(A.DB.Get().bagSlots[100], 16, "erase records keeps the bag sizes")
+  AHLEDGER_DB.bagSlots = nil
+  A.DB.Init()
+  eq(type(AHLEDGER_DB.bagSlots), "table", "a save without bag sizes gets the table at login")
+
+  CONTAINER_SLOTS, issecretvalue, GetItemInfoInstant = saved.CONTAINER_SLOTS, saved.issecretvalue, saved.GetItemInfoInstant
+  C_Container, GetInventoryItemID, C_TooltipInfo = saved.C_Container, saved.GetInventoryItemID, saved.C_TooltipInfo
+  A.History.Keys, A.History.Stamp, A.History.AuctionAge = saved.keys, saved.stamp, saved.age
+  A.Market.CurrentPrice, A.Market.NameOf, time = saved.price, saved.nameOf, saved.time
+  A.StatsMore.ResetCache()
+  B.ResetCache()
+end

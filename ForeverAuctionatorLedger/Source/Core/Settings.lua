@@ -1,5 +1,5 @@
 -- Settings logic shared by the docked settings panel and the Blizzard Options page: UI scale and
--- text size choices, section state, reset to defaults, key-binding strings and the confirm popups.
+-- text size choices, section state, the two resets, key-binding strings and the confirm popups.
 -- Pure data and helpers; the UI lives in UI/SettingsPage.lua and UI/Options.lua.
 local A = AHLedger
 local SE = {}
@@ -19,44 +19,125 @@ SE.TEXT_SIZES = {
 }
 SE.DEFAULT_TEXT_SIZE = "normal"
 
+-- Font: the face of every addon font. "ellesmere" is EllesmereUI's UI font while EllesmereUI is loaded
+-- (Integration/Ellesmere.lua), "game" the game's fonts. Missing means EllesmereUI; the choice shows only while
+-- EllesmereUI is loaded.
+SE.FONTS = { { key = "game", label = "Game default" }, { key = "ellesmere", label = "EllesmereUI" } }
+
 -- Sections of the Settings page, in list order: icon file and the one-line description under the title.
+-- Goblinomics is listed only in Goblinomics mode, so Ledger mode shows nine of the ten.
 SE.SECTIONS = {
-  { key = "display", label = "Display", icon = "Interface\\Icons\\INV_Misc_Eye_01",
-    desc = "Skin, window scale and text size." },
   { key = "general", label = "General", icon = "Interface\\Icons\\INV_Misc_Gear_01",
-    desc = "What opens first, the time range, gold goal and how gold is counted." },
+    desc = "Goblinomics mode, what opens first, the time range, how gold is counted and profiles." },
+  { key = "look", label = "Look", icon = "Interface\\Icons\\INV_Misc_Eye_01",
+    desc = "Skin, font, window scale and text size." },
   { key = "modules", label = "Modules", icon = "Interface\\Icons\\INV_Misc_Rune_01",
     desc = "Turn pages, Goblinomics tools and the add-ons around the game on or off." },
-  { key = "alerts", label = "Alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
-    desc = "Mail expiry days, price check notices and debug messages in chat." },
-  { key = "goblinomics", label = "Goblinomics", icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
-    desc = "Sniper, Restock, Crafts, vendor deal and posting settings." },
   { key = "tooltips", label = "Tooltips", icon = "Interface\\Icons\\INV_Misc_Note_01",
-    desc = "The Ledger block on item tooltips: when it shows and which lines it has. Hide the vendor sell price." },
-  { key = "recorder", label = "Price recorder", icon = "Interface\\Icons\\INV_Misc_Book_09",
-    desc = "Price history kept after each Auctionator scan." },
-  { key = "characters", label = "Characters", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
-    desc = "Characters left out of totals, lists and tooltips." },
-  { key = "tags", label = "Tags", icon = "Interface\\Icons\\INV_Misc_Note_05",
-    desc = "Names for sets of items. Filter the pages by tag and see totals per tag on Stats." },
-  { key = "data", label = "Data", icon = "Interface\\Icons\\INV_Misc_Bag_08",
-    desc = "Import, export and erase your records." },
+    desc = "The Ledger block on item tooltips: which lines it has and the numbers it uses." },
+  { key = "chat", label = "Chat & alerts", icon = "Interface\\Icons\\INV_Misc_Bell_01",
+    desc = "Mail warning and summary, price checks and debug messages." },
+  { key = "goblinomics", label = "Goblinomics", icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
+    desc = "Sniper, Recommended, Crafts, Plan, Vendor and the Auction House panel." },
+  { key = "people", label = "Characters & tags", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
+    desc = "Characters left out of totals, item tags and Market watch groups." },
+  { key = "data", label = "Data & backups", icon = "Interface\\Icons\\INV_Misc_Bag_08",
+    desc = "Export, import, backups, archive, price history and erasing your records." },
   { key = "integrations", label = "Integrations", icon = "Interface\\Icons\\INV_Misc_Wrench_01",
-    desc = "The addons the Ledger works with: what is loaded, what it uses and the imports." },
+    desc = "The addons the Ledger works with while you play." },
+  { key = "keys", label = "Key bindings", icon = "Interface\\Icons\\INV_Misc_Key_03",
+    desc = "Keys for the window and the Sniper." },
 }
-SE.DEFAULT_SECTION = "display"
+SE.DEFAULT_SECTION = "general"
 
--- Sub-tabs of the Goblinomics section, in order; the chosen one is settings.settingsGoblinTab.
+-- Section keys an older version stored in settings.settingsSection, and the section that holds them now.
+SE.SECTION_ALIAS = { display = "look", alerts = "chat", recorder = "data", characters = "people", tags = "people", mail = "chat", profiles = "general" }
+
+-- A section name that also names a block inside its section: the page scrolls to the block.
+SE.BLOCK_ALIAS = { mail = "mail", profiles = "profiles" }
+
+-- Sub-tabs of the Goblinomics section, in order; the chosen one is settings.settingsGoblinTab. module: the module
+-- (A.Modules) the tab's settings belong to; they grey out, with a banner, while it is off.
 SE.GOBLIN_TABS = {
-  { key = "sniper", label = "Sniper" },
-  { key = "restock", label = "Restock & Crafts" },
-  { key = "vendor", label = "Vendor & Selling" },
+  { key = "sniper", label = "Sniper", module = "sniper" },
+  { key = "picks", label = "Recommended", module = "sniper" },
+  { key = "crafts", label = "Crafts", module = "crafts" },
+  { key = "plan", label = "Plan" },
+  { key = "vendor", label = "Vendor", module = "vendor" },
+  { key = "ah", label = "AH panel", module = "ahpanel" },
 }
 SE.DEFAULT_GOBLIN_TAB = "sniper"
 
 function SE.GoblinTab(key)
   for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == key then return key end end
   return SE.DEFAULT_GOBLIN_TAB
+end
+
+-- Where the player changes every settings key the addon reads: { section, tab } (no tab: above the Goblinomics tabs). The Settings page tags the
+-- control it builds for each key; tests check that the page and this table agree and that the source reads no
+-- key that is in neither this table nor SE.NO_CONTROL.
+SE.WHERE = {
+  skin = { "look" }, font = { "look" }, scale = { "look" }, textSize = { "look" },
+  goblinomics = { "general" }, defaultTab = { "general" }, range = { "general" },
+  includeTransfers = { "general" }, flipsSameChar = { "general" },
+  modules = { "modules" },
+  tooltip = { "tooltips" },
+  mailExpiryDays = { "chat" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailSummary = { "chat" }, mailToastPos = { "chat" }, priceCheck = { "chat" }, dealChime = { "chat" },
+  priceCheckChannels = { "chat" }, debug = { "chat" },
+  sniperDefaultPct = { "goblinomics", "sniper" }, sniperBudget = { "goblinomics", "sniper" },
+  sniperMaxAgeDays = { "goblinomics", "sniper" }, sniperShowRisky = { "goblinomics", "sniper" },
+  sniperWheel = { "goblinomics", "sniper" }, dealMinProfit = { "goblinomics" },
+  sniperMinVolume = { "goblinomics", "picks" }, sniperMinProfit = { "goblinomics", "picks" },
+  sniperScanTop = { "goblinomics", "picks" },
+  craftBatch = { "goblinomics", "crafts" }, craftMinProfit = { "goblinomics", "crafts" },
+  planReserve = { "goblinomics", "plan" },
+  vendorMargin = { "goblinomics", "vendor" }, vendorGear = { "goblinomics", "vendor" },
+  priceAdvice = { "goblinomics", "ah" },
+  ignoredChars = { "people" }, watchGroups = { "people" },
+  recordPrices = { "data" }, recordAllPrices = { "data" }, candleDays = { "data" }, candleWeeks = { "data" },
+  archiveMonths = { "data" },
+  useMastercraft = { "integrations" },
+}
+
+-- Keys with no control on the Settings page, and why: state a page keeps for itself, a place on screen, or
+-- something edited where it is used.
+SE.NO_CONTROL = {
+  settingsSection = "the Settings page's own selection",
+  settingsGoblinTab = "the Settings page's own selection",
+  goblinHintSeen = "first-run pointer flag",
+  goldTab = "the Goblinomics page's last tool",
+  sniperView = "the Sniper page's own view switch",
+  vendorView = "the Vendor list's own view switch",
+  cratesView = "the Crates list's own view switch",
+  activityView = "the Activity page's own view switch",
+  columns = "list column widths, hidden columns and column order (drag a header edge, right-click a header; Reset columns there)",
+  statsSection = "the Stats page's own section",
+  planInvest = "typed on the Plan page, with Quick and Week",
+  planHorizon = "Quick and Week on the Plan page",
+  marketInd = "the Market chart's own toggles",
+  marketGroup = "the Market page's own view state",
+  marketMode = "the Market page's own view state",
+  marketQuery = "the Market page's own view state",
+  marketSel = "the Market page's own view state",
+  marketSort = "the Market page's own view state",
+  marketSortAsc = "the Market page's own view state",
+  window = "window position (Look > Reset window)",
+  windowSize = "window size (Look > Reset window)",
+  minimap = "minimap button position (drag it)",
+  phaseMarkers = "Stats > Phases: the Add marker and Remove marker buttons (not a Settings control)",
+  raidTargets = "pre-v5 key: raid prep counts, moved into db.targets by DB.MigrateTargets and dropped",
+  sniperStockCap = "pre-v5 key: the Sniper's stock cap, moved into db.targets by DB.MigrateTargets and dropped",
+  quietV1 = "one-time upgrade flag",
+  setupDone = "the first-run setup page marks it",
+  mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
+}
+
+-- Valid section and tab for a link target: a Goblinomics-only section is not offered in Ledger mode.
+function SE.Target(section, tab)
+  local block = SE.BLOCK_ALIAS[section]
+  section = SE.SectionKey(section)
+  if section ~= "goblinomics" then return section, tab or block end
+  return section, SE.GoblinTab(tab)
 end
 
 -- Sections shown in the list now: the Goblinomics one only while that mode is on.
@@ -67,6 +148,52 @@ function SE.VisibleSections()
     if pro or not d.pro then list[#list + 1] = d end
   end
   return list
+end
+
+-- ## Search
+-- The Settings page keeps a search index, a list of { section, tab, text, kind } built with the page
+-- (UI/SettingsPage.lua): one record per labelled row, plus one per section (kind "section": its name and description),
+-- per Goblinomics tab and per module. SE.Search keeps the records whose text holds every word of the query, ignoring
+-- case, in index order, and skips the sections the current mode hides (Goblinomics while that mode is off) and the
+-- records of rows hidden now (a record's optional shown() returns false). The same text in the same place counts once.
+-- Returns at most max hits (default SE.SEARCH_MAX) and how many matched.
+SE.SEARCH_MAX = 12
+
+function SE.Search(index, query, max)
+  local words = {}
+  for w in tostring(query or ""):lower():gmatch("%S+") do words[#words + 1] = w end
+  local hits, n = {}, 0
+  if #words == 0 then return hits, 0 end
+  max = max or SE.SEARCH_MAX
+  local shown, seen = {}, {}
+  for _, d in ipairs(SE.VisibleSections()) do shown[d.key] = true end
+  for _, rec in ipairs(index) do
+    if shown[rec.section] and type(rec.text) == "string" and not (rec.shown and not rec.shown()) then
+      rec.lower = rec.lower or rec.text:lower()
+      local all = true
+      for _, w in ipairs(words) do
+        if not rec.lower:find(w, 1, true) then all = false; break end
+      end
+      local key = rec.section .. "\0" .. (rec.tab or "") .. "\0" .. rec.lower
+      if all and not seen[key] then
+        seen[key] = true
+        n = n + 1
+        if #hits < max then hits[#hits + 1] = rec end
+      end
+    end
+  end
+  return hits, n
+end
+
+-- What a search hit reads: "Section", "Goblinomics > Tab", or that place and the row's label ("Look: Text size").
+function SE.SearchLabel(rec)
+  local where = rec.section
+  for _, d in ipairs(SE.SECTIONS) do if d.key == rec.section then where = d.label end end
+  if rec.section == "goblinomics" and rec.tab then
+    for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == rec.tab then where = where .. " > " .. t.label end end
+  end
+  if rec.kind == "section" then return where end
+  return where .. ": " .. rec.text
 end
 
 -- Install state of an addon by folder name, guarded for clients with either addon API.
@@ -85,16 +212,7 @@ function SE.AddonStatus(name, loadedExtra)
     local ok, v = pcall(loadedExtra)
     loaded = ok and v and true or false
   end
-  if loaded then
-    local version
-    for _, fn in ipairs({ C_AddOns and C_AddOns.GetAddOnMetadata, GetAddOnMetadata }) do
-      if not version then
-        local ok, v = pcall(fn, name, "Version")
-        if ok and type(v) == "string" and v ~= "" then version = v end
-      end
-    end
-    return "loaded", version
-  end
+  if loaded then return "loaded", A.Version(name) end
   for _, fn in ipairs({ C_AddOns and C_AddOns.GetAddOnInfo, GetAddOnInfo }) do
     local ok, n, _, _, _, reason = pcall(fn, name)
     if ok and n and reason ~= "MISSING" then return "installed" end
@@ -104,13 +222,22 @@ end
 
 -- Valid, shown section key for a stored value. A mode-only section that is hidden falls back to General.
 function SE.SectionKey(key)
+  key = SE.SECTION_ALIAS[key] or key
   for _, d in ipairs(SE.VisibleSections()) do if d.key == key then return key end end
   for _, d in ipairs(SE.SECTIONS) do if d.key == key then return "general" end end
   return SE.DEFAULT_SECTION
 end
 
--- Page state that survives "Reset to defaults".
-local KEEP = { settingsSection = true, settingsGoblinTab = true }
+-- Page state that survives both resets and a profile switch, and the first-run pointer's flag (Mode.Used).
+SE.KEEP = { settingsSection = true, settingsGoblinTab = true, goblinHintSeen = true }
+
+-- Settings that govern data every profile shares: how long price candles stay daily and weekly, and when records
+-- are archived. Login prunes the shared tables with the active values, so a profile switch carries them over
+-- unchanged (a smaller value in one profile would delete history for all). Both resets keep them, for the same reason.
+SE.SHARED = { candleDays = true, candleWeeks = true, archiveMonths = true }
+
+-- Keys a profile does not own: the page memory and the shared data settings.
+function SE.AccountWide(k) return SE.KEEP[k] or SE.SHARED[k] or false end
 
 function SE.Scale(s)
   local v = tonumber(s and s.scale)
@@ -138,15 +265,143 @@ function SE.SetTextSize(s, key)
   s.textSize = (key and key ~= SE.DEFAULT_TEXT_SIZE) and key or nil
 end
 
--- Back to defaults, in place (other code holds the table): every setting except the panel state is
--- cleared, then the migration refills what must always exist. Records and price candles live
--- outside settings and are untouched; watchlist pins and ignored characters are settings and reset.
-function SE.Reset(s)
+function SE.Font(s) return s and s.font == "game" and "game" or "ellesmere" end
+
+function SE.SetFont(s, key) s.font = key == "game" and "game" or nil end
+
+-- ## Resets
+
+-- Things you made by hand, kept in settings, in the order the reset dialogs list them. "Reset settings" keeps them;
+-- "Reset everything I made" clears them too. A new store in settings is one more line here: the resets, both
+-- dialogs and the tests read this list. Ignored characters are here: a list you build character by character, and
+-- clearing it changes every total, which a fresh look should not. Tags, the snipe list, Targets with the stock cap (db.targets)
+-- and kept items (db.kept) live outside settings (shared by every profile), so neither reset touches them. setupDone goes with them: setup asks
+-- for the mode and what you made, so clearing those runs it again (gone: the line when it is cleared).
+SE.MADE = {
+  { key = "watchGroups", label = "Watch groups and their items" },
+  { key = "phaseMarkers", label = "Phase markers" },
+  { key = "ignoredChars", label = "Ignored characters" },
+  { key = "goblinomics", label = "Goblinomics mode" },
+  { key = "setupDone", label = "First-time setup done", gone = "First-time setup runs again" },
+}
+
+-- What both resets keep that is not made of settings (SHARED_LINE: the settings that trim shared data, SE.SHARED),
+-- for the dialogs' Kept column.
+local SHARED_LINE = "Price history and archive limits"
+SE.RESET_ALWAYS = { "Profiles", SHARED_LINE, "Records, price history, tags, the snipe list, kept items, Targets and the stock cap" }
+
+-- The dialog line that names a cleared setting: a section's settings (SE.WHERE), a place on screen, or what a page
+-- remembers (SE.NO_CONTROL).
+local RESET_WHAT = {
+  general = "General: what opens first, time range, how gold is counted",
+  look = "Look: skin, scale, text size",
+  modules = "Modules: all back on",
+  tooltips = "Tooltips: lines, period, thresholds",
+  chat = "Chat & alerts: mail warning, summary and routes, deal chime, price checks, debug",
+  goblinomics = "Goblinomics: min profit per deal, Sniper, Recommended (not the stock cap), Crafts, Plan, Vendor, AH panel",
+  data = "Data & backups: price recording",
+  integrations = "Integrations: Use Mastercraft data",
+}
+local POSITIONS = "Window size and position, minimap button and Mail helper position"
+local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true }
+local VIEWS = "What the pages remember: views, sorts, Market selection, Plan amount"
+
+local function made(k)
+  for _, m in ipairs(SE.MADE) do if m.key == k then return m end end
+end
+
+-- Whether a reset keeps key k (everything: "Reset everything I made"): the page memory and the shared data settings
+-- always, what you made only for Reset settings.
+function SE.ResetKeeps(k, everything)
+  return SE.AccountWide(k) or (not everything and made(k) ~= nil) or false
+end
+
+-- The dialog line for key k, as that reset lists it.
+function SE.ResetLine(k, everything)
+  if SE.SHARED[k] then return SHARED_LINE end
+  local m = made(k)
+  if m then return everything and m.gone or m.label end
+  local where = SE.WHERE[k]
+  local section = where and where[1] or (k == "quietV1" and "chat") -- the quiet-chat flag only sets debug
+  if section then
+    if RESET_WHAT[section] then return RESET_WHAT[section] end
+    for _, d in ipairs(SE.SECTIONS) do if d.key == section then return d.label end end
+  end
+  return POSITION_KEYS[k] and POSITIONS or VIEWS
+end
+
+-- The dialog's lists: { clear = settings lines, made = things you made that go too, keep = lines }, from every
+-- settings key the page knows (SE.WHERE, SE.NO_CONTROL) and SE.MADE, through the same SE.ResetKeeps the reset uses.
+-- Cleared lines follow the section order.
+function SE.ResetLines(everything)
+  local rank = {}
+  for i, d in ipairs(SE.SECTIONS) do rank[RESET_WHAT[d.key] or d.label] = i end
+  rank[POSITIONS], rank[VIEWS] = #SE.SECTIONS + 1, #SE.SECTIONS + 2
+  local seen, clear = {}, {}
+  local function add(k)
+    if SE.ResetKeeps(k, everything) or made(k) then return end
+    local line = SE.ResetLine(k)
+    if not seen[line] then seen[line] = true; clear[#clear + 1] = line end
+  end
+  for k in pairs(SE.WHERE) do add(k) end
+  for k in pairs(SE.NO_CONTROL) do add(k) end
+  table.sort(clear, function(a, b) return (rank[a] or 0) < (rank[b] or 0) end)
+  local gone, keep = {}, {}
+  for _, m in ipairs(SE.MADE) do
+    if SE.ResetKeeps(m.key, everything) then keep[#keep + 1] = m.label else gone[#gone + 1] = m.gone or m.label end
+  end
+  for _, line in ipairs(SE.RESET_ALWAYS) do keep[#keep + 1] = line end
+  return { clear = clear, made = gone, keep = keep }
+end
+
+-- Back to defaults, in place (other code holds the table): every setting the reset does not keep is cleared, then
+-- the migration refills what must always exist. Records and price candles live outside settings and are untouched.
+function SE.Reset(s, everything)
   local drop = {}
-  for k in pairs(s) do if not KEEP[k] then drop[#drop + 1] = k end end
+  for k in pairs(s) do if not SE.ResetKeeps(k, everything) then drop[#drop + 1] = k end end
   for _, k in ipairs(drop) do s[k] = nil end
   A.DB.MigrateSettings(s)
   return s
+end
+
+local function copy(v)
+  if type(v) ~= "table" then return v end
+  local t = {}
+  for k, x in pairs(v) do t[k] = copy(x) end
+  return t
+end
+
+-- The Danger block's resets: the settings as they are go to db.resetUndo (a copy, with the profile name and the
+-- time; saved with the db, so it survives a /reload, and not part of backups, exports or profile copies), then the
+-- reset runs and applies live. "Reset everything I made" cleared setupDone, so setup opens. The reset touches
+-- settings only: the safety slot of DB.Safety is left to the Backups section, and records are never replaced.
+function SE.ResetNow(everything)
+  local d = A.DB.Get()
+  d.resetUndo = { t = time(), profile = A.Profiles.Active(), settings = copy(d.settings) }
+  SE.Reset(d.settings, everything)
+  if A.UI and A.UI.ApplyAll then A.UI.ApplyAll()
+  else A.Mode.Notify(); A.Modules.Notify() end
+  A.Data.Changed()
+  if everything then A.Profiles.CheckSetup() end
+end
+
+-- The copy the last reset kept, or nil.
+function SE.UndoInfo()
+  local u = A.DB.Get().resetUndo
+  return type(u) == "table" and type(u.settings) == "table" and u or nil
+end
+
+-- Put the settings from before the last reset back, in the profile that was active then. Returns true, or nil and
+-- why not (nothing kept, or another profile is active now). Records and every other profile stay as they are.
+function SE.UndoReset()
+  local u = SE.UndoInfo()
+  if not u then return nil, "There are no settings to restore." end
+  if A.Profiles.Active() ~= u.profile then
+    return nil, "Those settings belong to the profile " .. tostring(u.profile) .. ". Switch back to it in Settings > General to restore them."
+  end
+  A.Profiles.Refill(u.settings)
+  A.DB.Get().resetUndo = nil
+  return true
 end
 
 -- ## Key bindings
@@ -192,11 +447,52 @@ function SE.Unbind()
   return true
 end
 
+-- Key capture for the toggle binding, shared by the Settings page and the Blizzard options page. `frame` is the
+-- button that shows the key: its click calls cap:Toggle(), its OnKeyDown calls cap:Key(frame, key) while it
+-- captures. onChange() redraws the button after every start, stop and binding.
+function SE.Capture(frame, onChange)
+  local cap = { active = false }
+  function cap:Stop()
+    self.active = false
+    frame:EnableKeyboard(false)
+    onChange()
+  end
+  function cap:Toggle()
+    if self.active then return self:Stop() end
+    if InCombatLockdown and InCombatLockdown() then A.Print("key bindings cannot change in combat"); return end
+    self.active = true
+    frame:EnableKeyboard(true)
+    frame:SetPropagateKeyboardInput(false)
+    onChange()
+  end
+  function cap:Key(owner, k)
+    if not self.active then A.UI.SetPropagate(owner, true); return end
+    A.UI.SetPropagate(owner, false)
+    if k == "ESCAPE" then return self:Stop() end
+    local str = SE.KeyString(k, IsShiftKeyDown(), IsControlKeyDown(), IsAltKeyDown())
+    if not str then return end -- a modifier on its own: wait for the key
+    local prev = GetBindingAction and GetBindingAction(str)
+    local ok, why = SE.Bind(str)
+    if not ok then A.Print(why)
+    elseif prev and prev ~= "" and prev ~= SE.ACTION then A.Print(str .. " was bound to " .. prev .. ", now it opens the ledger") end
+    self:Stop()
+  end
+  function cap:Clear()
+    local ok, why = SE.Unbind()
+    if not ok then A.Print(why) end
+    self:Stop()
+  end
+  -- capture ends when the button is hidden (page closed, section changed, panel closed) and in combat
+  frame:SetScript("OnHide", function() if cap.active then cap:Stop() end end)
+  A.Events.Register("PLAYER_REGEN_DISABLED", function() if cap.active then cap:Stop() end end)
+  return cap
+end
+
 -- ## Popups
 
 if StaticPopupDialogs then
   StaticPopupDialogs["AHLEDGER_ERASE_ALL"] = {
-    text = "Erase ALL Forever Auctionator Ledger records (postings, sales, purchases, failures)? Settings and price history are kept. This cannot be undone.",
+    text = "Erase ALL records (postings, sales, purchases, failures)? Settings and price history are kept. A safety copy is kept; restore it from Data & backups > Backups.",
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
     OnAccept = function() A.DB.EraseRecords(); A.Print("all records erased") end,
@@ -216,24 +512,6 @@ if StaticPopupDialogs then
       local value = A.Cost.ParseMoney(text)
       if text:match("%S") and not value then A.Print("not an amount: " .. text); return end
       A.Cost.SetOverride(A.DB.Get(), data, value)
-    end,
-    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
-  }
-
-  -- Gold goal line of the Ledger page (Since last login panel). Empty text or "clear" removes it.
-  StaticPopupDialogs["AHLEDGER_SET_GOAL"] = {
-    text = "Gold goal (for example 500000 for 500,000 gold, or 12g 5s). Leave empty to clear it.",
-    button1 = ACCEPT or "Accept",
-    button2 = CANCEL or "Cancel",
-    hasEditBox = true,
-    OnAccept = function(self)
-      local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
-      local text = box and box:GetText() or ""
-      local v = text:match("%S") and A.DeskData.ParseGoal(text) or false
-      if v == nil then A.Print("not an amount: " .. text); return end
-      A.DeskData.SetGoal(A.DB.Get().settings, v or nil)
-      A.Data.Changed()
-      if A.UI and A.UI.RebuildSettings then A.UI.RebuildSettings() end
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
@@ -281,15 +559,47 @@ if StaticPopupDialogs then
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
 
-  StaticPopupDialogs["AHLEDGER_RESET_DEFAULTS"] = {
-    text = "Reset all Forever Auctionator Ledger settings to their defaults? Records and price history are kept. Watchlist pins and ignored characters are reset too.",
+  -- Profiles (Core/Profiles.lua). New: data = "blank" | "copy"; the new profile becomes the active one.
+  local function boxText(self)
+    local box = self and (self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox()))
+    return box and box:GetText() or ""
+  end
+  StaticPopupDialogs["AHLEDGER_NEW_PROFILE"] = {
+    text = "Name of the new profile:",
     button1 = ACCEPT or "Accept",
     button2 = CANCEL or "Cancel",
-    OnAccept = function()
-      SE.Reset(A.DB.Get().settings)
-      if A.UI and A.UI.ApplyAll then A.UI.ApplyAll() end
+    hasEditBox = true,
+    OnAccept = function(self, data)
+      local ok, res = A.Profiles.Create(boxText(self), data == "copy" and "copy" or "blank")
+      if not ok then A.Print(res); return end
+      if A.UI and A.UI.SwitchProfile then A.UI.SwitchProfile(res) else A.Profiles.Switch(res) end
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- data = the old name.
+  StaticPopupDialogs["AHLEDGER_RENAME_PROFILE"] = {
+    text = "New name for the profile %s:",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    hasEditBox = true,
+    OnAccept = function(self, data)
+      local ok, why = A.Profiles.Rename(data, boxText(self))
+      if not ok then A.Print(why); return end
       A.Data.Changed()
-      A.Print("settings reset to defaults")
+    end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+
+  -- data = the profile name.
+  StaticPopupDialogs["AHLEDGER_DELETE_PROFILE"] = {
+    text = "Delete the profile %s? Its settings are lost. Records and prices stay.",
+    button1 = ACCEPT or "Accept",
+    button2 = CANCEL or "Cancel",
+    OnAccept = function(_, data)
+      local ok, why = A.Profiles.Delete(data)
+      if not ok then A.Print(why); return end
+      A.Data.Changed()
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }

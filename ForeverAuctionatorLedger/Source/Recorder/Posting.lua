@@ -54,17 +54,83 @@ local function dropStale()
   end
 end
 
+-- The item id of an auction the AH can describe already (feature-detected; nil when it cannot).
+local function auctionItemID(auctionID)
+  local AH = C_AuctionHouse
+  if not (AH and AH.GetAuctionInfoByID) then return nil end
+  local ok, info = pcall(AH.GetAuctionInfoByID, auctionID)
+  if not ok or type(info) ~= "table" then return nil end
+  local id = type(info.itemKey) == "table" and info.itemKey.itemID or nil
+  if type(id) ~= "number" and type(info.itemLink) == "string" then id = A.Util.ItemIDFromLink(info.itemLink) end
+  return type(id) == "number" and id or nil
+end
+
+-- The server answers posts in order, each with AUCTION_HOUSE_AUCTION_CREATED or an AH error. The auction
+-- goes to the oldest pending post of its item when the AH names the item, else to the oldest pending post.
+-- A failed post is dropped by OnPostError, so it never takes the next post's auction id.
 function P.OnCreated(auctionID)
   dropStale()
-  local oldest
+  local itemID = auctionItemID(auctionID)
+  local oldest, oldestOfItem
   for _, p in pairs(A.DB.Get().postings) do
-    if p.state == "pending" and (not oldest or p.id < oldest.id) then oldest = p end
+    if p.state == "pending" then
+      if not oldest or p.id < oldest.id then oldest = p end
+      if itemID and p.itemID == itemID and (not oldestOfItem or p.id < oldestOfItem.id) then oldestOfItem = p end
+    end
   end
-  if oldest then
-    oldest.auctionID = auctionID
-    oldest.state = "open"
+  local p = oldestOfItem or oldest
+  if p then
+    p.auctionID = auctionID
+    p.state = "open"
     A.Data.Changed()
   end
+end
+
+-- An AH error soon after a post is that post's answer: the oldest such pending post failed and is dropped.
+-- AUCTION_HOUSE_POST_ERROR counts within ERROR_WINDOW seconds of the post. AUCTION_HOUSE_SHOW_ERROR also
+-- answers bids, buys and cancels, so it only counts within SHOW_WINDOW seconds, and is ignored when its code
+-- (Enum.AuctionHouseError) is one only bids and buys produce, or while a Sniper bid or commodity purchase
+-- sent in the last BID_WINDOW seconds may be what failed. Both events can fire for one failure, so errors
+-- in the same instant count once.
+local ERROR_WINDOW = 10
+local SHOW_WINDOW = 2
+local BID_WINDOW = 5
+local BID_ONLY = { "HigherBid", "BidIncrement", "BidOwn", "ItemNotFound", "MinBid", "DoubleBid", "ItemHasQuote" }
+local lastError
+
+-- window: how old (seconds) the failed post may be; ERROR_WINDOW when omitted.
+function P.OnPostError(window)
+  if not A.DB.ready then return end
+  window = window or ERROR_WINDOW
+  local stamp = GetTime and GetTime() or time()
+  if stamp == lastError then return end
+  lastError = stamp
+  local now, postings, oldest = time(), A.DB.Get().postings, nil
+  for _, p in pairs(postings) do
+    if p.state == "pending" and now - (p.t or 0) <= window and (not oldest or p.id < oldest.id) then oldest = p end
+  end
+  if oldest then
+    postings[oldest.id] = nil
+    A.Debug("post failed: " .. tostring(oldest.itemName) .. " x" .. tostring(oldest.qty) .. " not recorded")
+    A.Data.Changed()
+  end
+end
+
+local function bidOnly(code)
+  local E = type(Enum) == "table" and Enum.AuctionHouseError
+  if type(code) ~= "number" or type(E) ~= "table" then return false end
+  for _, name in ipairs(BID_ONLY) do
+    if E[name] == code then return true end
+  end
+  return false
+end
+
+-- AUCTION_HOUSE_SHOW_ERROR handler (event, code).
+function P.OnShowError(_, code)
+  if bidOnly(code) then return end
+  local S = A.Sniper
+  if S and S.SentWithin and S.SentWithin(BID_WINDOW) then return end
+  P.OnPostError(SHOW_WINDOW)
 end
 
 local function hookCommodity(loc, duration, quantity, unitPrice)
@@ -92,10 +158,15 @@ local function hookItem(loc, duration, quantity, bid, buyout)
 end
 
 -- Cancel fee: the money change after C_AuctionHouse.CancelAuction. The hook runs before the server
--- answers, so GetMoney() there is the balance before; the next PLAYER_MONEY that lowers it within
--- CANCEL_WINDOW seconds gives the fee, stored on the posting (cancelFee) for its failure record.
+-- answers, so GetMoney() there is the balance before. Cancels wait in order (FIFO); each PLAYER_MONEY that
+-- lowers the balance gives the oldest waiting cancel (within CANCEL_WINDOW seconds) its fee, measured from
+-- the balance after the previous fee, and stores it on the posting (cancelFee) for its failure record. A
+-- drop equal to the deposit of a post made within CANCEL_WINDOW (pending or just opened) is that deposit (a
+-- repost after the cancel), not a fee: the balance moves down and no cancel is answered.
 local CANCEL_WINDOW = 10
-local pendingCancel
+local pendingCancels = {} -- { auctionID, t }, oldest first
+local cancelBase          -- the balance the next fee is measured from
+local depositsSeen = setmetatable({}, { __mode = "k" }) -- recent posts whose deposit was already taken
 
 local function money()
   if not GetMoney then return nil end
@@ -103,21 +174,41 @@ local function money()
   return ok and type(v) == "number" and v or nil
 end
 
+local function expireCancels(now)
+  while pendingCancels[1] and now - pendingCancels[1].t > CANCEL_WINDOW do table.remove(pendingCancels, 1) end
+end
+
 function P.OnCancel(auctionID)
   if not A.DB.ready then return end
-  local m = money()
-  pendingCancel = m and { auctionID = auctionID, money = m, t = time() } or nil
+  local m, now = money(), time()
+  if not m then return end
+  expireCancels(now)
+  if not pendingCancels[1] then cancelBase = m end
+  pendingCancels[#pendingCancels + 1] = { auctionID = auctionID, t = now }
+end
+
+-- A post made within CANCEL_WINDOW whose deposit is `drop` and not yet taken, or nil.
+local function depositPost(drop, now)
+  for _, p in pairs(A.DB.Get().postings) do
+    if (p.state == "pending" or p.state == "open") and p.deposit == drop and not depositsSeen[p]
+       and now - (p.t or 0) <= CANCEL_WINDOW then return p end
+  end
 end
 
 function P.OnMoney()
-  local c = pendingCancel
-  if not c then return end
-  if time() - c.t > CANCEL_WINDOW then pendingCancel = nil; return end
+  if not pendingCancels[1] then return end
+  local now = time()
+  expireCancels(now)
   local m = money()
-  if not m or m >= c.money then return end
-  pendingCancel = nil
+  if not (pendingCancels[1] and m) then return end
+  if m >= cancelBase then cancelBase = m; return end -- money came in: later fees are measured from here
+  local fee = cancelBase - m
+  cancelBase = m
+  local dp = depositPost(fee, now)
+  if dp then depositsSeen[dp] = true; return end
+  local c = table.remove(pendingCancels, 1)
   for _, p in pairs(A.DB.Get().postings) do
-    if p.auctionID and p.auctionID == c.auctionID then p.cancelFee = c.money - m; break end
+    if p.auctionID and p.auctionID == c.auctionID then p.cancelFee = fee; break end
   end
 end
 
@@ -169,4 +260,6 @@ A.OnReady(function()
   A.Events.Register("PLAYER_MONEY", P.OnMoney)
   A.Events.Register("OWNED_AUCTIONS_UPDATED", onOwnedUpdated)
   A.Events.Register("AUCTION_HOUSE_AUCTION_CREATED", function(_, id) P.OnCreated(id) end)
+  A.Events.Register("AUCTION_HOUSE_SHOW_ERROR", P.OnShowError)
+  A.Events.Register("AUCTION_HOUSE_POST_ERROR", function() P.OnPostError() end)
 end)

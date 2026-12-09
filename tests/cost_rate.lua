@@ -1,4 +1,4 @@
--- Tests for AHL-10 (added block): crafted cost basis, exposure-based sale rate, sell-through, stop flag.
+-- Tests for crafted cost basis, SellChance exposure (imported postings too), sale rate, sell-through, stop flag.
 -- Loaded by tests/run.lua: dofile(...)(A, eq, fresh, NOW).
 return function(A, eq, fresh, NOW)
   local R, IS, C, Q = A.Rate, A.ItemStats, A.Cost, A.Query
@@ -63,9 +63,13 @@ return function(A, eq, fresh, NOW)
   MastercraftDB = nil
   H.HomePrice = realPrice
 
-  -- ## Exposure per posting
+  -- ## Exposure per posting (SellChance.Exposure)
   fresh(); db = A.DB.Get()
-  local function exp(p, sales, now) return R.PostingExposure(p, R.SoldBy(sales)[p.id], now or NOW) end
+  local SC = A.SellChance
+  local function exp(p, sales, now)
+    local x = SC.Exposure(p, SC.Outcomes(sales), now or NOW)
+    return x.sold, x.unitDays
+  end
   local p1 = post(db, { state = "expired", endT = NOW - 10 * DAY + 86400 })
   local s, d = exp(p1, {})
   eq(s, 0, "expired: no sold"); near(d, 1, "expired: full duration unit-day")
@@ -75,9 +79,6 @@ return function(A, eq, fresh, NOW)
   local p3 = post(db, { state = "expired", endT = nil })
   s, d = exp(p3, {})
   near(d, 1, "no endT: falls back to the duration")
-  local p3b = post(db, { state = "expired", endT = nil })
-  p3b.duration = nil
-  eq(exp(p3b, {}), nil, "no endT and no duration: not measurable")
   local p4 = post(db, { state = "sold", qty = 1, endT = NOW - 10 * DAY + 12 * 3600 })
   local sl = { sale(db, p4, 1, p4.t + 12 * 3600) }
   s, d = exp(p4, sl)
@@ -93,16 +94,37 @@ return function(A, eq, fresh, NOW)
   s, d = exp(p7, {})
   near(d, 1, "open past its duration: capped at the duration")
 
-  -- ## Model
-  local lam, alpha, beta = R.Shrink(6, 12, 0.5, 4)
-  near(lam, (6 + 4 * 0.5) / (12 + 4), "shrink lambda"); near(alpha, 8, "shrink alpha"); near(beta, 16, "shrink beta")
-  near(R.PSell(alpha, beta, 1), 1 - (16 / 17) ^ 8, "P(sell within 1 day)")
-  near(R.PSell(alpha, beta, 0), 0, "P(sell within 0)")
-  eq(R.PSell(alpha, beta, 3) > R.PSell(alpha, beta, 1), true, "P grows with T")
-  near(R.PSell(select(2, R.Shrink(0, 5, 0)), select(3, R.Shrink(0, 5, 0)), 1), 0, "no sales, no prior: 0")
-  near(select(1, R.Shrink(0, 0, nil)), 0, "no data: lambda 0")
+  -- ## Imported Journalator postings: no duration, no end time, remaining 0. A sold-out one needs no end time
+  -- (exposure runs to the last sale); unsold units with no end run 24 h (SC.HORIZON_DURATION). One with no
+  -- known outcome (never paired: "imported"; marked sold with no sale linked) counts nowhere.
+  local function imported(f)
+    local p = post(db, f)
+    p.duration, p.endT, p.remaining, p.src = nil, nil, 0, "journalator"
+    return p
+  end
+  local i1 = imported({ state = "sold", qty = 2 })
+  sl = { sale(db, i1, 1, i1.t + 3 * 3600), sale(db, i1, 1, i1.t + 9 * 3600) }
+  s, d = exp(i1, sl)
+  eq(s, 2, "imported sold out: both units sold"); near(d, (3 + 9) / 24, "imported sold out: each unit until its sale")
+  near(SC.Exposure(i1, SC.Outcomes(sl), NOW).days, 9 / 24, "imported sold out: listed until the last sale")
+  local i2 = imported({ state = "sold", qty = 3 })
+  sl = { sale(db, i2, 1, i2.t + 6 * 3600) }
+  s, d = exp(i2, sl)
+  eq(s, 1, "imported partly sold"); near(d, 6 / 24 + 2, "imported unsold units: 24 h")
+  local i3 = imported({ state = "imported", qty = 1 })
+  eq(SC.Exposure(i3, SC.Outcomes({}), NOW), nil, "imported, never paired: no exposure")
+  local i5 = imported({ state = "sold", qty = 1 })
+  eq(SC.Exposure(i5, SC.Outcomes({}), NOW), nil, "imported sold with the sale linked elsewhere: no exposure")
+  local i4 = imported({ state = "expired", qty = 1 })
+  i4.duration = 1
+  s, d = exp(i4, {})
+  near(d, 2 / 24, "imported with a known duration: that duration")
+  A.Data.Changed()
+  local ci = SC.Chance(700, { db = db, now = NOW })
+  eq(ci.confidence ~= "inferred", true, "imported postings give the item a sell chance")
+  eq(ci.sold, 6, "imported sales count in the item's sold units (3 of the 6)")
 
-  -- ## Index: prior = median rate, confidence badges
+  -- ## SellChance.Build: prior = median rate, confidence badges
   fresh(); db = A.DB.Get(); nextId = 100
   local function mk(id, name, sold, lastAge, extra)
     for i = 1, sold do
@@ -116,26 +138,22 @@ return function(A, eq, fresh, NOW)
   mk(2, "B", 1, 1, 1) -- 1 / 2 = 0.5
   mk(3, "C", 1, 1, 9) -- 1 / 10 = 0.1
   A.Data.Changed()
-  local ix = R.Index(db, nil, NOW)
-  near(ix.lambda0, 0.5, "class prior is the median rate")
-  local a, b = R.Item(ix, 1, "A", NOW), R.Item(ix, 2, "B", NOW)
-  near(a.rawLambda, 1, "A raw rate"); near(a.lambda, (4 + 4 * 0.5) / (4 + 4), "A shrunk rate")
-  eq(a.lowConfidence, false, "4 sales: not low"); eq(b.lowConfidence, true, "1 sale: low")
-  eq(R.Badge(a), nil, "no badge for solid fresh data"); eq(R.Badge(b), "low confidence", "low badge")
-  eq(R.Index(db, nil, NOW), ix, "index is cached")
-  eq(R.Item(ix, 99, "none", NOW), nil, "unknown item has no exposure")
+  local b0 = SC.Build(db, NOW)
+  near(b0.lambda0, 0.5, "prior is the median rate")
+  local a, b = SC.Chance(1, { db = db, now = NOW }), SC.Chance(2, { db = db, now = NOW })
+  near(a.lambda, (4 + 1) / (4 + 1 / 0.5), "A shrunk rate: 4 sold over 4 unit-days, the prior worth one sale")
+  eq(a.confidence, "medium", "4 sales: not low"); eq(b.confidence, "low", "1 sale: low")
+  eq(SC.Badge(a.confidence), nil, "no badge for solid fresh data"); eq(SC.Badge(b.confidence), "low confidence", "low badge")
+  eq(SC.Build(db, NOW), b0, "build is cached")
+  eq(SC.Chance(99, { db = db, now = NOW, name = "none" }).confidence, "inferred", "unknown item: the prior estimate")
   mk(4, "D", 3, 5) -- 3 sales, last activity 5 days ago
   A.Data.Changed()
-  local dd = R.Item(R.Index(db, nil, NOW), 4, "D", NOW)
-  eq(dd.stale, true, "older than 3 days: stale"); eq(dd.lowConfidence, false, "3 sales: not low")
-  eq(R.Badge(dd), "stale", "stale badge")
-  mk(5, "E", 1, 6)
-  A.Data.Changed()
-  eq(R.Badge(R.Item(R.Index(db, nil, NOW), 5, "E", NOW)), "low confidence, stale", "both badges")
-  -- Ignored characters stay out of the index.
+  local dd = SC.Chance(4, { db = db, now = NOW })
+  eq(dd.confidence, "stale", "older than 3 days: stale"); eq(SC.Badge(dd.confidence), "stale", "stale badge")
+  -- Ignored characters stay out.
   db.settings.ignoredChars = { ["Hero-Realm-Alliance"] = true }
   A.Data.Changed()
-  eq(R.Item(R.Index(db, nil, NOW), 1, "A", NOW), nil, "ignored character has no exposure")
+  eq(SC.Chance(1, { db = db, now = NOW }).confidence, "inferred", "ignored character gives no sell chance")
   db.settings.ignoredChars = nil
   A.Data.Changed()
 
@@ -146,15 +164,13 @@ return function(A, eq, fresh, NOW)
   local pc = post(db, { state = "expired", endT = NOW - 10 * DAY + 86400 }); fail(db, pc, "expired", 1, 10, pc.endT)
   A.Data.Changed()
   local S = IS.Compute(db, { itemID = 700, name = "Rate Herb" }, nil)
-  near(S.rate, 1 / 3, "old rate kept: sold / (sold + expired + cancelled)")
-  near(S.exposure.days, 1 / 24 + 2 / 24 + 1, "exposure unit-days: sale + cancel + expiry")
+  near(S.rate, 1 / 2, "sale rate: sold / (sold + expired), the cancel is no failure")
+  near(S.exposure.unitDays, 1 / 24 + 2 / 24 + 1, "exposure unit-days: sale + cancel + expiry")
   eq(S.exposure.sold, 1, "exposure sold units")
   near(S.sellThrough, 0.5, "sell-through ignores cancels")
   near(S.lostDepositRate, 20 / 30, "lost-deposit rate: lost / (lost + returned)")
   eq(S.sellChance ~= nil and S.sellChance > 0 and S.sellChance < 1, true, "sell chance is a probability")
-  eq(S.confidence, "low confidence, stale", "badge on one sale, 10 days old")
-  -- Without cancel: the cancelled unit would count as a failure in the old rate only.
-  eq(R.Item(R.Index(db, nil, NOW), 700, "Rate Herb", NOW).sold, 1, "cancel adds no sale")
+  eq(S.confidence, "stale", "badge on one sale, 10 days old")
 
   -- ## Flags / stop posting
   local f = R.Flags({ sold = 1, expired = 3, depositLost = 100, gross = 1000, cut = 50 })
@@ -189,13 +205,13 @@ return function(A, eq, fresh, NOW)
   eq(by.Dud.confidence, "low confidence", "row: low confidence")
   eq(by.Good.stop, nil, "row: good item not flagged")
   eq(by.Good.sellChance ~= nil and by.Good.sellChance > 0, true, "row: sell chance")
-  eq(by.Good.saleRate, 1, "row: old saleRate kept")
+  eq(by.Good.saleRate, 1, "row: saleRate")
   local csv = A.Stats.ItemsCSV(rows)
   eq(csv:find("Sell chance %%") ~= nil and csv:find("Stop posting", 1, true) ~= nil, true, "csv columns")
   local filtered = Q.Items(db, "7d", nil, NOW, nil)
   eq(#filtered >= 0, true, "range filter runs")
 
-  -- ## Post hint tiers use the exposure model
+  -- ## Post hint tiers: the sale rate at or below / above the hint price
   fresh(); db = A.DB.Get(); nextId = 100
   local posts, sales, fails = {}, {}, {}
   for i = 1, 3 do -- cheap postings: sell
@@ -208,23 +224,13 @@ return function(A, eq, fresh, NOW)
   end
   local pcx = post(db, { unit = 5000, state = "cancelled", t = NOW - 2 * DAY, endT = NOW - 2 * DAY + 3600 })
   posts[#posts + 1] = pcx; fails[#fails + 1] = { postingId = pcx.id, kind = "cancelled", qty = 1 }
-  local h = IS.PostHint(sales, fails, posts, NOW, 0.5)
-  eq(h.atOrBelow.rate, 1, "hint: old tier rate kept"); near(h.above.rate, 0, "hint: old above rate (cancel excluded by outcome)")
-  eq(h.above.units, 3, "hint: old above units")
-  eq(h.atOrBelow.chance ~= nil and h.above.chance ~= nil, true, "hint: tier chances")
-  eq(h.atOrBelow.chance > h.above.chance, true, "hint: cheap tier sells faster")
-  near(h.above.chance, R.PSell(select(2, R.Shrink(0, 2 + 1 / 24, 0.5)), select(3, R.Shrink(0, 2 + 1 / 24, 0.5)), 1), "hint: cancel counted as exposure only")
-  eq(h.lowConfidence, false, "hint: 3 sales not low"); eq(h.stale, false, "hint: fresh")
-  eq(h.badge, nil, "hint: no badge")
-  local h2 = IS.PostHint({ sales[1] }, {}, { posts[1] }, NOW, 0.5)
-  eq(h2.badge, "low confidence", "hint: one sale is low confidence")
-  local h3 = IS.PostHint(sales, fails, posts, NOW + 10 * DAY, 0.5)
-  eq(h3.badge, "stale", "hint: stale after 3 days")
-  local text = A.Tooltip.HintText(h2)
-  eq(text:find("low confidence", 1, true) ~= nil, true, "hint text shows the badge")
-  eq(A.Tooltip.HintText(h):find("/1d", 1, true) ~= nil, true, "hint text shows the sell chance")
+  local h = IS.PostHint(sales, fails, posts)
+  eq(h.atOrBelow.rate, 1, "hint: cheap tier sells"); near(h.above.rate, 0, "hint: dear tier expires")
+  eq(h.above.units, 2, "hint: the cancelled unit is no failure and not counted")
+  local text = A.Tooltip.HintText(h)
+  eq(text:find("100%", 1, true) ~= nil and text:find("/1d", 1, true) == nil, true, "hint text shows the tier sale rates")
 
-  -- ## Stays O(records): one index build serves every item
+  -- ## Stays O(records): one build serves every item
   fresh(); db = A.DB.Get(); nextId = 100
   for i = 1, 3000 do
     local p = post(db, { itemID = 1000 + (i % 300), itemName = "Bulk" .. (i % 300), t = NOW - (i % 20) * DAY, state = "expired",
@@ -233,9 +239,9 @@ return function(A, eq, fresh, NOW)
   end
   A.Data.Changed()
   local clock = os.clock()
-  ix = R.Index(db, nil, NOW)
-  for i = 0, 299 do R.Item(ix, 1000 + i, "Bulk" .. i, NOW) end
-  eq(R.Index(db, nil, NOW), ix, "bulk: index cached")
+  local bb = SC.Build(db, NOW)
+  for i = 0, 299 do SC.Chance(1000 + i, { build = bb, now = NOW, name = "Bulk" .. i }) end
+  eq(SC.Build(db, NOW), bb, "bulk: build cached")
   eq(os.clock() - clock < 1.5, true, "bulk: 3000 postings, 300 items in well under 1.5 s")
   eq(#Q.Items(db, "all", nil, NOW, nil) > 0, true, "bulk: Items rows")
 end

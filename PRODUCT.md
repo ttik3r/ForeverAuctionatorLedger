@@ -13,7 +13,7 @@ The shipped surface is the WoW: Forever game client (Lua frames, Interface 16001
 WoW: Forever players who use Auctionator. The addon is released publicly.
 
 - **Ledger mode** (default): casual to regular AH sellers who want to know what they really earned after the AH cut, deposits, cancels and expiries, at the AH or away from it.
-- **Goblinomics mode**: goldmakers who want a ranked plan of next actions (relist, snipe, restock, craft, disenchant, vendor) within their gold, bag slots and minutes.
+- **Goblinomics mode**: goldmakers who want a ranked plan of next actions (relist, snipe, craft, disenchant, vendor) within their gold, bag slots and minutes.
 
 ## Product Purpose
 
@@ -26,19 +26,21 @@ An Auctionator plugin, not a replacement AH: it takes Auctionator's prices and n
 ## Operating Context
 
 - Two entry points: a narrow side panel docked to the AH window, and the full standalone window (minimap button, addon compartment, panel), usable away from the AH.
-- One title-bar switch changes the workspace between Ledger (Ledger, Activity, Market, Bags, Stats) and Goblinomics (trading navigation that opens on Home, with Activity, Bags and Stats as tabs too). Both use the same history, prices and watchlists.
-- Settings > Modules turns individual features off, live: the Market, Bags and Stats pages, the Sniper, Restock, Crafts, Disenchant and Vendor tools, the Auction House panel, the minimap button, tooltip lines and the cooldown and mail alerts. Home, Ledger, Activity, Settings and the price recorder are core.
+- One title-bar switch changes the workspace between Ledger (Ledger, Activity, Market, Bags, Stats) and Goblinomics (trading navigation that opens on the Ledger page, with Activity, Bags and Stats as tabs too). Both use the same history, prices and watchlists.
+- Settings > Modules turns individual features off, live: the Market, Bags and Stats pages, the Sniper, Crafts, Disenchant and Vendor tools, the Auction House panel, the minimap button, tooltip lines and the cooldown and mail alerts. Plan, Ledger, Activity, Settings and the price recorder are core.
 - Data is account-wide SavedVariables; imports from Journalator, TSM and Auctionator posts exist with undo.
 
 ## Capabilities and Constraints
 
-- Interface 16001 (WoW: Forever). Auctionator is required and is the only price source; call it only through `Auctionator.API.v1`. Never copy Auctionator code.
+- Interface 16001 (WoW: Forever). Auctionator is required and is the only price source. Never copy Auctionator code.
+- Auctionator is reached only from `Source/Integration/`: no other file names its global (`Auctionator`, `AuctionatorTabs_Selling`, ...) or its saved variables (`AUCTIONATOR_POSTING_HISTORY`), `Auctionator.API.v1` included. Prefer `Auctionator.API.v1`. An internal (its price database, event bus, tooltip hook, formatters, Selling tab, posting history) is allowed only there, behind a wrapper that is `pcall`-guarded and has a fallback when the internal is missing: no data, `nil`, `false`, our own formatter, or a one-line reason for the player. `tests/integration_rule.lua` scans `Source/` for the rule and stubs each internal away.
 - One purchase per hardware event: no auto-buy, no unattended scan. No posting, cancel, mail or vendor automation.
 - Store the AH cut and deposit from game data, never hardcoded percentages.
-- Looks like Classic WoW and Auctionator: Blizzard frame outside, the addon's own skin inside. Skins are live (Stone, Classic, Terminal).
+- Looks like Classic WoW and Auctionator: Blizzard frame outside, the addon's own skin inside. The supported skins are Stone, Classic and Terminal, plus EllesmereUI while EllesmereUI is loaded, switched live; the standalone window follows the one the player picks.
+- Helpers that attach to a default Blizzard window (the AH helper panel, and any like it) always use the Classic skin. Other helpers either keep a fixed skin or follow the selected one.
 - The player's text size scales all UI; layouts must hold at the minimum window size and the largest text size.
 - Iterate in the browser playground before deploying. The HTML/CSS detector and live element picking do not apply: the playground draws the Lua UI on a canvas.
-- Terminology: Ledger, Goblinomics (name is fixed), Home (the daily plan and the money tiles), Desk-style Ledger page, Activity, Market, Stats, Sniper, Restock, Crafts, Disenchant, Vendor, Bags, Blackwater (the 15% neutral AH).
+- Terminology: Ledger, Goblinomics (name is fixed), Plan (the daily plan), Desk-style Ledger page, Activity, Market, Stats, Sniper, Crafts, Disenchant, Vendor, Bags, Blackwater (the 15% neutral AH).
 
 ## Brand Commitments
 

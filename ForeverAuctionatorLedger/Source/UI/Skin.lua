@@ -14,6 +14,7 @@ local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 UI.GOBLIN = "Interface\\AddOns\\" .. A.name .. "\\Media\\Goblinomics" -- goblin head with a top hat: the addon's logo and the Goblinomics switch
 UI.MINIMAP_ICON = UI.GOBLIN -- minimap button and AddOns list (.toc IconTexture)
 UI.COG = "Interface\\AddOns\\" .. A.name .. "\\Media\\Cog"
+UI.GOBLIN_RING = "Interface\\AddOns\\" .. A.name .. "\\Media\\GoblinRing" -- the portrait medallion's ring while Goblinomics is on (scripts/goblin_ring.lua)
 
 -- Colour tokens (S.C.gold, ...) come from the active theme (UI/Themes.lua). Applying a theme
 -- copies the values into these same tables, so pages may capture S.C and its entries once.
@@ -30,7 +31,8 @@ function S.Apply(name)
     for i = 1, 4 do t[i] = v[i] end
   end
   -- optional tokens fall back to a base token (or a fixed colour)
-  for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue", zebra = { 0, 0, 0, 0 } }) do
+  for k, base in pairs({ side = "panel", sideBorder = "border", head = "text", accent = "blue", zebra = { 0, 0, 0, 0 },
+    ring = S.GOBLIN_GREEN }) do
     if not th.c[k] then
       local t, v = C[k] or {}, type(base) == "table" and base or th.c[base]
       C[k] = t
@@ -60,7 +62,10 @@ end
 -- row built 28 px tall elsewhere). Read through S.Compact; rows still go through S.RowH, which keeps them above the
 -- text height.
 S.COMPACT = { barH = 26, btnH = 22, gap = 3, rowH = 24 }
-S.RING_GOLD = { 1, 0.8, 0.45 } -- the portrait ring's tint while Goblinomics is on (S.GoblinSwitch)
+-- Goblinomics on: the switch's ring colour in the line-ring shapes (S.GoblinSwitch), unless the theme sets `ring`.
+-- Goblin green, a different hue from the client's bronze ring art, so on and off never look alike (AHL-136).
+-- Media/GoblinRing has it baked in.
+S.GOBLIN_GREEN = { 0.55, 1, 0.33 }
 function S.Compact(key)
   local l = S.theme.compact
   local v = l and l[key]
@@ -143,7 +148,7 @@ function S.Activate()
   S.activated = true
   local name = A.DB.ready and UI.Settings().skin or nil
   if A.DB.ready then S.ApplyTextSize(A.Settings.TextOffset(UI.Settings())) end
-  return S.Apply(name)
+  return S.Apply(A.Ellesmere.SkinName(name))
 end
 
 S.Apply("stone")
@@ -222,16 +227,22 @@ function S.OnTextSize(fn) textCallbacks[#textCallbacks + 1] = fn end
 -- fn() runs after a theme change and after a text size change: for layouts sized from S.Metric / S.RowH.
 function S.OnRelayout(fn) S.OnSkin(fn); S.OnTextSize(fn) end
 
--- Every addon font = its Blizzard base plus `offset` points (live: font objects update their users).
+-- Every addon font = its Blizzard base plus `offset` points, in the base's own font file or, while Settings > Look > Font
+-- picks EllesmereUI's (Integration/Ellesmere.lua), in that one; a file the game cannot load falls back to the base's
+-- (live: font objects update their users).
 function S.ApplyTextSize(offset)
   offset = offset or 0
   S.textOffset = offset
+  local face = A.Ellesmere.FontPath()
   for _, spec in ipairs(FONT_SPECS) do
     local obj, base = S.Fonts[spec.key], _G[spec.base]
     obj:CopyFontObject(base)
-    if offset ~= 0 and base.GetFont then
+    if (offset ~= 0 or face) and base.GetFont then
       local path, size, flags = base:GetFont()
-      if path and size then obj:SetFont(path, math.max(8, size + offset), flags or "") end
+      if path and size then
+        size, flags = math.max(8, size + offset), flags or ""
+        if obj:SetFont(face or path, size, flags) == false and face then obj:SetFont(path, size, flags) end
+      end
     end
   end
   for _, fn in ipairs(textCallbacks) do pcall(fn) end
@@ -267,11 +278,11 @@ function S.Money(v, name)
   return name and S.Color(t, name) or t
 end
 
--- "+1g" green, "-1g" red, 0 muted.
-function S.Signed(v)
-  v = v or 0
-  if v > 0 then return S.Color("+" .. U.CoinsShort(v), "green") end
-  if v < 0 then return S.Color(U.CoinsShort(v), "red") end
+-- "+1g" green, "-1g" red, 0 muted. fmt: the money formatter (U.CoinsShort; U.CoinsUnit for a narrow cell).
+function S.Signed(v, fmt)
+  v, fmt = v or 0, fmt or U.CoinsShort
+  if v > 0 then return S.Color("+" .. fmt(v), "green") end
+  if v < 0 then return S.Color(fmt(v), "red") end
   return S.Color("0", "muted")
 end
 
@@ -618,7 +629,7 @@ function S.SplitH(parent, frames, weights, gap, minW)
   layout()
 end
 
-local CLEAR, DISABLED_EDGE = { 0, 0, 0, 0 }, { 1, 1, 1, 0.08 }
+local CLEAR, DISABLED_EDGE = { 0, 0, 0, 0 }, { 1, 1, 1, 0.22 }
 
 -- ## KPI tile -------------------------------------------------------------------
 
@@ -636,7 +647,7 @@ end
 
 -- Label, value and sub line stack top to bottom: KPI_PAD (top, bottom, gap) for a stock tile, a short one and a
 -- value-only one. Tile styles (tile:SetStyle): nil is the stock tile, "dense" the same lines with the short insets
--- whatever the height (the Home row), "value" a label and a value without the sub line (Home in a narrow window).
+-- whatever the height (a tile row), "value" a label and a value without the sub line (a narrow window).
 local KPI_PAD = { full = { 8, 8, 2 }, short = { 6, 5, 1 }, value = { 5, 5, 1 } }
 local function kpiNeed(pad, noSub)
   return pad[1] + lineH(S.Fonts.label) + pad[3] + lineH(S.Fonts.big) + pad[2] + (noSub and 0 or pad[3] + lineH(S.Fonts.label))
@@ -679,6 +690,12 @@ function S.Kpi(parent)
     t.sub:SetPoint("BOTTOMLEFT", t, "BOTTOMLEFT", 12, bottom)
     t.sub:SetPoint("RIGHT", t, "RIGHT", -8, 0)
     t.sub:SetShown(t.style ~= "value")
+    -- the short form of the sub line (Set's last argument) when the whole one is wider than the tile
+    local sub = t._sub
+    if sub then
+      t.sub:SetText(sub)
+      if t._shortSub and t.sub:GetUnboundedStringWidth() > (t:GetWidth() or 0) - 20 then t.sub:SetText(t._shortSub) end
+    end
   end
   place()
   t:SetScript("OnSizeChanged", place)
@@ -687,10 +704,12 @@ function S.Kpi(parent)
     self.style = style
     place()
   end
-  function t:Set(label, value, sub, accent)
+  function t:Set(label, value, sub, accent, shortSub)
     self.label:SetText((label or ""):upper())
     self.value:SetText(value or "")
-    self.sub:SetText(sub or "")
+    self._sub, self._shortSub = sub or "", shortSub
+    self.sub:SetText(self._sub)
+    if shortSub then place() end
     self._accent = accent
     setColor(self.accent, C[accent] or C.gold, 0.85)
     local row = self:GetParent()
@@ -834,10 +853,15 @@ local function buttonLook(b)
   elseif b.mode == "flat" then b.edge.Configure("line", 1, C.border) end
   local font = native and S.Fonts.normal or S.Fonts.base
   b:SetNormalFontObject(font)
+  -- The stock template swaps to its own fixed-size fonts on hover and when disabled: the label grew or shrank
+  -- under the mouse and lost the text size. These are the addon's copies, at the text size.
+  b:SetHighlightFontObject(S.Fonts.base)
+  b:SetDisabledFontObject(S.Fonts.disable)
   b.fs:SetFontObject(font) -- also drops a colour set by a custom look
   b.fs:ClearAllPoints()
   b.fs:SetPoint("LEFT", b, "LEFT", 6, 0)
   b.fs:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+  b.fs:SetWordWrap(false) -- a label is one line: FitWidth widens the button, never a second line
   b.fs:SetJustifyH("CENTER")
   if b.autoH then followHeight(b, th.btnH) end
   if b.fit then b.fit() end -- the theme may swap the label font
@@ -880,7 +904,7 @@ local function newButton(parent, text, w, h, onClick, action)
     if m == "raised" then
       local pressed = self.selected or self.down -- a chip that is on, or any button under the mouse, sits in
       if not self:IsEnabled() then
-        setColor(self.bg, C.btnBg, 0.6); self.edge.SetColors(C.btnDark, C.btnDark)
+        setColor(self.bg, C.btnBg, 0.6); self.edge.SetColors(C.btnLight, C.btnDark) -- dim text, the frame stays
         self.fs:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
       else
         setColor(self.bg, (sel or self.down) and C.btnSelBg or C.btnBg)
@@ -918,7 +942,9 @@ function S.ActionButton(parent, text, w, h, onClick) return newButton(parent, te
 
 -- Button width that follows its label: at least minW (the width it was designed at, so the normal text size
 -- keeps it), wider when the label needs it (a bigger text size, a longer SetLabel). Re-fits after a text size
--- or theme change. Returns the button.
+-- or theme change. The game can measure a label before its font is ready (first build, right after a text size
+-- change) and report it short, so it is measured again on the next frame and whenever the button shows.
+-- Returns the button.
 function S.FitWidth(b, minW, pad)
   pad = pad or 16
   function b.fit()
@@ -926,8 +952,13 @@ function S.FitWidth(b, minW, pad)
     local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
     b:SetWidth(math.max(minW, math.ceil(w or 0) + pad))
   end
-  S.OnTextSize(b.fit)
-  b.fit()
+  local function refit()
+    b.fit()
+    if C_Timer and C_Timer.After then C_Timer.After(0, b.fit) end
+  end
+  S.OnTextSize(refit)
+  b:HookScript("OnShow", b.fit)
+  refit()
   return b
 end
 
@@ -965,8 +996,12 @@ function S.Dialog(name, w, h, title)
   d:SetFrameStrata("FULLSCREEN_DIALOG")
   d:EnableMouse(true)
   S.SkinRoot(d)
-  d.panel = S.Panel(d, { title = title or "" })
+  -- A frame's own FontStrings draw under its child frames, so the panel sits one level below the dialog: callers'
+  -- labels, help and error text (regions of d) draw over it, and their child frames start above d.
+  d:SetFrameLevel(10)
+  d.panel = S.Panel(d, { title = title or "", bg = C.dialog, tex = true })
   d.panel:SetAllPoints(d)
+  d.panel:SetFrameLevel(d:GetFrameLevel() - 1)
   d.closeButton = S.Button(d, "Close", 70, 22, function() d:Hide() end)
   d.closeButton:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -6)
   function d:SetTitle(t) self.panel.title:SetText((t or ""):upper()) end
@@ -977,7 +1012,7 @@ end
 -- Flow toolbar: the one layout for a row of buttons that may not fit its width (Goldmaking's sub-tabs, the nav's
 -- time range, the Auction House panel's tabs, the Market filter block). Its More menu has no title row.
 --   flow = S.Flow(host, { gap = 4, rowGap = 4, maxLines = 2, moreLabel = "More" })
---   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Home", selected = fn() -> bool
+--   flow:Set(items)       items in display order: { b = button (FitWidth), label = "Plan", selected = fn() -> bool
 --                         (a radio entry in the menu) , pick = fn() (the menu entry's action), order = number (optional:
 --                         the menu lists entries by it, folded and extra together), lead = number (optional: extra gap
 --                         before the button when it is not first on its line, to set a different kind of button apart),
@@ -1320,18 +1355,25 @@ local function applyFlatChrome(f, on)
 end
 
 -- ## Goblinomics switch ---------------------------------------------------------
--- The addon's logo and the Goblinomics switch: the goblin head, always in colour. A ring has no texture of its own (no
--- masks, no atlas), so a ring is drawn from CreateLine segments in theme colours. Three shapes:
---  * SetDiameter(d): a Button with the head inside a 1 px ring (dim off, C.gold on) - the plain bar and the nav.
+-- The addon's logo and the Goblinomics switch: the goblin head, always in colour. On, the ring is goblin green in every
+-- shape (the theme's `ring` colour in the line rings: Terminal's cyan accent). Three shapes:
+--  * SetDiameter(d): a Button with the head inside a 1 px CreateLine ring (dim off, ring colour on) - the plain bar and the nav.
 --  * SetPortrait(pc, pt): the portrait medallion of a portrait skin. The head is a texture of the window's
 --    PortraitContainer (above the dark disc `pt`, below the frame's own ring art, which is the medallion's border),
---    sized and centred from `pt`. The Button is only the click/hover target over `pt` and holds the on-state light:
---    additive gold segments on the frame's ring, none while off.
+--    sized and centred from `pt`. The Button is the click/hover target over `pt`. Off: the client's ring art as is.
+--    On: our own ring (UI.GOBLIN_RING, opaque green metal) drawn over the client's ring art, covering just that band.
+--    The frame's art is never tinted: its ring piece (NineSlice TopLeftCorner) also holds the top and left border.
 --  * SetCorner(h): the flat chrome's corner medallion (CornerGeometry): an opaque disc in the title bar's colour with
---    the head on it and a 2 px ring (border colour off, C.gold on), centred so the window's top-left corner lies inside.
--- Hover brightens the head. The owner sets the state (SetChecked), the hover flag and the click/tooltip.
+--    the head on it and a 2 px CreateLine ring (border colour off, green on), centred so the window's top-left corner
+--    lies inside.
+-- Hover brightens the head (and the green portrait ring). The owner sets the state (SetChecked), the hover flag and
+-- the click/tooltip.
 local RING_SEGMENTS = 40
 local GOBLIN_FILL = 0.94 -- the head's size in the portrait hole, 1 = the hole's size (the ring overlaps the rim)
+-- The client's portrait ring art covers 0.82 to 1.0 of the portrait's half width (measured on in-game screenshots,
+-- stone and Classic). The green ring covers 0.80 to PORTRAIT_RING_OUT, a little more on both sides, so no bronze shows
+-- at its edges; scripts/goblin_ring.lua draws the band at that ratio.
+local PORTRAIT_RING_OUT = 1.03
 local PORTRAIT_DISC = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- the client's white portrait disc, tinted
 local CORNER_RING = 2 -- the flat corner medallion's ring width
 local CORNER_INSIDE = 4 -- disc left between the window's corner point and the flat medallion's ring
@@ -1361,9 +1403,6 @@ local function newRing(f)
   function ring.SetShown(on)
     for _, l in ipairs(lines) do l:SetShown(on and true or false) end
   end
-  function ring.SetAdditive(on)
-    for _, l in ipairs(lines) do if l.SetBlendMode then l:SetBlendMode(on and "ADD" or "BLEND") end end
-  end
   return ring
 end
 
@@ -1373,58 +1412,35 @@ function S.GoblinSwitch(parent, diameter)
   b.btex:SetPoint("CENTER")
   b.btex:SetTexture(UI.GOBLIN)
   b.tex = b.btex -- the head being drawn (the portrait's own texture while docked in the medallion)
-  local halo, core = newRing(b), newRing(b)
-  -- The frame's own ring art in the mode's colour. On: desaturated and tinted S.RING_GOLD, a warm gold with some blue in
-  -- it (pure `gold` has none, which turns the art's dark shading olive), with an additive copy of the art on top so the
-  -- ring reads bright. Off: the client's own colours.
-  local function tintRing(t, on)
-    if t.SetDesaturated then t:SetDesaturated(on and true or false) end
-    local g = S.RING_GOLD
-    if on then t:SetVertexColor(g[1], g[2], g[3], 1) else t:SetVertexColor(1, 1, 1, 1) end
-    local glow = t.ahlGlow
-    if on and not glow and t.GetParent then
-      glow = t:GetParent():CreateTexture(nil, "OVERLAY")
-      local atlas = t.GetAtlas and t:GetAtlas()
-      if atlas then glow:SetAtlas(atlas) else glow:SetTexture(t:GetTexture()); glow:SetTexCoord(t:GetTexCoord()) end
-      glow:SetAllPoints(t)
-      glow:SetBlendMode("ADD")
-      if glow.SetDesaturated then glow:SetDesaturated(true) end
-      glow:SetVertexColor(g[1], g[2], g[3], 0.45)
-      t.ahlGlow = glow
-    end
-    if glow then glow:SetShown(on and true or false) end
-  end
+  local core = newRing(b)
   function b:Restyle()
     local on, hover = self.checked, self.hover
     local v = hover and 1 or 0.88
     self.tex:SetVertexColor(v, v, v)
     if self.portrait then
-      local lines = on and not self.ring -- a client without the ring texture: light segments on the ring instead
-      halo.SetShown(lines); core.SetShown(lines)
-      if lines then
-        core.SetColor(C.gold, hover and 0.9 or 0.7)
-        halo.SetColor(C.gold, hover and 0.4 or 0.25)
-      end
-      if self.ring then tintRing(self.ring, on) end
+      core.SetShown(false)
+      self.ringTex:SetShown(on)
+      local rv = hover and 1 or 0.92
+      self.ringTex:SetVertexColor(rv, rv, rv)
     else
-      halo.SetShown(false); core.SetShown(true)
+      core.SetShown(true)
+      local g = C.ring
       if self.corner then
-        core.SetColor(on and C.gold or (hover and C.dim or C.border), 1)
+        core.SetColor(on and g or (hover and C.dim or C.border), 1)
         self.disc:SetVertexColor(C.navBg[1], C.navBg[2], C.navBg[3], 1)
       else
-        core.SetColor(on and C.gold or (hover and C.muted or C.dim), 1)
+        core.SetColor(on and g or (hover and C.muted or C.dim), 1)
       end
     end
   end
   -- Back to a plain button: no medallion pieces.
   local function plain(self)
-    if self.ring then tintRing(self.ring, false) end
-    self.portrait, self.corner, self.ring = false, false, nil
+    self.portrait, self.corner = false, false
+    if self.ringTex then self.ringTex:Hide() end
     if self.ptex then self.ptex:Hide() end
     if self.disc then self.disc:Hide() end
     self.tex = self.btex
     self.btex:Show()
-    halo.SetAdditive(false); core.SetAdditive(false)
   end
   -- A plain ringed button of diameter d.
   function b:SetDiameter(d)
@@ -1455,9 +1471,8 @@ function S.GoblinSwitch(parent, diameter)
     core.Layout(d / 2 - CORNER_RING / 2, CORNER_RING)
     self:Restyle()
   end
-  -- The medallion: the head in `pc` over the disc `pt`, the button over `pt`; `ring` is the frame's ring texture
-  -- (the NineSlice's TopLeftCorner), coloured by the mode.
-  function b:SetPortrait(pc, pt, ring)
+  -- The medallion: the head in `pc` over the disc `pt`, the button over `pt` and the green ring on the button.
+  function b:SetPortrait(pc, pt)
     local w, h = pt:GetWidth(), pt:GetHeight()
     if not w or w <= 0 then w, h = 56, 56 end
     if not self.ptex then
@@ -1474,15 +1489,14 @@ function S.GoblinSwitch(parent, diameter)
     if self.disc then self.disc:Hide() end
     self.tex = self.ptex
     self:SetAllPoints(pt)
-    if not self.portrait or self.ringW ~= w then
-      self.ringW = w
-      local r = w / 2 + 1 -- on the frame's ring, just over the hole's edge
-      core.Layout(r, 3)
-      halo.Layout(r + 2.5, 3)
+    if not self.ringTex then
+      self.ringTex = self:CreateTexture(nil, "OVERLAY") -- the button sits above the frame's ring art (Window dock)
+      self.ringTex:SetTexture(UI.GOBLIN_RING)
     end
-    if self.ring and self.ring ~= ring then tintRing(self.ring, false) end
-    self.portrait, self.corner, self.ring = true, false, ring
-    halo.SetAdditive(true); core.SetAdditive(true)
+    self.ringTex:ClearAllPoints()
+    self.ringTex:SetPoint("CENTER", pt, "CENTER", 0, 0)
+    self.ringTex:SetSize(w * PORTRAIT_RING_OUT, h * PORTRAIT_RING_OUT)
+    self.portrait, self.corner = true, false
     self:Restyle()
   end
   function b:SetChecked(on) self.checked = on and true or false; self:Restyle() end
@@ -1536,6 +1550,17 @@ function S.DecorateWindow(f)
     if title then title:SetAlpha(1) end
   end
   return ch.portrait and true or false
+end
+
+-- A drawer beside the window (the item peek) in the window's frame: the template's border on a portrait skin, the
+-- flat chrome's border and title bar on a flat one. No title, portrait or close button of its own (the drawer has
+-- its own Close). Safe to call again after a theme change.
+function S.DecorateDrawer(f)
+  applyFlatChrome(f, S.theme.chrome.flat and true or false)
+  local fc = f.flatChrome
+  if fc then fc.close:Hide(); f.flatTitle:Hide() end
+  local close = f.CloseButton or (f.TitleContainer and f.TitleContainer.CloseButton)
+  if close then close:Hide() end
 end
 
 -- ## Sparkline and progress bar -------------------------------------------------
@@ -1636,6 +1661,38 @@ function S.Bar(parent, w, h)
   end
   f:SetScript("OnSizeChanged", apply)
   return f
+end
+
+-- Thin skin scroll indicator dx px right of the scroll frame's right edge (track and thumb on host, which gets the
+-- OnUpdate that follows the scroll). Hidden while nothing scrolls. Returns sync() for after a jump.
+function S.ScrollIndicator(host, scroll, content, dx)
+  local track = host:CreateTexture(nil, "ARTWORK")
+  track:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", dx, 0)
+  track:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", dx, 0)
+  track:SetWidth(3)
+  S.SetColor(track, C.text, 0.07)
+  local thumb = host:CreateTexture(nil, "OVERLAY")
+  thumb:SetWidth(3)
+  S.SetColor(thumb, C.gold, 0.6)
+  local shownOff, shownRange, shownH -- what the thumb shows; sync again when one changes
+  local function sync()
+    local range = scroll:GetVerticalScrollRange() or 0
+    local h = scroll:GetHeight() or 0
+    local off = scroll:GetVerticalScroll() or 0
+    shownOff, shownRange, shownH = off, range, content:GetHeight()
+    if range <= 0 or h <= 0 then thumb:Hide(); track:Hide(); return end
+    track:Show(); thumb:Show()
+    local ch = content:GetHeight() or h
+    local th = math.max(24, h * h / math.max(ch, h))
+    thumb:SetHeight(th)
+    thumb:ClearAllPoints()
+    thumb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", dx, -(off / range) * (h - th))
+  end
+  host:SetScript("OnUpdate", function()
+    local off, range, ch = scroll:GetVerticalScroll() or 0, scroll:GetVerticalScrollRange() or 0, content:GetHeight()
+    if shownOff ~= off or shownRange ~= range or shownH ~= ch then sync() end
+  end)
+  return sync
 end
 
 -- ## Item icon ------------------------------------------------------------------

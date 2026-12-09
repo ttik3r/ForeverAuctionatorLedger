@@ -32,7 +32,7 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 
 4. **Test in game**, from the zip, not the repo: unzip into `Interface/AddOns/` of the WoW: Forever client,
    `/reload`, and go through the release's changes (`scripts/changelog.sh show`), an AH visit (post,
-   cancel, a Sniper scan), the mailbox and `/ahl bug`. Nothing is tagged before this passes. A fix goes into
+   cancel, a Sniper scan), the mailbox and `/fal bug`. Nothing is tagged before this passes. A fix goes into
    `release/$V`, then repeat from step 3.
 
    A wider test before the release: tag `v$V-rc.N` on the release branch and publish it with
@@ -40,6 +40,8 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 
 5. **Build the changelog** and commit: `scripts/changelog.sh build $V`, check the new section in
    CHANGELOG.md, `git commit -am "Release $V"`, then repeat step 3 so the zip is built from this commit.
+   The build also rewrites `ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` from the "For players" entries
+   (the in-game What's new, `/fal new`); `scripts/changelog.sh check` fails when that file is out of date.
 
 6. **Release**: move main, tag, push, and publish:
 

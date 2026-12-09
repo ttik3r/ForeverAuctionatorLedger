@@ -50,8 +50,9 @@ return function(A, eq, fresh, NOW)
   local c1 = SC.Chance(1, { db = db, now = NOW })
   eq(c1.confidence, "high", "12 sold over 144 h: high")
   eq(c1.small, false, "12 sold is not a small sample")
-  -- point estimate: alpha = 12 + 4*0 = 12, beta = 6 + 4 = 10, T = 2 days
-  near(c1.point, 1 - (10 / 12) ^ 12, 1e-9, "negative-binomial sell chance"); eq(c1.chance, c1.point, "large sample uses the point estimate")
+  -- point estimate: alpha = 12 + 4*0 = 12, beta = 6 + 4 = 10, T = 1 day (the horizon: every posting is 24 h)
+  eq(c1.horizon, 24, "horizon: 24 h")
+  near(c1.point, 1 - (10 / 11) ^ 12, 1e-9, "negative-binomial sell chance"); eq(c1.chance, c1.point, "large sample uses the point estimate")
   near(c1.lambda, 12 / 10, 1e-9, "shrunk rate")
   local c2 = SC.Chance(2, { db = db, now = NOW })
   eq(c2.confidence, "low", "no sales: low"); eq(c2.small, true, "small sample")
@@ -67,7 +68,7 @@ return function(A, eq, fresh, NOW)
   local pq = post(6, NOW - 3000, 3, 3, "sold"); sale(pq, 6, NOW - 1800, 3); A.Data.Changed()
   eq(SC.Chance(6, { db = db, now = NOW }).confidence, "low", "under 2 hours watched is low")
   -- window clamps and garbage
-  near(SC.Chance(1, { db = db, now = NOW, hours = 24 }).point, 1 - (10 / 11) ^ 12, 1e-9, "shorter target lowers the chance")
+  near(SC.Chance(1, { db = db, now = NOW, hours = 48 }).point, 1 - (10 / 12) ^ 12, 1e-9, "a longer target raises the chance")
   eq(SC.Chance(nil, { db = db, now = NOW }).confidence, "inferred", "nil item id")
   local emptyB = SC.Build({ sales = {}, failures = {}, postings = {} }, NOW)
   eq(emptyB.lambda0, SC.DEFAULT_RATE, "no exposure anywhere: default class rate")
@@ -187,6 +188,10 @@ return function(A, eq, fresh, NOW)
   AHLEDGER_DB.settings.sniperMaxAgeDays = nil; eq(SN.MaxAgeDays(), 3, "default 3 days")
   SN.SetAgeProvider(function() error("boom") end)
   SN.Start({ 100 }); ok = SN.Step(); eq(ok, true, "age provider error never skips")
+  -- a new scan announces itself as "start" (not "progress", which the Plan tab skips), so stale buy rows reset
+  local startKinds = {}; local offStart = SN.OnUpdate(function(k) startKinds[#startKinds + 1] = k end)
+  SN.Start({ 100 }); offStart()
+  eq(startKinds[1], "start", "Start fires start"); eq(#startKinds, 1, "Start fires once")
 
   -- scan press: starts and steps; a second press while waiting does not search again
   reset()
@@ -215,6 +220,15 @@ return function(A, eq, fresh, NOW)
   eq(ncalls("bid"), 0, "arming is not buying")
   ok = SN.BuyPress(); eq(ok, true, "press 2 confirms"); eq(calls[#calls], "bid:22:2000", "PlaceBid with the fresh buyout")
   eq(ncalls("bid"), 1, "exactly one bid"); eq(SN.Pending(), nil, "pending cleared after the bid")
+  -- AHL-162: an AH error while that bid is in flight is the bid's, so a pending post stays; later it counts
+  do
+    local posted = A.Posting.Add({ itemID = 300, qty = 1, unit = 100, duration = 2, deposit = 2 })
+    clock = clock + 1; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR")
+    eq(AHLEDGER_DB.postings[posted.id], posted, "error during a Sniper bid: the post stays")
+    clock = clock + 6; A.Posting.OnShowError("AUCTION_HOUSE_SHOW_ERROR")
+    eq(AHLEDGER_DB.postings[posted.id], nil, "error after the bid window: the post is dropped")
+    clock = clock - 7
+  end
   -- the price rose between scan and re-check
   scanItem({ { buyoutAmount = 2000, quantity = 1, auctionID = 22 } })
   SN.BuyPress(); rows[200] = { { buyoutAmount = 2600, quantity = 1, auctionID = 22 } }
@@ -268,24 +282,94 @@ return function(A, eq, fresh, NOW)
   ok = SN.BuyPress(); eq(ok, true, "next press starts the next listing"); eq(calls[#calls], "startc:100:1", "second listing")
   SN.CancelPurchase()
 
-  -- wheel: down skips the top hit, up buys / confirms, down on an armed purchase drops it
+  -- wheel: up starts, its confirm needs WHEEL_PAUSE with no tick; down scrolls (buys, skips, cancels nothing)
   reset()
   SN.Add(100)
   rows[100] = { { unitPrice = 500, quantity = 2, auctionID = 31 }, { unitPrice = 600, quantity = 2, auctionID = 32 } }
   SN.ScanPress(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100); calls = {}
-  local top = SN.Queue()[1]
-  ok = SN.WheelPress(-1); eq(ok, true, "wheel down skips"); eq(#SN.Hits(), 1, "one listing left")
-  eq(SN.Queue()[1].auctionID ~= top.auctionID, true, "the next listing is on top"); eq(#calls, 0, "skipping buys nothing")
+  ok, why = SN.WheelPress(-1); eq(ok, false, "wheel down does nothing to the listings"); eq(why, "scroll", "wheel down scrolls")
+  eq(#SN.Hits(), 2, "wheel down skips nothing"); eq(#calls, 0, "wheel down buys nothing")
   ok = SN.WheelPress(1); eq(ok, true, "wheel up starts the purchase"); eq(ncalls("startc"), 1, "one start")
-  A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 600, 1200)
-  ok = SN.WheelPress(-1); eq(ok, true, "wheel down drops the armed purchase"); eq(SN.Pending(), nil, "dropped"); eq(ncalls("confirmc"), 0, "nothing confirmed")
-  ok = SN.WheelPress(1); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 600, 1200)
-  ok = SN.WheelPress(1); eq(ok, true, "wheel up confirms"); eq(ncalls("confirmc"), 1, "one confirm")
+  A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 500, 1000)
+  eq(SN.WheelProgress(), 0, "the pause bar starts empty at the quote")
+  clock = clock + 0.3; eq(math.abs(SN.WheelProgress() - 0.5) < 1e-6, true, "the bar fills over the pause")
+  ok = SN.WheelPress(-1); eq(SN.Pending().armed, true, "wheel down keeps the armed purchase"); eq(SN.WheelProgress(), 0, "a down tick restarts the pause")
+  clock = clock + 0.5; ok, why = SN.WheelPress(1)
+  eq(ok, false, "wheel up 0.5 s after a tick does not confirm"); eq(ncalls("confirmc"), 0, "nothing confirmed early")
+  clock = clock + 0.59; ok = SN.WheelPress(1); eq(ok, false, "every tick restarts the pause"); eq(ncalls("confirmc"), 0, "still nothing")
+  clock = clock + 0.61; eq(SN.WheelProgress(), 1, "bar full after the pause")
+  ok = SN.WheelPress(1); eq(ok, true, "wheel up after the pause confirms"); eq(ncalls("confirmc"), 1, "one confirm")
   eq((SN.WheelPress(0)), false, "no movement"); eq((SN.WheelPress("x")), false, "garbage delta")
   A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
-  eq((SN.WheelPress(-1)), false, "nothing left to skip")
   close(); ok = SN.WheelPress(1); eq(ok, false, "wheel needs the AH")
   ok, why = SN.BuyPress(); eq(ok, false, "buy next needs the AH")
+  -- a 10-tick flick never buys, whenever the quote lands inside it
+  for quoteAt = 1, 9 do
+    reset()
+    SN.Add(100)
+    rows[100] = { { unitPrice = 500, quantity = 2, auctionID = 33 } }
+    SN.ScanPress(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100); calls = {}
+    for tick = 1, 10 do
+      SN.WheelPress(1); clock = clock + 0.04
+      if tick == quoteAt then A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 500, 1000) end
+    end
+    eq(ncalls("confirmc"), 0, "a flick never buys (quote after tick " .. quoteAt .. ")")
+    SN.CancelPurchase()
+  end
+  -- keyboard / click Buy next confirms at once, no pause
+  reset()
+  SN.Add(100)
+  rows[100] = { { unitPrice = 500, quantity = 2, auctionID = 34 } }
+  SN.ScanPress(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100); calls = {}
+  SN.WheelPress(1); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 500, 1000)
+  ok = SN.BuyPress(); eq(ok, true, "the key confirms right after a wheel tick"); eq(ncalls("confirmc"), 1, "key confirm")
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+
+  -- sent: Buy next, wheel and Sniper off never cancel it; it times out honestly and is reconciled later
+  local function sendOne(id)
+    reset()
+    SN.Add(100)
+    rows[100] = { { unitPrice = 500, quantity = 2, auctionID = id }, { unitPrice = 550, quantity = 2, auctionID = id + 1 } }
+    SN.ScanPress(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100); calls = {}
+    SN.BuyPress(); A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 500, 1000); SN.BuyPress()
+    eq(SN.Pending().status, "sent", "purchase sent")
+  end
+  sendOne(71)
+  local nh = #SN.Hits()
+  ok, why = SN.BuyPress(); eq(ok, false, "buy next while sent"); eq(why, "purchase in progress", "sent reason")
+  SN.WheelPress(-1); SN.WheelPress(1); eq((SN.CancelPurchase()), false, "cancel refuses a sent purchase")
+  eq(SN.Pending().status, "sent", "still sent"); eq(ncalls("cancelc"), 0, "never cancelled"); eq(#SN.Hits(), nh, "no listing skipped")
+  eq(ncalls("startc"), 1, "nothing new started while sent")
+  A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED"); eq(SN.Pending(), nil, "bought"); eq(#SN.Hits(), 0, "bought item leaves the results")
+  -- timeout: reported, not cancelled, and a late success still lands
+  sendOne(73)
+  local kinds = {}; local off = SN.OnUpdate(function(k) kinds[#kinds + 1] = k end)
+  clock = clock + SN.SENT_TIMEOUT - 1; ok, why = SN.BuyPress(); eq(why, "purchase in progress", "before the timeout")
+  clock = clock + 1; ok, why = SN.BuyPress()
+  eq(ok, false, "timeout press buys nothing"); eq(why, "no answer to the purchase yet, it may still go through", "honest timeout")
+  eq(SN.Pending(), nil, "timed out purchase leaves pending"); eq(ncalls("cancelc"), 0, "timeout never cancels")
+  eq(ncalls("startc"), 1, "timeout press starts nothing")
+  kinds = {}; A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED"); eq(kinds[1], "bought", "late success reconciled")
+  eq(#SN.Hits(), 0, "late success removes the listings")
+  off()
+  -- Sniper off while sent: not cancelled, late result still reconciled
+  sendOne(75)
+  A.Modules.Set("sniper", false)
+  eq(ncalls("cancelc"), 0, "Sniper off never cancels a sent purchase")
+  local okState = A.Modules.On("sniper"); A.Modules.Set("sniper", true)
+  local gotFail; off = SN.OnUpdate(function(k) if k == "lateFailed" then gotFail = true end end)
+  A.Events.Dispatch("COMMODITY_PURCHASE_FAILED"); eq(gotFail, true, "late failure reconciled"); off()
+  eq(okState, false, "module was off")
+  -- results come in send order: a timed-out A's late result never lands on the next purchase B
+  for _, ev in ipairs({ "COMMODITY_PURCHASE_FAILED", "COMMODITY_PURCHASE_SUCCEEDED" }) do
+    sendOne(77)
+    clock = clock + SN.SENT_TIMEOUT; SN.BuyPress() -- A times out
+    ok = SN.BuyPress(); eq(ok, true, "B starts after A's timeout"); eq(SN.Pending().status, "waiting", "B waits for its quote")
+    A.Events.Dispatch(ev)
+    eq(SN.Pending() and SN.Pending().status, "waiting", "A's late " .. ev .. " leaves B pending")
+    A.Events.Dispatch("COMMODITY_PRICE_UPDATED", 550, 1100); SN.BuyPress(); A.Events.Dispatch("COMMODITY_PURCHASE_SUCCEEDED")
+    eq(SN.Pending(), nil, "B's own result after " .. ev .. " is B's")
+  end
 
   -- one purchase per hardware event: a press that confirms never also starts another purchase
   reset()
@@ -313,6 +397,27 @@ return function(A, eq, fresh, NOW)
   SN.Add(100, { pct = 1 }); rows[100] = { { unitPrice = 800, quantity = 1, auctionID = 61 } }
   SN.ScanPress(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100)
   eq(SN.Hits()[1].estProfitUnit, 1000 - 150 - 800, "profit after the 15% Blackwater cut"); SN.Cut = cut
+
+  -- AHL-166: at the Blackwater AH the scan picks the resale AH once and takes its price and cut together
+  local savedFrame, savedFaction = AuctionHouseFrame, UnitFactionGroup
+  reset()
+  A.Util.ResetAH()
+  AuctionHouseFrame = { IsShown = function() return true end }
+  UnitFactionGroup = function(unit) if unit == "npc" then return "Neutral" end return "Alliance" end
+  local seen = {}
+  SN.SetValueProvider(function(id, ah) seen[#seen + 1] = ah; return ah == "blackwater" and 2000 or values[id] end)
+  SN.Add(100, { pct = 1 }); rows[100] = { { unitPrice = 800, quantity = 1, auctionID = 62 } }
+  eq(SN.ResaleAH(), "blackwater", "the open Blackwater AH is the resale AH")
+  SN.ScanPress(); A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100)
+  local bh = SN.Hits()[1]
+  eq(bh and bh.ah, "blackwater", "the hit carries its resale AH")
+  eq(bh and bh.value, 2000, "the value is the Blackwater one"); eq(seen[1], "blackwater", "the value was asked at Blackwater")
+  eq(bh and bh.cut, A.Util.Cut("blackwater"), "the cut is the Blackwater one")
+  eq(bh and bh.estProfitUnit, 2000 - 300 - 800, "profit = Blackwater value after the Blackwater cut - price")
+  close()
+  AuctionHouseFrame, UnitFactionGroup = savedFrame, savedFaction
+  A.Util.ResetAH()
+  SN.SetValueProvider(function(id) return values[id] end)
 
   close()
   C_AuctionHouse, Enum = savedAH, savedEnum

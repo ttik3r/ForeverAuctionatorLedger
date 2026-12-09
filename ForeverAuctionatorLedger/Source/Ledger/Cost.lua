@@ -1,7 +1,8 @@
 -- Cost basis per item (copper per unit), in priority order:
 --   1. manual override (AHLEDGER_DB.costOverrides[itemKey])
 --   2. weighted average of our own recorded purchases, all time, account-wide
---   3. "crafted": average reagent cost (at market) of our recorded crafts of the item (Crafts.CostOf)
+--   3. "crafted": average reagent cost of our recorded crafts of the item (Crafts.CostOf: the cost recorded on
+--      each craft when it was made; older crafts without one at today's market)
 --   4. what Mastercraft recorded as paid (read-only from its saved variables, if loaded)
 -- Pure Lua: runs offline in tests.
 local A = AHLedger
@@ -41,7 +42,8 @@ function Cost.FromPurchases(db, item)
   if qty > 0 then return math.floor(spent / qty) end
 end
 
--- Average reagent cost of our recorded crafts of the item, or nil (no craft, or a reagent without a price).
+-- Average reagent cost of our recorded crafts of the item, or nil (no craft, or a craft with neither a recorded
+-- cost nor a price for every reagent).
 function Cost.FromCrafts(db, item)
   if not item.itemID or not (A.Crafts and A.Crafts.CostOf) then return nil end
   local ok, c = pcall(A.Crafts.CostOf, item.itemID, db)
@@ -93,7 +95,7 @@ function Cost.ParseMoney(text)
   return math.floor(total + 0.5)
 end
 
--- "/ahl cost <item link or name> <amount|clear>" -> item {itemID, name}, copper|false (clear); nil on bad input.
+-- "/fal cost <item link or name> <amount|clear>" -> item {itemID, name}, copper|false (clear); nil on bad input.
 function Cost.ParseCommand(arg)
   arg = arg or ""
   local link = arg:match("|c%x+|H.-|h%[.-%]|h|r")

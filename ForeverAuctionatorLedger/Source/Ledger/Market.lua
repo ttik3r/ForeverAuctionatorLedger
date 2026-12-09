@@ -58,13 +58,18 @@ local function recItemID(r) return r.itemID or U.ItemIDFromLink(r.link) end
 
 -- Items we have records for: map key -> { key, itemID, name, link, sold30, lastT }, plus list.
 -- Records with only a name join the item id seen elsewhere under the same name.
--- Cached per data version and `now`: the map and list are shared, callers must not modify them.
+-- Cached per data version and hour of `now` (sold30 counts from the start of that hour), one entry only: the
+-- price recorder asks on every Auctionator update. The map and list are shared, callers must not modify them.
+local ours
 function M.OurItems(db, now)
-  local r = A.Data.Memo(db, "ours" .. tostring(now), function()
-    local map, order = M.BuildOurItems(db, now)
-    return { map, order }
-  end)
-  return r[1], r[2]
+  local hour = now - now % 3600
+  local c = ours
+  if not (c and c.db == db and c.v == A.Data.version and c.nid == db.nextId and c.hour == hour) then
+    local map, order = M.BuildOurItems(db, hour)
+    c = { db = db, v = A.Data.version, nid = db.nextId, hour = hour, map = map, order = order }
+    ours = c
+  end
+  return c.map, c.order
 end
 
 function M.BuildOurItems(db, now)
@@ -235,9 +240,20 @@ function M.ItemRecords(db, item, startT, baseName)
   return { sales = pick(db.sales), purchases = pick(db.purchases), failures = pick(db.failures) }
 end
 
--- Footer numbers for an item (records already filtered by item and range).
+-- Our postings of an item at or after startT (imported Auctionator posts included), in time order.
+function M.ItemPostings(db, item, startT, baseName)
+  local out = {}
+  for _, p in ipairs(matching(Q.PostingList(db, startT, true), item, baseName or item.name)) do
+    if (not startT or (p.t or 0) >= startT) and not Q.IsIgnored(p.char) then out[#out + 1] = p end
+  end
+  return out
+end
+
+-- Footer numbers for an item (records already filtered by item and range). net = gross - cut - deposits lost -
+-- cancel fees (the item's share of Query.Totals' net, purchases left out).
 function M.ItemStats(recs)
-  local S = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, boughtQty = 0, spent = 0, lostQty = 0 }
+  local S = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, cancelFees = 0, boughtQty = 0, spent = 0, lostQty = 0,
+    expiredQty = 0 }
   local last
   for _, r in ipairs(recs.sales) do
     S.soldQty = S.soldQty + (r.qty or 0); S.gross = S.gross + (r.gross or 0); S.cut = S.cut + (r.cut or 0)
@@ -248,12 +264,12 @@ function M.ItemStats(recs)
   end
   for _, r in ipairs(recs.failures) do
     S.lostQty = S.lostQty + (r.qty or 0); S.depositLost = S.depositLost + (r.depositLost or 0)
+    if r.kind ~= "cancelled" then S.expiredQty = S.expiredQty + (r.qty or 0) else S.cancelFees = S.cancelFees + (r.fee or 0) end
   end
   S.avgSell = S.soldQty > 0 and math.floor(S.gross / S.soldQty) or nil
   S.avgBuy = S.boughtQty > 0 and math.floor(S.spent / S.boughtQty) or nil
-  local total = S.soldQty + S.lostQty
-  S.saleRate = total > 0 and S.soldQty / total or nil
-  S.net = S.gross - S.cut - S.depositLost
+  S.saleRate = A.Rate.SaleRate(S.soldQty, S.expiredQty)
+  S.net = S.gross - S.cut - S.depositLost - S.cancelFees
   S.hasTrades = S.soldQty > 0 or S.boughtQty > 0 or S.lostQty > 0
   if last then
     local q = last.qty or 0
@@ -372,6 +388,20 @@ function M.Change24h(history)
   return { first = prev.low, last = last.low, diff = diff, pct = prev.low > 0 and diff / prev.low * 100 or nil }
 end
 
+-- Change of a set of items as one basket: the summed last prices against the summed first prices of the
+-- keys whose changeOf(key) gives a { first, last } (Change24h for the watch group rows); other keys are left
+-- out. Returns { first, last, diff, pct } or nil when no key has a change.
+function M.SumChange(keys, changeOf)
+  local first, last = 0, 0
+  for _, k in ipairs(keys) do
+    local c = changeOf(k)
+    if c then first, last = first + c.first, last + c.last end
+  end
+  if first <= 0 then return nil end
+  local diff = last - first
+  return { first = first, last = last, diff = diff, pct = diff / first * 100 }
+end
+
 -- Header stats over charted points (Market.Series output): high and low of the range, average
 -- listed quantity per priced day, units sold per day (over the range length, or the span of the
 -- points for "All"). Each field nil when unknown.
@@ -472,29 +502,70 @@ function M.CurrentPrice(key)
   return H.HomePrice(d.kind == "item" and d.itemID or nil, key)
 end
 
-local valueCache = {}
+-- ValueOf's results: valid while the db and Auctionator's data and our candles (History.Stamp) stay, each for a
+-- minute of `now`. Records do not change a value.
+local valueCache, valueDB, valueStamp = {}, nil, nil
 local VALUE_TTL = 60
-A.Data.Subscribe(function() valueCache = {} end)
 
--- ComputeValue for an item key with the game's data (Auctionator history, recorded candles), cached
--- for a minute of `now`. Returns the result table (value nil when the item has no price at all).
-function M.ValueOf(key, now, db)
+-- ComputeValue for an item key with the game's data, cached for a minute of `now`. ah = "blackwater" values it at
+-- the Blackwater AH: our Blackwater candles (db.candlesBW) and Auctionator's current price only while it is the
+-- neutral one (Auctionator keeps no Blackwater history); anything else = the home AH (Auctionator history, our
+-- home candles, History.HomePrice). Returns the result table (value nil when the item has no price there).
+function M.ValueOf(key, now, db, ah)
   key = tostring(key)
   now = now or time()
-  local e = valueCache[key]
-  if e and now >= e.t and now - e.t < VALUE_TTL then return e.v end
   db = db or A.DB.Get()
   local H = A.History
-  local hist = H and H.History(key) or {}
-  local v = M.ComputeValue(hist, (db.candles or {})[key], M.CurrentPrice(key), now, M.Day0())
-  valueCache[key] = { t = now, v = v }
+  local stamp = H and H.Stamp() or 0
+  if db ~= valueDB or stamp ~= valueStamp then valueCache, valueDB, valueStamp = {}, db, stamp end
+  local bw = ah == "blackwater"
+  local ck = bw and ("bw|" .. key) or key -- one entry per AH: faction and Blackwater values never collide
+  local e = valueCache[ck]
+  if e and now >= e.t and now - e.t < VALUE_TTL then return e.v end
+  local v
+  if bw then
+    local cur, neutral
+    if H then
+      local d = M.ParseKey(key)
+      if d.kind == "item" and H.Current then cur, neutral = H.Current(d.itemID) end
+      if not cur and H.PriceByKey then cur, neutral = H.PriceByKey(key) end
+    end
+    v = M.ComputeValue(nil, (db.candlesBW or {})[key], neutral and cur or nil, now, M.Day0())
+  else
+    v = M.ComputeValue(H and H.History(key) or {}, (db.candles or {})[key], M.CurrentPrice(key), now, M.Day0())
+  end
+  valueCache[ck] = { t = now, v = v }
   return v
 end
 
--- Fair price of an item id in copper, or nil: what Restock, stock value and crafts use.
-function M.FairPrice(itemID, now)
+-- Fair price of an item id in copper at an AH kind (nil = home), or nil: what stock value and crafts use.
+function M.FairPrice(itemID, now, ah)
   if not itemID then return nil end
-  return M.ValueOf(tostring(itemID), now).value
+  return M.ValueOf(tostring(itemID), now, nil, ah).value
+end
+
+-- Value after the cut: value - floor(value x cut), the sale's own rounding, the one every after-cut figure uses
+-- (Sniper profit, Sells for, stock value). The cut is `cut` when given (a fraction), else that of the AH kind
+-- (nil = faction).
+function M.AfterCut(value, ah, cut)
+  if not value then return nil end
+  return value - math.floor(value * (cut or A.Util.Cut(ah)))
+end
+
+-- The least profit (copper) a deal needs to be listed: settings.dealMinProfit, 0 = every deal. The Sniper buy list
+-- counts a listing's whole quantity, Crafts one craft, Disenchant, Vendor and Blackwater one item.
+-- settings: the settings table (default the saved one).
+function M.MinDealProfit(settings)
+  settings = settings or (A.DB and A.DB.ready and A.DB.Get().settings)
+  local v = settings and settings.dealMinProfit
+  return type(v) == "number" and v >= 1 and v < 1e12 and math.floor(v) or 0
+end
+
+-- What one unit of an item key is worth to you held: its value (ValueOf, the 14-day median) after the faction AH
+-- cut. Stock (Capital) and the net worth item columns use it. Nil without a price.
+function M.HeldValue(key, now, db)
+  local v = M.ValueOf(key, now, db).value
+  return v and v > 0 and M.AfterCut(v) or nil
 end
 
 -- ## Scaling ------------------------------------------------------------------
@@ -533,33 +604,43 @@ end
 
 -- ## AH Gold Gains -------------------------------------------------------------
 
--- Daily net AH cash (In - Out, as Query.Totals defines them) and its running sum from
--- startT (nil = first record) up to today. Returns points { day, t, inn, out, net, cum }.
-function M.NetSeries(db, startT, now, day0)
+-- Daily net AH cash (In - Out, as Query.Totals defines them, cancel fees included) and its running sum from
+-- startT (nil = first record) up to today. other (optional): Other records ({ t, amount }) counted in as well.
+-- Returns points { day, t, inn, out, net, cum, ah, other } (ah / other: the day's net of each part).
+function M.NetSeries(db, startT, now, day0, other)
   day0 = day0 or M.Day0()
   db = A.Archive.View(db, startT)
   local b = {}
   local first
-  local function add(r, inn, out)
+  local function add(r, inn, out, isOther)
     if not r.t or (startT and r.t < startT) then return end
     local d = M.DayOf(r.t, day0)
     local e = b[d]
-    if not e then e = { inn = 0, out = 0 }; b[d] = e end
+    if not e then e = { inn = 0, out = 0, other = 0 }; b[d] = e end
     e.inn = e.inn + inn; e.out = e.out + out
+    if isOther then e.other = e.other + inn - out end
     if not first or d < first then first = d end
   end
   for _, r in ipairs(db.sales or {}) do add(r, (r.gross or 0) + (r.depositBack or 0), r.cut or 0) end
   for _, r in ipairs(Q.PostingList(db, startT)) do add(r, 0, r.deposit or 0) end
   for _, r in ipairs(db.purchases or {}) do add(r, 0, r.price or 0) end
+  for _, r in ipairs(db.failures or {}) do
+    if r.kind == "cancelled" and (r.fee or 0) > 0 then add(r, 0, r.fee) end
+  end
+  for _, r in ipairs(other or {}) do
+    local a = r.amount or 0
+    add(r, a > 0 and a or 0, a < 0 and -a or 0, true)
+  end
   if not first then return {} end
   local today = math.max(M.DayOf(now, day0), first)
   first = math.max(first, today - 730)
   local out, cum = {}, 0
   for d = first, today do
-    local e = b[d] or { inn = 0, out = 0 }
+    local e = b[d] or { inn = 0, out = 0, other = 0 }
     local net = e.inn - e.out
     cum = cum + net
-    out[#out + 1] = { day = d, t = M.DayStart(d, day0), inn = e.inn, out = e.out, net = net, cum = cum }
+    out[#out + 1] = { day = d, t = M.DayStart(d, day0), inn = e.inn, out = e.out, net = net, cum = cum,
+      ah = net - e.other, other = e.other }
   end
   return out
 end

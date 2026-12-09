@@ -21,7 +21,7 @@ end
 -- fn(pro) runs after every change, synchronously, in subscription order.
 function Mode.Subscribe(fn) subscribers[#subscribers + 1] = fn end
 
--- Tell the subscribers the mode may have changed without Mode.Set (Reset settings, a restore or an import
+-- Tell the subscribers the mode may have changed without Mode.Set (Reset everything I made, a restore or an import
 -- replaced the settings table).
 function Mode.Notify()
   local pro = Mode.Pro()
@@ -32,15 +32,25 @@ function Mode.Notify()
 end
 
 -- Switch the mode. Writes the setting and notifies. No A.Data.Changed(): no record changed, nothing recomputes.
+-- Turning it on also sets settings.goblinHintSeen (Mode.Used), whichever switch did it.
 function Mode.Set(on)
   local s = settings()
   if not s then return false end
   s.goblinomics = on and true or false
+  if on then s.goblinHintSeen = true end
   Mode.Notify()
   return true
 end
 
--- Printed by /ahl goldmaking and /ahl sniper while Goblinomics is off. Never turns it on.
+-- True once the player has used Goblinomics: it is on, it was turned on once (settings.goblinHintSeen, kept by Reset
+-- settings), or a Goblinomics-only choice was left behind (a Goldmaking tool, a Goblinomics settings tab). The
+-- window's first-run pointer at the logo shows only while this is false.
+function Mode.Used()
+  local s = settings()
+  return s == nil or s.goblinomics == true or s.goblinHintSeen == true or s.goldTab ~= nil or s.settingsGoblinTab ~= nil
+end
+
+-- Printed by /fal goldmaking and /fal sniper while Goblinomics is off. Never turns it on.
 function Mode.OffHint()
-  return "Goldmaking is part of Goblinomics mode, which is off. Turn it on with /ahl pro on, or the goblin logo of the window."
+  return "Goblinomics only: click the goblin to turn it on."
 end

@@ -112,8 +112,10 @@ end
 PG.BASE = 1800000000
 PG.clock = 1000
 PG.startClock = 1000
-function time() return PG.BASE + math.floor(PG.clock - PG.startClock) end
+function time(t) if t then return os.time(t) end return PG.BASE + math.floor(PG.clock - PG.startClock) end
 GetTime = function() return PG.clock end
+debugprofilestop = function() return os.clock() * 1000 end -- profiler ms (real CPU time, unlike the game clock)
+debugprofilestart = function() end
 date = function(fmt, t) return os.date(fmt, t or time()) end
 GetServerTime = time
 
@@ -154,17 +156,28 @@ UnitName = function() return "Aldric" end
 UnitFactionGroup = function() return "Alliance" end
 GetMoney = function() return 5200000 end
 GetCursorPosition = function() return PG.mx or 0, PG.my or 0 end
+IsMouseButtonDown = function() return PG.down ~= nil end
 PlaySound = noop
 SOUNDKIT = setmetatable({}, { __index = function() return 0 end })
 IsModifiedClick = function() return false end
-IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown = function() return false end, function() return false end, function() return false end
+-- Modifier keys held now (the page sets them with each click: pg_mouse_down/up in boot.lua).
+PG.mods = { shift = false, ctrl = false, alt = false }
+function PG.setMods(shift, ctrl, alt) PG.mods.shift, PG.mods.ctrl, PG.mods.alt = shift == true, ctrl == true, alt == true end
+IsShiftKeyDown = function() return PG.mods.shift end
+IsControlKeyDown = function() return PG.mods.ctrl end
+IsAltKeyDown = function() return PG.mods.alt end
+IsModifierKeyDown = function() return PG.mods.shift or PG.mods.ctrl or PG.mods.alt end
 ChatEdit_InsertLink = noop
 HandleModifiedItemClick = function() return false end
 GetCurrentKeyBoardFocus = function() return PG.focus end
 GetNumAddOns = function() return 0 end
-IsAddOnLoaded = function() return false end
-C_AddOns = { IsAddOnLoaded = function() return false end,
-  GetAddOnMetadata = function(_, field) if field == "Version" then return "0.1.0" end end }
+IsAddOnLoaded = function(name) return PG.loaded[name] == true end
+C_AddOns = { IsAddOnLoaded = function(name) return PG.loaded[name] == true, PG.loaded[name] == true end,
+  GetAddOnMetadata = function(name, field)
+    if name == PG.addonName and field == "Version" then return "0.1.0" end
+    local _, meta = PG.toc(name)
+    return meta and meta[field]
+  end }
 -- Key bindings: key -> action store, like the client's current binding set.
 InCombatLockdown = function() return PG.inCombat == true end
 PG.bindings = {}

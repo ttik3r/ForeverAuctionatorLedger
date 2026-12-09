@@ -363,6 +363,8 @@ local function build(dir)
     if not p then return nil end
     return { base = p, gear = false, link = itemLink(items[id], id) }
   end
+  m.itemInfo = function(id) return items[id] end -- { id, name, quality }: the items the saves name
+  m.itemNames = items
   local nItems, nShops = 0, 0
   for _ in pairs(items) do nItems = nItems + 1 end
   for _ in pairs(m.shoppingLists) do nShops = nShops + 1 end
@@ -387,12 +389,28 @@ local function install(m)
     local e = prices[tostring(id)]
     if not e or not e.l then return nil end
     local last = -1
-    for d in pairs(e.l) do d = tonumber(d); if d and d > last then last = d end end
+    for k in pairs(e.l) do local d = tonumber(k); if d and d > last then last = d end end
     if last < 0 then return nil end
     return math.max(0, math.floor((PG.BASE - R.DAY0) / 86400) - last)
   end
   local cfg = m.cfg
   D.shoppingLists = m.shoppingLists
+  D.installAH(m.itemOf)
+  PG.itemNames = m.itemNames -- by id: tests/layout_scan.lua lists them as names a row may abbreviate
+  PG.itemInfo = m.itemInfo -- the AH mock and item tooltips (wow/) read item info through it
+  D.scanCount = 0
+  D.afterLogin = nil -- the generated data's "played 3.5 hours" fix-up; a real save has its own sessions
+  -- The real Auctionator reads the save's AUCTIONATOR_* globals itself; Fire Auctionator scan hands it the save's
+  -- current prices again (the AH mock has nothing newer), so its update callbacks run.
+  if PG.withAddon and PG.withAddon.Auctionator then
+    D.fireScan = function()
+      D.scanCount = D.scanCount + 1
+      local now = {}
+      for key, e in pairs(prices) do if type(e.m) == "number" then now[key] = e.m end end
+      D.realScan(now, "; prices are the save's")
+    end
+    return
+  end
   D.installAuctionator({
     db = prices, day0 = R.DAY0, price = priceOf, vendor = vendorOf, age = ageOf,
     historyDays = type(cfg.price_history_days) == "number" and cfg.price_history_days or nil,
@@ -406,8 +424,6 @@ local function install(m)
     return out
   end
   v1.DeleteShoppingList = function(_, n) assert(D.shoppingLists[n], "DeleteShoppingList: no list " .. tostring(n)); D.shoppingLists[n] = nil end
-  D.installAH(m.itemOf)
-  D.scanCount = 0
   -- The mock has no AH to scan: the button only tells the addon the database changed.
   D.fireScan = function()
     D.scanCount = D.scanCount + 1
@@ -415,7 +431,6 @@ local function install(m)
     PG.addChat("|cff999999[playground] fired Auctionator scan callbacks (" .. #D.dbCallbacks .. "); prices are the save's|r")
     PG.touch()
   end
-  D.afterLogin = nil -- the generated data's "played 3.5 hours" fix-up; a real save has its own sessions
 end
 
 -- Loads the saves and installs the mocks (before the addon loads, where D.generate would have run). Returns true, or

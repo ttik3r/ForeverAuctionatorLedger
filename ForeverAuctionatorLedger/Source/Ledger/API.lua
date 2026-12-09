@@ -40,8 +40,8 @@ function V1.GetVersion() return 1 end
 -- Per-item numbers over a period ("1d" | "7d" | "30d" | "90d" | "all", default "all"), or nil.
 -- Fields (nil when unknown): soldQty, gross, cut, avgSell, minSell, maxSell, expired, cancelled,
 -- depositLost, saleRate (0..1), boughtQty, spent, avgBuy, lastSoldT, lastSoldUnit, lastBoughtT,
--- lastBoughtUnit, sellChance (exposure model, 0..1), confidence ("low confidence"/"stale"), sellThrough, lostDepositRate,
--- stopPosting (reason text), cost, costSource ("override"|"purchases"|"crafted"|"mastercraft"), profitPerUnit, profitPct.
+-- lastBoughtUnit, sellChance (SellChance, 0..1, within 24 h), confidence ("low confidence"/
+-- "stale"), sellThrough, lostDepositRate, stopPosting (reason text, the last 30 days whatever the period), cost, costSource ("override"|"purchases"|"crafted"|"mastercraft"), profitPerUnit, profitPct.
 function V1.GetItemStats(item, p)
   return call(item, p, function(db, it, per)
     local S = stats(db, it, per)
@@ -51,12 +51,13 @@ function V1.GetItemStats(item, p)
       saleRate = S.rate, boughtQty = S.boughtQty, spent = S.spent, avgBuy = S.avgBuy,
       lastSoldT = S.lastSoldT, lastSoldUnit = S.lastSoldUnit, lastBoughtT = S.lastBoughtT,
       lastBoughtUnit = S.lastBoughtUnit, cost = S.cost, costSource = S.costSource,
-      profitPerUnit = S.profitPerUnit, profitPct = S.profitPct, sellChance = S.sellChance, confidence = S.confidence,
+      profitPerUnit = S.profitPerUnit, profitPct = S.profitPct, sellChance = S.sellChance,
+      confidence = S.confidence,
       sellThrough = S.sellThrough, lostDepositRate = S.lostDepositRate, stopPosting = S.stop }
   end)
 end
 
--- Units sold / (sold + expired + cancelled) as 0..1, or nil without any postings outcome.
+-- Units sold / (sold + expired) as 0..1 (a cancel is no failure), or nil without a sale or expiry.
 function V1.GetSaleRate(item, p)
   return call(item, p, function(db, it, per) return stats(db, it, per).rate end)
 end
@@ -93,7 +94,8 @@ end
 
 -- Post price hint from the last 90 days of your own postings: { price (median unit sell price),
 -- low, high, n (sales used), hours (median time to sell or nil), atOrBelow = { rate, units },
--- above = { rate, units } }, or nil without sales.
+-- above = { rate, units } (rate = units sold / (sold + expired)), chance (sell chance within horizon hours),
+-- horizon (24), confidence }, or nil without sales.
 function V1.GetPostHint(item)
   return call(item, "all", function(db, it) return IS.Hint(db, it, time()) end)
 end
@@ -111,12 +113,12 @@ function V1.GetMarketValue(item)
   end)
 end
 
--- Account-wide totals of a period: gross, cut, depositPaid, depositLost, spent, net (real AH cash
+-- Account-wide totals of a period: gross, cut, depositPaid, depositLost, cancelFees, spent, net (real AH cash
 -- flow), soldQty, saleRate. Respects the characters the user ignores.
 function V1.GetTotals(p)
   if not A.DB.ready then return nil end
   local ok, T = pcall(Q.Totals, A.DB.Get(), period(p), nil, time())
   if not ok then return nil end
   return { gross = T.gross, cut = T.cut, depositPaid = T.depositPaid, depositLost = T.depositLost,
-    spent = T.spent, net = T.net, soldQty = T.soldQty, saleRate = T.saleRate }
+    cancelFees = T.cancelFees, spent = T.spent, net = T.net, soldQty = T.soldQty, saleRate = T.saleRate }
 end

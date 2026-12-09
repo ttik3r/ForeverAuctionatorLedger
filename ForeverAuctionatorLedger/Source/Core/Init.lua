@@ -4,20 +4,34 @@ local A = AHLedger
 
 -- The folder name, passed by the client as the first file vararg.
 A.name = (...) or "ForeverAuctionatorLedger"
+
+-- The Version field of an addon's .toc (this addon by default), or nil when the client has no metadata API or the
+-- field is empty. Either API may be missing on a client, so each is tried, guarded.
+function A.Version(name)
+  name = name or A.name
+  for _, fn in ipairs({ C_AddOns and C_AddOns.GetAddOnMetadata or false, GetAddOnMetadata or false }) do
+    if type(fn) == "function" then
+      local ok, v = pcall(fn, name, "Version")
+      if ok and type(v) == "string" and v ~= "" then return v end
+    end
+  end
+end
+
 A.Events = {}
 
 local handlers = {}
 local frame
 
--- Errors the dispatch and installer pcalls caught (newest last, capped at 20): {t, event, msg}, read by /ahl bug.
+-- Errors the dispatch and installer pcalls and the recorder loops caught (newest last, capped at 20):
+-- {t, event, msg}, read by /fal bug. A.LogError(where, err) adds one.
 A.ErrorLog = {}
 local function recordError(event, err)
   local log = A.ErrorLog
   log[#log + 1] = { t = time and time() or 0, event = event, msg = tostring(err) }
   if #log > 20 then table.remove(log, 1) end
 end
-local function dispatch(_, event, ...)
-  local list = handlers[event]
+A.LogError = recordError
+local function run(list, event, ...)
   if not list then return end
   for _, fn in ipairs(list) do
     local ok, err = pcall(fn, event, ...)
@@ -27,6 +41,7 @@ local function dispatch(_, event, ...)
     end
   end
 end
+local function dispatch(_, event, ...) run(handlers[event], event, ...) end
 
 -- Register fn(event, ...) for a game event. Unknown events are ignored (pcall).
 function A.Events.Register(event, fn)
@@ -40,14 +55,38 @@ if CreateFrame then
   frame:SetScript("OnEvent", dispatch)
 end
 
--- Test hook: feed an event without a frame.
-A.Events.Dispatch = function(event, ...) dispatch(nil, event, ...) end
+-- Register fn(event, unit, ...) for a unit event of one unit only: a frame of that unit's own registers it with
+-- RegisterUnitEvent, so the client never calls us for the other units' events (every cast around you in a raid).
+local unitHandlers = {} -- [unit][event] = { fn }
+local unitFrames = {}
+function A.Events.RegisterUnit(event, unit, fn)
+  local byEvent = unitHandlers[unit]
+  if not byEvent then
+    byEvent = {}
+    unitHandlers[unit] = byEvent
+    if CreateFrame then
+      unitFrames[unit] = CreateFrame("Frame")
+      unitFrames[unit]:SetScript("OnEvent", function(_, ev, ...) run(byEvent[ev], ev, ...) end)
+    end
+  end
+  byEvent[event] = byEvent[event] or {}
+  table.insert(byEvent[event], fn)
+  local uf = unitFrames[unit]
+  if uf then pcall(uf.RegisterUnitEvent, uf, event, unit) end
+end
+
+-- Test hook: feed an event without a frame (a unit event reaches the RegisterUnit handlers of its unit).
+A.Events.Dispatch = function(event, ...)
+  dispatch(nil, event, ...)
+  local byEvent = unitHandlers[(...)]
+  if byEvent then run(byEvent[event], event, ...) end
+end
 
 function A.Print(...)
   print("|cff66ccffAHLedger:|r", ...)
 end
 
--- Chat output only while settings.debug is on (Settings > Alerts, or /ahl debug on).
+-- Chat output only while settings.debug is on (Settings > Chat & alerts, or /fal debug on).
 function A.Debug(...)
   if A.DB and A.DB.ready and A.DB.Get().settings.debug then A.Print(...) end
 end

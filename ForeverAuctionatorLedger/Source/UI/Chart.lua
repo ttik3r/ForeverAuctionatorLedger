@@ -14,16 +14,17 @@
 --             lines = { { key = "blue"|"orange"|..., pts = { {day, v} } } }  -- indicator lines (colour token of the skin)
 --             refs = { { label, v, key = colour token } } }  -- dashed horizontal lines with a tag on the right axis
 --             vlines = { { day, label } }            -- dashed vertical phase markers with a label at the top (hover text: spec.tooltip)
---   bars  = { title = text inside the panel, mode = "stack"|"signed"|"supply", ymin, ymax, labels = {top, bottom},
+--   bars  = { title = text inside the panel, mode = "stack"|"signed"|"split"|"supply", ymin, ymax, labels = {top, bottom},
 --             pts = { {day, a, b, line, up} } }   -- stack: a solid, b muted, line 0..1; supply: a bar, coloured by up (green) / down (red)
+--             -- split: two signed parts stacked away from zero, a green / red by sign, b blue
 local A = AHLedger
 local UI = A.UI
 local C = {}
 A.Chart = C
 
-local LM, RM, TM, XL_H, GAP = 10, 70, 8, 18, 10 -- RM holds the right-hand value axis and reference tags
+local LM, RM, TM, XL_H, GAP = 10, 70, 8, 18, 10 -- RM holds the right-hand value axis and reference tags (at least; a wider tag widens it)
 local SK = UI.Skin.C
-local GOLD, GREEN, RED = SK.gold, SK.green, SK.red
+local GOLD, GREEN, RED, BLUE = SK.gold, SK.green, SK.red, SK.blue
 local LINE, AREA, GRID = SK.line, SK.area, SK.grid
 local MUTED = SK.muted
 
@@ -89,8 +90,11 @@ function C.Create(parent, opts)
   local labels = newPool(function()
     local fs = canvas:CreateFontString(nil, "OVERLAY", UI.Skin.FONT_LABEL)
     fs:SetTextColor(MUTED[1], MUTED[2], MUTED[3])
+    fs:SetWordWrap(false) -- a label is one line: its width is made to fit (the axis margin), never wrapped onto the axis
     return fs
   end)
+  local ruler = canvas:CreateFontString(nil, "OVERLAY", UI.Skin.FONT_LABEL)
+  ruler:Hide()
 
   local hover = canvas:CreateTexture(nil, "BACKGROUND", nil, 2)
   hover:SetColorTexture(1, 1, 1, 0.06)
@@ -182,7 +186,17 @@ function C.Create(parent, opts)
   end
 
   function chart:Draw(spec, W, H)
+    -- the right margin holds the widest tag (axis value, reference tag or bars label) and the gap before it
     local rm = RM
+    local function need(text)
+      ruler:SetText(text)
+      rm = math.max(rm, math.ceil(ruler:GetUnboundedStringWidth() or 0) + 10)
+    end
+    local pf = spec.price and spec.price.format or tostring
+    for _, tv in ipairs(spec.price and spec.price.ticks or {}) do need(pf(tv)) end
+    for _, r in ipairs(spec.price and spec.price.refs or {}) do need(r.label .. " " .. pf(r.v)) end
+    for _, t in ipairs(spec.bars and spec.bars.labels or {}) do need(t) end
+    rm = math.min(rm, math.floor(W / 3))
     local plotW = W - LM - rm
     local total = H - TM - XL_H
     local barsH = spec.bars and math.floor(total * 0.28) or 0
@@ -207,12 +221,16 @@ function C.Create(parent, opts)
       local refYs = {}
       for _, r in ipairs(price.refs or {}) do refYs[#refYs + 1] = yOf(r.v) end
       local _, labelSize = UI.Skin.Fonts.label:GetFont()
-      local tagYs = spreadTags(refYs, math.ceil(labelSize or 11) + 2, TM + priceH)
+      local tagGap = math.ceil((labelSize or 11) * 1.2) + 2 -- a text line and a little air
+      -- the bars panel's scale tags share this column: its top tag takes the spot just below the price panel
+      local barTagY = spec.bars and spec.bars.labels and barsTop + 4
+      local tagYs = spreadTags(refYs, tagGap, math.min(TM + priceH, barTagY and barTagY - tagGap or math.huge))
       for _, tv in ipairs(price.ticks or {}) do
         local y = yOf(tv)
         rect(grid, LM, y, plotW, 1, GRID, GRID[4])
         local clash = false -- a reference tag sits on the same spot of the right axis
         for _, ry in ipairs(tagYs) do if math.abs(ry - y) < 11 then clash = true end end
+        if barTagY and math.abs(barTagY - y) < tagGap then clash = true end
         if not clash then label((price.format or tostring)(tv), LM + plotW + 4, y, "LEFT", rm - 6) end
       end
       local function token(key) return SK[key] or GOLD end
@@ -288,7 +306,10 @@ function C.Create(parent, opts)
         end
         label(r.label .. " " .. (price.format or tostring)(r.v), LM + plotW + 4, tagYs[i], "LEFT", rm - 6, col)
       end
-      -- Phase markers: a dashed vertical line at the start of the day, labelled at the top.
+      -- Phase markers: a dashed vertical line at the start of the day, labelled at the top. A label that would run
+      -- into an earlier one drops a text line, down to the upper half of the plot; past that only the line shows
+      -- (the hover text names it).
+      local taken, maxRows = {}, math.max(1, math.floor(priceH / 2 / tagGap))
       for _, v in ipairs(price.vlines or {}) do
         if v.day >= xmin and v.day <= xmax then
           local x = LM + (v.day - xmin) * slot
@@ -297,8 +318,22 @@ function C.Create(parent, opts)
             rect(grid, x, y, 1, math.min(5, TM + priceH - y), token("orange"), 0.85)
             y = y + 9
           end
-          local right = x + 4 + 110 > LM + plotW -- no room on the right: label to the left of the line
-          label(v.label, right and (x - 4) or (x + 4), TM + 8, right and "RIGHT" or "LEFT", 110, token("orange"))
+          ruler:SetText(v.label)
+          local lw = math.min(math.ceil(ruler:GetUnboundedStringWidth() or 0) + 2, math.floor(plotW / 2))
+          local right = x + 4 + lw > LM + plotW -- no room on the right: label to the left of the line
+          local l = right and (x - 4 - lw) or (x + 4)
+          for row = 1, maxRows do
+            local free = true
+            for _, span in ipairs(taken[row] or {}) do
+              if l < span[2] + 6 and l + lw + 6 > span[1] then free = false; break end
+            end
+            if free then
+              taken[row] = taken[row] or {}
+              table.insert(taken[row], { l, l + lw })
+              label(v.label, right and (x - 4) or (x + 4), TM + 8 + (row - 1) * tagGap, right and "RIGHT" or "LEFT", lw, token("orange"))
+              break
+            end
+          end
         end
       end
       for _, m in ipairs(price.markers or {}) do
@@ -327,8 +362,12 @@ function C.Create(parent, opts)
       rect(grid, LM, barsTop, plotW, 1, GRID, GRID[4])
       rect(grid, LM, barsTop + barsH, plotW, 1, GRID, GRID[4])
       if b.labels then
+        -- the bottom tag only when the panel holds two text lines
+        local _, tagSize = UI.Skin.Fonts.label:GetFont()
         label(b.labels[1], LM + plotW + 4, barsTop + 4, "LEFT", rm - 6)
-        label(b.labels[2], LM + plotW + 4, barsTop + barsH - 4, "LEFT", rm - 6)
+        if barsH - 8 >= math.ceil((tagSize or 11) * 1.2) then
+          label(b.labels[2], LM + plotW + 4, barsTop + barsH - 4, "LEFT", rm - 6)
+        end
       end
       if b.title then label(b.title, LM + 6, barsTop + 9, "LEFT", 140) end
       local bw = math.max(1, slot * 0.7)
@@ -347,6 +386,18 @@ function C.Create(parent, opts)
             local y = yOf(a)
             rect(bars, x - bw / 2, y, bw, zero - y, p.up == false and RED or (p.up and GREEN or MUTED), 0.8)
           end
+        elseif b.mode == "split" then
+          -- the AH part from zero; the other part from where the AH part ends when both point the same way
+          local a, o = p.a or 0, p.b or 0
+          if a ~= 0 then
+            local y = yOf(a)
+            rect(bars, x - bw / 2, math.min(y, zero), bw, math.abs(y - zero), a > 0 and GREEN or RED, 0.85)
+          end
+          if o ~= 0 then
+            local from = ((o > 0) == (a > 0)) and a or 0
+            local y1, y2 = yOf(from), yOf(from + o)
+            rect(bars, x - bw / 2, math.min(y1, y2), bw, math.abs(y2 - y1), BLUE, 0.85)
+          end
         else
           local a, extra = p.a or 0, p.b or 0
           if a > 0 then
@@ -364,7 +415,7 @@ function C.Create(parent, opts)
           end
         end
       end
-      if b.mode == "signed" and b.ymin < 0 and b.ymax > 0 then
+      if (b.mode == "signed" or b.mode == "split") and b.ymin < 0 and b.ymax > 0 then
         rect(grid, LM, zero, plotW, 1, GRID, math.min(1, GRID[4] * 2.5))
       end
     end
@@ -396,16 +447,21 @@ function C.Create(parent, opts)
   return chart
 end
 
--- Spec for the profit curve: cumulative net AH cash as the line, daily net as signed bars.
--- Returns spec, series (Market.NetSeries points).
-function C.GoldSpec(db, startT, now)
-  local M, U = A.Market, A.Util
-  local series = M.NetSeries(db, startT, now, M.Day0())
+-- Spec for the profit curve: cumulative net cash as the line, daily net as signed bars. other (optional): Other
+-- records counted in (Market.NetSeries); the bars then split each day into the AH (green / red) and the other gold
+-- (blue). Returns spec, series (Market.NetSeries points).
+function C.GoldSpec(db, startT, now, other)
+  local M, U, S = A.Market, A.Util, UI.Skin
+  local series = M.NetSeries(db, startT, now, M.Day0(), other)
   local spec = { points = series, formatX = function(day) return date("%m/%d", M.DayStart(day)) end,
     tooltip = function(p, tip)
       tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
       tip:AddLine("In: " .. U.Coins(p.inn, true), 0.3, 1, 0.3)
       tip:AddLine("Out: " .. U.Coins(p.out, true), 1, 0.3, 0.3)
+      if other then
+        tip:AddLine("Auction house: " .. U.SignedMoney(p.ah), 0.8, 0.8, 0.8)
+        tip:AddLine("Other gold: " .. U.SignedMoney(p.other), 0.8, 0.8, 0.8)
+      end
       tip:AddLine("Day net: " .. U.SignedMoney(p.net), 1, 1, 1)
       tip:AddLine("Total: " .. U.SignedMoney(p.cum), 1, 0.82, 0)
     end }
@@ -418,15 +474,21 @@ function C.GoldSpec(db, startT, now)
   local pp, bp = {}, {}
   for i, p in ipairs(series) do
     lo = math.min(lo or p.cum, p.cum); hi = math.max(hi or p.cum, p.cum)
-    nlo = math.min(nlo or p.net, p.net); nhi = math.max(nhi or p.net, p.net)
+    local top, bottom = p.net, p.net
+    if other then
+      top = math.max(p.ah, 0) + math.max(p.other, 0)
+      bottom = math.min(p.ah, 0) + math.min(p.other, 0)
+    end
+    nlo = math.min(nlo or bottom, bottom); nhi = math.max(nhi or top, top)
     pp[i] = { day = p.day, lo = p.cum }
-    bp[i] = { day = p.day, a = p.net }
+    bp[i] = other and { day = p.day, a = p.ah, b = p.other } or { day = p.day, a = p.net }
   end
   if #series < 2 then spec.message = "Only one day of records so far" end
   local ymin, ymax, ticks = M.Scale(math.min(lo, 0), math.max(hi, 0), 4)
-  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsShort, pts = pp }
-  spec.bars = { mode = "signed", ymin = math.min(nlo, 0), ymax = math.max(nhi, 0), pts = bp,
-    labels = { U.CoinsShort(math.max(nhi, 0)), U.CoinsShort(math.min(nlo, 0)) } }
+  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsUnit, pts = pp }
+  spec.bars = { mode = other and "split" or "signed", ymin = math.min(nlo, 0), ymax = math.max(nhi, 0), pts = bp,
+    title = other and (S.Color("AH", "green") .. "  " .. S.Color("Other", "blue")) or nil,
+    labels = { U.CoinsUnit(math.max(nhi, 0)), U.CoinsUnit(math.min(nlo, 0)) } }
   return spec, series
 end
 
@@ -472,8 +534,8 @@ function C.WalletSpec(db, char, startT, now, worth)
   end
   if #series < 2 then spec.message = "Only one day of gold recorded so far" end
   local ymin, ymax, ticks = M.Scale(lo, hi, 4)
-  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsShort, pts = pp }
+  spec.price = { mode = "line", ymin = ymin, ymax = ymax, ticks = ticks, format = U.CoinsUnit, pts = pp }
   spec.bars = { mode = "signed", ymin = math.min(clo, 0), ymax = math.max(chi, 0), pts = bp,
-    labels = { U.CoinsShort(math.max(chi, 0)), U.CoinsShort(math.min(clo, 0)) } }
+    labels = { U.CoinsUnit(math.max(chi, 0)), U.CoinsUnit(math.min(clo, 0)) } }
   return spec, series
 end

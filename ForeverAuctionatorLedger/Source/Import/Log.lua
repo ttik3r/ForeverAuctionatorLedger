@@ -10,11 +10,15 @@ A.ImportLog = L
 L.KEEP = 20
 L.LABEL = { journalator = "Journalator", tsm = "TSM", auctionator = "Auctionator" }
 
--- Start a log entry; returns its id.
+-- Start a log entry; returns its id. Ids come from the record id counter (nextId), so an id is never used
+-- twice: not after an undo, and not after a restore or a replace import, whose data brings a nextId past
+-- every id (and imp) it holds.
 function L.Begin(db, source, n, t)
   db.imports = db.imports or {}
+  A.DB.Remigrate(db) -- the imported records get the key repairs at the next login
   local last = db.imports[#db.imports]
-  local id = (last and last.id or 0) + 1
+  local id = math.max(tonumber(db.nextId) or 1, (last and last.id or 0) + 1)
+  db.nextId = id + 1
   db.imports[#db.imports + 1] = { id = id, source = source, t = t, n = n }
   while #db.imports > L.KEEP do table.remove(db.imports, 1) end
   return id
