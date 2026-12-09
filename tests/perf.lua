@@ -607,5 +607,47 @@ return function(A, eq, fresh, NOW)
     eq(aReads, 0, "partial pass on full candles reads no available"); eq(histCalls, 0, "nor any history")
     Auctionator, H.Current, H.PriceByKey, P.after, U.AH, P.scanHook = (table.unpack or unpack)(saved, 1, 6)
   end
+
+  -- ## Realm / faction / search filter (FAL-257): same records as a per-record check, house keys split once per
+  -- key, the search lowered once per query
+  do
+    local db = build(60, 30)
+    local houses = { "Realm-Alliance", "Realm-Horde", "Other-Alliance", "Neutral-Blackwater" }
+    for _, list in ipairs({ db.sales, db.purchases }) do
+      for i, p in ipairs(list) do
+        -- build() records are proxies; swap each for a plain copy with a rotating house, a mixed-case name and an ah,
+        -- so the filter has something to reject
+        list[i] = { id = p.id, t = p.t, char = p.char, itemID = p.itemID, qty = p.qty, gross = p.gross, price = p.price,
+          cut = p.cut, unit = p.unit, house = houses[i % 4 + 1], ah = (i % 4 == 3) and "blackwater" or "faction",
+          itemName = (i % 2 == 0) and ("Heavy Leather " .. i % 7) or ("light CLOTH " .. i % 5) }
+      end
+    end
+    A.Data.Changed()
+    local function brute(list, extra)
+      local out = {}
+      for _, r in ipairs(list) do
+        local ok = true
+        if extra.realm and r.house and r.house:match("^(.*)%-%a+$") ~= extra.realm then ok = false end
+        if extra.ah and r.ah ~= extra.ah then ok = false end
+        if extra.faction and (r.house:match("%-(%a+)$")) ~= extra.faction then ok = false end
+        if extra.search and extra.search ~= "" and not (r.itemName or ""):lower():find(extra.search:lower(), 1, true) then ok = false end
+        if ok then out[#out + 1] = r end
+      end
+      return out
+    end
+    for _, extra in ipairs({ { realm = "Realm" }, { realm = "Realm", search = "LEATHER 3" }, { search = "Cloth" },
+        { realm = "Other", ah = "faction", faction = "Alliance" }, { ah = "blackwater" }, { search = "" } }) do
+      local want = brute(db.sales, extra)
+      local got = Q.Filter(db.sales, "all", nil, NOW, extra)
+      local same = #got == #want
+      for i = 1, #want do if got[i] ~= want[i] then same = false end end
+      eq(same, true, "Filter equals the per-record check for " .. (extra.realm or "-") .. "/" .. (extra.search or "-") .. "/" .. (extra.faction or "-"))
+    end
+    local real, calls = string.match, 0
+    string.match = function(...) calls = calls + 1; return real(...) end
+    Q.Filter(db.sales, "all", nil, NOW, { realm = "Realm", faction = "Alliance" })
+    string.match = real
+    eq(calls <= 2 * #houses, true, "house keys are split once each, not once per record (" .. calls .. " match calls)")
+  end
   fresh()
 end
