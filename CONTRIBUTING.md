@@ -68,7 +68,8 @@ and say in the pull request what you did and saw.
 You may use an AI agent. You are the author: read and understand every line before opening the pull
 request, and be ready to answer review on it. Name the model and the tool in the pull request template.
 Agents read [AGENTS.md](AGENTS.md) and [skills/fal-contributing/SKILL.md](skills/fal-contributing/SKILL.md),
-which hold these rules for them. Never claim a check you did not run.
+which hold these rules for them, and [skills/fal-triage/SKILL.md](skills/fal-triage/SKILL.md) for a bug report.
+Never claim a check you did not run.
 
 ## How a pull request is reviewed
 
