@@ -147,6 +147,11 @@ Bug reports, ideas and code are welcome. Clone and branch from `next`, and send 
 default branch, holds the release that is on CurseForge. Branches, checks, changelog fragments and review:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
+Writing an addon that reads the Ledger: the public API is [AHLedger.API.v1](docs/api.md). For your coding
+agent, install the `fal-api` skill. In Claude Code:
+`claude plugin marketplace add ttik3r/ForeverAuctionatorLedger --sparse .claude-plugin skills`, then
+`claude plugin install fal-api@fal`. Other agents: [CONTRIBUTING.md](CONTRIBUTING.md#installing-fal-api).
+
 ## Credits
 
 - [Auctionator](https://github.com/Auctionator/Auctionator) by plusmouse and its contributors: the prices,

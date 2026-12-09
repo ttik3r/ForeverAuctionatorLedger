@@ -560,12 +560,14 @@ function Q.CSV(headers, lines)
     if v:find('[,"\n]') then v = '"' .. v:gsub('"', '""') .. '"' end
     return v
   end
-  local out = {}
-  for _, line in ipairs({ headers, unpack(lines) }) do
+  local out, n = {}, #headers
+  local function row(line)
     local cells = {}
-    for i = 1, #headers do cells[i] = cell(line[i]) end
+    for i = 1, n do cells[i] = cell(line[i]) end
     out[#out + 1] = table.concat(cells, ",")
   end
+  row(headers)
+  for _, line in ipairs(lines) do row(line) end -- no unpack: Lua 5.1 caps it near 8000 values
   return table.concat(out, "\n")
 end
 
