@@ -1,6 +1,6 @@
 # AHLedger.API.v1
 
-Public API of Forever Auctionator Ledger for other addons. Everything lives on the global table `AHLedger.API.v1` (check `AHLedger and AHLedger.API` first; add `## OptionalDeps: ForeverAuctionatorLedger` to your toc). Agents writing such an addon have the skill [skills/fal-api/SKILL.md](../skills/fal-api/SKILL.md); a change here goes into it too.
+Public API of Forever Auctionator Ledger for other addons. Everything lives on the global table `AHLedger.API.v1` (check `AHLedger and AHLedger.API` first; add `## OptionalDeps: ForeverAuctionatorLedger` to your toc). Agents writing such an addon have the skill [skills/fal-api/SKILL.md](../skills/fal-api/SKILL.md), which installs into Claude Code, Codex and other agents ([CONTRIBUTING.md, Installing fal-api](../CONTRIBUTING.md#installing-fal-api)); a change here goes into it too.
 
 Rules:
 - Calls never raise on ordinary values (a secret value passed as `item` can: check `issecretvalue` first). Before the database is ready (or for an item without records) they return `nil`.
