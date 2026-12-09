@@ -331,7 +331,7 @@ function UI.CreateSniperPage(parent, ctx)
     end
     local db, now = A.DB.Get(), time()
     local _, ours = M.OurItems(db, now)
-    local found = M.Search(text, ours, H.Keys(), function(it) return M.DisplayName(it, M.NameOf) end, 30)
+    local found = M.Search(text, ours, 30)
     local first
     for _, it in ipairs(found) do
       if it.itemID then

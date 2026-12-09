@@ -661,48 +661,172 @@ function M.DisplayName(item, nameOf)
   return base
 end
 
--- ours: array of items (OurItems order). keysIter: iterator of db keys (or nil).
--- nameFn(item) -> display name | nil; onMissing(item) is called for unnamed items.
--- Matches names containing the query (min 2 chars) or item ids starting with it.
--- Rank: name starts with query, then our items, then name. Returns up to limit items,
--- each a descriptor with .name set to the display name.
-function M.Search(query, ours, keysIter, nameFn, limit, onMissing)
-  local q = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-  if #q < 2 then return {} end
-  local idQuery = q:match("^%d+$")
-  local seen, found = {}, {}
-  local function consider(item, mine)
-    if seen[item.key] then return end
-    seen[item.key] = true
-    local name = nameFn(item)
-    local rank
+-- ## Search index ------------------------------------------------------------------
+
+-- Bumped when an item name may have become known (a client load event, or M.NameOf learning one): the index then asks
+-- again for the names it could not give before.
+local nameEpoch = 0
+local KEYS_TTL = 60 -- seconds an index trusts its key list even when the stamp has not moved
+
+-- A per-session list of the db keys of a price database with the display name of each (and its lowercase), so a
+-- search is one plain find per key instead of parsing every key and rebuilding its name. src:
+--   keys()      iterator over the db keys (each once)
+--   name(item)  display name of a ParseKey descriptor, nil while unknown
+--   stamp()     optional: a value that changes when the key set may have (H.Stamp)
+--   epoch()     optional: a number that changes when an unknown name may have become known
+-- The list is rebuilt when the stamp moves or after KEYS_TTL seconds (keys that were there keep their names; only new
+-- keys are named), and the unnamed items are asked again when the epoch moves.
+function M.NewSearchIndex(src)
+  return { src = src, keys = {}, names = {}, lows = {}, pend = {}, pendAt = {} }
+end
+
+local defaultIndex
+-- The index over Auctionator's price database (A.History) with the game's item names.
+function M.SearchIndex()
+  if not defaultIndex then
+    defaultIndex = M.NewSearchIndex({
+      keys = function() return A.History.Keys() end,
+      name = function(item) return M.DisplayName(item, M.NameOf) end,
+      stamp = function() return (A.History.Stamp()) end,
+      epoch = function() return nameEpoch end,
+    })
+  end
+  return defaultIndex
+end
+
+local function rebuildIndex(ix, token, now)
+  local src, keys, names, lows, pend = ix.src, ix.keys, ix.names, ix.lows, ix.pend
+  local oldName, oldLow, oldItem = {}, {}, {}
+  for i = 1, #keys do oldName[keys[i]] = names[i]; oldLow[keys[i]] = lows[i] end
+  for j = 1, #pend do oldItem[pend[j].key] = pend[j] end
+  local retry = (src.epoch and src.epoch() or 0) ~= ix.epoch
+  local nk, nn, nl, np, npa, n = {}, {}, {}, {}, {}, 0
+  for key in src.keys() do
+    n = n + 1
+    nk[n] = key
+    local name, low, item = oldName[key], oldLow[key], nil
+    if name == nil or (name == false and retry) then
+      item = oldItem[key] or M.ParseKey(key)
+      name = src.name(item) or false
+      low = name and name:lower() or false
+    end
+    nn[n], nl[n] = name, low
+    if not name then
+      np[#np + 1] = item or oldItem[key]
+      npa[#np] = n
+    end
+  end
+  ix.keys, ix.names, ix.lows, ix.pend, ix.pendAt = nk, nn, nl, np, npa
+  ix.token, ix.at, ix.epoch = token, now, src.epoch and src.epoch() or 0
+end
+
+local function renameIndex(ix)
+  local src, names, lows, pend, pendAt = ix.src, ix.names, ix.lows, ix.pend, ix.pendAt
+  local kept = 0
+  for j = 1, #pend do
+    local item, pos = pend[j], pendAt[j]
+    local name = src.name(item)
     if name then
-      local pos = name:lower():find(q, 1, true)
-      if pos then rank = (pos == 1 and 0 or 2) + (mine and 0 or 1) end
-    elseif onMissing then
-      onMissing(item)
-    end
-    if not rank and idQuery and item.key:find(q, 1, true) == 1 then rank = 4 end
-    if rank then found[#found + 1] = { item = item, name = name or item.key, rank = rank } end
-  end
-  for _, it in ipairs(ours or {}) do consider(it, true) end
-  if keysIter then
-    for key in keysIter do
-      if not seen[key] then consider(M.ParseKey(key), false) end
+      names[pos], lows[pos] = name, name:lower()
+    else
+      kept = kept + 1
+      pend[kept], pendAt[kept] = item, pos
     end
   end
-  table.sort(found, function(a, b)
-    if a.rank ~= b.rank then return a.rank < b.rank end
-    if a.name ~= b.name then return a.name < b.name end
-    return a.item.key < b.item.key
-  end)
+  for j = #pend, kept + 1, -1 do pend[j], pendAt[j] = nil, nil end
+  ix.epoch = src.epoch and src.epoch() or 0
+end
+
+local function syncIndex(ix)
+  local src, now = ix.src, time()
+  local token = src.stamp and src.stamp() or nil
+  if not ix.at or token ~= ix.token or now - ix.at >= KEYS_TTL then
+    rebuildIndex(ix, token, now)
+  elseif src.epoch and src.epoch() ~= ix.epoch and #ix.pend > 0 then
+    renameIndex(ix)
+  end
+end
+
+-- ours: array of items (OurItems order). onMissing(item) is called for unnamed items. index: a M.NewSearchIndex
+-- (default M.SearchIndex()) gives the other keys and every item's display name.
+-- Matches names containing the query (min 2 chars) or item ids starting with it.
+-- Rank: name starts with query, then our items, then name. Returns up to limit (default 50) items,
+-- each a descriptor with .displayName set to the display name.
+function M.Search(query, ours, limit, onMissing, index)
+  local q = (query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  limit = limit or 50
+  if #q < 2 or limit < 1 then return {} end
+  local ix = index or M.SearchIndex()
+  syncIndex(ix)
+  local idQuery = q:match("^%d+$")
+  local find = string.find
+  local seen, top = {}, {}
+  -- top: the best `limit` candidates so far, ordered by rank, then name, then key; a candidate is built only when it gets in.
+  local function add(rank, name, key, item)
+    local n = #top
+    if n >= limit then
+      local w = top[n]
+      if rank ~= w.rank then if rank > w.rank then return end
+      elseif name ~= w.name then if name > w.name then return end
+      elseif key >= w.key then return end
+    end
+    local lo, hi = 1, n
+    while lo <= hi do
+      local mid = math.floor((lo + hi) / 2)
+      local b = top[mid]
+      local before
+      if rank ~= b.rank then before = rank < b.rank
+      elseif name ~= b.name then before = name < b.name
+      else before = key < b.key end
+      if before then hi = mid - 1 else lo = mid + 1 end
+    end
+    table.insert(top, lo, { rank = rank, name = name, key = key, item = item })
+    if n >= limit then top[n + 1] = nil end
+  end
+  local nameFn = ix.src.name
+  for _, item in ipairs(ours or {}) do
+    local key = item.key
+    if not seen[key] then
+      seen[key] = true
+      local name = nameFn(item)
+      local rank
+      if name then
+        local at = name:lower():find(q, 1, true)
+        if at then rank = at == 1 and 0 or 2 end
+      elseif onMissing then
+        onMissing(item)
+      end
+      if not rank and idQuery and key:find(q, 1, true) == 1 then rank = 4 end
+      if rank then add(rank, name or key, key, item) end
+    end
+  end
+  local keys, names, lows = ix.keys, ix.names, ix.lows
+  for i = 1, #keys do
+    local low, rank = lows[i], nil
+    if low then
+      local at = find(low, q, 1, true)
+      if at then rank = at == 1 and 1 or 3 end
+    end
+    local key = keys[i]
+    if not rank and idQuery and find(key, q, 1, true) == 1 then rank = 4 end
+    if rank and not seen[key] then add(rank, names[i] or key, key) end
+  end
+  if onMissing then
+    for _, item in ipairs(ix.pend) do
+      if not seen[item.key] then onMissing(item) end
+    end
+  end
   local out = {}
-  for i = 1, math.min(limit or 50, #found) do
-    local it = found[i].item
-    local copy = {}
-    for k, v in pairs(it) do copy[k] = v end
-    copy.displayName = found[i].name
-    out[i] = copy
+  for i, c in ipairs(top) do
+    local item
+    if c.item then
+      item = {}
+      for k, v in pairs(c.item) do item[k] = v end
+    else
+      item = M.ParseKey(c.key)
+    end
+    item.displayName = c.name
+    out[i] = item
   end
   return out
 end
@@ -718,10 +842,15 @@ function M.NameOf(itemID)
   if n then return n end
   if C_Item and C_Item.GetItemNameByID then
     local ok, v = pcall(C_Item.GetItemNameByID, itemID)
-    if ok and type(v) == "string" and v ~= "" then names[itemID] = v; return v end
+    if ok and type(v) == "string" and v ~= "" then names[itemID] = v; nameEpoch = nameEpoch + 1; return v end
   end
   return nil
 end
+
+-- Item data arrived: the search index asks again for the names it was missing.
+local function nameLoaded() nameEpoch = nameEpoch + 1 end
+A.Events.Register("GET_ITEM_INFO_RECEIVED", nameLoaded)
+A.Events.Register("ITEM_DATA_LOAD_RESULT", nameLoaded)
 
 -- Ask the client to load an item once per session; the view refreshes on the load event.
 function M.RequestName(itemID)

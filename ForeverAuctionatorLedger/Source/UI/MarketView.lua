@@ -453,8 +453,13 @@ function UI.CreateMarketView(parent, ctx)
     settings().marketQuery = q ~= "" and q or nil
     if not A.DB.ready then return end
     self:Refresh()
-    local found = M.Search(q, self.oursList, H.Keys(), function(it) return M.DisplayName(it, M.NameOf) end, 1)
-    if found[1] then self:Select(found[1].key) end
+    -- the visible Refresh just searched for the results list: its best match is the one to open
+    local first = res.searchFirst
+    if not f:IsVisible() then
+      local found = M.Search(q, self.oursList, 1)
+      first = found[1] and found[1].key
+    end
+    if first then self:Select(first) end
   end
 
   function mv:TogglePin(key)

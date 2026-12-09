@@ -4965,8 +4965,12 @@ do
     for ch in text:gmatch(".") do PG.char(ch) end
   end
   -- search + Enter: Market with the query and the first match selected
+  local realSearch, linenSearches = A.Market.Search, 0
+  A.Market.Search = function(q, ...) if q == "Linen" then linenSearches = linenSearches + 1 end; return realSearch(q, ...) end
   typeInto(lp.searchBox, "Linen")
   PG.key("Enter"); tickSeconds(0.4); checkNoErrors("ledger search")
+  A.Market.Search = realSearch
+  check(linenSearches == 1, "the Ledger search should search the items once, not " .. linenSearches .. " times")
   check(view.page == "market", "search + Enter did not open Market, page=" .. tostring(view.page))
   check(mv.query == "Linen" and mv.searchBox:GetText() == "Linen", "Market did not get the query: " .. tostring(mv.query))
   check(mv.sel == "2589", "the first match (Linen Cloth) was not selected, sel=" .. tostring(mv.sel))
