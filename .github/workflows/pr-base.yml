@@ -8,10 +8,11 @@ name: PR base
 # This runs on pull_request: GitHub blocks pull_request_target on public repositories by default, and the
 # checks need no write access. A pull request from a fork gets a read-only token, which is enough to read
 # its commits. It never checks out or runs the pull request's code: the commit authors are read through the API.
+# A draft pull request is skipped (a draft cannot merge); marking it ready for review runs the check.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
 
 # Each job asks for what it reads.
 permissions: {}
@@ -24,6 +25,7 @@ jobs:
   base:
     name: Base branch
     runs-on: ubuntu-latest
+    if: github.event.pull_request.draft != true
     timeout-minutes: 5
     permissions:
       pull-requests: read
@@ -79,7 +81,7 @@ jobs:
       - name: Not main
         if: github.event.pull_request.base.ref == 'main'
         run: |
-          msg="Pull requests never go to main, the default branch, which moves only when a release is made. Change the base to next (CONTRIBUTING.md, \"Branches\")."
+          msg="Pull requests never go to main, which moves only when a release is made. Change the base to next (CONTRIBUTING.md, \"Branches\")."
           echo "::error::$msg"
           {
             echo '## Base branch: main'

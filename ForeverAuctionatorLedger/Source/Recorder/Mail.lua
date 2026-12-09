@@ -152,9 +152,10 @@ local function seenBefore(db, base, t, now, scan)
   return found
 end
 
--- Handles one mail. scan: state shared by the mails of one scan. Returns true if recorded.
-function M.Handle(m, scan)
-  local ev = M.Classify(m)
+-- Handles one mail. scan: state shared by the mails of one scan. ev: the mail's Classify result when the
+-- caller already has it (Scan reads each mail once). Returns true if recorded.
+function M.Handle(m, scan, ev)
+  if ev == nil then ev = M.Classify(m) end
   if ev == "retry" then scan.incomplete = true end
   if not ev or ev == "retry" then return false end
   local now = time()
@@ -213,6 +214,8 @@ local PENDING_SLACK = 7200 -- seconds an unread mail's send time estimate may mo
 local pending = {}   -- pkey -> { subject, kind, name, count, occ, occOld, t, money, daysLeft, taken, now, scan }
 local indexKey = {}  -- inbox index -> pkey, from the latest scan
 local pendingSeq = 0
+local MAINT_GAP = 300 -- seconds between the prune / MarkLost passes of the inbox scans
+local lastMaint
 
 -- The pending entry of this subject, not yet claimed by a mail of scan scanId, whose send time is
 -- nearest t. Matching by time, not by clock-hour bucket, keeps two mails of one subject apart wherever
@@ -242,7 +245,7 @@ end
 
 -- Forgets the unread mails being tracked (tests start each case from a clean slate).
 function M.Reset()
-  pending, indexKey, pendingSeq = {}, {}, 0
+  pending, indexKey, pendingSeq, lastMaint = {}, {}, 0, nil
 end
 
 -- A sold or won mail is gone and its invoice was never read: record it from the subject, once per
@@ -338,7 +341,7 @@ function M.Scan(opts)
   if not A.DB.ready then return end
   local okN, n = pcall(GetInboxNumItems)
   if not okN or not n then return end
-  local scan, pcounts, mails, retry = { reserved = {} }, {}, {}, {}
+  local scan, pcounts, mails, retry, evs = { reserved = {} }, {}, {}, {}, {}
   scanSeq = scanSeq + 1
   if A.MailSummary and A.MailSummary.ClearWaiting then A.MailSummary.ClearWaiting() end -- re-noted from this inbox read
   indexKey = {}
@@ -351,6 +354,7 @@ function M.Scan(opts)
     local okC, ev = false, nil
     if mails[i] then okC, ev = pcall(M.Classify, m) end
     retry[i] = okC and ev == "retry"
+    if okC then evs[i] = ev or false end
     if okC and type(ev) == "table" and ev.kind == "sale" and (ev.delay or 0) > 0 then
       -- pending sale invoice: log what the client says so a PC session can confirm the delay (research.md probes)
       A.Util.DebugLog("invoice-eta|" .. tostring(m.subject) .. "|" .. tostring(m.daysLeft),
@@ -406,7 +410,7 @@ function M.Scan(opts)
     end
   end
   for i = 1, n do
-    if mails[i] then pcall(M.Handle, mails[i], scan) end
+    if mails[i] then pcall(M.Handle, mails[i], scan, evs[i]) end
   end
   local open = type(opts) == "table" and opts.open
   settle(scanSeq, not open)
@@ -420,9 +424,14 @@ function M.Scan(opts)
   else
     live = scan.live or {}
   end
+  -- Pruning and marking lost postings depend on the clock, not on the inbox, so a burst of inbox updates
+  -- runs them once per MAINT_GAP (the first scan of a visit and the login pass always do).
   local now = time()
-  prune(A.DB.Get(), now)
-  A.Match.MarkLost(now)
+  if open or not lastMaint or now < lastMaint or now - lastMaint >= MAINT_GAP then
+    lastMaint = now
+    prune(A.DB.Get(), now)
+    A.Match.MarkLost(now)
+  end
 end
 
 A.Events.Register("MAIL_INBOX_UPDATE", function() M.Scan() end)
