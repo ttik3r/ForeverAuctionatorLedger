@@ -69,7 +69,8 @@ and say in the pull request what you did and saw.
 ## Using an AI agent
 
 You may use an AI agent. You are the author: read and understand every line before opening the pull
-request, and be ready to answer review on it. Name the model and the tool in the pull request template.
+request, and be ready to answer review on it. Name the AI model in the pull request template; the harness you
+ran it in (Claude Code, Codex, Cursor and the like) is optional.
 Agents read [AGENTS.md](AGENTS.md) and [skills/fal-contributing/SKILL.md](skills/fal-contributing/SKILL.md),
 which hold these rules for them, and [skills/fal-triage/SKILL.md](skills/fal-triage/SKILL.md) for a bug report.
 [skills/fal-api/SKILL.md](skills/fal-api/SKILL.md) is for authors of other addons that read the Ledger through
@@ -82,12 +83,12 @@ it into your agent. The commands fetch `main`, the released version (from 0.1.0 
 
 | Agent | Install | Update |
 |---|---|---|
-| Claude Code | `claude plugin marketplace add ttik3r/ForeverAuctionatorLedger --sparse .claude-plugin skills`, then `claude plugin install fal-api@fal` | `claude plugin marketplace update fal`, then `claude plugin update fal-api@fal` |
-| Codex | `codex plugin marketplace add ttik3r/ForeverAuctionatorLedger --sparse .agents/plugins --sparse skills`, then `codex plugin add fal-api@fal` | `codex plugin marketplace upgrade fal` |
-| Any other (Cursor, OpenCode, Gemini CLI and more) | `npx skills add ttik3r/ForeverAuctionatorLedger --skill fal-api -g` | `npx skills update` |
+| Claude Code | `claude plugin marketplace add ttik3r/ForeverAuctionatorLedger#main --sparse .claude-plugin skills`, then `claude plugin install fal-api@fal` | `claude plugin marketplace update fal`, then `claude plugin update fal-api@fal` |
+| Codex | `codex plugin marketplace add ttik3r/ForeverAuctionatorLedger --ref main --sparse .agents/plugins --sparse skills`, then `codex plugin add fal-api@fal` | `codex plugin marketplace upgrade fal` |
+| Any other (Cursor, OpenCode, Gemini CLI and more) | `npx skills add https://github.com/ttik3r/ForeverAuctionatorLedger/tree/main --skill fal-api -g` | `npx skills update` |
 
-For the API on `next`, not released yet, name the branch: `ttik3r/ForeverAuctionatorLedger#next` (Claude
-Code), `--ref next` (Codex), `https://github.com/ttik3r/ForeverAuctionatorLedger/tree/next` (`npx skills`).
+For the API on `next`, not released yet, put `next` in place of `main`: `ttik3r/ForeverAuctionatorLedger#next`
+(Claude Code), `--ref next` (Codex), `https://github.com/ttik3r/ForeverAuctionatorLedger/tree/next` (`npx skills`).
 Run `npx skills` with `-g`: without it, it writes the skill into the folder you are in. Start a new session
 after installing; to be sure the agent uses the skill, name it ("use fal-api"). The plugin carries `fal-api`
 only: `fal-contributing` and `fal-triage` need a clone, where [AGENTS.md](AGENTS.md) sends agents to them.
