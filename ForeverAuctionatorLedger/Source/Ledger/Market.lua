@@ -466,12 +466,15 @@ function M.ComputeValue(history, candles, current, now, day0)
       byDay[h.day] = { close = h.low, avail = h.available }
     end
   end
-  for day, c in pairs(candles or {}) do
-    if type(day) == "number" and day >= from and day <= today and c.c then
-      local e = byDay[day] or {}
-      e.close = c.c
-      e.avail = c.a or e.avail
-      byDay[day] = e
+  if candles then
+    for day = from, today do -- the window only: candles hold months of days
+      local c = candles[day]
+      if c and c.c then
+        local e = byDay[day] or {}
+        e.close = c.c
+        e.avail = c.a or e.avail
+        byDay[day] = e
+      end
     end
   end
   local closes, avails = {}, {}
@@ -540,7 +543,8 @@ function M.ValueOf(key, now, db, ah)
     end
     v = M.ComputeValue(nil, (db.candlesBW or {})[key], neutral and cur or nil, now, M.Day0())
   else
-    v = M.ComputeValue(H and H.History(key) or {}, (db.candles or {})[key], M.CurrentPrice(key), now, M.Day0())
+    v = M.ComputeValue(H and H.History(key, M.DayOf(now, M.Day0()) - M.VALUE_DAYS + 1) or {}, (db.candles or {})[key],
+      M.CurrentPrice(key), now, M.Day0())
   end
   valueCache[ck] = { t = now, v = v }
   return v

@@ -44,8 +44,8 @@ end
 
 local function readable(v) return not (issecretvalue and issecretvalue(v)) end
 
--- Oldest-first array of { day, t, low, high, available } for a db key.
-function H.History(dbKey)
+-- Oldest-first array of { day, t, low, high, available } for a db key; fromDay (optional): only days from it on.
+function H.History(dbKey, fromDay)
   local d = database()
   if not d or not dbKey then return {} end
   local ok, raw = pcall(d.GetPriceHistory, d, tostring(dbKey))
@@ -55,7 +55,7 @@ function H.History(dbKey)
   for _, e in ipairs(raw) do
     local day = tonumber(e.rawDay)
     local low, high = tonumber(e.minSeen), tonumber(e.maxSeen)
-    if day and (low or high) then
+    if day and (low or high) and (not fromDay or day >= fromDay) then
       out[#out + 1] = { day = day, t = day * 86400 + day0, low = low or high, high = high or low,
         available = tonumber(e.available) }
     end
