@@ -29,7 +29,8 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
    ```
 
 3. **Check and package**: `scripts/test.sh`, then `scripts/package.sh` (tests, toc file list, `luac5.1 -p`
-   on every file) writes `dist/ForeverAuctionatorLedger-v$V-forever.zip`. CI must be green on the branch.
+   on every file) writes `dist/ForeverAuctionatorLedger-v$V-forever.zip`. `LUA=luajit scripts/test.sh` must pass
+   on the branch too.
 
 4. **Test in game**, from the zip, not the repo: unzip into `Interface/AddOns/` of the WoW: Forever client,
    `/reload`, and go through the release's changes (`scripts/changelog.sh show`), an AH visit (post,
@@ -93,10 +94,13 @@ with `hotfix/$V` in place of `release/$V`.
 
 - Default branch `main`, the live release; contributors clone and branch from `next`. Pull requests merge with a
   merge commit; head branches are deleted on merge.
-- The front page, issue forms, `pr-base.yml` on pull requests to main and the scheduled `stale.yml` all come from
-  main. A change to README.md, LICENSE, CONTRIBUTING.md, SECURITY.md or `.github/` on next reaches main at the
-  release, or sooner by a commit that copies those files from next, with the maintainer's approval. Such a commit
-  leaves out `.github/workflows/ci.yml` while main lacks the `scripts/` it runs: on main it would fail every push.
+- GitHub Actions is off: the CI, PR base and Stale workflows are disabled in the repository's Actions settings,
+  and their files stay. Every check runs locally: before a merge, `scripts/test.sh` under Lua 5.1 and with
+  `LUA=luajit`, and `scripts/changelog.sh check`, on the pull request merged into next. No workflow is enabled,
+  run by hand or rerun.
+- The front page and the issue forms come from main. A change to README.md, LICENSE, CONTRIBUTING.md,
+  SECURITY.md or `.github/` on next reaches main at the release, or sooner by a commit that copies those files
+  from next, with the maintainer's approval. Such a commit leaves out `.github/workflows/ci.yml` while main lacks
+  the `scripts/` it runs.
 - The repository is public, with private vulnerability reporting, secret scanning with push protection and
   Dependabot alerts on. main and next have no protection rules or rulesets; only the maintainer merges.
-  The **PR base** and **Tests** checks report on every pull request; read them before merging.
