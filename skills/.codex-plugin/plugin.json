@@ -1,0 +1,12 @@
+{
+	"name": "fal",
+	"description": "Forever Auctionator Ledger's skills: reading the Ledger from another addon through AHLedger.API.v1, contributing, and triaging a bug report. Contributing and triage work in a clone of the repository.",
+	"homepage": "https://github.com/ttik3r/ForeverAuctionatorLedger",
+	"repository": "https://github.com/ttik3r/ForeverAuctionatorLedger",
+	"license": "MIT",
+	"skills": [
+		"./fal-api",
+		"./fal-contributing",
+		"./fal-triage"
+	]
+}
