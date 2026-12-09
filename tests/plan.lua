@@ -101,6 +101,13 @@ return function(A, eq, fresh, NOW)
     room = function(id) return id == 403 and 0 or nil end,
     crafts = { { recipeID = 3, itemID = 403, itemName = "Winner", cost = 100, profit = 60, canCraft = 0, recipe = { q = 1 } } } })
   eq(#built.actions, 0, "P.Build: a stocked target crafts nothing")
+  local plan = P.Build({ now = NOW, gold = 10000, slots = 99, ignoredItems = { [403] = NOW },
+    chanceOf = function() return { chance = 1, confidence = "high" } end,
+    crafts = {
+      { recipeID = 3, itemID = 403, cost = 100, profit = 60 },
+      { recipeID = 4, itemID = 404, cost = 100, profit = 60 },
+    } })
+  eq(#plan.actions == 1 and plan.actions[1].itemID == 404, true, "Plan funds only the non-ignored product")
   -- Demand: with sales of your own the crafts cover what you sell within the horizon, less what you hold and list
   local demandOf, haveOf = { [411] = 7.2, [412] = 3, [413] = 1000, [414] = 5 }, { [411] = 1, [412] = 3 }
   cctx.demandOf = function(id) return demandOf[id] end

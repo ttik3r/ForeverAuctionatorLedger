@@ -30,6 +30,14 @@ return function(A, eq, fresh, NOW)
   eq(I.Clear(db), 4, "clear says how many went"); eq(#I.List(db), 0, "nothing ignored after clear")
   eq(I.Clear(db), 0, "clearing nothing")
 
+  K.Set(db, 100, true, NOW)
+  I.Set(db, 100, true, NOW)
+  eq(table.concat(K.List(db), ","), "", "ignoring a kept item takes it out of Kept")
+  K.Set(db, 100, true, NOW)
+  eq(I.Is(db, 100), false, "keeping an ignored item brings it back")
+  eq(K.Is(db, 100), true, "it is now kept")
+  K.Set(db, 100, false)
+
   -- ## Filter: the list itself when nothing is ignored, else a copy without the ignored items
   local list = { { itemID = 1 }, { itemID = 2 }, { itemID = 3 } }
   eq(I.Filter(db, list), list, "nothing ignored: the same list, no copy")
@@ -81,9 +89,11 @@ return function(A, eq, fresh, NOW)
   fresh()
   db = A.DB.Get()
   I.Set(db, 102, true, NOW)
+  K.Set(db, 100, true, NOW)
   X.Merge(db, parsed.data)
   eq(I.Is(db, 100) and I.Is(db, 101) and I.Is(db, 102), true, "a merge import adds the marks to the ones here")
   eq(I.Count(db), 3, "and no more")
+  eq(K.Is(db, 100), false, "Ignore wins when a merge would leave both marks")
   A.DB.EraseRecords()
   eq(I.Is(A.DB.Get(), 100), true, "erasing records keeps the marks")
 
@@ -171,7 +181,16 @@ return function(A, eq, fresh, NOW)
   }
   local function craftRows() return (VD.CraftCompute({ db = db, now = NOW, recipes = crafts, buyOf = buyOf, infoOf = infoOf })) end
   eq(#craftRows(), 2, "both crafts pay off")
+  db.recipes = crafts
+  local sell = { [100] = 500, [102] = 700 }
+  local function resaleRows()
+    return A.Crafting.Rows(db, buyOf, {}, function() return 0 end, nil, function(id) return sell[id], "market" end)
+  end
+  eq(#resaleRows(), 2, "both products in Crafts")
   I.Set(db, 100, true)
+  I.Set(db, 10, true)
+  local resale = resaleRows()
+  eq(#resale == 1 and resale[1].itemID == 102, true, "Crafts hides an ignored output but still uses an ignored reagent")
   local rows = craftRows()
   eq(#rows == 1 and rows[1].recipeID == 3, true, "an ignored product's craft is no deal")
   I.Set(db, 100, false)

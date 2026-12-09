@@ -1212,7 +1212,7 @@ local function buildSections(add, page)
       L["Kept items are never suggested for sale. Mark one with a right-click in a Bags list or /fal kept <item>."],
       "kept", A.Kept, L["Clear all kept items..."], "AHLEDGER_CLEAR_KEPT", L["No kept items."])
     page.ignoredList = markList(L["Ignored items"],
-      L["Ignored items are hidden from Sniper, deals, Flips, Bags and the Mail helper. Mark one from a row menu or /fal ignore <item>."],
+      L["Ignored items are hidden from tool lists and advice. Mark one from a row menu or /fal ignore <item>."],
       "ignoredItems", A.IgnoredItems, L["Clear all ignored items..."], "AHLEDGER_CLEAR_IGNORED", L["No ignored items."])
   end)
 

@@ -2587,6 +2587,11 @@ do -- Sniper engine
   A.IgnoredItems.Set(dbi, 200, true, NOW)
   eq(#SN.List(), 1, "an ignored item is not in the listed snipe list"); eq(SN.List()[1].itemID, 100, "the other one stays")
   eq(#dbi.sniper, 2, "the entry stays stored")
+  A.IgnoredItems.Set(dbi, 300, true, NOW)
+  ok, why = SN.Add(300)
+  eq(ok == false and why:find("/fal unignore", 1, true) ~= nil, true, "can't add an ignored item; says how to bring it back")
+  eq(#dbi.sniper, 2, "the ignored addition didn't change the list")
+  A.IgnoredItems.Set(dbi, 300, false)
   eq(SN.Start({ 200, 100 }), true, "start with an ignored item queued")
   ok = SN.Step(); eq(ok, true, "step"); eq(calls[1], "search:100", "the ignored item is not searched first")
   rows[100] = { { unitPrice = 600, quantity = 2, auctionID = 12 } }

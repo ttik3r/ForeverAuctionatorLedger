@@ -20,6 +20,7 @@
 --               buys up to it. The cap is the default keep of the Sniper's buys and recommendations (SniperKeep); a
 --               row of any source overrides it for its item.
 -- Everything pushed, merged by item, makes the Auctionator shopping list "Ledger Targets".
+-- Ignoring an item does not change a target you set or remove a material another target needs.
 local A = AHLedger
 local L = A.L
 local T = {}

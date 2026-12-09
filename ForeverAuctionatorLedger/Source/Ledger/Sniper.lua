@@ -220,6 +220,7 @@ function S.Add(itemID, opts)
   if not isID(itemID) then return false, L["invalid item"] end
   local list = store()
   if not list then return false, L["database not ready"] end
+  if A.IgnoredItems.IsID(itemID) then return false, L["item is ignored; use /fal unignore <item> before adding it"], "ignored" end
   if find(itemID) then return S.Set(itemID, opts) end
   local e = { itemID = itemID, mode = "pct" }
   local err = apply(e, opts)

@@ -299,24 +299,27 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, sellOf)
     byName[it.itemName] = byName[it.itemName] or it
   end
   local rows = {}
+  local marks = db.ignoredItems
   for id, rec in pairs(C.AllRecipes(db)) do
-    local name = (nameOf and nameOf(rec.o)) or rec.n
-    local own = byID[rec.o] or (name and byName[name]) or nil
-    local cutRatio = A.Util.Cut(own and own.ah)
-    local R = C.Profit(rec, priceOf, cutRatio, sellOf)
-    if R.cost and R.sell then
-      local can
-      for _, e in ipairs(rec.r) do
-        local n = math.floor((heldOf(e[1]) or 0) / e[2])
-        can = can and math.min(can, n) or n
+    if not (marks and marks[rec.o] ~= nil) then
+      local name = (nameOf and nameOf(rec.o)) or rec.n
+      local own = byID[rec.o] or (name and byName[name]) or nil
+      local cutRatio = A.Util.Cut(own and own.ah)
+      local R = C.Profit(rec, priceOf, cutRatio, sellOf)
+      if R.cost and R.sell then
+        local can
+        for _, e in ipairs(rec.r) do
+          local n = math.floor((heldOf(e[1]) or 0) / e[2])
+          can = can and math.min(can, n) or n
+        end
+        local sources = {}
+        for s in pairs(R.sources) do sources[#sources + 1] = s end
+        table.sort(sources)
+        rows[#rows + 1] = { recipeID = id, recipe = rec, itemName = name or L["Item %s"]:format(rec.o), itemID = rec.o,
+          cost = R.cost, sell = R.sell, profit = R.profit, margin = R.margin, cutRatio = cutRatio,
+          saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil, soldQty = own and own.soldQty or 0,
+          canCraft = can or 0, sources = sources, id = id }
       end
-      local sources = {}
-      for s in pairs(R.sources) do sources[#sources + 1] = s end
-      table.sort(sources)
-      rows[#rows + 1] = { recipeID = id, recipe = rec, itemName = name or L["Item %s"]:format(rec.o), itemID = rec.o,
-        cost = R.cost, sell = R.sell, profit = R.profit, margin = R.margin, cutRatio = cutRatio,
-        saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil, soldQty = own and own.soldQty or 0,
-        canCraft = can or 0, sources = sources, id = id }
     end
   end
   table.sort(rows, function(a, b)

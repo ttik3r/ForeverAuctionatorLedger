@@ -407,6 +407,8 @@ function X.Merge(db, data)
   -- watch groups union by name (A.Watch.Merge), so they are not filled as a keyed extra
   local incomingGroups = type(data.settings) == "table" and data.settings.watchGroups
   fill("settings", "watchGroups"); fill("costOverrides"); fill("importedKeys"); fill("kept"); fill("ignoredItems")
+  -- Separate saves can mark the same item differently. Preserve Ignore if they disagree.
+  if db.kept and db.ignoredItems then for id in pairs(db.ignoredItems) do db.kept[id] = nil end end
   if type(db.settings) == "table" then
     if type(incomingGroups) == "table" then A.Watch.Merge(db.settings, incomingGroups) end
     A.DB.MigrateSettings(db.settings) -- keys of an older export string (watchlist, sniperMode, desk/sniper pages)

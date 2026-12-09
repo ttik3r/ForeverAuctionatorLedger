@@ -24,6 +24,8 @@ function K.Set(db, itemID, on, t)
   on = on == true
   if K.Is(db, itemID) == on then return false end
   store(db)[itemID] = on and (t or time()) or nil
+  -- Unignoring also regroups, requests a fresh bag pass and notifies the views.
+  if on and A.IgnoredItems.Set(db, itemID, false) then return true end
   if A.SellAdvisor and A.SellAdvisor.Regroup then A.SellAdvisor.Regroup(db) end
   A.Data.Changed()
   return true

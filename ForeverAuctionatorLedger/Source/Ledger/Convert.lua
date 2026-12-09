@@ -32,7 +32,7 @@ function CV.Index(recipes)
 end
 
 -- The best conversion of one raw item, or nil.
--- ctx = { index (CV.Index), sellOf (Crafting price chain), cutRatio }.
+-- ctx = { index (CV.Index), sellOf (Crafting price chain), cutRatio, ignoredItems }.
 -- Returns { itemID, recipeID, outputID, name (recipe's product name), profession, outQty, qty (raw units per
 -- craft), rawNet (selling one raw unit), craftNet (the product units of one craft, after the cut),
 -- gainCraft = craftNet - qty x rawNet, gain = floor(gainCraft / qty) per raw unit }.
@@ -42,10 +42,10 @@ function CV.Verdict(itemID, ctx)
   local raw = ctx.sellOf(itemID)
   if not raw then return nil end
   local rawNet = math.floor(raw * (1 - ctx.cutRatio))
-  local best
+  local best, marks = nil, ctx.ignoredItems
   for _, e in ipairs(list) do
-    local B = C.Breakdown(e.recipe, ctx.sellOf, ctx.cutRatio, ctx.sellOf)
-    if B.net then
+    local B = not (marks and marks[e.recipe.o] ~= nil) and C.Breakdown(e.recipe, ctx.sellOf, ctx.cutRatio, ctx.sellOf)
+    if B and B.net then
       local gainCraft = B.net - e.qty * rawNet
       local gain = math.floor(gainCraft / e.qty)
       if gain >= 1 and (not best or gainCraft / e.qty > best.gainCraft / best.qty) then
@@ -93,7 +93,7 @@ function CV.ForItem(itemID, now)
   local ah = A.Util.AH()
   local shared = IS.Cached("cv|ctx|" .. tostring(ah), now, function()
     local _, sell = C.Chains(db)
-    return { index = recipeIndex(db), sellOf = sell, cutRatio = A.Util.Cut(ah) }
+    return { index = recipeIndex(db), sellOf = sell, cutRatio = A.Util.Cut(ah), ignoredItems = db.ignoredItems }
   end)
   return IS.Cached("cv|" .. itemID .. "|" .. tostring(ah), now, function() return CV.Verdict(itemID, shared) or false end) or nil
 end

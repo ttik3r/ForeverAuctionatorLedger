@@ -3846,15 +3846,16 @@ do
   -- FAL-294: Settings lists the kept and ignored items; Remove lets one go, Clear all asks first
   do
     local db = A.DB.Get()
-    A.Kept.Set(db, 4306, true); A.Kept.Set(db, 2589, true)
+    A.Kept.Set(db, 4306, true); A.Kept.Set(db, 2318, true)
     A.IgnoredItems.Set(db, 2589, true); A.IgnoredItems.Set(db, 14047, true); A.IgnoredItems.Set(db, 4306, true)
     open("people"); tickSeconds(0.3)
-    check(#sp.keptList.items == 2 and #sp.ignoredList.items == 3, "Settings should list 2 kept and 3 ignored items")
+    check(#sp.keptList.items == 1 and sp.keptList.items[1] == 2318 and #sp.ignoredList.items == 3,
+      "Settings lists both item marks and never shows an ignored item as kept")
     local first = sp.ignoredList.items[1]
     local row = sp.ignoredList.rows[1]
     click(reveal(sp, row.del), "remove the first ignored item"); tickSeconds(0.3)
     check(not A.IgnoredItems.Is(db, first) and #sp.ignoredList.items == 2, "Remove should drop the item from the ignored list")
-    check(A.Kept.Is(db, 2589), "removing an ignored item leaves the kept mark")
+    check(A.Kept.Is(db, 2318) and not A.Kept.Is(db, first), "removing an ignored mark does not change the kept list")
     popups = {}
     clickReveal(sp, "Clear all ignored items...")
     check(lastPopup() and lastPopup().which == "AHLEDGER_CLEAR_IGNORED", "Clear all asks before it clears the ignored items")

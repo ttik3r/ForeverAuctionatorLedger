@@ -45,10 +45,11 @@ end
 
 -- The price-independent part of a key (as DEDeals.Candidate, ctx's scratch table): a candidate { key, kind, itemID,
 -- info, itemName, id (one row per id; nil for a "gr:" key) }, or nil (not an item key, or no vendor buys it); nil,
--- "loading", itemID while the client has not loaded the item. ctx: { db, infoOf }.
+-- "loading", itemID while the client has not loaded the item. ctx: { ignoredItems, infoOf }.
 function VD.Candidate(key, ctx)
   local itemID, kind, variantKind = A.DEDeals.ItemKey(key)
-  if not itemID or A.IgnoredItems.Is(ctx.db, itemID) then return nil end -- an ignored item (Ledger/IgnoredItems.lua) is no deal
+  local marks = ctx.ignoredItems
+  if not itemID or (marks and marks[itemID] ~= nil) then return nil end
   local info, loading = ctx.infoOf(itemID)
   if loading then return nil, "loading", itemID end
   if not info or not (info.vendor > 0) then return nil end
@@ -131,7 +132,8 @@ function VD.Compute(opts)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local budget = { left = VD.REQUEST_BUDGET } -- client requests this Compute (or the walk it starts) may still make
   local neutral = A.History.Neutral()
-  local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction",
+  local ctx = { now = now, ah = opts.ah or U.AH() or "faction",
+    ignoredItems = db.ignoredItems and next(db.ignoredItems) and db.ignoredItems or nil,
     infoOf = opts.infoOf or function(itemID) return VD.ItemInfo(itemID, budget) end,
     priceOf = opts.priceOf or function(key, ah, d) return DD.PriceAt(key, ah, db, now, d, neutral) end,
     maxAge = opts.maxAge or A.Sniper.MaxAgeDays(), gear = opts.gear == nil and VD.GearOn() or opts.gear,
@@ -266,6 +268,7 @@ end
 
 -- Shopping list specs for the materials of `rows` x batch crafts (merged across recipes: the quantities add,
 -- the max price is the lowest of the recipes that use it). Items whose name is unknown are skipped.
+-- Keep ignored reagents: the mark hides products you might make, not the materials another product needs.
 -- Returns specs, skipped count.
 function VD.CraftSpecs(rows, batch, nameOf)
   local want, order = {}, {}

@@ -1,4 +1,4 @@
--- Ignored items (FAL-294) are left out of Sniper, deals, Flips, Bags and the Mail helper. Records stay intact.
+-- Ignored items (FAL-294) are left out of deal and advice lists. Records and manually set targets stay intact.
 -- Stored like Kept: account-wide, outside settings, in backups and exports, kept by Erase records.
 --   AHLEDGER_DB.ignoredItems = { [itemID] = t }  -- t = when it was marked
 -- (Query.IsIgnored, a character's mark in settings.ignoredChars, is a different list.)
@@ -73,6 +73,7 @@ function I.Set(db, itemID, on, t)
   on = on == true
   if I.Is(db, itemID) == on then return false end
   store(db)[itemID] = on and (t or time()) or nil
+  if on and db.kept then db.kept[itemID] = nil end
   changed(db, not on)
   return true
 end
