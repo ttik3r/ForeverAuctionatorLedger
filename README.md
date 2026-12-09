@@ -13,10 +13,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img src="docs/assets/download.svg" height="48" alt="Download Forever Auctionator Ledger"></a>
-</p>
-
-<p align="center">
   <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ttik3r/ForeverAuctionatorLedger?filter=v*&style=flat-square&label=release&labelColor=2a2118&color=d8a13a"></a>
   <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d8a13a?style=flat-square&labelColor=2a2118"></a>
