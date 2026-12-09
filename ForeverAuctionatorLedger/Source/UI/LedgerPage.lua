@@ -252,7 +252,7 @@ function UI.CreateLedgerPage(parent, ctx)
     r:SetScript("OnClick", function(self)
       if not self.char then return end
       UI.state.char = self.char
-      A.Data.Changed()
+      UI.ChangedNow()
       ctx.Go("market", M.WORTH_KEY)
     end)
     r:SetScript("OnEnter", function(self)
