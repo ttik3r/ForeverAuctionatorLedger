@@ -428,9 +428,9 @@ return function(A, eq, fresh, NOW)
     DD.Candidate, DD.RowOf = realCand, realRow
     local M = A.Market
     local N, CHUNK = 3000, 512
-    local pulls, stampN = 0, 1
+    local pulls, stampN, follows = 0, 1, true
     local savedStamp, savedHas, savedGT = H.Stamp, H.Has, GetTime
-    H.Stamp = function() return stampN, true end
+    H.Stamp = function() return stampN, follows end
     H.Has = function(k) return false end
     GetTime = nil
     H.Keys = function()
@@ -503,29 +503,116 @@ return function(A, eq, fresh, NOW)
     eq(st.seen == wst.seen and st.profitable == wst.profitable and st.measured == wst.measured and st.loading == wst.loading, true,
       "walk frames: the same counts as one pass (seen " .. tostring(st.seen) .. " / " .. tostring(wst.seen) .. ")")
     eq(#walkRows <= #rows, true, "walk frames: the rows before our items are built are the walk's own")
-    -- a record arriving while our items are built starts the build over
+    local function sameMaps(m1, m2)
+      local same = true
+      for k, it in pairs(m1) do
+        local o = m2[k]
+        if not o or o.name ~= it.name or o.sold30 ~= it.sold30 or o.lastT ~= it.lastT or o.itemID ~= it.itemID then same = false end
+      end
+      for k in pairs(m2) do if not m1[k] then same = false end end
+      return same
+    end
+    local function slices(stop)
+      local map
+      repeat map = realStep(db2, T, stop) until map
+      return map
+    end
+    local oneChunk = function() return true end
+    -- a record changed after the build had read it: the trade version moved, so the build starts over (and reads it again)
     A.Data.Changed()
-    ms = 0
-    local step1 = realStep(db2, T, function() return true end)
-    eq(step1, nil, "walk frames: a slice of our items that is not the last returns nothing")
-    db2.sales[#db2.sales + 1] = { t = T, itemID = 9999, itemName = "Late", qty = 1, price = 1000, ah = "faction" }
+    for _ = 1, 4 do eq(realStep(db2, T, oneChunk), nil, "walk frames: a slice of our items that is not the last returns nothing") end
+    db2.sales[1].qty, db2.sales[1].t = 50, T
     A.Data.Changed()
-    local map, order
-    repeat map, order = realStep(db2, T, function() return true end) until map
-    eq(map["9999"] ~= nil and #order == 401, true, "walk frames: a record that arrived mid-build is in the items (" .. #order .. ")")
+    local late = slices(oneChunk)
+    A.Data.Changed()
+    local once = M.OurItems(db2, T)
+    eq(once["9001"].sold30 >= 50 and once["9001"].lastT == T, true, "walk frames: the changed record counts in one pass")
+    eq(sameMaps(late, once), true, "walk frames: a record changed after it was read: the slices start over and give what one pass gives")
     -- the slices give what one pass gives
     A.Data.Changed()
     local m1 = M.OurItems(db2, T)
     A.Data.Changed()
-    local m2
-    repeat m2 = realStep(db2, T, function() return true end) until m2
-    local sameItems = true
-    for k, it in pairs(m1) do
-      local o = m2[k]
-      if not o or o.name ~= it.name or o.sold30 ~= it.sold30 or o.lastT ~= it.lastT or o.itemID ~= it.itemID then sameItems = false end
+    eq(sameMaps(m1, slices(oneChunk)), true, "walk frames: our items built in slices are the ones built at once")
+
+    -- a key twice in Auctionator's keys (a table that grows while it is read can repeat one) is one row: gr: keys have no row
+    -- id, so the key is the id
+    db2.sales = {}
+    A.Data.Changed()
+    local calls, secondAt = 0, {} -- secondAt: the profiler clock at each key of a walk's second copy
+    local function keysOf(list, failAt)
+      return function()
+        calls = calls + 1
+        local i, mine = 0, calls
+        return function()
+          i = i + 1
+          pulls = pulls + 1
+          if mine == 2 then secondAt[ms] = true end
+          if failAt and mine <= failAt.times and i == failAt.at then error("keys fault") end
+          return list[i]
+        end
+      end
     end
-    for k in pairs(m2) do if not m1[k] then sameItems = false end end
-    eq(sameItems, true, "walk frames: our items built in slices are the ones built at once")
+    local savedLog = A.UI.LogOnce
+    A.UI.LogOnce = function() end
+    local function walkOf(keyFn)
+      H.Keys = keyFn
+      DD.ResetCache(); calls = 0; told = {}
+      DD.Compute({}); drain()
+      local rows, st = DD.Compute({}); drain()
+      rows, st = DD.Compute({})
+      return rows, st
+    end
+    local rowsOf = function(list) return DD.Compute({ keys = list }) end
+    local rep, rst = walkOf(keysOf({ "gr:5010:7", "gr:5010:7", "5001", "5001", "gr:5011:8" }))
+    local refR, refS = rowsOf({ "gr:5010:7", "5001", "gr:5011:8" })
+    eq(#rep == #refR and #rep == 3 and rst.profitable == refS.profitable, true, "walk frames: a repeated gr: or plain key is one row (" .. #rep .. " rows)")
+
+    -- the stamp moves while the keys are copied: the copy starts over, and the keys are those of a full pass
+    local live = {}
+    for i = 1, 1500 do live[i] = tostring(5000 + i) end
+    local function liveKeys()
+      calls = calls + 1
+      local i = 0
+      return function() i = i + 1; pulls = pulls + 1; return live[i] end
+    end
+    DD.ResetCache(); calls, pulls, told = 0, 0, {}
+    H.Keys = liveKeys
+    DD.Compute({})
+    eq(pulls > 0 and pulls < #live, true, "walk frames: the copy is part way when the stamp moves (" .. pulls .. ")")
+    table.remove(live, 1) -- Auctionator wrote while the iterator waited, and its stamp moved
+    stampN = stampN + 1
+    drain()
+    local mv, mvs = DD.Compute({}); drain()
+    mv, mvs = DD.Compute({})
+    local want2, wst2 = DD.Compute({ keys = live })
+    eq(calls, 2, "walk frames: a stamp that moved mid-copy starts the copy over")
+    eq(mvs.seen == #live and mvs.seen == wst2.seen and #mv == #want2, true, "walk frames: and the walk has the keys of a full pass (" .. tostring(mvs.seen) .. " of " .. #live .. ")")
+
+    -- a stamp that cannot follow Auctionator: the copy is taken in the first slice
+    follows = false
+    DD.ResetCache(); calls, pulls, told = 0, 0, {}
+    H.Keys = liveKeys
+    DD.Compute({})
+    eq(pulls, #live + 1, "walk frames: a stamp that does not follow: every key is copied by the first slice (" .. pulls .. " pulls for " .. #live .. " keys)")
+    drain()
+    follows = true
+
+    -- a copy that fails once is taken again at once; one that fails twice drops the walk, as any failed walk
+    local fault = { at = 700, times = 1 }
+    DD.ResetCache(); calls, told = 0, {}
+    H.Keys = keysOf(keysAll, fault)
+    DD.Compute({}); drain()
+    eq(calls == 2 and told[1] == "de", true, "walk frames: a copy that failed once is taken again and the walk finishes (" .. calls .. " copies, told " .. #told .. ")")
+    local readings = 0
+    for _ in pairs(secondAt) do readings = readings + 1 end
+    eq(readings == 1, true, "walk frames: the second copy is taken at once, the profiler clock not read in between (" .. readings .. " readings)")
+    fault.times = 2
+    DD.ResetCache(); calls, told = 0, {}
+    H.Keys = keysOf(keysAll, fault)
+    local _, ps = DD.Compute({}); drain()
+    eq(#told == 0 and ps.pending == true, true, "walk frames: a copy that fails twice drops the walk, nothing is told")
+    A.UI.LogOnce = savedLog
+    H.Keys = savedKeys
 
     M.OurItemsStep = realStep
     C_Timer, debugprofilestop, GetTime = savedCT, savedDPS, savedGT

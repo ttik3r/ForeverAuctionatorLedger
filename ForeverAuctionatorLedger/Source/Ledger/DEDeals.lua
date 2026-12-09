@@ -385,12 +385,12 @@ end
 local function add(acc, key, o, prior)
   local c, why, itemID = o.cand(key)
   if c then
-    local id = c.id
-    if id and (acc.done[id] or (prior and prior.done[id])) then return end
+    local id = c.id or key -- a "gr:" key has no row id: it is its own (a key the walk meets twice is one row)
+    if acc.done[id] or (prior and prior.done[id]) then return end
     local top, limit = acc.top, o.limit
     local r, lite = o.row(c, #top >= limit and top[limit] or nil)
     if not r then return end
-    if id then acc.done[id] = true end
+    acc.done[id] = true
     o.count(acc.st, r)
     if not lite then insert(top, r, o.before, limit) end
   elseif why == "loading" then
@@ -498,8 +498,10 @@ local function collect(w)
 end
 
 -- Keys of w until the frame's budget is spent (the walk that opens it takes at least one key); true while keys are left.
--- The first slices copy Auctionator's keys (w.src): the iterator over its table runs across frames only while the data
--- cannot change under it (History.Stamp follows its updates and has not moved), else it starts over or runs at once.
+-- The first slices copy Auctionator's keys (w.src), a chunk per frame while History.Stamp follows its updates, else at once.
+-- A copy over frames is not safe against adds: Auctionator adds keys during a scan before the stamp moves, so the
+-- iterator may repeat a key (the walk dedupes it, see add) or skip one (the next walk has it). A stamp that moved
+-- starts the copy over.
 local function slice(w, o, clock, from)
   local stop, fresh
   if clock then stop, fresh = budget(clock, from) end
@@ -508,9 +510,9 @@ local function slice(w, o, clock, from)
     if stamp ~= w.stamp then -- Auctionator's table moved under the iterator
       w.stamp, w.keys, w.src = stamp, {}, A.History.Keys()
     end
-    if stop and follows and not fresh and clock() >= stop then return true end
+    if stop and follows and not w.atomic and not fresh and clock() >= stop then return true end
     fresh = false
-    if follows and stop then collect(w) else while w.src do collect(w) end end
+    collect(w)
   end
   local keys, acc, i, n = w.keys, w.acc, w.i, #w.keys
   while i < n do
@@ -529,7 +531,11 @@ local function advance(state, w, from)
   if state.walk ~= w then return end -- replaced or reset
   local o = w.o
   if not (A.Modules.On(o.module) and A.DB.ready) then state.walk = nil; return end
-  local ok, more = pcall(slice, w, o, C_Timer and debugprofilestop, from)
+  local clock = C_Timer and debugprofilestop
+  local ok, more = pcall(slice, w, o, clock, from)
+  if not ok and w.src and not w.atomic then -- a copy over frames failed: once more, all at once
+    ok, more = pcall(function() w.atomic, w.keys, w.src = true, {}, A.History.Keys(); return slice(w, o, clock, from) end)
+  end
   if not ok then
     state.walk = nil -- the next call walks again
     if A.UI and A.UI.LogOnce then A.UI.LogOnce("deals-walk", "a deals walk failed: " .. tostring(more)) end
