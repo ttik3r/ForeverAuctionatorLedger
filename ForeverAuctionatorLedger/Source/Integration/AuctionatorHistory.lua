@@ -28,6 +28,8 @@ function H.Day0()
   return nil
 end
 
+local function readable(v) return not (issecretvalue and issecretvalue(v)) end
+
 -- Oldest-first array of { day, t, low, high, available } for a db key.
 function H.History(dbKey)
   local d = database()
@@ -46,6 +48,35 @@ function H.History(dbKey)
   end
   table.sort(out, function(a, b) return a.day < b.day end)
   return out
+end
+
+-- Auctionator's available quantity for a db key on one history day (rawDay, Auctionator's day number): the value
+-- H.History gives for that day, read straight from the db entry ({ h = {[day]=high}, l = {[day]=low},
+-- a = {[day]=available} }, days as strings; number keys work too) without building the history. nil when that day
+-- has no price or no quantity, or the value is secret. An entry of another shape falls back to H.History.
+function H.AvailableOn(dbKey, rawDay)
+  local d = database()
+  if not d or not dbKey or not rawDay then return nil end
+  local ok, shaped, v = pcall(function()
+    local e = d.db[tostring(dbKey)]
+    if type(e) ~= "table" or type(e.h) ~= "table" or type(e.l) ~= "table" or (e.a ~= nil and type(e.a) ~= "table") then
+      return false
+    end
+    local k = tostring(rawDay)
+    if e.h[k] == nil then k = tonumber(rawDay) end
+    local high = e.h[k]
+    if high == nil or not (readable(high) and readable(e.l[k])) then return true, nil end
+    if not (tonumber(e.l[k] or high) or tonumber(high)) then return true, nil end
+    local a = e.a and e.a[k]
+    if not readable(a) then return true, nil end
+    return true, tonumber(a)
+  end)
+  if ok and shaped then return v end
+  local hist = H.History(dbKey)
+  for i = #hist, 1, -1 do
+    if hist[i].day == rawDay then return hist[i].available end
+  end
+  return nil
 end
 
 -- True while a Blackwater (neutral) AH is open: Auctionator's current prices are then the neutral
@@ -224,7 +255,7 @@ function H.RegisterForDBUpdate(fn)
 end
 
 -- Price data stamp: a number that moves whenever Auctionator's database updates (RegisterForDBUpdate), another
--- Auctionator API shows up, or our price recorder ends a pass over db.candles (H.Bump). Second result: whether it
+-- Auctionator API shows up, or our price recorder ends a pass that changed a candle (H.Bump). Second result: whether it
 -- follows Auctionator's updates; false when the callback could not be registered (retried once a second), and
 -- callers then also expire what they cached by time. Caches of price-derived results key on it, not on the
 -- records' A.Data.version.
@@ -280,8 +311,6 @@ local function readRow(scan, i)
   end
   return row.itemKey.itemID, row.totalQuantity, row.minPrice
 end
-
-local function readable(v) return not (issecretvalue and issecretvalue(v)) end
 
 -- Row i of a scan (H.RegisterForScanComplete): itemID, units listed, lowest unit price (nil when none), or nil
 -- when the row can't be read (changed shape, secret values).
