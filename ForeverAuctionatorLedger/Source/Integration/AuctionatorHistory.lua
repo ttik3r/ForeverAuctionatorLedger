@@ -237,6 +237,12 @@ function H.Keys()
   end
 end
 
+-- True when key is one of H.Keys (a db key of the current realm's price database).
+function H.Has(key)
+  local d = database()
+  return d ~= nil and type(d.db[key]) == "table"
+end
+
 -- db key for an item id or item link (basic key; gear variants are not resolved here).
 function H.DBKeyForItem(itemOrLink)
   if type(itemOrLink) == "number" then return tostring(itemOrLink) end

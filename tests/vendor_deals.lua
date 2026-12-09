@@ -130,7 +130,7 @@ return function(A, eq, fresh, NOW)
   local savedTime = time
   time = function() return NOW + VD.TTL end
   VD.Compute({}); eq(walks, 2, "VD.TTL after the last walk an Auctionator update walks them again")
-  eq(evaluated == 0 and priced == 1, true, "the walk again re-prices the item a vendor buys and skips the one it does not")
+  eq(evaluated == 2 and priced == 1, true, "the walk again looks both keys up and prices only the item a vendor buys")
   -- the walk key carries the minimum deal profit: changing the setting alone walks again at once
   db.settings.dealMinProfit = rows3[1].profit + 1
   eq(#VD.Compute({}), 0, "page Compute: a min deal profit 1c over the row's profit hides it without a data change")

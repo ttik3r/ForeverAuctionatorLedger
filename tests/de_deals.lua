@@ -342,7 +342,7 @@ return function(A, eq, fresh, NOW)
   looked = 0
   DD.Compute({})
   eq(walks, 2, "DD.TTL after the last walk an Auctionator update walks them again"); eq(asked, 1, "the unloaded item is not asked for again")
-  eq(looked, 1, "the walk again: the key known not to be gear is skipped, only the loading one is looked at")
+  eq(looked, 2, "the walk again looks both keys up (nothing is kept per key) and prices neither: one is loading, one not gear")
   loaded = true
   A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 500, true)
   local evaluated = 0
@@ -357,13 +357,15 @@ return function(A, eq, fresh, NOW)
   evaluated, looked = 0, 0
   eq(#DD.Compute({}), 0, "page Compute: a min deal profit 1c over the row's profit hides it without a data change")
   eq(walks, 3, "a setting walks Auctionator's keys again inside DD.TTL")
-  eq(evaluated == 0 and looked == 1, true, "a setting re-prices the known gear key and looks up nothing else")
+  eq(evaluated == 2 and looked == 1, true, "a setting looks both keys up again and prices only the gear one")
   st.dealMinProfit = rows3[1].profit
   eq(#DD.Compute({}), 1, "page Compute: a min deal profit equal to the row's profit keeps it")
   st.dealMinProfit = nil
   -- in game the walk spreads over frames: another AH never shows rows priced at the old one, an Auctionator update
   -- keeps the last rows until its walk is done
   do
+    local savedGT = GetTime
+    GetTime = nil -- every slice is a frame of its own
     local before = DD.Compute({})
     eq(#before == 1 and before[1].ah == "faction", true, "frames: the faction row shows")
     local queue, ms, savedCT, savedDPS, savedAH = {}, 0, C_Timer, debugprofilestop, U.AH
@@ -382,7 +384,42 @@ return function(A, eq, fresh, NOW)
     local r2, s2 = DD.Compute({})
     eq(walks == walksBefore + 1 and r2 == r and not s2.pending, true, "frames: an Auctionator update walks again, showing the last rows meanwhile")
     drain()
-    C_Timer, debugprofilestop, U.AH = savedCT, savedDPS, savedAH
+    C_Timer, debugprofilestop, U.AH, GetTime = savedCT, savedDPS, savedAH, savedGT
+  end
+  -- a disenchant feeds the measured yields of the next walk: inside DD.TTL the rows keep showing, no walk starts
+  do
+    local before, walksBefore = DD.Compute({}), walks
+    D.Record(A.DB.Get(), NOW, "de", 990, 1, { { STRANGE, 4 } }, 2, 23)
+    local r, s = DD.Compute({})
+    eq(walks == walksBefore and #r == #before and not s.pending, true, "a disenchant inside DD.TTL walks nothing, the rows stay")
+  end
+  -- a walk that throws never leaves the list waiting on it: the next Compute walks again
+  do
+    local realMA, thrown, savedLog = A.Destroy.MeasuredAll, false, A.UI.LogOnce
+    A.Destroy.MeasuredAll = function(...)
+      if not thrown then thrown = true; error("walk fault") end
+      return realMA(...)
+    end
+    A.UI.LogOnce = function() end
+    DD.ResetCache()
+    pcall(DD.Compute, {})
+    A.Destroy.MeasuredAll, A.UI.LogOnce = realMA, savedLog
+    local r, s = DD.Compute({})
+    eq(thrown and #r == 1 and not s.pending, true, "a walk that threw: the next Compute walks again and shows the row")
+  end
+  -- an empty walk (the panel opened before the first scan) waits no DD.TTL: the scan's keys show at the next update
+  do
+    local ks, T = {}, NOW + 10 * DD.TTL
+    H.Keys = function() walks = walks + 1; local i = 0; return function() i = i + 1; return ks[i] end end
+    time = function() return T end
+    DD.ResetCache()
+    local r, s = DD.Compute({})
+    eq(#r == 0 and not s.pending, true, "empty: no keys before the first scan, no rows")
+    ks[1] = "500"
+    A.History.Bump()
+    T = T + 5
+    r, s = DD.Compute({})
+    eq(#r == 1 and not s.pending, true, "empty: the first scan's keys show 5 s later, not DD.TTL after the empty walk")
   end
   DD.Candidate, DD.RowOf, time = realCand, realRow, savedTime
   H.Keys, C_Item, GetItemInfo, GetItemInfoInstant = savedKeys, savedC, savedGII, savedGIII
