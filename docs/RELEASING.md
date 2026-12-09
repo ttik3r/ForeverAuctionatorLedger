@@ -43,8 +43,9 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 
 5. **Build the changelog** and commit: `scripts/changelog.sh build $V`, check the new section in
    CHANGELOG.md, `git commit -am "Release $V"`, then repeat step 3 so the zip is built from this commit.
-   The build also rewrites `ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` from the "For players" entries
-   (the in-game What's new, `/fal new`); `scripts/changelog.sh check` fails when that file is out of date.
+   The build also rewrites `ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` from the player entries (Added,
+   Changed, Fixed and Removed) for the in-game What's new, `/fal new`; `scripts/changelog.sh check` fails when
+   that file is out of date.
 
 6. **Release**: move main, tag and push; the tag publishes the release.
 
@@ -72,11 +73,12 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 
    The tag starts the **Release** workflow (`.github/workflows/release.yml`): it checks the tag against the .toc's
    version, reruns CI's checks on the tagged commit, builds `ForeverAuctionatorLedger-v$V-forever.zip` with
-   `scripts/package.sh` and publishes the GitHub Release `v$V` with the zip and the CHANGELOG.md section as notes.
+   `scripts/package.sh` and publishes the GitHub Release `v$V` with the zip and `scripts/changelog.sh notes $V`
+   (the CHANGELOG.md section with emoji group headings) as notes.
    Watch it with `gh run watch "$(gh run list --workflow release.yml -L 1 --json databaseId -q '.[0].databaseId')"`.
    If it fails before publishing, fix on `release/$V`, delete the tag (`git push origin :refs/tags/v$V`,
    `git tag -d v$V`) and repeat this step. Once it is published, fill in the notes from the GitHub template in
-   [release-notes.md](release-notes.md): a summary on top, known issues, install and thanks below.
+   [release-notes.md](release-notes.md): the bold top line, known issues, install and thanks.
 
 7. **Merge back** into next by pull request, so the version bump, the changelog and any release fixes reach it
    (next takes no direct push: Repository settings):
@@ -85,7 +87,12 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
    gh pr create --base next --head release/$V --title "Merge release $V back into next" --body "Release $V."
    ```
 
-   Merge it with a merge commit once **Tests** and **Base branch** pass; GitHub deletes `release/$V`.
+   Merge it with a merge commit once **Tests** and **Base branch** pass; GitHub deletes `release/$V`. A hotfix
+   merged back conflicts in CHANGELOG.md and `Core/WhatsNew.lua` when next has changed them: keep both releases'
+   sections in CHANGELOG.md, newest first. A hotfix built from a tag before the groups has a `### For players`
+   heading: sort its entries into Added, Changed, Fixed and Removed, each with a bold subject (`changelog.sh
+   check` fails on any other heading). Then regenerate the other file with
+   `scripts/changelog.sh whatsnew > ForeverAuctionatorLedger/Source/Core/WhatsNew.lua`.
 
 8. **Announce**: close the issues the release fixed with a link to the release, and upload the release's zip
    (`gh release download v$V`) wherever the addon is listed (CurseForge: game version WoW: Forever, the

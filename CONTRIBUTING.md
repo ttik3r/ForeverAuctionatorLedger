@@ -56,8 +56,9 @@ and say in the pull request what you did and saw.
 - One change per pull request; one logical step per commit. Write the subject as what the change does for
   the player ("Tooltip: hide the vendor sell price line"), not how.
 - Add a test with each fix or feature: a failing case first, then the code that makes it pass.
-- Add a changelog fragment (`scripts/changelog.sh add players --text "..."`, see
-  [changes/README.md](changes/README.md)) for anything a player notices. Credit the reporter.
+- Add a changelog fragment (`scripts/changelog.sh add <added|changed|fixed|removed|contributors> --subject
+  "..." --text "..."`, see [changes/README.md](changes/README.md)) for anything a player notices. Credit the
+  reporter by GitHub name.
 - Keep the diff to what the change needs: no reformatting, renames or drive-by fixes. Match the code
   around you; the style and the module layout are in [docs/design.md](docs/design.md).
 - Commits, titles, descriptions and branch names are public for good. No private email (use your GitHub

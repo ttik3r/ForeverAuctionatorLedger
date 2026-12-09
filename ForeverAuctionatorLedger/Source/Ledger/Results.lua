@@ -258,12 +258,12 @@ function RS.Aging(db, char, now, extra, opts)
     if values[id] == nil then values[id] = valueOf(id) or false end
     return values[id] or nil
   end
+  local search = extra and extra.search ~= "" and extra.search or nil
+  if search then search = search:lower() end -- once per call, not per item
   local function passes(id, name)
     if not extra then return true end
     if extra.tagMatch and not extra.tagMatch({ itemID = id, itemName = name }) then return false end
-    if extra.search and extra.search ~= "" then
-      if not (name or ""):lower():find(extra.search:lower(), 1, true) then return false end
-    end
+    if search and not (name or ""):lower():find(search, 1, true) then return false end
     return true
   end
   local function add(id, name, link, qty, unitCost, t, source)

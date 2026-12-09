@@ -1,5 +1,5 @@
 ---
-section: players
+section: changed
 ---
-- Goblinomics > Crafts opens and closes a craft without pricing every recipe
-  again.
+- **Goblinomics > Crafts opens and closes a craft without pricing every
+  recipe again.**

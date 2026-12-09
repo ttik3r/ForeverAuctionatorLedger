@@ -37,8 +37,9 @@ before your change: report it, leave it.
 
 ## Changelog
 
-`scripts/changelog.sh add players --name <issue>-<slug> --text "<what the player sees>"` (or
-`contributors` for tests, scripts and docs). One list item, written for the player; credit the reporter.
+`scripts/changelog.sh add <group> --name <issue>-<slug> --subject "<what the player sees>." --text "<where, and
+why it matters>"`. Group: `added`, `changed`, `fixed`, `removed`, or `contributors` for tests, scripts and docs.
+One list item, its subject in bold, written for the player; credit the reporter by GitHub name.
 Format: [changes/README.md](../../changes/README.md).
 
 ## Commit and pull request
