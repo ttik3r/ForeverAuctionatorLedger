@@ -2,7 +2,8 @@
 -- new Sniper hits the buy list may show (Sniper.OnUpdate "hits", Sniper.Shown: low-trust hits stay silent unless Show
 -- risky is on, hits under the minimum deal profit stay silent), and new Sniper picks after a finished SniperPicks walk that an Auctionator scan caused (SniperPicks.Subscribe;
 -- an Auctionator scan finished since the last walk). It plays one sound and nothing else: no purchase, no search.
--- Settings > Chat & alerts > Chime when a new deal shows up (settings.dealChime, default on).
+-- Settings > Chat & alerts > Chime when a new deal shows up (settings.dealChime, default on). With Flash the taskbar
+-- icon (settings.flashOnDeal, default off) each chime also calls FlashClientIcon, when the client has it.
 --
 -- A deal chimes once per session: the seen set is keyed hit:itemID:unitPrice:auctionID and pick:itemID:unitPrice, so
 -- the same listing never chimes twice, a new price does. The first pass after login and after each AH open only
@@ -39,6 +40,7 @@ local function settings()
 end
 
 function C.Enabled(s) return s ~= nil and s.dealChime ~= false end
+function C.FlashOn(s) return s ~= nil and s.flashOnDeal == true end
 
 function C.Reset()
   seen, seeded, scanSilent, scanChimed, scanDone, lastAt = {}, {}, nil, nil, nil, nil
@@ -48,11 +50,13 @@ local function ready()
   return C.Enabled(settings()) and A.Sniper and A.Sniper.Ready()
 end
 
--- The sound, unless one played less than C.GAP seconds ago. true when it played.
+-- The sound, unless one played less than C.GAP seconds ago, and the taskbar flash when it is on. true when the
+-- sound played.
 local function play()
-  if type(PlaySound) ~= "function" then return false end
   local t = now()
   if lastAt and t - lastAt < C.GAP then return false end
+  if C.FlashOn(settings()) and type(FlashClientIcon) == "function" then pcall(FlashClientIcon) end
+  if type(PlaySound) ~= "function" then return false end
   local id = type(SOUNDKIT) == "table" and SOUNDKIT[C.SOUND_KEY]
   if type(id) ~= "number" or id <= 0 then id = C.SOUND_ID end
   lastAt = t

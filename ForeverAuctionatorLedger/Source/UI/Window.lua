@@ -341,6 +341,7 @@ local function create()
   A.Mode.Subscribe(function() dock(f) end) -- after the view's own subscriber, which moves the gear
   f:Hide()
   table.insert(UISpecialFrames, FRAME_NAME)
+  UI.WindowFade.Watch(f)
   return f
 end
 

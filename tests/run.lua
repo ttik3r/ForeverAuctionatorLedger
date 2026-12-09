@@ -21,7 +21,7 @@ function GetInboxInvoiceInfo(i) local inv = inbox[i].invoice or {}; return unpac
 -- The .toc is the only list of addon files: load them in its order. Only the UI files below
 -- load offline here (the rest need the WoW frame mock; tests/ui_smoke.lua loads everything).
 do
-  local offlineUI = { ["UI/Common"] = true, ["UI/Themes"] = true, ["UI/Tooltip"] = true }
+  local offlineUI = { ["UI/Common"] = true, ["UI/Themes"] = true, ["UI/Tooltip"] = true, ["UI/WindowFade"] = true }
   for line in io.lines("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc") do
     local f = line:match("^Source/(.+)%.lua%s*$")
     if f and (not f:match("^UI/") or offlineUI[f]) then dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua") end
@@ -2747,6 +2747,7 @@ dofile("tests/destroy_yields.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_extra.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_picks.lua")(A, eq, fresh, NOW)
 dofile("tests/deal_chime.lua")(A, eq, fresh, NOW)
+dofile("tests/window_fade.lua")(A, eq, fresh, NOW)
 dofile("tests/bag_slots.lua")(A, eq, fresh, NOW)
 dofile("tests/cost_rate.lua")(A, eq, fresh, NOW)
 dofile("tests/craft_loop.lua")(A, eq, fresh, NOW)
