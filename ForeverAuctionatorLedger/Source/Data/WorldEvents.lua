@@ -14,13 +14,15 @@
 -- item for tickets (currency 515); level = the character level the quest needs; mats = what ONE item costs to make.
 -- A row without mats is a grey drop or has a recipe not confirmed. Disputed counts: Copper Modulator (3 or 5) and
 -- Big Black Mace (1 or 3) differ between guides; Wowhead's 5 and 1 are used.
--- RAID: UNLOCK is the day the raids open. ITEMS[itemID] = { role, school, need, keep }: role "consumable" (used in the
--- raid), "mat" (made into one) or "newmat" (only exists once the raids open); school = the resistance it covers;
--- need "confirmed" (a source names the requirement: fire for Onyxia) or "speculative" (players buy it, no source
--- requires it); keep = the suggested count to hold. Malleable Essence of Nature (datamined) is in ItemSparse of
--- the build above.
+-- LAUNCH: the day the WoW: Forever realms opened (docs/research.md); no Faire before it.
+-- RAID: UNLOCK.utc is the instant the raids open, in UTC. ITEMS[itemID] = { role, school, need, keep }: role
+-- "consumable" (used in the raid), "mat" (made into one) or "newmat" (only exists once the raids open); school = the
+-- resistance it covers; need "confirmed" (a source names the requirement: fire for Onyxia) or "speculative" (players
+-- buy it, no source requires it); keep = the suggested count to hold. Malleable Essence of Nature (datamined) is in
+-- ItemSparse of the build above.
 local A = AHLedger
 A.WorldEventData = {
+  LAUNCH = "2026-11-04",
   FAIRE = {
     name = "Darkmoon Faire",
     currency = 515,
@@ -53,7 +55,7 @@ A.WorldEventData = {
     },
   },
   RAID = {
-    UNLOCK = { day = "2026-12-09", label = "Raids open (Onyxia, Hyjal, Barrow Deeps)", short = "Raids open" },
+    UNLOCK = { utc = "2026-12-09 23:00", label = "Raids open (Onyxia, Hyjal, Barrow Deeps)", short = "Raids open" },
     ITEMS = {
       [13457] = { role = "consumable", school = "fire", need = "confirmed", keep = 20 },    -- Greater Fire Protection Potion
       [6049] = { role = "consumable", school = "fire", need = "confirmed", keep = 10 },     -- Fire Protection Potion

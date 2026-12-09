@@ -36,7 +36,9 @@ end
 function UI.BuildPhases(page, ctx, section, H)
   local P, M = A.Phases, A.Market
   local ph = section("phases")
-  local idx -- chosen marker index (page-local, defaults to the latest marker that has started)
+  local chosenId -- chosen marker's id (page-local, defaults to the latest marker that has started); an id, not an
+  -- index, so event markers entering or leaving the list don't switch the compare
+  local function indexOf(ms, id) for i, m in ipairs(ms) do if m.id == id then return i end end end
 
   local function settings() return A.DB.Get().settings end
 
@@ -59,7 +61,8 @@ function UI.BuildPhases(page, ctx, section, H)
   markerFS:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, -26)
   local cycle = S.FitWidth(S.Button(ph, "Marker", 270, 22, function()
     local ms = P.All(settings(), time())
-    idx = ((idx or 1) % math.max(1, #ms)) + 1
+    local nextM = ms[((indexOf(ms, chosenId) or 1) % math.max(1, #ms)) + 1]
+    chosenId = nextM and nextM.id
     page.sections.phases.Refresh()
   end), 270)
   cycle:SetPoint("TOPLEFT", markerFS, "BOTTOMLEFT", 0, 0)
@@ -110,9 +113,11 @@ function UI.BuildPhases(page, ctx, section, H)
       lines[#lines + 1] = string.format("%s  %s  %s", date("%Y-%m-%d", m.t), S.Color(m.label, "text"), S.Color(m.event and "(event)" or "(" .. m.id .. ")", "dim"))
     end
     markerFS:SetText(table.concat(lines, "\n"))
-    if not idx or idx > #ms then
-      idx = 1
+    local idx = indexOf(ms, chosenId)
+    if not idx then
       for i, m in ipairs(ms) do if m.t <= now then idx = i end end
+      idx = idx or 1
+      chosenId = ms[idx] and ms[idx].id
     end
     local marker = ms[idx]
     cycle:SetLabel(marker and ("Compare around: " .. P.Short(marker)) or "No markers")

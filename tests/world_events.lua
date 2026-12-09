@@ -21,6 +21,7 @@ return function(A, eq, fresh, NOW)
   check(2027, 1, "2027-01-01", "2027-01-04", "2027-01-10", "Elwynn Forest")
   check(2027, 2, "2027-02-05", "2027-02-08", "2027-02-14", "Mulgore")
   check(2027, 10, "2027-10-01", "2027-10-04", "2027-10-10", "Mulgore") -- the 1st is a Friday
+  check(2026, 11, "2026-11-06", "2026-11-09", "2026-11-15", "Elwynn Forest") -- the 1st is a Sunday
   check(2027, 5, "2027-05-07", "2027-05-10", "2027-05-16", "Elwynn Forest")
 
   -- ## State
@@ -37,10 +38,16 @@ return function(A, eq, fresh, NOW)
   local ws = E.Windows(now)
   local ids = {}
   for _, w in ipairs(ws) do ids[#ids + 1] = w.id end
-  -- 90 days back is 9 Sep, 45 days ahead is 22 Jan: the Faires of Sep (7-13), Oct, Nov, Dec, Jan and the raid unlock
-  eq(table.concat(ids, ","), "faire:2026-09,faire:2026-10,faire:2026-11,faire:2026-12,raid:unlock,faire:2027-01", "windows in range, by open")
-  eq(ws[5].open, mid(2026, 12, 9), "raid unlock is its local midnight")
-  eq(ws[5].short, "Raids open", "raid short label")
+  -- 90 days back is 9 Sep, 45 days ahead is 22 Jan; the realms launched 4 Nov, so no Sep or Oct Faire
+  eq(table.concat(ids, ","), "faire:2026-11,faire:2026-12,raid:unlock,faire:2027-01", "windows in range from the launch, by open")
+  local raid = ws[3]
+  eq(raid.at, 1796857200, "raid unlock instant is 9 Dec 23:00 UTC")
+  eq(day(raid.open), day(raid.at), "raid unlock opens on the instant's local day (9 Dec in the Americas, 10 Dec in Europe)")
+  eq(date("%H:%M", raid.open), "00:00", "raid window starts at a local midnight")
+  eq(raid.short, "Raids open", "raid short label")
+  local early = {}
+  for _, w in ipairs(E.Windows(mid(2026, 11, 5))) do early[#early + 1] = w.id end
+  eq(early[1], "faire:2026-11", "the first Faire is the one after the launch")
   eq(#E.Windows(mid(2027, 6, 1)), 5, "later: only Faires (Mar..Jul touching the range), no raid unlock")
   for _, w in ipairs(E.Windows(mid(2027, 6, 1))) do eq(w.kind, "faire", "no raid window past the range") end
   local late = E.Windows(mid(2027, 6, 1))
@@ -68,9 +75,12 @@ return function(A, eq, fresh, NOW)
   -- ## Markers
   local ms = E.Markers(now)
   eq(#ms, #ws, "one marker per window")
-  eq(ms[4].id, "faire:2026-12", "marker id"); eq(ms[4].t, dec.open, "marker is on the open day")
-  eq(ms[4].event, true, "marked as an event"); eq(ms[4].label, "Darkmoon Faire (Mulgore)", "marker label")
-  eq(ms[5].id, "raid:unlock", "raid marker")
+  eq(ms[2].id, "faire:2026-12", "marker id"); eq(ms[2].t, dec.open, "marker is on the open day")
+  eq(ms[2].event, true, "marked as an event"); eq(ms[2].label, "Darkmoon Faire (Mulgore)", "marker label")
+  eq(ms[3].id, "raid:unlock", "raid marker")
+  local lateMs = E.Markers(mid(2027, 6, 1))
+  eq(#lateMs, 10, "markers reach back to the launch: Nov to Jul and the raid unlock")
+  eq(lateMs[1].id, "faire:2026-11", "first marker is the first Faire"); eq(lateMs[3].id, "raid:unlock", "raid marker stays")
   fresh()
   eq(A.DB.Get().settings.phaseMarkers, nil, "computing markers stores nothing")
   eq(#P.Markers(A.DB.Get().settings), 0, "Markers stays yours only")
@@ -78,13 +88,13 @@ return function(A, eq, fresh, NOW)
   -- ## Phases.All
   local st = A.DB.Get().settings
   eq(#P.All(st, now), #ms, "no player marker: events only")
-  P.Add(st, "2026-12-09", "Raids open (Onyxia, Hyjal, Barrow Deeps)", "Raids open")
+  P.Add(st, date("%Y-%m-%d", raid.open), "Raids open (Onyxia, Hyjal, Barrow Deeps)", "Raids open")
   local all = P.All(st, now)
   eq(#all, #ms, "a player marker on the raid day replaces the event marker")
   local nraid = 0
   for _, m in ipairs(all) do if m.id == "raid:unlock" then nraid = nraid + 1 end end
   eq(nraid, 0, "no duplicate raid marker")
-  eq(all[5].id, "u1", "the player's marker takes its place in order")
+  eq(all[3].id, "u1", "the player's marker takes its place in order")
   P.Add(st, "2026-12-20", "Patch day")
   all = P.All(st, now)
   eq(#all, #ms + 1, "a player marker on another day is added"); eq(all[#all - 1].label, "Patch day", "sorted by time")

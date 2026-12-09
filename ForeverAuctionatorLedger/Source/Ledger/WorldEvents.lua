@@ -1,14 +1,14 @@
 -- Events: the Darkmoon Faire and the raid unlock as dated windows and chart markers. Pure Lua; data in
 -- Data/WorldEvents.lua. The Faire follows a rule (setup the first Friday, open the Monday after through Sunday, Elwynn
--- Forest in odd months, Mulgore in even); a calendar list (opts.calendar, from the in-game calendar) replaces the rule's
--- window for the same month. Markers are computed, never stored in settings.
+-- Forest in odd months, Mulgore in even), from the realms' launch on; a calendar list (opts.calendar, from the in-game
+-- calendar) replaces the rule's window for the same month. Markers are computed, never stored in settings.
 --   window = { kind = "faire"|"raid", id, label, short, where, setup, open, close }  (local midnights; close exclusive)
 local A = AHLedger
 local E = {}
 A.WorldEvents = E
 
 local DAY = 86400
-E.BEFORE = 90 * DAY   -- Windows reaches this far back ...
+E.BEFORE = 90 * DAY   -- Windows reaches this far back (Markers reach back to the launch) ...
 E.AHEAD = 45 * DAY    -- ... and this far ahead
 
 local function mid(y, m, d) return A.Phases.Midnight(y, m, d) end
@@ -25,19 +25,39 @@ function E.FaireWindow(year, month)
     close = mid(year, month, fri + 10) }
 end
 
+-- "YYYY-MM-DD HH:MM" in UTC -> that instant.
+local function utcInstant(text)
+  local y, m, d, h, mi = tostring(text or ""):match("^(%d+)-(%d+)-(%d+) (%d+):(%d+)$")
+  if not y then return nil end
+  local toTime = (os and os.time) or time
+  local guess = toTime({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = tonumber(h), min = tonumber(mi), sec = 0 })
+  return guess + (guess - toTime(date("!*t", guess))) -- the fields were read as local time: add the UTC offset back
+end
+
+-- The raid unlock: open on the local day the unlock instant falls on (9 Dec in the Americas, 10 Dec in Europe).
 local function raidWindow()
   local u = A.WorldEventData.RAID.UNLOCK
-  local _, t = A.Phases.ParseDay(u.day)
-  if not t then return nil end
-  return { kind = "raid", id = "raid:unlock", label = u.label, short = u.short, open = t, close = t + DAY }
+  local at = utcInstant(u.utc)
+  if not at then return nil end
+  local l = date("*t", at)
+  local t = mid(l.year, l.month, l.day)
+  return { kind = "raid", id = "raid:unlock", label = u.label, short = u.short, at = at, open = t, close = mid(l.year, l.month, l.day + 1) }
+end
+
+-- Local midnight of the realms' launch day; no Faire ran before it.
+function E.Launch()
+  local _, t = A.Phases.ParseDay(A.WorldEventData.LAUNCH)
+  return t
 end
 
 local function monthKey(t) return date("%Y-%m", t) end
 
--- Every window touching [now - 90 days, now + 45 days], sorted by open. opts.calendar = { { kind, open, close,
--- where, setup }, ... } replaces the rule's window of the same kind and month.
+-- Every window touching [now - 90 days (opts.from instead, if given), now + 45 days], sorted by open; a Faire opening
+-- before the launch is left out. opts.calendar = { { kind, open, close, where, setup }, ... } replaces the rule's
+-- window of the same kind and month.
 function E.Windows(now, opts)
-  local lo, hi = now - E.BEFORE, now + E.AHEAD
+  local lo, hi = (opts or {}).from or now - E.BEFORE, now + E.AHEAD
+  local launch = E.Launch() or lo
   local cal = (opts or {}).calendar or {}
   local out = {}
   local a, b = date("*t", lo), date("*t", hi)
@@ -52,7 +72,7 @@ function E.Windows(now, opts)
         break
       end
     end
-    if w.close > lo and w.setup <= hi then out[#out + 1] = w end
+    if w.close > lo and w.setup <= hi and w.open >= launch then out[#out + 1] = w end
     m = m + 1
     if m > 12 then y, m = y + 1, 1 end
   end
@@ -79,10 +99,10 @@ function E.Next(now)
   return nil
 end
 
--- One computed marker per window, shaped like a Phases marker plus event = true.
+-- One computed marker per window from the launch to 45 days ahead, shaped like a Phases marker plus event = true.
 function E.Markers(now)
   local out = {}
-  for _, w in ipairs(E.Windows(now)) do
+  for _, w in ipairs(E.Windows(now, { from = E.Launch() })) do
     out[#out + 1] = { id = w.id, t = w.open, label = w.label, short = w.short, event = true }
   end
   return out
