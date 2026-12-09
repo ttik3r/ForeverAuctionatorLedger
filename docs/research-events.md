@@ -17,7 +17,7 @@ Sources: Blizzard [raid overview](https://news.blizzard.com/en-us/article/243030
 - Forever changes: flasks last 2 h, Greater Arcane Elixir 1 h, Mongoose 30 min; potions and food heal 25% more (1 Dec hotfix); Iron to Gold transmute 1 h cooldown. ([alchemy guide](https://timesaver.gg/blog/wow-forever-alchemy-guide), [hotfixes](https://us.forums.blizzard.com/en/wow/t/2403040))
 - **New mat**: Malleable Essence of Nature (274030, datamined) only from disenchanting Hyjal and Barrow Deeps items; feeds 97 recipes incl. the Artisan's Tier BoE epics (72 pieces, BS/LW/Tailoring, 3-5 essence each). Cannot exist before 9 Dec. ([artisan's tier](https://timesaver.gg/blog/wow-forever-artisans-tier))
 
-| Item | ID | Use | Market (8-9 Dec) |
+| Item | ID | Use | Market (snapshots of 8 Dec, US evening) |
 |---|---|---|---|
 | Greater Fire Protection Potion | 13457 | Onyxia | ~1.6 g typical, ~14.4k listed, ~10.2k sold/day; was 6.75 g on 14 Nov: saturated |
 | Greater Nature Protection Potion | 13458 | none known | ~1.55 g, ~6.4k sold/day (speculative) |
