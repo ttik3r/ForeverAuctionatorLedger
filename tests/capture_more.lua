@@ -93,7 +93,9 @@ return function(A, eq, fresh, NOW)
   db.loot = { { t = NOW - 100 * DAY, char = CHAR, itemID = 1, qty = 1, source = "mob" },
     { t = NOW - 91 * DAY, char = CHAR, itemID = 2, qty = 1, source = "mob" },
     { t = NOW - 89 * DAY, char = CHAR, itemID = 3, qty = 1, source = "mob" } }
+  local v = A.Data.version
   eq(L.Prune(db, NOW), 2, "two old loot records archived")
+  eq(A.Data.version > v, true, "archiving loot refreshes the views")
   eq(#db.loot, 1, "one loot record stays live"); eq(db.loot[1].itemID, 3, "the recent one stays")
   eq(#A.Archive.LootList(db), 3, "archived loot stays queryable")
   eq(A.Archive.Counts(db).loot, 2, "archive counts loot")

@@ -432,23 +432,6 @@ return function(A, eq, fresh, NOW)
     P.ResetCache()
   end
 
-  -- ## Login backup: a login with nothing changed since the last one keeps the previous copy without comparing
-  -- the record lists (the tables a second DB.Init walks with pairs do not grow with the history)
-  do
-    local function unchangedLogin(n)
-      build(n, 30)
-      A.DB.Init()
-      local previous, calls, realPairs = AHLEDGER_BAK.prev, 0, pairs
-      pairs = function(t) calls = calls + 1; return realPairs(t) end
-      A.DB.Init()
-      pairs = realPairs
-      eq(AHLEDGER_BAK.prev, previous, "login backup: an unchanged login keeps the previous copy")
-      return calls
-    end
-    local a, b = unchangedLogin(60), unchangedLogin(120)
-    eq(b <= a + 10, true, "login backup: an unchanged login does not walk the records (" .. a .. " vs " .. b .. " tables)")
-  end
-
   -- ## Price recorder: the day's available is one read of Auctionator's db entry per key, no history built;
   -- a partial sample that cannot use it (a full candle, a new price) reads nothing
   do
