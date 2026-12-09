@@ -160,7 +160,7 @@ local function match(db, sameChar)
   return R
 end
 
-local cache -- valid for one data version (A.Data.version), the db and the signature below
+local cache -- valid for one trade version (A.Data.tradeVersion), the db and the signature below
 
 local function last(list) local r = list and list[#list]; return r and r.id or 0 end
 
@@ -177,7 +177,7 @@ end
 local function matched(db, sameChar)
   local view = A.Archive.View(db, nil)
   local sig = signature(view, sameChar)
-  local v = A.Data.version
+  local v = A.Data.tradeVersion
   if cache and cache.db == db and cache.v == v and cache.sig == sig then return cache.R end
   local R = match(db, sameChar)
   cache = { db = db, v = v, sig = sig, R = R }

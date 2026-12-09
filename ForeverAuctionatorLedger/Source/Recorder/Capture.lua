@@ -104,7 +104,7 @@ local function addLoot(rec)
   d.loot = d.loot or {}
   table.insert(d.loot, rec)
   touch()
-  A.Data.Changed()
+  A.Data.OtherChanged()
 end
 
 -- Item slots of the open loot window: id, quantity and the source GUID kind.

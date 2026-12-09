@@ -17,5 +17,5 @@ pull request or issue comment, and [CONTRIBUTING.md](CONTRIBUTING.md) for the fu
   `luac -p` on each Lua file you touch. Report what you ran and its result; never claim a check you did not
   run. A failure that is on next already is reported, not fixed in your change.
 - Add a changelog fragment (`scripts/changelog.sh add ...`) for anything a player notices.
-- Name your model and tool in the pull request template.
+- Name your AI model in the pull request template; the harness is optional.
 - A personal `CLAUDE.md` stays out of commits (`.gitignore` covers it) and starts with `@AGENTS.md`.
