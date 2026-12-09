@@ -235,7 +235,7 @@ local function limit(name, ms, got)
 end
 -- Limits (ms) of the paths added for the report's bench gaps: 2x the quiet-machine value measured on origin/next (07c7dbb), because other jobs on the box add up to 40%.
 local STATS_SHARED_ALL_MS, STATS_SHARED_30D_MS = 1100, 280
-local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2000, 500, 1, 200, 14, 800, 700, 70, 60
+local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2000, 500, 1, 200, 14, 800, 700, 20, 20 -- the walk frames: 2x the 8 ms DD.FRAME_MS (FAL-268)
 if PART2 then local _b = bench; bench = function(n, f, r) if n:find("^Q%.") or n:find("^Archive") or n:find("^Stats.Compute") or n:find("^StatsMore") or n:find("^Market.[ONVD]") or n:find("^Stats refresh") or n:find("^Stats shared") or n:find("^Tooltip") or n:find("^Market.Search") then return end return _b(n, f, r) end end
 local now = NOW
 for _, r in ipairs({ "today", "7d", "all" }) do
@@ -431,7 +431,7 @@ do
       total = (os.clock() - a) * 1000
     end
     -- the first walk of a session (item info cold) and a re-walk after an Auctionator update (item info cached): the
-    -- time from the Compute that starts it to the last frame. FAL-268 (the re-walk's longest frame) tightens the frame limits.
+    -- time from the Compute that starts it to the last frame.
     walk(true)
     print(string.format("DE + Vendor walk over %d keys, cold item info: %.0f ms in %d frames, longest frame %.1f ms",
       N_GR + N_PLAIN, total, frames, worst))

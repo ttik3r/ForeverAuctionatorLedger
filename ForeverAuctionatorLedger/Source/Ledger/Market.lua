@@ -60,48 +60,100 @@ local function recItemID(r) return r.itemID or U.ItemIDFromLink(r.link) end
 -- Records with only a name join the item id seen elsewhere under the same name.
 -- Cached per trade version and hour of `now` (sold30 counts from the start of that hour), one entry only: the
 -- price recorder asks on every Auctionator update. The map and list are shared, callers must not modify them.
-local ours
-function M.OurItems(db, now)
-  local hour = now - now % 3600
-  local c = ours
-  if not (c and c.db == db and c.v == A.Data.tradeVersion and c.hour == hour) then
-    local map, order = M.BuildOurItems(db, hour)
-    c = { db = db, v = A.Data.tradeVersion, hour = hour, map = map, order = order }
-    ours = c
-  end
-  return c.map, c.order
+-- A rebuild walks every record: M.OurItems does it at once, M.OurItemsStep in slices for a caller that must not hold
+-- a frame (the deal walks).
+local ours, building
+local OURS_CHUNK = 512 -- records between two looks at the clock of a sliced build
+
+-- A rebuild's state: the record lists, pass 1 (names to item ids) then pass 2 (the items), at record i of list li.
+local function newBuild(db, hour)
+  local view = A.Archive.View(db, nil)
+  return { db = db, v = A.Data.tradeVersion, hour = hour, cut30 = hour - 30 * 86400, pass = 1, li = 1, i = 1,
+    lists = { view.sales or {}, view.purchases or {}, view.failures or {}, Q.PostingList(view, nil, true) },
+    nameToID = {}, map = {}, order = {} }
 end
 
-function M.BuildOurItems(db, now)
-  db = A.Archive.View(db, nil)
-  local lists = { db.sales or {}, db.purchases or {}, db.failures or {}, Q.PostingList(db, nil, true) }
-  local nameToID = {}
-  for _, list in ipairs(lists) do
-    for _, r in ipairs(list) do
-      local id = recItemID(r)
-      if id and r.itemName then nameToID[r.itemName] = id end
-    end
+local function nameIDs(nameToID, list, from, to)
+  for i = from, to do
+    local r = list[i]
+    local id = recItemID(r)
+    if id and r.itemName then nameToID[r.itemName] = id end
   end
-  local map, order = {}, {}
-  local cut30 = now - 30 * 86400
-  for li, list in ipairs(lists) do
-    for _, r in ipairs(list) do
-      local id = recItemID(r) or (r.itemName and nameToID[r.itemName])
-      local key = id and tostring(id) or (r.itemName and ("n:" .. r.itemName))
-      if key then
-        local it = map[key]
-        if not it then
-          it = { key = key, itemID = id, name = r.itemName, link = r.link, sold30 = 0, lastT = 0 }
-          map[key] = it; order[#order + 1] = it
-        end
-        it.name = it.name or r.itemName
-        it.link = it.link or r.link
-        if (r.t or 0) > it.lastT then it.lastT = r.t end
-        if li == 1 and (r.t or 0) >= cut30 then it.sold30 = it.sold30 + (r.qty or 0) end
+end
+
+local function items(b, li, list, from, to)
+  local map, order, nameToID, cut30 = b.map, b.order, b.nameToID, b.cut30
+  for i = from, to do
+    local r = list[i]
+    local id = recItemID(r) or (r.itemName and nameToID[r.itemName])
+    local key = id and tostring(id) or (r.itemName and ("n:" .. r.itemName))
+    if key then
+      local it = map[key]
+      if not it then
+        it = { key = key, itemID = id, name = r.itemName, link = r.link, sold30 = 0, lastT = 0 }
+        map[key] = it; order[#order + 1] = it
       end
+      it.name = it.name or r.itemName
+      it.link = it.link or r.link
+      if (r.t or 0) > it.lastT then it.lastT = r.t end
+      if li == 1 and (r.t or 0) >= cut30 then it.sold30 = it.sold30 + (r.qty or 0) end
     end
   end
-  return map, order
+end
+
+-- Work on b until stop() (asked every OURS_CHUNK records; nil: never) says the slice is spent. True when b is done.
+local function runBuild(b, stop)
+  local lists = b.lists
+  while b.pass <= 2 do
+    local list = lists[b.li]
+    if not list then
+      b.pass, b.li, b.i = b.pass + 1, 1, 1
+    else
+      local len = #list
+      while b.i <= len do
+        local to = math.min(len, b.i + OURS_CHUNK - 1)
+        if b.pass == 1 then nameIDs(b.nameToID, list, b.i, to) else items(b, b.li, list, b.i, to) end
+        b.i = to + 1
+        if stop and stop() then return false end
+      end
+      b.li, b.i = b.li + 1, 1
+    end
+  end
+  return true
+end
+
+local function current(c, db, hour) return c and c.db == db and c.v == A.Data.tradeVersion and c.hour == hour end
+
+-- Run the build under way for db at this hour and trade version, else a new one (a record arriving between two slices
+-- starts it over: the lists moved under it); it stays in `building` only while unfinished, so an error drops it.
+-- True when it is done and cached.
+local function advance(db, hour, stop)
+  local b = building
+  if not current(b, db, hour) then b = newBuild(db, hour) end
+  building = nil
+  if not runBuild(b, stop) then building = b; return false end
+  ours = { db = b.db, v = b.v, hour = b.hour, map = b.map, order = b.order }
+  return true
+end
+
+function M.OurItems(db, now)
+  local hour = now - now % 3600
+  if not current(ours, db, hour) then advance(db, hour) end
+  return ours.map, ours.order
+end
+
+-- M.OurItems when it is cached (map, order), else nil: it never builds.
+function M.OurItemsReady(db, now)
+  local c = ours
+  if current(c, db, now - now % 3600) then return c.map, c.order end
+end
+
+-- One slice of M.OurItems: map, order once it is built (cached from then on), else nil. stop() says when the slice is
+-- spent; at least one chunk of records is done per call.
+function M.OurItemsStep(db, now, stop)
+  local hour = now - now % 3600
+  if not current(ours, db, hour) and not advance(db, hour, stop) then return nil end
+  return ours.map, ours.order
 end
 
 -- Top n item keys by units sold in the last 30 days (only items that sold).

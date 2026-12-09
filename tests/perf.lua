@@ -609,6 +609,9 @@ return function(A, eq, fresh, NOW)
     eq(table.concat(told, ","), "de", "deal walk: subscribers hear of the finished walk")
     rows, st = DD.Compute({})
     eq(#rows == DD.LIMIT and not st.pending, true, "deal walk: the finished walk's best DD.LIMIT rows")
+    drain() -- our items, built over frames: the handlers hear of that too
+    eq(table.concat(told, ","), "de,de", "deal walk: subscribers hear when our items are built")
+    rows, st = DD.Compute({})
     eq(rows[1].key .. " " .. rows[#rows].key, gearKeys[1] .. " " .. gearKeys[DD.LIMIT], "deal walk: best profit first")
     eq(st.profitable, profitable, "deal walk: every profitable row counts, kept or not")
     eq(looked == 2000 and priced == #gearKeys, true, "deal walk: each key looked up once, each gear key priced once")
@@ -626,7 +629,7 @@ return function(A, eq, fresh, NOW)
     drain()
     eq(looked == 2000 and priced == #gearKeys and built == DD.LIMIT, true,
       "deal walk: it looks each key up once and prices only the gear keys (" .. priced .. " priced, " .. built .. " built)")
-    eq(table.concat(told, ","), "de,de", "deal walk: subscribers hear of the second walk")
+    eq(table.concat(told, ","), "de,de,de", "deal walk: subscribers hear of the second walk")
     A.DB.Get().settings.dealMinProfit = 100
     t = NOW + DD.TTL + 1
     rows, st = DD.Compute({})
