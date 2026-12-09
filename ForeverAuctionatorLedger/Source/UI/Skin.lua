@@ -318,12 +318,14 @@ end
 
 -- Icon texture for an item id or link; the question mark when unknown.
 -- Mail-derived records carry only an item name: map names to ids from our postings
--- (recorded with item ids), rebuilt when the data changes.
-local nameIDs
-A.Data.Subscribe(function() nameIDs = nil end)
+-- (recorded with item ids), rebuilt when a trade record changes (not for loot or other gold). A name the client does
+-- not know yet is remembered as a miss for MISS_TTL seconds, so a list of such rows asks the client (by id and by name)
+-- once, not once per draw, and still picks the item up when the client has cached it.
+local MISS_TTL = 10
+local nameIDs, nameMiss, nameIDsV
 local function idForName(name)
-  if not nameIDs then
-    nameIDs = {}
+  if not nameIDs or nameIDsV ~= A.Data.tradeVersion then
+    nameIDs, nameMiss, nameIDsV = {}, {}, A.Data.tradeVersion
     if A.DB.ready then
       for _, p in ipairs(A.Query.PostingList(A.DB.Get(), nil, true)) do
         local n = p.itemName or (p.link and U.NameFromLink(p.link))
@@ -335,10 +337,11 @@ local function idForName(name)
     end
   end
   local id = nameIDs[name]
-  if not id and A.Purchase then
-    id = A.Purchase.IDForName(name) -- cached by the client (bags, bank); old purchases carry no id
-    nameIDs[name] = id
-  end
+  if id then return id end
+  local now, asked = time(), nameMiss[name]
+  if asked and now >= asked and now - asked < MISS_TTL then return nil, true end -- a fresh miss
+  id = A.Purchase and A.Purchase.IDForName(name) -- cached by the client (bags, bank); old purchases carry no id
+  if id then nameIDs[name] = id else nameMiss[name] = now end
   return id
 end
 
@@ -357,7 +360,12 @@ end
 
 -- Icon for an item id or link, else by name; the question mark when unknown.
 function S.IconFor(x, name)
-  return iconOf(x) or (name and (iconOf(idForName(name)) or iconOf(name))) or QUESTION
+  local icon = iconOf(x)
+  if icon or not name then return icon or QUESTION end
+  local id, missed = idForName(name)
+  icon = iconOf(id)
+  if not icon and not missed then icon = iconOf(name) end -- the client's answer by name, once per miss
+  return icon or QUESTION
 end
 
 -- ## Frames ---------------------------------------------------------------------
@@ -1203,8 +1211,13 @@ function S.Check(parent, text, onClick, font, wrapW)
   return b
 end
 
+local SEARCH_DELAY = 0.15
+
 -- Search box: dark field with a placeholder. box:SetText/GetText; box.edit is the EditBox.
-function S.SearchBox(parent, placeholder, onChange)
+-- onChange(text) runs `delay` seconds (default SEARCH_DELAY) after the last keystroke, so a page searches once per
+-- pause instead of once per letter. It runs at once for Enter, a cleared box, text set by code (box:SetText) and
+-- delay = 0.
+function S.SearchBox(parent, placeholder, onChange, delay)
   local f = CreateFrame("Frame", nil, parent)
   f:SetHeight(S.theme.btnH)
   f.bg = f:CreateTexture(nil, "BACKGROUND")
@@ -1226,10 +1239,22 @@ function S.SearchBox(parent, placeholder, onChange)
     ph:SetShown(not has)
     f.edge.SetColor(e:HasFocus() and C.gold or C.fieldEdge)
   end
-  e:HookScript("OnTextChanged", function(self)
+  local wait = delay or SEARCH_DELAY
+  local stamp, pending = 0, false
+  local function run()
+    stamp, pending = stamp + 1, false
+    onChange(e:GetText() or "")
+  end
+  e:HookScript("OnTextChanged", function(self, user)
     sync()
-    if onChange then onChange(self:GetText() or "") end
+    if not onChange then return end
+    if not user or wait <= 0 or (self:GetText() or "") == "" or not (C_Timer and C_Timer.After) then return run() end
+    stamp, pending = stamp + 1, true
+    local mine = stamp
+    C_Timer.After(wait, function() if stamp == mine then run() end end)
   end)
+  e:HookScript("OnEnterPressed", function() if pending then run() end end)
+  e:HookScript("OnHide", function() if pending then run() end end) -- a hidden box keeps what was typed, not a timer
   e:HookScript("OnEditFocusGained", sync)
   e:HookScript("OnEditFocusLost", sync)
   e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)

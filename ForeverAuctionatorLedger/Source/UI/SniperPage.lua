@@ -297,7 +297,7 @@ function UI.CreateSniperPage(parent, ctx)
   local pickedID, settingText -- item id behind a shift-clicked link, valid while the box still shows its name
   local itemBox = S.SearchBox(addBar, "Item name, id or shift-click an item", function()
     if not settingText then pickedID = nil end
-  end)
+  end, 0) -- no debounce: Add reads pickedID, which has to follow the last keystroke
   itemBox:SetWidth(270)
   itemBox:SetPoint("LEFT", addBar, "LEFT", 0, 0)
   itemBox.edit:SetMaxLetters(200)
