@@ -18,7 +18,7 @@
 
 <!-- Run what you changed; see CONTRIBUTING.md "Checks". -->
 
-- [ ] I ran the checks for what I changed and give their results here: `scripts/test.sh` under Lua 5.1 and `LUA=luajit scripts/test.sh` (or one file: `scripts/test.sh tests/<file>.lua`), and `scripts/changelog.sh check`
+- [ ] I ran the tests for what I changed (`scripts/test.sh`, or `scripts/test.sh tests/<file>.lua`)
 - [ ] Not run, and why:
 - [ ] A changelog fragment in `changes/` (`scripts/changelog.sh add ...`), crediting the reporter
 - [ ] An AI agent wrote or helped with this. **Model and tool:** ____
