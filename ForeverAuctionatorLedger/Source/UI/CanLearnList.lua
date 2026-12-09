@@ -3,11 +3,12 @@
 -- one craft makes and after how many crafts the recipe has paid for itself. Opened over the Crafts list by the bar's
 -- "Can learn" button. Read-only: a row opens the recipe item in Market.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local U, Q, M = A.Util, A.Query, A.Market
 
-local EMPTY = "Nothing to learn: open each character's profession windows so the Ledger knows their skills and recipes"
+local EMPTY = L["Nothing to learn: open each character's profession windows so the Ledger knows their skills and recipes"]
 
 -- parent: the page frame; anchor: the frame the list sits under; onMarket(itemID): open the item in Market.
 -- Returns { list, frame, rows, Refresh() -> info text, short }.
@@ -16,15 +17,15 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
   local obj = { rows = {} }
   local function dash() return S.Color("-", "dim") end
   local cols = {
-    { key = "itemName", title = "Recipe", weight = 30, firstAsc = true, kind = "item" },
-    { key = "prof", title = "Profession", width = 96, firstAsc = true, drop = 2, text = function(r) return r.prof end },
-    { key = "skill", title = "Skill", width = 44, align = "RIGHT", drop = 1, text = function(r) return tostring(r.skill) end },
-    { key = "who", title = "Can learn", weight = 16, firstAsc = true, text = function(r) return r.who end },
-    { key = "source", title = "Source", width = 96, firstAsc = true,
+    { key = "itemName", title = L["Recipe"], weight = 30, firstAsc = true, kind = "item" },
+    { key = "prof", title = L["Profession"], width = 96, firstAsc = true, drop = 2, text = function(r) return r.prof end },
+    { key = "skill", title = L["Skill"], width = 44, align = "RIGHT", drop = 1, text = function(r) return tostring(r.skill) end },
+    { key = "who", title = L["Can learn"], weight = 16, firstAsc = true, text = function(r) return r.who end },
+    { key = "source", title = L["Source"], width = 96, firstAsc = true,
       text = function(r) return r.classic and S.Color(r.source, "dim") or r.source end },
-    { key = "profit", title = "Profit", width = 80, align = "RIGHT", text = function(r) return r.profit and S.Signed(r.profit) or dash() end },
-    { key = "payback", title = "Pays back", width = 76, align = "RIGHT",
-      text = function(r) return r.payback and (r.payback .. (r.payback == 1 and " craft" or " crafts")) or dash() end },
+    { key = "profit", title = L["Profit"], width = 80, align = "RIGHT", text = function(r) return r.profit and S.Signed(r.profit) or dash() end },
+    { key = "payback", title = L["Pays back"], width = 76, align = "RIGHT",
+      text = function(r) return r.payback and (r.payback == 1 and L["%s craft"] or L["%s crafts"]):format(r.payback) or dash() end },
   }
   local list = UI.CreateList(parent, cols, { id = "sniper.canlearn", rowH = S.Compact("rowH"), sortKey = "profit", sortAsc = false,
     onSort = function() obj:Sort() end,
@@ -32,11 +33,11 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     onClick = function(r) if onMarket then onMarket(r.itemID) end end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
-      tip:AddLine(r.where .. (r.classic and " (Classic data: not checked in Forever)" or ""), 0.8, 0.8, 0.8, true)
-      tip:AddLine(string.format("%s %d. Can learn: %s", r.prof, r.skill, RS.Names(r.chars, nil, 99)), 0.8, 0.8, 0.8, true)
-      if r.price then tip:AddLine("Recipe costs " .. U.Coins(r.price, true), 0.8, 0.8, 0.8) end
-      if not r.profit then tip:AddLine("No profit: a price is missing, or it makes no item", 0.6, 0.6, 0.6, true) end
-      tip:AddLine("Click: open it in Market", 0.5, 0.8, 1)
+      tip:AddLine(r.where .. (r.classic and (" " .. L["(Classic data: not checked in Forever)"]) or ""), 0.8, 0.8, 0.8, true)
+      tip:AddLine(L["%s %d. Can learn: %s"]:format(r.prof, r.skill, RS.Names(r.chars, nil, 99)), 0.8, 0.8, 0.8, true)
+      if r.price then tip:AddLine(L["Recipe costs %s"]:format(U.Coins(r.price, true)), 0.8, 0.8, 0.8) end
+      if not r.profit then tip:AddLine(L["No profit: a price is missing, or it makes no item"], 0.6, 0.6, 0.6, true) end
+      tip:AddLine(L["Click: open it in Market"], 0.5, 0.8, 1)
     end,
     emptyText = EMPTY })
   list.frame:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -S.Compact("gap"))
@@ -80,14 +81,14 @@ function UI.CreateCanLearnList(parent, anchor, onMarket)
     local rows = RS.CanLearnRows(db, buy, sell, A.History and A.History.HomePrice, nameOf)
     local paying = 0
     for _, r in ipairs(rows) do
-      if not r.itemName then r.itemName = "Item " .. r.itemID end
+      if not r.itemName then r.itemName = L["Item %s"]:format(r.itemID) end
       if r.payback then paying = paying + 1 end
     end
     self.rows = rows
     self:Sort()
-    local text = string.format("%d recipes your characters can learn now, by profit per craft (materials at the current price, the product after the %.0f%% cut). Pays back: crafts until the recipe's price (the AH or its vendor) is made back. Classic data is grey: the source is original Classic's until you see the recipe at a vendor.",
+    local text = L["%d recipes your characters can learn now, by profit per craft (materials at the current price, the product after the %.0f%% cut). Pays back: crafts until the recipe's price (the AH or its vendor) is made back. Classic data is grey: the source is original Classic's until you see the recipe at a vendor."]:format(
       #rows, U.Cut() * 100)
-    return text, string.format("%d recipes you can learn, %d pay for themselves.", #rows, paying)
+    return text, L["%d recipes you can learn, %d pay for themselves."]:format(#rows, paying)
   end
 
   return obj

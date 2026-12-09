@@ -9,6 +9,7 @@
 -- scanned), plus our records and the Sniper's hits. The vendor price is the 11th return of GetItemInfo;
 -- 0 means no vendor buys the item, so it is no deal.
 local A = AHLedger
+local L = A.L
 local U = A.Util
 local VD = {}
 local DD = A.DEDeals -- loads first (the .toc order)
@@ -53,7 +54,7 @@ function VD.Candidate(key, ctx)
   if not info or not (info.vendor > 0) then return nil end
   local c = ctx.cand or {}
   ctx.cand = c
-  c.key, c.kind, c.itemID, c.info, c.itemName = key, kind, itemID, info, info.name or ("Item " .. itemID)
+  c.key, c.kind, c.itemID, c.info, c.itemName = key, kind, itemID, info, info.name or L["Item %s"]:format(itemID)
   c.id = variantKind ~= "gr" and itemID or nil
   return c
 end
@@ -160,7 +161,7 @@ function VD.Act(r)
     return nil, why
   end
   local spec = VD.Spec(r)
-  if not spec then return nil, "name not loaded yet" end
+  if not spec then return nil, L["name not loaded yet"] end
   local n, err = A.History.AddToShoppingList(VD.LIST_NAME, spec)
   if n then return "list", n end
   return nil, err
@@ -203,7 +204,7 @@ function VD.CraftEvaluate(id, rec, ctx)
     mats[#mats + 1] = { itemID = l.itemID, qty = l.qty, unit = l.unit, source = l.source,
       maxUnit = l.unit + math.floor(B.profit / l.qty) }
   end
-  return { recipeID = id, recipe = rec, itemID = rec.o, name = info.name, itemName = info.name or rec.n or ("Item " .. rec.o),
+  return { recipeID = id, recipe = rec, itemID = rec.o, name = info.name, itemName = info.name or rec.n or L["Item %s"]:format(rec.o),
     link = info.link, quality = info.quality, profession = rec.p, q = rec.q, vendor = info.vendor, revenue = B.net,
     cost = B.cost, profit = B.profit, margin = B.margin, materials = mats }
 end

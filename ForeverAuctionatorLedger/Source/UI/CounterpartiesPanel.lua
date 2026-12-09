@@ -3,6 +3,7 @@
 -- Buyers and Sellers; every call uses the page's range, character and filters.
 -- UI.BuildCounterparties(page, ctx, section, H) is called by StatsPage (H = its small helpers).
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local U = A.Util
@@ -29,19 +30,19 @@ function UI.BuildCounterparties(page, ctx, section, H)
 
   -- ## Durations
   local du = section("durations")
-  H.subheading(du, "Sell-through by posting duration", 0, 0)
+  H.subheading(du, L["Sell-through by posting duration"], 0, 0)
   local function rate(r)
     if not r.sellThrough then return S.Color("-", "dim") end
     return S.Color(pctText(r.sellThrough), r.sellThrough >= 0.5 and "green" or r.sellThrough >= 0.25 and "orange" or "red")
   end
   local dlist = UI.CreateList(du, {
-    { key = "label", title = "Duration", weight = 1, nosort = true, text = function(r) return r.label end },
-    { key = "sold", title = "Sold", width = 62, align = "RIGHT", nosort = true, text = function(r) return tostring(r.sold) end },
-    { key = "expired", title = "Expired", width = 62, align = "RIGHT", nosort = true, text = function(r) return tostring(r.expired) end },
-    { key = "cancelled", title = "Cancelled", width = 70, align = "RIGHT", nosort = true, text = function(r) return tostring(r.cancelled) end },
-    { key = "lost", title = "Lost", width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.lost) end },
-    { key = "st", title = "Sell-through", width = 90, align = "RIGHT", nosort = true, text = rate },
-  }, { id = "counterparties.deals", sortKey = "none", rowH = 24, emptyText = "No postings in this range" })
+    { key = "label", title = L["Duration"], weight = 1, nosort = true, text = function(r) return r.label end },
+    { key = "sold", title = L["Sold"], width = 62, align = "RIGHT", nosort = true, text = function(r) return tostring(r.sold) end },
+    { key = "expired", title = L["Expired"], width = 62, align = "RIGHT", nosort = true, text = function(r) return tostring(r.expired) end },
+    { key = "cancelled", title = L["Cancelled"], width = 70, align = "RIGHT", nosort = true, text = function(r) return tostring(r.cancelled) end },
+    { key = "lost", title = L["Lost"], width = 50, align = "RIGHT", nosort = true, text = function(r) return tostring(r.lost) end },
+    { key = "st", title = L["Sell-through"], width = 90, align = "RIGHT", nosort = true, text = rate },
+  }, { id = "counterparties.deals", sortKey = "none", rowH = 24, emptyText = L["No postings in this range"] })
   dlist.frame:SetPoint("TOPLEFT", du, "TOPLEFT", 0, -24)
   dlist.frame:SetPoint("TOPRIGHT", du, "TOPRIGHT", 0, -24)
   local function duPlace() dlist.frame:SetHeight(dlist.headerH + 4 * dlist.rowH + 6) end
@@ -51,7 +52,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
   local ibox = CreateFrame("Frame", nil, du)
   ibox:SetPoint("TOPLEFT", dlist.frame, "BOTTOMLEFT", 0, -14)
   ibox:SetPoint("BOTTOMRIGHT", duNote, "TOPRIGHT", 0, 4)
-  H.subheading(ibox, "Top items by units", 0, 0)
+  H.subheading(ibox, L["Top items by units"], 0, 0)
   local function itemCol(code, title)
     return { key = "d" .. code, title = title, width = 70, align = "RIGHT", nosort = true,
       text = function(r)
@@ -60,21 +61,21 @@ function UI.BuildCounterparties(page, ctx, section, H)
       end }
   end
   local ilist = UI.CreateList(ibox, {
-    { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
-    { key = "total", title = "Units", width = 52, align = "RIGHT", nosort = true, text = function(r) return tostring(r.total) end },
-    itemCol(1, "2 h"), itemCol(2, "8 h"), itemCol(3, "24 h"),
+    { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
+    { key = "total", title = L["Units"], width = 52, align = "RIGHT", nosort = true, text = function(r) return tostring(r.total) end },
+    itemCol(1, L["2 h"]), itemCol(2, L["8 h"]), itemCol(3, L["24 h"]),
   }, { id = "counterparties.items", sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = "No items in this range",
+    emptyText = L["No items in this range"],
     onTooltip = function(r, t)
       t:AddLine(" ")
       for i, d in ipairs(A.StatsMore.DURATIONS) do
         local x = r.byDuration[i]
-        t:AddLine(string.format("%s: %d sold, %d expired, %d cancelled, %d lost", d.label, x.sold, x.expired, x.cancelled, x.lost), 1, 1, 1)
+        t:AddLine(L["%s: %d sold, %d expired, %d cancelled, %d lost"]:format( d.label, x.sold, x.expired, x.cancelled, x.lost), 1, 1, 1)
       end
     end })
   ilist.frame:SetPoint("TOPLEFT", ibox, "TOPLEFT", 0, -24)
   ilist.frame:SetPoint("BOTTOMRIGHT", ibox, "BOTTOMRIGHT", 0, 0)
-  duNote:SetText("Units by the duration of the posting. Sell-through = sold / (sold + expired + lost); cancelled units are left out. Lost = never resolved. Item cells show the same rate. Sales without a matching posting are not counted per duration.")
+  duNote:SetText(L["Units by the duration of the posting. Sell-through = sold / (sold + expired + lost); cancelled units are left out. Lost = never resolved. Item cells show the same rate. Sales without a matching posting are not counted per duration."])
   function du.Refresh()
     cache = {}
     local d = data("ByDuration")
@@ -82,7 +83,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
     for i, r in ipairs(d.durations) do rows[i] = r end
     local u = d.unknown
     if u.sold + u.expired + u.cancelled + u.lost > 0 then
-      rows[#rows + 1] = { label = "Unknown", sold = u.sold, expired = u.expired, cancelled = u.cancelled, lost = u.lost,
+      rows[#rows + 1] = { label = L["Unknown"], sold = u.sold, expired = u.expired, cancelled = u.cancelled, lost = u.lost,
         sellThrough = u.sellThrough }
     end
     dlist:SetRows(rows)
@@ -107,18 +108,18 @@ function UI.BuildCounterparties(page, ctx, section, H)
     end
     H.subheading(box, titleText, 0, 0)
     local list = UI.CreateList(box, {
-      { key = "name", title = "Name", weight = 1, nosort = true, text = function(r) return r.name end },
-      { key = "count", title = "Count", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.count) end },
-      { key = "units", drop = 1, title = "Units", width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.units) end },
+      { key = "name", title = L["Name"], weight = 1, nosort = true, text = function(r) return r.name end },
+      { key = "count", title = L["Count"], width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.count) end },
+      { key = "units", drop = 1, title = L["Units"], width = 48, align = "RIGHT", nosort = true, text = function(r) return tostring(r.units) end },
       { key = "gold", title = goldTitle, width = 80, align = "RIGHT", nosort = true, text = function(r) return U.CoinsUnit(r.gold) end },
-      { key = "share", drop = 2, title = "Share", width = 46, align = "RIGHT", nosort = true, text = function(r) return pctText(r.share) end },
-    }, { id = "counterparties." .. idKey, sortKey = "none", rowH = 26, emptyText = "No named counterparties in this range" })
+      { key = "share", drop = 2, title = L["Share"], width = 46, align = "RIGHT", nosort = true, text = function(r) return pctText(r.share) end },
+    }, { id = "counterparties." .. idKey, sortKey = "none", rowH = 26, emptyText = L["No named counterparties in this range"] })
     list.frame:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -24)
     list.frame:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 0)
     return list
   end
-  local bl, sl = partyList("Top buyers", false, "Gross", "buyers"), partyList("Top sellers", true, "Spent", "sellers")
-  byNote:SetText("Buyers come from your sales, sellers from your purchases. Share is of the gross (buyers) or spend (sellers) from named players. Your own characters and blank names are left out.")
+  local bl, sl = partyList(L["Top buyers"], false, L["Gross"], "buyers"), partyList(L["Top sellers"], true, L["Spent"], "sellers")
+  byNote:SetText(L["Buyers come from your sales, sellers from your purchases. Share is of the gross (buyers) or spend (sellers) from named players. Your own characters and blank names are left out."])
   function by.Refresh()
     cache = {}
     bl:SetRows(data("Buyers").rows)
@@ -130,7 +131,7 @@ function UI.BuildCounterparties(page, ctx, section, H)
   function page:ExtraHead(key)
     if key == "durations" then
       local best = bestDuration()
-      return best and (best.hours .. " h") or "-", best and "text" or "dim"
+      return best and L["%s h"]:format(best.hours) or "-", best and "text" or "dim"
     elseif key == "buyers" then
       local r = data("Buyers")
       return tostring(r.distinct), r.distinct > 0 and "text" or "dim"
@@ -140,9 +141,9 @@ function UI.BuildCounterparties(page, ctx, section, H)
   function page:ExtraDetail(key, st)
     if key == "durations" then
       local best = bestDuration()
-      return best and ("best sell-through " .. pctText(best.sellThrough) .. " at " .. best.hours .. " h") or ""
+      return best and L["best sell-through %s at %s h"]:format(pctText(best.sellThrough), best.hours) or ""
     elseif key == "buyers" then
-      return H.plural(data("Buyers").distinct, "buyer", "buyers") .. ", " .. H.plural(data("Sellers").distinct, "seller", "sellers")
+      return H.plural(data("Buyers").distinct, L["buyer"], L["buyers"]) .. ", " .. H.plural(data("Sellers").distinct, L["seller"], L["sellers"])
     end
     return prevDetail and prevDetail(self, key, st)
   end

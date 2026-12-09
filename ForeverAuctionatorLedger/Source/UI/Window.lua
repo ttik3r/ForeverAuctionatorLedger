@@ -1,5 +1,6 @@
 -- Standalone movable, resizable window hosting the ledger view.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 
 local FRAME_NAME = "AHLedgerWindow"
@@ -123,7 +124,7 @@ local NAV_GAP = 2 -- between the flat corner medallion's right edge and the firs
 -- itself, /fal pro on, the Options check box or the AH panel switch set settings.goblinHintSeen). The strip stays in
 -- the title bar: in the flat bar, with the title moved right of it; else in the band above the nav tabs, its bottom
 -- on their top, and fitTitle keeps the plaque right of it. Runs from dock and on a text size change.
-local HINT_TEXT = "<--- click me for Goblinomics mode"
+local HINT_TEXT = L["<--- click me for Goblinomics mode"]
 local HINT_NUDGE, HINT_PERIOD = 4, 1.4 -- px toward the medallion, seconds per nudge
 local HINT_PAD = 10 -- the text's inset in the strip; the nudge moves the text, the strip holds still under the mouse
 

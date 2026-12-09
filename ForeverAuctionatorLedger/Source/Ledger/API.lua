@@ -53,7 +53,7 @@ function V1.GetItemStats(item, p)
       lastSoldT = S.lastSoldT, lastSoldUnit = S.lastSoldUnit, lastBoughtT = S.lastBoughtT,
       lastBoughtUnit = S.lastBoughtUnit, cost = S.cost, costSource = S.costSource,
       profitPerUnit = S.profitPerUnit, profitPct = S.profitPct, sellChance = S.sellChance,
-      confidence = S.confidence,
+      confidence = A.SellChance.BadgeCode(S.exposure.confidence, S.exposure.scanOnly),
       sellThrough = S.sellThrough, lostDepositRate = S.lostDepositRate, stopPosting = S.stop }
   end)
 end

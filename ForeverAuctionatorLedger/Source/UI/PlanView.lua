@@ -31,7 +31,6 @@ local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function fh(key) return math.ceil(select(2, S.Fonts[key]:GetFont()) or 12) end
 
 local function pct(v) return string.format("%d%%", math.floor((v or 0) * 100 + 0.5)) end
-local function plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
 -- parent: the Goldmaking page frame; the caller anchors view.frame. opts: { crafts() ->
 -- Crafting rows, buys(hours) -> Sniper buy list rows, de() -> Disenchant deal rows, vendor() -> Vendor deal rows,
@@ -43,17 +42,17 @@ function UI.CreatePlanView(parent, ctx, opts)
   f:Hide()
 
   -- ## Top row: Invest, Quick | Week, hint
-  local investLabel = S.Label(f, "Invest")
+  local investLabel = S.Label(f, A.L["Invest"])
   local box = S.SearchBox(f, "0g")
   box:SetWidth(110)
-  local quick = S.Button(f, "Quick (2 days)", 110, nil, function() view:SetHorizon("quick") end)
-  local week = S.Button(f, "Week (7 days)", 110, nil, function() view:SetHorizon("week") end)
+  local quick = S.Button(f, A.L["Quick (2 days)"], 110, nil, function() view:SetHorizon("quick") end)
+  local week = S.Button(f, A.L["Week (7 days)"], 110, nil, function() view:SetHorizon("week") end)
   S.FitWidth(quick, 110)
   S.FitWidth(week, 110)
   local hint = S.Text(f, S.FONT_SMALL, "RIGHT", C.muted)
   hint:SetWordWrap(false)
   view.box, view.quick, view.week, view.hint = box, quick, week, hint
-  local reserveLink = UI.SettingsLink(f, "Reserve", "goblinomics", "plan")
+  local reserveLink = UI.SettingsLink(f, A.L["Reserve"], "goblinomics", "plan")
   view.reserveLink = reserveLink
 
   -- ## Summary bar
@@ -63,7 +62,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   local sumNote = S.Text(bar, S.FONT_SMALL, "RIGHT", C.dim)
   sumNote:SetWordWrap(false)
   view.bar, view.summary, view.note = bar, sumText, sumNote
-  local modulesLink = UI.SettingsLink(bar, "Settings > Modules", "modules")
+  local modulesLink = UI.SettingsLink(bar, A.L["Settings > Modules"], "modules")
   modulesLink:SetPoint("RIGHT", bar, "RIGHT", -(PAD + 4), 0)
   modulesLink:Hide()
   view.modulesLink = modulesLink
@@ -71,8 +70,8 @@ function UI.CreatePlanView(parent, ctx, opts)
   -- ## Table
   local banner = S.Panel(f, { role = "side" })
   local bannerText = S.Text(banner, S.FONT, "LEFT", C.gold)
-  bannerText:SetText("Scan the AH in Sniper to find buys")
-  local bannerBtn = S.FitWidth(S.Button(banner, "Open Sniper", 96, nil, function() if opts.openSniper then opts.openSniper() end end), 96)
+  bannerText:SetText(A.L["Scan the AH in Sniper to find buys"])
+  local bannerBtn = S.FitWidth(S.Button(banner, A.L["Open Sniper"], 96, nil, function() if opts.openSniper then opts.openSniper() end end), 96)
   view.banner, view.bannerButton = banner, bannerBtn
   banner:Hide()
 
@@ -82,28 +81,28 @@ function UI.CreatePlanView(parent, ctx, opts)
   local cols = {
     { key = "step", title = "#", width = 30, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or a.step and tostring(a.step) or S.Color("-", "dim") end },
-    { key = "kind", title = "Action", width = 112, nosort = true,
+    { key = "kind", title = A.L["Action"], width = 112, nosort = true,
       text = function(a) return a.divider and "" or S.Color(KINDS[a.kind].label, a.blocked and "dim" or KINDS[a.kind].color) end },
-    { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true,
+    { key = "itemName", title = A.L["Item"], weight = 1, kind = "item", nosort = true,
       text = function(a)
         if a.divider then return S.Color(a.text, "muted") end
         return a.blocked and S.Color(a.itemName, "dim") or S.ItemName(a.itemName, a.itemID, a.link)
       end },
-    { key = "qty", title = "Qty", width = 44, align = "RIGHT", nosort = true,
-      text = function(a) return a.divider and "" or S.Color("x" .. a.qty, a.blocked and "dim" or "muted") end },
-    { key = "gold", title = "Cost", width = 84, align = "RIGHT", nosort = true,
+    { key = "qty", title = A.L["Qty"], width = 44, align = "RIGHT", nosort = true,
+      text = function(a) return a.divider and "" or S.Color(A.L["x%s"]:format(a.qty), a.blocked and "dim" or "muted") end },
+    { key = "gold", title = A.L["Cost"], width = 84, align = "RIGHT", nosort = true,
       text = function(a)
         if a.divider then return "" end
         return a.gold > 0 and dim(a, unit(a.gold), "text") or S.Color("on hand", a.blocked and "dim" or "muted")
       end },
-    { key = "profit", title = "Profit", width = 84, align = "RIGHT", nosort = true,
+    { key = "profit", title = A.L["Profit"], width = 84, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. unit(math.floor(a.profit + 0.5)), "dim") or S.Signed(math.floor(a.profit + 0.5), unit)) end },
-    { key = "ret", drop = 2, title = "Return", width = 56, align = "RIGHT", nosort = true,
+    { key = "ret", drop = 2, title = A.L["Return"], width = 56, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or dim(a, a.ret and pct(a.ret) or "-") end },
-    { key = "chance", drop = 3, title = "Sells", width = 50, align = "RIGHT", nosort = true, shown = function() return not view.guess end,
+    { key = "chance", drop = 3, title = A.L["Sells"], width = 50, align = "RIGHT", nosort = true, shown = function() return not view.guess end,
       text = function(a) return a.divider and "" or dim(a, pct(a.chance)) end },
-    { key = "confidence", drop = 1, title = "Confidence", width = 78, nosort = true, shown = function() return not view.guess end,
-      text = function(a) return a.divider and "" or S.Color(a.confidence, a.blocked and "dim" or CONF[a.confidence]) end },
+    { key = "confidence", drop = 1, title = A.L["Confidence"], width = 78, nosort = true, shown = function() return not view.guess end,
+      text = function(a) return a.divider and "" or S.Color(U.ConfText(a.confidence), a.blocked and "dim" or CONF[a.confidence]) end },
   }
   local list = UI.CreateList(f, cols, { id = "sniper.plan", rowH = S.Compact("rowH"), minFlex = 150,
     isSelected = function(a) return view.sel ~= nil and a.key == view.sel end,
@@ -118,7 +117,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       tip:AddLine(" ")
       tip:AddLine(a.why, 0.8, 0.8, 0.8, true)
       if a.slots ~= 0 then
-        tip:AddLine(string.format("Needs %d free bag %s.", a.slots, a.slots == 1 and "slot" or "slots"), 0.6, 0.6, 0.6, true)
+        tip:AddLine((a.slots == 1 and A.L["Needs %d free bag slot."] or A.L["Needs %d free bag slots."]):format(a.slots), 0.6, 0.6, 0.6, true)
       end
     end,
     emptyText = "" })
@@ -128,7 +127,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   local det = S.Panel(f, { role = "side" })
   local dEmpty = S.Text(det, S.FONT_SMALL, "CENTER", C.dim)
   dEmpty:SetWordWrap(true)
-  dEmpty:SetText("Select an action to see why it is here.")
+  dEmpty:SetText(A.L["Select an action to see why it is here."])
   local dTitle = S.Text(det, S.FONT_NORMAL, "LEFT", C.head)
   dTitle:SetWordWrap(true)
   local dSub = S.Text(det, S.FONT_SMALL, "LEFT", C.muted)
@@ -142,7 +141,7 @@ function UI.CreatePlanView(parent, ctx, opts)
   local dRight = S.Text(det, S.FONT_SMALL, "RIGHT", C.num)
   dRight:SetWordWrap(false)
   dRight:SetJustifyV("TOP")
-  local goBtn = S.Button(det, "Open tool", 96, nil, function() if view.action and opts.go then opts.go(view.action) end end)
+  local goBtn = S.Button(det, A.L["Open tool"], 96, nil, function() if view.action and opts.go then opts.go(view.action) end end)
   view.detail, view.title, view.why, view.go = det, dTitle, dWhy, goBtn
 
   function view:ShowDetail(a)
@@ -153,31 +152,31 @@ function UI.CreatePlanView(parent, ctx, opts)
     if not a then return end
     local k = KINDS[a.kind]
     dTitle:SetText(S.ItemName(a.itemName, a.itemID, a.link))
-    dSub:SetText(S.Color(k.label, k.color) .. S.Color(" · x" .. a.qty, "muted")
-      .. (a.blocked and S.Color(" · " .. P.BLOCKED[a.blocked] .. (a.blocked == "gold" and ", needs " .. money(a.gold) or ""), "orange") or ""))
+    dSub:SetText(S.Color(k.label, k.color) .. S.Color(" · " .. A.L["x%s"]:format(a.qty), "muted")
+      .. (a.blocked and S.Color(" · " .. P.BLOCKED[a.blocked] .. (a.blocked == "gold" and ", " .. A.L["needs %s"]:format(money(a.gold)) or ""), "orange") or ""))
     dWhy:SetText(a.why or "")
     local L, R = {}, {}
     local function add(l, r, header)
       L[#L + 1] = header and S.Color(l:upper(), "label") or l
       R[#R + 1] = r or ""
     end
-    add("Chance", nil, true)
-    add("Sells within " .. P.HORIZONS[view.horizon or "quick"].label, pct(a.chance))
-    add("Confidence", S.Color(a.confidence, CONF[a.confidence]))
-    add("Expected", S.Signed(math.floor(a.net + 0.5)) .. (a.ret and S.Color(" " .. pct(a.ret), "muted") or ""))
-    if a.deposit > 0 then add("Deposit if unsold", S.Color("-" .. money(a.deposit), "red")) end
+    add(A.L["Chance"], nil, true)
+    add(A.L["Sells within %s"]:format(P.HORIZONS[view.horizon or "quick"].label), pct(a.chance))
+    add(A.L["Confidence"], S.Color(U.ConfText(a.confidence), CONF[a.confidence]))
+    add(A.L["Expected"], S.Signed(math.floor(a.net + 0.5)) .. (a.ret and S.Color(" " .. pct(a.ret), "muted") or ""))
+    if a.deposit > 0 then add(A.L["Deposit if unsold"], S.Color("-" .. money(a.deposit), "red")) end
     add("", nil)
-    add("If it sells", nil, true)
+    add(A.L["If it sells"], nil, true)
     for _, p in ipairs(a.parts or {}) do add(p[1], money(p[2])) end
     if a.sale then
-      add("Price", money(a.sale))
-      add("AH cut", S.Color("-" .. money(a.cut), "red"))
-      add("Sells for", money(a.sale - a.cut))
+      add(A.L["Price"], money(a.sale))
+      add(A.L["AH cut"], S.Color("-" .. money(a.cut), "red"))
+      add(A.L["Sells for"], money(a.sale - a.cut))
     end
-    add("Profit", S.Signed(math.floor(a.profit + 0.5)) .. (a.cost > 0 and S.Color(" " .. pct(a.profit / a.cost), "muted") or ""))
+    add(A.L["Profit"], S.Signed(math.floor(a.profit + 0.5)) .. (a.cost > 0 and S.Color(" " .. pct(a.profit / a.cost), "muted") or ""))
     dLeft:SetText(table.concat(L, "\n"))
     dRight:SetText(table.concat(R, "\n"))
-    goBtn:SetLabel("Open in " .. k.tool)
+    goBtn:SetLabel(A.L["Open in %s"]:format(k.tool))
   end
 
   -- ## Layout (the detail panel takes 30% of the width, 200 to 270 px)
@@ -261,7 +260,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local text = trim(box:GetText())
     if text == box.shown then return end
     local v = A.Cost.ParseMoney(text)
-    if text ~= "" and not v then A.Print("not an amount: " .. text) end
+    if text ~= "" and not v then A.Print(A.L["not an amount: %s"]:format(text)) end
     UI.Settings().planInvest = v and v > 0 and v or nil
     view:Refresh()
   end
@@ -277,12 +276,12 @@ function UI.CreatePlanView(parent, ctx, opts)
       local gold = false
       for _, a in ipairs(res.rest) do if a.blocked == "gold" then gold = true end end
       rows[#rows + 1] = { divider = true, noIcon = true, text = gold
-        and string.format("Over budget · %d more, needs %s or more", #res.rest, money(res.cheapest or 0))
-        or string.format("No bag space · %d more", #res.rest) }
+        and A.L["Over budget · %d more, needs %s or more"]:format(#res.rest, money(res.cheapest or 0))
+        or A.L["No bag space · %d more"]:format(#res.rest) }
       for _, a in ipairs(res.rest) do rows[#rows + 1] = a end
     end
     for _, a in ipairs(res.actions) do
-      a.itemName = a.itemName or (a.itemID and (A.Market.NameOf(a.itemID) or ("Item " .. a.itemID))) or "Item"
+      a.itemName = a.itemName or (a.itemID and (A.Market.NameOf(a.itemID) or A.L["Item %s"]:format(a.itemID))) or A.L["Item"]
       local t = a.target or {}
       a.key = table.concat({ a.kind, t.kind or "", tostring(t.itemID or a.itemID or a.itemName), tostring(t.auctionID or t.recipeID or t.key or "") }, "|")
     end
@@ -307,7 +306,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local any = M.On("sniper") or M.On("crafts") or M.On("disenchant") or M.On("vendor")
     local noScan = M.On("sniper") and opts.scanned and not opts.scanned()
     local idle = res.amount and res.left.gold and res.left.gold > 0 and res.left.gold or nil
-    bannerText:SetText(idle and (money(idle) .. " unused. Scan the AH in Sniper to find buys") or "Scan the AH in Sniper to find buys")
+    bannerText:SetText(idle and A.L["%s unused. Scan the AH in Sniper to find buys"]:format(money(idle)) or A.L["Scan the AH in Sniper to find buys"])
     banner:SetShown(any and noScan or false)
     layout()
     -- top row
@@ -318,23 +317,23 @@ function UI.CreatePlanView(parent, ctx, opts)
     if not box.edit:HasFocus() then box:SetText(box.shown) end
     local default = P.Budget(gold, P.Reserve(s))
     box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
-    hint:SetText(gold and ("Starts at your gold minus your reserve (" .. money(gold) .. " on hand)")
-      or "Gold on hand unknown")
-    if gold and hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText(money(gold) .. " on hand") end
+    hint:SetText(gold and A.L["Starts at your gold minus your reserve (%s on hand)"]:format(money(gold))
+      or A.L["Gold on hand unknown"])
+    if gold and hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText(A.L["%s on hand"]:format(money(gold))) end
     -- summary and table
     local amount, T = res.amount, res.totals
     local msg, listMsg
     if not any then
-      msg = "Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start."
+      msg = A.L["Plan uses Sniper, Crafts, Disenchant and Vendor. Turn one on to start."]
       listMsg = msg
     elseif amount and amount <= 0 then
-      msg, listMsg = "Type how much gold to invest.", "Type how much gold to invest."
+      msg, listMsg = A.L["Type how much gold to invest."], A.L["Type how much gold to invest."]
     elseif #res.steps == 0 and #res.rest > 0 then
-      msg = string.format("Nothing fits %s. The cheapest action costs %s.", money(amount or 0), money(res.cheapest or 0))
+      msg = A.L["Nothing fits %s. The cheapest action costs %s."]:format(money(amount or 0), money(res.cheapest or 0))
     elseif #res.steps == 0 then
-      msg = A.DEDeals.Pending() and "Looking through Auctionator's prices for deals..."
-        or res.dropped > 0 and string.format("Nothing returns %s or more right now. Scan in Sniper, or check Crafts.", pct(P.MIN_RETURN))
-        or "Nothing to invest in right now. Scan in Sniper, or check Crafts."
+      msg = A.DEDeals.Pending() and A.L["Looking through Auctionator's prices for deals..."]
+        or res.dropped > 0 and A.L["Nothing returns %s or more right now. Scan in Sniper, or check Crafts."]:format(pct(P.MIN_RETURN))
+        or A.L["Nothing to invest in right now. Scan in Sniper, or check Crafts."]
       listMsg = msg
     end
     modulesLink:SetShown(not any)
@@ -345,12 +344,12 @@ function UI.CreatePlanView(parent, ctx, opts)
     else
       local back = T.gold + T.net
       local label = P.HORIZONS[horizon].label
-      sumText:SetText(string.format("%s%s in, %s back within %s · %s%s · %s", money(T.gold), idle and (" of " .. money(amount)) or "",
+      sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
-        plural(#res.steps, "action", "actions")))
-      sumNote:SetText(guess and "Sell chances are guesses: no sales of yours yet"
-        or res.dropped > 0 and string.format("%d under %s left out · Expected: profit x chance to sell", res.dropped, pct(P.MIN_RETURN))
-        or "Expected: each profit weighted by its chance to sell")
+        (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
+      sumNote:SetText(guess and A.L["Sell chances are guesses: no sales of yours yet"]
+        or res.dropped > 0 and A.L["%d under %s left out · Expected: profit x chance to sell"]:format(res.dropped, pct(P.MIN_RETURN))
+        or A.L["Expected: each profit weighted by its chance to sell"])
     end
     list:SetEmptyText(listMsg or "")
     list:SetRows(rows)

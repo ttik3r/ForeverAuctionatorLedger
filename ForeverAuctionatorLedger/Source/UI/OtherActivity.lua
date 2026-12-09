@@ -3,6 +3,7 @@
 -- A table (time, character, type, source, amount) with type chips and a totals line; the page range and the
 -- character filter apply. Built by ActivityPage into its toolbar (`bar`), body (`f`) and footer line.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local U, O = A.Util, A.Other
@@ -38,7 +39,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
       S.ChipClick(keys, ov.kinds, ov.chips, k.key)
       page:Refresh()
     end), 62)
-    S.ChipTip(b, under[k.key] and ("With " .. table.concat(under[k.key], ", ")) or nil)
+    S.ChipTip(b, under[k.key] and L["With %s"]:format(table.concat(under[k.key], ", ")) or nil)
     b:SetAccent(k.color)
     b:SetSelected(true)
     ov.chips[k.key] = b
@@ -51,10 +52,10 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   end end
   ov.flow:Set(items)
   ov.sessionsOn = false
-  ov.toggle = S.FitWidth(S.Button(ov.bar, "Sessions", 72, 22, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end), 72)
+  ov.toggle = S.FitWidth(S.Button(ov.bar, L["Sessions"], 72, 22, function() ov:SetSessions(not ov.sessionsOn); page:Refresh() end), 72)
   local hint = S.Text(ov.bar, S.FONT_SMALL, "RIGHT", S.C.dim)
   hint:SetPoint("RIGHT", ov.toggle, "LEFT", -8, 0)
-  hint:SetText("Not part of AH profit.")
+  hint:SetText(L["Not part of AH profit."])
 
   -- Returns the toolbar's height.
   function ov:Fit(width, x, rightW)
@@ -80,27 +81,27 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   local function rowTip(d, tip)
     tip:AddLine(O.KIND_LABEL[d.kind] or d.kind, 1, 1, 1)
     if d.t then tip:AddLine(date("%Y-%m-%d %H:%M:%S", d.t), 0.8, 0.8, 0.8) end
-    if d.n and d.first then tip:AddLine(d.n .. " repairs from " .. date("%H:%M:%S", d.first), 0.8, 0.8, 0.8) end
-    if d.source and d.source ~= "" then tip:AddLine(d.source, 0.8, 0.8, 0.8) end
-    tip:AddLine((d.amount >= 0 and "Received " or "Paid ") .. U.Coins(math.abs(d.amount), true), 0.8, 0.8, 0.8)
-    if d.itemCount and d.itemCount > 0 then tip:AddLine(d.itemCount .. (d.itemCount == 1 and " item" or " items") .. " with it", 0.8, 0.8, 0.8) end
-    if d.char and d.char ~= "" then tip:AddLine("Character: " .. d.char, 0.8, 0.8, 0.8) end
-    if d.manual then tip:AddLine("Manual entry (right-click to edit or delete)", 1, 0.82, 0.3) end
+    if d.n and d.first then tip:AddLine(L["%s repairs from %s"]:format(d.n, date("%H:%M:%S", d.first)), 0.8, 0.8, 0.8) end
+    if d.source and d.source ~= "" then tip:AddLine(O.SourceText(d.source, d.kind), 0.8, 0.8, 0.8) end
+    tip:AddLine((d.amount >= 0 and L["Received %s"] or L["Paid %s"]):format(U.Coins(math.abs(d.amount), true)), 0.8, 0.8, 0.8)
+    if d.itemCount and d.itemCount > 0 then tip:AddLine((d.itemCount == 1 and L["%s item with it"] or L["%s items with it"]):format(d.itemCount), 0.8, 0.8, 0.8) end
+    if d.char and d.char ~= "" then tip:AddLine(L["Character: %s"]:format(d.char), 0.8, 0.8, 0.8) end
+    if d.manual then tip:AddLine(L["Manual entry (right-click to edit or delete)"], 1, 0.82, 0.3) end
     if d.edited then
-      tip:AddLine("Edited by hand", 1, 0.82, 0.3)
+      tip:AddLine(L["Edited by hand"], 1, 0.82, 0.3)
       for _, line in ipairs(A.Manual.OrigLines(d.orig)) do tip:AddLine(line, 0.8, 0.8, 0.8) end
     end
   end
 
   local cols = {
-    { key = "t", title = "When", width = 76, text = function(r) return S.Color(U.Ago(time() - (r.t or 0)), "muted") end },
-    { key = "char", title = "Character", weight = 22, firstAsc = true, text = function(r) return S.Color(r.char or "", "muted") end },
-    { key = "kind", title = "Type", width = 92, firstAsc = true, kind = "badge", badge = function(r) return r.kind end },
-    { key = "source", title = "Source", weight = 40, firstAsc = true, text = function(r) return r.source .. S.Color(A.Manual.Mark(r), "muted") end },
-    { key = "amount", title = "Amount", width = 124, text = function(r) return S.Signed(r.amount) end },
+    { key = "t", title = L["When"], width = 76, text = function(r) return S.Color(U.Ago(time() - (r.t or 0)), "muted") end },
+    { key = "char", title = L["Character"], weight = 22, firstAsc = true, text = function(r) return S.Color(r.char or "", "muted") end },
+    { key = "kind", title = L["Type"], width = 92, firstAsc = true, kind = "badge", badge = function(r) return r.kind end },
+    { key = "source", title = L["Source"], weight = 40, firstAsc = true, text = function(r) return O.SourceText(r.source, r.kind) .. S.Color(A.Manual.Mark(r), "muted") end },
+    { key = "amount", title = L["Amount"], width = 124, text = function(r) return S.Signed(r.amount) end },
   }
   ov.list = UI.CreateList(f, cols, { sortKey = "t", sortAsc = false, id = "activity.other", onSort = function() page:Refresh() end,
-    onTooltip = rowTip, emptyText = "No other activity for this filter",
+    onTooltip = rowTip, emptyText = L["No other activity for this filter"],
     onClick = function(d, button, row)
       if button == "RightButton" and row and not d.n then page.RowMenu(row, d) end
     end,
@@ -115,23 +116,23 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
   -- Sessions: the last 10 play sessions with what they earned (Sessions.Rows, pure).
   local function hours(h)
     local m = math.floor(h * 60 + 0.5)
-    return m >= 60 and string.format("%dh %02dm", math.floor(m / 60), m % 60) or (m .. "m")
+    return m >= 60 and L["%dh %02dm"]:format(math.floor(m / 60), m % 60) or L["%sm"]:format(m)
   end
   local scols = {
-    { key = "start", title = "Started", width = 76, nosort = true, text = function(r) return S.Color(U.Ago(time() - (r.start or 0)), "muted") end },
-    { key = "zones", title = "Zones", weight = 40, nosort = true, text = function(r) return r.zones ~= "" and r.zones or "-" end },
-    { key = "hours", title = "Time", width = 70, nosort = true, text = function(r) return hours(r.hours) .. (r.open and "*" or "") end },
-    { key = "gold", title = "Gold", width = 84, nosort = true, text = function(r) return U.CoinsShort(r.gold) end },
-    { key = "itemValue", title = "Items", width = 84, nosort = true, text = function(r) return U.CoinsShort(r.itemValue) end },
-    { key = "repairs", title = "Repairs", width = 84, nosort = true, text = function(r) return r.repairs > 0 and S.Color(U.CoinsShort(r.repairs), "red") or "-" end },
-    { key = "gph", title = "g/h", width = 90, nosort = true, text = function(r) return r.gph and S.Signed(math.floor(r.gph)) or "-" end },
+    { key = "start", title = L["Started"], width = 76, nosort = true, text = function(r) return S.Color(U.Ago(time() - (r.start or 0)), "muted") end },
+    { key = "zones", title = L["Zones"], weight = 40, nosort = true, text = function(r) return r.zones ~= "" and r.zones or "-" end },
+    { key = "hours", title = L["Time"], width = 70, nosort = true, text = function(r) return hours(r.hours) .. (r.open and "*" or "") end },
+    { key = "gold", title = L["Gold"], width = 84, nosort = true, text = function(r) return U.CoinsShort(r.gold) end },
+    { key = "itemValue", title = L["Items"], width = 84, nosort = true, text = function(r) return U.CoinsShort(r.itemValue) end },
+    { key = "repairs", title = L["Repairs"], width = 84, nosort = true, text = function(r) return r.repairs > 0 and S.Color(U.CoinsShort(r.repairs), "red") or "-" end },
+    { key = "gph", title = L["g/h"], width = 90, nosort = true, text = function(r) return r.gph and S.Signed(math.floor(r.gph)) or "-" end },
   }
   ov.sessions = UI.CreateList(f, scols, { sortKey = "none", rowH = 26, id = "activity.sessions",
     onTooltip = function(r, tip)
       tip:AddLine((r.char or "") .. "  " .. date("%Y-%m-%d %H:%M", r.start or 0), 1, 1, 1)
-      tip:AddLine(r.items .. " items looted, net " .. U.Coins(math.floor(r.net), true), 0.8, 0.8, 0.8)
-      if r.played then tip:AddLine("Played " .. hours(r.played / 3600) .. " on this character", 0.8, 0.8, 0.8) end
-    end, emptyText = "No sessions recorded yet" })
+      tip:AddLine(L["%s items looted, net %s"]:format(r.items, U.Coins(math.floor(r.net), true)), 0.8, 0.8, 0.8)
+      if r.played then tip:AddLine(L["Played %s on this character"]:format(hours(r.played / 3600)), 0.8, 0.8, 0.8) end
+    end, emptyText = L["No sessions recorded yet"] })
   ov.sessions.frame:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
   ov.sessions.frame:SetPoint("BOTTOMRIGHT", footer, "TOPRIGHT", 2, 4)
   ov.sessions.frame:Hide()
@@ -171,14 +172,14 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
       self.sessions:SetRows(rows)
       local net, hrs = 0, 0
       for _, r in ipairs(rows) do net, hrs = net + r.net, hrs + r.hours end
-      footer:SetText(string.format("%d sessions    Net %s    %s    Gold per hour = looted gold + item value at market - repairs",
+      footer:SetText(L["%d sessions    Net %s    %s    Gold per hour = looted gold + item value at market - repairs"]:format(
         #rows, S.Signed(math.floor(net)), hours(hrs)))
       return
     end
     local rows = self:Rows()
     if page.group == "none" then self.list:SetRows(rows) else page.groups:SetRows(self:GroupRows(rows)) end
     local t = O.Totals(rows)
-    page:SetFooter(rows, string.format("%d events    In %s    Out %s    Net %s", t.count,
+    page:SetFooter(rows, L["%d events    In %s    Out %s    Net %s"]:format(t.count,
       S.Color(U.CoinsShort(t.inn), "green"), S.Color(U.CoinsShort(t.out), "red"), S.Signed(t.net)))
   end
 

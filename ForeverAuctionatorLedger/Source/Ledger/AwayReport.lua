@@ -7,6 +7,7 @@
 --     Without a mail it never says sold. Both give one line.
 -- The logout time is db.away[char]. The Away report module (A.Modules, "awayreport") gates all of it. Read only.
 local A = AHLedger
+local L = A.L
 local AR = {}
 A.AwayReport = AR
 
@@ -59,14 +60,13 @@ function AR.Line(db, char, now)
   local ended = AR.Ended(db, char, now, db.away and tonumber(db.away[char]) or nil)
   local parts = {}
   if sales > 0 then
-    local s = sales .. (sales == 1 and " sale" or " sales") .. " waiting in your mailbox"
+    local s = (sales == 1 and L["%s sale waiting in your mailbox"] or L["%s sales waiting in your mailbox"]):format(sales)
     if money > 0 then s = s .. ": " .. U.Coins(money) end
     parts[#parts + 1] = s .. "."
   end
   if ended > 0 then
-    parts[#parts + 1] = ended .. (ended == 1 and " auction" or " auctions")
-      .. " ended while you were away (sold or expired)."
-      .. (sales > 0 and " That may include those sales." or " Open your mailbox to see.")
+    parts[#parts + 1] = (ended == 1 and L["%s auction ended while you were away (sold or expired)."] or L["%s auctions ended while you were away (sold or expired)."]):format(ended)
+      .. (sales > 0 and L[" That may include those sales."] or L[" Open your mailbox to see."])
   end
   if #parts == 0 then return nil end
   return table.concat(parts, " ")

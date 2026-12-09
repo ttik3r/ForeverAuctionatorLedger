@@ -137,7 +137,8 @@ AHLedger/
   Source/UI/CounterpartiesPanel.lua   Stats > Durations and Stats > Buyers
   Source/Integration/     AuctionatorHistory.lua (only place that touches Auctionator), Mastercraft.lua
   Source/UI/              Tab, standalone window, minimap button, lists
-  Locales/                enUS first; mail subjects via Blizzard globals
+  Source/Core/Locale.lua  A.L: English key -> client-locale text, English fallback (FAL-223); mail subjects via Blizzard globals
+  Source/Locales/         esES (+esMX), ruRU, zhCN, zhTW; checked by tests/locales.lua
 ```
 
 Public API and the month archive: see `api.md`.

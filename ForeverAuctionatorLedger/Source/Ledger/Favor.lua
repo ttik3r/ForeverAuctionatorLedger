@@ -10,6 +10,7 @@
 --     price chain), per unit. Reputation per writ is WRIT_REP by the writ's band (from guides, estimated).
 -- Prices come only from Auctionator (History.HomePrice); nothing here scans or buys.
 local A = AHLedger
+local L = A.L
 local F = {}
 A.Favor = F
 
@@ -374,16 +375,16 @@ function F.TooltipText(db, itemID, now, ctx)
   local coins = A.Util.CoinsShort
   if crate then
     local r = F.Crate(db, itemID, ctx)
-    if not r.best then return "Crate: no Auctionator price for any bundle yet" end
+    if not r.best then return L["Crate: no Auctionator price for any bundle yet"] end
     local name = (r.best.itemID and A.Market.NameOf(r.best.itemID)) or r.best.name
-    local fill = string.format("Fill: %d %s, %s", r.best.qty, name, coins(r.fill))
-    if not r.favor then return fill .. ", Favor ?" end
-    return string.format("%s, %s per Favor%s", fill, F.PerText(r.perFavor), r.favorSource == "estimate" and " (est.)" or "")
+    local fill = L["Fill: %d %s, %s"]:format(r.best.qty, name, coins(r.fill))
+    if not r.favor then return fill .. L[", Favor ?"] end
+    return L["%s, %s per Favor%s"]:format(fill, F.PerText(r.perFavor), r.favorSource == "estimate" and L[" (est.)"] or "")
   end
   if writs()[itemID] then
     local r = F.Writ(db, itemID, ctx)
-    local what = string.format("Writ: %d %s", r.qty, r.name)
-    if not r.cost then return what .. ", no price yet" end
-    return string.format("%s, %s (%s), %s per rep (est.)", what, coins(r.cost), r.how, F.PerText(r.perRep))
+    local what = L["Writ: %d %s"]:format(r.qty, r.name)
+    if not r.cost then return what .. L[", no price yet"] end
+    return L["%s, %s (%s), %s per rep (est.)"]:format(what, coins(r.cost), r.how == "buy" and L["buy"] or L["craft"], F.PerText(r.perRep))
   end
 end

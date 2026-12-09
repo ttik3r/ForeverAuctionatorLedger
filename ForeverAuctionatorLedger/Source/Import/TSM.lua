@@ -18,6 +18,7 @@
 -- What TSM's sale price contains (before or after the AH cut) is unknown: gross = price x quantity
 -- and cut = 0. The records carry src = "tsm".
 local A = AHLedger
+local L = A.L
 local J = A.JImport
 local T = {}
 A.TSMImport = T
@@ -133,7 +134,7 @@ end
 -- Returns plan { sales, purchases, failures, postings = {}, stats = { sales, purchases, failures,
 -- dup, native, invalid, skipped } } or nil, reason. Does not touch the database.
 function T.Map(text, kindHint)
-  if type(text) ~= "string" or not text:find("%S") then return nil, "Paste the CSV text first." end
+  if type(text) ~= "string" or not text:find("%S") then return nil, L["Paste the CSV text first."] end
   local lines = {}
   for line in text:gmatch("[^\r\n]+") do
     if line:find("%S") then lines[#lines + 1] = line end
@@ -158,9 +159,9 @@ function T.Map(text, kindHint)
       end
     end
     hasHeader = false
-    if #first < 4 then return nil, "The CSV needs item and price columns." end
+    if #first < 4 then return nil, L["The CSV needs item and price columns."] end
   end
-  if not (col.item and col.price) then return nil, "The CSV needs item and price columns." end
+  if not (col.item and col.price) then return nil, L["The CSV needs item and price columns."] end
 
   local db = A.DB.Get()
   local known = db.importedKeys or {}
@@ -226,17 +227,17 @@ function T.Map(text, kindHint)
 end
 
 function T.Summary(st)
-  return string.format("%d sales, %d purchases, %d failures. Skipped %d already imported, %d already recorded, %d unusable, %d not auction house.",
+  return L["%d sales, %d purchases, %d failures. Skipped %d already imported, %d already recorded, %d unusable, %d not auction house."]:format(
     st.sales, st.purchases, st.failures, st.dup, st.native, st.invalid, st.skipped)
 end
 
 -- Import the text; done(stats) when written. Returns nil, reason when nothing can be read.
 function T.Run(text, kindHint, done)
-  if not A.DB.ready then return nil, "Forever Auctionator Ledger is not ready yet." end
+  if not A.DB.ready then return nil, L["Forever Auctionator Ledger is not ready yet."] end
   local plan, why = T.Map(text, kindHint)
   if not plan then return nil, why end
   J.Apply(plan, function(ok)
-    A.Print("TSM import done: " .. T.Summary(plan.stats))
+    A.Print(L["TSM import done: %s"]:format(T.Summary(plan.stats)))
     if done then done(ok ~= false and plan.stats or nil) end
   end, "tsm")
   return plan.stats

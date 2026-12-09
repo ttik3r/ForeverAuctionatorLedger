@@ -5,6 +5,7 @@
 -- Repeated strings (field names, item names, characters) go into a dictionary once. Parsing is hand written:
 -- a pasted string is never run as code.
 local A = AHLedger
+local L = A.L
 local X = {}
 A.Export = X
 
@@ -208,21 +209,21 @@ end
 
 -- Check an export string. Returns { t, counts, data } or nil, reason.
 function X.Parse(str)
-  if type(str) ~= "string" then return nil, "nothing to import" end
+  if type(str) ~= "string" then return nil, L["nothing to import"] end
   str = str:gsub("%s", "")
   local ver, sum, len, body = str:match("^" .. X.PREFIX .. "(%d+):(%x+):(%d+):(.*)$")
-  if not ver then return nil, "this is not a Forever Auctionator Ledger export string" end
+  if not ver then return nil, L["this is not a Forever Auctionator Ledger export string"] end
   ver = tonumber(ver)
   if ver ~= X.VERSION then
-    return nil, string.format("export version %d is not supported (this addon reads version %d)", ver, X.VERSION)
+    return nil, L["export version %d is not supported (this addon reads version %d)"]:format(ver, X.VERSION)
   end
   local payload, why = X.Base64Decode(body)
-  if not payload then return nil, "the string is damaged (" .. why .. ")" end
+  if not payload then return nil, L["the string is damaged (%s)"]:format(why) end
   if #payload ~= tonumber(len) or string.format("%08x", X.Adler32(payload)) ~= sum:lower() then
-    return nil, "the checksum does not match: the string is cut off or changed"
+    return nil, L["the checksum does not match: the string is cut off or changed"]
   end
   local v, err = X.Deserialize(payload)
-  if type(v) ~= "table" or type(v.data) ~= "table" then return nil, "the string is damaged (" .. tostring(err or "no data") .. ")" end
+  if type(v) ~= "table" or type(v.data) ~= "table" then return nil, L["the string is damaged (%s)"]:format(tostring(err or "no data")) end
   return v
 end
 
@@ -501,12 +502,14 @@ function X.Import(str, mode)
 end
 
 function X.Describe(res)
-  if res.replaced then return string.format("replaced the ledger: %d records now", res.counts.total) end
+  if res.replaced then return L["replaced the ledger: %d records now"]:format(res.counts.total) end
   local parts = {}
+  local NAMES = { postings = L["%s postings"], sales = L["%s sales"], purchases = L["%s purchases"], failures = L["%s failures"],
+    other = L["%s other"], loot = L["%s loot"], sessions = L["%s sessions"], crafts = L["%s crafts"] }
   for _, name in ipairs({ "postings", "sales", "purchases", "failures", "other", "loot", "sessions", "crafts" }) do
-    if res.added[name] then parts[#parts + 1] = res.added[name] .. " " .. name end
+    if res.added[name] then parts[#parts + 1] = NAMES[name]:format(res.added[name]) end
   end
-  return string.format("added %s; %d already present", #parts > 0 and table.concat(parts, ", ") or "nothing", res.skipped)
+  return L["added %s; %d already present"]:format(#parts > 0 and table.concat(parts, ", ") or L["nothing"], res.skipped)
 end
 
 -- ## Size estimate ----------------------------------------------------------------
@@ -569,13 +572,13 @@ end
 -- Lines for the Settings readout and /fal size.
 function X.SizeLines(s)
   return {
-    "Records: ~" .. X.Bytes(s.records),
-    "Price candles: ~" .. X.Bytes(s.candles),
-    "Blackwater candles: ~" .. X.Bytes(s.candlesBW),
-    "Sell speed scans: ~" .. X.Bytes(s.scans),
-    "Archive: ~" .. X.Bytes(s.archive),
-    "Backups: ~" .. X.Bytes(s.backups),
-    "Other (settings, inventory, gold, recipes): ~" .. X.Bytes(s.rest),
-    "Total: ~" .. X.Bytes(s.total),
+    L["Records: ~%s"]:format(X.Bytes(s.records)),
+    L["Price candles: ~%s"]:format(X.Bytes(s.candles)),
+    L["Blackwater candles: ~%s"]:format(X.Bytes(s.candlesBW)),
+    L["Sell speed scans: ~%s"]:format(X.Bytes(s.scans)),
+    L["Archive: ~%s"]:format(X.Bytes(s.archive)),
+    L["Backups: ~%s"]:format(X.Bytes(s.backups)),
+    L["Other (settings, inventory, gold, recipes): ~%s"]:format(X.Bytes(s.rest)),
+    L["Total: ~%s"]:format(X.Bytes(s.total)),
   }
 end

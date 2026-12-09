@@ -23,6 +23,7 @@
 --                 scaled to 7), or the market
 --                 value (else cost) of an item's aging stock.
 local A = AHLedger
+local L = A.L
 local U, Q = A.Util, A.Query
 local RS = {}
 A.Results = RS
@@ -32,16 +33,16 @@ RS.SELLS = 0.5          -- sell-through at or above this "sells"
 RS.MIN_UNITS = 3        -- resolved units each side of a duration or price split needs
 RS.STOP_RANGE = "30d"   -- the stop-posting flag's window (Results and the item tooltip)
 RS.AGE_DAYS = 14        -- held stock older than this is aging
-RS.AGE_BUCKETS = { { days = 14, label = "14-30 days" }, { days = 30, label = "30-60 days" }, { days = 60, label = "60+ days" } }
+RS.AGE_BUCKETS = { { days = 14, label = L["14-30 days"] }, { days = 30, label = L["30-60 days"] }, { days = 60, label = L["60+ days"] } }
 RS.TOP_EARNERS = 8
 RS.TOP_CHANGES = 3
 RS.LONG_DURATION = 3    -- 24 h; codes 1 and 2 (2 h, 8 h) are short
 RS.ACTIONS = {
-  vendor = { label = "Vendor it", color = "orange" },
-  longer = { label = "Post longer", color = "gold" },
-  lower = { label = "Price lower", color = "gold" },
-  stop = { label = "Stop posting", color = "red" },
-  aged = { label = "Sell aged stock", color = "orange" },
+  vendor = { label = L["Vendor it"], color = "orange" },
+  longer = { label = L["Post longer"], color = "gold" },
+  lower = { label = L["Price lower"], color = "gold" },
+  stop = { label = L["Stop posting"], color = "red" },
+  aged = { label = L["Sell aged stock"], color = "orange" },
 }
 
 local DAY = 86400
@@ -169,19 +170,19 @@ function RS.Action(inp)
     deposit = e.depQty > 0 and e.depSum / e.depQty or nil, chance = it.sellChance,
     confidence = it.exposure.confidence, hours = it.exposure.horizon, cut = U.Cut(it.ah) })
   if V and V.best == "vendor" and V.options.ah then
-    return "vendor", string.format("Vendor %s beats %s expected on the AH after the cut and %s deposit risk",
+    return "vendor", L["Vendor %s beats %s expected on the AH after the cut and %s deposit risk"]:format(
       U.CoinsShort(V.net), U.CoinsShort(V.options.ah.net), pct(1 - V.chance)), V
   end
   if tips(e.long, e.short) then
-    return "longer", string.format("24 h postings sold %s, 2 h and 8 h ones %s", pct(e.long.sellThrough),
+    return "longer", L["24 h postings sold %s, 2 h and 8 h ones %s"]:format( pct(e.long.sellThrough),
       pct(e.short.sellThrough)), V
   end
   if tips(e.under, e.above) then
-    return "lower", string.format("Sold %s when posted at or under market, %s above it", pct(e.under.sellThrough),
+    return "lower", L["Sold %s when posted at or under market, %s above it"]:format( pct(e.under.sellThrough),
       pct(e.above.sellThrough)), V
   end
   local why = RS.StopReason(it)
-  return "stop", (why:gsub("^%l", string.upper)) .. "; no duration or price level sold it better", V
+  return "stop", (why:gsub("^%l", string.upper)) .. L["; no duration or price level sold it better"], V
 end
 
 -- ## AH time ------------------------------------------------------------------------------------------------
@@ -353,7 +354,9 @@ function RS.Aging(db, char, now, extra, opts)
     r.priced = nil
     R.qty, R.cost, R.value = R.qty + r.qty, R.cost + r.cost, R.value + (r.value or 0)
     local s = {}
-    for _, k in ipairs({ "bought", "crafted", "looted" }) do if r.sources[k] then s[#s + 1] = k end end
+    for _, k in ipairs({ { "bought", L["bought"] }, { "crafted", L["crafted"] }, { "looted", L["looted"] } }) do
+      if r.sources[k[1]] then s[#s + 1] = k[2] end
+    end
     r.sources = table.concat(s, ", ")
   end
   table.sort(R.rows, function(a, b)
@@ -376,7 +379,7 @@ end
 
 -- Why a Query.Items row is on Stop posting: its stop-posting flag, else its lost-deposit rate.
 function RS.StopReason(it)
-  return it.stop or (it.lostDepositRate and (pct(it.lostDepositRate) .. " of deposits lost")) or "losing deposits"
+  return it.stop or (it.lostDepositRate and L["%s of deposits lost"]:format(pct(it.lostDepositRate))) or L["losing deposits"]
 end
 
 -- The stop-posting list over RS.STOP_RANGE, every character not ignored: { byID = { [itemID] = reason },
@@ -506,7 +509,7 @@ function RS.Compute(db, range, char, now, extra, opts)
   local vendorOf = opts.vendorOf or defaultVendor
   local SM = A.StatsMore
   local classOf = opts.classOf or (SM and SM.ClassOf) or function() return nil end
-  local className = opts.className or (SM and SM.ClassName) or function() return "Unknown" end
+  local className = opts.className or (SM and SM.ClassName) or function() return L["Unknown"] end
 
   local start = Q.StartOf(range, now)
   local stopT = type(range) == "table" and range.stop or now
@@ -571,7 +574,7 @@ function RS.Compute(db, range, char, now, extra, opts)
       local k = cid or "?"
       local c = classes[k]
       if not c then
-        c = { classID = cid, name = cid and className(cid) or "Unknown", net = 0, soldQty = 0, items = 0 }
+        c = { classID = cid, name = cid and className(cid) or L["Unknown"], net = 0, soldQty = 0, items = 0 }
         classes[k] = c; E.classes[#E.classes + 1] = c
       end
       c.net, c.soldQty, c.items = c.net + net, c.soldQty + (it.soldQty or 0), c.items + 1
@@ -622,8 +625,8 @@ function RS.Compute(db, range, char, now, extra, opts)
     local v = r.value or r.cost
     if v > 0 then
       cand[#cand + 1] = { kind = "aged", label = RS.ACTIONS.aged.label, itemID = r.itemID, itemName = r.itemName, link = r.link,
-        impact = v, perWeek = false, reason = string.format("%d held %d+ days (%s), %s %s", r.qty, math.floor(r.age / DAY),
-          r.sources, r.value and "worth" or "cost", U.CoinsShort(v)) }
+        impact = v, perWeek = false, reason = (r.value and L["%d held %d+ days (%s), worth %s"] or L["%d held %d+ days (%s), cost %s"]):format(r.qty, math.floor(r.age / DAY),
+          r.sources, U.CoinsShort(v)) }
     end
   end
   table.sort(cand, function(a, b)
@@ -645,5 +648,5 @@ end
 
 -- Text of a change's impact: "1.2k/week" for a weekly saving, "1.2k" for stock value.
 function RS.ImpactText(c)
-  return U.CoinsShort(c.impact) .. (c.perWeek and "/week" or "")
+  return U.CoinsShort(c.impact) .. (c.perWeek and L["/week"] or "")
 end

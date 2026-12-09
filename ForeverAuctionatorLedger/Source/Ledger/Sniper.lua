@@ -50,6 +50,7 @@
 --        inexact (true when Auctionator's price is not for this exact item version: History.IsExact == false;
 --        never set on a disenchant or vendor purpose hit; adds the Trust "exact" note) }
 local A = AHLedger
+local L = A.L
 local S = {}
 A.Sniper = S
 
@@ -84,6 +85,16 @@ local function callApi(name, ...)
   local api = cah()
   if not (api and type(api[name]) == "function") then return false, "missing" end
   return pcall(api[name], ...)
+end
+-- The English status codes the scan and buy calls answer with, in the player's language (ReasonText).
+local REASON_TEXT = { missing = L["missing"], ["no scan"] = L["no scan"], ["no scan started"] = L["no scan started"],
+  ["waiting for results"] = L["waiting for results"], throttled = L["throttled"], done = L["done"],
+  ["nothing to scan"] = L["nothing to scan"], scroll = L["scroll"] }
+-- A reason as shown: a status code translated, "searching <id>" rebuilt, any other text as it is.
+function S.ReasonText(why)
+  local id = type(why) == "string" and why:match("^searching (.+)$")
+  if id then return L["searching %s"]:format(id) end
+  return REASON_TEXT[why] or tostring(why)
 end
 local function hasApi(name) local api = cah(); return api ~= nil and type(api[name]) == "function" end
 
@@ -155,8 +166,8 @@ function S.Ready()
 end
 
 local function guard()
-  if not A.Modules.On("sniper") then return false, "Sniper is off" end
-  if not S.Ready() then return false, "Auction House is closed" end
+  if not A.Modules.On("sniper") then return false, L["Sniper is off"] end
+  if not S.Ready() then return false, L["Auction House is closed"] end
   return true
 end
 
@@ -181,18 +192,18 @@ local function copyEntry(e) return { itemID = e.itemID, mode = e.mode, pct = e.p
 local function apply(e, opts)
   opts = type(opts) == "table" and opts or {}
   if opts.pct ~= nil then
-    if type(opts.pct) ~= "number" or opts.pct <= 0 or opts.pct > 1 then return "pct must be above 0 and at most 1" end
+    if type(opts.pct) ~= "number" or opts.pct <= 0 or opts.pct > 1 then return L["pct must be above 0 and at most 1"] end
     e.pct = opts.pct
   end
   if opts.max ~= nil then
-    if not isMoney(opts.max) then return "max must be a copper amount" end
+    if not isMoney(opts.max) then return L["max must be a copper amount"] end
     e.max = opts.max
   end
   if opts.mode ~= nil then
-    if opts.mode ~= "pct" and opts.mode ~= "max" then return "mode must be pct or max" end
+    if opts.mode ~= "pct" and opts.mode ~= "max" then return L["mode must be pct or max"] end
     e.mode = opts.mode
   end
-  if e.mode == "max" and not e.max then return "max mode needs a max price" end
+  if e.mode == "max" and not e.max then return L["max mode needs a max price"] end
   if e.mode ~= "max" then e.mode = "pct" end
   e.pct = e.pct or S.DefaultPct()
 end
@@ -204,9 +215,9 @@ function S.List()
 end
 
 function S.Add(itemID, opts)
-  if not isID(itemID) then return false, "invalid item" end
+  if not isID(itemID) then return false, L["invalid item"] end
   local list = store()
-  if not list then return false, "database not ready" end
+  if not list then return false, L["database not ready"] end
   if find(itemID) then return S.Set(itemID, opts) end
   local e = { itemID = itemID, mode = "pct" }
   local err = apply(e, opts)
@@ -216,9 +227,9 @@ function S.Add(itemID, opts)
 end
 
 function S.Set(itemID, opts)
-  if not isID(itemID) then return false, "invalid item" end
+  if not isID(itemID) then return false, L["invalid item"] end
   local e = find(itemID)
-  if not e then return false, "not in the list" end
+  if not e then return false, L["not in the list"] end
   local before = copyEntry(e)
   local err = apply(e, opts)
   if err then
@@ -230,7 +241,7 @@ end
 
 function S.Remove(itemID)
   local _, i = find(itemID)
-  if not i then return false, "not in the list" end
+  if not i then return false, L["not in the list"] end
   table.remove(store(), i)
   return true
 end
@@ -432,7 +443,7 @@ function S.Step()
     else
       if not (hasApi("MakeItemKey") and hasApi("SendSearchQuery")) then
         st.idx = st.idx - 1
-        return false, "search API unavailable"
+        return false, L["search API unavailable"]
       end
       local kok, key = callApi("MakeItemKey", e.itemID)
       if not (kok and key) then
@@ -574,38 +585,38 @@ end
 function S.Buy(hit, qty)
   local ok, why = guard()
   if not ok then return false, why end
-  if type(hit) ~= "table" or not isID(hit.itemID) then return false, "invalid listing" end
+  if type(hit) ~= "table" or not isID(hit.itemID) then return false, L["invalid listing"] end
   local thr = isMoney(hit.threshold) and hit.threshold or nil
-  if not thr then return false, "listing has no threshold" end
-  if not isMoney(hit.unitPrice) or hit.unitPrice > thr then return false, "price is above the threshold" end
+  if not thr then return false, L["listing has no threshold"] end
+  if not isMoney(hit.unitPrice) or hit.unitPrice > thr then return false, L["price is above the threshold"] end
   if hit.commodity then
-    if pending then return false, "a purchase is already pending" end
+    if pending then return false, L["a purchase is already pending"] end
     local maxQty = isMoney(hit.qty) and hit.qty or 1
     qty = (isMoney(qty) and qty) or maxQty
     if qty > maxQty then qty = maxQty end
     local sok = callApi("StartCommoditiesPurchase", hit.itemID, qty)
-    if not sok then return false, "purchase API unavailable" end
+    if not sok then return false, L["purchase API unavailable"] end
     pending = { kind = "commodity", itemID = hit.itemID, qty = qty, threshold = thr, status = "waiting", hit = hit, t = now(),
       snipe = S.SnipeTag(hit) }
     stash(pending)
     fire("purchase")
-    return true, "waiting for the price"
+    return true, L["waiting for the price"]
   end
-  if not (hit.auctionID and isMoney(hit.buyout)) then return false, "listing has no buyout" end
-  if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, "price is above the threshold" end
+  if not (hit.auctionID and isMoney(hit.buyout)) then return false, L["listing has no buyout"] end
+  if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, L["price is above the threshold"] end
   if pending then
-    if pending.kind == "item" then unstash(pending); pending = nil else return false, "a purchase is already pending" end
+    if pending.kind == "item" then unstash(pending); pending = nil else return false, L["a purchase is already pending"] end
   end
-  if not (hasApi("MakeItemKey") and hasApi("SendSearchQuery")) then return false, "search API unavailable" end
+  if not (hasApi("MakeItemKey") and hasApi("SendSearchQuery")) then return false, L["search API unavailable"] end
   if throttled() then return false, "throttled" end
   local kok, key = callApi("MakeItemKey", hit.itemID)
-  if not (kok and key) then return false, "search API unavailable" end
-  if not callApi("SendSearchQuery", key, sorts(), false) then return false, "search API unavailable" end
+  if not (kok and key) then return false, L["search API unavailable"] end
+  if not callApi("SendSearchQuery", key, sorts(), false) then return false, L["search API unavailable"] end
   pending = { kind = "item", itemID = hit.itemID, qty = isMoney(hit.qty) and hit.qty or 1, threshold = thr,
     status = "waiting", hit = hit, auctionID = hit.auctionID, key = key, t = now(), snipe = S.SnipeTag(hit) }
   stash(pending)
   fire("purchase")
-  return true, "checking the listing"
+  return true, L["checking the listing"]
 end
 
 -- A sent commodity purchase is never cancelled; it leaves `pending` (keeping its snipe stash, the Recorder may
@@ -622,7 +633,7 @@ local function expireItemPending()
   if p and p.status == "sent" and now() - (p.sentAt or p.t) >= S.SENT_TIMEOUT then
     retireSent(p)
     fire("sentTimeout")
-    return "no answer to the purchase yet, it may still go through", true
+    return L["no answer to the purchase yet, it may still go through"], true
   end
   if not (p and p.kind == "item") then return nil end
   local limit = p.status == "waiting" and S.SEARCH_TIMEOUT or S.CONFIRM_TIMEOUT
@@ -630,7 +641,7 @@ local function expireItemPending()
     pending = nil
     unstash(p)
     fire("purchase")
-    return p.status == "waiting" and "no answer from the Auction House" or "quote expired"
+    return p.status == "waiting" and L["no answer from the Auction House"] or L["quote expired"]
   end
   return nil
 end
@@ -642,11 +653,11 @@ function S.Confirm()
   local expired = expireItemPending()
   if expired then return false, expired end
   local p = pending
-  if not p then return false, "nothing to confirm" end
-  if p.status ~= "confirm" then return false, p.status == "refused" and "price too high" or "price not received yet" end
+  if not p then return false, L["nothing to confirm"] end
+  if p.status ~= "confirm" then return false, p.status == "refused" and L["price too high"] or L["price not received yet"] end
   if p.unitPrice > p.threshold or p.totalPrice / p.qty > p.threshold then
     p.status = "refused"
-    return false, "price too high"
+    return false, L["price too high"]
   end
   if p.kind == "item" and p.snipe then p.snipe.unit = p.unitPrice end
   stash(p)
@@ -654,23 +665,23 @@ function S.Confirm()
     local bok = callApi("PlaceBid", p.auctionID, p.buyout)
     pending = nil
     fire("purchase")
-    if not bok then unstash(p); return false, "purchase API unavailable" end
+    if not bok then unstash(p); return false, L["purchase API unavailable"] end
     sentBid = { itemID = p.itemID, snipe = p.snipe, t = now() }
     lastSentAt = sentBid.t
-    return true, "bid placed"
+    return true, L["bid placed"]
   end
   local cok = callApi("ConfirmCommoditiesPurchase", p.itemID, p.qty)
-  if not cok then return false, "purchase API unavailable" end
+  if not cok then return false, L["purchase API unavailable"] end
   p.status, p.sentAt = "sent", now()
   lastSentAt = p.sentAt
   fire("purchase")
-  return true, "purchase sent"
+  return true, L["purchase sent"]
 end
 
 function S.CancelPurchase()
   local p = pending
-  if not p then return false, "nothing pending" end
-  if p.status == "sent" then return false, "purchase already sent" end
+  if not p then return false, L["nothing pending"] end
+  if p.status == "sent" then return false, L["purchase already sent"] end
   pending = nil
   unstash(p)
   if p.kind ~= "item" then callApi("CancelCommoditiesPurchase") end
@@ -748,7 +759,7 @@ end
 function S.Skip(hit)
   if not scan then return false, "no scan" end
   if not hit then hit = S.Queue()[1] end
-  if not hit then return false, "no listing" end
+  if not hit then return false, L["no listing"] end
   local p = pending
   if p and p.status ~= "sent" and p.hit and sameHit(p.hit, hit) then S.CancelPurchase() end
   removeHit(function(h) return sameHit(h, hit) end)
@@ -779,18 +790,18 @@ function S.BuyPress()
   local p = pending
   if p then
     if p.status == "confirm" then return S.Confirm() end
-    if p.status == "waiting" then return false, "waiting for the price" end
-    if p.status == "sent" then return false, "purchase in progress" end
+    if p.status == "waiting" then return false, L["waiting for the price"] end
+    if p.status == "sent" then return false, L["purchase in progress"] end
     -- refused: the listing is dearer than the threshold now; drop it so the next press takes the next one
     local hit = p.hit
     S.CancelPurchase()
     if hit then S.Skip(hit) end
-    return false, "price rose, listing skipped"
+    return false, L["price rose, listing skipped"]
   end
   local top = S.Queue()[1]
   if not top then
-    if scan and #scan.hits > 0 then return false, "nothing within the budget" end
-    return false, expired or "no listing to buy"
+    if scan and #scan.hits > 0 then return false, L["nothing within the budget"] end
+    return false, expired or L["no listing to buy"]
   end
   return S.Buy(top, top.units)
 end
@@ -804,13 +815,13 @@ end
 -- seconds with no wheel tick (and since the quote): a flick of ticks never buys. Down buys, skips and
 -- cancels nothing (the list scrolls). Every tick restarts the pause.
 function S.WheelPress(delta)
-  if type(delta) ~= "number" or delta == 0 then return false, "no movement" end
+  if type(delta) ~= "number" or delta == 0 then return false, L["no movement"] end
   local t = now()
   local p = pending
   local quiet = p and p.status == "confirm" and wheelQuiet(p, t)
   lastWheel = t
   if delta < 0 then return false, "scroll" end
-  if quiet and quiet < S.WHEEL_PAUSE then return false, "pause on the wheel, then tick again to buy" end
+  if quiet and quiet < S.WHEEL_PAUSE then return false, L["pause on the wheel, then tick again to buy"] end
   return S.BuyPress()
 end
 
@@ -873,9 +884,9 @@ local function revalidate(p, itemKey)
   local reason
   local buyout = found and tonumber(found.buyoutAmount)
   local qty = found and math.max(1, tonumber(found.quantity) or 1)
-  if not found or found.containsOwnerItem then reason = "no longer listed"
-  elseif not (buyout and buyout > 0) then reason = "no longer buyable"
-  elseif math.floor(buyout / qty) > p.threshold then reason = "price rose" end
+  if not found or found.containsOwnerItem then reason = L["no longer listed"]
+  elseif not (buyout and buyout > 0) then reason = L["no longer buyable"]
+  elseif math.floor(buyout / qty) > p.threshold then reason = L["price rose"] end
   if reason then
     lastReject = { itemID = p.itemID, reason = reason }
     pending = nil

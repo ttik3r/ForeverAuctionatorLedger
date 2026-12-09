@@ -21,6 +21,7 @@
 -- buy it, no source requires it); keep = the suggested count to hold. Malleable Essence of Nature (datamined) is in
 -- ItemSparse of the build above.
 local A = AHLedger
+local L = A.L
 A.WorldEventData = {
   LAUNCH = "2026-11-04",
   FAIRE = {
@@ -55,7 +56,7 @@ A.WorldEventData = {
     },
   },
   RAID = {
-    UNLOCK = { utc = "2026-12-09 23:00", label = "Raids open (Onyxia, Hyjal, Barrow Deeps)", short = "Raids open" },
+    UNLOCK = { utc = "2026-12-09 23:00", label = L["Raids open (Onyxia, Hyjal, Barrow Deeps)"], short = L["Raids open"] },
     ITEMS = {
       [13457] = { role = "consumable", school = "fire", need = "confirmed", keep = 20 },    -- Greater Fire Protection Potion
       [6049] = { role = "consumable", school = "fire", need = "confirmed", keep = 10 },     -- Fire Protection Potion

@@ -71,11 +71,11 @@ local function sniperLine(ctx)
   if not S or not S.scanned then
     local n = S and S.picks or 0
     if n > 0 then
-      return { key = "sniper", label = "Sniper", target = { tool = "snipe" },
-        text = string.format("%d %s recommended", n, plural(n, "deal", "deals")),
-        value = S.pickBest and math.floor(S.pickBest) or nil, signed = true, prefix = "best " }
+      return { key = "sniper", label = A.L["Sniper"], target = { tool = "snipe" },
+        text = A.L["%d %s recommended"]:format(n, plural(n, A.L["deal"], A.L["deals"])),
+        value = S.pickBest and math.floor(S.pickBest) or nil, signed = true, prefix = A.L["best "] }
     end
-    return { key = "sniper", label = "Sniper", text = "No scan yet", target = { tool = "snipe" } }
+    return { key = "sniper", label = A.L["Sniper"], text = A.L["No scan yet"], target = { tool = "snipe" } }
   end
   local n, top = 0, nil
   for _, r in ipairs(S.rows or {}) do
@@ -85,9 +85,9 @@ local function sniperLine(ctx)
     end
   end
   if n == 0 then return nil end
-  return { key = "sniper", label = "Sniper", target = { tool = "snipe" },
-    text = string.format("%d %s from the last scan", n, plural(n, "buy", "buys")),
-    value = top.estProfitUnit and math.floor(top.estProfitUnit) or nil, signed = true, prefix = "best " }
+  return { key = "sniper", label = A.L["Sniper"], target = { tool = "snipe" },
+    text = A.L["%d %s from the last scan"]:format(n, plural(n, A.L["buy"], A.L["buys"])),
+    value = top.estProfitUnit and math.floor(top.estProfitUnit) or nil, signed = true, prefix = A.L["best "] }
 end
 
 local function craftsLine(db, now, ctx)
@@ -108,14 +108,14 @@ local function craftsLine(db, now, ctx)
     end
   end
   if not best then return nil end
-  return { key = "crafts", label = "Crafts", target = { tool = "crafts" }, text = best.name or "Craft",
-    value = math.floor(best.profit), signed = true, suffix = " each" }
+  return { key = "crafts", label = A.L["Crafts"], target = { tool = "crafts" }, text = best.name or A.L["Craft"],
+    value = math.floor(best.profit), signed = true, suffix = A.L[" each"] }
 end
 
 local function wayLine(key, label, text, W)
   if W.n == 0 then return nil end
   return { key = key, label = label, target = { page = "bags", arg = key }, signed = true,
-    text = string.format(text, W.n, plural(W.n, "item", "items")), value = W.gain > 0 and math.floor(W.gain) or nil }
+    text = string.format(text, W.n, plural(W.n, A.L["item"], A.L["items"])), value = W.gain > 0 and math.floor(W.gain) or nil }
 end
 
 local function marketLine(now, ctx)
@@ -132,8 +132,8 @@ local function marketLine(now, ctx)
   end
   if n == 0 then return nil end
   local name = ctx.nameOf and ctx.nameOf(big.key) or tostring(big.key)
-  return { key = "market", label = "Market", target = { page = "market", arg = big.key },
-    text = string.format("%d watched %s moved over %d%%", n, plural(n, "item", "items"), TC.MOVE),
+  return { key = "market", label = A.L["Market"], target = { page = "market", arg = big.key },
+    text = A.L["%d watched %s moved over %d%%"]:format(n, plural(n, A.L["item"], A.L["items"]), TC.MOVE),
     value = string.format("%s %s", name or tostring(big.key), M.PctText(big.pct)) }
 end
 
@@ -150,9 +150,9 @@ local function slow(db, now, ctx)
   if R then
     local W = bagWays(R)
     r.posts = W.ah
-    if M.On("disenchant") then add(wayLine("de", "Disenchant", "%d bag %s worth more as dust", W.de)) end
-    if M.On("vendor") then add(wayLine("vendor", "Vendor", "%d bag %s worth more to a vendor", W.vendor)) end
-    add({ key = "bags", label = "Bags", text = "In bags at the best way each", value = W.total > 0 and math.floor(W.total) or nil,
+    if M.On("disenchant") then add(wayLine("de", A.L["Disenchant"], A.L["%d bag %s worth more as dust"], W.de)) end
+    if M.On("vendor") then add(wayLine("vendor", A.L["Vendor"], A.L["%d bag %s worth more to a vendor"], W.vendor)) end
+    add({ key = "bags", label = A.L["Bags"], text = A.L["In bags at the best way each"], value = W.total > 0 and math.floor(W.total) or nil,
       target = { page = "bags" } })
   end
   if R and A.Plan and A.Plan.Relists then r.relists = relistCount(db, char, now, ctx) end -- relist advice is the Bags module's
@@ -176,14 +176,14 @@ local function todoLine(db, now, ctx, r)
       end
     end
     if n > 0 then
-      parts[#parts + 1] = string.format("collect %d %s (first expires in %s)", n, plural(n, "mail", "mails"),
-        A.MailExpiry.Left(first - now):match("^%S+"))
+      parts[#parts + 1] = A.L["collect %d %s (first expires in %s)"]:format(n, plural(n, A.L["mail"], A.L["mails"]),
+        A.MailExpiry.Left(first - now, true))
     end
   end
-  if r.relists > 0 then parts[#parts + 1] = "relist " .. r.relists end
-  if r.posts > 0 then parts[#parts + 1] = "post " .. r.posts end
+  if r.relists > 0 then parts[#parts + 1] = A.L["relist %s"]:format(r.relists) end
+  if r.posts > 0 then parts[#parts + 1] = A.L["post %s"]:format(r.posts) end
   if #parts == 0 then return nil end
-  return { key = "todo", label = "To do", text = table.concat(parts, " \194\183 "), value = gold > 0 and gold or nil,
+  return { key = "todo", label = A.L["To do"], text = table.concat(parts, " \194\183 "), value = gold > 0 and gold or nil,
     target = (r.relists > 0 or r.posts > 0) and { page = "bags" } or nil } -- mail has no page of its own
 end
 

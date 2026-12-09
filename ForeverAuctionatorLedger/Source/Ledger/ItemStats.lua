@@ -4,6 +4,7 @@
 -- Pure Lua: runs offline in tests. Records are matched to an item the way
 -- Market.lua does (id when both sides have one, else base name).
 local A = AHLedger
+local L = A.L
 local M = A.Market
 local IS = {}
 A.ItemStats = IS
@@ -11,7 +12,7 @@ A.ItemStats = IS
 IS.TTL = 5 -- seconds a cached result stays valid
 IS.MIN_POINTS = 2 -- history points needed for a trend
 IS.MARKET_MIN_SPAN = 2 * 86400 -- Auctionator keeps one price point per day: the market window spans 2 days at least
-IS.PERIODS = { { key = "1d", label = "1d" }, { key = "7d", label = "7d" }, { key = "30d", label = "30d" }, { key = "all", label = "All" } }
+IS.PERIODS = { { key = "1d", label = L["1d"] }, { key = "7d", label = L["7d"] }, { key = "30d", label = L["30d"] }, { key = "all", label = L["All"] } }
 
 function IS.StartT(period, now) return M.StartT(period, now) end
 

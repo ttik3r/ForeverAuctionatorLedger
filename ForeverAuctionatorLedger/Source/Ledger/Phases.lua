@@ -2,6 +2,7 @@
 -- Stats > Phases and the Market chart. Raid prep is a dated target set now (Ledger/Targets.lua).
 --   settings.phaseMarkers = { { id = "u1", t = <local midnight>, label = "...", short = "..." }, ... }
 local A = AHLedger
+local L = A.L
 local P = {}
 A.Phases = P
 
@@ -18,10 +19,10 @@ end
 function P.ParseDay(text)
   local y, m, d = tostring(text or ""):match("^%s*(%d%d%d%d)-(%d%d?)-(%d%d?)%s*$")
   y, m, d = tonumber(y), tonumber(m), tonumber(d)
-  if not y or m < 1 or m > 12 or d < 1 or d > 31 then return nil, "date must be YYYY-MM-DD" end
+  if not y or m < 1 or m > 12 or d < 1 or d > 31 then return nil, L["date must be YYYY-MM-DD"] end
   local day = string.format("%04d-%02d-%02d", y, m, d)
   local t = P.Midnight(y, m, d)
-  if not t or date("%Y-%m-%d", t) ~= day then return nil, "not a real date" end
+  if not t or date("%Y-%m-%d", t) ~= day then return nil, L["not a real date"] end
   return day, t
 end
 
@@ -62,7 +63,7 @@ function P.Add(settings, dateStr, label, short)
   local day, t = P.ParseDay(dateStr)
   if not day then return nil, t end
   label = (label or ""):match("^%s*(.-)%s*$")
-  if label == "" then return nil, "a label is needed" end
+  if label == "" then return nil, L["a label is needed"] end
   local list = settings.phaseMarkers
   if type(list) ~= "table" then list = {}; settings.phaseMarkers = list end
   local n = 0
@@ -82,7 +83,7 @@ function P.Remove(settings, id)
       return true
     end
   end
-  return false, "no marker with that id"
+  return false, L["no marker with that id"]
 end
 
 -- ## Before / after --------------------------------------------------------------------------
@@ -126,7 +127,7 @@ function P.CompareDays(byDay, markerDay, days, weeks)
   end
   local R = { before = side(markerDay - days, markerDay - 1), after = side(markerDay, markerDay + days - 1) }
   if R.before.days < P.MIN_DAYS or R.after.days < P.MIN_DAYS then
-    R.ok, R.reason = false, "not enough data"
+    R.ok, R.reason = false, L["not enough data"]
     return R
   end
   R.ok = true

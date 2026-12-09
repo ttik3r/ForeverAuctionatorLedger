@@ -17,6 +17,7 @@
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and redraws
 -- when a pass finishes. UI.CreateBagsPage wraps it as the Ledger view's Bags page (Ledger and Goblinomics).
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -25,7 +26,7 @@ local U = A.Util
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local ARROW = "Interface\\Buttons\\UI-SortArrow" -- the list headers' sort arrow, turned into a chevron
 local WEIGHTS = { 1.35, 1, 1 } -- AH is the long column
-local EMPTY = { ah = "Nothing to post", vendor = "Nothing to sell to a vendor", de = "Nothing to disenchant" }
+local EMPTY = { ah = L["Nothing to post"], vendor = L["Nothing to sell to a vendor"], de = L["Nothing to disenchant"] }
 local WAY_MODULE = { vendor = "vendor", de = "disenchant" } -- the ways that are a module's work (A.Modules)
 local PAD, INSET, MAX_ROWS = 4, 2, 60 -- gap around and between the columns, the panel border, most rows a column draws
 local GUTTER = 8 -- the right edge of a row's amount, clear of the scroll marker
@@ -168,7 +169,7 @@ function UI.CreateBagsColumns(parent)
     col.empty:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -8)
     col.empty:SetPoint("TOPRIGHT", body, "TOPRIGHT", -8, -8)
     if WAY_MODULE[action] then
-      col.settings = UI.SettingsLink(body, "Settings > Modules", "modules")
+      col.settings = UI.SettingsLink(body, L["Settings > Modules"], "modules")
       col.settings:SetPoint("TOPLEFT", col.empty, "BOTTOMLEFT", 0, -6)
       col.settings:SetFrameLevel(body:GetFrameLevel() + 30) -- over the rows the way's items still list
       col.settings:Hide()
@@ -276,7 +277,7 @@ function UI.CreateBagsColumns(parent)
       r.bg:Hide()
       r.icon:Show()
       r.icon:Set(it.itemID or it.link, e.name)
-      r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " x" .. it.count .. "|r") or ""))
+      r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
       r.amount:SetText(S.InexactText(U.CoinsShort(it.total), it.verdict and it.verdict.inexact))
     end
   end
@@ -319,7 +320,7 @@ function UI.CreateBagsColumns(parent)
         or S.Color("-", "dim"))
       local way = WAY_MODULE[col.action]
       local off = way and not A.Modules.On(way)
-      col.empty:SetText(off and (A.Modules.Label(way) .. " is off") or (not g and EMPTY[col.action] or ""))
+      col.empty:SetText(off and L["%s is off"]:format(A.Modules.Label(way)) or (not g and EMPTY[col.action] or ""))
       col.empty:SetShown(off or not g)
       if col.settings then col.settings:SetShown(off) end
       -- a marker on the column's right edge says there is more above or below
@@ -337,19 +338,19 @@ function UI.CreateBagsColumns(parent)
     end
 
     if SA.state.running and not R then
-      self.total:SetText(S.Color("Reading bags...", "dim"))
+      self.total:SetText(S.Color(L["Reading bags..."], "dim"))
     elseif not R then
-      self.total:SetText(S.Color("Bags not read yet", "dim"))
+      self.total:SetText(S.Color(L["Bags not read yet"], "dim"))
     else
-      self.total:SetText(string.format("%s  %s  %s", S.Color("Bags", "gold"), S.Color(U.CoinsShort(R.total), "num"),
-        S.Color("at the best way each" .. (R.ah == "blackwater" and ", Blackwater cut" or ""), "dim")))
+      self.total:SetText(string.format("%s  %s  %s", S.Color(L["Bags"], "gold"), S.Color(U.CoinsShort(R.total), "num"),
+        S.Color(R.ah == "blackwater" and L["at the best way each, Blackwater cut"] or L["at the best way each"], "dim")))
     end
     local parts = {}
     if R then
       parts[1] = UI.BagsSkipped(R)
-      if R.unpriced > 0 then parts[#parts + 1] = R.unpriced .. " without a price" end
+      if R.unpriced > 0 then parts[#parts + 1] = L["%s without a price"]:format(R.unpriced) end
       local kept = SA.KeepGroup(R)
-      if kept then parts[#parts + 1] = string.format("%d kept, not for sale (/fal kept lists them)", #kept.items) end
+      if kept then parts[#parts + 1] = L["%d kept, not for sale (/fal kept lists them)"]:format(#kept.items) end
     end
     self.note:SetText(table.concat(parts, GREY .. " · |r"))
   end

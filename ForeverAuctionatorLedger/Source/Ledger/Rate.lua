@@ -1,6 +1,7 @@
 -- Sale rate, sell-through and the "stop posting" flag. Pure Lua: runs offline in tests. The sell chance (exposure
 -- model) lives in SellChance.
 local A = AHLedger
+local L = A.L
 local U = A.Util
 local R = {}
 A.Rate = R
@@ -29,9 +30,9 @@ function R.Flags(t)
   if units >= R.STOP_MIN_UNITS then
     local profit = (t.gross or 0) - (t.cut or 0) - (t.cost and t.cost * sold or 0)
     if lost > 0 and lost > profit then
-      out.stop = "deposits lost exceed profit"
+      out.stop = L["deposits lost exceed profit"]
     elseif out.sellThrough < R.STOP_SELL_THROUGH then
-      out.stop = string.format("sell-through %d%% over %d units", U.Round(out.sellThrough * 100), units)
+      out.stop = L["sell-through %d%% over %d units"]:format( U.Round(out.sellThrough * 100), units)
     end
   end
   return out

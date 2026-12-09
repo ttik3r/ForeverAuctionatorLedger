@@ -10,6 +10,7 @@
 -- Pure mapping (offline tests) + applying through the Journalator importer's batch writer, so
 -- the import shares dedupe keys and the undo log.
 local A = AHLedger
+local L = A.L
 local J = A.JImport
 local P = {}
 A.AuctionatorPosts = P
@@ -117,16 +118,16 @@ function P.Map(history)
 end
 
 local function summary(st)
-  return string.format("Auctionator posting history import done: %d posts added, %d already present, %d unusable.",
+  return L["Auctionator posting history import done: %d posts added, %d already present, %d unusable."]:format(
     st.postings, st.dup + st.native, st.invalid)
 end
 
 -- Returns true, or false and a reason for the player.
 function P.Available()
   if not A.History.PostingHistory() then
-    return false, "Auctionator's posting history is not available. Enable Auctionator for this character and /reload."
+    return false, L["Auctionator's posting history is not available. Enable Auctionator for this character and /reload."]
   end
-  if not A.DB.ready then return false, "Forever Auctionator Ledger is not ready yet." end
+  if not A.DB.ready then return false, L["Forever Auctionator Ledger is not ready yet."] end
   return true
 end
 
@@ -146,7 +147,7 @@ function P.Run(done)
     A.Print(why)
     if done then done(nil) end
   end
-  if P.running then return refuse("Auctionator import is already running.") end
+  if P.running then return refuse(L["Auctionator import is already running."]) end
   local ok, why = P.Available()
   if not ok then return refuse(why) end
   P.running = true

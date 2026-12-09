@@ -33,9 +33,9 @@ SA.DEBOUNCE = 1.0   -- seconds of bag quiet before the list is rebuilt
 
 SA.ACTIONS = { "ah", "vendor", "de" } -- list order
 SA.KEEP = "keep" -- the group of kept items, after the ways (not a way: nothing is sold)
-SA.LABEL = { ah = "AH", vendor = "Vendor", de = "Disenchant" }
-SA.SHORT = { ah = "AH", vendor = "vendor", de = "DE" }
-SA.GROUP_LABEL = { ah = "Post on the AH", vendor = "Sell to a vendor", de = "Disenchant", keep = "Keep" }
+SA.LABEL = { ah = A.L["AH"], vendor = A.L["Vendor"], de = A.L["Disenchant"] }
+SA.SHORT = { ah = A.L["AH"], vendor = A.L["vendor"], de = A.L["DE"] }
+SA.GROUP_LABEL = { ah = A.L["Post on the AH"], vendor = A.L["Sell to a vendor"], de = A.L["Disenchant"], keep = A.L["Keep"] }
 SA.COLOR = { ah = "|cffffd100", vendor = "|cffd0d0d0", de = "|cffa335ee", keep = "|cff80c0ff" }
 
 -- ## Item filters -----------------------------------------------------------------------
@@ -383,7 +383,7 @@ function SA.TypeOf(classID, subClassID)
   if classID == CONSUMABLE and CONSUMABLE_SUB[subClassID] then
     return "0:" .. subClassID, clientName(true, classID, subClassID) or CONSUMABLE_SUB[subClassID]
   end
-  return tostring(classID), clientName(false, classID) or CLASS_NAME[classID] or "Other"
+  return tostring(classID), clientName(false, classID) or CLASS_NAME[classID] or A.L["Other"]
 end
 
 local function byTotal(x, y)

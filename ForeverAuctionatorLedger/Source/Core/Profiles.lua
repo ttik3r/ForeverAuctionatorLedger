@@ -5,6 +5,7 @@
 -- calls), keeping the Settings page's own memory (A.Settings.KEEP) and the settings that trim shared data
 -- (A.Settings.SHARED), then re-applies the UI as Reset does.
 local A = AHLedger
+local L = A.L
 local P = {}
 A.Profiles = P
 
@@ -61,17 +62,17 @@ end
 -- A trimmed, valid name that no other profile has (self: the profile being renamed may keep its own name).
 local function checkName(name, self)
   name = type(name) == "string" and name:gsub("[%c|]", ""):match("^%s*(.-)%s*$") or ""
-  if name == "" then return nil, "Name a profile." end
-  if #name > P.MAX_NAME then return nil, "Profile names are " .. P.MAX_NAME .. " characters at most." end
+  if name == "" then return nil, L["Name a profile."] end
+  if #name > P.MAX_NAME then return nil, L["Profile names are %s characters at most."]:format(P.MAX_NAME) end
   local taken = find(name)
-  if taken and taken ~= self then return nil, "A profile named " .. taken .. " exists." end
+  if taken and taken ~= self then return nil, L["A profile named %s exists."]:format(taken) end
   return name
 end
 
 -- from: "blank" (a new player's settings; setup opens on the switch) or "copy" (of the active settings).
 -- Does not switch. Returns true and the name as stored (trimmed, escape codes removed).
 function P.Create(name, from)
-  if from ~= "blank" and from ~= "copy" then return nil, "A new profile is blank or a copy." end
+  if from ~= "blank" and from ~= "copy" then return nil, L["A new profile is blank or a copy."] end
   local why
   name, why = checkName(name)
   if not name then return nil, why end
@@ -111,7 +112,7 @@ end
 
 function P.Switch(name)
   local target = type(name) == "string" and find(name:match("^%s*(.-)%s*$"))
-  if not target then return nil, "No profile named " .. tostring(name) .. "." end
+  if not target then return nil, L["No profile named %s."]:format(tostring(name)) end
   local active = P.Active()
   if target == active then return true end
   local d, list = db(), stored(true)
@@ -129,8 +130,8 @@ end
 -- its name and the source is unchanged.
 function P.CopyFrom(name)
   local from = type(name) == "string" and find(name:match("^%s*(.-)%s*$"))
-  if not from then return nil, "No profile named " .. tostring(name) .. "." end
-  if from == P.Active() then return nil, "That is the active profile." end
+  if not from then return nil, L["No profile named %s."]:format(tostring(name)) end
+  if from == P.Active() then return nil, L["That is the active profile."] end
   fill(db().settings, stripped(stored()[from]))
   reapply()
   return true
@@ -138,7 +139,7 @@ end
 
 function P.Rename(old, new)
   local from = type(old) == "string" and find(old)
-  if not from then return nil, "No profile named " .. tostring(old) .. "." end
+  if not from then return nil, L["No profile named %s."]:format(tostring(old)) end
   local name, why = checkName(new, from)
   if not name then return nil, why end
   if from == P.Active() then
@@ -152,8 +153,8 @@ end
 
 function P.Delete(name)
   local target = type(name) == "string" and find(name)
-  if not target then return nil, "No profile named " .. tostring(name) .. "." end
-  if target == P.Active() then return nil, "The active profile cannot be deleted." end
+  if not target then return nil, L["No profile named %s."]:format(tostring(name)) end
+  if target == P.Active() then return nil, L["The active profile cannot be deleted."] end
   local list = stored()
   list[target] = nil
   if next(list) == nil then db().profiles = nil end

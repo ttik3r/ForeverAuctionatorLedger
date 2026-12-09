@@ -8,7 +8,7 @@ local ST = {}
 A.Stats = ST
 
 ST.TOP_N = 5
-ST.WEEKDAYS = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
+ST.WEEKDAYS = { A.L["Mon"], A.L["Tue"], A.L["Wed"], A.L["Thu"], A.L["Fri"], A.L["Sat"], A.L["Sun"] }
 
 -- Day number of a civil date (days since 1970-01-01), so consecutive days compare without time().
 local function dayNum(y, m, d)
@@ -282,27 +282,27 @@ end
 -- pro = only in Goblinomics mode. group = header the section sits under in the list (nil = alone at the top); a header row is shown
 -- wherever the group changes (ST.ListEntries).
 ST.SECTIONS = {
-  { key = "overview", label = "Overview", icon = "Interface\\Icons\\INV_Misc_Map_01" },
-  { key = "money", label = "Money", group = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
-  { key = "fees", label = "Fees", group = "Money", icon = "Interface\\Icons\\INV_Misc_Coin_06" },
-  { key = "losses", label = "Losses", group = "Money", icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
-  { key = "results", label = "Results", group = "Selling", icon = "Interface\\Icons\\INV_Misc_Book_09" },
-  { key = "listings", label = "Listings", group = "Selling", icon = "Interface\\Icons\\INV_Scroll_03" },
-  { key = "tts", label = "Time to sell", group = "Selling", icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
-  { key = "durations", label = "Durations", group = "Selling", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
-  { key = "timing", label = "Timing", group = "Selling", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
-  { key = "items", label = "By item", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
-  { key = "flips", pro = true, label = "Flips", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_03" },
-  { key = "capital", pro = true, label = "Capital", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_17" },
-  { key = "crafts", pro = true, label = "Crafts", group = "Items", icon = "Interface\\Icons\\INV_Hammer_20" },
-  { key = "blackwater", pro = true, label = "Blackwater", group = "Items", icon = "Interface\\Icons\\INV_Misc_Coin_05" },
-  { key = "phases", pro = true, label = "Phases", group = "Items", icon = "Interface\\Icons\\INV_Misc_Note_06" },
-  { key = "market", label = "Vs market", group = "Items", icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
-  { key = "categories", label = "Categories", group = "Items", icon = "Interface\\Icons\\INV_Misc_Bag_07" },
-  { key = "chars", label = "Characters", group = "More", icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
-  { key = "buyers", label = "Buyers", group = "More", icon = "Interface\\Icons\\INV_Misc_GroupLooking" },
-  { key = "tags", label = "Tags", group = "More", icon = "Interface\\Icons\\INV_Misc_Note_05" },
-  { key = "records", label = "Records", group = "More", icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
+  { key = "overview", label = A.L["Overview"], icon = "Interface\\Icons\\INV_Misc_Map_01" },
+  { key = "money", label = A.L["Money"], group = A.L["Money"], icon = "Interface\\Icons\\INV_Misc_Coin_02" },
+  { key = "fees", label = A.L["Fees"], group = A.L["Money"], icon = "Interface\\Icons\\INV_Misc_Coin_06" },
+  { key = "losses", label = A.L["Losses"], group = A.L["Money"], icon = "Interface\\Icons\\INV_Misc_Bone_HumanSkull_01" },
+  { key = "results", label = A.L["Results"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Misc_Book_09" },
+  { key = "listings", label = A.L["Listings"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Scroll_03" },
+  { key = "tts", label = A.L["Time to sell"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_02" },
+  { key = "durations", label = A.L["Durations"], group = A.L["Selling"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
+  { key = "timing", label = A.L["Timing"], group = A.L["Selling"], icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
+  { key = "items", label = A.L["By item"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
+  { key = "flips", pro = true, label = A.L["Flips"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Coin_03" },
+  { key = "capital", pro = true, label = A.L["Capital"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_17" },
+  { key = "crafts", pro = true, label = A.L["Crafts"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Hammer_20" },
+  { key = "blackwater", pro = true, label = A.L["Blackwater"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Coin_05" },
+  { key = "phases", pro = true, label = A.L["Phases"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Note_06" },
+  { key = "market", label = A.L["Vs market"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Spyglass_02" },
+  { key = "categories", label = A.L["Categories"], group = A.L["Items"], icon = "Interface\\Icons\\INV_Misc_Bag_07" },
+  { key = "chars", label = A.L["Characters"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore" },
+  { key = "buyers", label = A.L["Buyers"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_GroupLooking" },
+  { key = "tags", label = A.L["Tags"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_Note_05" },
+  { key = "records", label = A.L["Records"], group = A.L["More"], icon = "Interface\\Icons\\INV_Misc_Gem_Ruby_01" },
 }
 ST.DEFAULT_SECTION = "overview"
 -- Keys of sections that were merged into another; saved selections and links still resolve.
@@ -386,12 +386,12 @@ end
 -- value is signed copper (negative = taken off), kind "up" | "down" | "total".
 function ST.Waterfall(m)
   return {
-    { key = "gross", label = "Gross sales", value = m.gross, kind = "up" },
-    { key = "cut", label = "AH cut", value = -m.cut, kind = "down" },
-    { key = "deposits", label = "Deposits (paid - refunded)", value = m.depositBack - m.depositPaid, kind = "down" },
-    { key = "spent", label = "Purchases", value = -m.spent, kind = "down" },
-    { key = "fees", label = "Cancel fees", value = -(m.cancelFees or 0), kind = "down" },
-    { key = "net", label = "Net", value = m.net, kind = "total" },
+    { key = "gross", label = A.L["Gross sales"], value = m.gross, kind = "up" },
+    { key = "cut", label = A.L["AH cut"], value = -m.cut, kind = "down" },
+    { key = "deposits", label = A.L["Deposits (paid - refunded)"], value = m.depositBack - m.depositPaid, kind = "down" },
+    { key = "spent", label = A.L["Purchases"], value = -m.spent, kind = "down" },
+    { key = "fees", label = A.L["Cancel fees"], value = -(m.cancelFees or 0), kind = "down" },
+    { key = "net", label = A.L["Net"], value = m.net, kind = "total" },
   }
 end
 

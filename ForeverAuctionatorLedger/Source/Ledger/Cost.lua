@@ -6,11 +6,12 @@
 --   4. what Mastercraft recorded as paid (read-only from its saved variables, if loaded)
 -- Pure Lua: runs offline in tests.
 local A = AHLedger
+local L = A.L
 local U, M = A.Util, A.Market
 local Cost = {}
 A.Cost = Cost
 
-Cost.SOURCE_LABEL = { override = "manual", purchases = "purchases", crafted = "crafted", mastercraft = "Mastercraft" }
+Cost.SOURCE_LABEL = { override = L["manual"], purchases = L["purchases"], crafted = L["crafted"], mastercraft = "Mastercraft" }
 
 -- Stable key for an item: itemID when known, else "n:<name>".
 function Cost.Key(item)

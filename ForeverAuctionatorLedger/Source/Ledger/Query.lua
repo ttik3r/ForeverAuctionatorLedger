@@ -6,14 +6,14 @@ local Q = {}
 A.Query = Q
 
 Q.RANGES = {
-  { key = "session", label = "This session" },
-  { key = "today", label = "Today" },
-  { key = "1d", label = "Last 24 hours" },
-  { key = "7d", label = "Last week" },
-  { key = "30d", label = "Last month" },
-  { key = "90d", label = "Last 3 months" },
-  { key = "reset", label = "Since weekly reset" },
-  { key = "all", label = "All time" },
+  { key = "session", label = A.L["This session"] },
+  { key = "today", label = A.L["Today"] },
+  { key = "1d", label = A.L["Last 24 hours"] },
+  { key = "7d", label = A.L["Last week"] },
+  { key = "30d", label = A.L["Last month"] },
+  { key = "90d", label = A.L["Last 3 months"] },
+  { key = "reset", label = A.L["Since weekly reset"] },
+  { key = "all", label = A.L["All time"] },
 }
 
 -- ## Session and weekly reset

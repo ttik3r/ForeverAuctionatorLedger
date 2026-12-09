@@ -9,13 +9,14 @@
 -- that: the dependent's own surface is dropped (a tab, a row kind, a column's way), the shared work stops only when no
 -- module that needs it is left on.
 local A = AHLedger
+local L = A.L
 local M = {}
 A.Modules = M
 
 M.GROUPS = {
-  { key = "pages", label = "Pages" },
-  { key = "tools", label = "Goblinomics tools" },
-  { key = "around", label = "Around the game" },
+  { key = "pages", label = L["Pages"] },
+  { key = "tools", label = L["Goblinomics tools"] },
+  { key = "around", label = L["Around the game"] },
 }
 
 -- key: the setting. page: the nav page the module is. tool: the Goblinomics tool (UI.GOLD_MODES key) it is.
@@ -23,55 +24,55 @@ M.GROUPS = {
 -- module without any. note: always shown, dim. uses: { { key, lost } } what this module loses while `key` is off (lost reads after
 -- "<module> is off:" on the dependent's row and after "<dependent>:" on the row of the module that is off).
 M.LIST = {
-  { key = "market", group = "pages", label = "Market", page = "market",
-    note = "The Market page and every link into it: item clicks, the Ledger search, the gold chart. Prices are still recorded." },
-  { key = "bags", group = "pages", label = "Bags", page = "bags",
-    note = "The Bags page, Bags in the Auction House panel and the bag rows on Plan. Off stops the sell advice for bags." },
-  { key = "stats", group = "pages", label = "Stats", page = "stats",
-    note = "The Stats page and the Ledger tiles that open it. Records are still kept.",
-    uses = { { "market", "item rows can't open Market" } } },
+  { key = "market", group = "pages", label = L["Market"], page = "market",
+    note = L["The Market page and every link into it: item clicks, the Ledger search, the gold chart. Prices are still recorded."] },
+  { key = "bags", group = "pages", label = L["Bags"], page = "bags",
+    note = L["The Bags page, Bags in the Auction House panel and the bag rows on Plan. Off stops the sell advice for bags."] },
+  { key = "stats", group = "pages", label = L["Stats"], page = "stats",
+    note = L["The Stats page and the Ledger tiles that open it. Records are still kept."],
+    uses = { { "market", L["item rows can't open Market"] } } },
 
-  { key = "sniper", settings = { "goblinomics", "sniper" }, group = "tools", label = "Sniper", tool = "snipe",
-    note = "The Sniper tab, its Scan and Buy keys and the buy rows on Plan. Disenchant and Vendor use it to search the Auction House." },
-  { key = "crafts", settings = { "goblinomics", "crafts" }, group = "tools", label = "Crafts", tool = "crafts",
-    note = "The Crafts tab, the craft rows on Plan, the Crafts shopping list and the \"worth more as\" tooltip line. Vendor's craft list needs it." },
-  { key = "disenchant", group = "tools", label = "Disenchant", tool = "de",
-    note = "The Disenchant tab and disenchanting as a way to sell in Bags, on Plan and in item tooltips.",
-    uses = { { "sniper", "rows go to a shopping list instead of searching the Auction House" } } },
-  { key = "vendor", settings = { "goblinomics", "vendor" }, group = "tools", label = "Vendor", tool = "vendor",
-    note = "The Vendor tab and selling to a vendor as a way to sell in Bags, on Plan and in item tooltips.",
-    uses = { { "sniper", "rows go to a shopping list instead of searching the Auction House" },
-             { "crafts", "no \"Craft for vendor\" list" } } },
-  { key = "crates", group = "tools", label = "Crates and writs", tool = "crates",
-    note = "The Crates tab (WoW: Forever): the cheapest fill for Waylaid Crates per Merchant's Favor, writs per reputation, and their tooltip line.",
-    uses = { { "crafts", "writs use the AH price only, no craft cost" } } },
+  { key = "sniper", settings = { "goblinomics", "sniper" }, group = "tools", label = L["Sniper"], tool = "snipe",
+    note = L["The Sniper tab, its Scan and Buy keys and the buy rows on Plan. Disenchant and Vendor use it to search the Auction House."] },
+  { key = "crafts", settings = { "goblinomics", "crafts" }, group = "tools", label = L["Crafts"], tool = "crafts",
+    note = L["The Crafts tab, the craft rows on Plan, the Crafts shopping list and the \"worth more as\" tooltip line. Vendor's craft list needs it."] },
+  { key = "disenchant", group = "tools", label = L["Disenchant"], tool = "de",
+    note = L["The Disenchant tab and disenchanting as a way to sell in Bags, on Plan and in item tooltips."],
+    uses = { { "sniper", L["rows go to a shopping list instead of searching the Auction House"] } } },
+  { key = "vendor", settings = { "goblinomics", "vendor" }, group = "tools", label = L["Vendor"], tool = "vendor",
+    note = L["The Vendor tab and selling to a vendor as a way to sell in Bags, on Plan and in item tooltips."],
+    uses = { { "sniper", L["rows go to a shopping list instead of searching the Auction House"] },
+             { "crafts", L["no \"Craft for vendor\" list"] } } },
+  { key = "crates", group = "tools", label = L["Crates and writs"], tool = "crates",
+    note = L["The Crates tab (WoW: Forever): the cheapest fill for Waylaid Crates per Merchant's Favor, writs per reputation, and their tooltip line."],
+    uses = { { "crafts", L["writs use the AH price only, no craft cost"] } } },
 
-  { key = "ahpanel", settings = { "goblinomics", "ah" }, group = "around", label = "Auction House panel",
-    note = "The Ledger panel beside the Auction House: recent posts, undercuts and price advice.",
-    uses = { { "bags", "no Bags tab" } } },
-  { key = "sellguard", group = "around", label = "Sell protection",
-    note = "Blocks Post while a post pays less than a vendor after the AH cut and deposit. Alt-click it to post anyway." },
-  { key = "minimap", group = "around", label = "Minimap button",
-    note = "The button on the minimap. /fal still opens the window." },
-  { key = "tooltip", settings = { "tooltips" }, group = "around", label = "Item tooltip lines",
-    note = "The Ledger lines on item tooltips.",
-    uses = { { "vendor", "the verdict has no vendor way" }, { "disenchant", "the verdict has no disenchant way" },
-             { "crafts", "no \"worth more as\" line" }, { "crates", "no crate or writ line" } } },
-  { key = "cooldowns", group = "around", label = "Profession cooldown alerts",
-    note = "Records cooldowns, lists them in /fal cd and reports what's ready at login. Recorded cooldowns are kept." },
-  { key = "recipes", group = "around", label = "Recipe sources",
-    note = "Where to learn each recipe, which characters know it or can learn it, and the Can learn list in Crafts. Records the recipes vendors sell when you open them.",
-    uses = { { "crafts", "no Can learn list" }, { "tooltip", "no recipe lines on item tooltips" } } },
-  { key = "scanspeed", group = "around", label = "Sell speed from scans",
-    note = "Reads Auctionator's scans of the items you trade, watch or craft and rates how fast they sell. The rating is inferred and feeds the sell chance. It never scans the Auction House itself." },
-  { key = "awayreport", group = "around", label = "While you were away",
-    note = "One chat line at login: sales waiting in your mailbox and auctions that ended while you were away. Sales waiting need Expiring mail alerts." },
-  { key = "mailexpiry", settings = { "chat" }, group = "around", label = "Expiring mail alerts",
-    note = "The warning when mail is about to expire, and the mail rows on Plan.",
-    uses = { { "minimap", "no mail lines on the button's tooltip" } } },
-  { key = "mailhelper", settings = { "chat", "mail" }, group = "around", label = "Mail helper",
-    note = "The panel beside Send Mail that fills a mail with your bag items for an alt, and the Gold only button beside the Inbox that takes the gold from your mail and leaves the rest (Settings > Chat & alerts > Mail helper). It never sends: you press Send.",
-    uses = { { "disenchant", "with no bag addon, nothing goes to the enchanter" } } },
+  { key = "ahpanel", settings = { "goblinomics", "ah" }, group = "around", label = L["Auction House panel"],
+    note = L["The Ledger panel beside the Auction House: recent posts, undercuts and price advice."],
+    uses = { { "bags", L["no Bags tab"] } } },
+  { key = "sellguard", group = "around", label = L["Sell protection"],
+    note = L["Blocks Post while a post pays less than a vendor after the AH cut and deposit. Alt-click it to post anyway."] },
+  { key = "minimap", group = "around", label = L["Minimap button"],
+    note = L["The button on the minimap. /fal still opens the window."] },
+  { key = "tooltip", settings = { "tooltips" }, group = "around", label = L["Item tooltip lines"],
+    note = L["The Ledger lines on item tooltips."],
+    uses = { { "vendor", L["the verdict has no vendor way"] }, { "disenchant", L["the verdict has no disenchant way"] },
+             { "crafts", L["no \"worth more as\" line"] }, { "crates", L["no crate or writ line"] } } },
+  { key = "cooldowns", group = "around", label = L["Profession cooldown alerts"],
+    note = L["Records cooldowns, lists them in /fal cd and reports what's ready at login. Recorded cooldowns are kept."] },
+  { key = "recipes", group = "around", label = L["Recipe sources"],
+    note = L["Where to learn each recipe, which characters know it or can learn it, and the Can learn list in Crafts. Records the recipes vendors sell when you open them."],
+    uses = { { "crafts", L["no Can learn list"] }, { "tooltip", L["no recipe lines on item tooltips"] } } },
+  { key = "scanspeed", group = "around", label = L["Sell speed from scans"],
+    note = L["Reads Auctionator's scans of the items you trade, watch or craft and rates how fast they sell. The rating is inferred and feeds the sell chance. It never scans the Auction House itself."] },
+  { key = "awayreport", group = "around", label = L["While you were away"],
+    note = L["One chat line at login: sales waiting in your mailbox and auctions that ended while you were away. Sales waiting need Expiring mail alerts."] },
+  { key = "mailexpiry", settings = { "chat" }, group = "around", label = L["Expiring mail alerts"],
+    note = L["The warning when mail is about to expire, and the mail rows on Plan."],
+    uses = { { "minimap", L["no mail lines on the button's tooltip"] } } },
+  { key = "mailhelper", settings = { "chat", "mail" }, group = "around", label = L["Mail helper"],
+    note = L["The panel beside Send Mail that fills a mail with your bag items for an alt, and the Gold only button beside the Inbox that takes the gold from your mail and leaves the rest (Settings > Chat & alerts > Mail helper). It never sends: you press Send."],
+    uses = { { "disenchant", L["with no bag addon, nothing goes to the enchanter"] } } },
 }
 
 local BY_KEY = {}
@@ -162,7 +163,7 @@ end
 
 -- The one chat line for a way in (a slash command, a link, a saved tab) that lands on a module that is off.
 function M.Tell(key)
-  A.Print(M.Label(key) .. " is off. Turn it on in Settings > Modules.")
+  A.Print(L["%s is off. Turn it on in Settings > Modules."]:format(M.Label(key)))
 end
 
 -- Tell, for a click that repeats (row clicks): once per module until the module has been on again.
@@ -178,7 +179,7 @@ function M.Lost(key)
   if not (m and m.uses and M.On(key)) then return nil end
   local parts = {}
   for _, u in ipairs(m.uses) do
-    if not M.On(u[1]) then parts[#parts + 1] = string.format("%s is off: %s.", M.Label(u[1]), u[2]) end
+    if not M.On(u[1]) then parts[#parts + 1] = L["%s is off: %s."]:format(M.Label(u[1]), u[2]) end
   end
   return #parts > 0 and table.concat(parts, " ") or nil
 end
@@ -190,9 +191,9 @@ function M.Effects(key)
   for _, m in ipairs(M.LIST) do
     if m.uses and M.On(m.key) then
       for _, u in ipairs(m.uses) do
-        if u[1] == key then parts[#parts + 1] = string.format("%s: %s.", m.label, u[2]) end
+        if u[1] == key then parts[#parts + 1] = L["%s: %s."]:format(m.label, u[2]) end
       end
     end
   end
-  return #parts > 0 and ("Off. " .. table.concat(parts, " ")) or nil
+  return #parts > 0 and (L["Off. %s"]:format(table.concat(parts, " "))) or nil
 end
