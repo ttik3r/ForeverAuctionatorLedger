@@ -6,7 +6,18 @@ body:
     attributes:
       value: |
         Thanks for the report. In game, `/fal bug` opens a plain-text report (versions, settings, record
-        counts, the last errors; names, realms and gold amounts left out). Copy it into the first box.
+        counts, the last errors; names, realms and gold amounts left out). Copy it into the /fal bug report box.
+
+        Keep private data off this public page: no SavedVariables files, no `/fal dump` or `/fal export` text,
+        and crop character names out of screenshots. Report a problem that could spend, post or mail without
+        your press privately, through [Security](https://github.com/ttik3r/ForeverAuctionatorLedger/security/advisories/new).
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched the [open and closed issues](https://github.com/ttik3r/ForeverAuctionatorLedger/issues?q=is%3Aissue) and found no report of this.
+          required: true
   - type: textarea
     id: report
     attributes:
@@ -23,14 +34,31 @@ body:
     id: steps
     attributes:
       label: What happened
-      description: What you did, what you expected and what you saw instead.
+      description: What you did, what you expected and what you saw instead. Name the page, the item and the number.
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Addon version
-      description: From the AddOns list or the `Addon:` line of `/fal bug`.
+      description: From the AddOns list or the `Addon:` line of `/fal bug`. "Latest" doesn't tell which one.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: last-good
+    attributes:
+      label: Last version that worked
+      description: If it worked before an update, which version was that?
+  - type: dropdown
+    id: alone
+    attributes:
+      label: With only Auctionator and the Ledger enabled
+      description: Turn off every other addon in the AddOns list, `/reload`, and try again.
+      options:
+        - Didn't try
+        - It still happens
+        - It stops happening
     validations:
       required: true
   - type: textarea

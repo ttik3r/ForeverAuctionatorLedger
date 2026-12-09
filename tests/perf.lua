@@ -648,5 +648,273 @@ return function(A, eq, fresh, NOW)
     eq(reads, win, "candles are read for the window's days only")
     H.History, H.HomePrice, H.Current, H.PriceByKey, H.Stamp = (table.unpack or unpack)(saved, 1, 5)
   end
+  -- Views side (FAL-259 part 2): shared results and cheap lookups behave as the plain scans did.
+  do
+    fresh()
+    local MC, C = A.Mastercraft, A.Crafting
+    MastercraftDB = { recipes = { ["Player-1"] = { Cooking = { list = {
+      { id = 501, output = 600, outputQty = 2, name = "Stew", reagents = { { itemID = 700, qty = 3 } } },
+      { id = 502, output = 601, name = "Pie", reagents = { { itemID = 701, qty = 1 } } } } } } } }
+    MC.Recheck()
+    local r1 = MC.Recipes()
+    eq(MC.Recipes() == r1, true, "Mastercraft recipes are read once, not on every call")
+    eq(r1[501] and r1[501].o, 600, "cached Mastercraft recipes are the parsed ones")
+    MastercraftDB = { recipes = { ["Player-1"] = { Cooking = { list = {
+      { id = 503, output = 602, reagents = { { itemID = 702, qty = 1 } } } } } } } }
+    local r2 = MC.Recipes()
+    eq(r2[503] ~= nil and r2[501] == nil, true, "a new Mastercraft table is read again")
+    local db = A.DB.Get()
+    db.recipes = { [503] = { o = 602, q = 1, r = { { 702, 1 } } }, [9] = { o = 9, q = 1, r = { { 1, 1 } } } }
+    local n = 0
+    for _ in pairs(C.AllRecipes(db)) do n = n + 1 end
+    eq(C.Count(db), n, "Count equals the merged recipes (an id both have counts once)")
+    eq(n, 2, "merged recipes are the union")
+    MastercraftDB = nil; MC.Recheck()
+
+    -- the tooltip config fills from defaults without sharing them
+    local T = A.Tooltip
+    local cfg = T.Config({})
+    cfg.lines.exact = "off"; cfg.period = "all"
+    eq(T.Config({}).lines.exact, T.Defaults().lines.exact, "a changed config does not change the defaults")
+    eq(T.Config({}).period, "7d", "a fresh config starts from the default period")
+
+    -- loot: the merged list is shared per data version and follows a new record
+    fresh(); db = A.DB.Get()
+    db.archive = { ["2026-01"] = { loot = { { t = NOW - 400 * DAY, char = "A-R", itemID = 1, qty = 1 } } } }
+    db.loot = { { t = NOW - 10, char = "A-R", itemID = 2, qty = 3 } }
+    local l1 = A.Archive.LootList(db)
+    eq(#l1, 2, "archived and live loot are listed"); eq(A.Archive.LootList(db) == l1, true, "the merged loot list is shared")
+    table.insert(db.loot, { t = NOW - 5, char = "A-R", itemID = 3, qty = 1 })
+    eq(#A.Archive.LootList(db), 3, "a new loot record shows in the merged list")
+
+    -- cached item numbers: a call with the name also counts id-less records of that name, so it keeps its own entry
+    fresh(); db = A.DB.Get()
+    db.sales = { { id = 1, t = NOW - 100, char = "A-R", itemID = 5, itemName = "Foo", qty = 1, gross = 100, cut = 5 },
+      { id = 2, t = NOW - 50, char = "A-R", itemName = "Foo", qty = 2, gross = 200, cut = 10 } }
+    A.Data.Invalidate()
+    local byID = A.ItemStats.Stats(db, { itemID = 5 }, "all", NOW).soldQty
+    local byBoth = A.ItemStats.Stats(db, { itemID = 5, name = "Foo" }, "all", NOW).soldQty
+    eq(byID, 1, "the id alone counts its own records"); eq(byBoth, 3, "with the name the id-less records of that name count too")
+    eq(A.ItemStats.Stats(db, { itemID = 5 }, "all", NOW).soldQty, 1, "the id-only entry is not replaced by the named one")
+    fresh(); db = A.DB.Get()
+
+    -- sessions: all rows in one pass give what one session at a time gives
+    db.sessions = { { start = NOW - 7200, stop = NOW - 3600, char = "A-R", zones = {} }, { start = NOW - 100, char = "A-R", zones = {} },
+      { start = NOW - 100, char = "B-R", zones = {} } }
+    db.other = { { id = 1, t = NOW - 5000, char = "A-R", kind = "loot", amount = 500 }, { id = 2, t = NOW - 50, char = "A-R", kind = "repair", amount = -70 },
+      { id = 3, t = NOW - 50, char = "B-R", kind = "loot", amount = 9 } }
+    local price = function(id) return id * 10 end
+    local rows = A.Sessions.Rows(db, 10, price, NOW)
+    eq(#rows, 3, "a row per session")
+    for i, row in ipairs(rows) do
+      local one = A.Sessions.GoldPerHour(db, db.sessions[#db.sessions - i + 1], price, NOW)
+      eq(row.gold == one.gold and row.items == one.items and row.itemValue == one.itemValue and row.repairs == one.repairs, true,
+        "session row " .. i .. " matches its own scan")
+    end
+    eq(rows[3].gold, 500, "the old session counts only its own time span"); eq(rows[2].repairs, 70, "the open session counts its repair")
+    eq(rows[1].gold, 9, "another character's session counts only its own gold")
+
+  end
+
+  -- ## Trade version (FAL-255): a loot or other-gold record leaves the trade-history caches warm
+  do
+    local RS, SC, F = A.Results, A.SellChance, A.Flips
+    local item = { itemID = 1005, name = "Item 5" }
+    local function link(id, name) return "|cff1eff00|Hitem:" .. id .. "::::::::|h[" .. name .. "]|h|r" end
+    local function lootOnce()
+      local saved = { GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, UnitExists }
+      function GetNumLootItems() return 1 end
+      function GetLootSlotType() return 1 end
+      function GetLootSlotLink() return link(2589, "Linen Cloth") end
+      function GetLootSlotInfo() return "icon", "name", 3 end
+      function GetLootSourceInfo() return "Creature-0-1-2-3-4-5", 1 end
+      function UnitExists() return false end
+      A.CaptureRec.Reset()
+      A.Events.Dispatch("LOOT_READY"); A.Events.Dispatch("LOOT_OPENED"); A.Events.Dispatch("LOOT_SLOT_CLEARED", 1)
+      GetNumLootItems, GetLootSlotType, GetLootSlotLink, GetLootSlotInfo, GetLootSourceInfo, UnitExists = (table.unpack or unpack)(saved, 1, 6)
+    end
+    local function otherOnce() A.OtherGold.Add({ kind = "quest", amount = 500, source = "Quest" }) end
+    local function warm(db)
+      IS.Invalidate()
+      return { stats = IS.Stats(db, item, "30d", NOW), ours = M.OurItems(db, NOW), stop = RS.StopList(db, NOW), flips = F.Matched(db),
+        chance = SC.Build(db, NOW, nil), postings = Q.PostingList(db), open = Q.OpenPostings(db) }
+    end
+    local function same(a, b)
+      local out = {}
+      for k, v in pairs(a) do if not rawequal(v, b[k]) then out[#out + 1] = k end end
+      table.sort(out)
+      return table.concat(out, ",")
+    end
+    for _, case in ipairs({ { "an other-gold record", otherOnce }, { "a loot record", lootOnce } }) do
+      local db = build(60, 30)
+      local w = warm(db)
+      M.ItemRecords(db, { itemID = 1009 }, nil, "Item 9")
+      local tv, v, n = A.Data.tradeVersion, A.Data.version, #db.other + #(db.loot or {})
+      case[2]()
+      eq(#db.other + #(db.loot or {}), n + 1, case[1] .. " was recorded")
+      eq(A.Data.tradeVersion, tv, case[1] .. " leaves the trade version")
+      eq(A.Data.version > v, true, case[1] .. " moves the data version")
+      eq(same(w, { stats = IS.Stats(db, item, "30d", NOW), ours = M.OurItems(db, NOW), stop = RS.StopList(db, NOW),
+        flips = F.Matched(db), chance = SC.Build(db, NOW, nil), postings = Q.PostingList(db), open = Q.OpenPostings(db) }), "",
+        "after " .. case[1] .. " every trade cache is the same table")
+      local warmReads = measure(function() M.ItemRecords(db, { itemID = 1010 }, nil, "Item 10") end)
+      eq(warmReads < 100, true, "after " .. case[1] .. " the record index is not rebuilt (" .. warmReads .. " reads)")
+    end
+
+    -- a trade record drops them all
+    local db = build(60, 30)
+    local w = warm(db)
+    A.Match.RecordSale({ itemName = "Item 5", itemID = 1005, qty = 1, gross = 77, cut = 3, depositBack = 0, t = NOW })
+    local after = { stats = IS.Stats(db, item, "30d", NOW), ours = M.OurItems(db, NOW), stop = RS.StopList(db, NOW),
+      flips = F.Matched(db), chance = SC.Build(db, NOW, nil), postings = Q.PostingList(db), open = Q.OpenPostings(db) }
+    eq(same(w, after), "chance,flips,open,ours,postings,stats,stop", "a sale drops every trade cache")
+    eq(after.stats.soldQty, w.stats.soldQty + 1, "and the tooltip numbers see the sale")
+
+    -- views that mix other gold still refresh and rebuild
+    db = build(20, 10)
+    local fired, builds = 0, 0
+    local live = true
+    A.Data.Subscribe(function() if live then fired = fired + 1 end end)
+    local function mixed() return A.Data.Memo(db, "perf|mixed", function() builds = builds + 1; return #db.other end) end
+    eq(mixed(), 0, "mixed memo built"); eq(mixed(), 0, "and held")
+    eq(builds, 1, "memo built once")
+    A.OtherGold.Add({ kind = "quest", amount = 500, source = "Quest", char = "Newbie-Realm", house = "Realm-Alliance" })
+    eq(fired, 1, "an other-gold record refreshes the views")
+    eq(mixed(), 1, "a memo that reads other gold rebuilds"); eq(builds, 2, "rebuilt once")
+    eq(Q.CharRealms(db)["Newbie-Realm"], "Realm", "the character of a new other-gold record is known")
+    local seen = false
+    for _, c in ipairs(Q.Chars(db)) do if c == "Newbie-Realm" then seen = true end end
+    eq(seen, true, "Query.Chars lists it")
+    eq(#A.Archive.OtherList(db), 1, "the other list has it")
+    live = false
+
+    -- every writer and editor of a trade record moves the trade version
+    local function moves(label, fn)
+      local before = A.Data.tradeVersion
+      fn()
+      eq(A.Data.tradeVersion > before, true, "trade version moves on " .. label)
+    end
+    do
+      fresh()
+      local clock = 5000
+      local savedGT = GetTime
+      function GetTime() clock = clock + 1; return clock end
+      local pdb = A.DB.Get()
+      local P = A.Posting
+      local info = { itemID = 1, link = "[x]|h[Rosecap]|h", qty = 1, unit = 1, duration = 1, deposit = 1 }
+      moves("Posting.Add", function() P.Add(info) end)
+      moves("Posting.OnCreated", function() P.OnCreated(1) end)
+      P.Add(info)
+      moves("Posting.OnPostError (a refused post is dropped)", function() P.OnPostError() end)
+      moves("Purchase.Record", function() A.Purchase.Record({ itemName = "Rosecap", qty = 2, price = 50, t = NOW }) end)
+      local sale
+      moves("Match.RecordSale", function() sale = A.Match.RecordSale({ itemName = "Rosecap", qty = 1, gross = 100, cut = 5, depositBack = 1, t = NOW }) end)
+      moves("Match.RecordFailure", function() A.Match.RecordFailure("expired", { itemName = "Rosecap", qty = 1, t = NOW }) end)
+      pdb.postings[900] = { id = 900, t = NOW - 90 * DAY, itemID = 7, itemName = "Old", qty = 1, remaining = 1, unit = 5, deposit = 2,
+        duration = 1, state = "open", char = A.Util.Char(), house = "Realm-Alliance" }
+      moves("Match.MarkLost", function() eq(A.Match.MarkLost(NOW), 1, "one overdue posting marked lost") end)
+      pdb.sales[#pdb.sales + 1] = { id = A.DB.NextId(), t = NOW, itemName = "Prov", qty = 1, gross = 100, cut = 0, depositBack = 0,
+        char = A.Util.Char(), house = "Realm-Alliance", provisional = true }
+      moves("Mail.Upgrade (a provisional sale gets its invoice)", function()
+        eq(A.Mail.Upgrade({ kind = "sale", itemName = "Prov", qty = 1, bid = 100, cut = 10, deposit = 10, who = "Buyer" }, NOW), true, "upgraded")
+      end)
+      pdb.purchases[#pdb.purchases + 1] = { id = A.DB.NextId(), t = NOW, itemName = "ProvBuy", qty = 2, price = 90, unit = 45,
+        char = A.Util.Char(), house = "Realm-Alliance", provisional = true }
+      moves("Mail.Upgrade (a provisional purchase gets its invoice)", function()
+        eq(A.Mail.Upgrade({ kind = "purchase", itemName = "ProvBuy", qty = 2, bid = 100, who = "Seller", itemID = 9 }, NOW), true, "upgraded")
+      end)
+      -- a pending post the server never answered is dropped on the next answer (dropStale)
+      pdb.postings[901] = { id = 901, t = time() - 600, itemID = 8, itemName = "Stale", qty = 1, remaining = 1, unit = 5, deposit = 2,
+        duration = 1, state = "pending", char = A.Util.Char(), house = "Realm-Alliance" }
+      moves("Posting stale drop", function() P.OnCreated(12345) end)
+      eq(pdb.postings[901], nil, "the stale pending post is gone")
+      -- the fee of a cancelled auction goes on its posting
+      do
+        local gold, savedMoney = 100000, GetMoney
+        function GetMoney() return gold end
+        local op = P.Add({ itemID = 3, link = "[x]|h[Cancelled]|h", qty = 1, unit = 50, duration = 1, deposit = 1 })
+        P.OnCreated(777)
+        P.OnCancel(777)
+        gold = gold - 25
+        moves("Posting cancel fee", function() P.OnMoney() end)
+        eq(op.cancelFee, 25, "the fee is on the posting")
+        GetMoney = savedMoney
+      end
+      -- an import lands over several frames: every batch invalidates, not just the last
+      do
+        local queued, savedTimer = {}, C_Timer
+        C_Timer = { After = function(_, fn) queued[#queued + 1] = fn end }
+        local plan = { sales = {} }
+        for n = 1, 600 do plan.sales[n] = { key = "perf-batch-" .. n, t = NOW - n, itemName = "Batch", qty = 1, gross = 10, cut = 0, depositBack = 0 } end
+        A.JImport.Apply(plan, function() end)
+        eq(#queued, 1, "the first batch is in and the next waits")
+        moves("Journalator.Apply, a middle batch", function() table.remove(queued, 1)() end)
+        eq(#queued, 1, "a third batch waits")
+        table.remove(queued, 1)()
+        eq(#pdb.sales >= 600, true, "the whole plan is in")
+        C_Timer = savedTimer
+      end
+      local man
+      moves("Manual.Add", function() man = A.Manual.Add(pdb, "sale", { name = "Manual", qty = 1, amount = 900 }) end)
+      moves("Manual.Edit", function() A.Manual.Edit(pdb, man.id, { amount = 950 }) end)
+      moves("Manual.Delete", function() A.Manual.Delete(pdb, man.id) end)
+      moves("Cost.SetOverride", function() A.Cost.SetOverride(pdb, { itemID = 5 }, 100) end)
+      moves("Archive.Run", function() A.Archive.Run(pdb, 1, NOW + 400 * DAY) end)
+      moves("Archive.Restore", function() A.Archive.Restore(pdb) end)
+      local str = A.Export.Build(pdb, NOW)
+      moves("Export.Import merge", function() A.Export.Import(str, "merge") end)
+      moves("Export.Import replace", function() A.Export.Import(str, "replace") end)
+      moves("Import undo", function()
+        A.AuctionatorPosts.Import({ ["1210"] = { { price = 350, quantity = 1, time = NOW - 5000 } }, ["__dbversion"] = 2 })
+        local before = A.Data.tradeVersion
+        A.ImportLog.Undo(A.DB.Get())
+        eq(A.Data.tradeVersion > before, true, "undo moved it itself")
+      end)
+      moves("DB.ApplyData", function() A.DB.ApplyData({ sales = {}, nextId = 1 }) end)
+      moves("DB.Restore", function() A.DB.Safety("test"); A.DB.Restore("safety") end)
+      moves("DB.EraseRecords", function() A.DB.EraseRecords() end)
+      moves("DB.Reset", function() A.DB.Reset() end)
+      moves("DB.Init (migration)", function() A.DB.Init() end)
+      GetTime = savedGT
+    end
+  end
+
+  -- ## Guard: only the files known to write trade records do. A new file that writes sales, purchases, failures or
+  -- postings must call Data.Changed (the trade caches no longer notice by themselves): add it to the writer cases
+  -- above and to this list.
+  do
+    local WRITERS = { ["Import/Journalator.lua"] = true, ["Recorder/Posting.lua"] = true, ["Recorder/Purchase.lua"] = true,
+      ["Ledger/Export.lua"] = true, ["Ledger/Archive.lua"] = true, ["Ledger/Match.lua"] = true }
+    local toc = io.open("ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc", "rb")
+    eq(toc ~= nil, true, "the toc is readable from the repo root")
+    local found, scanned = {}, 0
+    for line in toc and toc:lines() or function() end do
+      local f = line:match("^Source[/\\](.-%.lua)%s*$")
+      local fh = f and io.open("ForeverAuctionatorLedger/Source/" .. f:gsub("\\", "/"), "rb")
+      if fh then
+        scanned = scanned + 1
+        local text = fh:read("*a"); fh:close()
+        local writes, bumps = false, text:find("Data%.Changed") or text:find("Data%.Invalidate") or text:find("Archive%.Invalidate")
+        for l in text:gmatch("[^\n]+") do
+          l = l:gsub("%-%-.*$", "")
+          if not l:find("out%.") then
+            for _, name in ipairs({ "sales", "purchases", "failures", "postings" }) do
+              if l:find("table%.insert%([^,%)]-%f[%w_]" .. name .. "%f[^%w_][^,%)]-,") or l:find("table%.remove%([^,%)]-%f[%w_]" .. name .. "%f[^%w_]")
+                or l:find("%f[%w_]" .. name .. "%[[^%]]+%]%s*=[^=]") then writes = true end
+            end
+          end
+        end
+        f = f:gsub("\\", "/")
+        if writes then
+          found[f] = true
+          eq(bumps ~= nil, true, f .. " writes trade records and calls Data.Changed or Invalidate")
+        end
+      end
+    end
+    if toc then toc:close() end
+    eq(scanned > 50, true, "the guard read the sources (" .. scanned .. ")")
+    for f in pairs(found) do eq(WRITERS[f], true, f .. " writes trade records: add it to the writer cases and the guard's list") end
+    for f in pairs(WRITERS) do eq(found[f], true, f .. " is still a writer (update the guard's list)") end
+  end
   fresh()
 end

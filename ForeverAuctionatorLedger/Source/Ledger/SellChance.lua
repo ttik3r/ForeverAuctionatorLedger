@@ -136,7 +136,7 @@ end
 
 -- One pass over the window: { byItem = { [itemID] = summary (SC.Add) }, byName (postings with no item id),
 -- lambda0, speeds (ScanDiff.Speeds at that AH, or at the open one for ah nil; nil without scans) }. Cached per ah
--- and data version, to the minute (and the open AH and stored scans, for the speeds).
+-- and trade version, to the minute (and the open AH and stored scans, for the speeds).
 local cache = {}
 
 function SC.Build(db, now, ah)
@@ -146,7 +146,7 @@ function SC.Build(db, now, ah)
   local SD = A.ScanDiff
   local open, sdv = ah or A.Util.AH(), SD and SD.version
   local c = cache[slot]
-  if c and c.db == db and c.ver == A.Data.version and c.now == math.floor(now / 60) and c.open == open
+  if c and c.db == db and c.ver == A.Data.tradeVersion and c.now == math.floor(now / 60) and c.open == open
     and c.sdv == sdv then return c.v end
   local byItem, byName = {}, {}
   SC.Each(db, now, ah, function(_, x, id, name)
@@ -161,7 +161,7 @@ function SC.Build(db, now, ah)
   end
   local v = { byItem = byItem, byName = byName, lambda0 = median(rates) or SC.DEFAULT_RATE,
     speeds = SD and SD.Speeds(db, ah, now) }
-  cache[slot] = { db = db, ver = A.Data.version, now = math.floor(now / 60), open = open, sdv = sdv, v = v }
+  cache[slot] = { db = db, ver = A.Data.tradeVersion, now = math.floor(now / 60), open = open, sdv = sdv, v = v }
   return v
 end
 

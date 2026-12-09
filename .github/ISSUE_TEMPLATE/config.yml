@@ -1,1 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/ttik3r/ForeverAuctionatorLedger/security/advisories/new
+    about: Something that spends, posts, cancels, mails or trades without your press, or sends your data out. Report it privately.
+  - name: Download and latest version
+    url: https://www.curseforge.com/wow/addons/forever-auctionator-ledger
+    about: The CurseForge page has the current release. Update first, then check whether the problem is still there.

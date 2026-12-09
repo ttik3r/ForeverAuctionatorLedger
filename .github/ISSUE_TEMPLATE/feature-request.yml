@@ -2,6 +2,19 @@ name: Feature request
 description: Something the Ledger does not do yet that would help you at the auction house.
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        One idea per issue. The addon never buys, posts, cancels, mails or trades without your own press, and
+        it never scans the auction house: prices come from Auctionator's scans. Ideas that need one of those
+        are declined.
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched the [open and closed issues](https://github.com/ttik3r/ForeverAuctionatorLedger/issues?q=is%3Aissue) and found no request like this.
+          required: true
   - type: textarea
     id: idea
     attributes:
@@ -16,3 +29,8 @@ body:
       description: What it helps you do at the auction house, and how you do it today.
     validations:
       required: true
+  - type: input
+    id: version
+    attributes:
+      label: Addon version
+      description: The version you use, from the AddOns list. It may already be on the way in a newer one.

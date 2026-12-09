@@ -160,7 +160,7 @@ local function match(db, sameChar)
   return R
 end
 
-local cache -- valid for one data version (A.Data.version), the db and the signature below
+local cache -- valid for one trade version (A.Data.tradeVersion), the db and the signature below
 
 local function last(list) local r = list and list[#list]; return r and r.id or 0 end
 
@@ -177,7 +177,7 @@ end
 local function matched(db, sameChar)
   local view = A.Archive.View(db, nil)
   local sig = signature(view, sameChar)
-  local v = A.Data.version
+  local v = A.Data.tradeVersion
   if cache and cache.db == db and cache.v == v and cache.sig == sig then return cache.R end
   local R = match(db, sameChar)
   cache = { db = db, v = v, sig = sig, R = R }
@@ -198,13 +198,23 @@ end
 -- Realised flip numbers of one item over all history: { flips, qty, profit, roi (profit over invested),
 -- avgROI (mean of the flips' ROI), avgHold (seconds, per unit), wins } or nil when it was never flipped.
 -- For the tooltip and the Sniper buy list.
+local nameIndex = setmetatable({}, { __mode = "k" }) -- matching -> { [itemName] = item entry }, built on the first name miss
+
 function F.ItemROI(itemID, name, db)
   db = db or A.DB.Get()
   if not db then return nil end
   local R = matched(db, F.SameChar(db))
   local it = (itemID and R.byItem[itemID]) or (name and R.byItem["n:" .. name])
   if not it and name then
-    for _, v in pairs(R.byItem) do if v.itemName == name then it = v; break end end
+    local idx = nameIndex[R]
+    if not idx then
+      idx = {}
+      for _, v in pairs(R.byItem) do
+        if v.itemName and idx[v.itemName] == nil then idx[v.itemName] = v end
+      end
+      nameIndex[R] = idx
+    end
+    it = idx[name]
   end
   return it
 end

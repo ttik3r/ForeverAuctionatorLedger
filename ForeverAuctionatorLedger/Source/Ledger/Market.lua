@@ -58,15 +58,15 @@ local function recItemID(r) return r.itemID or U.ItemIDFromLink(r.link) end
 
 -- Items we have records for: map key -> { key, itemID, name, link, sold30, lastT }, plus list.
 -- Records with only a name join the item id seen elsewhere under the same name.
--- Cached per data version and hour of `now` (sold30 counts from the start of that hour), one entry only: the
+-- Cached per trade version and hour of `now` (sold30 counts from the start of that hour), one entry only: the
 -- price recorder asks on every Auctionator update. The map and list are shared, callers must not modify them.
 local ours
 function M.OurItems(db, now)
   local hour = now - now % 3600
   local c = ours
-  if not (c and c.db == db and c.v == A.Data.version and c.nid == db.nextId and c.hour == hour) then
+  if not (c and c.db == db and c.v == A.Data.tradeVersion and c.hour == hour) then
     local map, order = M.BuildOurItems(db, hour)
-    c = { db = db, v = A.Data.version, nid = db.nextId, hour = hour, map = map, order = order }
+    c = { db = db, v = A.Data.tradeVersion, hour = hour, map = map, order = order }
     ours = c
   end
   return c.map, c.order
@@ -174,12 +174,12 @@ function M.RecMatches(r, item, baseName)
   return name ~= nil and r.itemName == name
 end
 
--- Per-list record index for ItemRecords, valid for one data version and list length: records by
+-- Per-list record index for ItemRecords, valid for one trade version and list length: records by
 -- item id, by name, and the ones without any item id by name. Built in one pass, so looking up an
 -- item costs its own records, not the whole list.
 local indexes = setmetatable({}, { __mode = "k" })
 local function indexOf(list)
-  local n, v = #list, A.Data.version
+  local n, v = #list, A.Data.tradeVersion
   local ix = indexes[list]
   if ix and ix.v == v and ix.n == n then return ix end
   local byID, byName, noID = {}, {}, {}
@@ -205,6 +205,18 @@ local function indexOf(list)
   return ix
 end
 
+-- Position of every record in the indexed list (built on first use), to merge record sets back into list order.
+local function positions(ix)
+  if not ix.pos then
+    ix.pos = {}
+    for i = 1, ix.n do ix.pos[ix.list[i]] = i end
+  end
+  return ix.pos
+end
+
+-- The record index of a trade list and its positions, for Results.StopOf.
+M.IndexOf, M.Positions = indexOf, positions
+
 -- Records of list that RecMatches the item, in list order (unfiltered by time or character).
 local function matching(list, item, name)
   local ix = indexOf(list)
@@ -214,14 +226,10 @@ local function matching(list, item, name)
   local a, b = ix.byID[item.itemID], name ~= nil and ix.noID[name] or nil
   if not b then return a or {} end
   if not a then return b end
-  if not ix.pos then
-    ix.pos = {}
-    for i = 1, ix.n do ix.pos[ix.list[i]] = i end
-  end
+  local pos = positions(ix)
   local out = {}
   for i = 1, #a do out[i] = a[i] end
   for i = 1, #b do out[#out + 1] = b[i] end
-  local pos = ix.pos
   table.sort(out, function(x, y) return pos[x] < pos[y] end)
   return out
 end
