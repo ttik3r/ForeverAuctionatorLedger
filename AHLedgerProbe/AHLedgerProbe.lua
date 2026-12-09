@@ -503,6 +503,280 @@ local function tradeskillProbe()
   end
 end
 
+-- ## Scan tap (AHL-73): what Auctionator's scans leave readable to another addon. Listen only: this never
+-- calls ReplicateItems or SendBrowseQuery. Runs go to AHLEDGER_PROBE.scan (newest SCAN_CAP), apart from the
+-- capped log so profession casts cannot push them out. Counts, field names and timings only, no listings.
+local SCAN_CAP = 30
+local REPL_BATCH = 500 -- replicate rows read per frame
+local sf = CreateFrame("Frame")
+local visit -- the open AH visit: counters, saved as one run on AUCTION_HOUSE_CLOSED
+local busStart = {} -- [family] = ms at Auctionator's ScanStart
+
+local function ms() return debugprofilestop and debugprofilestop() or GetTime() * 1000 end
+local function round(x) return x and math.floor(x * 10 + 0.5) / 10 end
+
+local function scanRun(kind, data)
+  local p = db()
+  p.scan = p.scan or {}
+  local s = p.scan
+  data.kind, data.t = kind, time()
+  s[#s + 1] = clean(data)
+  while #s > SCAN_CAP do table.remove(s, 1) end
+  if p.chat then print("|cff66ccffAHLP scan|r " .. kind .. ": " .. short(s[#s])) end
+end
+
+-- "key:type,..." of a table, sorted
+local function fieldsOf(t)
+  if type(t) ~= "table" then return type(t) end
+  local o = {}
+  for k, v in pairs(t) do o[#o + 1] = tostring(k) .. ":" .. type(v) end
+  table.sort(o)
+  return table.concat(o, ",")
+end
+local function bump(t, k) k = tostring(k); t[k] = (t[k] or 0) + 1 end
+
+-- Auctionator's scan settings and the APIs the tap needs
+local function scanConfig()
+  local A, AH = Auctionator, C_AuctionHouse
+  local r = { auctionator = type(A) }
+  pcall(function()
+    local C = A.Config
+    r.replicateScan = C.Get(C.Options.REPLICATE_SCAN)
+    r.autoscan = C.Get(C.Options.AUTOSCAN)
+    r.autoscanMinutes = C.Get(C.Options.AUTOSCAN_INTERVAL)
+  end)
+  pcall(function()
+    local st, now = A.SavedState, time()
+    r.lastReplicateAgo = st.TimeOfLastReplicateScan and now - st.TimeOfLastReplicateScan
+    r.lastBrowseAgo = st.TimeOfLastBrowseScan and now - st.TimeOfLastBrowseScan
+  end)
+  pcall(function() r.isForever = A.Constants.IsForever end)
+  r.eventBus = type(A and A.EventBus)
+  r.fullScanEvents = type(A and A.FullScan and A.FullScan.Events)
+  r.incrementalEvents = type(A and A.IncrementalScan and A.IncrementalScan.Events)
+  r.api = {}
+  for _, n in ipairs({ "ReplicateItems", "GetNumReplicateItems", "GetReplicateItemInfo", "GetReplicateItemTimeLeft",
+    "GetReplicateItemLink", "GetBrowseResults", "HasFullBrowseResults" }) do
+    r.api[n] = type(AH and AH[n])
+  end
+  pcall(function() r.npcFaction = UnitFactionGroup("npc") end)
+  return r
+end
+
+-- Read the replicate list as it stands, REPL_BATCH rows per frame: counts, time-left bands, cost.
+-- One read at a time: triggers during a read are counted (coalesced) and cause one re-read after it.
+-- Closing the AH ends a read at its next frame (gen changes) and drops a pending re-read.
+local reading, rereadTrigger, coalesced, gen = false, nil, 0, 0
+local readReplicate
+local function finishRead(r)
+  r.coalesced = coalesced
+  reading, coalesced = false, 0
+  scanRun("replicate", r)
+  local again = rereadTrigger
+  rereadTrigger = nil
+  if again then readReplicate(again .. "_reread") end
+end
+
+function readReplicate(trigger)
+  if reading then
+    coalesced, rereadTrigger = coalesced + 1, trigger
+    return
+  end
+  local AH = C_AuctionHouse
+  if not (AH and AH.GetNumReplicateItems and AH.GetReplicateItemInfo) then
+    reading = true
+    finishRead({ trigger = trigger, error = "no replicate API" })
+    return
+  end
+  local okN, n = pcall(AH.GetNumReplicateItems)
+  n = okN and tonumber(n) or 0
+  if n <= 0 and trigger ~= "manual" then return end -- nothing loaded: no empty run per event
+  reading = true
+  local r = { trigger = trigger, listings = n, items = 0, qty = 0, noBuyout = 0, noItem = 0, notLoaded = 0,
+    timeLeft = {}, batches = 0, maxBatchMs = 0, totalMs = 0 }
+  local seen, i, t0, myGen = {}, 0, ms(), gen
+  local function step()
+    if myGen ~= gen then
+      r.stopped, r.rowsRead, rereadTrigger = "ah_closed", i, nil
+      finishRead(r)
+      return
+    end
+    local b0 = ms()
+    local last = math.min(i + REPL_BATCH, n) - 1
+    for idx = i, last do
+      local info = pack(AH.GetReplicateItemInfo(idx))
+      if idx == 0 then
+        local ty = {}
+        for k = 1, info.n do ty[k] = type(info[k]) end
+        r.infoN, r.infoTypes = info.n, table.concat(ty, ",")
+      end
+      -- Auctionator's layout: [3] count, [10] buyout, [17] itemID, [18] hasAllInfo
+      local id, count, buyout = info[17], tonumber(info[3]) or 0, tonumber(info[10]) or 0
+      if not id then
+        r.noItem = r.noItem + 1
+      else
+        if not seen[id] then seen[id] = true; r.items = r.items + 1 end
+        r.qty = r.qty + count
+        if buyout <= 0 then r.noBuyout = r.noBuyout + 1 end
+        if not info[18] then r.notLoaded = r.notLoaded + 1 end
+      end
+      bump(r.timeLeft, AH.GetReplicateItemTimeLeft and AH.GetReplicateItemTimeLeft(idx))
+    end
+    local dt = ms() - b0
+    r.batches, r.totalMs = r.batches + 1, r.totalMs + dt
+    if dt > r.maxBatchMs then r.maxBatchMs = dt end
+    i = last + 1
+    if i < n then
+      C_Timer.After(0, function()
+        local ok, err = pcall(step)
+        if not ok then r.error = tostring(err); finishRead(r) end
+      end)
+    else
+      r.wallMs, r.totalMs, r.maxBatchMs = round(ms() - t0), round(r.totalMs), round(r.maxBatchMs)
+      finishRead(r)
+    end
+  end
+  if n <= 0 then finishRead(r); return end
+  local ok, err = pcall(step)
+  if not ok then r.error = tostring(err); finishRead(r) end
+end
+
+-- Auctionator's scan events (EventBus): what each ScanComplete hands its listeners. The rows are summed
+-- REPL_BATCH per frame, so a full scan's 100k rows never cost Auctionator's completion frame. The table is
+-- Auctionator's: rowsRead < rows means it shrank while we read.
+local function busComplete(family, data)
+  local t0 = ms()
+  local rows = type(data) == "table" and #data or 0
+  local r = { family = family, elapsedMs = busStart[family] and round(t0 - busStart[family]),
+    rows = type(data) == "table" and rows or type(data) }
+  busStart[family] = nil
+  if rows == 0 or not data[1] then scanRun("bus_complete", r); return end
+  r.rowFields = fieldsOf(data[1])
+  local incremental = family == "incremental" -- browse results: itemKey, minPrice, totalQuantity, ...
+  if incremental then
+    r.itemKeyFields = fieldsOf(data[1].itemKey)
+  else -- replicate rows: { replicateInfo, itemLink, timeLeft }
+    r.timeLeft = {}
+    r.replicateInfoN = type(data[1].replicateInfo) == "table" and #data[1].replicateInfo or nil
+  end
+  local items, qty, zero, i = {}, 0, 0, 1
+  r.items, r.batches, r.maxBatchMs = 0, 0, 0
+  local function step()
+    local b0 = ms()
+    local last = math.min(i + REPL_BATCH - 1, #data)
+    for idx = i, last do
+      local row = data[idx]
+      if incremental then
+        local id = type(row.itemKey) == "table" and row.itemKey.itemID
+        if id and not items[id] then items[id] = true; r.items = r.items + 1 end
+        qty = qty + (tonumber(row.totalQuantity) or 0)
+        if (tonumber(row.minPrice) or 0) <= 0 then zero = zero + 1 end
+      else
+        local info = row.replicateInfo or {}
+        local id = info[17]
+        if id and not items[id] then items[id] = true; r.items = r.items + 1 end
+        qty = qty + (tonumber(info[3]) or 0)
+        if (tonumber(info[10]) or 0) <= 0 then zero = zero + 1 end
+        bump(r.timeLeft, row.timeLeft)
+      end
+    end
+    local dt = ms() - b0
+    r.batches = r.batches + 1
+    if dt > r.maxBatchMs then r.maxBatchMs = dt end
+    i = last + 1
+    if i <= #data then
+      C_Timer.After(0, function()
+        local ok, err = pcall(step)
+        if not ok then r.error = tostring(err); scanRun("bus_complete", r) end
+      end)
+    else
+      r.rowsRead, r.qty, r.noPrice = i - 1, qty, zero
+      r.summaryMs, r.maxBatchMs = round(ms() - t0), round(r.maxBatchMs)
+      scanRun("bus_complete", r)
+    end
+  end
+  step()
+end
+
+local function busInit()
+  local A = Auctionator
+  if not (A and A.EventBus and A.EventBus.Register) then log("scan_bus", { error = "no Auctionator.EventBus" }, true); return end
+  local names, map = {}, {}
+  for family, ev in pairs({ full = A.FullScan and A.FullScan.Events, incremental = A.IncrementalScan and A.IncrementalScan.Events }) do
+    if type(ev) == "table" then
+      for k, v in pairs(ev) do
+        if k ~= "ScanProgress" then names[#names + 1] = v; map[v] = { family, k } end
+      end
+    end
+  end
+  local listener = {}
+  function listener:ReceiveEvent(name, data)
+    local m = map[name]
+    if not m then return end
+    local family, what = m[1], m[2]
+    if what == "ScanStart" then
+      busStart[family] = ms()
+      if visit then visit[family .. "Start"] = (visit[family .. "Start"] or 0) + 1 end
+    elseif what == "ScanComplete" then
+      local ok, err = pcall(busComplete, family, data)
+      if not ok then scanRun("bus_complete", { family = family, error = tostring(err) }) end
+    elseif what == "ScanFailed" then
+      scanRun("bus_failed", { family = family })
+    elseif visit then
+      bump(visit, family .. what) -- PricesProcessed: every browse batch Auctionator stored
+    end
+  end
+  local ok, err = pcall(A.EventBus.Register, A.EventBus, listener, names)
+  log("scan_bus", { registered = ok, err = not ok and tostring(err) or nil, events = names }, true)
+end
+
+local function saveVisit(why)
+  if not visit then return end
+  visit.seconds, visit.ended = time() - visit.started, why
+  scanRun("visit", visit)
+  visit = nil
+end
+
+for _, e in ipairs({ "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
+  "AUCTION_HOUSE_BROWSE_RESULTS_ADDED", "REPLICATE_ITEM_LIST_UPDATE", "PLAYER_LOGOUT" }) do
+  pcall(sf.RegisterEvent, sf, e)
+end
+sf:SetScript("OnEvent", function(_, e, ...)
+  if e == "AUCTION_HOUSE_SHOW" then
+    saveVisit("reopened") -- a SHOW without a CLOSED
+    visit = { started = time(), config = scanConfig(), updated = 0, added = 0, addedRows = 0, maxAdded = 0,
+      replicateEvents = 0 }
+  elseif e == "AUCTION_HOUSE_CLOSED" then
+    gen = gen + 1
+    saveVisit("closed")
+  elseif e == "PLAYER_LOGOUT" then -- also /reload: saved variables are written after this
+    saveVisit("logout")
+  elseif e == "REPLICATE_ITEM_LIST_UPDATE" then
+    if visit then visit.replicateEvents = visit.replicateEvents + 1 end
+    readReplicate("event")
+  elseif visit and e == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
+    -- count only: GetBrowseResults returns the whole list, every update, during a browse scan (FAL-183)
+    visit.updated = visit.updated + 1
+  elseif visit and e == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
+    local added = ...
+    local n = type(added) == "table" and #added or 0
+    visit.added, visit.addedRows = visit.added + 1, visit.addedRows + n
+    if n > visit.maxAdded then visit.maxAdded = n end
+    if n > 0 and not visit.browseFields then
+      visit.browseFields, visit.itemKeyFields = fieldsOf(added[1]), fieldsOf(added[1].itemKey)
+    end
+  end
+end)
+
+-- /ahlprobe scan: the newest runs; /ahlprobe scan read: read the replicate list now; /ahlprobe scan config
+local function scanCmd(arg)
+  if arg == "read" then readReplicate("manual"); print("AHLP: reading the replicate list (see /ahlprobe scan)"); return end
+  if arg == "config" then print("AHLP scan config: " .. short(clean(scanConfig()))); return end
+  local s = db().scan or {}
+  if #s == 0 then print("AHLP: no scan runs yet (open the AH and let Auctionator scan)"); return end
+  for i = math.max(1, #s - 7), #s do print(i, date("%H:%M:%S", s[i].t), s[i].kind, short(s[i])) end
+end
+
 -- Events (full args logged).
 local plain = {
   "CHAT_MSG_MONEY", "CHAT_MSG_CURRENCY",
@@ -531,6 +805,7 @@ end
 f:SetScript("OnEvent", function(_, e, ...)
   if e == "PLAYER_LOGIN" then
     db()
+    busInit()
     hookPost("PostItem", "CalculateItemDeposit")
     hookPost("PostCommodity", "CalculateCommodityDeposit")
     hookCancel()
@@ -644,6 +919,8 @@ SlashCmdList.AHLPROBE = function(msg)
     table.sort(on); table.sort(off)
     print("AHLP registered: " .. table.concat(on, " "))
     print("AHLP not available: " .. table.concat(off, " "))
+  elseif cmd == "scan" then
+    scanCmd(arg)
   elseif cmd == "dump" then
     local l = db().log
     for i = math.max(1, #l - 19), #l do
@@ -653,6 +930,6 @@ SlashCmdList.AHLPROBE = function(msg)
     db().log = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | ui | events | dump | clear | chat on|off")
+    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | ui | scan [read|config] | events | dump | clear | chat on|off")
   end
 end
