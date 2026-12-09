@@ -102,6 +102,42 @@ return function(A, eq, fresh, NOW)
   eq(CV.ForItem(10, t0 + 420).outputID, 100, "a removed own recipe is dropped"); eq(builds, 5, "and rebuilds the index")
   C.Chains, CV.Index, A.Mastercraft.Recipes = savedChains, savedIndex, savedMC
 
+  -- the same with the real Mastercraft.Recipes: off (one shared empty table) and on (a re-walk that finds the same
+  -- recipes keeps the table; a change to the saved table, edited in place as Mastercraft does, shows after its TTL)
+  do
+    local MCm, savedDB = A.Mastercraft, MastercraftDB
+    local savedTime, clock = time, NOW
+    time = function() return clock end
+    local builds2 = 0
+    CV.Index = function(r) builds2 = builds2 + 1; return savedIndex(r) end
+    C.Chains = function() return sellOf, sellOf end
+    fresh(); MCm.Recheck()
+    db = A.DB.Get()
+    db.recipes = { [9] = rec(100, 1, { { 10, 2 } }, "Own bolt") }
+    prices = { [10] = 100, [100] = 260 }
+    A.DB.Get().settings.useMastercraft = false
+    eq(MCm.Recipes(), MCm.Recipes(), "Mastercraft off: the same empty table every call")
+    for i = 0, 5 do eq(CV.ForItem(10, NOW + i * 60) ~= nil, true, "off: verdict " .. i); clock = NOW + (i + 1) * 60 end
+    eq(builds2, 1, "Mastercraft off, calls 60 s apart: the index is built once")
+
+    A.DB.Get().settings.useMastercraft = nil
+    MastercraftDB = { recipes = { P = { Cooking = { list = {
+      { id = 20, output = 100, name = "MC bolt", learned = true, reagents = { { itemID = 10, qty = 1 } } } } } } } }
+    MCm.Recheck(); builds2 = 0; clock = NOW + 1000
+    local t1 = clock
+    eq(CV.ForItem(10, t1).recipeID, 20, "Mastercraft on: its recipe is the verdict")
+    for i = 1, 5 do clock = t1 + i * 60; CV.ForItem(10, clock) end
+    eq(builds2, 1, "Mastercraft on, unchanged, calls 60 s apart: the index is built once")
+    MastercraftDB.recipes.P.Cooking.list[1].reagents[1].qty = 3 -- in place, as Mastercraft does
+    clock = t1 + 6 * 60
+    eq(CV.ForItem(10, clock).recipeID, 9, "the changed saved table is read after the TTL (the own 2-cloth bolt now wins)")
+    eq(builds2, 2, "and rebuilds the index once")
+    clock = t1 + 7 * 60; CV.ForItem(10, clock)
+    eq(builds2, 2, "then it stays built")
+    CV.Index, C.Chains = savedIndex, savedChains
+    time, MastercraftDB = savedTime, savedDB; MCm.Recheck()
+  end
+
   -- ## Craft for vendor
   fresh(); VD.ResetCache()
   db = A.DB.Get()
