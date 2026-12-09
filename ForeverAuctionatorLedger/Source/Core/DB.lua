@@ -51,6 +51,7 @@ local function defaults()
     kept = {},         -- [itemID] = t: items the sell advice never suggests selling, see Ledger/Kept
     bagSlots = {},     -- [itemID] = slots: size of every bag seen on a tooltip or worn, account-wide, see Ledger/BagSlots
     trade = {},        -- learned crate and writ facts: { favor = {[sealedCrateID] = n}, favorSeen = {[sealedCrateID] = {[n] = times}}, bundles = {[crateID] = {{itemID?, qty, name}}}, writs = {[questID] = qty} }, see Ledger/Favor
+    edits = 0,         -- changes to the save (A.Data.Changed and Invalidate, migration steps), never reset: the login backup's signatures
   }
 end
 
@@ -662,7 +663,7 @@ local function migrate(db, from)
   if type(db.trade) ~= "table" then db.trade = {} end -- learned crate Favor, crate bundles, writ quantities (Ledger/Favor)
   if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
   for _, step in ipairs(STEPS) do
-    if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
+    if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true; db.edits = (tonumber(db.edits) or 0) + 1 end -- steps edit records in place
   end
   if not db.candlesCompact then
     DB.CompactCandles(db.candles)
@@ -674,10 +675,10 @@ end
 
 
 -- ## Saved-data safety
--- AHLEDGER_META = { t, counts } describes the last good state, so a blank load (the client wrote the
+-- AHLEDGER_META = { t, counts, version, edits } describes the last good state, so a blank load (the client wrote the
 -- file but loaded nothing) is told apart from a new install. AHLEDGER_BAK = { prev, safety }, each
--- { t, reason, counts, data }: at most two copies, each replaced by the next of its kind.
--- prev is the state loaded at login. An unchanged login keeps the existing copy.
+-- { t, reason, counts, data, sig }: at most two copies, each replaced by the next of its kind.
+-- prev is the state loaded at login. A login that changed nothing keeps the existing copy.
 -- safety is taken before Reset, EraseRecords, an import, a restore or a schema migration;
 -- the migration copy stays 7 days (keepUntil, or its t for a copy from before keepUntil), then a login drops it.
 -- Backups hold the record lists and settings, not price candles, inventory, gold or recipe caches. Each adds about
@@ -689,6 +690,15 @@ local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "o
   "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "craftStock",
   "loot", "sessions", "crafts", "destroys", "ahVisits", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
+
+-- The large record lists, which a login compares by a signature instead of record by record: their length (a count
+-- for the maps) and last record id. Every writer of them ends with A.Data.Changed or Invalidate, which count
+-- db.edits. A list whose length or last id moved is copied; one whose signature, db.edits and db.nextId are all as at
+-- the last copy is kept; any other list is compared in full, as are the other keys (settings, sessions, AH visits
+-- and mail dedupe change without Changed). A copy from a build without signatures is compared in full, and so is
+-- every list after a session whose meta does not carry the save's edit count (a build that does not count edits).
+local SIG_KEYS = { postings = "map", sales = "list", purchases = "list", failures = "list", other = "list",
+  loot = "list", crafts = "list", archive = "map", importedKeys = "map" }
 
 local function deepCopy(v)
   if type(v) ~= "table" then return v end
@@ -743,15 +753,43 @@ local function same(a, b)
   return true
 end
 
+local function signature(db)
+  local lists = {}
+  for k, kind in pairs(SIG_KEYS) do
+    local v = db[k]
+    if type(v) == "table" then
+      if kind == "map" then lists[k] = { n = tcount(v) }
+      else
+        local last = v[#v]
+        lists[k] = { n = #v, last = type(last) == "table" and last.id or nil }
+      end
+    end
+  end
+  return { edits = db.edits, nextId = db.nextId, lists = lists }
+end
+
+-- Whether list k is as in the copy whose signature is old: true (nothing changed since), false (its length or
+-- last record moved), nil (unknown: compare it).
+local function unchanged(k, sig, old)
+  local a, b = sig.lists[k], type(old) == "table" and type(old.lists) == "table" and old.lists[k]
+  if not (a and b) then return nil end
+  if a.n ~= b.n or a.last ~= b.last then return false end
+  if sig.edits == old.edits and sig.nextId == old.nextId then return true end
+end
+
 -- Compare one subtree at a time so even an in-place edit is backed up, but a new play session
 -- doesn't copy the whole ledger. Reused tables belong solely to backups; ApplyData copies on restore.
-local function snapshot(db, reason, counts, previous)
+-- trust: the edit count covers every change since the previous copy (DB.Init), so its signature can stand in.
+local function snapshot(db, reason, counts, previous, trust)
   local old = previous and previous.data
+  local sig = signature(db)
   local data
   for i, k in ipairs(BACKUP_KEYS) do
     local value = db[k]
     local saved = old and old[k]
-    if not old or not same(value, saved) then
+    local keep = old and unchanged(k, sig, trust and previous.sig)
+    if keep == nil and old then keep = same(value, saved) end
+    if not keep then
       if not data then
         data = {}
         for j = 1, i - 1 do local key = BACKUP_KEYS[j]; data[key] = old[key] end
@@ -761,8 +799,8 @@ local function snapshot(db, reason, counts, previous)
       data[k] = saved
     end
   end
-  if not data then return previous end
-  return { t = time(), reason = reason, counts = counts or DB.Counts(db), data = data }
+  if not data then previous.sig = sig; return previous end -- still the state the copy holds
+  return { t = time(), reason = reason, counts = counts or DB.Counts(db), data = data, sig = sig }
 end
 
 -- Keep a safety copy of the live data, unless it holds no records (an empty copy would replace a useful one).
@@ -775,7 +813,7 @@ function DB.Safety(reason)
 end
 
 local function writeMeta(db)
-  AHLEDGER_META = { t = time(), counts = DB.Counts(db), version = VERSION }
+  AHLEDGER_META = { t = time(), counts = DB.Counts(db), version = VERSION, edits = db.edits }
 end
 
 -- Record the live state in AHLEDGER_META (login, logout, Reset, EraseRecords). An unrecovered blank load
@@ -821,6 +859,7 @@ function DB.ApplyData(data)
   for k, v in pairs(data) do
     if not (keepProfiles and (k == "profile" or k == "profiles")) then AHLEDGER_DB[k] = deepCopy(v) end
   end
+  AHLEDGER_DB.edits = tonumber(old.edits) or 0 -- the edit count goes on from this save's, never from the data
   migrate(AHLEDGER_DB, tonumber(data.version) or 1)
   DB.blank = nil
   DB.ready = true
@@ -895,7 +934,9 @@ function DB.Init()
   if counts.total > 0 then -- the loaded state is the last session's end state: it becomes the rotating backup
     AHLEDGER_BAK = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
     local bak = AHLEDGER_BAK
-    bak.prev = snapshot(AHLEDGER_DB, "login", counts, from >= VERSION and bak.prev or nil)
+    local meta = AHLEDGER_META
+    local trust = type(meta) == "table" and meta.edits ~= nil and meta.edits == AHLEDGER_DB.edits
+    bak.prev = snapshot(AHLEDGER_DB, "login", counts, from >= VERSION and bak.prev or nil, trust)
     local now = time()
     if from < VERSION then
       -- The pre-upgrade state lives in the safety slot for MIGRATION_KEEP. It shares data tables with prev, but
@@ -967,6 +1008,7 @@ function DB.EraseRecords()
   AHLEDGER_DB.trade = old.trade or AHLEDGER_DB.trade
   AHLEDGER_DB.sessionStart = old.sessionStart
   AHLEDGER_DB.profile, AHLEDGER_DB.profiles = old.profile, old.profiles
+  AHLEDGER_DB.edits = old.edits or AHLEDGER_DB.edits
   DB.ready = true
   DB.blank = nil
   writeMeta(AHLEDGER_DB)
@@ -975,7 +1017,9 @@ end
 
 function DB.Reset() -- true when a safety copy was made (a save without records gets none)
   local copied = DB.Safety("before reset")
+  local edits = type(AHLEDGER_DB) == "table" and AHLEDGER_DB.edits
   AHLEDGER_DB = defaults()
+  AHLEDGER_DB.edits = edits or AHLEDGER_DB.edits
   DB.ready = true
   DB.blank = nil
   writeMeta(AHLEDGER_DB)

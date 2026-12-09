@@ -11,11 +11,18 @@ local listeners = {}
 
 D.version = 0
 
+-- db.edits counts the changes to the save, so the login backup can keep a record list it did not compare when
+-- nothing changed since its copy (Core/DB.lua, snapshot).
+local function edited()
+  local db = A.DB and A.DB.Get()
+  if type(db) == "table" then db.edits = (tonumber(db.edits) or 0) + 1 end
+end
+
 -- fn() runs after the records change, at most once per frame. Caches key on D.version instead.
 function D.Subscribe(fn) table.insert(listeners, fn) end
 
 -- Drop every cache without telling the views (a bulk edit that calls Changed itself right after).
-function D.Invalidate() D.version = D.version + 1 end
+function D.Invalidate() D.version = D.version + 1; edited() end
 
 -- Per-db memo valid for one data version: D.Memo(db, key, build) returns build(db) computed once
 -- until Changed / Invalidate runs or db.nextId moves (every new record takes an id). The result is
@@ -45,6 +52,7 @@ end
 
 function D.Changed()
   D.version = D.version + 1
+  edited()
   if pending then return end
   if C_Timer and C_Timer.After then
     pending = true

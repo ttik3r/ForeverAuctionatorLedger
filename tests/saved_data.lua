@@ -147,7 +147,7 @@ return function(A, eq, fresh, NOW)
   local previous = AHLEDGER_BAK.prev
   DB.Init()
   eq(AHLEDGER_BAK.prev, previous, "unchanged login does not rotate prev")
-  AHLEDGER_DB.sales[1].gross = 110
+  AHLEDGER_DB.sales[1].gross = 110; A.Data.Changed() -- an in-place edit, as a recorder makes it
   DB.Init()
   eq(DB.BackupInfo().prev.data.sales[1].gross, 110, "login records in-place edits in prev")
   eq(previous.data.sales[1].gross, 100, "backups never alias live records")
@@ -255,6 +255,54 @@ return function(A, eq, fresh, NOW)
   eq(AHLEDGER_BAK.prev.data.settings == AHLEDGER_DB.settings, false, "the backup's settings are not the live table")
   AHLEDGER_DB.settings.skin = "terminal"
   eq(AHLEDGER_BAK.prev.data.settings.skin, "blizzard", "live settings edits never reach the backup")
+
+  -- a login backs up what the recorders changed since the last one: a new posting, its state and its cancel fee
+  -- (edits in place), a new sale, and loot moved into a month the archive already holds
+  do
+    fresh(); load(seed(2))
+    local oldMoney, money = GetMoney, 100000
+    GetMoney = function() return money end
+    local p = A.Posting.Add({ itemID = 9, link = "|Hitem:9::|h[Bud]|h", qty = 2, unit = 10, duration = 1, deposit = 6 })
+    DB.Init()
+    local function backed() return DB.BackupInfo().prev.data.postings[p.id] end
+    eq(backed() and backed().state, "pending", "a new posting reaches the login copy")
+    A.Posting.OnCreated(888)
+    DB.Init()
+    eq(backed().state, "open", "a posting's state change reaches the login copy")
+    A.Posting.OnCancel(888)
+    money = 99800
+    A.Posting.OnMoney()
+    eq(p.cancelFee, 200, "the cancel fee is recorded")
+    DB.Init()
+    eq(backed().cancelFee, 200, "a cancel fee reaches the login copy")
+    A.Match.RecordSale({ itemName = "Bud", qty = 1, gross = 20, cut = 1, t = NOW })
+    DB.Init()
+    eq(#DB.BackupInfo().prev.data.sales, 3, "a new sale reaches the login copy")
+    GetMoney = oldMoney
+
+    local db, old = AHLEDGER_DB, NOW - (A.Loot.KEEP_DAYS + 1) * 86400
+    local month = date("%Y-%m", old)
+    db.archive[month] = { sales = {}, purchases = {}, failures = {}, postings = {} }
+    db.loot[1] = { t = old, char = "Ann-Realm", itemID = 2589, qty = 3, source = "mob" }
+    A.Data.Changed()
+    DB.Init()
+    eq(A.Loot.Prune(db, NOW), 1, "the old loot moves to the archive")
+    DB.Init()
+    local arch = DB.BackupInfo().prev.data.archive[month]
+    eq(arch.loot and #arch.loot, 1, "loot archived into an existing month reaches the login copy")
+    eq(#DB.BackupInfo().prev.data.loot, 0, "and leaves the live loot list of the copy")
+  end
+
+  -- a session of a build that does not count edits (its logout writes the meta without them) gets a full compare
+  do
+    fresh(); load(seed(2))
+    local p = A.Posting.Add({ itemID = 9, link = "|Hitem:9::|h[Bud]|h", qty = 2, unit = 10, duration = 1, deposit = 6 })
+    DB.Init()
+    p.state = "open" -- an in-place edit without A.Data.Changed
+    AHLEDGER_META = { t = NOW, counts = DB.Counts(AHLEDGER_DB), version = DB.VERSION }
+    DB.Init()
+    eq(DB.BackupInfo().prev.data.postings[p.id].state, "open", "a login after another build's session compares in full")
+  end
 
   local oldAuctionator = Auctionator
   local keys = {}
