@@ -624,9 +624,10 @@ do
     for _, m in ipairs(A.Phases.Markers(sset_)) do if m.label == "Test marker" then found = m end end
     check(not found, "the remove popup should drop the marker")
     StaticPopup_Show = realShow
-    -- many markers (AHL-169): the before/after list moves down under the marker list and its Compare button
+    -- many markers (AHL-169): the before/after list moves down under the marker list and its Compare button; the list
+    -- shows a window of markers, so 25 of yours plus the event markers still leave the compare block its room
     local manyM = {}
-    for i = 1, 6 do manyM[i] = A.Phases.Add(sset_, string.format("2026-12-%02d", i), "Many markers check " .. i) end
+    for i = 1, 25 do manyM[i] = A.Phases.Add(sset_, string.format("2026-10-%02d", i), "Many markers check " .. i) end
     local w0, h0 = win:GetSize()
     win:SetSize(840, 498)
     for _, offset in ipairs({ 0, 2 }) do
@@ -645,7 +646,8 @@ do
         local _, cb = cyc:GetRect()
         local _, hb, _, hh = head:GetRect()
         check(cb >= hb + hh, string.format("Phases: the Compare button (bottom %.0f) sits over the Before and after heading (top %.0f) with %d markers at text size +%d",
-          cb, hb + hh, #A.Phases.Markers(sset_), offset))
+          cb, hb + hh, #A.Phases.All(sset_, time()), offset))
+        check(visibleTexts():find("later: Compare around steps through them", 1, true), "Phases: a long marker list does not say how many are hidden")
       end
     end
     for _, m in ipairs(manyM) do A.Phases.Remove(sset_, m.id) end
