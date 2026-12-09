@@ -114,6 +114,85 @@ return function(A, eq, fresh, NOW)
   A.Modules.Set("tooltip", true)
   time = saved.time
 
+  -- ## The frame-budgeted pass: slices, a changed max age, a throwing slice
+  do
+    local queue, clockNow = {}, 0
+    local savedTimer, savedClock = C_Timer, debugprofilestop
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    debugprofilestop = function() clockNow = clockNow + B.FRAME_MS; return clockNow end -- every key uses up the frame
+    local function flush() local n = 0; while #queue > 0 do local fn = table.remove(queue, 1); fn(); n = n + 1 end; return n end
+    B.ResetCache(); db.settings.sniperMaxAgeDays = 2
+    local w0 = walks
+    local r1, p1 = B.Cheapest(0)
+    eq(r1, nil, "pass: a slice leaves no result yet"); eq(p1, true, "pass: a slice leaves work pending")
+    eq(#queue > 0, true, "pass: the rest is queued for the next frame")
+    local r2, p2 = B.Cheapest(0)
+    eq(p2, true, "pass: asking again while it runs is still pending"); eq(walks, w0 + 1, "pass: asking again does not restart it")
+    flush()
+    local r3, p3 = B.Cheapest(0)
+    eq(r3 and r3.itemID, 103, "pass: flushing the queue finishes it"); eq(p3, false, "pass: nothing pending after the last slice")
+    -- another max age mid-pass restarts the walk, and the old context's answer is not shown meanwhile
+    B.ResetCache(); B.Cheapest(0)
+    db.settings.sniperMaxAgeDays = 0
+    local w1 = walks
+    local r4, p4 = B.Cheapest(0)
+    eq(r4, nil, "pass: the old max age's result is not shown for the new one")
+    eq(walks, w1 + 1, "pass: a changed max age restarts the walk"); eq(p4, true, "pass: the new walk is pending")
+    flush()
+    eq(B.Cheapest(0).itemID, 102, "pass: the restarted walk answers for the new max age")
+    -- a finished pass of one max age is not shown while another runs
+    db.settings.sniperMaxAgeDays = 2
+    local r5, p5 = B.Cheapest(0)
+    eq(r5, nil, "pass: the previous context's result is not shown while the new pass runs"); eq(p5, true, "pass: a new max age pass is pending")
+    flush()
+    eq(B.Cheapest(0).itemID, 103, "pass: then the new result shows")
+    -- the same context keeps its last result while a new pass runs (the minute is up, the data changed)
+    local tNow = NOW
+    time = function() return tNow end
+    B.ResetCache(); B.Cheapest(0); flush()
+    tNow, stampN = NOW + B.TTL + 1, stampN + 1
+    local r8, p8 = B.Cheapest(0)
+    eq(r8 and r8.itemID, 103, "pass: the same context shows its last result during the new pass"); eq(p8, true, "pass: while it runs")
+    flush()
+    -- another AH while a pass runs: the pass ends without publishing, a switch back shows nothing of it
+    B.ResetCache(); B.Cheapest(0)
+    local savedAH, ah = A.Util.AH, "blackwater"
+    A.Util.AH = function() return ah end
+    flush()
+    local r9, p9 = B.Cheapest(0)
+    eq(r9, nil, "pass: a pass cut off by another AH publishes nothing"); eq(p9, true, "pass: a new one starts for the new AH")
+    flush()
+    ah = "faction"; A.Util.AH = savedAH
+    B.ResetCache(); B.Cheapest(0)
+    A.Util.AH = function() return "blackwater" end
+    flush()
+    A.Util.AH = savedAH
+    local r10, p10 = B.Cheapest(0)
+    eq(r10, nil, "pass: switching back within the minute shows no result of the cut-off pass"); eq(p10, true, "pass: it walks again")
+    flush()
+    time = saved.time
+    -- a slice that throws clears the walk
+    B.ResetCache()
+    local realPrice = A.Market.CurrentPrice
+    A.Market.CurrentPrice = function() error("boom") end
+    local ok = pcall(B.Cheapest, 0)
+    eq(ok, true, "pass: a throwing slice does not reach the caller")
+    flush()
+    local w2 = walks
+    local _, p6 = B.Cheapest(0) -- starts a new one: not wedged
+    eq(walks, w2 + 1, "pass: after a throwing slice the next call starts a new walk"); eq(p6, false, "pass: a slice that throws leaves no walk pending")
+    flush() -- this walk holds the failing price function too, so it ends the same way
+    for _ = 1, 5 do B.Cheapest(0); flush() end
+    eq(walks, w2 + (B.MAX_FAILS - 1), "pass: after B.MAX_FAILS failures in a row no walk starts")
+    A.Market.CurrentPrice = realPrice
+    db.settings.sniperMaxAgeDays = 1 -- another context may try again
+    B.Cheapest(0)
+    flush()
+    local r7, p7 = B.Cheapest(0)
+    eq(r7 and r7.itemID, 103, "pass: and it finishes once the cause is gone"); eq(p7, false, "pass: nothing pending")
+    C_Timer, debugprofilestop = savedTimer, savedClock
+  end
+
   -- ## ForItem: a bag with its price a slot, other items nothing
   B.ResetCache(); db.settings.sniperMaxAgeDays = 2
   local f = B.ForItem(100)
@@ -124,6 +203,35 @@ return function(A, eq, fresh, NOW)
   price["100"] = nil
   eq(B.ForItem(100).perSlot, nil, "item: no price, no price a slot")
   price["100"] = 240000
+
+  -- ## C_TooltipInfo: only an answer with lines counts as a try
+  do
+    local calls, reply = 0, { lines = {} }
+    C_TooltipInfo = { GetItemByID = function() calls = calls + 1; return reply end }
+    db.bagSlots[106] = nil
+    for _ = 1, B.INFO_TRIES + 2 do B.ForItem(106) end
+    eq(calls, B.INFO_TRIES + 2, "info: a cold cache (no lines) is asked again every time")
+    reply = { lines = { { leftText = "14 Slot Bag" } } }
+    eq(B.ForItem(106).slots, 14, "info: the bag is learned once the cache is warm"); eq(db.bagSlots[106], 14, "info: and saved")
+    db.bagSlots[105] = nil; calls, reply = 0, { lines = { { leftText = "Bag" } } }
+    for _ = 1, B.INFO_TRIES + 2 do B.ForItem(105) end
+    eq(calls, B.INFO_TRIES, "info: lines without a count are tried INFO_TRIES times")
+    db.bagSlots[105] = 6
+    -- answers without lines (nil, an error, empty) stop at B.INFO_EMPTY
+    for k, kind in ipairs({ "nil", "error", "empty" }) do
+      calls = 0
+      C_TooltipInfo = { GetItemByID = function()
+        calls = calls + 1
+        if kind == "error" then error("no data") end
+        if kind == "empty" then return { lines = {} } end
+        return nil
+      end }
+      local id = 3000 + k -- a bag id of its own per kind
+      classes[id] = { 1, 0 }; A.StatsMore.ResetCache()
+      for _ = 1, B.INFO_EMPTY + 5 do B.ForItem(id) end
+      eq(calls, B.INFO_EMPTY, "info: " .. kind .. " answers are asked B.INFO_EMPTY times, then no more")
+    end
+  end
 
   -- ## Tooltip line: text and the Always / Shift / Off modes
   A.Market.NameOf = function(id) return id == 103 and "Mageweave Bag" or nil end

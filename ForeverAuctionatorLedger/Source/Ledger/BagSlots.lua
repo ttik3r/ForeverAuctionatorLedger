@@ -31,7 +31,9 @@ B.MAX_SLOTS = 40
 B.TTL = 60                       -- seconds before a pass may start again for the same data
 B.FRAME_MS = 6                   -- profiler ms per frame a pass may take
 B.EQUIPPED_EVERY = 10            -- seconds between reads of the bags you wear
-B.INFO_TRIES = 3                 -- C_TooltipInfo asks per bag and session
+B.INFO_TRIES = 3                 -- C_TooltipInfo answers with lines per bag and session
+B.INFO_EMPTY = 20                -- C_TooltipInfo answers without lines (cold cache, nil, an error) per bag and session
+B.MAX_FAILS = 3                  -- failed passes in a row with the same context before none starts (as DEDeals)
 
 local function readable(v) return not issecretvalue or not issecretvalue(v) end
 
@@ -107,13 +109,17 @@ function B.LearnEquipped(db)
 end
 
 -- The count of a bag never hovered: the client's tooltip data for the item id, when it has that call.
-local tries = {}
+local tries, empties = {}, {}
 local function fromInfo(db, itemID, quiet)
   local f = C_TooltipInfo and C_TooltipInfo.GetItemByID
-  if type(f) ~= "function" or (tries[itemID] or 0) >= B.INFO_TRIES then return nil end
-  tries[itemID] = (tries[itemID] or 0) + 1
+  if type(f) ~= "function" or (tries[itemID] or 0) >= B.INFO_TRIES or (empties[itemID] or 0) >= B.INFO_EMPTY then return nil end
   local ok, data = pcall(f, itemID)
-  if not (ok and type(data) == "table") then return nil end
+  -- a cold item cache answers without lines: not a try (the bag is asked again later), but capped separately
+  if not (ok and type(data) == "table" and type(data.lines) == "table" and #data.lines > 0) then
+    empties[itemID] = (empties[itemID] or 0) + 1
+    return nil
+  end
+  tries[itemID] = (tries[itemID] or 0) + 1
   local n = B.ParseSlots(data)
   if n then learn(db, itemID, n, quiet) end
   return n
@@ -183,12 +189,12 @@ local function context(db)
 end
 
 -- result: the last finished pass { hard, soft, t, best }. walk: the running one.
-local result, walk
+local result, walk, fails
 local listeners = {}
 
 function B.Subscribe(fn) listeners[#listeners + 1] = fn end
 
-function B.ResetCache() result, walk = nil, nil end
+function B.ResetCache() result, walk, fails = nil, nil, nil end
 
 local function notify()
   for _, fn in ipairs(listeners) do
@@ -197,22 +203,37 @@ local function notify()
   end
 end
 
+-- What a pass is for: the save, the auction house and the max age. A walk or result of another one is not shown.
+local function hardKey(db)
+  return table.concat({ tostring(db), A.Util.AH() or "faction", A.Sniper.MaxAgeDays() }, ":")
+end
+
 -- One frame of pass w: keys until B.FRAME_MS of profiler time has gone, the rest next frame. Without a profiler
 -- clock or timers (tests) it runs to the end at once. The last key publishes w and tells the subscribers next frame.
 local function advance(w, from)
   if walk ~= w then return end -- replaced or reset
   if not (A.Modules.On("tooltip") and A.DB.ready) then walk = nil; return end
+  if hardKey(A.DB.Get()) ~= w.hard then walk = nil; return end -- the context changed while it ran: its prices are not ours
   local clock = C_Timer and debugprofilestop
   local stop = clock and (from or clock()) + B.FRAME_MS
-  local keys, c, best, i, n = w.keys, w.c, w.best, w.i, #w.keys
-  while i < n do
-    i = i + 1
-    consider(keys[i], c, best)
-    if stop and clock() >= stop then break end
+  local keys, c, best, n = w.keys, w.c, w.best, #w.keys
+  local ok, err = pcall(function()
+    while w.i < n do
+      w.i = w.i + 1
+      consider(keys[w.i], c, best)
+      if stop and clock() >= stop then break end
+    end
+  end)
+  if not ok then -- a failing slice ends the pass; the next call starts a new one, B.MAX_FAILS times in a row per context
+    walk = nil
+    if not (fails and fails.hard == w.hard) then fails = { hard = w.hard, n = 0 } end
+    fails.n = fails.n + 1
+    if A.UI and A.UI.LogOnce then A.UI.LogOnce("bagslots-pass", "the bag price pass failed: " .. tostring(err)) end
+    return
   end
-  w.i = i
+  local i = w.i
   if i < n then C_Timer.After(0, function() advance(w) end); return end
-  walk, w.keys, w.c = nil, nil, nil
+  walk, fails, w.keys, w.c = nil, nil, nil, nil
   result = w
   if C_Timer then C_Timer.After(0, notify) else notify() end
 end
@@ -230,12 +251,13 @@ function B.Cheapest(subclass)
   if not (A.Modules.On("tooltip") and A.DB.ready) then return nil, false end
   local db, now = A.DB.Get(), time()
   local stamp, follows = A.History.Stamp()
-  local hard = table.concat({ tostring(db), A.Util.AH() or "faction", A.Sniper.MaxAgeDays() }, ":")
+  local hard = hardKey(db)
   local soft = table.concat({ stamp, B.version, math.floor(now / 3600) }, ":")
   local r = result
   if not (r and r.hard == hard and (now - r.t < B.TTL or r.soft == soft and follows)) then
-    if not (walk and walk.hard == hard) then start(hard, soft, context(db), now) end
-    r = result -- the last pass until the new one is done
+    local given = fails and fails.hard == hard and fails.n >= B.MAX_FAILS
+    if not given and not (walk and walk.hard == hard) then start(hard, soft, context(db), now) end
+    r = result and result.hard == hard and result or nil -- the last pass of this context until the new one is done
   end
   return r and r.best[subclass or 0] or nil, walk ~= nil
 end
