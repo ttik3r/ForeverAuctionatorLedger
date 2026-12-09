@@ -22,8 +22,10 @@ local WIDE = { ["·"] = 250, ["–"] = 500, ["—"] = 1000, ["…"] = 1000, ["×
 -- scripts/glyphs_from_probe.lua, FAL-192) replace the table above while the file exists: per measured font size, the
 -- nearest size is used, and a glyph it lacks falls back to the Palatino table x FRIZ. Not scaled by FRIZ.
 local client, clientSizes
+local mcache, mcount = {}, 0 -- PG.measure's cache; a new glyph table empties it
 function PG.setClientGlyphs(t)
   client, clientSizes = nil, nil
+  mcache, mcount = {}, 0
   if type(t) == "table" and type(t.em) == "table" then
     client, clientSizes = t.em, {}
     for sz in pairs(client) do clientSizes[#clientSizes + 1] = sz end
@@ -53,10 +55,9 @@ local function estimate(s, size)
     if u then own = own + u
     else units = units + (b and GLYPHS[b - 31] or WIDE[ch] or 500) end
   end
-  return (units * FRIZ + own) * size / 1000
+  return units * size * FRIZ / 1000 + own * size / 1000
 end
 
-local mcache, mcount = {}, 0
 function PG.measure(s, size)
   if s == "" then return 0 end
   local key = size .. "|" .. s
