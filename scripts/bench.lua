@@ -266,7 +266,7 @@ bench("Other.Rows all", function() A.Other.Rows(db, "all", nil, now) end)
 bench("Other.Rows today", function() A.Other.Rows(db, "today", nil, now) end)
 bench("Prices.Prune", function() A.Prices.Prune(db.candles, M.DayOf(now), 365) end)
 bench("Prices.Status (scan candles)", function() A.Prices.Status() end)
--- Paths the report's "Bench gaps" named, each with the realm filter on. Their limits are 1.5x what origin/next measured
+-- Paths the report's "Bench gaps" named, each with the realm filter on. Their limits are 2x what origin/next measured
 -- when they were added; the FAL task expected to tighten each one is named at it.
 -- A Stats page refresh (page:Refresh: ST.Compute, then SM.Overview with its result) after a record, five tags of 40
 -- items on the page. FAL-254 tightens both (the 1 s "all" refresh is the report's biggest single cost).
@@ -401,7 +401,7 @@ do
       total = (os.clock() - a) * 1000
     end
     -- the first walk of a session (item info cold) and a re-walk after an Auctionator update (item info cached): the
-    -- time from the Compute that starts it to the last frame. FAL-257 (the per-key work) tightens the totals and the longest frames.
+    -- time from the Compute that starts it to the last frame. FAL-268 (the re-walk's longest frame) tightens the frame limits.
     walk(true)
     print(string.format("DE + Vendor walk over %d keys, cold item info: %.0f ms in %d frames, longest frame %.1f ms",
       N_GR + N_PLAIN, total, frames, worst))
