@@ -5,6 +5,7 @@
 -- ("no history", nil, false, an error line) when Auctionator changes or is missing. Nothing outside
 -- Source/Integration names Auctionator's globals; tests/integration_rule.lua enforces it.
 local A = AHLedger
+local L = A.L
 local H = {}
 A.History = H
 
@@ -405,7 +406,7 @@ function H.CreateShoppingList(listName, specs)
     local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
     if ok and type(str) == "string" then strings[#strings + 1] = str end
   end
-  if #strings == 0 then return nil, "Auctionator could not build any search strings" end
+  if #strings == 0 then return nil, L["Auctionator could not build any search strings"] end
   local ok, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, strings) end)
   if not ok then return nil, tostring(err) end
   return #strings
@@ -424,7 +425,7 @@ end
 function H.SearchExact(names)
   local ok, err = pcall(function()
     local fn = Auctionator.API.v1.MultiSearchExact
-    if type(fn) ~= "function" then error("Auctionator search is not available") end
+    if type(fn) ~= "function" then error(L["Auctionator search is not available"]) end
     fn(CALLER, names)
   end)
   if not ok then return nil, tostring(err) end
@@ -462,12 +463,12 @@ end
 
 -- Opens it. Returns true, or nil and a short reason. The AH must be open.
 function H.OpenCancelling()
-  if not H.CanCancelTab() then return nil, "Auctionator's Cancelling tab is not available" end
+  if not H.CanCancelTab() then return nil, L["Auctionator's Cancelling tab is not available"] end
   local open = false
   pcall(function() open = AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
-  if not open then return nil, "the Auction House is not open" end
+  if not open then return nil, L["the Auction House is not open"] end
   local ok = pcall(function() AuctionatorTabs_Cancelling:Click() end)
-  if not ok then return nil, "Auctionator's Cancelling tab did not open" end
+  if not ok then return nil, L["Auctionator's Cancelling tab did not open"] end
   return true
 end
 
@@ -510,26 +511,26 @@ end
 -- Selling tab for the bag item itemID (bag and slot are a hint, the slot is checked). Returns true, or nil and a
 -- short reason. The AH must be open. The item loads asynchronously, so a late failure is printed, not returned.
 function H.SellItem(itemID, bag, slot)
-  if type(itemID) ~= "number" then return nil, "no item" end
-  if not H.CanSell() then return nil, "Auctionator's Selling tab is not available" end
+  if type(itemID) ~= "number" then return nil, L["no item"] end
+  if not H.CanSell() then return nil, L["Auctionator's Selling tab is not available"] end
   local open = false
   pcall(function() open = AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown() end)
-  if not open then return nil, "the Auction House is not open" end
+  if not open then return nil, L["the Auction House is not open"] end
   local okl, loc, blocked = pcall(sellLocation, itemID, bag, slot)
-  if not okl then return nil, "bags not readable" end
+  if not okl then return nil, L["bags not readable"] end
   if not loc then
     if blocked then
       pcall(function() -- Auctionator's own reason ("cannot be auctioned") on the error line
         if isFn(Auctionator.Selling, "ShowCannotSellReason") then Auctionator.Selling.ShowCannotSellReason(blocked)
         else C_AuctionHouse.IsSellItemValid(blocked, true) end
       end)
-      return nil, "the Auction House does not take that item"
+      return nil, L["the Auction House does not take that item"]
     end
-    return nil, "none in your bags"
+    return nil, L["none in your bags"]
   end
   local ok, err = pcall(function()
     local link = C_Item.GetItemLink(loc)
-    if type(link) ~= "string" then error("item not loaded yet") end
+    if type(link) ~= "string" then error(L["item not loaded yet"]) end
     AuctionatorTabs_Selling:Click()
     AuctionatorBagCacheFrame:CacheLinkInfo(link, function()
       local fired, why = pcall(function()
@@ -540,7 +541,7 @@ function H.SellItem(itemID, bag, slot)
         Auctionator.EventBus:RegisterSource(SELL_SOURCE, "ForeverAuctionatorLedger")
         Auctionator.EventBus:Fire(SELL_SOURCE, Auctionator.Selling.Events.BagItemClicked, info)
       end)
-      if not fired then A.Print("could not put it up for sale: " .. tostring(why)) end
+      if not fired then A.Print(L["could not put it up for sale: %s"]:format(tostring(why))) end
     end)
   end)
   if not ok then return nil, tostring(err) end
@@ -592,7 +593,7 @@ local function ahOpen()
 end
 
 -- UpdateShoppingList's reason when a background push waits for the Auction House to close.
-H.WAIT_AH = "waiting for the Auction House to close"
+H.WAIT_AH = L["waiting for the Auction House to close"]
 
 -- Deletes a shopping list: the API's DeleteShoppingList when Auctionator has it, else its list manager's Delete (what
 -- its own Delete button calls; v358's API has no list delete). Raises an error when neither exists or the list is
@@ -601,7 +602,7 @@ local function deleteList(listName)
   local fn = Auctionator.API.v1.DeleteShoppingList
   if type(fn) == "function" then return fn(CALLER, listName) end
   local lm = Auctionator.Shopping and Auctionator.Shopping.ListManager
-  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error("Auctionator cannot delete shopping lists") end
+  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error(L["Auctionator cannot delete shopping lists"]) end
   lm:Delete(listName)
 end
 
@@ -634,7 +635,7 @@ function H.UpdateShoppingList(listName, specs, opts)
     local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
     if ok and type(str) == "string" then strings[#strings + 1] = str; terms[#terms + 1] = termOf(str) end
   end
-  if #strings == 0 and not (remove and #specs == 0) then return nil, "Auctionator could not build any search strings" end
+  if #strings == 0 and not (remove and #specs == 0) then return nil, L["Auctionator could not build any search strings"] end
   local existing
   if H.CanAlterShoppingList() then
     local ok, items = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
@@ -727,13 +728,13 @@ end
 -- spec as CreateShoppingList. Returns the list's entry count, or nil and a reason.
 function H.AddToShoppingList(listName, spec)
   local ok, str = pcall(function() return Auctionator.API.v1.ConvertToSearchString(CALLER, spec) end)
-  if not ok or type(str) ~= "string" then return nil, "Auctionator could not build the search string" end
+  if not ok or type(str) ~= "string" then return nil, L["Auctionator could not build the search string"] end
   local okL, existing = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
   if not (okL and type(existing) == "table") then
     local exists = listExists(listName)
     if exists == nil then exists = not (not okL and missingListError(existing)) end
     if exists then
-      return nil, "Auctionator could not read the shopping list \"" .. listName .. "\"" .. (okL and "" or (": " .. tostring(existing)))
+      return nil, L["Auctionator could not read the shopping list \"%s\""]:format(listName) .. (okL and "" or (": " .. tostring(existing)))
     end
     existing = nil
   end
@@ -763,7 +764,7 @@ function H.DeleteShoppingList(listName, opts)
     local ok, items = pcall(function() return Auctionator.API.v1.GetShoppingListItems(CALLER, listName) end)
     if ok and type(items) == "table" then exists = true
     elseif not ok and missingListError(items) then exists = false
-    else return nil, "Auctionator could not tell whether \"" .. listName .. "\" exists" end
+    else return nil, L["Auctionator could not tell whether \"%s\" exists"]:format(listName) end
   end
   if not exists then return false end
   if type(opts) == "table" and opts.background and ahOpen() then return nil, H.WAIT_AH end

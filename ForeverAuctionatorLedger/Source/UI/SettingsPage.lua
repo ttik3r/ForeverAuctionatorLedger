@@ -9,6 +9,7 @@
 -- which section (and Goblinomics tab) holds the control of every settings key; the controls tag themselves with
 -- Body:key(...) / Body:own(...) and page.keys records them.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -35,14 +36,14 @@ if StaticPopupDialogs then
   -- Restore a backup copy; data = "prev" | "safety". The text is built by the caller (it names the copy).
   StaticPopupDialogs["AHLEDGER_RESTORE_BACKUP"] = {
     text = "%s",
-    button1 = ACCEPT or "Accept",
-    button2 = CANCEL or "Cancel",
+    button1 = ACCEPT or L["Accept"],
+    button2 = CANCEL or L["Cancel"],
     OnAccept = function(_, which)
       if which ~= "prev" and which ~= "safety" then return end
       if A.DB.Restore(which) then
-        A.Print("restored from the " .. (which == "prev" and "previous-session" or "safety") .. " copy. Price history and inventory were kept.")
+        A.Print(which == "prev" and L["restored from the previous-session copy. Price history and inventory were kept."] or L["restored from the safety copy. Price history and inventory were kept."])
       else
-        A.Print("that copy holds no records")
+        A.Print(L["that copy holds no records"])
       end
     end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
@@ -51,8 +52,8 @@ if StaticPopupDialogs then
   -- A smaller price history limit; data = { days, weeks }. The limits apply, and the old data goes, only on Accept.
   StaticPopupDialogs["AHLEDGER_PRICE_RETENTION"] = {
     text = "%s",
-    button1 = ACCEPT or "Accept",
-    button2 = CANCEL or "Cancel",
+    button1 = ACCEPT or L["Accept"],
+    button2 = CANCEL or L["Cancel"],
     OnAccept = function(_, data)
       if type(data) ~= "table" then return end
       st().candleDays, st().candleWeeks = data.days, data.weeks
@@ -65,9 +66,9 @@ if StaticPopupDialogs then
 
   -- Archive older records now; data = months.
   StaticPopupDialogs["AHLEDGER_ARCHIVE"] = {
-    text = "Move records older than %s months into the archive? They stay in the totals, lists and charts; \"Restore archived records\" brings them back.",
-    button1 = ACCEPT or "Accept",
-    button2 = CANCEL or "Cancel",
+    text = L["Move records older than %s months into the archive? They stay in the totals, lists and charts; \"Restore archived records\" brings them back."],
+    button1 = ACCEPT or L["Accept"],
+    button2 = CANCEL or L["Cancel"],
     OnAccept = function(_, months)
       if type(months) ~= "number" then return end
       st().archiveMonths = months > 0 and months or nil
@@ -482,7 +483,7 @@ function Body:cycle(text, options, get, set, offKey)
       if i == cur then GameTooltip:AddLine("> " .. o.label, C.gold[1], C.gold[2], C.gold[3])
       else GameTooltip:AddLine("   " .. o.label, 0.8, 0.8, 0.8) end
     end
-    GameTooltip:AddLine("Click: next. Right-click: previous.", 0.6, 0.6, 0.6)
+    GameTooltip:AddLine(L["Click: next. Right-click: previous."], 0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
   btn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -552,8 +553,8 @@ function Body:needs(mod, fill, tab)
   S.SetColor(banner.bg, C.orange, 0.14)
   banner.text = S.Text(banner, S.FONT_SMALL, "LEFT", C.orange)
   banner.text:SetWordWrap(true)
-  banner.text:SetText(A.Modules.Label(mod) .. " is off in Modules. These settings do nothing.")
-  banner.turnOn = S.Button(banner, "Turn on", 70, 22, function()
+  banner.text:SetText(L["%s is off in Modules. These settings do nothing."]:format(A.Modules.Label(mod)))
+  banner.turnOn = S.Button(banner, L["Turn on"], 70, 22, function()
     A.Modules.Set(mod, true)
     self.refresh()
   end)
@@ -671,7 +672,7 @@ local function openKeyBindings()
   end
   if KeyBindingFrame_LoadUI then pcall(KeyBindingFrame_LoadUI) end
   if KeyBindingFrame and ShowUIPanel and pcall(ShowUIPanel, KeyBindingFrame) then return end
-  A.Print("open Game Menu > Options > Key Bindings, then AddOns > Forever Auctionator Ledger")
+  A.Print(L["open Game Menu > Options > Key Bindings, then AddOns > Forever Auctionator Ledger"])
 end
 
 local function bindingText(key)
@@ -682,7 +683,7 @@ end
 -- Price history limits: the dropdown choices for the days, with a value typed in an older version kept choosable.
 local DAY_CHOICES = { 30, 90, 180, 365, 730 }
 
-local function dayText(d) return d .. " days" end
+local function dayText(d) return L["%s days"]:format(d) end
 
 -- Apply a price history limit, or ask first when it would roll daily candles into weeks or drop weekly ones.
 local function setRetention(days, weeks)
@@ -694,8 +695,7 @@ local function setRetention(days, weeks)
   if days < oldDays or weeks < oldWeeks then
     local pv = P.Preview(A.DB.Get(), days, weeks)
     popup("AHLEDGER_PRICE_RETENTION", string.format(
-      "Keep %d days of daily prices and %d weeks of weekly prices? This rolls %d daily candles (%d items) into weekly "
-      .. "history and deletes %d weekly entries. Price history is not in backups. This cannot be undone.",
+      L["Keep %d days of daily prices and %d weeks of weekly prices? This rolls %d daily candles (%d items) into weekly history and deletes %d weekly entries. Price history is not in backups. This cannot be undone."],
       days, weeks, pv.rolled, pv.items, pv.dropped), { days = days, weeks = weeks })
     return
   end
@@ -705,10 +705,9 @@ end
 local function buildSections(add, page)
   -- General ---------------------------------------------------------------------
   add("general", function(b)
-    b:key("goblinomics"):check("Goblinomics mode", function() return A.Mode.Pro() end, function(v) setMode(page, v) end)
-    b:note("On: the Plan page, the trading tools, price advice and the Bags tab in the Auction House panel. Off: the "
-      .. "ledger on its own. Your records are the same either way. Also /fal pro on | off.", nil, 22)
-    b:head("Window")
+    b:key("goblinomics"):check(L["Goblinomics mode"], function() return A.Mode.Pro() end, function(v) setMode(page, v) end)
+    b:note(L["On: the Plan page, the trading tools, price advice and the Bags tab in the Auction House panel. Off: the ledger on its own. Your records are the same either way. Also /fal pro on | off."], nil, 22)
+    b:head(L["Window"])
     local opens = b:block(function(o)
       local function pages()
         local list = {}
@@ -717,7 +716,7 @@ local function buildSections(add, page)
         end
         return list
       end
-      local dd = o:key("defaultTab"):dropdown("Opens on (Ledger mode)", pages, function()
+      local dd = o:key("defaultTab"):dropdown(L["Opens on (Ledger mode)"], pages, function()
         local v = st().defaultTab
         for _, t in ipairs(UI.PAGES) do
           if not t.pro and A.Modules.PageOn(t.key) and t.name == UI.PageKey(v or "") then return v end
@@ -727,22 +726,22 @@ local function buildSections(add, page)
       dd.frame.isOpensOn = true
     end)
     b:gate(opens, function() return A.Mode.Pro() end)
-    b:note("Goblinomics always opens on the Ledger page.")
+    b:note(L["Goblinomics always opens on the Ledger page."])
     local ranges = {}
     for _, r in ipairs(M.RANGES) do ranges[#ranges + 1] = { value = r.key, text = r.full or r.label } end
-    b:key("range"):dropdown("Time range", ranges, UI.Range, function(v) UI.SetRange(v); UI.ChangedNow() end)
-    b:head("Gold counting")
-    b:key("includeTransfers"):check("Include transfers between my characters in gold totals",
+    b:key("range"):dropdown(L["Time range"], ranges, UI.Range, function(v) UI.SetRange(v); UI.ChangedNow() end)
+    b:head(L["Gold counting"])
+    b:key("includeTransfers"):check(L["Include transfers between my characters in gold totals"],
       function() return st().includeTransfers == true end, function(v) st().includeTransfers = v and true or nil; A.Data.Changed() end)
-    b:key("flipsSameChar"):check("Flips: match a sale only to purchases by the same character",
+    b:key("flipsSameChar"):check(L["Flips: match a sale only to purchases by the same character"],
       function() return st().flipsSameChar == true end, function(v) st().flipsSameChar = v and true or nil; A.Data.Changed() end)
     page.anchors = page.anchors or {}
-    page.anchors.profiles = b:head("Profiles")
-    b:note("Each profile has its own settings: mode, modules, skin, watch groups and the rest. Records, prices and the snipe list are shared.")
+    page.anchors.profiles = b:head(L["Profiles"])
+    b:note(L["Each profile has its own settings: mode, modules, skin, watch groups and the rest. Records, prices and the snipe list are shared."])
     b:buttons({
-      { label = "New blank profile...", w = 160, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "blank") end },
-      { label = "New copy of this profile...", w = 200, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "copy") end },
-      { label = "Run setup again", w = 130, onClick = function() UI.OpenSetup() end },
+      { label = L["New blank profile..."], w = 160, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "blank") end },
+      { label = L["New copy of this profile..."], w = 200, onClick = function() StaticPopup_Show("AHLEDGER_NEW_PROFILE", nil, nil, "copy") end },
+      { label = L["Run setup again"], w = 130, onClick = function() UI.OpenSetup() end },
     })
     page.profileList = b:list({ rowH = 28, minH = 24, rows = 6,
       make = function(row)
@@ -750,24 +749,24 @@ local function buildSections(add, page)
         row.name:SetPoint("LEFT", row, "LEFT", 2, 0)
         row.name:SetWidth(240)
         row.name:SetWordWrap(false)
-        row.del = S.Button(row, "Delete", 70, 22, function() StaticPopup_Show("AHLEDGER_DELETE_PROFILE", row.profile, nil, row.profile) end)
+        row.del = S.Button(row, L["Delete"], 70, 22, function() StaticPopup_Show("AHLEDGER_DELETE_PROFILE", row.profile, nil, row.profile) end)
         row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-        row.ren = S.Button(row, "Rename", 70, 22, function() StaticPopup_Show("AHLEDGER_RENAME_PROFILE", row.profile, nil, row.profile) end)
+        row.ren = S.Button(row, L["Rename"], 70, 22, function() StaticPopup_Show("AHLEDGER_RENAME_PROFILE", row.profile, nil, row.profile) end)
         row.ren:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
-        row.use = S.Button(row, "Use", 60, 22, function() UI.SwitchProfile(row.profile) end)
+        row.use = S.Button(row, L["Use"], 60, 22, function() UI.SwitchProfile(row.profile) end)
         row.use:SetPoint("RIGHT", row.ren, "LEFT", -4, 0)
       end,
       fill = function(row, name, i)
         row.profile = name
         local active = name == A.Profiles.Active()
-        row.name:SetText(active and (name .. "  " .. S.Color("(active)", "gold")) or name)
+        row.name:SetText(active and (name .. "  " .. S.Color(L["(active)"], "gold")) or name)
         row.use:SetShown(not active)
         row.del:SetShown(not active)
       end })
     b:reg(function() page.profileList:Set(A.Profiles.List()) end)
-    b:head("Help")
-    b:action("Help and what's new", function() UI.OpenHelp() end, { w = 200,
-      note = function() return "Answers to common questions, and what changed in each version (also /fal help)." end })
+    b:head(L["Help"])
+    b:action(L["Help and what's new"], function() UI.OpenHelp() end, { w = 200,
+      note = function() return L["Answers to common questions, and what changed in each version (also /fal help)."] end })
   end)
 
   -- Look ------------------------------------------------------------------------
@@ -780,11 +779,11 @@ local function buildSections(add, page)
       end
       return out
     end
-    b:key("skin"):dropdown("Skin", skins, function() return A.Ellesmere.SkinName(st().skin or A.DB.DEFAULT_SKIN) end, function(v)
+    b:key("skin"):dropdown(L["Skin"], skins, function() return A.Ellesmere.SkinName(st().skin or A.DB.DEFAULT_SKIN) end, function(v)
       st().skin = v
       if S.theme.name ~= v then S.SetTheme(v) end
     end)
-    b:key("font"):segments("Font", SE.FONTS, function() return SE.Font(st()) end, function(key)
+    b:key("font"):segments(L["Font"], SE.FONTS, function() return SE.Font(st()) end, function(key)
       SE.SetFont(st(), key)
       S.ApplyTextSize(SE.TextOffset(st()))
       UI.RefreshSettings()
@@ -792,21 +791,21 @@ local function buildSections(add, page)
     end, A.Ellesmere.Loaded)
     local scales = {}
     for _, c in ipairs(SE.SCALES) do scales[#scales + 1] = { value = c, text = string.format("%d%%", math.floor(c * 100 + 0.5)) } end
-    b:key("scale"):dropdown("Scale", scales, function() return SE.Scale(st()) end, function(v)
+    b:key("scale"):dropdown(L["Scale"], scales, function() return SE.Scale(st()) end, function(v)
       SE.SetScale(st(), v)
       UI.ApplyScale()
     end)
     local sizes = {}
     for _, t in ipairs(SE.TEXT_SIZES) do sizes[#sizes + 1] = { key = t.key, label = t.label } end
-    b:key("textSize"):segments("Text size", sizes, function() return SE.TextSize(st()).key end, function(key)
+    b:key("textSize"):segments(L["Text size"], sizes, function() return SE.TextSize(st()).key end, function(key)
       SE.SetTextSize(st(), key)
       S.ApplyTextSize(SE.TextOffset(st()))
       UI.RefreshSettings()
       A.Data.Changed()
     end)
     b:gap(6)
-    b:action("Reset window", function() UI.ResetWindow() end,
-      { w = 140, note = function() return "Puts the window back at its default place and size." end })
+    b:action(L["Reset window"], function() UI.ResetWindow() end,
+      { w = 140, note = function() return L["Puts the window back at its default place and size."] end })
   end)
 
   -- Profiles ----------------------------------------------------------------------
@@ -824,8 +823,8 @@ local function buildSections(add, page)
     for _, g in ipairs(Mod.GROUPS) do
       b:head(g.label)
       if g.key == "tools" then
-        local hint = b:note("Goblinomics mode is off. These tools show in its trading row once it is on.")
-        local on = b:action("Turn Goblinomics mode on", function() setMode(page, true) end, { w = 200 })
+        local hint = b:note(L["Goblinomics mode is off. These tools show in its trading row once it is on."])
+        local on = b:action(L["Turn Goblinomics mode on"], function() setMode(page, true) end, { w = 200 })
         local shown = function() return not A.Mode.Pro() end
         b:reg(function() hint:SetShown(shown()); on:SetShown(shown()) end)
         page.moduleRows.modeHint, page.moduleRows.modeButton = hint, on
@@ -840,7 +839,7 @@ local function buildSections(add, page)
           local link
           if m.settings then
             local section, tab = m.settings[1], m.settings[2]
-            link = S.Button(b.f, "Settings >", 90, 22, function() UI.OpenSettings(section, tab) end)
+            link = S.Button(b.f, L["Settings >"], 90, 22, function() UI.OpenSettings(section, tab) end)
             S.FitWidth(link, 90)
           end
           local note = S.Text(b.f, S.FONT_SMALL, "LEFT", C.muted)
@@ -877,27 +876,27 @@ local function buildSections(add, page)
     b:own("tooltip")
     b:needs("tooltip", function(o)
       local function tipSet(fn) return function(v) fn(T.Config(), v); IS.Invalidate() end end
-      o:head("What shows")
-      o:check("Last sold and last bought under Auctionator's prices", function() return T.Config().lastTrades end,
+      o:head(L["What shows"])
+      o:check(L["Last sold and last bought under Auctionator's prices"], function() return T.Config().lastTrades end,
         tipSet(function(cfg, v) cfg.lastTrades = v end))
-      o:check("Show \"Hold Shift for more\" hint", function() return T.Config().hint end,
+      o:check(L["Show \"Hold Shift for more\" hint"], function() return T.Config().hint end,
         tipSet(function(cfg, v) cfg.hint = v end))
-      o:head("Numbers")
+      o:head(L["Numbers"])
       local periods = {}
       for _, p in ipairs(IS.PERIODS) do
         local text = p.label
         for _, r in ipairs(M.RANGES) do if r.key == p.key then text = r.full or r.label; break end end
         periods[#periods + 1] = { value = p.key, text = text }
       end
-      o:dropdown("Period", periods, function() return T.Config().period end, tipSet(function(cfg, v) cfg.period = v end))
-      o:number("Trend threshold (%)", function() return T.Config().trendThreshold end,
+      o:dropdown(L["Period"], periods, function() return T.Config().period end, tipSet(function(cfg, v) cfg.period = v end))
+      o:number(L["Trend threshold (%)"], function() return T.Config().trendThreshold end,
         tipSet(function(cfg, v) cfg.trendThreshold = v end))
-      o:number("Low supply below (avg listed)", function() return T.Config().lowSupply end,
+      o:number(L["Low supply below (avg listed)"], function() return T.Config().lowSupply end,
         tipSet(function(cfg, v) cfg.lowSupply = v end))
-      o:dropdown("Sell verdict", T.VERDICT_AT, function() return T.Config().verdictAt end,
+      o:dropdown(L["Sell verdict"], T.VERDICT_AT, function() return T.Config().verdictAt end,
         tipSet(function(cfg, v) cfg.verdictAt = v end))
-      o:head("Lines")
-      o:note("Always shows a line on every tooltip, Shift only while holding Shift. Click a button to change it.")
+      o:head(L["Lines"])
+      o:note(L["Always shows a line on every tooltip, Shift only while holding Shift. Click a button to change it."])
       local modes = {}
       for _, mode in ipairs(T.MODES) do modes[#modes + 1] = { key = mode, label = T.MODE_LABEL[mode] } end
       page.tipLines = {} -- the line buttons by key
@@ -909,8 +908,8 @@ local function buildSections(add, page)
       end
     end)
     -- not a Ledger line: it works with the module off, so it is outside the gated block
-    b:head("Vendor price")
-    b:check("Hide the vendor sell price line", function() return T.Config().hideSellPrice end,
+    b:head(L["Vendor price"])
+    b:check(L["Hide the vendor sell price line"], function() return T.Config().hideSellPrice end,
       function(v) T.Config().hideSellPrice = v end)
   end)
 
@@ -918,23 +917,21 @@ local function buildSections(add, page)
   add("chat", function(b)
     local ME = A.MailExpiry
     local PC = A.PriceCheck
-    b:head("Mail")
+    b:head(L["Mail"])
     b:needs("mailexpiry", function(o)
       local mailDays = {}
-      for _, n in ipairs(ME.DAYS_CHOICES) do mailDays[#mailDays + 1] = { value = n, text = n == 1 and "1 day" or (n .. " days") } end
-      o:key("mailExpiryDays"):dropdown("Mail warning: expiring within", mailDays, function() return ME.Days(st()) end,
+      for _, n in ipairs(ME.DAYS_CHOICES) do mailDays[#mailDays + 1] = { value = n, text = n == 1 and L["1 day"] or L["%s days"]:format(n) } end
+      o:key("mailExpiryDays"):dropdown(L["Mail warning: expiring within"], mailDays, function() return ME.Days(st()) end,
         function(v) st().mailExpiryDays = v end)
     end)
-    local mailHead = b:head("Mail helper")
+    local mailHead = b:head(L["Mail helper"])
     page.anchors = page.anchors or {}
     page.anchors.mail = mailHead
     b:needs("mailhelper", function(o)
       local MH = A.MailHelper
-      o:note("At the mailbox, a panel beside the Send Mail tab fills a mail with the bag items of a category for its alt; "
-        .. "you press Send. An item goes with a category when your bag addon files it under a category (Bagnon: a rule) "
-        .. "whose name holds the word.")
+      o:note(L["At the mailbox, a panel beside the Send Mail tab fills a mail with the bag items of a category for its alt; you press Send. An item goes with a category when your bag addon files it under a category (Bagnon: a rule) whose name holds the word."])
       local function alts()
-        local list = { { value = "", text = "None" } }
+        local list = { { value = "", text = L["None"] } }
         for _, name in ipairs(MH.Alts(A.DB.Get())) do list[#list + 1] = { value = name, text = name } end
         return list
       end
@@ -945,44 +942,44 @@ local function buildSections(add, page)
         o:dropdown(rt.label .. " items go to", alts, function() return MH.Alt(i) or "" end,
           function(v) MH.SetAlt(i, v); UI.RefreshMailHelper() end)
       end
-      o:key("mailNoFallback"):check("With no bag addon, the sell verdict picks: items best posted go to the AH alt, items best disenchanted to the enchanter",
+      o:key("mailNoFallback"):check(L["With no bag addon, the sell verdict picks: items best posted go to the AH alt, items best disenchanted to the enchanter"],
         function() return MH.Fallback() end, function(v) MH.SetFallback(v); UI.RefreshMailHelper() end)
       local foundNote = o:note("")
       o:reg(function()
         local src = MH.Source()
-        foundNote:SetText(src and ("Found: " .. MH.SOURCE_LABEL[src] .. ".") or "No bag addon found (BetterBags, Baganator or Bagnon).")
+        foundNote:SetText(src and L["Found: %s."]:format(MH.SOURCE_LABEL[src]) or L["No bag addon found (BetterBags, Baganator or Bagnon)."])
       end)
-      o:action("Reset panel position", function() UI.ResetMailHelperPosition() end,
-        { w = 200, note = function() return "Puts the panel back beside the mail frame." end })
-      o:key("mailGold"):check("Gold only button beside the Inbox: one click takes the gold from your mail and leaves items, letters and C.O.D. mail where they are",
+      o:action(L["Reset panel position"], function() UI.ResetMailHelperPosition() end,
+        { w = 200, note = function() return L["Puts the panel back beside the mail frame."] end })
+      o:key("mailGold"):check(L["Gold only button beside the Inbox: one click takes the gold from your mail and leaves items, letters and C.O.D. mail where they are"],
         function() return MH.GoldOn() end, function(v) MH.SetGoldOn(v); UI.UpdateMailHelper() end)
-      o:action("Reset Gold only position", function() UI.ResetMailGoldPosition() end,
-        { w = 200, note = function() return "Puts the Gold only button back beside the mail frame. Drag it to move it." end })
+      o:action(L["Reset Gold only position"], function() UI.ResetMailGoldPosition() end,
+        { w = 200, note = function() return L["Puts the Gold only button back beside the mail frame. Drag it to move it."] end })
     end, "mail")
-    b:key("mailSummary"):check("Summary after collecting mail (what sold, came back or was won, and the gold it brought)",
+    b:key("mailSummary"):check(L["Summary after collecting mail (what sold, came back or was won, and the gold it brought)"],
       function() return A.MailSummary.Enabled(st()) end, function(v) st().mailSummary = v and true or false end)
-    b:key("mailToastPos"):action("Reset the summary's position", function() UI.MailToast.ResetPosition() end, { w = 200 })
-    b:head("Deals")
+    b:key("mailToastPos"):action(L["Reset the summary's position"], function() UI.MailToast.ResetPosition() end, { w = 200 })
+    b:head(L["Deals"])
     b:needs("sniper", function(o)
-      o:key("dealChime"):check("Chime when a new deal shows up (Auction House open: a new Sniper listing or recommendation)",
+      o:key("dealChime"):check(L["Chime when a new deal shows up (Auction House open: a new Sniper listing or recommendation)"],
         function() return A.Chime.Enabled(st()) end, function(v) st().dealChime = v and true or false end)
     end)
-    b:head("Price checks")
-    b:key("priceCheck"):check("Answer !pc price checks in chat (/fal pc on | off)",
+    b:head(L["Price checks"])
+    b:key("priceCheck"):check(L["Answer !pc price checks in chat (/fal pc on | off)"],
       function() return PC.Enabled(st()) end, function(v) st().priceCheck = v and true or nil end)
     b:own("priceCheckChannels")
-    for _, ch in ipairs({ { "whisper", "Whispers" }, { "party", "Party" }, { "raid", "Raid" }, { "guild", "Guild" } }) do
+    for _, ch in ipairs({ { "whisper", L["Whispers"] }, { "party", L["Party"] }, { "raid", L["Raid"] }, { "guild", L["Guild"] } }) do
       b:check(ch[2], function() return PC.ChannelOn(st(), ch[1]) end,
         function(v) PC.SetChannel(st(), ch[1], v) end, function() return PC.Enabled(st()) end, 22)
     end
-    b:head("Debug")
-    b:key("debug"):check("Debug messages in chat (off keeps chat quiet; /fal log lists the debug log either way)",
+    b:head(L["Debug"])
+    b:key("debug"):check(L["Debug messages in chat (off keeps chat quiet; /fal log lists the debug log either way)"],
       function() return st().debug == true end, function(v) st().debug = v and true or false end)
   end)
 
   -- Goblinomics (listed only in Goblinomics mode): the minimum deal profit above six sub-tabs, one block of rows each
   add("goblinomics", function(b)
-    b:key("dealMinProfit"):textField("Min profit per deal",
+    b:key("dealMinProfit"):textField(L["Min profit per deal"],
       function() local v = A.Market.MinDealProfit(st()); return v > 0 and A.Util.PlainMoney(v) or "" end,
       function(text)
         local v = text:match("^%s*$") and 0 or A.Cost.ParseMoney(text)
@@ -990,8 +987,7 @@ local function buildSections(add, page)
         v = v >= 1 and v < 1e12 and v or nil -- Market.MinDealProfit reads 1e12 and over as off: store it as off
         if v ~= st().dealMinProfit then st().dealMinProfit = v; A.Data.Changed() end
       end)
-    b:note("Sniper listings (the whole stack), crafts (one craft), Disenchant, under-vendor and Blackwater deals (one "
-      .. "item) that make less are hidden and stay out of Plan. Type 50s, 2g or 1g 50s; empty = every deal.")
+    b:note(L["Sniper listings (the whole stack), crafts (one craft), Disenchant, under-vendor and Blackwater deals (one item) that make less are hidden and stay out of Plan. Type 50s, 2g or 1g 50s; empty = every deal."])
     b:gap(4)
     local defs = { noIndex = true } -- the tabs are in the index as places of their own (UI.CreateSettingsPage)
     for _, t in ipairs(SE.GOBLIN_TABS) do
@@ -1013,65 +1009,65 @@ local function buildSections(add, page)
     tab("sniper", function(g)
       local snipePcts = {}
       for _, v in ipairs(UI.SNIPER_PCT_CHOICES) do snipePcts[#snipePcts + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
-      g:key("sniperDefaultPct"):dropdown("Default buy price (% of market value)", snipePcts, function() return A.Sniper.DefaultPct() end,
+      g:key("sniperDefaultPct"):dropdown(L["Default buy price (% of market value)"], snipePcts, function() return A.Sniper.DefaultPct() end,
         function(v) st().sniperDefaultPct = v; A.Data.Changed() end, function(v) return string.format("%.0f%%", v * 100) end)
-      local budgets = { { value = 0, text = "Gold on hand" } }
+      local budgets = { { value = 0, text = L["Gold on hand"] } }
       for _, gold in ipairs({ 100, 500, 1000, 5000, 10000, 50000 }) do budgets[#budgets + 1] = { value = gold * 10000, text = gold .. "g" } end
-      g:key("sniperBudget"):dropdown("Buy list budget", budgets, function() return st().sniperBudget or 0 end,
+      g:key("sniperBudget"):dropdown(L["Buy list budget"], budgets, function() return st().sniperBudget or 0 end,
         function(v) st().sniperBudget = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
-      local ages = { { value = 0, text = "Never" } }
-      for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = d .. (d == 1 and " day" or " days") } end
-      g:key("sniperMaxAgeDays"):dropdown("My list: max Auctionator price age", ages, function() return A.Sniper.MaxAgeDays() end,
+      local ages = { { value = 0, text = L["Never"] } }
+      for _, d in ipairs({ 1, 2, 3, 7, 14 }) do ages[#ages + 1] = { value = d, text = (d == 1 and L["%s day"] or L["%s days"]):format(d) } end
+      g:key("sniperMaxAgeDays"):dropdown(L["My list: max Auctionator price age"], ages, function() return A.Sniper.MaxAgeDays() end,
         function(v) st().sniperMaxAgeDays = v; A.Data.Changed() end)
-      g:key("sniperShowRisky"):check("Show low-trust (risky) listings",
+      g:key("sniperShowRisky"):check(L["Show low-trust (risky) listings"],
         function() return A.Trust.ShowRisky(st()) end, function(v) st().sniperShowRisky = v or nil; A.Data.Changed() end)
-      g:key("sniperWheel"):check("Mouse wheel over the results buys (up) or skips (down)",
+      g:key("sniperWheel"):check(L["Mouse wheel over the results buys (up) or skips (down)"],
         function() return st().sniperWheel ~= false end,
         function(v) st().sniperWheel = v and true or false; A.Data.Changed() end)
     end)
 
     tab("picks", function(g)
       local Picks = A.SniperPicks
-      g:key("sniperMinVolume"):dropdown("Min listed per day", choices(Picks.VOLUME_CHOICES, tostring),
+      g:key("sniperMinVolume"):dropdown(L["Min listed per day"], choices(Picks.VOLUME_CHOICES, tostring),
         function() return Picks.MinVolume(st()) end, function(v) st().sniperMinVolume = v; A.Data.Changed() end)
-      g:key("sniperMinProfit"):dropdown("Min profit per unit (after the AH cut)", choices(Picks.PROFIT_CHOICES, A.Util.CoinsShort),
+      g:key("sniperMinProfit"):dropdown(L["Min profit per unit (after the AH cut)"], choices(Picks.PROFIT_CHOICES, A.Util.CoinsShort),
         function() return Picks.MinProfit(st()) end, function(v) st().sniperMinProfit = v; A.Data.Changed() end, A.Util.CoinsShort)
       local T = A.Targets
-      g:dropdown("Stock cap: don't buy above, items with no target", choices(T.CAP_CHOICES, function(v) return v == 0 and "Off" or tostring(v) end),
+      g:dropdown(L["Stock cap: don't buy above, items with no target"], choices(T.CAP_CHOICES, function(v) return v == 0 and L["Off"] or tostring(v) end),
         function() return T.Cap(A.DB.Get()) end, function(v) T.SetCap(A.DB.Get(), v) end)
-      g:key("sniperScanTop"):dropdown("Recommendations searched per scan", choices(Picks.SCAN_CHOICES, tostring),
+      g:key("sniperScanTop"):dropdown(L["Recommendations searched per scan"], choices(Picks.SCAN_CHOICES, tostring),
         function() return Picks.ScanTop(st()) end, function(v) st().sniperScanTop = v; A.Data.Changed() end)
     end)
 
     tab("crafts", function(g)
       local batches = {}
       for _, n in ipairs(A.Crafting.BATCHES) do batches[#batches + 1] = { value = n, text = tostring(n) } end
-      g:key("craftBatch"):dropdown("Crafts per shopping list", batches, function() return A.Crafting.Batch(st()) end,
+      g:key("craftBatch"):dropdown(L["Crafts per shopping list"], batches, function() return A.Crafting.Batch(st()) end,
         function(v) st().craftBatch = v; A.Data.Changed() end)
-      g:key("craftMinProfit"):dropdown("Min profit per craft", choices(A.Crafting.MIN_PROFITS, function(v) return v == 0 and "Any" or A.Util.CoinsShort(v) end),
+      g:key("craftMinProfit"):dropdown(L["Min profit per craft"], choices(A.Crafting.MIN_PROFITS, function(v) return v == 0 and L["Any"] or A.Util.CoinsShort(v) end),
         function() return A.Crafting.MinProfit(st()) end, function(v) st().craftMinProfit = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
-      g:note("Same value as the control on the Crafts page.")
+      g:note(L["Same value as the control on the Crafts page."])
     end)
 
     tab("plan", function(g)
-      local reserves = { { value = 0, text = "Nothing" } }
+      local reserves = { { value = 0, text = L["Nothing"] } }
       for _, gold in ipairs({ 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000 }) do reserves[#reserves + 1] = { value = gold * 10000, text = gold .. "g" } end
-      g:key("planReserve"):dropdown("Gold to keep back (Plan starts at your gold less this)", reserves, function() return A.Plan.Reserve(st()) end,
+      g:key("planReserve"):dropdown(L["Gold to keep back (Plan starts at your gold less this)"], reserves, function() return A.Plan.Reserve(st()) end,
         function(v) st().planReserve = v > 0 and v or nil; A.Data.Changed() end, A.Util.CoinsShort)
-      g:note("Invest and Quick / Week stay on the Plan page.")
+      g:note(L["Invest and Quick / Week stay on the Plan page."])
     end)
 
     tab("vendor", function(g)
       local margins = {}
       for _, v in ipairs(A.VendorDeals.MARGIN_CHOICES) do margins[#margins + 1] = { value = v, text = string.format("%.0f%%", v * 100) } end
-      g:key("vendorMargin"):dropdown("Use-then-vendor margin", margins, function() return A.VendorDeals.Margin() end,
+      g:key("vendorMargin"):dropdown(L["Use-then-vendor margin"], margins, function() return A.VendorDeals.Margin() end,
         function(v) st().vendorMargin = v; A.Data.Changed() end, function(v) return string.format("%.0f%%", v * 100) end)
-      g:key("vendorGear"):check("List gear to use then vendor", function() return A.VendorDeals.GearOn() end,
+      g:key("vendorGear"):check(L["List gear to use then vendor"], function() return A.VendorDeals.GearOn() end,
         function(v) st().vendorGear = v and true or false; A.Data.Changed() end)
     end)
 
     tab("ah", function(g)
-      g:key("priceAdvice"):check("Post hint: price points from your own outcomes (sell chance and expected net per posting)",
+      g:key("priceAdvice"):check(L["Post hint: price points from your own outcomes (sell chance and expected net per posting)"],
         function() return st().priceAdvice ~= false end, function(v) st().priceAdvice = v and true or false; UI.RefreshAHPanel() end)
     end)
 
@@ -1084,8 +1080,8 @@ local function buildSections(add, page)
 
   -- Characters & tags -----------------------------------------------------------
   add("people", function(b)
-    b:head("Characters")
-    b:note("Ticked characters are ignored in totals, lists and tooltips. Their records stay saved.")
+    b:head(L["Characters"])
+    b:note(L["Ticked characters are ignored in totals, lists and tooltips. Their records stay saved."])
     b:own("ignoredChars")
     local chars = b:list({ rowH = 24, minH = 22, rows = 8,
       make = function(row)
@@ -1107,12 +1103,12 @@ local function buildSections(add, page)
     b:reg(function()
       local all = Q.Chars(A.DB.Get())
       chars:Set(all)
-      charsNote:SetText(#all == 0 and "No characters recorded yet." or "")
+      charsNote:SetText(#all == 0 and L["No characters recorded yet."] or "")
     end)
 
-    b:head("Tags")
-    b:note("Tag items from Stats > By item (right-click a row). Tags get their own totals on Stats. They never post or cancel anything.")
-    b:action("New tag...", function() StaticPopup_Show("AHLEDGER_NEW_TAG") end, { w = 140 })
+    b:head(L["Tags"])
+    b:note(L["Tag items from Stats > By item (right-click a row). Tags get their own totals on Stats. They never post or cancel anything."])
+    b:action(L["New tag..."], function() StaticPopup_Show("AHLEDGER_NEW_TAG") end, { w = 140 })
     local tags = b:list({ rowH = 28, minH = 24, rows = 6,
       make = function(row)
         row.name = S.Text(row, S.FONT, "LEFT")
@@ -1121,29 +1117,29 @@ local function buildSections(add, page)
         row.count = S.Text(row, S.FONT_SMALL, "LEFT", C.muted)
         row.count:SetPoint("LEFT", row, "LEFT", 210, 0)
         row.count:SetWidth(80)
-        row.del = S.Button(row, "Delete", 70, 22, function() StaticPopup_Show("AHLEDGER_DELETE_TAG", row.tag, nil, row.tag) end)
+        row.del = S.Button(row, L["Delete"], 70, 22, function() StaticPopup_Show("AHLEDGER_DELETE_TAG", row.tag, nil, row.tag) end)
         row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-        row.ren = S.Button(row, "Rename", 70, 22, function() StaticPopup_Show("AHLEDGER_RENAME_TAG", row.tag, nil, row.tag) end)
+        row.ren = S.Button(row, L["Rename"], 70, 22, function() StaticPopup_Show("AHLEDGER_RENAME_TAG", row.tag, nil, row.tag) end)
         row.ren:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
       end,
       fill = function(row, tag)
         row.tag = tag
         row.name:SetText(tag)
         local n = A.Tags.Count(A.DB.Get(), tag)
-        row.count:SetText(n .. (n == 1 and " item" or " items"))
+        row.count:SetText((n == 1 and L["%s item"] or L["%s items"]):format(n))
       end })
     local tagsNote = b:note("")
     page.tagList = tags
     b:reg(function()
       local all = A.Tags.List(A.DB.Get())
       tags:Set(all)
-      tagsNote:SetText(#all == 0 and "No tags yet." or "")
+      tagsNote:SetText(#all == 0 and L["No tags yet."] or "")
     end)
 
-    b:head("Market watch groups")
-    b:note("Groups sort the items you watch on the Market page. Deleting a group moves its items to Ungrouped; they stay watched.")
+    b:head(L["Market watch groups"])
+    b:note(L["Groups sort the items you watch on the Market page. Deleting a group moves its items to Ungrouped; they stay watched."])
     b:own("watchGroups")
-    b:action("New group...", function() StaticPopup_Show("AHLEDGER_NEW_GROUP") end, { w = 140 })
+    b:action(L["New group..."], function() StaticPopup_Show("AHLEDGER_NEW_GROUP") end, { w = 140 })
     local groups = b:list({ rowH = 28, minH = 24, rows = 6,
       make = function(row)
         row.name = S.Text(row, S.FONT, "LEFT")
@@ -1152,20 +1148,20 @@ local function buildSections(add, page)
         row.count = S.Text(row, S.FONT_SMALL, "LEFT", C.muted)
         row.count:SetPoint("LEFT", row, "LEFT", 210, 0)
         row.count:SetWidth(80)
-        row.del = S.Button(row, "Delete", 70, 22, function()
-          StaticPopup_Show("AHLEDGER_DELETE_GROUP", row.group.name, nil, { id = row.group.id })
+        row.del = S.Button(row, L["Delete"], 70, 22, function()
+          StaticPopup_Show("AHLEDGER_DELETE_GROUP", A.Watch.GroupName(row.group), nil, { id = row.group.id })
         end)
         row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-        row.ren = S.Button(row, "Rename", 70, 22, function()
+        row.ren = S.Button(row, L["Rename"], 70, 22, function()
           StaticPopup_Show("AHLEDGER_RENAME_GROUP", row.group.name, nil, { id = row.group.id })
         end)
         row.ren:SetPoint("RIGHT", row.del, "LEFT", -4, 0)
       end,
       fill = function(row, g)
         row.group = g
-        row.name:SetText(g.name)
+        row.name:SetText(A.Watch.GroupName(g))
         local n = #(g.items or {})
-        row.count:SetText(n .. (n == 1 and " item" or " items"))
+        row.count:SetText((n == 1 and L["%s item"] or L["%s items"]):format(n))
         local fixed = g.id == "ungrouped" -- Ungrouped keeps its name and cannot be deleted
         row.ren:SetShown(not fixed)
         row.del:SetShown(not fixed)
@@ -1190,69 +1186,68 @@ local function buildSections(add, page)
       counts:SetText(cached("counts", tostring(db) .. ":" .. A.Data.version .. ":" .. (db.nextId or 0), function()
         local np = 0
         for _ in pairs(db.postings) do np = np + 1 end
-        local text = string.format("%d postings, %d sales, %d purchases, %d failures", np, #db.sales,
+        local text = string.format(L["%d postings, %d sales, %d purchases, %d failures"], np, #db.sales,
           #db.purchases, #db.failures)
         local ar = A.Archive.Counts(db)
         if ar.sales + ar.purchases + ar.failures + ar.postings > 0 then
-          text = text .. string.format("\nArchived: %d postings, %d sales, %d purchases, %d failures", ar.postings,
+          text = text .. "\n" .. string.format(L["Archived: %d postings, %d sales, %d purchases, %d failures"], ar.postings,
             ar.sales, ar.purchases, ar.failures)
         end
         return text
       end))
     end)
 
-    b:head("Export")
-    b:action("Export string...", function()
-      UI.ShowExport(A.Export.Build(A.DB.Get(), time()), "Export string (Ctrl+C to copy)")
-    end, { note = function() return "Records and settings as one copyable text (also /fal export)." end })
+    b:head(L["Export"])
+    b:action(L["Export string..."], function()
+      UI.ShowExport(A.Export.Build(A.DB.Get(), time()), L["Export string (Ctrl+C to copy)"])
+    end, { note = function() return L["Records and settings as one copyable text (also /fal export)."] end })
     local function csvTarget()
       local view = UI.ActiveView()
       if view then return view:ExportPage() end
     end
-    b:action("Export CSV...", function()
+    b:action(L["Export CSV..."], function()
       local view = UI.ActiveView()
       if view then view:Export() end
     end, { enabled = function() return csvTarget() ~= nil end,
       note = function()
         local _, label = csvTarget()
-        return label and ("Exports the " .. label .. " table.") or "Open a page with a table first."
+        return label and L["Exports the %s table."]:format(label) or L["Open a page with a table first."]
       end })
 
-    b:head("Import")
-    b:action("Import string...", function() UI.ShowDataImport() end,
-      { note = function() return "Merges or replaces, after a safety copy (also /fal import string)." end })
-    local ap = b:action("Import Auctionator history", function() A.AuctionatorPosts.Run() end, {
+    b:head(L["Import"])
+    b:action(L["Import string..."], function() UI.ShowDataImport() end,
+      { note = function() return L["Merges or replaces, after a safety copy (also /fal import string)."] end })
+    local ap = b:action(L["Import Auctionator history"], function() A.AuctionatorPosts.Run() end, {
       enabled = function() return A.AuctionatorPosts.Available() and not A.AuctionatorPosts.running end,
-      note = function() return "Past postings Auctionator remembers. They have no known outcome: they feed price history and post hints." end })
+      note = function() return L["Past postings Auctionator remembers. They have no known outcome: they feed price history and post hints."] end })
     ap:HookScript("OnEnter", function(self)
       if not GameTooltip then return end
       local ok, why = A.AuctionatorPosts.Available()
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText("Import posting history")
-      GameTooltip:AddLine("Adds the posts Auctionator remembers (item, quantity, unit price, time) as past postings. "
-        .. "They have no known outcome, so they stay out of sale rates, expiries and active listings; they feed price history and post hints.", 1, 1, 1, true)
+      GameTooltip:SetText(L["Import posting history"])
+      GameTooltip:AddLine(L["Adds the posts Auctionator remembers (item, quantity, unit price, time) as past postings. They have no known outcome, so they stay out of sale rates, expiries and active listings; they feed price history and post hints."], 1, 1, 1, true)
       if not ok then GameTooltip:AddLine(why, 1, 0.4, 0.4, true) end
       GameTooltip:Show()
     end)
     ap:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    b:action("Import Journalator history", function() A.JImport.Run() end, {
+    b:action(L["Import Journalator history"], function() A.JImport.Run() end, {
       enabled = function() return A.JImport.Available() and not A.JImport.running end,
       note = function()
-        return A.JImport.Available() and S.Color("Journalator found.", "green") .. " Imports its auction history."
-          or "Journalator not found. Imports its auction history when it is installed."
+        return A.JImport.Available() and S.Color(L["Journalator found."], "green") .. " " .. L["Imports its auction history."]
+          or L["Journalator not found. Imports its auction history when it is installed."]
       end })
-    b:action("Import TSM CSV...", function() UI.ShowTSMImport() end,
-      { note = function() return "Paste a CSV export; TradeSkillMaster itself is not needed." end })
-    local undo = b:action("Undo last import", function() A.ImportLog.RequestUndo() end, {
+    b:action(L["Import TSM CSV..."], function() UI.ShowTSMImport() end,
+      { note = function() return L["Paste a CSV export; TradeSkillMaster itself is not needed."] end })
+    local undo = b:action(L["Undo last import"], function() A.ImportLog.RequestUndo() end, {
       enabled = function() return A.ImportLog.Last(A.DB.Get()) ~= nil end,
       note = function()
         local last = A.ImportLog.Last(A.DB.Get())
-        return last and ("Last import: " .. A.ImportLog.Describe(last) .. ". Undo removes the records it added.")
-          or "No import to undo. Records imported by older versions cannot be undone."
+        return last and L["Last import: %s. Undo removes the records it added."]:format(A.ImportLog.Describe(last))
+          or L["No import to undo. Records imported by older versions cannot be undone."]
       end })
     page.undoButton = undo
 
-    b:head("Backups")
+    b:head(L["Backups"])
     local copies
     local function backupInfo()
       local bak = type(AHLEDGER_BAK) == "table" and AHLEDGER_BAK or {}
@@ -1261,49 +1256,48 @@ local function buildSections(add, page)
     end
     b:reg(function() copies = backupInfo() end)
     local function copyDetails(e)
-      return string.format("%s, %s, %d records", date("%Y-%m-%d %H:%M", e.t or 0), e.reason or "no reason noted",
+      return string.format(L["%s, %s, %d records"], date("%Y-%m-%d %H:%M", e.t or 0), e.reason or L["no reason noted"],
         e.counts and e.counts.total or 0)
     end
     local function restore(which, name)
       return function()
         local e = backupInfo()[which]
         if not e then return end
-        local keep = which == "safety" and "The records and settings now in the ledger are not kept."
-          or "The records and settings now in the ledger go to the safety copy first."
-        popup("AHLEDGER_RESTORE_BACKUP", string.format("Restore the %s (%s)? It replaces all records and settings. "
-          .. "Price history and inventory are kept. %s", name, copyDetails(e), keep), which)
+        local keep = which == "safety" and L["The records and settings now in the ledger are not kept."]
+          or L["The records and settings now in the ledger go to the safety copy first."]
+        popup("AHLEDGER_RESTORE_BACKUP", string.format(L["Restore the %s (%s)? It replaces all records and settings. Price history and inventory are kept. %s"], name, copyDetails(e), keep), which)
       end
     end
     page.restoreButtons = {}
-    page.restoreButtons.safety = b:action("Restore safety copy...", restore("safety", "safety copy"), {
+    page.restoreButtons.safety = b:action(L["Restore safety copy..."], restore("safety", L["safety copy"]), {
       enabled = function() return copies.safety ~= nil end,
-      note = function() return copies.safety and ("Safety copy: " .. copyDetails(copies.safety)) or "No safety copy yet." end })
-    page.restoreButtons.prev = b:action("Restore previous session...", restore("prev", "previous-session copy"), {
+      note = function() return copies.safety and L["Safety copy: %s"]:format(copyDetails(copies.safety)) or L["No safety copy yet."] end })
+    page.restoreButtons.prev = b:action(L["Restore previous session..."], restore("prev", L["previous-session copy"]), {
       enabled = function() return copies.prev ~= nil end,
-      note = function() return copies.prev and ("Previous session: " .. copyDetails(copies.prev)) or "No previous session copy yet." end })
-    b:note("A safety copy is taken before a restore, an import that replaces records, /fal reset and erasing records. The settings resets keep their own copy (see Danger below).")
+      note = function() return copies.prev and L["Previous session: %s"]:format(copyDetails(copies.prev)) or L["No previous session copy yet."] end })
+    b:note(L["A safety copy is taken before a restore, an import that replaces records, /fal reset and erasing records. The settings resets keep their own copy (see Danger below)."])
 
-    b:head("Archive")
+    b:head(L["Archive"])
     local arch = {}
     for _, m in ipairs(A.Archive.CHOICES) do
-      arch[#arch + 1] = { value = m, text = m == 0 and "Never" or (m .. " months") }
+      arch[#arch + 1] = { value = m, text = m == 0 and L["Never"] or L["%s months"]:format(m) }
     end
-    b:key("archiveMonths"):dropdown("Archive records older than", arch, function() return A.Archive.Setting(st()) end,
+    b:key("archiveMonths"):dropdown(L["Archive records older than"], arch, function() return A.Archive.Setting(st()) end,
       function(v)
         if v == 0 then st().archiveMonths = nil; return end
         popup("AHLEDGER_ARCHIVE", tostring(v), v)
       end)
-    b:note("Archived records stay in the totals, lists and charts; they only leave the lists the recorder works on.")
-    b:action("Restore archived records", function() A.Archive.Restore(A.DB.Get()) end, { w = 200 })
+    b:note(L["Archived records stay in the totals, lists and charts; they only leave the lists the recorder works on."])
+    b:action(L["Restore archived records"], function() A.Archive.Restore(A.DB.Get()) end, { w = 200 })
 
-    b:head("Price history")
-    b:key("recordPrices"):check("Record prices after each Auctionator scan",
+    b:head(L["Price history"])
+    b:key("recordPrices"):check(L["Record prices after each Auctionator scan"],
       function() return st().recordPrices ~= false end, function(v) st().recordPrices = v end)
-    b:key("recordAllPrices"):check("Record every Auctionator item",
+    b:key("recordAllPrices"):check(L["Record every Auctionator item"],
       function() return st().recordAllPrices == true end, function(v) st().recordAllPrices = v end,
       function() return st().recordPrices ~= false end, 22)
     b:note(A.DB.RecordAllWarning(), C.orange)
-    b:key("candleDays"):dropdown("Days to keep price candles", function()
+    b:key("candleDays"):dropdown(L["Days to keep price candles"], function()
       local list, have = {}, A.Prices.CandleDays()
       local listed = false
       for _, d in ipairs(DAY_CHOICES) do list[#list + 1] = { value = d, text = dayText(d) }; if d == have then listed = true end end
@@ -1313,45 +1307,45 @@ local function buildSections(add, page)
       end
       return list
     end, function() return A.Prices.CandleDays() end, function(v) setRetention(v, A.Prices.CandleWeeks()) end)
-    b:key("candleWeeks"):number("Weeks to keep weekly history", function() return A.Prices.CandleWeeks() end,
+    b:key("candleWeeks"):number(L["Weeks to keep weekly history"], function() return A.Prices.CandleWeeks() end,
       function(v) setRetention(A.Prices.CandleDays(), v) end)
     local status = b:note("")
     b:reg(function()
       local ps = A.Prices.state
       local p = cached("prices", table.concat({ tostring(A.DB.Get()), ps.passes, tostring(ps.lastT), tostring(ps.running),
         A.Prices.CandleDays(), A.Prices.CandleWeeks() }, ":"), A.Prices.Status)
-      local s = string.format("Price history: %d items, %d daily candles.", p.items, p.candles)
+      local s = string.format(L["Price history: %d items, %d daily candles."], p.items, p.candles)
       if p.lastT then
-        s = s .. " Last updated " .. A.Util.Ago(time() - p.lastT) .. "."
+        s = s .. " " .. L["Last updated %s."]:format(A.Util.Ago(time() - p.lastT))
       else
-        s = s .. " No update yet this session (it runs after an Auctionator scan)."
+        s = s .. " " .. L["No update yet this session (it runs after an Auctionator scan)."]
       end
-      if not A.Prices.registered then s = s .. " Auctionator hook not registered." end
+      if not A.Prices.registered then s = s .. " " .. L["Auctionator hook not registered."] end
       status:SetText(s)
     end)
 
-    b:head("Size")
-    local sizes = b:note("Saved data size: press Measure.")
-    b:action("Measure saved data size", function()
-      sizes:SetText("Estimated SavedVariables size (a sample of each part, not exact):\n" ..
+    b:head(L["Size"])
+    local sizes = b:note(L["Saved data size: press Measure."])
+    b:action(L["Measure saved data size"], function()
+      sizes:SetText(L["Estimated SavedVariables size (a sample of each part, not exact):"] .. "\n" ..
         table.concat(A.Export.SizeLines(A.Export.Size(A.DB.Get(), AHLEDGER_BAK)), "\n"))
     end, { w = 200 })
 
-    b:head("Danger")
-    b:action("Reset settings...", function() UI.ShowReset(false) end,
-      { w = 200, note = function() return "Back to defaults. Keeps what you made, such as watch groups and phase markers; the dialog lists it all." end })
-    b:action("Reset everything I made...", function() UI.ShowReset(true) end,
-      { w = 200, note = function() return "Back to defaults, and clears what you made too, so first-time setup runs again. Records and price history are kept." end })
-    local undo, undoNote = b:action("Restore settings from before the reset", function()
+    b:head(L["Danger"])
+    b:action(L["Reset settings..."], function() UI.ShowReset(false) end,
+      { w = 200, note = function() return L["Back to defaults. Keeps what you made, such as watch groups and phase markers; the dialog lists it all."] end })
+    b:action(L["Reset everything I made..."], function() UI.ShowReset(true) end,
+      { w = 200, note = function() return L["Back to defaults, and clears what you made too, so first-time setup runs again. Records and price history are kept."] end })
+    local undo, undoNote = b:action(L["Restore settings from before the reset"], function()
       local _, msg = UI.RestoreReset()
       if msg then A.Print(msg) end
     end, { w = 200, note = function()
       local u = A.Settings.UndoInfo()
-      return u and ("Puts back the settings of profile " .. u.profile .. " as they were " .. A.Util.Ago(time() - u.t) .. " ago. Records are not touched.") or ""
+      return u and L["Puts back the settings of profile %s as they were %s ago. Records are not touched."]:format(u.profile, A.Util.Ago(time() - u.t)) or ""
     end })
     b:reg(function() local on = A.Settings.UndoInfo() ~= nil; undo:SetShown(on); undoNote:SetShown(on) end)
-    b:action("Erase all records...", function() StaticPopup_Show("AHLEDGER_ERASE_ALL") end,
-      { w = 200, note = function() return "A safety copy is kept (see Backups above)." end })
+    b:action(L["Erase all records..."], function() StaticPopup_Show("AHLEDGER_ERASE_ALL") end,
+      { w = 200, note = function() return L["A safety copy is kept (see Backups above)."] end })
   end)
 
   -- Integrations ----------------------------------------------------------------
@@ -1365,9 +1359,9 @@ local function buildSections(add, page)
       local state = S.Text(b.f, S.FONT, "RIGHT")
       b:reg(function()
         local s, version = SE.AddonStatus(name, loadedExtra)
-        local text, color = "Not installed", C.muted
-        if s == "loaded" then text, color = "Loaded" .. (version and (" " .. version) or ""), C.green
-        elseif s == "installed" then text, color = "Installed, not loaded", C.orange end
+        local text, color = L["Not installed"], C.muted
+        if s == "loaded" then text, color = L["Loaded"] .. (version and (" " .. version) or ""), C.green
+        elseif s == "installed" then text, color = L["Installed, not loaded"], C.orange end
         state:SetText(text)
         state:SetTextColor(color[1], color[2], color[3])
       end)
@@ -1383,32 +1377,32 @@ local function buildSections(add, page)
     end
 
     page.addons = {}
-    page.addons.auctionator = { addon("Auctionator", "Auctionator", "Required. Prices, price history and shopping lists.",
+    page.addons.auctionator = { addon("Auctionator", "Auctionator", L["Required. Prices, price history and shopping lists."],
       function() return A.History and A.History.Available() end) }
     b:gap(10)
     local MC = A.Mastercraft
-    page.addons.mastercraft = { addon("Mastercraft", MC.NAME, "Optional. Known recipes and material costs for Crafts.", MC.Installed) }
+    page.addons.mastercraft = { addon("Mastercraft", MC.NAME, L["Optional. Known recipes and material costs for Crafts."], MC.Installed) }
     -- The switch shows what is true: without Mastercraft it is off and cannot be turned on.
-    page.mastercraftCheck = b:key("useMastercraft"):check("Use Mastercraft data",
+    page.mastercraftCheck = b:key("useMastercraft"):check(L["Use Mastercraft data"],
       function() return MC.Installed() and MC.Enabled() end,
       function(v)
         if v then st().useMastercraft = nil else st().useMastercraft = false end
         A.Data.Changed()
       end, MC.Installed)
-    b:action("Find one-time imports", function() UI.OpenSettings("data") end, { w = 180,
-      note = function() return "Journalator and TradeSkillMaster imports are in Data & backups." end })
+    b:action(L["Find one-time imports"], function() UI.OpenSettings("data") end, { w = 180,
+      note = function() return L["Journalator and TradeSkillMaster imports are in Data & backups."] end })
   end)
 
   -- Key bindings ----------------------------------------------------------------
   add("keys", function(b)
-    b:head("Window")
-    local keyBtn = S.Button(b.f, "Not Bound", 170, 24)
-    local clear = S.Button(b.f, "Clear", 70, 24)
-    local lbl = label(b, "Toggle window")
+    b:head(L["Window"])
+    local keyBtn = S.Button(b.f, L["Not Bound"], 170, 24)
+    local clear = S.Button(b.f, L["Clear"], 70, 24)
+    local lbl = label(b, L["Toggle window"])
     local cap
     local function show()
       local keys = SE.BoundKeys()
-      keyBtn:SetText(cap and cap.active and "Press a key..." or (keys[1] and bindingText(keys[1]) or "Not Bound"))
+      keyBtn:SetText(cap and cap.active and L["Press a key..."] or (keys[1] and bindingText(keys[1]) or L["Not Bound"]))
     end
     cap = SE.Capture(keyBtn, show)
     keyBtn:SetScript("OnClick", function() cap:Toggle() end)
@@ -1425,16 +1419,16 @@ local function buildSections(add, page)
       clear:SetPoint("LEFT", keyBtn, "RIGHT", 6, 0)
       return 34
     end)
-    b:note("Click the button, then press the key. Escape cancels.")
-    b:head("Sniper")
+    b:note(L["Click the button, then press the key. Escape cancels."])
+    b:head(L["Sniper"])
     page.sniperKeys = {}
-    for _, d in ipairs({ { "AHLEDGER_SNIPE_SCAN", "Scan the next item" }, { "AHLEDGER_SNIPE_BUY", "Buy next (press again to confirm)" } }) do
+    for _, d in ipairs({ { "AHLEDGER_SNIPE_SCAN", L["Scan the next item"] }, { "AHLEDGER_SNIPE_BUY", L["Buy next (press again to confirm)"] } }) do
       local text = label(b, d[2])
       local val = S.Text(b.f, S.FONT, "LEFT")
       page.sniperKeys[d[1]] = val
       b:reg(function()
         local k = GetBindingKey and GetBindingKey(d[1])
-        val:SetText(k and bindingText(k) or "Not bound")
+        val:SetText(k and bindingText(k) or L["Not bound"])
       end)
       b:row(function(y)
         text:ClearAllPoints()
@@ -1444,8 +1438,8 @@ local function buildSections(add, page)
         return math.max(24, text:GetStringHeight() + 8)
       end)
     end
-    b:action("Open Key Bindings", openKeyBindings, { w = 160,
-      note = function() return "The Sniper keys are set there, under AddOns." end })
+    b:action(L["Open Key Bindings"], openKeyBindings, { w = 160,
+      note = function() return L["The Sniper keys are set there, under AddOns."] end })
   end)
 end
 
@@ -1548,7 +1542,7 @@ function UI.CreateSettingsPage(parent, ctx)
   local title = S.Text(right, S.FONT_TITLE, "LEFT", C.head)
   title:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, -12)
   -- Search (SE.Search over page.index): while the box holds text, a list of hits takes the place of the controls.
-  local search = S.SearchBox(right, "Search settings", function(text) page:ShowSearch(text) end)
+  local search = S.SearchBox(right, L["Search settings"], function(text) page:ShowSearch(text) end)
   search:SetWidth(SEARCH_W)
   search:SetPoint("TOPRIGHT", right, "TOPRIGHT", -PAD, -8)
   search.edit:SetScript("OnEscapePressed", function(e) search:SetText(""); e:ClearFocus() end)
@@ -1671,8 +1665,8 @@ function UI.CreateSettingsPage(parent, ctx)
     hits.more:ClearAllPoints()
     hits.more:SetPoint("TOPLEFT", hits, "TOPLEFT", 6, y - 6)
     hits.more:SetWidth(w - 12)
-    if n == 0 then hits.more:SetText("No setting matches.")
-    elseif shown < n then hits.more:SetText(("Showing %d of %d. Type more to narrow it."):format(shown, n))
+    if n == 0 then hits.more:SetText(L["No setting matches."])
+    elseif shown < n then hits.more:SetText(L["Showing %d of %d. Type more to narrow it."]:format(shown, n))
     else hits.more:SetText("") end
   end
 

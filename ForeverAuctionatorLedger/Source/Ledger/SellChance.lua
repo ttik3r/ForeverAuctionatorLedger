@@ -29,6 +29,7 @@
 -- its scan turnover per unit-day as lambda0, still capped at PRIOR_SALES; the chance then carries `speed` (the
 -- ScanDiff entry) and, with no postings of yours, scanOnly = true and the "inferred" badge.
 local A = AHLedger
+local L = A.L
 local SC = {}
 A.SellChance = SC
 
@@ -183,14 +184,16 @@ function SC.Confidence(e, now, staleDays)
   return "medium"
 end
 
--- The warning a confidence deserves on a chance: "low confidence", "stale", "inferred" (the prior came from AH scans
--- only: scanOnly) or nil.
-function SC.Badge(confidence, scanOnly)
+-- The warning a confidence deserves on a chance, in English for the API: "low confidence", "stale", "inferred" (the
+-- prior came from AH scans only: scanOnly) or nil. Badge is the same in the player's language.
+function SC.BadgeCode(confidence, scanOnly)
   if confidence == "low" then return "low confidence" end
   if confidence == "stale" then return "stale" end
   if confidence == "inferred" and scanOnly then return "inferred" end
   return nil
 end
+local BADGE_TEXT = { ["low confidence"] = L["low confidence"], stale = L["stale"], inferred = L["inferred"] }
+function SC.Badge(confidence, scanOnly) return BADGE_TEXT[SC.BadgeCode(confidence, scanOnly) or ""] end
 
 -- The shrunk chance of S units sold over H unit-days with prior rate lambda0, within `hours`; maxPrior (optional)
 -- caps the sales the prior stands for: { chance (the lower bound under SMALL_SAMPLE sold), point, lambda,
@@ -220,9 +223,9 @@ function SC.FromSummary(e, lambda0, hours, now)
   r.ageDays = e and e.lastT > 0 and (now - e.lastT) / 86400 or nil
   r.confidence, r.horizon = conf, hours
   if conf == "inferred" then
-    r.text = "inferred, no sales of yours"
+    r.text = L["inferred, no sales of yours"]
   else
-    r.text = string.format("%d sold, %.0f h listed, last activity %.0f d ago", S, r.hours, r.ageDays or 0)
+    r.text = L["%d sold, %.0f h listed, last activity %.0f d ago"]:format( S, r.hours, r.ageDays or 0)
   end
   return r
 end
@@ -247,7 +250,7 @@ function SC.Chance(itemID, opts)
   r.speed = speed
   if prior and r.confidence == "inferred" then
     r.scanOnly = true
-    r.text = string.format("inferred from %d AH scans, no sales of yours", speed.pairs + 1)
+    r.text = L["inferred from %d AH scans, no sales of yours"]:format( speed.pairs + 1)
   end
   return r
 end

@@ -2,6 +2,7 @@
 -- items. Numbers come from Ledger/Phases.lua. Raid prep is a dated target set (Ledger/Targets.lua).
 -- UI.BuildPhases(page, ctx, section, H) is called by StatsPage (H = its small helpers).
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local U = A.Util
@@ -18,7 +19,7 @@ if StaticPopupDialogs then
     if ok then A.Data.Changed() else A.Print(why) end
   end
   StaticPopupDialogs.AHLEDGER_ADD_MARKER = {
-    text = "Enter the date and name, for example: 2026-12-05 Raid release",
+    text = L["Enter the date and name, for example: 2026-12-05 Raid release"],
     button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel", hasEditBox = true,
     OnAccept = function(self)
       local day, name = value(self):match("^%s*(%S+)%s+(.-)%s*$")
@@ -27,7 +28,7 @@ if StaticPopupDialogs then
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
   }
   StaticPopupDialogs.AHLEDGER_REMOVE_MARKER = {
-    text = "Remove the phase marker %s?",
+    text = L["Remove the phase marker %s?"],
     button1 = ACCEPT or "Accept", button2 = CANCEL or "Cancel",
     OnAccept = function(_, id) done(A.Phases.Remove(A.DB.Get().settings, id)) end,
     timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
@@ -44,8 +45,8 @@ function UI.BuildPhases(page, ctx, section, H)
   local function settings() return A.DB.Get().settings end
 
   -- ## Markers and the chosen one
-  H.subheading(ph, "Markers", 0, 0)
-  local removeMarker = S.FitWidth(S.Button(ph, "Remove marker...", 130, 22, function(self)
+  H.subheading(ph, L["Markers"], 0, 0)
+  local removeMarker = S.FitWidth(S.Button(ph, L["Remove marker..."], 130, 22, function(self)
     UI.OpenMenu(self, function(_, root)
       for _, marker in ipairs(P.Markers(settings())) do
         root:CreateButton(marker.label, function() StaticPopup_Show("AHLEDGER_REMOVE_MARKER", marker.label, nil, marker.id) end)
@@ -53,14 +54,14 @@ function UI.BuildPhases(page, ctx, section, H)
     end)
   end), 130)
   removeMarker:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, 0)
-  local addMarker = S.FitWidth(S.Button(ph, "Add marker...", 110, 22, function()
+  local addMarker = S.FitWidth(S.Button(ph, L["Add marker..."], 110, 22, function()
     StaticPopup_Show("AHLEDGER_ADD_MARKER")
   end), 110)
   addMarker:SetPoint("RIGHT", removeMarker, "LEFT", -6, 0)
   local markerFS = H.textBlock(ph, S.FONT, nil, 8)
   markerFS:SetPoint("TOPLEFT", ph, "TOPLEFT", 0, -26)
   markerFS:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, -26)
-  local cycle = S.FitWidth(S.Button(ph, "Marker", 270, 22, function()
+  local cycle = S.FitWidth(S.Button(ph, L["Marker"], 270, 22, function()
     local ms = P.All(settings(), time())
     local nextM = ms[((indexOf(ms, chosenId) or 1) % math.max(1, #ms)) + 1]
     chosenId = nextM and nextM.id
@@ -74,24 +75,24 @@ function UI.BuildPhases(page, ctx, section, H)
   local cbox = CreateFrame("Frame", nil, ph)
   cbox:SetPoint("TOPLEFT", cycle, "BOTTOMLEFT", 0, -10) -- under the marker list, however many markers it holds
   cbox:SetPoint("BOTTOMRIGHT", ph, "BOTTOMRIGHT", 0, 30)
-  H.subheading(cbox, "Before and after (7 days each side)", 0, 0)
+  H.subheading(cbox, L["Before and after (7 days each side)"], 0, 0)
   local function pctCell(v) return v and string.format("%+.0f%%", v) or "" end
   local clist = UI.CreateList(cbox, {
-    { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
-    { key = "price", title = "Price", width = 140, align = "RIGHT", nosort = true,
-      text = function(r) return r.R.ok and pctCell(r.R.closePct) or S.Color("not enough data", "dim") end },
-    { key = "vol", drop = 1, title = "Volume", width = 58, align = "RIGHT", nosort = true,
+    { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
+    { key = "price", title = L["Price"], width = 140, align = "RIGHT", nosort = true,
+      text = function(r) return r.R.ok and pctCell(r.R.closePct) or S.Color(L["not enough data"], "dim") end },
+    { key = "vol", drop = 1, title = L["Volume"], width = 58, align = "RIGHT", nosort = true,
       text = function(r) return r.R.ok and pctCell(r.R.volumePct) or "" end },
   }, { id = "phases.compare", minFlex = 180, sortKey = "none", rowH = 26, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = "No watched items. Pin items on the Market page.",
+    emptyText = L["No watched items. Pin items on the Market page."],
     onTooltip = function(r, tip)
       if r.R.ok then
-        tip:AddLine("Median close: " .. U.Coins(r.R.before.close, true) .. " before, " .. U.Coins(r.R.after.close, true) .. " after", 1, 1, 1)
+        tip:AddLine(L["Median close: %s before, %s after"]:format(U.Coins(r.R.before.close, true), U.Coins(r.R.after.close, true)), 1, 1, 1)
         if r.R.before.volume and r.R.after.volume then
-          tip:AddLine(string.format("Median volume: %.0f before, %.0f after", r.R.before.volume, r.R.after.volume), 1, 1, 1)
+          tip:AddLine(L["Median volume: %.0f before, %.0f after"]:format(r.R.before.volume, r.R.after.volume), 1, 1, 1)
         end
       else
-        tip:AddLine(string.format("%d days before, %d days after; each side needs %d days with a recorded close.",
+        tip:AddLine(L["%d days before, %d days after; each side needs %d days with a recorded close."]:format(
           r.R.before.days, r.R.after.days, P.MIN_DAYS), 0.8, 0.8, 0.8, true)
       end
     end })
@@ -101,7 +102,7 @@ function UI.BuildPhases(page, ctx, section, H)
   statusFS:SetPoint("BOTTOMLEFT", ph, "BOTTOMLEFT", 2, 0)
   statusFS:SetPoint("RIGHT", ph, "RIGHT", 0, 0)
   statusFS:SetWordWrap(true)
-  statusFS:SetText("Raid prep is a dated target set: Crafts or Sniper > Targets.")
+  statusFS:SetText(L["Raid prep is a dated target set: Crafts or Sniper > Targets."])
 
   function ph.Refresh()
     local db, now = A.DB.Get(), time()
@@ -121,27 +122,27 @@ function UI.BuildPhases(page, ctx, section, H)
     local lines = {}
     for i = first, last do
       local m = ms[i]
-      lines[#lines + 1] = string.format("%s  %s  %s", date("%Y-%m-%d", m.t), S.Color(m.label, "text"), S.Color(m.event and "(event)" or "(" .. m.id .. ")", "dim"))
+      lines[#lines + 1] = string.format("%s  %s  %s", date("%Y-%m-%d", m.t), S.Color(m.label, "text"), S.Color(m.event and L["(event)"] or "(" .. m.id .. ")", "dim"))
     end
     local hidden = {}
-    if first > 1 then hidden[#hidden + 1] = (first - 1) .. " earlier" end
-    if last < #ms then hidden[#hidden + 1] = (#ms - last) .. " later" end
+    if first > 1 then hidden[#hidden + 1] = L["%s earlier"]:format(first - 1) end
+    if last < #ms then hidden[#hidden + 1] = L["%s later"]:format(#ms - last) end
     if #hidden > 0 then
-      lines[#lines + 1] = S.Color(table.concat(hidden, ", ") .. ": Compare around steps through them", "dim")
+      lines[#lines + 1] = S.Color(L["%s: Compare around steps through them"]:format(table.concat(hidden, ", ")), "dim")
     end
     markerFS:SetText(table.concat(lines, "\n"))
-    cycle:SetLabel(marker and ("Compare around: " .. P.Short(marker)) or "No markers")
+    cycle:SetLabel(marker and L["Compare around: %s"]:format(P.Short(marker)) or L["No markers"])
     cycle:SetEnabled(marker ~= nil)
-    cmpNote:SetText(not marker and "Add one with Add marker..."
-      or marker.t > now and "Not started yet: the after side fills from that day." or "")
-    if cmpNote:GetUnboundedStringWidth() > (cmpNote:GetWidth() or 0) then cmpNote:SetText("Not started yet") end
+    cmpNote:SetText(not marker and L["Add one with Add marker..."]
+      or marker.t > now and L["Not started yet: the after side fills from that day."] or "")
+    if cmpNote:GetUnboundedStringWidth() > (cmpNote:GetWidth() or 0) then cmpNote:SetText(L["Not started yet"]) end
     -- compare rows for the watched items
     local list = M.Watchlist(st, db, now)
     local rows = {}
     for _, key in ipairs(list) do
       local d = M.ParseKey(key)
       if marker and d.kind == "item" and #rows < MAX_WATCHED then
-        rows[#rows + 1] = { itemName = M.NameOf(d.itemID) or ("Item " .. d.itemID), itemID = d.itemID,
+        rows[#rows + 1] = { itemName = M.NameOf(d.itemID) or L["Item %s"]:format(d.itemID), itemID = d.itemID,
           R = P.Compare(key, marker, P.DAYS, db) }
       end
     end

@@ -8,6 +8,7 @@
 -- press takes the gold of every mail (MH.GoldStart: items, letters and C.O.D. mail stay); a press while it runs stops
 -- it. Drag it anywhere: the spot is saved (settings.mailGoldPos), the same Settings block puts it back.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local MH = A.MailHelper
 
@@ -48,20 +49,20 @@ local function lineEnter(self)
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:SetText((MH.Line(i, scan)), 1, 0.82, 0, 1, true)
   for k, e in ipairs(r.items) do
-    if k > 12 then GameTooltip:AddLine(string.format("+%d more", #r.items - 12), 0.7, 0.7, 0.7); break end
-    GameTooltip:AddLine((e.link or ("item " .. e.itemID)) .. (e.count > 1 and (" x" .. e.count) or ""), 1, 1, 1)
+    if k > 12 then GameTooltip:AddLine(L["+%d more"]:format(#r.items - 12), 0.7, 0.7, 0.7); break end
+    GameTooltip:AddLine((e.link or L["item %s"]:format(e.itemID)) .. (e.count > 1 and (" x" .. e.count) or ""), 1, 1, 1)
   end
-  if #r.items == 0 then GameTooltip:AddLine("None in your bags.", 0.7, 0.7, 0.7) end
-  local from = scan.source and ("From your " .. MH.SOURCE_LABEL[scan.source] .. ".")
-    or (scan.decides and "No bag addon: the Ledger's sell verdict picks." or "No bag addon found.")
+  if #r.items == 0 then GameTooltip:AddLine(L["None in your bags."], 0.7, 0.7, 0.7) end
+  local from = scan.source and L["From your %s."]:format(MH.SOURCE_LABEL[scan.source])
+    or (scan.decides and L["No bag addon: the Ledger's sell verdict picks."] or L["No bag addon found."])
   GameTooltip:AddLine(from, 0.7, 0.7, 0.7, true)
-  if self.action == "alt" then GameTooltip:AddLine("Click: pick the alt in Settings", 0.7, 0.7, 0.7)
-  else GameTooltip:AddLine("Click: fill the mail (To: and up to 12 items). You press Send.", 0.7, 0.7, 0.7, true) end
+  if self.action == "alt" then GameTooltip:AddLine(L["Click: pick the alt in Settings"], 0.7, 0.7, 0.7)
+  else GameTooltip:AddLine(L["Click: fill the mail (To: and up to 12 items). You press Send."], 0.7, 0.7, 0.7, true) end
   GameTooltip:Show()
 end
 
 local function build()
-  local f = UI.MailPanel("Ledger Mail", TOP)
+  local f = UI.MailPanel(L["Ledger Mail"], TOP)
   local inset = f.Inset or f
   if f.CloseButton then f.CloseButton:SetScript("OnClick", function() dismissed = true; UI.UpdateMailHelper() end) end
   f:SetWidth(W)
@@ -86,8 +87,8 @@ local function build()
     self.icon:SetVertexColor(1, 0.82, 0)
     if GameTooltip then
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText("Mail helper settings")
-      GameTooltip:AddLine("Drag the panel to move it.", 0.7, 0.7, 0.7)
+      GameTooltip:SetText(L["Mail helper settings"])
+      GameTooltip:AddLine(L["Drag the panel to move it."], 0.7, 0.7, 0.7)
       GameTooltip:Show()
     end
   end)
@@ -112,7 +113,7 @@ local function build()
       if self.action == "alt" then return openSettings() end
       if self.action ~= "fill" then return end
       local n, why = MH.Fill(self.route)
-      if not n then A.Print("Mail helper: " .. tostring(why) .. ".") end
+      if not n then A.Print(L["Mail helper: %s."]:format(tostring(why))) end
       UI.RefreshMailHelper()
     end)
     b.route = i
@@ -145,22 +146,24 @@ local function front(f)
   f:SetScale(A.Settings.Scale(UI.Settings()))
 end
 
-local function plural(n) return n == 1 and "" or "s" end
-
 local function goldEnter(self)
   if not GameTooltip then return end
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText("Gold only", 1, 0.82, 0)
+  GameTooltip:SetText(L["Gold only"], 1, 0.82, 0)
   if MH.GoldRunning() then
     local n = MH.GoldTaken()
-    GameTooltip:AddLine(string.format("Taking the gold: %d mail%s so far. Click to stop.", n, plural(n)), 1, 1, 1, true)
+    GameTooltip:AddLine((n == 1 and L["Taking the gold: %d mail so far. Click to stop."]
+      or L["Taking the gold: %d mails so far. Click to stop."]):format(n), 1, 1, 1, true)
   else
     local g = MH.GoldScan()
-    if g.n == 0 then GameTooltip:AddLine("No gold in your mail.", 1, 1, 1)
-    else GameTooltip:AddLine(string.format("Click: take %s from %d mail%s.", A.Util.Coins(g.money), g.n, plural(g.n)), 1, 1, 1, true) end
+    if g.n == 0 then GameTooltip:AddLine(L["No gold in your mail."], 1, 1, 1)
+    else
+      GameTooltip:AddLine((g.n == 1 and L["Click: take %s from %d mail."] or L["Click: take %s from %d mails."])
+        :format(A.Util.Coins(g.money), g.n), 1, 1, 1, true)
+    end
   end
-  GameTooltip:AddLine("Items, letters and C.O.D. mail stay in your inbox.", 0.7, 0.7, 0.7, true)
-  GameTooltip:AddLine("Drag to move it. Settings > Chat & alerts > Mail helper turns it off.", 0.7, 0.7, 0.7, true)
+  GameTooltip:AddLine(L["Items, letters and C.O.D. mail stay in your inbox."], 0.7, 0.7, 0.7, true)
+  GameTooltip:AddLine(L["Drag to move it. Settings > Chat & alerts > Mail helper turns it off."], 0.7, 0.7, 0.7, true)
   GameTooltip:Show()
 end
 
@@ -170,7 +173,7 @@ local function buildGold()
   b:SetNormalFontObject(UI.Skin.Fonts.normal)
   b:SetHighlightFontObject(UI.Skin.Fonts.base)
   b:SetDisabledFontObject(UI.Skin.Fonts.disable)
-  b:SetText("Gold only")
+  b:SetText(L["Gold only"])
   b:SetMovable(true)
   b:SetClampedToScreen(true)
   b:RegisterForDrag("LeftButton")
@@ -180,7 +183,7 @@ local function buildGold()
     if MH.GoldRunning() then MH.GoldStop()
     else
       local ok, why = MH.GoldStart()
-      if not ok and why ~= "no gold in your mail" then A.Print("Gold only: " .. tostring(why) .. ".") end
+      if not ok and why ~= "no gold in your mail" then A.Print(L["Gold only: %s."]:format(MH.WHY_TEXT[why] or tostring(why))) end
     end
     UI.RefreshMailGold()
     if GameTooltip and GameTooltip:GetOwner() == self and GameTooltip:IsShown() then goldEnter(self) end
@@ -193,11 +196,13 @@ end
 
 function UI.RefreshMailGold()
   if not (goldBtn and goldBtn:IsShown()) then return end
-  if MH.GoldRunning() then goldBtn:SetText("Stop")
+  if MH.GoldRunning() then goldBtn:SetText(L["Stop"])
   else
     local n = MH.GoldScan().n
-    goldBtn:SetText(n > 0 and string.format("Gold only (%d)", n) or "No gold")
+    goldBtn:SetText(n > 0 and L["Gold only (%d)"]:format(n) or L["No gold"])
   end
+  -- a longer translation or a bigger text size widens it
+  goldBtn:SetWidth(math.max(GOLD_W, math.ceil(goldBtn:GetTextWidth() or 0) + 24))
 end
 MH.OnGold = function() UI.RefreshMailGold() end
 

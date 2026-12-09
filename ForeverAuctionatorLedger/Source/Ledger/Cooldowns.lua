@@ -3,17 +3,18 @@
 -- id is the recipe id (or the recipe name when the client gives no id). Pure functions, no frames.
 -- Shows in `/fal cd` and as one ready line at login (the Profession cooldown alerts module).
 local A = AHLedger
+local L = A.L
 local CD = {}
 A.Cooldowns = CD
 
 -- Seconds left as text: "ready", "45s", "12m", "3h 12m", "2d 5h".
 function CD.Left(sec)
   sec = math.floor(tonumber(sec) or 0)
-  if sec <= 0 then return "ready" end
-  if sec >= 86400 then return math.floor(sec / 86400) .. "d " .. math.floor(sec % 86400 / 3600) .. "h" end
-  if sec >= 3600 then return math.floor(sec / 3600) .. "h " .. math.floor(sec % 3600 / 60) .. "m" end
-  if sec >= 60 then return math.floor(sec / 60) .. "m" end
-  return sec .. "s"
+  if sec <= 0 then return L["ready"] end
+  if sec >= 86400 then return L["%sd %sh"]:format(math.floor(sec / 86400), math.floor(sec % 86400 / 3600)) end
+  if sec >= 3600 then return L["%sh %sm"]:format(math.floor(sec / 3600), math.floor(sec % 3600 / 60)) end
+  if sec >= 60 then return L["%sm"]:format(math.floor(sec / 60)) end
+  return L["%ss"]:format(sec)
 end
 
 -- Record the seconds left on one cooldown. remaining <= 0 means ready: the entry is dropped.
@@ -77,7 +78,7 @@ function CD.ReadyLine(db, now)
     names[#names + 1] = tostring(r.name) .. " (" .. r.char .. ")"
   end
   if #names == 0 then return nil end
-  return "Profession cooldown ready: " .. table.concat(names, ", ") .. "."
+  return L["Profession cooldown ready: %s."]:format(table.concat(names, ", "))
 end
 
 -- The Profession cooldown alerts module (A.Modules, "cooldowns"): off, nothing records a cooldown, the login line is

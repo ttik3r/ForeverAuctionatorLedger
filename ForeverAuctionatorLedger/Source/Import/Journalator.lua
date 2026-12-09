@@ -8,6 +8,7 @@
 -- Re-running imports nothing new: every record carries src = "journalator" and a
 -- stable key, and the keys are kept in AHLEDGER_DB.importedKeys.
 local A = AHLedger
+local L = A.L
 local J = {}
 A.JImport = J
 
@@ -426,14 +427,14 @@ function J.Apply(plan, done, source)
     if not ok then
       local entry = importId and A.ImportLog.Last(db)
       if entry and entry.id == importId then entry.partial = true end
-      say("Journalator import stopped: " .. tostring(err) .. " (records added so far are kept; run it again to continue)")
+      say(L["Journalator import stopped: %s (records added so far are kept; run it again to continue)"]:format(tostring(err)))
       A.Data.Changed()
       return done(false)
     end
     i = last + 1
     if i <= total then
       if i / total >= nextReport then
-        say(string.format("Importing... %d%%", math.floor(i / total * 100)))
+        say(L["Importing... %d%%"]:format(math.floor(i / total * 100)))
         nextReport = nextReport + 0.25
       end
       defer(step)
@@ -448,9 +449,7 @@ end
 
 local function summary(st)
   local o = st.other or {}
-  return string.format("Journalator import done: %d sales, %d purchases, %d postings, %d failures added. " ..
-    "Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. " ..
-    "Skipped %d already imported, %d already recorded by AHLedger, %d unusable, %d other activity not tracked.",
+  return L["Journalator import done: %d sales, %d purchases, %d postings, %d failures added. Other activity added: %d questing, %d looting, %d mail, %d trades, %d vendor, %d repairs, %d taxis, %d trainers. Skipped %d already imported, %d already recorded by AHLedger, %d unusable, %d other activity not tracked."]:format(
     st.sales, st.purchases, st.postings, st.failures, o.quest or 0, o.loot or 0, o.mail or 0, o.trade or 0,
     o.vendor or 0, o.repair or 0, o.taxi or 0, o.trainer or 0,
     st.dup, st.native, st.invalid, st.otherSkipped or 0)
@@ -470,10 +469,9 @@ end
 -- Returns true, or false and a reason for the player.
 function J.Available()
   if not (type(JOURNALATOR_ARCHIVE) == "table" or type(JOURNALATOR_LOGS) == "table") then
-    return false, "Journalator is not loaded. Enable Journalator for this character and /reload; " ..
-      "the saved data of a disabled addon is not available."
+    return false, L["Journalator is not loaded. Enable Journalator for this character and /reload; the saved data of a disabled addon is not available."]
   end
-  if not A.DB.ready then return false, "Forever Auctionator Ledger is not ready yet." end
+  if not A.DB.ready then return false, L["Forever Auctionator Ledger is not ready yet."] end
   return true
 end
 
@@ -485,9 +483,9 @@ local function decoder()
   if not (deflate and serialize) then return nil end
   return function(encoded)
     local compressed = deflate:DecodeForPrint(encoded)
-    if not compressed then return nil, "bad encoding" end
+    if not compressed then return nil, L["bad encoding"] end
     local raw = deflate:DecompressDeflate(compressed)
-    if not raw then return nil, "bad compression" end
+    if not raw then return nil, L["bad compression"] end
     local ok, data = serialize:Deserialize(raw)
     if not ok then return nil, tostring(data) end
     return data
@@ -527,18 +525,18 @@ local function readStores(done, quiet)
   local ok, why = J.Available()
   if not ok then return done(nil, why) end
   local list = listStores()
-  if #list == 0 then return done(nil, "No Journalator history found.") end
+  if #list == 0 then return done(nil, L["No Journalator history found."]) end
   local decode
   for _, s in ipairs(list) do
     if s.encoded then
       decode = decoder()
       if not decode then
-        return done(nil, "Journalator's libraries (LibDeflate, LibSerialize) not found. Import needs Journalator loaded.")
+        return done(nil, L["Journalator's libraries (LibDeflate, LibSerialize) not found. Import needs Journalator loaded."])
       end
       break
     end
   end
-  if not quiet then say(string.format("Reading Journalator history (%d archives)...", #list)) end
+  if not quiet then say(L["Reading Journalator history (%d archives)..."]:format(#list)) end
   local stores, i = {}, 0
   local function step()
     i = i + 1
@@ -548,13 +546,13 @@ local function readStores(done, quiet)
       if okd and type(data) == "table" then
         stores[#stores + 1] = { id = s.id, logs = data }
       elseif not quiet then
-        say("Could not read archive " .. s.id .. ": " .. tostring(okd and err or data))
+        say(L["Could not read archive %s: %s"]:format(s.id, tostring(okd and err or data)))
       end
     else
       stores[#stores + 1] = s
     end
     if i < #list then
-      if not quiet then say(string.format("Reading archive %d of %d...", i, #list)) end
+      if not quiet then say(L["Reading archive %d of %d..."]:format(i, #list)) end
       defer(step)
     else
       done(stores)
@@ -570,7 +568,7 @@ function J.Run(done)
     say(why)
     if done then done(nil) end
   end
-  if J.running then return refuse("Journalator import is already running.") end
+  if J.running then return refuse(L["Journalator import is already running."]) end
   J.running = true
   readStores(function(stores, why)
     if not stores then J.running = false; return refuse(why) end
@@ -582,14 +580,14 @@ function J.Run(done)
     local okI, err = pcall(J.Import, stores, finish)
     if not okI then
       J.running = false
-      refuse("Journalator import failed: " .. tostring(err))
+      refuse(L["Journalator import failed: %s"]:format(tostring(err)))
     end
   end)
 end
 
 -- Dry run of J.Run for setup's count: the same reading and J.Map, nothing applied. done(stats) or done(nil, why).
 function J.Preview(done)
-  if J.running then return done(nil, "Journalator import is running.") end
+  if J.running then return done(nil, L["Journalator import is running."]) end
   readStores(function(stores, why)
     if not stores then return done(nil, why) end
     local ok, plan = pcall(J.Map, stores)

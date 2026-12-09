@@ -11,6 +11,7 @@
 -- Filled by Recorder/Recipes.lua when a profession window opens. With Mastercraft loaded, its known
 -- recipes (all characters) fill the gaps, so no profession window needs opening first.
 local A = AHLedger
+local L = A.L
 local C = {}
 A.Crafting = C
 
@@ -18,8 +19,8 @@ C.LIST_NAME = "Ledger Crafts"
 C.BATCHES = { 1, 5, 10, 20 }
 C.DEFAULT_BATCH = 5
 C.MAX_LIST = 15            -- recipes that go into one shopping list
-C.SOURCE_LABEL = { mastercraft = "Mastercraft", auctionator = "Auctionator", market = "market value", cost = "your cost",
-  candle = "your history", vendor = "vendor price" }
+C.SOURCE_LABEL = { mastercraft = "Mastercraft", auctionator = "Auctionator", market = L["market value"], cost = L["your cost"],
+  candle = L["your history"], vendor = L["vendor price"] }
 -- Materials are priced at what you would pay now (current price first); the product at the lower of its
 -- market value (a robust 14-day median, so one dear listing does not decide the profit) and Auctionator's
 -- current price (what it sells for today when the market has dropped), see C.SellChain.
@@ -260,9 +261,9 @@ function C.Breakdown(recipe, priceOf, cutRatio, sellOf, opts)
       R.perHour = math.floor(R.profit * R.craftsPerHour + 0.5)
     end
   elseif #R.missing > 0 then
-    R.reason = "no price for " .. #R.missing .. (#R.missing == 1 and " material" or " materials")
+    R.reason = (#R.missing == 1 and L["no price for %s material"] or L["no price for %s materials"]):format(#R.missing)
   else
-    R.reason = "no sale price"
+    R.reason = L["no sale price"]
   end
   return R
 end
@@ -312,7 +313,7 @@ function C.Rows(db, priceOf, items, heldOf, nameOf, sellOf)
       local sources = {}
       for s in pairs(R.sources) do sources[#sources + 1] = s end
       table.sort(sources)
-      rows[#rows + 1] = { recipeID = id, recipe = rec, itemName = name or ("Item " .. rec.o), itemID = rec.o,
+      rows[#rows + 1] = { recipeID = id, recipe = rec, itemName = name or L["Item %s"]:format(rec.o), itemID = rec.o,
         cost = R.cost, sell = R.sell, profit = R.profit, margin = R.margin, cutRatio = cutRatio,
         saleRate = own and own.saleRate or nil, perDay = own and own.perDay or nil, soldQty = own and own.soldQty or 0,
         canCraft = can or 0, sources = sources, id = id }

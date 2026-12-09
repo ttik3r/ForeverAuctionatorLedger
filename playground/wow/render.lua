@@ -5,7 +5,8 @@ local rect = PG.rect
 -- ## text measuring (the page installs __measure; headless uses the table below)
 -- Advance widths, in thousandths of an em, of ASCII 32..126 in the playground's font (Palatino, the first of
 -- app.js's FONT stack the browser has), measured once with canvas measureText at 1000px. The headless layout
--- then agrees with the browser to a few percent (kerning is the difference). Anything else counts as one
+-- then agrees with the browser to a few percent (kerning is the difference). A CJK ideograph, kana or full-width
+-- form counts as a 1000-unit glyph (the zhCN/zhTW client fonts draw them an em wide); anything else as one
 -- 500-unit glyph, except the few listed in WIDE.
 -- FRIZ is a Palatino table scaled to cover Friz Quadrata, the font the client draws with (mixed case runs up to 8% wider).
 local FRIZ = 1.08
@@ -46,6 +47,23 @@ do
   if fn then PG.setClientGlyphs(fn()) end
 end
 
+-- U+3000..U+9FFF (CJK punctuation, kana, ideographs: 3-byte UTF-8 with lead byte 227..233) and U+FF00..U+FF60
+-- (full-width forms: lead byte 239, then 188, or 189 with a last byte up to 160) are an em wide, and a line can
+-- break before or after each of them, as in the client. Cyrillic capitals (U+0400..U+042F) run about as wide as
+-- Latin capitals, its small letters as Latin small letters.
+local function cjkAt(s, i)
+  local b1, b2, b3 = s:byte(i, i + 2)
+  if not b3 then return false end
+  return (b1 >= 227 and b1 <= 233) or (b1 == 239 and (b2 == 188 or (b2 == 189 and b3 <= 160)))
+end
+PG.cjkAt = cjkAt
+local function otherWidth(ch)
+  if #ch == 3 and cjkAt(ch, 1) then return 1000 end
+  local b1, b2 = ch:byte(1, 2)
+  if #ch == 2 and b1 == 208 and b2 <= 175 then return 690 end
+  if #ch == 2 and (b1 == 208 or b1 == 209) then return 520 end
+  return 500
+end
 local function estimate(s, size)
   local row = client and clientRow(size)
   local units, own = 0, 0 -- own: client widths, already real, so FRIZ does not apply
@@ -53,7 +71,7 @@ local function estimate(s, size)
     local b = #ch == 1 and ch:byte()
     local u = row and row[b or ch]
     if u then own = own + u
-    else units = units + (b and GLYPHS[b - 31] or WIDE[ch] or 500) end
+    else units = units + (b and GLYPHS[b - 31] or WIDE[ch] or otherWidth(ch)) end
   end
   return units * size * FRIZ / 1000 + own * size / 1000
 end
@@ -156,9 +174,16 @@ function PG.textLayout(fs, boxW)
     else
       local s, pos = r.s, 1
       while pos <= #s do
-        local a, b = s:find("^%s*%S*%s*", pos)
-        if not b or b < pos then break end
-        local tok = s:sub(a, b)
+        -- a token: spaces, then one CJK character or a run up to the next space or CJK character, then spaces
+        local _, e = s:find("^%s*", pos)
+        local i = e + 1
+        if cjkAt(s, i) then i = i + 3
+        else
+          while i <= #s and not s:find("^%s", i) and not cjkAt(s, i) do i = i + 1 end
+        end
+        local _, b = s:find("^%s*", i)
+        if b < pos then break end
+        local tok = s:sub(pos, b)
         local atom = { s = tok, c = r.c, w = PG.measure(tok, size) }
         atom.tw = PG.measure((tok:gsub("%s+$", "")), size)
         if fs._wrap and boxW and #cur.atoms > 0 and cur.w + atom.tw > boxW + 0.01 then newline() end

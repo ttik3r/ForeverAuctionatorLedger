@@ -8,6 +8,7 @@
 -- The Goblinomics switch sits at the right of the nav, or wherever opts.placeMode puts it (the window docks it as its
 -- logo, and with opts.placeGear the settings cog in its title bar, in both modes).
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -19,12 +20,12 @@ local ADDON_TITLE = "Forever Auctionator Ledger"
 -- PAGE_ALIAS: other names that open a page (/fal desk and /fal sniper are the old names of the Ledger and
 -- Goldmaking pages).
 local PAGES = {
-  { key = "ledger", name = "ledger", label = "Ledger", make = "CreateLedgerPage" },
-  { key = "activity", name = "activity", label = "Activity", make = "CreateActivityPage" },
-  { key = "market", name = "market", label = "Market", make = "CreateMarketView" },
-  { key = "bags", name = "bags", label = "Bags", make = "CreateBagsPage" },
+  { key = "ledger", name = "ledger", label = L["Ledger"], make = "CreateLedgerPage" },
+  { key = "activity", name = "activity", label = L["Activity"], make = "CreateActivityPage" },
+  { key = "market", name = "market", label = L["Market"], make = "CreateMarketView" },
+  { key = "bags", name = "bags", label = L["Bags"], make = "CreateBagsPage" },
   { key = "goldmaking", name = "goldmaking", label = "Goblinomics", make = "CreateSniperPage", pro = true },
-  { key = "stats", name = "stats", label = "Stats", make = "CreateStatsPage" },
+  { key = "stats", name = "stats", label = L["Stats"], make = "CreateStatsPage" },
 }
 UI.PAGES = PAGES
 UI.PAGE_ALIAS = { desk = "ledger", sniper = "goldmaking" }
@@ -42,25 +43,25 @@ end
 -- Not nav tabs: Settings is opened by the cog button (UI.ToggleSettings), Help by the ? beside it (UI.ToggleHelp,
 -- UI/HelpPage.lua), Setup by UI.OpenSetup (UI/SetupPage.lua).
 -- While Setup shows, the nav, cog, ? and gold readout are hidden: its own row of steps takes the nav's place.
-local SETTINGS = { key = "settings", label = "Settings", make = "CreateSettingsPage" }
-local HELP = { key = "help", label = "Help", make = "CreateHelpPage" }
-local SETUP = { key = "setup", label = "Setup", make = "CreateSetupPage", full = true }
+local SETTINGS = { key = "settings", label = L["Settings"], make = "CreateSettingsPage" }
+local HELP = { key = "help", label = L["Help"], make = "CreateHelpPage" }
+local SETUP = { key = "setup", label = L["Setup"], make = "CreateSetupPage", full = true }
 
 -- Goblinomics' trading row, in order: Ledger, Plan, Market, Activity, then the other Goldmaking tools, then Bags and
 -- Stats (UI.GOLD_MODES: key, label). key is what view.tradeTabs is keyed by (the tool's mode key, or the page name for
 -- Ledger, Market, Activity, Bags and Stats); page is the nav page it opens; mod is the module that must be on
 -- (A.Modules) for the tab to show.
 local function tradeDestinations()
-  local list = { { key = "ledger", label = "Ledger", page = "ledger" } }
+  local list = { { key = "ledger", label = L["Ledger"], page = "ledger" } }
   for _, m in ipairs(UI.GOLD_MODES or {}) do
     list[#list + 1] = { key = m[1], label = m[2], page = "goldmaking", mode = m[1], mod = A.Modules.ForTool(m[1]) }
     if m[1] == "plan" then
-      list[#list + 1] = { key = "market", label = "Market", page = "market", mod = A.Modules.ForPage("market") }
-      list[#list + 1] = { key = "activity", label = "Activity", page = "activity" }
+      list[#list + 1] = { key = "market", label = L["Market"], page = "market", mod = A.Modules.ForPage("market") }
+      list[#list + 1] = { key = "activity", label = L["Activity"], page = "activity" }
     end
   end
-  list[#list + 1] = { key = "bags", label = "Bags", page = "bags", mod = A.Modules.ForPage("bags") }
-  list[#list + 1] = { key = "stats", label = "Stats", page = "stats", mod = A.Modules.ForPage("stats") }
+  list[#list + 1] = { key = "bags", label = L["Bags"], page = "bags", mod = A.Modules.ForPage("bags") }
+  list[#list + 1] = { key = "stats", label = L["Stats"], page = "stats", mod = A.Modules.ForPage("stats") }
   return list
 end
 -- Which of the nav's global controls a trading destination uses (Ledger mode always shows both).
@@ -174,7 +175,7 @@ function UI.CreateLedgerView(parent, opts)
     self.hover = true; self:Restyle()
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-    GameTooltip:SetText("Help and what's new")
+    GameTooltip:SetText(L["Help and what's new"])
     GameTooltip:Show()
   end)
   help:SetScript("OnLeave", function(self)
@@ -193,7 +194,7 @@ function UI.CreateLedgerView(parent, opts)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:SetText("Goblinomics")
-    GameTooltip:AddLine("Goblinomics adds trading tools to the window and adds tool tabs and price advice to the Auction House panel. Switching modes keeps your page; turning Goblinomics off on a trading tool takes you to Ledger. Your records are the same in both modes. Click to switch, or use /fal pro on|off.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine(L["Goblinomics adds trading tools to the window and adds tool tabs and price advice to the Auction House panel. Switching modes keeps your page; turning Goblinomics off on a trading tool takes you to Ledger. Your records are the same in both modes. Click to switch, or use /fal pro on|off."], 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
   end)
   gob:SetScript("OnLeave", function(self)
@@ -218,8 +219,8 @@ function UI.CreateLedgerView(parent, opts)
     self.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-    GameTooltip:SetText(UI.state.char or "All characters")
-    GameTooltip:AddLine("Click: your gold over time", 0.8, 0.8, 0.8)
+    GameTooltip:SetText(UI.state.char or L["All characters"])
+    GameTooltip:AddLine(L["Click: your gold over time"], 0.8, 0.8, 0.8)
     GameTooltip:Show()
   end)
   gold:SetScript("OnLeave", function(self)
@@ -242,18 +243,18 @@ function UI.CreateLedgerView(parent, opts)
   -- Filters: character and auction house in one menu, the sections split by a divider. Only the current realm's
   -- characters are listed (every page shows the realm, or ruleset, you are logged in to), and only the auction
   -- houses within reach: the factions' own AHs (just the picked character's) and Blackwater.
-  local AH_LABEL = { Alliance = "Alliance", Horde = "Horde", blackwater = "Blackwater" }
-  local filters = S.Button(nav, "Filters", 70, nil, function(self)
+  local AH_LABEL = { Alliance = L["Alliance"], Horde = L["Horde"], blackwater = L["Blackwater"] }
+  local filters = S.Button(nav, L["Filters"], 70, nil, function(self)
     UI.OpenMenu(self, function(_, root)
       local db, realm = A.DB.Get(), A.Util.Ruleset()
-      root:CreateRadio("All characters", function() return not UI.state.char end,
+      root:CreateRadio(L["All characters"], function() return not UI.state.char end,
         function() UI.state.char = nil; UI.ChangedNow() end)
       for _, c in ipairs(Q.Chars(db, realm)) do
         root:CreateRadio(c, function() return UI.state.char == c end,
           function() UI.state.char = c; UI.ChangedNow() end)
       end
       root:CreateDivider()
-      root:CreateRadio("All available", function() return not UI.state.ah end,
+      root:CreateRadio(L["All available"], function() return not UI.state.ah end,
         function() UI.state.ah = nil; UI.ChangedNow() end)
       for _, k in ipairs(Q.AuctionHouses(db, realm, UI.state.char)) do
         root:CreateRadio(AH_LABEL[k], function() return UI.state.ah == k end,
@@ -550,7 +551,7 @@ function UI.CreateLedgerView(parent, opts)
       if not reach then UI.state.ah = nil end
     end
     local n = (UI.state.char and 1 or 0) + (UI.state.ah and 1 or 0)
-    filters:SetText(n > 0 and ("Filters (" .. n .. ")") or "Filters")
+    filters:SetText(n > 0 and L["Filters (%s)"]:format(n) or L["Filters"])
     filters:SetSelected(n > 0)
     refreshGold(db, time())
     local page = self.pages[self.page]

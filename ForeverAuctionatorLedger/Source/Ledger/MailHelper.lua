@@ -9,16 +9,19 @@
 -- presses Send, then Fill again attaches the rest. Nothing here sends mail. The panel is UI/MailHelper.lua, with the
 -- Inbox's Gold only button (FAL-283, "Gold only" at the end of this file).
 local A = AHLedger
+local L = A.L
 local MH = {}
 A.MailHelper = MH
 
 MH.ROUTES = {
-  { word = "Auction", way = "ah", label = "AH", color = "|cffffd100", none = "for" },
-  { word = "Disenchant", way = "de", label = "Disenchant", color = "|cffa335ee", none = "to" },
+  { word = "Auction", way = "ah", label = L["AH"], color = "|cffffd100" },
+  { word = "Disenchant", way = "de", label = L["Disenchant"], color = "|cffa335ee" },
 }
 MH.MAX_ATTACH = 12 -- ATTACHMENTS_MAX_SEND
-MH.SOURCE_LABEL = { betterbags = "BetterBags categories", baganator = "Baganator categories",
-  bagnon = "Bagnon rules" }
+MH.SOURCE_LABEL = { betterbags = L["BetterBags categories"], baganator = L["Baganator categories"],
+  bagnon = L["Bagnon rules"] }
+-- The bag addons' own names (never translated): the name a sentence puts in front of "Auction category".
+MH.SOURCE_NAME = { betterbags = "BetterBags", baganator = "Baganator", bagnon = "Bagnon" }
 
 local function settings()
   local db = A.DB and A.DB.ready and A.DB.Get()
@@ -298,7 +301,6 @@ function MH.Scan()
   return out
 end
 
-local function plural(n) return n == 1 and "" or "s" end
 
 -- The route's alt is the character playing: the mailbox refuses mail to yourself.
 local function isSelf(alt) return MH.SameName(A.Util.Char(), alt) end
@@ -310,14 +312,14 @@ function MH.Line(i, scan)
   local word = rt.color .. (scan.source and MH.Word(i) or rt.label) .. "|r"
   local alt = MH.Alt(i)
   local n = #r.items
-  if not alt then return "Pick an alt for " .. word .. " items", "alt" end
-  if isSelf(alt) then return string.format("You are the %s alt: no mail to yourself", word), nil end
+  if not alt then return L["Pick an alt for %s items"]:format(word), "alt" end
+  if isSelf(alt) then return L["You are the %s alt: no mail to yourself"]:format(word), nil end
   if r.locked > 0 and MH.SameName(scan.recipient, alt) then
     local more = r.locked < n and scan.attached < maxAttach()
-    return string.format("%d of %d %s items attached, press Send", r.locked, n, word), more and "fill" or nil
+    return L["%d of %d %s items attached, press Send"]:format(r.locked, n, word), more and "fill" or nil
   end
-  if n == 0 then return string.format("No %s items for %s", word, alt), nil end
-  return string.format("Send %d %s item%s to %s", n, word, plural(n), alt), "fill"
+  if n == 0 then return L["No %s items for %s"]:format(word, alt), nil end
+  return (n == 1 and L["Send %d %s item to %s"] or L["Send %d %s items to %s"]):format(n, word, alt), "fill"
 end
 
 -- The short form of MH.Line for the panel's button (the tooltip shows the full line).
@@ -325,11 +327,11 @@ function MH.Label(i, scan)
   local rt, r = MH.ROUTES[i], scan.routes[i]
   local word = rt.color .. (scan.source and MH.Word(i) or rt.label) .. "|r"
   local alt, n = MH.Alt(i), #r.items
-  if not alt then return "Pick " .. word .. " alt" end
-  if isSelf(alt) then return "Can't send to self" end
-  if r.locked > 0 and MH.SameName(scan.recipient, alt) then return string.format("%d/%d %s attached", r.locked, n, word) end
-  if n == 0 then return "None " .. rt.none .. " " .. word end
-  return string.format("Send %d %s", n, word)
+  if not alt then return L["Pick %s alt"]:format(word) end
+  if isSelf(alt) then return L["Can't send to self"] end
+  if r.locked > 0 and MH.SameName(scan.recipient, alt) then return L["%d/%d %s attached"]:format(r.locked, n, word) end
+  if n == 0 then return (rt.way == "ah" and L["None for %s"] or L["None to %s"]):format(word) end
+  return L["Send %d %s"]:format(n, word)
 end
 
 -- Fill the mail for route i: To: becomes its alt (a mail started for someone else gives its attachments back to the
@@ -337,20 +339,20 @@ end
 -- the panel's last scan cannot point a slot at another item. Returns the number attached, or nil and why.
 function MH.Fill(i)
   local alt = MH.Alt(i)
-  if not alt then return nil, "no alt" end
-  if isSelf(alt) then return nil, "you are that alt" end
-  if not MH.SendOpen() then return nil, "Send Mail is not open" end
-  if InCombatLockdown and InCombatLockdown() then return nil, "in combat" end
+  if not alt then return nil, L["no alt"] end
+  if isSelf(alt) then return nil, L["you are that alt"] end
+  if not MH.SendOpen() then return nil, L["Send Mail is not open"] end
+  if InCombatLockdown and InCombatLockdown() then return nil, L["in combat"] end
   local box = sendBox()
-  if not box then return nil, "no Send Mail frame" end
+  if not box then return nil, L["no Send Mail frame"] end
   local use = (C_Container and C_Container.UseContainerItem) or UseContainerItem
-  if type(use) ~= "function" then return nil, "no container API" end
+  if type(use) ~= "function" then return nil, L["no container API"] end
   local scan = MH.Scan()
   local attached = scan.attached
   if not MH.SameName(MH.Recipient(), alt) then
     -- another alt's items stay out of this mail: give them back first, or change nothing
     if attached > 0 then
-      if type(ClickSendMailItemButton) ~= "function" then return nil, "take the attachments off first" end
+      if type(ClickSendMailItemButton) ~= "function" then return nil, L["take the attachments off first"] end
       for k = 1, maxAttach() do
         local ok, name = pcall(GetSendMailItem, k)
         if ok and name then pcall(ClickSendMailItemButton, k, true) end
@@ -453,8 +455,8 @@ function MH.GoldStop(why)
   g.why = why or "stopped"
   if g.why == "refused" or g.why == "cap" then
     g.mails = g.mails - 1
-    A.Print(g.why == "cap" and "Gold only: you are at the gold cap, so the rest of the gold stays in your mail."
-      or "Gold only: the mailbox did not hand over the gold. Try again in a moment.")
+    A.Print(g.why == "cap" and L["Gold only: you are at the gold cap, so the rest of the gold stays in your mail."]
+      or L["Gold only: the mailbox did not hand over the gold. Try again in a moment."])
   end
   MH.goldLast = g
   goldChanged()
@@ -506,7 +508,15 @@ function MH.GoldStep()
   goldChanged()
 end
 
--- The press. Returns true, or nil and why.
+-- The press. Returns true, or nil and why (English, a key of MH.WHY_TEXT for the chat line).
+MH.WHY_TEXT = {
+  ["already taking"] = L["already taking"],
+  ["the mailbox is not open"] = L["the mailbox is not open"],
+  ["this client cannot take mail money"] = L["this client cannot take mail money"],
+  ["no timer"] = L["no timer"],
+  ["no gold in your mail"] = L["no gold in your mail"],
+}
+
 function MH.GoldStart()
   if gold then return nil, "already taking" end
   if not mailboxOpen() then return nil, "the mailbox is not open" end

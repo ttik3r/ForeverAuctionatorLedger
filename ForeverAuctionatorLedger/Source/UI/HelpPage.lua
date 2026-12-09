@@ -2,6 +2,7 @@
 -- an optional button to the place it talks about. Opened by the ? beside the cog, Settings > General and /fal help;
 -- /fal new opens it on What's new. Every frame is made once; a text size or skin change only places them again.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -14,15 +15,15 @@ local WHITE = "Interface\\Buttons\\WHITE8X8"
 -- What a link button reads: "Settings > Section[ > Tab]" or "Open Page".
 local function linkText(link)
   if link.page then
-    for _, p in ipairs(UI.PAGES) do if p.key == link.page then return "Open " .. p.label end end
-    return "Open " .. link.page
+    for _, p in ipairs(UI.PAGES) do if p.key == link.page then return L["Open %s"]:format(p.label) end end
+    return L["Open %s"]:format(link.page)
   end
   local where = link.settings
   for _, d in ipairs(SE.SECTIONS) do if d.key == link.settings then where = d.label end end
   if link.settings == "goblinomics" and link.tab then
-    for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == link.tab then where = where .. " > " .. t.label end end
+    for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == link.tab then where = L["%s > %s"]:format(where, t.label) end end
   end
-  return "Settings > " .. where
+  return L["Settings > %s"]:format(where)
 end
 
 local function linkShown(link)

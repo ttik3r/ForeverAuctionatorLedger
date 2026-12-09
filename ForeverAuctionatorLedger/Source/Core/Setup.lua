@@ -7,11 +7,12 @@
 -- profile without the Data step imports nothing (AHL-181). The imports are the same calls Settings makes
 -- (A.JImport.Run, A.AuctionatorPosts.Run; the TSM tile opens UI.ShowTSMImport), so the import log and undo apply.
 local A = AHLedger
+local L = A.L
 local Setup = {}
 A.Setup = Setup
 
 Setup.STEPS = { "mode", "alts", "addons", "data", "start" }
-Setup.LABEL = { mode = "Mode", alts = "Alts", addons = "Add-ons", data = "Data", start = "Start" }
+Setup.LABEL = { mode = L["Mode"], alts = L["Alts"], addons = L["Add-ons"], data = L["Data"], start = L["Start"] }
 
 local function settings() return A.DB.Get().settings end
 
@@ -85,13 +86,13 @@ local IMPORTS = {
     available = function() return (A.JImport.Available()) and not A.JImport.running end,
     run = function(done) A.JImport.Run(done) end,
     summary = function(st)
-      return string.format("%s, %s, %s, %s added", count(st.sales, "sale", "sales"), count(st.purchases, "purchase", "purchases"),
-        count(st.postings, "posting", "postings"), count(st.failures, "failed auction", "failed auctions"))
+      return L["%s, %s, %s, %s added"]:format(count(st.sales, L["sale"], L["sales"]), count(st.purchases, L["purchase"], L["purchases"]),
+        count(st.postings, L["posting"], L["postings"]), count(st.failures, L["failed auction"], L["failed auctions"]))
     end },
-  { key = "posting", label = "Posting history",
+  { key = "posting", label = L["Posting history"],
     available = function() return (A.AuctionatorPosts.Available()) and not A.AuctionatorPosts.running end,
     run = function(done) A.AuctionatorPosts.Run(done) end,
-    summary = function(st) return count(st.postings, "post", "posts") .. " added" end },
+    summary = function(st) return L["%s added"]:format(count(st.postings, L["post"], L["posts"])) end },
 }
 Setup.IMPORTS = IMPORTS
 
@@ -115,9 +116,9 @@ function Setup.RunImports(list, onLine, onDone)
       if onDone then onDone() end
       return
     end
-    onLine(i, it.label .. ": importing...")
+    onLine(i, L["%s: importing..."]:format(it.label))
     it.run(function(stats)
-      onLine(i, it.label .. ": " .. (stats and it.summary(stats) or "stopped, see chat"))
+      onLine(i, L["%s: %s"]:format(it.label, stats and it.summary(stats) or L["stopped, see chat"]))
       nextOne()
     end)
   end
@@ -142,7 +143,7 @@ end
 -- Skip setup (or close the window on it): what was answered stays, the rest keeps its defaults, nothing imports.
 function Setup.Skip()
   settings().setupDone = true
-  A.Print("setup skipped: /fal setup opens it again.")
+  A.Print(L["setup skipped: /fal setup opens it again."])
 end
 
 -- Copy another profile's settings into this one (A.Profiles.CopyFrom) and count it as set up.

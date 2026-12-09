@@ -34,6 +34,7 @@
 --            overlay, edge = "bevel" (light, dark, w) | "line" (border, w), trim = inner hairline colour,
 --            text = title colour, h = height
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 
 local T = { order = { "stone", "blizzard", "terminal", "ellesmere" } }
@@ -49,7 +50,7 @@ local MARBLE = "Interface\\FrameGeneral\\UI-Background-Marble"
 
 -- Stone: dark slate panels, bronze bevels, gold Friz headings (the chosen skin).
 T.stone = {
-  name = "stone", label = "Stone",
+  name = "stone", label = L["Stone"],
   c = {
     bg = hex("2a2d33"), panel = hex("1b1d21"), dialog = hex("1b1d21"), border = hex("5e5238"),
     gold = hex("f0c24a"), text = hex("ebe3cf"), muted = hex("a39b88"), dim = hex("857f70"),
@@ -77,7 +78,7 @@ T.stone = {
 
 -- Classic (key "blizzard", kept for saved settings): the game's light marble backdrop (as the classic AH frame), thin dark insets, stock red buttons, portrait and gold title plaque.
 T.blizzard = {
-  name = "blizzard", label = "Classic",
+  name = "blizzard", label = L["Classic"],
   c = {
     bg = hex("3a3833"), panel = { 0, 0, 0, 0.38 }, dialog = hex("15140f"), border = hex("6a5a34", 0.9),
     gold = { 1, 0.82, 0 }, text = { 1, 1, 1 }, muted = hex("b3ad9c"), dim = hex("8a8578"),
@@ -104,7 +105,7 @@ T.blizzard = {
 -- chips, headings, chart), compact rows with a faint zebra, a slim title bar and no textures.
 local CYAN = "36bcd8"
 T.terminal = {
-  name = "terminal", label = "Terminal",
+  name = "terminal", label = L["Terminal"],
   c = {
     bg = hex("111116"), panel = hex("17171e"), dialog = hex("17171e"), border = hex("2a2b37"),
     gold = hex(CYAN), text = hex("dcdee6"), muted = hex("8b8fa2"), dim = hex("606478"),

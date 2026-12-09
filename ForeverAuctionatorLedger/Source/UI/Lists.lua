@@ -1,6 +1,7 @@
 -- Skinned data table: dark panel, flat uppercase headers with sort arrows, rows with an
 -- optional item icon, type badge, sparkline or bar per cell (ScrollBox + DataProvider).
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -689,7 +690,7 @@ local function buildMenu()
   pop.panel = S.Panel(pop, { bg = C.dialog, tex = true })
   pop.panel:SetAllPoints(pop)
   pop.panel:SetFrameLevel(pop:GetFrameLevel() - 1)
-  pop.title = S.Label(pop, "Columns", C.gold)
+  pop.title = S.Label(pop, L["Columns"], C.gold)
   pop.title:SetPoint("TOPLEFT", pop, "TOPLEFT", 10, -8)
   pop.rows = {}
   pop.line = S.Divider(pop)
@@ -698,7 +699,7 @@ local function buildMenu()
   pop.reset:SetHighlightTexture(WHITE, "ADD")
   local hl = pop.reset:GetHighlightTexture()
   if hl then hl:SetVertexColor(1, 1, 1, 0.06) end
-  pop.reset.fs = S.ButtonText(pop.reset, S.Fonts.base, "Reset columns")
+  pop.reset.fs = S.ButtonText(pop.reset, S.Fonts.base, L["Reset columns"])
   pop.reset.fs:ClearAllPoints()
   pop.reset.fs:SetPoint("LEFT", pop.reset, "LEFT", 10, 0)
   pop.reset:SetScript("OnClick", function()
@@ -881,7 +882,7 @@ function UI.CreateList(parent, columns, opts)
   empty:SetPoint("LEFT", scrollBox, "LEFT", 12, 0) -- a long message wraps inside the list instead of running past its edges
   empty:SetPoint("RIGHT", scrollBox, "RIGHT", -12, 0)
   empty:SetWordWrap(true)
-  empty:SetText(opts.emptyText or "No records for this filter")
+  empty:SetText(opts.emptyText or L["No records for this filter"])
   empty:Hide()
   list.empty = empty
 

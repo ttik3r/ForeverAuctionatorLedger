@@ -2,6 +2,7 @@
 -- ("Mail +5s 64c  1 sold"); a click opens the rows under it, still without a frame. Classic colours whatever Ledger
 -- skin is active. Text size follows Ledger.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local U = A.Util
 local S = UI.Skin
@@ -18,15 +19,15 @@ local FADE, GROW = 0.2, 0.18
 local DRAG_PX = 4
 
 local WORDS = {
-  sold = function() return "sold" end,
-  gold = function(n) return n == 1 and "gold mail" or "gold mails" end,
-  cod = function() return "COD paid" end,
-  won = function() return "won" end,
-  expired = function() return "expired" end,
-  cancelled = function() return "cancelled" end,
+  sold = function() return L["sold"] end,
+  gold = function(n) return n == 1 and L["gold mail"] or L["gold mails"] end,
+  cod = function() return L["COD paid"] end,
+  won = function() return L["won"] end,
+  expired = function() return L["expired"] end,
+  cancelled = function() return L["cancelled"] end,
 }
-local SHORT = { cod = "COD" }
-local ITEM_VALUE = { won = "in bags", expired = "to relist", cancelled = "to relist" }
+local SHORT = { cod = L["COD"] }
+local ITEM_VALUE = { won = L["in bags"], expired = L["to relist"], cancelled = L["to relist"] }
 local BACK = { expired = true, cancelled = true }
 
 local f, sum
@@ -49,7 +50,7 @@ local function namesText(names)
     t[i] = e.count > 1 and (e.name .. " x" .. e.count) or e.name
   end
   local s = table.concat(t, ", ")
-  if #names > MAX_NAMES then s = s .. " +" .. (#names - MAX_NAMES) .. " more" end
+  if #names > MAX_NAMES then s = s .. " " .. L["+%s more"]:format(#names - MAX_NAMES) end
   return s
 end
 
@@ -60,7 +61,7 @@ function MT.CountsText(s)
     if BACK[r.kind] then back = back + r.count
     else parts[#parts + 1] = num(r.count) .. " " .. (SHORT[r.kind] or WORDS[r.kind](r.count)) end
   end
-  if back > 0 then parts[#parts + 1] = num(back) .. " back" end
+  if back > 0 then parts[#parts + 1] = num(back) .. " " .. L["back"] end
   return table.concat(parts, col(" · ", "dim"))
 end
 
@@ -124,10 +125,10 @@ local function layout()
   f.total:SetSize(math.max(1, tw), rh)
   local xt = PAD + lw + GAP
   local x0 = xt + (total and tw + GAP or 0)
-  f.mails:SetText(num(sum.mails) .. " " .. (sum.mails == 1 and "mail" or "mails"))
+  f.mails:SetText((sum.mails == 1 and L["%s mail"] or L["%s mails"]):format(num(sum.mails)))
   f.counts:SetText(MT.CountsText(sum))
-  f.hint:SetText((sum.etaMin and ("Gold arrives in about " .. sum.etaMin .. " min\n") or "")
-    .. "<Click for Activity · right-click to close>")
+  f.hint:SetText((sum.etaMin and (L["Gold arrives in about %s min"]:format(sum.etaMin) .. "\n") or "")
+    .. L["<Click for Activity · right-click to close>"])
 
   local rows = MT.Rows(sum)
   f.shown = rows
@@ -254,14 +255,14 @@ local function build()
   local body = f.body
 
   f.label = text(body, S.FONT, "LEFT", K.gold)
-  f.label:SetText("Mail")
+  f.label:SetText(L["Mail"])
   f.total = text(body, S.FONT, "LEFT", K.text)
   f.counts = text(body, S.FONT, "LEFT", K.text)
   f.counts:SetWordWrap(true); f.counts:SetJustifyV("TOP")
   f.mails = text(body, S.FONT_SMALL, "LEFT", K.muted)
   f.hint = text(body, S.FONT_SMALL, "LEFT", K.green)
   f.hint:SetWordWrap(true); f.hint:SetJustifyV("TOP")
-  f.hint:SetText("<Click for Activity · right-click to close>")
+  f.hint:SetText(L["<Click for Activity · right-click to close>"])
 
   -- the timer: a thin gold line under the closed line, shrinking until it fades
   f.bar = body:CreateTexture(nil, "OVERLAY")

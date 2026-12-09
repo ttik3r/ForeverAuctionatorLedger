@@ -6,12 +6,13 @@
 -- A row click puts that crate's cheapest bundle (or that writ's items) on the Auctionator shopping list "Ledger Crates"
 -- ("Ledger Writs"); the page's Create shopping list button puts the fills of every crate (writ) you hold.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local U, Q = A.Util, A.Query
 
-local CRATE_EMPTY = "No crate prices yet: Auctionator needs prices for the bundle items (scan or search them)"
-local WRIT_EMPTY = "No writs known"
+local CRATE_EMPTY = L["No crate prices yet: Auctionator needs prices for the bundle items (scan or search them)"]
+local WRIT_EMPTY = L["No writs known"]
 
 -- parent: the page frame; anchor: the frame the list sits under. Returns { list, writList, frame, rows, writRows,
 -- Writs() (is the Writs view up), Refresh() -> info text, Export() -> csv, Specs() and ListName() }.
@@ -31,14 +32,14 @@ function UI.CreateCratesList(parent, anchor)
     return r.favorSource == "estimate" and S.Color("~" .. r.favor, "muted") or tostring(r.favor)
   end
   local cols = {
-    { key = "itemName", title = "Crate", weight = 30, firstAsc = true, kind = "item",
+    { key = "itemName", title = L["Crate"], weight = 30, firstAsc = true, kind = "item",
       text = function(r) return S.ItemName(r.shortName, r.itemID) end }, -- the column says Crate: names drop "Waylaid Crate:"
-    { key = "fillName", title = "Cheapest fill", weight = 22, firstAsc = true, text = function(r) return r.fillName or S.Color("no price", "dim") end },
-    { key = "fill", title = "Fill cost", width = 76, align = "RIGHT", text = function(r) return money(r.fill) end },
-    { key = "cratePrice", drop = 2, title = "Crate", width = 66, align = "RIGHT", text = function(r) return money(r.cratePrice) end },
-    { key = "favor", title = "Favor", width = 48, align = "RIGHT", text = favorText },
-    { key = "perFavor", title = "Per Favor", width = 70, align = "RIGHT", text = function(r) return r.perFavor and money(r.perFavor) or S.Color("?", "dim") end },
-    { key = "owned", drop = 1, title = "Have", width = 44, align = "RIGHT", text = function(r) return r.owned > 0 and tostring(r.owned) or S.Color("-", "dim") end },
+    { key = "fillName", title = L["Cheapest fill"], weight = 22, firstAsc = true, text = function(r) return r.fillName or S.Color(L["no price"], "dim") end },
+    { key = "fill", title = L["Fill cost"], width = 76, align = "RIGHT", text = function(r) return money(r.fill) end },
+    { key = "cratePrice", drop = 2, title = L["Crate"], width = 66, align = "RIGHT", text = function(r) return money(r.cratePrice) end },
+    { key = "favor", title = L["Favor"], width = 48, align = "RIGHT", text = favorText },
+    { key = "perFavor", title = L["Per Favor"], width = 70, align = "RIGHT", text = function(r) return r.perFavor and money(r.perFavor) or S.Color("?", "dim") end },
+    { key = "owned", drop = 1, title = L["Have"], width = 44, align = "RIGHT", text = function(r) return r.owned > 0 and tostring(r.owned) or S.Color("-", "dim") end },
   }
   local msg -- result of the last click, shown in the info line until the next refresh
   local list = UI.CreateList(box, cols, { id = "crates.crates", rowH = S.Compact("rowH"), sortKey = "perFavor", sortAsc = true,
@@ -46,46 +47,46 @@ function UI.CreateCratesList(parent, anchor)
     onClick = function(r) obj:Click(r) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
-      tip:AddLine("Fill it with any one bundle:", 1, 0.82, 0)
+      tip:AddLine(L["Fill it with any one bundle:"], 1, 0.82, 0)
       for _, b in ipairs(r.bundles) do
         local name = (b.itemID and nameOf(b.itemID)) or b.name
-        tip:AddDoubleLine(string.format("%d %s", b.qty, name), b.cost and U.Coins(b.cost, true) or "no price", 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
+        tip:AddDoubleLine(string.format("%d %s", b.qty, name), b.cost and U.Coins(b.cost, true) or L["no price"], 0.8, 0.8, 0.8, 0.8, 0.8, 0.8)
       end
       if r.favor then
-        tip:AddLine(r.favorSource == "learned" and string.format("A sealed crate gave you %d Merchant's Favor", r.favor)
-          or string.format("About %d Merchant's Favor (from guides; turn one in to learn the real amount)", r.favor), 0.8, 0.8, 0.8, true)
+        tip:AddLine(r.favorSource == "learned" and L["A sealed crate gave you %d Merchant's Favor"]:format(r.favor)
+          or L["About %d Merchant's Favor (from guides; turn one in to learn the real amount)"]:format(r.favor), 0.8, 0.8, 0.8, true)
       else
-        tip:AddLine("Favor not known yet: turn one in and it is learned", 0.8, 0.8, 0.8, true)
+        tip:AddLine(L["Favor not known yet: turn one in and it is learned"], 0.8, 0.8, 0.8, true)
       end
-      tip:AddLine("Click: put the cheapest bundle on the Auctionator shopping list \"" .. F.CRATE_LIST .. "\"", 0.5, 0.8, 1, true)
+      tip:AddLine(L["Click: put the cheapest bundle on the Auctionator shopping list \"%s\""]:format(F.CRATE_LIST), 0.5, 0.8, 1, true)
     end,
     emptyText = CRATE_EMPTY })
   obj.list, obj.frame = list, box
 
   local function qtyText(r) return r.qtyKnown and tostring(r.qty) or S.Color("1?", "dim") end
   local wcols = {
-    { key = "itemName", title = "Deliver", weight = 28, firstAsc = true, kind = "item" },
-    { key = "prof", drop = 3, title = "Profession", width = 96, firstAsc = true, text = function(r) return r.prof end },
-    { key = "qty", title = "Qty", width = 36, align = "RIGHT", text = qtyText },
-    { key = "buy", drop = 2, title = "Buy", width = 66, align = "RIGHT", text = function(r) return money(r.buy) end },
-    { key = "craft", drop = 2, title = "Craft", width = 66, align = "RIGHT", text = function(r) return money(r.craft) end },
-    { key = "cost", title = "Cost", width = 70, align = "RIGHT", text = function(r) return money(r.cost) end },
-    { key = "rep", title = "Rep", width = 44, align = "RIGHT", text = function(r) return r.rep and S.Color("~" .. r.rep, "muted") or S.Color("?", "dim") end },
-    { key = "perRep", title = "Per rep", width = 64, align = "RIGHT", text = function(r) return r.perRep and money(r.perRep) or S.Color("?", "dim") end },
-    { key = "owned", drop = 1, title = "Writs", width = 44, align = "RIGHT", text = function(r) return r.owned > 0 and tostring(r.owned) or S.Color("-", "dim") end },
+    { key = "itemName", title = L["Deliver"], weight = 28, firstAsc = true, kind = "item" },
+    { key = "prof", drop = 3, title = L["Profession"], width = 96, firstAsc = true, text = function(r) return r.prof end },
+    { key = "qty", title = L["Qty"], width = 36, align = "RIGHT", text = qtyText },
+    { key = "buy", drop = 2, title = L["Buy"], width = 66, align = "RIGHT", text = function(r) return money(r.buy) end },
+    { key = "craft", drop = 2, title = L["Craft"], width = 66, align = "RIGHT", text = function(r) return money(r.craft) end },
+    { key = "cost", title = L["Cost"], width = 70, align = "RIGHT", text = function(r) return money(r.cost) end },
+    { key = "rep", title = L["Rep"], width = 44, align = "RIGHT", text = function(r) return r.rep and S.Color("~" .. r.rep, "muted") or S.Color("?", "dim") end },
+    { key = "perRep", title = L["Per rep"], width = 64, align = "RIGHT", text = function(r) return r.perRep and money(r.perRep) or S.Color("?", "dim") end },
+    { key = "owned", drop = 1, title = L["Writs"], width = 44, align = "RIGHT", text = function(r) return r.owned > 0 and tostring(r.owned) or S.Color("-", "dim") end },
   }
   local wlist = UI.CreateList(box, wcols, { id = "crates.writs", rowH = S.Compact("rowH"), sortKey = "perRep", sortAsc = true,
     onSort = function() obj:SortWrits() end,
     onClick = function(r) obj:Click(r) end,
     onTooltip = function(r, tip)
       tip:AddLine(" ")
-      tip:AddLine(string.format("%s writ: deliver %s %s", r.prof, r.qtyKnown and tostring(r.qty) or "usually 1", r.itemName), 1, 0.82, 0, true)
+      tip:AddLine(L["%s writ: deliver %s %s"]:format(r.prof, r.qtyKnown and tostring(r.qty) or L["usually 1"], r.itemName), 1, 0.82, 0, true)
       if r.how then
-        tip:AddLine(string.format("Cheapest way: %s, %s each", r.how == "craft" and "craft it" or "buy it", U.Coins(r.unit, true)), 0.8, 0.8, 0.8, true)
+        tip:AddLine(L["Cheapest way: %s, %s each"]:format(r.how == "craft" and L["craft it"] or L["buy it"], U.Coins(r.unit, true)), 0.8, 0.8, 0.8, true)
       end
-      tip:AddLine(string.format("About %d reputation (from guides)", r.rep or 0), 0.8, 0.8, 0.8, true)
-      if not r.qtyKnown then tip:AddLine("The quantity is read from your quest log once you take the writ", 0.6, 0.6, 0.6, true) end
-      tip:AddLine("Click: put it on the Auctionator shopping list \"" .. F.WRIT_LIST .. "\"", 0.5, 0.8, 1, true)
+      tip:AddLine(L["About %d reputation (from guides)"]:format(r.rep or 0), 0.8, 0.8, 0.8, true)
+      if not r.qtyKnown then tip:AddLine(L["The quantity is read from your quest log once you take the writ"], 0.6, 0.6, 0.6, true) end
+      tip:AddLine(L["Click: put it on the Auctionator shopping list \"%s\""]:format(F.WRIT_LIST), 0.5, 0.8, 1, true)
     end,
     emptyText = WRIT_EMPTY })
   obj.writList = wlist
@@ -107,8 +108,8 @@ function UI.CreateCratesList(parent, anchor)
     wlist.frame:SetShown(w)
     layout()
   end
-  chips.crates = S.FitWidth(S.Button(box, "Crates", 80, 24, function() obj:SetSection("crates") end), 80)
-  chips.writs = S.FitWidth(S.Button(box, "Writs", 80, 24, function() obj:SetSection("writs") end), 80)
+  chips.crates = S.FitWidth(S.Button(box, L["Crates"], 80, 24, function() obj:SetSection("crates") end), 80)
+  chips.writs = S.FitWidth(S.Button(box, L["Writs"], 80, 24, function() obj:SetSection("writs") end), 80)
   chips.crates:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
   chips.writs:SetPoint("LEFT", chips.crates, "RIGHT", 6, 0)
   obj.chips = chips
@@ -141,14 +142,14 @@ function UI.CreateCratesList(parent, anchor)
     local specs = writ and F.WritSpecs({ r }, nameOf, true) or F.CrateSpecs({ r }, nameOf, true)
     local listName = writ and F.WRIT_LIST or F.CRATE_LIST
     if #specs == 0 then
-      msg = S.Color("Not added: no bundle of this crate has an Auctionator price yet.", "orange")
+      msg = S.Color(L["Not added: no bundle of this crate has an Auctionator price yet."], "orange")
     else
       local n, err = A.History.AddToShoppingList(listName, specs[1])
       if n then
-        A.Print(string.format("%s added to the Auctionator shopping list \"%s\"", specs[1].searchString, listName))
-        msg = S.Color(string.format("Added %s to the shopping list \"%s\".", specs[1].searchString, listName), "green")
+        A.Print(L["%s added to the Auctionator shopping list \"%s\""]:format(specs[1].searchString, listName))
+        msg = S.Color(L["Added %s to the shopping list \"%s\"."]:format(specs[1].searchString, listName), "green")
       else
-        msg = S.Color("Not added: " .. tostring(err), "orange")
+        msg = S.Color(L["Not added: %s"]:format(tostring(err)), "orange")
       end
     end
     if self.onMessage then self.onMessage(msg) end
@@ -161,7 +162,7 @@ function UI.CreateCratesList(parent, anchor)
     local ranked, held = 0, 0
     for _, r in ipairs(rows) do
       local c = A.CrateData.CRATES[r.crateID]
-      r.itemName = nameOf(r.crateID) or (c and ("Waylaid Crate: " .. A.CrateData.TIERS[c.tier] .. " " .. c.kind)) or ("Item " .. r.crateID)
+      r.itemName = nameOf(r.crateID) or (c and ("Waylaid Crate: " .. A.CrateData.TIERS[c.tier] .. " " .. c.kind)) or L["Item %s"]:format(r.crateID)
       r.shortName = r.itemName:gsub("^Waylaid Crate:%s*", "")
       r.fillName = r.best and string.format("%d %s", r.best.qty, (r.best.itemID and nameOf(r.best.itemID)) or r.best.name) or nil
       if r.perFavor then ranked = ranked + 1 end
@@ -169,10 +170,10 @@ function UI.CreateCratesList(parent, anchor)
     end
     self.rows = rows
     self:Sort()
-    local text = string.format("The cheapest bundle for each Waylaid Crate at Auctionator prices, and the gold each Merchant's Favor costs (fill + the crate's own price) / Favor. Favor is learned when you turn a crate in; until then it is a guide estimate (~), or ? when unknown. %d of %d crates priced. Click a row: its fill on a shopping list.",
+    local text = L["The cheapest bundle for each Waylaid Crate at Auctionator prices, and the gold each Merchant's Favor costs (fill + the crate's own price) / Favor. Favor is learned when you turn a crate in; until then it is a guide estimate (~), or ? when unknown. %d of %d crates priced. Click a row: its fill on a shopping list."]:format(
       ranked, #rows)
-    local short = string.format("%d of %d crates priced, cheapest gold per Favor first. Click: list its fill.", ranked, #rows)
-    if held > 0 then text = text .. string.format(" You hold %d; Create shopping list puts their fills.", held) end
+    local short = L["%d of %d crates priced, cheapest gold per Favor first. Click: list its fill."]:format(ranked, #rows)
+    if held > 0 then text = text .. " " .. L["You hold %d; Create shopping list puts their fills."]:format(held) end
     if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end
@@ -188,10 +189,10 @@ function UI.CreateCratesList(parent, anchor)
     end
     self.writRows = rows
     self:SortWrits()
-    local text = string.format("Every Craftsman's Writ: the item it asks for at the cheaper of its Auctionator price and its craft cost (your cached recipes), and the gold per reputation point (reputation from guides, ~). The quantity is read from your quest log once you take the writ (1? until then). %d of %d priced. Click a row: its items on a shopping list.",
+    local text = L["Every Craftsman's Writ: the item it asks for at the cheaper of its Auctionator price and its craft cost (your cached recipes), and the gold per reputation point (reputation from guides, ~). The quantity is read from your quest log once you take the writ (1? until then). %d of %d priced. Click a row: its items on a shopping list."]:format(
       priced, #rows)
-    local short = string.format("%d of %d writs priced, cheapest gold per rep first. Click: list its items.", priced, #rows)
-    if held > 0 then text = text .. string.format(" You hold %d; Create shopping list puts their items.", held) end
+    local short = L["%d of %d writs priced, cheapest gold per rep first. Click: list its items."]:format(priced, #rows)
+    if held > 0 then text = text .. " " .. L["You hold %d; Create shopping list puts their items."]:format(held) end
     if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end

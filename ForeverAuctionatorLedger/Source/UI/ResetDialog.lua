@@ -3,6 +3,7 @@
 -- that offers Restore for the settings the reset kept (A.Settings.ResetNow, UI.RestoreReset). The Danger block's own
 -- "Restore settings from before the reset" button is the lasting way back.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -33,7 +34,7 @@ function UI.RestoreReset()
   local ok, why = SE.UndoReset()
   if ok and A.DB.Get().settings.setupDone then UI.CloseSetup() end
   if UI.RefreshSettings then UI.RefreshSettings() end
-  return ok, ok and "Settings restored from before the reset." or why
+  return ok, ok and L["Settings restored from before the reset."] or why
 end
 
 -- ## Toast
@@ -48,8 +49,8 @@ local function buildToast()
   t.panel:SetFrameLevel(math.max(0, t:GetFrameLevel() - 1))
   t.text = S.Text(t, S.FONT, "LEFT")
   t.text:SetPoint("LEFT", t, "LEFT", 14, 0)
-  t.restore = S.FitWidth(S.ActionButton(t, "Restore", 80, 22, function() t:Restore() end), 80)
-  t.ok = S.FitWidth(S.Button(t, "OK", 60, 22, function() t:Hide() end), 60)
+  t.restore = S.FitWidth(S.ActionButton(t, L["Restore"], 80, 22, function() t:Restore() end), 80)
+  t.ok = S.FitWidth(S.Button(t, L["OK"], 60, 22, function() t:Hide() end), 60)
   t.ok:SetPoint("RIGHT", t, "RIGHT", -10, 0)
   t.restore:SetPoint("RIGHT", t.ok, "LEFT", -6, 0)
 
@@ -82,7 +83,7 @@ end
 -- Shown once, after the reset; Settings > Data & backups > Danger keeps the way back.
 function UI.ShowResetToast(everything)
   local t = toast or buildToast()
-  t:Say((everything and "Settings and everything you made reset." or "Settings reset.") .. " Your earlier settings are kept.", true)
+  t:Say((everything and L["Settings and everything you made reset."] or L["Settings reset."]) .. L[" Your earlier settings are kept."], true)
 end
 
 -- ## Dialog
@@ -91,13 +92,13 @@ local function build()
   local d = S.Dialog("AHLedgerResetDialog", W, 300, "")
   d.intro = wrapped(d, S.FONT, nil, W - 2 * PAD)
   d.intro:SetPoint("TOPLEFT", d, "TOPLEFT", PAD, -40)
-  d.clearHead = S.Label(d, "Cleared", C.gold)
-  d.keepHead = S.Label(d, "Kept", C.gold)
+  d.clearHead = S.Label(d, L["Cleared"], C.gold)
+  d.keepHead = S.Label(d, L["Kept"], C.gold)
   d.clear = wrapped(d, S.FONT, nil, COL_W)
   d.keep = wrapped(d, S.FONT, nil, COL_W)
   d.go = S.FitWidth(S.ActionButton(d, "", 120, 22, function() d:Accept() end), 120)
   d.go:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -PAD, 14)
-  d.cancel = S.FitWidth(S.Button(d, CANCEL or "Cancel", 90, 22, function() d:Hide() end), 90)
+  d.cancel = S.FitWidth(S.Button(d, CANCEL or L["Cancel"], 90, 22, function() d:Hide() end), 90)
   d.cancel:SetPoint("RIGHT", d.go, "LEFT", -6, 0)
 
   function d:Layout()
@@ -133,16 +134,16 @@ function UI.ShowReset(everything)
   d.everything = everything and true or false
   if toast then toast:Hide() end
   local lines = SE.ResetLines(d.everything)
-  d:SetTitle(everything and "Reset everything you made?" or "Reset settings?")
-  d.intro:SetText(string.format("%s of the profile %s go back to their defaults. Your current settings are kept so you can restore them; records are not touched.",
-    everything and "The settings and the things you made" or "The settings", A.Profiles.Active()))
+  d:SetTitle(everything and L["Reset everything you made?"] or L["Reset settings?"])
+  d.intro:SetText(string.format(L["%s of the profile %s go back to their defaults. Your current settings are kept so you can restore them; records are not touched."],
+    everything and L["The settings and the things you made"] or L["The settings"], A.Profiles.Active()))
   local clear = bullets(lines.clear)
   if #lines.made > 0 then
-    clear = clear .. "\n\n" .. S.Color("Also cleared, because you made them:", "orange") .. "\n" .. bullets(lines.made)
+    clear = clear .. "\n\n" .. S.Color(L["Also cleared, because you made them:"], "orange") .. "\n" .. bullets(lines.made)
   end
   d.clear:SetText(clear)
   d.keep:SetText(bullets(lines.keep))
-  d.go:SetLabel(everything and "Reset everything" or "Reset settings")
+  d.go:SetLabel(everything and L["Reset everything"] or L["Reset settings"])
   d:Show()
   d:Layout()
 end
