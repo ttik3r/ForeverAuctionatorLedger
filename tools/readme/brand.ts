@@ -1,4 +1,4 @@
-// Identity art: README banner (dark/light), download and CurseForge buttons, social preview, CurseForge avatar.
+// Identity art: README banner (dark/light), CurseForge button, social preview, CurseForge avatar.
 // Text is outlined to <path> glyphs (GitHub serves SVG via <img>, no fonts load);
 // the goblin is an embedded data: PNG. Run: bun tools/readme/brand.ts
 // Needs network the first time: Cinzel and Marcellus (SIL OFL, Google Fonts) and
@@ -109,28 +109,6 @@ ${parts.join("\n")}
 `;
 }
 
-function download() {
-	const H = 56, size = 24, pad = 26, arrow = 22, gap = 12;
-	const label = "Download";
-	const tw = width(marcellus, label, size);
-	const W = Math.ceil(pad + arrow + gap + tw + pad);
-	const ax = pad + arrow / 2, ay = H / 2;
-	// Down arrow: shaft, head, tray.
-	const arrowPath = `M${n(ax - 3)} ${n(ay - 10)}H${n(ax + 3)}V${n(ay)}H${n(ax + 8)}L${n(ax)} ${n(ay + 8)}L${n(ax - 8)} ${n(ay)}H${n(ax - 3)}Z M${n(ax - 9)} ${n(ay + 11)}H${n(ax + 9)}V${n(ay + 13)}H${n(ax - 9)}Z`;
-	return `${HEADER}
-<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
-<title>${label}</title>
-<defs>
-<linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd966"/><stop offset="1" stop-color="#e0a92f"/></linearGradient>
-</defs>
-<rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="9" fill="url(#face)" stroke="#8a6a1e" stroke-width="2"/>
-<rect x="3" y="3" width="${W - 6}" height="${H - 6}" rx="7" fill="none" stroke="#fff4c2" stroke-opacity="0.6" stroke-width="1"/>
-<path fill="#2a2112" d="${arrowPath}"/>
-${text(marcellus, label, size, pad + arrow + gap, H / 2 + size * 0.34, "#2a2112", { stroke: 0.35 })}
-</svg>
-`;
-}
-
 // "Get it on CurseForge": the banner's dark plate and gold rim, CurseForge's anvil in its orange. The anvil path is
 // Simple Icons' curseforge.svg (CC0, 24x24 viewBox).
 const ANVIL = "M18.326 9.2145S23.2261 8.4418 24 6.1882h-7.5066V4.4H0l2.0318 2.3576V9.173s5.1267-.2665 7.1098 1.2372c2.7146 2.516-3.053 5.917-3.053 5.917L5.0995 19.6c1.5465-1.4726 4.494-3.3775 9.8983-3.2857-2.0565.65-4.1245 1.6651-5.7344 3.2857h10.9248l-1.0288-3.2726s-7.918-4.6688-.8336-7.1127z";
@@ -157,7 +135,6 @@ ${text(marcellus, label, size, pad + icon + gap, H / 2 + size * 0.34, DARK.tag, 
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, "banner-dark.svg"), banner(1280, 320, DARK, "d", false, `${TITLE}: ${TAGLINE.join(" ")}`));
 writeFileSync(join(OUT, "banner-light.svg"), banner(1280, 320, LIGHT, "l", false, `${TITLE}: ${TAGLINE.join(" ")}`));
-writeFileSync(join(OUT, "download.svg"), download());
 writeFileSync(join(OUT, "curseforge.svg"), curseforge());
 
 // Square avatar for CurseForge (400x400, no text, transparent outside the ring): the goblin in a round gold

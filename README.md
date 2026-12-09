@@ -14,8 +14,6 @@
 
 <p align="center">
   <a href="https://www.curseforge.com/wow/addons/forever-auctionator-ledger"><img alt="Get it on CurseForge" src="docs/assets/curseforge.svg" height="56"></a>
-  &nbsp;
-  <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img alt="Download the zip from GitHub" src="docs/assets/download.svg" height="56"></a>
 </p>
 
 <p align="center">
