@@ -43,9 +43,9 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 
 5. **Build the changelog** and commit: `scripts/changelog.sh build $V`, check the new section in
    CHANGELOG.md, `git commit -am "Release $V"`, then repeat step 3 so the zip is built from this commit.
-   The build also rewrites `ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` from the player entries, every
-   group but For contributors (the in-game What's new, `/fal new`); `scripts/changelog.sh check` fails when that
-   file is out of date.
+   The build also rewrites `ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` from the player entries (Added,
+   Changed, Fixed and Removed) for the in-game What's new, `/fal new`; `scripts/changelog.sh check` fails when
+   that file is out of date.
 
 6. **Release**: move main, tag and push; the tag publishes the release.
 
@@ -87,7 +87,10 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
    gh pr create --base next --head release/$V --title "Merge release $V back into next" --body "Release $V."
    ```
 
-   Merge it with a merge commit once **Tests** and **Base branch** pass; GitHub deletes `release/$V`.
+   Merge it with a merge commit once **Tests** and **Base branch** pass; GitHub deletes `release/$V`. A hotfix
+   merged back conflicts in CHANGELOG.md and `Core/WhatsNew.lua` when next has changed them: keep both releases'
+   sections in CHANGELOG.md, newest first, then regenerate the other with
+   `scripts/changelog.sh whatsnew > ForeverAuctionatorLedger/Source/Core/WhatsNew.lua`.
 
 8. **Announce**: close the issues the release fixed with a link to the release, and upload the release's zip
    (`gh release download v$V`) wherever the addon is listed (CurseForge: game version WoW: Forever, the

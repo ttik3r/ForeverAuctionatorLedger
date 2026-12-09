@@ -17,6 +17,7 @@ LOG=${FAL_CHANGELOG:-CHANGELOG.md} # FAL_CHANGELOG: another file, for tests (tes
 WHATSNEW=ForeverAuctionatorLedger/Source/Core/WhatsNew.lua
 WHATSNEW_MAX=${FAL_WHATSNEW_MAX:-10} # releases with player entries the game keeps (FAL_WHATSNEW_MAX: for tests)
 SECTIONS=(added changed fixed removed contributors) # in the order a release lists them
+ENDS_SENTENCE='[.,:;!?]$' # a subject ending in one of these needs no added period
 
 die() { echo "error: $*" >&2; exit 1; }
 valid_section() { case "${1:-}" in added|changed|fixed|removed|contributors) return 0 ;; esac; return 1; }
@@ -42,8 +43,18 @@ check() {
     b=$(body_of "$f")
     case "$b" in "- "*) ;; *) echo "$f: the entry is one list item starting with '- '" >&2; bad=1; continue ;; esac
     [ "$(printf '%s\n' "$b" | grep -c '^- ')" -eq 1 ] || { echo "$f: one list item per fragment" >&2; bad=1; }
-    printf '%s' "$b" | tr '\n' ' ' | grep -q '^- \*\*[^*][^*]*\*\*' ||
-      { echo "$f: the entry starts with its subject in bold: '- **Subject.** The rest.'" >&2; bad=1; }
+    printf '%s\n' "$b" | sed 1d | grep -qv '^  [^ ]' &&
+      { echo "$f: one paragraph: each line after the first is indented two spaces, no blank lines" >&2; bad=1; }
+    local one subject rest
+    one=$(printf '%s' "$b" | tr '\n' ' ' | tr -s ' ')
+    if [[ "$one" =~ ^-\ \*\*([^*]+)\*\*(.*)$ ]]; then
+      subject=${BASH_REMATCH[1]} rest=${BASH_REMATCH[2]# }
+      # In game the bold goes, so "**New thing** The rest" would read "New thing The rest".
+      [[ ( -z "$rest" || "$rest" =~ ^[A-Z] ) && ! "$subject" =~ $ENDS_SENTENCE ]] &&
+        { echo "$f: end the subject with punctuation ('**Subject.**') unless the sentence goes on after it" >&2; bad=1; }
+    else
+      echo "$f: the entry starts with its subject in bold: '- **Subject.** The rest.'" >&2; bad=1
+    fi
   done < <(fragments)
   if [ -f "$LOG" ] && grep -qi '^## Unreleased' "$LOG"; then
     echo "$LOG: no Unreleased section; entries go in $DIR/ as fragments" >&2; bad=1
@@ -68,8 +79,8 @@ render() {
   done
 }
 
-# The in-game What's new table (A.WhatsNew, read by Core/Help.lua): the player entries (every group but "For
-# contributors") of the newest WHATSNEW_MAX releases that have any, in CHANGELOG.md, newest first, as plain text (no
+# The in-game What's new table (A.WhatsNew, read by Core/Help.lua): the player entries (Added, Changed, Fixed and
+# Removed) of the newest WHATSNEW_MAX releases that have any, in CHANGELOG.md, newest first, as plain text (no
 # backticks, bold or link targets). A release with contributor entries only is left out.
 whatsnew() {
   printf '%s\n' "-- What's new in each release, for Help > What's new and the line after an update (Core/Help.lua)." \
@@ -104,7 +115,7 @@ whatsnew() {
         closeRelease(); players = 0
         ver = $2; day = $3; gsub(/[()]/, "", day); next
       }
-      /^### / { flush(); players = ($0 != "### For contributors"); next }
+      /^### / { flush(); players = ($0 ~ /^### (Added|Changed|Fixed|Removed)$/); next }
       !players { next }
       /^- / { flush(); item = substr($0, 3); next }
       /^ +[^ ]/ && item != "" { s = $0; sub(/^ +/, "", s); item = item " " s; next }
@@ -148,6 +159,8 @@ add() {
     esac
   done
   [ -n "$subject" ] || die "--subject is required"
+  # A subject the text does not carry on in lower case ends its own sentence (check asks for it).
+  [[ ( -z "$text" || "$text" =~ ^[A-Z] ) && ! "$subject" =~ $ENDS_SENTENCE ]] && subject="$subject."
   [ -n "$name" ] || name=$(printf '%s' "$subject" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | cut -c1-40 | sed 's/^-*//; s/-*$//')
   [[ "$name" =~ ^[a-z0-9][a-z0-9.-]*$ ]] || die "--name: lowercase letters, digits, dots and dashes"
   local f="$DIR/$name.md"

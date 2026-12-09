@@ -17,9 +17,11 @@ subject in bold, wrapped at 78 columns.
 | `contributors` | For contributors | tests, scripts, docs, CI |
 
 The subject says the change in the player's words; one or two plain
-sentences after it say where to find it and why it matters. Put the issue
-number in the subject and credit the person who asked for it or wrote it at
-the end, by GitHub name: "(thanks @tom)".
+sentences after it say where to find it and why it matters. The subject ends
+with punctuation unless its sentence goes on in lower case, since the game's
+What's new drops the bold. Put the issue number in the subject and credit the
+person who asked for it or wrote it at the end, by GitHub name:
+"(thanks @tom)".
 
 ```markdown
 ---

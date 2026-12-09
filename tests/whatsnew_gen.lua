@@ -33,6 +33,10 @@ Intro text.
 
 - **Contributors only.**
 
+### For players
+
+- **A leftover heading from before the groups is not a player group.**
+
 ## 0.2.0 (2027-01-01)
 
 ### Removed
