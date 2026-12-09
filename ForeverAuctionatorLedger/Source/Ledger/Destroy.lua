@@ -208,7 +208,7 @@ function D.Value(itemID, priceOf, db)
   local m, kind = nil, e and e.kind
   for _, k in ipairs(e and { e.kind } or { "mill", "prospect" }) do
     local key = db and D.KeyOf(k, itemID)
-    local c = key and measuredAllCached(db)[key]
+    local c = key and type(db) == "table" and measuredAllCached(db)[key]
     if c and (not m or c.n > m.n) then m, kind = c, k end
   end
   if not e and not m then return nil end

@@ -213,4 +213,20 @@ return function(A, eq, fresh, NOW)
   local after = D.Value(9999, pr, db)
   eq(after.n, before.n + 1, "the new cast is seen")
   D.MeasuredAll = orig
+
+  -- ## Each part of the memo check (list identity, length, last cast) on its own
+  local function cast(id) return { t = NOW, method = "mill", srcItemID = id or 7777, srcQty = 5, results = { { 555, 5 } } } end
+  local function cnt() local v = D.Value(7777, pr, db); return v and v.n or 0 end
+  fresh(); db = A.DB.Get()
+  local a, b, c = cast(), cast(), cast()
+  db.destroys = { a, b, c }
+  eq(cnt(), 3, "memo: three casts")
+  db.destroys = { cast(1), cast(2), c } -- a new list, same length, same last cast
+  eq(cnt(), 1, "memo: a swapped list with the same length and last cast is seen")
+  db.destroys = { a, b, c }; cnt()
+  table.remove(db.destroys, 1) -- same list, same last cast, shorter
+  eq(cnt(), 2, "memo: an in-place removal is seen")
+  db.destroys = { a, b, c }; cnt()
+  table.remove(db.destroys, 1); table.insert(db.destroys, cast(1)) -- same list, same length, other last cast
+  eq(cnt(), 2, "memo: a changed last cast at the same length is seen")
 end
