@@ -163,10 +163,25 @@ function D.MeasuredAll(db)
   return out
 end
 
+-- MeasuredAll of the db, kept while db.destroys is the same list with the same length and last cast (a new
+-- cast appends, a prune swaps the list), so no writer has to invalidate it. Read-only for callers.
+local allMemo = setmetatable({}, { __mode = "k" })
+local function measuredAllCached(db)
+  local list = db.destroys or {}
+  local n = #list
+  local m = allMemo[db]
+  if not m or m.list ~= list or m.n ~= n or m.last ~= list[n] then
+    m = { list = list, n = n, last = list[n], all = D.MeasuredAll(db) }
+    allMemo[db] = m
+  end
+  return m.all
+end
+
 -- Expected copper per disenchant of an item of this quality and level, from measured casts; nil
 -- below MIN_CASTS or without prices. Returns value, n.
 function D.DisenchantValue(db, quality, ilvl, priceOf)
-  local m = D.Measured(db, D.KeyOf("de", nil, quality, ilvl))
+  local key = D.KeyOf("de", nil, quality, ilvl)
+  local m = key and type(db) == "table" and measuredAllCached(db)[key]
   if not m or m.n < D.MIN_CASTS then return nil end
   local v = 0
   for id, per in pairs(m.per) do
@@ -192,7 +207,8 @@ function D.Value(itemID, priceOf, db)
   local e = D.Lookup(itemID)
   local m, kind = nil, e and e.kind
   for _, k in ipairs(e and { e.kind } or { "mill", "prospect" }) do
-    local c = db and D.Measured(db, D.KeyOf(k, itemID))
+    local key = db and D.KeyOf(k, itemID)
+    local c = key and type(db) == "table" and measuredAllCached(db)[key]
     if c and (not m or c.n > m.n) then m, kind = c, k end
   end
   if not e and not m then return nil end
