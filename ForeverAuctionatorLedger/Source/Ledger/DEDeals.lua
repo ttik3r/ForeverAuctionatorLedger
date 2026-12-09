@@ -607,7 +607,7 @@ function DD.SharedRows(state, o)
   end
   local gaveUp = false
   if not fresh then
-    local function given() local f = state.fails; return f and f.hard == o.hard and f.n >= DD.MAX_FAILS end
+    local function given() local f = state.fails; return f ~= nil and f.hard == o.hard and f.n >= DD.MAX_FAILS end
     if not (state.walk and state.walk.hard == o.hard) and not given() then start(state, o) end
     gaveUp = given()
     w = state.last -- the last walk until the new one is done, when only its soft part is old

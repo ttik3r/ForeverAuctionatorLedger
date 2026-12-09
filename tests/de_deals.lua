@@ -755,6 +755,19 @@ return function(A, eq, fresh, NOW)
     eq(backRows == failedRows and not backSt.failed, true, "walk frames: back at a hard key that is not given up, its last rows show without the note (" .. tostring(backSt.failed) .. ")")
     eq(failedSt.failed, true, "walk frames: and the memo's counts are not changed")
     eq(select(2, DD.Compute({})).failed == nil, true, "walk frames: and without it once our items are built")
+    -- no failures: while a new walk runs and our items are built, the memo's counts come back as they are, not copied
+    H.Keys = keysOf(keysAll)
+    DD.ResetCache(); told = {}
+    DD.Compute({}); drain()
+    local _, okSt = DD.Compute({})
+    T = T + 2 * DD.TTL
+    stampN = stampN + 1
+    A.Data.Changed()
+    DD.ExtraKeys = function() return nil end
+    local _, againSt = DD.Compute({}) -- starts a walk (Auctionator's data moved), shows the last one's rows
+    DD.ExtraKeys = realEK
+    eq(rawequal(againSt, okSt), true, "walk frames: with no failed walk the shared counts are returned, no copy")
+    drain()
     A.UI.LogOnce = savedLog
     H.Keys = savedKeys
 
