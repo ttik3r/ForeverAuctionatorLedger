@@ -7316,6 +7316,65 @@ do
   GetSendMailItem, C_Container.UseContainerItem = savedGet, savedUse
   checkNoErrors("mail helper")
 end
+-- Gold only (FAL-283): the button beside the Inbox shows on that tab only, takes only gold, moves and turns off
+do
+  local MH, U_ = A.MailHelper, A.UI
+  local mf, sf = MailFrame, SendMailFrame
+  local inboxF = CreateFrame("Frame", "InboxFrame", mf)
+  inboxF:SetAllPoints()
+  local saved = { GetInboxNumItems, GetInboxHeaderInfo, TakeInboxMoney, TakeInboxItem, AutoLootMailItem }
+  local inbox = { { subject = "Auction successful: Silk Cloth", money = 50000 }, { subject = "storage", item = true } }
+  local takes, itemTakes = {}, 0
+  GetInboxNumItems = function() return #inbox end
+  GetInboxHeaderInfo = function(i) local m = inbox[i]; return nil, nil, "Auction House", m.subject, m.money or 0, 0, 29, m.item, false end
+  TakeInboxMoney = function(i) takes[#takes + 1] = i; table.remove(inbox, i) end
+  TakeInboxItem = function() itemTakes = itemTakes + 1 end
+  AutoLootMailItem = TakeInboxItem
+  sf:Hide(); inboxF:Show(); mf:Show()
+  PG.fireEvent("MAIL_SHOW"); tickSeconds(0.3)
+  local b = U_.MailGoldButton()
+  check(b and b:IsShown(), "Gold only button not shown on the Inbox tab")
+  if b then
+    local ml, _, mw = mf:GetRect()
+    check(b:GetLeft() >= ml + mw and b:GetLeft() - (ml + mw) <= 8, "Gold only button is not beside the mail frame")
+    check(b:GetText() == "Gold only (1)", "Gold only button label: " .. tostring(b:GetText()))
+    local fs = b:GetFontString()
+    check(fs:GetLeft() >= b:GetLeft() and fs:GetRight() <= b:GetRight(), "Gold only label overflows its button")
+    PG.fire(b, "OnEnter")
+    check(tipText():find("stay in your inbox", 1, true), "Gold only tooltip does not say what stays")
+    GameTooltip:Hide()
+    win:Hide()
+    click(b, "Gold only button")
+    PG.fireEvent("MAIL_INBOX_UPDATE"); tickSeconds(1)
+    check(#takes == 1 and takes[1] == 1 and itemTakes == 0, string.format("Gold only took %d mails, %d items", #takes, itemTakes))
+    check(#inbox == 1 and not MH.GoldRunning(), "Gold only did not finish with the stored mail left")
+    check(b:GetText() == "No gold", "Gold only label after taking: " .. tostring(b:GetText()))
+    -- the Send Mail tab hides it; dragged away, the spot is saved and comes back
+    inboxF:Hide(); sf:Show(); tickSeconds(0.2)
+    check(not b:IsShown(), "Gold only button shown on the Send Mail tab")
+    sf:Hide(); inboxF:Show(); tickSeconds(0.2)
+    check(b:IsShown(), "Gold only button not back on the Inbox tab")
+    b:ClearAllPoints(); b:SetPoint("CENTER", UIParent, "CENTER", -80, 30)
+    b:GetScript("OnDragStop")(b)
+    local p = U_.Settings().mailGoldPos
+    check(p and p.point == "CENTER" and p.x == -80 and p.y == 30, "Gold only position not saved")
+    U_.UpdateMailHelper()
+    local point, rel, _, x, y = b:GetPoint(1)
+    check(point == "CENTER" and rel == UIParent and x == -80 and y == 30, "Gold only position not restored")
+    U_.ResetMailGoldPosition()
+    local _, rel2 = b:GetPoint(1)
+    check(U_.Settings().mailGoldPos == nil and rel2 == mf, "Gold only reset does not put it back beside the mail frame")
+    MH.SetGoldOn(false); U_.UpdateMailHelper()
+    check(not b:IsShown(), "Gold only button shown with its setting off")
+    MH.SetGoldOn(true); U_.UpdateMailHelper()
+    check(b:IsShown(), "Gold only button not back with its setting on")
+    PG.fireEvent("MAIL_CLOSED"); mf:Hide(); tickSeconds(0.2)
+    check(not b:IsShown(), "Gold only button shown after the mailbox closed")
+  end
+  inboxF:Hide()
+  GetInboxNumItems, GetInboxHeaderInfo, TakeInboxMoney, TakeInboxItem, AutoLootMailItem = unpack(saved, 1, 5)
+  checkNoErrors("gold only")
+end
 -- Mail summary toast (AHL-186): the closed line, a click opens the card, every skin and the largest text keep the
 -- rows inside it, it fades unless hovered, right-click closes, a drag moves it and saves the spot.
 do

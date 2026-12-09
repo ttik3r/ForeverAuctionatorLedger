@@ -4,21 +4,26 @@
 -- Send Mail tab (MH.SendOpen) and the Mail helper module is on; its X hides it until the mailbox is opened again.
 -- Drag it anywhere: the spot is saved (settings.mailPanel), Settings > Chat & alerts > Mail helper puts it back beside the mail
 -- frame. Hover a line for its items; the cog opens Settings > Chat & alerts > Mail helper.
+-- Gold only button (FAL-283): beside the Inbox tab, on that tab only, while the module and settings.mailGold are on. A
+-- press takes the gold of every mail (MH.GoldStart: items, letters and C.O.D. mail stay); a press while it runs stops
+-- it. Drag it anywhere: the spot is saved (settings.mailGoldPos), the same Settings block puts it back.
 local A = AHLedger
 local UI = A.UI
 local MH = A.MailHelper
 
 local W, LINE_H, LINE_GAP, TOP = 180, 24, 4, 26
+local GOLD_W, GOLD_H = 130, 24
 local panel, failed, hooked
+local goldBtn, goldFailed
 local dismissed = false
 local scan
 
 local function sendFrame() return type(SendMailFrame) == "table" and SendMailFrame or nil end
 local function mailFrame() return type(MailFrame) == "table" and MailFrame or nil end
 
--- The saved spot (UIParent), else beside the mail frame's right edge.
-local function place(f)
-  local p = UI.Settings().mailPanel
+-- The saved spot (UIParent) under settings[key], else beside the mail frame's right edge.
+local function place(f, key)
+  local p = UI.Settings()[key]
   f:ClearAllPoints()
   if type(p) == "table" and p.point then
     f:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
@@ -29,9 +34,9 @@ local function place(f)
   end
 end
 
-local function savePosition(f)
+local function savePosition(f, key)
   local point, _, relPoint, x, y = f:GetPoint(1)
-  if point then UI.Settings().mailPanel = { point = point, relPoint = relPoint, x = x, y = y } end
+  if point then UI.Settings()[key] = { point = point, relPoint = relPoint, x = x, y = y } end
 end
 
 local function openSettings() if UI.OpenSettings then UI.OpenSettings("mail") end end
@@ -66,7 +71,7 @@ local function build()
   f:SetClampedToScreen(true)
   f:RegisterForDrag("LeftButton")
   f:SetScript("OnDragStart", f.StartMoving)
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self) end)
+  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self, "mailPanel") end)
   f:Hide()
 
   local cog = CreateFrame("Button", nil, f)
@@ -130,8 +135,96 @@ function UI.RefreshMailHelper()
   end
 end
 
--- Show or hide to match the Send Mail tab, the module and the X.
+-- In front of the mail frame, at the Ledger's scale.
+local function front(f)
+  local mf = mailFrame()
+  if mf then
+    f:SetFrameStrata(mf:GetFrameStrata())
+    f:SetFrameLevel((mf:GetFrameLevel() or 1) + 10)
+  end
+  f:SetScale(A.Settings.Scale(UI.Settings()))
+end
+
+local function plural(n) return n == 1 and "" or "s" end
+
+local function goldEnter(self)
+  if not GameTooltip then return end
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  GameTooltip:SetText("Gold only", 1, 0.82, 0)
+  if MH.GoldRunning() then
+    local n = MH.GoldTaken()
+    GameTooltip:AddLine(string.format("Taking the gold: %d mail%s so far. Click to stop.", n, plural(n)), 1, 1, 1, true)
+  else
+    local g = MH.GoldScan()
+    if g.n == 0 then GameTooltip:AddLine("No gold in your mail.", 1, 1, 1)
+    else GameTooltip:AddLine(string.format("Click: take %s from %d mail%s.", A.Util.Coins(g.money), g.n, plural(g.n)), 1, 1, 1, true) end
+  end
+  GameTooltip:AddLine("Items, letters and C.O.D. mail stay in your inbox.", 0.7, 0.7, 0.7, true)
+  GameTooltip:AddLine("Drag to move it. Settings > Chat & alerts > Mail helper turns it off.", 0.7, 0.7, 0.7, true)
+  GameTooltip:Show()
+end
+
+local function buildGold()
+  local b = CreateFrame("Button", nil, UIParent, "UIPanelButtonTemplate")
+  b:SetSize(GOLD_W, GOLD_H)
+  b:SetNormalFontObject(UI.Skin.Fonts.normal)
+  b:SetHighlightFontObject(UI.Skin.Fonts.base)
+  b:SetDisabledFontObject(UI.Skin.Fonts.disable)
+  b:SetText("Gold only")
+  b:SetMovable(true)
+  b:SetClampedToScreen(true)
+  b:RegisterForDrag("LeftButton")
+  b:SetScript("OnDragStart", b.StartMoving)
+  b:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self, "mailGoldPos") end)
+  b:SetScript("OnClick", function(self)
+    if MH.GoldRunning() then MH.GoldStop()
+    else
+      local ok, why = MH.GoldStart()
+      if not ok and why ~= "no gold in your mail" then A.Print("Gold only: " .. tostring(why) .. ".") end
+    end
+    UI.RefreshMailGold()
+    if GameTooltip and GameTooltip:GetOwner() == self and GameTooltip:IsShown() then goldEnter(self) end
+  end)
+  b:HookScript("OnEnter", goldEnter)
+  b:HookScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  b:Hide()
+  return b
+end
+
+function UI.RefreshMailGold()
+  if not (goldBtn and goldBtn:IsShown()) then return end
+  if MH.GoldRunning() then goldBtn:SetText("Stop")
+  else
+    local n = MH.GoldScan().n
+    goldBtn:SetText(n > 0 and string.format("Gold only (%d)", n) or "No gold")
+  end
+end
+MH.OnGold = function() UI.RefreshMailGold() end
+
+-- Show or hide the Gold only button to match the Inbox tab, the module and its setting.
+local function updateGold()
+  if not (MH.InboxOpen() and A.Modules.On("mailhelper") and MH.GoldOn()) then
+    if goldBtn then goldBtn:Hide() end
+    return
+  end
+  if not goldBtn and not goldFailed then
+    local ok, res = pcall(buildGold)
+    if ok then goldBtn = res
+    else
+      goldFailed = true
+      UI.LogOnce("mailgold", "could not build the Gold only button: " .. tostring(res))
+    end
+  end
+  if not goldBtn then return end
+  front(goldBtn)
+  place(goldBtn, "mailGoldPos")
+  goldBtn:Show()
+  UI.RefreshMailGold()
+end
+
+-- Show or hide to match the Send Mail tab, the module and the X (and the Gold only button to match the Inbox tab).
 function UI.UpdateMailHelper()
+  updateGold()
   local on = MH.SendOpen() and A.Modules.On("mailhelper") and not dismissed
   if not on then
     if panel then panel:Hide() end
@@ -146,13 +239,8 @@ function UI.UpdateMailHelper()
     end
   end
   if not panel then return end
-  local mf = mailFrame()
-  if mf then
-    panel:SetFrameStrata(mf:GetFrameStrata())
-    panel:SetFrameLevel((mf:GetFrameLevel() or 1) + 10)
-  end
-  panel:SetScale(A.Settings.Scale(UI.Settings()))
-  place(panel)
+  front(panel)
+  place(panel, "mailPanel")
   panel:Show()
   UI.RefreshMailHelper()
 end
@@ -160,20 +248,34 @@ end
 -- Back beside the mail frame (Settings > Chat & alerts > Mail helper).
 function UI.ResetMailHelperPosition()
   UI.Settings().mailPanel = nil
-  if panel then place(panel) end
+  if panel then place(panel, "mailPanel") end
+end
+
+function UI.ResetMailGoldPosition()
+  UI.Settings().mailGoldPos = nil
+  if goldBtn then place(goldBtn, "mailGoldPos") end
 end
 
 function UI.MailHelperFrame() return panel end
+function UI.MailGoldButton() return goldBtn end
 
 local pending = false
 local function throttled()
-  if not (panel and panel:IsShown()) or pending then return end
+  local shown = (panel and panel:IsShown()) or (goldBtn and goldBtn:IsShown())
+  if not shown or pending then return end
   pending = true -- a bag sort or a stack of attachments fires a burst of events: one scan
-  local function run() pending = false; UI.RefreshMailHelper() end
+  local function run() pending = false; UI.RefreshMailHelper(); UI.RefreshMailGold() end
   if C_Timer and C_Timer.After then C_Timer.After(0.2, run) else run() end
 end
 
+local inboxHooked
 local function hook()
+  -- the Inbox tab shows and hides the Gold only button, whichever of InboxFrame and SendMailFrame changes first
+  if not inboxHooked and type(InboxFrame) == "table" and InboxFrame.HookScript then
+    inboxHooked = true
+    InboxFrame:HookScript("OnShow", function() UI.UpdateMailHelper() end)
+    InboxFrame:HookScript("OnHide", function() UI.UpdateMailHelper() end)
+  end
   if hooked then return end
   local sf = sendFrame()
   if not sf then return end
@@ -202,7 +304,8 @@ end
 A.OnReady(function()
   A.Events.Register("MAIL_SHOW", function() hook(); dismissed = false; UI.UpdateMailHelper() end)
   A.Events.Register("MAIL_CLOSED", function() UI.UpdateMailHelper() end)
-  for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "MAIL_SEND_INFO_UPDATE", "MAIL_SEND_SUCCESS", "MAIL_FAILED" }) do
+  for _, ev in ipairs({ "BAG_UPDATE_DELAYED", "ITEM_LOCK_CHANGED", "MAIL_SEND_INFO_UPDATE", "MAIL_SEND_SUCCESS", "MAIL_FAILED",
+    "MAIL_INBOX_UPDATE" }) do
     A.Events.Register(ev, throttled)
   end
 end)

@@ -70,7 +70,7 @@ M.LIST = {
     note = "The warning when mail is about to expire, and the mail rows on Plan.",
     uses = { { "minimap", "no mail lines on the button's tooltip" } } },
   { key = "mailhelper", settings = { "chat", "mail" }, group = "around", label = "Mail helper",
-    note = "The panel beside Send Mail that fills a mail with your bag items for an alt (Settings > Chat & alerts > Mail helper). It never sends: you press Send.",
+    note = "The panel beside Send Mail that fills a mail with your bag items for an alt, and the Gold only button beside the Inbox that takes the gold from your mail and leaves the rest (Settings > Chat & alerts > Mail helper). It never sends: you press Send.",
     uses = { { "disenchant", "with no bag addon, nothing goes to the enchanter" } } },
 }
 

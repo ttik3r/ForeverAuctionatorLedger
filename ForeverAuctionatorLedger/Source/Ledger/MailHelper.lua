@@ -6,7 +6,8 @@
 -- With none of them, the sell verdict picks (route 1 takes the items best posted on the AH, route 2 the ones best
 -- disenchanted) unless settings.mailNoFallback. Soulbound, quest and openable items are never on a route.
 -- Fill(i) only fills the Send Mail frame: To: gets the alt and up to 12 of the route's items are attached; the player
--- presses Send, then Fill again attaches the rest. Nothing here sends mail. The panel is UI/MailHelper.lua.
+-- presses Send, then Fill again attaches the rest. Nothing here sends mail. The panel is UI/MailHelper.lua, with the
+-- Inbox's Gold only button (FAL-283, "Gold only" at the end of this file).
 local A = AHLedger
 local MH = {}
 A.MailHelper = MH
@@ -366,3 +367,119 @@ function MH.Fill(i)
   end
   return n
 end
+
+-- ## Gold only (FAL-283) ------------------------------------------------------------------------
+
+-- The Inbox's Gold only button: one press takes the gold of every mail that holds some and asks no C.O.D. Items,
+-- letters and C.O.D. mail stay in the inbox, so a mailbox kept as storage stays as it is. TakeInboxMoney only, one
+-- mail at a time, highest index first (an emptied mail leaving the inbox moves no mail still to take). The next take
+-- waits for the server's answer (MAIL_INBOX_UPDATE, then GOLD_STEP), or GOLD_WAIT without one. The same mail picked
+-- GOLD_TRIES times in a row is refused by the server: stop and say so. Closing the mailbox or a second press stops
+-- it. The recorders see each take through their TakeInboxMoney hooks, as with any mail opener.
+MH.GOLD_STEP = 0.3 -- seconds after the server's answer
+MH.GOLD_WAIT = 2 -- seconds without an answer before trying again
+MH.GOLD_TRIES = 3
+
+function MH.GoldOn() return settings().mailGold ~= false end
+function MH.SetGoldOn(on)
+  local s = A.DB.Get().settings
+  if on then s.mailGold = nil else s.mailGold = false end
+end
+
+local function mailboxOpen()
+  local mf = type(MailFrame) == "table" and MailFrame or nil
+  return MH.mailOpen and mf ~= nil and mf:IsVisible() and true or false
+end
+
+-- The Inbox tab is on screen: the Gold only button shows only there.
+function MH.InboxOpen()
+  if not mailboxOpen() then return false end
+  local inbox = type(InboxFrame) == "table" and InboxFrame or nil
+  if inbox then return inbox:IsVisible() and true or false end
+  return MailFrame.selectedTab ~= 2
+end
+
+local function number(v) return A.Util.Readable(v) and type(v) == "number" end
+
+-- The mails with gold to take now: { n, money, list = { { i, money } } }, highest index first.
+function MH.GoldScan()
+  local out = { n = 0, money = 0, list = {} }
+  if type(GetInboxNumItems) ~= "function" or type(GetInboxHeaderInfo) ~= "function" then return out end
+  local ok, n = pcall(GetInboxNumItems)
+  if not (ok and number(n)) then return out end
+  for i = n, 1, -1 do
+    local okH, _, _, _, _, money, cod = pcall(GetInboxHeaderInfo, i)
+    if okH and number(money) and money > 0 and (cod == nil or (number(cod) and cod == 0)) then
+      out.n, out.money = out.n + 1, out.money + money
+      out.list[#out.list + 1] = { i = i, money = money }
+    end
+  end
+  return out
+end
+
+local function takeMoney()
+  if type(TakeInboxMoney) == "function" then return TakeInboxMoney end
+  return type(C_Mail) == "table" and type(C_Mail.TakeInboxMoney) == "function" and C_Mail.TakeInboxMoney or nil
+end
+
+local gold -- the running sweep: { mails, last, tries, waiting, timer }
+
+local function goldChanged() if MH.OnGold then pcall(MH.OnGold) end end
+
+local function goldWait(sec)
+  local g = gold
+  if g.timer then g.timer:Cancel() end
+  g.timer = C_Timer.NewTimer(sec, function() if gold == g then g.timer = nil; MH.GoldStep() end end)
+end
+
+function MH.GoldRunning() return gold ~= nil end
+function MH.GoldTaken() return gold and gold.mails or 0 end
+
+-- End the sweep. why: "done", "refused", "closed", or "stopped" (the player's second press). MH.goldLast keeps it.
+function MH.GoldStop(why)
+  local g = gold
+  if not g then return nil end
+  gold = nil
+  if g.timer then g.timer:Cancel(); g.timer = nil end
+  g.why = why or "stopped"
+  if g.why == "refused" then
+    g.mails = g.mails - 1
+    A.Print("Gold only: the mailbox did not hand over the gold. Try again in a moment.")
+  end
+  MH.goldLast = g
+  goldChanged()
+  return g
+end
+
+-- One take: the highest mail with gold, then wait for the server.
+function MH.GoldStep()
+  if not gold then return end
+  if not mailboxOpen() then return MH.GoldStop("closed") end
+  local e = MH.GoldScan().list[1]
+  if not e then return MH.GoldStop("done") end
+  local key = e.i .. ":" .. e.money
+  if key == gold.last then gold.tries = gold.tries + 1
+  else gold.last, gold.tries, gold.mails = key, 1, gold.mails + 1 end
+  if gold.tries > MH.GOLD_TRIES then return MH.GoldStop("refused") end
+  gold.waiting = true
+  goldWait(MH.GOLD_WAIT)
+  pcall(takeMoney(), e.i)
+  goldChanged()
+end
+
+-- The press. Returns true, or nil and why.
+function MH.GoldStart()
+  if gold then return nil, "already taking" end
+  if not mailboxOpen() then return nil, "the mailbox is not open" end
+  if not takeMoney() then return nil, "this client cannot take mail money" end
+  if not (C_Timer and C_Timer.NewTimer) then return nil, "no timer" end
+  if MH.GoldScan().n == 0 then return nil, "no gold in your mail" end
+  gold = { mails = 0, tries = 0 }
+  MH.GoldStep()
+  return true
+end
+
+A.Events.Register("MAIL_INBOX_UPDATE", function()
+  if gold and gold.waiting then gold.waiting = false; goldWait(MH.GOLD_STEP) end
+end)
+A.Events.Register("MAIL_CLOSED", function() MH.GoldStop("closed") end)

@@ -82,7 +82,7 @@ SE.WHERE = {
   includeTransfers = { "general" }, flipsSameChar = { "general" },
   modules = { "modules" },
   tooltip = { "tooltips" },
-  mailExpiryDays = { "chat" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailSummary = { "chat" }, mailToastPos = { "chat" }, priceCheck = { "chat" }, dealChime = { "chat" },
+  mailExpiryDays = { "chat" }, mailRoutes = { "chat", "mail" }, mailNoFallback = { "chat", "mail" }, mailGold = { "chat", "mail" }, mailSummary = { "chat" }, mailToastPos = { "chat" }, priceCheck = { "chat" }, dealChime = { "chat" },
   priceCheckChannels = { "chat" }, debug = { "chat" },
   sniperDefaultPct = { "goblinomics", "sniper" }, sniperBudget = { "goblinomics", "sniper" },
   sniperMaxAgeDays = { "goblinomics", "sniper" }, sniperShowRisky = { "goblinomics", "sniper" },
@@ -130,6 +130,7 @@ SE.NO_CONTROL = {
   quietV1 = "one-time upgrade flag",
   setupDone = "the first-run setup page marks it",
   mailPanel = "the Mail helper panel's position (drag it; Chat & alerts > Mail helper puts it back)",
+  mailGoldPos = "the Gold only button's position (drag it; Chat & alerts > Mail helper puts it back)",
 }
 
 -- Valid section and tab for a link target: a Goblinomics-only section is not offered in Ledger mode.
@@ -302,8 +303,8 @@ local RESET_WHAT = {
   data = "Data & backups: price recording",
   integrations = "Integrations: Use Mastercraft data",
 }
-local POSITIONS = "Window size and position, minimap button and Mail helper position"
-local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true }
+local POSITIONS = "Window size and position, minimap button, Mail helper panel and Gold only button positions"
+local POSITION_KEYS = { window = true, windowSize = true, minimap = true, mailPanel = true, mailGoldPos = true }
 local VIEWS = "What the pages remember: views, sorts, Market selection, Plan amount"
 
 local function made(k)

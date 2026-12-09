@@ -954,6 +954,10 @@ local function buildSections(add, page)
       end)
       o:action("Reset panel position", function() UI.ResetMailHelperPosition() end,
         { w = 200, note = function() return "Puts the panel back beside the mail frame." end })
+      o:key("mailGold"):check("Gold only button beside the Inbox: one click takes the gold from your mail and leaves items, letters and C.O.D. mail where they are",
+        function() return MH.GoldOn() end, function(v) MH.SetGoldOn(v); UI.UpdateMailHelper() end)
+      o:action("Reset Gold only position", function() UI.ResetMailGoldPosition() end,
+        { w = 200, note = function() return "Puts the Gold only button back beside the mail frame. Drag it to move it." end })
     end, "mail")
     b:key("mailSummary"):check("Summary after collecting mail (what sold, came back or was won, and the gold it brought)",
       function() return A.MailSummary.Enabled(st()) end, function(v) st().mailSummary = v and true or false end)
