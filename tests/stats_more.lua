@@ -83,7 +83,8 @@ return function(A, eq, fresh, NOW)
   local late = SM.TimeToSell(db, { start = p7t, stop = p7t + DAY }, "A-R", NOW)
   eq(late.sales, 2, "tts late range sales"); eq(late.relists, 2, "tts relists look before range")
   eq(SM.TimeToSell(db, "7d", "A-R", NOW).sales, 6, "tts 7d key")
-  eq(SM.TimeToSell(db, "today", "A-R", NOW).sales, 0, "tts today key")
+  -- a local midday two days after the last fixture record: "today" holds nothing in any time zone
+  eq(SM.TimeToSell(db, "today", "A-R", d0 + 5 * DAY + 12 * 3600).sales, 0, "tts today key")
 
   -- BestTimes
   bt = SM.BestTimes(db, "all", "A-R", NOW)
