@@ -172,6 +172,17 @@ return function(A, eq, fresh, NOW)
   eq(SA.state.result.total, 300, "released: the surplus 3 sells again"); eq(SA.KeepGroup(SA.state.result).count, 3, "3 still held for Targets")
   SA.Regroup(db)
   eq(SA.state.result.total, 300, "regrouping twice does not double the held units")
+  -- a keep row change regroups the last pass at once, without a new scan
+  TG.SetKeep(db, 100, nil)
+  eq(SA.state.result.total, 600, "keep row cleared: all 6 sell at once"); eq(SA.KeepGroup(SA.state.result), nil, "nothing held")
+  TG.SetKeep(db, 100, 4)
+  eq(SA.state.result.total, 400, "keep 4, 2 elsewhere: 4 sell at once"); eq(SA.KeepGroup(SA.state.result).count, 2, "2 held")
+  local gone = TG.AddSet(db, "Gone", "2000-01-01")
+  TG.SetKeep(db, 100, 5, { set = gone })
+  eq(SA.state.result.total, 600, "moved into an ended set: all 6 sell at once")
+  TG.RemoveSet(db, gone)
+  TG.SetKeep(db, 100, 5)
+  eq(SA.state.result.total, 300, "keep 5 again: 3 sell")
   SA.state.result, SA.listeners = realRes, realLis
   -- a bound copy and a free one of the item: the held units come off the first entry, then the next
   stock({ [100] = 5 })
