@@ -32,8 +32,9 @@ function VD.GearOn() return A.DB.Get().settings.vendorGear ~= false end
 -- on loaded items never use the budget. Once it is spent, uncached items are reported loading, unasked.
 VD.REQUEST_BUDGET = 40
 local tool = {} -- Compute's memo (DEDeals.SharedRows state)
+local craftMemo -- CraftCompute's memo
 function VD.ItemInfo(itemID, budget) return DD.LoadInfo(itemID, budget) end
-function VD.ResetCache() tool.walk = nil; DD.ResetInfo(); tool = {} end -- test hook (a running walk stops)
+function VD.ResetCache() tool.walk = nil; DD.ResetInfo(); tool, craftMemo = {}, nil end -- test hook (a running walk stops)
 VD.ItemLoaded, VD.InfoVersion = DD.ItemLoaded, DD.InfoVersion -- one cache, one set of requests, one version
 
 -- Armor or a weapon: the items "use then vendor" applies to.
@@ -218,7 +219,6 @@ end
 -- Rows for every recipe (memoised as VD.Compute: the call without db, now, recipes, infoOf or buyOf reuses
 -- them while the records, recipes, AH, Auctionator's database, items loaded and the hour stay).
 -- Returns rows, { seen, rows, loading }.
-local craftMemo
 function VD.CraftCompute(opts)
   opts = opts or {}
   if not (A.Modules.On("vendor") and A.Modules.On("crafts")) then return {}, { seen = 0, rows = 0, loading = 0 } end

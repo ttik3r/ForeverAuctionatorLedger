@@ -127,6 +127,26 @@ return function(A, eq, fresh, NOW)
   A.Crafting.AllRecipes, A.Crafting.Chains, VD.ItemInfo = savedAll, savedChains, savedInfo
   VD.ResetCache()
 
+  -- an item that loads later: the shared CraftCompute memo must not stay stale (its key carries the items loaded)
+  do
+    local loaded, realItem, realGet = false, C_Item, GetItemInfo
+    C_Item = nil
+    GetItemInfo = function(id)
+      if not loaded then return nil end
+      return "P" .. id, "|cffffffff|Hitem:" .. id .. "|r", 1, 1, nil, nil, nil, nil, "", nil, vend[id] or 0, 0, 0
+    end
+    A.Crafting.AllRecipes, A.Crafting.Chains = function() return { [1] = crafts[1] } end, function() return buyOf end
+    VD.ResetCache()
+    local r1, s1 = VD.CraftCompute({})
+    eq(#r1, 0, "late item: nothing while the item is loading"); eq(s1.loading, 1, "and it counts as loading")
+    loaded = true
+    A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 100, true)
+    local r2, s2 = VD.CraftCompute({})
+    eq(#r2, 1, "late item: the next CraftCompute within the TTL picks the arrived item up"); eq(s2.loading, 0, "no longer loading")
+    A.Crafting.AllRecipes, A.Crafting.Chains, C_Item, GetItemInfo = savedAll, savedChains, realItem, realGet
+    VD.ResetCache()
+  end
+
   -- alts' and Mastercraft's recipes come through Crafting.AllRecipes
   db.recipes = { [20] = rec(100, 1, { { 10, 4 } }, "Alt bolt") }
   A.Mastercraft.Recipes = function() return { [21] = rec(102, 2, { { 10, 3 }, { 11, 5 } }, "MC pair") } end
