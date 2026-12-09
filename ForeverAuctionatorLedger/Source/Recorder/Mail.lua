@@ -220,7 +220,11 @@ local pendingSeq = 0
 -- (a cached inbox serves a stale daysLeft, a reload corrects it again); a readable one (readable = true)
 -- only within the drift the clock allows since the entry was last seen, so it never takes the entry of
 -- another, unread mail that has left the inbox. A mail whose money differs from the entry's is another
--- mail. (Two identical mails closer than the drift allowance cannot be told apart.)
+-- mail. A readable mail whose money is known and equal to the entry's may match within PENDING_SLACK too:
+-- the same mail can come back readable with a corrected daysLeft, and a provisional row left for a mail
+-- that was in fact read is worse than the ambiguity this reopens (two same-price mails more than the
+-- drift allowance apart, one readable, the other gone unread). Two identical mails closer than the drift
+-- allowance cannot be told apart.
 local function findPending(subject, t, scanId, money, now, readable)
   local best, bd
   for k, e in pairs(pending) do
@@ -228,11 +232,17 @@ local function findPending(subject, t, scanId, money, now, readable)
        and not (type(money) == "number" and type(e.money) == "number" and money > 0 and e.money > 0
                 and money ~= e.money) then
       local d = math.abs(t - e.t)
-      local limit = readable and (now - e.now + SEND_SLACK) or PENDING_SLACK
+      local sameMoney = type(money) == "number" and type(e.money) == "number" and money > 0 and money == e.money
+      local limit = (not readable or sameMoney) and PENDING_SLACK or (now - e.now + SEND_SLACK)
       if d <= limit and (not bd or d < bd or (d == bd and k < best)) then best, bd = k, d end
     end
   end
   return best, best and pending[best]
+end
+
+-- Forgets the unread mails being tracked (tests start each case from a clean slate).
+function M.Reset()
+  pending, indexKey, pendingSeq = {}, {}, 0
 end
 
 -- A sold or won mail is gone and its invoice was never read: record it from the subject, once per

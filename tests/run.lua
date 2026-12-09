@@ -40,7 +40,7 @@ do
   local tocs = io.popen("ls ForeverAuctionatorLedger/*.toc"):read("*l")
   eq(A.name .. ".toc", tocs:match("([^/]+)$"), "addon name matches folder/toc")
 end
-local function fresh() AHLEDGER_DB = nil; AHLEDGER_META = nil; AHLEDGER_BAK = nil; A.DB.Init(); inbox = {} end
+local function fresh() AHLEDGER_DB = nil; AHLEDGER_META = nil; AHLEDGER_BAK = nil; A.DB.Init(); inbox = {}; A.Mail.Reset() end
 
 -- Pattern building
 fresh()
@@ -205,7 +205,7 @@ eq(AHLEDGER_DB.sales[1].buyer, "Bob", "buyer")
 
 -- Sale with no invoice yet: not seen, retried
 fresh()
-inbox = { { subject = "Auction successful: Silk Cloth (17)", money = 960, daysLeft = 30, wasRead = false, invoice = {} } }
+inbox = { { subject = "Auction successful: Silk Cloth (17)", money = 1, daysLeft = 30, wasRead = false, invoice = {} } }
 A.Mail.Scan()
 eq(#AHLEDGER_DB.sales, 0, "no invoice no sale")
 eq(next(AHLEDGER_DB.seenMail), nil, "not marked seen")
