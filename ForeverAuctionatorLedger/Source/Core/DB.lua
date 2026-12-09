@@ -622,6 +622,72 @@ local function repairKind(db)
   end
 end
 
+-- "Unexplained (restricted)" lines in ± pairs (FAL-288): a 0 balance read at a loading screen booked the whole balance
+-- out at one restriction's end, and the next end booked it back plus whatever changed in between. A pair is a
+-- character's next such line, within 10 minutes, that gives back at least what the one before took and at most a
+-- tenth more: both go, and what is left over stays as one line. Returns the plan (index -> false to drop, or the
+-- amount left), or nil when there is nothing to do.
+local RESTRICTED = "Unexplained (restricted)"
+local function restrictedPlan(list)
+  local last, plan = {}, nil
+  for i, r in ipairs(type(list) == "table" and list or {}) do
+    if type(r) == "table" and r.kind == "other" and r.source == RESTRICTED and type(r.amount) == "number" then
+      local c = r.char or ""
+      local j = last[c]
+      local p = j and list[j]
+      local left = p and p.amount < 0 and r.amount + p.amount -- what the second line gives back beyond the first
+      if left and left >= 0 and left * 10 <= -p.amount and (r.t or 0) - (p.t or 0) <= 600 then
+        plan = plan or {}
+        plan[j], plan[i] = false, left ~= 0 and left or false
+        last[c] = nil
+      else
+        last[c] = i
+      end
+    end
+  end
+  return plan
+end
+
+local function applyPlan(list, plan)
+  local count, n = #list, 0
+  for i = 1, count do
+    local left = plan[i]
+    if left == nil or left then
+      if left then list[i].amount = left end
+      n = n + 1; list[n] = list[i]
+    end
+  end
+  for i = count, n + 1, -1 do list[i] = nil end
+  return count - n
+end
+
+-- Applies the fix to one list; returns how many lines went.
+function DB.DropRestrictedPairs(list)
+  local plan = restrictedPlan(list)
+  return plan and applyPlan(list, plan) or 0
+end
+
+-- Once per save (db.restrictedFixed, not a STEPS mark: DB.Remigrate after an import or merge would run it again over
+-- lines the fixed recorder wrote). It deletes records, so a safety copy comes first when there is something to drop.
+local function restrictedPairs(db)
+  local lists = { db.other }
+  for _, m in pairs(type(db.archive) == "table" and db.archive or {}) do
+    if type(m) == "table" and type(m.other) == "table" then lists[#lists + 1] = m.other end
+  end
+  local plans, any = {}, false
+  for i, list in ipairs(lists) do
+    plans[i] = restrictedPlan(list)
+    any = any or plans[i] ~= nil
+  end
+  if any then
+    DB.Safety("before migration")
+    for i, list in ipairs(lists) do
+      if plans[i] then applyPlan(list, plans[i]) end
+    end
+  end
+  db.restrictedFixed = true
+end
+
 -- Persist a mark for each completed migration. Imports can bring older records back into the save;
 -- merge clears the marks, and restore and replace-import start with fresh defaults.
 local STEPS = {
@@ -664,6 +730,7 @@ local function migrate(db, from)
   for _, step in ipairs(STEPS) do
     if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
   end
+  if not db.restrictedFixed then restrictedPairs(db) end
   if not db.candlesCompact then
     DB.CompactCandles(db.candles)
     DB.CompactCandles(db.candlesBW)

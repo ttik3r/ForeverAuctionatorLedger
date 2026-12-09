@@ -31,11 +31,19 @@ local function safe(fn, ...)
   return pass(pcall(fn, ...))
 end
 
+-- Addon restrictions (Midnight) hide chat and tooltip payloads (secret values); see "Restrictions" below. From the
+-- start of a restriction until its reconcile ran, the gold other recorders add (loot slots, mail, trades) is held,
+-- so the reconcile leaves it out. This state lives for the session: a /reload in between drops the restriction's
+-- change (the login reads a new balance), it never books it twice.
+local restricted, pending, held = false, false, 0
+local heldRecs = {} -- the records in held, so a record taken back (MAIL_FAILED) leaves it too
+
 function R.Add(rec)
   if not (A.DB.ready and rec and rec.kind and (rec.amount or 0) ~= 0) then return end
   A.DB.Stamp(rec)
   table.insert(A.DB.Get().other, rec)
   A.Data.OtherChanged()
+  if restricted or pending then held = held + rec.amount; heldRecs[rec] = true end
   return rec
 end
 
@@ -62,14 +70,19 @@ local function onQuestTurnedIn(_, questID, _, money)
   R.Add(quest:TurnedIn(questTitle(questID), tonumber(money), now()))
 end
 
+-- The balance, or nil while it is secret. Every lastMoney write goes through it (the reconcile does arithmetic on it).
+local function readMoney()
+  local m = safe(GetMoney)
+  if type(m) == "number" and A.Util.Readable(m) then return m end
+end
+
 local lastMoney
-local restricted = false -- Midnight: addon restrictions hide chat and tooltip payloads (secret values)
 R.restricted = false
 
 local function onPlayerMoney()
-  if restricted then return end -- reconciled when the restriction ends
-  local m = safe(GetMoney)
-  if type(m) ~= "number" or not A.Util.Readable(m) then return end
+  if restricted or pending then return end -- reconciled when the restriction ends
+  local m = readMoney()
+  if not m then return end
   local gain = lastMoney and (m - lastMoney) or 0
   lastMoney = m
   if gain > 0 then R.Add(quest:Money(gain, now())) end
@@ -172,6 +185,7 @@ local function onMailFailed()
     for i = #list, 1, -1 do
       if list[i] == rec then table.remove(list, i); break end
     end
+    if heldRecs[rec] then held = held - rec.amount; heldRecs[rec] = nil end
   end
   lastSend = nil
   A.Data.OtherChanged()
@@ -348,26 +362,57 @@ end
 
 -- ## Restrictions and forbidden actions --------------------------------------------------------
 
--- Restricted: Add the unexplained gold change as one generic "Other" line when the restriction ends.
+local RECHECK, RECHECKS = 3, 10 -- seconds between readings of a 0 or secret balance, and how many
+local rechecks, gen = 0, 0
+-- gen: a newer restriction end cancels the reconcile an older one scheduled
+local function reconcileLater(sec)
+  if not (C_Timer and C_Timer.After) then return false end
+  local g = gen
+  C_Timer.After(sec, function() if g == gen then R.Reconcile() end end)
+  return true
+end
+
+-- Restricted: Add the unexplained gold change as one generic "Other" line when the restriction ends. Gold another
+-- recorder added meanwhile is left out. GetMoney() reads 0 (or a secret) for a while at a loading screen: such a
+-- reading is tried again, and never booked (it would book the whole balance out, and back at the next reading).
 function R.Reconcile()
-  local m = safe(GetMoney)
-  if type(m) ~= "number" or not A.Util.Readable(m) then return end
-  local diff = lastMoney and (m - lastMoney) or 0
-  lastMoney = m
+  if restricted or not pending then return end
+  local m = readMoney()
+  if not m or (m == 0 and (lastMoney or 0) > 0) then
+    if rechecks < RECHECKS and reconcileLater(RECHECK) then rechecks = rechecks + 1; return end
+    pending, held, heldRecs, lastMoney = false, 0, {}, nil -- no trusted reading: the next PLAYER_MONEY starts over
+    return
+  end
+  local diff = lastMoney and (m - lastMoney - held) or 0
+  pending, held, heldRecs, lastMoney = false, 0, {}, m
   if diff ~= 0 then return R.Add({ kind = "other", amount = diff, source = "Unexplained (restricted)" }) end
 end
 
--- ADDON_RESTRICTION_STATE_CHANGED(type, state): state 0 (or false) is inactive. With no payload, ask
--- C_RestrictedActions when it exists.
+-- Restricted while any restriction type is on. Its end waits past the loot window, so a coin taken in the
+-- restriction (a loot slot, or a chat line that comes after) is recorded before the reconcile leaves it out.
 function R.SetRestricted(on)
   on = on and true or false
   if on == restricted then return end
-  if on then lastMoney = lastMoney or safe(GetMoney) end
+  if on then
+    if not pending then
+      held, heldRecs = 0, {}
+      -- a 0 from the login or a loading screen is no baseline: read again (nil when 0 or secret)
+      if (lastMoney or 0) == 0 then
+        local m = readMoney()
+        lastMoney = m and m > 0 and m or nil
+      end
+    end
+  else
+    pending, rechecks, gen = true, 0, gen + 1
+  end
   restricted = on
   R.restricted = on
-  if not on then R.Reconcile() end
+  if not on and not reconcileLater(O.LOOT_WINDOW + 0.5) then R.Reconcile() end
 end
 
+-- ADDON_RESTRICTION_STATE_CHANGED(type, state): state 0 (or false) is inactive. With no payload, ask
+-- C_RestrictedActions when it exists. Types come and go on their own; the last one off ends the restriction.
+local active = {}
 local function onRestriction(_, restrictionType, state)
   local on
   if type(state) == "number" then on = state ~= 0
@@ -376,7 +421,11 @@ local function onRestriction(_, restrictionType, state)
     local s = safe(C_RestrictedActions.GetAddOnRestrictionState, restrictionType)
     if type(s) == "number" then on = s ~= 0 end
   end
-  if on ~= nil then R.SetRestricted(on) end
+  if on == nil then return end
+  local key = restrictionType
+  if key == nil or not A.Util.Readable(key) then key = "?" end
+  active[key] = on or nil
+  R.SetRestricted(next(active) ~= nil)
 end
 
 -- ADDON_ACTION_FORBIDDEN / ADDON_ACTION_BLOCKED(addon, func): a protected call refused for our addon. BLOCKED is the
@@ -415,7 +464,7 @@ end
 A.Events.Register("QUEST_COMPLETE", onQuestComplete)
 A.Events.Register("QUEST_TURNED_IN", onQuestTurnedIn)
 A.Events.Register("PLAYER_MONEY", onPlayerMoney)
-A.Events.Register("PLAYER_LOGIN", function() lastMoney = safe(GetMoney) end)
+A.Events.Register("PLAYER_LOGIN", function() lastMoney = readMoney() end)
 A.Events.Register("CHAT_MSG_MONEY", onChatMoney)
 A.Events.Register("ADDON_RESTRICTION_STATE_CHANGED", onRestriction)
 A.Events.Register("ADDON_ACTION_FORBIDDEN", onActionRefused)
@@ -434,6 +483,6 @@ A.Events.Register("TRADE_UPDATE", readTrade)
 A.Events.Register("TRADE_CLOSED", onTradeClosed)
 A.Events.Register("UI_INFO_MESSAGE", onUIInfo)
 A.OnReady(function()
-  lastMoney = safe(GetMoney)
+  lastMoney = readMoney()
   R.InstallHooks()
 end)
