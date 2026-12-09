@@ -36,7 +36,7 @@ lua5.1 scripts/addons_smoke.lua                              # headless check
 
 ## Real data (optional)
 
-Your own SavedVariables as the dummy data, for real volumes and a real item mix. Off by default: the playground, `tests/ui_smoke.lua` and CI keep using the generated data.
+Your own SavedVariables as the dummy data, for real volumes and a real item mix. Off by default: the playground and `tests/ui_smoke.lua` keep using the generated data.
 
 ```
 scripts/fetch-saves.sh                       # copy the saves from the test PC (read-only there) into <dest>/<date>/
