@@ -90,6 +90,12 @@ check(#PG.drawList() > 100, "draw list suspiciously small: " .. #PG.drawList())
 
 -- helpers for the nav / menus
 local view = win.view
+do -- pages are built on their first visit, not with the window
+  local n = 0
+  for _ in pairs(view.pages) do n = n + 1 end
+  check(n <= 2 and rawget(view.pages, view.page) ~= nil and rawget(view.pages, "stats") == nil and rawget(view.pages, "settings") == nil,
+    "a fresh window should have built only the page it opens on (and the one the boot showed), got " .. n)
+end
 check(view and view.pages and view.pages.ledger and view.pages.market, "ledger view pages missing")
 local function visible(f) return f and f.IsVisible and f:IsVisible() end
 local function visibleButton(text)
@@ -3123,10 +3129,19 @@ local function clickReveal(sp, text)
   if b then click(reveal(sp, b), text) end
 end
 check(view.pages.settings and view.pages.settings.frame, "settings page missing")
+do -- sections are built on their first visit; the search and the fields set by a section build the rest
+  local sp0 = view.pages.settings
+  check(rawget(sp0.secs, "keys") == nil, "Settings should not build a section nobody opened")
+end
 check(not view.pages.settings.frame:IsShown(), "settings should not show before the cog is clicked")
 click(view.gear, "cog")
 tickSeconds(0.3); checkNoErrors("settings")
 check(view.page == "settings" and view.pages.settings.frame:IsShown(), "cog did not open the Settings page")
+do
+  local built = 0
+  for _ in pairs(view.pages.settings.secs) do built = built + 1 end
+  check(built >= 1 and built < #SE.SECTIONS, "opening Settings should not build every section, got " .. built)
+end
 check(not view.pages.ledger.frame:IsShown(), "Settings page should replace the current page")
 do
   local sp = view.pages.settings
@@ -3164,6 +3179,9 @@ do
     end
   end
   check(totalChecks >= 5, "too few settings check boxes clicked: " .. totalChecks)
+  -- the search index covers every section, so reading it builds the ones the mode never showed
+  check(#sp.index > 20, "the search index is too small")
+  for _, d in ipairs(SE.SECTIONS) do check(rawget(sp.secs, d.key) ~= nil, "reading the search index should build the section " .. d.key) end
   -- integrations: only the addons that run alongside; every one-time import lives in Data & backups
   click(sp.rows.integrations, "settings Integrations")
   do

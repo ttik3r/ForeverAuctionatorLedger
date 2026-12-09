@@ -790,7 +790,7 @@ end
 function UI.CloseSetup()
   local w = UI.GetWindow()
   local view = w and w.view
-  local page = view and view.pages.setup
+  local page = view and rawget(view.pages, "setup") -- not built: nothing to close
   if not (page and page.active) then return end
   page.active = false
   if view.page == "setup" then UI.OpenSettings("data") end
