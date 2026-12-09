@@ -216,7 +216,8 @@ function P.Run()
         if avail and (not cur.a or avail > cur.a) then cur.a = avail; changed = true end
         return
       end
-      if cur.src ~= "p" then return end -- a partial sample never touches a full candle (P.Fold)
+      -- a partial sample never touches a full candle (P.Fold); nil (no scan event seen yet) counts as full
+      if full == false and cur.src ~= "p" then return end
     end
     local _, did = P.Fold(target, key, day, price, availOf(key), full)
     if did then changed = true end
@@ -257,7 +258,8 @@ function P.Status()
     lastT = st.lastT, lastDuration = st.lastDuration, running = st.running }
 end
 
--- Roll old days into weeks, drop weeks past candleWeeks (home and Blackwater).
+-- Roll old days into weeks, drop weeks past candleWeeks (home and Blackwater). The candles changed, so
+-- price-derived caches (History.Stamp) rebuild.
 function P.PruneAll(db)
   local today = M.DayOf(time())
   db.weeks = db.weeks or {}
@@ -266,6 +268,7 @@ function P.PruneAll(db)
   P.Prune(db.candlesBW, today, P.CandleDays(), db.weeksBW)
   P.PruneWeeks(db.weeks, today, P.CandleWeeks())
   P.PruneWeeks(db.weeksBW, today, P.CandleWeeks())
+  H.Bump()
 end
 
 -- What PruneAll would do with these limits, without doing it (the Settings page asks before a smaller limit

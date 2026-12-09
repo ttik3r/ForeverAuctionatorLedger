@@ -209,23 +209,14 @@ end
 
 -- ## Provisional rows ------------------------------------------------------------------------
 
-local PENDING_SLACK = 3600 -- seconds a pending mail's send time estimate may move between two scans
-local pending = {}   -- pkey -> { subject, kind, name, count, occ, t, money, daysLeft, taken, now, scan }
+local pending = {}   -- pkey -> { subject, kind, name, count, hour, money, daysLeft, taken, now }
 local indexKey = {}  -- inbox index -> pkey, from the latest scan
-local pendingSeq = 0
 
--- The pending entry of this subject, not yet claimed by a mail of scan scanId, whose send time is
--- nearest t (within PENDING_SLACK). Matching by time, not by clock-hour bucket, keeps two mails of one
--- subject apart wherever the hour boundary falls: each claims its own entry.
-local function findPending(subject, t, scanId)
-  local best, bd
-  for k, e in pairs(pending) do
-    if e.subject == subject and e.scan ~= scanId then
-      local d = math.abs(t - e.t)
-      if d <= PENDING_SLACK and (not bd or d < bd or (d == bd and k < best)) then best, bd = k, d end
-    end
+local function findPending(subject, hour, occ)
+  for _, h in ipairs({ hour, hour - 1, hour + 1 }) do
+    local k = subject .. "|" .. h .. ":" .. occ
+    if pending[k] then return k, pending[k] end
   end
-  return best, best and pending[best]
 end
 
 -- A sold or won mail is gone and its invoice was never read: record it from the subject, once per
@@ -357,21 +348,16 @@ function M.Scan(opts)
       local subjKind, subjName, subjCount = M.ParseSubject(m.subject)
       local pk
       if subjKind == "sold" or subjKind == "won" then
-        local pnow = time()
-        local pt = sendTimeOf(m.daysLeft, pnow)
-        -- occurrence among this scan's mails of the subject within the hour: the number the old
-        -- "<subject>|<send hour>:<occurrence>" keys carry (takeOld)
-        local pb = m.subject .. "|" .. math.floor(pt / 3600 + 0.5)
+        local hour = math.floor(sendTimeOf(m.daysLeft, time()) / 3600 + 0.5)
+        local pb = m.subject .. "|" .. hour
         pcounts[pb] = (pcounts[pb] or 0) + 1
-        local fk, fe = findPending(m.subject, pt, scanSeq)
-        if not fk then pendingSeq = pendingSeq + 1; fk = pendingSeq end
-        pk = fk
+        local fk, fe = findPending(m.subject, hour, pcounts[pb])
+        pk = fk or (pb .. ":" .. pcounts[pb])
         indexKey[i] = pk
         if M.Classify(m) == "retry" then
           local e = fe or { subject = m.subject, kind = subjKind, name = subjName, count = subjCount,
-            occ = pcounts[pb] }
-          e.t = pt
-          e.money, e.daysLeft, e.now, e.scan = m.money or e.money, m.daysLeft, pnow, scanSeq
+            occ = pcounts[pb], hour = hour }
+          e.money, e.daysLeft, e.now, e.scan = m.money or e.money, m.daysLeft, time(), scanSeq
           pending[pk] = e
         else
           pending[pk] = nil -- invoice readable: Handle records it
