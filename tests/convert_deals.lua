@@ -72,6 +72,36 @@ return function(A, eq, fresh, NOW)
   cfg.lines.convert = "off"; eq(has(true), false, "convert line off")
   cfg.lines.convert = "always"; eq(has(false), true, "convert line always")
 
+  -- ## The tooltip's index is built once while its inputs stand, not every 5 s
+  fresh()
+  db = A.DB.Get()
+  prices = { [10] = 100, [100] = 260 }
+  local mcTable = { [8] = rec(100, 1, { { 10, 2 } }, "MC bolt") }
+  local savedChains, savedIndex, savedMC = C.Chains, CV.Index, A.Mastercraft.Recipes
+  C.Chains = function() return sellOf, sellOf end
+  A.Mastercraft.Recipes = function() return mcTable end
+  local builds = 0
+  CV.Index = function(r) builds = builds + 1; return savedIndex(r) end
+  local t0 = NOW
+  eq(CV.ForItem(10, t0).gain, 28, "the verdict from a Mastercraft recipe")
+  eq(CV.ForItem(10, t0 + 60).gain, 28, "same verdict a minute later"); eq(CV.ForItem(10, t0 + 120).gain, 28, "and two")
+  eq(builds, 1, "no change: the index is built once across calls more than 5 s apart")
+  prices[100] = 190
+  eq(CV.ForItem(10, t0 + 180), nil, "a price change shows in the verdict")
+  eq(builds, 1, "a price change does not rebuild the index (it holds no prices)")
+  prices[100] = 260
+  mcTable = { [8] = rec(100, 1, { { 10, 1 } }, "MC bolt") } -- a Mastercraft reload: a new parse
+  eq(CV.ForItem(10, t0 + 240).qty, 1, "a Mastercraft reload is read"); eq(builds, 2, "and rebuilds the index")
+  prices[101], prices[102] = 1000, 2000
+  db.recipes = db.recipes or {}
+  A.Crafting.Add(db, 9, rec(101, 1, { { 10, 1 } }, "Own roll"))
+  eq(CV.ForItem(10, t0 + 300).outputID, 101, "a new own recipe is read"); eq(builds, 3, "and rebuilds the index")
+  A.Crafting.Add(db, 9, rec(102, 1, { { 10, 1 } }, "Own roll")) -- the same id, another product
+  eq(CV.ForItem(10, t0 + 360).outputID, 102, "a changed own recipe is read"); eq(builds, 4, "and rebuilds the index")
+  db.recipes[9] = nil
+  eq(CV.ForItem(10, t0 + 420).outputID, 100, "a removed own recipe is dropped"); eq(builds, 5, "and rebuilds the index")
+  C.Chains, CV.Index, A.Mastercraft.Recipes = savedChains, savedIndex, savedMC
+
   -- ## Craft for vendor
   fresh(); VD.ResetCache()
   db = A.DB.Get()
