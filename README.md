@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ttik3r/ForeverAuctionatorLedger?filter=v*&style=flat-square&label=release&labelColor=2a2118&color=d8a13a"></a>
+  <a href="https://www.curseforge.com/wow/addons/forever-auctionator-ledger"><img alt="CurseForge downloads" src="https://img.shields.io/curseforge/dt/1862614?style=flat-square&label=curseforge&labelColor=2a2118&color=d8a13a"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d8a13a?style=flat-square&labelColor=2a2118"></a>
 </p>
 
@@ -58,23 +59,34 @@
 
 ## Quick start
 
+**With the CurseForge app** (updates come by themselves):
+
+1. **Find [Forever Auctionator Ledger](https://www.curseforge.com/wow/addons/forever-auctionator-ledger)** in the
+   app, on your WoW: Forever install, and click *Install*. It needs
+   [Auctionator](https://github.com/Auctionator/Auctionator), a required dependency, so the app installs that too.
+2. **Restart the game completely** (a `/reload` does not load new addons) and log in. A short setup asks which mode
+   you want, which of your characters sell, and whether to import history from Journalator, Auctionator or TSM.
+
+**By hand:**
+
 1. **Install [Auctionator](https://github.com/Auctionator/Auctionator)** if you don't have it. The ledger plugs into
    it and uses its prices.
-2. **Download** `ForeverAuctionatorLedger-<version>-forever.zip` from the
-   [newest release](https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest), under *Assets* (not
-   "Source code").
+2. **Download** `ForeverAuctionatorLedger-<version>-forever.zip` from
+   [CurseForge](https://www.curseforge.com/wow/addons/forever-auctionator-ledger/files) or the
+   [newest GitHub release](https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest), under *Assets*
+   (not "Source code").
 3. **Unzip it into the game's AddOns folder**, so the `ForeverAuctionatorLedger` folder sits directly inside
    `World of Warcraft/_forever_/Interface/AddOns/`.
-4. **Restart the game completely** (a `/reload` does not load new addons) and log in. A short setup asks which mode
-   you want, which of your characters sell, and whether to import history from Journalator, Auctionator or TSM.
+4. **Restart the game completely** and log in, as above.
 
 Good to know:
 
 - Open your mailbox after you post or sell: sales, purchases, expiries and cancels are recorded from the mail.
 - `/fal` opens the window, as does the minimap button. At the auction house the side panel docks to the AH window.
 - `/fal help` (or the `?` beside the cog) answers the common questions and links to the setting it talks about.
-- **Updating:** delete the old `ForeverAuctionatorLedger` folder while the game is closed, then unzip the new
-  release the same way. Your data is kept: it lives in the SavedVariables, not in the addon folder.
+- **Updating:** the CurseForge app updates the ledger with your other addons. By hand: delete the old
+  `ForeverAuctionatorLedger` folder while the game is closed, then unzip the new release the same way. Either way
+  your data is kept: it lives in the SavedVariables, not in the addon folder.
 
 ## Two modes
 

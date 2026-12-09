@@ -10,7 +10,7 @@ Everything Forever Auctionator Ledger does, by area. The [README](../README.md) 
 
 ## Installing and where data lives
 
-- Copy the `ForeverAuctionatorLedger/` folder to the AddOns folder of the WoW: Forever client (`Interface/AddOns/`). Auctionator must be installed.
+- Install it with the CurseForge app ([forever-auctionator-ledger](https://www.curseforge.com/wow/addons/forever-auctionator-ledger)), which brings Auctionator along as a required dependency, or copy the `ForeverAuctionatorLedger/` folder from the release zip to the AddOns folder of the WoW: Forever client (`Interface/AddOns/`), with Auctionator installed.
 - Data lands in `AHLEDGER_DB` (account-wide SavedVariables). Mail is recorded when the inbox updates, so open your mailbox after posting or selling. Mass openers (Postal-style addons) are covered. If one takes a sale or purchase mail before its invoice loaded, the row is estimated from the mail subject and money and marked "(estimated)" in Activity; it is corrected when the invoice can be read.
 - Saved data lives in `WTF/Account/<ACCOUNT>/SavedVariables/ForeverAuctionatorLedger.lua` inside the client folder (written at logout or `/reload`). It holds `AHLEDGER_DB` (the ledger), `AHLEDGER_META` (record counts of the last save) and `AHLEDGER_BAK` (backups). Copy that file to back up everything.
 
