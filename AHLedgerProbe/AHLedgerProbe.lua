@@ -533,9 +533,6 @@ local function fieldsOf(t)
   table.sort(o)
   return table.concat(o, ",")
 end
-local function sizeBand(n)
-  return n <= 1 and "1" or n <= 10 and "2-10" or n <= 100 and "11-100" or n <= 500 and "101-500" or ">500"
-end
 local function bump(t, k) k = tostring(k); t[k] = (t[k] or 0) + 1 end
 
 -- Auctionator's scan settings and the APIs the tap needs
