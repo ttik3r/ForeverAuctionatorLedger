@@ -165,7 +165,7 @@ end
 
 local tradeSkillOpen = false
 local before, pendingDiff
-local castSpell, castRecipe -- the spell START / SENT looked up, and its recipe, for SUCCEEDED
+local castSpell, castRecipe -- the spell START looked up, and its recipe, for the SENT of the same cast
 
 local function uiOpen()
   if tradeSkillOpen then return true end
@@ -241,7 +241,7 @@ local function onCastSent(_, unit, _, _, spellID) snapshotFor(unit, spellID) end
 local function onCastSucceeded(_, unit, _, spellID)
   if unit ~= "player" or not db() or not U.Readable(spellID) or type(spellID) ~= "number" or not uiOpen() then return end
   if not isRecipe(spellID) then return end
-  local r = spellID == castSpell and castRecipe or recipeOf(spellID)
+  local r = recipeOf(spellID) -- fresh: a rescan may have replaced the recipe since START / SENT
   castSpell, castRecipe = nil, nil
   if r and type(r.o) == "number" and type(r.r) == "table" then
     addCraft(spellID, { r.o, r.q }, r.r)
@@ -250,6 +250,10 @@ local function onCastSucceeded(_, unit, _, spellID)
     pendingDiff = { spellID = spellID, before = before, t = now() }
   end
   before = nil
+end
+
+local function onCastEnded(_, unit)
+  if unit == "player" then castSpell, castRecipe = nil, nil end
 end
 
 local function onBagsSettled()
@@ -298,6 +302,8 @@ A.Events.Register("TRADE_SKILL_CLOSE", function() tradeSkillOpen = false end)
 A.Events.RegisterUnit("UNIT_SPELLCAST_START", "player", onCastStart)
 A.Events.RegisterUnit("UNIT_SPELLCAST_SENT", "player", onCastSent)
 A.Events.RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", onCastSucceeded)
+A.Events.RegisterUnit("UNIT_SPELLCAST_FAILED", "player", onCastEnded)
+A.Events.RegisterUnit("UNIT_SPELLCAST_INTERRUPTED", "player", onCastEnded)
 A.Events.Register("BAG_UPDATE_DELAYED", onBagsSettled)
 A.Events.Register("OWNED_AUCTIONS_UPDATED", onOwnedUpdated)
 A.Events.Register("AUCTION_HOUSE_SHOW", onAHShow)

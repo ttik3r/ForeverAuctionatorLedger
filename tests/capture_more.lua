@@ -276,6 +276,18 @@ return function(A, eq, fresh, NOW)
     A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 555)
     eq(#db.crafts, n + 1, "known recipe: craft recorded from the schematic")
     eq(reads, 0, "known recipe: no bag snapshot")
+    -- a failed cast, then the recipe changes on a rescan: the next cast records the new reagents
+    local n2 = #db.crafts
+    A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "target", "guid", 555)
+    A.Events.Dispatch("UNIT_SPELLCAST_FAILED", "player", "guid", 555)
+    local sch2 = { outputItemID = 40, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = {
+      { reagents = { { itemID = 10 } }, quantityRequired = 3, reagentType = 1 } } }
+    C_TradeSkillUI.GetRecipeSchematic = function(id) return id == 555 and sch2 or nil end
+    A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "target", "guid", 555)
+    A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 555)
+    eq(#db.crafts, n2 + 1, "after a failed cast: craft recorded")
+    eq(db.crafts[#db.crafts].reagents[1][2], 3, "after a failed cast: the changed recipe's reagents are used")
+    C_TradeSkillUI.GetRecipeSchematic = function() return nil end
     -- an unknown recipe still takes its snapshot on SENT alone (bag diff after the cast)
     C_TradeSkillUI.GetRecipeSchematic = function() return nil end
     local bagItem = { itemID = 10, stackCount = 5 }
@@ -286,7 +298,7 @@ return function(A, eq, fresh, NOW)
     A.Events.Dispatch("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 556)
     bagItem = { itemID = 10, stackCount = 3 }
     A.Events.Dispatch("BAG_UPDATE_DELAYED")
-    eq(#db.crafts, n + 1, "unknown recipe, nothing gained: no craft")
+    eq(#db.crafts, n + 2, "unknown recipe, nothing gained: no craft")
   end
   C_Container, C_TradeSkillUI = nil, nil
   A.Events.Dispatch("TRADE_SKILL_CLOSE")

@@ -54,8 +54,8 @@ end
 local nameCache, notDestroy = {}, {}
 local function destroyName(id)
   local n = nameCache[id]
-  if n == nil then n = spellName(id); nameCache[id] = n end
-  return n
+  if n == nil then n = spellName(id) or false; nameCache[id] = n end -- false: asked, no readable name
+  return n or nil
 end
 
 local pend -- { method, spellID, before, srcItemID, ok = time of the successful cast }
@@ -66,7 +66,7 @@ local function onSent(_, unit, target, _, spellID)
   local name = type(spellID) == "number" and destroyName(spellID) or nil
   local method = D.MethodOf(spellID, name, destroyName)
   if not method then
-    if name then -- final only when every destroy spell's name was readable to compare with
+    if name then -- final once every destroy spell's name was asked for (an unreadable one stays false)
       local all = true
       for id in pairs(D.SPELLS) do if nameCache[id] == nil then all = false end end
       if all then notDestroy[spellID] = true end

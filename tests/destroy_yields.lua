@@ -141,6 +141,13 @@ return function(A, eq, fresh, NOW)
     REC.Reset()
     for _ = 1, 6 do A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "x", "g", 1) end
     eq(lookups <= 4, true, "non-destroy casts: names read once, not per cast (" .. lookups .. " lookups)")
+    -- a client with no name for one destroy spell: repeated non-destroy casts still cost no lookups
+    C_Spell = { GetSpellInfo = function(id) lookups = lookups + 1; if id ~= 51005 then return { name = "Spell " .. id } end end }
+    REC.Reset(); lookups = 0
+    A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "x", "g", 1)
+    local first = lookups
+    for _ = 1, 5 do A.Events.Dispatch("UNIT_SPELLCAST_SENT", "player", "x", "g", 1) end
+    eq(lookups, first, "an unreadable destroy spell name is asked for once (" .. first .. " lookups, then none)")
     -- a destroy spell found by its localized name still counts, from the cached names
     C_Spell = { GetSpellInfo = function(id) lookups = lookups + 1; return { name = id == 2 and "Zerlegen" or id == 13262 and "Zerlegen" or "Spell " .. id } end }
     REC.Reset(); lookups = 0
