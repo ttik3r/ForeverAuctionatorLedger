@@ -366,7 +366,8 @@ function UI.CreateActivityPage(parent, ctx)
 
   -- Every event of the range with its flip (Goblinomics), built once per data, range, character, filter or minute
   -- change: the search, the chips and the sort then work on this list instead of querying the records again.
-  local base
+  local base -- dropped when the page hides: the events are most of the page's memory
+  f:HookScript("OnHide", function() base = nil end)
   local function sameFilter(a, b)
     for k, v in pairs(a) do if b[k] ~= v then return false end end
     for k in pairs(b) do if a[k] == nil then return false end end
@@ -419,7 +420,7 @@ function UI.CreateActivityPage(parent, ctx)
         local keep = true
         if want ~= "" then
           local name = low[e]
-          if not name then name = e.itemName:lower(); low[e] = name end
+          if not name then name = e.itemName ~= "?" and e.itemName:lower() or ""; low[e] = name end -- "?": no name recorded
           keep = name:find(want, 1, true) ~= nil
         end
         if keep then out[#out + 1] = e end
