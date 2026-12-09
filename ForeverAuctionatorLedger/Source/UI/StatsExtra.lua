@@ -36,7 +36,7 @@ function UI.BuildStatsExtra(page, ctx, section, H)
     local c = page.cache
     if c.Overview == nil then
       local db, range, char, now, extra = args()
-      c.Overview = A.StatsMore.Overview(db, range, char, now, extra, st)
+      c.Overview = A.StatsMore.Overview(db, range, char, now, extra, st, data("BestTimes") or nil)
     end
     return c.Overview
   end

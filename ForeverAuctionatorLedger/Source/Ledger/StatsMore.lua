@@ -50,7 +50,7 @@
 --   to the range end, at least 1.
 -- SM.GoldFlow(db, range, char, now, extra) -> { rows (AH, then each Other kind), total }, each
 --   { key, label, color, inn, out, net, count }
--- SM.Overview(db, range, char, now, extra, st) -> one flat table of headline numbers (see the
+-- SM.Overview(db, range, char, now, extra, st, bt) -> one flat table of headline numbers (see the
 --   fields below); st = an existing Stats.Compute result to reuse (optional).
 local A = AHLedger
 local Q = A.Query
@@ -695,11 +695,11 @@ end
 --   Records: biggestSale, mostSold, mostProfitable, streak, distinctItems, activeChars
 --   Groups: chars (count), topChar (PerCharacter row), tags (count), topTag (Tags.Totals row)
 --   empty: nothing recorded in the range
-function SM.Overview(db, range, char, now, extra, st)
+function SM.Overview(db, range, char, now, extra, st, bt)
   st = st or ST.Compute(db, range, char, now, extra)
   local m, L, rec = st.money, st.listings, st.records
   local tts = SM.TimeToSell(db, range, char, now, extra)
-  local bt = SM.BestTimes(db, range, char, now, extra)
+  bt = bt or SM.BestTimes(db, range, char, now, extra) -- the page passes the one it already has
   local fees = SM.Fees(db, range, char, now, extra)
   local ranked = SM.ItemsByProfitPerDay(db, range, char, now, extra, 1)
   local unique = rec.soldItems -- items with a sale in the range

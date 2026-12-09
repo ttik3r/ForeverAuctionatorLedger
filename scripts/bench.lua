@@ -220,7 +220,7 @@ local function limit(name, ms, got)
   print(string.format("  LIMIT %-40s %8.1f ms < %d ms  %s", name, got, ms, ok and "ok" or "MISSED"))
 end
 -- Limits (ms) of the paths added for the report's bench gaps: 2x the quiet-machine value measured on origin/next (07c7dbb), because other jobs on the box add up to 40%.
-local STATS_SHARED_ALL_MS, STATS_SHARED_30D_MS = 1000, 260
+local STATS_SHARED_ALL_MS, STATS_SHARED_30D_MS = 1100, 280
 local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2000, 500, 150, 330, 150, 700, 680, 60, 230
 if PART2 then local _b = bench; bench = function(n, f, r) if n:find("^Q%.") or n:find("^Archive") or n:find("^Stats.Compute") or n:find("^StatsMore") or n:find("^Market.[ONVD]") or n:find("^Stats refresh") or n:find("^Tooltip") or n:find("^Market.Search") then return end return _b(n, f, r) end end
 local now = NOW
@@ -283,17 +283,19 @@ do
     return function()
       A.Data.Changed()
       local st = ST.Cached(db, range, nil, now, extra)
-      SM.Overview(db, range, nil, now, extra, st)
+      SM.Overview(db, range, nil, now, extra, st, SM.BestTimes(db, range, nil, now, extra)) -- the page's headline passes it
     end
   end
   limit("Stats refresh all", STATS_ALL_MS, bench("Stats refresh all (cold, as after a record)", statsRefresh("all"), 1))
   limit("Stats refresh 30d", STATS_30D_MS, bench("Stats refresh 30d (cold, as after a record)", statsRefresh("30d"), 2))
   -- Any other section selected (Money, Fees, ...): the refresh is ST.Cached and that section's own numbers, which are
-  -- smaller than the Overview's; this times the shared ST.Cached part every section pays after a record.
+  -- smaller than the Overview's; this times the part every section pays after a record: ST.Cached and the best post
+  -- hour behind Timing's headline.
   local function sharedRefresh(range)
     return function()
       A.Data.Changed()
       ST.Cached(db, range, nil, now, extra)
+      SM.BestTimes(db, range, nil, now, extra) -- Timing's headline in the section list
     end
   end
   limit("Stats shared numbers all", STATS_SHARED_ALL_MS, bench("Stats shared numbers all (cold, as after a record)", sharedRefresh("all"), 1))
