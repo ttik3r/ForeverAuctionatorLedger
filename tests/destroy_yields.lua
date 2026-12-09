@@ -47,13 +47,10 @@ return function(A, eq, fresh, NOW)
 
   -- Disenchant by (quality, ilvl band)
   for i = 1, 4 do D.Record(db, NOW, "de", 100 + i, 1, { { 10940, 2 } }, 2, 20 + i) end
-  eq(D.DisenchantValue(db, 2, 22, function() return 100 end), nil, "four disenchants are not enough")
+  eq(D.Measured(db, "de:2:20").n, 4, "four disenchants: below MIN_CASTS")
   D.Record(db, NOW, "de", 200, 1, { { 10940, 2 } }, 2, 24)
-  local dv, dn = D.DisenchantValue(db, 2, 20, function(id) return id == 10940 and 100 or nil end)
-  eq(dv, 200, "measured disenchant value"); eq(dn, 5, "disenchant n")
-  eq(D.DisenchantValue(db, 3, 22, function() return 100 end), nil, "other quality has no data")
-  eq(D.DisenchantValue(db, 2, 30, function() return 100 end), nil, "other band has no data")
-  eq(D.DisenchantValue(db, 2, 22, function() return nil end), nil, "no price, no value")
+  eq(D.Measured(db, "de:2:20").n, 5, "five disenchants of one band")
+  eq(D.Measured(db, "de:3:20"), nil, "other quality has no data"); eq(D.Measured(db, "de:2:30"), nil, "other band has no data")
 
   -- Prune: last 200 per key, other keys untouched
   fresh(); db = A.DB.Get()
@@ -78,13 +75,14 @@ return function(A, eq, fresh, NOW)
   local IS = A.ItemStats; IS.Invalidate()
   eq(IS.Destroy({ itemID = 6 }, NOW).de, 111, "Auctionator estimate without casts")
   eq(IS.Destroy({ itemID = 6 }, NOW).deN, nil, "estimate has no n")
-  local realHP = A.History.HomePrice
+  local realHP, realCur = A.History.HomePrice, A.History.Current
   A.History.HomePrice = function(id) return id == 10940 and 100 or nil end
+  A.History.Current = A.History.HomePrice
   for _ = 1, 5 do D.Record(db, NOW, "de", 7, 1, { { 10940, 3 } }, 2, 21) end
   IS.Invalidate()
   local d = IS.Destroy({ itemID = 6 }, NOW)
   eq(d.de, 300, "measured disenchant replaces the estimate"); eq(d.deN, 5, "measured n")
-  A.History.HomePrice = realHP; Auctionator = nil; GetItemInfo = realGII; IS.Invalidate()
+  A.History.HomePrice, A.History.Current = realHP, realCur; Auctionator = nil; GetItemInfo = realGII; IS.Invalidate()
 
   -- ## Recorder: cast -> loot window -> record
   fresh(); db = A.DB.Get()
@@ -194,17 +192,9 @@ return function(A, eq, fresh, NOW)
   calls = 0
   local function pr(id) return 100 + id % 7 end
   local want = {}
-  for q = 2, 4 do for il = 10, 60, 5 do
-    local mm = D.Measured(db, D.KeyOf("de", nil, q, il))
-    local val = 0
-    if mm and mm.n >= D.MIN_CASTS then for id, per in pairs(mm.per) do val = val + pr(id) * per end end
-    local got, n = D.DisenchantValue(db, q, il, pr)
-    eq(got, (mm and mm.n >= D.MIN_CASTS and val > 0) and math.floor(val) or nil, "DE value equals the per-key pass " .. q .. "/" .. il)
-    eq(n, (got and mm.n) or nil, "DE n " .. q .. "/" .. il)
-  end end
   for k = 2448, 2450 do D.Value(k, pr, db) end
   eq(calls, 1, "one pass over the casts for every lookup of a data version")
-  D.DisenchantValue(db, 3, 40, pr)
+  D.MeasuredAllCached(db)
   D.Record(db, NOW, "mill", 9999, 5, { { 555, 5 } })
   local before = D.Value(9999, pr, db)
   D.Record(db, NOW, "mill", 9999, 5, { { 555, 5 } })

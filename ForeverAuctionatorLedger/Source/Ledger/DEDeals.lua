@@ -28,37 +28,37 @@ local LNETHER, GNETHER, LETERNAL, GETERNAL = 11174, 11175, 16202, 16203
 local SGLIM, LGLIM, SGLOW, LGLOW, SRAD, LRAD, SBRIL, LBRIL = 10978, 11084, 11138, 11139, 11177, 11178, 14343, 14344
 local NEXUS = 20725
 
--- Uncommon: { lo, hi, dust, dust qty, essence, essence qty, shard, armor chances { dust, essence, shard } }.
--- Weapons swap the dust and essence chances. Quantities are the mean of the range (1-2 = 1.5).
+-- Uncommon: { lo, hi, dust, { low, high }, essence, { low, high }, shard, armor chances { dust, essence, shard } }.
+-- Weapons swap the dust and essence chances. Quantities are the low-high range of one disenchant.
 local GREEN = {
-  { 5, 15, STRANGE, 1.5, LMAGIC, 1.5, nil, { 0.80, 0.20, 0 } },
-  { 16, 20, STRANGE, 2.5, GMAGIC, 1.5, SGLIM, { 0.75, 0.20, 0.05 } },
-  { 21, 25, STRANGE, 5, LASTRAL, 1.5, SGLIM, { 0.75, 0.15, 0.10 } },
-  { 26, 30, SOUL, 1.5, GASTRAL, 1.5, LGLIM, { 0.75, 0.20, 0.05 } },
-  { 31, 35, SOUL, 3.5, LMYSTIC, 1.5, SGLOW, { 0.75, 0.20, 0.05 } },
-  { 36, 40, VISION, 1.5, GMYSTIC, 1.5, LGLOW, { 0.75, 0.20, 0.05 } },
-  { 41, 45, VISION, 3.5, LNETHER, 1.5, SRAD, { 0.75, 0.20, 0.05 } },
-  { 46, 50, DREAM, 1.5, GNETHER, 1.5, LRAD, { 0.75, 0.20, 0.05 } },
-  { 51, 55, DREAM, 3.5, LETERNAL, 1.5, SBRIL, { 0.75, 0.20, 0.05 } },
-  { 56, 60, ILLUSION, 1.5, GETERNAL, 1.5, LBRIL, { 0.75, 0.20, 0.05 } },
-  { 61, 65, ILLUSION, 3.5, GETERNAL, 2.5, LBRIL, { 0.75, 0.20, 0.05 } },
+  { 5, 15, STRANGE, { 1, 2 }, LMAGIC, { 1, 2 }, nil, { 0.80, 0.20, 0 } },
+  { 16, 20, STRANGE, { 2, 3 }, GMAGIC, { 1, 2 }, SGLIM, { 0.75, 0.20, 0.05 } },
+  { 21, 25, STRANGE, { 4, 6 }, LASTRAL, { 1, 2 }, SGLIM, { 0.75, 0.15, 0.10 } },
+  { 26, 30, SOUL, { 1, 2 }, GASTRAL, { 1, 2 }, LGLIM, { 0.75, 0.20, 0.05 } },
+  { 31, 35, SOUL, { 2, 5 }, LMYSTIC, { 1, 2 }, SGLOW, { 0.75, 0.20, 0.05 } },
+  { 36, 40, VISION, { 1, 2 }, GMYSTIC, { 1, 2 }, LGLOW, { 0.75, 0.20, 0.05 } },
+  { 41, 45, VISION, { 2, 5 }, LNETHER, { 1, 2 }, SRAD, { 0.75, 0.20, 0.05 } },
+  { 46, 50, DREAM, { 1, 2 }, GNETHER, { 1, 2 }, LRAD, { 0.75, 0.20, 0.05 } },
+  { 51, 55, DREAM, { 2, 5 }, LETERNAL, { 1, 2 }, SBRIL, { 0.75, 0.20, 0.05 } },
+  { 56, 60, ILLUSION, { 1, 2 }, GETERNAL, { 1, 2 }, LBRIL, { 0.75, 0.20, 0.05 } },
+  { 61, 65, ILLUSION, { 2, 5 }, GETERNAL, { 2, 3 }, LBRIL, { 0.75, 0.20, 0.05 } },
 }
--- Rare and epic: { lo, hi, { { id, chance, qty } } }, armor and weapons alike.
+-- Rare and epic: { lo, hi, { { id, chance, low, high } } }, armor and weapons alike.
 local BLUE = {
-  { 11, 25, { { SGLIM, 1, 1 } } }, { 26, 30, { { LGLIM, 1, 1 } } }, { 31, 35, { { SGLOW, 1, 1 } } },
-  { 36, 40, { { LGLOW, 1, 1 } } }, { 41, 45, { { SRAD, 1, 1 } } }, { 46, 50, { { LRAD, 1, 1 } } },
-  { 51, 55, { { SBRIL, 1, 1 } } }, { 56, 65, { { LBRIL, 0.995, 1 }, { NEXUS, 0.005, 1 } } },
+  { 11, 25, { { SGLIM, 1, 1, 1 } } }, { 26, 30, { { LGLIM, 1, 1, 1 } } }, { 31, 35, { { SGLOW, 1, 1, 1 } } },
+  { 36, 40, { { LGLOW, 1, 1, 1 } } }, { 41, 45, { { SRAD, 1, 1, 1 } } }, { 46, 50, { { LRAD, 1, 1, 1 } } },
+  { 51, 55, { { SBRIL, 1, 1, 1 } } }, { 56, 65, { { LBRIL, 0.995, 1, 1 }, { NEXUS, 0.005, 1, 1 } } },
 }
 local PURPLE = {
-  { 40, 45, { { SRAD, 1, 3 } } }, { 46, 50, { { LRAD, 1, 3 } } }, { 51, 55, { { SBRIL, 1, 3 } } },
-  { 56, 60, { { NEXUS, 1, 1 } } }, { 61, 94, { { NEXUS, 1, 1.5 } } },
+  { 40, 45, { { SRAD, 1, 3, 3 } } }, { 46, 50, { { LRAD, 1, 3, 3 } } }, { 51, 55, { { SBRIL, 1, 3, 3 } } },
+  { 56, 60, { { NEXUS, 1, 1, 1 } } }, { 61, 94, { { NEXUS, 1, 1, 2 } } },
 }
 
 DD.ARMOR, DD.WEAPON = 4, 2 -- item class ids
 local NO_DE_SLOT = { INVTYPE_BODY = true, INVTYPE_TABARD = true }
 local FISHING_POLE = 20 -- weapon subclass
 
--- Static yield of gear of this quality, item level and class: { { id, chance, qty } } or nil.
+-- Static yield of gear of this quality, item level and class: { { id, chance, qty (the mean), low, high } } or nil.
 function DD.TableYield(quality, ilvl, classID)
   if type(ilvl) ~= "number" then return nil end
   if quality == 2 then
@@ -67,8 +67,8 @@ function DD.TableYield(quality, ilvl, classID)
         local p = b[8]
         local dustP, essP = p[1], p[2]
         if classID == DD.WEAPON then dustP, essP = essP, dustP end
-        local out = { { b[3], dustP, b[4] }, { b[5], essP, b[6] } }
-        if b[7] and p[3] > 0 then out[3] = { b[7], p[3], 1 } end
+        local out = { { b[3], dustP, (b[4][1] + b[4][2]) / 2, b[4][1], b[4][2] }, { b[5], essP, (b[6][1] + b[6][2]) / 2, b[6][1], b[6][2] } }
+        if b[7] and p[3] > 0 then out[3] = { b[7], p[3], 1, 1, 1 } end
         return out
       end
     end
@@ -78,7 +78,7 @@ function DD.TableYield(quality, ilvl, classID)
   for _, b in ipairs(bands or {}) do
     if ilvl >= b[1] and ilvl <= b[2] then
       local out = {}
-      for i, m in ipairs(b[3]) do out[i] = { m[1], m[2], m[3] } end
+      for i, m in ipairs(b[3]) do out[i] = { m[1], m[2], (m[3] + m[4]) / 2, m[3], m[4] } end
       return out
     end
   end
@@ -191,7 +191,7 @@ function DD.Yield(db, quality, ilvl, classID, measuredOf)
     local mats = {}
     for _, id in ipairs(ids) do
       local chance = (m.casts[id] or m.n) / m.n
-      mats[#mats + 1] = { id, chance, m.per[id] / chance }
+      mats[#mats + 1] = { id, chance, m.per[id] / chance, m.lo[id], m.hi[id] }
     end
     return { source = "measured", n = m.n, mats = mats }
   end
@@ -229,24 +229,25 @@ function DD.PriceAt(key, ah, db, now, d, neutral)
 end
 
 -- DE value at one AH: value (copper, after the cut; nil when no material has a price), mats = { { id,
--- chance, qty, price, age } }, unpriced (materials without a price), age (oldest priced material, days).
--- priceOf(key, ah) -> price, age.
+-- chance, qty, low, high, price, age } }, unpriced (materials without a price), age (oldest priced material, days),
+-- and the value before the cut (unrounded: Verdict applies the cut itself). priceOf(key, ah) -> price, age.
 function DD.Value(yield, ah, priceOf)
   local keep = 1 - U.Cut(ah)
-  local v, mats, unpriced, age, any = 0, {}, 0, nil, false
+  local v, gross, mats, unpriced, age, any = 0, 0, {}, 0, nil, false
   for i, m in ipairs(yield.mats) do
     local p, a = priceOf(tostring(m[1]), ah)
-    mats[i] = { id = m[1], chance = m[2], qty = m[3], price = p, age = a }
+    mats[i] = { id = m[1], chance = m[2], qty = m[3], low = m[4] or m[3], high = m[5] or m[3], price = p, age = a }
     if p and p > 0 then
       any = true
       v = v + m[2] * m[3] * p * keep
+      gross = gross + m[2] * m[3] * p
       if a and (not age or a > age) then age = a end
     else
       unpriced = unpriced + 1
     end
   end
   if not any then return nil, mats, unpriced end
-  return math.floor(v), mats, unpriced, age
+  return math.floor(v), mats, unpriced, age, gross
 end
 
 -- Item keys to look at: Auctionator's keys (keys = an iterator or array; default History.Keys), plus

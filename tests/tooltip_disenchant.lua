@@ -1,0 +1,118 @@
+-- Tests for FAL-292: one disenchant value (measured casts from 5 on, else the table) on the tooltip, the bag advisor and
+-- the disenchant deals; low-high quantities; the tooltip's Disenchant and Whole stack lines; Alt and Ctrl modes.
+-- Loaded by tests/run.lua.
+return function(A, eq, fresh, NOW)
+  local D, DD, IS, T, U = A.Destroy, A.DEDeals, A.ItemStats, A.Tooltip, A.Util
+  local STRANGE, LASTRAL, SGLIM = 10940, 10998, 10978
+  local function near(got, want, label) eq(got ~= nil and math.abs(got - want) < 1e-6, true, label .. " (got " .. tostring(got) .. ")") end
+  local saved = { GetItemInfo = GetItemInfo, Current = A.History.Current, NameOf = A.Market.NameOf, Auctionator = Auctionator,
+    IsAltKeyDown = IsAltKeyDown, IsControlKeyDown = IsControlKeyDown, IsShiftKeyDown = IsShiftKeyDown }
+  -- green armor, item level 22: the static table says 4-6 dust (75%), 1-2 essence (15%), 1 shard (10%)
+  function GetItemInfo() return "Mail Coif", nil, 2, 22, nil, nil, nil, nil, "INVTYPE_HEAD", nil, nil, 4, 4 end
+  local price = { [STRANGE] = 100, [LASTRAL] = 1000, [SGLIM] = 400 }
+  A.History.Current = function(id) return price[id] end
+  A.Market.NameOf = function(id) return ({ [STRANGE] = "Strange Dust", [LASTRAL] = "Lesser Astral Essence", [SGLIM] = "Small Glimmering Shard" })[id] end
+  Auctionator = { API = { v1 = { GetDisenchantPriceByItemID = function() return 99999 end } } }
+  local item = { itemID = 6 }
+  local keep = 1 - U.Cut(U.AH() or "faction")
+
+  -- ## Estimate below 5 casts: the table, never Auctionator's price
+  fresh(); local db = A.DB.Get(); IS.Invalidate()
+  local gross = 0.75 * 5 * 100 + 0.15 * 1.5 * 1000 + 0.10 * 400
+  for i = 1, 4 do D.Record(db, NOW, "de", 7, 1, { { STRANGE, 2 + i } }, 2, 22) end
+  IS.Invalidate()
+  local d = IS.Destroy(item, NOW)
+  eq(d.source, "estimate", "four casts: the table's estimate"); eq(d.deN, nil, "an estimate has no cast count")
+  near(d.de, gross, "estimate: the table's value, not Auctionator's 99999")
+  eq(d.net, math.floor(gross * keep), "estimate: value after the cut")
+  eq(d.mats[1].low, 4, "estimate: dust low"); eq(d.mats[1].high, 6, "estimate: dust high")
+
+  -- ## Measured at 5 casts: ranges and chances from the casts
+  D.Record(db, NOW, "de", 7, 1, { { STRANGE, 5 }, { LASTRAL, 2 } }, 2, 22)
+  IS.Invalidate()
+  d = IS.Destroy(item, NOW)
+  eq(d.source, "measured", "five casts: measured"); eq(d.deN, 5, "measured: the cast count")
+  local by = {}
+  for _, m in ipairs(d.mats) do by[m.id] = m end
+  eq(by[STRANGE].low, 3, "dust low from the casts"); eq(by[STRANGE].high, 6, "dust high from the casts")
+  near(by[STRANGE].chance, 1, "dust in every cast"); near(by[STRANGE].qty, 23 / 5, "dust mean")
+  near(by[LASTRAL].chance, 0.2, "essence in one cast of five"); eq(by[LASTRAL].low, 2, "essence low"); eq(by[LASTRAL].high, 2, "essence high")
+  eq(by[SGLIM], nil, "a material never seen is not listed")
+  local m = D.Measured(db, "de:2:20")
+  eq(m.lo[STRANGE], 3, "Measured keeps the least per material"); eq(m.hi[STRANGE], 6, "Measured keeps the most per material")
+
+  -- ## One value for the tooltip, the verdict (bags) and the deals
+  price[STRANGE], price[LASTRAL] = 100, 1000
+  local rows = DD.Compute({ db = db, now = NOW, ah = "faction", keys = { "6" }, infoOf = function()
+    return { name = "Mail Coif", quality = 2, ilvl = 22, classID = 4, equipLoc = "INVTYPE_HEAD", vendor = 0 } end,
+    priceOf = function(key, ah) if key == "6" then return 1 end return A.DEDeals.PriceAt(key, ah, db, NOW, { kind = "item", itemID = tonumber(key) }) end })
+  eq(#rows, 1, "the deals list the item"); eq(rows[1].source, "measured", "deals: measured too")
+  local tip = IS.Destroy(item, NOW)
+  if U.AH() == nil or U.AH() == "faction" then eq(rows[1].de, tip.net, "deals and tooltip: the same value") end
+  local v = A.Verdict.Compute({ de = tip.de, canDE = true, cut = U.Cut("faction"), chance = 0.5 })
+  eq(v.options.de.net, math.floor(tip.de * (1 - U.Cut("faction"))), "the bag advisor nets the same value")
+
+  -- ## Auctionator's price only when neither table nor casts give a priced yield
+  price[STRANGE], price[LASTRAL], price[SGLIM] = nil, nil, nil
+  IS.Invalidate()
+  d = IS.Destroy(item, NOW)
+  eq(d.source, "auctionator", "no material price: Auctionator's own"); eq(d.de, 99999, "Auctionator's value")
+  price[STRANGE], price[LASTRAL], price[SGLIM] = 100, 1000, 400
+
+  -- ## Tooltip lines: header, then indented material lines with range, chance and price
+  IS.Invalidate()
+  local lines = T.DisenchantLines(IS.Destroy(item, NOW))
+  eq(lines[1]:find("Disenchant", 1, true) ~= nil and lines[1]:find("your 5 casts", 1, true) ~= nil, true, "header names the value and source: " .. lines[1])
+  eq(lines[1]:sub(1, 1) ~= " ", true, "the header is not indented")
+  eq(#lines, 3, "one line per material")
+  eq(lines[2]:sub(1, #T.DE_INDENT), T.DE_INDENT, "material lines are indented")
+  eq(lines[2]:find("3-6 Strange Dust", 1, true) ~= nil, true, "material: range and name: " .. lines[2])
+  eq(lines[2]:find("100%%") ~= nil, true, "material: chance"); eq(lines[2]:find(U.CoinsShort(100), 1, true) ~= nil, true, "material: price: " .. lines[2])
+  eq(lines[3]:find("20%%") ~= nil, true, "material: the essence's chance")
+  D.Prune(db); db.destroys = {}; IS.Invalidate()
+  lines = T.DisenchantLines(IS.Destroy(item, NOW))
+  eq(lines[1]:find("(estimate)", 1, true) ~= nil, true, "no casts: the line says estimate")
+  eq(lines[2]:find("4-6 Strange Dust", 1, true) ~= nil, true, "estimate: the table's range")
+  eq(T.DisenchantLines(nil), nil, "no value, no line")
+
+  -- ## Modes: Alt and Ctrl per line
+  eq(T.MODE_LABEL.alt, "Alt"); eq(T.MODE_LABEL.ctrl, "Ctrl")
+  eq(T.Visible("alt", { alt = true }), true, "alt line with Alt held"); eq(T.Visible("alt", { shift = true }), false, "alt line without Alt")
+  eq(T.Visible("ctrl", { ctrl = true }), true, "ctrl line with Ctrl held"); eq(T.Visible("ctrl", { alt = true }), false, "ctrl line with Alt held")
+  eq(T.Visible("shift", { shift = true }), true, "shift line with Shift held"); eq(T.Visible("shift", true), true, "shift as a boolean")
+  eq(T.Visible("always", {}), true, "always"); eq(T.Visible("off", { shift = true, alt = true, ctrl = true }), false, "off")
+  local S, Mk = T.Sample(NOW)
+  S.deValue = IS.Destroy(item, NOW)
+  local cfg = T.Defaults()
+  local function shows(mods)
+    for _, l in ipairs(T.BuildLines(S, Mk, cfg, mods, NOW)) do if l.key == "disenchant" then return true end end
+    return false
+  end
+  eq(shows({}), false, "default Shift: hidden with nothing held"); eq(shows({ shift = true }), true, "default Shift: shown with Shift")
+  cfg.lines.disenchant = "alt"
+  eq(shows({ shift = true }), false, "Alt mode: Shift does not show it"); eq(shows({ alt = true }), true, "Alt mode: Alt shows it")
+  cfg.lines.disenchant = "ctrl"
+  eq(shows({ alt = true }), false, "Ctrl mode: Alt does not show it"); eq(shows({ ctrl = true }), true, "Ctrl mode: Ctrl shows it")
+  local hint
+  for _, l in ipairs(T.BuildLines(S, Mk, cfg, {}, NOW)) do if l.key == "hint" then hint = l.text end end
+  eq(hint ~= nil and hint:find("Ctrl", 1, true) ~= nil, true, "the hint names the key a hidden line waits for: " .. tostring(hint))
+  cfg.lines.disenchant = "off"; eq(shows({ shift = true, alt = true, ctrl = true }), false, "Off: never")
+  local n = 0
+  for _, l in ipairs(T.BuildLines(S, Mk, (function() local c = T.Defaults(); c.lines.disenchant = "always"; return c end)(), {}, NOW)) do
+    if l.key == "disenchant" then n = n + 1 end
+  end
+  eq(n, 4, "a shown line gives one row per text (header and three materials)")
+
+  -- ## Whole stack: unit values times the stack under the cursor
+  local st = T.StackText({ n = 20, market = 150, vendor = 7, de = nil })
+  eq(st:find("Stack of 20", 1, true) ~= nil, true, "stack text names the stack: " .. st)
+  eq(st:find(U.CoinsShort(3000), 1, true) ~= nil, true, "market is the unit value times 20")
+  eq(st:find(U.CoinsShort(140), 1, true) ~= nil, true, "vendor is the unit value times 20")
+  eq(T.StackText({ n = 1, market = 150 }), nil, "a single unit has no stack line")
+  C_Item = { GetItemLocation = function(guid) return { guid = guid } end, GetStackCount = function(loc) return loc.guid == "Item-1" and 14 or nil end }
+  eq(T.StackOf({ guid = "Item-1" }), 14, "the stack under the cursor from the item GUID")
+  eq(T.StackOf({}), nil, "no GUID, no stack"); C_Item = nil
+
+  GetItemInfo, A.History.Current, A.Market.NameOf, Auctionator = saved.GetItemInfo, saved.Current, saved.NameOf, saved.Auctionator
+  IS.Invalidate()
+end

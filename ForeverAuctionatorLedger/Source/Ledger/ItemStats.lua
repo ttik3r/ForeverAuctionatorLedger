@@ -342,30 +342,41 @@ function IS.Owned(db, itemID, now)
   return v.owned or nil, v.chars
 end
 
--- Destroy value: Auctionator's disenchant price (adapter) and the milling / prospecting table
--- priced with Auctionator. Returns { de, yield } or nil when neither applies.
+-- Destroy value. Disenchanting has ONE value, DEDeals.Yield's: the player's measured casts from Destroy.MIN_CASTS on,
+-- else the static table, priced at the AH in use (DEDeals.PriceAt); the tooltip, the bag advisor and the disenchant
+-- deals all read it. Auctionator's own disenchant price only stands in when neither gives a priced yield. Milling and
+-- prospecting: the table and the casts, priced with Auctionator. Returns { de (before the AH cut, unrounded: Verdict
+-- applies the cut), net (after the cut: the deals' value), source ("measured" | "estimate" | "auctionator"), deN (casts
+-- measured), mats = { { id, chance, qty, low, high, price } } (DE), yield (mill / prospect) } or nil when none applies.
 function IS.Destroy(item, now)
-  local key = "d|" .. IS.ItemKey(item)
+  local ah = A.Util.AH() or "faction"
+  local key = "d|" .. ah .. "|" .. IS.ItemKey(item) .. "|" .. tostring(item.link or "")
   local v = IS.Cached(key, now, function()
-    local H = A.History
-    local de = H and H.DisenchantPrice and H.DisenchantPrice(item.link, item.itemID) or nil
+    local H, DD, D = A.History, A.DEDeals, A.Destroy
     local d = A.DB.ready and A.DB.Get() or nil
     local function priceOf(id) return H and H.HomePrice(id) or nil end
-    local deN
-    -- Measured disenchants (db.destroys) replace Auctionator's estimate from MIN_CASTS casts on.
-    if d and (de or item.itemID) then
-      local ok, q, il, cls = pcall(function()
-        local _, _, qq, ii, _, _, _, _, _, _, _, c = GetItemInfo(item.link or item.itemID)
-        return qq, ii, c
-      end)
-      if ok and type(q) == "number" and type(il) == "number" and (de or cls == 2 or cls == 4) then
-        local v, n = A.Destroy.DisenchantValue(d, q, il, priceOf)
-        if v then de, deN = v, n end
+    local de, net, source, deN, mats
+    if d and (item.link or item.itemID) then
+      local ok, name, _, q, il, _, _, _, _, equipLoc, _, _, cls, sub = pcall(GetItemInfo, item.link or item.itemID)
+      local info = ok and type(q) == "number" and { quality = q, ilvl = il, classID = cls, subclassID = sub, equipLoc = equipLoc } or nil
+      if info and DD.Disenchantable(info) and type(il) == "number" then
+        local y = DD.Yield(d, q, il, cls, function(_, k) return D.MeasuredAllCached(d)[k] end)
+        if y then
+          local now2 = now
+          local val, ms, _, _, gross = DD.Value(y, ah, function(k, a2)
+            return DD.PriceAt(k, a2, d, now2, { kind = "item", itemID = tonumber(k) })
+          end)
+          if val then de, net, source, mats = gross, val, y.source, ms; deN = y.source == "measured" and y.n or nil end
+        end
       end
     end
-    local yield = item.itemID and A.Destroy.Value(item.itemID, priceOf, d) or nil
+    if not de then -- no yield with a price: Auctionator's own estimate
+      local own = H and H.DisenchantPrice and H.DisenchantPrice(item.link, item.itemID) or nil
+      if own then de, net, source = own, math.floor(own * (1 - A.Util.Cut(ah))), "auctionator" end
+    end
+    local yield = item.itemID and D.Value(item.itemID, priceOf, d) or nil
     if not de and not yield then return false end
-    return { de = de, deN = deN, yield = yield }
+    return { de = de, net = net, source = source, deN = deN, mats = mats, yield = yield, ah = ah }
   end)
   return v or nil
 end

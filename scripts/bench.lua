@@ -332,7 +332,7 @@ do
     k = k + 1; tip(1001 + k) end, 5))
   bench("Tooltip (warm, another item)", function() k = k + 1; tip(1001 + k) end, 5)
 end
--- The tooltip's disenchant value on a cache miss with 3000 casts: DisenchantValue plus Value for the item, each from
+-- The tooltip's disenchant value on a cache miss with 3000 casts: DEDeals.Yield plus Value for the item, each from
 -- a fresh db table so the Destroy memo is cold. FAL-279: one pass over the casts, not one per lookup.
 do
   local casts = {}
@@ -340,7 +340,7 @@ do
   local function price() return 1000 end
   limit("Tooltip DE value cold, 3000 casts", 3, bench("Tooltip DE value (cold, 3000 casts)", function()
     local d = { destroys = casts }
-    A.Destroy.DisenchantValue(d, 3, 40, price); A.Destroy.Value(1001, price, d) end, 5))
+    A.DEDeals.Yield(d, 3, 40, 4, function(_, k) return A.Destroy.MeasuredAllCached(d)[k] end); A.Destroy.Value(1001, price, d) end, 5))
 end
 -- Market search over the 59k Auctionator keys, as MarketResults:Build calls it (the default search index over the
 -- whole key list, item names from the client): "na" matches every gear key (the worst case), "name2000" a handful.
