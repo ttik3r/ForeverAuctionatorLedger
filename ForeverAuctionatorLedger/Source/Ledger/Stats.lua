@@ -250,24 +250,30 @@ function ST.Compute(db, range, char, now, extra)
   return R
 end
 
--- Memo key of one Stats view: range, character, filters, the inventory snapshot and the hour (relative ranges slide
--- with `now`). A.Data.Memo adds the data version.
-local function viewKey(prefix, range, char, now, extra)
+-- The memo slot of one Stats view (range, character, filters) for the data version (A.Data.Memo); the slot holds one
+-- value, rebuilt when the inventory snapshot, the price data (History.Stamp: a scan, a recorded candle) or the hour
+-- (relative ranges slide with `now`) moves, so a view never keeps more than one value.
+local function viewValue(prefix, db, range, char, now, extra, build)
   extra = extra or {}
-  return table.concat({ prefix, tostring(type(range) == "table" and (tostring(range.start) .. "-" .. tostring(range.stop)) or range),
+  local key = table.concat({ prefix, tostring(type(range) == "table" and (tostring(range.start) .. "-" .. tostring(range.stop)) or range),
     tostring(char), tostring(extra.search), tostring(extra.realm), tostring(extra.ah), tostring(extra.faction),
-    tostring(extra.tagMatch), tostring(A.Inventory and A.Inventory.Stamp and A.Inventory.Stamp()), tostring(math.floor(now / 3600)) }, "|")
+    tostring(extra.tagMatch) }, "|")
+  local slot = A.Data.Memo(db, key, function() return {} end)
+  local stamp = table.concat({ tostring(A.Inventory and A.Inventory.Stamp and A.Inventory.Stamp()),
+    tostring(A.History and A.History.Stamp and (A.History.Stamp())), tostring(math.floor(now / 3600)) }, "|")
+  if slot.stamp ~= stamp then slot.stamp, slot.value = stamp, build() end
+  return slot.value
 end
 
 -- Compute for the UI, computed once per data version and view (shared and read-only).
 function ST.Cached(db, range, char, now, extra)
-  return A.Data.Memo(db, viewKey("st", range, char, now, extra), function() return ST.Compute(db, range, char, now, extra) end)
+  return viewValue("st", db, range, char, now, extra, function() return ST.Compute(db, range, char, now, extra) end)
 end
 
 -- The table the Stats page keeps its per-section data in (StatsMore calls, Flips, Crafts...), one per view and data
 -- version: a section computes its numbers when it is first shown and keeps them until the data or the view changes.
 function ST.Scratch(db, range, char, now, extra)
-  return A.Data.Memo(db, viewKey("stx", range, char, now, extra), function() return {} end)
+  return viewValue("stx", db, range, char, now, extra, function() return {} end)
 end
 
 -- ## Stats page sections: master list, headline numbers and the money waterfall ----------

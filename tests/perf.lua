@@ -157,6 +157,16 @@ return function(A, eq, fresh, NOW)
     eq(rawequal(A.Stats.Scratch(db, "all", nil, NOW, nil), A.Stats.Scratch(db, "all", nil, NOW, nil)), true, "the page scratch table is shared within a view")
     A.Data.Changed()
     eq(rawequal(first, A.Stats.Cached(db, "all", nil, NOW, nil)), false, "a data change recomputes Stats.Cached")
+    -- price-derived sections follow the price data: a scan or recorded candle (History.Stamp) starts a new result
+    local again, scratch = A.Stats.Cached(db, "all", nil, NOW, nil), A.Stats.Scratch(db, "all", nil, NOW, nil)
+    eq(rawequal(again, A.Stats.Cached(db, "all", nil, NOW, nil)), true, "Stats.Cached holds without a price update")
+    A.History.Bump()
+    eq(rawequal(again, A.Stats.Cached(db, "all", nil, NOW, nil)), false, "a price update recomputes Stats.Cached")
+    eq(rawequal(scratch, A.Stats.Scratch(db, "all", nil, NOW, nil)), false, "a price update starts a new page scratch table")
+    -- the hour moves relative ranges; one view holds one result, not one per hour
+    local hourOld = A.Stats.Cached(db, "7d", nil, NOW, nil)
+    local hourNew = A.Stats.Cached(db, "7d", nil, NOW + 3600, nil)
+    eq(rawequal(hourOld, hourNew), false, "a new hour recomputes a rolling range")
   end
 
   -- ## Tooltip: an item's last trades read its own records (the item index), not the whole history

@@ -196,22 +196,27 @@ end
 
 function SM.BestTimes(db, range, char, now, extra)
   local S = scope(db, range, char, now, extra)
-  local all = A.Archive.View(db, nil)
-  local soldBy, failBy = {}, {}
-  for _, r in ipairs(all.sales or {}) do
-    if r.postingId then
-      local e = soldBy[r.postingId] or { qty = 0, count = 0 }
-      e.qty = e.qty + (r.qty or 0); e.count = e.count + 1; soldBy[r.postingId] = e
+  -- sales and failures per posting over the whole history: the same for every view, one build per data version
+  local att = A.Data.Memo(db, "bestTimesAttribution", function()
+    local all = A.Archive.View(db, nil)
+    local soldBy, failBy = {}, {}
+    for _, r in ipairs(all.sales or {}) do
+      if r.postingId then
+        local e = soldBy[r.postingId] or { qty = 0, count = 0 }
+        e.qty = e.qty + (r.qty or 0); e.count = e.count + 1; soldBy[r.postingId] = e
+      end
     end
-  end
-  for _, r in ipairs(all.failures or {}) do
-    if r.postingId then
-      local e = failBy[r.postingId] or { expired = 0, cancelled = 0 }
-      if r.kind == "cancelled" then e.cancelled = e.cancelled + (r.qty or 0)
-      elseif r.kind == "expired" then e.expired = e.expired + (r.qty or 0) end
-      failBy[r.postingId] = e
+    for _, r in ipairs(all.failures or {}) do
+      if r.postingId then
+        local e = failBy[r.postingId] or { expired = 0, cancelled = 0 }
+        if r.kind == "cancelled" then e.cancelled = e.cancelled + (r.qty or 0)
+        elseif r.kind == "expired" then e.expired = e.expired + (r.qty or 0) end
+        failBy[r.postingId] = e
+      end
     end
-  end
+    return { soldBy = soldBy, failBy = failBy }
+  end)
+  local soldBy, failBy = att.soldBy, att.failBy
   local hours, days = {}, {}
   for h = 0, 23 do hours[h + 1] = newBucket(h, string.format("%02d:00", h)) end
   for i = 1, 7 do days[i] = newBucket(i, ST.WEEKDAYS[i]) end

@@ -1000,8 +1000,9 @@ function UI.BuildStatsExtra(page, ctx, section, H)
 
   -- ## Headlines and header text -----------------------------------------------------------------------------
   -- text, colour token for the section list (nil for sections StatsPage answers itself). Cheap: the numbers come
-  -- from the Stats.Compute result; a section that needs a calculation of its own shows its headline once it has
-  -- been opened (its data is in page.cache), and nothing before.
+  -- from the Stats.Compute result (Timing's best post hour is one StatsMore call per view and data version); Flips,
+  -- Crafts and Blackwater need a calculation of their own and show "-" until the section has been opened (its data is
+  -- in page.cache).
   function page:ExtraHead(key)
     local st, c = self.stats, self.cache
     if not st then return nil end
@@ -1012,20 +1013,24 @@ function UI.BuildStatsExtra(page, ctx, section, H)
       local T = st.totals
       local t = T.cut + T.depositLost + T.cancelFees
       return t > 0 and U.CoinsShort(t) or "0", t > 0 and "red" or "dim"
+    elseif key == "timing" then
+      if st.empty then return nil end
+      local b = data("BestTimes").bestHour -- the best hour to post; none yet falls back to the peak sale hour (Stats.Headline)
+      if b then return hourText(b.index), "gold" end
     elseif key == "blackwater" then
       local d = c.Blackwater
-      if not d then return "", "dim" end
+      if not d then return "-", "dim" end
       local m = d.premium.median
       return m and string.format("%+.0f%%", m * 100) or "-", m and "gold" or "dim"
     elseif key == "flips" then
       local d = c.Flips
-      if not d then return "", "dim" end
+      if not d then return "-", "dim" end
       local sm = d.summary
       if sm.count == 0 then return "-", "dim" end
       return (sm.profit > 0 and "+" or "") .. U.CoinsShort(sm.profit), sm.profit > 0 and "green" or sm.profit < 0 and "red" or "muted"
     elseif key == "crafts" then
       local d = c.Crafts
-      if not d then return "", "dim" end
+      if not d then return "-", "dim" end
       if #d.items == 0 then return "-", "dim" end
       return d.perHour and ((d.perHour > 0 and "+" or "") .. U.CoinsShort(d.perHour) .. "/h") or tostring(d.made), d.perHour and (d.perHour > 0 and "green" or d.perHour < 0 and "red" or "muted") or "text"
     elseif key == "market" or key == "categories" then return "", "dim" end

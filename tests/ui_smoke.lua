@@ -1559,9 +1559,14 @@ do
   check(sp.section == "money", "the Stats refresh moved off Money")
   check(n("compute") == 1, "a Stats refresh computes the numbers once (" .. n("compute") .. ")")
   check(n("goldFlow") == 1, "the selected Money section computes its gold flow (" .. n("goldFlow") .. ")")
-  for _, k in ipairs({ "overview", "tts", "bestTimes", "fees", "ppd", "perChar", "crafts", "blackwater" }) do
+  for _, k in ipairs({ "overview", "tts", "fees", "ppd", "perChar", "crafts", "blackwater" }) do
     check(n(k) == 0, "a Stats refresh on Money computed the " .. k .. " section's numbers (" .. n(k) .. ")")
   end
+  check(n("bestTimes") == 1, "a Stats refresh computes the best post hour once for Timing's headline (" .. n("bestTimes") .. ")")
+  local bestHour = sp.cache.BestTimes and sp.cache.BestTimes.bestHour
+  check(bestHour, "the playground data should have a best post hour")
+  check(bestHour and (sp.rows.timing.head:GetText() or ""):find(string.format("%02d:00", bestHour.index), 1, true),
+    "Timing's headline should be the best post hour " .. (bestHour and bestHour.index or "?") .. ", got " .. tostring(sp.rows.timing.head:GetText()))
   check(n("items") <= 2, "a Stats refresh on Money ran Q.Items " .. n("items") .. " times")
   -- the same data again (the window shown again): nothing is recomputed
   for k in pairs(counts) do counts[k] = nil end
