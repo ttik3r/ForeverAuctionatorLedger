@@ -220,10 +220,12 @@ function T.Held(db, itemID, bagUnits, now)
   return math.min(bagUnits, math.max(0, k - elsewhere))
 end
 
--- Do you hold no more of the item than its active row keeps (the tooltip's KEEP)? False without a row.
+-- Do you hold some of the item, and no more than its active row keeps (the tooltip's KEEP)? False without a row
+-- and when you hold none (nothing to keep or sell).
 function T.AtKeep(db, itemID, now)
   local k = T.Keep(db, itemID, now)
-  return k ~= nil and (T.Have(db, now)[itemID] or 0) <= k
+  local have = k and (T.Have(db, now)[itemID] or 0)
+  return k ~= nil and have > 0 and have <= k
 end
 
 T.WHY_TEXT = { stocked = "stocked", sniper = "the Sniper buys up to it", ended = "the set has ended" }

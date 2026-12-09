@@ -154,6 +154,22 @@ return function(A, eq, fresh, NOW)
   list, G = pass(3)
   eq(G.total, 0, "under the keep: nothing sells"); eq(SA.KeepGroup(G).count, 3, "all of it is held")
   eq(list[1].held, true, "marked held")
+  stock({ [100] = 5 })
+  list, G = pass(5)
+  eq(G.total, 0, "bag units == keep, nothing elsewhere: nothing sells"); eq(SA.KeepGroup(G).count, 5, "all 5 held")
+  -- a keep mark and its release regroup the held units too
+  stock({ [100] = 6 }, nil, { [100] = 2 })
+  list, G = pass(6)
+  G.items, G.skipped, G.t, G.ah = list, { count = 0 }, NOW, "faction"
+  local realRes, realLis = SA.state.result, SA.listeners
+  SA.state.result, SA.listeners = G, {}
+  K.Set(db, 100, true)
+  eq(SA.state.result.total, 0, "marked kept: all 6 in Keep"); eq(SA.KeepGroup(SA.state.result).count, 6, "6 kept")
+  K.Set(db, 100, false)
+  eq(SA.state.result.total, 300, "released: the surplus 3 sells again"); eq(SA.KeepGroup(SA.state.result).count, 3, "3 still held for Targets")
+  SA.Regroup(db)
+  eq(SA.state.result.total, 300, "regrouping twice does not double the held units")
+  SA.state.result, SA.listeners = realRes, realLis
   -- a bound copy and a free one of the item: the held units come off the first entry, then the next
   stock({ [100] = 5 })
   list, G = SA.HoldBack(db, { item(100, 3, ah), item(100, 2, ah) }, NOW), nil
@@ -187,6 +203,8 @@ return function(A, eq, fresh, NOW)
   eq(T.Gather({ itemID = 100 }, nil, cfg, NOW).verdict, T.KEPT, "have < keep: KEEP")
   stock({ [100] = 6 })
   eq(T.Gather({ itemID = 100 }, nil, cfg, NOW).verdict ~= T.KEPT, true, "have > keep: the normal verdict")
+  stock({})
+  eq(T.Gather({ itemID = 100 }, nil, cfg, NOW).verdict ~= T.KEPT, true, "have 0 with a row: the normal verdict")
   TG.SetKeep(db, 100, nil)
   stock({ [100] = 3 })
   eq(T.Gather({ itemID = 100 }, nil, cfg, NOW).verdict ~= T.KEPT, true, "no row: the normal verdict")

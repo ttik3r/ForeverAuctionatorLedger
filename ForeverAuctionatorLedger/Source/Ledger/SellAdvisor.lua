@@ -506,9 +506,23 @@ end
 function SA.Regroup(db)
   local R = SA.state.result
   if not (R and R.items) then return end
-  for _, it in ipairs(R.items) do it.kept = A.Kept.Is(db, it.itemID) end
-  local N = SA.Group(R.items)
-  N.items, N.skipped, N.t, N.ah = R.items, R.skipped, R.t, R.ah
+  -- Targets' held copies fold back into their entry first (a whole-held entry just loses the mark), then the
+  -- hold-back runs again with the new marks
+  local items = {}
+  for _, it in ipairs(R.items) do
+    local base
+    if it.held then
+      for _, b in ipairs(items) do
+        if b.itemID == it.itemID and b.noAH == it.noAH and b.deSelf == it.deSelf then base = b; break end
+      end
+      if base then base.count = base.count + it.count else it.held = nil end
+    end
+    if not base then items[#items + 1] = it end
+  end
+  for _, it in ipairs(items) do it.kept = A.Kept.Is(db, it.itemID) end
+  items = SA.HoldBack(db, items, R.t)
+  local N = SA.Group(items)
+  N.items, N.skipped, N.t, N.ah = items, R.skipped, R.t, R.ah
   SA.state.result = N
   for _, fn in ipairs(SA.listeners) do pcall(fn, N) end
 end
