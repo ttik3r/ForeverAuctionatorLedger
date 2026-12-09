@@ -214,6 +214,38 @@ return function(A, eq, fresh, NOW)
   A.Events.Dispatch("MAIL_SHOW")
   eq(#A.DB.Get().sales, 1, "MAIL_SHOW scan records mail")
 
+  -- A scan reads each mail once, and expired postings are still marked lost by a later scan.
+  fresh(); install()
+  do
+    local classified, rawClassify = 0, A.Mail.Classify
+    A.Mail.Classify = function(m) classified = classified + 1; return rawClassify(m) end
+    inbox = { sale("Once A", 100), won("Once B"), { subject = "Hello friend", money = 0, daysLeft = 30 } }
+    A.Mail.Scan()
+    eq(classified, 3, "scan: each mail classified once")
+    eq(#A.DB.Get().sales, 1, "scan: classified once, sale still recorded")
+    eq(#A.DB.Get().purchases, 1, "scan: classified once, purchase still recorded")
+    classified = 0
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(classified, 3, "update: each mail classified once")
+    A.Mail.Classify = rawClassify
+
+    -- an open posting past its mail window: MAIL_INBOX_UPDATE inside the maintenance gap leaves it,
+    -- the first one after the gap marks it lost
+    local db = A.DB.Get()
+    local rawT = time
+    time = function() return NOW end
+    local id = A.DB.NextId()
+    db.postings[id] = { id = id, t = NOW - 40 * 86400, char = A.Util.Char(), itemName = "Old", qty = 1, remaining = 1,
+      duration = 1, deposit = 5, state = "open" }
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(db.postings[id].state, "open", "update inside the gap does not repeat the lost pass")
+    time = function() return NOW + 301 end
+    A.Events.Dispatch("MAIL_INBOX_UPDATE")
+    eq(db.postings[id].state, "lost", "an update after the gap marks the old posting lost")
+    time = rawT
+  end
+  inbox = {}
+
   rawset(_G, "TakeInboxMoney", nil); rawset(_G, "AutoLootMailItem", nil)
   hooksecurefunc, GetTime = rawHook, nil
   GetInboxHeaderInfo, GetInboxInvoiceInfo = rawHeader, rawInvoice
