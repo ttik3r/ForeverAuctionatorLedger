@@ -2,19 +2,19 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.svg">
-    <img src="docs/assets/banner-light.svg" alt="Forever Auctionator Ledger: auction house profit for WoW: Forever" width="880">
+    <img src="docs/assets/banner-light.svg" alt="Forever Auctionator Ledger: records your auction house activity, and turns it into possible next steps!" width="880">
   </picture>
 </p>
 
 <p align="center">
-  A free, open-source <b>Auctionator</b> plugin for <b>World of Warcraft: Forever</b>: it records what you really earn
-  on the auction house, after the AH cut, deposits, cancels and expiries, and turns that history into deals and
-  selling advice. Keep it simple, or be a goblin.
+  <b>Auctionator</b> plugin that records your auction house activity, and turns it into possible next steps! Free and
+  open source, for <b>World of Warcraft: Forever</b>. Every number is after the AH cut, deposits, cancels and
+  expiries. Keep it simple, or be a goblin.
 </p>
 
 <p align="center">
   <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ttik3r/ForeverAuctionatorLedger?filter=v*&style=flat-square&label=release&labelColor=2a2118&color=d8a13a"></a>
-  <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml?query=branch%3Anext"><img alt="CI" src="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml/badge.svg?branch=next"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d8a13a?style=flat-square&labelColor=2a2118"></a>
 </p>
 
@@ -143,8 +143,9 @@ folder into `Interface/AddOns/`.
 
 ## Contributing
 
-Bug reports, ideas and code are welcome. Pull requests go to `next`; `main` holds releases only. Branches, checks,
-changelog fragments and review: [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports, ideas and code are welcome. Clone and branch from `next`, and send pull requests there; `main`, the
+default branch, holds the release that is on CurseForge. Branches, checks, changelog fragments and review:
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 

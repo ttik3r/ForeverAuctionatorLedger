@@ -1,7 +1,8 @@
 # Releasing
 
-`main` holds releases only and moves once per release, by fast-forward to a tested `release/<version>`
-branch. Everything else lands in `next` first ([CONTRIBUTING.md](../CONTRIBUTING.md), "Branches").
+`main` is the default branch and holds the live release: the code on CurseForge. It moves once per release, only
+with the maintainer's approval, by fast-forward to a tested `release/<version>` branch, and the same zip then goes
+to CurseForge. Everything else lands in `next` first ([CONTRIBUTING.md](../CONTRIBUTING.md), "Branches").
 Versions are `X.Y.Z` (semver: Z for fixes, Y for features, X for a saved-data break); the tag is `vX.Y.Z`
 and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc`.
 
@@ -43,7 +44,19 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
    The build also rewrites `ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` from the "For players" entries
    (the in-game What's new, `/fal new`); `scripts/changelog.sh check` fails when that file is out of date.
 
-6. **Release**: move main, tag, push, and publish:
+6. **Release**: move main, tag, push, and publish.
+
+   First take main into the release branch. `git log --oneline release/$V..origin/main` lists what main has that
+   the release lacks. When every commit there copies repository files from next (Repository settings), record
+   main as merged and keep the release's files, which are those files or newer:
+
+   ```sh
+   git switch release/$V && git merge -s ours origin/main -m "Merge main (copies of next's files) into release $V"
+   git push origin refs/heads/release/$V:refs/heads/release/$V
+   ```
+
+   Any other commit there: `git merge origin/main`, resolve, and repeat steps 3-4. A hotfix branch is cut from
+   main's history, so `hotfix/$V` always takes main by a plain `git merge origin/main`. Then:
 
    ```sh
    git switch main && git pull --ff-only
@@ -55,8 +68,8 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
      --notes-file dist/notes-$V.md dist/ForeverAuctionatorLedger-v$V-forever.zip
    ```
 
-   If `--ff-only` refuses, main has a commit the release branch lacks: merge main into `release/$V`,
-   repeat steps 3-4, and try again. Never force main.
+   If `--ff-only` refuses, main has a commit the release branch lacks: go back to the start of this step. Never
+   force main.
 
 7. **Merge back** into next, so the version bump, the changelog and any release fixes reach it:
 
@@ -78,9 +91,12 @@ with `hotfix/$V` in place of `release/$V`.
 
 ## Repository settings
 
-- Default branch `next`; pull requests merge with a merge commit; head branches are deleted on merge.
-- The repository is private on GitHub Free, which has no branch protection or rulesets: nothing stops a
-  push to main or a merge past a red check. The **PR base** and **Tests** checks report on every pull
-  request; read them before merging. On a paid plan or a public repository, protect `main` (no direct
-  pushes, fast-forward from release branches only) and `next` (pull requests only; **Tests** and
-  **Base branch** required).
+- Default branch `main`, the live release; contributors clone and branch from `next`. Pull requests merge with a
+  merge commit; head branches are deleted on merge.
+- The front page, issue forms, `pr-base.yml` on pull requests to main and the scheduled `stale.yml` all come from
+  main. A change to README.md, LICENSE, CONTRIBUTING.md, SECURITY.md or `.github/` on next reaches main at the
+  release, or sooner by a commit that copies those files from next, with the maintainer's approval. Such a commit
+  leaves out `.github/workflows/ci.yml` while main lacks the `scripts/` it runs: on main it would fail every push.
+- The repository is public. main and next are not protected yet (FAL-261): protect `main` (no force pushes or
+  deletion; only the maintainer pushes) and `next` (pull requests only; **Tests** and **Base branch** required).
+  The **PR base** and **Tests** checks report on every pull request; read them before merging.
