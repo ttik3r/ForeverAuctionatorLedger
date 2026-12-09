@@ -989,6 +989,53 @@ f:SetScript("OnEvent", function(_, e, ...)
   end
 end)
 
+-- Glyph widths for the headless layout check (FAL-192, playground/wow/render.lua). Measures every printable ASCII
+-- glyph and the symbols the addon draws with FontString:GetStringWidth, in the font file the addon's fonts use, at the
+-- sizes they come in (the bases, and the base size +-2 for the Settings > Look text sizes). Each glyph is measured as
+-- 20 repeats between two bars, so spaces count and the width rounding is spread thin. Saved to AHLEDGER_PROBE.glyphs:
+-- { font, build, sizes = {..}, em = { [size] = { [byte or "symbol"] = width in 1/1000 em } } }. Convert with
+-- scripts/glyphs_from_probe.lua.
+local GLYPH_SYMBOLS = { "\194\183", "\226\128\147", "\226\128\148", "\226\128\166", "\195\151", "\226\150\178",
+  "\226\150\188", "\226\151\143", "\226\128\186", "\226\128\153", "\226\137\165", "\226\137\164",
+  "\226\134\146", "\226\137\136" } -- · – — … × ▲ ▼ ● › ’ ≥ ≤ → ≈
+local GLYPH_BASES = { "GameFontHighlight", "GameFontHighlightSmall", "GameFontNormalSmall", "GameFontHighlightHuge",
+  "GameFontHighlightLarge", "GameFontNormalLarge", "GameFontNormal", "GameFontDisable", "GameFontDisableSmall" }
+local function glyphProbe()
+  local base = _G.GameFontHighlight
+  if not (base and base.GetFont and CreateFrame) then print("AHLP: no GameFontHighlight"); return end
+  local path = base:GetFont()
+  local seen, sizes = {}, {}
+  local function add(sz) if sz and sz >= 8 and not seen[sz] then seen[sz] = true; sizes[#sizes + 1] = sz end end
+  for _, n in ipairs(GLYPH_BASES) do
+    local f = _G[n]
+    local _, sz = f and f.GetFont and f:GetFont()
+    if sz then add(sz); if n == "GameFontHighlight" or n == "GameFontHighlightSmall" then add(sz - 2); add(sz + 2) end end
+  end
+  table.sort(sizes)
+  local host = CreateFrame("Frame"); host:Hide()
+  local fs = host:CreateFontString(nil, "OVERLAY")
+  local REP = 20
+  local em = {}
+  for _, size in ipairs(sizes) do
+    if fs:SetFont(path, size, "") == false then log("glyphs_error", { err = "SetFont failed", path = path, size = size }); return end
+    local function width(str) fs:SetText(str); return fs:GetStringWidth() end
+    local bars = width("||")
+    local row = {}
+    local function measure(key, ch)
+      local w = (width("|" .. ch:rep(REP) .. "|") - bars) / REP
+      row[key] = math.floor(w / size * 1000 * 10 + 0.5) / 10
+    end
+    for b = 32, 126 do measure(b, string.char(b)) end
+    for _, ch in ipairs(GLYPH_SYMBOLS) do measure(ch, ch) end
+    em[size] = row
+  end
+  local _, _, _, toc = GetBuildInfo()
+  local d = db()
+  d.glyphs = { font = path, build = toc, sizes = sizes, em = em }
+  log("glyphs", { font = path, sizes = sizes }, true)
+  print("AHLP: glyph widths saved (" .. #sizes .. " sizes, font " .. tostring(path) .. "). /reload, then convert the file.")
+end
+
 local topics = {
   api = function() apiProbe(); typesProbe() end,
   mail = mailProbe,
@@ -1001,6 +1048,7 @@ local topics = {
   played = function() if RequestTimePlayed then RequestTimePlayed() else print("AHLP: no RequestTimePlayed") end end,
   tradeskill = tradeskillProbe,
   calendar = calendarProbe,
+  glyphs = glyphProbe,
 }
 ns.topics = topics -- UIWatch.lua adds "ui"
 local ALL = { "api", "rules", "zone", "mastercraft", "guildbank", "owned", "mail", "calendar" }
@@ -1044,6 +1092,6 @@ SlashCmdList.AHLPROBE = function(msg)
     db().log = {}
     print("AHLP: log cleared")
   else
-    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | calendar | ui | scan [read|config] | events | dump | clear | chat on|off")
+    print("/ahlprobe all | api | rules | zone | mastercraft | guildbank | owned | mail | loot | played | tradeskill | calendar | glyphs | ui | scan [read|config] | events | dump | clear | chat on|off")
   end
 end

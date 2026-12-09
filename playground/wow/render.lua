@@ -18,13 +18,42 @@ local GLYPHS = {
 }
 local WIDE = { ["·"] = 250, ["–"] = 500, ["—"] = 1000, ["…"] = 1000, ["×"] = 606, ["▲"] = 990, ["▼"] = 990, ["●"] = 604,
   ["›"] = 331, ["’"] = 278, ["≥"] = 549, ["≤"] = 549, ["→"] = 1000 }
+-- The client's own widths (playground/wow/glyphs_client.lua, from AHLedgerProbe's `/ahlprobe glyphs` through
+-- scripts/glyphs_from_probe.lua, FAL-192) replace the table above while the file exists: per measured font size, the
+-- nearest size is used, and a glyph it lacks falls back to the Palatino table x FRIZ. Not scaled by FRIZ.
+local client, clientSizes
+function PG.setClientGlyphs(t)
+  client, clientSizes = nil, nil
+  if type(t) == "table" and type(t.em) == "table" then
+    client, clientSizes = t.em, {}
+    for sz in pairs(client) do clientSizes[#clientSizes + 1] = sz end
+    table.sort(clientSizes)
+    if #clientSizes == 0 then client, clientSizes = nil, nil end
+  end
+end
+local function clientRow(size)
+  local best
+  for _, sz in ipairs(clientSizes) do
+    if not best or math.abs(sz - size) < math.abs(best - size) then best = sz end
+  end
+  return client[best]
+end
+do
+  local src = PG.read and PG.read("playground/wow/glyphs_client.lua")
+  local fn = src and (loadstring or load)(src, "@playground/wow/glyphs_client.lua")
+  if fn then PG.setClientGlyphs(fn()) end
+end
+
 local function estimate(s, size)
-  local units = 0
+  local row = client and clientRow(size)
+  local units, own = 0, 0 -- own: client widths, already real, so FRIZ does not apply
   for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
     local b = #ch == 1 and ch:byte()
-    units = units + (b and GLYPHS[b - 31] or WIDE[ch] or 500)
+    local u = row and row[b or ch]
+    if u then own = own + u
+    else units = units + (b and GLYPHS[b - 31] or WIDE[ch] or 500) end
   end
-  return units * size * FRIZ / 1000
+  return (units * FRIZ + own) * size / 1000
 end
 
 local mcache, mcount = {}, 0
