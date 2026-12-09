@@ -75,8 +75,8 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   if not shown then shown = it.link and pcall(GameTooltip.SetHyperlink, GameTooltip, it.link) end
   if not shown then GameTooltip:SetText(name or "?") end
   local v = it.verdict
-  if it.kept then
-    GameTooltip:AddLine(string.format("Kept x%d%s", it.count,
+  if it.kept or it.held then
+    GameTooltip:AddLine(string.format("%s x%d%s", it.kept and "Kept" or "Held for Targets", it.count,
       v and string.format(": worth %s at %s", U.CoinsShort(it.total), A.SellAdvisor.SHORT[v.best]) or ""), 0.5, 0.75, 1)
   else
     GameTooltip:AddLine(string.format("%s x%d: %s", A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), 1, 0.82, 0)
@@ -85,7 +85,7 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
     end
   end
   if v and v.inexact then GameTooltip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
-  local cv = not it.kept and A.Convert and A.Convert.ForItem(it.itemID, time())
+  local cv = not (it.kept or it.held) and A.Convert and A.Convert.ForItem(it.itemID, time())
   if cv and v.best == "ah" then
     local units = math.floor(it.count / cv.qty) * cv.qty
     if units > 0 then
