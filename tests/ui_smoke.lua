@@ -2931,6 +2931,55 @@ do
   check(hasSword(), "the disenchant list should refresh when the item arrives")
   check(visibleTexts():find("Raider Shortsword", 1, true) and not (dp.info:GetText() or ""):find("loading", 1, true), "the arrived item is not drawn")
   check(not (de.list.empty:GetText() or ""):find("Loading", 1, true), "the loading text goes once nothing is loading")
+  -- a walk that keeps failing (FAL-265): the page walks again on its own until the walk is given up (DD.MAX_FAILS walks),
+  -- then says so, with the last rows when it has them, never "Looking through..."; only the first refresh is by hand
+  do
+    local DD, H = A.DEDeals, A.History
+    local realKeys, realLog, realTTL = H.Keys, A.UI.LogOnce, DD.TTL
+    local walks = 0
+    local function fault(iterator)
+      H.Keys = function()
+        walks = walks + 1
+        if iterator then return function() error("iterator fault") end end
+        error("keys fault")
+      end
+    end
+    A.UI.LogOnce = function() end
+    click(visibleButton("Disenchant"), "Disenchant mode (failing walks)"); tickSeconds(0.2)
+    check(#de.rows >= 3, "failing walks: the list starts with rows")
+    local rowsBefore = #de.rows
+    DD.TTL = 0 -- every Auctionator update may walk again
+    fault(false)
+    H.Bump()
+    de:Refresh(); tickSeconds(1)
+    local info = dp.info:GetText() or ""
+    check(walks == DD.MAX_FAILS, "failing walks: the page walked " .. DD.MAX_FAILS .. " times on its own, not " .. walks)
+    check(#de.rows == rowsBefore and de.stats.failed and not de.stats.pending, "failing walks: the last rows stay with st.failed")
+    check(info:find(DD.STALE, 1, true) and not info:find("Looking through", 1, true), "failing walks: the info line has the note, not Looking through: " .. info)
+    tickSeconds(1)
+    check(walks == DD.MAX_FAILS, "failing walks: no walk after the give-up (" .. walks .. ")")
+    DD.TTL = realTTL
+    DD.ResetCache(); walks = 0
+    fault(true) -- the fault inside the walk's key copy
+    de:Refresh(); tickSeconds(1)
+    info = dp.info:GetText() or ""
+    check(walks == 2 * DD.MAX_FAILS, "failing walks: three walks, each copying the keys twice, not " .. walks .. " copies")
+    check(#de.rows == 0 and de.stats.failed and (de.list.empty:GetText() or "") == DD.FAILED, "failing walks: no rows, the empty text is the error: " .. tostring(de.list.empty:GetText()))
+    check((dp.infoFull or ""):find(DD.FAILED, 1, true) and info:find("Couldn't read Auctionator", 1, true) and not info:find("Looking through", 1, true), "failing walks: the info line is the error, not Looking through: " .. info)
+    -- the vendor page, the same
+    click(visibleButton("Vendor"), "Vendor mode (failing walks)"); tickSeconds(0.2)
+    A.VendorDeals.ResetCache(); walks = 0
+    local vd = dp.vd
+    vd:Refresh(); tickSeconds(1)
+    info = dp.info:GetText() or ""
+    check(walks == 2 * DD.MAX_FAILS, "failing walks: the vendor page walked three times on its own (" .. walks .. " copies)")
+    check(vd.stats.failed and not vd.stats.pending and (vd.list.empty:GetText() or "") == DD.FAILED, "failing walks: the vendor page says it failed: " .. tostring(vd.list.empty:GetText()))
+    check((dp.infoFull or ""):find(DD.FAILED, 1, true) and info:find("Couldn't read Auctionator", 1, true) and not info:find("Looking through", 1, true), "failing walks: the vendor info line is the error: " .. info)
+    H.Keys, A.UI.LogOnce = realKeys, realLog
+    A.VendorDeals.ResetCache(); DD.ResetCache(); A.Data.Changed()
+    click(visibleButton("Disenchant"), "Disenchant mode (walks fixed)"); tickSeconds(0.4)
+    check(#de.rows >= 3 and not de.stats.failed, "failing walks: after a reset the walk shows the rows again")
+  end
   click(visibleButton("Sniper"), "Sniper mode (after disenchant)"); tickSeconds(0.2); checkNoErrors("sniper after disenchant")
 end
 

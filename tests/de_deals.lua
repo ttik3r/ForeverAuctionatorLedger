@@ -421,6 +421,99 @@ return function(A, eq, fresh, NOW)
     r, s = DD.Compute({})
     eq(#r == 1 and not s.pending, true, "empty: the first scan's keys show 5 s later, not DD.TTL after the empty walk")
   end
+  -- ## A walk that keeps failing is given up (FAL-265): after DD.MAX_FAILS failed walks with the same hard key no
+  -- walk starts, the result says st.failed (the last rows of that key when there are any), and a success, another hard
+  -- key or DD.ResetCache starts the count over
+  do
+    local N, ks, T, fault, calls = DD.MAX_FAILS, { "500" }, NOW + 40 * DD.TTL, true, 0
+    local settings = A.DB.Get().settings
+    H.Keys = function()
+      calls = calls + 1
+      if fault then error("keys fault") end
+      local i = 0
+      return function() i = i + 1; return ks[i] end
+    end
+    time = function() return T end
+    local savedLog = A.UI.LogOnce
+    A.UI.LogOnce = function() end
+    DD.ResetCache()
+    local r, s
+    for i = 1, N - 1 do
+      r, s = DD.Compute({})
+      eq(calls == i and s.pending == true and not s.failed, true, "given up: failed walk " .. i .. " of " .. N .. " still walks next time and waits")
+    end
+    r, s = DD.Compute({})
+    eq(calls == N and s.failed == true and not s.pending and #r == 0, true, "given up: walk " .. N .. " fails, no rows and st.failed, not pending")
+    eq(DD.Pending(), false, "given up: the plan is not told a walk runs")
+    for _ = 1, 5 do r, s = DD.Compute({}) end
+    T = T + 10 * DD.TTL
+    A.History.Bump()
+    r, s = DD.Compute({})
+    eq(calls == N and s.failed == true and not s.pending, true, "given up: no further walk starts, not even after the ttl and an Auctionator update (" .. calls .. " walks)")
+    -- a different hard key walks again
+    settings.dealMinProfit = 1
+    r, s = DD.Compute({})
+    eq(calls == N + 1 and s.pending == true and not s.failed, true, "given up: another hard key starts a walk, counted from 1")
+    fault = false
+    r, s = DD.Compute({})
+    eq(calls == N + 2 and #r == 1 and not s.failed and not s.pending, true, "given up: the fault gone, the walk succeeds and shows the row")
+    -- a success in between starts the count over; failures with rows to show keep them (st.failed is the page's note)
+    local rows = r
+    fault, T = true, T + DD.TTL
+    A.History.Bump()
+    local before = calls
+    for i = 1, N - 1 do
+      r, s = DD.Compute({})
+      eq(calls == before + i and r == rows and not s.failed and not s.pending, true, "given up: failed refresh " .. i .. " keeps the last rows, no note yet")
+    end
+    fault = false
+    r, s = DD.Compute({})
+    eq(calls == before + N and #r == 1 and not s.failed, true, "given up: a success after " .. (N - 1) .. " failures")
+    fault, T = true, T + DD.TTL
+    A.History.Bump()
+    before = calls
+    for i = 1, N - 1 do
+      r, s = DD.Compute({})
+      eq(calls == before + i and not s.failed, true, "given up: the success reset the count, failure " .. i .. " is not the last")
+    end
+    r, s = DD.Compute({})
+    eq(calls == before + N and s.failed == true and not s.pending and #r == 1 and r[1].itemID == 500, true,
+      "given up: after " .. N .. " failures the last rows show with st.failed")
+    DD.Compute({})
+    eq(calls, before + N, "given up: and no further walk starts")
+    -- ResetCache starts over
+    fault = false
+    DD.ResetCache()
+    r, s = DD.Compute({})
+    eq(calls == before + N + 1 and #r == 1 and not s.failed, true, "given up: DD.ResetCache walks again")
+    settings.dealMinProfit = nil
+    A.UI.LogOnce = savedLog
+    DD.ResetCache()
+    A.History.Bump()
+  end
+  -- the fault inside slice(), not in History.Keys(): the iterator throws on its first pull, advance's pcall catches it, the
+  -- retry at once (a second History.Keys() call) throws too, and that is one failed walk
+  do
+    local N, calls = DD.MAX_FAILS, 0
+    H.Keys = function()
+      calls = calls + 1
+      return function() error("iterator fault") end
+    end
+    local savedLog = A.UI.LogOnce
+    A.UI.LogOnce = function() end
+    DD.ResetCache()
+    local r, s
+    for i = 1, N - 1 do
+      r, s = DD.Compute({})
+      eq(calls == 2 * i and s.pending == true and not s.failed, true, "iterator fault: failed walk " .. i .. " (" .. calls .. " Keys calls, two a walk) still walks next time")
+    end
+    r, s = DD.Compute({})
+    eq(calls == 2 * N and s.failed == true and not s.pending and #r == 0, true, "iterator fault: walk " .. N .. " fails, st.failed and not pending (" .. calls .. " Keys calls)")
+    for _ = 1, 4 do r, s = DD.Compute({}) end
+    eq(calls == 2 * N and s.failed == true and DD.Pending() == false, true, "iterator fault: no further walk starts (" .. calls .. " Keys calls)")
+    A.UI.LogOnce = savedLog
+    DD.ResetCache()
+  end
   -- ## A walk after a data change holds no frame (FAL-268): Auctionator's keys are copied, and our records' items built,
   -- over the frames the walk takes, and the rows are the ones a walk at once gives. Work is counted, not timed: the
   -- profiler clock is a fake one moving 4 ms a call, DD.FRAME_MS is 8.
@@ -614,7 +707,40 @@ return function(A, eq, fresh, NOW)
     DD.ResetCache(); calls, told = 0, {}
     H.Keys = keysOf(keysAll, fault)
     local _, ps = DD.Compute({}); drain()
-    eq(#told == 0 and ps.pending == true, true, "walk frames: a copy that fails twice drops the walk, nothing is told")
+    eq(#told == 1 and told[1] == "de" and ps.pending == true, true, "walk frames: a copy that fails twice drops the walk and tells the handlers, so a shown page asks again (" .. #told .. " told)")
+    -- walks over frames that keep failing: every failed walk tells the handlers next frame, and a page that asks again on
+    -- that (DD.Subscribe, as the pages do) walks again by itself until the walk is given up, DD.MAX_FAILS walks in all
+    fault.times = 99
+    DD.ResetCache(); calls, told = 0, {}
+    H.Keys = keysOf(keysAll, fault)
+    local pageOn, page = true, nil
+    DD.Subscribe(function(name) if pageOn and name == "de" then _, page = DD.Compute({}) end end)
+    _, page = DD.Compute({}) -- the only call by hand: the page opens
+    eq(page.pending == true and not page.failed, true, "walk frames: the page opens waiting on its walk")
+    drain()
+    eq(calls == 2 * DD.MAX_FAILS and #told == DD.MAX_FAILS, true, "walk frames: the page walked " .. DD.MAX_FAILS .. " times on its own (" .. calls .. " key copies, two a walk, " .. #told .. " told)")
+    eq(page.failed == true and not page.pending and DD.Pending() == false, true, "walk frames: and the last call it made says failed, not pending")
+    local given = calls
+    drain(); DD.Compute({}); drain()
+    eq(calls, given, "walk frames: no walk starts after that")
+    pageOn = false
+    -- the rows shown while our items are built (DD.ExtraKeys gives nil) carry the note too, on a copy of the memo's counts
+    H.Keys = keysOf(keysAll)
+    DD.ResetCache(); calls, told = 0, {}
+    DD.Compute({}); drain()
+    local goodRows, goodSt = DD.Compute({})
+    eq(#goodRows > 0 and not goodSt.failed, true, "walk frames: a walk that worked, rows and no note")
+    H.Keys = keysOf(keysAll, { at = 1, times = 1e9 })
+    T = T + 2 * DD.TTL
+    stampN = stampN + 1
+    calls = 0
+    for _ = 1, DD.MAX_FAILS - 1 do DD.Compute({}); drain() end
+    local realEK = DD.ExtraKeys
+    DD.ExtraKeys = function() return nil end
+    local shownRows, shownSt = DD.Compute({}) -- the walk that is given up fails in this call
+    DD.ExtraKeys = realEK
+    eq(shownRows == goodRows and shownSt.failed == true, true, "walk frames: given up, the rows of the last walk show with st.failed while our items are built")
+    eq(goodSt.failed == nil and select(2, DD.Compute({})).failed == true, true, "walk frames: the note is on a copy, the earlier counts are not changed")
     A.UI.LogOnce = savedLog
     H.Keys = savedKeys
 

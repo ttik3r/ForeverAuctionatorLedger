@@ -137,6 +137,36 @@ return function(A, eq, fresh, NOW)
   eq(walks, 3, "a setting walks Auctionator's keys again inside VD.TTL")
   db.settings.dealMinProfit = nil
   eq(#VD.Compute({}), 1, "page Compute: min deal profit off, the row is back")
+  -- a walk that keeps failing is given up (FAL-265), by the vendor's own count: the Disenchant walk still starts
+  do
+    local N, fault, calls, savedLog = A.DEDeals.MAX_FAILS, true, 0, A.UI.LogOnce
+    A.UI.LogOnce = function() end
+    A.History.Keys = function()
+      calls = calls + 1
+      if fault then error("keys fault") end
+      local i = 0
+      return function() i = i + 1; return ({ "500", "501" })[i] end
+    end
+    VD.ResetCache(); A.DEDeals.ResetCache()
+    local r, s
+    for i = 1, N - 1 do
+      r, s = VD.Compute({})
+      eq(calls == i and s.pending == true and not s.failed, true, "vendor given up: failed walk " .. i .. " still walks next time")
+    end
+    r, s = VD.Compute({})
+    eq(calls == N and s.failed == true and not s.pending and #r == 0, true, "vendor given up: walk " .. N .. " fails, st.failed and no rows")
+    for _ = 1, 4 do r, s = VD.Compute({}) end
+    eq(calls == N and s.failed == true, true, "vendor given up: no further walk starts")
+    local _, ds = A.DEDeals.Compute({})
+    eq(calls == N + 1 and ds.pending == true and not ds.failed, true, "vendor given up: the Disenchant walk has its own count and still starts")
+    fault = false
+    db.settings.dealMinProfit = 1
+    r, s = VD.Compute({})
+    eq(calls == N + 2 and not s.failed and not s.pending, true, "vendor given up: another hard key walks again")
+    db.settings.dealMinProfit = nil
+    A.UI.LogOnce = savedLog
+    VD.ResetCache(); A.DEDeals.ResetCache()
+  end
   VD.Candidate, VD.RowOf, time = realCand, realRow, savedTime
   A.History.Keys, C_Item, GetItemInfo = savedKeys, savedC, savedGII
   A.History.Current, A.History.PriceByKey, A.History.AuctionAge = savedCur, savedKey, savedAge
