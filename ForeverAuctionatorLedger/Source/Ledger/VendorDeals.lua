@@ -57,7 +57,7 @@ function VD.ItemInfo(itemID, budget)
   infoCache[itemID] = info
   return info
 end
-function VD.ResetCache() infoCache, requested, tool = {}, {}, {} end -- test hook
+function VD.ResetCache() tool.walk = nil; infoCache, requested, tool = {}, {}, {} end -- test hook (a running walk stops)
 
 -- An item arrived from the server (success false: no such item). True when it was one VD.ItemInfo asked for.
 function VD.ItemLoaded(itemID, success)
@@ -76,17 +76,29 @@ function VD.IsGear(info)
   return info.classID == VD.ARMOR or info.classID == VD.WEAPON
 end
 
--- One row for an item key, or nil (no vendor price, no AH price, priced neither under the vendor nor within the
--- margin of it, or an under-vendor profit below ctx.minProfit); nil, "loading" while the client has not loaded the
--- item. Use rows are a loss on purpose: ctx.minProfit leaves them alone.
--- ctx: { db, now, ah, infoOf, priceOf, maxAge, gear, margin, minProfit }.
-function VD.Evaluate(key, ctx)
-  local d = A.Market.ParseKey(key)
-  if not (d.itemID and (d.kind == "item" or d.kind == "gear")) then return nil end
-  local info, loading = ctx.infoOf(d.itemID)
-  if loading then return nil, "loading" end
+-- The price-independent part of a key (as DEDeals.Candidate, ctx's scratch table): a candidate { key, kind, itemID,
+-- info, itemName, id (one row per id; nil for a "gr:" key) }, or nil (not an item key, or no vendor buys it); nil,
+-- "loading", itemID while the client has not loaded the item. ctx: { infoOf }.
+function VD.Candidate(key, ctx)
+  local itemID, kind, variantKind = A.DEDeals.ItemKey(key)
+  if not itemID then return nil end
+  local info, loading = ctx.infoOf(itemID)
+  if loading then return nil, "loading", itemID end
   if not info or not (info.vendor > 0) then return nil end
-  local price, priceAge = ctx.priceOf(key, ctx.ah)
+  local c = ctx.cand or {}
+  ctx.cand = c
+  c.key, c.kind, c.itemID, c.info, c.itemName = key, kind, itemID, info, info.name or ("Item " .. itemID)
+  c.id = variantKind ~= "gr" and itemID or nil
+  return c
+end
+
+-- The row of a candidate at its price, or nil (no AH price, priced neither under the vendor nor within the margin of it,
+-- or an under-vendor profit below ctx.minProfit). Use rows are a loss on purpose: ctx.minProfit leaves them alone.
+-- worst: as DEDeals.RowOf (a row that ranks after it is ctx's scratch table with profit, margin, itemName and kind, true).
+-- ctx: { ah, priceOf(key, ah, c), maxAge, gear, margin, minProfit }.
+function VD.RowOf(c, ctx, worst)
+  local info = c.info
+  local price, priceAge = ctx.priceOf(c.key, ctx.ah, c)
   if not (price and price > 0) then return nil end
   local kind
   if price < info.vendor then kind = "under"
@@ -94,20 +106,35 @@ function VD.Evaluate(key, ctx)
   else return nil end
   local profit = info.vendor - price
   if kind == "under" and profit < (ctx.minProfit or 0) then return nil end
+  if worst then
+    local s = ctx.scratch or {}
+    ctx.scratch = s
+    s.profit, s.margin, s.itemName, s.kind = profit, profit / price, c.itemName, kind
+    if not VD.Before(s, worst) then return s, true end
+  end
   local maxAge = ctx.maxAge or 0
   local stale = maxAge > 0 and priceAge ~= nil and priceAge > maxAge
-  return { key = key, itemID = d.itemID, name = info.name, itemName = info.name or ("Item " .. d.itemID), link = info.link,
+  return { key = c.key, itemID = c.itemID, name = info.name, itemName = c.itemName, link = info.link,
     quality = info.quality, ilvl = info.ilvl, classID = info.classID, ah = ctx.ah, kind = kind,
     price = price, age = priceAge, vendor = info.vendor, profit = profit, margin = profit / price, stale = stale }
 end
 
+-- One row for an item key, or nil (VD.Candidate, then VD.RowOf); nil, "loading" while the client has not loaded the
+-- item. ctx: { db, now, ah, infoOf, priceOf, maxAge, gear, margin, minProfit }.
+function VD.Evaluate(key, ctx)
+  local c, why = VD.Candidate(key, ctx)
+  if not c then return nil, why end
+  return (VD.RowOf(c, ctx))
+end
+
 -- Best profit first (under-vendor rows before use rows), then the higher margin, then by name.
+function VD.Before(a, b)
+  if a.profit ~= b.profit then return a.profit > b.profit end
+  if a.margin ~= b.margin then return a.margin > b.margin end
+  return (a.itemName or "") < (b.itemName or "")
+end
 function VD.Rank(rows)
-  table.sort(rows, function(a, b)
-    if a.profit ~= b.profit then return a.profit > b.profit end
-    if a.margin ~= b.margin then return a.margin > b.margin end
-    return (a.itemName or "") < (b.itemName or "")
-  end)
+  table.sort(rows, VD.Before)
   return rows
 end
 
@@ -121,14 +148,14 @@ function VD.Spec(r)
   return { searchString = r.name, isExact = true, maxPrice = VD.Max(r) }
 end
 
--- Memoised as in Ledger/DEDeals.lua (DEDeals.SharedRows): the page's call (no db, now, keys, infoOf or priceOf)
--- walks Auctionator's keys again only when Auctionator's data (History.Stamp; without it at most VD.TTL seconds),
--- the AH, the max age, the margin and gear setting, the minimum deal profit or the hour change; records and the Sniper's hits add only their
--- own items, items that arrive re-evaluate only the keys that were loading.
+-- Memoised as in Ledger/DEDeals.lua (DEDeals.SharedRows, its handlers told "vendor"): the page's call (no db, now, keys,
+-- infoOf or priceOf) walks Auctionator's keys again at once when the AH, the max age, the margin and gear setting, the
+-- minimum deal profit or the limit change, and VD.TTL seconds after the last walk when Auctionator's data
+-- (History.Stamp) or the hour change. Records and the Sniper's hits add only their own items, items that arrive
+-- re-evaluate only the keys that were loading.
 VD.TTL = 60
 local function countVD(st, r) if r.kind == "under" then st.under = st.under + 1 else st.use = st.use + 1 end end
 local function newVDSt() return { seen = 0, under = 0, use = 0, loading = 0 } end
-local function vdRowID(key, r) return r.itemID .. ":" .. (key:match("^gr:%d+:(.+)$") or "") end
 
 function VD.Compute(opts)
   opts = opts or {}
@@ -136,18 +163,20 @@ function VD.Compute(opts)
   local shared = not (opts.db or opts.now or opts.keys or opts.infoOf or opts.priceOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
   local DD = A.DEDeals
-  local budget = { left = VD.REQUEST_BUDGET } -- client requests this Compute may still make
+  local budget = { left = VD.REQUEST_BUDGET } -- client requests this Compute (or the walk it starts) may still make
+  local neutral = A.History.Neutral()
   local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction",
     infoOf = opts.infoOf or function(itemID) return VD.ItemInfo(itemID, budget) end,
-    priceOf = opts.priceOf or function(key, ah) return DD.PriceAt(key, ah, db, now) end,
+    priceOf = opts.priceOf or function(key, ah, d) return DD.PriceAt(key, ah, db, now, d, neutral) end,
     maxAge = opts.maxAge or A.Sniper.MaxAgeDays(), gear = opts.gear == nil and VD.GearOn() or opts.gear,
     margin = opts.margin or VD.Margin(), minProfit = A.Market.MinDealProfit(db.settings) }
-  local o = { eval = function(key) return VD.Evaluate(key, ctx) end, rowID = vdRowID, count = countVD, newSt = newVDSt,
-    rank = VD.Rank, limit = opts.limit or VD.LIMIT }
+  local o = { cand = function(key) return VD.Candidate(key, ctx) end, row = function(c, worst) return VD.RowOf(c, ctx, worst) end,
+    before = VD.Before, count = countVD, newSt = newVDSt, limit = opts.limit or VD.LIMIT }
   if not shared then return DD.Rows(DD.CandidateKeys(db, now, opts.keys), o) end
   local stamp = A.History.Stamp()
-  o.now, o.info = now, infoVersion
-  o.base = table.concat({ tostring(db), stamp, ctx.ah, ctx.maxAge, tostring(ctx.gear), ctx.margin, ctx.minProfit, math.floor(now / 3600) }, ":")
+  o.name, o.module, o.ttl, o.now, o.info = "vendor", "vendor", VD.TTL, now, infoVersion
+  o.hard = table.concat({ tostring(db), ctx.ah, ctx.maxAge, tostring(ctx.gear), ctx.margin, ctx.minProfit, o.limit }, ":")
+  o.soft = table.concat({ stamp, math.floor(now / 3600) }, ":")
   o.extras = table.concat({ A.Data.version, db.nextId or 0, A.Sniper.HitsVersion() }, ":")
   o.extraKeys = function() return DD.ExtraKeys(db, now) end
   return DD.SharedRows(tool, o)

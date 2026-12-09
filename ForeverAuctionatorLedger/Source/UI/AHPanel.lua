@@ -523,7 +523,7 @@ local function render(f)
       end
     end
   end
-  f.empty:SetText(tool and tool.empty or tab == "undercut" and "No open auctions recorded" or "No activity recorded yet")
+  f.empty:SetText(tool and (f.toolPending and tool.pending or tool.empty) or tab == "undercut" and "No open auctions recorded" or "No activity recorded yet")
   f.empty:SetShown(#f.events == 0)
 end
 
@@ -663,7 +663,8 @@ local function rowSpecs(entries)
   return specs
 end
 
--- Goldmaking tool tabs. rows(): the tool's rows, best first; entry(row): one panel row (agoText top right, kindText
+-- Goldmaking tool tabs. rows(): the tool's rows, best first, and its st (st.pending: the empty list shows pending, not
+-- empty, while the deal walk runs); entry(row): one panel row (agoText top right, kindText
 -- and amountText the second line; spec or specs: its shopping list entries; search: the names a click searches,
 -- default its own). list: the tool's Auctionator shopping list; listSpecs(rows): what the list button puts there
 -- (default: the shown rows' specs); replace: the button replaces the list, as the Crafts page does.
@@ -672,13 +673,14 @@ TOOLS = {
     list = "Ledger Plan", -- panel-only: the button replaces it, so it never keeps stale buys
     replace = true,
     empty = "Nothing to invest in right now. Scan in Sniper, or check Crafts.",
+    pending = "Looking through Auctionator's prices for deals...",
     rows = function()
       local page = goldPage()
       if not (page and page.planView) then return {} end
       page.planView:Refresh()
       local out = {}
       for _, a in ipairs(page.planView.rows or {}) do if not a.divider then out[#out + 1] = a end end
-      return out
+      return out, { pending = A.DEDeals.Pending() } -- a deal walk runs: its rows join the plan once it is done
     end,
     entry = function(a)
       local K = A.Plan.KINDS[a.kind] or { label = tostring(a.kind) }
@@ -738,7 +740,8 @@ TOOLS = {
     onePerItem = true, -- one row per item: the levels of a piece of gear are one search
     list = A.DEDeals.LIST_NAME,
     empty = "No items in the price data sell under their disenchant value.",
-    rows = function() return (A.DEDeals.Compute({})) end,
+    pending = "Looking through Auctionator's prices for deals...",
+    rows = function() return A.DEDeals.Compute({}) end,
     entry = function(r)
       return { itemID = r.itemID, link = r.link, itemName = r.itemName, agoText = GREY .. coins(r.price) .. "|r",
         kindText = PURPLE .. "Disenchant|r" .. GREY .. " for " .. coins(r.de) .. "|r",
@@ -749,7 +752,8 @@ TOOLS = {
     onePerItem = true,
     list = A.VendorDeals.LIST_NAME,
     empty = "No items in the price data sell under the vendor price.",
-    rows = function() return (A.VendorDeals.Compute({})) end,
+    pending = "Looking through Auctionator's prices for deals...",
+    rows = function() return A.VendorDeals.Compute({}) end,
     entry = function(r)
       local under = r.kind == "under"
       return { itemID = r.itemID, link = r.link, itemName = r.itemName, agoText = GREY .. coins(r.price) .. "|r",
@@ -778,11 +782,12 @@ TOOLS = {
 }
 
 local function toolEvents(f, tool)
-  local ok, rows = pcall(tool.rows)
+  local ok, rows, st = pcall(tool.rows)
   if not ok then
     UI.LogOnce("ahpanel-" .. tab, "AH panel " .. tab .. " rows: " .. tostring(rows))
     rows = {}
   end
+  f.toolPending = ok and type(st) == "table" and st.pending or nil
   local out, seen = {}, {}
   for _, row in ipairs(rows) do
     if #out >= MAX_ROWS then break end
@@ -984,6 +989,8 @@ A.OnReady(function()
     if tab == "snipe" or (tab == "plan" and kind ~= "progress") then throttled()
     elseif tab == "plan" and panel and panel:IsShown() then panel.scanBtn:SetText(scanLabel()) end -- the label alone
   end)
+  -- a finished deal walk (DEDeals.Subscribe): the tab that shows it, and the Plan, which reads both
+  A.DEDeals.Subscribe(function(name) if tab == name or tab == "plan" then throttled() end end)
 end)
 
 -- The module switched: the panel hides or shows at once, and its Bags tab follows Bags.

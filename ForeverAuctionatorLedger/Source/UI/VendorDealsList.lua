@@ -16,6 +16,7 @@ local U, Q = A.Util, A.Query
 -- section up), Refresh() -> info text, Export() -> csv, Specs() and ListName() (what the page's Create
 -- shopping list button puts) }.
 local EMPTY = "No vendor deals: Auctionator needs prices for the items (scan or search them); vendor prices come from the client once it loads each item"
+local PENDING = "Looking through Auctionator's prices for deals..." -- the first walk runs (DEDeals.SharedRows)
 local CRAFT_EMPTY = "No craft pays off at a vendor: recipes are cached when a profession window opens, and the materials need Auctionator prices"
 
 function UI.CreateVendorDealsList(parent, anchor, onSearch)
@@ -197,7 +198,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
     local rows, st = VD.Compute({})
     self.rows, self.stats, self.infoVersion = rows, st, VD.InfoVersion()
     self:Sort()
-    list:SetEmptyText((st.loading or 0) > 0 and string.format("Loading item info (%d left)...", st.loading) or EMPTY)
+    list:SetEmptyText(st.pending and PENDING or (st.loading or 0) > 0 and string.format("Loading item info (%d left)...", st.loading) or EMPTY)
     local text = string.format("Items the AH sells under the vendor price (profit = vendor price - AH price, no AH cut), and armor or weapons up to %.0f%% over it (use, then vendor: the loss). %d under the vendor, %d to use then vendor. Click: %s.",
       VD.Margin() * 100, st.under, st.use, A.Sniper.Ready() and "search the AH" or "add to a shopping list")
     local min = A.Market.MinDealProfit()
@@ -208,6 +209,7 @@ function UI.CreateVendorDealsList(parent, anchor, onSearch)
       local more = string.format(" %d more %s loading.", st.loading, st.loading == 1 and "item is" or "items are")
       text, short = text .. more, short .. more
     end
+    if st.pending then text, short = text .. " " .. PENDING, short .. " " .. PENDING end
     if msg then text = text .. "\n" .. msg; short = msg; msg = nil end
     return text, short
   end

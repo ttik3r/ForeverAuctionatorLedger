@@ -115,6 +115,34 @@ return function(A, eq, fresh, NOW)
   local tie = DD.Rank({ { itemName = "b", profit = 100, margin = 0.1 }, { itemName = "a", profit = 100, margin = 0.5 }, { itemName = "c", profit = 200, margin = 0.01 } })
   eq(tie[1].itemName, "c", "rank: profit"); eq(tie[2].itemName, "a", "rank: tie by margin")
 
+  -- ## Only the best `limit` rows are kept, in DD.Rank's order; every row is still counted
+  do
+    local many, manyItems = {}, {}
+    for i = 1, 60 do
+      local id = 400 + i
+      manyItems[id] = info(2, 23, 4, { name = "Gear " .. i })
+      set("faction", id, 100 + (i * 37) % 61 * 10, 0) -- 60 different prices, in no order
+      many[i] = tostring(id)
+    end
+    local ctx = { db = db, now = NOW, ah = "faction", infoOf = function(id) return manyItems[id] end, priceOf = priceOf, maxAge = 3 }
+    local all, profitable = {}, 0
+    for _, k in ipairs(many) do
+      local r = DD.Evaluate(k, ctx)
+      all[#all + 1] = r
+      if r.profit > 0 then profitable = profitable + 1 end
+    end
+    DD.Rank(all)
+    local want = {}
+    for i = 1, 10 do want[i] = all[i].key end
+    local top, topSt = DD.Compute({ db = db, now = NOW, ah = "faction", keys = many, infoOf = function(id) return manyItems[id] end,
+      priceOf = priceOf, maxAge = 3, limit = 10 })
+    local got = {}
+    for i, r in ipairs(top) do got[i] = r.key end
+    eq(table.concat(got, ","), table.concat(want, ","), "limit 10: the first 10 rows of the full ranking, in order")
+    eq(topSt.profitable, profitable, "limit 10: rows past the limit still count as profitable")
+    eq(top[10].mats ~= nil and top[10].deFaction ~= nil, true, "a kept row is a whole row")
+  end
+
   -- ## Measured yields replace the table from Destroy.MIN_CASTS disenchants of the band
   for i = 1, D.MIN_CASTS - 1 do D.Record(db, NOW, "de", 900 + i, 1, { { STRANGE, 4 } }, 2, 22) end
   _, by = run("faction")
@@ -302,25 +330,98 @@ return function(A, eq, fresh, NOW)
   eq(rows2, rows1, "an unchanged refresh reuses the rows"); eq(walks, 1, "Auctionator's keys walked once")
   A.Data.Changed()
   DD.Compute({}); eq(walks, 1, "a record does not walk Auctionator's keys again")
+  -- the key evaluation, counted: DD.Candidate (the price-independent part) and DD.RowOf (the pricing)
+  local looked, realCand, realRow = 0, DD.Candidate, DD.RowOf
+  DD.Candidate = function(...) looked = looked + 1; return realCand(...) end
+  DD.RowOf = function(...) looked = looked + 1; return realRow(...) end
   A.History.Bump() -- Auctionator's database updated (RegisterForDBUpdate) or a price-recorder pass ended
   DD.Compute({})
-  eq(walks, 2, "an Auctionator update walks them again"); eq(asked, 1, "the unloaded item is not asked for again")
+  eq(walks == 1 and looked == 0, true, "an Auctionator update inside DD.TTL evaluates no key (" .. walks .. " walks, " .. looked .. " keys)")
+  local savedTime = time
+  time = function() return NOW + DD.TTL end
+  looked = 0
+  DD.Compute({})
+  eq(walks, 2, "DD.TTL after the last walk an Auctionator update walks them again"); eq(asked, 1, "the unloaded item is not asked for again")
+  eq(looked, 2, "the walk again looks both keys up (nothing is kept per key) and prices neither: one is loading, one not gear")
   loaded = true
   A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 500, true)
-  local evaluated, realEval = 0, DD.Evaluate
-  DD.Evaluate = function(...) evaluated = evaluated + 1; return realEval(...) end
+  local evaluated = 0
+  DD.Candidate = function(...) evaluated = evaluated + 1; return realCand(...) end
   local rows3, st3 = DD.Compute({})
-  DD.Evaluate = realEval
   eq(evaluated, 1, "an arriving item re-evaluates only the key that was loading, not every key")
   eq(#rows3 == 1 and rows3[1].name == "Late Gear", true, "the item arrived: its row shows"); eq(st3.loading, 0, "nothing loading")
   eq(asked, 2, "asked once more after it arrived")
-  -- the memo key carries the minimum deal profit: changing the setting alone recomputes, at the bound the row stays
+  -- the walk key carries the minimum deal profit: changing the setting alone walks again at once, at the bound the row stays
   local st = A.DB.Get().settings
   st.dealMinProfit = rows3[1].profit + 1
+  evaluated, looked = 0, 0
   eq(#DD.Compute({}), 0, "page Compute: a min deal profit 1c over the row's profit hides it without a data change")
+  eq(walks, 3, "a setting walks Auctionator's keys again inside DD.TTL")
+  eq(evaluated == 2 and looked == 1, true, "a setting looks both keys up again and prices only the gear one")
   st.dealMinProfit = rows3[1].profit
   eq(#DD.Compute({}), 1, "page Compute: a min deal profit equal to the row's profit keeps it")
   st.dealMinProfit = nil
+  -- in game the walk spreads over frames: another AH never shows rows priced at the old one, an Auctionator update
+  -- keeps the last rows until its walk is done
+  do
+    local savedGT = GetTime
+    GetTime = nil -- every slice is a frame of its own
+    local before = DD.Compute({})
+    eq(#before == 1 and before[1].ah == "faction", true, "frames: the faction row shows")
+    local queue, ms, savedCT, savedDPS, savedAH = {}, 0, C_Timer, debugprofilestop, U.AH
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    debugprofilestop = function() ms = ms + 10; return ms end -- each key one frame's worth
+    local function drain() while #queue > 0 do local q = queue; queue = {}; for _, fn in ipairs(q) do fn() end end end
+    U.AH = function() return "blackwater" end
+    local r, s = DD.Compute({})
+    eq(#r == 0 and s.pending == true, true, "frames: another AH is pending until its walk is done, never the old AH's rows")
+    drain()
+    r, s = DD.Compute({})
+    eq(#r == 1 and r[1].ah == "blackwater" and not s.pending, true, "frames: the new AH's row once its walk is done")
+    A.History.Bump()
+    time = function() return NOW + 3 * DD.TTL end
+    local walksBefore = walks
+    local r2, s2 = DD.Compute({})
+    eq(walks == walksBefore + 1 and r2 == r and not s2.pending, true, "frames: an Auctionator update walks again, showing the last rows meanwhile")
+    drain()
+    C_Timer, debugprofilestop, U.AH, GetTime = savedCT, savedDPS, savedAH, savedGT
+  end
+  -- a disenchant feeds the measured yields of the next walk: inside DD.TTL the rows keep showing, no walk starts
+  do
+    local before, walksBefore = DD.Compute({}), walks
+    D.Record(A.DB.Get(), NOW, "de", 990, 1, { { STRANGE, 4 } }, 2, 23)
+    local r, s = DD.Compute({})
+    eq(walks == walksBefore and #r == #before and not s.pending, true, "a disenchant inside DD.TTL walks nothing, the rows stay")
+  end
+  -- a walk that throws never leaves the list waiting on it: the next Compute walks again
+  do
+    local realMA, thrown, savedLog = A.Destroy.MeasuredAll, false, A.UI.LogOnce
+    A.Destroy.MeasuredAll = function(...)
+      if not thrown then thrown = true; error("walk fault") end
+      return realMA(...)
+    end
+    A.UI.LogOnce = function() end
+    DD.ResetCache()
+    pcall(DD.Compute, {})
+    A.Destroy.MeasuredAll, A.UI.LogOnce = realMA, savedLog
+    local r, s = DD.Compute({})
+    eq(thrown and #r == 1 and not s.pending, true, "a walk that threw: the next Compute walks again and shows the row")
+  end
+  -- an empty walk (the panel opened before the first scan) waits no DD.TTL: the scan's keys show at the next update
+  do
+    local ks, T = {}, NOW + 10 * DD.TTL
+    H.Keys = function() walks = walks + 1; local i = 0; return function() i = i + 1; return ks[i] end end
+    time = function() return T end
+    DD.ResetCache()
+    local r, s = DD.Compute({})
+    eq(#r == 0 and not s.pending, true, "empty: no keys before the first scan, no rows")
+    ks[1] = "500"
+    A.History.Bump()
+    T = T + 5
+    r, s = DD.Compute({})
+    eq(#r == 1 and not s.pending, true, "empty: the first scan's keys show 5 s later, not DD.TTL after the empty walk")
+  end
+  DD.Candidate, DD.RowOf, time = realCand, realRow, savedTime
   H.Keys, C_Item, GetItemInfo, GetItemInfoInstant = savedKeys, savedC, savedGII, savedGIII
   H.Current, H.PriceByKey, H.AuctionAge = savedCur, savedKey, savedAge
   DD.ResetCache()
