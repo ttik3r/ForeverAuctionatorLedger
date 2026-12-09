@@ -49,11 +49,25 @@ Auctionator = { Database = { db = aucDB, GetPriceHistory = function(_, k) return
   Constants = { SCAN_DAY_0 = NOW - 400 * 86400 },
   API = { v1 = { GetAuctionPriceByItemID = function(_, id) return 900 + id % 5000 end, GetAuctionAgeByItemID = function() return 0 end,
     RegisterForDBUpdate = function() end } } }
--- item info for the deal walks (ids from 20000 are gear: GetItemInfoInstant's class, GetItemInfo's quality and vendor price)
+-- item info for the deal walks (ids from 20000 are gear: GetItemInfoInstant's class, GetItemInfo's quality, item level and
+-- vendor price). Gear facts vary by id with a fixed hash (no random numbers, so the later seeded data stays the same and runs
+-- compare): quality green/blue/epic, item level 5-65, armor or weapon, so the DE walk's yield memo (quality, level, class)
+-- misses for each new combination; the vendor price lands around the keys' prices, so some keys are Vendor deals.
+local function gearFacts(id)
+  local x = (id * 2654435761) % 4294967296
+  local r = math.floor(x / 65536) % 100
+  local quality = r < 60 and 2 or r < 90 and 3 or 4
+  local ilvl = (quality == 4 and 40 or 5) + math.floor(x / 4096) % (quality == 4 and 26 or 61)
+  local class = math.floor(x / 256) % 4 == 0 and 2 or 4
+  local vendor = 1500 + math.floor(x / 16) % 9500
+  return quality, ilvl, class, vendor
+end
 C_Item = {
-  GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id >= 20000 and 4 or 7 end,
+  GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id >= 20000 and select(3, gearFacts(id)) or 7 end,
   GetItemInfo = function(id)
-    if id >= 20000 then return "Name" .. id, "|cff1eff00|Hitem:" .. id .. "::::::::|h[Name" .. id .. "]|h|r", 2, 30, 0, "", "", 1, "INVTYPE_CHEST", 0, 100, 4, 1 end
+    if id >= 20000 then
+      local q, ilvl, class, vendor = gearFacts(id)
+      return "Name" .. id, "|cff1eff00|Hitem:" .. id .. "::::::::|h[Name" .. id .. "]|h|r", q, ilvl, 0, "", "", 1, "INVTYPE_CHEST", 0, vendor, class, 1 end
     return "Item " .. (id - 1000), "|Hitem:" .. id .. "|h", 1, 10, 0, "", "", 20, "", 0, 5, 7, 1 end,
   GetItemNameByID = function(id) return id >= 20000 and ("Name" .. id) or ("Item " .. (id - 1000)) end }
 for i = 1, N_ITEMS do
@@ -221,7 +235,7 @@ local function limit(name, ms, got)
 end
 -- Limits (ms) of the paths added for the report's bench gaps: 2x the quiet-machine value measured on origin/next (07c7dbb), because other jobs on the box add up to 40%.
 local STATS_SHARED_ALL_MS, STATS_SHARED_30D_MS = 1100, 280
-local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2000, 500, 1, 200, 14, 700, 680, 60, 230
+local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2000, 500, 1, 200, 14, 800, 700, 70, 60
 if PART2 then local _b = bench; bench = function(n, f, r) if n:find("^Q%.") or n:find("^Archive") or n:find("^Stats.Compute") or n:find("^StatsMore") or n:find("^Market.[ONVD]") or n:find("^Stats refresh") or n:find("^Stats shared") or n:find("^Tooltip") or n:find("^Market.Search") then return end return _b(n, f, r) end end
 local now = NOW
 for _, r in ipairs({ "today", "7d", "all" }) do
@@ -421,6 +435,18 @@ do
     walk(true)
     print(string.format("DE + Vendor walk over %d keys, cold item info: %.0f ms in %d frames, longest frame %.1f ms",
       N_GR + N_PLAIN, total, frames, worst))
+    do -- the walks do real work: deals found, and how often a gear key's yield came from the memo
+      local _, dst = A.DEDeals.Compute({}); local _, vst = A.VendorDeals.Compute({})
+      local combos, n = {}, 0
+      for i = 1, N_GR do
+        local q, ilvl, class = gearFacts(20000 + i % N_GEAR_IDS)
+        if A.DEDeals.TableYield(q, ilvl, class) then combos[q .. ":" .. ilvl .. ":" .. class] = true; n = n + 1 end
+      end
+      local distinct = 0; for _ in pairs(combos) do distinct = distinct + 1 end
+      print(string.format("  DE: %d deals (%d seen); Vendor: %d under + %d use; yield memo: %d distinct yields over %d gear keys (%.2f%% hits)",
+        dst.profitable, dst.seen, vst.under, vst.use, distinct, n, 100 * (1 - distinct / n)))
+      assert(dst.profitable > 0 and vst.under > 0, "both walks find deals")
+    end
     limit("DE + Vendor walk 59k keys, cold info", WALK_COLD_MS, total)
     limit("DE + Vendor walk 59k keys, longest frame", WALK_FRAME_MS, worst)
     local bestWarm, worstFrame = 1e9, 0
