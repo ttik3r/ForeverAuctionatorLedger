@@ -448,5 +448,36 @@ return function(A, eq, fresh, NOW)
     local a, b = unchangedLogin(60), unchangedLogin(120)
     eq(b <= a + 10, true, "login backup: an unchanged login does not walk the records (" .. a .. " vs " .. b .. " tables)")
   end
+
+  -- ## Price recorder: the day's available is one read of Auctionator's db entry per key, no history built;
+  -- a partial sample that cannot use it (a full candle, a new price) reads nothing
+  do
+    local P, H, U = A.Prices, A.History, A.Util
+    local saved = { Auctionator, H.Current, H.PriceByKey, P.after, U.AH, P.scanHook }
+    local n, day, histCalls, aReads, price = 300, M.DayOf(NOW), 0, 0, 100
+    local s = tostring(day)
+    fresh()
+    local db, entries = A.DB.Get(), {}
+    for k = 1, n do
+      db.sales[k] = { itemID = 1000 + k, itemName = "Item " .. k, t = NOW, qty = 1, gross = 1 }
+      entries[tostring(1000 + k)] = { h = { [s] = 100 }, l = { [s] = 100 },
+        a = setmetatable({}, { __index = function(_, d) aReads = aReads + 1; return d == s and 5 or nil end }) }
+    end
+    Auctionator = { Constants = { SCAN_DAY_0 = M.FALLBACK_DAY0 },
+      Database = { db = entries, GetPriceHistory = function() histCalls = histCalls + 1; return {} end } }
+    H.Current = function() return price, false end
+    H.PriceByKey = function() return nil end
+    P.after = function(fn) fn() end
+    U.AH = function() return "faction" end
+    P.scanHook, P.fullFlag = true, false
+    P.state.running, P.state.pending = false, false
+    P.Run()
+    eq(histCalls, 0, "price pass builds no price history"); eq(aReads, n, "price pass: one available read per key")
+    eq(db.candles["1001"][day].a, 5, "price pass records the available")
+    P.OnScanComplete()
+    aReads = 0; price = 120; P.Run()
+    eq(aReads, 0, "partial pass on full candles reads no available"); eq(histCalls, 0, "nor any history")
+    Auctionator, H.Current, H.PriceByKey, P.after, U.AH, P.scanHook = (table.unpack or unpack)(saved, 1, 6)
+  end
   fresh()
 end

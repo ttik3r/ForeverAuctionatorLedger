@@ -112,8 +112,10 @@ return function(A, eq, fresh, NOW)
   end
   cast(51005); timeNow = 102
   A.Events.Dispatch("LOOT_OPENED")
-  eq(#db.destroys, 1, "mill recorded"); eq(db.destroys[1].method, "mill", "method"); eq(db.destroys[1].srcItemID, 2447, "source from the bag diff")
-  eq(db.destroys[1].srcQty, 5, "source quantity"); eq(db.destroys[1].results[1][1], 39151, "result item")
+  eq(#db.destroys, 1, "mill recorded")
+  local rec = db.destroys[1] or { results = {} } -- a miss is a FAIL above, not an abort of the run
+  eq(rec.method, "mill", "method"); eq(rec.srcItemID, 2447, "source from the bag diff")
+  eq(rec.srcQty, 5, "source quantity"); eq(rec.results[1] and rec.results[1][1], 39151, "result item")
   A.Events.Dispatch("LOOT_OPENED"); eq(#db.destroys, 1, "a second loot window is not the cast's")
   -- too late
   timeNow = 100; cast(51005); timeNow = 120

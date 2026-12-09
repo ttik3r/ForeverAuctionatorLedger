@@ -501,6 +501,13 @@ eq(byName["Silk Cloth"].avgBuy, 100, "item avg buy"); eq(items[1].itemName, "Lig
 eq(Q.Items(AHLEDGER_DB, "all", nil, NOW, nil, "net", false)[1].itemName, "Swiftthistle", "item sort net")
 -- csv + formatting helpers
 eq(Q.CSV({ "a", "b" }, { { 1, 'x,"y"' }, { nil, "z" } }), 'a,b\n1,"x,""y"""\n,z', "csv")
+do -- FAL-253: a list past Lua 5.1's unpack limit (~8000 values) still exports, one line per row
+  local many = {}
+  for i = 1, 12000 do many[i] = { i, "r" .. i } end
+  local big = Q.CSV({ "n", "r" }, many)
+  local _, lines = big:gsub("\n", "")
+  eq(lines, 12000, "csv 12000 rows: header + 12000 lines"); eq(big:sub(-12), "12000,r12000", "csv last row")
+end
 eq(A.Util.Elapsed(5), "5 Sec", "elapsed sec"); eq(A.Util.Elapsed(22 * 60 + 26), "22 Min 26 Sec", "elapsed min")
 eq(A.Util.Elapsed(3 * 3600 + 5 * 60 + 9), "3 Hr 5 Min", "elapsed hr"); eq(A.Util.Elapsed(2 * D + 3), "2 Days", "elapsed days")
 eq(A.Util.Elapsed(D), "1 Day", "elapsed day")
@@ -1189,7 +1196,6 @@ do -- own price recorder
   P.after = function(fn) queue[#queue + 1] = fn end
   Hh.Current = function(id) return prices[tostring(id)] end
   Hh.PriceByKey = function(k) return prices[k] end
-  Hh.History = function() return {} end
   P.BATCH = 1
   local function drain() while #queue > 0 do table.remove(queue, 1)() end end
   P.Run(); P.Run(); P.Run()   -- two extra triggers while running

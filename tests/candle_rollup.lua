@@ -120,6 +120,83 @@ return function(A, eq, fresh, NOW)
   eq(H.RegisterForScanComplete(function() end), false, "missing event names: not registered")
   Auctionator = saved
 
+  -- the day's available quantity comes straight from Auctionator's db entry (H.AvailableOn); H.History only
+  -- stands in for an entry of another shape
+  H.History = origHist
+  local histCalls, s = 0, tostring(day)
+  local function aucDB(entries)
+    return { Constants = { SCAN_DAY_0 = M.FALLBACK_DAY0 }, Database = { db = entries, GetPriceHistory = function(self, key)
+      histCalls = histCalls + 1
+      local e = self.db[key]
+      if not e then return {} end
+      if e.hist then return e.hist end
+      local out = {}
+      for k in pairs(e.h) do out[#out + 1] = { rawDay = k, minSeen = e.l[k] or e.h[k], maxSeen = e.h[k], available = e.a and e.a[k] } end
+      table.sort(out, function(x, y) return tonumber(x.rawDay) > tonumber(y.rawDay) end)
+      return out
+    end } }
+  end
+  local y = tostring(day - 1)
+  Auctionator = aucDB({
+    ["100"] = { h = { [s] = 120, [y] = 110 }, l = { [s] = 100, [y] = 105 }, a = { [s] = 7, [y] = 9 } },
+    ["101"] = { h = { [day] = 50 }, l = { [day] = 40 }, a = { [day] = 3 } },
+    ["102"] = { h = { [s] = 5 }, l = {} },
+    ["103"] = { h = { [y] = 5 }, l = { [y] = 5 }, a = { [s] = 4 } },
+    ["104"] = { hist = { { rawDay = s, minSeen = 10, maxSeen = 12, available = 4 } } },
+    ["105"] = { h = { [s] = 5 }, l = { [s] = 5 }, a = { [s] = "SECRET" } },
+    ["106"] = { h = { [s] = 5 }, l = { [s] = 5 }, a = { [s] = 0 } } })
+  local function viaHistory(key, dd)
+    for _, e in ipairs(H.History(key)) do if e.day == dd then return e.available end end
+  end
+  for _, key in ipairs({ "100", "101", "102", "103", "106" }) do
+    for _, dd in ipairs({ day, day - 1 }) do
+      eq(H.AvailableOn(key, dd), viaHistory(key, dd), "available on " .. key .. " day " .. (day - dd) .. " = H.History's")
+    end
+  end
+  histCalls = 0
+  eq(H.AvailableOn("100", day), 7, "available from the day's string key"); eq(H.AvailableOn("101", day), 3, "number day keys")
+  eq(H.AvailableOn("106", day), 0, "an available of 0 is kept")
+  eq(H.AvailableOn("103", day), nil, "a quantity without a price that day is not the day's")
+  eq(histCalls, 0, "the db entry is read directly: no price history built")
+  eq(H.AvailableOn("104", day), 4, "an entry of another shape falls back to H.History"); eq(histCalls, 1, "fallback builds the history once")
+  local savedSecret = issecretvalue
+  issecretvalue = function(v) return v == "SECRET" end
+  eq(H.AvailableOn("105", day), nil, "a secret quantity is skipped")
+  issecretvalue = savedSecret
+
+  -- recorder passes: no history built; History.Stamp moves only when a pass changed a candle
+  fresh(); db = A.DB.Get()
+  db.sales[1] = { itemID = 100, itemName = "A", t = NOW, qty = 1, gross = 1 }
+  local entry = { h = { [s] = 100 }, l = { [s] = 100 }, a = { [s] = 7 } }
+  Auctionator = aucDB({ ["100"] = entry })
+  price, histCalls = 100, 0
+  P.scanHook, P.fullFlag = true, false
+  local s0 = H.Stamp()
+  P.Run()
+  eq(db.candles["100"][day].a, 7, "a pass records the day's available"); eq(histCalls, 0, "a pass builds no price history")
+  local s1 = H.Stamp()
+  eq(s1 ~= s0, true, "a pass that changes a candle moves History.Stamp")
+  P.Run()
+  eq(H.Stamp(), s1, "a pass that changes no candle leaves History.Stamp")
+  entry.a[s] = 9; P.Run()
+  eq(db.candles["100"][day].a, 9, "an unchanged price still raises the day's available")
+  eq(H.Stamp() ~= s1, true, "so that pass moves History.Stamp")
+  P.OnScanComplete()
+  local s2 = H.Stamp()
+  price = 130; P.Run()
+  eq(db.candles["100"][day].c, 100, "a partial sample leaves the full candle"); eq(H.Stamp(), s2, "and History.Stamp")
+  -- the first pass of a session (scan events reachable, no scan seen yet) counts as full, as before
+  local n0 = db.candles["100"][day].n
+  P.fullFlag = nil
+  price = 140; P.Run()
+  eq(db.candles["100"][day].c, 140, "a first-pass sample folds into the full candle"); eq(db.candles["100"][day].n, n0 + 1, "and counts")
+  local s3 = H.Stamp()
+  eq(s3 ~= s2, true, "and moves History.Stamp")
+  P.PruneAll(db)
+  eq(H.Stamp() ~= s3, true, "PruneAll moves History.Stamp")
+  P.scanHook = oldHook
+  Auctionator = saved
+
   H.Current, H.PriceByKey, H.History, P.after, U.AH, H.Neutral = origCur, origKey, origHist, origAfter, origAH, origNeutral
   fresh()
 end
