@@ -274,6 +274,21 @@ do -- FAL-257: the chart redraws once per settled size, and not at all for data 
   tickSeconds(0.3)
   check(redraws == 1, "five resize steps should redraw the chart once (" .. redraws .. ")")
   ch.frame.GetWidth = nil; tickSeconds(0.3)
+  -- a theme switch recolours the tokens in place: a chart of unchanged data redraws, once
+  do
+    local host = CreateFrame("Frame", nil, UIParent)
+    host:SetSize(400, 200); host:Show()
+    local solo = A.Chart.Create(host)
+    solo.frame:SetAllPoints(host)
+    solo:SetData({ xmin = 1, xmax = 5, points = {} })
+    tickSeconds(0.3)
+    local n, soloReal = 0, solo.Redraw
+    solo.Redraw = function(self, ...) n = n + 1; return soloReal(self, ...) end
+    A.UI.Skin.SetTheme("terminal"); tickSeconds(0.3)
+    check(n == 1, "a theme switch should redraw an unchanged chart once (" .. n .. ")")
+    A.UI.Skin.SetTheme("stone"); tickSeconds(0.3)
+    host:Hide()
+  end
   ch.Redraw = real
 end
 do -- AHL-169: the headless text width is the browser playground's font (widths measured there at 12 px) scaled 1.08

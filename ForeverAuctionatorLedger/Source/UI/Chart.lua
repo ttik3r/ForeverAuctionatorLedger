@@ -476,6 +476,13 @@ function C.Create(parent, opts)
     end
   end
 
+  -- A theme or text size change mutates the colour tokens and metrics in place: what is drawn is stale even when the
+  -- data did not change.
+  UI.Skin.OnRelayout(function()
+    drawn = nil
+    if f:IsShown() then chart:RequestRedraw() end
+  end)
+
   f:SetScript("OnSizeChanged", function() chart:RequestRedraw() end)
   return chart
 end
