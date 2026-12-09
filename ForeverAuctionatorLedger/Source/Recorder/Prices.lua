@@ -64,7 +64,7 @@ end
 
 -- Fold one sample (copper) into candles[key][day]. avail is optional (the day max is kept). full is false
 -- for a partial-scan sample (nil counts as full). Returns the candle (nil when a sample outside 0.5x..2.5x
--- of the 7-day median close would start a day: it is dropped).
+-- of the 7-day median close would start a day: it is dropped) and whether a candle changed.
 -- Such a sample on an existing candle counts in n but stays out of h, l and c.
 -- A partial sample starts a candle marked src = "p" and folds into it; a full sample replaces such a
 -- candle; a partial sample on a full candle is ignored.
@@ -74,14 +74,14 @@ function P.Fold(candles, key, day, price, avail, full)
   local partial = full == false
   local c = byDay[day]
   if c then
-    if partial and c.src ~= "p" then return c end
+    if partial and c.src ~= "p" then return c, false end
     if not partial and c.src == "p" then c = { a = c.a } end
   end
   local med = recentMedian(byDay, day)
   if med and (price < med * 0.5 or price > med * 2.5) then
-    if not (c and c.c) then return nil end
+    if not (c and c.c) then return nil, false end
     c.n = c.n + 1
-    return c
+    return c, true
   end
   if not (c and c.c) then
     local keepA = c and c.a
@@ -96,7 +96,7 @@ function P.Fold(candles, key, day, price, avail, full)
     c.n = c.n + 1
   end
   if avail and (not c.a or avail > c.a) then c.a = avail end
-  return c
+  return c, true
 end
 
 -- Merge one day candle into a weekly bucket { o, h, l, c, n, a }. Days arrive oldest first, and later
@@ -168,25 +168,19 @@ function P.TrackedKeys(db, set, now, allIter)
   return out
 end
 
--- price, available for a key (nil when Auctionator has no price). The price is whatever the last scan
+-- Current price for a key (nil when Auctionator has no price). The price is whatever the last scan
 -- wrote: P.Run files it under the AH that is open (neutral prices go to candlesBW).
-function P.Sample(key, withAvail, day)
+function P.Sample(key)
   local d = M.ParseKey(key)
   local price = (d.kind == "item" and H.Current(d.itemID)) or H.PriceByKey(key)
   if type(price) ~= "number" or price <= 0 then return nil end
-  local avail
-  if withAvail then
-    local hist = H.History(key)
-    local last = hist[#hist]
-    if last and last.day == day then avail = last.available end
-  end
-  return price, avail
+  return price
 end
 
-local function finish(st, started)
+local function finish(st, started, changed)
   st.running = false
   st.passes = st.passes + 1
-  H.Bump() -- the candles changed: price-derived caches (History.Stamp) rebuild
+  if changed then H.Bump() end -- a candle changed: price-derived caches (History.Stamp) rebuild
   st.lastT = time()
   st.lastDuration = P.clock() - started
   if st.pending then st.pending = false; P.Run() end
@@ -211,28 +205,35 @@ function P.Run()
   db.candlesBW = db.candlesBW or {}
   local target = U.AH() == "blackwater" and db.candlesBW or db.candles
   st.running, st.tracked = true, #keys
-  local started, i = P.clock(), 1
-  local function fold(key, price, avail)
+  local started, i, changed = P.clock(), 1, false
+  -- Auctionator's available quantity for the day, read only for a sample that can use it.
+  local function availOf(key) if withAvail then return H.AvailableOn(key, day) end end
+  local function fold(key, price)
     local cur = target[key] and target[key][day]
-    if not full and cur and cur.c == price then
-      if avail and (not cur.a or avail > cur.a) then cur.a = avail end -- unchanged price: no new sample
-    else
-      P.Fold(target, key, day, price, avail, full)
+    if not full and cur then
+      if cur.c == price then -- unchanged price: no new sample, but the day's quantity can have grown
+        local avail = availOf(key)
+        if avail and (not cur.a or avail > cur.a) then cur.a = avail; changed = true end
+        return
+      end
+      if cur.src ~= "p" then return end -- a partial sample never touches a full candle (P.Fold)
     end
+    local _, did = P.Fold(target, key, day, price, availOf(key), full)
+    if did then changed = true end
   end
   -- An item that fails (an odd candle, an API returning the wrong type) is skipped and logged; the pass
-  -- still ends, so `running` never sticks.
+  -- still ends, so `running` never sticks. A failed fold may have touched its candle, so the pass counts as a change.
   local function step()
     local last = math.min(i + P.BATCH - 1, #keys)
     for j = i, last do
-      local ok, price, avail = pcall(P.Sample, keys[j], withAvail, day)
+      local ok, price = pcall(P.Sample, keys[j])
       if ok and price then
-        local okF, err = pcall(fold, keys[j], price, avail)
-        if not okF then A.LogError("price recorder", err) end
+        local okF, err = pcall(fold, keys[j], price)
+        if not okF then changed = true; A.LogError("price recorder", err) end
       end
     end
     i = last + 1
-    if i > #keys then finish(st, started) else P.after(step) end
+    if i > #keys then finish(st, started, changed) else P.after(step) end
   end
   P.after(step)
 end
