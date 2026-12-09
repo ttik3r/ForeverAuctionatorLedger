@@ -35,8 +35,9 @@ SOFTWARE.
 2. pfQuest by Shagu, https://github.com/shagu/pfQuest
    Used: db/items.lua, db/units.lua, db/quests.lua, db/enUS/units.lua and db/enUS/zones.lua at commit
    104f35678ca39ab1fb78b655f815cc7016f5e0c8 (vendors and mobs of Classic recipes, NPC names, factions, zones).
-   Provenance: its database is built from VMaNGOS (https://github.com/vmangos/core), GPL-2.0-or-later. This add-on
-   takes only facts about the game from it (NPC, quest and zone names, vendors, drop chances), no VMaNGOS code.
+   Provenance: its database is built from VMaNGOS (https://github.com/vmangos/core), GPL-2.0-or-later. This add-on takes
+   only facts about the game from it (NPC and zone names, NPC factions, which NPCs sell or drop each recipe, drop
+   chances, quest-giver ids), no VMaNGOS code.
 
 MIT License
 
