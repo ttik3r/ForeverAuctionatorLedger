@@ -47,6 +47,7 @@ function P.Add(info)
   return rec
 end
 
+-- Login pass: pending posts older than STALE never got an answer.
 local function dropStale()
   local now, postings = time(), A.DB.Get().postings
   for id, p in pairs(postings) do
@@ -69,15 +70,21 @@ end
 -- goes to the oldest pending post of its item when the AH names the item, else to the oldest pending post.
 -- A failed post is dropped by OnPostError, so it never takes the next post's auction id.
 function P.OnCreated(auctionID)
-  dropStale()
   local itemID = auctionItemID(auctionID)
   local oldest, oldestOfItem
-  for _, p in pairs(A.DB.Get().postings) do
+  local now, postings, dropped = time(), A.DB.Get().postings, false
+  -- one pass: pending posts older than STALE are dropped, the rest compete for the auction
+  for id, p in pairs(postings) do
     if p.state == "pending" then
-      if not oldest or p.id < oldest.id then oldest = p end
-      if itemID and p.itemID == itemID and (not oldestOfItem or p.id < oldestOfItem.id) then oldestOfItem = p end
+      if now - p.t > STALE then
+        postings[id] = nil; dropped = true
+      else
+        if not oldest or p.id < oldest.id then oldest = p end
+        if itemID and p.itemID == itemID and (not oldestOfItem or p.id < oldestOfItem.id) then oldestOfItem = p end
+      end
     end
   end
+  if dropped then A.Data.Changed() end
   local p = oldestOfItem or oldest
   if p then
     p.auctionID = auctionID

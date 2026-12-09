@@ -10,8 +10,22 @@ A.History = H
 
 local CALLER = "ForeverAuctionatorLedger"
 
+-- Per-item calls run through pcall(fn, args) with these module-level functions, not closures made per call
+-- (they run once per item key while rows and tooltips draw). A missing API errors inside pcall: no answer.
+local function apiByItem(name, arg) return Auctionator.API.v1[name](CALLER, arg) end
+local function sellPriceOf(item)
+  local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local _, _, _, _, _, _, _, _, _, _, s = get(item)
+  return s
+end
+local function basicKey(link) return Auctionator.Utilities.BasicDBKeyFromLink(link) end
+local function candlesOf(key) return A.DB.Get().candles[tostring(key)] end
+
+local function databaseOf() return Auctionator and Auctionator.Database end
+local function day0Of() return Auctionator.Constants.SCAN_DAY_0 end
+
 local function database()
-  local ok, d = pcall(function() return Auctionator and Auctionator.Database end)
+  local ok, d = pcall(databaseOf)
   if ok and type(d) == "table" and type(d.db) == "table" then return d end
   return nil
 end
@@ -23,7 +37,7 @@ end
 
 -- Unix time of Auctionator's day 0 (history days count from here).
 function H.Day0()
-  local ok, v = pcall(function() return Auctionator.Constants.SCAN_DAY_0 end)
+  local ok, v = pcall(day0Of)
   if ok and type(v) == "number" then return v end
   return nil
 end
@@ -50,6 +64,21 @@ function H.History(dbKey)
   return out
 end
 
+local function availableFromEntry(d, dbKey, rawDay)
+  local e = d.db[tostring(dbKey)]
+  if type(e) ~= "table" or type(e.h) ~= "table" or type(e.l) ~= "table" or (e.a ~= nil and type(e.a) ~= "table") then
+    return false
+  end
+  local k = tostring(rawDay)
+  if e.h[k] == nil then k = tonumber(rawDay) end
+  local high = e.h[k]
+  if high == nil or not (readable(high) and readable(e.l[k])) then return true, nil end
+  if not (tonumber(e.l[k] or high) or tonumber(high)) then return true, nil end
+  local a = e.a and e.a[k]
+  if not readable(a) then return true, nil end
+  return true, tonumber(a)
+end
+
 -- Auctionator's available quantity for a db key on one history day (rawDay, Auctionator's day number): the value
 -- H.History gives for that day, read straight from the db entry ({ h = {[day]=high}, l = {[day]=low},
 -- a = {[day]=available} }, days as strings; number keys work too) without building the history. nil when that day
@@ -57,20 +86,7 @@ end
 function H.AvailableOn(dbKey, rawDay)
   local d = database()
   if not d or not dbKey or not rawDay then return nil end
-  local ok, shaped, v = pcall(function()
-    local e = d.db[tostring(dbKey)]
-    if type(e) ~= "table" or type(e.h) ~= "table" or type(e.l) ~= "table" or (e.a ~= nil and type(e.a) ~= "table") then
-      return false
-    end
-    local k = tostring(rawDay)
-    if e.h[k] == nil then k = tonumber(rawDay) end
-    local high = e.h[k]
-    if high == nil or not (readable(high) and readable(e.l[k])) then return true, nil end
-    if not (tonumber(e.l[k] or high) or tonumber(high)) then return true, nil end
-    local a = e.a and e.a[k]
-    if not readable(a) then return true, nil end
-    return true, tonumber(a)
-  end)
+  local ok, shaped, v = pcall(availableFromEntry, d, dbKey, rawDay)
   if ok and shaped then return v end
   local hist = H.History(dbKey)
   for i = #hist, 1, -1 do
@@ -89,7 +105,7 @@ end
 -- neutral AH price (a Blackwater AH is open), so not the home market price.
 function H.Current(itemID)
   if type(itemID) ~= "number" then return nil end
-  local ok, v = pcall(function() return Auctionator.API.v1.GetAuctionPriceByItemID(CALLER, itemID) end)
+  local ok, v = pcall(apiByItem, "GetAuctionPriceByItemID", itemID)
   if ok and type(v) == "number" then return v, H.Neutral() end
   return nil
 end
@@ -98,7 +114,7 @@ end
 -- API is missing (Auctionator.API.v1.GetAuctionAgeByItemID). The Sniper skips items whose price is stale.
 function H.AuctionAge(itemID)
   if type(itemID) ~= "number" then return nil end
-  local ok, v = pcall(function() return Auctionator.API.v1.GetAuctionAgeByItemID(CALLER, itemID) end)
+  local ok, v = pcall(apiByItem, "GetAuctionAgeByItemID", itemID)
   if ok and type(v) == "number" and v >= 0 then return v end
   return nil
 end
@@ -117,12 +133,14 @@ local exactCache, exactCount, exactFollows, exactAPI = {}, 0, false, nil
 
 local function exactBump() exactCache, exactCount = {}, 0 end
 
+local function exactCall(name, arg)
+  local fn = Auctionator.API.v1[name]
+  if type(fn) ~= "function" then return false end
+  return true, fn(CALLER, arg)
+end
+
 local function tryExact(name, arg)
-  local ok, called, v = pcall(function()
-    local fn = Auctionator.API.v1[name]
-    if type(fn) ~= "function" then return false end
-    return true, fn(CALLER, arg)
-  end)
+  local ok, called, v = pcall(exactCall, name, arg)
   if ok and called then return true, v end
   return false
 end
@@ -157,7 +175,7 @@ end
 
 -- Close of the latest home candle (db.candles is home data) for a price key, or nil.
 function H.HomeClose(key)
-  local ok, byDay = pcall(function() return A.DB.Get().candles[tostring(key)] end)
+  local ok, byDay = pcall(candlesOf, key)
   if not ok or type(byDay) ~= "table" then return nil end
   local bestDay, price
   for day, c in pairs(byDay) do
@@ -182,11 +200,11 @@ end
 function H.DisenchantPrice(link, itemID)
   local v
   if type(link) == "string" then
-    local ok, r = pcall(function() return Auctionator.API.v1.GetDisenchantPriceByItemLink(CALLER, link) end)
+    local ok, r = pcall(apiByItem, "GetDisenchantPriceByItemLink", link)
     if ok then v = r end
   end
   if v == nil and type(itemID) == "number" then
-    local ok, r = pcall(function() return Auctionator.API.v1.GetDisenchantPriceByItemID(CALLER, itemID) end)
+    local ok, r = pcall(apiByItem, "GetDisenchantPriceByItemID", itemID)
     if ok then v = r end
   end
   if type(v) == "number" and v > 0 then return v end
@@ -199,14 +217,10 @@ end
 -- Auctionator's GetVendorPriceByItemID only fills in when the client has no sell price yet.
 -- nil when unknown or zero.
 function H.VendorPrice(itemID, link)
-  local ok, sell = pcall(function()
-    local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-    local _, _, _, _, _, _, _, _, _, _, s = get(link or itemID)
-    return s
-  end)
+  local ok, sell = pcall(sellPriceOf, link or itemID)
   local v = ok and type(sell) == "number" and sell or nil
   if v == nil and type(itemID) == "number" then
-    local okA, r = pcall(function() return Auctionator.API.v1.GetVendorPriceByItemID(CALLER, itemID) end)
+    local okA, r = pcall(apiByItem, "GetVendorPriceByItemID", itemID)
     if okA then v = r end
   end
   if type(v) == "number" and v > 0 then return v end
@@ -247,7 +261,7 @@ end
 function H.DBKeyForItem(itemOrLink)
   if type(itemOrLink) == "number" then return tostring(itemOrLink) end
   if type(itemOrLink) ~= "string" then return nil end
-  local ok, key = pcall(function() return Auctionator.Utilities.BasicDBKeyFromLink(itemOrLink) end)
+  local ok, key = pcall(basicKey, itemOrLink)
   if ok and key then return key end
   local id = itemOrLink:match("item:(%d+)")
   return id
