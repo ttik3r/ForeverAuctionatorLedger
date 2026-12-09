@@ -1,6 +1,5 @@
 name: Feature request
-description: An idea for the Ledger.
-title: "Feature: "
+description: Something the Ledger does not do yet that would help you at the auction house.
 labels: [enhancement]
 body:
   - type: textarea

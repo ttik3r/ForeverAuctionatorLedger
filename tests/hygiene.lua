@@ -59,4 +59,14 @@ return function(A, eq, fresh, NOW)
   A.System.OnMessage(nil, string.format(ERR_AUCTION_SOLD_S, "Z"))
   eq(#db.soldNotices, 2, "31 day pruning (30 kept, 32 dropped, new added)")
   eq(db.soldNotices[1].itemName, "X", "30 day old notice kept")
+
+  -- An auction-created event drops pending posts older than two minutes and gives the auction to the oldest fresh one.
+  fresh(); db = A.DB.Get()
+  post(1, 300, 3, { state = "pending" })
+  post(2, 30, 3, { state = "pending" })
+  post(3, 10, 3, { state = "pending" })
+  A.Posting.OnCreated(900)
+  eq(db.postings[1], nil, "OnCreated drops a stale pending post")
+  eq(db.postings[2].state, "open", "OnCreated opens the oldest fresh pending post"); eq(db.postings[2].auctionID, 900, "...with the auction id")
+  eq(db.postings[3].state, "pending", "...and leaves the next one pending")
 end
