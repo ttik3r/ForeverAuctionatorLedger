@@ -35,6 +35,7 @@ Copy the `AHLedgerProbe` folder into the Forever client's Interface/AddOns folde
 | `ui` | the Activity page's state: view, group, which list it calls for, and per list its frame (shown, visible, rect, anchors with their targets' rects), header, rows and drawn rows; window, scale, skin, mode, combat; the last 60 breadcrumbs |
 | `scan` | the newest scan-tap runs in `AHLEDGER_PROBE.scan` (last 30). Always on, listen only (never `ReplicateItems` or `SendBrowseQuery`): per AH visit the browse update and added counts, Auctionator's scan settings and which APIs exist; per Auctionator scan (EventBus start, complete, failed) the elapsed time, rows, field names, items, quantity and time-left bands; per `REPLICATE_ITEM_LIST_UPDATE` the replicate list's listings, items, bands and read cost. Rows are read 500 per frame. `scan read` reads the replicate list now; `scan config` prints Auctionator's scan settings |
 | `calendar` | the clock (local, UTC, server, calendar time), seconds to the weekly and daily reset, raid lockouts (`GetSavedInstanceInfo`), Darkmoon tickets (currency 515), which `C_Calendar` / `C_DateAndTime` / `C_RaidLocks` functions exist; then, once the calendar data arrives (`CALENDAR_UPDATE_EVENT_LIST`, or after 5 s), one `calendar_event` per holiday, raid or system event that starts, ends or lasts one day in this month and the next three (holidays with `GetHolidayInfo`; at most 80; player and guild events only counted by type, so no names are saved), a `calendar_month` per month and a `calendar_read` summary. The calendar's viewed month is put back afterwards; a second run while one is pending is ignored |
+| `glyphs` | glyph widths for the headless layout check (FAL-192): `GetStringWidth` of every printable ASCII glyph and the symbols the addon draws (· – — … × ▲ ▼ ● › ’ ≥ ≤ → ≈), in the game's font file, at the sizes of the game fonts the addon builds on and the base size ±2 (the Settings > Look text sizes). Saved to `AHLEDGER_PROBE.glyphs`, see below |
 | `events` | which events registered on this client |
 | `dump`, `clear` | last 20 log lines; wipe the log |
 | `chat on/off` | echo each logged entry to chat. Off by default; when on, login prints one line with the number of registered events |
@@ -59,3 +60,12 @@ Activity list watchdog (`UIWatch.lua`, AHL-124): every second while the Activity
 12. Run `/ahlprobe calendar` (best while the Darkmoon Faire is on, and once after the raids open on 9 Dec with a raid lockout).
 13. Run `/ahlprobe dump`, then `/reload`.
 14. Send `WTF/Account/<ACCOUNT>/SavedVariables/AHLedgerProbe.lua`.
+
+## Glyph widths for the layout check
+
+The headless layout check (`playground/wow/render.lua`, `tests/layout_*.lua`) measures text with a Palatino table scaled by 1.08, because Friz Quadrata (`FRIZQT__.TTF`) is in the client's CASC archive, not a loose file. `glyphs` measures the real thing.
+
+1. In game, with the addon's Settings > Look > Font on "Game default" (the probe measures the game's own font file), run `/ahlprobe glyphs`, then `/reload` so the file is saved.
+2. From the repo root: `lua5.1 scripts/glyphs_from_probe.lua "<WTF>/Account/<ACCOUNT>/SavedVariables/AHLedgerProbe.lua"`. It writes `playground/wow/glyphs_client.lua` (font file, build, and the width of each glyph in thousandths of an em at each measured size).
+3. Commit that file. While it exists the layout checks use it (the nearest measured size, Palatino x 1.08 for any glyph it lacks); delete it to go back to the estimate. The browser playground measures with the page's own font and ignores it.
+4. Run `scripts/test.sh tests/layout_known.lua tests/layout_scan.lua tests/layout_sweep.lua` and fix or list what the real widths now show.
