@@ -5,6 +5,9 @@ with the maintainer's approval, by fast-forward to a tested `release/<version>` 
 to CurseForge. Everything else lands in `next` first ([CONTRIBUTING.md](../CONTRIBUTING.md), "Branches").
 Versions are `X.Y.Z` (semver: Z for fixes, Y for features, X for a saved-data break); the tag is `vX.Y.Z`
 and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc`.
+Each version has a GitHub milestone named `X.Y.Z` (no `v`): every pull request merged into next goes into the
+open milestone of the next release, so the milestone lists what the release holds. A fix for a release branch goes
+into that release's milestone.
 
 ## A release
 
@@ -99,7 +102,15 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
 
 8. **Announce**: close the issues the release fixed with a link to the release, and upload the release's zip
    (`gh release download v$V`) wherever the addon is listed (CurseForge: game version WoW: Forever, the
-   changelog as [release-notes.md](release-notes.md), "CurseForge", says).
+   changelog as [release-notes.md](release-notes.md), "CurseForge", says). Close the milestone `$V` with the
+   release's link in its description, and open the next version's milestone if it is not open yet:
+
+   ```sh
+   n=$(gh api repos/ttik3r/ForeverAuctionatorLedger/milestones -q ".[] | select(.title == \"$V\") | .number")
+   gh api -X PATCH repos/ttik3r/ForeverAuctionatorLedger/milestones/$n -f state=closed \
+     -f description="Release: https://github.com/ttik3r/ForeverAuctionatorLedger/releases/tag/v$V"
+   gh api repos/ttik3r/ForeverAuctionatorLedger/milestones -f title=<next version>
+   ```
 
 ## A hotfix
 
@@ -128,3 +139,5 @@ the release by hand (`scripts/package.sh`, then `gh release create v$V --verify-
   job. The account's Actions budget (Settings, Billing, Budgets) stays at $0 with usage stopped at the limit.
 - Pages: source GitHub Actions; the `github-pages` environment deploys from main and next. A push to main deploys;
   a manual run (`gh workflow run pages.yml --ref next`) deploys next, whose docs may be ahead of the release.
+- Milestones: one per version, `X.Y.Z`. The integration owner sets the open one on each pull request it merges
+  into next (`gh api -X PATCH repos/ttik3r/ForeverAuctionatorLedger/issues/<pr> -F milestone=<number>`).
