@@ -174,9 +174,10 @@ end
 -- ## Cache --------------------------------------------------------------------
 local cache, cacheV = {}, nil
 
--- fn() result cached under key for IS.TTL seconds of `now`, within one data version (A.Data.version).
+-- fn() result cached under key for IS.TTL seconds of `now`, within one trade version (A.Data.tradeVersion: a
+-- loot or other-gold record leaves the cache alone).
 function IS.Cached(key, now, fn)
-  if cacheV ~= A.Data.version then cache, cacheV = {}, A.Data.version end
+  if cacheV ~= A.Data.tradeVersion then cache, cacheV = {}, A.Data.tradeVersion end
   local e = cache[key]
   if e and now - e.t < IS.TTL and now >= e.t then return e.v end
   local v = fn()
