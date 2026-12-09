@@ -645,7 +645,7 @@ return function(A, eq, fresh, NOW)
     local counted = setmetatable({}, { __index = function(_, d) reads = reads + 1; return cand[d] end })
     local viaProxy = M.ComputeValue({}, counted, nil, NOW, M.Day0())
     eq(viaProxy.value, M.ComputeValue({}, cand, nil, NOW, M.Day0()).value, "candles are looked up by day")
-    eq(reads <= win, true, "candles are read for the window's days only (" .. reads .. " reads)")
+    eq(reads, win, "candles are read for the window's days only")
     H.History, H.HomePrice, H.Current, H.PriceByKey, H.Stamp = (table.unpack or unpack)(saved, 1, 5)
   end
   fresh()
