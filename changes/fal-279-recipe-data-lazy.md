@@ -1,7 +1,6 @@
 ---
 section: changed
 ---
-- **The recipe data is only built when Recipe sources is on and first needs
-  it (FAL-279).** With Recipe sources off, the addon no longer keeps the
-  recipe table in memory: about 450 KB less at login. With it on, nothing
-  changes.
+- **Recipe sources uses less memory when it is off (FAL-279).** With the
+  module off in Settings > Modules, the addon no longer builds its recipe
+  table at login. With it on, nothing changes.

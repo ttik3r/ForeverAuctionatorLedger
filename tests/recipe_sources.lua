@@ -7,7 +7,20 @@ return function(A, eq, fresh, NOW)
   -- ## The data is built on first use (FAL-279), never at load and never with the module off
   do
     local builtData = A.RecipeData
+    local function kb() collectgarbage(); collectgarbage(); return collectgarbage("count") end
+    A.RecipeDataBuild = nil
+    local base = kb()
     dofile("ForeverAuctionatorLedger/Source/Data/RecipeSources.lua") -- what loading the addon does
+    local loaded = kb() - base
+    local t = A.RecipeDataBuild()
+    local built = kb() - base - loaded
+    t = nil
+    -- Module off keeps only the builder: about 460 KB against the table's 880 KB on Lua 5.1 (the game's). LuaJIT
+    -- compiles the constructor to larger bytecode, so the bound only holds on Lua 5.1.
+    if not jit then
+      eq(built > 500, true, "the built table is big enough to measure: " .. math.floor(built) .. " KB")
+      eq(loaded < built * 0.75, true, "loading the data file costs well under the built table: " .. math.floor(loaded) .. " KB of " .. math.floor(built))
+    end
     A.RecipeData = nil
     eq(type(A.RecipeDataBuild), "function", "the data file only defines a builder")
     local builds, build = 0, A.RecipeDataBuild
