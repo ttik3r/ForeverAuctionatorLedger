@@ -52,8 +52,9 @@ end
 -- read fresh), or "none". Only an ADDON_LOADED (the saved variables of a late addon arrive then) or
 -- MC.Recheck() runs it again, so a missing Mastercraft costs a few table reads per lookup, not a scan.
 local scanned, scanName = false, nil
+local recipeCache -- { db, t, out }: MC.Recipes below
 
-function MC.Recheck() scanned, scanName = false, nil end
+function MC.Recheck() scanned, scanName, recipeCache = false, nil, nil end
 
 local function scanGlobals(tried)
   local names = {}
@@ -259,7 +260,6 @@ end
 -- kept for the saved-variables table it read, 10 seconds at most (Mastercraft edits that table in place). The result is
 -- shared: callers treat it as read-only.
 local RECIPES_TTL = 10
-local recipeCache -- { db, t, out }
 
 function MC.Recipes()
   if not MC.Loaded() then return {} end

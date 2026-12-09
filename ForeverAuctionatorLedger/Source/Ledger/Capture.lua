@@ -166,6 +166,7 @@ end
 -- Fills the results of several sessions in one pass over the other-activity and loot records (not one pass per
 -- session). list: { { s = session, r = result } }. Only a session's character and time span count.
 local function fillSessions(db, list, priceFn, now)
+  if #list == 0 then return end
   priceFn = priceFn or Sessions.DefaultPrice
   now = now or time()
   local lo, hi = math.huge, -math.huge

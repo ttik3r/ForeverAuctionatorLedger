@@ -647,6 +647,17 @@ return function(A, eq, fresh, NOW)
     table.insert(db.loot, { t = NOW - 5, char = "A-R", itemID = 3, qty = 1 })
     eq(#A.Archive.LootList(db), 3, "a new loot record shows in the merged list")
 
+    -- cached item numbers: a call with the name also counts id-less records of that name, so it keeps its own entry
+    fresh(); db = A.DB.Get()
+    db.sales = { { id = 1, t = NOW - 100, char = "A-R", itemID = 5, itemName = "Foo", qty = 1, gross = 100, cut = 5 },
+      { id = 2, t = NOW - 50, char = "A-R", itemName = "Foo", qty = 2, gross = 200, cut = 10 } }
+    A.Data.Invalidate()
+    local byID = A.ItemStats.Stats(db, { itemID = 5 }, "all", NOW).soldQty
+    local byBoth = A.ItemStats.Stats(db, { itemID = 5, name = "Foo" }, "all", NOW).soldQty
+    eq(byID, 1, "the id alone counts its own records"); eq(byBoth, 3, "with the name the id-less records of that name count too")
+    eq(A.ItemStats.Stats(db, { itemID = 5 }, "all", NOW).soldQty, 1, "the id-only entry is not replaced by the named one")
+    fresh(); db = A.DB.Get()
+
     -- sessions: all rows in one pass give what one session at a time gives
     db.sessions = { { start = NOW - 7200, stop = NOW - 3600, char = "A-R", zones = {} }, { start = NOW - 100, char = "A-R", zones = {} },
       { start = NOW - 100, char = "B-R", zones = {} } }

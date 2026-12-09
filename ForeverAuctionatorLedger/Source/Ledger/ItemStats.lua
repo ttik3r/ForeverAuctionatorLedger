@@ -189,7 +189,9 @@ function IS.Invalidate() cache = {} end
 function IS.ItemKey(item) return item.itemID and tostring(item.itemID) or ("n:" .. tostring(item.name)) end
 
 function IS.Stats(db, item, period, now)
-  return IS.Cached("s|" .. IS.ItemKey(item) .. "|" .. period, now, function()
+  -- the name is part of the key: Compute also matches records without an item id by name, so a call with the name
+  -- and one without it can give different numbers
+  return IS.Cached("s|" .. IS.ItemKey(item) .. "|" .. tostring(item.name or "") .. "|" .. period, now, function()
     return IS.Compute(db, item, IS.StartT(period, now), now)
   end)
 end
