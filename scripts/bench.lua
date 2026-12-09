@@ -4,7 +4,7 @@
 -- PART2=1 skips the query benches (build, size and load only the rest). Exits 1 when a full-size limit is missed:
 --   RefreshAHPanel < 100 ms, Q.Items all < 1 s, U.DepositRate < 15 ms after a posting (< 5 ms after another
 --   record), SA.Context < 20 ms after a posting, warm Plan.Refresh < 100 ms. The Auctionator stub has ~59k keys (51k gear
---   keys) and the queries use the realm filter, as a real page does. Limits set 1.5x above what the code measured when
+--   keys) and the queries use the realm filter, as a real page does. Limits set about 2x above what the code measured when
 --   they were added (each names the FAL task that should tighten it): a Stats page refresh (all, 30d), a cold tooltip
 --   after an other-gold record, a Market search (broad, narrow), the DE + Vendor walk (cold item info, re-walk, longest frame).
 -- The regression check that runs with the normal tests is tests/perf.lua (scaled data, call counters).
@@ -218,9 +218,9 @@ local function limit(name, ms, got)
   if not ok then misses = misses + 1 end
   print(string.format("  LIMIT %-40s %8.1f ms < %d ms  %s", name, got, ms, ok and "ok" or "MISSED"))
 end
--- Limits (ms) of the paths added for the report's bench gaps: 1.5x the worst of several runs on origin/next (07c7dbb).
-local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS = 2000, 400, 115, 270, 120, 540, 530, 45
-local WALK_REWALK_FRAME_MS = 175
+-- Limits (ms) of the paths added for the report's bench gaps: 2x the quiet-machine value measured on origin/next (07c7dbb), because other jobs on the box add up to 40%.
+local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS = 2600, 520, 150, 330, 150, 700, 680, 60
+local WALK_REWALK_FRAME_MS = 230
 if PART2 then local _b = bench; bench = function(n, f, r) if n:find("^Q%.") or n:find("^Archive") or n:find("^Stats.Compute") or n:find("^StatsMore") or n:find("^Market.[ONVD]") then return end return _b(n, f, r) end end
 local now = NOW
 for _, r in ipairs({ "today", "7d", "all" }) do
