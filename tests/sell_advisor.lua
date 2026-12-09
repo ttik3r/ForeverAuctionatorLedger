@@ -137,6 +137,35 @@ return function(A, eq, fresh, NOW)
   eq(T.VerdictWord(SA.DESTROY):find("DESTROY", 1, true) ~= nil, true, "unused worthless quest item: DESTROY")
   eq(T.VerdictWord(SA.QUEST_KEEP):find("KEEP", 1, true) ~= nil, true, "quest item in use: KEEP")
 
+  -- ## Profession tools (FAL-311): a tool this character's profession uses is kept, not sold
+  local KNIFE, ARMY_KNIFE = 7005, 260811 -- Skinning Knife: a one-hand Miscellaneous weapon (2, 14) on Forever
+  local skinner, miner = { profs = { [393] = true } }, { profs = { [186] = true } }
+  eq(SA.Plan({ itemID = KNIFE, classID = 2, subClassID = 14 }, skinner).tool, true, "a skinner's Skinning Knife: kept")
+  eq(next(SA.Plan({ itemID = KNIFE, classID = 2, subClassID = 14 }, miner)), nil, "a miner's Skinning Knife: priced like the rest")
+  eq(SA.Plan({ itemID = KNIFE, classID = 2, subClassID = 14 }, { profs = false }).tool, true, "professions unknown: the tool is kept")
+  eq(next(SA.Plan({ itemID = 9, classID = 2, subClassID = 14 }, skinner)), nil, "another Miscellaneous weapon: priced like the rest")
+  eq(SA.Plan({ itemID = 9, classID = 2, subClassID = 20 }, { profs = { [356] = true } }).tool, true, "an angler's fishing pole: kept")
+  eq(next(SA.Plan({ itemID = 9, classID = 2, subClassID = 20 }, skinner)), nil, "a fishing pole without Fishing: priced")
+  eq(SA.Plan({ itemID = ARMY_KNIFE, classID = 7, subClassID = 1 }, miner).tool, true, "a multi-tool: kept for any profession it serves")
+  p = SA.Plan({ itemID = 6218, bound = true, soul = true }, { profs = { [333] = true } })
+  eq(p.tool and p.noAH and p.why == "soulbound", true, "a soulbound Runed Copper Rod: kept, still bound")
+  eq(T.VerdictWord(SA.TOOL_KEEP):find("KEEP", 1, true) ~= nil, true, "a tool in use: KEEP")
+  do
+    local oldGP, oldGPI = GetProfessions, GetProfessionInfo
+    local lines = { 2947, 186 }
+    GetProfessions = function() return 1, nil, nil, 2, nil end
+    GetProfessionInfo = function(i) return "Prof", 1, 75, 150, 2, 0, lines[i] end
+    local have = SA.Professions()
+    eq(have and have[393] and have[186] and not have[2947], true, "Forever's tier skill lines read as their profession")
+    GetProfessions = function() return nil end
+    eq(SA.Professions(), nil, "no profession named: unknown")
+    GetProfessions, lines = function() return 1 end, { 99999 }
+    eq(SA.Professions(), nil, "a skill line it does not know: unknown")
+    GetProfessions, GetProfessionInfo = nil, nil
+    eq(SA.Professions(), nil, "no profession API: unknown")
+    GetProfessions, GetProfessionInfo = oldGP, oldGPI
+  end
+
   -- ## Item types inside a sell-way group
   A.StatsMore.ResetCache()
   local function typeKey(c, sc) return (SA.TypeOf(c, sc)) end
@@ -194,7 +223,7 @@ return function(A, eq, fresh, NOW)
   local oldAuctionator = Auctionator
   Auctionator = { API = { v1 = {
     GetAuctionPriceByItemID = function(_, id) return ({ [500] = 1000, [501] = 200 })[id] end,
-    GetVendorPriceByItemID = function(_, id) return ({ [500] = 100, [501] = 250, [502] = 40, [503] = 70 })[id] end,
+    GetVendorPriceByItemID = function(_, id) return ({ [500] = 100, [501] = 250, [502] = 40, [503] = 70, [7005] = 30 })[id] end,
     GetDisenchantPriceByItemID = function(_, id) return ({ [500] = 2000 })[id] end,
   } } }
   fresh(); A.Data.Changed()
@@ -305,6 +334,18 @@ return function(A, eq, fresh, NOW)
   eq(tip(998, "Old Letter", { quest = true }), nil, "B3: Vendor module off: no verdict")
   A.Modules.Set("vendor", true)
   eq(tip(998, "Old Rag", { bound = true, soul = true }), nil, "tooltip: worthless soulbound item: no verdict")
+  do -- a profession tool says KEEP while this character's profession uses it (FAL-311)
+    local oldGP, oldGPI = GetProfessions, GetProfessionInfo
+    local line = 393
+    GetProfessions = function() return 1 end
+    GetProfessionInfo = function() return "Prof", 1, 75, 150, 2, 0, line end
+    eq(tip(KNIFE, "Skinning Knife", {}), SA.TOOL_KEEP, "tooltip: a skinner's Skinning Knife: keep")
+    line = 186
+    eq(tip(KNIFE, "Skinning Knife", {}).best, "vendor", "tooltip: a miner's Skinning Knife: its way to sell")
+    GetProfessions = function() return nil end
+    eq(tip(KNIFE, "Skinning Knife", {}), SA.TOOL_KEEP, "tooltip: professions unknown: keep")
+    GetProfessions, GetProfessionInfo = oldGP, oldGPI
+  end
   quests[2] = { questID = 10, obj = {} }
   eq(tip(998, "Old Letter", { quest = true }), nil, "B1: a deliver or speak-with quest in the log: no verdict")
   eq(tip(503, "Gnoll Paw", { quest = true }), SA.QUEST_KEEP, "B1: a named objective still keeps it")
@@ -405,6 +446,26 @@ return function(A, eq, fresh, NOW)
   for _ = 1, 10 do SA.Request() end
   drain()
   eq(scans, 1, "a burst of bag events builds once")
+  -- a profession tool this character uses goes to the Keep group, out of the total (FAL-311)
+  local oldGP, oldGPI = GetProfessions, GetProfessionInfo
+  local line = 393
+  GetProfessions = function() return 1 end
+  GetProfessionInfo = function() return "Prof", 1, 75, 150, 2, 0, line end
+  GetContainerItemInfo = function(b, s)
+    if s == 1 then return 1, 4, false, 1, false, false, "|Hitem:501|h[Cheap]|h", false, false, 501 end
+    if s == 2 then return 1, 1, false, 1, false, false, "|Hitem:7005|h[Skinning Knife]|h", false, false, 7005 end
+  end
+  SA.Scan(); drain()
+  local keep = SA.KeepGroup(got)
+  eq(keep and #keep.items == 1 and keep.items[1].itemID, KNIFE, "a skinner's Skinning Knife: in the Keep group")
+  eq(keep.total, 30, "worth its vendor price there"); eq(got.total, 1000, "and out of the bag total")
+  SA.Regroup(A.DB.Get())
+  eq(SA.KeepGroup(got) and SA.KeepGroup(got).items[1].itemID, KNIFE, "a regroup keeps the tool kept")
+  line = 186
+  SA.Scan(); drain()
+  eq(SA.KeepGroup(got), nil, "a miner's Skinning Knife: not kept")
+  eq(got.total, 1000 + 30, "it sells with the rest")
+  GetProfessions, GetProfessionInfo = oldGP, oldGPI
   GetContainerNumSlots, GetContainerItemInfo = nil, nil
   SA.after, SA.BATCH, SA.listeners = realAfter, realBatch, {}
   Auctionator = oldAuctionator
