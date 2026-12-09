@@ -14,7 +14,6 @@
 
 <p align="center">
   <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ttik3r/ForeverAuctionatorLedger?filter=v*&style=flat-square&label=release&labelColor=2a2118&color=d8a13a"></a>
-  <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml?query=branch%3Anext"><img alt="CI" src="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml/badge.svg?branch=next"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d8a13a?style=flat-square&labelColor=2a2118"></a>
 </p>
 
@@ -134,7 +133,7 @@ The addon is plain Lua 5.1 in `ForeverAuctionatorLedger/`; there is no build ste
 folder into `Interface/AddOns/`.
 
 - **Tests:** `scripts/test.sh` runs every `tests/*.lua` file under Lua 5.1 (`LUA=luajit scripts/test.sh` works
-  too). They run in CI on every pull request.
+  too). The maintainer runs them on every pull request before merging.
 - **Playground:** `playground/` runs the addon's real Lua in a browser against a WoW UI mock with generated demo
   data, so UI changes can be tried without the game. See [playground/README.md](playground/README.md).
 - **Release zip:** `scripts/package.sh [--version X.Y.Z]` runs the tests and builds

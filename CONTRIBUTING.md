@@ -11,8 +11,8 @@ ideas and code are welcome. The maintainer is [@ttik3r](https://github.com/ttik3
 - Idea: open a [feature request](../../issues/new?template=feature-request.yml) with what it helps you do.
 - A security problem goes privately, never in an issue: see [SECURITY.md](SECURITY.md).
 
-An issue labelled `needs-info` waits on its reporter: with no reply for 14 days it is marked stale, and 7
-days later closed (a reply reopens it). `confirmed` and `on-hold` issues are never closed that way.
+An issue labelled `needs-info` waits on its reporter: with no reply for 21 days the maintainer closes it (a
+reply reopens it). `confirmed` and `on-hold` issues are never closed that way.
 
 ## Branches
 
@@ -26,8 +26,8 @@ days later closed (a reply reopens it). `confirmed` and `on-hold` issues are nev
 
 Branch from `origin/next` (a fresh clone: `git clone -b next https://github.com/ttik3r/ForeverAuctionatorLedger`).
 Name the branch after its task: `<issue>-<slug>` for a GitHub issue, or `fal-<n>-<slug>` for the maintainer's
-task FAL-n. GitHub opens a pull request against main, the default branch: set its base to next. The **PR base**
-check fails a pull request whose base is main or any other branch.
+task FAL-n. GitHub opens a pull request against main, the default branch: set its base to next. A pull request
+whose base is main or any other branch is not merged.
 Releases are cut by the maintainer: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Setup and checks
@@ -42,9 +42,10 @@ Install Lua 5.1 (`brew install lua@5.1`, `apt install lua5.1`); LuaJIT runs the 
 | Changelog | `scripts/changelog.sh check` | Every fragment you add; after a hand edit of CHANGELOG.md, regenerate the in-game What's new with `scripts/changelog.sh whatsnew > ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` |
 | Package | `scripts/package.sh --allow-dirty` | A change to the .toc or the file list |
 
-CI (**Tests**) runs the syntax check, every test file and the changelog check on each pull request and on
-each push to main and next. A test failing on next before your change is not yours to fix: say so in the
-pull request.
+GitHub Actions is off: nothing runs on GitHub. Before merging, the maintainer reruns the tests under Lua 5.1
+and LuaJIT, the syntax check and the changelog check locally, with your branch merged into next. Say in the
+pull request which checks you ran and what they gave. A test failing on next before your change is not yours
+to fix: say so in the pull request.
 
 Test in the game too when you can: copy `ForeverAuctionatorLedger/` into `Interface/AddOns/`, `/reload`,
 and say in the pull request what you did and saw.
@@ -102,7 +103,7 @@ The maintainer reads the whole diff before running any of it, the tests included
 - Chat or addon messages sent without the player's action (`SendChatMessage`, `C_ChatInfo`), beyond the
   opt-in price check replies.
 - Changes to SavedVariables layout without a migration and its test, or anything that can erase records.
-- Changes to `.github/`, `scripts/`, `AGENTS.md` and `skills/`, which run on CI or steer agents.
+- Changes to `.github/`, `scripts/`, `AGENTS.md` and `skills/`, which run the checks or steer agents.
 
 Then the tests, an in-game check and whether the change fits the coming release. A pull request that
 fails the safety read is closed with the reason.
