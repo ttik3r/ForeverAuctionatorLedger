@@ -1,5 +1,5 @@
 ---
-section: players
+section: changed
 ---
-- Pages filtered by realm or search (Ledger, Activity, Stats) do less work
-  per record on a large history.
+- **Pages filtered by realm or search do less work** (Ledger, Activity,
+  Stats) on a large history.
