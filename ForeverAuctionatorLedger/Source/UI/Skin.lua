@@ -1246,6 +1246,7 @@ function S.SearchBox(parent, placeholder, onChange, delay)
     C_Timer.After(wait, function() if stamp == mine then run() end end)
   end)
   e:HookScript("OnEnterPressed", function() if pending then run() end end)
+  e:HookScript("OnHide", function() if pending then run() end end) -- a hidden box keeps what was typed, not a timer
   e:HookScript("OnEditFocusGained", sync)
   e:HookScript("OnEditFocusLost", sync)
   e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)

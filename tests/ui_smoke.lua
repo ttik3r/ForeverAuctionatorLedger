@@ -1531,6 +1531,16 @@ do -- search narrows the table
   tickSeconds(0.5)
   check(#ilist.rows == all, "clearing the By item search should restore the rows (" .. #ilist.rows .. " of " .. all .. ")")
 end
+do -- leaving By item before the typing pause ends keeps the section the player chose
+  click(ip.searchBox.edit, "By item search box (leaving)")
+  PG.char("z")
+  ip:Select("money"); tickSeconds(0.5)
+  check(ip.section == "money" and A.DB.Get().settings.statsSection == "money",
+    "the By item search pulled the player back from Money (section " .. tostring(ip.section) .. ")")
+  ip.searchBox.edit:ClearFocus()
+  ip:Select("items"); ip.searchBox:SetText(""); tickSeconds(0.3)
+  check(ip.section == "items", "By item did not open again after the search was cleared")
+end
 local irow = rowWhere(function(d) return d.itemName ~= nil end)
 check(irow, "no items row")
 if irow then
