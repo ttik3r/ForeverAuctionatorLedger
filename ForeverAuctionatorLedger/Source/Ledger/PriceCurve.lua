@@ -64,14 +64,14 @@ function PC.Build(db, now, ah)
   return B
 end
 
--- Build cached per ah and data version, to the minute (as SellChance.Build).
+-- Build cached per ah and trade version, to the minute (as SellChance.Build).
 local cache = {}
 function PC.Cached(db, now, ah)
   local slot = ah or "all"
   local c = cache[slot]
-  if c and c.db == db and c.ver == A.Data.version and c.now == math.floor(now / 60) then return c.v end
+  if c and c.db == db and c.ver == A.Data.tradeVersion and c.now == math.floor(now / 60) then return c.v end
   local v = PC.Build(db, now, ah)
-  cache[slot] = { db = db, ver = A.Data.version, now = math.floor(now / 60), v = v }
+  cache[slot] = { db = db, ver = A.Data.tradeVersion, now = math.floor(now / 60), v = v }
   return v
 end
 
