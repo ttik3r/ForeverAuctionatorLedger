@@ -5,7 +5,7 @@
 	},
 	"plugins": [
 		{
-			"name": "fal",
+			"name": "fal-api",
 			"source": {
 				"source": "local",
 				"path": "./skills"

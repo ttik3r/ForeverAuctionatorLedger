@@ -73,20 +73,22 @@ which hold these rules for them, and [skills/fal-triage/SKILL.md](skills/fal-tri
 [skills/fal-api/SKILL.md](skills/fal-api/SKILL.md) is for authors of other addons that read the Ledger through
 [AHLedger.API.v1](docs/api.md). Never claim a check you did not run.
 
-### Installing the skills
+### Installing fal-api
 
-Install the skills to have them in your agent outside a clone, for example in your own addon's repository
-for `fal-api`. The `--sparse` paths fetch only the skills, not the whole repository:
+In a clone, agents read the skills from `skills/`. To have `fal-api` in your own addon's repository, install
+it into your agent. The commands fetch `main`, the released version (from 0.1.0 on), and only the skill:
 
 | Agent | Install | Update |
 |---|---|---|
-| Claude Code | `claude plugin marketplace add ttik3r/ForeverAuctionatorLedger --sparse .claude-plugin skills`, then `claude plugin install fal@fal` | `claude plugin update fal@fal` |
-| Codex | `codex plugin marketplace add ttik3r/ForeverAuctionatorLedger --sparse .agents/plugins --sparse skills`, then `codex plugin add fal@fal` | `codex plugin marketplace upgrade fal` |
-| Any other (Cursor, OpenCode, Gemini CLI and more) | `npx skills add ttik3r/ForeverAuctionatorLedger -g` | `npx skills update` |
+| Claude Code | `claude plugin marketplace add ttik3r/ForeverAuctionatorLedger --sparse .claude-plugin skills`, then `claude plugin install fal-api@fal` | `claude plugin marketplace update fal`, then `claude plugin update fal-api@fal` |
+| Codex | `codex plugin marketplace add ttik3r/ForeverAuctionatorLedger --sparse .agents/plugins --sparse skills`, then `codex plugin add fal-api@fal` | `codex plugin marketplace upgrade fal` |
+| Any other (Cursor, OpenCode, Gemini CLI and more) | `npx skills add ttik3r/ForeverAuctionatorLedger --skill fal-api -g` | `npx skills update` |
 
-Run `npx skills` with `-g`: without it, it writes the skills into the folder you are in. Start a new session
-after installing. An agent picks a skill when your request matches it; to be sure, name it ("use fal-api").
-A new skill goes into `skills/.codex-plugin/plugin.json` too (`tests/skills.lua` checks it).
+For the API on `next`, not released yet, name the branch: `ttik3r/ForeverAuctionatorLedger#next` (Claude
+Code), `--ref next` (Codex), `https://github.com/ttik3r/ForeverAuctionatorLedger/tree/next` (`npx skills`).
+Run `npx skills` with `-g`: without it, it writes the skill into the folder you are in. Start a new session
+after installing; to be sure the agent uses the skill, name it ("use fal-api"). The plugin carries `fal-api`
+only: `fal-contributing` and `fal-triage` need a clone, where [AGENTS.md](AGENTS.md) sends agents to them.
 
 ## How a pull request is reviewed
 
