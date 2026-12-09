@@ -128,6 +128,7 @@ function UI.ShowExport(text, caption)
     sf:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -34, 14)
     local eb = CreateFrame("EditBox", nil, sf)
     eb:SetMultiLine(true)
+    eb:SetMaxLetters(0) -- no cap: a long CSV export shows whole, like the import box
     eb:SetFontObject(ChatFontNormal or GameFontHighlight)
     eb:SetWidth(460)
     eb:SetAutoFocus(false)
