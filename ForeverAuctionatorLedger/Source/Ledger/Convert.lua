@@ -57,7 +57,34 @@ function CV.Verdict(itemID, ctx)
   return best
 end
 
--- The tooltip's verdict for an item id, cached a few seconds (the index with it): nil when it is not worth
+-- The index of the recipes the tooltip converts, kept while its inputs stand: the Mastercraft recipe table it read
+-- (Mastercraft.Recipes hands the same table back until a reload, an edit or its own expiry) and our cached recipes
+-- (the table and every recipe in it, by identity: Crafting.Add stores a new one). It holds no prices, so a price
+-- change leaves it alone.
+local idx -- { mc, own, n, snap = { [recipeID] = rec }, index }
+
+local function sameOwn(own, snap, n)
+  local c = 0
+  for id, rec in pairs(own) do
+    if snap[id] ~= rec then return false end
+    c = c + 1
+  end
+  return c == n
+end
+
+local function recipeIndex(db)
+  local MC = A.Mastercraft
+  local mc = MC and MC.Recipes and MC.Recipes() or nil
+  local own = db.recipes
+  local c = idx
+  if c and c.mc == mc and c.own == own and (not own or sameOwn(own, c.snap, c.n)) then return c.index end
+  local snap, n = {}, 0
+  for id, rec in pairs(own or {}) do snap[id] = rec; n = n + 1 end
+  idx = { mc = mc, own = own, n = n, snap = snap, index = CV.Index(C.AllRecipes(db)) }
+  return idx.index
+end
+
+-- The tooltip's verdict for an item id, cached a few seconds (the prices with it): nil when it is not worth
 -- converting or a price is missing.
 function CV.ForItem(itemID, now)
   if not (itemID and A.Modules.On("crafts")) then return nil end
@@ -66,7 +93,7 @@ function CV.ForItem(itemID, now)
   local ah = A.Util.AH()
   local shared = IS.Cached("cv|ctx|" .. tostring(ah), now, function()
     local _, sell = C.Chains(db)
-    return { index = CV.Index(C.AllRecipes(db)), sellOf = sell, cutRatio = A.Util.Cut(ah) }
+    return { index = recipeIndex(db), sellOf = sell, cutRatio = A.Util.Cut(ah) }
   end)
   return IS.Cached("cv|" .. itemID .. "|" .. tostring(ah), now, function() return CV.Verdict(itemID, shared) or false end) or nil
 end

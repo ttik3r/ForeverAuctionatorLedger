@@ -257,18 +257,42 @@ local function readRecipes(db)
 end
 
 -- The walk costs milliseconds and ~1 MB, and the lists ask often (the Sniper page, the deal memos), so its result is
--- kept for the saved-variables table it read, 10 seconds at most (Mastercraft edits that table in place). The result is
--- shared: callers treat it as read-only.
+-- kept for the saved-variables table it read, 10 seconds at most (Mastercraft edits that table in place). A re-walk
+-- that finds the same recipes hands back the previous table, so what keys on the result's identity (Convert's index)
+-- sees a change only when the recipes changed. Without Mastercraft the result is one shared empty table. The result
+-- is shared: callers treat it as read-only.
 local RECIPES_TTL = 10
+local NONE = {}
+
+local function sameRecipe(a, b)
+  if a.o ~= b.o or a.q ~= b.q or a.n ~= b.n or a.p ~= b.p or #a.r ~= #b.r then return false end
+  for i, e in ipairs(a.r) do
+    local f = b.r[i]
+    if e[1] ~= f[1] or e[2] ~= f[2] then return false end
+  end
+  return true
+end
+
+local function sameRecipes(a, b)
+  local n = 0
+  for id, rec in pairs(a) do
+    local o = b[id]
+    if not (o and sameRecipe(rec, o)) then return false end
+    n = n + 1
+  end
+  for _ in pairs(b) do n = n - 1 end
+  return n == 0
+end
 
 function MC.Recipes()
-  if not MC.Loaded() then return {} end
+  if not MC.Loaded() then return NONE end
   local _, db = MC.Global()
-  if not db then return {} end
+  if not db then return NONE end
   local now = time()
   local c = recipeCache
   if c and c.db == db and now - c.t < RECIPES_TTL and now >= c.t then return c.out end
   local out = readRecipes(db)
+  if c and c.db == db and sameRecipes(out, c.out) then out = c.out end
   recipeCache = { db = db, t = now, out = out }
   return out
 end
