@@ -5,11 +5,12 @@ name: PR base
 # fix, cut from the live release's tag) and `feature/<name>` (a large feature not ready for next yet) are
 # bases too. See CONTRIBUTING.md, "Branches", and docs/RELEASING.md.
 #
-# This runs on pull_request_target so it also reports on pull requests from forks. It never checks out or
-# runs the pull request's code: the commit authors are read through the API.
+# This runs on pull_request: GitHub blocks pull_request_target on public repositories by default, and the
+# checks need no write access. A pull request from a fork gets a read-only token, which is enough to read
+# its commits. It never checks out or runs the pull request's code: the commit authors are read through the API.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
 
 # Each job asks for what it reads.
