@@ -607,5 +607,46 @@ return function(A, eq, fresh, NOW)
     eq(aReads, 0, "partial pass on full candles reads no available"); eq(histCalls, 0, "nor any history")
     Auctionator, H.Current, H.PriceByKey, P.after, U.AH, P.scanHook = (table.unpack or unpack)(saved, 1, 6)
   end
+
+  -- ## Market.ValueOf reads the 14-day window, not the whole history (FAL-257)
+  do
+    local H = A.History
+    local saved = { H.History, H.HomePrice, H.Current, H.PriceByKey, H.Stamp }
+    local day, win = M.DayOf(NOW), M.VALUE_DAYS
+    local hist, asked = {}, {}
+    for d = day - 200, day do -- gaps: every 3rd day missing; old days with other prices
+      if d % 3 ~= 0 then hist[#hist + 1] = { day = d, low = d >= day - win and 1000 + d % 50 or 5, high = 2000, available = 3 + d % 4 } end
+    end
+    H.History = function(_, fromDay)
+      asked[#asked + 1] = fromDay
+      local out = {}
+      for _, e in ipairs(hist) do if not fromDay or e.day >= fromDay then out[#out + 1] = e end end
+      return out
+    end
+    H.HomePrice, H.Current, H.PriceByKey = function() return nil end, function() return nil end, function() return nil end
+    H.Stamp = function() return 1 end
+    local reads, cand, candBW = 0, {}, {}
+    for d = day - 300, day do
+      cand[d] = { c = d >= day - win and 900 + d % 17 or 7, a = 4 }
+      if d >= day - 5 then candBW[d] = { c = 3000 + d % 11, a = 2 } end
+    end
+    fresh()
+    local db = A.DB.Get()
+    db.candles = { ["777"] = cand }; db.candlesBW = { ["777"] = candBW }
+    local full = M.ComputeValue(hist, cand, nil, NOW, M.Day0())
+    local v = M.ValueOf("777", NOW, db)
+    eq(v.value, full.value, "windowed ValueOf value = value over everything"); eq(v.days, full.days, "same day count")
+    eq(v.volume, full.volume, "same volume"); eq(v.volatility, full.volatility, "same volatility")
+    eq(asked[1], day - win + 1, "ValueOf asks the history for the window only")
+    local bw = M.ValueOf("777", NOW, db, "blackwater")
+    local fullBW = M.ComputeValue(nil, candBW, nil, NOW, M.Day0())
+    eq(bw.value, fullBW.value, "Blackwater value unchanged"); eq(bw.days, fullBW.days, "Blackwater days unchanged")
+    -- candle reads: a proxy table that counts index reads; the full table would be walked with pairs
+    local counted = setmetatable({}, { __index = function(_, d) reads = reads + 1; return cand[d] end })
+    local viaProxy = M.ComputeValue({}, counted, nil, NOW, M.Day0())
+    eq(viaProxy.value, M.ComputeValue({}, cand, nil, NOW, M.Day0()).value, "candles are looked up by day")
+    eq(reads <= win, true, "candles are read for the window's days only (" .. reads .. " reads)")
+    H.History, H.HomePrice, H.Current, H.PriceByKey, H.Stamp = (table.unpack or unpack)(saved, 1, 5)
+  end
   fresh()
 end
