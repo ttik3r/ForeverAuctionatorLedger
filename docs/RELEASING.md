@@ -1,7 +1,8 @@
 # Releasing
 
-`main` holds releases only and moves once per release, by fast-forward to a tested `release/<version>`
-branch. Everything else lands in `next` first ([CONTRIBUTING.md](../CONTRIBUTING.md), "Branches").
+`main` is the default branch and holds the live release: the code on CurseForge. It moves once per release, only
+with the maintainer's approval, by fast-forward to a tested `release/<version>` branch, and the same zip then goes
+to CurseForge. Everything else lands in `next` first ([CONTRIBUTING.md](../CONTRIBUTING.md), "Branches").
 Versions are `X.Y.Z` (semver: Z for fixes, Y for features, X for a saved-data break); the tag is `vX.Y.Z`
 and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc`.
 
@@ -78,7 +79,12 @@ with `hotfix/$V` in place of `release/$V`.
 
 ## Repository settings
 
-- Default branch `next`; pull requests merge with a merge commit; head branches are deleted on merge.
+- Default branch `main`, the live release; contributors clone and branch from `next`. Pull requests merge with a
+  merge commit; head branches are deleted on merge.
+- The front page, issue forms, `pr-base.yml` on pull requests to main and the scheduled `stale.yml` all come from
+  main. A change to README.md, LICENSE, CONTRIBUTING.md, SECURITY.md or `.github/` on next reaches main at the
+  release, or sooner by a commit that copies those files from next, with the maintainer's approval. Such a commit
+  leaves out `.github/workflows/ci.yml` while main lacks the `scripts/` it runs.
 - The repository is private on GitHub Free, which has no branch protection or rulesets: nothing stops a
   push to main or a merge past a red check. The **PR base** and **Tests** checks report on every pull
   request; read them before merging. On a paid plan or a public repository, protect `main` (no direct
