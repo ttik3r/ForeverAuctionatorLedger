@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ttik3r/ForeverAuctionatorLedger?filter=v*&style=flat-square&label=release&labelColor=2a2118&color=d8a13a"></a>
-  <a href="https://www.curseforge.com/wow/addons/forever-auctionator-ledger"><img alt="CurseForge downloads" src="https://img.shields.io/curseforge/dt/1862614?style=flat-square&label=curseforge&labelColor=2a2118&color=d8a13a"></a>
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d8a13a?style=flat-square&labelColor=2a2118"></a>
+  <a href="https://www.curseforge.com/wow/addons/forever-auctionator-ledger"><img alt="CurseForge downloads" src="https://img.shields.io/curseforge/dt/1862614?style=flat-square&logo=curseforge&logoColor=white&label=CurseForge&labelColor=2a2118&color=d8a13a"></a>
+  <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ttik3r/ForeverAuctionatorLedger?filter=v*&style=flat-square&logo=github&logoColor=white&label=release&labelColor=2a2118&color=d8a13a"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d8a13a?style=flat-square&logo=opensourceinitiative&logoColor=white&labelColor=2a2118"></a>
 </p>
 
 <p align="center">
