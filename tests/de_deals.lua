@@ -361,6 +361,29 @@ return function(A, eq, fresh, NOW)
   st.dealMinProfit = rows3[1].profit
   eq(#DD.Compute({}), 1, "page Compute: a min deal profit equal to the row's profit keeps it")
   st.dealMinProfit = nil
+  -- in game the walk spreads over frames: another AH never shows rows priced at the old one, an Auctionator update
+  -- keeps the last rows until its walk is done
+  do
+    local before = DD.Compute({})
+    eq(#before == 1 and before[1].ah == "faction", true, "frames: the faction row shows")
+    local queue, ms, savedCT, savedDPS, savedAH = {}, 0, C_Timer, debugprofilestop, U.AH
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    debugprofilestop = function() ms = ms + 10; return ms end -- each key one frame's worth
+    local function drain() while #queue > 0 do local q = queue; queue = {}; for _, fn in ipairs(q) do fn() end end end
+    U.AH = function() return "blackwater" end
+    local r, s = DD.Compute({})
+    eq(#r == 0 and s.pending == true, true, "frames: another AH is pending until its walk is done, never the old AH's rows")
+    drain()
+    r, s = DD.Compute({})
+    eq(#r == 1 and r[1].ah == "blackwater" and not s.pending, true, "frames: the new AH's row once its walk is done")
+    A.History.Bump()
+    time = function() return NOW + 3 * DD.TTL end
+    local walksBefore = walks
+    local r2, s2 = DD.Compute({})
+    eq(walks == walksBefore + 1 and r2 == r and not s2.pending, true, "frames: an Auctionator update walks again, showing the last rows meanwhile")
+    drain()
+    C_Timer, debugprofilestop, U.AH = savedCT, savedDPS, savedAH
+  end
   DD.Candidate, DD.RowOf, time = realCand, realRow, savedTime
   H.Keys, C_Item, GetItemInfo, GetItemInfoInstant = savedKeys, savedC, savedGII, savedGIII
   H.Current, H.PriceByKey, H.AuctionAge = savedCur, savedKey, savedAge
