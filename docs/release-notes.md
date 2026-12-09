@@ -1,7 +1,7 @@
-# Release notes and the announcement
+# Release notes
 
-A release is written up three times from its CHANGELOG.md section: the GitHub release, the changelog of the
-CurseForge file, and the Discord post. Steps 6 and 8 of [RELEASING.md](RELEASING.md) say when.
+A release is written up twice from its CHANGELOG.md section: the GitHub release and the changelog of the
+CurseForge file. Steps 6 and 8 of [RELEASING.md](RELEASING.md) say when.
 
 ## How to write them
 
@@ -13,8 +13,8 @@ CurseForge file, and the Discord post. Steps 6 and 8 of [RELEASING.md](RELEASING
   player saw the bug.
 - One line per change, starting with what changed. Merge entries that touch the same thing.
 - Known issues say what the player sees and what to do about it, and appear only when there is one.
-- Credit reporters and contributors by the name they use there: GitHub names on GitHub, mentions on
-  Discord. Never a character, realm or real name they did not give.
+- Credit reporters and contributors by their GitHub names. Never a character, realm or real name they did
+  not give.
 - Name no date or version for work that has not shipped.
 
 ## GitHub release and CurseForge
@@ -54,57 +54,8 @@ Thanks to <GitHub names of reporters and contributors>.
 Full changelog: https://github.com/ttik3r/ForeverAuctionatorLedger/compare/v<previous>...v<V>
 ```
 
+A hotfix's summary is one sentence: "Fixes <what the player saw, in their words>."
+
 A pre-release (`v$V-rc.N`) is published with the entries waiting in `changes/`. Put one line on top in place
 of the summary: "Test build of <V> from release/<V> (<commit>), not on CurseForge. Report what you find with
 `/fal bug`."
-
-## Discord
-
-Post it once the release is on GitHub and CurseForge, in the announcements channel. `@everyone` goes on
-releases and hotfixes only; a pre-release is posted in the testers' channel without it. Links in angle
-brackets (`<https://...>`) post without a preview card. A message holds 2000 characters (4000 with Nitro):
-split a longer post at a group heading, with `@everyone` on the first part only.
-
-A release:
-
-```text
-@everyone
-
-**Forever Auctionator Ledger <V> is out**
-
-<Two or three sentences: the changes most players will notice, in their words.>
-
-**<Group>**
-- <change>
-- <change>
-
-**<Group>**
-- <change>
-
-**Smaller things**
-- <change>
-
-Known: <what the player sees, and what to do about it. Leave the line out when there is none.>
-
-Update with the CurseForge app or the zip from GitHub, then restart the game. In game, /fal new lists what changed.
-Notes: <https://github.com/ttik3r/ForeverAuctionatorLedger/releases/tag/v<V>>
-
-Thanks to everyone who reported and tested this one, and to <names, or Discord mentions>.
-```
-
-A hotfix:
-
-```text
-@everyone
-
-**Forever Auctionator Ledger <V> is out**
-
-Fixes <what the player saw, in their words>.
-
-Known: <only when there is one.>
-
-Update with the CurseForge app or the zip from GitHub, then restart the game.
-Notes: <https://github.com/ttik3r/ForeverAuctionatorLedger/releases/tag/v<V>>
-
-Thanks to <Discord mentions> who reported it.
-```
