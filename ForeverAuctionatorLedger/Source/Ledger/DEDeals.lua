@@ -642,10 +642,10 @@ function DD.SharedRows(state, o)
   if not extraKeys then -- our items are being built over frames (DD.ExtraKeys): the walk's rows until then
     local rows, st
     if m and m.walk == w then rows, st = m.rows, m.st else rows, st = w.acc.top, w.acc.st end
-    if gaveUp and not st.failed then -- the note goes on a copy: these counts are shared
-      local c = {}
+    if (st.failed or false) ~= gaveUp then -- the note follows this call's give-up, on a copy: these counts are shared
+      local c = {} -- (the memo's may carry it from a give-up that a walk at another hard key has since cleared)
       for k, v in pairs(st) do c[k] = v end
-      c.failed, st = true, c
+      c.failed, st = gaveUp or nil, c
     end
     return rows, st
   end

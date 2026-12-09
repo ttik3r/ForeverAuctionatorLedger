@@ -740,7 +740,21 @@ return function(A, eq, fresh, NOW)
     local shownRows, shownSt = DD.Compute({}) -- the walk that is given up fails in this call
     DD.ExtraKeys = realEK
     eq(shownRows == goodRows and shownSt.failed == true, true, "walk frames: given up, the rows of the last walk show with st.failed while our items are built")
-    eq(goodSt.failed == nil and select(2, DD.Compute({})).failed == true, true, "walk frames: the note is on a copy, the earlier counts are not changed")
+    local failedRows, failedSt = DD.Compute({})
+    eq(goodSt.failed == nil and failedSt.failed == true, true, "walk frames: the note is on a copy, the earlier counts are not changed")
+    -- a hard key that is no longer given up loses the note, even from the memo's counts while our items are built
+    -- (FAL-278): given up at A (the memo says failed), a walk at B fails once (the count moves to B), back at A
+    local settings = A.DB.Get().settings
+    local savedMin = settings.dealMinProfit
+    settings.dealMinProfit = (savedMin or 0) + 7
+    DD.Compute({}); drain()
+    settings.dealMinProfit = savedMin
+    DD.ExtraKeys = function() return nil end
+    local backRows, backSt = DD.Compute({})
+    DD.ExtraKeys = realEK
+    eq(backRows == failedRows and not backSt.failed, true, "walk frames: back at a hard key that is not given up, its last rows show without the note (" .. tostring(backSt.failed) .. ")")
+    eq(failedSt.failed, true, "walk frames: and the memo's counts are not changed")
+    eq(select(2, DD.Compute({})).failed == nil, true, "walk frames: and without it once our items are built")
     A.UI.LogOnce = savedLog
     H.Keys = savedKeys
 
