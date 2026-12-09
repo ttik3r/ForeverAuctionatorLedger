@@ -119,6 +119,8 @@ function CP.Compute(db, char, now, extra, opts)
   local wSum, wDays, wInferred = 0, 0, 0
   local ids = {}
   local held = holdings(db, char, now)
+  local search = extra and extra.search ~= "" and extra.search or nil
+  if search then search = search:lower() end -- once per call, not per item
   for id in pairs(held) do ids[#ids + 1] = id end
   table.sort(ids)
   for _, id in ipairs(ids) do
@@ -127,7 +129,7 @@ function CP.Compute(db, char, now, extra, opts)
     local pass = true
     if extra then
       if extra.tagMatch and not extra.tagMatch({ itemID = id, itemName = name }) then pass = false end
-      if pass and extra.search and extra.search ~= "" and not (name or ""):lower():find(extra.search:lower(), 1, true) then pass = false end
+      if pass and search and not (name or ""):lower():find(search, 1, true) then pass = false end
     end
     if pass then
       local r = { itemID = id, itemName = name, held = h.qty, bags = h.bags, bank = h.bank, mail = h.mail, ah = h.ah, chars = {} }

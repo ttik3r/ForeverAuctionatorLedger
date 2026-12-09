@@ -138,4 +138,19 @@ return function(A, eq, fresh, NOW)
   db.settings.ignoredChars = { [C1] = true }
   eq(CP.Compute(db, nil, NOW, nil, opts).qty, 0, "ignored character left out")
   db.settings.ignoredChars = nil
+
+  -- ## The search text is lowered once per call, not once per item (FAL-271)
+  fresh()
+  db = A.DB.Get()
+  db.inv = { [C1] = { bags = { [100] = 2, [200] = 3, [300] = 4, [400] = 5 }, bank = {}, mail = {}, t = { bags = NOW } } }
+  A.Data.Changed()
+  local realLower, onSearch = string.lower, 0
+  string.lower = function(x) if x == "SILK" then onSearch = onSearch + 1 end return realLower(x) end
+  local okS, S = pcall(CP.Compute, db, nil, NOW, { search = "SILK" }, opts)
+  local okE, E = pcall(CP.Compute, db, nil, NOW, { search = "" }, opts)
+  string.lower = realLower
+  eq(okS and okE, true, "search compute runs")
+  eq(onSearch <= 3, true, "the search text is lowered once per call (Compute, Aging, its query), not per item (" .. onSearch .. ")")
+  eq(S.items, 1, "search still filters by lowered name"); eq(S.rows[1].itemID, 200, "search keeps the matching item")
+  eq(E.items, 4, "empty search keeps every item")
 end
