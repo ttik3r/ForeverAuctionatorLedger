@@ -3,7 +3,10 @@
 -- the hot paths. Run from the repo root: lua5.1 scripts/bench.lua [archiveMonths]
 -- PART2=1 skips the query benches (build, size and load only the rest). Exits 1 when a full-size limit is missed:
 --   RefreshAHPanel < 100 ms, Q.Items all < 1 s, U.DepositRate < 15 ms after a posting (< 5 ms after another
---   record), SA.Context < 20 ms after a posting, warm Plan.Refresh < 100 ms.
+--   record), SA.Context < 20 ms after a posting, warm Plan.Refresh < 100 ms. The Auctionator stub has ~59k keys (51k gear
+--   keys) and the queries use the realm filter, as a real page does. Limits set 1.5x above what the code measured when
+--   they were added (each names the FAL task that should tighten it): a Stats page refresh (all, 30d), a cold tooltip
+--   after an other-gold record, a Market search (broad, narrow), the DE + Vendor walk (cold item info, re-walk, longest frame).
 -- The regression check that runs with the normal tests is tests/perf.lua (scaled data, call counters).
 io.stdout:setvbuf("no")
 local NOW = 1800000000
@@ -15,7 +18,7 @@ function UnitName() return "Char1" end
 function GetRealmName() return "Realm" end
 function UnitFactionGroup() return "Alliance" end
 function GetInboxNumItems() return 0 end
-for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
+for _, f in ipairs({ "Core/Init", "Core/Util", "Core/Data", "Core/DB", "Core/Settings", "Core/Mode", "Core/Modules", "Ledger/Match", "Ledger/Archive", "Ledger/Other", "Ledger/Query", "Ledger/Stats", "Ledger/Market", "Ledger/Sniper", "Ledger/SellChance", "Ledger/Trust", "Ledger/Cost", "Ledger/Wallet", "Ledger/Inventory", "Ledger/Tags", "Ledger/Crafting", "Ledger/Indicators", "Ledger/Destroy", "Integration/AuctionatorHistory", "Integration/Mastercraft", "Ledger/Rate", "Ledger/ItemStats", "Ledger/Verdict", "Ledger/SellAdvisor", "Ledger/API", "Ledger/StatsMore", "Ledger/DeskData", "Ledger/Flips", "Ledger/Outcomes", "Ledger/Capture", "Ledger/CraftLoop", "Ledger/Results", "Ledger/PriceCurve", "Ledger/LevelUp", "Ledger/DEDeals", "Ledger/VendorDeals", "Ledger/Phases", "Ledger/CraftStock", "Ledger/Targets", "Ledger/Plan", "Recorder/Prices", "Recorder/Inventory", "Recorder/Posting", "Recorder/Mail", "Recorder/MailExpiry", "UI/Common" }) do
   dofile("ForeverAuctionatorLedger/Source/" .. f .. ".lua")
 end
 local A = AHLedger
@@ -25,18 +28,41 @@ math.randomseed(42)
 local rnd = math.random
 local N_ITEMS, DAYS = 2000, 365
 local chars = { "Char1-Realm", "Char2-Realm", "Char3-Realm", "Char4-Realm", "Char5-Realm" }
-local house = "Realm-Alliance"
+local house = "Normal-Alliance" -- the ruleset UI.Extra() filters on (Util.Ruleset: Normal)
 
--- Auctionator stub: 90-day history per item
+-- Auctionator stub shaped like a real realm's price database: ~59k keys, 51k of them gr:id:suffix gear keys over 1,600
+-- item ids (the rest plain item ids, the 2,000 bench items among them). Entries are { h = {[day]=high}, l = {[day]=low},
+-- a = {[day]=available} } with the day numbers as strings; the bench items have a 90-day history, the rest a few days.
 local hist = {}
-Auctionator = { Database = { db = {}, GetPriceHistory = function(_, k) return hist[k] or {} end,
-  GetPrice = function(_, k) return 1000 + (tonumber(k) or 0) % 5000 end },
-  Constants = { SCAN_DAY_0 = NOW - 400 * 86400 }, API = { v1 = { GetAuctionPriceByItemID = function(_, id) return 900 + id % 5000 end } } }
+local N_GR, N_GEAR_IDS, N_PLAIN = 51000, 1600, 8000
+local aucDB = {}
+local function entry(day0, days, base)
+  local h, l, a = {}, {}, {}
+  for d = day0, day0 + days - 1 do
+    local k = tostring(d)
+    l[k] = base + rnd(0, 200); h[k] = l[k] + rnd(0, 300); a[k] = rnd(5, 400)
+  end
+  return { h = h, l = l, a = a }
+end
+Auctionator = { Database = { db = aucDB, GetPriceHistory = function(_, k) return hist[k] or {} end,
+  GetPrice = function(_, k) local e = aucDB[k]; return e and e.l[tostring(399)] or 1000 end },
+  Constants = { SCAN_DAY_0 = NOW - 400 * 86400 },
+  API = { v1 = { GetAuctionPriceByItemID = function(_, id) return 900 + id % 5000 end, GetAuctionAgeByItemID = function() return 0 end,
+    RegisterForDBUpdate = function() end } } }
+-- item info for the deal walks (ids from 20000 are gear: GetItemInfoInstant's class, GetItemInfo's quality and vendor price)
+C_Item = {
+  GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, id >= 20000 and 4 or 7 end,
+  GetItemInfo = function(id)
+    if id >= 20000 then return "Name" .. id, "|cff1eff00|Hitem:" .. id .. "::::::::|h[Name" .. id .. "]|h|r", 2, 30, 0, "", "", 1, "INVTYPE_CHEST", 0, 100, 4, 1 end
+    return "Item " .. (id - 1000), "|Hitem:" .. id .. "|h", 1, 10, 0, "", "", 20, "", 0, 5, 7, 1 end,
+  GetItemNameByID = function(id) return id >= 20000 and ("Name" .. id) or ("Item " .. (id - 1000)) end }
 for i = 1, N_ITEMS do
   local h = {}
   for d = 310, 399 do h[#h + 1] = { rawDay = d, minSeen = 1000 + (i % 50) * 10 + rnd(0, 200), maxSeen = 1500 + rnd(0, 300), available = rnd(5, 400) } end
-  hist[tostring(1000 + i)] = h; Auctionator.Database.db[tostring(1000 + i)] = {}
+  hist[tostring(1000 + i)] = h; aucDB[tostring(1000 + i)] = entry(310, 90, 1000 + (i % 50) * 10)
 end
+for i = 1, N_PLAIN - N_ITEMS do aucDB[tostring(5000 + i)] = entry(397, 3, 1000 + i % 3000) end
+for i = 1, N_GR do aucDB["gr:" .. (20000 + i % N_GEAR_IDS) .. ":" .. math.floor(i / N_GEAR_IDS)] = entry(397, 3, 2000 + (i * 37) % 9000) end
 
 local function build()
   AHLEDGER_DB = nil; A.DB.Init()
@@ -181,7 +207,9 @@ local function bench(name, fn, runs)
   print(string.format("%-46s avg %8.1f  min %8.1f ms", name, tot / runs, best))
   return best
 end
-local extra = { house = house }
+-- as UI.Extra() builds it for a page with no AH picked: the realm filter runs on every record
+local extra = { realm = A.Util.Ruleset() }
+assert(Q.RealmOf(house) == extra.realm, "bench houses must be on the filtered realm")
 local PART2 = os.getenv("PART2")
 local limits, misses = {}, 0
 local function limit(name, ms, got)
@@ -190,6 +218,9 @@ local function limit(name, ms, got)
   if not ok then misses = misses + 1 end
   print(string.format("  LIMIT %-40s %8.1f ms < %d ms  %s", name, got, ms, ok and "ok" or "MISSED"))
 end
+-- Limits (ms) of the paths added for the report's bench gaps: 1.5x the worst of several runs on origin/next (07c7dbb).
+local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS = 2000, 400, 115, 270, 120, 540, 530, 45
+local WALK_REWALK_FRAME_MS = 175
 if PART2 then local _b = bench; bench = function(n, f, r) if n:find("^Q%.") or n:find("^Archive") or n:find("^Stats.Compute") or n:find("^StatsMore") or n:find("^Market.[ONVD]") then return end return _b(n, f, r) end end
 local now = NOW
 for _, r in ipairs({ "today", "7d", "all" }) do
@@ -235,6 +266,54 @@ bench("Other.Rows all", function() A.Other.Rows(db, "all", nil, now) end)
 bench("Other.Rows today", function() A.Other.Rows(db, "today", nil, now) end)
 bench("Prices.Prune", function() A.Prices.Prune(db.candles, M.DayOf(now), 365) end)
 bench("Prices.Status (scan candles)", function() A.Prices.Status() end)
+-- Paths the report's "Bench gaps" named, each with the realm filter on. Their limits are 1.5x what origin/next measured
+-- when they were added; the FAL task expected to tighten each one is named at it.
+-- A Stats page refresh (page:Refresh: ST.Compute, then SM.Overview with its result) after a record, five tags of 40
+-- items on the page. FAL-254 tightens both (the 1 s "all" refresh is the report's biggest single cost).
+do
+  local tags = {}
+  db.tags = {}
+  for t = 1, 5 do
+    local set = {}
+    for i = 1, 40 do set[tostring(1000 + t * 40 + i)] = true end
+    db.tags["Tag " .. t] = set
+  end
+  local function statsRefresh(range)
+    return function()
+      A.Data.Changed()
+      local st = ST.Compute(db, range, nil, now, extra)
+      SM.Overview(db, range, nil, now, extra, st)
+    end
+  end
+  limit("Stats refresh all", STATS_ALL_MS, bench("Stats refresh all (cold, as after a record)", statsRefresh("all"), 1))
+  limit("Stats refresh 30d", STATS_30D_MS, bench("Stats refresh 30d (cold, as after a record)", statsRefresh("30d"), 2))
+  db.tags = nil
+end
+-- The first tooltip after an other-gold record (loot and coin land here): what the tooltip reads for an item, from cold
+-- caches. A new item each run, so only the records-wide inputs are rebuilt. FAL-255 (a version for auction records only) tightens it.
+do
+  A.DB.ready = true
+  local IS, k = A.ItemStats, 0
+  local function tip(id)
+    local item = { itemID = id, name = "Item " .. (id - 1000) }
+    IS.Stats(db, item, "30d", now); IS.LastTrades(db, item, now); IS.Hint(db, item, now); IS.Owned(db, id, now)
+    M.ValueOf(tostring(id), now)
+  end
+  limit("Tooltip after an other-gold record", TIP_MS, bench("Tooltip (cold, after an other-gold record)", function()
+    local rec = { id = A.DB.NextId(), t = now, char = chars[1], kind = "loot", amount = 100, source = "bench", itemCount = 0 }
+    A.DB.Stamp(rec); table.insert(db.other, rec); A.Data.Changed()
+    k = k + 1; tip(1001 + k) end, 5))
+  bench("Tooltip (warm, another item)", function() k = k + 1; tip(1001 + k) end, 5)
+end
+-- Market search over the 59k Auctionator keys, as MarketResults:Build calls it (the whole key list, item names from
+-- the client): "na" matches every gear key (the worst case), "name2000" a handful. FAL-256 tightens both.
+do
+  local ours, order = M.OurItems(db, now)
+  local function search(q) return function()
+    M.Search(q, order, A.History.Keys(), function(it) return M.DisplayName(it, M.NameOf) end, 50 + #order, function() end) end end
+  limit("Market search 59k keys, broad query", SEARCH_BROAD_MS, bench("Market.Search 59k keys, \"na\" (matches all gear)", search("na"), 2))
+  limit("Market search 59k keys, narrow query", SEARCH_NARROW_MS, bench("Market.Search 59k keys, \"name2000\"", search("name2000"), 2))
+end
 -- The learned deposit rate (Util.DepositRate) and the sell advisor's inputs as they run while the AH is open: after a
 -- new posting the rate is learned again, after any other record it is not.
 local function newPosting()
@@ -294,7 +373,49 @@ do
       return CR.Rows(db, CR.PriceChain(src), Q.Items(db, "all", nil, now, extra, "net", false), function() return 0 end, nameOf,
         CR.PriceChain(src, CR.SELL_ORDER))
     end,
-    buys = function(hours) return S.BuyList({ budget = math.huge, hours = hours }).rows end }
+    buys = function(hours) return S.BuyList({ budget = math.huge, hours = hours }).rows end,
+    de = function() return (A.DEDeals.Compute({})) end, vendor = function() return (A.VendorDeals.Compute({})) end }
+  -- The DE and Vendor walks over the 59k price keys run over frames (DD.FRAME_MS of profiler time each): drive them to
+  -- the end the way the game does, a frame being one C_Timer queue pass with GetTime moving, on the real clock.
+  do
+    local queue, frameNo, savedCT, savedDPS, savedGT, savedTime, shift = {}, 0, C_Timer, debugprofilestop, GetTime, time, 0
+    time = function() return NOW + shift end
+    C_Timer = { After = function(_, fn) queue[#queue + 1] = fn end }
+    debugprofilestop = function() return os.clock() * 1000 end
+    GetTime = function() return frameNo end
+    local frames, worst, total
+    local function walk(cold)
+      if cold then A.DEDeals.ResetCache(); A.VendorDeals.ResetCache()
+      else shift = shift + A.DEDeals.TTL + 1; A.History.Bump() end -- an Auctionator update, DD.TTL after the last walk
+      queue, frameNo, frames = {}, 0, 0
+      local a = os.clock()
+      local _, dst = A.DEDeals.Compute({}); local _, vst = A.VendorDeals.Compute({})
+      worst = (os.clock() - a) * 1000 -- the first frame: the key lists are copied up front
+      assert(#queue > 0 and (not cold or dst.pending and vst.pending), "both walks start")
+      while #queue > 0 do
+        local q = queue; queue = {}; frameNo = frameNo + 1; frames = frames + 1
+        local f = os.clock()
+        for _, fn in ipairs(q) do fn() end
+        worst = math.max(worst, (os.clock() - f) * 1000)
+      end
+      total = (os.clock() - a) * 1000
+    end
+    -- the first walk of a session (item info cold) and a re-walk after an Auctionator update (item info cached): the
+    -- time from the Compute that starts it to the last frame. FAL-257 (the per-key work) tightens the totals and the longest frames.
+    walk(true)
+    print(string.format("DE + Vendor walk over %d keys, cold item info: %.0f ms in %d frames, longest frame %.1f ms",
+      N_GR + N_PLAIN, total, frames, worst))
+    limit("DE + Vendor walk 59k keys, cold info", WALK_COLD_MS, total)
+    limit("DE + Vendor walk 59k keys, longest frame", WALK_FRAME_MS, worst)
+    local bestWarm, worstFrame = 1e9, 0
+    for _ = 1, 3 do walk(false); bestWarm = math.min(bestWarm, total); worstFrame = math.max(worstFrame, worst) end
+    print(string.format("DE + Vendor re-walk, item info cached: %.0f ms (best of 3), longest frame %.1f ms", bestWarm, worstFrame))
+    limit("DE + Vendor re-walk 59k keys", WALK_WARM_MS, bestWarm)
+    limit("DE + Vendor re-walk, longest frame", WALK_REWALK_FRAME_MS, worstFrame)
+    local rows, st = A.DEDeals.Compute({})
+    assert(#rows > 0 and not st.pending, "the DE walk finished with rows")
+    C_Timer, debugprofilestop, GetTime, time = savedCT, savedDPS, savedGT, savedTime
+  end
   local res = P.Refresh(db, now, opts)
   print(string.format("Plan: %d actions, %d picked", #res.actions, #res.steps))
   bench("Plan.Refresh (cold, as after a record)", function() A.Data.Changed(); P.Refresh(db, now, opts) end, 3)
