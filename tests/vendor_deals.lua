@@ -266,4 +266,46 @@ return function(A, eq, fresh, NOW)
     eq(out.items[1].stuck, 1, "the plain lot is stuck, so the stuck count is live")
   end
   VD.ResetCache()
+
+  -- ## One item info cache: both walks ask the client once per id, and an item that loads later reaches both --
+  do
+    local loaded, calls = {}, {}
+    local realItem = C_Item
+    local gearOf = { [2001] = { 4, 1 }, [2002] = { 2, 8 }, [2003] = { 4, 2 } } -- armor, weapon, armor; 2004 is a consumable
+    C_Item = {
+      GetItemInfoInstant = function(id) local g = gearOf[id] or { 0, 0 }; return id, nil, nil, nil, nil, g[1], g[2] end,
+      GetItemInfo = function(id)
+        calls[id] = (calls[id] or 0) + 1
+        if not loaded[id] then return nil end
+        local g = gearOf[id] or { 0, 0 }
+        return "Item " .. id, "|cffffffff|Hitem:" .. id .. "|r", 3, 40, nil, nil, nil, nil, "INVTYPE_CHEST", nil, 100, g[1], g[2]
+      end,
+    }
+    for _, id in ipairs({ 2001, 2002, 2004 }) do loaded[id] = true end
+    local keys = { "2001", "2002", "2003", "2004" }
+    VD.ResetCache()
+    for _, w in ipairs({ DD, VD }) do w.ItemInfo(2001); w.ItemInfo(2002); w.ItemInfo(2004) end
+    eq(calls[2001], 1, "GetItemInfo asked once for a loaded gear item across both walks")
+    eq(calls[2002], 1, "once for the second gear item")
+    eq(calls[2004], 1, "a non-gear item: Vendor asks once, the Enchanting walk never asks")
+    eq(DD.ItemInfo(2001), VD.ItemInfo(2001), "both walks read the same entry")
+    local v0 = VD.InfoVersion()
+    eq(VD.ItemInfo(2003), nil, "an unloaded item is loading for Vendor"); eq(DD.ItemInfo(2003), nil, "and for Enchanting")
+    eq(calls[2003], 1, "the unloaded item is requested once across both walks")
+    loaded[2003] = true; A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 2003, true)
+    eq(VD.InfoVersion(), v0 + 1, "one arrival moves the version once"); eq(DD.InfoVersion(), VD.InfoVersion(), "the same version for both lists")
+    local a, b = DD.ItemInfo(2003), VD.ItemInfo(2003)
+    eq(a and a.name, "Item 2003", "the Enchanting walk picks up the item that loaded later")
+    eq(b and b.vendor, 100, "the Vendor walk picks it up with its vendor price"); eq(a, b, "as the same entry")
+    eq(calls[2003], 2, "one request, one read after the arrival")
+    eq(a.subclassID, 2, "the entry carries Enchanting's subclass"); eq(a.classID, 4, "and the class")
+    -- an item the server does not know: no row for either walk, no re-ask
+    A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 2005, false)
+    VD.ResetCache()
+    gearOf[2005] = { 4, 1 }
+    eq(VD.ItemInfo(2005), nil, "unloaded 2005 for Vendor"); A.Events.Dispatch("GET_ITEM_INFO_RECEIVED", 2005, false)
+    eq(DD.ItemInfo(2005), nil, "a failed item is no gear for Enchanting"); eq(VD.ItemInfo(2005).vendor, 0, "and a zero-price entry for Vendor")
+    C_Item = realItem
+    VD.ResetCache()
+  end
 end

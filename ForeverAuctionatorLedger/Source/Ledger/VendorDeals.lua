@@ -11,6 +11,7 @@
 local A = AHLedger
 local U = A.Util
 local VD = {}
+local DD = A.DEDeals -- loads first (the .toc order)
 A.VendorDeals = VD
 
 VD.LIST_NAME = "Ledger Vendor" -- Auctionator shopping list of the under-vendor rows
@@ -25,51 +26,16 @@ function VD.Margin()
 end
 function VD.GearOn() return A.DB.Get().settings.vendorGear ~= false end
 
--- Item facts: { name, link, quality, ilvl, classID, equipLoc, vendor }, or nil, true while the client has
--- not loaded the item. An item GetItemInfo had to request is not asked again until its
--- GET_ITEM_INFO_RECEIVED / ITEM_DATA_LOAD_RESULT (VD.ItemLoaded) or VD.REQUEST_RETRY seconds later.
--- Cached per session; tests replace VD.ItemInfo.
-VD.REQUEST_RETRY = 600
+-- Item facts: the entry DD.LoadInfo keeps for the session (shared with the Enchanting walk), or nil, true
+-- while the client has not loaded the item. Tests replace VD.ItemInfo.
 -- A request is a GetItemInfo call that comes back unloaded (the server is asked). Cached items and calls
 -- on loaded items never use the budget. Once it is spent, uncached items are reported loading, unasked.
 VD.REQUEST_BUDGET = 40
-local infoCache = {}
 local tool = {} -- Compute's memo (DEDeals.SharedRows state)
-local requested = {} -- [itemID] = when GetItemInfo came back empty (the client asked the server for it)
-local infoVersion = 0 -- bumped when a requested item arrives
-function VD.ItemInfo(itemID, budget)
-  local c = infoCache[itemID]
-  if c then return c end
-  local asked = requested[itemID]
-  if asked and time() - asked < VD.REQUEST_RETRY then return nil, true end
-  if budget and budget.left <= 0 then return nil, true end
-  local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-  if not get then return nil end
-  local ok, name, link, quality, ilvl, _, _, _, _, equipLoc, _, sell, classID = pcall(get, itemID)
-  if not ok or type(quality) ~= "number" then -- not loaded yet: the client asked the server
-    requested[itemID] = time()
-    if budget then budget.left = budget.left - 1 end
-    return nil, true
-  end
-  requested[itemID] = nil
-  local info = { name = U.ReadableString(name, "item name"), link = U.ReadableString(link, "item link"), quality = quality,
-    ilvl = ilvl, classID = classID, equipLoc = equipLoc, vendor = type(sell) == "number" and sell or 0 }
-  infoCache[itemID] = info
-  return info
-end
-function VD.ResetCache() tool.walk = nil; infoCache, requested, tool = {}, {}, {} end -- test hook (a running walk stops)
-
--- An item arrived from the server (success false: no such item). True when it was one VD.ItemInfo asked for.
-function VD.ItemLoaded(itemID, success)
-  if not (itemID and requested[itemID]) then return false end
-  requested[itemID] = nil
-  if success == false then infoCache[itemID] = { vendor = 0 } end
-  infoVersion = infoVersion + 1
-  return true
-end
-function VD.InfoVersion() return infoVersion end
-A.Events.Register("GET_ITEM_INFO_RECEIVED", function(_, itemID, success) VD.ItemLoaded(itemID, success) end)
-A.Events.Register("ITEM_DATA_LOAD_RESULT", function(_, itemID, success) VD.ItemLoaded(itemID, success) end)
+local craftMemo -- CraftCompute's memo
+function VD.ItemInfo(itemID, budget) return DD.LoadInfo(itemID, budget) end
+function VD.ResetCache() tool.walk = nil; DD.ResetInfo(); tool, craftMemo = {}, nil end -- test hook (a running walk stops)
+VD.ItemLoaded, VD.InfoVersion = DD.ItemLoaded, DD.InfoVersion -- one cache, one set of requests, one version
 
 -- Armor or a weapon: the items "use then vendor" applies to.
 function VD.IsGear(info)
@@ -162,7 +128,6 @@ function VD.Compute(opts)
   if not A.Modules.On("vendor") then return {}, newVDSt() end
   local shared = not (opts.db or opts.now or opts.keys or opts.infoOf or opts.priceOf)
   local db, now = opts.db or A.DB.Get(), opts.now or time()
-  local DD = A.DEDeals
   local budget = { left = VD.REQUEST_BUDGET } -- client requests this Compute (or the walk it starts) may still make
   local neutral = A.History.Neutral()
   local ctx = { db = db, now = now, ah = opts.ah or U.AH() or "faction",
@@ -174,7 +139,7 @@ function VD.Compute(opts)
     before = VD.Before, count = countVD, newSt = newVDSt, limit = opts.limit or VD.LIMIT }
   if not shared then return DD.Rows(DD.CandidateKeys(db, now, opts.keys), o) end
   local stamp = A.History.Stamp()
-  o.name, o.module, o.ttl, o.now, o.info = "vendor", "vendor", VD.TTL, now, infoVersion
+  o.name, o.module, o.ttl, o.now, o.info = "vendor", "vendor", VD.TTL, now, DD.InfoVersion()
   o.hard = table.concat({ tostring(db), ctx.ah, ctx.maxAge, tostring(ctx.gear), ctx.margin, ctx.minProfit, o.limit }, ":")
   o.soft = table.concat({ stamp, math.floor(now / 3600) }, ":")
   o.extras = table.concat({ A.Data.version, db.nextId or 0, A.Sniper.HitsVersion() }, ":")
@@ -254,7 +219,6 @@ end
 -- Rows for every recipe (memoised as VD.Compute: the call without db, now, recipes, infoOf or buyOf reuses
 -- them while the records, recipes, AH, Auctionator's database, items loaded and the hour stay).
 -- Returns rows, { seen, rows, loading }.
-local craftMemo
 function VD.CraftCompute(opts)
   opts = opts or {}
   if not (A.Modules.On("vendor") and A.Modules.On("crafts")) then return {}, { seen = 0, rows = 0, loading = 0 } end
@@ -265,7 +229,7 @@ function VD.CraftCompute(opts)
   local sig
   if shared then
     local stamp, followsDB = A.History.Stamp()
-    sig = table.concat({ A.Data.version, db.nextId or 0, C.Count(db), tostring(U.AH() or "faction"), limit, stamp, infoVersion,
+    sig = table.concat({ A.Data.version, db.nextId or 0, C.Count(db), tostring(U.AH() or "faction"), limit, stamp, DD.InfoVersion(),
       math.floor(now / 3600), A.Market.MinDealProfit(db.settings) }, ":")
     if craftMemo and craftMemo.sig == sig and (followsDB or now - craftMemo.t < VD.TTL) then return craftMemo.rows, craftMemo.st end
   end
