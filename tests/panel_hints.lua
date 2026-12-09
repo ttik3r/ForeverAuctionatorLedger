@@ -8,17 +8,20 @@ return function(A, eq, fresh, NOW)
       state = state or "open", char = char, house = "R-A" }
     for k, v in pairs(extra or {}) do p[k] = v end
     db.postings[p.id] = p
+    A.Data.Changed() -- a recorder calls it after every record; the trade caches key on it
     return p
   end
   local function sale(p, t, qty, unit)
     db.sales[#db.sales + 1] = { id = A.DB.NextId(), t = t, itemID = p.itemID, qty = qty, gross = unit * qty, cut = 0,
       postingId = p.id, char = char, house = "R-A" }
     p.state = "done"
+    A.Data.Changed()
   end
   local function fail(p, t, kind)
     db.failures[#db.failures + 1] = { id = A.DB.NextId(), t = t, itemID = p.itemID, qty = p.qty, kind = kind,
       depositLost = 0, postingId = p.id, char = char, house = "R-A" }
     p.state = "lost"
+    A.Data.Changed()
   end
   local function reset() fresh(); db = A.DB.Get(); char = A.Util.Char(); A.ItemStats.Invalidate() end
 

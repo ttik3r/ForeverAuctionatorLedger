@@ -423,6 +423,7 @@ function J.Apply(plan, done, source)
     local ok, err = pcall(function()
       for n = i, last do insert(db, queue[n][1], queue[n][2], importId) end
     end)
+    A.Data.Invalidate() -- the batch's records are in: caches built between batches drop (no view refresh until the end)
     if not ok then
       local entry = importId and A.ImportLog.Last(db)
       if entry and entry.id == importId then entry.partial = true end

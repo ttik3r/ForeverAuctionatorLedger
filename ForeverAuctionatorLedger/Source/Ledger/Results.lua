@@ -380,10 +380,10 @@ function RS.StopReason(it)
 end
 
 -- The stop-posting list over RS.STOP_RANGE, every character not ignored: { byID = { [itemID] = reason },
--- byName = { [name] = reason } (items with no id) }, reasons as RS.StopReason. Cached per data version and hour
--- like RS.Cached; shared, read-only. The Plan's stop list.
+-- byName = { [name] = reason } (items with no id) }, reasons as RS.StopReason. Cached per trade version and hour;
+-- shared, read-only. The Plan's stop list.
 function RS.StopList(db, now)
-  return A.Data.Memo(db, "rs|stop|" .. math.floor(now / 3600), function()
+  return A.Data.TradeMemo(db, "rs|stop|" .. math.floor(now / 3600), function()
     local byID, byName = {}, {}
     for _, it in ipairs(Q.Items(db, RS.STOP_RANGE, nil, now, nil)) do
       if RS.IsStop(it) then
@@ -394,12 +394,101 @@ function RS.StopList(db, now)
   end)
 end
 
--- The stop-posting reason of item = { itemID, name } (RS.StopList), or nil when not on the list. The item
--- tooltip's flag and Stats > By item's.
+-- The records of the Query.Items row of item id X over the view's lists: { sales, failures, purchases }, each in
+-- list order. The row holds the records with that id plus the id-less ones whose name belongs to exactly one id in
+-- the whole view (Query.Items' groupKey), found through the per-list record index.
+local function rowRecords(view, X)
+  local M = A.Market
+  local lists = { { view.sales or {} }, { view.failures or {} }, { view.purchases or {} } }
+  local names, any = {}, false
+  for _, l in ipairs(lists) do
+    l[2] = M.IndexOf(l[1])
+    l[3] = l[2].byID[X]
+    if l[3] then
+      any = true
+      for _, r in ipairs(l[3]) do if r.itemName then names[r.itemName] = true end end
+    end
+  end
+  if not any then return nil end
+  local joined = {}
+  for n in pairs(names) do
+    local only = true
+    for _, l in ipairs(lists) do
+      for _, r in ipairs(l[2].byName[n] or {}) do
+        local id = r.itemID or U.ItemIDFromLink(r.link)
+        if id and id ~= X then only = false; break end
+      end
+      if not only then break end
+    end
+    if only then joined[#joined + 1] = n end
+  end
+  local out = {}
+  for i, l in ipairs(lists) do
+    local ix, rows = l[2], l[3] or {}
+    local extra
+    for _, n in ipairs(joined) do
+      local noID = ix.noID[n]
+      if noID then
+        extra = extra or {}
+        for _, r in ipairs(noID) do extra[#extra + 1] = r end
+      end
+    end
+    if extra then
+      local merged = {}
+      for _, r in ipairs(rows) do merged[#merged + 1] = r end
+      for _, r in ipairs(extra) do merged[#merged + 1] = r end
+      local pos = M.Positions(ix)
+      table.sort(merged, function(a, b) return pos[a] < pos[b] end)
+      rows = merged
+    end
+    out[i] = rows
+  end
+  return out[1], out[2], out[3]
+end
+
+-- The stop-posting reason of item = { itemID, name }, or nil when it is not on the list (RS.StopList). The item
+-- tooltip's flag and Stats > By item's. An item with an id is worked out from its own records, to the number the
+-- item's Query.Items row over RS.STOP_RANGE gives (same group, same cost basis, same flags) without building
+-- the rows of every item; one without an id reads the list.
 function RS.StopOf(db, item, now)
-  local m = RS.StopList(db, now)
-  if item.itemID then return m.byID[item.itemID] end
-  return item.name and m.byName[item.name] or nil
+  local id = item.itemID
+  if not id then
+    local m = RS.StopList(db, now)
+    return item.name and m.byName[item.name] or nil
+  end
+  local start = Q.StartOf(RS.STOP_RANGE, now)
+  local view = A.Archive.View(db, start)
+  local sales, failures, purchases = rowRecords(view, id)
+  if not sales then return nil end
+  local it = { soldQty = 0, gross = 0, cut = 0, depositLost = 0, depositBack = 0, expiredQty = 0, cancelFees = 0,
+    cancelledQty = 0, boughtQty = 0, spent = 0 }
+  local hasID, name
+  local function see(r)
+    if name == nil then name = r.itemName or "?" end
+    if r.itemID or U.ItemIDFromLink(r.link) then hasID = true end
+  end
+  for _, r in ipairs(Q.Filter(sales, RS.STOP_RANGE, nil, now, nil)) do
+    see(r)
+    it.soldQty = it.soldQty + (r.qty or 0); it.gross = it.gross + (r.gross or 0); it.cut = it.cut + (r.cut or 0)
+    it.depositBack = it.depositBack + (r.depositBack or 0)
+  end
+  for _, r in ipairs(Q.Filter(failures, RS.STOP_RANGE, nil, now, nil)) do
+    see(r)
+    it.depositLost = it.depositLost + (r.depositLost or 0)
+    if r.kind == "expired" then it.expiredQty = it.expiredQty + (r.qty or 0)
+    elseif r.kind == "cancelled" then
+      it.cancelledQty = it.cancelledQty + (r.qty or 0); it.cancelFees = it.cancelFees + (r.fee or 0)
+    end
+  end
+  for _, r in ipairs(Q.Filter(purchases, RS.STOP_RANGE, nil, now, nil)) do see(r) end
+  -- no record with the id in the window: the row has no item id and is listed by its name
+  if not hasID then return nil end
+  if A.Cost then it.avgCost = A.Cost.Basis(view, { itemID = id, name = name }) end
+  local fl = A.Rate.Flags({ sold = it.soldQty, expired = it.expiredQty, depositLost = it.depositLost,
+    depositBack = it.depositBack, gross = it.gross, cut = it.cut, cost = it.avgCost })
+  it.sellThrough, it.lostDepositRate, it.stop = fl.sellThrough, fl.lostDepositRate, fl.stop
+  if RS.IsStop(it) then return RS.StopReason(it) end
+  return nil
 end
 
 -- db, range, char, now, extra as for Query.Filter. opts: { valueOf(itemID), vendorOf(itemID, link),

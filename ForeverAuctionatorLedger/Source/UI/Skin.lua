@@ -318,12 +318,14 @@ end
 
 -- Icon texture for an item id or link; the question mark when unknown.
 -- Mail-derived records carry only an item name: map names to ids from our postings
--- (recorded with item ids), rebuilt when the data changes.
-local nameIDs
-A.Data.Subscribe(function() nameIDs = nil end)
+-- (recorded with item ids), rebuilt when a trade record changes (not for loot or other gold). A name the client does
+-- not know yet is remembered as a miss for MISS_TTL seconds, so a list of such rows asks the client once, not once per
+-- draw, and still picks the item up when the client has cached it.
+local MISS_TTL = 10
+local nameIDs, nameMiss, nameIDsV
 local function idForName(name)
-  if not nameIDs then
-    nameIDs = {}
+  if not nameIDs or nameIDsV ~= A.Data.tradeVersion then
+    nameIDs, nameMiss, nameIDsV = {}, {}, A.Data.tradeVersion
     if A.DB.ready then
       for _, p in ipairs(A.Query.PostingList(A.DB.Get(), nil, true)) do
         local n = p.itemName or (p.link and U.NameFromLink(p.link))
@@ -335,10 +337,11 @@ local function idForName(name)
     end
   end
   local id = nameIDs[name]
-  if not id and A.Purchase then
-    id = A.Purchase.IDForName(name) -- cached by the client (bags, bank); old purchases carry no id
-    nameIDs[name] = id
-  end
+  if id then return id end
+  local now, asked = time(), nameMiss[name]
+  if asked and now >= asked and now - asked < MISS_TTL then return nil end
+  id = A.Purchase and A.Purchase.IDForName(name) -- cached by the client (bags, bank); old purchases carry no id
+  if id then nameIDs[name] = id else nameMiss[name] = now end
   return id
 end
 

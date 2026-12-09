@@ -7281,6 +7281,27 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
   checkNoErrors("help page")
 end
 
+-- FAL-255: a row whose item the client does not know asks the client once, not once per draw; a posting of the
+-- name found later (a trade record: Data.Changed) still gives the icon an id
+do
+  local S, db = A.UI.Skin, A.DB.Get()
+  local calls, realAsk = 0, A.Purchase.IDForName
+  A.Purchase.IDForName = function(name) calls = calls + 1; return realAsk(name) end
+  for _ = 1, 5 do S.IconFor(nil, "Nameless Wonder") end
+  check(calls == 1, "an unknown item name asked the client " .. calls .. " times in five draws")
+  A.Data.OtherChanged()
+  S.IconFor(nil, "Nameless Wonder")
+  check(calls == 1, "a loot or other-gold record made the unknown name ask again")
+  local id = A.DB.NextId()
+  db.postings[id] = { id = id, t = time(), itemID = 2589, itemName = "Nameless Wonder", qty = 1, state = "open", char = A.Util.Char(), house = "Realm-Alliance" }
+  A.Data.Changed()
+  local icon = S.IconFor(nil, "Nameless Wonder")
+  check(icon == S.IconFor(2589), "a posting of the name did not give its icon (" .. tostring(icon) .. ")")
+  db.postings[id] = nil
+  A.Data.Changed()
+  A.Purchase.IDForName = realAsk
+end
+
 -- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process.
 do
   local lua = assert(arg and arg[-1], "can't find the Lua interpreter for the layout sweep")

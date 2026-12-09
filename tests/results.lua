@@ -263,4 +263,90 @@ return function(A, eq, fresh, NOW)
   eq(db.ahVisits[1].stop, NOW, "AUCTION_HOUSE_CLOSED closes it")
   eq(A.CaptureRec.Visit(), nil, "no live visit after close")
   A.CaptureRec.Reset()
+
+  -- ## StopOf (FAL-255): an item's stop flag worked out from its own records equals its row of the catalogue-wide list
+  do
+    reset()
+    local seed = 12345
+    local function rnd(n) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n + 1 end
+    local ME, ALT = CHAR, "Alt-Realm"
+    db.settings.ignoredChars = { [ALT] = true }
+    local function nameOf(i) return (i == 2 or i == 3) and "Twin" or ("Thing " .. i) end -- ids 2002 and 2003 share a name
+    local nameOnly = 0
+    local function ident(i)
+      local k = rnd(100)
+      local id, name = 2000 + i, nameOf(i)
+      if k <= 60 then return { itemID = id, itemName = name, link = "|cff1eff00|Hitem:" .. id .. "::::::::|h[" .. name .. "]|h|r" } end
+      if k <= 75 then return { itemName = name, link = "|cff1eff00|Hitem:" .. id .. "::::::::|h[" .. name .. "]|h|r" } end
+      nameOnly = nameOnly + 1
+      return { itemName = name } -- mail-derived: a name only
+    end
+    local function stamp(r, i)
+      for k, v in pairs(ident(i)) do r[k] = v end
+      r.id = id(); r.t = NOW - rnd(60 * DAY); r.char = rnd(5) == 1 and ALT or ME
+      return r
+    end
+    for _ = 1, 700 do
+      local i = rnd(30)
+      local k = rnd(10)
+      if k <= 3 then
+        local g = rnd(5000)
+        table.insert(db.sales, stamp({ qty = rnd(4), gross = g, cut = math.floor(g / 20), depositBack = rnd(50) }, i))
+      elseif k <= 8 then
+        table.insert(db.failures, stamp({ kind = rnd(4) == 1 and "cancelled" or "expired", qty = rnd(4), depositLost = rnd(400), fee = rnd(30) }, i))
+      else
+        local q = rnd(5)
+        table.insert(db.purchases, stamp({ qty = q, price = q * rnd(300), unit = 1 }, i))
+      end
+    end
+    -- ids whose records are all outside the 30 days, their name carried by recent name-only records
+    for n = 1, 8 do
+      table.insert(db.failures, { id = id(), t = NOW - 5 * DAY, char = ME, kind = "expired", itemName = "Ghost", qty = 1, depositLost = 500 })
+    end
+    table.insert(db.sales, { id = id(), t = NOW - 50 * DAY, char = ME, itemID = 2040, itemName = "Ghost", qty = 1, gross = 10, cut = 0 })
+    -- a name two ids carry: its name-only records belong to neither id
+    for _, tid in ipairs({ 2050, 2051 }) do
+      table.insert(db.sales, { id = id(), t = NOW - 3 * DAY, char = ME, itemID = tid, itemName = "Pair", qty = 5, gross = 5000, cut = 0, depositBack = 10 })
+    end
+    for n = 1, 8 do
+      table.insert(db.failures, { id = id(), t = NOW - 2 * DAY, char = ME, kind = "expired", itemName = "Pair", qty = 1, depositLost = 500 })
+    end
+    -- plain names no id ever carries
+    for n = 1, 8 do
+      table.insert(db.failures, { id = id(), t = NOW - 2 * DAY, char = ME, kind = "expired", itemName = "Orphan", qty = 1, depositLost = 500 })
+    end
+    db.costOverrides = { ["2004"] = 1, ["2005"] = 100000, ["2006"] = 0 }
+    for _, name in ipairs({ "sales", "failures", "purchases" }) do
+      table.sort(db[name], function(a, b) if a.t ~= b.t then return a.t < b.t end return a.id < b.id end)
+    end
+    A.Data.Changed()
+    eq(nameOnly > 40, true, "the data has name-only records (" .. nameOnly .. ")")
+
+    local function compare(tag)
+      local list = RS.StopList(db, NOW)
+      local stops, clear = 0, 0
+      for i = 0, 41 do
+        local want = list.byID[2000 + i]
+        local got = RS.StopOf(db, { itemID = 2000 + i, name = nameOf(i) }, NOW)
+        eq(got, want, tag .. ": stop reason of item " .. (2000 + i))
+        if want then stops = stops + 1 else clear = clear + 1 end
+      end
+      eq(stops >= 3 and clear >= 3, true, tag .. ": the data has stops and non-stops (" .. stops .. "/" .. clear .. ")")
+      eq(list.byName.Pair ~= nil and list.byID[2050] == nil and RS.StopOf(db, { itemID = 2050, name = "Pair" }, NOW) == nil, true,
+        tag .. ": a name of two ids keeps its id-less records out of both")
+      eq(list.byName.Ghost ~= nil, true, tag .. ": the id-less row of a merged name is listed by name")
+      eq(RS.StopOf(db, { itemID = 2040, name = "Ghost" }, NOW), nil, tag .. ": ...and not by its id")
+      eq(RS.StopOf(db, { name = "Orphan" }, NOW), list.byName.Orphan, tag .. ": a name only reads the list")
+      eq(list.byName.Orphan ~= nil, true, tag .. ": an unknown name is listed")
+    end
+    compare("live")
+    eq(#A.Archive.View(db, nil).sales, #db.sales, "nothing archived yet")
+    A.Archive.Run(db, 1, NOW)
+    eq(next(db.archive) ~= nil, true, "records are archived")
+    compare("archived")
+    A.Archive.Restore(db)
+    db.settings.ignoredChars = nil
+    A.Data.Changed()
+    compare("no ignored character")
+  end
 end
