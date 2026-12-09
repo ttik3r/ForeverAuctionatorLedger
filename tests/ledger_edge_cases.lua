@@ -95,6 +95,12 @@ return function(A, eq, fresh, NOW)
     A.Mail.Scan()
     eq(A.DB.Get().failures[1].depositLost, 120, "expiry loses the second post's deposit")
     eq(A.DB.Get().failures[1].postingId, by[2771].id, "expiry matched the second post")
+    -- PostItem's bid and buyout are per unit (the sell frame's total is quantity x buyout)
+    C_AuctionHouse.PostItem(loc(556), 2, 3, 600, 700)
+    C_AuctionHouse.PostItem(loc(557), 2, 2, 450, nil)
+    for _, p in pairs(A.DB.Get().postings) do by[p.itemID] = p end
+    eq(by[556].unit, 700, "item post of 3 keeps the unit buyout"); eq(by[556].qty, 3, "item post of 3 qty")
+    eq(by[557].unit, 450, "bid-only item post keeps the unit bid")
   end)
 
   case("4. postage and C.O.D. paid to strangers stay mail", function()

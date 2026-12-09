@@ -158,8 +158,8 @@ local function hookItem(loc, duration, quantity, bid, buyout)
   local deposit
   local ok, d = pcall(C_AuctionHouse.CalculateItemDeposit, loc, duration, quantity)
   if ok then deposit = d end
-  local total = (buyout and buyout > 0) and buyout or bid
-  local unit = total and quantity and quantity > 0 and math.floor(total / quantity) or total
+  -- bid and buyout are per unit: the sell frame's total is quantity x buyout
+  local unit = (buyout and buyout > 0) and buyout or bid
   P.Add({ itemID = id, link = link, qty = quantity, unit = unit,
           duration = duration, deposit = deposit })
 end
