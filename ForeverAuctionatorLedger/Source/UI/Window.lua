@@ -380,7 +380,7 @@ function UI.OpenPage(key)
   if mod and not A.Modules.On(mod) then A.Modules.Tell(mod); return true end
   key = UI.PageKey(key)
   local f = UI.GetWindow()
-  if not (f and f.view and f.view.pages[key]) then return false end
+  if not (f and f.view and f.view:HasPage(key)) then return false end -- SetPage builds the page, and only when the mode shows it
   f:Show()
   f.view:SetPage(key)
   return true

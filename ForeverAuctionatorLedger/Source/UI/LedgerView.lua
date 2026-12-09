@@ -399,6 +399,7 @@ function UI.CreateLedgerView(parent, opts)
   -- A page is built when it is first asked for (its first SetPage, or code that reaches into it: view.pages[key]), not
   -- with the window: most sessions open one or two of them. A page that cannot be built is logged once and stays absent.
   local defs, failed, building = {}, {}, {}
+  local syncTrade -- defined below the page list; a page that fails to build takes its tab away
   for _, p in ipairs(built) do defs[p.key] = p end
   has = function(key) return defs[key] ~= nil and not failed[key] end
   setmetatable(view.pages, { __index = function(pages, key)
@@ -415,9 +416,11 @@ function UI.CreateLedgerView(parent, opts)
     end
     failed[key] = true
     UI.LogOnce("page-" .. key, "the " .. p.label .. " page could not be built: " .. tostring(page))
+    if syncTrade then syncTrade(); layoutNav(S.theme) end
   end })
+  function view:HasPage(key) return has(key) end
   -- The trading row: destinations whose page was built and whose module is on. Flow only shows the items it is given.
-  local function syncTrade()
+  syncTrade = function()
     local shown = {}
     for _, it in ipairs(tradeItems) do
       if has(it.page) and (not it.mod or A.Modules.On(it.mod)) then shown[#shown + 1] = it else it.b:Hide() end
@@ -476,7 +479,9 @@ function UI.CreateLedgerView(parent, opts)
     self.page = key
     if opts.onPage then opts.onPage(key) end
     if key == "bags" then self.pages.bags:Open(arg) end -- nil shows all ways; a way or item ID opens its list
-    for k, page in pairs(self.pages) do page.frame:SetShown(k == key) end
+    local open = {} -- the built pages, collected first: nothing below may build one while the table is walked
+    for k, page in pairs(self.pages) do open[k] = page end
+    for k, page in pairs(open) do page.frame:SetShown(k == key) end
     for k, tab in pairs(self.tabs) do tab:SetSelected(k == key) end
     gear:SetSelected(key == "settings")
     help:SetSelected(key == "help")
