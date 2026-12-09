@@ -19,7 +19,7 @@
 <p align="center">
   <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ttik3r/ForeverAuctionatorLedger?filter=v*&style=flat-square&label=release&labelColor=2a2118&color=d8a13a"></a>
   <a href="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ttik3r/ForeverAuctionatorLedger/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-d8a13a?style=flat-square&labelColor=2a2118"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d8a13a?style=flat-square&labelColor=2a2118"></a>
 </p>
 
 <p align="center">
@@ -163,7 +163,7 @@ changelog fragments and review: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
 
 World of Warcraft and Blizzard Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc.
 Forever Auctionator Ledger is a fan-made addon, not affiliated with or endorsed by Blizzard Entertainment or the

@@ -89,4 +89,4 @@ fails the safety read is closed with the reason.
 
 ## Licence
 
-The addon is GPL-3.0 ([LICENSE](LICENSE)). By contributing you agree your contribution is under it.
+The addon is MIT-licensed ([LICENSE](LICENSE)). By contributing you agree your contribution is under it.

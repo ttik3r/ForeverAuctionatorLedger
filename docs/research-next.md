@@ -100,7 +100,7 @@ User comments (26 threads, 23 Nov to 1 Dec, read via `curseforge.com/api/v1/mods
 
 - **Price lookup away from the AH**: "why can't I search for item prices from cache when I'm not standing at the AH", and a price chart per item. Profiteer's Search needs the AH open. Our Market view searches and charts any item from the minimap window: say so on our page.
 - **Coexisting with Auctionator**: Profiteer hides Blizzard's AH frame, which hid Auctionator until a setting was added. Users also asked how to keep Auctionator scans running. Being a plugin is our edge.
-- **Desktop app trust**: asks to open-source the app, SmartScreen blocks, auto-updates without hashes or VirusTotal links, Linux and Mac asks, a server-side install block. Also an edge for us (GPL, no binary). Keep it.
+- **Desktop app trust**: asks to open-source the app, SmartScreen blocks, auto-updates without hashes or VirusTotal links, Linux and Mac asks, a server-side install block. Also an edge for us (open source, no binary). Keep it.
 - **Bad data from partial checks**: My Auctions' automatic price checks set "ridiculous" lowest prices until a full manual scan. Same failure as our candle-quality item 7a; full vs partial tagging (AHL-73) and Trust (AHL-61) cover it.
 - **Secret values**: a Lua error at `LOOT_OPENED` in dungeons with a roll open ("attempt to compare a secret string value"). Our `Recorder/OtherGold.lua` handles `LOOT_OPENED`; the AHL-50 guards must cover loot slot and source data.
 - **Tooltip control**: users wanted to hide disenchant info entirely and the Blackwater lines. Every tooltip line we add stays its own toggle.
