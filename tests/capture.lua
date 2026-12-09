@@ -86,8 +86,10 @@ return function(A, eq, fresh, NOW)
   cp.state = "open"; cp.auctionID = 888
   A.Posting.OnCancel(888)
   money = 99800
+  local v = A.Data.version
   A.Posting.OnMoney()
   eq(cp.cancelFee, 200, "cancel fee from money change")
+  eq(A.Data.version > v, true, "the cancel fee refreshes the views")
   eq(A.Match.RecordFailure("cancelled", { itemName = "Bud", qty = 2, t = NOW }).fee, 200, "failure record carries the fee")
   local cp2 = A.Posting.Add({ itemID = 11, link = "|Hitem:11::|h[Leaf]|h", qty = 1, unit = 10, duration = 1 })
   cp2.state = "open"; cp2.auctionID = 889

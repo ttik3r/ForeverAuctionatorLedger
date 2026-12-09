@@ -208,7 +208,7 @@ function P.OnMoney()
   if dp then depositsSeen[dp] = true; return end
   local c = table.remove(pendingCancels, 1)
   for _, p in pairs(A.DB.Get().postings) do
-    if p.auctionID and p.auctionID == c.auctionID then p.cancelFee = fee; break end
+    if p.auctionID and p.auctionID == c.auctionID then p.cancelFee = fee; A.Data.Changed(); break end
   end
 end
 
