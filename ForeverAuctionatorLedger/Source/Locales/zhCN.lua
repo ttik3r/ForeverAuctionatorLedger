@@ -1096,6 +1096,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["openable"] = "可打开"
   L["Skipped %s"] = "已跳过%s"
   L["Kept x%d%s"] = "保留 x%d%s"
+  L["Held for Targets x%d%s"] = "为目标保留 x%d%s"
   L["worth %s at %s"] = "价值%s（按%s）"
   L["%s x%d: %s"] = "%s x%d：%s"
   L["+%s over %s"] = "+%s，高于%s"
