@@ -924,6 +924,27 @@ if search then
   check(mv.query == "linen", "typing did not reach the market search (query=" .. tostring(mv.query) .. ")")
   check(visibleTexts():find("SEARCH RESULTS", 1, true), "no 'Search results' header after typing")
   check(visibleTexts():find("Linen Cloth", 1, true), "Linen Cloth missing from search results")
+  -- typing is debounced: a burst of letters is one search after the pause; Enter and an emptied box act at once
+  do
+    local runs, realRefresh = 0, mv.Refresh
+    mv.Refresh = function(self, ...) runs = runs + 1; return realRefresh(self, ...) end
+    search:SetText("")
+    tickSeconds(0.3); runs = 0
+    for ch in ("copper"):gmatch(".") do PG.char(ch) end
+    check(runs == 0 and mv.query == "", "typing searched per keystroke (" .. runs .. " refreshes, query=" .. tostring(mv.query) .. ")")
+    tickSeconds(0.3)
+    check(runs == 1 and mv.query == "copper", "a burst of letters should search once after the pause (" .. runs .. " refreshes, query=" .. tostring(mv.query) .. ")")
+    PG.key("Backspace"); PG.key("Backspace")
+    PG.key("Enter")
+    check(mv.query == "copp", "Enter should search at once (query=" .. tostring(mv.query) .. ")")
+    click(search, "market search box (again)")
+    for _ = 1, 4 do PG.key("Backspace") end
+    check(mv.query == "", "emptying the box should clear the search at once (query=" .. tostring(mv.query) .. ")")
+    for ch in ("linen"):gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+    mv.Refresh = realRefresh
+    check(mv.query == "linen", "typing did not come back to the market search (query=" .. tostring(mv.query) .. ")")
+  end
   PG.key("Backspace"); PG.key("Escape")
   checkNoErrors("search")
 end

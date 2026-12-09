@@ -1203,8 +1203,13 @@ function S.Check(parent, text, onClick, font, wrapW)
   return b
 end
 
+local SEARCH_DELAY = 0.15
+
 -- Search box: dark field with a placeholder. box:SetText/GetText; box.edit is the EditBox.
-function S.SearchBox(parent, placeholder, onChange)
+-- onChange(text) runs `delay` seconds (default SEARCH_DELAY) after the last keystroke, so a page searches once per
+-- pause instead of once per letter. It runs at once for Enter, a cleared box, text set by code (box:SetText) and
+-- delay = 0.
+function S.SearchBox(parent, placeholder, onChange, delay)
   local f = CreateFrame("Frame", nil, parent)
   f:SetHeight(S.theme.btnH)
   f.bg = f:CreateTexture(nil, "BACKGROUND")
@@ -1226,10 +1231,21 @@ function S.SearchBox(parent, placeholder, onChange)
     ph:SetShown(not has)
     f.edge.SetColor(e:HasFocus() and C.gold or C.fieldEdge)
   end
-  e:HookScript("OnTextChanged", function(self)
+  local wait = delay or SEARCH_DELAY
+  local stamp, pending = 0, false
+  local function run()
+    stamp, pending = stamp + 1, false
+    onChange(e:GetText() or "")
+  end
+  e:HookScript("OnTextChanged", function(self, user)
     sync()
-    if onChange then onChange(self:GetText() or "") end
+    if not onChange then return end
+    if not user or wait <= 0 or (self:GetText() or "") == "" or not (C_Timer and C_Timer.After) then return run() end
+    stamp, pending = stamp + 1, true
+    local mine = stamp
+    C_Timer.After(wait, function() if stamp == mine then run() end end)
   end)
+  e:HookScript("OnEnterPressed", function() if pending then run() end end)
   e:HookScript("OnEditFocusGained", sync)
   e:HookScript("OnEditFocusLost", sync)
   e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
