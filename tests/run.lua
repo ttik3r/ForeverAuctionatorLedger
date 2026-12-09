@@ -1196,7 +1196,6 @@ do -- own price recorder
   P.after = function(fn) queue[#queue + 1] = fn end
   Hh.Current = function(id) return prices[tostring(id)] end
   Hh.PriceByKey = function(k) return prices[k] end
-  Hh.History = function() return {} end
   P.BATCH = 1
   local function drain() while #queue > 0 do table.remove(queue, 1)() end end
   P.Run(); P.Run(); P.Run()   -- two extra triggers while running
