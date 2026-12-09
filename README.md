@@ -142,8 +142,8 @@ folder into `Interface/AddOns/`.
 
 ## Contributing
 
-Bug reports, ideas and code are welcome. Clone and branch from `next`, and send pull requests there; `main`, the
-default branch, holds the release that is on CurseForge. Branches, checks, changelog fragments and review:
+Bug reports, ideas and code are welcome. Clone and branch from `next`, the default branch, and send pull requests
+there; `main` holds the release that is on CurseForge. Branches, checks, changelog fragments and review:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Writing an addon that reads the Ledger: the public API is [AHLedger.API.v1](docs/api.md). For your coding

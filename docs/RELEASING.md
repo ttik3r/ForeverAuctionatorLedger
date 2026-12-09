@@ -1,6 +1,6 @@
 # Releasing
 
-`main` is the default branch and holds the live release: the code on CurseForge. It moves once per release, only
+`main` holds the live release: the code on CurseForge. It moves once per release, only
 with the maintainer's approval, by fast-forward to a tested `release/<version>` branch, and the same zip then goes
 to CurseForge. Everything else lands in `next` first ([CONTRIBUTING.md](../CONTRIBUTING.md), "Branches").
 Versions are `X.Y.Z` (semver: Z for fixes, Y for features, X for a saved-data break); the tag is `vX.Y.Z`
@@ -92,7 +92,7 @@ with `hotfix/$V` in place of `release/$V`.
 
 ## Repository settings
 
-- Default branch `main`, the live release; contributors clone and branch from `next`. Pull requests merge with a
+- Default branch `next`; contributors clone and branch from it, and `main` holds the live release. Pull requests merge with a
   merge commit; head branches are deleted on merge.
 - GitHub Actions is off: the CI, PR base and Stale workflows are disabled in the repository's Actions settings,
   and their files stay. Every check runs locally: before a merge, `scripts/test.sh` under Lua 5.1 and with
