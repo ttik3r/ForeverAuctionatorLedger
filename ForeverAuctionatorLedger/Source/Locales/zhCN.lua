@@ -2522,7 +2522,6 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["Ctrl"] = "Ctrl"
   L["%sDisenchant%s %s %s(%s)%s"] = "%s分解%s %s %s(%s)%s"
   L["your %d casts"] = "你的 %d 次施放"
-  L["no price"] = "无价格"
   L["%s each"] = "每个 %s"
   L["%s%s %s   %s%d%%%s   %s"] = "%s%s %s   %s%d%%%s   %s"
   L["%sStack of %d%s   %s"] = "%s整组 %d 个%s   %s"

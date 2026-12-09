@@ -2522,7 +2522,6 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Ctrl"] = "Ctrl"
   L["%sDisenchant%s %s %s(%s)%s"] = "%sРаспыление%s %s %s(%s)%s"
   L["your %d casts"] = "ваши %d применений"
-  L["no price"] = "нет цены"
   L["%s each"] = "%s за шт."
   L["%s%s %s   %s%d%%%s   %s"] = "%s%s %s   %s%d%%%s   %s"
   L["%sStack of %d%s   %s"] = "%sСтопка: %d%s   %s"

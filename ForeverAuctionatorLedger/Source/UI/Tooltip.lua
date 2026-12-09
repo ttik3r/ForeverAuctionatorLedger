@@ -460,8 +460,6 @@ local function holdHint(need)
   for _, m in ipairs({ "shift", "alt", "ctrl" }) do if need[m] then names[#names + 1] = HOLD[m] end end
   return L["Hold %s for more"]:format(table.concat(names, "/"))
 end
-  return "Hold " .. table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names] .. " for more"
-end
 
 -- Returns an array of { key, text } for the lines to show, in T.LINES order (a builder may return several texts: one
 -- entry each), then the grey "Hold Shift for more" hint (Alt and Ctrl named when lines wait for them) when lines with

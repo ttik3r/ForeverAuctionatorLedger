@@ -2522,7 +2522,6 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["Ctrl"] = "Ctrl"
   L["%sDisenchant%s %s %s(%s)%s"] = "%sDesencantar%s %s %s(%s)%s"
   L["your %d casts"] = "tus %d lanzamientos"
-  L["no price"] = "sin precio"
   L["%s each"] = "%s c/u"
   L["%s%s %s   %s%d%%%s   %s"] = "%s%s %s   %s%d%%%s   %s"
   L["%sStack of %d%s   %s"] = "%sPila de %d%s   %s"
