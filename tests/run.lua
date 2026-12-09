@@ -1231,6 +1231,21 @@ do
     eq(walks, 2, "the list is rebuilt when the stamp moves")
   end
 
+  -- a stamp that is not tracking Auctionator's updates (second value false) cannot be trusted for a minute
+  do
+    local ks = { "100" }
+    local index = M.NewSearchIndex({
+      keys = function() local i = 0; return function() i = i + 1; return ks[i] end end,
+      name = function(it) return M.DisplayName(it, function(id) return "Peacebloom" .. id end) end,
+      stamp = function() return 1, false end })
+    eq(#M.Search("peace", nil, nil, nil, index), 1, "loose stamp: first search")
+    ks[2] = "101"
+    eq(#M.Search("peace", nil, nil, nil, index), 1, "loose stamp: a new key is not there at once")
+    NOW = NOW + 6
+    eq(#M.Search("peace", nil, nil, nil, index), 2, "loose stamp: a new key shows within 6 seconds")
+    NOW = NOW - 6
+  end
+
   eq(U.CoinsShort(0):find("0") ~= nil, true, "coins short zero")
   eq(U.CoinsShort(1250000):find("^125") ~= nil, true, "coins short 125g")
   eq(U.CoinsShort(125000):find("^12.5") ~= nil, true, "coins short 12.5g")

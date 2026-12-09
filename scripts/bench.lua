@@ -220,7 +220,7 @@ local function limit(name, ms, got)
   print(string.format("  LIMIT %-40s %8.1f ms < %d ms  %s", name, got, ms, ok and "ok" or "MISSED"))
 end
 -- Limits (ms) of the paths added for the report's bench gaps: 2x the quiet-machine value measured on origin/next (07c7dbb), because other jobs on the box add up to 40%.
-local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2600, 520, 150, 330, 150, 700, 680, 60, 230
+local STATS_ALL_MS, STATS_30D_MS, TIP_MS, SEARCH_BROAD_MS, SEARCH_NARROW_MS, WALK_COLD_MS, WALK_WARM_MS, WALK_FRAME_MS, WALK_REWALK_FRAME_MS = 2600, 520, 150, 200, 14, 700, 680, 60, 230
 if PART2 then local _b = bench; bench = function(n, f, r) if n:find("^Q%.") or n:find("^Archive") or n:find("^Stats.Compute") or n:find("^StatsMore") or n:find("^Market.[ONVD]") or n:find("^Stats refresh") or n:find("^Tooltip") or n:find("^Market.Search") then return end return _b(n, f, r) end end
 local now = NOW
 for _, r in ipairs({ "today", "7d", "all" }) do
@@ -304,14 +304,17 @@ do
     k = k + 1; tip(1001 + k) end, 5))
   bench("Tooltip (warm, another item)", function() k = k + 1; tip(1001 + k) end, 5)
 end
--- Market search over the 59k Auctionator keys, as MarketResults:Build calls it (the whole key list, item names from
--- the client): "na" matches every gear key (the worst case), "name2000" a handful. FAL-256 tightens both.
+-- Market search over the 59k Auctionator keys, as MarketResults:Build calls it (the default search index over the
+-- whole key list, item names from the client): "na" matches every gear key (the worst case), "name2000" a handful.
+-- The first search of a session builds the index (one call here, not timed); the numbers are warm searches, which is
+-- what each keystroke costs after that. FAL-256 tightens both.
 do
   local ours, order = M.OurItems(db, now)
-  local function search(q) return function()
-    M.Search(q, order, A.History.Keys(), function(it) return M.DisplayName(it, M.NameOf) end, 50 + #order, function() end) end end
-  limit("Market search 59k keys, broad query", SEARCH_BROAD_MS, bench("Market.Search 59k keys, \"na\" (matches all gear)", search("na"), 2))
-  limit("Market search 59k keys, narrow query", SEARCH_NARROW_MS, bench("Market.Search 59k keys, \"name2000\"", search("name2000"), 2))
+  local function search(q) return function() M.Search(q, order, 50 + #order, function() end) end end
+  local t = os.clock(); search("na")()
+  print(string.format("Market search index build + first search: %.1f ms", (os.clock() - t) * 1000))
+  limit("Market search 59k keys, broad query", SEARCH_BROAD_MS, bench("Market.Search 59k keys, \"na\" (matches all gear), warm", search("na"), 5))
+  limit("Market search 59k keys, narrow query", SEARCH_NARROW_MS, bench("Market.Search 59k keys, \"name2000\", warm", search("name2000"), 5))
 end
 -- The learned deposit rate (Util.DepositRate) and the sell advisor's inputs as they run while the AH is open: after a
 -- new posting the rate is learned again, after any other record it is not.

@@ -667,14 +667,16 @@ end
 -- again for the names it could not give before.
 local nameEpoch = 0
 local KEYS_TTL = 60 -- seconds an index trusts its key list even when the stamp has not moved
+local KEYS_TTL_LOOSE = 5 -- the same while the stamp does not follow Auctionator's updates (H.Stamp's second value is false)
 
 -- A per-session list of the db keys of a price database with the display name of each (and its lowercase), so a
 -- search is one plain find per key instead of parsing every key and rebuilding its name. src:
 --   keys()      iterator over the db keys (each once)
 --   name(item)  display name of a ParseKey descriptor, nil while unknown
---   stamp()     optional: a value that changes when the key set may have (H.Stamp)
+--   stamp()     optional: a value that changes when the key set may have (H.Stamp), and optionally false as a second
+--               value when the stamp is not tracking updates, so the key list is trusted for less time
 --   epoch()     optional: a number that changes when an unknown name may have become known
--- The list is rebuilt when the stamp moves or after KEYS_TTL seconds (keys that were there keep their names; only new
+-- The list is rebuilt when the stamp moves or after KEYS_TTL seconds (KEYS_TTL_LOOSE without a tracking stamp) (keys that were there keep their names; only new
 -- keys are named), and the unnamed items are asked again when the epoch moves.
 function M.NewSearchIndex(src)
   return { src = src, keys = {}, names = {}, lows = {}, pend = {}, pendAt = {} }
@@ -687,7 +689,7 @@ function M.SearchIndex()
     defaultIndex = M.NewSearchIndex({
       keys = function() return A.History.Keys() end,
       name = function(item) return M.DisplayName(item, M.NameOf) end,
-      stamp = function() return (A.History.Stamp()) end,
+      stamp = function() return A.History.Stamp() end,
       epoch = function() return nameEpoch end,
     })
   end
@@ -696,23 +698,21 @@ end
 
 local function rebuildIndex(ix, token, now)
   local src, keys, names, lows, pend = ix.src, ix.keys, ix.names, ix.lows, ix.pend
-  local oldName, oldLow, oldItem = {}, {}, {}
+  local oldName, oldLow = {}, {}
   for i = 1, #keys do oldName[keys[i]] = names[i]; oldLow[keys[i]] = lows[i] end
-  for j = 1, #pend do oldItem[pend[j].key] = pend[j] end
   local retry = (src.epoch and src.epoch() or 0) ~= ix.epoch
   local nk, nn, nl, np, npa, n = {}, {}, {}, {}, {}, 0
   for key in src.keys() do
     n = n + 1
     nk[n] = key
-    local name, low, item = oldName[key], oldLow[key], nil
+    local name, low = oldName[key], oldLow[key]
     if name == nil or (name == false and retry) then
-      item = oldItem[key] or M.ParseKey(key)
-      name = src.name(item) or false
+      name = src.name(M.ParseKey(key)) or false
       low = name and name:lower() or false
     end
     nn[n], nl[n] = name, low
     if not name then
-      np[#np + 1] = item or oldItem[key]
+      np[#np + 1] = key
       npa[#np] = n
     end
   end
@@ -724,13 +724,13 @@ local function renameIndex(ix)
   local src, names, lows, pend, pendAt = ix.src, ix.names, ix.lows, ix.pend, ix.pendAt
   local kept = 0
   for j = 1, #pend do
-    local item, pos = pend[j], pendAt[j]
-    local name = src.name(item)
+    local key, pos = pend[j], pendAt[j]
+    local name = src.name(M.ParseKey(key))
     if name then
       names[pos], lows[pos] = name, name:lower()
     else
       kept = kept + 1
-      pend[kept], pendAt[kept] = item, pos
+      pend[kept], pendAt[kept] = key, pos
     end
   end
   for j = #pend, kept + 1, -1 do pend[j], pendAt[j] = nil, nil end
@@ -739,8 +739,9 @@ end
 
 local function syncIndex(ix)
   local src, now = ix.src, time()
-  local token = src.stamp and src.stamp() or nil
-  if not ix.at or token ~= ix.token or now - ix.at >= KEYS_TTL then
+  local token, follows
+  if src.stamp then token, follows = src.stamp() end
+  if not ix.at or token ~= ix.token or now - ix.at >= (follows == false and KEYS_TTL_LOOSE or KEYS_TTL) then
     rebuildIndex(ix, token, now)
   elseif src.epoch and src.epoch() ~= ix.epoch and #ix.pend > 0 then
     renameIndex(ix)
@@ -762,6 +763,8 @@ function M.Search(query, ours, limit, onMissing, index)
   local find = string.find
   local seen, top = {}, {}
   -- top: the best `limit` candidates so far, ordered by rank, then name, then key; a candidate is built only when it gets in.
+  -- wRank and wName: rank and name of the last one once the list is full.
+  local wRank, wName
   local function add(rank, name, key, item)
     local n = #top
     if n >= limit then
@@ -782,6 +785,7 @@ function M.Search(query, ours, limit, onMissing, index)
     end
     table.insert(top, lo, { rank = rank, name = name, key = key, item = item })
     if n >= limit then top[n + 1] = nil end
+    if #top >= limit then local w = top[#top]; wRank, wName = w.rank, w.name end
   end
   local nameFn = ix.src.name
   for _, item in ipairs(ours or {}) do
@@ -809,11 +813,15 @@ function M.Search(query, ours, limit, onMissing, index)
     end
     local key = keys[i]
     if not rank and idQuery and find(key, q, 1, true) == 1 then rank = 4 end
-    if rank and not seen[key] then add(rank, names[i] or key, key) end
+    if rank then
+      local name = names[i] or key
+      -- full buffer and clearly after its last candidate: skip without a call (a broad query matches every key)
+      if not (wRank and (rank > wRank or (rank == wRank and name > wName))) and not seen[key] then add(rank, name, key) end
+    end
   end
   if onMissing then
-    for _, item in ipairs(ix.pend) do
-      if not seen[item.key] then onMissing(item) end
+    for _, key in ipairs(ix.pend) do
+      if not seen[key] then onMissing(M.ParseKey(key)) end
     end
   end
   local out = {}
