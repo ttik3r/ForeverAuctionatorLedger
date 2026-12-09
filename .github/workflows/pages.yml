@@ -1,0 +1,81 @@
+name: Pages
+
+# The website, https://ttik3r.github.io/ForeverAuctionatorLedger/: the Astro site in site/, built from the
+# repository's own files (the .toc's version, docs/features.md, the in-game help in Help.lua, CHANGELOG.md and the
+# screenshots in docs/media/). main is the release on CurseForge, so each push to main (a release) deploys it;
+# a manual run on main redeploys it. A pull request that is ready for review and touches what the site reads
+# builds it, to catch a broken build before the release.
+#
+# Free on a public repository: one standard Linux runner, no cache. The deploy uploads the one artifact GitHub
+# Pages needs, kept for a day.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - site/**
+      - docs/features.md
+      - docs/media/**
+      - docs/assets/**
+      - CHANGELOG.md
+      - ForeverAuctionatorLedger/ForeverAuctionatorLedger.toc
+      - ForeverAuctionatorLedger/Source/Core/Help.lua
+      - playground/media/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build site
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft != true
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install
+        working-directory: site
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        working-directory: site
+        run: npm run build
+
+      - name: Upload
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site/dist
+          retention-days: 1
+
+  deploy:
+    name: Deploy
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

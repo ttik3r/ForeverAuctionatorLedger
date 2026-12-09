@@ -80,6 +80,9 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
    `git tag -d v$V`) and repeat this step. Once it is published, fill in the notes from the GitHub template in
    [release-notes.md](release-notes.md): the bold top line, known issues, install and thanks.
 
+   The push to main also starts the **Pages** workflow (`.github/workflows/pages.yml`): it rebuilds the website,
+   https://ttik3r.github.io/ForeverAuctionatorLedger/, from main's docs, help and changelog.
+
 7. **Merge back** into next by pull request, so the version bump, the changelog and any release fixes reach it
    (next takes no direct push: Repository settings):
 
@@ -116,9 +119,11 @@ the release by hand (`scripts/package.sh`, then `gh release create v$V --verify-
 - The repository is public, with private vulnerability reporting, secret scanning with push protection and
   Dependabot alerts on. The ruleset **next** requires the **Tests** and **Base branch** checks on next, so next moves
   only by pull request; main has no rules, and only the maintainer pushes it.
-- GitHub Actions runs CI (`ci.yml`), PR base (`pr-base.yml`), Stale (`stale.yml`) and Release (`release.yml`), all on
-  standard GitHub-hosted Linux runners, free on a public repository. CI and PR base run on pull requests ready for
-  review (a draft runs nothing) and CI on pushes to `release/` and `hotfix/` branches; pushes to next and main run
-  nothing. Keep it at no cost: no larger, macOS or self-hosted runners, no uploaded artifacts (the release zip is a
-  Release asset), no cache but Stale's small state, a `timeout-minutes` on every job. The account's Actions budget
-  (Settings, Billing, Budgets) stays at $0 with usage stopped at the limit.
+- GitHub Actions runs CI (`ci.yml`), PR base (`pr-base.yml`), Stale (`stale.yml`), Release (`release.yml`) and Pages
+  (`pages.yml`), all on standard GitHub-hosted Linux runners, free on a public repository. CI and PR base run on pull
+  requests ready for review (a draft runs nothing) and CI on pushes to `release/` and `hotfix/` branches; Pages builds
+  on ready pull requests that touch what the site reads, and deploys on each push to main. Pushes to next run nothing.
+  Keep it at no cost: no larger, macOS or self-hosted runners, no uploaded artifacts but the one a Pages deploy needs
+  (kept a day; the release zip is a Release asset), no cache but Stale's small state, a `timeout-minutes` on every
+  job. The account's Actions budget (Settings, Billing, Budgets) stays at $0 with usage stopped at the limit.
+- Pages: source GitHub Actions; the `github-pages` environment deploys from main only.

@@ -1,0 +1,100 @@
+---
+import "@fontsource-variable/cinzel";
+import "@fontsource/marcellus";
+import "../styles/site.css";
+import { getImage } from "astro:assets";
+import goblin from "../../../playground/media/goblinomics.png";
+import social from "../../../docs/assets/social-preview.png";
+import { BASE, CURSEFORGE, REPO } from "../lib/repo";
+
+interface Props {
+  title: string;
+  description: string;
+  page: "home" | "docs" | "changelog";
+}
+const { title, description, page } = Astro.props;
+const icon = await getImage({ src: goblin, width: 64, height: 64, format: "png" });
+const ogImage = new URL(social.src, Astro.site).href;
+const nav = [
+  { key: "docs", href: `${BASE}docs/`, label: "Docs" },
+  { key: "changelog", href: `${BASE}changelog/`, label: "Changelog" },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#14161a" />
+    <link rel="icon" type="image/png" href={icon.src} />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site).href} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline>document.documentElement.classList.add("js");</script>
+  </head>
+  <body data-page={page}>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar">
+      <div class="bar-in">
+        <a class="brand" href={BASE} aria-current={page === "home" ? "page" : undefined}>
+          <img src={icon.src} width="32" height="32" alt="" />
+          <span>Forever Auctionator Ledger</span>
+        </a>
+        <nav aria-label="Site">
+          {nav.map((n) => (
+            <a href={n.href} aria-current={page === n.key ? "page" : undefined}>{n.label}</a>
+          ))}
+          <a href={REPO}>GitHub</a>
+          <a class="btn btn-gold btn-small" href={CURSEFORGE}>Get it on CurseForge</a>
+        </nav>
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="foot">
+      <div class="foot-in">
+        <div class="foot-cols">
+          <div>
+            <h2>Help</h2>
+            <ul>
+              <li><a href={`${BASE}docs/#questions`}>Questions</a>, or <code>/fal help</code> in the game</li>
+              <li><a href={`${REPO}/issues/new?template=bug-report.yml`}>Report a bug</a> with <code>/fal bug</code></li>
+              <li><a href={`${REPO}/issues/new?template=feature-request.yml`}>Suggest an idea</a></li>
+              <li><a href={`${REPO}/blob/main/SECURITY.md`}>Security problems</a> go privately</li>
+            </ul>
+          </div>
+          <div>
+            <h2>Project</h2>
+            <ul>
+              <li><a href={REPO}>Source on GitHub</a>, MIT licence</li>
+              <li><a href={`${REPO}/blob/next/CONTRIBUTING.md`}>Contributing</a></li>
+              <li><a href={`${REPO}/blob/main/docs/api.md`}>AHLedger.API.v1</a> for other addons</li>
+              <li><a href={`${REPO}/releases/latest`}>Download the zip</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Built on</h2>
+            <ul>
+              <li><a href="https://github.com/Auctionator/Auctionator">Auctionator</a> by plusmouse and its contributors: the prices and AH tabs it plugs into</li>
+              <li>Imports from <a href="https://github.com/Auctionator/Journalator">Journalator</a> and <a href="https://tradeskillmaster.com">TradeSkillMaster</a></li>
+              <li><a href={`${REPO}/blob/main/THIRD_PARTY_NOTICES`}>Third-party notices</a></li>
+            </ul>
+          </div>
+        </div>
+        <p class="legal">
+          World of Warcraft and Blizzard Entertainment are trademarks or registered trademarks of Blizzard
+          Entertainment, Inc. Forever Auctionator Ledger is a fan-made addon, not affiliated with or endorsed by
+          Blizzard Entertainment or the authors of the addons named above. Game data and item icons are Blizzard's.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

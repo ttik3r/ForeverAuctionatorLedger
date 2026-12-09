@@ -41,6 +41,7 @@ Install Lua 5.1 (`brew install lua@5.1`, `apt install lua5.1`); LuaJIT runs the 
 | Syntax | `luac5.1 -p <file>.lua` | Every Lua file you touch |
 | Changelog | `scripts/changelog.sh check` | Every fragment you add; after a hand edit of CHANGELOG.md, regenerate the in-game What's new with `scripts/changelog.sh whatsnew > ForeverAuctionatorLedger/Source/Core/WhatsNew.lua` |
 | Package | `scripts/package.sh --allow-dirty` | A change to the .toc or the file list |
+| Website | `cd site && npm ci && npm run build` (`npm run dev` to look at it) | A change to `site/`, or to what it reads: `docs/features.md`, `docs/media/`, `CHANGELOG.md`, `Core/Help.lua` |
 
 CI on GitHub (**Tests**) runs the syntax check, every test file under Lua 5.1 and LuaJIT, the changelog check and
 the package build on each pull request once it is ready for review: open it as a draft while you still push, and
