@@ -7,24 +7,28 @@
 -- "transfer" is never stored: Kind() reports it for a mail or trade whose counterparty is one of your own
 -- characters (gold moving between your characters is not income). Net worth is unaffected.
 local A = AHLedger
+local L = A.L
 local U = A.Util
 local O = {}
 A.Other = O
 
 -- chip: the Activity filter chip the kind shows under (default: its own); the row keeps its own type badge.
 O.KINDS = {
-  { key = "quest", label = "Questing", color = "gold" },
-  { key = "loot", label = "Looting", color = "orange" },
-  { key = "mail", label = "Mail", color = "blue", chip = "other" },
-  { key = "trade", label = "Trades", color = "grey" },
-  { key = "vendor", label = "Vendors", color = "green" },
-  { key = "repair", label = "Repairs", color = "orange" },
-  { key = "taxi", label = "Taxis", color = "accent", chip = "other" },
-  { key = "trainer", label = "Trainers", color = "red" },
-  { key = "respec", label = "Respecs", color = "red", chip = "other" },
-  { key = "transfer", label = "Transfers", color = "grey" },
-  { key = "other", label = "Other", color = "grey" },
+  { key = "quest", label = L["Questing"], color = "gold" },
+  { key = "loot", label = L["Looting"], color = "orange" },
+  { key = "mail", label = L["Mail"], color = "blue", chip = "other" },
+  { key = "trade", label = L["Trades"], color = "grey" },
+  { key = "vendor", label = L["Vendors"], color = "green" },
+  { key = "repair", label = L["Repairs"], color = "orange" },
+  { key = "taxi", label = L["Taxis"], color = "accent", chip = "other" },
+  { key = "trainer", label = L["Trainers"], color = "red" },
+  { key = "respec", label = L["Respecs"], color = "red", chip = "other" },
+  { key = "transfer", label = L["Transfers"], color = "grey" },
+  { key = "other", label = L["Other"], color = "grey" },
 }
+-- KIND_LABEL: the label shown; KIND_NAME: the same in English, for CSV exports.
+O.KIND_NAME = { quest = "Questing", loot = "Looting", mail = "Mail", trade = "Trades", vendor = "Vendors",
+  repair = "Repairs", taxi = "Taxis", trainer = "Trainers", respec = "Respecs", transfer = "Transfers", other = "Other" }
 O.KIND_LABEL = {}
 for _, k in ipairs(O.KINDS) do O.KIND_LABEL[k.key] = k.label end
 
@@ -73,6 +77,38 @@ function O.Kind(r, set)
   if r.kind == "transfer" then return "transfer" end
   if r.kind ~= "mail" and r.kind ~= "trade" then return r.kind end
   return O.IsOwn(counterparty(r.source), set) and "transfer" or r.kind
+end
+
+-- The fallback sources a record stores in English (the stored text is never changed), by the player's language.
+local SOURCE_TEXT = { Unknown = L["Unknown"], Quest = L["Quest"], Loot = L["Loot"], Vendor = L["Vendor"], Repair = L["Repair"],
+  ["Talent respec"] = L["Talent respec"], Riding = L["Riding"], ["group share"] = L["group share"],
+  Buyback = L["Buyback"], ["Unexplained (restricted)"] = L["Unexplained (restricted)"] }
+
+-- A record's source as shown: the stored English fallback or form ("Buyback: item", "Repair \195\151 3", and for mail
+-- "To Bob: subject", "COD to Bob: subject", "Postage to Bob") in the player's language; anything else (an item, a quest
+-- or character name, a mail subject) is returned as it is.
+function O.SourceText(source, kind)
+  if type(source) ~= "string" then return source end
+  local direct = SOURCE_TEXT[source]
+  if direct then return direct end
+  local item = source:match("^Buyback: (.+)$")
+  if item then return L["Buyback: %s"]:format(item) end
+  local n = source:match("^Repair \195\151 (%d+)$")
+  if n then return L["Repair × %s"]:format(n) end
+  if kind == "mail" then
+    local who = source:match("^Postage to (.+)$")
+    if who then return L["Postage to %s"]:format(who == "Unknown" and L["Unknown"] or who) end
+    local rest
+    who, rest = source:match("^COD to ([^:]+)(.*)$")
+    if who then return L["COD to %s"]:format(who == "Unknown" and L["Unknown"] or who) .. rest end
+    who, rest = source:match("^To ([^:]+)(.*)$")
+    if who then return L["To %s"]:format(who == "Unknown" and L["Unknown"] or who) .. rest end
+    who, rest = source:match("^(Unknown)(.*)$")
+    if who and (rest == "" or rest:sub(1, 2) == ": ") then return L["Unknown"] .. rest end
+  elseif kind == "trade" and source == "Unknown" then
+    return L["Unknown"]
+  end
+  return source
 end
 
 -- settings.includeTransfers: count transfers in totals and gold flow (default off).
@@ -572,7 +608,7 @@ end
 function O.CSV(rows)
   local lines = {}
   for _, r in ipairs(rows) do
-    lines[#lines + 1] = { date("%Y-%m-%d %H:%M:%S", r.t or 0), O.KIND_LABEL[r.kind] or r.kind, r.source, r.amount, r.char }
+    lines[#lines + 1] = { date("%Y-%m-%d %H:%M:%S", r.t or 0), O.KIND_NAME[r.kind] or r.kind, r.source, r.amount, r.char }
   end
   return A.Query.CSV({ "Time", "Type", "Source", "Amount", "Character" }, lines)
 end

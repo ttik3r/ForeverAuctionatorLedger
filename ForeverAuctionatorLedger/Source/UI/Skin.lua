@@ -4,6 +4,7 @@
 -- button template that backs S.Button for the Classic theme, so the look is the same in the window
 -- and the Auction House panel.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local U = A.Util
 local S = {}
@@ -155,11 +156,11 @@ S.Apply("stone")
 
 -- Activity types: label and colour (Sold green, Bought blue, Posted gold, Expired grey, Cancelled orange).
 S.KINDS = {
-  sold = { label = "Sold", color = "green" },
-  bought = { label = "Bought", color = "blue" },
-  posted = { label = "Posted", color = "gold" },
-  expired = { label = "Expired", color = "grey" },
-  cancelled = { label = "Cancelled", color = "orange" },
+  sold = { label = L["Sold"], color = "green" },
+  bought = { label = L["Bought"], color = "blue" },
+  posted = { label = L["Posted"], color = "gold" },
+  expired = { label = L["Expired"], color = "grey" },
+  cancelled = { label = L["Cancelled"], color = "orange" },
 }
 
 -- Filter chips (one per type, on = shown). Click toggles the type; Shift-click shows every type;
@@ -180,11 +181,11 @@ end
 
 -- The click shortcuts of S.ChipClick, as tooltip lines.
 function S.ChipHelp(tip, what)
-  what = what or "type"
-  tip:AddLine("Click to show or hide.", 0.8, 0.8, 0.8)
-  tip:AddLine("Shift-click: show every " .. what .. ".", 0.8, 0.8, 0.8)
-  tip:AddLine("Ctrl-click: only this " .. what .. ".", 0.8, 0.8, 0.8)
-  tip:AddLine("Alt-click: flip every other " .. what .. ".", 0.8, 0.8, 0.8)
+  what = what or L["type"]
+  tip:AddLine(L["Click to show or hide."], 0.8, 0.8, 0.8)
+  tip:AddLine(L["Shift-click: show every %s."]:format(what), 0.8, 0.8, 0.8)
+  tip:AddLine(L["Ctrl-click: only this %s."]:format(what), 0.8, 0.8, 0.8)
+  tip:AddLine(L["Alt-click: flip every other %s."]:format(what), 0.8, 0.8, 0.8)
 end
 
 -- Hover help for a filter chip: the click shortcuts, after an optional note (what else the chip covers).
@@ -269,7 +270,7 @@ function S.Color(text, name) return "|c" .. S.Hex(C[name] or C.text) .. text .. 
 -- Marker for a price that is not for the exact item version (History.IsExact == false): an orange "~" in
 -- front of the price, with the reason for the row's hover (S.INEXACT_REASON). Plain ASCII: the client fonts
 -- have no "≈".
-S.INEXACT_REASON = "~ Price from another version: Auctionator has no data for this exact suffix, so the market value is from another suffix or the base item."
+S.INEXACT_REASON = L["~ Price from another version: Auctionator has no data for this exact suffix, so the market value is from another suffix or the base item."]
 function S.InexactMark() return S.Color("~", "orange") end
 function S.InexactText(text, inexact) return inexact and (S.InexactMark() .. text) or text end
 
@@ -1010,7 +1011,7 @@ function S.Dialog(name, w, h, title)
   d.panel = S.Panel(d, { title = title or "", bg = C.dialog, tex = true })
   d.panel:SetAllPoints(d)
   d.panel:SetFrameLevel(d:GetFrameLevel() - 1)
-  d.closeButton = S.Button(d, "Close", 70, 22, function() d:Hide() end)
+  d.closeButton = S.Button(d, L["Close"], 70, 22, function() d:Hide() end)
   d.closeButton:SetPoint("TOPRIGHT", d, "TOPRIGHT", -8, -6)
   function d:SetTitle(t) self.panel.title:SetText((t or ""):upper()) end
   if name then table.insert(UISpecialFrames, name) end
@@ -1044,7 +1045,7 @@ function S.Flow(host, opts)
     flow.more:Hide()
     function flow.more:SetSelected() end
   else
-    flow.more = S.FitWidth(S.Button(host, opts.moreLabel or "More", 54, opts.btnH, function(self) flow:OpenMenu(self) end), 54)
+    flow.more = S.FitWidth(S.Button(host, opts.moreLabel or L["More"], 54, opts.btnH, function(self) flow:OpenMenu(self) end), 54)
     flow.more:Hide()
   end
   function flow:Set(items) self.items = items end
@@ -1232,7 +1233,7 @@ function S.SearchBox(parent, placeholder, onChange, delay)
   e:SetMaxLetters(64)
   local ph = S.Text(f, S.FONT, "LEFT", C.dim)
   ph:SetPoint("LEFT", f, "LEFT", 8, 0)
-  ph:SetText(placeholder or "Search")
+  ph:SetText(placeholder or L["Search"])
   e.placeholder = ph
   local function sync()
     local has = (e:GetText() or "") ~= ""

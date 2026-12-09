@@ -4,6 +4,7 @@
 -- Pure Lua: runs offline in tests. Records are matched to an item the way
 -- Market.lua does (id when both sides have one, else base name).
 local A = AHLedger
+local L = A.L
 local M = A.Market
 local IS = {}
 A.ItemStats = IS
@@ -11,7 +12,7 @@ A.ItemStats = IS
 IS.TTL = 5 -- seconds a cached result stays valid
 IS.MIN_POINTS = 2 -- history points needed for a trend
 IS.MARKET_MIN_SPAN = 2 * 86400 -- Auctionator keeps one price point per day: the market window spans 2 days at least
-IS.PERIODS = { { key = "1d", label = "1d" }, { key = "7d", label = "7d" }, { key = "30d", label = "30d" }, { key = "all", label = "All" } }
+IS.PERIODS = { { key = "1d", label = L["1d"] }, { key = "7d", label = L["7d"] }, { key = "30d", label = L["30d"] }, { key = "all", label = L["All"] } }
 
 function IS.StartT(period, now) return M.StartT(period, now) end
 
@@ -78,7 +79,7 @@ function IS.Compute(db, item, startT, now)
     depositBack = S.depositBack, gross = S.gross, cut = S.cut, cost = S.cost })
   S.sellThrough, S.lostDepositRate = fl.sellThrough, fl.lostDepositRate
   now = now or time()
-  S.stop = A.Results.StopOf(db, item, now)
+  S.stop, S.stopEn = A.Results.StopOf(db, item, now)
   S.exposure = A.SellChance.Chance(item.itemID, { db = db, now = now, name = item.name, ah = A.Util.AH() })
   S.sellChance = S.exposure.chance
   S.confidence = A.SellChance.Badge(S.exposure.confidence, S.exposure.scanOnly)

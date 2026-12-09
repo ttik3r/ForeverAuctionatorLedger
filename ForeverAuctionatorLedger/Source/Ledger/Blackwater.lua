@@ -4,6 +4,7 @@
 -- both candles[itemKey][day] = { o, h, l, c, n } (a one-sample candle stores only c, n, a; only c is read here). One pass over the Blackwater items, each looked up
 -- on the home side by key and read over a window of N days (O(items x days), no record scans).
 local A = AHLedger
+local L = A.L
 local U = A.Util
 local Q = A.Query
 local B = {}
@@ -139,7 +140,7 @@ local function label(s)
   local d = A.Market.ParseKey(s.key)
   local id = (d.kind == "item" or d.kind == "gear") and d.itemID or nil
   s.itemID = id
-  s.name = (id and A.Market.NameOf(id)) or (d.kind == "name" and d.name) or (id and ("Item " .. id)) or s.key
+  s.name = (id and A.Market.NameOf(id)) or (d.kind == "name" and d.name) or (id and (L["Item %s"]:format(id))) or s.key
   return s
 end
 

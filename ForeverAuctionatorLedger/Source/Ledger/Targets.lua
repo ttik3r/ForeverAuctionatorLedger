@@ -21,6 +21,7 @@
 --               row of any source overrides it for its item.
 -- Everything pushed, merged by item, makes the Auctionator shopping list "Ledger Targets".
 local A = AHLedger
+local L = A.L
 local T = {}
 A.Targets = T
 
@@ -96,7 +97,7 @@ end
 
 local function cleanName(name)
   name = tostring(name or ""):match("^%s*(.-)%s*$")
-  if name == "" then return nil, "a name is needed" end
+  if name == "" then return nil, L["a name is needed"] end
   return name
 end
 
@@ -116,7 +117,7 @@ end
 -- Rename a set or move its day (either may be nil: kept). Returns true, or nil and a reason.
 function T.EditSet(db, id, name, dayText)
   local set = T.Store(db).sets[id]
-  if not set then return nil, "no such set" end
+  if not set then return nil, L["no such set"] end
   local n, day, why = set.name, set.day, nil
   if name ~= nil then n, why = cleanName(name); if not n then return nil, why end end
   if dayText ~= nil then day, why = A.Phases.ParseDay(dayText); if not day then return nil, why end end
@@ -228,7 +229,7 @@ function T.AtKeep(db, itemID, now)
   return k ~= nil and have > 0 and have <= k
 end
 
-T.WHY_TEXT = { stocked = "stocked", sniper = "the Sniper buys up to it", ended = "the set has ended" }
+T.WHY_TEXT = { stocked = L["stocked"], sniper = L["the Sniper buys up to it"], ended = L["the set has ended"] }
 
 -- Rows and the units to buy. setID: only that set's rows, ended or not (nil = every active row plus the sniper cap
 -- rows). opts (tests): CraftStock.Compute's opts (marketOf, costOf, loop, nameOf, cut).
@@ -278,7 +279,7 @@ local function compute(db, now, setID, opts)
           if n > 0 then r.onList = true; want(id, n) else r.why = "stocked" end
         end
       end
-      r.name = nameOf(id) or (c and c.name) or ("Item " .. id)
+      r.name = nameOf(id) or (c and c.name) or L["Item %s"]:format(id)
       R.rows[#R.rows + 1] = r
     end
   end
@@ -290,7 +291,7 @@ local function compute(db, now, setID, opts)
       if type(id) == "number" and not seen[id] and not T.Active(db, s.items[id], now) then
         seen[id] = true
         local h = have[id] or 0
-        R.rows[#R.rows + 1] = { itemID = id, name = nameOf(id) or ("Item " .. id), keep = cap, have = h,
+        R.rows[#R.rows + 1] = { itemID = id, name = nameOf(id) or L["Item %s"]:format(id), keep = cap, have = h,
           short = math.max(0, cap - h), kind = "cap", source = "sniper cap", why = "sniper" }
       end
     end
@@ -322,8 +323,8 @@ end
 -- Short reason text for the views and the slash command.
 function T.Status(r)
   if r.kind == "craft" then return A.CraftStock.Status(r.craft) end
-  if r.onList then return "yes" end
-  return T.WHY_TEXT[r.why] or "no"
+  if r.onList then return L["yes"] end
+  return T.WHY_TEXT[r.why] or L["no"]
 end
 
 -- ## The shopping list -----------------------------------------------------------------------------------------
@@ -347,7 +348,7 @@ local function dropOldList(background)
     local n, why, stats = H.UpdateShoppingList(T.OLD_LIST, {}, { remove = true, background = background })
     if why == H.WAIT_AH then return end
     if not (n and stats.left == 0) then
-      A.Print("The old \"" .. T.OLD_LIST .. "\" shopping list could not be removed from Auctionator; delete it on its Shopping tab.")
+      A.Print(L["The old \"%s\" shopping list could not be removed from Auctionator; delete it on its Shopping tab."]:format(T.OLD_LIST))
     end
   end
   st.oldGone = true
@@ -360,8 +361,8 @@ end
 -- requested; its arrival (GET_ITEM_INFO_RECEIVED, ITEM_DATA_LOAD_RESULT) schedules the push again (state.waitName).
 -- Returns items, err, stats, skipped (names the client has not loaded yet).
 function T.Refresh(force, background)
-  if not (A.DB and A.DB.ready) then return nil, "not ready" end
-  if not A.Modules.AnyOn("crafts", "sniper") then return nil, "Crafts and Sniper are off" end
+  if not (A.DB and A.DB.ready) then return nil, L["not ready"] end
+  if not A.Modules.AnyOn("crafts", "sniper") then return nil, L["Crafts and Sniper are off"] end
   dropOldList(background)
   local db, st = A.DB.Get(), T.state
   if next(T.Items(db)) == nil and not force and (st.lastSig == nil or st.lastSig == "") then return 0 end
@@ -378,7 +379,7 @@ function T.Refresh(force, background)
   local sig = signature(specs)
   if not force and sig == st.lastSig then return #specs, nil, nil, skipped end
   local H = A.History
-  if not H.CanCreateShoppingList() then return nil, "Auctionator shopping lists are not available" end
+  if not H.CanCreateShoppingList() then return nil, L["Auctionator shopping lists are not available"] end
   local n, err, stats = H.UpdateShoppingList(T.LIST_NAME, specs, { remove = true, background = background })
   if n then st.lastSig = sig end
   st.last = { t = time(), n = n, err = err, stats = stats, skipped = skipped }
@@ -420,14 +421,18 @@ end
 
 -- ## /fal keep [<item> <n|clear>] -------------------------------------------------------------------------------
 
+local SOURCE_TEXT = { craft = L["craft"], keep = L["keep"], cap = L["sniper cap"] }
+-- A row's source as shown ("craft", "keep", "sniper cap" are stored in English; a set's label is its own).
+function T.SourceText(r) return SOURCE_TEXT[r.kind] or r.source end
+
 local function describe(r)
-  local bits = { string.format("%s: keep %d, have %d, short %d, %s", r.name, r.keep, r.have, r.short, r.source) }
+  local bits = { L["%s: keep %d, have %d, short %d, %s"]:format( r.name, r.keep, r.have, r.short, T.SourceText(r)) }
   local c = r.craft
   if c then
-    local tag = c.source == "realised" and " realised" or c.source == "sales" and " from sales, estimated" or ""
-    bits[#bits + 1] = c.profit and (A.Util.CoinsShort(c.profit) .. "/craft" .. tag) or "profit unknown"
+    local tag = c.source == "realised" and L[" realised"] or c.source == "sales" and L[" from sales, estimated"] or ""
+    bits[#bits + 1] = c.profit and (A.Util.CoinsShort(c.profit) .. L["/craft"] .. tag) or L["profit unknown"]
   end
-  bits[#bits + 1] = "on list: " .. T.Status(r)
+  bits[#bits + 1] = L["on list: %s"]:format(T.Status(r))
   return table.concat(bits, ", ")
 end
 
@@ -436,19 +441,19 @@ function T.SlashKeep(arg)
   local CS = A.CraftStock
   if (arg or "") == "" then
     local rows = T.Compute(db, time()).rows
-    if #rows == 0 then return A.Print("no targets. /fal keep <item> <n|clear>") end
+    if #rows == 0 then return A.Print(L["no targets. /fal keep <item> <n|clear>"]) end
     for _, r in ipairs(rows) do A.Print(describe(r)) end
     return
   end
   local id, n = CS.ParseCommand(db, arg)
-  if not id then return A.Print("/fal keep <item link, id or name> <units | clear>") end
+  if not id then return A.Print(L["/fal keep <item link, id or name> <units | clear>"]) end
   if n then
     T.SetKeep(db, id, n, { recipe = (CS.Recipe(db, id, (T.Items(db)[id] or {}).recipe)) })
     local r = T.Row(db, id, time())
-    A.Print(r and describe(r) or ("keeping " .. n .. " of item " .. id))
+    A.Print(r and describe(r) or L["keeping %s of item %s"]:format(n, id))
   else
     T.SetKeep(db, id, nil)
-    A.Print("target cleared for " .. (A.Market.NameOf(id) or ("item " .. id)))
+    A.Print(L["target cleared for %s"]:format(A.Market.NameOf(id) or L["item %s"]:format(id)))
   end
 end
 

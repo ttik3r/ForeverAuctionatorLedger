@@ -18,6 +18,7 @@
 -- While visible the widget asks SellAdvisor for a new pass after a burst of bag events or records, and
 -- redraws when a pass finishes.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local U = A.Util
@@ -25,7 +26,7 @@ local U = A.Util
 local ROW_H, TOP, BOTTOM, MAX_ROWS = 22, 2, 30, 40
 local INDENT = 10 -- sub-headers and the items under them sit this far in from the group header
 local GREEN, RED, GREY = "|cff40ff40", "|cffff4040", "|cff9d9d9d"
-local SKIP_LABEL = { soulbound = "soulbound", quest = "quest", openable = "openable" }
+local SKIP_LABEL = { soulbound = L["soulbound"], quest = L["quest"], openable = L["openable"] }
 
 -- Name from the client cache when the record has none (uncached items fill in on GET_ITEM_INFO_RECEIVED).
 function UI.RecordItemName(e)
@@ -57,7 +58,7 @@ function UI.BagsSkipped(R)
   for _, k in ipairs({ "soulbound", "quest", "openable" }) do
     if (R.skipped[k] or 0) > 0 then parts[#parts + 1] = R.skipped[k] .. " " .. SKIP_LABEL[k] end
   end
-  if #parts > 0 then return "Skipped " .. table.concat(parts, ", ") end
+  if #parts > 0 then return L["Skipped %s"]:format(table.concat(parts, ", ")) end
 end
 
 -- Is the Auction House open? The AH panel's Bags rows then put an item up for sale instead of opening the Ledger.
@@ -76,12 +77,12 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   if not shown then GameTooltip:SetText(name or "?") end
   local v = it.verdict
   if it.kept or it.held then
-    GameTooltip:AddLine(string.format("%s x%d%s", it.tool and "Profession tool" or it.kept and "Kept" or "Held for Targets", it.count,
-      v and string.format(": worth %s at %s", U.CoinsShort(it.total), A.SellAdvisor.SHORT[v.best]) or ""), 0.5, 0.75, 1)
+    GameTooltip:AddLine((it.tool and L["Profession tool x%d%s"] or it.kept and L["Kept x%d%s"] or L["Held for Targets x%d%s"]):format(it.count,
+      v and (": " .. L["worth %s at %s"]:format(U.CoinsShort(it.total), A.SellAdvisor.SHORT[v.best])) or ""), 0.5, 0.75, 1)
   else
-    GameTooltip:AddLine(string.format("%s x%d: %s", A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), 1, 0.82, 0)
+    GameTooltip:AddLine(L["%s x%d: %s"]:format(A.SellAdvisor.LABEL[v.best], it.count, U.CoinsShort(it.total)), 1, 0.82, 0)
     if v.runner then
-      GameTooltip:AddLine(string.format("+%s over %s", U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), 0.7, 0.7, 0.7)
+      GameTooltip:AddLine(L["+%s over %s"]:format(U.CoinsShort(v.margin * it.count), A.SellAdvisor.SHORT[v.runner]), 0.7, 0.7, 0.7)
     end
   end
   if v and v.inexact then GameTooltip:AddLine(S.Color(S.INEXACT_REASON, "orange"), 1, 1, 1, true) end
@@ -89,17 +90,17 @@ function UI.ShowBagsTooltip(owner, anchor, it, name, sell)
   if cv and v.best == "ah" then
     local units = math.floor(it.count / cv.qty) * cv.qty
     if units > 0 then
-      local out = (A.Market.NameOf(cv.outputID)) or cv.name or ("item " .. cv.outputID)
-      GameTooltip:AddLine(string.format("Worth more as %s: +%s for %d of them after the cut", out, U.CoinsShort(cv.gain * units), units), 0.4, 1, 0.4, true)
+      local out = (A.Market.NameOf(cv.outputID)) or cv.name or L["item %s"]:format(cv.outputID)
+      GameTooltip:AddLine(L["Worth more as %s: +%s for %d of them after the cut"]:format(out, U.CoinsShort(cv.gain * units), units), 0.4, 1, 0.4, true)
     end
   end
   if sell then
-    GameTooltip:AddLine("Click: put it up for sale in Auctionator", 0.7, 0.7, 0.7)
-    GameTooltip:AddLine("Ctrl-click: open it in the Ledger", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine(L["Click: put it up for sale in Auctionator"], 0.7, 0.7, 0.7)
+    GameTooltip:AddLine(L["Ctrl-click: open it in the Ledger"], 0.7, 0.7, 0.7)
   else
-    GameTooltip:AddLine("Click to open in the Ledger", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine(L["Click to open in the Ledger"], 0.7, 0.7, 0.7)
   end
-  GameTooltip:AddLine(A.Kept.Is(A.DB.Get(), it.itemID) and "Right-click: stop keeping it" or "Right-click: keep it (never suggested for sale)", 0.7, 0.7, 0.7)
+  GameTooltip:AddLine(A.Kept.Is(A.DB.Get(), it.itemID) and L["Right-click: stop keeping it"] or L["Right-click: keep it (never suggested for sale)"], 0.7, 0.7, 0.7)
   GameTooltip:Show()
 end
 
@@ -157,7 +158,7 @@ function UI.CreateBagsList(parent, opts)
       -- AH open: the item goes to Auctionator's Selling tab (the player presses Post); Ctrl-click, or the AH closed: the Ledger
       if ahOpen() and not (IsControlKeyDown and IsControlKeyDown()) then
         local ok, why = A.History.SellItem(it.itemID, it.bag, it.slot)
-        if not ok then A.Print("can't put it up for sale: " .. tostring(why)) end
+        if not ok then A.Print(L["can't put it up for sale: %s"]:format(tostring(why))) end
       else
         UI.OpenItem(it.itemID)
       end
@@ -244,24 +245,24 @@ function UI.CreateBagsList(parent, opts)
           r.icon:Show()
           nameAt(r, nil)
           r.icon:Set(it.itemID or it.link, e.name)
-          r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " x" .. it.count .. "|r") or ""))
+          r.name:SetText(S.ItemName(e.name, it.itemID, it.link) .. (it.count > 1 and (GREY .. " " .. L["x%s"]:format(it.count) .. "|r") or ""))
           r.amount:SetText(it.verdict and S.InexactText(U.CoinsShort(it.total), it.verdict.inexact) or (GREY .. "-|r"))
           r:EnableMouse(true)
         end
       end
     end
     if SA.state.running and not R then
-      self.total:SetText(GREY .. "Reading bags...|r")
+      self.total:SetText(GREY .. L["Reading bags..."] .. "|r")
     elseif not R then
-      self.total:SetText(GREY .. "Bags not read yet|r")
+      self.total:SetText(GREY .. L["Bags not read yet"] .. "|r")
     else
-      self.total:SetText(string.format("%s %sin all%s|r", U.CoinsShort(R.total), GREY, R.ah == "blackwater" and ", Blackwater cut" or ""))
+      self.total:SetText(L["%s %sin all%s|r"]:format(U.CoinsShort(R.total), GREY, R.ah == "blackwater" and (", " .. L["Blackwater cut"]) or ""))
     end
     local parts = {}
     if R then
       parts[1] = UI.BagsSkipped(R)
-      if R.unpriced > 0 then parts[#parts + 1] = R.unpriced .. " without a price" end
-      if #entries == 0 then table.insert(parts, 1, "Nothing to sell") end
+      if R.unpriced > 0 then parts[#parts + 1] = L["%s without a price"]:format(R.unpriced) end
+      if #entries == 0 then table.insert(parts, 1, L["Nothing to sell"]) end
     end
     self.note:SetText(table.concat(parts, GREY .. " · |r"))
   end

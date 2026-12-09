@@ -3,6 +3,7 @@
 -- aging stock). Numbers come from Ledger/Results.lua for the page's range, character and filters.
 -- UI.BuildResults(page, ctx, section, H) is called by StatsPage (H = its small helpers).
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -35,8 +36,8 @@ local function changeRow(parent, onClick)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText(d.label .. ": " .. (d.itemName or "?"), rgb(C.gold))
     GameTooltip:AddLine(d.reason, 1, 1, 1, true)
-    GameTooltip:AddLine(d.perWeek and "Impact: gold lost per week over the last 30 days, whatever the page range"
-      or "Impact: what the aged stock is worth", rgb(C.muted))
+    GameTooltip:AddLine(d.perWeek and L["Impact: gold lost per week over the last 30 days, whatever the page range"]
+      or L["Impact: what the aged stock is worth"], rgb(C.muted))
     GameTooltip:Show()
   end)
   r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -61,43 +62,43 @@ function UI.BuildResults(page, ctx, section, H)
   rs.Data = data
 
   -- ## What to change this week
-  H.subheading(rs, "What to change this week", 0, 0)
+  H.subheading(rs, L["What to change this week"], 0, 0)
   rs.changes = {}
   for i = 1, CHANGE_ROWS do rs.changes[i] = changeRow(rs, H.openMarket) end
   local noChange = S.Text(rs, S.FONT_SMALL, "LEFT", C.dim)
   noChange:SetPoint("TOPLEFT", rs, "TOPLEFT", 4, -26)
-  noChange:SetText("Nothing to change: no item to stop posting in the last 30 days and no stock is aging.")
+  noChange:SetText(L["Nothing to change: no item to stop posting in the last 30 days and no stock is aging."])
 
   -- ## Stop posting (placed with the rows below by place(): row heights follow the theme, Skin.RowH)
-  local stopHead = H.subheading(rs, "Stop posting, last 30 days", 0, 0)
+  local stopHead = H.subheading(rs, L["Stop posting, last 30 days"], 0, 0)
   local stopSum = S.Text(rs, S.FONT_SMALL, "RIGHT", C.muted)
   local function actionText(r)
     local act = A.Results.ACTIONS[r.action]
     return S.Color(r.label, act and act.color or "text")
   end
   local stopList = UI.CreateList(rs, {
-    { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
-    { key = "lost", title = "Lost", width = 76, align = "RIGHT", nosort = true, text = function(r) return S.Color(U.CoinsShort(r.lost), "red") end },
-    { key = "st", title = "Sell-thru", width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.sellThrough) end },
-    { key = "ldr", title = "Dep. lost", width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.lostDepositRate) end },
-    { key = "action", title = "Action", width = 96, nosort = true, text = actionText },
+    { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
+    { key = "lost", title = L["Lost"], width = 76, align = "RIGHT", nosort = true, text = function(r) return S.Color(U.CoinsShort(r.lost), "red") end },
+    { key = "st", title = L["Sell-thru"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.sellThrough) end },
+    { key = "ldr", title = L["Dep. lost"], width = 64, align = "RIGHT", nosort = true, text = function(r) return pctText(r.lostDepositRate) end },
+    { key = "action", title = L["Action"], width = 96, nosort = true, text = actionText },
   }, { id = "results.stops", sortKey = "none", rowH = STOP_ROW_H, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = "No item to stop posting in the last 30 days",
+    emptyText = L["No item to stop posting in the last 30 days"],
     onTooltip = function(r, t)
       t:AddLine(" ")
       t:AddLine(r.label, rgb(C.gold))
       t:AddLine(r.reason, 1, 1, 1, true)
-      t:AddDoubleLine("Deposits lost", U.CoinsShort(r.depositLost), rgb(C.muted))
-      if r.fees > 0 then t:AddDoubleLine("Cancel fees", U.CoinsShort(r.fees), rgb(C.muted)) end
-      t:AddDoubleLine("Sold / expired / cancelled", string.format("%d / %d / %d", r.soldQty or 0, r.expiredQty or 0, r.cancelledQty or 0), rgb(C.muted))
+      t:AddDoubleLine(L["Deposits lost"], U.CoinsShort(r.depositLost), rgb(C.muted))
+      if r.fees > 0 then t:AddDoubleLine(L["Cancel fees"], U.CoinsShort(r.fees), rgb(C.muted)) end
+      t:AddDoubleLine(L["Sold / expired / cancelled"], string.format("%d / %d / %d", r.soldQty or 0, r.expiredQty or 0, r.cancelledQty or 0), rgb(C.muted))
       if r.verdict then
-        t:AddDoubleLine("Sell chance", string.format("%d%% in %d h", math.floor(r.verdict.chance * 100 + 0.5), r.verdict.hours), rgb(C.muted))
+        t:AddDoubleLine(L["Sell chance"], L["%d%% in %d h"]:format(math.floor(r.verdict.chance * 100 + 0.5), r.verdict.hours), rgb(C.muted))
       end
       local function sideLine(label, s)
-        if s.resolved > 0 then t:AddDoubleLine(label, string.format("%s of %d", pctText(s.sellThrough), s.resolved), rgb(C.muted)) end
+        if s.resolved > 0 then t:AddDoubleLine(label, L["%s of %d"]:format(pctText(s.sellThrough), s.resolved), rgb(C.muted)) end
       end
-      sideLine("Sell-thru at 24 h", r.long); sideLine("Sell-thru at 2 h / 8 h", r.short)
-      sideLine("Sell-thru at or under market", r.under); sideLine("Sell-thru above market", r.above)
+      sideLine(L["Sell-thru at 24 h"], r.long); sideLine(L["Sell-thru at 2 h / 8 h"], r.short)
+      sideLine(L["Sell-thru at or under market"], r.under); sideLine(L["Sell-thru above market"], r.above)
     end })
   rs.stopList = stopList
 
@@ -105,7 +106,7 @@ function UI.BuildResults(page, ctx, section, H)
   local earn = CreateFrame("Frame", nil, rs)
   local drain = CreateFrame("Frame", nil, rs)
 
-  H.subheading(earn, "Best earners", 0, 0)
+  H.subheading(earn, L["Best earners"], 0, 0)
   local earnSum = S.Text(earn, S.FONT_SMALL, "LEFT")
   earnSum:SetPoint("TOPLEFT", earn, "TOPLEFT", 2, -22)
   earnSum:SetPoint("RIGHT", earn, "RIGHT", -2, 0)
@@ -116,23 +117,23 @@ function UI.BuildResults(page, ctx, section, H)
   classLine:SetPoint("RIGHT", earn, "RIGHT", -2, 0)
   classLine:SetWordWrap(true)
   local earnList = UI.CreateList(earn, {
-    { key = "itemName", title = "Item", weight = 1, kind = "item", nosort = true },
-    { key = "net", title = "Net", width = 72, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
-    { key = "sold", title = "Sold", width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
+    { key = "itemName", title = L["Item"], weight = 1, kind = "item", nosort = true },
+    { key = "net", title = L["Net"], width = 72, align = "RIGHT", nosort = true, text = function(r) return S.Signed(r.net) end },
+    { key = "sold", title = L["Sold"], width = 44, align = "RIGHT", nosort = true, text = function(r) return tostring(r.soldQty) end },
   }, { id = "results.earnings", sortKey = "none", rowH = 20, onItemOpen = H.openMarket, onClick = function(d) H.openMarket(d) end,
-    emptyText = "No item earned in this range" })
+    emptyText = L["No item earned in this range"] })
   earnList.frame:SetPoint("TOPLEFT", earnSum, "BOTTOMLEFT", -2, -6)
   earnList.frame:SetPoint("BOTTOMRIGHT", classLine, "TOPRIGHT", 2, 4)
   rs.earnList = earnList
 
-  H.subheading(drain, "Drains", 0, 0)
+  H.subheading(drain, L["Drains"], 0, 0)
   local kv, _, kvFit = H.kvRows(drain, {
-    { key = "expired", label = "Deposits lost on expiry" },
-    { key = "cancelled", label = "Deposits lost on cancel" },
-    { key = "fees", label = "Cancel fees" },
-    { key = "total", label = "Total" },
-    { key = "agedCost", label = "Aging stock (" .. A.Results.AGE_DAYS .. "+ days), at cost" },
-    { key = "agedValue", label = "Aging stock, at market", indent = 10 },
+    { key = "expired", label = L["Deposits lost on expiry"] },
+    { key = "cancelled", label = L["Deposits lost on cancel"] },
+    { key = "fees", label = L["Cancel fees"] },
+    { key = "total", label = L["Total"] },
+    { key = "agedCost", label = L["Aging stock (%s+ days), at cost"]:format(A.Results.AGE_DAYS) },
+    { key = "agedValue", label = L["Aging stock, at market"], indent = 10 },
   }, 22)
   local buckets = S.Text(drain, S.FONT_SMALL, "LEFT", C.muted)
   buckets:SetPoint("RIGHT", drain, "RIGHT", -2, 0)
@@ -191,15 +192,14 @@ function UI.BuildResults(page, ctx, section, H)
       local ag = data().drains.aging
       if not GameTooltip then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText("Aging stock", rgb(C.gold))
-      GameTooltip:AddLine("Open flip lots and held stock (bags, bank, mail, auctions) older than " .. A.Results.AGE_DAYS
-        .. " days. Held units are dated by your newest recorded crafts and loot of the item.", 1, 1, 1, true)
+      GameTooltip:SetText(L["Aging stock"], rgb(C.gold))
+      GameTooltip:AddLine(L["Open flip lots and held stock (bags, bank, mail, auctions) older than %s days. Held units are dated by your newest recorded crafts and loot of the item."]:format(A.Results.AGE_DAYS), 1, 1, 1, true)
       for i = 1, math.min(6, #ag.rows) do
         local r2 = ag.rows[i]
-        GameTooltip:AddDoubleLine(string.format("%s x%d (%d days)", r2.itemName or ("item " .. tostring(r2.itemID)), r2.qty,
+        GameTooltip:AddDoubleLine(L["%s x%d (%d days)"]:format(r2.itemName or L["item %s"]:format(tostring(r2.itemID)), r2.qty,
           math.floor(r2.age / 86400)), U.CoinsShort(r2.value or r2.cost), 1, 1, 1, 1, 1, 1)
       end
-      if ag.unknownQty > 0 then GameTooltip:AddLine(ag.unknownQty .. " held units have no recorded date", rgb(C.muted)) end
+      if ag.unknownQty > 0 then GameTooltip:AddLine(L["%s held units have no recorded date"]:format(ag.unknownQty), rgb(C.muted)) end
       GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -222,21 +222,21 @@ function UI.BuildResults(page, ctx, section, H)
     noChange:SetShown(#R.changes == 0)
     -- Stop posting
     stopList:SetRows(R.stop.rows)
-    stopSum:SetText(#R.stop.rows > 0 and (H.plural(#R.stop.rows, "item", "items") .. ", " .. U.CoinsShort(R.stop.lost) .. " lost") or "")
+    stopSum:SetText(#R.stop.rows > 0 and L["%s, %s lost"]:format(H.plural(#R.stop.rows, L["item"], L["items"]), U.CoinsShort(R.stop.lost)) or "")
     -- Earners
     local E = R.earners
-    local lines = { "Net " .. S.Signed(E.net) .. "    Per AH hour " .. (E.perHour and S.Signed(E.perHour) or S.Color("-", "dim")) }
+    local lines = { L["Net %s    Per AH hour %s"]:format(S.Signed(E.net), E.perHour and S.Signed(E.perHour) or S.Color("-", "dim")) }
     if E.ah.first then
-      local since = E.since and (" since " .. date("%d %b %Y", E.since)) or ""
-      lines[2] = S.Color(string.format("%.1f h at the AH over %s%s", E.ah.hours, H.plural(E.ah.visits, "visit", "visits"), since), "dim")
+      local since = E.since and (" " .. L["since %s"]:format(date("%d %b %Y", E.since))) or ""
+      lines[2] = S.Color(L["%.1f h at the AH over %s%s"]:format(E.ah.hours, H.plural(E.ah.visits, L["visit"], L["visits"]), since), "dim")
     else
-      lines[2] = S.Color("AH time is recorded from your next auction house visit on.", "dim")
+      lines[2] = S.Color(L["AH time is recorded from your next auction house visit on."], "dim")
     end
     earnSum:SetText(table.concat(lines, "\n"))
     earnList:SetRows(E.items)
     local parts = {}
     for i = 1, math.min(3, #E.classes) do parts[i] = E.classes[i].name .. " " .. S.Signed(E.classes[i].net) end
-    classLine:SetText(#parts > 0 and ("By class: " .. table.concat(parts, "  ")) or "")
+    classLine:SetText(#parts > 0 and L["By class: %s"]:format(table.concat(parts, "  ")) or "")
     -- Drains
     local D = R.drains
     local function lost(v) return v > 0 and S.Color(U.CoinsShort(v), "red") or S.Color("0", "dim") end
@@ -245,8 +245,8 @@ function UI.BuildResults(page, ctx, section, H)
     kv.fees.value:SetText(lost(D.fees))
     kv.total.value:SetText(lost(D.total))
     local ag = D.aging
-    kv.agedCost.value:SetText(ag.qty > 0 and (H.plural(ag.qty, "unit", "units") .. "  " .. U.CoinsShort(ag.cost)) or S.Color("none", "dim"))
-    kv.agedValue.value:SetText(ag.qty > 0 and (U.CoinsShort(ag.value) .. (ag.unpriced > 0 and S.Color(" (" .. ag.unpriced .. " unpriced)", "dim") or "")) or S.Color("-", "dim"))
+    kv.agedCost.value:SetText(ag.qty > 0 and (H.plural(ag.qty, L["unit"], L["units"]) .. "  " .. U.CoinsShort(ag.cost)) or S.Color(L["none"], "dim"))
+    kv.agedValue.value:SetText(ag.qty > 0 and (U.CoinsShort(ag.value) .. (ag.unpriced > 0 and S.Color(" " .. L["(%s unpriced)"]:format(ag.unpriced), "dim") or "")) or S.Color("-", "dim"))
     local bt = {}
     for _, b in ipairs(ag.buckets) do bt[#bt + 1] = b.label .. ": " .. b.qty end
     buckets:SetText(table.concat(bt, "    "))
@@ -266,7 +266,7 @@ function UI.BuildResults(page, ctx, section, H)
   end
   function page:ExtraDetail(key, st)
     if key == "results" then
-      return H.plural(#data().stop.rows, "item", "items") .. " to stop posting"
+      return L["%s to stop posting"]:format(H.plural(#data().stop.rows, L["item"], L["items"]))
     end
     return prevDetail and prevDetail(self, key, st)
   end

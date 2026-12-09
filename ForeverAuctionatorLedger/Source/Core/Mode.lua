@@ -2,6 +2,7 @@
 -- This file is the only reader and writer of that setting. Goblinomics only adds pages, tabs, columns and
 -- panes (see docs/plan-modes.md); the records and every Ledger-mode view are the same in both modes.
 local A = AHLedger
+local L = A.L
 local Mode = {}
 A.Mode = Mode
 
@@ -52,5 +53,5 @@ end
 
 -- Printed by /fal goldmaking and /fal sniper while Goblinomics is off. Never turns it on.
 function Mode.OffHint()
-  return "Goblinomics only: click the goblin to turn it on."
+  return L["Goblinomics only: click the goblin to turn it on."]
 end

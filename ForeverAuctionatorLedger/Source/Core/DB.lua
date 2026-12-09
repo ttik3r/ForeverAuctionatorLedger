@@ -1,4 +1,5 @@
 local A = AHLedger
+local L = A.L
 local DB = { ready = false }
 A.DB = DB
 
@@ -776,8 +777,7 @@ function DB.RecordAllWarning()
   if keys == 0 then keys = 58525 end
   local daily = keys * (2.39 / 58525)
   local days = A.Prices.DEFAULT_DAYS
-  return string.format("Recording every item can add about %.2f MB per day for %d Auctionator items: " ..
-    "about %.0f MB at the default %d days, before weekly history. Larger saves slow login.",
+  return L["Recording every item can add about %.2f MB per day for %d Auctionator items: about %.0f MB at the default %d days, before weekly history. Larger saves slow login."]:format(
     daily, keys, daily * days, days)
 end
 
@@ -927,11 +927,11 @@ local function checkBlank()
   local prev = DB.BackupInfo().prev
   if prev then
     DB.Restore("prev")
-    warn(string.format("Saved data was empty at login (it held %d records). Restored %d records from the backup taken %s.",
+    warn(L["Saved data was empty at login (it held %d records). Restored %d records from the backup taken %s."]:format(
       before, prev.counts.total, date("%Y-%m-%d %H:%M", prev.t or 0)))
   else
     DB.blank = true
-    warn(string.format("Saved data is empty but it held %d records last session, and there is no backup. Check the SavedVariables file (see the README) before logging out.", before))
+    warn(L["Saved data is empty but it held %d records last session, and there is no backup. Check the SavedVariables file (see the README) before logging out."]:format(before))
   end
 end
 

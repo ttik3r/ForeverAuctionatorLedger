@@ -37,6 +37,7 @@
 --   Filter(hits, showRisky) -> kept, hiddenCount;  ShowRisky(settings)
 -- level: "high" | "medium" | "low" | "unknown"; status: "ok" | "warn" | "bad" | "unknown".
 local A = AHLedger
+local L = A.L
 local T = {}
 A.Trust = T
 
@@ -79,8 +80,8 @@ T.RECORD_CLASS_WEIGHT = 0.5 -- points scale when the record is the item's class,
 
 T.EXACT_PTS = -10         -- price from another item version: as small as the other warnings (trend, flood, rare seller)
 
-T.LEVELS = { high = { label = "High", color = "green" }, medium = { label = "Medium", color = "orange" },
-  low = { label = "Low", color = "red" }, unknown = { label = "Unknown", color = "dim" } }
+T.LEVELS = { high = { label = L["High"], color = "green" }, medium = { label = L["Medium"], color = "orange" },
+  low = { label = L["Low"], color = "red" }, unknown = { label = L["Unknown"], color = "dim" } }
 
 local function median(list)
   local n = #list
@@ -210,77 +211,77 @@ end
 
 local function history(ctx)
   local n = ctx.days
-  local where = ctx.ah == "blackwater" and "Blackwater price history" or "price history"
-  local partial = (ctx.partialDays or 0) > 0 and string.format(" %d more %s from searches only, not counted.",
-    ctx.partialDays, ctx.partialDays == 1 and "day" or "days") or ""
-  if n >= T.HISTORY_GOOD then return "ok", T.HISTORY_GOOD_PTS, string.format("%d days of %s.", n, where) .. partial end
-  if n >= T.SHORT_DAYS then return "ok", T.HISTORY_OK_PTS, string.format("%d days of %s.", n, where) .. partial end
-  if n >= T.MIN_DAYS then return "warn", T.HISTORY_SHORT_PTS, string.format("Short %s: %d days.", where, n) .. partial end
-  return "unknown", T.HISTORY_NONE_PTS, string.format("%s%s: %d %s in %d, bait and trend unknown.", where:sub(1, 1):upper(),
-    where:sub(2), n, n == 1 and "day" or "days", T.LONG_DAYS) .. partial
+  local where = ctx.ah == "blackwater" and L["Blackwater price history"] or L["price history"]
+  local partial = (ctx.partialDays or 0) > 0 and L[" %d more %s from searches only, not counted."]:format(
+    ctx.partialDays, ctx.partialDays == 1 and L["day"] or L["days"]) or ""
+  if n >= T.HISTORY_GOOD then return "ok", T.HISTORY_GOOD_PTS, L["%d days of %s."]:format(n, where) .. partial end
+  if n >= T.SHORT_DAYS then return "ok", T.HISTORY_OK_PTS, L["%d days of %s."]:format(n, where) .. partial end
+  if n >= T.MIN_DAYS then return "warn", T.HISTORY_SHORT_PTS, L["Short %s: %d days."]:format(where, n) .. partial end
+  return "unknown", T.HISTORY_NONE_PTS, L["%s%s: %d %s in %d, bait and trend unknown."]:format(where:sub(1, 1):upper(),
+    where:sub(2), n, n == 1 and L["day"] or L["days"], T.LONG_DAYS) .. partial
 end
 
 local function margin(ctx, price, cut, resell)
-  if not resell then return "unknown", 0, "Margin: unknown, no usual price yet." end
+  if not resell then return "unknown", 0, L["Margin: unknown, no usual price yet."] end
   local r = price / resell
   if r <= T.BAIT_PCT then
     if (ctx.soldQty or 0) >= T.BAIT_MIN_SOLD then
-      return "warn", T.BAIT_WARN_PTS, string.format("Possible bait: %s of the usual %s, though it sells for you.", pct(r), coins(resell))
+      return "warn", T.BAIT_WARN_PTS, L["Possible bait: %s of the usual %s, though it sells for you."]:format(pct(r), coins(resell))
     end
-    return "bad", T.BAIT_BAD_PTS, string.format("Likely bait: %s of the usual %s with little sales history behind it.", pct(r), coins(resell))
+    return "bad", T.BAIT_BAD_PTS, L["Likely bait: %s of the usual %s with little sales history behind it."]:format(pct(r), coins(resell))
   end
   local m = A.Market.AfterCut(resell, nil, cut) - price
   if m <= 0 then
-    return "bad", T.MARGIN_NONE_PTS, string.format("No margin: resells at %s, %s after the %s cut.", coins(resell),
+    return "bad", T.MARGIN_NONE_PTS, L["No margin: resells at %s, %s after the %s cut."]:format(coins(resell),
       coins(A.Market.AfterCut(resell, nil, cut)), pct(cut))
   end
-  return "ok", T.MARGIN_OK_PTS, string.format("Believable margin: resells at %s, %s a unit after the %s cut.", coins(resell), coins(m), pct(cut))
+  return "ok", T.MARGIN_OK_PTS, L["Believable margin: resells at %s, %s a unit after the %s cut."]:format(coins(resell), coins(m), pct(cut))
 end
 
 local function pushed(ctx)
   local l = ctx.usualLong
   local r1 = l and ctx.usualShort and l > 0 and ctx.usualShort / l or nil
   local r2 = ctx.usualBefore and ctx.usualBefore > 0 and ctx.lastClose / ctx.usualBefore or nil
-  if not (r1 or r2) then return "unknown", 0, "Pushed-up price: unknown, not enough history." end
+  if not (r1 or r2) then return "unknown", 0, L["Pushed-up price: unknown, not enough history."] end
   local r = math.max(r1 or 0, r2 or 0)
-  if r < T.PUSHED_RATIO then return "ok", 0, "Usual price in line with the last 30 days." end
-  local what = (r1 or 0) >= (r2 or 0) and "7-day usual price" or "latest day's low"
+  if r < T.PUSHED_RATIO then return "ok", 0, L["Usual price in line with the last 30 days."] end
+  local what = (r1 or 0) >= (r2 or 0) and L["7-day usual price"] or L["latest day's low"]
   if highVolume(ctx, l or ctx.usualBefore) then
-    return "ok", 0, string.format("The %s is x%.1f the 30-day usual, backed by high volume (valued at most x%.1f).", what, r, T.RESELL_CAP)
+    return "ok", 0, L["The %s is x%.1f the 30-day usual, backed by high volume (valued at most x%.1f)."]:format(what, r, T.RESELL_CAP)
   end
-  return "bad", T.PUSHED_PTS, string.format("Pushed-up price: the %s is x%.1f the 30-day usual.", what, r)
+  return "bad", T.PUSHED_PTS, L["Pushed-up price: the %s is x%.1f the 30-day usual."]:format(what, r)
 end
 
 local function trend(ctx)
-  if not ctx.change then return "unknown", 0, "Trend: unknown, under " .. T.MIN_DAYS .. " days of prices in the last " .. T.SHORT_DAYS .. "." end
-  local c = string.format("%+.0f%%", ctx.change * 100) .. " over " .. T.SHORT_DAYS .. " days."
-  if ctx.change <= T.FALL_BAD then return "bad", T.FALL_BAD_PTS, "Falling fast: " .. c end
-  if ctx.change <= T.FALL_WARN then return "warn", T.FALL_WARN_PTS, "Falling price: " .. c end
-  return "ok", ctx.change >= 0 and T.RISE_PTS or 0, "Trend: " .. c
+  if not ctx.change then return "unknown", 0, L["Trend: unknown, under %s days of prices in the last %s."]:format(T.MIN_DAYS, T.SHORT_DAYS) end
+  local c = L["%s over %s days."]:format(string.format("%+.0f%%", ctx.change * 100), T.SHORT_DAYS)
+  if ctx.change <= T.FALL_BAD then return "bad", T.FALL_BAD_PTS, L["Falling fast: %s"]:format(c) end
+  if ctx.change <= T.FALL_WARN then return "warn", T.FALL_WARN_PTS, L["Falling price: %s"]:format(c) end
+  return "ok", ctx.change >= 0 and T.RISE_PTS or 0, L["Trend: %s"]:format(c)
 end
 
 local function flood(ctx)
   local now = ctx.listedNow
-  if not now then return "unknown", 0, "Supply: unknown, no listed quantity." end
+  if not now then return "unknown", 0, L["Supply: unknown, no listed quantity."] end
   local status, points, text = "unknown", 0, nil
   if ctx.usualListed and ctx.usualListed > 0 then
     local r = now / ctx.usualListed
     if r >= T.FLOOD_BAD then status, points = "bad", T.FLOOD_BAD_PTS
     elseif r >= T.FLOOD_WARN then status, points = "warn", T.FLOOD_WARN_PTS
     else status = "ok" end
-    text = string.format("%s%d listed vs usually %d (x%.1f).", status == "ok" and "Supply: " or "Supply flood: ",
+    text = (status == "ok" and L["Supply: %d listed vs usually %d (x%.1f)."] or L["Supply flood: %d listed vs usually %d (x%.1f)."]):format(
       now, math.floor(ctx.usualListed + 0.5), r)
   end
   if ctx.perDay and ctx.perDay > 0 then
     local days = now / ctx.perDay
     if days > T.FLOOD_DAYS and status ~= "bad" then
       status, points = "warn", T.FLOOD_WARN_PTS
-      text = (text and (text .. " ") or "Supply flood: ") .. string.format("%d listed is %.0f days of your sales.", now, days)
+      text = (text and (text .. " ") or L["Supply flood: "]) .. L["%d listed is %.0f days of your sales."]:format(now, days)
     elseif status == "unknown" then
-      status, text = "ok", string.format("Supply: %d listed, %.0f days of your sales.", now, days)
+      status, text = "ok", L["Supply: %d listed, %.0f days of your sales."]:format(now, days)
     end
   end
-  if status == "unknown" then return status, 0, "Supply: unknown, no listed-quantity history for the last days." end
+  if status == "unknown" then return status, 0, L["Supply: unknown, no listed-quantity history for the last days."] end
   return status, points, text
 end
 
@@ -289,38 +290,38 @@ end
 local function seller(ctx)
   local posts = ctx.posts or 0
   if posts == 0 or ctx.confidence == "inferred" then
-    return "unknown", 0, "Sell chance: unknown, you have not posted it in " .. T.SALES_DAYS .. " days."
+    return "unknown", 0, L["Sell chance: unknown, you have not posted it in %s days."]:format(T.SALES_DAYS)
   end
   local hours = ctx.listedHours or 0
   if (ctx.soldQty or 0) == 0 then
     if hours >= T.NONE_SOLD_HOURS then
-      return "bad", T.NONE_SOLD_PTS, string.format("Rare seller: none sold in %.0f hours listed (%d %s in %d days).",
-        hours, posts, posts == 1 and "posting" or "postings", T.SALES_DAYS)
+      return "bad", T.NONE_SOLD_PTS, L["Rare seller: none sold in %.0f hours listed (%d %s in %d days)."]:format(
+        hours, posts, posts == 1 and L["posting"] or L["postings"], T.SALES_DAYS)
     end
-    return "unknown", 0, string.format("Sell chance: unknown, listed only %.0f hours and none sold yet.", hours)
+    return "unknown", 0, L["Sell chance: unknown, listed only %.0f hours and none sold yet."]:format(hours)
   end
   local per, chance = ctx.perDay or 0, ctx.chance or 0
   local target = A.SellChance.HORIZON_HOURS
-  local summary = string.format("%s chance to sell within %dh (%s confidence), %.1f sold a day.", pct(chance), target,
-    ctx.confidence or "low", per)
-  if chance < T.RARE_CHANCE or per < T.RARE_PER_DAY then return "warn", T.RARE_PTS, "Rare seller: " .. summary end
+  local summary = L["%s chance to sell within %dh (%s confidence), %.1f sold a day."]:format(pct(chance), target,
+    A.Util.ConfText(ctx.confidence or "low"), per)
+  if chance < T.RARE_CHANCE or per < T.RARE_PER_DAY then return "warn", T.RARE_PTS, L["Rare seller: %s"]:format(summary) end
   local points = (per >= T.FAST_PER_DAY and T.FAST_PTS or T.SELLS_PTS) + (chance >= T.GOOD_CHANCE and T.GOOD_CHANCE_PTS or 0)
-  return "ok", points, "Sells: " .. summary
+  return "ok", points, L["Sells: %s"]:format(summary)
 end
 
 local function fresh(ctx)
-  if ctx.pricedToday then return "ok", 0, "Prices from today." end
+  if ctx.pricedToday then return "ok", 0, L["Prices from today."] end
   local h = ctx.ageHours
-  if not h then return "unknown", 0, "Price age: unknown, no prices." end
+  if not h then return "unknown", 0, L["Price age: unknown, no prices."] end
   for _, f in ipairs(T.FRESH) do
-    if h >= f.hours then return "warn", f.points, string.format("Stale prices: newest is %.0f hours old.", h) end
+    if h >= f.hours then return "warn", f.points, L["Stale prices: newest is %.0f hours old."]:format(h) end
   end
-  return "ok", 0, string.format("Prices %.0f hours old.", h)
+  return "ok", 0, L["Prices %.0f hours old."]:format(h)
 end
 
 local function floor(ctx, price)
   local listings = ctx.search and ctx.search.listings
-  if not listings then return "unknown", 0, "Market floor: unknown, no listing depth." end
+  if not listings then return "unknown", 0, L["Market floor: unknown, no listing depth."] end
   local n, units, self = 0, 0, false
   for _, l in ipairs(listings) do
     local u = tonumber(l.unit)
@@ -329,28 +330,28 @@ local function floor(ctx, price)
       else n, units = n + 1, units + (tonumber(l.qty) or 1) end
     end
   end
-  if n <= T.FLOOR_LISTINGS then return "ok", 0, string.format("%d other listings within %s of this price.", n, pct(T.FLOOR_BAND)) end
+  if n <= T.FLOOR_LISTINGS then return "ok", 0, L["%d other listings within %s of this price."]:format(n, pct(T.FLOOR_BAND)) end
   local per = ctx.perDay or 0
   if per * T.FLOOR_CLEAR_HOURS / 24 >= units then
-    return "ok", 0, string.format("%d listings within %s, but you sell them off in about %d hours.", n, pct(T.FLOOR_BAND), T.FLOOR_CLEAR_HOURS)
+    return "ok", 0, L["%d listings within %s, but you sell them off in about %d hours."]:format(n, pct(T.FLOOR_BAND), T.FLOOR_CLEAR_HOURS)
   end
-  return "bad", T.FLOOR_PTS, string.format("Market floor: %d other listings within %s of this price sell first.", n, pct(T.FLOOR_BAND))
+  return "bad", T.FLOOR_PTS, L["Market floor: %d other listings within %s of this price sell first."]:format(n, pct(T.FLOOR_BAND))
 end
 
 -- Your record with this item (or its class): resold share and realised vs expected profit up, stuck
 -- stock and losses down. Shares and the realised vs expected ratio are the shrunk ones (Outcomes).
 local function record(ctx)
   local r = ctx.record
-  if not (r and (r.lots or 0) > 0) then return "unknown", 0, "Your record: unknown, you never bought it." end
-  local who = "You"
-  if r.scope ~= "item" then who = "Items like it" .. (r.label and (" (" .. r.label .. ")") or "") .. ": you" end
-  local head = string.format("%s resold %d of %d bought", who, r.sold or 0, r.bought or 0)
+  if not (r and (r.lots or 0) > 0) then return "unknown", 0, L["Your record: unknown, you never bought it."] end
+  local who = L["You"]
+  if r.scope ~= "item" then who = L["Items like it%s: you"]:format(r.label and (" (" .. r.label .. ")") or "") end
+  local head = L["%s resold %d of %d bought"]:format(who, r.sold or 0, r.bought or 0)
   local notes = {}
-  if r.vs then notes[#notes + 1] = string.format("avg %+.0f%% vs expected", r.vs * 100) end
-  if (r.stuck or 0) > 0 then notes[#notes + 1] = string.format("%d stuck over %d days", r.stuck, A.Outcomes.STUCK_DAYS) end
-  if (r.profit or 0) < 0 then notes[#notes + 1] = "lost " .. coins(-r.profit) end
-  if (r.pending or 0) > 0 then notes[#notes + 1] = r.pending .. " too recent to tell" end
-  local text = head .. (#notes > 0 and (" (" .. table.concat(notes, ", ") .. ")") or "") .. "."
+  if r.vs then notes[#notes + 1] = L["avg %+.0f%% vs expected"]:format(r.vs * 100) end
+  if (r.stuck or 0) > 0 then notes[#notes + 1] = L["%d stuck over %d days"]:format(r.stuck, A.Outcomes.STUCK_DAYS) end
+  if (r.profit or 0) < 0 then notes[#notes + 1] = L["lost %s"]:format(coins(-r.profit)) end
+  if (r.pending or 0) > 0 then notes[#notes + 1] = L["%s too recent to tell"]:format(r.pending) end
+  local text = head .. (#notes > 0 and L[" (%s)"]:format(table.concat(notes, ", ")) or "") .. "."
   if not r.share then return "unknown", 0, text end
   local points = 0
   if r.shrunk >= T.RECORD_GOOD_SHARE then
@@ -365,22 +366,20 @@ end
 
 -- Auctionator priced this link from another suffix or the base item: the market value is a guess for it.
 local function exactNote()
-  return "warn", T.EXACT_PTS, "Price from another version: Auctionator has no data for this exact suffix, the market value is from another one."
+  return "warn", T.EXACT_PTS, L["Price from another version: Auctionator has no data for this exact suffix, the market value is from another one."]
 end
 
 -- A value deal (a disenchant deal or a vendor deal): the purpose value after the cut (deValue, per unit) over
 -- the price. A price far below the usual resale price is the point of such a deal, so there is no bait check.
 local VALUE_TEXT = {
-  de = { note = "Bought to disenchant: judged on the DE value; bait, price history, trend, supply, sell chance, "
-    .. "market floor and your resale record do not apply.",
-    unknown = "Disenchant margin: unknown, no DE value.",
-    none = "No disenchant margin: the materials fetch %s after the cut.",
-    ok = "Disenchant margin: the materials fetch %s after the cut, %s a unit over the price." },
-  vendor = { note = "Bought for a vendor: judged on the vendor price; bait, price history, trend, supply, sell chance, "
-    .. "market floor and your resale record do not apply.",
-    unknown = "Vendor margin: unknown, no vendor price.",
-    none = "No vendor margin: a vendor pays %s, no more than the price.",
-    ok = "Vendor margin: a vendor pays %s, %s a unit over the price." },
+  de = { note = L["Bought to disenchant: judged on the DE value; bait, price history, trend, supply, sell chance, market floor and your resale record do not apply."],
+    unknown = L["Disenchant margin: unknown, no DE value."],
+    none = L["No disenchant margin: the materials fetch %s after the cut."],
+    ok = L["Disenchant margin: the materials fetch %s after the cut, %s a unit over the price."] },
+  vendor = { note = L["Bought for a vendor: judged on the vendor price; bait, price history, trend, supply, sell chance, market floor and your resale record do not apply."],
+    unknown = L["Vendor margin: unknown, no vendor price."],
+    none = L["No vendor margin: a vendor pays %s, no more than the price."],
+    ok = L["Vendor margin: a vendor pays %s, %s a unit over the price."] },
 }
 local function valueMargin(price, value, t)
   if not (type(value) == "number" and value > 0) then return "unknown", 0, t.unknown end

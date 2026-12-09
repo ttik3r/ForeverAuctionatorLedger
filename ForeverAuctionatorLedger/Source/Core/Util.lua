@@ -1,4 +1,5 @@
 local A = AHLedger
+local L = A.L
 local U = {}
 A.Util = U
 
@@ -444,21 +445,28 @@ function U.Round(x) return math.floor(x + 0.5) end
 -- "22 Min 26 Sec", "3 Hr 5 Min", "2 Days" for a number of seconds.
 function U.Elapsed(sec)
   sec = math.max(0, math.floor(sec or 0))
-  if sec < 60 then return sec .. " Sec" end
-  if sec < 3600 then return string.format("%d Min %d Sec", math.floor(sec / 60), sec % 60) end
-  if sec < 86400 then return string.format("%d Hr %d Min", math.floor(sec / 3600), math.floor(sec / 60) % 60) end
+  if sec < 60 then return L["%s Sec"]:format(sec) end
+  if sec < 3600 then return L["%d Min %d Sec"]:format( math.floor(sec / 60), sec % 60) end
+  if sec < 86400 then return L["%d Hr %d Min"]:format( math.floor(sec / 3600), math.floor(sec / 60) % 60) end
   local d = math.floor(sec / 86400)
-  return d .. (d == 1 and " Day" or " Days")
+  return (d == 1 and L["%s Day"] or L["%s Days"]):format(d)
 end
 
 -- Short age for feeds: "now", "5m ago", "3h ago", "2d ago", "6w ago".
 function U.Ago(sec)
   sec = math.max(0, math.floor(sec or 0))
-  if sec < 60 then return "now" end
-  if sec < 3600 then return math.floor(sec / 60) .. "m ago" end
-  if sec < 86400 then return math.floor(sec / 3600) .. "h ago" end
-  if sec < 7 * 86400 then return math.floor(sec / 86400) .. "d ago" end
-  return math.floor(sec / (7 * 86400)) .. "w ago"
+  if sec < 60 then return L["now"] end
+  if sec < 3600 then return L["%sm ago"]:format(math.floor(sec / 60)) end
+  if sec < 86400 then return L["%sh ago"]:format(math.floor(sec / 3600)) end
+  if sec < 7 * 86400 then return L["%sd ago"]:format(math.floor(sec / 86400)) end
+  return L["%sw ago"]:format(math.floor(sec / (7 * 86400)))
+end
+
+-- A hold time in seconds: "<1h" under an hour, hours under two days, else days ("5h", "3d").
+function U.HoldText(sec)
+  if sec < 3600 then return L["<1h"] end
+  if sec < 48 * 3600 then return L["%sh"]:format(U.Round(sec / 3600)) end
+  return L["%sd"]:format(U.Round(sec / 86400))
 end
 
 -- Money as numbers with coin icons, only for non-zero denominations
@@ -538,3 +546,7 @@ function U.CoinsCompact(copper)
   else out = math.floor(g / 1000) .. "k" end
   return (copper < 0 and "-" or "") .. out .. ICON:format("Gold")
 end
+
+-- A confidence word as stored (SellChance.Confidence, Plan, Blackwater: always English) in the player's language.
+local CONF_TEXT = { high = L["high"], medium = L["medium"], low = L["low"], stale = L["stale"], inferred = L["inferred"] }
+function U.ConfText(v) return CONF_TEXT[v] or v end

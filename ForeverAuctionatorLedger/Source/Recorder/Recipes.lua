@@ -7,6 +7,7 @@
 -- Recipe sources (AHL-220, Ledger/RecipeSources.lua): the scan also records which recipes each character has
 -- learned, and a merchant's recipe items are recorded when its window opens.
 local A = AHLedger
+local L = A.L
 local R = {}
 A.Recipes = R
 
@@ -131,14 +132,14 @@ end
 
 -- Scan every recipe the open profession window offers, in batches across frames.
 function R.Scan()
-  if not A.DB.ready then return false, "not ready" end
+  if not A.DB.ready then return false, L["not ready"] end
   -- The recipe cache is shared: Crafts, the cooldown alerts and Recipe sources read it, so it is kept while one is on.
-  if not A.Modules.AnyOn("crafts", "cooldowns", "recipes") then return false, "Crafts, Profession cooldown alerts and Recipe sources are off" end
+  if not A.Modules.AnyOn("crafts", "cooldowns", "recipes") then return false, L["Crafts, Profession cooldown alerts and Recipe sources are off"] end
   local TS = C_TradeSkillUI
-  if not (TS and TS.GetAllRecipeIDs and TS.GetRecipeSchematic) then return false, "profession API missing" end
+  if not (TS and TS.GetAllRecipeIDs and TS.GetRecipeSchematic) then return false, L["profession API missing"] end
   if R.state.running then R.state.pending = true; return true end
   local ok, ids = pcall(TS.GetAllRecipeIDs)
-  if not ok or type(ids) ~= "table" then return false, "no recipe list" end
+  if not ok or type(ids) ~= "table" then return false, L["no recipe list"] end
   local db, st = A.DB.Get(), R.state
   db.recipes = db.recipes or {}
   local prof = R.Profession()

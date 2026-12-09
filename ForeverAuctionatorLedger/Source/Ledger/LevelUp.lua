@@ -21,6 +21,7 @@
 -- Each skill point takes the recipe with the lowest expected net cost per point; consecutive points on the
 -- same recipe make one step.
 local A = AHLedger
+local L = A.L
 local LU = {}
 A.LevelUp = LU
 
@@ -324,7 +325,7 @@ function LU.Plan(db, opts)
     if not (step and step.recipeID == best.id) then
       step = { recipeID = best.id, rec = best.rec, perCraft = best.v, itemID = best.rec.o, colour = bestColour,
         from = s, exp = 0, estimate = false }
-      step.name = best.rec.n or A.Market.NameOf(best.rec.o) or ("Recipe " .. tostring(best.id))
+      step.name = best.rec.n or A.Market.NameOf(best.rec.o) or L["Recipe %s"]:format(tostring(best.id))
       R.steps[#R.steps + 1] = step
     end
     step.exp = step.exp + 1 / bestUp
@@ -363,9 +364,9 @@ end
 -- Returns the Plan result, or nil and a reason.
 function LU.ForChar(db, target, prof, now)
   local p, e = LU.Skill(db, A.Util.Char(), prof)
-  if not p then return nil, "no profession skill seen yet: open the profession window once" end
+  if not p then return nil, L["no profession skill seen yet: open the profession window once"] end
   target = skillNum(target) or skillNum(e.max)
-  if not target then return nil, "no target skill" end
+  if not target then return nil, L["no target skill"] end
   return LU.Plan(db, { prof = p, current = e.cur, max = e.max, target = target, now = now })
 end
 
@@ -375,7 +376,7 @@ end
 -- Returns items, err, stats, skipped (names not loaded yet).
 function LU.PushList(res)
   local H = A.History
-  if not (H and H.CanCreateShoppingList()) then return nil, "Auctionator shopping lists are not available" end
+  if not (H and H.CanCreateShoppingList()) then return nil, L["Auctionator shopping lists are not available"] end
   local nameOf = A.Market.NameOf
   local specs, skipped = A.Crafting.ShoppingSpecs(res.buy or {}, nameOf)
   if skipped > 0 then for _, g in ipairs(res.buy) do if not nameOf(g.itemID) then A.Market.RequestName(g.itemID) end end end
@@ -385,23 +386,25 @@ end
 
 -- ## Text -----------------------------------------------------------------------------------------------
 
-LU.WHY_TEXT = { ["no skill"] = "no profession skill seen yet: open the profession window once",
-  ["no recipes"] = "no recipe with skill-up colours and prices: open the profession window to record them" }
+LU.WHY_TEXT = { ["no skill"] = L["no profession skill seen yet: open the profession window once"],
+  ["no recipes"] = L["no recipe with skill-up colours and prices: open the profession window to record them"] }
+
+local COLOUR_TEXT = { orange = L["orange"], yellow = L["yellow"], green = L["green"], grey = L["grey"] }
 
 function LU.StepText(st)
   local C = A.Util.CoinsShort
-  return string.format("%s: %d craft%s, %d-%d (%s%s), cost %s, resale %s, net %s", st.name, st.crafts,
-    st.crafts == 1 and "" or "s", st.from, st.to, st.colour, st.estimate and ", estimate" or "", C(st.gross), C(st.credit), C(st.net))
+  return (st.crafts == 1 and L["%s: %d craft, %d-%d (%s%s), cost %s, resale %s, net %s"] or L["%s: %d crafts, %d-%d (%s%s), cost %s, resale %s, net %s"]):format(st.name, st.crafts,
+    st.from, st.to, COLOUR_TEXT[st.colour] or st.colour, st.estimate and L[", estimate"] or "", C(st.gross), C(st.credit), C(st.net))
 end
 
 function LU.SummaryText(r)
   if r.why then return LU.WHY_TEXT[r.why] or r.why end
-  if r.reached then return string.format("%s is already at %d", r.prof or "profession", r.from) end
+  if r.reached then return L["%s is already at %d"]:format(r.prof or L["profession"], r.from) end
   local C = A.Util.CoinsShort
-  local out = string.format("%s %d to %d: cost %s, resale %s, net %s%s", r.prof or "profession", r.from, r.to,
-    C(r.gross), C(r.credit), C(r.net), r.estimate and " (estimate)" or "")
-  if r.stuckAt then out = out .. string.format("; no recipe gives skill-ups at %d", r.stuckAt) end
-  if r.capped then out = out .. string.format("; capped at %d (train for more)", r.capped) end
+  local out = L["%s %d to %d: cost %s, resale %s, net %s%s"]:format(r.prof or L["profession"], r.from, r.to,
+    C(r.gross), C(r.credit), C(r.net), r.estimate and L[" (estimate)"] or "")
+  if r.stuckAt then out = out .. L["; no recipe gives skill-ups at %d"]:format(r.stuckAt) end
+  if r.capped then out = out .. L["; capped at %d (train for more)"]:format(r.capped) end
   return out
 end
 
@@ -411,18 +414,18 @@ function LU.Slash(arg)
   local db = A.DB.Get()
   local target = arg:match("(%d+)")
   local res, err = LU.ForChar(db, target)
-  if not res then A.Print("level up: " .. err); return end
-  A.Print("Level up " .. LU.SummaryText(res))
+  if not res then A.Print(L["level up: %s"]:format(err)); return end
+  A.Print(L["Level up %s"]:format(LU.SummaryText(res)))
   for _, st in ipairs(res.steps) do A.Print("  " .. LU.StepText(st)) end
   if arg:find("list") then
     local n, perr, _, skipped = LU.PushList(res)
     if n then
-      A.Print(string.format("\"%s\": %d reagents to buy%s", LU.LIST_NAME, n,
-        (skipped or 0) > 0 and string.format(" (%d names still loading)", skipped) or ""))
+      A.Print(L["\"%s\": %d reagents to buy%s"]:format(LU.LIST_NAME, n,
+        (skipped or 0) > 0 and L[" (%d names still loading)"]:format(skipped) or ""))
     else
-      A.Print("shopping list not updated: " .. tostring(perr))
+      A.Print(L["shopping list not updated: %s"]:format(tostring(perr)))
     end
   elseif #res.buy > 0 then
-    A.Print("/fal levelup " .. res.to .. " list puts the reagents on \"" .. LU.LIST_NAME .. "\"")
+    A.Print(L["/fal levelup %s list puts the reagents on \"%s\""]:format(res.to, LU.LIST_NAME))
   end
 end

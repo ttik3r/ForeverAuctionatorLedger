@@ -2,6 +2,7 @@
 -- change, indicator toggles, price chart with volume bars and the stats footer. Reads the page state
 -- (selection, item list) from MarketView; nothing here changes it except the Pin button. See docs/design.md.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local C = S.C
@@ -12,7 +13,7 @@ local R = UI.MarketRow
 -- Looked up per call: AuctionatorHistory.lua may load after this file.
 local H = setmetatable({}, { __index = function(_, k) return A.History[k] end })
 
-local HINT = "Not enough history \226\128\148 raise Auctionator's price history days"
+local HINT = L["Not enough history \226\128\148 raise Auctionator's price history days"]
 local coloredName, changeText, signedColor = R.ColoredName, R.ChangeText, R.SignedColor
 local WIDE = 470 -- from this width the footer is one row of six cells, else two rows of three
 
@@ -51,12 +52,12 @@ function UI.CreateMarketDetail(parent, mv)
   statFS:SetJustifyH("LEFT")
   statFS:SetWordWrap(true) -- like the value line: a narrow pane or a big text size wraps it
 
-  local modeButton = S.FitWidth(S.Button(head, "Line", 76, 22, function()
+  local modeButton = S.FitWidth(S.Button(head, L["Line"], 76, 22, function()
     settings().marketMode = mode() == "line" and "candles" or "line"
     mv:Refresh()
   end), 76)
   modeButton:SetPoint("TOPRIGHT", head, "TOPRIGHT", -10, -8)
-  local pinButton = S.FitWidth(S.Button(head, "Pin", 56, 22, function()
+  local pinButton = S.FitWidth(S.Button(head, L["Pin"], 56, 22, function()
     if mv.sel and not M.IsSpecialKey(mv.sel) then mv:TogglePin(mv.sel) end
   end), 56)
   pinButton:SetPoint("RIGHT", modeButton, "LEFT", -4, 0)
@@ -92,8 +93,8 @@ function UI.CreateMarketDetail(parent, mv)
     cells[i].value:SetWordWrap(true) -- a long value (a sell chance with its stop flag) takes a second line
   end
   -- The special views name the range once in their title; item stats sit alongside current and all-time values.
-  local shortStats = { ["Avg buy"] = "BUY", ["Avg sell"] = "SELL", ["Net profit"] = "NET", ["Last sold"] = "SOLD" }
-  local shortCaptions = { ["Sell chance"] = "CHANCE", ["Sale rate"] = "RATE" } -- when the whole caption is wider than its cell
+  local shortStats = { [L["Avg buy"]] = L["BUY"], [L["Avg sell"]] = L["SELL"], [L["Net profit"]] = L["NET"], [L["Last sold"]] = L["SOLD"] }
+  local shortCaptions = { [L["Sell chance"]] = L["CHANCE"], [L["Sale rate"]] = L["RATE"] } -- when the whole caption is wider than its cell
   local function fitCellLabel(c)
     if not c.caption then return end
     local short = not M.IsSpecialKey(mv.sel) and shortStats[c.caption]
@@ -152,9 +153,9 @@ function UI.CreateMarketDetail(parent, mv)
       GameTooltip:SetOwner(self, "ANCHOR_TOP")
       GameTooltip:SetText(t.tip, 1, 1, 1, 1, true)
       if t.days and self.haveDays and self.haveDays < t.days then
-        GameTooltip:AddLine(string.format("Needs %d days of prices; this item has %d, so nothing is drawn yet.", t.days, self.haveDays), 1, 0.4, 0.4, true)
+        GameTooltip:AddLine(L["Needs %d days of prices; this item has %d, so nothing is drawn yet."]:format( t.days, self.haveDays), 1, 0.4, 0.4, true)
       end
-      S.ChipHelp(GameTooltip, "line")
+      S.ChipHelp(GameTooltip, L["line"])
       GameTooltip:Show()
     end)
     b:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -211,20 +212,20 @@ function UI.CreateMarketDetail(parent, mv)
     local spec = { points = points, formatX = dayText, tooltip = function(p, tip)
       tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
       if p.low then
-        tip:AddLine("Low: " .. U.Coins(p.low, true), 1, 0.82, 0)
-        tip:AddLine("High: " .. U.Coins(p.high or p.low, true), 1, 0.82, 0)
+        tip:AddLine(L["Low: %s"]:format(U.Coins(p.low, true)), 1, 0.82, 0)
+        tip:AddLine(L["High: %s"]:format(U.Coins(p.high or p.low, true)), 1, 0.82, 0)
       end
       if p.open then
-        tip:AddLine("Open: " .. U.Coins(p.open, true) .. "   Close: " .. U.Coins(p.close, true), 1, 0.82, 0)
+        tip:AddLine(L["Open: %s   Close: %s"]:format(U.Coins(p.open, true), U.Coins(p.close, true)), 1, 0.82, 0)
       end
-      if p.weekly then tip:AddLine("Week of " .. dayText(p.day) .. " (rolled up)", 0.8, 0.8, 0.8) end
-      if p.samples then tip:AddLine("Samples: " .. p.samples, 0.8, 0.8, 0.8) end
-      if p.available then tip:AddLine("Available: " .. p.available, 0.8, 0.8, 0.8) end
-      salesLines(tip, "Sold", p.sells, 1, 0.3, 0.3)
-      salesLines(tip, "Bought", p.buys, 0.3, 1, 0.3)
-      if p.lostQty > 0 then tip:AddLine("Expired/cancelled: " .. p.lostQty, 0.6, 0.6, 0.6) end
+      if p.weekly then tip:AddLine(L["Week of %s (rolled up)"]:format(dayText(p.day)), 0.8, 0.8, 0.8) end
+      if p.samples then tip:AddLine(L["Samples: %s"]:format(p.samples), 0.8, 0.8, 0.8) end
+      if p.available then tip:AddLine(L["Available: %s"]:format(p.available), 0.8, 0.8, 0.8) end
+      salesLines(tip, L["Sold"], p.sells, 1, 0.3, 0.3)
+      salesLines(tip, L["Bought"], p.buys, 0.3, 1, 0.3)
+      if p.lostQty > 0 then tip:AddLine(L["Expired/cancelled: %s"]:format(p.lostQty), 0.6, 0.6, 0.6) end
       for _, m in ipairs(phaseMarks) do
-        if M.DayOf(m.t, day0) == p.day then tip:AddLine("Phase: " .. m.label, 1, 0.5, 0.1) end
+        if M.DayOf(m.t, day0) == p.day then tip:AddLine(L["Phase: %s"]:format(m.label), 1, 0.5, 0.1) end
       end
     end }
     if #points > 0 then spec.xmin, spec.xmax = points[1].day, points[#points].day end
@@ -243,10 +244,10 @@ function UI.CreateMarketDetail(parent, mv)
       labels = { tostring(math.max(1, maxVol)), "0" } }
 
     if priced < 2 then
-      spec.message = H.Available() and HINT or "Auctionator price history is not available"
+      spec.message = H.Available() and HINT or L["Auctionator price history is not available"]
       if H.Available() then
         local days = H.HistoryDays()
-        if days then spec.message = spec.message .. " (now " .. days .. ")" end
+        if days then spec.message = spec.message .. " " .. L["(now %s)"]:format(days) end
       end
     else
       local candles = mode() == "candles"
@@ -292,10 +293,10 @@ function UI.CreateMarketDetail(parent, mv)
       end
       if ind.ref then
         local hist = M.ItemStats(M.ItemRecords(db, item, nil, base)).avgSell
-        if hist then refs[#refs + 1] = { label = "Hist", v = hist, key = "green" }; extend(hist) end
+        if hist then refs[#refs + 1] = { label = L["Hist"], v = hist, key = "green" }; extend(hist) end
         local okV, mv14 = pcall(M.ValueOf, item.key)
         local mkt = okV and mv14 and mv14.value or price(item) -- market value (14-day median)
-        if mkt then refs[#refs + 1] = { label = "Mkt", v = mkt, key = "gold" }; extend(mkt) end
+        if mkt then refs[#refs + 1] = { label = L["Mkt"], v = mkt, key = "gold" }; extend(mkt) end
       end
       local ymin, ymax, ticks = M.Scale(lo, hi, 4)
       local markers = {}
@@ -323,21 +324,21 @@ function UI.CreateMarketDetail(parent, mv)
           if p.available then latest = p.available end
         end
         spec.bars = { mode = "supply", ymin = 0, ymax = maxAvail, pts = sp,
-          labels = { tostring(maxAvail), "0" }, title = latest and ("Supply: " .. latest) or nil }
+          labels = { tostring(maxAvail), "0" }, title = latest and L["Supply: %s"]:format(latest) or nil }
       end
     end
     return spec, points, recs
   end
 
   local function valueText(v, minDays)
-    if not v or not v.value then return S.Color("Market value", "muted") .. " " .. S.Color("not enough price data", "dim") end
-    local parts = { S.Color("Market value", "muted") .. " " .. S.Color(U.CoinsShort(v.value), "gold")
-      .. (v.source == "median" and "" or S.Color(string.format(" (current price, %d/%d days of history)", v.days, minDays), "dim")) }
+    if not v or not v.value then return S.Color(L["Market value"], "muted") .. " " .. S.Color(L["not enough price data"], "dim") end
+    local parts = { S.Color(L["Market value"], "muted") .. " " .. S.Color(U.CoinsShort(v.value), "gold")
+      .. (v.source == "median" and "" or S.Color(L[" (current price, %d/%d days of history)"]:format( v.days, minDays), "dim")) }
     if v.volatility then
       local word, col = M.VolatilityLabel(v.volatility)
-      parts[#parts + 1] = S.Color("Volatility", "muted") .. " " .. S.Color(string.format("%.0f%% %s", v.volatility, word), col)
+      parts[#parts + 1] = S.Color(L["Volatility"], "muted") .. " " .. S.Color(string.format("%.0f%% %s", v.volatility, word), col)
     end
-    if v.volume then parts[#parts + 1] = S.Color("Volume", "muted") .. " " .. string.format("%.0f/day", v.volume) end
+    if v.volume then parts[#parts + 1] = S.Color(L["Volume"], "muted") .. " " .. L["%.0f/day"]:format(v.volume) end
     return table.concat(parts, "   ")
   end
 
@@ -358,10 +359,10 @@ function UI.CreateMarketDetail(parent, mv)
       local worth = sel == M.WORTH_KEY
       local spec, series = A.Chart.WalletSpec(db, UI.state.char, startT, now, worth)
       chart:SetData(spec)
-      UI.FitRangeHeader(nameFS, nameFS:GetWidth(), S.Color(worth and "Net worth" or "Your gold", "gold"), range())
+      UI.FitRangeHeader(nameFS, nameFS:GetWidth(), S.Color(worth and L["Net worth"] or L["Your gold"], "gold"), range())
       hicon.tex:SetTexture(worth and "Interface\\Icons\\INV_Misc_Gem_Variety_01" or "Interface\\Icons\\INV_Misc_Bag_08")
       local R = A.Wallet.Summary(series)
-      priceFS:SetText(R and U.CoinsShort(R.last) or S.Color("no data", "dim"))
+      priceFS:SetText(R and U.CoinsShort(R.last) or S.Color(L["no data"], "dim"))
       if R and R.diff ~= 0 then
         changeFS:SetText(S.Signed(R.diff) .. (R.pct and ("  " .. S.Color(M.PctText(R.pct), R.diff > 0 and "green" or "red")) or ""))
       else
@@ -369,16 +370,16 @@ function UI.CreateMarketDetail(parent, mv)
       end
       local chars = A.Wallet.Chars(db, UI.state.char)
       local lastP = series[#series]
-      cell(1, "Now", R and U.CoinsShort(R.last))
-      cell(2, "Change", R and S.Signed(R.diff))
-      cell(3, "High", R and U.CoinsShort(R.high))
-      cell(4, "Low", R and U.CoinsShort(R.low))
+      cell(1, L["Now"], R and U.CoinsShort(R.last))
+      cell(2, L["Change"], R and S.Signed(R.diff))
+      cell(3, L["High"], R and U.CoinsShort(R.high))
+      cell(4, L["Low"], R and U.CoinsShort(R.low))
       if worth then
-        cell(5, "Gold", lastP and U.CoinsShort(lastP.gold))
-        cell(6, "Items", lastP and U.CoinsShort(lastP.items))
+        cell(5, L["Gold"], lastP and U.CoinsShort(lastP.gold))
+        cell(6, L["Items"], lastP and U.CoinsShort(lastP.items))
       else
-        cell(5, "Characters", tostring(#chars))
-        cell(6, "Since", series[1] and date("%m/%d", series[1].t))
+        cell(5, L["Characters"], tostring(#chars))
+        cell(6, L["Since"], series[1] and date("%m/%d", series[1].t))
       end
       modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText(""); valueFS:SetText("")
       anchorChart(false)
@@ -387,18 +388,18 @@ function UI.CreateMarketDetail(parent, mv)
     if sel == M.GOLD_KEY then
       local spec, series = A.Chart.GoldSpec(scoped(db, now), startT, now)
       chart:SetData(spec)
-      UI.FitRangeHeader(nameFS, nameFS:GetWidth(), S.Color("AH Gold Gains", "gold"), range())
+      UI.FitRangeHeader(nameFS, nameFS:GetWidth(), S.Color(L["AH Gold Gains"], "gold"), range())
       hicon.tex:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
       local cum = series[#series] and series[#series].cum or 0
       priceFS:SetText(S.Signed(cum))
       local T = Q.Totals(db, range(), UI.state.char, now, mv.Extra())
-      changeFS:SetText(string.format("In %s   Out %s", S.Color(U.CoinsShort(T.inflow), "green"), S.Color(U.CoinsShort(T.outflow), "red")))
-      cell(1, "Sold", tostring(T.soldQty))
-      cell(2, "Sale rate", T.saleRate and string.format("%.0f%%", T.saleRate * 100))
-      cell(3, "Posts", tostring(T.postCount))
-      cell(4, "AH cut", S.Color(U.CoinsShort(T.cut), "red"))
-      cell(5, "Purchases", S.Color(U.CoinsShort(T.spent), "red"))
-      cell(6, "Net", S.Signed(T.net))
+      changeFS:SetText(L["In %s   Out %s"]:format( S.Color(U.CoinsShort(T.inflow), "green"), S.Color(U.CoinsShort(T.outflow), "red")))
+      cell(1, L["Sold"], tostring(T.soldQty))
+      cell(2, L["Sale rate"], T.saleRate and string.format("%.0f%%", T.saleRate * 100))
+      cell(3, L["Posts"], tostring(T.postCount))
+      cell(4, L["AH cut"], S.Color(U.CoinsShort(T.cut), "red"))
+      cell(5, L["Purchases"], S.Color(U.CoinsShort(T.spent), "red"))
+      cell(6, L["Net"], S.Signed(T.net))
       modeButton:Hide(); pinButton:Hide(); tools:Hide(); statFS:SetText(""); valueFS:SetText("")
       anchorChart(false)
       return
@@ -407,16 +408,16 @@ function UI.CreateMarketDetail(parent, mv)
     anchorChart(true)
     local ind = A.Indicators.Config(settings())
     for key, b in pairs(toggles) do b:SetSelected(ind[key]) end
-    modeButton:SetLabel(mode() == "candles" and "Candles" or "Line")
+    modeButton:SetLabel(mode() == "candles" and L["Candles"] or L["Line"])
     local item = resolve(sel, mv.ours or {})
     local spec, points, recs = self:ItemSpec(db, now, item, startT)
     chart:SetData(spec)
     nameFS:SetText(coloredName(item, item.displayName))
     hicon:Set(item.itemID or item.link, item.name or item.displayName)
-    pinButton:SetLabel(M.IsPinned((M.Watchlist(settings(), db, now)), sel) and "Unpin" or "Pin")
+    pinButton:SetLabel(M.IsPinned((M.Watchlist(settings(), db, now)), sel) and L["Unpin"] or L["Pin"])
     local cur = price(item)
     local change = M.Change(points)
-    priceFS:SetText(cur and U.CoinsShort(cur) or (change and U.CoinsShort(change.last)) or S.Color("no price", "dim"))
+    priceFS:SetText(cur and U.CoinsShort(cur) or (change and U.CoinsShort(change.last)) or S.Color(L["no price"], "dim"))
     if change then
       local col = signedColor(change.diff)
       local diff = col and S.Color((change.diff < 0 and "-" or "+") .. U.CoinsShort(math.abs(change.diff)), col) or ""
@@ -428,9 +429,9 @@ function UI.CreateMarketDetail(parent, mv)
     local R = M.RangeStats(points, startT, now)
     local function stat(label, v) return S.Color(label, "muted") .. " " .. (v or S.Color("-", "dim")) end
     statFS:SetText(S.Color(UI.ShortRangeName(range()) .. ":", "gold") .. "   " .. table.concat({
-      stat("High", R.high and U.CoinsShort(R.high)), stat("Low", R.low and U.CoinsShort(R.low)),
-      stat("Supply", R.avgSupply and string.format("%.0f", R.avgSupply)),
-      stat("Sold/day", R.soldPerDay and string.format("%.1f", R.soldPerDay)) }, "   "))
+      stat(L["High"], R.high and U.CoinsShort(R.high)), stat(L["Low"], R.low and U.CoinsShort(R.low)),
+      stat(L["Supply"], R.avgSupply and string.format("%.0f", R.avgSupply)),
+      stat(L["Sold/day"], R.soldPerDay and string.format("%.1f", R.soldPerDay)) }, "   "))
     layoutHead()
     local St = M.ItemStats(recs)
     local held
@@ -438,23 +439,23 @@ function UI.CreateMarketDetail(parent, mv)
       local ok, n = pcall(C_Item.GetItemCount, item.itemID, true)
       if ok and n then held = tostring(n) end
     end
-    cell(1, "Held", held)
-    cell(2, "Avg buy", St.avgBuy and U.CoinsShort(St.avgBuy))
-    cell(3, "Avg sell", St.avgSell and U.CoinsShort(St.avgSell))
+    cell(1, L["Held"], held)
+    cell(2, L["Avg buy"], St.avgBuy and U.CoinsShort(St.avgBuy))
+    cell(3, L["Avg sell"], St.avgSell and U.CoinsShort(St.avgSell))
     local IX = A.ItemStats.Stats(db, item, "all", now)
     local ex = IX.exposure
-    local chance = (ex.confidence ~= "inferred" or ex.scanOnly) and (string.format("%.0f%% in %dh", IX.sellChance * 100, ex.horizon)
-      .. (IX.confidence and (" (" .. IX.confidence .. ")") or "")) or nil
+    local chance = (ex.confidence ~= "inferred" or ex.scanOnly) and (L["%.0f%% in %dh"]:format(IX.sellChance * 100, ex.horizon)
+      .. (IX.confidence and (" (" .. U.ConfText(IX.confidence) .. ")") or "")) or nil
     -- a no-break space keeps the flag on one line
-    if chance and IX.stop then chance = chance .. " " .. S.Color("Stop\194\160posting", "red") end
+    if chance and IX.stop then chance = chance .. " " .. S.Color(L["Stop\194\160posting"], "red") end
     -- the sell speed from Auctionator's scans (Recorder/ScanDiff), when the item has any stored
     if ex.speed then
-      local speed = S.Color("Speed", "muted") .. " " .. A.ScanDiff.Text(ex.speed, true)
+      local speed = S.Color(L["Speed"], "muted") .. " " .. A.ScanDiff.Text(ex.speed, true)
       chance = chance and (chance .. " " .. speed) or speed
     end
-    cell(4, "Sell chance", chance)
-    cell(5, "Net profit", St.hasTrades and S.Signed(St.net))
-    cell(6, "Last sold", St.lastT and U.Ago(now - St.lastT))
+    cell(4, L["Sell chance"], chance)
+    cell(5, L["Net profit"], St.hasTrades and S.Signed(St.net))
+    cell(6, L["Last sold"], St.lastT and U.Ago(now - St.lastT))
   end
 
   function det:Export()

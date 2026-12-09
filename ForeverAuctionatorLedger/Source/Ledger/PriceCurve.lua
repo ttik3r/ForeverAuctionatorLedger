@@ -17,6 +17,7 @@
 -- min(1, sell-through at or above / under), so givenUp = gap x share and likely = sales x share. Shown only
 -- with PC.REGRET_MIN_POSTS resolved postings on each side.
 local A = AHLedger
+local L = A.L
 local PC = {}
 A.PriceCurve = PC
 
@@ -24,10 +25,10 @@ PC.UNDERCUT = 0.05        -- one undercut step under the market price
 PC.MIN_UNITS = 3          -- closed units of the item with a market at post time before advice shows
 PC.REGRET_MIN_POSTS = 5   -- resolved postings each side of the regret split
 PC.BANDS = {
-  { key = "deep", label = "90% or less", rep = 0.85 },
-  { key = "under", label = "90-100%", rep = 0.95 },
-  { key = "at", label = "100-110%", rep = 1.05 },
-  { key = "over", label = "over 110%", rep = 1.15 },
+  { key = "deep", label = L["90% or less"], rep = 0.85 },
+  { key = "under", label = L["90-100%"], rep = 0.95 },
+  { key = "at", label = L["100-110%"], rep = 1.05 },
+  { key = "over", label = L["over 110%"], rep = 1.15 },
 }
 
 local function num(v) return type(v) == "number" and v == v and v or nil end
@@ -116,7 +117,7 @@ function PC.Advise(inp)
       confidence = r.confidence, source = r.source, net = net, cut = cut }
   end
   local under = 1 - PC.UNDERCUT
-  local points = { point("market", "Market", 1), point("undercut", string.format("-%d%%", math.floor(PC.UNDERCUT * 100 + 0.5)), under) }
+  local points = { point("market", L["Market"], 1), point("undercut", string.format("-%d%%", math.floor(PC.UNDERCUT * 100 + 0.5)), under) }
   local used = { [PC.Band(1)] = true, [PC.Band(under)] = true }
   local extra
   for b, r in ipairs(curve.bands) do

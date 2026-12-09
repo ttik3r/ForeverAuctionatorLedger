@@ -20,8 +20,8 @@ local SRC_MAX, SRC_ROW_H, SRC_BAR_MIN, SRC_BAR_MAX = 12, 16, 24, 64
 local WORTH_W, WORTH_W_MAX, WORTH_ROW_H, WORTH_STALE = 180, 380, 20, 7 * 86400
 -- Net worth columns: cash, the holdings by category (Inventory.CATS), the total. A narrow panel keeps cash and the total.
 local WORTH_COL_W, WORTH_NAME_MIN, WORTH_HEAD_H = 46, 56, 14
-local WORTH_COLS = { { key = "gold", title = "CASH" }, { key = "mat", title = "MATS" }, { key = "gear", title = "GEAR" },
-  { key = "cons", title = "CONS" }, { key = "other", title = "OTHER" }, { key = "value", title = "TOTAL" } }
+local WORTH_COLS = { { key = "gold", title = A.L["CASH"] }, { key = "mat", title = A.L["MATS"] }, { key = "gear", title = A.L["GEAR"] },
+  { key = "cons", title = A.L["CONS"] }, { key = "other", title = A.L["OTHER"] }, { key = "value", title = A.L["TOTAL"] } }
 local WORTH_COLS_NARROW = { WORTH_COLS[1], WORTH_COLS[6] }
 -- The net worth widths are for the normal text size and grow with the small text.
 local function worthScale() local _, size = S.Fonts.small:GetFont(); return math.max(1, (size or 10) / 10) end
@@ -60,23 +60,23 @@ local function setMoneyTiles(tiles, db, now, range, char, extra)
   local L = Q.OpenListings(db, now, char, extra)
   -- the change against the previous period, and the same without the period's name for a narrow tile
   local function vsPrev(ch, label)
-    if ch.prev == nil then return S.Color("all recorded time", "muted") end
-    if ch.diff == 0 then return S.Color("same as " .. label, "muted"), S.Color("same", "muted") end
+    if ch.prev == nil then return S.Color(A.L["all recorded time"], "muted") end
+    if ch.diff == 0 then return S.Color(A.L["same as %s"]:format(label), "muted"), S.Color(A.L["same"], "muted") end
     local short = S.Signed(ch.diff) .. (ch.pct and S.Color(" (" .. S.Pct(ch.pct, 0) .. ")", "muted") or "")
-    return short .. S.Color(" vs " .. label, "muted"), short
+    return short .. S.Color(" " .. A.L["vs %s"]:format(label), "muted"), short
   end
   local function tone(ch) return ch.net >= 0 and "green" or "red" end
-  local sub, short = vsPrev(TL.today, "yesterday")
-  tiles[1]:Set("Today", S.Signed(TL.today.net), sub, tone(TL.today), short)
-  sub, short = vsPrev(TL.week, "prev week")
-  tiles[2]:Set("This week", S.Signed(TL.week.net), sub, tone(TL.week), short)
-  sub, short = vsPrev(TL.range, (range == "session" or range == "today" or range == "reset") and "before" or ("prev " .. range))
+  local sub, short = vsPrev(TL.today, A.L["yesterday"])
+  tiles[1]:Set(A.L["Today"], S.Signed(TL.today.net), sub, tone(TL.today), short)
+  sub, short = vsPrev(TL.week, A.L["prev week"])
+  tiles[2]:Set(A.L["This week"], S.Signed(TL.week.net), sub, tone(TL.week), short)
+  sub, short = vsPrev(TL.range, (range == "session" or range == "today" or range == "reset") and A.L["before"] or A.L["prev %s"]:format(range))
   tiles[3]:SetRanged(range, S.Signed(TL.range.net), sub, tone(TL.range), short)
-  local soon = L.soon > 0 and S.Color(string.format("%d expire in 2h", L.soon), "orange")
-    or S.Color("none expire in 2h", "muted")
-  local count = string.format("%d %s", L.count, L.count == 1 and "posting" or "postings")
-  tiles[4]:Set("On the AH", U.CoinsShort(L.gold), count .. ", " .. soon, "gold",
-    count .. (L.soon > 0 and S.Color(string.format(", %d soon", L.soon), "orange") or ""))
+  local soon = L.soon > 0 and S.Color(A.L["%d expire in 2h"]:format(L.soon), "orange")
+    or S.Color(A.L["none expire in 2h"], "muted")
+  local count = (L.count == 1 and A.L["%d posting"] or A.L["%d postings"]):format(L.count)
+  tiles[4]:Set(A.L["On the AH"], U.CoinsShort(L.gold), count .. ", " .. soon, "gold",
+    count .. (L.soon > 0 and S.Color(", " .. A.L["%d soon"]:format(L.soon), "orange") or ""))
 end
 
 function UI.CreateLedgerPage(parent, ctx)
@@ -85,7 +85,7 @@ function UI.CreateLedgerPage(parent, ctx)
   page.frame = f
 
   -- Search: Enter or [>] opens Market with the query and selects the first match.
-  local searchBox = S.SearchBox(f, "Search any item for its price and your history...")
+  local searchBox = S.SearchBox(f, A.L["Search any item for its price and your history..."])
   local goBtn = S.Button(f, ">", 28, nil, function() page:Search() end)
   searchBox.edit:SetScript("OnEnterPressed", function(self) self:ClearFocus(); page:Search() end)
   page.searchBox, page.goButton = searchBox, goBtn
@@ -99,8 +99,8 @@ function UI.CreateLedgerPage(parent, ctx)
   local kpiRow, tiles = UI.KpiRow(f, { 1, 1, 1, 1, 1.3 }, GAP)
   page.tiles = tiles
   local changeTile = tiles[5]
-  rangedTile(tiles[3], "NET")
-  rangedTile(changeTile, "CHANGE THIS WEEK", "CHANGE")
+  rangedTile(tiles[3], A.L["NET"])
+  rangedTile(changeTile, A.L["CHANGE THIS WEEK"], A.L["CHANGE"])
   -- The top change of Stats > Results; click opens it, hover lists the top changes.
   local change = CreateFrame("Button", nil, changeTile)
   change:SetAllPoints(changeTile)
@@ -110,22 +110,22 @@ function UI.CreateLedgerPage(parent, ctx)
   change:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText("What to change this week · " .. UI.RANGE_NAME[UI.Range()], C.gold[1], C.gold[2], C.gold[3])
+    GameTooltip:SetText(A.L["What to change this week"] .. " · " .. UI.RANGE_NAME[UI.Range()], C.gold[1], C.gold[2], C.gold[3])
     local weekly = false
     for i, c in ipairs(self.changes or {}) do
       GameTooltip:AddDoubleLine(i .. ". " .. UI.ResultsChangeText(c), A.Results.ImpactText(c), 1, 1, 1, 1, 1, 1)
       GameTooltip:AddLine(c.reason, C.muted[1], C.muted[2], C.muted[3], true)
       weekly = weekly or c.perWeek
     end
-    if weekly then GameTooltip:AddLine("/week: gold lost per week over the last 30 days.", C.muted[1], C.muted[2], C.muted[3], true) end
-    if A.Mode.Pro() and A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Results.", C.muted[1], C.muted[2], C.muted[3], true) end
+    if weekly then GameTooltip:AddLine(A.L["/week: gold lost per week over the last 30 days."], C.muted[1], C.muted[2], C.muted[3], true) end
+    if A.Mode.Pro() and A.Modules.On("stats") then GameTooltip:AddLine(A.L["Click for Stats > Results."], C.muted[1], C.muted[2], C.muted[3], true) end
     GameTooltip:Show()
   end)
   change:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.change = change
 
   -- From your tools (Goblinomics only): lines of ToolsCard.Lines, drawn column by column, built on demand.
-  local card = S.Panel(f, { title = "From your tools" })
+  local card = S.Panel(f, { title = A.L["From your tools"] })
   card:Hide()
   page.card = card
   local CARD_HEAD, CARD_PAD, CARD_COL_GAP, CARD_LABEL_W = 26, 4, 8, 84
@@ -179,10 +179,10 @@ function UI.CreateLedgerPage(parent, ctx)
   end
 
   -- Recent activity: the newest events; "All activity >" opens the Activity page
-  local recent = S.Panel(f, { title = "Recent activity" })
+  local recent = S.Panel(f, { title = A.L["Recent activity"] })
   page.recent = recent
   local more = CreateFrame("Button", nil, recent)
-  more.fs = S.ButtonText(more, S.Fonts.label, "All activity >")
+  more.fs = S.ButtonText(more, S.Fonts.label, A.L["All activity >"])
   more:SetSize(more.fs:GetStringWidth() + 8, 16)
   more:SetPoint("TOPRIGHT", recent, "TOPRIGHT", -6, -6)
   more:SetScript("OnClick", function() ctx.Go("activity") end)
@@ -227,12 +227,12 @@ function UI.CreateLedgerPage(parent, ctx)
   end
   local recentEmpty = S.Text(recent, S.FONT_DISABLE, "CENTER")
   recentEmpty:SetPoint("CENTER", recent, "CENTER", 0, -8)
-  recentEmpty:SetText("No activity recorded yet")
+  recentEmpty:SetText(A.L["No activity recorded yet"])
 
   -- Net worth | profit curve | where gold came from
-  local worthPanel = S.Panel(f, { title = "Net worth" })
-  local chartPanel = S.Panel(f, { title = "Profit curve" })
-  local side = S.Panel(f, { title = "Where gold came from" })
+  local worthPanel = S.Panel(f, { title = A.L["Net worth"] })
+  local chartPanel = S.Panel(f, { title = A.L["Profit curve"] })
+  local side = S.Panel(f, { title = A.L["Where gold came from"] })
 
   -- Net worth per character (Wallet.PerChar: the last point of the Market "Net worth" series), one column per part.
   local wrows, worthData, worthAcc = {}, {}, nil
@@ -260,15 +260,15 @@ function UI.CreateLedgerPage(parent, ctx)
       if not (d and GameTooltip) then return end
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText(d.char, 1, 0.82, 0)
-      GameTooltip:AddDoubleLine("Net worth", U.Coins(d.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
-      GameTooltip:AddDoubleLine("Cash", U.Coins(d.gold, true), 0.6, 0.6, 0.6, 1, 1, 1)
-      GameTooltip:AddDoubleLine("Items and auctions, after the AH cut", U.Coins(d.items, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      GameTooltip:AddDoubleLine(A.L["Net worth"], U.Coins(d.value, true), 0.8, 0.8, 0.8, 1, 1, 1)
+      GameTooltip:AddDoubleLine(A.L["Cash"], U.Coins(d.gold, true), 0.6, 0.6, 0.6, 1, 1, 1)
+      GameTooltip:AddDoubleLine(A.L["Items and auctions, after the AH cut"], U.Coins(d.items, true), 0.6, 0.6, 0.6, 1, 1, 1)
       if d.parts and (d.parts.unpriced or 0) > 0 then
-        GameTooltip:AddLine(d.parts.unpriced .. " items without a price, not counted", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine(A.L["%s items without a price, not counted"]:format(d.parts.unpriced), 0.7, 0.7, 0.7)
       end
-      if not d.parts then GameTooltip:AddLine("Categories show after this character's next login", 0.7, 0.7, 0.7) end
-      GameTooltip:AddLine("Updated " .. U.Ago(math.max(0, time() - d.t)), 0.7, 0.7, 0.7)
-      GameTooltip:AddLine("Click for the Net worth chart", 0.7, 0.7, 0.7)
+      if not d.parts then GameTooltip:AddLine(A.L["Categories show after this character's next login"], 0.7, 0.7, 0.7) end
+      GameTooltip:AddLine(A.L["Updated %s"]:format(U.Ago(math.max(0, time() - d.t))), 0.7, 0.7, 0.7)
+      GameTooltip:AddLine(A.L["Click for the Net worth chart"], 0.7, 0.7, 0.7)
       GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -296,7 +296,7 @@ function UI.CreateLedgerPage(parent, ctx)
   worthEmpty:SetPoint("RIGHT", worthPanel, "RIGHT", -12, -8)
   worthEmpty:SetHeight(32)
   worthEmpty:SetWordWrap(true)
-  worthEmpty:SetText("Open your bags to record net worth")
+  worthEmpty:SetText(A.L["Open your bags to record net worth"])
   -- Capital line above the total: held stock after the AH cut and at cost, days to turn; click opens Stats > Capital.
   local stock = CreateFrame("Button", nil, worthPanel)
   stock:SetPoint("BOTTOMLEFT", worthPanel, "BOTTOMLEFT", 4, 28)
@@ -315,16 +315,16 @@ function UI.CreateLedgerPage(parent, ctx)
     local R = self.R
     if not (R and GameTooltip) then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText("Capital tied up", C.gold[1], C.gold[2], C.gold[3])
-    GameTooltip:AddDoubleLine("After the AH cut (14-day median)", U.CoinsShort(R.value), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine("At cost", U.CoinsShort(R.cost), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Unrealised P/L", S.Signed(R.unrealised), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:SetText(A.L["Capital tied up"], C.gold[1], C.gold[2], C.gold[3])
+    GameTooltip:AddDoubleLine(A.L["After the AH cut (14-day median)"], U.CoinsShort(R.value), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine(A.L["At cost"], U.CoinsShort(R.cost), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine(A.L["Unrealised P/L"], S.Signed(R.unrealised), 0.8, 0.8, 0.8, 1, 1, 1)
     if R.uncounted > 0 then
-      GameTooltip:AddLine(R.uncounted .. (R.uncounted == 1 and " item" or " items") .. " not counted: no price or no known cost.", 0.7, 0.7, 0.7, true)
+      GameTooltip:AddLine((R.uncounted == 1 and A.L["%s item not counted: no price or no known cost."] or A.L["%s items not counted: no price or no known cost."]):format(R.uncounted), 0.7, 0.7, 0.7, true)
     end
-    if R.underwater > 0 then GameTooltip:AddDoubleLine("Underwater", R.underwater .. " items, " .. U.CoinsShort(R.atRisk) .. " at risk", 0.8, 0.8, 0.8, 1, 0.4, 0.4) end
-    GameTooltip:AddLine("Days to turn: held units over your own sale rate, weighted by gold.", 0.7, 0.7, 0.7, true)
-    if A.Mode.Pro() and A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Capital.", 0.7, 0.7, 0.7) end
+    if R.underwater > 0 then GameTooltip:AddDoubleLine(A.L["Underwater"], A.L["%s items, %s at risk"]:format(R.underwater, U.CoinsShort(R.atRisk)), 0.8, 0.8, 0.8, 1, 0.4, 0.4) end
+    GameTooltip:AddLine(A.L["Days to turn: held units over your own sale rate, weighted by gold."], 0.7, 0.7, 0.7, true)
+    if A.Mode.Pro() and A.Modules.On("stats") then GameTooltip:AddLine(A.L["Click for Stats > Capital."], 0.7, 0.7, 0.7) end
     GameTooltip:Show()
   end)
   stock:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -384,8 +384,8 @@ function UI.CreateLedgerPage(parent, ctx)
     local hidden = #worthData - shown
     local label = worthPanel.totalLabel
     local room = (worthPanel:GetWidth() or 0) - 10 - #cols * worthColW() - 2
-    for _, t in ipairs({ "TOTAL  +" .. hidden .. " more", "TOTAL  +" .. hidden, "TOTAL" }) do
-      label:SetText(hidden > 0 and t or (#worthData > 0 and "TOTAL" or ""))
+    for _, t in ipairs({ A.L["TOTAL  +%s more"]:format(hidden), A.L["TOTAL  +%s"]:format(hidden), A.L["TOTAL"] }) do
+      label:SetText(hidden > 0 and t or (#worthData > 0 and A.L["TOTAL"] or ""))
       if hidden <= 0 or label:GetUnboundedStringWidth() <= room then break end
     end
   end
@@ -396,13 +396,13 @@ function UI.CreateLedgerPage(parent, ctx)
   local function textW(fs) return (fs.GetUnboundedStringWidth or fs.GetStringWidth)(fs) or 0 end
   -- the least width the panel needs to show its short title next to the total
   local function chartTitleNeed()
-    UI.FitRangeHeader(chartPanel.title, 0, "PROFIT CURVE", UI.Range(), "PROFIT", 3)
+    UI.FitRangeHeader(chartPanel.title, 0, A.L["PROFIT CURVE"], UI.Range(), A.L["PROFIT"], 3)
     return math.ceil(textW(chartPanel.title) + textW(chartPanel.total)) + 19 + 8
   end
   local function fitChartTitle()
     local title, total = chartPanel.title, chartPanel.total
     local room = (chartPanel:GetWidth() or 0) - 19 - 8 - textW(total)
-    UI.FitRangeHeader(title, room, "PROFIT CURVE", UI.Range(), "PROFIT")
+    UI.FitRangeHeader(title, room, A.L["PROFIT CURVE"], UI.Range(), A.L["PROFIT"])
   end
   local chart = A.Chart.Create(chartPanel, { flat = true })
   chart.frame:SetPoint("TOPLEFT", chartPanel, "TOPLEFT", 2, -26)
@@ -420,21 +420,21 @@ function UI.CreateLedgerPage(parent, ctx)
     local gray = C.muted
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText(d.label .. " · " .. UI.RANGE_NAME[UI.Range()], C.gold[1], C.gold[2], C.gold[3])
-    GameTooltip:AddDoubleLine("In", U.Coins(d.inn, true), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Out", U.Coins(d.out, true), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Net", U.SignedMoney(d.net), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Records", tostring(d.count), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine(A.L["In"], U.Coins(d.inn, true), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine(A.L["Out"], U.Coins(d.out, true), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine(A.L["Net"], U.SignedMoney(d.net), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine(A.L["Records"], tostring(d.count), 0.8, 0.8, 0.8, 1, 1, 1)
     if d.key == "ah" then
-      GameTooltip:AddLine("Sales and deposits refunded in; the AH cut, deposits, purchases and cancel fees out.", gray[1], gray[2], gray[3], true)
+      GameTooltip:AddLine(A.L["Sales and deposits refunded in; the AH cut, deposits, purchases and cancel fees out."], gray[1], gray[2], gray[3], true)
     elseif d.key == "total" then
-      GameTooltip:AddLine("Every source" .. (A.Other.IncludeTransfers() and "." or ", transfers between your characters left out."), gray[1], gray[2], gray[3], true)
+      GameTooltip:AddLine((A.Other.IncludeTransfers() and A.L["Every source."] or A.L["Every source, transfers between your characters left out."]), gray[1], gray[2], gray[3], true)
     elseif d.names then
       GameTooltip:AddLine(table.concat(d.names, ", "), gray[1], gray[2], gray[3], true)
     end
     if d.excluded then
-      GameTooltip:AddLine("Gold moved between your own characters: not in the total (Settings > General > Gold counting).", gray[1], gray[2], gray[3], true)
+      GameTooltip:AddLine(A.L["Gold moved between your own characters: not in the total (Settings > General > Gold counting)."], gray[1], gray[2], gray[3], true)
     end
-    if A.Modules.On("stats") then GameTooltip:AddLine("Click for Stats > Money.", gray[1], gray[2], gray[3]) end
+    if A.Modules.On("stats") then GameTooltip:AddLine(A.L["Click for Stats > Money."], gray[1], gray[2], gray[3]) end
     GameTooltip:Show()
   end
   local function srcRow()
@@ -457,7 +457,7 @@ function UI.CreateLedgerPage(parent, ctx)
     return r
   end
   local srcHead = CreateFrame("Frame", nil, side)
-  for k, title in pairs({ inn = "IN", out = "OUT", net = "NET" }) do
+  for k, title in pairs({ inn = A.L["IN"], out = A.L["OUT"], net = A.L["NET"] }) do
     srcHead[k] = S.Text(srcHead, S.FONT_LABEL, "RIGHT", C.muted)
     srcHead[k]:SetText(title)
   end
@@ -481,19 +481,19 @@ function UI.CreateLedgerPage(parent, ctx)
     if not (d and d.held and GameTooltip) then return end
     local gray = C.muted
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText("Gold on hand", C.gold[1], C.gold[2], C.gold[3])
-    GameTooltip:AddDoubleLine("Change since " .. date("%Y-%m-%d %H:%M", d.since), U.SignedMoney(d.held), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Recorded, transfers included", U.SignedMoney(d.held - d.unexplained), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine("Not explained", U.SignedMoney(d.unexplained), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddLine("Gold is saved once a day, so this counts from the start of the range's first day (UTC).", gray[1], gray[2], gray[3], true)
-    GameTooltip:AddLine("Not explained: gold with no record, such as mail taken before the addon loaded, money moved while an addon restriction hid it, or a character played without the addon.", gray[1], gray[2], gray[3], true)
+    GameTooltip:SetText(A.L["Gold on hand"], C.gold[1], C.gold[2], C.gold[3])
+    GameTooltip:AddDoubleLine(A.L["Change since %s"]:format(date("%Y-%m-%d %H:%M", d.since)), U.SignedMoney(d.held), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine(A.L["Recorded, transfers included"], U.SignedMoney(d.held - d.unexplained), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddDoubleLine(A.L["Not explained"], U.SignedMoney(d.unexplained), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddLine(A.L["Gold is saved once a day, so this counts from the start of the range's first day (UTC)."], gray[1], gray[2], gray[3], true)
+    GameTooltip:AddLine(A.L["Not explained: gold with no record, such as mail taken before the addon loaded, money moved while an addon restriction hid it, or a character played without the addon."], gray[1], gray[2], gray[3], true)
     GameTooltip:Show()
   end)
   srcFoot:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   page.sourceRows, page.sourceTotal, page.sourceFoot = srcRows, srcTotal, srcFoot
 
   local function fitSourcesTitle()
-    UI.FitRangeHeader(side.title, (side:GetWidth() or 0) - 20, "WHERE GOLD CAME FROM", UI.Range(), "SOURCES")
+    UI.FitRangeHeader(side.title, (side:GetWidth() or 0) - 20, A.L["WHERE GOLD CAME FROM"], UI.Range(), A.L["SOURCES"])
   end
   local function srcMoney(v, dim)
     if v == 0 then return S.Color("-", "dim") end
@@ -577,7 +577,7 @@ function UI.CreateLedgerPage(parent, ctx)
     local shown = math.min(n, math.max(0, math.floor(free / lh)), #srcRows)
     local fold -- the last row shown holds the sources that do not fit (never the AH row)
     if n > shown and shown >= 2 then
-      fold = { key = "more", label = "+" .. (n - shown + 1) .. " more", inn = 0, out = 0, count = 0, names = {} }
+      fold = { key = "more", label = A.L["+%s more"]:format(n - shown + 1), inn = 0, out = 0, count = 0, names = {} }
       for i = shown, n do
         local r = list[i]
         fold.names[#fold.names + 1] = r.label
@@ -597,7 +597,7 @@ function UI.CreateLedgerPage(parent, ctx)
       if r then setSrc(row, r) end
     end
     local T = d.total
-    setSrc(srcTotal, { key = "total", label = "Total", inn = T.inn, out = T.out, net = T.net, count = T.count })
+    setSrc(srcTotal, { key = "total", label = A.L["Total"], inn = T.inn, out = T.out, net = T.net, count = T.count })
     placeColumns()
     for i = 1, shown do setBar(srcRows[i], max) end
     setBar(srcTotal, nil)
@@ -605,10 +605,10 @@ function UI.CreateLedgerPage(parent, ctx)
     if foot then
       -- the longest wording that fits the panel (the tooltip has the numbers)
       local u, held = d.unexplained, S.Signed(d.held)
-      local rest = u == 0 and "all of it recorded" or (U.CoinsShort(math.abs(u)) .. " not explained")
+      local rest = u == 0 and A.L["all of it recorded"] or A.L["%s not explained"]:format(U.CoinsShort(math.abs(u)))
       local room = srcW - 8 - 12
-      for _, s in ipairs({ "Gold on hand " .. held .. ", " .. rest, "On hand " .. held .. ", " .. rest,
-        "On hand " .. held }) do
+      for _, s in ipairs({ A.L["Gold on hand %s, %s"]:format(held, rest), A.L["On hand %s, %s"]:format(held, rest),
+        A.L["On hand %s"]:format(held) }) do
         srcFoot.text:SetText(s)
         if (srcFoot.text:GetStringWidth() or 0) <= room then break end
       end
@@ -811,7 +811,7 @@ function UI.CreateLedgerPage(parent, ctx)
     if top then
       changeTile:SetRanged(range, A.Results.ImpactText(top), UI.ResultsChangeText(top), top.perWeek and "green" or "gold")
     else
-      changeTile:SetRanged(range, S.Color("-", "dim"), S.Color("nothing to fix in this range", "muted"), "accent")
+      changeTile:SetRanged(range, S.Color("-", "dim"), S.Color(A.L["nothing to fix in this range"], "muted"), "accent")
     end
     self:RefreshPanels(db, now, range, char, extra)
     self:RefreshCard()
@@ -886,12 +886,12 @@ function UI.CreateLedgerPage(parent, ctx)
         r.badge:SetKind(e.kind)
         r.icon:SetShown(not e.other)
         if e.other then
-          r.name:SetText(e.source)
+          r.name:SetText(A.Other.SourceText(e.source, e.kind))
           r.qty:SetText("")
         else
           r.icon:Set(e.itemID or e.link, e.itemName)
           r.name:SetText(S.ItemName(e.itemName, e.itemID, e.link))
-          r.qty:SetText("x" .. e.qty)
+          r.qty:SetText(A.L["x%s"]:format(e.qty))
         end
         r.amount:SetText(e.amount and S.Signed(e.amount) or S.Color("-", "dim"))
       end

@@ -3,6 +3,7 @@
 --   AHLEDGER_DB.tags = { [tagName] = { [itemKey] = true } }
 -- itemKey is the itemID as a string, or "n:<item name>" for records that only know the name.
 local A = AHLedger
+local L = A.L
 local T = {}
 A.Tags = T
 
@@ -42,8 +43,8 @@ end
 -- Create a tag. Returns the name, or nil and a reason.
 function T.Create(db, name)
   name = T.Clean(name)
-  if not name then return nil, "A tag needs a name." end
-  if T.Find(db, name) then return nil, "There is already a tag called " .. name .. "." end
+  if not name then return nil, L["A tag needs a name."] end
+  if T.Find(db, name) then return nil, L["There is already a tag called %s."]:format(name) end
   store(db)[name] = {}
   return name
 end
@@ -52,10 +53,10 @@ end
 function T.Rename(db, old, new)
   old = T.Find(db, old)
   new = T.Clean(new)
-  if not old then return nil, "No such tag." end
-  if not new then return nil, "A tag needs a name." end
+  if not old then return nil, L["No such tag."] end
+  if not new then return nil, L["A tag needs a name."] end
   local clash = T.Find(db, new)
-  if clash and clash ~= old then return nil, "There is already a tag called " .. clash .. "." end
+  if clash and clash ~= old then return nil, L["There is already a tag called %s."]:format(clash) end
   local items = store(db)[old]
   store(db)[old] = nil
   store(db)[new] = items

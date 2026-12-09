@@ -12,6 +12,7 @@
 -- THE STATIC TABLE IS UNVERIFIED (Classic-era disenchant odds written from memory, never checked on
 -- Forever): rows on it are flagged "estimate" until the player's own disenchants replace it.
 local A = AHLedger
+local L = A.L
 local U = A.Util
 local DD = {}
 A.DEDeals = DD
@@ -317,7 +318,7 @@ function DD.Candidate(key, ctx)
   if not y then return nil end
   local c = ctx.cand or {}
   ctx.cand = c
-  c.key, c.kind, c.itemID, c.info, c.itemName, c.ilvl, c.y = key, kind, itemID, info, info.name or ("Item " .. itemID), ilvl, y
+  c.key, c.kind, c.itemID, c.info, c.itemName, c.ilvl, c.y = key, kind, itemID, info, info.name or L["Item %s"]:format(itemID), ilvl, y
   c.id = variantKind ~= "gr" and itemID * 10000 + ilvl or nil
   return c
 end
@@ -362,8 +363,11 @@ function DD.Evaluate(key, ctx)
   return (DD.RowOf(c, ctx))
 end
 
--- Label of a row's yield source: "measured 12" or "estimate".
-function DD.SourceText(r) return r.source == "measured" and ("measured " .. r.n) or "estimate" end
+-- Label of a row's yield source: "measured 12" or "estimate". T: A.L (default) or A.EN.
+function DD.SourceText(r, T)
+  local L = T or L
+  return r.source == "measured" and L["measured %s"]:format(r.n) or L["estimate"]
+end
 
 -- Best profit first, then the higher margin, then by name.
 function DD.Before(a, b)
@@ -445,8 +449,8 @@ end
 -- above plus name (told to the handlers), module, now. The rows are shared: read-only but for order.
 DD.FRAME_MS = 8 -- profiler ms per frame the walks may take together (a frame at 60 fps is about 16 ms)
 DD.MAX_FAILS = 3 -- consecutive failed walks of one tool with the same o.hard before it stops starting walks (state.fails)
-DD.FAILED = "Couldn't read Auctionator's prices for deals. Switch AH, change the deal settings or reload to try again." -- st.failed, no rows
-DD.STALE = "Couldn't refresh the deals, these are from the last look." -- st.failed, last rows shown
+DD.FAILED = L["Couldn't read Auctionator's prices for deals. Switch AH, change the deal settings or reload to try again."] -- st.failed, no rows
+DD.STALE = L["Couldn't refresh the deals, these are from the last look."] -- st.failed, last rows shown
 local listeners = {}
 
 -- fn(name) after every finished walk ("de" or "vendor"), and o.ttl after an Auctionator update a walk waits for.
@@ -741,7 +745,7 @@ function DD.Act(r)
     return nil, why
   end
   local spec = DD.Spec(r)
-  if not spec then return nil, "name not loaded yet" end
+  if not spec then return nil, L["name not loaded yet"] end
   local n, err = A.History.AddToShoppingList(DD.LIST_NAME, spec)
   if n then return "list", n end
   return nil, err

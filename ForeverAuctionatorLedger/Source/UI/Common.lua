@@ -1,5 +1,6 @@
 -- Shared UI helpers: filter state, the global range, context menus, the export and import dialogs (skin dialogs).
 local A = AHLedger
+local L = A.L
 local UI = {}
 A.UI = UI
 
@@ -85,8 +86,8 @@ function UI.SetRange(key) UI.Settings().range = key end
 UI.nowStamp = 0
 function UI.ChangedNow() UI.nowStamp = UI.nowStamp + 1; A.Data.Changed() end
 
-UI.RANGE_NAME = { session = "this session", today = "today", ["1d"] = "last 24 hours", ["7d"] = "7 days",
-  ["30d"] = "30 days", ["90d"] = "90 days", reset = "since weekly reset", all = "all time" }
+UI.RANGE_NAME = { session = L["this session"], today = L["today"], ["1d"] = L["last 24 hours"], ["7d"] = L["7 days"],
+  ["30d"] = L["30 days"], ["90d"] = L["90 days"], reset = L["since weekly reset"], all = L["all time"] }
 
 -- The compact chip matches the range dropdown.
 function UI.ShortRangeName(range)
@@ -142,7 +143,7 @@ function UI.ShowExport(text, caption)
     d.edit = eb
     exportFrame = d
   end
-  exportFrame:SetTitle(caption or "Export Results (Ctrl+C to copy)")
+  exportFrame:SetTitle(caption or L["Export Results (Ctrl+C to copy)"])
   exportFrame:Show()
   exportFrame.edit:SetText(text)
   exportFrame.edit:SetFocus()
@@ -154,22 +155,22 @@ local importFrame
 function UI.ShowTSMImport()
   if not importFrame then
     local S = UI.Skin
-    local d = S.Dialog("AHLedgerImportFrame", 560, 400, "Import TSM Accounting CSV")
+    local d = S.Dialog("AHLedgerImportFrame", 560, 400, L["Import TSM Accounting CSV"])
     local function button(text, w) return S.Button(d, text, w, 22) end
     local help = S.Text(d, S.FONT_SMALL, "LEFT")
     help:SetWordWrap(true)
     help:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -32)
     help:SetPoint("TOPRIGHT", d, "TOPRIGHT", -16, -32)
-    help:SetText("Paste the CSV text below (Ctrl+V). Rows without a Type column are imported as:")
+    help:SetText(L["Paste the CSV text below (Ctrl+V). Rows without a Type column are imported as:"])
     d.kind = "sale"
-    local sales, buys = button("Sales", 90), button("Purchases", 90)
+    local sales, buys = button(L["Sales"], 90), button(L["Purchases"], 90)
     sales:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -52)
     buys:SetPoint("LEFT", sales, "RIGHT", 6, 0)
     local current = S.Text(d, S.FONT_SMALL, "LEFT", S.C.gold)
     current:SetPoint("LEFT", buys, "RIGHT", 10, 0)
     local function setKind(k)
       d.kind = k
-      current:SetText(k == "sale" and "Now: sales" or "Now: purchases")
+      current:SetText(k == "sale" and L["Now: sales"] or L["Now: purchases"])
       if sales.SetEnabled then sales:SetEnabled(k ~= "sale"); buys:SetEnabled(k ~= "buy") end
       d:Preview()
     end
@@ -192,9 +193,9 @@ function UI.ShowTSMImport()
     status:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 16, 44)
     status:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 44)
     d.status = status
-    local import = button("Import", 100)
+    local import = button(L["Import"], 100)
     import:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 14)
-    local undo = button("Undo last import", 130)
+    local undo = button(L["Undo last import"], 130)
     undo:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 16, 14)
     d.import, d.undo = import, undo
     function d:Preview()
@@ -203,7 +204,7 @@ function UI.ShowTSMImport()
       local plan, why = A.TSMImport.Map(text, self.kind)
       if not plan then self.status:SetText(why or "") ; self.import:SetEnabled(false); return end
       local st = plan.stats
-      self.status:SetText("Would add " .. A.TSMImport.Summary(st))
+      self.status:SetText(L["Would add %s"]:format(A.TSMImport.Summary(st)))
       self.import:SetEnabled(st.sales + st.purchases + st.failures > 0)
     end
     function d:RefreshUndo()
@@ -231,13 +232,13 @@ local dataFrame
 function UI.ShowDataImport()
   if not dataFrame then
     local S = UI.Skin
-    local d = S.Dialog("AHLedgerDataImportFrame", 520, 340, "Import export string")
+    local d = S.Dialog("AHLedgerDataImportFrame", 520, 340, L["Import export string"])
     local function button(text, w) return S.Button(d, text, w, 22) end
     local help = S.Text(d, S.FONT_SMALL, "LEFT")
     help:SetWordWrap(true)
     help:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -32)
     help:SetPoint("TOPRIGHT", d, "TOPRIGHT", -16, -32)
-    help:SetText("Paste an export string below (Ctrl+V). A safety copy is kept first (/fal restore safety).")
+    help:SetText(L["Paste an export string below (Ctrl+V). A safety copy is kept first (/fal restore safety)."])
     local sf = CreateFrame("ScrollFrame", nil, d, "UIPanelScrollFrameTemplate")
     sf:SetPoint("TOPLEFT", d, "TOPLEFT", 16, -56)
     sf:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -36, 76)
@@ -255,18 +256,18 @@ function UI.ShowDataImport()
     status:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", 16, 44)
     status:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 44)
     d.status = status
-    local merge, replace = button("Merge", 110), button("Replace all records", 150)
+    local merge, replace = button(L["Merge"], 110), button(L["Replace all records"], 150)
     replace:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -16, 14)
     merge:SetPoint("RIGHT", replace, "LEFT", -6, 0)
     d.merge, d.replace = merge, replace
     function d:Check()
       self.confirm = nil
-      if self.replace.SetText then self.replace:SetText("Replace all records") end
+      if self.replace.SetText then self.replace:SetText(L["Replace all records"]) end
       local text = self.edit:GetText() or ""
       if not text:find("%S") then self.status:SetText(""); self.merge:SetEnabled(false); self.replace:SetEnabled(false); return end
       local p, why = A.Export.Parse(text)
       if not p then self.status:SetText(S.Color(why, "red")); self.merge:SetEnabled(false); self.replace:SetEnabled(false); return end
-      self.status:SetText(string.format("Valid string: %d records, made %s", (p.counts or {}).total or 0, date("%Y-%m-%d %H:%M", p.t or 0)))
+      self.status:SetText(string.format(L["Valid string: %d records, made %s"], (p.counts or {}).total or 0, date("%Y-%m-%d %H:%M", p.t or 0)))
       self.merge:SetEnabled(true); self.replace:SetEnabled(true)
     end
     eb:SetScript("OnTextChanged", function() d:Check() end)
@@ -274,7 +275,7 @@ function UI.ShowDataImport()
       local res, why = A.Export.Import(d.edit:GetText() or "", mode)
       if not res then d.status:SetText(S.Color(tostring(why), "red")); return end
       local msg = A.Export.Describe(res)
-      A.Print("import: " .. msg)
+      A.Print(L["import: %s"]:format(msg))
       d.edit:SetText("")
       d.status:SetText(msg)
     end
@@ -282,7 +283,7 @@ function UI.ShowDataImport()
     replace:SetScript("OnClick", function()
       if not d.confirm then
         d.confirm = true
-        if replace.SetText then replace:SetText("Click again to replace") end
+        if replace.SetText then replace:SetText(L["Click again to replace"]) end
         return
       end
       run("replace")

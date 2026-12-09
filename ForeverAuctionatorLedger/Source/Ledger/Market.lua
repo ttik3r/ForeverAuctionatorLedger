@@ -3,6 +3,7 @@
 -- curve, default watchlist, search. Only the name cache at the bottom touches
 -- the game (C_Item); everything else runs offline in tests.
 local A = AHLedger
+local L = A.L
 local Q = A.Query
 local U = A.Util
 local M = {}
@@ -14,14 +15,14 @@ M.WORTH_KEY = "__worth"     -- gold plus the value of holdings, over time
 function M.IsSpecialKey(key) return key == M.GOLD_KEY or key == M.WALLET_KEY or key == M.WORTH_KEY end
 M.FALLBACK_DAY0 = 1577836800 -- 2020-01-01 UTC; the adapter supplies Auctionator's real value
 -- Shortest to longest (the range dropdown keeps this order). label: the dropdown's own text; full: the menu entry.
-M.RANGES = { { key = "session", label = "Session", full = "This session" },
-  { key = "today", label = "Today" },
-  { key = "1d", label = "1d", full = "24 hours" },
-  { key = "reset", label = "Reset", full = "Since weekly reset" },
-  { key = "7d", label = "7d", full = "7 days", days = 7 },
-  { key = "30d", label = "30d", full = "30 days", days = 30 },
-  { key = "90d", label = "90d", full = "90 days", days = 90 },
-  { key = "all", label = "All", full = "All time" } }
+M.RANGES = { { key = "session", label = L["Session"], full = L["This session"] },
+  { key = "today", label = L["Today"] },
+  { key = "1d", label = L["1d"], full = L["24 hours"] },
+  { key = "reset", label = L["Reset"], full = L["Since weekly reset"] },
+  { key = "7d", label = L["7d"], full = L["7 days"], days = 7 },
+  { key = "30d", label = L["30d"], full = L["30 days"], days = 30 },
+  { key = "90d", label = L["90d"], full = L["90 days"], days = 90 },
+  { key = "all", label = L["All"], full = L["All time"] } }
 
 function M.Day0()
   return (A.History and A.History.Day0 and A.History.Day0()) or M.FALLBACK_DAY0
@@ -552,9 +553,9 @@ end
 -- Word and colour token for a volatility percentage.
 function M.VolatilityLabel(pct)
   if not pct then return nil end
-  if pct < 5 then return "steady", "green" end
-  if pct < 15 then return "moderate", "orange" end
-  return "volatile", "red"
+  if pct < 5 then return L["steady"], "green" end
+  if pct < 15 then return L["moderate"], "orange" end
+  return L["volatile"], "red"
 end
 
 -- Current Auctionator price for an item key (plain items through the id API, other keys by db key).
@@ -716,11 +717,11 @@ end
 function M.DisplayName(item, nameOf)
   local base = item.name
   if not base and item.itemID and nameOf then base = nameOf(item.itemID) end
-  if not base and item.kind == "pet" then base = "Pet #" .. item.petID end
+  if not base and item.kind == "pet" then base = L["Pet #%s"]:format(item.petID) end
   if not base then return nil end
   if item.kind == "gear" then
-    if item.variantKind == "g" then return base .. " (ilvl " .. item.variant .. ")" end
-    return base .. " (variant " .. item.variant .. ")"
+    if item.variantKind == "g" then return base .. " " .. L["(ilvl %s)"]:format(item.variant) end
+    return base .. " " .. L["(variant %s)"]:format(item.variant)
   end
   return base
 end

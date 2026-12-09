@@ -7,15 +7,16 @@
 --                             auctions) after the AH cut (Market.HeldValue) when last computed that day
 -- Owned auctions are not stored: they come from the open postings the ledger already keeps.
 local A = AHLedger
+local L = A.L
 local I = {}
 A.Inventory = I
 
 I.LOCS = { "bags", "bank", "mail" }
-I.LOC_LABEL = { bags = "bags", bank = "bank", mail = "mail", ah = "AH" }
+I.LOC_LABEL = { bags = L["bags"], bank = L["bank"], mail = L["mail"], ah = L["AH"] }
 
 -- Net worth categories by item class (GetItemInfoInstant classID); unknown classes are Other.
 I.CATS = { "mat", "gear", "cons", "other" }
-I.CAT_LABEL = { mat = "Materials", gear = "Gear", cons = "Consumables", other = "Other" }
+I.CAT_LABEL = { mat = L["Materials"], gear = L["Gear"], cons = L["Consumables"], other = L["Other"] }
 local CAT_OF_CLASS = { [0] = "cons", [6] = "cons", [1] = "gear", [2] = "gear", [4] = "gear", [11] = "gear",
   [3] = "mat", [5] = "mat", [7] = "mat" }
 function I.Category(classID) return CAT_OF_CLASS[classID] or "other" end

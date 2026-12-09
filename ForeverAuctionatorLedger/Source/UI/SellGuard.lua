@@ -9,6 +9,7 @@
 -- The forms are re-read 5 times a second while the AH is open (our own frame's OnUpdate), and at once after the
 -- Blizzard sell frames' UpdatePostButtonState and on their quantity box's text changes.
 local A = AHLedger
+local L = A.L
 local UI = A.UI
 local S = UI.Skin
 local SG, U = A.SellGuard, A.Util
@@ -102,12 +103,12 @@ local function showTip(o)
   local r = o.res
   if not (r and GameTooltip) then return end
   GameTooltip:SetOwner(o, "ANCHOR_TOP")
-  GameTooltip:AddLine("Below what a vendor pays", 1, 0.35, 0.3)
-  GameTooltip:AddLine(string.format("After the AH cut (%s) and the deposit (%s) this post pays %s. A vendor pays %s.",
+  GameTooltip:AddLine(L["Below what a vendor pays"], 1, 0.35, 0.3)
+  GameTooltip:AddLine(L["After the AH cut (%s) and the deposit (%s) this post pays %s. A vendor pays %s."]:format(
     U.Money(r.cut), U.Money(r.deposit), U.SignedMoney(r.net), U.Money(r.vendorTotal)), 1, 1, 1, true)
-  GameTooltip:AddLine(string.format("Post at %s or more each to beat the vendor.", U.Money(r.breakEven)), 1, 0.82, 0, true)
-  GameTooltip:AddLine("Alt-click to post anyway: Post unlocks until you change the item, price, quantity or duration.", 1, 1, 1, true)
-  GameTooltip:AddLine("A key binding, a macro or Enter in Auctionator's price or quantity box still posts.", 0.6, 0.6, 0.6, true)
+  GameTooltip:AddLine(L["Post at %s or more each to beat the vendor."]:format( U.Money(r.breakEven)), 1, 0.82, 0, true)
+  GameTooltip:AddLine(L["Alt-click to post anyway: Post unlocks until you change the item, price, quantity or duration."], 1, 1, 1, true)
+  GameTooltip:AddLine(L["A key binding, a macro or Enter in Auctionator's price or quantity box still posts."], 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
 end
 
@@ -145,7 +146,7 @@ local function place(o, f, res)
   local b = f.button
   o.res = res
   local scale, strata, level = b:GetEffectiveScale() / UIParent:GetEffectiveScale(), b:GetFrameStrata(), b:GetFrameLevel() + 10
-  local msg = "Below what a vendor pays: post at " .. U.Money(res.breakEven) .. " or more"
+  local msg = L["Below what a vendor pays: post at %s or more"]:format(U.Money(res.breakEven))
   -- the 5 Hz refresh finds it all unchanged almost always: the anchors follow the button by themselves
   if o.placed and o.placed.b == b and o.placed.scale == scale and o.placed.strata == strata and o.placed.level == level
       and o.placed.msg == msg and o.placed.w == o.text:GetStringWidth() and o:IsShown() then

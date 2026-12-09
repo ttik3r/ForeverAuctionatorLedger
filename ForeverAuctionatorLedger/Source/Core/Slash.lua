@@ -1,4 +1,5 @@
 local A = AHLedger
+local L = A.L
 
 local function collect()
   local db, all = A.DB.Get(), {}
@@ -32,7 +33,7 @@ end
 local function dump(n)
   local all = collect()
   local first = math.max(1, #all - n + 1)
-  if #all == 0 then A.Print("no records") end
+  if #all == 0 then A.Print(L["no records"]) end
   for i = first, #all do print(describe(all[i])) end
 end
 
@@ -43,79 +44,78 @@ local function stats()
   for _, r in ipairs(db.sales) do gross = gross + (r.gross or 0); cut = cut + (r.cut or 0) end
   for _, r in ipairs(db.failures) do lost = lost + (r.depositLost or 0) end
   for _, r in ipairs(db.purchases) do spent = spent + (r.price or 0) end
-  A.Print(string.format("%d postings, %d sales, %d purchases, %d failures",
+  A.Print(L["%d postings, %d sales, %d purchases, %d failures"]:format(
     np, #db.sales, #db.purchases, #db.failures))
   local ar = A.Archive.Counts(db)
   if ar.sales + ar.purchases + ar.failures + ar.postings > 0 then
-    A.Print(string.format("archived: %d postings, %d sales, %d purchases, %d failures",
+    A.Print(L["archived: %d postings, %d sales, %d purchases, %d failures"]:format(
       ar.postings, ar.sales, ar.purchases, ar.failures))
   end
-  A.Print(string.format("%d other records (quests, loot, mail, trades), %d archived", #db.other, ar.other))
-  A.Print("gross " .. m(gross) .. ", AH cut " .. m(cut) ..
-    ", deposits lost " .. m(lost) .. ", purchases spent " .. m(spent))
+  A.Print(L["%d other records (quests, loot, mail, trades), %d archived"]:format(#db.other, ar.other))
+  A.Print(L["gross %s, AH cut %s, deposits lost %s, purchases spent %s"]:format(m(gross), m(cut), m(lost), m(spent)))
 end
 
 local function usage()
-  A.Print("/fal (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | help (questions and answers) | new (what changed) | minimap | restore [previous|safety] | reset confirm")
+  A.Print(L["/fal (window) | ledger (desk is the old name) | activity | market | bags | goldmaking (sniper is the old name; Goblinomics mode) | plan (Goblinomics Plan page) | stats (open that page) | panel (the Auction House panel again after its X) | pro [on|off] (Goblinomics mode) | other (Activity, Other view) | debug [on|off] (debug messages in chat) | log (debug log) | dump [n] | counts (record counts and totals) | prices | options | config | import journalator|tsm|auctionator|string|undo | export | size | add sale|purchase|other <item or text> <qty> <gold> | craft [scan|probe] | keep [<item> <n|clear>] (Targets) | kept [<item>|clear] (items never suggested for sale) | craftlist [<item> <crafts>|clear] | levelup [<target skill>] [list] | archive <months|restore> | cost <item> <gold|clear> | phase [add|del] | group [list|new|rename|delete|move] | profile [<name>|new <name>] | setup (first-run setup again) | help (questions and answers) | new (what changed) | minimap | restore [previous|safety] | reset confirm"])
 end
 
 -- /fal new without a window: the newest release's notes in chat.
 local function printNews()
   local r = A.WhatsNew and A.WhatsNew[1]
-  if not r then return A.Print("no release notes yet") end
-  A.Print("What's new in " .. tostring(r.version) .. ":")
+  if not r then return A.Print(L["no release notes yet"]) end
+  A.Print(L["What's new in %s:"]:format(tostring(r.version)))
   for _, item in ipairs(r.items or {}) do A.Print("- " .. item) end
 end
 
 local function handler(msg)
   local cmd, arg = (msg or ""):match("^(%S*)%s*(.-)%s*$")
-  if not A.DB.ready then return A.Print("not loaded yet") end
+  if not A.DB.ready then return A.Print(L["not loaded yet"]) end
   if cmd == "" then
-    if A.UI and A.UI.Toggle then A.UI.Toggle() else A.Print("window not available") end
+    if A.UI and A.UI.Toggle then A.UI.Toggle() else A.Print(L["window not available"]) end
   elseif cmd == "desk" or cmd == "ledger" or cmd == "activity" or cmd == "market" or cmd == "stats" or cmd == "bags"
     or ((cmd == "sniper" or cmd == "goldmaking") and A.Mode.Pro()) then
     if cmd == "sniper" and not A.Modules.On("sniper") then return A.Modules.Tell("sniper") end
-    if not (A.UI and A.UI.OpenPage and A.UI.OpenPage(cmd)) then A.Print("window not available") end
+    if not (A.UI and A.UI.OpenPage and A.UI.OpenPage(cmd)) then A.Print(L["window not available"]) end
   elseif cmd == "plan" and A.Mode.Pro() then
     local page = A.UI and A.UI.OpenPage and A.UI.OpenPage("goldmaking") and A.UI.sniperPage
-    if page then page:SetMode("plan") else A.Print("window not available") end
+    if page then page:SetMode("plan") else A.Print(L["window not available"]) end
   elseif cmd == "sniper" or cmd == "goldmaking" or cmd == "plan" then
     A.Print(A.Mode.OffHint()) -- never flips the mode silently
   elseif cmd == "panel" then
     if not A.Modules.On("ahpanel") then return A.Modules.Tell("ahpanel") end
-    if not A.UI.ShowAHPanel() then A.Print("the Ledger panel shows beside the Auction House: open the Auction House first") end
+    if not A.UI.ShowAHPanel() then A.Print(L["the Ledger panel shows beside the Auction House: open the Auction House first"]) end
   elseif cmd == "pro" then
     local want
     if arg == "on" then want = true elseif arg == "off" then want = false
     elseif arg == "" then want = not A.Mode.Pro()
-    else return A.Print("/fal pro on | off (empty toggles)") end
+    else return A.Print(L["/fal pro on | off (empty toggles)"]) end
     A.Mode.Set(want)
-    A.Print(want and "Goblinomics mode on: the window keeps your page and adds the Goblinomics tools row; the Auction House panel adds the tool tabs and price advice."
-      or "Goblinomics mode off: the ledger pages only, staying on your page (the Ledger page if you were on a Goblinomics-only one). Your records and settings are kept.")
+    A.Print(want and L["Goblinomics mode on: the window keeps your page and adds the Goblinomics tools row; the Auction House panel adds the tool tabs and price advice."]
+      or L["Goblinomics mode off: the ledger pages only, staying on your page (the Ledger page if you were on a Goblinomics-only one). Your records and settings are kept."])
   elseif cmd == "debug" then
     local s = A.DB.Get().settings
     if arg == "on" then s.debug = true elseif arg == "off" then s.debug = false
-    elseif arg ~= "" then return A.Print("/fal debug on | off (empty shows the state)") end
-    A.Print("debug messages in chat are " .. (s.debug and "on" or "off") .. "; /fal log lists the debug log either way.")
+    elseif arg ~= "" then return A.Print(L["/fal debug on | off (empty shows the state)"]) end
+    A.Print((s.debug and L["debug messages in chat are on; /fal log lists the debug log either way."] or L["debug messages in chat are off; /fal log lists the debug log either way."]))
   elseif cmd == "pc" then
     local s = A.DB.Get().settings
     if arg == "on" then s.priceCheck = true elseif arg == "off" then s.priceCheck = nil
-    elseif arg ~= "" then return A.Print("/fal pc on | off (empty shows the state)") end
-    A.Print("!pc price checks in chat are " .. (A.PriceCheck.Enabled(s) and "on" or "off") .. ".")
+    elseif arg ~= "" then return A.Print(L["/fal pc on | off (empty shows the state)"]) end
+    A.Print(A.PriceCheck.Enabled(s) and L["!pc price checks in chat are on."] or L["!pc price checks in chat are off."])
   elseif cmd == "cd" then
     if not A.Modules.On("cooldowns") then return A.Modules.Tell("cooldowns") end
     local lines = A.Cooldowns.Lines(A.DB.Get(), time())
-    if #lines == 0 then return A.Print("no profession cooldowns recorded (open a profession window to record them)") end
+    if #lines == 0 then return A.Print(L["no profession cooldowns recorded (open a profession window to record them)"]) end
     for _, line in ipairs(lines) do A.Print(line) end
   elseif cmd == "bug" then
     A.UI.ShowBugReport(A.BugReport.Build(A.DB.Get(), A.BugReport.Env()))
-    A.Print("bug report ready: select all in the box and copy it into your GitHub issue.")
+    A.Print(L["bug report ready: select all in the box and copy it into your GitHub issue."])
   elseif cmd == "log" then
-    A.Print(string.format("debug log: %d lines, %d secret values skipped", #A.debugLog, A.skipped))
+    A.Print(L["debug log: %d lines, %d secret values skipped"]:format(#A.debugLog, A.skipped))
     for _, line in ipairs(A.debugLog) do A.Print(line) end
   elseif cmd == "other" then
     A.DB.Get().settings.activityView = "other" -- Activity page, Other view (quests, loot, mail, trades)
-    if not (A.UI and A.UI.OpenPage and A.UI.OpenPage("activity")) then A.Print("window not available") end
+    if not (A.UI and A.UI.OpenPage and A.UI.OpenPage("activity")) then A.Print(L["window not available"]) end
     if A.Data and A.Data.Changed then A.Data.Changed() end
   elseif cmd == "minimap" then
     if A.UI and A.UI.ToggleMinimap then A.UI.ToggleMinimap() end
@@ -123,47 +123,47 @@ local function handler(msg)
   elseif cmd == "counts" then stats()
   elseif cmd == "prices" then
     local s = A.Prices.Status()
-    A.Print(string.format("%d items tracked, %d candles stored (%d items), %d passes%s", s.tracked, s.candles, s.items,
-      s.passes, A.Prices.registered and "" or " (Auctionator hook not registered)"))
+    A.Print(L["%d items tracked, %d candles stored (%d items), %d passes%s"]:format(s.tracked, s.candles, s.items,
+      s.passes, A.Prices.registered and "" or L[" (Auctionator hook not registered)"]))
     if s.lastT then
-      A.Print(string.format("last pass %s, took %.2fs", date("%Y-%m-%d %H:%M:%S", s.lastT), s.lastDuration or 0))
-    else A.Print("no pass yet this session (runs after an Auctionator scan)") end
+      A.Print(L["last pass %s, took %.2fs"]:format(date("%Y-%m-%d %H:%M:%S", s.lastT), s.lastDuration or 0))
+    else A.Print(L["no pass yet this session (runs after an Auctionator scan)"]) end
   elseif cmd == "options" then
-    if A.UI and A.UI.ToggleSettings then A.UI.ToggleSettings() else A.Print("settings not available") end
+    if A.UI and A.UI.ToggleSettings then A.UI.ToggleSettings() else A.Print(L["settings not available"]) end
   elseif cmd == "config" then
-    if A.Options and A.Options.Open then A.Options.Open() else A.Print("options not available") end
+    if A.Options and A.Options.Open then A.Options.Open() else A.Print(L["options not available"]) end
   elseif cmd == "import" then
     if arg == "journalator" then A.JImport.Run()
     elseif arg == "tsm" then A.UI.ShowTSMImport()
     elseif arg == "auctionator" then A.AuctionatorPosts.Run()
     elseif arg == "undo" then A.ImportLog.UndoAndReport(A.DB.Get())
     elseif arg == "string" then A.UI.ShowDataImport()
-    else A.Print("/fal import journalator | tsm | auctionator | string | undo") end
+    else A.Print(L["/fal import journalator | tsm | auctionator | string | undo"]) end
   elseif cmd == "export" then
     local str, counts = A.Export.Build(A.DB.Get(), time())
-    A.Print(string.format("export string: %d records, %d characters. Copy it from the window (Ctrl+C).", counts.total, #str))
-    A.UI.ShowExport(str, "Export string (Ctrl+C to copy)")
+    A.Print(L["export string: %d records, %d characters. Copy it from the window (Ctrl+C)."]:format(counts.total, #str))
+    A.UI.ShowExport(str, L["Export string (Ctrl+C to copy)"])
   elseif cmd == "size" then
     for _, line in ipairs(A.Export.SizeLines(A.Export.Size(A.DB.Get(), AHLEDGER_BAK))) do A.Print(line) end
   elseif cmd == "add" then
     local kind, rest = arg:match("^(%S+)%s+(.+)$")
     if not (kind and A.Manual.LIST[kind]) then
-      return A.Print("/fal add sale|purchase|other <item or text> <qty> <gold>  (gold: 12g 5s or 12.5; other may be negative)")
+      return A.Print(L["/fal add sale|purchase|other <item or text> <qty> <gold>  (gold: 12g 5s or 12.5; other may be negative)"])
     end
     local f, why = A.Manual.Parse(rest)
     if not f then return A.Print(why) end
     local rec, err = A.Manual.Add(A.DB.Get(), kind, f)
     if not rec then return A.Print(err) end
-    A.Print(string.format("added a manual %s: %s x%d, %s", kind, f.name, f.qty, A.Util.Money(f.amount)))
+    A.Print(L["added a manual %s: %s x%d, %s"]:format(kind, f.name, f.qty, A.Util.Money(f.amount)))
   elseif cmd == "craft" then
     if arg == "probe" then
       for _, line in ipairs(A.Mastercraft.Probe()) do A.Print(line) end
     elseif arg == "scan" then
       local ok, why = A.Recipes.Scan()
-      A.Print(ok and "scanning the open profession window..." or ("cannot scan: " .. tostring(why)))
+      A.Print(ok and L["scanning the open profession window..."] or L["cannot scan: %s"]:format(tostring(why)))
     else
-      A.Print(string.format("%d recipes cached%s. /fal craft scan (profession window open) | probe (Mastercraft data)",
-        A.Crafting.Count(A.DB.Get()), A.Mastercraft.Loaded() and ", Mastercraft loaded" or ", Mastercraft not loaded"))
+      A.Print(L["%d recipes cached%s. /fal craft scan (profession window open) | probe (Mastercraft data)"]:format(
+        A.Crafting.Count(A.DB.Get()), A.Mastercraft.Loaded() and L[", Mastercraft loaded"] or L[", Mastercraft not loaded"]))
     end
   elseif cmd == "keep" then
     if not A.Modules.AnyOn("crafts", "sniper") then return A.Modules.Tell("crafts") end
@@ -175,20 +175,20 @@ local function handler(msg)
     if cmd == "craftlist" then A.CraftStock.SlashList(arg) else A.LevelUp.Slash(arg) end
   elseif cmd == "cost" then
     local item, value = A.Cost.ParseCommand(arg)
-    if not item then return A.Print("/fal cost <item link or name> <gold, e.g. 12g 5s | clear>") end
+    if not item then return A.Print(L["/fal cost <item link or name> <gold, e.g. 12g 5s | clear>"]) end
     A.Cost.SetOverride(A.DB.Get(), item, value or nil)
-    A.Print(value and ("cost of " .. (item.name or item.itemID) .. " set to " .. A.Util.Money(value))
-      or ("cost override of " .. (item.name or item.itemID) .. " cleared"))
+    A.Print(value and L["cost of %s set to %s"]:format(item.name or item.itemID, A.Util.Money(value))
+      or L["cost override of %s cleared"]:format(item.name or item.itemID))
   elseif cmd == "archive" then
     local db = A.DB.Get()
     if arg == "restore" then
       local m = A.Archive.Restore(db)
-      A.Print(string.format("restored %d sales, %d purchases, %d failures, %d postings", m.sales, m.purchases, m.failures, m.postings))
+      A.Print(L["restored %d sales, %d purchases, %d failures, %d postings"]:format(m.sales, m.purchases, m.failures, m.postings))
     else
       local months = tonumber(arg) or A.Archive.Setting(db.settings)
-      if months <= 0 then return A.Print("/fal archive <months> | restore  (moves records older than that into the archive)") end
+      if months <= 0 then return A.Print(L["/fal archive <months> | restore  (moves records older than that into the archive)"]) end
       local m = A.Archive.Run(db, months, time())
-      A.Print(string.format("archived %d sales, %d purchases, %d failures, %d postings older than %d months",
+      A.Print(L["archived %d sales, %d purchases, %d failures, %d postings older than %d months"]:format(
         m.sales, m.purchases, m.failures, m.postings, months))
     end
   elseif cmd == "phase" then
@@ -197,104 +197,107 @@ local function handler(msg)
     if sub == "add" then
       local d, label = rest:match("^(%S+)%s*(.-)$")
       local m, err = P.Add(st, d, label)
-      if m then A.Data.Changed(); A.Print(string.format("marker %s added: %s %s", m.id, d, m.label))
-      else A.Print("/fal phase add <YYYY-MM-DD> <label>: " .. err) end
+      if m then A.Data.Changed(); A.Print(L["marker %s added: %s %s"]:format(m.id, d, m.label))
+      else A.Print(L["/fal phase add <YYYY-MM-DD> <label>: %s"]:format(err)) end
     elseif sub == "del" then
       local ok, err = P.Remove(st, rest)
-      if ok then A.Data.Changed(); A.Print("marker " .. rest .. " removed") else A.Print("/fal phase del <id>: " .. err) end
+      if ok then A.Data.Changed(); A.Print(L["marker %s removed"]:format(rest)) else A.Print(L["/fal phase del <id>: %s"]:format(err)) end
     else
       for _, m in ipairs(P.Markers(st)) do A.Print(string.format("%s  %s  [%s]", date("%Y-%m-%d", m.t), m.label, m.id)) end
-      A.Print("/fal phase add <YYYY-MM-DD> <label> | del <id>. Raid prep is a target set: Crafts or Sniper > Targets")
+      A.Print(L["/fal phase add <YYYY-MM-DD> <label> | del <id>. Raid prep is a target set: Crafts or Sniper > Targets"])
     end
   elseif cmd == "group" then
     local W, st = A.Watch, A.DB.Get().settings
     local sub, rest = arg:match("^(%S*)%s*(.-)$")
-    -- the group named at the start of the text (longest name wins, case-insensitive) and the text after it
+    -- the group named at the start of the text (its stored or shown name; longest name wins, case-insensitive) and
+    -- the text after it
     local function prefixGroup(text)
-      local lo, best, tail = text:lower(), nil, nil
+      local lo, best, bestLen, tail = text:lower(), nil, 0, nil
       for _, g in ipairs(W.Groups(st)) do
-        local n = g.name:lower()
-        if lo:sub(1, #n) == n and (#lo == #n or lo:sub(#n + 1, #n + 1) == " ") and (not best or #n > #best.name) then
-          best, tail = g, text:sub(#n + 1):match("^%s*(.-)$")
+        for _, name in ipairs({ g.name, W.GroupName(g) }) do
+          local n = name:lower()
+          if lo:sub(1, #n) == n and (#lo == #n or lo:sub(#n + 1, #n + 1) == " ") and (not best or #n > bestLen) then
+            best, bestLen, tail = g, #n, text:sub(#n + 1):match("^%s*(.-)$")
+          end
         end
       end
       return best, tail
     end
     if sub == "" or sub == "list" then
       local parts = {}
-      for _, g in ipairs(W.Groups(st)) do parts[#parts + 1] = string.format("%s %d", g.name, #g.items) end
-      A.Print("watch groups: " .. table.concat(parts, ", "))
+      for _, g in ipairs(W.Groups(st)) do parts[#parts + 1] = string.format("%s %d", W.GroupName(g), #g.items) end
+      A.Print(L["watch groups: %s"]:format(table.concat(parts, ", ")))
     elseif sub == "new" then
       local id, err = W.Create(st, rest)
-      if id then A.Data.Changed(); A.Print("watch group " .. rest .. " created")
-      else A.Print("/fal group new <name>: " .. err) end
+      if id then A.Data.Changed(); A.Print(L["watch group %s created"]:format(rest))
+      else A.Print(L["/fal group new <name>: %s"]:format(err)) end
     elseif sub == "rename" then
       local g, new = prefixGroup(rest)
-      if not g or new == "" then return A.Print("/fal group rename <name> <new name>") end
+      if not g or new == "" then return A.Print(L["/fal group rename <name> <new name>"]) end
       local ok, err = W.Rename(st, g.id, new)
-      if ok then A.Data.Changed(); A.Print("watch group " .. g.name .. " renamed to " .. new)
-      else A.Print("/fal group rename: " .. err) end
+      if ok then A.Data.Changed(); A.Print(L["watch group %s renamed to %s"]:format(g.name, new))
+      else A.Print(L["/fal group rename: %s"]:format(err)) end
     elseif sub == "delete" then
       local id = W.Find(st, rest)
-      if not id then return A.Print("no watch group named " .. rest) end
+      if not id then return A.Print(L["no watch group named %s"]:format(rest)) end
       local ok, err = W.Delete(st, id)
-      if ok then A.Data.Changed(); A.Print("watch group " .. rest .. " deleted; its items are in Ungrouped")
-      else A.Print("/fal group delete: " .. err) end
+      if ok then A.Data.Changed(); A.Print(L["watch group %s deleted; its items are in Ungrouped"]:format(rest))
+      else A.Print(L["/fal group delete: %s"]:format(err)) end
     elseif sub == "move" then
       local item, group = rest:match("|Hitem:(%d+)[^|]*|h%[[^%]]*%]|h|r%s*(.*)$")
       if not item then item, group = rest:match("^(%d+)%s+(.+)$") end
       local id = group and W.Find(st, group)
-      if not id then return A.Print("/fal group move <item link or itemID> <group>") end
+      if not id then return A.Print(L["/fal group move <item link or itemID> <group>"]) end
       local ok, err = W.Move(st, item, id)
-      if ok then A.Data.Changed(); A.Print("item " .. item .. " moved to " .. group)
-      else A.Print("/fal group move: " .. err) end
+      if ok then A.Data.Changed(); A.Print(L["item %s moved to %s"]:format(item, group))
+      else A.Print(L["/fal group move: %s"]:format(err)) end
     else
-      A.Print("/fal group [list|new|rename|delete|move]")
+      A.Print(L["/fal group [list|new|rename|delete|move]"])
     end
   elseif cmd == "profile" or cmd == "profiles" then
     local P = A.Profiles
     local function list()
       local parts = {}
-      for i, n in ipairs(P.List()) do parts[#parts + 1] = i == 1 and (n .. " (active)") or n end
-      A.Print("profiles: " .. table.concat(parts, ", "))
+      for i, n in ipairs(P.List()) do parts[#parts + 1] = i == 1 and L["%s (active)"]:format(n) or n end
+      A.Print(L["profiles: %s"]:format(table.concat(parts, ", ")))
     end
     local sub, rest = arg:match("^(%S*)%s*(.-)$")
     if arg == "" or arg == "list" then list()
     elseif sub == "new" then
       local ok, res = P.Create(rest, "blank")
-      if not ok then return A.Print("/fal profile new <name>: " .. res) end
-      P.Switch(res); A.Print("profile " .. P.Active() .. " created and active")
+      if not ok then return A.Print(L["/fal profile new <name>: %s"]:format(res)) end
+      P.Switch(res); A.Print(L["profile %s created and active"]:format(P.Active()))
     else
       local ok, err = P.Switch(arg)
-      if ok then A.Print("profile " .. P.Active() .. " active")
+      if ok then A.Print(L["profile %s active"]:format(P.Active()))
       else A.Print(err); list() end
     end
   elseif cmd == "reset" then
     if arg == "confirm" then
       if A.DB.Reset() then
-        A.Print("reset complete. The safety copy can restore records and settings, but not price history, inventory, gold or recipes (/fal restore safety)")
-      else A.Print("reset complete. There were no records, so no safety copy was made") end
+        A.Print(L["reset complete. The safety copy can restore records and settings, but not price history, inventory, gold or recipes (/fal restore safety)"])
+      else A.Print(L["reset complete. There were no records, so no safety copy was made"]) end
     elseif A.DB.Counts(A.DB.Get()).total > 0 then
-      A.Print("this erases all records, settings, price history, inventory, gold and recipes; only the records and settings get a safety copy. Type /fal reset confirm")
+      A.Print(L["this erases all records, settings, price history, inventory, gold and recipes; only the records and settings get a safety copy. Type /fal reset confirm"])
     else
-      A.Print("this erases all settings, price history, inventory, gold and recipes; there are no records, so no safety copy is made. Type /fal reset confirm")
+      A.Print(L["this erases all settings, price history, inventory, gold and recipes; there are no records, so no safety copy is made. Type /fal reset confirm"])
     end
   elseif cmd == "restore" then
     local which, confirm = arg:match("^(%S*)%s*(.-)$")
     if which == "confirm" then which, confirm = "prev", "confirm" end
     if which == "" or which == "previous" then which = "prev" end
-    if which ~= "prev" and which ~= "safety" then return A.Print("/fal restore [previous|safety] [confirm]") end
+    if which ~= "prev" and which ~= "safety" then return A.Print(L["/fal restore [previous|safety] [confirm]"]) end
     local e = A.DB.BackupInfo()[which]
-    local name = which == "prev" and "previous-session" or "safety"
-    if not e then return A.Print("no " .. name .. " backup holds records") end
-    local line = string.format("%s backup: %d records, %s (%s)", name, e.counts.total, date("%Y-%m-%d %H:%M", e.t or 0), e.reason or "?")
+    local name = which == "prev" and L["previous-session"] or L["safety"]
+    if not e then return A.Print(L["no %s backup holds records"]:format(name)) end
+    local line = L["%s backup: %d records, %s (%s)"]:format(name, e.counts.total, date("%Y-%m-%d %H:%M", e.t or 0), e.reason or "?")
     if confirm == "confirm" then
-      A.DB.Restore(which); A.Print("restored from the " .. line .. ". Price history and inventory were kept.")
+      A.DB.Restore(which); A.Print(L["restored from the %s. Price history and inventory were kept."]:format(line))
     else
-      A.Print(line .. ". This replaces all records and settings. Type /fal restore " .. which .. " confirm")
+      A.Print(L["%s. This replaces all records and settings. Type /fal restore %s confirm"]:format(line, which))
     end
   elseif cmd == "setup" then
-    if A.UI and A.UI.OpenSetup then A.UI.OpenSetup() else A.Print("window not available") end
+    if A.UI and A.UI.OpenSetup then A.UI.OpenSetup() else A.Print(L["window not available"]) end
   elseif cmd == "help" then
     if not (A.UI and A.UI.OpenHelp and A.UI.OpenHelp()) then usage() end
   elseif cmd == "new" then

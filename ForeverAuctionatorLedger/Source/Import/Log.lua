@@ -31,7 +31,7 @@ end
 -- Text for the undo button / message: "Journalator, 312 records, 2026-11-29".
 function L.Describe(entry)
   if not entry then return nil end
-  return string.format("%s, %d records, %s", L.LABEL[entry.source] or entry.source, entry.n or 0,
+  return A.L["%s, %d records, %s"]:format(L.LABEL[entry.source] or entry.source, entry.n or 0,
     date("%Y-%m-%d", entry.t or 0))
 end
 
@@ -84,11 +84,11 @@ end
 -- "312 sales, 4 purchases, ..." for the counts of Preview / Undo (only the kinds that have any).
 function L.CountsText(c)
   local parts = {}
-  for _, p in ipairs({ { "sales", "sales" }, { "purchases", "purchases" }, { "failures", "failures" },
-    { "postings", "postings" }, { "other", "other activity records" } }) do
-    if c[p[1]] > 0 then parts[#parts + 1] = c[p[1]] .. " " .. p[2] end
+  for _, p in ipairs({ { "sales", A.L["%s sales"] }, { "purchases", A.L["%s purchases"] }, { "failures", A.L["%s failures"] },
+    { "postings", A.L["%s postings"] }, { "other", A.L["%s other activity records"] } }) do
+    if c[p[1]] > 0 then parts[#parts + 1] = p[2]:format(c[p[1]]) end
   end
-  return #parts > 0 and table.concat(parts, ", ") or "no records"
+  return #parts > 0 and table.concat(parts, ", ") or A.L["no records"]
 end
 
 -- Remove everything the last logged import added. Returns { sales, purchases, failures, postings, other,
@@ -116,10 +116,10 @@ end
 function L.UndoAndReport(db)
   local c = L.Undo(db)
   if c then
-    A.Print(string.format("undid the last import (%s): %d sales, %d purchases, %d failures, %d postings, %d other activity records removed",
+    A.Print(A.L["undid the last import (%s): %d sales, %d purchases, %d failures, %d postings, %d other activity records removed"]:format(
       L.Describe(c.entry), c.sales, c.purchases, c.failures, c.postings, c.other))
   else
-    A.Print("no import to undo")
+    A.Print(A.L["no import to undo"])
   end
   return c
 end
@@ -129,8 +129,8 @@ L.POPUP = "AHLEDGER_UNDO_IMPORT"
 function L.RequestUndo(onDone)
   local db = A.DB.Get()
   local c = L.Preview(db)
-  if not c then return A.Print("no import to undo") end
-  local text = string.format("Undo the last import (%s)? This removes %s that import added. This cannot be undone.",
+  if not c then return A.Print(A.L["no import to undo"]) end
+  local text = A.L["Undo the last import (%s)? This removes %s that import added. This cannot be undone."]:format(
     L.Describe(c.entry), L.CountsText(c))
   if StaticPopup_Show and StaticPopupDialogs and StaticPopupDialogs[L.POPUP] then
     StaticPopup_Show(L.POPUP, text, nil, { onDone = onDone })
