@@ -63,10 +63,13 @@ local function anyShown()
   return false
 end
 
+-- W.Update is declared below; the tick calls it when the setting went off without the Settings page
+-- (a reset, a profile switch, a restore), so the windows come back and the script stops.
 local function onUpdate(_, elapsed)
   since = since + (elapsed or 0)
   if since < W.INTERVAL then return end
   since = 0
+  if not W.Enabled(settings()) then return W.Update() end
   setFaded(moving())
 end
 

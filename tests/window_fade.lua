@@ -86,6 +86,12 @@ return function(A, eq, fresh, NOW)
   -- turning it off restores at once and stops polling
   st.fadeMoving = nil; WF.Update()
   eq(main.alpha, 0.9, "fade: turned off, restored"); eq(driver.scripts.OnUpdate, nil, "fade: turned off, no polling")
+  -- turned off elsewhere (a settings reset or profile switch, no Update call): the next check restores and stops
+  st.fadeMoving = true; WF.Update(); speed = 5; tick()
+  eq(main.alpha, 0.4, "fade: on again, faded")
+  st.fadeMoving = nil; tick()
+  eq(main.alpha, 0.9, "fade: off elsewhere, restored on the next check")
+  eq(driver.scripts.OnUpdate, nil, "fade: off elsewhere, polling stops")
   main:Hide()
   CreateFrame, GetUnitSpeed = realCF, realSpeed
 end
