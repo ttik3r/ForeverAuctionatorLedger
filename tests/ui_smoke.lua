@@ -1987,6 +1987,26 @@ do
     check(t:find("PRICE", 1, true) and cd.tiles.price.value:GetText() == A.Util.CoinsShort(math.floor(bd.gross)), "craft detail is missing the Price tile (before the cut)")
     click(visibleButton("< Crafts"), "craft detail back"); tickSeconds(0.2)
     check(dp.clist.frame:IsShown() and not cd.frame:IsShown() and not dp.craftRecipe, "Back should return to the crafts list")
+    do -- FAL-257: opening and closing a craft re-renders without pricing every recipe again
+      local realTime, t0 = time, time() -- the clock is pinned: a 10 s bucket must not roll in the middle
+      time = function() return t0 end
+      dp:Refresh()
+      local realItems, items, deps = A.Query.Items, 0, 0
+      local realDeps = A.Verdict.LearnedDeposits
+      A.Query.Items = function(...) items = items + 1; return realItems(...) end
+      A.Verdict.LearnedDeposits = function(...) deps = deps + 1; return realDeps(...) end
+      local row = dp.rows[1]
+      dp:OpenCraft(row); dp:CloseCraft(); dp:OpenCraft(row); dp:CloseCraft()
+      check(items == 0, "opening and closing a craft priced every recipe again (" .. items .. " Items calls)")
+      check(deps <= 1, "opening a craft walked every posting each time (" .. deps .. " LearnedDeposits calls)")
+      A.Inventory.rev = A.Inventory.rev + 1; dp:Refresh() -- the bags changed, the data did not: the Make counts are fresh
+      check(items == 1, "an inventory change should recompute the crafts rows once (" .. items .. ")")
+      A.Data.Changed(); dp:Refresh()
+      check(items == 2, "a data change should recompute the crafts rows once (" .. items .. ")")
+      time = realTime
+      A.Query.Items, A.Verdict.LearnedDeposits = realItems, realDeps
+      tickSeconds(0.3)
+    end
     click(rowWhere(function(d) return d.recipe ~= nil end), "crafts row again"); tickSeconds(0.2)
     click(visibleButton("Open in Market"), "craft detail Open in Market")
     check(view.page == "market", "Open in Market did not open Market")
