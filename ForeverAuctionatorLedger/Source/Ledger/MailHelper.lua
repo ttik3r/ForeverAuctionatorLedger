@@ -370,15 +370,19 @@ end
 
 -- ## Gold only (FAL-283) ------------------------------------------------------------------------
 
--- The Inbox's Gold only button: one press takes the gold of every mail that holds some and asks no C.O.D. Items,
--- letters and C.O.D. mail stay in the inbox, so a mailbox kept as storage stays as it is. TakeInboxMoney only, one
--- mail at a time, highest index first (an emptied mail leaving the inbox moves no mail still to take). The next take
--- waits for the server's answer (MAIL_INBOX_UPDATE, then GOLD_STEP), or GOLD_WAIT without one. The same mail picked
--- GOLD_TRIES times in a row is refused by the server: stop and say so. Closing the mailbox or a second press stops
--- it. The recorders see each take through their TakeInboxMoney hooks, as with any mail opener.
+-- The Inbox's Gold only button: one press takes the gold of every mail that holds some and asks no C.O.D. (a
+-- readable C.O.D. of 0: a mail whose C.O.D. cannot be read is skipped). Items, letters and C.O.D. mail stay in the
+-- inbox, so a mailbox kept as storage stays as it is. TakeInboxMoney only, one mail at a time, highest index first
+-- (an emptied mail leaving the inbox moves no mail still to take). An unread AH sale mail is read first
+-- (GetInboxText, as opening it by hand does), so its invoice loads and the ledger records the full sale. The next
+-- take waits for the server's answer (MAIL_INBOX_UPDATE, then GOLD_STEP), or GOLD_WAIT without one. The same mail
+-- (index, gold, sender, subject, daysLeft) picked GOLD_TRIES times in a row is refused by the server: stop and say
+-- so, naming the gold cap when that is why. Closing the mailbox or a second press stops it. The recorders see each
+-- take through their TakeInboxMoney hooks, as with any mail opener.
 MH.GOLD_STEP = 0.3 -- seconds after the server's answer
 MH.GOLD_WAIT = 2 -- seconds without an answer before trying again
 MH.GOLD_TRIES = 3
+MH.GOLD_CAP = 2147483647 -- copper a character can hold: 214748g 36s 47c
 
 function MH.GoldOn() return settings().mailGold ~= false end
 function MH.SetGoldOn(on)
@@ -400,18 +404,21 @@ function MH.InboxOpen()
 end
 
 local function number(v) return A.Util.Readable(v) and type(v) == "number" end
+local function readable(v) if A.Util.Readable(v) then return v end end
 
--- The mails with gold to take now: { n, money, list = { { i, money } } }, highest index first.
+-- The mails with gold to take now, highest index first: { n, money, list = { { i, money, sender, subject, days } } }.
+-- Only a readable C.O.D. of 0 counts as none: taking the gold of a C.O.D. mail is never right.
 function MH.GoldScan()
   local out = { n = 0, money = 0, list = {} }
   if type(GetInboxNumItems) ~= "function" or type(GetInboxHeaderInfo) ~= "function" then return out end
   local ok, n = pcall(GetInboxNumItems)
   if not (ok and number(n)) then return out end
   for i = n, 1, -1 do
-    local okH, _, _, _, _, money, cod = pcall(GetInboxHeaderInfo, i)
-    if okH and number(money) and money > 0 and (cod == nil or (number(cod) and cod == 0)) then
+    local okH, _, _, sender, subject, money, cod, daysLeft = pcall(GetInboxHeaderInfo, i)
+    if okH and number(money) and money > 0 and number(cod) and cod == 0 then
       out.n, out.money = out.n + 1, out.money + money
-      out.list[#out.list + 1] = { i = i, money = money }
+      out.list[#out.list + 1] = { i = i, money = money, sender = readable(sender), subject = readable(subject),
+        days = number(daysLeft) and daysLeft or nil }
     end
   end
   return out
@@ -435,20 +442,51 @@ end
 function MH.GoldRunning() return gold ~= nil end
 function MH.GoldTaken() return gold and gold.mails or 0 end
 
--- End the sweep. why: "done", "refused", "closed", or "stopped" (the player's second press). MH.goldLast keeps it.
+-- End the sweep. why: "done", "refused", "cap" (refused at the gold cap), "closed", or "stopped" (the player's
+-- second press). MH.goldLast keeps it.
 function MH.GoldStop(why)
   local g = gold
   if not g then return nil end
   gold = nil
   if g.timer then g.timer:Cancel(); g.timer = nil end
   g.why = why or "stopped"
-  if g.why == "refused" then
+  if g.why == "refused" or g.why == "cap" then
     g.mails = g.mails - 1
-    A.Print("Gold only: the mailbox did not hand over the gold. Try again in a moment.")
+    A.Print(g.why == "cap" and "Gold only: you are at the gold cap, so the rest of the gold stays in your mail."
+      or "Gold only: the mailbox did not hand over the gold. Try again in a moment.")
   end
   MH.goldLast = g
   goldChanged()
   return g
+end
+
+-- The mail of the last take again: same index, gold, sender and subject, and a daysLeft within a minute. A full
+-- inbox refills its tail, so the same sale again can land in the same slot; it was sent at another time.
+local DAY_MINUTE = 1 / 1440
+local function sameMail(a, b)
+  if not (a and b) or a.i ~= b.i or a.money ~= b.money or a.sender ~= b.sender or a.subject ~= b.subject then
+    return false
+  end
+  return not (a.days and b.days) or math.abs(a.days - b.days) <= DAY_MINUTE
+end
+
+-- Taking this gold would go past the gold cap.
+local function overCap(e)
+  if type(GetMoney) ~= "function" then return false end
+  local ok, have = pcall(GetMoney)
+  return ok and number(have) and have + e.money > MH.GOLD_CAP or false
+end
+
+-- An unread AH sale mail: read it, as opening it by hand does, so the client loads its invoice and the ledger
+-- records the sale in full (buyer, cut, deposit) instead of estimating it from the gold taken.
+local function openInvoice(e)
+  if type(GetInboxText) ~= "function" or not (A.Mail and A.Mail.ParseSubject) then return end
+  if A.Mail.ParseSubject(e.subject) ~= "sold" then return end
+  if type(GetInboxInvoiceInfo) == "function" then
+    local ok, itype = pcall(GetInboxInvoiceInfo, e.i)
+    if ok and A.Util.Readable(itype) and itype == "seller" then return end
+  end
+  pcall(GetInboxText, e.i)
 end
 
 -- One take: the highest mail with gold, then wait for the server.
@@ -457,12 +495,12 @@ function MH.GoldStep()
   if not mailboxOpen() then return MH.GoldStop("closed") end
   local e = MH.GoldScan().list[1]
   if not e then return MH.GoldStop("done") end
-  local key = e.i .. ":" .. e.money
-  if key == gold.last then gold.tries = gold.tries + 1
-  else gold.last, gold.tries, gold.mails = key, 1, gold.mails + 1 end
-  if gold.tries > MH.GOLD_TRIES then return MH.GoldStop("refused") end
+  if sameMail(e, gold.last) then gold.tries = gold.tries + 1
+  else gold.last, gold.tries, gold.mails = e, 1, gold.mails + 1 end
+  if gold.tries > MH.GOLD_TRIES then return MH.GoldStop(overCap(e) and "cap" or "refused") end
   gold.waiting = true
   goldWait(MH.GOLD_WAIT)
+  openInvoice(e)
   pcall(takeMoney(), e.i)
   goldChanged()
 end
