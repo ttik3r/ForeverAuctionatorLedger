@@ -88,8 +88,8 @@ and the version lives in `## Version:` of `ForeverAuctionatorLedger/ForeverAucti
    Merge it with a merge commit once **Tests** and **Base branch** pass; GitHub deletes `release/$V`.
 
 8. **Announce**: close the issues the release fixed with a link to the release, and upload the release's zip
-   (`gh release download v$V`) wherever the addon is listed (CurseForge: game version WoW: Forever, the release
-   notes from [release-notes.md](release-notes.md) as its changelog).
+   (`gh release download v$V`) wherever the addon is listed (CurseForge: game version WoW: Forever, the
+   changelog as [release-notes.md](release-notes.md), "CurseForge", says).
 
 ## A hotfix
 

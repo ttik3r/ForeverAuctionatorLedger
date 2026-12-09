@@ -21,5 +21,5 @@ See CONTRIBUTING.md, "Checks". -->
 ## AI assistance
 
 - [ ] An AI coding agent wrote or edited parts of this pull request.
-- Model:
+- Model (required when the box above is ticked):
 - Harness (optional, for example Claude Code, Codex or Cursor):

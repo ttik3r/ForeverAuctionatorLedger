@@ -17,7 +17,7 @@ CurseForge file. Steps 6 and 8 of [RELEASING.md](RELEASING.md) say when.
   not give.
 - Name no date or version for work that has not shipped.
 
-## GitHub release and CurseForge
+## GitHub release
 
 The Release workflow publishes the release with the CHANGELOG.md section as its notes (step 6 of
 [RELEASING.md](RELEASING.md)). Once it has, fill in the rest around that section and replace the notes:
@@ -27,7 +27,7 @@ gh release view v$V --json body -q .body > dist/notes-$V.md   # add the summary 
 gh release edit v$V --notes-file dist/notes-$V.md
 ```
 
-The CurseForge file's changelog (Markdown) gets the same text.
+The GitHub release notes:
 
 ```markdown
 <One or two sentences: the changes most players will notice.>
@@ -59,3 +59,8 @@ A hotfix's summary is one sentence: "Fixes <what the player saw, in their words>
 A pre-release (`v$V-rc.N`) is published with the entries waiting in `changes/`. Put one line on top in place
 of the summary: "Test build of <V> from release/<V> (<commit>), not on CurseForge. Report what you find with
 `/fal bug`."
+
+## CurseForge
+
+The CurseForge file's changelog (Markdown) is the summary, "For players" and "Known issues" from the GitHub
+release notes: no "For contributors", no install part, no thanks or full changelog link.
