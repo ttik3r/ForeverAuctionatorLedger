@@ -1,0 +1,29 @@
+---
+import Base from "../layouts/Base.astro";
+import { REPO, changelog } from "../lib/repo";
+
+const { html, headings } = changelog();
+---
+
+<Base
+  page="changelog"
+  title="Changelog: Forever Auctionator Ledger"
+  description="What changed in each release of Forever Auctionator Ledger, newest first."
+>
+  <header class="wrap doc-head">
+    <h1>Changelog</h1>
+    <p class="lede">
+      What changed in each release, newest first. In the game, <code>/fal new</code> shows what changed. Each
+      release's zip is on <a href={`${REPO}/releases`}>GitHub</a>.
+    </p>
+  </header>
+  <div class="wrap doc">
+    <aside class="toc" aria-label="Releases">
+      <p class="toc-h">Releases</p>
+      <ul>{headings.map((h) => <li><a href={`#${h.id}`}>{h.text}</a></li>)}</ul>
+    </aside>
+    <article class="prose doc-body">
+      <Fragment set:html={html} />
+    </article>
+  </div>
+</Base>

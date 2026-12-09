@@ -21,3 +21,8 @@ dist/
 
 # README brand generator: downloaded fonts and opentype.js (tools/readme/brand.ts)
 /tools/readme/.cache/
+
+# Website (site/): npm install and build output
+/site/node_modules/
+/site/dist/
+/site/.astro/

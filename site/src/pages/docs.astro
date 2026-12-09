@@ -1,0 +1,49 @@
+---
+import Base from "../layouts/Base.astro";
+import { REPO, features, help } from "../lib/repo";
+
+const { html, headings } = features();
+const topics = help();
+---
+
+<Base
+  page="docs"
+  title="Docs: Forever Auctionator Ledger"
+  description="Everything Forever Auctionator Ledger does, by area, and the answers from its in-game help: commands, settings, imports, backups and where your data lives."
+>
+  <header class="wrap doc-head">
+    <h1>Docs</h1>
+    <p class="lede">
+      Everything the addon does, by area, then the answers from its in-game help: <code>/fal help</code>, or the <b>?</b> beside the cog.
+    </p>
+  </header>
+  <div class="wrap doc">
+    <aside class="toc" aria-label="On this page">
+      <p class="toc-h">Features</p>
+      <ul>{headings.map((h) => <li><a href={`#${h.id}`}>{h.text}</a></li>)}</ul>
+      <p class="toc-h"><a href="#questions">Questions</a></p>
+      <ul>{topics.map((t) => <li><a href={`#${t.id}`}>{t.title}</a></li>)}</ul>
+    </aside>
+    <article class="prose doc-body">
+      <Fragment set:html={html} />
+      <h2 id="questions">Questions</h2>
+      {topics.map((t) => (
+        <section class="faq" aria-labelledby={t.id}>
+          <h3 id={t.id}>{t.title}</h3>
+          <dl>
+            {t.q.map((x) => (
+              <div>
+                <dt>{x.q}</dt>
+                <dd>{x.a}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+      <p class="edit">
+        Something missing or wrong? <a href={`${REPO}/issues/new?template=feature-request.yml`}>Tell us</a>,
+        or edit <a href={`${REPO}/blob/next/docs/features.md`}>docs/features.md</a>.
+      </p>
+    </article>
+  </div>
+</Base>

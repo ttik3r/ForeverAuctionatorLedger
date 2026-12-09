@@ -1,0 +1,267 @@
+/* The addon's Stone skin on the web: dark stone ground, bronze-edged inset panels, raised bevelled buttons and
+   gold for what matters. Colours are the skin's own (DESIGN.md, stone-*). */
+:root {
+  --ground: #14161a;
+  --stone: #1b1d21;
+  --stone-hi: #2a2d33;
+  --bronze: #5e5238;
+  --edge-dark: #08080a;
+  --rule: #34312a;
+  --gold: #f0c24a;
+  --gold-hi: #ffd24a;
+  --text: #ebe3cf;
+  --num: #f4ecd2;
+  --muted: #a39b88;
+  --green: #5fd678;
+  --red: #f06a5a;
+  --btn-bg: #2a2418;
+  --btn-sel: #41361d;
+  --btn-fg: #e6d8b0;
+  --btn-light: #8a7444;
+  --btn-dark: #2a2112;
+
+  --display: "Cinzel Variable", "Cinzel", serif;
+  --title: "Marcellus", serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --wrap: 1180px;
+  --gap: clamp(1.25rem, 3vw, 2.5rem);
+  --section: clamp(4rem, 9vw, 7.5rem);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: dark;
+  accent-color: var(--gold);
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html { scroll-padding-top: 5rem; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  font: 1.0625rem/1.65 var(--body);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: var(--btn-sel); color: var(--gold-hi); }
+
+img { max-width: 100%; height: auto; display: block; }
+
+a { color: var(--gold); text-decoration-color: color-mix(in srgb, var(--gold) 45%, transparent); text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
+a:hover { color: var(--gold-hi); text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 3px; border-radius: 2px; }
+
+code {
+  font: 0.88em/1.4 var(--mono);
+  color: var(--num);
+  background: var(--edge-dark);
+  border: 1px solid var(--rule);
+  padding: 0.08em 0.35em;
+  border-radius: 3px;
+  overflow-wrap: break-word;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+h1, h2 { font-family: var(--display); font-weight: 600; color: var(--gold); letter-spacing: 0.01em; line-height: 1.12; }
+h1 { font-size: clamp(2.2rem, 4vw, 3.15rem); }
+h2 { font-size: clamp(1.75rem, 3.2vw, 2.6rem); }
+h3 { font: 1.3rem/1.3 var(--title); color: var(--num); }
+p { margin: 0; }
+
+.wrap { width: min(100% - 2 * var(--gap), var(--wrap)); margin-inline: auto; }
+
+.skip { position: absolute; left: -999px; top: 0.5rem; z-index: 20; }
+.skip:focus { left: 0.5rem; background: var(--stone); padding: 0.5rem 1rem; }
+
+/* Title bar */
+.bar {
+  position: sticky; top: 0; z-index: 10;
+  background: color-mix(in srgb, var(--ground) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--rule);
+}
+.bar-in { width: min(100% - 2 * var(--gap), var(--wrap)); margin-inline: auto; display: flex; align-items: center; gap: 1.5rem; min-height: 4rem; }
+.brand { display: flex; align-items: center; gap: 0.6rem; color: var(--gold); text-decoration: none; font: 600 1.05rem/1.2 var(--display); letter-spacing: 0.02em; }
+.brand img { width: 32px; height: 32px; }
+.bar nav { margin-left: auto; display: flex; align-items: center; gap: 0.25rem 1.4rem; flex-wrap: wrap; justify-content: flex-end; }
+.bar nav a:not(.btn) { color: var(--btn-fg); text-decoration: none; font: 1rem/1 var(--title); padding: 0.4rem 0; border-bottom: 1px solid transparent; }
+.bar nav a:not(.btn):hover { color: var(--gold-hi); }
+.bar nav a[aria-current="page"] { color: var(--gold-hi); border-bottom-color: var(--gold); }
+
+/* Buttons: the Stone skin's raised bevel */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 3rem; padding: 0.6rem 1.4rem;
+  font: 1.05rem/1.1 var(--title); color: var(--btn-fg); text-decoration: none;
+  background: var(--btn-bg);
+  border: 1px solid; border-color: var(--btn-light) var(--btn-dark) var(--btn-dark) var(--btn-light);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 2px 6px rgb(0 0 0 / 0.45);
+  transition: background-color 160ms var(--ease), color 160ms var(--ease), transform 160ms var(--ease);
+}
+.btn:hover { background: var(--btn-sel); color: var(--gold-hi); }
+.btn:active { transform: translateY(1px); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.5); }
+.btn-gold { background: linear-gradient(#f6d067, #d9a63a); color: #2a1d06; border-color: #ffe9a6 #8f6a1f #8f6a1f #ffe9a6; font-weight: 400; }
+.btn-gold:hover { background: linear-gradient(#ffdc7a, #e6b347); color: #1c1303; }
+.btn-small { min-height: 2.4rem; padding: 0.45rem 1rem; font-size: 0.95rem; }
+
+/* Framed screenshots: a Stone inset panel */
+.shot {
+  margin: 0;
+  padding: 6px;
+  background: var(--edge-dark);
+  border: 2px solid; border-color: var(--bronze) var(--edge-dark) var(--edge-dark) var(--bronze);
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.7);
+}
+.shot img { width: 100%; }
+
+/* Hero */
+.hero { padding-block: clamp(3rem, 7vw, 6rem) var(--section); background: radial-gradient(60rem 30rem at 72% 40%, rgb(240 194 74 / 0.08), transparent 70%); }
+.hero-in { display: grid; gap: clamp(2.5rem, 5vw, 4rem); align-items: center; }
+@media (min-width: 1100px) { .hero-in { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.25fr); } }
+.hero h1 { max-width: 17ch; }
+.lede { margin-top: 1.4rem; font-size: 1.2rem; color: var(--text); max-width: 38ch; }
+.ctas { display: flex; flex-wrap: wrap; gap: 0.9rem; margin-top: 2rem; }
+.facts { margin-top: 1.25rem; color: var(--muted); font-size: 0.95rem; }
+
+/* Sections */
+main > section { padding-block: var(--section); }
+.band { background: var(--stone); border-block: 1px solid var(--rule); }
+.split { display: grid; gap: var(--gap) clamp(2rem, 6vw, 5rem); align-items: center; }
+@media (min-width: 900px) { .split { grid-template-columns: 1fr 1fr; } }
+.split-shot + .split-shot { margin-top: var(--section); }
+@media (min-width: 900px) { .split-shot { grid-template-columns: 1.15fr 1fr; } .split-shot.flip { grid-template-columns: 1fr 1.15fr; } }
+.prose > * + * { margin-top: 1.1rem; }
+.prose h2 + * { margin-top: 1.4rem; }
+.prose p, .prose li { max-width: 68ch; }
+.more { margin-top: 2.5rem; color: var(--muted); max-width: 68ch; }
+.more a { font-family: var(--title); font-size: 1.1rem; }
+
+/* The example sale */
+.receipt {
+  margin: 0; max-width: 30rem; justify-self: center; width: 100%;
+  background: var(--ground);
+  border: 2px solid; border-color: var(--bronze) var(--edge-dark) var(--edge-dark) var(--bronze);
+  padding: 1.25rem 1.5rem 1.5rem;
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.7);
+}
+.receipt figcaption { display: flex; justify-content: space-between; align-items: baseline; font: 1.1rem/1.2 var(--title); color: var(--gold); padding-bottom: 0.8rem; border-bottom: 1px solid var(--rule); }
+.tag { font: 0.8rem/1 var(--body); color: var(--muted); border: 1px solid var(--rule); padding: 0.25rem 0.5rem; }
+.receipt table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.receipt th { text-align: left; font-weight: 400; color: var(--text); padding: 0.7rem 1rem 0.7rem 0; }
+.receipt td { text-align: right; white-space: nowrap; color: var(--num); font-size: 1.1rem; }
+.receipt tbody tr + tr { border-top: 1px solid var(--rule); }
+.receipt tfoot { border-top: 2px solid var(--bronze); }
+.receipt tfoot th { font: 1.2rem/1.2 var(--title); color: var(--gold); padding-top: 1rem; }
+.receipt tfoot td { font-size: 1.5rem; padding-top: 1rem; }
+.neg { color: var(--red) !important; }
+.pos { color: var(--green) !important; }
+/* Money as the game writes it: the amount, then its coin */
+.m::after { content: ""; display: inline-block; width: 0.72em; height: 0.72em; margin-left: 0.2em; border-radius: 50%; vertical-align: -0.04em; box-shadow: inset 0 -1px 1px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(0 0 0 / 0.5); }
+.m.g::after { background: radial-gradient(circle at 35% 30%, #fff0b0, #e8b532 55%, #9c6c12); }
+.m.s::after { background: radial-gradient(circle at 35% 30%, #ffffff, #c3c6cf 55%, #6e727c); }
+
+/* The two modes */
+.modes-head { display: grid; gap: 1.2rem 4rem; }
+@media (min-width: 900px) { .modes-head { grid-template-columns: 1fr 1fr; align-items: end; } }
+.modes-head p { color: var(--text); max-width: 52ch; }
+.modes-body { margin-top: 3rem; display: grid; gap: 2.5rem; }
+.mode-switch { display: flex; align-items: center; gap: 1.25rem; }
+.goblin { position: relative; width: 96px; height: 96px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; flex: none; }
+.goblin img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.goblin-ring { opacity: 0; transform: scale(0.86); filter: drop-shadow(0 0 10px rgb(255 210 74 / 0.7)); transition: opacity 420ms var(--ease), transform 420ms var(--ease); }
+.goblin:hover .goblin-face { filter: brightness(1.12); }
+.goblin[aria-pressed="true"] .goblin-ring { opacity: 1; transform: none; }
+.switch-hint { color: var(--muted); font-family: var(--title); }
+html:not(.js) .mode-switch { display: none; }
+.mode-panel { display: grid; gap: 1.2rem 3rem; align-items: start; }
+.mode-panel h3 { font-family: var(--display); font-weight: 600; font-size: 1.6rem; color: var(--gold); }
+.mode-panel h3 span { display: block; font: 1rem/1.4 var(--title); color: var(--muted); margin-top: 0.3rem; }
+.mode-panel p { max-width: 52ch; }
+@media (min-width: 1000px) { .mode-panel { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr); } .mode-panel { grid-template-rows: auto 1fr; } .mode-panel .shot { grid-row: 1 / span 2; grid-column: 2; } }
+html.js .modes .mode-panel { grid-area: 2 / 1; transition: opacity 360ms var(--ease), transform 360ms var(--ease), visibility 0s; }
+html.js .modes-body { grid-template-rows: auto auto; }
+html.js .modes[data-mode="ledger"] [data-for="goblin"],
+html.js .modes[data-mode="goblin"] [data-for="ledger"] { opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity 200ms ease-in, transform 200ms ease-in, visibility 0s 200ms; }
+@media (prefers-reduced-motion: reduce) {
+  html.js .modes .mode-panel, .goblin-ring { transition: none !important; transform: none !important; }
+}
+
+/* What else it does: ledger rows */
+.book { margin: 2.5rem 0 0; display: grid; border-top: 2px solid var(--bronze); }
+@media (min-width: 900px) { .book { grid-template-columns: 1fr 1fr; column-gap: 4rem; } }
+.book div { display: grid; align-content: start; gap: 0.4rem; padding: 1.4rem 0; border-bottom: 1px solid var(--rule); }
+.book dt { font: 1.2rem/1.3 var(--title); color: var(--gold); }
+.book dd { margin: 0; max-width: 60ch; }
+
+.path code { font-size: 0.95rem; display: inline-block; padding: 0.5rem 0.7rem; }
+
+/* Install */
+.install { margin-top: 2.5rem; display: grid; gap: 3rem; }
+@media (min-width: 900px) { .install { grid-template-columns: 1fr 1fr; } }
+.install > div, .split > * { min-width: 0; }
+.install .sub { color: var(--muted); margin-top: 0.3rem; }
+.install ol { margin: 1.2rem 0 0; padding: 0; list-style: none; counter-reset: step; }
+.install li { counter-increment: step; position: relative; padding: 0 0 1.1rem 2.75rem; max-width: 60ch; }
+.install li::before {
+  content: counter(step); position: absolute; left: 0; top: 0.05rem;
+  width: 1.85rem; height: 1.85rem; display: grid; place-items: center;
+  font: 600 0.95rem/1 var(--body); color: var(--gold); font-variant-numeric: lining-nums;
+  border: 1px solid; border-color: var(--btn-light) var(--btn-dark) var(--btn-dark) var(--btn-light); background: var(--btn-bg);
+}
+.ctas.end { margin-top: 2.5rem; }
+
+/* Docs and changelog */
+.doc-head { padding-top: clamp(2.5rem, 6vw, 4.5rem); }
+.doc-head h1 { font-size: clamp(2.2rem, 4.5vw, 3.25rem); }
+.doc-head .lede { max-width: 60ch; font-size: 1.1rem; color: var(--muted); }
+.doc { display: grid; gap: 2rem 4rem; padding-block: clamp(2rem, 4vw, 3rem) var(--section); }
+@media (min-width: 960px) { .doc { grid-template-columns: 15rem minmax(0, 1fr); } }
+.toc { font-size: 0.95rem; }
+@media (max-width: 959px) { .toc ul { columns: 2; column-gap: 1.5rem; } .toc li { break-inside: avoid; } }
+@media (min-width: 960px) { .toc { position: sticky; top: 5.5rem; align-self: start; max-height: calc(100vh - 7rem); overflow: auto; } }
+.toc-h { font: 0.95rem/1.2 var(--title); color: var(--muted); margin: 0 0 0.5rem; }
+.toc-h a { color: inherit; text-decoration: none; }
+.toc ul { list-style: none; margin: 0 0 1.5rem; padding: 0; border-left: 1px solid var(--rule); }
+.toc li a { display: block; padding: 0.25rem 0 0.25rem 0.9rem; color: var(--btn-fg); text-decoration: none; }
+.toc li a:hover { color: var(--gold-hi); }
+.doc-body { min-width: 0; }
+.doc-body > h2:first-child { margin-top: 0; }
+.doc-body h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); margin-top: 3.5rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.doc-body h3 { margin-top: 2.2rem; }
+.doc-body h2 + h3 { margin-top: 1.4rem; }
+.doc-body ul { padding-left: 1.2rem; }
+.doc-body li { max-width: 72ch; }
+.doc-body li + li { margin-top: 0.75rem; }
+.doc-body li::marker { color: var(--bronze); }
+.doc-body strong { color: var(--num); }
+.faq dl { margin: 1rem 0 0; }
+.faq dl div { padding: 0.9rem 0; border-bottom: 1px solid var(--rule); }
+.faq dt { font-weight: 600; color: var(--num); }
+.faq dd { margin: 0.3rem 0 0; max-width: 68ch; white-space: pre-line; }
+.edit { margin-top: 3.5rem !important; color: var(--muted); }
+
+/* Footer */
+.foot { background: #0e0f12; border-top: 1px solid var(--rule); padding-block: 3.5rem 2.5rem; font-size: 0.95rem; }
+.foot-in { width: min(100% - 2 * var(--gap), var(--wrap)); margin-inline: auto; }
+.foot-cols { display: grid; gap: 2rem 3rem; }
+@media (min-width: 800px) { .foot-cols { grid-template-columns: repeat(3, 1fr); } }
+.foot h2 { font: 1.05rem/1.2 var(--title); color: var(--gold); letter-spacing: 0; }
+.foot ul { list-style: none; margin: 0.9rem 0 0; padding: 0; color: var(--muted); }
+.foot li + li { margin-top: 0.5rem; }
+.legal { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.85rem; max-width: 90ch; }
+
+@media (max-width: 640px) {
+  .bar { position: static; }
+  .bar-in { flex-wrap: wrap; gap: 0.5rem 1rem; padding-block: 0.6rem; }
+  .bar nav { margin-left: 0; justify-content: flex-start; }
+  .brand span { font-size: 0.95rem; }
+  .bar .btn { display: none; }
+  .receipt { padding-inline: 1rem; }
+}

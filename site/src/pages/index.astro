@@ -1,0 +1,245 @@
+---
+import { Image } from "astro:assets";
+import Base from "../layouts/Base.astro";
+import { BASE, CURSEFORGE, REPO, version } from "../lib/repo";
+import hero from "../../../docs/media/hero.gif";
+import ledgerShot from "../../../docs/media/ledger.png";
+import goblinShot from "../../../docs/media/goblinomics.png";
+import panelShot from "../../../docs/media/ah-panel.png";
+import statsShot from "../../../docs/media/stats.png";
+import goblin from "../../../playground/media/goblinomics.png";
+import ring from "../../../playground/media/goblin-ring.png";
+
+const v = version();
+const rows = [
+  {
+    term: "Sell advice",
+    text: "One sell chance everywhere, from your own posting history. Item tooltips say AH, VENDOR or DISENCHANT, and Post is blocked while a post pays less than a vendor would.",
+  },
+  {
+    term: "Flips, crafts and results",
+    text: "Flips match sales to the units you bought on the AH. Stats shows each craft's profit per craft hour, and Results lists what to stop posting, your best earners and where gold leaks.",
+  },
+  {
+    term: "Blackwater",
+    text: "Postings and sales are tagged with their auction house, your faction's (5%) or Blackwater (15%), with the price gap between them.",
+  },
+  {
+    term: "Imports, backups, profiles",
+    text: "Journalator, Auctionator posting history and TSM Accounting imports, each with undo. Automatic backups, export strings and named settings profiles.",
+  },
+  {
+    term: "You stay in control",
+    text: "The addon never scans the AH and never automates a protected action: one purchase per key press, no auto-posting, cancelling, mailing or vendoring.",
+  },
+];
+---
+
+<Base
+  page="home"
+  title="Forever Auctionator Ledger: what you really earned at the auction house"
+  description="An Auctionator plugin for World of Warcraft: Forever that records your auction house activity, counts it after the AH cut and deposits, and turns it into possible next steps. Free and open source."
+>
+  <section class="hero">
+    <div class="wrap hero-in">
+      <div class="hero-copy">
+        <h1>What you really earned at the auction house.</h1>
+        <p class="lede">
+          An Auctionator plugin for World of Warcraft: Forever. It records every sale, purchase, expiry and cancel,
+          counts each one after the AH cut and deposits, and turns your history into possible next steps.
+        </p>
+        <div class="ctas">
+          <a class="btn btn-gold" href={CURSEFORGE}>Get it on CurseForge</a>
+        </div>
+        <p class="facts">Version {v} · Free and open source · Needs <a href="https://github.com/Auctionator/Auctionator">Auctionator</a></p>
+      </div>
+      <figure class="shot hero-shot">
+        <img
+          src={hero.src}
+          width={hero.width}
+          height={hero.height}
+          alt="The Ledger page in Ledger mode; a click on the goblin logo switches to Goblinomics, then Plan picks a deal and Stats lists what to stop posting, and the logo switches back"
+        />
+      </figure>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="fees">
+    <div class="wrap split">
+      <div class="prose">
+        <h2 id="fees">Every number is after every fee.</h2>
+        <p>
+          The AH cut and deposits come from the game, not fixed percentages. A deposit lost to an expiry or a cancel
+          counts against the item. Each sale's profit uses what you paid for it: your purchases, a manual cost, your
+          crafts' reagents, or Mastercraft.
+        </p>
+        <p>The Ledger page shows today, this week and any range, and counts quests, loot, vendors and repairs too.</p>
+      </div>
+      <figure class="receipt" aria-labelledby="receipt-title">
+        <figcaption id="receipt-title"><span>One sale, counted</span><span class="tag">Example</span></figcaption>
+        <table>
+          <tbody>
+            <tr><th scope="row">Sold Runecloth ×20</th><td><span class="m g">12</span></td></tr>
+            <tr><th scope="row">AH cut, 5%</th><td class="neg">−<span class="m s">60</span></td></tr>
+            <tr><th scope="row">What you paid for it</th><td class="neg">−<span class="m g">8</span> <span class="m s">50</span></td></tr>
+            <tr><th scope="row">Deposit lost on an earlier expiry</th><td class="neg">−<span class="m s">15</span></td></tr>
+          </tbody>
+          <tfoot>
+            <tr><th scope="row">Profit</th><td class="pos">+<span class="m g">2</span> <span class="m s">75</span></td></tr>
+          </tfoot>
+        </table>
+      </figure>
+    </div>
+  </section>
+
+  <section class="modes" data-mode="ledger" aria-labelledby="modes">
+    <div class="wrap">
+      <div class="modes-head">
+        <h2 id="modes">Keep it simple, or be a goblin.</h2>
+        <p>
+          The goblin logo in the title bar (or <code>/fal pro</code>) switches between two modes. Both read the same
+          history, prices and watchlists, so you can switch any time.
+        </p>
+      </div>
+      <div class="modes-body">
+        <div class="mode-switch">
+          <button type="button" class="goblin" aria-pressed="false" aria-label="Goblinomics mode">
+            <img class="goblin-face" src={goblin.src} width="96" height="96" alt="" />
+            <img class="goblin-ring" src={ring.src} width="96" height="96" alt="" />
+          </button>
+          <p class="switch-hint">Click the goblin, as in the game.</p>
+        </div>
+        <div class="mode-panel" data-for="ledger">
+          <h3>Ledger <span>the default</span></h3>
+          <p>
+            The accounting workspace: the Ledger page with today, this week and any range; Activity, every sale,
+            purchase, expiry, cancel and other gold; Market, the price history of what you trade; Bags, what your bags
+            are worth and where to sell each item; and Stats.
+          </p>
+          <figure class="shot">
+            <Image src={ledgerShot} widths={[560, 836]} loading="eager" sizes="(min-width: 1100px) 640px, 100vw" alt="The Ledger page: today and this week, the profit curve and where gold came from" />
+          </figure>
+        </div>
+        <div class="mode-panel" data-for="goblin">
+          <h3>Goblinomics <span>the trading tools</span></h3>
+          <p>
+            Plan, what to do with an amount of gold; Sniper, deals from Auctionator's prices ranked by profit after the
+            AH cut and your chance to sell; Crafts, Disenchant, Vendor and Crates; and price advice in the AH panel.
+          </p>
+          <figure class="shot">
+            <Image src={goblinShot} widths={[560, 836]} loading="eager" sizes="(min-width: 1100px) 640px, 100vw" alt="Goblinomics mode, Plan: buys, crafts, disenchants and vendor deals ranked by return on the gold you invest" />
+          </figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="does">
+    <div class="wrap">
+      <h2 id="does">What else it does</h2>
+      <dl class="book">
+        {rows.map((r) => (
+          <div>
+            <dt>{r.term}</dt>
+            <dd>{r.text}</dd>
+          </div>
+        ))}
+      </dl>
+      <p class="more"><a href={`${BASE}docs/`}>Everything it does, by area</a></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="ah">
+    <div class="wrap split split-shot">
+      <figure class="shot">
+        <Image src={panelShot} widths={[480, 836]} loading="eager" sizes="(min-width: 1100px) 560px, 100vw" alt="Auctionator's Selling tab with the ledger panel beside it: a post price hint, the chance to sell in 24 hours and recent sales" />
+      </figure>
+      <div class="prose">
+        <h2 id="ah">At the auction house</h2>
+        <p>
+          A side panel docks to the AH window: today's net, your open postings, a post price hint for the item you are
+          selling with the chance it sells in 24 hours, and your latest sales.
+        </p>
+        <p>
+          An Undercut tab lists your auctions against the lowest price with the time left. Cancel undercut opens
+          Auctionator's Cancelling tab; the press is yours.
+        </p>
+      </div>
+    </div>
+    <div class="wrap split split-shot flip">
+      <div class="prose">
+        <h2>Your own numbers</h2>
+        <p>
+          Stats lists what to stop posting, what earns most and where gold leaks, from what you actually posted and
+          sold. A red <b>!</b> means the deposits you lost on an item exceed its profit.
+        </p>
+      </div>
+      <figure class="shot">
+        <Image src={statsShot} widths={[480, 836]} loading="eager" sizes="(min-width: 1100px) 560px, 100vw" alt="Stats: what to stop posting, your best earners and your drains" />
+      </figure>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="data">
+    <div class="wrap split">
+      <div class="prose">
+        <h2 id="data">Your data stays in the game</h2>
+        <p>
+          No server, no companion app, nothing sent anywhere. The ledger is saved with your other addon data, written
+          at logout or <code>/reload</code>. Copy that one file to back up everything.
+        </p>
+      </div>
+      <div class="prose">
+        <p class="path"><code>WTF/<wbr />Account/<wbr />&lt;ACCOUNT&gt;/<wbr />SavedVariables/<wbr />ForeverAuctionatorLedger.lua</code></p>
+        <p>
+          If the game loads an empty ledger while the last save had records, the addon restores the previous-session
+          backup and warns in chat. <code>/fal export</code> moves your records and settings to another account as one
+          text string.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="install">
+    <div class="wrap">
+      <h2 id="install">Install</h2>
+      <div class="install">
+        <div>
+          <h3>With the CurseForge app</h3>
+          <p class="sub">Updates come by themselves.</p>
+          <ol>
+            <li>Find <a href={CURSEFORGE}>Forever Auctionator Ledger</a> in the app, on your WoW: Forever install, and click Install. The app installs Auctionator too.</li>
+            <li>Restart the game completely (a <code>/reload</code> does not load new addons) and log in. A short setup asks which mode you want, which of your characters sell, and whether to import history.</li>
+          </ol>
+        </div>
+        <div>
+          <h3>By hand</h3>
+          <p class="sub">Needs <a href="https://github.com/Auctionator/Auctionator">Auctionator</a> installed.</p>
+          <ol>
+            <li>Download <code>ForeverAuctionatorLedger-v{v}-forever.zip</code> from <a href={`${CURSEFORGE}/files`}>CurseForge</a> or the <a href={`${REPO}/releases/latest`}>newest GitHub release</a>, under Assets.</li>
+            <li>Unzip it so the <code>ForeverAuctionatorLedger</code> folder sits directly inside <code>World of Warcraft/<wbr />_forever_/<wbr />Interface/<wbr />AddOns/</code>.</li>
+            <li>Restart the game completely and log in.</li>
+          </ol>
+        </div>
+      </div>
+      <p class="more">
+        Then open your mailbox after you post or sell: sales, purchases, expiries and cancels are recorded from the
+        mail. <code>/fal</code> opens the window, as does the minimap button.
+      </p>
+      <div class="ctas end">
+        <a class="btn btn-gold" href={CURSEFORGE}>Get it on CurseForge</a>
+        <a class="btn" href={`${BASE}docs/`}>Read the docs</a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  const section = document.querySelector<HTMLElement>(".modes");
+  const button = section?.querySelector<HTMLButtonElement>(".goblin");
+  button?.addEventListener("click", () => {
+    const goblin = section!.dataset.mode !== "goblin";
+    section!.dataset.mode = goblin ? "goblin" : "ledger";
+    button.setAttribute("aria-pressed", String(goblin));
+  });
+</script>
