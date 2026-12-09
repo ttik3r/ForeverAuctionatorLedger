@@ -992,7 +992,7 @@ end)
 -- Glyph widths for the headless layout check (FAL-192, playground/wow/render.lua). Measures every printable ASCII
 -- glyph and the symbols the addon draws with FontString:GetStringWidth, in the font file the addon's fonts use, at the
 -- sizes they come in (the bases, and the base size +-2 for the Settings > Look text sizes). Each glyph is measured as
--- 20 repeats between two bars, so spaces count and the width rounding is spread thin. Saved to AHLEDGER_PROBE.glyphs:
+-- 20 repeats between two "[", so spaces count and the width rounding is spread thin. Saved to AHLEDGER_PROBE.glyphs:
 -- { font, build, sizes = {..}, em = { [size] = { [byte or "symbol"] = width in 1/1000 em } } }. Convert with
 -- scripts/glyphs_from_probe.lua.
 local GLYPH_SYMBOLS = { "\194\183", "\226\128\147", "\226\128\148", "\226\128\166", "\195\151", "\226\150\178",
@@ -1019,10 +1019,11 @@ local function glyphProbe()
   for _, size in ipairs(sizes) do
     if fs:SetFont(path, size, "") == false then log("glyphs_error", { err = "SetFont failed", path = path, size = size }); return end
     local function width(str) fs:SetText(str); return fs:GetStringWidth() end
-    local bars = width("||")
+    local bars = width("[[") -- "|" is the escape character, so the bookends are a plain glyph
     local row = {}
     local function measure(key, ch)
-      local w = (width("|" .. ch:rep(REP) .. "|") - bars) / REP
+      local unit = ch == "|" and "||" or ch -- "||" draws one bar
+      local w = (width("[" .. unit:rep(REP) .. "[") - bars) / REP
       row[key] = math.floor(w / size * 1000 * 10 + 0.5) / 10
     end
     for b = 32, 126 do measure(b, string.char(b)) end
