@@ -21,11 +21,14 @@ R.quest, R.loot, R.trade, R.vendor, R.taxi, R.trainer, R.respec = quest, loot, t
 local function now() return GetTime and GetTime() or time() end
 
 -- Calls a Blizzard function if it exists; returns its results or nothing.
+-- Drops pcall's status. Results pass straight through: a table of them would lose trailing values after a leading nil.
+local function pass(ok, ...)
+  if ok then return ... end
+end
+
 local function safe(fn, ...)
   if type(fn) ~= "function" then return end
-  local r = { pcall(fn, ...) }
-  if not r[1] then return end
-  return unpack(r, 2)
+  return pass(pcall(fn, ...))
 end
 
 function R.Add(rec)
