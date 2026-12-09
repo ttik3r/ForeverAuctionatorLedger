@@ -465,13 +465,13 @@ function UI.CreateMarketResults(parent, mv)
     local q = mv.query or ""
     local searching = #q:gsub("%s", "") >= 2
     local header
+    self.searchFirst = nil -- the best match of this search (before the group and filters cut the list), for OpenSearch
     if searching then
       local budget = NAME_REQUEST_BUDGET
-      local found = M.Search(q, self.oursList, H.Keys(), function(it)
-        return M.DisplayName(it, M.NameOf)
-      end, keep and SEARCH_POOL or SEARCH_LIMIT + #list, function(it)
+      local found = M.Search(q, self.oursList, keep and SEARCH_POOL or SEARCH_LIMIT + #list, function(it)
         if budget > 0 and it.itemID then budget = budget - 1; M.RequestName(it.itemID) end
       end)
+      self.searchFirst = found[1] and found[1].key
       for _, it in ipairs(found) do
         if #items >= SEARCH_LIMIT then break end
         if not inGroup or inGroup[it.key] then

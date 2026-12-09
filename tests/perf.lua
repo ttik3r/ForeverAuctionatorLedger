@@ -607,6 +607,38 @@ return function(A, eq, fresh, NOW)
     eq(aReads, 0, "partial pass on full candles reads no available"); eq(histCalls, 0, "nor any history")
     Auctionator, H.Current, H.PriceByKey, P.after, U.AH, P.scanHook = (table.unpack or unpack)(saved, 1, 6)
   end
+  -- ## Market search: one more query neither walks nor parses nor names Auctionator's keys again
+  do
+    local H = A.History
+    local savedH, savedParse, savedC = { H.Keys, H.Stamp }, M.ParseKey, C_Item
+    local realParse = M.ParseKey
+    local ks, stamp, walks, parsed, named = {}, 7771, 0, 0, 0
+    for i = 1, 3000 do
+      ks[#ks + 1] = tostring(900000 + i)
+      if i % 3 == 0 then ks[#ks + 1] = "gr:" .. (900000 + i) .. ":" .. (i % 50) end
+    end
+    H.Keys = function() walks = walks + 1; local i = 0; return function() i = i + 1; return ks[i] end end
+    H.Stamp = function() return stamp, true end
+    M.ParseKey = function(k) parsed = parsed + 1; return realParse(k) end
+    C_Item = { GetItemNameByID = function(id) named = named + 1; return "Thing " .. id end }
+    local r1 = M.Search("thing 9000", nil, 50)
+    eq(#r1, 50, "search: the first query fills its page")
+    eq(walks, 1, "search: one walk over the keys")
+    eq(parsed >= #ks and named >= 3000, true, "search: the first query names every key once")
+    parsed, named = 0, 0
+    local r2 = M.Search("thing 9001", nil, 50)
+    M.Search("(variant 7", nil, 50)
+    eq(#r2, 50, "search: the next query fills its page")
+    eq(walks, 1, "search: the next queries do not walk the keys again")
+    eq(parsed <= 100, true, "search: the next queries parse only their results (" .. parsed .. ")")
+    stamp = stamp + 1
+    parsed, named = 0, 0
+    M.Search("thing 9002", nil, 50)
+    eq(walks, 2, "search: an Auctionator update walks the keys again")
+    eq(parsed <= 100, true, "search: ... and parse none of the keys it already knew (" .. parsed .. ")")
+    H.Keys, H.Stamp, M.ParseKey, C_Item = savedH[1], savedH[2], savedParse, savedC
+  end
+
 
   -- Views side (FAL-259 part 2): shared results and cheap lookups behave as the plain scans did.
   do
