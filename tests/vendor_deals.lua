@@ -137,6 +137,11 @@ return function(A, eq, fresh, NOW)
   eq(walks, 3, "a setting walks Auctionator's keys again inside VD.TTL")
   db.settings.dealMinProfit = nil
   eq(#VD.Compute({}), 1, "page Compute: min deal profit off, the row is back")
+  -- ignored items (FAL-294): the walk key carries the ignore set, so the row leaves at once and comes back when let go
+  A.IgnoredItems.Set(A.DB.Get(), 500, true)
+  eq(#VD.Compute({}), 0, "page Compute: an ignored item is no vendor deal")
+  A.IgnoredItems.Set(A.DB.Get(), 500, false)
+  eq(#VD.Compute({}), 1, "page Compute: the item let go is a vendor deal again")
   -- a walk that keeps failing is given up (FAL-265), by the vendor's own count: the Disenchant walk still starts
   do
     local N, fault, calls, savedLog = A.DEDeals.MAX_FAILS, true, 0, A.UI.LogOnce

@@ -45,10 +45,10 @@ end
 
 -- The price-independent part of a key (as DEDeals.Candidate, ctx's scratch table): a candidate { key, kind, itemID,
 -- info, itemName, id (one row per id; nil for a "gr:" key) }, or nil (not an item key, or no vendor buys it); nil,
--- "loading", itemID while the client has not loaded the item. ctx: { infoOf }.
+-- "loading", itemID while the client has not loaded the item. ctx: { db, infoOf }.
 function VD.Candidate(key, ctx)
   local itemID, kind, variantKind = A.DEDeals.ItemKey(key)
-  if not itemID then return nil end
+  if not itemID or A.IgnoredItems.Is(ctx.db, itemID) then return nil end -- an ignored item (Ledger/IgnoredItems.lua) is no deal
   local info, loading = ctx.infoOf(itemID)
   if loading then return nil, "loading", itemID end
   if not info or not (info.vendor > 0) then return nil end
@@ -141,7 +141,7 @@ function VD.Compute(opts)
   if not shared then return DD.Rows(DD.CandidateKeys(db, now, opts.keys), o) end
   local stamp = A.History.Stamp()
   o.name, o.module, o.ttl, o.now, o.info = "vendor", "vendor", VD.TTL, now, DD.InfoVersion()
-  o.hard = table.concat({ tostring(db), ctx.ah, ctx.maxAge, tostring(ctx.gear), ctx.margin, ctx.minProfit, o.limit }, ":")
+  o.hard = table.concat({ tostring(db), ctx.ah, ctx.maxAge, tostring(ctx.gear), ctx.margin, ctx.minProfit, o.limit, A.IgnoredItems.Sig(db) }, ":")
   o.soft = table.concat({ stamp, math.floor(now / 3600) }, ":")
   o.extras = table.concat({ A.Data.version, db.nextId or 0, A.Sniper.HitsVersion() }, ":")
   o.extraKeys = function() return DD.ExtraKeys(db, now, o.name) end
@@ -250,10 +250,12 @@ function VD.CraftCompute(opts)
     end }
   local rows, st, loading = {}, { seen = 0, rows = 0, loading = 0 }, {}
   for id, rec in pairs(opts.recipes or C.AllRecipes(db)) do
-    st.seen = st.seen + 1
-    local r, why = VD.CraftEvaluate(id, rec, ctx)
-    if r then rows[#rows + 1] = r
-    elseif why == "loading" and not loading[rec.o] then loading[rec.o] = true; st.loading = st.loading + 1 end
+    if not A.IgnoredItems.Is(db, rec.o) then -- an ignored product (Ledger/IgnoredItems.lua) is no deal
+      st.seen = st.seen + 1
+      local r, why = VD.CraftEvaluate(id, rec, ctx)
+      if r then rows[#rows + 1] = r
+      elseif why == "loading" and not loading[rec.o] then loading[rec.o] = true; st.loading = st.loading + 1 end
+    end
   end
   VD.CraftRank(rows)
   for i = #rows, limit + 1, -1 do rows[i] = nil end

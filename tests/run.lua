@@ -2424,7 +2424,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
     eq(#lines.made, everything and #SE.MADE or 0, "Cleared lists the made things only for Reset everything")
     eq(#lines.keep, #SE.RESET_ALWAYS + (everything and 0 or #SE.MADE), "Kept lists the made things only for Reset settings")
-    eq(has(lines.keep, "Records, price history, tags, the snipe list, kept items, Targets and the stock cap"), true, "Kept names kept items, the Targets and the stock cap")
+    eq(has(lines.keep, "Records, price history, tags, the snipe list, kept and ignored items, Targets and the stock cap"), true, "Kept names kept items, the Targets and the stock cap")
     for _, l in ipairs(lines.clear) do
       eq(not l:lower():find("cap", 1, true) or l:find("not the stock cap", 1, true) ~= nil, true, "no Cleared line says the stock cap goes: " .. l)
     end
@@ -2580,6 +2580,32 @@ do -- Sniper engine
   eq(SN.Start({ 555 }), true, "start only unpriced")
   ok, why = SN.Step(); eq(ok, false, "nothing to search"); eq(why, "done", "finished without search"); eq(#calls, 1, "no extra search")
 
+  -- ignored items (FAL-294) leave the snipe list, the scan and the hits (the entry stays stored)
+  reset(); open()
+  SN.Add(100); SN.Add(200)
+  local dbi = A.DB.Get()
+  A.IgnoredItems.Set(dbi, 200, true, NOW)
+  eq(#SN.List(), 1, "an ignored item is not in the listed snipe list"); eq(SN.List()[1].itemID, 100, "the other one stays")
+  eq(#dbi.sniper, 2, "the entry stays stored")
+  eq(SN.Start({ 200, 100 }), true, "start with an ignored item queued")
+  ok = SN.Step(); eq(ok, true, "step"); eq(calls[1], "search:100", "the ignored item is not searched first")
+  rows[100] = { { unitPrice = 600, quantity = 2, auctionID = 12 } }
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100)
+  eq(#SN.Hits(), 1, "a hit on the other item")
+  ok, why = SN.Step(); eq(ok, false, "nothing left to search"); eq(why, "done", "the ignored item was dropped from the queue"); eq(#calls, 1, "one search in all")
+  A.IgnoredItems.Set(dbi, 100, true, NOW)
+  eq(#SN.Hits(), 0, "ignoring an item hides its hits at once")
+  eq(#SN.Shown({ { itemID = 100, estProfit = 500 }, { itemID = 300, estProfit = 500 } }), 1, "Shown drops the ignored item's hits")
+  A.IgnoredItems.Set(dbi, 100, false)
+  eq(#SN.Hits(), 1, "no longer ignored: the hit is back")
+  -- ignored while queued: skipped without a search
+  reset(); open()
+  SN.Start({ 100, 200 })
+  ok = SN.Step(); eq(calls[1], "search:100", "first search")
+  A.IgnoredItems.Set(A.DB.Get(), 200, true, NOW)
+  A.Events.Dispatch("COMMODITY_SEARCH_RESULTS_UPDATED", 100)
+  ok, why = SN.Step(); eq(why, "done", "an item ignored mid-scan is skipped"); eq(#calls, 1, "and never searched"); eq(SN.Status().skipped, 1, "counted as skipped")
+
   -- default provider order: Market.FairPrice, then Auctionator price, then nil
   SN.SetValueProvider(nil)
   local oldH, oldMV = A.History, A.Market.FairPrice
@@ -2722,6 +2748,7 @@ dofile("tests/auctionator_posts.lua")(A, eq, fresh, NOW)
 dofile("tests/sniper_trust.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_advisor.lua")(A, eq, fresh, NOW)
 dofile("tests/kept.lua")(A, eq, fresh, NOW)
+dofile("tests/ignored_items.lua")(A, eq, fresh, NOW)
 dofile("tests/sell_guard.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_helper.lua")(A, eq, fresh, NOW)
 dofile("tests/mail_expiry.lua")(A, eq, fresh, NOW)

@@ -361,6 +361,11 @@ return function(A, eq, fresh, NOW)
   st.dealMinProfit = rows3[1].profit
   eq(#DD.Compute({}), 1, "page Compute: a min deal profit equal to the row's profit keeps it")
   st.dealMinProfit = nil
+  -- ignored items (FAL-294): the walk key carries the ignore set, so the row leaves at once and comes back when let go
+  A.IgnoredItems.Set(A.DB.Get(), 500, true)
+  eq(#DD.Compute({}), 0, "page Compute: an ignored item is no disenchant deal")
+  A.IgnoredItems.Set(A.DB.Get(), 500, false)
+  eq(#DD.Compute({}), 1, "page Compute: the item let go is a deal again")
   -- in game the walk spreads over frames: another AH never shows rows priced at the old one, an Auctionator update
   -- keeps the last rows until its walk is done
   do

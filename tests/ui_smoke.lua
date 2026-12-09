@@ -1787,6 +1787,28 @@ if irow then
       check(A.Tags.Has(db, "Smoke tag", { itemID = d.itemID, itemName = d.itemName }), "menu click did not tag the item")
     end
     if PG.menu then PG.menu:Hide() end
+    -- FAL-294: the same menu keeps or ignores the item (the records and totals stay), and each entry turns into its opposite
+    if d.itemID then
+      local function menuClick(text)
+        PG.clickFrame(irow, 2)
+        local es = {}
+        if PG.menu then for _, r in ipairs(PG.menu._rows) do if r:IsShown() then es[#es + 1] = r end end end
+        local e = menuEntry(es, text)
+        check(e, "items menu has no \"" .. text .. "\" entry")
+        if e then PG.clickFrame(e) end
+        if PG.menu then PG.menu:Hide() end
+      end
+      local idb = A.DB.Get()
+      menuClick("Ignore this item")
+      check(A.IgnoredItems.Is(idb, d.itemID), "the menu's Ignore entry did not ignore the item")
+      menuClick("Stop ignoring this item")
+      check(not A.IgnoredItems.Is(idb, d.itemID), "the menu's Stop ignoring entry did not let the item go")
+      menuClick("Keep this item")
+      check(A.Kept.Is(idb, d.itemID), "the menu's Keep entry did not keep the item")
+      menuClick("Stop keeping this item")
+      check(not A.Kept.Is(idb, d.itemID), "the menu's Stop keeping entry did not let the item go")
+      checkNoErrors("items menu keep and ignore")
+    end
     click(view.pages.stats.rows.tags, "stats Tags section")
     tickSeconds(0.3); checkNoErrors("stats tags")
     check(visibleTexts():find("Smoke tag", 1, true), "Stats tags section does not list the tag")
@@ -3821,6 +3843,32 @@ do
     checkNoErrors("watch groups in settings")
   end
 
+  -- FAL-294: Settings lists the kept and ignored items; Remove lets one go, Clear all asks first
+  do
+    local db = A.DB.Get()
+    A.Kept.Set(db, 4306, true); A.Kept.Set(db, 2589, true)
+    A.IgnoredItems.Set(db, 2589, true); A.IgnoredItems.Set(db, 14047, true); A.IgnoredItems.Set(db, 4306, true)
+    open("people"); tickSeconds(0.3)
+    check(#sp.keptList.items == 2 and #sp.ignoredList.items == 3, "Settings should list 2 kept and 3 ignored items")
+    local first = sp.ignoredList.items[1]
+    local row = sp.ignoredList.rows[1]
+    click(reveal(sp, row.del), "remove the first ignored item"); tickSeconds(0.3)
+    check(not A.IgnoredItems.Is(db, first) and #sp.ignoredList.items == 2, "Remove should drop the item from the ignored list")
+    check(A.Kept.Is(db, 2589), "removing an ignored item leaves the kept mark")
+    popups = {}
+    clickReveal(sp, "Clear all ignored items...")
+    check(lastPopup() and lastPopup().which == "AHLEDGER_CLEAR_IGNORED", "Clear all asks before it clears the ignored items")
+    check(A.IgnoredItems.Count(db) == 2, "nothing is cleared before the player accepts")
+    StaticPopupDialogs["AHLEDGER_CLEAR_IGNORED"].OnAccept(); tickSeconds(0.3)
+    check(A.IgnoredItems.Count(db) == 0 and #sp.ignoredList.items == 0, "accepting Clear all should empty the ignored list")
+    popups = {}
+    clickReveal(sp, "Clear all kept items...")
+    check(lastPopup() and lastPopup().which == "AHLEDGER_CLEAR_KEPT", "Clear all asks before it clears the kept items")
+    StaticPopupDialogs["AHLEDGER_CLEAR_KEPT"].OnAccept(); tickSeconds(0.3)
+    check(#A.Kept.List(db) == 0 and #sp.keptList.items == 0, "accepting Clear all should empty the kept list")
+    checkNoErrors("kept and ignored lists in settings")
+  end
+
   -- Chat & alerts: price check channels store only what differs from the defaults
   do
     open("chat")
@@ -4920,6 +4968,34 @@ do
         linenRow:GetScript("OnEnter")(linenRow)
         check(tipText():find("Price from another version", 1, true), "the Bags page hover lacks the reason")
         GameTooltip:Hide()
+        -- FAL-294: a right-click opens the Keep / Ignore menu; Ignore takes the item off the page at once, Stop
+        -- ignoring (Settings, /fal unignore) brings it back with the next bag pass
+        do
+          local idb = A.DB.Get()
+          local function menuEntries()
+            local es = {}
+            if PG.menu then for _, r in ipairs(PG.menu._rows) do if r:IsShown() then es[#es + 1] = r end end end
+            return es
+          end
+          PG.clickFrame(linenRow, 2)
+          local es = menuEntries()
+          check(menuEntry(es, "Keep this item") and menuEntry(es, "Ignore this item"), "the Bags page right-click menu lacks Keep and Ignore")
+          local ignore = menuEntry(es, "Ignore this item")
+          if ignore then PG.clickFrame(ignore) end
+          if PG.menu then PG.menu:Hide() end
+          tickSeconds(0.5)
+          check(A.IgnoredItems.Is(idb, 2589), "the Bags page menu did not ignore the item")
+          local function onPage()
+            for _, col in ipairs(cols) do
+              for _, r in ipairs(col.rows) do if r:IsShown() and r.e and r.e.it and r.e.it.itemID == 2589 then return r end end
+            end
+          end
+          check(onPage() == nil, "an ignored item is still on the Bags page")
+          A.IgnoredItems.Set(idb, 2589, false); tickSeconds(1.5)
+          linenRow = nil; findLinen()
+          check(linenRow, "an item let go of is not back on the Bags page")
+          checkNoErrors("bags page keep and ignore menu")
+        end
         -- AHL-150: a plain click peeks at the item beside the window and the page stays
         local pw, ph = win:GetSize()
         local pt = { win:GetPoint(1) }

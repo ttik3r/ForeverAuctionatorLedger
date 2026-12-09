@@ -35,10 +35,11 @@ function K.Toggle(db, itemID, t)
   return K.Is(db, itemID)
 end
 
--- Kept item IDs by name (case-insensitive; items whose name the client has not loaded last, by ID).
-function K.List(db)
+-- The IDs of a { [itemID] = t } mark table by name (case-insensitive; items whose name the client has not loaded last,
+-- by ID). Ledger/IgnoredItems.lua sorts its marks the same way.
+function K.SortedIDs(marks)
   local out, names = {}, {}
-  for id in pairs(store(db)) do
+  for id in pairs(marks) do
     out[#out + 1] = id
     local n = A.Market.NameOf(id)
     names[id] = type(n) == "string" and n:lower() or false
@@ -50,6 +51,11 @@ function K.List(db)
     return a < b
   end)
   return out
+end
+
+-- Kept item IDs by name.
+function K.List(db)
+  return K.SortedIDs(store(db))
 end
 
 -- Drop every mark; returns how many there were.

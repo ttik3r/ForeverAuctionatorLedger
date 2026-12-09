@@ -124,6 +124,21 @@ function UI.OpenMenu(owner, gen)
   if MenuUtil and MenuUtil.CreateContextMenu then MenuUtil.CreateContextMenu(owner, gen) end
 end
 
+-- The mark entries of an item's right-click menu (root: the MenuUtil root of UI.OpenMenu): Keep (the sell advice never
+-- suggests selling it, Ledger/Kept.lua) and Ignore (it is in no list, Ledger/IgnoredItems.lua), each turning into its
+-- opposite while it is set. Nothing is added for a row without an item ID.
+function UI.AddMarkEntries(root, itemID)
+  if type(itemID) ~= "number" then return end
+  local db = A.DB.Get()
+  root:CreateButton(A.Kept.Is(db, itemID) and L["Stop keeping this item"] or L["Keep this item"], function()
+    A.Kept.Toggle(A.DB.Get(), itemID)
+  end)
+  local ignored = A.IgnoredItems.Is(db, itemID)
+  root:CreateButton(ignored and L["Stop ignoring this item"] or L["Ignore this item"], function()
+    A.IgnoredItems.Mark(A.DB.Get(), itemID, not ignored)
+  end)
+end
+
 -- Scrollable, selectable text box with the CSV .
 local exportFrame
 function UI.ShowExport(text, caption)

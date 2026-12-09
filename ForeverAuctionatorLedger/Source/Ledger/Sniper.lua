@@ -210,7 +210,9 @@ end
 
 function S.List()
   local out = {}
-  for _, e in ipairs(store() or {}) do out[#out + 1] = copyEntry(e) end
+  for _, e in ipairs(store() or {}) do
+    if not A.IgnoredItems.IsID(e.itemID) then out[#out + 1] = copyEntry(e) end -- an ignored item (Ledger/IgnoredItems.lua) stays stored, unlisted
+  end
   return out
 end
 
@@ -324,7 +326,7 @@ local function normalizeQueue(list)
     local e
     if isID(v) then e = { itemID = v, mode = "pct" }
     elseif type(v) == "table" and isID(v.itemID) then e = { itemID = v.itemID, mode = v.mode, pct = v.pct, max = v.max } end
-    if e and not seen[e.itemID] then
+    if e and not seen[e.itemID] and not A.IgnoredItems.IsID(e.itemID) then
       if e.mode ~= "max" or not isMoney(e.max) then e.mode, e.max = "pct", nil end
       if type(e.pct) ~= "number" or e.pct <= 0 or e.pct > 1 then e.pct = nil end
       -- a list entry of the same item supplies its own settings when the caller passed a bare id
@@ -389,10 +391,12 @@ function S.Status() return copyStatus() end
 function S.Hits()
   local out = {}
   if scan then
-    for i, h in ipairs(scan.hits) do
-      local c = {}
-      for k, v in pairs(h) do c[k] = v end
-      out[i] = c
+    for _, h in ipairs(scan.hits) do
+      if not A.IgnoredItems.IsID(h.itemID) then
+        local c = {}
+        for k, v in pairs(h) do c[k] = v end
+        out[#out + 1] = c
+      end
     end
   end
   return out
@@ -432,11 +436,11 @@ function S.Step()
   while st.idx < #st.queue do
     st.idx = st.idx + 1
     local e = st.queue[st.idx]
-    local value = valueOf(e.itemID, st.valueOf, st.ah)
+    local value = not A.IgnoredItems.IsID(e.itemID) and valueOf(e.itemID, st.valueOf, st.ah)
     local thr = value and thresholdFor(e, value)
     local maxAge = S.MaxAgeDays()
-    local age = e.mode ~= "max" and maxAge > 0 and ageOf(e.itemID) or nil
-    if not (value and thr and thr > 0) then
+    local age = thr and e.mode ~= "max" and maxAge > 0 and ageOf(e.itemID) or nil
+    if not (thr and thr > 0) then
       st.skipped = st.skipped + 1
     elseif age and age > maxAge then
       st.stale = st.stale + 1 -- the market value rests on an old Auctionator price: no search, no hit
@@ -707,6 +711,7 @@ end
 -- low trust, how many were under the minimum, and that minimum (0 = off).
 function S.Shown(hits)
   local hidden = 0
+  hits = A.IgnoredItems.Filter(A.DB.ready and A.DB.Get() or nil, hits) -- left out of the buy list and the chime too
   if A.Trust then hits, hidden = A.Trust.Filter(hits, A.Trust.ShowRisky(settings())) end
   local min, small = A.Market.MinDealProfit(settings()), 0
   if min > 0 then
