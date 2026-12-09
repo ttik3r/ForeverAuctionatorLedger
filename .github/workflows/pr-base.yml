@@ -78,7 +78,7 @@ jobs:
       - name: Not main
         if: github.event.pull_request.base.ref == 'main'
         run: |
-          msg="Pull requests never go to main, which moves only when a release is made. Change the base to next (CONTRIBUTING.md, \"Branches\")."
+          msg="Pull requests never go to main, the default branch, which moves only when a release is made. Change the base to next (CONTRIBUTING.md, \"Branches\")."
           echo "::error::$msg"
           {
             echo '## Base branch: main'
