@@ -70,7 +70,23 @@ You may use an AI agent. You are the author: read and understand every line befo
 request, and be ready to answer review on it. Name the model and the tool in the pull request template.
 Agents read [AGENTS.md](AGENTS.md) and [skills/fal-contributing/SKILL.md](skills/fal-contributing/SKILL.md),
 which hold these rules for them, and [skills/fal-triage/SKILL.md](skills/fal-triage/SKILL.md) for a bug report.
-Never claim a check you did not run.
+[skills/fal-api/SKILL.md](skills/fal-api/SKILL.md) is for authors of other addons that read the Ledger through
+[AHLedger.API.v1](docs/api.md). Never claim a check you did not run.
+
+### Installing the skills
+
+Install the skills to have them in your agent outside a clone, for example in your own addon's repository
+for `fal-api`. The `--sparse` paths fetch only the skills, not the whole repository:
+
+| Agent | Install | Update |
+|---|---|---|
+| Claude Code | `claude plugin marketplace add ttik3r/ForeverAuctionatorLedger --sparse .claude-plugin skills`, then `claude plugin install fal@fal` | `claude plugin update fal@fal` |
+| Codex | `codex plugin marketplace add ttik3r/ForeverAuctionatorLedger --sparse .agents/plugins --sparse skills`, then `codex plugin add fal@fal` | `codex plugin marketplace upgrade fal` |
+| Any other (Cursor, OpenCode, Gemini CLI and more) | `npx skills add ttik3r/ForeverAuctionatorLedger -g` | `npx skills update` |
+
+Run `npx skills` with `-g`: without it, it writes the skills into the folder you are in. Start a new session
+after installing. An agent picks a skill when your request matches it; to be sure, name it ("use fal-api").
+A new skill goes into `skills/.codex-plugin/plugin.json` too (`tests/skills.lua` checks it).
 
 ## How a pull request is reviewed
 
