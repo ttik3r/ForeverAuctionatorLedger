@@ -47,7 +47,8 @@ Format: [changes/README.md](../../changes/README.md).
   price line"); body: why, and the issue or task id (#n, FAL-n).
 - Push `git push origin refs/heads/<branch>:refs/heads/<branch>`, then
   `gh pr create --base next --title "<subject> (#n)"` and fill in every section of the template,
-  including what you tested in game ("Not tried in game" when you did not) and your model and tool.
+  including what you tested in game ("Not tried in game" when you did not) and your AI model (the harness is
+  optional).
 - To update a branch, merge `origin/next` into it; never force-push a branch someone else reviews.
 - Never push to `main`, merge your own pull request, or tag a release; releases are the maintainer's
   ([docs/RELEASING.md](../../docs/RELEASING.md)).

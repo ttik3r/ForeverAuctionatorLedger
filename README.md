@@ -148,7 +148,7 @@ there; `main` holds the release that is on CurseForge. Branches, checks, changel
 
 Writing an addon that reads the Ledger: the public API is [AHLedger.API.v1](docs/api.md). For your coding
 agent, install the `fal-api` skill. In Claude Code:
-`claude plugin marketplace add ttik3r/ForeverAuctionatorLedger --sparse .claude-plugin skills`, then
+`claude plugin marketplace add ttik3r/ForeverAuctionatorLedger#main --sparse .claude-plugin skills`, then
 `claude plugin install fal-api@fal`. Other agents: [CONTRIBUTING.md](CONTRIBUTING.md#installing-fal-api).
 
 ## Credits
