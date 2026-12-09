@@ -1,6 +1,5 @@
 name: Bug report
-description: Something in the Ledger is wrong, missing or throws a Lua error.
-title: "Bug: "
+description: A Lua error, or something in the Ledger that does not work.
 labels: [bug]
 body:
   - type: markdown
