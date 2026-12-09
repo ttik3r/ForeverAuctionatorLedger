@@ -1,0 +1,100 @@
+-- Events: the Darkmoon Faire and the raid unlock as dated windows and chart markers. Pure Lua; data in
+-- Data/WorldEvents.lua. The Faire follows a rule (setup the first Friday, open the Monday after through Sunday, Elwynn
+-- Forest in odd months, Mulgore in even); a calendar list (opts.calendar, from the in-game calendar) replaces the rule's
+-- window for the same month. Markers are computed, never stored in settings.
+--   window = { kind = "faire"|"raid", id, label, short, where, setup, open, close }  (local midnights; close exclusive)
+local A = AHLedger
+local E = {}
+A.WorldEvents = E
+
+local DAY = 86400
+E.BEFORE = 90 * DAY   -- Windows reaches this far back ...
+E.AHEAD = 45 * DAY    -- ... and this far ahead
+
+local function mid(y, m, d) return A.Phases.Midnight(y, m, d) end
+
+local function faireLabel(where) return "Darkmoon Faire" .. (where and (" (" .. where .. ")") or "") end
+
+-- The rule's Faire of a month: setup the first Friday, open the Monday after, close the Monday after its Sunday.
+function E.FaireWindow(year, month)
+  local first = date("*t", mid(year, month, 1))
+  local fri = 1 + (6 - first.wday) % 7 -- wday: Sunday = 1, Friday = 6
+  local where = (month % 2 == 1) and A.WorldEventData.FAIRE.WHERE.odd or A.WorldEventData.FAIRE.WHERE.even
+  return { kind = "faire", id = string.format("faire:%04d-%02d", year, month), label = faireLabel(where),
+    short = "Darkmoon", where = where, setup = mid(year, month, fri), open = mid(year, month, fri + 3),
+    close = mid(year, month, fri + 10) }
+end
+
+local function raidWindow()
+  local u = A.WorldEventData.RAID.UNLOCK
+  local _, t = A.Phases.ParseDay(u.day)
+  if not t then return nil end
+  return { kind = "raid", id = "raid:unlock", label = u.label, short = u.short, open = t, close = t + DAY }
+end
+
+local function monthKey(t) return date("%Y-%m", t) end
+
+-- Every window touching [now - 90 days, now + 45 days], sorted by open. opts.calendar = { { kind, open, close,
+-- where, setup }, ... } replaces the rule's window of the same kind and month.
+function E.Windows(now, opts)
+  local lo, hi = now - E.BEFORE, now + E.AHEAD
+  local cal = (opts or {}).calendar or {}
+  local out = {}
+  local a, b = date("*t", lo), date("*t", hi)
+  local y, m = a.year, a.month
+  while y < b.year or (y == b.year and m <= b.month) do
+    local w = E.FaireWindow(y, m)
+    for _, c in ipairs(cal) do
+      if c.kind == "faire" and c.open and c.close and monthKey(c.open) == monthKey(w.open) then
+        w.open, w.close = c.open, c.close
+        w.setup = c.setup or (w.setup < c.open and w.setup or c.open)
+        if c.where then w.where, w.label = c.where, faireLabel(c.where) end
+        break
+      end
+    end
+    if w.close > lo and w.setup <= hi then out[#out + 1] = w end
+    m = m + 1
+    if m > 12 then y, m = y + 1, 1 end
+  end
+  local r = raidWindow()
+  if r and r.open >= lo and r.open <= hi then out[#out + 1] = r end
+  table.sort(out, function(p, q) if p.open ~= q.open then return p.open < q.open end return p.id < q.id end)
+  return out
+end
+
+-- "ahead" (not started), "setup" (Faire only: the days before it opens), "open", "closed". The raid unlock is open
+-- on its day.
+function E.State(w, now)
+  if now < (w.setup or w.open) then return "ahead" end
+  if now < w.open then return "setup" end
+  if now < w.close then return "open" end
+  return "closed"
+end
+
+-- The open window, else the next one ahead (one in setup counts as ahead); nil when none is in range.
+function E.Next(now)
+  local ws = E.Windows(now)
+  for _, w in ipairs(ws) do if E.State(w, now) == "open" then return w end end
+  for _, w in ipairs(ws) do if w.open > now then return w end end
+  return nil
+end
+
+-- One computed marker per window, shaped like a Phases marker plus event = true.
+function E.Markers(now)
+  local out = {}
+  for _, w in ipairs(E.Windows(now)) do
+    out[#out + 1] = { id = w.id, t = w.open, label = w.label, short = w.short, event = true }
+  end
+  return out
+end
+
+-- The Faire's turn-ins a character of that level can do (nil level = all), in table order.
+function E.TurnIns(level)
+  local out = {}
+  for _, row in ipairs(A.WorldEventData.FAIRE.TURNINS) do
+    if not level or row.level <= level then out[#out + 1] = row end
+  end
+  return out
+end
+
+function E.RaidItems() return A.WorldEventData.RAID.ITEMS end

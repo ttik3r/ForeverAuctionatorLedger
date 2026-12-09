@@ -128,6 +128,8 @@ AHLedger/
   Source/Recorder/        Posting hooks, mail parser, purchase events
   Source/Ledger/          Matching, P/L, aggregates
   Source/Ledger/Phases.lua   Phase markers, before/after compare
+  Source/Ledger/WorldEvents.lua   Darkmoon Faire and raid unlock windows and computed markers (A.WorldEvents)
+  Source/Data/WorldEvents.lua     Faire turn-ins, raid items and the unlock day (A.WorldEventData)
   Source/Ledger/Targets.lua  Targets: keep N per item, dated sets, the Sniper cap; the one shopping list
   Source/Data/RecipeSources.lua      Generated recipe data (tools/build-recipes.sh): source, skill, spell, product, materials
   Source/Ledger/RecipeSources.lua    Recipe lookup, who knows / can learn, payback, tooltip and Can learn rows
@@ -230,6 +232,9 @@ Toggle row above the item chart (`settings.marketInd`, `Source/Ledger/Indicators
 `Ledger/Phases.lua` (pure). Markers are `settings.phaseMarkers` (`{id = "u<n>", t, label}`; `/fal phase add|del`); none is built in, the 9 Dec 2026 raid unlock comes from the v5 migration as an ordinary marker (`DB.MigrateTargets`). `Compare(key, marker, days = 7)` takes the home candles (`db.candles[key]`) and returns the median close and median volume (candle `a`, else `n`) of the `days` days before the marker day versus the marker day and the days after it, with % change; fewer than 3 days with a close on either side gives `ok = false, reason = "not enough data"`. The Market item chart draws each marker inside the charted range as a dashed vertical line with a short label (`price.vlines` in `UI/Chart.lua`) and adds "Phase: label" to that day's hover tooltip.
 
 Raid prep is no longer in Phases: it is a dated target set (see Targets). UI: Stats > Phases (`UI/PhasesPanel.lua`), shown even when the range has no records; its before/after list covers the watched items, and a line points to Crafts or Sniper > Targets for raid prep.
+
+### Events (FAL-244)
+`Ledger/WorldEvents.lua` (pure, `A.WorldEvents`) turns `Data/WorldEvents.lua` (`A.WorldEventData`, hand-built, sources in its header) into dated windows. The Faire follows a rule: setup the first Friday of the month, open the Monday after through Sunday (`close` is the next Monday's local midnight, exclusive), Elwynn Forest in odd months and Mulgore in even. `Windows(now, {calendar})` lists every Faire touching 90 days back to 45 days ahead plus the raid unlock (`RAID.UNLOCK`), sorted by open; a calendar entry (`{kind, open, close, where}`) replaces the rule's window of the same month. `State` is ahead, setup, open or closed, `Next` the open window else the next one, `Markers(now)` one computed marker per window (`event = true`, never stored). `Phases.All(settings, now)` is your markers plus those, an event marker on a day you already have a marker for dropped; the Market chart and Stats > Phases use it, and Remove marker stays limited to your own. `TurnIns(level)` and `RaidItems()` read the data. Later: the in-game calendar reader, the Plan tab, learned lift, a ticket calculator.
 
 ## Own price recorder (real candles, longer history)
 Auctionator keeps only a daily low and high per item, for 21 days by default. To get true open/high/low/close candles and longer history, record our own samples, still without scanning:

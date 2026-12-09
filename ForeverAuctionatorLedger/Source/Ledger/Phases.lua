@@ -42,6 +42,20 @@ function P.Markers(settings)
   return out
 end
 
+-- Your markers plus the computed event markers (Ledger/WorldEvents.lua, A.WorldEvents: Darkmoon Faire weeks, the raid unlock), oldest
+-- first. An event marker on a day you already have a marker for is dropped. Event markers cannot be removed.
+function P.All(settings, now)
+  local out = P.Markers(settings)
+  local days = {}
+  for _, m in ipairs(out) do days[date("%Y-%m-%d", m.t)] = true end
+  for _, m in ipairs(A.WorldEvents and A.WorldEvents.Markers(now) or {}) do
+    local day = date("%Y-%m-%d", m.t)
+    if not days[day] then out[#out + 1] = m end
+  end
+  table.sort(out, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.id < b.id end)
+  return out
+end
+
 -- Add a marker from "YYYY-MM-DD" and a label (short: its chart label, optional). Returns the marker, or nil and a
 -- reason.
 function P.Add(settings, dateStr, label, short)

@@ -58,7 +58,7 @@ function UI.BuildPhases(page, ctx, section, H)
   markerFS:SetPoint("TOPLEFT", ph, "TOPLEFT", 0, -26)
   markerFS:SetPoint("TOPRIGHT", ph, "TOPRIGHT", 0, -26)
   local cycle = S.FitWidth(S.Button(ph, "Marker", 270, 22, function()
-    local ms = P.Markers(settings())
+    local ms = P.All(settings(), time())
     idx = ((idx or 1) % math.max(1, #ms)) + 1
     page.sections.phases.Refresh()
   end), 270)
@@ -102,12 +102,12 @@ function UI.BuildPhases(page, ctx, section, H)
   function ph.Refresh()
     local db, now = A.DB.Get(), time()
     local st = db.settings
-    local ms = P.Markers(st)
+    local ms = P.All(st, now)
     removeMarker:SetEnabled(st.phaseMarkers and next(st.phaseMarkers) ~= nil)
     -- markers
     local lines = {}
     for _, m in ipairs(ms) do
-      lines[#lines + 1] = string.format("%s  %s  %s", date("%Y-%m-%d", m.t), S.Color(m.label, "text"), S.Color("(" .. m.id .. ")", "dim"))
+      lines[#lines + 1] = string.format("%s  %s  %s", date("%Y-%m-%d", m.t), S.Color(m.label, "text"), S.Color(m.event and "(event)" or "(" .. m.id .. ")", "dim"))
     end
     markerFS:SetText(table.concat(lines, "\n"))
     if not idx or idx > #ms then
