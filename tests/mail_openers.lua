@@ -113,6 +113,45 @@ return function(A, eq, fresh, NOW)
   end
   inbox = {}
 
+  -- The same, wherever the clock sits in the hour: pending mails are told apart by send time, not by the
+  -- clock-hour bucket their send time rounds to, so no offset merges two sales or splits one.
+  local rawTime = time
+  for k = -8, 8 do
+    for _, gap in ipairs({ 0, 600, 1500 }) do
+      local at = NOW + k * 300
+      function time() return at end
+      local label = " (clock " .. k * 300 .. " s, " .. gap .. " s apart)"
+      fresh(); install()
+      local a, b = sale("Twin", 100, false), sale("Twin", 300, false)
+      b.daysLeft = 30 - gap / 86400
+      inbox = { a, b }
+      A.Mail.Scan()
+      TakeInboxMoney(1); TakeInboxMoney(2)
+      inbox = {}
+      A.Events.Dispatch("MAIL_INBOX_UPDATE")
+      eq(#A.DB.Get().sales, 2, "two prices, taken unread: two rows" .. label)
+      -- the same two show again unread, are taken again: no extra row
+      inbox = { sale("Twin", 100, false), sale("Twin", 300, false) }
+      inbox[2].daysLeft = 30 - gap / 86400
+      A.Mail.Scan(); TakeInboxMoney(1); TakeInboxMoney(2)
+      inbox = {}
+      A.Events.Dispatch("MAIL_INBOX_UPDATE")
+      eq(#A.DB.Get().sales, 2, "shown and taken again: still two rows" .. label)
+
+      -- one mail alone, shown again with its send time estimate moved by a cached inbox: one row
+      fresh(); install()
+      inbox = { sale("Solo", 100, false) }
+      A.Mail.Scan()
+      at = at + 600 -- cached inbox: daysLeft not refreshed, so the estimate moves
+      A.Mail.Scan(); TakeInboxMoney(1)
+      inbox = {}
+      A.Events.Dispatch("MAIL_INBOX_UPDATE")
+      eq(#A.DB.Get().sales, 1, "one mail, shown twice, taken: one row" .. label)
+    end
+  end
+  time = rawTime
+  inbox = {}
+
   -- MAIL_SHOW on a not yet loaded (empty) inbox must not turn untaken pending mail into rows.
   fresh(); install()
   inbox = { sale("Late", 300, false) }
