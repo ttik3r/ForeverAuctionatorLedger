@@ -1823,6 +1823,7 @@ function UI.ApplyAll()
   S.ApplyTextSize(SE.TextOffset(s))
   UI.ApplyWindow()
   UI.ApplyScale()
+  UI.WindowFade.Update() -- the reset, restore, profile or import may have turned the fade on or off, or moved its percent
   local skin = UI.Themes.Get(A.Ellesmere.SkinName(s.skin or A.DB.DEFAULT_SKIN)).name
   if S.theme.name ~= skin then S.SetTheme(skin) end
   UI.RefreshSettings()

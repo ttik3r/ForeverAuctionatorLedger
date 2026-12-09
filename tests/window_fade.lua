@@ -24,6 +24,9 @@ return function(A, eq, fresh, NOW)
   A.DB.Get().settings.flashOnDeal = true
   scan({ hit(1), hit(2), hit(3) })
   eq(played, 2, "flash: the chime played again"); eq(flashes, 1, "flash: on, one flash with the chime")
+  clock = clock + 1; C.OnSniper("start"); hits = { hit(1), hit(2), hit(3), hit(5) }; C.OnSniper("hits") -- 1 s after the last chime: inside the gap
+  eq(played, 2, "flash: no sound inside the gap either")
+  eq(flashes, 1, "flash: a deal inside the chime gap does not flash again")
   FlashClientIcon = nil
   scan({ hit(1), hit(2), hit(3), hit(4) })
   eq(played, 3, "flash: a client without FlashClientIcon still chimes")

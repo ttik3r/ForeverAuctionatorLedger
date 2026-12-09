@@ -55,11 +55,11 @@ end
 local function play()
   local t = now()
   if lastAt and t - lastAt < C.GAP then return false end
+  lastAt = t
   if C.FlashOn(settings()) and type(FlashClientIcon) == "function" then pcall(FlashClientIcon) end
   if type(PlaySound) ~= "function" then return false end
   local id = type(SOUNDKIT) == "table" and SOUNDKIT[C.SOUND_KEY]
   if type(id) ~= "number" or id <= 0 then id = C.SOUND_ID end
-  lastAt = t
   return pcall(PlaySound, id, C.CHANNEL) == true
 end
 
