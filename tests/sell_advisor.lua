@@ -157,10 +157,18 @@ return function(A, eq, fresh, NOW)
     GetProfessionInfo = function(i) return "Prof", 1, 75, 150, 2, 0, lines[i] end
     local have = SA.Professions()
     eq(have and have[393] and have[186] and not have[2947], true, "Forever's tier skill lines read as their profession")
+    GetProfessions, lines = function() return 1, 2 end, { 773, 2944 } -- a scribe and herbalist
+    have = SA.Professions()
+    eq(have and have[773] and have[182] and not have[393], true, "every profession line it names counts, tool or not")
+    eq(SA.Plan({ itemID = KNIFE }, { profs = have }).tool, nil, "a scribe's Skinning Knife: priced like the rest")
     GetProfessions = function() return nil end
-    eq(SA.Professions(), nil, "no profession named: unknown")
-    GetProfessions, lines = function() return 1 end, { 99999 }
-    eq(SA.Professions(), nil, "a skill line it does not know: unknown")
+    eq(next(SA.Professions() or { false }), nil, "no profession learned: none, not unknown")
+    GetProfessions, lines = function() return 1 end, { "secret" }
+    eq(SA.Professions(), nil, "a profession without a readable skill line: unknown")
+    GetProfessionInfo = function() error("not yet") end
+    eq(SA.Professions(), nil, "GetProfessionInfo fails: unknown")
+    GetProfessions = function() error("not yet") end
+    eq(SA.Professions(), nil, "GetProfessions fails: unknown")
     GetProfessions, GetProfessionInfo = nil, nil
     eq(SA.Professions(), nil, "no profession API: unknown")
     GetProfessions, GetProfessionInfo = oldGP, oldGPI
@@ -343,7 +351,9 @@ return function(A, eq, fresh, NOW)
     line = 186
     eq(tip(KNIFE, "Skinning Knife", {}).best, "vendor", "tooltip: a miner's Skinning Knife: its way to sell")
     GetProfessions = function() return nil end
-    eq(tip(KNIFE, "Skinning Knife", {}), SA.TOOL_KEEP, "tooltip: professions unknown: keep")
+    eq(tip(KNIFE, "Skinning Knife", {}).best, "vendor", "tooltip: no profession learned: its way to sell")
+    GetProfessions = nil
+    eq(tip(KNIFE, "Skinning Knife", {}), SA.TOOL_KEEP, "tooltip: no profession API: keep")
     GetProfessions, GetProfessionInfo = oldGP, oldGPI
   end
   quests[2] = { questID = 10, obj = {} }

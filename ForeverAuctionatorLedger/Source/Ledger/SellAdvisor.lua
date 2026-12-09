@@ -222,13 +222,11 @@ end
 
 -- ## Profession tools ----------------------------------------------------------------------
 
--- Profession skill lines (SkillLine.db2 IDs, GetProfessionInfo's 7th value), the WoW: Forever client's tier lines
--- (ParentSkillLineID) folded into their profession.
+-- Profession skill lines are SkillLine.db2 IDs (GetProfessionInfo's 7th value). The WoW: Forever client also has a
+-- tier line under each profession (ParentSkillLineID, build 1.60.1.71309): folded into it here.
 local ALCHEMY, BLACKSMITHING, COOKING, ENCHANTING, ENGINEERING, FISHING, MINING, SKINNING = 171, 164, 185, 333, 202, 356, 186, 393
-SA.SKILL_LINE = { [129] = 129, [164] = 164, [165] = 165, [171] = 171, [182] = 182, [185] = 185, [186] = 186, [197] = 197,
-  [202] = 202, [333] = 333, [356] = 356, [393] = 393,
-  [2937] = 171, [2938] = 164, [2939] = 185, [2940] = 333, [2941] = 202, [2942] = 129, [2943] = 356, [2944] = 182,
-  [2945] = 165, [2946] = 186, [2947] = 393, [2948] = 197 }
+SA.SKILL_PARENT = { [2937] = 171, [2938] = 164, [2939] = 185, [2940] = 333, [2941] = 202, [2942] = 129, [2943] = 356,
+  [2944] = 182, [2945] = 165, [2946] = 186, [2947] = 393, [2948] = 197 }
 
 -- The items the Forever client gives a tool category (ItemSparse.db2 TotemCategoryID, build 1.60.1.71309), by item ID:
 -- the professions that use each. The client has no API for an item's tool category and a tool's tooltip names none,
@@ -254,19 +252,22 @@ function SA.ToolSkills(itemID, classID, subClassID)
   return nil
 end
 
--- The current character's professions as { [skill line] = true }, nil when the client names none it knows (no API,
--- its skills not loaded yet, or nothing learned).
+-- The current character's professions as { [skill line] = true } (empty: none learned), every line the client names
+-- (tier lines folded, SA.SKILL_PARENT); nil when the client cannot tell: no API, a call fails, or a profession it
+-- lists has no readable skill line.
 function SA.Professions()
-  local idx = { safe(GetProfessions) } -- prof1, prof2, archaeology, fishing, cooking: nil where not learned
-  local have, any = {}, false
-  for k = 1, 5 do
+  if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then return nil end
+  local idx = { pcall(GetProfessions) } -- true, prof1, prof2, archaeology, fishing, cooking: nil where not learned
+  if not idx[1] then return nil end
+  local have = {}
+  for k = 2, 6 do
     if idx[k] ~= nil then
-      local line = select(7, safe(GetProfessionInfo, idx[k]))
-      line = readable(line) and SA.SKILL_LINE[line]
-      if line then have[line], any = true, true end
+      local line = select(8, pcall(GetProfessionInfo, idx[k])) -- the 7th value after pcall's status; nil when it fails
+      if not readable(line) or type(line) ~= "number" then return nil end
+      have[SA.SKILL_PARENT[line] or line] = true
     end
   end
-  return any and have or nil
+  return have
 end
 
 -- The professions of a pass: ctx.profs when set (false: unknown), else SA.Professions, read once.
