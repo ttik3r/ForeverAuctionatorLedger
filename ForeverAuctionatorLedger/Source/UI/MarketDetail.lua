@@ -207,7 +207,7 @@ function UI.CreateMarketDetail(parent, mv)
     local day0 = M.Day0()
     local points, priced = M.Series(H.History(item.key), recs, startT, day0, (db.candles or {})[item.key],
       (db.weeks or {})[item.key])
-    local phaseMarks = A.Phases.Markers(settings())
+    local phaseMarks = A.Phases.All(settings(), now)
     local spec = { points = points, formatX = dayText, tooltip = function(p, tip)
       tip:AddLine(date("%Y-%m-%d", p.t), 1, 1, 1)
       if p.low then
