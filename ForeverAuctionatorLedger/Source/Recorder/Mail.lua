@@ -79,7 +79,9 @@ function M.Classify(m)
     }
   end
   if subjKind == "expired" or subjKind == "cancelled" then
-    return { kind = subjKind, itemName = subjName, qty = subjCount or 1 }
+    -- the returned item is attached: its link names the item even when no posting of ours matches
+    local link = A.Util.ReadableString(m.link, "mail item link")
+    return { kind = subjKind, itemName = subjName, qty = subjCount or 1, link = link, itemID = A.Util.ItemIDFromLink(link) }
   end
   if subjKind == "sold" or subjKind == "won" then
     return "retry" -- invoice not available (yet); do not mark as seen
@@ -176,7 +178,7 @@ function M.Handle(m, scan, ev)
     A.Purchase.Record({ itemName = ev.itemName, qty = ev.qty, price = ev.bid,
       seller = ev.who, t = t, itemID = ev.itemID })
   else
-    A.Match.RecordFailure(ev.kind, { itemName = ev.itemName, qty = ev.qty, t = t })
+    A.Match.RecordFailure(ev.kind, { itemName = ev.itemName, qty = ev.qty, t = t, itemID = ev.itemID, link = ev.link })
   end
   return true
 end

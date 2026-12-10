@@ -4,7 +4,8 @@
 -- (settings.planInvest, copper; empty = your gold less the reserve) for the horizon Quick (2 days) or Week (7 days)
 -- (settings.planHorizon). Nothing is bought, crafted or posted from here: a row click only selects it, the detail
 -- panel's button opens the tool (opts.go).
---   * Top row: Invest box, the Quick | Week switch, a hint with the gold on hand and the Reserve link (Settings).
+--   * Top row: Invest box, the Quick | Week switch, a hint with the gold on hand, the Reserve link (Settings) and the
+--     Min profit box (settings.planMinProfit, copper; empty = none): actions that make less are left out.
 --   * Summary bar: what goes in (of the amount, when some of it has no use), what comes back within the horizon, the
 --     expected gain and the number of actions; on the right what the numbers rest on (guessed chances, actions left
 --     out under Plan.MIN_RETURN).
@@ -54,6 +55,10 @@ function UI.CreatePlanView(parent, ctx, opts)
   view.box, view.quick, view.week, view.hint = box, quick, week, hint
   local reserveLink = UI.SettingsLink(f, A.L["Reserve"], "goblinomics", "plan")
   view.reserveLink = reserveLink
+  local minLabel = S.Label(f, A.L["Min profit"])
+  local minBox = S.SearchBox(f, "0g")
+  minBox:SetWidth(70)
+  view.minBox = minBox
 
   -- ## Summary bar
   local bar = S.Panel(f, { role = "side" })
@@ -180,6 +185,24 @@ function UI.CreatePlanView(parent, ctx, opts)
   end
 
   -- ## Layout (the detail panel takes 30% of the width, 200 to 270 px)
+  -- The hint in the room left of Reserve and Min profit: the long text, else the gold on hand alone, else nothing.
+  local function fitHint()
+    local gold = view.gold
+    hint:SetText(gold and A.L["Starts at your gold minus your reserve (%s on hand)"]:format(money(gold))
+      or A.L["Gold on hand unknown"])
+    if gold and hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText(A.L["%s on hand"]:format(money(gold))) end
+    if hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText("") end
+  end
+
+  -- The summary note (view.noteFull); a bar too narrow for it and the summary drops it to view.noteShort (the Min
+  -- profit count), so the summary stays whole.
+  local function fitNote()
+    sumNote:SetText(view.noteFull or "")
+    if view.noteShort and sumText:GetUnboundedStringWidth() + sumNote:GetUnboundedStringWidth() + 2 * (PAD + 4) + 12 > (bar:GetWidth() or 0) then
+      sumNote:SetText(view.noteShort)
+    end
+  end
+
   local function layout()
     local gap, bh = S.Compact("gap"), S.theme.btnH
     local nf, sf = fh("normal"), fh("small")
@@ -194,8 +217,12 @@ function UI.CreatePlanView(parent, ctx, opts)
     week:SetPoint("LEFT", quick, "RIGHT", 4, 0)
     hint:ClearAllPoints()
     hint:SetPoint("LEFT", week, "RIGHT", 12, 0)
+    minBox:ClearAllPoints()
+    minBox:SetPoint("RIGHT", f, "TOPRIGHT", -2, -math.floor(topH / 2))
+    minLabel:ClearAllPoints()
+    minLabel:SetPoint("RIGHT", minBox, "LEFT", -8, 0)
     reserveLink:ClearAllPoints()
-    reserveLink:SetPoint("RIGHT", f, "TOPRIGHT", -2, -math.floor(topH / 2))
+    reserveLink:SetPoint("RIGHT", minLabel, "LEFT", -12, 0)
     hint:SetPoint("RIGHT", reserveLink, "LEFT", -8, 0)
     local barH = math.max(bh + 8, nf + 14)
     bar:ClearAllPoints()
@@ -247,6 +274,8 @@ function UI.CreatePlanView(parent, ctx, opts)
     else list.frame:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -top) end
     list.frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -(DETAIL_W + gap), 0)
     view.sf = sf
+    fitHint()
+    fitNote()
   end
   view.layout = layout
 
@@ -256,16 +285,26 @@ function UI.CreatePlanView(parent, ctx, opts)
     self:Refresh()
   end
 
-  local function commit()
-    local text = trim(box:GetText())
-    if text == box.shown then return end
-    local v = A.Cost.ParseMoney(text)
-    if text ~= "" and not v then A.Print(A.L["not an amount: %s"]:format(text)) end
-    UI.Settings().planInvest = v and v > 0 and v or nil
-    view:Refresh()
+  -- A money box saved in settings[key] (copper; empty or 0 = none) when Enter is pressed or it loses focus.
+  local function moneyBox(b, key)
+    local function commit()
+      local text = trim(b:GetText())
+      if text == b.shown then return end
+      local v = A.Cost.ParseMoney(text)
+      -- a typo keeps the saved amount and puts it back in the box; an empty box clears it
+      if text ~= "" and not v then
+        A.Print(A.L["not an amount: %s"]:format(text))
+        b:SetText(b.shown or "")
+        return
+      end
+      UI.Settings()[key] = v and v > 0 and v or nil
+      view:Refresh()
+    end
+    b.edit:HookScript("OnEnterPressed", function(e) commit(); e:ClearFocus() end)
+    b.edit:HookScript("OnEditFocusLost", commit)
   end
-  box.edit:HookScript("OnEnterPressed", function(e) commit(); e:ClearFocus() end)
-  box.edit:HookScript("OnEditFocusLost", commit)
+  moneyBox(box, "planInvest")
+  moneyBox(minBox, "planMinProfit")
 
   -- ## Refresh
   -- Every action in display order: funded rows, the divider, the rest. Sets a.key (selection follows the action).
@@ -293,6 +332,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     local db, now = A.DB.Get(), time()
     local okG, gold = pcall(GetMoney)
     gold = okG and type(gold) == "number" and gold or nil
+    self.gold = gold
     local horizon = P.Horizon(s)
     self.horizon = horizon
     local res = P.Refresh(db, now, { char = U.Char(), range = UI.Range(), settings = s, gold = gold,
@@ -315,11 +355,11 @@ function UI.CreatePlanView(parent, ctx, opts)
     local invest = P.Invest(s)
     box.shown = invest and U.PlainMoney(invest) or ""
     if not box.edit:HasFocus() then box:SetText(box.shown) end
+    local minP = P.MinProfit(s)
+    minBox.shown = minP and U.PlainMoney(minP) or ""
+    if not minBox.edit:HasFocus() then minBox:SetText(minBox.shown) end
     local default = P.Budget(gold, P.Reserve(s))
     box.edit.placeholder:SetText(default and U.PlainMoney(default) or "0g")
-    hint:SetText(gold and A.L["Starts at your gold minus your reserve (%s on hand)"]:format(money(gold))
-      or A.L["Gold on hand unknown"])
-    if gold and hint:GetUnboundedStringWidth() > (hint:GetWidth() or 0) then hint:SetText(A.L["%s on hand"]:format(money(gold))) end
     -- summary and table
     local amount, T = res.amount, res.totals
     local msg, listMsg
@@ -332,6 +372,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       msg = A.L["Nothing fits %s. The cheapest action costs %s."]:format(money(amount or 0), money(res.cheapest or 0))
     elseif #res.steps == 0 then
       msg = A.DEDeals.Pending() and A.L["Looking through Auctionator's prices for deals..."]
+        or res.small > 0 and A.L["Nothing makes %s profit or more right now. Lower Min profit, or scan in Sniper."]:format(money(minP))
         or res.dropped > 0 and A.L["Nothing returns %s or more right now. Scan in Sniper, or check Crafts."]:format(pct(P.MIN_RETURN))
         or A.L["Nothing to invest in right now. Scan in Sniper, or check Crafts."]
       listMsg = msg
@@ -339,6 +380,7 @@ function UI.CreatePlanView(parent, ctx, opts)
     modulesLink:SetShown(not any)
     if msg then
       sumText:SetText(S.Color(msg, "muted"))
+      view.noteFull, view.noteShort = nil, nil
       sumNote:SetText("")
       if listMsg then rows = {}; self.rows = rows end
     else
@@ -347,9 +389,12 @@ function UI.CreatePlanView(parent, ctx, opts)
       sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
         (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
-      sumNote:SetText(guess and A.L["Sell chances are guesses: no sales of yours yet"]
+      local why = guess and A.L["Sell chances are guesses: no sales of yours yet"]
         or res.dropped > 0 and A.L["%d under %s left out · Expected: profit x chance to sell"]:format(res.dropped, pct(P.MIN_RETURN))
-        or A.L["Expected: each profit weighted by its chance to sell"])
+        or A.L["Expected: each profit weighted by its chance to sell"]
+      local small = res.small > 0 and A.L["%d under %s profit left out"]:format(res.small, money(minP)) or nil
+      view.noteFull, view.noteShort = small and (small .. " · " .. why) or why, small
+      fitNote()
     end
     list:SetEmptyText(listMsg or "")
     list:SetRows(rows)

@@ -1280,6 +1280,73 @@ end
 for _, k in ipairs({ "Bought", "Posted", "Expired", "Cancelled" }) do
   click(visibleButton(k), k .. " chip"); click(visibleButton(k), k .. " chip again")
 end
+do -- FAL-304: a login relinks the sale and expiry; both modes show the resulting listing count and Activity details.
+  local lp = view.pages.ledger
+  local query = "Relink Smoke"
+  local function ledger()
+    click(visibleButton("Ledger"), "Ledger tab"); tickSeconds(0.5)
+    return tonumber((lp.tiles[4].sub:GetText() or ""):match("(%d+) posting"))
+  end
+  local function activity()
+    click(lp.allActivity, "All activity >"); tickSeconds(0.5)
+    check(view.page == "activity", "All activity > did not open Activity")
+    click(visibleSearch(), "Activity search")
+    for ch in query:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+  end
+  local function clearSearch()
+    click(visibleSearch(), "clear Activity search")
+    for _ = 1, #query do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+  end
+  local function inspect(linked)
+    local expiry = rowWhere(function(d) return d.kind == "expired" and d.itemName == query .. " Wool" end)
+    local sold = rowWhere(function(d) return d.kind == "sold" and d.itemName == query .. " Cloth" end)
+    check(expiry and sold, "the sale and expiry must be visible in Activity")
+    if not expiry or not sold then return end
+    local x, y = expiry:GetCenter()
+    PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+    local tip = tipText()
+    check((tip:find("Deposit lost " .. A.Util.Coins(8, true), 1, true) ~= nil) == linked,
+      "the expiry tooltip should show its deposit only after relinking: " .. tip)
+    PG.clickFrame(sold, 2); tickSeconds(0.3)
+    local menu = visibleTexts()
+    check((menu:find("Keep this item", 1, true) ~= nil) == linked, "only the relinked sale should have item actions")
+    PG.key("Escape")
+  end
+  for _, pro in ipairs({ false, true }) do
+    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle"); tickSeconds(0.3) end
+    local n = ledger()
+    check(n ~= nil, "On the AH tile must show the posting count")
+    local db, char, now = A.DB.Get(), "Aldric-Normal", time()
+    local postID, importID = A.DB.NextId(), A.DB.NextId()
+    local saleID, failID = A.DB.NextId(), A.DB.NextId()
+    db.postings[postID] = { id = postID, t = now - 10 * 3600, state = "open", itemName = query .. " Cloth", itemID = 90001,
+      qty = 5, remaining = 5, unit = 100, deposit = 10, duration = 3, house = "Normal-Alliance", char = char }
+    db.postings[importID] = { id = importID, t = now - 30 * 3600, state = "imported", remaining = 0, src = "journalator",
+      itemName = query .. " Wool", itemID = 90002, qty = 4, unit = 30, deposit = 8, char = char, house = "Normal-Alliance" }
+    table.insert(db.sales, { id = saleID, t = now - 3600, itemName = query .. " Cloth", qty = 5, gross = 500, cut = 25,
+      depositBack = 10, char = char, house = "Normal-Alliance" })
+    table.insert(db.failures, { id = failID, t = now - 6 * 3600, itemName = query .. " Wool", qty = 4, kind = "expired",
+      char = char, house = "Normal-Alliance" })
+    A.Data.Changed(); tickSeconds(0.5)
+    check(n and ledger() == n + 1, "before relinking, the sale's posting is still on the AH")
+    activity(); inspect(false); clearSearch()
+    ledger()
+    local backup, meta = AHLEDGER_BAK, AHLEDGER_META
+    db.applied.relink = nil; A.DB.Init(); A.Data.Changed(); tickSeconds(0.5)
+    check(n and ledger() == n, "after relinking, the sale's posting is off the AH")
+    activity(); inspect(true); clearSearch()
+    for _, pair in ipairs({ { db.sales, saleID }, { db.failures, failID } }) do
+      for i, r in ipairs(pair[1]) do if r.id == pair[2] then table.remove(pair[1], i); break end end
+    end
+    db.postings[postID], db.postings[importID] = nil, nil
+    AHLEDGER_BAK, AHLEDGER_META = backup, meta
+    A.Data.Changed(); tickSeconds(0.3)
+    checkNoErrors("relink in the UI")
+  end
+  goTo("Activity", "activity")
+end
 do -- Ctrl-click: only that type; Shift-click: every type; Alt-click: flip the others
   local oldShift, oldCtrl, oldAlt = IsShiftKeyDown, IsControlKeyDown, IsAltKeyDown
   local function mods(sh, ct, al)
@@ -2418,6 +2485,39 @@ do
     click(menuEntry(openMenu(tp.picker, "Targets picker (delete)"), "Delete set..."), "Delete set...")
     accept("AHLEDGER_TARGET_DELETE_SET")
     check(not T.Store(db).sets[newID] and tp.set == nil, "Delete set should drop it and go back to All targets")
+    -- FAL-286: the Bags page follows a Targets change at once. Bags is opened, a set is removed on Targets with a click,
+    -- Bags is opened again: the list regrouped from the last pass (Scan is held off, so no bag read can explain it)
+    do
+      local SA, me = A.SellAdvisor, A.Util.Char()
+      click(menuEntry(openMenu(tp.picker, "Targets picker (regroup new)"), "New set..."), "New set... (regroup)")
+      accept("AHLEDGER_TARGET_NEW_SET", "Regroup night 2999-01-01")
+      local rid = tp.set
+      click(tp.add, "Targets Add... (regroup)")
+      accept("AHLEDGER_TARGET_ADD", "2589 7")
+      check(T.Items(db)[2589] and T.Items(db)[2589].set == rid, "the regroup set should hold the item's keep")
+      local realScan, realRes, realInv = SA.Scan, SA.state.result, db.inv
+      db.inv = { [me] = { bags = { [2589] = 5 }, bank = {}, mail = {} } }; A.Data.Changed()
+      local list = SA.HoldBack(db, { { itemID = 2589, count = 5, verdict = { best = "ah", net = 100 } } }, time())
+      local pass = SA.Group(list)
+      pass.items, pass.skipped, pass.t, pass.ah = list, { count = 0 }, time(), "faction"
+      SA.state.result, SA.Scan = pass, function() return true end
+      check(pass.total == 0 and SA.KeepGroup(pass), "the seeded pass should hold all 5 back")
+      goTo("Bags", "bags")
+      check(view.pages.bags.columns.note:GetText():find("kept", 1, true), "Bags should say units are kept before the change")
+      goTo("Crafts", "goldmaking")
+      if not dp.targetsOpen then click(tb, "Targets (n) again"); tickSeconds(0.2) end
+      tp.set = rid; tp:Refresh(); tickSeconds(0.1)
+      click(menuEntry(openMenu(tp.picker, "Targets picker (regroup delete)"), "Delete set..."), "Delete set... (regroup)")
+      accept("AHLEDGER_TARGET_DELETE_SET")
+      check(not T.Store(db).sets[rid] and T.Items(db)[2589] == nil, "removing the set should drop its keep row")
+      check(SA.state.result.total == 500 and SA.KeepGroup(SA.state.result) == nil, "the result should regroup at once: all 5 sell, none held")
+      goTo("Bags", "bags")
+      check(not view.pages.bags.columns.note:GetText():find("kept", 1, true), "Bags should no longer say units are kept")
+      checkNoErrors("targets regroup bags")
+      SA.Scan, SA.state.result, db.inv = realScan, realRes, realInv
+      goTo("Crafts", "goldmaking")
+      if not dp.targetsOpen then click(tb, "Targets (n) after regroup"); tickSeconds(0.2) end
+    end
     -- a sniper cap row: the box opens empty (not prefilled with the cap) and 0 creates no row
     click(rowWhere(function(d) return d.itemID == free end), "Targets sniper cap row")
     local capAsk = shown[#shown]
@@ -2834,6 +2934,50 @@ do
   check(db.settings.planHorizon == "week" and pv.result.horizon == "week" and (pv.summary:GetText() or ""):find("within 7 days", 1, true), "Week should recompute the plan")
   click(visibleButton("Quick (2 days)"), "Quick"); tickSeconds(0.3)
   check(db.settings.planHorizon == nil and (pv.summary:GetText() or ""):find("within 2 days", 1, true), "Quick should recompute the plan")
+  -- Min profit (FAL-318): the box right of Reserve saves a minimum (copper); actions under it leave the plan and the
+  -- note counts them; a minimum nothing reaches says so; an empty box takes it off
+  do
+    check(visibleTexts():find("MIN PROFIT", 1, true), "plan: the Min profit label is not drawn")
+    check(pv.minBox:IsVisible() and plain(pv.minBox.edit.placeholder:GetText()) == "0g", "plan: the Min profit box should show, empty, with 0g")
+    local rl, _, rw = pv.reserveLink:GetRect()
+    local ml = pv.minBox:GetRect()
+    check(rl and ml and ml >= rl + rw, "plan: the Min profit box should sit right of Reserve")
+    local before, top = {}, 0
+    for _, a in ipairs(pv.result.actions) do before[#before + 1] = a; if a.profit > top then top = a.profit end end
+    top = math.floor(top)
+    local under = 0
+    for _, a in ipairs(before) do if a.profit < top then under = under + 1 end end
+    check(top > 0 and under > 0, "plan: the dummy data should have actions of different profits")
+    type_(pv.minBox, U.PlainMoney(top))
+    check(db.settings.planMinProfit == top, "plan min profit not saved (" .. tostring(db.settings.planMinProfit) .. ")")
+    check(pv.result.small == under and #pv.result.actions == #before - under, "actions under the minimum should leave the plan")
+    for _, a in ipairs(pv.result.actions) do check(a.profit >= top, "an action under the minimum stayed: " .. tostring(a.itemName)) end
+    local note = plain(pv.note:GetText())
+    check(note:find(under .. " under " .. plain(U.CoinsShort(top)) .. " profit left out", 1, true) == 1, "the note should count the actions under the minimum: " .. note)
+    -- the smallest window with the largest text: the summary stays whole, the note keeps the Min profit count
+    do
+      local Sk, w0, h0 = A.UI.Skin, win:GetSize()
+      win:SetSize(840, 498); Sk.ApplyTextSize(4); tickSeconds(0.3)
+      check(pv.summary:GetUnboundedStringWidth() <= pv.summary:GetWidth() + 0.5, "smallest window: the plan summary is cut off: " .. plain(pv.summary:GetText()))
+      check(plain(pv.note:GetText()):find("profit left out", 1, true) ~= nil, "smallest window: the note should keep the Min profit count")
+      local rl = pv.reserveLink:GetRect()
+      local hl, _, hw = pv.hint:GetRect()
+      check(pv.hint:GetText() == "" or hl + hw <= rl + 0.5, "smallest window: the hint runs under Reserve")
+      Sk.ApplyTextSize(0); win:SetSize(w0, h0); tickSeconds(0.3)
+    end
+    -- a typo keeps the saved minimum and the box shows it again
+    local kept = db.settings.planMinProfit
+    type_(pv.minBox, "lots")
+    check(db.settings.planMinProfit == kept and kept ~= nil, "a typo in Min profit cleared the saved minimum")
+    check(pv.minBox:GetText() == U.PlainMoney(kept), "after a typo the box should show the saved minimum: " .. tostring(pv.minBox:GetText()))
+    type_(pv.minBox, "999999g")
+    check(#pv.result.steps == 0 and #pv.rows == 0, "a minimum nothing reaches empties the plan")
+    check(plain(pv.summary:GetText()):find("Nothing makes " .. plain(U.CoinsShort(9999990000)) .. " profit or more right now.", 1, true) == 1,
+      "the summary should say nothing reaches the minimum: " .. plain(pv.summary:GetText()))
+    type_(pv.minBox, "")
+    check(db.settings.planMinProfit == nil and pv.result.small == 0 and #pv.result.actions == #before, "an empty box takes the minimum off")
+    check(not plain(pv.note:GetText()):find("profit left out", 1, true), "no minimum: the note counts none")
+  end
   -- empty states
   db.settings.planReserve = 1e12; dp:RefreshPlan(); tickSeconds(0.2)
   check(#pv.rows == 0 and plain(pv.summary:GetText()) == "Type how much gold to invest.", "no amount: the summary should ask for one, got " .. plain(pv.summary:GetText()))
