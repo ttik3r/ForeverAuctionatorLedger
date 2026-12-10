@@ -146,6 +146,53 @@ local function goTo(label, key)
   check(view.pages[key].frame:IsShown(), "page frame " .. key .. " hidden")
 end
 
+-- FAL-341: at the smallest window and the normal text size, Stats > Capital's per-character list shows its money and
+-- day cells whole for a character holding over a thousand gold of stock (the potion batch in playground/data/world.lua)
+-- whose stock takes over 100 days to turn. Run in this process's locale below (Capital) and, through `--capital`
+-- child runs at the end of this file, in every locale the toc loads: ruRU's day unit is the widest.
+local function capitalCharsWhole(where)
+  local Sk, pro = A.UI.Skin, A.Mode.Pro()
+  local w0, h0 = win:GetSize()
+  local page0 = view.page
+  if not pro then click(view.gob, where .. ": enter trading workspace"); tickSeconds(0.3) end
+  win:SetSize(840, 498); Sk.ApplyTextSize(0); tickSeconds(0.3)
+  if visible(view.tradeTabs.stats) then click(view.tradeTabs.stats, where .. ": Stats tab")
+  else click(menuEntry(openMenu(view.tradeFlow.more, where .. ": More"), A.L["Stats"]), where .. ": More > Stats") end -- folded
+  tickSeconds(0.3)
+  local sp = view.pages.stats
+  click(sp.rows.capital, where .. ": Stats > Capital"); tickSeconds(0.3); checkNoErrors(where .. ": Stats > Capital")
+  local list = sp.sections.capital.charList
+  local big, slow = false, false
+  for _, r in ipairs(list.rows or {}) do
+    big = big or math.abs(r.value) >= 1000 * 10000
+    slow = slow or (r.turnDays or 0) >= 100
+  end
+  check(big and slow, where .. ": the test needs a character with 1000g of stock and one with over 100 days to turn")
+  local shown, cells = 0, { value = true, cost = true, unrealised = true, turnDays = true }
+  list.scrollBox:ForEachFrame(function(row)
+    if not (row:IsVisible() and row.data) then return end
+    shown = shown + 1
+    for i, col in ipairs(list.columns) do
+      local fs = row.cells[i].fs
+      if cells[col.key] and fs:IsVisible() then
+        check(not PG.textLayout(fs, fs:GetWidth()).cut, string.format("%s: Capital %s cell %q is cut at 840x498 (%.0f px wide, needs %.0f)",
+          where, col.key, fs:GetText() or "", fs:GetWidth(), PG.textLayout(fs).w))
+      end
+    end
+  end)
+  check(shown >= 2, where .. ": Capital shows too few characters: " .. shown)
+  win:SetSize(w0, h0); tickSeconds(0.3)
+  if not pro then click(view.gob, where .. ": return to Ledger"); tickSeconds(0.3) end
+  if view.page ~= page0 then A.UI.OpenPage(page0); tickSeconds(0.3) end
+end
+if arg and arg[1] == "--capital" then
+  capitalCharsWhole("Capital in " .. GetLocale())
+  checkNoErrors("Capital in " .. GetLocale())
+  if #failures > 0 then os.exit(1) end
+  say("capital: OK")
+  os.exit(0)
+end
+
 -- FAL-321: every item row opens the same menu on a right-click. Drives it with real clicks on the row f and the entries, and
 -- asserts what the player sees: the entries in order, the shopping list in Auctionator's list "Ledger Shopping", the Market
 -- watch, the search. o.ah: the Auction House is open (the search entry works, else it is greyed out); o.open: also click
@@ -915,6 +962,7 @@ do
         end
       end
     end
+    capitalCharsWhole("Capital")
   end
   do -- Characters: net worth now (cash, items, categories) per character, then the AH in the range below it
     click(sp.rows.chars, "stats characters"); tickSeconds(0.2); checkNoErrors("stats characters")
@@ -9715,7 +9763,8 @@ end
 
 -- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process: one per locale
 -- the toc loads (FAL_LOCALE, see playground/wow/shims.lua) plus enUS, side by side. Each prints its layout line; a
--- failing one prints its findings (each once, with its text).
+-- failing one prints its findings (each once, with its text). Beside them, each translated locale runs the Capital
+-- check (capitalCharsWhole, `--capital`), which this process ran in enUS.
 do
   local lua = assert(arg and arg[-1], "can't find the Lua interpreter for the layout sweep")
   local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
@@ -9728,6 +9777,10 @@ do
     local out = base .. "." .. code
     jobs[#jobs + 1] = "(FAL_LOCALE=" .. code .. " " .. q(lua) .. " scripts/real_smoke.lua --layout-only --list-layout > "
       .. q(out) .. " 2>&1; echo $? > " .. q(out .. ".rc") .. ") &"
+    if code ~= "enUS" then
+      jobs[#jobs + 1] = "(FAL_LOCALE=" .. code .. " " .. q(lua) .. " tests/ui_smoke.lua --capital > " .. q(out .. ".capital")
+        .. " 2>&1; echo $? > " .. q(out .. ".capital.rc") .. ") &"
+    end
   end
   os.execute(table.concat(jobs, " ") .. " wait")
   for _, code in ipairs(locales) do
@@ -9743,6 +9796,12 @@ do
     end
     check(rc == 0, code .. ": generated layout sweep failed")
     os.remove(out); os.remove(out .. ".rc")
+    if code ~= "enUS" then
+      local clog, crc = __read(out .. ".capital") or "", tonumber(__read(out .. ".capital.rc") or "")
+      if crc ~= 0 then say(code .. " Capital:\n" .. clog) end
+      check(crc == 0, code .. ": the Capital check failed")
+      os.remove(out .. ".capital"); os.remove(out .. ".capital.rc")
+    end
   end
   os.remove(base)
 end
