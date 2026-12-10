@@ -3140,6 +3140,27 @@ do
   PG.slash("/fal sniper"); tickSeconds(0.2)
   check(view.trade == "snipe" and db.settings.goldTab == "sniper" and dp.snipe:IsVisible() and not dp.plan:IsVisible(),
     "/fal sniper from Plan must select and show Sniper")
+  -- FAL-346: the (?) comes and goes with the info line; the bar buttons move with it at once, not on the next refresh
+  local function rect(f) local l, b, w, h = f:GetRect(); return l and { l, b, l + w, b + h } end
+  local function overlaps(a, b) return a[1] < b[3] - 1 and b[1] < a[3] - 1 and a[2] < b[4] - 1 and b[2] < a[4] - 1 end
+  local barButtons = { dp.minProfitButton, dp.targetsButton, dp.learnButton, dp.riskyButton }
+  dp:SetInfo("")
+  check(not dp.helpButton:IsShown(), "(?) hidden with no info line")
+  dp:SetInfo("First sentence. Second sentence.")
+  check(visible(dp.helpButton), "(?) shown for a two-sentence info line")
+  local hr, shown = rect(dp.helpButton), 0
+  for _, b in ipairs(barButtons) do
+    if visible(b) then
+      shown = shown + 1
+      check(not overlaps(rect(b), hr), "Sniper bar: " .. tostring(textOf(b)) .. " overlaps (?) when the info line appears")
+    end
+  end
+  check(shown > 0, "Sniper bar shows no buttons")
+  dp:SetInfo("")
+  local right = 0
+  for _, b in ipairs(barButtons) do if visible(b) then right = math.max(right, rect(b)[3]) end end
+  check(right > hr[1] + 1, "Sniper bar: buttons leave a gap where the hidden (?) was")
+  dp:Refresh(); tickSeconds(0.2)
 end
 
 -- Goblinomics tab bar (AHL-101, FAL-290): Stats and Market as real tabs next to Plan; Activity opens without one, and the Ledger page's tiles fit
