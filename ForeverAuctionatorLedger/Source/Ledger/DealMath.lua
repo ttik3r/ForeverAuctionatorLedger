@@ -17,7 +17,7 @@
 --   Quality(key, now, ah) -> q   the same from the game's data at an AH ("blackwater": our Blackwater candles and
 --       Auctionator's current price only while it is the neutral one), cached a minute per History.Stamp
 --   KeyAge(key, now)   days since Auctionator last priced the key: an item id key History.AuctionAge, any other key
---       (gear variants) its own newest history day; nil = unknown
+--       (gear variants) its own newest priced day (History.LastDay) within 60 days; nil = unknown
 --   SellPrice(q, buying) -> copper per unit before the AH cut, nil when q is not ok: buying = true for a unit bought at
 --       today's dip (the dip is yours: q.safe), else min(q.safe, today's current price) less UNDERCUT
 --   Demand(q, ownPerDay, mult) -> units a day the market takes (max of the market's and your own pace, x mult for an
@@ -138,9 +138,9 @@ function DM.KeyAge(key, now)
   local id = tonumber(key:match("^(%d+)$"))
   if id then return H.AuctionAge(id) end
   local today = A.Market.DayOf(now or time(), A.Market.Day0())
-  local h = H.History(key, today - 60)
-  local last = h and h[#h]
-  return last and math.max(0, today - last.day) or nil
+  local last = H.LastDay(key)
+  if not last or last < today - 60 then return nil end
+  return math.max(0, today - last)
 end
 
 -- Quality's results: valid while the db and the price data (History.Stamp) stay, each for a minute of `now`.

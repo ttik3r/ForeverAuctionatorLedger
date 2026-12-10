@@ -44,7 +44,19 @@ local function entry(day0, days, base)
   end
   return { h = h, l = l, a = a }
 end
-Auctionator = { Database = { db = aucDB, GetPriceHistory = function(_, k) return hist[k] or {} end,
+-- GetPriceHistory as Auctionator's: the key's days, built from its entry per call (the bench items' 90 days from hist)
+local function history(k)
+  if hist[k] then return hist[k] end
+  local e, out = aucDB[k], {}
+  if e then
+    for d, low in pairs(e.l) do
+      out[#out + 1] = { rawDay = tonumber(d), minSeen = low, maxSeen = e.h[d], available = e.a[d] }
+    end
+    table.sort(out, function(x, y) return x.rawDay < y.rawDay end)
+  end
+  return out
+end
+Auctionator = { Database = { db = aucDB, GetPriceHistory = function(_, k) return history(k) end,
   GetPrice = function(_, k) local e = aucDB[k]; return e and e.l[tostring(399)] or 1000 end },
   Constants = { SCAN_DAY_0 = NOW - 400 * 86400 },
   API = { v1 = { GetAuctionPriceByItemID = function(_, id) return 900 + id % 5000 end, GetAuctionAgeByItemID = function() return 0 end,
@@ -75,9 +87,9 @@ for i = 1, N_ITEMS do
   for d = 310, 399 do h[#h + 1] = { rawDay = d, minSeen = 1000 + (i % 50) * 10 + rnd(0, 200), maxSeen = 1500 + rnd(0, 300), available = rnd(5, 400) } end
   hist[tostring(1000 + i)] = h; aucDB[tostring(1000 + i)] = entry(310, 90, 1000 + (i % 50) * 10)
 end
--- The disenchanting materials sell every day: DealMath (FAL-344) trusts a material's market only with two weeks of steady
--- prices and sales, so 14 days of history with 30 and 20 listed on alternate days (10 bought every other day). Without
--- them every gear key is a would-be deal and the DE walk never builds a row.
+-- The disenchanting materials sell fast: DealMath (FAL-344) trusts a material's market only with two weeks of steady
+-- prices and sales, so 14 days of history with 40 and 10 listed on alternate days (30 bought every other day, 10 listed
+-- on the last day). Without them every gear key is a would-be deal and the DE walk never builds a row.
 do
   local mats = {}
   for q = 2, 4 do
@@ -89,7 +101,7 @@ do
   end
   for id in pairs(mats) do
     local h = {}
-    for d = 386, 399 do h[#h + 1] = { rawDay = d, minSeen = 1800, maxSeen = 2200, available = d % 2 == 0 and 20 or 30 } end
+    for d = 386, 399 do h[#h + 1] = { rawDay = d, minSeen = 1800, maxSeen = 2200, available = d % 2 == 0 and 40 or 10 } end
     hist[tostring(id)] = h
   end
 end
