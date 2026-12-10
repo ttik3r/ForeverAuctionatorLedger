@@ -25,32 +25,51 @@ SE.DEFAULT_TEXT_SIZE = "normal"
 -- EllesmereUI is loaded.
 SE.FONTS = { { key = "game", label = L["Game default"] }, { key = "ellesmere", label = "EllesmereUI" } }
 
--- Sections of the Settings page, in list order: icon file and the one-line description under the title.
--- Goblinomics is listed only in Goblinomics mode, so Ledger mode shows ten of the eleven.
+-- Sidebar headings of the Settings page, grouped by task, in list order (FAL-299). A section names its heading in
+-- `group`; About has none and sits on its own under a rule at the end.
+SE.SECTION_GROUPS = {
+  { key = "setup", label = L["Set up"] },
+  { key = "tools", label = L["Tools"] },
+  { key = "alerts", label = L["Alerts & info"] },
+  { key = "data", label = L["Data"] },
+}
+
+-- Sections of the Settings page, in list order (grouped under SE.SECTION_GROUPS): icon file and the one-line
+-- description under the title. Goblinomics is listed only in Goblinomics mode, so Ledger mode shows ten of the eleven.
 SE.SECTIONS = {
-  { key = "general", label = L["General"], icon = "Interface\\Icons\\INV_Misc_Gear_01",
+  { key = "general", group = "setup", label = L["General"], icon = "Interface\\Icons\\INV_Misc_Gear_01",
     desc = L["Goblinomics mode, what opens first, the time range, how gold is counted and profiles."] },
-  { key = "look", label = L["Look"], icon = "Interface\\Icons\\INV_Misc_Eye_01",
+  { key = "look", group = "setup", label = L["Look"], icon = "Interface\\Icons\\INV_Misc_Eye_01",
     desc = L["Skin, font, window scale and text size."] },
-  { key = "modules", label = L["Modules"], icon = "Interface\\Icons\\INV_Misc_Rune_01",
+  { key = "modules", group = "setup", label = L["Modules"], icon = "Interface\\Icons\\INV_Misc_Rune_01",
     desc = L["Turn pages, Goblinomics tools and the add-ons around the game on or off."] },
-  { key = "tooltips", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Misc_Note_01",
-    desc = L["The Ledger block on item tooltips: which lines it has and the numbers it uses."] },
-  { key = "chat", label = L["Chat & alerts"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
-    desc = L["Mail warning and summary, price checks and debug messages."] },
-  { key = "goblinomics", label = L["Goblinomics"], icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
-    desc = L["Sniper, Recommended, Crafts, Plan, Vendor and the Auction House panel."] },
-  { key = "people", label = L["Characters & tags"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
-    desc = L["Characters left out of totals, item tags, Market watch groups, and kept and ignored items."] },
-  { key = "data", label = L["Data & backups"], icon = "Interface\\Icons\\INV_Misc_Bag_08",
-    desc = L["Export, import, backups, archive, price history and erasing your records."] },
-  { key = "integrations", label = L["Integrations"], icon = "Interface\\Icons\\INV_Misc_Wrench_01",
-    desc = L["The addons the Ledger works with while you play."] },
-  { key = "keys", label = L["Key bindings"], icon = "Interface\\Icons\\INV_Misc_Key_03",
+  { key = "keys", group = "setup", label = L["Key bindings"], icon = "Interface\\Icons\\INV_Misc_Key_03",
     desc = L["Keys for the window and the Sniper."] },
+  { key = "goblinomics", group = "tools", label = L["Goblinomics"], icon = "Interface\\Icons\\INV_Misc_Coin_02", pro = true,
+    desc = L["Sniper, Recommended, Crafts, Plan, Vendor and the Auction House panel."] },
+  { key = "tooltips", group = "alerts", label = L["Tooltips"], icon = "Interface\\Icons\\INV_Misc_Note_01",
+    desc = L["The Ledger block on item tooltips: which lines it has and the numbers it uses."] },
+  { key = "chat", group = "alerts", label = L["Chat & alerts"], icon = "Interface\\Icons\\INV_Misc_Bell_01",
+    desc = L["Mail warning and summary, price checks and debug messages."] },
+  { key = "people", group = "data", label = L["Characters & tags"], icon = "Interface\\Icons\\INV_Misc_GroupNeedMore",
+    desc = L["Characters left out of totals, item tags, Market watch groups, and kept and ignored items."] },
+  { key = "data", group = "data", label = L["Data & backups"], icon = "Interface\\Icons\\INV_Misc_Bag_08",
+    desc = L["Export, import, backups, archive, price history and erasing your records."] },
+  { key = "integrations", group = "data", label = L["Integrations"], icon = "Interface\\Icons\\INV_Misc_Wrench_01",
+    desc = L["The addons the Ledger works with while you play."] },
   { key = "about", label = L["About"], icon = "Interface\\Icons\\INV_Misc_Book_09",
     desc = L["Version, how to report a bug or ask for help, and the Discord."] },
 }
+
+-- The sidebar heading a section sits under, or nil (About).
+function SE.SectionGroup(key)
+  for _, d in ipairs(SE.SECTIONS) do
+    if d.key == key then
+      for _, g in ipairs(SE.SECTION_GROUPS) do if g.key == d.group then return g.label end end
+    end
+  end
+end
+
 SE.DEFAULT_SECTION = "general"
 
 -- Section keys an older version stored in settings.settingsSection, and the section that holds them now.
@@ -159,25 +178,48 @@ function SE.VisibleSections()
 end
 
 -- ## Search
--- The Settings page keeps a search index, a list of { section, tab, text, kind } built with the page
--- (UI/SettingsPage.lua): one record per labelled row, plus one per section (kind "section": its name and description),
--- per Goblinomics tab and per module. SE.Search keeps the records whose text holds every word of the query, ignoring
--- case, in index order, and skips the sections the current mode hides (Goblinomics while that mode is off) and the
--- records of rows hidden now (a record's optional shown() returns false). The same text in the same place counts once.
--- Returns at most max hits (default SE.SEARCH_MAX) and how many matched.
+-- The Settings page keeps a search index, a list of { section, tab, text, kind, under } built with the page
+-- (UI/SettingsPage.lua): one record per labelled row (under: the sub-heading it sits below; head: it is one), plus one
+-- per section (kind "section": its name and description), per Goblinomics tab and per module. SE.Search keeps the
+-- records whose text holds every word of the query, ignoring case (SE.Fold), in index order, and skips the sections
+-- the current mode hides (Goblinomics while that mode is off) and the records of rows hidden now (a record's optional
+-- shown() returns false). The same text in the same place counts once. Returns at most max hits (default
+-- SE.SEARCH_MAX), how many matched, and how many matched per place (SE.SearchPlaceKey).
 SE.SEARCH_MAX = 12
 
-function SE.Search(index, query, max)
+-- Case folding for the search: string.lower (ASCII) plus the Cyrillic capitals, А-Я (U+0410-042F) to а-я and
+-- Ё (U+0401) to ё. string.lower leaves UTF-8 alone, so ruRU labels would not match a query typed in lower case. Both
+-- forms are two bytes, so byte positions in the folded text fit the original (SE.SearchMarks).
+local CYR_PATTERN, CYR_LOWER = "\208[\129\144-\175]", { ["\208\129"] = "\209\145" }
+for b = 144, 175 do -- U+0410-041F to U+0430-043F (D0 B0-BF), U+0420-042F to U+0440-044F (D1 80-8F)
+  CYR_LOWER["\208" .. string.char(b)] = b < 160 and "\208" .. string.char(b + 32) or "\209" .. string.char(b - 32)
+end
+function SE.Fold(s)
+  return (s:lower():gsub(CYR_PATTERN, CYR_LOWER))
+end
+
+-- The query's words, folded.
+function SE.SearchWords(query)
   local words = {}
-  for w in tostring(query or ""):lower():gmatch("%S+") do words[#words + 1] = w end
-  local hits, n = {}, 0
-  if #words == 0 then return hits, 0 end
+  for w in SE.Fold(tostring(query or "")):gmatch("%S+") do words[#words + 1] = w end
+  return words
+end
+
+-- The key of the place a record sits in: its section, and its tab inside Goblinomics.
+function SE.SearchPlaceKey(rec)
+  return rec.section .. "\0" .. (rec.section == "goblinomics" and rec.tab or "")
+end
+
+function SE.Search(index, query, max)
+  local words = SE.SearchWords(query)
+  local hits, n, counts = {}, 0, {}
+  if #words == 0 then return hits, 0, counts end
   max = max or SE.SEARCH_MAX
   local shown, seen = {}, {}
   for _, d in ipairs(SE.VisibleSections()) do shown[d.key] = true end
   for _, rec in ipairs(index) do
     if shown[rec.section] and type(rec.text) == "string" and not (rec.shown and not rec.shown()) then
-      rec.lower = rec.lower or rec.text:lower()
+      rec.lower = rec.lower or SE.Fold(rec.text) -- folded once per record, on its first search
       local all = true
       for _, w in ipairs(words) do
         if not rec.lower:find(w, 1, true) then all = false; break end
@@ -186,22 +228,64 @@ function SE.Search(index, query, max)
       if all and not seen[key] then
         seen[key] = true
         n = n + 1
+        local pk = SE.SearchPlaceKey(rec)
+        counts[pk] = (counts[pk] or 0) + 1
         if #hits < max then hits[#hits + 1] = rec end
       end
     end
   end
-  return hits, n
+  return hits, n, counts
 end
 
--- What a search hit reads: "Section", "Goblinomics > Tab", or that place and the row's label ("Look: Text size").
-function SE.SearchLabel(rec)
+-- The place a record sits in: "Section", or "Goblinomics > Tab".
+function SE.SearchPlace(rec)
   local where = rec.section
   for _, d in ipairs(SE.SECTIONS) do if d.key == rec.section then where = d.label end end
   if rec.section == "goblinomics" and rec.tab then
     for _, t in ipairs(SE.GOBLIN_TABS) do if t.key == rec.tab then where = where .. " > " .. t.label end end
   end
-  if rec.kind == "section" then return where end
-  return where .. ": " .. rec.text
+  return where
+end
+
+-- Hits grouped by place (section, or Goblinomics tab), in the order each place first comes: { section, tab, place
+-- (SE.SearchPlace), group (the sidebar heading or nil), sec (the place's own record when it matched), rows (the
+-- row records, in order), count (every match there, from SE.Search's counts, kept or not) }.
+function SE.SearchPlaces(hits, counts)
+  local out, byKey = {}, {}
+  for _, rec in ipairs(hits) do
+    local key = SE.SearchPlaceKey(rec)
+    local p = byKey[key]
+    if not p then
+      p = { section = rec.section, tab = rec.section == "goblinomics" and rec.tab or nil, place = SE.SearchPlace(rec),
+        group = SE.SectionGroup(rec.section), rows = {}, count = counts and counts[key] }
+      byKey[key] = p
+      out[#out + 1] = p
+    end
+    if rec.kind == "section" then p.sec = p.sec or rec else p.rows[#p.rows + 1] = rec end
+  end
+  for _, p in ipairs(out) do p.count = p.count or #p.rows + (p.sec and 1 or 0) end
+  return out
+end
+
+-- Where each word of the query is in text, as runs: { { from, to }, ... } in order, overlaps merged. Byte positions:
+-- SE.Fold keeps the length, so the runs fit the original text.
+function SE.SearchMarks(text, words)
+  local lower, on = SE.Fold(text), {}
+  for _, w in ipairs(words) do
+    local i = 1
+    while true do
+      local s, e = lower:find(w, i, true)
+      if not s then break end
+      for p = s, e do on[p] = true end
+      i = s + 1
+    end
+  end
+  local runs, from = {}, nil
+  for p = 1, #text + 1 do
+    if on[p] and not from then from = p
+    elseif not on[p] and from then runs[#runs + 1] = { from, p - 1 }; from = nil end
+  end
+  return runs
 end
 
 -- Install state of an addon by folder name, guarded for clients with either addon API.

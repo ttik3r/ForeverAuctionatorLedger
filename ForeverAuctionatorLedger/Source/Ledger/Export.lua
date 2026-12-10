@@ -248,17 +248,25 @@ local function canon(v, out)
     out[#out + 1] = tostring(v)
   end
 end
-local SKIP = { id = true, postingId = true, imp = true }
+local SKIP = { id = true, postingId = true, imp = true, mailT = true }
 -- A Journalator record is its import key (a hash of what Journalator logged: time, item, count, amounts,
 -- character, occurrence), so the fields the importer and its relink derive (state, ah, soldQty, endT, depositLost,
 -- the links) never make two copies of it differ.
+-- The FAL-306 clamp is read the same way on both sides, so an export from before it matches the clamped save and
+-- the other way round: a sale by its mail time (mailT, else t), a posting's endT no later than its auction's end.
 local function identity(rec, isPosting)
   if rec.src == "journalator" and type(rec.key) == "string" then return "src=journalator,key=" .. rec.key end
   local out = {}
   local keys = {}
   for k in pairs(rec) do if not SKIP[k] and not (isPosting and k == "state") then keys[#keys + 1] = k end end
   table.sort(keys)
-  for _, k in ipairs(keys) do out[#out + 1] = k .. "="; canon(rec[k], out); out[#out + 1] = "," end
+  local endOf = isPosting and A.Match.EndOf(rec)
+  for _, k in ipairs(keys) do
+    local v = rec[k]
+    if k == "t" and not isPosting and rec.mailT ~= nil then v = rec.mailT
+    elseif k == "endT" and endOf and type(v) == "number" and v > endOf then v = endOf end
+    out[#out + 1] = k .. "="; canon(v, out); out[#out + 1] = ","
+  end
   return table.concat(out)
 end
 
