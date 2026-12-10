@@ -125,6 +125,19 @@ local function modePass(ctx, cell, pro, opts)
       view.pages.market:Select(key)
       state("market item " .. i)
     end
+    -- A search with no match: the header and its note row, in a group and in All watched
+    local mp = view.pages.market
+    local savedGroup, savedQuery = mp:Group(), mp.query
+    local groups, which = A.Watch.Groups(A.UI.Settings()), { "all" }
+    if groups[1] then table.insert(which, 1, groups[1].id) end
+    for _, g in ipairs(which) do
+      mp.group = g
+      mp.query = "zzqx no such item"
+      mp:Refresh()
+      state("market no matches " .. (g == "all" and "all" or "group"))
+    end
+    mp.group, mp.query = savedGroup, savedQuery
+    mp:Refresh()
   end
 
   -- Item peek: a click on a Bags or Activity item opens the Market chart beside the window

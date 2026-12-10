@@ -6986,6 +6986,28 @@ do
   tickSeconds(0.3); checkNoErrors("new group")
   check(rowWhere(function(d) return d.id == gid and d.name == "Raid prep" and d.count == 0 end), "the group list lacks Raid prep")
   check(#items() == 0 and (visibleTexts():find("NOTHING IN THIS GROUP YET", 1, true)), "an empty group should say so")
+  -- a search with no match: a short header and a note row under it, in the group and in All watched (FAL-334)
+  do
+    local function noteRow(text) return rowWhere(function(d) return d.kind == "note" and d.text == text end) end
+    click(mv.searchBox.edit, "Market search box (no match)")
+    for ch in ("zzqx"):gmatch(".") do PG.char(ch) end
+    PG.key("Enter"); tickSeconds(0.3)
+    local nr = noteRow("Pick All watched to search every item.")
+    check(visibleTexts():find("NO MATCHES IN THIS GROUP", 1, true) and nr, "a search with no match in a group should show its header and the note row")
+    if nr then
+      local sel = mv.sel
+      click(nr, "the no-match note row")
+      check(mv.sel == sel, "a click on the note row should not change the selection")
+    end
+    click(rowWhere(function(d) return d.id == "all" end), "All watched (no match)")
+    tickSeconds(0.3)
+    check(visibleTexts():find("NO MATCHES", 1, true) and noteRow("Names may still be loading."), "a search with no match in All watched should show its header and the note row")
+    click(rowWhere(function(d) return d.id == gid end), "Raid prep again")
+    click(mv.searchBox.edit, "Market search box (clear)")
+    for _ = 1, 4 do PG.key("Backspace") end
+    tickSeconds(0.3); checkNoErrors("no-match note")
+    check(mv.query == "" and mv:Group() == gid, "the search should be cleared, back in Raid prep (query=" .. tostring(mv.query) .. ")")
+  end
   -- a name that is taken is refused with a message
   local before = #sset.watchGroups
   StaticPopupDialogs["AHLEDGER_NEW_GROUP"].OnAccept(box("raid PREP"), { mv = mv })
