@@ -111,6 +111,22 @@ local function modePass(ctx, cell, pro, opts)
     end
   end
   A.UI.SetRange("30d")
+  -- The section list's Crafts headline at gold per hour values of every width: silver and copper, and 4-digit gold
+  if pro and A.CraftLoop and openPage("stats", "stats crafts per hour") then
+    local compute = A.CraftLoop.Compute
+    for _, v in ipairs({ 6287, -6287, 99990000 }) do
+      A.CraftLoop.Compute = function(...)
+        local R = compute(...)
+        if R and #R.items > 0 then R.perHour = v end
+        return R
+      end
+      A.UI.ChangedNow()
+      view.pages.stats:Select("crafts")
+      state("stats crafts " .. v .. "/h")
+    end
+    A.CraftLoop.Compute = compute
+    A.UI.ChangedNow()
+  end
 
   -- Activity: AH records grouped every way, then the Other view
   if openPage("activity", "activity") then
