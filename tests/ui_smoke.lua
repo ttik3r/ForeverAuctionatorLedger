@@ -597,6 +597,15 @@ do
   check(seen:find("ALL GOLD NET", 1, true) or seen:find("All gold net", 1, true), "overview shows no All gold net cell")
   click(sp.sections.overview.cells[1], "overview cell Net"); tickSeconds(0.2)
   check(sp.section == "money", "overview Net cell should open Money")
+  -- The same three Unattributed entries exercised in Activity > Other below add -61g 50s
+  -- to the restricted entries' +8g 50s. Find the rendered net on the Other row.
+  local drawn, otherY = PG.drawList(), nil
+  for _, p in ipairs(drawn) do if p.k == "t" and p.s == "Other" then otherY = p.y end end
+  local otherNet
+  for _, p in ipairs(drawn) do
+    if p.k == "t" and p.y == otherY and p.s == "-53" then otherNet = p.s end
+  end
+  check(otherNet, "Stats > Money should display the Other net of -53g")
   -- headers are not selectable; old keys open Timing
   check(#sp.headers == 4, "stats list should have 4 group headers")
   for _, h in ipairs(sp.headers) do check(h.label and h._cname ~= "Button" and not h:GetScript("OnClick"), "stats header must not be clickable") end
