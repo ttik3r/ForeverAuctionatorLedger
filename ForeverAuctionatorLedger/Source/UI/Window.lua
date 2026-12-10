@@ -340,7 +340,7 @@ local function create()
   f:HookScript("OnSizeChanged", function() fitTitle(f) end)
   A.Mode.Subscribe(function() dock(f) end) -- after the view's own subscriber, which moves the gear
   f:Hide()
-  table.insert(UISpecialFrames, FRAME_NAME)
+  UI.Skin.EscapeCloses(FRAME_NAME)
   UI.WindowFade.Watch(f)
   return f
 end
