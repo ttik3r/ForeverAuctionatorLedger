@@ -1127,6 +1127,7 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   -- UI/BugReport.lua
   L["Bug report: select all, copy, paste into a GitHub issue"] = "Informe de error: selecciona todo, copia y pega en una incidencia de GitHub"
   L["Select all"] = "Seleccionar todo"
+  L["Questions? Discord:"] = "¿Preguntas? Discord:"
   -- UI/CanLearnList.lua
   L["Nothing to learn: open each character's profession windows so the Ledger knows their skills and recipes"] = "Nada que aprender: abre las ventanas de profesión de cada personaje para que el Libro de cuentas conozca sus habilidades y recetas"
   L["Recipe"] = "Receta"
@@ -1767,6 +1768,16 @@ AHLedger.AddLocale({ "esES", "esMX" }, function(L)
   L["A key binding, a macro or Enter in Auctionator's price or quantity box still posts."] = "Un atajo de teclado, una macro o Intro en la casilla de precio o cantidad de Auctionator siguen publicando."
   L["Below what a vendor pays: post at %s or more"] = "Por debajo de lo que paga un vendedor: publica a %s o más"
   -- UI/SettingsPage.lua
+  L["About"] = "Acerca de"
+  L["Version, how to report a bug or ask for help, and the Discord."] = "Versión, cómo informar de un error o pedir ayuda, y el Discord."
+  L["Version"] = "Versión"
+  L["Help and feedback"] = "Ayuda y comentarios"
+  L["Report a bug"] = "Informar de un error"
+  L["Opens the bug report to copy into a GitHub issue. Names, realms and gold amounts are left out."] = "Abre el informe de error para copiarlo en una incidencia de GitHub. Se omiten nombres, reinos y cantidades de oro."
+  L["Links"] = "Enlaces"
+  L["Discord"] = "Discord"
+  L["GitHub issues"] = "Incidencias de GitHub"
+  L["Click a link, press Ctrl+C to copy it, then paste it into your browser."] = "Haz clic en un enlace, pulsa Ctrl+C para copiarlo y pégalo en tu navegador."
   L["Accept"] = "Aceptar"
   L["restored from the previous-session copy. Price history and inventory were kept."] = "restaurado desde la copia de la sesión anterior. Se han conservado el historial de precios y el inventario."
   L["restored from the safety copy. Price history and inventory were kept."] = "restaurado desde la copia de seguridad. Se han conservado el historial de precios y el inventario."

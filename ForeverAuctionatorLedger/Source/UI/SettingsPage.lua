@@ -1,5 +1,5 @@
 -- The Settings page: a full page in the ledger view (opened by the cog button, shift-click on the minimap
--- button, /fal options, or a link from another page: UI.OpenSettings). Master-detail like Stats: ten sections on
+-- button, /fal options, or a link from another page: UI.OpenSettings). Master-detail like Stats: eleven sections on
 -- the left (role "side"; Goblinomics only in Goblinomics mode), the selected section's controls on the right (role
 -- "main"). Every control writes straight to AHLEDGER_DB.settings and applies live; the selected section is
 -- settings.settingsSection. The Blizzard Options page (UI/Options.lua) is only a small launcher.
@@ -1476,6 +1476,30 @@ local function buildSections(add, page)
     end
     b:action(L["Open Key Bindings"], openKeyBindings, { w = 160,
       note = function() return L["The Sniper keys are set there, under AddOns."] end })
+  end)
+
+  -- About -----------------------------------------------------------------------
+  add("about", function(b)
+    b:head(L["Version"])
+    b:note(("Forever Auctionator Ledger %s"):format(A.Version() or "?"), C.text)
+    b:head(L["Help and feedback"])
+    b:action(L["Report a bug"], function() UI.ShowBugReport(A.BugReport.Build(A.DB.Get(), A.BugReport.Env())) end, { w = 200,
+      note = function() return L["Opens the bug report to copy into a GitHub issue. Names, realms and gold amounts are left out."] end })
+    b:action(L["Help and what's new"], function() UI.OpenHelp() end, { w = 200,
+      note = function() return L["Answers to common questions, and what changed in each version (also /fal help)."] end })
+    b:head(L["Links"])
+    for _, d in ipairs({ { L["Discord"], A.LINKS.discord }, { L["GitHub issues"], A.LINKS.issues } }) do
+      local text = label(b, d[1])
+      local box = S.LinkBox(b.f, CONTENT_W - 4, d[2])
+      b:row(function(y)
+        text:ClearAllPoints()
+        text:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y)
+        box:ClearAllPoints()
+        box:SetPoint("TOPLEFT", b.f, "TOPLEFT", 2, y - 20)
+        return 20 + box:GetHeight() + 8
+      end)
+    end
+    b:note(L["Click a link, press Ctrl+C to copy it, then paste it into your browser."])
   end)
 end
 

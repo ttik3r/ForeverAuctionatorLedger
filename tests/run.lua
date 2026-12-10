@@ -2346,15 +2346,15 @@ do -- settings logic: scale, text size, sections, reset, key strings
   SE.SetTextSize(s, "large"); eq(s.textSize, "large", "set text size"); SE.SetTextSize(s, "normal"); eq(s.textSize, nil, "normal stores nothing")
   eq(SE.Font({}), "ellesmere", "font default is EllesmereUI's"); SE.SetFont(s, "game"); eq(s.font, "game", "game font stored")
   eq(SE.Font(s), "game", "game font read"); SE.SetFont(s, "ellesmere"); eq(s.font, nil, "EllesmereUI font stores nothing")
-  eq(#SE.SECTIONS, 10, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "keys", "key bindings is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
+  eq(#SE.SECTIONS, 11, "settings sections"); eq(SE.SECTIONS[#SE.SECTIONS].key, "about", "about is last"); eq(SE.SectionKey(nil), "general", "no settings section is General")
   do
     local function keys(list) local k = {} for _, d in ipairs(list) do k[#k + 1] = d.key end return table.concat(k, ",") end
     fresh()
     eq(A.Mode.Pro(), false, "settings sections: Ledger mode")
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,people,data,integrations,keys", "Ledger mode lists nine sections, no Goblinomics")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,people,data,integrations,keys,about", "Ledger mode lists ten sections, no Goblinomics")
     eq(SE.SectionKey("goblinomics"), "general", "a stored Goblinomics section falls back to General in Ledger mode")
     A.Mode.Set(true)
-    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys", "Goblinomics mode lists Goblinomics after Chat & alerts")
+    eq(keys(SE.VisibleSections()), "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys,about", "Goblinomics mode lists Goblinomics after Chat & alerts")
     eq(SE.SectionKey("goblinomics"), "goblinomics", "the Goblinomics section is valid in Goblinomics mode")
     A.Mode.Set(false)
     eq(SE.GoblinTab("crafts"), "crafts", "valid Goblinomics sub-tab kept"); eq(SE.GoblinTab("nope"), "sniper", "unknown sub-tab is Sniper"); eq(SE.GoblinTab(nil), "sniper", "no sub-tab is Sniper")

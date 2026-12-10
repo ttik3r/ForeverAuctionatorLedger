@@ -1127,6 +1127,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   -- UI/BugReport.lua
   L["Bug report: select all, copy, paste into a GitHub issue"] = "错误报告：全选、复制，粘贴到GitHub issue中"
   L["Select all"] = "全选"
+  L["Questions? Discord:"] = "有问题？Discord："
   -- UI/CanLearnList.lua
   L["Nothing to learn: open each character's profession windows so the Ledger knows their skills and recipes"] = "没有可学的：打开每个角色的专业窗口，让账本了解其技能和配方"
   L["Recipe"] = "配方"
@@ -1767,6 +1768,16 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   L["A key binding, a macro or Enter in Auctionator's price or quantity box still posts."] = "按键绑定、宏或在 Auctionator 的价格或数量框中按回车仍会上架。"
   L["Below what a vendor pays: post at %s or more"] = "低于商人收购价：请以 %s 或更高上架"
   -- UI/SettingsPage.lua
+  L["About"] = "关于"
+  L["Version, how to report a bug or ask for help, and the Discord."] = "版本、如何报告错误或寻求帮助，以及 Discord。"
+  L["Version"] = "版本"
+  L["Help and feedback"] = "帮助与反馈"
+  L["Report a bug"] = "报告错误"
+  L["Opens the bug report to copy into a GitHub issue. Names, realms and gold amounts are left out."] = "打开错误报告，可复制到 GitHub 问题中。不包含名字、服务器和金币数额。"
+  L["Links"] = "链接"
+  L["Discord"] = "Discord"
+  L["GitHub issues"] = "GitHub 问题"
+  L["Click a link, press Ctrl+C to copy it, then paste it into your browser."] = "点击链接，按 Ctrl+C 复制，然后粘贴到浏览器中。"
   L["Accept"] = "接受"
   L["restored from the previous-session copy. Price history and inventory were kept."] = "已从上次会话副本恢复。价格历史和库存已保留。"
   L["restored from the safety copy. Price history and inventory were kept."] = "已从安全副本恢复。价格历史和库存已保留。"

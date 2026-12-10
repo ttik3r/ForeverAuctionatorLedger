@@ -1266,6 +1266,34 @@ function S.SearchBox(parent, placeholder, onChange, delay)
   return f
 end
 
+-- A read-only one-line field holding text to copy (a link): clicking selects all, so Ctrl+C copies it, and typing
+-- puts the text back. box.edit is the EditBox.
+function S.LinkBox(parent, w, text)
+  local f = CreateFrame("Frame", nil, parent)
+  f:SetSize(w, S.theme.btnH)
+  f.bg = f:CreateTexture(nil, "BACKGROUND")
+  f.bg:SetAllPoints()
+  S.SetColor(f.bg, C.field)
+  f.edge = S.Border(f, C.fieldEdge)
+  local e = CreateFrame("EditBox", nil, f)
+  e:SetPoint("TOPLEFT", f, "TOPLEFT", 8, 0)
+  e:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 0)
+  e:SetFontObject(S.Fonts.base)
+  e:SetAutoFocus(false)
+  e:SetText(text)
+  e:SetCursorPosition(0)
+  e:HookScript("OnEditFocusGained", function(self) f.edge.SetColor(C.gold); self:HighlightText() end)
+  e:HookScript("OnEditFocusLost", function(self) f.edge.SetColor(C.fieldEdge); self:HighlightText(0, 0) end)
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  e:SetScript("OnTextChanged", function(self, user)
+    if user then self:SetText(text); self:HighlightText() end
+  end)
+  f.edit = e
+  S.Track(f, function(self) followHeight(self, S.theme.btnH) end)
+  return f
+end
+
 -- ## Standalone window chrome ---------------------------------------------------
 
 -- Title plaque: a tab that straddles the top edge of a frame, styled by theme.plaque:

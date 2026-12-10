@@ -5518,8 +5518,8 @@ do
     if view.page ~= "settings" then click(view.gear, "settings cog"); tickSeconds(0.2) end
     check(view.page == "settings", "could not show the Settings page")
   end
-  local ledgerListed = "general,look,modules,tooltips,chat,people,data,integrations,keys"
-  local proListed = "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys"
+  local ledgerListed = "general,look,modules,tooltips,chat,people,data,integrations,keys,about"
+  local proListed = "general,look,modules,tooltips,chat,goblinomics,people,data,integrations,keys,about"
 
   -- Ledger mode: nine sections, no Goblinomics; General has the mode switch and a live Opens on
   check(listed() == ledgerListed, "Ledger mode section list, got " .. listed())

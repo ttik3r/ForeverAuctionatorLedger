@@ -1127,6 +1127,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   -- UI/BugReport.lua
   L["Bug report: select all, copy, paste into a GitHub issue"] = "Отчёт об ошибке: выделите всё, скопируйте и вставьте в issue на GitHub"
   L["Select all"] = "Выделить всё"
+  L["Questions? Discord:"] = "Вопросы? Discord:"
   -- UI/CanLearnList.lua
   L["Nothing to learn: open each character's profession windows so the Ledger knows their skills and recipes"] = "Нечего изучать: откройте окна профессий каждого персонажа, чтобы Журнал знал их навыки и рецепты"
   L["Recipe"] = "Рецепт"
@@ -1767,6 +1768,16 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["A key binding, a macro or Enter in Auctionator's price or quantity box still posts."] = "Назначенная клавиша, макрос или Enter в поле цены или количества Auctionator всё равно выставляют лот."
   L["Below what a vendor pays: post at %s or more"] = "Ниже цены торговца: выставляйте по %s или дороже"
   -- UI/SettingsPage.lua
+  L["About"] = "О программе"
+  L["Version, how to report a bug or ask for help, and the Discord."] = "Версия, как сообщить об ошибке или попросить помощи, и Discord."
+  L["Version"] = "Версия"
+  L["Help and feedback"] = "Помощь и отзывы"
+  L["Report a bug"] = "Сообщить об ошибке"
+  L["Opens the bug report to copy into a GitHub issue. Names, realms and gold amounts are left out."] = "Открывает отчёт об ошибке, чтобы скопировать его в задачу на GitHub. Имена, миры и суммы золота не включаются."
+  L["Links"] = "Ссылки"
+  L["Discord"] = "Discord"
+  L["GitHub issues"] = "Задачи GitHub"
+  L["Click a link, press Ctrl+C to copy it, then paste it into your browser."] = "Нажмите на ссылку, нажмите Ctrl+C, чтобы скопировать её, и вставьте в браузер."
   L["Accept"] = "Принять"
   L["restored from the previous-session copy. Price history and inventory were kept."] = "восстановлено из копии прошлого сеанса. История цен и инвентарь сохранены."
   L["restored from the safety copy. Price history and inventory were kept."] = "восстановлено из страховочной копии. История цен и инвентарь сохранены."
