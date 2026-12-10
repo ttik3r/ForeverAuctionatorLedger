@@ -700,6 +700,7 @@ local STEPS = {
   { "ah", function(db) DB.MigrateAH(db) end },
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },
+  { "journalatorPairs", function(db) A.JImport.Relink(db) end }, -- after "ah": it redoes the tags of what it pairs
 }
 
 function DB.Remigrate(db)

@@ -175,6 +175,178 @@ local function otherRecords(list, r)
   return {}
 end
 
+---------------------------------------------------------------- pairing
+
+-- Journalator stores no auction duration and no link from an outcome to its posting. An auction runs 24 h at
+-- most (Query.DURATION_HOURS) and its mail is logged when it is closed, up to NATIVE_AFTER later.
+local MAX_DURATION = 24 * 3600
+local PAIR_SPAN = MAX_DURATION + NATIVE_AFTER
+local DEPOSIT_SLACK = 1          -- copper: the share of a deposit is rounded
+local DEPOSIT_DRIFT = 0.05       -- and the deposit refunded can differ a few percent from the one posted (far below the
+                                 -- 4x between two durations, so it still tells them apart)
+local TIME_STEP = 1e7            -- above the largest time rank (PAIR_SPAN - MAX_DURATION)
+
+local function byTimeKey(a, b)
+  if a.t ~= b.t then return a.t < b.t end
+  return (a.key or "") < (b.key or "")
+end
+
+-- Rank of posting b for outcome r of q units (lower is better; ranks compare as: deposit, fit, quantity, unit
+-- price, time). Deposit: a sale's refunded deposit is the deposit of the units it took (a failure has none to
+-- compare). Fit: the posting still holds q units. Quantity: it holds exactly q. Unit price: a sale's gross is
+-- unit x q (a failure has no price). Time: how far past a 24 h run the outcome is, so the posting closest before
+-- it wins; within the run the oldest wins (the caller scans oldest first and keeps the first of equals).
+local function rank(r, sale, q, b)
+  local p = b.rec
+  local fits = b.rem >= q
+  local dep = fits and 0 or 1
+  if fits and sale and p.deposit and (p.qty or 0) > 0 then
+    local share = p.deposit * q / p.qty
+    if math.abs(share - (r.depositBack or 0)) > math.max(DEPOSIT_SLACK, share * DEPOSIT_DRIFT) then dep = 1 end
+  end
+  local price = (sale and not (p.unit and r.gross == p.unit * q)) and 1 or 0
+  local score = ((dep * 2 + (fits and 0 or 1)) * 2 + (b.rem == q and 0 or 1)) * 2 + price
+  return score * TIME_STEP + math.max(0, r.t - p.t - MAX_DURATION), fits
+end
+
+-- Pairs imported sales and failures with the imported postings they closed, each by character and item, then by
+-- deposit, quantity, unit price and time (the posting before the outcome, within an auction's run plus the mail's
+-- life). A sale or failure that no single posting holds enough units for takes the best ranked postings until its
+-- units are covered; one that even all of them cannot cover stays unpaired. Rebuilds from scratch what the pairing
+-- decides, so it can run again over records it paired before:
+--   postings: state ("sold" | "expired" | "cancelled" of the last outcome, else "imported"), soldQty, endT (when
+--     the last units went) and ah (from a sale of theirs); remaining stays 0 (never open, nothing to match).
+--   sales: ah (from their cut); failures: ah (from their postings) and depositLost (the deposit share of the
+--     units, as Match does, when a posting gives it); both: link and itemID from the posting when they have none.
+-- postings, sales, failures: record arrays, any order; failures carry kind. Returns { [outcome] = its first
+-- posting }; an outcome holds one link, so a sale that drew on several postings links the first and sets the state
+-- of them all.
+function J.Pair(postings, sales, failures)
+  local links, events, buckets, order = {}, {}, {}, {}
+  for _, p in ipairs(postings) do order[#order + 1] = p end
+  table.sort(order, byTimeKey)
+  for _, p in ipairs(order) do
+    p.state, p.soldQty, p.endT, p.ah = "imported", nil, nil, nil
+    local k = tostring(p.char) .. "|" .. tostring(p.itemName)
+    local list = buckets[k]
+    if not list then list = { lo = 1 }; buckets[k] = list end
+    list[#list + 1] = { rec = p, rem = p.qty or 0 }
+  end
+  for _, r in ipairs(sales) do events[#events + 1] = { rec = r, sale = true, kind = "sold", picks = {} } end
+  for _, r in ipairs(failures) do events[#events + 1] = { rec = r, kind = r.kind, picks = {} } end
+  table.sort(events, function(a, b) return byTimeKey(a.rec, b.rec) end)
+
+  for _, e in ipairs(events) do
+    local r, q = e.rec, e.rec.qty or 0
+    local list = buckets[tostring(r.char) .. "|" .. tostring(r.itemName)]
+    if list and q > 0 then
+      local lo = list.lo -- outcomes come oldest first: what is used up or too old for this one is for every later one
+      while list[lo] and (list[lo].rem == 0 or r.t - list[lo].rec.t > PAIR_SPAN) do lo = lo + 1 end
+      list.lo = lo
+      local best, bestScore, bestFits
+      for i = lo, #list do
+        local b = list[i]
+        if b.rec.t > r.t then break end
+        if b.rem > 0 then
+          local score, fits = rank(r, e.sale, q, b)
+          if not bestScore or score < bestScore then best, bestScore, bestFits = b, score, fits end
+        end
+      end
+      local picks
+      if best and bestFits then
+        picks = { best }
+      elseif best then
+        local cand, total = {}, 0
+        for i = lo, #list do
+          local b = list[i]
+          if b.rec.t > r.t then break end
+          if b.rem > 0 then cand[#cand + 1] = { b = b, score = rank(r, e.sale, q, b), i = i }; total = total + b.rem end
+        end
+        if total >= q then
+          table.sort(cand, function(x, y) if x.score ~= y.score then return x.score < y.score end return x.i < y.i end)
+          picks = {}
+          for _, c in ipairs(cand) do picks[#picks + 1] = c.b end
+        end
+      end
+      local need, share = q, nil
+      for _, b in ipairs(picks or {}) do
+        local n = math.min(need, b.rem)
+        if n > 0 then
+          local p = b.rec
+          if p.deposit and (p.qty or 0) > 0 then share = (share or 0) + p.deposit * n / p.qty end
+          b.rem, need = b.rem - n, need - n
+          p.state = e.kind
+          if e.sale then p.soldQty = (p.soldQty or 0) + n end
+          if b.rem == 0 then p.endT = r.t end
+          e.picks[#e.picks + 1] = p
+        end
+      end
+      if not e.sale and share and e.picks[1] then r.depositLost = A.Util.Round(share) end
+    end
+  end
+
+  -- the AH: a sale tells it by its cut, its postings and the failures of those take it from the sale
+  for _, e in ipairs(events) do
+    if e.sale then
+      e.rec.ah = A.Util.AHFromCut(e.rec.gross, e.rec.cut)
+      for _, p in ipairs(e.picks) do p.ah = p.ah or e.rec.ah end
+    end
+  end
+  for _, e in ipairs(events) do
+    local r, first = e.rec, e.picks[1]
+    if not e.sale then
+      r.ah = nil
+      for _, p in ipairs(e.picks) do r.ah = r.ah or p.ah end
+    end
+    if first then
+      links[r] = first
+      if not r.link then r.link = first.link end
+      r.itemID = r.itemID or first.itemID
+    end
+  end
+  return links
+end
+
+-- Pairs again the imported records already in the save (DB STEPS "journalatorPairs"): earlier imports paired the
+-- oldest posting first and linked a sale to its first posting only, which left sales and failures on the wrong post
+-- (a different deposit, quantity or price), posts with no outcome and no AH tag, and posts marked sold or expired
+-- with nothing linked to them. Only records with src = "journalator" are read or changed, live and archived; ours
+-- are never touched. Also puts the other-activity lists in time order (an import left them out of it). Running it
+-- again changes nothing.
+function J.Relink(db)
+  db = db or A.DB.Get()
+  local posts, sales, fails = {}, {}, {}
+  local function gather(m)
+    for _, p in pairs(type(m.postings) == "table" and m.postings or {}) do
+      if type(p) == "table" and p.src == "journalator" then posts[#posts + 1] = p end
+    end
+    for _, r in ipairs(type(m.sales) == "table" and m.sales or {}) do
+      if r.src == "journalator" then sales[#sales + 1] = r end
+    end
+    for _, r in ipairs(type(m.failures) == "table" and m.failures or {}) do
+      if r.src == "journalator" then fails[#fails + 1] = r end
+    end
+  end
+  gather(db)
+  local months = type(db.archive) == "table" and db.archive or {}
+  for _, m in pairs(months) do if type(m) == "table" then gather(m) end end
+  if #posts + #sales + #fails > 0 then
+    local links = J.Pair(posts, sales, fails)
+    for _, list in ipairs({ sales, fails }) do
+      for _, r in ipairs(list) do
+        local p = links[r]
+        r.postingId = p and p.id or nil
+      end
+    end
+  end
+  if A.Query then
+    A.Query.SortByTime(db.other)
+    for _, m in pairs(months) do
+      if type(m) == "table" and type(m.other) == "table" then A.Query.SortByTime(m.other) end
+    end
+  end
+end
+
 ---------------------------------------------------------------- mapping
 
 -- stores: ordered array of { id = "...", logs = { Invoices, Posting, Failures } }.
@@ -209,8 +381,6 @@ function J.Map(stores)
     end
     return true
   end
-
-  local events = {}  -- sales and failures, for pairing with postings
 
   for _, store in ipairs(stores) do
     local logs, occ = store.logs or {}, {}
@@ -263,7 +433,6 @@ function J.Map(stores)
             }
             rec.itemID = A.Util.ItemIDFromLink(link)
             out.sales[#out.sales + 1] = rec
-            events[#events + 1] = { kind = "sale", rec = rec }
             stats.sales = stats.sales + 1
           end
         else
@@ -297,7 +466,6 @@ function J.Map(stores)
           }
           rec.itemID = A.Util.ItemIDFromLink(rec.link)
           out.failures[#out.failures + 1] = rec
-          events[#events + 1] = { kind = kind, rec = rec }
           stats.failures = stats.failures + 1
         end
       end
@@ -341,49 +509,12 @@ function J.Map(stores)
 
   local function byTime(a, b) return a.t < b.t end
   for _, list in pairs(out) do table.sort(list, byTime) end
-  table.sort(events, function(a, b) return a.rec.t < b.rec.t end)
 
-  -- Pair imported postings with imported sales and failures. Imported postings are
-  -- always closed ("sold" / "expired" / "cancelled" / "imported"), never "open",
+  -- Imported postings are always closed ("sold" / "expired" / "cancelled" / "imported"), never "open",
   -- so they cannot take part in matching of future mail.
-  local buckets = {}
-  for _, p in ipairs(out.postings) do
-    local k = p.char .. "|" .. p.itemName
-    buckets[k] = buckets[k] or {}
-    table.insert(buckets[k], { rec = p, rem = p.qty })
-  end
-  for _, e in ipairs(events) do
-    local r = e.rec
-    local list = buckets[r.char .. "|" .. r.itemName]
-    if list then
-      local picks, left = {}, r.qty
-      for _, b in ipairs(list) do
-        if b.rem >= r.qty and b.rec.t <= r.t then picks = { b }; left = 0; break end
-      end
-      if left > 0 then
-        for _, b in ipairs(list) do
-          if left <= 0 then break end
-          if b.rem > 0 and b.rec.t <= r.t then picks[#picks + 1] = b; left = left - b.rem end
-        end
-      end
-      local need, share = r.qty, nil
-      for _, b in ipairs(picks) do
-        local n = math.min(need, b.rem)
-        if n > 0 then
-          if b.rec.deposit and b.rec.qty > 0 then
-            share = (share or 0) + b.rec.deposit * n / b.rec.qty
-          end
-          b.rem = b.rem - n
-          need = need - n
-          b.rec.state = e.kind == "sale" and "sold" or e.kind
-        end
-      end
-      if picks[1] then
-        r._post = picks[1].rec
-        if e.kind ~= "sale" and need == 0 and share then r.depositLost = A.Util.Round(share) end
-        if e.kind == "sale" and not r.link then r.link = picks[1].rec.link; r.itemID = picks[1].rec.itemID end
-      end
-    end
+  local links = J.Pair(out.postings, out.sales, out.failures)
+  for _, list in ipairs({ out.sales, out.failures }) do
+    for _, r in ipairs(list) do r._post = links[r] end
   end
 
   out.stats = stats
@@ -439,7 +570,9 @@ function J.Apply(plan, done, source)
       end
       defer(step)
     else
-      if A.Query then for _, name in ipairs({ "sales", "purchases", "failures" }) do A.Query.SortByTime(db[name]) end end
+      -- sales, purchases, failures and other activity are read in time order (Query.Filter skips the old
+      -- records of a sorted list); an import that brings older records leaves a list out of order
+      if A.Query then for _, name in ipairs({ "sales", "purchases", "failures", "other" }) do A.Query.SortByTime(db[name]) end end
       A.Data.Changed()
       done()
     end
