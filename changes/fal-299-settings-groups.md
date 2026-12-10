@@ -6,4 +6,5 @@ section: changed
   alerts, Data & backups and others when the window is small) show a Jump to
   row of their sub-headings above the controls. Search results are grouped by
   section, with the matching words in gold and the sub-heading each setting
-  sits under; clicking a result goes straight to that setting. (FAL-299)
+  sits under; clicking a result goes straight to that setting. Each section's
+  count covers all its matches, and Russian searches now ignore case. (FAL-299)

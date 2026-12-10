@@ -8269,7 +8269,7 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
     for ch in ("undo last import"):gmatch(".") do PG.char(ch) end
     tickSeconds(0.3)
     local bar, row = sp.hits.bars[1], hit("Data & backups: Undo last import")
-    check(bar:IsVisible() and plain(bar.text:GetText()) == "Data & backups  Data" and bar.count:GetText() == tostring(#bar.place.rows),
+    check(bar:IsVisible() and plain(bar.text:GetText()) == "Data & backups  Data" and bar.count:GetText() == tostring(bar.place.count),
       "the hit bar does not read its place, heading and count: " .. plain(bar.text:GetText()) .. " / " .. tostring(bar.count:GetText()))
     check(row and row.rec.under and plain(row.text:GetText()) == "Undo last import  " .. row.rec.under, "the hit row does not name its sub-heading")
     check(row and row:GetTop() <= bar:GetBottom() + 0.5 and row.text:GetLeft() >= bar.text:GetLeft() + 8, "the hit row is not indented under its bar")
@@ -8311,6 +8311,30 @@ do -- AHL-221: Settings search, the Help page, its ? button, its links and /fal 
       end
     end
     check(bars >= 2, "a query over several places drew " .. bars .. " bar(s)")
+    -- a bar counts every match in its place, also those past the twelve hits kept
+    sp.search:SetText("s"); tickSeconds(0.1)
+    local all, beyond = {}, false
+    for _, rec in ipairs((SE.Search(sp.index, "s", 100000))) do local k = SE.SearchPlace(rec); all[k] = (all[k] or 0) + 1 end
+    for _, b in ipairs(sp.hits.bars) do
+      if b:IsVisible() then
+        local want = all[b.place.place]
+        check(b.count:GetText() == tostring(want), "bar " .. b.place.place .. " counts " .. tostring(b.count:GetText()) .. ", not its " .. tostring(want) .. " matches")
+        if want and want > #b.place.rows + (b.place.sec and 1 or 0) then beyond = true end
+      end
+    end
+    check(beyond, "the query 's' should leave some place with more matches than hits kept")
+    -- a '|' in a label is drawn as it is, not taken for an escape code
+    local fake = { section = "look", text = "Fake|hold row" }
+    sp.index[#sp.index + 1] = fake
+    sp.search:SetText("fake|hold"); tickSeconds(0.1)
+    local drawn = {}
+    for _, h in ipairs(sp.hits.rows) do
+      if h:IsVisible() and h.rec == fake then
+        for _, p in ipairs(PG.drawList(true)) do if p.k == "t" and p.o == h.text then drawn[#drawn + 1] = p.s end end
+      end
+    end
+    check(table.concat(drawn) == "Fake|hold row", "a '|' in a label is drawn as: " .. table.concat(drawn))
+    for i = #sp.index, 1, -1 do if sp.index[i] == fake then table.remove(sp.index, i) end end
     sp:ClearSearch()
 
     -- every indexed setting: searching its words finds it, and the hit lands with it on screen

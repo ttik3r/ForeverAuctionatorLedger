@@ -62,6 +62,23 @@ return function(A, eq, fresh, NOW)
   eq(runs("Sell price, buy price", "price"), "price|price", "every occurrence is marked")
   eq(runs("Text size", "zzz"), "", "no match, no run")
 
+  -- Cyrillic capitals fold too (ruRU): a lower-case query finds a capitalised label, Ё included, and the marks fit
+  local ru = { { section = "look", text = "Размер текста" }, { section = "look", text = "Ёмкость сумок" }, { section = "look", text = "ЯЩИК" } }
+  eq(texts((SE.Search(ru, "размер"))), "Размер текста", "a lower-case Cyrillic query finds a capitalised word")
+  eq(texts((SE.Search(ru, "ёмкость"))), "Ёмкость сумок", "Ё folds to ё")
+  eq(texts((SE.Search(ru, "ящик"))), "ЯЩИК", "the end of the alphabet (Я, Щ) folds")
+  eq(texts((SE.Search(ru, "ТЕКСТА"))), "Размер текста", "an upper-case query finds a lower-case word")
+  eq(runs("Размер текста", "РАЗМЕР"), "Размер", "the gold run covers the capitalised word")
+
+  -- a place's count holds every match there, not only the hits kept
+  local many = {}
+  for i = 1, 15 do many[i] = { section = "look", text = "Row " .. i } end
+  many[16] = { section = "general", text = "Row on General" }
+  local kept, total, counts = SE.Search(many, "row")
+  eq(#kept .. "|" .. total, "12|16", "twelve kept of sixteen")
+  local ps = SE.SearchPlaces(kept, counts)
+  eq(#ps .. "|" .. ps[1].count .. "|" .. #ps[1].rows, "1|15|12", "Look's bar counts its fifteen matches though twelve show")
+
   -- ## Help topics: unique keys, text everywhere, every link goes somewhere real
   local keys = {}
   for _, t in ipairs(H.Topics()) do

@@ -1834,15 +1834,17 @@ function UI.CreateSettingsPage(parent, ctx)
     pool[i] = b
     return b
   end
+  -- text drawn as it is: a '|' in it doubled, so it starts no escape code
+  local function literal(text) return (text:gsub("|", "||")) end
   -- text with the runs that match the query in gold
   local function marked(text, words)
     local out, at = {}, 1
     for _, r in ipairs(SE.SearchMarks(text, words)) do
-      out[#out + 1] = text:sub(at, r[1] - 1)
-      out[#out + 1] = S.Color(text:sub(r[1], r[2]), "gold")
+      out[#out + 1] = literal(text:sub(at, r[1] - 1))
+      out[#out + 1] = S.Color(literal(text:sub(r[1], r[2])), "gold")
       at = r[2] + 1
     end
-    out[#out + 1] = text:sub(at)
+    out[#out + 1] = literal(text:sub(at))
     return table.concat(out)
   end
   function page.layoutHits()
@@ -1851,7 +1853,7 @@ function UI.CreateSettingsPage(parent, ctx)
     local footH = math.ceil(S.RowH(20, S.Fonts.small))
     local words = SE.SearchWords(search:GetText())
     local entries = {}
-    for _, p in ipairs(SE.SearchPlaces(list)) do
+    for _, p in ipairs(SE.SearchPlaces(list, page.hitCounts)) do
       entries[#entries + 1] = { place = p }
       for _, rec in ipairs(p.rows) do entries[#entries + 1] = { rec = rec } end
     end
@@ -1866,14 +1868,14 @@ function UI.CreateSettingsPage(parent, ctx)
         b.place, b.rec = p, p.sec or { section = p.section, tab = p.tab, kind = "section" }
         b.text:SetWidth(w - 12 - COUNT_W)
         b.text:SetText(S.Color(p.place, "gold") .. (p.group and ("  " .. S.Color(p.group, "muted")) or ""))
-        b.count:SetText(tostring(#p.rows + (p.sec and 1 or 0)))
+        b.count:SetText(tostring(p.count))
       else
         local rec = e.rec
         nr = nr + 1
         b, gap = hitButton(hits.rows, nr), 0
         b.rec = rec
         b.text:SetWidth(w - HIT_INDENT - 6)
-        b.text:SetText(marked(rec.text, words) .. ((rec.under and not rec.head) and ("  " .. S.Color(rec.under, "muted")) or ""))
+        b.text:SetText(marked(rec.text, words) .. ((rec.under and not rec.head) and ("  " .. S.Color(literal(rec.under), "muted")) or ""))
       end
       local h = math.max(S.RowH(26), math.ceil(b.text:GetStringHeight() or 0) + 10)
       cut = cut or -y + gap + h + ((i < #entries or n > #list) and footH or 0) > room
@@ -1995,12 +1997,12 @@ function UI.CreateSettingsPage(parent, ctx)
     hits:SetShown(on)
     scroll:SetShown(not on)
     if not on then
-      self.hitList, self.hitCount = nil, nil
+      self.hitList, self.hitCount, self.hitCounts = nil, nil, nil
       if was then self.layout() end -- the Jump to row comes back
       return
     end
     if not was then jump:Hide() end
-    self.hitList, self.hitCount = SE.Search(self.index, text) -- builds every section: the index covers them all
+    self.hitList, self.hitCount, self.hitCounts = SE.Search(self.index, text) -- builds every section: the index covers them all
     self.layoutHits()
   end
 
