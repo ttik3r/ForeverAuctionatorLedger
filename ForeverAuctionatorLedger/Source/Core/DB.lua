@@ -768,6 +768,9 @@ local STEPS = {
   -- copies its posting's cancelFee, which may be a purchase's price (FAL-305): the buy-fee check runs on it again.
   -- Nothing may assume this is the last step: another step can come before or after it.
   { "relink", function(db, copy) A.Match.Relink(db, copy); clearBuyFees(db) end },
+  -- FAL-306: linked sales recorded at their mail time move back to their auction's end, once (Relink clamps the
+  -- sales it links itself, so a relink run after this mark needs no rerun of it)
+  { "saleClamp", function(db) A.Match.ClampSales(db) end },
 }
 
 function DB.Remigrate(db)
