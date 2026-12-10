@@ -1,18 +1,20 @@
--- Sniper recommendations (AHL-160): items worth a live Sniper search, found in Auctionator's price data for every
--- item without scanning. An item is recommended when Auctionator saw it today at or below the Sniper's buy share of
--- its usual price (Market.ValueOf: 14-day median, at least 3 days of data), it is listed in volume, the profit per
--- unit after the AH cut is worth the trouble and you hold fewer than its target (Targets.SniperKeep: the item's
--- Targets row, else the stock cap). Pure Lua; reads Auctionator
--- through A.History and A.Market, the records through A.Flips and A.Inventory.
+-- Sniper recommendations (AHL-160, FAL-343): items worth a live Sniper search, found in Auctionator's price data for
+-- every item without scanning. An item is recommended when Auctionator saw it today at or below the Sniper's buy share
+-- of its usual price (DealMath.Quality: the recency-weighted median of the daily lows, at least 3 days of data, steady
+-- enough to trust), it is listed in volume, the profit per unit after the AH cut at the risk-discounted resale price
+-- (DealMath's safe price, docs/deal-math.md) is worth the trouble and you hold fewer than its target
+-- (Targets.SniperKeep: the item's Targets row, else the stock cap). Pure Lua; reads Auctionator through A.History,
+-- A.Market and A.DealMath, the records through A.Flips and A.Inventory.
 --
 -- API
---   Compute(opts)   rows, st. rows: { itemID, key, current, value, pct (current / value), profit (per unit after
---                   the cut), volume (median listed per day), days (days of price data), held, flips, flipROI,
---                   score }, best score first, at most opts.limit (P.LIMIT). st: counts of why items dropped out:
---                   { seen, noPrice, stale, noHistory, lowVolume, notCheap, lowProfit, held, picked }.
+--   Compute(opts)   rows, st. rows: { itemID, key, current, value (usual price), safe (resale price the profit
+--                   rests on), pct (current / value), profit (per unit after the cut), volume (median listed per
+--                   day), days (days of price data), held, flips, flipROI, score }, best score first, at most
+--                   opts.limit (P.LIMIT). st: counts of why items dropped out:
+--                   { seen, noPrice, stale, noHistory, volatile, lowVolume, flooded, notCheap, lowProfit, held, picked }.
 --                   opts (tests and callers that want other limits): { db, now, keys (iterator or array; default
 --                   History.Keys), ah (the resale AH; default Sniper.ResaleAH: value, current price and cut are
---                   all read at it), valueOf(key, now) -> Market.ValueOf result, currentOf(key), ageOf(itemID),
+--                   all read at it), qualityOf(key, now) -> DealMath.Quality result, currentOf(key), ageOf(itemID),
 --                   heldOf(itemID), roiOf(itemID) -> Flips.ItemROI result, keepOf(itemID) -> units to hold or nil
 --                   (no limit), cut, pct, minVolume, minProfit,
 --                   limit }. Called without opts the result is memoised in two parts. The walk over every
@@ -36,7 +38,7 @@ A.SniperPicks = P
 P.LIMIT = 200
 P.TTL = 60
 P.FRAME_MS = 8                    -- profiler ms per frame the walk may take (a frame at 60 fps is about 16 ms)
-P.MIN_DAYS = A.Market.VALUE_MIN_DAYS -- days of price data before a usual price counts
+P.MIN_DAYS = A.DealMath.MIN_DAYS -- days of price data before a usual price counts
 P.DEFAULT_MIN_VOLUME = 5          -- units listed per day
 P.DEFAULT_MIN_PROFIT = 10000      -- copper per unit after the cut (1g)
 P.DEFAULT_SCAN_TOP = 50
@@ -107,21 +109,25 @@ local function defaultROI(itemID)
 end
 
 -- Price side of one item key (Auctionator's data and the settings, no records): a candidate { itemID, key, current,
--- value, pct, profit, volume, days }, or nil and the st field that counts why it dropped out (nil: not an item key).
+-- value, safe, pct, profit, volume, days }, or nil and the st field that counts why it dropped out (nil: not an item
+-- key). The usual price is the recency-weighted one: a 14-day median overstates what a dip resells for (by ~25% on
+-- past dips, docs/deal-math.md); the profit rests on the safe price, the usual price less its volatility.
 local function candidate(key, c)
   local id = tonumber(key:match("^(%d+)$"))
   if not id then return nil end
   local current = c.currentOf(key)
   if not (type(current) == "number" and current > 0) then return nil, "noPrice" end
   if c.ageOf(id) ~= 0 then return nil, "stale" end -- not seen today (unknown counts as not today)
-  local v = c.valueOf(key, c.now)
-  if not (v and v.source == "median" and v.value and v.value > 0 and (v.days or 0) >= P.MIN_DAYS) then return nil, "noHistory" end
-  if not (v.volume and v.volume >= c.minVolume) then return nil, "lowVolume" end
-  if current > v.value * c.pct then return nil, "notCheap" end
-  local profit = A.Market.AfterCut(v.value, nil, c.cut) - current
+  local q = c.qualityOf(key, c.now)
+  if not (q and q.price and q.price > 0 and (q.days or 0) >= P.MIN_DAYS) then return nil, "noHistory" end
+  if not (q.sigma and q.sigma < A.DealMath.MAX_SIGMA) then return nil, "volatile" end
+  if not (q.volume and q.volume >= c.minVolume) then return nil, "lowVolume" end
+  if current > q.price * c.pct then return nil, "notCheap" end
+  if q.flooded then return nil, "flooded" end -- a cheap day with a wave of new listings: the dip is the new price
+  local profit = A.Market.AfterCut(q.safe, nil, c.cut) - current
   if profit < c.minProfit or profit <= 0 then return nil, "lowProfit" end
-  return { itemID = id, key = key, current = current, value = v.value, pct = current / v.value, profit = profit,
-    volume = v.volume, days = v.days }
+  return { itemID = id, key = key, current = current, value = q.price, safe = q.safe, pct = current / q.price, profit = profit,
+    volume = q.volume, days = q.days }
 end
 
 -- Record side of a candidate: its target and the flip ROI. Returns a new row, or nil, "held".
@@ -134,8 +140,8 @@ local function pick(cand, c)
   local flips, flipROI = roi and roi.flips or nil, roi and roi.avgROI or nil
   local score = cand.profit
   if flips and flips >= P.FLIP_MIN and flipROI and flipROI > 0 then score = cand.profit * (1 + math.min(flipROI, 1)) end
-  return { itemID = id, key = cand.key, current = cand.current, value = cand.value, pct = cand.pct, profit = cand.profit,
-    volume = cand.volume, days = cand.days, held = held, flips = flips, flipROI = flipROI, score = score }
+  return { itemID = id, key = cand.key, current = cand.current, value = cand.value, safe = cand.safe, pct = cand.pct,
+    profit = cand.profit, volume = cand.volume, days = cand.days, held = held, flips = flips, flipROI = flipROI, score = score }
 end
 
 -- One key: a candidate into cands, or the reason it dropped out counted in st (keys that are not item keys count nowhere).
@@ -230,7 +236,8 @@ end
 
 function P.Compute(opts)
   opts = opts or {}
-  local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, lowVolume = 0, notCheap = 0, lowProfit = 0, held = 0, picked = 0 }
+  local st = { seen = 0, noPrice = 0, stale = 0, noHistory = 0, volatile = 0, lowVolume = 0, flooded = 0, notCheap = 0, lowProfit = 0,
+    held = 0, picked = 0 }
   if not (A.Modules.On("sniper") and A.DB.ready) then return {}, st end
   local shared = next(opts) == nil
   local db, now = opts.db or A.DB.Get(), opts.now or time()
@@ -239,7 +246,7 @@ function P.Compute(opts)
   local c = { now = now, cut = opts.cut or A.Sniper.Cut(ah), pct = opts.pct or A.Sniper.DefaultPct(),
     minVolume = opts.minVolume or P.MinVolume(s), minProfit = opts.minProfit or P.MinProfit(s),
     keepOf = opts.keepOf or function(id) return A.Targets.SniperKeep(db, id, now) end,
-    valueOf = opts.valueOf or function(key, t) return A.Market.ValueOf(key, t, db, ah) end,
+    qualityOf = opts.qualityOf or function(key, t) return A.DealMath.Quality(key, t, ah) end,
     currentOf = opts.currentOf or currentAt(ah), ageOf = opts.ageOf or defaultAge, roiOf = opts.roiOf or defaultROI }
   local limit = opts.limit or P.LIMIT
   local sig, cands, s
