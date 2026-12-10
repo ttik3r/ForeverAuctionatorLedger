@@ -62,8 +62,8 @@ return {
       P.look("about links")
       P.click(settings.aboutBug)
       bugReport(P)
-      -- A player expects Escape on the report to close only the report (FAL-354: with nothing focused it closes the
-      -- Ledger window too). Reopen Settings when the window went, so the rest of the journey runs.
+      -- A player expects Escape on the report to close only the report (FAL-354). Reopen Settings either way, so the
+      -- rest of the journey runs when the window went too.
       P.expect(P.window():IsShown(), "Escape on the bug report leaves the Ledger window open")
       P.open("settings")
       P.eq(P.view().page, "settings", "the player reopens Settings")
@@ -256,6 +256,52 @@ return {
       P.expect(not b:IsShown(), "/fal minimap hides the button")
       P.slash("/fal minimap")
       P.expect(b:IsShown(), "/fal minimap shows the button again")
+    end,
+  },
+  {
+    name = "escape-dialogs",
+    title = "Escape closes the Ledger dialog on top, then the window under it",
+    covers = { "fal-354-bug-escape" },
+    features = { "Commands and bug reports", "Activity", "Backups, imports and exports" },
+    boot = { pro = false, size = "1100x700" },
+    run = function(P)
+      local function escapes(dialog, what)
+        if not P.expect(dialog and dialog:IsShown(), what .. " opens") then return end
+        P.escape()
+        P.expect(not dialog:IsShown(), "Escape closes " .. what)
+        P.expect(P.window():IsShown(), "Escape on " .. what .. " leaves the Ledger window open")
+        P.wait(0.1)
+        P.escape()
+        P.expect(not P.window():IsShown(), "the next Escape after " .. what .. " closes the Ledger window")
+      end
+      P.step("the bug report over Settings")
+      P.open("settings")
+      P.click(P.view().pages.settings.rows.about)
+      P.click(P.view().pages.settings.aboutBug)
+      escapes(AHLedgerBugReport, "the bug report")
+
+      P.step("Add entry over Activity")
+      P.open("activity")
+      P.click(P.view().pages.activity.addButton)
+      escapes(AHLedgerEntryFrame, "the Add entry dialog")
+
+      P.step("Import string over Settings > Data")
+      P.open("settings")
+      local page = P.view().pages.settings
+      P.click(page.rows.data)
+      local target = { text = P.A.L["Import string..."], within = page.scroll }
+      while not P.has(target) do
+        local before = page.scroll:GetVerticalScroll()
+        P.wheel(page.scroll, -4)
+        if page.scroll:GetVerticalScroll() == before then break end
+      end
+      P.click(target)
+      escapes(AHLedgerDataImportFrame, "the import dialog")
+
+      P.step("with no dialog open, Escape closes the window at once")
+      P.open("activity")
+      P.escape()
+      P.expect(not P.window():IsShown(), "Escape closes the Ledger window")
     end,
   },
 }
