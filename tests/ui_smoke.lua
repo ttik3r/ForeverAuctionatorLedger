@@ -2084,10 +2084,56 @@ check(dp.hits[1].chance and dp.hits[1].confidence, "hit without a sell chance")
   local nh = #Sn.Hits(); PG.fire(dp.rlist.scrollBox, "OnMouseWheel", -1); tickSeconds(0.1); checkNoErrors("wheel script")
   check(#Sn.Hits() == nh, "wheel script must do nothing when switched off")
   A.DB.Get().settings.sniperWheel = nil
-  -- price rose: refused
-  click(buyFor(14047), "Buy second"); PG.fireEvent("COMMODITY_PRICE_UPDATED", 5000, 20000); tickSeconds(0.2)
-  check(visibleTexts():find("Price went up, not bought", 1, true), "refusal message missing")
-  click(visibleButton("Cancel"), "Cancel refused")
+  -- A rejected popup must not leave the binding waiting for a dialog that never opened.
+  local popup, realShow = nil, StaticPopup_Show
+  StaticPopup_Show = function() return nil end
+  A.DB.Get().settings.sniperAsk = "always"
+  AHLedger_SnipeBuy()
+  PG.fireEvent("COMMODITY_PRICE_UPDATED", 850, 3400); tickSeconds(0.2)
+  AHLedger_SnipeBuy()
+  check(Sn.Pending() == nil, "unavailable confirmation did not cancel the purchase")
+  check(calls.confirm == 2, "unavailable confirmation should never pay")
+  check(visibleTexts():find("confirmation window is not available", 1, true), "unavailable confirmation did not say why")
+  -- Declining an ask skips this listing: the binding must move on instead of asking again.
+  StaticPopup_Show = function(which, text, _, data) popup = { which = which, text = text, data = data }; return popup end
+  local function twoListings()
+    Sn.Start({ 14047, 2589 })
+    Sn.Step(); PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 14047)
+    Sn.Step(); PG.fireEvent("COMMODITY_SEARCH_RESULTS_UPDATED", 2589); tickSeconds(0.2)
+  end
+  twoListings()
+  local first = Sn.Queue()[1]
+  AHLedger_SnipeBuy()
+  if first then PG.fireEvent("COMMODITY_PRICE_UPDATED", first.unitPrice, first.unitPrice * first.units) end
+  AHLedger_SnipeBuy()
+  check(popup and popup.which == "AHLEDGER_SNIPER_BUY", "Buy next did not open the confirmation")
+  check(calls.confirm == 2, "Buy next paid without a confirmation click")
+  if popup then StaticPopupDialogs[popup.which].OnCancel(nil, popup.data) end
+  A.DB.Get().settings.sniperAsk = nil
+  popup = nil
+  AHLedger_SnipeBuy()
+  local nextBuy = Sn.Pending()
+  check(first and nextBuy and nextBuy.itemID ~= first.itemID, "Buy next did not advance after declining the confirmation")
+  Sn.CancelPurchase()
+  twoListings()
+  AHLedger_SnipeBuy()
+  local raised = Sn.Pending()
+  if raised then PG.fireEvent("COMMODITY_PRICE_UPDATED", 5000, 5000 * raised.qty) end
+  check(popup and popup.which == "AHLEDGER_SNIPER_BUY", "price offer did not open automatically")
+  if popup then StaticPopupDialogs[popup.which].OnCancel(nil, popup.data) end
+  popup = nil
+  AHLedger_SnipeBuy()
+  nextBuy = Sn.Pending()
+  check(raised and nextBuy and nextBuy.itemID ~= raised.itemID, "Buy next did not advance after declining the new price")
+  -- A quote above the deal price is offered at the new price; only accepting it pays.
+  if nextBuy then PG.fireEvent("COMMODITY_PRICE_UPDATED", 5000, 5000 * nextBuy.qty) end
+  tickSeconds(0.2)
+  check(popup and popup.which == "AHLEDGER_SNIPER_BUY", "new price offer missing")
+  check(calls.confirm == 2, "new price was paid without a confirmation click")
+  if popup then StaticPopupDialogs[popup.which].OnAccept(nil, popup.data) end
+  check(calls.confirm == 3, "accepting the offered price did not confirm it")
+  PG.fireEvent("COMMODITY_PURCHASE_SUCCEEDED")
+  StaticPopup_Show = realShow
   -- AH closed again: a press says so
   PG.fireEvent("AUCTION_HOUSE_CLOSED"); tickSeconds(0.2)
   AHLedger_SnipeScan(); tickSeconds(0.1)

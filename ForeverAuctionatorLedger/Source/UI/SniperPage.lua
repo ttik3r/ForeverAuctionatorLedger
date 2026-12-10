@@ -63,6 +63,80 @@ function UI.GoldMode(page)
   return A.Modules.ToolOn(m) and m or nil
 end
 
+-- A confirmation is tied to the quote the player sees. Only this dialog's Buy button approves it.
+local ASK_POPUP = "AHLEDGER_SNIPER_BUY"
+local askShown -- the info the window shows now
+
+local function askText(info)
+  local name = U.ReadableString(info.link, "Sniper item link") or M.NameOf(info.itemID) or L["Item %s"]:format(info.itemID)
+  local text = L["Buy %d × %s for %s total?"]:format(info.qty, name, U.Coins(info.totalPrice, true))
+  if info.reason == "price" then
+    return text .. "\n\n" .. L["The new price is above your buy threshold. The scan showed %s total."]:format(U.Coins(info.wasTotal, true))
+  elseif info.reason == "rise" then
+    return text .. "\n\n" .. L["The scan showed %s total."]:format(U.Coins(info.wasTotal, true))
+  elseif info.reason == "above" then
+    return text .. "\n\n" .. L["This exceeds your confirmation limit of %s."]:format(U.Coins(info.above, true))
+  end
+  return text
+end
+
+local function hideAsk()
+  if not askShown then return end
+  askShown = nil
+  if StaticPopup_Hide then StaticPopup_Hide(ASK_POPUP) end
+end
+
+local ASK_UNAVAILABLE = L["Not bought: the confirmation window is not available."]
+local function showAsk(info)
+  if askShown == info then return true end
+  hideAsk()
+  if StaticPopup_Show and StaticPopupDialogs and StaticPopupDialogs[ASK_POPUP]
+      and StaticPopup_Show(ASK_POPUP, askText(info), nil, info) then
+    askShown = info
+    return true
+  end
+  A.Sniper.CancelPurchase()
+  A.Print(ASK_UNAVAILABLE)
+  return false
+end
+
+local function confirmAsked(info)
+  if askShown ~= info then return end
+  askShown = nil
+  local page = UI.sniperPage
+  if page and A.DB.ready then page:ConfirmAsked(info); return end
+  local ok, why, latest = A.Sniper.Confirm(info)
+  if why == "ask" then showAsk(latest); return end
+  if not ok and latest ~= "wallet" then A.Print(L["Not bought: %s"]:format(A.Sniper.ReasonText(why))) end
+end
+
+if StaticPopupDialogs then
+  StaticPopupDialogs[ASK_POPUP] = {
+    text = "%s",
+    button1 = L["Buy"],
+    button2 = L["Cancel"],
+    OnAccept = function(_, info) if info then confirmAsked(info) end end,
+    OnCancel = function(_, info, reason)
+      if info and info == askShown and reason ~= "override" then
+        askShown = nil
+        A.Sniper.CancelPurchase(true)
+      end
+    end,
+    OnHide = function() askShown = nil end,
+    timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+  }
+end
+
+-- The window does not outlive its quote; a quote above the deal price opens it at once (nothing is paid by that).
+A.Sniper.OnUpdate(function(kind)
+  if kind == "closed" or kind == "start" then hideAsk(); return end
+  if kind ~= "purchase" then return end
+  local info = A.Sniper.AskInfo()
+  if info == askShown then return end
+  if info and (askShown or info.reason == "price") then showAsk(info)
+  else hideAsk() end
+end)
+
 function UI.CreateSniperPage(parent, ctx)
   local page = { rows = {} }
   local Sn = A.Sniper
@@ -661,7 +735,7 @@ function UI.CreateSniperPage(parent, ctx)
     local p = pendingFor(h)
     if not p then return L["Buy"] end
     if p.status == "confirm" then return L["Confirm %d\195\151 @ %s"]:format(p.qty, U.Coins(p.unitPrice, true)) end
-    if p.status == "refused" then return L["Price rose"] end
+    if p.status == "refused" then return p.offer and L["New price: %s"]:format(U.Coins(p.unitPrice, true)) or L["Not bought"] end
     if p.status == "sent" then return L["Sent..."] end
     return p.kind == "item" and L["Checking..."] or L["Getting price..."]
   end
@@ -669,15 +743,17 @@ function UI.CreateSniperPage(parent, ctx)
     local p = Sn.Pending()
     if not p then return Sn.Ready() end
     local mine = pendingFor(h)
-    return mine ~= nil and mine.status == "confirm"
+    return mine ~= nil and (mine.status == "confirm" or (mine.status == "refused" and mine.offer == true))
   end
   function page:BuyClick(h)
     local p = pendingFor(h)
     if p then
-      if p.status == "confirm" then
-        local ok, why = Sn.Confirm()
-        if ok then say(scanMsg, L["Purchase sent, waiting for the Auction House..."], "muted")
+      if p.status == "confirm" or (p.status == "refused" and p.offer) then
+        local ok, why, info = Sn.Confirm()
+        if why == "ask" then self:Ask(info)
+        elseif ok then say(scanMsg, L["Purchase sent, waiting for the Auction House..."], "muted")
         else say(scanMsg, L["Not bought: %s"]:format(Sn.ReasonText(why)), "red") end
+        self:RefreshScan()
       end
       return
     end
@@ -694,12 +770,27 @@ function UI.CreateSniperPage(parent, ctx)
     self:RefreshScan()
   end
 
+  -- The dialog's Buy button is the only press that approves an ask.
+  function page:Ask(info)
+    if showAsk(info) then say(scanMsg, L["Press Buy in the window to pay."], "gold")
+    else say(scanMsg, ASK_UNAVAILABLE, "red") end
+  end
+
+  function page:ConfirmAsked(approval)
+    local ok, why, info = Sn.Confirm(approval)
+    if why == "ask" then self:Ask(info)
+    elseif ok then say(scanMsg, L["Purchase sent, waiting for the Auction House..."], "muted")
+    else say(scanMsg, L["Not bought: %s"]:format(Sn.ReasonText(why)), "red") end
+    self:RefreshScan()
+  end
+
   -- Buy next (key binding or wheel up): starts the top listing's purchase, the next press confirms it.
   function page:BuyNext()
     local before = Sn.Pending()
     local top = (not before) and Sn.Queue()[1] or nil
-    local ok, why = Sn.BuyPress()
-    if not ok then
+    local ok, why, info = Sn.BuyPress()
+    if why == "ask" then self:Ask(info)
+    elseif not ok then
       say(scanMsg, L["Not bought: %s"]:format(Sn.ReasonText(why)), "red")
     elseif before and before.status == "confirm" then
       say(scanMsg, L["Purchase sent, waiting for the Auction House..."], "muted")
@@ -718,8 +809,9 @@ function UI.CreateSniperPage(parent, ctx)
     if not Sn.Ready() or delta <= 0 then Sn.WheelPress(delta); return false end
     local before = Sn.Pending()
     local top = (not before) and Sn.Queue()[1] or nil
-    local ok, why = Sn.WheelPress(delta)
-    if not ok then
+    local ok, why, info = Sn.WheelPress(delta)
+    if why == "ask" then self:Ask(info)
+    elseif not ok then
       say(scanMsg, before and before.status == "confirm" and Sn.Pending() and Sn.Pending().status == "confirm"
         and L["Pause on the wheel until the bar fills, then tick again to buy."] or (L["Not bought: %s"]:format(Sn.ReasonText(why))), "orange")
     elseif before and before.status == "confirm" then
@@ -770,7 +862,7 @@ function UI.CreateSniperPage(parent, ctx)
     { key = "cancel", title = "", width = 66, nosort = true, kind = "button",
       label = function(h) local p = pendingFor(h); return p and p.status ~= "sent" and L["Cancel"] or nil end,
       click = function()
-        Sn.CancelPurchase(); buying = nil
+        Sn.CancelPurchase(askShown ~= nil); buying = nil
         say(scanMsg, L["Purchase cancelled."], "muted")
         page:RefreshScan()
       end },
@@ -969,9 +1061,12 @@ function UI.CreateSniperPage(parent, ctx)
   Sn.OnUpdate(function(kind)
     if kind == "purchase" then
       local p = Sn.Pending()
-      if p and p.status == "refused" then say(scanMsg, L["Price went up, not bought."], "red")
+      if p and p.status == "refused" and p.offer then
+        say(scanMsg, L["The new price is %s total. Review it before buying."]:format(U.Coins(p.totalPrice, true)), "orange")
+      elseif p and p.status == "refused" then say(scanMsg, L["Not bought: %s"]:format(Sn.ReasonText(p.why)), "red")
       elseif p and p.status == "confirm" then
-        say(scanMsg, L["Price quoted: %d units for %s. Click Confirm to buy."]:format(p.qty, U.Coins(p.totalPrice, true)), "gold")
+        local action = askShown and L["Press Buy in the window to pay."] or L["Click Confirm to continue."]
+        say(scanMsg, L["Price quoted: %d units for %s. %s"]:format(p.qty, U.Coins(p.totalPrice, true), action), "gold")
       elseif not p and hadPending then say(scanMsg, L["Purchase failed or cancelled, nothing bought."], "orange") end
       hadPending = p ~= nil
     elseif kind == "sentTimeout" then
@@ -1313,8 +1408,10 @@ local function keyPress(method, engine)
     end
     return
   end
-  local ok, why = engine()
-  if not ok then A.Print(A.Sniper.ReasonText(why)) end
+  local ok, why, info = engine()
+  if why == "ask" then
+    showAsk(info)
+  elseif not ok and info ~= "wallet" then A.Print(A.Sniper.ReasonText(why)) end
 end
 -- Ledger mode hides Goldmaking and the Sniper module off removes the tool, so its keys do nothing there. Bindings.xml
 -- cannot drop a binding, so the keys stay bound and are silent.

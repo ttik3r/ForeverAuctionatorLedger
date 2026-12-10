@@ -24,7 +24,14 @@
 --   HitsVersion()                        bumped whenever the scan's hits change (caches key on it)
 --   Status() / Hits()                    progress and hits (sorted by pctOfValue ascending); Status().watched and
 --                                        .recommended split the queue into snipe-list items and recommendations
---   Buy(hit, qty) / Confirm() / CancelPurchase() / Pending()   buying (start, then confirm)
+--   Buy(hit, qty) / Confirm(approved) / CancelPurchase(skip) / Pending()   buying (start, then confirm)
+--   Buy guards (FAL-293, settings sniperAfford / sniperReserve / sniperSpendCap / sniperBagCheck / sniperAsk /
+--                        sniperAskAbove): CanAfford, WithinCap, FitsBags and AskReason are the pure decisions, CheckBuy
+--                        applies the first three to the live gold and bags. A blocked Buy returns false, why, kind
+--                        (kind "afford", "wallet", "cap" or "bags"). Confirm returns false, "ask", info when the player must
+--                        press Buy first (AskInfo(); the page shows the popup) and sends nothing; the popup's
+--                        accept calls Confirm(info) for exactly the quote the player saw. A quote above the threshold
+--                        is offered at the new price the same way (Pending().offer), never bought without that press.
 --   SnipeTag(hit)                        the context a Sniper purchase stashes: { score, level, why =
 --                                        { [check] = points } (non-zero ones), resell (unit value the
 --                                        profit is estimated at), profit (per unit after the cut), cut, ah,
@@ -556,6 +563,142 @@ local function results(itemID, commodity, itemKey)
   fire("hits")
 end
 
+-- ## Buy guards (FAL-293)
+-- Four settings keep a buy within what the player allows. The decisions are pure (tested directly); CheckBuy reads the
+-- live gold and bags. Nothing here buys: a guard only blocks a buy or makes Confirm wait for the player's own OK.
+
+S.ASK_MODES = { "always", "above", "rise" } -- ask before paying: every time, above an amount, or only when the price went up
+S.DEFAULT_ASK = "rise"
+S.DEFAULT_ASK_ABOVE = 1000000 -- 100g
+
+local function amount(v) return type(v) == "number" and v >= 1 and v < 1e12 and v or nil end
+function S.AffordOn() return settings().sniperAfford ~= false end
+function S.Reserve() return amount(settings().sniperReserve) or 0 end   -- copper kept back; 0 = none
+function S.SpendCap() return amount(settings().sniperSpendCap) end       -- copper at most per purchase; nil = no cap
+function S.BagCheckOn() return settings().sniperBagCheck ~= false end
+function S.AskMode()
+  local m = settings().sniperAsk
+  for _, v in ipairs(S.ASK_MODES) do if m == v then return m end end
+  return S.DEFAULT_ASK
+end
+function S.AskAbove() return amount(settings().sniperAskAbove) or S.DEFAULT_ASK_ABOVE end
+
+-- Can `money` pay `total` and still keep `reserve` back? Unknown gold can't be spent.
+function S.CanAfford(total, money, reserve)
+  if type(money) ~= "number" then return false, L["can't read your available gold"] end
+  reserve = reserve or 0
+  if total <= money - reserve then return true end
+  local u = A.Util
+  if reserve > 0 then
+    return false, L["costs %s, you have %s and keep %s back"]:format(u.CoinsShort(total), u.CoinsShort(money), u.CoinsShort(reserve))
+  end
+  return false, L["costs %s, you have %s"]:format(u.CoinsShort(total), u.CoinsShort(money))
+end
+
+-- At most `cap` copper for one purchase; no cap (nil or 0) always fits.
+function S.WithinCap(total, cap)
+  if type(cap) ~= "number" or cap < 1 or total <= cap then return true end
+  return false, L["costs %s, over your %s per-purchase cap"]:format(A.Util.CoinsShort(total), A.Util.CoinsShort(cap))
+end
+
+-- Stacks the units need: what the partial stacks already in the bags (`room` units) cannot take, in stacks of
+-- `maxStack` (a single auction is one stack: pass its quantity).
+function S.StacksNeeded(qty, maxStack, room)
+  local rest = qty - (room or 0)
+  if rest <= 0 then return 0 end
+  return math.ceil(rest / math.max(1, maxStack or qty))
+end
+
+-- Do `qty` units fit `free` empty slots (plus `room` units of partial stacks)? Unknown bags (nil free) never block.
+function S.FitsBags(qty, maxStack, free, room)
+  if type(free) ~= "number" then return true end
+  local need = S.StacksNeeded(qty, maxStack, room)
+  if need <= free then return true end
+  local reason = need == 1 and L["needs %d free bag slot, you have %d"] or L["needs %d free bag slots, you have %d"]
+  return false, reason:format(need, free)
+end
+
+-- Why the player must press OK before this purchase is paid, or nil: "always", "above" (the total is over `above`) or
+-- "rise" (the total is over what the scan listed it at, `expected`).
+function S.AskReason(mode, above, total, expected)
+  if mode == "always" then return "always" end
+  if mode == "above" then
+    if total > (above or 0) then return "above" end
+    return nil
+  end
+  if mode == "rise" and type(expected) == "number" and total > expected then return "rise" end
+  return nil
+end
+
+local function money()
+  if type(GetMoney) ~= "function" then return nil end
+  local ok, m = pcall(GetMoney)
+  return ok and A.Util.Readable(m) and type(m) == "number" and m >= 0 and m or nil
+end
+
+-- Free slots of the general bags and the room partial stacks of the item have; nil when the client does not say.
+local function bagSpace(itemID, qty, maxStack)
+  local C = C_Container
+  local R = A.InventoryRecorder
+  if not (R and type(C) == "table" and type(C.GetContainerNumFreeSlots) == "function") then return nil end
+  local ids = R.BagIDs()
+  local free = R.FreeSlots(ids, C.GetContainerNumFreeSlots)
+  local room = 0
+  if itemID and free and free < math.ceil(qty / maxStack) and maxStack > 1
+      and type(C.GetContainerNumSlots) == "function" and type(C.GetContainerItemInfo) == "function" then
+    for _, bag in ipairs(ids) do
+      local okn, n = pcall(C.GetContainerNumSlots, bag)
+      for slot = 1, okn and A.Util.Readable(n) and type(n) == "number" and n or 0 do
+        local ok, it = pcall(C.GetContainerItemInfo, bag, slot)
+        if ok and type(it) == "table" and A.Util.Readable(it.itemID) and it.itemID == itemID
+            and A.Util.Readable(it.stackCount) and type(it.stackCount) == "number" and it.stackCount < maxStack then
+          room = room + maxStack - it.stackCount
+          if room + free * maxStack >= qty then return free, room end
+        end
+      end
+    end
+  end
+  return free, room
+end
+
+local function maxStackOf(itemID)
+  if type(C_Item) == "table" and type(C_Item.GetItemMaxStackSizeByID) == "function" then
+    local ok, n = pcall(C_Item.GetItemMaxStackSizeByID, itemID)
+    if ok and A.Util.Readable(n) and type(n) == "number" and n >= 1 then return n end
+  end
+  local info = C_Item and C_Item.GetItemInfo or GetItemInfo
+  if type(info) == "function" then
+    local ok, _, _, _, _, _, _, _, stack = pcall(info, itemID)
+    if ok and A.Util.Readable(stack) and type(stack) == "number" and stack >= 1 then return stack end
+  end
+  return nil
+end
+
+-- The guards for a purchase of `qty` units costing `total` copper (an estimate until the AH quotes it): ok, or false,
+-- why, kind ("afford", "wallet", "cap", "bags"). A commodity stacks by the item's max stack size; if unknown, assume
+-- one unit per slot. A single auction takes one slot.
+function S.CheckBuy(itemID, qty, total, commodity)
+  local reserve = S.Reserve()
+  if reserve > 0 or S.AffordOn() then
+    local gold = money()
+    local ok, why = S.CanAfford(total, gold, reserve)
+    if gold == nil then
+      A.Print(L["Not bought: %s"]:format(why))
+      return false, why, "wallet"
+    end
+    if not ok then return false, why, "afford" end
+  end
+  local ok, why = S.WithinCap(total, S.SpendCap())
+  if not ok then return false, why, "cap" end
+  if S.BagCheckOn() then
+    local stack = commodity and (maxStackOf(itemID) or 1) or qty
+    local free, room = bagSpace(commodity and itemID or nil, qty, stack)
+    ok, why = S.FitsBags(qty, stack, free, room)
+    if not ok then return false, why, "bags" end
+  end
+  return true
+end
+
 -- ## Buying
 
 function S.SnipeTag(hit)
@@ -581,7 +724,8 @@ end
 -- Start of a purchase. Commodity: StartCommoditiesPurchase, then the quote arrives through
 -- COMMODITY_PRICE_UPDATED. Single auction: a fresh search of the item; when its results arrive the
 -- auction is re-validated (still listed, still at or below the threshold). Either way the purchase is
--- armed (status "confirm") and Confirm() on a later press sends it.
+-- armed (status "confirm") and Confirm() on a later press sends it. The buy guards run first: a buy the gold, the
+-- per-purchase cap or the bags do not allow returns false, why, kind and starts nothing.
 function S.Buy(hit, qty)
   local ok, why = guard()
   if not ok then return false, why end
@@ -594,6 +738,8 @@ function S.Buy(hit, qty)
     local maxQty = isMoney(hit.qty) and hit.qty or 1
     qty = (isMoney(qty) and qty) or maxQty
     if qty > maxQty then qty = maxQty end
+    local gok, gwhy, gkind = S.CheckBuy(hit.itemID, qty, hit.unitPrice * qty, true)
+    if not gok then return false, gwhy, gkind end
     local sok = callApi("StartCommoditiesPurchase", hit.itemID, qty)
     if not sok then return false, L["purchase API unavailable"] end
     pending = { kind = "commodity", itemID = hit.itemID, qty = qty, threshold = thr, status = "waiting", hit = hit, t = now(),
@@ -604,9 +750,10 @@ function S.Buy(hit, qty)
   end
   if not (hit.auctionID and isMoney(hit.buyout)) then return false, L["listing has no buyout"] end
   if math.floor(hit.buyout / (isMoney(hit.qty) and hit.qty or 1)) > thr then return false, L["price is above the threshold"] end
-  if pending then
-    if pending.kind == "item" then unstash(pending); pending = nil else return false, L["a purchase is already pending"] end
-  end
+  if pending and pending.kind ~= "item" then return false, L["a purchase is already pending"] end
+  local gok, gwhy, gkind = S.CheckBuy(hit.itemID, isMoney(hit.qty) and hit.qty or 1, hit.buyout, false)
+  if not gok then return false, gwhy, gkind end
+  if pending then unstash(pending); pending = nil end
   if not (hasApi("MakeItemKey") and hasApi("SendSearchQuery")) then return false, L["search API unavailable"] end
   if throttled() then return false, "throttled" end
   local kok, key = callApi("MakeItemKey", hit.itemID)
@@ -646,18 +793,74 @@ local function expireItemPending()
   return nil
 end
 
--- Second press of a purchase: send it at the quoted price if that is still within the threshold.
-function S.Confirm()
+-- A quote (or re-check) of the pending purchase against the threshold and the guards: "confirm", or "refused" with
+-- why (the guard's text, or "price" above the threshold) and offer (true: the new price may be offered to the player).
+local function assess(p)
+  local ok, why, kind = S.CheckBuy(p.itemID, p.qty, p.totalPrice, p.kind == "commodity")
+  if not ok then return "refused", why, false, kind end
+  if p.unitPrice > p.threshold or p.totalPrice / p.qty > p.threshold then return "refused", "price", true end
+  return "confirm"
+end
+
+-- The scan's own price of the whole purchase: what a quote above it means "the price went up".
+local function expectedTotal(p)
+  local h = p.hit
+  if not h then return nil end
+  if p.kind == "item" then return h.buyout end
+  return h.unitPrice and h.unitPrice * p.qty or nil
+end
+
+-- Why the player must press OK before this purchase is paid ("price" for a quote above the threshold, else
+-- S.AskReason), or nil.
+local function needAsk(p)
+  if p.status == "refused" and p.offer then return "price" end
+  if p.status ~= "confirm" then return nil end
+  return S.AskReason(S.AskMode(), S.AskAbove(), p.totalPrice, expectedTotal(p))
+end
+
+local function askInfo(p, reason)
+  if not p.approval or p.approval.reason ~= reason then
+    local h = p.hit
+    p.approval = { reason = reason, itemID = p.itemID, link = h.link, qty = p.qty, unitPrice = p.unitPrice,
+      totalPrice = p.totalPrice, wasTotal = expectedTotal(p), above = S.AskAbove() }
+  end
+  return p.approval
+end
+
+-- What the player is asked to press OK for now (see askInfo), or nil: a quote above the threshold offered at its
+-- new price, or a quote the ask setting wants approved.
+function S.AskInfo()
+  local p = pending
+  local reason = p and needAsk(p)
+  return reason and askInfo(p, reason) or nil
+end
+
+-- A regular confirmation sends nothing if this quote needs an explicit Buy press. Approval is tied to the
+-- quote, so the same total on a different purchase cannot be paid with a stale confirmation.
+function S.Confirm(approved)
   local ok, why = guard()
   if not ok then return false, why end
   local expired = expireItemPending()
   if expired then return false, expired end
   local p = pending
   if not p then return false, L["nothing to confirm"] end
-  if p.status ~= "confirm" then return false, p.status == "refused" and L["price too high"] or L["price not received yet"] end
-  if p.unitPrice > p.threshold or p.totalPrice / p.qty > p.threshold then
-    p.status = "refused"
-    return false, L["price too high"]
+  if not (p.status == "confirm" or (p.status == "refused" and p.offer)) then
+    return false, p.status == "refused" and p.why or L["price not received yet"]
+  end
+  local state, swhy, offer, skind = assess(p)
+  p.status, p.why, p.offer, p.block = state, swhy, offer or nil, skind
+  if state == "refused" and not offer then
+    unstash(p)
+    if p.kind == "commodity" then callApi("CancelCommoditiesPurchase") end
+    fire("purchase")
+    return false, swhy, skind
+  end
+  local reason = needAsk(p)
+  if reason then
+    local info = askInfo(p, reason)
+    if approved ~= info then return false, "ask", info end
+  elseif approved then
+    return false, L["quote changed; review the new price"]
   end
   if p.kind == "item" and p.snipe then p.snipe.unit = p.unitPrice end
   stash(p)
@@ -672,34 +875,32 @@ function S.Confirm()
   end
   local cok = callApi("ConfirmCommoditiesPurchase", p.itemID, p.qty)
   if not cok then return false, L["purchase API unavailable"] end
-  p.status, p.sentAt = "sent", now()
+  p.status, p.sentAt, p.offer = "sent", now(), nil
   lastSentAt = p.sentAt
   fire("purchase")
   return true, L["purchase sent"]
 end
 
-function S.CancelPurchase()
+function S.CancelPurchase(skip)
   local p = pending
   if not p then return false, L["nothing pending"] end
   if p.status == "sent" then return false, L["purchase already sent"] end
   pending = nil
   unstash(p)
   if p.kind ~= "item" then callApi("CancelCommoditiesPurchase") end
+  if skip and scan then S.Skip(p.hit) end
   fire("purchase")
   return true
 end
 
 -- ## Buy list, Buy next, wheel
 
--- Copper to spend: settings.sniperBudget, else the gold on hand, else no limit (nil).
+-- Copper to spend: settings.sniperBudget, else the gold on hand less the reserve, else no limit (nil).
 function S.Budget()
   local b = settings().sniperBudget
   if type(b) == "number" and b >= 1 then return b end
-  if type(GetMoney) == "function" then
-    local ok, m = pcall(GetMoney)
-    if ok and type(m) == "number" and m >= 0 then return m end
-  end
-  return nil
+  local gold = money()
+  return gold and math.max(0, gold - S.Reserve()) or nil
 end
 
 -- The hits the buy list may show: low-trust hits are left out unless Show risky is on, and so are listings whose
@@ -792,18 +993,27 @@ function S.BuyPress()
     if p.status == "confirm" then return S.Confirm() end
     if p.status == "waiting" then return false, L["waiting for the price"] end
     if p.status == "sent" then return false, L["purchase in progress"] end
-    -- refused: the listing is dearer than the threshold now; drop it so the next press takes the next one
-    local hit = p.hit
+    if p.offer then return S.Confirm() end -- the price rose: offered at the new price (false, "ask", info)
+    -- Only a listing that costs too much is skipped; a full bag or unreadable wallet may be temporary.
+    local hit, why = p.hit, p.why
     S.CancelPurchase()
-    if hit then S.Skip(hit) end
-    return false, L["price rose, listing skipped"]
+    if hit and (p.block == "afford" or p.block == "cap") then
+      S.Skip(hit)
+      return false, L["%s, listing skipped"]:format(why)
+    end
+    return false, why
   end
   local top = S.Queue()[1]
   if not top then
     if scan and #scan.hits > 0 then return false, L["nothing within the budget"] end
     return false, expired or L["no listing to buy"]
   end
-  return S.Buy(top, top.units)
+  local bok, bwhy, bkind = S.Buy(top, top.units)
+  if not bok and (bkind == "afford" or bkind == "cap") then
+    S.Skip(top) -- the price is the listing's: the next press takes the next one
+    return false, L["%s, listing skipped"]:format(bwhy), bkind
+  end
+  return bok, bwhy, bkind
 end
 
 -- Seconds an armed purchase has been left alone by the wheel: since the later of the quote and the last tick.
@@ -833,12 +1043,15 @@ function S.WheelProgress()
 end
 
 -- { kind = "commodity"|"item", itemID, qty, unitPrice, totalPrice, threshold, auctionID,
---   status = "waiting"|"confirm"|"refused"|"sent", armed (= status "confirm") } or nil
+--   status = "waiting"|"confirm"|"refused"|"sent", armed (= status "confirm"),
+--   why (a refused quote: "price" above the threshold, or the guard's text), offer (a refused quote the player may
+--   still accept at its new price) } or nil
 function S.Pending()
   local p = pending
   if not p then return nil end
   return { kind = p.kind, itemID = p.itemID, qty = p.qty, unitPrice = p.unitPrice, totalPrice = p.totalPrice,
-    threshold = p.threshold, auctionID = p.auctionID, status = p.status, armed = p.status == "confirm" }
+    threshold = p.threshold, auctionID = p.auctionID, status = p.status, armed = p.status == "confirm",
+    why = p.why, offer = p.offer }
 end
 
 -- { itemID, reason } of the last single auction dropped at its re-check ("no longer listed", "price rose"), or nil.
@@ -870,9 +1083,8 @@ A.Events.Register("COMMODITY_SEARCH_RESULTS_UPDATED", function(_, itemID)
   if scan and scan.awaiting then results(itemID, true) end
 end)
 
--- The fresh search behind a single-auction purchase came back: the auction must still be listed, not
--- ours, and at or below the threshold. Then the purchase is armed for Confirm; otherwise it is dropped
--- (and the listing leaves the results) with the reason in LastReject().
+-- An auction that is gone or ours is dropped. Otherwise use its fresh buyout for the same guards
+-- and confirmation as a commodity quote.
 local function revalidate(p, itemKey)
   local ok, num = callApi("GetNumItemSearchResults", itemKey)
   local n = ok and tonumber(num) or 0
@@ -885,8 +1097,7 @@ local function revalidate(p, itemKey)
   local buyout = found and tonumber(found.buyoutAmount)
   local qty = found and math.max(1, tonumber(found.quantity) or 1)
   if not found or found.containsOwnerItem then reason = L["no longer listed"]
-  elseif not (buyout and buyout > 0) then reason = L["no longer buyable"]
-  elseif math.floor(buyout / qty) > p.threshold then reason = L["price rose"] end
+  elseif not isMoney(buyout) then reason = L["no longer buyable"] end
   if reason then
     lastReject = { itemID = p.itemID, reason = reason }
     pending = nil
@@ -897,7 +1108,9 @@ local function revalidate(p, itemKey)
   end
   p.buyout, p.qty = buyout, qty
   p.unitPrice, p.totalPrice = math.floor(buyout / qty), buyout
-  p.status, p.t = "confirm", now()
+  local state, why, offer, kind = assess(p)
+  p.status, p.why, p.offer, p.block, p.t = state, why, offer or nil, kind, now()
+  if kind then unstash(p) end
   p.armedAt = p.t
   fire("purchase")
 end
@@ -923,17 +1136,21 @@ A.Events.Register("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function()
   if scan then scan.throttled = false; fire("throttle") end
 end)
 
+-- A quote, the first or a later one (the book moved): the purchase is armed, or refused. A quote above the threshold
+-- keeps the commodity purchase open: the player may accept the new price (Confirm), Cancel closes it. A refusal by a
+-- guard cancels it.
 A.Events.Register("COMMODITY_PRICE_UPDATED", function(_, unitPrice, totalPrice)
   local p = pending
-  if not (p and p.kind == "commodity" and p.status == "waiting") then return end
-  p.unitPrice, p.totalPrice = tonumber(unitPrice), tonumber(totalPrice)
-  if not (p.unitPrice and p.totalPrice) then pending = nil; unstash(p); callApi("CancelCommoditiesPurchase"); fire("purchase"); return end
-  if p.unitPrice > p.threshold or p.totalPrice / p.qty > p.threshold then
-    p.status = "refused" -- the price rose above the threshold since the scan: no confirm possible
-    callApi("CancelCommoditiesPurchase")
-  else
-    p.status, p.armedAt = "confirm", now()
+  if not (p and p.kind == "commodity" and (p.status == "waiting" or p.status == "confirm" or (p.status == "refused" and p.offer))) then return end
+  if not (A.Util.Readable(unitPrice) and A.Util.Readable(totalPrice) and isMoney(unitPrice) and isMoney(totalPrice)) then
+    pending = nil; unstash(p); callApi("CancelCommoditiesPurchase"); fire("purchase"); return
   end
+  if p.unitPrice ~= unitPrice or p.totalPrice ~= totalPrice then p.approval = nil end
+  p.unitPrice, p.totalPrice = unitPrice, totalPrice
+  local state, why, offer, kind = assess(p)
+  p.status, p.why, p.offer, p.block = state, why, offer or nil, kind
+  if state == "confirm" then p.armedAt = now()
+  elseif not offer then unstash(p); callApi("CancelCommoditiesPurchase") end
   fire("purchase")
 end)
 
