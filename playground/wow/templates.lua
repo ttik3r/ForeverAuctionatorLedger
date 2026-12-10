@@ -114,6 +114,10 @@ T("PanelTabButtonTemplate", function(b)
   b:SetSize(80, 26)
 end)
 
+-- The Auction House's own tab (Blizzard_AuctionHouseUI), which the ledger's Open Ledger tab asks for first: a panel
+-- tab here; wow/auctionhouse.lua replaces it with the full one when other add-ons run.
+T("AuctionHouseFrameDisplayModeTabTemplate", nil, { "PanelTabButtonTemplate" })
+
 -- Check box: dark square with a gold border and a check mark while checked (UICheckButtonTemplate).
 T("UICheckButtonTemplate", function(b)
   b._isCheck = true
