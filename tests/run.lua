@@ -2442,7 +2442,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
   for k in pairs(SE.KEEP) do kept[k] = true end
   for k in pairs(SE.SHARED) do kept[k] = true end
   for _, m in ipairs(SE.MADE) do kept[m.key] = true end
-  local pagesWithKeys = 0
+  local pagesWithKeys, otherReset = 0, {}
   for _, d in ipairs(SE.SECTIONS) do
     local want = {}
     for k, w in pairs(SE.WHERE) do if w[1] == d.key and not kept[k] then want[#want + 1] = k end end
@@ -2457,16 +2457,32 @@ do -- settings logic: scale, text size, sections, reset, key strings
     st.ignoredChars = { ["Alt-Realm"] = true }
     st.goblinomics = true
     st.candleDays = 90
-    local flipped = 0
-    for k, w in pairs(SE.WHERE) do
-      if type(def[k]) == "boolean" and not kept[k] then
-        st[k] = not def[k]
-        if w[1] == d.key then flipped = flipped + 1 end
+    -- every setting off its default (most defaults are unset and read as "x or default"): the values a control
+    -- writes for the strings, numbers and tables, a flip for the booleans; the migration below drops a value it does
+    -- not accept, so only what survives it counts
+    local SAMPLE = { skin = def.skin == "terminal" and "stone" or "terminal", textSize = "small", scale = 1.1,
+      font = "game", range = "7d", defaultTab = "items", priceAdvice = "off", sniperBudget = 5000, sniperDefaultPct = 55,
+      sniperMaxAgeDays = 9, sniperReserve = 12345, sniperSpendCap = 54321, sniperAskAbove = 777, sniperMinVolume = 4,
+      sniperMinProfit = 333, sniperScanTop = 7, craftBatch = 3, craftMinProfit = 222, planReserve = 1111,
+      vendorMargin = 15, dealMinProfit = 444, mailExpiryDays = 5, fadeMovingPct = 40,
+      priceCheckChannels = { GUILD = true }, tooltip = { lastSold = false }, mailRoutes = { { item = 2447, to = "Alt" } } }
+    for k in pairs(SE.WHERE) do
+      if not kept[k] and k ~= "modules" then
+        if SAMPLE[k] ~= nil then st[k] = dcopy(SAMPLE[k])
+        elseif type(def[k]) == "boolean" then st[k] = not def[k]
+        else st[k] = false end -- the unset booleans read as "x ~= false" or "x == true": false is off its default
       end
     end
     A.Modules.Set("tooltip", false)
     A.DB.MigrateSettings(st)
     local before = dcopy(st)
+    local flipped = 0
+    for _, k in ipairs(keys) do
+      if not same(before[k], def[k]) then
+        flipped = flipped + 1
+        if type(before[k]) ~= "boolean" then otherReset[type(before[k])] = true end
+      end
+    end
     SE.ResetSectionNow(d.key)
     local mine, bad = {}, {}
     for _, k in ipairs(keys) do mine[k] = true end
@@ -2501,6 +2517,7 @@ do -- settings logic: scale, text size, sections, reset, key strings
     end
   end
   eq(pagesWithKeys >= 6, true, "most pages have settings to reset")
+  eq(otherReset.number and otherReset.string, true, "the page resets put a number and a string setting back, not only check boxes")
 
   eq(SE.KeyString("K", false, false, false), "K", "plain key"); eq(SE.KeyString("k", true, false, false), "SHIFT-K", "shift key, upper-cased")
   eq(SE.KeyString("F5", true, true, true), "ALT-CTRL-SHIFT-F5", "all modifiers in client order")

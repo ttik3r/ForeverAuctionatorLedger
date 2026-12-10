@@ -5233,11 +5233,23 @@ do
     check(p and p.which == "AHLEDGER_RESET_SECTION" and p.data and p.data.key == "chat", "Reset Chat & alerts did not ask first")
     check(sset.debug == true and sset.textSize == "small", "Reset Chat & alerts changed settings before Accept")
     if p then
-      -- Cancel (the dialog's second button) runs no reset and keeps no undo copy
+      -- Cancel: the mock draws no popup frame, so press its second button the way the client's StaticPopup_OnClick
+      -- does (OnCancel when the dialog has one, then the popup hides; Escape does the same with hideOnEscape). It
+      -- must exist, reset nothing and keep no undo copy, and the next Reset press asks again.
       local dlg = StaticPopupDialogs[p.which]
-      if dlg.OnCancel then dlg.OnCancel(nil, p.data) end
+      check(dlg.button2 ~= nil and dlg.hideOnEscape == true, "Reset Chat & alerts offers no Cancel or Escape")
+      local resetNow, resets = SE.ResetSectionNow, 0
+      SE.ResetSectionNow = function(...) resets = resets + 1; return resetNow(...) end
+      if dlg.OnCancel then dlg.OnCancel(nil, p.data, "clicked") end
+      if dlg.OnHide then dlg.OnHide(nil, p.data) end
       tickSeconds(0.2)
-      check(sset.debug == true and sset.textSize == "small" and db.resetUndo == undo0, "Cancel on Reset Chat & alerts changed settings or the undo copy")
+      SE.ResetSectionNow = resetNow
+      check(resets == 0 and sset.debug == true and sset.textSize == "small" and db.resetUndo == undo0,
+        "Cancel on Reset Chat & alerts reset settings or wrote the undo copy")
+      popups = {}
+      click(sp.resetBtn, "Reset Chat & alerts after Cancel"); tickSeconds(0.2)
+      p = lastPopup()
+      check(p and p.which == "AHLEDGER_RESET_SECTION" and p.data and p.data.key == "chat", "Reset Chat & alerts did not ask again after Cancel")
     end
     if p then
       local want = {}
