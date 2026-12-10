@@ -98,14 +98,17 @@ end
 
 -- ## Rows -----------------------------------------------------------------------
 -- A body is a grid of rows. A cell (Body:check, dropdown, number, textField, cycle) is half a line: its label on the
--- left, its control at the cell's right edge and a thin rule under the line. Two cells share a line when the body is
--- at least TWO_COL wide, else a cell takes the whole width. Every other row (a sub-heading, a note, buttons, an
--- action, a list, a block) spans the width on a line of its own. Body:sub puts a small line under the last cell's
--- label; Body:gear puts less common settings behind a cog on it.
+-- left, its control at the right of the cell, a cog column (SLOT) at the cell's right edge and a thin rule under the
+-- line. Two cells share a line when the section is at least TWO_COL wide, else a cell takes the whole width. Every
+-- other row (a sub-heading, a note, buttons, an action, a list, a block) spans the width on a line of its own. The
+-- columns belong to the section, not the block: an indented block's cells keep the section's right edges, so every
+-- box, control and cog of a page lines up. Body:sub puts a small line under the last cell's label; Body:gear puts
+-- less common settings behind a cog on it.
 
 local TWO_COL, COL_GAP = 600, 24 -- two cells a line from this body width; the gap between them
 local CTRL_W = 170 -- widest dropdown or text field; a cell keeps more than half its width for the label
 local GEAR_X, COG = 18, 16 -- indent of the rows behind a cog; the cog's size
+local SLOT = COG + 6 -- the cog column at every cell's right edge, kept free on cells without a cog
 
 local Body = {}
 Body.__index = Body
@@ -171,26 +174,31 @@ local function putRule(self, rule, x, y, w)
   rule:Show()
 end
 
--- Place every row again from the top in a body w wide; returns the body's height.
-function Body:relayout(w)
-  self.w = w
-  local two = w >= TWO_COL
-  local cw = two and math.floor((w - COL_GAP) / 2) or w
+-- Place every row again from the top in a body w wide whose left edge is lead px right of its section's (an
+-- indented block); returns the body's height. The two columns are cut from the section's width.
+function Body:relayout(w, lead)
+  lead = lead or 0
+  self.w, self.lead = w, lead
+  local full = w + lead
+  local two = full >= TWO_COL
+  local cw = two and math.floor((full - COL_GAP) / 2) or full
   local y, line = 0, nil -- line: the cells placed on the current line
   local function close()
     if not line then return end
     local h = 0
     for _, c in ipairs(line) do h = math.max(h, c.h) end
-    for _, c in ipairs(line) do putRule(self, c.rule, c.x, y - h, cw) end
+    for _, c in ipairs(line) do putRule(self, c.rule, c.x, y - h, c.w) end
     y, line = y - h - 1, nil
   end
   for _, r in ipairs(self.rows) do
     if r.half then
-      local x = line and (cw + COL_GAP) or 0
-      local h = r.place(x, y, cw)
+      -- the left column starts at this body's edge and ends where the section's does; the right one is the section's
+      local x = line and (cw + COL_GAP - lead) or 0
+      local cellW = line and cw or (cw - lead)
+      local h = r.place(x, y, cellW)
       if h > 0 then
         line = line or {}
-        line[#line + 1] = { x = x, h = h, rule = r.rule }
+        line[#line + 1] = { x = x, w = cellW, h = h, rule = r.rule }
         if not two or #line == 2 then close() end
       else
         r.rule:Hide()
@@ -272,7 +280,11 @@ local function addCell(self, lbl, ctl, place, wide)
   return c
 end
 
-local function cogRoom(c) return c.cog and (COG + 6) or 0 end
+-- The control column of a cell cw wide: at most max, under half the cell.
+local function ctlWidth(cw, max) return math.min(max, math.floor(cw * 0.45)) end
+
+-- the label's room in a cell cw wide whose control is ctlW wide
+local function labelWidth(cw, ctlW) return math.max(40, cw - SLOT - ctlW - 12) end
 
 -- The sub line's height under a label, 0 when it is empty.
 local function subHeight(c)
@@ -283,7 +295,7 @@ end
 -- Lay out a label-left, control-right cell: the control (ctlW by ctlH) at the right edge, the label and its sub line
 -- in the rest. A short label is centred on the control, a long one starts at its top. Returns the height.
 local function placeCell(self, c, x, y, cw, ctlW, ctlH)
-  local lw = math.max(40, cw - ctlW - 12 - cogRoom(c))
+  local lw = labelWidth(cw, ctlW)
   c.lbl:SetWidth(lw)
   if c.sub then c.sub:SetWidth(lw) end
   local lh = math.ceil(c.lbl:GetStringHeight() or 0)
@@ -294,7 +306,7 @@ local function placeCell(self, c, x, y, cw, ctlW, ctlH)
   c.lbl:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - 5 - lift)
   if c.sub then c.sub:ClearAllPoints(); c.sub:SetPoint("TOPLEFT", c.lbl, "BOTTOMLEFT", 0, -2) end
   c.ctl:ClearAllPoints()
-  c.ctl:SetPoint("TOPRIGHT", self.f, "TOPLEFT", x + cw, y - 4)
+  c.ctl:SetPoint("TOPRIGHT", self.f, "TOPLEFT", x + cw - SLOT, y - 4)
   return inner + 9
 end
 
@@ -345,7 +357,7 @@ function Body:gear(fill)
     page.gearOpen[g] = not page.gearOpen[g] or nil
     self.refresh()
   end)
-  cog:SetPoint("RIGHT", c.box or c.ctl, "LEFT", -6, 0)
+  cog:SetPoint("LEFT", c.box or c.ctl, "RIGHT", 6, 0) -- in the cell's cog column
   c.cog = cog
   local outer = list.gear
   list.gear = g
@@ -379,13 +391,14 @@ function Body:check(label, get, set, enabled, wide)
     end
   end)
   local c = addCell(self, nil, cb, function(c, x, y, cw)
-    cb:SetWrapWidth(cw, cogRoom(c)) -- re-measures the wrapped label: a text size change can leave the height stale
+    cb:SetWrapWidth(cw - SLOT + 3) -- the box (3 px in from the button's edge) ends where every control does; this
+    -- re-measures the wrapped label too: a text size change can leave the height stale
     cb:SetLabel(label)
     cb:ClearAllPoints()
     cb:SetPoint("TOPLEFT", self.f, "TOPLEFT", x, y - 1)
     local h = cb:GetHeight()
     if c.sub then
-      c.sub:SetWidth(cw - 30 - cogRoom(c))
+      c.sub:SetWidth(labelWidth(cw, ctlWidth(cw, CTRL_W))) -- clear of the control column, as in placeCell
       c.sub:ClearAllPoints()
       c.sub:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + 2, y - h + 3)
       local sh = subHeight(c)
@@ -405,8 +418,6 @@ local function label(self, str)
   fs:SetText(str)
   return fs
 end
-
-local function ctlWidth(cw, max) return math.min(max, math.floor(cw * 0.45)) end
 
 -- A cell with a skin dropdown (a button that opens the menu) on the right. enabled: fn() -> false dims it, no clicks.
 -- wide: as in addCell, with a control up to twice as wide (choices too long for half a line).
@@ -719,7 +730,7 @@ function Body:block(fill, o)
     g:SetPoint("TOPLEFT", self.f, "TOPLEFT", x + ind, y)
     g:SetWidth(w - ind)
     cb.y0 = y
-    local h = cb:relayout(w - ind)
+    local h = cb:relayout(w - ind, (self.lead or 0) + x + ind)
     g:SetHeight(math.max(1, h))
     return h
   end, { skip = o.skip })
