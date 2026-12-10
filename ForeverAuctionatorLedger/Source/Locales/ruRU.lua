@@ -2495,6 +2495,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   -- UI/Themes.lua
   L["Stone"] = "Камень"
   L["Classic"] = "Классика"
+  L["Classic dark"] = "Тёмная классика"
   L["Terminal"] = "Терминал"
   -- UI/Tooltip.lua
   L["Why this verdict: the runner-up and the margin"] = "Почему такой вердикт: второй вариант и разница"

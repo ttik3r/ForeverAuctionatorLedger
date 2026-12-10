@@ -2495,6 +2495,7 @@ AHLedger.AddLocale({ "zhCN" }, function(L)
   -- UI/Themes.lua
   L["Stone"] = "石质"
   L["Classic"] = "经典"
+  L["Classic dark"] = "经典深色"
   L["Terminal"] = "终端"
   -- UI/Tooltip.lua
   L["Why this verdict: the runner-up and the margin"] = "为何给出此建议：次优选项及差距"
