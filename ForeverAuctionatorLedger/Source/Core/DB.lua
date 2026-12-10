@@ -739,6 +739,9 @@ local STEPS = {
   { "seenMail", function(db) migrateSeenMail(db) end },
   { "repairKind", function(db) repairKind(db) end },
   { "cancelFeeBuy", function(db) clearBuyFees(db) end },
+  -- after repairKeys: a repaired key is what a record and its posting share (copy: the login load). A cancel it links
+  -- copies its posting's cancelFee, which may be a purchase's price (FAL-305): the buy-fee check runs on it again.
+  { "relink", function(db, copy) A.Match.Relink(db, copy); clearBuyFees(db) end },
 }
 
 function DB.Remigrate(db)
@@ -773,7 +776,7 @@ local function migrate(db, from, init)
   if type(db.trade) ~= "table" then db.trade = {} end -- learned crate Favor, crate bundles, writ quantities (Ledger/Favor)
   if type(db.applied) ~= "table" or from < VERSION then db.applied = {} end -- an older build's save re-runs every step
   for _, step in ipairs(STEPS) do
-    if not db.applied[step[1]] then step[2](db); db.applied[step[1]] = true end
+    if not db.applied[step[1]] then step[2](db, init); db.applied[step[1]] = true end
   end
   if not db.restrictedFixed then restrictedPairs(db, init) end
   if not db.candlesCompact then
@@ -799,7 +802,7 @@ end
 local MIGRATION_KEEP = 7 * 86400 -- how long the before-migration copy stays (seconds)
 local BACKUP_KEYS = { "nextId", "postings", "sales", "purchases", "failures", "other", "archive", "costOverrides",
   "settings", "profile", "profiles", "soldNotices", "seenMail", "seenMailOld", "importedKeys", "imports", "tags", "sniper", "targets", "kept", "ignoredItems", "craftStock",
-  "loot", "sessions", "crafts", "destroys", "ahVisits", "restrictedFixed", "version" }
+  "loot", "sessions", "crafts", "destroys", "ahVisits", "restrictedFixed", "twinsFixed", "version" }
 local COUNT_LISTS = { "sales", "purchases", "failures", "other" }
 
 local function deepCopy(v)
