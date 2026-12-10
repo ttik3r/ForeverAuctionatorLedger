@@ -2928,6 +2928,11 @@ do
   check(dp.plan:IsShown(), "plan mode kept when the page comes back")
   click(visibleButton("Sniper"), "Sniper mode (after plan)")
   check(db.settings.goldTab == "sniper" and dp.snipe:IsShown() and not dp.plan:IsShown(), "the Sniper should come back after plan")
+  click(visibleButton("Plan"), "Plan again")
+  check(dp.plan:IsVisible(), "plan shown before /fal sniper")
+  PG.slash("/fal sniper"); tickSeconds(0.2)
+  check(view.trade == "snipe" and db.settings.goldTab == "sniper" and dp.snipe:IsVisible() and not dp.plan:IsVisible(),
+    "/fal sniper from Plan must select and show Sniper")
 end
 
 -- Goblinomics tab bar (AHL-101, FAL-290): Stats and Market as real tabs next to Plan; Activity opens without one, and the Ledger page's tiles fit
