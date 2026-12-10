@@ -1035,7 +1035,7 @@ function UI.CreateStatsPage(parent, ctx)
     { key = "profitPct", drop = 4, title = A.L["Profit %"], width = 48, align = "RIGHT", text = profitPct },
   }
   local function openMarket(d) UI.ShowItem(d.itemID and tostring(d.itemID) or ("n:" .. d.itemName)) end
-  local ilist = UI.CreateList(its, icols, { id = "stats.items", minFlex = 130, sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
+  local ilist = UI.CreateList(its, icols, { id = "stats.items", ownMenu = true, minFlex = 130, sortKey = "net", sortAsc = false, onSort = function() page:Select("items") end,
     onItemOpen = openMarket,
     onClick = function(d, button)
       if button == "RightButton" then return page:OpenItemMenu(d) end
@@ -1099,7 +1099,7 @@ function UI.CreateStatsPage(parent, ctx)
       root:CreateButton(A.L["New tag..."], function()
         if StaticPopup_Show then StaticPopup_Show("AHLEDGER_NEW_TAG", nil, nil, item) end
       end)
-      if d.itemID then root:CreateDivider(); UI.AddMarkEntries(root, d.itemID) end
+      if d.itemID then root:CreateDivider(); UI.AddItemEntries(root, d.itemID, { name = d.itemName }) end
     end)
   end
 

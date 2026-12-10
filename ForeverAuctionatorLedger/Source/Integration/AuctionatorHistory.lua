@@ -11,6 +11,15 @@ A.History = H
 
 local CALLER = "ForeverAuctionatorLedger"
 
+-- The reason a failed Auctionator call gives the player: the error text without the "file.lua:123: " a Lua error starts
+-- with. A Lua error (one that had that prefix) is kept whole in A.ErrorLog for /fal bug, as `what`.
+local function reason(what, err)
+  local full = tostring(err)
+  local short = full:gsub("^[^\n]-%.lua:%d+: ", ""):gsub("^%[string .-%]:%d+: ", "")
+  if short ~= full and A.LogError then A.LogError("Auctionator " .. what, full) end
+  return short
+end
+
 -- Per-item calls run through pcall(fn, args) with these module-level functions, not closures made per call
 -- (they run once per item key while rows and tooltips draw). A missing API errors inside pcall: no answer.
 local function apiByItem(name, arg) return Auctionator.API.v1[name](CALLER, arg) end
@@ -403,7 +412,7 @@ function H.CreateShoppingList(listName, specs)
   end
   if #strings == 0 then return nil, L["Auctionator could not build any search strings"] end
   local ok, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, strings) end)
-  if not ok then return nil, tostring(err) end
+  if not ok then return nil, reason("CreateShoppingList", err) end
   return #strings
 end
 
@@ -420,10 +429,10 @@ end
 function H.SearchExact(names)
   local ok, err = pcall(function()
     local fn = Auctionator.API.v1.MultiSearchExact
-    if type(fn) ~= "function" then error(L["Auctionator search is not available"]) end
+    if type(fn) ~= "function" then error(L["Auctionator search is not available"], 0) end
     fn(CALLER, names)
   end)
-  if not ok then return nil, tostring(err) end
+  if not ok then return nil, reason("MultiSearchExact", err) end
   return true
 end
 
@@ -525,7 +534,7 @@ function H.SellItem(itemID, bag, slot)
   end
   local ok, err = pcall(function()
     local link = C_Item.GetItemLink(loc)
-    if type(link) ~= "string" then error(L["item not loaded yet"]) end
+    if type(link) ~= "string" then error(L["item not loaded yet"], 0) end
     AuctionatorTabs_Selling:Click()
     AuctionatorBagCacheFrame:CacheLinkInfo(link, function()
       local fired, why = pcall(function()
@@ -536,10 +545,10 @@ function H.SellItem(itemID, bag, slot)
         Auctionator.EventBus:RegisterSource(SELL_SOURCE, "ForeverAuctionatorLedger")
         Auctionator.EventBus:Fire(SELL_SOURCE, Auctionator.Selling.Events.BagItemClicked, info)
       end)
-      if not fired then A.Print(L["could not put it up for sale: %s"]:format(tostring(why))) end
+      if not fired then A.Print(L["could not put it up for sale: %s"]:format(reason("Selling", why))) end
     end)
   end)
-  if not ok then return nil, tostring(err) end
+  if not ok then return nil, reason("Selling", err) end
   return true
 end
 
@@ -597,7 +606,7 @@ local function deleteList(listName)
   local fn = Auctionator.API.v1.DeleteShoppingList
   if type(fn) == "function" then return fn(CALLER, listName) end
   local lm = Auctionator.Shopping and Auctionator.Shopping.ListManager
-  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error(L["Auctionator cannot delete shopping lists"]) end
+  if type(lm) ~= "table" or type(lm.Delete) ~= "function" then error(L["Auctionator cannot delete shopping lists"], 0) end
   lm:Delete(listName)
 end
 
@@ -729,7 +738,7 @@ function H.AddToShoppingList(listName, spec)
     local exists = listExists(listName)
     if exists == nil then exists = not (not okL and missingListError(existing)) end
     if exists then
-      return nil, L["Auctionator could not read the shopping list \"%s\""]:format(listName) .. (okL and "" or (": " .. tostring(existing)))
+      return nil, L["Auctionator could not read the shopping list \"%s\""]:format(listName) .. (okL and "" or (": " .. reason("GetShoppingListItems", existing)))
     end
     existing = nil
   end
@@ -745,7 +754,7 @@ function H.AddToShoppingList(listName, spec)
   end
   strings[#strings + 1] = str
   local okC, err = pcall(function() Auctionator.API.v1.CreateShoppingList(CALLER, listName, strings) end)
-  if not okC then return nil, tostring(err) end
+  if not okC then return nil, reason("CreateShoppingList", err) end
   return #strings
 end
 
@@ -764,6 +773,6 @@ function H.DeleteShoppingList(listName, opts)
   if not exists then return false end
   if type(opts) == "table" and opts.background and ahOpen() then return nil, H.WAIT_AH end
   local ok, err = pcall(deleteList, listName)
-  if not ok then return nil, tostring(err) end
+  if not ok then return nil, reason("DeleteShoppingList", err) end
   return true
 end
