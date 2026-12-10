@@ -21,7 +21,8 @@ return function(A, eq, fresh, NOW)
     return true
   end
   -- Names, realms, gold and item names of the fixture below: none may reach the text, the Discord line or the link.
-  local LEAKS = { "Arthas", "Area52", "Jaina", "Proudmoore", "123456", "Silk Cloth" }
+  local LEAKS = { "Arthas", "Area52", "Jaina", "Proudmoore", "Thrall", "Durotan", "Sylvanas", "Undercity", "123456",
+    "Silk Cloth" }
   local function noLeaks(r, what)
     for _, shape in ipairs({ "text", "discord", "url" }) do
       local s = shape == "url" and decode(r.url) or r[shape]
@@ -44,6 +45,10 @@ return function(A, eq, fresh, NOW)
   db.sales[#db.sales + 1] = { t = NOW, char = "Arthas-Area52", itemName = "Silk Cloth", qty = 3, price = 123456 }
   db.sales[#db.sales + 1] = { t = NOW, char = "Arthas-Area52", itemName = "Silk Cloth", qty = 1, price = 5 }
   db.crafts[#db.crafts + 1] = { t = NOW, char = "Jaina-Proudmoore", recipeID = 1, itemID = 2, qty = 1 }
+  -- Character-keyed tables: a fact that lists their keys instead of counting them would leak the names.
+  db.inv = db.inv or {}
+  db.inv["Thrall-Durotan"] = { t = { bags = NOW }, bags = { [2589] = 5 }, free = 3 }
+  db.settings.ignoredChars = { ["Sylvanas-Undercity"] = true }
   local r = build(db)
   eq(has(r.text, "Addon 1.2.3"), true, "report carries the addon version")
   eq(has(r.text, "Game 11.0.2 (55555) enUS"), true, "report carries the build and locale")
