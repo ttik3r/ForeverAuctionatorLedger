@@ -1999,6 +1999,10 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Search settings"] = "Поиск настроек"
   L["No setting matches."] = "Нет подходящих настроек."
   L["Showing %d of %d. Type more to narrow it."] = "Показано %d из %d. Уточните запрос."
+  L["Set up"] = "Настройка"
+  L["Tools"] = "Инструменты"
+  L["Alerts & info"] = "Оповещения и сведения"
+  L["Jump to"] = "Перейти к"
   -- UI/SetupPage.lua
   L["Most players"] = "Большинству игроков"
   L["A record of your auction house gold."] = "Учёт вашего золота на аукционе."
