@@ -8400,12 +8400,31 @@ do
   check(f:GetWidth() <= 320, "mail toast: the collapsed strip takes more than 320 units at default text size")
   check(f:GetAlpha() > 0.99, "mail toast: faded in")
   check(not f.open, "mail toast: starts closed")
-  check(f.counts:IsShown() and f.counts:GetText():find("back"), "mail toast: closed line merges expired and cancelled into back")
-  check(f.counts:GetText():find("COD") and not f.counts:GetText():find("COD paid"), "mail toast: closed line says COD")
-  inside(f.counts, f, "mail toast: collapsed counts")
+  local full = MT.CountsText(MS.Summary())
+  check(f.counts:IsShown() and full:find("back"), "mail toast: the counts merge expired and cancelled into back")
+  check(full:find("COD") and not full:find("COD paid"), "mail toast: the counts say COD")
+  -- FAL-340: the closed line is one line, the counts that do not fit folded into "+N more"; the same on a reused
+  -- toast (a later show re-measures what the first one laid out), at the default and the largest text size
+  local function oneLine(where)
+    local _, size = f.counts:GetFont()
+    check(f.counts:IsShown() and f.counts:GetStringHeight() < 2 * size, where .. ": the closed line wraps: "
+      .. f.counts:GetStringHeight() .. " for a " .. size .. " font")
+    check(f:GetHeight() <= 40, where .. ": the collapsed strip is taller than one line needs: " .. f:GetHeight())
+    inside(f.counts, f, where .. ": collapsed counts")
+    check(f:GetRight() - f.counts:GetRight() <= 4, where .. ": the invisible frame runs past its text and catches clicks")
+  end
+  oneLine("mail toast")
+  check(f.counts:GetText():find(" more", 1, true), "mail toast: five kinds at the widest fold the last into +N more")
+  for _, ts in ipairs({ A.Settings.TEXT_SIZES[#A.Settings.TEXT_SIZES], A.Settings.TEXT_SIZES[1] }) do
+    PG.clickFrame(f, 2); tickSeconds(0.1)
+    Sk.ApplyTextSize(ts.offset); fill(); MS.Fire(); tickSeconds(0.5)
+    check(MT.Frame() == f and f:IsShown(), "mail toast: a second visit reuses the toast")
+    oneLine(string.format("mail toast reused, text %+d", ts.offset))
+  end
+  PG.clickFrame(f, 2); tickSeconds(0.1)
+  Sk.ApplyTextSize(0); fill(); MS.Fire(); tickSeconds(0.5)
+  oneLine("mail toast reused, text +0")
   local closedH = f:GetHeight()
-  check(closedH <= 40, "mail toast: the collapsed strip is taller than one line needs: " .. closedH)
-  check(f:GetRight() - f.counts:GetRight() <= 4, "mail toast: the invisible frame runs past its text and catches clicks")
   PG.clickFrame(f); tickSeconds(0.5)
   check(f.open, "mail toast: a click opens the card")
   check(f:GetWidth() <= 320, "mail toast: opening widens the panel past 320 units at default text size")
