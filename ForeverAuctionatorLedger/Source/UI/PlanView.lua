@@ -7,12 +7,12 @@
 --   * Top row: Invest box, the Quick | Week switch, a hint with the gold on hand, the Reserve link (Settings) and the
 --     Min profit box (settings.planMinProfit, copper; empty = none): actions that make less are left out.
 --   * Summary bar: what goes in (of the amount, when some of it has no use), what comes back within the horizon, the
---     expected gain and the number of actions; on the right what the numbers rest on (guessed chances, actions left
---     out under Plan.MIN_RETURN).
+--     expected gain and the number of actions; on the right what was left out (under Plan.MIN_RETURN or
+--     Plan.MIN_NET, under Min profit, prices too thin or unsteady to trust: Plan's noData).
 --   * No-scan banner: the gold the plan leaves unused and the way to Sniper.
 --   * Table: funded rows numbered 1..N, then an "Over budget" divider and the rest dimmed. No sorting: the order is
---     the plan's own. Return is the expected return (Plan's ret); Sells and Confidence hide when every chance is the
---     prior estimate (Plan's guess): they would say the same on every row.
+--     the plan's own. Return is the expected return (Plan's ret); Sells is the expected share of the units sold
+--     within the horizon.
 --   * Detail panel (fixed width, on the right): why the selected row is there and what it costs and brings.
 -- At a narrow width the detail panel shrinks towards DETAIL_MIN and the table drops Confidence, Return and Sells
 -- (in that order) before the Item column gives way.
@@ -104,9 +104,9 @@ function UI.CreatePlanView(parent, ctx, opts)
       text = function(a) return a.divider and "" or (a.blocked and S.Color("+" .. unit(math.floor(a.profit + 0.5)), "dim") or S.Signed(math.floor(a.profit + 0.5), unit)) end },
     { key = "ret", drop = 2, title = A.L["Return"], width = 56, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or dim(a, a.ret and pct(a.ret) or "-") end },
-    { key = "chance", drop = 3, title = A.L["Sells"], width = 50, align = "RIGHT", nosort = true, shown = function() return not view.guess end,
+    { key = "chance", drop = 3, title = A.L["Sells"], width = 50, align = "RIGHT", nosort = true,
       text = function(a) return a.divider and "" or dim(a, pct(a.chance)) end },
-    { key = "confidence", drop = 1, title = A.L["Confidence"], width = 78, nosort = true, shown = function() return not view.guess end,
+    { key = "confidence", drop = 1, title = A.L["Confidence"], width = 78, nosort = true,
       text = function(a) return a.divider and "" or S.Color(U.ConfText(a.confidence), a.blocked and "dim" or CONF[a.confidence]) end },
   }
   local list = UI.CreateList(f, cols, { id = "sniper.plan", rowH = S.Compact("rowH"), minFlex = 150,
@@ -313,10 +313,11 @@ function UI.CreatePlanView(parent, ctx, opts)
     local rows = {}
     for _, a in ipairs(res.steps) do rows[#rows + 1] = a end
     if #res.rest > 0 then
-      local gold = false
-      for _, a in ipairs(res.rest) do if a.blocked == "gold" then gold = true end end
+      local gold, share = false, false
+      for _, a in ipairs(res.rest) do gold, share = gold or a.blocked == "gold", share or a.blocked == "share" end
       rows[#rows + 1] = { divider = true, noIcon = true, span = "itemName", text = gold
         and A.L["Over budget · %d more, needs %s or more"]:format(#res.rest, money(res.cheapest or 0))
+        or share and A.L["Over a quarter of the amount on one item · %d more"]:format(#res.rest)
         or A.L["No bag space · %d more"]:format(#res.rest) }
       for _, a in ipairs(res.rest) do rows[#rows + 1] = a end
     end
@@ -340,8 +341,6 @@ function UI.CreatePlanView(parent, ctx, opts)
       crafts = opts.crafts, buys = opts.buys, de = opts.de, vendor = opts.vendor,
       key = table.concat({ tostring(UI.state.char), tostring(UI.state.ah) }, "|") })
     self.result = res
-    local guess = res.guess or false
-    if guess ~= (self.guess or false) then self.guess = guess; list:Reflow() end
     local rows = build(res)
     self.rows = rows
     local any = M.On("sniper") or M.On("crafts") or M.On("disenchant") or M.On("vendor")
@@ -375,6 +374,7 @@ function UI.CreatePlanView(parent, ctx, opts)
       msg = A.DEDeals.Pending() and A.L["Looking through Auctionator's prices for deals..."]
         or res.small > 0 and A.L["Nothing makes %s profit or more right now. Lower Min profit, or scan in Sniper."]:format(money(minP))
         or res.dropped > 0 and A.L["Nothing returns %s or more right now. Scan in Sniper, or check Crafts."]:format(pct(P.MIN_RETURN))
+        or res.noData > 0 and A.L["No prices steady enough to plan on. Scan in Auctionator, then look again."]
         or A.L["Nothing to invest in right now. Scan in Sniper, or check Crafts."]
       listMsg = msg
     end
@@ -389,11 +389,13 @@ function UI.CreatePlanView(parent, ctx, opts)
       sumText:SetText(A.L["%s%s in, %s back within %s · %s%s · %s"]:format(money(T.gold), idle and (" " .. A.L["of %s"]:format(money(amount))) or "",
         money(math.floor(back + 0.5)), label, S.Signed(math.floor(T.net + 0.5)), T.gold > 0 and (" (" .. pct(T.net / T.gold) .. ")") or "",
         (#res.steps == 1 and A.L["%s action"] or A.L["%s actions"]):format(#res.steps)))
-      local why = guess and A.L["Sell chances are guesses: no sales of yours yet"]
-        or res.dropped > 0 and A.L["%d under %s left out · Expected: profit x chance to sell"]:format(res.dropped, pct(P.MIN_RETURN))
+      local why = res.dropped > 0 and A.L["%d under %s return or %s expected left out"]:format(res.dropped, pct(P.MIN_RETURN), money(P.MIN_NET))
         or A.L["Expected: each profit weighted by its chance to sell"]
       local small = res.small > 0 and A.L["%d under %s profit left out"]:format(res.small, money(minP)) or nil
-      view.noteFull, view.noteShort = small and (small .. " · " .. why) or why, small
+      local noData = res.noData > 0 and A.L["%d with prices too thin or unsteady left out"]:format(res.noData) or nil
+      local parts = {}
+      for _, t in ipairs({ small or false, noData or false, why }) do if t then parts[#parts + 1] = t end end
+      view.noteFull, view.noteShort = table.concat(parts, " · "), small or noData
     end
     fitNote()
     list:SetEmptyText(listMsg or "")
