@@ -8305,6 +8305,99 @@ do
   C_Item.GetItemInfoInstant, C_Item.GetItemIconByID = realInfo, realIcon
 end
 
+do -- FAL-307: Data & backups > Import Journalator history pairs each sale and expiry with the posting it closed, by
+  -- deposit, quantity and price: the cheaper later post sold, the older one expired (oldest-first would swap them)
+  local U, L, now = A.Util, A.L, time()
+  local name = "Pairing Smoke Cloth"
+  local link = "|cffffffff|Hitem:90011::::::::|h[" .. name .. "]|h|r"
+  local T0, H = now - 30 * 3600, 3600
+  local function src() return { character = "Aldric", realm = "Normal", faction = "Alliance" } end
+  local function plain(s) return (s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  JOURNALATOR_LOGS = {
+    Posting = {
+      { itemName = name, itemLink = link, buyout = 100, count = 5, deposit = 20, time = T0, source = src() },
+      { itemName = name, itemLink = link, buyout = 80, count = 5, deposit = 16, time = T0 + 600, source = src() },
+    },
+    Invoices = { { invoiceType = "seller", itemName = name, count = 5, value = 400, deposit = 16, consignment = 20,
+      time = T0 + H, source = src(), playerName = "Buyer" } },
+    Failures = { { failedType = "expired", itemName = name, count = 5, time = T0 + 25 * H, source = src() } },
+  }
+  check(win:IsShown(), "the window should still be open for the Journalator import")
+  if A.Mode.Pro() then click(view.gob, "return to Ledger"); tickSeconds(0.3) end
+  click(view.gear, "cog"); tickSeconds(0.3)
+  local sp = view.pages.settings
+  click(sp.rows.data, "settings Data & backups"); tickSeconds(0.3)
+  local jb = visibleButton("Import Journalator history")
+  check(jb and jb:IsEnabled(), "Import Journalator history should be enabled with Journalator's logs")
+  if jb then click(reveal(sp, jb), "Import Journalator history") end
+  for _ = 1, 40 do
+    if not A.JImport.running then break end
+    PG.tick(0.25)
+  end
+  tickSeconds(0.5); checkNoErrors("Journalator import")
+  check(not A.JImport.running, "the Journalator import did not finish")
+
+  for _, pro in ipairs({ false, true }) do
+    local mode = pro and "Goblinomics" or "Ledger"
+    if A.Mode.Pro() ~= pro then click(view.gob, "Goblinomics toggle"); tickSeconds(0.3) end
+    click(visibleButton("Ledger"), "Ledger tab"); tickSeconds(0.5)
+    click(view.pages.ledger.allActivity, "All activity >"); tickSeconds(0.5)
+    check(view.page == "activity", mode .. ": All activity > did not open Activity")
+    click(visibleSearch(), "Activity search")
+    for ch in name:gmatch(".") do PG.char(ch) end
+    tickSeconds(0.3)
+    local sold = rowWhere(function(d) return d.kind == "sold" and d.itemName == name end)
+    local expiry = rowWhere(function(d) return d.kind == "expired" and d.itemName == name end)
+    check(sold and expiry, mode .. ": the imported sale and expiry must be visible in Activity")
+    if sold and expiry then
+      local cells = {}
+      for _, c in ipairs(sold.cells or {}) do cells[#cells + 1] = c.fs and c.fs:GetText() or "" end
+      local row = plain(table.concat(cells, " "))
+      for _, want in ipairs({ name, " 5 ", plain(U.CoinsShort(80)) }) do
+        check(row:find(want, 1, true), mode .. ": the sale row should show " .. want .. ": " .. row)
+      end
+      local x, y = sold:GetCenter()
+      PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+      local tip = tipText()
+      check(tip:find(name, 1, true) and tip:find(L["Received %s, AH cut %s"]:format(U.Coins(416, true), U.Coins(20, true)), 1, true),
+        mode .. ": the sale tooltip should show its item and the 16c deposit refunded with the gross: " .. tip)
+      x, y = expiry:GetCenter()
+      PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+      tip = tipText()
+      check(tip:find(L["Deposit lost %s"]:format(U.Coins(20, true)), 1, true),
+        mode .. ": the expiry should lose the 20c deposit of the older post it closed: " .. tip)
+      PG.clickFrame(sold, 2); tickSeconds(0.3)
+      check(visibleTexts():find("Keep this item", 1, true), mode .. ": the paired sale should take its post's item (item actions)")
+      PG.key("Escape")
+    end
+    click(visibleSearch(), "clear Activity search")
+    for _ = 1, #name do PG.key("Backspace") end
+    PG.key("Escape"); tickSeconds(0.3)
+    checkNoErrors(mode .. ": imported Journalator records in Activity")
+  end
+
+  -- Stats > By item: the post hint counts the sold post at or below the sale price and the expired one above it
+  goItems()
+  click(ip.searchBox.edit, "By item search box")
+  for ch in name:gmatch(".") do PG.char(ch) end
+  tickSeconds(0.5)
+  local irow = rowWhere(function(d) return d.itemName == name end)
+  check(irow, "Stats > By item should list the imported item")
+  if irow then
+    local x, y = irow:GetCenter()
+    PG.mouseMove(2, 2); PG.mouseMove(x, PG.SH - y); tickSeconds(0.3)
+    local tip = plain(tipText())
+    for _, want in ipairs({ L["~%s to sell"]:format(L["<1h"]), L["at or below"] .. " 100%", L["above"] .. " 0%" }) do
+      check(tip:find(want, 1, true), "the By item post hint should say " .. want .. ": " .. tip)
+    end
+  end
+  click(ip.searchBox.edit, "By item search box")
+  for _ = 1, #name do PG.key("Backspace") end
+  tickSeconds(0.3)
+  JOURNALATOR_LOGS = nil
+  checkNoErrors("Journalator import in the UI")
+end
+
 -- The functional checks above mutate the fixtures, so start the layout matrix in a fresh process: one per locale
 -- the toc loads (FAL_LOCALE, see playground/wow/shims.lua) plus enUS, side by side. Each prints its layout line; a
 -- failing one prints its findings (each once, with its text).
