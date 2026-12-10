@@ -22,7 +22,8 @@ local C = S.C
 local U = A.Util
 local DH = A.DEHelper
 
-local W, TOP, BTN_H, ROWS, ROW_H = 400, 26, 46, 8, 18
+local W, TOP, BTN_H, ROWS, ROW_H = 440, 26, 46, 8, 18
+local INTRO_H, HEAD_H, COL_W = 30, 30, 72 -- the intro line may wrap to two; a column header too
 local GREY = "|cff9d9d9d"
 local win, btn
 local built, failed
@@ -72,6 +73,7 @@ local function whyNot()
   if bagsOff() then return L["%s is off"]:format(A.Modules.Label("bags")) end
   if not state or not state.ready then return L["Reading bags..."] end
   if state.known == false then return L["This character does not know Disenchant."] end
+  if state.setsUnread then return L["Equipment sets could not be read, so nothing is offered."] end
   return L["Nothing to disenchant"]
 end
 
@@ -121,6 +123,7 @@ local function paintList()
   local more = #list - ROWS
   win.more:SetText(more > 0 and L["+%d more"]:format(more) or "")
   win.head:SetShown(#list > 0)
+  win.intro:SetShown(#list > 0)
 end
 
 local function paintStatus()
@@ -177,7 +180,19 @@ local function stale(t)
   local e = api and SA.ReadSlot(api, t.bag, t.slot)
   if not (e and e.itemID == t.itemID and e.link == t.link and not e.locked) then return true end
   local db = A.DB.Get()
-  return A.Kept.Is(db, t.itemID) or (db.ignoredItems ~= nil and db.ignoredItems[t.itemID] ~= nil)
+  if A.Kept.Is(db, t.itemID) or (db.ignoredItems ~= nil and db.ignoredItems[t.itemID] ~= nil) then return true end
+  local sets = DH.SetItems()
+  if not sets or sets[t.itemID] then return true end -- in a set, or the sets cannot be read: fail closed
+  -- units Targets holds back since the last pass: what is left to disenchant must still cover this slot
+  local T, count = A.Targets, C_Item and C_Item.GetItemCount
+  if T and T.Held and count then
+    local ok, have = pcall(count, t.itemID)
+    if ok and type(have) == "number" then
+      local okH, held = pcall(T.Held, db, t.itemID, have, time())
+      if okH and type(held) == "number" and have - held < (t.count or 1) then return true end
+    end
+  end
+  return false
 end
 
 local function preClick(_, _, down)
@@ -238,13 +253,18 @@ end
 local function build()
   local f = UI.MailPanel(L["Disenchant helper"], TOP)
   f:SetWidth(W)
-  f:SetHeight(TOP + 10 + BTN_H + 8 + 20 + 18 + ROWS * ROW_H + 18 + 52)
+  f:SetHeight(TOP + 10 + BTN_H + 8 + 20 + INTRO_H + 8 + HEAD_H + ROWS * ROW_H + 18 + 52)
   f:SetMovable(true)
   f:EnableMouse(true)
   f:SetClampedToScreen(true)
   f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", f.StartMoving)
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePosition(self) end)
+  -- the secure button makes the window protected: the client blocks moving it in combat
+  f:SetScript("OnDragStart", function(self) if not inCombat() then self:StartMoving() end end)
+  f:SetScript("OnDragStop", function(self)
+    if inCombat() then return end
+    self:StopMovingOrSizing()
+    savePosition(self)
+  end)
   if f.CloseButton then f.CloseButton:SetScript("OnClick", function() UI.CloseDisenchant() end) end
   f:Hide()
   local inset = f.Inset or f
@@ -290,21 +310,32 @@ local function build()
   f.status:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 2, -8)
   f.status:SetPoint("RIGHT", inset, "RIGHT", -10, 0)
 
+  -- what the worth columns mean, then their headers (which may wrap: "Casa de subastas de facción" is long)
+  f.intro = S.Text(inset, S.FONT_SMALL, "LEFT", C.muted)
+  f.intro:SetWordWrap(true)
+  f.intro:SetPoint("TOPLEFT", f.status, "BOTTOMLEFT", 0, -6)
+  f.intro:SetPoint("RIGHT", inset, "RIGHT", -10, 0)
+  f.intro:SetHeight(INTRO_H)
+  f.intro:SetJustifyV("TOP")
+  f.intro:SetText(L["Materials sell for, after the cut"])
   f.head = CreateFrame("Frame", nil, inset)
-  f.head:SetPoint("TOPLEFT", f.status, "BOTTOMLEFT", 0, -6)
+  f.head:SetPoint("TOPLEFT", f.intro, "BOTTOMLEFT", 0, -2)
   f.head:SetPoint("RIGHT", inset, "RIGHT", -10, 0)
-  f.head:SetHeight(ROW_H)
+  f.head:SetHeight(HEAD_H)
   f.head.bw = S.Text(f.head, S.FONT_SMALL, "RIGHT", C.muted)
-  f.head.bw:SetPoint("RIGHT", f.head, "RIGHT", 0, 0)
-  f.head.bw:SetWidth(80)
+  f.head.bw:SetWordWrap(true)
+  f.head.bw:SetJustifyV("BOTTOM")
+  f.head.bw:SetPoint("BOTTOMRIGHT", f.head, "BOTTOMRIGHT", 0, 2)
+  f.head.bw:SetWidth(COL_W)
+  f.head.bw:SetHeight(HEAD_H)
   f.head.bw:SetText(L["Blackwater"])
   f.head.faction = S.Text(f.head, S.FONT_SMALL, "RIGHT", C.muted)
-  f.head.faction:SetPoint("RIGHT", f.head.bw, "LEFT", -6, 0)
-  f.head.faction:SetWidth(80)
+  f.head.faction:SetWordWrap(true)
+  f.head.faction:SetJustifyV("BOTTOM")
+  f.head.faction:SetPoint("BOTTOMRIGHT", f.head.bw, "BOTTOMLEFT", -6, 0)
+  f.head.faction:SetWidth(COL_W)
+  f.head.faction:SetHeight(HEAD_H)
   f.head.faction:SetText(L["Faction AH"])
-  f.head.name = S.Text(f.head, S.FONT_SMALL, "LEFT", C.muted)
-  f.head.name:SetPoint("LEFT", f.head, "LEFT", 0, 0)
-  f.head.name:SetText(L["Materials sell for, after the cut"])
 
   f.rows = {}
   for i = 1, ROWS do
@@ -316,10 +347,10 @@ local function build()
     r.icon:SetPoint("LEFT", r, "LEFT", 0, 0)
     r.bw = S.Text(r, S.FONT_SMALL, "RIGHT", C.num)
     r.bw:SetPoint("RIGHT", r, "RIGHT", 0, 0)
-    r.bw:SetWidth(80)
+    r.bw:SetWidth(COL_W)
     r.faction = S.Text(r, S.FONT_SMALL, "RIGHT", C.num)
     r.faction:SetPoint("RIGHT", r.bw, "LEFT", -6, 0)
-    r.faction:SetWidth(80)
+    r.faction:SetWidth(COL_W)
     r.name = S.Text(r, S.FONT_SMALL, "LEFT")
     r.name:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
     r.name:SetPoint("RIGHT", r.faction, "LEFT", -6, 0)
@@ -414,7 +445,7 @@ A.OnReady(function()
   A.Events.Register("MAIL_CLOSED", function()
     if DH.AfterMail() and A.Modules.On("disenchant") then openAfterScan = true; A.SellAdvisor.Request() end
   end)
-  A.Data.Subscribe(function() if wanted() then later() end end)
+  A.Data.Subscribe(function() if wanted() then A.SellAdvisor.Request(); later() end end)
   A.SellAdvisor.Subscribe(function()
     -- refresh only reads the bags while the window shows, a key is bound or the mailbox asked to open it
     refresh()

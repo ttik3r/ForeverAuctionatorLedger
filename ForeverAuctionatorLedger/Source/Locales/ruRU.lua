@@ -2646,6 +2646,7 @@ AHLedger.AddLocale({ "ruRU" }, function(L)
   L["Disenchant helper"] = "Помощник распыления"
   L["Disenchant helper settings"] = "Настройки помощника распыления"
   L["Faction AH"] = "Аукцион фракции"
+  L["Equipment sets could not be read, so nothing is offered."] = "Не удалось прочитать комплекты экипировки, поэтому ничего не предлагается."
   L["Materials sell for, after the cut"] = "Материалы продаются за, после комиссии"
   L["The Disenchant helper opens out of combat."] = "Помощник распыления открывается вне боя."
   L["The Disenchant helper closes out of combat."] = "Помощник распыления закрывается вне боя."

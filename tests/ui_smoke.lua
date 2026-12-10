@@ -7565,6 +7565,8 @@ do
   db.destroys = {}
   local function lnk(id) return "|cff0070dd|Hitem:" .. id .. "::::::::|h[Helper Item " .. id .. "]|h|r" end
   local bag = { [1] = 10, [2] = 20 }
+  local realCount = C_Item.GetItemCount
+  C_Item.GetItemCount = function() return 1 end -- one of each in the fake bag
   C.GetContainerNumSlots = function(b) return b == 0 and 3 or 0 end
   C.GetContainerItemInfo = function(b, n)
     local id = b == 0 and bag[n]
@@ -7637,6 +7639,39 @@ do
   check(btn:GetAttribute("target-slot") == 1, "the next press is not armed on the next item")
   checkNoErrors("disenchant helper stale")
 
+  -- an item that joined an Equipment Manager set, or that Targets now holds, since the label: the press does nothing
+  bag[2] = 20
+  PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
+  local realSets, realHeld = C_EquipmentSet, A.Targets.Held
+  C_EquipmentSet = { GetEquipmentSetIDs = function() return { 1 } end, GetItemIDs = function() return { [1] = 20 } end }
+  n = #PG.secureClicks
+  btn:_click("LeftButton", true); btn:_click("LeftButton", false)
+  check(#PG.secureClicks == n, "a press acted on an item that joined an equipment set")
+  C_EquipmentSet = realSets
+  PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
+  check(btn:GetAttribute("target-slot") == 2, "the button did not come back after the set check")
+  A.Targets.Held = function() return 1 end
+  n = #PG.secureClicks
+  btn:_click("LeftButton", true); btn:_click("LeftButton", false)
+  check(#PG.secureClicks == n, "a press acted on an item Targets just held back")
+  A.Targets.Held = realHeld
+  PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
+  check(btn:GetAttribute("target-slot") == 2, "the button did not come back after the hold check")
+
+  -- dragging the window in combat is left to the client's block
+  local moved = 0
+  local realStart = win.StartMoving
+  win.StartMoving = function() moved = moved + 1 end
+  PG.inCombat = true
+  win._scripts.OnDragStart(win)
+  PG.inCombat = false
+  check(moved == 0, "the window started moving in combat")
+  win._scripts.OnDragStart(win)
+  check(moved == 1, "the window does not move out of combat")
+  win.StartMoving = realStart
+  bag[2] = nil
+  PG.fireEvent("BAG_UPDATE_DELAYED"); tickSeconds(0.5)
+
   -- kept items leave the list
   A.Kept.Set(db, 10, true)
   UIx.RefreshDisenchant()
@@ -7691,6 +7726,7 @@ do
   tickSeconds(0.5)
   checkNoErrors("disenchant helper entry points")
 
+  C_Item.GetItemCount = realCount
   C.GetContainerNumSlots, C.GetContainerItemInfo, C.GetContainerItemLink = saved.n, saved.info, saved.link
   SA.state.result, db.canDE, db.destroys = saved.result, saved.canDE, saved.destroys
   host:Hide()

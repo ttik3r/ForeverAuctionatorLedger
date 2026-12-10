@@ -114,19 +114,20 @@ end
 
 -- ## Reading the game ---------------------------------------------------------------------
 
--- The item IDs of every Equipment Manager set: { [itemID] = true }. A set slot holds 0 (empty) or 1 (ignored) without an item.
+-- The item IDs of every Equipment Manager set: { [itemID] = true }; nil when a call fails (a set item would be
+-- offered, so the caller offers nothing). No set API at all (a client without sets): none. A set slot holds 0 (empty)
+-- or 1 (ignored) without an item.
 function DH.SetItems()
   local out = {}
   local E = C_EquipmentSet
   if not (E and E.GetEquipmentSetIDs and E.GetItemIDs) then return out end
   local ok, ids = pcall(E.GetEquipmentSetIDs)
-  if not (ok and type(ids) == "table") then return out end
+  if not (ok and type(ids) == "table") then return nil end
   for _, id in ipairs(ids) do
     local ok2, items = pcall(E.GetItemIDs, id)
-    if ok2 and type(items) == "table" then
-      for _, itemID in pairs(items) do
-        if type(itemID) == "number" and itemID > 1 then out[itemID] = true end
-      end
+    if not (ok2 and type(items) == "table") then return nil end
+    for _, itemID in pairs(items) do
+      if type(itemID) == "number" and itemID > 1 then out[itemID] = true end
     end
   end
   return out
@@ -155,7 +156,8 @@ local function isIgnored(db, itemID)
 end
 
 -- The state the window and the button read: { known (false: this character cannot disenchant), ready (a bag pass
--- exists), list, skipped, count (items in the Bags page's Disenchant group), t }. Reads the bags again at every call
+-- exists), setsUnread (the Equipment Manager sets could not be read: nothing is offered), list, skipped,
+-- count (items in the Bags page's Disenchant group), t }. Reads the bags again at every call
 -- (the slots of items the last pass lists under a way that can disenchant), so a slot emptied since the pass is gone.
 function DH.Build(db, now)
   local SA = A.SellAdvisor
@@ -185,8 +187,10 @@ function DH.Build(db, now)
       end
     end
   end
+  local sets = DH.SetItems()
+  if not sets then out.setsUnread = true; return out end
   local ctx = SA.Context(db, now)
-  local P = DH.Pick(slots, { items = R.items, opts = DH.Options(), sets = DH.SetItems(),
+  local P = DH.Pick(slots, { items = R.items, opts = DH.Options(), sets = sets,
     plan = function(s) return SA.Plan(s, ctx) end,
     quality = function(s) return DH.Quality(s.link, s.itemID) end,
     usable = function(s) return usable(s.link) end,

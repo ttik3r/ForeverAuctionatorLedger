@@ -2646,6 +2646,7 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Disenchant helper"] = "分解助手"
   L["Disenchant helper settings"] = "分解助手設定"
   L["Faction AH"] = "陣營拍賣行"
+  L["Equipment sets could not be read, so nothing is offered."] = "無法讀取裝備方案，因此不提供任何物品。"
   L["Materials sell for, after the cut"] = "材料售價（扣除手續費）"
   L["The Disenchant helper opens out of combat."] = "分解助手只能在戰鬥外開啟。"
   L["The Disenchant helper closes out of combat."] = "分解助手只能在戰鬥外關閉。"

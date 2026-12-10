@@ -44,7 +44,7 @@ return function(A, eq, fresh, NOW)
   eq(#P.list, 1, "units held back are not offered")
   eq(P.skipped.kept, 2, "the held units are counted as kept")
   P = pick({ slot(0, 1, 10) }, { entry(10, 1, 5000, { kept = true }) })
-  eq(#P.list + P.skipped.kept, 1, "a kept item is not offered")
+  eq(#P.list, 0, "a kept item is not offered")
   eq(P.skipped.kept, 1, "a kept item is counted")
   P = pick({ slot(0, 1, 10) }, { entry(10, 1, 5000, { kept = true, tool = true }) })
   eq(#P.list, 0, "a profession tool is never offered")
@@ -136,6 +136,14 @@ return function(A, eq, fresh, NOW)
   eq(#S.list, 1, "an item in an equipment set is not offered")
   eq(S.list[1].itemID, 10, "the other one is")
   eq(S.skipped.sets, 1, "the set item is counted")
+  -- a set call that fails: the sets are unknown, so nothing is offered (a set item would be)
+  C_EquipmentSet = { GetEquipmentSetIDs = function() return { 1 } end, GetItemIDs = function() error("boom") end }
+  eq(DH.SetItems(), nil, "unreadable sets are unknown, not empty")
+  S = DH.Build(db, NOW)
+  eq(#S.list, 0, "with the sets unreadable nothing is offered")
+  eq(S.setsUnread, true, "and the state says why")
+  C_EquipmentSet = { GetEquipmentSetIDs = function() error("boom") end, GetItemIDs = function() return {} end }
+  eq(DH.SetItems(), nil, "a failing set list is unknown too")
   C_EquipmentSet = nil
   bag[1] = nil
   S = DH.Build(db, NOW)
