@@ -21,11 +21,12 @@ local function itemFromLocation(loc)
   return link, id
 end
 
--- The home market price of an item right now (copper per unit), or nil when unknown.
-function P.Market(itemID)
+-- The home market price of an item right now (copper per unit), or nil when unknown. link (optional): the price of
+-- that version of the item (History.HomePriceOf: a random-suffix version's own price).
+function P.Market(itemID, link)
   local H = A.History
-  if not (H and H.HomePrice and type(itemID) == "number") then return nil end
-  local ok, v = pcall(H.HomePrice, itemID)
+  if not (H and H.HomePriceOf and type(itemID) == "number") then return nil end
+  local ok, v = pcall(H.HomePriceOf, itemID, link)
   if ok and type(v) == "number" and v > 0 then return v end
   return nil
 end
@@ -37,7 +38,7 @@ function P.Add(info)
     itemName = A.Util.NameFromLink(info.link),
     qty = info.qty, unit = info.unit, duration = info.duration,
     deposit = info.deposit, state = "pending", remaining = info.qty,
-    mkt = info.mkt or P.Market(info.itemID),
+    mkt = info.mkt or P.Market(info.itemID, info.link),
   }
   rec.ah = info.ah or A.Util.AH()
   A.DB.Stamp(rec)

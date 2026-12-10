@@ -421,7 +421,9 @@ function SA.ForItem(item, now)
   local db = A.DB.Get()
   local ah = U.AH()
   local flags = (it.bound and (it.account and "a" or "b") or "") .. (it.quest and "q" or "") .. (it.starts and "s" or "")
-  local key = "sa|" .. A.ItemStats.ItemKey(item) .. "|" .. tostring(ah) .. "|" .. flags
+  -- the price key, not the id: two random-suffix versions of one item are priced apart (History.DBKeyForItem)
+  local pk = A.History and A.History.DBKeyForItem(item.link or item.itemID) or A.ItemStats.ItemKey(item)
+  local key = "sa|" .. pk .. "|" .. tostring(ah) .. "|" .. flags
   return A.ItemStats.Cached(key, now, function()
     local ctx = SA.Context(db, now, ah)
     local p = SA.Plan(it, ctx)
@@ -597,7 +599,9 @@ function SA.Regroup(db)
     local base
     if it.held then
       for _, b in ipairs(items) do
-        if b.itemID == it.itemID and b.noAH == it.noAH and b.deSelf == it.deSelf then base = b; break end
+        if b.itemID == it.itemID and b.priceKey == it.priceKey and b.noAH == it.noAH and b.deSelf == it.deSelf then
+          base = b; break
+        end
       end
       if base then base.count = base.count + it.count else it.held = nil end
     end
@@ -726,8 +730,10 @@ function SA.Scan()
       i, n = i + 1, n + 1
       if e and not A.IgnoredItems.Is(db, e.itemID) then -- an ignored item is in no list, and not counted as skipped
         local p = SA.Plan(e, ctx)
-        -- a bound copy and a free one of the same item are priced apart
-        local key = e.itemID .. (p.noAH and "b" or "") .. (p.deSelf and "s" or "")
+        -- a bound copy and a free one of the same item are priced apart, and so are two random-suffix versions of it
+        -- (History.DBKeyForItem: each its own price key when Auctionator has prices for it)
+        local priceKey = not p.skip and (A.History and A.History.DBKeyForItem(e.link or e.itemID) or tostring(e.itemID))
+        local key = priceKey and priceKey .. (p.noAH and "b" or "") .. (p.deSelf and "s" or "")
         if p.skip then
           skip(p.skip, 1)
         elseif byKey[key] then
@@ -736,7 +742,7 @@ function SA.Scan()
         else
           local it = { itemID = e.itemID, link = e.link, count = e.count, bag = e.bag, slot = e.slot, noValue = e.noValue, slots = 1,
             classID = e.classID, subClassID = e.subClassID, kept = A.Kept.Is(db, e.itemID) or p.tool == true, tool = p.tool,
-            noAH = p.noAH, deSelf = p.deSelf, why = p.why }
+            noAH = p.noAH, deSelf = p.deSelf, why = p.why, priceKey = priceKey }
           byKey[key] = it
           order[#order + 1] = it
         end
