@@ -101,7 +101,7 @@ function UI.CreateOtherView(page, f, bar, footer, ctx)
     { key = "source", title = L["Source"], weight = 40, firstAsc = true, text = function(r) return O.SourceText(r.source, r.kind) .. S.Color(A.Manual.Mark(r), "muted") end },
     { key = "amount", title = L["Amount"], width = 124, text = function(r) return S.Signed(r.amount) end },
   }
-  ov.list = UI.CreateList(f, cols, { sortKey = "t", sortAsc = false, id = "activity.other", onSort = function() page:Refresh() end,
+  ov.list = UI.CreateList(f, cols, { sortKey = "t", sortAsc = false, id = "activity.other", ownMenu = true, onSort = function() page:Refresh() end,
     onTooltip = rowTip, emptyText = L["No other activity for this filter"],
     onClick = function(d, button, row)
       if button == "RightButton" and row and not d.n then page.RowMenu(row, d) end

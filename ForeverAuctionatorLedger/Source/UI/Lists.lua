@@ -267,6 +267,12 @@ local function initRow(list, row, data)
       local d = self.data
       if not d then return end
       local o = list.opts
+      -- a right-click on an item row opens the shared item menu (UI.AddItemEntries); a list with a menu of its own
+      -- (ownMenu) builds it from the same entries in its onClick
+      if button == "RightButton" and not o.ownMenu and type(d.itemID) == "number" then
+        if GameTooltip then GameTooltip:Hide() end
+        return UI.OpenItemMenu(self, d.itemID, type(d.itemName) == "string" and d.itemName or nil)
+      end
       if o.onSelect and button ~= "RightButton" then
         -- Ctrl-click toggles the row; Shift-click extends from the last toggled row once there is one
         -- (without it Shift-click keeps opening the item).
@@ -790,7 +796,8 @@ end
 -- opts: id (a stable name, e.g. "activity.feed": the player can size, hide and order its columns, saved under it);
 -- onSort(key, asc) after a header click; onClick(row, button, rowFrame); onSelect(row, "toggle"|"range") on
 -- Ctrl-click / Shift-click (after canRange() says a range start exists) with isSelected(row) for the highlight; onItemOpen(row) on Shift-click of an item row
--- (without an open chat box); onTooltip(row, tooltip);
+-- (without an open chat box); onTooltip(row, tooltip); ownMenu: onClick opens the row's right-click menu itself (every other
+-- list opens the shared item menu, UI.OpenItemMenu, on a right-click of a row with an itemID);
 -- sortKey, sortAsc; emptyText; rowH (default 28; the theme may scale it, Skin.RowH).
 function UI.CreateList(parent, columns, opts)
   opts = opts or {}
