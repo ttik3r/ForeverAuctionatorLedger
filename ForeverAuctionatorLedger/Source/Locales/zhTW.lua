@@ -69,6 +69,8 @@ AHLedger.AddLocale({ "zhTW" }, function(L)
   L["Addon and game version, a few settings, record counts and the last errors. Names, realms and gold amounts are left out. Read it before you post it."] = "插件和遊戲版本、部分設定、紀錄數量和最近的錯誤。不含角色名稱、伺服器和金幣數量。發布前請先閱讀。"
   L["Is anything sent?"] = "會傳送任何東西嗎？"
   L["No. You copy the report yourself."] = "不會。報告由你自己複製。"
+  L["Is there a Discord?"] = "有 Discord 嗎？"
+  L["Yes: discord.gg/ah7rYrht85. Bugs go in #bugs, questions in #help and ideas in #suggestions."] = "有：discord.gg/ah7rYrht85。錯誤回報發在 #bugs，問題發在 #help，建議發在 #suggestions。"
   L["Commands"] = "指令"
   L["Opening things"] = "開啟功能"
   L["/fal opens the window. /fal ledger, activity, market, bags and stats open a page. /fal options opens Settings. /fal help opens this page."] = "/fal 開啟視窗。/fal ledger、activity、market、bags 和 stats 開啟對應頁面。/fal options 開啟設定。/fal help 開啟此頁面。"

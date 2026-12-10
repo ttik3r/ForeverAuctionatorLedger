@@ -92,6 +92,8 @@ H.TOPICS = {
       a = L["Addon and game version, a few settings, record counts and the last errors. Names, realms and gold amounts are left out. Read it before you post it."] },
     { q = L["Is anything sent?"],
       a = L["No. You copy the report yourself."] },
+    { q = L["Is there a Discord?"],
+      a = L["Yes: discord.gg/ah7rYrht85. Bugs go in #bugs, questions in #help and ideas in #suggestions."] },
   } },
   { key = "commands", title = L["Commands"], q = {
     { q = L["Opening things"],
