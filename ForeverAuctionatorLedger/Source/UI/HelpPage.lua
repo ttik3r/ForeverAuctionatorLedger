@@ -56,7 +56,7 @@ function UI.CreateHelpPage(parent, ctx)
     row.key = t.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
-    S.SelectFill(row.sel)
+    S.SelectFill(row.sel, true)
     row.sel:Hide()
     row.selBar = row:CreateTexture(nil, "ARTWORK")
     row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
@@ -165,6 +165,15 @@ function UI.CreateHelpPage(parent, ctx)
   scroll:SetScript("OnMouseWheel", function(_, d) page.wheel(d) end)
 
   -- keepScroll: stay where the player is reading (a refresh); a pick from the list starts at the top.
+  -- The list's label colours (the selected one is gold, or dark on a solid gold fill); re-run on a skin change.
+  function page:PaintRows()
+    for k, row in pairs(self.rows) do
+      local c = k == self.topic and S.SideSelFg() or C.text
+      row.name:SetTextColor(c[1], c[2], c[3])
+    end
+  end
+  S.OnSkin(function() page:PaintRows() end)
+
   function page:Select(key, keepScroll)
     if not self.bodies[key] then key = H.TOPICS[1].key end
     self.topic = key
@@ -172,9 +181,8 @@ function UI.CreateHelpPage(parent, ctx)
       local on = k == key
       row.sel:SetShown(on)
       row.selBar:SetShown(on)
-      local c = on and C.gold or C.text
-      row.name:SetTextColor(c[1], c[2], c[3])
     end
+    self:PaintRows()
     title:SetText(H.Topic(key).title)
     for k, body in pairs(self.bodies) do body:SetShown(k == key) end
     if not keepScroll then scroll:SetVerticalScroll(0) end

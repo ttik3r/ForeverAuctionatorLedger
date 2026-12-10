@@ -1204,6 +1204,52 @@ local function buildSections(add, page)
       end })
     page.groupList = groups
     b:reg(function() groups:Set(A.Watch.Groups(st())) end)
+
+    -- Kept (Ledger/Kept.lua) and ignored (Ledger/IgnoredItems.lua) items: one row per item with when it was marked and
+    -- Remove; Clear all asks first (a popup, Core/Settings.lua).
+    local function markList(title, blurb, field, marks, clearLabel, popup, none)
+      b:head(title)
+      b:note(blurb)
+      local list = b:list({ rowH = 26, minH = 24, rows = 8,
+        make = function(row)
+          row.icon = S.Icon(row, 18)
+          row.icon:SetPoint("LEFT", row, "LEFT", 2, 0)
+          row.name = S.Text(row, S.FONT, "LEFT")
+          row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+          row.name:SetWidth(240)
+          row.when = S.Text(row, S.FONT_SMALL, "LEFT", C.muted)
+          row.when:SetPoint("LEFT", row, "LEFT", 290, 0)
+          row.when:SetWidth(110)
+          row.del = S.Button(row, L["Remove"], 70, 22, function() marks.Set(A.DB.Get(), row.id, false) end)
+          row.del:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+        end,
+        fill = function(row, id)
+          row.id = id
+          row.icon:Set(id)
+          local name = A.Market.NameOf(id)
+          if not name then A.Market.RequestName(id) end
+          row.name:SetText(S.ItemName(name or L["item %s"]:format(id), id))
+          local t = A.DB.Get()[field][id]
+          row.when:SetText(type(t) == "number" and L["marked %s"]:format(A.Util.Ago(time() - t)) or "")
+        end })
+      local empty = b:note("")
+      b:reg(function()
+        local all = marks.List(A.DB.Get())
+        list:Set(all)
+        empty:SetText(#all == 0 and none or "")
+      end)
+      b:action(clearLabel, function()
+        local n = #list.items
+        if n > 0 and StaticPopup_Show then StaticPopup_Show(popup, tostring(n)) end
+      end, { w = 140, enabled = function() return #list.items > 0 end })
+      return list
+    end
+    page.keptList = markList(L["Kept items"],
+      L["Kept items are never suggested for sale. Mark one with a right-click in a Bags list or /fal kept <item>."],
+      "kept", A.Kept, L["Clear all kept items..."], "AHLEDGER_CLEAR_KEPT", L["No kept items."])
+    page.ignoredList = markList(L["Ignored items"],
+      L["Ignored items are hidden from tool lists and advice. Mark one from a row menu or /fal ignore <item>."],
+      "ignoredItems", A.IgnoredItems, L["Clear all ignored items..."], "AHLEDGER_CLEAR_IGNORED", L["No ignored items."])
   end)
 
   -- Data & backups --------------------------------------------------------------
@@ -1504,7 +1550,7 @@ UI.settingsPages = {}
 -- Fields of the page that the section builders set (and the search index): reading one before its section is built
 -- builds every section.
 local LAZY_FIELDS = { anchors = true, profileList = true, moduleRows = true, tipLines = true, goblinTabs = true,
-  goblinBlocks = true, charList = true, tagList = true, groupList = true, undoButton = true, restoreButtons = true,
+  goblinBlocks = true, charList = true, tagList = true, groupList = true, keptList = true, ignoredList = true, undoButton = true, restoreButtons = true,
   addons = true, keyButton = true, clearKey = true, capture = true, sniperKeys = true,
   aboutVersion = true, aboutBug = true, aboutHelp = true, aboutLinks = true }
 
@@ -1548,7 +1594,7 @@ function UI.CreateSettingsPage(parent, ctx)
     row.key = d.key
     row.sel = row:CreateTexture(nil, "BACKGROUND", nil, 1)
     row.sel:SetAllPoints()
-    S.SelectFill(row.sel)
+    S.SelectFill(row.sel, true)
     row.sel:Hide()
     row.selBar = row:CreateTexture(nil, "ARTWORK")
     row.selBar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
@@ -1757,6 +1803,15 @@ function UI.CreateSettingsPage(parent, ctx)
   end
   scroll:SetScript("OnMouseWheel", function(_, d) page.wheel(d) end)
 
+  -- The sidebar's label colours (the selected one is gold, or dark on a solid gold fill); re-run on a skin change.
+  function page:PaintRows()
+    for k, row in pairs(self.rows) do
+      local c = k == self.section and S.SideSelFg() or C.text
+      row.name:SetTextColor(c[1], c[2], c[3])
+    end
+  end
+  S.OnSkin(function() page:PaintRows() end)
+
   function page:Select(key, keepScroll)
     key = SE.SectionKey(key)
     self.section = key
@@ -1766,9 +1821,8 @@ function UI.CreateSettingsPage(parent, ctx)
       local on = k == key
       row.sel:SetShown(on)
       row.selBar:SetShown(on)
-      local c = on and C.gold or C.text
-      row.name:SetTextColor(c[1], c[2], c[3])
     end
+    self:PaintRows()
     for _, d in ipairs(SE.SECTIONS) do
       if d.key == key then title:SetText(d.label); desc:SetText(d.desc) end
     end

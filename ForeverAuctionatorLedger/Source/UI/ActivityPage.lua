@@ -18,8 +18,9 @@ local GROUPS = {
 UI.ACTIVITY_GROUPS = GROUPS
 
 local NATURAL = "_natural"
-local BAR_H = 24
-local SEARCH_W, SEARCH_MIN = 150, 140 -- the search box's width, and the least it gives way to the chips
+local ROW2_Y = 27 -- the chip row's top: row 1 is 22 px high at y 1, then a 4 px gap
+local BAR_H = ROW2_Y + 22 + 1 -- two fixed rows, whatever the view, width or text size
+local SEARCH_MAX, SEARCH_MIN = 320, 140 -- the search box fills row 1 between the view switch and Group by, within these
 
 local function groupLabel(key)
   for _, g in ipairs(GROUPS) do if g.key == key then return g.label end end
@@ -32,9 +33,9 @@ function UI.CreateActivityPage(parent, ctx)
   local f = CreateFrame("Frame", nil, parent)
   page.frame = f
 
-  -- Toolbar: view switch, search, type chips, group by, Add entry. The chips are a Skin.Flow on the line right of the
-  -- search: they wrap onto a second line (the list moves down) and then fold into More, never running under the
-  -- buttons at the right (page:Layout).
+  -- Toolbar, two fixed rows (the list below never moves): row 1 holds the view switch, the search (Auction House view),
+  -- Group by and Add entry; row 2 holds the current view's filter chips, a one-line Skin.Flow whose chips that do not
+  -- fit fold into More (page:Layout). Room for a later Services view sits in the view switch.
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
   bar:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
@@ -61,13 +62,14 @@ function UI.CreateActivityPage(parent, ctx)
   local ahBar = CreateFrame("Frame", nil, bar)
   ahBar:SetAllPoints(bar)
   ahControls[#ahControls + 1] = ahBar
-  local ahFlow = S.Flow(ahBar, { gap = 4, rowGap = 4, maxLines = 2, btnH = 22 })
+  local ahFlow = S.Flow(ahBar, { gap = 4, rowGap = 4, maxLines = 1, btnH = 22 })
   local chips, kindItems = {}, {}
   page.kindChips, page.chipFlow = chips, ahFlow
   for _, k in ipairs(Q.KINDS) do
     local kind = S.KINDS[k]
     local b = S.FitWidth(S.Button(ahBar, kind.label, k == "cancelled" and 74 or 62, 22, function()
       S.ChipClick(Q.KINDS, page.kinds, chips, k)
+      page:Layout() -- More shows whether a folded chip is on
       page:Refresh()
     end), k == "cancelled" and 74 or 62)
     S.ChipTip(b)
@@ -78,6 +80,7 @@ function UI.CreateActivityPage(parent, ctx)
       pick = function()
         page.kinds[k] = not page.kinds[k]
         b:SetSelected(page.kinds[k])
+        page:Layout() -- More shows whether a folded chip is on
         page:Refresh()
       end }
   end
@@ -86,6 +89,7 @@ function UI.CreateActivityPage(parent, ctx)
   local function toggleFlips()
     page.flipsOnly = not page.flipsOnly
     page.flipChip:SetSelected(page.flipsOnly)
+    page:Layout()
     page:Refresh()
   end
   local flipChip = S.FitWidth(S.Button(ahBar, L["Flips"], 52, 22, toggleFlips), 52)
@@ -243,6 +247,7 @@ function UI.CreateActivityPage(parent, ctx)
           end)
         end
       end
+      if d.itemID then root:CreateDivider(); UI.AddMarkEntries(root, d.itemID) end
     end)
   end
   page.RowMenu = rowMenu
@@ -296,37 +301,30 @@ function UI.CreateActivityPage(parent, ctx)
   local other = UI.CreateOtherView(page, f, bar, footer, ctx)
   page.other = other
 
-  -- Lays the toolbar out for the view and mode: the chips start right of the search (the view switch in Other) and keep
-  -- the right-hand buttons' room free; the bar is as tall as the chip lines, the list below moves with it. Which list
-  -- is up is re-derived from the view and group every time (SyncLists), never left to the last transition.
+  -- Lays the toolbar out for the view and mode: row 1 is the same in both views (the search only in the Auction House
+  -- view, where it filters items); row 2 holds the view's chips, folding what does not fit into More. The bar's height is
+  -- fixed. Which list is up is re-derived from the view and group every time (SyncLists), never left to the last transition.
   function page:Layout()
     self:SyncLists()
     local w = bar:GetWidth() or 0
-    local ox = viewAH:GetWidth() + 4 + viewOther:GetWidth()
-    local h
     if self.view == "other" then
       local sessions = other.sessionsOn
       groupBtn:SetShown(not sessions)
-      h = other:Fit(w, ox + 12, addBtn:GetWidth() + 6 + (sessions and 0 or groupBtn:GetWidth() + 4))
+      other:Fit(w, ROW2_Y)
     else
       groupBtn:Show()
       local items = A.Mode.Pro() and proItems or kindItems
       if not A.Mode.Pro() then flipChip:Hide() end
-      -- The search box gives up width (SEARCH_W down to SEARCH_MIN) before the chips wrap: it takes what is left
-      -- after the chips on one line and the right-hand buttons.
-      local need = 0
-      for _, it in ipairs(items) do need = need + it.b:GetWidth() + 4 + (it.lead or 0) end
-      local reserve = groupBtn:GetWidth() + 4 + addBtn:GetWidth() + 4
-      local left = ox + 14
-      local sw = SEARCH_W
-      if w > 0 then sw = math.max(SEARCH_MIN, math.min(SEARCH_W, w - left - 12 - need - reserve + 4)) end
+      local left = viewAH:GetWidth() + 4 + viewOther:GetWidth() + 14
+      local sw = SEARCH_MAX
+      if w > 0 then
+        sw = math.max(SEARCH_MIN, math.min(SEARCH_MAX, w - left - 12 - groupBtn:GetWidth() - 4 - addBtn:GetWidth() - 4))
+      end
       search:SetWidth(sw)
-      ox = left + sw + 12
       ahFlow:Set(items)
-      h = ahFlow:Fit(w > 0 and math.max(1, w - ox) or 0, { x = ox, y = 1, reserve = reserve }) + 1
+      ahFlow:Fit(w, { x = 0, y = ROW2_Y })
     end
-    h = math.max(BAR_H, h)
-    if math.abs((bar:GetHeight() or 0) - h) > 0.5 then bar:SetHeight(h) end
+    if math.abs((bar:GetHeight() or 0) - BAR_H) > 0.5 then bar:SetHeight(BAR_H) end
   end
   bar:SetScript("OnSizeChanged", function() page:Layout() end)
   S.OnRelayout(function() page:Layout() end) -- after every button's own text size / skin refit
